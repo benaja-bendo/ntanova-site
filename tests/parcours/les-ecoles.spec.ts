@@ -30,6 +30,35 @@ test.describe('la liste', () => {
     await contexte.close();
   });
 
+  // Ticket 238 (28/11) : « Compris » laissait une ligne repliée à chaque visite. Le guide part de la page, « Aide » le rouvre,
+  // et le navigateur s'en souvient d'une visite à l'autre.
+  test('« Comment chercher » : ouvert à la première visite, « Compris » le retire, « Aide » le rouvre', async ({
+    page,
+  }) => {
+    await page.goto('/ecoles/');
+    const guide = page.locator('[data-guide]');
+    const aide = page.getByRole('button', { name: 'Aide', exact: true });
+    await expect(guide).toBeVisible();
+    await expect(guide.getByRole('link', { name: /sur la carte/ })).toBeVisible();
+    await expect(aide).toBeHidden();
+
+    await guide.locator('summary').click();
+    await expect(guide).toBeHidden();
+    await expect(aide).toBeVisible();
+    await expect(aide).toBeFocused();
+
+    await page.reload();
+    await expect(guide).toBeHidden();
+    await expect(aide).toBeVisible();
+    // Retiré au chargement, le guide ne vole pas le focus.
+    await expect(aide).not.toBeFocused();
+
+    await aide.click();
+    await expect(guide).toBeVisible();
+    await expect(guide.getByRole('link', { name: /sur la carte/ })).toBeVisible();
+    await expect(aide).toBeHidden();
+  });
+
   test('un choix filtre, compte, se lit dans l’adresse ; le lien partagé rouvre la même liste', async ({
     page,
   }) => {

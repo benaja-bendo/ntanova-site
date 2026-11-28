@@ -32,7 +32,45 @@
 .liste-tete {
   grid-area: tete;
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--espace-1) var(--espace-3);
+  align-items: center;
+}
+.liste-tete > p {
+  grid-column: 1 / -1;
+}
+/* « Aide » (ticket 238) : rouvre « Comment chercher » une fois retiré. Un lien discret à côté du titre ; 44 px à toucher par
+   un rembourrage et une marge négative égale, sans pousser le titre. */
+.liste-aide {
+  display: inline-flex;
+  align-items: center;
   gap: var(--espace-1);
+  min-height: var(--cible-min);
+  margin-block: calc(var(--espace-2) * -1);
+  padding: var(--espace-2) 0 var(--espace-2) var(--espace-2);
+  border: 0;
+  background: none;
+  color: var(--marque);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.liste-aide[hidden] {
+  display: none;
+}
+.liste-aide:active {
+  color: var(--marque-appuyee);
+}
+.liste-aide:focus-visible {
+  outline: var(--epaisseur-focus) solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--rayon-s);
+}
+.liste-ecoles[data-vue-actuelle='carte'] .liste-aide {
+  display: none;
 }
 .liste-outils {
   display: contents;
@@ -175,12 +213,16 @@
   display: none;
 }
 
-/* « Comment chercher » (retours du fondateur, 26/11) : trois repères sur la page, ouverts à la première visite, en vue Liste.
-   Replié, il ne garde qu'une ligne pour se rouvrir. */
+/* « Comment chercher » (retours du fondateur, 26/11 ; ticket 238, 28/11) : une phrase et le lien vers la carte, ouverts à la
+   première visite, en vue Liste. « Compris » le retire (`hidden`, posé par le script de la page) ; sans script, il se replie
+   sur sa ligne. */
 .guide-ecoles {
   border: 1px solid var(--trait);
   border-radius: var(--rayon-m);
   background: var(--fond-releve);
+}
+.guide-ecoles[hidden] {
+  display: none;
 }
 .guide-ecoles > summary {
   display: flex;
@@ -219,24 +261,10 @@
 .guide-ecoles[open] .guide-deplier {
   display: none;
 }
-.guide-points {
-  display: grid;
-  gap: var(--espace-3);
-  margin: 0;
-  padding: 0 var(--espace-3) var(--espace-3);
-  list-style: none;
+.guide-corps {
+  padding: 0 var(--espace-3) var(--espace-1);
 }
-.guide-points li {
-  display: flex;
-  gap: var(--espace-2);
-  align-items: flex-start;
-}
-.guide-points .ico {
-  flex: none;
-  margin-top: 2px;
-  color: var(--marque);
-}
-.guide-points p {
+.guide-corps p {
   font-size: var(--taille-secondaire);
   line-height: 1.45;
 }
@@ -251,11 +279,6 @@
 }
 .liste-ecoles[data-vue-actuelle='carte'] .guide-ecoles {
   display: none;
-}
-@media (min-width: 48rem) {
-  .guide-points {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 .cartes-liste {
   display: grid;
@@ -667,11 +690,15 @@ body[data-vue='carte'] .remonter {
   .liste-recherche .champ {
     padding-right: 7.5rem;
   }
+  /* Ticket 238 : le bouton garde 48 px de haut sans pouvoir dépasser le champ de 52 px ; il était collé en bas, à 4 px du
+     haut. La hauteur vient des deux bords : 44 px, centrés. */
   .liste-recherche .bouton {
     position: absolute;
     top: 4px;
     right: 4px;
     bottom: 4px;
+    min-height: 0;
+    padding-block: 0;
   }
   .liste-barre {
     margin-inline: 0;

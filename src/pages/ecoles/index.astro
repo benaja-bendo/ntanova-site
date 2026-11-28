@@ -68,6 +68,12 @@ const villesDuPied = villesDeLAccueil(site.arbre);
   >
     <div class="liste-tete">
       <h1 data-titre>Les écoles</h1>
+      {/* Retours des testeurs (28/11, ticket 238) : « Compris » retire le guide de la page ; ce lien le rouvre. Caché tant que
+          le guide est là, et sans JavaScript (le guide reste alors ce qu'il était). */}
+      <button type="button" class="liste-aide" data-aide aria-controls="guide-ecoles" hidden>
+        <Icone nom="info" />
+        Aide
+      </button>
       <p class="texte-doux" data-sous-titre>
         {compterLesEcoles(trouvees.length)}
         {confirmees > 0 &&
@@ -189,10 +195,12 @@ const villesDuPied = villesDeLAccueil(site.arbre);
       </aside>
 
       <div class="liste-resultats">
-        {/* Retours du fondateur (26/11) : beaucoup se trompent sur la page et ne voient pas la carte. Trois repères, ouverts à
-            la première visite ; « Compris » les replie, et le navigateur s'en souvient (rien n'en part). Un `<details>` : il
-            s'ouvre et se replie sans script ; le script écrit juste après ne fait que s'en souvenir, avant l'affichage. */}
-        <details class="guide-ecoles" data-guide open>
+        {/* Retours du fondateur (26/11) : beaucoup se trompent sur la page et ne voient pas la carte. Un guide ouvert à la
+            première visite. Retours des testeurs (28/11, ticket 238) : il tient en une phrase et un lien ; « Compris » le
+            retire de la page (plus de ligne repliée) et « Aide », à côté du titre, le rouvre. Le navigateur s'en souvient (rien
+            n'en part). Sans script, c'est un `<details>` ordinaire : ouvert, puis replié sur sa ligne. Le script écrit juste
+            après agit avant l'affichage. */}
+        <details class="guide-ecoles" id="guide-ecoles" data-guide open>
           <summary>
             <Icone nom="info" />
             <span>Comment chercher</span>
@@ -203,50 +211,48 @@ const villesDuPied = villesDeLAccueil(site.arbre);
               <Icone nom="bas" />
             </span>
           </summary>
-          <ul class="guide-points">
-            <li>
-              <Icone nom="loupe" />
-              <p>
-                <b>Chercher</b>&nbsp;: un nom, un sigle, un quartier ou un repère. Un ou deux mots
-                suffisent.
-              </p>
-            </li>
-            <li>
-              <Icone nom="reglages" />
-              <p>
-                <b>Filtres</b>&nbsp;: la ville, le niveau, la formation, le type d’école, ou autour
-                de vous.
-              </p>
-            </li>
-            <li>
-              <Icone nom="plan" />
-              <div>
-                <p>
-                  <b>Liste ou Carte</b>&nbsp;: les mêmes écoles, aux mêmes filtres.
-                </p>
-                <a class="guide-carte" href="/ecoles/?vue=carte" data-vue="carte">
-                  Voir la carte
-                </a>
-              </div>
-            </li>
-          </ul>
+          <div class="guide-corps">
+            <p>Un ou deux mots suffisent&nbsp;: nom, sigle, quartier ou repère.</p>
+            <a class="guide-carte" href="/ecoles/?vue=carte" data-vue="carte">
+              Voir les mêmes écoles sur la carte
+            </a>
+          </div>
         </details>
         <script is:inline>
           (function () {
             const guide = document.currentScript.previousElementSibling;
+            const aide = document.querySelector('[data-aide]');
             const cle = 'ntanova-guide-ecoles';
-            // Sans stockage (navigation privée, données effacées), le guide reste ouvert : rien d'autre ne change.
-            try {
-              if (localStorage.getItem(cle) === 'replie') guide.open = false;
-            } catch {
-              return;
-            }
-            guide.addEventListener('toggle', function () {
+            const garder = function (v) {
               try {
-                localStorage.setItem(cle, guide.open ? 'ouvert' : 'replie');
+                localStorage.setItem(cle, v);
               } catch {
                 return;
               }
+            };
+            const montrer = function (ouvert) {
+              guide.open = ouvert;
+              guide.hidden = !ouvert;
+              aide.hidden = ouvert;
+            };
+            // Sans stockage (navigation privée, données effacées), le guide est ouvert à chaque visite.
+            try {
+              if (localStorage.getItem(cle) === 'replie') montrer(false);
+            } catch {
+              // rien à relire : le guide reste ouvert
+            }
+            guide.addEventListener('toggle', function () {
+              // Déjà retiré (relu au chargement) : rien à faire, et surtout pas voler le focus.
+              if (guide.open || guide.hidden) return;
+              montrer(false);
+              garder('replie');
+              // Le focus ne se perd pas avec le guide : il passe à « Aide », qui le rouvre.
+              aide.focus({ preventScroll: true });
+            });
+            aide.addEventListener('click', function () {
+              montrer(true);
+              garder('ouvert');
+              guide.querySelector('summary').focus();
             });
           })();
         </script>

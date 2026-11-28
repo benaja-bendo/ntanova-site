@@ -209,8 +209,6 @@ export interface LigneRecherche {
   vl?: string;
   /** Lot 4 bis : le rond d'une école sans photo, son logo (chemin) ou son sigle ; sinon la lettre de son cycle. */
   lg?: string;
-  /** Lot 4 bis : les équipements présents (filtre « Équipements »). */
-  eq?: string[];
   /** Lot 4 bis : le plus petit montant mensuel des frais qui ont le OUI daté de l'école (filtre « Frais par mois »). */
   fm?: number;
 }
@@ -300,10 +298,7 @@ function champsDeLaCarte(e: EcolePubliee): Partial<LigneRecherche> {
     out.vl = vignette.large;
   }
   if (e.medias?.logo) out.lg = cheminMedia(e.medias.logo, 'logo');
-  const presents = (e.equipements ?? [])
-    .filter((x) => x.etat === 'present' && x.cle !== 'autre')
-    .map((x) => x.cle);
-  if (presents.length > 0) out.eq = [...new Set(presents)];
+  // Ticket 238 (28/11) : plus de filtre « Équipements », donc plus d'équipements dans `/recherche.json`.
   const mensuels = (e.frais ?? [])
     .filter((f) => f.confirmeLe && f.periode === 'mois' && !f.formationId)
     .map((f) => f.minimum);

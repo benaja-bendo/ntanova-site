@@ -299,6 +299,26 @@ test.describe('site public', () => {
     await expect(page.locator('main canvas, .explorateur, #carte')).toHaveCount(0);
   });
 
+  // Ticket 238 (retours de testeurs, 28/11) : « Chercher » était posé à 4 px du haut du champ et collé à son bord bas.
+  test(
+    '« Les écoles » : le bouton « Chercher » est centré dans le champ, 44 px au moins',
+    { tag: '@largeurs' },
+    async ({ page }) => {
+      await page.goto('/ecoles/');
+      const bouton = page.locator('.liste-recherche').getByRole('button', { name: 'Chercher' });
+      test.skip(!(await bouton.isVisible()), 'le bouton ne paraît qu’à partir de 1 024 px');
+      const champ = await page.getByRole('searchbox', { name: 'Chercher une école' }).boundingBox();
+      const b = await bouton.boundingBox();
+      expect(b!.height).toBeGreaterThanOrEqual(44);
+      const enHaut = b!.y - champ!.y;
+      const enBas = champ!.y + champ!.height - (b!.y + b!.height);
+      expect(
+        Math.abs(enHaut - enBas),
+        `écart en haut ${enHaut}, en bas ${enBas}`,
+      ).toBeLessThanOrEqual(1);
+    },
+  );
+
   test('liste : les écoles se rangent en grille, une fiche ne s’étire pas sur toute la page', async ({
     page,
   }) => {

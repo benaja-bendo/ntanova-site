@@ -447,8 +447,13 @@ const joursRestants = (n: number) =>
               <button class="bouton" type="button" data-demande-bouton>
                 Demander la vérification
               </button>
-              <p class="interet-note" role="status" data-demande-etat>
-                Un seul geste. Aucun nom, aucun numéro.
+              {/* Ticket 238 : une demande comptée prend la place du bouton, en vert, et l'annonce ; un échec garde le bouton
+                  et se dit en rouge. Le focus passe à cette ligne quand le bouton disparaît. */}
+              <p class="interet-note" role="status" tabindex="-1">
+                <span class="interet-coche" aria-hidden="true">
+                  <Icone nom="coche" />
+                </span>
+                <span data-demande-etat>Un seul geste. Aucun nom, aucun numéro.</span>
               </p>
             </div>
           )}
@@ -680,8 +685,11 @@ const joursRestants = (n: number) =>
           r === 'deja_comptee'
             ? 'Votre demande est déjà comptée aujourd’hui. Merci.'
             : 'Merci, votre demande est comptée. Aucun nom, aucun numéro.';
+        b.dataset.etat = 'comptee';
+        et.parentNode.focus();
       } catch {
         bt.disabled = false;
+        b.dataset.etat = 'echec';
         et.textContent = 'La demande n’est pas partie. Vérifiez la connexion, puis réessayez.';
       }
     });
@@ -1169,8 +1177,40 @@ const joursRestants = (n: number) =>
     justify-self: stretch;
   }
   .interet-note {
+    display: flex;
+    gap: var(--espace-2);
+    align-items: flex-start;
     color: var(--texte-doux);
     font-size: var(--taille-mention);
+  }
+  .interet-note:focus {
+    outline: none;
+  }
+  .interet-coche {
+    display: none;
+    flex: none;
+  }
+  /* Ticket 238 : la demande comptée se voit. Le bouton s'en va ; la ligne devient une confirmation verte, à 16 px. */
+  [data-demande][data-etat='comptee'] [data-demande-bouton] {
+    display: none;
+  }
+  [data-demande][data-etat='comptee'] .interet-note {
+    padding: var(--espace-3);
+    border: 1px solid var(--marque);
+    border-radius: var(--rayon-s);
+    background: var(--vert-pale);
+    color: var(--marque-appuyee);
+    font-size: var(--taille-courante);
+    font-weight: 700;
+  }
+  [data-demande][data-etat='comptee'] .interet-coche {
+    display: inline-flex;
+    margin-top: 2px;
+  }
+  [data-demande][data-etat='echec'] .interet-note {
+    color: var(--erreur);
+    font-size: var(--taille-secondaire);
+    font-weight: 700;
   }
   .interet-prospectus {
     display: flex;
