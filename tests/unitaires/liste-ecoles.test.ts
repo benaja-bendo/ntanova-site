@@ -86,6 +86,18 @@ describe('l’adresse de la page', () => {
     expect(etat.rayonM).toBe(3000);
     expect(nombreDeFiltres(etat)).toBe(5);
   });
+
+  // Ticket 238 (fondateur, 28/11) : le filtre « Équipements » est retiré. Un lien partagé avant ne doit plus écarter les
+  // écoles dont on ne sait rien, ni montrer un groupe vide.
+  it('ignore un ancien `?equipement=` : toutes les écoles restent, aucun groupe « Équipements »', () => {
+    const etat = lireEtat(new URLSearchParams('equipement=eau,toilettes'));
+    expect(nombreDeFiltres(etat)).toBe(0);
+    expect(ecrireEtat(etat)).toBe('');
+    expect(filtrer(LIGNES, etat)).toHaveLength(LIGNES.length);
+    expect(groupesAffiches(LIGNES, etat, null, new Map()).map((g) => g.groupe)).not.toContain(
+      'equipement',
+    );
+  });
 });
 
 describe('filtrer et trier', () => {

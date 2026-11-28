@@ -140,6 +140,20 @@ test.describe('le canevas du 08/11/2026 (ticket 148)', () => {
     await expect(page.locator('.identifiant')).toContainText('Fiche mise à jour le');
   });
 
+  // Ticket 238 (retours de testeurs, 28/11) : la demande était comptée, mais le retour passait inaperçu (« rien ne se
+  // passe »). Le bouton laisse place à une confirmation, qui reçoit le focus. Faux serveur : la page répond elle-même.
+  test('« Demander la vérification » : la demande comptée remplace le bouton, et se lit', async ({
+    page,
+  }) => {
+    await page.goto(COMPLEXE);
+    const bouton = page.getByRole('button', { name: 'Demander la vérification' });
+    await bouton.click();
+    const confirmation = page.getByRole('status').filter({ hasText: 'votre demande est comptée' });
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation).toBeFocused();
+    await expect(bouton).toBeHidden();
+  });
+
   test('le bouton WhatsApp n’existe que sur une fiche confirmée qui a un contact public', async ({
     page,
   }) => {

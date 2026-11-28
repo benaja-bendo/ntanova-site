@@ -214,7 +214,7 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
     <main class="contenu">
       <slot />
     </main>
-    <footer class="pied">
+    <footer class:list={['pied', { 'pied-sous-haut': remonter }]}>
       <div class="cadre pied-cadre">
         <div class="pied-grille">
           <div class="pied-marque">
@@ -311,11 +311,14 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
       </div>
     </footer>
     {/* Retours du fondateur (26/11) : sur une page longue, un bouton pour remonter. Il paraît après deux écrans et demi de
-        défilement, sans script ; « #top » ramène en haut du document, la page glisse si le téléphone l'accepte. */}
+        défilement, sans script ; « #top » ramène en haut du document, la page glisse si le téléphone l'accepte. Ticket 238
+        (28/11) : un carré discret, la flèche et « Haut » ; son nom se lit « Haut de la page ». */}
     {remonter && (
       <a class="remonter" href="#top">
         <Icone nom="bas" />
-        Remonter
+        <span>
+          Haut<span class="visuellement-cache"> de la page</span>
+        </span>
       </a>
     )}
   </body>
@@ -324,10 +327,12 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
 <style>
   /*
    * « Remonter » (retours du fondateur, 26/11 ; règles de Nielsen Norman Group) : un seul bouton par page, en bas à droite,
-   * l'icône avec un mot, 48 px à toucher. Il paraît une fois deux écrans et demi parcourus, donc seulement sur une page de
-   * plus de trois écrans et demi ; il ne fait pas défiler seul. Sans script : son apparition suit le défilement
-   * (`animation-timeline: scroll()`) ; un navigateur qui ne le sait pas ne le montre pas, rien d'autre ne change. Un liseré
-   * clair le détache d'une bande verte. Sous la feuille « Filtres » (z-index 50), au-dessus des cartes de la page.
+   * l'icône avec un mot. Il paraît une fois deux écrans et demi parcourus, donc seulement sur une page de plus de trois
+   * écrans et demi ; il ne fait pas défiler seul. Sans script : son apparition suit le défilement
+   * (`animation-timeline: scroll()`) ; un navigateur qui ne le sait pas ne le montre pas, rien d'autre ne change. Sous la
+   * feuille « Filtres » (z-index 50), au-dessus des cartes de la page.
+   * Ticket 238 (28/11) : il pesait plus que les cartes. Un carré de 56 px, blanc cerclé de vert, la flèche sur « Haut » ; le
+   * pied de page lui laisse sa place (`.pied-sous-haut`) pour qu'il n'en couvre plus la dernière ligne.
    */
   .remonter {
     position: fixed;
@@ -335,20 +340,25 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
     bottom: max(var(--espace-4), env(safe-area-inset-bottom));
     z-index: 40;
     display: none;
+    flex-direction: column;
     align-items: center;
-    gap: var(--espace-1);
-    min-height: var(--cible-principale);
-    padding: 0 var(--espace-4) 0 var(--espace-3);
+    justify-content: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    border: 2px solid var(--marque);
     border-radius: var(--rayon-s);
-    background: var(--marque-appuyee);
-    box-shadow:
-      0 0 0 2px var(--fond-releve),
-      var(--ombre-flottante);
-    color: var(--texte-sur-marque);
+    background: var(--fond-releve);
+    box-shadow: var(--ombre-flottante);
+    color: var(--marque);
     font-family: var(--police-interface);
+    font-size: var(--taille-secondaire);
     font-weight: 700;
+    line-height: 1.1;
     text-decoration: none;
     -webkit-tap-highlight-color: transparent;
+  }
+  .pied-sous-haut {
+    padding-bottom: calc(3.5rem + var(--espace-4));
   }
   .remonter :global(.ico) {
     transform: rotate(180deg);
@@ -377,11 +387,12 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
   }
   @media (hover: hover) {
     .remonter:hover {
-      background: var(--marque);
+      background: var(--fond-appui);
     }
   }
   .remonter:active {
-    background: var(--marque);
+    background: var(--fond-appui);
+    color: var(--marque-appuyee);
   }
   .remonter:focus-visible {
     outline: var(--epaisseur-focus) solid var(--focus);

@@ -51,6 +51,12 @@ const SOURCES = [
     nature: 'Texte officiel',
     dit: 'Les établissements publics techniques et professionnels : instituts, lycées, collèges techniques, écoles professionnelles, centres d’éducation, de formation et d’apprentissage, centres de métiers.',
     lien: 'https://www.sgg.cg/textes-officiels/decrets/2025/congo-decret-2025-216.pdf',
+    // Ticket 238 (fondateur, 28/11) : le même article, lisible sur Mibeko (texte relu le 28/11, identique). Les autres textes
+    // n'y sont pas encore : ils gardent seulement le PDF officiel.
+    mibeko: {
+      libelle: 'Lire l’article 2 sur Mibeko',
+      lien: 'https://mibeko.fr/textes/decret-n-2025-216-du-4-juin-2025-determinant/article-2',
+    },
   },
   {
     titre: 'Conseil des ministres du 20 janvier 2026',
@@ -180,6 +186,7 @@ const SOURCES = [
           <a href={s.lien} rel="noopener">
             Lire le texte (PDF)
           </a>
+          {s.mibeko && <a href={s.mibeko.lien}>{s.mibeko.libelle}</a>}
         </li>
       ))}
     </ul>

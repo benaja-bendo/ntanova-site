@@ -543,22 +543,28 @@ test.describe('site public', () => {
     await expect(page.getByRole('heading', { name: 'Page introuvable' })).toBeVisible();
     // Une école retirée n'a plus de page : rien d'elle n'est dit, pas même son nom.
     await expect(page.getByText(/n'est plus publiée/)).toBeVisible();
-    // Une page courte n'a pas de « Remonter », même tout en bas.
+    // Une page courte n'a pas de « Haut de la page », même tout en bas.
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect(page.getByRole('link', { name: 'Remonter' })).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Haut de la page' })).toBeHidden();
   });
 
   // Retours du fondateur (26/11/2026) : sur une page longue, un bouton pour remonter, qui paraît en descendant, sans script.
-  test('« Remonter » paraît sur une page longue une fois descendu, et ramène en haut', async ({
+  // Ticket 238 (28/11) : un carré discret, « Haut » ; tout en bas, il ne couvre plus la dernière ligne du pied de page.
+  test('« Haut » paraît sur une page longue une fois descendu, ne couvre pas le pied, et ramène en haut', async ({
     page,
   }) => {
     await page.goto('/pour-les-ecoles/');
-    const remonter = page.getByRole('link', { name: 'Remonter' });
+    const remonter = page.getByRole('link', { name: 'Haut de la page' });
     await expect(remonter).toBeHidden();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect(remonter).toBeVisible();
     const boite = await remonter.boundingBox();
     expect(boite?.height).toBeGreaterThanOrEqual(44);
+    const derniere = await page.locator('.pied-bas p').last().boundingBox();
+    expect(
+      (derniere?.y ?? 0) + (derniere?.height ?? 0),
+      'la dernière ligne du pied finit au-dessus du bouton',
+    ).toBeLessThanOrEqual(boite?.y ?? 0);
     await remonter.click();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await expect(remonter).toBeHidden();

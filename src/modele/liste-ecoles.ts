@@ -10,6 +10,10 @@
  * - plusieurs choix dans un groupe s'additionnent (« ou ») ; deux groupes se croisent (« et ») ;
  * - les critères de formation (série, diplôme, domaine, rythme) portent sur une même formation, comme `chercher`.
  *
+ * Pas de filtre « Équipements » (fondateur, 28/11/2026, ticket 238) : trop peu d'écoles ont un équipement noté ; cocher
+ * « Eau » écartait toutes les autres, dont on ne sait rien, comme si elles n'en avaient pas. Un ancien lien `?equipement=`
+ * n'a plus d'effet. Les équipements restent sur la fiche, avec leur source.
+ *
  * Refonte publique, lot 1 (24/11/2026) : la recherche « Quoi ? / Où ? » de l'accueil. `q` reste le quoi (nom, sigle,
  * formation, quartier, repère) ; `ou` est un lieu écrit librement, cherché seulement dans les lieux documentés de l'école :
  * ses divisions (ville, arrondissement, quartier), leurs autres écritures et le quartier dit sur place. Sans accents ni
@@ -17,7 +21,6 @@
  */
 import { lettresDesCycles } from './carte/cycles';
 import { distanceMetres, type Point } from './geo';
-import { libelleEquipement } from './equipements-ecole';
 import { libelleDiplome, libelleRythme, libelleSerie, libelleTypeEcole } from './libelles';
 import { listes, type Valeur } from './listes';
 import { normaliser, type LigneRecherche } from './recherche';
@@ -34,7 +37,6 @@ export const GROUPES = [
   'diplome',
   'domaine',
   'rythme',
-  'equipement',
   'frais',
 ] as const;
 export type Groupe = (typeof GROUPES)[number];
@@ -49,7 +51,6 @@ export const TITRES_DES_GROUPES: Record<Groupe, string> = {
   diplome: 'Diplôme',
   domaine: 'Domaine',
   rythme: 'Rythme',
-  equipement: 'Équipements',
   frais: 'Frais par mois',
 };
 
@@ -199,8 +200,6 @@ function valeursDe(l: LigneRecherche, g: Groupe): string[] {
       return unique(l.f.flatMap((f) => (f.m ? [f.m] : [])));
     case 'rythme':
       return unique(l.f.flatMap((f) => f.y ?? []));
-    case 'equipement':
-      return l.eq ?? [];
     case 'frais':
       return l.fm === undefined
         ? []
@@ -390,17 +389,10 @@ function libelleDe(
       return domaines.get(v) ?? v;
     case 'rythme':
       return libelleRythme[v as Valeur<'study_rhythm'>] ?? v;
-    case 'equipement':
-      return LIBELLES_EQUIPEMENTS[v] ?? v;
     case 'frais':
       return TRANCHES_DE_FRAIS.find((t) => t.valeur === v)?.libelle ?? v;
   }
 }
-
-/** Les équipements filtrables : tous ceux de la liste fermée, sauf « autre » (sa précision est libre), dans son ordre. */
-export const LIBELLES_EQUIPEMENTS: Record<string, string> = Object.fromEntries(
-  listes.equipment_key.filter((k) => k !== 'autre').map((k) => [k, libelleEquipement[k]]),
-);
 
 /** L'ordre des valeurs : celui des listes fermées, sinon les plus nombreuses d'abord, puis l'alphabet. */
 function ordreDe(g: Groupe): readonly string[] | null {
@@ -415,8 +407,6 @@ function ordreDe(g: Groupe): readonly string[] | null {
       return listes.diploma_kind;
     case 'rythme':
       return listes.study_rhythm;
-    case 'equipement':
-      return Object.keys(LIBELLES_EQUIPEMENTS);
     case 'frais':
       return TRANCHES_DE_FRAIS.map((t) => t.valeur);
     default:
