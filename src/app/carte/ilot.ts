@@ -43,6 +43,11 @@ export interface DemarrageDeLaCarte {
   integree?: boolean;
   /** Le fichier de tuiles ne répond pas : les zones et les écoles se dessinent, le fond manque. */
   surFondAbsent: () => void;
+  /**
+   * Ticket 242 (29/11/2026) : la source des écoles part vide, sans télécharger `ecoles.geojson` ; la page la remplit
+   * (`setData`) quand elle a lu les écoles, au premier geste.
+   */
+  ecolesPlusTard?: boolean;
 }
 
 /** Une cible de doigt : 44 px de large, donc 22 px autour du point touché. */
@@ -88,6 +93,9 @@ async function lireLeStyle(): Promise<StyleSpecification> {
 
 export async function demarrerLaCarte(options: DemarrageDeLaCarte): Promise<MapLibreMap> {
   const [style] = await Promise.all([lireLeStyle(), poserLaFeuille()]);
+  const sourceDesEcoles = style.sources[SOURCE_ECOLES];
+  if (options.ecolesPlusTard && sourceDesEcoles?.type === 'geojson')
+    sourceDesEcoles.data = { type: 'FeatureCollection', features: [] };
 
   // Le calcul des tuiles tourne dans un worker : MapLibre le cherche à côté de son script, ce qui ne tient plus une fois
   // le script regroupé. On lui donne l'adresse du fichier copié par la construction.

@@ -69,6 +69,14 @@ describe('la vignette d’une carte d’école', () => {
       large: '/photos/vignettes/p2-large.webp',
     });
   });
+  // Ticket 242 : la couverture servait sa vignette de 400 × 300 (10 Ko) aussi sur une carte en ligne.
+  it('la couverture choisie : carrée sur une carte en ligne, large en colonne', () => {
+    const medias = { logo: null, couverture: media('m1'), galerie: [] };
+    expect(vignetteDeLaCarte(ecole({ medias, photo: { id: 'p2', prisLe: null } }))).toEqual({
+      carree: '/medias/m1-carree.webp',
+      large: '/medias/m1-vignette.webp',
+    });
+  });
   it('sans photo : rien (le fond pierre et le rond)', () => {
     expect(vignetteDeLaCarte(ecole())).toBeNull();
   });

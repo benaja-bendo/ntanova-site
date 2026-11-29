@@ -44,10 +44,9 @@ export function vignetteDeLaCarte(
   e: Pick<EcolePubliee, 'medias' | 'photo'>,
 ): { carree: string; large: string } | null {
   const choisie = e.medias?.couverture;
-  if (choisie) {
-    const src = cheminMedia(choisie, 'vignette');
-    return { carree: src, large: src };
-  }
+  // La couverture choisie : carrée sur une carte en ligne (6 Ko, ticket 242), large sur une carte en colonne.
+  if (choisie)
+    return { carree: cheminMedia(choisie, 'carree'), large: cheminMedia(choisie, 'vignette') };
   if (e.photo)
     return {
       carree: cheminVignetteEnseigne(e.photo, 'carree'),

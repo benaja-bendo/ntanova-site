@@ -21,6 +21,7 @@ import {
   cadrageDeLaSelection,
   cleDeLaSelection,
   margesDuCadrage,
+  selectionVide,
 } from '../../modele/carte/vue-carte';
 import type { Point } from '../../modele/geo';
 import type { Cadre, EtatListe, Trouvee } from '../../modele/liste-ecoles';
@@ -34,6 +35,8 @@ export interface OuvertureDeLaCarte {
   /** L'aperçu fermé : plus aucune école choisie. */
   surFermeture: () => void;
   position: () => Point | null;
+  /** Un geste sur la carte (toucher, molette, clavier) : la page lit alors ses écoles, si ce n'est fait (ticket 242). */
+  surGeste?: () => void;
 }
 
 /** Les vols de la carte : 0,7 s, ou rien quand le téléphone demande moins d'animations. */
@@ -48,10 +51,45 @@ export async function ouvrirLaCarte(o: OuvertureDeLaCarte) {
   // Après 10 s : « La connexion est lente », et la liste reste là, aux mêmes filtres (planche des trois états).
   const lente = window.setTimeout(() => (o.zone.dataset.lente = ''), 10000);
 
-  const [geo] = await Promise.all([
-    fetch('/carte/ecoles.geojson').then((r) => r.json() as Promise<{ features: FeatureEcole[] }>),
-  ]);
-  const parId = new Map(geo.features.map((f) => [f.properties.id, f]));
+  /**
+   * Ticket 242 (29/11/2026, option C du fondateur) : les écoles (`ecoles.geojson`) ne partent pas avec la carte. Le premier
+   * affichage montre le pays et ses villes (`zones.geojson`) ; elles arrivent au premier geste, ou tout de suite quand la page
+   * en a besoin (une école, une zone, une recherche, un filtre). Une attente qui se voit est dite en haut de la carte ; un
+   * échec aussi, et le geste suivant réessaie.
+   */
+  const etatDesEcoles = o.zone.querySelector<HTMLElement>('[data-ecoles-etat]');
+  const dire = (texte: string | null) => {
+    if (etatDesEcoles) {
+      etatDesEcoles.textContent = texte ?? '';
+      etatDesEcoles.hidden = !texte;
+    }
+    o.zone.toggleAttribute('data-ecoles-attente', !!texte);
+  };
+  let parId = new Map<string, FeatureEcole>();
+  let lecture: Promise<void> | null = null;
+  let lues = false;
+  function chargerLesEcoles(): Promise<void> {
+    lecture ??= (async () => {
+      const annonce = window.setTimeout(() => dire('Chargement des écoles…'), 300);
+      try {
+        const r = await fetch('/carte/ecoles.geojson');
+        if (!r.ok) throw new Error(`ecoles.geojson : HTTP ${r.status}`);
+        const geo = (await r.json()) as { features: FeatureEcole[] };
+        parId = new Map(geo.features.map((f) => [f.properties.id, f]));
+        lues = true;
+        dire(null);
+      } catch (e) {
+        lecture = null;
+        dire(
+          'Les écoles ne se chargent pas : vérifiez la connexion, puis touchez de nouveau la carte.',
+        );
+        throw e;
+      } finally {
+        window.clearTimeout(annonce);
+      }
+    })();
+    return lecture;
+  }
   let dernieres: Trouvee[] = [];
   let pret = false;
   let deplaceParLaPage = false;
@@ -62,6 +100,7 @@ export async function ouvrirLaCarte(o: OuvertureDeLaCarte) {
     toile,
     boite,
     integree: false,
+    ecolesPlusTard: true,
     surPrete: () => {
       window.clearTimeout(lente);
       delete o.zone.dataset.lente;
@@ -188,12 +227,43 @@ export async function ouvrirLaCarte(o: OuvertureDeLaCarte) {
   if (p0) poserMaPosition(p0);
 
   let derniereCle: string | null = null;
+  let dernierEtat: EtatListe | null = null;
+  let tour = 0;
+
+  // Le premier geste sur la carte (toucher, molette, clavier) charge ses écoles et demande à la page les siennes ; après un
+  // échec, le geste suivant réessaie (ticket 242).
+  const geste = (ev: Event) => {
+    // « Liste » n'est pas un geste : changer de vue ne demande aucune donnée.
+    const bascule = (ev.target as Element | null)?.closest('[data-vue]');
+    if (bascule && o.zone.contains(bascule)) return;
+    o.surGeste?.();
+    if (lues) return;
+    void chargerLesEcoles()
+      .then(() => dernierEtat && montrer(dernieres, dernierEtat))
+      .catch(() => undefined);
+  };
+  for (const t of ['pointerdown', 'wheel', 'keydown'] as const)
+    o.zone.addEventListener(t, geste, { passive: true });
   /**
    * Les épingles de la sélection. Quand la recherche ou un filtre a changé (pas le tri, ni « Afficher plus », ni « Chercher
    * dans cette zone »), la carte vole vers les écoles retenues ; sans aucun choix, vers le pays entier.
+   *
+   * Ticket 242 : sans aucun choix ni école lue, le pays se montre sans attendre les écoles ; sinon, elles se chargent d'abord
+   * (seul le dernier appel continue après l'attente).
    */
-  function montrer(trouvees: Trouvee[], etat: EtatListe) {
+  async function montrer(trouvees: Trouvee[], etat: EtatListe) {
     dernieres = trouvees;
+    dernierEtat = etat;
+    const ce = ++tour;
+    const sansChoix = selectionVide(etat) && !etat.cadre;
+    if (lecture || trouvees.length > 0 || !sansChoix) {
+      try {
+        await chargerLesEcoles();
+      } catch {
+        return;
+      }
+      if (ce !== tour) return;
+    }
     const features = trouvees.flatMap((t) => {
       const f = parId.get(t.ligne.i);
       return f ? [f] : [];
@@ -241,8 +311,17 @@ export async function ouvrirLaCarte(o: OuvertureDeLaCarte) {
 
   return {
     montrer,
-    /** Choisir une école (lien d'une fiche, ou carte de la liste touchée) : la carte vole vers elle et l'allume. */
-    choisir(id: string, depuisLaListe = false) {
+    chargerLesEcoles,
+    /**
+     * Choisir une école (lien d'une fiche, ou carte de la liste touchée) : la carte vole vers elle et l'allume. Faux quand elle
+     * n'a pas de position (ou que les écoles ne se chargent pas).
+     */
+    async choisir(id: string, depuisLaListe = false): Promise<boolean> {
+      try {
+        await chargerLesEcoles();
+      } catch {
+        return false;
+      }
       const f = parId.get(id);
       if (!f) return false;
       choisir(id, depuisLaListe);

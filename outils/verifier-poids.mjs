@@ -260,7 +260,7 @@ for (const [cheminCarte, nomCarte, budgetDuChargeur] of pagesAvecLaCarte) {
     const ilotBrotli = total(ilot, (c) => brotli(c));
     const ilotGzip = total(ilot, (c) => gzipSync(c, { level: 9 }).length);
     const ilotBrotli5 = total(ilot, (c) => brotli(c, 5));
-    // Le premier affichage interactif : la page, l'îlot, le style, les deux fichiers GeoJSON, la plage de glyphes du français
+    // Le premier affichage interactif : la page, l'îlot, le style, les zones (GeoJSON), la plage de glyphes du français
     // et les tuiles d'une vue de la ville. Tout vient de dist/, sauf les tuiles (R2).
     const servi = (chemin) => {
       const fichier = join(dist, chemin);
@@ -275,7 +275,8 @@ for (const [cheminCarte, nomCarte, budgetDuChargeur] of pagesAvecLaCarte) {
       Math.max(ilotGzip, ilotBrotli5) +
       servi('carte/style.json') +
       servi('carte/zones.geojson') +
-      servi('carte/ecoles.geojson') +
+      // Ticket 242 (29/11/2026) : `ecoles.geojson` et `recherche.json` attendent le premier geste ; ils ne sont plus du
+      // premier affichage (parcours « les-ecoles-carte », vérifié aussi par la mesure servie).
       servi('polices/carte/NotoSans-Regular/0-255.pbf') +
       tuilesDeLaVilleEnOctets;
     const fautes = [];

@@ -523,6 +523,30 @@ body.filtres-ouverts {
   font-weight: 700;
   transform: translateX(-50%);
 }
+/* Ticket 242 (29/11/2026) : les écoles de la carte arrivent au premier geste. Une attente qui se voit, ou un échec, se dit en
+   haut, à la place de « Chercher dans cette zone » (qui attend aussi les écoles). Plus précis que `.cadre p` (36 rem), qui
+   l'étalait sur toute la largeur, par-dessus les boutons du zoom ; un toucher la traverse jusqu'à la carte. */
+.zone-carte .zone-carte-ecoles {
+  position: absolute;
+  pointer-events: none;
+  top: var(--espace-3);
+  left: 50%;
+  z-index: 2;
+  width: max-content;
+  max-width: calc(100% - 8rem);
+  margin: 0;
+  padding: var(--espace-2) var(--espace-4);
+  border-radius: var(--rayon-m);
+  background: var(--fond-releve);
+  box-shadow: var(--ombre-flottante);
+  font-weight: 700;
+  text-align: center;
+  transform: translateX(-50%);
+}
+.zone-carte .zone-carte-ecoles[hidden],
+.zone-carte[data-ecoles-attente] .bouton-chercher {
+  display: none;
+}
 .zone-carte-note {
   display: none;
 }
