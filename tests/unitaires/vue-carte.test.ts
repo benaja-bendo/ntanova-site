@@ -44,6 +44,22 @@ describe('boiteQuiTient', () => {
   it('sans taille, la boîte du pays', () => {
     expect(boiteQuiTient(0, 0)).toEqual(BOITE_DU_PAYS);
   });
+
+  // Ticket 243 (29/11/2026) : au téléphone, la pastille « Brazzaville » passait sous le bouton « Liste », qui couvre le bas.
+  it.each([
+    ['360 × 640', 360, 440],
+    ['320 × 568', 320, 368],
+    ['paysage', 576, 320],
+  ])('au téléphone (%s), le pays tient au-dessus du bouton « Liste »', (_, l, h) => {
+    const reserve = 72;
+    const boite = boiteQuiTient(l, h, BOITE_DU_PAYS, 0.04, reserve);
+    expect(contient(boite, BOITE_DU_PAYS)).toBe(true);
+    const y = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+    const hauteurY = y(boite[3]) - y(boite[1]);
+    expect(((boite[2] - boite[0]) * Math.PI) / 180 / hauteurY).toBeCloseTo(l / h, 5);
+    // À l'échelle de la carte entière, le sud du pays reste à plus de `reserve` pixels du bas.
+    expect(((y(BOITE_DU_PAYS[1]) - y(boite[1])) * h) / hauteurY).toBeGreaterThanOrEqual(reserve);
+  });
 });
 
 describe('cadrageDeLaSelection', () => {

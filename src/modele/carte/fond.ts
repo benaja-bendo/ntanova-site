@@ -21,8 +21,12 @@ export const COUCHES_DU_FOND = [
   'water',
 ] as const;
 
-/** Le plus petit zoom de la carte : un téléphone de 360 px voit le Congo entier vers 4,7. */
-export const ZOOM_MIN_DE_LA_CARTE = 4.5;
+/**
+ * Le plus petit zoom de la carte : un téléphone de 360 px voit le Congo entier vers 4,7. Abaissé de 4,5 à 4 (ticket 243,
+ * 29/11/2026) : à 320 px de large ou en paysage, le pays doit tenir au-dessus du bouton « Liste ». La boîte où la carte se
+ * promène (`boiteQuiTient`) l'empêche toujours de reculer plus loin que le pays.
+ */
+export const ZOOM_MIN_DE_LA_CARTE = 4;
 /** L'occupation du sol (parcs, quartiers) n'existe dans le fichier qu'à partir du zoom 11 : `alleger.ts` la retire avant. */
 export const ZOOM_MIN_DE_L_OCCUPATION_DU_SOL = 11;
 /** Les dernières tuiles du fichier : au-delà, on agrandit celles-ci (zoom maximal de la carte : 17,5). */

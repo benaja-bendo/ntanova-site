@@ -171,6 +171,135 @@ test.describe('au téléphone', () => {
     await apercu.getByRole('button', { name: 'Fermer l’aperçu' }).click();
     await expect(apercu).toBeHidden();
   });
+
+  // Ticket 243 (29/11/2026, option C du fondateur) : une seule bascule, « Liste » en bas ; au cadrage proposé, ni ville ni
+  // école dessous. Vu en ligne : la pastille « Brazzaville » entière sous le bouton à 360 × 640, un groupe filtré aussi.
+  test('une seule bascule, et rien sous « Liste » au cadrage proposé : le pays entier, puis une ville', async ({
+    page,
+    context,
+  }) => {
+    // Une école de Pointe-Noire posée plus au sud, au milieu : la sélection est plus haute que large, et son école la plus
+    // basse tombait sous le bouton.
+    await context.route('**/carte/ecoles.geojson', async (route) => {
+      const r = await route.fetch();
+      const d = (await r.json()) as { features: { geometry: { coordinates: number[] } }[] };
+      for (const f of d.features)
+        if (String(f.geometry.coordinates) === '11.94,-4.815')
+          f.geometry.coordinates = [11.915, -4.9];
+      await route.fulfill({ response: r, json: d });
+    });
+    await page.goto('/ecoles/?vue=carte');
+    await expect(page.locator('[data-zone-carte]')).toHaveAttribute('data-etat', 'prete', {
+      timeout: 30_000,
+    });
+    await expect(page.locator('.liste-vues')).toBeHidden();
+    await expect(page.locator('.liste-retour')).toBeVisible();
+    const [ouest, sud, est, nord] = (await carteImmobile(page)).boite;
+    expect([ouest! <= 11.1, sud! <= -5.1, est! >= 18.7, nord! >= 3.8]).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(await dessineSousLeBouton(page)).toEqual([]);
+    expect(await dessine(page, 'villes-pastille')).toBe(2);
+
+    const villePN = page.locator('[data-puces] [data-groupe="ville"][data-valeur="pointe-noire"]');
+    await villePN.click();
+    await expect.poll(async () => (await carteImmobile(page)).zoom).toBeGreaterThan(9);
+    expect(await dessine(page, 'ecoles-epingles')).toBeGreaterThan(0);
+    expect(await dessineSousLeBouton(page)).toEqual([]);
+
+    // La rangée des puces poussée au bout, un niveau choisi : « Filtres » reste entier à gauche.
+    await villePN.click();
+    await expect(page.locator('[data-puces] .puce-choisie')).toHaveCount(0);
+    await page.locator('.liste-barre').evaluate((e) => (e.scrollLeft = e.scrollWidth));
+    await page.locator('[data-puces] [data-groupe="niveau"]').last().click();
+    await expect(page.locator('[data-puces] .puce-choisie')).toHaveCount(1);
+    expect((await page.locator('[data-ouvrir-filtres]').boundingBox())!.x).toBeGreaterThanOrEqual(
+      0,
+    );
+  });
+
+  test('faire défiler la rangée des puces au premier geste ne la ramène pas au début', async ({
+    page,
+  }) => {
+    await page.goto('/ecoles/');
+    const barre = page.locator('.liste-barre');
+    await barre.evaluate((e) => (e.scrollLeft = 120));
+    // Le premier geste lit le fichier de la recherche et redessine la rangée, pendant que le doigt la fait défiler.
+    await page.evaluate(() => {
+      (window as unknown as { avant: Element }).avant = document.querySelector('[data-puces] > *')!;
+    });
+    await barre.dispatchEvent('pointerdown');
+    await page.waitForFunction(() => !(window as unknown as { avant: Element }).avant.isConnected);
+    expect(await barre.evaluate((e) => e.scrollLeft)).toBe(120);
+  });
+});
+
+// Ticket 243 : à 320 × 568, l'aperçu d'un nom long dépassait la carte par le haut et sortait ses actions de l'écran.
+test.describe('au plus petit téléphone (320 × 568)', () => {
+  test.use({ viewport: { width: 320, height: 568 } });
+
+  test('l’aperçu d’un nom long tient dans la carte, actions et croix entières ; « Liste » revient avec la recherche', async ({
+    page,
+    context,
+  }) => {
+    const long = (debut: string, n: number) => `${debut} `.repeat(10).slice(0, n).trim();
+    const nom = `${long('[Complexe scolaire privé bilingue Exemple Notre-Dame de la Grâce et de la Réussite, annexe de Mpaka', 199)}]`;
+    await context.route('**/recherche.json', async (route) => {
+      const r = await route.fetch();
+      const d = (await r.json()) as { u: string; n: string; r?: string }[];
+      for (const x of d)
+        if (x.u.endsWith('-482913/')) {
+          x.n = nom;
+          x.r = long(
+            'derrière le marché central, à côté de l’ancienne station-service, deuxième avenue',
+            299,
+          );
+        }
+      await route.fulfill({ response: r, json: d });
+    });
+    await page.goto('/ecoles/?q=exemple&ville=pointe-noire&vue=carte&ecole=482913');
+    const apercu = page.locator('[data-apercu]');
+    await expect(apercu).toBeVisible({ timeout: 30_000 });
+    await expect(apercu).toContainText(nom.slice(0, 40));
+    // Le bouton « Liste », que l'aperçu recouvre, se cache.
+    await expect(page.locator('.liste-retour')).toBeHidden();
+    await carteImmobile(page);
+    const zone = (await page.locator('[data-zone-carte]').boundingBox())!;
+    const ecran = page.viewportSize()!;
+    const dedans = async (
+      nomDe: string,
+      b: { x: number; y: number; width: number; height: number } | null,
+    ) => {
+      expect(b, nomDe).not.toBeNull();
+      expect([b!.y >= zone.y, b!.y + b!.height <= zone.y + zone.height], nomDe).toEqual([
+        true,
+        true,
+      ]);
+      expect([b!.y >= 0, b!.y + b!.height <= ecran.height], nomDe).toEqual([true, true]);
+    };
+    await dedans('aperçu', await apercu.boundingBox());
+    // Le nom se lit en tête : rien n'est caché au-dessus de ce qui défile.
+    expect((await apercu.getByText(nom.slice(0, 40)).boundingBox())!.y).toBeGreaterThanOrEqual(
+      (await apercu.boundingBox())!.y,
+    );
+    await dedans(
+      'Voir la fiche',
+      await apercu.getByRole('link', { name: 'Voir la fiche' }).boundingBox(),
+    );
+    await dedans('Y aller', await apercu.getByRole('link', { name: 'Y aller' }).boundingBox());
+    const croix = apercu.getByRole('button', { name: 'Fermer l’aperçu' });
+    await dedans('la croix', await croix.boundingBox());
+
+    await croix.click();
+    await expect(apercu).toBeHidden();
+    await page.locator('.liste-retour').click();
+    await expect(page).toHaveURL(/\/ecoles\/\?q=exemple&ville=pointe-noire$/);
+    await expect(page.locator('#liste-q')).toHaveValue('exemple');
+    await expect(cartes(page).first()).toBeVisible();
+  });
 });
 
 // La carte qui suit la personne (17/11/2026, feu vert du fondateur) : le pays entier, un vol vers la ville choisie, et le
@@ -192,6 +321,51 @@ const carteImmobile = async (page: Page) => {
   await expect.poll(async () => (await carteDeLaPage(page)).bouge, { timeout: 10_000 }).toBe(false);
   return carteDeLaPage(page);
 };
+
+/** Ticket 243 : ce que la carte dessine (villes, groupes, épingles) dans un rectangle de la toile, tout entière sans lui. */
+type CarteDessinee = {
+  getContainer(): HTMLElement;
+  getLayer(id: string): unknown;
+  triggerRepaint(): void;
+  once(evenement: 'idle', rappel: () => void): void;
+  queryRenderedFeatures(
+    boite: [[number, number], [number, number]],
+    o: { layers: string[] },
+  ): { layer: { id: string }; properties: { nom?: string } }[];
+};
+const dessinee = (page: Page, couches: string[], sousLeBouton: boolean) =>
+  page.evaluate(
+    async ([couches, sousLeBouton]) => {
+      const c = (window as unknown as { ntanovaCarte: CarteDessinee }).ntanovaCarte;
+      // Les noms et les épingles se placent après le vol, en fondu : on lit la carte au repos (`idle`).
+      await new Promise<void>((r) => {
+        c.once('idle', r);
+        c.triggerRepaint();
+      });
+      const toile = c.getContainer().getBoundingClientRect();
+      let boite: [[number, number], [number, number]] = [
+        [0, 0],
+        [toile.width, toile.height],
+      ];
+      if (sousLeBouton) {
+        const b = document.querySelector('.liste-retour')!.getBoundingClientRect();
+        boite = [
+          [b.left - toile.left, b.top - toile.top],
+          [b.right - toile.left, b.bottom - toile.top],
+        ];
+      }
+      return c
+        .queryRenderedFeatures(boite, { layers: couches.filter((i) => c.getLayer(i)) })
+        .map((f) => `${f.layer.id} ${f.properties.nom ?? ''}`);
+    },
+    [couches, sousLeBouton] as const,
+  );
+const dessineSousLeBouton = (page: Page) =>
+  carteImmobile(page).then(() =>
+    dessinee(page, ['villes-pastille', 'villes-nom', 'ecoles-groupes', 'ecoles-epingles'], true),
+  );
+const dessine = async (page: Page, couche: string) =>
+  new Set(await dessinee(page, [couche], false)).size;
 
 test.describe('sur ordinateur, la carte suit la personne', () => {
   test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
@@ -250,6 +424,9 @@ test('après un aller-retour Carte → Liste, une école de la liste ouvre toujo
   await page.goto('/ecoles/');
   await page.locator('.liste-vue[data-vue="carte"]').click();
   await expect(page).toHaveURL(/vue=carte/);
+  // L'adresse change avant la vue : au téléphone, la bascule du haut disparaît en vue Carte (ticket 243) ; attendre la vue
+  // Carte avant de toucher « Liste ».
+  await expect(page.locator('[data-liste]')).toHaveAttribute('data-vue-actuelle', 'carte');
   await page
     .locator('.liste-vue[data-vue="liste"], .liste-retour')
     .filter({ visible: true })
