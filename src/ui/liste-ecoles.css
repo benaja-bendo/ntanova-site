@@ -583,12 +583,21 @@ body.filtres-ouverts {
   box-shadow: var(--ombre-flottante);
   transform: translateX(-50%);
 }
+/* L'aperçu ouvert recouvre la place du bouton : il le cache, et sa croix le ramène (ticket 243, 29/11/2026). `visibility`
+   garde sa taille, que la carte lit pour laisser sa bande libre. */
+.zone-carte[data-apercu-ouvert] .liste-retour {
+  visibility: hidden;
+}
+/* L'aperçu ne dépasse jamais la carte (ticket 243) : un nom ou un repère long défile dans sa carte ; les actions et la croix
+   restent en bas, entières, et 6 rem de carte restent visibles au-dessus pour l'école choisie. */
 .apercu-bas {
   position: absolute;
   inset: auto var(--espace-3) var(--espace-3);
   z-index: 3;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--espace-2);
+  max-height: calc(100% - var(--espace-3) - 6rem);
   padding: var(--espace-2);
   border-radius: var(--rayon-m);
   background: var(--fond-releve);
@@ -598,10 +607,18 @@ body.filtres-ouverts {
   display: none;
 }
 .apercu-bas .carte-ecole {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 0;
+  /* Centrée, une carte qui déborde perdait son haut (le nom), hors de portée du défilement : `safe` la remet en tête. */
+  align-items: flex-start;
+  align-items: safe center;
 }
 .liste-apercu-actions {
   display: flex;
+  flex: none;
   gap: var(--espace-2);
 }
 .liste-apercu-actions .bouton {
@@ -646,6 +663,31 @@ body.filtres-ouverts {
   min-height: 20rem;
   margin-inline: calc(var(--espace-4) * -1);
   border-radius: 0;
+}
+/* Ticket 243 (29/11/2026, option C du fondateur ; maquette de la version 46) : au téléphone, une seule bascule, le bouton
+   « Liste » qui flotte en bas de la carte. La bascule du haut et sa rangée disparaissent, et la carte prend toute la hauteur
+   qui reste sous la recherche et les puces : en-tête 4 rem, marge 1 rem, recherche 52 px, puces 44 px, deux écarts
+   de 0,75 rem, soit 12,5 rem. Au moins 20 rem (paysage) : la page défile alors jusqu'à elle. */
+@media (max-width: 63.99rem) {
+  .liste-ecoles[data-vue-actuelle='carte'] {
+    grid-template-areas:
+      'recherche recherche'
+      'barre barre'
+      'corps corps';
+    padding-bottom: 0;
+  }
+  .liste-ecoles[data-vue-actuelle='carte'] .liste-vues {
+    display: none;
+  }
+  .liste-ecoles[data-vue-actuelle='carte'] .zone-carte {
+    height: calc(100dvh - 12.5rem);
+  }
+}
+/* Tablette : l'en-tête prend 0,5 rem de plus. */
+@media (min-width: 48rem) and (max-width: 63.99rem) {
+  .liste-ecoles[data-vue-actuelle='carte'] .zone-carte {
+    height: calc(100dvh - 13rem);
+  }
 }
 /* L'en-tête garde ses trois piliers et cache le pays (décision du 08/11, `PagePublique.astro`) ; aucun bouton « Menu ». */
 body[data-vue='carte'] .pied {

@@ -181,6 +181,10 @@ export function demarrerListe(racine: HTMLElement): void {
           `<button type="button" class="pastille-choix" data-rayon="3000" aria-pressed="false">${ICONE_CIBLE}Autour de moi</button>`,
         ];
     puces.innerHTML = [...choisies, ...autour, ...rapides, ...rapidesNiveaux].join('');
+    // Au téléphone, la rangée défile au doigt ; les choix faits se posent en tête, contre « Filtres ». Restée poussée, elle
+    // coupait « Filtres » à gauche après un choix au bout (ticket 243) : elle revient au début.
+    const barre = puces.closest<HTMLElement>('.liste-barre');
+    if (barre && barre.scrollLeft > 0) barre.scrollLeft = 0;
   }
 
   function calculer() {

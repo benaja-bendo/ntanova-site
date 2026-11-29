@@ -20,6 +20,7 @@ import {
   boiteQuiTient,
   cadrageDeLaSelection,
   cleDeLaSelection,
+  margesDuCadrage,
 } from '../../modele/carte/vue-carte';
 import type { Point } from '../../modele/geo';
 import type { Cadre, EtatListe, Trouvee } from '../../modele/liste-ecoles';
@@ -73,24 +74,51 @@ export async function ouvrirLaCarte(o: OuvertureDeLaCarte) {
       delete o.zone.dataset.lente;
       o.zone.dataset.etat = 'prete';
     },
+    // L'aperçu s'ouvre d'abord : le vol tient compte de sa hauteur (ticket 243).
     surSelection: (p) => {
       const f = parId.get(p.id);
-      if (f) volerVers(f);
       choisir(p.id);
+      if (f) volerVers(f);
     },
   });
 
   await new Promise<void>((r) => (carte.loaded() ? r() : carte.once('load', () => r())));
   pret = true;
 
-  // Le pays entier tient dans la carte, quelle que soit sa forme : la boîte où elle se promène suit la taille de la toile.
+  /**
+   * Au téléphone, le bouton « Liste » flotte en bas de la carte (ticket 243, 29/11/2026) : les pixels qu'il recouvre, lus sur
+   * la page (sa place et sa taille viennent de la feuille de style), et 8 d'air. Sur ordinateur, il n'existe pas : 0.
+   */
+  const bouton = o.zone.querySelector<HTMLElement>('.liste-retour');
+  const reserveDuBouton = () => {
+    if (!bouton?.getClientRects().length) return 0;
+    return Math.max(
+      0,
+      o.zone.getBoundingClientRect().bottom - bouton.getBoundingClientRect().top + 8,
+    );
+  };
+
+  // Le pays entier tient dans la carte, quelle que soit sa forme, au-dessus du bouton « Liste » : la boîte où elle se
+  // promène suit la taille de la toile.
   const ajusterLaBoite = () => {
     const c = carte.getContainer();
-    const [o0, s0, e0, n0] = boiteQuiTient(c.clientWidth, c.clientHeight);
+    const [o0, s0, e0, n0] = boiteQuiTient(
+      c.clientWidth,
+      c.clientHeight,
+      undefined,
+      undefined,
+      reserveDuBouton(),
+    );
     carte.setMaxBounds([o0, s0, e0, n0]);
   };
   ajusterLaBoite();
   carte.on('resize', ajusterLaBoite);
+
+  /** L'aperçu ouvert cache le bouton « Liste », qu'il recouvre ; sa croix le ferme et le bouton revient (ticket 243). */
+  function montrerLApercu(ouvert: boolean) {
+    apercu.hidden = !ouvert;
+    o.zone.toggleAttribute('data-apercu-ouvert', ouvert);
+  }
 
   /** Une école choisie (épingle ou carte de la liste) : elle s'allume ; l'aperçu s'ouvre en bas de la carte. */
   function choisir(id: string, depuisLaListe = false) {
@@ -109,7 +137,7 @@ export async function ouvrirLaCarte(o: OuvertureDeLaCarte) {
       `<div class="liste-apercu-actions"><a class="bouton" href="${t.ligne.u}">Voir la fiche</a>${
         itineraire ? `<a class="bouton bouton-secondaire" href="${itineraire}">Y aller</a>` : ''
       }<button type="button" class="bouton-rond liste-apercu-fermer" data-fermer-apercu aria-label="Fermer l’aperçu">×</button></div>`;
-    apercu.hidden = false;
+    montrerLApercu(true);
   }
 
   /** La carte vole vers une école : centrée, assez près pour voir sa rue (jamais plus loin que les tuiles du lieu). */
@@ -117,18 +145,22 @@ export async function ouvrirLaCarte(o: OuvertureDeLaCarte) {
     const [lng, lat] = f.geometry.coordinates;
     deplaceParLaPage = true;
     carte.setMaxZoom(ZOOM_MAX_DE_LA_CARTE);
+    // L'aperçu s'ouvre en bas de la carte : l'école se pose plus haut, et ses voisines restent visibles (17/11). Un aperçu
+    // haut (nom long, petit écran : ticket 243) la pose au milieu de ce qui reste de carte au-dessus de lui ; la pointe de
+    // l'épingle est en bas, 20 px plus bas que ce milieu, pour que l'épingle entière y tienne.
+    const hauteur = carte.getContainer().clientHeight;
+    const sousLApercu = apercu.hidden ? 0 : apercu.offsetHeight + 12;
     carte.flyTo({
       center: [lng, lat],
       zoom: Math.min(Math.max(carte.getZoom(), 15), zoomMaxEn(lng, lat)),
-      // L'aperçu s'ouvre en bas de la carte : l'école se pose plus haut, et ses voisines restent visibles (17/11).
-      offset: [0, -Math.round(carte.getContainer().clientHeight * 0.2)],
+      offset: [0, -Math.round(Math.max(hauteur * 0.2, sousLApercu / 2 - 20))],
       duration: sansAnimation() ? 0 : DUREE_DU_VOL,
     });
   }
 
   apercu.addEventListener('click', (ev) => {
     if ((ev.target as HTMLElement).closest('[data-fermer-apercu]')) {
-      apercu.hidden = true;
+      montrerLApercu(false);
       choisie = undefined;
       montrerLEcoleChoisie(carte);
       o.surFermeture();
@@ -181,7 +213,7 @@ export async function ouvrirLaCarte(o: OuvertureDeLaCarte) {
     if (cle === derniereCle) return;
     derniereCle = cle;
     // Une autre sélection : l'aperçu de l'école choisie se ferme.
-    apercu.hidden = true;
+    montrerLApercu(false);
     choisie = undefined;
     montrerLEcoleChoisie(carte);
     const cadrage = cadrageDeLaSelection(
@@ -199,7 +231,8 @@ export async function ouvrirLaCarte(o: OuvertureDeLaCarte) {
         [e, n],
       ],
       {
-        padding: 48,
+        // Au téléphone, aucune école ni ville sous le bouton « Liste » au cadrage proposé (ticket 243).
+        padding: margesDuCadrage(reserveDuBouton()),
         maxZoom: cadrage.zoomMax,
         duration: premiere || sansAnimation() ? 0 : DUREE_DU_VOL,
       },
@@ -212,8 +245,8 @@ export async function ouvrirLaCarte(o: OuvertureDeLaCarte) {
     choisir(id: string, depuisLaListe = false) {
       const f = parId.get(id);
       if (!f) return false;
-      volerVers(f);
       choisir(id, depuisLaListe);
+      volerVers(f);
       return true;
     },
     poserMaPosition,

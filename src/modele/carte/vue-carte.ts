@@ -17,20 +17,27 @@ const depuisY = (y: number) => (360 / Math.PI) * Math.atan(Math.exp(y)) - 90;
 /**
  * La boîte où la carte peut se promener : celle du pays, élargie dans le sens qui manque pour que le pays entier tienne
  * dans une carte de `largeur` × `hauteur` pixels, avec un peu d'air (`air`, part de chaque côté).
+ *
+ * `reserveBas` (ticket 243, 29/11/2026) : les pixels du bas que le bouton « Liste » du téléphone recouvre. Le pays tient
+ * alors au-dessus de cette bande, et la boîte descend d'autant au sud : au plus loin, aucune ville ne passe sous le bouton.
  */
 export function boiteQuiTient(
   largeur: number,
   hauteur: number,
   pays: Fenetre = BOITE_DU_PAYS,
   air = 0.04,
+  reserveBas = 0,
 ): Fenetre {
   if (!(largeur > 0) || !(hauteur > 0)) return pays;
+  // Une carte trop basse garde au moins sa moitié pour le pays.
+  const reserve = Math.min(Math.max(reserveBas, 0), hauteur / 2);
+  const utile = hauteur - reserve;
   const [o, s, e, n] = pays;
   const dx = ((e - o) * Math.PI) / 180;
   const ys = versY(s);
   const yn = versY(n);
   const dy = yn - ys;
-  const forme = largeur / hauteur;
+  const forme = largeur / utile;
   let [x0, x1, y0, y1] = [(o * Math.PI) / 180, (e * Math.PI) / 180, ys, yn];
   if (dx / dy < forme) {
     const manque = (dy * forme - dx) / 2;
@@ -43,8 +50,22 @@ export function boiteQuiTient(
   }
   const ax = (x1 - x0) * air;
   const ay = (y1 - y0) * air;
+  x0 -= ax;
+  x1 += ax;
+  y0 -= ay;
+  y1 += ay;
+  // La bande du bouton s'ajoute sous le pays, à la même échelle : la boîte reprend la forme de toute la carte.
+  y0 -= ((y1 - y0) * reserve) / utile;
   const deg = (r: number) => (r * 180) / Math.PI;
-  return [deg(x0 - ax), depuisY(y0 - ay), deg(x1 + ax), depuisY(y1 + ay)];
+  return [deg(x0), depuisY(y0), deg(x1), depuisY(y1)];
+}
+
+/**
+ * Les marges du cadrage d'une sélection (pixels) : 48 de chaque côté, et en bas, de quoi laisser la bande du bouton
+ * « Liste » libre, plus la moitié d'un groupe d'écoles (ticket 243).
+ */
+export function margesDuCadrage(reserveBas: number) {
+  return { top: 48, right: 48, left: 48, bottom: Math.max(48, Math.round(reserveBas) + 24) };
 }
 
 /** Ce qui choisit les écoles, sans le tri, la vue ni la zone de la carte : quand cela change, la carte se recadre. */
