@@ -2,6 +2,7 @@ import { GererContacts } from './ContactsEcole';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
 import { ChampsFiche } from './ChampsFiche';
+import { HorairesDuSite } from './HorairesDuSite';
 import { Dialogue } from '@/ui/v2/admin';
 import { ActionsSecondaires, BadgePublication, Bouton } from '@/ui/v2/admin';
 import { PhotoPublique } from './PhotoPublique';
@@ -30,13 +31,17 @@ import { correspondALaRecherche, type SourcePosition } from '../../modele/fiche-
 import {
   erreursFormulaireEcole,
   erreursIdentite,
+  erreursProfil,
   formulaireDe,
   identiteDe,
   lireChampPosition,
+  saisieProfilDe,
   versCorrection,
   versCorrectionIdentite,
+  versProfil,
   type FormulaireEcole,
   type IdentiteDuSite,
+  type SaisieProfil,
 } from '../../modele/correction-ecole';
 import type { Erreurs } from '../../modele/fiche';
 import { cheminLisible } from '../../modele/geo-divisions';
@@ -1253,6 +1258,8 @@ function FormulaireEcole({
   const [champs, setChamps] = useState<FormulaireEcole>(() => formulaireDe(e));
   // Ticket 203 (A4) : le sigle de l'école et le nom de ce site.
   const [identite, setIdentite] = useState<IdentiteDuSite>(() => identiteDe(e));
+  // 29/11 : les horaires et les langues du site ; ni la source ni le jour ne sont remplis d'avance.
+  const [profil, setProfil] = useState<SaisieProfil>(() => saisieProfilDe(e.profil));
   const [erreurs, setErreurs] = useState<Erreurs>({});
   const [rienADire, setRienADire] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -1272,15 +1279,19 @@ function FormulaireEcole({
     const trouvees = {
       ...erreursFormulaireEcole(champs),
       ...erreursIdentite(identite, jourDuCongo()),
+      ...erreursProfil(e.profil, profil, jourDuCongo()),
     };
     setErreurs(trouvees);
     if (Object.keys(trouvees).length > 0) return;
     const correction = { ...versCorrection(e, champs), ...versCorrectionIdentite(e, identite) };
-    setRienADire(Object.keys(correction).length === 0);
-    if (Object.keys(correction).length === 0) return;
+    const nouveauProfil = versProfil(e.profil, profil);
+    const rien = Object.keys(correction).length === 0 && nouveauProfil === null;
+    setRienADire(rien);
+    if (rien) return;
     setEnCours(true);
     try {
-      await admin.modifierEcole(e.id, correction);
+      if (Object.keys(correction).length > 0) await admin.modifierEcole(e.id, correction);
+      if (nouveauProfil) await admin.modifierProfilDuSite(e.id, nouveauProfil);
       surEnregistre(
         `${correction.nom ?? e.nom} est modifiée.` +
           (e.publication === 'publiee'
@@ -1388,6 +1399,18 @@ function FormulaireEcole({
               )}
             </Champ>
           </>
+        }
+        apresNiveaux={
+          <HorairesDuSite
+            avant={e.profil}
+            saisie={profil}
+            changer={(nouveaux) => {
+              setProfil((avant) => ({ ...avant, ...nouveaux }));
+              setRienADire(false);
+            }}
+            erreurs={erreurs}
+            maternelle={champs.niveaux.some((n) => n === 'creche' || n === 'maternelle')}
+          />
         }
       />
       {rienADire && (

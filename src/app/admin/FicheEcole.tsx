@@ -33,6 +33,7 @@ import { libellesDesSites } from '../../modele/sites-ecole';
 import { ApercuRond } from '@/ui/v2/rond';
 import { ecrirePosition } from '../../modele/coordonnees';
 import { libelleSourcePosition } from '../../modele/fiche-admin';
+import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import { annonceEnCours, nomDeClasse, trierParClasse } from '../../modele/places-effectifs';
 import { dateCourte, jourEtMois } from '../../modele/pointe-noire';
 import {
@@ -539,7 +540,9 @@ export function FicheEcole({
             <CarteRubrique
               figee={figee}
               titre="En bref"
-              resume={[etendue(e.niveaux), e.programme].filter(Boolean).join(' · ')}
+              resume={[etendue(e.niveaux), ...libellesDesHoraires(e.profil?.horaires), e.programme]
+                .filter(Boolean)
+                .join(' · ')}
               detail={e.repere ? `Repère : ${e.repere}` : null}
               manque={e.repere ? agrementAVoir : 'Le repère manque'}
               ouvrir={() => ouvrir('modifier')}

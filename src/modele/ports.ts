@@ -758,6 +758,8 @@ export interface EcoleVue {
   facebook?: string | null;
   /** Ticket 201 (A35) : d'où vient la position du site ; nul : pas dit. */
   sourcePosition?: import('./fiche-admin').SourcePosition | null;
+  /** 29/11 : les horaires et les langues du site, avec qui les a dits et quand (`set_campus_profile`). */
+  profil?: ProfilDuSite | null;
   contactPublic?: ContactPublic | null;
   agrements?: AgrementEnregistre[];
   motDirection?: MotDirection | null;
@@ -809,6 +811,18 @@ export interface EcoleVue {
   /** Lot 2 du site public (15/11) : les places annoncées par l'école (même passées) et l'effectif de ses classes. */
   places?: import('./places-effectifs').PlacesAnnoncees[];
   effectifs?: import('./places-effectifs').EffectifClasse[];
+}
+
+/**
+ * 29/11 : les horaires (matin, après-midi, journée, soir) et les langues d'enseignement d'un site. La base les écrit ensemble,
+ * avec une seule source (l'école ou NTanova, jamais le relais) et un seul jour ; deux listes vides les retirent, source et jour
+ * compris.
+ */
+export interface ProfilDuSite {
+  horaires: Valeur<'study_shift'>[];
+  langues: Valeur<'teaching_language'>[];
+  source: 'ecole' | 'administration' | null;
+  ditLe: string | null;
 }
 
 /**
@@ -1125,6 +1139,11 @@ export interface PortAdministration extends PortMessages {
   reprendreEcole(ecoleId: string): Promise<void>;
   /** Corrige une fiche (brouillon, prête ou publiée) sans repasser par le relais. `PATCH /admin/ecoles/{id}` */
   modifierEcole(ecoleId: string, correction: CorrectionEcole): Promise<void>;
+  /**
+   * 29/11 : les horaires et les langues du site, avec qui les dit et quand ; deux listes vides les retirent.
+   * `PUT /admin/ecoles/{id}/profil`
+   */
+  modifierProfilDuSite(ecoleId: string, profil: ProfilDuSite): Promise<void>;
   /**
    * Ticket 203 (A3, A24) : copie les formations cochées d'un site vers un autre site de la même école, avec leur détail et
    * sans le frais de dossier ; une formation déjà là n'est pas copiée deux fois. Rend le nombre copié.

@@ -20,6 +20,7 @@ import type { EcolePubliee } from '../modele/ports';
 import {
   diplomesEnMots,
   invitationDirection,
+  libellesDesHoraires,
   messageEcole,
   preuvesDeLaFiche,
   rythmesEnMots,
@@ -47,7 +48,6 @@ import FormationsDuSuperieur from './fiche/FormationsDuSuperieur.astro';
 import GalerieEcole from './fiche/GalerieEcole.astro';
 import NouvellesEcole from './fiche/NouvellesEcole.astro';
 import SitesEcole from './fiche/SitesEcole.astro';
-import { libelleHoraire } from '../modele/libelles';
 import {
   admissionAMontrer,
   cheminMedia,
@@ -172,7 +172,7 @@ const nouvelles = nouvellesAMontrer(e.nouvelles ?? [], aujourdhui);
 const admission = admissionAMontrer(e.admission, aujourdhui) ? (e.admission ?? null) : null;
 const ouverts = dossiersOuverts(e.admission, aujourdhui);
 const fraisEcole = lignesDeFraisDeLEcole(e.frais ?? []);
-const horaires = e.horaires ?? [];
+const horaires = libellesDesHoraires(e.horaires);
 const equipements = e.equipements ?? [];
 const avecMot = confirmee && !!e.motDirection;
 // L'ancre « L'école » se pose sur le premier bloc présent de la rubrique.
@@ -288,7 +288,7 @@ const joursRestants = (n: number) =>
           )}
           {typeSeLit && <li class="etiquette-type">{libelleTypeEcole[e.typeEcole]}</li>}
           {horaires.map((h) => (
-            <li class="etiquette-type">{libelleHoraire[h]}</li>
+            <li class="etiquette-type">{h}</li>
           ))}
           {rythme && <li class="etiquette-type">{rythme}</li>}
         </ul>

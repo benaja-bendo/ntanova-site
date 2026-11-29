@@ -40,6 +40,7 @@ import {
   type LotVu,
   type PhotoVue,
   type PortAdministration,
+  type ProfilDuSite,
   type RapportImport,
   type RelaisVu,
   type ReleveAValider,
@@ -258,6 +259,11 @@ interface LigneCampus {
   retirement_note: string | null;
   replaced_by_campus_id: string | null;
   same_place_as_campus_id?: string | null;
+  /** 29/11 : les horaires et les langues du site, avec qui les a dits et quand (absents d'une ancienne réponse). */
+  shifts?: string[] | null;
+  teaching_languages?: string[] | null;
+  profile_declared_on?: string | null;
+  profile_source?: 'ecole' | 'administration' | null;
   institutions: {
     name: string;
     kind: string;
@@ -364,6 +370,7 @@ const versMot = (ecole: LigneMot, site: LigneMot): MotDirection | null => {
 const COLONNES_CAMPUS =
   'id, public_number, institution_id, label, neighbourhood, landmark, sign_phone, public_phone, public_phone_agreed_on, position, position_source, division_id, verified_on, ' +
   'publication, origin, school_declared_on, curriculum_note, retired_at, trashed_at, retirement_reason, retirement_note, replaced_by_campus_id, same_place_as_campus_id, ' +
+  'shifts, teaching_languages, profile_declared_on, profile_source, ' +
   'institutions(name, kind, acronym, founded_year, website_url, facebook_url, institution_statements(body, stated_on)), geo_divisions!campuses_division_id_fkey(name), missions(relay_id, note, kind, status, relais(prenom)), ' +
   'campus_cycles(cycle, campus_programs(id, title, application_fee_xaf, application_fee_confirmed_on, details_declared_on)), campus_fees(*), campus_facts(*), campus_accreditations(*), campus_statements(*), campus_enrollment_deadlines(*), ' +
   'campus_openings(*), campus_class_sizes(*)';
@@ -385,6 +392,14 @@ const lireChemins = (donnees: unknown): string[] => {
   const chemins = (donnees as { paths?: unknown } | null)?.paths;
   return Array.isArray(chemins) ? chemins.filter((c): c is string => typeof c === 'string') : [];
 };
+
+/** Lecture tolérante : une valeur qu'une version future ajouterait à une liste n'est pas montrée, jamais une erreur. */
+const versProfilDuSite = (e: LigneCampus): ProfilDuSite => ({
+  horaires: listes.study_shift.filter((h) => (e.shifts ?? []).includes(h)),
+  langues: listes.teaching_language.filter((l) => (e.teaching_languages ?? []).includes(l)),
+  source: e.profile_source ?? null,
+  ditLe: e.profile_declared_on ?? null,
+});
 
 const versEcole = (e: LigneCampus): EcoleVue => {
   const mission = e.missions.find((m) => m.status === 'open');
@@ -432,6 +447,7 @@ const versEcole = (e: LigneCampus): EcoleVue => {
     repere: e.landmark,
     numeroEnseigne: e.sign_phone,
     sourcePosition: e.position_source ?? null,
+    profil: versProfilDuSite(e),
     frais: dansLOrdreDeSaisie((e.campus_fees ?? []).map(versFrais)),
     fraisDeDossier: e.campus_cycles.flatMap((c) =>
       (c.campus_programs ?? []).flatMap((p) =>
@@ -1847,6 +1863,18 @@ export function creerPortAdministration(supabase: () => SupabaseClient): PortAdm
           voulus.length > 0 ? await enTrop.not('cycle', 'in', `(${voulus.join(',')})`) : await enTrop;
         decider(erreurRetrait);
       }
+    },
+
+    async modifierProfilDuSite(ecoleId, profil) {
+      // La base vérifie le droit sur le site, la source et le jour (jamais futur), et garde l'historique.
+      const { error } = await supabase().rpc('set_campus_profile', {
+        p_campus: ecoleId,
+        p_shifts: profil.horaires,
+        p_languages: profil.langues,
+        p_declared_on: profil.ditLe,
+        p_source: profil.source,
+      });
+      decider(error);
     },
 
     async situerEcole(ecoleId, position, divisionId = null, source = null) {

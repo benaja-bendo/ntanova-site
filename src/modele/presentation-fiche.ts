@@ -3,7 +3,13 @@
  * DOM, ni Astro.
  */
 import type { NomIcone } from './carte/icones';
-import { libelleDiplome, libelleProvenance, libelleRythme, type Provenance } from './libelles';
+import {
+  libelleDiplome,
+  libelleHoraire,
+  libelleProvenance,
+  libelleRythme,
+  type Provenance,
+} from './libelles';
 import { listes, type Valeur } from './listes';
 import { GENRE_DE_LA_MENTION, ICONE_DE_LA_MENTION, mentionsDe } from './mentions';
 import { dateCourte } from './pointe-noire';
@@ -16,6 +22,18 @@ export function libelleProgramme(programme: string | null): string {
   return /^(français|anglais|lingala|kituba|munukutuba|portugais)$/i.test(programme?.trim() ?? '')
     ? 'Langue d’enseignement'
     : 'Programme et langues';
+}
+
+/**
+ * Les horaires d'un site, dans l'ordre de la journée (la base les rend dans l'ordre alphabétique). Un seul moment, le matin ou
+ * l'après-midi, se dit « seulement » : la question d'une famille de maternelle est « mi-temps ou plein temps ? » (29/11).
+ */
+export function libellesDesHoraires(horaires: readonly string[] | null | undefined): string[] {
+  const dansLOrdre = listes.study_shift.filter((h) => (horaires ?? []).includes(h));
+  const [seul] = dansLOrdre;
+  if (dansLOrdre.length === 1 && (seul === 'matin' || seul === 'apres_midi'))
+    return [`${libelleHoraire[seul]} seulement`];
+  return dansLOrdre.map((h) => libelleHoraire[h]);
 }
 
 // Les preuves ----------------------------------------------------------------------------------------------------------

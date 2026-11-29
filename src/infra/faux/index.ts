@@ -1,6 +1,6 @@
 import type { LuSur } from '../../modele/contacts';
 import { photoExemple, photoExempleAdresse } from './photo-exemple';
-import { jourDuCongo } from '../../modele/date-declaration';
+import { dateDeclareeValide, jourDuCongo } from '../../modele/date-declaration';
 import type {
   AdmissionASaisir,
   AutorisationFormation,
@@ -87,6 +87,7 @@ import {
   type PortRelais,
   type PortSession,
   type Profil,
+  type ProfilDuSite,
   type RapportImport,
   type ReleveAEnvoyer,
   type Reponse,
@@ -141,6 +142,8 @@ interface CampusFaux {
   anneeCreation?: number | null;
   siteWeb?: string | null;
   facebook?: string | null;
+  /** 29/11 : les horaires et les langues du site, avec qui les a dits et quand. */
+  profil?: ProfilDuSite | null;
   quartier: string | null;
   publication: Valeur<'publication'>;
   origine: Valeur<'origin_kind'>;
@@ -1273,6 +1276,7 @@ function vueDeCampus(c: CampusFaux, e: Etat): EcoleVue {
     anneeCreation: c.anneeCreation ?? null,
     siteWeb: c.siteWeb ?? null,
     facebook: c.facebook ?? null,
+    profil: c.profil ?? null,
     numeroPublic: 158427,
     quartier: c.quartier,
     division: division?.nom ?? null,
@@ -2632,6 +2636,31 @@ const admin: PortAdministration = {
         if (correction.siteWeb !== undefined) x.siteWeb = correction.siteWeb;
         if (correction.facebook !== undefined) x.facebook = correction.facebook;
       }
+    });
+  },
+  async modifierProfilDuSite(ecoleId, profil) {
+    await reseau();
+    // Les refus de `set_campus_profile`, dans ses mots.
+    const vide = profil.horaires.length === 0 && profil.langues.length === 0;
+    if (
+      !vide &&
+      (!profil.source || !profil.ditLe || !dateDeclareeValide(profil.ditLe, jourDuCongo()))
+    )
+      throw new ErreurDecision(
+        'Dis qui le donne (l’école ou l’administration) et quand (une date réelle).',
+      );
+    if (!lireEtat().campus[ecoleId]) throw new ErreurDecision('École introuvable.');
+    ecrire((e) => {
+      const ecole = e.campus[ecoleId];
+      if (ecole)
+        ecole.profil = vide
+          ? null
+          : {
+              horaires: [...profil.horaires],
+              langues: [...profil.langues],
+              source: profil.source,
+              ditLe: profil.ditLe,
+            };
     });
   },
   async confierEcole(ecoleId, relaisId, genre, note, details) {

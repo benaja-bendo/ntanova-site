@@ -132,6 +132,8 @@ export function casDeLaFiche(base: EcolePubliee): Record<CasFiche, EcolePubliee>
     siteWeb:
       'https://www.institut-superieur-management-commerce-sainte-marie-madeleine.cg/formations/admissions-2026-2027',
     langues: ['francais', 'anglais'],
+    // 29/11 : les quatre moments de la journée, dans la rangée des pastilles.
+    horaires: ['soir', 'journee', 'apres_midi', 'matin'],
     programme: coupe(
       'Licences en 3 ans (Génie informatique, Biotechnologie, Gestion des entreprises, Droit des affaires) ; masters en 2 ans ; cours en français, anglais progressif dès la deuxième année ; stages obligatoires en entreprise',
       200,
@@ -217,6 +219,7 @@ export function casDeLaFiche(base: EcolePubliee): Record<CasFiche, EcolePubliee>
     fondeeEn: null,
     siteWeb: null,
     langues: [],
+    horaires: [],
     programme: null,
     repere: null,
     numeroEnseigne: null,
@@ -232,6 +235,8 @@ export function casDeLaFiche(base: EcolePubliee): Record<CasFiche, EcolePubliee>
   const un: EcolePubliee = {
     ...base,
     nom: 'Jo',
+    // 29/11 : un seul moment se dit « seulement ».
+    horaires: ['matin'],
     formations: formations.slice(1, 2),
     frais: [frais(9, null, { minimum: 1, maximum: 1, inscription: 1 })],
     equipements: [equipement(1, { cle: 'eau' })],

@@ -58,7 +58,13 @@ test('une fiche complète : logo, couverture, ligne d’identité, rubriques en 
   await expect(page.locator('.ligne-identite')).toHaveText(
     'Campus du quartier · Maternelle à lycée · GSE · depuis 2009',
   );
-  await expect(page.locator('.puces')).toContainText('Le matin');
+  // 29/11 : un seul moment de la journée se dit « seulement » (« mi-temps ou plein temps ? »).
+  await expect(
+    page
+      .getByRole('list', { name: 'Niveaux et type d’école' })
+      .getByRole('listitem')
+      .filter({ hasText: /matin/ }),
+  ).toHaveText('Le matin seulement');
   const rubriques = page
     .getByRole('navigation', { name: 'Aller à une rubrique' })
     .getByRole('link');

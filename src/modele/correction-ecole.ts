@@ -9,7 +9,8 @@ import { erreursDe, type Erreurs } from './fiche';
 import { listes, niveauxConnus, type Valeur } from './listes';
 import { lirePosition } from './coordonnees';
 import type { Point } from './geo';
-import type { CorrectionEcole, EcoleVue } from './ports';
+import { dateDeclareeValide, jourDuCongo } from './date-declaration';
+import type { CorrectionEcole, EcoleVue, ProfilDuSite } from './ports';
 import { afficherTelephone, normaliserTelephone } from './telephone';
 
 export interface FormulaireEcole {
@@ -167,6 +168,63 @@ export function versCorrectionIdentite(
     if (facebook !== (avant.facebook ?? null)) correction.facebook = facebook;
   }
   return correction;
+}
+
+// 29/11 : les horaires et les langues du site (`set_campus_profile`) ---------------------------------------------------------
+
+/**
+ * La saisie des horaires et des langues, dans « En bref ». Les puces partent de ce que la fiche dit ; la source n'est jamais
+ * choisie d'avance et le jour reste vide (jamais « aujourd'hui » par défaut) : ce qui est déjà noté se lit à côté.
+ */
+export interface SaisieProfil {
+  horaires: Valeur<'study_shift'>[];
+  langues: Valeur<'teaching_language'>[];
+  source: NonNullable<ProfilDuSite['source']> | '';
+  ditLe: string;
+}
+
+export function saisieProfilDe(profil: ProfilDuSite | null | undefined): SaisieProfil {
+  return {
+    horaires: [...(profil?.horaires ?? [])],
+    langues: [...(profil?.langues ?? [])],
+    source: '',
+    ditLe: '',
+  };
+}
+
+/**
+ * Ce qui part vers la base, ou rien : les puces n'ont pas changé et ni la source ni le jour ne sont redits. Les listes partent
+ * dans l'ordre de la liste fermée ; vides toutes deux, elles retirent le profil, source et jour compris.
+ */
+export function versProfil(
+  avant: ProfilDuSite | null | undefined,
+  saisie: SaisieProfil,
+): ProfilDuSite | null {
+  const horaires = listes.study_shift.filter((h) => saisie.horaires.includes(h));
+  const langues = listes.teaching_language.filter((l) => saisie.langues.includes(l));
+  const change =
+    !sansDoublon(horaires, avant?.horaires ?? []) || !sansDoublon(langues, avant?.langues ?? []);
+  const vide = horaires.length === 0 && langues.length === 0;
+  const redit = !vide && (saisie.source !== '' || saisie.ditLe.trim() !== '');
+  if (!change && !redit) return null;
+  return vide
+    ? { horaires, langues, source: null, ditLe: null }
+    : { horaires, langues, source: saisie.source || null, ditLe: saisie.ditLe.trim() || null };
+}
+
+/** Un profil qui change dit qui l'a dit (l'école ou NTanova) et quel jour, un jour passé : la base refuse sans eux. */
+export function erreursProfil(
+  avant: ProfilDuSite | null | undefined,
+  saisie: SaisieProfil,
+  aujourdHui = jourDuCongo(),
+): Erreurs {
+  const profil = versProfil(avant, saisie);
+  if (!profil || (profil.horaires.length === 0 && profil.langues.length === 0)) return {};
+  const erreurs: Erreurs = {};
+  if (!profil.source) erreurs['sourceProfil'] = 'Dis qui le dit : l’école, ou NTanova.';
+  if (!profil.ditLe || !dateDeclareeValide(profil.ditLe, aujourdHui))
+    erreurs['ditLeProfil'] = 'Indique le jour où ce fut dit, pas une date future.';
+  return erreurs;
 }
 
 // Ticket 236 (27/11) : les valeurs relues avant d'accepter ---------------------------------------------------------------
