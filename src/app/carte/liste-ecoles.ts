@@ -74,13 +74,25 @@ export function demarrerListe(racine: HTMLElement): void {
   /** Les puces choisies au dernier dessin de la rangée (ticket 243). */
   let choixDeLaRangee = '';
 
-  const lire = async (): Promise<LigneRecherche[]> => {
-    if (lignes) return lignes;
-    const r = await fetch('/recherche.json');
-    if (!r.ok) throw new Error(`recherche.json : HTTP ${r.status}`);
-    lignes = (await r.json()) as LigneRecherche[];
-    return lignes;
+  // Une seule lecture à la fois : au premier toucher, le geste et le clic qui le suit la demandaient chacun (trois
+  // `recherche.json` vus le 29/11, ticket 242). Un échec se rattrape au geste suivant.
+  let lecture: Promise<LigneRecherche[]> | null = null;
+  const lire = (): Promise<LigneRecherche[]> => {
+    if (lignes) return Promise.resolve(lignes);
+    lecture ??= fetch('/recherche.json')
+      .then((r) => {
+        if (!r.ok) throw new Error(`recherche.json : HTTP ${r.status}`);
+        return r.json() as Promise<LigneRecherche[]>;
+      })
+      .then((l) => (lignes = l))
+      .catch((e: unknown) => {
+        lecture = null;
+        throw e;
+      });
+    return lecture;
   };
+  /** Rien ne choisit les écoles (ni recherche, ni lieu, ni filtre, ni zone) : la carte montre le pays sans elles. */
+  const rienDeChoisi = () => !etat.q && !etat.ou && nombreDeFiltres(etat) === 0;
 
   const ecrireAdresse = () =>
     history.replaceState(null, '', `${location.pathname}${ecrireEtat(etat)}${location.hash}`);
@@ -216,7 +228,23 @@ export function demarrerListe(racine: HTMLElement): void {
     dessinerListe();
     dessinerFiltres();
     ecrireAdresse();
-    carte?.montrer(trouvees, etat);
+    void carte?.montrer(trouvees, etat);
+  }
+
+  /**
+   * Le premier geste lit le fichier de la recherche, puis met les filtres et la carte à jour (la liste construite reste). En
+   * vue Carte, les écoles attendent aussi ce geste (ticket 242, 29/11/2026). Rien de plus une fois le fichier lu.
+   */
+  function lireAuPremierGeste() {
+    // Déjà lu, ou en cours de lecture (le geste sur la carte et celui sur la page arrivent ensemble).
+    if (lignes || lecture) return;
+    void lire()
+      .then(() => {
+        calculer();
+        dessinerFiltres();
+        void carte?.montrer(trouvees, etat);
+      })
+      .catch(() => undefined);
   }
 
   const basculer = (g: Groupe, v: string) =>
@@ -379,8 +407,9 @@ export function demarrerListe(racine: HTMLElement): void {
     } else basculer();
     ecrireAdresse();
     if (vue !== 'carte') return;
-    await lire().catch(() => undefined);
-    if (lignes && !trouvees.length && !nombreDeFiltres(etat) && !etat.q && !etat.ou) calculer();
+    // Ticket 242 : sans aucun choix, la carte s'ouvre sans attendre le fichier de la recherche ; il part au premier geste.
+    if (lignes || lecture || !rienDeChoisi()) await lire().catch(() => undefined);
+    if (lignes && !trouvees.length && rienDeChoisi()) calculer();
     // Sans WebGL2, rien de la carte n'est téléchargé : la liste reste, la carte le dit (planche des trois états).
     if (!webgl2()) {
       zoneCarte.dataset.etat = 'sans-carte';
@@ -392,11 +421,12 @@ export function demarrerListe(racine: HTMLElement): void {
         surChoix: (id) => montrerDansLaListe(id),
         surFermeture: () => activer(null),
         position: () => pres,
+        surGeste: lireAuPremierGeste,
       }),
     );
     try {
       carte = await chargementCarte;
-      carte.montrer(trouvees, etat);
+      void carte.montrer(trouvees, etat);
     } catch (e) {
       console.error('carte :', e);
       zoneCarte.dataset.etat = 'echec';
@@ -435,9 +465,14 @@ export function demarrerListe(racine: HTMLElement): void {
     const lien = (ev.target as HTMLElement).closest<HTMLElement>('[data-ecole]');
     const id = lien?.dataset.ecole;
     if (!lien || !id || lien.classList.contains('carte-ecole-active')) return;
-    if (!carte.choisir(id, true)) return;
+    // Ticket 242 : au premier clic, les écoles de la carte peuvent encore arriver ; on les attend. Une école sans position
+    // ouvre sa fiche, comme avant.
     ev.preventDefault();
-    activer(id);
+    const ouverte = carte;
+    void lire()
+      .catch(() => undefined)
+      .then(() => ouverte.choisir(id, true))
+      .then((ok) => (ok ? activer(id) : location.assign((lien as HTMLAnchorElement).href)));
   });
 
   // Survoler une école de la liste allume son marqueur (ordinateur).
@@ -456,28 +491,34 @@ export function demarrerListe(racine: HTMLElement): void {
       'Touchez « Autour de moi » pour donner votre position : elle reste dans votre téléphone.';
   racine.dataset.pret = '';
   champ.value = etat.q;
+  const parametres = new URLSearchParams(location.search);
   const avecEtat = location.search.length > 1;
   // `?ecole=<identifiant>` (l'ancien `/carte/?ecole=…`, le lien « Voir sur la carte » d'une fiche) : la vue Carte, l'école choisie.
-  const ecoleDemandee = new URLSearchParams(location.search).get('ecole');
-  if (avecEtat) {
+  const ecoleDemandee = parametres.get('ecole');
+  // Ticket 242 (C1) : `?vue=carte` seul ouvre la carte du pays sans rien lire ; un choix dans l'adresse (école, zone,
+  // recherche, filtre, tri) lit tout de suite ce qu'il lui faut.
+  const carteSeule =
+    avecEtat && etat.vue === 'carte' && [...parametres.keys()].every((k) => k === 'vue');
+  if (avecEtat && !carteSeule) {
     void appliquer().then(async () => {
       const demandee = ecoleDemandee
         ? lignes!.find((l) => l.i === ecoleDemandee || l.u.endsWith(`-${ecoleDemandee}/`))
         : undefined;
       if (etat.vue === 'carte' || demandee) {
         await changerDeVue('carte');
-        if (demandee) carte?.choisir(demandee.i);
+        if (demandee) void carte?.choisir(demandee.i);
       }
     });
   } else {
-    const premierGeste = () =>
-      void lire()
-        .then(() => {
-          calculer();
-          dessinerFiltres();
-        })
-        .catch(() => undefined);
-    racine.addEventListener('pointerdown', premierGeste, { once: true });
-    racine.addEventListener('focusin', premierGeste, { once: true });
+    if (carteSeule) void changerDeVue('carte');
+    // Le premier geste (toucher, focus) lit le fichier de la recherche. « Liste » et « Carte » n'en sont pas un : changer de
+    // vue ne demande aucune donnée (ticket 242). Après un échec, le geste suivant réessaie.
+    const premierGeste = (ev: Event) => {
+      const bascule = (ev.target as Element | null)?.closest('[data-vue]');
+      if (bascule && racine.contains(bascule)) return;
+      lireAuPremierGeste();
+    };
+    racine.addEventListener('pointerdown', premierGeste, { passive: true });
+    racine.addEventListener('focusin', premierGeste);
   }
 }

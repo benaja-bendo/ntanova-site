@@ -15,6 +15,7 @@ export const getStaticPaths = (async () => {
     poser(e.medias?.logo, 'logo');
     poser(e.medias?.couverture, 'couverture');
     poser(e.medias?.couverture, 'vignette');
+    poser(e.medias?.couverture, 'carree');
     for (const m of e.medias?.galerie ?? []) {
       poser(m, 'vignette');
       poser(m, 'grande');
@@ -27,9 +28,10 @@ export const getStaticPaths = (async () => {
 export const GET: APIRoute = async ({ props }) => {
   const { id, format } = props as { id: string; format: FormatMedia };
   // La miniature posée par l'administration sert aux petites images ; la couverture et la grande partent de l'original.
-  const source = await obtenirMedia(id, format === 'vignette' || format === 'logo');
-  return new Response(
-    new Uint8Array(await mediaPourLeSite(source, FORMATS_MEDIA[format], format === 'logo')),
-    { headers: { 'Content-Type': 'image/webp' } },
-  );
+  const petite = format === 'vignette' || format === 'logo' || format === 'carree';
+  const source = await obtenirMedia(id, petite);
+  const carre = format === 'logo' || format === 'carree';
+  return new Response(new Uint8Array(await mediaPourLeSite(source, FORMATS_MEDIA[format], carre)), {
+    headers: { 'Content-Type': 'image/webp' },
+  });
 };

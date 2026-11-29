@@ -66,6 +66,14 @@ const villesDuPied = villesDeLAccueil(site.arbre);
     data-vue-actuelle="liste"
     data-domaines={JSON.stringify([...domaines])}
   >
+    {/* Ticket 242 (C2, 29/11/2026) : un lien vers la vue Carte la pose avant l'affichage. La liste, cachée, ne télécharge pas
+        ses vignettes (15 demandées avant, pour une liste qu'on ne voyait pas) ; elles arrivent en touchant « Liste ». */}
+    <script is:inline>
+      if (new URLSearchParams(location.search).get('vue') === 'carte') {
+        document.currentScript.parentElement.dataset.vueActuelle = 'carte';
+        document.body.dataset.vue = 'carte';
+      }
+    </script>
     <div class="liste-tete">
       <h1 data-titre>Les écoles</h1>
       {/* Retours des testeurs (28/11, ticket 238) : « Compris » retire le guide de la page ; ce lien le rouvre. Caché tant que
@@ -334,6 +342,7 @@ const villesDuPied = villesDeLAccueil(site.arbre);
           </p>
         </div>
         <p class="zone-carte-aucune">Aucune de ces écoles n’a de position sur la carte.</p>
+        <p class="zone-carte-ecoles" data-ecoles-etat role="status" hidden></p>
         <p class="zone-carte-note zone-carte-fond">
           Le fond de carte ne se charge pas&nbsp;: les zones et les écoles restent là.
         </p>

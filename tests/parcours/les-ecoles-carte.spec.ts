@@ -237,6 +237,82 @@ test.describe('au téléphone', () => {
   });
 });
 
+// Ticket 242 (29/11/2026, option C du fondateur) : la carte s'ouvre sans les écoles ni les vignettes de la liste cachée ; elles
+// arrivent au premier geste, qui aboutit du premier coup ; un lien qui demande une école, une zone ou un filtre les lit tout
+// de suite (les parcours de « /carte/?ecole= », de « Où ? » et de l'aperçu le couvrent).
+test.describe('au téléphone, les écoles de la carte au premier geste', () => {
+  const demandesDe = (page: Page) => {
+    const demandes: string[] = [];
+    page.on('request', (r) => demandes.push(new URL(r.url()).pathname));
+    return demandes;
+  };
+  const ecoles = (demandes: string[]) =>
+    demandes.filter((u) => u === '/recherche.json' || u === '/carte/ecoles.geojson');
+
+  test('le lien vers la carte ne lit rien des écoles avant un geste ; toucher une ville y va du premier coup', async ({
+    page,
+  }) => {
+    const demandes = demandesDe(page);
+    await page.goto('/ecoles/?vue=carte');
+    await expect(page.locator('[data-zone-carte]')).toHaveAttribute('data-etat', 'prete', {
+      timeout: 30_000,
+    });
+    await carteImmobile(page);
+    expect(ecoles(demandes)).toEqual([]);
+    // La liste cachée : seules ses deux premières vignettes partent (chargées d'emblée), aucune `loading="lazy"`.
+    expect(
+      demandes.filter((u) => /^\/(medias|photos\/vignettes)\//.test(u)).length,
+    ).toBeLessThanOrEqual(2);
+    expect(await dessine(page, 'villes-pastille')).toBe(2);
+
+    await page.locator('[data-puces] [data-groupe="ville"][data-valeur="pointe-noire"]').click();
+    await expect.poll(async () => (await carteImmobile(page)).zoom).toBeGreaterThan(9);
+    await expect.poll(() => dessine(page, 'ecoles-epingles')).toBeGreaterThan(0);
+    expect(ecoles(demandes).sort()).toEqual(['/carte/ecoles.geojson', '/recherche.json']);
+  });
+
+  test('de la liste à « Carte » : rien avant un geste sur la carte ; un zoom lit chaque fichier une fois', async ({
+    page,
+  }) => {
+    await page.goto('/ecoles/');
+    const demandes = demandesDe(page);
+    await page.locator('.liste-vue[data-vue="carte"]').click();
+    await expect(page.locator('[data-zone-carte]')).toHaveAttribute('data-etat', 'prete', {
+      timeout: 30_000,
+    });
+    await carteImmobile(page);
+    expect(ecoles(demandes)).toEqual([]);
+    await page.getByRole('button', { name: 'Zoomer', exact: true }).click();
+    await expect
+      .poll(() => ecoles(demandes).sort())
+      .toEqual(['/carte/ecoles.geojson', '/recherche.json']);
+  });
+
+  test('une attente se dit sur la carte, un échec aussi, et le geste suivant réessaie', async ({
+    page,
+    context,
+  }) => {
+    let echouer = true;
+    await context.route('**/carte/ecoles.geojson', async (route) => {
+      if (echouer) return route.abort();
+      await new Promise((r) => setTimeout(r, 1000));
+      return route.continue();
+    });
+    await page.goto('/ecoles/?vue=carte');
+    await expect(page.locator('[data-zone-carte]')).toHaveAttribute('data-etat', 'prete', {
+      timeout: 30_000,
+    });
+    const etat = page.locator('[data-ecoles-etat]');
+    const zoomer = page.getByRole('button', { name: 'Zoomer', exact: true });
+    await zoomer.click();
+    await expect(etat).toHaveText(/Les écoles ne se chargent pas/);
+    echouer = false;
+    await zoomer.click();
+    await expect(etat).toHaveText('Chargement des écoles…');
+    await expect(etat).toBeHidden();
+  });
+});
+
 // Ticket 243 : à 320 × 568, l'aperçu d'un nom long dépassait la carte par le haut et sortait ses actions de l'écran.
 test.describe('au plus petit téléphone (320 × 568)', () => {
   test.use({ viewport: { width: 320, height: 568 } });

@@ -67,6 +67,9 @@ export interface AdmissionPublique {
 export const FORMATS_MEDIA = {
   couverture: { largeur: 720, hauteur: 300, budget: 28 * 1024 },
   vignette: { largeur: 400, hauteur: 300, budget: 10 * 1024 },
+  // Ticket 242 (29/11/2026) : la couverture choisie sur une carte d'école en ligne (téléphone), carrée, comme la photo
+  // d'enseigne (`FORMATS_ENSEIGNE.carree`) ; avant, la vignette de 400 × 300 (10 Ko) servait aussi là.
+  carree: { largeur: 152, hauteur: 152, budget: 6 * 1024 },
   logo: { largeur: 152, hauteur: 152, budget: 6 * 1024 },
   // La visionneuse (19/11/2026) : la photo entière, 1 080 px au plus grand côté, chargée seulement quand on l'ouvre.
   grande: { largeur: 1080, hauteur: 1080, budget: 90 * 1024 },
