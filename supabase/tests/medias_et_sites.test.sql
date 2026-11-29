@@ -5,7 +5,7 @@
 -- - « C'est un site de… » garde l'adresse publique et supprime l'école quittée sans site, après lui avoir pris ce qui manquait.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(31);
 
 select public.register_relay('00000000-0000-4000-8000-0000000000d1', 'google-ms-admin', '[Admin]');
 select public.register_relay('00000000-0000-4000-8000-0000000000a1', 'google-ms-a', '[Alice]');
@@ -96,6 +96,17 @@ select throws_ok($$select public.set_campus_profile('e9000000-0000-4000-8000-000
   '22023', null, 'Sans source ni date, le rythme ne s''écrit pas');
 select lives_ok($$select public.set_campus_profile('e9000000-0000-4000-8000-000000000001', '{matin}', '{francais}', current_date, 'ecole')$$,
   'Le rythme et la langue, dits par l''école');
+-- 29/11 : l'écran « En bref » appelle la fonction ; un jour à venir et la main d'un relais restent refusés (choix C7).
+select throws_ok($$select public.set_campus_profile('e9000000-0000-4000-8000-000000000002', '{journee}', '{}', current_date + 2, 'administration')$$,
+  '22023', null, 'Un jour à venir ne date pas les horaires');
+select lives_ok($$select public.set_campus_profile('e9000000-0000-4000-8000-000000000002', '{journee}', '{}', current_date, 'administration')$$,
+  'Toute la journée, noté par NTanova');
+select lives_ok($$select public.set_campus_profile('e9000000-0000-4000-8000-000000000002', '{}', '{}', null, null)$$,
+  'Deux listes vides retirent le profil, sans source ni jour');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated"}', true);
+select throws_ok($$select public.set_campus_profile('e9000000-0000-4000-8000-000000000001', '{journee}', '{francais}', current_date, 'ecole')$$,
+  '42501', null, 'Un relais n''écrit pas les horaires d''un site');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000d1","role":"authenticated"}', true);
 select lives_ok($$select public.set_institution_profile('e9000000-0000-4000-8000-000000000001', null, 2012, 'https://exemple.cg')$$,
   'L''année et le site web de l''école');
 
@@ -104,6 +115,10 @@ select lives_ok($$select public.attach_campus_to_institution('e9000000-0000-4000
   'Le site rejoint l''école');
 reset role;
 select is((select slug::text from public.campuses where id = 'e9000000-0000-4000-8000-000000000003'), 'gs-exemple-seul', 'Son adresse publique ne change pas');
+select results_eq(
+  $$select shifts::text[], profile_source, profile_declared_on from public.campuses where id in ('e9000000-0000-4000-8000-000000000001', 'e9000000-0000-4000-8000-000000000002') order by id$$,
+  $$values ('{matin}'::text[], 'ecole'::text, current_date), ('{}'::text[], null::text, null::date)$$,
+  'Le relais n''a rien changé ; le profil retiré n''a plus ni source ni jour');
 select ok(not exists (select 1 from public.institutions where id = 'e8000000-0000-4000-8000-000000000002'), 'L''école quittée, sans site, est supprimée');
 select is((select acronym from public.institutions where id = 'e8000000-0000-4000-8000-000000000001'), 'GSE',
   'Son sigle est passé à l''école qui n''en avait pas');

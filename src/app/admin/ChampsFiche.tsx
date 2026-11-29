@@ -12,6 +12,7 @@ export function ChampsFiche({
   erreurs,
   changer,
   apresNom,
+  apresNiveaux,
   sansNomNiType = false,
 }: {
   champs: FormulaireEcole;
@@ -19,6 +20,8 @@ export function ChampsFiche({
   changer: (nouveaux: Partial<FormulaireEcole>) => void;
   /** Ticket 203 (A4) : « En bref » ajoute le sigle et le nom du site sous le nom. */
   apresNom?: ReactNode;
+  /** 29/11 : « En bref » ajoute les horaires et les langues du site sous les niveaux. */
+  apresNiveaux?: ReactNode;
   /** Ticket 236 : un nouveau site garde le nom et le type de l'école. */
   sansNomNiType?: boolean;
 }) {
@@ -72,6 +75,7 @@ export function ChampsFiche({
           erreur={erreurs.niveaux}
         />
       </div>
+      {apresNiveaux}
       <Champ libelle="Programme et langues" facultatif erreur={erreurs.programme}>
         {(a) => (
           <input

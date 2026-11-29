@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   erreursFormulaireEcole,
+  erreursProfil,
   formulaireDe,
+  saisieProfilDe,
   versCorrection,
+  versProfil,
   type FormulaireEcole,
 } from '../../src/modele/correction-ecole';
-import type { EcoleVue } from '../../src/modele/ports';
+import type { EcoleVue, ProfilDuSite } from '../../src/modele/ports';
 
 const ecole: EcoleVue = {
   id: 'e1',
@@ -119,5 +122,94 @@ describe('corriger une fiche à la main (administration)', () => {
       expect(e.niveaux).toMatch(/niveau/i);
       expect(`${e.typeEcole} ${e.niveaux}`).not.toMatch(/invalid|expected/i);
     });
+  });
+});
+
+// 29/11 : les horaires et les langues du site, écrits ensemble par `set_campus_profile`, avec une seule source et un seul jour.
+describe('les horaires et les langues du site, dans « En bref »', () => {
+  const AUJOURDHUI = '2026-11-29';
+  const DIT: ProfilDuSite = {
+    horaires: ['journee', 'soir'],
+    langues: ['francais', 'anglais'],
+    source: 'ecole',
+    ditLe: '2026-11-20',
+  };
+
+  it('la saisie part de la fiche, sans source ni jour remplis d’avance', () => {
+    expect(saisieProfilDe(DIT)).toEqual({
+      horaires: ['journee', 'soir'],
+      langues: ['francais', 'anglais'],
+      source: '',
+      ditLe: '',
+    });
+    expect(saisieProfilDe(null)).toEqual({ horaires: [], langues: [], source: '', ditLe: '' });
+  });
+
+  it('rien ne part si les puces n’ont pas changé et que rien n’est redit', () => {
+    expect(versProfil(DIT, saisieProfilDe(DIT))).toBeNull();
+    expect(versProfil(null, saisieProfilDe(null))).toBeNull();
+    // Une liste vide redite ne fait rien : il n'y a rien à dater.
+    expect(versProfil(null, { horaires: [], langues: [], source: 'ecole', ditLe: '' })).toBeNull();
+  });
+
+  it('une maternelle au matin seulement garde ses langues, et dit qui et quand', () => {
+    const saisie = { ...saisieProfilDe(DIT), horaires: ['matin' as const] };
+    expect(versProfil(DIT, { ...saisie, source: 'administration', ditLe: '2026-11-29' })).toEqual({
+      horaires: ['matin'],
+      langues: ['francais', 'anglais'],
+      source: 'administration',
+      ditLe: '2026-11-29',
+    });
+  });
+
+  it('les listes partent dans l’ordre de la journée et de la liste, sans doublon', () => {
+    expect(
+      versProfil(null, {
+        horaires: ['soir', 'matin', 'soir'],
+        langues: ['lingala', 'francais'],
+        source: 'ecole',
+        ditLe: '2026-11-28',
+      }),
+    ).toEqual({
+      horaires: ['matin', 'soir'],
+      langues: ['francais', 'lingala'],
+      source: 'ecole',
+      ditLe: '2026-11-28',
+    });
+  });
+
+  it('tout décocher retire le profil, sa source et son jour', () => {
+    expect(versProfil(DIT, { horaires: [], langues: [], source: '', ditLe: '' })).toEqual({
+      horaires: [],
+      langues: [],
+      source: null,
+      ditLe: null,
+    });
+    expect(erreursProfil(DIT, { horaires: [], langues: [], source: '', ditLe: '' })).toEqual({});
+  });
+
+  it('l’école qui redit les mêmes horaires change seulement la source et le jour', () => {
+    expect(
+      versProfil(DIT, { ...saisieProfilDe(DIT), source: 'ecole', ditLe: '2026-11-29' }),
+    ).toEqual({ ...DIT, ditLe: '2026-11-29' });
+  });
+
+  it('un changement sans source ni jour, ou avec un jour à venir, est refusé en français', () => {
+    const change = { ...saisieProfilDe(DIT), horaires: ['matin' as const] };
+    expect(erreursProfil(DIT, change, AUJOURDHUI)).toEqual({
+      sourceProfil: 'Dis qui le dit : l’école, ou NTanova.',
+      ditLeProfil: 'Indique le jour où ce fut dit, pas une date future.',
+    });
+    expect(
+      erreursProfil(DIT, { ...change, source: 'ecole', ditLe: '2026-11-30' }, AUJOURDHUI),
+    ).toEqual({ ditLeProfil: 'Indique le jour où ce fut dit, pas une date future.' });
+    expect(
+      erreursProfil(DIT, { ...change, source: 'ecole', ditLe: AUJOURDHUI }, AUJOURDHUI),
+    ).toEqual({});
+    // Un jour redit sans la source : la source manque.
+    expect(erreursProfil(DIT, { ...saisieProfilDe(DIT), ditLe: AUJOURDHUI }, AUJOURDHUI)).toEqual({
+      sourceProfil: 'Dis qui le dit : l’école, ou NTanova.',
+    });
+    expect(erreursProfil(DIT, saisieProfilDe(DIT), AUJOURDHUI)).toEqual({});
   });
 });

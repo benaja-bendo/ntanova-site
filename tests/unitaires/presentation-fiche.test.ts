@@ -5,6 +5,7 @@ import {
   filtresDesFormations,
   invitationDirection,
   libelleProgramme,
+  libellesDesHoraires,
   messageFiliere,
   nombresInsecables,
   nomDUneFormation,
@@ -26,6 +27,18 @@ it('distingue une langue seule d’un programme, sans inventer d’homologation'
   ]) {
     expect(libelleProgramme(texte)).toBe('Programme et langues');
   }
+});
+it('dit les horaires dans l’ordre de la journée ; un seul moment se dit « seulement » (maternelle, 29/11)', () => {
+  expect(libellesDesHoraires(['matin'])).toEqual(['Le matin seulement']);
+  expect(libellesDesHoraires(['apres_midi'])).toEqual(['L’après-midi seulement']);
+  expect(libellesDesHoraires(['journee'])).toEqual(['Toute la journée']);
+  // La base rend l'ordre alphabétique.
+  expect(libellesDesHoraires(['apres_midi', 'matin'])).toEqual(['Le matin', 'L’après-midi']);
+  expect(libellesDesHoraires(['journee', 'soir'])).toEqual(['Toute la journée', 'Le soir']);
+  expect(libellesDesHoraires(['soir'])).toEqual(['Le soir']);
+  // Une valeur inconnue ou rien : rien d'inventé.
+  expect(libellesDesHoraires(['demain', 'matin'])).toEqual(['Le matin seulement']);
+  expect(libellesDesHoraires(null)).toEqual([]);
 });
 it('date les preuves au Congo dans un format court', () => {
   expect(dateCourte('2026-11-02T23:30:00Z')).toBe('3 nov. 2026');

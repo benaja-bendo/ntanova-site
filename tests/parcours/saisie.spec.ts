@@ -41,6 +41,62 @@ test('un agrément cité par l’école se note sans la date du document ; le si
   await expect(page.getByRole('status').first()).toContainText('est modifiée');
 });
 
+// 29/11 : « mi-temps ou plein temps ? », demandé par une famille de Brazzaville ; `set_campus_profile` n'avait aucun écran.
+test('les horaires d’une maternelle se notent avec qui les dit et quand, sans rien de choisi ni de daté d’avance', async ({
+  page,
+}) => {
+  await gerer(page, 'Informations');
+  const enBref = page.getByRole('form', { name: 'Modifier [École à situer]' });
+  const horaires = enBref.getByRole('group', { name: 'Horaires' });
+  for (const nom of ['Le matin', 'L’après-midi', 'Toute la journée', 'Le soir'])
+    await expect(horaires.getByRole('button', { name: nom })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+  await expect(enBref.getByRole('group', { name: 'Qui le dit' })).toHaveCount(0);
+  await expect(enBref.getByText(/^Une maternelle/)).toHaveCount(0);
+  await enBref
+    .getByRole('group', { name: 'Niveaux' })
+    .getByRole('button', { name: 'Maternelle', exact: true })
+    .click();
+  await expect(
+    enBref.getByText('Une maternelle : le matin seulement, ou toute la journée.'),
+  ).toBeVisible();
+
+  await horaires.getByRole('button', { name: 'Le matin' }).click();
+  const qui = enBref.getByRole('group', { name: 'Qui le dit' });
+  for (const nom of ['L’école', 'NTanova'])
+    await expect(qui.getByRole('button', { name: nom })).toHaveAttribute('aria-pressed', 'false');
+  await expect(enBref.getByLabel('Dit le')).toHaveValue('');
+  await enBref.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(enBref).toContainText('Dis qui le dit : l’école, ou NTanova.');
+  await expect(enBref).toContainText('Indique le jour où ce fut dit, pas une date future.');
+
+  await qui.getByRole('button', { name: 'L’école' }).click();
+  await enBref.getByLabel('Dit le').fill(hier());
+  await enBref.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByRole('status').first()).toContainText('est modifiée');
+  const fiche = page.getByRole('article', { name: 'Fiche de [École à situer]' });
+  await expect(fiche).toContainText('Maternelle · Le matin seulement');
+
+  // Rouverte, la saisie part de ce qui est noté et le dit ; le jour n'est pas repris d'avance.
+  await fiche
+    .getByRole('button', { name: 'Modifier les informations', exact: true })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(horaires.getByRole('button', { name: 'Le matin' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(enBref.getByLabel('Dit le')).toHaveValue('');
+  await expect(enBref).toContainText('Déjà noté : dit par l’école le');
+  await expect(qui.getByRole('button', { name: 'L’école' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+});
+
 test('un prospectus reste un document privé ; une image de la galerie passe « En couverture »', async ({
   page,
 }) => {
