@@ -50,7 +50,15 @@ import {
   type VersementVu,
   type VueEnsemble,
 } from '../../modele/ports';
-import { decider, lire, lireListe, toutesLesLignes, traduire, type ErreurApi } from './erreurs';
+import {
+  decider,
+  lire,
+  lireListe,
+  refusDuStockage,
+  toutesLesLignes,
+  traduire,
+  type ErreurApi,
+} from './erreurs';
 import { creerGestesDesMessages } from './messages';
 
 /** Le seau du stockage où vivent les photos des relevés (les chemins en base sont relatifs à lui). */
@@ -1718,7 +1726,7 @@ export function creerPortAdministration(supabase: () => SupabaseClient): PortAdm
             .storage.from(SEAU_PHOTOS)
             .upload(c, b, { contentType: m.image.mime, upsert: false });
           if (error)
-            throw new ErreurDecision('L’image n’a pas pu être envoyée. Vérifie le réseau et réessaie.');
+            throw new ErreurDecision(refusDuStockage(error, 'L’image'));
         }
         fichier = { chemin, miniature };
       }
@@ -2110,7 +2118,7 @@ export function creerPortAdministration(supabase: () => SupabaseClient): PortAdm
           .storage.from(SEAU_PHOTOS)
           .upload(chemin, preuve.image.plein, { contentType: preuve.image.mime, upsert: false });
         if (error)
-          throw new ErreurDecision(`La photo n’a pas pu être envoyée (${error.message}). Réessaie.`);
+          throw new ErreurDecision(refusDuStockage(error, 'La photo'));
       }
       const { data, error } = await supabase().rpc('set_accreditation_evidence', {
         p_accreditation: agrementId,

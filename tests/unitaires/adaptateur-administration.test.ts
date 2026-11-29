@@ -12,7 +12,7 @@ type Reponse = { data: unknown; error: { code?: string; message?: string } | nul
 function fausseApi(
   rpc: Record<string, Reponse | ((args: unknown) => Reponse)> = {},
   tables: Record<string, unknown[]> = {},
-  erreurs: Record<string, { code?: string; message?: string }> = {},
+  erreurs: Record<string, { code?: string; message?: string; statusCode?: string }> = {},
 ) {
   const appels: { nom: string; arguments: unknown }[] = [];
   const requete = (lignes: unknown[], table: string) => {
@@ -985,27 +985,49 @@ describe('l’adaptateur Supabase de l’administration', () => {
       );
     });
 
-    it('un fichier refusé à l’envoi se dit en français, sans la réponse du stockage', async () => {
+    // Revue de la PR 241 (29/11) : « Vérifie le réseau » était dit pour toute cause, même un refus de droits.
+    const fichier = {
+      plein: new Blob(),
+      miniature: new Blob(),
+      mime: 'image/webp',
+      largeur: 10,
+      hauteur: 10,
+    } as const;
+    it.each([
+      ['une coupure', { message: 'Failed to fetch' }, /la connexion a coupé\. Vérifie le réseau/],
+      ['une session expirée', { statusCode: '401', message: 'jwt expired' }, /ta session a expiré/],
+      [
+        'un refus de droits',
+        { statusCode: '403', message: 'new row violates row-level security policy' },
+        /le stockage refuse ce compte/,
+      ],
+      ['un fichier trop lourd', { statusCode: '413', message: 'Payload too large' }, /trop lourde/],
+      ['une autre panne', { statusCode: '500', message: 'Internal Server Error' }, /code 500/],
+    ])(
+      'un fichier refusé à l’envoi (%s) se dit en français, selon sa cause, sans la réponse du stockage',
+      async (cause, erreur, attendu) => {
+        const { port, appels } = fausseApi({}, {}, { stockage: erreur });
+        const dit = await refuse(port.ajouterMedia('c1', { ...texte, image: fichier }));
+        expect(dit).toMatch(/^L’image (n’a pas pu être envoyée|est trop lourde)/);
+        expect(dit).toMatch(attendu);
+        if (cause !== 'une coupure') expect(dit).not.toMatch(/réseau/);
+        expect(dit).not.toContain(erreur.message);
+        expect(appels.map((a) => a.nom)).not.toContain('add_campus_media');
+      },
+    );
+
+    it('la photo d’une preuve d’agrément refusée par le stockage se dit aussi en français', async () => {
       const { port, appels } = fausseApi(
         {},
         {},
-        { stockage: { message: 'new row violates row-level security policy' } },
+        { stockage: { statusCode: '403', message: 'new row violates row-level security policy' } },
       );
       const dit = await refuse(
-        port.ajouterMedia('c1', {
-          ...texte,
-          image: {
-            plein: new Blob(),
-            miniature: new Blob(),
-            mime: 'image/webp',
-            largeur: 10,
-            hauteur: 10,
-          },
-        }),
+        port.enregistrerPreuveAgrement('c1', 'a1', { genre: 'photo', image: fichier }),
       );
-      expect(dit).toMatch(/^L’image n’a pas pu être envoyée/);
+      expect(dit).toMatch(/^La photo n’a pas pu être envoyée : le stockage refuse ce compte/);
       expect(dit).not.toContain('row-level');
-      expect(appels.map((a) => a.nom)).not.toContain('add_campus_media');
+      expect(appels.map((a) => a.nom)).not.toContain('set_accreditation_evidence');
     });
   });
 
