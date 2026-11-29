@@ -6,6 +6,7 @@ import {
   ouvrirGestion,
   ouvrirLaFiche,
   ouvrirLesEcoles,
+  remplirSansLimite,
   uneFicheEnvoyee,
 } from './aides';
 
@@ -72,6 +73,17 @@ test('le logo se recadre sur la photo, puis une zone floutée remplace l’origi
   await page.mouse.up();
   await expect(editeur).toContainText('1 zone floutée');
   await editeur.getByLabel(/Sans enfant/).check();
+  // 29/11 : une légende trop longue (un remplissage automatique passe sous la limite de saisie) est refusée AVANT que
+  // l'original quitte le site.
+  const legende = editeur.getByLabel('Légende');
+  await expect(legende).toHaveAccessibleDescription('60 caractères au plus.');
+  await remplirSansLimite(legende, 'x'.repeat(61));
+  await editeur.getByRole('button', { name: 'Enregistrer la version retouchée' }).click();
+  await expect(editeur.getByRole('alert')).toHaveText(
+    'La légende dépasse 60 caractères : raccourcis-la.',
+  );
+  expect(await serveur()).toMatchObject({ publiables: 1, retraits: [] });
+  await legende.fill('[La façade]');
   await editeur.getByRole('button', { name: 'Enregistrer la version retouchée' }).click();
   await expect(editeur).toHaveCount(0);
   expect(await serveur()).toMatchObject({

@@ -9,7 +9,13 @@ import { cn } from '@/lib/utils';
 import { v2 } from '@/ui/v2/classes';
 import { Bouton } from '@/ui/v2/admin';
 import { Champ } from '@/ui/v2/formulaire';
-import { placesLibres, type MediaAdmin } from '../../modele/fiche-admin';
+import {
+  depasse,
+  LEGENDE_AU_PLUS,
+  legendeTropLongue,
+  placesLibres,
+  type MediaAdmin,
+} from '../../modele/fiche-admin';
 import { libelleRolePhotoCourt, libelleSujetMedia } from '../../modele/libelles';
 import { listes, type Valeur } from '../../modele/listes';
 import type { PhotoVue, PortAdministration } from '../../modele/ports';
@@ -127,6 +133,8 @@ export function RetoucherPhoto({
       return setErreur(
         'Floute une zone ou recadre d’abord : telle quelle, la photo se choisit dans « Photo publique ».',
       );
+    // 29/11 : avant tout geste, car l'original quitte le site avant que la nouvelle image n'entre.
+    if (!estUnLogo && depasse(legende, LEGENDE_AU_PLUS)) return setErreur(legendeTropLongue());
     const sansElle = medias.filter((m) => m.photoDuReleve !== photo.id);
     const versLaGalerie =
       destination === 'gallery' ||
@@ -365,12 +373,12 @@ export function RetoucherPhoto({
               </select>
             )}
           </Champ>
-          <Champ libelle="Légende" facultatif>
+          <Champ libelle="Légende" facultatif aide={`${LEGENDE_AU_PLUS} caractères au plus.`}>
             {(a) => (
               <input
                 {...a}
                 className={v2.champ}
-                maxLength={60}
+                maxLength={LEGENDE_AU_PLUS}
                 value={legende}
                 onChange={(ev) => setLegende(ev.target.value)}
               />

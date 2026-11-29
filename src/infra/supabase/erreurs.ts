@@ -31,6 +31,25 @@ function estSessionPerdue(erreur: ErreurApi): boolean {
 }
 
 /**
+ * Un fichier que le stockage n'a pas pris (image, photo d'une école), dit en français selon sa cause, sans la réponse du
+ * stockage (en anglais, elle peut citer un chemin). Revue de la PR 241 (29/11/2026) : « Vérifie le réseau » ne vaut que
+ * pour une coupure ; une session expirée, un refus de droits ou un fichier trop lourd se disent tels quels.
+ */
+export function refusDuStockage(erreur: ErreurApi, quoi: 'L’image' | 'La photo'): string {
+  const statut = String(erreur.statusCode ?? erreur.status ?? '');
+  const message = erreur.message ?? '';
+  const pas = `${quoi} n’a pas pu être envoyée`;
+  if (estErreurReseau(erreur)) return `${pas} : la connexion a coupé. Vérifie le réseau et réessaie.`;
+  if (estSessionPerdue(erreur) || /jwt|"exp" claim/i.test(message))
+    return `${pas} : ta session a expiré. Reconnecte-toi, puis réessaie.`;
+  if (statut === '413' || /too large|maximum allowed size/i.test(message))
+    return `${quoi} est trop lourde pour le stockage : choisis un fichier plus léger.`;
+  if (statut === '403' || /row-level security/i.test(message))
+    return `${pas} : le stockage refuse ce compte. Reconnecte-toi ; si cela recommence, ce compte n’a plus les droits d’administration.`;
+  return `${pas} (refus du stockage${statut ? `, code ${statut}` : ''}). Réessaie.`;
+}
+
+/**
  * Les refus de la base, ceux que rejouer ne changera pas : une donnée hors règle (classes 22 et 23 de PostgreSQL),
  * un refus écrit par la base (`raise exception` : P0001, P0002), un compte sans droit (42501). Le refus de
  * droits du stockage (403) en est un aussi.

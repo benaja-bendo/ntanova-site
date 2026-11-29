@@ -71,6 +71,7 @@ export default function App() {
   const compter = useCallback((n: number) => setAValider(n), []);
   const compterLesRelais = useCallback((n: number) => setRelaisAActiver(n), []);
   const compterLesMessages = useCallback((n: number) => setMessages(n), []);
+  const compterLesEcoles = useCallback((n: number) => setEcolesPretes(n), []);
 
   // Les compteurs des onglets se lisent dès l'arrivée, quel que soit l'onglet ouvert (audit du 06/11/2026 : il fallait
   // ouvrir « À valider » pour voir son nombre), puis chaque minute et au retour sur la page. Un compteur qui ne se lit
@@ -212,7 +213,7 @@ export default function App() {
       {ecran === 'relais' ? (
         <ListeRelais admin={adaptateurs.admin} surCompte={compterLesRelais} />
       ) : ecran === 'ecoles' ? (
-        <Ecoles admin={adaptateurs.admin} />
+        <Ecoles admin={adaptateurs.admin} surCompte={compterLesEcoles} />
       ) : ecran === 'zones' ? (
         <Zones admin={adaptateurs.admin} />
       ) : ecran === MESSAGES ? (

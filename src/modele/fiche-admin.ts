@@ -117,6 +117,16 @@ export interface NouveauMedia {
 
 export const GALERIE_MAX = 12;
 
+/** Les longueurs que la base admet pour une image (`campus_media_caption_check`, `campus_media_source_note_check`). */
+export const LEGENDE_AU_PLUS = 60;
+export const SOURCE_AU_PLUS = 300;
+/** Compté comme la base : des caractères, une fois les bords enlevés. */
+export const depasse = (texte: string, auPlus: number) => [...texte.trim()].length > auPlus;
+/** Ce que l'écran et l'adaptateur disent d'un texte trop long. */
+export const legendeTropLongue = (fichier?: string) =>
+  `La légende${fichier ? ` de ${fichier}` : ''} dépasse ${LEGENDE_AU_PLUS} caractères : raccourcis-la.`;
+export const SOURCE_TROP_LONGUE = `« D’où vient l’image ? » dépasse ${SOURCE_AU_PLUS} caractères : raccourcis ce texte.`;
+
 /** Ce qu'on peut ajouter : un logo par école, une couverture par site, douze images de galerie au plus. */
 export function placesLibres(medias: MediaAdmin[]): Record<Valeur<'media_kind'>, boolean> {
   return {

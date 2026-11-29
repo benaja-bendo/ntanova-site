@@ -468,7 +468,25 @@ function Encarts({
           </span>
         </Encart>
       )}
-      {m.decision === 'existe' && m.etat !== 'close' && (
+      {/* 29/11 : une fiche rattachée s'ouvre ; « ajouter l'école » ne vaut que sans fiche. */}
+      {m.decision === 'existe' && m.etat !== 'close' && m.fiche && (
+        <Encart
+          ton="succes"
+          titre="Prochaine étape : ouvrir la fiche"
+          action={
+            <a className={v2.lien} href={`#ecoles/fiche/${m.fiche.id}`}>
+              Ouvrir la fiche dans Écoles
+            </a>
+          }
+        >
+          <span>
+            {m.fiche.publication === 'publiee'
+              ? 'Elle est déjà publiée.'
+              : 'Elle n’est pas publiée : publier reste un autre geste.'}
+          </span>
+        </Encart>
+      )}
+      {m.decision === 'existe' && m.etat !== 'close' && !m.fiche && (
         <Encart
           ton="succes"
           titre="Prochaine étape : ajouter l’école"
