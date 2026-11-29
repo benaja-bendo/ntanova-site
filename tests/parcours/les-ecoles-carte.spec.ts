@@ -220,6 +220,21 @@ test.describe('au téléphone', () => {
       0,
     );
   });
+
+  test('faire défiler la rangée des puces au premier geste ne la ramène pas au début', async ({
+    page,
+  }) => {
+    await page.goto('/ecoles/');
+    const barre = page.locator('.liste-barre');
+    await barre.evaluate((e) => (e.scrollLeft = 120));
+    // Le premier geste lit le fichier de la recherche et redessine la rangée, pendant que le doigt la fait défiler.
+    await page.evaluate(() => {
+      (window as unknown as { avant: Element }).avant = document.querySelector('[data-puces] > *')!;
+    });
+    await barre.dispatchEvent('pointerdown');
+    await page.waitForFunction(() => !(window as unknown as { avant: Element }).avant.isConnected);
+    expect(await barre.evaluate((e) => e.scrollLeft)).toBe(120);
+  });
 });
 
 // Ticket 243 : à 320 × 568, l'aperçu d'un nom long dépassait la carte par le haut et sortait ses actions de l'écran.
