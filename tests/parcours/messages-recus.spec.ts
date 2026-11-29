@@ -175,6 +175,52 @@ test('lister n’ouvre rien, ouvrir fige : décider, répondre, clore, puis rouv
   expect((await unEnBase(page, 'A-7K4P-2QXM')).etat).toBe('ouverte');
 });
 
+// 29/11 : « Elle existe » avec une fiche déjà rattachée proposait encore « ajouter l’école ».
+test('« Elle existe » : ajouter l’école sans fiche rattachée, sinon ouvrir cette fiche', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await ouvrirLaBoite(page, '/A-7K4P-2QXM');
+  const article = page.getByRole('article');
+  const ajouter = article.getByText('Prochaine étape : ajouter l’école');
+  const ouvrir = article.getByText('Prochaine étape : ouvrir la fiche');
+  const lien = article.getByRole('link', { name: 'Ouvrir la fiche dans Écoles' });
+  const rattacherA = async (bouton: string, nom: RegExp) => {
+    await article.getByRole('button', { name: bouton }).click();
+    const tiroir = page.getByRole('dialog', { name: 'Rattacher à une fiche' });
+    await tiroir.getByRole('searchbox').fill('marché');
+    await tiroir.getByRole('button', { name: nom }).click();
+    await ferme(page);
+  };
+
+  await geste(page, 'Décider').click();
+  const decider = page.getByRole('dialog', { name: /^Décider/ });
+  await decider.getByRole('radio', { name: 'Elle existe : une fiche est à préparer' }).check();
+  await decider.getByRole('button', { name: 'Enregistrer la décision' }).click();
+  await ferme(page);
+  await expect(ajouter).toBeVisible();
+  await expect(ouvrir).toHaveCount(0);
+
+  // Une fiche prête : on l’ouvre ; publier reste un autre geste.
+  await rattacherA('Rattacher à une fiche', /École primaire du Marché/);
+  await expect(ouvrir).toBeVisible();
+  await expect(ajouter).toHaveCount(0);
+  await expect(
+    article.getByText('Elle n’est pas publiée : publier reste un autre geste.'),
+  ).toBeVisible();
+  await expect(lien).toHaveAttribute('href', '#ecoles/fiche/51000000-0000-4000-8000-000000000003');
+
+  // Une fiche déjà publiée ne se dit pas « pas publiée ».
+  await rattacherA('Changer de fiche', /Centre préscolaire du Marché/);
+  await expect(article.getByText('Elle est déjà publiée.')).toBeVisible();
+  await expect(article.getByText(/publier reste un autre geste/)).toHaveCount(0);
+  await expect(lien).toHaveAttribute('href', '#ecoles/fiche/51000000-0000-4000-8000-000000000004');
+  await lien.click();
+  await expect(
+    page.locator('article[aria-label="Fiche de Centre préscolaire du Marché"]'),
+  ).toBeVisible();
+});
+
 test('versions, suites, rattacher, changer de file, mettre en attente', async ({ page }) => {
   test.setTimeout(90_000);
   await ouvrirLaBoite(page, '/A-9HZE-4NBV');

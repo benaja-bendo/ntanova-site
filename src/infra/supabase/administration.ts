@@ -13,12 +13,14 @@ import type { MotDirection } from '../../modele/mot-direction';
 import { lireVueEnsemble } from '../../modele/vue-ensemble';
 import { lireEtatPhotoPublique, ROLES_PUBLIABLES } from '../../modele/photos-publiques';
 import { CLES_A_GARDER } from '../../modele/comparaison-fiche';
-import type {
-  AdmissionASaisir,
-  GenrePreuve,
-  Manque,
-  MediaAdmin,
-  NouvelleAdmin,
+import {
+  legendeTropLongue,
+  SOURCE_TROP_LONGUE,
+  type AdmissionASaisir,
+  type GenrePreuve,
+  type Manque,
+  type MediaAdmin,
+  type NouvelleAdmin,
 } from '../../modele/fiche-admin';
 import { listes, niveauxConnus, typeConnu, type Valeur } from '../../modele/listes';
 import { lireFormationsVues } from '../../modele/formations-rapides';
@@ -48,7 +50,7 @@ import {
   type VersementVu,
   type VueEnsemble,
 } from '../../modele/ports';
-import { decider, lire, lireListe, toutesLesLignes, traduire } from './erreurs';
+import { decider, lire, lireListe, toutesLesLignes, traduire, type ErreurApi } from './erreurs';
 import { creerGestesDesMessages } from './messages';
 
 /** Le seau du stockage où vivent les photos des relevés (les chemins en base sont relatifs à lui). */
@@ -473,6 +475,23 @@ const versEcole = (e: LigneCampus): EcoleVue => {
 
 /** Un montant en francs CFA, tel que la base le rend (un entier), jamais un texte. */
 const entier = (valeur: unknown): number => (typeof valeur === 'number' ? valeur : Number(valeur ?? 0));
+
+/**
+ * Une image d'école (29/11) : une règle de la table non respectée arrive en anglais (« new row for relation … violates
+ * check constraint … ») ; elle se dit en français. Les autres refus gardent la phrase écrite par la base.
+ */
+function deciderImage(erreur: ErreurApi | null): void {
+  const regle =
+    erreur?.code === '23514'
+      ? /violates check constraint "(\w+)"/.exec(erreur.message ?? '')?.[1]
+      : undefined;
+  if (regle === 'campus_media_caption_check') throw new ErreurDecision(legendeTropLongue());
+  if (regle === 'campus_media_source_note_check') throw new ErreurDecision(SOURCE_TROP_LONGUE);
+  if (regle) {
+    throw new ErreurDecision(`La base refuse cette image : une règle n’est pas respectée (${regle}).`);
+  }
+  decider(erreur);
+}
 
 /**
  * Le port Administration branché sur Supabase. Les décisions passent par les fonctions de la base
@@ -1699,7 +1718,7 @@ export function creerPortAdministration(supabase: () => SupabaseClient): PortAdm
             .storage.from(SEAU_PHOTOS)
             .upload(c, b, { contentType: m.image.mime, upsert: false });
           if (error)
-            throw new ErreurDecision(`L’image n’a pas pu être envoyée (${error.message}). Réessaie.`);
+            throw new ErreurDecision('L’image n’a pas pu être envoyée. Vérifie le réseau et réessaie.');
         }
         fichier = { chemin, miniature };
       }
@@ -1721,14 +1740,14 @@ export function creerPortAdministration(supabase: () => SupabaseClient): PortAdm
         // Refusée par la base : les fichiers ne restent pas orphelins dans le stockage.
         await supabase().storage.from(SEAU_PHOTOS).remove([fichier.chemin, fichier.miniature]);
       }
-      decider(error);
+      deciderImage(error);
       // Ticket 205 (A34) : d'où vient l'image, gardé à part (privé).
       if (m.origine) {
         const { error: erreurSource } = await supabase().rpc('set_campus_media_source', {
           p_media: data as string,
           p_note: m.origine,
         });
-        decider(erreurSource);
+        deciderImage(erreurSource);
       }
       return data as string;
     },
@@ -1736,7 +1755,7 @@ export function creerPortAdministration(supabase: () => SupabaseClient): PortAdm
     // Ticket 205 (A32).
     async mettreEnCouverture(mediaId) {
       const { error } = await supabase().rpc('set_campus_cover', { p_media: mediaId });
-      decider(error);
+      deciderImage(error);
     },
 
     async modifierMedia(mediaId, champs) {
@@ -1746,7 +1765,7 @@ export function creerPortAdministration(supabase: () => SupabaseClient): PortAdm
         ...(champs.controle !== undefined ? { p_checked: champs.controle } : {}),
         ...(champs.publique !== undefined ? { p_public: champs.publique } : {}),
       });
-      decider(error);
+      deciderImage(error);
     },
 
     async retirerMedia(mediaId) {

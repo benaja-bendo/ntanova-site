@@ -51,6 +51,10 @@ function fausseApi(
     from: (table: string) => requete(tables[table] ?? [], table),
     storage: {
       from: (seau: string) => ({
+        upload: (chemin: string) => {
+          appels.push({ nom: `envoi ${seau}`, arguments: chemin });
+          return Promise.resolve({ data: null, error: erreurs['stockage'] ?? null });
+        },
         remove: (chemins: string[]) => {
           appels.push({ nom: `stockage ${seau}`, arguments: chemins });
           return Promise.resolve({ data: [], error: null });
@@ -920,6 +924,88 @@ describe('l’adaptateur Supabase de l’administration', () => {
       });
       expect(parNom['Ville']).toMatchObject({ ecoles: 5, publiees: 4, ouverte: true });
       expect(parNom['Quartier']).toMatchObject({ ecoles: 3, importees: 3, ouverte: false });
+    });
+  });
+
+  describe('les textes et les refus d’une image d’école (29/11)', () => {
+    const refus = (contrainte: string): Reponse => ({
+      data: null,
+      error: {
+        code: '23514',
+        message: `new row for relation "campus_media" violates check constraint "${contrainte}"`,
+      },
+    });
+    const texte = {
+      genre: 'gallery',
+      sujet: 'cour',
+      legende: '[La cour]',
+      controle: false,
+      publique: false,
+    } as const;
+    const image = { ...texte, photoDuReleve: 'p1' };
+    const refuse = async (action: Promise<unknown>) => {
+      const e = (await action.then(
+        () => null,
+        (x: unknown) => x,
+      )) as Error;
+      expect(e).toBeInstanceOf(ErreurDecision);
+      expect(e.message).not.toMatch(/relation|constraint|violates/);
+      return e.message;
+    };
+
+    it('une légende trop longue se dit en français, à l’ajout comme à la modification', async () => {
+      const trop = refus('campus_media_caption_check');
+      const { port } = fausseApi({ add_campus_media: trop, set_campus_media: trop });
+      const dit = 'La légende dépasse 60 caractères : raccourcis-la.';
+      expect(await refuse(port.ajouterMedia('c1', image))).toBe(dit);
+      expect(await refuse(port.modifierMedia('m1', { legende: 'x'.repeat(61) }))).toBe(dit);
+    });
+
+    it('une provenance trop longue aussi, et toute autre règle de la table', async () => {
+      const source = fausseApi({
+        add_campus_media: { data: 'm1', error: null },
+        set_campus_media_source: refus('campus_media_source_note_check'),
+      });
+      expect(await refuse(source.port.ajouterMedia('c1', { ...image, origine: 'x' }))).toBe(
+        '« D’où vient l’image ? » dépasse 300 caractères : raccourcis ce texte.',
+      );
+      const autre = fausseApi({ add_campus_media: refus('campus_media_storage_path_check') });
+      expect(await refuse(autre.port.ajouterMedia('c1', image))).toMatch(/^La base refuse/);
+    });
+
+    it('un refus écrit par la base garde sa phrase', async () => {
+      const { port } = fausseApi({
+        add_campus_media: {
+          data: null,
+          error: { code: '22023', message: 'Douze images au plus dans la galerie d’un site.' },
+        },
+      });
+      await expect(port.ajouterMedia('c1', image)).rejects.toThrow(
+        'Douze images au plus dans la galerie d’un site.',
+      );
+    });
+
+    it('un fichier refusé à l’envoi se dit en français, sans la réponse du stockage', async () => {
+      const { port, appels } = fausseApi(
+        {},
+        {},
+        { stockage: { message: 'new row violates row-level security policy' } },
+      );
+      const dit = await refuse(
+        port.ajouterMedia('c1', {
+          ...texte,
+          image: {
+            plein: new Blob(),
+            miniature: new Blob(),
+            mime: 'image/webp',
+            largeur: 10,
+            hauteur: 10,
+          },
+        }),
+      );
+      expect(dit).toMatch(/^L’image n’a pas pu être envoyée/);
+      expect(dit).not.toContain('row-level');
+      expect(appels.map((a) => a.nom)).not.toContain('add_campus_media');
     });
   });
 

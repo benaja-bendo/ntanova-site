@@ -1,6 +1,14 @@
 import { v2 } from '@/ui/v2/classes';
 import { useCallback, useEffect, useState } from 'react';
-import { placesLibres, type MediaAdmin } from '../../modele/fiche-admin';
+import {
+  depasse,
+  LEGENDE_AU_PLUS,
+  legendeTropLongue,
+  placesLibres,
+  SOURCE_AU_PLUS,
+  SOURCE_TROP_LONGUE,
+  type MediaAdmin,
+} from '../../modele/fiche-admin';
 import { libelleRolePhotoCourt, libelleSujetMedia } from '../../modele/libelles';
 import { listes, type Valeur } from '../../modele/listes';
 import { dateLongue } from '../../modele/pointe-noire';
@@ -127,6 +135,11 @@ export function ImagesEcole({
       return setErreur(
         `La galerie n’a plus que ${placesGalerie} place${placesGalerie > 1 ? 's' : ''} : choisis moins d’images.`,
       );
+    // 29/11 : la limite de saisie n'arrête pas un remplissage automatique ; on refuse avant tout envoi, en nommant le champ.
+    const longue = fichiers.findIndex((_, i) => depasse(legendes[i] ?? '', LEGENDE_AU_PLUS));
+    if (longue >= 0)
+      return setErreur(legendeTropLongue(fichiers.length > 1 ? fichiers[longue]?.name : undefined));
+    if (depasse(source, SOURCE_AU_PLUS)) return setErreur(SOURCE_TROP_LONGUE);
     setErreur(null);
     let envoyees = 0;
     try {
@@ -402,12 +415,17 @@ export function ImagesEcole({
         </Champ>
         {fichiers.length > 1 ? (
           fichiers.map((f, i) => (
-            <Champ key={`${f.name}-${i}`} libelle={`Légende de ${f.name}`} facultatif>
+            <Champ
+              key={`${f.name}-${i}`}
+              libelle={`Légende de ${f.name}`}
+              facultatif
+              aide={`${LEGENDE_AU_PLUS} caractères au plus.`}
+            >
               {(a) => (
                 <input
                   {...a}
                   className={v2.champ}
-                  maxLength={60}
+                  maxLength={LEGENDE_AU_PLUS}
                   value={legendes[i] ?? ''}
                   onChange={(ev) =>
                     setLegendes(legendes.map((l, j) => (j === i ? ev.target.value : l)))
@@ -417,24 +435,28 @@ export function ImagesEcole({
             </Champ>
           ))
         ) : (
-          <Champ libelle="Légende" facultatif>
+          <Champ libelle="Légende" facultatif aide={`${LEGENDE_AU_PLUS} caractères au plus.`}>
             {(a) => (
               <input
                 {...a}
                 className={v2.champ}
-                maxLength={60}
+                maxLength={LEGENDE_AU_PLUS}
                 value={legendes[0] ?? ''}
                 onChange={(ev) => setLegendes([ev.target.value])}
               />
             )}
           </Champ>
         )}
-        <Champ libelle="D’où vient l’image ?" facultatif>
+        <Champ
+          libelle="D’où vient l’image ?"
+          facultatif
+          aide={`${SOURCE_AU_PLUS} caractères au plus.`}
+        >
           {(a) => (
             <input
               {...a}
               className={v2.champ}
-              maxLength={300}
+              maxLength={SOURCE_AU_PLUS}
               value={source}
               onChange={(ev) => setSource(ev.target.value)}
             />

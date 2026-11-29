@@ -1583,7 +1583,14 @@ function FormulairePosition({
 
 type Filtre = 'toutes' | Etat;
 
-export function Ecoles({ admin }: { admin: PortAdministration }) {
+export function Ecoles({
+  admin,
+  surCompte,
+}: {
+  admin: PortAdministration;
+  /** Les écoles prêtes de la liste relue : la pastille du menu les suit après chaque geste, sans recharger (29/11). */
+  surCompte: (pretes: number) => void;
+}) {
   const [ecoles, setEcoles] = useState<EcoleVue[] | null>(null);
   const [relais, setRelais] = useState<RelaisVu[]>([]);
   const [divisions, setDivisions] = useState<DivisionVue[]>([]);
@@ -1611,12 +1618,13 @@ export function Ecoles({ admin }: { admin: PortAdministration }) {
     Promise.all([admin.ecoles(), admin.relais(), admin.divisions()])
       .then(([e, r, d]) => {
         setEcoles(e);
+        surCompte(e.filter((x) => etatDe(x) === 'prete').length);
         setRelais(r.filter((x) => x.statut === 'actif'));
         setDivisions(d);
         setErreur(null);
       })
       .catch(() => setErreur('La base ne répond pas. Vérifie le réseau et recharge la page.'));
-  }, [admin]);
+  }, [admin, surCompte]);
 
   useEffect(() => {
     charger();

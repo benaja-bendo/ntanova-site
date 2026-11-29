@@ -427,6 +427,16 @@ export async function toutesLesEcoles(page: Page) {
     .click();
 }
 
+/**
+ * Remplit un champ comme le fait un programme (remplissage automatique, 29/11) : la limite de saisie (`maxLength`) ne
+ * l'arrête pas, et l'écran en est prévenu comme d'une saisie.
+ */
+export const remplirSansLimite = (champ: Locator, valeur: string) =>
+  champ.evaluate((el: HTMLInputElement, v) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, valeur);
+
 export async function ouvrirLesEcoles(page: Page) {
   await fermerContacts(page);
   await page.getByRole('link', { name: 'Écoles' }).click();
