@@ -3,7 +3,7 @@
  * base (une institution, un campus, ses cycles et ses formations). Pur : ni base ni écran.
  * L'administration tutoie le fondateur.
  */
-import { z } from 'zod';
+import { z } from './zod';
 import { lirePosition } from './coordonnees';
 import { erreursDe, type Erreurs } from './fiche';
 import { erreurFormation } from './formations';

@@ -32,7 +32,8 @@ begin
     where c.relkind in ('r', 'p') and n.nspname in ('public', 'prive')
       and (n.nspname, c.relname) not in (
         ('public', 'arrondissements'), ('public', 'lots'), ('public', 'education_domains'),
-        ('public', 'geo_divisions'), ('public', 'payout_rates'), ('prive', 'public_request_settings')
+        ('public', 'geo_divisions'), ('public', 'payout_rates'), ('prive', 'public_request_settings'),
+        ('prive', 'reglages_securite')
       )
   loop
     execute format('select exists (select 1 from %s)', relation) into peuplee;

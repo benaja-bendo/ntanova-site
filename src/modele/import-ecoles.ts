@@ -18,7 +18,7 @@
  *     reference;nom;genre;etiquette;division;quartier;repere;numero;latitude;longitude;programme;cycles;formations
  *     ETB-012;Complexe scolaire X;privee;;congo.pointe_noire.pointe_noire.tie_tie;…;…;242…;-4.79;11.9;;maternelle|primaire;lycee:Série C:sciences-technologies:c:bac:jour+soir
  */
-import { z } from 'zod';
+import { z } from './zod';
 import { listes, type Valeur } from './listes';
 import type { EntreeCampus, EntreeCatalogue } from './ports';
 import { normaliserTelephone } from './telephone';

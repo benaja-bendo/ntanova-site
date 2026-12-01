@@ -3,7 +3,7 @@
  * téléphone. Elle part ensuite en trois envois : le relevé, le contact, les photos (le contact ne dépend pas des
  * photos : une photo qui ne part pas ne l'arrête plus, ticket #94).
  */
-import { z } from 'zod';
+import { z } from './zod';
 import { listes, niveauxConnus, typeConnu, type Valeur } from './listes';
 import { formationsDesNiveaux, lireFormationsVues } from './formations-rapides';
 import type { Point } from './geo';

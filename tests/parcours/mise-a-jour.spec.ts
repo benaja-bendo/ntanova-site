@@ -71,7 +71,11 @@ test('une fiche faite avant la mise à jour, avec sa photo unique, part quand le
     const { adressePhoto, ...fiche } = JSON.parse(brute) as Record<string, unknown> & {
       adressePhoto: string;
     };
-    const photo = await (await fetch(adressePhoto)).blob();
+    // Décodée sans `fetch` : la CSP du site (lot 0, volet 3) n'ouvre pas `connect-src` aux adresses `data:`.
+    const [entete = '', donnees = ''] = adressePhoto.split(',');
+    const photo = new Blob([Uint8Array.from(atob(donnees), (c) => c.charCodeAt(0))], {
+      type: /data:([^;]+)/.exec(entete)?.[1] ?? 'image/webp',
+    });
     await new Promise<void>((ok, ko) => {
       const effacement = indexedDB.deleteDatabase('ntanova-relais');
       effacement.onsuccess = () => ok();

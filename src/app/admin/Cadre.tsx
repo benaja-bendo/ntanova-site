@@ -19,7 +19,15 @@ import type { NomIcone } from '@/ui/icones/registre';
 import { aller } from '../commun/adresse';
 
 export type CheminAdmin =
-  'accueil' | 'valider' | 'demandes' | 'ecoles' | 'relais' | 'zones' | 'paie' | 'sante';
+  | 'accueil'
+  | 'valider'
+  | 'demandes'
+  | 'ecoles'
+  | 'relais'
+  | 'zones'
+  | 'paie'
+  | 'sante'
+  | 'connexion';
 
 export interface Onglet {
   chemin: CheminAdmin;
@@ -43,6 +51,7 @@ const ICONES_ADMIN = {
   zones: 'lieu',
   paie: 'paie',
   sante: 'pouls',
+  connexion: 'cadenas',
   regles: 'fiche',
   sortir: 'deconnexion',
   retour: 'retour',
