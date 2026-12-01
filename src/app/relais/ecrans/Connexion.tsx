@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { messageDActivation, phraseFichesEnAttente } from '../../../modele/compte';
-import { ErreurReseau } from '../../../modele/ports';
+import { ErreurReseau, type Utilisateur } from '../../../modele/ports';
 import { avecMessage } from '../../../modele/whatsapp';
 import { BoutonGoogle as BoutonCommun } from '../../commun/BoutonGoogle';
 import { base, garder, lireMemoire, useRequete } from '../base-locale';
@@ -137,7 +137,7 @@ export function CompteEnAttente({ email, suspendu }: { email: string | null; sus
  * l'inscrit en attente et l'écran devient « Compte en attente ». La même mise en page, un geste de plus. Les fiches restées
  * dans le téléphone (celles d'un autre relais) ne sont ni lues ni touchées.
  */
-export function DevenirRelais({ email }: { email: string | null }) {
+export function DevenirRelais({ utilisateur }: { utilisateur: Utilisateur }) {
   const { adaptateurs, synchroniser } = useRelais();
   const [enCours, setEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -151,8 +151,12 @@ export function DevenirRelais({ email }: { email: string | null }) {
     try {
       const statut = await adaptateurs.relais.devenirRelais();
       // Le téléphone le sait tout de suite, même si la relecture qui suit échoue.
-      const profil = await lireMemoire('profil');
-      if (profil) await garder('profil', { ...profil, statut });
+      await base.transaction('rw', base.memoire, async () => {
+        const profil = await lireMemoire('profil');
+        if (profil?.id === utilisateur.id && profil.statut === 'sans_candidature') {
+          await garder('profil', { ...profil, statut });
+        }
+      });
       synchroniser();
     } catch (e) {
       setErreur(
@@ -195,7 +199,7 @@ export function DevenirRelais({ email }: { email: string | null }) {
           </p>
         )}
         <p className="m-0 text-[13px] text-muted-foreground">
-          Connecté avec {email ?? 'votre compte Google'}. Ce n'est pas vous&nbsp;?{' '}
+          Connecté avec {utilisateur.email ?? 'votre compte Google'}. Ce n'est pas vous&nbsp;?{' '}
           <button
             type="button"
             className={classeBouton({ variant: 'link' })}
