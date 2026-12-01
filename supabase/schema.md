@@ -177,6 +177,8 @@ Migration `20261201230000_lot_1_mandats_et_invitations.sql` ; retour arrière à
 - **La restauration** (« Les comptes et les droits ») retire tous les mandats de la copie ; l'actif devient candidat et se rouvre sur preuve en un mandat **neuf** (`rouvrir-un-acces.sql -v droit=mandat -v mandat=<id>`) ; les invitations en attente sont annulées.
 - **Les codes de refus** lisibles par l'API : `42501` (403), `22023` (400), `23505` (409), `PT404`, `PT409`, `PT410` (introuvable, état qui ne le permet pas, invitation expirée ou annulée). `P0002` et `55000` sortent en « 500 Something went wrong ».
 
+- **L'écran** (`/mon-ecole/`, troisième étape du lot) n'ajoute aucune fonction : il appelle `accept_school_invitation`, `my_school_memberships` et `school_membership_allows`, et l'administration les sept fonctions ci-dessus depuis « Accès de l'école ». Les mandats se lisent aussi par la table (`school_memberships`, règle de ligne de l'administration).
+
 Preuves : `supabase/tests/lot_1_mandats.test.sql` (portable), `lot_1_mandats.supabase.test.sql` (l'acceptation), `lot_1_mandats_concurrence.test.sql` (vraies connexions) ; par la vraie API : `node outils/recette/exercice-mandats.mjs` ; la reprise : `node outils/recette/exercice-restauration.mjs` (`docs/recette-isolee.md`).
 
 ## Corriger une nouvelle école avant l’acceptation

@@ -1,4 +1,5 @@
 import { GererContacts } from './ContactsEcole';
+import { AccesEcole } from './AccesEcole';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
 import { ChampsFiche } from './ChampsFiche';
@@ -173,6 +174,7 @@ function LigneEcole({
     | 'formations'
     | 'inscriptions'
     | 'kit'
+    | 'acces'
     | null
   >(null);
   const [motif, setMotif] = useState<Valeur<'motif_retrait'>>('demande_ecole');
@@ -369,6 +371,18 @@ function LigneEcole({
           places={e.places ?? []}
           effectifs={e.effectifs ?? []}
           admin={admin}
+          surChangement={signaler}
+        />
+      )}
+      {mode === 'acces' && (
+        <AccesEcole
+          admin={admin}
+          etablissementId={e.institutionId}
+          siteCourant={e.id}
+          sites={ecoles
+            .filter((x) => x.institutionId === e.institutionId && !x.corbeille)
+            .map((x) => ({ id: x.id, nom: libellesDeLEcole.get(x.id) ?? x.etiquette ?? x.nom }))}
+          surOccupation={setOperation}
           surChangement={signaler}
         />
       )}
@@ -895,6 +909,7 @@ function LigneEcole({
       supprimer: 'Supprimer définitivement',
       rattacher: 'C’est un site de…',
       kit: 'Kit du rendez-vous',
+      acces: 'Accès de l’école',
     };
     const lienPublic = etat === 'publiee' && e.numeroPublic ? `/ecoles/${e.numeroPublic}/` : null;
     const gestes = (
@@ -926,6 +941,11 @@ function LigneEcole({
               <a href={lienPublic} target="_blank" rel="noopener noreferrer">
                 Voir la page publique
               </a>
+            )}
+            {etat !== 'retiree' && (
+              <button type="button" onClick={(ev) => ouvrir('acces', ev.currentTarget)}>
+                Accès de l’école
+              </button>
             )}
             <button type="button" onClick={(ev) => ouvrir('mission', ev.currentTarget)}>
               {e.confiee ? 'Mission en cours…' : 'Confier à un relais'}

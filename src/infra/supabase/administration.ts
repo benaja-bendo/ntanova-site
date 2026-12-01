@@ -1,4 +1,5 @@
 import { versEquipement, type LigneEquipement } from './equipements';
+import { creerMandatsAdmin } from './mandats-admin';
 import { versFrais, type LigneFrais } from './frais';
 import { finDeLAnnonce } from '../../modele/places-effectifs';
 import { dansLOrdreDeSaisie } from '../../modele/frais-ecole';
@@ -529,6 +530,7 @@ function deciderImage(erreur: ErreurApi | null): void {
 export function creerPortAdministration(supabase: () => SupabaseClient): PortAdministration {
   return {
     ...creerGestesDesMessages(supabase),
+    ...creerMandatsAdmin(supabase),
     async suisAdmin() {
       const { data, error } = await supabase().rpc('est_admin');
       traduire(error);

@@ -1,0 +1,32 @@
+---
+// L'espace école (lot 1 SaaS, ticket 254) : une page, une application React (client:only). Pas de service worker, rien
+// gardé dans le navigateur : la session de l'école ne vit qu'en mémoire, dans l'onglet (règle du téléphone partagé).
+// Le lien d'invitation porte son jeton dans le fragment (`#invitation=…`), que le navigateur n'envoie jamais au serveur.
+import '../../ui/jetons.css';
+import '../../ui/base.css';
+import { PUBLIC_WHATSAPP } from 'astro:env/client';
+import App from '../../app/ecole/App';
+import { lienWhatsApp } from '../../modele/whatsapp';
+
+// Le numéro vient de la configuration de la construction. Aucun nom, adresse ni jeton dans le message.
+const lienNTanova = lienWhatsApp(
+  PUBLIC_WHATSAPP,
+  'Bonjour NTanova, j’ai une question sur l’accès de mon école. ',
+);
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Espace écoles · NTanova</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <App client:only="react" lienNTanova={lienNTanova} />
+    <noscript>L’espace écoles demande JavaScript.</noscript>
+  </body>
+</html>

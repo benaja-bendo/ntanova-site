@@ -38,6 +38,10 @@ const versAdmin = {
   regex: dossier('admin'),
   message: 'L’espace relais ne dépend pas de l’administration.',
 };
+const versEcole = {
+  regex: dossier('ecole'),
+  message: 'L’espace école ne dépend ni du relais ni de l’administration, et eux non plus de lui.',
+};
 const react = {
   group: ['react', 'react-dom', 'react/*', 'react-dom/*'],
   message: 'Le modèle reste en TypeScript pur.',
@@ -77,9 +81,11 @@ export default defineConfig(
   frontiere('modele', [supabase, react, versInfra, versApp, versUi, versPages]),
   frontiere('ui', [supabase, versInfra, versApp, versPages]),
   frontiere('infra', [versApp, versUi, versPages]),
-  frontiere('app/commun', [supabase, infraInterne, versRelais, versAdmin, versPages]),
-  frontiere('app/relais', [supabase, infraInterne, versAdmin, versPages]),
-  frontiere('app/admin', [supabase, infraInterne, versRelais, versPages]),
+  frontiere('app/commun', [supabase, infraInterne, versRelais, versAdmin, versEcole, versPages]),
+  frontiere('app/relais', [supabase, infraInterne, versAdmin, versEcole, versPages]),
+  frontiere('app/admin', [supabase, infraInterne, versRelais, versEcole, versPages]),
+  // L'espace école (lot 1 SaaS) : sa session en mémoire ne croise jamais celle du relais ni ses fiches.
+  frontiere('app/ecole', [supabase, infraInterne, versRelais, versAdmin, versPages]),
   // La carte interactive (ticket #103) : un îlot du navigateur, sans réseau vers autre chose que ses fichiers.
   frontiere('app/carte', [supabase, infraInterne, versRelais, versAdmin, versPages]),
   // Les six activités de S'orienter (refonte, lot 2) : un script natif qui ne lit que le modèle. Ni base, ni réseau, ni

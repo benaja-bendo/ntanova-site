@@ -1,0 +1,334 @@
+/**
+ * L'espace école (lot 1 SaaS, ticket 254, troisième étape) : l'invitation nominative, la connexion, l'acceptation et la
+ * lecture des mandats. TypeScript pur : les règles que l'écran applique avant d'appeler la base, et les contrats des deux
+ * côtés (le compte de l'école, l'administration). C'est la base qui décide (`supabase/schema.md`, « Les mandats d'école ») :
+ * rien ici n'ouvre un droit.
+ *
+ * Le jeton d'invitation voyage dans le FRAGMENT de l'adresse (`/mon-ecole/#invitation=…`) : un navigateur n'envoie jamais
+ * le fragment au serveur, ni dans une requête, ni dans un en-tête `Referer`. L'écran le lit une fois, le retire de
+ * l'adresse et ne le garde qu'en mémoire.
+ */
+import type { PortSession, Utilisateur } from './ports';
+
+/** `public.role_ecole` (P11 : seuls les libellés changeront). */
+export type RoleEcole = 'responsable' | 'tient_la_page';
+/** `public.statut_mandat` : un mandat retiré ne se lit plus côté école. */
+export type StatutMandat = 'actif' | 'suspendu' | 'retire';
+export type StatutInvitation = 'en_attente' | 'acceptee' | 'annulee' | 'expiree';
+/** `public.canal_verification` (P12). */
+export type CanalVerification = 'appel' | 'sur_place' | 'ecrit' | 'autre';
+/** Les gestes que `school_membership_allows` connaît. `engager_frais` reste fermé (P10). */
+export type GesteEcole = 'proposer_site' | 'proposer_commun' | 'engager_frais';
+
+export const ROLES_ECOLE: readonly RoleEcole[] = ['responsable', 'tient_la_page'];
+export const CANAUX_VERIFICATION: readonly CanalVerification[] = [
+  'appel',
+  'sur_place',
+  'ecrit',
+  'autre',
+];
+export const GESTES_ECOLE: readonly GesteEcole[] = [
+  'proposer_site',
+  'proposer_commun',
+  'engager_frais',
+];
+
+export const libelleRoleEcole: Record<RoleEcole, string> = {
+  responsable: 'Responsable',
+  tient_la_page: 'Tient la page',
+};
+export const libelleCanal: Record<CanalVerification, string> = {
+  appel: 'Appel à l’établissement',
+  sur_place: 'Rencontre sur place',
+  ecrit: 'Désignation écrite vérifiée',
+  autre: 'Autre',
+};
+export const libelleGeste: Record<GesteEcole, string> = {
+  proposer_site: 'Proposer une correction de la page du site',
+  proposer_commun: 'Proposer une correction commune à l’établissement (logo, nom)',
+  engager_frais: 'Engager l’école sur les frais',
+};
+
+/** Un mandat ouvert du compte connecté (`my_school_memberships`), aux noms d'aujourd'hui. */
+export interface MandatEcole {
+  id: string;
+  etablissementId: string;
+  etablissement: string;
+  /** Nul : portée établissement (tous ses sites). */
+  siteId: string | null;
+  site: string | null;
+  role: RoleEcole;
+  statut: 'actif' | 'suspendu';
+  accordeLe: string;
+}
+
+/** Ce qu'un mandat permet à cet instant, relu par la base pour un site donné. */
+export type Permissions = Record<GesteEcole, boolean>;
+
+/** Le résultat d'une acceptation : le mandat ouvert (ou déjà ouvert par la même personne : la base rejoue). */
+export interface MandatAccepte {
+  mandatId: string;
+  etablissementId: string;
+  siteId: string | null;
+  role: RoleEcole;
+}
+
+/**
+ * Pourquoi une invitation n'ouvre rien, dans les termes de l'écran. La base distingue plus de cas qu'elle n'en dit par
+ * ses codes ; l'écran n'en dit pas plus, pour ne rien apprendre à qui tient un lien transféré.
+ * - `inconnue` : aucun lien de ce nom (`PT404`), ou un lien mal recopié ;
+ * - `close` : expirée, annulée ou dont le site n'est plus actif (`PT410`) ;
+ * - `autre_compte` : envoyée à une autre adresse, déjà servie, ou une adresse de connexion non confirmée (`42501`) ;
+ * - `suspendu` : le même mandat existe déjà, suspendu par NTanova (`PT409`).
+ */
+export type RefusInvitation = 'inconnue' | 'close' | 'autre_compte' | 'suspendu';
+
+export class ErreurInvitation extends Error {
+  override name = 'ErreurInvitation';
+  refus: RefusInvitation;
+  constructor(refus: RefusInvitation) {
+    super(refus);
+    this.refus = refus;
+  }
+}
+
+/** Le refus d'une invitation selon le code de la base ; `null` : ce n'est pas un refus (réseau, panne). */
+export function refusSelonCode(code: string | undefined): RefusInvitation | null {
+  switch (code) {
+    case 'PT404':
+      return 'inconnue';
+    case 'PT410':
+      return 'close';
+    case '42501':
+      return 'autre_compte';
+    case 'PT409':
+      return 'suspendu';
+    default:
+      return null;
+  }
+}
+
+const JETON = /^[0-9a-f]{64}$/;
+const CLE_FRAGMENT = 'invitation';
+
+/**
+ * Le jeton d'invitation porté par le fragment de l'adresse (`#invitation=<64 signes>`). Rend `null` sans fragment ;
+ * `'invalide'` pour un fragment d'invitation mal formé (un lien coupé par une messagerie, par exemple).
+ */
+export function lireJetonDuFragment(fragment: string): string | 'invalide' | null {
+  const brut = fragment.startsWith('#') ? fragment.slice(1) : fragment;
+  if (!brut) return null;
+  const valeur = new URLSearchParams(brut).get(CLE_FRAGMENT);
+  if (valeur === null) return null;
+  const jeton = valeur.trim().toLowerCase();
+  return JETON.test(jeton) ? jeton : 'invalide';
+}
+
+/** Le lien que l'administration remet à la personne invitée : le jeton dans le fragment, jamais dans le chemin ni la requête. */
+export function lienInvitation(origine: string, jeton: string): string {
+  if (!JETON.test(jeton)) throw new Error('Jeton d’invitation mal formé.');
+  return `${new URL('/mon-ecole/', origine).href}#${CLE_FRAGMENT}=${jeton}`;
+}
+
+/** « Lycée X · site Centre » ou « Lycée X · tout l’établissement ». */
+export function perimetreDuMandat(m: Pick<MandatEcole, 'etablissement' | 'site'>): string {
+  return m.site ? `${m.etablissement} · ${m.site}` : `${m.etablissement} · tout l’établissement`;
+}
+
+/** Une clé stable d'un mandat tel qu'il est lu : un changement de statut ou de périmètre change la clé. */
+const cleMandat = (m: MandatEcole) => `${m.id}:${m.statut}`;
+
+/**
+ * Ce qui a changé entre deux lectures des mandats (une relecture au retour sur l'écran) : les mandats disparus (retirés,
+ * ou dont le site a changé d'établissement) et ceux qui ont changé de statut. L'écran le dit à la personne.
+ */
+export function changementsDesMandats(
+  avant: readonly MandatEcole[],
+  apres: readonly MandatEcole[],
+): { finis: MandatEcole[]; suspendus: MandatEcole[]; retablis: MandatEcole[] } {
+  const ids = new Map(apres.map((m) => [m.id, m]));
+  const cles = new Set(apres.map(cleMandat));
+  const finis = avant.filter((m) => !ids.has(m.id));
+  const changes = avant.filter((m) => ids.has(m.id) && !cles.has(cleMandat(m)));
+  return {
+    finis,
+    suspendus: changes.filter((m) => ids.get(m.id)?.statut === 'suspendu'),
+    retablis: changes.filter((m) => ids.get(m.id)?.statut === 'actif'),
+  };
+}
+
+/**
+ * Le port du compte de l'école. Sa session ne vit qu'en mémoire, dans l'onglet : fermer l'onglet, recharger la page ou
+ * se déconnecter la perd. Il ne touche jamais la session ni les fiches de l'espace relais (IndexedDB).
+ */
+export interface PortEspaceEcole {
+  /** La session, au format des autres espaces (le bouton de connexion la reçoit). `utilisateur` lit la mémoire. */
+  session: PortSession;
+  /** Le compte en mémoire, sans appel réseau. */
+  compte(): Utilisateur | null;
+  /** Appelé quand la session prend fin sans geste de l'écran (jeton expiré, session close par le serveur). */
+  surFinDeSession(rappel: () => void): () => void;
+  /** Oublie la session de cet onglet sans appel réseau (la page part, ou un autre compte s'est connecté ailleurs). */
+  oublier(): void;
+  /** `POST /ecole/invitations/accepter` : consomme l'invitation et ouvre le mandat. Lève `ErreurInvitation`. */
+  accepterInvitation(jeton: string): Promise<MandatAccepte>;
+  /** `GET /ecole/mandats` */
+  mesMandats(): Promise<MandatEcole[]>;
+  /** `GET /ecole/sites/{site}/permissions` : relu à chaque appel. */
+  permissions(siteId: string): Promise<Permissions>;
+}
+
+// --- L'administration ----------------------------------------------------------------------------------------------------
+
+export interface InvitationAdmin {
+  id: string;
+  email: string;
+  siteId: string | null;
+  site: string | null;
+  role: RoleEcole;
+  statut: StatutInvitation;
+  /** En attente mais échue : elle ne s'accepte plus. */
+  echue: boolean;
+  creeeLe: string;
+  expireLe: string;
+  canal: CanalVerification;
+  verifieeLe: string;
+  fonction: string;
+  accepteeLe: string | null;
+  mandatId: string | null;
+  fermeeLe: string | null;
+  motifFermeture: string | null;
+}
+
+export interface MandatAdmin {
+  id: string;
+  compteId: string;
+  /** Le nom d'affichage du profil, s'il est connu. */
+  nom: string | null;
+  /** L'adresse de l'invitation acceptée ; nulle pour un mandat rouvert après une restauration. */
+  email: string | null;
+  siteId: string | null;
+  site: string | null;
+  role: RoleEcole;
+  statut: StatutMandat;
+  accordeLe: string;
+}
+
+export interface EvenementMandat {
+  le: string;
+  action:
+    | 'invitation_creee'
+    | 'invitation_acceptee'
+    | 'invitation_annulee'
+    | 'invitation_expiree'
+    | 'mandat_ouvert'
+    | 'mandat_suspendu'
+    | 'mandat_retabli'
+    | 'mandat_retire';
+  compte: string | null;
+  etablissement: string;
+  site: string | null;
+  role: RoleEcole;
+  motif: string | null;
+}
+
+export const libelleEvenement: Record<EvenementMandat['action'], string> = {
+  invitation_creee: 'Invitation créée',
+  invitation_acceptee: 'Invitation acceptée',
+  invitation_annulee: 'Invitation annulée',
+  invitation_expiree: 'Invitation expirée',
+  mandat_ouvert: 'Accès ouvert',
+  mandat_suspendu: 'Accès suspendu',
+  mandat_retabli: 'Accès rétabli',
+  mandat_retire: 'Accès retiré',
+};
+
+export interface SaisieInvitation {
+  etablissementId: string;
+  /** Vide : portée établissement, choisie explicitement (`portee`). */
+  siteId: string;
+  portee: 'site' | 'etablissement' | '';
+  role: RoleEcole | '';
+  email: string;
+  canal: CanalVerification | '';
+  /** `AAAA-MM-JJ`, jour de la vérification ; jamais pré-rempli. */
+  verifieeLe: string;
+  fonction: string;
+  note: string;
+  jours: string;
+}
+
+export const saisieInvitationVide = (etablissementId: string): SaisieInvitation => ({
+  etablissementId,
+  siteId: '',
+  portee: '',
+  role: '',
+  email: '',
+  canal: '',
+  verifieeLe: '',
+  fonction: '',
+  note: '',
+  jours: '7',
+});
+
+const ADRESSE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/** Les mêmes règles que `invite_school_member`, dites avant l'appel. `aujourdhui` : `AAAA-MM-JJ`. */
+export function erreursInvitation(s: SaisieInvitation, aujourdhui: string): Record<string, string> {
+  const e: Record<string, string> = {};
+  const email = s.email.trim().toLowerCase();
+  if (!email) e['email'] = 'L’adresse de connexion de la personne.';
+  else if (email.length > 254 || !ADRESSE.test(email)) e['email'] = 'Adresse invalide.';
+  if (!s.role) e['role'] = 'Choisir le rôle.';
+  if (!s.portee) e['portee'] = 'Choisir la portée : un site, ou tout l’établissement.';
+  else if (s.portee === 'site' && !s.siteId) e['portee'] = 'Choisir le site.';
+  if (s.role === 'tient_la_page' && s.portee === 'etablissement')
+    e['portee'] = 'Tenir la page se fait sur un site : choisir lequel.';
+  if (!s.canal) e['canal'] = 'Dire comment la désignation a été vérifiée.';
+  if (s.canal === 'autre' && s.note.trim().length < 3) e['note'] = 'Décrire le canal.';
+  if (s.note.trim().length > 500) e['note'] = '500 caractères au plus.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s.verifieeLe)) e['verifieeLe'] = 'Le jour de la vérification.';
+  else if (s.verifieeLe > aujourdhui) e['verifieeLe'] = 'Pas dans le futur.';
+  const fonction = s.fonction.trim();
+  if (fonction.length < 2 || fonction.length > 80)
+    e['fonction'] = 'La fonction de la personne (2 à 80 caractères).';
+  const jours = Number(s.jours);
+  if (!Number.isInteger(jours) || jours < 1 || jours > 30) e['jours'] = 'De 1 à 30 jours.';
+  return e;
+}
+
+/**
+ * Le moment de la vérification à partir de son jour (`AAAA-MM-JJ`) : midi au Congo (UTC+1), ramené à maintenant si midi
+ * n'est pas encore passé ce jour-là. La base refuse une vérification datée dans le futur.
+ */
+export function momentDeVerification(jour: string, maintenant = new Date()): string {
+  const midi = new Date(`${jour}T11:00:00.000Z`);
+  return (midi > maintenant ? maintenant : midi).toISOString();
+}
+
+/** L'invitation créée : le jeton n'est rendu qu'une fois, l'écran le montre une fois. */
+export interface InvitationCreee {
+  invitationId: string;
+  jeton: string;
+  expireLe: string;
+}
+
+/** Les gestes de l'administration sur les mandats (garde `exiger_admin_session`, donc `aal2` quand le MFA est exigé). */
+export interface PortMandatsAdmin {
+  /** `GET /admin/etablissements/{id}/invitations` */
+  invitationsDeLEtablissement(etablissementId: string): Promise<InvitationAdmin[]>;
+  /** `GET /admin/etablissements/{id}/mandats` : ouverts et retirés. */
+  mandatsDeLEtablissement(etablissementId: string): Promise<MandatAdmin[]>;
+  /** `GET /admin/etablissements/{id}/mandats/historique` */
+  historiqueDesMandats(etablissementId: string): Promise<EvenementMandat[]>;
+  /** `POST /admin/invitations` */
+  inviterUnePersonne(saisie: SaisieInvitation): Promise<InvitationCreee>;
+  /** `POST /admin/invitations/{id}/annuler` */
+  annulerInvitation(invitationId: string, motif: string): Promise<void>;
+  /** `POST /admin/mandats/{id}/{geste}` : vaut dès l'appel suivant du compte, session ouverte comprise. */
+  changerMandat(
+    mandatId: string,
+    geste: 'suspendre' | 'retablir' | 'retirer',
+    motif: string,
+  ): Promise<void>;
+}

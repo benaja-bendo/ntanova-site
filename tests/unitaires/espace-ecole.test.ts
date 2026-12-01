@@ -1,0 +1,145 @@
+// Lot 1 SaaS (ticket 254), session école : ce que l'écran décide avant d'appeler la base. Les droits eux-mêmes sont
+// prouvés dans la base (pgTAP) et par la vraie API (`outils/recette/exercice-mandats.mjs`, `exercice-session-ecole.mjs`).
+import { describe, expect, it } from 'vitest';
+import {
+  changementsDesMandats,
+  erreursInvitation,
+  lienInvitation,
+  lireJetonDuFragment,
+  momentDeVerification,
+  refusSelonCode,
+  saisieInvitationVide,
+  type MandatEcole,
+} from '../../src/modele/espace-ecole';
+
+const JETON = '0123456789abcdef'.repeat(4);
+
+describe('le jeton d’invitation', () => {
+  it('voyage dans le fragment, jamais dans le chemin ni la requête', () => {
+    const lien = lienInvitation('https://ntanova.com', JETON);
+    const url = new URL(lien);
+    expect(url.pathname).toBe('/mon-ecole/');
+    expect(url.search).toBe('');
+    expect(url.hash).toBe(`#invitation=${JETON}`);
+    expect(lienInvitation('https://essai.ntanova.com/admin/', JETON)).toBe(
+      `https://essai.ntanova.com/mon-ecole/#invitation=${JETON}`,
+    );
+  });
+
+  it('refuse de fabriquer un lien avec un jeton mal formé', () => {
+    expect(() => lienInvitation('https://ntanova.com', 'abc')).toThrow();
+  });
+
+  it('se lit du fragment, en tolérant la casse et les espaces d’une messagerie', () => {
+    expect(lireJetonDuFragment(`#invitation=${JETON}`)).toBe(JETON);
+    expect(lireJetonDuFragment(`invitation=${JETON.toUpperCase()}`)).toBe(JETON);
+    expect(lireJetonDuFragment(`#invitation=%20${JETON}%20`)).toBe(JETON);
+  });
+
+  it('dit « invalide » pour un lien coupé, rien sans invitation', () => {
+    expect(lireJetonDuFragment(`#invitation=${JETON.slice(0, 40)}`)).toBe('invalide');
+    expect(lireJetonDuFragment('#invitation=')).toBe('invalide');
+    expect(lireJetonDuFragment('')).toBeNull();
+    expect(lireJetonDuFragment('#')).toBeNull();
+    expect(lireJetonDuFragment('#autre=1')).toBeNull();
+  });
+});
+
+describe('les refus de la base, dans les termes de l’écran', () => {
+  it('traduit chaque code sans en dire plus', () => {
+    expect(refusSelonCode('PT404')).toBe('inconnue');
+    expect(refusSelonCode('PT410')).toBe('close');
+    expect(refusSelonCode('42501')).toBe('autre_compte');
+    expect(refusSelonCode('PT409')).toBe('suspendu');
+  });
+
+  it('ne prend pas une panne pour un refus', () => {
+    expect(refusSelonCode(undefined)).toBeNull();
+    expect(refusSelonCode('PGRST301')).toBeNull();
+    expect(refusSelonCode('500')).toBeNull();
+  });
+});
+
+const mandat = (id: string, statut: 'actif' | 'suspendu' = 'actif'): MandatEcole => ({
+  id,
+  etablissementId: 'e',
+  etablissement: '[Exemple] Lycée',
+  siteId: 's',
+  site: 'Centre',
+  role: 'responsable',
+  statut,
+  accordeLe: '2026-12-01T10:00:00Z',
+});
+
+describe('ce qui a changé au retour sur l’écran', () => {
+  it('dit les accès retirés, suspendus et rétablis', () => {
+    const avant = [mandat('a'), mandat('b'), mandat('c', 'suspendu')];
+    const apres = [mandat('b', 'suspendu'), mandat('c')];
+    const c = changementsDesMandats(avant, apres);
+    expect(c.finis.map((m) => m.id)).toEqual(['a']);
+    expect(c.suspendus.map((m) => m.id)).toEqual(['b']);
+    expect(c.retablis.map((m) => m.id)).toEqual(['c']);
+  });
+
+  it('ne dit rien quand rien n’a changé, ni pour un accès nouveau', () => {
+    const c = changementsDesMandats([mandat('a')], [mandat('a'), mandat('n')]);
+    expect(c).toEqual({ finis: [], suspendus: [], retablis: [] });
+  });
+});
+
+describe('l’invitation saisie par l’administration', () => {
+  const aujourdhui = '2026-12-01';
+  const valide = {
+    ...saisieInvitationVide('etab'),
+    email: ' Directrice@Exemple.test ',
+    role: 'responsable' as const,
+    portee: 'etablissement' as const,
+    canal: 'appel' as const,
+    verifieeLe: aujourdhui,
+    fonction: 'Directrice',
+  };
+
+  it('accepte une saisie complète', () => {
+    expect(erreursInvitation(valide, aujourdhui)).toEqual({});
+  });
+
+  it('ne choisit rien d’avance : rôle, portée, canal et jour sont demandés', () => {
+    const e = erreursInvitation(saisieInvitationVide('etab'), aujourdhui);
+    expect(Object.keys(e).sort()).toEqual(
+      ['canal', 'email', 'fonction', 'portee', 'role', 'verifieeLe'].sort(),
+    );
+  });
+
+  it('refuse « tient la page » à l’échelle de l’établissement, et un site oublié', () => {
+    expect(
+      erreursInvitation({ ...valide, role: 'tient_la_page' }, aujourdhui)['portee'],
+    ).toBeTruthy();
+    expect(erreursInvitation({ ...valide, portee: 'site' }, aujourdhui)['portee']).toBeTruthy();
+    expect(erreursInvitation({ ...valide, portee: 'site', siteId: 's' }, aujourdhui)).toEqual({});
+  });
+
+  it('veut une note pour un canal « autre », un jour passé et une durée de 1 à 30 jours', () => {
+    expect(erreursInvitation({ ...valide, canal: 'autre' }, aujourdhui)['note']).toBeTruthy();
+    expect(
+      erreursInvitation({ ...valide, canal: 'autre', note: 'Courriel vérifié' }, aujourdhui),
+    ).toEqual({});
+    expect(
+      erreursInvitation({ ...valide, verifieeLe: '2026-12-02' }, aujourdhui)['verifieeLe'],
+    ).toBeTruthy();
+    expect(erreursInvitation({ ...valide, jours: '0' }, aujourdhui)['jours']).toBeTruthy();
+    expect(erreursInvitation({ ...valide, jours: '31' }, aujourdhui)['jours']).toBeTruthy();
+    expect(
+      erreursInvitation({ ...valide, email: 'pas-une-adresse' }, aujourdhui)['email'],
+    ).toBeTruthy();
+  });
+
+  it('date la vérification à midi au Congo, jamais dans le futur', () => {
+    expect(momentDeVerification('2026-11-30', new Date('2026-12-01T08:00:00Z'))).toBe(
+      '2026-11-30T11:00:00.000Z',
+    );
+    // Vérifiée ce matin : midi n'est pas encore passé, on garde maintenant (la base refuse le futur).
+    expect(momentDeVerification('2026-12-01', new Date('2026-12-01T08:00:00Z'))).toBe(
+      '2026-12-01T08:00:00.000Z',
+    );
+  });
+});
