@@ -57,7 +57,9 @@ const sql = (requete) => pile(['psql', 'source', '-Atc', requete]);
 const version = () => sql('select max(version) from supabase_migrations.schema_migrations');
 // Ce que fait la fonction du déclencheur `creer_relais` sur `auth.users` (son nom ne change pas).
 const corpsDuDeclencheur = () =>
-  sql("select prosrc from pg_proc where oid = 'supabase_layer.register_relay_from_auth()'::regprocedure");
+  sql(
+    "select prosrc from pg_proc where oid = 'supabase_layer.register_relay_from_auth()'::regprocedure",
+  );
 
 let verrouille = false;
 try {
