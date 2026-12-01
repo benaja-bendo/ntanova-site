@@ -26,9 +26,15 @@ describe('le lien de la page', () => {
 
 describe('l’affiche', () => {
   it('reste réservée à une page confirmée par la direction (registre, 29/10)', () => {
-    expect(afficheDisponible('2026-11-04')).toBe(true);
-    expect(afficheDisponible(null)).toBe(false);
-    expect(afficheDisponible(undefined)).toBe(false);
+    expect(afficheDisponible({ etat: 'verifiee', verifieeLe: '2026-11-04' })).toBe(true);
+    expect(afficheDisponible({ etat: 'relevee', verifieeLe: null })).toBe(false);
+    expect(afficheDisponible({ etat: undefined, verifieeLe: undefined })).toBe(false);
+  });
+
+  it('suit le seul critère de la construction, pour l’admin aussi : l’état « verifiee » et sa date', () => {
+    // Une date sans l'état (ancienne fiche) : la construction ne fait pas l'affiche, le kit ne la propose donc pas.
+    expect(afficheDisponible({ etat: 'relevee', verifieeLe: '2026-11-04' })).toBe(false);
+    expect(afficheDisponible({ etat: 'verifiee', verifieeLe: null })).toBe(false);
   });
 
   it('ne promet que ce que la page montre', () => {

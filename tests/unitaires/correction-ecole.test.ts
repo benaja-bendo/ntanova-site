@@ -32,6 +32,7 @@ const ecole: EcoleVue = {
   numeroEnseigne: '242060000001',
   formations: 0,
   verifieeLe: null,
+  etatVerification: 'relevee',
 };
 
 const formulaire = (champs: Partial<FormulaireEcole> = {}): FormulaireEcole => ({

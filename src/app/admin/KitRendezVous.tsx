@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { v2 } from '@/ui/v2/classes';
 import { IconeMessage, IconeOuvrirAilleurs, IconeProspectus } from '@/ui/shadcn/icones';
@@ -8,6 +8,8 @@ import {
   cheminDuQr,
   DEROULE_DU_RENDEZ_VOUS,
   lienDeLaPage,
+  type Confirmation,
+  type EtatDeLAffiche,
   messageDeLaPage,
 } from '../../modele/kit-rendez-vous';
 import { afficherTelephone } from '../../modele/telephone';
@@ -16,20 +18,21 @@ import { lienWhatsApp } from '../../modele/whatsapp';
 /**
  * Le kit du rendez-vous (étape 6 du chantier « page de l'école », D1, ticket 252 ; planche « Kit du rendez-vous » du 29/11) :
  * pour une page publiée, son lien stable, son QR, l'affiche quand la direction a confirmé la page, le message qui lui envoie
- * sa page, et le déroulé du rendez-vous. Ce qui manque à la page reste dans « À compléter » (ses messages et leur suivi) :
- * le kit ne le recopie pas. Rien ne part tout seul et rien n'est noté : ouvrir WhatsApp n'écrit pas en base.
+ * sa page, et le déroulé du rendez-vous. Une page confirmée à l'instant n'a son affiche qu'après la prochaine mise à jour du
+ * site : le kit demande au site s'il la sert déjà, et sinon le dit, sans lien mort ; le lien court reste à copier. Ce qui
+ * manque à la page reste dans « À compléter » (ses messages et leur suivi) : le kit ne le recopie pas. Rien ne part tout seul et rien n'est noté : ouvrir WhatsApp n'écrit pas en base.
  */
 export function KitRendezVous({
   nom,
   numero,
-  confirmeeLe,
+  confirmation,
   telephone,
 }: {
   nom: string;
   /** Le numéro public du site : son lien court. */
   numero: number | string;
-  /** Le jour de l'accord de la direction ; nul : la page n'est pas confirmée. */
-  confirmeeLe: string | null;
+  /** L'état de vérification et le jour de l'accord de la direction : le critère de la construction (`afficheDisponible`). */
+  confirmation: Confirmation;
   /** Le numéro publié avec l'accord de la direction, quand il existe : WhatsApp s'ouvre sur lui. */
   telephone: string | null;
 }) {
@@ -41,6 +44,28 @@ export function KitRendezVous({
   const whatsapp =
     lienWhatsApp(telephone ?? undefined, messageEcrit) ??
     `https://wa.me/?text=${encodeURIComponent(messageEcrit)}`;
+  const confirmee = afficheDisponible(confirmation);
+  // Une sonde par ouverture du kit, et une de plus à chaque « Vérifier à nouveau » : l'affiche est-elle déjà servie ?
+  const [tentative, setTentative] = useState(0);
+  const cle = `${numero}|${tentative}`;
+  const [sonde, setSonde] = useState<{ cle: string; etat: EtatDeLAffiche } | null>(null);
+  useEffect(() => {
+    if (!confirmee) return;
+    let vivant = true;
+    const dire = (etat: EtatDeLAffiche) => vivant && setSonde({ cle, etat });
+    fetch(cheminDeLAffiche(numero), { method: 'HEAD', cache: 'no-store' }).then(
+      (r) => dire(r.ok ? 'servie' : 'en_attente'),
+      () => dire('en_attente'),
+    );
+    return () => {
+      vivant = false;
+    };
+  }, [confirmee, numero, cle]);
+  const affiche: EtatDeLAffiche = !confirmee
+    ? 'reservee'
+    : sonde?.cle === cle
+      ? sonde.etat
+      : 'verification';
   const carte = 'flex flex-col gap-3 rounded-xl border border-border bg-card p-4';
 
   const copier = () => {
@@ -102,7 +127,7 @@ export function KitRendezVous({
                 Télécharger le QR
               </a>
             )}
-            {afficheDisponible(confirmeeLe) ? (
+            {affiche === 'servie' ? (
               <a
                 className={cn(v2.lien, 'inline-flex items-center gap-1.5')}
                 href={cheminDeLAffiche(numero)}
@@ -113,6 +138,22 @@ export function KitRendezVous({
                 Affiche à imprimer (A4)
                 <IconeOuvrirAilleurs className="size-3.5" aria-hidden />
               </a>
+            ) : affiche === 'verification' ? (
+              <p className="m-0 text-sm text-muted-foreground">Recherche de l’affiche…</p>
+            ) : affiche === 'en_attente' ? (
+              <div className="flex flex-col items-start gap-1">
+                <p className="m-0 text-sm text-muted-foreground" role="status">
+                  Page confirmée : l’affiche paraît après la prochaine mise à jour du site. D’ici
+                  là, le lien suffit.
+                </p>
+                <button
+                  type="button"
+                  className={v2.boutonSecondairePetit}
+                  onClick={() => setTentative((n) => n + 1)}
+                >
+                  Vérifier à nouveau
+                </button>
+              </div>
             ) : (
               <p className="m-0 text-sm text-muted-foreground">
                 L’affiche se fait quand la direction a confirmé sa page.

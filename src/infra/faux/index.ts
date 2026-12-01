@@ -190,6 +190,8 @@ interface CampusFaux {
     }
   >;
   verifieeLe?: string | null;
+  /** Le numéro public du site (son lien court) ; 158427 par défaut, la page la plus complète du faux catalogue. */
+  numeroPublic?: number;
   /** Lot G : l'école voisine au même lieu. */
   memeLieuQue?: string | null;
   reference?: string | null;
@@ -1280,7 +1282,7 @@ function vueDeCampus(c: CampusFaux, e: Etat): EcoleVue {
     siteWeb: c.siteWeb ?? null,
     facebook: c.facebook ?? null,
     profil: c.profil ?? null,
-    numeroPublic: 158427,
+    numeroPublic: c.numeroPublic ?? 158427,
     quartier: c.quartier,
     division: division?.nom ?? null,
     divisionId: division?.id ?? null,
@@ -1324,6 +1326,8 @@ function vueDeCampus(c: CampusFaux, e: Etat): EcoleVue {
     motDirection: c.motDirection ?? null,
     inscriptions: c.inscriptions ?? [],
     verifieeLe: c.verifieeLe ?? null,
+    // Comme la base : « Noter le OUI » écrit l'état et sa date ensemble (`campuses_verifie_avec_date`).
+    etatVerification: c.verifieeLe ? 'verifiee' : 'relevee',
     memeLieuQue: c.memeLieuQue ?? null,
   };
 }

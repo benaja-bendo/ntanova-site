@@ -848,6 +848,8 @@ export interface EcoleVue {
   formations: number;
   /** « Vérifié » : la direction a validé la fiche à cette date (l'existence a été constatée par un relais). */
   verifieeLe: string | null;
+  /** L'état de vérification de la base (`verification_state`) : avec `verifieeLe`, le critère de la construction (kit, affiche). */
+  etatVerification: Valeur<'etat_ecole'>;
   /** Lot G : une autre école au même lieu (même portail), notée par l'administration ; son identifiant de site. */
   memeLieuQue?: string | null;
   /** Lot 2 du site public (15/11) : les places annoncées par l'école (même passées) et l'effectif de ses classes. */

@@ -287,7 +287,7 @@ function LigneEcole({
         <KitRendezVous
           nom={e.nom}
           numero={e.numeroPublic}
-          confirmeeLe={e.verifieeLe}
+          confirmation={{ etat: e.etatVerification, verifieeLe: e.verifieeLe }}
           telephone={e.contactPublic?.numero ?? null}
         />
       )}

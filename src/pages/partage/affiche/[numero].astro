@@ -12,7 +12,7 @@ import type { EcolePubliee } from '../../../modele/ports';
 export const getStaticPaths = (async () => {
   const { ecoles } = await obtenirSite();
   return ecoles
-    .filter((e) => afficheDisponible(e.etat === 'verifiee' ? e.verifieeLe : null))
+    .filter((e) => afficheDisponible(e))
     .map((e) => ({ params: { numero: e.numero }, props: { id: e.id } }));
 }) satisfies GetStaticPaths;
 

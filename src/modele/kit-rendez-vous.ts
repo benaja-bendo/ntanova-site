@@ -20,12 +20,28 @@ export const cheminDuQr = (numero: string | number): string => `/partage/qr/${nu
 /** L'affiche A4 d'une page confirmée, construite avec le site (une page à imprimer, sans JavaScript). */
 export const cheminDeLAffiche = (numero: string | number): string => `/partage/affiche/${numero}/`;
 
+/** L'état de confirmation d'une page, tel que la base l'écrit (`verification_state`, `verified_on`). */
+export interface Confirmation {
+  etat: string | null | undefined;
+  verifieeLe: string | null | undefined;
+}
+
 /**
  * L'affiche parle au nom de l'école (« Retrouvez notre école ») : elle reste un cadeau pour une page confirmée par la direction
  * (registre, 29/10 et 09/11). La planche « Kit du rendez-vous » du 29/11 la montre sur une page mince : renversement soumis au
  * fondateur (ticket 252, question 6), non appliqué.
+ *
+ * Un seul critère, celui de la construction, pour l'admin et pour le site : l'état « verifiee » **et** sa date. Le kit ne
+ * propose donc jamais une affiche que la construction ne fera pas.
  */
-export const afficheDisponible = (confirmeeLe: string | null | undefined): boolean => !!confirmeeLe;
+export const afficheDisponible = (c: Confirmation): boolean =>
+  c.etat === 'verifiee' && !!c.verifieeLe;
+
+/**
+ * Ce que le kit sait de l'affiche d'une page confirmée : la construction la sert-elle déjà ? Une page confirmée à l'instant
+ * n'a son affiche qu'après la prochaine mise à jour du site ; d'ici là, le kit le dit au lieu de donner un lien mort.
+ */
+export type EtatDeLAffiche = 'reservee' | 'verification' | 'servie' | 'en_attente';
 
 /**
  * Le message prêt qui envoie à la direction le lien de sa page. On ne vous demande rien pour votre page (D2, 29/11). Jamais un
