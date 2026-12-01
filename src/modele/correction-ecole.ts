@@ -10,7 +10,7 @@ import { listes, niveauxConnus, type Valeur } from './listes';
 import { lirePosition } from './coordonnees';
 import type { Point } from './geo';
 import { dateDeclareeValide, jourDuCongo } from './date-declaration';
-import type { CorrectionEcole, EcoleVue, ProfilDuSite } from './ports';
+import type { CorrectionEcole, EcoleVue, ProfilDuSite, ProvenanceRubrique } from './ports';
 import { afficherTelephone, normaliserTelephone } from './telephone';
 
 export interface FormulaireEcole {
@@ -225,6 +225,71 @@ export function erreursProfil(
   if (!profil.ditLe || !dateDeclareeValide(profil.ditLe, aujourdHui))
     erreurs['ditLeProfil'] = 'Indique le jour où ce fut dit, pas une date future.';
   return erreurs;
+}
+
+/**
+ * Lot 2 SaaS (ticket 258) : le profil après une écriture de `set_campus_profile`, selon la même règle que la base. Une
+ * rubrique dont la liste change prend la source et le jour donnés ; l'autre garde les siens. Si rien ne change, le profil
+ * est redit : les deux rubriques non vides sont datées de nouveau. Vide, une rubrique n'a pas de provenance. `source` et
+ * `ditLe` rendent la déclaration la plus récente (les horaires à égalité). Le faux serveur s'en sert.
+ */
+export function profilApresEcriture(
+  avant: ProfilDuSite | null | undefined,
+  ecrit: ProfilDuSite,
+): ProfilDuSite | null {
+  const horaires = listes.study_shift.filter((h) => ecrit.horaires.includes(h));
+  const langues = listes.teaching_language.filter((l) => ecrit.langues.includes(l));
+  if (horaires.length === 0 && langues.length === 0) return null;
+  const horairesChangent = !sansDoublon(horaires, avant?.horaires ?? []);
+  const languesChangent = !sansDoublon(langues, avant?.langues ?? []);
+  const redit = !horairesChangent && !languesChangent;
+  const dite = ecrit.source && ecrit.ditLe ? { source: ecrit.source, ditLe: ecrit.ditLe } : null;
+  const ancienne = provenanceLue(avant);
+  const provenance = {
+    horaires: horaires.length === 0 ? null : horairesChangent || redit ? dite : ancienne.horaires,
+    langues: langues.length === 0 ? null : languesChangent || redit ? dite : ancienne.langues,
+  };
+  const recente = plusRecente(provenance.horaires, provenance.langues);
+  return {
+    horaires,
+    langues,
+    source: recente?.source ?? null,
+    ditLe: recente?.ditLe ?? null,
+    provenance,
+  };
+}
+
+/** La provenance de chaque rubrique ; un profil lu avant le lot 2 (une seule paire) la prête aux deux rubriques non vides. */
+export function provenanceLue(
+  profil: ProfilDuSite | null | undefined,
+): NonNullable<ProfilDuSite['provenance']> {
+  if (profil?.provenance) return profil.provenance;
+  const commune =
+    profil?.source && profil.ditLe ? { source: profil.source, ditLe: profil.ditLe } : null;
+  return {
+    horaires: profil && profil.horaires.length > 0 ? commune : null,
+    langues: profil && profil.langues.length > 0 ? commune : null,
+  };
+}
+
+const plusRecente = (
+  a: ProvenanceRubrique | null,
+  b: ProvenanceRubrique | null,
+): ProvenanceRubrique | null => (!b || (a && a.ditLe >= b.ditLe) ? a : b);
+
+/** « Déjà noté » sous le jour, dans « En bref » : la provenance de chaque rubrique, séparément. */
+export function dejaNote(
+  profil: ProfilDuSite | null | undefined,
+  dateLongue: (iso: string) => string,
+): string | undefined {
+  const p = provenanceLue(profil);
+  const dit = (quoi: string, accord: 'dits' | 'dites', x: ProvenanceRubrique) =>
+    `${quoi} ${x.source === 'ecole' ? `${accord} par l’école` : `${accord === 'dits' ? 'notés' : 'notées'} par NTanova`} le ${dateLongue(x.ditLe)}`;
+  const parties = [
+    p.horaires && dit('horaires', 'dits', p.horaires),
+    p.langues && dit('langues', 'dites', p.langues),
+  ].filter((x): x is string => Boolean(x));
+  return parties.length ? `Déjà noté : ${parties.join(' ; ')}.` : undefined;
 }
 
 // Ticket 236 (27/11) : les valeurs relues avant d'accepter ---------------------------------------------------------------

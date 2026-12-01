@@ -875,8 +875,19 @@ export interface EcoleVue {
 export interface ProfilDuSite {
   horaires: Valeur<'study_shift'>[];
   langues: Valeur<'teaching_language'>[];
+  /** À l'écriture : qui le dit et quel jour (la rubrique qui change le prend). À la lecture : la déclaration la plus récente. */
   source: 'ecole' | 'administration' | null;
   ditLe: string | null;
+  /**
+   * Lot 2 SaaS (ticket 258) : la provenance de chaque rubrique, lue dans la base (`shifts_source`, `languages_source`…).
+   * Une correction des horaires ne touche ni les langues ni leur provenance.
+   */
+  provenance?: { horaires: ProvenanceRubrique | null; langues: ProvenanceRubrique | null };
+}
+
+export interface ProvenanceRubrique {
+  source: 'ecole' | 'administration';
+  ditLe: string;
 }
 
 /**

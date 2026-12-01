@@ -9,6 +9,7 @@
  * l'adresse et ne le garde qu'en mémoire.
  */
 import type { PortSession, Utilisateur } from './ports';
+import type { PortVitrineEcole } from './vitrine-ecole';
 
 /** `public.role_ecole` (P11 : seuls les libellés changeront). */
 export type RoleEcole = 'responsable' | 'tient_la_page';
@@ -159,9 +160,10 @@ export function changementsDesMandats(
 
 /**
  * Le port du compte de l'école. Sa session ne vit qu'en mémoire, dans l'onglet : fermer l'onglet, recharger la page ou
- * se déconnecter la perd. Il ne touche jamais la session ni les fiches de l'espace relais (IndexedDB).
+ * se déconnecter la perd. Il ne touche jamais la session ni les fiches de l'espace relais (IndexedDB). Lot 2 SaaS : il
+ * porte aussi la page de l'école (`PortVitrineEcole`).
  */
-export interface PortEspaceEcole {
+export interface PortEspaceEcole extends PortVitrineEcole {
   /** La session, au format des autres espaces (le bouton de connexion la reçoit). `utilisateur` lit la mémoire. */
   session: PortSession;
   /** Le compte en mémoire, sans appel réseau. */

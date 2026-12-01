@@ -174,12 +174,15 @@ select is((select string_agg(p.proname, ',' order by p.proname collate "C") from
 -- actif ; sinon elle est dans cette liste, relue une à une (lecture publique, identité, formulaires publics ; lot 1 SaaS :
 -- `apply_as_relay`, la candidature du compte connecté à son propre nom, en attente, sans aucun droit relais ;
 -- `accept_school_invitation`, l'invitation consommée par le seul compte à l'adresse confirmée invitée ;
--- `my_school_memberships` et `school_membership_allows`, les mandats du compte connecté et ce qu'ils lui permettent).
+-- `my_school_memberships` et `school_membership_allows`, les mandats du compte connecté et ce qu'ils lui permettent ;
+-- lot 2 SaaS : `my_proposable_sites`, `my_campus_page`, `submit_page_proposal`, `my_page_proposals`,
+-- `withdraw_page_proposal`, gardés par le mandat du compte sur le site (`school_membership_allows` ou
+-- `prive.mandat_pour_proposer`), et `page_proposals_open`, un oui ou un non).
 select is((select string_agg(x, ',' order by x collate "C") from (
              select distinct p.proname as x from pg_proc p
              where p.pronamespace = 'public'::regnamespace and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
                and p.prosrc !~ '(exiger_admin_session|exiger_gestion_site|exiger_admin|est_relais_actif)\(') s),
-  'accept_school_invitation,apply_as_relay,campus_cycle_publie,campus_publie,count_family_demand,est_admin,est_relais_actif,exiger_admin_session,institution_publiee,issue_public_request_pass,mon_acces_admin,mon_lot,my_school_memberships,peut_gerer_site,school_membership_allows,search_campuses,send_public_request',
+  'accept_school_invitation,apply_as_relay,campus_cycle_publie,campus_publie,count_family_demand,est_admin,est_relais_actif,exiger_admin_session,institution_publiee,issue_public_request_pass,mon_acces_admin,mon_lot,my_campus_page,my_page_proposals,my_proposable_sites,my_school_memberships,page_proposals_open,peut_gerer_site,school_membership_allows,search_campuses,send_public_request,submit_page_proposal,withdraw_page_proposal',
   'Les fonctions du propriétaire sans garde ouvertes aux comptes connectés sont connues');
 select is((select string_agg(p.proname || ':' || r, ',') from pg_proc p, unnest(array['anon', 'authenticated', 'service_role']) r
            where p.pronamespace = 'prive'::regnamespace and has_function_privilege(r, p.oid, 'execute')), null,

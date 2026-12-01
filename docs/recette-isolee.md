@@ -17,6 +17,7 @@ Essai (`essai.ntanova.com`) et production lisent **la même base**. Une écritur
 | `node outils/recette/exercice-comptes.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant le lot 1, puis migrée ; effacée à la fin | comptes `@recette.invalid`, relevés `[Exemple]` | mêmes verrou et gardes |
 | `node outils/recette/exercice-mandats.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant les mandats, puis migrée ; effacée à la fin | comptes `@recette.invalid`, établissements `[Exemple]` | mêmes verrou et gardes |
 | `node outils/recette/exercice-session-ecole.mjs` | pile éphémère `ntanova-recette-source`, puis le site construit contre elle, servi par Wrangler (port 4472), dans Chromium | comptes `@recette.invalid`, établissements `[Exemple]`, une fiche relais en brouillon | mêmes verrou et gardes ; dossier de construction temporaire |
+| `node outils/recette/exercice-propositions.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant les propositions, puis migrée ; effacée à la fin | comptes `@recette.invalid`, établissements `[Exemple]` | mêmes verrou et gardes |
 | `outils/restaurer-la-base.sh` | une base marquée par `preparer-la-cible.sql`, nommée par son jeton | remplace `public` et `prive` | refuse développement, base en ligne, base non marquée, peuplée ou déjà restaurée |
 | `pnpm test:en-ligne` | `ntanova.com`, `essai.ntanova.com` | **lecture seule** | aucune écriture dans ces contrôles |
 
@@ -119,3 +120,18 @@ La restauration est rejouée pour les mandats par `exercice-restauration.mjs` : 
 - **Le téléphone partagé** : un relais connecté avec une fiche en brouillon ; la directrice puis le secrétaire sur le même navigateur, chacun ses accès ; après « Se déconnecter », la session est close chez Supabase Auth (renouvellement refusé) ; un autre onglet ne reprend pas la session et se ferme avec une déconnexion ; le retour arrière demande une nouvelle connexion ; la coupure de réseau bloque les gestes ; la session et la fiche du relais restent identiques.
 
 Google n’y est pas joué : son script est remplacé par un bouton d’essai et la réponse de Supabase Auth à `grant_type=id_token` par celle, réelle, d’une connexion par mot de passe de l’identité d’essai. Le client, ses jetons, PostgREST et la base sont les vrais. La connexion Google de bout en bout et le vrai téléphone restent à vérifier sur essai ; D5 (le mode de connexion) reste ouvert. Le faux serveur rejoue les mêmes parcours à chaque CI (`tests/parcours/mon-ecole.spec.ts`), avec en plus l’expiration de la session.
+
+## Les propositions de page (lot 2 SaaS, ticket 258)
+
+`node outils/recette/exercice-propositions.mjs` se lance à la main, jamais en CI. Il borne les migrations à `20261202100000`, remet la pile éphémère à la migration d’avant (`20261201230000`), y pose trois établissements fictifs dont les sites ont horaires et langues sous une seule provenance, puis applique la migration sur ces données. Il prouve par la vraie API :
+
+- **La reprise** : horaires, langues, ancienne paire et date de mise à jour des sites identiques ; la provenance reprise rubrique par rubrique, pour une rubrique remplie seulement ; livrée ouverte, sans proposition. Par l’API, `set_campus_profile` qui change les langues seules ne redate pas les horaires ; un mandat ne l’appelle pas.
+- **Les droits** : un visiteur (401), un compte sans mandat, une autre école, un autre site (403) ne lisent ni ne proposent ; le responsable d’établissement propose sur ses trois sites ; la table n’est pas exposée.
+- **L’envoi** : cinq envois simultanés du même identifiant font une proposition ; un autre identifiant pour la même rubrique est refusé (409, `23505`) ; une fiche changée entre la lecture et l’envoi aussi (409, `PT409`) ; rien qui change (400). La fiche ne bouge pas.
+- **Retirer, suspendre, retirer le mandat** : un autre compte ne retire pas (404) ; les entrées suspendues par l’administration seule (423), un envoi déjà reçu se rejouant encore ; le mandat retiré vaut avec le même jeton, la proposition reçue reste à traiter.
+- **Le périmètre, en concurrence** : un envoi lancé pendant un rattachement tenu ouvert attend, puis voit le site parti, et la proposition déjà envoyée passe « à revérifier » ; un rattachement lancé pendant un envoi tenu ouvert attend, puis renvoie la nouvelle proposition en vérification.
+- **Le retour arrière SQL** : refusé tant que l’historique n’est pas gardé et dit ; appliqué, il laisse horaires, langues et ancienne paire ; `set_campus_profile` d’avant sert l’administration ; la migration se rejoue.
+
+Le faux serveur rejoue l’écran à chaque CI (`tests/parcours/mon-ecole.spec.ts`, « Ma page ») : double appui, réponse perdue rejouée, fiche changée, entrées suspendues, plusieurs sites, accès retiré pendant la saisie. La relecture NTanova, la révision constatée à l’adresse publique et l’échec de construction relèvent de la deuxième PR du lot.
+
+L’exercice de restauration recrée également une cible contenant le réglage de vitrine livré par la migration. Après import, une proposition envoyée et une proposition déjà acceptée sans publication reviennent en vérification. La remise en service du catalogue et le traitement des propositions restent deux gestes distincts.

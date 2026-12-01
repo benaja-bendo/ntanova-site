@@ -1,0 +1,217 @@
+/**
+ * Lot 2 SaaS (ticket 258) : proposer une correction de la page d'un site depuis `/mon-ecole/`, en commençant par les
+ * horaires. TypeScript pur : les règles que l'écran applique avant d'appeler la base et les mots de l'écran. C'est la base
+ * qui décide (`supabase/schema.md`, « Les propositions de page ») : le mandat est relu à chaque appel, la version de départ
+ * est comparée à la fiche, un même envoi rejoué ne fait qu'une proposition.
+ */
+import { listes, type Valeur } from './listes';
+
+export type Horaire = Valeur<'study_shift'>;
+
+/** `public.statut_proposition` (recopié dans `listes.ts`, comparé à la base par `listes.test.ts`). */
+export type StatutProposition = Valeur<'statut_proposition'>;
+
+/** Un site où le compte connecté peut proposer une correction, à cet instant (`my_proposable_sites`). */
+export interface SiteProposable {
+  siteId: string;
+  etablissementId: string;
+  etablissement: string;
+  site: string;
+  /** Le numéro de la fiche publique (`/ecoles/<numéro>/`) ; nul tant qu'elle n'en a pas. */
+  numeroPublic: string | null;
+  publie: boolean;
+}
+
+/** La rubrique Horaires d'un site, telle que la fiche la dit (`my_campus_page`). */
+export interface PageHoraires {
+  siteId: string;
+  etablissement: string;
+  site: string;
+  numeroPublic: string | null;
+  publie: boolean;
+  horaires: Horaire[];
+  source: 'ecole' | 'administration' | null;
+  ditLe: string | null;
+  /** La version de départ, telle que la base l'a rendue : renvoyée sans y toucher avec la proposition. */
+  base: unknown;
+  entreesOuvertes: boolean;
+}
+
+/** Une proposition d'horaires d'un site (`my_page_proposals`). */
+export interface PropositionHoraires {
+  id: string;
+  statut: StatutProposition;
+  depart: Horaire[];
+  propose: Horaire[];
+  envoyeeLe: string;
+  changeeLe: string;
+  /** La phrase de NTanova (précision demandée, refus) ; jamais un motif interne. */
+  message: string | null;
+  mienne: boolean;
+  version: number;
+}
+
+export interface EnvoiHoraires {
+  /** Tiré par l'écran avant le premier essai et gardé tant que le contenu ne change pas : un double appui ou une réponse
+   *  perdue rejoue la même proposition. */
+  id: string;
+  siteId: string;
+  base: unknown;
+  horaires: Horaire[];
+}
+
+export interface PropositionEnvoyee {
+  id: string;
+  statut: StatutProposition;
+  /** La base avait déjà reçu cet envoi (une réponse perdue, un double appui). */
+  rejouee: boolean;
+}
+
+/**
+ * Pourquoi la base refuse, dans les termes de l'écran :
+ * - `sans_mandat` (`42501`) : pas, ou plus, de mandat actif sur ce site ;
+ * - `a_relire` (`PT409`) : la page ou la proposition a changé depuis la lecture ;
+ * - `deja_en_attente` (`23505`) : une correction de la rubrique attend déjà la relecture ;
+ * - `suspendu` (`PT423`) : NTanova a suspendu les nouvelles corrections ;
+ * - `saisie` (`22023`) : rien ne change, ou une valeur refusée ;
+ * - `introuvable` (`PT404`).
+ */
+export type RefusProposition =
+  'sans_mandat' | 'a_relire' | 'deja_en_attente' | 'suspendu' | 'saisie' | 'introuvable';
+
+export class ErreurProposition extends Error {
+  override name = 'ErreurProposition';
+  refus: RefusProposition;
+  constructor(refus: RefusProposition, message?: string) {
+    super(message ?? refus);
+    this.refus = refus;
+  }
+}
+
+/** Le refus selon le code de la base ; `null` : ce n'est pas un refus (réseau, panne, session). */
+export function refusPropositionSelonCode(code: string | undefined): RefusProposition | null {
+  switch (code) {
+    case '42501':
+      return 'sans_mandat';
+    case 'PT409':
+      return 'a_relire';
+    case '23505':
+      return 'deja_en_attente';
+    case 'PT423':
+      return 'suspendu';
+    case '22023':
+      return 'saisie';
+    case 'PT404':
+      return 'introuvable';
+    default:
+      return null;
+  }
+}
+
+export const phraseRefusProposition: Record<RefusProposition, string> = {
+  sans_mandat:
+    'Votre accès ne permet plus de proposer une correction pour ce site. Vos accès ont été relus.',
+  a_relire: 'La page a changé depuis votre lecture. Relisez-la avant d’envoyer.',
+  deja_en_attente:
+    'Une correction des horaires de ce site attend déjà la relecture de NTanova. Suivez-la ci-dessous.',
+  suspendu: 'NTanova a suspendu les nouvelles corrections pour le moment. Réessayez plus tard.',
+  saisie: 'Cette correction ne peut pas partir : vérifiez les horaires choisis.',
+  introuvable: 'Cette proposition est introuvable. Relisez la page.',
+};
+
+/** Ce que l'école lit d'une proposition : le mot porte l'état (planche « Ma page », 29/11). */
+export const libelleStatutProposition: Record<StatutProposition, string> = {
+  envoyee: 'Chez NTanova · rien à faire',
+  precision_demandee: 'À reprendre · NTanova a une question',
+  refusee: 'Non retenue',
+  acceptee: 'Acceptée · en attente de mise en ligne',
+  en_ligne: 'Sur votre page',
+  retiree: 'Retirée',
+  a_reverifier: 'Chez NTanova · vérification en cours',
+};
+
+/** Les propositions qui attendent encore quelque chose (de NTanova ou de l'école) : la plus récente se suit en haut. */
+export const EN_COURS: readonly StatutProposition[] = [
+  'envoyee',
+  'precision_demandee',
+  'a_reverifier',
+  'acceptee',
+];
+
+/** Les horaires dans l'ordre de la journée (la base les rend dans l'ordre alphabétique) ; une valeur inconnue est tue. */
+export function horairesDansLOrdre(valeurs: readonly string[] | null | undefined): Horaire[] {
+  return listes.study_shift.filter((h) => (valeurs ?? []).includes(h));
+}
+
+/** Coche ou décoche un horaire, en gardant l'ordre de la journée. */
+export function basculerHoraire(choix: readonly Horaire[], h: Horaire): Horaire[] {
+  return choix.includes(h)
+    ? choix.filter((x) => x !== h)
+    : listes.study_shift.filter((x) => x === h || choix.includes(x));
+}
+
+/** Ce qui ne peut pas partir, dit avant l'appel ; vide : la proposition peut partir. */
+export function erreurHoraires(page: PageHoraires, choix: readonly Horaire[]): string | null {
+  if (choix.length === 0) return 'Choisissez au moins un horaire.';
+  const memes =
+    choix.length === page.horaires.length && choix.every((h) => page.horaires.includes(h));
+  if (memes) return 'Rien ne change : ces horaires sont déjà enregistrés dans le catalogue.';
+  return null;
+}
+
+/** Le même contenu ? (Le même identifiant d'envoi ne se rejoue que pour le même contenu.) */
+export function memeEnvoi(
+  a: Pick<EnvoiHoraires, 'siteId' | 'horaires'>,
+  b: Pick<EnvoiHoraires, 'siteId' | 'horaires'>,
+): boolean {
+  return (
+    a.siteId === b.siteId &&
+    a.horaires.length === b.horaires.length &&
+    a.horaires.every((h) => b.horaires.includes(h))
+  );
+}
+
+export type EtatEtape = 'fait' | 'encours' | 'avenir';
+
+/** « Où en est votre correction » : envoyée, relue par NTanova, sur votre page. */
+export function etapesDuSuivi(p: Pick<PropositionHoraires, 'statut'>): {
+  titre: string;
+  etat: EtatEtape;
+}[] {
+  const relue = (['acceptee', 'en_ligne', 'refusee'] as StatutProposition[]).includes(p.statut);
+  return [
+    { titre: 'Envoyée', etat: 'fait' },
+    {
+      titre:
+        p.statut === 'precision_demandee'
+          ? 'NTanova attend votre réponse'
+          : p.statut === 'refusee'
+            ? 'Relue par NTanova : non retenue'
+            : 'Relue par NTanova',
+      etat: relue ? 'fait' : p.statut === 'retiree' ? 'avenir' : 'encours',
+    },
+    {
+      titre:
+        p.statut === 'acceptee' ? 'Sur votre page à la prochaine mise en ligne' : 'Sur votre page',
+      etat: p.statut === 'en_ligne' ? 'fait' : p.statut === 'acceptee' ? 'encours' : 'avenir',
+    },
+  ];
+}
+
+/** L'auteur peut retirer sa proposition tant que NTanova ne l'a pas tranchée. */
+export const peutRetirer = (p: Pick<PropositionHoraires, 'statut' | 'mienne'>): boolean =>
+  p.mienne && (p.statut === 'envoyee' || p.statut === 'precision_demandee');
+
+/** Le port de la page de l'école, ajouté à celui de l'espace école. */
+export interface PortVitrineEcole {
+  /** `GET /ecole/sites` : les sites où proposer, relus à chaque appel. */
+  sitesProposables(): Promise<SiteProposable[]>;
+  /** `GET /ecole/sites/{site}/page/horaires` */
+  pageHoraires(siteId: string): Promise<PageHoraires>;
+  /** `GET /ecole/sites/{site}/propositions` */
+  propositions(siteId: string): Promise<PropositionHoraires[]>;
+  /** `POST /ecole/propositions` : lève `ErreurProposition`. */
+  proposerHoraires(envoi: EnvoiHoraires): Promise<PropositionEnvoyee>;
+  /** `POST /ecole/propositions/{id}/retirer` : lève `ErreurProposition`. */
+  retirerProposition(id: string, version: number): Promise<StatutProposition>;
+}

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dejaNote,
   erreursFormulaireEcole,
   erreursProfil,
+  profilApresEcriture,
   formulaireDe,
   saisieProfilDe,
   versCorrection,
@@ -212,5 +214,106 @@ describe('les horaires et les langues du site, dans « En bref »', () => {
       sourceProfil: 'Dis qui le dit : l’école, ou NTanova.',
     });
     expect(erreursProfil(DIT, saisieProfilDe(DIT), AUJOURDHUI)).toEqual({});
+  });
+});
+
+// Lot 2 SaaS (ticket 258) : chaque rubrique garde sa provenance ; la même règle que `set_campus_profile`.
+describe('la provenance des horaires et des langues, rubrique par rubrique', () => {
+  const AVANT: ProfilDuSite = {
+    horaires: ['matin'],
+    langues: ['francais', 'lingala'],
+    source: 'ecole',
+    ditLe: '2026-11-20',
+    provenance: {
+      horaires: { source: 'ecole', ditLe: '2026-11-20' },
+      langues: { source: 'ecole', ditLe: '2026-11-20' },
+    },
+  };
+  // Ce que l'écran envoie : les listes, qui le dit et quand, sans provenance lue.
+  const ENVOYE: ProfilDuSite = {
+    horaires: AVANT.horaires,
+    langues: AVANT.langues,
+    source: 'ecole',
+    ditLe: '2026-11-20',
+  };
+  const ecrire = (p: Partial<ProfilDuSite>): ProfilDuSite => ({
+    ...ENVOYE,
+    ...p,
+  });
+
+  it('changer les horaires seuls ne redate pas les langues', () => {
+    expect(
+      profilApresEcriture(
+        AVANT,
+        ecrire({
+          horaires: ['matin', 'apres_midi'],
+          source: 'administration',
+          ditLe: '2026-11-25',
+        }),
+      ),
+    ).toEqual({
+      horaires: ['matin', 'apres_midi'],
+      langues: ['francais', 'lingala'],
+      source: 'administration',
+      ditLe: '2026-11-25',
+      provenance: {
+        horaires: { source: 'administration', ditLe: '2026-11-25' },
+        langues: { source: 'ecole', ditLe: '2026-11-20' },
+      },
+    });
+  });
+
+  it('redire le profil sans rien changer date de nouveau les deux rubriques', () => {
+    expect(
+      profilApresEcriture(AVANT, ecrire({ source: 'administration', ditLe: '2026-11-26' }))
+        ?.provenance,
+    ).toEqual({
+      horaires: { source: 'administration', ditLe: '2026-11-26' },
+      langues: { source: 'administration', ditLe: '2026-11-26' },
+    });
+  });
+
+  it('une rubrique vidée perd sa provenance ; tout vider ne laisse rien', () => {
+    expect(
+      profilApresEcriture(AVANT, ecrire({ langues: [], source: 'ecole', ditLe: '2026-11-27' }))
+        ?.provenance,
+    ).toEqual({
+      horaires: { source: 'ecole', ditLe: '2026-11-20' },
+      langues: null,
+    });
+    expect(
+      profilApresEcriture(AVANT, ecrire({ horaires: [], langues: [], source: null, ditLe: null })),
+    ).toBeNull();
+  });
+
+  it('un profil lu avant le lot 2 prête sa paire commune aux rubriques non vides', () => {
+    const ancien: ProfilDuSite = {
+      horaires: ['soir'],
+      langues: [],
+      source: 'administration',
+      ditLe: '2026-11-18',
+    };
+    expect(
+      profilApresEcriture(ancien, {
+        ...ancien,
+        langues: ['anglais'],
+        source: 'ecole',
+        ditLe: '2026-11-28',
+      })?.provenance,
+    ).toEqual({
+      horaires: { source: 'administration', ditLe: '2026-11-18' },
+      langues: { source: 'ecole', ditLe: '2026-11-28' },
+    });
+  });
+
+  it('« Déjà noté » dit la provenance de chaque rubrique', () => {
+    const p = profilApresEcriture(
+      AVANT,
+      ecrire({ horaires: ['soir'], source: 'administration', ditLe: '2026-11-25' }),
+    );
+    expect(dejaNote(p, (d) => d)).toBe(
+      'Déjà noté : horaires notés par NTanova le 2026-11-25 ; langues dites par l’école le 2026-11-20.',
+    );
+    expect(dejaNote(null, (d) => d)).toBeUndefined();
   });
 });

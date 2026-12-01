@@ -1,0 +1,472 @@
+/**
+ * Lot 2 SaaS (ticket 258) : « Ma page · Horaires » dans `/mon-ecole/`. La personne mandatée lit ce que voient les familles,
+ * propose une correction et la suit (planches « Ma page » et « Suivi », 29/11). Rien ne s'écrit sur la fiche : la
+ * proposition part chez NTanova, qui relit avant de publier (deuxième PR du lot).
+ *
+ * - La base relit le mandat à chaque appel ; l'écran relit aussi les accès après un refus.
+ * - L'envoi porte un identifiant tiré ici, gardé tant que le contenu ne change pas : un double appui ou une réponse perdue
+ *   rejoue la même proposition, jamais une deuxième.
+ * - Une réponse arrivée après une déconnexion ou un changement de compte est jetée.
+ * - Rien n'est gardé hors de la mémoire de l'onglet (règle du téléphone partagé).
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PortEspaceEcole } from '../../modele/espace-ecole';
+import { ErreurReseau } from '../../modele/ports';
+import { libelleHoraire } from '../../modele/libelles';
+import { listes } from '../../modele/listes';
+import { dateLongue } from '../../modele/pointe-noire';
+import { libellesDesHoraires } from '../../modele/presentation-fiche';
+import {
+  EN_COURS,
+  ErreurProposition,
+  basculerHoraire,
+  erreurHoraires,
+  etapesDuSuivi,
+  libelleStatutProposition,
+  memeEnvoi,
+  peutRetirer,
+  phraseRefusProposition,
+  type EnvoiHoraires,
+  type Horaire,
+  type PageHoraires,
+  type PropositionHoraires,
+  type SiteProposable,
+} from '../../modele/vitrine-ecole';
+import { Bandeau } from '@/ui/v2/formulaire';
+import { v2 } from '@/ui/v2/classes';
+import { cn } from '@/lib/utils';
+
+// Les mots de la fiche publique (« Le matin seulement », « Le matin · L’après-midi ») : ce que lisent les familles.
+const liste = (h: readonly Horaire[]) =>
+  h.length ? libellesDesHoraires(h).join(' · ') : 'aucun horaire';
+
+type Lecture =
+  | { etat: 'lecture' }
+  | { etat: 'pret'; page: PageHoraires; propositions: PropositionHoraires[] }
+  | { etat: 'refus'; phrase: string }
+  | { etat: 'erreur'; reseau: boolean };
+
+type Envoi =
+  | { etat: 'repos' }
+  | { etat: 'en_cours' }
+  | { etat: 'parti'; rejouee: boolean }
+  | { etat: 'erreur'; phrase: string; reessayer: boolean };
+
+export function MaPage({
+  port,
+  cle,
+  bloque,
+  relireAcces,
+}: {
+  port: PortEspaceEcole;
+  /** Change quand les accès relus changent : les sites se relisent. */
+  cle: string;
+  /** Pas de réseau ou accès non vérifiés : rien n'est possible. */
+  bloque: boolean;
+  relireAcces: () => Promise<void>;
+}) {
+  const [sites, setSites] = useState<SiteProposable[] | null>(null);
+  const [siteId, setSiteId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const moi = port.compte();
+    if (!moi) return;
+    let actif = true;
+    port
+      .sitesProposables()
+      .then((s) => {
+        if (!actif || port.compte() !== moi) return;
+        setSites(s);
+        setSiteId((avant) =>
+          avant && s.some((x) => x.siteId === avant) ? avant : (s[0]?.siteId ?? null),
+        );
+      })
+      .catch(() => actif && setSites((s) => s ?? []));
+    return () => {
+      actif = false;
+    };
+  }, [port, cle]);
+
+  if (!sites || sites.length === 0) return null;
+  return (
+    <section aria-labelledby="ma-page" className="flex flex-col gap-3">
+      <h2 id="ma-page" className="m-0 font-serif text-2xl font-bold">
+        Ma page
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        Ce que vous changez part à NTanova. Les familles le voient après notre relecture, à la mise
+        en ligne suivante.
+      </p>
+      {sites.length > 1 && (
+        <label className="flex flex-col gap-1 text-sm font-bold">
+          Le site
+          <select
+            className={v2.champ}
+            value={siteId ?? ''}
+            onChange={(ev) => setSiteId(ev.target.value)}
+          >
+            {sites.map((s) => (
+              <option key={s.siteId} value={s.siteId}>
+                {s.etablissement} · {s.site}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {siteId && (
+        <Horaires
+          key={siteId}
+          port={port}
+          siteId={siteId}
+          bloque={bloque}
+          relireAcces={relireAcces}
+        />
+      )}
+    </section>
+  );
+}
+
+function Horaires({
+  port,
+  siteId,
+  bloque,
+  relireAcces,
+}: {
+  port: PortEspaceEcole;
+  siteId: string;
+  bloque: boolean;
+  relireAcces: () => Promise<void>;
+}) {
+  const [lecture, setLecture] = useState<Lecture>({ etat: 'lecture' });
+  const [choix, setChoix] = useState<Horaire[]>([]);
+  const [envoi, setEnvoi] = useState<Envoi>({ etat: 'repos' });
+  const [essaye, setEssaye] = useState(false);
+  const enCours = useRef<EnvoiHoraires | null>(null);
+
+  // La lecture rend son résultat (ou rien, si le compte a changé entre-temps) ; l'appliquer est un autre geste.
+  const charger = useCallback(async (): Promise<Lecture | null> => {
+    const moi = port.compte();
+    if (!moi) return null;
+    try {
+      const [page, propositions] = await Promise.all([
+        port.pageHoraires(siteId),
+        port.propositions(siteId),
+      ]);
+      return port.compte() === moi ? { etat: 'pret', page, propositions } : null;
+    } catch (e) {
+      if (port.compte() !== moi) return null;
+      if (e instanceof ErreurProposition) {
+        if (e.refus === 'sans_mandat') void relireAcces();
+        return { etat: 'refus', phrase: phraseRefusProposition[e.refus] };
+      }
+      return { etat: 'erreur', reseau: e instanceof ErreurReseau || !navigator.onLine };
+    }
+  }, [port, siteId, relireAcces]);
+  /** `garderChoix` : la page a changé sous la personne ; ses cases restent, pour comparer avec la fiche relue. */
+  const appliquer = (l: Lecture | null, garderChoix = false) => {
+    if (!l) return;
+    setLecture(l);
+    if (l.etat === 'pret' && !garderChoix) setChoix(l.page.horaires);
+  };
+  const lire = async (garderChoix = false) => appliquer(await charger(), garderChoix);
+
+  useEffect(() => {
+    let actif = true;
+    void charger().then((l) => {
+      if (actif) appliquer(l);
+    });
+    return () => {
+      actif = false;
+    };
+  }, [charger]);
+
+  if (lecture.etat === 'lecture')
+    return (
+      <p className="text-muted-foreground" role="status">
+        Lecture de votre page…
+      </p>
+    );
+  if (lecture.etat === 'refus')
+    return (
+      <Bandeau ton="erreur" icone="alerte">
+        {lecture.phrase}
+      </Bandeau>
+    );
+  if (lecture.etat === 'erreur')
+    return (
+      <div className={cn(v2.bandeAttention, 'flex-col')} role="status">
+        <p>
+          {lecture.reseau
+            ? 'Pas de réseau : votre page n’a pas pu être lue.'
+            : 'La lecture de votre page a échoué.'}
+        </p>
+        <button type="button" className={v2.lien} onClick={() => void lire()}>
+          Réessayer
+        </button>
+      </div>
+    );
+
+  const { page, propositions } = lecture;
+  const suivie = propositions.find((p) => EN_COURS.includes(p.statut)) ?? null;
+  const autres = propositions.filter((p) => p !== suivie).slice(0, 5);
+  const ouverte = suivie?.statut === 'envoyee' || suivie?.statut === 'precision_demandee';
+  const erreur = erreurHoraires(page, choix);
+
+  const envoyer = async () => {
+    setEssaye(true);
+    if (erreur || bloque) return;
+    const moi = port.compte();
+    if (!moi) return;
+    const voulu = { siteId, horaires: choix };
+    const e: EnvoiHoraires =
+      enCours.current && memeEnvoi(enCours.current, voulu)
+        ? enCours.current
+        : { id: crypto.randomUUID(), siteId, base: page.base, horaires: [...choix] };
+    enCours.current = e;
+    setEnvoi({ etat: 'en_cours' });
+    try {
+      const r = await port.proposerHoraires(e);
+      if (port.compte() !== moi) return;
+      enCours.current = null;
+      setEnvoi({ etat: 'parti', rejouee: r.rejouee });
+      setEssaye(false);
+      await lire();
+    } catch (x) {
+      if (port.compte() !== moi) return;
+      if (x instanceof ErreurProposition) {
+        enCours.current = null;
+        setEnvoi({ etat: 'erreur', phrase: phraseRefusProposition[x.refus], reessayer: false });
+        if (x.refus === 'sans_mandat') void relireAcces();
+        if (x.refus === 'a_relire') await lire(true);
+        if (x.refus === 'deja_en_attente' || x.refus === 'suspendu') await lire();
+      } else {
+        // La réponse n'est pas arrivée : la proposition est peut-être partie. Le même identifiant la rejouera.
+        setEnvoi({
+          etat: 'erreur',
+          phrase:
+            'La réponse n’est pas arrivée : votre correction est peut-être déjà partie. Réessayez, elle ne partira qu’une fois.',
+          reessayer: true,
+        });
+      }
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <section className={v2.carte} aria-labelledby="rubrique-horaires">
+        <h3 id="rubrique-horaires" className="m-0 font-serif text-xl font-bold">
+          Horaires
+        </h3>
+        <p>
+          Dans le catalogue : <b>{liste(page.horaires)}</b>.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {page.publie
+            ? 'La page publique affiche la version de la dernière mise en ligne.'
+            : 'La publication de cette fiche n’est pas validée dans le catalogue.'}
+        </p>
+        {page.source && page.ditLe && (
+          <p className="text-sm text-muted-foreground">
+            {page.source === 'ecole' ? 'Dits par l’école' : 'Notés par NTanova'} le{' '}
+            {dateLongue(page.ditLe)}.
+          </p>
+        )}
+      </section>
+
+      {envoi.etat === 'parti' && (
+        <Bandeau ton="envoye" icone="coche">
+          {envoi.rejouee
+            ? 'NTanova avait déjà reçu cette correction : elle n’est partie qu’une fois.'
+            : 'Votre correction est partie chez NTanova. Rien à faire de votre côté.'}
+        </Bandeau>
+      )}
+
+      {suivie && <Suivi port={port} p={suivie} bloque={bloque} relire={lire} />}
+
+      {!ouverte && !page.entreesOuvertes && (
+        <Bandeau ton="attente" icone="alerte">
+          NTanova a suspendu les nouvelles corrections pour le moment. Vos propositions déjà
+          envoyées restent suivies ici.
+        </Bandeau>
+      )}
+
+      {!ouverte && page.entreesOuvertes && (
+        <form
+          className={v2.carte}
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            void envoyer();
+          }}
+        >
+          <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+            <legend className="mb-2 font-bold">Corriger les horaires de ce site</legend>
+            {listes.study_shift.map((h) => (
+              <label key={h} className={v2.case}>
+                <input
+                  type="checkbox"
+                  checked={choix.includes(h)}
+                  onChange={() => {
+                    setChoix((c) => basculerHoraire(c, h));
+                    if (envoi.etat !== 'en_cours') setEnvoi({ etat: 'repos' });
+                  }}
+                />
+                {libelleHoraire[h]}
+              </label>
+            ))}
+          </fieldset>
+          {essaye && erreur && (
+            <p className={v2.erreur} role="alert">
+              {erreur}
+            </p>
+          )}
+          {envoi.etat === 'erreur' && (
+            <p className={v2.erreur} role="alert">
+              {envoi.phrase}
+            </p>
+          )}
+          <p className="text-sm text-muted-foreground">
+            Votre correction part à NTanova. Les familles verront les nouveaux horaires après
+            relecture.
+          </p>
+          <button
+            type="submit"
+            className={cn(v2.bouton, 'w-full')}
+            disabled={bloque || envoi.etat === 'en_cours'}
+            aria-busy={envoi.etat === 'en_cours' || undefined}
+          >
+            {envoi.etat === 'en_cours'
+              ? 'Envoi…'
+              : envoi.etat === 'erreur' && envoi.reessayer
+                ? 'Réessayer l’envoi'
+                : 'Envoyer à NTanova'}
+          </button>
+        </form>
+      )}
+
+      {autres.length > 0 && (
+        <section aria-labelledby="mes-corrections" className="flex flex-col gap-1">
+          <h3 id="mes-corrections" className="m-0 text-base font-bold">
+            Corrections précédentes
+          </h3>
+          <ul className="m-0 flex list-none flex-col p-0">
+            {autres.map((p) => (
+              <li key={p.id} className="flex flex-col border-t border-border py-2 text-sm">
+                <span>
+                  {liste(p.depart)} → <b>{liste(p.propose)}</b>
+                </span>
+                <span className="text-muted-foreground">
+                  {libelleStatutProposition[p.statut]} · envoyée le {dateLongue(p.envoyeeLe)}
+                  {p.mienne ? ' par vous' : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Suivi({
+  port,
+  p,
+  bloque,
+  relire,
+}: {
+  port: PortEspaceEcole;
+  p: PropositionHoraires;
+  bloque: boolean;
+  relire: () => Promise<void>;
+}) {
+  const [retrait, setRetrait] = useState<'repos' | 'confirmer' | 'en_cours' | string>('repos');
+  const retirer = async () => {
+    const moi = port.compte();
+    setRetrait('en_cours');
+    try {
+      await port.retirerProposition(p.id, p.version);
+      if (port.compte() !== moi) return;
+      setRetrait('repos');
+      await relire();
+    } catch (x) {
+      if (port.compte() !== moi) return;
+      setRetrait(
+        x instanceof ErreurProposition
+          ? phraseRefusProposition[x.refus]
+          : 'Le retrait n’a pas abouti : vérifiez le réseau, puis réessayez.',
+      );
+      if (x instanceof ErreurProposition) await relire();
+    }
+  };
+  return (
+    <section
+      className={cn(v2.carte, 'border-2')}
+      aria-label="Votre dernière correction"
+      data-suivi={p.statut}
+    >
+      <p className="m-0">
+        <span
+          className={p.statut === 'precision_demandee' ? v2.pastilleAttention : v2.pastilleNeutre}
+        >
+          {libelleStatutProposition[p.statut]}
+        </span>
+      </p>
+      <p>
+        {liste(p.depart)} → <b>{liste(p.propose)}</b>
+      </p>
+      {p.message && <p className={v2.bandeAttention}>NTanova : « {p.message} »</p>}
+      <ol aria-label="Où en est votre correction" className="m-0 flex list-none flex-col gap-2 p-0">
+        {etapesDuSuivi(p).map((e) => (
+          <li key={e.titre} className="flex items-center gap-2 text-sm" data-etape={e.etat}>
+            <span aria-hidden="true">
+              {e.etat === 'fait' ? '✓' : e.etat === 'encours' ? '…' : '○'}
+            </span>
+            <span className={e.etat === 'avenir' ? 'text-muted-foreground' : 'font-bold'}>
+              {e.titre}
+            </span>
+            <span className="sr-only">
+              {e.etat === 'fait' ? ' : fait' : e.etat === 'encours' ? ' : en cours' : ' : à venir'}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-sm text-muted-foreground">
+        Envoyée le {dateLongue(p.envoyeeLe)}
+        {p.mienne ? ' par vous' : ' par une autre personne de l’école'}.
+      </p>
+      {peutRetirer(p) &&
+        (retrait === 'confirmer' ? (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={v2.boutonRefusPetit}
+              disabled={bloque}
+              onClick={() => void retirer()}
+            >
+              Oui, retirer
+            </button>
+            <button
+              type="button"
+              className={v2.boutonSecondairePetit}
+              onClick={() => setRetrait('repos')}
+            >
+              Garder
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className={cn(v2.lienDanger, 'w-fit')}
+            disabled={bloque || retrait === 'en_cours'}
+            onClick={() => setRetrait('confirmer')}
+          >
+            {retrait === 'en_cours' ? 'Retrait…' : 'Retirer ma proposition'}
+          </button>
+        ))}
+      {retrait !== 'repos' && retrait !== 'confirmer' && retrait !== 'en_cours' && (
+        <p className={v2.erreur} role="alert">
+          {retrait}
+        </p>
+      )}
+    </section>
+  );
+}

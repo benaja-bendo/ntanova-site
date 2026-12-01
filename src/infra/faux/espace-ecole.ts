@@ -7,6 +7,11 @@
  * elle, ne vit qu'en mémoire, comme la vraie. Un parcours choisit le compte Google du prochain « Continuer » par
  * `localStorage['ntanova-faux-ecole-compte']` (une adresse), et peut faire expirer la session ouverte par
  * `localStorage['ntanova-faux-ecole-fin'] = '1'`.
+ *
+ * Lot 2 SaaS (ticket 258) : la page de l'école, d'après `20261202100000_lot_2_propositions_vitrine.sql` (mandat relu,
+ * version de départ comparée, envoi rejoué sans doublon, une seule proposition en attente par rubrique, retrait par
+ * l'auteur, entrées suspendues). `localStorage['ntanova-faux-ecole-perte'] = '1'` : le prochain envoi est reçu mais sa
+ * réponse se perd (l'écran voit une coupure, puis rejoue).
  */
 import {
   ErreurInvitation,
@@ -24,6 +29,14 @@ import {
   type PortSession,
   type Utilisateur,
 } from '../../modele/ports';
+import {
+  ErreurProposition,
+  horairesDansLOrdre,
+  type Horaire,
+  type PageHoraires,
+  type PropositionHoraires,
+  type StatutProposition,
+} from '../../modele/vitrine-ecole';
 
 export const CLE_ECOLE = 'ntanova-faux-ecole';
 
@@ -70,11 +83,36 @@ export interface SiteFaux {
   actif: boolean;
 }
 
+export interface PageFausse {
+  horaires: Horaire[];
+  source: 'ecole' | 'administration' | null;
+  ditLe: string | null;
+}
+
+export interface PropositionFausse {
+  id: string;
+  siteId: string;
+  etablissementId: string;
+  auteur: string;
+  base: string;
+  depart: Horaire[];
+  propose: Horaire[];
+  statut: StatutProposition;
+  envoyeeLe: string;
+  changeeLe: string;
+  message: string | null;
+  version: number;
+}
+
 export interface EtatEcoleFaux {
   sites: SiteFaux[];
   invitations: InvitationFausse[];
   mandats: MandatFaux[];
   journal: (EvenementMandat & { etablissementId: string })[];
+  /** Lot 2 : la rubrique Horaires de chaque site, les propositions et le réglage des entrées. */
+  pages?: Record<string, PageFausse>;
+  propositions?: PropositionFausse[];
+  entreesOuvertes?: boolean;
 }
 
 /** Deux établissements fictifs : un mono-site, un multi-sites (recette commune des lots 1 et 2). */
@@ -206,8 +244,30 @@ function etatInitial(): EtatEcoleFaux {
     ],
     mandats: [],
     journal: [],
+    pages: pagesInitiales(),
+    propositions: [],
+    entreesOuvertes: true,
   };
 }
+
+function pagesInitiales(): Record<string, PageFausse> {
+  return {
+    [PALMIERS_CENTRE]: { horaires: ['matin'], source: 'ecole', ditLe: jour(-12).slice(0, 10) },
+    [MANGUIERS_CENTRE]: {
+      horaires: ['journee'],
+      source: 'administration',
+      ditLe: jour(-30).slice(0, 10),
+    },
+    [MANGUIERS_MPITA]: { horaires: [], source: null, ditLe: null },
+  };
+}
+
+/** La version de départ, comme la base la rend (`prive.base_de_rubrique`). */
+const baseDe = (p: PageFausse | undefined) => ({
+  shifts: [...(p?.horaires ?? [])].sort(),
+  source: p?.source ?? null,
+  declared_on: p?.ditLe ?? null,
+});
 
 export function lireEtatEcole(): EtatEcoleFaux {
   const garde = localStorage.getItem(CLE_ECOLE);
@@ -398,5 +458,162 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         engager_frais: false,
       };
     },
+
+    async sitesProposables() {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      return e.sites
+        .filter((s) => s.actif && mandatActif(e, moi.id, s.id))
+        .map((s) => ({
+          siteId: s.id,
+          etablissementId: s.etablissementId,
+          etablissement: s.etablissement,
+          site: s.site,
+          numeroPublic: null,
+          publie: true,
+        }));
+    },
+
+    async pageHoraires(siteId): Promise<PageHoraires> {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site || !mandatActif(e, moi.id, siteId)) throw new ErreurProposition('sans_mandat');
+      const page = (e.pages ?? pagesInitiales())[siteId];
+      return {
+        siteId,
+        etablissement: site.etablissement,
+        site: site.site,
+        numeroPublic: null,
+        publie: true,
+        horaires: horairesDansLOrdre(page?.horaires),
+        source: page?.source ?? null,
+        ditLe: page?.ditLe ?? null,
+        base: baseDe(page),
+        entreesOuvertes: e.entreesOuvertes ?? true,
+      };
+    },
+
+    async propositions(siteId): Promise<PropositionHoraires[]> {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site || !mandatActif(e, moi.id, siteId)) throw new ErreurProposition('sans_mandat');
+      return (e.propositions ?? [])
+        .filter((p) => p.siteId === siteId && p.etablissementId === site.etablissementId)
+        .sort((a, b) => b.envoyeeLe.localeCompare(a.envoyeeLe))
+        .map((p) => ({
+          id: p.id,
+          statut: p.statut,
+          depart: p.depart,
+          propose: p.propose,
+          envoyeeLe: p.envoyeeLe,
+          changeeLe: p.changeeLe,
+          message: p.statut === 'precision_demandee' || p.statut === 'refusee' ? p.message : null,
+          mienne: p.auteur === moi.id,
+          version: p.version,
+        }));
+    },
+
+    async proposerHoraires(envoi) {
+      const moi = await authentifie();
+      const horaires = horairesDansLOrdre(envoi.horaires);
+      if (horaires.length === 0) throw new ErreurProposition('saisie');
+      let resultat: { id: string; statut: StatutProposition; rejouee: boolean } | null = null;
+      let refus: ErreurProposition | null = null;
+      ecrireEtatEcole((e) => {
+        e.propositions ??= [];
+        e.pages ??= pagesInitiales();
+        const deja = e.propositions.find((p) => p.id === envoi.id);
+        if (deja) {
+          const meme =
+            deja.auteur === moi.id &&
+            deja.siteId === envoi.siteId &&
+            deja.propose.join() === horaires.join();
+          if (meme) resultat = { id: deja.id, statut: deja.statut, rejouee: true };
+          else refus = new ErreurProposition('a_relire');
+          return;
+        }
+        if (e.entreesOuvertes === false) return void (refus = new ErreurProposition('suspendu'));
+        const site = e.sites.find((s) => s.id === envoi.siteId);
+        if (!site?.actif || !mandatActif(e, moi.id, envoi.siteId))
+          return void (refus = new ErreurProposition('sans_mandat'));
+        const page = e.pages[envoi.siteId];
+        const base = JSON.stringify(baseDe(page));
+        if (JSON.stringify(envoi.base) !== base)
+          return void (refus = new ErreurProposition('a_relire'));
+        if ([...horaires].sort().join() === [...(page?.horaires ?? [])].sort().join())
+          return void (refus = new ErreurProposition('saisie'));
+        if (
+          e.propositions.some(
+            (p) =>
+              p.siteId === envoi.siteId &&
+              (p.statut === 'envoyee' || p.statut === 'precision_demandee'),
+          )
+        )
+          return void (refus = new ErreurProposition('deja_en_attente'));
+        const maintenant = new Date().toISOString();
+        e.propositions.push({
+          id: envoi.id,
+          siteId: envoi.siteId,
+          etablissementId: site.etablissementId,
+          auteur: moi.id,
+          base,
+          depart: horairesDansLOrdre(page?.horaires),
+          propose: horaires,
+          statut: 'envoyee',
+          envoyeeLe: maintenant,
+          changeeLe: maintenant,
+          message: null,
+          version: 1,
+        });
+        resultat = { id: envoi.id, statut: 'envoyee', rejouee: false };
+      });
+      if (refus) throw refus;
+      if (localStorage.getItem('ntanova-faux-ecole-perte') === '1') {
+        localStorage.removeItem('ntanova-faux-ecole-perte');
+        throw new ErreurReseau('réponse perdue');
+      }
+      if (!resultat) throw new Error('Réponse vide');
+      return resultat;
+    },
+
+    async retirerProposition(id, version) {
+      const moi = await authentifie();
+      let refus: ErreurProposition | null = null;
+      let statut: StatutProposition = 'retiree';
+      ecrireEtatEcole((e) => {
+        const p = (e.propositions ?? []).find((x) => x.id === id && x.auteur === moi.id);
+        if (!p) return void (refus = new ErreurProposition('introuvable'));
+        if (!mandatActif(e, moi.id, p.siteId))
+          return void (refus = new ErreurProposition('sans_mandat'));
+        if (p.statut === 'retiree') return;
+        if ((p.statut !== 'envoyee' && p.statut !== 'precision_demandee') || p.version !== version)
+          return void (refus = new ErreurProposition('a_relire'));
+        Object.assign(p, {
+          statut: 'retiree',
+          changeeLe: new Date().toISOString(),
+          version: p.version + 1,
+        });
+        statut = p.statut;
+      });
+      if (refus) throw refus;
+      return statut;
+    },
   };
+}
+
+/** Un mandat actif du compte sur ce site, ou sur son établissement (`school_membership_allows`, `proposer_site`). */
+function mandatActif(e: EtatEcoleFaux, compteId: string, siteId: string): boolean {
+  const site = e.sites.find((s) => s.id === siteId);
+  return Boolean(
+    site?.actif &&
+    e.mandats.some(
+      (m) =>
+        m.compteId === compteId &&
+        m.statut === 'actif' &&
+        m.etablissementId === site.etablissementId &&
+        (m.siteId === null || m.siteId === site.id),
+    ),
+  );
 }

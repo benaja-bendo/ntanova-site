@@ -90,7 +90,9 @@ test('les horaires d’une maternelle se notent avec qui les dit et quand, sans 
     'true',
   );
   await expect(enBref.getByLabel('Dit le')).toHaveValue('');
-  await expect(enBref).toContainText('Déjà noté : dit par l’école le');
+  // Lot 2 SaaS : chaque rubrique dit sa provenance ; les langues, jamais notées, n'en ont pas.
+  await expect(enBref).toContainText(/Déjà noté : horaires dits par l’école le [^;.]+\./);
+  await expect(enBref).not.toContainText('langues dites');
   await expect(qui.getByRole('button', { name: 'L’école' })).toHaveAttribute(
     'aria-pressed',
     'false',
