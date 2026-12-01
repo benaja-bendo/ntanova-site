@@ -81,10 +81,14 @@ export interface PortDoubleVerification {
   abandonner(facteurId: string): Promise<void>;
 }
 
+/**
+ * Le compte connecté, vu de l'espace relais. `sans_candidature` (lot 1 SaaS, ticket 254) : un compte qui n'est pas
+ * relais. Il le devient en le demandant (`devenirRelais`), puis NTanova l'active ; un compte n'est plus relais d'office.
+ */
 export interface Profil {
   id: string;
   prenom: string;
-  statut: Valeur<'statut_relais'>;
+  statut: Valeur<'statut_relais'> | 'sans_candidature';
   lotId: string | null;
 }
 
@@ -379,8 +383,13 @@ export interface MaPaie {
 }
 
 export interface PortRelais {
-  /** `GET /moi` */
+  /** `GET /moi` : un compte sans ligne relais rend `sans_candidature`, sans erreur. */
   monProfil(): Promise<Profil>;
+  /**
+   * Lot 1 SaaS : le compte connecté demande à devenir relais. Rend le statut qui en résulte : `en_attente` pour une
+   * demande nouvelle ; un relais existant garde le sien. Rejouable. `POST /moi/candidature-relais`
+   */
+  devenirRelais(): Promise<Valeur<'statut_relais'>>;
   /** `GET /moi/lot` */
   monLot(): Promise<Lot | null>;
   /**

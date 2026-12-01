@@ -11,9 +11,12 @@
 # arrêter, ni écrire dans les piles de celle qui tourne. Un verrou dont le processus est mort est repris, piles effacées.
 #
 #   NTANOVA_RECETTE_JETON=<uuid> NTANOVA_RECETTE_PID=<pid> outils/recette/pile-ephemere.sh verrouiller
-#   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh demarrer <source|cible>
+#   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh demarrer <source|cible> [version]  avec les migrations jusqu’à cette version, si indiquée
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh etat <source|cible>      adresses, clés locales, marqueur (JSON)
-#   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh vider <source|cible>     projet neuf : base et comptes à zéro
+#   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh vider <source|cible> [version]   projet neuf : base et comptes à
+#                            zéro ; avec une version (AAAAMMJJHHMMSS), les migrations du dépôt jusqu'à elle seulement
+#   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh migrer <source|cible>    les migrations suivantes, sur les données
+#                            en place (une migration éprouvée sur des données d'avant elle)
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh psql <source|cible> [...]
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh tests <source|cible> [fichiers]   pgTAP du dépôt sur cette pile
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh arreter <source|cible>   arrêtée, volumes effacés, vérifié
@@ -82,7 +85,13 @@ verrouiller() {
 
 # La pile -----------------------------------------------------------------------------------------------------------------
 
+verifier_version() {
+  [[ "$1" =~ ^[0-9]{14}$ ]] || erreur "Version attendue : AAAAMMJJHHMMSS."
+  compgen -G "$RACINE/supabase/migrations/${1}_*.sql" >/dev/null || erreur "Aucune migration $1 dans le dépôt."
+}
+
 preparer() {
+  local version="${1:-}" migration nom
   rm -rf "$TRAVAIL"
   mkdir -p "$TRAVAIL/supabase/.temp"
   # La configuration du dépôt, avec un autre nom de projet, d'autres ports, SES clés de signature, et la connexion par mot
@@ -109,7 +118,16 @@ preparer() {
   jwk="$(pnpm --dir "$RACINE" exec supabase gen signing-key --algorithm ES256 2>/dev/null | grep '^{"kty"')" \
     || erreur "Clé de signature non générée."
   echo "[$jwk]" >"$TRAVAIL/supabase/signing_keys.json"
-  ln -sfn "$RACINE/supabase/migrations" "$TRAVAIL/supabase/migrations"
+  if [ -n "$version" ]; then
+    mkdir "$TRAVAIL/supabase/migrations"
+    for migration in "$RACINE"/supabase/migrations/*.sql; do
+      nom="${migration##*/}"
+      if [[ "${nom%%_*}" > "$version" ]]; then continue; fi
+      ln -s "$migration" "$TRAVAIL/supabase/migrations/$nom"
+    done
+  else
+    ln -sfn "$RACINE/supabase/migrations" "$TRAVAIL/supabase/migrations"
+  fi
   ln -sfn "$RACINE/supabase/functions" "$TRAVAIL/supabase/functions"
   ln -sfn "$RACINE/supabase/tests" "$TRAVAIL/supabase/tests"
   # Les mêmes versions de services que la pile de développement (celles du projet en ligne), sans jamais copier le lien
@@ -158,12 +176,14 @@ attendre_api() {
 }
 
 demarrer() {
+  local version="${2:-}"
+  if [ -n "$version" ]; then verifier_version "$version"; fi
   # Des restes d'une pile de ce nom (recette interrompue) : effacés d'abord, jamais réutilisés.
   if docker ps -a --format '{{.Names}}' | grep -q "_${PROJET}\$"; then
     echo "Restes de $PROJET trouvés : effacés avant de démarrer."
     effacer_pile "$1"
   fi
-  preparer
+  preparer "$version"
   "${SUPABASE[@]}" start -x "$EXCLUS" >/dev/null 2>"$TRAVAIL/demarrage.log" \
     || { tail -5 "$TRAVAIL/demarrage.log" >&2; erreur "La pile $PROJET n'a pas démarré."; }
   marquer
@@ -190,11 +210,28 @@ etat() {
 
 vider() {
   verifier_identite
-  "${SUPABASE[@]}" db reset --local --no-seed >/dev/null 2>&1 || erreur "Remise à zéro de $PROJET échouée."
+  local version="${2:-}" jusqua=()
+  if [ -n "$version" ]; then
+    verifier_version "$version"
+    jusqua=(--version "$version")
+  fi
+  "${SUPABASE[@]}" db reset --local --no-seed ${jusqua[@]+"${jusqua[@]}"} >/dev/null 2>&1 || erreur "Remise à zéro de $PROJET échouée."
   attendre_api
   marquer
   verifier_identite
   echo "Base de $PROJET remise à zéro : $(psql_pile -Atc 'select count(*) from auth.users') compte(s), dernière migration $(psql_pile -Atc 'select max(version) from supabase_migrations.schema_migrations')."
+}
+
+# Les migrations du dépôt qui manquent à cette pile, appliquées sur ses données (rien n'est remis à zéro), puis l'API relit
+# le schéma.
+migrer() {
+  verifier_identite
+  "${SUPABASE[@]}" migration up --local >"$TRAVAIL/migration.log" 2>&1 \
+    || { tail -5 "$TRAVAIL/migration.log" >&2; erreur "Migrations de $PROJET échouées."; }
+  psql_pile -c "notify pgrst, 'reload schema'" >/dev/null
+  attendre_api
+  verifier_identite
+  echo "Base de $PROJET migrée : dernière migration $(psql_pile -Atc 'select max(version) from supabase_migrations.schema_migrations')."
 }
 
 effacer_pile() {
@@ -247,7 +284,8 @@ liberer() {
 commande="${1:-}"
 case "$commande" in
   verrouiller) verrouiller ;;
-  demarrer | etat | vider | arreter) exiger_jeton; role_de "${2:-}"; "$commande" "$2" ;;
+  etat | arreter | migrer) exiger_jeton; role_de "${2:-}"; "$commande" "$2" ;;
+  demarrer | vider) exiger_jeton; role_de "${2:-}"; "$commande" "$2" "${3:-}" ;;
   psql) exiger_jeton; role_de "${2:-}"; verifier_identite; shift 2; psql_pile "$@" ;;
   tests) exiger_jeton; role_de "${2:-}"; verifier_identite; shift 2; "${SUPABASE[@]}" test db "$@" ;;
   liberer) exiger_jeton; liberer ;;

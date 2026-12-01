@@ -15,6 +15,7 @@ import { BandeauVersion } from './composants';
 import {
   CompteEnAttente,
   Connexion,
+  DevenirRelais,
   LectureImpossible,
   Ouverture,
   PremiereConnexionHorsLigne,
@@ -35,6 +36,12 @@ import './relais.css';
 import '@/ui/shadcn/theme.css';
 
 const INTERVALLE_MS = 3 * 60_000;
+
+/** Garde les fiches locales, mais oublie les données lues sur le serveur pour un autre compte. */
+async function preparerMemoire(utilisateur: Utilisateur | null): Promise<void> {
+  const ancien = await lireMemoire('profil');
+  if (ancien && utilisateur && ancien.id !== utilisateur.id) await oublierLeCompteDAvant();
+}
 
 function Ecrans() {
   const [ecran = 'missions', etape] = useAdresse();
@@ -61,7 +68,8 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
   const [envoi, setEnvoi] = useState<Contexte['envoi']>(null);
   const [bilan, setBilan] = useState<BilanEnvoi | null>(null);
   const [premiereLecture, setPremiereLecture] = useState(false);
-  const profil = useRequete(() => lireMemoire('profil'));
+  const profilGarde = useRequete(() => lireMemoire('profil'));
+  const profil = profilGarde?.id === utilisateur?.id ? profilGarde : undefined;
   const memoireLue = useRequete(async () => (await base.memoire.count()) >= 0);
   const nouvelleVersion = useNouvelleVersion();
 
@@ -69,7 +77,9 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
     obtenirAdaptateurs()
       .then(async (a) => {
         setAdaptateurs(a);
-        setUtilisateur(await a.session.utilisateur());
+        const compte = await a.session.utilisateur();
+        await preparerMemoire(compte);
+        setUtilisateur(compte);
       })
       .catch((e: unknown) => void journaliser('demarrage', 'adaptateurs', e));
   }, []);
@@ -110,10 +120,7 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
     if (!adaptateurs) return;
     void (async () => {
       const nouveau = await adaptateurs.session.utilisateur();
-      const ancien = await lireMemoire('profil');
-      // Un autre compte sur le même téléphone : ce que le téléphone gardait de l'ancien (son secteur, ses fiches reçues,
-      // sa paie) ne sert pas au nouveau. Les fiches NON envoyées de l'ancien restent, et ne partent que sous son nom.
-      if (ancien && nouveau && ancien.id !== nouveau.id) await oublierLeCompteDAvant();
+      await preparerMemoire(nouveau);
       setUtilisateur(nouveau);
       synchroniser();
     })();
@@ -154,6 +161,9 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
       ) : (
         <Ouverture />
       );
+  } else if (profil.statut === 'sans_candidature') {
+    // Lot 1 SaaS : un compte n'est plus relais d'office ; il le demande.
+    contenu = <DevenirRelais key={utilisateur.id} utilisateur={utilisateur} />;
   } else if (profil.statut !== 'actif') {
     contenu = <CompteEnAttente email={utilisateur.email} suspendu={profil.statut === 'suspendu'} />;
   } else contenu = <Ecrans />;

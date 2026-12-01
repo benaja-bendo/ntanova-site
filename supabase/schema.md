@@ -48,7 +48,8 @@ erDiagram
 | `field_submission_photos` | Les photos d'un relevé | **Une enseigne** (`signboard`, la seule obligatoire) **puis trois autres au plus** (`programs_board`, `brochure`, `building`) ; `storage_path` **relatif** (une contrainte refuse toute adresse de serveur) ; `bytes` ≤ 2 Mo (le téléphone envoie moins de 200 Ko) ; **privée tant que l'administration n'a pas vérifié « sans enfant ni donnée personnelle »** (`is_public` exige `child_free_checked_at`) |
 | `missions` | Une école connue, confiée à un relais | `kind` : `verify` · `locate` · `complete` ; **une seule mission ouverte par campus** |
 | `lots` | Le secteur conseillé d'un relais : un nom, une date, un objectif. **Jamais une barrière** : la limite du relais est la zone ouverte (ticket #67). Un relais peut n'avoir aucun lot | Sur **n'importe quelle** division (`geo_division_id`), contour facultatif ; `essai` : lot d'entraînement (ses fiches ne sont jamais publiées) ; **une zone fermée ne reçoit pas de lot** (sauf d'essai) |
-| `relais` | Un relais (même identifiant que son compte) | `statut` : `en_attente` · `actif` · `suspendu` ; `lot_id` |
+| `relais` | Un relais (même identifiant que son compte, qui a son profil : `profiles`) | `statut` : `en_attente` · `actif` · `suspendu` ; `lot_id` ; depuis le lot 1 SaaS, un compte n'est relais que s'il l'a demandé (`apply_as_relay`) |
+| `profiles` | Un compte NTanova, même sans école ni rôle (lot 1 SaaS) | `display_name` (80 caractères, normalisé, modifiable par la personne), `created_at`, `updated_at` ; aucun droit n'en dépend |
 | `echanges` | Dates des échanges avec l'école | Premier message, réponse, relances : des dates, jamais le contenu |
 | `erreurs` | Journal des erreurs de l'application relais | Écrit par le téléphone, lu par l'administration |
 | `payout_rates` | Les tarifs, **datés** | Depuis le 01/11/2026 : 500 FCFA par fiche acceptée, +300 FCFA par contact confirmé, essai de 3 fiches validées = 1 500 FCFA. Un tarif change par une nouvelle ligne ; les anciens paiements gardent le leur |
@@ -86,7 +87,7 @@ Les paramètres portent le préfixe `p_`, les variables locales `v_` (sauf `acti
 
 > **Un seul calcul de la paie.** `payable_items` (administration) et `my_payout` (relais) appellent la même fonction privée `prive.payable_items_for(p_friday)` : les montants que le relais lit sont ceux de l'administration, par construction (`supabase/tests/ma_paie.test.sql` le vérifie). Cette fonction n'est exécutable par aucun rôle de l'API.
 | Chercher | `search_campuses(…)` : nom, repère, cycle, série, diplôme, domaine, rythme, zone, distance. **Les critères de formation portent sur UNE MÊME formation** (« série C » et « soir » = une formation du soir en série C). `f` et `g` trouvent aussi F1 à F4 et G1 à G3 |
-| Outils | `current_user_id()` · `est_admin()` · `exiger_admin()` · `exiger_admin_session()` · `norm_text()` (minuscules sans accents, indexable) · `slugifier()` · `division_of_position()` · `is_open_for_fieldwork()` · `register_relay()` (à la première connexion ; aucun rôle de l'API ; **la version à quatre paramètres garde l'adresse du compte dans `prive.relay_identity`**, nettoyée ; l'appel à trois paramètres marche toujours) · `relay_identities()` (les adresses, **administration seule**, ticket #78) |
+| Outils | `current_user_id()` · `est_admin()` · `exiger_admin()` · `exiger_admin_session()` · `norm_text()` (minuscules sans accents, indexable) · `slugifier()` · `division_of_position()` · `is_open_for_fieldwork()` · `register_relay()` (par `apply_as_relay`, ou à la première connexion tant que la candidature n'est pas exigée ; aucun rôle de l'API ; crée aussi le profil s'il manque ; **la version à quatre paramètres garde l'adresse du compte dans `prive.relay_identity`**, nettoyée ; l'appel à trois paramètres marche toujours) · `register_account()` (le profil neutre d'un compte, par le serveur d'identité ; aucun rôle de l'API) · `apply_as_relay()` (le compte connecté demande à devenir relais, lot 1 SaaS) · `relay_identities()` (les adresses, **administration seule**, ticket #78) |
 | Maintenance (schéma `prive`, aucun rôle de l'API) | `prive.attach_submissions_to_fine_lots(p_division)` · `prive.lot_problems(p_division)` |
 
 ## Les droits
@@ -139,6 +140,26 @@ Ses facteurs et toutes ses sessions sont effacés : le jeton encore valide ne pa
 **Reprise après sinistre** : la sauvegarde garde `prive.reglages_securite` (l'exigence revient active avec la copie) mais pas les facteurs, qui vivent chez Supabase Auth. Sur le projet restauré, chaque administrateur rouvert se connecte en `aal1`, sans facteur : refusé, il réenrôle un appareil puis un secours. Exercé par `outils/recette/exercice-restauration.mjs`.
 
 Preuves : `supabase/tests/lot_0_mfa.supabase.test.sql` ; par la vraie API et dans un navigateur : `node outils/recette/exercice-mfa.mjs` (`docs/recette-isolee.md`).
+
+### Les comptes et l'entrée relais (lot 1 SaaS, ticket 254, 01/12/2026)
+
+Migration `20261201220000_lot_1_comptes_et_entree_relais.sql` ; retour arrière à la main : `supabase/retours/20261201220000_lot_1_comptes_et_entree_relais.retour.sql` (refusé tant que la candidature est exigée).
+
+- **Un compte, un profil neutre** : `public.profiles`, l'identifiant du compte, un nom d'affichage et ses dates. Ni rôle, ni droit, ni preuve. Chacun lit le sien et ne change que son nom ; personne ne crée, n'efface ni ne lit celui d'un autre par l'API. Le serveur d'identité le crée (`register_account`, comme `register_relay`) ; la migration en donne un à chaque compte existant. Un relais est un compte : `relais.id` → `profiles.id`.
+- **Devenir relais se demande** : `apply_as_relay()`, par le compte connecté. En attente jusqu'à `activer_relais` ; rejouable ; ne change jamais le statut d'un relais existant. L'adresse (gardée dans `prive.relay_identity`) et l'identifiant Google sont lus chez le serveur d'identité au moment de la demande (`supabase_layer.identite_du_compte`, qui lit `auth.users` et `auth.identities`), jamais dans les métadonnées que la personne peut réécrire. Un compte effacé ou bloqué est refusé.
+- **La transition** : le déclencheur `creer_relais` garde son nom (le renommer demanderait d'être propriétaire de `auth.users` en ligne) ; sa fonction crée d'abord le profil. Tant que la candidature n'est pas exigée (`prive.reglages_comptes`, **livrée éteinte**), il inscrit aussi le relais en attente, comme avant : le client d'avant, qui attend sa ligne `relais`, reste servi.
+
+**Exiger la candidature** : une opération distincte, dans l'éditeur SQL, une fois le nouveau client servi par essai **et** par la production. Vérifier la réouverture d'un espace relais déjà installé sur téléphone avec la nouvelle version. Un onglet resté ouvert garde son ancien code jusqu'au rechargement. Si l'ancien écran dit « Lecture impossible » après la bascule, recharger l'espace avant de réessayer la connexion.
+
+Lever l'exigence rétablit l'inscription automatique pour les comptes créés à partir de ce moment. Les comptes déjà créés sans relais peuvent toujours passer par le bouton de candidature tant que la migration reste en place.
+
+```sql
+select prive.exiger_candidature_relais(true, 'nouveau client servi le <date>');
+```
+
+Chaque geste est journalisé (`prive.journal_comptes`). Il se lève de même (`false`), sans migration. Sans réglage lisible, la candidature est exigée.
+
+Preuves : `supabase/tests/lot_1_comptes.test.sql` et `lot_1_comptes.supabase.test.sql` ; par la vraie API, la migration comprise, appliquée sur des données d'avant elle : `node outils/recette/exercice-comptes.mjs` (`docs/recette-isolee.md`).
 
 ## Corriger une nouvelle école avant l’acceptation
 

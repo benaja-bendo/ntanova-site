@@ -3,7 +3,7 @@
 -- privées `*_at` ; les portes publiques n'en ont pas. Données inventées.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(130);
+select plan(131);
 
 insert into public.institutions(id, name, kind) values ('d1100000-0000-4000-8000-000000000001', '[École Exemple]', 'privee');
 insert into public.campuses(id, institution_id, slug, division_id, publication, origin)
@@ -193,7 +193,11 @@ select is((select max(n) from prive.public_request_counters where bucket like 'e
 select is(pg_temp.envoi((select v from p where nom = 'plein'), 1, pg_temp.msg('x'), p_connexion => '197.0.2.2') ->> 'code', 'enregistree', 'Une autre connexion passe');
 select is(pg_temp.envoi((select v from p where nom = 'plein'), 1, pg_temp.msg('x'), p_connexion => '197.0.2.1') ->> 'code', 'deja_enregistree', 'La répétition identique est confirmée même connexion pleine');
 select is(pg_temp.envoi(pg_temp.passe(), 1, pg_temp.msg('x'), '2026-11-24 11:00+00', '197.0.2.1') ->> 'code', 'enregistree', 'L''heure suivante, elle repasse');
-select is((select count(*)::int from prive.public_request_counters where bucket ~ '197'), 0, 'Aucune adresse en clair');
+-- L'adresse elle-même, avec ses points : le compteur garde une empreinte salée en hexadécimal, où « 197 » peut paraître
+-- par hasard (vu le 01/12/2026, environ une fois sur trente).
+select is((select count(*)::int from prive.public_request_counters where strpos(bucket, '197.0.2.') > 0), 0, 'Aucune adresse en clair');
+select is((select count(*)::int from prive.public_request_counters where bucket !~ '^([EC]|[ec]:[0-9a-f]{64})$'), 0,
+  'Une connexion n''y laisse qu''une empreinte');
 select is((select count(*)::int from prive.public_request_salts), 1, 'Un sel par jour');
 
 select pg_temp.vider();

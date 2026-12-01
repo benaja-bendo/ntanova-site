@@ -222,6 +222,62 @@ test.describe('un téléphone qui a servi à un autre relais', () => {
     await expect(page.getByRole('button', { name: 'Reprendre la fiche en cours' })).toHaveCount(0);
     expect(await fichesDuTelephone(page)).toBe(1);
   });
+
+  test('au retour d’une connexion, un autre compte ne voit pas le profil relais gardé sur le téléphone', async ({
+    page,
+    context,
+  }) => {
+    await ouvrirLEspace(page, context);
+    await deposerLaFicheDUnAutre(page, 'brouillon');
+    await page.evaluate(() => {
+      const etat = JSON.parse(localStorage.getItem('ntanova-faux-serveur') ?? '{}') as {
+        utilisateur: { id: string; email: string };
+        statut: string;
+      };
+      etat.utilisateur = {
+        id: '00000000-0000-4000-8000-0000000000cc',
+        email: 'compte-neutre@exemple.test',
+      };
+      etat.statut = 'sans_candidature';
+      localStorage.setItem('ntanova-faux-serveur', JSON.stringify(etat));
+      localStorage.setItem('ntanova-faux-panne-lecture', '1');
+    });
+
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Votre espace ne s’ouvre pas' })).toBeVisible({
+      timeout: 5000,
+    });
+    await expect(navigation(page)).toHaveCount(0);
+
+    await regler(page, 'ntanova-faux-panne-lecture', null);
+    await page.getByRole('button', { name: 'Réessayer' }).click();
+    await expect(page.getByRole('button', { name: 'Demander à devenir relais' })).toBeVisible();
+    expect(await fichesDuTelephone(page)).toBe(1);
+  });
+
+  // Lot 1 SaaS (ticket 254) : un compte n'est plus relais d'office. Connecté sans l'être, il le demande, puis attend son
+  // activation ; la fiche de l'autre relais reste sur le téléphone, ni envoyée ni reprise, avant comme après la demande.
+  test('un compte qui n’est pas encore relais le demande ; la fiche de l’autre reste', async ({
+    page,
+    context,
+  }) => {
+    await ouvrirLEspace(page, context);
+    await deposerLaFicheDUnAutre(page, 'a_envoyer');
+    await page.evaluate(() => {
+      const etat = JSON.parse(localStorage.getItem('ntanova-faux-serveur') ?? '{}') as {
+        statut?: string;
+      };
+      etat.statut = 'sans_candidature';
+      localStorage.setItem('ntanova-faux-serveur', JSON.stringify(etat));
+    });
+    await page.reload();
+
+    await page.getByRole('button', { name: 'Demander à devenir relais' }).click();
+    await expect(page.getByText('Compte en attente')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Écrire à NTanova sur WhatsApp' })).toBeVisible();
+    expect(await releves(page)).toBe(0);
+    expect(await fichesDuTelephone(page)).toBe(1);
+  });
 });
 
 test('l’écran de connexion ne nomme aucun quartier : l’espace relais vaut pour tout le pays', async ({

@@ -33,7 +33,7 @@ begin
       and (n.nspname, c.relname) not in (
         ('public', 'arrondissements'), ('public', 'lots'), ('public', 'education_domains'),
         ('public', 'geo_divisions'), ('public', 'payout_rates'), ('prive', 'public_request_settings'),
-        ('prive', 'reglages_securite')
+        ('prive', 'reglages_securite'), ('prive', 'reglages_comptes')
       )
   loop
     execute format('select exists (select 1 from %s)', relation) into peuplee;

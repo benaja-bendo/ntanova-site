@@ -60,7 +60,8 @@ test.describe('l’administration reconnaît un compte à activer', () => {
     await expect(page.getByText(/Avant, ajoute son adresse Gmail/)).toHaveCount(0);
     // Admin v2 : la règle est dans le tiroir « Règles ».
     await ouvrirRegles(page);
-    await expect(page.getByText(/dès sa première connexion, « à activer »/)).toBeVisible();
+    // Lot 1 SaaS (ticket 254) : un compte n'est plus relais d'office ; il le demande dans l'espace relais.
+    await expect(page.getByText(/« à activer » quand il le demande/)).toBeVisible();
     await page.keyboard.press('Escape');
     await page.getByText('Quelqu’un ne peut pas se connecter ?').click();
     await expect(page.getByText(/mode « test »/)).toBeVisible();

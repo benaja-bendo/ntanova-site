@@ -86,6 +86,7 @@ import {
   type PortAdministration,
   type AlertePublication,
   type PortRelais,
+  type RelaisVu,
   type PortSession,
   type Profil,
   type ProfilDuSite,
@@ -391,7 +392,7 @@ interface Etat {
   erreurs: ErreurAEnvoyer[];
   decisions: Record<string, Decision>;
   /** Un second relais, fictif, en attente d'activation. */
-  autreRelais: { statut: Profil['statut']; lotId: string | null };
+  autreRelais: { statut: Valeur<'statut_relais'>; lotId: string | null };
   /** Les campus connus, dont un à situer (sans position). */
   campus: Record<string, CampusFaux>;
   divisions: Record<string, DivisionFausse>;
@@ -784,6 +785,17 @@ const relais: PortRelais = {
       statut: e.statut,
       lotId: e.statut === 'actif' && !sansSecteur() ? LOT.id : null,
     };
+  },
+  // Lot 1 SaaS : un compte sans candidature (`statut: 'sans_candidature'` dans l'état du faux serveur) la demande ; un
+  // relais existant garde son statut, comme `apply_as_relay`.
+  async devenirRelais() {
+    await reseau();
+    if (!lireEtat().utilisateur) throw new Error('Aucune session');
+    ecrire((e) => {
+      if (e.statut === 'sans_candidature') e.statut = 'en_attente';
+    });
+    const statut = lireEtat().statut;
+    return statut === 'sans_candidature' ? 'en_attente' : statut;
   },
   async monLot() {
     await reseau();
@@ -2225,32 +2237,42 @@ const admin: PortAdministration = {
     if (e.relaisDeLAdmin) return e.relaisDeLAdmin;
     const siennes = Object.values(e.releves);
     const d = (id: string) => e.decisions[id]?.statut ?? 'a_valider';
+    // Lot 1 SaaS : un compte qui n'a pas demandé à devenir relais n'est pas dans la liste des relais.
+    const statut = e.statut;
+    const moi: RelaisVu[] =
+      statut === 'sans_candidature'
+        ? []
+        : [
+            {
+              id: MOI,
+              prenom: '[Prénom]',
+              email: 'relais@exemple.test',
+              statut,
+              lotId: LOT.id,
+              creeLe: '2026-10-31T08:00:00Z',
+              activeLe: '2026-10-31T09:00:00Z',
+              fiches: siennes.length,
+              compteurs: {
+                envoyees: siennes.length,
+                aValider: siennes.filter((r) => d(r.id) === 'a_valider').length,
+                aCorriger: siennes.filter((r) => d(r.id) === 'a_corriger').length,
+                acceptees: siennes.filter((r) => d(r.id) === 'accepte' && r.type !== 'correction')
+                  .length,
+                refusees: siennes.filter((r) => d(r.id) === 'refuse').length,
+                contactsConfirmes: siennes.filter((r) => e.decisions[r.id]?.contactConfirmeLe)
+                  .length,
+                // Le faux serveur tient toutes ses fiches pour « de la semaine ».
+                envoyeesSemaine: siennes.length,
+                positionLenteSemaine: e.erreurs.filter(
+                  (x) =>
+                    x.code === 'position_trop_longue' &&
+                    Date.now() - new Date(x.survenueLe).getTime() < 7 * 86_400_000,
+                ).length,
+              },
+            },
+          ];
     return [
-      {
-        id: MOI,
-        prenom: '[Prénom]',
-        email: 'relais@exemple.test',
-        statut: e.statut,
-        lotId: LOT.id,
-        creeLe: '2026-10-31T08:00:00Z',
-        activeLe: '2026-10-31T09:00:00Z',
-        fiches: siennes.length,
-        compteurs: {
-          envoyees: siennes.length,
-          aValider: siennes.filter((r) => d(r.id) === 'a_valider').length,
-          aCorriger: siennes.filter((r) => d(r.id) === 'a_corriger').length,
-          acceptees: siennes.filter((r) => d(r.id) === 'accepte' && r.type !== 'correction').length,
-          refusees: siennes.filter((r) => d(r.id) === 'refuse').length,
-          contactsConfirmes: siennes.filter((r) => e.decisions[r.id]?.contactConfirmeLe).length,
-          // Le faux serveur tient toutes ses fiches pour « de la semaine ».
-          envoyeesSemaine: siennes.length,
-          positionLenteSemaine: e.erreurs.filter(
-            (x) =>
-              x.code === 'position_trop_longue' &&
-              Date.now() - new Date(x.survenueLe).getTime() < 7 * 86_400_000,
-          ).length,
-        },
-      },
+      ...moi,
       {
         id: AUTRE,
         prenom: '[Relais en attente]',

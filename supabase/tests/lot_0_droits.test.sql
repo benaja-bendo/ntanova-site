@@ -171,12 +171,13 @@ select is((select string_agg(p.proname, ',' order by p.proname collate "C") from
   'campus_cycle_publie,campus_media_avant_ecriture,campus_publie,count_family_demand,current_user_id,division_of_position,institution_publiee,is_open_for_fieldwork,issue_public_request_pass,norm_text,photo_role_is_public,school_name_core,search_campuses,send_public_request,slugifier',
   'Un visiteur n''exécute que ces fonctions');
 -- Toute fonction `security definer` ouverte aux comptes connectés exige l'administration, la gestion du site ou un relais
--- actif ; sinon elle est dans cette liste, relue une à une (lecture publique, identité, formulaires publics).
+-- actif ; sinon elle est dans cette liste, relue une à une (lecture publique, identité, formulaires publics ; lot 1 SaaS :
+-- `apply_as_relay`, la candidature du compte connecté à son propre nom, en attente, sans aucun droit relais).
 select is((select string_agg(x, ',' order by x collate "C") from (
              select distinct p.proname as x from pg_proc p
              where p.pronamespace = 'public'::regnamespace and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
                and p.prosrc !~ '(exiger_admin_session|exiger_gestion_site|exiger_admin|est_relais_actif)\(') s),
-  'campus_cycle_publie,campus_publie,count_family_demand,est_admin,est_relais_actif,exiger_admin_session,institution_publiee,issue_public_request_pass,mon_acces_admin,mon_lot,peut_gerer_site,search_campuses,send_public_request',
+  'apply_as_relay,campus_cycle_publie,campus_publie,count_family_demand,est_admin,est_relais_actif,exiger_admin_session,institution_publiee,issue_public_request_pass,mon_acces_admin,mon_lot,peut_gerer_site,search_campuses,send_public_request',
   'Les fonctions du propriétaire sans garde ouvertes aux comptes connectés sont connues');
 select is((select string_agg(p.proname || ':' || r, ',') from pg_proc p, unnest(array['anon', 'authenticated', 'service_role']) r
            where p.pronamespace = 'prive'::regnamespace and has_function_privilege(r, p.oid, 'execute')), null,

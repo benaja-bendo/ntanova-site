@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { messageDActivation, phraseFichesEnAttente } from '../../../modele/compte';
+import { ErreurReseau, type Utilisateur } from '../../../modele/ports';
 import { avecMessage } from '../../../modele/whatsapp';
 import { BoutonGoogle as BoutonCommun } from '../../commun/BoutonGoogle';
-import { base, useRequete } from '../base-locale';
+import { base, garder, lireMemoire, useRequete } from '../base-locale';
 import { useRelais } from '../contexte';
 import { Icone, classeBouton } from '@/ui/v2/formulaire';
 import { journaliser } from '../journal';
@@ -126,6 +128,90 @@ export function CompteEnAttente({ email, suspendu }: { email: string | null; sus
           </button>
         </p>
       </main>
+    </div>
+  );
+}
+
+/**
+ * Lot 1 SaaS (ticket 254) : un compte n'est plus relais d'office. Connecté sans l'être, on le demande ici ; la base
+ * l'inscrit en attente et l'écran devient « Compte en attente ». La même mise en page, un geste de plus. Les fiches restées
+ * dans le téléphone (celles d'un autre relais) ne sont ni lues ni touchées.
+ */
+export function DevenirRelais({ utilisateur }: { utilisateur: Utilisateur }) {
+  const { adaptateurs, synchroniser } = useRelais();
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const changer = async () => {
+    await adaptateurs.session.deconnecter();
+    location.reload();
+  };
+  const demander = async () => {
+    setErreur(null);
+    setEnCours(true);
+    try {
+      const statut = await adaptateurs.relais.devenirRelais();
+      // Le téléphone le sait tout de suite, même si la relecture qui suit échoue.
+      await base.transaction('rw', base.memoire, async () => {
+        const profil = await lireMemoire('profil');
+        if (profil?.id === utilisateur.id && profil.statut === 'sans_candidature') {
+          await garder('profil', { ...profil, statut });
+        }
+      });
+      synchroniser();
+    } catch (e) {
+      setErreur(
+        e instanceof ErreurReseau
+          ? 'Sans réseau, la demande ne part pas. Réessayez avec du réseau.'
+          : 'La demande n’est pas partie. Réessayez.',
+      );
+      void journaliser('candidature', 'refusee', e);
+    } finally {
+      setEnCours(false);
+    }
+  };
+  return (
+    <div className="ecran">
+      <main className="flex flex-1 flex-col justify-center gap-5 px-6 py-10 [&_h1]:m-0 [&_h1]:font-serif [&_h1]:text-[28px] [&_h1]:leading-tight [&_p]:m-0">
+        <div className="flex items-center gap-3 font-serif text-2xl font-bold">
+          <img src="/favicon.svg" alt="" width={48} height={37} />
+          <span>NTanova</span>
+        </div>
+        <div className="flex flex-col gap-2.5">
+          <p className="m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
+            Espace relais
+          </p>
+          <h1>Relever les écoles de son quartier.</h1>
+          <p className="text-muted-foreground">
+            Ce compte n’est pas encore relais. Demandez-le : NTanova l’active après votre formation.
+          </p>
+        </div>
+        <button
+          type="button"
+          className={classeBouton({ size: 'lg', className: 'w-full' })}
+          disabled={enCours}
+          onClick={() => void demander()}
+        >
+          {enCours ? 'Envoi de la demande…' : 'Demander à devenir relais'}
+        </button>
+        {erreur && (
+          <p className="m-0 text-sm font-bold text-destructive" role="alert">
+            {erreur}
+          </p>
+        )}
+        <p className="m-0 text-[13px] text-muted-foreground">
+          Connecté avec {utilisateur.email ?? 'votre compte Google'}. Ce n'est pas vous&nbsp;?{' '}
+          <button
+            type="button"
+            className={classeBouton({ variant: 'link' })}
+            onClick={() => void changer()}
+          >
+            Changer de compte
+          </button>
+        </p>
+      </main>
+      <footer className="border-t border-border bg-card px-6 py-4 text-center text-sm">
+        <a href="/">Vous n'êtes pas relais&nbsp;? Aller sur le site</a>
+      </footer>
     </div>
   );
 }

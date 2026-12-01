@@ -503,6 +503,21 @@ describe('l’adaptateur Supabase, pour un administrateur qui est aussi relais',
     await expect(port.monProfil()).resolves.toMatchObject({ prenom: '[A]', lotId: 'lot-essai' });
   });
 
+  // Lot 1 SaaS (ticket 254) : un compte n'est plus relais d'office. Sans ligne `relais`, l'ancienne lecture (`single`)
+  // échouait et l'écran restait sur « Lecture impossible » ; le compte doit pouvoir le demander.
+  it('un compte qui n’est pas relais le dit, sans erreur, et le demande', async () => {
+    const ordinaire = creerPortRelais(
+      fausseBase(tables, 'compte-ordinaire', { apply_as_relay: 'en_attente' }),
+    );
+    await expect(ordinaire.monProfil()).resolves.toEqual({
+      id: 'compte-ordinaire',
+      prenom: '',
+      statut: 'sans_candidature',
+      lotId: null,
+    });
+    await expect(ordinaire.devenirRelais()).resolves.toBe('en_attente');
+  });
+
   it('lit les écoles connues des zones ouvertes et de son secteur, pour l’alerte doublon sans réseau', async () => {
     const lieux = await port.lieuxConnus();
     expect(lieux).toMatchObject([
