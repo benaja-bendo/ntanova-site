@@ -6,13 +6,13 @@ Essai (`essai.ntanova.com`) et production lisent **la même base**. Une écritur
 | --- | --- | --- | --- |
 | `pnpm dev` | faux serveur (`PUBLIC_ADAPTATEUR=faux`) | données fictives en mémoire | imposé par la commande, quel que soit le `.env` |
 | `pnpm dev:locale` | pile locale de développement | données locales | adresse et clé lues dans `supabase status` |
-| `astro dev` lancé autrement | ce que dit l'environnement | — | `outils/garde-dev.mjs` refuse au démarrage toute base qui n'est pas `127.0.0.1` ou `localhost`, sauf `NTANOVA_DEV_EN_LIGNE=oui` écrit |
+| `astro dev` lancé autrement | ce que dit l'environnement | — | `outils/garde-dev.mjs` contrôle l’environnement résolu par Vite, y compris les modes personnalisés. L’exception se passe à la commande avec `NTANOVA_DEV_EN_LIGNE=oui` |
 | `pnpm verif:ci`, `pnpm test:parcours` | faux serveur, dans le navigateur | données fictives en mémoire | l'adaptateur faux est imposé par la commande |
 | `pnpm test:constructions` | faux catalogue, dossier temporaire | fichiers jetables | idem |
 | `pnpm base:tests` | pile locale de développement (Docker, ports 543xx) | chaque test dans une transaction annulée | `supabase test db` ne vise que la pile locale |
 | `pnpm test:api-locale` | pile locale de développement | messages fictifs, retirés à la fin | refus si l'API n'est pas `127.0.0.1` |
 | `node outils/recette/exercice-restauration.mjs` | **piles éphémères** `ntanova-recette-source` (564xx) et `ntanova-recette-cible` (565xx), effacées à la fin | comptes `@recette.invalid`, données `[Exemple]` | verrou de recette, marqueur et port vérifiés avant toute remise à zéro, refus hors `127.0.0.1:564xx/565xx` |
-| `outils/restaurer-la-base.sh` | une base marquée par `preparer-la-cible.sql`, nommée par son jeton | remplace `public` et `prive` | refuse développement, base en ligne, base non marquée, peuplée ou remise en service |
+| `outils/restaurer-la-base.sh` | une base marquée par `preparer-la-cible.sql`, nommée par son jeton | remplace `public` et `prive` | refuse développement, base en ligne, base non marquée, peuplée ou déjà restaurée |
 | `pnpm test:en-ligne` | `ntanova.com`, `essai.ntanova.com` | **lecture seule** | aucune écriture dans ces contrôles |
 
 Le `.env` d'exemple vise désormais la pile locale. Un ancien `.env` qui vise encore la base en ligne ne change rien à `pnpm dev` (faux serveur), et `astro dev` refuse de démarrer dessus.
@@ -34,7 +34,7 @@ Chaque pile a sa base, ses comptes, ses clés de signature et un marqueur tiré 
 - **Le verrou** porte le jeton de la recette et son processus. Une autre recette ne peut ni remettre à zéro, ni arrêter, ni écrire dans ces piles. Un verrou dont le processus a disparu est repris, ses piles effacées.
 - **Un nettoyage incomplet** (conteneur ou volume restant) est signalé et fait échouer la commande. Le verrou est alors gardé.
 
-La connexion par adresse et mot de passe n'y est ouverte que pour les comptes fictifs ; la pile de développement et le projet en ligne gardent Google seul.
+La connexion par adresse et mot de passe sert aux comptes fictifs. Sur Docker Desktop, les ports publiés peuvent aussi répondre sur le réseau de la machine. Ces piles servent uniquement aux données fictives.
 
 ## L'exercice de reprise
 
@@ -52,7 +52,8 @@ Ce que la recette locale prouve :
   - fiche sortie de la publication puis republiée sans l'information retirée ;
   - photo identique et protégée ;
   - formulaires fermés jusqu'à la remise en service.
-- **Seconde restauration** : elle écarte les candidats de la première.
+- **Seconde restauration** : la première cible est refusée. La seconde a de nouvelles clés, écarte les accès absents de sa propre archive et refuse un jeton de la première cible même après réouverture.
+- **Stockage** : une API de projet différent est refusée avant l'import. Un échec de copie garde les formulaires et les droits fermés.
 - **Liens Google fictifs** : réouverture refusée quand le lien diverge, acceptée quand il correspond.
 
 Ce qu'elle ne prouve pas, et qui reste à démontrer sur un projet Supabase **hébergé et isolé** :

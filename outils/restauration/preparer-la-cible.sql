@@ -9,13 +9,15 @@
 -- la reprise, le fondateur le pose une fois, à la main. Le schéma `cible` n'est donné à aucun rôle de l'API.
 
 \set ON_ERROR_STOP on
-create schema if not exists cible;
+begin;
+select pg_advisory_xact_lock(248, 1);
+create schema cible;
 revoke all on schema cible from public, anon, authenticated, service_role;
-create table if not exists cible.identite (
+create table cible.identite (
   nom text not null,
   jeton uuid not null,
   preparee_le timestamptz not null default now()
 );
 revoke all on cible.identite from public, anon, authenticated, service_role;
-truncate cible.identite;
 insert into cible.identite (nom, jeton) values (:'nom', :'jeton');
+commit;

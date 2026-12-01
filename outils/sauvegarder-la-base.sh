@@ -48,7 +48,10 @@ mkdir -p "$travail/photos"
 colonnes_users="instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, invited_at, last_sign_in_at,
   raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at, phone, phone_confirmed_at, banned_until,
   is_sso_user, deleted_at, is_anonymous"
-if [ "$hachages" = "oui" ]; then hachage="encrypted_password"; else hachage="null::varchar as encrypted_password"; fi
+hachage="null::varchar as encrypted_password"
+if [ "$hachages" = "oui" ]; then
+  hachage="case when email like '%@recette.invalid' then encrypted_password end as encrypted_password"
+fi
 selection_users="${colonnes_users/encrypted_password,/$hachage,}"
 colonnes_identities="id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at"
 
@@ -122,7 +125,7 @@ tar -C "$travail" -cz "${contenu[@]}" | age -r "$SAUVEGARDE_CLE_PUBLIQUE" -o "$f
 complement=""
 if [ "$identites" = "oui" ]; then
   gardes="non gardés"
-  if [ "$hachages" = "oui" ]; then gardes="gardés"; fi
+  if [ "$hachages" = "oui" ]; then gardes="gardés pour les comptes fictifs seulement"; fi
   read -r comptes avec_hachage <"$travail/comptes.txt"
   complement=" ; identités : $comptes comptes, dont $avec_hachage avec un mot de passe haché ($gardes) ; instantané $(cat "$travail/instantane.txt")"
 fi

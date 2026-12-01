@@ -23,6 +23,7 @@ select set_config('reprise.compte', :'compte', false) as c,
        set_config('reprise.source', :'source', false) as s \gset
 
 begin;
+select pg_advisory_xact_lock(248, 1);
 do $$
 declare
   v_compte uuid := current_setting('reprise.compte')::uuid;
@@ -32,12 +33,17 @@ declare
   v_source text := nullif(btrim(current_setting('reprise.source')), '');
   v_restauration uuid;
   v_instantane timestamptz;
+  v_photos_pretes boolean;
   v_utilisateur auth.users%rowtype;
   v_sub text;
 begin
-  select r.id, r.instantane_le into v_restauration, v_instantane from reprise.restaurations r where r.statut = 'en_cours';
+  select r.id, r.instantane_le, r.photos_pretes into v_restauration, v_instantane, v_photos_pretes
+  from reprise.restaurations r where r.statut = 'en_cours';
   if v_restauration is null then
     raise exception 'Aucune restauration en cours : rien à rouvrir.' using errcode = '55000';
+  end if;
+  if not v_photos_pretes then
+    raise exception 'Le stockage n''est pas encore rétabli.' using errcode = '55000';
   end if;
   if v_source is null then
     raise exception 'Preuve refusée : dire d''où elle vient (source).' using errcode = '22023';
@@ -46,7 +52,7 @@ begin
     raise exception 'Preuve refusée : obtenue avant l''instantané de la sauvegarde, elle ne dit pas que le droit vaut encore.'
       using errcode = '22023';
   end if;
-  if v_preuve_le > now() + interval '5 minutes' then
+  if v_preuve_le > now() then
     raise exception 'Preuve refusée : datée du futur.' using errcode = '22023';
   end if;
   perform 1 from reprise.droits_en_attente
@@ -59,7 +65,7 @@ begin
      or coalesce(v_utilisateur.banned_until, '-infinity') > now() then
     raise exception 'Ce compte n''existe pas, ou plus, dans les identités restaurées.' using errcode = '42501';
   end if;
-  if lower(coalesce(v_utilisateur.email, '')) <> v_adresse then
+  if v_adresse = '' or lower(v_utilisateur.email) is distinct from v_adresse then
     raise exception 'L''adresse confirmée ne correspond pas à ce compte : identité non vérifiée.' using errcode = '42501';
   end if;
   -- Le lien Google : celui que la base a noté pour ce compte doit être un lien de connexion du compte, et aucun autre

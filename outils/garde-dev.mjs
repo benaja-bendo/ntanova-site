@@ -5,21 +5,6 @@
 // refuse au démarrage de `astro dev` tout adaptateur Supabase qui viserait une autre base que `127.0.0.1` ou `localhost`,
 // y compris si un ancien `.env` pointe encore vers la base en ligne. Exception explicite, à ne prendre qu'en
 // connaissance de cause : `NTANOVA_DEV_EN_LIGNE=oui`. Les constructions (`astro build`) ne sont pas concernées.
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { parseEnv } from 'node:util';
-
-// Les fichiers que lit `astro dev`, du plus faible au plus fort, puis l'environnement, qui l'emporte toujours.
-/** @param {string} dossier */
-function environnementDuDev(dossier) {
-  /** @type {Record<string, string | undefined>} */
-  const env = {};
-  for (const nom of ['.env', '.env.local', '.env.development', '.env.development.local']) {
-    const chemin = join(dossier, nom);
-    if (existsSync(chemin)) Object.assign(env, parseEnv(readFileSync(chemin, 'utf8')));
-  }
-  return { ...env, ...process.env };
-}
 
 /**
  * @param {{ adaptateur?: string, url?: string, enLigne?: string }} reglages
@@ -54,16 +39,26 @@ export default function gardeDev() {
   return {
     name: 'ntanova-garde-dev',
     hooks: {
-      'astro:config:setup': ({ command, logger }) => {
+      'astro:config:setup': ({ command, updateConfig, logger }) => {
         if (command !== 'dev') return;
-        const env = environnementDuDev(process.cwd());
-        const verdict = cibleDuDev({
-          adaptateur: env.PUBLIC_ADAPTATEUR,
-          url: env.PUBLIC_SUPABASE_URL,
-          enLigne: env.NTANOVA_DEV_EN_LIGNE,
+        updateConfig({
+          vite: {
+            plugins: [
+              {
+                name: 'ntanova-cible-dev',
+                configResolved({ env }) {
+                  const verdict = cibleDuDev({
+                    adaptateur: env.PUBLIC_ADAPTATEUR,
+                    url: env.PUBLIC_SUPABASE_URL,
+                    enLigne: process.env.NTANOVA_DEV_EN_LIGNE,
+                  });
+                  if (!verdict.ok) throw new Error(verdict.raison);
+                  logger.info(`Données : ${verdict.cible}`);
+                },
+              },
+            ],
+          },
         });
-        if (!verdict.ok) throw new Error(verdict.raison);
-        logger.info(`Données : ${verdict.cible}`);
       },
     },
   };

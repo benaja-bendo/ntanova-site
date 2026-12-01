@@ -11,13 +11,18 @@
 \set ON_ERROR_STOP on
 \set VERBOSITY terse
 begin;
+select pg_advisory_xact_lock(248, 1);
 do $$
 declare
   v_restauration uuid;
+  v_photos_pretes boolean;
 begin
-  select id into v_restauration from reprise.restaurations where statut = 'en_cours' for update;
+  select id, photos_pretes into v_restauration, v_photos_pretes from reprise.restaurations where statut = 'en_cours' for update;
   if v_restauration is null then
     raise exception 'Aucune restauration en cours.' using errcode = '55000';
+  end if;
+  if not v_photos_pretes then
+    raise exception 'Le stockage n''est pas encore rétabli.' using errcode = '55000';
   end if;
   with restes as (
     delete from reprise.droits_en_attente where restauration_id = v_restauration returning account_id, right_kind

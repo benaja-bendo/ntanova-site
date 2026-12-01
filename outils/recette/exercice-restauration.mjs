@@ -16,7 +16,7 @@
 //   5. les refus avant toute écriture : mauvaise clé, base de développement, base en ligne, pile source, mauvais jeton,
 //      archive sans identités, archive altérée (diagnostic sans donnée personnelle) ;
 //   6. A restaurée dans la cible : identités, droits fermés, anciennes sessions, fiche sortie de la publication, formulaires
-//      fermés, photo identique et protégée ; puis B restaurée par-dessus : les candidats de A sont écartés ;
+//      fermés, photo identique et protégée. B est restaurée dans un nouveau projet, avec de nouvelles clés ;
 //   7. le rapprochement sur preuve : refus et réouvertures ; puis, par la vraie API, l'ancien jeton toujours refusé, la
 //      nouvelle connexion autorisée qui marche, les droits de chacun, la photo ;
 //   8. la republication comparée, la remise en service (formulaires rouverts), plus aucune restauration possible ;
@@ -92,7 +92,12 @@ try {
     '… et la pile cible est restée intacte (même marqueur)',
   );
   const S = JSON.parse(pile('etat', 'source'));
-  const C = JSON.parse(pile('etat', 'cible'));
+  let C = JSON.parse(pile('etat', 'cible'));
+  const nouvelleCible = () => {
+    console.log(pile('arreter', 'cible'));
+    console.log(pile('demarrer', 'cible'));
+    C = JSON.parse(pile('etat', 'cible'));
+  };
   for (const e of [S, C]) {
     for (const a of [e.API_URL, e.DB_URL]) {
       const u = new URL(a);
@@ -100,8 +105,10 @@ try {
         throw new Error(`Cible refusée : ${u.host}`);
     }
   }
+  // Les appels à l'API d'une pile. Une connexion gardée d'avant une remise à zéro est coupée : une seule nouvelle tentative.
+  const envoyer = (url, init) => fetch(url, init).catch(() => fetch(url, init));
   const jwks = async (e) =>
-    (await (await fetch(`${e.API_URL}/auth/v1/.well-known/jwks.json`)).json()).keys
+    (await (await envoyer(`${e.API_URL}/auth/v1/.well-known/jwks.json`)).json()).keys
       .map((k) => k.kid)
       .join(',');
   constat(
@@ -109,8 +116,6 @@ try {
     'La source et la cible ont des clés de signature différentes',
   );
 
-  // Les appels à l'API d'une pile. Une connexion gardée d'avant une remise à zéro est coupée : une seule nouvelle tentative.
-  const envoyer = (url, init) => fetch(url, init).catch(() => fetch(url, init));
   const appel = async (
     e,
     chemin,
@@ -365,8 +370,10 @@ try {
       ...envPlus,
     });
   const cibleVide = () =>
-    sql('cible', 'select count(*) from auth.users') === '0' &&
-    sql('cible', 'select count(*) from public.relais') === '0';
+    sql(
+      'cible',
+      "select not exists (select 1 from auth.users) and not exists (select 1 from storage.objects) and to_regclass('reprise.restaurations') is null",
+    ) === 't';
   const refusAvecRaison = (r, motif, texte) => {
     const raison = r.erreur.split('\n').pop();
     constat(r.code !== 0 && motif.test(r.erreur) && cibleVide(), `${texte} — « ${raison} »`);
@@ -392,14 +399,31 @@ try {
     'Refusé : la base en ligne (essai et production)',
   );
   refusAvecRaison(
-    restaurer(archiveA, { RESTAURATION_DB_URL: S.DB_URL }),
-    /marqueur/,
-    'Refusé : la pile source, avec le jeton de la cible',
+    restaurer(archiveA, {
+      RESTAURATION_DB_URL: 'postgresql://postgres:postgres@127.0.0.1:54329/postgres',
+    }),
+    /développement/,
+    'Refusé : le pooleur de développement',
   );
   refusAvecRaison(
     restaurer(archiveA, { RESTAURATION_DB_URL: S.DB_URL, RESTAURATION_JETON: S.MARQUEUR }),
-    /déjà peuplée/,
-    'Refusé : la pile source avec son propre jeton, déjà peuplée',
+    /pile source/,
+    'Refusé : la pile source, même avec son marqueur',
+  );
+  refusAvecRaison(
+    restaurer(archiveA, { RESTAURATION_SUPABASE_URL: S.API_URL }),
+    /même cible/,
+    'Refusé avant l’import : l’API des photos appartient à la pile source',
+  );
+  refusAvecRaison(
+    restaurer(archiveA, { RESTAURATION_SUPABASE_URL: '' }),
+    /donner l'API/,
+    'Refusé avant l’import : archive avec photos et API manquante',
+  );
+  refusAvecRaison(
+    restaurer(archiveA, { RESTAURATION_DB_URL: C.DB_URL.split('?')[0] + '?hostaddr=127.0.0.1' }),
+    /paramètres de connexion refusés/,
+    'Refusé : la chaîne de connexion peut changer d’hôte',
   );
   refusAvecRaison(
     restaurer(archiveA, { RESTAURATION_JETON: randomUUID() }),
@@ -437,7 +461,32 @@ try {
     `Archive altérée : import annulé, cible inchangée, diagnostic sans donnée — « ${rAlteree.erreur.split('\n').slice(-1)[0]} »`,
   );
 
-  // 6. A, puis B, dans la cible -----------------------------------------------------------------------------------------
+  const mettreEnService = () =>
+    lancer(join(PG17, 'psql'), [
+      C.DB_URL,
+      '-X',
+      '-q',
+      '-At',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-f',
+      join(RACINE, 'outils/restauration/remettre-en-service.sql'),
+    ]);
+  const importSansPhotos = restaurer(archiveA, {
+    RESTAURATION_SUPABASE_SECRET_KEY: C.PUBLISHABLE_KEY,
+  });
+  const remiseSansPhotos = mettreEnService();
+  constat(
+    importSansPhotos.code !== 0 &&
+      /l'import SQL a réussi/.test(importSansPhotos.erreur) &&
+      remiseSansPhotos.code !== 0 &&
+      /stockage/.test(remiseSansPhotos.erreur) &&
+      (await passe(C)).json?.code === '55000',
+    'Un échec de Storage après l’import SQL maintient la cible et les formulaires hors service',
+  );
+  nouvelleCible();
+
+  // 6. A, puis B, sur deux cibles successives -----------------------------------------------------------------------------------------
   etape('Restauration de A dans la cible');
   const t0 = Date.now();
   const rA = restaurer(archiveA);
@@ -514,18 +563,24 @@ try {
     'A : republiée après comparaison avec le registre, la fiche ne montre pas le contact retiré',
   );
 
-  etape('Restauration de B par-dessus (A n’a pas été remise en service)');
+  etape('Restauration de B dans un projet neuf');
+  const reutilisation = restaurer(archiveB);
+  constat(
+    reutilisation.code !== 0 &&
+      /projet neuf/.test(reutilisation.erreur) &&
+      candidats().includes(xavier.id) &&
+      sql('cible', "select count(*) > 0 from reprise.journal where action = 'ferme'") === 't',
+    'Une seconde archive est refusée dans la première cible, dont le journal et les candidats restent intacts',
+  );
+  const jwksA = await jwks(C);
+  nouvelleCible();
+  constat(jwksA !== (await jwks(C)), 'La nouvelle cible de B a ses propres clés de signature');
   const rB = restaurer(archiveB);
-  if (rB.code !== 0) throw new Error(`Restauration B : ${rB.erreur}`);
+  if (rB.code !== 0) throw new Error(`Restauration B : \${rB.erreur}`);
   console.log(rB.sortie);
   constat(
     !candidats().includes(xavier.id) && !candidats().includes(wil.id),
     'B : Xavier et Wil, absents de B, ne sont plus candidats',
-  );
-  constat(
-    sql('cible', `select count(*) from reprise.journal where action = 'ecarte'`) !== '0' &&
-      sql('cible', `select count(*) from reprise.restaurations where statut = 'remplacee'`) === '1',
-    'B : les candidats de A sont écartés, journal conservé',
   );
 
   // 7. Le rapprochement -------------------------------------------------------------------------------------------------
@@ -598,6 +653,11 @@ try {
   refuse(rouvrir(ada, 'admin'), 'rouvrir deux fois le même droit');
 
   etape('Après réouverture, par la vraie API de la cible');
+  const jetonDeLaPremiereCible = await estAdmin(C, pendant.ada);
+  constat(
+    jetonDeLaPremiereCible.statut === 401,
+    `Le jeton de la première cible reste refusé après la réouverture (HTTP ${jetonDeLaPremiereCible.statut})`,
+  );
   const vieuxApres = await estAdmin(C, avant.ada.acces);
   constat(
     vieuxApres.statut === 401,
@@ -694,16 +754,7 @@ try {
     passeAvant.json?.code === '55000',
     'Les formulaires restent fermés jusqu’à la remise en service',
   );
-  const remise = lancer(join(PG17, 'psql'), [
-    C.DB_URL,
-    '-X',
-    '-q',
-    '-At',
-    '-v',
-    'ON_ERROR_STOP=1',
-    '-f',
-    join(RACINE, 'outils/restauration/remettre-en-service.sql'),
-  ]);
+  const remise = mettreEnService();
   console.log(remise.sortie || remise.erreur);
   const passeApres = await passe(C);
   constat(

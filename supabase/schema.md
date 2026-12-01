@@ -245,40 +245,41 @@ done < photos.txt
 
 - **Champs gardés** : comptes `instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, invited_at, last_sign_in_at, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at, phone, phone_confirmed_at, banned_until, is_sso_user, deleted_at, is_anonymous` ; liens `id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at`.
 - **Exclus** : jetons et dates de confirmation, de récupération, de changement d'adresse ou de numéro, de réauthentification, `confirmed_at` (calculée), les sessions, les jetons de rafraîchissement, les facteurs MFA. À la restauration, les jetons temporaires repartent vides.
-- **Mots de passe hachés** : la colonne part vide, sauf `SAUVEGARDE_HACHAGES=oui` (réservé aux comptes fictifs de la recette). NTanova se connecte par Google : en ligne, un compte n'a pas de mot de passe. S'il en avait un, il devrait en choisir un nouveau après une restauration. La sauvegarde dit combien de comptes ont un hachage, jamais lesquels.
+- **Mots de passe hachés** : la colonne part vide, sauf `SAUVEGARDE_HACHAGES=oui` pour les adresses fictives en `@recette.invalid`. NTanova se connecte par Google : en ligne, un compte n'a pas de mot de passe. S'il en avait un, il devrait en choisir un nouveau après une restauration. La sauvegarde dit combien de comptes ont un hachage, jamais lesquels.
 
-**La cible : neuve, isolée, hors service.** On ne restaure jamais dans la base que le site lit. Créer un projet Supabase **dédié à la reprise**, y appliquer exactement les migrations de `migrations.txt`, puis le marquer avec un jeton tiré au hasard :
+**La cible : neuve, isolée, hors service.** On ne restaure jamais dans la base que le site lit. Créer un projet Supabase **dédié à la reprise**, y appliquer exactement les migrations de `migrations.txt`, puis le marquer avec son identifiant de projet et un jeton tiré au hasard. Partir d'une archive issue du workflow de sauvegarde identifié et vérifier son empreinte avant de l'exécuter comme propriétaire de la base.
 
 ```bash
-psql "$URL_DE_LA_CIBLE" -X -v ON_ERROR_STOP=1 -v jeton=$(uuidgen) -v nom=reprise -f outils/restauration/preparer-la-cible.sql
+psql "$URL_DE_LA_CIBLE" -X -v ON_ERROR_STOP=1 -v jeton="$RESTAURATION_JETON" -v nom="$REF_PROJET_REPRISE" -f outils/restauration/preparer-la-cible.sql
 ```
 
-`outils/restaurer-la-base.sh <archive>` (`RESTAURATION_DB_URL`, `RESTAURATION_JETON`, `RESTAURATION_CLE_PRIVEE`, et pour les photos `RESTAURATION_SUPABASE_URL`, `RESTAURATION_SUPABASE_SECRET_KEY`) **refuse avant toute écriture** :
+`outils/restaurer-la-base.sh <archive>` (`RESTAURATION_DB_URL`, `RESTAURATION_JETON`, `RESTAURATION_CLE_PRIVEE`, et si l’archive contient des photos `RESTAURATION_SUPABASE_URL`, `RESTAURATION_SUPABASE_SECRET_KEY`) **refuse avant toute écriture** :
 
 - la base de développement ;
 - la base en ligne ;
 - une base sans ce marqueur et ce jeton ;
 - une archive que la clé n'ouvre pas, ou sans identités ;
 - des migrations différentes ;
-- une cible déjà peuplée ou déjà remise en service.
+- une cible déjà peuplée ou qui a déjà reçu une archive ;
+- des adresses PostgreSQL et Storage qui désignent des projets différents.
 
-Seule exception : une cible qui ne contient qu'une restauration **en cours**, que la nouvelle remplace. En une transaction, il fait les gestes suivants :
+Utiliser **un projet neuf par archive**, même si la reprise précédente est encore en cours. Ses clés de signature sont distinctes. En une transaction, l’import fait les gestes suivants.
 
 - il remplace `public` et `prive`, et refait les règles du stockage qui en dépendent ;
 - il charge les comptes et les liens ;
 - il écarte les lignes `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin`, que `postgres` ne peut pas poser ;
 - il ferme tout (`outils/restauration/fermer-apres-restauration.sql`).
 
-Puis il replace les photos. En cas d'échec, la cible reste inchangée et le diagnostic ne donne que des codes SQLSTATE, jamais une valeur de l'archive.
+Un échec de l'import SQL annule la transaction. Le diagnostic donne la cause du refus ou un code SQLSTATE. Les photos sont replacées ensuite dans le même projet. Si cette étape échoue ou si l’inventaire diffère, les droits et la remise en service restent bloqués. Pour reprendre après un échec Storage, utiliser un nouveau projet.
 
 **Rien ne revient de soi-même** :
 
-- **Droits.** Chaque administrateur et chaque relais actif de la copie est fermé et devient **candidat de cette restauration** (`reprise.droits_en_attente`). Une restauration suivante écarte les candidats de la précédente : un droit absent de la nouvelle archive ne se rouvre plus.
+- **Droits.** Chaque administrateur et chaque relais actif de la copie est fermé et devient **candidat de cette restauration** (`reprise.droits_en_attente`). Une restauration suivante repart de sa propre archive dans un nouveau projet.
 - **Fiches.** Toutes les fiches publiées repassent « prêtes » (voir ci-dessous).
 - **Formulaires.** Ils sont fermés.
 - **Sessions.** Toutes sont fermées.
 
-`reprise.journal` garde tout, d'une restauration à l'autre. Le schéma `reprise` n'est donné à aucun rôle de l'API. Un droit se rouvre **un par un**, sur **preuve positive et actuelle** : une confirmation obtenue après l'instantané, avec sa source, l'adresse du compte et, s'il existe, le lien Google que la base a noté.
+`reprise.journal` reste sur la cible de chaque reprise. Conserver cette trace dans un espace protégé avant de supprimer un projet abandonné. Le schéma `reprise` n'est donné à aucun rôle de l'API. Un droit se rouvre **un par un**, sur **preuve positive et actuelle** : une confirmation obtenue après l'instantané, avec sa source, l'adresse du compte et, s'il existe, le lien Google que la base a noté.
 
 ```bash
 psql "$URL_DE_LA_CIBLE" -X -v ON_ERROR_STOP=1 -v compte=<id> -v droit=admin -v adresse=<adresse confirmée> \
@@ -302,12 +303,12 @@ Ensuite, comparer et republier fiche par fiche (« Restaurer sans faire réappar
 
 Un projet neuf a ses propres clés de signature : aucun jeton d'avant n'y est accepté.
 
-**Exercé le 01/12/2026, sur deux piles locales éphémères** (`node outils/recette/exercice-restauration.mjs`, 69 constats ; `docs/recette-isolee.md`). **Reste à démontrer sur un projet Supabase hébergé isolé** :
+**Exercé le 01/12/2026, sur des piles locales éphémères** (`node outils/recette/exercice-restauration.mjs` ; `docs/recette-isolee.md`). **Reste à démontrer sur un projet Supabase hébergé isolé** :
 
 - les droits de `postgres` (supprimer et recharger `public`, écrire dans `auth`, `session_replication_role`) ;
 - l'instantané à travers le pooleur ;
 - la connexion Google de bout en bout ;
-- la durée sur la taille réelle.
+- la restauration des objets Storage et la durée sur la taille réelle.
 
 ### Restaurer sans faire réapparaître une information retirée (procédure manuelle, 24/11/2026)
 
@@ -336,7 +337,7 @@ Une sauvegarde ramène ce qui avait été retiré après elle (un numéro, une p
 
 Les personnes qui ont écrit entre la sauvegarde et la perte ne sont plus connues : le fondateur communique lui-même, aucun bandeau ne se publie seul. **Essayé le 24/11/2026 sur des données inventées** (banc PostgreSQL 16 jetable, `pg_dump` des deux schémas) : sans la procédure le numéro retiré réapparaît et l'ancien laissez-passer vaut encore ; avec elle, non. **Pas essayé** : un artefact réel de GitHub avec la clé privée du fondateur.
 
-**Limites** : une copie par nuit (on peut perdre jusqu'à 24 heures de relevés) ; pas de restauration à un instant précis ; trente jours d'historique. Le plan Pro de Supabase (sauvegardes quotidiennes gérées) reste la solution propre quand l'argent entre ; cette copie, elle, se restaure sur n'importe quel PostgreSQL.
+**Limites** : une copie planifiée par nuit (la perte potentielle se mesure depuis la dernière sauvegarde réussie et vérifiée) ; pas de restauration à un instant précis ; trente jours d'historique. Le plan Pro de Supabase (sauvegardes quotidiennes gérées) reste la solution propre quand l'argent entre ; cette copie, elle, se restaure sur n'importe quel PostgreSQL.
 
 ### Le ménage des durées (à la main, en janvier et en juillet)
 

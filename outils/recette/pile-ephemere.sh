@@ -6,7 +6,7 @@
 # Chacune a sa base, ses comptes, SES clés de signature (un jeton de l'une n'est jamais accepté par l'autre) et un marqueur
 # d'identité tiré au hasard (`cible.identite`), vérifié avant toute remise à zéro et par `outils/restaurer-la-base.sh`.
 #
-# Une seule recette à la fois : un verrou (`$TMPDIR/ntanova-recette.verrou`) porte le jeton de la recette et le processus qui
+# Une seule recette à la fois : un verrou (`/tmp/ntanova-recette.verrou`) porte le jeton de la recette et le processus qui
 # la mène. Chaque commande exige ce jeton (`NTANOVA_RECETTE_JETON`) : une autre recette ne peut ni remettre à zéro, ni
 # arrêter, ni écrire dans les piles de celle qui tourne. Un verrou dont le processus est mort est repris, piles effacées.
 #
@@ -22,14 +22,17 @@
 # de passe y est ouverte pour des comptes fictifs (`@recette.invalid`) ; le projet en ligne et la pile de développement
 # gardent Google seul.
 set -euo pipefail
+umask 077
 
 RACINE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-BASE_TMP="${TMPDIR:-/tmp}"
-BASE_TMP="${BASE_TMP%/}"
+BASE_TMP="/tmp"
 VERROU="$BASE_TMP/ntanova-recette.verrou"
 EXCLUS="studio,imgproxy,mailpit,logflare,vector,realtime,edge-runtime,supavisor,postgres-meta"
 
 erreur() { echo "$*" >&2; exit 1; }
+
+hote_docker="${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}"
+case "$hote_docker" in unix://*) ;; *) erreur "Un Docker local est nécessaire pour la recette." ;; esac
 
 role_de() {
   case "${1:-}" in
@@ -58,11 +61,14 @@ verrouiller() {
     local autre_pid autre_jeton
     autre_pid="$(cat "$VERROU/pid" 2>/dev/null || true)"
     autre_jeton="$(cat "$VERROU/jeton" 2>/dev/null || true)"
+    [[ "$autre_pid" =~ ^[0-9]+$ && -n "$autre_jeton" ]] || erreur "Verrou incomplet : vérifier la recette avant de le reprendre."
     if [ "$autre_jeton" = "$NTANOVA_RECETTE_JETON" ]; then echo "Verrou déjà tenu par cette recette."; return; fi
-    if [ -n "$autre_pid" ] && ps -p "$autre_pid" >/dev/null 2>&1; then
+    if ps -p "$autre_pid" >/dev/null 2>&1; then
       erreur "Une autre recette tourne (processus $autre_pid) : refusé."
     fi
-    echo "Verrou abandonné (processus ${autre_pid:-inconnu} disparu) : ses piles sont effacées, puis le verrou est repris."
+    mkdir "$VERROU/reprise" 2>/dev/null || erreur "Une reprise du verrou est déjà en cours."
+    [ "$(cat "$VERROU/jeton")" = "$autre_jeton" ] || erreur "Le verrou a changé pendant sa reprise."
+    echo "Verrou abandonné (processus $autre_pid disparu) : ses piles sont effacées, puis le verrou est repris."
     for r in source cible; do effacer_pile "$r"; done
     verifier_effacees || erreur "Nettoyage des piles abandonnées incomplet : verrou non repris."
     rm -rf "$VERROU"
@@ -127,9 +133,11 @@ marquer() {
 # L'identité EFFECTIVE de la pile, avant de la toucher : son conteneur, le port qu'il publie, et le marqueur de sa base.
 verifier_identite() {
   docker inspect "$CONTENEUR_BASE" >/dev/null 2>&1 || erreur "Pile $PROJET absente."
-  local port
-  port="$(docker port "$CONTENEUR_BASE" 5432/tcp 2>/dev/null | head -1 | sed 's/.*://')"
-  [ "$port" = "${PREFIXE}22" ] || erreur "Le conteneur $CONTENEUR_BASE publie le port ${port:-?}, pas ${PREFIXE}22 : refusé."
+  local port_base port_api
+  port_base="$(docker port "$CONTENEUR_BASE" 5432/tcp 2>/dev/null | sed 's/.*://' | sort -u)"
+  port_api="$(docker port "supabase_kong_${PROJET}" 8000/tcp 2>/dev/null | sed 's/.*://' | sort -u)"
+  [ "$port_base" = "${PREFIXE}22" ] && [ "$port_api" = "${PREFIXE}21" ] \
+    || erreur "Les ports Docker de la base ou de l'API ne désignent pas $PROJET."
   [ -f "$TRAVAIL/marqueur" ] || erreur "Marqueur de $PROJET inconnu : refusé."
   local lu
   lu="$(psql_pile -Atc "select nom || ' ' || jeton from cible.identite" 2>/dev/null || true)"
@@ -201,8 +209,10 @@ effacer_pile() {
 }
 
 verifier_effacees() {
-  local restes
-  restes="$( (docker ps -a --format '{{.Names}}'; docker volume ls --format '{{.Name}}') | grep -E '_ntanova-recette-(source|cible)$' || true)"
+  local ressources restes
+  ressources="$(docker ps -a --format '{{.Names}}' && docker volume ls --format '{{.Name}}')" \
+    || { echo "Impossible de vérifier le nettoyage avec Docker." >&2; return 1; }
+  restes="$(echo "$ressources" | grep -E '_ntanova-recette-(source|cible)$' || true)"
   if [ -n "$restes" ]; then
     echo "NETTOYAGE INCOMPLET, restent :" >&2
     echo "$restes" >&2
@@ -212,7 +222,10 @@ verifier_effacees() {
 
 arreter() {
   effacer_pile "$1"
-  if docker ps -a --format '{{.Names}}' | grep -q "_${PROJET}\$" || docker volume ls --format '{{.Name}}' | grep -q "_${PROJET}\$"; then
+  local ressources
+  ressources="$(docker ps -a --format '{{.Names}}' && docker volume ls --format '{{.Name}}')" \
+    || { echo "Impossible de vérifier le nettoyage avec Docker." >&2; return 1; }
+  if echo "$ressources" | grep -q "_${PROJET}\$"; then
     echo "NETTOYAGE INCOMPLET de $PROJET : conteneurs ou volumes restants." >&2
     return 1
   fi

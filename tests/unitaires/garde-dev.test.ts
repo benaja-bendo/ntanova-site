@@ -36,23 +36,30 @@ describe('cibleDuDev', () => {
 
 describe('la garde branchée dans astro.config', () => {
   afterEach(() => vi.unstubAllEnvs());
-  // Le crochet lit l'environnement comme Astro (le `.env` du clone, puis l'environnement, qui l'emporte).
-  const demarrer = (command: 'dev' | 'build') => {
+  const demarrer = (
+    command: 'dev' | 'build',
+    env: { PUBLIC_ADAPTATEUR?: string; PUBLIC_SUPABASE_URL?: string },
+  ) => {
     const crochet = gardeDev().hooks['astro:config:setup'] as (o: unknown) => void;
-    crochet({ command, logger: { info: () => undefined } });
+    const updateConfig = vi.fn(
+      (config: { vite: { plugins: { configResolved: (c: { env: typeof env }) => void }[] } }) =>
+        config.vite.plugins.forEach((plugin) => plugin.configResolved({ env })),
+    );
+    crochet({ command, updateConfig, logger: { info: () => undefined } });
+    return updateConfig;
   };
 
-  it('arrête `astro dev` sur la base en ligne, laisse passer la construction', () => {
-    vi.stubEnv('PUBLIC_ADAPTATEUR', 'supabase');
-    vi.stubEnv('PUBLIC_SUPABASE_URL', EN_LIGNE);
+  it('refuse la cible distante dans l’environnement résolu par Vite, y compris dans un mode personnalisé', () => {
+    vi.stubEnv('PUBLIC_ADAPTATEUR', 'faux');
     vi.stubEnv('NTANOVA_DEV_EN_LIGNE', '');
-    expect(() => demarrer('dev')).toThrow(/astro dev refusé/);
-    expect(() => demarrer('build')).not.toThrow();
+    const env = { PUBLIC_ADAPTATEUR: 'supabase', PUBLIC_SUPABASE_URL: EN_LIGNE };
+    expect(() => demarrer('dev', env)).toThrow(/astro dev refusé/);
+    expect(demarrer('build', env)).not.toHaveBeenCalled();
   });
 
-  it('laisse démarrer `pnpm dev`, qui impose le faux serveur', () => {
-    vi.stubEnv('PUBLIC_ADAPTATEUR', 'faux');
-    vi.stubEnv('PUBLIC_SUPABASE_URL', EN_LIGNE);
-    expect(() => demarrer('dev')).not.toThrow();
+  it('laisse démarrer le faux serveur avec une ancienne adresse distante', () => {
+    expect(() =>
+      demarrer('dev', { PUBLIC_ADAPTATEUR: 'faux', PUBLIC_SUPABASE_URL: EN_LIGNE }),
+    ).not.toThrow();
   });
 });

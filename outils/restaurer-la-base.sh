@@ -6,20 +6,14 @@
 #
 # Variables (jamais écrites dans le dépôt) :
 #   RESTAURATION_DB_URL      la base CIBLE, en propriétaire (`postgres`).
-#   RESTAURATION_JETON       le jeton du marqueur posé sur cette cible (`outils/restauration/preparer-la-cible.sql`).
+#   RESTAURATION_JETON       le jeton du marqueur posé sur cette cible (outils/restauration/preparer-la-cible.sql).
 #   RESTAURATION_CLE_PRIVEE  le fichier de la clé privée `age` qui ouvre l'archive.
-# Facultatives : RESTAURATION_SUPABASE_URL et RESTAURATION_SUPABASE_SECRET_KEY (l'API de la cible, pour y replacer les
-# photos), PSQL (le psql à utiliser, version 17 de préférence).
+# Pour une archive contenant des photos : RESTAURATION_SUPABASE_URL et RESTAURATION_SUPABASE_SECRET_KEY
+# (l'API du même projet que la base). Facultative : PSQL (version 17 de préférence).
 #
-# Refus, avant toute écriture : la base de développement (127.0.0.1:54322) ; la base en ligne (essai et production) ; une
-# base sans le marqueur et le jeton donnés ; une archive que la clé n'ouvre pas, ou sans identités (la sauvegarde planifiée
-# n'en porte pas tant que l'export n'est pas activé : procédure manuelle de `supabase/schema.md`) ; une cible dont les
-# migrations diffèrent de celles de l'archive ; une cible déjà peuplée ou déjà remise en service. Seule exception : une
-# cible qui ne contient qu'une restauration EN COURS (pas encore remise en service), que la nouvelle remplace.
-#
-# En une transaction : `public` et `prive` remplacés, règles du stockage qui en dépendent refaites, comptes et liens de
-# connexion chargés (champs durables seulement), puis `outils/restauration/fermer-apres-restauration.sql`. En cas
-# d'erreur, la cible reste telle qu'elle était et le diagnostic ne cite que des codes, jamais une donnée de l'archive.
+# Une cible neuve par archive, avec ses propres clés de signature. La transaction contrôle la cible et son marqueur,
+# remplace les schémas métier, charge les identités et ferme les droits, la publication et les formulaires.
+# Les objets Storage sont replacés à part. La remise en service exige la fin de cette étape.
 set -euo pipefail
 
 archive="${1:?Usage : restaurer-la-base.sh <sauvegarde.tar.gz.age>}"
@@ -28,24 +22,16 @@ archive="${1:?Usage : restaurer-la-base.sh <sauvegarde.tar.gz.age>}"
 : "${RESTAURATION_CLE_PRIVEE:?Il manque RESTAURATION_CLE_PRIVEE}"
 psql_bin="${PSQL:-psql}"
 ici="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# Le projet en ligne, lu par essai et production : jamais une cible.
-PROJET_EN_LIGNE="rtwghmbupzuhptqywezr"
 debut="$(date +%s)"
 
 refus() { echo "Restauration refusée : $*" >&2; exit 1; }
 
-# 0. Ce que l'adresse suffit à refuser.
-[[ "$RESTAURATION_JETON" =~ ^[0-9a-f-]{36}$ ]] || refus "jeton illisible."
-for adresse in "$RESTAURATION_DB_URL" "${RESTAURATION_SUPABASE_URL:-}"; do
-  case "$adresse" in *"$PROJET_EN_LIGNE"*) refus "c'est la base en ligne, partagée par essai et production." ;; esac
-done
-hote_port="$(node -e 'const u = new URL(process.argv[1]); console.log(`${u.hostname}:${u.port || 5432}`)' "$RESTAURATION_DB_URL")"
-case "$hote_port" in
-  127.0.0.1:54322 | localhost:54322 | 127.0.0.1:54329 | localhost:54329) refus "c'est la base de développement." ;;
-esac
-case "${RESTAURATION_SUPABASE_URL:-}" in
-  http://127.0.0.1:54321* | http://localhost:54321*) refus "c'est l'API de développement." ;;
-esac
+# Valider la destination et le couple PostgreSQL / Storage avant tout appel. Ne pas laisser libpq
+# remplacer l'hôte contrôlé par une adresse venue de l'environnement.
+[[ "$RESTAURATION_JETON" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || refus "jeton illisible."
+projet_cible="$(node "$ici/restauration/verifier-adresses.mjs")"
+unset PGSERVICE PGSERVICEFILE PGHOST PGHOSTADDR PGPORT PGOPTIONS
+if [ "$projet_cible" != "ntanova-recette-cible" ]; then export PGSSLMODE=require; fi
 
 # 1. Ouvrir l'archive, dans un dossier temporaire effacé à la sortie. Une autre clé que la bonne : rien n'est touché.
 travail="$(mktemp -d)"
@@ -62,42 +48,24 @@ empreinte="$(shasum -a 256 "$archive" | cut -d' ' -f1)"
 instantane="$(tr -d '\n' <"$travail/instantane.txt")"
 [[ "$instantane" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$ ]] || refus "heure d'instantané illisible."
 
-# Les colonnes des comptes : les champs durables, rien d'autre (aucun jeton, aucune date d'envoi).
-durables_users=" instance_id id aud role email encrypted_password email_confirmed_at invited_at last_sign_in_at raw_app_meta_data raw_user_meta_data is_super_admin created_at updated_at phone phone_confirmed_at banned_until is_sso_user deleted_at is_anonymous "
-durables_identities=" id provider_id user_id identity_data provider last_sign_in_at created_at updated_at "
+# Vérifier l'ordre et l'exhaustivité des champs durables. Le COPY reçoit la même liste.
+durables_users="instance_id,id,aud,role,email,encrypted_password,email_confirmed_at,invited_at,last_sign_in_at,raw_app_meta_data,raw_user_meta_data,is_super_admin,created_at,updated_at,phone,phone_confirmed_at,banned_until,is_sso_user,deleted_at,is_anonymous"
+durables_identities="id,provider_id,user_id,identity_data,provider,last_sign_in_at,created_at,updated_at"
 colonnes() { head -1 "$1" | tr -d '\r'; }
-for c in $(colonnes "$travail/identites/users.csv" | tr ',' ' '); do
-  [[ "$durables_users" == *" $c "* ]] || refus "colonne de compte inattendue dans l'archive ($c)."
-done
-for c in $(colonnes "$travail/identites/identities.csv" | tr ',' ' '); do
-  [[ "$durables_identities" == *" $c "* ]] || refus "colonne de lien inattendue dans l'archive ($c)."
-done
+[ "$(colonnes "$travail/identites/users.csv")" = "$durables_users" ] || refus "colonnes de compte inattendues."
+[ "$(colonnes "$travail/identites/identities.csv")" = "$durables_identities" ] || refus "colonnes de lien inattendues."
 
-# 2. La cible : marquée avec CE jeton, au même schéma, neuve ou en reprise non remise en service.
-cible() { "$psql_bin" "$RESTAURATION_DB_URL" -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse "$@"; }
-marqueur="$(cible -At -c "select count(*) filter (where jeton = '$RESTAURATION_JETON') || ' ' || count(*) from cible.identite" 2>/dev/null || true)"
-[ "$marqueur" = "1 1" ] || refus "la base ne porte pas le marqueur de cible attendu (preparer-la-cible.sql, avec ce jeton)."
-cible -At -c "select version from supabase_migrations.schema_migrations order by version" >"$travail/migrations-cible.txt"
-if ! diff -q "$travail/migrations.txt" "$travail/migrations-cible.txt" >/dev/null; then
-  refus "les migrations de la cible diffèrent de celles de l'archive ; appliquer d'abord sur la cible exactement celles de migrations.txt."
+attendues="$(grep -c . "$travail/photos.txt" || true)"
+if [ "$attendues" -gt 0 ]; then
+  [ -n "${RESTAURATION_SUPABASE_URL:-}" ] && [ -n "${RESTAURATION_SUPABASE_SECRET_KEY:-}" ] \
+    || refus "l'archive contient des photos : donner l'API et la clé secrète de la cible."
 fi
-etat="$(cible -At -F ' ' -c "
-  select
-    coalesce((select statut from reprise.restaurations order by restauree_le desc limit 1), 'aucune'),
-    (select count(*) from auth.users) + (select count(*) from public.relais) + (select count(*) from prive.admins)
-      + (select count(*) from public.campuses) + (select count(*) from public.field_submissions)
-      + (select count(*) from storage.objects) + (select count(*) from prive.public_request_secrets)" 2>/dev/null \
-  || cible -At -F ' ' -c "
-  select 'aucune',
-    (select count(*) from auth.users) + (select count(*) from public.relais) + (select count(*) from prive.admins)
-      + (select count(*) from public.campuses) + (select count(*) from public.field_submissions)
-      + (select count(*) from storage.objects) + (select count(*) from prive.public_request_secrets)")"
-read -r reprise lignes <<<"$etat"
-case "$reprise" in
-  en_service) refus "cette cible a déjà été remise en service." ;;
-  en_cours) echo "La cible contient une restauration en cours, non remise en service : elle est remplacée." ;;
-  *) [ "$lignes" = "0" ] || refus "la cible est déjà peuplée ($lignes lignes de comptes, relais, sites, fichiers ou réglages d'envoi)." ;;
-esac
+while IFS= read -r chemin; do
+  [[ "$chemin" =~ ^[A-Za-z0-9._/-]+$ && "$chemin" != /* && "/$chemin/" != *"/../"* && "/$chemin/" != *"/./"* ]] \
+    && [ -f "$travail/photos/$chemin" ] || refus "un chemin ou fichier photo de l'archive est invalide."
+done <"$travail/photos.txt"
+
+cible() { LC_ALL=C "$psql_bin" "$RESTAURATION_DB_URL" -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=sqlstate "$@"; }
 
 # Les droits par défaut du rôle de la plateforme (`supabase_admin`) : `postgres` ne peut pas les poser, ni en ligne ni dans
 # la pile locale ; ils ne touchent que les objets que la plateforme créerait elle-même dans ces schémas.
@@ -111,7 +79,13 @@ grep -v '^ALTER DEFAULT PRIVILEGES FOR ROLE "supabase_admin"' "$travail/base.sql
   echo '\set SHOW_CONTEXT never'
   echo "select set_config('reprise.archive', '$(basename "$archive" | tr -cd 'A-Za-z0-9._-')', false),"
   echo "       set_config('reprise.empreinte', '$empreinte', false),"
-  echo "       set_config('reprise.instantane', '$instantane', false);"
+  echo "       set_config('reprise.instantane', '$instantane', false),"
+  echo "       set_config('reprise.photos_attendues', '$attendues', false),"
+  echo "       set_config('reprise.cible', '$projet_cible', false),"
+  echo "       set_config('reprise.jeton', '$RESTAURATION_JETON', false);"
+  echo "create temp table migrations_attendues (version text not null) on commit drop;"
+  echo "\\copy pg_temp.migrations_attendues from '$travail/migrations.txt'"
+  echo "\\i $ici/restauration/verifier-etat-cible.sql"
   cat <<'SQL'
 set search_path = '';
 create temp table regles_du_stockage on commit drop as
@@ -129,16 +103,20 @@ set search_path = '';
 do $$ declare r record; begin
   for r in select ddl from pg_temp.regles_du_stockage loop execute r.ddl; end loop;
 end $$;
--- Les comptes de la restauration précédente (en cours) laissent la place à ceux de l'archive.
-delete from auth.identities;
-delete from auth.users;
 -- Le déclencheur d'inscription ne joue pas : les relais sont dans le dump, tels qu'ils étaient.
 set session_replication_role = replica;
 SQL
-  echo "\\copy auth.users ($(colonnes "$travail/identites/users.csv")) from '$travail/identites/users.csv' with (format csv, header)"
-  echo "\\copy auth.identities ($(colonnes "$travail/identites/identities.csv")) from '$travail/identites/identities.csv' with (format csv, header)"
+  echo "\\copy auth.users ($durables_users) from '$travail/identites/users.csv' with (format csv, header)"
+  echo "\\copy auth.identities ($durables_identities) from '$travail/identites/identities.csv' with (format csv, header)"
   cat <<'SQL'
 set session_replication_role = origin;
+do $$
+begin
+  if exists (select 1 from auth.identities i left join auth.users u on u.id = i.user_id where u.id is null) then
+    raise exception 'Lien Auth orphelin.' using errcode = 'P2485';
+  end if;
+end
+$$;
 -- Les jetons temporaires ne sont pas sauvegardés : vides, comme pour un compte qui n'attend rien.
 update auth.users set confirmation_token = coalesce(confirmation_token, ''), recovery_token = coalesce(recovery_token, ''),
   email_change_token_new = coalesce(email_change_token_new, ''), email_change = coalesce(email_change, '');
@@ -146,34 +124,55 @@ SQL
   echo "\\i $ici/restauration/fermer-apres-restauration.sql"
 } >"$travail/restaurer.sql"
 if ! cible --single-transaction -f "$travail/restaurer.sql" >/dev/null 2>"$travail/journal.txt"; then
-  echo "Restauration annulée, la cible est inchangée. Diagnostic (codes seulement) :" >&2
-  grep -E 'ERROR|ERREUR|FATAL' "$travail/journal.txt" | sed -E 's#^psql:[^:]*:([0-9]+):#ligne \1 :#' >&2 || true
+  codes="$(sed -nE 's#^psql:[^:]+:([0-9]+): (ERROR|FATAL):  *([A-Z0-9]{5})[[:space:]]*$#ligne \1 : \2: \3#p' "$travail/journal.txt")"
+  case "$codes" in
+    *P2481) refus "la base ne porte pas le marqueur de cible attendu." ;;
+    *P2482) refus "les migrations de la cible diffèrent de celles de l'archive." ;;
+    *P2483) refus "la cible est déjà peuplée." ;;
+    *P2484) refus "une archive a déjà été importée dans cette cible ; préparer un projet neuf, jamais une cible en cours ou remise en service." ;;
+    *P2485) refus "une identité restaurée n'a pas de compte." ;;
+  esac
+  echo "Import SQL arrêté. Diagnostic : ${codes:-aucun code SQLSTATE disponible.}" >&2
   exit 1
 fi
 echo "$plateforme lignes de droits par défaut de supabase_admin écartées (réservées à la plateforme)."
 
-# 4. Les photos, au même chemin, dans le seau `releves` de la cible ; celles qui n'y ont plus leur place en partent.
-attendues="$(grep -c . "$travail/photos.txt" || true)"
-if [ -n "${RESTAURATION_SUPABASE_URL:-}" ] && [ -n "${RESTAURATION_SUPABASE_SECRET_KEY:-}" ]; then
+# 4. Les photos. La cible était vide et n'a pas d'objets à effacer.
+if [ "$attendues" -gt 0 ]; then
   entetes=(-H "apikey: $RESTAURATION_SUPABASE_SECRET_KEY")
   case "$RESTAURATION_SUPABASE_SECRET_KEY" in eyJ*) entetes+=(-H "Authorization: Bearer $RESTAURATION_SUPABASE_SECRET_KEY") ;; esac
-  replacees=0
   while IFS= read -r chemin; do
-    [ -n "$chemin" ] || continue
-    case "$chemin" in *.jpg) type="image/jpeg" ;; *) type="image/webp" ;; esac
-    curl -fsS -o /dev/null --retry 3 --retry-delay 2 "${entetes[@]}" -H "Content-Type: $type" -H "x-upsert: true" \
+    case "$chemin" in *.jpg | *.jpeg) type="image/jpeg" ;; *) type="image/webp" ;; esac
+    curl -fs -o /dev/null --retry 3 --retry-delay 2 "${entetes[@]}" -H "Content-Type: $type" \
       --data-binary @"$travail/photos/$chemin" "${RESTAURATION_SUPABASE_URL%/}/storage/v1/object/releves/$chemin" \
-      || refus "une photo n'a pas pu être replacée (la base, elle, est restaurée)."
-    replacees=$((replacees + 1))
+      || refus "une photo n'a pas pu être replacée ; l'import SQL a réussi, mais la cible reste hors service."
   done <"$travail/photos.txt"
-  cible -At -c "select name from storage.objects where bucket_id = 'releves' order by name" | while IFS= read -r chemin; do
-    grep -qxF "$chemin" "$travail/photos.txt" \
-      || curl -fsS -o /dev/null -X DELETE "${entetes[@]}" "${RESTAURATION_SUPABASE_URL%/}/storage/v1/object/releves/$chemin"
-  done
-  photos="$replacees photo(s) replacée(s) sur $attendues"
-else
-  photos="photos NON replacées ($attendues dans l'archive) : donner RESTAURATION_SUPABASE_URL et RESTAURATION_SUPABASE_SECRET_KEY"
+  {
+    echo 'select pg_advisory_xact_lock(248, 1);'
+    echo 'create temp table photos_attendues (name text primary key) on commit drop;'
+    echo "\\copy pg_temp.photos_attendues from '$travail/photos.txt'"
+    cat <<'SQL'
+do $$
+begin
+  if (select array_agg(name order by name) from storage.objects where bucket_id = 'releves')
+      is distinct from (select array_agg(name order by name) from pg_temp.photos_attendues) then
+    raise exception 'Inventaire Storage différent.';
+  end if;
+  update reprise.restaurations set photos_pretes = true
+  where statut = 'en_cours' and empreinte = current_setting('reprise.empreinte');
+  if not found then
+    raise exception 'Restauration en cours introuvable.';
+  end if;
+end
+$$;
+SQL
+  } >"$travail/verifier-photos.sql"
+  if ! cible --single-transaction -c "select set_config('reprise.empreinte', '$empreinte', false)" \
+    -f "$travail/verifier-photos.sql" >/dev/null 2>&1; then
+    refus "l'inventaire des photos n'a pas pu être confirmé ; la cible reste hors service."
+  fi
 fi
+photos="$attendues photo(s) replacée(s) et vérifiée(s)"
 
 # 5. Ce qui est revenu, et ce qui attend.
 fin="$(date +%s)"
