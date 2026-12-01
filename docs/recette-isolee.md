@@ -133,3 +133,5 @@ Google n’y est pas joué : son script est remplacé par un bouton d’essai et
 - **Le retour arrière SQL** : refusé tant que l’historique n’est pas gardé et dit ; appliqué, il laisse horaires, langues et ancienne paire ; `set_campus_profile` d’avant sert l’administration ; la migration se rejoue.
 
 Le faux serveur rejoue l’écran à chaque CI (`tests/parcours/mon-ecole.spec.ts`, « Ma page ») : double appui, réponse perdue rejouée, fiche changée, entrées suspendues, plusieurs sites, accès retiré pendant la saisie. La relecture NTanova, la révision constatée à l’adresse publique et l’échec de construction relèvent de la deuxième PR du lot.
+
+L’exercice de restauration recrée également une cible contenant le réglage de vitrine livré par la migration. Après import, une proposition envoyée et une proposition déjà acceptée sans publication reviennent en vérification. La remise en service du catalogue et le traitement des propositions restent deux gestes distincts.

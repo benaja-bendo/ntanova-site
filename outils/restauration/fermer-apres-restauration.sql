@@ -109,6 +109,17 @@ begin
 end;
 $$;
 
+-- Une restauration ne rend pas caduques des décisions prises après la sauvegarde. Toute proposition dont la
+-- publication reste à faire repasse par NTanova, comme lors d'un changement de périmètre.
+do $$
+begin
+  if to_regclass('prive.page_proposals') is not null then
+    update prive.page_proposals set status = 'a_reverifier', status_reason = 'restauration'
+    where status in ('envoyee', 'precision_demandee', 'acceptee');
+  end if;
+end;
+$$;
+
 -- Le public : plus aucune fiche publiée tant qu'elle n'a pas été comparée.
 with sorties as (
   update public.campuses set publication = 'prete' where publication = 'publiee' returning id

@@ -307,6 +307,28 @@ try {
     'Source : Mona et Yann acceptent leur invitation par l’API ; Iris et Léo attendent',
   );
 
+  // Un état accepté est préparé par la recette : l'écran de relecture viendra dans la PR suivante.
+  const propositions = [randomUUID(), randomUUID()];
+  for (const [i, id] of propositions.entries()) {
+    const r = await appel(S, '/rest/v1/rpc/submit_page_proposal', {
+      methode: 'POST',
+      jeton: avant.mona.acces,
+      corps: {
+        p_id: id,
+        p_campus: CAMPUS,
+        p_rubric: 'horaires',
+        p_base: { shifts: [], source: null, declared_on: null },
+        p_proposed: { shifts: [i === 0 ? 'soir' : 'matin'] },
+      },
+    });
+    if (r.statut !== 200 || r.json?.[0]?.status !== 'envoyee') {
+      throw new Error(`Proposition de recette non envoyée (HTTP ${r.statut}, ${r.json?.code})`);
+    }
+    if (i === 0) {
+      sql('source', `update prive.page_proposals set status = 'acceptee' where id = '${id}'`);
+    }
+  }
+
   // L'exigence aal2, active avant toute sauvegarde : deux facteurs chacun, puis la maintenance SQL.
   for (const p of [ada, xavier]) {
     const s1 = await enroler(S, (await connexion(S, p)).json, 'Téléphone');
@@ -655,6 +677,13 @@ try {
     ) === 'restauration 2',
     'A : les invitations en attente dans la copie (Iris, Léo) sont annulées',
   );
+  constat(
+    sql(
+      'cible',
+      "select count(*) from prive.page_proposals where status = 'a_reverifier' and status_reason = 'restauration'",
+    ) === '2',
+    'A : une proposition envoyée et une acceptée sans publication reviennent en vérification',
+  );
   const irisSurA = await accepter(C, pendant.iris, liens.iris);
   const monaSurA = await appel(C, '/rest/v1/rpc/my_school_memberships', {
     methode: 'POST',
@@ -950,6 +979,7 @@ try {
     // de Léo annulée et la réouverture.
     'public.school_memberships': comptesB['public.school_memberships'] + 1,
     'prive.journal_mandats': comptesB['prive.journal_mandats'] + 4,
+    'prive.journal_propositions': comptesB['prive.journal_propositions'] + 2,
   };
   const ecarts = Object.keys({ ...attendus, ...comptesC }).filter(
     (t) => attendus[t] !== comptesC[t],
