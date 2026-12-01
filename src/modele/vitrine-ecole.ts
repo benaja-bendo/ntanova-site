@@ -155,7 +155,7 @@ export function erreurHoraires(page: PageHoraires, choix: readonly Horaire[]): s
   if (choix.length === 0) return 'Choisissez au moins un horaire.';
   const memes =
     choix.length === page.horaires.length && choix.every((h) => page.horaires.includes(h));
-  if (memes) return 'Rien ne change : ce sont les horaires que les familles voient déjà.';
+  if (memes) return 'Rien ne change : ces horaires sont déjà enregistrés dans le catalogue.';
   return null;
 }
 

@@ -258,9 +258,12 @@ function Horaires({
           Horaires
         </h3>
         <p>
-          Les familles voient aujourd’hui :{' '}
-          <b data-horaires-publics>{page.horaires.length ? liste(page.horaires) : 'rien'}</b>
-          {page.horaires.length === 0 && ' (pas encore sur votre page)'}.
+          Dans le catalogue : <b>{liste(page.horaires)}</b>.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          {page.publie
+            ? 'La page publique affiche la version de la dernière mise en ligne.'
+            : 'La publication de cette fiche n’est pas validée dans le catalogue.'}
         </p>
         {page.source && page.ditLe && (
           <p className="text-sm text-muted-foreground">

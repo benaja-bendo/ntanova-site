@@ -498,7 +498,7 @@ begin
     raise exception 'La page a changé depuis votre lecture : relisez-la avant d''envoyer.' using errcode = 'PT409';
   end if;
   if v_propose -> 'shifts' = v_base -> 'shifts' then
-    raise exception 'Rien ne change : ce sont les horaires que les familles voient déjà.' using errcode = '22023';
+    raise exception 'Rien ne change : ces horaires sont déjà enregistrés dans le catalogue.' using errcode = '22023';
   end if;
 
   begin

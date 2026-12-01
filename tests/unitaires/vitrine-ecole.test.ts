@@ -32,7 +32,7 @@ describe('la correction des horaires', () => {
     expect(basculerHoraire(['matin', 'soir'], 'matin')).toEqual(['soir']);
   });
 
-  it('ne laisse partir ni une liste vide ni ce que les familles voient déjà', () => {
+  it('ne laisse partir ni une liste vide ni des horaires identiques à ceux du catalogue', () => {
     expect(erreurHoraires(PAGE, [])).toBe('Choisissez au moins un horaire.');
     expect(erreurHoraires(PAGE, ['matin'])).toMatch(/Rien ne change/);
     expect(erreurHoraires(PAGE, ['matin', 'apres_midi'])).toBeNull();
