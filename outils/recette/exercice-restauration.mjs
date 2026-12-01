@@ -781,6 +781,21 @@ try {
     'Iris, avec l’adresse de Mona',
   );
   refuse(rouvrir(mona, 'mandat'), 'un mandat, sans dire lequel');
+  const adresseConfirmeeLe = sql(
+    'cible',
+    `select email_confirmed_at from auth.users where id = '${mona.id}'`,
+  );
+  sql('cible', `update auth.users set email_confirmed_at = null where id = '${mona.id}'`);
+  constat(
+    rouvrir(mona, 'mandat', { mandat: mandats.mona }).includes(
+      'adresse de connexion n’est pas confirmée',
+    ),
+    'Refusé : mandat candidat, mais adresse de connexion non confirmée chez Auth',
+  );
+  sql(
+    'cible',
+    `update auth.users set email_confirmed_at = '${adresseConfirmeeLe}' where id = '${mona.id}'`,
+  );
   constat(
     rouvrir(mona, 'mandat', { mandat: mandats.mona }) === 'rouvert',
     'Rouvert sur preuve : le mandat de Mona',

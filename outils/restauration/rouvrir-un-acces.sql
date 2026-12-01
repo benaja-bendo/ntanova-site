@@ -83,6 +83,9 @@ begin
   if v_adresse = '' or lower(v_utilisateur.email) is distinct from v_adresse then
     raise exception 'L''adresse confirmée ne correspond pas à ce compte : identité non vérifiée.' using errcode = '42501';
   end if;
+  if v_droit = 'mandat' and v_utilisateur.email_confirmed_at is null then
+    raise exception 'L’adresse de connexion n’est pas confirmée par le serveur d’identité.' using errcode = '42501';
+  end if;
   -- Le lien Google : celui que la base a noté pour ce compte doit être un lien de connexion du compte, et aucun autre
   -- lien Google ne doit s'y être substitué.
   select r.google_sub into v_sub from public.relais r where r.id = v_compte;
