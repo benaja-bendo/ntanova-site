@@ -716,10 +716,11 @@ export function FicheEcole({
             )}
           </ul>
         </section>
-        {/* Téléphone (planche) : l'aperçu et « ⋯ » dans la barre verte, en icônes claires. */}
+        {/* Téléphone (planche) : l'aperçu, le kit du rendez-vous (ticket 252) et « ⋯ » dans la barre verte, en icônes claires ;
+            leur texte reste leur nom pour un lecteur d'écran. */}
         {barreHaut &&
           createPortal(
-            <span className="flex items-center gap-1 lg:hidden [&>a]:size-10 [&>a]:border-0 [&>a]:bg-transparent [&>a]:p-0 [&>a]:text-[0px] [&>a]:text-creme [&>details>summary]:text-creme! [&>details>summary]:bg-transparent! [&>details>summary]:border-0!">
+            <span className="flex items-center gap-1 lg:hidden [&>a]:size-10 [&>a]:border-0 [&>a]:bg-transparent [&>a]:p-0 [&>a]:text-[0px] [&>a]:text-creme [&>button]:size-10 [&>button]:border-0 [&>button]:bg-transparent [&>button]:p-0 [&>button]:text-[0px] [&>button]:text-creme [&>details>summary]:text-creme! [&>details>summary]:bg-transparent! [&>details>summary]:border-0!">
               {gestes}
             </span>,
             barreHaut,

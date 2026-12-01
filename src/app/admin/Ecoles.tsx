@@ -8,6 +8,7 @@ import { ActionsSecondaires, BadgePublication, Bouton } from '@/ui/v2/admin';
 import { PhotoPublique } from './PhotoPublique';
 import { ImagesEcole } from './ImagesEcole';
 import { ManquesEcole } from './ManquesEcole';
+import { KitRendezVous } from './KitRendezVous';
 import { NouvellesEcole } from './NouvellesEcole';
 import { AdmissionEcole } from './AdmissionEcole';
 import { FormationsSuperieur } from './FormationsSuperieur';
@@ -69,6 +70,7 @@ import {
   IconeChercher,
   IconeFermer,
   IconeOeil,
+  IconeProspectus,
   IconeRetour,
 } from '@/ui/shadcn/icones';
 
@@ -170,6 +172,7 @@ function LigneEcole({
     | 'admission'
     | 'formations'
     | 'inscriptions'
+    | 'kit'
     | null
   >(null);
   const [motif, setMotif] = useState<Valeur<'motif_retrait'>>('demande_ecole');
@@ -278,6 +281,14 @@ function LigneEcole({
           admin={admin}
           relais={relais}
           surChangement={signaler}
+        />
+      )}
+      {mode === 'kit' && e.numeroPublic && (
+        <KitRendezVous
+          nom={e.nom}
+          numero={e.numeroPublic}
+          confirmeeLe={e.verifieeLe}
+          telephone={e.contactPublic?.numero ?? null}
         />
       )}
       {mode === 'nouvelles' && (
@@ -883,6 +894,7 @@ function LigneEcole({
       corbeille: 'Mettre à la corbeille',
       supprimer: 'Supprimer définitivement',
       rattacher: 'C’est un site de…',
+      kit: 'Kit du rendez-vous',
     };
     const lienPublic = etat === 'publiee' && e.numeroPublic ? `/ecoles/${e.numeroPublic}/` : null;
     const gestes = (
@@ -897,6 +909,16 @@ function LigneEcole({
             <IconeOeil className="size-[18px]" aria-hidden />
             Aperçu
           </a>
+        )}
+        {lienPublic && (
+          <button
+            type="button"
+            className={v2.boutonSecondairePetit}
+            onClick={(ev) => ouvrir('kit', ev.currentTarget)}
+          >
+            <IconeProspectus className="size-[18px]" aria-hidden />
+            Kit du rendez-vous
+          </button>
         )}
         {etat !== 'corbeille' && (
           <ActionsSecondaires nom={e.nom}>

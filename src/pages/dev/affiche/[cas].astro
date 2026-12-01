@@ -1,0 +1,25 @@
+---
+// L'affiche A4 poussée à bout (kit du rendez-vous, ticket 252 ; skill « break-ui ») : les cas de `/dev/fiche/`, nom très long
+// compris. Réservé au développement : en production, getStaticPaths ne renvoie rien et ces pages n'existent pas.
+import AfficheEcole from '../../../ui/AfficheEcole.astro';
+import { obtenirSite } from '../../../infra/index';
+import { ligneDeLieu } from '../../../modele/geo-divisions';
+import { CAS, casDeLaFiche, type CasFiche } from '../_fiche-cas';
+
+export function getStaticPaths() {
+  return import.meta.env.DEV ? CAS.map((cas) => ({ params: { cas } })) : [];
+}
+
+const cas = Astro.params.cas as CasFiche;
+const site = await obtenirSite();
+const base =
+  site.ecoles.find((x) => x.numero === '723564') ??
+  site.ecoles.find((x) => x.niveaux.includes('superieur')) ??
+  site.ecoles[0];
+if (!base) throw new Error('Aucune école publiée à pousser à bout.');
+const e = casDeLaFiche(base)[cas];
+const zone = site.arbre.parId.get(e.divisionId);
+const lieu = zone ? ligneDeLieu(e.quartier, zone.noms) || (zone.noms[0] ?? '') : '';
+---
+
+<AfficheEcole e={e} lieu={lieu} />
