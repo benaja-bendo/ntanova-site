@@ -29,6 +29,7 @@ export function BoutonGoogle({
   surConnexion,
   surErreur = () => {},
   horsLigne = 'La connexion demande du réseau.',
+  adresseChrome,
 }: {
   session: PortSession;
   /** Le faux serveur des parcours : un simple bouton, sans Google. */
@@ -36,6 +37,11 @@ export function BoutonGoogle({
   surConnexion: () => void;
   surErreur?: (code: string, erreur: unknown) => void;
   horsLigne?: string;
+  /**
+   * L'adresse à rouvrir dans Chrome depuis un navigateur intégré, si ce n'est pas celle de la page : l'espace école retire
+   * le lien d'invitation de l'adresse dès son arrivée et le remet ici, pour que la personne le retrouve dans Chrome.
+   */
+  adresseChrome?: string | undefined;
 }) {
   const enLigne = useEnLigne();
   const zone = useRef<HTMLDivElement>(null);
@@ -45,12 +51,19 @@ export function BoutonGoogle({
   const erreurConfiguration =
     !faux && !PUBLIC_GOOGLE_CLIENT_ID ? 'PUBLIC_GOOGLE_CLIENT_ID manque.' : null;
 
+  // Le bouton de Google est dessiné une fois et garde le rappel de ce moment-là : il appelle toujours le dernier
+  // `surConnexion` (l'espace école le change quand un lien d'invitation arrive après l'affichage du bouton).
+  const rappel = useRef(surConnexion);
+  useEffect(() => {
+    rappel.current = surConnexion;
+  }, [surConnexion]);
+
   const connecter = async (jeton: string, nonce: string) => {
     setAttente(true);
     setErreur(null);
     try {
       await session.connecterAvecGoogle(jeton, nonce);
-      surConnexion();
+      rappel.current();
     } catch (e) {
       surErreur('connexion_refusee', e);
       setErreur('La connexion a échoué. Vérifiez le réseau, puis réessayez.');
@@ -75,7 +88,7 @@ export function BoutonGoogle({
   if (integre) {
     return (
       <div className="flex flex-col gap-4">
-        <a className={buttonVariants({ size: 'xl' })} href={lienChrome()}>
+        <a className={buttonVariants({ size: 'xl' })} href={lienChrome(adresseChrome)}>
           Ouvrir dans Chrome
         </a>
         <p className="m-0 text-center text-sm text-muted-foreground">

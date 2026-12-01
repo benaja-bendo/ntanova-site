@@ -9,8 +9,8 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
 const dist = 'dist';
 const budgetPage = 200 * 1024;
-// Les applications (/relais/, /admin/) auront leur propre budget, avec du JavaScript.
-const avecJavaScript = /^(relais|admin)\//;
+// Les applications (/relais/, /admin/, /mon-ecole/) ont leur propre budget, avec du JavaScript.
+const avecJavaScript = /^(relais|admin|mon-ecole)\//;
 // La page publique qui filtre dans le navigateur, « Écoles » (`/ecoles/` seule : ses lieux et ses fiches n'en ont pas) : un
 // petit script, et rien d'autre.
 const petitJavaScript = /^ecoles\/index\.html$/;

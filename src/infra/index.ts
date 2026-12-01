@@ -9,6 +9,7 @@ import {
   PUBLIC_SUPABASE_URL,
 } from 'astro:env/client';
 import { construireArbre, type ArbrePublic } from '../modele/geo-divisions';
+import type { PortEspaceEcole } from '../modele/espace-ecole';
 import type {
   DivisionPublique,
   DomainePublic,
@@ -57,6 +58,16 @@ export function obtenirAdaptateurs(): Promise<Adaptateurs> {
           double: d.creerPortDoubleVerification(c.supabase),
         }));
   return adaptateurs;
+}
+
+/**
+ * Lot 1 SaaS (ticket 254) : l'espace école, à part des autres adaptateurs. Sa session ne vit qu'en mémoire, dans l'onglet ;
+ * la page `/mon-ecole/` n'emporte ni le relais ni l'administration.
+ */
+export function obtenirEspaceEcole(): Promise<PortEspaceEcole> {
+  return PUBLIC_ADAPTATEUR === 'faux'
+    ? import('./faux/espace-ecole').then((m) => m.creerEspaceEcoleFaux())
+    : import('./supabase/espace-ecole').then((m) => m.creerEspaceEcole());
 }
 
 /**

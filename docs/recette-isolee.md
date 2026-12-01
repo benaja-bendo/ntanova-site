@@ -16,6 +16,7 @@ Essai (`essai.ntanova.com`) et production lisent **la même base**. Une écritur
 | `node outils/recette/exercice-mfa.mjs` | pile éphémère `ntanova-recette-source`, puis le site construit contre elle, servi par Wrangler (port 4471), dans Chromium | comptes `@recette.invalid`, facteurs TOTP fictifs, un message `[Exemple]` | mêmes verrou et gardes ; dossier de construction temporaire |
 | `node outils/recette/exercice-comptes.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant le lot 1, puis migrée ; effacée à la fin | comptes `@recette.invalid`, relevés `[Exemple]` | mêmes verrou et gardes |
 | `node outils/recette/exercice-mandats.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant les mandats, puis migrée ; effacée à la fin | comptes `@recette.invalid`, établissements `[Exemple]` | mêmes verrou et gardes |
+| `node outils/recette/exercice-session-ecole.mjs` | pile éphémère `ntanova-recette-source`, puis le site construit contre elle, servi par Wrangler (port 4472), dans Chromium | comptes `@recette.invalid`, établissements `[Exemple]`, une fiche relais en brouillon | mêmes verrou et gardes ; dossier de construction temporaire |
 | `outils/restaurer-la-base.sh` | une base marquée par `preparer-la-cible.sql`, nommée par son jeton | remplace `public` et `prive` | refuse développement, base en ligne, base non marquée, peuplée ou déjà restaurée |
 | `pnpm test:en-ligne` | `ntanova.com`, `essai.ntanova.com` | **lecture seule** | aucune écriture dans ces contrôles |
 
@@ -106,3 +107,15 @@ La connexion Google n’y est pas exercée : l’identifiant Google lu chez Auth
 - **Le retour arrière SQL** : refusé tant que l’historique n’est pas gardé hors de la base et dit ; appliqué, il laisse sites et établissements tels quels ; la migration se rejoue.
 
 La restauration est rejouée pour les mandats par `exercice-restauration.mjs` : chaque mandat de la copie est retiré, l’actif devient candidat, les invitations en attente sont annulées ; un mandat retiré après la sauvegarde ne revient pas ; un mandat prouvé se rouvre en un mandat neuf (`rouvrir-un-acces.sql`, `-v droit=mandat -v mandat=<id>`) ; un ancien lien d’invitation ne rouvre rien. Les gestes simultanés dans la base : `supabase/tests/lot_1_mandats_concurrence.test.sql` (vraies connexions, données retirées à la fin).
+
+## La session école (lot 1 SaaS, ticket 254)
+
+`node outils/recette/exercice-session-ecole.mjs` se lance à la main, jamais en CI. Sur une pile éphémère neuve, il pose deux établissements fictifs (les Palmiers, un site ; les Manguiers, deux sites), une administratrice, une directrice, un secrétaire et un relais actif ; l’administratrice invite par l’API. Il construit le site contre la pile, le sert par Wrangler et prouve dans Chromium, sur `/mon-ecole/` :
+
+- **Les en-têtes** : `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `noindex`, la CSP qui nomme la base.
+- **Le jeton d’invitation** : retiré de l’adresse dès l’arrivée ; dans aucune adresse ni aucun référent de requête, seulement dans le corps de `accept_school_invitation` ; ni lui, ni la session de l’école, ni l’adresse de la personne dans un stockage du navigateur (IndexedDB, `localStorage`, `sessionStorage`).
+- **L’invitation** : un lien transféré refusé, toujours en attente pour la bonne personne ; « Changer de compte » puis l’acceptation ; ce que l’accès permet, relu par la base ; un nouveau lien ouvert dans l’onglet déjà connecté.
+- **La session ouverte** : suspendre, rétablir, retirer par l’API ; l’écran le voit au retour et avant un geste, avec le même jeton.
+- **Le téléphone partagé** : un relais connecté avec une fiche en brouillon ; la directrice puis le secrétaire sur le même navigateur, chacun ses accès ; après « Se déconnecter », la session est close chez Supabase Auth (renouvellement refusé) ; un autre onglet ne reprend pas la session et se ferme avec une déconnexion ; le retour arrière demande une nouvelle connexion ; la coupure de réseau bloque les gestes ; la session et la fiche du relais restent identiques.
+
+Google n’y est pas joué : son script est remplacé par un bouton d’essai et la réponse de Supabase Auth à `grant_type=id_token` par celle, réelle, d’une connexion par mot de passe de l’identité d’essai. Le client, ses jetons, PostgREST et la base sont les vrais. La connexion Google de bout en bout et le vrai téléphone restent à vérifier sur essai ; D5 (le mode de connexion) reste ouvert. Le faux serveur rejoue les mêmes parcours à chaque CI (`tests/parcours/mon-ecole.spec.ts`), avec en plus l’expiration de la session.

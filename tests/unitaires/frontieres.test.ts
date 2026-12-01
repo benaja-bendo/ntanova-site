@@ -60,4 +60,13 @@ describe('frontières entre dossiers', { timeout: 30_000 }, () => {
     expect(await interdit('src/app/relais/Envoi.tsx', '../admin/Liste')).toBe(true);
     expect(await interdit('src/app/admin/Liste.tsx', '../relais/Envoi')).toBe(true);
   });
+
+  it("l'espace école ne croise ni le relais (ses fiches) ni l'administration, et inversement", async () => {
+    expect(await interdit('src/app/ecole/App.tsx', '../relais/base-locale')).toBe(true);
+    expect(await interdit('src/app/ecole/App.tsx', '../admin/Ecoles')).toBe(true);
+    expect(await interdit('src/app/ecole/App.tsx', '../../infra/supabase/client')).toBe(true);
+    expect(await interdit('src/app/ecole/App.tsx', '../../infra/index')).toBe(false);
+    expect(await interdit('src/app/relais/App.tsx', '../ecole/App')).toBe(true);
+    expect(await interdit('src/app/admin/App.tsx', '../ecole/App')).toBe(true);
+  });
 });

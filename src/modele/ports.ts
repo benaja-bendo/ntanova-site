@@ -13,6 +13,7 @@ import type { Valeur } from './listes';
 import type { MultiPolygone, Point } from './geo';
 import type { LigneJournal } from './sante';
 import type { PortMessages } from './messages-recus';
+import type { PortMandatsAdmin } from './espace-ecole';
 
 /** La réponse à un envoi : un second envoi du même identifiant répond « déjà reçu ». */
 export type Reponse = 'recu' | 'deja_recu';
@@ -998,7 +999,7 @@ export interface AlertePublication {
 }
 
 /** Les messages reçus (refonte, lot 3B2) ont leur propre contrat : `PortMessages`, dans `messages-recus.ts`. */
-export interface PortAdministration extends PortMessages {
+export interface PortAdministration extends PortMessages, PortMandatsAdmin {
   /** Le rôle vient de la base, pas de Google. `GET /moi` */
   suisAdmin(): Promise<boolean>;
 

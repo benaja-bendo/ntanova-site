@@ -1,0 +1,624 @@
+#!/usr/bin/env node
+// Lot 1 SaaS, troisième étape (ticket 254) : la session école, par la VRAIE API et un VRAI navigateur, sur la pile ÉPHÉMÈRE
+// `source` seulement, avec des comptes et des établissements fictifs. À la main, jamais en CI :
+//
+//   node outils/recette/exercice-session-ecole.mjs
+//
+//   1. une pile neuve (toutes les migrations du dépôt) ; deux établissements fictifs, les Palmiers (un site) et les
+//      Manguiers (deux sites) ; Ada administratrice, Rose directrice, Paul secrétaire, Rémi relais actif ; les invitations
+//      créées par Ada, par l'API ;
+//   2. le site construit contre cette pile, servi par Wrangler avec ses en-têtes (CSP, `no-store`, `no-referrer`) ;
+//   3. dans Chromium, `/mon-ecole/` : le jeton retiré de l'adresse, absent de toute adresse de requête et de tout stockage
+//      du navigateur, envoyé dans le seul corps de `accept_school_invitation` ; la session de l'école dans aucun stockage ;
+//      un lien transféré refusé et toujours en attente pour la bonne personne ; l'acceptation ; ce que l'accès permet ;
+//   4. la session ouverte : Ada suspend, rétablit, retire par l'API ; l'écran le voit au retour, et avant un geste ;
+//   5. le téléphone partagé : Rémi connecté à l'espace relais avec une fiche en brouillon ; Rose puis Paul sur
+//      `/mon-ecole/` ; chacun ses accès ; après « Se déconnecter », la session de Rose est close chez Supabase Auth (son
+//      jeton de renouvellement refusé) ; la session et la fiche de Rémi intactes ;
+//   6. un autre onglet (aucune session partagée, une déconnexion le ferme), le retour arrière, la coupure de réseau ;
+//      aucune violation de CSP ;
+//   7. la pile effacée, vérifié.
+//
+// Google n'est pas joué : la connexion Google de bout en bout ne se vérifie que sur essai, la seule origine déclarée chez
+// Google, et D5 (le mode de connexion) reste ouvert. Ici, le script de Google est remplacé par un bouton d'essai, et la
+// réponse de Supabase Auth à `grant_type=id_token` par celle, réelle, d'une connexion par mot de passe de l'identité
+// d'essai choisie : tout le reste (le client, ses jetons, PostgREST, la base) est le vrai.
+import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const PILE = join(RACINE, 'outils/recette/pile-ephemere.sh');
+const JETON = randomUUID();
+const env = {
+  ...process.env,
+  NTANOVA_RECETTE_JETON: JETON,
+  NTANOVA_RECETTE_PID: String(process.pid),
+};
+const PORT_SITE = 4472;
+
+let echecs = 0;
+let total = 0;
+const constat = (vrai, texte) => {
+  total += 1;
+  if (!vrai) echecs += 1;
+  console.log(`${vrai ? 'OK    ' : 'ÉCHEC '} ${texte}`);
+};
+const etape = (titre) => console.log(`\n— ${titre}`);
+const pile = (...args) => {
+  const r = spawnSync(PILE, args, { encoding: 'utf8', env });
+  if (r.status !== 0)
+    throw new Error(`pile-ephemere ${args.join(' ')} : ${(r.stderr ?? '').trim()}`);
+  return (r.stdout ?? '').trim();
+};
+const sql = (requete) => pile('psql', 'source', '-Atc', requete);
+const attendre = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Le faux script de Google : un bouton qui rend un « jeton » d'essai nommant l'identité choisie par l'exercice.
+const GIS_ESSAI = `
+window.google = { accounts: { id: {
+  initialize: function (o) { window.__gis = o; },
+  renderButton: function (el) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Continuer avec Google (essai)';
+    b.onclick = function () { window.__gis.callback({ credential: 'essai-' + (window.__compteEssai || '') }); };
+    el.append(b);
+  },
+} } };`;
+
+const E = {
+  palmiers: 'a2000000-0000-4000-8000-00000000f001',
+  manguiers: 'a2000000-0000-4000-8000-00000000f002',
+};
+const SITE = {
+  palmiers: 'b2000000-0000-4000-8000-00000000f011',
+  centre: 'b2000000-0000-4000-8000-00000000f021',
+  mpita: 'b2000000-0000-4000-8000-00000000f022',
+};
+
+const construction = mkdtempSync(join(tmpdir(), 'ntanova-ecole-'));
+let verrouille = false;
+let serveur = null;
+let navigateur = null;
+try {
+  // 1. La pile, les établissements, les comptes, les invitations ----------------------------------------------------
+  etape('Verrou, pile éphémère, établissements et comptes fictifs');
+  console.log(pile('verrouiller'));
+  verrouille = true;
+  console.log(pile('demarrer', 'source'));
+  const S = JSON.parse(pile('etat', 'source'));
+  for (const a of [S.API_URL, S.DB_URL]) {
+    const u = new URL(a);
+    if (u.hostname !== '127.0.0.1' || !u.port.startsWith('564'))
+      throw new Error(`Cible refusée : ${u.host}`);
+  }
+  const API = new URL(S.API_URL).origin;
+
+  const appel = async (chemin, { methode = 'GET', jeton, corps, cle = S.PUBLISHABLE_KEY } = {}) => {
+    const r = await fetch(`${S.API_URL}${chemin}`, {
+      method: methode,
+      headers: {
+        apikey: cle,
+        Authorization: `Bearer ${jeton ?? cle}`,
+        'Content-Type': 'application/json',
+      },
+      body: corps === undefined ? undefined : JSON.stringify(corps),
+    });
+    const texte = await r.text();
+    let json;
+    try {
+      json = texte ? JSON.parse(texte) : null;
+    } catch {
+      json = null;
+    }
+    return { statut: r.status, json, texte };
+  };
+  const rpc = (f, corps, jeton) =>
+    appel(`/rest/v1/rpc/${f}`, { methode: 'POST', corps: corps ?? {}, jeton });
+
+  sql(`
+    insert into public.institutions (id, name, kind) values
+      ('${E.palmiers}', '[Exemple] École des Palmiers', 'privee'),
+      ('${E.manguiers}', '[Exemple] Lycée les Manguiers', 'privee');
+    insert into public.campuses (id, institution_id, slug, division_id, origin, label, publication)
+    select v.id::uuid, v.inst::uuid, v.slug, d.id, 'admin', v.label, 'publiee'
+    from (values
+      ('${SITE.palmiers}', '${E.palmiers}', 'recette-ecole-palmiers', null),
+      ('${SITE.centre}', '${E.manguiers}', 'recette-ecole-manguiers-centre', 'Centre'),
+      ('${SITE.mpita}', '${E.manguiers}', 'recette-ecole-manguiers-mpita', 'Mpita')
+    ) v(id, inst, slug, label)
+    cross join (select id from public.geo_divisions where path::text = 'congo.pointe_noire.pointe_noire.tie_tie') d;`);
+  const personnes = {};
+  for (const cle of ['ada', 'rose', 'paul', 'remi']) {
+    const p = { cle, courriel: `${cle}@recette.invalid`, motDePasse: `recette-${randomUUID()}` };
+    const r = await appel('/auth/v1/admin/users', {
+      methode: 'POST',
+      cle: S.SECRET_KEY,
+      jeton: S.SECRET_KEY,
+      corps: { email: p.courriel, password: p.motDePasse, email_confirm: true },
+    });
+    if (r.statut !== 200) throw new Error(`Compte ${cle} : ${r.statut}`);
+    p.id = r.json.id;
+    personnes[cle] = p;
+  }
+  const { ada, rose, paul, remi } = personnes;
+  sql(`
+    insert into prive.admins (id) values ('${ada.id}');
+    select public.activer_relais('${remi.id}', (select id from public.lots where nom = 'Tié-Tié'));`);
+  const connexion = async (p) => {
+    const r = await appel('/auth/v1/token?grant_type=password', {
+      methode: 'POST',
+      corps: { email: p.courriel, password: p.motDePasse },
+    });
+    if (r.statut !== 200) throw new Error(`Connexion de ${p.cle} : ${r.statut}`);
+    return r;
+  };
+  ada.jeton = (await connexion(ada)).json.access_token;
+  const inviter = async (p, institution, site, role) => {
+    const r = await rpc(
+      'invite_school_member',
+      {
+        p_institution: institution,
+        p_campus: site,
+        p_scope: site ? 'site' : 'etablissement',
+        p_role: role,
+        p_email: p.courriel,
+        p_channel: 'appel',
+        p_verified_at: new Date(Date.now() - 3_600_000).toISOString(),
+        p_function: 'Fonction d’essai',
+      },
+      ada.jeton,
+    );
+    if (r.statut !== 200) throw new Error(`Invitation : ${r.statut} ${r.texte}`);
+    return r.json[0];
+  };
+  const invRose = await inviter(rose, E.palmiers, SITE.palmiers, 'responsable');
+  const invPaul = await inviter(paul, E.manguiers, SITE.mpita, 'tient_la_page');
+  constat(
+    /^[0-9a-f]{64}$/.test(invRose.token) && /^[0-9a-f]{64}$/.test(invPaul.token),
+    'Ada invite Rose (Palmiers, son site) et Paul (Manguiers, site de Mpita) : un jeton chacun, rendu une fois',
+  );
+  const etatInvitation = (id) =>
+    sql(`select status from prive.school_invitations where id = '${id}'`);
+
+  // 2. Le site ------------------------------------------------------------------------------------------------------
+  etape('Le site construit contre la pile, servi par Wrangler');
+  const site = join(construction, 'site');
+  const google =
+    /PUBLIC_GOOGLE_CLIENT_ID=(.*)/
+      .exec(readFileSync(join(RACINE, '.env.example'), 'utf8'))?.[1]
+      ?.trim() || 'recette.apps.googleusercontent.com';
+  const b = spawnSync('pnpm', ['exec', 'astro', 'build', '--outDir', site], {
+    cwd: RACINE,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PUBLIC_ADAPTATEUR: 'supabase',
+      PUBLIC_SUPABASE_URL: S.API_URL,
+      PUBLIC_SUPABASE_PUBLISHABLE_KEY: S.PUBLISHABLE_KEY,
+      PUBLIC_GOOGLE_CLIENT_ID: google,
+      PUBLIC_WHATSAPP: '242000000000',
+    },
+  });
+  if (b.status !== 0) throw new Error(`Construction : ${b.stderr.slice(-500)}`);
+  writeFileSync(
+    join(construction, 'wrangler.json'),
+    JSON.stringify({
+      name: 'ntanova-recette-ecole',
+      compatibility_date: '2026-10-15',
+      assets: {
+        directory: site,
+        not_found_handling: '404-page',
+        html_handling: 'auto-trailing-slash',
+      },
+    }),
+  );
+  serveur = spawn(
+    'pnpm',
+    [
+      'exec',
+      'wrangler',
+      'dev',
+      '-c',
+      join(construction, 'wrangler.json'),
+      '--ip',
+      '127.0.0.1',
+      '--port',
+      String(PORT_SITE),
+    ],
+    { cwd: RACINE, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' }, stdio: 'ignore' },
+  );
+  const ADRESSE = `http://127.0.0.1:${PORT_SITE}`;
+  for (let i = 0; i < 60; i += 1) {
+    if (
+      await fetch(`${ADRESSE}/`).then(
+        (r) => r.ok,
+        () => false,
+      )
+    )
+      break;
+    await attendre(1000);
+  }
+  const reponse = await fetch(`${ADRESSE}/mon-ecole/`);
+  const h = (n) => reponse.headers.get(n) ?? '';
+  constat(
+    reponse.ok &&
+      h('cache-control') === 'no-store' &&
+      h('referrer-policy') === 'no-referrer' &&
+      h('x-robots-tag').includes('noindex') &&
+      h('content-security-policy').includes(`connect-src 'self' ${API}`),
+    '/mon-ecole/ : servie sans cache, sans référent, hors des moteurs, sous la CSP qui nomme la base',
+  );
+
+  // 3. Le navigateur --------------------------------------------------------------------------------------------------
+  const { chromium } = await import('@playwright/test');
+  navigateur = await chromium.launch();
+  const contexte = await navigateur.newContext({ viewport: { width: 360, height: 740 } });
+  await contexte.addInitScript(() => {
+    window.__violations = [];
+    document.addEventListener('securitypolicyviolation', (e) =>
+      window.__violations.push(`${e.effectiveDirective} ${e.blockedURI}`),
+    );
+  });
+  const violations = (page) => page.evaluate(() => window.__violations);
+  // Le script de Google remplacé ; la connexion « Google » d'une identité d'essai rendue par une vraie connexion.
+  await contexte.route('https://accounts.google.com/gsi/client', (r) =>
+    r.fulfill({ status: 200, contentType: 'text/javascript', body: GIS_ESSAI }),
+  );
+  await contexte.route('https://accounts.google.com/gsi/style', (r) =>
+    r.fulfill({ status: 200, contentType: 'text/css', body: '' }),
+  );
+  const sessionsDonnees = [];
+  await contexte.route(`${API}/auth/v1/token?grant_type=id_token`, async (route) => {
+    const corps = JSON.parse(route.request().postData() ?? '{}');
+    const cle = String(corps.id_token ?? '').replace(/^essai-/, '');
+    const p = personnes[cle];
+    if (!p)
+      return route.fulfill({ status: 400, contentType: 'application/json', body: '{"code":400}' });
+    const r = await connexion(p);
+    sessionsDonnees.push({ cle, refresh: r.json.refresh_token });
+    return route.fulfill({ status: 200, contentType: 'application/json', body: r.texte });
+  });
+  const requetes = [];
+  contexte.on('request', (r) =>
+    requetes.push({
+      url: r.url(),
+      referer: r.headers()['referer'] ?? '',
+      corps: r.postData() ?? '',
+    }),
+  );
+  const seConnecter = async (page, cle) => {
+    await page.evaluate((c) => (window.__compteEssai = c), cle);
+    await page.getByRole('button', { name: 'Continuer avec Google (essai)' }).click();
+  };
+  const carte = (page, nom) => page.getByRole('article', { name: nom });
+  const revenir = (page) =>
+    page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  /** Tout ce que le navigateur garde pour l'origine : IndexedDB (toutes ses bases), localStorage, sessionStorage. */
+  const stockages = (page) =>
+    page.evaluate(async () => {
+      const bases = {};
+      for (const { name } of await indexedDB.databases()) {
+        bases[name] = await new Promise((ok) => {
+          const o = indexedDB.open(name);
+          o.onsuccess = () => {
+            const db = o.result;
+            const noms = [...db.objectStoreNames];
+            if (!noms.length) return ok([]);
+            const t = db.transaction(noms);
+            const tout = [];
+            for (const n of noms) {
+              const q = t.objectStore(n).getAll();
+              q.onsuccess = () => tout.push(...q.result);
+            }
+            t.oncomplete = () => ok(JSON.stringify(tout));
+          };
+          o.onerror = () => ok('');
+        });
+      }
+      return {
+        bases,
+        local: JSON.stringify({ ...localStorage }),
+        session: JSON.stringify({ ...sessionStorage }),
+      };
+    });
+
+  etape('Le lien d’invitation, la connexion et l’acceptation');
+  const page = await contexte.newPage();
+  // Paul ouvre le lien de Rose (un lien transféré).
+  await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invRose.token}`);
+  await page.getByRole('heading', { name: 'Votre invitation' }).waitFor();
+  constat(!page.url().includes(invRose.token), 'Le jeton a quitté l’adresse dès l’arrivée');
+  await seConnecter(page, 'paul');
+  await page.getByText(/Ce lien ne correspond pas à ce compte/).waitFor();
+  constat(
+    (await page.getByRole('article').count()) === 0 &&
+      etatInvitation(invRose.invitation_id) === 'en_attente',
+    'Le lien de Rose transféré à Paul : refusé, rien d’ouvert, l’invitation attend toujours Rose',
+  );
+  await page.getByRole('button', { name: 'Changer de compte' }).click();
+  await seConnecter(page, 'rose');
+  await page.getByText('Invitation acceptée').waitFor();
+  const palmiers = carte(page, /École des Palmiers/);
+  await palmiers.waitFor();
+  constat(
+    etatInvitation(invRose.invitation_id) === 'acceptee' &&
+      sql(
+        `select count(*) from public.school_memberships where account_id = '${rose.id}' and status = 'actif'`,
+      ) === '1',
+    'Rose, après « Changer de compte » : invitation acceptée, un mandat actif dans la base',
+  );
+  await palmiers.getByRole('button', { name: 'Ce que cet accès permet' }).click();
+  await palmiers.getByText(/✓ Proposer une correction de la page du site/).waitFor();
+  constat(
+    (await palmiers.getByText(/✗ Engager l’école sur les frais/).count()) === 1 &&
+      (await palmiers.getByText(/✗ Proposer une correction commune/).count()) === 1,
+    'Ce que l’accès permet, relu par la base : son site oui ; l’établissement entier et les frais non',
+  );
+  const jetonVu = (t) => requetes.filter((r) => r.url.includes(t) || r.referer.includes(t));
+  const corpsAvecJeton = requetes
+    .filter((r) => r.corps.includes(invRose.token))
+    .map((r) => new URL(r.url).pathname);
+  constat(
+    jetonVu(invRose.token).length === 0 &&
+      corpsAvecJeton.length > 0 &&
+      corpsAvecJeton.every((c) => c === '/rest/v1/rpc/accept_school_invitation'),
+    `Le jeton : dans aucune adresse ni aucun référent de requête, seulement dans le corps de accept_school_invitation (${corpsAvecJeton.length} envoi(s))`,
+  );
+  const s1 = await stockages(page);
+  const tout = JSON.stringify(s1);
+  const jetonRose = sessionsDonnees.findLast((s) => s.cle === 'rose').refresh;
+  constat(
+    !tout.includes(invRose.token) &&
+      !tout.includes(jetonRose) &&
+      !tout.includes('rose@recette.invalid'),
+    `Ni le jeton d’invitation, ni la session de Rose, ni son adresse dans un stockage du navigateur (bases : ${Object.keys(s1.bases).join(', ') || 'aucune'})`,
+  );
+
+  // 4. La session ouverte ---------------------------------------------------------------------------------------------
+  etape('Suspendre, rétablir, retirer pendant que l’écran est ouvert');
+  const mandatRose = sql(
+    `select id from public.school_memberships where account_id = '${rose.id}'`,
+  );
+  const changer = (fonction) =>
+    rpc(fonction, { p_membership: mandatRose, p_reason: 'Exercice de recette' }, ada.jeton);
+  await changer('suspend_school_membership');
+  await revenir(page);
+  await page.getByText(/NTanova a suspendu votre accès/).waitFor();
+  constat(
+    (await palmiers.getByText('Suspendu par NTanova').count()) === 1 &&
+      (await palmiers.getByRole('button', { name: 'Ce que cet accès permet' }).count()) === 0,
+    'Suspendu par Ada : au retour sur l’écran, l’accès se dit suspendu, sans geste possible',
+  );
+  await changer('reinstate_school_membership');
+  await revenir(page);
+  await page.getByText(/est rétabli/).waitFor();
+  constat(true, 'Rétabli : l’écran le dit au retour');
+  await changer('revoke_school_membership');
+  await palmiers.getByRole('button', { name: 'Ce que cet accès permet' }).click();
+  await page.getByText(/a pris fin/).waitFor();
+  constat(
+    (await page.getByRole('article').count()) === 0,
+    'Retiré pendant que l’écran est ouvert : le geste suivant le découvre, l’accès disparaît (même jeton, sans reconnexion)',
+  );
+  // Un nouvel accès pour la suite (une nouvelle invitation : un accès retiré ne se rétablit pas).
+  const invRose2 = await inviter(rose, E.palmiers, SITE.palmiers, 'responsable');
+  await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invRose2.token}`);
+  await page.getByText('Invitation acceptée').waitFor();
+  await palmiers.waitFor();
+  constat(
+    (await page.getByRole('article').count()) === 1 && !page.url().includes(invRose2.token),
+    'Un nouveau lien ouvert dans l’onglet déjà connecté : accepté sans rechargement, retiré de l’adresse',
+  );
+
+  // 5. Le téléphone partagé ---------------------------------------------------------------------------------------------
+  etape('Le téléphone partagé : le relais, puis Rose, puis Paul');
+  const sessionRemi = (await connexion(remi)).texte;
+  // IndexedDB, sans jamais créer une base que l'application n'a pas ouverte (Dexie y perdrait ses versions), et en
+  // refermant chaque connexion.
+  // Écrit quand l'application a créé la base et son magasin ; jusque-là, réessaie (20 s au plus). N'ouvre jamais une base
+  // absente.
+  const ecrireDans = async (p, base, magasin, valeur) => {
+    for (let i = 0; i < 80; i += 1) {
+      const fait = await p.evaluate(
+        async ({ base, magasin, valeur }) => {
+          if (!(await indexedDB.databases()).some((d) => d.name === base)) return false;
+          return new Promise((ok, ko) => {
+            const o = indexedDB.open(base);
+            o.onsuccess = () => {
+              const db = o.result;
+              if (!db.objectStoreNames.contains(magasin)) {
+                db.close();
+                return ok(false);
+              }
+              const t = db.transaction(magasin, 'readwrite');
+              t.objectStore(magasin).put(valeur);
+              t.oncomplete = () => {
+                db.close();
+                ok(true);
+              };
+              t.onerror = () => ko(t.error);
+            };
+            o.onerror = () => ko(o.error);
+          });
+        },
+        { base, magasin, valeur },
+      );
+      if (fait) return;
+      await attendre(250);
+    }
+    throw new Error(`La base ${base} (${magasin}) n’a pas été créée par l’application.`);
+  };
+  const lireDans = (p, base, magasin) =>
+    p.evaluate(
+      async ({ base, magasin }) => {
+        if (!(await indexedDB.databases()).some((d) => d.name === base)) return '';
+        return new Promise((ok) => {
+          const o = indexedDB.open(base);
+          o.onsuccess = () => {
+            try {
+              const q = o.result.transaction(magasin).objectStore(magasin).getAll();
+              q.onsuccess = () => {
+                o.result.close();
+                ok(JSON.stringify(q.result));
+              };
+              q.onerror = () => ok('');
+            } catch {
+              ok('');
+            }
+          };
+          o.onerror = () => ok('');
+        });
+      },
+      { base, magasin },
+    );
+  const lireRelais = async (p) => ({
+    session: await lireDans(p, 'ntanova-session', 'lignes'),
+    fiches: await lireDans(p, 'ntanova-relais', 'fiches'),
+  });
+
+  const relais = await contexte.newPage();
+  await relais.goto(`${ADRESSE}/relais/`);
+  await ecrireDans(relais, 'ntanova-session', 'lignes', {
+    cle: 'ntanova-session',
+    valeur: sessionRemi,
+  });
+  await relais.reload();
+  await relais.getByRole('heading', { name: /Bonjour/ }).waitFor({ timeout: 20000 });
+  await ecrireDans(relais, 'ntanova-relais', 'fiches', {
+    id: 'brouillon-de-remi',
+    creeeLe: new Date().toISOString(),
+    type: 'releve',
+    nomEnseigne: '[Exemple] École en brouillon',
+    etat: 'brouillon',
+    photos: [],
+    envoyes: { releve: false, photo: false, contact: false },
+    compteId: remi.id,
+  });
+  const relaisAvant = await lireRelais(relais);
+  await relais.close();
+
+  // Rose se déconnecte : la session close chez Supabase Auth, plus rien de l'école à l'écran.
+  const fermetureAuth = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === '/auth/v1/logout' && r.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Se déconnecter' }).click();
+  await page.getByText('L’espace école est fermé sur cet appareil.').waitFor();
+  await fermetureAuth;
+  const renouveler = await appel('/auth/v1/token?grant_type=refresh_token', {
+    methode: 'POST',
+    corps: { refresh_token: sessionsDonnees.findLast((s) => s.cle === 'rose').refresh },
+  });
+  constat(
+    renouveler.statut >= 400 &&
+      (await page.getByText('rose@recette.invalid').count()) === 0 &&
+      (await page.getByRole('article').count()) === 0,
+    `Rose déconnectée : sa session est close chez Supabase Auth (renouvellement refusé, ${renouveler.statut}), rien d’elle à l’écran`,
+  );
+  // Paul, ensuite, sur le même téléphone.
+  await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invPaul.token}`);
+  await seConnecter(page, 'paul');
+  await page.getByText('Invitation acceptée').waitFor();
+  await carte(page, /Manguiers · Mpita/).waitFor();
+  constat(
+    (await page.getByRole('article').count()) === 1 &&
+      (await page.getByText(/Palmiers/).count()) === 0,
+    'Paul : son seul accès (Manguiers, Mpita), rien de Rose',
+  );
+  // Ce que Paul permet : son site, pas l'autre site du même établissement.
+  const permisPaul = await rpc(
+    'school_membership_allows',
+    { p_campus: SITE.centre, p_action: 'proposer_site' },
+    (await connexion(paul)).json.access_token,
+  );
+  constat(permisPaul.json === false, 'Paul ne peut rien sur le site Centre du même établissement');
+
+  // 6. Autre onglet, retour arrière, réseau -------------------------------------------------------------------------------
+  etape('Un autre onglet, le retour arrière, la coupure de réseau');
+  const autre = await contexte.newPage();
+  await autre.goto(`${ADRESSE}/mon-ecole/`);
+  await autre.getByRole('heading', { name: 'Accès des écoles' }).waitFor();
+  constat(
+    (await autre.getByText('paul@recette.invalid').count()) === 0,
+    'Un autre onglet ne reprend pas la session de Paul : il demande sa propre connexion',
+  );
+  await seConnecter(autre, 'paul');
+  await carte(autre, /Manguiers · Mpita/).waitFor();
+  await autre.getByRole('button', { name: 'Se déconnecter' }).click();
+  await page.getByText('L’espace école a été fermé dans un autre onglet.').waitFor();
+  constat(
+    (await page.getByRole('article').count()) === 0,
+    'Se déconnecter dans un onglet ferme l’autre',
+  );
+  await autre.close();
+
+  await seConnecter(page, 'paul');
+  await carte(page, /Manguiers · Mpita/).waitFor();
+  await page.goto(`${ADRESSE}/`);
+  await page.goBack();
+  await page.getByRole('button', { name: 'Continuer avec Google (essai)' }).waitFor();
+  constat(
+    (await page.getByRole('article').count()) === 0 &&
+      (await page.getByText('paul@recette.invalid').count()) === 0,
+    'Quitter la page puis revenir en arrière : nouvelle connexion demandée, rien de Paul',
+  );
+
+  await seConnecter(page, 'paul');
+  const mpita = carte(page, /Manguiers · Mpita/);
+  await mpita.waitFor();
+  await contexte.setOffline(true);
+  await revenir(page);
+  await page.getByText(/Pas de réseau : vos accès n’ont pas pu être vérifiés/).waitFor();
+  constat(
+    await mpita.getByRole('button', { name: 'Ce que cet accès permet' }).isDisabled(),
+    'Sans réseau : l’écran le dit, aucun geste possible',
+  );
+  await contexte.setOffline(false);
+  await page.getByText(/Pas de réseau/).waitFor({ state: 'detached' });
+  constat(
+    await mpita.getByRole('button', { name: 'Ce que cet accès permet' }).isEnabled(),
+    'Le réseau revient : accès relus, gestes rouverts',
+  );
+  await page.getByRole('button', { name: 'Se déconnecter' }).click();
+  await page.getByText('L’espace école est fermé sur cet appareil.').waitFor();
+
+  const relaisApres = await lireRelais(page);
+  constat(
+    relaisApres.session === relaisAvant.session &&
+      relaisApres.fiches === relaisAvant.fiches &&
+      relaisAvant.fiches.includes('brouillon-de-remi'),
+    'La session de Rémi et sa fiche en brouillon : identiques après Rose et Paul',
+  );
+  const revuRelais = await contexte.newPage();
+  await revuRelais.goto(`${ADRESSE}/relais/`);
+  await revuRelais.getByRole('heading', { name: /Bonjour/ }).waitFor({ timeout: 20000 });
+  constat(true, 'L’espace relais s’ouvre toujours sur la session de Rémi');
+  constat(
+    (await violations(page)).length === 0 && (await violations(revuRelais)).length === 0,
+    'Aucune violation de la CSP',
+  );
+} catch (e) {
+  echecs += 1;
+  console.error(`\nArrêt : ${e instanceof Error ? e.stack : e}`);
+} finally {
+  await navigateur?.close().catch(() => {});
+  serveur?.kill();
+  rmSync(construction, { recursive: true, force: true });
+  if (verrouille) {
+    etape('Nettoyage');
+    try {
+      console.log(pile('liberer'));
+    } catch (e) {
+      echecs += 1;
+      console.error(e instanceof Error ? e.message : e);
+    }
+  }
+  console.log(
+    `\n${total - Math.min(echecs, total)} / ${total} constats vérifiés${echecs ? `, ${echecs} échec(s)` : ''}.`,
+  );
+  process.exitCode = echecs ? 1 : 0;
+}
