@@ -15,6 +15,7 @@
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh etat <source|cible>      adresses, clés locales, marqueur (JSON)
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh vider <source|cible>     projet neuf : base et comptes à zéro
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh psql <source|cible> [...]
+#   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh tests <source|cible> [fichiers]   pgTAP du dépôt sur cette pile
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh arreter <source|cible>   arrêtée, volumes effacés, vérifié
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh liberer                  les deux piles effacées, verrou rendu
 #
@@ -110,6 +111,7 @@ preparer() {
   echo "[$jwk]" >"$TRAVAIL/supabase/signing_keys.json"
   ln -sfn "$RACINE/supabase/migrations" "$TRAVAIL/supabase/migrations"
   ln -sfn "$RACINE/supabase/functions" "$TRAVAIL/supabase/functions"
+  ln -sfn "$RACINE/supabase/tests" "$TRAVAIL/supabase/tests"
   # Les mêmes versions de services que la pile de développement (celles du projet en ligne), sans jamais copier le lien
   # vers le projet distant : ce dossier ne connaît aucun projet en ligne.
   for f in postgres-version gotrue-version rest-version storage-version storage-migration; do
@@ -140,7 +142,8 @@ verifier_identite() {
     || erreur "Les ports Docker de la base ou de l'API ne désignent pas $PROJET."
   [ -f "$TRAVAIL/marqueur" ] || erreur "Marqueur de $PROJET inconnu : refusé."
   local lu
-  lu="$(psql_pile -Atc "select nom || ' ' || jeton from cible.identite" 2>/dev/null || true)"
+  # La commande psql qui suit peut recevoir un script sur stdin. Le contrôle doit lui laisser son entrée.
+  lu="$(psql_pile -Atc "select nom || ' ' || jeton from cible.identite" </dev/null 2>/dev/null || true)"
   [ "$lu" = "$PROJET $(cat "$TRAVAIL/marqueur")" ] || erreur "La base de $CONTENEUR_BASE ne porte pas le marqueur attendu : refusé."
 }
 
@@ -246,6 +249,7 @@ case "$commande" in
   verrouiller) verrouiller ;;
   demarrer | etat | vider | arreter) exiger_jeton; role_de "${2:-}"; "$commande" "$2" ;;
   psql) exiger_jeton; role_de "${2:-}"; verifier_identite; shift 2; psql_pile "$@" ;;
+  tests) exiger_jeton; role_de "${2:-}"; verifier_identite; shift 2; "${SUPABASE[@]}" test db "$@" ;;
   liberer) exiger_jeton; liberer ;;
   *) sed -n '2,25p' "${BASH_SOURCE[0]}"; exit 2 ;;
 esac

@@ -34,6 +34,21 @@ interface LigneAgrementPublic {
 }
 
 /**
+ * Le numéro de l'enseigne tel que la fiche l'emploie (lot 0, volet 2, ticket 248) : le repli de la projection quand l'école
+ * n'a pas donné le sien ; sinon le contact autorisé quand il est aussi sur l'enseigne (la note « Également lu sur
+ * l'enseigne »), et rien d'autre. Une base pas encore à jour donne encore `sign_phone`.
+ */
+function numeroEnseigne(e: {
+  signboard_phone?: string | null;
+  public_phone_on_signboard?: boolean | null;
+  sign_phone?: string | null;
+  public_phone: string | null;
+}): string | null {
+  if (e.signboard_phone === undefined && e.public_phone_on_signboard === undefined) return e.sign_phone ?? null;
+  return e.signboard_phone ?? (e.public_phone_on_signboard ? e.public_phone : null);
+}
+
+/**
  * Le catalogue lu à la construction, par l'API publique de la base (clé `publishable`, droits d'un visiteur :
  * seulement ce qui est publié). Une erreur arrête la construction : mieux vaut garder l'ancien site qu'en
  * publier un vide.
@@ -203,7 +218,12 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           // Lot G : l'école voisine au même lieu, si elle est publiée (absente d'une base pas encore à jour).
           same_place_name?: string | null;
           same_place_number?: number | null;
-          sign_phone: string | null;
+          // Lot 0, volet 2 (ticket 248) : le numéro de l'enseigne n'est publié qu'en repli, sans contact autorisé
+          // (`signboard_phone`), et `public_phone_on_signboard` dit si le contact autorisé est aussi sur l'enseigne.
+          // `sign_phone` est celui d'une base pas encore à jour : lu tel quel, comme avant.
+          signboard_phone?: string | null;
+          public_phone_on_signboard?: boolean | null;
+          sign_phone?: string | null;
           public_phone: string | null;
           public_phone_agreed_on: string | null;
           latitude: number | null;
@@ -437,7 +457,7 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
               e.same_place_name && e.same_place_number != null
                 ? { nom: e.same_place_name, numero: String(e.same_place_number) }
                 : null,
-            numeroEnseigne: e.sign_phone,
+            numeroEnseigne: numeroEnseigne(e),
             frais: fraisDe.get(e.id) ?? [],
             equipements: equipementsDe.get(e.id) ?? [],
             contactPublic: e.public_phone && e.public_phone_agreed_on ? { numero: e.public_phone, accordLe: e.public_phone_agreed_on } : null,
