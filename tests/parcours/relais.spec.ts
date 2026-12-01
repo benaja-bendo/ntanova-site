@@ -236,28 +236,37 @@ test.describe('espace relais', () => {
         'aria-current',
         'page',
       );
-      const barre = await navigation.boundingBox();
-      const boites = await Promise.all(
-        (await navigation.getByRole('link').all()).map((lien) => lien.boundingBox()),
-      );
-      expect(boites, `${ecran} : quatre onglets`).toHaveLength(4);
-      // Quatre onglets côte à côte : le même haut, et chacun un quart de la barre.
-      for (const boite of boites) {
-        expect(boite?.y, `${ecran} : les onglets sont sur la même ligne`).toBe(boites[0]?.y);
-        expect(boite?.height ?? 0, `${ecran} : un onglet est trop bas`).toBeGreaterThanOrEqual(44);
-        expect(
-          Math.abs((boite?.width ?? 0) - (barre?.width ?? 0) / 4),
-          `${ecran} : un onglet n'a pas le quart de la barre`,
-        ).toBeLessThanOrEqual(1);
-      }
-      // Une barre de 64 px (deux lignes, avant : 84 px et plus) ; rien n'est coupé dans un onglet.
-      expect(barre?.height ?? 0, `${ecran} : la barre est trop haute`).toBeLessThanOrEqual(72);
-      for (const lien of await navigation.getByRole('link').all()) {
-        const [contenu, visible] = await lien.evaluate(
-          (e) => [e.scrollWidth, e.clientWidth] as const,
-        );
-        expect(contenu, `${ecran} : le texte d'un onglet est coupé`).toBeLessThanOrEqual(visible);
-      }
+      // « Mes fiches » peut remplacer sa barre de chargement entre deux lectures.
+      // Mesurer toute la barre dans le même rendu et attendre la géométrie finale.
+      await expect(async () => {
+        const { barre, onglets } = await navigation.evaluate((nav) => {
+          const mesurer = (element: Element) => {
+            const { y, width, height } = element.getBoundingClientRect();
+            return { y, width, height };
+          };
+          return {
+            barre: mesurer(nav),
+            onglets: [...nav.querySelectorAll('a')].map((lien) => ({
+              ...mesurer(lien),
+              contenu: lien.scrollWidth,
+              visible: lien.clientWidth,
+            })),
+          };
+        });
+        expect(onglets, `${ecran} : quatre onglets`).toHaveLength(4);
+        for (const onglet of onglets) {
+          expect(onglet.y, `${ecran} : les onglets sont sur la même ligne`).toBe(onglets[0]?.y);
+          expect(onglet.height, `${ecran} : un onglet est trop bas`).toBeGreaterThanOrEqual(44);
+          expect(
+            Math.abs(onglet.width - barre.width / 4),
+            `${ecran} : un onglet n'a pas le quart de la barre`,
+          ).toBeLessThanOrEqual(1);
+          expect(onglet.contenu, `${ecran} : le texte d'un onglet est coupé`).toBeLessThanOrEqual(
+            onglet.visible,
+          );
+        }
+        expect(barre.height, `${ecran} : la barre est trop haute`).toBeLessThanOrEqual(72);
+      }).toPass({ timeout: 5000 });
     }
   });
 
