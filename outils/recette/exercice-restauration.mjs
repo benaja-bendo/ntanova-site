@@ -11,15 +11,19 @@
 //      liens Google (celui de Rémi correspond à la base, celui de Gaël non), une école publiée avec un contact public, une
 //      fiche de Rémi et sa photo, les formulaires ouverts ;
 //      Ada et Xavier enrôlent deux facteurs TOTP chacun, et la maintenance active l'exigence `aal2` (volet 3) ;
+//      les mandats d'école (lot 1 SaaS) : Mona et Yann acceptent leur invitation par l'API ; celles d'Iris (portée
+//      établissement) et de Léo attendent ;
 //   3. la sauvegarde planifiée, telle quelle (sans identités), puis l'archive A avec identités, dans un instantané ;
-//   4. après A : Wil suspendu, Xavier retiré de l'administration, le contact public retiré, notés dans un registre HORS de
-//      la base ; puis l'archive B ;
+//   4. après A : Wil suspendu, Xavier retiré de l'administration, le contact public retiré, le mandat de Yann retiré, notés
+//      dans un registre HORS de la base ; Iris accepte son invitation ; puis l'archive B ;
 //   5. les refus avant toute écriture : mauvaise clé, base de développement, base en ligne, pile source, mauvais jeton,
 //      archive sans identités, archive altérée (diagnostic sans donnée personnelle) ;
 //   6. A restaurée dans la cible : identités, droits fermés, anciennes sessions, fiche sortie de la publication, formulaires
-//      fermés, photo identique et protégée. B est restaurée dans un nouveau projet, avec de nouvelles clés ;
-//   7. le rapprochement sur preuve : refus et réouvertures ; puis, par la vraie API, l'ancien jeton toujours refusé, la
-//      nouvelle connexion autorisée qui marche, les droits de chacun, la photo ;
+//      fermés, photo identique et protégée ; tous les mandats retirés, les invitations en attente annulées. B est restaurée
+//      dans un nouveau projet, avec de nouvelles clés ;
+//   7. le rapprochement sur preuve : refus et réouvertures (le mandat de Mona rouvert en un mandat neuf ; celui de Yann,
+//      retiré avant B, jamais) ; puis, par la vraie API, l'ancien jeton toujours refusé, la nouvelle connexion autorisée qui
+//      marche, les droits de chacun, la photo, les anciens liens d'invitation qui ne rouvrent rien ;
 //      l'exigence `aal2` revient avec la copie, pas les facteurs (Auth ne les sauvegarde pas) : Ada, rouverte, est en aal1
 //      sans facteur, refusée, réenrôle un appareil sur la cible, puis l'administration s'ouvre ;
 //   8. la republication comparée, la remise en service (formulaires rouverts), plus aucune restauration possible ;
@@ -183,7 +187,7 @@ try {
   // 2. La source ------------------------------------------------------------------------------------------------------
   etape('Source : comptes, droits, liens Google, école publiée, photo, formulaires');
   const personnes = Object.fromEntries(
-    ['ada', 'xavier', 'remi', 'gael', 'wil', 'sara'].map((k) => [
+    ['ada', 'xavier', 'remi', 'gael', 'wil', 'sara', 'mona', 'yann', 'iris', 'leo'].map((k) => [
       k,
       {
         cle: k,
@@ -193,7 +197,7 @@ try {
       },
     ]),
   );
-  const { ada, xavier, remi, gael, wil, sara } = personnes;
+  const { ada, xavier, remi, gael, wil, sara, mona, yann, iris, leo } = personnes;
   for (const p of Object.values(personnes)) {
     const r = await appel(S, '/auth/v1/admin/users', {
       methode: 'POST',
@@ -270,6 +274,37 @@ try {
   constat(
     (await estAdmin(S, avant.xavier.acces)).json === true,
     'Source : Xavier est administrateur',
+  );
+
+  // Les mandats d'école (lot 1 SaaS) : la maintenance invite, chacun accepte par l'API avec sa propre session.
+  const ECOLE = 'a0000000-0000-4000-8000-00000000e001';
+  const inviter = (p, portee, role) =>
+    sql(
+      'source',
+      `select i.token from public.invite_school_member('${ECOLE}', ${portee === 'site' ? `'${CAMPUS}'` : 'null'}, '${portee}',
+         '${role}', '${p.courriel}', 'sur_place', now(), 'Secrétaire') i`,
+    );
+  const accepter = (e, jeton, invitation) =>
+    appel(e, '/rest/v1/rpc/accept_school_invitation', {
+      methode: 'POST',
+      jeton,
+      corps: { p_token: invitation },
+    });
+  const liens = {
+    mona: inviter(mona, 'site', 'responsable'),
+    yann: inviter(yann, 'site', 'tient_la_page'),
+    iris: inviter(iris, 'etablissement', 'responsable'),
+    leo: inviter(leo, 'site', 'tient_la_page'),
+  };
+  const mandats = {};
+  for (const p of [mona, yann]) {
+    mandats[p.cle] = (await accepter(S, avant[p.cle].acces, liens[p.cle])).json?.[0]?.membership_id;
+  }
+  constat(
+    Boolean(mandats.mona && mandats.yann) &&
+      sql('source', "select count(*) from public.school_memberships where status = 'actif'") ===
+        '2',
+    'Source : Mona et Yann acceptent leur invitation par l’API ; Iris et Léo attendent',
   );
 
   // L'exigence aal2, active avant toute sauvegarde : deux facteurs chacun, puis la maintenance SQL.
@@ -395,6 +430,17 @@ try {
   writeFileSync(registre, `${new Date().toISOString()} relais suspendu ${wil.id}\n`);
   appendFileSync(registre, `${new Date().toISOString()} administration retirée ${xavier.id}\n`);
   appendFileSync(registre, `${new Date().toISOString()} contact public retiré ${CAMPUS}\n`);
+  sql('source', `select public.revoke_school_membership('${mandats.yann}', 'départ de l''école')`);
+  appendFileSync(registre, `${new Date().toISOString()} mandat retiré ${mandats.yann}\n`);
+  const irisAccepte = await accepter(S, avant.iris.acces, liens.iris);
+  mandats.iris = irisAccepte.json?.[0]?.membership_id;
+  constat(
+    irisAccepte.statut === 200 &&
+      Boolean(mandats.iris) &&
+      sql('source', `select status from public.school_memberships where id = '${mandats.yann}'`) ===
+        'retire',
+    'Source, après A : le mandat de Yann est retiré ; Iris accepte son invitation',
+  );
   constat(
     (await fichePublique(S))[0]?.public_phone == null,
     'Source : le contact public est retiré',
@@ -597,6 +643,28 @@ try {
     photoAnonyme.statut >= 400 && photoRemiFerme.statut >= 400,
     `A : la photo n’est lisible ni par un visiteur ni par un relais fermé (HTTP ${photoAnonyme.statut}, ${photoRemiFerme.statut})`,
   );
+  constat(
+    sql('cible', "select count(*) from public.school_memberships where status <> 'retire'") ===
+      '0' && ['mandat:' + mona.id, 'mandat:' + yann.id].every((c) => candidats().includes(c)),
+    'A : chaque mandat de la copie est retiré ; Mona et Yann, actifs dans la copie, sont candidats',
+  );
+  constat(
+    sql(
+      'cible',
+      "select string_agg(distinct close_reason, ',') || ' ' || count(*) from prive.school_invitations where status = 'annulee'",
+    ) === 'restauration 2',
+    'A : les invitations en attente dans la copie (Iris, Léo) sont annulées',
+  );
+  const irisSurA = await accepter(C, pendant.iris, liens.iris);
+  const monaSurA = await appel(C, '/rest/v1/rpc/my_school_memberships', {
+    methode: 'POST',
+    jeton: pendant.mona,
+    corps: {},
+  });
+  constat(
+    irisSurA.json?.code === 'PT410' && monaSurA.json?.length === 0,
+    `A : le lien d’Iris ne vaut plus (code ${irisSurA.json?.code}) ; Mona n’a aucun mandat avant le rapprochement`,
+  );
   // Le registre dit que le contact a été retiré : on le retire de nouveau, puis on republie la fiche comparée.
   sql(
     'cible',
@@ -627,6 +695,11 @@ try {
     !candidats().includes(xavier.id) && !candidats().includes(wil.id),
     'B : Xavier et Wil, absents de B, ne sont plus candidats',
   );
+  constat(
+    ['mandat:' + mona.id, 'mandat:' + iris.id].every((c) => candidats().includes(c)) &&
+      !candidats().includes('mandat:' + yann.id),
+    'B : les mandats de Mona et d’Iris sont candidats ; celui de Yann, retiré avant B, ne l’est pas',
+  );
 
   // 7. Le rapprochement -------------------------------------------------------------------------------------------------
   etape('Rapprochement sur preuve');
@@ -642,6 +715,7 @@ try {
       adresse = p.courriel,
       preuveLe = maintenant,
       source = 'exercice : appel au numéro déjà connu',
+      mandat,
     } = {},
   ) => {
     const r = lancer(join(PG17, 'psql'), [
@@ -650,6 +724,7 @@ try {
       '-q',
       '-v',
       'ON_ERROR_STOP=1',
+      ...(mandat ? ['-v', `mandat=${mandat}`] : []),
       '-v',
       `compte=${p.id}`,
       '-v',
@@ -696,6 +771,21 @@ try {
     'Rouvert sur preuve : Rémi (relais, lien Google correspondant)',
   );
   refuse(rouvrir(ada, 'admin'), 'rouvrir deux fois le même droit');
+  refuse(
+    rouvrir(yann, 'mandat', { mandat: mandats.yann }),
+    'le mandat de Yann, retiré avant la sauvegarde B',
+  );
+  refuse(rouvrir(iris, 'mandat', { mandat: mandats.mona }), 'Iris, avec le mandat de Mona');
+  refuse(
+    rouvrir(iris, 'mandat', { mandat: mandats.iris, adresse: mona.courriel }),
+    'Iris, avec l’adresse de Mona',
+  );
+  refuse(rouvrir(mona, 'mandat'), 'un mandat, sans dire lequel');
+  constat(
+    rouvrir(mona, 'mandat', { mandat: mandats.mona }) === 'rouvert',
+    'Rouvert sur preuve : le mandat de Mona',
+  );
+  refuse(rouvrir(mona, 'mandat', { mandat: mandats.mona }), 'rouvrir deux fois le même mandat');
 
   etape('Après réouverture, par la vraie API de la cible');
   const jetonDeLaPremiereCible = await estAdmin(C, pendant.ada);
@@ -772,6 +862,50 @@ try {
     const f = await fiche(neuf[p.cle]);
     constat(f.statut === 403, `${p.prenom} reste fermé : envoi refusé (HTTP ${f.statut})`);
   }
+  const mesMandats = async (p) =>
+    (
+      await appel(C, '/rest/v1/rpc/my_school_memberships', {
+        methode: 'POST',
+        jeton: neuf[p.cle],
+        corps: {},
+      })
+    ).json;
+  const permet = async (p) =>
+    (
+      await appel(C, '/rest/v1/rpc/school_membership_allows', {
+        methode: 'POST',
+        jeton: neuf[p.cle],
+        corps: { p_campus: CAMPUS, p_action: 'proposer_site' },
+      })
+    ).json;
+  const monaRouverte = await mesMandats(mona);
+  constat(
+    monaRouverte?.length === 1 &&
+      monaRouverte[0].status === 'actif' &&
+      monaRouverte[0].membership_id !== mandats.mona &&
+      (await permet(mona)) === true,
+    'Mona, rouverte : un mandat NEUF, actif ; elle propose sur son site',
+  );
+  constat(
+    (await mesMandats(iris))?.length === 0 &&
+      (await permet(iris)) === false &&
+      (await mesMandats(yann))?.length === 0 &&
+      (await permet(yann)) === false,
+    'Iris (jamais prouvée) et Yann (retiré) n’ont aucun droit d’école',
+  );
+  const irisRejoue = await accepter(C, neuf.iris, liens.iris);
+  const leoRejoue = await accepter(C, neuf.leo, liens.leo);
+  constat(
+    irisRejoue.json?.code === '42501' && leoRejoue.json?.code === 'PT410',
+    `Les anciens liens ne rouvrent rien : Iris (déjà servi, code ${irisRejoue.json?.code}), Léo (annulé, code ${leoRejoue.json?.code})`,
+  );
+  constat(
+    sql(
+      'cible',
+      `select reason || ' | ' || (details ->> 'source') from prive.journal_mandats where account_id = '${mona.id}' and action = 'mandat_ouvert' order by id desc limit 1`,
+    ) === 'rouvert après restauration | exercice : appel au numéro déjà connu',
+    'Le journal des mandats dit la réouverture et sa preuve',
+  );
   const photoAda = await appel(C, `/storage/v1/object/releves/${CHEMIN}`, { jeton: neuf.ada });
   const photoRemi = await appel(C, `/storage/v1/object/releves/${CHEMIN}`, { jeton: neuf.remi });
   const photoSara = await appel(C, `/storage/v1/object/releves/${CHEMIN}`, { jeton: neuf.sara });
@@ -797,6 +931,10 @@ try {
     'public.field_submissions': comptesB['public.field_submissions'] + 1,
     'prive.public_request_secrets': 0,
     'prive.public_request_runs': comptesB['prive.public_request_runs'] + 1,
+    // Mandats : celui de Mona, rouvert (neuf) ; au journal, les deux retraits de la restauration (Mona, Iris), l'invitation
+    // de Léo annulée et la réouverture.
+    'public.school_memberships': comptesB['public.school_memberships'] + 1,
+    'prive.journal_mandats': comptesB['prive.journal_mandats'] + 4,
   };
   const ecarts = Object.keys({ ...attendus, ...comptesC }).filter(
     (t) => attendus[t] !== comptesC[t],
@@ -837,6 +975,13 @@ try {
       `select count(*) from reprise.journal where action = 'non_rouvert' and account_id = '${gael.id}'`,
     ) === '1',
     'Gaël, jamais prouvé, reste fermé pour de bon (journal « non_rouvert »)',
+  );
+  constat(
+    sql(
+      'cible',
+      `select count(*) from reprise.journal where action = 'non_rouvert' and right_kind = 'mandat' and membership_id = '${mandats.iris}'`,
+    ) === '1',
+    'Le mandat d’Iris, jamais prouvé, reste fermé pour de bon (journal « non_rouvert »)',
   );
   refusAvecRaisonApresService(restaurer(archiveB));
   function refusAvecRaisonApresService(r) {
