@@ -13,7 +13,10 @@
 #   NTANOVA_RECETTE_JETON=<uuid> NTANOVA_RECETTE_PID=<pid> outils/recette/pile-ephemere.sh verrouiller
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh demarrer <source|cible>
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh etat <source|cible>      adresses, clés locales, marqueur (JSON)
-#   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh vider <source|cible>     projet neuf : base et comptes à zéro
+#   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh vider <source|cible> [version]   projet neuf : base et comptes à
+#                            zéro ; avec une version (AAAAMMJJHHMMSS), les migrations du dépôt jusqu'à elle seulement
+#   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh migrer <source|cible>    les migrations suivantes, sur les données
+#                            en place (une migration éprouvée sur des données d'avant elle)
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh psql <source|cible> [...]
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh tests <source|cible> [fichiers]   pgTAP du dépôt sur cette pile
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh arreter <source|cible>   arrêtée, volumes effacés, vérifié
@@ -190,11 +193,29 @@ etat() {
 
 vider() {
   verifier_identite
-  "${SUPABASE[@]}" db reset --local --no-seed >/dev/null 2>&1 || erreur "Remise à zéro de $PROJET échouée."
+  local version="${2:-}" jusqua=()
+  if [ -n "$version" ]; then
+    [[ "$version" =~ ^[0-9]{14}$ ]] || erreur "Version attendue : AAAAMMJJHHMMSS."
+    compgen -G "$RACINE/supabase/migrations/${version}_*.sql" >/dev/null || erreur "Aucune migration $version dans le dépôt."
+    jusqua=(--version "$version")
+  fi
+  "${SUPABASE[@]}" db reset --local --no-seed ${jusqua[@]+"${jusqua[@]}"} >/dev/null 2>&1 || erreur "Remise à zéro de $PROJET échouée."
   attendre_api
   marquer
   verifier_identite
   echo "Base de $PROJET remise à zéro : $(psql_pile -Atc 'select count(*) from auth.users') compte(s), dernière migration $(psql_pile -Atc 'select max(version) from supabase_migrations.schema_migrations')."
+}
+
+# Les migrations du dépôt qui manquent à cette pile, appliquées sur ses données (rien n'est remis à zéro), puis l'API relit
+# le schéma.
+migrer() {
+  verifier_identite
+  "${SUPABASE[@]}" migration up --local >"$TRAVAIL/migration.log" 2>&1 \
+    || { tail -5 "$TRAVAIL/migration.log" >&2; erreur "Migrations de $PROJET échouées."; }
+  psql_pile -c "notify pgrst, 'reload schema'" >/dev/null
+  attendre_api
+  verifier_identite
+  echo "Base de $PROJET migrée : dernière migration $(psql_pile -Atc 'select max(version) from supabase_migrations.schema_migrations')."
 }
 
 effacer_pile() {
@@ -247,7 +268,8 @@ liberer() {
 commande="${1:-}"
 case "$commande" in
   verrouiller) verrouiller ;;
-  demarrer | etat | vider | arreter) exiger_jeton; role_de "${2:-}"; "$commande" "$2" ;;
+  demarrer | etat | arreter | migrer) exiger_jeton; role_de "${2:-}"; "$commande" "$2" ;;
+  vider) exiger_jeton; role_de "${2:-}"; vider "$2" "${3:-}" ;;
   psql) exiger_jeton; role_de "${2:-}"; verifier_identite; shift 2; psql_pile "$@" ;;
   tests) exiger_jeton; role_de "${2:-}"; verifier_identite; shift 2; "${SUPABASE[@]}" test db "$@" ;;
   liberer) exiger_jeton; liberer ;;

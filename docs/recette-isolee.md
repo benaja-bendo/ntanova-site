@@ -14,6 +14,7 @@ Essai (`essai.ntanova.com`) et production lisent **la même base**. Une écritur
 | `node outils/recette/exercice-restauration.mjs` | **piles éphémères** `ntanova-recette-source` (564xx) et `ntanova-recette-cible` (565xx), effacées à la fin | comptes `@recette.invalid`, données `[Exemple]` | verrou de recette, marqueur et port vérifiés avant toute remise à zéro, refus hors `127.0.0.1:564xx/565xx` |
 | `node outils/recette/exercice-droits.mjs` | pile éphémère `ntanova-recette-source` (564xx), effacée à la fin | comptes `@recette.invalid`, données `[Exemple]`, une construction dans un dossier temporaire | mêmes verrou et gardes que l'exercice de reprise |
 | `node outils/recette/exercice-mfa.mjs` | pile éphémère `ntanova-recette-source`, puis le site construit contre elle, servi par Wrangler (port 4471), dans Chromium | comptes `@recette.invalid`, facteurs TOTP fictifs, un message `[Exemple]` | mêmes verrou et gardes ; dossier de construction temporaire |
+| `node outils/recette/exercice-comptes.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant le lot 1, puis migrée ; effacée à la fin | comptes `@recette.invalid`, relevés `[Exemple]` | mêmes verrou et gardes |
 | `outils/restaurer-la-base.sh` | une base marquée par `preparer-la-cible.sql`, nommée par son jeton | remplace `public` et `prive` | refuse développement, base en ligne, base non marquée, peuplée ou déjà restaurée |
 | `pnpm test:en-ligne` | `ntanova.com`, `essai.ntanova.com` | **lecture seule** | aucune écriture dans ces contrôles |
 
@@ -27,6 +28,8 @@ outils/recette/pile-ephemere.sh verrouiller        # une recette à la fois
 outils/recette/pile-ephemere.sh demarrer cible     # ou source ; toutes les migrations du dépôt, ses propres clés de signature
 outils/recette/pile-ephemere.sh etat cible         # adresses, clés de démonstration locales, marqueur
 outils/recette/pile-ephemere.sh vider cible        # un projet neuf, après vérification de son identité
+outils/recette/pile-ephemere.sh vider source 20261201200000   # le même, arrêté à cette migration
+outils/recette/pile-ephemere.sh migrer source       # les migrations suivantes, sur les données en place
 outils/recette/pile-ephemere.sh tests source        # pgTAP du dépôt (supabase/tests) sur cette pile
 outils/recette/pile-ephemere.sh liberer            # les deux piles effacées, nettoyage vérifié, verrou rendu
 ```
@@ -78,3 +81,14 @@ L'exercice de reprise (`exercice-restauration.mjs`) sauvegarde une source où l'
 
 Ce que le faux serveur vérifie en plus, à chaque CI : `tests/parcours/csp.spec.ts` (en-tête et aucune violation sur les pages qui exécutent du code) et `tests/parcours/double-verification.spec.ts` (les écrans). La connexion Google de bout en bout ne se vérifie que sur essai, la seule origine déclarée.
 
+## Les comptes (lot 1 SaaS, ticket 254)
+
+`node outils/recette/exercice-comptes.mjs` se lance à la main, jamais en CI. Il arrête la pile éphémère à la migration d’avant le lot (`20261201200000`), y inscrit des relais par l’ancien déclencheur (administratrice, actif avec un relevé envoyé par l’API, suspendue, en attente), puis applique la migration sur ces données. Il prouve par la vraie API :
+
+- **Rien ne bouge pour un relais existant** : statut, secteur, dates, prénom, identifiant Google, adresse gardée et relevés ; chacun reçoit son profil. Le relais actif relit et envoie ; la suspendue reste suspendue et n’envoie rien.
+- **Livrée éteinte** : un compte neuf est encore inscrit relais en attente, ce que le client d’avant attend.
+- **Le profil** : chacun lit le sien et change son nom ; refus de lire ou changer celui d’un autre, d’en créer, d’en effacer, de réécrire l’identifiant ; un visiteur n’a rien ; la bascule n’existe pas pour l’API.
+- **Candidature exigée** (maintenance) : un compte neuf n’a que son profil et aucun droit relais (relevé, secteur, photo) ; sa demande, deux fois puis deux appels simultanés, donne une seule ligne en attente ; l’administration l’active.
+- **Levée**, puis **retour arrière SQL** : refusé tant que la candidature est exigée ; appliqué, il garde relais et relevés ; la migration se rejoue ensuite sur ces données.
+
+La connexion Google n’y est pas exercée : l’identifiant Google lu chez Auth (`auth.identities`) est éprouvé par pgTAP (`lot_1_comptes.supabase.test.sql`).
