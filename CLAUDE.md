@@ -31,7 +31,8 @@ Contrat technique et historique des lots : `docs/refonte-site-public.md`. Les fo
 nvm use                # Node 24, dans chaque terminal
 pnpm install
 cp .env.example .env   # valeurs publiques seulement
-pnpm dev               # http://localhost:4321 ; catalogue du design : /dev/catalogue/
+pnpm dev               # http://localhost:4321, faux serveur (données fictives) ; catalogue du design : /dev/catalogue/
+pnpm dev:locale        # la même chose sur la pile Supabase locale (pnpm base:demarrer)
 ```
 
 **Serveur local du fondateur** : `pnpm test:parcours:preparer` (construction avec le faux serveur), servie par `pnpm exec wrangler dev --ip 127.0.0.1 --port 8787 --local-protocol https` ; `/admin/?scenario=admin` charge les états des planches. **Jamais `astro build` seul dans ce clone** : il remplace cette construction. Relancer wrangler s'il s'arrête pendant une construction. Pour un téléphone du réseau : `--ip 0.0.0.0`, en https.
@@ -42,6 +43,7 @@ pnpm dev               # http://localhost:4321 ; catalogue du design : /dev/cata
 - **`pnpm test:parcours`** : Playwright sur le site construit avec le faux serveur, servi par wrangler (port 4329, ou `PLAYWRIGHT_PORT`). Android 360 px ; quelques specs aussi à 768 et 1 280 px (`playwright.config.ts`). En travaillant : `pnpm test:parcours:preparer` après chaque changement, puis `pnpm test:parcours:exec tests/parcours/<fichier>.spec.ts`. Sous charge, des parcours de carte échouent et passent seuls. « Trois fiches hors ligne, le réseau revient, tout est parti » ne s'affaiblit jamais.
 - **`pnpm base:tests`** : pgTAP (`supabase/tests/`) sur la base locale (Docker ; `pnpm base:reset` après une migration).
 - **À la main, jamais en CI** (refonte, lot 3C) : `pnpm test:constructions` (quatre constructions du faux catalogue dans un dossier temporaire : `PUBLIC_FORMULAIRES` fermé puis ouvert, un retrait cherché dans chaque fichier produit) ; `pnpm test:api-locale` (l'adaptateur des formulaires contre la pile locale, refusée si elle n'est pas `127.0.0.1` ; elle part d'une base sans secret d'envoi et la laisse ainsi).
+- **Recette isolée** (lot 0, ticket 248) : essai et production partagent la base, **aucune écriture de recette n'y va** ; chaque commande et sa cible : `docs/recette-isolee.md`. `pnpm dev` part sur le faux serveur, `pnpm dev:locale` sur la pile locale ; `astro dev` refuse une base distante (`outils/garde-dev.mjs`). Deux piles Supabase éphémères verrouillées (`outils/recette/pile-ephemere.sh`) portent les recettes qui écrivent ; `node outils/recette/exercice-restauration.mjs` (à la main) rejoue sauvegarde, restauration et reprise.
 - **Contrat avec la base** (`tests/unitaires/contrat-schema.test.ts`) : tout ce que `src/infra/supabase/` appelle existe dans les migrations ; une migration qui renomme ou retire change l'adaptateur dans le même commit.
 - **CI** (`verif.yml`, chaque PR et `main`) : `verif`, `base`, deux lots de parcours ; verdict **Validation complète**.
 

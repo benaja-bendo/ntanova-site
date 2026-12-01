@@ -3,6 +3,7 @@ import { defineConfig, envField } from 'astro/config';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 import integrationRelais from './outils/integration-relais.mjs';
+import gardeDev from './outils/garde-dev.mjs';
 
 // La version de l'application, envoyée avec le journal des erreurs.
 const versionApp = (process.env.GITHUB_SHA ?? 'local').slice(0, 7);
@@ -21,7 +22,7 @@ export default defineConfig({
   site: 'https://ntanova.com',
   // Tout le site est construit en fichiers statiques, servis par un Worker Cloudflare.
   output: 'static',
-  integrations: [react(), integrationRelais()],
+  integrations: [gardeDev(), react(), integrationRelais()],
   vite: {
     // Tailwind sert seulement /admin et /relais (src/ui/shadcn/theme.css) : aucune page publique ne l'importe.
     plugins: [tailwindcss(), infraSansEffet],

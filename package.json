@@ -7,7 +7,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "astro dev",
+    "dev": "PUBLIC_ADAPTATEUR=${PUBLIC_ADAPTATEUR:-faux} astro dev",
+    "dev:locale": "node outils/dev-locale.mjs",
     "build": "astro build && pnpm guide:exporter",
     "guide:exporter": "node outils/guide-relais/exporter.ts",
     "preview": "wrangler dev",

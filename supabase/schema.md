@@ -224,6 +224,7 @@ Puis **un lancement à la main** (GitHub › Actions › Sauvegarde › Run work
 ```bash
 # 1. Télécharger l'artefact (GitHub › Actions › la dernière sauvegarde), puis le déchiffrer et l'ouvrir
 age -d -i cle-privee-ntanova.txt sauvegarde-AAAA-MM-JJ.tar.gz.age | tar xz     # base.sql, photos.txt, photos/
+#    (avec les identités, si l'export est activé : outils/restaurer-la-base.sh, « Les comptes et les droits »)
 
 # 2. La base : voir « Le conteneur à soi, pas à pas » plus haut (étapes 2 à 4, avec base.sql à la place de ntanova.sql)
 
@@ -235,6 +236,79 @@ done < photos.txt
 ```
 
 **Essayé le 03/11/2026** (script contre la pile locale de Supabase) : la clé secrète `sb_secret_…` est acceptée **dans `apikey` seul** pour lire les photos ; l'archive ne se lit qu'avec la clé privée ; la base se restaure sans erreur dans un PostgreSQL 17 + PostGIS ordinaire, avec des comptes identiques sur les 23 tables ; une photo effacée du stockage revient **identique à l'octet près**. **Pas encore essayé** : une exécution sur GitHub (la connexion par le pooleur, la clé acceptée par la passerelle en ligne) ; le premier lancement à la main, après les secrets, le prouve.
+
+### Les comptes et les droits (lot 0, ticket 248, 01/12/2026)
+
+`relais.id` et `prive.admins.id` sont des identifiants de comptes Auth. La sauvegarde planifiée ne garde pas ces comptes : restaurée seule dans un projet neuf, elle laisse des droits attachés à des comptes que personne ne peut plus ouvrir (une connexion Google y crée un **autre** identifiant).
+
+**L'export des identités est prêt mais DÉSACTIVÉ** : la sauvegarde planifiée reste celle d'avant (base et photos). Il ne s'active que sur ordre du fondateur, par `SAUVEGARDE_IDENTITES=oui` dans `sauvegarde.yml`. Alors, **dans un seul instantané** de la base (`pg_export_snapshot`, puis `pg_dump --snapshot` et des copies dans la même transaction) : le dump, `identites/users.csv`, `identites/identities.csv`, `migrations.txt`, la liste des photos et `instantane.txt`.
+
+- **Champs gardés** : comptes `instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, invited_at, last_sign_in_at, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at, phone, phone_confirmed_at, banned_until, is_sso_user, deleted_at, is_anonymous` ; liens `id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at`.
+- **Exclus** : jetons et dates de confirmation, de récupération, de changement d'adresse ou de numéro, de réauthentification, `confirmed_at` (calculée), les sessions, les jetons de rafraîchissement, les facteurs MFA. À la restauration, les jetons temporaires repartent vides.
+- **Mots de passe hachés** : la colonne part vide, sauf `SAUVEGARDE_HACHAGES=oui` pour les adresses fictives en `@recette.invalid`. NTanova se connecte par Google : en ligne, un compte n'a pas de mot de passe. S'il en avait un, il devrait en choisir un nouveau après une restauration. La sauvegarde dit combien de comptes ont un hachage, jamais lesquels.
+
+**La cible : neuve, isolée, hors service.** On ne restaure jamais dans la base que le site lit. Créer un projet Supabase **dédié à la reprise**, y appliquer exactement les migrations de `migrations.txt`, puis le marquer avec son identifiant de projet et un jeton tiré au hasard. Partir d'une archive issue du workflow de sauvegarde identifié et vérifier son empreinte avant de l'exécuter comme propriétaire de la base.
+
+```bash
+psql "$URL_DE_LA_CIBLE" -X -v ON_ERROR_STOP=1 -v jeton="$RESTAURATION_JETON" -v nom="$REF_PROJET_REPRISE" -f outils/restauration/preparer-la-cible.sql
+```
+
+`outils/restaurer-la-base.sh <archive>` (`RESTAURATION_DB_URL`, `RESTAURATION_JETON`, `RESTAURATION_CLE_PRIVEE`, et si l’archive contient des photos `RESTAURATION_SUPABASE_URL`, `RESTAURATION_SUPABASE_SECRET_KEY`) **refuse avant toute écriture** :
+
+- la base de développement ;
+- la base en ligne ;
+- une base sans ce marqueur et ce jeton ;
+- une archive que la clé n'ouvre pas, ou sans identités ;
+- des migrations différentes ;
+- une cible déjà peuplée ou qui a déjà reçu une archive ;
+- des adresses PostgreSQL et Storage qui désignent des projets différents.
+
+Utiliser **un projet neuf par archive**, même si la reprise précédente est encore en cours. Ses clés de signature sont distinctes. En une transaction, l’import fait les gestes suivants.
+
+- il remplace `public` et `prive`, et refait les règles du stockage qui en dépendent ;
+- il charge les comptes et les liens ;
+- il écarte les lignes `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin`, que `postgres` ne peut pas poser ;
+- il ferme tout (`outils/restauration/fermer-apres-restauration.sql`).
+
+Un échec de l'import SQL annule la transaction. Le diagnostic donne la cause du refus ou un code SQLSTATE. Les photos sont replacées ensuite dans le même projet. Si cette étape échoue ou si l’inventaire diffère, les droits et la remise en service restent bloqués. Pour reprendre après un échec Storage, utiliser un nouveau projet.
+
+**Rien ne revient de soi-même** :
+
+- **Droits.** Chaque administrateur et chaque relais actif de la copie est fermé et devient **candidat de cette restauration** (`reprise.droits_en_attente`). Une restauration suivante repart de sa propre archive dans un nouveau projet.
+- **Fiches.** Toutes les fiches publiées repassent « prêtes » (voir ci-dessous).
+- **Formulaires.** Ils sont fermés.
+- **Sessions.** Toutes sont fermées.
+
+`reprise.journal` reste sur la cible de chaque reprise. Conserver cette trace dans un espace protégé avant de supprimer un projet abandonné. Le schéma `reprise` n'est donné à aucun rôle de l'API. Un droit se rouvre **un par un**, sur **preuve positive et actuelle** : une confirmation obtenue après l'instantané, avec sa source, l'adresse du compte et, s'il existe, le lien Google que la base a noté.
+
+```bash
+psql "$URL_DE_LA_CIBLE" -X -v ON_ERROR_STOP=1 -v compte=<id> -v droit=admin -v adresse=<adresse confirmée> \
+  -v preuve_le=<AAAA-MM-JJTHH:MM+01> -v source='<rencontre, appel au numéro connu…>' -f outils/restauration/rouvrir-un-acces.sql
+```
+
+Ensuite, comparer et republier fiche par fiche (« Restaurer sans faire réapparaître une information retirée », ci-dessous). **En dernier**, `outils/restauration/remettre-en-service.sql` :
+
+- les droits jamais prouvés restent fermés (`non_rouvert`) ;
+- les formulaires rouvrent avec un secret neuf ;
+- plus aucune restauration ne peut écraser la base.
+
+**À rétablir à la main dans le projet de reprise** (rien de cela n'est dans la base) :
+
+- Authentication › Providers › Google ;
+- URL Configuration ;
+- `jwt_expiry` ;
+- inscriptions par adresse fermées ;
+- les secrets des GitHub Actions et les variables `PUBLIC_SUPABASE_*` ;
+- le service d'alerte.
+
+Un projet neuf a ses propres clés de signature : aucun jeton d'avant n'y est accepté.
+
+**Exercé le 01/12/2026, sur des piles locales éphémères** (`node outils/recette/exercice-restauration.mjs` ; `docs/recette-isolee.md`). **Reste à démontrer sur un projet Supabase hébergé isolé** :
+
+- les droits de `postgres` (supprimer et recharger `public`, écrire dans `auth`, `session_replication_role`) ;
+- l'instantané à travers le pooleur ;
+- la connexion Google de bout en bout ;
+- la restauration des objets Storage et la durée sur la taille réelle.
 
 ### Restaurer sans faire réapparaître une information retirée (procédure manuelle, 24/11/2026)
 
@@ -263,7 +337,7 @@ Une sauvegarde ramène ce qui avait été retiré après elle (un numéro, une p
 
 Les personnes qui ont écrit entre la sauvegarde et la perte ne sont plus connues : le fondateur communique lui-même, aucun bandeau ne se publie seul. **Essayé le 24/11/2026 sur des données inventées** (banc PostgreSQL 16 jetable, `pg_dump` des deux schémas) : sans la procédure le numéro retiré réapparaît et l'ancien laissez-passer vaut encore ; avec elle, non. **Pas essayé** : un artefact réel de GitHub avec la clé privée du fondateur.
 
-**Limites** : une copie par nuit (on peut perdre jusqu'à 24 heures de relevés) ; pas de restauration à un instant précis ; trente jours d'historique. Le plan Pro de Supabase (sauvegardes quotidiennes gérées) reste la solution propre quand l'argent entre ; cette copie, elle, se restaure sur n'importe quel PostgreSQL.
+**Limites** : une copie planifiée par nuit (la perte potentielle se mesure depuis la dernière sauvegarde réussie et vérifiée) ; pas de restauration à un instant précis ; trente jours d'historique. Le plan Pro de Supabase (sauvegardes quotidiennes gérées) reste la solution propre quand l'argent entre ; cette copie, elle, se restaure sur n'importe quel PostgreSQL.
 
 ### Le ménage des durées (à la main, en janvier et en juillet)
 
