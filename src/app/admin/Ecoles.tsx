@@ -942,14 +942,14 @@ function LigneEcole({
                 Voir la page publique
               </a>
             )}
+            <button type="button" onClick={(ev) => ouvrir('mission', ev.currentTarget)}>
+              {e.confiee ? 'Mission en cours…' : 'Confier à un relais'}
+            </button>
             {etat !== 'retiree' && (
               <button type="button" onClick={(ev) => ouvrir('acces', ev.currentTarget)}>
                 Accès de l’école
               </button>
             )}
-            <button type="button" onClick={(ev) => ouvrir('mission', ev.currentTarget)}>
-              {e.confiee ? 'Mission en cours…' : 'Confier à un relais'}
-            </button>
             {etat !== 'retiree' && (
               <button type="button" onClick={(ev) => ouvrir('rattacher', ev.currentTarget)}>
                 C’est un site de…
