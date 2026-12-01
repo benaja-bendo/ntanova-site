@@ -8,6 +8,9 @@ select plan(47);
 
 -- L'inscription d'un relais ------------------------------------------------------------------------------------------------
 
+-- Lot 1 SaaS (ticket 254) : `creer_relais` crée d'abord le profil. Tant que la candidature n'est pas exigée (réglage
+-- livré éteint), il inscrit encore le relais en attente, comme avant : c'est ce que ce bloc vérifie. La candidature
+-- exigée : `lot_1_comptes.supabase.test.sql`.
 select ok(exists (select 1 from pg_trigger where tgname = 'creer_relais' and tgrelid = 'auth.users'::regclass),
   'Un déclencheur de la couche Supabase inscrit les nouveaux comptes');
 insert into auth.users (id, email, aud, role, raw_app_meta_data, raw_user_meta_data) values

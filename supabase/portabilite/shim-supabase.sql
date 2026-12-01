@@ -58,8 +58,23 @@ create table if not exists auth.users (
   raw_app_meta_data jsonb,
   raw_user_meta_data jsonb,
   is_anonymous boolean not null default false,
+  banned_until timestamptz,
+  deleted_at timestamptz,
   created_at timestamptz default now(),
   updated_at timestamptz default now()
+);
+
+-- Les liens vers un fournisseur (Google) : l'identifiant que le fournisseur donne, tenu par Auth et non par la personne
+-- (lot 1 SaaS : la candidature relais le lit ici, jamais dans les métadonnées du compte).
+create table if not exists auth.identities (
+  provider_id text not null,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  identity_data jsonb not null default '{}'::jsonb,
+  provider text not null,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now(),
+  id uuid primary key default gen_random_uuid(),
+  unique (provider_id, provider)
 );
 
 -- Comme `auth.uid()` de Supabase : l'identifiant du jeton, lu dans les réglages que pose l'API.
