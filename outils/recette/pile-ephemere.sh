@@ -15,6 +15,7 @@
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh etat <source|cible>      adresses, clés locales, marqueur (JSON)
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh vider <source|cible>     projet neuf : base et comptes à zéro
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh psql <source|cible> [...]
+#   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh tests <source|cible> [fichiers]   pgTAP du dépôt sur cette pile
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh arreter <source|cible>   arrêtée, volumes effacés, vérifié
 #   NTANOVA_RECETTE_JETON=…  outils/recette/pile-ephemere.sh liberer                  les deux piles effacées, verrou rendu
 #
@@ -110,6 +111,7 @@ preparer() {
   echo "[$jwk]" >"$TRAVAIL/supabase/signing_keys.json"
   ln -sfn "$RACINE/supabase/migrations" "$TRAVAIL/supabase/migrations"
   ln -sfn "$RACINE/supabase/functions" "$TRAVAIL/supabase/functions"
+  ln -sfn "$RACINE/supabase/tests" "$TRAVAIL/supabase/tests"
   # Les mêmes versions de services que la pile de développement (celles du projet en ligne), sans jamais copier le lien
   # vers le projet distant : ce dossier ne connaît aucun projet en ligne.
   for f in postgres-version gotrue-version rest-version storage-version storage-migration; do
@@ -246,6 +248,7 @@ case "$commande" in
   verrouiller) verrouiller ;;
   demarrer | etat | vider | arreter) exiger_jeton; role_de "${2:-}"; "$commande" "$2" ;;
   psql) exiger_jeton; role_de "${2:-}"; verifier_identite; shift 2; psql_pile "$@" ;;
+  tests) exiger_jeton; role_de "${2:-}"; verifier_identite; shift 2; "${SUPABASE[@]}" test db "$@" ;;
   liberer) exiger_jeton; liberer ;;
   *) sed -n '2,25p' "${BASH_SOURCE[0]}"; exit 2 ;;
 esac

@@ -355,6 +355,43 @@ describe('contact public autorisé', () => {
     expect(e?.contactPublic).toBeNull();
     expect(e?.numeroEnseigne).toBe('242060000009');
   });
+  // Lot 0, volet 2 (ticket 248) : la projection ne donne plus le numéro brut, seulement le repli et un oui ou un non.
+  it('lit le repli de la projection, et le contact autorisé seulement s’il est aussi sur l’enseigne', async () => {
+    // Sans `sign_phone` : la réponse JSON de la vraie projection ne porte plus cette colonne.
+    const projection = { ...CAMPUS, sign_phone: undefined };
+    const accord = { public_phone_agreed_on: '2026-11-03', signboard_phone: null };
+    fausseBase({
+      public_campuses: [
+        {
+          ...projection,
+          id: 'a',
+          public_phone: null,
+          signboard_phone: '242060000009',
+          public_phone_on_signboard: false,
+        },
+        {
+          ...projection,
+          ...accord,
+          id: 'b',
+          public_phone: '242060000010',
+          public_phone_on_signboard: true,
+        },
+        {
+          ...projection,
+          ...accord,
+          id: 'c',
+          public_phone: '242060000011',
+          public_phone_on_signboard: false,
+        },
+      ],
+    });
+    const ecoles = await creerCatalogue('https://exemple.test', 'cle-fictive').ecoles();
+    expect(ecoles.map((e) => [e.id, e.numeroEnseigne, e.contactPublic?.numero ?? null])).toEqual([
+      ['a', '242060000009', null],
+      ['b', '242060000010', '242060000010'],
+      ['c', null, '242060000011'],
+    ]);
+  });
 });
 
 describe('frais déclarés dans le catalogue', () => {

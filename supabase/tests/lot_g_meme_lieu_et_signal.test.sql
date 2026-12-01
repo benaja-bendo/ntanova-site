@@ -42,7 +42,7 @@ select is((select same_place_name from public.public_campuses where id = '950000
 reset role;
 update public.campuses set publication = 'publiee' where id = '95000000-0000-4000-8000-000000000002';
 set local role anon;
-select is((select same_place_name || '|' || (same_place_number = (select public_number from public.campuses where id = '95000000-0000-4000-8000-000000000002'))::text
+select is((select same_place_name || '|' || (same_place_number = (select public_number from public.public_campuses where id = '95000000-0000-4000-8000-000000000002'))::text
            from public.public_campuses where id = '95000000-0000-4000-8000-000000000001'),
   '[École voisine]|true', 'Publiée, la voisine est nommée sur la fiche publique, avec son numéro (son lien court)');
 reset role;

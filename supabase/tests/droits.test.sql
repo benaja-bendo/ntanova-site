@@ -5,7 +5,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(70);
+select plan(71);
 
 -- Mise en place (rôle postgres) -----------------------------------------------------------------------------------------
 
@@ -47,7 +47,8 @@ values ('51000000-0000-4000-8000-0000000000b1', 'directeur', '[Nom de la directi
 set local role anon;
 select set_config('request.jwt.claims', '', true);
 
-select is((select count(*)::int from public.campuses), 1, 'Un visiteur ne voit que les campus publiés');
+select throws_ok($$select id from public.campuses$$, '42501', null,
+  'Un visiteur ne lit plus la table des campus (lot 0, volet 2) : seulement la projection publique');
 select is((select count(*)::int from public.institutions), 1, 'Un visiteur ne voit que les institutions qui ont un campus publié');
 select is((select count(*)::int from public.campus_cycles), 1, 'Un visiteur ne voit que les cycles des campus publiés');
 select is((select count(*)::int from public.campus_programs), 1, 'Un visiteur ne voit que les formations des campus publiés');
@@ -121,8 +122,10 @@ select throws_ok($$select public.register_photo(gen_random_uuid(), '51000000-000
 -- La séparation : aucun droit d'écriture sur le catalogue, la géographie, les lots, les missions ----------------------------------
 select throws_ok($$insert into public.institutions (name) values ('x')$$, '42501', null, 'Le relais n''écrit pas dans les institutions');
 update public.campuses set slug = 'x';
-select is((select slug from public.campuses where id = 'b1000000-0000-4000-8000-000000000001'), 'ecole-publiee',
+select is((select slug from public.public_campuses where id = 'b1000000-0000-4000-8000-000000000001'), 'ecole-publiee',
   'Le relais ne modifie aucun campus (les règles de ligne écartent sa demande)');
+select is((select count(*)::int from public.campuses), 0,
+  'Le relais ne lit plus la table des campus, même publiés (ni numéro d''enseigne brut, ni auteur de la position)');
 select throws_ok($$delete from public.campuses$$, '42501', null, 'Le relais ne supprime aucun campus');
 select throws_ok($$insert into public.campus_cycles (campus_id, cycle) values ('b1000000-0000-4000-8000-000000000001', 'lycee')$$,
   '42501', null, 'Le relais n''ajoute aucun cycle');
@@ -162,7 +165,7 @@ select is((select string_agg(table_name, ',' order by table_name) from informati
   null, 'Un visiteur n''a que le droit de lire (jamais d''écrire)');
 select is((select string_agg(table_name, ',' order by table_name) from information_schema.role_table_grants
            where grantee = 'anon' and table_schema = 'public' and privilege_type = 'SELECT'),
-  'campus_class_sizes,campus_cycles,campus_enrollment_deadlines,campus_facts,campus_fees,campus_openings,campuses,education_domains,geo_divisions,institutions,public_campus_accreditations,public_campus_admissions,public_campus_cycles,public_campus_former_addresses,public_campus_media,public_campus_photos,public_campus_posts,public_campus_programs,public_campus_redirects,public_campus_statements,public_campuses,public_institution_sites,public_verification_demands',
+  'campus_class_sizes,campus_cycles,campus_enrollment_deadlines,campus_facts,campus_fees,campus_openings,education_domains,geo_divisions,institutions,public_campus_accreditations,public_campus_admissions,public_campus_cycles,public_campus_former_addresses,public_campus_media,public_campus_photos,public_campus_posts,public_campus_programs,public_campus_redirects,public_campus_statements,public_campuses,public_institution_sites,public_verification_demands',
   'Le visiteur ne lit que le catalogue publié, la géographie et les domaines');
 -- Ticket 199 (A1) : les formations se lisent colonne par colonne ; le frais de dossier n'est public que par la vue, avec le OUI.
 select is((select string_agg(column_name, ',' order by column_name) from information_schema.role_column_grants

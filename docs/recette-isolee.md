@@ -12,6 +12,7 @@ Essai (`essai.ntanova.com`) et production lisent **la même base**. Une écritur
 | `pnpm base:tests` | pile locale de développement (Docker, ports 543xx) | chaque test dans une transaction annulée | `supabase test db` ne vise que la pile locale |
 | `pnpm test:api-locale` | pile locale de développement | messages fictifs, retirés à la fin | refus si l'API n'est pas `127.0.0.1` |
 | `node outils/recette/exercice-restauration.mjs` | **piles éphémères** `ntanova-recette-source` (564xx) et `ntanova-recette-cible` (565xx), effacées à la fin | comptes `@recette.invalid`, données `[Exemple]` | verrou de recette, marqueur et port vérifiés avant toute remise à zéro, refus hors `127.0.0.1:564xx/565xx` |
+| `node outils/recette/exercice-droits.mjs` | pile éphémère `ntanova-recette-source` (564xx), effacée à la fin | comptes `@recette.invalid`, données `[Exemple]`, une construction dans un dossier temporaire | mêmes verrou et gardes que l'exercice de reprise |
 | `outils/restaurer-la-base.sh` | une base marquée par `preparer-la-cible.sql`, nommée par son jeton | remplace `public` et `prive` | refuse développement, base en ligne, base non marquée, peuplée ou déjà restaurée |
 | `pnpm test:en-ligne` | `ntanova.com`, `essai.ntanova.com` | **lecture seule** | aucune écriture dans ces contrôles |
 
@@ -25,6 +26,7 @@ outils/recette/pile-ephemere.sh verrouiller        # une recette à la fois
 outils/recette/pile-ephemere.sh demarrer cible     # ou source ; toutes les migrations du dépôt, ses propres clés de signature
 outils/recette/pile-ephemere.sh etat cible         # adresses, clés de démonstration locales, marqueur
 outils/recette/pile-ephemere.sh vider cible        # un projet neuf, après vérification de son identité
+outils/recette/pile-ephemere.sh tests source        # pgTAP du dépôt (supabase/tests) sur cette pile
 outils/recette/pile-ephemere.sh liberer            # les deux piles effacées, nettoyage vérifié, verrou rendu
 ```
 
@@ -62,3 +64,8 @@ Ce qu'elle ne prouve pas, et qui reste à démontrer sur un projet Supabase **h�
 - l'instantané à travers le pooleur ;
 - la connexion Google de bout en bout ;
 - la durée sur la taille réelle de la base.
+
+## Les droits par la vraie API (lot 0, volet 2)
+
+`node outils/recette/exercice-droits.mjs` se lance à la main, jamais en CI. Sur une pile éphémère neuve (toutes les migrations du dépôt), il crée quatre comptes fictifs (administratrice, relais actif, relais suspendu, compte neuf), trois écoles `[Exemple]` et deux relevés, puis vérifie, rôle par rôle et service compris, les lectures et écritures permises et refusées : table `campuses`, projection `public_campuses`, tables filles, recherche, `contact_received`, gardes d'administration, colonnes que l'administration lit vraiment. Il construit ensuite le site contre la projection, dans un dossier temporaire : fiche au numéro autorisé, fiche au repli de l'enseigne, et aucun numéro brut, brouillon ou auteur de position dans aucun fichier produit. pgTAP couvre les mêmes droits dans la base (`supabase/tests/lot_0_droits.test.sql`), jouable sur la pile éphémère par `pile-ephemere.sh tests source`.
+
