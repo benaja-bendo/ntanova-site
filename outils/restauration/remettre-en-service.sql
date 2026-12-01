@@ -25,10 +25,12 @@ begin
     raise exception 'Le stockage n''est pas encore rétabli.' using errcode = '55000';
   end if;
   with restes as (
-    delete from reprise.droits_en_attente where restauration_id = v_restauration returning account_id, right_kind
+    delete from reprise.droits_en_attente where restauration_id = v_restauration
+    returning account_id, right_kind, membership_id
   )
-  insert into reprise.journal (restauration_id, account_id, right_kind, action, source)
-  select v_restauration, account_id, right_kind, 'non_rouvert', 'aucune preuve avant la remise en service' from restes;
+  insert into reprise.journal (restauration_id, account_id, right_kind, membership_id, action, source)
+  select v_restauration, account_id, right_kind, membership_id, 'non_rouvert', 'aucune preuve avant la remise en service'
+  from restes;
   update reprise.restaurations set statut = 'en_service', remise_en_service_le = now() where id = v_restauration;
   insert into reprise.journal (restauration_id, action) values (v_restauration, 'remise_en_service');
   perform prive.renew_public_request_secret(p_revoke => true);
