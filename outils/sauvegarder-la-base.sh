@@ -4,7 +4,9 @@
 #   outils/sauvegarder-la-base.sh <dossier-de-sortie>
 #
 # Produit UN fichier, `sauvegarde-AAAA-MM-JJ.tar.gz.age` : le dump des schémas `public` et `prive` (PostgreSQL 17),
-# la liste des photos du seau `releves` et les photos elles-mêmes, le tout CHIFFRÉ pour la clé publique `age` donnée.
+# les comptes Auth et leurs liens de connexion (sans sessions), les versions de migration appliquées, la liste des
+# photos du seau `releves` et les photos elles-mêmes, le tout CHIFFRÉ pour la clé publique `age` donnée.
+# La restauration : `outils/restaurer-la-base.sh`.
 # Rien n'est jamais écrit en clair hors d'un dossier temporaire, effacé à la sortie : la base contient des contacts de
 # directions et des numéros Mobile Money.
 #
@@ -45,6 +47,20 @@ for attendu in '"field_submissions"' '"campuses"' '"admins"'; do
     || { echo "Le dump ne contient pas la table $attendu : la sauvegarde est refusée." >&2; exit 1; }
 done
 
+# 1 bis. Les identités (lot 0, ticket 248). `relais.id` et `prive.admins.id` sont des identifiants de comptes Auth : sans
+# eux, une restauration laisse des droits attachés à des comptes que personne ne peut plus ouvrir. On garde les comptes et
+# leurs liens de connexion (Google), jamais les sessions ni les jetons : une restauration ne rouvre aucune session.
+# Puis les versions de migration appliquées : la base cible doit être au même schéma avant de recevoir le dump.
+"$pg_dump_bin" "$SAUVEGARDE_DB_URL" --data-only --no-owner --quote-all-identifiers --format=plain \
+  --table=auth.users --table=auth.identities --file="$travail/identites.sql"
+for attendu in '"auth"."users"' '"auth"."identities"'; do
+  grep -q "^COPY $attendu" "$travail/identites.sql" \
+    || { echo "Les identités ne contiennent pas $attendu : la sauvegarde est refusée." >&2; exit 1; }
+done
+psql "$SAUVEGARDE_DB_URL" -X -At -v ON_ERROR_STOP=1 \
+  -c "select version from supabase_migrations.schema_migrations order by version" >"$travail/migrations.txt"
+grep -q . "$travail/migrations.txt" || { echo "Aucune version de migration lue : la sauvegarde est refusée." >&2; exit 1; }
+
 # 2. Les photos : leurs chemins viennent de la base, leur contenu du stockage.
 psql "$SAUVEGARDE_DB_URL" -X -At -v ON_ERROR_STOP=1 \
   -c "select name from storage.objects where bucket_id = 'releves' order by name" >"$travail/photos.txt"
@@ -67,5 +83,5 @@ fi
 
 # 3. Une archive, chiffrée. `age` n'écrit le fichier qu'en entier : jamais une demi-sauvegarde en clair.
 fichier="$sortie/sauvegarde-$(date -u +%F).tar.gz.age"
-tar -C "$travail" -cz base.sql photos.txt photos | age -r "$SAUVEGARDE_CLE_PUBLIQUE" -o "$fichier"
+tar -C "$travail" -cz base.sql identites.sql migrations.txt photos.txt photos | age -r "$SAUVEGARDE_CLE_PUBLIQUE" -o "$fichier"
 echo "Sauvegarde chiffrée : $fichier ($(wc -c <"$fichier" | tr -d ' ') octets ; base : $taille octets ; $nombre photos)."
