@@ -248,6 +248,7 @@ interface LigneCampus {
   /** Ticket 201 (A35) : d'où vient la position (absent d'une ancienne réponse). */
   position_source?: 'relais' | 'ecole' | 'carte_en_ligne' | null;
   division_id: string | null;
+  verification_state: Valeur<'etat_ecole'>;
   verified_on: string | null;
   publication: Valeur<'publication'>;
   origin: Valeur<'origin_kind'>;
@@ -368,7 +369,7 @@ const versMot = (ecole: LigneMot, site: LigneMot): MotDirection | null => {
 // (`campus_former_addresses`, ticket 147), PostgREST voit deux chemins entre `campuses` et `geo_divisions` et répond « 300 »
 // à un lien sans contrainte. Le contrat avec la base (`contrat-schema.test.ts`) le garde.
 const COLONNES_CAMPUS =
-  'id, public_number, institution_id, label, neighbourhood, landmark, sign_phone, public_phone, public_phone_agreed_on, position, position_source, division_id, verified_on, ' +
+  'id, public_number, institution_id, label, neighbourhood, landmark, sign_phone, public_phone, public_phone_agreed_on, position, position_source, division_id, verification_state, verified_on, ' +
   'publication, origin, school_declared_on, curriculum_note, retired_at, trashed_at, retirement_reason, retirement_note, replaced_by_campus_id, same_place_as_campus_id, ' +
   'shifts, teaching_languages, profile_declared_on, profile_source, ' +
   'institutions(name, kind, acronym, founded_year, website_url, facebook_url, institution_statements(body, stated_on)), geo_divisions!campuses_division_id_fkey(name), missions(relay_id, note, kind, status, relais(prenom)), ' +
@@ -494,6 +495,7 @@ const versEcole = (e: LigneCampus): EcoleVue => {
       declareeLe: d.declared_on,
     })),
     verifieeLe: e.verified_on,
+    etatVerification: e.verification_state,
   };
 };
 

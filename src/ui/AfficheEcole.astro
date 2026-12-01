@@ -1,0 +1,307 @@
+---
+// L'affiche A4 d'une page confirmée par la direction (kit du rendez-vous, ticket 252 ; planche « Affiche A4 » du 29/11). Elle
+// renvoie à la page par son QR et son lien court, sans y recopier de prix : ce qui change vit sur la page. Imprimée au
+// cybercafé, souvent en noir et blanc : rien ne dépend de la couleur. Un document entier, sans JavaScript ni gabarit public ;
+// les moteurs ne le gardent pas. Pages : `/partage/affiche/<numéro>/` et le banc `/dev/affiche/<cas>/`.
+import './jetons.css';
+import './base.css';
+import './rond-ecole.css';
+import './carte-pieces.css';
+import Marque from './Marque.astro';
+import { jourDuCongo } from '../modele/date-declaration';
+import { prochaineInscription } from '../modele/inscriptions';
+import { elementsDeLAffiche, lienDeLaPage } from '../modele/kit-rendez-vous';
+import type { EcolePubliee } from '../modele/ports';
+import { motDeLEtablissement } from '../modele/presentation-fiche';
+import { svgDuQr } from '../modele/qr';
+import { htmlRondSansLogo } from '../modele/rond-ecole';
+import {
+  admissionAMontrer,
+  cheminMedia,
+  dossiersOuverts,
+  estDuSuperieur,
+  lignesDeFraisDeLEcole,
+  rondDeLEcole,
+} from '../modele/vitrine';
+
+interface Props {
+  e: EcolePubliee;
+  /** « Loandjili · Pointe-Noire » : le lieu de la page, sous le nom (et l'étiquette du site). */
+  lieu: string;
+}
+
+const { e, lieu } = Astro.props;
+const aujourdhui = jourDuCongo();
+
+const lien = lienDeLaPage(e.numero, Astro.site?.origin);
+const lienEcrit = lien.replace(/^https:\/\//, '').replace(/\/$/, '');
+const qr = svgDuQr(lien, { titre: `QR de la page de ${e.nom}` });
+const elements = elementsDeLAffiche({
+  frais:
+    lignesDeFraisDeLEcole(e.frais ?? []).length > 0 ||
+    (estDuSuperieur(e) && (e.frais ?? []).some((f) => f.formationId && f.periode === 'annee')),
+  inscriptions:
+    admissionAMontrer(e.admission, aujourdhui) ||
+    !!dossiersOuverts(e.admission, aujourdhui) ||
+    !!prochaineInscription(e.inscriptions ?? [], aujourdhui),
+  plan: e.latitude !== null && e.longitude !== null,
+  photos: (e.medias?.galerie.length ?? 0) > 0,
+});
+const rond = rondDeLEcole(e);
+const mot = motDeLEtablissement(e.nom);
+// Un nom long rapetisse plutôt que d'être coupé : l'affiche se lit de loin, mais un nom tronqué ne se retrouve pas. La base
+// accepte 200 caractères ; au-delà de cinq lignes, le reste se perd (ellipse), sans jamais pousser l'affiche sur deux pages.
+const tailleDuNom =
+  [...e.nom].length <= 50 ? 'nom-court' : [...e.nom].length <= 100 ? 'nom-moyen' : 'nom-long';
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Affiche à imprimer · {e.nom} · NTanova</title>
+  </head>
+  <body>
+    <p class="consigne">
+      Affiche à imprimer en A4, en couleur ou en noir et blanc&nbsp;: menu du navigateur, puis
+      «&nbsp;Imprimer&nbsp;».
+    </p>
+    <main class="affiche" aria-label={`Affiche de ${e.nom}`}>
+      <div class="bande" aria-hidden="true"></div>
+      <div class="contenu">
+        <p class="marque-ntanova">
+          <Marque taille={34} />
+          NTanova
+        </p>
+        {rond.genre === 'logo' ? (
+          <span class="rond-ecole rond-logo">
+            <img src={cheminMedia(rond.media, 'logo')} alt={`Logo de ${e.nom}`} />
+          </span>
+        ) : (
+          <Fragment set:html={htmlRondSansLogo(rond, 'rond-ecole')} />
+        )}
+        <div class="identite">
+          <h1 class={tailleDuNom}>{e.nom}</h1>
+          {(e.etiquette || lieu) && (
+            <p class="lieu">{[e.etiquette, lieu].filter(Boolean).join(' · ')}</p>
+          )}
+        </div>
+        <p class="appel">Retrouvez notre {mot} sur NTanova.</p>
+        <div class:list={['code', { 'code-seul': elements.length === 0 }]}>
+          <span class="qr">
+            <Fragment set:html={qr} />
+          </span>
+          {elements.length > 0 && (
+            <ul>
+              {elements.map((t) => (
+                <li>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 12.5l4.5 4.5L19 7.5" />
+                  </svg>
+                  {t}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <p class="scanner">Scannez avec l’appareil photo de votre téléphone, ou tapez&nbsp;:</p>
+        <p class="lien">{lienEcrit}</p>
+        <p class="pied">NTanova · les écoles du Congo-Brazzaville</p>
+      </div>
+    </main>
+  </body>
+</html>
+
+<style>
+  /* La page imprimée : une feuille A4 sans marge, l'affiche à pleine page. À l'écran, la même feuille réduite à la largeur. */
+  @page {
+    size: A4;
+    margin: 0;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    background: var(--gris-bande);
+  }
+  .consigne {
+    max-width: 210mm;
+    margin: 0;
+    color: var(--texte-doux);
+  }
+  /* Les tailles suivent la largeur de la feuille (`cqw`) : 1 cqw vaut 2,1 mm sur le papier. */
+  .affiche {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 210mm);
+    aspect-ratio: 210 / 297;
+    overflow: hidden;
+    background: var(--blanc);
+    color: var(--encre);
+    box-shadow: var(--ombre-flottante);
+  }
+  .bande {
+    flex: none;
+    height: 1.8cqw;
+    background: var(--vert);
+  }
+  .contenu {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2cqw;
+    padding: 6cqw 7cqw 5cqw;
+    text-align: center;
+  }
+  .contenu p {
+    margin: 0;
+  }
+  .marque-ntanova {
+    display: flex;
+    align-items: center;
+    gap: 1.5cqw;
+    font-family: var(--police-titre);
+    font-weight: 700;
+    font-size: 3.6cqw;
+  }
+  .contenu :global(.marque) {
+    width: auto;
+    height: 4.4cqw;
+  }
+  .contenu :global(.rond-ecole) {
+    --diametre: 17cqw;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: var(--diametre);
+    height: var(--diametre);
+    overflow: hidden;
+    border-radius: 50%;
+  }
+  .rond-logo {
+    border: 1px solid var(--encre-10);
+  }
+  .rond-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .identite {
+    display: flex;
+    flex-direction: column;
+    gap: 1cqw;
+    max-width: 100%;
+  }
+  h1 {
+    --lignes: 3;
+    font-size: 6.2cqw;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-line-clamp: var(--lignes);
+    line-clamp: var(--lignes);
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  h1.nom-moyen {
+    --lignes: 4;
+    font-size: 4.8cqw;
+  }
+  h1.nom-long {
+    --lignes: 5;
+    font-size: 3.8cqw;
+  }
+  .lieu {
+    font-size: 3cqw;
+    text-wrap: balance;
+    color: var(--encre-75);
+  }
+  .appel {
+    font-size: 3.3cqw;
+  }
+  .code {
+    display: flex;
+    align-items: center;
+    gap: 5cqw;
+    text-align: left;
+  }
+  .qr {
+    display: block;
+    flex: none;
+    width: 40cqw;
+    height: 40cqw;
+  }
+  .code-seul .qr {
+    width: 46cqw;
+    height: 46cqw;
+  }
+  .qr :global(svg) {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .code ul {
+    display: flex;
+    flex-direction: column;
+    gap: 1.8cqw;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 3cqw;
+    font-weight: 700;
+  }
+  .code li {
+    display: flex;
+    align-items: center;
+    gap: 1.2cqw;
+  }
+  .code li svg {
+    flex: none;
+    width: 3.4cqw;
+    height: 3.4cqw;
+    fill: none;
+    stroke: var(--vert);
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .scanner {
+    font-size: 2.8cqw;
+  }
+  .lien {
+    font-size: 4.6cqw;
+    font-weight: 700;
+    color: var(--vert);
+    overflow-wrap: anywhere;
+  }
+  .pied {
+    font-size: 2.3cqw;
+    color: var(--encre-75);
+  }
+  @media print {
+    body {
+      display: block;
+      padding: 0;
+      background: none;
+    }
+    .consigne {
+      display: none;
+    }
+    .affiche {
+      width: 210mm;
+      height: 297mm;
+      aspect-ratio: auto;
+      box-shadow: none;
+    }
+  }
+</style>

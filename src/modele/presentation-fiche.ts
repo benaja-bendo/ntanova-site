@@ -97,9 +97,13 @@ const NOM_MASCULIN =
 export const titreOuTrouver = (nom: string): string =>
   NOM_MASCULIN.test(nom) ? 'Où le trouver' : 'Où la trouver';
 
+/** « école » pour une école, « établissement » pour un institut, un centre, un complexe… */
+export const motDeLEtablissement = (nom: string): 'école' | 'établissement' =>
+  NOM_MASCULIN.test(nom) ? 'établissement' : 'école';
+
 /** « Vous dirigez cette école ? » pour une école, « cet établissement » pour le reste. */
 export const invitationDirection = (nom: string): string =>
-  `Vous dirigez ${NOM_MASCULIN.test(nom) ? 'cet établissement' : 'cette école'}\u00a0?`;
+  `Vous dirigez ${motDeLEtablissement(nom) === 'établissement' ? 'cet établissement' : 'cette école'}\u00a0?`;
 
 // Les formations --------------------------------------------------------------------------------------------------------
 

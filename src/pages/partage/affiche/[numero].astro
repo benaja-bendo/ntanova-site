@@ -1,0 +1,25 @@
+---
+// L'affiche A4 de chaque page confirmée par la direction (kit du rendez-vous, ticket 252) : le dessin est dans
+// `src/ui/AfficheEcole.astro`. Ni le plan du site ni la page publique n'y mènent (question P2 du chantier, ouverte) ;
+// l'administration l'ouvre depuis le kit.
+import type { GetStaticPaths } from 'astro';
+import AfficheEcole from '../../../ui/AfficheEcole.astro';
+import { obtenirSite } from '../../../infra/index';
+import { ligneDeLieu } from '../../../modele/geo-divisions';
+import { afficheDisponible } from '../../../modele/kit-rendez-vous';
+import type { EcolePubliee } from '../../../modele/ports';
+
+export const getStaticPaths = (async () => {
+  const { ecoles } = await obtenirSite();
+  return ecoles
+    .filter((e) => afficheDisponible(e))
+    .map((e) => ({ params: { numero: e.numero }, props: { id: e.id } }));
+}) satisfies GetStaticPaths;
+
+const site = await obtenirSite();
+const e = site.ecoles.find((x) => x.id === (Astro.props as { id: string }).id) as EcolePubliee;
+const zone = site.arbre.parId.get(e.divisionId);
+const lieu = zone ? ligneDeLieu(e.quartier, zone.noms) || (zone.noms[0] ?? '') : '';
+---
+
+<AfficheEcole e={e} lieu={lieu} />

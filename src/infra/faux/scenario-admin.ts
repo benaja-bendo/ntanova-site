@@ -382,6 +382,9 @@ export function etatDesPlanchesAdmin() {
         memeLieuQue: PRESCOLAIRE,
       }),
       campus(PRESCOLAIRE, 'Centre préscolaire du Marché', {
+        // Un autre numéro que celui des Palmiers (158427) : le kit d'un site ne doit jamais montrer le QR d'un autre. 482913 est
+        // une page publiée, non confirmée, du faux catalogue : son QR existe, son affiche non.
+        numeroPublic: 482913,
         quartier: 'Marché',
         position: auNord(POS_MARCHE, 20),
         niveaux: ['maternelle'],
