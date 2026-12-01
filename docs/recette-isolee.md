@@ -15,6 +15,7 @@ Essai (`essai.ntanova.com`) et production lisent **la même base**. Une écritur
 | `node outils/recette/exercice-droits.mjs` | pile éphémère `ntanova-recette-source` (564xx), effacée à la fin | comptes `@recette.invalid`, données `[Exemple]`, une construction dans un dossier temporaire | mêmes verrou et gardes que l'exercice de reprise |
 | `node outils/recette/exercice-mfa.mjs` | pile éphémère `ntanova-recette-source`, puis le site construit contre elle, servi par Wrangler (port 4471), dans Chromium | comptes `@recette.invalid`, facteurs TOTP fictifs, un message `[Exemple]` | mêmes verrou et gardes ; dossier de construction temporaire |
 | `node outils/recette/exercice-comptes.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant le lot 1, puis migrée ; effacée à la fin | comptes `@recette.invalid`, relevés `[Exemple]` | mêmes verrou et gardes |
+| `node outils/recette/exercice-mandats.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant les mandats, puis migrée ; effacée à la fin | comptes `@recette.invalid`, établissements `[Exemple]` | mêmes verrou et gardes |
 | `outils/restaurer-la-base.sh` | une base marquée par `preparer-la-cible.sql`, nommée par son jeton | remplace `public` et `prive` | refuse développement, base en ligne, base non marquée, peuplée ou déjà restaurée |
 | `pnpm test:en-ligne` | `ntanova.com`, `essai.ntanova.com` | **lecture seule** | aucune écriture dans ces contrôles |
 
@@ -92,3 +93,16 @@ Ce que le faux serveur vérifie en plus, à chaque CI : `tests/parcours/csp.spec
 - **Levée**, puis **retour arrière SQL** : refusé tant que la candidature est exigée ; appliqué, il garde relais et relevés ; la migration se rejoue ensuite sur ces données.
 
 La connexion Google n’y est pas exercée : l’identifiant Google lu chez Auth (`auth.identities`) est éprouvé par pgTAP (`lot_1_comptes.supabase.test.sql`).
+
+## Les mandats d’école (lot 1 SaaS, ticket 254)
+
+`node outils/recette/exercice-mandats.mjs` se lance à la main, jamais en CI. Il borne les migrations à `20261201230000`, remet la pile éphémère à la migration d’avant (`20261201220000`), y pose trois établissements fictifs (les Palmiers, un site ; les Manguiers, plusieurs sites ; le Fleuve) et des comptes ouverts par Auth, puis applique la migration sur ces données. Il prouve par la vraie API :
+
+- **Rien ne bouge** à la migration : sites, établissements, profils et relais identiques ; aucun mandat.
+- **L’invitation** : un visiteur et un compte ordinaire n’invitent personne ; le jeton est rendu une fois, son empreinte seule est gardée ; un lien transféré est refusé et attend toujours la bonne personne ; cinq acceptations simultanées ouvrent un seul mandat ; une invitation échue ou annulée est refusée (HTTP 410).
+- **Les périmètres** : un site, un établissement, rien chez une autre école, jamais les frais ; par la table, chacun ne lit que ses mandats ; un responsable d’établissement ne rattache pas un site et n’écrit pas sa fiche.
+- **La session ouverte** : suspendre, rétablir, retirer valent dès l’appel suivant, avec le même jeton ; les autres mandats demeurent ; un relais qui est aussi responsable garde deux droits indépendants.
+- **Le périmètre suit le site, en concurrence** : une acceptation lancée pendant un rattachement tenu ouvert attend, puis voit l’invitation tombée ; un rattachement lancé pendant une acceptation tenue ouverte attend, puis retire le mandat qui vient de s’ouvrir. Le seul site des Palmiers rattaché, l’établissement disparaît et son historique reste lisible à son nom. L’écriture directe de l’administration sur `campuses` suit la même règle.
+- **Le retour arrière SQL** : refusé tant que l’historique n’est pas gardé hors de la base et dit ; appliqué, il laisse sites et établissements tels quels ; la migration se rejoue.
+
+La restauration est rejouée pour les mandats par `exercice-restauration.mjs` : chaque mandat de la copie est retiré, l’actif devient candidat, les invitations en attente sont annulées ; un mandat retiré après la sauvegarde ne revient pas ; un mandat prouvé se rouvre en un mandat neuf (`rouvrir-un-acces.sql`, `-v droit=mandat -v mandat=<id>`) ; un ancien lien d’invitation ne rouvre rien. Les gestes simultanés dans la base : `supabase/tests/lot_1_mandats_concurrence.test.sql` (vraies connexions, données retirées à la fin).
