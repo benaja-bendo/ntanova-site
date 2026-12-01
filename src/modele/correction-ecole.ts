@@ -3,7 +3,7 @@
  * le formulaire, ses contrôles, et ce qui part vers la base — seulement ce qui a changé.
  * L'administration tutoie le fondateur.
  */
-import { z } from 'zod';
+import { z } from './zod';
 import { emailComplet } from './contacts';
 import { erreursDe, type Erreurs } from './fiche';
 import { listes, niveauxConnus, type Valeur } from './listes';

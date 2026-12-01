@@ -1,4 +1,5 @@
 import type { LuSur } from '../../modele/contacts';
+import { creerDoubleFaux, repartirEnAal1 } from './double-verification';
 import { photoExemple, photoExempleAdresse } from './photo-exemple';
 import { dateDeclareeValide, jourDuCongo } from '../../modele/date-declaration';
 import type {
@@ -749,10 +750,12 @@ const session: PortSession = {
     await reseau();
     const utilisateur = { id: MOI, email: 'relais@exemple.test' };
     ecrire((e) => (e.utilisateur = utilisateur));
+    repartirEnAal1();
     return utilisateur;
   },
   async deconnecter() {
     ecrire((e) => (e.utilisateur = null));
+    repartirEnAal1();
   },
   async etat() {
     if (!navigator.onLine) return 'hors_ligne';
@@ -3721,4 +3724,6 @@ const admin: PortAdministration = {
   },
 };
 
-export const faux: Adaptateurs = { nom: 'faux', session, relais, admin };
+const double = creerDoubleFaux({ reseau, estAdmin: () => lireEtat().admin });
+
+export const faux: Adaptateurs = { nom: 'faux', session, relais, admin, double };

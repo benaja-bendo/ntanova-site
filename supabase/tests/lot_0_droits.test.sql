@@ -176,7 +176,7 @@ select is((select string_agg(x, ',' order by x collate "C") from (
              select distinct p.proname as x from pg_proc p
              where p.pronamespace = 'public'::regnamespace and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
                and p.prosrc !~ '(exiger_admin_session|exiger_gestion_site|exiger_admin|est_relais_actif)\(') s),
-  'campus_cycle_publie,campus_publie,count_family_demand,est_admin,est_relais_actif,exiger_admin_session,institution_publiee,issue_public_request_pass,mon_lot,peut_gerer_site,search_campuses,send_public_request',
+  'campus_cycle_publie,campus_publie,count_family_demand,est_admin,est_relais_actif,exiger_admin_session,institution_publiee,issue_public_request_pass,mon_acces_admin,mon_lot,peut_gerer_site,search_campuses,send_public_request',
   'Les fonctions du propriétaire sans garde ouvertes aux comptes connectés sont connues');
 select is((select string_agg(p.proname || ':' || r, ',') from pg_proc p, unnest(array['anon', 'authenticated', 'service_role']) r
            where p.pronamespace = 'prive'::regnamespace and has_function_privilege(r, p.oid, 'execute')), null,

@@ -64,13 +64,18 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
   it('le faux serveur, lui, vit dans le navigateur : il est le seul à écrire dans localStorage, et jamais pour les fiches du relais', () => {
     const faux = fichiersDe('src/infra/faux').filter((f) => STOCKAGES_DU_NAVIGATEUR.test(code(f)));
     // Depuis la refonte, lot 3C : les fausses portes publiques écrivent dans la même fausse base de messages, et rien d'autre.
+    // Lot 0, volet 3 : le faux second facteur de l'administration garde son état sous sa propre clé, rien d'autre.
     expect(faux.map((f) => relative('.', f))).toEqual([
       'src/infra/faux/demandes-publiques.ts',
+      'src/infra/faux/double-verification.ts',
       'src/infra/faux/index.ts',
     ]);
     expect(
       code('src/infra/faux/demandes-publiques.ts').match(/localStorage\.setItem\([^,]*/g),
     ).toEqual(["localStorage.setItem('ntanova-faux-messages'"]);
+    expect(
+      code('src/infra/faux/double-verification.ts').match(/localStorage\.setItem\([^,]*/g),
+    ).toEqual(['localStorage.setItem(CLE']);
   });
 
   it('un formulaire public garde son brouillon dans l’onglet (sessionStorage), jamais dans localStorage', () => {

@@ -10,6 +10,7 @@
 //   2. la source : six comptes (Ada et Xavier à l'administration ; Rémi, Gaël, Wil relais actifs ; Sara suspendue), deux
 //      liens Google (celui de Rémi correspond à la base, celui de Gaël non), une école publiée avec un contact public, une
 //      fiche de Rémi et sa photo, les formulaires ouverts ;
+//      Ada et Xavier enrôlent deux facteurs TOTP chacun, et la maintenance active l'exigence `aal2` (volet 3) ;
 //   3. la sauvegarde planifiée, telle quelle (sans identités), puis l'archive A avec identités, dans un instantané ;
 //   4. après A : Wil suspendu, Xavier retiré de l'administration, le contact public retiré, notés dans un registre HORS de
 //      la base ; puis l'archive B ;
@@ -19,6 +20,8 @@
 //      fermés, photo identique et protégée. B est restaurée dans un nouveau projet, avec de nouvelles clés ;
 //   7. le rapprochement sur preuve : refus et réouvertures ; puis, par la vraie API, l'ancien jeton toujours refusé, la
 //      nouvelle connexion autorisée qui marche, les droits de chacun, la photo ;
+//      l'exigence `aal2` revient avec la copie, pas les facteurs (Auth ne les sauvegarde pas) : Ada, rouverte, est en aal1
+//      sans facteur, refusée, réenrôle un appareil sur la cible, puis l'administration s'ouvre ;
 //   8. la republication comparée, la remise en service (formulaires rouverts), plus aucune restauration possible ;
 //   9. les piles effacées, vérifié : un nettoyage incomplet fait échouer l'exercice.
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -35,6 +38,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { codeNeuf } from './totp.mjs';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PILE = join(RACINE, 'outils/recette/pile-ephemere.sh');
@@ -148,6 +152,31 @@ try {
     });
   const estAdmin = async (e, jeton) =>
     appel(e, '/rest/v1/rpc/est_admin', { methode: 'POST', jeton, corps: {} });
+  // Enrôle un facteur TOTP et le confirme : la session renvoyée est en aal2.
+  const enroler = async (e, session, nom) => {
+    const f = await appel(e, '/auth/v1/factors', {
+      methode: 'POST',
+      jeton: session.access_token,
+      corps: { factor_type: 'totp', friendly_name: nom },
+    });
+    if (f.statut !== 200)
+      throw new Error(`Enrôlement ${nom} : ${f.statut} ${JSON.stringify(f.json)}`);
+    const c = await appel(e, `/auth/v1/factors/${f.json.id}/challenge`, {
+      methode: 'POST',
+      jeton: session.access_token,
+      corps: {},
+    });
+    const v = await appel(e, `/auth/v1/factors/${f.json.id}/verify`, {
+      methode: 'POST',
+      jeton: session.access_token,
+      corps: { challenge_id: c.json?.id, code: await codeNeuf(f.json.totp.secret) },
+    });
+    if (v.statut !== 200)
+      throw new Error(`Vérification ${nom} : ${v.statut} ${JSON.stringify(v.json)}`);
+    return v.json;
+  };
+  const niveau = (jeton) =>
+    JSON.parse(Buffer.from(jeton.split('.')[1], 'base64url').toString()).aal;
   const passe = (e) =>
     appel(e, '/rest/v1/rpc/issue_public_request_pass', { methode: 'POST', corps: {} });
 
@@ -241,6 +270,22 @@ try {
   constat(
     (await estAdmin(S, avant.xavier.acces)).json === true,
     'Source : Xavier est administrateur',
+  );
+
+  // L'exigence aal2, active avant toute sauvegarde : deux facteurs chacun, puis la maintenance SQL.
+  for (const p of [ada, xavier]) {
+    const s1 = await enroler(S, (await connexion(S, p)).json, 'Téléphone');
+    await enroler(S, s1, 'Secours');
+  }
+  constat(
+    sql('source', "select prive.exiger_aal2_admin(true, 'exercice : deux facteurs chacun')") ===
+      '{"aal2_exige": true}' &&
+      sql('source', "select count(*) from auth.mfa_factors where status = 'verified'") === '4',
+    'Source : exigence aal2 active, quatre facteurs vérifiés (Ada et Xavier)',
+  );
+  constat(
+    (await estAdmin(S, avant.ada.acces)).json === false,
+    'Source : la session aal1 d’Ada n’ouvre plus l’administration',
   );
 
   // 3. Les sauvegardes -------------------------------------------------------------------------------------------------
@@ -665,7 +710,32 @@ try {
   );
   const neuf = {};
   for (const p of Object.values(personnes)) neuf[p.cle] = (await connexion(C, p)).json.access_token;
-  constat((await estAdmin(C, neuf.ada)).json === true, 'Ada, nouvelle connexion : administration');
+  constat(
+    sql('cible', 'select admin_aal2_exige from prive.reglages_securite') === 't' &&
+      sql('cible', 'select count(*) from auth.mfa_factors') === '0',
+    'La copie ramène l’exigence aal2 active ; la cible ne récupère aucun facteur',
+  );
+  const statutAal1 = (
+    await appel(C, '/rest/v1/rpc/mon_acces_admin', { methode: 'POST', jeton: neuf.ada, corps: {} })
+  ).json;
+  constat(
+    niveau(neuf.ada) === 'aal1' &&
+      (await estAdmin(C, neuf.ada)).json === false &&
+      statutAal1?.administrateur === true &&
+      statutAal1?.acces === false,
+    `Ada rouverte, nouvelle connexion en aal1 sans facteur : refusée, son statut l’envoie au second facteur (${JSON.stringify(statutAal1)})`,
+  );
+  const sessionsAda = await appel(C, '/auth/v1/user', { jeton: neuf.ada });
+  constat(
+    (sessionsAda.json?.factors ?? []).length === 0,
+    'Aucun facteur sur la cible : l’écran mène au réenrôlement',
+  );
+  const adaReenrolee = await enroler(C, (await connexion(C, ada)).json, 'Téléphone de la reprise');
+  neuf.ada = adaReenrolee.access_token;
+  constat(
+    niveau(neuf.ada) === 'aal2' && (await estAdmin(C, neuf.ada)).json === true,
+    'Ada réenrôle un appareil sur la cible : aal2, l’administration s’ouvre',
+  );
   const lecture = await appel(C, '/rest/v1/rpc/relay_identities', {
     methode: 'POST',
     jeton: neuf.ada,

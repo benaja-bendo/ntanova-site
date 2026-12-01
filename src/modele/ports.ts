@@ -39,6 +39,48 @@ export interface PortSession {
   etat(): Promise<EtatSession>;
 }
 
+/**
+ * La double vérification de l'administration (lot 0, volet 3, ticket 248) : un code à six chiffres d'une application
+ * d'authentification (TOTP), après la connexion Google. C'est la base qui décide (`est_admin()`), pas l'écran.
+ */
+export interface AccesAdmin {
+  /** Inscrit comme administrateur dans la base. */
+  administrateur: boolean;
+  /** `aal2` : le second facteur a été vérifié pour cette session. */
+  niveau: 'aal1' | 'aal2';
+  /** La base exige `aal2` pour l'administration (réglage activé par la maintenance SQL). */
+  aal2Exige: boolean;
+  /** Ce que la base ouvre réellement à cette session. */
+  acces: boolean;
+}
+
+export interface FacteurTotp {
+  id: string;
+  nom: string | null;
+  verifie: boolean;
+}
+
+export interface EnrolementTotp {
+  facteurId: string;
+  /** L'image du code QR (adresse `data:`), à lire avec l'application d'authentification. */
+  qr: string;
+  /** La clé à saisir à la main si le code QR ne se lit pas. */
+  secret: string;
+}
+
+export interface PortDoubleVerification {
+  /** Ce que la base dit de ce compte, et rien d'autre. `GET /admin/moi` */
+  acces(): Promise<AccesAdmin>;
+  /** `GET /auth/facteurs` */
+  facteurs(): Promise<FacteurTotp[]>;
+  /** Un nouveau facteur, à confirmer par un premier code. `POST /auth/facteurs` */
+  enroler(nom: string): Promise<EnrolementTotp>;
+  /** Vérifie un code : la session passe en `aal2`. `POST /auth/facteurs/{id}/verification` */
+  verifier(facteurId: string, code: string): Promise<'verifie' | 'code_faux'>;
+  /** Abandonne un facteur pas encore confirmé. `DELETE /auth/facteurs/{id}` */
+  abandonner(facteurId: string): Promise<void>;
+}
+
 export interface Profil {
   id: string;
   prenom: string;

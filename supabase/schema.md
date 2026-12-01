@@ -111,6 +111,35 @@ Migration `20261201100000_lot_0_droits_sql.sql` ; retour arrière à la main : `
 - Droits d'exécution relus dans le catalogue (`lot_0_droits.test.sql`) : la liste exacte de ce qu'un visiteur exécute ; les fonctions du propriétaire ouvertes aux comptes connectés sans garde (lecture publique, identité, formulaires publics), une à une ; aucune fonction de `prive` exécutable par l'API ; un chemin de recherche vide partout.
 - Preuves par la vraie API et une construction contre la projection : `node outils/recette/exercice-droits.mjs` (`docs/recette-isolee.md`).
 
+### La double vérification de l'administration (lot 0, volet 3, ticket 248, 01/12/2026)
+
+Migration `20261201200000_lot_0_mfa_administration.sql` ; retour arrière à la main : `supabase/retours/20261201200000_lot_0_mfa_administration.retour.sql` (refusé tant que l'exigence est active, et quand son réglage manque : ligne ou table). Sur une base sans la migration, l'écran lit le niveau `aal1`/`aal2` dans le jeton de la session : un administrateur enrôlé passe sa vérification et atteint le tableau de bord.
+
+- **`est_admin()` exige, quand l'exigence est active**, le niveau `aal2` du jeton (un code TOTP vérifié pour cette session) et une session encore ouverte chez Supabase Auth. Règles de ligne, stockage, `peut_gerer_site`, `exiger_admin*` passent tous par elle. Le rôle (`prive.admins`) est relu à chaque appel : le retirer ferme l'accès pendant la session.
+- **L'exigence est livrée éteinte** (`prive.reglages_securite`). Un administrateur en `aal1` ne lit que son statut, `mon_acces_admin()` ; l'écran le mène à son second facteur.
+- **Ce qui lit Supabase Auth** (`auth.sessions`, `auth.mfa_factors`) vit dans `supabase_layer` ; le cœur ne cite pas `auth` (`portabilite.test.sql`). La migration s'arrête si le propriétaire ne peut ni lire ni effacer ces tables.
+- **Journal** : `prive.journal_securite` (activation, désactivation, récupération : quand, qui, pourquoi ; jamais un code).
+
+**Activer** (une opération distincte, éditeur SQL, après l'enrôlement) :
+
+1. Supabase › Authentication › Multi-Factor : TOTP, enrôlement et vérification ouverts.
+2. Sur essai, chaque administrateur ajoute deux appareils (Administration › Connexion) : celui de tous les jours, puis un de secours rangé ailleurs.
+3. Se déconnecter, se reconnecter avec le premier appareil, puis avec le secours (l'écran propose de choisir).
+4. `select prive.exiger_aal2_admin(true, 'deux appareils vérifiés le <date>');` : refusé tant qu'un administrateur n'a pas deux facteurs vérifiés, et par toute session de l'API.
+5. Contrôle : une nouvelle connexion Google sans code montre « Double vérification » et rien d'autre.
+
+**Récupérer** un administrateur qui a perdu ses appareils, après avoir vérifié son identité hors de NTanova :
+
+```sql
+select prive.reinitialiser_double_verification('<identifiant du compte>', '<motif>');
+```
+
+Ses facteurs et toutes ses sessions sont effacés : le jeton encore valide ne passe plus, le renouvellement est refusé. À la connexion suivante, il ajoute un nouvel appareil, puis un secours. Si cette commande échoue (droits du projet en ligne), effacer ses facteurs dans Supabase › Authentication › Users, puis ses sessions ; **l'accès reste fermé pendant ce temps**. Éteindre l'exigence (`prive.exiger_aal2_admin(false, '<motif>')`) est une décision à part, journalisée, jamais un retour par défaut.
+
+**Reprise après sinistre** : la sauvegarde garde `prive.reglages_securite` (l'exigence revient active avec la copie) mais pas les facteurs, qui vivent chez Supabase Auth. Sur le projet restauré, chaque administrateur rouvert se connecte en `aal1`, sans facteur : refusé, il réenrôle un appareil puis un secours. Exercé par `outils/recette/exercice-restauration.mjs`.
+
+Preuves : `supabase/tests/lot_0_mfa.supabase.test.sql` ; par la vraie API et dans un navigateur : `node outils/recette/exercice-mfa.mjs` (`docs/recette-isolee.md`).
+
 ## Corriger une nouvelle école avant l’acceptation
 
 Dans « À valider », « Corriger avant d’accepter » prépare le nom, le type, les niveaux, le programme, le repère ou le numéro public ; depuis le 27/11 (ticket 236), aussi pour un nouveau site et une fiche qu’on complète, avec le sigle, le nom du site, l’année de création et l’e-mail (voir « Retours du 27/11 »). « Utiliser ces valeurs » reste local : seule l’acceptation enregistre. Les champs et leurs contrôles sont partagés avec l’onglet « Écoles ».

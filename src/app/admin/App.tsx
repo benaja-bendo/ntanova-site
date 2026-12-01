@@ -4,7 +4,7 @@
  * n'est pas inscrit dans `prive.admins` ne voit rien.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { Utilisateur } from '../../modele/ports';
+import type { AccesAdmin, FacteurTotp, Utilisateur } from '../../modele/ports';
 import { obtenirAdaptateurs, type Adaptateurs } from '../../infra/index';
 import { useAdresse } from '../commun/adresse';
 import { CHEMIN as MESSAGES, lireReference } from '../../modele/messages-recus';
@@ -19,9 +19,12 @@ import { MessagesRecus } from './MessagesRecus';
 import { Sante } from './Sante';
 import { Aujourdhui } from './Aujourdhui';
 import { Zones } from './Zones';
+import { EcranConnexion, Enrolement, Verification } from './DoubleVerification';
+import { Bandeau } from '@/ui/v2/formulaire';
 import '@/ui/shadcn/theme.css';
 
-type Acces = 'verification' | 'admin' | 'refuse' | 'erreur';
+// `second_facteur` : un administrateur en `aal1` que la base n'ouvre pas encore (lot 0, volet 3) ; il ne lit que son statut.
+type Acces = 'verification' | 'admin' | 'second_facteur' | 'refuse' | 'erreur';
 
 function Accueil({ children }: { children: React.ReactNode }) {
   return (
@@ -60,13 +63,25 @@ export default function App() {
     });
   }, []);
 
-  useEffect(() => {
+  // La base décide (`mon_acces_admin`, `est_admin()`) ; l'écran mène seulement au second facteur. Un compte qui a un
+  // appareil vérifié le vérifie ; sans appareil, l'administration ne s'ouvre en `aal1` que si la base ne l'exige pas encore.
+  const [statut, setStatut] = useState<AccesAdmin | null>(null);
+  const [facteurs, setFacteurs] = useState<FacteurTotp[]>([]);
+  const [sansVerifier, setSansVerifier] = useState(false);
+  const relire = useCallback(() => {
     if (!adaptateurs || !utilisateur) return;
-    adaptateurs.admin
-      .suisAdmin()
-      .then((oui) => setAcces(oui ? 'admin' : 'refuse'))
+    void Promise.all([adaptateurs.double.acces(), adaptateurs.double.facteurs()])
+      .then(([a, f]) => {
+        setStatut(a);
+        setFacteurs(f);
+        const verifie = f.some((x) => x.verifie);
+        if (!a.administrateur) setAcces('refuse');
+        else if (a.acces && (a.niveau === 'aal2' || !verifie || sansVerifier)) setAcces('admin');
+        else setAcces('second_facteur');
+      })
       .catch(() => setAcces('erreur'));
-  }, [adaptateurs, utilisateur]);
+  }, [adaptateurs, utilisateur, sansVerifier]);
+  useEffect(relire, [relire]);
 
   const compter = useCallback((n: number) => setAValider(n), []);
   const compterLesRelais = useCallback((n: number) => setRelaisAActiver(n), []);
@@ -137,6 +152,42 @@ export default function App() {
     );
   }
 
+  if (acces === 'second_facteur' && statut) {
+    const verifie = facteurs.some((f) => f.verifie);
+    return (
+      <Accueil>
+        <h1>Double vérification</h1>
+        {verifie ? (
+          <>
+            <p>Saisis le code de ton application d’authentification.</p>
+            <Verification double={adaptateurs.double} facteurs={facteurs} surFini={relire} />
+            <p className="text-sm text-muted-foreground">
+              Sans aucun de tes appareils, l’accès se rouvre par la maintenance SQL, après
+              vérification de ton identité (<code>supabase/schema.md</code>, « La double
+              vérification »).
+            </p>
+            {!statut.aal2Exige && (
+              <Button variant="link" className="self-start" onClick={() => setSansVerifier(true)}>
+                Continuer sans vérifier (la base ne l’exige pas encore)
+              </Button>
+            )}
+          </>
+        ) : (
+          <>
+            <p>
+              La base exige un second facteur pour l’administration. Ajoute une application
+              d’authentification à ton compte.
+            </p>
+            <Enrolement double={adaptateurs.double} facteurs={facteurs} surFini={relire} />
+          </>
+        )}
+        <Button variant="link" className="self-start" onClick={() => void changerDeCompte()}>
+          Changer de compte
+        </Button>
+      </Accueil>
+    );
+  }
+
   if (acces !== 'admin') {
     return (
       <Accueil>
@@ -200,7 +251,10 @@ export default function App() {
     { chemin: 'zones', libelle: 'Zones', compte: null },
     { chemin: 'paie', libelle: 'Paie', compte: null, detail: 'versements' },
     { chemin: 'sante', libelle: 'Santé des envois', compte: null },
+    { chemin: 'connexion', libelle: 'Connexion', compte: null, detail: 'double vérification' },
   ];
+  // Tant que la base ne l'exige pas, une session sans second facteur le dit sur « Aujourd'hui » seulement.
+  const sansSecondFacteur = !!statut && statut.niveau === 'aal1' && ecran === 'accueil';
 
   return (
     <Cadre
@@ -210,7 +264,19 @@ export default function App() {
       email={utilisateur.email}
       seDeconnecter={() => void changerDeCompte()}
     >
-      {ecran === 'relais' ? (
+      {sansSecondFacteur && (
+        <Bandeau ton="attente">
+          Ta session n’a pas de second facteur. <a href="#connexion">Double vérification</a>
+        </Bandeau>
+      )}
+      {ecran === 'connexion' && statut ? (
+        <EcranConnexion
+          double={adaptateurs.double}
+          facteurs={facteurs}
+          aal2Exige={statut.aal2Exige}
+          surChange={relire}
+        />
+      ) : ecran === 'relais' ? (
         <ListeRelais admin={adaptateurs.admin} surCompte={compterLesRelais} />
       ) : ecran === 'ecoles' ? (
         <Ecoles admin={adaptateurs.admin} surCompte={compterLesEcoles} />

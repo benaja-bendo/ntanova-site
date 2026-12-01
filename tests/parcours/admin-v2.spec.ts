@@ -38,6 +38,8 @@ test('le cadre : cinq cases et « Plus » sur téléphone, la barre de côté et
       /^Zones/,
       /^Paie/,
       /^Santé des envois/,
+      // Lot 0, volet 3 : les appareils de la double vérification.
+      /^Connexion/,
     ]);
     await plus.getByRole('button', { name: 'Règles de cet écran' }).click();
     await expect(page.getByRole('dialog', { name: 'Règles : Aujourd’hui' })).toContainText(

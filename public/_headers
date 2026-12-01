@@ -1,10 +1,13 @@
 # En-têtes servis par Cloudflare (Workers, fichiers statiques).
 
+# La politique de sécurité du contenu (lot 0, volet 3, ticket 248) : sa ligne est remplacée à chaque construction par
+# `outils/csp.mjs` (empreintes des scripts en ligne, origine de la base) ; une construction sans elle échoue.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: (posée à la construction, outils/csp.mjs)
 
 # L'espace relais a besoin de la position et de l'appareil photo.
 /relais/*

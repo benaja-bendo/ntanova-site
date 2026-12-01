@@ -15,6 +15,7 @@ import type {
   EcolePubliee,
   PortAdministration,
   PortCatalogue,
+  PortDoubleVerification,
   PortRelais,
   PortSession,
   AncienneAdresse,
@@ -32,6 +33,7 @@ export interface Adaptateurs {
   session: PortSession;
   relais: PortRelais;
   admin: PortAdministration;
+  double: PortDoubleVerification;
 }
 
 let adaptateurs: Promise<Adaptateurs> | null = null;
@@ -46,11 +48,13 @@ export function obtenirAdaptateurs(): Promise<Adaptateurs> {
           import('./supabase/session'),
           import('./supabase/relais'),
           import('./supabase/administration'),
-        ]).then(([c, s, r, a]): Adaptateurs => ({
+          import('./supabase/double-verification'),
+        ]).then(([c, s, r, a, d]): Adaptateurs => ({
           nom: 'supabase',
           session: s.session,
           relais: r.creerPortRelais(c.supabase),
           admin: a.creerPortAdministration(c.supabase),
+          double: d.creerPortDoubleVerification(c.supabase),
         }));
   return adaptateurs;
 }
