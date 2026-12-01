@@ -373,3 +373,156 @@ test.describe('le téléphone partagé', () => {
     await expect(page.getByRole('article')).toHaveCount(0);
   });
 });
+
+// Lot 2 SaaS (ticket 258) : « Ma page · Horaires ». La proposition part chez NTanova ; la fiche ne change pas. Les droits,
+// l'envoi rejoué, la version de départ et les gestes simultanés sont éprouvés dans la base (`lot_2_propositions*.test.sql`)
+// et par la vraie API (`outils/recette/exercice-propositions.mjs`).
+test.describe('Ma page : corriger les horaires', () => {
+  const lireEtat = (page: Page) =>
+    page.evaluate(
+      () =>
+        JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+          propositions?: { statut: string }[];
+          mandats?: { statut: string; siteId: string | null }[];
+          pages?: Record<string, { horaires: string[]; source: string; ditLe: string }>;
+          entreesOuvertes?: boolean;
+        },
+    );
+  const modifierEtat = (page: Page, code: string) =>
+    page.evaluate((c) => {
+      const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as Record<
+        string,
+        unknown
+      >;
+      new Function('e', c)(e);
+      localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+    }, code);
+  const rubrique = (page: Page) => page.getByRole('region', { name: 'Horaires' });
+  const suivi = (page: Page) => page.getByRole('region', { name: 'Votre dernière correction' });
+  const envoyer = (page: Page) => page.getByRole('button', { name: 'Envoyer à NTanova' });
+
+  test('lire ce que voient les familles, envoyer une seule fois, suivre, retirer', async ({
+    page,
+  }) => {
+    await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
+    await expect(
+      rubrique(page).getByText('Les familles voient aujourd’hui : Le matin seulement.'),
+    ).toBeVisible();
+    await expect(rubrique(page).getByText(/^Dits par l’école le /)).toBeVisible();
+
+    // Rien ne change : rien ne part, et l'écran le dit.
+    await envoyer(page).click();
+    await expect(
+      page.getByText('Rien ne change : ce sont les horaires que les familles voient déjà.'),
+    ).toBeVisible();
+
+    // Un double appui, avec un réseau lent : une seule proposition.
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '600'));
+    await page.getByRole('checkbox', { name: 'L’après-midi' }).check();
+    await envoyer(page).dblclick();
+    await expect(
+      page.getByText('Votre correction est partie chez NTanova. Rien à faire de votre côté.'),
+    ).toBeVisible();
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '50'));
+    expect((await lireEtat(page)).propositions).toHaveLength(1);
+
+    // Le suivi : chez NTanova, la fiche inchangée, pas de deuxième formulaire.
+    await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
+    await expect(
+      suivi(page).getByText('Le matin seulement → Le matin · L’après-midi'),
+    ).toBeVisible();
+    await expect(
+      suivi(page).getByRole('list', { name: 'Où en est votre correction' }).getByRole('listitem'),
+    ).toHaveText([/Envoyée.*fait/, /Relue par NTanova.*en cours/, /Sur votre page.*à venir/]);
+    await expect(
+      rubrique(page).getByText('Les familles voient aujourd’hui : Le matin seulement.'),
+    ).toBeVisible();
+    await expect(envoyer(page)).toHaveCount(0);
+
+    // Retirer, après confirmation : le formulaire revient, la correction passe dans l'historique.
+    await suivi(page).getByRole('button', { name: 'Retirer ma proposition' }).click();
+    await suivi(page).getByRole('button', { name: 'Oui, retirer' }).click();
+    await expect(envoyer(page)).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: 'Corrections précédentes' })
+        .getByText(/^Retirée · envoyée le .* par vous$/),
+    ).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('une réponse perdue se rejoue sans doublon ; une page changée entre-temps se relit ; des entrées suspendues se disent', async ({
+    page,
+  }) => {
+    await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
+    await expect(rubrique(page)).toBeVisible();
+
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-perte', '1'));
+    await page.getByRole('checkbox', { name: 'Le soir' }).check();
+    await envoyer(page).click();
+    await expect(
+      page.getByText(/La réponse n’est pas arrivée : votre correction est peut-être déjà partie/),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Réessayer l’envoi' }).click();
+    await expect(
+      page.getByText('NTanova avait déjà reçu cette correction : elle n’est partie qu’une fois.'),
+    ).toBeVisible();
+    expect((await lireEtat(page)).propositions).toHaveLength(1);
+
+    // NTanova retire la proposition (comme une relecture) et change les horaires de la fiche pendant que l'écran est ouvert.
+    await suivi(page).getByRole('button', { name: 'Retirer ma proposition' }).click();
+    await suivi(page).getByRole('button', { name: 'Oui, retirer' }).click();
+    await expect(envoyer(page)).toBeVisible();
+    await modifierEtat(
+      page,
+      `for (const p of Object.values(e.pages)) if (p.horaires.includes('matin')) Object.assign(p, { horaires: ['journee'], source: 'administration', ditLe: '2026-11-30' });`,
+    );
+    await page.getByRole('checkbox', { name: 'L’après-midi' }).check();
+    await envoyer(page).click();
+    await expect(
+      page.getByText('La page a changé depuis votre lecture. Relisez-la avant d’envoyer.'),
+    ).toBeVisible();
+    await expect(
+      rubrique(page).getByText('Les familles voient aujourd’hui : Toute la journée.'),
+    ).toBeVisible();
+    // Le choix de la personne reste, pour comparer avec la fiche relue ; renvoyer part sur la nouvelle version.
+    await expect(page.getByRole('checkbox', { name: 'L’après-midi' })).toBeChecked();
+    expect((await lireEtat(page)).propositions).toHaveLength(1);
+
+    // NTanova suspend les nouvelles entrées : l'écran le dit au retour.
+    await modifierEtat(page, `e.entreesOuvertes = false;`);
+    await page.getByRole('checkbox', { name: 'Le soir' }).check();
+    await envoyer(page).click();
+    await expect(
+      page
+        .getByText('NTanova a suspendu les nouvelles corrections pour le moment.', { exact: false })
+        .first(),
+    ).toBeVisible();
+    await expect(envoyer(page)).toHaveCount(0);
+  });
+
+  test('plusieurs sites : choisir le site ; un accès retiré pendant la saisie n’envoie rien', async ({
+    page,
+  }) => {
+    await accepter(page, JETONS_EXEMPLE.manguiers, 'directrice@exemple.test');
+    const site = page.getByLabel('Le site');
+    await expect(site.getByRole('option')).toHaveText([/Centre-ville/, /Mpita/]);
+    await site.selectOption({ label: '[Exemple] Lycée les Manguiers · Mpita' });
+    await expect(
+      rubrique(page).getByText(
+        'Les familles voient aujourd’hui : rien (pas encore sur votre page).',
+      ),
+    ).toBeVisible();
+
+    // NTanova retire l'accès pendant que la personne remplit : l'envoi est refusé, les accès se relisent.
+    await page.getByRole('checkbox', { name: 'Le matin' }).check();
+    await modifierEtat(page, `for (const m of e.mandats) m.statut = 'retire';`);
+    await envoyer(page).click();
+    await expect(
+      page.getByText(/Votre accès ne permet plus de proposer une correction pour ce site/),
+    ).toBeVisible();
+    await expect(page.getByText(/Votre accès à .*Manguiers.* a pris fin/)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ma page' })).toHaveCount(0);
+    expect((await lireEtat(page)).propositions ?? []).toHaveLength(0);
+  });
+});

@@ -1,10 +1,12 @@
 // L'adaptateur de l'espace école (lot 1 SaaS, ticket 254) : ce que le faux serveur des parcours ne rejoue pas. Se déconnecter
 // sans réseau oublie quand même la session (`signOut` de Supabase la garde quand le serveur ne répond pas) ; un refus
-// d'invitation ne porte ni le jeton ni le message de la base ; une session perdue prévient l'écran. La vraie API :
-// `outils/recette/exercice-session-ecole.mjs`.
+// d'invitation ne porte ni le jeton ni le message de la base ; une session perdue prévient l'écran. Lot 2 (ticket 258) : la
+// proposition part avec son identifiant et la version de départ intacte, et chaque refus garde son sens. La vraie API :
+// `outils/recette/exercice-session-ecole.mjs`, `outils/recette/exercice-propositions.mjs`.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErreurInvitation } from '../../src/modele/espace-ecole';
+import { ErreurProposition } from '../../src/modele/vitrine-ecole';
 import { ErreurSession } from '../../src/modele/ports';
 import { creerEspaceEcole } from '../../src/infra/supabase/espace-ecole';
 
@@ -19,6 +21,7 @@ const JETON = 'ab'.repeat(32);
 function fabriqueFausse(
   rpc: (
     nom: string,
+    args?: Record<string, unknown>,
   ) => { data: unknown; error: unknown } | Promise<{ data: unknown; error: unknown }>,
 ) {
   const rappelsAuth: ((evenement: string) => void)[] = [];
@@ -41,7 +44,7 @@ function fabriqueFausse(
           dispose,
           getSession: async () => ({ data: { session: null }, error: null }),
         },
-        rpc: async (nom: string) => rpc(nom),
+        rpc: async (nom: string, args?: Record<string, unknown>) => rpc(nom, args),
       }) as unknown as SupabaseClient,
   );
   return { fabrique, dispose, rappelsAuth, signOut };
@@ -152,5 +155,105 @@ describe('l’acceptation d’une invitation', () => {
       siteId: 's',
       role: 'responsable',
     });
+  });
+});
+
+describe('la page de l’école (lot 2)', () => {
+  const BASE = { shifts: ['matin'], source: 'ecole', declared_on: '2026-11-20' };
+
+  it('lit les horaires dans l’ordre de la journée et rend la version de départ telle quelle', async () => {
+    const f = fabriqueFausse(() => ({
+      data: [
+        {
+          campus_id: 's',
+          institution_name: 'É',
+          campus_name: 'Centre',
+          public_number: '000123',
+          published: true,
+          shifts: ['soir', 'matin', 'nuit'],
+          shifts_source: 'ecole',
+          shifts_declared_on: '2026-11-20',
+          base: BASE,
+          entries_open: true,
+        },
+      ],
+      error: null,
+    }));
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    const page = await port.pageHoraires('s');
+    expect(page.horaires).toEqual(['matin', 'soir']);
+    expect(page.base).toBe(BASE);
+  });
+
+  it('envoie l’identifiant tiré par l’écran, la version de départ intacte et les seuls horaires', async () => {
+    const appels: [string, Record<string, unknown> | undefined][] = [];
+    const f = fabriqueFausse((nom, args) => {
+      appels.push([nom, args]);
+      return { data: [{ proposal_id: 'p-1', status: 'envoyee', replayed: true }], error: null };
+    });
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    expect(
+      await port.proposerHoraires({
+        id: 'p-1',
+        siteId: 's',
+        base: BASE,
+        horaires: ['matin', 'soir'],
+      }),
+    ).toEqual({
+      id: 'p-1',
+      statut: 'envoyee',
+      rejouee: true,
+    });
+    expect(appels).toEqual([
+      [
+        'submit_page_proposal',
+        {
+          p_id: 'p-1',
+          p_campus: 's',
+          p_rubric: 'horaires',
+          p_base: BASE,
+          p_proposed: { shifts: ['matin', 'soir'] },
+        },
+      ],
+    ]);
+  });
+
+  it('une proposition déjà en attente (23505) est un refus, jamais un « déjà reçu » silencieux', async () => {
+    const codes = {
+      '23505': 'deja_en_attente',
+      PT423: 'suspendu',
+      PT409: 'a_relire',
+      '42501': 'sans_mandat',
+    } as const;
+    for (const [code, refus] of Object.entries(codes)) {
+      const f = fabriqueFausse(() => ({
+        data: null,
+        error: { code, message: 'refus de la base' },
+      }));
+      const port = creerEspaceEcole(f.fabrique);
+      await port.session.connecterAvecGoogle('g', 'n');
+      const erreur = await port
+        .proposerHoraires({ id: 'p', siteId: 's', base: BASE, horaires: ['soir'] })
+        .catch((e: unknown) => e);
+      expect(erreur).toBeInstanceOf(ErreurProposition);
+      expect((erreur as ErreurProposition).refus).toBe(refus);
+    }
+  });
+
+  it('une session perdue pendant un envoi prévient l’écran, comme ailleurs', async () => {
+    const f = fabriqueFausse(() => ({
+      data: null,
+      error: { code: 'PGRST301', message: 'JWT expired' },
+    }));
+    const port = creerEspaceEcole(f.fabrique);
+    const fin = vi.fn();
+    port.surFinDeSession(fin);
+    await port.session.connecterAvecGoogle('g', 'n');
+    await expect(
+      port.proposerHoraires({ id: 'p', siteId: 's', base: BASE, horaires: ['soir'] }),
+    ).rejects.toBeInstanceOf(ErreurSession);
+    expect(fin).toHaveBeenCalledTimes(1);
   });
 });

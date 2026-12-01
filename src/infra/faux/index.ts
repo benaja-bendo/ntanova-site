@@ -21,7 +21,11 @@ import {
   verdictDeProximite,
 } from '../../modele/fiche-admin';
 import { noyauDuNom, ressemblance } from '../../modele/deja-sur-ntanova';
-import { erreursFormulaireEcole, formulaireDe } from '../../modele/correction-ecole';
+import {
+  erreursFormulaireEcole,
+  formulaireDe,
+  profilApresEcriture,
+} from '../../modele/correction-ecole';
 import { erreursDeclaration } from '../../modele/declaration-ecole';
 import {
   lireEquipement,
@@ -2694,15 +2698,8 @@ const admin: PortAdministration = {
     if (!lireEtat().campus[ecoleId]) throw new ErreurDecision('École introuvable.');
     ecrire((e) => {
       const ecole = e.campus[ecoleId];
-      if (ecole)
-        ecole.profil = vide
-          ? null
-          : {
-              horaires: [...profil.horaires],
-              langues: [...profil.langues],
-              source: profil.source,
-              ditLe: profil.ditLe,
-            };
+      // Lot 2 SaaS : la règle de la base, rubrique par rubrique.
+      if (ecole) ecole.profil = profilApresEcriture(ecole.profil, profil);
     });
   },
   async confierEcole(ecoleId, relaisId, genre, note, details) {

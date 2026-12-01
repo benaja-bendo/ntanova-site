@@ -266,6 +266,10 @@ interface LigneCampus {
   teaching_languages?: string[] | null;
   profile_declared_on?: string | null;
   profile_source?: 'ecole' | 'administration' | null;
+  shifts_source?: 'ecole' | 'administration' | null;
+  shifts_declared_on?: string | null;
+  languages_source?: 'ecole' | 'administration' | null;
+  languages_declared_on?: string | null;
   institutions: {
     name: string;
     kind: string;
@@ -372,7 +376,7 @@ const versMot = (ecole: LigneMot, site: LigneMot): MotDirection | null => {
 const COLONNES_CAMPUS =
   'id, public_number, institution_id, label, neighbourhood, landmark, sign_phone, public_phone, public_phone_agreed_on, position, position_source, division_id, verification_state, verified_on, ' +
   'publication, origin, school_declared_on, curriculum_note, retired_at, trashed_at, retirement_reason, retirement_note, replaced_by_campus_id, same_place_as_campus_id, ' +
-  'shifts, teaching_languages, profile_declared_on, profile_source, ' +
+  'shifts, teaching_languages, profile_declared_on, profile_source, shifts_source, shifts_declared_on, languages_source, languages_declared_on, ' +
   'institutions(name, kind, acronym, founded_year, website_url, facebook_url, institution_statements(body, stated_on)), geo_divisions!campuses_division_id_fkey(name), missions(relay_id, note, kind, status, relais(prenom)), ' +
   'campus_cycles(cycle, campus_programs(id, title, application_fee_xaf, application_fee_confirmed_on, details_declared_on)), campus_fees(*), campus_facts(*), campus_accreditations(*), campus_statements(*), campus_enrollment_deadlines(*), ' +
   'campus_openings(*), campus_class_sizes(*)';
@@ -401,6 +405,16 @@ const versProfilDuSite = (e: LigneCampus): ProfilDuSite => ({
   langues: listes.teaching_language.filter((l) => (e.teaching_languages ?? []).includes(l)),
   source: e.profile_source ?? null,
   ditLe: e.profile_declared_on ?? null,
+  provenance: {
+    horaires:
+      e.shifts_source && e.shifts_declared_on
+        ? { source: e.shifts_source, ditLe: e.shifts_declared_on }
+        : null,
+    langues:
+      e.languages_source && e.languages_declared_on
+        ? { source: e.languages_source, ditLe: e.languages_declared_on }
+        : null,
+  },
 });
 
 const versEcole = (e: LigneCampus): EcoleVue => {

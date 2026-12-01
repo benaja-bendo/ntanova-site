@@ -23,6 +23,15 @@ import {
   type RoleEcole,
 } from '../../modele/espace-ecole';
 import { ErreurSession, type EtatSession, type PortSession, type Utilisateur } from '../../modele/ports';
+import {
+  ErreurProposition,
+  horairesDansLOrdre,
+  refusPropositionSelonCode,
+  type PageHoraires,
+  type PropositionHoraires,
+  type SiteProposable,
+  type StatutProposition,
+} from '../../modele/vitrine-ecole';
 import { avecDelai, lireListe, traduire, type ErreurApi } from './erreurs';
 
 const CLE = 'ntanova-ecole';
@@ -209,5 +218,134 @@ export function creerEspaceEcole(fabrique: () => SupabaseClient = clientEnMemoir
       });
       return permis;
     },
+
+    // Lot 2 SaaS (ticket 258) : la page de l'école. La base relit le mandat à chaque appel.
+
+    async sitesProposables(): Promise<SiteProposable[]> {
+      const c = sb();
+      const reponse = await avecDelai(c.rpc('my_proposable_sites'), DELAI);
+      verifier(reponse.error, c);
+      return lireListe<{
+        campus_id: string;
+        institution_id: string;
+        institution_name: string;
+        campus_name: string;
+        public_number: string | null;
+        published: boolean;
+      }>(reponse)
+        .map((l) => ({
+          siteId: l.campus_id,
+          etablissementId: l.institution_id,
+          etablissement: l.institution_name,
+          site: l.campus_name,
+          numeroPublic: l.public_number,
+          publie: l.published,
+        }))
+        .sort((a, b) => `${a.etablissement} ${a.site}`.localeCompare(`${b.etablissement} ${b.site}`, 'fr'));
+    },
+
+    async pageHoraires(siteId): Promise<PageHoraires> {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('my_campus_page', { p_campus: siteId, p_rubric: 'horaires' }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        campus_id: string;
+        institution_name: string;
+        campus_name: string;
+        public_number: string | null;
+        published: boolean;
+        shifts: string[] | null;
+        shifts_source: 'ecole' | 'administration' | null;
+        shifts_declared_on: string | null;
+        base: unknown;
+        entries_open: boolean;
+      } | null;
+      if (!l) throw new ErreurProposition('sans_mandat');
+      return {
+        siteId: l.campus_id,
+        etablissement: l.institution_name,
+        site: l.campus_name,
+        numeroPublic: l.public_number,
+        publie: l.published,
+        horaires: horairesDansLOrdre(l.shifts),
+        source: l.shifts_source,
+        ditLe: l.shifts_declared_on,
+        base: l.base,
+        entreesOuvertes: l.entries_open,
+      };
+    },
+
+    async propositions(siteId): Promise<PropositionHoraires[]> {
+      const c = sb();
+      const reponse = await avecDelai(c.rpc('my_page_proposals', { p_campus: siteId }), DELAI);
+      refuser(reponse.error, c);
+      return lireListe<{
+        proposal_id: string;
+        rubric: string;
+        status: StatutProposition;
+        base: { shifts?: string[] } | null;
+        proposed: { shifts?: string[] } | null;
+        submitted_at: string;
+        status_changed_at: string;
+        status_reason: string | null;
+        mine: boolean;
+        row_version: number;
+      }>(reponse)
+        .filter((l) => l.rubric === 'horaires')
+        .map((l) => ({
+          id: l.proposal_id,
+          statut: l.status,
+          depart: horairesDansLOrdre(l.base?.shifts),
+          propose: horairesDansLOrdre(l.proposed?.shifts),
+          envoyeeLe: l.submitted_at,
+          changeeLe: l.status_changed_at,
+          message: l.status_reason,
+          mienne: l.mine,
+          version: l.row_version,
+        }));
+    },
+
+    async proposerHoraires(envoi) {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('submit_page_proposal', {
+          p_id: envoi.id,
+          p_campus: envoi.siteId,
+          p_rubric: 'horaires',
+          p_base: envoi.base,
+          p_proposed: { shifts: envoi.horaires },
+        }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        proposal_id: string;
+        status: StatutProposition;
+        replayed: boolean;
+      } | null;
+      if (!l) throw new Error('Réponse vide');
+      return { id: l.proposal_id, statut: l.status, rejouee: l.replayed };
+    },
+
+    async retirerProposition(id, version) {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('withdraw_page_proposal', { p_id: id, p_row_version: version }),
+        DELAI,
+      );
+      refuser(error, c);
+      return data as StatutProposition;
+    },
   };
+
+  /** Un refus de la base sur la page de l'école, dans les termes de l'écran ; le reste comme `verifier`. */
+  function refuser(erreur: ErreurApi | null, auteur: SupabaseClient): void {
+    if (!erreur) return;
+    const refus = refusPropositionSelonCode(erreur.code);
+    if (refus) throw new ErreurProposition(refus);
+    verifier(erreur, auteur);
+  }
 }

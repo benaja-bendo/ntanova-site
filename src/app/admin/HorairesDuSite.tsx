@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 import { v2 } from '@/ui/v2/classes';
 import { Champ, Choix } from '@/ui/v2/formulaire';
-import type { SaisieProfil } from '../../modele/correction-ecole';
+import { dejaNote, type SaisieProfil } from '../../modele/correction-ecole';
 import { jourDuCongo } from '../../modele/date-declaration';
 import type { Erreurs } from '../../modele/fiche';
 import { libelleHoraire, libelleLangue } from '../../modele/libelles';
@@ -22,8 +22,8 @@ function basculer<T extends string>(liste: readonly T[], valeurs: readonly T[], 
 }
 
 /**
- * 29/11 : les horaires et les langues du site, dans « En bref » (`set_campus_profile`). La base les écrit ensemble, avec une
- * seule source et un seul jour : les deux listes sont donc ici côte à côte. Rien n'est choisi d'avance, ni la source ni le
+ * 29/11 : les horaires et les langues du site, dans « En bref » (`set_campus_profile`). Les deux listes restent côte à côte ;
+ * depuis le lot 2 SaaS (ticket 258), la base date seulement la rubrique qui change (les deux si le profil est redit). Rien n'est choisi d'avance, ni la source ni le
  * jour ; ce qui est déjà noté se lit sous le jour.
  */
 export function HorairesDuSite({
@@ -41,10 +41,8 @@ export function HorairesDuSite({
   maternelle: boolean;
 }) {
   const avecProfil = saisie.horaires.length > 0 || saisie.langues.length > 0;
-  const deja =
-    avant?.source && avant.ditLe
-      ? `Déjà noté : ${avant.source === 'ecole' ? 'dit par l’école' : 'noté par NTanova'} le ${dateLongue(avant.ditLe)}.`
-      : undefined;
+  // Lot 2 SaaS : chaque rubrique a sa provenance ; seule celle qui change prend la source et le jour saisis.
+  const deja = dejaNote(avant, dateLongue);
   return (
     <>
       <div className={v2.large}>

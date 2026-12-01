@@ -1,6 +1,7 @@
 /**
  * L'espace école (`/mon-ecole/`, lot 1 SaaS, ticket 254) : l'invitation nominative, la connexion, l'acceptation et la
- * lecture des accès (mandats). La première correction de page relève du lot 2 : rien ne s'écrit ici sur la fiche.
+ * lecture des accès (mandats). Lot 2 (ticket 258) : « Ma page » propose une correction des horaires, relue par NTanova
+ * avant de paraître (`MaPage.tsx`) ; rien ne s'écrit ici sur la fiche.
  *
  * La règle du téléphone partagé (`docs` du dépôt `ntanova`, vision SaaS, § 3) :
  * - la session et ce que l'écran montre ne vivent qu'en MÉMOIRE, dans cet onglet ; fermer l'onglet, recharger ou quitter
@@ -30,6 +31,7 @@ import { ErreurReseau, type Utilisateur } from '../../modele/ports';
 import { dateLongue } from '../../modele/pointe-noire';
 import { obtenirEspaceEcole } from '../../infra/index';
 import { BoutonGoogle, useEnLigne } from '../commun/BoutonGoogle';
+import { MaPage } from './MaPage';
 import { Bandeau } from '@/ui/v2/formulaire';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
@@ -375,10 +377,14 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
           ))}
         </ul>
       )}
-      <p className="text-sm text-muted-foreground">
-        Corriger la page de votre école depuis cet espace n’est pas encore ouvert. Pour une
-        correction, écrivez à NTanova.
-      </p>
+      {mandats?.some((m) => m.statut === 'actif') && (
+        <MaPage
+          port={port}
+          cle={mandats.map((m) => `${m.id}:${m.statut}`).join()}
+          bloque={!enLigne || verification?.etat !== 'ok'}
+          relireAcces={relire}
+        />
+      )}
       <ContacterNTanova lien={lienNTanova} />
     </Cadre>
   );
