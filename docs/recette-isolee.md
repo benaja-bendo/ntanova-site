@@ -83,7 +83,7 @@ Ce que le faux serveur vérifie en plus, à chaque CI : `tests/parcours/csp.spec
 
 ## Les comptes (lot 1 SaaS, ticket 254)
 
-`node outils/recette/exercice-comptes.mjs` se lance à la main, jamais en CI. Il arrête la pile éphémère à la migration d’avant le lot (`20261201200000`), y inscrit des relais par l’ancien déclencheur (administratrice, actif avec un relevé envoyé par l’API, suspendue, en attente), puis applique la migration sur ces données. Il prouve par la vraie API :
+`node outils/recette/exercice-comptes.mjs` se lance à la main, jamais en CI. Il borne les migrations disponibles à `20261201220000` pour garder l’exercice rejouable après les lots suivants. Il remet ensuite la pile éphémère à la migration d’avant le lot (`20261201200000`), y inscrit des relais par l’ancien déclencheur (administratrice, actif avec un relevé envoyé par l’API, suspendue, en attente), puis applique la migration sur ces données. Il prouve par la vraie API :
 
 - **Rien ne bouge pour un relais existant** : statut, secteur, dates, prénom, identifiant Google, adresse gardée et relevés ; chacun reçoit son profil. Le relais actif relit et envoie ; la suspendue reste suspendue et n’envoie rien.
 - **Livrée éteinte** : un compte neuf est encore inscrit relais en attente, ce que le client d’avant attend.

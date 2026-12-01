@@ -67,7 +67,7 @@ try {
   etape('Verrou et pile éphémère');
   console.log(pile(['verrouiller']));
   verrouille = true;
-  console.log(pile(['demarrer', 'source']));
+  console.log(pile(['demarrer', 'source', VERSION_LOT]));
   console.log(pile(['vider', 'source', VERSION_AVANT]));
   const S = JSON.parse(pile(['etat', 'source']));
   for (const a of [S.API_URL, S.DB_URL]) {

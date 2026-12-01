@@ -149,7 +149,9 @@ Migration `20261201220000_lot_1_comptes_et_entree_relais.sql` ; retour arrière 
 - **Devenir relais se demande** : `apply_as_relay()`, par le compte connecté. En attente jusqu'à `activer_relais` ; rejouable ; ne change jamais le statut d'un relais existant. L'adresse (gardée dans `prive.relay_identity`) et l'identifiant Google sont lus chez le serveur d'identité au moment de la demande (`supabase_layer.identite_du_compte`, qui lit `auth.users` et `auth.identities`), jamais dans les métadonnées que la personne peut réécrire. Un compte effacé ou bloqué est refusé.
 - **La transition** : le déclencheur `creer_relais` garde son nom (le renommer demanderait d'être propriétaire de `auth.users` en ligne) ; sa fonction crée d'abord le profil. Tant que la candidature n'est pas exigée (`prive.reglages_comptes`, **livrée éteinte**), il inscrit aussi le relais en attente, comme avant : le client d'avant, qui attend sa ligne `relais`, reste servi.
 
-**Exiger la candidature** : une opération distincte, dans l'éditeur SQL, une fois le nouveau client servi par essai **et** par la production.
+**Exiger la candidature** : une opération distincte, dans l'éditeur SQL, une fois le nouveau client servi par essai **et** par la production. Vérifier la réouverture d'un espace relais déjà installé sur téléphone avec la nouvelle version. Un onglet resté ouvert garde son ancien code jusqu'au rechargement. Si l'ancien écran dit « Lecture impossible » après la bascule, recharger l'espace avant de réessayer la connexion.
+
+Lever l'exigence rétablit l'inscription automatique pour les comptes créés à partir de ce moment. Les comptes déjà créés sans relais peuvent toujours passer par le bouton de candidature tant que la migration reste en place.
 
 ```sql
 select prive.exiger_candidature_relais(true, 'nouveau client servi le <date>');
