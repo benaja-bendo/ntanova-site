@@ -2,8 +2,9 @@
 --
 -- 1. LA RÉVISION DES HORAIRES. Chaque fois que les horaires d'un site changent (quel que soit le chemin : relecture,
 --    administration, maintenance), la base tire une nouvelle révision (`campuses.shifts_revision`). La projection publique
---    la donne et la fiche construite la porte (`data-revision-horaires`) : c'est elle qu'on lit à l'URL publique pour dire
---    « en ligne », jamais la seule ressemblance des horaires. Une insertion qui apporte sa révision la garde (restauration).
+--    donne la dernière révision publiable et la fiche construite la porte (`data-revision-horaires`). Les révisions
+--    associées à des propositions à revérifier ne sont plus éligibles à la construction. Une restauration conserve
+--    l'historique des révisions avec le catalogue.
 -- 2. LES DÉCISIONS de NTanova (`decide_page_proposal`, administration, `exiger_admin_session`) : demander une précision,
 --    refuser (phrase lue par l'école, obligatoire) ou accepter. Ordre des verrous : le site (`for update`), puis la
 --    proposition, comme un rattachement (le site, puis ses mandats et ses propositions). Accepter relit la fiche : le
@@ -18,7 +19,7 @@
 -- 4. EN LIGNE. Après la mise en ligne, l'administration constate ce que sert l'URL publique d'un site
 --    (`record_public_revision`). L'adresse doit être celle de la fiche sur l'origine publique réglée (`https://ntanova.com`
 --    par défaut ; une recette règle la sienne en SQL). Pour chaque proposition acceptée de ce site : la révision servie
---    est la sienne → « en ligne » ; une révision plus récente du catalogue est servie à sa place → « remplacée » ; sinon
+--    est la sienne → « en ligne » ; une révision plus récente est servie à sa place → « remplacée » ; sinon
 --    (construction échouée, pas encore lancée, ancienne page) rien ne change. Chaque constat s'écrit
 --    (`prive.constats_publication`). La base ne lit pas l'URL elle-même : le constat est un geste de l'administration,
 --    journalisé. Une proposition « à revérifier » (rattachement, fusion, restauration) n'est jamais mise en ligne par un
@@ -36,22 +37,35 @@ comment on column public.campuses.shifts_revision is
   'Révision des horaires du site, tirée par la base à chaque changement (`prive.revision_des_horaires`) ; publique, portée par la fiche construite.';
 
 alter table public.campuses disable trigger campuses_avant_modification;
-update public.campuses set shifts_revision = gen_random_uuid() where cardinality(shifts) > 0;
+update public.campuses set shifts_revision = gen_random_uuid();
 alter table public.campuses enable trigger campuses_avant_modification;
+alter table public.campuses alter column shifts_revision set not null;
+
+create table prive.revisions_horaires (
+  revision uuid primary key,
+  campus_id uuid not null references public.campuses(id) on delete cascade,
+  ordre bigint generated always as identity,
+  shifts public.study_shift[] not null,
+  source text,
+  declared_on date,
+  proposal_id uuid
+);
+create index revisions_horaires_par_site on prive.revisions_horaires (campus_id, ordre desc);
+alter table prive.revisions_horaires enable row level security;
+revoke all on table prive.revisions_horaires from public, anon, authenticated, service_role;
+revoke all on sequence prive.revisions_horaires_ordre_seq from public, anon, authenticated, service_role;
+
+insert into prive.revisions_horaires (revision, campus_id, shifts, source, declared_on)
+select shifts_revision, id, shifts, shifts_source, shifts_declared_on from public.campuses;
 
 create function prive.revision_des_horaires() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'INSERT' then
-    if cardinality(new.shifts) = 0 then
-      new.shifts_revision := null;
-    elsif new.shifts_revision is null then
-      new.shifts_revision := gen_random_uuid();
-    end if;
-  elsif new.shifts::text[] is distinct from old.shifts::text[] then
-    new.shifts_revision := case when cardinality(new.shifts) > 0 then gen_random_uuid() end;
+    new.shifts_revision := gen_random_uuid();
+  elsif new.shifts is distinct from old.shifts then
+    new.shifts_revision := gen_random_uuid();
   else
-    -- Les horaires ne changent pas : la révision non plus, quoi qu'on écrive.
     new.shifts_revision := old.shifts_revision;
   end if;
   return new;
@@ -60,6 +74,61 @@ $$;
 create trigger campuses_revision_des_horaires
   before insert or update of shifts, shifts_revision on public.campuses
   for each row execute function prive.revision_des_horaires();
+
+-- Seul ce déclencheur ajoute une révision, même quand l'écriture du site passe par les droits directs de l'admin.
+-- La restauration d'une archive réimporte le site et ses révisions ensemble, déclencheurs désactivés.
+create function prive.enregistrer_revision_horaires() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' or new.shifts_revision is distinct from old.shifts_revision then
+    insert into prive.revisions_horaires (revision, campus_id, shifts, source, declared_on)
+    values (new.shifts_revision, new.id, new.shifts, new.shifts_source, new.shifts_declared_on);
+  elsif (new.shifts_source, new.shifts_declared_on) is distinct from (old.shifts_source, old.shifts_declared_on) then
+    update prive.revisions_horaires r set source = new.shifts_source, declared_on = new.shifts_declared_on
+    where r.revision = new.shifts_revision;
+  end if;
+  return null;
+end;
+$$;
+create trigger campuses_enregistrer_revision_horaires
+  after insert or update of shifts, shifts_revision, shifts_source, shifts_declared_on on public.campuses
+  for each row execute function prive.enregistrer_revision_horaires();
+
+-- 2. Les états : « remplacée », et la précision demandée après une revérification --------------------------------------------
+
+alter domain public.statut_proposition drop constraint statut_proposition_check;
+alter domain public.statut_proposition add constraint statut_proposition_check check (value in (
+  'envoyee', 'precision_demandee', 'refusee', 'acceptee', 'en_ligne', 'retiree', 'a_reverifier', 'remplacee'));
+
+alter table prive.page_proposals
+  add column accepted_at timestamptz,
+  add column accepted_by uuid,
+  add column applied_revision uuid,
+  add column online_at timestamptz,
+  add column online_url text check (char_length(online_url) <= 500);
+comment on column prive.page_proposals.applied_revision is
+  'La révision des horaires du site écrite (ou retenue) à l''acceptation : celle qu''on doit lire à l''URL publique.';
+comment on column prive.page_proposals.online_at is
+  'Le moment du constat : la révision acceptée était servie à l''URL publique (`online_url`).';
+
+-- Une acceptation peut préparer la construction. Un transfert, une fusion ou une restauration peut ensuite la
+-- renvoyer en vérification. La construction reprend alors la dernière révision encore publiable (écriture directe
+-- du catalogue ou correction encore acceptée/déjà constatée), même si plusieurs acceptations ont été mises en attente.
+create view prive.horaires_a_publier as
+select c.id as campus_id, h.revision, h.shifts, h.source, h.declared_on
+from public.campuses c
+left join lateral (
+  select r.* from prive.revisions_horaires r
+  where r.campus_id = c.id
+    and (r.proposal_id is null or exists (
+      select 1 from prive.page_proposals p
+      where p.campus_id = c.id and p.applied_revision = r.revision
+        and (p.status = 'en_ligne' or (p.status = 'acceptee' and p.institution_id = c.institution_id))
+    ))
+  order by r.ordre desc limit 1
+) h on true;
+revoke all on table prive.horaires_a_publier from public, anon, authenticated, service_role;
+create index page_proposals_par_revision on prive.page_proposals (applied_revision) where applied_revision is not null;
 
 -- La projection publique, avec la révision en dernière colonne (même définition que `20261201100000` sinon).
 create or replace view public.public_campuses with (security_barrier = true) as
@@ -94,7 +163,7 @@ select
   i.acronym as institution_acronym,
   i.founded_year,
   i.website_url,
-  c.shifts::text[] as shifts,
+  coalesce(h.shifts::text[], '{}'::text[]) as shifts,
   c.teaching_languages::text[] as teaching_languages,
   c.profile_declared_on,
   c.profile_source,
@@ -102,33 +171,17 @@ select
   case when sp.id is not null then coalesce(spi.name || ' — ' || sp.label, spi.name) end as same_place_name,
   case when c.public_phone is null then c.sign_phone end as signboard_phone,
   (c.public_phone is not null and c.public_phone = c.sign_phone) as public_phone_on_signboard,
-  c.shifts_revision
+  h.revision as shifts_revision
 from public.campuses c
 join public.institutions i on i.id = c.institution_id
 join public.geo_divisions d on d.id = c.division_id
 left join public.campuses sp
   on sp.id = c.same_place_as_campus_id and sp.publication = 'publiee' and sp.trashed_at is null
 left join public.institutions spi on spi.id = sp.institution_id
+left join prive.horaires_a_publier h on h.campus_id = c.id
 where c.publication = 'publiee';
 revoke all on table public.public_campuses from public, anon, authenticated, service_role;
 grant select on table public.public_campuses to anon, authenticated;
-
--- 2. Les états : « remplacée », et la précision demandée après une revérification --------------------------------------------
-
-alter domain public.statut_proposition drop constraint statut_proposition_check;
-alter domain public.statut_proposition add constraint statut_proposition_check check (value in (
-  'envoyee', 'precision_demandee', 'refusee', 'acceptee', 'en_ligne', 'retiree', 'a_reverifier', 'remplacee'));
-
-alter table prive.page_proposals
-  add column accepted_at timestamptz,
-  add column accepted_by uuid,
-  add column applied_revision uuid,
-  add column online_at timestamptz,
-  add column online_url text check (char_length(online_url) <= 500);
-comment on column prive.page_proposals.applied_revision is
-  'La révision des horaires du site écrite (ou retenue) à l''acceptation : celle qu''on doit lire à l''URL publique.';
-comment on column prive.page_proposals.online_at is
-  'Le moment du constat : la révision acceptée était servie à l''URL publique (`online_url`).';
 
 create or replace function prive.proposition_avant_ecriture() returns trigger
 language plpgsql set search_path = '' as $$
@@ -382,7 +435,7 @@ $$;
 
 -- Une décision de NTanova : `preciser` (question lue par l'école), `refuser` (phrase lue par l'école) ou `accepter`.
 -- `p_row_version` : la version lue ; une proposition changée entre-temps (réponse, retrait, rattachement) demande de relire.
--- Rejouer la même décision sur une proposition déjà dans l'état visé rend cet état (`replayed`), sans rien écrire.
+-- La même décision, le même texte et la même version de départ se rejouent sans rien écrire.
 create function public.decide_page_proposal(p_id uuid, p_row_version integer, p_decision text, p_message text)
 returns table (status public.statut_proposition, row_version integer, applied_revision uuid, replayed boolean)
 language plpgsql volatile security definer set search_path = '' as $$
@@ -415,7 +468,8 @@ begin
   select x.* into c from public.campuses x where x.id = v_campus for update;
   select * into v_p from prive.page_proposals x where x.id = p_id for update;
 
-  if v_p.status = v_vise then
+  if v_p.status = v_vise and p_row_version = v_p.row_version - 1
+     and (v_vise = 'acceptee' or v_texte = v_p.status_reason) then
     return query select v_p.status, v_p.row_version, v_p.applied_revision, true;
     return;
   end if;
@@ -429,11 +483,13 @@ begin
     raise exception 'Une question attend déjà la réponse de l''école.' using errcode = 'PT409';
   end if;
 
+  if v_vise <> 'refusee'
+     and (c.id is null or c.trashed_at is not null or c.institution_id is distinct from v_p.institution_id) then
+    raise exception 'Le site n''appartient plus à l''établissement de cette proposition.'
+      using errcode = 'PT409';
+  end if;
+
   if v_vise = 'acceptee' then
-    if c.id is null or c.trashed_at is not null or c.institution_id is distinct from v_p.institution_id then
-      raise exception 'Le site n''appartient plus à l''établissement de cette proposition : elle ne peut plus être acceptée.'
-        using errcode = 'PT409';
-    end if;
     v_actuels := prive.base_de_rubrique(c, v_p.rubric);
     if v_actuels -> 'shifts' = v_p.proposed -> 'shifts' then
       -- Déjà là (une acceptation d'avant une restauration, une saisie de l'administration) : rien à réécrire.
@@ -443,6 +499,7 @@ begin
         v_campus, (select array_agg(x::public.study_shift) from jsonb_array_elements_text(v_p.proposed -> 'shifts') x),
         'ecole', (v_p.submitted_at at time zone 'Africa/Brazzaville')::date, v_admin, v_p.id);
       select x.shifts_revision into v_revision from public.campuses x where x.id = v_campus;
+      update prive.revisions_horaires r set proposal_id = v_p.id where r.revision = v_revision;
     else
       raise exception 'Les horaires de la fiche ont changé depuis l''envoi : demande une précision ou refuse.'
         using errcode = 'PT409';
@@ -460,7 +517,7 @@ end;
 $$;
 
 -- Le constat : ce que sert l'URL publique d'un site, lu par l'administration après la mise en ligne. `p_revision_seen`
--- nul : la page servie ne porte aucune révision (ancienne construction, horaires vides). Rend chaque proposition acceptée
+-- nul : la page servie ne porte aucune révision (ancienne construction). Rend chaque proposition acceptée
 -- de ce site et ce qu'elle devient (`en_ligne`, `remplacee`, ou `acceptee` : toujours en attente).
 create function public.record_public_revision(p_campus uuid, p_rubric text, p_url text, p_revision_seen uuid)
 returns table (proposal_id uuid, status public.statut_proposition, online_at timestamptz)
@@ -469,6 +526,7 @@ declare
   v_admin uuid;
   c public.campuses;
   v_attendue text;
+  v_ordre_vu bigint;
   v_resultat jsonb := '[]'::jsonb;
   v_p prive.page_proposals;
   v_vise public.statut_proposition;
@@ -484,9 +542,15 @@ begin
   end if;
   v_attendue := (select r.origine_publique from prive.reglages_vitrine r where r.seul)
                 || '/ecoles/' || c.slug::text || '-' || c.public_number::text || '/';
+  if c.publication <> 'publiee' or c.trashed_at is not null then
+    raise exception 'Ce site n''est plus publié.' using errcode = 'PT409';
+  end if;
   if p_url is distinct from v_attendue then
     raise exception 'Le constat se lit à l''adresse publique de la fiche (%).', v_attendue using errcode = '22023';
   end if;
+
+  select r.ordre into v_ordre_vu from prive.revisions_horaires r
+  where r.campus_id = c.id and r.revision = p_revision_seen;
 
   for v_p in
     select * from prive.page_proposals x
@@ -495,9 +559,9 @@ begin
     for update
   loop
     v_vise := case
-      when p_revision_seen is not null and p_revision_seen = v_p.applied_revision then 'en_ligne'
-      when p_revision_seen is not null and p_revision_seen = c.shifts_revision
-           and v_p.applied_revision is distinct from c.shifts_revision then 'remplacee'
+      when v_ordre_vu is not null and p_revision_seen = v_p.applied_revision then 'en_ligne'
+      when v_ordre_vu > (select r.ordre from prive.revisions_horaires r where r.revision = v_p.applied_revision)
+        then 'remplacee'
       else 'acceptee'
     end;
     if v_vise = 'en_ligne' then
@@ -523,7 +587,7 @@ $$;
 -- 7. Les droits d'exécution --------------------------------------------------------------------------------------------------
 
 revoke all on function
-  prive.revision_des_horaires(), prive.echeance_mise_en_ligne(timestamptz), prive.dialogue_de(uuid),
+  prive.revision_des_horaires(), prive.enregistrer_revision_horaires(), prive.echeance_mise_en_ligne(timestamptz), prive.dialogue_de(uuid),
   public.my_page_proposals(uuid), public.answer_page_proposal(uuid, integer, uuid, text),
   public.admin_page_proposals(text), public.decide_page_proposal(uuid, integer, text, text),
   public.record_public_revision(uuid, text, text, uuid)

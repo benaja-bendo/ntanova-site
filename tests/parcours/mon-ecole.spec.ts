@@ -354,6 +354,7 @@ test.describe('le téléphone partagé', () => {
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
     const palmiers = carte(page, /École les Palmiers/);
     await expect(palmiers).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Horaires' })).toBeVisible();
 
     await context.setOffline(true);
     await revenirSurLEcran(page);
@@ -361,9 +362,11 @@ test.describe('le téléphone partagé', () => {
       page.getByText(/Pas de réseau : vos accès n’ont pas pu être vérifiés/),
     ).toBeVisible();
     await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeDisabled();
+    await expect(page.getByText('Pas de réseau : votre page n’a pas pu être lue.')).toBeVisible();
     await context.setOffline(false);
     await expect(page.getByText(/Pas de réseau/)).toHaveCount(0);
     await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeEnabled();
+    await expect(page.getByRole('region', { name: 'Horaires' })).toBeVisible();
 
     await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-fin', '1'));
     await revenirSurLEcran(page);

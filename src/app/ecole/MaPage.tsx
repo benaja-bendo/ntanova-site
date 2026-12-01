@@ -147,19 +147,23 @@ function Horaires({
   const [envoi, setEnvoi] = useState<Envoi>({ etat: 'repos' });
   const [essaye, setEssaye] = useState(false);
   const enCours = useRef<EnvoiHoraires | null>(null);
+  const lectureEnCours = useRef(0);
+  const premiereLecture = useRef(true);
 
   // La lecture rend son résultat (ou rien, si le compte a changé entre-temps) ; l'appliquer est un autre geste.
   const charger = useCallback(async (): Promise<Lecture | null> => {
     const moi = port.compte();
     if (!moi) return null;
+    const lecture = ++lectureEnCours.current;
+    const encoreCourante = () => lecture === lectureEnCours.current && port.compte() === moi;
     try {
       const [page, propositions] = await Promise.all([
         port.pageHoraires(siteId),
         port.propositions(siteId),
       ]);
-      return port.compte() === moi ? { etat: 'pret', page, propositions } : null;
+      return encoreCourante() ? { etat: 'pret', page, propositions } : null;
     } catch (e) {
-      if (port.compte() !== moi) return null;
+      if (!encoreCourante()) return null;
       if (e instanceof ErreurProposition) {
         if (e.refus === 'sans_mandat') void relireAcces();
         return { etat: 'refus', phrase: phraseRefusProposition[e.refus] };
@@ -171,7 +175,10 @@ function Horaires({
   const appliquer = (l: Lecture | null, garderChoix = false) => {
     if (!l) return;
     setLecture(l);
-    if (l.etat === 'pret' && !garderChoix) setChoix(l.page.horaires);
+    if (l.etat === 'pret') {
+      if (premiereLecture.current || !garderChoix) setChoix(l.page.horaires);
+      premiereLecture.current = false;
+    }
   };
   const lire = async (garderChoix = false) => appliquer(await charger(), garderChoix);
 
@@ -188,9 +195,11 @@ function Horaires({
       });
     };
     document.addEventListener('visibilitychange', auRetour);
+    addEventListener('online', auRetour);
     return () => {
       actif = false;
       document.removeEventListener('visibilitychange', auRetour);
+      removeEventListener('online', auRetour);
     };
   }, [charger]);
 

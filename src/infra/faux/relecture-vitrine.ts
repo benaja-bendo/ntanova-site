@@ -114,7 +114,11 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
         e.pages ??= pagesInitiales();
         const p = (e.propositions ?? []).find((x) => x.id === id);
         if (!p) return void (refus = new ErreurIntrouvable('Proposition introuvable.'));
-        if (p.statut === vise)
+        if (
+          p.statut === vise &&
+          version === p.version - 1 &&
+          (vise === 'acceptee' || texte === p.message)
+        )
           return void (rendu = { statut: p.statut, version: p.version, rejouee: true });
         if (!['envoyee', 'precision_demandee', 'a_reverifier'].includes(p.statut))
           return void (refus = new ErreurDecision(
@@ -128,13 +132,13 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
           return void (refus = new ErreurDecision(
             'Une question attend déjà la réponse de l’école.',
           ));
+        const site = e.sites.find((s) => s.id === p.siteId);
+        if (vise !== 'refusee' && (!site?.actif || site.etablissementId !== p.etablissementId))
+          return void (refus = new ErreurDecision(
+            'Le site n’appartient plus à l’établissement de cette proposition.',
+          ));
         const maintenant = new Date().toISOString();
         if (vise === 'acceptee') {
-          const site = e.sites.find((s) => s.id === p.siteId);
-          if (!site?.actif || site.etablissementId !== p.etablissementId)
-            return void (refus = new ErreurDecision(
-              'Le site n’appartient plus à l’établissement de cette proposition : elle ne peut plus être acceptée.',
-            ));
           const page = e.pages[p.siteId] ?? { horaires: [], source: null, ditLe: null };
           const actuels = baseDe(page).shifts.join();
           if (actuels !== [...p.propose].sort().join()) {

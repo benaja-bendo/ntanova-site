@@ -7,7 +7,7 @@
  *   acceptée y est servie. Une construction échouée laisse la correction « à mettre en ligne ».
  * - Chaque geste porte la version lue : une réponse de l'école ou un rattachement arrivés entre-temps demandent de relire.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PortAdministration } from '../../modele/ports';
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
 import { dateLongue } from '../../modele/pointe-noire';
@@ -66,32 +66,36 @@ export function Corrections({
   // Le retour d'un geste réussi survit à la relecture de la file (la carte a pu changer de file).
   const [annonce, setAnnonce] = useState<Annonce | null>(null);
 
+  const fileDemandee = useRef<FileRelecture>('a_traiter');
+  const derniereLecture = useRef(0);
+  const invaliderLecture = useCallback(() => {
+    derniereLecture.current++;
+  }, []);
+
   const charger = useCallback(async () => {
+    if (fileDemandee.current !== file) return;
+    const lecture = ++derniereLecture.current;
     try {
       const l = await admin.propositionsARelire(file);
+      if (derniereLecture.current !== lecture) return;
       setLignes(l);
       if (file === 'a_traiter') surCompte?.(l.length);
       setErreur(null);
     } catch (e) {
-      setErreur(phraseErreur(e));
+      if (derniereLecture.current === lecture) setErreur(phraseErreur(e));
     }
   }, [admin, file, surCompte]);
 
   useEffect(() => {
     let actif = true;
-    admin
-      .propositionsARelire(file)
-      .then((l) => {
-        if (!actif) return;
-        setLignes(l);
-        if (file === 'a_traiter') surCompte?.(l.length);
-        setErreur(null);
-      })
-      .catch((e: unknown) => actif && setErreur(phraseErreur(e)));
+    queueMicrotask(() => {
+      if (actif) void charger();
+    });
     return () => {
       actif = false;
+      invaliderLecture();
     };
-  }, [admin, file, surCompte]);
+  }, [charger, invaliderLecture]);
 
   return (
     <div className={v2.pile}>
@@ -124,7 +128,10 @@ export function Corrections({
               setAnnonce(null);
               // La file ouverte se relit ; une autre se charge.
               if (f.file === file) return void charger();
+              invaliderLecture();
+              fileDemandee.current = f.file;
               setLignes(null);
+              setErreur(null);
               setFile(f.file);
             }}
           >
@@ -327,7 +334,7 @@ function Carte({
               >
                 Accepter
               </Bouton>
-              {p.statut !== 'precision_demandee' && (
+              {p.statut !== 'precision_demandee' && !p.siteParti && (
                 <Bouton variante="secondaire" onClick={() => setGeste('preciser')}>
                   Demander une précision
                 </Bouton>

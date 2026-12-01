@@ -587,9 +587,11 @@ try {
     },
     ada.jeton,
   );
+  const revAvantAnnexe = revision(SITE.annexe);
   const p5 = await envoyer(paul, SITE.annexe, ['soir']);
   await decider(p5, 'accepter');
-  const revAnnexe = revision(SITE.annexe);
+  const p5bis = await envoyer(paul, SITE.annexe, ['apres_midi']);
+  await decider(p5bis, 'accepter');
   const transfert = await rpc(
     'attach_campus_to_institution',
     { p_campus: SITE.annexe, p_institution: E.fleuve },
@@ -614,10 +616,13 @@ try {
     'Fleuve : la saisie de l’administration est servie à la place de la proposition, « remplacée »',
   );
   constat(
-    cAnnexe.vue === revAnnexe &&
+    cAnnexe.vue === revAvantAnnexe &&
       Object.keys(cAnnexe.etats).length === 0 &&
-      statut(p5) === 'a_reverifier',
-    'Annexe transférée : même servie, la proposition à revérifier ne passe pas en ligne',
+      statut(p5) === 'a_reverifier' &&
+      statut(p5bis) === 'a_reverifier' &&
+      sql(`select shifts::text from public.public_campuses where id = '${SITE.annexe}'`) ===
+        '{journee}',
+    'Annexe transférée : la fiche construite sert la révision antérieure aux deux acceptations en vérification',
   );
   const reAccept = await decider(p5, 'accepter');
   constat(
@@ -729,7 +734,8 @@ try {
     'Refusé tant que le dialogue, les constats et les remplacées ne sont pas gardés hors de la base',
   );
   const horairesAvant = sql(
-    `select string_agg(concat_ws(' ', slug, shifts::text, shifts_source, teaching_languages::text), ' / ' order by slug) from public.campuses where id::text like 'b3000000-%'`,
+    `select string_agg(concat_ws(' ', c.slug, h.shifts::text, h.source, c.teaching_languages::text), ' / ' order by c.slug)
+      from public.campuses c join prive.horaires_a_publier h on h.campus_id = c.id where c.id::text like 'b3000000-%'`,
   );
   pile(
     ['psql', 'source'],
@@ -748,7 +754,7 @@ try {
       sql(
         `select string_agg(concat_ws(' ', slug, shifts::text, shifts_source, teaching_languages::text), ' / ' order by slug) from public.campuses where id::text like 'b3000000-%'`,
       ) === horairesAvant,
-    'Appliqué : relecture et révision parties ; les remplacées repassent à revérifier ; les horaires acceptés restent',
+    'Appliqué : relecture et révision parties ; les remplacées repassent à revérifier ; les horaires publiables et leur provenance restent',
   );
   const pAvant = await rpc('my_page_proposals', { p_campus: SITE.centre }, lea.jeton);
   constat(

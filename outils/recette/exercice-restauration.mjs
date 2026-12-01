@@ -309,6 +309,10 @@ try {
 
   // Lot 2 : une proposition acceptée par la vraie relecture (Xavier, administrateur, avant l'exigence aal2), puis une
   // seconde envoyée sur la fiche qui en résulte ; aucune n'est en ligne au moment de la sauvegarde.
+  const horairesAvantCorrection = sql(
+    'source',
+    `select shifts::text || ' ' || shifts_revision from public.campuses where id = '${CAMPUS}'`,
+  );
   const propositions = [randomUUID(), randomUUID()];
   for (const [i, id] of propositions.entries()) {
     const r = await appel(S, '/rest/v1/rpc/submit_page_proposal', {
@@ -731,6 +735,14 @@ try {
   constat(
     republieeA.length === 1 && republieeA[0].public_phone == null,
     'A : republiée après comparaison avec le registre, la fiche ne montre pas le contact retiré',
+  );
+
+  constat(
+    sql(
+      'cible',
+      `select shifts::text || ' ' || shifts_revision from public.public_campuses where id = '${CAMPUS}'`,
+    ) === horairesAvantCorrection,
+    'A : republier la fiche ne ressort pas la correction encore en vérification',
   );
 
   etape('Restauration de B dans un projet neuf');

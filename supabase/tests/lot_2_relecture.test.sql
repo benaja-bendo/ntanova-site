@@ -8,7 +8,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(85);
+select plan(93);
 
 -- Mise en place (propriétaire) ------------------------------------------------------------------------------------------
 
@@ -122,7 +122,7 @@ select set_config('essai.rev0', pg_temp.rev(pg_temp.s(11))::text, true);
 select isnt(current_setting('essai.rev0'), null, 'Des horaires ont une révision');
 select is((select shifts_revision from public.public_campuses where id = pg_temp.s(11)), current_setting('essai.rev0')::uuid,
   'La projection publique la donne');
-select is((select shifts_revision from public.campuses where id = pg_temp.s(31)), null, 'Sans horaires, pas de révision');
+select isnt(pg_temp.rev(pg_temp.s(31)), null, 'Une fiche sans horaires a aussi une révision');
 set local role authenticated;
 select pg_temp.qui(pg_temp.c('A'));
 select public.set_campus_profile(pg_temp.s(11), '{matin}', '{francais,lingala}', '2026-11-21', 'ecole');
@@ -169,6 +169,8 @@ select is(pg_temp.decider(pg_temp.p(1), 'preciser', 'Le soir, est-ce pour les ad
   'NTanova demande une précision');
 select is((select status::text || ':' || replayed from public.decide_page_proposal(pg_temp.p(1), 1, 'preciser', 'Le soir, est-ce pour les adultes ?')),
   'precision_demandee:true', 'La même décision rejouée ne réécrit rien');
+select throws_ok(format($$select * from public.decide_page_proposal(%L, 1, 'preciser', 'Une autre question ?')$$, pg_temp.p(1)),
+  'PT409', null, 'Un autre texte avec la même ancienne version ne passe pas pour la décision déjà prise');
 select is((select count(*)::int from public.admin_page_proposals('attente_ecole')), 1, 'Elle passe dans « En attente de l''école »');
 
 select pg_temp.qui(pg_temp.c('R'));
@@ -220,7 +222,7 @@ select is((select applied_revision from prive.page_proposals where id = pg_temp.
 select isnt(current_setting('essai.rev1'), current_setting('essai.rev0'), 'Une nouvelle révision est tirée');
 set local role authenticated;
 select pg_temp.qui(pg_temp.c('A'));
-select is((select status::text || ':' || replayed from public.decide_page_proposal(pg_temp.p(1), 1, 'accepter', null)), 'acceptee:true',
+select is((select status::text || ':' || replayed from public.decide_page_proposal(pg_temp.p(1), pg_temp.version(pg_temp.p(1)) - 1, 'accepter', null)), 'acceptee:true',
   'Un double appui sur « Accepter » ne réécrit rien');
 select throws_ok(format($$select pg_temp.decider(%L, 'refuser', 'Non.')$$, pg_temp.p(1)), 'PT409', null,
   'Une proposition acceptée ne se refuse plus');
@@ -322,16 +324,24 @@ select lives_ok(format($$select public.attach_campus_to_institution(%L, %L)$$, p
   'L''administration rattache le Centre au Fleuve après l''acceptation');
 reset role;
 select is(pg_temp.statut(pg_temp.p(8)), 'a_reverifier', 'L''acceptée non publiée repasse par une vérification');
+select is((select shifts::text from public.public_campuses where id = pg_temp.s(21)), '{journee}',
+  'Après le transfert, une construction voit les horaires antérieurs');
+select isnt((select shifts_revision from public.public_campuses where id = pg_temp.s(21)), current_setting('essai.rev8')::uuid,
+  'Le marqueur public vient lui aussi de la révision antérieure');
 set local role authenticated;
 select pg_temp.qui(pg_temp.c('A'));
 select is(pg_temp.constater(pg_temp.s(21), current_setting('essai.rev8')::uuid), '',
-  'Même servie, une proposition à revérifier n''est pas mise en ligne par un constat');
+  'Un ancien artefact ne suffit pas à remettre cette proposition en ligne');
 select throws_ok(format($$select pg_temp.decider(%L, 'accepter')$$, pg_temp.p(8)), 'PT409', null,
   'Elle ne s''accepte plus : le site appartient à un autre établissement');
+select throws_ok(format($$select pg_temp.decider(%L, 'preciser', 'Quel créneau ?')$$, pg_temp.p(8)), 'PT409', null,
+  'Elle ne peut pas non plus être renvoyée à une école qui ne peut plus la lire');
 select is(pg_temp.decider(pg_temp.p(8), 'refuser', 'Le site a changé d''établissement.'), 'refusee:false', 'Elle se refuse');
 select is((select bool_and(campus_moved) from public.admin_page_proposals('closes') where proposal_id = pg_temp.p(8)), true,
   'La file signale le site parti ailleurs');
 reset role;
+select is((select shifts::text from public.public_campuses where id = pg_temp.s(21)), '{journee}',
+  'Refuser la correction ne rend pas ses horaires publiables');
 
 -- 11. La reprise après restauration ------------------------------------------------------------------------------------------
 
@@ -344,6 +354,8 @@ reset role;
 select set_config('essai.rev9', pg_temp.rev(pg_temp.s(11))::text, true);
 -- Ce que fait `outils/restauration/fermer-apres-restauration.sql` à une acceptée non publiée.
 update prive.page_proposals set status = 'a_reverifier', status_reason = 'restauration' where id = pg_temp.p(9);
+select is((select shifts::text from public.public_campuses where id = pg_temp.s(11)), '{journee}',
+  'Si la fiche est republiée, la révision en vérification reste hors de la construction');
 select set_config('essai.histo', (select count(*)::text from prive.school_profile_history where campus_id = pg_temp.s(11)), true);
 set local role authenticated;
 select pg_temp.qui(pg_temp.c('A'));
@@ -354,9 +366,28 @@ reset role;
 select is((select count(*)::text from prive.school_profile_history where campus_id = pg_temp.s(11)) || ' '
           || ((select applied_revision from prive.page_proposals where id = pg_temp.p(9)) = current_setting('essai.rev9')::uuid),
   current_setting('essai.histo') || ' true', 'Les horaires déjà en place ne sont pas réécrits : la révision en place est retenue');
+select is((select shifts_revision from public.public_campuses where id = pg_temp.s(11)), current_setting('essai.rev9')::uuid,
+  'La nouvelle relecture autorise de nouveau la projection à servir la révision');
 set local role authenticated;
 select pg_temp.qui(pg_temp.c('A'));
 select is(pg_temp.constater(pg_temp.s(11), current_setting('essai.rev9')::uuid), 'en_ligne', 'Puis constatée en ligne');
+reset role;
+
+-- Une fiche peut publier une révision intermédiaire (y compris une suppression des créneaux) pendant que
+-- le catalogue a déjà une version suivante. Seule la révision observée peut départager les deux propositions.
+set local role authenticated;
+select pg_temp.qui(pg_temp.c('R'));
+select pg_temp.envoyer(pg_temp.p(11), pg_temp.s(11), 'matin');
+select pg_temp.qui(pg_temp.c('A'));
+select pg_temp.decider(pg_temp.p(11), 'accepter');
+select public.set_campus_profile(pg_temp.s(11), '{}', '{francais,lingala}', '2026-11-29', 'administration');
+select set_config('essai.rev_vide', pg_temp.rev(pg_temp.s(11))::text, true);
+select pg_temp.qui(pg_temp.c('R'));
+select pg_temp.envoyer(pg_temp.p(12), pg_temp.s(11), 'journee');
+select pg_temp.qui(pg_temp.c('A'));
+select pg_temp.decider(pg_temp.p(12), 'accepter');
+select is(pg_temp.constater(pg_temp.s(11), current_setting('essai.rev_vide')::uuid), 'remplacee,acceptee',
+  'La version vide et intermédiaire remplace seulement la correction antérieure');
 reset role;
 
 -- 12. Un mandat retiré pendant le dialogue -----------------------------------------------------------------------------------

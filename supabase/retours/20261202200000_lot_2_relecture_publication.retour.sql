@@ -3,11 +3,12 @@
 --   pnpm exec supabase migration repair --status reverted 20261202200000 --linked
 --
 -- Il emporte le dialogue des propositions, les constats de publication et la révision des horaires. Les propositions
--- elles-mêmes restent (elles appartiennent à `20261202100000`) : leurs états « remplacée » n'existent plus après le retour,
--- donc il REFUSE tant qu'une proposition est « remplacée », ou qu'un message ou un constat existe, sauf si on le dit après
+-- elles-mêmes restent (elles appartiennent à `20261202100000`). Le script REFUSE si une acceptation, une proposition
+-- remplacée, un message ou un constat existe, sauf si on le dit après
 -- avoir gardé la trace hors de la base :
 --   select * from prive.page_proposal_messages order by at, id;
 --   select * from prive.constats_publication order by at, id;
+--   select * from prive.revisions_horaires order by ordre;
 --   select id, status, accepted_at, applied_revision, online_at, online_url from prive.page_proposals;
 -- puis, dans la même exécution que ce script, juste avant lui :
 --   set ntanova.retour_relecture_avec_historique = 'oui';
@@ -15,9 +16,9 @@
 --
 -- Le domaine `statut_proposition` garde la valeur « remplacée » (le journal des propositions, immuable, la cite).
 --
--- Les horaires déjà écrits par une acceptation restent sur la fiche, avec leur provenance (école, jour de l'envoi) :
--- le retour ne défait aucune correction publiée. Le code du site d'avant cette migration ne lit ni `shifts_revision` ni
--- les fonctions retirées : revenir au code d'avant dans la même livraison (la fiche construite perd son marqueur).
+-- Le retour garde les horaires encore publiables, avec leur provenance. Si la révision du catalogue est en
+-- vérification, il remet sur le site la dernière révision publiable avant de retirer la protection de la projection.
+-- Le code doit aussi revenir à la version d'avant cette migration, qui ne lit ni le marqueur ni les fonctions retirées.
 
 begin;
 
@@ -27,12 +28,18 @@ begin
     raise exception 'La relecture est introuvable : retour refusé. Vérifier l''état de la base avant tout retour.';
   end if;
   if (exists (select 1 from prive.page_proposal_messages) or exists (select 1 from prive.constats_publication)
+      or exists (select 1 from prive.page_proposals where accepted_at is not null)
       or exists (select 1 from prive.page_proposals where status = 'remplacee'))
      and coalesce(current_setting('ntanova.retour_relecture_avec_historique', true), '') <> 'oui' then
-    raise exception 'Des messages, des constats ou des propositions remplacées existent : les garder hors de la base, puis le dire (en-tête du script).';
+    raise exception 'Un historique de relecture ou de publication existe : le garder hors de la base, puis le dire (en-tête du script).';
   end if;
 end;
 $$;
+
+update public.campuses c
+set shifts = h.shifts, shifts_source = h.source, shifts_declared_on = h.declared_on
+from prive.horaires_a_publier h
+where h.campus_id = c.id and h.revision is distinct from c.shifts_revision;
 
 drop function public.record_public_revision(uuid, text, text, uuid);
 drop function public.decide_page_proposal(uuid, integer, text, text);
@@ -122,13 +129,6 @@ begin
 end;
 $$;
 
-alter table prive.page_proposals
-  drop column accepted_at,
-  drop column accepted_by,
-  drop column applied_revision,
-  drop column online_at,
-  drop column online_url;
-
 -- Le domaine des états GARDE « remplacée » : le journal, qui ne se réécrit pas, peut contenir ce passage. Le déclencheur
 -- d'avant n'y mène plus aucune proposition.
 
@@ -164,6 +164,18 @@ left join public.institutions spi on spi.id = sp.institution_id
 where c.publication = 'publiee';
 revoke all on table public.public_campuses from public, anon, authenticated, service_role;
 grant select on table public.public_campuses to anon, authenticated;
+
+drop view prive.horaires_a_publier;
+drop trigger campuses_enregistrer_revision_horaires on public.campuses;
+drop function prive.enregistrer_revision_horaires();
+drop table prive.revisions_horaires;
+
+alter table prive.page_proposals
+  drop column accepted_at,
+  drop column accepted_by,
+  drop column applied_revision,
+  drop column online_at,
+  drop column online_url;
 
 drop trigger campuses_revision_des_horaires on public.campuses;
 drop function prive.revision_des_horaires();
