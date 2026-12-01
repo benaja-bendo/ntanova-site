@@ -492,6 +492,8 @@ begin
   if p_valid_days is null or p_valid_days not between 1 and 30 then
     raise exception 'Une invitation vaut de 1 à 30 jours.' using errcode = '22023';
   end if;
+  -- Comme lors d'un rattachement, verrouiller le périmètre avant de toucher aux invitations.
+  perform prive.verrouiller_perimetre(p_institution, p_campus);
   -- Une invitation échue de la même personne, pour le même périmètre et le même rôle, ne bloque plus : elle expire.
   update prive.school_invitations i
   set status = 'expiree', closed_at = now(), closed_by = public.current_user_id(), close_reason = 'échue'

@@ -81,8 +81,8 @@ const sessionTenue = (requetes, marque) => {
       sql(
         `select count(*) from pg_stat_activity where state = 'idle in transaction' and query like '%tenue-${marque}%'`,
       ) === '1',
-    valider: () => {
-      enfant.stdin.write('commit;\n');
+    valider: (avantCommit = '') => {
+      enfant.stdin.write(`${avantCommit}\ncommit;\n`);
       enfant.stdin.end();
       return fin;
     },
@@ -553,6 +553,35 @@ try {
          and not exists (select 1 from public.campuses c where c.id = m.campus_id and c.institution_id = m.institution_id)`,
     ) === '0',
     'Aucun mandat ouvert ne désigne un site d’un autre établissement',
+  );
+
+  // d. Un renouvellement doit attendre le site avant de toucher l'invitation échue.
+  sql(`insert into prive.school_invitations (token_hash, email, institution_id, campus_id, role, institution_name, campus_name,
+         verified_channel, verified_at, verified_function, created_at, expires_at)
+       values (sha256(convert_to('ancienne invitation du Pont', 'UTF8')), '${nina.courriel}', '${E.fleuve}', '${SITE.pont}',
+         'tient_la_page', '', '', 'appel', now() - interval '9 days', 'Secrétaire',
+         now() - interval '9 days', now() - interval '2 days')`);
+  const avantRattachement = sessionTenue(
+    `select id from public.campuses where id = '${SITE.pont}' for update;`,
+    'avant-rattachement',
+  );
+  await attendre(avantRattachement.tenue, 'le site verrouillé avant son rattachement');
+  const renouvellement = inviter(nina, E.fleuve, SITE.pont, 'tient_la_page');
+  await attendre(
+    () => enAttenteDeVerrou('invite_school_member'),
+    'le renouvellement en attente du site',
+  );
+  const finDuDeplacement = await avantRattachement.valider(
+    `select public.attach_campus_to_institution('${SITE.pont}', '${E.manguiers}') is not null;`,
+  );
+  const refusRenouvellement = await renouvellement;
+  constat(
+    finDuDeplacement.code === 0 &&
+      code(refusRenouvellement) === '22023' &&
+      sql(`select close_reason from prive.school_invitations
+           where token_hash = sha256(convert_to('ancienne invitation du Pont', 'UTF8'))`) ===
+        'site_rattache_ailleurs',
+    `Le renouvellement attend le site sans bloquer le rattachement (rattachement ${finDuDeplacement.code}, API ${code(refusRenouvellement)})`,
   );
 
   // 7. Le retour arrière SQL, puis la migration rejouée -------------------------------------------------------------------
