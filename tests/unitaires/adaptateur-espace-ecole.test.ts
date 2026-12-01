@@ -256,4 +256,81 @@ describe('la page de l’école (lot 2)', () => {
     ).rejects.toBeInstanceOf(ErreurSession);
     expect(fin).toHaveBeenCalledTimes(1);
   });
+
+  it('lit le dialogue sans identifiant de compte, et répond avec l’identifiant de la réponse et la version lue', async () => {
+    const appels: [string, Record<string, unknown> | undefined][] = [];
+    const f = fabriqueFausse((nom, args) => {
+      appels.push([nom, args]);
+      if (nom === 'my_page_proposals')
+        return {
+          data: [
+            {
+              proposal_id: 'p-1',
+              rubric: 'horaires',
+              status: 'precision_demandee',
+              base: { shifts: ['matin'] },
+              proposed: { shifts: ['soir', 'matin'] },
+              submitted_at: '2026-12-02T08:00:00Z',
+              status_changed_at: '2026-12-02T09:00:00Z',
+              status_reason: 'Le soir ?',
+              mine: true,
+              row_version: 2,
+              accepted_at: null,
+              online_at: null,
+              messages: [
+                {
+                  id: 'm',
+                  at: '2026-12-02T09:00:00Z',
+                  auteur: 'ntanova',
+                  genre: 'precision',
+                  texte: 'Le soir ?',
+                },
+              ],
+            },
+          ],
+          error: null,
+        };
+      return { data: [{ status: 'envoyee', row_version: 3, replayed: false }], error: null };
+    });
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    const [p] = await port.propositions('s');
+    expect(p?.propose).toEqual(['matin', 'soir']);
+    expect(p?.dialogue).toEqual([
+      {
+        id: 'm',
+        le: '2026-12-02T09:00:00Z',
+        auteur: 'ntanova',
+        genre: 'precision',
+        texte: 'Le soir ?',
+      },
+    ]);
+    expect(
+      await port.repondreProposition({
+        id: 'r-1',
+        propositionId: 'p-1',
+        version: 2,
+        texte: 'Oui.',
+      }),
+    ).toEqual({ statut: 'envoyee', version: 3, rejouee: false });
+    expect(appels.at(-1)).toEqual([
+      'answer_page_proposal',
+      { p_id: 'p-1', p_row_version: 2, p_reply_id: 'r-1', p_message: 'Oui.' },
+    ]);
+  });
+
+  it('une réponse sur une proposition changée (PT409) ou sans mandat (42501) garde son sens', async () => {
+    for (const [code, refus] of [
+      ['PT409', 'a_relire'],
+      ['42501', 'sans_mandat'],
+    ] as const) {
+      const f = fabriqueFausse(() => ({ data: null, error: { code, message: 'refus' } }));
+      const port = creerEspaceEcole(f.fabrique);
+      await port.session.connecterAvecGoogle('g', 'n');
+      const erreur = await port
+        .repondreProposition({ id: 'r', propositionId: 'p', version: 1, texte: 'Oui.' })
+        .catch((e: unknown) => e);
+      expect((erreur as ErreurProposition).refus).toBe(refus);
+    }
+  });
 });

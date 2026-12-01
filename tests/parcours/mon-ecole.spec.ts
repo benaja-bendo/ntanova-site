@@ -518,4 +518,94 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(page.getByRole('heading', { name: 'Ma page' })).toHaveCount(0);
     expect((await lireEtat(page)).propositions ?? []).toHaveLength(0);
   });
+
+  test('NTanova demande une précision, l’école répond, NTanova accepte ; « sur votre page » seulement quand la version est servie', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(90_000);
+    await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
+    await page.getByRole('checkbox', { name: 'Le soir' }).check();
+    await envoyer(page).click();
+    await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
+
+    // L'administration, dans un autre onglet : la file « À relire ».
+    const admin = await context.newPage();
+    await admin.goto('/admin/?scenario=admin#corrections');
+    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
+    const carteAdmin = admin.getByRole('article', { name: /Palmiers/ });
+    await expect(
+      carteAdmin.getByText('Horaires : Le matin seulement → Le matin · Le soir'),
+    ).toBeVisible();
+    await carteAdmin.getByRole('button', { name: 'Demander une précision' }).click();
+    await carteAdmin.getByRole('button', { name: 'Envoyer la question' }).click();
+    await expect(carteAdmin.getByText('Écris la phrase que l’école lira.')).toBeVisible();
+    await carteAdmin
+      .getByLabel('La question pour l’école')
+      .fill('Le soir, est-ce pour les adultes ?');
+    await carteAdmin.getByRole('button', { name: 'Envoyer la question' }).click();
+    await expect(admin.getByText(/À reprendre · NTanova a une question\.$/)).toBeVisible();
+
+    // L'école relit à son retour sur l'écran : la question, puis sa réponse ; la proposition ne change pas.
+    await revenirSurLEcran(page);
+    await expect(suivi(page).getByText('À reprendre · NTanova a une question')).toBeVisible();
+    const echanges = suivi(page).getByRole('list', { name: 'Échanges avec NTanova' });
+    await expect(echanges.getByText('« Le soir, est-ce pour les adultes ? »')).toBeVisible();
+    await page.getByRole('button', { name: 'Répondre à NTanova' }).click();
+    await expect(page.getByText('Écrivez votre réponse.')).toBeVisible();
+    await page.getByLabel('Votre réponse à NTanova').fill('Oui, des cours du soir pour adultes.');
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-perte', '1'));
+    await page.getByRole('button', { name: 'Répondre à NTanova' }).click();
+    await page.getByRole('button', { name: 'Réessayer l’envoi' }).click();
+    await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
+    await expect(echanges.getByRole('listitem')).toHaveCount(2);
+    await expect(suivi(page).getByText('Le matin seulement → Le matin · Le soir')).toBeVisible();
+    expect((await lireEtat(page)).propositions).toHaveLength(1);
+
+    // NTanova lit la réponse et accepte : la fiche change, la page publique pas encore.
+    await admin.getByRole('tab', { name: 'À relire' }).click();
+    await expect(carteAdmin.getByText('« Oui, des cours du soir pour adultes. »')).toBeVisible();
+    await carteAdmin.getByRole('button', { name: 'Accepter' }).click();
+    await expect(admin.getByText(/Acceptée · en attente de mise en ligne\.$/)).toBeVisible();
+    await revenirSurLEcran(page);
+    await expect(suivi(page).getByText('Acceptée · en attente de mise en ligne')).toBeVisible();
+    await expect(
+      suivi(page).getByRole('list', { name: 'Où en est votre correction' }).getByRole('listitem'),
+    ).toHaveText([/Envoyée.*fait/, /Relue par NTanova.*fait/, /prochaine mise en ligne.*en cours/]);
+    await expect(rubrique(page).getByText('Dans le catalogue : Le matin · Le soir.')).toBeVisible();
+
+    // La construction a échoué : la page servie ne porte pas la version acceptée, rien ne passe « en ligne ».
+    await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
+    await expect(carteAdmin.getByText(/à mettre en ligne avant/)).toBeVisible();
+    await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
+    await expect(
+      admin.getByText('La page servie ne porte aucune version : pas encore en ligne.'),
+    ).toBeVisible();
+    await expect(carteAdmin).toBeVisible();
+
+    // La mise en ligne suivante sert la version acceptée : le constat la met en ligne.
+    await admin.evaluate(() => {
+      const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+        propositions: { siteId: string; revisionAcceptee: string }[];
+      };
+      const p = e.propositions[0]!;
+      localStorage.setItem(
+        'ntanova-faux-ecole-servie',
+        JSON.stringify({ [p.siteId]: p.revisionAcceptee }),
+      );
+    });
+    await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
+    await expect(admin.getByText('La version acceptée est servie : en ligne.')).toBeVisible();
+    await admin.getByRole('tab', { name: 'Traitées' }).click();
+    await expect(carteAdmin.getByText(/Constatée en ligne le .*après l’acceptation/)).toBeVisible();
+
+    await revenirSurLEcran(page);
+    await expect(
+      page
+        .getByRole('region', { name: 'Corrections précédentes' })
+        .getByText(/^Sur votre page · envoyée le /),
+    ).toBeVisible();
+    await expect(envoyer(page)).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+  });
 });

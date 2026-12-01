@@ -200,7 +200,9 @@ const joursRestants = (n: number) =>
   n <= 0 ? 'Dernier jour.' : n === 1 ? 'Plus qu’un jour.' : `Plus que ${n} jours.`;
 ---
 
-<article class="cadre page fiche">
+{/* Lot 2 SaaS (ticket 258) : la révision des horaires servie ; l'administration la lit à cette adresse pour dire
+    « en ligne » (`record_public_revision`). */}
+<article class="cadre page fiche" data-revision-horaires={e.revisionHoraires ?? undefined}>
   <nav class="ariane" aria-label="Fil d’Ariane">
     <ol>
       <li>

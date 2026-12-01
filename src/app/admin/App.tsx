@@ -19,6 +19,7 @@ import { MessagesRecus } from './MessagesRecus';
 import { Sante } from './Sante';
 import { Aujourdhui } from './Aujourdhui';
 import { Zones } from './Zones';
+import { Corrections } from './Corrections';
 import { EcranConnexion, Enrolement, Verification } from './DoubleVerification';
 import { Bandeau } from '@/ui/v2/formulaire';
 import '@/ui/shadcn/theme.css';
@@ -52,6 +53,7 @@ export default function App() {
   const [ecolesPretes, setEcolesPretes] = useState<number | null>(null);
   // Les messages reçus à traiter, retraits compris (refonte, lot 3B2).
   const [messages, setMessages] = useState<number | null>(null);
+  const [corrections, setCorrections] = useState<number | null>(null);
   const [ecran = 'accueil', segment] = useAdresse();
   // Le lien d'une alerte e-mail : la connexion dit ce qu'elle va ouvrir, et rien ne se lit avant elle.
   const messageVise = ecran === MESSAGES ? lireReference(segment) : null;
@@ -87,6 +89,7 @@ export default function App() {
   const compterLesRelais = useCallback((n: number) => setRelaisAActiver(n), []);
   const compterLesMessages = useCallback((n: number) => setMessages(n), []);
   const compterLesEcoles = useCallback((n: number) => setEcolesPretes(n), []);
+  const compterLesCorrections = useCallback((n: number) => setCorrections(n), []);
 
   // Les compteurs des onglets se lisent dès l'arrivée, quel que soit l'onglet ouvert (audit du 06/11/2026 : il fallait
   // ouvrir « À valider » pour voir son nombre), puis chaque minute et au retour sur la page. Un compteur qui ne se lit
@@ -97,13 +100,15 @@ export default function App() {
       adaptateurs.admin.vueEnsemble(1),
       adaptateurs.admin.ecolesPretes(),
       adaptateurs.admin.resumeMessages(),
-    ]).then(([vue, pretes, recus]) => {
+      adaptateurs.admin.propositionsARelire('a_traiter'),
+    ]).then(([vue, pretes, recus, corrections]) => {
       if (vue.status === 'fulfilled') {
         setAValider(vue.value.aValider.nombre);
         setRelaisAActiver(vue.value.relais.enAttente);
       }
       if (pretes.status === 'fulfilled') setEcolesPretes(pretes.value);
       if (recus.status === 'fulfilled') setMessages(recus.value.aTraiter + recus.value.retraits);
+      if (corrections.status === 'fulfilled') setCorrections(corrections.value.length);
     });
   }, [adaptateurs]);
 
@@ -235,6 +240,13 @@ export default function App() {
       plusSurTelephone: true,
     },
     {
+      chemin: 'corrections',
+      libelle: 'Corrections',
+      compte: corrections,
+      legende: ['correction d’école à relire', 'corrections d’école à relire'],
+      plusSurTelephone: true,
+    },
+    {
       chemin: 'ecoles',
       libelle: 'Écoles',
       compte: ecolesPretes,
@@ -280,6 +292,8 @@ export default function App() {
         <ListeRelais admin={adaptateurs.admin} surCompte={compterLesRelais} />
       ) : ecran === 'ecoles' ? (
         <Ecoles admin={adaptateurs.admin} surCompte={compterLesEcoles} />
+      ) : ecran === 'corrections' ? (
+        <Corrections admin={adaptateurs.admin} surCompte={compterLesCorrections} />
       ) : ecran === 'zones' ? (
         <Zones admin={adaptateurs.admin} />
       ) : ecran === MESSAGES ? (

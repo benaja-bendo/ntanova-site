@@ -1,5 +1,6 @@
 import { versEquipement, type LigneEquipement } from './equipements';
 import { creerMandatsAdmin } from './mandats-admin';
+import { creerRelectureVitrine } from './relecture-vitrine';
 import { versFrais, type LigneFrais } from './frais';
 import { finDeLAnnonce } from '../../modele/places-effectifs';
 import { dansLOrdreDeSaisie } from '../../modele/frais-ecole';
@@ -545,6 +546,7 @@ export function creerPortAdministration(supabase: () => SupabaseClient): PortAdm
   return {
     ...creerGestesDesMessages(supabase),
     ...creerMandatsAdmin(supabase),
+    ...creerRelectureVitrine(supabase),
     async suisAdmin() {
       const { data, error } = await supabase().rpc('est_admin');
       traduire(error);

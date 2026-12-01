@@ -34,6 +34,7 @@ import {
   horairesDansLOrdre,
   type Horaire,
   type PageHoraires,
+  type MessageProposition,
   type PropositionHoraires,
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
@@ -87,6 +88,8 @@ export interface PageFausse {
   horaires: Horaire[];
   source: 'ecole' | 'administration' | null;
   ditLe: string | null;
+  /** Lot 2, deuxième PR : la révision des horaires, tirée à chaque changement (`shifts_revision`). */
+  revision?: string | null;
 }
 
 export interface PropositionFausse {
@@ -102,6 +105,12 @@ export interface PropositionFausse {
   changeeLe: string;
   message: string | null;
   version: number;
+  /** Lot 2, deuxième PR : le dialogue, l'acceptation (sa révision) et le constat. */
+  dialogue?: MessageProposition[];
+  accepteeLe?: string | null;
+  revisionAcceptee?: string | null;
+  enLigneLe?: string | null;
+  adresseEnLigne?: string | null;
 }
 
 export interface EtatEcoleFaux {
@@ -250,7 +259,7 @@ function etatInitial(): EtatEcoleFaux {
   };
 }
 
-function pagesInitiales(): Record<string, PageFausse> {
+export function pagesInitiales(): Record<string, PageFausse> {
   return {
     [PALMIERS_CENTRE]: { horaires: ['matin'], source: 'ecole', ditLe: jour(-12).slice(0, 10) },
     [MANGUIERS_CENTRE]: {
@@ -263,7 +272,7 @@ function pagesInitiales(): Record<string, PageFausse> {
 }
 
 /** La version de départ, comme la base la rend (`prive.base_de_rubrique`). */
-const baseDe = (p: PageFausse | undefined) => ({
+export const baseDe = (p: PageFausse | undefined) => ({
   shifts: [...(p?.horaires ?? [])].sort(),
   source: p?.source ?? null,
   declared_on: p?.ditLe ?? null,
@@ -512,6 +521,9 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
           message: p.statut === 'precision_demandee' || p.statut === 'refusee' ? p.message : null,
           mienne: p.auteur === moi.id,
           version: p.version,
+          accepteeLe: p.accepteeLe ?? null,
+          enLigneLe: p.enLigneLe ?? null,
+          dialogue: p.dialogue ?? [],
         }));
     },
 
@@ -599,6 +611,47 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       });
       if (refus) throw refus;
       return statut;
+    },
+
+    async repondreProposition(reponse) {
+      const moi = await authentifie();
+      const texte = reponse.texte.trim();
+      if (texte.length < 3 || texte.length > 1000) throw new ErreurProposition('saisie');
+      let refus: ErreurProposition | null = null;
+      let rendu: { statut: StatutProposition; version: number; rejouee: boolean } | null = null;
+      ecrireEtatEcole((e) => {
+        const p = (e.propositions ?? []).find((x) => x.id === reponse.propositionId);
+        if (!p) return void (refus = new ErreurProposition('introuvable'));
+        if (!mandatActif(e, moi.id, p.siteId))
+          return void (refus = new ErreurProposition('sans_mandat'));
+        const deja = (p.dialogue ?? []).find((m) => m.id === reponse.id);
+        if (deja) {
+          if (deja.texte === texte) rendu = { statut: p.statut, version: p.version, rejouee: true };
+          else refus = new ErreurProposition('a_relire');
+          return;
+        }
+        if (p.statut !== 'precision_demandee' || p.version !== reponse.version)
+          return void (refus = new ErreurProposition('a_relire'));
+        const maintenant = new Date().toISOString();
+        p.dialogue = [
+          ...(p.dialogue ?? []),
+          { id: reponse.id, le: maintenant, auteur: 'ecole', genre: 'reponse', texte },
+        ];
+        Object.assign(p, {
+          statut: 'envoyee',
+          message: null,
+          changeeLe: maintenant,
+          version: p.version + 1,
+        });
+        rendu = { statut: p.statut, version: p.version, rejouee: false };
+      });
+      if (refus) throw refus;
+      if (localStorage.getItem('ntanova-faux-ecole-perte') === '1') {
+        localStorage.removeItem('ntanova-faux-ecole-perte');
+        throw new ErreurReseau('réponse perdue');
+      }
+      if (!rendu) throw new Error('Réponse vide');
+      return rendu;
     },
   };
 }

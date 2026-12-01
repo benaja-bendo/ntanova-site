@@ -307,7 +307,8 @@ try {
     'Source : Mona et Yann acceptent leur invitation par l’API ; Iris et Léo attendent',
   );
 
-  // Un état accepté est préparé par la recette : l'écran de relecture viendra dans la PR suivante.
+  // Lot 2 : une proposition acceptée par la vraie relecture (Xavier, administrateur, avant l'exigence aal2), puis une
+  // seconde envoyée sur la fiche qui en résulte ; aucune n'est en ligne au moment de la sauvegarde.
   const propositions = [randomUUID(), randomUUID()];
   for (const [i, id] of propositions.entries()) {
     const r = await appel(S, '/rest/v1/rpc/submit_page_proposal', {
@@ -317,7 +318,12 @@ try {
         p_id: id,
         p_campus: CAMPUS,
         p_rubric: 'horaires',
-        p_base: { shifts: [], source: null, declared_on: null },
+        p_base: JSON.parse(
+          sql(
+            'source',
+            `select prive.base_de_rubrique(c, 'horaires') from public.campuses c where c.id = '${CAMPUS}'`,
+          ),
+        ),
         p_proposed: { shifts: [i === 0 ? 'soir' : 'matin'] },
       },
     });
@@ -325,9 +331,20 @@ try {
       throw new Error(`Proposition de recette non envoyée (HTTP ${r.statut}, ${r.json?.code})`);
     }
     if (i === 0) {
-      sql('source', `update prive.page_proposals set status = 'acceptee' where id = '${id}'`);
+      const d = await appel(S, '/rest/v1/rpc/decide_page_proposal', {
+        methode: 'POST',
+        jeton: avant.xavier.acces,
+        corps: { p_id: id, p_row_version: 1, p_decision: 'accepter', p_message: null },
+      });
+      if (d.statut !== 200 || d.json?.[0]?.status !== 'acceptee') {
+        throw new Error(`Acceptation de recette refusée (HTTP ${d.statut}, ${d.json?.code})`);
+      }
     }
   }
+  const revisionSource = sql(
+    'source',
+    `select shifts_revision from public.campuses where id = '${CAMPUS}'`,
+  );
 
   // L'exigence aal2, active avant toute sauvegarde : deux facteurs chacun, puis la maintenance SQL.
   for (const p of [ada, xavier]) {
@@ -683,6 +700,17 @@ try {
       "select count(*) from prive.page_proposals where status = 'a_reverifier' and status_reason = 'restauration'",
     ) === '2',
     'A : une proposition envoyée et une acceptée sans publication reviennent en vérification',
+  );
+  constat(
+    sql(
+      'cible',
+      `select shifts::text || ' ' || shifts_revision from public.campuses where id = '${CAMPUS}'`,
+    ) === `{soir} ${revisionSource}` &&
+      sql(
+        'cible',
+        `select count(*) from prive.page_proposals where id = '${propositions[0]}' and applied_revision = '${revisionSource}'`,
+      ) === '1',
+    'A : les horaires acceptés et leur révision sont restaurés tels quels : une nouvelle relecture les retrouvera sans les réécrire',
   );
   const irisSurA = await accepter(C, pendant.iris, liens.iris);
   const monaSurA = await appel(C, '/rest/v1/rpc/my_school_memberships', {

@@ -14,6 +14,7 @@ import type { MultiPolygone, Point } from './geo';
 import type { LigneJournal } from './sante';
 import type { PortMessages } from './messages-recus';
 import type { PortMandatsAdmin } from './espace-ecole';
+import type { PortRelectureVitrine } from './relecture-vitrine';
 
 /** La réponse à un envoi : un second envoi du même identifiant répond « déjà reçu ». */
 export type Reponse = 'recu' | 'deja_recu';
@@ -1010,7 +1011,7 @@ export interface AlertePublication {
 }
 
 /** Les messages reçus (refonte, lot 3B2) ont leur propre contrat : `PortMessages`, dans `messages-recus.ts`. */
-export interface PortAdministration extends PortMessages, PortMandatsAdmin {
+export interface PortAdministration extends PortMessages, PortMandatsAdmin, PortRelectureVitrine {
   /** Le rôle vient de la base, pas de Google. `GET /moi` */
   suisAdmin(): Promise<boolean>;
 
@@ -1527,6 +1528,9 @@ export interface EcolePubliee {
   fondeeEn?: number | null;
   siteWeb?: string | null;
   horaires?: Valeur<'study_shift'>[];
+  /** Lot 2 SaaS (ticket 258) : la révision des horaires (`shifts_revision`), portée par la fiche construite ; c'est elle
+   *  que l'administration lit à l'URL publique pour dire « en ligne ». */
+  revisionHoraires?: string | null;
   langues?: Valeur<'teaching_language'>[];
   /** Le logo (de l'école), la couverture et la galerie (du site) : seulement les images publiques, contrôlées. */
   medias?: import('./vitrine').MediasEcole;

@@ -35,6 +35,8 @@ test('le cadre : cinq cases et « Plus » sur téléphone, la barre de côté et
     const plus = page.getByRole('dialog', { name: 'Plus' });
     await expect(plus.getByRole('link')).toHaveText([
       /^Messages reçus/,
+      // Lot 2 SaaS : la relecture des corrections proposées par les écoles.
+      /^Corrections/,
       /^Zones/,
       /^Paie/,
       /^Santé des envois/,
