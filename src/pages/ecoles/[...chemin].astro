@@ -38,7 +38,8 @@ type Cas =
   | { genre: 'zone'; cle: string }
   | { genre: 'ecole'; cle: string }
   | { genre: 'photos'; cle: string }
-  | { genre: 'renvoi'; vers: string };
+  // `ecole` : le lien court d'une école (D1, 01/12) ; il montre l'aperçu de la page où il mène.
+  | { genre: 'renvoi'; vers: string; ecole?: string };
 
 export const getStaticPaths = (async () => {
   const { arbre, ecoles, redirections, anciennesAdresses } = await obtenirSite();
@@ -74,9 +75,15 @@ export const getStaticPaths = (async () => {
     const e = parNumero.get(numero);
     return e ? { genre: 'renvoi', vers: lienEcole(e) } : null;
   };
+  // Le lien court, celui du QR imprimé et du message du kit : un aperçu de lien (WhatsApp) ne suit pas le renvoi, il
+  // montre donc lui-même l'aperçu de la page.
+  const lienCourt = (numero: string): Cas | null => {
+    const e = parNumero.get(numero);
+    return e ? { genre: 'renvoi', vers: lienEcole(e), ecole: e.id } : null;
+  };
   for (const e of ecoles) {
     const vers: Cas = { genre: 'renvoi', vers: lienEcole(e) };
-    poser(e.numero, vers); // le lien court
+    poser(e.numero, lienCourt(e.numero)!); // le lien court
     poser([...e.adresse, e.slug].join('/'), vers); // l'adresse d'avant : `/ecoles/congo/pointe-noire/tie-tie/<nom>/`
   }
   // Les lieux d'avant : `/ecoles/congo/pointe-noire/tie-tie/` ; le pays (`/ecoles/congo/`) mène à la liste.
@@ -93,7 +100,7 @@ export const getStaticPaths = (async () => {
   for (const r of redirections) {
     const vers = versLaFiche(r.versNumero);
     if (!vers) continue;
-    poser(r.de.numero, vers);
+    poser(r.de.numero, lienCourt(r.versNumero)!);
     poser(`${r.de.slug}-${r.de.numero}`, vers);
     poser([...r.de.chemin, r.de.slug].join('/'), vers);
   }
@@ -131,6 +138,21 @@ const zone = e ? site.arbre.parId.get(e.divisionId) : undefined;
 // Le lieu de la fiche dans ses phrases (description, message « Confirmer cette fiche ») : « Loandjili, Pointe-Noire ». Une fiche
 // rattachée au pays lui-même n'a pas de lieu plus fin : le nom du pays, plutôt qu'une phrase vide.
 const lieuDeLaFiche = e && zone ? lieuEnPhrase(e.quartier, zone.noms) || (zone.noms[0] ?? '') : '';
+// Le titre, la description et l'image de partage d'une école : ceux de sa page, repris tels quels par son lien court.
+const apercuDe = (x: (typeof site.ecoles)[number]) => {
+  const z = site.arbre.parId.get(x.divisionId);
+  if (!z) return null;
+  const lieu = lieuEnPhrase(x.quartier, z.noms) || (z.noms[0] ?? '');
+  return {
+    titre: `${x.nom}${x.etiquette ? ` (${x.etiquette})` : ''} · ${z.division.nom} · NTanova`,
+    description: `${x.nom}, à ${lieu} : niveaux, formations, type, repère et itinéraire. ${preuveDePartage(x).texte}.`,
+    image: { chemin: cheminImagePartage(x), alt: `${x.nom} : ${preuveDePartage(x).texte}` },
+  };
+};
+const ecoleDuLienCourt =
+  cas.genre === 'renvoi' && cas.ecole ? site.ecoles.find((x) => x.id === cas.ecole) : undefined;
+const apercuDuRenvoi = ecoleDuLienCourt ? apercuDe(ecoleDuLienCourt) : null;
+const apercuDeE = e ? apercuDe(e) : null;
 const autres = e
   ? site.ecoles.filter((x) => x.institutionId === e.institutionId && x.id !== e.id)
   : [];
@@ -188,10 +210,11 @@ const lieuDesProches =
 
 {cas.genre === 'renvoi' ? (
   <PagePublique
-    titre="Fiche déplacée · NTanova"
-    description="Cette page a une nouvelle adresse sur NTanova."
+    titre={apercuDuRenvoi?.titre ?? 'Fiche déplacée · NTanova'}
+    description={apercuDuRenvoi?.description ?? 'Cette page a une nouvelle adresse sur NTanova.'}
     whatsapp={whatsapp}
     renvoi={cas.vers}
+    {...(apercuDuRenvoi ? { image: apercuDuRenvoi.image, typeOg: 'article' as const } : {})}
   >
     <section class="cadre page">
       <h1>Cette page a une nouvelle adresse</h1>
@@ -217,12 +240,12 @@ const lieuDesProches =
   >
     <PhotosEcole e={ecoleDesPhotos} />
   </PagePublique>
-) : e && zone ? (
+) : e && zone && apercuDeE ? (
   <PagePublique
-    titre={`${e.nom}${e.etiquette ? ` (${e.etiquette})` : ''} · ${zone.division.nom} · NTanova`}
-    description={`${e.nom}, à ${lieuDeLaFiche} : niveaux, formations, type, repère et itinéraire. ${preuveDePartage(e).texte}.`}
+    titre={apercuDeE.titre}
+    description={apercuDeE.description}
     whatsapp={whatsapp}
-    image={{ chemin: cheminImagePartage(e), alt: `${e.nom} : ${preuveDePartage(e).texte}` }}
+    image={apercuDeE.image}
     donnees={donneesEcole(e, new URL(lienEcole(e), Astro.site ?? Astro.url).href)}
   >
     <FicheEcole

@@ -596,6 +596,43 @@ test.describe('le partage d’un lien', () => {
     expect(donnees.name).toBe('[Complexe scolaire Exemple]');
     expect(brut).not.toMatch(/whatsapp|direction|contact/i);
   });
+
+  // D1, étape 6 (01/12) : le message du kit et le QR imprimé portent le lien court. Un aperçu de lien ne suit pas le renvoi
+  // `meta refresh` : le lien court montre donc lui-même l'aperçu de la page où il mène, et y renvoie toujours.
+  test('le lien court d’une école montre l’aperçu de sa page et y renvoie ; un numéro inconnu reste introuvable', async ({
+    request,
+  }) => {
+    const proprietes = ['og:title', 'og:description', 'og:image', 'og:image:alt'] as const;
+    const lire = (html: string, propriete: string) =>
+      html.match(new RegExp(`<meta property="${propriete}" content="([^"]*)"`))?.[1];
+    const titre = (html: string) => html.match(/<title>([^<]*)<\/title>/)?.[1];
+    const apercus = new Map<string, string | undefined>();
+    for (const [court, fiche] of [
+      ['/ecoles/482913/', '/ecoles/complexe-scolaire-exemple-482913/'],
+      ['/ecoles/158427/', '/ecoles/groupe-scolaire-exemple-158427/'],
+      // Un doublon fusionné : son lien court montre l'école gardée.
+      ['/ecoles/362850/', '/ecoles/complexe-scolaire-exemple-482913/'],
+    ] as const) {
+      const page = await (await request.get(fiche)).text();
+      const reponse = await request.get(court);
+      expect(reponse.status(), court).toBe(200);
+      const html = await reponse.text();
+      expect(html, court).toContain(`<meta http-equiv="refresh" content="0; url=${fiche}`);
+      expect(html, court).toContain('<meta name="robots" content="noindex"');
+      expect(html.includes('Fiche déplacée'), `${court} : l’aperçu générique du renvoi`).toBe(
+        false,
+      );
+      expect(titre(html), court).toBe(titre(page));
+      for (const p of proprietes) {
+        expect(lire(page, p), `${fiche} ${p}`).toBeTruthy();
+        expect(lire(html, p), `${court} ${p}`).toBe(lire(page, p));
+      }
+      apercus.set(court, lire(html, 'og:title'));
+    }
+    // Deux écoles, deux aperçus : jamais celui de l'autre.
+    expect(apercus.get('/ecoles/482913/')).not.toBe(apercus.get('/ecoles/158427/'));
+    expect((await request.get('/ecoles/999999/')).status()).toBe(404);
+  });
 });
 
 // Ticket 102 : les données de la carte, construites avec le site (le même instantané que les pages).
