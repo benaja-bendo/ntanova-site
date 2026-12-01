@@ -223,8 +223,8 @@ Puis **un lancement à la main** (GitHub › Actions › Sauvegarde › Run work
 
 ```bash
 # 1. Télécharger l'artefact (GitHub › Actions › la dernière sauvegarde), puis le déchiffrer et l'ouvrir
-age -d -i cle-privee-ntanova.txt sauvegarde-AAAA-MM-JJ.tar.gz.age | tar xz     # base.sql, identites.sql, migrations.txt, photos.txt, photos/
-#    (dans un projet Supabase, outils/restaurer-la-base.sh fait l'étape 2 et ferme les droits : « Les comptes et les droits »)
+age -d -i cle-privee-ntanova.txt sauvegarde-AAAA-MM-JJ.tar.gz.age | tar xz     # base.sql, photos.txt, photos/
+#    (avec les identités, si l'export est activé : outils/restaurer-la-base.sh, « Les comptes et les droits »)
 
 # 2. La base : voir « Le conteneur à soi, pas à pas » plus haut (étapes 2 à 4, avec base.sql à la place de ntanova.sql)
 
@@ -239,22 +239,75 @@ done < photos.txt
 
 ### Les comptes et les droits (lot 0, ticket 248, 01/12/2026)
 
-Depuis le lot 0, l'archive contient aussi `identites.sql` (les comptes `auth.users` et leurs liens `auth.identities` : adresse, lien Google, métadonnées ; **jamais les sessions, les jetons ni les facteurs MFA**) et `migrations.txt` (les versions appliquées). Sans eux, `relais.id` et `prive.admins.id` désignaient des comptes que personne ne pouvait plus ouvrir : une connexion Google dans un projet neuf crée un **autre** identifiant.
+`relais.id` et `prive.admins.id` sont des identifiants de comptes Auth. La sauvegarde planifiée ne garde pas ces comptes : restaurée seule dans un projet neuf, elle laisse des droits attachés à des comptes que personne ne peut plus ouvrir (une connexion Google y crée un **autre** identifiant).
 
-`outils/restaurer-la-base.sh <archive>` restaure, en une transaction, dans une base **nommée** (`RESTAURATION_CIBLE=locale`, ou la référence du projet, lue dans l'adresse) qui a reçu **exactement** les migrations de `migrations.txt` (sinon, refus) : `public` et `prive` remplacés, règles du stockage qui en dépendent refaites, comptes restaurés si la cible n'en a aucun (projet neuf ; sinon ceux de la cible, plus récents, sont gardés). Les lignes `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin` du dump sont écartées : `postgres` ne peut pas les poser.
+**L'export des identités est prêt mais DÉSACTIVÉ** : la sauvegarde planifiée reste celle d'avant (base et photos). Il ne s'active que sur ordre du fondateur, par `SAUVEGARDE_IDENTITES=oui` dans `sauvegarde.yml`. Alors, **dans un seul instantané** de la base (`pg_export_snapshot`, puis `pg_dump --snapshot` et des copies dans la même transaction) : le dump, `identites/users.csv`, `identites/identities.csv`, `migrations.txt`, la liste des photos et `instantane.txt`.
 
-**Aucun droit ne revient de lui-même** (`outils/restauration/fermer-les-droits.sql`) : une sauvegarde dit qui avait un droit à son heure, pas qui l'a encore. Chaque administrateur et chaque relais actif de la copie est fermé et noté dans `reprise.droits_en_attente` (schéma donné à aucun rôle de l'API) ; un relais suspendu ou en attente le reste ; toutes les sessions sont fermées. Puis, **un par un, après rapprochement avec une source indépendante de la sauvegarde** (le registre du fondateur, une rencontre, un appel au numéro déjà connu) :
+- **Champs gardés** : comptes `instance_id, id, aud, role, email, encrypted_password, email_confirmed_at, invited_at, last_sign_in_at, raw_app_meta_data, raw_user_meta_data, is_super_admin, created_at, updated_at, phone, phone_confirmed_at, banned_until, is_sso_user, deleted_at, is_anonymous` ; liens `id, provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at`.
+- **Exclus** : jetons et dates de confirmation, de récupération, de changement d'adresse ou de numéro, de réauthentification, `confirmed_at` (calculée), les sessions, les jetons de rafraîchissement, les facteurs MFA. À la restauration, les jetons temporaires repartent vides.
+- **Mots de passe hachés** : la colonne part vide, sauf `SAUVEGARDE_HACHAGES=oui` (réservé aux comptes fictifs de la recette). NTanova se connecte par Google : en ligne, un compte n'a pas de mot de passe. S'il en avait un, il devrait en choisir un nouveau après une restauration. La sauvegarde dit combien de comptes ont un hachage, jamais lesquels.
+
+**La cible : neuve, isolée, hors service.** On ne restaure jamais dans la base que le site lit. Créer un projet Supabase **dédié à la reprise**, y appliquer exactement les migrations de `migrations.txt`, puis le marquer avec un jeton tiré au hasard :
 
 ```bash
-psql "$URL_PROPRIETAIRE" -X -v ON_ERROR_STOP=1 -v compte=<id> -v droit=admin -v adresse=<adresse de connexion> \
-  -v source='<d''où vient la preuve>' -f outils/restauration/rouvrir-un-acces.sql      # droit=relais_actif pour un relais
+psql "$URL_DE_LA_CIBLE" -X -v ON_ERROR_STOP=1 -v jeton=$(uuidgen) -v nom=reprise -f outils/restauration/preparer-la-cible.sql
 ```
 
-Refusé sans rien changer : droit absent de la liste d'attente (jamais eu, déjà rouvert, relais déjà suspendu), compte absent, adresse ou lien Google qui ne correspond pas. Un droit qu'aucune source ne confirme **reste fermé** ; on le redonne alors comme à un nouveau compte. `reprise.journal` garde chaque fermeture et chaque réouverture, avec sa source. Une fois tout rapproché : `drop schema reprise cascade`.
+`outils/restaurer-la-base.sh <archive>` (`RESTAURATION_DB_URL`, `RESTAURATION_JETON`, `RESTAURATION_CLE_PRIVEE`, et pour les photos `RESTAURATION_SUPABASE_URL`, `RESTAURATION_SUPABASE_SECRET_KEY`) **refuse avant toute écriture** :
 
-**À rétablir à la main dans un projet neuf** (rien de cela n'est dans la base) : Authentication › Providers › Google (identifiant et secret du client « NTanova site ») ; URL Configuration (Site URL, adresses de retour de `ntanova.com` et `essai.ntanova.com`) ; durée des jetons (`jwt_expiry`, 3 600 s) ; inscriptions par adresse fermées ; plus tard, le MFA. Puis les secrets des GitHub Actions (`SAUVEGARDE_DB_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`), les variables `PUBLIC_SUPABASE_URL` et `PUBLIC_SUPABASE_PUBLISHABLE_KEY`, le service d'alerte, puis les photos (ci-dessus). **Les anciennes sessions** : dans un projet neuf, les clés de signature changent et aucun ancien jeton n'est accepté ; **dans le même projet**, un jeton d'accès déjà délivré reste valable jusqu'à son expiration (une heure) : faire tourner les clés de signature (Project Settings › JWT Keys) si le délai compte. Sans droit rouvert, un tel jeton ne donne que ce qu'a un compte sans rôle.
+- la base de développement ;
+- la base en ligne ;
+- une base sans ce marqueur et ce jeton ;
+- une archive que la clé n'ouvre pas, ou sans identités ;
+- des migrations différentes ;
+- une cible déjà peuplée ou déjà remise en service.
 
-**Exercé le 01/12/2026** sur une pile Supabase éphémère, avec des comptes et des données fictifs (`node outils/recette/exercice-restauration.mjs`, à la main, jamais en CI) : la vraie sauvegarde nocturne, deux retraits après elle, un projet neuf, la restauration, le rapprochement, puis les contrôles par la vraie API (29 constats). **Pas encore exercé** : sur le projet en ligne et sa taille réelle, avec la connexion Google, et les droits de `postgres` sur `auth` dans un projet hébergé.
+Seule exception : une cible qui ne contient qu'une restauration **en cours**, que la nouvelle remplace. En une transaction, il fait les gestes suivants :
+
+- il remplace `public` et `prive`, et refait les règles du stockage qui en dépendent ;
+- il charge les comptes et les liens ;
+- il écarte les lignes `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin`, que `postgres` ne peut pas poser ;
+- il ferme tout (`outils/restauration/fermer-apres-restauration.sql`).
+
+Puis il replace les photos. En cas d'échec, la cible reste inchangée et le diagnostic ne donne que des codes SQLSTATE, jamais une valeur de l'archive.
+
+**Rien ne revient de soi-même** :
+
+- **Droits.** Chaque administrateur et chaque relais actif de la copie est fermé et devient **candidat de cette restauration** (`reprise.droits_en_attente`). Une restauration suivante écarte les candidats de la précédente : un droit absent de la nouvelle archive ne se rouvre plus.
+- **Fiches.** Toutes les fiches publiées repassent « prêtes » (voir ci-dessous).
+- **Formulaires.** Ils sont fermés.
+- **Sessions.** Toutes sont fermées.
+
+`reprise.journal` garde tout, d'une restauration à l'autre. Le schéma `reprise` n'est donné à aucun rôle de l'API. Un droit se rouvre **un par un**, sur **preuve positive et actuelle** : une confirmation obtenue après l'instantané, avec sa source, l'adresse du compte et, s'il existe, le lien Google que la base a noté.
+
+```bash
+psql "$URL_DE_LA_CIBLE" -X -v ON_ERROR_STOP=1 -v compte=<id> -v droit=admin -v adresse=<adresse confirmée> \
+  -v preuve_le=<AAAA-MM-JJTHH:MM+01> -v source='<rencontre, appel au numéro connu…>' -f outils/restauration/rouvrir-un-acces.sql
+```
+
+Ensuite, comparer et republier fiche par fiche (« Restaurer sans faire réapparaître une information retirée », ci-dessous). **En dernier**, `outils/restauration/remettre-en-service.sql` :
+
+- les droits jamais prouvés restent fermés (`non_rouvert`) ;
+- les formulaires rouvrent avec un secret neuf ;
+- plus aucune restauration ne peut écraser la base.
+
+**À rétablir à la main dans le projet de reprise** (rien de cela n'est dans la base) :
+
+- Authentication › Providers › Google ;
+- URL Configuration ;
+- `jwt_expiry` ;
+- inscriptions par adresse fermées ;
+- les secrets des GitHub Actions et les variables `PUBLIC_SUPABASE_*` ;
+- le service d'alerte.
+
+Un projet neuf a ses propres clés de signature : aucun jeton d'avant n'y est accepté.
+
+**Exercé le 01/12/2026, sur deux piles locales éphémères** (`node outils/recette/exercice-restauration.mjs`, 69 constats ; `docs/recette-isolee.md`). **Reste à démontrer sur un projet Supabase hébergé isolé** :
+
+- les droits de `postgres` (supprimer et recharger `public`, écrire dans `auth`, `session_replication_role`) ;
+- l'instantané à travers le pooleur ;
+- la connexion Google de bout en bout ;
+- la durée sur la taille réelle.
 
 ### Restaurer sans faire réapparaître une information retirée (procédure manuelle, 24/11/2026)
 
