@@ -355,9 +355,10 @@ export function ListeRelais({
         regles={
           <>
             <p>
-              Un relais apparaît ici dès sa première connexion, « à activer », avec l’adresse de son
-              compte : relie-la à la personne (son message WhatsApp), puis active-la. « Écarter »
-              (dans « ⋯ ») met de côté un compte que tu ne connais pas. Le lot, un secteur
+              Un relais apparaît ici « à activer » quand il le demande dans l’espace relais, avec
+              l’adresse de son compte : relie-la à la personne (son message WhatsApp), puis
+              active-la. Tant que la candidature n’est pas exigée, tout compte neuf y apparaît. «
+              Écarter » (dans « ⋯ ») met de côté un compte que tu ne connais pas. Le lot, un secteur
               conseillé, se change aussi dans « ⋯ ».
             </p>
             <p>

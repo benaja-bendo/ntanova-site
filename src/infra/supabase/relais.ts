@@ -14,7 +14,7 @@ import type {
   Profil,
   ReleveRecu,
 } from '../../modele/ports';
-import { avecDelai, lire, lireListe, traduire } from './erreurs';
+import { avecDelai, lireListe, traduire } from './erreurs';
 import type { OperateurMobileMoney } from '../../modele/numero-de-paie';
 
 /** Les limites de temps d'un envoi : un appel ordinaire, puis une photo (plus lourde, sur un réseau mobile). */
@@ -42,19 +42,30 @@ export function creerPortRelais(supabase: () => SupabaseClient): PortRelais {
   return {
     async monProfil(): Promise<Profil> {
       const id = await monId();
-      const ligne = lire(
-        await supabase()
-          .from('relais')
-          .select('id, prenom, statut, lot_id')
-          .eq('id', id)
-          .single<{
-            id: string;
-            prenom: string;
-            statut: Valeur<'statut_relais'>;
-            lot_id: string | null;
-          }>(),
-      );
+      const reponse = await supabase()
+        .from('relais')
+        .select('id, prenom, statut, lot_id')
+        .eq('id', id)
+        .maybeSingle<{
+          id: string;
+          prenom: string;
+          statut: Valeur<'statut_relais'>;
+          lot_id: string | null;
+        }>();
+      if (reponse.error) traduire(reponse.error);
+      // Lot 1 SaaS : un compte n'est plus relais d'office. Sans ligne, il ne l'a pas encore demandé.
+      const ligne = reponse.data;
+      if (!ligne) return { id, prenom: '', statut: 'sans_candidature', lotId: null };
       return { id: ligne.id, prenom: ligne.prenom, statut: ligne.statut, lotId: ligne.lot_id };
+    },
+
+    async devenirRelais() {
+      const { data, error } = await avecDelai(supabase().rpc('apply_as_relay'), DELAI_APPEL_MS);
+      if (error) traduire(error);
+      if (data !== 'en_attente' && data !== 'actif' && data !== 'suspendu') {
+        throw new Error('Réponse inattendue à la candidature');
+      }
+      return data;
     },
 
     async monLot(): Promise<Lot | null> {

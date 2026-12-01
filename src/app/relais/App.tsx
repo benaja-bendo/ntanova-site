@@ -15,6 +15,7 @@ import { BandeauVersion } from './composants';
 import {
   CompteEnAttente,
   Connexion,
+  DevenirRelais,
   LectureImpossible,
   Ouverture,
   PremiereConnexionHorsLigne,
@@ -154,6 +155,9 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
       ) : (
         <Ouverture />
       );
+  } else if (profil.statut === 'sans_candidature') {
+    // Lot 1 SaaS : un compte n'est plus relais d'office ; il le demande.
+    contenu = <DevenirRelais email={utilisateur.email} />;
   } else if (profil.statut !== 'actif') {
     contenu = <CompteEnAttente email={utilisateur.email} suspendu={profil.statut === 'suspendu'} />;
   } else contenu = <Ecrans />;
