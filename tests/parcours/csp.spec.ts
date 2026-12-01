@@ -50,21 +50,34 @@ test('l’en-tête reçu est la politique bloquante, avec les scripts en ligne p
 test('le site public : aucune violation (accueil, liste, carte, fiche, formulaires, S’orienter)', async ({
   page,
 }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async () => {} },
+      configurable: true,
+    });
+  });
+  await page.route('https://wa.me/**', (route) => route.abort());
+  const visiter = async (adresse: string) => {
+    expect(await violations(page), page.url()).toEqual([]);
+    await page.goto(adresse);
+  };
   await page.goto('/');
-  await page.goto('/ecoles/');
-  await page
-    .getByRole('link', { name: /Exemple/ })
-    .first()
-    .click();
+  await visiter('/ecoles/');
+  const ecole = page.getByRole('link', { name: /Exemple/ }).first();
+  await expect(ecole).toBeVisible();
+  expect(await violations(page), page.url()).toEqual([]);
+  await ecole.click();
   await expect(page.locator('h1')).toBeVisible();
-  // Les scripts en ligne de la fiche : partager, demander la vérification.
+  // Le résultat visible prouve que le script de partage a bien été autorisé.
   const partager = page.locator('[data-partager]').first();
-  if (await partager.count()) await partager.click();
-  await page.goto('/ecoles/?vue=carte');
+  await partager.click();
+  await expect(partager).toHaveText('Lien copié');
+  await visiter('/ecoles/?vue=carte');
   await expect(page.locator('canvas.maplibregl-canvas')).toBeVisible();
-  await page.goto('/contact/');
-  await page.goto('/contribuer/');
-  await page.goto('/orienter/');
+  await visiter('/contact/');
+  await visiter('/contribuer/');
+  await visiter('/orienter/');
   await page.locator('main button').first().click();
   expect(await violations(page)).toEqual([]);
 });
