@@ -172,12 +172,14 @@ select is((select string_agg(p.proname, ',' order by p.proname collate "C") from
   'Un visiteur n''exécute que ces fonctions');
 -- Toute fonction `security definer` ouverte aux comptes connectés exige l'administration, la gestion du site ou un relais
 -- actif ; sinon elle est dans cette liste, relue une à une (lecture publique, identité, formulaires publics ; lot 1 SaaS :
--- `apply_as_relay`, la candidature du compte connecté à son propre nom, en attente, sans aucun droit relais).
+-- `apply_as_relay`, la candidature du compte connecté à son propre nom, en attente, sans aucun droit relais ;
+-- `accept_school_invitation`, l'invitation consommée par le seul compte à l'adresse confirmée invitée ;
+-- `my_school_memberships` et `school_membership_allows`, les mandats du compte connecté et ce qu'ils lui permettent).
 select is((select string_agg(x, ',' order by x collate "C") from (
              select distinct p.proname as x from pg_proc p
              where p.pronamespace = 'public'::regnamespace and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
                and p.prosrc !~ '(exiger_admin_session|exiger_gestion_site|exiger_admin|est_relais_actif)\(') s),
-  'apply_as_relay,campus_cycle_publie,campus_publie,count_family_demand,est_admin,est_relais_actif,exiger_admin_session,institution_publiee,issue_public_request_pass,mon_acces_admin,mon_lot,peut_gerer_site,search_campuses,send_public_request',
+  'accept_school_invitation,apply_as_relay,campus_cycle_publie,campus_publie,count_family_demand,est_admin,est_relais_actif,exiger_admin_session,institution_publiee,issue_public_request_pass,mon_acces_admin,mon_lot,my_school_memberships,peut_gerer_site,school_membership_allows,search_campuses,send_public_request',
   'Les fonctions du propriétaire sans garde ouvertes aux comptes connectés sont connues');
 select is((select string_agg(p.proname || ':' || r, ',') from pg_proc p, unnest(array['anon', 'authenticated', 'service_role']) r
            where p.pronamespace = 'prive'::regnamespace and has_function_privilege(r, p.oid, 'execute')), null,
