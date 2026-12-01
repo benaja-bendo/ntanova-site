@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(32);
 select public.register_relay('00000000-0000-4000-8000-0000000000d1', 'google-contact-admin', '[Admin]');
 select public.register_relay('00000000-0000-4000-8000-0000000000a1', 'google-contact-relais', '[Relais]');
 insert into prive.admins(id) values ('00000000-0000-4000-8000-0000000000d1');
@@ -41,6 +41,8 @@ set local role anon;
 select is((select public_phone::text from public.public_campuses where id = '62000000-0000-4000-8000-000000000001'), '242060000001', 'Le public lit le contact de l’école publiée');
 select is((select public_phone_agreed_on from public.public_campuses where id = '62000000-0000-4000-8000-000000000001'), current_date, 'La date accompagne le numéro public');
 reset role;
+update public.campuses set sign_phone = '242060000009'
+  where id = '62000000-0000-4000-8000-000000000001';
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000d1","role":"authenticated"}', true);
 select lives_ok($$select public.set_school_public_contact('62000000-0000-4000-8000-000000000001', '242060000002', current_date, 'promoteur', 'whatsapp')$$, 'Modification avec nouvel accord');
@@ -54,11 +56,23 @@ reset role;
 select is((select count(*)::int from prive.public_contact_agreements where campus_id = '62000000-0000-4000-8000-000000000001'), 3, 'Ajout, modification et retrait sont tracés en privé');
 select is((select whatsapp::text from prive.direction_contacts where id = '64000000-0000-4000-8000-000000000001'), '242060000008', 'Le numéro privé reste inchangé après le retrait public');
 select is((select count(*)::int from prive.direction_contacts), 1, 'Aucune copie supplémentaire du contact privé');
-select is((select sign_phone::text from public.campuses where id = '62000000-0000-4000-8000-000000000001'), null, 'Le numéro d’enseigne ne change pas');
+select is((select sign_phone::text from public.campuses where id = '62000000-0000-4000-8000-000000000001'),
+  '242060000009', 'Retirer un contact différent du numéro d’enseigne préserve le repli');
 select is((select count(*)::int from prive.public_contact_agreements where recorded_by <> '00000000-0000-4000-8000-0000000000d1'), 0, 'La preuve indique le compte administrateur');
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000d1","role":"authenticated"}', true);
 select throws_ok($$insert into public.campuses(institution_id, slug, origin, public_phone, public_phone_agreed_on) values ('61000000-0000-4000-8000-000000000001', 'contournement-insert', 'admin', '242060000001', current_date)$$, '42501', null, 'INSERT ne contourne pas non plus la preuve');
+select lives_ok($$select public.set_school_public_contact('62000000-0000-4000-8000-000000000001', '242060000009', current_date, 'directeur', 'appel')$$,
+  'Le contact autorisé peut être le même numéro que l’enseigne');
+select lives_ok($$select public.set_school_public_contact('62000000-0000-4000-8000-000000000001', null, null, null, null)$$,
+  'L’administration retire le contact commun aux deux sources');
+select is((select sign_phone::text from public.campuses where id = '62000000-0000-4000-8000-000000000001'), null,
+  'Le numéro commun est supprimé des deux champs publiables');
+reset role;
+set local role anon;
+select is((select coalesce(to_jsonb(c)->>'signboard_phone', to_jsonb(c)->>'sign_phone')
+  from public.public_campuses c where id = '62000000-0000-4000-8000-000000000001'), null,
+  'Le numéro retiré ne réapparaît pas au public par le repli');
 reset role;
 select * from finish();
 rollback;

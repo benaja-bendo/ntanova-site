@@ -142,7 +142,8 @@ verifier_identite() {
     || erreur "Les ports Docker de la base ou de l'API ne désignent pas $PROJET."
   [ -f "$TRAVAIL/marqueur" ] || erreur "Marqueur de $PROJET inconnu : refusé."
   local lu
-  lu="$(psql_pile -Atc "select nom || ' ' || jeton from cible.identite" 2>/dev/null || true)"
+  # La commande psql qui suit peut recevoir un script sur stdin. Le contrôle doit lui laisser son entrée.
+  lu="$(psql_pile -Atc "select nom || ' ' || jeton from cible.identite" </dev/null 2>/dev/null || true)"
   [ "$lu" = "$PROJET $(cat "$TRAVAIL/marqueur")" ] || erreur "La base de $CONTENEUR_BASE ne porte pas le marqueur attendu : refusé."
 }
 

@@ -3,13 +3,12 @@
 --   pnpm exec supabase migration repair --status reverted 20261201100000 --linked
 -- pour que la migration puisse être rejouée plus tard.
 --
--- Il rend la lecture publique de `campuses`, la vue d'avant (avec `sign_phone`), les règles d'avant, la recherche sans
--- filtre écrit, les gardes et `contact_received` d'avant. Le code du site n'a pas à revenir en arrière : l'adaptateur lit
+-- Il rend la lecture publique de `campuses`, la vue d'avant (avec `sign_phone`), les règles d'avant, la recherche en mode
+-- invocateur, les gardes et `contact_received` d'avant. Le code du site n'a pas à revenir en arrière : l'adaptateur lit
 -- `signboard_phone` et, à défaut, `sign_phone`.
 --
--- Il GARDE, volontairement : la RLS sur les six tables de `prive` et le retrait du droit d'exécution des deux fonctions de
--- déclencheur. Aucun rôle de l'API n'avait accès à ces objets ; le propriétaire passe outre la RLS : rien ne peut en
--- dépendre.
+-- Il garde la RLS sur les six tables de `prive`, le retrait du droit d'exécution des deux fonctions de déclencheur
+-- et la correction de `set_school_public_contact`. Le catalogue d'avant utilisait déjà le numéro d'enseigne en repli.
 
 begin;
 

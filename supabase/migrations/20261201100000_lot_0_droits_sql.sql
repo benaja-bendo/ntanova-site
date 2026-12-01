@@ -7,7 +7,8 @@
 --    regardaient `campuses` (cycles, formations, frais…) passent par deux fonctions qui ne disent que « publiée ou non ».
 --    Le numéro d'enseigne reste un repli (décision du fondateur du 01/12/2026) : `signboard_phone`, seulement quand
 --    l'école n'a pas de contact autorisé, exactement ce que la fiche montre déjà ; `public_phone_on_signboard` dit si le
---    contact autorisé est aussi celui de l'enseigne (la note « Également lu sur l'enseigne »).
+--    contact autorisé est aussi celui de l'enseigne (la note « Également lu sur l'enseigne »). Le retrait du contact
+--    retire aussi sa copie sur l'enseigne pour éviter que le même numéro réapparaisse aussitôt en repli.
 -- 3. `contact_received` ne répond qu'à qui peut lire le relevé : l'administration et le relais qui l'a envoyé (la règle de
 --    lecture de `field_submissions`), ou la maintenance du propriétaire.
 -- 4. La maintenance SQL du propriétaire a un seul chemin, `prive.session_de_maintenance()`, qu'aucun rôle de l'API
@@ -128,6 +129,34 @@ left join public.institutions spi on spi.id = sp.institution_id
 where c.publication = 'publiee';
 revoke all on table public.public_campuses from public, anon, authenticated, service_role;
 grant select on table public.public_campuses to anon, authenticated;
+
+-- Retirer le même numéro des deux champs publiables en une seule écriture. Un numéro d'enseigne différent reste un repli.
+create or replace function public.set_school_public_contact(
+  p_campus uuid, p_phone public.telephone, p_agreed_on date,
+  p_role public.fonction_direction, p_channel text
+) returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform public.exiger_admin_session();
+  if p_phone is null then
+    if p_agreed_on is not null or p_role is not null or p_channel is not null then
+      raise exception 'Le retrait ne contient aucun nouvel accord.' using errcode = '22023';
+    end if;
+  elsif p_agreed_on is null or p_agreed_on > (current_timestamp at time zone 'Africa/Brazzaville')::date
+    or p_role is null or p_channel is null or p_channel not in ('whatsapp', 'appel', 'sur_place', 'autre', 'fondateur')
+    or (p_phone like '242%' and length(p_phone) <> 12) then
+    raise exception 'Numéro, date réelle, fonction et canal de l’accord de publication sont requis.' using errcode = '22023';
+  end if;
+  update public.campuses
+  set public_phone = p_phone,
+      public_phone_agreed_on = p_agreed_on,
+      sign_phone = case when p_phone is null and sign_phone = public_phone then null else sign_phone end,
+      updated_at = now()
+  where id = p_campus;
+  if not found then raise exception 'École introuvable.' using errcode = 'P0002'; end if;
+  insert into prive.public_contact_agreements(campus_id, phone, agreed_on, agreed_role, channel, recorded_by)
+    values(p_campus, p_phone, p_agreed_on, p_role, p_channel, public.current_user_id());
+end;
+$$;
 
 -- Les deux autres vues publiques qui lisaient `campuses` avec les droits du visiteur : même filtre, écrit dans la vue.
 alter view public.public_campus_cycles reset (security_invoker);
