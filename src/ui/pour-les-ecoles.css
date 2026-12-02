@@ -38,6 +38,18 @@
   gap: var(--espace-2) var(--espace-5);
 }
 
+/* L'entrée de l'espace école, sous les deux gestes du haut : le lien, puis à qui il s'adresse. */
+.pe-espace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--espace-3);
+  margin: 0;
+}
+.pe-espace > span {
+  color: var(--vert-pale);
+}
+
 /* Les étiquettes d'état sur le vert : le fond de la page dessous, pour se lire. */
 .cf-verte .etiquette-prepare {
   background: var(--fond);

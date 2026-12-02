@@ -112,6 +112,9 @@ jobs:
           # Les formulaires Contact et annuaire : absente ou vide, ils restent fermés ; `ouverts` les ouvre ; toute autre valeur
           # arrête la construction. Les envois attendent en plus le secret de la base (supabase/schema.md).
           PUBLIC_FORMULAIRES: ${{ vars.PUBLIC_FORMULAIRES }}
+          # L'entrée de l'espace école sur « Pour les écoles » : absente ou vide, le lien reste caché ; `ouvert` le montre. Elle n'ouvre
+          # aucun accès (mandat et invitation décident) ; son ouverture publique suit G12, sur ordre du fondateur.
+          PUBLIC_ESPACE_ECOLE: ${{ vars.PUBLIC_ESPACE_ECOLE }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site

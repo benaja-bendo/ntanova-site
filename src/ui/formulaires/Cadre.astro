@@ -13,8 +13,10 @@ interface Props {
   envois: { url: string; cle: string } | null;
   whatsapp: string | null;
   courriel: string | null;
+  /** « Vous préférez WhatsApp ? » sous le formulaire ; faux quand la page montre déjà ses canaux à côté (Contact, 02/12). */
+  autre?: boolean;
 }
-const { nom, etiquette, envois, whatsapp, courriel } = Astro.props;
+const { nom, etiquette, envois, whatsapp, courriel, autre = true } = Astro.props;
 const annuaire = nom === 'annuaire';
 ---
 
@@ -141,7 +143,7 @@ const annuaire = nom === 'annuaire';
         <p class="f-statut" role="status" data-statut></p>
       </form>
 
-      {whatsapp && (
+      {autre && whatsapp && (
         <p class="f-autre" data-autre hidden>
           <span>Vous préférez WhatsApp&nbsp;?</span>
           <a class="f-lien" href={whatsapp}>

@@ -85,8 +85,9 @@ describe('le réglage des formulaires', () => {
   let ferme = '';
   let ouvert = '';
   beforeAll(() => {
-    ferme = construire('ferme', {});
-    ouvert = construire('ouvert', { PUBLIC_FORMULAIRES: 'ouverts' });
+    ferme = construire('ferme', { PUBLIC_ESPACE_ECOLE: 'ferme' });
+    // L'entrée de l'espace école (étape 8, 02/12) s'ouvre avec la même construction : deux réglages indépendants.
+    ouvert = construire('ouvert', { PUBLIC_FORMULAIRES: 'ouverts', PUBLIC_ESPACE_ECOLE: 'ouvert' });
   });
 
   it('fermé, par défaut : les pages existent en « noindex » ; aucun lien, aucun plan n’y mène ; WhatsApp partout', () => {
@@ -95,6 +96,8 @@ describe('le réglage des formulaires', () => {
     }
     for (const s of sorties(ferme)) {
       if (/^(contact|contribuer)\//.test(s.chemin)) continue;
+      // L'espace école (`noindex`, hors du plan) mène toujours à Contact pour son aide (fondateur, 02/12/2026) ; vérifié plus bas.
+      if (/^mon-ecole\//.test(s.chemin)) continue;
       expect(s.contenu.match(LIENS) ?? [], s.chemin).toEqual([]);
     }
     expect(lire(ferme, 'sitemap.xml')).not.toMatch(/\/contact\/|\/contribuer\//);
@@ -178,6 +181,27 @@ describe('le réglage des formulaires', () => {
     ] as const) {
       expect(texte, etat).toContain('12 mois après le dernier échange');
       expect(texte, etat).not.toMatch(/fixer\.\]|à renseigner/);
+    }
+  });
+
+  it('l’entrée de l’espace école : fermée, aucun lien n’y mène ; ouverte, « Pour les écoles » seule, en HTML ; jamais au plan', () => {
+    const ENTREE = /href="\/mon-ecole\/"/g;
+    for (const s of sorties(ferme)) expect(s.contenu.match(ENTREE) ?? [], s.chemin).toEqual([]);
+    const avec = sorties(ouvert)
+      .filter((s) => ENTREE.test(s.contenu))
+      .map((s) => s.chemin);
+    expect(avec).toEqual(['pour-les-ecoles/index.html']);
+    expect(lire(ouvert, 'pour-les-ecoles/index.html')).toContain('Accéder à mon espace école');
+    for (const r of [ferme, ouvert]) {
+      expect(lire(r, 'sitemap.xml')).not.toContain('/mon-ecole/');
+      expect(lire(r, 'llms.txt')).not.toContain('/mon-ecole/');
+      // L'aide de l'espace école mène à Contact, réglages ouverts ou fermés (fondateur, 02/12).
+      expect(lire(r, 'mon-ecole/index.html')).toContain(
+        'href="/contact/?sujet=ecole&amp;depuis=direct"',
+      );
+      expect(lire(r, 'contact/index.html')).toMatch(
+        /data-canaux[\s\S]*https:\/\/wa\.me\/242000000000/,
+      );
     }
   });
 

@@ -11,6 +11,12 @@
  * - les accès sont relus EN LIGNE à l'ouverture, au retour sur l'écran et avant chaque geste qui en dépend : un retrait
  *   par NTanova vaut tout de suite, session ouverte comprise ;
  * - rien ici ne touche la session ni les fiches de l'espace relais.
+ *
+ * L'entrée (étape 8, 02/12/2026) : sans invitation, l'écran distingue trois chemins. « J'ai reçu une invitation » explique
+ * comment rouvrir le lien reçu ; « J'ai déjà un accès » montre la connexion ; « Demander un accès » mène à Contact. Une
+ * invitation reçue ouvre directement son parcours. Toute aide vers NTanova passe par Contact (fondateur, 02/12), un seul lien
+ * par état ; connecté ou avec une invitation en attente, elle s'ouvre dans un nouvel onglet : la session et le jeton ne vivent
+ * qu'en mémoire, dans celui-ci.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -70,10 +76,12 @@ type Invitation =
 
 type Verification = { etat: 'ok'; le: Date } | { etat: 'hors_ligne' } | { etat: 'erreur' };
 
-export default function App({ lienNTanova }: { lienNTanova: string | null }) {
+export default function App({ aide }: { aide: string }) {
   const [port, setPort] = useState<PortEspaceEcole | null>(null);
   const [compte, setCompte] = useState<Utilisateur | null>(null);
   const [fin, setFin] = useState<Fin>(null);
+  const [dejaUnAcces, setDejaUnAcces] = useState(false);
+  const zoneConnexion = useRef<HTMLDivElement>(null);
   const [invitation, setInvitation] = useState<Invitation>({ etat: 'aucune' });
   const tentativeInvitation = useRef(0);
   const enLigne = useEnLigne();
@@ -283,6 +291,27 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
       : null;
 
   if (!compte) {
+    // Après une fin de session, la connexion se montre d'emblée : la personne avait déjà un accès.
+    const connexionVisible = jetonEnAttente !== null || fin !== null || dejaUnAcces;
+    const connexion = (
+      <>
+        <BoutonGoogle
+          session={port.session}
+          faux={PUBLIC_ADAPTATEUR === 'faux'}
+          surConnexion={surConnexion}
+          horsLigne="La connexion demande du réseau."
+          adresseChrome={
+            jetonEnAttente
+              ? `${location.origin}${location.pathname}#invitation=${jetonEnAttente}`
+              : undefined
+          }
+        />
+        <p className="text-center text-[13px] text-muted-foreground">
+          Sur un téléphone partagé : la connexion ne reste que dans cet onglet. Pensez à vous
+          déconnecter en partant.
+        </p>
+      </>
+    );
     return (
       <Cadre>
         <div className="flex flex-col gap-2.5">
@@ -313,25 +342,58 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
             nouveau à NTanova.
           </Bandeau>
         )}
-        <BoutonGoogle
-          session={port.session}
-          faux={PUBLIC_ADAPTATEUR === 'faux'}
-          surConnexion={surConnexion}
-          horsLigne="La connexion demande du réseau."
-          adresseChrome={
-            jetonEnAttente
-              ? `${location.origin}${location.pathname}#invitation=${jetonEnAttente}`
-              : undefined
-          }
-        />
-        <p className="text-center text-[13px] text-muted-foreground">
-          Sur un téléphone partagé : la connexion ne reste que dans cet onglet. Pensez à vous
-          déconnecter en partant.
-        </p>
-        <ContacterNTanova lien={lienNTanova} />
+        {jetonEnAttente ? (
+          connexion
+        ) : (
+          <div className="flex flex-col gap-3">
+            <Chemin titre="J’ai reçu une invitation">
+              <p>
+                Rouvrez le lien reçu de NTanova, en entier, sur cet appareil : il ouvre directement
+                votre invitation. Il ne vaut que pour l’adresse qui l’a reçu.
+              </p>
+            </Chemin>
+            <Chemin titre="J’ai déjà un accès">
+              <p>Connectez-vous avec le compte qui a accepté l’invitation.</p>
+              {connexionVisible ? (
+                <div ref={zoneConnexion} className="flex flex-col gap-3">
+                  {connexion}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={cn(v2.boutonSecondairePetit, 'w-fit')}
+                  onClick={() => {
+                    setDejaUnAcces(true);
+                    // Le bouton disparaît : le focus va au bouton de connexion qui le remplace.
+                    requestAnimationFrame(() =>
+                      zoneConnexion.current?.querySelector<HTMLElement>('button')?.focus(),
+                    );
+                  }}
+                >
+                  Me connecter
+                </button>
+              )}
+            </Chemin>
+            <Chemin titre="Demander un accès">
+              <p>
+                NTanova vérifie chaque demande auprès de la direction de l’école, puis envoie une
+                invitation à l’adresse de la personne.
+              </p>
+              <a className={cn(v2.lien, 'w-fit')} href={aide}>
+                Demander un accès
+              </a>
+            </Chemin>
+          </div>
+        )}
+        {/* Le jeton ne vit qu'en mémoire (retiré de l'adresse, page en `no-store`) : l'aide s'ouvre à côté, l'invitation reste. */}
+        {jetonEnAttente && <ContacterNTanova lien={aide} />}
       </Cadre>
     );
   }
+
+  // Un seul lien d'aide par état : celui de l'erreur d'invitation, sinon celui de l'absence d'accès, sinon le bas de page.
+  const aideDeLInvitation = invitation.etat === 'refusee' || invitation.etat === 'invalide';
+  const aucunAcces = mandats !== null && mandats.length === 0;
 
   return (
     <Cadre compte={compte} deconnecter={() => void deconnecter()}>
@@ -345,6 +407,7 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
       <ResultatInvitation
         invitation={invitation}
         compte={compte}
+        aide={aide}
         reessayer={(j) => void accepter(j)}
         changerDeCompte={deconnecter}
       />
@@ -355,10 +418,13 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
           </p>
         )
       ) : mandats.length === 0 ? (
-        <p>
-          Aucun accès d’école pour ce compte. Un accès s’ouvre sur invitation de NTanova, après
-          vérification auprès de la direction de l’école.
-        </p>
+        <div className="flex flex-col gap-2">
+          <p>
+            Aucun accès d’école pour ce compte. Un accès s’ouvre sur invitation de NTanova, après
+            vérification auprès de la direction de l’école.
+          </p>
+          {!aideDeLInvitation && <ContacterNTanova lien={aide} texte="Demander un accès" />}
+        </div>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {mandats.map((m) => (
@@ -385,8 +451,21 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
           relireAcces={relire}
         />
       )}
-      <ContacterNTanova lien={lienNTanova} />
+      {!aideDeLInvitation && !aucunAcces && <ContacterNTanova lien={aide} />}
     </Cadre>
+  );
+}
+
+/** Un des trois chemins de l'entrée : un titre, ce qu'il faut faire. */
+function Chemin({ titre, children }: { titre: string; children: ReactNode }) {
+  return (
+    <section
+      className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
+      aria-label={titre}
+    >
+      <h2 className="m-0 font-serif text-xl font-bold">{titre}</h2>
+      {children}
+    </section>
   );
 }
 
@@ -464,11 +543,13 @@ const phraseRefus: Record<RefusInvitation, string> = {
 function ResultatInvitation({
   invitation,
   compte,
+  aide,
   reessayer,
   changerDeCompte,
 }: {
   invitation: Invitation;
   compte: Utilisateur;
+  aide: string;
   reessayer: (jeton: string) => void;
   changerDeCompte: () => Promise<void>;
 }) {
@@ -512,14 +593,18 @@ function ResultatInvitation({
               </button>
             </p>
           )}
+          <ContacterNTanova lien={aide} texte="Demander un nouveau lien à NTanova" />
         </div>
       );
     case 'invalide':
       return (
-        <Bandeau ton="erreur" icone="alerte">
-          Ce lien d’invitation est incomplet. Rouvrez le lien reçu en entier, ou demandez-en un
-          nouveau à NTanova.
-        </Bandeau>
+        <div className="flex flex-col gap-2" role="alert">
+          <Bandeau ton="erreur" icone="alerte">
+            Ce lien d’invitation est incomplet. Rouvrez le lien reçu en entier, ou demandez-en un
+            nouveau à NTanova.
+          </Bandeau>
+          <ContacterNTanova lien={aide} texte="Demander un nouveau lien à NTanova" />
+        </div>
       );
     default:
       return null;
@@ -600,11 +685,27 @@ function CarteMandat({
   );
 }
 
-function ContacterNTanova({ lien }: { lien: string | null }) {
-  if (!lien) return null;
+/**
+ * Joindre NTanova : la page Contact (fondateur, 02/12/2026), qui propose le formulaire et les canaux configurés, dont WhatsApp.
+ * Par défaut un nouvel onglet : quitter cette page fermerait la session ou perdrait l'invitation, qui ne vivent qu'en mémoire.
+ */
+function ContacterNTanova({
+  lien,
+  texte = 'Écrire à NTanova',
+  nouvelOnglet = true,
+}: {
+  lien: string;
+  texte?: string;
+  nouvelOnglet?: boolean;
+}) {
   return (
-    <a className={cn(v2.lien, 'self-center')} href={lien} target="_blank" rel="noopener noreferrer">
-      Écrire à NTanova sur WhatsApp
+    <a
+      className={cn(v2.lien, 'w-fit')}
+      href={lien}
+      {...(nouvelOnglet ? { target: '_blank', rel: 'noopener' } : {})}
+    >
+      {texte}
+      {nouvelOnglet && <span className="sr-only"> (nouvel onglet)</span>}
     </a>
   );
 }
