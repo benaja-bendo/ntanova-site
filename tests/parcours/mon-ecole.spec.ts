@@ -611,4 +611,69 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(envoyer(page)).toBeVisible();
     expect(await violations(page)).toEqual([]);
   });
+
+  test('NTanova refuse après un échange : le bandeau d’envoi part dès la question, la phrase du refus se lit dans l’historique, au retour et après reconnexion', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(90_000);
+    const bandeauEnvoi = page.getByText(
+      'Votre correction est partie chez NTanova. Rien à faire de votre côté.',
+    );
+    await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
+    await page.getByRole('checkbox', { name: 'Le soir' }).check();
+    await envoyer(page).click();
+    await expect(bandeauEnvoi).toBeVisible();
+
+    const admin = await context.newPage();
+    await admin.goto('/admin/?scenario=admin#corrections');
+    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
+    const carteAdmin = admin.getByRole('article', { name: /Palmiers/ });
+    await carteAdmin.getByRole('button', { name: 'Demander une précision' }).click();
+    await carteAdmin
+      .getByLabel('La question pour l’école')
+      .fill('Le soir, est-ce pour les adultes ?');
+    await carteAdmin.getByRole('button', { name: 'Envoyer la question' }).click();
+    await expect(admin.getByText(/À reprendre · NTanova a une question\.$/)).toBeVisible();
+
+    // Le même onglet revient : la question remplace le bandeau d'envoi, qui ne revient pas après la réponse.
+    await revenirSurLEcran(page);
+    await expect(suivi(page).getByText('À reprendre · NTanova a une question')).toBeVisible();
+    await expect(bandeauEnvoi).toHaveCount(0);
+    await page.getByLabel('Votre réponse à NTanova').fill('Oui, des cours du soir pour adultes.');
+    await page.getByRole('button', { name: 'Répondre à NTanova' }).click();
+    await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
+    await expect(bandeauEnvoi).toHaveCount(0);
+
+    // NTanova refuse, avec la phrase que l'école lira (pas la question d'avant).
+    await admin.getByRole('tab', { name: 'À relire' }).click();
+    await expect(carteAdmin.getByText('« Oui, des cours du soir pour adultes. »')).toBeVisible();
+    await carteAdmin.getByRole('button', { name: 'Refuser' }).click();
+    await carteAdmin
+      .getByLabel('Pourquoi, pour l’école')
+      .fill('Les cours du soir ne figurent pas sur votre agrément.');
+    await carteAdmin.getByRole('button', { name: 'Refuser' }).click();
+    await expect(carteAdmin).toHaveCount(0);
+
+    const historique = page.getByRole('region', { name: 'Corrections précédentes' });
+    const refus = historique.getByRole('listitem').first();
+    await revenirSurLEcran(page);
+    await expect(refus.getByText(/^Non retenue · envoyée le .* par vous$/)).toBeVisible();
+    await expect(
+      refus.getByText('NTanova : « Les cours du soir ne figurent pas sur votre agrément. »'),
+    ).toBeVisible();
+    await expect(refus.getByText(/est-ce pour les adultes/)).toHaveCount(0);
+    await expect(bandeauEnvoi).toHaveCount(0);
+    await expect(envoyer(page)).toBeVisible();
+
+    // Une nouvelle connexion relit la même phrase.
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
+    await continuer(page);
+    await expect(
+      refus.getByText('NTanova : « Les cours du soir ne figurent pas sur votre agrément. »'),
+    ).toBeVisible();
+    await expect(bandeauEnvoi).toHaveCount(0);
+    expect(await violations(page)).toEqual([]);
+  });
 });

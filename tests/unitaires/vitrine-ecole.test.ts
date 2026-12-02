@@ -8,6 +8,7 @@ import {
   horairesDansLOrdre,
   memeEnvoi,
   peutRetirer,
+  phraseDuRefus,
   refusPropositionSelonCode,
   type PageHoraires,
 } from '../../src/modele/vitrine-ecole';
@@ -70,6 +71,27 @@ describe('le suivi', () => {
     expect(peutRetirer({ statut: 'precision_demandee', mienne: true })).toBe(true);
     expect(peutRetirer({ statut: 'envoyee', mienne: false })).toBe(false);
     expect(peutRetirer({ statut: 'acceptee', mienne: true })).toBe(false);
+  });
+
+  it('lit la phrase du refus, jamais la question d’avant ni un motif interne', () => {
+    const m = (genre: 'precision' | 'reponse' | 'refus', texte: string) => ({
+      id: texte,
+      le: '2026-12-02T10:00:00Z',
+      auteur: genre === 'reponse' ? ('ecole' as const) : ('ntanova' as const),
+      genre,
+      texte,
+    });
+    const echange = [m('precision', 'Question ?'), m('reponse', 'Réponse.'), m('refus', 'Non.')];
+    expect(phraseDuRefus({ statut: 'refusee', message: 'Non.', dialogue: echange })).toBe('Non.');
+    // Un refus d'avant le dialogue : la phrase servie seule.
+    expect(phraseDuRefus({ statut: 'refusee', message: 'Hors agrément.', dialogue: [] })).toBe(
+      'Hors agrément.',
+    );
+    // La question seule n'est pas un refus ; une autre décision ne montre rien.
+    expect(
+      phraseDuRefus({ statut: 'refusee', message: null, dialogue: [m('precision', 'Q ?')] }),
+    ).toBeNull();
+    expect(phraseDuRefus({ statut: 'remplacee', message: 'interne', dialogue: [] })).toBeNull();
   });
 
   it('traduit chaque refus de la base, et ne prend pas une panne pour un refus', () => {

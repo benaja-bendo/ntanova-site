@@ -260,6 +260,18 @@ export function revisionServie(html: string): string | null {
 export const peutRetirer = (p: Pick<PropositionHoraires, 'statut' | 'mienne'>): boolean =>
   p.mienne && (p.statut === 'envoyee' || p.statut === 'precision_demandee');
 
+/**
+ * La phrase que NTanova a écrite pour l'école en refusant : le dernier refus du dialogue (après un échange, la question
+ * d'avant n'en est pas un), sinon la phrase servie avec la proposition refusée (`status_reason`). Rien pour une autre
+ * décision : le motif d'un changement de périmètre reste interne.
+ */
+export function phraseDuRefus(
+  p: Pick<PropositionHoraires, 'statut' | 'message' | 'dialogue'>,
+): string | null {
+  if (p.statut !== 'refusee') return null;
+  return p.dialogue.filter((m) => m.genre === 'refus').at(-1)?.texte ?? p.message;
+}
+
 /** Le port de la page de l'école, ajouté à celui de l'espace école. */
 export interface PortVitrineEcole {
   /** `GET /ecole/sites` : les sites où proposer, relus à chaque appel. */
