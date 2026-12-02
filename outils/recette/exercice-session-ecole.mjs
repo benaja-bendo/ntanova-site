@@ -437,7 +437,10 @@ try {
     jetonVu(invRose.token).length === 0 &&
       corpsAvecJeton.length > 0 &&
       corpsAvecJeton.every((c) =>
-        ['/rest/v1/rpc/preview_school_invitation', '/rest/v1/rpc/accept_school_invitation'].includes(c),
+        [
+          '/rest/v1/rpc/preview_school_invitation',
+          '/rest/v1/rpc/accept_school_invitation',
+        ].includes(c),
       ),
     `Le jeton : dans aucune adresse ni aucun référent de requête, seulement dans le corps de preview_ puis accept_school_invitation (${corpsAvecJeton.length} envoi(s))`,
   );
