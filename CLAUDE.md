@@ -1,6 +1,8 @@
 # ntanova-site
 
-Le site de NTanova : l'annuaire public des écoles de la République du Congo (**Congo-Brazzaville, pas la RDC**), l'espace des relais qui relèvent les écoles sur le terrain, et l'administration. Dépôt privé `benaja-bendo/ntanova-site`.
+Le site de NTanova : l'annuaire public des écoles de la République du Congo (**Congo-Brazzaville, pas la RDC**), l'espace des relais qui relèvent les écoles sur le terrain, et l'administration. Dépôt **public** `benaja-bendo/ntanova-site` (choix du fondateur du 02/12/2026, minutes d’Actions gratuites) : code, journaux d’Actions et artefacts sont lisibles par tous.
+
+- **Parce qu’il est public** : ne jamais activer `SAUVEGARDE_IDENTITES` dans Actions (la sauvegarde avec identités se fait sur le Mac du fondateur) et n’y mettre ni stratégie, ni donnée personnelle, ni secret.
 
 - **Les relais collectent partout au Congo-Brazzaville** (fondateur, 04/11/2026). Collecter, accepter et publier sont trois gestes distincts : rien ne se publie seul. Lots, secteurs et états de la carte n'interdisent jamais une collecte.
 - Ce dépôt ne contient que le code. Stratégie, hypothèses et seuils vivent dans le dépôt privé `ntanova` : **n'en recopier aucun ici**. Pour la page publique, l’espace écoles et les futurs outils, consulter le [cap actuel](https://github.com/benaja-bendo/ntanova/blob/main/docs/produit/2026-11-25-fiche-ecole-site-vitrine.md#cap-actuel).
