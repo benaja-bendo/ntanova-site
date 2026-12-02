@@ -170,6 +170,20 @@ test.describe('Contact garde ses canaux', () => {
     await contexte.close();
   });
 
+  test('sur téléphone, un raccourci du haut de page mène aux canaux, sous le formulaire', async ({
+    page,
+  }) => {
+    await page.goto(AIDE);
+    await expect(page.locator('[data-formulaire]')).toHaveAttribute('data-etat', 'pret');
+    const wa = canaux(page).getByRole('link', { name: 'Écrire sur WhatsApp' });
+    await expect(wa).not.toBeInViewport();
+    const raccourci = page.getByRole('link', { name: 'Écrire plutôt sur WhatsApp' });
+    await expect(raccourci).toBeInViewport();
+    await raccourci.click();
+    await expect(wa).toBeInViewport();
+    await expect(page).toHaveURL(`${AIDE}#t-canaux`);
+  });
+
   test('envois fermés : WhatsApp se voit avant d’écrire, et encore après le refus', async ({
     page,
   }) => {
@@ -185,5 +199,71 @@ test.describe('Contact garde ses canaux', () => {
     await attendreWhatsApp(page);
     // Une seule fois, à côté du formulaire : pas de second « Vous préférez WhatsApp ? » dessous.
     await expect(page.getByText('Vous préférez WhatsApp')).toHaveCount(0);
+  });
+});
+
+test('invitation ouverte sans compte : l’aide part dans un nouvel onglet, l’invitation reste prête à la connexion', async ({
+  page,
+}) => {
+  const adresses: string[] = [];
+  page.context().on('request', (r) => adresses.push(r.url()));
+  await page.goto('/mon-ecole/');
+  await compteGoogle(page, 'directrice@exemple.test');
+  await page.goto(`/mon-ecole/#invitation=${JETONS_EXEMPLE.palmiers}`);
+  await expect(page.getByRole('heading', { name: 'Votre invitation' })).toBeVisible();
+
+  const aide = page.getByRole('link', { name: /Écrire à NTanova/ });
+  await expect(aide).toHaveAttribute('href', AIDE);
+  await expect(aide).toHaveAttribute('target', '_blank');
+  const [onglet] = await Promise.all([page.context().waitForEvent('page'), aide.click()]);
+  await onglet.waitForLoadState();
+  expect(new URL(onglet.url()).pathname + new URL(onglet.url()).search).toBe(AIDE);
+  expect(onglet.url()).not.toContain(JETONS_EXEMPLE.palmiers);
+  await attendreWhatsApp(onglet);
+  await onglet.close();
+
+  // L'onglet d'origine n'a pas bougé : l'invitation, en mémoire, s'accepte à la connexion.
+  await expect(page).toHaveURL('/mon-ecole/');
+  await expect(page.getByRole('heading', { name: 'Votre invitation' })).toBeVisible();
+  await continuer(page);
+  await expect(page.getByText('Invitation acceptée')).toBeVisible();
+  expect(adresses.filter((a) => a.includes(JETONS_EXEMPLE.palmiers))).toEqual([]);
+});
+
+test.describe('un seul lien d’aide par état', () => {
+  /** Les liens visibles de l'écran qui mènent à Contact. */
+  const aides = (page: Page) => page.locator(`main a[href="${AIDE}"]`);
+
+  test('connecté sans accès : « Demander un accès » seul', async ({ page }) => {
+    await page.goto('/mon-ecole/');
+    await compteGoogle(page, 'sans-acces@exemple.test');
+    await page.getByRole('button', { name: 'Me connecter' }).click();
+    await continuer(page);
+    await expect(page.getByText(/Aucun accès d’école pour ce compte/)).toBeVisible();
+    await expect(aides(page)).toHaveCount(1);
+    await expect(aides(page)).toHaveText(/Demander un accès/);
+  });
+
+  test('invitation refusée, compte sans accès : « Demander un nouveau lien » seul', async ({
+    page,
+  }) => {
+    await page.goto('/mon-ecole/');
+    await compteGoogle(page, 'sans-acces@exemple.test');
+    await page.goto(`/mon-ecole/#invitation=${'f'.repeat(64)}`);
+    await continuer(page);
+    await expect(page.getByText(/Ce lien d’invitation n’existe pas/)).toBeVisible();
+    await expect(page.getByText(/Aucun accès d’école pour ce compte/)).toBeVisible();
+    await expect(aides(page)).toHaveCount(1);
+    await expect(aides(page)).toHaveText(/Demander un nouveau lien à NTanova/);
+  });
+
+  test('avec des accès : « Écrire à NTanova » en bas, seul', async ({ page }) => {
+    await page.goto('/mon-ecole/');
+    await compteGoogle(page, 'directrice@exemple.test');
+    await page.goto(`/mon-ecole/#invitation=${JETONS_EXEMPLE.palmiers}`);
+    await continuer(page);
+    await expect(page.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
+    await expect(aides(page)).toHaveCount(1);
+    await expect(aides(page)).toHaveText(/Écrire à NTanova/);
   });
 });

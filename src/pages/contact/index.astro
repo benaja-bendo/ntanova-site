@@ -48,6 +48,15 @@ const retrait = adresseDArrivee({ vers: 'retrait', depuis: 'contact' });
           écrivez-nous ici, sans compte.
         </p>
       </div>
+      {(whatsapp || PUBLIC_CONTACT_EMAIL) && (
+        // Sur téléphone, les canaux sont sous tout le formulaire (une colonne jusqu'à 64 rem) : un raccourci y mène.
+        <p class="f-raccourci">
+          <a class="f-lien" href="#t-canaux">
+            <Icone nom="bulle" />
+            {whatsapp ? 'Écrire plutôt sur WhatsApp' : 'Écrire plutôt par e-mail'}
+          </a>
+        </p>
+      )}
       <p class="f-oriente">
         <Icone nom="info" />
         <span>
@@ -110,7 +119,9 @@ const retrait = adresseDArrivee({ vers: 'retrait', depuis: 'contact' });
     <Fragment slot="cote">
       {(whatsapp || PUBLIC_CONTACT_EMAIL) && (
         <section class="f-carte" aria-labelledby="t-canaux" data-canaux>
-          <h2 id="t-canaux">Nous joindre autrement</h2>
+          <h2 id="t-canaux" tabindex="-1">
+            Nous joindre autrement
+          </h2>
           <div class="f-gestes">
             {whatsapp && (
               <a class="bouton bouton-secondaire" href={whatsapp}>

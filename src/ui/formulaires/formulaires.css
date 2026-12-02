@@ -553,3 +553,13 @@
     align-items: start;
   }
 }
+
+/* Contact : le raccourci vers les autres canaux, sous le chapeau. Sur ordinateur, ils sont déjà à côté du formulaire. */
+.f-raccourci {
+  margin: 0;
+}
+@media (min-width: 64rem) {
+  .f-raccourci {
+    display: none;
+  }
+}

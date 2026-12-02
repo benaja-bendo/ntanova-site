@@ -14,8 +14,9 @@
  *
  * L'entrée (étape 8, 02/12/2026) : sans invitation, l'écran distingue trois chemins. « J'ai reçu une invitation » explique
  * comment rouvrir le lien reçu ; « J'ai déjà un accès » montre la connexion ; « Demander un accès » mène à Contact. Une
- * invitation reçue ouvre directement son parcours. Toute aide vers NTanova passe par Contact (fondateur, 02/12) ; connecté,
- * elle s'ouvre dans un nouvel onglet, pour ne pas fermer la session de celui-ci.
+ * invitation reçue ouvre directement son parcours. Toute aide vers NTanova passe par Contact (fondateur, 02/12), un seul lien
+ * par état ; connecté ou avec une invitation en attente, elle s'ouvre dans un nouvel onglet : la session et le jeton ne vivent
+ * qu'en mémoire, dans celui-ci.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -384,10 +385,15 @@ export default function App({ aide }: { aide: string }) {
             </Chemin>
           </div>
         )}
-        {jetonEnAttente && <ContacterNTanova lien={aide} nouvelOnglet={false} />}
+        {/* Le jeton ne vit qu'en mémoire (retiré de l'adresse, page en `no-store`) : l'aide s'ouvre à côté, l'invitation reste. */}
+        {jetonEnAttente && <ContacterNTanova lien={aide} />}
       </Cadre>
     );
   }
+
+  // Un seul lien d'aide par état : celui de l'erreur d'invitation, sinon celui de l'absence d'accès, sinon le bas de page.
+  const aideDeLInvitation = invitation.etat === 'refusee' || invitation.etat === 'invalide';
+  const aucunAcces = mandats !== null && mandats.length === 0;
 
   return (
     <Cadre compte={compte} deconnecter={() => void deconnecter()}>
@@ -417,7 +423,7 @@ export default function App({ aide }: { aide: string }) {
             Aucun accès d’école pour ce compte. Un accès s’ouvre sur invitation de NTanova, après
             vérification auprès de la direction de l’école.
           </p>
-          <ContacterNTanova lien={aide} texte="Demander un accès" />
+          {!aideDeLInvitation && <ContacterNTanova lien={aide} texte="Demander un accès" />}
         </div>
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
@@ -445,7 +451,7 @@ export default function App({ aide }: { aide: string }) {
           relireAcces={relire}
         />
       )}
-      <ContacterNTanova lien={aide} />
+      {!aideDeLInvitation && !aucunAcces && <ContacterNTanova lien={aide} />}
     </Cadre>
   );
 }
@@ -681,7 +687,7 @@ function CarteMandat({
 
 /**
  * Joindre NTanova : la page Contact (fondateur, 02/12/2026), qui propose le formulaire et les canaux configurés, dont WhatsApp.
- * Connecté, un nouvel onglet : quitter cette page fermerait la session, qui ne vit qu'en mémoire.
+ * Par défaut un nouvel onglet : quitter cette page fermerait la session ou perdrait l'invitation, qui ne vivent qu'en mémoire.
  */
 function ContacterNTanova({
   lien,
