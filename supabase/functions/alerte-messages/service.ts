@@ -49,6 +49,8 @@ export interface Courrier {
   objet: string;
   corps: string;
   messageId: string;
+  /** Le destinataire de ce courrier ; à défaut, celui des réglages (l'administration). */
+  destinataire?: string;
 }
 
 export class EchecCourrier extends Error {
@@ -75,13 +77,13 @@ export interface Transport {
 // Ce que l'alerte contient ---------------------------------------------------------------------------
 
 const ADMIN = 'https://ntanova.com/admin/#demandes/';
-const DOMAINE = 'ntanova.com';
+export const DOMAINE = 'ntanova.com';
 /** Au-delà, dans l'heure, un seul courrier regroupe les références suivantes. */
 export const PAR_HEURE = 20;
 /** Par passage : autant que la base en réserve. */
 export const PAR_PASSAGE = 20;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const REFERENCE = /^[CAR]-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/;
 
 export const lienDuMessage = (reference: string): string => `${ADMIN}${reference}`;
@@ -181,10 +183,18 @@ export async function passer(
   transport: Transport,
   options: { maintenant?: () => number; dureeMaxMs?: number } = {},
 ): Promise<Bilan> {
+  return sousLimite(options, (signal) => executerPassage(registre, transport, options, signal));
+}
+
+/** Un travail sous la limite de durée du passage : à l'échéance, le signal coupe le réseau. */
+export async function sousLimite<T>(
+  options: { dureeMaxMs?: number },
+  travail: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
   const controle = new AbortController();
   const minuterie = setTimeout(() => controle.abort(), options.dureeMaxMs ?? DUREE_MAX_MS);
   try {
-    return await executerPassage(registre, transport, options, controle.signal);
+    return await travail(controle.signal);
   } finally {
     clearTimeout(minuterie);
     controle.abort();
@@ -192,7 +202,7 @@ export async function passer(
 }
 
 /** Une attente muette respecte aussi la limite globale ; les adaptateurs reçoivent l'annulation pour couper le réseau. */
-async function borner<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+export async function borner<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) {
     void operation.catch(() => undefined);
     throw new EchecCourrier('delai', true);
@@ -215,11 +225,43 @@ async function executerPassage(
   options: { maintenant?: () => number; dureeMaxMs?: number },
   signal: AbortSignal,
 ): Promise<Bilan> {
+  const reservation = await borner(registre.reserver(PAR_PASSAGE, signal), signal);
+  const groupes = (await composer(reservation.annonces, reservation.envoyeesDansLHeure)).map((g) => ({
+    baux: g.annonces.map((a) => a.bail),
+    courrier: g.courrier,
+  }));
+  return envoyerGroupes(
+    groupes,
+    reservation.illisibles,
+    transport,
+    (bail, resultat) => registre.marquer(bail, resultat, signal),
+    options,
+    signal,
+  );
+}
+
+/** Un courrier prêt à partir et les baux qu'il solde. */
+export interface Groupe {
+  baux: readonly string[];
+  courrier: Courrier;
+}
+
+/**
+ * Le cœur d'un passage, commun aux alertes et aux invitations : une session pour tous les courriers, chacun marqué aussitôt
+ * accepté ou refusé, les illisibles marqués `configuration` sans être envoyés, et rien de tenté quand le temps manque.
+ */
+export async function envoyerGroupes(
+  groupes: readonly Groupe[],
+  illisibles: readonly string[],
+  transport: Transport,
+  marquerDansLaBase: (bail: string, resultat: 'envoyee' | CodeEchec) => Promise<boolean>,
+  options: { maintenant?: () => number; dureeMaxMs?: number },
+  signal: AbortSignal,
+): Promise<Bilan> {
   const maintenant = options.maintenant ?? (() => Date.now());
   const fin = maintenant() + (options.dureeMaxMs ?? DUREE_MAX_MS);
-  const reservation = await borner(registre.reserver(PAR_PASSAGE, signal), signal);
   const bilan: Bilan = {
-    reservees: reservation.annonces.length + reservation.illisibles.length,
+    reservees: groupes.reduce((n, g) => n + g.baux.length, 0) + illisibles.length,
     envoyees: 0,
     echecs: {},
     nonMarquees: 0,
@@ -231,18 +273,17 @@ async function executerPassage(
     for (let essai = 0; essai < 2; essai++) {
       if (signal.aborted) break;
       try {
-        await borner(registre.marquer(bail, resultat, signal), signal);
+        await borner(marquerDansLaBase(bail, resultat), signal);
         return;
       } catch {
-        // Le prochain passage reprendra cette annonce ; rien du serveur n'est recopié ici.
+        // Le prochain passage reprendra ce courrier ; rien du serveur n'est recopié ici.
       }
     }
     bilan.nonMarquees += 1;
   };
-  for (const bail of reservation.illisibles) await marquer(bail, 'configuration');
-  if (reservation.annonces.length === 0) return bilan;
+  for (const bail of illisibles) await marquer(bail, 'configuration');
+  if (groupes.length === 0) return bilan;
 
-  const groupes = await composer(reservation.annonces, reservation.envoyeesDansLHeure);
   let session: SessionCourrier | null = null;
   let arret: CodeEchec | null = null;
   try {
@@ -250,7 +291,7 @@ async function executerPassage(
   } catch (e) {
     arret = e instanceof EchecCourrier ? e.code : 'connexion';
   }
-  for (const { annonces, courrier } of groupes) {
+  for (const { baux, courrier } of groupes) {
     let resultat: 'envoyee' | CodeEchec;
     if (arret !== null || session === null) {
       resultat = arret ?? 'connexion';
@@ -266,7 +307,7 @@ async function executerPassage(
       }
     }
     // Marquer tout de suite : une coupure plus loin ne doit pas faire repartir ce qui est déjà accepté.
-    for (const a of annonces) await marquer(a.bail, resultat);
+    for (const bail of baux) await marquer(bail, resultat);
   }
   try {
     if (session !== null) await borner(session.fermer(), signal);

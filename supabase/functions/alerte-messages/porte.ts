@@ -15,8 +15,17 @@ export interface Configuration {
     motDePasse: string;
     expediteur: string;
     destinataire: string;
+    /**
+     * Une connexion EN CLAIR, pour la seule boîte de test d'une pile locale (`ALERTE_SMTP_CLAIR=local`) : refusée pour tout
+     * hôte qui n'est pas local. Sans elle, toujours le 465 chiffré d'emblée.
+     */
+    clair: { port: number } | null;
+    sansIdentification?: boolean;
   };
 }
+
+/** Les seuls hôtes où un courrier peut partir en clair : la machine elle-même et la boîte de test de la pile Supabase locale. */
+export const HOTE_LOCAL = /^(localhost|127\.0\.0\.1|host\.docker\.internal|inbucket|mailpit|supabase_inbucket_[a-z0-9_-]+)$/i;
 
 const ADRESSE = /^[^\s@<>()",;:\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/i;
 
@@ -31,6 +40,19 @@ export function lireConfiguration(env: (nom: string) => string | undefined): Con
   const motDePasse = env('ALERTE_SMTP_MOT_DE_PASSE') || null;
   const destinataire = lire('ALERTE_DESTINATAIRE');
   const expediteur = lire('ALERTE_EXPEDITEUR') ?? utilisateur;
+  const modeClair = lire('ALERTE_SMTP_CLAIR');
+  const portClair = Number(lire('ALERTE_SMTP_PORT') ?? '1025');
+  if (
+    modeClair !== null &&
+    (modeClair !== 'local' ||
+      hote === null ||
+      !HOTE_LOCAL.test(hote) ||
+      !Number.isInteger(portClair) ||
+      portClair < 1 ||
+      portClair > 65535)
+  ) {
+    return null;
+  }
   if (
     jeton === null ||
     jeton.length < 32 ||
@@ -48,7 +70,21 @@ export function lireConfiguration(env: (nom: string) => string | undefined): Con
   ) {
     return null;
   }
-  return { jeton, url, cle, smtp: { hote, utilisateur, motDePasse, expediteur, destinataire } };
+  const clair = modeClair === 'local' ? { port: portClair } : null;
+  return {
+    jeton,
+    url,
+    cle,
+    smtp: {
+      hote,
+      utilisateur,
+      motDePasse,
+      expediteur,
+      destinataire,
+      clair,
+      ...(clair ? { sansIdentification: true } : {}),
+    },
+  };
 }
 
 /** La clé secrète propre au service, par son nom : elle se révoque seule. Jamais la clé `default` à sa place. */
@@ -82,7 +118,7 @@ const repondre = (statut: number, corps: Record<string, unknown>) =>
 export function creerPorte(p: {
   jeton: string | null;
   configuration: Configuration | null;
-  passer: (c: Configuration) => Promise<Bilan>;
+  passer: (c: Configuration) => Promise<Bilan & { invitations?: Bilan | { erreur: 'base' } }>;
   journal: (ligne: string) => void;
 }): (requete: Request) => Promise<Response> {
   return async (requete) => {

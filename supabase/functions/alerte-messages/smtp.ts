@@ -18,6 +18,8 @@ export interface ReglagesSmtp {
   motDePasse: string;
   expediteur: string;
   destinataire: string;
+  /** La boîte de test locale (en clair, hôte local seulement) : elle n'offre pas toujours d'identification. */
+  sansIdentification?: boolean;
 }
 
 export interface DelaisSmtp {
@@ -64,10 +66,11 @@ export function ecrireCourrier(
   r: Pick<ReglagesSmtp, 'expediteur' | 'destinataire'>,
   le: Date,
 ): string {
+  const a = c.destinataire ?? r.destinataire;
   const corps = base64(c.corps).replace(/(.{76})(?=.)/g, '$1\r\n');
   return [
     `From: NTanova <${r.expediteur}>`,
-    `To: <${r.destinataire}>`,
+    `To: <${uneLigne(a)}>`,
     `Subject: ${enTete(c.objet)}`,
     `Date: ${le.toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${c.messageId}>`,
@@ -197,6 +200,8 @@ export async function ouvrirSession(
       code = (await demander('AUTH LOGIN')).code;
       if (code === 334) code = (await demander(base64(r.utilisateur))).code;
       if (code === 334) code = (await demander(base64(r.motDePasse))).code;
+    } else if (r.sansIdentification) {
+      code = 235;
     } else {
       throw new EchecCourrier('configuration', true);
     }
@@ -226,7 +231,7 @@ export async function ouvrirSession(
     async envoyer(courrier) {
       const de = await demander(`MAIL FROM:<${r.expediteur}>`);
       if (de.code !== 250) await refuser(de.code);
-      const a = await demander(`RCPT TO:<${r.destinataire}>`);
+      const a = await demander(`RCPT TO:<${uneLigne(courrier.destinataire ?? r.destinataire)}>`);
       if (a.code !== 250 && a.code !== 251) await refuser(a.code);
       const donnees = await demander('DATA');
       if (donnees.code !== 354) await refuser(donnees.code);
