@@ -183,7 +183,7 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     const bloc = page.locator('#compte-et-ecoles');
     await expect(bloc).toBeVisible();
     await expect(bloc).toContainText('sans compte');
-    await expect(bloc).toContainText('seul onglet ouvert');
+    await expect(bloc).toContainText('cet onglet seulement');
     await expect(bloc).toContainText('Se déconnecter');
     await expect(bloc).toContainText('téléphone partagé');
   });

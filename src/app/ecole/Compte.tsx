@@ -380,8 +380,8 @@ export default function Compte({ aide }: { aide: string }) {
           </p>
         )}
         <p className="text-xs text-muted-foreground">
-          Connexion gardée dans cet onglet seulement : fermez l’onglet ou déconnectez-vous en
-          partant d’un téléphone partagé.
+          Connexion gardée dans cet onglet seulement. Sur un téléphone partagé, touchez « Se
+          déconnecter » en partant : le navigateur peut rouvrir l’onglet connecté.
         </p>
         <button
           type="button"

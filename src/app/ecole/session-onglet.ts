@@ -4,7 +4,8 @@
  * - le jeton d'une invitation pas encore acceptée (effacé dès l'acceptation, l'abandon ou la déconnexion ; gardé lors de
  *   « Changer de compte » pour que la personne invitée puisse se connecter avec la bonne adresse).
  *
- * Jamais `localStorage` ni IndexedDB : rien ne fuit dans un autre onglet ni après fermeture du navigateur.
+ * Jamais `localStorage` ni IndexedDB : rien ne passe dans un autre onglet. Attention : un navigateur de téléphone qui
+ * restaure ses onglets restaure aussi leur `sessionStorage` ; seul « Se déconnecter » garantit l'effacement.
  */
 
 export type RubriqueEcole = 'tout' | 'horaires' | 'acces';
