@@ -22,6 +22,10 @@ import { listes } from '../../src/modele/listes';
 
 const stockage = readFileSync('supabase/migrations/20261124140000_messages_stockage.sql', 'utf8');
 const envoi = readFileSync('supabase/migrations/20261124140100_messages_envoi.sql', 'utf8');
+const contactContexte = readFileSync(
+  'supabase/migrations/20261203100000_contact_contexte.sql',
+  'utf8',
+);
 const traitement = readFileSync(
   'supabase/migrations/20261124140200_messages_traitement.sql',
   'utf8',
@@ -31,6 +35,7 @@ const traitement = readFileSync(
 const DANS_LA_BASE: Record<NomDeChamp, string> = {
   origine: 'origin',
   sujet: 'subject',
+  contexte: 'contact_context',
   message: 'message',
   nomEcole: 'school_name',
   ville: 'town',
@@ -58,7 +63,7 @@ const contact = (plus: Contenu = {}): Contenu => ({
 describe('le modèle et la base disent la même chose', () => {
   it('les mêmes champs, pour les mêmes natures, avec les mêmes bornes', () => {
     const lignes = [
-      ...envoi.matchAll(
+      ...contactContexte.matchAll(
         /\('(\w+)',\s+'\{([^}]*)\}'(?:::text\[\])?,\s+'(\w+)',\s+(null|\d+), '\{([^}]*)\}'/g,
       ),
     ].map(([, nom, natures, , longueur, requis]) => ({
@@ -145,6 +150,16 @@ describe('contrôler une demande avant de l’envoyer', () => {
 
   it('une longueur se compte en signes, comme dans la base', () => {
     expect(controler('contact', contact({ message: '🙂'.repeat(2000) })).erreurs).toEqual({});
+    expect(
+      controler(
+        'contact',
+        contact({
+          message: 'a'.repeat(2000),
+          fiche: 'd1200000-0000-4000-8000-000000000001',
+          contexte: 'Fiche : [Complexe scolaire Exemple] (n° 482913) · Compléter cette fiche',
+        }),
+      ).erreurs,
+    ).toEqual({});
     expect(controler('contact', contact({ message: 'é'.repeat(2001) })).erreurs).toEqual({
       message: 'trop_long',
     });

@@ -3,7 +3,7 @@
 -- privées `*_at` ; les portes publiques n'en ont pas. Données inventées.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(131);
+select plan(135);
 
 insert into public.institutions(id, name, kind) values ('d1100000-0000-4000-8000-000000000001', '[École Exemple]', 'privee');
 insert into public.campuses(id, institution_id, slug, division_id, publication, origin)
@@ -36,6 +36,14 @@ select is(pg_temp.erreurs('contact', pg_temp.msg('Bonjour')), '{}'::jsonb, 'Un m
 select is(pg_temp.erreurs('contact', '{}'), '{"origin":"requis","message":"requis","reply":"requis"}'::jsonb, 'Un message vide : les trois champs requis, rien de coché d''avance');
 select is(pg_temp.erreurs('contact', pg_temp.msg(E' \n\t\u00A0 ')), '{"message":"requis"}'::jsonb, 'Des blancs ne sont pas un message');
 select is(pg_temp.erreurs('contact', pg_temp.msg(repeat('é', 2000))), '{}'::jsonb, '2 000 signes accentués passent');
+select is(pg_temp.erreurs('contact', pg_temp.msg(repeat('é', 2000)) || '{"campus_id":"d1200000-0000-4000-8000-000000000001","contact_context":"Fiche : [École] (n° 482913) · Compléter cette fiche"}'), '{}'::jsonb,
+  'Contact : 2 000 signes passent avec fiche et contexte');
+select is(pg_temp.erreurs('contact', pg_temp.msg('x') || jsonb_build_object('contact_context', repeat('a', 161))), '{"contact_context":"trop_long"}'::jsonb,
+  'Contact : contexte limité à 160 signes');
+select is(pg_temp.erreurs('contact', pg_temp.msg('x') || '{"campus_id":"482913"}'), '{"campus_id":"format"}'::jsonb,
+  'Contact : la fiche est désignée par son identifiant interne');
+select is(pg_temp.erreurs('erreur', '{"origin":"fiche","reply":"non","campus_id":"d1200000-0000-4000-8000-000000000001","topic":"frais","correction":"x","contact_context":"y"}'), '{"request":"champ_inconnu"}'::jsonb,
+  'contact_context reste réservé à Contact');
 select is(pg_temp.erreurs('contact', pg_temp.msg(repeat('é', 2001))), '{"message":"trop_long"}'::jsonb, '2 001 signes : trop long');
 select is(pg_temp.erreurs('contact', pg_temp.msg('x') || '{"subject":"publicite"}'), '{"subject":"hors_liste"}'::jsonb, 'Un sujet hors de la liste');
 select is(pg_temp.erreurs('contact', pg_temp.msg('x') || '{"subject":"donnees"}'), '{}'::jsonb, 'Un sujet de la liste');

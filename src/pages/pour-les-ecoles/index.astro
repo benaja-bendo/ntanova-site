@@ -15,12 +15,7 @@
 // - « Accéder à mon espace école » (SaaS, étape 8, 02/12) : un lien HTML vers `/mon-ecole/`, montré seulement quand
 //   `PUBLIC_ESPACE_ECOLE` est ouvert. Il n'ouvre aucun accès : l'invitation et le mandat décident, là-bas.
 import { PUBLIC_WHATSAPP } from 'astro:env/client';
-import {
-  lienContact,
-  PAGE_CONTACT,
-  porte,
-  type PorteVersNtanova,
-} from '../../modele/liens-demandes';
+import { lienContact, porte, type PorteVersNtanova } from '../../modele/liens-demandes';
 import type { MotifContact } from '../../modele/contact-contexte';
 import { LIEN_CONFIDENTIALITE, LIEN_METHODE } from '../../modele/pages-de-confiance';
 import { REGLE_PHOTOS_PERSONNES, REGLE_PHOTOS_ENSEIGNE } from '../../modele/photos-publiques';
@@ -145,33 +140,21 @@ const iconeDe = (ancre: string) => ICONE_DU_BESOIN[ancre as keyof typeof ICONE_D
           <summary>
             <span>J’ai un code de fiche de liaison</span>
           </summary>
-          <form class="liaison-corps" action={PAGE_CONTACT} method="get">
-            <input type="hidden" name="sujet" value="ecole" />
-            <input type="hidden" name="motif" value="liaison" />
-            <input type="hidden" name="depuis" value={depuis} />
-            <label for="code">Le code à 4 chiffres écrit sur la fiche</label>
-            <div class="liaison-ligne">
-              <input
-                id="code"
-                class="champ code"
-                name="code"
-                inputmode="numeric"
-                pattern="[0-9]{4}"
-                maxlength="4"
-                title="Le code a quatre chiffres. Relisez la fiche de liaison."
-                autocomplete="off"
-                required
-              />
-              <button class="bouton bouton-accent" type="submit">
-                Continuer vers Contact
-              </button>
-            </div>
+          <div class="liaison-corps">
             <p>
-              Vous arrivez sur Contact avec ce code, puis vous choisissez comment nous l’envoyer
-              (formulaire, WhatsApp ou e-mail). Il n’ouvre aucun accès et ne confirme rien&nbsp;:
+              Le code à 4 chiffres écrit sur la fiche se saisit sur Contact&nbsp;: il n’apparaît
+              jamais dans la barre d’adresse. Il n’ouvre aucun accès et ne confirme rien&nbsp;:
               NTanova vous répond pour relire la fiche avec vous.
             </p>
-          </form>
+            <div class="liaison-ligne">
+              <a
+                class="bouton bouton-accent"
+                href={lienContact({ sujet: 'ecole', motif: 'liaison', depuis })}
+              >
+                Transmettre mon code sur Contact
+              </a>
+            </div>
+          </div>
         </details>
         {espaceEcoleOuvert && (
           <p class="pe-espace">

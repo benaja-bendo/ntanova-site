@@ -593,6 +593,14 @@
 .f-raccourci {
   margin: 0;
 }
+.f-code-champ {
+  display: grid;
+  gap: var(--espace-1);
+  margin-top: var(--espace-2);
+}
+[data-formulaire]:not([data-etat='pret']) [data-fiche-changer] {
+  display: none;
+}
 @media (min-width: 64rem) {
   .f-raccourci {
     display: none;

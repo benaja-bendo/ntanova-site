@@ -120,13 +120,16 @@ test('« Pour les écoles » : chaque démarche vers NTanova mène à Contact av
     'href',
     '/contact/?sujet=ecole&depuis=pour-les-ecoles',
   );
-  // Aucun geste de la page n'enregistre un accord : deux formulaires, vers la liste et vers Contact, rien d'autre.
+  // Aucun geste de la page n'enregistre un accord : un seul formulaire (la recherche vers /ecoles/), rien d'autre.
   const actions = await main
     .locator('form')
     .evaluateAll((l) => l.map((f) => [f.getAttribute('method'), f.getAttribute('action')]));
-  expect(actions).toHaveLength(2);
-  expect(actions[0]).toEqual(['get', '/ecoles/']);
-  expect(actions[1]).toEqual(['get', '/contact/']);
+  expect(actions).toEqual([['get', '/ecoles/']]);
+  await expect(
+    main.locator(
+      'details.liaison a[href="/contact/liaison/?sujet=ecole&motif=liaison&depuis=pour-les-ecoles"]',
+    ),
+  ).toHaveCount(1);
   await expect(main.locator('input[type="checkbox"], input[type="file"]')).toHaveCount(0);
   const texte = await textePrincipal(page);
   expect(texte).toContain('n’enregistre aucun accord et ne prouve pas qui écrit');

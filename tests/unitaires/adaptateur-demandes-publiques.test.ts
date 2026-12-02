@@ -12,7 +12,10 @@ import {
 // L'adaptateur public (refonte, lot 3C), sans service distant : ce qui part, sous quels noms, et ce qu'une réponse veut dire.
 // La même chose a été vérifiée sur la vraie API locale (`outils/essayer-les-envois.mjs`).
 
-const sql = readFileSync('supabase/migrations/20261124140100_messages_envoi.sql', 'utf8');
+const sql =
+  readFileSync('supabase/migrations/20261124140100_messages_envoi.sql', 'utf8') +
+  '\n' +
+  readFileSync('supabase/migrations/20261203100000_contact_contexte.sql', 'utf8');
 const URL_BASE = 'https://exemple.test';
 const PASSE = { cle: 'd1200000-0000-4000-8000-000000000001', emisLe: 1795500000, sceau: 'abc' };
 const ENVOI: EnvoiPublic = {

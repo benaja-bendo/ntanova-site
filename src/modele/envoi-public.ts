@@ -11,7 +11,8 @@ import type { Contenu, DernierEnvoi, Issue, Nature } from './demandes';
 import type { MotifContact } from './contact-contexte';
 
 const CODE_LIAISON = /^\d{4}$/;
-const estCodeLiaison = (v: unknown): v is string => typeof v === 'string' && CODE_LIAISON.test(v);
+export const estCodeLiaison = (v: unknown): v is string =>
+  typeof v === 'string' && CODE_LIAISON.test(v);
 
 export type Origine = Valeur<'public_request_origin'>;
 
@@ -115,11 +116,12 @@ export function enAttente(b: Brouillon): { cle: string; nature: Nature } | null 
   return cle !== undefined && estNature(nature) ? { cle, nature } : null;
 }
 
+const dansListe = (liste: readonly unknown[], v: unknown) => liste.includes(v);
 export function estNature(v: unknown): v is Nature {
-  return (listesDesDemandes.public_request_kind as readonly unknown[]).includes(v);
+  return dansListe(listesDesDemandes.public_request_kind, v);
 }
 export function estOrigine(v: unknown): v is Origine {
-  return (listesDesDemandes.public_request_origin as readonly unknown[]).includes(v);
+  return dansListe(listesDesDemandes.public_request_origin, v);
 }
 
 const estObjet = (v: unknown): v is Record<string, unknown> =>
@@ -170,15 +172,13 @@ const TYPES: Readonly<Record<string, Nature>> = {
   retrait: 'retrait',
 };
 
-/** Ce qu'une adresse d'arrivée peut dire : des codes d'une liste fermée, un numéro public de fiche et un code à 4 chiffres. Rien d'autre. */
+/** Ce qu'une adresse d'arrivée peut dire : des codes d'une liste fermée et un numéro public de fiche. Jamais un code de liaison ni de texte libre. */
 export interface ArriveeLue {
   nature: Nature | null;
   sujet: Valeur<'public_request_subject'> | null;
   motif: MotifContact | null;
   /** Le numéro public d'une fiche, à vérifier auprès du fichier construit avec le site. */
   ecole: string | null;
-  /** Le code à 4 chiffres d'une fiche de liaison (jamais un texte libre). */
-  code: string | null;
   origine: Origine;
 }
 
@@ -190,16 +190,14 @@ export function lireArrivee(
   const sujet = g('sujet');
   const motif = g('motif');
   const ecole = g('ecole');
-  const code = g('code');
   const depuis = g('depuis');
   return {
     nature: TYPES[g('type') ?? ''] ?? null,
-    sujet: (listesDesDemandes.public_request_subject as readonly unknown[]).includes(sujet)
+    sujet: dansListe(listesDesDemandes.public_request_subject, sujet)
       ? (sujet as ArriveeLue['sujet'])
       : null,
     motif: estMotif?.(motif) ? motif : null,
     ecole: /^\d{1,12}$/.test(ecole ?? '') ? ecole : null,
-    code: estCodeLiaison(code) ? code : null,
     origine: estOrigine(depuis) ? depuis : 'direct',
   };
 }

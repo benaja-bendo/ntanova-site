@@ -22,6 +22,7 @@ import {
   cleDeDemande,
   coordonneeMasquee,
   enAttente,
+  estCodeLiaison,
   estNature,
   lireArrivee,
   lireBrouillon,
@@ -47,8 +48,10 @@ export function monter(obtenir: (url: string, cle: string) => Promise<PortDemand
 type Controle = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const estCase = (c: Controle): c is HTMLInputElement => c.type === 'radio' || c.type === 'checkbox';
 const dans = (liste: string | undefined, v: string) => Boolean(liste?.split(' ').includes(v));
+const invalide = (e: Element | null | undefined, v: boolean) =>
+  v ? e?.setAttribute('aria-invalid', 'true') : e?.removeAttribute('aria-invalid');
 
-export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
+function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
   const un = <T extends HTMLElement = HTMLElement>(nom: string) =>
     racine.querySelector<T>(`[data-${nom}]`);
   const tous = <T extends HTMLElement = HTMLElement>(nom: string) =>
@@ -154,11 +157,11 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
     const enc = encodeURIComponent;
     const objet = `NTanova · ${enTeteContact() || 'Contact'}`;
     tous<HTMLAnchorElement>('canal').forEach((a) => {
-      const base = (a.dataset.base ??= a.getAttribute('href') ?? '');
+      const base = a.href.split('?')[0]!;
       a.href = !msg
         ? base
         : a.dataset.canal === 'wa'
-          ? `${base.split('?')[0]}?text=${enc(msg)}`
+          ? `${base}?text=${enc(msg)}`
           : `${base}?subject=${enc(objet)}&body=${enc(msg)}`;
     });
   }
@@ -168,7 +171,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
     selon('si-reponse', 'siReponse', valeur('reponse'));
     selon('si-sujet', 'siSujet', valeur('sujet'));
     selon('si-info', 'siInfo', valeur('information'));
-    const fiche = !annuaire || b.nature === 'erreur' || b.nature === 'retrait' ? b.fiche : null;
+    const fiche = b.nature && b.nature !== 'absente' ? b.fiche : null;
     montrer('fiche-choisie', fiche !== null);
     montrer('fiche-libre', fiche === null);
     ecrire('fiche-nom', b.fiche?.nom ?? '');
@@ -179,6 +182,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
       motifs.forEach((m) => montrer(m, m.dataset.motif === b.motif));
       montrer('code', Boolean(b.code));
       ecrire('code', b.code ? `Code ${b.code}` : '');
+      montrer(codeSaisie?.parentElement ?? null, b.motif === 'liaison');
       mettreAJourCanaux();
     }
     tous<HTMLAnchorElement>('retour-fiche').forEach((a) => {
@@ -206,12 +210,12 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
         Object.assign(c, { [champ]: e.value });
       }
     }
-    if (!annuaire && typeof c.message === 'string' && c.message.trim() !== '') {
+    if (!annuaire) {
       const enTete = enTeteContact();
-      if (enTete && !c.message.startsWith(enTete)) c.message = `${enTete}\n\n${c.message}`;
+      if (enTete) c.contexte = enTete.slice(0, 160);
     }
     if (niveaux.length > 0) c.niveaux = niveaux;
-    if (b.fiche && (b.nature === 'erreur' || b.nature === 'retrait')) c.fiche = b.fiche.id;
+    if (b.fiche && b.nature && b.nature !== 'absente') c.fiche = b.fiche.id;
     return c;
   }
 
@@ -236,11 +240,11 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
       if (estCase(c)) c.checked = c.dataset.champ === 'nature' ? c.value === b.nature : v === true;
       else c.value = typeof v === 'string' ? v : '';
     }
+    if (codeSaisie) codeSaisie.value = b.code ?? '';
   }
 
   /** Les champs tels qu'ils sont partis : reprendre une demande non confirmée renvoie exactement le même texte. */
   function remplirDepuis(contenu: Contenu): void {
-    const enTete = enTeteContact();
     for (const c of controles) {
       const champ = c.dataset.champ as keyof Contenu;
       if ((champ as string) === 'nature' || !pourCetteNature(c)) continue;
@@ -248,14 +252,8 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
       if (estCase(c)) {
         c.checked = Array.isArray(v)
           ? v.includes(c.value)
-          : champ === 'deLEcole'
-            ? v === true
-            : v === c.value;
-      } else {
-        const t = typeof v === 'string' ? v : '';
-        const p = `${enTete}\n\n`;
-        c.value = champ === 'message' && enTete && t.startsWith(p) ? t.slice(p.length) : t;
-      }
+          : v === (champ === 'deLEcole' || c.value);
+      } else c.value = typeof v === 'string' ? v : '';
     }
   }
 
@@ -268,10 +266,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
     if (!zone) return;
     zone.textContent = texte;
     montrer(zone, texte !== '');
-    groupe.querySelectorAll<Controle>('[data-champ]').forEach((c) => {
-      if (texte) c.setAttribute('aria-invalid', 'true');
-      else c.removeAttribute('aria-invalid');
-    });
+    groupe.querySelectorAll<Controle>('[data-champ]').forEach((c) => invalide(c, Boolean(texte)));
   }
 
   function effacerErreurs(): void {
@@ -307,9 +302,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
     if (Object.keys(restantes).length > 0) {
       const li = document.createElement('li');
       li.textContent =
-        restantes.demande === 'trop_long'
-          ? 'Le texte est trop long pour être envoyé : raccourcissez-le.'
-          : 'L’envoi n’a pas été accepté. Votre texte est gardé ici.';
+        (restantes.demande === 'trop_long' ? resume.dataset.trop : resume.dataset.rejet) ?? '';
       liste.append(li);
     }
     const n = liste.childElementCount;
@@ -323,9 +316,23 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
     resume.focus();
   }
 
+  const codeSaisie = un<HTMLInputElement>('code-in');
+  const majCode = (strict: boolean) => {
+    const v = codeSaisie?.value.trim() ?? '';
+    b.code = estCodeLiaison(v) ? v : null;
+    const err = strict && !b.code;
+    montrer(codeSaisie?.parentElement?.querySelector<HTMLElement>('.f-erreur') ?? null, err);
+    invalide(codeSaisie, err);
+    return Boolean(b.code);
+  };
+
   function controlerTout(): { contenu: Contenu; erreurs: Erreurs } | null {
     if (b.nature === null) {
       direErreurs({ nature: 'requis' });
+      return null;
+    }
+    if (!annuaire && b.motif === 'liaison' && codeSaisie && !majCode(true)) {
+      codeSaisie.focus();
       return null;
     }
     const lu = controler(b.nature, lireChamps());
@@ -408,7 +415,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
     montrer('envoyer-repos', !vol);
     montrer('envoyer-vol', vol);
     tous<HTMLButtonElement>('geste').forEach((g) => g.setAttribute('aria-busy', String(vol)));
-    ecrire('statut', vol ? 'Envoi en cours, ne fermez pas la page.' : '');
+    ecrire('statut', vol ? (un('statut')?.dataset.vol ?? '') : '');
   }
 
   async function envoyer(): Promise<void> {
@@ -455,7 +462,6 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
     if (e) e.attente = false;
     const deja = issue.dejaEnregistree;
     if (issue.code === 'refusee') {
-      garder();
       oublierRefus();
       direErreurs(issue.erreurs ?? { demande: 'illisible' });
     } else if (issue.code === 'ecole_inconnue') {
@@ -466,14 +472,13 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
         delete b.enveloppes[avant];
         b.enveloppes[cleIci()] ??= { ...e, fiche: null };
       }
-      garder();
       rafraichir();
       direRefus('ecole_inconnue', deja, false);
       un('fiche-libre')?.querySelector<HTMLElement>('[data-champ]')?.focus();
     } else {
-      garder();
       direRefus(issue.code === 'expiree' && deja ? 'expiree_connue' : issue.code, deja);
     }
+    garder();
   }
 
   function confirmer(issue: Extract<Issue, { genre: 'enregistre' }>, contenu: Contenu): void {
@@ -524,6 +529,8 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
     b = nouveauBrouillon('direct', annuaire ? null : 'contact');
     suspendu = false;
     form!.reset();
+    if (codeSaisie) codeSaisie.value = '';
+    majCode(false);
     effacerErreurs();
     oublierRefus();
     montrer('confirmation', false);
@@ -564,6 +571,14 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
     if (b.enveloppes[cleIci()]?.attente) direRefus('non_confirme', null, false);
   };
 
+  codeSaisie?.addEventListener('input', () => {
+    majCode(false);
+    rafraichir();
+    garder();
+  });
+  codeSaisie?.addEventListener('focusout', () => {
+    if (codeSaisie.value.trim()) majCode(true);
+  });
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     void envoyer();
@@ -617,14 +632,12 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
   });
   auClic('vers-retrait', () => {
     const photo = valeur('information') === 'photo';
-    changerNature('retrait');
     for (const c of controles) {
       if (!estCase(c)) continue;
       if (c.dataset.champ === 'nature') c.checked = c.value === 'retrait';
       if (c.dataset.champ === 'aRetirer') c.checked = c.value === (photo ? 'photo' : 'tel');
     }
-    rafraichir();
-    garder();
+    changerNature('retrait');
     form.querySelector<HTMLElement>('[name="nature"]:checked')?.focus();
   });
   tous('geste').forEach((g) =>
@@ -660,12 +673,13 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
           c.repere,
           ...(b.nature === 'retrait' ? [motChoisi('aRetirer')] : [c.correction, c.autreChose]),
         ]
-      : [String(c.message ?? '').trim() || enTeteContact()];
+      : [enTeteContact(), String(c.message ?? '').trim()];
+    const zone = un('copie');
     try {
       await navigator.clipboard.writeText(lignes.filter(Boolean).join('\n'));
-      ecrire('copie', 'Texte copié.');
+      ecrire('copie', zone?.dataset.ok ?? '');
     } catch {
-      ecrire('copie', 'Copie impossible ici : sélectionnez votre texte dans le champ.');
+      ecrire('copie', zone?.dataset.ko ?? '');
     }
   }
 
@@ -675,8 +689,15 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
   async function arriver(): Promise<void> {
     if (annuaire && arrivee.nature) b.nature = arrivee.nature;
     if (!annuaire) {
-      b.motif = arrivee.motif ?? (arrivee.code ? 'liaison' : null);
-      b.code = arrivee.code;
+      const init = tenter(
+        () =>
+          JSON.parse(un('contexte')?.dataset.init ?? '') as {
+            fiche: FicheConcernee | null;
+            motif: MotifContact | null;
+          },
+      );
+      b.motif = arrivee.motif ?? (estMotif(init?.motif) ? init.motif : null);
+      if (init?.fiche && !b.fiche) b.fiche = init.fiche;
     }
     const sujetInitial = arrivee.sujet ?? (!annuaire ? (blocMotif()?.dataset.sujet ?? null) : null);
     for (const c of controles) {
@@ -687,7 +708,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
       }
     }
     rafraichir();
-    if (!arrivee.ecole) return;
+    if (!arrivee.ecole || b.fiche) return;
     const f = await fetch(cheminFicheConcernee(arrivee.ecole), { credentials: 'omit' })
       .then((r) => (r.ok ? (r.json() as Promise<FicheConcernee>) : null))
       .catch(() => null);

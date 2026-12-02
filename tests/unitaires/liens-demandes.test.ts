@@ -21,6 +21,7 @@ const ARRIVEES_CONTACT: Arrivee[] = [
   { vers: 'contact', depuis: 'fiche', ecole: '158427', sujet: 'ecole', motif: 'maj' },
   { vers: 'contact', depuis: 'fiche', ecole: '482913', sujet: 'ecole', motif: 'prospectus' },
   { vers: 'contact', depuis: 'pour-les-ecoles', sujet: 'ecole', motif: 'photos' },
+  { vers: 'contact', depuis: 'pour-les-ecoles', sujet: 'ecole', motif: 'liaison' },
   { vers: 'contact', depuis: 'outils', sujet: 'outils', motif: 'raconter' },
   { vers: 'contact', depuis: 'direct', sujet: 'site', motif: 'relais-activation' },
 ];
@@ -59,10 +60,18 @@ describe('ouvert', () => {
       const p = porte(true, a, WA);
       expect(p?.parFormulaire).toBe(true);
       const url = new URL(p!.href, 'https://ntanova.com');
-      expect(PAGES_DES_FORMULAIRES).toContain(url.pathname);
+      const cheminAttendu =
+        a.vers === 'contact'
+          ? a.ecole
+            ? `/contact/fiche/${a.ecole}/`
+            : a.motif === 'liaison'
+              ? '/contact/liaison/'
+              : '/contact/'
+          : '/contribuer/';
+      expect(url.pathname).toBe(cheminAttendu);
       const lue = lireArrivee(url.searchParams, estMotifContact);
       expect(lue.origine).toBe(a.depuis);
-      expect(lue.ecole).toBe(a.ecole ?? null);
+      expect(lue.ecole).toBe(a.vers === 'contact' ? null : (a.ecole ?? null));
       expect(lue.sujet).toBe(a.sujet ?? null);
       expect(lue.motif).toBe(a.motif ?? null);
     }
@@ -71,12 +80,16 @@ describe('ouvert', () => {
     );
     expect(
       lienContact({ depuis: 'fiche', ecole: '482913', sujet: 'ecole', motif: 'completer' }),
-    ).toBe('/contact/?sujet=ecole&motif=completer&ecole=482913&depuis=fiche');
+    ).toBe('/contact/fiche/482913/?sujet=ecole&motif=completer&depuis=fiche');
+    expect(lienContact({ depuis: 'pour-les-ecoles', sujet: 'ecole', motif: 'liaison' })).toBe(
+      '/contact/liaison/?sujet=ecole&motif=liaison&depuis=pour-les-ecoles',
+    );
   });
-  it('une adresse ne porte que des codes : aucun autre paramètre', () => {
+  it('une adresse ne porte que des codes : aucun autre paramètre, jamais de code de liaison', () => {
     for (const a of ARRIVEES) {
       const noms = [...new URL(adresseDArrivee(a), 'https://x.test').searchParams.keys()];
       for (const n of noms) expect(['type', 'sujet', 'ecole', 'motif', 'depuis']).toContain(n);
+      expect(noms).not.toContain('code');
     }
   });
   it('les deux pages entrent dans le plan du site et llms.txt, une fois', () => {

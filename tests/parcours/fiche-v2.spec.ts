@@ -35,7 +35,7 @@ test('une fiche nue reste digne : son rond, son nom, et une seule carte « Vous 
   const lien = carte.getByRole('link', { name: 'Compléter cette fiche' });
   await expect(lien).toHaveAttribute(
     'href',
-    '/contact/?sujet=ecole&motif=completer&ecole=639158&depuis=fiche',
+    '/contact/fiche/639158/?sujet=ecole&motif=completer&depuis=fiche',
   );
   await expect(page.getByRole('link', { name: 'Confirmer cette fiche' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

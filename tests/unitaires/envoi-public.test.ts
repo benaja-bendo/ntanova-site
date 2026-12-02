@@ -119,13 +119,12 @@ describe('une demande, une clé', () => {
 
 describe('l’adresse d’arrivée', () => {
   const lue = (q: string) => lireArrivee(new URLSearchParams(q), estMotifContact);
-  it('ne dit que des codes, un numéro public et un code de liaison à 4 chiffres', () => {
+  it('ne dit que des codes et un numéro public ; jamais de code de liaison dans l’adresse', () => {
     expect(lue('type=erreur&ecole=482913&depuis=fiche')).toEqual({
       nature: 'erreur',
       sujet: null,
       motif: null,
       ecole: '482913',
-      code: null,
       origine: 'fiche',
     });
     expect(lue('type=manque').nature).toBe('absente');
@@ -135,15 +134,14 @@ describe('l’adresse d’arrivée', () => {
       sujet: 'ecole',
       motif: 'completer',
       ecole: '482913',
-      code: null,
       origine: 'fiche',
     });
+    // Même si un ancien lien ou un essai met ?code=4821 dans l'adresse, il est ignoré.
     expect(lue('sujet=ecole&motif=liaison&code=4821&depuis=pour-les-ecoles')).toEqual({
       nature: null,
       sujet: 'ecole',
       motif: 'liaison',
       ecole: null,
-      code: '4821',
       origine: 'pour-les-ecoles',
     });
   });
@@ -157,11 +155,8 @@ describe('l’adresse d’arrivée', () => {
       sujet: null,
       motif: null,
       ecole: null,
-      code: null,
       origine: 'direct',
     });
-    expect(lue('code=123').code).toBeNull();
-    expect(lue('code=12345').code).toBeNull();
     expect(lue('motif=inconnu').motif).toBeNull();
   });
 });

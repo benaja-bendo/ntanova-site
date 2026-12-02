@@ -11,7 +11,7 @@ const sansDebordement = async (page: Page) => {
 };
 
 test.describe('Contact centralisé avec contexte conservé', () => {
-  test('fiche non confirmée : Compléter mène à Contact avec l’école, ses canaux et l’envoi ; Appeler, Partager et Signaler gardent leur rôle', async ({
+  test('fiche non confirmée : Compléter mène à Contact avec l’école, ses canaux et les 2 000 caractères annoncés', async ({
     page,
   }) => {
     await page.goto(COMPLEXE);
@@ -28,10 +28,10 @@ test.describe('Contact centralisé avec contexte conservé', () => {
     const signaler = page.locator('main').getByRole('link', { name: 'Signaler une erreur' });
     await expect(signaler).not.toHaveAttribute('href', /\/contact\//);
 
-    // « Compléter cette fiche » mène à Contact avec le seul numéro public et le motif.
+    // « Compléter cette fiche » mène à la page Contact de cette fiche, sans exposer son nom dans l'adresse.
     await page.getByRole('link', { name: 'Compléter cette fiche' }).click();
     await expect(page).toHaveURL(
-      /\/contact\/\?sujet=ecole&motif=completer&ecole=482913&depuis=fiche$/,
+      /\/contact\/fiche\/482913\/\?sujet=ecole&motif=completer&depuis=fiche$/,
     );
     await pret(page);
     await sansDebordement(page);
@@ -57,9 +57,15 @@ test.describe('Contact centralisé avec contexte conservé', () => {
     expect(texteWa).toContain('482913');
     expect(texteWa).toContain(COMPLEXE);
 
-    // Envoi par le formulaire : le contexte part dans le message enregistré et paraît à la confirmation.
-    await page.getByLabel(/Votre message/).fill('Voici nos horaires : 7h30 à 12h30.');
+    // Essai décisif n° 2 : 2 001 caractères refusés, mais les 2 000 caractères annoncés passent en entier malgré la fiche et le motif.
+    const champ = page.getByLabel(/Votre message/);
     await page.getByLabel('Non, merci').check();
+    await champ.fill('é'.repeat(2001));
+    await page.getByRole('button', { name: 'Envoyer le message' }).click();
+    await expect(page.locator('[data-groupe="message"] [data-erreur]')).toContainText('2 000');
+
+    const longMessage = 'é'.repeat(2000);
+    await champ.fill(longMessage);
     await page.getByRole('button', { name: 'Envoyer le message' }).click();
     await expect(page.locator('[data-confirmation]')).toBeVisible();
     await expect(page.locator('[data-ok-concerne]')).toContainText('[Complexe scolaire Exemple]');
@@ -70,15 +76,21 @@ test.describe('Contact centralisé avec contexte conservé', () => {
 
     const messages = await page.evaluate(() => {
       const etat = JSON.parse(localStorage.getItem('ntanova-faux-messages') ?? '{}') as {
-        messages?: { versions?: { contenu?: { message?: string } }[] }[];
+        messages?: {
+          ficheId?: string | null;
+          versions?: { contenu?: { message?: string; contexte?: string; fiche?: string } }[];
+        }[];
       };
       return etat.messages ?? [];
     });
-    const recu = messages.at(-1)?.versions?.at(-1)?.contenu?.message;
-    expect(recu).toContain(
+    const dernier = messages.at(-1);
+    const contenu = dernier?.versions?.at(-1)?.contenu;
+    expect(dernier?.ficheId).toBe('20000000-0000-4000-8000-000000000001');
+    expect(contenu?.message).toBe(longMessage);
+    expect(contenu?.message?.length).toBe(2000);
+    expect(contenu?.contexte).toBe(
       'Fiche : [Complexe scolaire Exemple] (n° 482913) · Compléter cette fiche',
     );
-    expect(recu).toContain('Voici nos horaires : 7h30 à 12h30.');
   });
 
   test('fiche confirmée : Mettre à jour mène à Contact ; Appeler et WhatsApp de l’école visent toujours l’école', async ({
@@ -90,7 +102,7 @@ test.describe('Contact centralisé avec contexte conservé', () => {
     await expect(page.locator('[data-partager]').first()).toBeVisible();
 
     await page.getByRole('link', { name: 'Mettre à jour cette fiche', exact: true }).click();
-    await expect(page).toHaveURL(/\/contact\/\?sujet=ecole&motif=maj&ecole=158427&depuis=fiche$/);
+    await expect(page).toHaveURL(/\/contact\/fiche\/158427\/\?sujet=ecole&motif=maj&depuis=fiche$/);
     await pret(page);
     await expect(page.locator('[data-contexte]')).toContainText('[Groupe scolaire Exemple]');
     await expect(page.locator('[data-contexte]')).toContainText('Mettre à jour cette fiche');
@@ -114,7 +126,7 @@ test.describe('Contact centralisé avec contexte conservé', () => {
     );
     expect(waPhotos).toContain('photos');
 
-    await page.goto('/contact/?sujet=ecole&motif=prospectus&ecole=482913&depuis=fiche');
+    await page.goto('/contact/fiche/482913/?sujet=ecole&motif=prospectus&depuis=fiche');
     await pret(page);
     await expect(page.locator('[data-contexte]')).toContainText('[Complexe scolaire Exemple]');
     await expect(page.locator('[data-contexte]')).toContainText('ne reçoit pas de photo');
@@ -125,30 +137,59 @@ test.describe('Contact centralisé avec contexte conservé', () => {
     expect(waProspectus).toContain('482913');
   });
 
-  test('code de fiche de liaison : transmis de Pour les écoles à Contact, gardé dans le badge, WhatsApp et le formulaire', async ({
+  test('essai décisif n° 3 — code de fiche de liaison : transmis sur Contact sans jamais paraître dans la barre d’adresse', async ({
     page,
   }) => {
     await page.goto('/pour-les-ecoles/');
     await page.getByText('J’ai un code de fiche de liaison').click();
-    await page.getByLabel('Le code à 4 chiffres écrit sur la fiche').fill('4821');
-    await page.getByRole('button', { name: 'Continuer vers Contact' }).click();
+    await page.getByRole('link', { name: 'Transmettre mon code sur Contact' }).click();
     await expect(page).toHaveURL(
-      /\/contact\/\?sujet=ecole&motif=liaison&depuis=pour-les-ecoles&code=4821$/,
+      /\/contact\/liaison\/\?sujet=ecole&motif=liaison&depuis=pour-les-ecoles$/,
     );
     await pret(page);
     await sansDebordement(page);
 
+    const champCode = page.getByLabel('Le code à 4 chiffres écrit sur la fiche');
+    await expect(champCode).toBeVisible();
+    await expect(champCode).not.toHaveAttribute('type', 'password');
+
+    // Un code invalide bloque l'envoi avec une erreur claire et ne part pas.
+    await page.getByLabel(/Votre message/).fill('Bonjour, je souhaite relire notre fiche.');
+    await page.getByLabel('Non, merci').check();
+    for (const faux of ['123', '12a4']) {
+      await champCode.fill(faux);
+      await page.getByRole('button', { name: 'Envoyer le message' }).click();
+      await expect(page.locator('#code-liaison-err')).toBeVisible();
+      await expect(page.locator('[data-confirmation]')).toBeHidden();
+    }
+
+    // Saisie d'un code valide : badge, WhatsApp et envoi le portent, jamais l'adresse du navigateur.
+    await champCode.fill('4821');
+    await expect(page.locator('#code-liaison-err')).toBeHidden();
     await expect(page.locator('[data-code]')).toHaveText('Code 4821');
+    expect(page.url()).not.toContain('4821');
+    expect(page.url()).not.toContain('code=');
+
     const waCode = decodeURIComponent(
       (await page.locator('[data-canaux] a[data-canal="wa"]').getAttribute('href')) ?? '',
     );
     expect(waCode).toContain('4821');
 
-    await page.getByLabel(/Votre message/).fill('Bonjour, je souhaite relire notre fiche.');
-    await page.getByLabel('Non, merci').check();
     await page.getByRole('button', { name: 'Envoyer le message' }).click();
     await expect(page.locator('[data-confirmation]')).toBeVisible();
     await expect(page.locator('[data-ok-concerne]')).toContainText('4821');
+    expect(page.url()).not.toContain('4821');
+    expect(page.url()).not.toContain('code=');
+
+    const messages = await page.evaluate(() => {
+      const etat = JSON.parse(localStorage.getItem('ntanova-faux-messages') ?? '{}') as {
+        messages?: { versions?: { contenu?: { message?: string; contexte?: string } }[] }[];
+      };
+      return etat.messages ?? [];
+    });
+    const contenu = messages.at(-1)?.versions?.at(-1)?.contenu;
+    expect(contenu?.contexte).toBe('Code de fiche de liaison : 4821');
+    expect(contenu?.message).toBe('Bonjour, je souhaite relire notre fiche.');
   });
 
   test('formulaire fermé : le contexte reste visible, WhatsApp dans le refus garde l’école, et Copier inclut le contexte sans coordonnée', async ({
@@ -165,7 +206,7 @@ test.describe('Contact centralisé avec contexte conservé', () => {
         configurable: true,
       });
     });
-    await page.goto('/contact/?sujet=ecole&motif=completer&ecole=482913&depuis=fiche');
+    await page.goto('/contact/fiche/482913/?sujet=ecole&motif=completer&depuis=fiche');
     await pret(page);
     await sansDebordement(page);
 
@@ -189,7 +230,7 @@ test.describe('Contact centralisé avec contexte conservé', () => {
     expect(copie).toContain('Nouveaux horaires de rentrée.');
   });
 
-  test('sans JavaScript : de la fiche à Contact, les canaux et la consigne restent lisibles sans débordement', async ({
+  test('essai décisif n° 1 — sans JavaScript : de la fiche à Contact, le lien WhatsApp porte déjà l’école', async ({
     browser,
     baseURL,
   }) => {
@@ -202,28 +243,53 @@ test.describe('Contact centralisé avec contexte conservé', () => {
     await page.goto(COMPLEXE);
     await page.getByRole('link', { name: 'Compléter cette fiche' }).click();
     await expect(page).toHaveURL(
-      /\/contact\/\?sujet=ecole&motif=completer&ecole=482913&depuis=fiche$/,
+      /\/contact\/fiche\/482913\/\?sujet=ecole&motif=completer&depuis=fiche$/,
     );
     await expect(page.locator('form[data-form]')).toBeHidden();
-    await expect(page.locator('[data-sans-script]')).toBeVisible();
-    await expect(page.locator('[data-sans-script]')).toContainText('identifiant NTanova');
-    await expect(
-      page.locator('[data-sans-script]').getByRole('link', { name: 'Écrire sur WhatsApp' }),
-    ).toBeVisible();
+    await expect(page.locator('[data-contexte]')).toBeVisible();
+    await expect(page.locator('[data-fiche-nom]')).toHaveText('[Complexe scolaire Exemple]');
+    await expect(page.locator('[data-fiche-num]')).toHaveText('482913');
+    // Pas de bouton mort « Retirer » sans JavaScript.
+    await expect(page.locator('[data-fiche-changer]')).toBeHidden();
+
+    // Les deux liens WhatsApp visibles sans JavaScript portent déjà le nom, l'identifiant et l'adresse de la fiche.
+    for (const selecteur of [
+      '[data-sans-script] a[data-canal="wa"]',
+      '[data-canaux] a[data-canal="wa"]',
+    ]) {
+      const lien = page.locator(selecteur);
+      await expect(lien).toBeVisible();
+      const texteWa = decodeURIComponent((await lien.getAttribute('href')) ?? '');
+      expect(texteWa, selecteur).toContain('[Complexe scolaire Exemple]');
+      expect(texteWa, selecteur).toContain('482913');
+      expect(texteWa, selecteur).toContain(COMPLEXE);
+    }
     await sansDebordement(page);
+
+    // Même vérification sur une fiche confirmée (« Mettre à jour cette fiche »).
+    await page.goto(CONFIRMEE);
+    await page.getByRole('link', { name: 'Mettre à jour cette fiche', exact: true }).click();
+    await expect(page).toHaveURL(/\/contact\/fiche\/158427\/\?sujet=ecole&motif=maj&depuis=fiche$/);
+    const waConfirmee = decodeURIComponent(
+      (await page.locator('[data-sans-script] a[data-canal="wa"]').getAttribute('href')) ?? '',
+    );
+    expect(waConfirmee).toContain('[Groupe scolaire Exemple]');
+    expect(waConfirmee).toContain('158427');
+    expect(waConfirmee).toContain('mettre à jour sa fiche');
     await contexte.close();
   });
 
-  test('paramètres inconnus ou fabriqués ignorés sans erreur, et guide relais vers Contact', async ({
+  test('paramètres inconnus, code dans l’adresse ignoré, et guide relais vers Contact', async ({
     page,
   }) => {
     const erreurs: string[] = [];
     page.on('pageerror', (e) => erreurs.push(e.message));
     await page.goto(
-      '/contact/?ecole=999999&motif=%3Cscript%3E&code=abcd&email=secret@exemple.test',
+      '/contact/?ecole=999999&motif=%3Cscript%3E&code=4821&email=secret@exemple.test',
     );
     await pret(page);
     await expect(page.locator('[data-contexte]')).toBeHidden();
+    await expect(page.locator('[data-code]')).toBeHidden();
     expect(erreurs).toEqual([]);
 
     for (const guide of ['/guide-relais/', '/relais/guide/']) {

@@ -203,7 +203,7 @@ test.describe('site public', () => {
       const confirmer = page.getByRole('link', { name: 'Compléter cette fiche' });
       await expect(confirmer).toHaveAttribute(
         'href',
-        '/contact/?sujet=ecole&motif=completer&ecole=482913&depuis=fiche',
+        '/contact/fiche/482913/?sujet=ecole&motif=completer&depuis=fiche',
       );
       // La description de la fiche (ce que Google et les aperçus de lien montrent) dit le lieu du plus fin au plus large.
       const description = await page.locator('meta[name="description"]').getAttribute('content');
@@ -441,7 +441,7 @@ test.describe('site public', () => {
     });
   });
 
-  test('le code de la fiche de liaison : refusé s’il n’a pas quatre chiffres, mène à Contact sinon, sans JavaScript', async ({
+  test('le code de la fiche de liaison : mène à Contact sans mettre le code dans l’adresse, même sans JavaScript', async ({
     browser,
     baseURL,
   }) => {
@@ -449,23 +449,15 @@ test.describe('site public', () => {
     const page = await contexte.newPage();
     await page.goto('/pour-les-ecoles/');
     // Replié : il s'ouvre d'un toucher.
-    const code = page.getByLabel('Le code à 4 chiffres écrit sur la fiche');
-    await expect(code).toBeHidden();
+    const lien = page.getByRole('link', { name: 'Transmettre mon code sur Contact' });
+    await expect(lien).toBeHidden();
     await page.getByText('J’ai un code de fiche de liaison').click();
-    await expect(code).toBeVisible();
-    const continuer = page.getByRole('button', { name: 'Continuer vers Contact' });
-    for (const faux of ['', '123', '12a4']) {
-      await code.fill(faux);
-      await continuer.click();
-      await expect(page).toHaveURL('/pour-les-ecoles/');
-    }
-    // Ni mot de passe, ni accès, ni confirmation : la page le dit, et le champ ne se fait pas passer pour tel.
-    await expect(code).not.toHaveAttribute('type', 'password');
+    await expect(lien).toBeVisible();
     await expect(page.locator('details.liaison')).toContainText('n’ouvre aucun accès');
-    await code.fill('4821');
-    await continuer.click();
+    await expect(page.locator('details.liaison input')).toHaveCount(0);
+    await lien.click();
     await expect(page).toHaveURL(
-      /\/contact\/\?sujet=ecole&motif=liaison&depuis=pour-les-ecoles&code=4821$/,
+      /\/contact\/liaison\/\?sujet=ecole&motif=liaison&depuis=pour-les-ecoles$/,
     );
     await expect(
       page.locator('[data-sans-script]').getByRole('link', { name: 'Écrire sur WhatsApp' }),

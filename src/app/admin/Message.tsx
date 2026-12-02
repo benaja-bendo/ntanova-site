@@ -247,7 +247,7 @@ export function Message({
           {titreDuMessage}
         </h2>
         <span className="text-sm text-muted-foreground">
-          {m.nature === 'retrait' && ecole ? `Fiche ${ecole} · ` : ''}
+          {(m.nature === 'retrait' || m.nature === 'contact') && ecole ? `Fiche ${ecole} · ` : ''}
           Reçu {quand(m.recuLe)}
           {origine && libelleOrigineMessage[origine]
             ? ` · arrivé par ${libelleOrigineMessage[origine]}`
@@ -287,7 +287,9 @@ export function Message({
           </BlocMessage>
           <div className="flex min-w-0 flex-col gap-3">
             <BlocReponse m={m} />
-            {m.nature !== 'contact' && <BlocFiche c={c} surRattacher={() => ouvrir('rattacher')} />}
+            {(m.nature !== 'contact' || m.fiche !== null) && (
+              <BlocFiche c={c} surRattacher={() => ouvrir('rattacher')} />
+            )}
             {m.decision !== null && m.etat !== 'indesirable' && <BlocDecision m={m} />}
             <BlocHistorique m={m} />
           </div>

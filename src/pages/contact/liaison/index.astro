@@ -1,0 +1,14 @@
+---
+// Page Contact dédiée à la transmission d'un code de fiche de liaison : le code se saisit sur place et n'entre jamais
+// dans la barre d'adresse. Toujours en noindex et hors plan du site.
+import { pointDesEnvois } from '../../../infra/index';
+import PageContact from '../../../ui/formulaires/PageContact.astro';
+---
+
+<PageContact envois={pointDesEnvois()} motifInitial="liaison" nonIndexee={true} />
+
+<script>
+  import { monter } from '../../../app/formulaires/formulaire';
+  import { obtenirPortDemandes } from '../../../infra/index';
+  monter(obtenirPortDemandes);
+</script>

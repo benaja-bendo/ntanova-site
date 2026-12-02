@@ -46,13 +46,13 @@ test.describe('la fiche d’une école', () => {
     await expect(action).toBeVisible();
     await expect(action).toHaveAttribute(
       'href',
-      '/contact/?sujet=ecole&motif=maj&ecole=158427&depuis=fiche',
+      '/contact/fiche/158427/?sujet=ecole&motif=maj&depuis=fiche',
     );
     await expect(
       page.getByRole('link', { name: 'Confirmer cette fiche', exact: true }),
     ).toHaveCount(0);
     await action.click();
-    await expect(page).toHaveURL(/\/contact\/\?sujet=ecole&motif=maj&ecole=158427&depuis=fiche$/);
+    await expect(page).toHaveURL(/\/contact\/fiche\/158427\/\?sujet=ecole&motif=maj&depuis=fiche$/);
     await expect(page.locator('[data-contexte]')).toContainText('[Groupe scolaire Exemple]');
     await expect(page.locator('[data-contexte]')).toContainText('158427');
     const wa = page.locator('[data-canaux] a[data-canal="wa"]');

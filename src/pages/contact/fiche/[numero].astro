@@ -1,0 +1,47 @@
+---
+// Contact prérempli pour une fiche publiée : l'école, son identifiant et les liens WhatsApp/e-mail sont écrits en HTML dès
+// la construction, donc utilisables même sans JavaScript. Jamais indexé, absent du plan et de llms.txt ; disparaît dès qu'une
+// fiche est retirée.
+import type { GetStaticPaths } from 'astro';
+import { obtenirSite, pointDesEnvois } from '../../../infra/index';
+import type { MotifContact } from '../../../modele/contact-contexte';
+import type { FicheConcernee } from '../../../modele/envoi-public';
+import { lienEcole, ligneDeLieu } from '../../../modele/geo-divisions';
+import PageContact from '../../../ui/formulaires/PageContact.astro';
+
+export const getStaticPaths = (async () => {
+  const { ecoles, arbre } = await obtenirSite();
+  return ecoles.map((e) => ({
+    params: { numero: e.numero },
+    props: {
+      fiche: {
+        numero: e.numero,
+        id: e.id,
+        nom: e.etiquette ? `${e.nom} (${e.etiquette})` : e.nom,
+        lieu: ligneDeLieu(e.quartier, arbre.parId.get(e.divisionId)?.noms ?? []),
+        lien: lienEcole(e),
+      } satisfies FicheConcernee,
+      motif: (e.etat === 'verifiee' ? 'maj' : 'completer') as MotifContact,
+    },
+  }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  fiche: FicheConcernee;
+  motif: MotifContact;
+}
+const { fiche, motif } = Astro.props as Props;
+---
+
+<PageContact
+  envois={pointDesEnvois()}
+  ficheInitiale={fiche}
+  motifInitial={motif}
+  nonIndexee={true}
+/>
+
+<script>
+  import { monter } from '../../../app/formulaires/formulaire';
+  import { obtenirPortDemandes } from '../../../infra/index';
+  monter(obtenirPortDemandes);
+</script>

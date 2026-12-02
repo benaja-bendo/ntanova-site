@@ -30,9 +30,17 @@ export function adresseDArrivee(a: Arrivee): string {
   if (a.vers !== 'contact' && a.vers !== 'annuaire') p.set('type', a.vers);
   if (a.vers === 'contact' && a.sujet) p.set('sujet', a.sujet);
   if (a.vers === 'contact' && a.motif) p.set('motif', a.motif);
-  if (a.ecole) p.set('ecole', a.ecole);
+  if (a.vers !== 'contact' && a.ecole) p.set('ecole', a.ecole);
   p.set('depuis', a.depuis);
-  return `${a.vers === 'contact' ? PAGE_CONTACT : PAGE_CONTRIBUER}?${p}`;
+  const chemin =
+    a.vers !== 'contact'
+      ? PAGE_CONTRIBUER
+      : a.ecole
+        ? `${PAGE_CONTACT}fiche/${a.ecole}/`
+        : a.motif === 'liaison'
+          ? `${PAGE_CONTACT}liaison/`
+          : PAGE_CONTACT;
+  return `${chemin}?${p}`;
 }
 
 /** Raccourci vers `/contact/` avec des codes fermés et, au besoin, le numéro public de la fiche. */
