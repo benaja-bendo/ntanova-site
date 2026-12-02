@@ -68,6 +68,7 @@ export function creerMandatsAdminFaux(
           mandatId: i.mandatId,
           fermeeLe: i.fermeeLe,
           motifFermeture: i.motif,
+          courrier: i.courrier ?? null,
         }));
     },
 
@@ -103,7 +104,7 @@ export function creerMandatsAdminFaux(
         }));
     },
 
-    async inviterUnePersonne(s) {
+    async inviterUnePersonne(s, origine) {
       await reseau();
       const erreurs = erreursInvitation(s, new Date().toISOString().slice(0, 10));
       const premiere = Object.values(erreurs)[0];
@@ -173,11 +174,42 @@ export function creerMandatsAdminFaux(
           mandatId: null,
           fermeeLe: null,
           motif: null,
+          // Le faux serveur n'envoie rien : le courrier reste « pris en charge » (un parcours peut écrire son issue).
+          courrier: {
+            etat: 'a_envoyer' as const,
+            demandeLe: new Date().toISOString(),
+            partiLe: null,
+            erreur: null,
+            essais: 0,
+            origine: origine ?? location.origin,
+          },
         };
         e.invitations.push(nouvelle);
         noter(e, 'invitation_creee', nouvelle);
       });
       return { invitationId: id, jeton, expireLe };
+    },
+
+    async relancerCourrier(invitationId, origine) {
+      await reseau();
+      ecrireEtatEcole((e) => {
+        const i = e.invitations.find((x) => x.id === invitationId);
+        if (!i) throw new ErreurIntrouvable('Invitation introuvable.');
+        if (i.statut !== 'en_attente')
+          throw new ErreurDecision('Cette invitation n’est plus en attente : rien à renvoyer.');
+        if (new Date(i.expireLe) <= new Date())
+          throw new ErreurDecision('Cette invitation a expiré : en créer une nouvelle.');
+        if (i.courrier?.etat === 'a_envoyer' || i.courrier?.etat === 'en_cours')
+          throw new ErreurDecision('Ce courrier attend déjà son envoi.');
+        i.courrier = {
+          etat: 'a_envoyer',
+          demandeLe: new Date().toISOString(),
+          partiLe: null,
+          erreur: null,
+          essais: 0,
+          origine: origine ?? i.courrier?.origine ?? location.origin,
+        };
+      });
     },
 
     async annulerInvitation(invitationId, motif) {

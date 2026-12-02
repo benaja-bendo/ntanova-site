@@ -6,7 +6,8 @@
  * - le compte connecté est toujours affiché, avec « Se déconnecter » (qui marche même hors ligne et ferme les autres
  *   onglets ouverts sur l'espace école) ;
  * - une invitation pas encore acceptée reste dans `sessionStorage` le temps de la connexion ou d'une actualisation, puis
- *   en est effacée dès l'acceptation, l'abandon ou la déconnexion ;
+ *   en est effacée dès l'acceptation, l'abandon ou la déconnexion ; un lien à jeton montre l'établissement, le site et le
+ *   rôle avant « Accepter » (retours d'essai, session 3), et les invitations reçues à l'adresse du compte se lisent ici aussi ;
  * - les accès sont relus EN LIGNE à l'ouverture, après F5, au retour sur l'écran et avant chaque geste ;
  * - rien ici ne touche la session ni les fiches de l'espace relais.
  */
@@ -19,17 +20,20 @@ import {
   lireJetonDuFragment,
   perimetreDuMandat,
   GESTES_ECOLE,
+  type ApercuInvitation,
+  type InvitationRecue,
   type MandatAccepte,
   type MandatEcole,
   type Permissions,
   type PortEspaceEcole,
-  type RefusInvitation,
 } from '../../modele/espace-ecole';
 import { ErreurReseau, type Utilisateur } from '../../modele/ports';
 import { dateLongue } from '../../modele/pointe-noire';
 import { obtenirEspaceEcole } from '../../infra/index';
 import { BoutonGoogle, useEnLigne } from '../commun/BoutonGoogle';
 import { MaPage } from './MaPage';
+import { InvitationsRecues, PerimetreInvitation, phraseRefus } from './InvitationsRecues';
+import type { RefusInvitation } from '../../modele/espace-ecole';
 import {
   CANAL_SESSION_ECOLE,
   ecrireEtatOnglet,
@@ -70,6 +74,8 @@ type Invitation =
   | { etat: 'invalide' }
   | { etat: 'a_accepter'; jeton: string }
   | { etat: 'a_reprendre'; jeton: string }
+  | { etat: 'lecture'; jeton: string }
+  | { etat: 'apercu'; jeton: string; apercu: ApercuInvitation }
   | { etat: 'en_cours'; jeton: string }
   | { etat: 'echec'; jeton: string; reseau: boolean }
   | { etat: 'acceptee'; mandat: MandatAccepte }
@@ -88,6 +94,7 @@ export default function App({ aide }: { aide: string }) {
   const tentativeInvitation = useRef(0);
   const enLigne = useEnLigne();
   const [mandats, setMandats] = useState<MandatEcole[] | null>(null);
+  const [recues, setRecues] = useState<InvitationRecue[]>([]);
   const [verification, setVerification] = useState<Verification | null>(null);
   const [avis, setAvis] = useState<string[]>([]);
   const [siteChoisi, setSiteChoisi] = useState<string | null>(null);
@@ -113,6 +120,7 @@ export default function App({ aide }: { aide: string }) {
       tentativeInvitation.current += 1;
       setCompte(null);
       setMandats(null);
+      setRecues([]);
       mandatsVus.current = null;
       setVerification(null);
       setAvis([]);
@@ -124,6 +132,8 @@ export default function App({ aide }: { aide: string }) {
         const jeton =
           i.etat === 'a_accepter' ||
           i.etat === 'a_reprendre' ||
+          i.etat === 'lecture' ||
+          i.etat === 'apercu' ||
           i.etat === 'en_cours' ||
           i.etat === 'echec' ||
           i.etat === 'refusee'
@@ -151,8 +161,9 @@ export default function App({ aide }: { aide: string }) {
       do {
         enCours.encore = false;
         try {
-          const lus = await p.mesMandats();
+          const [lus, invitationsLues] = await Promise.all([p.mesMandats(), p.mesInvitations()]);
           if (!toujoursLa()) return;
+          setRecues(invitationsLues);
           const avant = mandatsVus.current;
           if (avant) {
             const c = changementsDesMandats(avant, lus);
@@ -223,6 +234,44 @@ export default function App({ aide }: { aide: string }) {
     [port, accepterAvecPort],
   );
 
+  // Un lien à jeton, une fois connecté : la base dit ce qu'il ouvrirait (ou pourquoi il n'ouvre rien), sans rien accepter.
+  // Déjà accepté par ce compte, il se rejoue tel quel.
+  const examinerAvecPort = useCallback(
+    async (p: PortEspaceEcole, jeton: string) => {
+      const moi = p.compte();
+      if (!moi) return;
+      const tentative = ++tentativeInvitation.current;
+      const toujoursLa = () => p.compte() === moi && tentativeInvitation.current === tentative;
+      setInvitation({ etat: 'lecture', jeton });
+      try {
+        const apercu = await p.apercuInvitation(jeton);
+        if (!toujoursLa()) return;
+        if (apercu.dejaAcceptee) return void (await accepterAvecPort(p, jeton));
+        setInvitation({ etat: 'apercu', jeton, apercu });
+      } catch (e) {
+        if (!toujoursLa()) return;
+        if (e instanceof ErreurInvitation)
+          setInvitation({ etat: 'refusee', refus: e.refus, jeton });
+        else
+          setInvitation({
+            etat: 'echec',
+            jeton,
+            reseau: e instanceof ErreurReseau || !navigator.onLine,
+          });
+      }
+      await relireAvecPort(p);
+    },
+    [accepterAvecPort, relireAvecPort],
+  );
+
+  const examiner = useCallback(
+    async (jeton: string) => {
+      if (!port) return;
+      await examinerAvecPort(port, jeton);
+    },
+    [port, examinerAvecPort],
+  );
+
   // Initialisation : charge le port, restaure la session éventuelle de cet onglet, et reprend l'invitation en cours.
   useEffect(() => {
     let actif = true;
@@ -247,7 +296,7 @@ export default function App({ aide }: { aide: string }) {
           setInvitation({ etat: 'invalide' });
           void relireAvecPort(p);
         } else if (duFragment) {
-          void accepterAvecPort(p, duFragment);
+          void examinerAvecPort(p, duFragment);
         } else if (dejaEnAttente) {
           setInvitation({ etat: 'a_reprendre', jeton: dejaEnAttente });
           void relireAvecPort(p);
@@ -264,7 +313,7 @@ export default function App({ aide }: { aide: string }) {
     return () => {
       actif = false;
     };
-  }, [accepterAvecPort, relireAvecPort]);
+  }, [examinerAvecPort, relireAvecPort]);
 
   // Après la connexion : l'invitation en attente s'accepte, puis les accès se lisent.
   const surConnexion = useCallback(() => {
@@ -284,9 +333,9 @@ export default function App({ aide }: { aide: string }) {
       invitation.etat === 'refusee' ||
       invitation.etat === 'echec'
     )
-      void accepter(invitation.jeton);
+      void examiner(invitation.jeton);
     else void relire();
-  }, [port, invitation, accepter, relire]);
+  }, [port, invitation, examiner, relire]);
 
   const deconnecter = useCallback(
     async (garderInvitation = false) => {
@@ -333,12 +382,12 @@ export default function App({ aide }: { aide: string }) {
       tentativeInvitation.current += 1;
       if (j === 'invalide') return setInvitation({ etat: 'invalide' });
       ecrireInvitationOnglet(j);
-      if (port?.compte()) void accepter(j);
+      if (port?.compte()) void examiner(j);
       else setInvitation({ etat: 'a_accepter', jeton: j });
     };
     addEventListener('hashchange', nouveauLien);
     return () => removeEventListener('hashchange', nouveauLien);
-  }, [port, accepter]);
+  }, [port, examiner]);
 
   // Au retour sur l'écran (onglet revenu, bfcache, réseau revenu) : relire les accès en ligne.
   useEffect(() => {
@@ -505,9 +554,22 @@ export default function App({ aide }: { aide: string }) {
         invitation={invitation}
         compte={compte}
         aide={aide}
-        reessayer={(j) => void accepter(j)}
+        reessayer={(j) => void examiner(j)}
+        accepter={(j) => void accepter(j)}
+        bloque={!enLigne || verification?.etat !== 'ok'}
         changerDeCompte={() => deconnecter(true)}
         abandonner={abandonnerInvitation}
+      />
+      <InvitationsRecues
+        port={port}
+        invitations={recues.filter(
+          (r) => !(invitation.etat === 'apercu' && invitation.apercu.id === r.id),
+        )}
+        bloque={!enLigne || verification?.etat !== 'ok'}
+        surAcceptee={(mandat) => {
+          setInvitation({ etat: 'acceptee', mandat });
+          void relire();
+        }}
       />
       {aUnMandatActif && (
         <nav
@@ -671,21 +733,13 @@ function Reseau({
   );
 }
 
-const phraseRefus: Record<RefusInvitation, string> = {
-  inconnue:
-    'Ce lien d’invitation n’existe pas. Vérifiez qu’il a été ouvert en entier, ou demandez un nouveau lien à NTanova.',
-  close:
-    'Ce lien n’est plus valable : il a expiré ou il a été annulé. Demandez un nouveau lien à NTanova.',
-  autre_compte:
-    'Ce lien ne correspond pas à ce compte : il a déjà servi, ou il a été envoyé à une autre adresse. Connectez-vous avec l’adresse qui l’a reçu, ou demandez un nouveau lien à NTanova.',
-  suspendu: 'Cet accès existe déjà et NTanova l’a suspendu. Écrivez à NTanova pour en savoir plus.',
-};
-
 function ResultatInvitation({
   invitation,
   compte,
   aide,
   reessayer,
+  accepter,
+  bloque,
   changerDeCompte,
   abandonner,
 }: {
@@ -693,6 +747,8 @@ function ResultatInvitation({
   compte: Utilisateur;
   aide: string;
   reessayer: (jeton: string) => void;
+  accepter: (jeton: string) => void;
+  bloque: boolean;
   changerDeCompte: () => Promise<void>;
   abandonner: () => void;
 }) {
@@ -710,7 +766,7 @@ function ResultatInvitation({
               className={v2.boutonSecondairePetit}
               onClick={() => reessayer(invitation.jeton)}
             >
-              Reprendre et accepter l’invitation
+              Reprendre l’invitation
             </button>
             <button type="button" className={v2.lien} onClick={() => void changerDeCompte()}>
               Changer de compte
@@ -720,6 +776,44 @@ function ResultatInvitation({
             </button>
           </div>
         </div>
+      );
+    case 'lecture':
+      return (
+        <p className="text-muted-foreground" role="status">
+          Lecture de l’invitation…
+        </p>
+      );
+    case 'apercu':
+      return (
+        <section
+          className="flex flex-col gap-3 rounded-xl border-2 border-primary bg-card p-4"
+          aria-labelledby="invitation-apercu"
+        >
+          <h2 id="invitation-apercu" className="m-0 font-serif text-xl font-bold">
+            Votre invitation
+          </h2>
+          <p className="text-sm">
+            NTanova a vérifié votre désignation auprès de l’établissement. Vérifiez ce qui sera
+            ouvert pour <b className="[overflow-wrap:anywhere]">{compte.email}</b>, puis acceptez.
+          </p>
+          <PerimetreInvitation {...invitation.apercu} />
+          <button
+            type="button"
+            className={cn(v2.bouton, 'w-full')}
+            disabled={bloque}
+            onClick={() => accepter(invitation.jeton)}
+          >
+            Accepter
+          </button>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className={v2.lien} onClick={() => void changerDeCompte()}>
+              Ce n’est pas mon compte
+            </button>
+            <button type="button" className={v2.lien} onClick={abandonner}>
+              Ne pas accepter maintenant
+            </button>
+          </div>
+        </section>
       );
     case 'en_cours':
       return (

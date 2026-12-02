@@ -218,6 +218,85 @@ describe('l’acceptation d’une invitation', () => {
   });
 });
 
+describe('les invitations reçues (retours d’essai, session 3)', () => {
+  it('accepter par l’identifiant et regarder un lien gardent les mêmes refus que le lien', async () => {
+    const appels: [string, unknown][] = [];
+    const f = fabriqueFausse((nom, args) => {
+      appels.push([nom, args]);
+      return { data: null, error: { code: '42501', message: `nominative (${JETON})` } };
+    });
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    const parId = await port.accepterMonInvitation('i-1').catch((e: unknown) => e);
+    const apercu = await port.apercuInvitation(JETON).catch((e: unknown) => e);
+    for (const e of [parId, apercu]) {
+      expect(e).toBeInstanceOf(ErreurInvitation);
+      expect((e as ErreurInvitation).refus).toBe('autre_compte');
+      expect(String((e as Error).stack)).not.toContain(JETON);
+    }
+    expect(appels).toEqual([
+      ['accept_my_school_invitation', { p_invitation: 'i-1' }],
+      ['preview_school_invitation', { p_token: JETON }],
+    ]);
+  });
+
+  it('lit les invitations à l’adresse du compte, et ce qu’un lien ouvrirait', async () => {
+    const f = fabriqueFausse((nom) =>
+      nom === 'my_school_invitations'
+        ? {
+            data: [
+              {
+                invitation_id: 'i-1',
+                institution_id: 'e',
+                institution_name: 'Collège',
+                campus_id: null,
+                campus_name: null,
+                role: 'responsable',
+                created_at: '2026-12-02T10:00:00Z',
+                expires_at: '2026-12-09T10:00:00Z',
+              },
+            ],
+            error: null,
+          }
+        : {
+            data: [
+              {
+                invitation_id: 'i-2',
+                institution_name: 'Lycée',
+                campus_name: 'Centre',
+                role: 'tient_la_page',
+                expires_at: '2026-12-09T10:00:00Z',
+                accepted: false,
+              },
+            ],
+            error: null,
+          },
+    );
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    expect(await port.mesInvitations()).toEqual([
+      {
+        id: 'i-1',
+        etablissementId: 'e',
+        etablissement: 'Collège',
+        siteId: null,
+        site: null,
+        role: 'responsable',
+        creeeLe: '2026-12-02T10:00:00Z',
+        expireLe: '2026-12-09T10:00:00Z',
+      },
+    ]);
+    expect(await port.apercuInvitation(JETON)).toEqual({
+      id: 'i-2',
+      etablissement: 'Lycée',
+      site: 'Centre',
+      role: 'tient_la_page',
+      expireLe: '2026-12-09T10:00:00Z',
+      dejaAcceptee: false,
+    });
+  });
+});
+
 describe('la page de l’école (lot 2)', () => {
   const BASE = { shifts: ['matin'], source: 'ecole', declared_on: '2026-11-20' };
 

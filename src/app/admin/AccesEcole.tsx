@@ -4,8 +4,11 @@
  * invitation ; suspendre, rétablir ou retirer un accès. Les gestes passent par les fonctions de la base
  * (`invite_school_member`…), qui exigent l'administration en `aal2` quand le MFA est exigé : l'écran ne décide rien.
  *
- * Le lien d'invitation n'est montré qu'UNE fois, à la création : la base n'en garde que l'empreinte. Il se copie, sans
- * passer par une adresse de partage (`wa.me`) qui l'écrirait dans une requête.
+ * Retours d'essai du 02/12, session 3 : créer l'invitation met un courrier en file, que le service d'alerte envoie dans les
+ * cinq minutes. Le courrier ne porte aucun jeton : la personne se connecte sur « Mon compte » avec l'adresse invitée. L'écran
+ * distingue invitation créée, envoi pris en charge, courrier parti, échec et invitation acceptée ; un envoi se relance sans
+ * second mandat. Le lien à jeton reste un secours, montré UNE fois à la création (la base n'en garde que l'empreinte), à
+ * copier sans passer par une adresse de partage (`wa.me`) qui l'écrirait dans une requête.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -16,7 +19,12 @@ import {
   CANAUX_VERIFICATION,
   ROLES_ECOLE,
   erreursInvitation,
+  etapeDeLInvitation,
   libelleCanal,
+  libelleCodeCourrier,
+  libelleEtape,
+  peutRelancer,
+  type EtapeInvitation,
   libelleEvenement,
   libelleRoleEcole,
   lienInvitation,
@@ -31,6 +39,26 @@ import { jourDuCongo } from '../../modele/date-declaration';
 import { dateLongue } from '../../modele/pointe-noire';
 import type { PortAdministration } from '../../modele/ports';
 import { messageErreur } from './ChampPosition';
+
+/** Un envoi « pris en charge » depuis plus longtemps que deux passages du service se signale. */
+const ATTENTE_SUSPECTE_MS = 15 * 60_000;
+
+const pastilleEtape: Record<EtapeInvitation, string> = {
+  creee: v2.pastilleNeutre,
+  pris_en_charge: v2.pastilleNeutre,
+  parti: v2.pastilleSucces,
+  echec: v2.pastilleDanger,
+  acceptee: v2.pastilleSucces,
+  annulee: v2.pastilleNeutre,
+  expiree: v2.pastilleAttention,
+};
+
+const heure = (iso: string) =>
+  new Date(iso).toLocaleTimeString('fr-FR', {
+    timeZone: 'Africa/Brazzaville',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
 type Geste =
   | { quoi: 'annuler'; invitation: InvitationAdmin }
@@ -62,6 +90,8 @@ export function AccesEcole({
   const [mandats, setMandats] = useState<MandatAdmin[] | null>(null);
   const [invitations, setInvitations] = useState<InvitationAdmin[] | null>(null);
   const [historique, setHistorique] = useState<EvenementMandat[]>([]);
+  /** Le moment de la dernière lecture : l'âge d'un envoi se compte depuis lui, pas pendant le rendu. */
+  const [luLe, setLuLe] = useState(0);
   const [erreur, setErreur] = useState<string | null>(null);
   const [saisie, setSaisie] = useState<SaisieInvitation | null>(null);
   const [creee, setCreee] = useState<{ lien: string; email: string; expireLe: string } | null>(
@@ -78,6 +108,7 @@ export function AccesEcole({
     setMandats(m);
     setInvitations(i);
     setHistorique(h);
+    setLuLe(Date.now());
   }, [admin, etablissementId]);
 
   useEffect(() => {
@@ -92,6 +123,7 @@ export function AccesEcole({
         setMandats(m);
         setInvitations(i);
         setHistorique(h);
+        setLuLe(Date.now());
       })
       .catch((e: unknown) => vivant && setErreur(messageErreur(e)));
     return () => {
@@ -103,34 +135,61 @@ export function AccesEcole({
     id === null ? 'Tout l’établissement' : (sites.find((s) => s.id === id)?.nom ?? nom ?? 'Site');
   const ouverts = (mandats ?? []).filter((m) => m.statut !== 'retire');
   const enAttente = (invitations ?? []).filter((i) => i.statut === 'en_attente');
+  const closes = (invitations ?? []).filter((i) => i.statut !== 'en_attente');
+  const [relance, setRelance] = useState<string | null>(null);
+  const relancer = async (i: InvitationAdmin) => {
+    setErreur(null);
+    setRelance(i.id);
+    surOccupation(true);
+    try {
+      await admin.relancerCourrier(i.id, location.origin);
+      surChangement(`Le courrier pour ${i.email} part dans les 5 minutes.`);
+      await relire().catch(() => {});
+    } catch (e) {
+      setErreur(messageErreur(e));
+    } finally {
+      setRelance(null);
+      surOccupation(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-5">
       <p className={v2.mention}>
         Un accès s’ouvre par une invitation nominative, après avoir vérifié auprès de
-        l’établissement qui la direction désigne, sur quel site et pour quoi. La personne accepte
-        avec l’adresse invitée, sur ntanova.com/mon-ecole/. Un accès n’ouvre jamais les écritures de
-        la fiche : l’école proposera, NTanova relira.
+        l’établissement qui la direction désigne, sur quel site et pour quoi. NTanova envoie un
+        courrier à l’adresse invitée ; la personne l’accepte dans « Mon compte », connectée avec
+        cette adresse. Un accès n’ouvre jamais les écritures de la fiche : l’école proposera,
+        NTanova relira.
       </p>
       {erreur && <Bandeau ton="erreur">{erreur}</Bandeau>}
 
       {creee && (
         <div className={cn(v2.motifBlanc, 'border-primary')} role="status">
-          <p className="m-0 font-bold">Invitation créée pour {creee.email}.</p>
-          <p className="m-0 text-sm">
-            Ce lien ne s’affiche qu’une fois : copie-le maintenant et envoie-le à la personne. Il
-            vaut jusqu’au {dateLongue(creee.expireLe)}, pour cette adresse seulement.
+          <p className="m-0 font-bold [overflow-wrap:anywhere]">
+            Invitation créée pour {creee.email}.
           </p>
-          <input
-            className={cn(v2.champ, 'font-mono text-xs')}
-            readOnly
-            value={creee.lien}
-            aria-label="Lien d’invitation"
-            onFocus={(ev) => ev.currentTarget.select()}
-          />
-          <div className={v2.actions}>
+          <p className="m-0 text-sm">
+            Le courrier part dans les 5 minutes : il dit l’établissement, le site, le rôle, la date
+            limite ({dateLongue(creee.expireLe)}) et où se connecter, sans lien secret. Son état
+            s’affiche ci-dessous.
+          </p>
+          <details className={v2.plie}>
+            <summary>Lien de secours (si le courrier n’arrive pas)</summary>
+            <p className="m-0 text-sm">
+              Il ne s’affiche qu’une fois et ne vaut que pour cette adresse. À n’envoyer qu’à la
+              personne.
+            </p>
+            <input
+              className={cn(v2.champ, 'font-mono text-xs')}
+              readOnly
+              value={creee.lien}
+              aria-label="Lien d’invitation"
+              onFocus={(ev) => ev.currentTarget.select()}
+            />
             <Bouton
-              className={v2.petit}
+              variante="secondaire"
+              className={cn(v2.petit, 'w-fit')}
               onClick={() =>
                 void navigator.clipboard
                   ?.writeText(creee.lien)
@@ -142,10 +201,14 @@ export function AccesEcole({
             >
               Copier le lien
             </Bouton>
-            <Bouton variante="secondaire" className={v2.petit} onClick={() => setCreee(null)}>
-              C’est envoyé
-            </Bouton>
-          </div>
+          </details>
+          <Bouton
+            variante="secondaire"
+            className={cn(v2.petit, 'w-fit')}
+            onClick={() => setCreee(null)}
+          >
+            Fermer
+          </Bouton>
         </div>
       )}
 
@@ -231,16 +294,50 @@ export function AccesEcole({
                   Vaut jusqu’au {dateLongue(i.expireLe)}
                 </p>
               )}
-              <Bouton
-                variante="secondaire"
-                className={cn(v2.petit, 'w-fit')}
-                onClick={() => setGeste({ quoi: 'annuler', invitation: i })}
-              >
-                Annuler l’invitation
-              </Bouton>
+              {!i.echue && <EtatCourrier invitation={i} luLe={luLe} />}
+              <div className={v2.actions}>
+                {peutRelancer(i) && (
+                  <Bouton
+                    className={v2.petit}
+                    enCours={relance === i.id}
+                    texteEnCours="Envoi…"
+                    disabled={relance !== null}
+                    onClick={() => void relancer(i)}
+                  >
+                    {etapeDeLInvitation(i) === 'creee'
+                      ? 'Envoyer par courrier'
+                      : 'Renvoyer le courrier'}
+                  </Bouton>
+                )}
+                <Bouton
+                  variante="secondaire"
+                  className={v2.petit}
+                  onClick={() => setGeste({ quoi: 'annuler', invitation: i })}
+                >
+                  Annuler l’invitation
+                </Bouton>
+              </div>
             </li>
           ))}
         </ul>
+        {closes.length > 0 && (
+          <details className={v2.plie}>
+            <summary>Invitations closes ({closes.length})</summary>
+            <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm">
+              {closes.map((i) => (
+                <li key={i.id} className="flex flex-wrap items-center gap-2">
+                  <span className="[overflow-wrap:anywhere]">{i.email}</span>
+                  <span className={pastilleEtape[etapeDeLInvitation(i)]}>
+                    {libelleEtape[etapeDeLInvitation(i)]}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {dateLongue(i.accepteeLe ?? i.fermeeLe ?? i.creeeLe)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         {saisie ? (
           <FormulaireInvitation
             saisie={saisie}
@@ -250,14 +347,14 @@ export function AccesEcole({
             envoyer={async (s): Promise<InvitationCreee> => {
               surOccupation(true);
               try {
-                const r = await admin.inviterUnePersonne(s);
+                const r = await admin.inviterUnePersonne(s, location.origin);
                 setCreee({
                   lien: lienInvitation(location.origin, r.jeton),
                   email: s.email.trim().toLowerCase(),
                   expireLe: r.expireLe,
                 });
                 setSaisie(null);
-                surChangement('L’invitation est créée.');
+                surChangement('L’invitation est créée ; le courrier part dans les 5 minutes.');
                 await relire().catch(() => {});
                 return r;
               } finally {
@@ -326,6 +423,30 @@ export function AccesEcole({
         </details>
       )}
     </div>
+  );
+}
+
+/** Où en est le courrier d'une invitation en attente : une pastille, et une phrase quand il faut agir. */
+function EtatCourrier({ invitation: i, luLe }: { invitation: InvitationAdmin; luLe: number }) {
+  const etape = etapeDeLInvitation(i);
+  const c = i.courrier;
+  let detail: string | null = null;
+  if (etape === 'creee') detail = 'Créée avant l’envoi par courrier : aucun courrier n’est parti.';
+  else if (etape === 'pris_en_charge' && c) {
+    const depuis = luLe - new Date(c.demandeLe).getTime();
+    detail =
+      depuis > ATTENTE_SUSPECTE_MS
+        ? `En attente depuis ${heure(c.demandeLe)} : le service de courrier ne passe peut-être pas.`
+        : `Demandé à ${heure(c.demandeLe)}, part dans les 5 minutes${c.essais > 0 ? ` (essai ${c.essais + 1})` : ''}.`;
+  } else if (etape === 'parti' && c?.partiLe)
+    detail = `Accepté par le serveur de courrier le ${dateLongue(c.partiLe)} à ${heure(c.partiLe)}.`;
+  else if (etape === 'echec' && c)
+    detail = `Échec${c.erreur ? ` : ${libelleCodeCourrier[c.erreur]}` : ''}.`;
+  return (
+    <p className="m-0 flex flex-wrap items-center gap-2 text-sm" data-etape={etape}>
+      <span className={pastilleEtape[etape]}>{libelleEtape[etape]}</span>
+      {detail && <span>{detail}</span>}
+    </p>
   );
 }
 

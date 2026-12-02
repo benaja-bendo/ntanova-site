@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   changementsDesMandats,
   erreursInvitation,
+  etapeDeLInvitation,
   lienInvitation,
+  peutRelancer,
   lireJetonDuFragment,
   momentDeVerification,
   refusSelonCode,
@@ -140,6 +142,49 @@ describe('l’invitation saisie par l’administration', () => {
     // Vérifiée ce matin : midi n'est pas encore passé, on garde maintenant (la base refuse le futur).
     expect(momentDeVerification('2026-12-01', new Date('2026-12-01T08:00:00Z'))).toBe(
       '2026-12-01T08:00:00.000Z',
+    );
+  });
+});
+
+describe('l’état d’une invitation pour l’administration (retours d’essai, session 3)', () => {
+  const courrier = (etat: 'a_envoyer' | 'en_cours' | 'envoyee' | 'echec' | 'sans_objet') => ({
+    etat,
+    demandeLe: '2026-12-02T10:00:00Z',
+    partiLe: etat === 'envoyee' ? '2026-12-02T10:05:00Z' : null,
+    erreur: etat === 'echec' ? ('refus_definitif' as const) : null,
+    essais: 1,
+    origine: 'https://essai.ntanova.com',
+  });
+  const attente = { statut: 'en_attente' as const, echue: false };
+
+  it('distingue créée, envoi pris en charge, parti, échec et acceptée ; l’état de l’invitation passe d’abord', () => {
+    expect(etapeDeLInvitation({ ...attente, courrier: null })).toBe('creee');
+    expect(etapeDeLInvitation({ ...attente, courrier: courrier('a_envoyer') })).toBe(
+      'pris_en_charge',
+    );
+    expect(etapeDeLInvitation({ ...attente, courrier: courrier('en_cours') })).toBe(
+      'pris_en_charge',
+    );
+    expect(etapeDeLInvitation({ ...attente, courrier: courrier('envoyee') })).toBe('parti');
+    expect(etapeDeLInvitation({ ...attente, courrier: courrier('echec') })).toBe('echec');
+    expect(
+      etapeDeLInvitation({ statut: 'acceptee', echue: false, courrier: courrier('sans_objet') }),
+    ).toBe('acceptee');
+    expect(
+      etapeDeLInvitation({ statut: 'en_attente', echue: true, courrier: courrier('echec') }),
+    ).toBe('expiree');
+  });
+
+  it('se relance seulement en attente, et quand rien n’est en route', () => {
+    expect(peutRelancer({ ...attente, courrier: courrier('echec') })).toBe(true);
+    expect(peutRelancer({ ...attente, courrier: courrier('envoyee') })).toBe(true);
+    expect(peutRelancer({ ...attente, courrier: null })).toBe(true);
+    expect(peutRelancer({ ...attente, courrier: courrier('a_envoyer') })).toBe(false);
+    expect(peutRelancer({ statut: 'acceptee', echue: false, courrier: courrier('echec') })).toBe(
+      false,
+    );
+    expect(peutRelancer({ statut: 'en_attente', echue: true, courrier: courrier('echec') })).toBe(
+      false,
     );
   });
 });

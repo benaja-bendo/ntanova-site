@@ -158,6 +158,30 @@ export function changementsDesMandats(
   };
 }
 
+/** Une invitation en attente à l'adresse confirmée du compte connecté (`my_school_invitations`), aux noms d'aujourd'hui. */
+export interface InvitationRecue {
+  id: string;
+  etablissementId: string;
+  etablissement: string;
+  /** Nul : portée établissement (tous ses sites). */
+  siteId: string | null;
+  site: string | null;
+  role: RoleEcole;
+  creeeLe: string;
+  expireLe: string;
+}
+
+/** Ce qu'un lien à jeton montre avant « Accepter » (`preview_school_invitation`). */
+export interface ApercuInvitation {
+  id: string;
+  etablissement: string;
+  site: string | null;
+  role: RoleEcole;
+  expireLe: string;
+  /** Déjà acceptée par ce compte : il n'y a plus rien à accepter. */
+  dejaAcceptee: boolean;
+}
+
 /** Un statut relais lu sur le compte connecté (`public.relais.statut`), ou `null` pour un profil neutre. */
 export type StatutRelaisCompte = 'en_attente' | 'actif' | 'suspendu';
 
@@ -192,6 +216,12 @@ export interface PortEspaceEcole extends PortVitrineEcole {
   monCompte(): Promise<ResumeCompte>;
   /** `POST /ecole/invitations/accepter` : consomme l'invitation et ouvre le mandat. Lève `ErreurInvitation`. */
   accepterInvitation(jeton: string): Promise<MandatAccepte>;
+  /** `GET /ecole/invitations` : les invitations en attente à l'adresse confirmée du compte connecté. */
+  mesInvitations(): Promise<InvitationRecue[]>;
+  /** `GET /ecole/invitations/apercu` (jeton dans le corps) : ce que l'invitation ouvrirait. Lève `ErreurInvitation`. */
+  apercuInvitation(jeton: string): Promise<ApercuInvitation>;
+  /** `POST /ecole/invitations/{id}/accepter` : les mêmes refus que le lien. Lève `ErreurInvitation`. */
+  accepterMonInvitation(invitationId: string): Promise<MandatAccepte>;
   /** `GET /ecole/mandats` */
   mesMandats(): Promise<MandatEcole[]>;
   /** `GET /ecole/sites/{site}/permissions` : relu à chaque appel. */
@@ -200,7 +230,29 @@ export interface PortEspaceEcole extends PortVitrineEcole {
 
 // --- L'administration ----------------------------------------------------------------------------------------------------
 
+/** L'état du courrier d'une invitation (`prive.school_invitation_mails`). */
+export type EtatCourrier = 'a_envoyer' | 'en_cours' | 'envoyee' | 'echec' | 'sans_objet';
+/** Les codes du service, jamais le texte du serveur de courrier. */
+export type CodeCourrier =
+  | 'connexion'
+  | 'authentification'
+  | 'refus_temporaire'
+  | 'refus_definitif'
+  | 'delai'
+  | 'configuration';
+
+export interface CourrierInvitationAdmin {
+  etat: EtatCourrier;
+  demandeLe: string;
+  partiLe: string | null;
+  erreur: CodeCourrier | null;
+  essais: number;
+  origine: string;
+}
+
 export interface InvitationAdmin {
+  /** Nul : invitation d'avant la file des courriers ; aucun courrier n'est parti. */
+  courrier?: CourrierInvitationAdmin | null;
   id: string;
   email: string;
   siteId: string | null;
@@ -219,6 +271,54 @@ export interface InvitationAdmin {
   fermeeLe: string | null;
   motifFermeture: string | null;
 }
+
+/** Les quatre états que l'administration distingue, plus les fins d'une invitation. */
+export type EtapeInvitation =
+  'creee' | 'pris_en_charge' | 'parti' | 'echec' | 'acceptee' | 'annulee' | 'expiree';
+
+export const libelleEtape: Record<EtapeInvitation, string> = {
+  creee: 'Invitation créée, aucun courrier',
+  pris_en_charge: 'Envoi pris en charge',
+  parti: 'Courrier parti',
+  echec: 'Envoi échoué',
+  acceptee: 'Invitation acceptée',
+  annulee: 'Invitation annulée',
+  expiree: 'Invitation expirée',
+};
+
+/** Pourquoi un envoi a échoué, en mots : l'adresse, ou le service (à revoir côté NTanova). */
+export const libelleCodeCourrier: Record<CodeCourrier, string> = {
+  refus_definitif: 'le serveur de courrier refuse cette adresse : la vérifier avec l’établissement',
+  refus_temporaire: 'le serveur de courrier a demandé de réessayer plus tard',
+  connexion: 'le serveur de courrier ne répondait pas',
+  delai: 'le serveur de courrier a mis trop de temps',
+  authentification: 'la boîte d’envoi de NTanova a refusé ses identifiants',
+  configuration: 'le service de courrier est mal réglé',
+};
+
+/** L'étape d'une invitation, telle que l'administration la lit : son état d'abord, puis celui de son courrier. */
+export function etapeDeLInvitation(
+  i: Pick<InvitationAdmin, 'statut' | 'echue' | 'courrier'>,
+): EtapeInvitation {
+  if (i.statut === 'acceptee') return 'acceptee';
+  if (i.statut === 'annulee') return 'annulee';
+  if (i.statut === 'expiree' || i.echue) return 'expiree';
+  switch (i.courrier?.etat) {
+    case 'a_envoyer':
+    case 'en_cours':
+      return 'pris_en_charge';
+    case 'envoyee':
+      return 'parti';
+    case 'echec':
+      return 'echec';
+    default:
+      return 'creee';
+  }
+}
+
+/** Une invitation en attente dont le courrier n'est pas en route : l'administration peut (r)envoyer. */
+export const peutRelancer = (i: Pick<InvitationAdmin, 'statut' | 'echue' | 'courrier'>): boolean =>
+  ['creee', 'parti', 'echec'].includes(etapeDeLInvitation(i));
 
 export interface MandatAdmin {
   id: string;
@@ -341,8 +441,10 @@ export interface PortMandatsAdmin {
   mandatsDeLEtablissement(etablissementId: string): Promise<MandatAdmin[]>;
   /** `GET /admin/etablissements/{id}/mandats/historique` */
   historiqueDesMandats(etablissementId: string): Promise<EvenementMandat[]>;
-  /** `POST /admin/invitations` */
-  inviterUnePersonne(saisie: SaisieInvitation): Promise<InvitationCreee>;
+  /** `POST /admin/invitations` : `origine` est celle que le courrier citera (essai ou production), contrôlée par la base. */
+  inviterUnePersonne(saisie: SaisieInvitation, origine?: string): Promise<InvitationCreee>;
+  /** `POST /admin/invitations/{id}/courrier` : renvoie le courrier, sans toucher à l'invitation ni au mandat. */
+  relancerCourrier(invitationId: string, origine?: string): Promise<void>;
   /** `POST /admin/invitations/{id}/annuler` */
   annulerInvitation(invitationId: string, motif: string): Promise<void>;
   /** `POST /admin/mandats/{id}/{geste}` : vaut dès l'appel suivant du compte, session ouverte comprise. */

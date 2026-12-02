@@ -14,6 +14,7 @@
  * réponse se perd (l'écran voit une coupure, puis rejoue).
  */
 import {
+  type CourrierInvitationAdmin,
   ErreurInvitation,
   type EvenementMandat,
   type MandatEcole,
@@ -63,6 +64,8 @@ export interface InvitationFausse {
   mandatId: string | null;
   fermeeLe: string | null;
   motif: string | null;
+  /** Le courrier (retours d'essai, 02/12) : absent pour les exemples d'avant la file. */
+  courrier?: CourrierInvitationAdmin | null;
 }
 
 export interface MandatFaux {
@@ -441,60 +444,62 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
     async accepterInvitation(jeton) {
       const moi = await authentifie();
       if (!/^[0-9a-f]{64}$/.test(jeton)) throw new ErreurInvitation('inconnue');
-      let resultat: MandatFaux | null = null;
-      let refus: ErreurInvitation | null = null;
-      ecrireEtatEcole((e) => {
-        const i = e.invitations.find((x) => x.jeton === jeton);
-        if (!i) return void (refus = new ErreurInvitation('inconnue'));
-        if (i.statut === 'acceptee') {
-          const m = e.mandats.find((x) => x.id === i.mandatId);
-          if (i.accepteePar === moi.id && m?.statut === 'actif') return void (resultat = m);
-          return void (refus = new ErreurInvitation('autre_compte'));
-        }
-        if (i.statut !== 'en_attente' || new Date(i.expireLe) <= new Date())
-          return void (refus = new ErreurInvitation('close'));
-        const site = i.siteId ? e.sites.find((s) => s.id === i.siteId) : null;
-        if (site && !site.actif) return void (refus = new ErreurInvitation('close'));
-        if (moi.email?.toLowerCase() !== i.email)
-          return void (refus = new ErreurInvitation('autre_compte'));
-        let m = e.mandats.find(
-          (x) =>
-            x.compteId === moi.id &&
-            x.etablissementId === i.etablissementId &&
-            x.siteId === i.siteId &&
-            x.role === i.role &&
-            x.statut !== 'retire',
-        );
-        if (m?.statut === 'suspendu') return void (refus = new ErreurInvitation('suspendu'));
-        if (!m) {
-          m = {
-            id: `m-${e.mandats.length + 1}`,
-            compteId: moi.id,
-            email: i.email,
-            etablissementId: i.etablissementId,
-            etablissement: i.etablissement,
-            siteId: i.siteId,
-            site: i.site,
-            role: i.role,
-            statut: 'actif',
-            accordeLe: new Date().toISOString(),
-          };
-          e.mandats.push(m);
-          noter(e, 'mandat_ouvert', m);
-        }
-        Object.assign(i, {
-          statut: 'acceptee',
-          accepteePar: moi.id,
-          accepteeLe: new Date().toISOString(),
-          mandatId: m.id,
-        });
-        noter(e, 'invitation_acceptee', i);
-        resultat = m;
-      });
-      if (refus) throw refus;
-      const m = resultat as MandatFaux | null;
-      if (!m) throw new Error('Réponse vide');
-      return { mandatId: m.id, etablissementId: m.etablissementId, siteId: m.siteId, role: m.role };
+      return accepterFaux(moi, (i) => i.jeton === jeton);
+    },
+
+    async mesInvitations() {
+      const moi = await authentifie();
+      const email = moi.email?.toLowerCase() ?? '';
+      const e = lireEtatEcole();
+      return e.invitations
+        .filter(
+          (i) =>
+            email &&
+            i.email === email &&
+            i.statut === 'en_attente' &&
+            new Date(i.expireLe) > new Date() &&
+            (i.siteId === null || e.sites.find((s) => s.id === i.siteId)?.actif === true),
+        )
+        .map((i) => ({
+          id: i.id,
+          etablissementId: i.etablissementId,
+          etablissement: i.etablissement,
+          siteId: i.siteId,
+          site: i.site,
+          role: i.role,
+          creeeLe: i.creeeLe,
+          expireLe: i.expireLe,
+        }));
+    },
+
+    async apercuInvitation(jeton) {
+      const moi = await authentifie();
+      if (!/^[0-9a-f]{64}$/.test(jeton)) throw new ErreurInvitation('inconnue');
+      const e = lireEtatEcole();
+      const i = e.invitations.find((x) => x.jeton === jeton);
+      if (!i) throw new ErreurInvitation('inconnue');
+      const deja = i.statut === 'acceptee' && i.accepteePar === moi.id;
+      if (!deja) {
+        const refus = refusFaux(e, i, moi);
+        if (refus) throw refus;
+      }
+      return {
+        id: i.id,
+        etablissement: i.etablissement,
+        site: i.site,
+        role: i.role,
+        expireLe: i.expireLe,
+        dejaAcceptee: deja,
+      };
+    },
+
+    async accepterMonInvitation(invitationId) {
+      const moi = await authentifie();
+      const email = moi.email?.toLowerCase() ?? '';
+      return accepterFaux(
+        moi,
+        (i) => i.id === invitationId && (i.email === email || i.accepteePar === moi.id),
+      );
     },
 
     async mesMandats() {
@@ -722,4 +727,72 @@ function mandatActif(e: EtatEcoleFaux, compteId: string, siteId: string): boolea
         (m.siteId === null || m.siteId === site.id),
     ),
   );
+}
+
+/** Les refus d'une invitation pour ce compte, dans l'ordre de la base : son état, puis l'adresse. */
+function refusFaux(
+  e: EtatEcoleFaux,
+  i: InvitationFausse,
+  moi: Utilisateur,
+): ErreurInvitation | null {
+  if (i.statut === 'acceptee') return new ErreurInvitation('autre_compte');
+  if (i.statut !== 'en_attente' || new Date(i.expireLe) <= new Date())
+    return new ErreurInvitation('close');
+  const site = i.siteId ? e.sites.find((s) => s.id === i.siteId) : null;
+  if (site && !site.actif) return new ErreurInvitation('close');
+  if (moi.email?.toLowerCase() !== i.email) return new ErreurInvitation('autre_compte');
+  return null;
+}
+
+/** Le corps commun de l'acceptation (par le lien ou par l'identifiant), au faux serveur. */
+function accepterFaux(moi: Utilisateur, trouver: (i: InvitationFausse) => boolean) {
+  let resultat: MandatFaux | null = null;
+  let refus: ErreurInvitation | null = null;
+  ecrireEtatEcole((e) => {
+    const i = e.invitations.find(trouver);
+    if (!i) return void (refus = new ErreurInvitation('inconnue'));
+    if (i.statut === 'acceptee' && i.accepteePar === moi.id) {
+      const m = e.mandats.find((x) => x.id === i.mandatId);
+      if (m?.statut === 'actif') return void (resultat = m);
+    }
+    const r = refusFaux(e, i, moi);
+    if (r) return void (refus = r);
+    let m = e.mandats.find(
+      (x) =>
+        x.compteId === moi.id &&
+        x.etablissementId === i.etablissementId &&
+        x.siteId === i.siteId &&
+        x.role === i.role &&
+        x.statut !== 'retire',
+    );
+    if (m?.statut === 'suspendu') return void (refus = new ErreurInvitation('suspendu'));
+    if (!m) {
+      m = {
+        id: `m-${e.mandats.length + 1}`,
+        compteId: moi.id,
+        email: i.email,
+        etablissementId: i.etablissementId,
+        etablissement: i.etablissement,
+        siteId: i.siteId,
+        site: i.site,
+        role: i.role,
+        statut: 'actif',
+        accordeLe: new Date().toISOString(),
+      };
+      e.mandats.push(m);
+      noter(e, 'mandat_ouvert', m);
+    }
+    Object.assign(i, {
+      statut: 'acceptee',
+      accepteePar: moi.id,
+      accepteeLe: new Date().toISOString(),
+      mandatId: m.id,
+    });
+    noter(e, 'invitation_acceptee', i);
+    resultat = m;
+  });
+  if (refus) throw refus;
+  const m = resultat as MandatFaux | null;
+  if (!m) throw new Error('Réponse vide');
+  return { mandatId: m.id, etablissementId: m.etablissementId, siteId: m.siteId, role: m.role };
 }

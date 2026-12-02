@@ -6,13 +6,17 @@
  *   une personne mandatée passe de « Mon compte » à « Mon école » (et au site choisi) sans se reconnecter ;
  * - affiche l'adresse connectée, les accès réels (écoles, relais, administration avec sa double vérification) et
  *   « Se déconnecter » (qui marche même hors ligne et ferme les autres onglets ouverts) ;
- * - l'annuaire reste librement consultable sans compte ; rien ici ne touche les brouillons du relais.
+ * - l'annuaire reste librement consultable sans compte ; rien ici ne touche les brouillons du relais ;
+ * - « Invitations reçues » (retours d'essai, session 3) : les invitations à l'adresse confirmée du compte, relues à
+ *   l'ouverture, après F5 et au retour sur l'écran ; le courrier d'invitation mène ici, sans jeton.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   changementsDesMandats,
   libelleRoleEcole,
   perimetreDuMandat,
+  libelleRoleEcole as libelleRole,
+  type InvitationRecue,
   type MandatEcole,
   type PortEspaceEcole,
   type ResumeCompte,
@@ -22,6 +26,7 @@ import type { SiteProposable } from '../../modele/vitrine-ecole';
 import { ErreurReseau, type Utilisateur } from '../../modele/ports';
 import { obtenirEspaceEcole } from '../../infra/index';
 import { BoutonGoogle, useEnLigne } from '../commun/BoutonGoogle';
+import { InvitationsRecues } from './InvitationsRecues';
 import {
   CANAL_SESSION_ECOLE,
   ecrireEtatOnglet,
@@ -61,9 +66,11 @@ export default function Compte({ aide }: { aide: string }) {
   const [resume, setResume] = useState<ResumeCompte | null>(null);
   const [mandats, setMandats] = useState<MandatEcole[] | null>(null);
   const [sites, setSites] = useState<SiteProposable[] | null>(null);
+  const [invitations, setInvitations] = useState<InvitationRecue[]>([]);
   const [verification, setVerification] = useState<Verification | null>(null);
   const [avis, setAvis] = useState<string[]>([]);
   const [invitationEnAttente, setInvitationEnAttente] = useState<boolean>(false);
+  const [acceptee, setAcceptee] = useState<string | null>(null);
   const enLigne = useEnLigne();
   const mandatsVus = useRef<MandatEcole[] | null>(null);
   const canal = useRef<BroadcastChannel | null>(null);
@@ -77,10 +84,12 @@ export default function Compte({ aide }: { aide: string }) {
       setResume(null);
       setMandats(null);
       setSites(null);
+      setInvitations([]);
       mandatsVus.current = null;
       setVerification(null);
       setAvis([]);
       setInvitationEnAttente(false);
+      setAcceptee(null);
       setFin(raison);
     },
     [port],
@@ -101,10 +110,11 @@ export default function Compte({ aide }: { aide: string }) {
       do {
         enCours.encore = false;
         try {
-          const [info, lus, sitesLus] = await Promise.all([
+          const [info, lus, sitesLus, recues] = await Promise.all([
             p.monCompte(),
             p.mesMandats(),
             p.sitesProposables(),
+            p.mesInvitations(),
           ]);
           if (!toujoursLa()) return;
           const avant = mandatsVus.current;
@@ -123,6 +133,7 @@ export default function Compte({ aide }: { aide: string }) {
           setResume(info);
           setMandats(lus);
           setSites(sitesLus);
+          setInvitations(recues);
           setVerification({ etat: 'ok', le: new Date() });
         } catch (e) {
           if (!toujoursLa()) return;
@@ -246,6 +257,10 @@ export default function Compte({ aide }: { aide: string }) {
             L’annuaire reste librement consultable sans compte. Un compte vous permet de retrouver
             vos accès NTanova (espace école, relais) sur cet appareil.
           </p>
+          <p className="text-sm">
+            <b>Vous avez reçu une invitation de NTanova par courrier ?</b> Connectez-vous, ou créez
+            votre compte, avec l’adresse qui l’a reçue : l’invitation s’affichera ici.
+          </p>
         </div>
 
         {fin && (
@@ -364,6 +379,25 @@ export default function Compte({ aide }: { aide: string }) {
         </div>
       )}
 
+      {acceptee && (
+        <p className={v2.bandeSucces} role="status">
+          Invitation acceptée : votre accès à {acceptee} est ouvert.
+        </p>
+      )}
+
+      <InvitationsRecues
+        port={port}
+        invitations={invitations}
+        bloque={bloque}
+        surAcceptee={(m, i) => {
+          setAcceptee(
+            `${i.site ? `${i.etablissement} · ${i.site}` : i.etablissement} (${libelleRole[m.role]})`,
+          );
+          setInvitations((x) => x.filter((y) => y.id !== i.id));
+          void relire();
+        }}
+      />
+
       <section
         className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
         aria-labelledby="compte-identite"
@@ -411,6 +445,16 @@ export default function Compte({ aide }: { aide: string }) {
               Aucun accès d’école n’est ouvert sur ce compte. Un accès s’ouvre sur invitation de
               NTanova, après vérification auprès de la direction de l’établissement.
             </p>
+            {invitations.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                Une invitation reçue par courrier s’affiche ici quand vous êtes connecté avec
+                l’adresse qui l’a reçue. Vous êtes connecté avec{' '}
+                <b className="[overflow-wrap:anywhere]">
+                  {compte.email ?? 'un compte sans adresse'}
+                </b>
+                .
+              </p>
+            )}
             <div className="flex flex-wrap gap-4">
               <a className={v2.lien} href={aide}>
                 Demander un accès école

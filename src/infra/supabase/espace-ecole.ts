@@ -22,6 +22,8 @@ import {
   ErreurInvitation,
   GESTES_ECOLE,
   refusSelonCode,
+  type ApercuInvitation,
+  type InvitationRecue,
   type MandatAccepte,
   type MandatEcole,
   type Permissions,
@@ -115,6 +117,22 @@ function clientDOnglet(stockage: SupportedStorage): SupabaseClient {
       detectSessionInUrl: false,
     },
   });
+}
+
+function lireMandatAccepte(data: unknown): MandatAccepte {
+  const ligne = (Array.isArray(data) ? data[0] : data) as {
+    membership_id: string;
+    institution_id: string;
+    campus_id: string | null;
+    role: RoleEcole;
+  } | null;
+  if (!ligne) throw new Error('Réponse vide');
+  return {
+    mandatId: ligne.membership_id,
+    etablissementId: ligne.institution_id,
+    siteId: ligne.campus_id,
+    role: ligne.role,
+  };
 }
 
 /** `fabrique` et `stockage` : injectables par les tests unitaires. */
@@ -293,25 +311,69 @@ export function creerEspaceEcole(
         c.rpc('accept_school_invitation', { p_token: jeton }),
         DELAI,
       );
-      if (error) {
-        const refus = refusSelonCode(error.code);
-        // Ni le jeton ni le message de la base dans l'erreur levée : le code suffit à l'écran.
-        if (refus) throw new ErreurInvitation(refus);
-        verifier(error, c);
-      }
-      const ligne = (Array.isArray(data) ? data[0] : data) as {
-        membership_id: string;
+      invitationRefusee(error, c);
+      return lireMandatAccepte(data);
+    },
+
+    async mesInvitations(): Promise<InvitationRecue[]> {
+      const c = sb();
+      const reponse = await avecDelai(c.rpc('my_school_invitations'), DELAI);
+      verifier(reponse.error, c);
+      return lireListe<{
+        invitation_id: string;
         institution_id: string;
+        institution_name: string;
         campus_id: string | null;
+        campus_name: string | null;
         role: RoleEcole;
+        created_at: string;
+        expires_at: string;
+      }>(reponse).map((l) => ({
+        id: l.invitation_id,
+        etablissementId: l.institution_id,
+        etablissement: l.institution_name,
+        siteId: l.campus_id,
+        site: l.campus_name,
+        role: l.role,
+        creeeLe: l.created_at,
+        expireLe: l.expires_at,
+      }));
+    },
+
+    async apercuInvitation(jeton): Promise<ApercuInvitation> {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('preview_school_invitation', { p_token: jeton }),
+        DELAI,
+      );
+      invitationRefusee(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        invitation_id: string;
+        institution_name: string;
+        campus_name: string | null;
+        role: RoleEcole;
+        expires_at: string;
+        accepted: boolean;
       } | null;
-      if (!ligne) throw new Error('Réponse vide');
+      if (!l) throw new Error('Réponse vide');
       return {
-        mandatId: ligne.membership_id,
-        etablissementId: ligne.institution_id,
-        siteId: ligne.campus_id,
-        role: ligne.role,
+        id: l.invitation_id,
+        etablissement: l.institution_name,
+        site: l.campus_name,
+        role: l.role,
+        expireLe: l.expires_at,
+        dejaAcceptee: l.accepted === true,
       };
+    },
+
+    async accepterMonInvitation(invitationId): Promise<MandatAccepte> {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('accept_my_school_invitation', { p_invitation: invitationId }),
+        DELAI,
+      );
+      invitationRefusee(error, c);
+      return lireMandatAccepte(data);
     },
 
     async mesMandats(): Promise<MandatEcole[]> {
@@ -505,6 +567,14 @@ export function creerEspaceEcole(
       return { statut: l.status, version: l.row_version, rejouee: l.replayed };
     },
   };
+
+  /** Un refus d'invitation dans les termes de l'écran : ni le jeton ni le message de la base, le code suffit. */
+  function invitationRefusee(erreur: ErreurApi | null, auteur: SupabaseClient): void {
+    if (!erreur) return;
+    const refus = refusSelonCode(erreur.code);
+    if (refus) throw new ErreurInvitation(refus);
+    verifier(erreur, auteur);
+  }
 
   /** Un refus de la base sur la page de l'école, dans les termes de l'écran ; le reste comme `verifier`. */
   function refuser(erreur: ErreurApi | null, auteur: SupabaseClient): void {

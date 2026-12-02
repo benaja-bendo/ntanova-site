@@ -11,6 +11,13 @@ const compteGoogle = (page: Page, email: string) =>
 const continuer = (page: Page) =>
   page.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
 
+/** Le lien montre l'établissement, le site et le rôle ; la personne accepte (retours d'essai, session 3). */
+const confirmer = (page: Page) =>
+  page
+    .getByRole('region', { name: 'Votre invitation' })
+    .getByRole('button', { name: 'Accepter', exact: true })
+    .click();
+
 const sansDebordement = async (page: Page) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
@@ -84,6 +91,7 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await compteGoogle(page, 'directrice@exemple.test');
     await page.goto(`/mon-ecole/#invitation=${JETONS_EXEMPLE.manguiers}`);
     await continuer(page);
+    await confirmer(page);
     await expect(page.getByText('Invitation acceptée')).toBeVisible();
 
     // 2. Passage sur « Mon compte » sans reconnexion : les deux sites sont proposés.
@@ -157,7 +165,7 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     // 2. Connexion avec une mauvaise adresse -> refus, puis F5 : l'onglet propose de reprendre ou changer de compte.
     await compteGoogle(page, 'secretaire@exemple.test');
     await continuer(page);
-    await expect(page.getByText(/Ce lien ne correspond pas à ce compte/)).toBeVisible();
+    await expect(page.getByText(/Cette invitation ne correspond pas à ce compte/)).toBeVisible();
 
     await page.reload();
     await expect(page.locator('[data-compte]')).toContainText('secretaire@exemple.test');
@@ -170,6 +178,7 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await page.getByRole('button', { name: 'Changer de compte' }).click();
     await expect(page.getByRole('heading', { name: 'Votre invitation' })).toBeVisible();
     await continuer(page);
+    await confirmer(page);
     await expect(page.getByText('Invitation acceptée')).toBeVisible();
     expect(
       await page.evaluate(() => sessionStorage.getItem('ntanova-ecole-invitation')),
