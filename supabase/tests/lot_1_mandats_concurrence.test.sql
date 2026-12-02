@@ -19,7 +19,9 @@ create function essai_mandats.vider() returns void language plpgsql as $$
 begin
   set local ntanova.effacer_historique_des_mandats = 'oui';
   delete from prive.journal_mandats where institution_id::text like 'a9000000-%' or account_id::text like '00000000-0000-4000-8000-0000000009%';
-  -- Mandats et invitations se désignent l'un l'autre : partis dans la même instruction.
+  -- Le courrier d'une invitation part avant elle ; mandats et invitations se désignent l'un l'autre : partis ensemble.
+  delete from prive.school_invitation_mails where invitation_id in (
+    select id from prive.school_invitations where institution_id::text like 'a9000000-%');
   with m as (delete from public.school_memberships where institution_id::text like 'a9000000-%' returning 1)
   delete from prive.school_invitations where institution_id::text like 'a9000000-%';
   delete from prive.school_profile_history where campus_id::text like 'b9000000-%';
