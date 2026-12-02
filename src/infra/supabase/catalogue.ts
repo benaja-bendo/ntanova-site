@@ -242,6 +242,8 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           website_url?: string | null;
           shifts?: string[] | null;
           teaching_languages?: string[] | null;
+          // Lot 2 SaaS : absente d'une base pas encore à jour.
+          shifts_revision?: string | null;
         }>('public_campuses?select=*&order=id'),
         lireTout<{ campus_id: string; cycle: string }>(
           'public_campus_cycles?select=campus_id,cycle&order=campus_id,cycle',
@@ -474,6 +476,7 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
             fondeeEn: e.founded_year ?? null,
             siteWeb: e.website_url ?? null,
             horaires: parmi('study_shift', e.shifts),
+            revisionHoraires: e.shifts_revision ?? null,
             langues: parmi('teaching_language', e.teaching_languages),
             medias: {
               ...(mediasDe.get(e.id) ?? { couverture: null, galerie: [] }),

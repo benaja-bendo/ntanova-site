@@ -33,6 +33,7 @@ import {
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
 import { avecDelai, lireListe, traduire, type ErreurApi } from './erreurs';
+import { lireDialogue } from './relecture-vitrine';
 
 const CLE = 'ntanova-ecole';
 const DELAI = 15_000;
@@ -293,6 +294,9 @@ export function creerEspaceEcole(fabrique: () => SupabaseClient = clientEnMemoir
         status_reason: string | null;
         mine: boolean;
         row_version: number;
+        accepted_at?: string | null;
+        online_at?: string | null;
+        messages?: unknown;
       }>(reponse)
         .filter((l) => l.rubric === 'horaires')
         .map((l) => ({
@@ -305,6 +309,9 @@ export function creerEspaceEcole(fabrique: () => SupabaseClient = clientEnMemoir
           message: l.status_reason,
           mienne: l.mine,
           version: l.row_version,
+          accepteeLe: l.accepted_at ?? null,
+          enLigneLe: l.online_at ?? null,
+          dialogue: lireDialogue(l.messages),
         }));
     },
 
@@ -338,6 +345,27 @@ export function creerEspaceEcole(fabrique: () => SupabaseClient = clientEnMemoir
       );
       refuser(error, c);
       return data as StatutProposition;
+    },
+
+    async repondreProposition(reponse) {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('answer_page_proposal', {
+          p_id: reponse.propositionId,
+          p_row_version: reponse.version,
+          p_reply_id: reponse.id,
+          p_message: reponse.texte,
+        }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        status: StatutProposition;
+        row_version: number;
+        replayed: boolean;
+      } | null;
+      if (!l) throw new Error('Réponse vide');
+      return { statut: l.status, version: l.row_version, rejouee: l.replayed };
     },
   };
 

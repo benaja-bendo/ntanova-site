@@ -1,7 +1,9 @@
 /**
  * Lot 2 SaaS (ticket 258) : « Ma page · Horaires » dans `/mon-ecole/`. La personne mandatée lit ce que voient les familles,
  * propose une correction et la suit (planches « Ma page » et « Suivi », 29/11). Rien ne s'écrit sur la fiche : la
- * proposition part chez NTanova, qui relit avant de publier (deuxième PR du lot).
+ * proposition part chez NTanova, qui relit avant de publier. Deuxième PR du lot : la question de NTanova se lit et se
+ * répond ici ; la réponse s'ajoute au dialogue sans changer la proposition ; « Sur votre page » attend le constat de la
+ * révision exacte à l'URL publique.
  *
  * - La base relit le mandat à chaque appel ; l'écran relit aussi les accès après un refus.
  * - L'envoi porte un identifiant tiré ici, gardé tant que le contenu ne change pas : un double appui ou une réponse perdue
@@ -21,12 +23,15 @@ import {
   ErreurProposition,
   basculerHoraire,
   erreurHoraires,
+  erreurReponse,
   etapesDuSuivi,
   libelleStatutProposition,
   memeEnvoi,
+  peutRepondre,
   peutRetirer,
   phraseRefusProposition,
   type EnvoiHoraires,
+  type ReponseEcole,
   type Horaire,
   type PageHoraires,
   type PropositionHoraires,
@@ -142,19 +147,23 @@ function Horaires({
   const [envoi, setEnvoi] = useState<Envoi>({ etat: 'repos' });
   const [essaye, setEssaye] = useState(false);
   const enCours = useRef<EnvoiHoraires | null>(null);
+  const lectureEnCours = useRef(0);
+  const premiereLecture = useRef(true);
 
   // La lecture rend son résultat (ou rien, si le compte a changé entre-temps) ; l'appliquer est un autre geste.
   const charger = useCallback(async (): Promise<Lecture | null> => {
     const moi = port.compte();
     if (!moi) return null;
+    const lecture = ++lectureEnCours.current;
+    const encoreCourante = () => lecture === lectureEnCours.current && port.compte() === moi;
     try {
       const [page, propositions] = await Promise.all([
         port.pageHoraires(siteId),
         port.propositions(siteId),
       ]);
-      return port.compte() === moi ? { etat: 'pret', page, propositions } : null;
+      return encoreCourante() ? { etat: 'pret', page, propositions } : null;
     } catch (e) {
-      if (port.compte() !== moi) return null;
+      if (!encoreCourante()) return null;
       if (e instanceof ErreurProposition) {
         if (e.refus === 'sans_mandat') void relireAcces();
         return { etat: 'refus', phrase: phraseRefusProposition[e.refus] };
@@ -166,7 +175,10 @@ function Horaires({
   const appliquer = (l: Lecture | null, garderChoix = false) => {
     if (!l) return;
     setLecture(l);
-    if (l.etat === 'pret' && !garderChoix) setChoix(l.page.horaires);
+    if (l.etat === 'pret') {
+      if (premiereLecture.current || !garderChoix) setChoix(l.page.horaires);
+      premiereLecture.current = false;
+    }
   };
   const lire = async (garderChoix = false) => appliquer(await charger(), garderChoix);
 
@@ -175,8 +187,19 @@ function Horaires({
     void charger().then((l) => {
       if (actif) appliquer(l);
     });
+    // Au retour sur l'écran, la décision de NTanova se relit ; les cases cochées restent.
+    const auRetour = () => {
+      if (document.visibilityState !== 'visible') return;
+      void charger().then((l) => {
+        if (actif) appliquer(l, true);
+      });
+    };
+    document.addEventListener('visibilitychange', auRetour);
+    addEventListener('online', auRetour);
     return () => {
       actif = false;
+      document.removeEventListener('visibilitychange', auRetour);
+      removeEventListener('online', auRetour);
     };
   }, [charger]);
 
@@ -413,7 +436,26 @@ function Suivi({
       <p>
         {liste(p.depart)} → <b>{liste(p.propose)}</b>
       </p>
-      {p.message && <p className={v2.bandeAttention}>NTanova : « {p.message} »</p>}
+      {p.dialogue.length > 0 ? (
+        <ol aria-label="Échanges avec NTanova" className="m-0 flex list-none flex-col gap-2 p-0">
+          {p.dialogue.map((m) => (
+            <li
+              key={m.id}
+              className={
+                m.auteur === 'ntanova' ? v2.bandeAttention : 'border-l-4 border-border pl-3'
+              }
+            >
+              <span className="block text-xs text-muted-foreground">
+                {m.auteur === 'ntanova' ? 'NTanova' : 'Votre école'} · {dateLongue(m.le)}
+              </span>
+              « {m.texte} »
+            </li>
+          ))}
+        </ol>
+      ) : (
+        p.message && <p className={v2.bandeAttention}>NTanova : « {p.message} »</p>
+      )}
+      {peutRepondre(p) && <Repondre port={port} p={p} bloque={bloque} relire={relire} />}
       <ol aria-label="Où en est votre correction" className="m-0 flex list-none flex-col gap-2 p-0">
         {etapesDuSuivi(p).map((e) => (
           <li key={e.titre} className="flex items-center gap-2 text-sm" data-etape={e.etat}>
@@ -432,6 +474,7 @@ function Suivi({
       <p className="text-sm text-muted-foreground">
         Envoyée le {dateLongue(p.envoyeeLe)}
         {p.mienne ? ' par vous' : ' par une autre personne de l’école'}.
+        {p.enLigneLe && <> Constatée sur votre page le {dateLongue(p.enLigneLe)}.</>}
       </p>
       {peutRetirer(p) &&
         (retrait === 'confirmer' ? (
@@ -468,5 +511,125 @@ function Suivi({
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * Répondre à la question de NTanova. L'identifiant de la réponse est tiré ici et gardé tant que le texte ne change pas :
+ * un double appui ou une réponse perdue ne l'écrit qu'une fois. Le texte reste dans l'onglet seulement.
+ */
+function Repondre({
+  port,
+  p,
+  bloque,
+  relire,
+}: {
+  port: PortEspaceEcole;
+  p: PropositionHoraires;
+  bloque: boolean;
+  relire: () => Promise<void>;
+}) {
+  const [texte, setTexte] = useState('');
+  const [essaye, setEssaye] = useState(false);
+  const [etat, setEtat] = useState<
+    | { etat: 'repos' }
+    | { etat: 'en_cours' }
+    | { etat: 'erreur'; phrase: string; reessayer: boolean }
+  >({ etat: 'repos' });
+  const enCours = useRef<ReponseEcole | null>(null);
+  const erreur = erreurReponse(texte);
+
+  const envoyer = async () => {
+    setEssaye(true);
+    if (erreur || bloque) return;
+    const moi = port.compte();
+    if (!moi) return;
+    const voulu = texte.trim();
+    const r: ReponseEcole =
+      enCours.current && enCours.current.texte === voulu && enCours.current.propositionId === p.id
+        ? enCours.current
+        : { id: crypto.randomUUID(), propositionId: p.id, version: p.version, texte: voulu };
+    enCours.current = r;
+    setEtat({ etat: 'en_cours' });
+    try {
+      await port.repondreProposition(r);
+      if (port.compte() !== moi) return;
+      enCours.current = null;
+      setEtat({ etat: 'repos' });
+      await relire();
+    } catch (x) {
+      if (port.compte() !== moi) return;
+      if (x instanceof ErreurProposition) {
+        enCours.current = null;
+        setEtat({
+          etat: 'erreur',
+          phrase:
+            x.refus === 'saisie'
+              ? 'Votre réponse doit compter de 3 à 1 000 caractères.'
+              : x.refus === 'a_relire'
+                ? 'NTanova a changé cette proposition depuis votre lecture. Relisez-la.'
+                : phraseRefusProposition[x.refus],
+          reessayer: false,
+        });
+        if (x.refus !== 'saisie') await relire();
+      } else {
+        setEtat({
+          etat: 'erreur',
+          phrase:
+            'La réponse n’est pas arrivée : votre message est peut-être déjà parti. Réessayez, il ne partira qu’une fois.',
+          reessayer: true,
+        });
+      }
+    }
+  };
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        void envoyer();
+      }}
+    >
+      <label className="flex flex-col gap-1 text-sm font-bold">
+        Votre réponse à NTanova
+        <textarea
+          className={v2.champ}
+          rows={3}
+          maxLength={1000}
+          value={texte}
+          onChange={(ev) => {
+            setTexte(ev.target.value);
+            if (etat.etat !== 'en_cours') setEtat({ etat: 'repos' });
+          }}
+        />
+      </label>
+      {essaye && erreur && (
+        <p className={v2.erreur} role="alert">
+          {erreur}
+        </p>
+      )}
+      {etat.etat === 'erreur' && (
+        <p className={v2.erreur} role="alert">
+          {etat.phrase}
+        </p>
+      )}
+      <p className="text-sm text-muted-foreground">
+        Votre correction reste la même. Pour changer les horaires proposés, retirez-la puis
+        envoyez-en une nouvelle.
+      </p>
+      <button
+        type="submit"
+        className={cn(v2.bouton, 'w-full')}
+        disabled={bloque || etat.etat === 'en_cours'}
+        aria-busy={etat.etat === 'en_cours' || undefined}
+      >
+        {etat.etat === 'en_cours'
+          ? 'Envoi…'
+          : etat.etat === 'erreur' && etat.reessayer
+            ? 'Réessayer l’envoi'
+            : 'Répondre à NTanova'}
+      </button>
+    </form>
   );
 }

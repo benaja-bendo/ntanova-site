@@ -331,7 +331,8 @@ select throws_ok(format($$update prive.page_proposals set status = 'acceptee' wh
 insert into prive.page_proposals (id, institution_id, institution_name, campus_id, campus_name, rubric, author_id, membership_id, base, proposed)
 values (pg_temp.p(11), pg_temp.e(2)::uuid, '[Exemple] Complexe scolaire Les Manguiers', pg_temp.s(22)::uuid, 'Annexe', 'horaires',
         pg_temp.c('P')::uuid, current_setting('essai.m_paul')::uuid, '{}', pg_temp.horaires('journee'));
-update prive.page_proposals set status = 'acceptee' where id = pg_temp.p(11);
+-- Une acceptation porte sa révision (deuxième PR du lot) ; ici écrite à la main, sans relecture.
+update prive.page_proposals set status = 'acceptee', accepted_at = now(), applied_revision = gen_random_uuid() where id = pg_temp.p(11);
 set local role authenticated;
 select pg_temp.qui(pg_temp.c('P'));
 select is((select status::text from public.submit_page_proposal(pg_temp.p(9), pg_temp.s(22)::uuid, 'horaires',

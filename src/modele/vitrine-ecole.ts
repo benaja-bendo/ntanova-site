@@ -37,6 +37,15 @@ export interface PageHoraires {
   entreesOuvertes: boolean;
 }
 
+/** Un message du dialogue d'une proposition : la question ou le refus de NTanova, la réponse de l'école. */
+export interface MessageProposition {
+  id: string;
+  le: string;
+  auteur: 'ntanova' | 'ecole';
+  genre: 'precision' | 'reponse' | 'refus';
+  texte: string;
+}
+
 /** Une proposition d'horaires d'un site (`my_page_proposals`). */
 export interface PropositionHoraires {
   id: string;
@@ -49,6 +58,20 @@ export interface PropositionHoraires {
   message: string | null;
   mienne: boolean;
   version: number;
+  /** Lot 2, deuxième PR : le moment de l'acceptation et celui du constat à l'URL publique. */
+  accepteeLe: string | null;
+  enLigneLe: string | null;
+  /** Le dialogue, dans l'ordre : question de NTanova, réponse de l'école, refus. */
+  dialogue: MessageProposition[];
+}
+
+/** Une réponse de l'école à une précision demandée. L'identifiant est tiré par l'écran et gardé tant que le texte ne
+ *  change pas : un double appui ou une réponse perdue ne l'écrit qu'une fois. */
+export interface ReponseEcole {
+  id: string;
+  propositionId: string;
+  version: number;
+  texte: string;
 }
 
 export interface EnvoiHoraires {
@@ -128,6 +151,7 @@ export const libelleStatutProposition: Record<StatutProposition, string> = {
   en_ligne: 'Sur votre page',
   retiree: 'Retirée',
   a_reverifier: 'Chez NTanova · vérification en cours',
+  remplacee: 'Remplacée par une version plus récente',
 };
 
 /** Les propositions qui attendent encore quelque chose (de NTanova ou de l'école) : la plus récente se suit en haut. */
@@ -178,7 +202,9 @@ export function etapesDuSuivi(p: Pick<PropositionHoraires, 'statut'>): {
   titre: string;
   etat: EtatEtape;
 }[] {
-  const relue = (['acceptee', 'en_ligne', 'refusee'] as StatutProposition[]).includes(p.statut);
+  const relue = (['acceptee', 'en_ligne', 'refusee', 'remplacee'] as StatutProposition[]).includes(
+    p.statut,
+  );
   return [
     { titre: 'Envoyée', etat: 'fait' },
     {
@@ -192,10 +218,42 @@ export function etapesDuSuivi(p: Pick<PropositionHoraires, 'statut'>): {
     },
     {
       titre:
-        p.statut === 'acceptee' ? 'Sur votre page à la prochaine mise en ligne' : 'Sur votre page',
+        p.statut === 'acceptee'
+          ? 'Sur votre page à la prochaine mise en ligne'
+          : p.statut === 'remplacee'
+            ? 'Remplacée avant la mise en ligne par une version plus récente'
+            : 'Sur votre page',
       etat: p.statut === 'en_ligne' ? 'fait' : p.statut === 'acceptee' ? 'encours' : 'avenir',
     },
   ];
+}
+
+/** NTanova attend une réponse de l'école. */
+export const peutRepondre = (p: Pick<PropositionHoraires, 'statut'>): boolean =>
+  p.statut === 'precision_demandee';
+
+/** Ce qui empêche une réponse de partir ; vide : elle peut partir (la base contrôle aussi : 3 à 1 000 caractères). */
+export function erreurReponse(texte: string): string | null {
+  const t = texte.trim();
+  if (t.length < 3) return 'Écrivez votre réponse.';
+  if (t.length > 1000) return 'Votre réponse dépasse 1 000 caractères.';
+  return null;
+}
+
+/** Une révision tirée par la base : un identifiant au format uuid, rien d'autre. */
+const REVISION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * La révision des horaires que porte une fiche servie (`data-revision-horaires` de la fiche construite) ; `null` : la page
+ * n'en porte pas (construction d'avant ce lot, site sans horaires). Deux marqueurs différents : rien de sûr, `null`.
+ */
+export function revisionServie(html: string): string | null {
+  const vues = new Set(
+    [...html.matchAll(/data-revision-horaires="([^"]*)"/g)].map((m) => m[1]!.toLowerCase()),
+  );
+  if (vues.size !== 1) return null;
+  const [r] = vues;
+  return r && REVISION.test(r) ? r : null;
 }
 
 /** L'auteur peut retirer sa proposition tant que NTanova ne l'a pas tranchée. */
@@ -214,4 +272,8 @@ export interface PortVitrineEcole {
   proposerHoraires(envoi: EnvoiHoraires): Promise<PropositionEnvoyee>;
   /** `POST /ecole/propositions/{id}/retirer` : lève `ErreurProposition`. */
   retirerProposition(id: string, version: number): Promise<StatutProposition>;
+  /** `POST /ecole/propositions/{id}/reponses` : lève `ErreurProposition`. */
+  repondreProposition(
+    reponse: ReponseEcole,
+  ): Promise<{ statut: StatutProposition; version: number; rejouee: boolean }>;
 }

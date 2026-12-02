@@ -22,6 +22,7 @@ export type CheminAdmin =
   | 'accueil'
   | 'valider'
   | 'demandes'
+  | 'corrections'
   | 'ecoles'
   | 'relais'
   | 'zones'
@@ -45,6 +46,7 @@ const ICONES_ADMIN = {
   accueil: 'maison',
   valider: 'caseCochee',
   demandes: 'message',
+  corrections: 'fiche',
   ecoles: 'toque',
   relais: 'personnes',
   plus: 'points',

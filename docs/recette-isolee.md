@@ -18,6 +18,7 @@ Essai (`essai.ntanova.com`) et production lisent **la même base**. Une écritur
 | `node outils/recette/exercice-mandats.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant les mandats, puis migrée ; effacée à la fin | comptes `@recette.invalid`, établissements `[Exemple]` | mêmes verrou et gardes |
 | `node outils/recette/exercice-session-ecole.mjs` | pile éphémère `ntanova-recette-source`, puis le site construit contre elle, servi par Wrangler (port 4472), dans Chromium | comptes `@recette.invalid`, établissements `[Exemple]`, une fiche relais en brouillon | mêmes verrou et gardes ; dossier de construction temporaire |
 | `node outils/recette/exercice-propositions.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant les propositions, puis migrée ; effacée à la fin | comptes `@recette.invalid`, établissements `[Exemple]` | mêmes verrou et gardes |
+| `node outils/recette/exercice-relecture.mjs` | pile éphémère `ntanova-recette-source`, arrêtée à la migration d’avant la relecture, puis migrée ; le site construit contre elle (dont une construction volontairement échouée), servi par Wrangler (port 4473) ; effacée à la fin | comptes `@recette.invalid`, établissements `[Exemple]`, constructions dans un dossier temporaire | mêmes verrou et gardes ; l’origine publique de la pile réglée en SQL sur `http://127.0.0.1:4473` |
 | `outils/restaurer-la-base.sh` | une base marquée par `preparer-la-cible.sql`, nommée par son jeton | remplace `public` et `prive` | refuse développement, base en ligne, base non marquée, peuplée ou déjà restaurée |
 | `pnpm test:en-ligne` | `ntanova.com`, `essai.ntanova.com` | **lecture seule** | aucune écriture dans ces contrôles |
 
@@ -135,3 +136,9 @@ Google n’y est pas joué : son script est remplacé par un bouton d’essai et
 Le faux serveur rejoue l’écran à chaque CI (`tests/parcours/mon-ecole.spec.ts`, « Ma page ») : double appui, réponse perdue rejouée, fiche changée, entrées suspendues, plusieurs sites, accès retiré pendant la saisie. La relecture NTanova, la révision constatée à l’adresse publique et l’échec de construction relèvent de la deuxième PR du lot.
 
 L’exercice de restauration recrée également une cible contenant le réglage de vitrine livré par la migration. Après import, une proposition envoyée et une proposition déjà acceptée sans publication reviennent en vérification. La remise en service du catalogue et le traitement des propositions restent deux gestes distincts.
+
+### De la relecture à la fiche servie
+
+`node outils/recette/exercice-relecture.mjs` applique la migration sur des établissements fictifs existants. L’exercice construit et sert la fiche avec Wrangler. Une construction échouée garde l’ancienne révision et la proposition en attente. Après transfert, une nouvelle construction reprend les horaires antérieurs aux corrections à revérifier. Le scénario de restauration vérifie aussi la projection après republication de la fiche. Le retour SQL garde les horaires encore publiables et leur provenance, puis la migration se rejoue.
+
+La mise en ligne réelle réutilise le workflow existant. Si le périmètre d’un site change pendant une livraison, écarter la construction commencée avant ce geste et repartir du catalogue relu. Vérifier la révision servie à l’adresse canonique avant d’avertir l’école. Sur la base partagée, l’origine du constat est celle du site public de production.

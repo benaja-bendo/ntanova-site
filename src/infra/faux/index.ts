@@ -1,6 +1,7 @@
 import type { LuSur } from '../../modele/contacts';
 import { creerDoubleFaux, repartirEnAal1 } from './double-verification';
 import { creerMandatsAdminFaux } from './mandats-admin';
+import { creerRelectureVitrineFausse } from './relecture-vitrine';
 import { photoExemple, photoExempleAdresse } from './photo-exemple';
 import { dateDeclareeValide, jourDuCongo } from '../../modele/date-declaration';
 import type {
@@ -1468,6 +1469,8 @@ const messagesRecus = creerMessagesFaux({
 
 const admin: PortAdministration = {
   ...messagesRecus,
+  // Lot 2 SaaS (ticket 258) : la relecture des corrections de page, sur l'état de l'espace école.
+  ...creerRelectureVitrineFausse(),
   // Lot 1 SaaS (ticket 254) : les mandats d'école, sur l'état de l'espace école ; les noms viennent des écoles d'ici.
   ...creerMandatsAdminFaux((etablissementId) =>
     Object.values(lireEtat().campus)

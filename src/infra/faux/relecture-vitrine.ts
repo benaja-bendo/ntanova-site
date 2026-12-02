@@ -1,0 +1,220 @@
+/**
+ * Le faux serveur de la relecture (lot 2 SaaS, deuxième PR), sur l'état de l'espace école (`ntanova-faux-ecole`) : il
+ * rejoue en petit `20261202200000_lot_2_relecture_publication.sql`. Préciser et refuser disent une phrase ; accepter relit
+ * la fiche et n'écrit que les horaires, avec une nouvelle révision ; une décision rejouée ne réécrit rien.
+ *
+ * Le constat ne lit aucune page : la révision « servie » d'un site se règle par
+ * `localStorage['ntanova-faux-ecole-servie'] = '{"<site>": "<révision>"}'` (rien : une construction échouée).
+ */
+import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
+import type {
+  FileRelecture,
+  PortRelectureVitrine,
+  PropositionARelire,
+} from '../../modele/relecture-vitrine';
+import type { StatutProposition } from '../../modele/vitrine-ecole';
+import {
+  baseDe,
+  ecrireEtatEcole,
+  lireEtatEcole,
+  pagesInitiales,
+  type EtatEcoleFaux,
+} from './espace-ecole';
+
+export const CLE_SERVIE = 'ntanova-faux-ecole-servie';
+
+const FILES: Record<FileRelecture, StatutProposition[]> = {
+  a_traiter: ['envoyee', 'a_reverifier'],
+  attente_ecole: ['precision_demandee'],
+  a_publier: ['acceptee'],
+  closes: ['refusee', 'en_ligne', 'retiree', 'remplacee'],
+};
+
+/** La fin du prochain jour ouvré (lundi à vendredi), à Brazzaville (UTC+1, sans heure d'été). */
+export function echeanceFausse(acceptee: string): string {
+  const local = new Date(Date.parse(acceptee) + 3_600_000);
+  const d = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1));
+  while (d.getUTCDay() === 0 || d.getUTCDay() === 6) d.setUTCDate(d.getUTCDate() + 1);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return new Date(d.getTime() - 3_600_000).toISOString();
+}
+
+const cheminDe = (siteId: string) => `/ecoles/exemple-${siteId.slice(-4)}/`;
+
+async function reseau(): Promise<void> {
+  if (!navigator.onLine) throw new ErreurReseau('hors ligne');
+  const latence = Number(localStorage.getItem('ntanova-faux-latence') ?? '0');
+  if (latence > 0) await new Promise((r) => setTimeout(r, latence));
+}
+
+function ligne(
+  e: EtatEcoleFaux,
+  p: NonNullable<EtatEcoleFaux['propositions']>[number],
+): PropositionARelire {
+  const site = e.sites.find((s) => s.id === p.siteId);
+  const page = (e.pages ?? pagesInitiales())[p.siteId];
+  const auteur = e.mandats.find((m) => m.compteId === p.auteur)?.email ?? null;
+  return {
+    id: p.id,
+    statut: p.statut,
+    etablissementId: p.etablissementId,
+    etablissement: site?.etablissement ?? '',
+    siteId: p.siteId,
+    site: site?.site ?? '',
+    siteParti: !site || !site.actif || site.etablissementId !== p.etablissementId,
+    sitePublie: true,
+    cheminPublic: site ? cheminDe(site.id) : null,
+    auteur,
+    depart: p.depart,
+    propose: p.propose,
+    catalogue: page?.horaires ?? [],
+    revisionCatalogue: page?.revision ?? null,
+    revisionAcceptee: p.revisionAcceptee ?? null,
+    envoyeeLe: p.envoyeeLe,
+    changeeLe: p.changeeLe,
+    motif: p.message,
+    accepteeLe: p.accepteeLe ?? null,
+    echeance: p.accepteeLe ? echeanceFausse(p.accepteeLe) : null,
+    enLigneLe: p.enLigneLe ?? null,
+    adresseEnLigne: p.adresseEnLigne ?? null,
+    version: p.version,
+    dialogue: p.dialogue ?? [],
+  };
+}
+
+export function creerRelectureVitrineFausse(): PortRelectureVitrine {
+  return {
+    async propositionsARelire(file) {
+      await reseau();
+      const e = lireEtatEcole();
+      return (e.propositions ?? [])
+        .filter((p) => FILES[file].includes(p.statut))
+        .sort((a, b) =>
+          file === 'closes'
+            ? b.changeeLe.localeCompare(a.changeeLe)
+            : a.envoyeeLe.localeCompare(b.envoyeeLe),
+        )
+        .map((p) => ligne(e, p));
+    },
+
+    async deciderProposition(id, version, decision, message) {
+      await reseau();
+      const vise: StatutProposition =
+        decision === 'preciser'
+          ? 'precision_demandee'
+          : decision === 'refuser'
+            ? 'refusee'
+            : 'acceptee';
+      const texte = message?.trim() ?? '';
+      if (decision !== 'accepter' && (texte.length < 3 || texte.length > 500))
+        throw new ErreurDecision('Écris la phrase que l’école lira (3 à 500 caractères).');
+      let refus: Error | null = null;
+      let rendu: { statut: StatutProposition; version: number; rejouee: boolean } | null = null;
+      ecrireEtatEcole((e) => {
+        e.pages ??= pagesInitiales();
+        const p = (e.propositions ?? []).find((x) => x.id === id);
+        if (!p) return void (refus = new ErreurIntrouvable('Proposition introuvable.'));
+        if (
+          p.statut === vise &&
+          version === p.version - 1 &&
+          (vise === 'acceptee' || texte === p.message)
+        )
+          return void (rendu = { statut: p.statut, version: p.version, rejouee: true });
+        if (!['envoyee', 'precision_demandee', 'a_reverifier'].includes(p.statut))
+          return void (refus = new ErreurDecision(
+            `Cette proposition est déjà tranchée (« ${p.statut} »).`,
+          ));
+        if (p.version !== version)
+          return void (refus = new ErreurDecision(
+            'La proposition a changé depuis ta lecture : relis-la.',
+          ));
+        if (vise === 'precision_demandee' && p.statut === 'precision_demandee')
+          return void (refus = new ErreurDecision(
+            'Une question attend déjà la réponse de l’école.',
+          ));
+        const site = e.sites.find((s) => s.id === p.siteId);
+        if (vise !== 'refusee' && (!site?.actif || site.etablissementId !== p.etablissementId))
+          return void (refus = new ErreurDecision(
+            'Le site n’appartient plus à l’établissement de cette proposition.',
+          ));
+        const maintenant = new Date().toISOString();
+        if (vise === 'acceptee') {
+          const page = e.pages[p.siteId] ?? { horaires: [], source: null, ditLe: null };
+          const actuels = baseDe(page).shifts.join();
+          if (actuels !== [...p.propose].sort().join()) {
+            if (actuels !== [...p.depart].sort().join())
+              return void (refus = new ErreurDecision(
+                'Les horaires de la fiche ont changé depuis l’envoi : demande une précision ou refuse.',
+              ));
+            e.pages[p.siteId] = {
+              ...page,
+              horaires: [...p.propose],
+              source: 'ecole',
+              ditLe: p.envoyeeLe.slice(0, 10),
+              revision: crypto.randomUUID(),
+            };
+          }
+          Object.assign(p, {
+            statut: 'acceptee',
+            message: null,
+            accepteeLe: maintenant,
+            revisionAcceptee: e.pages[p.siteId]?.revision ?? null,
+          });
+        } else {
+          p.dialogue = [
+            ...(p.dialogue ?? []),
+            {
+              id: crypto.randomUUID(),
+              le: maintenant,
+              auteur: 'ntanova',
+              genre: vise === 'refusee' ? 'refus' : 'precision',
+              texte,
+            },
+          ];
+          Object.assign(p, { statut: vise, message: texte });
+        }
+        Object.assign(p, { changeeLe: maintenant, version: p.version + 1 });
+        rendu = { statut: p.statut, version: p.version, rejouee: false };
+      });
+      if (refus) throw refus;
+      if (!rendu) throw new Error('Réponse vide');
+      return rendu;
+    },
+
+    async constaterMiseEnLigne(siteId, adresse) {
+      await reseau();
+      if (!adresse.endsWith(cheminDe(siteId)))
+        throw new ErreurDecision('Le constat se lit à l’adresse publique de la fiche.');
+      const servies = JSON.parse(localStorage.getItem(CLE_SERVIE) ?? '{}') as Record<
+        string,
+        string
+      >;
+      const vue = servies[siteId] ?? null;
+      const resultats: { propositionId: string; statut: StatutProposition }[] = [];
+      ecrireEtatEcole((e) => {
+        const actuelle = (e.pages ?? {})[siteId]?.revision ?? null;
+        for (const p of (e.propositions ?? []).filter(
+          (x) => x.siteId === siteId && x.statut === 'acceptee',
+        )) {
+          const maintenant = new Date().toISOString();
+          if (vue && vue === p.revisionAcceptee) {
+            Object.assign(p, {
+              statut: 'en_ligne',
+              enLigneLe: maintenant,
+              adresseEnLigne: adresse,
+            });
+          } else if (vue && vue === actuelle && p.revisionAcceptee !== actuelle) {
+            Object.assign(p, {
+              statut: 'remplacee',
+              message: 'Une révision plus récente du catalogue est en ligne à sa place.',
+            });
+          }
+          if (p.statut !== 'acceptee')
+            Object.assign(p, { changeeLe: maintenant, version: p.version + 1 });
+          resultats.push({ propositionId: p.id, statut: p.statut });
+        }
+      });
+      return { revisionVue: vue, resultats };
+    },
+  };
+}

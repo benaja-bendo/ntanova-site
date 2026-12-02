@@ -67,13 +67,19 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
     // Lot 0, volet 3 : le faux second facteur de l'administration garde son état sous sa propre clé, rien d'autre.
     // Lot 1 SaaS, session école : le faux serveur des mandats garde son état sous sa clé ; la SESSION de l'école, elle, reste
     // en mémoire (aucun stockage dans `src/app/ecole/` ni dans l'adaptateur Supabase, vérifié plus haut).
+    // Lot 2, relecture : le faux serveur de la relecture LIT la révision « servie » réglée par un parcours, et écrit
+    // seulement par l'état de l'espace école.
     expect(faux.map((f) => relative('.', f))).toEqual([
       'src/infra/faux/demandes-publiques.ts',
       'src/infra/faux/double-verification.ts',
       'src/infra/faux/espace-ecole.ts',
       'src/infra/faux/index.ts',
       'src/infra/faux/mandats-admin.ts',
+      'src/infra/faux/relecture-vitrine.ts',
     ]);
+    expect(code('src/infra/faux/relecture-vitrine.ts')).not.toMatch(
+      /localStorage\.(setItem|removeItem)/,
+    );
     expect(code('src/infra/faux/espace-ecole.ts').match(/localStorage\.setItem\([^,]*/g)).toEqual([
       'localStorage.setItem(CLE_ECOLE',
     ]);

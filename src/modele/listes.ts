@@ -198,6 +198,7 @@ export const listes = {
     'en_ligne',
     'retiree',
     'a_reverifier',
+    'remplacee',
   ],
 } as const;
 
