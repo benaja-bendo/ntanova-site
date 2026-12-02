@@ -64,6 +64,8 @@ export function MaPage({
   cle,
   bloque,
   relireAcces,
+  siteInitial = null,
+  surChoixSite,
 }: {
   port: PortEspaceEcole;
   /** Change quand les accès relus changent : les sites se relisent. */
@@ -71,9 +73,17 @@ export function MaPage({
   /** Pas de réseau ou accès non vérifiés : rien n'est possible. */
   bloque: boolean;
   relireAcces: () => Promise<void>;
+  /** Site déjà choisi dans cet onglet (conservé à l'actualisation ou transmis depuis « Mon compte »). */
+  siteInitial?: string | null;
+  /** Appelé quand le site affiché change (choix manuel ou repli sur le premier site). */
+  surChoixSite?: (siteId: string | null) => void;
 }) {
   const [sites, setSites] = useState<SiteProposable[] | null>(null);
-  const [siteId, setSiteId] = useState<string | null>(null);
+  const [siteId, setSiteId] = useState<string | null>(siteInitial);
+  const surChoixRef = useRef(surChoixSite);
+  useEffect(() => {
+    surChoixRef.current = surChoixSite;
+  }, [surChoixSite]);
 
   useEffect(() => {
     const moi = port.compte();
@@ -84,15 +94,22 @@ export function MaPage({
       .then((s) => {
         if (!actif || port.compte() !== moi) return;
         setSites(s);
-        setSiteId((avant) =>
-          avant && s.some((x) => x.siteId === avant) ? avant : (s[0]?.siteId ?? null),
-        );
+        setSiteId((avant) => {
+          const choisi =
+            avant && s.some((x) => x.siteId === avant)
+              ? avant
+              : siteInitial && s.some((x) => x.siteId === siteInitial)
+                ? siteInitial
+                : (s[0]?.siteId ?? null);
+          surChoixRef.current?.(choisi);
+          return choisi;
+        });
       })
       .catch(() => actif && setSites((s) => s ?? []));
     return () => {
       actif = false;
     };
-  }, [port, cle]);
+  }, [port, cle, siteInitial]);
 
   if (!sites || sites.length === 0) return null;
   return (
@@ -110,7 +127,11 @@ export function MaPage({
           <select
             className={v2.champ}
             value={siteId ?? ''}
-            onChange={(ev) => setSiteId(ev.target.value)}
+            onChange={(ev) => {
+              const id = ev.target.value || null;
+              setSiteId(id);
+              surChoixRef.current?.(id);
+            }}
           >
             {sites.map((s) => (
               <option key={s.siteId} value={s.siteId}>

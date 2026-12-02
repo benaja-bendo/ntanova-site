@@ -90,31 +90,46 @@ test('« Pour les écoles » : chaque service dit son état réel ; un service e
   await expect(page.getByRole('heading', { level: 1 })).toContainText('deux pistes');
 });
 
-test('« Pour les écoles » : chaque démarche est un message à envoyer soi-même ; agir, confirmer la fiche et publier les frais restent distincts', async ({
+test('« Pour les écoles » : chaque démarche vers NTanova mène à Contact avec son motif ; agir, confirmer la fiche et publier les frais restent distincts', async ({
   page,
 }) => {
   await page.goto('/pour-les-ecoles/');
   const main = page.getByRole('main');
-  const message = (nom: string) => messageDe(main.getByRole('link', { name: nom }));
-  const fiche = await message('Confirmer ma fiche');
-  const frais = await message('Confirmer mes frais');
-  expect(fiche).toContain('confirmer sa fiche');
-  expect(fiche).not.toContain('frais');
-  expect(frais).toContain('confirmer les frais');
-  expect(frais).not.toContain('fiche');
-  expect(await message('Corriger ma fiche')).toContain('corriger la fiche');
-  expect(await message('Faire retirer une information')).toContain('retirer une information');
-  expect(await message('Envoyer mes photos')).toContain('photos');
-  expect(await message('Remettre notre mot')).toContain('mot de la direction');
-  expect(await message('Écrire à NTanova')).toContain('une question');
-  // Aucun geste de la page n'enregistre un accord : deux formulaires, vers la liste et vers WhatsApp, rien d'autre.
+  const lien = (nom: string) => main.getByRole('link', { name: nom });
+  await expect(lien('Confirmer ma fiche')).toHaveAttribute(
+    'href',
+    '/contact/?sujet=ecole&motif=confirmer&depuis=pour-les-ecoles',
+  );
+  await expect(lien('Confirmer mes frais')).toHaveAttribute(
+    'href',
+    '/contact/?sujet=ecole&motif=frais&depuis=pour-les-ecoles',
+  );
+  expect(await messageDe(lien('Corriger ma fiche'))).toContain('corriger la fiche');
+  expect(await messageDe(lien('Faire retirer une information'))).toContain(
+    'retirer une information',
+  );
+  await expect(lien('Envoyer mes photos')).toHaveAttribute(
+    'href',
+    '/contact/?sujet=ecole&motif=photos&depuis=pour-les-ecoles',
+  );
+  await expect(lien('Remettre notre mot')).toHaveAttribute(
+    'href',
+    '/contact/?sujet=ecole&motif=mot&depuis=pour-les-ecoles',
+  );
+  await expect(lien('Écrire à NTanova')).toHaveAttribute(
+    'href',
+    '/contact/?sujet=ecole&depuis=pour-les-ecoles',
+  );
+  // Aucun geste de la page n'enregistre un accord : un seul formulaire (la recherche vers /ecoles/), rien d'autre.
   const actions = await main
     .locator('form')
     .evaluateAll((l) => l.map((f) => [f.getAttribute('method'), f.getAttribute('action')]));
-  expect(actions).toHaveLength(2);
-  expect(actions[0]).toEqual(['get', '/ecoles/']);
-  expect(actions[1]![0]).toBe('get');
-  expect(actions[1]![1]).toMatch(/^https:\/\/wa\.me\/\d+$/);
+  expect(actions).toEqual([['get', '/ecoles/']]);
+  await expect(
+    main.locator(
+      'details.liaison a[href="/contact/liaison/?sujet=ecole&motif=liaison&depuis=pour-les-ecoles"]',
+    ),
+  ).toHaveCount(1);
   await expect(main.locator('input[type="checkbox"], input[type="file"]')).toHaveCount(0);
   const texte = await textePrincipal(page);
   expect(texte).toContain('n’enregistre aucun accord et ne prouve pas qui écrit');
@@ -148,11 +163,11 @@ test('« Outils en préparation » : une présentation ; l’exemple se dit tel,
   await expect(main).toContainText('Rien n’est ouvert');
   await expect(main.locator('form, input, button, select, textarea, dialog')).toHaveCount(0);
   await expect(main.locator('.etiquette-essai')).toHaveCount(0);
-  // Les liens de la page : la présentation des écoles, l'exemple, et deux fois « raconter », rien d'autre.
+  // Les liens de la page : la présentation des écoles, l'exemple, et deux fois « raconter » vers Contact, rien d'autre.
   const liens = await main
     .getByRole('link')
     .evaluateAll((l) => l.map((x) => x.getAttribute('href') ?? ''));
-  expect(liens.filter((h) => !h.startsWith('https://wa.me/'))).toEqual([
+  expect(liens.filter((h) => !h.startsWith('/contact/'))).toEqual([
     '/pour-les-ecoles/',
     '#ou-exemple',
   ]);
@@ -160,8 +175,12 @@ test('« Outils en préparation » : une présentation ; l’exemple se dit tel,
   for (const lien of [
     main.getByRole('link', { name: 'Raconter votre dernière rentrée' }),
     main.getByRole('link', { name: 'Nous le raconter' }),
-  ])
-    expect(await messageDe(lien)).not.toMatch(/élève|inscri|essay/i);
+  ]) {
+    await expect(lien).toHaveAttribute(
+      'href',
+      '/contact/?sujet=outils&motif=raconter&depuis=outils',
+    );
+  }
   await expect(main).toContainText('N’écrivez ni nom ni document d’élève');
   // Chaque récit de l'exemple porte son étiquette.
   for (const exemple of [
@@ -271,7 +290,7 @@ test('« À propos » dit qui est NTanova, compte depuis le catalogue, et renvoi
     /^Fiabilité des informations/,
     /^Données de l’annuaire/,
     /^Confidentialité/,
-    /^Écrire à NTanova\s*Sur WhatsApp/,
+    /^Écrire à NTanova\s*Formulaire, WhatsApp ou e-mail\./,
   ]);
   await expect(page.getByRole('link', { name: 'Mentions légales' }).first()).toHaveAttribute(
     'href',
@@ -301,9 +320,10 @@ test('page introuvable : un accès direct aux écoles et à la carte, et le What
     '/ecoles/?vue=carte',
   );
   await expect(principal.getByRole('link', { name: /Revenir à l.accueil/ })).toBeVisible();
-  await expect(
-    page.locator('footer').getByRole('link', { name: 'Écrire à NTanova sur WhatsApp' }),
-  ).toHaveAttribute('href', /wa\.me/);
+  await expect(page.locator('footer').getByRole('link', { name: 'Contact' })).toHaveAttribute(
+    'href',
+    '/contact/?depuis=pied',
+  );
 });
 
 test('le pied de page : quatre groupes de liens, et la phrase « NTanova · Congo-Brazzaville » tient sur une ligne', async ({
@@ -344,7 +364,7 @@ test('le pied de page : quatre groupes de liens, et la phrase « NTanova · Cong
   );
   await expect(pied.getByRole('list', { name: 'NTanova' }).getByRole('link')).toHaveText([
     'À propos',
-    'Écrire à NTanova sur WhatsApp',
+    'Contact',
     'Confidentialité',
     'Mentions légales',
   ]);

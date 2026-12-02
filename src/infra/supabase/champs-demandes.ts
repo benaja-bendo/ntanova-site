@@ -7,6 +7,7 @@ import type { NomDeChamp } from '../../modele/demandes';
 export const CHAMP: Record<NomDeChamp, string> = {
   origine: 'origin',
   sujet: 'subject',
+  contexte: 'contact_context',
   message: 'message',
   nomEcole: 'school_name',
   ville: 'town',

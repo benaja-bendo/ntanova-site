@@ -1,7 +1,8 @@
 /**
- * Les deux fonctions de la base données au service, et elles seules : réserver, marquer. Par l'API, avec la clé secrète du service.
- * Une erreur ne reprend jamais le corps d'une réponse.
+ * Les fonctions de la base données au service, et elles seules : réserver, marquer, pour les alertes puis pour les invitations.
+ * Par l'API, avec la clé secrète du service. Une erreur ne reprend jamais le corps d'une réponse.
  */
+import { lireReservationInvitations, type RegistreInvitations } from './invitations.ts';
 import { lireReservation, type Registre } from './service.ts';
 
 export interface ReglagesRegistre {
@@ -10,8 +11,8 @@ export interface ReglagesRegistre {
   delaiMs?: number;
 }
 
-export function creerRegistre(r: ReglagesRegistre, appel: typeof fetch = fetch): Registre {
-  const rpc = async (nom: string, parametres: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> => {
+function appelant(r: ReglagesRegistre, appel: typeof fetch) {
+  return  async (nom: string, parametres: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> => {
     const reponse = await appel(`${r.url.replace(/\/+$/, '')}/rest/v1/rpc/${nom}`, {
       method: 'POST',
       headers: {
@@ -29,6 +30,10 @@ export function creerRegistre(r: ReglagesRegistre, appel: typeof fetch = fetch):
     }
     return reponse.json();
   };
+}
+
+export function creerRegistre(r: ReglagesRegistre, appel: typeof fetch = fetch): Registre {
+  const rpc = appelant(r, appel);
   return {
     async reserver(nombre, signal) {
       return lireReservation(await rpc('claim_public_request_notices', { p_limit: nombre }, signal));
@@ -36,6 +41,23 @@ export function creerRegistre(r: ReglagesRegistre, appel: typeof fetch = fetch):
     async marquer(bail, resultat, signal) {
       return (
         (await rpc('report_public_request_notice', { p_lease: bail, p_result: resultat }, signal)) === true
+      );
+    },
+  };
+}
+
+export function creerRegistreInvitations(
+  r: ReglagesRegistre,
+  appel: typeof fetch = fetch,
+): RegistreInvitations {
+  const rpc = appelant(r, appel);
+  return {
+    async reserver(nombre, signal) {
+      return lireReservationInvitations(await rpc('claim_school_invitation_mails', { p_limit: nombre }, signal));
+    },
+    async marquer(bail, resultat, signal) {
+      return (
+        (await rpc('report_school_invitation_mail', { p_lease: bail, p_result: resultat }, signal)) === true
       );
     },
   };

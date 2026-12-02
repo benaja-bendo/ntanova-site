@@ -7,6 +7,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   momentDeVerification,
   type CanalVerification,
+  type CodeCourrier,
+  type EtatCourrier,
   type EvenementMandat,
   type InvitationAdmin,
   type MandatAdmin,
@@ -44,6 +46,13 @@ interface LigneInvitation {
   membership_id: string | null;
   closed_at: string | null;
   close_reason: string | null;
+  /** Absentes avant la migration du courrier : lues comme « aucun courrier ». */
+  mail_state?: EtatCourrier | null;
+  mail_requested_at?: string | null;
+  mail_sent_at?: string | null;
+  mail_error?: CodeCourrier | null;
+  mail_attempts?: number | null;
+  mail_origin?: string | null;
 }
 
 interface LigneHistorique {
@@ -75,6 +84,16 @@ const versInvitation = (l: LigneInvitation): InvitationAdmin => ({
   mandatId: l.membership_id,
   fermeeLe: l.closed_at,
   motifFermeture: l.close_reason,
+  courrier: l.mail_state
+    ? {
+        etat: l.mail_state,
+        demandeLe: l.mail_requested_at ?? l.created_at,
+        partiLe: l.mail_sent_at ?? null,
+        erreur: l.mail_error ?? null,
+        essais: l.mail_attempts ?? 0,
+        origine: l.mail_origin ?? '',
+      }
+    : null,
 });
 
 export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAdmin {
@@ -146,7 +165,7 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
       }));
     },
 
-    async inviterUnePersonne(s) {
+    async inviterUnePersonne(s, origine) {
       const { data, error } = await supabase().rpc('invite_school_member', {
         p_institution: s.etablissementId,
         p_campus: s.portee === 'site' ? s.siteId : null,
@@ -158,6 +177,7 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
         p_function: s.fonction.trim(),
         p_note: s.note.trim() || null,
         p_valid_days: Number(s.jours),
+        ...(origine ? { p_origin: origine } : {}),
       });
       refus(error);
       const ligne = (Array.isArray(data) ? data[0] : data) as {
@@ -167,6 +187,14 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
       } | null;
       if (!ligne) throw new Error('Réponse vide');
       return { invitationId: ligne.invitation_id, jeton: ligne.token, expireLe: ligne.expires_at };
+    },
+
+    async relancerCourrier(invitationId, origine) {
+      const { error } = await supabase().rpc('resend_school_invitation', {
+        p_invitation: invitationId,
+        ...(origine ? { p_origin: origine } : {}),
+      });
+      refus(error);
     },
 
     async annulerInvitation(invitationId, motif) {

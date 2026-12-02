@@ -25,7 +25,7 @@ import {
   lieuEnPhrase,
 } from '../../modele/geo-divisions';
 import { cheminImagePartage, donneesEcole, preuveDePartage } from '../../modele/partage';
-import { porte } from '../../modele/liens-demandes';
+import { lienContact, porte } from '../../modele/liens-demandes';
 import { lienWhatsApp } from '../../modele/whatsapp';
 import { formulairesOuverts } from '../../ui/formulaires/ouverture';
 import FicheEcole from '../../ui/FicheEcole.astro';
@@ -135,9 +135,6 @@ const e = cas.genre === 'ecole' ? site.ecoles.find((x) => x.id === cas.cle) : un
 const ecoleDesPhotos =
   cas.genre === 'photos' ? site.ecoles.find((x) => x.id === cas.cle) : undefined;
 const zone = e ? site.arbre.parId.get(e.divisionId) : undefined;
-// Le lieu de la fiche dans ses phrases (description, message « Confirmer cette fiche ») : « Loandjili, Pointe-Noire ». Une fiche
-// rattachée au pays lui-même n'a pas de lieu plus fin : le nom du pays, plutôt qu'une phrase vide.
-const lieuDeLaFiche = e && zone ? lieuEnPhrase(e.quartier, zone.noms) || (zone.noms[0] ?? '') : '';
 // Le titre, la description et l'image de partage d'une école : ceux de sa page, repris tels quels par son lien court.
 const apercuDe = (x: (typeof site.ecoles)[number]) => {
   const z = site.arbre.parId.get(x.divisionId);
@@ -180,15 +177,16 @@ const erreur = e
       lienWhatsApp(PUBLIC_WHATSAPP, `Bonjour NTanova, une erreur sur la fiche de ${e.nom} : `),
     )?.href ?? null)
   : null;
-// « Confirmer cette fiche » : le message part déjà avec le nom de l'école, son lieu et l'adresse de sa fiche, pour que NTanova
-// sache de quelle fiche il s'agit sans rien redemander.
-const confirmer =
-  e && zone
-    ? lienWhatsApp(
-        PUBLIC_WHATSAPP,
-        `Bonjour NTanova, je dirige ${e.nom}${e.etiquette ? ` (${e.etiquette})` : ''}, à ${lieuDeLaFiche}, et je souhaite ${e.etat === 'verifiee' ? 'mettre à jour' : 'confirmer'} sa fiche : ${new URL(lienEcole(e), Astro.site ?? Astro.url).href}`,
-      )
-    : null;
+// « Compléter cette fiche » / « Mettre à jour cette fiche » (02/12/2026) : mène à Contact avec le numéro public de la fiche
+// et le motif. La personne reconnaît son école sur Contact puis choisit son canal (formulaire, WhatsApp ou e-mail).
+const confirmer = e
+  ? lienContact({
+      depuis: 'fiche',
+      sujet: 'ecole',
+      motif: e.etat === 'verifiee' ? 'maj' : 'completer',
+      ecole: e.numero,
+    })
+  : null;
 // Lot 4 (16/11) : « Écoles proches », la couverture prise en hauteur, « Demander la vérification » et le prospectus.
 const proches = e ? ecolesProches(e, site.ecoles) : [];
 const couvertureDeE = e ? couvertureDeLaFiche(e) : null;
@@ -197,10 +195,12 @@ const couvertureEnHauteur =
     ? await estEnHauteur(await obtenirPhotoPublique(couvertureDeE.photo.id))
     : false;
 const prospectus = e
-  ? lienWhatsApp(
-      PUBLIC_WHATSAPP,
-      `Bonjour NTanova, voici la photo du prospectus de ${e.nom} (${new URL(lienEcole(e), Astro.site ?? Astro.url).href}) : `,
-    )
+  ? lienContact({
+      depuis: 'fiche',
+      sujet: 'ecole',
+      motif: 'prospectus',
+      ecole: e.numero,
+    })
   : null;
 const lieuDesProches =
   zone && proches.length > 0 && ecolesSous(zone).length > 1

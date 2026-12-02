@@ -9,7 +9,8 @@
 //      créées par Ada, par l'API ;
 //   2. le site construit contre cette pile, servi par Wrangler avec ses en-têtes (CSP, `no-store`, `no-referrer`) ;
 //   3. dans Chromium, `/mon-ecole/` : le jeton retiré de l'adresse, absent de toute adresse de requête et de tout stockage
-//      du navigateur, envoyé dans le seul corps de `accept_school_invitation` ; la session de l'école dans aucun stockage ;
+//      du navigateur, envoyé dans le seul corps de `preview_` puis `accept_school_invitation` (l'aperçu avant « Accepter », 02/12) ;
+//      la session de l'école dans aucun stockage ;
 //      un lien transféré refusé et toujours en attente pour la bonne personne ; l'acceptation ; ce que l'accès permet ;
 //   4. la session ouverte : Ada suspend, rétablit, retire par l'API ; l'écran le voit au retour, et avant un geste ;
 //   5. le téléphone partagé : Rémi connecté à l'espace relais avec une fiche en brouillon ; Rose puis Paul sur
@@ -46,6 +47,11 @@ const constat = (vrai, texte) => {
   total += 1;
   if (!vrai) echecs += 1;
   console.log(`${vrai ? 'OK    ' : 'ÉCHEC '} ${texte}`);
+};
+// Depuis les retours d'essai du 02/12 : l'écran montre l'établissement, le site et le rôle, puis la personne accepte.
+const confirmerInvitation = async (page) => {
+  const apercu = page.getByRole('region', { name: 'Votre invitation' });
+  await apercu.getByRole('button', { name: 'Accepter', exact: true }).click();
 };
 const etape = (titre) => console.log(`\n— ${titre}`);
 const pile = (...args) => {
@@ -178,10 +184,47 @@ try {
   };
   const invRose = await inviter(rose, E.palmiers, SITE.palmiers, 'responsable');
   const invPaul = await inviter(paul, E.manguiers, SITE.mpita, 'tient_la_page');
+  const invRoseManguiers = await inviter(rose, E.manguiers, null, 'responsable');
   constat(
-    /^[0-9a-f]{64}$/.test(invRose.token) && /^[0-9a-f]{64}$/.test(invPaul.token),
-    'Ada invite Rose (Palmiers, son site) et Paul (Manguiers, site de Mpita) : un jeton chacun, rendu une fois',
+    /^[0-9a-f]{64}$/.test(invRose.token) &&
+      /^[0-9a-f]{64}$/.test(invPaul.token) &&
+      /^[0-9a-f]{64}$/.test(invRoseManguiers.token),
+    'Ada invite Rose (Palmiers + Manguiers multi-sites) et Paul (Manguiers, site de Mpita) : un jeton chacun, rendu une fois',
   );
+  // G12 : exiger la candidature relais explicite, puis créer un compte ordinaire (Claire) et vérifier qu'il reste neutre.
+  sql(
+    `select prive.exiger_candidature_relais(true, 'Recette lot 2 : profil neutre avant ouverture Mon compte')`,
+  );
+  {
+    const claire = {
+      cle: 'claire',
+      courriel: 'claire@recette.invalid',
+      motDePasse: `recette-${randomUUID()}`,
+    };
+    const r = await appel('/auth/v1/admin/users', {
+      methode: 'POST',
+      cle: S.SECRET_KEY,
+      jeton: S.SECRET_KEY,
+      corps: {
+        email: claire.courriel,
+        password: claire.motDePasse,
+        email_confirm: true,
+        user_metadata: { given_name: 'Claire' },
+      },
+    });
+    if (r.statut !== 200) throw new Error(`Compte claire : ${r.statut}`);
+    claire.id = r.json.id;
+    personnes.claire = claire;
+    constat(
+      sql(`select display_name from public.profiles where id = '${claire.id}'`) === 'Claire' &&
+        sql(`select count(*) from public.relais where id = '${claire.id}'`) === '0' &&
+        sql(`select count(*) from prive.relay_identity where relay_id = '${claire.id}'`) === '0' &&
+        sql(`select count(*) from public.school_memberships where account_id = '${claire.id}'`) ===
+          '0' &&
+        sql(`select count(*) from prive.admins where id = '${claire.id}'`) === '0',
+      'G12 activé : un nouveau compte (Claire) reçoit un profil neutre, sans candidature relais ni droit scolaire',
+    );
+  }
   const etatInvitation = (id) =>
     sql(`select status from prive.school_invitations where id = '${id}'`);
 
@@ -202,6 +245,7 @@ try {
       PUBLIC_SUPABASE_PUBLISHABLE_KEY: S.PUBLISHABLE_KEY,
       PUBLIC_GOOGLE_CLIENT_ID: google,
       PUBLIC_WHATSAPP: '242000000000',
+      PUBLIC_ESPACE_ECOLE: 'ouvert',
     },
   });
   if (b.status !== 0) throw new Error(`Construction : ${b.stderr.slice(-500)}`);
@@ -243,16 +287,18 @@ try {
       break;
     await attendre(1000);
   }
-  const reponse = await fetch(`${ADRESSE}/mon-ecole/`);
-  const h = (n) => reponse.headers.get(n) ?? '';
-  constat(
-    reponse.ok &&
-      h('cache-control') === 'no-store' &&
-      h('referrer-policy') === 'no-referrer' &&
-      h('x-robots-tag').includes('noindex') &&
-      h('content-security-policy').includes(`connect-src 'self' ${API}`),
-    '/mon-ecole/ : servie sans cache, sans référent, hors des moteurs, sous la CSP qui nomme la base',
-  );
+  for (const chemin of ['/mon-ecole/', '/mon-compte/']) {
+    const reponse = await fetch(`${ADRESSE}${chemin}`);
+    const h = (n) => reponse.headers.get(n) ?? '';
+    constat(
+      reponse.ok &&
+        h('cache-control') === 'no-store' &&
+        h('referrer-policy') === 'no-referrer' &&
+        h('x-robots-tag').includes('noindex') &&
+        h('content-security-policy').includes(`connect-src 'self' ${API}`),
+      `${chemin} : servie sans cache, sans référent, hors des moteurs, sous la CSP qui nomme la base`,
+    );
+  }
 
   // 3. Le navigateur --------------------------------------------------------------------------------------------------
   const { chromium } = await import('@playwright/test');
@@ -327,14 +373,37 @@ try {
       };
     });
 
-  etape('Le lien d’invitation, la connexion et l’acceptation');
+  etape(
+    'Mon compte (profil neutre G12), lien d’invitation, actualisation avant acceptation et acceptation',
+  );
   const page = await contexte.newPage();
-  // Paul ouvre le lien de Rose (un lien transféré).
+  // Depuis l'accueil vers Mon compte : Claire (profil neutre G12) voit son adresse, aucun droit, puis se déconnecte.
+  await page.goto(`${ADRESSE}/`);
+  await page.locator('header').getByRole('link', { name: 'Mon compte' }).click();
+  await page.getByRole('heading', { name: 'Mon compte', level: 1 }).waitFor();
+  await page.getByRole('button', { name: 'Créer mon compte' }).click();
+  await seConnecter(page, 'claire');
+  await page.getByText(/Aucun accès d’école n’est ouvert sur ce compte/).waitFor();
+  await page.getByText(/Compte standard : aucun accès relais ni d’administration/).waitFor();
+  constat(
+    (await page.locator('[data-compte]').innerText()).includes('claire@recette.invalid'),
+    'Mon compte (Claire, post-G12) : adresse affichée, profil neutre sans droit scolaire ni relais',
+  );
+  await page.getByRole('button', { name: 'Se déconnecter', exact: true }).click();
+  await page.getByText('Vous êtes déconnecté sur cet appareil.').waitFor();
+
+  // Paul ouvre le lien de Rose (un lien transféré) et actualise (F5) AVANT de se connecter : l'invitation reste prête.
   await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invRose.token}`);
   await page.getByRole('heading', { name: 'Votre invitation' }).waitFor();
   constat(!page.url().includes(invRose.token), 'Le jeton a quitté l’adresse dès l’arrivée');
+  await page.reload();
+  await page.getByRole('heading', { name: 'Votre invitation' }).waitFor();
+  constat(
+    !page.url().includes(invRose.token),
+    'Actualiser (F5) avant acceptation garde le chemin pour reprendre l’invitation sans la remettre dans l’adresse',
+  );
   await seConnecter(page, 'paul');
-  await page.getByText(/Ce lien ne correspond pas à ce compte/).waitFor();
+  await page.getByText(/Cette invitation ne correspond pas à ce compte/).waitFor();
   constat(
     (await page.getByRole('article').count()) === 0 &&
       etatInvitation(invRose.invitation_id) === 'en_attente',
@@ -342,6 +411,7 @@ try {
   );
   await page.getByRole('button', { name: 'Changer de compte' }).click();
   await seConnecter(page, 'rose');
+  await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
   const palmiers = carte(page, /École des Palmiers/);
   await palmiers.waitFor();
@@ -366,23 +436,55 @@ try {
   constat(
     jetonVu(invRose.token).length === 0 &&
       corpsAvecJeton.length > 0 &&
-      corpsAvecJeton.every((c) => c === '/rest/v1/rpc/accept_school_invitation'),
-    `Le jeton : dans aucune adresse ni aucun référent de requête, seulement dans le corps de accept_school_invitation (${corpsAvecJeton.length} envoi(s))`,
+      corpsAvecJeton.every((c) =>
+        [
+          '/rest/v1/rpc/preview_school_invitation',
+          '/rest/v1/rpc/accept_school_invitation',
+        ].includes(c),
+      ),
+    `Le jeton : dans aucune adresse ni aucun référent de requête, seulement dans le corps de preview_ puis accept_school_invitation (${corpsAvecJeton.length} envoi(s))`,
   );
   const s1 = await stockages(page);
-  const tout = JSON.stringify(s1);
+  const toutStockage = JSON.stringify(s1);
+  const permanent = JSON.stringify({ bases: s1.bases, local: s1.local });
   const jetonRose = sessionsDonnees.findLast((s) => s.cle === 'rose').refresh;
   constat(
-    !tout.includes(invRose.token) &&
-      !tout.includes(jetonRose) &&
-      !tout.includes('rose@recette.invalid'),
-    `Ni le jeton d’invitation, ni la session de Rose, ni son adresse dans un stockage du navigateur (bases : ${Object.keys(s1.bases).join(', ') || 'aucune'})`,
+    !toutStockage.includes(invRose.token) &&
+      !permanent.includes(jetonRose) &&
+      !permanent.includes('rose@recette.invalid') &&
+      s1.session.includes(jetonRose),
+    `Jeton d’invitation effacé partout après acceptation ; session de Rose seulement dans sessionStorage (jamais localStorage ni IndexedDB : ${Object.keys(s1.bases).join(', ') || 'aucune'})`,
   );
+
+  // Rose accepte aussi Manguiers (multi-sites), passe sur Mon compte sans reconnexion, choisit Mpita, passe sur Horaires et fait F5.
+  await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invRoseManguiers.token}`);
+  await confirmerInvitation(page);
+  await page.getByText('Invitation acceptée').waitFor();
+  await page.getByRole('link', { name: 'Mon compte' }).click();
+  await page.getByRole('heading', { name: 'Mon compte', level: 1 }).waitFor();
+  await page
+    .getByRole('list', { name: 'Sites accessibles dans Mon école' })
+    .getByRole('button', { name: /Mpita/ })
+    .click();
+  await page.getByRole('heading', { name: 'Vos accès' }).waitFor();
+  await page.getByRole('button', { name: 'Ma page · Horaires' }).click();
+  await page.reload();
+  await page.getByRole('region', { name: 'Horaires' }).waitFor();
+  constat(
+    (await page.locator('[data-compte]').innerText()).includes('rose@recette.invalid') &&
+      (await page.getByLabel('Le site').inputValue()) === SITE.mpita &&
+      (await page.locator('[data-rubrique-active]').getAttribute('data-rubrique-active')) ===
+        'horaires',
+    'Mon compte → choix du site (Mpita) → Mon école sans reconnexion → F5 conserve compte, site et rubrique Horaires',
+  );
+  // Retour en Vue complète pour la suite des essais de révocation.
+  await page.getByRole('button', { name: 'Vue complète' }).click();
+  await palmiers.waitFor();
 
   // 4. La session ouverte ---------------------------------------------------------------------------------------------
   etape('Suspendre, rétablir, retirer pendant que l’écran est ouvert');
   const mandatRose = sql(
-    `select id from public.school_memberships where account_id = '${rose.id}'`,
+    `select id from public.school_memberships where account_id = '${rose.id}' and campus_id = '${SITE.palmiers}'`,
   );
   const changer = (fonction) =>
     rpc(fonction, { p_membership: mandatRose, p_reason: 'Exercice de recette' }, ada.jeton);
@@ -402,16 +504,17 @@ try {
   await palmiers.getByRole('button', { name: 'Ce que cet accès permet' }).click();
   await page.getByText(/a pris fin/).waitFor();
   constat(
-    (await page.getByRole('article').count()) === 0,
+    (await palmiers.count()) === 0,
     'Retiré pendant que l’écran est ouvert : le geste suivant le découvre, l’accès disparaît (même jeton, sans reconnexion)',
   );
   // Un nouvel accès pour la suite (une nouvelle invitation : un accès retiré ne se rétablit pas).
   const invRose2 = await inviter(rose, E.palmiers, SITE.palmiers, 'responsable');
   await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invRose2.token}`);
+  await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
   await palmiers.waitFor();
   constat(
-    (await page.getByRole('article').count()) === 1 && !page.url().includes(invRose2.token),
+    (await palmiers.count()) === 1 && !page.url().includes(invRose2.token),
     'Un nouveau lien ouvert dans l’onglet déjà connecté : accepté sans rechargement, retiré de l’adresse',
   );
 
@@ -522,6 +625,7 @@ try {
   // Paul, ensuite, sur le même téléphone.
   await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invPaul.token}`);
   await seConnecter(page, 'paul');
+  await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
   await carte(page, /Manguiers · Mpita/).waitFor();
   constat(
@@ -537,8 +641,10 @@ try {
   );
   constat(permisPaul.json === false, 'Paul ne peut rien sur le site Centre du même établissement');
 
-  // 6. Autre onglet, retour arrière, réseau -------------------------------------------------------------------------------
-  etape('Un autre onglet, le retour arrière, la coupure de réseau');
+  // 6. Autre onglet, fermeture/réouverture, déconnexion hors ligne, réseau -----------------------------------------------
+  etape(
+    'Un autre onglet, la fermeture puis réouverture, la déconnexion hors ligne et la coupure de réseau',
+  );
   const autre = await contexte.newPage();
   await autre.goto(`${ADRESSE}/mon-ecole/`);
   await autre.getByRole('heading', { name: 'Accès des écoles' }).waitFor();
@@ -546,6 +652,7 @@ try {
     (await autre.getByText('paul@recette.invalid').count()) === 0,
     'Un autre onglet ne reprend pas la session de Paul : il demande sa propre connexion',
   );
+  await autre.getByRole('button', { name: 'Me connecter' }).click();
   await seConnecter(autre, 'paul');
   await carte(autre, /Manguiers · Mpita/).waitFor();
   await autre.getByRole('button', { name: 'Se déconnecter' }).click();
@@ -556,28 +663,33 @@ try {
   );
   await autre.close();
 
+  // Fermer l'onglet et en rouvrir un : la session disparaît avec l'onglet.
   await seConnecter(page, 'paul');
   await carte(page, /Manguiers · Mpita/).waitFor();
-  await page.goto(`${ADRESSE}/`);
-  await page.goBack();
-  await page.getByRole('button', { name: 'Continuer avec Google (essai)' }).waitFor();
+  const pageFermee = page;
+  const page2 = await contexte.newPage();
+  await pageFermee.close();
+  await page2.goto(`${ADRESSE}/mon-ecole/`);
+  await page2.getByRole('heading', { name: 'Accès des écoles' }).waitFor();
   constat(
-    (await page.getByRole('article').count()) === 0 &&
-      (await page.getByText('paul@recette.invalid').count()) === 0,
-    'Quitter la page puis revenir en arrière : nouvelle connexion demandée, rien de Paul',
+    (await page2.getByRole('article').count()) === 0 &&
+      (await page2.getByText('paul@recette.invalid').count()) === 0,
+    'Fermer puis rouvrir l’onglet : nouvelle connexion demandée, rien de Paul',
   );
 
-  await seConnecter(page, 'paul');
-  const mpita = carte(page, /Manguiers · Mpita/);
+  // Coupure réseau, retour réseau, puis déconnexion hors ligne.
+  await page2.getByRole('button', { name: 'Me connecter' }).click();
+  await seConnecter(page2, 'paul');
+  const mpita = carte(page2, /Manguiers · Mpita/);
   await mpita.waitFor();
-  const envoyer = page.getByRole('button', { name: 'Envoyer à NTanova' });
+  const envoyer = page2.getByRole('button', { name: 'Envoyer à NTanova' });
   await envoyer.waitFor();
   await contexte.setOffline(true);
-  await revenir(page);
+  await revenir(page2);
   // Deux messages depuis le lot 2 : les accès (App) et « Ma page » ; chacun doit paraître, puis disparaître.
   const horsLigne = [
-    page.getByText(/Pas de réseau : vos accès n’ont pas pu être vérifiés/),
-    page.getByText(/Pas de réseau : votre page n’a pas pu être lue/),
+    page2.getByText(/Pas de réseau : vos accès n’ont pas pu être vérifiés/),
+    page2.getByText(/Pas de réseau : votre page n’a pas pu être lue/),
   ];
   for (const message of horsLigne) await message.waitFor();
   constat(
@@ -586,7 +698,7 @@ try {
     'Sans réseau : les deux messages paraissent (accès, Ma page), aucun geste possible',
   );
   const relue = (fonction) =>
-    page.waitForResponse((r) => r.url().includes(`/rest/v1/rpc/${fonction}`) && r.ok(), {
+    page2.waitForResponse((r) => r.url().includes(`/rest/v1/rpc/${fonction}`) && r.ok(), {
       timeout: 20000,
     });
   const relectures = Promise.all([relue('my_school_memberships'), relue('my_campus_page')]);
@@ -599,22 +711,31 @@ try {
       (await envoyer.isEnabled()),
     'Le réseau revient : accès et page relus par la base, les deux messages partis, gestes rouverts',
   );
-  await page.getByRole('button', { name: 'Se déconnecter' }).click();
-  await page.getByText('L’espace école est fermé sur cet appareil.').waitFor();
+  // Déconnexion hors ligne : fonctionne aussitôt et résiste au retour en ligne + F5.
+  await contexte.setOffline(true);
+  await page2.getByRole('button', { name: 'Se déconnecter' }).click();
+  await page2.getByText('L’espace école est fermé sur cet appareil.').waitFor();
+  await contexte.setOffline(false);
+  await page2.reload();
+  await page2.getByRole('heading', { name: 'Accès des écoles' }).waitFor();
+  constat(
+    (await page2.getByText('paul@recette.invalid').count()) === 0,
+    'Se déconnecter hors ligne efface la session immédiatement et après retour en ligne + F5',
+  );
 
-  const relaisApres = await lireRelais(page);
+  const relaisApres = await lireRelais(page2);
   constat(
     relaisApres.session === relaisAvant.session &&
       relaisApres.fiches === relaisAvant.fiches &&
       relaisAvant.fiches.includes('brouillon-de-remi'),
-    'La session de Rémi et sa fiche en brouillon : identiques après Rose et Paul',
+    'La session de Rémi et sa fiche en brouillon : identiques après Claire, Rose et Paul',
   );
   const revuRelais = await contexte.newPage();
   await revuRelais.goto(`${ADRESSE}/relais/`);
   await revuRelais.getByRole('heading', { name: /Bonjour/ }).waitFor({ timeout: 20000 });
   constat(true, 'L’espace relais s’ouvre toujours sur la session de Rémi');
   constat(
-    (await violations(page)).length === 0 && (await violations(revuRelais)).length === 0,
+    (await violations(page2)).length === 0 && (await violations(revuRelais)).length === 0,
     'Aucune violation de la CSP',
   );
 } catch (e) {

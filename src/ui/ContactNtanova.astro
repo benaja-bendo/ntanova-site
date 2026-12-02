@@ -16,10 +16,9 @@ interface Props {
 }
 const { message = 'Bonjour NTanova, ', bouton = true, formulaire } = Astro.props;
 const whatsapp = lienWhatsApp(PUBLIC_WHATSAPP, message);
-const entree =
-  formulaire && formulairesOuverts
-    ? porte(true, formulaire.arrivee, whatsapp)
-    : whatsapp && { href: whatsapp, parFormulaire: false };
+const entree = formulaire
+  ? porte(formulairesOuverts, formulaire.arrivee, whatsapp)
+  : whatsapp && { href: whatsapp, parFormulaire: false };
 ---
 
 {(PUBLIC_RESPONSABLE || PUBLIC_CONTACT_EMAIL) && (

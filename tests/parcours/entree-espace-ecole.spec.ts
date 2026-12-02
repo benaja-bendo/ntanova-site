@@ -12,6 +12,13 @@ const compteGoogle = (page: Page, email: string) =>
   page.evaluate((e) => localStorage.setItem('ntanova-faux-ecole-compte', e), email);
 const continuer = (page: Page) =>
   page.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
+
+/** Le lien montre l'établissement, le site et le rôle ; la personne accepte (retours d'essai, session 3). */
+const confirmer = (page: Page) =>
+  page
+    .getByRole('region', { name: 'Votre invitation' })
+    .getByRole('button', { name: 'Accepter', exact: true })
+    .click();
 const chemin = (page: Page, nom: string) => page.getByRole('region', { name: nom });
 const canaux = (page: Page) => page.locator('[data-canaux]');
 
@@ -77,18 +84,26 @@ test('une personne déjà mandatée se reconnecte par « J’ai déjà un accès
   await expect(page.getByRole('heading', { name: 'Votre invitation' })).toBeVisible();
   await expect(chemin(page, 'J’ai déjà un accès')).toHaveCount(0);
   await continuer(page);
+  await confirmer(page);
   await expect(page.getByText('Invitation acceptée')).toBeVisible();
 
-  // Plus tard, sur le même téléphone : la session ne vivait qu'en mémoire.
+  // Dans le même onglet, actualiser (F5) garde le compte connecté et ses accès.
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
-  await page.getByRole('button', { name: 'Me connecter' }).click();
-  await expect(
-    page.getByRole('button', { name: 'Continuer avec mon compte Google' }),
-  ).toBeFocused();
-  await continuer(page);
   await expect(page.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
   await expect(page.getByText('Invitation acceptée')).toHaveCount(0);
+
+  // Plus tard, dans un nouvel onglet sur le même téléphone : la session ne se partage pas entre onglets.
+  const nouvelOnglet = await page.context().newPage();
+  await nouvelOnglet.goto('/mon-ecole/');
+  await expect(nouvelOnglet.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
+  await nouvelOnglet.getByRole('button', { name: 'Me connecter' }).click();
+  await expect(
+    nouvelOnglet.getByRole('button', { name: 'Continuer avec mon compte Google' }),
+  ).toBeFocused();
+  await continuer(nouvelOnglet);
+  await expect(nouvelOnglet.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
+  await expect(nouvelOnglet.getByText('Invitation acceptée')).toHaveCount(0);
+  await nouvelOnglet.close();
 
   // L'aide, connecté : Contact dans un nouvel onglet, pour ne pas fermer la session de celui-ci.
   const ecrire = page.getByRole('link', { name: /Écrire à NTanova/ });
@@ -143,7 +158,7 @@ test('invitation incomplète, inconnue : le refus se dit et propose Contact, san
   await compteGoogle(page, 'directrice@exemple.test');
   await page.goto(`/mon-ecole/#invitation=${'f'.repeat(64)}`);
   await continuer(page);
-  await expect(page.getByText(/Ce lien d’invitation n’existe pas/)).toBeVisible();
+  await expect(page.getByText(/Cette invitation n’existe pas pour ce compte/)).toBeVisible();
   const nouveau = page.getByRole('link', { name: /Demander un nouveau lien à NTanova/ });
   await expect(nouveau).toHaveAttribute('href', AIDE);
   for (const lien of await page
@@ -226,6 +241,7 @@ test('invitation ouverte sans compte : l’aide part dans un nouvel onglet, l’
   await expect(page).toHaveURL('/mon-ecole/');
   await expect(page.getByRole('heading', { name: 'Votre invitation' })).toBeVisible();
   await continuer(page);
+  await confirmer(page);
   await expect(page.getByText('Invitation acceptée')).toBeVisible();
   expect(adresses.filter((a) => a.includes(JETONS_EXEMPLE.palmiers))).toEqual([]);
 });
@@ -251,7 +267,7 @@ test.describe('un seul lien d’aide par état', () => {
     await compteGoogle(page, 'sans-acces@exemple.test');
     await page.goto(`/mon-ecole/#invitation=${'f'.repeat(64)}`);
     await continuer(page);
-    await expect(page.getByText(/Ce lien d’invitation n’existe pas/)).toBeVisible();
+    await expect(page.getByText(/Cette invitation n’existe pas pour ce compte/)).toBeVisible();
     await expect(page.getByText(/Aucun accès d’école pour ce compte/)).toBeVisible();
     await expect(aides(page)).toHaveCount(1);
     await expect(aides(page)).toHaveText(/Demander un nouveau lien à NTanova/);
@@ -262,6 +278,7 @@ test.describe('un seul lien d’aide par état', () => {
     await compteGoogle(page, 'directrice@exemple.test');
     await page.goto(`/mon-ecole/#invitation=${JETONS_EXEMPLE.palmiers}`);
     await continuer(page);
+    await confirmer(page);
     await expect(page.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
     await expect(aides(page)).toHaveCount(1);
     await expect(aides(page)).toHaveText(/Écrire à NTanova/);

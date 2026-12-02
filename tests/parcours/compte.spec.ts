@@ -97,7 +97,7 @@ async function ouvrirLEspace(page: Page, context: BrowserContext) {
 const navigation = (page: Page) => page.getByRole('navigation', { name: 'Espace relais' });
 
 test.describe('l’onglet « Compte »', () => {
-  test('dit qui est connecté, et donne le moyen d’écrire à NTanova sur WhatsApp', async ({
+  test('dit qui est connecté, et donne le moyen d’écrire à NTanova via Contact', async ({
     page,
   }) => {
     await seConnecter(page, '/relais/');
@@ -105,11 +105,9 @@ test.describe('l’onglet « Compte »', () => {
     await navigation(page).getByRole('link', { name: 'Compte' }).click();
     await expect(page.getByRole('heading', { name: 'Compte' })).toBeVisible();
     await expect(page.getByText('relais@exemple.test')).toBeVisible();
-    // Le numéro vient de la configuration de la construction, jamais du code : celui de `PUBLIC_WHATSAPP` quand
-    // l'environnement le donne (la CI construit avec le vrai), sinon celui de `pnpm test:parcours`.
-    const numero = (process.env['PUBLIC_WHATSAPP'] || '242000000000').replace(/[\s.+()-]/g, '');
-    const ecrire = page.getByRole('link', { name: /Écrire à NTanova sur WhatsApp/ });
-    await expect(ecrire).toHaveAttribute('href', new RegExp(`^https://wa\\.me/${numero}\\?text=`));
+    const ecrire = page.getByRole('link', { name: 'Écrire à NTanova' });
+    await expect(ecrire).toHaveAttribute('href', '/contact/?sujet=site&motif=relais&depuis=direct');
+    await expect(ecrire).toHaveAttribute('target', '_blank');
     await expect(page.getByRole('button', { name: 'Se déconnecter' })).toBeVisible();
   });
 
@@ -274,7 +272,10 @@ test.describe('un téléphone qui a servi à un autre relais', () => {
 
     await page.getByRole('button', { name: 'Demander à devenir relais' }).click();
     await expect(page.getByText('Compte en attente')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Écrire à NTanova sur WhatsApp' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Écrire à NTanova' })).toHaveAttribute(
+      'href',
+      '/contact/?sujet=site&motif=relais-activation&depuis=direct',
+    );
     expect(await releves(page)).toBe(0);
     expect(await fichesDuTelephone(page)).toBe(1);
   });

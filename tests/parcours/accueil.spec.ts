@@ -37,6 +37,10 @@ test.describe('l’accueil', () => {
     await expect(ou(page)).toBeInViewport();
     await expect(chercher(page)).toBeInViewport();
     // Au téléphone, les entrées sont derrière « Menu » ; ailleurs, dans l'en-tête.
+    const compte = page.locator('header a.lien-compte');
+    await expect(compte).toBeVisible();
+    await expect(compte).toHaveAttribute('href', '/mon-compte/');
+    expect((await compte.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const menu = page.locator('summary.menu-bouton');
     if (await menu.isVisible()) await menu.click();
     const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
@@ -279,8 +283,8 @@ test.describe('l’accueil', () => {
     // Le numéro vient de la configuration, jamais d'un test : seulement la forme de l'adresse.
     expect(adresse).toMatch(/^https:\/\/wa\.me\/\d+\?text=/);
     expect(decodeURIComponent(adresse)).toContain('une école manque');
-    // Aucun lien vers une page qui n'existe pas encore (formulaires du lot 3).
-    await expect(page.locator('a[href^="/contact"], a[href^="/contribuer"]')).toHaveCount(0);
+    // Formulaires d'annuaire fermés : aucun lien vers /contribuer/ (Contact centralise les canaux dans le pied).
+    await expect(page.locator('a[href^="/contribuer"]')).toHaveCount(0);
   });
 
   test('sans JavaScript, à 320 px : rien ne déborde, le menu s’ouvre et se ferme, la recherche part', async ({
@@ -301,6 +305,10 @@ test.describe('l’accueil', () => {
     await expect(page.locator('script:not([type="application/ld+json"])')).toHaveCount(0);
     const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
     await expect(navigation).toHaveCount(0);
+    const compte = page.locator('header a.lien-compte');
+    await expect(compte).toBeVisible();
+    await expect(compte).toHaveAttribute('href', '/mon-compte/');
+    expect((await compte.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     const menu = page.locator('summary.menu-bouton');
     await expect(menu).toHaveAccessibleName('Menu');
     expect((await menu.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -325,6 +333,8 @@ test.describe('l’accueil', () => {
     await page.goto('/');
     await page.keyboard.press('Tab');
     await expect(page.locator('header a.lien-marque')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('header a.lien-compte')).toBeFocused();
     await page.keyboard.press('Tab');
     const menu = page.locator('summary.menu-bouton');
     await expect(menu).toBeFocused();

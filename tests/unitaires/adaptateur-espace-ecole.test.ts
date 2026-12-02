@@ -23,6 +23,10 @@ function fabriqueFausse(
     nom: string,
     args?: Record<string, unknown>,
   ) => { data: unknown; error: unknown } | Promise<{ data: unknown; error: unknown }>,
+  options: {
+    sessionInitiale?: { user: { id: string; email: string } } | null;
+    tables?: Record<string, { data: unknown; error: unknown }>;
+  } = {},
 ) {
   const rappelsAuth: ((evenement: string) => void)[] = [];
   const signOut = vi.fn(async () => {
@@ -42,12 +46,32 @@ function fabriqueFausse(
           }),
           signOut,
           dispose,
-          getSession: async () => ({ data: { session: null }, error: null }),
+          getSession: async () => ({
+            data: { session: options.sessionInitiale ?? null },
+            error: null,
+          }),
         },
+        from: (table: string) => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => options.tables?.[table] ?? { data: null, error: null },
+            }),
+          }),
+        }),
         rpc: async (nom: string, args?: Record<string, unknown>) => rpc(nom, args),
       }) as unknown as SupabaseClient,
   );
   return { fabrique, dispose, rappelsAuth, signOut };
+}
+
+function stockageMemoire(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    map,
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+  };
 }
 
 beforeEach(() => vi.stubGlobal('navigator', { onLine: true }));
@@ -117,6 +141,42 @@ describe('la session de l’école', () => {
     expect(fin).toHaveBeenCalledTimes(1);
     expect(port.compte()).toBeNull();
   });
+
+  it('restaure une session présente dans le stockage de l’onglet, et l’efface hors ligne à la déconnexion', async () => {
+    const brut = JSON.stringify({ user: { id: 'compte-1', email: 'rose@exemple.test' } });
+    const stockage = stockageMemoire({ 'ntanova-ecole': brut });
+    const f = fabriqueFausse(() => ({ data: [], error: null }), {
+      sessionInitiale: { user: { id: 'compte-1', email: 'rose@exemple.test' } },
+    });
+    const port = creerEspaceEcole(f.fabrique, stockage);
+    expect(await port.restaurer()).toEqual({ id: 'compte-1', email: 'rose@exemple.test' });
+    expect(port.compte()?.email).toBe('rose@exemple.test');
+
+    // Hors ligne : déconnecter vide aussitôt le stockage sans attendre le réseau.
+    vi.stubGlobal('navigator', { onLine: false });
+    await port.session.deconnecter();
+    expect(port.compte()).toBeNull();
+    expect(stockage.map.has('ntanova-ecole')).toBe(false);
+    expect(f.signOut).not.toHaveBeenCalled();
+  });
+
+  it('lit le profil neutre et les accès réels (relais, admin) dans monCompte()', async () => {
+    const f = fabriqueFausse(
+      (nom) =>
+        nom === 'mon_acces_admin'
+          ? { data: { administrateur: false }, error: null }
+          : { data: [], error: null },
+      {
+        tables: {
+          profiles: { data: { display_name: 'Rose' }, error: null },
+          relais: { data: null, error: null },
+        },
+      },
+    );
+    const port = creerEspaceEcole(f.fabrique, stockageMemoire());
+    await port.session.connecterAvecGoogle('g', 'n');
+    expect(await port.monCompte()).toEqual({ nom: 'Rose', relais: null, admin: false });
+  });
 });
 
 describe('l’acceptation d’une invitation', () => {
@@ -154,6 +214,85 @@ describe('l’acceptation d’une invitation', () => {
       etablissementId: 'e',
       siteId: 's',
       role: 'responsable',
+    });
+  });
+});
+
+describe('les invitations reçues (retours d’essai, session 3)', () => {
+  it('accepter par l’identifiant et regarder un lien gardent les mêmes refus que le lien', async () => {
+    const appels: [string, unknown][] = [];
+    const f = fabriqueFausse((nom, args) => {
+      appels.push([nom, args]);
+      return { data: null, error: { code: '42501', message: `nominative (${JETON})` } };
+    });
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    const parId = await port.accepterMonInvitation('i-1').catch((e: unknown) => e);
+    const apercu = await port.apercuInvitation(JETON).catch((e: unknown) => e);
+    for (const e of [parId, apercu]) {
+      expect(e).toBeInstanceOf(ErreurInvitation);
+      expect((e as ErreurInvitation).refus).toBe('autre_compte');
+      expect(String((e as Error).stack)).not.toContain(JETON);
+    }
+    expect(appels).toEqual([
+      ['accept_my_school_invitation', { p_invitation: 'i-1' }],
+      ['preview_school_invitation', { p_token: JETON }],
+    ]);
+  });
+
+  it('lit les invitations à l’adresse du compte, et ce qu’un lien ouvrirait', async () => {
+    const f = fabriqueFausse((nom) =>
+      nom === 'my_school_invitations'
+        ? {
+            data: [
+              {
+                invitation_id: 'i-1',
+                institution_id: 'e',
+                institution_name: 'Collège',
+                campus_id: null,
+                campus_name: null,
+                role: 'responsable',
+                created_at: '2026-12-02T10:00:00Z',
+                expires_at: '2026-12-09T10:00:00Z',
+              },
+            ],
+            error: null,
+          }
+        : {
+            data: [
+              {
+                invitation_id: 'i-2',
+                institution_name: 'Lycée',
+                campus_name: 'Centre',
+                role: 'tient_la_page',
+                expires_at: '2026-12-09T10:00:00Z',
+                accepted: false,
+              },
+            ],
+            error: null,
+          },
+    );
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    expect(await port.mesInvitations()).toEqual([
+      {
+        id: 'i-1',
+        etablissementId: 'e',
+        etablissement: 'Collège',
+        siteId: null,
+        site: null,
+        role: 'responsable',
+        creeeLe: '2026-12-02T10:00:00Z',
+        expireLe: '2026-12-09T10:00:00Z',
+      },
+    ]);
+    expect(await port.apercuInvitation(JETON)).toEqual({
+      id: 'i-2',
+      etablissement: 'Lycée',
+      site: 'Centre',
+      role: 'tient_la_page',
+      expireLe: '2026-12-09T10:00:00Z',
+      dejaAcceptee: false,
     });
   });
 });

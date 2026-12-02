@@ -13,10 +13,23 @@ interface Props {
   envois: { url: string; cle: string } | null;
   whatsapp: string | null;
   courriel: string | null;
+  /** Lien `mailto:` prérempli côté HTML (par ex. `/contact/fiche/<num>/` sans JavaScript). */
+  lienCourriel?: string | null;
+  /** Consigne affichée dans le repli sans script (remplace la consigne générique sur Contact). */
+  aideSansScript?: string | undefined;
   /** « Vous préférez WhatsApp ? » sous le formulaire ; faux quand la page montre déjà ses canaux à côté (Contact, 02/12). */
   autre?: boolean;
 }
-const { nom, etiquette, envois, whatsapp, courriel, autre = true } = Astro.props;
+const {
+  nom,
+  etiquette,
+  envois,
+  whatsapp,
+  courriel,
+  lienCourriel = courriel ? `mailto:${courriel}` : null,
+  aideSansScript,
+  autre = true,
+} = Astro.props;
 const annuaire = nom === 'annuaire';
 ---
 
@@ -37,15 +50,21 @@ const annuaire = nom === 'annuaire';
             ? 'Ce formulaire s’ouvre avec JavaScript. S’il ne paraît pas, écrivez-nous autrement :'
             : 'Ce formulaire n’est pas disponible ici. Écrivez-nous autrement :'}
         </p>
+        {!annuaire && (
+          <p class="f-aide">
+            {aideSansScript ??
+              'Indiquez le nom ou l’identifiant NTanova de l’école, et joignez vos photos ou votre code de liaison si besoin.'}
+          </p>
+        )}
         <div class="f-gestes">
           {whatsapp && (
-            <a class="bouton" href={whatsapp}>
+            <a class="bouton" href={whatsapp} data-canal="wa">
               <Icone nom="bulle" />
               Écrire sur WhatsApp
             </a>
           )}
-          {courriel && (
-            <a class="bouton bouton-secondaire" href={`mailto:${courriel}`}>
+          {lienCourriel && (
+            <a class="bouton bouton-secondaire" href={lienCourriel} data-canal="mail">
               Écrire par e-mail
             </a>
           )}
@@ -75,7 +94,15 @@ const annuaire = nom === 'annuaire';
       </div>
 
       <form class="f-form" data-form novalidate autocomplete="on" aria-label={etiquette} hidden>
-        <div class="f-resume" data-resume role="alert" tabindex="-1" hidden>
+        <div
+          class="f-resume"
+          data-resume
+          data-trop="Le texte est trop long pour être envoyé : raccourcissez-le."
+          data-rejet="L’envoi n’a pas été accepté. Votre texte est gardé ici."
+          role="alert"
+          tabindex="-1"
+          hidden
+        >
           <b data-resume-titre></b>
           <ul data-resume-liste></ul>
         </div>
@@ -125,7 +152,7 @@ const annuaire = nom === 'annuaire';
             </a>
           </div>
         </div>
-        <EtatsDEnvoi whatsapp={whatsapp} />
+        <EtatsDEnvoi whatsapp={whatsapp} courriel={courriel} lienCourriel={lienCourriel} />
         <div class="f-envoi" data-envoi>
           <button class="bouton f-bouton-envoi" type="submit" data-envoyer>
             <span data-envoyer-repos>
@@ -140,7 +167,12 @@ const annuaire = nom === 'annuaire';
             Effacer ce que j’ai écrit
           </button>
         </div>
-        <p class="f-statut" role="status" data-statut></p>
+        <p
+          class="f-statut"
+          role="status"
+          data-statut
+          data-vol="Envoi en cours, ne fermez pas la page."
+        ></p>
       </form>
 
       {autre && whatsapp && (

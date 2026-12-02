@@ -18,9 +18,11 @@ import {
 import {
   aReprendre,
   BROUILLON_MS,
+  cheminFicheConcernee,
   cleDeDemande,
   coordonneeMasquee,
   enAttente,
+  estCodeLiaison,
   estNature,
   lireArrivee,
   lireBrouillon,
@@ -30,28 +32,26 @@ import {
   type FicheConcernee,
   type PortDemandes,
 } from '../../modele/envoi-public';
-import { cheminFicheConcernee } from '../../modele/liens-demandes';
+import type { MotifContact } from '../../modele/contact-contexte';
+
+export function monter(obtenir: (url: string, cle: string) => Promise<PortDemandes | null>): void {
+  const racine = document.querySelector<HTMLElement>('[data-formulaire]');
+  if (!racine) return;
+  const annuaire = racine.dataset.formulaire === 'annuaire';
+  if (racine.dataset.url !== undefined) {
+    void obtenir(racine.dataset.url, racine.dataset.cle ?? '').then((port) => {
+      if (port || !annuaire) demarrer(racine, port);
+    });
+  } else if (!annuaire) demarrer(racine, null);
+}
 
 type Controle = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const estCase = (c: Controle): c is HTMLInputElement => c.type === 'radio' || c.type === 'checkbox';
+const dans = (liste: string | undefined, v: string) => Boolean(liste?.split(' ').includes(v));
+const invalide = (e: Element | null | undefined, v: boolean) =>
+  v ? e?.setAttribute('aria-invalid', 'true') : e?.removeAttribute('aria-invalid');
 
-/** Le stockage de l'onglet, quand le navigateur le permet. Sans lui, l'envoi marche ; la page dit que la saisie n'est pas gardée. */
-function stockage(cle: string) {
-  const tenter = <T>(geste: () => T): T | null => {
-    try {
-      return geste();
-    } catch {
-      return null;
-    }
-  };
-  return {
-    lire: () => tenter(() => sessionStorage.getItem(cle)),
-    ecrire: (texte: string) => tenter(() => (sessionStorage.setItem(cle, texte), true)) === true,
-    effacer: () => void tenter(() => sessionStorage.removeItem(cle)),
-  };
-}
-
-export function demarrer(racine: HTMLElement, port: PortDemandes): void {
+function demarrer(racine: HTMLElement, port: PortDemandes | null): void {
   const un = <T extends HTMLElement = HTMLElement>(nom: string) =>
     racine.querySelector<T>(`[data-${nom}]`);
   const tous = <T extends HTMLElement = HTMLElement>(nom: string) =>
@@ -62,8 +62,24 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
   if (!form || !champs) return;
 
   const annuaire = racine.dataset.formulaire === 'annuaire';
-  const garde = stockage(`ntanova-brouillon-${racine.dataset.formulaire}`);
-  const arrivee = lireArrivee(new URLSearchParams(location.search));
+  const motifs = [...tous('motif')];
+  const estMotif = (v: unknown): v is MotifContact => motifs.some((m) => m.dataset.motif === v);
+  const cleStock = `ntanova-brouillon-${racine.dataset.formulaire}`;
+  /** Le stockage de l'onglet, quand le navigateur le permet. Sans lui, l'envoi marche ; la page dit que la saisie n'est pas gardée. */
+  const tenter = <T>(geste: () => T): T | null => {
+    try {
+      return geste();
+    } catch {
+      return null;
+    }
+  };
+  const garde = {
+    lire: () => tenter(() => sessionStorage.getItem(cleStock)),
+    ecrire: (texte: string) =>
+      tenter(() => (sessionStorage.setItem(cleStock, texte), true)) === true,
+    effacer: () => void tenter(() => sessionStorage.removeItem(cleStock)),
+  };
+  const arrivee = lireArrivee(new URLSearchParams(location.search), estMotif);
   const controles = [...form.querySelectorAll<Controle>('[data-champ]')];
   const piege = un<HTMLInputElement>('piege');
 
@@ -75,16 +91,18 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
   /** Une seule préparation par demande : sans réponse, c'est l'envoi qui redemande, pas chaque lettre tapée. */
   const preparees = new Set<string>();
 
-  const montrer = (e: HTMLElement | null, visible: boolean) => {
-    if (e) e.hidden = !visible;
+  const montrer = (e: string | HTMLElement | null, visible: boolean) => {
+    const el = typeof e === 'string' ? un(e) : e;
+    if (el) el.hidden = !visible;
   };
+  const cleChamp = (c: Controle) => (c.type === 'radio' ? `${c.name}=${c.value}` : c.name);
   const ecrire = (nom: string, texte: string) =>
     tous(nom).forEach((e) => {
       e.textContent = texte;
     });
   /** Montre chaque élément dont la liste (`data-natures`…) contient la valeur. */
   const selon = (nom: string, cle: string, valeur: string) =>
-    tous(nom).forEach((e) => montrer(e, (e.dataset[cle] ?? '').split(' ').includes(valeur)));
+    tous(nom).forEach((e) => montrer(e, dans(e.dataset[cle], valeur)));
   const visible = (e: Element) => e.closest('[hidden]') === null;
   const valeur = (champ: string): string =>
     controles.reduce((trouve, c) => {
@@ -103,7 +121,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
   /** Ce champ appartient à la demande de la page : les champs d'une autre nature, cachés, gardent leur texte et ne partent pas. */
   function pourCetteNature(c: Element): boolean {
     for (let e = c.closest<HTMLElement>('[data-natures]'); e;) {
-      if (!(e.dataset.natures ?? '').split(' ').includes(b.nature ?? 'aucune')) return false;
+      if (!dans(e.dataset.natures, b.nature ?? 'aucune')) return false;
       e = e.parentElement?.closest<HTMLElement>('[data-natures]') ?? null;
     }
     return true;
@@ -111,16 +129,62 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
 
   // La page suit l'état -----------------------------------------------------------------------------
 
+  const blocMotif = () => motifs.find((m) => m.dataset.motif === b.motif);
+
+  function enTeteContact(): string {
+    const t = blocMotif()?.dataset.titre;
+    return annuaire
+      ? ''
+      : [
+          b.fiche && `Fiche : ${b.fiche.nom} (n° ${b.fiche.numero})`,
+          b.code ? `${t} : ${b.code}` : t,
+        ]
+          .filter(Boolean)
+          .join(' · ');
+  }
+
+  function mettreAJourCanaux(): void {
+    const m = blocMotif();
+    const f = b.fiche;
+    const p = f
+      ? [f.nom, f.numero, f.lieu ? ` (${f.lieu})` : '', `${location.origin}${f.lien}`]
+      : [b.code ?? ''];
+    const msg = (
+      f
+        ? (m?.dataset.waF ?? un('contexte')?.dataset.wa)
+        : (b.code && m?.dataset.waC) || m?.dataset.wa
+    )?.replace(/\{(\d)\}/g, (_, i: string) => p[+i] ?? '');
+    const enc = encodeURIComponent;
+    const objet = `NTanova · ${enTeteContact() || 'Contact'}`;
+    tous<HTMLAnchorElement>('canal').forEach((a) => {
+      const base = a.href.split('?')[0]!;
+      a.href = !msg
+        ? base
+        : a.dataset.canal === 'wa'
+          ? `${base}?text=${enc(msg)}`
+          : `${base}?subject=${enc(objet)}&body=${enc(msg)}`;
+    });
+  }
+
   function rafraichir(): void {
     selon('natures', 'natures', b.nature ?? 'aucune');
     selon('si-reponse', 'siReponse', valeur('reponse'));
     selon('si-sujet', 'siSujet', valeur('sujet'));
     selon('si-info', 'siInfo', valeur('information'));
-    const fiche = annuaire && (b.nature === 'erreur' || b.nature === 'retrait') ? b.fiche : null;
-    montrer(un('fiche-choisie'), fiche !== null);
-    montrer(un('fiche-libre'), fiche === null);
+    const fiche = b.nature && b.nature !== 'absente' ? b.fiche : null;
+    montrer('fiche-choisie', fiche !== null);
+    montrer('fiche-libre', fiche === null);
     ecrire('fiche-nom', b.fiche?.nom ?? '');
     ecrire('fiche-lieu', b.fiche?.lieu ?? '');
+    if (!annuaire) {
+      montrer('contexte', Boolean(b.fiche || b.motif || b.code));
+      ecrire('fiche-num', b.fiche?.numero ?? '');
+      motifs.forEach((m) => montrer(m, m.dataset.motif === b.motif));
+      montrer('code', Boolean(b.code));
+      ecrire('code', b.code ? `Code ${b.code}` : '');
+      montrer(codeSaisie?.parentElement ?? null, b.motif === 'liaison');
+      mettreAJourCanaux();
+    }
     tous<HTMLAnchorElement>('retour-fiche').forEach((a) => {
       montrer(a, b.fiche !== null);
       if (b.fiche) {
@@ -137,7 +201,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
       const champ = e.dataset.champ as string;
       if (champ === 'nature' || !pourCetteNature(e)) continue;
       const si = e.closest<HTMLElement>('[data-si-reponse]')?.dataset.siReponse;
-      if (si !== undefined && !si.split(' ').includes(valeur('reponse'))) continue;
+      if (si !== undefined && !dans(si, valeur('reponse'))) continue;
       if (estCase(e)) {
         if (!e.checked) continue;
         if (champ === 'niveaux') niveaux.push(e.value);
@@ -146,36 +210,37 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
         Object.assign(c, { [champ]: e.value });
       }
     }
+    if (!annuaire) {
+      const enTete = enTeteContact();
+      if (enTete) c.contexte = enTete.slice(0, 160);
+    }
     if (niveaux.length > 0) c.niveaux = niveaux;
-    if (b.fiche && (b.nature === 'erreur' || b.nature === 'retrait')) c.fiche = b.fiche.id;
+    if (b.fiche && b.nature && b.nature !== 'absente') c.fiche = b.fiche.id;
     return c;
   }
 
   function garder(): void {
-    if (suspendu) return;
+    if (!port || suspendu) return;
     b.champs = {};
     for (const c of controles) {
       // La nature n'est pas un texte à reprendre : elle est déjà dans le brouillon.
       if (c.dataset.champ === 'nature') continue;
       const v = estCase(c) ? c.checked : c.value;
-      const nom = c.type === 'radio' ? `${c.name}=${c.value}` : c.name;
-      if (v !== '' && v !== false) b.champs[nom] = v;
+      if (v !== '' && v !== false) b.champs[cleChamp(c)] = v;
     }
     b.ecritLe = Date.now();
     const gardee = garde.ecrire(JSON.stringify(b));
-    montrer(un('note-brouillon'), gardee);
-    montrer(un('note-sans-brouillon'), !gardee);
+    montrer('note-brouillon', gardee);
+    montrer('note-sans-brouillon', !gardee);
   }
 
   function remplir(): void {
     for (const c of controles) {
-      const v = b.champs[c.type === 'radio' ? `${c.name}=${c.value}` : c.name];
-      if (estCase(c)) c.checked = v === true;
+      const v = b.champs[cleChamp(c)];
+      if (estCase(c)) c.checked = c.dataset.champ === 'nature' ? c.value === b.nature : v === true;
       else c.value = typeof v === 'string' ? v : '';
     }
-    for (const c of controles) {
-      if (c.dataset.champ === 'nature' && estCase(c)) c.checked = c.value === b.nature;
-    }
+    if (codeSaisie) codeSaisie.value = b.code ?? '';
   }
 
   /** Les champs tels qu'ils sont partis : reprendre une demande non confirmée renvoie exactement le même texte. */
@@ -187,9 +252,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
       if (estCase(c)) {
         c.checked = Array.isArray(v)
           ? v.includes(c.value)
-          : champ === 'deLEcole'
-            ? v === true
-            : v === c.value;
+          : v === (champ === 'deLEcole' || c.value);
       } else c.value = typeof v === 'string' ? v : '';
     }
   }
@@ -203,15 +266,12 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     if (!zone) return;
     zone.textContent = texte;
     montrer(zone, texte !== '');
-    groupe.querySelectorAll<Controle>('[data-champ]').forEach((c) => {
-      if (texte) c.setAttribute('aria-invalid', 'true');
-      else c.removeAttribute('aria-invalid');
-    });
+    groupe.querySelectorAll<Controle>('[data-champ]').forEach((c) => invalide(c, Boolean(texte)));
   }
 
   function effacerErreurs(): void {
     tous('groupe').forEach((g) => direErreur(g, ''));
-    montrer(un('resume'), false);
+    montrer('resume', false);
   }
 
   function direErreurs(erreurs: Partial<Record<string, string>>): void {
@@ -242,9 +302,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     if (Object.keys(restantes).length > 0) {
       const li = document.createElement('li');
       li.textContent =
-        restantes.demande === 'trop_long'
-          ? 'Le texte est trop long pour être envoyé : raccourcissez-le.'
-          : 'L’envoi n’a pas été accepté. Votre texte est gardé ici.';
+        (restantes.demande === 'trop_long' ? resume.dataset.trop : resume.dataset.rejet) ?? '';
       liste.append(li);
     }
     const n = liste.childElementCount;
@@ -258,9 +316,23 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     resume.focus();
   }
 
+  const codeSaisie = un<HTMLInputElement>('code-in');
+  const majCode = (strict: boolean) => {
+    const v = codeSaisie?.value.trim() ?? '';
+    b.code = estCodeLiaison(v) ? v : null;
+    const err = strict && !b.code;
+    montrer(codeSaisie?.parentElement?.querySelector<HTMLElement>('.f-erreur') ?? null, err);
+    invalide(codeSaisie, err);
+    return Boolean(b.code);
+  };
+
   function controlerTout(): { contenu: Contenu; erreurs: Erreurs } | null {
     if (b.nature === null) {
       direErreurs({ nature: 'requis' });
+      return null;
+    }
+    if (!annuaire && b.motif === 'liaison' && codeSaisie && !majCode(true)) {
+      codeSaisie.focus();
       return null;
     }
     const lu = controler(b.nature, lireChamps());
@@ -278,6 +350,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
 
   /** L'enveloppe de la demande de la page : la sienne, sinon un laissez-passer neuf. Aucune ligne n'est écrite par cette demande. */
   async function enveloppe(): Promise<Enveloppe | 'ferme' | null> {
+    if (!port) return 'ferme';
     const cle = cleIci();
     const connue = b.enveloppes[cle];
     if (connue) return connue;
@@ -314,21 +387,21 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
       montrer(c, c.dataset.cas === cas);
       if (c.dataset.cas === cas) gestes = c.dataset.gestes ?? '';
     });
-    tous('geste').forEach((g) => montrer(g, gestes.split(' ').includes(g.dataset.geste ?? '')));
-    montrer(un('refus-enregistree'), deja !== null);
+    tous('geste').forEach((g) => montrer(g, dans(gestes, g.dataset.geste ?? '')));
+    montrer('refus-enregistree', deja !== null);
     ecrire('refus-reference', deja ?? '');
     ecrire('copie', '');
     montrer(bloc, true);
     // Une fiche disparue se corrige puis s'envoie ; pour le reste, les gestes du bloc remplacent le bouton.
-    montrer(un('envoyer'), cas === 'ecole_inconnue');
-    montrer(un('autre'), false);
+    montrer('envoyer', cas === 'ecole_inconnue');
+    montrer('autre', false);
     if (focus) bloc.focus();
   }
 
   function oublierRefus(): void {
-    montrer(un('refus'), false);
-    montrer(un('envoyer'), true);
-    montrer(un('autre'), true);
+    montrer('refus', false);
+    montrer('envoyer', true);
+    montrer('autre', true);
   }
 
   function occuper(vol: boolean): void {
@@ -339,15 +412,15 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     });
     const bouton = un('envoyer');
     bouton?.setAttribute('aria-busy', String(vol));
-    montrer(un('envoyer-repos'), !vol);
-    montrer(un('envoyer-vol'), vol);
+    montrer('envoyer-repos', !vol);
+    montrer('envoyer-vol', vol);
     tous<HTMLButtonElement>('geste').forEach((g) => g.setAttribute('aria-busy', String(vol)));
-    ecrire('statut', vol ? 'Envoi en cours, ne fermez pas la page.' : '');
+    ecrire('statut', vol ? (un('statut')?.dataset.vol ?? '') : '');
   }
 
   async function envoyer(): Promise<void> {
     // Un seul envoi en vol : les appuis suivants sont ignorés, le bouton le dit (`aria-busy`).
-    if (enVol || suspendu) return;
+    if (!port || enVol || suspendu) return;
     const lu = controlerTout();
     if (!lu) return;
     occuper(true);
@@ -389,7 +462,6 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     if (e) e.attente = false;
     const deja = issue.dejaEnregistree;
     if (issue.code === 'refusee') {
-      garder();
       oublierRefus();
       direErreurs(issue.erreurs ?? { demande: 'illisible' });
     } else if (issue.code === 'ecole_inconnue') {
@@ -400,19 +472,17 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
         delete b.enveloppes[avant];
         b.enveloppes[cleIci()] ??= { ...e, fiche: null };
       }
-      garder();
       rafraichir();
       direRefus('ecole_inconnue', deja, false);
       un('fiche-libre')?.querySelector<HTMLElement>('[data-champ]')?.focus();
     } else {
-      garder();
       direRefus(issue.code === 'expiree' && deja ? 'expiree_connue' : issue.code, deja);
     }
+    garder();
   }
 
   function confirmer(issue: Extract<Issue, { genre: 'enregistre' }>, contenu: Contenu): void {
-    const suite = issue.precedente !== null;
-    const etat = suite
+    const etat = issue.precedente
       ? 'suite'
       : issue.code === 'version_ancienne'
         ? 'ancienne'
@@ -433,7 +503,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
       'ok-concerne',
       annuaire
         ? (b.fiche?.nom ?? [contenu.nomEcole, contenu.ville].filter(Boolean).join(', '))
-        : motChoisi('sujet') || 'Non précisé',
+        : [motChoisi('sujet') || 'Non précisé', enTeteContact()].filter(Boolean).join(' · '),
     );
     ecrire('ok-retirer', motChoisi('aRetirer'));
 
@@ -444,10 +514,10 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     if (reste) garde.ecrire(JSON.stringify({ ...b, ecritLe: Date.now() }));
     else garde.effacer();
     suspendu = true;
-    montrer(un('autre-attente'), reste !== null);
+    montrer('autre-attente', reste !== null);
     montrer(form, false);
-    montrer(un('autre'), false);
-    montrer(un('confirmation'), true);
+    montrer('autre', false);
+    montrer('confirmation', true);
     un('ok-titre')?.focus();
   }
 
@@ -459,11 +529,13 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     b = nouveauBrouillon('direct', annuaire ? null : 'contact');
     suspendu = false;
     form!.reset();
+    if (codeSaisie) codeSaisie.value = '';
+    majCode(false);
     effacerErreurs();
     oublierRefus();
-    montrer(un('confirmation'), false);
-    montrer(un('reprise'), false);
-    montrer(un('note-sujet'), false);
+    montrer('confirmation', false);
+    montrer('reprise', false);
+    montrer('note-sujet', false);
     montrer(form, true);
     rafraichir();
     controles.find(visible)?.focus();
@@ -480,7 +552,7 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     form!.reset();
     remplir();
     remplirDepuis(e.dernier.contenu);
-    montrer(un('confirmation'), false);
+    montrer('confirmation', false);
     montrer(form, true);
     rafraichir();
     garder();
@@ -499,6 +571,14 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     if (b.enveloppes[cleIci()]?.attente) direRefus('non_confirme', null, false);
   };
 
+  codeSaisie?.addEventListener('input', () => {
+    majCode(false);
+    rafraichir();
+    garder();
+  });
+  codeSaisie?.addEventListener('focusout', () => {
+    if (codeSaisie.value.trim()) majCode(true);
+  });
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
     void envoyer();
@@ -508,14 +588,14 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     if (c.dataset.champ === undefined) return;
     if (c.dataset.champ === 'nature' && estNature(c.value)) changerNature(c.value);
     else {
-      if (c.dataset.champ === 'sujet') montrer(un('note-sujet'), false);
+      if (c.dataset.champ === 'sujet') montrer('note-sujet', false);
       rafraichir();
       garder();
     }
     // L'erreur s'efface dès qu'on corrige ; le résumé, quand il n'en reste aucune.
     const groupe = c.closest<HTMLElement>('[data-groupe]');
     if (groupe) direErreur(groupe, '');
-    if (![...tous('erreur')].some(visible)) montrer(un('resume'), false);
+    if (![...tous('erreur')].some(visible)) montrer('resume', false);
     preparer();
   });
   // Le format d'une coordonnée se dit en quittant le champ, jamais pendant la frappe.
@@ -545,18 +625,19 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
     oublierRefus();
     rafraichir();
     garder();
-    un('fiche-libre')?.querySelector<HTMLElement>('[data-champ]')?.focus();
+    (annuaire
+      ? un('fiche-libre')?.querySelector<HTMLElement>('[data-champ]')
+      : (controles.find(visible) ?? un('contexte'))
+    )?.focus();
   });
   auClic('vers-retrait', () => {
     const photo = valeur('information') === 'photo';
-    changerNature('retrait');
     for (const c of controles) {
       if (!estCase(c)) continue;
       if (c.dataset.champ === 'nature') c.checked = c.value === 'retrait';
       if (c.dataset.champ === 'aRetirer') c.checked = c.value === (photo ? 'photo' : 'tel');
     }
-    rafraichir();
-    garder();
+    changerNature('retrait');
     form.querySelector<HTMLElement>('[name="nature"]:checked')?.focus();
   });
   tous('geste').forEach((g) =>
@@ -585,93 +666,108 @@ export function demarrer(racine: HTMLElement, port: PortDemandes): void {
   /** Ce qui est écrit, sans la coordonnée ; pour un retrait, l'école et ce qu'il faut retirer seulement. */
   async function copier(): Promise<void> {
     const c = lireChamps();
-    const lignes = [
-      b.nature === 'absente' || !b.fiche ? c.nomEcole : b.fiche.nom,
-      c.ville,
-      c.repere,
-      ...(b.nature === 'retrait'
-        ? [motChoisi('aRetirer')]
-        : [c.message, c.correction, c.autreChose]),
-    ];
+    const lignes = annuaire
+      ? [
+          b.nature === 'absente' || !b.fiche ? c.nomEcole : b.fiche.nom,
+          c.ville,
+          c.repere,
+          ...(b.nature === 'retrait' ? [motChoisi('aRetirer')] : [c.correction, c.autreChose]),
+        ]
+      : [enTeteContact(), String(c.message ?? '').trim()];
+    const zone = un('copie');
     try {
       await navigator.clipboard.writeText(lignes.filter(Boolean).join('\n'));
-      ecrire('copie', 'Texte copié.');
+      ecrire('copie', zone?.dataset.ok ?? '');
     } catch {
-      ecrire('copie', 'Copie impossible ici : sélectionnez votre texte dans le champ.');
+      ecrire('copie', zone?.dataset.ko ?? '');
     }
   }
 
   // Au chargement --------------------------------------------------------------------------------------
 
-  async function lireFiche(numero: string): Promise<FicheConcernee | null> {
-    try {
-      const r = await fetch(cheminFicheConcernee(numero), { credentials: 'omit' });
-      if (!r.ok) return null;
-      const f = (await r.json()) as FicheConcernee;
-      return f.numero === numero ? f : null;
-    } catch {
-      return null;
-    }
-  }
-
   /** Ce que dit l'adresse d'arrivée, pour un formulaire neuf : un choix que la personne vient de faire, et sa fiche. */
   async function arriver(): Promise<void> {
     if (annuaire && arrivee.nature) b.nature = arrivee.nature;
+    if (!annuaire) {
+      const init = tenter(
+        () =>
+          JSON.parse(un('contexte')?.dataset.init ?? '') as {
+            fiche: FicheConcernee | null;
+            motif: MotifContact | null;
+          },
+      );
+      b.motif = arrivee.motif ?? (estMotif(init?.motif) ? init.motif : null);
+      if (init?.fiche && !b.fiche) b.fiche = init.fiche;
+    }
+    const sujetInitial = arrivee.sujet ?? (!annuaire ? (blocMotif()?.dataset.sujet ?? null) : null);
     for (const c of controles) {
       if (c.dataset.champ === 'nature' && estCase(c)) c.checked = c.value === b.nature;
-      if (c.dataset.champ === 'sujet' && arrivee.sujet) {
-        c.value = arrivee.sujet;
-        montrer(un('note-sujet'), true);
+      if (c.dataset.champ === 'sujet' && sujetInitial) {
+        c.value = sujetInitial;
+        montrer('note-sujet', true);
       }
     }
     rafraichir();
-    if (!annuaire || !arrivee.ecole) return;
-    const fiche = await lireFiche(arrivee.ecole);
+    if (!arrivee.ecole || b.fiche) return;
+    const f = await fetch(cheminFicheConcernee(arrivee.ecole), { credentials: 'omit' })
+      .then((r) => (r.ok ? (r.json() as Promise<FicheConcernee>) : null))
+      .catch(() => null);
     // La personne a pu déjà désigner l'école, commencer ou reprendre autre chose.
-    if (!fiche || b.fiche || suspendu || b.champs['ecole-concernee']) return;
-    b.fiche = fiche;
+    if (
+      !f ||
+      f.numero !== arrivee.ecole ||
+      b.fiche ||
+      suspendu ||
+      (annuaire && b.champs['ecole-concernee'])
+    ) {
+      return;
+    }
+    b.fiche = f;
     rafraichir();
   }
 
-  const gardeLu = garde.lire();
-  const garde24h = lireBrouillon(gardeLu, Date.now());
-  if (gardeLu !== null && (!garde24h || !aReprendre(garde24h))) garde.effacer();
-  // Le stockage refusé se voit avant d'écrire, pas après avoir perdu un texte.
-  if (!garde24h && !garde.ecrire('')) {
-    montrer(un('note-brouillon'), false);
-    montrer(un('note-sans-brouillon'), true);
-  } else if (!garde24h) garde.effacer();
-  document.addEventListener('visibilitychange', () => {
-    const lu = garde.lire();
-    if (lu !== null && !lireBrouillon(lu, Date.now())) garde.effacer();
-  });
-  setTimeout(() => {
-    if (!lireBrouillon(garde.lire(), Date.now())) garde.effacer();
-  }, BROUILLON_MS + 1000);
-
-  montrer(un('sans-script'), false);
-  if (garde24h && aReprendre(garde24h)) {
-    suspendu = true;
-    montrer(un('reprise'), true);
-    montrer(un('reprise-attente'), enAttente(garde24h) !== null);
-    auClic('reprendre', () => {
-      b = garde24h;
-      suspendu = false;
-      remplir();
-      montrer(un('reprise'), false);
-      montrer(form, true);
-      montrer(un('autre'), true);
-      rafraichir();
-      garder();
-      const attente = enAttente(b);
-      if (attente && b.nature && attente.cle === cleIci()) direRefus('non_confirme', null);
-      else if (attente && Object.keys(b.champs).length === 0) reprendreLAttente();
-      else controles.find(visible)?.focus();
+  if (port) {
+    const relire = (brut: string | null) => lireBrouillon(brut, Date.now(), estMotif);
+    const gardeLu = garde.lire();
+    const garde24h = relire(gardeLu);
+    if (gardeLu !== null && (!garde24h || !aReprendre(garde24h))) garde.effacer();
+    // Le stockage refusé se voit avant d'écrire, pas après avoir perdu un texte.
+    if (!garde24h && !garde.ecrire('')) {
+      montrer('note-brouillon', false);
+      montrer('note-sans-brouillon', true);
+    } else if (!garde24h) garde.effacer();
+    document.addEventListener('visibilitychange', () => {
+      const lu = garde.lire();
+      if (lu !== null && !relire(lu)) garde.effacer();
     });
-  } else {
-    montrer(form, true);
-    montrer(un('autre'), true);
-    void arriver();
-  }
+    setTimeout(() => {
+      if (!relire(garde.lire())) garde.effacer();
+    }, BROUILLON_MS + 1000);
+
+    montrer('sans-script', false);
+    if (garde24h && aReprendre(garde24h)) {
+      suspendu = true;
+      montrer('reprise', true);
+      montrer('reprise-attente', enAttente(garde24h) !== null);
+      auClic('reprendre', () => {
+        b = garde24h;
+        suspendu = false;
+        remplir();
+        montrer('reprise', false);
+        montrer(form, true);
+        montrer('autre', true);
+        rafraichir();
+        garder();
+        const attente = enAttente(b);
+        if (attente && b.nature && attente.cle === cleIci()) direRefus('non_confirme', null);
+        else if (attente && Object.keys(b.champs).length === 0) reprendreLAttente();
+        else controles.find(visible)?.focus();
+      });
+    } else {
+      montrer(form, true);
+      montrer('autre', true);
+      void arriver();
+    }
+  } else void arriver();
   racine.dataset.etat = 'pret';
 }

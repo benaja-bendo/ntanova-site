@@ -22,7 +22,7 @@ import {
   type Verdict,
 } from '../../../modele/premiers-pas';
 import { PRECISION_SUFFISANTE_M } from '../../../modele/geo';
-import { avecMessage } from '../../../modele/whatsapp';
+import { lienContact } from '../../../modele/liens-demandes';
 import { garder, lireMemoire, oublier } from '../base-locale';
 import { Entete, Navigation } from '../composants';
 import { Bandeau, classeBouton } from '@/ui/v2/formulaire';
@@ -44,8 +44,14 @@ function LeVerdict({ verdict }: { verdict: Verdict }) {
   );
 }
 
+const LIEN_CONTACT_TESTS = lienContact({
+  depuis: 'direct',
+  sujet: 'site',
+  motif: 'relais-tests',
+});
+
 export function PremiersPas() {
-  const { adaptateurs, synchroniser, lienNTanova } = useRelais();
+  const { adaptateurs, synchroniser } = useRelais();
   const env = environnementActuel();
   const [resultats, setResultats] = useState<ResultatsTests>({});
   const [enCours, setEnCours] = useState<Test | null>(null);
@@ -53,6 +59,7 @@ export function PremiersPas() {
     'refusee' | 'indisponible' | 'trop_longue' | 'absente' | null
   >(null);
   const [erreurPhoto, setErreurPhoto] = useState<string | null>(null);
+  const [etatCopie, setEtatCopie] = useState('');
 
   const noter = (suite: Partial<ResultatsTests>) => {
     setResultats((avant) => ({ ...avant, ...suite }));
@@ -164,7 +171,14 @@ export function PremiersPas() {
       (v) => v !== null && !v.bon,
     ) ||
     (p !== undefined && !p.ok);
-  const lien = avecMessage(lienNTanova, messageDeSupportPremiersPas(env, resultats));
+  const copierDiagnostic = async () => {
+    try {
+      await navigator.clipboard.writeText(messageDeSupportPremiersPas(env, resultats));
+      setEtatCopie('Détail copié. Collez-le dans votre message sur Contact.');
+    } catch {
+      setEtatCopie('Copie impossible ici : indiquez quel test a échoué sur Contact.');
+    }
+  };
 
   return (
     <div className="ecran">
@@ -273,15 +287,29 @@ export function PremiersPas() {
           )}
         </section>
 
-        {unProbleme && lien && (
-          <a
-            className={classeBouton({ variant: 'outline', size: 'lg', className: 'w-full' })}
-            href={lien}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Écrire à NTanova sur WhatsApp
-          </a>
+        {unProbleme && (
+          <div className="flex flex-col gap-2">
+            <a
+              className={classeBouton({ variant: 'outline', size: 'lg', className: 'w-full' })}
+              href={LIEN_CONTACT_TESTS}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Écrire à NTanova
+            </a>
+            <button
+              type="button"
+              className={classeBouton({ variant: 'outline', size: 'sm', className: 'w-full' })}
+              onClick={() => void copierDiagnostic()}
+            >
+              Copier le détail du test
+            </button>
+            {etatCopie && (
+              <p role="status" className="m-0 text-sm text-muted-foreground">
+                {etatCopie}
+              </p>
+            )}
+          </div>
         )}
 
         <button

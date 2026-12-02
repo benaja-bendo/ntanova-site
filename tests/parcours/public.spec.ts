@@ -198,17 +198,14 @@ test.describe('site public', () => {
         'href',
         'https://www.google.com/maps/dir/?api=1&destination=-4.79105,11.925',
       );
-      // « Compléter cette fiche » (planche « Fiche mince », lot 4 ; avant : « Confirmer cette fiche ») ouvre WhatsApp avec le nom de l'école, son lieu et l'adresse de sa fiche : NTanova sait de
-      // quelle fiche il s'agit sans rien redemander.
+      // « Compléter cette fiche » mène à Contact avec le seul numéro public et le motif : Contact affiche l'école
+      // et préremplit WhatsApp et l'e-mail sans exposer le nom dans l'adresse.
       const confirmer = page.getByRole('link', { name: 'Compléter cette fiche' });
-      const message = decodeURIComponent((await confirmer.getAttribute('href')) ?? '');
-      expect(message).toMatch(/^https:\/\/wa\.me\/\d+\?text=/);
-      expect(message).toContain('je dirige [Complexe scolaire Exemple]');
-      expect(message).toContain('/ecoles/complexe-scolaire-exemple-482913/');
-      // Le lieu s'écrit du plus fin au plus large, sans le pays : jamais « à Congo, Pointe-Noire, Tié-Tié ».
-      expect(message).toContain('à [Quartier], Tié-Tié, Pointe-Noire, et je souhaite');
-      expect(message).not.toContain('à Congo');
-      // La description de la fiche (ce que Google et les aperçus de lien montrent) dit le même lieu.
+      await expect(confirmer).toHaveAttribute(
+        'href',
+        '/contact/fiche/482913/?sujet=ecole&motif=completer&depuis=fiche',
+      );
+      // La description de la fiche (ce que Google et les aperçus de lien montrent) dit le lieu du plus fin au plus large.
       const description = await page.locator('meta[name="description"]').getAttribute('content');
       expect(description).toContain(
         '[Complexe scolaire Exemple], à [Quartier], Tié-Tié, Pointe-Noire :',
@@ -444,32 +441,27 @@ test.describe('site public', () => {
     });
   });
 
-  test('le code de la fiche de liaison : refusé s’il n’a pas quatre chiffres, mis dans un message WhatsApp sinon, sans JavaScript', async ({
+  test('le code de la fiche de liaison : mène à Contact sans mettre le code dans l’adresse, même sans JavaScript', async ({
     browser,
     baseURL,
   }) => {
     const contexte = await browser.newContext({ javaScriptEnabled: false, baseURL: baseURL ?? '' });
     const page = await contexte.newPage();
-    // WhatsApp n'est jamais joint : seule son adresse compte.
-    await page.route('https://wa.me/**', (r) => r.fulfill({ body: 'WhatsApp' }));
     await page.goto('/pour-les-ecoles/');
     // Replié : il s'ouvre d'un toucher.
-    const code = page.getByLabel('Le code à 4 chiffres écrit sur la fiche');
-    await expect(code).toBeHidden();
+    const lien = page.getByRole('link', { name: 'Transmettre mon code sur Contact' });
+    await expect(lien).toBeHidden();
     await page.getByText('J’ai un code de fiche de liaison').click();
-    await expect(code).toBeVisible();
-    const continuer = page.getByRole('button', { name: 'Continuer sur WhatsApp' });
-    for (const faux of ['', '123', '12a4']) {
-      await code.fill(faux);
-      await continuer.click();
-      await expect(page).toHaveURL('/pour-les-ecoles/');
-    }
-    // Ni mot de passe, ni accès, ni confirmation : la page le dit, et le champ ne se fait pas passer pour tel.
-    await expect(code).not.toHaveAttribute('type', 'password');
+    await expect(lien).toBeVisible();
     await expect(page.locator('details.liaison')).toContainText('n’ouvre aucun accès');
-    await code.fill('4821');
-    await continuer.click();
-    await expect(page).toHaveURL(/^https:\/\/wa\.me\/\d+\?text=4821$/);
+    await expect(page.locator('details.liaison input')).toHaveCount(0);
+    await lien.click();
+    await expect(page).toHaveURL(
+      /\/contact\/liaison\/\?sujet=ecole&motif=liaison&depuis=pour-les-ecoles$/,
+    );
+    await expect(
+      page.locator('[data-sans-script]').getByRole('link', { name: 'Écrire sur WhatsApp' }),
+    ).toBeVisible();
     await contexte.close();
   });
 

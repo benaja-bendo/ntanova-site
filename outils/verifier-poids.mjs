@@ -9,8 +9,8 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
 const dist = 'dist';
 const budgetPage = 200 * 1024;
-// Les applications (/relais/, /admin/, /mon-ecole/) ont leur propre budget, avec du JavaScript.
-const avecJavaScript = /^(relais|admin|mon-ecole)\//;
+// Les applications (/relais/, /admin/, /mon-ecole/, /mon-compte/) ont leur propre budget, avec du JavaScript.
+const avecJavaScript = /^(relais|admin|mon-ecole|mon-compte)\//;
 // La page publique qui filtre dans le navigateur, « Écoles » (`/ecoles/` seule : ses lieux et ses fiches n'en ont pas) : un
 // petit script, et rien d'autre.
 const petitJavaScript = /^ecoles\/index\.html$/;
@@ -81,7 +81,7 @@ const budgetJavaScriptOrienter = 10 * 1024;
 // affichage reste sous le budget d'une page. Sans script, la page l'explique et propose WhatsApp. Le faux serveur des parcours,
 // qui n'existe dans aucune construction en ligne, n'est pas compté : c'est un `import()` de `infra/faux/`, reconnu à son contenu et
 // nommé dans le rapport ; le vrai adaptateur, lui, est toujours dans le script de la page.
-const pageFormulaire = /^(contact|contribuer)\/index\.html$/;
+const pageFormulaire = /^(contact(\/(fiche\/\d+|liaison))?|contribuer)\/index\.html$/;
 const budgetJavaScriptFormulaire = 10 * 1024;
 const estLeFauxServeur = (fichier) => readFileSync(fichier, 'utf8').includes('ntanova-faux-');
 

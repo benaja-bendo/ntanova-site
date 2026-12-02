@@ -761,6 +761,7 @@ export function lignesEcrites(nature: Nature, c: Contenu): LigneEcrite[] {
     : null;
   const lignes: [string, string | null][] = [
     ['Sujet', dans(libelleSujet, 'sujet')],
+    ['Démarche', texte('contexte')],
     ['Message', texte('message')],
     ['Nom de l’école', texte('nomEcole')],
     ['Ville ou localité', texte('ville')],

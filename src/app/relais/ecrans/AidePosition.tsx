@@ -5,12 +5,17 @@
  * relance aussi toute seule quand le relais revient des réglages (`reprise-position.ts`).
  */
 import { classeBouton } from '@/ui/v2/formulaire';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { ErreurPosition } from '../../../modele/geo';
 import { aideDePosition, messageDeSupport } from '../../../modele/aide-position';
-import { avecMessage } from '../../../modele/whatsapp';
-import { useRelais } from '../contexte';
+import { lienContact } from '../../../modele/liens-demandes';
 import { environnementActuel } from '../environnement';
+
+const LIEN_CONTACT_POSITION = lienContact({
+  depuis: 'direct',
+  sujet: 'site',
+  motif: 'relais-position',
+});
 
 export function AidePosition({
   erreur,
@@ -19,17 +24,27 @@ export function AidePosition({
   erreur: ErreurPosition;
   surReessayer: () => void;
 }) {
-  const { lienNTanova } = useRelais();
   const env = useMemo(() => environnementActuel(), []);
   const aide = aideDePosition(erreur, env);
-  const lien = avecMessage(lienNTanova, messageDeSupport(erreur, env));
+  const diagnostic = messageDeSupport(erreur, env);
+  const [etatCopie, setEtatCopie] = useState('');
+  const copierDiagnostic = async () => {
+    try {
+      await navigator.clipboard.writeText(diagnostic);
+      setEtatCopie('Détail copié. Collez-le dans votre message sur Contact.');
+    } catch {
+      setEtatCopie(
+        'Copie impossible ici : indiquez votre téléphone et votre navigateur sur Contact.',
+      );
+    }
+  };
   return (
     <section
       className="flex flex-col gap-2.5 rounded-md bg-danger px-3 py-2.5 text-sm text-danger-foreground [&_p]:m-0"
       role="alert"
       aria-label="La position est bloquée"
     >
-      <div>
+      <div className="flex flex-col gap-2">
         <p className="m-0 font-bold">{aide.titre}</p>
         <p>{aide.cause}</p>
         <ol className="m-0 flex flex-col gap-1 pl-5">
@@ -45,15 +60,27 @@ export function AidePosition({
         >
           Reprendre la position
         </button>
-        {lien && (
+        <div className="flex flex-wrap gap-2">
           <a
             className={classeBouton({ variant: 'outline', size: 'sm' })}
-            href={lien}
+            href={LIEN_CONTACT_POSITION}
             target="_blank"
             rel="noopener noreferrer"
           >
-            Écrire à NTanova sur WhatsApp
+            Écrire à NTanova
           </a>
+          <button
+            type="button"
+            className={classeBouton({ variant: 'outline', size: 'sm' })}
+            onClick={() => void copierDiagnostic()}
+          >
+            Copier le détail technique
+          </button>
+        </div>
+        {etatCopie && (
+          <p role="status" className="text-xs">
+            {etatCopie}
+          </p>
         )}
       </div>
     </section>

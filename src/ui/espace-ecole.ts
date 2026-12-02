@@ -7,6 +7,7 @@ import { adresseDArrivee } from '../modele/liens-demandes';
  */
 export const espaceEcoleOuvert = PUBLIC_ESPACE_ECOLE === 'ouvert';
 export const PAGE_ESPACE_ECOLE = '/mon-ecole/';
+export const PAGE_MON_COMPTE = '/mon-compte/';
 
 /**
  * L'aide de l'espace école : Contact, toujours (fondateur, 02/12/2026), formulaires ouverts ou non ; la page y propose aussi les

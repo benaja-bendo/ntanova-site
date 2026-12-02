@@ -7,8 +7,9 @@
  */
 import type { ReactNode } from 'react';
 import { IconeFait, IconeMessage, IconeRefus } from '@/ui/shadcn/icones';
+import { lienContact } from '../../../modele/liens-demandes';
 import { EnTeteRetour, LigneLien, Surtitre } from '../cadre';
-import { aller, useRelais } from '../contexte';
+import { aller } from '../contexte';
 
 export type SujetDAide = 'entrer' | 'regles' | 'paie';
 
@@ -28,8 +29,9 @@ function Regle({ children }: { children: ReactNode }) {
   );
 }
 
+const LIEN_CONTACT_AIDE = lienContact({ depuis: 'direct', sujet: 'autre', motif: 'relais' });
+
 export function Aide({ sujet }: { sujet: SujetDAide }) {
-  const { lienNTanova } = useRelais();
   return (
     <div className="ecran">
       <EnTeteRetour
@@ -130,27 +132,19 @@ export function Aide({ sujet }: { sujet: SujetDAide }) {
             titre="Lire le guide du relais"
             detail="tout le guide, en une page"
           />
-          {lienNTanova && (
-            <a
-              href={lienNTanova}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-[72px] items-center gap-3 px-4 py-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
-            >
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <b className="text-[17px]">Une question&nbsp;? Écrire à NTanova</b>
-                <span className="text-sm text-muted-foreground">sur WhatsApp</span>
-              </span>
-              <IconeMessage className="size-5" />
-            </a>
-          )}
+          <a
+            href={LIEN_CONTACT_AIDE}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex min-h-[72px] items-center gap-3 px-4 py-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <b className="text-[17px]">Une question&nbsp;? Écrire à NTanova</b>
+              <span className="text-sm text-muted-foreground">formulaire, WhatsApp ou e-mail</span>
+            </span>
+            <IconeMessage className="size-5" />
+          </a>
         </div>
-        {!lienNTanova && (
-          <p className="m-0 text-sm text-muted-foreground">
-            Une question&nbsp;? Écrivez à NTanova sur WhatsApp, au numéro donné pendant la
-            formation.
-          </p>
-        )}
       </main>
     </div>
   );

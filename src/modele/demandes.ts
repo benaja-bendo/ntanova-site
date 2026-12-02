@@ -34,6 +34,7 @@ export const OCTETS_AU_PLUS = 8192;
 export type NomDeChamp =
   | 'origine'
   | 'sujet'
+  | 'contexte'
   | 'message'
   | 'nomEcole'
   | 'ville'
@@ -81,6 +82,7 @@ export const CHAMPS: readonly Champ[] = [
     requis: [],
     liste: 'public_request_subject',
   },
+  { nom: 'contexte', forme: 'ligne', natures: ['contact'], requis: [], longueur: 160 },
   { nom: 'message', forme: 'texte', natures: ['contact'], requis: ['contact'], longueur: 2000 },
   {
     nom: 'nomEcole',
@@ -100,7 +102,7 @@ export const CHAMPS: readonly Champ[] = [
     liste: 'public_request_level',
   },
   { nom: 'deLEcole', forme: 'case', natures: ['absente'], requis: [] },
-  { nom: 'fiche', forme: 'fiche', natures: ['erreur', 'retrait'], requis: [] },
+  { nom: 'fiche', forme: 'fiche', natures: ['contact', 'erreur', 'retrait'], requis: [] },
   {
     nom: 'information',
     forme: 'liste',

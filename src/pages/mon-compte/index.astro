@@ -1,0 +1,31 @@
+---
+// Mon compte (retours essai, lot 2) : création de compte, connexion et vue des accès réels de la personne connectée.
+// Partage la session propre à l'onglet (`sessionStorage`) avec `/mon-ecole/` ; jamais indexée, sans cache, sans référent.
+import '../../ui/jetons.css';
+import '../../ui/base.css';
+import Compte from '../../app/ecole/Compte';
+import { AIDE_ESPACE_ECOLE } from '../../ui/espace-ecole';
+
+const aide = AIDE_ESPACE_ECOLE;
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Mon compte · NTanova</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <Compte client:only="react" aide={aide} />
+    <noscript>
+      <p>
+        «&nbsp;Mon compte&nbsp;» demande JavaScript. L’annuaire reste consultable sans compte&nbsp;:{' '}
+        <a href="/ecoles/">Trouver une école</a> ou <a href={aide}>Écrire à NTanova</a>.
+      </p>
+    </noscript>
+  </body>
+</html>

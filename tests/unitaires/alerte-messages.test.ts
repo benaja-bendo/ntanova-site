@@ -6,7 +6,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listes } from '../../src/modele/listes';
 import { lireReference, adresseMessage } from '../../src/modele/messages-recus';
 import { creerPorte, lireConfiguration } from '../../supabase/functions/alerte-messages/porte';
-import { creerRegistre } from '../../supabase/functions/alerte-messages/registre';
+import {
+  creerRegistre,
+  creerRegistreInvitations,
+} from '../../supabase/functions/alerte-messages/registre';
+import {
+  composerInvitation,
+  lireReservationInvitations,
+  passerInvitations,
+  type CourrierInvitation,
+  type RegistreInvitations,
+} from '../../supabase/functions/alerte-messages/invitations';
 import {
   composer,
   EchecCourrier,
@@ -525,6 +535,18 @@ describe('le dialogue SMTP', () => {
     );
   });
 
+  it('un courrier d’invitation va à sa personne ; la boîte de test locale peut se passer d’identification', async () => {
+    const { fil, recu, courriers } = await brancher({ EHLO: '250 fictif' });
+    const s = await ouvrirSession(fil, { ...reglages, sansIdentification: true }, { delais });
+    await s.envoyer({ ...courrier, destinataire: 'rose@exemple.test' });
+    expect(recu.slice(0, 3)).toEqual([
+      'EHLO alerte.ntanova.com',
+      'MAIL FROM:<alerte@exemple.test>',
+      'RCPT TO:<rose@exemple.test>',
+    ]);
+    expect(courriers).toContain('To: <rose@exemple.test>');
+  });
+
   it('sans PLAIN, il prend LOGIN ; sans aucun des deux, c’est un réglage à revoir', async () => {
     const login = { EHLO: '250-fictif\r\n250 AUTH LOGIN', AUTH: '334 VXNlcm5hbWU6' };
     const bon = await brancher(login);
@@ -616,15 +638,179 @@ describe('le service est préparé, pas branché', () => {
     const index = readFileSync('supabase/functions/alerte-messages/index.ts', 'utf8');
     expect(index).toContain('const PORT = 465;');
     expect(index).toContain('Deno.connectTls');
-    const tout = ['index', 'porte', 'registre', 'service', 'smtp']
+    const tout = ['index', 'porte', 'registre', 'service', 'smtp', 'invitations']
       .map((f) => readFileSync(`supabase/functions/alerte-messages/${f}.ts`, 'utf8'))
       .join('\n');
-    // Les deux seules fonctions de la base, et aucune table.
+    // Les quatre seules fonctions de la base (alertes, puis invitations), et aucune table.
     expect([...tout.matchAll(/rpc\('(\w+)'/g)].map((m) => m[1]).sort()).toEqual([
       'claim_public_request_notices',
+      'claim_school_invitation_mails',
       'report_public_request_notice',
+      'report_school_invitation_mail',
     ]);
+    // En clair, seulement vers un hôte local : contrôlé à la lecture des réglages, puis à la connexion.
+    expect(index).toMatch(/if \(!HOTE_LOCAL\.test\(c\.smtp\.hote\)\)/);
     expect(tout).not.toMatch(/rest\/v1\/(?!rpc)/);
     expect(tout).not.toMatch(/infomaniak|sb_secret_[A-Za-z0-9]{10}/i);
+  });
+});
+
+// Les invitations (retours d'essai du 02/12, session 3) ----------------------------------------------------------------
+
+const invitation = (n: number, plus: Partial<CourrierInvitation> = {}): CourrierInvitation => ({
+  bail: uuid(n),
+  messageId: uuid(2000 + n),
+  origine: 'https://essai.ntanova.com',
+  email: `personne${n}@exemple.test`,
+  etablissement: '[Exemple] Collège des Palmiers',
+  site: 'Centre',
+  role: 'responsable',
+  expireLe: new Date('2026-12-10T12:00:00Z'),
+  ...plus,
+});
+const invitationBrute = (c: CourrierInvitation) => ({
+  lease: c.bail,
+  message_id: c.messageId,
+  origin: c.origine,
+  email: c.email,
+  institution: c.etablissement,
+  campus: c.site,
+  role: c.role,
+  expires_at: c.expireLe.toISOString(),
+});
+
+describe('le courrier d’une invitation', () => {
+  it('dit l’établissement, le site, le rôle, l’échéance, l’adresse et où se connecter ; aucun jeton', () => {
+    const c = composerInvitation(invitation(1));
+    expect(c.destinataire).toBe('personne1@exemple.test');
+    expect(c.objet).toBe('NTanova · invitation à l’espace école de [Exemple] Collège des Palmiers');
+    expect(c.corps).toContain(
+      'Établissement : [Exemple] Collège des Palmiers\nSite : Centre\nRôle : Responsable',
+    );
+    expect(c.corps).toContain('À accepter avant le 10 décembre 2026');
+    expect(c.corps).toContain('Ouvrez https://essai.ntanova.com/mon-compte/');
+    expect(c.corps).toContain('avec cette adresse : personne1@exemple.test');
+    expect(c.corps).not.toMatch(/invitation=|[0-9a-f]{64}|mon-ecole\/#/);
+    expect(c.messageId).toBe(`invitation-${uuid(2001)}@ntanova.com`);
+    expect(
+      composerInvitation(invitation(2, { site: null, role: 'tient_la_page' })).corps,
+    ).toContain('Site : tout l’établissement\nRôle : Tient la page');
+  });
+
+  it('une ligne inattendue n’est jamais envoyée : elle est marquée « configuration »', () => {
+    const bon = invitation(1);
+    const lu = lireReservationInvitations({
+      mails: [
+        invitationBrute(bon),
+        { ...invitationBrute(invitation(2)), email: 'a@exemple.test>\r\nRCPT TO:<b@exemple.test' },
+        { ...invitationBrute(invitation(3)), institution: 'Lycée\r\nBcc: x@exemple.test' },
+        { ...invitationBrute(invitation(4)), origin: 'javascript:alert(1)' },
+        { ...invitationBrute(invitation(5)), role: 'admin' },
+        { ...invitationBrute(invitation(6)), expires_at: 'demain' },
+        { ...invitationBrute(invitation(7)), lease: 'pas un bail' },
+      ],
+    });
+    expect(lu.courriers).toEqual([bon]);
+    expect(lu.illisibles).toEqual([uuid(2), uuid(3), uuid(4), uuid(5), uuid(6)]);
+    expect(() => lireReservationInvitations({ notices: [] })).toThrow('reservation');
+  });
+
+  it('chaque courrier part à sa personne, et chacun est marqué ; le journal n’a que des nombres', async () => {
+    const marques: [string, string][] = [];
+    const registre: RegistreInvitations = {
+      async reserver() {
+        return { courriers: [invitation(1), invitation(2)], illisibles: [uuid(9)] };
+      },
+      async marquer(bail, resultat) {
+        marques.push([bail, resultat]);
+        return true;
+      },
+    };
+    const envois: Courrier[] = [];
+    const transport: Transport = {
+      async ouvrir() {
+        return {
+          async envoyer(c) {
+            if (c.destinataire === 'personne2@exemple.test')
+              throw new EchecCourrier('refus_definitif', false);
+            envois.push(c);
+          },
+          async fermer() {},
+        };
+      },
+    };
+    const bilan = await passerInvitations(registre, transport);
+    expect(envois.map((c) => c.destinataire)).toEqual(['personne1@exemple.test']);
+    expect(marques).toEqual([
+      [uuid(9), 'configuration'],
+      [uuid(1), 'envoyee'],
+      [uuid(2), 'refus_definitif'],
+    ]);
+    expect(bilan).toEqual({
+      reservees: 3,
+      envoyees: 1,
+      echecs: { configuration: 1, refus_definitif: 1 },
+      nonMarquees: 0,
+    });
+    expect(JSON.stringify(bilan)).not.toContain('@');
+  });
+
+  it('le registre appelle ses deux fonctions, avec la clé du service', async () => {
+    const appels: string[] = [];
+    const faux =
+      (corps: unknown): typeof fetch =>
+      async (url, init) => {
+        appels.push(`${String(url)} ${String(init?.body)}`);
+        return new Response(JSON.stringify(corps), { status: 200 });
+      };
+    const reglages = { url: 'https://base.exemple.test', cle: 'sb_secret_fictive' };
+    const r = creerRegistreInvitations(
+      reglages,
+      faux({ mails: [invitationBrute(invitation(1))], sent_last_hour: 0 }),
+    );
+    expect((await r.reserver(20)).courriers).toEqual([invitation(1)]);
+    expect(await creerRegistreInvitations(reglages, faux(true)).marquer(uuid(1), 'envoyee')).toBe(
+      true,
+    );
+    expect(appels).toEqual([
+      'https://base.exemple.test/rest/v1/rpc/claim_school_invitation_mails {"p_limit":20}',
+      `https://base.exemple.test/rest/v1/rpc/report_school_invitation_mail {"p_lease":"${uuid(1)}","p_result":"envoyee"}`,
+    ]);
+    const sql = readFileSync(
+      'supabase/migrations/20261203200000_invitations_par_courrier.sql',
+      'utf8',
+    );
+    expect(sql).toContain('public.claim_school_invitation_mails(p_limit integer default 20)');
+    expect(sql).toContain('public.report_school_invitation_mail(p_lease uuid, p_result text)');
+    for (const code of listes.public_notice_error) expect(sql).toContain(`'${code}'`);
+  });
+
+  it('en clair, seulement vers la boîte de test locale', () => {
+    const env: Record<string, string> = {
+      ALERTE_JETON: 'j'.repeat(40),
+      SUPABASE_URL: 'http://127.0.0.1:54321',
+      SUPABASE_SECRET_KEYS: '{"alerte_messages":"cle-locale"}',
+      ALERTE_SMTP_HOTE: 'inbucket',
+      ALERTE_SMTP_UTILISATEUR: 'alerte@exemple.test',
+      ALERTE_SMTP_MOT_DE_PASSE: 'fictif',
+      ALERTE_DESTINATAIRE: 'fondateur@exemple.test',
+      ALERTE_SMTP_CLAIR: 'local',
+      ALERTE_SMTP_PORT: '1025',
+    };
+    const avec = (plus: Record<string, string | undefined>) =>
+      lireConfiguration((n) => (n in plus ? plus[n] : env[n]));
+    expect(avec({})?.smtp).toMatchObject({ clair: { port: 1025 }, sansIdentification: true });
+    expect(avec({ ALERTE_SMTP_CLAIR: undefined })?.smtp.clair).toBeNull();
+    expect(avec({ ALERTE_SMTP_CLAIR: undefined })?.smtp.sansIdentification).toBeUndefined();
+    for (const hote of [
+      'mail.exemple.test',
+      'inbucket.exemple.test',
+      'localhost.exemple.test',
+      '10.0.0.1',
+    ]) {
+      expect(avec({ ALERTE_SMTP_HOTE: hote }), hote).toBeNull();
+    }
+    expect(avec({ ALERTE_SMTP_CLAIR: 'oui' })).toBeNull();
+    expect(avec({ ALERTE_SMTP_PORT: '0' })).toBeNull();
   });
 });

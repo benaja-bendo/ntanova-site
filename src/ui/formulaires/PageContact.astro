@@ -1,0 +1,302 @@
+---
+// La page Contact partagée entre `/contact/`, `/contact/fiche/[numero]/` (préremplie en HTML pour chaque fiche publiée,
+// y compris sans JavaScript) et `/contact/liaison/` (saisie du code à 4 chiffres sans jamais l'exposer dans l'URL).
+import { PUBLIC_CONTACT_EMAIL, PUBLIC_WHATSAPP } from 'astro:env/client';
+import {
+  INFO_MOTIF,
+  lienMailtoContact,
+  messageCanalContact,
+  MOTIFS_CONTACT,
+  type MotifContact,
+} from '../../modele/contact-contexte';
+import type { FicheConcernee } from '../../modele/envoi-public';
+import { listes } from '../../modele/listes';
+import { adresseDArrivee } from '../../modele/liens-demandes';
+import { libelleSujet } from '../../modele/messages-recus';
+import { lienWhatsApp } from '../../modele/whatsapp';
+import Cadre from './Cadre.astro';
+import Groupe from './Groupe.astro';
+import Reponse from './Reponse.astro';
+import Icone from '../Icone.astro';
+import PagePublique from '../PagePublique.astro';
+
+interface Props {
+  envois: { url: string; cle: string } | null;
+  ficheInitiale?: FicheConcernee | null;
+  motifInitial?: MotifContact | null;
+  nonIndexee: boolean;
+}
+const { envois, ficheInitiale = null, motifInitial = null, nonIndexee } = Astro.props;
+
+const origineSite = Astro.site?.origin ?? 'https://ntanova.com';
+const contexteInitial = { fiche: ficheInitiale, motif: motifInitial, code: null };
+const whatsapp = lienWhatsApp(PUBLIC_WHATSAPP, messageCanalContact(contexteInitial, origineSite));
+const courriel = PUBLIC_CONTACT_EMAIL ?? null;
+const lienCourriel = courriel ? lienMailtoContact(courriel, contexteInitial, origineSite) : null;
+const retrait = adresseDArrivee({ vers: 'retrait', depuis: 'contact' });
+const FICHE_MODELE = { numero: '{1}', id: '', nom: '{0}', lieu: '{2}', lien: '{3}' };
+const waFiche = (motif: MotifContact | null) =>
+  messageCanalContact({ fiche: FICHE_MODELE, motif, code: null }, '').replace(' ({2})', '{2}');
+const sujetInitial = motifInitial
+  ? INFO_MOTIF[motifInitial].sujetParDefaut
+  : ficheInitiale
+    ? 'ecole'
+    : '';
+const aideSansScript = ficheInitiale
+  ? `Le lien WhatsApp ou e-mail ci-dessous indique déjà ${ficheInitiale.nom} (identifiant ${ficheInitiale.numero}). Ajoutez vos informations ou vos photos.`
+  : motifInitial === 'liaison'
+    ? 'Écrivez-nous sur WhatsApp ou par e-mail avec les 4 chiffres inscrits sur votre fiche de liaison.'
+    : undefined;
+---
+
+<PagePublique
+  titre="Écrire à NTanova · NTanova"
+  description="Une question, une remarque, une proposition : écrivez à NTanova, sans compte."
+  whatsapp={whatsapp}
+  nonIndexee={nonIndexee}
+  remonter={false}
+>
+  <Cadre
+    nom="contact"
+    etiquette="Écrire à NTanova"
+    envois={envois}
+    whatsapp={whatsapp}
+    courriel={courriel}
+    lienCourriel={lienCourriel}
+    aideSansScript={aideSansScript}
+    autre={false}
+  >
+    <Fragment slot="tete">
+      <div class="f-tete">
+        <p class="f-surtitre">Contact</p>
+        <h1>Écrire à NTanova</h1>
+        <p class="f-chapeau">
+          Une question, une remarque, une proposition&nbsp;? Famille, école ou partenaire&nbsp;:
+          écrivez-nous ici, sans compte.
+        </p>
+      </div>
+      <section
+        class="f-contexte"
+        data-contexte
+        data-wa={waFiche(null)}
+        data-init={
+          ficheInitiale || motifInitial
+            ? JSON.stringify({ fiche: ficheInitiale, motif: motifInitial })
+            : undefined
+        }
+        aria-labelledby="t-contexte-contact"
+        hidden={!ficheInitiale && !motifInitial}
+      >
+        <p class="f-surtitre" id="t-contexte-contact">
+          Votre démarche
+        </p>
+        <div class="f-fiche" data-fiche-choisie hidden={!ficheInitiale}>
+          <span>
+            <b data-fiche-nom>{ficheInitiale?.nom ?? ''}</b>
+            <span class="f-aide" data-fiche-lieu>
+              {ficheInitiale?.lieu ?? ''}
+            </span>
+            <span class="f-aide">
+              Identifiant NTanova&nbsp;: <span data-fiche-num>{ficheInitiale?.numero ?? ''}</span>
+            </span>
+          </span>
+          <button
+            class="f-lien f-lien-bouton"
+            type="button"
+            aria-describedby="t-contexte-contact"
+            data-fiche-changer
+          >
+            Retirer
+          </button>
+        </div>
+        {MOTIFS_CONTACT.map((m) => (
+          <div
+            class="f-contexte-motif"
+            data-motif={m}
+            data-titre={INFO_MOTIF[m].titre}
+            data-sujet={INFO_MOTIF[m].sujetParDefaut}
+            data-wa={messageCanalContact({ fiche: null, motif: m, code: null }, '')}
+            data-wa-f={
+              m === 'completer' || m === 'maj' || m === 'prospectus' ? waFiche(m) : undefined
+            }
+            data-wa-c={
+              m === 'liaison'
+                ? messageCanalContact({ fiche: null, motif: 'liaison', code: '{0}' }, '')
+                : undefined
+            }
+            hidden={m !== motifInitial}
+          >
+            <p class="f-contexte-titre">
+              <b>{INFO_MOTIF[m].titre}</b>
+              {m === 'liaison' && <span class="f-code-badge" data-code hidden></span>}
+            </p>
+            <p class="f-aide">{INFO_MOTIF[m].aide}</p>
+            {m === 'liaison' && (
+              <div class="f-code-champ" hidden>
+                <label class="f-libelle" for="code-liaison">
+                  Le code à 4 chiffres écrit sur la fiche
+                </label>
+                <input
+                  id="code-liaison"
+                  name="code-liaison"
+                  type="text"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  class="champ f-etroit"
+                  data-code-in
+                  aria-describedby="code-liaison-aide code-liaison-err"
+                />
+                <p class="f-aide" id="code-liaison-aide">
+                  Quatre chiffres (par exemple 4821). Il reste sur cette page et n’apparaît jamais
+                  dans la barre d’adresse.
+                </p>
+                <p class="f-erreur" id="code-liaison-err" hidden>
+                  Écrivez les 4 chiffres inscrits sur la fiche de liaison.
+                </p>
+              </div>
+            )}
+          </div>
+        ))}
+        <a
+          class="f-lien"
+          href={ficheInitiale?.lien ?? '/ecoles/'}
+          data-retour-fiche
+          hidden={!ficheInitiale}
+        >
+          <Icone nom="retour" />
+          <span>
+            {ficheInitiale ? `Retour à la fiche ${ficheInitiale.nom}` : 'Retour à la fiche'}
+          </span>
+        </a>
+      </section>
+      {(whatsapp || courriel) && (
+        // Sur téléphone, les canaux sont sous tout le formulaire (une colonne jusqu'à 64 rem) : un raccourci y mène.
+        <p class="f-raccourci">
+          <a class="f-lien" href="#t-canaux">
+            <Icone nom="bulle" />
+            {whatsapp ? 'Écrire plutôt sur WhatsApp' : 'Écrire plutôt par e-mail'}
+          </a>
+        </p>
+      )}
+      <p class="f-oriente">
+        <Icone nom="info" />
+        <span>
+          Une école manque, ou une fiche contient une erreur&nbsp;?{' '}
+          <a class="f-lien" href={adresseDArrivee({ vers: 'annuaire', depuis: 'contact' })}>
+            Compléter ou corriger l’annuaire
+          </a>
+        </span>
+      </p>
+    </Fragment>
+
+    <div class="f-groupe" data-groupe="sujet" data-libelle="Sujet">
+      <label class="f-libelle" for="sujet">
+        Sujet <span class="f-facultatif">(facultatif)</span>
+      </label>
+      <select
+        class="champ"
+        id="sujet"
+        name="sujet"
+        data-champ="sujet"
+        aria-describedby="sujet-note sujet-err"
+      >
+        <option value="">Choisir un sujet</option>
+        {listes.public_request_subject.map((s) => (
+          <option value={s} selected={s === sujetInitial}>
+            {libelleSujet[s]}
+          </option>
+        ))}
+      </select>
+      <p class="f-aide" id="sujet-note" data-note-sujet hidden={!sujetInitial}>
+        Choisi d’après la page d’où vous venez. Vous pouvez le changer.
+      </p>
+      <p class="f-erreur" id="sujet-err" data-erreur hidden></p>
+      <div data-si-sujet="donnees" hidden>
+        <p class="f-aide">
+          Un numéro, une photo ou un nom paraît sur une fiche&nbsp;? Son retrait se demande à part.
+        </p>
+        <a class="f-lien" href={retrait}>
+          Demander le retrait
+        </a>
+      </div>
+    </div>
+    <Groupe
+      champ="message"
+      id="message"
+      libelle="Votre message"
+      aide="Votre question, ce que vous cherchez ou ce qui ne va pas."
+      forme="texte"
+      requis="Écrivez votre message."
+      longueur={2000}
+    />
+    <Reponse />
+
+    <Fragment slot="envoyer">Envoyer le message</Fragment>
+    <Fragment slot="ok-titre">Message enregistré</Fragment>
+    <p slot="ok-texte">Merci. L’équipe NTanova va le lire.</p>
+    <Fragment slot="nouvelle">Écrire un autre message</Fragment>
+    <Fragment slot="ok-liens">
+      <a
+        class="f-lien"
+        href={ficheInitiale?.lien ?? '/ecoles/'}
+        data-retour-fiche
+        hidden={!ficheInitiale}
+      >
+        <Icone nom="retour" />
+        <span>
+          {ficheInitiale ? `Retour à la fiche ${ficheInitiale.nom}` : 'Retour à la fiche'}
+        </span>
+      </a>
+      <a class="f-lien" href="/">
+        Retour à l’accueil
+      </a>
+    </Fragment>
+
+    <Fragment slot="cote">
+      {(whatsapp || lienCourriel) && (
+        <section class="f-carte" aria-labelledby="t-canaux" data-canaux>
+          <h2 id="t-canaux" tabindex="-1">
+            Nous joindre autrement
+          </h2>
+          <div class="f-gestes">
+            {whatsapp && (
+              <a class="bouton bouton-secondaire" href={whatsapp} data-canal="wa">
+                <Icone nom="bulle" />
+                Écrire sur WhatsApp
+              </a>
+            )}
+            {lienCourriel && (
+              <a class="f-lien" href={lienCourriel} data-canal="mail">
+                Écrire par e-mail
+              </a>
+            )}
+          </div>
+        </section>
+      )}
+      <section class="f-carte" aria-labelledby="t-ensuite">
+        <img src="/dessins/repere-echanger.svg" alt="" width="132" height="132" loading="lazy" />
+        <h2 id="t-ensuite">Ce qui se passe ensuite</h2>
+        <ol class="f-etapes">
+          <li>Votre message est enregistré. Seule l’équipe NTanova le lit.</li>
+          <li>
+            Si vous avez demandé une réponse, l’équipe utilise l’adresse ou le numéro que vous avez
+            laissé.
+          </li>
+          <li>
+            Sans adresse ni numéro, votre message est lu, mais nous ne pouvons pas vous répondre.
+          </li>
+        </ol>
+      </section>
+      <section class="f-carte" aria-labelledby="t-une-ecole">
+        <h2 id="t-une-ecole">Une question pour une école&nbsp;?</h2>
+        <p class="texte-doux">
+          Son numéro, s’il est publié, figure sur sa fiche. NTanova ne transmet pas encore de
+          messages aux écoles.
+        </p>
+        <a class="f-lien" href="/ecoles/">
+          Trouver une école
+        </a>
+      </section>
+    </Fragment>
+  </Cadre>
+</PagePublique>

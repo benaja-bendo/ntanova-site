@@ -88,12 +88,13 @@ test.describe('le relais en attente sait quoi faire', () => {
     await expect(page.getByText(/Nous vous prévenons/)).toHaveCount(0);
     await expect(page.getByText(/en donnant l’adresse/)).toBeVisible();
 
-    const lien = page.getByRole('link', { name: 'Écrire à NTanova sur WhatsApp' });
-    const adresse = new URL((await lien.getAttribute('href')) ?? '');
-    const numero = (process.env['PUBLIC_WHATSAPP'] || '242000000000').replace(/[\s.+()-]/g, '');
-    expect(adresse.origin + adresse.pathname).toBe(`https://wa.me/${numero}`);
-    const message = adresse.searchParams.get('text') ?? '';
-    expect(message).toContain('relais@exemple.test');
-    expect(message).toMatch(/activer mon compte/);
+    const lien = page.getByRole('link', { name: 'Écrire à NTanova' });
+    await expect(lien).toHaveAttribute(
+      'href',
+      '/contact/?sujet=site&motif=relais-activation&depuis=direct',
+    );
+    await expect(lien).toHaveAttribute('target', '_blank');
+    // Jamais d'adresse e-mail dans l'adresse URL.
+    expect((await lien.getAttribute('href')) ?? '').not.toContain('relais@exemple.test');
   });
 });

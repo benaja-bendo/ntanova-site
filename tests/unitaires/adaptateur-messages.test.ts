@@ -197,6 +197,7 @@ describe('lire', () => {
     const brut = {
       origin: 'a',
       subject: 'b',
+      contact_context: 'ctx',
       message: 'c',
       school_name: 'd',
       town: 'e',

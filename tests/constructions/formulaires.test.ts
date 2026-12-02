@@ -61,11 +61,13 @@ const ecritures = (numero: string) => {
 const lire = (racine: string, chemin: string) => readFileSync(join(racine, chemin), 'utf8');
 
 const LIENS = /href="\/(contact|contribuer)\/[^"]*"/g;
+const LIENS_CONTRIBUER = /href="\/contribuer\/[^"]*"/g;
 const PAGES = [
   'index.html',
   'ecoles/index.html',
   'ecoles/pointe-noire/index.html',
   'ecoles/complexe-scolaire-exemple-482913/index.html',
+  'ecoles/groupe-scolaire-exemple-158427/index.html',
   'pour-les-ecoles/index.html',
   // Lot 5 (25/11) : la présentation des outils en préparation.
   'pour-les-ecoles/outils/index.html',
@@ -90,38 +92,64 @@ describe('le réglage des formulaires', () => {
     ouvert = construire('ouvert', { PUBLIC_FORMULAIRES: 'ouverts', PUBLIC_ESPACE_ECOLE: 'ouvert' });
   });
 
-  it('fermé, par défaut : les pages existent en « noindex » ; aucun lien, aucun plan n’y mène ; WhatsApp partout', () => {
-    for (const p of ['contact', 'contribuer']) {
+  it('fermé, par défaut : les pages existent en « noindex » ; aucun lien vers /contribuer/, Contact reste la porte vers NTanova', () => {
+    for (const p of ['contact', 'contribuer', 'contact/liaison', 'contact/fiche/482913']) {
       expect(lire(ferme, `${p}/index.html`)).toContain('<meta name="robots" content="noindex"');
     }
     for (const s of sorties(ferme)) {
       if (/^(contact|contribuer)\//.test(s.chemin)) continue;
-      // L'espace école (`noindex`, hors du plan) mène toujours à Contact pour son aide (fondateur, 02/12/2026) ; vérifié plus bas.
-      if (/^mon-ecole\//.test(s.chemin)) continue;
-      expect(s.contenu.match(LIENS) ?? [], s.chemin).toEqual([]);
+      expect(s.contenu.match(LIENS_CONTRIBUER) ?? [], s.chemin).toEqual([]);
+      for (const lien of s.contenu.match(LIENS) ?? []) {
+        const url = new URL(
+          lien.slice(6, -1).replaceAll('&amp;', '&').replaceAll('&#38;', '&'),
+          'https://x.test',
+        );
+        expect(url.pathname, s.chemin).toMatch(/^\/contact\/(fiche\/\d+\/|liaison\/)?$/);
+        for (const [nom, valeur] of url.searchParams) {
+          expect(['sujet', 'ecole', 'motif', 'depuis'], s.chemin).toContain(nom);
+          expect(valeur, s.chemin).toMatch(/^[a-z-]+$|^\d+$/);
+        }
+      }
     }
     expect(lire(ferme, 'sitemap.xml')).not.toMatch(/\/contact\/|\/contribuer\//);
     expect(lire(ferme, 'llms.txt')).not.toMatch(/\/contact\/|\/contribuer\//);
-    expect(lire(ferme, 'index.html')).toContain('Écrire à NTanova sur WhatsApp');
+    expect(lire(ferme, 'index.html')).toContain('href="/contact/?depuis=pied"');
     expect(lire(ferme, 'confidentialite/index.html')).not.toContain('formulaire du site');
+    // Sans JavaScript, la page Contact d'une fiche contient déjà l'école dans le lien WhatsApp statique.
+    const waStatique = lire(ferme, 'contact/fiche/482913/index.html').match(
+      /href="(https:\/\/wa\.me\/242000000000\?text=[^"]+)"/,
+    )?.[1];
+    expect(waStatique).toBeTruthy();
+    expect(decodeURIComponent(waStatique!)).toContain('[Complexe scolaire Exemple]');
+    expect(decodeURIComponent(waStatique!)).toContain('482913');
   });
 
-  it('ouvert : chaque arrivée prévue mène à son formulaire, avec son origine', () => {
+  it('ouvert : chaque arrivée prévue mène à sa page, avec son origine et son motif', () => {
     const attendu: Record<string, string[]> = {
       'index.html': ['/contribuer/?type=manque&depuis=accueil'],
       'ecoles/index.html': ['/contribuer/?type=manque&depuis=ecoles'],
       'ecoles/pointe-noire/index.html': ['/contribuer/?type=manque&depuis=villes'],
       'ecoles/complexe-scolaire-exemple-482913/index.html': [
+        '/contact/fiche/482913/?sujet=ecole&motif=completer&depuis=fiche',
         '/contribuer/?type=erreur&ecole=482913&depuis=fiche',
       ],
+      'ecoles/groupe-scolaire-exemple-158427/index.html': [
+        '/contact/fiche/158427/?sujet=ecole&motif=maj&depuis=fiche',
+        '/contribuer/?type=erreur&ecole=158427&depuis=fiche',
+      ],
       'pour-les-ecoles/index.html': [
+        '/contact/?sujet=ecole&motif=confirmer&depuis=pour-les-ecoles',
+        '/contact/?sujet=ecole&motif=frais&depuis=pour-les-ecoles',
+        '/contact/?sujet=ecole&motif=photos&depuis=pour-les-ecoles',
+        '/contact/?sujet=ecole&motif=mot&depuis=pour-les-ecoles',
+        '/contact/liaison/?sujet=ecole&motif=liaison&depuis=pour-les-ecoles',
         '/contribuer/?type=erreur&depuis=pour-les-ecoles',
         '/contribuer/?type=retrait&depuis=pour-les-ecoles',
         '/contribuer/?type=manque&depuis=pour-les-ecoles',
         '/contact/?sujet=ecole&depuis=pour-les-ecoles',
-        '/contact/?sujet=outils&depuis=pour-les-ecoles',
+        '/contact/?sujet=outils&motif=raconter&depuis=pour-les-ecoles',
       ],
-      'pour-les-ecoles/outils/index.html': ['/contact/?sujet=outils&depuis=outils'],
+      'pour-les-ecoles/outils/index.html': ['/contact/?sujet=outils&motif=raconter&depuis=outils'],
       'methode/index.html': ['/contribuer/?type=erreur&depuis=fiabilite'],
       'villes/index.html': ['/contribuer/?type=manque&depuis=villes'],
       'a-propos/index.html': ['/contact/?depuis=direct'],
@@ -144,6 +172,11 @@ describe('le réglage des formulaires', () => {
       expect(lire(ouvert, 'sitemap.xml')).toContain(`https://ntanova.com/${p}/`);
       expect(lire(ouvert, 'llms.txt')).toContain(`https://ntanova.com/${p}/`);
     }
+    for (const p of ['contact/liaison', 'contact/fiche/482913']) {
+      expect(lire(ouvert, `${p}/index.html`)).toContain('<meta name="robots" content="noindex"');
+      expect(lire(ouvert, 'sitemap.xml')).not.toContain(`/${p}/`);
+      expect(lire(ouvert, 'llms.txt')).not.toContain(`/${p}/`);
+    }
   });
 
   it('ouvert : chaque adresse d’arrivée ne porte que des codes et le numéro public d’une fiche', () => {
@@ -154,7 +187,7 @@ describe('le réglage des formulaires', () => {
           'https://x.test',
         );
         for (const [nom, valeur] of url.searchParams) {
-          expect(['type', 'sujet', 'ecole', 'depuis'], s.chemin).toContain(nom);
+          expect(['type', 'sujet', 'ecole', 'motif', 'depuis'], s.chemin).toContain(nom);
           expect(valeur, s.chemin).toMatch(/^[a-z-]+$|^\d+$/);
         }
       }
@@ -184,17 +217,28 @@ describe('le réglage des formulaires', () => {
     }
   });
 
-  it('l’entrée de l’espace école : fermée, aucun lien n’y mène ; ouverte, « Pour les écoles » seule, en HTML ; jamais au plan', () => {
+  it('l’entrée de l’espace école et de Mon compte : fermée, aucun lien n’y mène ; ouverte, liens HTML, jamais au plan', () => {
     const ENTREE = /href="\/mon-ecole\/"/g;
-    for (const s of sorties(ferme)) expect(s.contenu.match(ENTREE) ?? [], s.chemin).toEqual([]);
+    const COMPTE = /href="\/mon-compte\/"/g;
+    for (const s of sorties(ferme)) {
+      expect(s.contenu.match(ENTREE) ?? [], s.chemin).toEqual([]);
+      if (s.chemin !== 'mon-ecole/index.html')
+        expect(s.contenu.match(COMPTE) ?? [], s.chemin).toEqual([]);
+    }
     const avec = sorties(ouvert)
       .filter((s) => ENTREE.test(s.contenu))
       .map((s) => s.chemin);
     expect(avec).toEqual(['pour-les-ecoles/index.html']);
     expect(lire(ouvert, 'pour-les-ecoles/index.html')).toContain('Accéder à mon espace école');
+    expect(lire(ouvert, 'index.html')).toContain('href="/mon-compte/"');
+    expect(lire(ouvert, 'index.html')).toContain('Mon compte');
     for (const r of [ferme, ouvert]) {
       expect(lire(r, 'sitemap.xml')).not.toContain('/mon-ecole/');
       expect(lire(r, 'llms.txt')).not.toContain('/mon-ecole/');
+      expect(lire(r, 'sitemap.xml')).not.toContain('/mon-compte/');
+      expect(lire(r, 'llms.txt')).not.toContain('/mon-compte/');
+      expect(lire(r, 'mon-compte/index.html')).toContain('noindex, nofollow');
+      expect(lire(r, 'mon-compte/index.html')).toContain('no-referrer');
       // L'aide de l'espace école mène à Contact, réglages ouverts ou fermés (fondateur, 02/12).
       expect(lire(r, 'mon-ecole/index.html')).toContain(
         'href="/contact/?sujet=ecole&amp;depuis=direct"',
@@ -322,5 +366,8 @@ describe('un retrait, de bout en bout', () => {
       );
     expect(pn(avant) - pn(apres)).toBe(1);
     expect(existsSync(join(apres, `contribuer/fiche/${R.ficheEntiere.numero}.json`))).toBe(false);
+    expect(existsSync(join(apres, `contact/fiche/${R.ficheEntiere.numero}/index.html`))).toBe(
+      false,
+    );
   });
 });

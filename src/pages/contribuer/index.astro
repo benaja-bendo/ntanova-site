@@ -367,13 +367,7 @@ const NATURES = [
 </PagePublique>
 
 <script>
-  import { demarrer } from '../../app/formulaires/formulaire';
+  import { monter } from '../../app/formulaires/formulaire';
   import { obtenirPortDemandes } from '../../infra/index';
-
-  const racine = document.querySelector<HTMLElement>('[data-formulaire]');
-  if (racine && racine.dataset.url !== undefined) {
-    void obtenirPortDemandes(racine.dataset.url, racine.dataset.cle ?? '').then((port) => {
-      if (port) demarrer(racine, port);
-    });
-  }
+  monter(obtenirPortDemandes);
 </script>

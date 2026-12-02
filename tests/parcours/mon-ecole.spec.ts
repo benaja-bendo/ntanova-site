@@ -36,13 +36,20 @@ const carte = (page: Page, nom: RegExp) => page.getByRole('article', { name: nom
 const revenirSurLEcran = (page: Page) =>
   page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
 
-async function accepter(page: Page, jeton: string, email: string) {
+/** Le lien montre l'établissement, le site et le rôle avant « Accepter » (retours d'essai, session 3). */
+const apercu = (page: Page) => page.getByRole('region', { name: 'Votre invitation' });
+const confirmer = (page: Page) =>
+  apercu(page).getByRole('button', { name: 'Accepter', exact: true }).click();
+
+/** Ouvre le lien, se connecte ; `confirmer` : l'aperçu se montre, puis la personne accepte. Sans : le refus attendu. */
+async function accepter(page: Page, jeton: string, email: string, { confirmer: oui = true } = {}) {
   await page.goto('/mon-ecole/');
   await compteGoogle(page, email);
   await page.goto(`/mon-ecole/#invitation=${jeton}`);
   await expect(page.getByRole('heading', { name: 'Votre invitation' })).toBeVisible();
   await continuer(page);
   await expect(vosAcces(page)).toBeVisible();
+  if (oui) await confirmer(page);
 }
 
 test.describe('l’invitation nominative', () => {
@@ -51,7 +58,13 @@ test.describe('l’invitation nominative', () => {
   }) => {
     const adresses: string[] = [];
     page.on('request', (r) => adresses.push(r.url()));
-    await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
+    await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test', { confirmer: false });
+    // Avant « Accepter » : l'établissement, le site et le rôle ; rien n'est ouvert.
+    await expect(apercu(page).getByText('[Exemple] École les Palmiers')).toBeVisible();
+    await expect(apercu(page).getByText('Centre', { exact: true })).toBeVisible();
+    await expect(apercu(page).getByText('Responsable')).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(0);
+    await confirmer(page);
 
     expect(page.url()).not.toContain('invitation');
     expect(adresses.filter((a) => a.includes(JETONS_EXEMPLE.palmiers))).toEqual([]);
@@ -76,10 +89,16 @@ test.describe('l’invitation nominative', () => {
     expect(page.url()).not.toContain('invitation');
     await expect(page.getByRole('article')).toHaveCount(1);
 
-    // Recharger : la session ne survit pas (elle ne vivait qu'en mémoire), et l'invitation n'est plus dans l'adresse.
+    // Recharger (F5) : le même compte et la même école restent dans l'onglet, les données se relisent, et l'invitation n'est plus dans l'adresse ni le stockage.
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
-    await expect(vosAcces(page)).toHaveCount(0);
+    await expect(vosAcces(page)).toBeVisible();
+    await expect(page.getByText('directrice@exemple.test')).toBeVisible();
+    await expect(carte(page, /École les Palmiers · Centre/)).toBeVisible();
+    await expect(page.getByText('Invitation acceptée')).toHaveCount(0);
+    expect(page.url()).not.toContain('invitation');
+    expect(
+      await page.evaluate(() => sessionStorage.getItem('ntanova-ecole-invitation')),
+    ).toBeNull();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       360,
@@ -90,21 +109,24 @@ test.describe('l’invitation nominative', () => {
   test('un lien transféré n’ouvre rien à une autre adresse ; changer de compte garde l’invitation pour la bonne', async ({
     page,
   }) => {
-    await accepter(page, JETONS_EXEMPLE.palmiers, 'secretaire@exemple.test');
-    await expect(page.getByText(/Ce lien ne correspond pas à ce compte/)).toBeVisible();
+    await accepter(page, JETONS_EXEMPLE.palmiers, 'secretaire@exemple.test', { confirmer: false });
+    await expect(page.getByText(/Cette invitation ne correspond pas à ce compte/)).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
+    // Elle n'apprend ni l'établissement ni le site.
+    await expect(page.getByText('[Exemple] École les Palmiers')).toHaveCount(0);
 
     await compteGoogle(page, 'directrice@exemple.test');
     await page.getByRole('button', { name: 'Changer de compte' }).click();
     await expect(page.getByRole('heading', { name: 'Votre invitation' })).toBeVisible();
     await continuer(page);
+    await confirmer(page);
     await expect(page.getByText('Invitation acceptée')).toBeVisible();
     await expect(carte(page, /École les Palmiers/)).toBeVisible();
 
     // L'invitation a servi : la secrétaire qui l'ouvrirait encore n'obtient rien.
     await page.getByRole('button', { name: 'Se déconnecter' }).click();
-    await accepter(page, JETONS_EXEMPLE.palmiers, 'secretaire@exemple.test');
-    await expect(page.getByText(/Ce lien ne correspond pas à ce compte/)).toBeVisible();
+    await accepter(page, JETONS_EXEMPLE.palmiers, 'secretaire@exemple.test', { confirmer: false });
+    await expect(page.getByText(/Cette invitation ne correspond pas à ce compte/)).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
   });
 
@@ -115,11 +137,11 @@ test.describe('l’invitation nominative', () => {
     await expect(page.getByText(/Ce lien d’invitation est incomplet/)).toBeVisible();
 
     for (const [jeton, phrase] of [
-      [JETONS_EXEMPLE.expiree, /il a expiré ou il a été annulé/],
-      [JETONS_EXEMPLE.annulee, /il a expiré ou il a été annulé/],
-      ['f'.repeat(64), /Ce lien d’invitation n’existe pas/],
+      [JETONS_EXEMPLE.expiree, /elle a expiré ou elle a été annulée/],
+      [JETONS_EXEMPLE.annulee, /elle a expiré ou elle a été annulée/],
+      ['f'.repeat(64), /Cette invitation n’existe pas pour ce compte/],
     ] as const) {
-      await accepter(page, jeton, 'directrice@exemple.test');
+      await accepter(page, jeton, 'directrice@exemple.test', { confirmer: false });
       await expect(page.getByText(phrase)).toBeVisible();
       await expect(page.getByRole('article')).toHaveCount(0);
       await page.getByRole('button', { name: 'Se déconnecter' }).click();
@@ -165,18 +187,69 @@ test.describe('le retrait pendant une session ouverte', () => {
     await tiroir.getByLabel('Le', { exact: true }).fill(new Date().toISOString().slice(0, 10));
     await tiroir.getByLabel('Fonction de la personne').fill('Secrétaire');
     await tiroir.getByRole('button', { name: 'Créer l’invitation' }).click();
+    // Le courrier part côté serveur, sans jeton ; le lien à jeton reste un secours, replié, montré une fois.
+    await expect(tiroir.getByText(/Le courrier part dans les 5 minutes/)).toBeVisible();
     const lien = await tiroir.getByLabel('Lien d’invitation').inputValue();
     expect(lien).toMatch(/\/mon-ecole\/#invitation=[0-9a-f]{64}$/);
-    await expect(tiroir.getByText('responsable@exemple.test').first()).toBeVisible();
+    const enAttente = tiroir.getByRole('region', { name: 'Invitations en attente' });
+    await expect(enAttente.getByText('responsable@exemple.test')).toBeVisible();
+    await expect(enAttente.locator('[data-etape="pris_en_charge"]')).toContainText(
+      'Envoi pris en charge',
+    );
+    await expect(enAttente.getByRole('button', { name: /Renvoyer le courrier/ })).toHaveCount(0);
 
-    // La personne ouvre le lien sur son téléphone.
-    await page.goto('/mon-ecole/');
-    await compteGoogle(page, 'responsable@exemple.test');
-    await page.goto(new URL(lien).pathname + new URL(lien).hash);
+    // Le service a échoué (adresse refusée) : l'administration le voit et relance, sans second mandat ni invitation.
+    await admin.evaluate(() => {
+      const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+        invitations: { email: string; courrier?: { etat: string; erreur: string | null } }[];
+      };
+      const i = e.invitations.find((x) => x.email === 'responsable@exemple.test')!;
+      i.courrier = { ...i.courrier!, etat: 'echec', erreur: 'refus_definitif' };
+      localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+    });
+    await tiroir.getByRole('button', { name: 'Actualiser' }).click();
+    await expect(enAttente.locator('[data-etape="echec"]')).toContainText('refuse cette adresse');
+    await enAttente.getByRole('button', { name: 'Renvoyer le courrier' }).click();
+    await expect(enAttente.locator('[data-etape="pris_en_charge"]')).toBeVisible();
+    await expect(enAttente.getByText('responsable@exemple.test')).toHaveCount(1);
+
+    // Une tierce personne connectée ne voit aucune invitation dans « Mon compte ».
+    await page.goto('/mon-compte/');
+    await compteGoogle(page, 'tiers@exemple.test');
     await continuer(page);
+    await expect(page.getByRole('heading', { name: 'Compte connecté' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Invitations reçues' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Se déconnecter', exact: true }).click();
+
+    // La personne invitée suit le courrier : « Mon compte », connectée avec l'adresse invitée (casse indifférente).
+    await compteGoogle(page, 'responsable@exemple.test');
+    await continuer(page);
+    const recues = page.getByRole('region', { name: 'Invitations reçues' });
+    const sienne = recues.getByRole('group', { name: /Les Palmiers/ });
+    await expect(sienne.getByText('Tient la page')).toBeVisible();
+    await expect(sienne.getByText('Site 1', { exact: true })).toBeVisible();
+    // Actualiser avant d'accepter : l'invitation est toujours là.
+    await page.reload();
+    await expect(sienne.getByText('Tient la page')).toBeVisible();
+    await sienne.getByRole('button', { name: 'Accepter', exact: true }).click();
+    await expect(
+      page.getByText(/Invitation acceptée : votre accès à .*Les Palmiers/),
+    ).toBeVisible();
+    await expect(recues).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Invitations reçues' })).toHaveCount(0);
+    await page.getByRole('button', { name: /Ouvrir Mon école/ }).click();
+    await expect(page).toHaveURL('/mon-ecole/');
+    await page.getByRole('button', { name: 'Mes accès' }).click();
     const palmiers = carte(page, /Les Palmiers/);
     await expect(palmiers).toBeVisible();
     await expect(palmiers.getByText('Tient la page')).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(1);
+
+    // L'administration voit l'invitation acceptée parmi les closes.
+    await tiroir.getByRole('button', { name: 'Actualiser' }).click();
+    await tiroir.getByText(/^Invitations closes/).click();
+    await expect(enAttente.getByText('Invitation acceptée')).toBeVisible();
 
     // L'administration voit l'accès ouvert ; elle le suspend : au retour sur l'écran, l'accès se dit suspendu.
     await tiroir.getByRole('button', { name: 'Actualiser' }).click();
@@ -332,17 +405,34 @@ test.describe('le téléphone partagé', () => {
     await expect(page.getByRole('article')).toHaveCount(0);
   });
 
-  test('quitter la page puis revenir en arrière demande une nouvelle connexion', async ({
+  test('fermer puis rouvrir l’onglet demande une nouvelle connexion ; déconnecter hors ligne efface la session', async ({
     page,
+    context,
   }) => {
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
     await expect(carte(page, /École les Palmiers/)).toBeVisible();
-    await page.goto('/');
-    await page.goBack();
-    // L'écran d'entrée revient (étape 8 : la connexion s'y montre d'emblée ou par « J'ai déjà un accès »), sans rien de l'école.
-    await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
+
+    // Déconnexion hors ligne : la session disparaît immédiatement, même après retour en ligne et F5.
+    await context.setOffline(true);
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
+    await context.setOffline(false);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
     await expect(page.getByText('directrice@exemple.test')).toHaveCount(0);
+
+    // Reconnexion, puis fermeture de l'onglet et réouverture : session repartie à zéro.
+    await page.getByRole('button', { name: 'Me connecter' }).click();
+    await continuer(page);
+    await expect(carte(page, /École les Palmiers/)).toBeVisible();
+    await page.close();
+
+    const reouvert = await context.newPage();
+    await reouvert.goto('/mon-ecole/');
+    await expect(reouvert.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
+    await expect(reouvert.getByRole('article')).toHaveCount(0);
+    await expect(reouvert.getByText('directrice@exemple.test')).toHaveCount(0);
   });
 
   test('sans réseau, rien n’est possible et l’écran le dit ; la session expirée ramène à la connexion', async ({

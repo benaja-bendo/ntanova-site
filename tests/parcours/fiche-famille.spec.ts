@@ -38,18 +38,27 @@ test.describe('la fiche d’une école', () => {
     expect(maternelle).not.toBe(primaire);
   });
 
-  test('une fiche déjà confirmée invite à une mise à jour, avec le bon message', async ({
+  test('une fiche déjà confirmée invite à une mise à jour vers Contact, avec le bon contexte', async ({
     page,
   }) => {
     await page.goto(CONFIRMEE);
     const action = page.getByRole('link', { name: 'Mettre à jour cette fiche', exact: true });
     await expect(action).toBeVisible();
-    expect(decodeURIComponent((await action.getAttribute('href'))!)).toContain(
-      'je souhaite mettre à jour sa fiche',
+    await expect(action).toHaveAttribute(
+      'href',
+      '/contact/fiche/158427/?sujet=ecole&motif=maj&depuis=fiche',
     );
     await expect(
       page.getByRole('link', { name: 'Confirmer cette fiche', exact: true }),
     ).toHaveCount(0);
+    await action.click();
+    await expect(page).toHaveURL(/\/contact\/fiche\/158427\/\?sujet=ecole&motif=maj&depuis=fiche$/);
+    await expect(page.locator('[data-contexte]')).toContainText('[Groupe scolaire Exemple]');
+    await expect(page.locator('[data-contexte]')).toContainText('158427');
+    const wa = page.locator('[data-canaux] a[data-canal="wa"]');
+    expect(decodeURIComponent((await wa.getAttribute('href'))!)).toContain(
+      'je souhaite mettre à jour sa fiche',
+    );
   });
 
   test('une école sans niveau noté a un disque gris avec le dessin, sans puce', async ({

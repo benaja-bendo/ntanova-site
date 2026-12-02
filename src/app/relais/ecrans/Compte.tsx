@@ -10,6 +10,7 @@ import {
 import { bilanDesTests } from '../../../modele/premiers-pas';
 import { afficherTelephone } from '../../../modele/telephone';
 import { avertissementDeDeconnexion, ceQuiResteSurLeTelephone } from '../../../modele/compte';
+import { lienContact } from '../../../modele/liens-demandes';
 import { base, compteConnecte, lireMemoire, useRequete } from '../base-locale';
 import { cn } from '@/lib/utils';
 import {
@@ -44,8 +45,10 @@ import { journaliser } from '../journal';
  * « Compte » : qui est connecté, comment écrire à NTanova, et se déconnecter sans rien perdre. La déconnexion ne touche
  * à aucune fiche : celles qui n'ont pas été reçues restent sur le téléphone, et l'avertissement dit lesquelles.
  */
+const LIEN_CONTACT_RELAIS = lienContact({ depuis: 'direct', sujet: 'site', motif: 'relais' });
+
 export function Compte() {
-  const { adaptateurs, surDeconnexion, lienNTanova } = useRelais();
+  const { adaptateurs, surDeconnexion } = useRelais();
   const enLigne = useEnLigne();
   const [email, setEmail] = useState<string | null>(null);
   const [demande, setDemande] = useState(false);
@@ -126,29 +129,21 @@ export function Compte() {
               titre="Comment je suis payé"
               detail="ce qui compte, quand, sur quel numéro"
             />
-            {lienNTanova && (
-              <a
-                href={lienNTanova}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="Écrire à NTanova sur WhatsApp"
-                className="flex min-h-[72px] items-center gap-3 px-4 py-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <b className="text-[17px]">Écrire à NTanova</b>
-                  <span className="text-sm text-muted-foreground">
-                    un souci avec l’application ou une fiche
-                  </span>
+            <a
+              href={LIEN_CONTACT_RELAIS}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-[72px] items-center gap-3 px-4 py-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+            >
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <b className="text-[17px]">Écrire à NTanova</b>
+                <span className="text-sm text-muted-foreground">
+                  un souci avec l’application ou une fiche
                 </span>
-                <IconeOuvrir className="size-5" />
-              </a>
-            )}
+              </span>
+              <IconeOuvrir className="size-5" />
+            </a>
           </nav>
-          {!lienNTanova && (
-            <p className="m-0 border-t border-border px-3.5 py-3 text-sm text-muted-foreground">
-              Écrivez à NTanova sur WhatsApp, au numéro donné pendant la formation.
-            </p>
-          )}
         </section>
 
         <AlertDialog open={demande} onOpenChange={setDemande}>

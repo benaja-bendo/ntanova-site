@@ -80,5 +80,8 @@ test('« Compte » : l’aide en trois pages, le guide et WhatsApp', async ({ pa
   await aide.getByRole('link', { name: /Comment je suis payé/ }).click();
   await expect(page.getByText('500 FCFA par fiche acceptée')).toBeVisible();
   await page.getByRole('button', { name: 'Retour' }).click();
-  await expect(page.getByRole('link', { name: 'Écrire à NTanova sur WhatsApp' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Écrire à NTanova' })).toHaveAttribute(
+    'href',
+    '/contact/?sujet=site&motif=relais&depuis=direct',
+  );
 });

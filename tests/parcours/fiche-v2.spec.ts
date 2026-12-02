@@ -33,8 +33,9 @@ test('une fiche nue reste digne : son rond, son nom, et une seule carte « Vous 
   await expect(carte).toHaveCount(1);
   await expect(carte.getByRole('heading')).toHaveText('Vous dirigez cette école ?');
   const lien = carte.getByRole('link', { name: 'Compléter cette fiche' });
-  expect(decodeURIComponent((await lien.getAttribute('href'))!)).toContain(
-    '[École ajoutée Exemple]',
+  await expect(lien).toHaveAttribute(
+    'href',
+    '/contact/fiche/639158/?sujet=ecole&motif=completer&depuis=fiche',
   );
   await expect(page.getByRole('link', { name: 'Confirmer cette fiche' })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

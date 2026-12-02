@@ -222,6 +222,41 @@
   background: var(--fond-releve);
   overflow-wrap: anywhere;
 }
+.f-contexte {
+  display: grid;
+  gap: var(--espace-3);
+  padding: var(--espace-4);
+  border: 2px solid var(--marque);
+  border-radius: var(--rayon-m);
+  background: var(--fond-releve);
+}
+.f-contexte .f-fiche {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.f-contexte-motif {
+  display: grid;
+  gap: var(--espace-1);
+}
+.f-contexte-titre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-2);
+}
+.f-code-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--espace-2);
+  border-radius: var(--rayon-pilule);
+  background: var(--vert-pale);
+  color: var(--marque-appuyee);
+  font-family: var(--police-interface);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 
 /* Liens et gestes */
 .f-lien {
@@ -557,6 +592,14 @@
 /* Contact : le raccourci vers les autres canaux, sous le chapeau. Sur ordinateur, ils sont déjà à côté du formulaire. */
 .f-raccourci {
   margin: 0;
+}
+.f-code-champ {
+  display: grid;
+  gap: var(--espace-1);
+  margin-top: var(--espace-2);
+}
+[data-formulaire]:not([data-etat='pret']) [data-fiche-changer] {
+  display: none;
 }
 @media (min-width: 64rem) {
   .f-raccourci {

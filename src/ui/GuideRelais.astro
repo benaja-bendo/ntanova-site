@@ -11,7 +11,7 @@ import '../ui/public.css';
 import { PUBLIC_WHATSAPP } from 'astro:env/client';
 import { GUIDE, dateLisible, nomsDesFichiers, numeroLisible } from '../modele/guide-relais';
 import { carteEnHtml, numeroEnHtml, pageEnHtml } from '../modele/guide-relais-html';
-import { lienWhatsApp } from '../modele/whatsapp';
+import { lienContact } from '../modele/liens-demandes';
 import Marque from './Marque.astro';
 
 interface Props {
@@ -30,7 +30,7 @@ const total = GUIDE.pages.length;
 // Le titre d'une page pour le sommaire : sans les balises, avec ses apostrophes.
 const sansBalises = (html: string) => html.replace(/<[^>]+>/g, '');
 const miseAJour = dateLisible(GUIDE.miseAJour);
-const whatsapp = lienWhatsApp(PUBLIC_WHATSAPP);
+const contact = lienContact({ depuis: 'direct', sujet: 'autre', motif: 'relais' });
 const carte = carteEnHtml(GUIDE.carte, numeroEnHtml(numeroLisible(PUBLIC_WHATSAPP)));
 ---
 
@@ -73,11 +73,9 @@ const carte = carteEnHtml(GUIDE.carte, numeroEnHtml(numeroLisible(PUBLIC_WHATSAP
           <a class="bouton bouton-secondaire" href="#images">
             Images pour WhatsApp
           </a>
-          {whatsapp && (
-            <a class="bouton bouton-secondaire" href={whatsapp}>
-              Écrire à NTanova sur WhatsApp
-            </a>
-          )}
+          <a class="bouton bouton-secondaire" href={contact}>
+            Écrire à NTanova
+          </a>
         </div>
         <nav class="guide-sommaire" aria-label="Sommaire du guide">
           <ol>
