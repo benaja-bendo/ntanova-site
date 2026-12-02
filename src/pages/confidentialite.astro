@@ -14,6 +14,9 @@
 // nommés par le décret n° 2025-538 du 31 décembre 2025 (Journal officiel n° 5-2026) ; aucune adresse de contact trouvée. Les durées et
 // la démarche auprès de la CNPD sont celles que le fondateur a acceptées le 25/11/2026. Seuls les messages des formulaires ont une purge :
 // les autres durées se tiennent à la main (supabase/schema.md, « Le ménage des durées »), et la page le dit.
+//
+// Lot 0 (ticket 248, 02/12/2026) : le numéro relevé sur l'enseigne ne paraît plus qu'en repli, quand la fiche n'a pas de contact
+// publié avec l'accord de la direction (`public_campuses.signboard_phone`), comme le fondateur l'a confirmé. Aucune durée ne change.
 import { DELAI_DROITS_JOURS, LIEN_METHODE, LIEN_DONNEES } from '../modele/pages-de-confiance';
 import { REGLAGES } from '../modele/demandes';
 import { REGLE_PHOTOS_PERSONNES, REGLE_PHOTOS_ENSEIGNE } from '../modele/photos-publiques';
@@ -21,13 +24,13 @@ import ContactNtanova from '../ui/ContactNtanova.astro';
 import { formulairesOuverts } from '../ui/formulaires/ouverture';
 import PageDeTexte from '../ui/PageDeTexte.astro';
 
-const TEXTE_DU = '25 novembre 2026';
+const TEXTE_DU = '2 décembre 2026';
 
 // Les données gardées, une par ligne : pourquoi, qui les voit, combien de temps.
 const DONNEES: { nom: string; quoi: string; pourquoi: string; qui: string; duree: string }[] = [
   {
     nom: 'La fiche publique d’une école',
-    quoi: 'Nom, enseigne, position, niveaux, type, repère, numéro affiché sur l’enseigne, preuves et leurs dates.',
+    quoi: 'Nom, enseigne, position, niveaux, type, repère, numéro écrit sur l’enseigne quand la direction n’a pas donné de contact à publier, preuves et leurs dates.',
     pourquoi: 'Faire connaître les écoles aux familles.',
     qui: 'Tout le monde, sur ntanova.com.',
     duree:
@@ -141,8 +144,9 @@ const DONNEES: { nom: string; quoi: string; pourquoi: string; qui: string; duree
     <h2>Ce que nous publions et ce que nous gardons</h2>
     <p>
       Pour chaque école, nous publions ce qui se voit de la rue&nbsp;: nom, enseigne, position,
-      niveaux, numéro écrit sur l’enseigne. Frais, contact et mot de la direction ne sont publiés
-      qu’avec l’accord daté de la direction. Les photos sont contrôlées une à une&nbsp;:{' '}
+      niveaux, numéro écrit sur l’enseigne quand la direction n’a pas donné de contact à publier.
+      Frais, contact et mot de la direction ne sont publiés qu’avec l’accord daté de la direction.
+      Les photos sont contrôlées une à une&nbsp;:{' '}
       <a href={`${LIEN_METHODE}#m-photos`}>les règles des photos</a>. Une fiche décrit un
       établissement, pas une personne&nbsp;; un numéro de téléphone peut pourtant se rapporter à une
       personne, et vous pouvez demander qu’il soit retiré.
