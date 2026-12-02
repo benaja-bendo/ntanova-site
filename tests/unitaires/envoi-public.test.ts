@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { estMotifContact } from '../../src/modele/contact-contexte';
 import { lireIssue } from '../../src/modele/demandes';
 import {
   aReprendre,
@@ -37,7 +38,8 @@ const brouillon = (plus: Partial<Brouillon> = {}): Brouillon => ({
   champs: { correction: 'un texte' },
   ...plus,
 });
-const relu = (b: unknown, maintenant = MAINTENANT) => lireBrouillon(JSON.stringify(b), maintenant);
+const relu = (b: unknown, maintenant = MAINTENANT) =>
+  lireBrouillon(JSON.stringify(b), maintenant, estMotifContact);
 
 describe('le brouillon de l’onglet', () => {
   it('se relit tel quel pendant 24 h, pas une minute de plus', () => {
@@ -70,9 +72,14 @@ describe('le brouillon de l’onglet', () => {
       brouillon({ enveloppes: { x: enveloppe({ passe: { cle: 'c' } as never }) } }),
       brouillon({ enveloppes: { x: enveloppe({ dernier: { revision: '1' } as never }) } }),
       brouillon({ enveloppes: { x: enveloppe({ fiche: 'x' as never }) } }),
+      brouillon({ motif: 'inconnu' as never }),
+      brouillon({ code: '12345' as never }),
+      brouillon({ code: 'abcd' as never }),
     ]) {
       expect(relu(b), JSON.stringify(b)).toBeNull();
     }
+    const avecContexte = brouillon({ nature: 'contact', motif: 'liaison', code: '4821' });
+    expect(relu(avecContexte)).toEqual(avecContexte);
   });
 
   it('ne propose de reprendre que s’il y a quelque chose à reprendre', () => {
@@ -111,25 +118,51 @@ describe('une demande, une clé', () => {
 });
 
 describe('l’adresse d’arrivée', () => {
-  const lue = (q: string) => lireArrivee(new URLSearchParams(q));
-  it('ne dit que des codes et un numéro public', () => {
+  const lue = (q: string) => lireArrivee(new URLSearchParams(q), estMotifContact);
+  it('ne dit que des codes, un numéro public et un code de liaison à 4 chiffres', () => {
     expect(lue('type=erreur&ecole=482913&depuis=fiche')).toEqual({
       nature: 'erreur',
       sujet: null,
+      motif: null,
       ecole: '482913',
+      code: null,
       origine: 'fiche',
     });
     expect(lue('type=manque').nature).toBe('absente');
     expect(lue('type=retrait').nature).toBe('retrait');
-    expect(lue('sujet=ecole&depuis=pour-les-ecoles')).toMatchObject({
+    expect(lue('sujet=ecole&motif=completer&ecole=482913&depuis=fiche')).toEqual({
+      nature: null,
       sujet: 'ecole',
+      motif: 'completer',
+      ecole: '482913',
+      code: null,
+      origine: 'fiche',
+    });
+    expect(lue('sujet=ecole&motif=liaison&code=4821&depuis=pour-les-ecoles')).toEqual({
+      nature: null,
+      sujet: 'ecole',
+      motif: 'liaison',
+      ecole: null,
+      code: '4821',
       origine: 'pour-les-ecoles',
     });
   });
   it('une valeur inconnue ou fabriquée est ignorée', () => {
     expect(
-      lue('type=contact&sujet=<b>&ecole=../x&depuis=https://ailleurs.test&nom=Marie&tel=06'),
-    ).toEqual({ nature: null, sujet: null, ecole: null, origine: 'direct' });
+      lue(
+        'type=contact&sujet=<b>&motif=<script>&ecole=../x&code=482a&depuis=https://ailleurs.test&nom=Marie&tel=06&email=a@b.cg',
+      ),
+    ).toEqual({
+      nature: null,
+      sujet: null,
+      motif: null,
+      ecole: null,
+      code: null,
+      origine: 'direct',
+    });
+    expect(lue('code=123').code).toBeNull();
+    expect(lue('code=12345').code).toBeNull();
+    expect(lue('motif=inconnu').motif).toBeNull();
   });
 });
 

@@ -62,7 +62,7 @@ function Ecrans() {
   return <Accueil />;
 }
 
-export default function App({ lienNTanova }: { lienNTanova: string | null }) {
+export default function App() {
   const [adaptateurs, setAdaptateurs] = useState<Adaptateurs | null>(null);
   const [utilisateur, setUtilisateur] = useState<Utilisateur | null | undefined>(undefined);
   const [envoi, setEnvoi] = useState<Contexte['envoi']>(null);
@@ -139,9 +139,9 @@ export default function App({ lienNTanova }: { lienNTanova: string | null }) {
   const contexte = useMemo<Contexte | null>(
     () =>
       adaptateurs
-        ? { adaptateurs, envoi, bilan, synchroniser, surConnexion, surDeconnexion, lienNTanova }
+        ? { adaptateurs, envoi, bilan, synchroniser, surConnexion, surDeconnexion }
         : null,
-    [adaptateurs, envoi, bilan, synchroniser, surConnexion, surDeconnexion, lienNTanova],
+    [adaptateurs, envoi, bilan, synchroniser, surConnexion, surDeconnexion],
   );
 
   if (!contexte || utilisateur === undefined || memoireLue === undefined) {

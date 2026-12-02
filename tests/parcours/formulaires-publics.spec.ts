@@ -911,7 +911,7 @@ test.describe('ce que la page ne fait jamais', () => {
     await contexte.close();
   });
 
-  test('réglage fermé : aucun lien public vers les formulaires, « noindex », ni plan ni llms.txt', async ({
+  test('réglage fermé : aucun lien public vers /contribuer/, « noindex », ni plan ni llms.txt ; Contact centralise les canaux', async ({
     page,
     request,
   }) => {
@@ -934,10 +934,11 @@ test.describe('ce que la page ne fait jamais', () => {
       '/confidentialite/',
     ]) {
       await page.goto(adresse);
-      await expect(page.locator('a[href*="/contact/"], a[href*="/contribuer/"]')).toHaveCount(0);
-      await expect(
-        page.locator('footer').getByRole('link', { name: 'Écrire à NTanova sur WhatsApp' }),
-      ).toBeVisible();
+      await expect(page.locator('a[href*="/contribuer/"]')).toHaveCount(0);
+      await expect(page.locator('footer').getByRole('link', { name: 'Contact' })).toHaveAttribute(
+        'href',
+        '/contact/?depuis=pied',
+      );
     }
   });
 

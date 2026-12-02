@@ -4,8 +4,8 @@ import { expect, test } from '@playwright/test';
 // lisent seulement : aucune connexion, aucune écriture dans la base.
 
 test.describe('le site en ligne', () => {
-  // Formulaires ouverts, l'accueil n'a plus de lien WhatsApp ; « Pour les écoles » en garde dans les deux positions du réglage
-  // (confirmer une fiche ne passe pas par un formulaire) : il prouve que le numéro est dans la construction.
+  // Contact centralise les moyens de joindre NTanova (formulaire, WhatsApp, e-mail) dans les deux positions du réglage :
+  // vérifier le lien WhatsApp sur /contact/ prouve que le numéro est dans la construction.
   test('l’accueil répond, en français, avec de quoi écrire à NTanova ; le numéro WhatsApp est dans la construction', async ({
     page,
   }) => {
@@ -18,7 +18,7 @@ test.describe('le site en ligne', () => {
         .filter({ visible: true })
         .first(),
     ).toBeVisible();
-    await page.goto('/pour-les-ecoles/');
+    await page.goto('/contact/');
     await expect(
       page.locator('a[href^="https://wa.me/"]').filter({ visible: true }).first(),
     ).toBeVisible();

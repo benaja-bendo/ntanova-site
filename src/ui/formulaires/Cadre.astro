@@ -37,15 +37,21 @@ const annuaire = nom === 'annuaire';
             ? 'Ce formulaire s’ouvre avec JavaScript. S’il ne paraît pas, écrivez-nous autrement :'
             : 'Ce formulaire n’est pas disponible ici. Écrivez-nous autrement :'}
         </p>
+        {!annuaire && (
+          <p class="f-aide">
+            Indiquez le nom ou l’identifiant NTanova de l’école, et joignez vos photos ou votre code
+            de liaison si besoin.
+          </p>
+        )}
         <div class="f-gestes">
           {whatsapp && (
-            <a class="bouton" href={whatsapp}>
+            <a class="bouton" href={whatsapp} data-canal="wa">
               <Icone nom="bulle" />
               Écrire sur WhatsApp
             </a>
           )}
           {courriel && (
-            <a class="bouton bouton-secondaire" href={`mailto:${courriel}`}>
+            <a class="bouton bouton-secondaire" href={`mailto:${courriel}`} data-canal="mail">
               Écrire par e-mail
             </a>
           )}
@@ -125,7 +131,7 @@ const annuaire = nom === 'annuaire';
             </a>
           </div>
         </div>
-        <EtatsDEnvoi whatsapp={whatsapp} />
+        <EtatsDEnvoi whatsapp={whatsapp} courriel={courriel} />
         <div class="f-envoi" data-envoi>
           <button class="bouton f-bouton-envoi" type="submit" data-envoyer>
             <span data-envoyer-repos>

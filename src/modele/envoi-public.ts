@@ -8,8 +8,15 @@
 import type { Valeur } from './listes';
 import { listesDesDemandes } from './listes-demandes';
 import type { Contenu, DernierEnvoi, Issue, Nature } from './demandes';
+import type { MotifContact } from './contact-contexte';
+
+const CODE_LIAISON = /^\d{4}$/;
+const estCodeLiaison = (v: unknown): v is string => typeof v === 'string' && CODE_LIAISON.test(v);
 
 export type Origine = Valeur<'public_request_origin'>;
+
+/** L'adresse du fichier qui dit qu'une fiche est publiée, et sous quel nom : construit avec le site, pour ces fiches seules. */
+export const cheminFicheConcernee = (numero: string): string => `/contribuer/fiche/${numero}.json`;
 
 // Le port ------------------------------------------------------------------------------------------
 
@@ -70,6 +77,9 @@ export interface Brouillon {
   nature: Nature | null;
   origine: Origine;
   fiche: FicheConcernee | null;
+  /** Contact seulement : le geste d'où l'on vient, et l'éventuel code de fiche de liaison à 4 chiffres. */
+  motif?: MotifContact | null;
+  code?: string | null;
   /** Les champs de la page, par nom de champ du formulaire. */
   champs: Record<string, string | boolean>;
   /** Une enveloppe par demande (`cleDeDemande`) : changer de nature ou de fiche n'efface ni ne réutilise une clé. */
@@ -120,7 +130,11 @@ const estFiche = (v: unknown) =>
   v === null || (estObjet(v) && textes(v, 'numero', 'id', 'nom', 'lieu', 'lien'));
 
 /** Le brouillon gardé, ou rien : expiré, d'une autre version, abîmé. Une lecture ne suppose jamais ce qui manque. */
-export function lireBrouillon(brut: string | null, maintenant: number): Brouillon | null {
+export function lireBrouillon(
+  brut: string | null,
+  maintenant: number,
+  estMotif?: (v: unknown) => v is MotifContact,
+): Brouillon | null {
   if (brut === null) return null;
   let b: unknown;
   try {
@@ -134,6 +148,8 @@ export function lireBrouillon(brut: string | null, maintenant: number): Brouillo
   if (b.nature !== null && !estNature(b.nature)) return null;
   if (!estOrigine(b.origine) || !estObjet(b.champs) || !estObjet(b.enveloppes)) return null;
   if (!estFiche(b.fiche)) return null;
+  if (b.motif != null && !estMotif?.(b.motif)) return null;
+  if (b.code != null && !estCodeLiaison(b.code)) return null;
   for (const e of Object.values(b.enveloppes)) {
     if (!estObjet(e) || !estObjet(e.passe) || typeof e.attente !== 'boolean') return null;
     if (!estFiche(e.fiche)) return null;
@@ -154,25 +170,36 @@ const TYPES: Readonly<Record<string, Nature>> = {
   retrait: 'retrait',
 };
 
-/** Ce qu'une adresse d'arrivée peut dire : des codes d'une liste fermée et le numéro public d'une fiche. Rien d'autre. */
+/** Ce qu'une adresse d'arrivée peut dire : des codes d'une liste fermée, un numéro public de fiche et un code à 4 chiffres. Rien d'autre. */
 export interface ArriveeLue {
   nature: Nature | null;
   sujet: Valeur<'public_request_subject'> | null;
+  motif: MotifContact | null;
   /** Le numéro public d'une fiche, à vérifier auprès du fichier construit avec le site. */
   ecole: string | null;
+  /** Le code à 4 chiffres d'une fiche de liaison (jamais un texte libre). */
+  code: string | null;
   origine: Origine;
 }
 
-export function lireArrivee(parametres: URLSearchParams): ArriveeLue {
-  const sujet = parametres.get('sujet');
-  const ecole = parametres.get('ecole');
-  const depuis = parametres.get('depuis');
+export function lireArrivee(
+  parametres: URLSearchParams,
+  estMotif?: (v: unknown) => v is MotifContact,
+): ArriveeLue {
+  const g = (k: string) => parametres.get(k);
+  const sujet = g('sujet');
+  const motif = g('motif');
+  const ecole = g('ecole');
+  const code = g('code');
+  const depuis = g('depuis');
   return {
-    nature: TYPES[parametres.get('type') ?? ''] ?? null,
+    nature: TYPES[g('type') ?? ''] ?? null,
     sujet: (listesDesDemandes.public_request_subject as readonly unknown[]).includes(sujet)
       ? (sujet as ArriveeLue['sujet'])
       : null,
+    motif: estMotif?.(motif) ? motif : null,
     ecole: /^\d{1,12}$/.test(ecole ?? '') ? ecole : null,
+    code: estCodeLiaison(code) ? code : null,
     origine: estOrigine(depuis) ? depuis : 'direct',
   };
 }

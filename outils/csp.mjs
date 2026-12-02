@@ -13,7 +13,7 @@
 //   connect-src la base (API, Auth, Storage) ; les tuiles vectorielles (`tuiles.ntanova.com`) ; Google Identity Services.
 //   frame-src   le cadre du bouton Google.
 //   worker-src  le service worker du relais ('self') et le worker de MapLibre (blob:).
-//   form-action le site, et WhatsApp (le code de la fiche de liaison part sans JavaScript dans un message).
+//   form-action le site seulement (le code de la fiche de liaison passe par Contact).
 // Le reste est fermé : aucun objet, aucun cadre autour du site, `<base>` vers le site seulement.
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -55,8 +55,8 @@ export function politiqueCsp({ base, empreintes }) {
     ['media-src', "'self'", 'blob:'],
     ['object-src', "'none'"],
     ['base-uri', "'self'"],
-    // La fiche de liaison (« Pour les écoles ») s'envoie sans JavaScript vers WhatsApp, par un formulaire.
-    ['form-action', "'self'", 'https://wa.me'],
+    // Aucun formulaire du site n'envoie vers un domaine extérieur.
+    ['form-action', "'self'"],
     ['frame-ancestors', "'none'"],
   ];
   // Une base locale (recette) en http : pas de mise à niveau forcée, elle casserait ses appels.

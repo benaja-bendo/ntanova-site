@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { messageDActivation, phraseFichesEnAttente } from '../../../modele/compte';
+import { phraseFichesEnAttente } from '../../../modele/compte';
+import { lienContact } from '../../../modele/liens-demandes';
 import { ErreurReseau, type Utilisateur } from '../../../modele/ports';
-import { avecMessage } from '../../../modele/whatsapp';
 import { BoutonGoogle as BoutonCommun } from '../../commun/BoutonGoogle';
 import { base, garder, lireMemoire, useRequete } from '../base-locale';
 import { useRelais } from '../contexte';
@@ -69,9 +69,13 @@ export function Connexion() {
 }
 
 export function CompteEnAttente({ email, suspendu }: { email: string | null; suspendu: boolean }) {
-  const { adaptateurs, synchroniser, lienNTanova } = useRelais();
-  // Un compte suspendu écrit pour savoir pourquoi ; un compte en attente demande son activation, avec son adresse.
-  const lienActivation = suspendu ? null : avecMessage(lienNTanova, messageDActivation(email));
+  const { adaptateurs, synchroniser } = useRelais();
+  // L'aide passe par Contact (02/12/2026), sans jamais mettre l'adresse e-mail dans l'URL.
+  const lienAide = lienContact({
+    depuis: 'direct',
+    sujet: 'site',
+    motif: suspendu ? 'relais-compte' : 'relais-activation',
+  });
   const changer = async () => {
     await adaptateurs.session.deconnecter();
     location.reload();
@@ -95,21 +99,19 @@ export function CompteEnAttente({ email, suspendu }: { email: string | null; sus
             <p className="m-0 font-bold">{suspendu ? 'Compte suspendu' : 'Compte en attente'}</p>
             <p>
               {suspendu
-                ? 'Écrivez à NTanova sur WhatsApp pour en savoir plus.'
-                : 'NTanova active votre compte après votre formation. Écrivez-nous sur WhatsApp en donnant l’adresse avec laquelle vous êtes connecté : nous retrouvons votre compte et l’activons.'}
+                ? 'Écrivez à NTanova pour en savoir plus, en indiquant l’adresse avec laquelle vous êtes connecté.'
+                : 'NTanova active votre compte après votre formation. Écrivez-nous en donnant l’adresse avec laquelle vous êtes connecté : nous retrouvons votre compte et l’activons.'}
             </p>
           </div>
         </div>
-        {lienActivation && (
-          <a
-            className={classeBouton({ size: 'lg', className: 'w-full' })}
-            href={lienActivation}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Écrire à NTanova sur WhatsApp
-          </a>
-        )}
+        <a
+          className={classeBouton({ size: 'lg', className: 'w-full' })}
+          href={lienAide}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Écrire à NTanova
+        </a>
         <button
           type="button"
           className={classeBouton({ variant: 'outline', size: 'lg', className: 'w-full' })}

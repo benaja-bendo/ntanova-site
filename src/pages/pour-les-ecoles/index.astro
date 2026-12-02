@@ -4,17 +4,24 @@
 //
 // - Retrouver sa fiche : un formulaire GET vers « Les écoles » (`q`), l'annuaire publié et lui seul ; zéro, une ou plusieurs fiches se
 //   lisent là-bas. Aucun script ; le texte cherché ne passe dans aucune adresse de formulaire.
-// - Le code de la fiche de liaison : quatre chiffres, validés par le navigateur, mis dans un message WhatsApp que la personne envoie
-//   elle-même. Ni mot de passe, ni compte, ni confirmation.
-// - Corriger, retirer, ajouter, écrire : `porte`, WhatsApp tant que les formulaires sont fermés. Confirmer la fiche ou les frais,
-//   envoyer photos, contact ou mot de la direction : WhatsApp, toujours. Aucun lien n'enregistre un accord.
+// - Le code de la fiche de liaison : quatre chiffres, validés par le navigateur, transmis à Contact sans JavaScript. Ni mot de
+//   passe, ni compte, ni confirmation.
+// - Toute démarche destinée à l'équipe NTanova (confirmer la fiche ou les frais, envoyer photos ou mot de la direction, code de
+//   liaison, question, raconter sa rentrée) passe par Contact (02/12/2026), qui laisse choisir entre formulaire, WhatsApp et e-mail.
+// - Corriger, retirer, ajouter : `porte` vers `/contribuer/` quand les formulaires sont ouverts, WhatsApp sinon. Aucun lien n'enregistre un accord.
 // - Agir pour l'école, confirmer la fiche, publier les tarifs : trois accords, jamais confondus.
 // - Ce que la base ne garde pas n'est pas promis : pas d'accord daté par photo (Fiabilité, lot 4).
 // - Les états viennent de `modele/services-ecoles.ts` : aucun service à l'essai.
 // - « Accéder à mon espace école » (SaaS, étape 8, 02/12) : un lien HTML vers `/mon-ecole/`, montré seulement quand
 //   `PUBLIC_ESPACE_ECOLE` est ouvert. Il n'ouvre aucun accès : l'invitation et le mandat décident, là-bas.
 import { PUBLIC_WHATSAPP } from 'astro:env/client';
-import { porte, type PorteVersNtanova } from '../../modele/liens-demandes';
+import {
+  lienContact,
+  PAGE_CONTACT,
+  porte,
+  type PorteVersNtanova,
+} from '../../modele/liens-demandes';
+import type { MotifContact } from '../../modele/contact-contexte';
 import { LIEN_CONFIDENTIALITE, LIEN_METHODE } from '../../modele/pages-de-confiance';
 import { REGLE_PHOTOS_PERSONNES, REGLE_PHOTOS_ENSEIGNE } from '../../modele/photos-publiques';
 import {
@@ -41,8 +48,6 @@ import '../../ui/confiance.css';
 import '../../ui/pour-les-ecoles.css';
 
 const whatsapp = lienWhatsApp(PUBLIC_WHATSAPP, 'Bonjour NTanova, ');
-// Le code part seul dans le message : l'adresse WhatsApp sans texte, complétée par le formulaire.
-const liaison = lienWhatsApp(PUBLIC_WHATSAPP);
 const LIEU = 'Nom : … Ville ou localité : …';
 const depuis = 'pour-les-ecoles' as const;
 
@@ -74,26 +79,18 @@ const question = porte(
 );
 const raconter = porte(
   formulairesOuverts,
-  { vers: 'contact', depuis, sujet: 'outils' },
+  { vers: 'contact', depuis, sujet: 'outils', motif: 'raconter' },
   avecMessage(whatsapp, MESSAGE_RACONTER),
 );
-/** Les gestes qui restent sur WhatsApp, formulaires ouverts ou non : une personne répond, relit et note la date d'un accord. */
-const surWhatsApp = (message: string): PorteVersNtanova | null => {
-  const href = avecMessage(whatsapp, message);
-  return href ? { href, parFormulaire: false } : null;
-};
-const confirmer = surWhatsApp(
-  `Bonjour NTanova, je dirige un établissement au Congo-Brazzaville et je souhaite relire et confirmer sa fiche. ${LIEU} Ma fonction : …`,
-);
-const frais = surWhatsApp(
-  `Bonjour NTanova, je souhaite confirmer les frais de mon école. ${LIEU} Période : …`,
-);
-const photos = surWhatsApp(
-  `Bonjour NTanova, je souhaite envoyer des photos ou le contact de mon école. ${LIEU}`,
-);
-const mot = surWhatsApp(
-  `Bonjour NTanova, je souhaite remettre le mot de la direction pour la fiche de mon école. ${LIEU}`,
-);
+/** Démarches écoles : toutes passent par Contact, avec leur motif, pour laisser choisir le canal (02/12/2026). */
+const parContact = (motif: MotifContact): PorteVersNtanova => ({
+  href: lienContact({ depuis, sujet: 'ecole', motif }),
+  parFormulaire: true,
+});
+const confirmer = parContact('confirmer');
+const frais = parContact('frais');
+const photos = parContact('photos');
+const mot = parContact('mot');
 
 const ICONE_DU_BESOIN = {
   'e-fiche': 'corriger',
@@ -144,37 +141,38 @@ const iconeDe = (ancre: string) => ICONE_DU_BESOIN[ancre as keyof typeof ICONE_D
             </button>
           </div>
         </form>
-        {liaison && (
-          <details class="liaison">
-            <summary>
-              <span>J’ai un code de fiche de liaison</span>
-            </summary>
-            <form class="liaison-corps" action={liaison} method="get">
-              <label for="code">Le code à 4 chiffres écrit sur la fiche</label>
-              <div class="liaison-ligne">
-                <input
-                  id="code"
-                  class="champ code"
-                  name="text"
-                  inputmode="numeric"
-                  pattern="[0-9]{4}"
-                  maxlength="4"
-                  title="Le code a quatre chiffres. Relisez la fiche de liaison."
-                  autocomplete="off"
-                  required
-                />
-                <button class="bouton bouton-accent" type="submit">
-                  <Icone nom="bulle" />
-                  Continuer sur WhatsApp
-                </button>
-              </div>
-              <p>
-                Votre code s’écrit dans un message que vous envoyez vous-même. Il n’ouvre aucun
-                accès et ne confirme rien&nbsp;: NTanova vous répond pour relire la fiche avec vous.
-              </p>
-            </form>
-          </details>
-        )}
+        <details class="liaison">
+          <summary>
+            <span>J’ai un code de fiche de liaison</span>
+          </summary>
+          <form class="liaison-corps" action={PAGE_CONTACT} method="get">
+            <input type="hidden" name="sujet" value="ecole" />
+            <input type="hidden" name="motif" value="liaison" />
+            <input type="hidden" name="depuis" value={depuis} />
+            <label for="code">Le code à 4 chiffres écrit sur la fiche</label>
+            <div class="liaison-ligne">
+              <input
+                id="code"
+                class="champ code"
+                name="code"
+                inputmode="numeric"
+                pattern="[0-9]{4}"
+                maxlength="4"
+                title="Le code a quatre chiffres. Relisez la fiche de liaison."
+                autocomplete="off"
+                required
+              />
+              <button class="bouton bouton-accent" type="submit">
+                Continuer vers Contact
+              </button>
+            </div>
+            <p>
+              Vous arrivez sur Contact avec ce code, puis vous choisissez comment nous l’envoyer
+              (formulaire, WhatsApp ou e-mail). Il n’ouvre aucun accès et ne confirme rien&nbsp;:
+              NTanova vous répond pour relire la fiche avec vous.
+            </p>
+          </form>
+        </details>
         {espaceEcoleOuvert && (
           <p class="pe-espace">
             <a class="cf-lien" href={PAGE_ESPACE_ECOLE}>
@@ -268,8 +266,8 @@ const iconeDe = (ancre: string) => ICONE_DU_BESOIN[ancre as keyof typeof ICONE_D
         </li>
       </ul>
       <p class="cf-note">
-        Ouvrir WhatsApp{formulairesOuverts && ' ou un formulaire'} n’enregistre aucun accord et ne
-        prouve pas qui écrit. Un accord se donne à une personne de NTanova, qui en note le jour.
+        Nous écrire (par formulaire, WhatsApp ou e-mail) n’enregistre aucun accord et ne prouve pas
+        qui écrit. Un accord se donne à une personne de NTanova, qui en note le jour.
       </p>
 
       <section id="referencer" class="cf-carte ajouter" aria-labelledby="titre-referencer">

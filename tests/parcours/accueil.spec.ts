@@ -279,8 +279,8 @@ test.describe('l’accueil', () => {
     // Le numéro vient de la configuration, jamais d'un test : seulement la forme de l'adresse.
     expect(adresse).toMatch(/^https:\/\/wa\.me\/\d+\?text=/);
     expect(decodeURIComponent(adresse)).toContain('une école manque');
-    // Aucun lien vers une page qui n'existe pas encore (formulaires du lot 3).
-    await expect(page.locator('a[href^="/contact"], a[href^="/contribuer"]')).toHaveCount(0);
+    // Formulaires d'annuaire fermés : aucun lien vers /contribuer/ (Contact centralise les canaux dans le pied).
+    await expect(page.locator('a[href^="/contribuer"]')).toHaveCount(0);
   });
 
   test('sans JavaScript, à 320 px : rien ne déborde, le menu s’ouvre et se ferme, la recherche part', async ({

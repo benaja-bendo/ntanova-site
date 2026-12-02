@@ -1,32 +1,44 @@
 import { describe, expect, it } from 'vitest';
+import { estMotifContact } from '../../src/modele/contact-contexte';
 import { lireArrivee } from '../../src/modele/envoi-public';
 import { llmsTxt } from '../../src/modele/fichiers-standards';
 import {
   adresseDArrivee,
+  lienContact,
   PAGES_DES_FORMULAIRES,
   porte,
   type Arrivee,
 } from '../../src/modele/liens-demandes';
 import { entreesDuPlan } from '../../src/modele/plan-du-site';
 
-// Le seul réglage de l'ouverture (refonte, lot 3C) : fermé par défaut, WhatsApp partout ; ouvert, les formulaires. Les deux positions
-// sont aussi construites pour de bon (`tests/constructions/`).
+// Contact centralise les moyens de joindre NTanova (formulaire, WhatsApp, e-mail) dans les deux positions du réglage (02/12).
+// Les signalements annuaire (`/contribuer/`) restent pilotés par `PUBLIC_FORMULAIRES` : fermés, WhatsApp ; ouverts, le formulaire.
 
 const WA = 'https://wa.me/242000000000?text=Bonjour';
-const ARRIVEES: Arrivee[] = [
+const ARRIVEES_CONTACT: Arrivee[] = [
   { vers: 'contact', depuis: 'pied' },
-  { vers: 'contact', depuis: 'pour-les-ecoles', sujet: 'ecole' },
-  // Lot 5 (25/11) : « raconter une rentrée ».
-  { vers: 'contact', depuis: 'outils', sujet: 'outils' },
+  { vers: 'contact', depuis: 'fiche', ecole: '482913', sujet: 'ecole', motif: 'completer' },
+  { vers: 'contact', depuis: 'fiche', ecole: '158427', sujet: 'ecole', motif: 'maj' },
+  { vers: 'contact', depuis: 'fiche', ecole: '482913', sujet: 'ecole', motif: 'prospectus' },
+  { vers: 'contact', depuis: 'pour-les-ecoles', sujet: 'ecole', motif: 'photos' },
+  { vers: 'contact', depuis: 'outils', sujet: 'outils', motif: 'raconter' },
+  { vers: 'contact', depuis: 'direct', sujet: 'site', motif: 'relais-activation' },
+];
+const ARRIVEES_ANNUAIRE: Arrivee[] = [
   { vers: 'annuaire', depuis: 'contact' },
   { vers: 'manque', depuis: 'ecoles' },
   { vers: 'erreur', depuis: 'fiche', ecole: '482913' },
   { vers: 'retrait', depuis: 'confidentialite' },
 ];
+const ARRIVEES: Arrivee[] = [...ARRIVEES_CONTACT, ...ARRIVEES_ANNUAIRE];
 
 describe('fermé', () => {
-  it('chaque porte reste le lien WhatsApp d’aujourd’hui, ou aucune', () => {
-    for (const a of ARRIVEES) {
+  it('Contact mène toujours à /contact/ ; les signalements annuaire gardent WhatsApp ou disparaissent', () => {
+    for (const a of ARRIVEES_CONTACT) {
+      expect(porte(false, a, WA)).toEqual({ href: adresseDArrivee(a), parFormulaire: true });
+      expect(porte(false, a, null)).toEqual({ href: adresseDArrivee(a), parFormulaire: true });
+    }
+    for (const a of ARRIVEES_ANNUAIRE) {
       expect(porte(false, a, WA)).toEqual({ href: WA, parFormulaire: false });
       expect(porte(false, a, null)).toBeNull();
     }
@@ -42,25 +54,29 @@ describe('fermé', () => {
 });
 
 describe('ouvert', () => {
-  it('chaque porte mène à son formulaire, qui comprend d’où l’on vient', () => {
+  it('chaque porte mène à sa page, qui comprend d’où l’on vient et le motif', () => {
     for (const a of ARRIVEES) {
       const p = porte(true, a, WA);
       expect(p?.parFormulaire).toBe(true);
       const url = new URL(p!.href, 'https://ntanova.com');
       expect(PAGES_DES_FORMULAIRES).toContain(url.pathname);
-      const lue = lireArrivee(url.searchParams);
+      const lue = lireArrivee(url.searchParams, estMotifContact);
       expect(lue.origine).toBe(a.depuis);
       expect(lue.ecole).toBe(a.ecole ?? null);
       expect(lue.sujet).toBe(a.sujet ?? null);
+      expect(lue.motif).toBe(a.motif ?? null);
     }
     expect(adresseDArrivee({ vers: 'erreur', depuis: 'fiche', ecole: '482913' })).toBe(
       '/contribuer/?type=erreur&ecole=482913&depuis=fiche',
     );
+    expect(
+      lienContact({ depuis: 'fiche', ecole: '482913', sujet: 'ecole', motif: 'completer' }),
+    ).toBe('/contact/?sujet=ecole&motif=completer&ecole=482913&depuis=fiche');
   });
   it('une adresse ne porte que des codes : aucun autre paramètre', () => {
     for (const a of ARRIVEES) {
       const noms = [...new URL(adresseDArrivee(a), 'https://x.test').searchParams.keys()];
-      for (const n of noms) expect(['type', 'sujet', 'ecole', 'depuis']).toContain(n);
+      for (const n of noms) expect(['type', 'sujet', 'ecole', 'motif', 'depuis']).toContain(n);
     }
   });
   it('les deux pages entrent dans le plan du site et llms.txt, une fois', () => {

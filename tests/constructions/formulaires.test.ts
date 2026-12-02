@@ -61,11 +61,13 @@ const ecritures = (numero: string) => {
 const lire = (racine: string, chemin: string) => readFileSync(join(racine, chemin), 'utf8');
 
 const LIENS = /href="\/(contact|contribuer)\/[^"]*"/g;
+const LIENS_CONTRIBUER = /href="\/contribuer\/[^"]*"/g;
 const PAGES = [
   'index.html',
   'ecoles/index.html',
   'ecoles/pointe-noire/index.html',
   'ecoles/complexe-scolaire-exemple-482913/index.html',
+  'ecoles/groupe-scolaire-exemple-158427/index.html',
   'pour-les-ecoles/index.html',
   // Lot 5 (25/11) : la présentation des outils en préparation.
   'pour-les-ecoles/outils/index.html',
@@ -90,38 +92,56 @@ describe('le réglage des formulaires', () => {
     ouvert = construire('ouvert', { PUBLIC_FORMULAIRES: 'ouverts', PUBLIC_ESPACE_ECOLE: 'ouvert' });
   });
 
-  it('fermé, par défaut : les pages existent en « noindex » ; aucun lien, aucun plan n’y mène ; WhatsApp partout', () => {
+  it('fermé, par défaut : les pages existent en « noindex » ; aucun lien vers /contribuer/, Contact reste la porte vers NTanova', () => {
     for (const p of ['contact', 'contribuer']) {
       expect(lire(ferme, `${p}/index.html`)).toContain('<meta name="robots" content="noindex"');
     }
     for (const s of sorties(ferme)) {
       if (/^(contact|contribuer)\//.test(s.chemin)) continue;
-      // L'espace école (`noindex`, hors du plan) mène toujours à Contact pour son aide (fondateur, 02/12/2026) ; vérifié plus bas.
-      if (/^mon-ecole\//.test(s.chemin)) continue;
-      expect(s.contenu.match(LIENS) ?? [], s.chemin).toEqual([]);
+      expect(s.contenu.match(LIENS_CONTRIBUER) ?? [], s.chemin).toEqual([]);
+      for (const lien of s.contenu.match(LIENS) ?? []) {
+        const url = new URL(
+          lien.slice(6, -1).replaceAll('&amp;', '&').replaceAll('&#38;', '&'),
+          'https://x.test',
+        );
+        expect(url.pathname, s.chemin).toBe('/contact/');
+        for (const [nom, valeur] of url.searchParams) {
+          expect(['sujet', 'ecole', 'motif', 'depuis'], s.chemin).toContain(nom);
+          expect(valeur, s.chemin).toMatch(/^[a-z-]+$|^\d+$/);
+        }
+      }
     }
     expect(lire(ferme, 'sitemap.xml')).not.toMatch(/\/contact\/|\/contribuer\//);
     expect(lire(ferme, 'llms.txt')).not.toMatch(/\/contact\/|\/contribuer\//);
-    expect(lire(ferme, 'index.html')).toContain('Écrire à NTanova sur WhatsApp');
+    expect(lire(ferme, 'index.html')).toContain('href="/contact/?depuis=pied"');
     expect(lire(ferme, 'confidentialite/index.html')).not.toContain('formulaire du site');
   });
 
-  it('ouvert : chaque arrivée prévue mène à son formulaire, avec son origine', () => {
+  it('ouvert : chaque arrivée prévue mène à sa page, avec son origine et son motif', () => {
     const attendu: Record<string, string[]> = {
       'index.html': ['/contribuer/?type=manque&depuis=accueil'],
       'ecoles/index.html': ['/contribuer/?type=manque&depuis=ecoles'],
       'ecoles/pointe-noire/index.html': ['/contribuer/?type=manque&depuis=villes'],
       'ecoles/complexe-scolaire-exemple-482913/index.html': [
+        '/contact/?sujet=ecole&motif=completer&ecole=482913&depuis=fiche',
         '/contribuer/?type=erreur&ecole=482913&depuis=fiche',
       ],
+      'ecoles/groupe-scolaire-exemple-158427/index.html': [
+        '/contact/?sujet=ecole&motif=maj&ecole=158427&depuis=fiche',
+        '/contribuer/?type=erreur&ecole=158427&depuis=fiche',
+      ],
       'pour-les-ecoles/index.html': [
+        '/contact/?sujet=ecole&motif=confirmer&depuis=pour-les-ecoles',
+        '/contact/?sujet=ecole&motif=frais&depuis=pour-les-ecoles',
+        '/contact/?sujet=ecole&motif=photos&depuis=pour-les-ecoles',
+        '/contact/?sujet=ecole&motif=mot&depuis=pour-les-ecoles',
         '/contribuer/?type=erreur&depuis=pour-les-ecoles',
         '/contribuer/?type=retrait&depuis=pour-les-ecoles',
         '/contribuer/?type=manque&depuis=pour-les-ecoles',
         '/contact/?sujet=ecole&depuis=pour-les-ecoles',
-        '/contact/?sujet=outils&depuis=pour-les-ecoles',
+        '/contact/?sujet=outils&motif=raconter&depuis=pour-les-ecoles',
       ],
-      'pour-les-ecoles/outils/index.html': ['/contact/?sujet=outils&depuis=outils'],
+      'pour-les-ecoles/outils/index.html': ['/contact/?sujet=outils&motif=raconter&depuis=outils'],
       'methode/index.html': ['/contribuer/?type=erreur&depuis=fiabilite'],
       'villes/index.html': ['/contribuer/?type=manque&depuis=villes'],
       'a-propos/index.html': ['/contact/?depuis=direct'],
@@ -154,7 +174,7 @@ describe('le réglage des formulaires', () => {
           'https://x.test',
         );
         for (const [nom, valeur] of url.searchParams) {
-          expect(['type', 'sujet', 'ecole', 'depuis'], s.chemin).toContain(nom);
+          expect(['type', 'sujet', 'ecole', 'motif', 'depuis'], s.chemin).toContain(nom);
           expect(valeur, s.chemin).toMatch(/^[a-z-]+$|^\d+$/);
         }
       }

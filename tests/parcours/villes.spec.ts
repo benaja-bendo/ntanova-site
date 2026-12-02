@@ -121,7 +121,7 @@ test.describe('Toutes les villes', () => {
       'href',
       '/pour-les-ecoles/',
     );
-    await expect(page.locator('a[href^="/contact/"], a[href^="/contribuer/"]')).toHaveCount(0);
+    await expect(page.locator('a[href^="/contribuer/"]')).toHaveCount(0);
   });
 
   test('au clavier : la recherche, puis les villes, avec un focus visible', async ({ page }) => {

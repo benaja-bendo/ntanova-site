@@ -6,8 +6,9 @@ import { REGLAGES } from '../../modele/demandes';
 
 interface Props {
   whatsapp: string | null;
+  courriel?: string | null;
 }
-const { whatsapp } = Astro.props;
+const { whatsapp, courriel = null } = Astro.props;
 
 /** Les gestes utiles de chaque cas ; WhatsApp est toujours proposé quand il existe. */
 const CAS: { cas: string; titre: string; texte: string; gestes: string }[] = [
@@ -94,9 +95,14 @@ const CAS: { cas: string; titre: string; texte: string; gestes: string }[] = [
       Copier mon texte
     </button>
     {whatsapp && (
-      <a class="bouton bouton-secondaire" href={whatsapp}>
+      <a class="bouton bouton-secondaire" href={whatsapp} data-canal="wa">
         <Icone nom="bulle" />
         Écrire sur WhatsApp
+      </a>
+    )}
+    {courriel && (
+      <a class="bouton bouton-secondaire" href={`mailto:${courriel}`} data-canal="mail">
+        Écrire par e-mail
       </a>
     )}
   </div>

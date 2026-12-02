@@ -1,11 +1,12 @@
 /**
- * Les portes vers Contact et l'annuaire (refonte publique, lot 3C). Un seul réglage de construction, `PUBLIC_FORMULAIRES`,
- * fermé par défaut, décide pour tout le site : fermé, chaque porte reste le lien WhatsApp d'aujourd'hui ; ouvert, elle mène au
- * formulaire. L'ouverture est un geste de la recette.
+ * Les portes vers Contact et l'annuaire (refonte publique, lot 3C ; centralisation sur Contact, 02/12/2026).
+ * - Contact (`/contact/`) regroupe toujours les moyens de joindre NTanova (formulaire quand il est ouvert, WhatsApp, e-mail).
+ * - L'annuaire (`/contribuer/`) suit `PUBLIC_FORMULAIRES` : fermé par défaut (WhatsApp), ouvert à la recette.
  *
- * Une adresse ne porte que des codes d'une liste fermée et le numéro public d'une fiche : jamais un nom, un numéro de
- * téléphone, une recherche ou un texte écrit.
+ * Une adresse ne porte que des codes d'une liste fermée, le numéro public d'une fiche ou un code de liaison à 4 chiffres :
+ * jamais un nom, un numéro de téléphone, une adresse e-mail, un diagnostic relais, une recherche ou un texte écrit.
  */
+import type { MotifContact } from './contact-contexte';
 import type { Origine } from './envoi-public';
 import type { Valeur } from './listes';
 
@@ -18,7 +19,9 @@ export interface Arrivee {
   depuis: Origine;
   /** Contact seulement. */
   sujet?: Valeur<'public_request_subject'>;
-  /** Le numéro public de la fiche d'où l'on vient. */
+  /** Contact seulement : le geste d'où l'on vient (liste fermée). */
+  motif?: MotifContact;
+  /** Le numéro public de la fiche d'où l'on vient (annuaire ou Contact). */
   ecole?: string;
 }
 
@@ -26,25 +29,34 @@ export function adresseDArrivee(a: Arrivee): string {
   const p = new URLSearchParams();
   if (a.vers !== 'contact' && a.vers !== 'annuaire') p.set('type', a.vers);
   if (a.vers === 'contact' && a.sujet) p.set('sujet', a.sujet);
-  if (a.vers !== 'contact' && a.ecole) p.set('ecole', a.ecole);
+  if (a.vers === 'contact' && a.motif) p.set('motif', a.motif);
+  if (a.ecole) p.set('ecole', a.ecole);
   p.set('depuis', a.depuis);
   return `${a.vers === 'contact' ? PAGE_CONTACT : PAGE_CONTRIBUER}?${p}`;
 }
+
+/** Raccourci vers `/contact/` avec des codes fermés et, au besoin, le numéro public de la fiche. */
+export const lienContact = (a: Omit<Arrivee, 'vers'>): string =>
+  adresseDArrivee({ vers: 'contact', ...a });
 
 export interface PorteVersNtanova {
   href: string;
   parFormulaire: boolean;
 }
 
-/** La porte selon le réglage. Sans numéro WhatsApp configuré et formulaires fermés : aucune porte, plutôt qu'un lien mort. */
+/**
+ * La porte selon le réglage. Contact mène toujours à `/contact/` (qui regroupe formulaire, WhatsApp et e-mail) ; l'annuaire
+ * suit `PUBLIC_FORMULAIRES` et se replie sur WhatsApp quand il est fermé (ou rien sans numéro configuré).
+ */
 export function porte(
   ouverts: boolean,
   arrivee: Arrivee,
   whatsapp: string | null,
 ): PorteVersNtanova | null {
-  if (ouverts) return { href: adresseDArrivee(arrivee), parFormulaire: true };
+  if (arrivee.vers === 'contact' || ouverts) {
+    return { href: adresseDArrivee(arrivee), parFormulaire: true };
+  }
   return whatsapp ? { href: whatsapp, parFormulaire: false } : null;
 }
 
-/** L'adresse du fichier qui dit qu'une fiche est publiée, et sous quel nom : construit avec le site, pour ces fiches seules. */
-export const cheminFicheConcernee = (numero: string): string => `/contribuer/fiche/${numero}.json`;
+export { cheminFicheConcernee } from './envoi-public';

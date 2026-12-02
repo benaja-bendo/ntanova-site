@@ -127,11 +127,30 @@ test.describe('les premiers pas', () => {
     await expect(sectionDe(page, 'La photo')).toContainText('ne se relit pas une fois rangée');
     await expect.poll(() => codesDuJournal(page)).toContain('test_photo_illisible');
 
-    const lien = page.getByRole('link', { name: 'Écrire à NTanova sur WhatsApp' });
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (texte: string) => {
+            (window as unknown as { __copie?: string }).__copie = texte;
+          },
+        },
+        configurable: true,
+      });
+    });
+    const lien = page.getByRole('link', { name: 'Écrire à NTanova' });
     await expect(lien).toBeVisible();
-    const message = decodeURIComponent((await lien.getAttribute('href')) ?? '');
-    expect(message).toMatch(/photo/);
-    expect(message).toMatch(/testé mon téléphone/);
+    await expect(lien).toHaveAttribute(
+      'href',
+      '/contact/?sujet=site&motif=relais-tests&depuis=direct',
+    );
+    await expect(lien).toHaveAttribute('target', '_blank');
+    await page.getByRole('button', { name: 'Copier le détail du test' }).click();
+    await expect(page.getByText(/Détail copié/)).toBeVisible();
+    const copie = await page.evaluate(
+      () => (window as unknown as { __copie?: string }).__copie ?? '',
+    );
+    expect(copie).toMatch(/photo/);
+    expect(copie).toMatch(/testé mon téléphone/);
   });
 
   test('hors ligne, ce n’est pas une panne : les fiches partiront plus tard', async ({
@@ -170,7 +189,7 @@ test.describe('les premiers pas', () => {
     await expect(sectionDe(page, 'La connexion')).toContainText('NTanova répond.');
 
     // Tout marche : aucun appel à l'aide.
-    await expect(page.getByRole('link', { name: 'Écrire à NTanova sur WhatsApp' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Écrire à NTanova' })).toHaveCount(0);
     await page.getByRole('button', { name: 'J’ai terminé' }).click();
     await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
     // Lot H : « Compte » le dit, les trois tests sur une ligne.

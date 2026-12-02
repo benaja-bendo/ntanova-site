@@ -80,21 +80,36 @@ test.describe('Chrome sur iPhone', () => {
     await expect(page.getByText('Sans position, vous pouvez continuer')).toBeVisible();
   });
 
-  test('« Écrire à NTanova » dit le téléphone et le blocage, sans rien de personnel', async ({
+  test('« Écrire à NTanova » mène à Contact sans diagnostic dans l’URL, et le détail se copie à part', async ({
     page,
   }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (texte: string) => {
+            (window as unknown as { __copie?: string }).__copie = texte;
+          },
+        },
+        configurable: true,
+      });
+    });
     await ouvrirLEtape1(page);
-    const lien = aide(page).getByRole('link', { name: 'Écrire à NTanova sur WhatsApp' });
+    const lien = aide(page).getByRole('link', { name: 'Écrire à NTanova' });
     await expect(lien).toBeVisible();
-    const adresse = new URL((await lien.getAttribute('href')) ?? '');
-    // Le numéro vient de la configuration de la construction, jamais du code : celui de `PUBLIC_WHATSAPP` quand il est
-    // donné (la CI), sinon celui de `pnpm test:parcours`.
-    const numero = (process.env['PUBLIC_WHATSAPP'] || '242000000000').replace(/[\s.+()-]/g, '');
-    expect(adresse.origin + adresse.pathname).toBe(`https://wa.me/${numero}`);
-    const message = adresse.searchParams.get('text') ?? '';
-    expect(message).toMatch(/iPhone/);
-    expect(message).toMatch(/Chrome/);
-    expect(message).toMatch(/position refusée/);
+    await expect(lien).toHaveAttribute(
+      'href',
+      '/contact/?sujet=site&motif=relais-position&depuis=direct',
+    );
+    await expect(lien).toHaveAttribute('target', '_blank');
+    const copier = aide(page).getByRole('button', { name: 'Copier le détail technique' });
+    await copier.click();
+    await expect(aide(page)).toContainText('Détail copié');
+    const copie = await page.evaluate(
+      () => (window as unknown as { __copie?: string }).__copie ?? '',
+    );
+    expect(copie).toMatch(/iPhone/);
+    expect(copie).toMatch(/Chrome/);
+    expect(copie).toMatch(/position refusée/);
   });
 
   test('le relais autorise la position, revient : la mesure se relance toute seule', async ({

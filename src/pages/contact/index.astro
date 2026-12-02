@@ -9,6 +9,7 @@
 // envois refusés ou base injoignable.
 import { PUBLIC_CONTACT_EMAIL, PUBLIC_WHATSAPP } from 'astro:env/client';
 import { pointDesEnvois } from '../../infra/index';
+import { INFO_MOTIF, messageCanalContact, MOTIFS_CONTACT } from '../../modele/contact-contexte';
 import { listes } from '../../modele/listes';
 import { adresseDArrivee } from '../../modele/liens-demandes';
 import { libelleSujet } from '../../modele/messages-recus';
@@ -22,6 +23,9 @@ import PagePublique from '../../ui/PagePublique.astro';
 
 const whatsapp = lienWhatsApp(PUBLIC_WHATSAPP, 'Bonjour NTanova, ');
 const retrait = adresseDArrivee({ vers: 'retrait', depuis: 'contact' });
+const FICHE_MODELE = { numero: '{1}', id: '', nom: '{0}', lieu: '{2}', lien: '{3}' };
+const waFiche = (motif: (typeof MOTIFS_CONTACT)[number] | null) =>
+  messageCanalContact({ fiche: FICHE_MODELE, motif, code: null }, '').replace(' ({2})', '{2}');
 ---
 
 <PagePublique
@@ -48,6 +52,62 @@ const retrait = adresseDArrivee({ vers: 'retrait', depuis: 'contact' });
           écrivez-nous ici, sans compte.
         </p>
       </div>
+      <section
+        class="f-contexte"
+        data-contexte
+        data-wa={waFiche(null)}
+        aria-labelledby="t-contexte-contact"
+        hidden
+      >
+        <p class="f-surtitre" id="t-contexte-contact">
+          Votre démarche
+        </p>
+        <div class="f-fiche" data-fiche-choisie hidden>
+          <span>
+            <b data-fiche-nom></b>
+            <span class="f-aide" data-fiche-lieu></span>
+            <span class="f-aide">
+              Identifiant NTanova&nbsp;: <span data-fiche-num></span>
+            </span>
+          </span>
+          <button
+            class="f-lien f-lien-bouton"
+            type="button"
+            aria-describedby="t-contexte-contact"
+            data-fiche-changer
+          >
+            Retirer
+          </button>
+        </div>
+        {MOTIFS_CONTACT.map((m) => (
+          <div
+            class="f-contexte-motif"
+            data-motif={m}
+            data-titre={INFO_MOTIF[m].titre}
+            data-sujet={INFO_MOTIF[m].sujetParDefaut}
+            data-wa={messageCanalContact({ fiche: null, motif: m, code: null }, '')}
+            data-wa-f={
+              m === 'completer' || m === 'maj' || m === 'prospectus' ? waFiche(m) : undefined
+            }
+            data-wa-c={
+              m === 'liaison'
+                ? messageCanalContact({ fiche: null, motif: 'liaison', code: '{0}' }, '')
+                : undefined
+            }
+            hidden
+          >
+            <p class="f-contexte-titre">
+              <b>{INFO_MOTIF[m].titre}</b>
+              {m === 'liaison' && <span class="f-code-badge" data-code hidden></span>}
+            </p>
+            <p class="f-aide">{INFO_MOTIF[m].aide}</p>
+          </div>
+        ))}
+        <a class="f-lien" href="/ecoles/" data-retour-fiche hidden>
+          <Icone nom="retour" />
+          <span>Retour à la fiche</span>
+        </a>
+      </section>
       {(whatsapp || PUBLIC_CONTACT_EMAIL) && (
         // Sur téléphone, les canaux sont sous tout le formulaire (une colonne jusqu'à 64 rem) : un raccourci y mène.
         <p class="f-raccourci">
@@ -112,9 +172,15 @@ const retrait = adresseDArrivee({ vers: 'retrait', depuis: 'contact' });
     <Fragment slot="ok-titre">Message enregistré</Fragment>
     <p slot="ok-texte">Merci. L’équipe NTanova va le lire.</p>
     <Fragment slot="nouvelle">Écrire un autre message</Fragment>
-    <a slot="ok-liens" class="f-lien" href="/">
-      Retour à l’accueil
-    </a>
+    <Fragment slot="ok-liens">
+      <a class="f-lien" href="/ecoles/" data-retour-fiche hidden>
+        <Icone nom="retour" />
+        <span>Retour à la fiche</span>
+      </a>
+      <a class="f-lien" href="/">
+        Retour à l’accueil
+      </a>
+    </Fragment>
 
     <Fragment slot="cote">
       {(whatsapp || PUBLIC_CONTACT_EMAIL) && (
@@ -124,13 +190,13 @@ const retrait = adresseDArrivee({ vers: 'retrait', depuis: 'contact' });
           </h2>
           <div class="f-gestes">
             {whatsapp && (
-              <a class="bouton bouton-secondaire" href={whatsapp}>
+              <a class="bouton bouton-secondaire" href={whatsapp} data-canal="wa">
                 <Icone nom="bulle" />
                 Écrire sur WhatsApp
               </a>
             )}
             {PUBLIC_CONTACT_EMAIL && (
-              <a class="f-lien" href={`mailto:${PUBLIC_CONTACT_EMAIL}`}>
+              <a class="f-lien" href={`mailto:${PUBLIC_CONTACT_EMAIL}`} data-canal="mail">
                 Écrire par e-mail
               </a>
             )}
@@ -166,13 +232,7 @@ const retrait = adresseDArrivee({ vers: 'retrait', depuis: 'contact' });
 </PagePublique>
 
 <script>
-  import { demarrer } from '../../app/formulaires/formulaire';
+  import { monter } from '../../app/formulaires/formulaire';
   import { obtenirPortDemandes } from '../../infra/index';
-
-  const racine = document.querySelector<HTMLElement>('[data-formulaire]');
-  if (racine && racine.dataset.url !== undefined) {
-    void obtenirPortDemandes(racine.dataset.url, racine.dataset.cle ?? '').then((port) => {
-      if (port) demarrer(racine, port);
-    });
-  }
+  monter(obtenirPortDemandes);
 </script>
