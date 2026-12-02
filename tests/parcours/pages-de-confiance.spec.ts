@@ -354,6 +354,17 @@ test.describe('Confidentialité', () => {
       [/par e-mail|^Vos messages à NTanova/, '12 mois après le dernier échange'],
     ] as const)
       await expect(duree(nom), dit).toContainText(dit);
+    // Lot 0 (ticket 248) : le numéro de l'enseigne ne paraît qu'en repli, sans contact publié avec l'accord de la direction.
+    const fiche = registre.filter({
+      has: page.locator('strong', { hasText: /^La fiche publique/ }),
+    });
+    for (const lieu of [
+      page.locator('#ce-que-nous-gardons > p').first(),
+      fiche.locator('dd').first(),
+    ])
+      await expect(lieu).toContainText(
+        'numéro écrit sur l’enseigne quand la direction n’a pas donné de contact à publier',
+      );
     // Rien n'efface tout seul ces données : la page dit le ménage à la main, et sa conséquence.
     await expect(page.locator('#ce-que-nous-gardons')).toContainText(
       'NTanova efface à la main, deux fois par an, ce qui est arrivé à son terme',
