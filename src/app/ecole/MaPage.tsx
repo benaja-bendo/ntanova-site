@@ -29,6 +29,7 @@ import {
   memeEnvoi,
   peutRepondre,
   peutRetirer,
+  phraseDuRefus,
   phraseRefusProposition,
   type EnvoiHoraires,
   type ReponseEcole,
@@ -54,7 +55,8 @@ type Lecture =
 type Envoi =
   | { etat: 'repos' }
   | { etat: 'en_cours' }
-  | { etat: 'parti'; rejouee: boolean }
+  /** `id` : la proposition partie ; le bandeau la suit tant qu'elle attend la relecture. */
+  | { etat: 'parti'; id: string; rejouee: boolean }
   | { etat: 'erreur'; phrase: string; reessayer: boolean };
 
 export function MaPage({
@@ -176,6 +178,12 @@ function Horaires({
     if (!l) return;
     setLecture(l);
     if (l.etat === 'pret') {
+      // NTanova a avancé (question, décision) ou la proposition est retirée : « partie chez NTanova » n'est plus vrai.
+      setEnvoi((e) =>
+        e.etat === 'parti' && l.propositions.some((p) => p.id === e.id && p.statut !== 'envoyee')
+          ? { etat: 'repos' }
+          : e,
+      );
       if (premiereLecture.current || !garderChoix) setChoix(l.page.horaires);
       premiereLecture.current = false;
     }
@@ -251,7 +259,7 @@ function Horaires({
       const r = await port.proposerHoraires(e);
       if (port.compte() !== moi) return;
       enCours.current = null;
-      setEnvoi({ etat: 'parti', rejouee: r.rejouee });
+      setEnvoi({ etat: 'parti', id: e.id, rejouee: r.rejouee });
       setEssaye(false);
       await lire();
     } catch (x) {
@@ -372,17 +380,21 @@ function Horaires({
             Corrections précédentes
           </h3>
           <ul className="m-0 flex list-none flex-col p-0">
-            {autres.map((p) => (
-              <li key={p.id} className="flex flex-col border-t border-border py-2 text-sm">
-                <span>
-                  {liste(p.depart)} → <b>{liste(p.propose)}</b>
-                </span>
-                <span className="text-muted-foreground">
-                  {libelleStatutProposition[p.statut]} · envoyée le {dateLongue(p.envoyeeLe)}
-                  {p.mienne ? ' par vous' : ''}
-                </span>
-              </li>
-            ))}
+            {autres.map((p) => {
+              const refus = phraseDuRefus(p);
+              return (
+                <li key={p.id} className="flex flex-col border-t border-border py-2 text-sm">
+                  <span>
+                    {liste(p.depart)} → <b>{liste(p.propose)}</b>
+                  </span>
+                  <span className="text-muted-foreground">
+                    {libelleStatutProposition[p.statut]} · envoyée le {dateLongue(p.envoyeeLe)}
+                    {p.mienne ? ' par vous' : ''}
+                  </span>
+                  {refus && <span>NTanova : « {refus} »</span>}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
