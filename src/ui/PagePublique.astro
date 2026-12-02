@@ -669,7 +669,10 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
 
   @media (min-width: 48rem) {
     .entete-cadre {
-      gap: var(--espace-3);
+      /* Avec Nunito Sans, tout tient sur une ligne dès 768 px. Avant les polices (repli plus large, DejaVu sous Linux) ou
+         avec un texte agrandi, « Mon compte » et le pays passent à la ligne plutôt que de faire défiler la page de côté. */
+      flex-wrap: wrap;
+      gap: 0 var(--espace-3);
       min-height: 4.5rem;
     }
     .lien-marque {
@@ -703,7 +706,7 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
   }
   @media (min-width: 64rem) {
     .entete-cadre {
-      gap: 24px;
+      gap: 0 24px;
     }
     .lien-marque {
       gap: 10px;
