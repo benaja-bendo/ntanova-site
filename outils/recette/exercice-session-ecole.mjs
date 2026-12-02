@@ -570,18 +570,34 @@ try {
   await seConnecter(page, 'paul');
   const mpita = carte(page, /Manguiers · Mpita/);
   await mpita.waitFor();
+  const envoyer = page.getByRole('button', { name: 'Envoyer à NTanova' });
+  await envoyer.waitFor();
   await contexte.setOffline(true);
   await revenir(page);
-  await page.getByText(/Pas de réseau : vos accès n’ont pas pu être vérifiés/).waitFor();
+  // Deux messages depuis le lot 2 : les accès (App) et « Ma page » ; chacun doit paraître, puis disparaître.
+  const horsLigne = [
+    page.getByText(/Pas de réseau : vos accès n’ont pas pu être vérifiés/),
+    page.getByText(/Pas de réseau : votre page n’a pas pu être lue/),
+  ];
+  for (const message of horsLigne) await message.waitFor();
   constat(
-    await mpita.getByRole('button', { name: 'Ce que cet accès permet' }).isDisabled(),
-    'Sans réseau : l’écran le dit, aucun geste possible',
+    (await mpita.getByRole('button', { name: 'Ce que cet accès permet' }).isDisabled()) &&
+      (await envoyer.count()) === 0,
+    'Sans réseau : les deux messages paraissent (accès, Ma page), aucun geste possible',
   );
+  const relue = (fonction) =>
+    page.waitForResponse((r) => r.url().includes(`/rest/v1/rpc/${fonction}`) && r.ok(), {
+      timeout: 20000,
+    });
+  const relectures = Promise.all([relue('my_school_memberships'), relue('my_campus_page')]);
   await contexte.setOffline(false);
-  await page.getByText(/Pas de réseau/).waitFor({ state: 'detached' });
+  await relectures;
+  for (const message of horsLigne) await message.waitFor({ state: 'detached' });
+  await envoyer.waitFor();
   constat(
-    await mpita.getByRole('button', { name: 'Ce que cet accès permet' }).isEnabled(),
-    'Le réseau revient : accès relus, gestes rouverts',
+    (await mpita.getByRole('button', { name: 'Ce que cet accès permet' }).isEnabled()) &&
+      (await envoyer.isEnabled()),
+    'Le réseau revient : accès et page relus par la base, les deux messages partis, gestes rouverts',
   );
   await page.getByRole('button', { name: 'Se déconnecter' }).click();
   await page.getByText('L’espace école est fermé sur cet appareil.').waitFor();
