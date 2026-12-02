@@ -79,16 +79,23 @@ test('une personne déjà mandatée se reconnecte par « J’ai déjà un accès
   await continuer(page);
   await expect(page.getByText('Invitation acceptée')).toBeVisible();
 
-  // Plus tard, sur le même téléphone : la session ne vivait qu'en mémoire.
+  // Dans le même onglet, actualiser (F5) garde le compte connecté et ses accès.
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
-  await page.getByRole('button', { name: 'Me connecter' }).click();
-  await expect(
-    page.getByRole('button', { name: 'Continuer avec mon compte Google' }),
-  ).toBeFocused();
-  await continuer(page);
   await expect(page.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
   await expect(page.getByText('Invitation acceptée')).toHaveCount(0);
+
+  // Plus tard, dans un nouvel onglet sur le même téléphone : la session ne se partage pas entre onglets.
+  const nouvelOnglet = await page.context().newPage();
+  await nouvelOnglet.goto('/mon-ecole/');
+  await expect(nouvelOnglet.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
+  await nouvelOnglet.getByRole('button', { name: 'Me connecter' }).click();
+  await expect(
+    nouvelOnglet.getByRole('button', { name: 'Continuer avec mon compte Google' }),
+  ).toBeFocused();
+  await continuer(nouvelOnglet);
+  await expect(nouvelOnglet.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
+  await expect(nouvelOnglet.getByText('Invitation acceptée')).toHaveCount(0);
+  await nouvelOnglet.close();
 
   // L'aide, connecté : Contact dans un nouvel onglet, pour ne pas fermer la session de celui-ci.
   const ecrire = page.getByRole('link', { name: /Écrire à NTanova/ });

@@ -23,6 +23,10 @@ function fabriqueFausse(
     nom: string,
     args?: Record<string, unknown>,
   ) => { data: unknown; error: unknown } | Promise<{ data: unknown; error: unknown }>,
+  options: {
+    sessionInitiale?: { user: { id: string; email: string } } | null;
+    tables?: Record<string, { data: unknown; error: unknown }>;
+  } = {},
 ) {
   const rappelsAuth: ((evenement: string) => void)[] = [];
   const signOut = vi.fn(async () => {
@@ -42,12 +46,32 @@ function fabriqueFausse(
           }),
           signOut,
           dispose,
-          getSession: async () => ({ data: { session: null }, error: null }),
+          getSession: async () => ({
+            data: { session: options.sessionInitiale ?? null },
+            error: null,
+          }),
         },
+        from: (table: string) => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => options.tables?.[table] ?? { data: null, error: null },
+            }),
+          }),
+        }),
         rpc: async (nom: string, args?: Record<string, unknown>) => rpc(nom, args),
       }) as unknown as SupabaseClient,
   );
   return { fabrique, dispose, rappelsAuth, signOut };
+}
+
+function stockageMemoire(initial: Record<string, string> = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    map,
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+  };
 }
 
 beforeEach(() => vi.stubGlobal('navigator', { onLine: true }));
@@ -116,6 +140,42 @@ describe('la session de l’école', () => {
     await expect(port.mesMandats()).rejects.toBeInstanceOf(ErreurSession);
     expect(fin).toHaveBeenCalledTimes(1);
     expect(port.compte()).toBeNull();
+  });
+
+  it('restaure une session présente dans le stockage de l’onglet, et l’efface hors ligne à la déconnexion', async () => {
+    const brut = JSON.stringify({ user: { id: 'compte-1', email: 'rose@exemple.test' } });
+    const stockage = stockageMemoire({ 'ntanova-ecole': brut });
+    const f = fabriqueFausse(() => ({ data: [], error: null }), {
+      sessionInitiale: { user: { id: 'compte-1', email: 'rose@exemple.test' } },
+    });
+    const port = creerEspaceEcole(f.fabrique, stockage);
+    expect(await port.restaurer()).toEqual({ id: 'compte-1', email: 'rose@exemple.test' });
+    expect(port.compte()?.email).toBe('rose@exemple.test');
+
+    // Hors ligne : déconnecter vide aussitôt le stockage sans attendre le réseau.
+    vi.stubGlobal('navigator', { onLine: false });
+    await port.session.deconnecter();
+    expect(port.compte()).toBeNull();
+    expect(stockage.map.has('ntanova-ecole')).toBe(false);
+    expect(f.signOut).not.toHaveBeenCalled();
+  });
+
+  it('lit le profil neutre et les accès réels (relais, admin) dans monCompte()', async () => {
+    const f = fabriqueFausse(
+      (nom) =>
+        nom === 'mon_acces_admin'
+          ? { data: { administrateur: false }, error: null }
+          : { data: [], error: null },
+      {
+        tables: {
+          profiles: { data: { display_name: 'Rose' }, error: null },
+          relais: { data: null, error: null },
+        },
+      },
+    );
+    const port = creerEspaceEcole(f.fabrique, stockageMemoire());
+    await port.session.connecterAvecGoogle('g', 'n');
+    expect(await port.monCompte()).toEqual({ nom: 'Rose', relais: null, admin: false });
   });
 });
 

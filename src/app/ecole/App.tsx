@@ -1,22 +1,14 @@
 /**
- * L'espace école (`/mon-ecole/`, lot 1 SaaS, ticket 254) : l'invitation nominative, la connexion, l'acceptation et la
- * lecture des accès (mandats). Lot 2 (ticket 258) : « Ma page » propose une correction des horaires, relue par NTanova
- * avant de paraître (`MaPage.tsx`) ; rien ne s'écrit ici sur la fiche.
- *
- * La règle du téléphone partagé (`docs` du dépôt `ntanova`, vision SaaS, § 3) :
- * - la session et ce que l'écran montre ne vivent qu'en MÉMOIRE, dans cet onglet ; fermer l'onglet, recharger ou quitter
- *   la page (retour arrière compris) demande une nouvelle connexion ;
- * - le compte connecté est toujours affiché, avec « Se déconnecter » ; se déconnecter ferme aussi l'espace école des
- *   autres onglets de l'appareil, et une autre personne qui se connecte ailleurs ferme celui-ci ;
- * - les accès sont relus EN LIGNE à l'ouverture, au retour sur l'écran et avant chaque geste qui en dépend : un retrait
- *   par NTanova vaut tout de suite, session ouverte comprise ;
+ * L'espace école (`/mon-ecole/`, lot 1 SaaS, ticket 254 ; lot 2, ticket 258 ; retours essai lot 2) :
+ * - la session vit dans le seul onglet (`sessionStorage`, jamais `localStorage` ni IndexedDB) : actualiser (F5) ou
+ *   passer de « Mon compte » à « Mon école » retrouve le même compte, le même site et la rubrique en cours, avec des
+ *   données relues en ligne ; un autre onglet part déconnecté, fermer l'onglet ou le navigateur efface la session ;
+ * - le compte connecté est toujours affiché, avec « Se déconnecter » (qui marche même hors ligne et ferme les autres
+ *   onglets ouverts sur l'espace école) ;
+ * - une invitation pas encore acceptée reste dans `sessionStorage` le temps de la connexion ou d'une actualisation, puis
+ *   en est effacée dès l'acceptation, l'abandon ou la déconnexion ;
+ * - les accès sont relus EN LIGNE à l'ouverture, après F5, au retour sur l'écran et avant chaque geste ;
  * - rien ici ne touche la session ni les fiches de l'espace relais.
- *
- * L'entrée (étape 8, 02/12/2026) : sans invitation, l'écran distingue trois chemins. « J'ai reçu une invitation » explique
- * comment rouvrir le lien reçu ; « J'ai déjà un accès » montre la connexion ; « Demander un accès » mène à Contact. Une
- * invitation reçue ouvre directement son parcours. Toute aide vers NTanova passe par Contact (fondateur, 02/12), un seul lien
- * par état ; connecté ou avec une invitation en attente, elle s'ouvre dans un nouvel onglet : la session et le jeton ne vivent
- * qu'en mémoire, dans celui-ci.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -38,37 +30,46 @@ import { dateLongue } from '../../modele/pointe-noire';
 import { obtenirEspaceEcole } from '../../infra/index';
 import { BoutonGoogle, useEnLigne } from '../commun/BoutonGoogle';
 import { MaPage } from './MaPage';
+import {
+  CANAL_SESSION_ECOLE,
+  ecrireEtatOnglet,
+  ecrireInvitationOnglet,
+  effacerEtatOnglet,
+  effacerInvitationOnglet,
+  lireEtatOnglet,
+  lireInvitationOnglet,
+  type MessageCanalEcole,
+  type RubriqueEcole,
+} from './session-onglet';
 import { Bandeau } from '@/ui/v2/formulaire';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
 import { PUBLIC_ADAPTATEUR } from 'astro:env/client';
 import '@/ui/shadcn/theme.css';
 
-const CANAL = 'ntanova-ecole';
-type MessageCanal = { type: 'fin' } | { type: 'connexion'; compte: string };
-
 // Le jeton est lu au chargement (et à chaque nouveau lien ouvert dans l'onglet), puis retiré de l'adresse : barre
-// d'adresse, historique, partage de l'onglet. Il ne reste qu'en mémoire.
+// d'adresse, historique, partage de l'onglet. Tant qu'il n'est pas accepté, il reste en `sessionStorage` pour survivre à F5.
 function retirerDuFragment(): string | 'invalide' | null {
   const jeton = lireJetonDuFragment(location.hash);
   if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
   return jeton;
 }
+
 /** Pourquoi l'écran de connexion revient : il le dit en une phrase. */
-type Fin = 'deconnexion' | 'expiree' | 'ailleurs' | 'autre_onglet' | 'retour' | null;
+type Fin = 'deconnexion' | 'expiree' | 'ailleurs' | 'autre_onglet' | null;
 const phraseFin: Record<Exclude<Fin, null>, string> = {
   deconnexion: 'L’espace école est fermé sur cet appareil.',
   expiree: 'Votre session a pris fin. Reconnectez-vous pour continuer.',
   ailleurs:
     'Une autre personne s’est connectée à l’espace école sur cet appareil. Reconnectez-vous pour continuer.',
   autre_onglet: 'L’espace école a été fermé dans un autre onglet.',
-  retour: 'Vous avez quitté la page : reconnectez-vous pour continuer.',
 };
 
 type Invitation =
   | { etat: 'aucune' }
   | { etat: 'invalide' }
   | { etat: 'a_accepter'; jeton: string }
+  | { etat: 'a_reprendre'; jeton: string }
   | { etat: 'en_cours'; jeton: string }
   | { etat: 'echec'; jeton: string; reseau: boolean }
   | { etat: 'acceptee'; mandat: MandatAccepte }
@@ -78,6 +79,7 @@ type Verification = { etat: 'ok'; le: Date } | { etat: 'hors_ligne' } | { etat: 
 
 export default function App({ aide }: { aide: string }) {
   const [port, setPort] = useState<PortEspaceEcole | null>(null);
+  const [pret, setPret] = useState(false);
   const [compte, setCompte] = useState<Utilisateur | null>(null);
   const [fin, setFin] = useState<Fin>(null);
   const [dejaUnAcces, setDejaUnAcces] = useState(false);
@@ -88,54 +90,68 @@ export default function App({ aide }: { aide: string }) {
   const [mandats, setMandats] = useState<MandatEcole[] | null>(null);
   const [verification, setVerification] = useState<Verification | null>(null);
   const [avis, setAvis] = useState<string[]>([]);
+  const [siteChoisi, setSiteChoisi] = useState<string | null>(null);
+  const [rubrique, setRubrique] = useState<RubriqueEcole>('tout');
   const mandatsVus = useRef<MandatEcole[] | null>(null);
   const canal = useRef<BroadcastChannel | null>(null);
+  const initialise = useRef(false);
 
-  useEffect(() => {
-    void obtenirEspaceEcole().then(setPort);
-  }, []);
+  const sauvegarderNavigation = useCallback(
+    (c: Utilisateur | null, prochainSite: string | null, prochaineRubrique: RubriqueEcole) => {
+      if (!c) return;
+      ecrireEtatOnglet(c.id, { siteId: prochainSite, rubrique: prochaineRubrique });
+    },
+    [],
+  );
 
-  /** Vide l'écran : plus rien de l'école en mémoire (le jeton d'une invitation pas encore acceptée reste). */
+  /** Vide l'écran : plus rien de l'école en mémoire ni en `sessionStorage` (sauf l'invitation lors de « Changer de compte »). */
   const vider = useCallback(
-    (raison: Fin) => {
-      port?.oublier();
+    (raison: Fin, garderInvitation = false, oublierPort = true) => {
+      if (oublierPort) port?.oublier();
+      effacerEtatOnglet();
+      if (!garderInvitation) effacerInvitationOnglet();
       tentativeInvitation.current += 1;
       setCompte(null);
       setMandats(null);
       mandatsVus.current = null;
       setVerification(null);
       setAvis([]);
+      setSiteChoisi(null);
+      setRubrique('tout');
       setFin(raison);
-      setInvitation((i) =>
-        i.etat === 'acceptee'
-          ? { etat: 'aucune' }
-          : i.etat === 'en_cours'
-            ? { etat: 'a_accepter', jeton: i.jeton }
-            : i,
-      );
+      setInvitation((i) => {
+        if (!garderInvitation) return { etat: 'aucune' };
+        const jeton =
+          i.etat === 'a_accepter' ||
+          i.etat === 'a_reprendre' ||
+          i.etat === 'en_cours' ||
+          i.etat === 'echec' ||
+          i.etat === 'refusee'
+            ? i.jeton
+            : lireInvitationOnglet();
+        return jeton ? { etat: 'a_accepter', jeton } : { etat: 'aucune' };
+      });
     },
     [port],
   );
 
   // Relit les accès en ligne. Ce qui a changé depuis la dernière lecture se dit (un accès retiré, suspendu, rétabli).
-  // Une lecture demandée pendant une autre est rejouée après elle ; une réponse arrivée après une déconnexion ou un
-  // changement de compte est jetée : elle ne doit jamais montrer les accès d'une autre personne.
   const lecture = useRef<{ compte: Utilisateur; encore: boolean } | null>(null);
-  const relire = useCallback(async (): Promise<void> => {
-    const moi = port?.compte();
-    if (!port || !moi) return;
+  const relireAvecPort = useCallback(async (p: PortEspaceEcole): Promise<void> => {
+    const moi = p.compte();
+    if (!moi) return;
     if (lecture.current?.compte === moi) {
       lecture.current.encore = true;
       return;
     }
     const enCours = { compte: moi, encore: false };
     lecture.current = enCours;
-    const toujoursLa = () => port.compte() === moi;
+    const toujoursLa = () => p.compte() === moi;
     try {
       do {
         enCours.encore = false;
         try {
-          const lus = await port.mesMandats();
+          const lus = await p.mesMandats();
           if (!toujoursLa()) return;
           const avant = mandatsVus.current;
           if (avant) {
@@ -153,7 +169,6 @@ export default function App({ aide }: { aide: string }) {
           setMandats(lus);
           setVerification({ etat: 'ok', le: new Date() });
         } catch (e) {
-          // La session perdue a déjà vidé l'écran (surFinDeSession) ; sans réseau, l'écran le dit et ne permet rien.
           if (!toujoursLa()) return;
           setVerification(
             e instanceof ErreurReseau || !navigator.onLine
@@ -165,18 +180,24 @@ export default function App({ aide }: { aide: string }) {
     } finally {
       if (lecture.current === enCours) lecture.current = null;
     }
-  }, [port]);
+  }, []);
 
-  const accepter = useCallback(
-    async (jeton: string) => {
-      const moi = port?.compte();
-      if (!port || !moi) return;
+  const relire = useCallback(async (): Promise<void> => {
+    if (!port) return;
+    await relireAvecPort(port);
+  }, [port, relireAvecPort]);
+
+  const accepterAvecPort = useCallback(
+    async (p: PortEspaceEcole, jeton: string) => {
+      const moi = p.compte();
+      if (!moi) return;
       const tentative = ++tentativeInvitation.current;
-      const toujoursLa = () => port.compte() === moi && tentativeInvitation.current === tentative;
+      const toujoursLa = () => p.compte() === moi && tentativeInvitation.current === tentative;
       setInvitation({ etat: 'en_cours', jeton });
       try {
-        const mandat = await port.accepterInvitation(jeton);
+        const mandat = await p.accepterInvitation(jeton);
         if (!toujoursLa()) return;
+        effacerInvitationOnglet();
         setInvitation({ etat: 'acceptee', mandat });
       } catch (e) {
         if (!toujoursLa()) return;
@@ -189,10 +210,61 @@ export default function App({ aide }: { aide: string }) {
             reseau: e instanceof ErreurReseau || !navigator.onLine,
           });
       }
-      await relire();
+      await relireAvecPort(p);
     },
-    [port, relire],
+    [relireAvecPort],
   );
+
+  const accepter = useCallback(
+    async (jeton: string) => {
+      if (!port) return;
+      await accepterAvecPort(port, jeton);
+    },
+    [port, accepterAvecPort],
+  );
+
+  // Initialisation : charge le port, restaure la session éventuelle de cet onglet, et reprend l'invitation en cours.
+  useEffect(() => {
+    let actif = true;
+    void (async () => {
+      const p = await obtenirEspaceEcole();
+      if (!actif) return;
+      const restaure = await p.restaurer();
+      if (!actif) return;
+      setPort(p);
+      initialise.current = true;
+      const duFragment = retirerDuFragment();
+      const dejaEnAttente = lireInvitationOnglet();
+      if (duFragment && duFragment !== 'invalide') ecrireInvitationOnglet(duFragment);
+
+      if (restaure) {
+        const etat = lireEtatOnglet(restaure.id);
+        setCompte(restaure);
+        setSiteChoisi(etat.siteId);
+        setRubrique(etat.rubrique);
+        setPret(true);
+        if (duFragment === 'invalide') {
+          setInvitation({ etat: 'invalide' });
+          void relireAvecPort(p);
+        } else if (duFragment) {
+          void accepterAvecPort(p, duFragment);
+        } else if (dejaEnAttente) {
+          setInvitation({ etat: 'a_reprendre', jeton: dejaEnAttente });
+          void relireAvecPort(p);
+        } else {
+          void relireAvecPort(p);
+        }
+      } else {
+        setPret(true);
+        if (duFragment === 'invalide') setInvitation({ etat: 'invalide' });
+        else if (duFragment) setInvitation({ etat: 'a_accepter', jeton: duFragment });
+        else if (dejaEnAttente) setInvitation({ etat: 'a_accepter', jeton: dejaEnAttente });
+      }
+    })();
+    return () => {
+      actif = false;
+    };
+  }, [accepterAvecPort, relireAvecPort]);
 
   // Après la connexion : l'invitation en attente s'accepte, puis les accès se lisent.
   const surConnexion = useCallback(() => {
@@ -200,9 +272,15 @@ export default function App({ aide }: { aide: string }) {
     const c = port.compte();
     setCompte(c);
     setFin(null);
-    if (c) canal.current?.postMessage({ type: 'connexion', compte: c.id } satisfies MessageCanal);
+    if (c) {
+      const etat = lireEtatOnglet(c.id);
+      setSiteChoisi(etat.siteId);
+      setRubrique(etat.rubrique);
+      canal.current?.postMessage({ type: 'connexion', compte: c.id } satisfies MessageCanalEcole);
+    }
     if (
       invitation.etat === 'a_accepter' ||
+      invitation.etat === 'a_reprendre' ||
       invitation.etat === 'refusee' ||
       invitation.etat === 'echec'
     )
@@ -210,27 +288,35 @@ export default function App({ aide }: { aide: string }) {
     else void relire();
   }, [port, invitation, accepter, relire]);
 
-  const deconnecter = useCallback(async () => {
-    if (!port) return;
-    const fermeture = port.session.deconnecter();
-    canal.current?.postMessage({ type: 'fin' } satisfies MessageCanal);
-    vider('deconnexion');
-    await fermeture;
-  }, [port, vider]);
+  const deconnecter = useCallback(
+    async (garderInvitation = false) => {
+      if (!port) return;
+      const fermeture = port.session.deconnecter();
+      canal.current?.postMessage({ type: 'fin' } satisfies MessageCanalEcole);
+      vider('deconnexion', garderInvitation, false);
+      await fermeture;
+    },
+    [port, vider],
+  );
+
+  const abandonnerInvitation = useCallback(() => {
+    effacerInvitationOnglet();
+    setInvitation({ etat: 'aucune' });
+  }, []);
 
   // La fin de session sans geste (jeton expiré, session close par Supabase Auth).
-  useEffect(() => port?.surFinDeSession(() => vider('expiree')), [port, vider]);
+  useEffect(() => port?.surFinDeSession(() => vider('expiree', true)), [port, vider]);
 
   // Les autres onglets de l'appareil : une déconnexion les ferme, une autre personne qui se connecte aussi.
   useEffect(() => {
     if (!port || typeof BroadcastChannel === 'undefined') return;
-    const c = new BroadcastChannel(CANAL);
+    const c = new BroadcastChannel(CANAL_SESSION_ECOLE);
     canal.current = c;
-    c.onmessage = (ev: MessageEvent<MessageCanal>) => {
+    c.onmessage = (ev: MessageEvent<MessageCanalEcole>) => {
       const moi = port.compte();
       if (!moi) return;
-      if (ev.data.type === 'fin') vider('autre_onglet');
-      else if (ev.data.type === 'connexion' && ev.data.compte !== moi.id) vider('ailleurs');
+      if (ev.data.type === 'fin') vider('autre_onglet', false);
+      else if (ev.data.type === 'connexion' && ev.data.compte !== moi.id) vider('ailleurs', false);
     };
     return () => {
       c.close();
@@ -241,41 +327,38 @@ export default function App({ aide }: { aide: string }) {
   // Un lien d'invitation ouvert alors que la page est déjà là (seul le fragment change : pas de rechargement).
   useEffect(() => {
     const nouveauLien = () => {
+      if (!initialise.current) return;
       const j = retirerDuFragment();
       if (j === null) return;
       tentativeInvitation.current += 1;
       if (j === 'invalide') return setInvitation({ etat: 'invalide' });
+      ecrireInvitationOnglet(j);
       if (port?.compte()) void accepter(j);
       else setInvitation({ etat: 'a_accepter', jeton: j });
     };
-    nouveauLien();
     addEventListener('hashchange', nouveauLien);
     return () => removeEventListener('hashchange', nouveauLien);
   }, [port, accepter]);
 
-  // Au retour sur l'écran (onglet revenu, réseau revenu) : relire les accès. Quitter la page oublie la session, pour
-  // qu'un retour arrière ou un onglet restauré ne montre rien sans nouvelle connexion.
+  // Au retour sur l'écran (onglet revenu, bfcache, réseau revenu) : relire les accès en ligne.
   useEffect(() => {
     if (!port) return;
     const visible = () => document.visibilityState === 'visible' && void relire();
-    const enLigne = () => void relire();
-    const quitter = () => port.oublier();
+    const enLigneRetour = () => void relire();
     const revenir = (ev: PageTransitionEvent) => {
-      if (ev.persisted && !port.compte()) vider('retour');
+      if (ev.persisted && port.compte()) void relire();
     };
     document.addEventListener('visibilitychange', visible);
-    addEventListener('online', enLigne);
-    addEventListener('pagehide', quitter);
+    addEventListener('online', enLigneRetour);
     addEventListener('pageshow', revenir);
     return () => {
       document.removeEventListener('visibilitychange', visible);
-      removeEventListener('online', enLigne);
-      removeEventListener('pagehide', quitter);
+      removeEventListener('online', enLigneRetour);
       removeEventListener('pageshow', revenir);
     };
-  }, [port, relire, vider]);
+  }, [port, relire]);
 
-  if (!port) {
+  if (!port || !pret) {
     return (
       <Cadre>
         <p className="text-muted-foreground" role="status">
@@ -286,7 +369,10 @@ export default function App({ aide }: { aide: string }) {
   }
 
   const jetonEnAttente =
-    invitation.etat === 'a_accepter' || invitation.etat === 'refusee' || invitation.etat === 'echec'
+    invitation.etat === 'a_accepter' ||
+    invitation.etat === 'a_reprendre' ||
+    invitation.etat === 'refusee' ||
+    invitation.etat === 'echec'
       ? invitation.jeton
       : null;
 
@@ -307,8 +393,8 @@ export default function App({ aide }: { aide: string }) {
           }
         />
         <p className="text-center text-[13px] text-muted-foreground">
-          Sur un téléphone partagé : la connexion ne reste que dans cet onglet. Pensez à vous
-          déconnecter en partant.
+          Sur un téléphone partagé : la connexion ne reste que dans cet onglet. Fermez l’onglet ou
+          déconnectez-vous en partant.
         </p>
       </>
     );
@@ -343,7 +429,12 @@ export default function App({ aide }: { aide: string }) {
           </Bandeau>
         )}
         {jetonEnAttente ? (
-          connexion
+          <>
+            {connexion}
+            <button type="button" className={cn(v2.lien, 'w-fit')} onClick={abandonnerInvitation}>
+              Abandonner cette invitation
+            </button>
+          </>
         ) : (
           <div className="flex flex-col gap-3">
             <Chemin titre="J’ai reçu une invitation">
@@ -364,7 +455,6 @@ export default function App({ aide }: { aide: string }) {
                   className={cn(v2.boutonSecondairePetit, 'w-fit')}
                   onClick={() => {
                     setDejaUnAcces(true);
-                    // Le bouton disparaît : le focus va au bouton de connexion qui le remplace.
                     requestAnimationFrame(() =>
                       zoneConnexion.current?.querySelector<HTMLElement>('button')?.focus(),
                     );
@@ -385,7 +475,6 @@ export default function App({ aide }: { aide: string }) {
             </Chemin>
           </div>
         )}
-        {/* Le jeton ne vit qu'en mémoire (retiré de l'adresse, page en `no-store`) : l'aide s'ouvre à côté, l'invitation reste. */}
         {jetonEnAttente && <ContacterNTanova lien={aide} />}
       </Cadre>
     );
@@ -394,9 +483,17 @@ export default function App({ aide }: { aide: string }) {
   // Un seul lien d'aide par état : celui de l'erreur d'invitation, sinon celui de l'absence d'accès, sinon le bas de page.
   const aideDeLInvitation = invitation.etat === 'refusee' || invitation.etat === 'invalide';
   const aucunAcces = mandats !== null && mandats.length === 0;
+  const aUnMandatActif = Boolean(mandats?.some((m) => m.statut === 'actif'));
+  const montrerAcces = !aUnMandatActif || rubrique !== 'horaires';
+  const montrerMaPage = aUnMandatActif && rubrique !== 'acces';
+
+  const changerRubrique = (prochaine: RubriqueEcole) => {
+    setRubrique(prochaine);
+    sauvegarderNavigation(compte, siteChoisi, prochaine);
+  };
 
   return (
-    <Cadre compte={compte} deconnecter={() => void deconnecter()}>
+    <Cadre compte={compte} deconnecter={() => void deconnecter(false)}>
       <h1>Vos accès</h1>
       <Reseau verification={verification} relire={() => void relire()} />
       {avis.map((a, i) => (
@@ -409,8 +506,41 @@ export default function App({ aide }: { aide: string }) {
         compte={compte}
         aide={aide}
         reessayer={(j) => void accepter(j)}
-        changerDeCompte={deconnecter}
+        changerDeCompte={() => deconnecter(true)}
+        abandonner={abandonnerInvitation}
       />
+      {aUnMandatActif && (
+        <nav
+          aria-label="Rubriques de mon école"
+          className="flex flex-wrap gap-2"
+          data-rubrique-active={rubrique}
+        >
+          {(
+            [
+              ['tout', 'Vue complète'],
+              ['horaires', 'Ma page · Horaires'],
+              ['acces', 'Mes accès'],
+            ] as const
+          ).map(([cle, libelle]) => (
+            <button
+              key={cle}
+              type="button"
+              aria-pressed={rubrique === cle}
+              className={
+                rubrique === cle
+                  ? cn(
+                      v2.boutonSecondairePetit,
+                      'border-primary bg-primary text-primary-foreground',
+                    )
+                  : v2.boutonSecondairePetit
+              }
+              onClick={() => changerRubrique(cle)}
+            >
+              {libelle}
+            </button>
+          ))}
+        </nav>
+      )}
       {mandats === null ? (
         verification === null && (
           <p className="text-muted-foreground" role="status">
@@ -426,29 +556,35 @@ export default function App({ aide }: { aide: string }) {
           {!aideDeLInvitation && <ContacterNTanova lien={aide} texte="Demander un accès" />}
         </div>
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-3 p-0">
-          {mandats.map((m) => (
-            <li key={m.id}>
-              <CarteMandat
-                mandat={m}
-                bloque={!enLigne || verification?.etat !== 'ok'}
-                lire={async () => {
-                  // Avant un geste qui dépend de l'accès : la base relit le droit, puis la liste se relit.
-                  const p = m.siteId ? await port.permissions(m.siteId) : null;
-                  void relire();
-                  return p;
-                }}
-              />
-            </li>
-          ))}
-        </ul>
+        montrerAcces && (
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+            {mandats.map((m) => (
+              <li key={m.id}>
+                <CarteMandat
+                  mandat={m}
+                  bloque={!enLigne || verification?.etat !== 'ok'}
+                  lire={async () => {
+                    const p = m.siteId ? await port.permissions(m.siteId) : null;
+                    void relire();
+                    return p;
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        )
       )}
-      {mandats?.some((m) => m.statut === 'actif') && (
+      {montrerMaPage && (
         <MaPage
           port={port}
-          cle={mandats.map((m) => `${m.id}:${m.statut}`).join()}
+          cle={mandats!.map((m) => `${m.id}:${m.statut}`).join()}
           bloque={!enLigne || verification?.etat !== 'ok'}
           relireAcces={relire}
+          siteInitial={siteChoisi}
+          surChoixSite={(id) => {
+            setSiteChoisi(id);
+            sauvegarderNavigation(compte, id, rubrique);
+          }}
         />
       )}
       {!aideDeLInvitation && !aucunAcces && <ContacterNTanova lien={aide} />}
@@ -488,16 +624,21 @@ function Cadre({
           <img src="/favicon.svg" alt="" width={36} height={28} />
           <span>NTanova</span>
         </a>
-        {compte && (
-          <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-            <span className="min-w-0 text-sm [overflow-wrap:anywhere]" data-compte>
-              Compte : <b>{compte.email ?? 'sans adresse'}</b>
-            </span>
-            <button type="button" className={v2.boutonSecondairePetit} onClick={deconnecter}>
-              Se déconnecter
-            </button>
-          </div>
-        )}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+          <a href="/mon-compte/" className={cn(v2.lien, 'text-sm')}>
+            Mon compte
+          </a>
+          {compte && (
+            <>
+              <span className="min-w-0 text-sm [overflow-wrap:anywhere]" data-compte>
+                Compte : <b>{compte.email ?? 'sans adresse'}</b>
+              </span>
+              <button type="button" className={v2.boutonSecondairePetit} onClick={deconnecter}>
+                Se déconnecter
+              </button>
+            </>
+          )}
+        </div>
       </header>
       <main className="mx-auto flex max-w-[36rem] flex-col gap-4 px-4 py-8 [&_h1]:m-0 [&_h1]:font-serif [&_h1]:text-[28px] [&_h1]:leading-tight [&_p]:m-0">
         {children}
@@ -521,7 +662,7 @@ function Reseau({
       <p>
         {!enLigne || verification?.etat === 'hors_ligne'
           ? 'Pas de réseau : vos accès n’ont pas pu être vérifiés. Rien n’est possible tant qu’ils ne le sont pas.'
-          : 'La vérification de vos accès a échoué. Rien n’est possible tant qu’ils ne sont pas vérifiés.'}
+          : 'La vérification de vos accès a échoué. Rien n’est possible tant qu’ils ne le sont pas.'}
       </p>
       <button type="button" className={v2.lien} onClick={relire} disabled={!enLigne}>
         Vérifier à nouveau
@@ -546,14 +687,40 @@ function ResultatInvitation({
   aide,
   reessayer,
   changerDeCompte,
+  abandonner,
 }: {
   invitation: Invitation;
   compte: Utilisateur;
   aide: string;
   reessayer: (jeton: string) => void;
   changerDeCompte: () => Promise<void>;
+  abandonner: () => void;
 }) {
   switch (invitation.etat) {
+    case 'a_reprendre':
+      return (
+        <div className={cn(v2.bandeAttention, 'flex-col gap-2')} role="status">
+          <p>
+            Une invitation d’école attend encore d’être acceptée dans cet onglet. Vous êtes connecté
+            avec <b className="[overflow-wrap:anywhere]">{compte.email ?? 'sans adresse'}</b>.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              className={v2.boutonSecondairePetit}
+              onClick={() => reessayer(invitation.jeton)}
+            >
+              Reprendre et accepter l’invitation
+            </button>
+            <button type="button" className={v2.lien} onClick={() => void changerDeCompte()}>
+              Changer de compte
+            </button>
+            <button type="button" className={v2.lien} onClick={abandonner}>
+              Abandonner
+            </button>
+          </div>
+        </div>
+      );
     case 'en_cours':
       return (
         <p className="text-muted-foreground" role="status">
@@ -574,9 +741,14 @@ function ResultatInvitation({
               ? 'Pas de réseau : l’invitation n’est pas encore acceptée.'
               : 'Le serveur n’a pas répondu : l’invitation n’est pas encore acceptée.'}
           </p>
-          <button type="button" className={v2.lien} onClick={() => reessayer(invitation.jeton)}>
-            Réessayer
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className={v2.lien} onClick={() => reessayer(invitation.jeton)}>
+              Réessayer
+            </button>
+            <button type="button" className={v2.lien} onClick={abandonner}>
+              Abandonner
+            </button>
+          </div>
         </div>
       );
     case 'refusee':
@@ -593,7 +765,12 @@ function ResultatInvitation({
               </button>
             </p>
           )}
-          <ContacterNTanova lien={aide} texte="Demander un nouveau lien à NTanova" />
+          <div className="flex flex-wrap gap-3">
+            <ContacterNTanova lien={aide} texte="Demander un nouveau lien à NTanova" />
+            <button type="button" className={v2.lien} onClick={abandonner}>
+              Effacer cet avis
+            </button>
+          </div>
         </div>
       );
     case 'invalide':
@@ -687,7 +864,6 @@ function CarteMandat({
 
 /**
  * Joindre NTanova : la page Contact (fondateur, 02/12/2026), qui propose le formulaire et les canaux configurés, dont WhatsApp.
- * Par défaut un nouvel onglet : quitter cette page fermerait la session ou perdrait l'invitation, qui ne vivent qu'en mémoire.
  */
 function ContacterNTanova({
   lien,

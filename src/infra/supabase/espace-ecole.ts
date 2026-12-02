@@ -1,16 +1,22 @@
 /**
- * L'espace école sur Supabase (lot 1 SaaS, ticket 254) : un client À PART, dont la session ne vit qu'en mémoire.
+ * Le compte et l'espace école sur Supabase : un client À PART, dont la session vit dans le seul onglet (`sessionStorage`).
  *
- * - Pas d'IndexedDB ni de `localStorage` : fermer l'onglet, recharger ou partir de la page perd la session ; la personne
- *   suivante sur un téléphone partagé se reconnecte. La session et les fiches de l'espace relais (`ntanova-session`,
- *   `ntanova-relais`) ne sont jamais lues ni touchées ici.
+ * - Pas d'IndexedDB ni de stockage persistant du navigateur : actualiser (F5) ou passer de « Mon compte » à « Mon école » garde la session
+ *   dans cet onglet, mais un autre onglet part déconnecté et fermer l'onglet ou le navigateur efface la session. La
+ *   session et les fiches de l'espace relais (`ntanova-session`, `ntanova-relais`) ne sont jamais lues ni touchées ici.
  * - Un nom de stockage distinct (`ntanova-ecole`) : ni verrou ni canal partagé avec le client du relais et de
  *   l'administration.
- * - Se déconnecter oublie la session même sans réseau : `signOut` garde la session quand le serveur ne répond pas.
+ * - Se déconnecter oublie immédiatement la session (mémoire et `sessionStorage`) même sans réseau : `signOut` garde la
+ *   session quand le serveur ne répond pas.
  * - Le jeton d'invitation part dans le CORPS d'un POST (`rpc`), jamais dans une adresse ; il n'est ni écrit dans une
  *   erreur, ni journalisé.
  */
-import { createClient, isAuthRetryableFetchError, type SupabaseClient } from '@supabase/supabase-js';
+import {
+  createClient,
+  isAuthRetryableFetchError,
+  type SupabaseClient,
+  type SupportedStorage,
+} from '@supabase/supabase-js';
 import { PUBLIC_SUPABASE_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from 'astro:env/client';
 import {
   ErreurInvitation,
@@ -20,7 +26,9 @@ import {
   type MandatEcole,
   type Permissions,
   type PortEspaceEcole,
+  type ResumeCompte,
   type RoleEcole,
+  type StatutRelaisCompte,
 } from '../../modele/espace-ecole';
 import { ErreurSession, type EtatSession, type PortSession, type Utilisateur } from '../../modele/ports';
 import {
@@ -38,35 +46,100 @@ import { lireDialogue } from './relecture-vitrine';
 const CLE = 'ntanova-ecole';
 const DELAI = 15_000;
 
-/** Le stockage interne du client est propre à son instance. Supabase n'ouvre alors aucun canal partagé. */
-function clientEnMemoire(): SupabaseClient {
+/** Stockage propre à l'onglet (`sessionStorage`), avec repli mémoire si le navigateur le bloque. */
+export function creerStockageOnglet(): SupportedStorage {
+  const memoire = new Map<string, string>();
+  const natif = (): Storage | null => {
+    try {
+      return typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+    } catch {
+      return null;
+    }
+  };
+  return {
+    getItem(cle) {
+      try {
+        const s = natif();
+        if (s) return s.getItem(cle);
+      } catch {
+        // Repli mémoire ci-dessous.
+      }
+      return memoire.get(cle) ?? null;
+    },
+    setItem(cle, valeur) {
+      try {
+        const s = natif();
+        if (s) {
+          s.setItem(cle, valeur);
+          return;
+        }
+      } catch {
+        // Repli mémoire ci-dessous.
+      }
+      memoire.set(cle, valeur);
+    },
+    removeItem(cle) {
+      memoire.delete(cle);
+      try {
+        natif()?.removeItem(cle);
+      } catch {
+        // Rien.
+      }
+    },
+  };
+}
+
+function lireUtilisateurStocke(brut: string | null): Utilisateur | null {
+  if (!brut) return null;
+  try {
+    const d = JSON.parse(brut) as { user?: { id?: unknown; email?: unknown } } | null;
+    return typeof d?.user?.id === 'string' && d.user.id
+      ? { id: d.user.id, email: typeof d.user.email === 'string' ? d.user.email : null }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Client isolé de l'onglet : `sessionStorage` seul, jamais de stockage persistant ni IndexedDB. */
+function clientDOnglet(stockage: SupportedStorage): SupabaseClient {
   if (!PUBLIC_SUPABASE_URL || !PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
     throw new Error('PUBLIC_SUPABASE_URL et PUBLIC_SUPABASE_PUBLISHABLE_KEY manquent (voir .env.example).');
   }
   return createClient(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
     auth: {
       storageKey: CLE,
-      persistSession: false,
+      storage: stockage,
+      persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: false,
     },
   });
 }
 
-/** `fabrique` : le client à créer (les tests unitaires en passent un faux). */
-export function creerEspaceEcole(fabrique: () => SupabaseClient = clientEnMemoire): PortEspaceEcole {
+/** `fabrique` et `stockage` : injectables par les tests unitaires. */
+export function creerEspaceEcole(
+  fabrique?: (stockage: SupportedStorage) => SupabaseClient,
+  stockage: SupportedStorage = creerStockageOnglet(),
+): PortEspaceEcole {
+  const creerClient = fabrique ?? clientDOnglet;
   let client: SupabaseClient | null = null;
   let compte: Utilisateur | null = null;
+  let enDeconnexion = false;
   const rappels = new Set<() => void>();
 
-  const detacher = () => {
+  const effacerStockage = () => {
+    stockage.removeItem(CLE);
+  };
+  const detacher = (garderStockage = false) => {
     const ancien = client;
     client = null;
     compte = null;
+    if (!garderStockage && !enDeconnexion) effacerStockage();
     return ancien;
   };
   const oublier = () => {
-    void detacher()?.auth.dispose();
+    void detacher(false)?.auth.dispose();
   };
   const signalerLaFin = () => {
     oublier();
@@ -74,7 +147,7 @@ export function creerEspaceEcole(fabrique: () => SupabaseClient = clientEnMemoir
   };
 
   const nouveauClient = (): SupabaseClient => {
-    const c = fabrique();
+    const c = creerClient(stockage);
     client = c;
     c.auth.onAuthStateChange((evenement) => {
       if (evenement === 'SIGNED_OUT' && client === c && compte) signalerLaFin();
@@ -119,14 +192,19 @@ export function creerEspaceEcole(fabrique: () => SupabaseClient = clientEnMemoir
       return compte;
     },
     async deconnecter() {
-      const c = detacher();
+      const enLigne = navigator.onLine;
+      // En ligne, on laisse `signOut` lire le jeton pour révoquer la session chez Auth ; hors ligne, le stockage est vidé tout de suite.
+      const c = detacher(enLigne);
+      if (c && enLigne) enDeconnexion = true;
       try {
-        // Ferme la session chez Supabase Auth quand le réseau le permet ; sans réponse, on oublie quand même.
-        if (c && navigator.onLine) await avecDelai(c.auth.signOut({ scope: 'local' }), 5_000);
+        if (c && enLigne) await avecDelai(c.auth.signOut({ scope: 'local' }), 5_000);
       } catch {
         // Rien : la session est oubliée ci-dessous.
       } finally {
+        enDeconnexion = false;
+        effacerStockage();
         await c?.auth.dispose();
+        effacerStockage();
       }
     },
     async etat(): Promise<EtatSession> {
@@ -144,11 +222,70 @@ export function creerEspaceEcole(fabrique: () => SupabaseClient = clientEnMemoir
   return {
     session,
     compte: () => compte,
+    async restaurer(): Promise<Utilisateur | null> {
+      if (compte && client) return compte;
+      const brut = await stockage.getItem(CLE);
+      const stocke = lireUtilisateurStocke(brut);
+      if (!stocke) {
+        if (brut) effacerStockage();
+        return null;
+      }
+      const c = nouveauClient();
+      if (!navigator.onLine) {
+        compte = stocke;
+        return compte;
+      }
+      try {
+        const { data, error } = await avecDelai(c.auth.getSession(), DELAI);
+        if (c !== client) return compte;
+        if (data.session?.user) {
+          compte = { id: data.session.user.id, email: data.session.user.email ?? null };
+          return compte;
+        }
+        if (error && isAuthRetryableFetchError(error)) {
+          compte = stocke;
+          return compte;
+        }
+      } catch {
+        if (c !== client) return compte;
+        if (!navigator.onLine) {
+          compte = stocke;
+          return compte;
+        }
+      }
+      oublier();
+      return null;
+    },
     surFinDeSession(rappel) {
       rappels.add(rappel);
       return () => void rappels.delete(rappel);
     },
     oublier,
+
+    async monCompte(): Promise<ResumeCompte> {
+      const c = sb();
+      const moi = compte!;
+      const [profil, relais, admin] = await avecDelai(
+        Promise.all([
+          c.from('profiles').select('display_name').eq('id', moi.id).maybeSingle(),
+          c.from('relais').select('statut').eq('id', moi.id).maybeSingle(),
+          c.rpc('mon_acces_admin'),
+        ]),
+        DELAI,
+      );
+      verifier(profil.error, c);
+      verifier(relais.error, c);
+      verifier(admin.error, c);
+      const statut = (relais.data as { statut?: string } | null)?.statut;
+      const relaisValide: StatutRelaisCompte | null =
+        statut === 'actif' || statut === 'en_attente' || statut === 'suspendu' ? statut : null;
+      const a = admin.data as { administrateur?: boolean } | null;
+      return {
+        nom: typeof profil.data?.display_name === 'string' ? profil.data.display_name : '',
+        relais: relaisValide,
+        admin: a?.administrateur === true,
+      };
+    },
 
     async accepterInvitation(jeton): Promise<MandatAccepte> {
       const c = sb();

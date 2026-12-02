@@ -158,20 +158,38 @@ export function changementsDesMandats(
   };
 }
 
+/** Un statut relais lu sur le compte connecté (`public.relais.statut`), ou `null` pour un profil neutre. */
+export type StatutRelaisCompte = 'en_attente' | 'actif' | 'suspendu';
+
+/** Ce que l'écran « Mon compte » lit du serveur pour la personne connectée. */
+export interface ResumeCompte {
+  /** Nom d'affichage (`public.profiles.display_name`) ; jamais un droit. */
+  nom: string;
+  /** Statut relais si le compte a une ligne dans `public.relais`, sinon `null`. */
+  relais: StatutRelaisCompte | null;
+  /** Vrai si le compte figure dans `prive.admins` (l'accès admin demande toujours `/admin/` et la double vérification). */
+  admin: boolean;
+}
+
 /**
- * Le port du compte de l'école. Sa session ne vit qu'en mémoire, dans l'onglet : fermer l'onglet, recharger la page ou
- * se déconnecter la perd. Il ne touche jamais la session ni les fiches de l'espace relais (IndexedDB). Lot 2 SaaS : il
- * porte aussi la page de l'école (`PortVitrineEcole`).
+ * Le port du compte et de l'espace école. Sa session vit dans cet onglet seulement (`sessionStorage`, jamais en stockage
+ * persistant ni IndexedDB) : elle survit à l'actualisation (F5) et au passage entre « Mon compte » et « Mon école », mais ne se partage pas
+ * avec un autre onglet et s'efface à la fermeture de l'onglet/navigateur ou à la déconnexion (même hors ligne). Il ne touche
+ * jamais la session ni les fiches de l'espace relais (IndexedDB). Lot 2 SaaS : il porte aussi la page de l'école (`PortVitrineEcole`).
  */
 export interface PortEspaceEcole extends PortVitrineEcole {
   /** La session, au format des autres espaces (le bouton de connexion la reçoit). `utilisateur` lit la mémoire. */
   session: PortSession;
   /** Le compte en mémoire, sans appel réseau. */
   compte(): Utilisateur | null;
+  /** Restaure la session déjà présente dans cet onglet (`sessionStorage`), ou `null` si aucune. */
+  restaurer(): Promise<Utilisateur | null>;
   /** Appelé quand la session prend fin sans geste de l'écran (jeton expiré, session close par le serveur). */
   surFinDeSession(rappel: () => void): () => void;
-  /** Oublie la session de cet onglet sans appel réseau (la page part, ou un autre compte s'est connecté ailleurs). */
+  /** Oublie la session de cet onglet sans appel réseau (un autre compte s'est connecté ailleurs, ou fermeture d'onglet). */
   oublier(): void;
+  /** `GET` profil neutre et statuts réels du compte connecté. */
+  monCompte(): Promise<ResumeCompte>;
   /** `POST /ecole/invitations/accepter` : consomme l'invitation et ouvre le mandat. Lève `ErreurInvitation`. */
   accepterInvitation(jeton: string): Promise<MandatAccepte>;
   /** `GET /ecole/mandats` */

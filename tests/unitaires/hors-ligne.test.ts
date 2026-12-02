@@ -38,10 +38,18 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
       .flatMap(fichiersDe)
       .filter((f) => STOCKAGES_DU_NAVIGATEUR.test(code(f)))
       .map((f) => relative('.', f));
-    // La reprise, une fois, d'une session ouverte par la version d'avant, aussitôt retirée de là ; et, depuis le lot 4
+    // La reprise, une fois, d'une session ouverte par la version d'avant, aussitôt retirée de là ; la session par onglet
+    // de « Mon compte » / « Mon école » (`sessionStorage` seulement, jamais `localStorage`) ; et, depuis le lot 4
     // (16/11/2026), la clé tirée au hasard de « Demander la vérification » sur la fiche publique : ni fiche ni photo, seulement
     // `ntanova-cle`, dont la base ne reçoit que l'empreinte.
-    expect(fautifs).toEqual(['src/infra/supabase/stockage-session.ts', 'src/ui/FicheEcole.astro']);
+    expect(fautifs).toEqual([
+      'src/infra/supabase/espace-ecole.ts',
+      'src/infra/supabase/stockage-session.ts',
+      'src/ui/FicheEcole.astro',
+    ]);
+    const ecole = code('src/infra/supabase/espace-ecole.ts');
+    expect(ecole).not.toMatch(/localStorage|indexedDB|document\.cookie/);
+    expect(ecole).toMatch(/sessionStorage/);
     const fiche = code('src/ui/FicheEcole.astro');
     expect(fiche.match(/localStorage\.\w+\('[^']*'/g)).toEqual([
       "localStorage.getItem('ntanova-cle'",
@@ -102,5 +110,11 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
       'sessionStorage.setItem',
       'sessionStorage.removeItem',
     ]);
+  });
+
+  it('Mon compte et Mon école gardent leur état dans l’onglet (sessionStorage), jamais dans localStorage ni IndexedDB', () => {
+    const onglet = code('src/app/ecole/session-onglet.ts');
+    expect(onglet).not.toMatch(/localStorage|document\.cookie|indexedDB/);
+    expect(onglet).toMatch(/sessionStorage/);
   });
 });

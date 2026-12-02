@@ -217,17 +217,28 @@ describe('le réglage des formulaires', () => {
     }
   });
 
-  it('l’entrée de l’espace école : fermée, aucun lien n’y mène ; ouverte, « Pour les écoles » seule, en HTML ; jamais au plan', () => {
+  it('l’entrée de l’espace école et de Mon compte : fermée, aucun lien n’y mène ; ouverte, liens HTML, jamais au plan', () => {
     const ENTREE = /href="\/mon-ecole\/"/g;
-    for (const s of sorties(ferme)) expect(s.contenu.match(ENTREE) ?? [], s.chemin).toEqual([]);
+    const COMPTE = /href="\/mon-compte\/"/g;
+    for (const s of sorties(ferme)) {
+      expect(s.contenu.match(ENTREE) ?? [], s.chemin).toEqual([]);
+      if (s.chemin !== 'mon-ecole/index.html')
+        expect(s.contenu.match(COMPTE) ?? [], s.chemin).toEqual([]);
+    }
     const avec = sorties(ouvert)
       .filter((s) => ENTREE.test(s.contenu))
       .map((s) => s.chemin);
     expect(avec).toEqual(['pour-les-ecoles/index.html']);
     expect(lire(ouvert, 'pour-les-ecoles/index.html')).toContain('Accéder à mon espace école');
+    expect(lire(ouvert, 'index.html')).toContain('href="/mon-compte/"');
+    expect(lire(ouvert, 'index.html')).toContain('Mon compte');
     for (const r of [ferme, ouvert]) {
       expect(lire(r, 'sitemap.xml')).not.toContain('/mon-ecole/');
       expect(lire(r, 'llms.txt')).not.toContain('/mon-ecole/');
+      expect(lire(r, 'sitemap.xml')).not.toContain('/mon-compte/');
+      expect(lire(r, 'llms.txt')).not.toContain('/mon-compte/');
+      expect(lire(r, 'mon-compte/index.html')).toContain('noindex, nofollow');
+      expect(lire(r, 'mon-compte/index.html')).toContain('no-referrer');
       // L'aide de l'espace école mène à Contact, réglages ouverts ou fermés (fondateur, 02/12).
       expect(lire(r, 'mon-ecole/index.html')).toContain(
         'href="/contact/?sujet=ecole&amp;depuis=direct"',

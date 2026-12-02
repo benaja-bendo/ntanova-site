@@ -76,10 +76,16 @@ test.describe('l’invitation nominative', () => {
     expect(page.url()).not.toContain('invitation');
     await expect(page.getByRole('article')).toHaveCount(1);
 
-    // Recharger : la session ne survit pas (elle ne vivait qu'en mémoire), et l'invitation n'est plus dans l'adresse.
+    // Recharger (F5) : le même compte et la même école restent dans l'onglet, les données se relisent, et l'invitation n'est plus dans l'adresse ni le stockage.
     await page.reload();
-    await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
-    await expect(vosAcces(page)).toHaveCount(0);
+    await expect(vosAcces(page)).toBeVisible();
+    await expect(page.getByText('directrice@exemple.test')).toBeVisible();
+    await expect(carte(page, /École les Palmiers · Centre/)).toBeVisible();
+    await expect(page.getByText('Invitation acceptée')).toHaveCount(0);
+    expect(page.url()).not.toContain('invitation');
+    expect(
+      await page.evaluate(() => sessionStorage.getItem('ntanova-ecole-invitation')),
+    ).toBeNull();
 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       360,
@@ -332,17 +338,34 @@ test.describe('le téléphone partagé', () => {
     await expect(page.getByRole('article')).toHaveCount(0);
   });
 
-  test('quitter la page puis revenir en arrière demande une nouvelle connexion', async ({
+  test('fermer puis rouvrir l’onglet demande une nouvelle connexion ; déconnecter hors ligne efface la session', async ({
     page,
+    context,
   }) => {
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
     await expect(carte(page, /École les Palmiers/)).toBeVisible();
-    await page.goto('/');
-    await page.goBack();
-    // L'écran d'entrée revient (étape 8 : la connexion s'y montre d'emblée ou par « J'ai déjà un accès »), sans rien de l'école.
-    await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
+
+    // Déconnexion hors ligne : la session disparaît immédiatement, même après retour en ligne et F5.
+    await context.setOffline(true);
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
+    await context.setOffline(false);
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
     await expect(page.getByText('directrice@exemple.test')).toHaveCount(0);
+
+    // Reconnexion, puis fermeture de l'onglet et réouverture : session repartie à zéro.
+    await page.getByRole('button', { name: 'Me connecter' }).click();
+    await continuer(page);
+    await expect(carte(page, /École les Palmiers/)).toBeVisible();
+    await page.close();
+
+    const reouvert = await context.newPage();
+    await reouvert.goto('/mon-ecole/');
+    await expect(reouvert.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
+    await expect(reouvert.getByRole('article')).toHaveCount(0);
+    await expect(reouvert.getByText('directrice@exemple.test')).toHaveCount(0);
   });
 
   test('sans réseau, rien n’est possible et l’écran le dit ; la session expirée ramène à la connexion', async ({

@@ -18,9 +18,11 @@ import {
   type EvenementMandat,
   type MandatEcole,
   type PortEspaceEcole,
+  type ResumeCompte,
   type RoleEcole,
   type StatutInvitation,
   type StatutMandat,
+  type StatutRelaisCompte,
   type CanalVerification,
 } from '../../modele/espace-ecole';
 import {
@@ -323,12 +325,37 @@ async function reseau(): Promise<void> {
   if (!navigator.onLine) throw new ErreurReseau('hors ligne');
 }
 
+const CLE_SESSION_ONGLET = 'ntanova-faux-ecole-session';
+
+function lireSessionOnglet(): Utilisateur | null {
+  try {
+    const brut = sessionStorage.getItem(CLE_SESSION_ONGLET);
+    if (!brut) return null;
+    const u = JSON.parse(brut) as { id?: unknown; email?: unknown } | null;
+    return typeof u?.id === 'string' && u.id
+      ? { id: u.id, email: typeof u.email === 'string' ? u.email : null }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function ecrireSessionOnglet(u: Utilisateur | null): void {
+  try {
+    if (u) sessionStorage.setItem(CLE_SESSION_ONGLET, JSON.stringify(u));
+    else sessionStorage.removeItem(CLE_SESSION_ONGLET);
+  } catch {
+    // Stockage refusé : repli mémoire seul.
+  }
+}
+
 export function creerEspaceEcoleFaux(): PortEspaceEcole {
   let compte: Utilisateur | null = null;
   const rappels = new Set<() => void>();
 
   const oublier = () => {
     compte = null;
+    ecrireSessionOnglet(null);
   };
   /** Un appel authentifié : la session expirée (`ntanova-faux-ecole-fin`) prévient l'écran, comme un 401. */
   const authentifie = async (): Promise<Utilisateur> => {
@@ -351,6 +378,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       if (compte) oublier();
       const email = localStorage.getItem('ntanova-faux-ecole-compte') ?? 'directrice@exemple.test';
       compte = { id: idDuCompte(email), email };
+      ecrireSessionOnglet(compte);
       return compte;
     },
     async deconnecter() {
@@ -379,11 +407,36 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
   return {
     session,
     compte: () => compte,
+    async restaurer() {
+      if (compte) return compte;
+      compte = lireSessionOnglet();
+      return compte;
+    },
     surFinDeSession(rappel) {
       rappels.add(rappel);
       return () => void rappels.delete(rappel);
     },
     oublier,
+
+    async monCompte(): Promise<ResumeCompte> {
+      const moi = await authentifie();
+      const cle = (moi.email ?? '').toLowerCase();
+      let profils: Record<
+        string,
+        { nom?: string; relais?: StatutRelaisCompte | null; admin?: boolean }
+      >;
+      try {
+        profils = JSON.parse(localStorage.getItem('ntanova-faux-ecole-profils') ?? '{}');
+      } catch {
+        profils = {};
+      }
+      const p = profils[cle];
+      return {
+        nom: p?.nom ?? (cle.split('@')[0] || ''),
+        relais: p?.relais ?? null,
+        admin: p?.admin === true,
+      };
+    },
 
     async accepterInvitation(jeton) {
       const moi = await authentifie();

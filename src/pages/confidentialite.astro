@@ -66,6 +66,14 @@ const DONNEES: { nom: string; quoi: string; pourquoi: string; qui: string; duree
     duree: '12 mois après leur envoi.',
   },
   {
+    nom: 'Les comptes NTanova et l’espace écoles',
+    quoi: 'Adresse de connexion Google, identifiant de compte, nom d’affichage et accès d’école ouverts sur invitation.',
+    pourquoi:
+      'Vous reconnaître, vérifier vos accès en ligne et transmettre vos propositions de mise à jour de fiche.',
+    qui: 'NTanova seul. Jamais publié.',
+    duree: `Tant que le compte existe ; effacé à votre demande sous ${DELAI_DROITS_JOURS} jours.`,
+  },
+  {
     nom: 'Les relais',
     quoi: 'Prénom, adresse de connexion Google, identifiant du compte Google, fiches envoyées ; pour la paie : opérateur et numéro de paiement mobile, nom du titulaire, montants et dates.',
     pourquoi: 'Faire relever les écoles, vérifier le travail, payer.',
@@ -190,7 +198,7 @@ const DONNEES: { nom: string; quoi: string; pourquoi: string; qui: string; duree
         <strong>Site et fond de carte</strong>&nbsp;: Cloudflare.
       </li>
       <li>
-        <strong>Connexion des relais</strong>&nbsp;: Google.
+        <strong>Connexion des comptes (relais, écoles, administration)</strong>&nbsp;: Google.
       </li>
       {formulairesOuverts ? (
         <>
@@ -259,6 +267,25 @@ const DONNEES: { nom: string; quoi: string; pourquoi: string; qui: string; duree
     ) : (
       <p>Vos messages partent sur WhatsApp.</p>
     )}
+  </section>
+
+  <section class="carte bloc" id="compte-et-ecoles">
+    <h2>Votre compte et l’espace écoles</h2>
+    <p>
+      L’annuaire reste librement consultable sans compte. Si vous créez un compte ou ouvrez votre
+      espace école avec Google, NTanova ne lit que votre adresse de connexion, votre identifiant de
+      compte et votre nom d’affichage&nbsp;: la création d’un compte n’ouvre aucun droit scolaire ni
+      aucune candidature relais d’office.
+    </p>
+    <p>
+      Sur «&nbsp;Mon compte&nbsp;» et «&nbsp;Mon école&nbsp;», votre session et le site en cours
+      restent dans le seul onglet ouvert (stockage de session de l’onglet, jamais en mémoire
+      permanente du téléphone)&nbsp;: ils survivent à une actualisation de la page et au passage de
+      «&nbsp;Mon compte&nbsp;» à «&nbsp;Mon école&nbsp;», ne se partagent pas avec un autre onglet
+      et s’effacent à la fermeture de l’onglet, à la fermeture du navigateur ou dès que vous cliquez
+      sur «&nbsp;Se déconnecter&nbsp;» (y compris sans réseau). Sur un téléphone partagé, fermez
+      l’onglet ou déconnectez-vous en partant.
+    </p>
   </section>
 
   <section class="carte bloc" id="relais">
