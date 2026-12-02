@@ -11,6 +11,8 @@
 // - Agir pour l'école, confirmer la fiche, publier les tarifs : trois accords, jamais confondus.
 // - Ce que la base ne garde pas n'est pas promis : pas d'accord daté par photo (Fiabilité, lot 4).
 // - Les états viennent de `modele/services-ecoles.ts` : aucun service à l'essai.
+// - « Accéder à mon espace école » (SaaS, étape 8, 02/12) : un lien HTML vers `/mon-ecole/`, montré seulement quand
+//   `PUBLIC_ESPACE_ECOLE` est ouvert. Il n'ouvre aucun accès : l'invitation et le mandat décident, là-bas.
 import { PUBLIC_WHATSAPP } from 'astro:env/client';
 import { porte, type PorteVersNtanova } from '../../modele/liens-demandes';
 import { LIEN_CONFIDENTIALITE, LIEN_METHODE } from '../../modele/pages-de-confiance';
@@ -32,6 +34,7 @@ import LienPorte from '../../ui/LienPorte.astro';
 import MentionDatee from '../../ui/MentionDatee.astro';
 import PagePublique from '../../ui/PagePublique.astro';
 import { formulairesOuverts } from '../../ui/formulaires/ouverture';
+import { espaceEcoleOuvert, PAGE_ESPACE_ECOLE } from '../../ui/espace-ecole';
 import IconeDuRegistre from '../../ui/icones/IconeDuRegistre.astro';
 import '../../ui/carte-pieces.css';
 import '../../ui/confiance.css';
@@ -171,6 +174,15 @@ const iconeDe = (ancre: string) => ICONE_DU_BESOIN[ancre as keyof typeof ICONE_D
               </p>
             </form>
           </details>
+        )}
+        {espaceEcoleOuvert && (
+          <p class="pe-espace">
+            <a class="cf-lien" href={PAGE_ESPACE_ECOLE}>
+              <IconeDuRegistre nom="compte" />
+              Accéder à mon espace école
+            </a>
+            <span>Pour les personnes invitées par NTanova.</span>
+          </p>
         )}
       </div>
       <img class="pe-dessin" src="/dessins/ecole-directrice.svg" alt="" width="520" height="400" />

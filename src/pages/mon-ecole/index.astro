@@ -4,15 +4,12 @@
 // Le lien d'invitation porte son jeton dans le fragment (`#invitation=…`), que le navigateur n'envoie jamais au serveur.
 import '../../ui/jetons.css';
 import '../../ui/base.css';
-import { PUBLIC_WHATSAPP } from 'astro:env/client';
 import App from '../../app/ecole/App';
-import { lienWhatsApp } from '../../modele/whatsapp';
+import { AIDE_ESPACE_ECOLE } from '../../ui/espace-ecole';
 
-// Le numéro vient de la configuration de la construction. Aucun nom, adresse ni jeton dans le message.
-const lienNTanova = lienWhatsApp(
-  PUBLIC_WHATSAPP,
-  'Bonjour NTanova, j’ai une question sur l’accès de mon école. ',
-);
+// L'aide passe par Contact (fondateur, 02/12/2026) : la page y propose le formulaire et les canaux configurés, dont WhatsApp.
+// L'adresse ne porte qu'un sujet : aucun jeton, courriel ni nom.
+const aide = AIDE_ESPACE_ECOLE;
 ---
 
 <!doctype html>
@@ -26,7 +23,12 @@ const lienNTanova = lienWhatsApp(
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
-    <App client:only="react" lienNTanova={lienNTanova} />
-    <noscript>L’espace écoles demande JavaScript.</noscript>
+    <App client:only="react" aide={aide} />
+    <noscript>
+      <p>
+        L’espace écoles demande JavaScript. Pour joindre NTanova&nbsp;:{' '}
+        <a href={aide}>Écrire à NTanova</a>
+      </p>
+    </noscript>
   </body>
 </html>

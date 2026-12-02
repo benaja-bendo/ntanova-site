@@ -313,6 +313,8 @@ test.describe('le téléphone partagé', () => {
     const autre = await context.newPage();
     await autre.goto('/mon-ecole/');
     await expect(autre.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
+    // Sans invitation, la connexion se montre par « J'ai déjà un accès » (étape 8, 02/12).
+    await autre.getByRole('button', { name: 'Me connecter' }).click();
     await continuer(autre);
     await expect(carte(autre, /École les Palmiers/)).toBeVisible();
     // Se déconnecter dans un onglet ferme l'autre.
@@ -337,9 +339,8 @@ test.describe('le téléphone partagé', () => {
     await expect(carte(page, /École les Palmiers/)).toBeVisible();
     await page.goto('/');
     await page.goBack();
-    await expect(
-      page.getByRole('button', { name: 'Continuer avec mon compte Google' }),
-    ).toBeVisible();
+    // L'écran d'entrée revient (étape 8 : la connexion s'y montre d'emblée ou par « J'ai déjà un accès »), sans rien de l'école.
+    await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
     await expect(page.getByText('directrice@exemple.test')).toHaveCount(0);
   });

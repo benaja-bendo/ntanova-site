@@ -60,6 +60,14 @@ export default defineConfig({
         values: ['fermes', 'ouverts'],
         default: 'fermes',
       }),
+      // L'entrée « Accéder à mon espace école » sur « Pour les écoles » (SaaS, étape 8, 02/12/2026) : fermée par défaut, ouverte en
+      // recette fictive. Elle ne règle que la visibilité du lien : le mandat et l'invitation restent les seuls contrôles d'accès.
+      PUBLIC_ESPACE_ECOLE: envField.enum({
+        context: 'client',
+        access: 'public',
+        values: ['ferme', 'ouvert'],
+        default: 'ferme',
+      }),
       // « faux » : un faux serveur dans le navigateur, pour les parcours Playwright.
       PUBLIC_ADAPTATEUR: envField.enum({
         context: 'client',

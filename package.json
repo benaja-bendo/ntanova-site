@@ -30,10 +30,10 @@
     "base:tests": "supabase test db",
     "verif": "pnpm format:check && pnpm lint && pnpm couleurs && pnpm check && pnpm test && pnpm build && pnpm poids",
     "test:en-ligne": "playwright test -c playwright.en-ligne.config.ts",
-    "test:parcours:preparer": "PUBLIC_ADAPTATEUR=faux PUBLIC_WHATSAPP=${PUBLIC_WHATSAPP:-242000000000} astro build && PUBLIC_WHATSAPP=${PUBLIC_WHATSAPP:-242000000000} pnpm guide:exporter",
+    "test:parcours:preparer": "PUBLIC_ADAPTATEUR=faux PUBLIC_ESPACE_ECOLE=${PUBLIC_ESPACE_ECOLE:-ouvert} PUBLIC_WHATSAPP=${PUBLIC_WHATSAPP:-242000000000} astro build && PUBLIC_WHATSAPP=${PUBLIC_WHATSAPP:-242000000000} pnpm guide:exporter",
     "test:parcours:exec": "playwright test",
     "test:critique": "playwright test --grep @critique --project=android-360",
-    "verif:ci": "PUBLIC_ADAPTATEUR=faux PUBLIC_WHATSAPP=${PUBLIC_WHATSAPP:-242000000000} pnpm verif"
+    "verif:ci": "PUBLIC_ADAPTATEUR=faux PUBLIC_ESPACE_ECOLE=${PUBLIC_ESPACE_ECOLE:-ouvert} PUBLIC_WHATSAPP=${PUBLIC_WHATSAPP:-242000000000} pnpm verif"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.2",

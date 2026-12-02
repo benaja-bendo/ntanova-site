@@ -3,6 +3,10 @@
 // reprise et refus », contrat 3A dont le §19 prévaut). Le formulaire d'abord, WhatsApp ensuite, aucun compte. Tout est écrit en HTML ;
 // le script (`app/formulaires/`, 10 Ko gzip au plus) montre, contrôle et envoie. Tant que `PUBLIC_FORMULAIRES` est fermé, aucun lien
 // public ne mène ici et la page est en `noindex`.
+//
+// Contact regroupe les moyens de joindre NTanova (fondateur, 02/12/2026) : l'aide de l'espace école y mène, réglage ouvert ou non.
+// Les canaux configurés (WhatsApp, e-mail) sont écrits en HTML à côté du formulaire : lisibles sans script, formulaire fermé,
+// envois refusés ou base injoignable.
 import { PUBLIC_CONTACT_EMAIL, PUBLIC_WHATSAPP } from 'astro:env/client';
 import { pointDesEnvois } from '../../infra/index';
 import { listes } from '../../modele/listes';
@@ -33,6 +37,7 @@ const retrait = adresseDArrivee({ vers: 'retrait', depuis: 'contact' });
     envois={pointDesEnvois()}
     whatsapp={whatsapp}
     courriel={PUBLIC_CONTACT_EMAIL ?? null}
+    autre={false}
   >
     <Fragment slot="tete">
       <div class="f-tete">
@@ -103,6 +108,24 @@ const retrait = adresseDArrivee({ vers: 'retrait', depuis: 'contact' });
     </a>
 
     <Fragment slot="cote">
+      {(whatsapp || PUBLIC_CONTACT_EMAIL) && (
+        <section class="f-carte" aria-labelledby="t-canaux" data-canaux>
+          <h2 id="t-canaux">Nous joindre autrement</h2>
+          <div class="f-gestes">
+            {whatsapp && (
+              <a class="bouton bouton-secondaire" href={whatsapp}>
+                <Icone nom="bulle" />
+                Écrire sur WhatsApp
+              </a>
+            )}
+            {PUBLIC_CONTACT_EMAIL && (
+              <a class="f-lien" href={`mailto:${PUBLIC_CONTACT_EMAIL}`}>
+                Écrire par e-mail
+              </a>
+            )}
+          </div>
+        </section>
+      )}
       <section class="f-carte" aria-labelledby="t-ensuite">
         <img src="/dessins/repere-echanger.svg" alt="" width="132" height="132" loading="lazy" />
         <h2 id="t-ensuite">Ce qui se passe ensuite</h2>
