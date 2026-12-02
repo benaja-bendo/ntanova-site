@@ -9,7 +9,8 @@
 //      créées par Ada, par l'API ;
 //   2. le site construit contre cette pile, servi par Wrangler avec ses en-têtes (CSP, `no-store`, `no-referrer`) ;
 //   3. dans Chromium, `/mon-ecole/` : le jeton retiré de l'adresse, absent de toute adresse de requête et de tout stockage
-//      du navigateur, envoyé dans le seul corps de `accept_school_invitation` ; la session de l'école dans aucun stockage ;
+//      du navigateur, envoyé dans le seul corps de `preview_` puis `accept_school_invitation` (l'aperçu avant « Accepter », 02/12) ;
+//      la session de l'école dans aucun stockage ;
 //      un lien transféré refusé et toujours en attente pour la bonne personne ; l'acceptation ; ce que l'accès permet ;
 //   4. la session ouverte : Ada suspend, rétablit, retire par l'API ; l'écran le voit au retour, et avant un geste ;
 //   5. le téléphone partagé : Rémi connecté à l'espace relais avec une fiche en brouillon ; Rose puis Paul sur
@@ -46,6 +47,11 @@ const constat = (vrai, texte) => {
   total += 1;
   if (!vrai) echecs += 1;
   console.log(`${vrai ? 'OK    ' : 'ÉCHEC '} ${texte}`);
+};
+// Depuis les retours d'essai du 02/12 : l'écran montre l'établissement, le site et le rôle, puis la personne accepte.
+const confirmerInvitation = async (page) => {
+  const apercu = page.getByRole('region', { name: 'Votre invitation' });
+  await apercu.getByRole('button', { name: 'Accepter', exact: true }).click();
 };
 const etape = (titre) => console.log(`\n— ${titre}`);
 const pile = (...args) => {
@@ -397,7 +403,7 @@ try {
     'Actualiser (F5) avant acceptation garde le chemin pour reprendre l’invitation sans la remettre dans l’adresse',
   );
   await seConnecter(page, 'paul');
-  await page.getByText(/Ce lien ne correspond pas à ce compte/).waitFor();
+  await page.getByText(/Cette invitation ne correspond pas à ce compte/).waitFor();
   constat(
     (await page.getByRole('article').count()) === 0 &&
       etatInvitation(invRose.invitation_id) === 'en_attente',
@@ -405,6 +411,7 @@ try {
   );
   await page.getByRole('button', { name: 'Changer de compte' }).click();
   await seConnecter(page, 'rose');
+  await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
   const palmiers = carte(page, /École des Palmiers/);
   await palmiers.waitFor();
@@ -429,8 +436,10 @@ try {
   constat(
     jetonVu(invRose.token).length === 0 &&
       corpsAvecJeton.length > 0 &&
-      corpsAvecJeton.every((c) => c === '/rest/v1/rpc/accept_school_invitation'),
-    `Le jeton : dans aucune adresse ni aucun référent de requête, seulement dans le corps de accept_school_invitation (${corpsAvecJeton.length} envoi(s))`,
+      corpsAvecJeton.every((c) =>
+        ['/rest/v1/rpc/preview_school_invitation', '/rest/v1/rpc/accept_school_invitation'].includes(c),
+      ),
+    `Le jeton : dans aucune adresse ni aucun référent de requête, seulement dans le corps de preview_ puis accept_school_invitation (${corpsAvecJeton.length} envoi(s))`,
   );
   const s1 = await stockages(page);
   const toutStockage = JSON.stringify(s1);
@@ -446,6 +455,7 @@ try {
 
   // Rose accepte aussi Manguiers (multi-sites), passe sur Mon compte sans reconnexion, choisit Mpita, passe sur Horaires et fait F5.
   await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invRoseManguiers.token}`);
+  await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
   await page.getByRole('link', { name: 'Mon compte' }).click();
   await page.getByRole('heading', { name: 'Mon compte', level: 1 }).waitFor();
@@ -497,6 +507,7 @@ try {
   // Un nouvel accès pour la suite (une nouvelle invitation : un accès retiré ne se rétablit pas).
   const invRose2 = await inviter(rose, E.palmiers, SITE.palmiers, 'responsable');
   await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invRose2.token}`);
+  await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
   await palmiers.waitFor();
   constat(
@@ -611,6 +622,7 @@ try {
   // Paul, ensuite, sur le même téléphone.
   await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invPaul.token}`);
   await seConnecter(page, 'paul');
+  await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
   await carte(page, /Manguiers · Mpita/).waitFor();
   constat(
