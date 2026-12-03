@@ -627,4 +627,40 @@ test.describe('Mon profil (lot E)', () => {
     await expect(page).toHaveURL('/mon-ecole/');
     await expect(page.locator('[data-compte]')).toContainText('direction.bicala@exemple.test');
   });
+
+  test('Plateau déjà géré, invitation pour Moungali : le focus va au site qui vient d’apparaître, un lien par site, sans erreur, à 360 et 1 280 px', async ({
+    page,
+  }) => {
+    const erreurs: string[] = [];
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    page.on('console', (m) => {
+      if (m.type() === 'error') erreurs.push(m.text());
+    });
+    for (const largeur of [360, 1280]) {
+      await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
+      await page.goto('/mon-compte/?scenario=bicala-second-site');
+      await continuer(page);
+      const espaces = page.getByRole('region', { name: 'Mes espaces' });
+      const ecoles = espaces.getByRole('button', { name: /^\[Exemple\] Bicala School · / });
+      await expect(ecoles).toHaveCount(1);
+      await expect(ecoles).toHaveAccessibleName(/Bicala School · Plateau/);
+      const invitation = espaces.getByRole('group', {
+        name: 'Invitation : [Exemple] Bicala School',
+      });
+      await expect(invitation).toContainText('Moungali');
+
+      await invitation.getByRole('button', { name: 'Accepter', exact: true }).click();
+      await expect(espaces.getByText('Invitation acceptée', { exact: false })).toBeVisible();
+      await expect(invitation).toHaveCount(0);
+      // Un lien par site, sans doublon : Plateau d'abord, Moungali ensuite.
+      await expect(ecoles).toHaveCount(2);
+      await expect(ecoles.nth(0)).toHaveAccessibleName(/Bicala School · Plateau/);
+      await expect(ecoles.nth(1)).toHaveAccessibleName(/Bicala School · Moungali/);
+      // Le focus va à l'entrée qui vient d'apparaître, pas à Plateau, déjà là.
+      await expect(espaces.getByRole('button', { name: /Bicala School · Moungali/ })).toBeFocused();
+      await expect(espaces.getByRole('alert')).toHaveCount(0);
+      await sansDebordement(page);
+    }
+    expect(erreurs).toEqual([]);
+  });
 });

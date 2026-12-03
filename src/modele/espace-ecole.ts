@@ -274,6 +274,24 @@ export function initiales(nom: string, email: string | null): string {
 }
 
 /**
+ * Après « Accepter » (revue du fondateur, 03/12) : l'entrée de « Mes espaces » qui prend le focus. Seule une entrée qui
+ * vient d'apparaître compte : le site de l'invitation, sinon le premier site nouveau de son école. `null` : rien de nouveau
+ * (site déjà géré, lecture en panne), le titre de la section prend le focus.
+ */
+export function siteOuvertParLInvitation(
+  apres: readonly { siteId: string; etablissementId: string }[],
+  avant: ReadonlySet<string>,
+  invitation: { etablissementId: string; siteId: string | null },
+): string | null {
+  const nouveaux = apres.filter((s) => !avant.has(s.siteId));
+  return (
+    nouveaux.find((s) => invitation.siteId !== null && s.siteId === invitation.siteId)?.siteId ??
+    nouveaux.find((s) => s.etablissementId === invitation.etablissementId)?.siteId ??
+    null
+  );
+}
+
+/**
  * Le port du compte et de l'espace école. Sa session vit dans cet onglet seulement (`sessionStorage`, jamais en stockage
  * persistant ni IndexedDB) : elle survit à l'actualisation (F5) et au passage entre « Mon compte » et « Mon école », mais ne se partage pas
  * avec un autre onglet et s'efface à la fermeture de l'onglet/navigateur ou à la déconnexion (même hors ligne). Il ne touche

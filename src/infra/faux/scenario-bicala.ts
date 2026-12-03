@@ -6,8 +6,11 @@
  * `?scenario=bicala` sur `/mon-compte/` ou `/mon-ecole/` repart de cet état : il efface l'état de l'école imitée, choisit
  * le compte Google de la directrice fictive pour le prochain « Continuer » et lui donne un nom, puis retire le paramètre
  * de l'adresse (une actualisation ne remet rien à zéro). Le même état sert si `ntanova-faux-scenario` vaut `bicala`.
+ *
+ * `?scenario=bicala-second-site` (revue du fondateur, 03/12) : la directrice gère déjà Plateau et reçoit une invitation
+ * pour Moungali, le second site de la même école.
  */
-import { etatInitial, type EtatEcoleFaux, type InvitationFausse } from './espace-ecole';
+import { etatInitial, idDuCompte, type EtatEcoleFaux, type InvitationFausse } from './espace-ecole';
 
 export const EMAIL_BICALA = 'direction.bicala@exemple.test';
 export const NOM_BICALA = 'Awa Mabiala';
@@ -19,7 +22,12 @@ const ETABLISSEMENT = '[Exemple] Bicala School';
 
 const jour = (decalage: number) => new Date(Date.now() + decalage * 86_400_000).toISOString();
 
-export function etatBicala(): EtatEcoleFaux {
+export type ScenarioBicala = 'bicala' | 'bicala-second-site';
+const SCENARIOS: readonly string[] = ['bicala', 'bicala-second-site'];
+export const estScenarioBicala = (x: string | null): x is ScenarioBicala =>
+  x !== null && SCENARIOS.includes(x);
+
+export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
   const e = etatInitial();
   e.sites.push(
     {
@@ -67,6 +75,21 @@ export function etatBicala(): EtatEcoleFaux {
       origine: 'https://essai.ntanova.com',
     },
   };
+  if (scenario === 'bicala-second-site') {
+    e.mandats.push({
+      id: 'm-bicala-plateau',
+      compteId: idDuCompte(EMAIL_BICALA),
+      email: EMAIL_BICALA,
+      etablissementId: BICALA,
+      etablissement: ETABLISSEMENT,
+      siteId: BICALA_PLATEAU,
+      site: 'Plateau',
+      role: 'responsable',
+      statut: 'actif',
+      accordeLe: jour(-30),
+    });
+    Object.assign(invitation, { siteId: BICALA_MOUNGALI, site: 'Moungali' });
+  }
   e.invitations.push(invitation);
   e.pages = {
     ...e.pages,
@@ -80,12 +103,13 @@ export function etatBicala(): EtatEcoleFaux {
   return e;
 }
 
-/** `?scenario=bicala` : repartir de l'état Bicala, avec la directrice fictive comme prochain compte Google. */
+/** `?scenario=bicala` (ou `bicala-second-site`) : repartir de cet état, avec la directrice fictive comme prochain compte Google. */
 export function poserScenarioBicala(): void {
   if (typeof location === 'undefined') return;
   const params = new URLSearchParams(location.search);
-  if (params.get('scenario') !== 'bicala') return;
-  localStorage.setItem('ntanova-faux-scenario', 'bicala');
+  const scenario = params.get('scenario');
+  if (!estScenarioBicala(scenario)) return;
+  localStorage.setItem('ntanova-faux-scenario', scenario);
   localStorage.removeItem('ntanova-faux-ecole');
   localStorage.setItem('ntanova-faux-ecole-compte', EMAIL_BICALA);
   const profils = JSON.parse(localStorage.getItem('ntanova-faux-ecole-profils') ?? '{}') as Record<

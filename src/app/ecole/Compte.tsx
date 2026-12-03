@@ -29,6 +29,7 @@ import {
   type MandatEcole,
   type PortEspaceEcole,
   type ResumeCompte,
+  siteOuvertParLInvitation,
 } from '../../modele/espace-ecole';
 import type { SiteProposable } from '../../modele/vitrine-ecole';
 import { ErreurReseau, type Utilisateur } from '../../modele/ports';
@@ -99,8 +100,14 @@ export default function Compte({ aide }: { aide: string }) {
   const boutonModifierNom = useRef<HTMLButtonElement>(null);
   /** Le bouton qui a ouvert la feuille (« Modifier mon profil » ou la ligne du nom) : il reprend le focus. */
   const ouvreurFeuille = useRef<HTMLElement | null>(null);
-  /** L'établissement dont l'invitation vient d'être acceptée : son premier site prend le focus. */
-  const focusEcole = useRef<string | null>(null);
+  /** Après « Accepter » : l'entrée qui vient d'apparaître dans « Mes espaces » prend le focus, sinon le titre. */
+  const [focusApresAcceptation, setFocusApresAcceptation] = useState<{
+    etablissementId: string;
+    siteId: string | null;
+    avant: ReadonlySet<string>;
+  } | null>(null);
+  const titreEspaces = useRef<HTMLHeadingElement>(null);
+  const boutonsSites = useRef(new Map<string, HTMLButtonElement>());
 
   const vider = useCallback(
     (raison: Fin, oublierPort = true) => {
@@ -309,6 +316,17 @@ export default function Compte({ aide }: { aide: string }) {
       removeEventListener('pageshow', revenir);
     };
   }, [port, relire]);
+
+  // Après « Accepter », la relecture faite : le site qui vient d'apparaître prend le focus, sinon le titre « Mes espaces ».
+  const focusTraite = useRef<typeof focusApresAcceptation>(null);
+  useEffect(() => {
+    const demande = focusApresAcceptation;
+    if (!demande || focusTraite.current === demande) return;
+    focusTraite.current = demande;
+    const siteId = siteOuvertParLInvitation(sites ?? [], demande.avant, demande);
+    const bouton = siteId ? boutonsSites.current.get(siteId) : undefined;
+    (bouton ?? titreEspaces.current)?.focus();
+  }, [focusApresAcceptation, sites]);
 
   const changerDeCompte = useCallback(async () => {
     if (!port) return;
@@ -608,7 +626,12 @@ export default function Compte({ aide }: { aide: string }) {
 
         <div className="flex flex-col gap-4">
           <section className={v2.carte} aria-labelledby="compte-espaces">
-            <h2 id="compte-espaces" className={v2.titreSection}>
+            <h2
+              id="compte-espaces"
+              ref={titreEspaces}
+              tabIndex={-1}
+              className={cn(v2.titreSection, 'outline-none')}
+            >
               Mes espaces
             </h2>
             {acceptee && (
@@ -655,9 +678,15 @@ export default function Compte({ aide }: { aide: string }) {
                       setAcceptee(i.etablissement);
                       setRefusee(null);
                       setInvitations((x) => x.filter((y) => y.id !== i.id));
-                      // Le bouton « Accepter » disparaît : le focus va à l'école ouverte, dès qu'elle est relue.
-                      focusEcole.current = i.etablissementId;
-                      void relire();
+                      // Le bouton « Accepter » disparaît : le focus va à l'entrée ouverte, une fois relue.
+                      const avant = new Set(sitesActifs.map((s) => s.siteId));
+                      void relire().then(() =>
+                        setFocusApresAcceptation({
+                          etablissementId: i.etablissementId,
+                          siteId: i.siteId,
+                          avant,
+                        }),
+                      );
                     }}
                     surRefusee={() => {
                       setAcceptee(null);
@@ -677,10 +706,8 @@ export default function Compte({ aide }: { aide: string }) {
                     desactive={bloqueEcoles}
                     surClic={() => ouvrirMonEcole(s.siteId)}
                     refBouton={(b) => {
-                      if (b && focusEcole.current === s.etablissementId) {
-                        focusEcole.current = null;
-                        b.focus();
-                      }
+                      if (b) boutonsSites.current.set(s.siteId, b);
+                      else boutonsSites.current.delete(s.siteId);
                     }}
                   />
                 </li>

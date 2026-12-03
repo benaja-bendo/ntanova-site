@@ -48,7 +48,7 @@ import {
   type PortSession,
   type Utilisateur,
 } from '../../modele/ports';
-import { etatBicala, poserScenarioBicala } from './scenario-bicala';
+import { estScenarioBicala, etatBicala, poserScenarioBicala } from './scenario-bicala';
 import {
   ErreurProposition,
   horairesDansLOrdre,
@@ -338,7 +338,8 @@ export const baseDe = (p: PageFausse | undefined) => ({
 export function lireEtatEcole(): EtatEcoleFaux {
   const garde = localStorage.getItem(CLE_ECOLE);
   if (garde) return JSON.parse(garde) as EtatEcoleFaux;
-  return localStorage.getItem(CLE_SCENARIO) === 'bicala' ? etatBicala() : etatInitial();
+  const scenario = localStorage.getItem(CLE_SCENARIO);
+  return estScenarioBicala(scenario) ? etatBicala(scenario) : etatInitial();
 }
 
 export function ecrireEtatEcole(modifier: (e: EtatEcoleFaux) => void): void {
@@ -371,7 +372,7 @@ export function noter(
 /** Le compte relais et administrateur du faux serveur (`faux/index.ts`) garde son identifiant : l'administration le reconnaît. */
 const ID_RELAIS_ADMIN = '00000000-0000-4000-8000-00000000000a';
 
-const idDuCompte = (email: string) =>
+export const idDuCompte = (email: string) =>
   email.toLowerCase() === 'relais@exemple.test'
     ? ID_RELAIS_ADMIN
     : `00000000-0000-4000-9000-${[...email]
