@@ -19,9 +19,16 @@
  * un statut posé dans `ntanova-faux-ecole-profils` (relais actif, suspendu) l'emporte et ne crée rien. La candidature
  * suit aussi `ntanova-faux-ecole-perte` (reçue, réponse perdue). `ntanova-faux-ecole-lent` = une lecture (mêmes noms que
  * la panne) : elle ne répond qu'après 20 s, les autres à l'heure.
+ *
+ * Lot B (03/12) : refuser une invitation (le destinataire, rejouable, plus d'acceptation ensuite) et quitter une école (tous
+ * les accès de l'établissement, suspendus compris, rejouable). Le dernier responsable parti met l'école dans `reprises`, que
+ * l'administration lit ; un responsable qui s'ouvre ou se rétablit la clôt. `ntanova-faux-ecole-perte` vaut aussi pour ces
+ * deux gestes (reçus, réponse perdue).
  */
 import {
   type CourrierInvitationAdmin,
+  type DepartEcole,
+  ErreurDepart,
   ErreurInvitation,
   type EvenementMandat,
   type MandatEcole,
@@ -71,6 +78,8 @@ export interface InvitationFausse {
   mandatId: string | null;
   fermeeLe: string | null;
   motif: string | null;
+  /** Lot B : le compte qui a refusé l'invitation. */
+  refuseePar?: string | null;
   /** Le courrier (retours d'essai, 02/12) : absent pour les exemples d'avant la file. */
   courrier?: CourrierInvitationAdmin | null;
 }
@@ -136,6 +145,30 @@ export interface EtatEcoleFaux {
   entreesOuvertes?: boolean;
   /** Lot A : les adresses qui ont envoyé leur candidature relais depuis « Mon compte », une fois chacune. */
   candidatures?: string[];
+  /** Lot B : les écoles dont le dernier responsable est parti ; `close` quand NTanova l'a reprise. */
+  reprises?: RepriseFausse[];
+  /** Lot B : les comptes partis, par établissement (un départ rejoué rend le même résultat). */
+  departs?: { compteId: string; etablissementId: string }[];
+}
+
+export interface RepriseFausse {
+  etablissementId: string;
+  etablissement: string;
+  partiPar: string | null;
+  signaleeLe: string;
+  close: boolean;
+}
+
+/** Un responsable actif s'ouvre ou se rétablit : l'école signalée est reprise (`prive.reprise_par_un_responsable`). */
+export function reprendreSiResponsable(
+  e: EtatEcoleFaux,
+  m: Pick<MandatFaux, 'etablissementId' | 'etablissement' | 'role' | 'statut' | 'email'>,
+): void {
+  if (m.role !== 'responsable' || m.statut !== 'actif') return;
+  const r = (e.reprises ?? []).find((x) => x.etablissementId === m.etablissementId && !x.close);
+  if (!r) return;
+  r.close = true;
+  noter(e, 'ecole_reprise', { ...m, site: null, role: 'responsable' }, 'nouveau responsable');
 }
 
 /** Deux établissements fictifs : un mono-site, un multi-sites (recette commune des lots 1 et 2). */
@@ -362,6 +395,14 @@ async function reseau(): Promise<void> {
   if (!navigator.onLine) throw new ErreurReseau('hors ligne');
 }
 
+/** `ntanova-faux-ecole-perte` : le geste est reçu, sa réponse se perd (une fois). */
+function perdreLaReponse(): void {
+  if (localStorage.getItem('ntanova-faux-ecole-perte') === '1') {
+    localStorage.removeItem('ntanova-faux-ecole-perte');
+    throw new ErreurReseau('réponse perdue');
+  }
+}
+
 const CLE_SESSION_ONGLET = 'ntanova-faux-ecole-session';
 
 function lireSessionOnglet(): Utilisateur | null {
@@ -547,6 +588,85 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         moi,
         (i) => i.id === invitationId && (i.email === email || i.accepteePar === moi.id),
       );
+    },
+
+    async refuserMonInvitation(invitationId) {
+      const moi = await authentifie();
+      const email = moi.email?.toLowerCase() ?? '';
+      refuserFaux(
+        moi,
+        (i) =>
+          i.id === invitationId &&
+          (i.email === email ||
+            i.accepteePar === moi.id ||
+            (i.statut === 'refusee' && i.refuseePar === moi.id)),
+      );
+      perdreLaReponse();
+    },
+
+    async refuserInvitation(jeton) {
+      const moi = await authentifie();
+      if (!/^[0-9a-f]{64}$/.test(jeton)) throw new ErreurInvitation('inconnue');
+      refuserFaux(moi, (i) => i.jeton === jeton);
+      perdreLaReponse();
+    },
+
+    async quitterEcole(etablissementId): Promise<DepartEcole> {
+      const moi = await authentifie();
+      let rendu: DepartEcole | null = null;
+      ecrireEtatEcole((e) => {
+        const ouverts = e.mandats.filter(
+          (m) =>
+            m.compteId === moi.id && m.etablissementId === etablissementId && m.statut !== 'retire',
+        );
+        const departs = (e.departs ??= []);
+        if (ouverts.length === 0) {
+          const deja = departs.some(
+            (d) => d.compteId === moi.id && d.etablissementId === etablissementId,
+          );
+          const nom = e.mandats.find((m) => m.etablissementId === etablissementId)?.etablissement;
+          if (deja && nom) rendu = { etablissement: nom, accesFermes: 0, dejaParti: true };
+          return;
+        }
+        for (const m of ouverts) {
+          m.statut = 'retire';
+          noter(e, 'mandat_quitte', m, 'quitté par le titulaire');
+        }
+        departs.push({ compteId: moi.id, etablissementId });
+        const premier = ouverts[0]!;
+        const restait = e.mandats.some(
+          (m) =>
+            m.etablissementId === etablissementId &&
+            m.role === 'responsable' &&
+            m.statut === 'actif',
+        );
+        if (ouverts.some((m) => m.role === 'responsable') && !restait) {
+          const reprises = (e.reprises ??= []);
+          if (!reprises.some((r) => r.etablissementId === etablissementId && !r.close)) {
+            reprises.push({
+              etablissementId,
+              etablissement: premier.etablissement,
+              partiPar: moi.email,
+              signaleeLe: new Date().toISOString(),
+              close: false,
+            });
+            noter(
+              e,
+              'ecole_a_reprendre',
+              { ...premier, site: null, role: 'responsable' },
+              'dernier responsable parti',
+            );
+          }
+        }
+        rendu = {
+          etablissement: premier.etablissement,
+          accesFermes: ouverts.length,
+          dejaParti: false,
+        };
+      });
+      if (!rendu) throw new ErreurDepart('aucun accès');
+      perdreLaReponse();
+      return rendu;
     },
 
     async mesMandats() {
@@ -793,6 +913,25 @@ function refusFaux(
   return null;
 }
 
+/** Le corps commun du refus (par le lien ou par l'identifiant), au faux serveur : le destinataire seul, rejouable. */
+function refuserFaux(moi: Utilisateur, trouver: (i: InvitationFausse) => boolean): void {
+  let refus: ErreurInvitation | null = null;
+  ecrireEtatEcole((e) => {
+    const i = e.invitations.find(trouver);
+    if (!i) return void (refus = new ErreurInvitation('inconnue'));
+    if (i.statut === 'refusee' && i.refuseePar === moi.id) return;
+    if (i.statut === 'acceptee' && i.accepteePar === moi.id)
+      return void (refus = new ErreurInvitation('acceptee'));
+    const r = refusFaux(e, i, moi);
+    if (r) return void (refus = r);
+    Object.assign(i, { statut: 'refusee', refuseePar: moi.id, fermeeLe: new Date().toISOString() });
+    if (i.courrier && (i.courrier.etat === 'a_envoyer' || i.courrier.etat === 'en_cours'))
+      i.courrier = { ...i.courrier, etat: 'sans_objet' };
+    noter(e, 'invitation_refusee', i);
+  });
+  if (refus) throw refus;
+}
+
 /** Le corps commun de l'acceptation (par le lien ou par l'identifiant), au faux serveur. */
 function accepterFaux(moi: Utilisateur, trouver: (i: InvitationFausse) => boolean) {
   let resultat: MandatFaux | null = null;
@@ -830,6 +969,7 @@ function accepterFaux(moi: Utilisateur, trouver: (i: InvitationFausse) => boolea
       };
       e.mandats.push(m);
       noter(e, 'mandat_ouvert', m);
+      reprendreSiResponsable(e, m);
     }
     Object.assign(i, {
       statut: 'acceptee',

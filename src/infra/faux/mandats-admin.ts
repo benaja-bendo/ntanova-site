@@ -10,7 +10,13 @@ import {
   type PortMandatsAdmin,
 } from '../../modele/espace-ecole';
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
-import { ecrireEtatEcole, lireEtatEcole, noter, type SiteFaux } from './espace-ecole';
+import {
+  ecrireEtatEcole,
+  lireEtatEcole,
+  noter,
+  reprendreSiResponsable,
+  type SiteFaux,
+} from './espace-ecole';
 
 async function reseau(): Promise<void> {
   const latence = Number(localStorage.getItem('ntanova-faux-latence') ?? 50);
@@ -247,6 +253,40 @@ export function creerMandatsAdminFaux(
               : 'mandat_retire',
           mandat,
           raison,
+        );
+        reprendreSiResponsable(e, mandat);
+      });
+    },
+
+    async ecolesAReprendre(etablissementId) {
+      await reseau();
+      const e = lireEtatEcole();
+      return (e.reprises ?? [])
+        .filter((r) => !r.close && (!etablissementId || r.etablissementId === etablissementId))
+        .map((r) => ({
+          etablissementId: r.etablissementId,
+          etablissement: r.etablissement,
+          siteId:
+            e.sites.find((x) => x.etablissementId === r.etablissementId && x.actif)?.id ?? null,
+          signaleeLe: r.signaleeLe,
+          partiPar: r.partiPar,
+        }));
+    },
+
+    async noterReprise(etablissementId, note) {
+      await reseau();
+      const texte = note.trim();
+      if (texte.length < 3 || texte.length > 500)
+        throw new ErreurDecision('Dire comment l’école a été reprise (3 à 500 caractères).');
+      ecrireEtatEcole((e) => {
+        const r = (e.reprises ?? []).find((x) => x.etablissementId === etablissementId && !x.close);
+        if (!r) return;
+        r.close = true;
+        noter(
+          e,
+          'ecole_reprise',
+          { etablissementId, etablissement: r.etablissement, site: null, role: 'responsable' },
+          texte,
         );
       });
     },

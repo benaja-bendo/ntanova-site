@@ -15,7 +15,7 @@ import type { PortVitrineEcole } from './vitrine-ecole';
 export type RoleEcole = 'responsable' | 'tient_la_page';
 /** `public.statut_mandat` : un mandat retiré ne se lit plus côté école. */
 export type StatutMandat = 'actif' | 'suspendu' | 'retire';
-export type StatutInvitation = 'en_attente' | 'acceptee' | 'annulee' | 'expiree';
+export type StatutInvitation = 'en_attente' | 'acceptee' | 'annulee' | 'expiree' | 'refusee';
 /** `public.canal_verification` (P12). */
 export type CanalVerification = 'appel' | 'sur_place' | 'ecrit' | 'autre';
 /** Les gestes que `school_membership_allows` connaît. `engager_frais` reste fermé (P10). */
@@ -80,9 +80,10 @@ export interface MandatAccepte {
  * - `inconnue` : aucun lien de ce nom (`PT404`), ou un lien mal recopié ;
  * - `close` : expirée, annulée ou dont le site n'est plus actif (`PT410`) ;
  * - `autre_compte` : envoyée à une autre adresse, déjà servie, ou une adresse de connexion non confirmée (`42501`) ;
- * - `suspendu` : le même mandat existe déjà, suspendu par NTanova (`PT409`).
+ * - `suspendu` : le même mandat existe déjà, suspendu par NTanova (`PT409`) ;
+ * - `acceptee` : refuser une invitation déjà acceptée par ce compte (`PT409` au refus) : on quitte l'école (lot B).
  */
-export type RefusInvitation = 'inconnue' | 'close' | 'autre_compte' | 'suspendu';
+export type RefusInvitation = 'inconnue' | 'close' | 'autre_compte' | 'suspendu' | 'acceptee';
 
 export class ErreurInvitation extends Error {
   override name = 'ErreurInvitation';
@@ -93,8 +94,15 @@ export class ErreurInvitation extends Error {
   }
 }
 
-/** Le refus d'une invitation selon le code de la base ; `null` : ce n'est pas un refus (réseau, panne). */
-export function refusSelonCode(code: string | undefined): RefusInvitation | null {
+/**
+ * Le refus d'une invitation selon le code de la base ; `null` : ce n'est pas un refus (réseau, panne). `geste` : au refus
+ * (lot B), `PT409` veut dire « déjà acceptée par vous ».
+ */
+export function refusSelonCode(
+  code: string | undefined,
+  geste: 'accepter' | 'refuser' = 'accepter',
+): RefusInvitation | null {
+  if (geste === 'refuser' && code === 'PT409') return 'acceptee';
   switch (code) {
     case 'PT404':
       return 'inconnue';
@@ -129,6 +137,41 @@ export function lireJetonDuFragment(fragment: string): string | 'invalide' | nul
 export function lienInvitation(origine: string, jeton: string): string {
   if (!JETON.test(jeton)) throw new Error('Jeton d’invitation mal formé.');
   return `${new URL('/mon-ecole/', origine).href}#${CLE_FRAGMENT}=${jeton}`;
+}
+
+/** Une école de la personne et ses accès ouverts (actifs ou suspendus) : ce que « Quitter cette école » retire en une fois. */
+export interface EcoleDesMandats {
+  etablissementId: string;
+  etablissement: string;
+  mandats: MandatEcole[];
+}
+
+/** Les mandats regroupés par établissement, dans l'ordre de leur première ouverture. */
+export function ecolesDesMandats(mandats: readonly MandatEcole[]): EcoleDesMandats[] {
+  const ecoles = new Map<string, EcoleDesMandats>();
+  for (const m of mandats) {
+    const e = ecoles.get(m.etablissementId);
+    if (e) e.mandats.push(m);
+    else
+      ecoles.set(m.etablissementId, {
+        etablissementId: m.etablissementId,
+        etablissement: m.etablissement,
+        mandats: [m],
+      });
+  }
+  return [...ecoles.values()];
+}
+
+/** Ce que « Quitter cette école » a fait (`leave_school`) : rejoué, il rend `dejaParti`. */
+export interface DepartEcole {
+  etablissement: string;
+  accesFermes: number;
+  dejaParti: boolean;
+}
+
+/** Le départ refusé parce que ce compte n'a, ou n'a plus, aucun accès à cette école (`PT404`). */
+export class ErreurDepart extends Error {
+  override name = 'ErreurDepart';
 }
 
 /** « Lycée X · site Centre » ou « Lycée X · tout l’établissement ». */
@@ -227,6 +270,18 @@ export interface PortEspaceEcole extends PortVitrineEcole {
   apercuInvitation(jeton: string): Promise<ApercuInvitation>;
   /** `POST /ecole/invitations/{id}/accepter` : les mêmes refus que le lien. Lève `ErreurInvitation`. */
   accepterMonInvitation(invitationId: string): Promise<MandatAccepte>;
+  /**
+   * `POST /ecole/invitations/{id}/refuser` (lot B) : le destinataire clôt l'invitation, sans justification. Rejouable. Lève
+   * `ErreurInvitation` (`acceptee` si ce compte l'a déjà acceptée).
+   */
+  refuserMonInvitation(invitationId: string): Promise<void>;
+  /** `POST /ecole/invitations/refuser` (jeton dans le corps) : le même refus, depuis le lien de secours. */
+  refuserInvitation(jeton: string): Promise<void>;
+  /**
+   * `POST /ecole/etablissements/{id}/quitter` (lot B) : retire tous les accès ouverts de ce compte dans l'établissement,
+   * suspendus compris. Rejouable. Lève `ErreurDepart` si le compte n'y a aucun accès.
+   */
+  quitterEcole(etablissementId: string): Promise<DepartEcole>;
   /** `GET /ecole/mandats` */
   mesMandats(): Promise<MandatEcole[]>;
   /** `GET /ecole/sites/{site}/permissions` : relu à chaque appel. */
@@ -279,7 +334,7 @@ export interface InvitationAdmin {
 
 /** Les quatre états que l'administration distingue, plus les fins d'une invitation. */
 export type EtapeInvitation =
-  'creee' | 'pris_en_charge' | 'parti' | 'echec' | 'acceptee' | 'annulee' | 'expiree';
+  'creee' | 'pris_en_charge' | 'parti' | 'echec' | 'acceptee' | 'annulee' | 'expiree' | 'refusee';
 
 export const libelleEtape: Record<EtapeInvitation, string> = {
   creee: 'Invitation créée, aucun courrier',
@@ -289,6 +344,7 @@ export const libelleEtape: Record<EtapeInvitation, string> = {
   acceptee: 'Invitation acceptée',
   annulee: 'Invitation annulée',
   expiree: 'Invitation expirée',
+  refusee: 'Refusée par le destinataire',
 };
 
 /** Pourquoi un envoi a échoué, en mots : l'adresse, ou le service (à revoir côté NTanova). */
@@ -307,6 +363,7 @@ export function etapeDeLInvitation(
 ): EtapeInvitation {
   if (i.statut === 'acceptee') return 'acceptee';
   if (i.statut === 'annulee') return 'annulee';
+  if (i.statut === 'refusee') return 'refusee';
   if (i.statut === 'expiree' || i.echue) return 'expiree';
   switch (i.courrier?.etat) {
     case 'a_envoyer':
@@ -346,10 +403,14 @@ export interface EvenementMandat {
     | 'invitation_acceptee'
     | 'invitation_annulee'
     | 'invitation_expiree'
+    | 'invitation_refusee'
     | 'mandat_ouvert'
     | 'mandat_suspendu'
     | 'mandat_retabli'
-    | 'mandat_retire';
+    | 'mandat_retire'
+    | 'mandat_quitte'
+    | 'ecole_a_reprendre'
+    | 'ecole_reprise';
   compte: string | null;
   etablissement: string;
   site: string | null;
@@ -366,7 +427,22 @@ export const libelleEvenement: Record<EvenementMandat['action'], string> = {
   mandat_suspendu: 'Accès suspendu',
   mandat_retabli: 'Accès rétabli',
   mandat_retire: 'Accès retiré',
+  invitation_refusee: 'Refusée par le destinataire',
+  mandat_quitte: 'Accès quitté par la personne',
+  ecole_a_reprendre: 'École à reprendre : le dernier responsable est parti',
+  ecole_reprise: 'École reprise',
 };
+
+/** Une école dont le dernier responsable est parti de lui-même (lot B) : NTanova vérifie le prochain contact. */
+export interface EcoleAReprendre {
+  etablissementId: string;
+  etablissement: string;
+  /** Un site actif de l'établissement, pour ouvrir sa fiche ; nul s'il n'en reste aucun. */
+  siteId: string | null;
+  signaleeLe: string;
+  /** Le nom du profil parti en dernier, s'il est connu. */
+  partiPar: string | null;
+}
 
 export interface SaisieInvitation {
   etablissementId: string;
@@ -452,6 +528,10 @@ export interface PortMandatsAdmin {
   relancerCourrier(invitationId: string, origine?: string): Promise<void>;
   /** `POST /admin/invitations/{id}/annuler` */
   annulerInvitation(invitationId: string, motif: string): Promise<void>;
+  /** `GET /admin/ecoles-a-reprendre` (lot B) : toutes, ou celle d'un établissement. */
+  ecolesAReprendre(etablissementId?: string): Promise<EcoleAReprendre[]>;
+  /** `POST /admin/etablissements/{id}/reprise` : NTanova a repris l'école autrement qu'en invitant, avec une note. */
+  noterReprise(etablissementId: string, note: string): Promise<void>;
   /** `POST /admin/mandats/{id}/{geste}` : vaut dès l'appel suivant du compte, session ouverte comprise. */
   changerMandat(
     mandatId: string,

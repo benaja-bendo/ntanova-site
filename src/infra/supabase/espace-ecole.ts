@@ -19,10 +19,12 @@ import {
 } from '@supabase/supabase-js';
 import { PUBLIC_SUPABASE_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from 'astro:env/client';
 import {
+  ErreurDepart,
   ErreurInvitation,
   GESTES_ECOLE,
   refusSelonCode,
   type ApercuInvitation,
+  type DepartEcole,
   type InvitationRecue,
   type MandatAccepte,
   type MandatEcole,
@@ -386,6 +388,45 @@ export function creerEspaceEcole(
       return lireMandatAccepte(data);
     },
 
+    async refuserMonInvitation(invitationId): Promise<void> {
+      const c = sb();
+      const { error } = await avecDelai(
+        c.rpc('decline_my_school_invitation', { p_invitation: invitationId }),
+        DELAI,
+      );
+      invitationRefusee(error, c, 'refuser');
+    },
+
+    async refuserInvitation(jeton): Promise<void> {
+      const c = sb();
+      const { error } = await avecDelai(
+        c.rpc('decline_school_invitation', { p_token: jeton }),
+        DELAI,
+      );
+      invitationRefusee(error, c, 'refuser');
+    },
+
+    async quitterEcole(etablissementId): Promise<DepartEcole> {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('leave_school', { p_institution: etablissementId }),
+        DELAI,
+      );
+      if (error?.code === 'PT404') throw new ErreurDepart('aucun accès');
+      verifier(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        institution_name: string;
+        memberships_closed: number;
+        already_left: boolean;
+      } | null;
+      if (!l) throw new Error('Réponse vide');
+      return {
+        etablissement: l.institution_name,
+        accesFermes: l.memberships_closed,
+        dejaParti: l.already_left === true,
+      };
+    },
+
     async mesMandats(): Promise<MandatEcole[]> {
       const c = sb();
       const reponse = await avecDelai(c.rpc('my_school_memberships'), DELAI);
@@ -579,9 +620,13 @@ export function creerEspaceEcole(
   };
 
   /** Un refus d'invitation dans les termes de l'écran : ni le jeton ni le message de la base, le code suffit. */
-  function invitationRefusee(erreur: ErreurApi | null, auteur: SupabaseClient): void {
+  function invitationRefusee(
+    erreur: ErreurApi | null,
+    auteur: SupabaseClient,
+    geste: 'accepter' | 'refuser' = 'accepter',
+  ): void {
     if (!erreur) return;
-    const refus = refusSelonCode(erreur.code);
+    const refus = refusSelonCode(erreur.code, geste);
     if (refus) throw new ErreurInvitation(refus);
     verifier(erreur, auteur);
   }

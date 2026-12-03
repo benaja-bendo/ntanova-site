@@ -186,7 +186,7 @@ export const listes = {
   // Les mandats d'école (lot 1 SaaS, 20261201230000) : les mots des rôles attendent P11, seuls leurs libellés changeront.
   role_ecole: ['responsable', 'tient_la_page'],
   statut_mandat: ['actif', 'suspendu', 'retire'],
-  statut_invitation: ['en_attente', 'acceptee', 'annulee', 'expiree'],
+  statut_invitation: ['en_attente', 'acceptee', 'annulee', 'expiree', 'refusee'],
   canal_verification: ['appel', 'sur_place', 'ecrit', 'autre'],
   // Les propositions de page (lot 2 SaaS, 20261202100000) : les horaires d'abord, les rubriques suivantes s'ajoutent ici.
   rubrique_vitrine: ['horaires'],

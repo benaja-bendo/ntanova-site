@@ -9,6 +9,10 @@
  * distingue invitation créée, envoi pris en charge, courrier parti, échec et invitation acceptée ; un envoi se relance sans
  * second mandat. Le lien à jeton reste un secours, montré UNE fois à la création (la base n'en garde que l'empreinte), à
  * copier sans passer par une adresse de partage (`wa.me`) qui l'écrirait dans une requête.
+ *
+ * Lot B (03/12) : une invitation refusée se lit « Refusée par le destinataire » ; un départ, « Accès quitté par la personne ».
+ * Quand le dernier responsable est parti, un bandeau le dit en tête : NTanova vérifie le prochain contact avant d'inviter.
+ * Le signalement se clôt de lui-même à l'arrivée d'un responsable, ou par « Noter la reprise » (avec une note).
  */
 import { useCallback, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
@@ -29,6 +33,7 @@ import {
   libelleRoleEcole,
   lienInvitation,
   saisieInvitationVide,
+  type EcoleAReprendre,
   type EvenementMandat,
   type InvitationAdmin,
   type InvitationCreee,
@@ -51,6 +56,7 @@ const pastilleEtape: Record<EtapeInvitation, string> = {
   acceptee: v2.pastilleSucces,
   annulee: v2.pastilleNeutre,
   expiree: v2.pastilleAttention,
+  refusee: v2.pastilleAttention,
 };
 
 const heure = (iso: string) =>
@@ -61,6 +67,7 @@ const heure = (iso: string) =>
   });
 
 type Geste =
+  | { quoi: 'reprise' }
   | { quoi: 'annuler'; invitation: InvitationAdmin }
   | { quoi: 'suspendre' | 'retablir' | 'retirer'; mandat: MandatAdmin };
 
@@ -90,6 +97,7 @@ export function AccesEcole({
   const [mandats, setMandats] = useState<MandatAdmin[] | null>(null);
   const [invitations, setInvitations] = useState<InvitationAdmin[] | null>(null);
   const [historique, setHistorique] = useState<EvenementMandat[]>([]);
+  const [aReprendre, setAReprendre] = useState<EcoleAReprendre | null>(null);
   /** Le moment de la dernière lecture : l'âge d'un envoi se compte depuis lui, pas pendant le rendu. */
   const [luLe, setLuLe] = useState(0);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -100,14 +108,16 @@ export function AccesEcole({
   const [geste, setGeste] = useState<Geste | null>(null);
 
   const relire = useCallback(async () => {
-    const [m, i, h] = await Promise.all([
+    const [m, i, h, r] = await Promise.all([
       admin.mandatsDeLEtablissement(etablissementId),
       admin.invitationsDeLEtablissement(etablissementId),
       admin.historiqueDesMandats(etablissementId),
+      admin.ecolesAReprendre(etablissementId),
     ]);
     setMandats(m);
     setInvitations(i);
     setHistorique(h);
+    setAReprendre(r[0] ?? null);
     setLuLe(Date.now());
   }, [admin, etablissementId]);
 
@@ -117,12 +127,14 @@ export function AccesEcole({
       admin.mandatsDeLEtablissement(etablissementId),
       admin.invitationsDeLEtablissement(etablissementId),
       admin.historiqueDesMandats(etablissementId),
+      admin.ecolesAReprendre(etablissementId),
     ])
-      .then(([m, i, h]) => {
+      .then(([m, i, h, r]) => {
         if (!vivant) return;
         setMandats(m);
         setInvitations(i);
         setHistorique(h);
+        setAReprendre(r[0] ?? null);
         setLuLe(Date.now());
       })
       .catch((e: unknown) => vivant && setErreur(messageErreur(e)));
@@ -163,6 +175,24 @@ export function AccesEcole({
         NTanova relira.
       </p>
       {erreur && <Bandeau ton="erreur">{erreur}</Bandeau>}
+
+      {aReprendre && (
+        <div className={cn(v2.bandeAttention, 'flex-col items-start gap-2')} role="status">
+          <p className="m-0">
+            <b>École à reprendre.</b> Le dernier responsable
+            {aReprendre.partiPar ? ` (${aReprendre.partiPar})` : ''} a quitté l’école le{' '}
+            {dateLongue(aReprendre.signaleeLe)}. Vérifie le prochain contact auprès de
+            l’établissement avant d’inviter : le signalement se clôt quand un responsable accepte.
+          </p>
+          <button
+            type="button"
+            className={cn(v2.lien, 'min-h-0 text-sm')}
+            onClick={() => setGeste({ quoi: 'reprise' })}
+          >
+            Noter la reprise sans inviter
+          </button>
+        </div>
+      )}
 
       {creee && (
         <div className={cn(v2.motifBlanc, 'border-primary')} role="status">
@@ -385,7 +415,10 @@ export function AccesEcole({
           valider={async (motif) => {
             surOccupation(true);
             try {
-              if (geste.quoi === 'annuler') {
+              if (geste.quoi === 'reprise') {
+                await admin.noterReprise(etablissementId, motif);
+                surChangement('La reprise de l’école est notée.');
+              } else if (geste.quoi === 'annuler') {
                 await admin.annulerInvitation(geste.invitation.id, motif);
                 surChangement('L’invitation est annulée.');
               } else {
@@ -637,9 +670,11 @@ function GesteAvecMotif({
   const [refus, setRefus] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const titre =
-    geste.quoi === 'annuler'
-      ? `Annuler l’invitation de ${geste.invitation.email}`
-      : `${libelleGesteMandat[geste.quoi]} l’accès de ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`;
+    geste.quoi === 'reprise'
+      ? 'Noter la reprise de l’école'
+      : geste.quoi === 'annuler'
+        ? `Annuler l’invitation de ${geste.invitation.email}`
+        : `${libelleGesteMandat[geste.quoi]} l’accès de ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`;
   return (
     <form
       className={v2.motif}
@@ -655,14 +690,17 @@ function GesteAvecMotif({
       }}
     >
       <p className="m-0 font-bold [overflow-wrap:anywhere]">{titre}</p>
-      {geste.quoi !== 'annuler' && geste.quoi !== 'retablir' && (
+      {geste.quoi !== 'annuler' && geste.quoi !== 'retablir' && geste.quoi !== 'reprise' && (
         <p className="m-0 text-sm">
           Vaut dès le prochain geste de la personne, même si son écran est ouvert.
           {geste.quoi === 'retirer' &&
             ' Un accès retiré ne se rétablit pas : il faudra une nouvelle invitation.'}
         </p>
       )}
-      <Champ libelle="Pourquoi" erreur={refus ?? undefined}>
+      <Champ
+        libelle={geste.quoi === 'reprise' ? 'Comment l’école a été reprise' : 'Pourquoi'}
+        erreur={refus ?? undefined}
+      >
         {(a) => (
           <input
             {...a}
@@ -680,7 +718,11 @@ function GesteAvecMotif({
           className={v2.petit}
           enCours={enCours}
         >
-          {geste.quoi === 'annuler' ? 'Annuler l’invitation' : libelleGesteMandat[geste.quoi]}
+          {geste.quoi === 'reprise'
+            ? 'Noter la reprise'
+            : geste.quoi === 'annuler'
+              ? 'Annuler l’invitation'
+              : libelleGesteMandat[geste.quoi]}
         </Bouton>
         <Bouton variante="secondaire" className={v2.petit} onClick={annuler} disabled={enCours}>
           Ne rien faire

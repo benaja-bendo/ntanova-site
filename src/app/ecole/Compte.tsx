@@ -15,10 +15,13 @@
  *   l'en-tête. Trois lectures indépendantes (accès NTanova, écoles, invitations) : une panne ne masque que sa rubrique,
  *   qui le dit avec « Réessayer ». « Ouvrir l'administration » note le compte choisi (`compte-choisi.ts`) : l'admin
  *   propose de changer de compte si le sien diffère.
+ * - Lot B (retours du 03/12) : « Refuser » à côté d'« Accepter » dans « Invitations reçues », et « Mes écoles », le détail de
+ *   chaque établissement avec « Quitter cette école » (tous les accès de la personne pour cet établissement).
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   changementsDesMandats,
+  ecolesDesMandats,
   libelleRoleEcole,
   perimetreDuMandat,
   libelleRoleEcole as libelleRole,
@@ -33,6 +36,7 @@ import { obtenirEspaceEcole } from '../../infra/index';
 import { BoutonGoogle, useEnLigne } from '../commun/BoutonGoogle';
 import { noterCompteChoisi, oublierCompteChoisi } from '../commun/compte-choisi';
 import { InvitationsRecues } from './InvitationsRecues';
+import { QuitterEcole } from './QuitterEcole';
 import {
   CANAL_SESSION_ECOLE,
   ecrireEtatOnglet,
@@ -84,6 +88,7 @@ export default function Compte({ aide }: { aide: string }) {
   const [avis, setAvis] = useState<string[]>([]);
   const [invitationEnAttente, setInvitationEnAttente] = useState<boolean>(false);
   const [acceptee, setAcceptee] = useState<string | null>(null);
+  const [refusee, setRefusee] = useState<string | null>(null);
   const enLigne = useEnLigne();
   const mandatsVus = useRef<MandatEcole[] | null>(null);
   const canal = useRef<BroadcastChannel | null>(null);
@@ -111,6 +116,7 @@ export default function Compte({ aide }: { aide: string }) {
       setAvis([]);
       setInvitationEnAttente(false);
       setAcceptee(null);
+      setRefusee(null);
       setFin(raison);
     },
     [port],
@@ -493,6 +499,12 @@ export default function Compte({ aide }: { aide: string }) {
         </p>
       )}
 
+      {refusee && (
+        <p className={v2.bandeAttention} role="status">
+          Invitation de {refusee} refusée. NTanova en est informée ; aucun accès n’est ouvert.
+        </p>
+      )}
+
       <section className={v2.carte} aria-labelledby="compte-espaces">
         <h2 id="compte-espaces" className={v2.titreSection}>
           Mes espaces
@@ -720,10 +732,70 @@ export default function Compte({ aide }: { aide: string }) {
           setAcceptee(
             `${i.site ? `${i.etablissement} · ${i.site}` : i.etablissement} (${libelleRole[m.role]})`,
           );
+          setRefusee(null);
+          setInvitations((x) => x.filter((y) => y.id !== i.id));
+          void relire();
+        }}
+        surRefusee={(i) => {
+          setAcceptee(null);
+          setRefusee(i.etablissement);
           setInvitations((x) => x.filter((y) => y.id !== i.id));
           void relire();
         }}
       />
+
+      {mandatsLus.length > 0 && (
+        <section className={v2.carte} aria-labelledby="compte-ecoles">
+          <h2 id="compte-ecoles" className={v2.titreSection}>
+            Mes écoles
+          </h2>
+          <ul className="m-0 flex list-none flex-col gap-4 p-0">
+            {ecolesDesMandats(mandatsLus).map((ecole) => (
+              <li
+                key={ecole.etablissementId}
+                className="flex flex-col gap-2 border-b border-border pb-4 last:border-b-0 last:pb-0"
+              >
+                <b className="text-[17px] [overflow-wrap:anywhere]">{ecole.etablissement}</b>
+                <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
+                  {ecole.mandats.map((m) => (
+                    <li key={m.id} className="flex flex-wrap items-center gap-2">
+                      <span className="[overflow-wrap:anywhere]">
+                        {m.site ? `Site ${m.site}` : 'Tout l’établissement'}
+                      </span>
+                      <span className={v2.pastilleNeutre}>{libelleRoleEcole[m.role]}</span>
+                      {m.statut === 'suspendu' && (
+                        <span className={v2.pastilleAttention}>Suspendu par NTanova</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <QuitterEcole
+                  port={port}
+                  ecole={ecole}
+                  bloque={bloqueEcoles}
+                  surParti={(depart) => {
+                    // Dit une fois : la relecture ne le redit pas comme un accès « qui a pris fin ».
+                    const restants = (mandatsVus.current ?? []).filter(
+                      (m) => m.etablissementId !== ecole.etablissementId,
+                    );
+                    mandatsVus.current = restants;
+                    setMandats(restants);
+                    setSites(
+                      (x) => x?.filter((y) => y.etablissementId !== ecole.etablissementId) ?? x,
+                    );
+                    setAvis((x) => [
+                      ...x,
+                      `Vous avez quitté ${depart.etablissement || ecole.etablissement}. Votre compte NTanova et vos autres écoles restent disponibles.`,
+                    ]);
+                    void relire();
+                  }}
+                  surPlusDAcces={() => void relire()}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section
         className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"

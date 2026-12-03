@@ -9,12 +9,15 @@
  *   en est effacée dès l'acceptation, l'abandon ou la déconnexion ; un lien à jeton montre l'établissement, le site et le
  *   rôle avant « Accepter » (retours d'essai, session 3), et les invitations reçues à l'adresse du compte se lisent ici aussi ;
  * - les accès sont relus EN LIGNE à l'ouverture, après F5, au retour sur l'écran et avant chaque geste ;
- * - rien ici ne touche la session ni les fiches de l'espace relais.
+ * - rien ici ne touche la session ni les fiches de l'espace relais ;
+ * - lot B (03/12) : « Refuser » à côté d'« Accepter » (liste reçue et aperçu du lien de secours), et « Quitter cette école »
+ *   sous les accès de chaque établissement, dans « Mes accès ».
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ErreurInvitation,
   changementsDesMandats,
+  ecolesDesMandats,
   libelleGeste,
   libelleRoleEcole,
   lireJetonDuFragment,
@@ -32,7 +35,13 @@ import { dateLongue } from '../../modele/pointe-noire';
 import { obtenirEspaceEcole } from '../../infra/index';
 import { BoutonGoogle, useEnLigne } from '../commun/BoutonGoogle';
 import { MaPage } from './MaPage';
-import { InvitationsRecues, PerimetreInvitation, phraseRefus } from './InvitationsRecues';
+import {
+  InvitationsRecues,
+  PerimetreInvitation,
+  RefuserInvitation,
+  phraseRefus,
+} from './InvitationsRecues';
+import { QuitterEcole } from './QuitterEcole';
 import type { RefusInvitation } from '../../modele/espace-ecole';
 import {
   CANAL_SESSION_ECOLE,
@@ -79,6 +88,8 @@ type Invitation =
   | { etat: 'en_cours'; jeton: string }
   | { etat: 'echec'; jeton: string; reseau: boolean }
   | { etat: 'acceptee'; mandat: MandatAccepte }
+  /** Le destinataire a refusé l'invitation du lien (lot B). */
+  | { etat: 'declinee'; etablissement: string }
   | { etat: 'refusee'; refus: RefusInvitation; jeton: string };
 
 type Verification = { etat: 'ok'; le: Date } | { etat: 'hors_ligne' } | { etat: 'erreur' };
@@ -559,6 +570,12 @@ export default function App({ aide }: { aide: string }) {
         bloque={!enLigne || verification?.etat !== 'ok'}
         changerDeCompte={() => deconnecter(true)}
         abandonner={abandonnerInvitation}
+        refuser={(jeton) => port.refuserInvitation(jeton)}
+        surRefusee={(etablissement) => {
+          effacerInvitationOnglet();
+          setInvitation({ etat: 'declinee', etablissement });
+          void relire();
+        }}
       />
       <InvitationsRecues
         port={port}
@@ -568,6 +585,11 @@ export default function App({ aide }: { aide: string }) {
         bloque={!enLigne || verification?.etat !== 'ok'}
         surAcceptee={(mandat) => {
           setInvitation({ etat: 'acceptee', mandat });
+          void relire();
+        }}
+        surRefusee={(i) => {
+          setRecues((x) => x.filter((y) => y.id !== i.id));
+          setInvitation({ etat: 'declinee', etablissement: i.etablissement });
           void relire();
         }}
       />
@@ -619,17 +641,42 @@ export default function App({ aide }: { aide: string }) {
         </div>
       ) : (
         montrerAcces && (
-          <ul className="m-0 flex list-none flex-col gap-3 p-0">
-            {mandats.map((m) => (
-              <li key={m.id}>
-                <CarteMandat
-                  mandat={m}
+          <ul className="m-0 flex list-none flex-col gap-5 p-0" aria-label="Mes écoles">
+            {ecolesDesMandats(mandats).map((ecole) => (
+              <li key={ecole.etablissementId} className="flex flex-col gap-3">
+                <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                  {ecole.mandats.map((m) => (
+                    <li key={m.id}>
+                      <CarteMandat
+                        mandat={m}
+                        bloque={!enLigne || verification?.etat !== 'ok'}
+                        lire={async () => {
+                          const p = m.siteId ? await port.permissions(m.siteId) : null;
+                          void relire();
+                          return p;
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <QuitterEcole
+                  port={port}
+                  ecole={ecole}
                   bloque={!enLigne || verification?.etat !== 'ok'}
-                  lire={async () => {
-                    const p = m.siteId ? await port.permissions(m.siteId) : null;
+                  surParti={(depart) => {
+                    // Le départ se dit une fois : la relecture ne le redit pas comme un accès « qui a pris fin ».
+                    const restants = (mandatsVus.current ?? []).filter(
+                      (m) => m.etablissementId !== ecole.etablissementId,
+                    );
+                    mandatsVus.current = restants;
+                    setMandats(restants);
+                    setAvis((x) => [
+                      ...x,
+                      `Vous avez quitté ${depart.etablissement || ecole.etablissement}. Votre compte NTanova et vos autres écoles restent disponibles.`,
+                    ]);
                     void relire();
-                    return p;
                   }}
+                  surPlusDAcces={() => void relire()}
                 />
               </li>
             ))}
@@ -742,6 +789,8 @@ function ResultatInvitation({
   bloque,
   changerDeCompte,
   abandonner,
+  refuser,
+  surRefusee,
 }: {
   invitation: Invitation;
   compte: Utilisateur;
@@ -751,6 +800,8 @@ function ResultatInvitation({
   bloque: boolean;
   changerDeCompte: () => Promise<void>;
   abandonner: () => void;
+  refuser: (jeton: string) => Promise<void>;
+  surRefusee: (etablissement: string) => void;
 }) {
   switch (invitation.etat) {
     case 'a_reprendre':
@@ -794,7 +845,8 @@ function ResultatInvitation({
           </h2>
           <p className="text-sm">
             NTanova a vérifié votre désignation auprès de l’établissement. Vérifiez ce qui sera
-            ouvert pour <b className="[overflow-wrap:anywhere]">{compte.email}</b>, puis acceptez.
+            ouvert pour <b className="[overflow-wrap:anywhere]">{compte.email}</b>, puis acceptez ou
+            refusez.
           </p>
           <PerimetreInvitation {...invitation.apercu} />
           <button
@@ -805,12 +857,18 @@ function ResultatInvitation({
           >
             Accepter
           </button>
+          <RefuserInvitation
+            etablissement={invitation.apercu.etablissement}
+            bloque={bloque}
+            refuser={() => refuser(invitation.jeton)}
+            surRefusee={() => surRefusee(invitation.apercu.etablissement)}
+          />
           <div className="flex flex-wrap gap-3">
             <button type="button" className={v2.lien} onClick={() => void changerDeCompte()}>
               Ce n’est pas mon compte
             </button>
             <button type="button" className={v2.lien} onClick={abandonner}>
-              Ne pas accepter maintenant
+              Répondre plus tard
             </button>
           </div>
         </section>
@@ -826,6 +884,13 @@ function ResultatInvitation({
         <Bandeau ton="public" icone="coche">
           Invitation acceptée : votre accès est ouvert ({libelleRoleEcole[invitation.mandat.role]}).
         </Bandeau>
+      );
+    case 'declinee':
+      return (
+        <p className={v2.bandeAttention} role="status">
+          Invitation de {invitation.etablissement} refusée. NTanova en est informée ; aucun accès
+          n’est ouvert.
+        </p>
       );
     case 'echec':
       return (

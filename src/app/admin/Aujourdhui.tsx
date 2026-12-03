@@ -21,6 +21,7 @@ import { ajouterJours, jourDuCongo } from '../../modele/date-declaration';
 import { resumerDemandes, type DemandesResumees } from '../../modele/demandes-familles';
 import { resumerPourAujourdhui } from '../../modele/messages-recus';
 import { zonesOuvertesRacines } from '../../modele/vue-ensemble';
+import type { EcoleAReprendre } from '../../modele/espace-ecole';
 import { cn } from '@/lib/utils';
 import { Bandeau } from '@/ui/v2/formulaire';
 import { cadreTableau, surtitre, tableau } from './ui';
@@ -232,6 +233,8 @@ export function Aujourdhui({
     ReturnType<typeof resumerPourAujourdhui> | 'panne' | null
   >(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Lot B (03/12) : les écoles dont le dernier responsable est parti ; la carte n'apparaît que s'il y en a.
+  const [aReprendre, setAReprendre] = useState<EcoleAReprendre[]>([]);
 
   useEffect(() => {
     let abandonne = false;
@@ -273,6 +276,10 @@ export function Aujourdhui({
     void admin
       .demandesDesFamilles(ajouterJours(jourDuCongo(), -JOURS_DES_DEMANDES))
       .then((d) => !abandonne && setDemandes(resumerDemandes(d)))
+      .catch(() => undefined);
+    void admin
+      .ecolesAReprendre()
+      .then((l) => !abandonne && setAReprendre(l))
       .catch(() => undefined);
     void admin
       .resumeMessages()
@@ -402,6 +409,24 @@ export function Aujourdhui({
                 geste="Payer"
                 {...(paie && paie.total > 0 ? { chemin: 'paie' } : {})}
               />
+              {aReprendre.length > 0 && (
+                <Attente
+                  titre={aReprendre.length > 1 ? 'écoles à reprendre' : 'école à reprendre'}
+                  nombre={aReprendre.length}
+                  detail={
+                    aReprendre.length === 1
+                      ? `${aReprendre[0]!.etablissement} : le dernier responsable est parti, vérifie le prochain contact`
+                      : 'le dernier responsable est parti : vérifie le prochain contact'
+                  }
+                  attention
+                  geste="Reprendre"
+                  chemin={
+                    aReprendre.length === 1 && aReprendre[0]!.siteId
+                      ? `ecoles/fiche/${aReprendre[0]!.siteId}`
+                      : 'ecoles'
+                  }
+                />
+              )}
             </ul>
           </section>
 

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   changementsDesMandats,
   erreursInvitation,
+  ecolesDesMandats,
   etapeDeLInvitation,
   lienInvitation,
   peutRelancer,
@@ -53,6 +54,9 @@ describe('les refus de la base, dans les termes de l’écran', () => {
     expect(refusSelonCode('PT410')).toBe('close');
     expect(refusSelonCode('42501')).toBe('autre_compte');
     expect(refusSelonCode('PT409')).toBe('suspendu');
+    // Lot B des retours du 03/12 : refuser une invitation déjà acceptée renvoie vers « Quitter cette école ».
+    expect(refusSelonCode('PT409', 'refuser')).toBe('acceptee');
+    expect(refusSelonCode('PT410', 'refuser')).toBe('close');
   });
 
   it('ne prend pas une panne pour un refus', () => {
@@ -173,6 +177,10 @@ describe('l’état d’une invitation pour l’administration (retours d’essa
     expect(
       etapeDeLInvitation({ statut: 'en_attente', echue: true, courrier: courrier('echec') }),
     ).toBe('expiree');
+    // Lot B : un refus passe avant l'échéance et avant l'état du courrier.
+    expect(
+      etapeDeLInvitation({ statut: 'refusee', echue: true, courrier: courrier('sans_objet') }),
+    ).toBe('refusee');
   });
 
   it('se relance seulement en attente, et quand rien n’est en route', () => {
@@ -186,5 +194,21 @@ describe('l’état d’une invitation pour l’administration (retours d’essa
     expect(peutRelancer({ statut: 'en_attente', echue: true, courrier: courrier('echec') })).toBe(
       false,
     );
+  });
+});
+
+describe('les écoles de « Quitter cette école » (lot B des retours du 03/12)', () => {
+  it('regroupe tous les accès d’un établissement, un accès suspendu compris, dans l’ordre d’arrivée', () => {
+    const autre: MandatEcole = {
+      ...mandat('m3'),
+      etablissementId: 'f',
+      etablissement: '[Exemple] Collège',
+    };
+    const ecoles = ecolesDesMandats([mandat('m1'), autre, mandat('m2', 'suspendu')]);
+    expect(ecoles.map((e) => [e.etablissementId, e.mandats.map((m) => m.id)])).toEqual([
+      ['e', ['m1', 'm2']],
+      ['f', ['m3']],
+    ]);
+    expect(ecolesDesMandats([])).toEqual([]);
   });
 });
