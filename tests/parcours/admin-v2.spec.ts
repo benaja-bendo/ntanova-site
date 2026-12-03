@@ -37,6 +37,8 @@ test('le cadre : cinq cases et « Plus » sur téléphone, la barre de côté et
       /^Messages reçus/,
       // Lot 2 SaaS : la relecture des corrections proposées par les écoles.
       /^Corrections/,
+      // Lot C des retours du 03/12 : retrouver une personne.
+      /^Utilisateurs/,
       /^Zones/,
       /^Paie/,
       /^Santé des envois/,

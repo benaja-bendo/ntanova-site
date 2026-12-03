@@ -2,6 +2,7 @@ import type { LuSur } from '../../modele/contacts';
 import { creerDoubleFaux, repartirEnAal1 } from './double-verification';
 import { creerMandatsAdminFaux } from './mandats-admin';
 import { creerRelectureVitrineFausse } from './relecture-vitrine';
+import { creerUtilisateursFaux } from './utilisateurs';
 import { photoExemple, photoExempleAdresse } from './photo-exemple';
 import { dateDeclareeValide, jourDuCongo } from '../../modele/date-declaration';
 import type {
@@ -1467,22 +1468,46 @@ const messagesRecus = creerMessagesFaux({
     localStorage.getItem('ntanova-faux-scenario') === 'admin' ? messagesDesPlanches() : null,
 });
 
+// Lot 1 SaaS (ticket 254) : les mandats d'école, sur l'état de l'espace école ; les noms viennent des écoles d'ici.
+const mandatsFaux = creerMandatsAdminFaux((etablissementId) =>
+  Object.values(lireEtat().campus)
+    .filter((c) => c.institutionId === etablissementId)
+    .map((c) => ({
+      id: c.id,
+      etablissementId,
+      etablissement: c.nom,
+      site: c.etiquette ?? c.nom,
+      actif: c.publication !== 'retiree' && !c.corbeille,
+    })),
+);
+
+// Lot C des retours du 03/12 : « Utilisateurs », des personnes fictives plus le compte connecté et le relais en attente.
+const utilisateursFaux = creerUtilisateursFaux({
+  reseau,
+  sites: () =>
+    Object.values(lireEtat().campus)
+      .filter(
+        (c) => c.publication !== 'retiree' && !c.corbeille && c.institutionId !== ECOLE_A_SITUER,
+      )
+      .map((c) => ({ id: c.id, etablissementId: c.institutionId, nom: c.nom })),
+  relaisDuFaux: () => admin.relais(),
+  estAdmin: (compteId) => compteId === MOI && lireEtat().admin,
+});
+
 const admin: PortAdministration = {
   ...messagesRecus,
   // Lot 2 SaaS (ticket 258) : la relecture des corrections de page, sur l'état de l'espace école.
   ...creerRelectureVitrineFausse(),
-  // Lot 1 SaaS (ticket 254) : les mandats d'école, sur l'état de l'espace école ; les noms viennent des écoles d'ici.
-  ...creerMandatsAdminFaux((etablissementId) =>
-    Object.values(lireEtat().campus)
-      .filter((c) => c.institutionId === etablissementId)
-      .map((c) => ({
-        id: c.id,
-        etablissementId,
-        etablissement: c.nom,
-        site: c.etiquette ?? c.nom,
-        actif: c.publication !== 'retiree' && !c.corbeille,
-      })),
-  ),
+  ...mandatsFaux,
+  async changerMandat(mandatId, geste, motif) {
+    if (motif.trim().length >= 3 && utilisateursFaux.changerMandat(mandatId, geste)) {
+      await reseau();
+      return;
+    }
+    return mandatsFaux.changerMandat(mandatId, geste, motif);
+  },
+  utilisateurs: (recherche) => utilisateursFaux.utilisateurs(recherche),
+  utilisateur: (compteId) => utilisateursFaux.utilisateur(compteId),
   async suisAdmin() {
     await reseau();
     return lireEtat().admin;
@@ -2358,11 +2383,13 @@ const admin: PortAdministration = {
   },
   async activerRelais(relaisId, lotId) {
     await reseau();
+    if (utilisateursFaux.activer(relaisId, lotId)) return;
     if (relaisId === AUTRE) ecrire((e) => (e.autreRelais = { statut: 'actif', lotId }));
     else ecrire((e) => (e.statut = 'actif'));
   },
   async suspendreRelais(relaisId) {
     await reseau();
+    if (utilisateursFaux.suspendre(relaisId)) return;
     if (relaisId === AUTRE) ecrire((e) => (e.autreRelais.statut = 'suspendu'));
     else ecrire((e) => (e.statut = 'suspendu'));
   },

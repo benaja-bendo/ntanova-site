@@ -66,7 +66,7 @@ const heure = (iso: string) =>
     minute: '2-digit',
   });
 
-type Geste =
+export type Geste =
   | { quoi: 'reprise' }
   | { quoi: 'annuler'; invitation: InvitationAdmin }
   | { quoi: 'suspendre' | 'retablir' | 'retirer'; mandat: MandatAdmin };
@@ -657,7 +657,7 @@ function FormulaireInvitation({
   );
 }
 
-function GesteAvecMotif({
+export function GesteAvecMotif({
   geste,
   annuler,
   valider,

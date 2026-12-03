@@ -2,7 +2,8 @@
  * Le cadre de l'administration v2, d'après les planches (« Aujourd'hui · téléphone », « Aujourd'hui · ordinateur »,
  * « "Plus" et le compte ») : Tailwind et shadcn seulement (refonte v2, lot 2 ; DESIGN_SYSTEM.md, § 6).
  * - Téléphone : barre du haut verte (marque ou retour, titre de l'écran, initiale du compte), barre du bas à cinq cases
- *   (Aujourd'hui, À valider, Écoles, Relais, Plus) ; « Plus » ouvre une feuille avec Messages reçus (refonte, lot 3B2), Zones,
+ *   (Aujourd'hui, À valider, Écoles, Relais, Plus) ; « Plus » ouvre une feuille avec Messages reçus (refonte, lot 3B2),
+ *   Corrections, Utilisateurs (lot C du 03/12), Zones,
  *   Paie, Santé des envois et les règles de l'écran.
  * - Ordinateur (64 rem et plus) : barre de côté verte, pleine hauteur ; « Plus rarement » y est déplié ; le compte en bas.
  * Chaque écran pose son titre et ses règles par `TitreEcran` : l'aide n'est plus sous les titres, elle est dans le tiroir
@@ -25,6 +26,7 @@ export type CheminAdmin =
   | 'corrections'
   | 'ecoles'
   | 'relais'
+  | 'utilisateurs'
   | 'zones'
   | 'paie'
   | 'sante'
@@ -49,6 +51,7 @@ const ICONES_ADMIN = {
   corrections: 'fiche',
   ecoles: 'toque',
   relais: 'personnes',
+  utilisateurs: 'compte',
   plus: 'points',
   zones: 'lieu',
   paie: 'paie',

@@ -235,6 +235,14 @@ function LigneRelais({
             Voir ses fiches
           </a>
         )}
+        {/* Lot C : le compte de la personne, ses accès aux écoles compris. */}
+        <a
+          className="inline-flex min-h-11 items-center text-[15px] font-bold text-primary underline"
+          href={`#utilisateurs/${r.id}`}
+          aria-label={`Compte de ${r.prenom || 'ce relais'}`}
+        >
+          Compte
+        </a>
         <GestesDuRelais r={r} lots={lots} admin={admin} surChangement={surChangement} />
       </div>
     </div>
@@ -357,9 +365,10 @@ export function ListeRelais({
             <p>
               Un relais apparaît ici « à activer » quand il le demande dans l’espace relais, avec
               l’adresse de son compte : relie-la à la personne (son message WhatsApp), puis
-              active-la. Tant que la candidature n’est pas exigée, tout compte neuf y apparaît. «
-              Écarter » (dans « ⋯ ») met de côté un compte que tu ne connais pas. Le lot, un secteur
-              conseillé, se change aussi dans « ⋯ ».
+              active-la. « Compte » ouvre sa fiche dans Utilisateurs : l’origine de sa demande et
+              ses accès aux écoles. Tant que la candidature n’est pas exigée, tout compte neuf y
+              apparaît. « Écarter » (dans « ⋯ ») met de côté un compte que tu ne connais pas. Le
+              lot, un secteur conseillé, se change aussi dans « ⋯ ».
             </p>
             <p>
               « Signal » : des fiches renvoyées, ou une position lente cette semaine. Les relais
@@ -390,9 +399,12 @@ export function ListeRelais({
             <b className="font-serif text-xl max-lg:font-sans max-lg:text-lg">
               {aActiver.length > 1 ? 'Compte à activer' : 'Un compte à activer'}
             </b>
-            <span className="text-[15px]">
+            <span className="text-[15px] [overflow-wrap:anywhere]">
               Créé {jourRelatif(r.creeLe)}, à relier à une personne
-              {r.email ? ` · ${r.email}` : ''}.
+              {r.email ? ` · ${r.email}` : ''}.{' '}
+              <a className="font-bold text-primary underline" href={`#utilisateurs/${r.id}`}>
+                Voir son compte
+              </a>
             </span>
           </span>
           <span className="flex items-center gap-1">
