@@ -232,6 +232,7 @@ export function ResumeProfil({
   surModifier,
   editeur,
   boutonModifier,
+  aideNom,
 }: {
   /** Tant que le compte n'est pas relu, ni « Aucun nom » ni « Ajouter » : on ne sait pas encore. */
   lu: boolean;
@@ -242,6 +243,8 @@ export function ResumeProfil({
   /** Sur ordinateur, le champ sur place remplace la ligne du nom. */
   editeur: React.ReactNode | null;
   boutonModifier: React.Ref<HTMLButtonElement>;
+  /** Une phrase sous la ligne du nom (par exemple : où ce nom s'applique aussi). */
+  aideNom?: string;
 }) {
   const ligne =
     'flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-input py-3 last:border-b-0 last:pb-0';
@@ -279,6 +282,11 @@ export function ResumeProfil({
                 </button>
               </dd>
             </>
+          )}
+          {aideNom && (
+            <dd className="w-full text-sm text-muted-foreground" data-aide-nom>
+              {aideNom}
+            </dd>
           )}
         </div>
         <div className={ligne}>

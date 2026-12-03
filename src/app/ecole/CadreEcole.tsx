@@ -111,6 +111,33 @@ function useMenu(
   return { ouvert, setOuvert, id, focusSorti };
 }
 
+/**
+ * Les écoles du sélecteur, groupées par identifiant d'établissement (jamais par nom : deux écoles peuvent porter le même
+ * nom). Quand des noms sont identiques, chaque groupe dit ce qui le distingue : le numéro de sa fiche publique, sinon
+ * ses sites, sinon son rang.
+ */
+export function groupesDEcoles(sites: readonly SiteProposable[]) {
+  const ordre = [...new Set(sites.map((s) => s.etablissementId))];
+  const groupes = ordre.map((id) => {
+    const siens = sites.filter((s) => s.etablissementId === id);
+    return { id, nom: siens[0]!.etablissement, sites: siens, detail: null as string | null };
+  });
+  for (const g of groupes) {
+    const memes = groupes.filter((h) => h.nom === g.nom);
+    if (memes.length < 2) continue;
+    const numero = g.sites.find((x) => x.numeroPublic)?.numeroPublic;
+    const brut = numero
+      ? `fiche n° ${numero}`
+      : g.sites
+          .map((x) => x.site)
+          .filter(Boolean)
+          .join(', ');
+    const pris = memes.filter((h) => h !== g).some((h) => h.detail === brut);
+    g.detail = brut && !pris ? brut : `école ${memes.indexOf(g) + 1}`;
+  }
+  return groupes;
+}
+
 const ligneMenu =
   'flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 border-b border-border bg-transparent px-4 text-left font-sans text-base font-bold text-foreground no-underline outline-none last:border-b-0 focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset [@media(hover:hover)]:hover:bg-muted';
 
@@ -135,6 +162,8 @@ function SelecteurEcole({
   const declencheur = useRef<HTMLButtonElement>(null);
   const m = useMenu(racine, declencheur);
   const cote = variante === 'cote';
+  const groupes = groupesDEcoles(sites);
+  const detailCourant = groupes.find((g) => g.id === site?.etablissementId)?.detail ?? null;
   const corps = (
     <>
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
@@ -151,7 +180,10 @@ function SelecteurEcole({
           {site?.etablissement ?? 'Mon école'}
         </b>
         {site && (
-          <span className={cn(cote ? 'text-sm' : 'truncate text-[13px]')}>{libelleSite(site)}</span>
+          <span className={cn(cote ? 'text-sm' : 'truncate text-[13px]')}>
+            {detailCourant ? `${detailCourant} · ` : ''}
+            {libelleSite(site)}
+          </span>
         )}
       </span>
     </>
@@ -166,7 +198,6 @@ function SelecteurEcole({
       </div>
     );
 
-  const etablissements = [...new Set(sites.map((s) => s.etablissement))];
   return (
     <div
       ref={racine}
@@ -177,7 +208,7 @@ function SelecteurEcole({
         ref={declencheur}
         type="button"
         data-ecole-ouverte
-        aria-label={`Changer d’école ou de site, actuellement ${site?.etablissement ?? ''}, ${libelleSite(site)}`}
+        aria-label={`Changer d’école ou de site, actuellement ${site?.etablissement ?? ''}${detailCourant ? ` (${detailCourant})` : ''}, ${libelleSite(site)}`}
         aria-expanded={m.ouvert}
         aria-controls={m.id}
         onClick={() => m.setOuvert(!m.ouvert)}
@@ -196,42 +227,49 @@ function SelecteurEcole({
           role="group"
           aria-label="Mes écoles et sites"
           className={cn(
-            'absolute top-full left-0 z-30 mt-2 flex max-h-[70dvh] flex-col overflow-y-auto rounded-xl border border-border bg-card text-foreground shadow-lg',
-            cote ? 'right-0' : 'w-[min(88vw,320px)]',
+            'z-30 flex max-h-[70dvh] flex-col overflow-y-auto rounded-xl border border-border bg-card text-foreground shadow-lg',
+            // Téléphone : la liste se pose sous la barre, d'un bord à l'autre moins la gouttière, jamais plus large que l'écran.
+            cote ? 'absolute top-full right-0 left-0 mt-2' : 'fixed inset-x-3 top-[68px]',
           )}
         >
-          {etablissements.map((nom) => (
-            <div key={nom} role="group" aria-label={nom} className="flex flex-col">
-              <span className="border-b border-border bg-muted/50 px-4 py-2 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase [overflow-wrap:anywhere]">
-                {nom}
+          {groupes.map((g) => (
+            <div
+              key={g.id}
+              role="group"
+              aria-label={g.detail ? `${g.nom} (${g.detail})` : g.nom}
+              className="flex flex-col"
+            >
+              <span className="flex flex-col border-b border-border bg-muted/50 px-4 py-2 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase [overflow-wrap:anywhere]">
+                {g.nom}
+                {g.detail && (
+                  <small className="font-normal tracking-normal normal-case">{g.detail}</small>
+                )}
               </span>
-              {sites
-                .filter((s) => s.etablissement === nom)
-                .map((s) => (
-                  <button
-                    key={s.siteId}
-                    type="button"
-                    aria-current={s.siteId === site?.siteId ? 'true' : undefined}
-                    className={cn(ligneMenu, s.siteId === site?.siteId && 'bg-muted')}
-                    onClick={() => {
-                      m.setOuvert(false);
-                      declencheur.current?.focus();
-                      if (s.siteId !== site?.siteId) choisir(s.siteId);
-                    }}
-                  >
-                    <span className="flex flex-1 flex-col">
-                      <span>{s.site ?? 'Tout l’établissement'}</span>
-                      {saisies.has(s.siteId) && (
-                        <small className="font-normal text-muted-foreground">
-                          correction commencée
-                        </small>
-                      )}
-                    </span>
-                    {s.siteId === site?.siteId && (
-                      <Icone nom="coche" style={{ width: 18, height: 18 }} aria-hidden />
+              {g.sites.map((s) => (
+                <button
+                  key={s.siteId}
+                  type="button"
+                  aria-current={s.siteId === site?.siteId ? 'true' : undefined}
+                  className={cn(ligneMenu, s.siteId === site?.siteId && 'bg-muted')}
+                  onClick={() => {
+                    m.setOuvert(false);
+                    declencheur.current?.focus();
+                    if (s.siteId !== site?.siteId) choisir(s.siteId);
+                  }}
+                >
+                  <span className="flex flex-1 flex-col">
+                    <span>{s.site ?? 'Tout l’établissement'}</span>
+                    {saisies.has(s.siteId) && (
+                      <small className="font-normal text-muted-foreground">
+                        correction commencée
+                      </small>
                     )}
-                  </button>
-                ))}
+                  </span>
+                  {s.siteId === site?.siteId && (
+                    <Icone nom="coche" style={{ width: 18, height: 18 }} aria-hidden />
+                  )}
+                </button>
+              ))}
             </div>
           ))}
         </div>

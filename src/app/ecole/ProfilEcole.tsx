@@ -63,6 +63,8 @@ export function ProfilEcole({
     setResume((r) => (r ? { ...r, nom: ecrit } : r));
     setEdition(false);
     setEnregistre(true);
+    // Sur ordinateur, le champ sur place disparaît : le focus revient au bouton, comme à l'annulation.
+    requestAnimationFrame(() => boutonModifier.current?.focus());
   };
   const fermer = () => {
     setEdition(false);
@@ -114,6 +116,7 @@ export function ProfilEcole({
           ) : null
         }
         boutonModifier={boutonModifier}
+        aideNom="Ce nom s’applique aussi à votre compte NTanova."
       />
 
       <section className={v2.carte} aria-labelledby="profil-ecole-roles">
