@@ -312,7 +312,7 @@ export function Cadre({
                 onClick={seDeconnecter}
                 className="cursor-pointer self-start border-0 bg-transparent p-0 font-sans text-sm text-creme underline underline-offset-2"
               >
-                Se déconnecter
+                Se déconnecter de l’admin et du relais
               </button>
             </span>
           </div>
@@ -372,7 +372,7 @@ export function Cadre({
                     className="flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 font-sans text-[17px] font-bold text-destructive"
                   >
                     <IconeAdmin nom="sortir" taille={20} />
-                    Se déconnecter
+                    Se déconnecter de l’admin et du relais
                   </button>
                 </div>
               )}

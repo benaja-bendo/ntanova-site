@@ -3,7 +3,7 @@
 // (déconnexion hors ligne, autre onglet, fermeture/réouverture, passage au compte suivant, brouillons relais intacts),
 // mobile et clavier.
 import { expect, test, type Page } from '@playwright/test';
-import { JETONS_EXEMPLE } from '../../src/infra/faux/espace-ecole';
+import { JETONS_EXEMPLE, etatInitial } from '../../src/infra/faux/espace-ecole';
 
 const compteGoogle = (page: Page, email: string) =>
   page.evaluate((e) => localStorage.setItem('ntanova-faux-ecole-compte', e), email);
@@ -60,25 +60,29 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await compteGoogle(page, 'nouveau@exemple.test');
     await continuer(page);
 
-    // Compte connecté : adresse visible, profil neutre (aucun droit scolaire ni relais), comment demander un accès, déconnexion.
+    // Compte connecté : adresse visible une fois, profil neutre (ni école, ni relais, ni admin) et ses trois chemins (lot A).
     await expect(page.locator('[data-compte]')).toContainText('nouveau@exemple.test');
-    await expect(page.getByText(/Aucun accès d’école n’est ouvert sur ce compte/)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Demander un accès école' })).toHaveAttribute(
-      'href',
-      '/contact/?sujet=ecole&depuis=direct',
-    );
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
     await expect(
-      page.getByText(/Compte standard : aucun accès relais ni d’administration/),
-    ).toBeVisible();
+      espaces.getByRole('link', { name: 'Demander un accès pour une école' }),
+    ).toHaveAttribute('href', '/contact/?sujet=ecole&depuis=direct');
+    await expect(espaces.getByRole('button', { name: 'Devenir relais NTanova' })).toBeVisible();
+    await expect(
+      espaces.getByRole('link', { name: /Ouvrir l’(administration|espace relais)/ }),
+    ).toHaveCount(0);
     await sansDebordement(page);
 
     // Retour d'une personne déjà connectée (actualisation de /mon-compte/) : toujours connectée.
     await page.reload();
     await expect(page.locator('[data-compte]')).toContainText('nouveau@exemple.test');
-    await expect(page.getByText(/Aucun accès d’école n’est ouvert sur ce compte/)).toBeVisible();
+    await expect(
+      espaces.getByRole('link', { name: 'Demander un accès pour une école' }),
+    ).toBeVisible();
 
-    // Déconnexion claire.
-    await page.getByRole('button', { name: 'Se déconnecter', exact: true }).click();
+    // Déconnexion claire : le bouton dit ce qu'il ferme (Mon compte et Mon école).
+    await page
+      .getByRole('button', { name: 'Se déconnecter de Mon compte et de Mon école' })
+      .click();
     await expect(page.getByText('Vous êtes déconnecté sur cet appareil.')).toBeVisible();
     await expect(page.locator('[data-compte]')).toHaveCount(0);
   });
@@ -195,5 +199,190 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await expect(bloc).toContainText('cet onglet seulement');
     await expect(bloc).toContainText('Se déconnecter');
     await expect(bloc).toContainText('téléphone partagé');
+  });
+});
+
+// Lot A (retours de production du 03/12/2026) : retrouver ses espaces depuis « Mon compte ».
+test.describe('Mes espaces depuis Mon compte', () => {
+  /** Le profil que lit « Mon compte » (faux serveur), par adresse. */
+  const profils = (page: Page, p: Record<string, { admin?: boolean; relais?: string | null }>) =>
+    page.evaluate((x) => localStorage.setItem('ntanova-faux-ecole-profils', JSON.stringify(x)), p);
+
+  /** Le haut du lien, mesuré dans la fenêtre : il doit tenir au premier écran, sans défiler. */
+  const hautDuLien = async (page: Page, nom: string) => {
+    const lien = page.getByRole('region', { name: 'Mes espaces' }).getByRole('link', { name: nom });
+    await expect(lien).toBeInViewport({ ratio: 1 });
+    return Math.round((await lien.boundingBox())!.y);
+  };
+
+  test('administrateur et relais avec une invitation en attente : Administration au premier écran à 360 × 640 et à 1 280 × 800, puis l’admin du même compte s’ouvre', async ({
+    page,
+  }) => {
+    // Une invitation en attente pour le compte qui est aussi relais et administrateur (relais@exemple.test).
+    const etat = etatInitial();
+    etat.invitations.push({
+      ...etat.invitations[0]!,
+      id: 'i-admin',
+      jeton: 'f'.repeat(64),
+      email: 'relais@exemple.test',
+    });
+    await page.goto('/mon-compte/');
+    await page.evaluate((e) => localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e)), etat);
+    await profils(page, { 'relais@exemple.test': { admin: true, relais: 'actif' } });
+    await compteGoogle(page, 'relais@exemple.test');
+    await continuer(page);
+
+    // L'identité une seule fois, puis « Mes espaces » ; l'invitation reste une action à traiter, plus bas.
+    await expect(page.getByText('relais@exemple.test')).toHaveCount(1);
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await expect(espaces.getByRole('link', { name: 'Ouvrir l’espace relais' })).toHaveAttribute(
+      'href',
+      '/relais/',
+    );
+    await expect(page.getByRole('region', { name: 'Invitations reçues' })).toBeVisible();
+    const haut360 = await hautDuLien(page, 'Ouvrir l’administration');
+    await sansDebordement(page);
+
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const haut1280 = await hautDuLien(page, 'Ouvrir l’administration');
+    test.info().annotations.push({
+      type: 'mesure',
+      description: `haut du lien « Ouvrir l’administration » : ${haut360} px à 360 × 640, ${haut1280} px à 1 280 × 800`,
+    });
+    await page.setViewportSize({ width: 360, height: 640 });
+
+    // L'administration garde sa propre session : elle dit avec quel compte se connecter, puis s'ouvre sans autre question.
+    await espaces.getByRole('link', { name: 'Ouvrir l’administration' }).click();
+    await expect(page).toHaveURL(/\/admin\/$/);
+    await expect(page.getByText(/relais@exemple\.test/)).toBeVisible();
+    await continuer(page);
+    await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toBeVisible();
+
+    // Retour par « Mon compte » : la session admin déjà ouverte revient sans nouvelle connexion.
+    await page.goto('/mon-compte/');
+    await page
+      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('link', { name: 'Ouvrir l’administration' })
+      .click();
+    await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toBeVisible();
+  });
+
+  test('un autre compte ouvert côté administration : changer de compte est proposé avant toute donnée', async ({
+    page,
+  }) => {
+    // L'administration est ouverte avec relais@exemple.test ; « Mon compte » avec directrice@exemple.test, administratrice.
+    await page.goto('/admin/');
+    await continuer(page);
+    await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toBeVisible();
+
+    await page.goto('/mon-compte/');
+    await profils(page, { 'directrice@exemple.test': { admin: true } });
+    await compteGoogle(page, 'directrice@exemple.test');
+    await continuer(page);
+    await page
+      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('link', { name: 'Ouvrir l’administration' })
+      .click();
+
+    await expect(
+      page.getByRole('heading', { name: 'Changer de compte ?', level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByText(/directrice@exemple\.test/)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toHaveCount(0);
+    await expect(page.getByRole('navigation')).toHaveCount(0);
+
+    // Continuer en connaissance de cause ouvre l'administration de l'autre compte, qui garde son propre contrôle.
+    await page.getByRole('button', { name: 'Continuer avec relais@exemple.test' }).click();
+    await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toBeVisible();
+
+    // « Changer de compte » ferme la session de l'appareil (administration ET espace relais) : le libellé le dit.
+    await page.goto('/mon-compte/');
+    await page
+      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('link', { name: 'Ouvrir l’administration' })
+      .click();
+    await page.getByRole('button', { name: 'Changer de compte', exact: true }).click();
+    await expect(page.getByText(/Connecte-toi avec .*directrice@exemple\.test/)).toBeVisible();
+  });
+
+  test('profil simple : annuaire, demander un accès, devenir relais par son seul envoi ; une lecture en panne garde le reste', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/');
+    await compteGoogle(page, 'nouveau@exemple.test');
+    await continuer(page);
+
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await expect(
+      espaces.getByRole('link', { name: 'Parcourir l’annuaire des écoles' }),
+    ).toBeVisible();
+    await expect(
+      espaces.getByRole('link', { name: 'Demander un accès pour une école' }),
+    ).toHaveAttribute('href', '/contact/?sujet=ecole&depuis=direct');
+    await expect(espaces.getByRole('link', { name: 'Ouvrir l’administration' })).toHaveCount(0);
+
+    // La visite (Mon compte, le guide) ne crée aucune candidature.
+    const candidatures = () =>
+      page.evaluate(
+        () =>
+          (
+            JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+              candidatures?: string[];
+            }
+          ).candidatures ?? [],
+      );
+    const devenir = espaces.getByRole('button', { name: 'Devenir relais NTanova' });
+    await devenir.click();
+    await expect(devenir).toHaveAttribute('aria-expanded', 'true');
+    await expect(espaces.getByText(/Vous allez à la rencontre des écoles/)).toBeVisible();
+    await expect(espaces.getByRole('link', { name: 'Lire le guide du relais' })).toHaveAttribute(
+      'href',
+      '/guide-relais/',
+    );
+    await page.reload();
+    expect(await candidatures()).toEqual([]);
+
+    // Deux appuis rapides : une seule candidature, et l'écran dit où elle en est.
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '400'));
+    await espaces.getByRole('button', { name: 'Devenir relais NTanova' }).click();
+    const envoyer = espaces.getByRole('button', { name: 'Envoyer ma candidature' });
+    await envoyer.dblclick();
+    await expect(espaces.getByText('Candidature envoyée')).toBeVisible();
+    expect(await candidatures()).toEqual(['nouveau@exemple.test']);
+    await page.evaluate(() => localStorage.removeItem('ntanova-faux-latence'));
+    await page.reload();
+    await expect(espaces.getByText('Candidature envoyée')).toBeVisible();
+    await expect(espaces.getByRole('button', { name: 'Devenir relais NTanova' })).toHaveCount(0);
+
+    // Les écoles en panne : la rubrique le dit avec « Réessayer », le reste (relais, annuaire) reste là.
+    await page.evaluate(() =>
+      localStorage.setItem('ntanova-faux-ecole-panne', 'mandats,invitations'),
+    );
+    await page.reload();
+    const panne = page.getByText('Vos accès d’école n’ont pas pu être lus.');
+    await expect(panne).toBeVisible();
+    await expect(espaces.getByText('Candidature envoyée')).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem('ntanova-faux-ecole-panne'));
+    await page.getByRole('button', { name: 'Réessayer', exact: true }).first().click();
+    await expect(panne).toHaveCount(0);
+  });
+
+  test('administration en panne de lecture : la rubrique le dit, les écoles restent ; un relais actif voit son espace', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/');
+    await profils(page, { 'directrice@exemple.test': { admin: true, relais: 'actif' } });
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-panne', 'compte'));
+    await compteGoogle(page, 'directrice@exemple.test');
+    await continuer(page);
+    await expect(
+      page.getByText('L’administration et l’espace relais n’ont pas pu être vérifiés.'),
+    ).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Invitations reçues' })).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem('ntanova-faux-ecole-panne'));
+    await page.getByRole('button', { name: 'Réessayer', exact: true }).click();
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await expect(espaces.getByRole('link', { name: 'Ouvrir l’administration' })).toBeVisible();
+    await expect(espaces.getByRole('link', { name: 'Ouvrir l’espace relais' })).toBeVisible();
   });
 });

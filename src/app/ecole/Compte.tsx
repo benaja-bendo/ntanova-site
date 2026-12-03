@@ -9,8 +9,14 @@
  * - l'annuaire reste librement consultable sans compte ; rien ici ne touche les brouillons du relais ;
  * - « Invitations reçues » (retours d'essai, session 3) : les invitations à l'adresse confirmée du compte, relues à
  *   l'ouverture, après F5 et au retour sur l'écran ; le courrier d'invitation mène ici, sans jeton.
+ * - « Mes espaces » (lot A, retours de production du 03/12) : au premier écran, l'administration, l'espace relais, l'école ou
+ *   le site à ouvrir, puis pour un profil simple l'annuaire, « Demander un accès » et « Devenir relais NTanova » (la
+ *   candidature ne part qu'à « Envoyer ma candidature », `apply_as_relay`). L'identité n'est écrite qu'une fois, dans
+ *   l'en-tête. Trois lectures indépendantes (accès NTanova, écoles, invitations) : une panne ne masque que sa rubrique,
+ *   qui le dit avec « Réessayer ». « Ouvrir l'administration » note le compte choisi (`compte-choisi.ts`) : l'admin
+ *   propose de changer de compte si le sien diffère.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   changementsDesMandats,
   libelleRoleEcole,
@@ -20,12 +26,12 @@ import {
   type MandatEcole,
   type PortEspaceEcole,
   type ResumeCompte,
-  type StatutRelaisCompte,
 } from '../../modele/espace-ecole';
 import type { SiteProposable } from '../../modele/vitrine-ecole';
 import { ErreurReseau, type Utilisateur } from '../../modele/ports';
 import { obtenirEspaceEcole } from '../../infra/index';
 import { BoutonGoogle, useEnLigne } from '../commun/BoutonGoogle';
+import { noterCompteChoisi, oublierCompteChoisi } from '../commun/compte-choisi';
 import { InvitationsRecues } from './InvitationsRecues';
 import {
   CANAL_SESSION_ECOLE,
@@ -42,19 +48,16 @@ import '@/ui/shadcn/theme.css';
 
 type ModeEntree = 'creation' | 'connexion';
 type Fin = 'deconnexion' | 'expiree' | 'ailleurs' | 'autre_onglet' | null;
-type Verification = { etat: 'ok'; le: Date } | { etat: 'hors_ligne' } | { etat: 'erreur' };
+/** L'état d'une lecture de rubrique : chacune vit seule, une panne ne cache pas les autres. */
+type Lecture = 'attente' | 'ok' | 'erreur' | 'hors_ligne';
+const lectureEchouee = (e: unknown): Lecture =>
+  e instanceof ErreurReseau || !navigator.onLine ? 'hors_ligne' : 'erreur';
 
 const phraseFin: Record<Exclude<Fin, null>, string> = {
   deconnexion: 'Vous êtes déconnecté sur cet appareil.',
   expiree: 'Votre session a pris fin. Reconnectez-vous pour continuer.',
   ailleurs: 'Une autre personne s’est connectée sur cet appareil. Reconnectez-vous pour continuer.',
   autre_onglet: 'La session a été fermée dans un autre onglet.',
-};
-
-const libelleRelais: Record<StatutRelaisCompte, string> = {
-  actif: 'Relais actif',
-  en_attente: 'Candidature relais en attente de validation',
-  suspendu: 'Accès relais suspendu par NTanova',
 };
 
 export default function Compte({ aide }: { aide: string }) {
@@ -67,7 +70,13 @@ export default function Compte({ aide }: { aide: string }) {
   const [mandats, setMandats] = useState<MandatEcole[] | null>(null);
   const [sites, setSites] = useState<SiteProposable[] | null>(null);
   const [invitations, setInvitations] = useState<InvitationRecue[]>([]);
-  const [verification, setVerification] = useState<Verification | null>(null);
+  const [lectureCompte, setLectureCompte] = useState<Lecture>('attente');
+  const [lectureEcoles, setLectureEcoles] = useState<Lecture>('attente');
+  const [lectureInvitations, setLectureInvitations] = useState<Lecture>('attente');
+  const [devenirOuvert, setDevenirOuvert] = useState(false);
+  const [envoiRelais, setEnvoiRelais] = useState(false);
+  const [erreurRelais, setErreurRelais] = useState<string | null>(null);
+  const envoiEnCours = useRef(false);
   const [avis, setAvis] = useState<string[]>([]);
   const [invitationEnAttente, setInvitationEnAttente] = useState<boolean>(false);
   const [acceptee, setAcceptee] = useState<string | null>(null);
@@ -86,7 +95,12 @@ export default function Compte({ aide }: { aide: string }) {
       setSites(null);
       setInvitations([]);
       mandatsVus.current = null;
-      setVerification(null);
+      setLectureCompte('attente');
+      setLectureEcoles('attente');
+      setLectureInvitations('attente');
+      setDevenirOuvert(false);
+      setErreurRelais(null);
+      oublierCompteChoisi();
       setAvis([]);
       setInvitationEnAttente(false);
       setAcceptee(null);
@@ -109,14 +123,18 @@ export default function Compte({ aide }: { aide: string }) {
     try {
       do {
         enCours.encore = false;
-        try {
-          const [info, lus, sitesLus, recues] = await Promise.all([
-            p.monCompte(),
-            p.mesMandats(),
-            p.sitesProposables(),
-            p.mesInvitations(),
-          ]);
-          if (!toujoursLa()) return;
+        const [info, ecoles, recues] = await Promise.allSettled([
+          p.monCompte(),
+          Promise.all([p.mesMandats(), p.sitesProposables()]),
+          p.mesInvitations(),
+        ]);
+        if (!toujoursLa()) return;
+        if (info.status === 'fulfilled') {
+          setResume(info.value);
+          setLectureCompte('ok');
+        } else setLectureCompte(lectureEchouee(info.reason));
+        if (ecoles.status === 'fulfilled') {
+          const [lus, sitesLus] = ecoles.value;
           const avant = mandatsVus.current;
           if (avant) {
             const c = changementsDesMandats(avant, lus);
@@ -130,19 +148,14 @@ export default function Compte({ aide }: { aide: string }) {
             if (nouveaux.length) setAvis((x) => [...x, ...nouveaux]);
           }
           mandatsVus.current = lus;
-          setResume(info);
           setMandats(lus);
           setSites(sitesLus);
-          setInvitations(recues);
-          setVerification({ etat: 'ok', le: new Date() });
-        } catch (e) {
-          if (!toujoursLa()) return;
-          setVerification(
-            e instanceof ErreurReseau || !navigator.onLine
-              ? { etat: 'hors_ligne' }
-              : { etat: 'erreur' },
-          );
-        }
+          setLectureEcoles('ok');
+        } else setLectureEcoles(lectureEchouee(ecoles.reason));
+        if (recues.status === 'fulfilled') {
+          setInvitations(recues.value);
+          setLectureInvitations('ok');
+        } else setLectureInvitations(lectureEchouee(recues.reason));
       } while (enCours.encore && toujoursLa());
     } finally {
       if (lecture.current === enCours) lecture.current = null;
@@ -230,6 +243,38 @@ export default function Compte({ aide }: { aide: string }) {
     };
   }, [port, relire]);
 
+  const changerDeCompte = useCallback(async () => {
+    if (!port) return;
+    const fermeture = port.session.deconnecter();
+    canal.current?.postMessage({ type: 'fin' } satisfies MessageCanalEcole);
+    vider(null, false);
+    setMode('connexion');
+    await fermeture;
+  }, [port, vider]);
+
+  // « Envoyer ma candidature » : le seul geste qui crée une candidature relais. Un double appui n'envoie qu'une fois (et la
+  // base rejoue `apply_as_relay` sans doublon) ; la réponse dit le statut réel (en attente, actif ou suspendu).
+  const envoyerCandidature = async () => {
+    if (!port || envoiEnCours.current) return;
+    envoiEnCours.current = true;
+    setEnvoiRelais(true);
+    setErreurRelais(null);
+    try {
+      const statut = await port.devenirRelais();
+      setResume((r) => (r ? { ...r, relais: statut } : r));
+      setDevenirOuvert(false);
+    } catch (e) {
+      setErreurRelais(
+        e instanceof ErreurReseau || !navigator.onLine
+          ? 'Sans réseau, la candidature ne part pas. Réessayez avec du réseau.'
+          : 'La candidature n’est pas partie. Réessayez.',
+      );
+    } finally {
+      envoiEnCours.current = false;
+      setEnvoiRelais(false);
+    }
+  };
+
   const ouvrirMonEcole = (siteId: string | null) => {
     if (compte) ecrireEtatOnglet(compte.id, { siteId, rubrique: 'tout' });
     location.assign('/mon-ecole/');
@@ -259,7 +304,8 @@ export default function Compte({ aide }: { aide: string }) {
           </p>
           <p className="text-sm">
             <b>Vous avez reçu une invitation de NTanova par courrier ?</b> Connectez-vous, ou créez
-            votre compte, avec l’adresse qui l’a reçue : l’invitation s’affichera ici.
+            votre compte, avec l’adresse qui l’a reçue : l’invitation s’affichera ici. Déjà connecté
+            à NTanova&nbsp;? Retrouvez l’invitation dans Mon compte, dans votre onglet ouvert.
           </p>
         </div>
 
@@ -338,30 +384,28 @@ export default function Compte({ aide }: { aide: string }) {
     );
   }
 
-  const bloque = !enLigne || verification?.etat !== 'ok';
   const sitesActifs = sites ?? [];
   const mandatsLus = mandats ?? [];
+  const bloqueEcoles = !enLigne || lectureEcoles !== 'ok';
+  const bloqueInvitations = !enLigne || lectureInvitations !== 'ok';
+  const enLecture = [lectureCompte, lectureEcoles, lectureInvitations].includes('attente');
+  const pannes = (
+    [
+      ['compte', lectureCompte, 'L’administration et l’espace relais n’ont pas pu être vérifiés.'],
+      ['ecoles', lectureEcoles, 'Vos accès d’école n’ont pas pu être lus.'],
+      ['invitations', lectureInvitations, 'Vos invitations n’ont pas pu être lues.'],
+    ] as const
+  ).filter(([, l]) => l === 'erreur' || l === 'hors_ligne');
 
   return (
     <CadreCompte compte={compte} deconnecter={() => void deconnecter()}>
       <h1>Mon compte</h1>
 
-      {(!enLigne || (verification !== null && verification.etat !== 'ok')) && (
-        <div className={cn(v2.bandeAttention, 'flex-col')} role="status">
-          <p>
-            {!enLigne || verification?.etat === 'hors_ligne'
-              ? 'Pas de réseau : vos accès n’ont pas pu être vérifiés. Vous pouvez quand même vous déconnecter.'
-              : 'La vérification de vos accès a échoué. Vérifiez le réseau, puis réessayez.'}
-          </p>
-          <button
-            type="button"
-            className={v2.lien}
-            onClick={() => void relire()}
-            disabled={!enLigne}
-          >
-            Vérifier à nouveau
-          </button>
-        </div>
+      {!enLigne && (
+        <p className={v2.bandeAttention} role="status">
+          Pas de réseau : vos accès ne peuvent pas être vérifiés. Vous pouvez quand même vous
+          déconnecter.
+        </p>
       )}
 
       {avis.map((a, i) => (
@@ -369,6 +413,202 @@ export default function Compte({ aide }: { aide: string }) {
           {a}
         </p>
       ))}
+
+      {acceptee && (
+        <p className={v2.bandeSucces} role="status">
+          Invitation acceptée : votre accès à {acceptee} est ouvert.
+        </p>
+      )}
+
+      <section className={v2.carte} aria-labelledby="compte-espaces">
+        <h2 id="compte-espaces" className={v2.titreSection}>
+          Mes espaces
+        </h2>
+        {enLecture && (
+          <p className="text-sm text-muted-foreground" role="status">
+            Lecture de vos accès…
+          </p>
+        )}
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+          {resume?.admin && (
+            <li>
+              <LienEspace
+                href="/admin/"
+                titre="Ouvrir l’administration"
+                detail="Administration NTanova : elle vérifie elle-même votre accès et votre second facteur."
+                surClic={() => noterCompteChoisi(compte)}
+              />
+            </li>
+          )}
+          {resume?.relais === 'actif' && (
+            <li>
+              <LienEspace href="/relais/" titre="Ouvrir l’espace relais" detail="Relais actif" />
+            </li>
+          )}
+          {resume?.relais === 'en_attente' && (
+            <li className={cn(v2.motifPile, 'text-sm')}>
+              <b>Candidature envoyée</b>
+              <span>
+                Votre candidature relais attend NTanova, qui vous contacte pour la formation avant
+                d’activer votre accès.
+              </span>
+              <a className={v2.lien} href="/guide-relais/">
+                Lire le guide du relais
+              </a>
+            </li>
+          )}
+          {resume?.relais === 'suspendu' && (
+            <li className={cn(v2.motifPile, 'text-sm')}>
+              <b>Accès relais suspendu</b>
+              <span>
+                NTanova a suspendu votre accès relais. Écrivez à NTanova pour en savoir plus.
+              </span>
+              <a className={v2.lien} href="/contact/">
+                Écrire à NTanova
+              </a>
+            </li>
+          )}
+
+          {sitesActifs.length === 1 ? (
+            <li>
+              <LienEspace
+                titre="Ouvrir Mon école"
+                detail={nomDuSite(sitesActifs[0]!)}
+                desactive={bloqueEcoles}
+                surClic={() => ouvrirMonEcole(sitesActifs[0]!.siteId)}
+              />
+            </li>
+          ) : sitesActifs.length > 1 ? (
+            <li className="flex flex-col gap-2">
+              <b id="compte-choisir-site" className="text-[17px]">
+                Choisir mon école ou mon site
+              </b>
+              <ul
+                className="m-0 flex list-none flex-col gap-2 p-0"
+                aria-label="Sites accessibles dans Mon école"
+              >
+                {sitesActifs.map((s) => (
+                  <li key={s.siteId}>
+                    <LienEspace
+                      titre={nomDuSite(s)}
+                      desactive={bloqueEcoles}
+                      surClic={() => ouvrirMonEcole(s.siteId)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ) : (
+            mandatsLus.length > 0 && (
+              <li className={cn(v2.motifPile, 'text-sm')}>
+                {mandatsLus.map((m) => (
+                  <span key={m.id} className="flex flex-wrap items-center gap-2">
+                    <b>{perimetreDuMandat(m)}</b>
+                    <span className={v2.pastilleNeutre}>{libelleRoleEcole[m.role]}</span>
+                    {m.statut === 'suspendu' && (
+                      <span className={v2.pastilleAttention}>Suspendu par NTanova</span>
+                    )}
+                  </span>
+                ))}
+                <a className={v2.lien} href="/mon-ecole/">
+                  Voir le détail dans Mon école
+                </a>
+              </li>
+            )
+          )}
+
+          {invitations.length > 0 && (
+            <li>
+              <LienEspace
+                href="#invitations-recues"
+                titre={
+                  invitations.length === 1
+                    ? 'Répondre à mon invitation'
+                    : `Répondre à mes ${invitations.length} invitations`
+                }
+                detail="Une invitation n’ouvre un accès qu’après « Accepter »."
+              />
+            </li>
+          )}
+
+          {resume !== null && resume.relais === null && (
+            <li className="flex flex-col gap-2">
+              <button
+                type="button"
+                aria-expanded={devenirOuvert}
+                aria-controls="compte-devenir-relais"
+                className={classeEspace}
+                onClick={() => setDevenirOuvert((x) => !x)}
+              >
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <b className="text-[17px]">Devenir relais NTanova</b>
+                </span>
+                <span aria-hidden="true">{devenirOuvert ? '−' : '+'}</span>
+              </button>
+              {devenirOuvert && (
+                <div id="compte-devenir-relais" className={cn(v2.motifPile, 'text-sm')}>
+                  <p>
+                    Vous allez à la rencontre des écoles pour relever leurs informations. NTanova
+                    vous forme avant d’activer votre accès et relit les fiches avant publication.
+                  </p>
+                  <a className={v2.lien} href="/guide-relais/">
+                    Lire le guide du relais
+                  </a>
+                  <button
+                    type="button"
+                    className={cn(v2.bouton, 'w-full')}
+                    disabled={envoiRelais || !enLigne}
+                    onClick={() => void envoyerCandidature()}
+                  >
+                    {envoiRelais ? 'Envoi de la candidature…' : 'Envoyer ma candidature'}
+                  </button>
+                  {erreurRelais && (
+                    <p className="text-sm font-bold text-destructive" role="alert">
+                      {erreurRelais}
+                    </p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Rien ne part avant ce bouton. Votre compte reste un compte simple tant que
+                    NTanova n’a pas activé votre accès.
+                  </p>
+                </div>
+              )}
+            </li>
+          )}
+
+          {lectureEcoles === 'ok' && mandatsLus.length === 0 && (
+            <li>
+              <LienEspace
+                href={aide}
+                titre="Demander un accès pour une école"
+                detail="NTanova vérifie auprès de la direction, puis vous invite."
+              />
+            </li>
+          )}
+
+          <li>
+            <LienEspace href="/ecoles/" titre="Parcourir l’annuaire des écoles" />
+          </li>
+        </ul>
+
+        {pannes.map(([rubrique, lecture, phrase]) => (
+          <div
+            key={rubrique}
+            className={cn(v2.bandeAttention, 'flex-col items-start gap-1')}
+            role="status"
+          >
+            <p>{lecture === 'hors_ligne' ? `Pas de réseau. ${phrase}` : phrase}</p>
+            <button
+              type="button"
+              className={v2.lien}
+              disabled={!enLigne}
+              onClick={() => void relire()}
+            >
+              Réessayer
+            </button>
+          </div>
+        ))}
+      </section>
 
       {invitationEnAttente && (
         <div className={cn(v2.bandeAttention, 'flex-col gap-2')} role="status">
@@ -379,16 +619,10 @@ export default function Compte({ aide }: { aide: string }) {
         </div>
       )}
 
-      {acceptee && (
-        <p className={v2.bandeSucces} role="status">
-          Invitation acceptée : votre accès à {acceptee} est ouvert.
-        </p>
-      )}
-
       <InvitationsRecues
         port={port}
         invitations={invitations}
-        bloque={bloque}
+        bloque={bloqueInvitations}
         surAcceptee={(m, i) => {
           setAcceptee(
             `${i.site ? `${i.etablissement} · ${i.site}` : i.etablissement} (${libelleRole[m.role]})`,
@@ -400,171 +634,31 @@ export default function Compte({ aide }: { aide: string }) {
 
       <section
         className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
-        aria-labelledby="compte-identite"
+        aria-labelledby="compte-appareil"
       >
-        <h2 id="compte-identite" className="m-0 font-serif text-xl font-bold">
-          Compte connecté
+        <h2 id="compte-appareil" className={v2.titreSection}>
+          Sur cet appareil
         </h2>
-        <p className="text-sm">
-          Adresse : <b className="[overflow-wrap:anywhere]">{compte.email ?? 'sans adresse'}</b>
-        </p>
-        {resume?.nom && (
-          <p className="text-sm text-muted-foreground">
-            Nom du profil : <b>{resume.nom}</b>
+        {lectureInvitations === 'ok' && invitations.length === 0 && mandatsLus.length === 0 && (
+          <p className="text-sm">
+            Une invitation reçue par courrier s’affiche dans Mon compte quand vous êtes connecté
+            avec l’adresse qui l’a reçue. Ce n’est pas la bonne adresse&nbsp;? Changez de compte.
           </p>
         )}
-        <p className="text-xs text-muted-foreground">
-          Connexion gardée dans cet onglet seulement. Sur un téléphone partagé, touchez « Se
-          déconnecter » en partant : le navigateur peut rouvrir l’onglet connecté.
+        <p className="text-sm text-muted-foreground">
+          « Se déconnecter » ferme Mon compte et Mon école, dans cet onglet et les autres. Sur un
+          téléphone partagé, touchez-le en partant : le navigateur peut rouvrir l’onglet connecté.
+          L’administration et l’espace relais ont leur propre connexion, qui se ferme depuis ces
+          espaces.
         </p>
         <button
           type="button"
           className={cn(v2.boutonSecondairePetit, 'w-fit')}
-          onClick={() => void deconnecter()}
+          onClick={() => void changerDeCompte()}
         >
-          Se déconnecter de cet appareil
+          Changer de compte
         </button>
       </section>
-
-      <section
-        className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
-        aria-labelledby="compte-ecole"
-      >
-        <h2 id="compte-ecole" className="m-0 font-serif text-xl font-bold">
-          Mon école
-        </h2>
-        {mandats === null ? (
-          verification === null && (
-            <p className="text-sm text-muted-foreground" role="status">
-              Lecture de vos accès…
-            </p>
-          )
-        ) : mandatsLus.length === 0 ? (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm">
-              Aucun accès d’école n’est ouvert sur ce compte. Un accès s’ouvre sur invitation de
-              NTanova, après vérification auprès de la direction de l’établissement.
-            </p>
-            {invitations.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                Une invitation reçue par courrier s’affiche ici quand vous êtes connecté avec
-                l’adresse qui l’a reçue. Vous êtes connecté avec{' '}
-                <b className="[overflow-wrap:anywhere]">
-                  {compte.email ?? 'un compte sans adresse'}
-                </b>
-                .
-              </p>
-            )}
-            <div className="flex flex-wrap gap-4">
-              <a className={v2.lien} href={aide}>
-                Demander un accès école
-              </a>
-              <a className={v2.lien} href="/pour-les-ecoles/">
-                Comment fonctionne l’espace écoles
-              </a>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            <ul className="m-0 flex list-none flex-col gap-2 p-0">
-              {mandatsLus.map((m) => (
-                <li
-                  key={m.id}
-                  className="flex flex-col gap-1 rounded-lg border border-border p-3 text-sm"
-                >
-                  <b>{perimetreDuMandat(m)}</b>
-                  <span className="flex flex-wrap gap-2">
-                    <span className={v2.pastilleNeutre}>{libelleRoleEcole[m.role]}</span>
-                    {m.statut === 'suspendu' && (
-                      <span className={v2.pastilleAttention}>Suspendu par NTanova</span>
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-
-            {sitesActifs.length === 1 ? (
-              <button
-                type="button"
-                className={cn(v2.bouton, 'w-full')}
-                disabled={bloque}
-                onClick={() => ouvrirMonEcole(sitesActifs[0]!.siteId)}
-              >
-                Ouvrir Mon école ({sitesActifs[0]!.etablissement})
-              </button>
-            ) : sitesActifs.length > 1 ? (
-              <div className="flex flex-col gap-2">
-                <p className="text-sm font-bold">Choisir le site à ouvrir dans Mon école :</p>
-                <ul
-                  className="m-0 flex list-none flex-col gap-2 p-0"
-                  aria-label="Sites accessibles dans Mon école"
-                >
-                  {sitesActifs.map((s) => (
-                    <li key={s.siteId}>
-                      <button
-                        type="button"
-                        className={cn(v2.boutonSecondairePetit, 'w-full justify-between text-left')}
-                        disabled={bloque}
-                        onClick={() => ouvrirMonEcole(s.siteId)}
-                      >
-                        <span>
-                          {s.etablissement} · {s.site}
-                        </span>
-                        <span aria-hidden="true">→</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <a className={cn(v2.lien, 'w-fit')} href="/mon-ecole/">
-                Voir le détail dans Mon école
-              </a>
-            )}
-          </div>
-        )}
-      </section>
-
-      {resume !== null && (
-        <section
-          className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
-          aria-labelledby="compte-autres"
-        >
-          <h2 id="compte-autres" className="m-0 font-serif text-xl font-bold">
-            Autres accès NTanova
-          </h2>
-          {!resume.relais && !resume.admin ? (
-            <p className="text-sm text-muted-foreground">
-              Compte standard : aucun accès relais ni d’administration n’est ouvert sur ce profil.
-            </p>
-          ) : (
-            <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
-              {resume.relais && (
-                <li className="flex flex-wrap items-center justify-between gap-2">
-                  <span>{libelleRelais[resume.relais]}</span>
-                  <a className={v2.lien} href="/relais/">
-                    Ouvrir l’espace relais
-                  </a>
-                </li>
-              )}
-              {resume.admin && (
-                <li className="flex flex-wrap items-center justify-between gap-2">
-                  <span>Administration NTanova (double vérification requise)</span>
-                  <a className={v2.lien} href="/admin/">
-                    Ouvrir l’administration
-                  </a>
-                </li>
-              )}
-            </ul>
-          )}
-        </section>
-      )}
-
-      <p className="text-sm">
-        <a className={v2.lien} href="/ecoles/">
-          Parcourir l’annuaire des écoles
-        </a>
-      </p>
     </CadreCompte>
   );
 }
@@ -594,7 +688,7 @@ function CadreCompte({
               Compte : <b>{compte.email ?? 'sans adresse'}</b>
             </span>
             <button type="button" className={v2.boutonSecondairePetit} onClick={deconnecter}>
-              Se déconnecter
+              Se déconnecter<span className="sr-only"> de Mon compte et de Mon école</span>
             </button>
           </div>
         )}
@@ -603,5 +697,64 @@ function CadreCompte({
         {children}
       </main>
     </div>
+  );
+}
+
+const classeEspace =
+  'flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg border border-border bg-background px-3 py-2 text-left font-sans text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60';
+
+const nomDuSite = (s: SiteProposable) =>
+  s.site ? `${s.etablissement} · ${s.site}` : s.etablissement;
+
+/**
+ * Une destination de « Mes espaces » : un lien (ou un bouton, quand l'onglet doit d'abord noter le site choisi). Le nom
+ * accessible est le titre ; le détail lui est rattaché par `aria-describedby`.
+ */
+function LienEspace({
+  href,
+  titre,
+  detail,
+  desactive,
+  surClic,
+}: {
+  href?: string;
+  titre: string;
+  detail?: string;
+  desactive?: boolean;
+  surClic?: () => void;
+}) {
+  const id = useId();
+  const contenu = (
+    <>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <b className="text-[17px] [overflow-wrap:anywhere]">{titre}</b>
+        {detail && (
+          <span id={id} className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            {detail}
+          </span>
+        )}
+      </span>
+      <span aria-hidden="true">→</span>
+    </>
+  );
+  return href ? (
+    <a
+      href={href}
+      className={classeEspace}
+      aria-describedby={detail ? id : undefined}
+      onClick={surClic}
+    >
+      {contenu}
+    </a>
+  ) : (
+    <button
+      type="button"
+      className={classeEspace}
+      aria-describedby={detail ? id : undefined}
+      disabled={desactive}
+      onClick={surClic}
+    >
+      {contenu}
+    </button>
   );
 }

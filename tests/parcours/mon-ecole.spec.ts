@@ -217,9 +217,9 @@ test.describe('le retrait pendant une session ouverte', () => {
     await page.goto('/mon-compte/');
     await compteGoogle(page, 'tiers@exemple.test');
     await continuer(page);
-    await expect(page.getByRole('heading', { name: 'Compte connecté' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Mes espaces' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Invitations reçues' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Se déconnecter', exact: true }).click();
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
 
     // La personne invitée suit le courrier : « Mon compte », connectée avec l'adresse invitée (casse indifférente).
     await compteGoogle(page, 'responsable@exemple.test');
