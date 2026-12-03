@@ -58,6 +58,8 @@ interface Props {
   typeOg?: 'website' | 'article';
   /** Le bouton « Remonter » des pages longues ; `false` sur un formulaire, où il couvrirait un champ ou l'envoi. */
   remonter?: boolean;
+  /** Une page de compte (lot E, « Mon compte ») : jamais indexée ni suivie, sans référent. */
+  prive?: boolean;
 }
 const {
   titre,
@@ -69,6 +71,7 @@ const {
   donnees,
   typeOg = donnees ? 'article' : 'website',
   remonter = true,
+  prive = false,
 } = Astro.props;
 // Les adresses absolues que demandent les aperçus de lien : celles de ntanova.com (`site` d'astro.config.mjs).
 const absolue = (chemin: string) => new URL(chemin, Astro.site ?? Astro.url).href;
@@ -123,7 +126,14 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
         <link rel="canonical" href={renvoi} />
       </>
     )}
-    {(renvoi || nonIndexee) && <meta name="robots" content="noindex" />}
+    {prive ? (
+      <>
+        <meta name="robots" content="noindex, nofollow" />
+        <meta name="referrer" content="no-referrer" />
+      </>
+    ) : (
+      (renvoi || nonIndexee) && <meta name="robots" content="noindex" />
+    )}
     {!renvoi && <link rel="canonical" href={canonique} />}
     <meta property="og:site_name" content="NTanova" />
     <meta property="og:locale" content="fr_FR" />

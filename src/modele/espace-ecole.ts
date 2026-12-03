@@ -236,6 +236,59 @@ export interface ResumeCompte {
   relais: StatutRelaisCompte | null;
   /** Vrai si le compte figure dans `prive.admins` (l'accès admin demande toujours `/admin/` et la double vérification). */
   admin: boolean;
+  /** La création du profil (`public.profiles.created_at`), si elle est lue ; jamais une preuve. */
+  creeLe: string | null;
+}
+
+/** Le nom affiché (`profiles_display_name`) : 80 caractères au plus, après le nettoyage que fait la base. */
+export const NOM_AFFICHE_MAX = 80;
+
+/** Le nom tel que la base l'écrira (`profiles_avant_ecriture`) : contrôles et suites d'espaces ramenés à un espace. */
+export function nettoyerNom(brut: string): string {
+  // eslint-disable-next-line no-control-regex
+  return brut.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
+}
+
+/** Pourquoi le nom ne part pas, ou `null`. Vide refusé : la personne efface autrement que par un nom blanc. */
+export function erreurNom(brut: string): string | null {
+  const nom = nettoyerNom(brut);
+  if (!nom) return 'Écrivez le nom à afficher.';
+  if ([...nom].length > NOM_AFFICHE_MAX)
+    return `Le nom compte ${NOM_AFFICHE_MAX} caractères au plus.`;
+  return null;
+}
+
+/**
+ * Les initiales du rond (option A de la proposition « Mon profil ») : la première lettre des deux premiers mots du nom,
+ * sinon de l'adresse ; « ? » faute de mieux. Le rond est décoratif : le nom est toujours écrit à côté.
+ */
+export function initiales(nom: string, email: string | null): string {
+  const lettres = (t: string) =>
+    t
+      .split(/[\s'’.\-_@]+/u)
+      .map((m) => [...m].find((c) => /\p{L}|\p{N}/u.test(c)))
+      .filter((c): c is string => Boolean(c));
+  const duNom = lettres(nettoyerNom(nom));
+  const source = duNom.length ? duNom : lettres((email ?? '').split('@')[0] ?? '');
+  return source.slice(0, 2).join('').toLocaleUpperCase('fr-FR') || '?';
+}
+
+/**
+ * Après « Accepter » (revue du fondateur, 03/12) : l'entrée de « Mes espaces » qui prend le focus. Seule une entrée qui
+ * vient d'apparaître compte : le site de l'invitation, sinon le premier site nouveau de son école. `null` : rien de nouveau
+ * (site déjà géré, lecture en panne), le titre de la section prend le focus.
+ */
+export function siteOuvertParLInvitation(
+  apres: readonly { siteId: string; etablissementId: string }[],
+  avant: ReadonlySet<string>,
+  invitation: { etablissementId: string; siteId: string | null },
+): string | null {
+  const nouveaux = apres.filter((s) => !avant.has(s.siteId));
+  return (
+    nouveaux.find((s) => invitation.siteId !== null && s.siteId === invitation.siteId)?.siteId ??
+    nouveaux.find((s) => s.etablissementId === invitation.etablissementId)?.siteId ??
+    null
+  );
 }
 
 /**
@@ -257,6 +310,11 @@ export interface PortEspaceEcole extends PortVitrineEcole {
   oublier(): void;
   /** `GET` profil neutre et statuts réels du compte connecté. */
   monCompte(): Promise<ResumeCompte>;
+  /**
+   * `PATCH /compte/profil` (`update profiles set display_name`, son seul profil, droit par colonne) : rend le nom tel que la
+   * base l'a écrit. Lève `ErreurReseau` sans réseau, `ErreurSession` sans session.
+   */
+  changerNom(nom: string): Promise<string>;
   /**
    * `POST /relais/candidature` (`apply_as_relay`) : le compte connecté demande à devenir relais, par son seul geste
    * (lot A, 03/12). Rejouable : un double appui ou un relais existant ne crée rien de plus et rend le statut actuel.

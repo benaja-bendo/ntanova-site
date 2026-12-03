@@ -33,6 +33,8 @@ function fabriqueFausse(
     throw new TypeError('Failed to fetch');
   });
   const dispose = vi.fn(async () => {});
+  /** Lot E : ce que l'adaptateur a demandé d'écrire, table, valeurs et filtre. */
+  const ecritures: { table: string; valeurs: unknown; filtre: [string, unknown] }[] = [];
   const fabrique = vi.fn(
     () =>
       ({
@@ -57,11 +59,22 @@ function fabriqueFausse(
               maybeSingle: async () => options.tables?.[table] ?? { data: null, error: null },
             }),
           }),
+          update: (valeurs: unknown) => ({
+            eq: (colonne: string, valeur: unknown) => {
+              ecritures.push({ table, valeurs, filtre: [colonne, valeur] });
+              return {
+                select: () => ({
+                  single: async () =>
+                    options.tables?.[`${table}:update`] ?? { data: null, error: null },
+                }),
+              };
+            },
+          }),
         }),
         rpc: async (nom: string, args?: Record<string, unknown>) => rpc(nom, args),
       }) as unknown as SupabaseClient,
   );
-  return { fabrique, dispose, rappelsAuth, signOut };
+  return { fabrique, dispose, rappelsAuth, signOut, ecritures };
 }
 
 function stockageMemoire(initial: Record<string, string> = {}) {
@@ -168,14 +181,48 @@ describe('la session de l’école', () => {
           : { data: [], error: null },
       {
         tables: {
-          profiles: { data: { display_name: 'Rose' }, error: null },
+          profiles: {
+            data: { display_name: 'Rose', created_at: '2026-12-03T09:15:00+00:00' },
+            error: null,
+          },
           relais: { data: null, error: null },
         },
       },
     );
     const port = creerEspaceEcole(f.fabrique, stockageMemoire());
     await port.session.connecterAvecGoogle('g', 'n');
-    expect(await port.monCompte()).toEqual({ nom: 'Rose', relais: null, admin: false });
+    expect(await port.monCompte()).toEqual({
+      nom: 'Rose',
+      relais: null,
+      admin: false,
+      creeLe: '2026-12-03T09:15:00+00:00',
+    });
+  });
+
+  it('change le seul nom affiché, sur le seul profil du compte, et rend le nom écrit par la base (lot E)', async () => {
+    const f = fabriqueFausse(() => ({ data: null, error: null }), {
+      tables: { 'profiles:update': { data: { display_name: 'Rose M.' }, error: null } },
+    });
+    const port = creerEspaceEcole(f.fabrique, stockageMemoire());
+    await port.session.connecterAvecGoogle('g', 'n');
+    expect(await port.changerNom('Rose  M.')).toBe('Rose M.');
+    expect(f.ecritures).toEqual([
+      { table: 'profiles', valeurs: { display_name: 'Rose  M.' }, filtre: ['id', 'compte-1'] },
+    ]);
+  });
+
+  it('un refus de la base au changement de nom ne passe jamais pour un succès', async () => {
+    const f = fabriqueFausse(() => ({ data: null, error: null }), {
+      tables: {
+        'profiles:update': {
+          data: null,
+          error: { code: '23514', message: 'violates check constraint "profiles_display_name"' },
+        },
+      },
+    });
+    const port = creerEspaceEcole(f.fabrique, stockageMemoire());
+    await port.session.connecterAvecGoogle('g', 'n');
+    await expect(port.changerNom('x'.repeat(81))).rejects.toBeTruthy();
   });
 });
 

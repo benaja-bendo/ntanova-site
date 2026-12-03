@@ -39,6 +39,8 @@ import {
   type StatutMandat,
   type StatutRelaisCompte,
   type CanalVerification,
+  NOM_AFFICHE_MAX,
+  nettoyerNom,
 } from '../../modele/espace-ecole';
 import {
   ErreurReseau,
@@ -46,6 +48,7 @@ import {
   type PortSession,
   type Utilisateur,
 } from '../../modele/ports';
+import { estScenarioBicala, etatBicala, poserScenarioBicala } from './scenario-bicala';
 import {
   ErreurProposition,
   horairesDansLOrdre,
@@ -57,6 +60,7 @@ import {
 } from '../../modele/vitrine-ecole';
 
 export const CLE_ECOLE = 'ntanova-faux-ecole';
+const CLE_SCENARIO = 'ntanova-faux-scenario';
 
 export interface InvitationFausse {
   id: string;
@@ -333,7 +337,9 @@ export const baseDe = (p: PageFausse | undefined) => ({
 
 export function lireEtatEcole(): EtatEcoleFaux {
   const garde = localStorage.getItem(CLE_ECOLE);
-  return garde ? (JSON.parse(garde) as EtatEcoleFaux) : etatInitial();
+  if (garde) return JSON.parse(garde) as EtatEcoleFaux;
+  const scenario = localStorage.getItem(CLE_SCENARIO);
+  return estScenarioBicala(scenario) ? etatBicala(scenario) : etatInitial();
 }
 
 export function ecrireEtatEcole(modifier: (e: EtatEcoleFaux) => void): void {
@@ -366,7 +372,7 @@ export function noter(
 /** Le compte relais et administrateur du faux serveur (`faux/index.ts`) garde son identifiant : l'administration le reconnaît. */
 const ID_RELAIS_ADMIN = '00000000-0000-4000-8000-00000000000a';
 
-const idDuCompte = (email: string) =>
+export const idDuCompte = (email: string) =>
   email.toLowerCase() === 'relais@exemple.test'
     ? ID_RELAIS_ADMIN
     : `00000000-0000-4000-9000-${[...email]
@@ -383,7 +389,13 @@ async function enPanne(lecture: LectureEnPanne): Promise<void> {
   if (reglage.split(',').includes(lecture)) throw new Error('503 : service indisponible');
 }
 
-type ProfilFaux = { nom?: string; relais?: StatutRelaisCompte | null; admin?: boolean };
+type ProfilFaux = {
+  nom?: string;
+  relais?: StatutRelaisCompte | null;
+  admin?: boolean;
+  /** Lot E : la création du profil ; par défaut, aujourd'hui. */
+  creeLe?: string;
+};
 function lireProfils(): Record<string, ProfilFaux> {
   try {
     return JSON.parse(localStorage.getItem('ntanova-faux-ecole-profils') ?? '{}') as Record<
@@ -434,6 +446,7 @@ function ecrireSessionOnglet(u: Utilisateur | null): void {
 }
 
 export function creerEspaceEcoleFaux(): PortEspaceEcole {
+  poserScenarioBicala();
   let compte: Utilisateur | null = null;
   const rappels = new Set<() => void>();
 
@@ -512,7 +525,21 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         relais:
           p?.relais ?? ((lireEtatEcole().candidatures ?? []).includes(cle) ? 'en_attente' : null),
         admin: p?.admin === true,
+        creeLe: p?.creeLe ?? new Date().toISOString(),
       };
+    },
+
+    async changerNom(brut): Promise<string> {
+      const moi = await authentifie();
+      // Comme `profiles_avant_ecriture` puis la contrainte `profiles_display_name` (23514 au-delà de 80 caractères).
+      const nom = nettoyerNom(brut);
+      if ([...nom].length > NOM_AFFICHE_MAX) throw new Error('23514 : nom trop long');
+      const cle = (moi.email ?? '').toLowerCase();
+      const profils = lireProfils();
+      profils[cle] = { ...profils[cle], nom };
+      localStorage.setItem('ntanova-faux-ecole-profils', JSON.stringify(profils));
+      perdreLaReponse();
+      return nom;
     },
 
     async devenirRelais(): Promise<StatutRelaisCompte> {

@@ -79,6 +79,8 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
     // seulement par l'état de l'espace école.
     // Lot C des retours du 03/12 : le faux serveur de « Utilisateurs » garde les gestes (activation, suspension) sous sa
     // clé ; la recherche, elle, n'est jamais écrite.
+    // Lot E : le scénario fictif « Bicala School » (`?scenario=bicala`) repart d'un état de l'espace école, sous les clés
+    // du faux serveur de l'école, et vide la session de l'onglet.
     expect(faux.map((f) => relative('.', f))).toEqual([
       'src/infra/faux/demandes-publiques.ts',
       'src/infra/faux/double-verification.ts',
@@ -86,7 +88,18 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
       'src/infra/faux/index.ts',
       'src/infra/faux/mandats-admin.ts',
       'src/infra/faux/relecture-vitrine.ts',
+      'src/infra/faux/scenario-bicala.ts',
       'src/infra/faux/utilisateurs.ts',
+    ]);
+    expect(
+      code('src/infra/faux/scenario-bicala.ts').match(
+        /localStorage\.(setItem|removeItem)\([^,)]*/g,
+      ),
+    ).toEqual([
+      "localStorage.setItem('ntanova-faux-scenario'",
+      "localStorage.removeItem('ntanova-faux-ecole'",
+      "localStorage.setItem('ntanova-faux-ecole-compte'",
+      "localStorage.setItem('ntanova-faux-ecole-profils'",
     ]);
     expect(code('src/infra/faux/utilisateurs.ts').match(/localStorage\.setItem\([^,]*/g)).toEqual([
       'localStorage.setItem(CLE',
@@ -94,8 +107,10 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
     expect(code('src/infra/faux/relecture-vitrine.ts')).not.toMatch(
       /localStorage\.(setItem|removeItem)/,
     );
+    // Lot E : « Modifier mon profil » écrit le nom dans les profils imités, comme `profiles.display_name`.
     expect(code('src/infra/faux/espace-ecole.ts').match(/localStorage\.setItem\([^,]*/g)).toEqual([
       'localStorage.setItem(CLE_ECOLE',
+      "localStorage.setItem('ntanova-faux-ecole-profils'",
     ]);
     expect(code('src/infra/faux/mandats-admin.ts')).not.toMatch(
       /localStorage\.(setItem|removeItem)/,

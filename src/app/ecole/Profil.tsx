@@ -1,0 +1,316 @@
+/**
+ * Le profil de « Mon compte » (lot E, proposition « Mon profil » du 03/12, option A) :
+ * - l'identité : un rond à initiales (décoratif, `aria-hidden` : le nom est écrit à côté), le nom affiché et l'adresse ;
+ * - « Modifier mon profil » : une feuille sur téléphone, le champ sur place sur ordinateur (64 rem et plus). Un seul champ,
+ *   80 caractères au plus, vide refusé, le compteur ; « Enregistrer » et « Annuler » ; sans réseau, rien ne part et
+ *   l'écran le dit ; une réponse perdue se dit « peut-être enregistré » (réécrire le même nom ne change rien) ;
+ * - « Mon profil » : une liste récapitulative (modèle GOV.UK) : le nom (modifiable), l'adresse de connexion (tenue par
+ *   Google, sans faux bouton), la date de création, « Mes données » vers Confidentialité.
+ * Aucune photo, aucun fichier, aucune migration : le nom passe par le droit déjà ouvert `update (display_name)`.
+ */
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  NOM_AFFICHE_MAX,
+  erreurNom,
+  initiales,
+  nettoyerNom,
+  type PortEspaceEcole,
+} from '../../modele/espace-ecole';
+import { ErreurReseau } from '../../modele/ports';
+import { dateLongue } from '../../modele/pointe-noire';
+import { LIEN_CONFIDENTIALITE } from '../../modele/pages-de-confiance';
+import { Sheet, SheetContent, SheetTitle } from '@/ui/shadcn/sheet';
+import { v2 } from '@/ui/v2/classes';
+import { cn } from '@/lib/utils';
+
+const LARGE = '(min-width: 64rem)';
+function abonnerLargeur(rappel: () => void) {
+  const m = matchMedia(LARGE);
+  m.addEventListener('change', rappel);
+  return () => m.removeEventListener('change', rappel);
+}
+/** Ordinateur (64 rem, comme le cadre de l'administration) : le champ sur place ; sinon la feuille. */
+export function useLarge(): boolean {
+  return useSyncExternalStore(abonnerLargeur, () => matchMedia(LARGE).matches);
+}
+
+/** Le rond à initiales : décoratif, le nom est toujours écrit à côté. */
+export function Rond({
+  nom,
+  email,
+  taille = 'grand',
+}: {
+  nom: string;
+  email: string | null;
+  taille?: 'grand' | 'petit';
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      data-initiales
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-full border-jaune bg-card font-sans font-extrabold text-foreground select-none',
+        taille === 'grand'
+          ? 'size-16 border-[3px] text-2xl lg:size-24 lg:text-[34px]'
+          : 'size-10 border-2 text-sm',
+      )}
+    >
+      {initiales(nom, email)}
+    </span>
+  );
+}
+
+/** Le champ du nom affiché, avec son compteur et ses deux gestes. Le même pour la feuille et le champ sur place. */
+export function EditeurNom({
+  port,
+  nom,
+  surEnregistre,
+  fermer,
+}: {
+  port: PortEspaceEcole;
+  nom: string;
+  surEnregistre: (nom: string) => void;
+  fermer: () => void;
+}) {
+  const [texte, setTexte] = useState(nom);
+  const [essaye, setEssaye] = useState(false);
+  const [envoi, setEnvoi] = useState<'repos' | 'en_cours'>('repos');
+  const [refus, setRefus] = useState<string | null>(null);
+  const champ = useRef<HTMLInputElement>(null);
+  const aide = useId();
+  const id = useId();
+  const erreur = erreurNom(texte);
+  const restants = NOM_AFFICHE_MAX - [...nettoyerNom(texte)].length;
+
+  useEffect(() => {
+    champ.current?.focus();
+    champ.current?.select();
+  }, []);
+
+  const enregistrer = async () => {
+    setEssaye(true);
+    if (erreur || envoi === 'en_cours') return;
+    const moi = port.compte();
+    if (!moi) return;
+    if (nettoyerNom(texte) === nom) return fermer();
+    // Hors ligne, rien ne part : on peut dire que rien n'a changé. Une fois parti, seule la relecture le dira.
+    if (!navigator.onLine) {
+      setRefus('Pas de réseau : votre nom n’a pas changé. Réessayez quand le réseau revient.');
+      return;
+    }
+    setEnvoi('en_cours');
+    setRefus(null);
+    try {
+      const ecrit = await port.changerNom(nettoyerNom(texte));
+      if (port.compte() !== moi) return;
+      surEnregistre(ecrit);
+    } catch (e) {
+      if (port.compte() !== moi) return;
+      setRefus(
+        e instanceof ErreurReseau
+          ? 'La réponse n’est pas arrivée : votre nom est peut-être déjà enregistré. Réessayez, le même nom ne s’écrit qu’une fois.'
+          : 'Le serveur n’a pas répondu : votre nom n’a peut-être pas changé. Réessayez.',
+      );
+      setEnvoi('repos');
+    }
+  };
+
+  return (
+    <form
+      className="flex flex-col gap-2"
+      noValidate
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        void enregistrer();
+      }}
+      onKeyDown={(ev) => {
+        if (ev.key === 'Escape' && envoi !== 'en_cours') {
+          ev.stopPropagation();
+          fermer();
+        }
+      }}
+    >
+      <label htmlFor={id} className="text-sm font-bold">
+        Nom affiché
+      </label>
+      <input
+        ref={champ}
+        id={id}
+        className={v2.champ}
+        value={texte}
+        autoComplete="name"
+        aria-describedby={aide}
+        aria-invalid={essaye && erreur ? true : undefined}
+        onChange={(ev) => {
+          setTexte(ev.target.value);
+          setRefus(null);
+        }}
+      />
+      <p id={aide} className="m-0 text-sm text-muted-foreground">
+        Visible par vous et par l’équipe NTanova. Il ne prouve rien et n’ouvre aucun accès.{' '}
+        <span aria-live="polite">
+          {restants >= 0
+            ? `${restants} caractère${restants > 1 ? 's' : ''} restant${restants > 1 ? 's' : ''}.`
+            : `${-restants} caractère${restants < -1 ? 's' : ''} de trop.`}
+        </span>
+      </p>
+      {essaye && erreur && (
+        <p className={v2.erreur} role="alert">
+          {erreur}
+        </p>
+      )}
+      {refus && (
+        <p className={v2.erreur} role="alert">
+          {refus}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="submit"
+          className={v2.bouton}
+          disabled={envoi === 'en_cours'}
+          aria-busy={envoi === 'en_cours' || undefined}
+        >
+          {envoi === 'en_cours' ? 'Enregistrement…' : 'Enregistrer'}
+        </button>
+        <button
+          type="button"
+          className={v2.boutonSecondaire}
+          disabled={envoi === 'en_cours'}
+          onClick={fermer}
+        >
+          Annuler
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Sur téléphone : la feuille du bas, sans croix (« Annuler » la ferme, comme Échap et un appui au-dehors). Ouverte par un
+ * état et non par un déclencheur Radix : elle rend elle-même le focus au bouton qui l'a ouverte.
+ */
+export function FeuilleNom({
+  ouverte,
+  fermer,
+  retour,
+  ...editeur
+}: {
+  ouverte: boolean;
+  fermer: () => void;
+  retour: React.RefObject<HTMLElement | null>;
+  port: PortEspaceEcole;
+  nom: string;
+  surEnregistre: (nom: string) => void;
+}) {
+  return (
+    <Sheet open={ouverte} onOpenChange={(o) => !o && fermer()}>
+      <SheetContent
+        side="bottom"
+        aria-describedby={undefined}
+        showCloseButton={false}
+        onCloseAutoFocus={(ev) => {
+          ev.preventDefault();
+          retour.current?.focus();
+        }}
+        className="gap-3 rounded-t-2xl px-4 pt-3 pb-6"
+      >
+        <span className="mx-auto h-1 w-9 rounded-full bg-input/40" aria-hidden="true" />
+        <SheetTitle className="text-xl">Modifier mon profil</SheetTitle>
+        {ouverte && <EditeurNom {...editeur} fermer={fermer} />}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+/** « Mon profil » : une ligne par information, à droite le geste qui dit ce qu'il change (ou « Google »). */
+export function ResumeProfil({
+  lu,
+  nom,
+  email,
+  creeLe,
+  surModifier,
+  editeur,
+  boutonModifier,
+}: {
+  /** Tant que le compte n'est pas relu, ni « Aucun nom » ni « Ajouter » : on ne sait pas encore. */
+  lu: boolean;
+  nom: string;
+  email: string | null;
+  creeLe: string | null;
+  surModifier: () => void;
+  /** Sur ordinateur, le champ sur place remplace la ligne du nom. */
+  editeur: React.ReactNode | null;
+  boutonModifier: React.Ref<HTMLButtonElement>;
+}) {
+  const ligne =
+    'flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-input py-3 last:border-b-0 last:pb-0';
+  return (
+    <section className={v2.carte} aria-labelledby="compte-profil">
+      <h2 id="compte-profil" className={v2.titreSection}>
+        Mon profil
+      </h2>
+      <dl className="m-0 flex flex-col [&_dd]:m-0">
+        <div className={ligne}>
+          {editeur ? (
+            <div className="w-full">{editeur}</div>
+          ) : !lu ? (
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <dt className="text-sm text-muted-foreground">Nom affiché</dt>
+              <dd className="text-muted-foreground">Pas encore lu</dd>
+            </div>
+          ) : (
+            <>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <dt className="text-sm text-muted-foreground">Nom affiché</dt>
+                <dd className="font-bold [overflow-wrap:anywhere]" data-nom-affiche>
+                  {nom || <span className="font-normal text-muted-foreground">Aucun nom</span>}
+                </dd>
+              </div>
+              <dd>
+                <button
+                  ref={boutonModifier}
+                  type="button"
+                  className={cn(v2.lien, 'min-h-11')}
+                  onClick={surModifier}
+                >
+                  {nom ? 'Modifier' : 'Ajouter'}
+                  <span className="sr-only"> le nom affiché</span>
+                </button>
+              </dd>
+            </>
+          )}
+        </div>
+        <div className={ligne}>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <dt className="text-sm text-muted-foreground">Adresse de connexion</dt>
+            <dd className="font-bold [overflow-wrap:anywhere]">{email ?? 'sans adresse'}</dd>
+          </div>
+          <dd className="text-sm text-muted-foreground">
+            Google
+            <span className="sr-only"> : modifiable seulement dans votre compte Google</span>
+          </dd>
+        </div>
+        {creeLe && (
+          <div className={ligne}>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <dt className="text-sm text-muted-foreground">Compte créé le</dt>
+              <dd className="font-bold">{dateLongue(creeLe)}</dd>
+            </div>
+          </div>
+        )}
+        <div className={ligne}>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <dt className="text-sm text-muted-foreground">Mes données</dt>
+            <dd className="font-bold">Ce que NTanova garde, comment le corriger ou l’effacer</dd>
+          </div>
+          <dd>
+            <a className={v2.lien} href={LIEN_CONFIDENTIALITE}>
+              Lire<span className="sr-only"> la page Confidentialité</span>
+            </a>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}

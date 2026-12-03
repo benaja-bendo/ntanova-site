@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import {
   changementsDesMandats,
   erreursInvitation,
+  erreurNom,
   ecolesDesMandats,
+  initiales,
+  nettoyerNom,
   etapeDeLInvitation,
   lienInvitation,
   peutRelancer,
@@ -12,6 +15,7 @@ import {
   momentDeVerification,
   refusSelonCode,
   saisieInvitationVide,
+  siteOuvertParLInvitation,
   type MandatEcole,
 } from '../../src/modele/espace-ecole';
 
@@ -210,5 +214,56 @@ describe('les écoles de « Quitter cette école » (lot B des retours du 03/12)
       ['f', ['m3']],
     ]);
     expect(ecolesDesMandats([])).toEqual([]);
+  });
+});
+
+describe('le nom affiché et son rond (lot E, proposition « Mon profil », option A)', () => {
+  it('prend la première lettre des deux premiers mots, sinon de l’adresse, en capitales', () => {
+    expect(initiales('Awa Mabiala', 'a@exemple.test')).toBe('AM');
+    expect(initiales('  élodie   n’goma ', null)).toBe('ÉN');
+    expect(initiales('Jean-Pierre Okemba Ngolo', null)).toBe('JP');
+    expect(initiales('Rose', null)).toBe('R');
+    expect(initiales('', 'direction.bicala@exemple.test')).toBe('DB');
+    expect(initiales('« ! »', null)).toBe('?');
+  });
+
+  it('se nettoie comme la base l’écrit, et refuse un nom vide ou de plus de 80 caractères', () => {
+    expect(nettoyerNom('  Awa\t\n  Mabiala  ')).toBe('Awa Mabiala');
+    expect(erreurNom('   ')).toBe('Écrivez le nom à afficher.');
+    expect(erreurNom('é'.repeat(80))).toBeNull();
+    expect(erreurNom(`${'é'.repeat(80)}x`)).toMatch(/80 caractères au plus/);
+    // Les espaces en trop ne comptent pas : la base les retire avant sa contrainte.
+    expect(erreurNom(`  ${'a'.repeat(80)}  `)).toBeNull();
+  });
+});
+
+describe('le focus après « Accepter » (revue du fondateur, 03/12)', () => {
+  const plateau = { siteId: 'plateau', etablissementId: 'bicala' };
+  const moungali = { siteId: 'moungali', etablissementId: 'bicala' };
+  const autre = { siteId: 'autre', etablissementId: 'autre-ecole' };
+
+  it('va au site de l’invitation qui vient d’apparaître, pas au site déjà géré de la même école', () => {
+    expect(
+      siteOuvertParLInvitation([plateau, moungali], new Set(['plateau']), {
+        etablissementId: 'bicala',
+        siteId: 'moungali',
+      }),
+    ).toBe('moungali');
+  });
+
+  it('une invitation pour toute l’école : le premier site nouveau de cette école', () => {
+    expect(
+      siteOuvertParLInvitation([autre, plateau, moungali], new Set(['autre']), {
+        etablissementId: 'bicala',
+        siteId: null,
+      }),
+    ).toBe('plateau');
+  });
+
+  it('rien de nouveau (déjà géré, lecture en panne) : le titre de la section', () => {
+    const invitation = { etablissementId: 'bicala', siteId: 'plateau' };
+    expect(siteOuvertParLInvitation([plateau], new Set(['plateau']), invitation)).toBeNull();
+    expect(siteOuvertParLInvitation([], new Set(), invitation)).toBeNull();
+    expect(siteOuvertParLInvitation([autre], new Set(), invitation)).toBeNull();
   });
 });

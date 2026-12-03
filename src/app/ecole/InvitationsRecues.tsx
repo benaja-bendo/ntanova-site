@@ -199,27 +199,51 @@ export function InvitationsRecues({
   );
 }
 
-function UneInvitation({
+/**
+ * Une invitation, ses deux gestes. Lot E : « Mon compte » la pose telle quelle dans « Mes espaces » (`entete`), avec son
+ * titre et sa phrase, pour qu'elle se traite sur place, sans détour.
+ */
+export function UneInvitation({
   port,
   invitation,
   bloque,
   surAcceptee,
   surRefusee,
+  entete = false,
 }: {
   port: PortEspaceEcole;
   invitation: InvitationRecue;
   bloque: boolean;
   surAcceptee: (mandat: MandatAccepte) => void;
   surRefusee: () => void;
+  entete?: boolean;
 }) {
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
   return (
     <div
       role="group"
-      className="flex flex-col gap-3 rounded-lg border border-border p-3"
+      className={cn(
+        'flex flex-col gap-3 rounded-lg p-3',
+        entete ? 'border-2 border-primary bg-background' : 'border border-border',
+      )}
       aria-label={`Invitation : ${invitation.etablissement}`}
+      data-invitation={invitation.id}
     >
+      {entete && (
+        <div className="flex flex-col gap-1">
+          <p className="m-0 text-xs font-bold tracking-[0.08em] text-primary uppercase">
+            Invitation reçue
+          </p>
+          <p className="m-0 text-[17px] font-bold [overflow-wrap:anywhere]">
+            {invitation.etablissement}
+          </p>
+          <p className="m-0 text-sm">
+            NTanova a vérifié votre désignation auprès de l’établissement. Rien ne s’ouvre sans
+            votre réponse.
+          </p>
+        </div>
+      )}
       <PerimetreInvitation {...invitation} />
       {refus && (
         <p className={v2.erreur} role="alert">
