@@ -5,6 +5,7 @@
  * est comparée à la fiche, un même envoi rejoué ne fait qu'une proposition.
  */
 import { listes, type Valeur } from './listes';
+import { dateLongue } from './pointe-noire';
 
 export type Horaire = Valeur<'study_shift'>;
 
@@ -245,7 +246,9 @@ export interface SuiviCorrection {
 }
 
 export function suiviDeLaCorrection(
-  p: Pick<PropositionHoraires, 'statut' | 'dialogue'>,
+  p: Pick<PropositionHoraires, 'statut' | 'dialogue'> &
+    Partial<Pick<PropositionHoraires, 'enLigneLe'>>,
+  page?: Pick<PageHoraires, 'publie'>,
 ): SuiviCorrection {
   switch (p.statut) {
     case 'envoyee':
@@ -271,6 +274,13 @@ export function suiviDeLaCorrection(
         phrase: 'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne.',
       };
     case 'en_ligne':
+      // Constatée, puis la fiche a quitté la publication : les horaires ont été servis, la fiche ne l'est plus.
+      if (page?.publie === false)
+        return {
+          qui: 'personne',
+          titre: 'Fiche retirée',
+          phrase: `Ces horaires ont été publiés${p.enLigneLe ? ` le ${dateLongue(p.enLigneLe)}` : ''}. La fiche est actuellement retirée.`,
+        };
       return { qui: 'personne', titre: 'Sur votre page', phrase: 'Vos horaires sont sur la page.' };
     case 'remplacee':
       return {
@@ -308,14 +318,35 @@ export function propositionSuivie<P extends Pick<PropositionHoraires, 'statut'>>
 
 /**
  * « Voir la page publique » : seulement quand NTanova a constaté la correction sur la fiche servie et que la fiche est
- * encore publiée dans le catalogue ; le lien court `/ecoles/<numéro>/` renvoie à l'adresse de la fiche d'aujourd'hui.
+ * encore publiée dans le catalogue. Le lien mène à la fiche que les familles consultent, sur l'origine de PRODUCTION
+ * (`origine`, tirée de `site` dans `astro.config.mjs`), même depuis l'espace école d'essai, qui peut servir d'autres
+ * horaires ; le lien court `/ecoles/<numéro>/` renvoie à l'adresse de la fiche d'aujourd'hui.
  */
 export function lienPagePublique(
   p: Pick<PropositionHoraires, 'statut'>,
   page: Pick<PageHoraires, 'publie' | 'numeroPublic'>,
+  origine: string,
 ): string | null {
   if (p.statut !== 'en_ligne' || !page.publie || !page.numeroPublic) return null;
-  return /^[0-9]+$/.test(page.numeroPublic) ? `/ecoles/${page.numeroPublic}/` : null;
+  if (!/^[0-9]+$/.test(page.numeroPublic) || !/^https?:\/\/[a-z0-9.:-]+$/.test(origine))
+    return null;
+  return `${origine}/ecoles/${page.numeroPublic}/`;
+}
+
+/**
+ * Les cases du formulaire quand la fiche se relit (retour sur l'écran, réseau revenu, refus « a_relire ») : si personne
+ * n'a commencé de saisie (`choix` = la fiche sur laquelle elles ont été posées), elles reprennent la fiche relue — après
+ * une acceptation, les horaires acceptés. Une saisie en cours reste ; `ficheChangee` dit que la fiche a changé sous elle.
+ */
+export function choixApresRelecture(
+  choix: readonly Horaire[],
+  poseesSur: readonly Horaire[],
+  relue: readonly Horaire[],
+): { choix: Horaire[]; ficheChangee: boolean } {
+  const memes = (a: readonly Horaire[], b: readonly Horaire[]) =>
+    a.length === b.length && a.every((h) => b.includes(h));
+  if (memes(choix, poseesSur)) return { choix: [...relue], ficheChangee: false };
+  return { choix: [...choix], ficheChangee: !memes(poseesSur, relue) };
 }
 
 /** NTanova attend une réponse de l'école. */

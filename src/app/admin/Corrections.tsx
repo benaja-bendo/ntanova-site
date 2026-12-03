@@ -117,8 +117,9 @@ export function Corrections({
               après l’acceptation.
             </li>
             <li>
-              Le constat se fait depuis l’administration de production : l’essai ne compte pas.
-              L’école lit « NTanova doit encore confirmer leur mise en ligne » jusqu’au constat.
+              Les familles voient les horaires dès que la nouvelle fiche est servie ; le constat ne
+              publie rien, il le confirme à l’école. Il se fait depuis l’administration de
+              production : l’essai ne compte pas.
             </li>
           </ul>
         }

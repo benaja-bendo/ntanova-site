@@ -10,6 +10,9 @@ import { AIDE_ESPACE_ECOLE } from '../../ui/espace-ecole';
 // L'aide passe par Contact (fondateur, 02/12/2026) : la page y propose le formulaire et les canaux configurés, dont WhatsApp.
 // L'adresse ne porte qu'un sujet : aucun jeton, courriel ni nom.
 const aide = AIDE_ESPACE_ECOLE;
+// La fiche que les familles consultent est celle de la production : `site` (astro.config.mjs), qui sert déjà aux adresses
+// canoniques. La construction d'essai le garde : « Voir la page publique » ne mène jamais à la copie d'essai.
+const originePublique = new URL(Astro.site ?? 'https://ntanova.com').origin;
 ---
 
 <!doctype html>
@@ -23,7 +26,7 @@ const aide = AIDE_ESPACE_ECOLE;
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
-    <App client:only="react" aide={aide} />
+    <App client:only="react" aide={aide} originePublique={originePublique} />
     <noscript>
       <p>
         L’espace écoles demande JavaScript. Pour joindre NTanova&nbsp;:{' '}

@@ -739,18 +739,27 @@ test.describe('Ma page : corriger les horaires', () => {
     ]);
     await expect(mesures.filter({ hasText: 'non relevé' })).toHaveCount(0);
 
-    // L'école lit que ses horaires sont sur la page, et l'ouvre par son lien court.
+    // L'école lit que ses horaires sont sur la page, et ouvre la fiche de PRODUCTION par son lien court (l'origine vient
+    // de `site`, astro.config.mjs : même une construction d'essai y mène).
     await revenirSurLEcran(page);
     await expect(suivi(page).getByText('Vos horaires sont sur la page.')).toBeVisible();
     await expect(suivi(page)).toHaveAttribute('data-qui-agit', 'personne');
-    await expect(pagePublique).toHaveAttribute('href', '/ecoles/482913/');
+    await expect(pagePublique).toHaveAttribute('href', 'https://ntanova.com/ecoles/482913/');
     await expect(envoyer(page)).toBeVisible();
+    // Personne n'avait commencé de saisie : les cases reprennent les horaires acceptés, pas ceux d'avant l'envoi.
+    await expect(page.getByRole('checkbox', { name: 'Le matin' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Le soir' })).toBeChecked();
     expect(await violations(page)).toEqual([]);
 
-    // Une fiche retirée de la publication ne se propose plus, même constatée.
+    // Une fiche retirée de la publication après le constat : la date de publication, l'état d'aujourd'hui, aucun lien.
     await modifierEtat(page, `e.sites[0].publie = false;`);
     await revenirSurLEcran(page);
-    await expect(suivi(page).getByText('Vos horaires sont sur la page.')).toBeVisible();
+    await expect(
+      suivi(page).getByText(
+        /^Ces horaires ont été publiés le .+\. La fiche est actuellement retirée\.$/,
+      ),
+    ).toBeVisible();
+    await expect(suivi(page).getByText('Vos horaires sont sur la page.')).toHaveCount(0);
     await expect(pagePublique).toHaveCount(0);
     await modifierEtat(page, `e.sites[0].publie = true;`);
 
@@ -791,6 +800,20 @@ test.describe('Ma page : corriger les horaires', () => {
         .getByRole('region', { name: 'Corrections précédentes' })
         .getByText(/^Sur votre page · envoyée le /),
     ).toBeVisible();
+
+    // Une saisie en cours quand la fiche change : elle reste, et l'écran dit que la fiche a changé.
+    await page.getByRole('checkbox', { name: 'Le matin' }).uncheck();
+    await modifierEtat(page, `for (const p of Object.values(e.pages)) p.horaires = ['journee'];`);
+    await revenirSurLEcran(page);
+    await expect(rubrique(page).getByText('Dans le catalogue : Toute la journée.')).toBeVisible();
+    await expect(
+      page.getByText(
+        /^La fiche a changé pendant votre saisie : dans le catalogue, Toute la journée\./,
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Le matin' })).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Le soir' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Toute la journée' })).not.toBeChecked();
   });
 
   test('NTanova refuse après un échange : « envoyée » part dès la question, la phrase du refus reste suivie en haut, au retour et après reconnexion', async ({

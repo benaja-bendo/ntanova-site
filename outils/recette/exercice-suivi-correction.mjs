@@ -10,14 +10,16 @@
 // pgTAP prouve les règles dans la base (`supabase/tests/lot_2_relecture.test.sql`). Cet exercice prouve :
 //   1. la migration `20261204100000` sur des données d'avant elle (une correction déjà en ligne, un constat d'avant) ;
 //      l'appel d'avant, à quatre paramètres, reste valable ; pgTAP de la relecture et des propositions sur cette pile ;
-//   2. ce que l'école lit dans « Ma page », dans Chromium à 360 × 640, à chaque étape : envoyée, question de NTanova
-//      (« Répondre »), réponse partie, acceptée en attente de constat ;
+//   2. ce que l'école lit dans « Ma page » (ouverte sur l'ESSAI), dans Chromium à 360 × 640, à chaque étape : envoyée,
+//      question de NTanova (« Répondre »), réponse partie, acceptée en attente de constat ;
 //   3. une construction ÉCHOUÉE : la production sert l'ancienne révision, la correction reste en attente ;
 //   4. la bonne révision servie sur l'ESSAI seulement : le constat à l'adresse d'essai est refusé, celui de la production
 //      laisse la correction en attente ;
 //   5. la production sert la révision acceptée : « en ligne », le moment de construction lu est gardé ; l'école lit « Vos
-//      horaires sont sur la page » et « Voir la page publique » ouvre la fiche servie, qui porte cette révision ;
-//   6. la fiche retirée de la publication : plus de lien, même constatée ;
+//      horaires sont sur la page », ses cases reprennent les horaires acceptés, et « Voir la page publique » mène, depuis
+//      l'essai, à `https://ntanova.com` (le `site` de la construction ; la recette l'aiguille vers le serveur de
+//      production, l'essai servant alors une autre révision) : la fiche ouverte porte la révision acceptée ;
+//   6. la fiche retirée de la publication : « publiés le …, la fiche est actuellement retirée », plus de lien ;
 //   7. une correction acceptée puis remplacée par une saisie de NTanova servie à sa place : « Remplacée », sans lien ;
 //   8. un site jamais publié : une correction acceptée ne se constate pas et n'a pas de lien ; aucune violation de la CSP ;
 //   9. la pile effacée, vérifié.
@@ -454,7 +456,20 @@ try {
     return route.fulfill({ status: 200, contentType: 'application/json', body: r.texte });
   });
   const page = await contexte.newPage();
-  await page.goto(`${ORIGINE.production}/mon-ecole/`);
+  // La fiche que les familles consultent : `https://ntanova.com` (le `site` d'astro.config.mjs, gardé par la construction
+  // d'essai). Rien ne part en ligne : la recette aiguille cette origine vers le serveur de PRODUCTION local.
+  const versProduction = [];
+  await contexte.route('https://ntanova.com/**', async (route) => {
+    const u = new URL(route.request().url());
+    versProduction.push(u.pathname);
+    const r = await route.fetch({
+      url: `${ORIGINE.production}${u.pathname}${u.search}`,
+      maxRedirects: 0,
+    });
+    await route.fulfill({ response: r });
+  });
+  // L'espace école ouvert sur l'ESSAI, comme le fondateur pendant ses essais.
+  await page.goto(`${ORIGINE.essai}/mon-ecole/`);
   await page.getByRole('button', { name: 'Me connecter' }).click();
   await page.evaluate(() => (window.__compteEssai = 'rose'));
   await page
@@ -605,10 +620,17 @@ try {
   await revenir();
   constat(
     (await lit('Vos horaires sont sur la page.')) &&
-      (await lien.getAttribute('href')) === `/ecoles/${numero(SITE.palmiers)}/`,
-    '« Vos horaires sont sur la page », avec « Voir la page publique » (lien court de la fiche)',
+      (await lien.getAttribute('href')) === `https://ntanova.com/ecoles/${numero(SITE.palmiers)}/`,
+    '« Vos horaires sont sur la page », avec « Voir la page publique » vers l’origine de production, depuis l’essai',
+  );
+  constat(
+    (await page.getByRole('checkbox', { name: 'Le soir' }).isChecked()) &&
+      (await page.getByRole('checkbox', { name: 'Le matin' }).isChecked()),
+    'Personne n’avait commencé de saisie : les cases reprennent les horaires acceptés',
   );
   await capturer('en-ligne');
+  // L'essai sert désormais l'ancienne révision : si le lien menait à l'essai, la fiche ouverte le dirait.
+  await servir('essai', b1.sortie);
   const [publique] = await Promise.all([contexte.waitForEvent('page'), lien.click()]);
   await publique.waitForLoadState();
   const ouverte = await publique
@@ -616,25 +638,43 @@ try {
     .getAttribute('data-revision-horaires')
     .catch(() => null);
   constat(
-    publique.url().endsWith(chemin(SITE.palmiers)) && ouverte === rev2,
-    '« Voir la page publique » ouvre la fiche servie, qui porte la révision acceptée',
+    publique.url().startsWith('https://ntanova.com/') &&
+      publique.url().endsWith(chemin(SITE.palmiers)) &&
+      versProduction.includes(`/ecoles/${numero(SITE.palmiers)}/`) &&
+      ouverte === rev2 &&
+      (await lireServie('essai', SITE.palmiers)).revision === rev1,
+    '« Voir la page publique » ouvre la fiche de production (révision acceptée), pas la copie d’essai (ancienne)',
   );
+  if (ouverte !== rev2) console.error(`Ouverte : ${publique.url()} ${ouverte}`);
   await publique.close();
 
   etape('La fiche retirée de la publication');
   sql(`update public.campuses set publication = 'prete' where id = '${SITE.palmiers}'`);
   await revenir();
-  await pause(1500);
+  let retireeLue = true;
+  try {
+    await suivi
+      .getByText(/^Ces horaires ont été publiés le .+\. La fiche est actuellement retirée\.$/)
+      .waitFor({ timeout: 15000 });
+  } catch {
+    retireeLue = false;
+    console.error(`Suivi lu :\n${await suivi.innerText().catch(() => '(absent)')}`);
+  }
   constat(
-    (await lit('Vos horaires sont sur la page.')) && (await lien.count()) === 0,
-    'Plus de lien vers une fiche qui n’est plus publiée, même constatée',
+    retireeLue &&
+      (await suivi.getByText('Vos horaires sont sur la page.', { exact: true }).count()) === 0 &&
+      (await lien.count()) === 0,
+    '« Ces horaires ont été publiés le …. La fiche est actuellement retirée. », sans lien',
   );
+  await capturer('fiche-retiree');
   sql(`update public.campuses set publication = 'publiee' where id = '${SITE.palmiers}'`);
   await revenir();
   await lien.waitFor({ timeout: 15000 });
+  await servir('essai', b2.sortie);
 
   etape('Une correction remplacée');
-  await page.getByRole('checkbox', { name: 'L’après-midi' }).check();
+  // Les cases portent les horaires acceptés (matin, après-midi, soir) : la nouvelle correction retire le soir.
+  await page.getByRole('checkbox', { name: 'Le soir' }).uncheck();
   await page.getByRole('button', { name: 'Envoyer à NTanova' }).click();
   await lit('Envoyée à NTanova pour relecture.');
   const p2 = sql(

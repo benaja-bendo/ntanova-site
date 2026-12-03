@@ -7,6 +7,7 @@ import {
   erreurHoraires,
   etapesDuSuivi,
   horairesDansLOrdre,
+  choixApresRelecture,
   lienPagePublique,
   memeEnvoi,
   peutRetirer,
@@ -122,14 +123,50 @@ describe('le suivi', () => {
     expect(propositionSuivie([])).toBeNull();
   });
 
-  it('« Voir la page publique » seulement après le constat, sur une fiche encore publiée', () => {
+  // Retours du fondateur sur la PR 269 : le lien mène à la fiche que les familles consultent (la production), même depuis
+  // l'espace école d'essai ; l'origine vient de `site` (astro.config.mjs).
+  it('« Voir la page publique » seulement après le constat, sur la fiche de production encore publiée', () => {
     const page = { publie: true, numeroPublic: '482913' };
-    expect(lienPagePublique({ statut: 'en_ligne' }, page)).toBe('/ecoles/482913/');
-    expect(lienPagePublique({ statut: 'acceptee' }, page)).toBeNull();
-    expect(lienPagePublique({ statut: 'remplacee' }, page)).toBeNull();
-    expect(lienPagePublique({ statut: 'en_ligne' }, { ...page, publie: false })).toBeNull();
-    expect(lienPagePublique({ statut: 'en_ligne' }, { ...page, numeroPublic: null })).toBeNull();
-    expect(lienPagePublique({ statut: 'en_ligne' }, { ...page, numeroPublic: '../x' })).toBeNull();
+    const prod = 'https://ntanova.com';
+    expect(lienPagePublique({ statut: 'en_ligne' }, page, prod)).toBe(
+      'https://ntanova.com/ecoles/482913/',
+    );
+    expect(lienPagePublique({ statut: 'acceptee' }, page, prod)).toBeNull();
+    expect(lienPagePublique({ statut: 'remplacee' }, page, prod)).toBeNull();
+    expect(lienPagePublique({ statut: 'en_ligne' }, { ...page, publie: false }, prod)).toBeNull();
+    expect(
+      lienPagePublique({ statut: 'en_ligne' }, { ...page, numeroPublic: null }, prod),
+    ).toBeNull();
+    expect(
+      lienPagePublique({ statut: 'en_ligne' }, { ...page, numeroPublic: '../x' }, prod),
+    ).toBeNull();
+    expect(lienPagePublique({ statut: 'en_ligne' }, page, 'javascript:alert(1)')).toBeNull();
+  });
+
+  it('une fiche retirée après le constat : les horaires ont été publiés, la fiche ne l’est plus', () => {
+    const p = { statut: 'en_ligne' as const, dialogue: [], enLigneLe: '2026-12-04T09:00:00Z' };
+    expect(suiviDeLaCorrection(p, { publie: true }).phrase).toBe('Vos horaires sont sur la page.');
+    expect(suiviDeLaCorrection(p, { publie: false })).toMatchObject({
+      qui: 'personne',
+      phrase: 'Ces horaires ont été publiés le 4 décembre 2026. La fiche est actuellement retirée.',
+    });
+  });
+
+  it('les cases reprennent la fiche relue, sauf une saisie en cours, qui reste et le dit', () => {
+    // Personne n'a touché aux cases : elles suivent la fiche (une acceptation, une saisie de NTanova).
+    expect(choixApresRelecture(['matin'], ['matin'], ['matin', 'soir'])).toEqual({
+      choix: ['matin', 'soir'],
+      ficheChangee: false,
+    });
+    // Une saisie en cours reste ; si la fiche a changé sous elle, l'écran le dit.
+    expect(choixApresRelecture(['matin', 'apres_midi'], ['matin'], ['journee'])).toEqual({
+      choix: ['matin', 'apres_midi'],
+      ficheChangee: true,
+    });
+    expect(choixApresRelecture(['matin', 'apres_midi'], ['matin'], ['matin'])).toEqual({
+      choix: ['matin', 'apres_midi'],
+      ficheChangee: false,
+    });
   });
 
   it('seul l’auteur retire, et seulement avant la décision de NTanova', () => {
