@@ -284,10 +284,16 @@ export function CadreEcole({
 export function TitreDestination({
   titre,
   focus,
+  precision,
+  masqueAuTelephone = false,
   children,
 }: {
   titre: string;
   focus: boolean;
+  /** Complète le titre pour le lecteur d'écran seulement (le site, que la ligne visible redit). */
+  precision?: string;
+  /** Au téléphone, le bandeau dit déjà l'école et le site : le titre n'y est plus que lu. */
+  masqueAuTelephone?: boolean;
   children?: ReactNode;
 }) {
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -296,13 +302,17 @@ export function TitreDestination({
     if (focus) h1.current?.focus();
   }, [focus, titre]);
   return (
-    <div className="flex flex-col gap-1">
+    <div className={cn('flex flex-col gap-1', masqueAuTelephone && 'max-lg:contents')}>
       <h1
         ref={h1}
         tabIndex={-1}
-        className="m-0 font-serif text-[28px] leading-tight font-bold text-primary-strong outline-none lg:text-[32px]"
+        className={cn(
+          'm-0 font-serif text-[28px] leading-tight font-bold text-primary-strong outline-none lg:text-[32px]',
+          masqueAuTelephone && 'max-lg:sr-only',
+        )}
       >
         {titre}
+        {precision && <span className="sr-only"> · {precision}</span>}
       </h1>
       {children}
     </div>

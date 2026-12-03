@@ -861,8 +861,15 @@ function SiteOuvert({
       lecture.etat === 'pret' ? publicationDesHoraires(lecture.page, suivie) : null;
     contenu = (
       <>
-        <TitreDestination titre={site.etablissement} focus={focusTitre}>
-          <p className="text-muted-foreground">{libelleSite(site)}</p>
+        <TitreDestination
+          titre={site.etablissement}
+          precision={libelleSite(site)}
+          focus={focusTitre}
+          masqueAuTelephone
+        >
+          <p className="text-muted-foreground max-lg:hidden" aria-hidden>
+            {libelleSite(site)}
+          </p>
         </TitreDestination>
         {choix}
         {invitationsEnAttente > 0 && (

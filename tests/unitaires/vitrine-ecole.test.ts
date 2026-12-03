@@ -197,10 +197,7 @@ describe('le suivi', () => {
         { ...page, horaires: [...page.horaires] },
         { ...p, statut: 'en_ligne' },
       ),
-    ).toEqual({
-      etat: 'publies',
-      phrase: 'Publiés sur la fiche : NTanova a constaté leur mise en ligne le 4 décembre 2026.',
-    });
+    ).toMatchObject({ etat: 'publies' });
     // Acceptée sans constat : au catalogue, pas encore sur la fiche.
     expect(
       publicationDesHoraires(
@@ -213,15 +210,74 @@ describe('le suivi', () => {
       publicationDesHoraires({ publie: true, horaires: ['journee'] }, { ...p, statut: 'en_ligne' })
         .etat,
     ).toBe('fiche_visible');
-    // Rien de suivi : la fiche reprend le catalogue, sans constat affirmé.
-    expect(publicationDesHoraires({ publie: true, horaires: ['matin'] }, null)).toEqual({
-      etat: 'fiche_visible',
-      phrase: 'La fiche publique reprend le catalogue à chaque mise à jour du site.',
-    });
     for (const statut of ['envoyee', 'a_reverifier', 'refusee', 'remplacee'] as const)
       expect(
         publicationDesHoraires({ publie: true, horaires: ['matin'] }, { ...p, statut }).etat,
       ).toBe('fiche_visible');
+  });
+
+  // Consigne du fondateur (03/12) : « Les familles voient ces horaires sur la fiche » seulement après un constat ; sans
+  // constat, la personne ouvre la fiche pour vérifier. Une phrase exacte par état.
+  const constat = {
+    propose: ['matin'] as 'matin'[],
+    dialogue: [],
+    enLigneLe: '2026-12-04T09:00:00Z',
+  };
+  it.each([
+    [
+      'publiés, constat daté',
+      { publie: true, horaires: ['matin'] as 'matin'[] },
+      { ...constat, statut: 'en_ligne' as const },
+      'publies',
+      'Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne le 4 décembre 2026.',
+    ],
+    [
+      'publiés, constat sans date',
+      { publie: true, horaires: ['matin'] as 'matin'[] },
+      { propose: ['matin'] as 'matin'[], dialogue: [], statut: 'en_ligne' as const },
+      'publies',
+      'Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne.',
+    ],
+    [
+      'acceptés, mise en ligne à confirmer',
+      { publie: true, horaires: ['matin'] as 'matin'[] },
+      { ...constat, statut: 'acceptee' as const },
+      'a_confirmer',
+      'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : la fiche peut montrer les anciens.',
+    ],
+    [
+      'fiche visible sans constat',
+      { publie: true, horaires: ['matin'] as 'matin'[] },
+      null,
+      'fiche_visible',
+      'Ouvrez la fiche publique pour vérifier les horaires affichés.',
+    ],
+    [
+      'fiche visible, constat d’autres horaires',
+      { publie: true, horaires: ['journee'] as 'journee'[] },
+      { ...constat, statut: 'en_ligne' as const },
+      'fiche_visible',
+      'Ouvrez la fiche publique pour vérifier les horaires affichés.',
+    ],
+    [
+      'fiche retirée après le constat',
+      { publie: false, horaires: ['matin'] as 'matin'[] },
+      { ...constat, statut: 'en_ligne' as const },
+      'fiche_retiree',
+      'Aucune fiche n’est visible des familles. NTanova a confirmé la mise en ligne des horaires le 4 décembre 2026. La fiche est actuellement retirée.',
+    ],
+    [
+      'aucune fiche',
+      { publie: false, horaires: ['matin'] as 'matin'[] },
+      null,
+      'aucune_fiche',
+      'Aucune fiche n’est visible des familles : ces horaires restent dans le catalogue.',
+    ],
+  ])('fiche publique, %s : une phrase exacte', (_cas, page, suivie, etat, phrase) => {
+    const r = publicationDesHoraires(page, suivie);
+    expect(r).toEqual({ etat, phrase });
+    // La phrase « les familles voient » n'appartient qu'au constat.
+    expect(r.phrase.startsWith('Les familles voient')).toBe(etat === 'publies');
   });
 
   it('revue du fondateur : une fiche retirée garde ses horaires au catalogue, aucune fiche n’est visible', () => {

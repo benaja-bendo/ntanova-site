@@ -358,7 +358,8 @@ export type EtatPublication =
 /**
  * Le catalogue et la fiche ne disent pas la même chose (lot E, revue du fondateur) : les horaires du catalogue sont ceux
  * que NTanova a acceptés ; ils ne sont « publiés sur la fiche » que si NTanova a constaté la mise en ligne (lot D). Acceptés
- * sans constat, la fiche peut montrer encore les anciens. Une fiche retirée (ou jamais publiée) : aucune fiche n'est
+ * sans constat, la fiche peut montrer encore les anciens. Sans constat, l'écran ne dit pas ce que lisent les familles :
+ * il invite à ouvrir la fiche (consigne du fondateur, 03/12). Une fiche retirée (ou jamais publiée) : aucune fiche n'est
  * visible des familles. Les phrases reprennent celles de `suiviDeLaCorrection`.
  */
 export function publicationDesHoraires(
@@ -386,8 +387,8 @@ export function publicationDesHoraires(
     return {
       etat: 'publies',
       phrase: suivie.enLigneLe
-        ? `Publiés sur la fiche : NTanova a constaté leur mise en ligne le ${dateLongue(suivie.enLigneLe)}.`
-        : 'Publiés sur la fiche : NTanova a constaté leur mise en ligne.',
+        ? `Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne le ${dateLongue(suivie.enLigneLe)}.`
+        : 'Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne.',
     };
   if (suivie?.statut === 'acceptee')
     return {
@@ -397,7 +398,7 @@ export function publicationDesHoraires(
     };
   return {
     etat: 'fiche_visible',
-    phrase: 'La fiche publique reprend le catalogue à chaque mise à jour du site.',
+    phrase: 'Ouvrez la fiche publique pour vérifier les horaires affichés.',
   };
 }
 

@@ -1340,7 +1340,30 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     expect(await violations(page)).toEqual([]);
   });
 
-  test('revue du fondateur : enregistrés au catalogue ou publiés sur la fiche, fiche retirée ; une correction à revérifier mène au suivi ; 360 puis 1 280 px', async ({
+  test('un seul site : le bandeau dit l’école et le site, pas de « Site affiché » ; 360 puis 1 280 px', async ({
+    page,
+  }) => {
+    // Plateau seul (l'invitation pour Moungali attend) : rien à choisir.
+    await page.goto('/mon-compte/?scenario=bicala-second-site');
+    await continuer(page);
+    await page
+      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('button', { name: /Bicala School · Plateau/ })
+      .click();
+    const titre = accueilDe(page, '[Exemple] Bicala School · Site Plateau');
+    await expect(titre).toHaveCount(1);
+    for (const largeur of [360, 1280]) {
+      await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
+      await expect(page.getByLabel('Site affiché')).toHaveCount(0);
+      if (largeur === 360) {
+        await expect(page.locator('header [data-ecole-ouverte]')).toBeVisible();
+        expect((await titre.boundingBox())?.height).toBeLessThanOrEqual(1);
+      } else expect((await titre.boundingBox())?.height).toBeGreaterThan(20);
+      await sansDebordement(page);
+    }
+  });
+
+  test('revue du fondateur : enregistrés au catalogue ou publiés sur la fiche, fiche retirée ou jamais publiée, titre du téléphone ; une correction à revérifier mène au suivi ; 360 puis 1 280 px', async ({
     page,
   }) => {
     await page.goto('/mon-compte/?scenario=bicala');
@@ -1367,26 +1390,61 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     const accueil = page.getByRole('region', { name: 'Vos horaires' });
     const horaires = page.getByRole('region', { name: 'Horaires' });
     const fiche = page.getByRole('link', { name: /Voir la fiche publique/ });
-    /** L'Accueil puis Ma page disent la même chose : le catalogue, puis la fiche publique. */
-    const lire = async (catalogue: string, liste: string, fichePublique: string | RegExp) => {
-      await allerA(page, 'Accueil');
-      await expect(accueil.getByRole('term')).toHaveText([
-        'Enregistrés au catalogue',
-        'Sur la fiche publique',
-      ]);
-      await expect(accueil.getByRole('definition')).toHaveText([catalogue, fichePublique]);
-      await allerA(page, 'Ma page');
-      await expect(horaires.getByText(`Enregistrés au catalogue : ${liste}`)).toBeVisible();
-      await expect(horaires.getByText(fichePublique)).toBeVisible();
+    const titre = accueilDe(page, '[Exemple] Bicala School · Site Plateau');
+    const bandeau = page.locator('header [data-ecole-ouverte]');
+    /** L'Accueil puis Ma page disent la même chose : le catalogue, puis la fiche publique ; à 360 puis 1 280 px. */
+    const lire = async (
+      catalogue: string,
+      liste: string,
+      fichePublique: string | RegExp,
+      lien: 0 | 1,
+    ) => {
+      for (const largeur of [360, 1280]) {
+        await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
+        await allerA(page, 'Accueil');
+        await expect(accueil.getByRole('term')).toHaveText([
+          'Enregistrés au catalogue',
+          'Sur la fiche publique',
+        ]);
+        await expect(accueil.getByRole('definition')).toHaveText([catalogue, fichePublique]);
+        await expect(fiche).toHaveCount(lien);
+        await allerA(page, 'Ma page');
+        await expect(horaires.getByText(`Enregistrés au catalogue : ${liste}`)).toBeVisible();
+        await expect(horaires.getByText(fichePublique)).toBeVisible();
+        await expect(fiche).toHaveCount(lien);
+      }
     };
 
-    // Rien de suivi : le catalogue, et la fiche qui le reprend ; son lien.
+    // Consigne du fondateur : au téléphone, le bandeau dit l'école et le site ; le grand titre ne les répète plus à
+    // l'écran, il reste lu en entier. À 1 280 px, rien ne change. Deux sites (Plateau, Moungali) : « Site affiché » reste.
+    for (const largeur of [360, 1280]) {
+      await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
+      await allerA(page, 'Accueil');
+      await expect(titre).toHaveCount(1);
+      await expect(page.getByLabel('Site affiché')).toHaveValue(BICALA_PLATEAU);
+      const boite = await titre.boundingBox();
+      if (largeur === 360) {
+        await expect(bandeau).toHaveText('[Exemple] Bicala SchoolSite Plateau');
+        expect(boite?.height).toBeLessThanOrEqual(1);
+        await expect(
+          page.getByRole('main').getByText('Site Plateau', { exact: true }),
+        ).toBeHidden();
+      } else {
+        await expect(bandeau).toBeHidden();
+        expect(boite?.height).toBeGreaterThan(20);
+        await expect(
+          page.getByRole('main').getByText('Site Plateau', { exact: true }),
+        ).toBeVisible();
+      }
+    }
+
+    // Rien de suivi : le catalogue ; la fiche existe, sans constat : l'ouvrir pour vérifier ; son lien.
     await lire(
       'Le matin seulement',
       'Le matin seulement.',
-      'La fiche publique reprend le catalogue à chaque mise à jour du site.',
+      'Ouvrez la fiche publique pour vérifier les horaires affichés.',
+      1,
     );
-    await expect(fiche).toHaveCount(1);
 
     // Acceptée par NTanova : au catalogue, pas encore constatée sur la fiche.
     await ecrire(`
@@ -1400,10 +1458,10 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
       'Le matin · Le soir',
       'Le matin · Le soir.',
       'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : la fiche peut montrer les anciens.',
+      1,
     );
-    await expect(fiche).toHaveCount(1);
 
-    // Constatée en ligne : publiés sur la fiche, avec la date du constat.
+    // Constatée en ligne : les familles voient ces horaires sur la fiche, avec la date du constat.
     await ecrire(`
       e.propositions[0].statut = 'en_ligne';
       e.propositions[0].enLigneLe = new Date().toISOString();
@@ -1411,9 +1469,9 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await lire(
       'Le matin · Le soir',
       'Le matin · Le soir.',
-      /^Publiés sur la fiche : NTanova a constaté leur mise en ligne le .+\.$/,
+      /^Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne le .+\.$/,
+      1,
     );
-    await expect(fiche).toHaveCount(1);
 
     // La fiche est retirée : les horaires restent au catalogue, aucune fiche n'est visible des familles, aucun lien.
     await ecrire(`e.sites.find((s) => s.id === PLATEAU).publie = false;`);
@@ -1421,8 +1479,17 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
       'Le matin · Le soir',
       'Le matin · Le soir.',
       /^Aucune fiche n’est visible des familles\. NTanova a confirmé la mise en ligne des horaires le .+\. La fiche est actuellement retirée\.$/,
+      0,
     );
-    await expect(fiche).toHaveCount(0);
+
+    // Jamais publiée, rien de constaté : les horaires restent au catalogue, aucun lien.
+    await ecrire(`e.propositions = [];`);
+    await lire(
+      'Le matin · Le soir',
+      'Le matin · Le soir.',
+      'Aucune fiche n’est visible des familles : ces horaires restent dans le catalogue.',
+      0,
+    );
 
     // Une correction renvoyée « à revérifier » : pas de nouvel envoi, « Suivre ma correction » à la place du formulaire.
     await ecrire(`
