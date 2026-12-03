@@ -214,6 +214,11 @@ export interface PortEspaceEcole extends PortVitrineEcole {
   oublier(): void;
   /** `GET` profil neutre et statuts réels du compte connecté. */
   monCompte(): Promise<ResumeCompte>;
+  /**
+   * `POST /relais/candidature` (`apply_as_relay`) : le compte connecté demande à devenir relais, par son seul geste
+   * (lot A, 03/12). Rejouable : un double appui ou un relais existant ne crée rien de plus et rend le statut actuel.
+   */
+  devenirRelais(): Promise<StatutRelaisCompte>;
   /** `POST /ecole/invitations/accepter` : consomme l'invitation et ouvre le mandat. Lève `ErreurInvitation`. */
   accepterInvitation(jeton: string): Promise<MandatAccepte>;
   /** `GET /ecole/invitations` : les invitations en attente à l'adresse confirmée du compte connecté. */

@@ -12,6 +12,13 @@
  * version de départ comparée, envoi rejoué sans doublon, une seule proposition en attente par rubrique, retrait par
  * l'auteur, entrées suspendues). `localStorage['ntanova-faux-ecole-perte'] = '1'` : le prochain envoi est reçu mais sa
  * réponse se perd (l'écran voit une coupure, puis rejoue).
+ *
+ * Lot A (03/12) : `localStorage['ntanova-faux-ecole-panne']` = « compte », « mandats », « sites » ou « invitations »
+ * (plusieurs séparés par des virgules) : cette lecture échoue comme une panne dont on ne sait rien, les autres répondent.
+ * « Devenir relais » ajoute l'adresse à `candidatures` (une seule fois), comme `apply_as_relay` : rejouable sans doublon ;
+ * un statut posé dans `ntanova-faux-ecole-profils` (relais actif, suspendu) l'emporte et ne crée rien. La candidature
+ * suit aussi `ntanova-faux-ecole-perte` (reçue, réponse perdue). `ntanova-faux-ecole-lent` = une lecture (mêmes noms que
+ * la panne) : elle ne répond qu'après 20 s, les autres à l'heure.
  */
 import {
   type CourrierInvitationAdmin,
@@ -127,6 +134,8 @@ export interface EtatEcoleFaux {
   pages?: Record<string, PageFausse>;
   propositions?: PropositionFausse[];
   entreesOuvertes?: boolean;
+  /** Lot A : les adresses qui ont envoyé leur candidature relais depuis « Mon compte », une fois chacune. */
+  candidatures?: string[];
 }
 
 /** Deux établissements fictifs : un mono-site, un multi-sites (recette commune des lots 1 et 2). */
@@ -147,7 +156,7 @@ export const JETONS_EXEMPLE = {
 
 const jour = (decalage: number) => new Date(Date.now() + decalage * 86_400_000).toISOString();
 
-function etatInitial(): EtatEcoleFaux {
+export function etatInitial(): EtatEcoleFaux {
   const sites: SiteFaux[] = [
     {
       id: PALMIERS_CENTRE,
@@ -315,12 +324,37 @@ export function noter(
 }
 
 /** Un identifiant stable par adresse : la même personne retrouve le même compte. */
+/** Le compte relais et administrateur du faux serveur (`faux/index.ts`) garde son identifiant : l'administration le reconnaît. */
+const ID_RELAIS_ADMIN = '00000000-0000-4000-8000-00000000000a';
+
 const idDuCompte = (email: string) =>
-  `00000000-0000-4000-9000-${[...email]
-    .reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
-    .toString(16)
-    .padStart(12, '0')
-    .slice(-12)}`;
+  email.toLowerCase() === 'relais@exemple.test'
+    ? ID_RELAIS_ADMIN
+    : `00000000-0000-4000-9000-${[...email]
+        .reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+        .toString(16)
+        .padStart(12, '0')
+        .slice(-12)}`;
+
+type LectureEnPanne = 'compte' | 'mandats' | 'sites' | 'invitations';
+async function enPanne(lecture: LectureEnPanne): Promise<void> {
+  const lent = localStorage.getItem('ntanova-faux-ecole-lent') ?? '';
+  if (lent.split(',').includes(lecture)) await new Promise((fin) => setTimeout(fin, 20_000));
+  const reglage = localStorage.getItem('ntanova-faux-ecole-panne') ?? '';
+  if (reglage.split(',').includes(lecture)) throw new Error('503 : service indisponible');
+}
+
+type ProfilFaux = { nom?: string; relais?: StatutRelaisCompte | null; admin?: boolean };
+function lireProfils(): Record<string, ProfilFaux> {
+  try {
+    return JSON.parse(localStorage.getItem('ntanova-faux-ecole-profils') ?? '{}') as Record<
+      string,
+      ProfilFaux
+    >;
+  } catch {
+    return {};
+  }
+}
 
 async function reseau(): Promise<void> {
   const latence = Number(localStorage.getItem('ntanova-faux-latence') ?? 50);
@@ -423,22 +457,34 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
 
     async monCompte(): Promise<ResumeCompte> {
       const moi = await authentifie();
+      await enPanne('compte');
       const cle = (moi.email ?? '').toLowerCase();
-      let profils: Record<
-        string,
-        { nom?: string; relais?: StatutRelaisCompte | null; admin?: boolean }
-      >;
-      try {
-        profils = JSON.parse(localStorage.getItem('ntanova-faux-ecole-profils') ?? '{}');
-      } catch {
-        profils = {};
-      }
-      const p = profils[cle];
+      const p = lireProfils()[cle];
       return {
         nom: p?.nom ?? (cle.split('@')[0] || ''),
-        relais: p?.relais ?? null,
+        relais:
+          p?.relais ?? ((lireEtatEcole().candidatures ?? []).includes(cle) ? 'en_attente' : null),
         admin: p?.admin === true,
       };
+    },
+
+    async devenirRelais(): Promise<StatutRelaisCompte> {
+      // La requête part avec le jeton du compte d'alors : un changement de compte pendant le trajet ne la détourne pas.
+      const moi = compte;
+      await reseau();
+      if (!moi) throw new ErreurSession('session');
+      const cle = (moi.email ?? '').toLowerCase();
+      const statut = lireProfils()[cle]?.relais;
+      if (statut) return statut;
+      ecrireEtatEcole((e) => {
+        const candidatures = e.candidatures ?? [];
+        if (!candidatures.includes(cle)) e.candidatures = [...candidatures, cle];
+      });
+      if (localStorage.getItem('ntanova-faux-ecole-perte') === '1') {
+        localStorage.removeItem('ntanova-faux-ecole-perte');
+        throw new ErreurReseau('réponse perdue');
+      }
+      return 'en_attente';
     },
 
     async accepterInvitation(jeton) {
@@ -449,6 +495,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
 
     async mesInvitations() {
       const moi = await authentifie();
+      await enPanne('invitations');
       const email = moi.email?.toLowerCase() ?? '';
       const e = lireEtatEcole();
       return e.invitations
@@ -504,6 +551,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
 
     async mesMandats() {
       const moi = await authentifie();
+      await enPanne('mandats');
       return mandatsOuverts(lireEtatEcole(), moi.id);
     },
 
@@ -528,6 +576,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
 
     async sitesProposables() {
       const moi = await authentifie();
+      await enPanne('sites');
       const e = lireEtatEcole();
       return e.sites
         .filter((s) => s.actif && mandatActif(e, moi.id, s.id))

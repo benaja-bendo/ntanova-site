@@ -305,6 +305,16 @@ export function creerEspaceEcole(
       };
     },
 
+    async devenirRelais(): Promise<StatutRelaisCompte> {
+      const c = sb();
+      const { data, error } = await avecDelai(c.rpc('apply_as_relay'), DELAI);
+      verifier(error, c);
+      if (data !== 'en_attente' && data !== 'actif' && data !== 'suspendu') {
+        throw new Error('Réponse inattendue à la candidature');
+      }
+      return data;
+    },
+
     async accepterInvitation(jeton): Promise<MandatAccepte> {
       const c = sb();
       const { data, error } = await avecDelai(

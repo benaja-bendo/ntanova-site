@@ -2,6 +2,10 @@
  * L'administration : valider les fiches des relais, gérer les écoles, les zones et les lots, activer les relais, payer.
  * Le rôle vient de la base (`est_admin`), pas de Google : un compte connecté qui
  * n'est pas inscrit dans `prive.admins` ne voit rien.
+ *
+ * Lot A (03/12/2026) : arrivée depuis « Mon compte », l'administration compare son compte (session de l'appareil, partagée
+ * avec l'espace relais) à celui choisi dans « Mon compte » (`compte-choisi.ts`). S'ils diffèrent, elle propose de changer
+ * de compte avant de lire quoi que ce soit ; elle garde de toute façon son propre contrôle du droit et du second facteur.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AccesAdmin, FacteurTotp, Utilisateur } from '../../modele/ports';
@@ -11,6 +15,7 @@ import { CHEMIN as MESSAGES, lireReference } from '../../modele/messages-recus';
 import { Cadre, type Onglet } from './Cadre';
 import { Button } from '@/ui/shadcn/button';
 import { BoutonGoogle } from '../commun/BoutonGoogle';
+import { lireCompteChoisi, oublierCompteChoisi } from '../commun/compte-choisi';
 import { AValider } from './AValider';
 import { Ecoles } from './Ecoles';
 import { ListeRelais } from './ListeRelais';
@@ -57,6 +62,9 @@ export default function App() {
   const [ecran = 'accueil', segment] = useAdresse();
   // Le lien d'une alerte e-mail : la connexion dit ce qu'elle va ouvrir, et rien ne se lit avant elle.
   const messageVise = ecran === MESSAGES ? lireReference(segment) : null;
+  // Le compte choisi dans « Mon compte » (cet onglet) ; « Continuer avec » l'oublie, en connaissance de cause.
+  const [choisi, setChoisi] = useState(lireCompteChoisi);
+  const ecart = !!utilisateur && !!choisi && choisi.id !== utilisateur.id;
 
   useEffect(() => {
     void obtenirAdaptateurs().then(async (a) => {
@@ -71,7 +79,7 @@ export default function App() {
   const [facteurs, setFacteurs] = useState<FacteurTotp[]>([]);
   const [sansVerifier, setSansVerifier] = useState(false);
   const relire = useCallback(() => {
-    if (!adaptateurs || !utilisateur) return;
+    if (!adaptateurs || !utilisateur || ecart) return;
     void Promise.all([adaptateurs.double.acces(), adaptateurs.double.facteurs()])
       .then(([a, f]) => {
         setStatut(a);
@@ -82,7 +90,7 @@ export default function App() {
         else setAcces('second_facteur');
       })
       .catch(() => setAcces('erreur'));
-  }, [adaptateurs, utilisateur, sansVerifier]);
+  }, [adaptateurs, utilisateur, sansVerifier, ecart]);
   useEffect(relire, [relire]);
 
   const compter = useCallback((n: number) => setAValider(n), []);
@@ -148,11 +156,49 @@ export default function App() {
             'Connecte-toi avec le compte Google inscrit comme administrateur.'
           )}
         </p>
+        {choisi?.email && (
+          <p>
+            Connecte-toi avec le compte choisi dans Mon compte :{' '}
+            <b className="[overflow-wrap:anywhere]">{choisi.email}</b>.
+          </p>
+        )}
         <BoutonGoogle
           session={adaptateurs.session}
           faux={adaptateurs.nom === 'faux'}
           surConnexion={() => void adaptateurs.session.utilisateur().then(setUtilisateur)}
         />
+      </Accueil>
+    );
+  }
+
+  if (ecart) {
+    return (
+      <Accueil>
+        <h1>Changer de compte ?</h1>
+        <p>
+          Dans Mon compte, tu es connecté avec{' '}
+          <b className="[overflow-wrap:anywhere]">{choisi?.email ?? 'un autre compte'}</b>.
+          L’administration est ouverte sur cet appareil avec{' '}
+          <b className="[overflow-wrap:anywhere]">{utilisateur.email ?? 'un autre compte'}</b>.
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Rien n’est encore chargé. Changer de compte ferme l’administration et l’espace relais sur
+          cet appareil ; les fiches du relais restent dans le téléphone.
+        </p>
+        <Button size="lg" onClick={() => void changerDeCompte()}>
+          Changer de compte
+        </Button>
+        <Button
+          variant="outline"
+          size="lg"
+          className="h-auto min-h-12 whitespace-normal [overflow-wrap:anywhere]"
+          onClick={() => {
+            oublierCompteChoisi();
+            setChoisi(null);
+          }}
+        >
+          Continuer avec {utilisateur.email ?? 'ce compte'}
+        </Button>
       </Accueil>
     );
   }

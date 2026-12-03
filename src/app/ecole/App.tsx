@@ -696,7 +696,7 @@ function Cadre({
                 Compte : <b>{compte.email ?? 'sans adresse'}</b>
               </span>
               <button type="button" className={v2.boutonSecondairePetit} onClick={deconnecter}>
-                Se déconnecter
+                Se déconnecter<span className="sr-only"> de Mon compte et de Mon école</span>
               </button>
             </>
           )}
