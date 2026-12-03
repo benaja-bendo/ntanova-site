@@ -148,7 +148,8 @@ describe('le suivi', () => {
     expect(suiviDeLaCorrection(p, { publie: true }).phrase).toBe('Vos horaires sont sur la page.');
     expect(suiviDeLaCorrection(p, { publie: false })).toMatchObject({
       qui: 'personne',
-      phrase: 'Ces horaires ont été publiés le 4 décembre 2026. La fiche est actuellement retirée.',
+      phrase:
+        'NTanova a confirmé la mise en ligne des horaires le 4 décembre 2026. La fiche est actuellement retirée.',
     });
   });
 
@@ -159,6 +160,10 @@ describe('le suivi', () => {
       ficheChangee: false,
     });
     // Une saisie en cours reste ; si la fiche a changé sous elle, l'écran le dit.
+    expect(choixApresRelecture(['soir'], ['matin'], ['soir'])).toEqual({
+      choix: ['soir'],
+      ficheChangee: false,
+    });
     expect(choixApresRelecture(['matin', 'apres_midi'], ['matin'], ['journee'])).toEqual({
       choix: ['matin', 'apres_midi'],
       ficheChangee: true,

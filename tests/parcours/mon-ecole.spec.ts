@@ -452,6 +452,8 @@ test.describe('le téléphone partagé', () => {
     await expect(palmiers).toBeVisible();
     await expect(page.getByRole('region', { name: 'Horaires' })).toBeVisible();
 
+    const soir = page.getByRole('checkbox', { name: 'Le soir' });
+    await soir.check();
     await context.setOffline(true);
     await revenirSurLEcran(page);
     await expect(
@@ -459,7 +461,17 @@ test.describe('le téléphone partagé', () => {
     ).toBeVisible();
     await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeDisabled();
     await expect(page.getByText('Pas de réseau : votre page n’a pas pu être lue.')).toBeVisible();
+    // Reprise manuelle lorsque la notification de retour du réseau ne parvient pas à l'écran.
+    await page.evaluate(() =>
+      window.addEventListener('online', (e) => e.stopImmediatePropagation(), {
+        capture: true,
+        once: true,
+      }),
+    );
     await context.setOffline(false);
+    await page.getByRole('button', { name: 'Réessayer', exact: true }).click();
+    await revenirSurLEcran(page);
+    await expect(soir).toBeChecked();
     await expect(page.getByText(/Pas de réseau/)).toHaveCount(0);
     await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeEnabled();
     await expect(page.getByRole('region', { name: 'Horaires' })).toBeVisible();
@@ -751,12 +763,12 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(page.getByRole('checkbox', { name: 'Le soir' })).toBeChecked();
     expect(await violations(page)).toEqual([]);
 
-    // Une fiche retirée de la publication après le constat : la date de publication, l'état d'aujourd'hui, aucun lien.
+    // Une fiche retirée de la publication après le constat : la date du constat, l'état d'aujourd'hui, aucun lien.
     await modifierEtat(page, `e.sites[0].publie = false;`);
     await revenirSurLEcran(page);
     await expect(
       suivi(page).getByText(
-        /^Ces horaires ont été publiés le .+\. La fiche est actuellement retirée\.$/,
+        /^NTanova a confirmé la mise en ligne des horaires le .+\. La fiche est actuellement retirée\.$/,
       ),
     ).toBeVisible();
     await expect(suivi(page).getByText('Vos horaires sont sur la page.')).toHaveCount(0);

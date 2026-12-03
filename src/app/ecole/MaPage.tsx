@@ -124,8 +124,8 @@ export function MaPage({
         Ma page
       </h2>
       <p className="text-sm text-muted-foreground">
-        Ce que vous changez part à NTanova pour relecture. Une correction acceptée paraît sur la
-        fiche publique à la prochaine mise à jour du site ; NTanova vous confirme ici qu’elle y est.
+        NTanova relit votre correction. Une fois les nouveaux horaires visibles sur la fiche
+        publique, NTanova le confirme ici.
       </p>
       {sites.length > 1 && (
         <label className="flex flex-col gap-1 text-sm font-bold">
@@ -282,7 +282,7 @@ function Horaires({
             ? 'Pas de réseau : votre page n’a pas pu être lue.'
             : 'La lecture de votre page a échoué.'}
         </p>
-        <button type="button" className={v2.lien} onClick={() => void lire()}>
+        <button type="button" className={v2.lien} onClick={() => void lire(true)}>
           Réessayer
         </button>
       </div>
@@ -421,8 +421,7 @@ function Horaires({
             </p>
           )}
           <p className="text-sm text-muted-foreground">
-            Votre correction part à NTanova pour relecture. Acceptée, elle paraît sur la fiche
-            publique à la prochaine mise à jour du site.
+            Vous pourrez suivre la relecture et la mise en ligne ici.
           </p>
           <button
             type="submit"

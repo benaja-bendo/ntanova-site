@@ -279,7 +279,7 @@ export function suiviDeLaCorrection(
         return {
           qui: 'personne',
           titre: 'Fiche retirée',
-          phrase: `Ces horaires ont été publiés${p.enLigneLe ? ` le ${dateLongue(p.enLigneLe)}` : ''}. La fiche est actuellement retirée.`,
+          phrase: `NTanova a confirmé la mise en ligne des horaires${p.enLigneLe ? ` le ${dateLongue(p.enLigneLe)}` : ''}. La fiche est actuellement retirée.`,
         };
       return { qui: 'personne', titre: 'Sur votre page', phrase: 'Vos horaires sont sur la page.' };
     case 'remplacee':
@@ -345,7 +345,8 @@ export function choixApresRelecture(
 ): { choix: Horaire[]; ficheChangee: boolean } {
   const memes = (a: readonly Horaire[], b: readonly Horaire[]) =>
     a.length === b.length && a.every((h) => b.includes(h));
-  if (memes(choix, poseesSur)) return { choix: [...relue], ficheChangee: false };
+  if (memes(choix, poseesSur) || memes(choix, relue))
+    return { choix: [...relue], ficheChangee: false };
   return { choix: [...choix], ficheChangee: !memes(poseesSur, relue) };
 }
 

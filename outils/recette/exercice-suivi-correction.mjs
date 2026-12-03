@@ -19,7 +19,7 @@
 //      horaires sont sur la page », ses cases reprennent les horaires acceptés, et « Voir la page publique » mène, depuis
 //      l'essai, à `https://ntanova.com` (le `site` de la construction ; la recette l'aiguille vers le serveur de
 //      production, l'essai servant alors une autre révision) : la fiche ouverte porte la révision acceptée ;
-//   6. la fiche retirée de la publication : « publiés le …, la fiche est actuellement retirée », plus de lien ;
+//   6. la fiche retirée de la publication : « mise en ligne confirmée le …, la fiche est actuellement retirée », plus de lien ;
 //   7. une correction acceptée puis remplacée par une saisie de NTanova servie à sa place : « Remplacée », sans lien ;
 //   8. un site jamais publié : une correction acceptée ne se constate pas et n'a pas de lien ; aucune violation de la CSP ;
 //   9. la pile effacée, vérifié.
@@ -654,7 +654,9 @@ try {
   let retireeLue = true;
   try {
     await suivi
-      .getByText(/^Ces horaires ont été publiés le .+\. La fiche est actuellement retirée\.$/)
+      .getByText(
+        /^NTanova a confirmé la mise en ligne des horaires le .+\. La fiche est actuellement retirée\.$/,
+      )
       .waitFor({ timeout: 15000 });
   } catch {
     retireeLue = false;
@@ -664,7 +666,7 @@ try {
     retireeLue &&
       (await suivi.getByText('Vos horaires sont sur la page.', { exact: true }).count()) === 0 &&
       (await lien.count()) === 0,
-    '« Ces horaires ont été publiés le …. La fiche est actuellement retirée. », sans lien',
+    '« NTanova a confirmé la mise en ligne des horaires le …. La fiche est actuellement retirée. », sans lien',
   );
   await capturer('fiche-retiree');
   sql(`update public.campuses set publication = 'publiee' where id = '${SITE.palmiers}'`);
