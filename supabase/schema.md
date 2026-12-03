@@ -193,6 +193,15 @@ Preuves : `supabase/tests/invitations_par_courrier.supabase.test.sql` ; `tests/u
 
 Preuves : `supabase/tests/lot_1_mandats.test.sql` (portable), `lot_1_mandats.supabase.test.sql` (l'acceptation), `lot_1_mandats_concurrence.test.sql` (vraies connexions) ; par la vraie API : `node outils/recette/exercice-mandats.mjs` ; la reprise : `node outils/recette/exercice-restauration.mjs` (`docs/recette-isolee.md`).
 
+### Refuser une invitation, quitter une école (lot B des retours du 03/12/2026)
+
+- **Refuser** (`decline_my_school_invitation`, par l'identifiant lu dans « Mon compte » ; `decline_school_invitation`, par le lien de secours) : seul le destinataire, à son adresse **confirmée**, clôt une invitation en attente, sans justification. État `refusee`, `closed_by` = le compte qui refuse, `invitation_refusee` au journal. Rejouable (un double appui rend `refusee`). Refusée, elle ne s'accepte plus (`PT410`), ne se relance plus, ne reçoit plus de courrier ; déjà acceptée, elle ne se refuse plus (`PT409` : on quitte l'école). Refus et acceptation simultanés : l'invitation est verrouillée, un seul gagne.
+- **Quitter** (`leave_school(établissement)`) : le titulaire retire en une fois **tous** ses mandats ouverts de l'établissement, suspendus compris (décision du fondateur, 03/12) ; un `mandat_quitte` par mandat au journal (auteur = le titulaire, avec le site). Rejouable (`already_left`) ; sans aucun accès passé, `PT404`. Un mandat retiré ne se rouvre jamais en place, une invitation déjà acceptée ne rouvre rien : revenir demande une invitation valable et une nouvelle acceptation. Les propositions déjà envoyées continuent leur relecture, comme après un retrait par l'administration.
+- **Le dernier responsable peut partir** (fondateur, 03/12) : s'il ne reste aucun mandat « responsable » actif, l'école entre dans `prive.school_takeovers` (`ecole_a_reprendre` au journal), lue par l'administration (`school_takeovers`, garde `exiger_admin_session`). Le signalement se clôt quand un responsable s'ouvre ou se rétablit (`ecole_reprise`, « nouveau responsable ») ou par une note (`close_school_takeover`). Un retrait par l'administration ou par la restauration ne signale rien.
+- La restauration n'a rien à changer : elle retire tous les mandats et n'annule que les invitations en attente ; une invitation refusée le reste. Retour arrière : `supabase/retours/20261203230000_refus_et_depart_ecole.retour.sql`.
+
+Preuves : `supabase/tests/refus_et_depart.supabase.test.sql`, `refus_et_depart_concurrence.supabase.test.sql` (vraies connexions) ; par la vraie API : `node outils/recette/exercice-refus-depart.mjs` ; la reprise : `node outils/recette/exercice-restauration.mjs` (`docs/recette-isolee.md`).
+
 ### Les propositions de page (lot 2 SaaS, ticket 258, 01/12/2026)
 
 Migration `20261202100000_lot_2_propositions_vitrine.sql` ; retour arrière à la main : `supabase/retours/20261202100000_lot_2_propositions_vitrine.retour.sql` (refusé tant que propositions ou journal existent sans être gardés hors de la base et dits).
