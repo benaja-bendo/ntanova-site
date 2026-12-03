@@ -50,6 +50,7 @@ type ModeEntree = 'creation' | 'connexion';
 type Fin = 'deconnexion' | 'expiree' | 'ailleurs' | 'autre_onglet' | null;
 /** L'état d'une lecture de rubrique : chacune vit seule, une panne ne cache pas les autres. */
 type Lecture = 'attente' | 'ok' | 'erreur' | 'hors_ligne';
+type Rubrique = 'compte' | 'ecoles' | 'invitations';
 const lectureEchouee = (e: unknown): Lecture =>
   e instanceof ErreurReseau || !navigator.onLine ? 'hors_ligne' : 'erreur';
 
@@ -74,7 +75,10 @@ export default function Compte({ aide }: { aide: string }) {
   const [lectureEcoles, setLectureEcoles] = useState<Lecture>('attente');
   const [lectureInvitations, setLectureInvitations] = useState<Lecture>('attente');
   const [devenirOuvert, setDevenirOuvert] = useState(false);
-  const [envoiRelais, setEnvoiRelais] = useState(false);
+  const [envoiRelais, setEnvoiRelais] = useState<'envoi' | 'verification' | null>(null);
+  // « Candidature envoyée » seulement après un envoi confirmé dans cet onglet ; une attente d'avant (inscription
+  // automatique d'avant le 02/12) se dit « Accès relais en attente ».
+  const [candidatureConfirmee, setCandidatureConfirmee] = useState(false);
   const [erreurRelais, setErreurRelais] = useState<string | null>(null);
   const envoiEnCours = useRef(false);
   const [avis, setAvis] = useState<string[]>([]);
@@ -100,6 +104,9 @@ export default function Compte({ aide }: { aide: string }) {
       setLectureInvitations('attente');
       setDevenirOuvert(false);
       setErreurRelais(null);
+      setCandidatureConfirmee(false);
+      envoiEnCours.current = false;
+      setEnvoiRelais(null);
       oublierCompteChoisi();
       setAvis([]);
       setInvitationEnAttente(false);
@@ -109,58 +116,101 @@ export default function Compte({ aide }: { aide: string }) {
     [port],
   );
 
-  const lecture = useRef<{ compte: Utilisateur; encore: boolean } | null>(null);
-  const relireAvecPort = useCallback(async (p: PortEspaceEcole): Promise<void> => {
-    const moi = p.compte();
-    if (!moi) return;
-    if (lecture.current?.compte === moi) {
-      lecture.current.encore = true;
-      return;
-    }
-    const enCours = { compte: moi, encore: false };
-    lecture.current = enCours;
-    const toujoursLa = () => p.compte() === moi;
-    try {
-      do {
-        enCours.encore = false;
-        const [info, ecoles, recues] = await Promise.allSettled([
-          p.monCompte(),
-          Promise.all([p.mesMandats(), p.sitesProposables()]),
-          p.mesInvitations(),
-        ]);
-        if (!toujoursLa()) return;
-        if (info.status === 'fulfilled') {
-          setResume(info.value);
-          setLectureCompte('ok');
-        } else setLectureCompte(lectureEchouee(info.reason));
-        if (ecoles.status === 'fulfilled') {
-          const [lus, sitesLus] = ecoles.value;
-          const avant = mandatsVus.current;
-          if (avant) {
-            const c = changementsDesMandats(avant, lus);
-            const nouveaux = [
-              ...c.finis.map((m) => `Votre accès à ${perimetreDuMandat(m)} a pris fin.`),
-              ...c.suspendus.map(
-                (m) => `NTanova a suspendu votre accès à ${perimetreDuMandat(m)}.`,
-              ),
-              ...c.retablis.map((m) => `Votre accès à ${perimetreDuMandat(m)} est rétabli.`),
-            ];
-            if (nouveaux.length) setAvis((x) => [...x, ...nouveaux]);
+  // Chaque rubrique se lit seule et s'affiche dès sa réponse (revue du lot A) : une lecture lente des invitations ne
+  // retient plus l'administration. Une relecture demandée pendant qu'une autre est en vol la rejoue juste après.
+  const enVol = useRef<Record<Rubrique, { compte: Utilisateur; encore: boolean } | null>>({
+    compte: null,
+    ecoles: null,
+    invitations: null,
+  });
+  const lireRubrique = useCallback(
+    async <T,>(
+      p: PortEspaceEcole,
+      rubrique: Rubrique,
+      lire: () => Promise<T>,
+      reussite: (v: T) => void,
+      echec: (l: Lecture) => void,
+    ): Promise<void> => {
+      const moi = p.compte();
+      if (!moi) return;
+      const actuelle = enVol.current[rubrique];
+      if (actuelle?.compte === moi) {
+        actuelle.encore = true;
+        return;
+      }
+      const enCours = { compte: moi, encore: false };
+      enVol.current[rubrique] = enCours;
+      const toujoursLa = () => p.compte() === moi;
+      try {
+        do {
+          enCours.encore = false;
+          try {
+            const v = await lire();
+            if (!toujoursLa()) return;
+            reussite(v);
+          } catch (e) {
+            if (!toujoursLa()) return;
+            echec(lectureEchouee(e));
           }
-          mandatsVus.current = lus;
-          setMandats(lus);
-          setSites(sitesLus);
-          setLectureEcoles('ok');
-        } else setLectureEcoles(lectureEchouee(ecoles.reason));
-        if (recues.status === 'fulfilled') {
-          setInvitations(recues.value);
-          setLectureInvitations('ok');
-        } else setLectureInvitations(lectureEchouee(recues.reason));
-      } while (enCours.encore && toujoursLa());
-    } finally {
-      if (lecture.current === enCours) lecture.current = null;
-    }
-  }, []);
+        } while (enCours.encore && toujoursLa());
+      } finally {
+        if (enVol.current[rubrique] === enCours) enVol.current[rubrique] = null;
+      }
+    },
+    [],
+  );
+
+  const relireAvecPort = useCallback(
+    async (p: PortEspaceEcole): Promise<void> => {
+      await Promise.all([
+        lireRubrique(
+          p,
+          'compte',
+          () => p.monCompte(),
+          (info) => {
+            setResume(info);
+            setLectureCompte('ok');
+          },
+          setLectureCompte,
+        ),
+        lireRubrique(
+          p,
+          'ecoles',
+          () => Promise.all([p.mesMandats(), p.sitesProposables()]),
+          ([lus, sitesLus]) => {
+            const avant = mandatsVus.current;
+            if (avant) {
+              const c = changementsDesMandats(avant, lus);
+              const nouveaux = [
+                ...c.finis.map((m) => `Votre accès à ${perimetreDuMandat(m)} a pris fin.`),
+                ...c.suspendus.map(
+                  (m) => `NTanova a suspendu votre accès à ${perimetreDuMandat(m)}.`,
+                ),
+                ...c.retablis.map((m) => `Votre accès à ${perimetreDuMandat(m)} est rétabli.`),
+              ];
+              if (nouveaux.length) setAvis((x) => [...x, ...nouveaux]);
+            }
+            mandatsVus.current = lus;
+            setMandats(lus);
+            setSites(sitesLus);
+            setLectureEcoles('ok');
+          },
+          setLectureEcoles,
+        ),
+        lireRubrique(
+          p,
+          'invitations',
+          () => p.mesInvitations(),
+          (recues) => {
+            setInvitations(recues);
+            setLectureInvitations('ok');
+          },
+          setLectureInvitations,
+        ),
+      ]);
+    },
+    [lireRubrique],
+  );
 
   const relire = useCallback(async () => {
     if (!port) return;
@@ -253,25 +303,48 @@ export default function Compte({ aide }: { aide: string }) {
   }, [port, vider]);
 
   // « Envoyer ma candidature » : le seul geste qui crée une candidature relais. Un double appui n'envoie qu'une fois (et la
-  // base rejoue `apply_as_relay` sans doublon) ; la réponse dit le statut réel (en attente, actif ou suspendu).
+  // base rejoue `apply_as_relay` sans doublon). Sans réponse, rien n'est affirmé : « Envoi à vérifier », puis le statut
+  // relu. Une réponse qui arrive après un changement de compte est écartée (revue du lot A).
   const envoyerCandidature = async () => {
     if (!port || envoiEnCours.current) return;
+    const moi = port.compte()?.id;
+    if (!moi) return;
+    const toujoursLa = () => port.compte()?.id === moi;
+    const avant = resume?.relais ?? null;
     envoiEnCours.current = true;
-    setEnvoiRelais(true);
+    setEnvoiRelais('envoi');
     setErreurRelais(null);
     try {
       const statut = await port.devenirRelais();
+      if (!toujoursLa()) return;
       setResume((r) => (r ? { ...r, relais: statut } : r));
+      setCandidatureConfirmee(statut === 'en_attente');
       setDevenirOuvert(false);
-    } catch (e) {
-      setErreurRelais(
-        e instanceof ErreurReseau || !navigator.onLine
-          ? 'Sans réseau, la candidature ne part pas. Réessayez avec du réseau.'
-          : 'La candidature n’est pas partie. Réessayez.',
-      );
+    } catch {
+      if (!toujoursLa()) return;
+      setEnvoiRelais('verification');
+      try {
+        const info = await port.monCompte();
+        if (!toujoursLa()) return;
+        setResume(info);
+        setLectureCompte('ok');
+        if (info.relais) {
+          setCandidatureConfirmee(info.relais === 'en_attente' && avant === null);
+          setDevenirOuvert(false);
+        } else {
+          setErreurRelais('La candidature n’est pas enregistrée. Réessayez.');
+        }
+      } catch {
+        if (!toujoursLa()) return;
+        setErreurRelais(
+          'Envoi à vérifier : NTanova a peut-être reçu votre candidature, mais la réponse n’est pas arrivée. Vérifiez avec du réseau avant de renvoyer.',
+        );
+      }
     } finally {
-      envoiEnCours.current = false;
-      setEnvoiRelais(false);
+      if (toujoursLa()) {
+        envoiEnCours.current = false;
+        setEnvoiRelais(null);
+      }
     }
   };
 
@@ -442,16 +515,32 @@ export default function Compte({ aide }: { aide: string }) {
           )}
           {resume?.relais === 'actif' && (
             <li>
-              <LienEspace href="/relais/" titre="Ouvrir l’espace relais" detail="Relais actif" />
+              <LienEspace
+                href="/relais/"
+                titre="Ouvrir l’espace relais"
+                detail="Relais actif"
+                surClic={() => noterCompteChoisi(compte)}
+              />
             </li>
           )}
           {resume?.relais === 'en_attente' && (
-            <li className={cn(v2.motifPile, 'text-sm')}>
-              <b>Candidature envoyée</b>
-              <span>
-                Votre candidature relais attend NTanova, qui vous contacte pour la formation avant
-                d’activer votre accès.
-              </span>
+            <li className={cn(v2.motifPile, 'text-sm')} role="status">
+              {candidatureConfirmee ? (
+                <>
+                  <b>Candidature envoyée</b>
+                  <span>
+                    NTanova vous contacte pour la formation, puis active votre accès relais.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <b>Accès relais en attente</b>
+                  <span>
+                    Votre accès relais attend l’activation de NTanova. Vous ne l’avez pas
+                    demandé&nbsp;? Écrivez à NTanova.
+                  </span>
+                </>
+              )}
               <a className={v2.lien} href="/guide-relais/">
                 Lire le guide du relais
               </a>
@@ -557,10 +646,14 @@ export default function Compte({ aide }: { aide: string }) {
                   <button
                     type="button"
                     className={cn(v2.bouton, 'w-full')}
-                    disabled={envoiRelais || !enLigne}
+                    disabled={envoiRelais !== null || !enLigne}
                     onClick={() => void envoyerCandidature()}
                   >
-                    {envoiRelais ? 'Envoi de la candidature…' : 'Envoyer ma candidature'}
+                    {envoiRelais === 'envoi'
+                      ? 'Envoi de la candidature…'
+                      : envoiRelais === 'verification'
+                        ? 'Envoi à vérifier…'
+                        : 'Envoyer ma candidature'}
                   </button>
                   {erreurRelais && (
                     <p className="text-sm font-bold text-destructive" role="alert">

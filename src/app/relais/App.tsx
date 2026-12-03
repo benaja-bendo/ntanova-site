@@ -2,10 +2,15 @@
  * L'espace relais : une seule page (/relais/), installable, qui marche hors ligne.
  * Le relais saisit même sans réseau et même avec une session expirée ; la file
  * d'envoi part dès que c'est possible.
+ *
+ * Lot A (revue du 03/12/2026) : arrivée depuis « Mon compte », l'espace compare la session de l'appareil au compte choisi
+ * là-bas (`compte-choisi.ts`). S'ils diffèrent, il propose de changer de compte AVANT de lire la mémoire du compte, de
+ * montrer une fiche ou de lancer la synchronisation ; les fiches du téléphone ne sont jamais touchées.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Utilisateur } from '../../modele/ports';
 import { obtenirAdaptateurs, type Adaptateurs } from '../../infra/index';
+import { lireCompteChoisi, oublierCompteChoisi, type CompteChoisi } from '../commun/compte-choisi';
 import { base, lireMemoire, oublierLeCompteDAvant, useRequete } from './base-locale';
 import { aller, ContexteRelais, useAdresse, type Contexte } from './contexte';
 import { Ajouter } from './ecrans/Ajouter';
@@ -13,6 +18,7 @@ import { Compte } from './ecrans/Compte';
 import { ContactSeul } from './ecrans/ContactSeul';
 import { BandeauVersion } from './composants';
 import {
+  AutreCompte,
   CompteEnAttente,
   Connexion,
   DevenirRelais,
@@ -36,6 +42,12 @@ import './relais.css';
 import '@/ui/shadcn/theme.css';
 
 const INTERVALLE_MS = 3 * 60_000;
+
+/** Le compte choisi dans « Mon compte » (cet onglet), s'il diffère de celui ouvert sur l'appareil. */
+function ecartAvec(compte: Utilisateur | null): CompteChoisi | null {
+  const choisi = lireCompteChoisi();
+  return compte && choisi && choisi.id !== compte.id ? choisi : null;
+}
 
 /** Garde les fiches locales, mais oublie les données lues sur le serveur pour un autre compte. */
 async function preparerMemoire(utilisateur: Utilisateur | null): Promise<void> {
@@ -72,12 +84,18 @@ export default function App() {
   const profil = profilGarde?.id === utilisateur?.id ? profilGarde : undefined;
   const memoireLue = useRequete(async () => (await base.memoire.count()) >= 0);
   const nouvelleVersion = useNouvelleVersion();
+  const [ecart, setEcart] = useState<{ choisi: CompteChoisi; actuel: Utilisateur } | null>(null);
 
   useEffect(() => {
     obtenirAdaptateurs()
       .then(async (a) => {
         setAdaptateurs(a);
         const compte = await a.session.utilisateur();
+        const choisi = ecartAvec(compte);
+        if (choisi && compte) {
+          setEcart({ choisi, actuel: compte });
+          return;
+        }
         await preparerMemoire(compte);
         setUtilisateur(compte);
       })
@@ -120,6 +138,11 @@ export default function App() {
     if (!adaptateurs) return;
     void (async () => {
       const nouveau = await adaptateurs.session.utilisateur();
+      const choisi = ecartAvec(nouveau);
+      if (choisi && nouveau) {
+        setEcart({ choisi, actuel: nouveau });
+        return;
+      }
       await preparerMemoire(nouveau);
       setUtilisateur(nouveau);
       synchroniser();
@@ -143,6 +166,26 @@ export default function App() {
         : null,
     [adaptateurs, envoi, bilan, synchroniser, surConnexion, surDeconnexion],
   );
+
+  if (contexte && ecart) {
+    return (
+      <AutreCompte
+        choisi={ecart.choisi}
+        actuel={ecart.actuel}
+        surChanger={async () => {
+          await contexte.adaptateurs.session.deconnecter();
+          setEcart(null);
+          surDeconnexion();
+        }}
+        surContinuer={async () => {
+          oublierCompteChoisi();
+          await preparerMemoire(ecart.actuel);
+          setEcart(null);
+          setUtilisateur(ecart.actuel);
+        }}
+      />
+    );
+  }
 
   if (!contexte || utilisateur === undefined || memoireLue === undefined) {
     return <div className="ecran" aria-busy="true" />;

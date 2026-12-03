@@ -383,13 +383,21 @@ try {
   await page.getByRole('heading', { name: 'Mon compte', level: 1 }).waitFor();
   await page.getByRole('button', { name: 'Créer mon compte' }).click();
   await seConnecter(page, 'claire');
-  await page.getByText(/Aucun accès d’école n’est ouvert sur ce compte/).waitFor();
-  await page.getByText(/Compte standard : aucun accès relais ni d’administration/).waitFor();
+  // Lot A : « Mes espaces » d'un profil simple (aucun lien vers l'administration ni l'espace relais).
+  const espacesClaire = page.getByRole('region', { name: 'Mes espaces' });
+  await espacesClaire.getByRole('link', { name: 'Demander un accès pour une école' }).waitFor();
+  await espacesClaire.getByRole('button', { name: 'Devenir relais NTanova' }).waitFor();
+  constat(
+    (await espacesClaire
+      .getByRole('link', { name: /Ouvrir l’(administration|espace relais)/ })
+      .count()) === 0,
+    'Mes espaces de Claire : ni administration ni espace relais',
+  );
   constat(
     (await page.locator('[data-compte]').innerText()).includes('claire@recette.invalid'),
     'Mon compte (Claire, post-G12) : adresse affichée, profil neutre sans droit scolaire ni relais',
   );
-  await page.getByRole('button', { name: 'Se déconnecter', exact: true }).click();
+  await page.getByRole('button', { name: 'Se déconnecter' }).click();
   await page.getByText('Vous êtes déconnecté sur cet appareil.').waitFor();
 
   // Paul ouvre le lien de Rose (un lien transféré) et actualise (F5) AVANT de se connecter : l'invitation reste prête.

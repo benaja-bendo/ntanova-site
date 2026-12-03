@@ -16,7 +16,9 @@
  * Lot A (03/12) : `localStorage['ntanova-faux-ecole-panne']` = « compte », « mandats », « sites » ou « invitations »
  * (plusieurs séparés par des virgules) : cette lecture échoue comme une panne dont on ne sait rien, les autres répondent.
  * « Devenir relais » ajoute l'adresse à `candidatures` (une seule fois), comme `apply_as_relay` : rejouable sans doublon ;
- * un statut posé dans `ntanova-faux-ecole-profils` (relais actif, suspendu) l'emporte et ne crée rien.
+ * un statut posé dans `ntanova-faux-ecole-profils` (relais actif, suspendu) l'emporte et ne crée rien. La candidature
+ * suit aussi `ntanova-faux-ecole-perte` (reçue, réponse perdue). `ntanova-faux-ecole-lent` = une lecture (mêmes noms que
+ * la panne) : elle ne répond qu'après 20 s, les autres à l'heure.
  */
 import {
   type CourrierInvitationAdmin,
@@ -335,7 +337,9 @@ const idDuCompte = (email: string) =>
         .slice(-12)}`;
 
 type LectureEnPanne = 'compte' | 'mandats' | 'sites' | 'invitations';
-function enPanne(lecture: LectureEnPanne): void {
+async function enPanne(lecture: LectureEnPanne): Promise<void> {
+  const lent = localStorage.getItem('ntanova-faux-ecole-lent') ?? '';
+  if (lent.split(',').includes(lecture)) await new Promise((fin) => setTimeout(fin, 20_000));
   const reglage = localStorage.getItem('ntanova-faux-ecole-panne') ?? '';
   if (reglage.split(',').includes(lecture)) throw new Error('503 : service indisponible');
 }
@@ -453,7 +457,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
 
     async monCompte(): Promise<ResumeCompte> {
       const moi = await authentifie();
-      enPanne('compte');
+      await enPanne('compte');
       const cle = (moi.email ?? '').toLowerCase();
       const p = lireProfils()[cle];
       return {
@@ -465,7 +469,10 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
     },
 
     async devenirRelais(): Promise<StatutRelaisCompte> {
-      const moi = await authentifie();
+      // La requête part avec le jeton du compte d'alors : un changement de compte pendant le trajet ne la détourne pas.
+      const moi = compte;
+      await reseau();
+      if (!moi) throw new ErreurSession('session');
       const cle = (moi.email ?? '').toLowerCase();
       const statut = lireProfils()[cle]?.relais;
       if (statut) return statut;
@@ -473,6 +480,10 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         const candidatures = e.candidatures ?? [];
         if (!candidatures.includes(cle)) e.candidatures = [...candidatures, cle];
       });
+      if (localStorage.getItem('ntanova-faux-ecole-perte') === '1') {
+        localStorage.removeItem('ntanova-faux-ecole-perte');
+        throw new ErreurReseau('réponse perdue');
+      }
       return 'en_attente';
     },
 
@@ -484,7 +495,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
 
     async mesInvitations() {
       const moi = await authentifie();
-      enPanne('invitations');
+      await enPanne('invitations');
       const email = moi.email?.toLowerCase() ?? '';
       const e = lireEtatEcole();
       return e.invitations
@@ -540,7 +551,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
 
     async mesMandats() {
       const moi = await authentifie();
-      enPanne('mandats');
+      await enPanne('mandats');
       return mandatsOuverts(lireEtatEcole(), moi.id);
     },
 
@@ -565,7 +576,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
 
     async sitesProposables() {
       const moi = await authentifie();
-      enPanne('sites');
+      await enPanne('sites');
       const e = lireEtatEcole();
       return e.sites
         .filter((s) => s.actif && mandatActif(e, moi.id, s.id))

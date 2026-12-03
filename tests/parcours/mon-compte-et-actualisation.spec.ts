@@ -350,8 +350,9 @@ test.describe('Mes espaces depuis Mon compte', () => {
     await expect(espaces.getByText('Candidature envoyée')).toBeVisible();
     expect(await candidatures()).toEqual(['nouveau@exemple.test']);
     await page.evaluate(() => localStorage.removeItem('ntanova-faux-latence'));
+    // Rechargée, l'écran ne sait plus d'où vient l'attente : il dit l'état, pas une candidature qu'il n'a pas vue partir.
     await page.reload();
-    await expect(espaces.getByText('Candidature envoyée')).toBeVisible();
+    await expect(espaces.getByText('Accès relais en attente')).toBeVisible();
     await expect(espaces.getByRole('button', { name: 'Devenir relais NTanova' })).toHaveCount(0);
 
     // Les écoles en panne : la rubrique le dit avec « Réessayer », le reste (relais, annuaire) reste là.
@@ -361,7 +362,7 @@ test.describe('Mes espaces depuis Mon compte', () => {
     await page.reload();
     const panne = page.getByText('Vos accès d’école n’ont pas pu être lus.');
     await expect(panne).toBeVisible();
-    await expect(espaces.getByText('Candidature envoyée')).toBeVisible();
+    await expect(espaces.getByText('Accès relais en attente')).toBeVisible();
     await page.evaluate(() => localStorage.removeItem('ntanova-faux-ecole-panne'));
     await page.getByRole('button', { name: 'Réessayer', exact: true }).first().click();
     await expect(panne).toHaveCount(0);
@@ -384,5 +385,94 @@ test.describe('Mes espaces depuis Mon compte', () => {
     const espaces = page.getByRole('region', { name: 'Mes espaces' });
     await expect(espaces.getByRole('link', { name: 'Ouvrir l’administration' })).toBeVisible();
     await expect(espaces.getByRole('link', { name: 'Ouvrir l’espace relais' })).toBeVisible();
+  });
+
+  test('revue du lot A : une attente d’avant n’est pas une candidature ; l’admin s’affiche sans attendre les invitations', async ({
+    page,
+  }) => {
+    // Un relais « en attente » inscrit d'office avant la bascule : rien ne dit qu'il a candidaté.
+    await page.goto('/mon-compte/');
+    await profils(page, {
+      'directrice@exemple.test': { admin: true, relais: 'en_attente' },
+    });
+    // Les invitations répondent en 20 s : l'administration et le relais n'attendent pas.
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-lent', 'invitations'));
+    await compteGoogle(page, 'directrice@exemple.test');
+    await continuer(page);
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await expect(espaces.getByRole('link', { name: 'Ouvrir l’administration' })).toBeInViewport({
+      timeout: 5_000,
+    });
+    await expect(espaces.getByText('Lecture de vos accès…')).toBeVisible();
+    await expect(espaces.getByText('Accès relais en attente')).toBeVisible();
+    await expect(espaces.getByText('Candidature envoyée')).toHaveCount(0);
+  });
+
+  test('revue du lot A : réponse perdue après l’envoi de la candidature, puis réponse tardive pour un autre compte', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/');
+    await compteGoogle(page, 'nouveau@exemple.test');
+    await continuer(page);
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+
+    // Reçue par le serveur, réponse perdue : l'écran vérifie au lieu d'affirmer un échec.
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-perte', '1'));
+    await espaces.getByRole('button', { name: 'Devenir relais NTanova' }).click();
+    await espaces.getByRole('button', { name: 'Envoyer ma candidature' }).click();
+    await expect(espaces.getByText('Candidature envoyée')).toBeVisible();
+    await expect(page.getByText(/n’est pas partie|n’est pas enregistrée/)).toHaveCount(0);
+
+    // Une réponse lente arrive après un changement de compte : elle ne s'affiche pas sur le second compte.
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await compteGoogle(page, 'tardif@exemple.test');
+    await continuer(page);
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '1500'));
+    await espaces.getByRole('button', { name: 'Devenir relais NTanova' }).click();
+    await espaces.getByRole('button', { name: 'Envoyer ma candidature' }).click();
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '50'));
+    await compteGoogle(page, 'second@exemple.test');
+    await continuer(page);
+    await expect(espaces.getByRole('button', { name: 'Devenir relais NTanova' })).toBeVisible();
+    await page.waitForFunction(
+      () =>
+        (
+          JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+            candidatures?: string[];
+          }
+        ).candidatures?.includes('tardif@exemple.test') === true,
+    );
+    await expect(espaces.getByText(/Candidature envoyée|Accès relais en attente/)).toHaveCount(0);
+    await expect(espaces.getByRole('button', { name: 'Devenir relais NTanova' })).toBeVisible();
+  });
+
+  test('revue du lot A : un autre compte ouvert dans l’espace relais, changer de compte est proposé avant toute fiche', async ({
+    page,
+  }) => {
+    // L'espace relais du téléphone est ouvert avec relais@exemple.test.
+    await page.goto('/relais/');
+    await continuer(page);
+    await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
+
+    // Une autre personne, relais active, part de son profil.
+    await page.goto('/mon-compte/');
+    await profils(page, { 'directrice@exemple.test': { relais: 'actif' } });
+    await compteGoogle(page, 'directrice@exemple.test');
+    await continuer(page);
+    await page
+      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('link', { name: 'Ouvrir l’espace relais' })
+      .click();
+    await expect(page).toHaveURL(/\/relais\/$/);
+    await expect(page.getByRole('heading', { name: 'Changer de compte ?' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Bonjour/ })).toHaveCount(0);
+    await expect(page.getByRole('navigation')).toHaveCount(0);
+
+    // Changer de compte : l'écran de connexion nomme le compte attendu.
+    await page.getByRole('button', { name: 'Changer de compte', exact: true }).click();
+    await expect(
+      page.getByText(/Connectez-vous avec le compte choisi dans Mon compte/),
+    ).toContainText('directrice@exemple.test');
   });
 });
