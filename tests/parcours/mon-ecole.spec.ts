@@ -6,7 +6,7 @@
 // Le faux serveur rejoue les règles de la base ; la VRAIE API (Auth, PostgREST, jetons, IndexedDB du client Supabase) est
 // éprouvée par `outils/recette/exercice-session-ecole.mjs`, à la main, sur une pile éphémère.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { JETONS_EXEMPLE } from '../../src/infra/faux/espace-ecole';
+import { JETONS_EXEMPLE, etatInitial } from '../../src/infra/faux/espace-ecole';
 import { ouvrirFiche } from './aides';
 
 test.beforeEach(async ({ context }) => {
@@ -28,6 +28,11 @@ const compteGoogle = (page: Page, email: string) =>
 
 const continuer = (page: Page) =>
   page.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
+
+const sansDebordement = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  );
 
 const vosAcces = (page: Page) => page.getByRole('heading', { name: 'Vos accès' });
 const carte = (page: Page, nom: RegExp) => page.getByRole('article', { name: nom });
@@ -137,8 +142,8 @@ test.describe('l’invitation nominative', () => {
     await expect(page.getByText(/Ce lien d’invitation est incomplet/)).toBeVisible();
 
     for (const [jeton, phrase] of [
-      [JETONS_EXEMPLE.expiree, /elle a expiré ou elle a été annulée/],
-      [JETONS_EXEMPLE.annulee, /elle a expiré ou elle a été annulée/],
+      [JETONS_EXEMPLE.expiree, /elle a expiré, été annulée ou refusée/],
+      [JETONS_EXEMPLE.annulee, /elle a expiré, été annulée ou refusée/],
       ['f'.repeat(64), /Cette invitation n’existe pas pour ce compte/],
     ] as const) {
       await accepter(page, jeton, 'directrice@exemple.test', { confirmer: false });
@@ -766,5 +771,309 @@ test.describe('Ma page : corriger les horaires', () => {
     ).toBeVisible();
     await expect(bandeauEnvoi).toHaveCount(0);
     expect(await violations(page)).toEqual([]);
+  });
+});
+
+// Lot B des retours du 03/12 : refuser une invitation, quitter une école. Le faux serveur rejoue les règles de
+// `20261203230000_refus_et_depart_ecole.sql` ; la vraie API : `outils/recette/exercice-refus-depart.mjs`.
+test.describe('refuser une invitation, quitter une école (lot B)', () => {
+  const recue = (page: Page, nom: string) =>
+    page
+      .getByRole('region', { name: 'Invitations reçues' })
+      .getByRole('group', { name: `Invitation : ${nom}` });
+  const perdreLaProchaineReponse = (page: Page) =>
+    page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-perte', '1'));
+
+  test('refuser depuis Mon compte (réponse perdue puis rejouée) et depuis un lien ; un refus ne s’accepte plus', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/');
+    await compteGoogle(page, 'directrice@exemple.test');
+    await continuer(page);
+    const palmiers = recue(page, '[Exemple] École les Palmiers');
+    await expect(palmiers.getByRole('button', { name: 'Accepter', exact: true })).toBeVisible();
+
+    // Refuser se confirme ; « Garder l'invitation » ne fait rien.
+    await palmiers.getByRole('button', { name: 'Refuser', exact: true }).click();
+    const confirmation = page.getByRole('group', {
+      name: 'Refuser l’invitation de [Exemple] École les Palmiers ?',
+    });
+    await expect(confirmation.getByText('Aucune explication n’est demandée')).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Garder l’invitation' }).click();
+    await expect(confirmation).toHaveCount(0);
+    await expect(palmiers).toBeVisible();
+
+    // Le refus est reçu mais la réponse se perd : l'écran le dit, on rejoue, un seul refus.
+    await palmiers.getByRole('button', { name: 'Refuser', exact: true }).click();
+    await perdreLaProchaineReponse(page);
+    await confirmation.getByRole('button', { name: 'Oui, refuser' }).click();
+    await expect(
+      confirmation.getByText(/Pas de réseau : la réponse n’est pas arrivée/),
+    ).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Réessayer le refus' }).click();
+    await expect(
+      page.getByText(
+        'Invitation de [Exemple] École les Palmiers refusée. NTanova en est informée ; aucun accès n’est ouvert.',
+      ),
+    ).toBeVisible();
+    await expect(palmiers).toHaveCount(0);
+    await expect(recue(page, '[Exemple] Lycée les Manguiers')).toBeVisible();
+    await page.reload();
+    await expect(recue(page, '[Exemple] Lycée les Manguiers')).toBeVisible();
+    await expect(recue(page, '[Exemple] École les Palmiers')).toHaveCount(0);
+    await sansDebordement(page);
+    expect(
+      await page.evaluate(
+        () =>
+          (
+            JSON.parse(localStorage.getItem('ntanova-faux-ecole')!) as {
+              journal: { action: string }[];
+            }
+          ).journal.filter((j) => j.action === 'invitation_refusee').length,
+      ),
+    ).toBe(1);
+
+    // Le lien de l'invitation refusée n'ouvre plus rien.
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test', { confirmer: false });
+    await expect(page.getByText(/elle a expiré, été annulée ou refusée/)).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+
+    // Le lien de secours montre « Refuser » à côté d'« Accepter ».
+    await accepter(page, JETONS_EXEMPLE.secretaire, 'secretaire@exemple.test', {
+      confirmer: false,
+    });
+    await apercu(page).getByRole('button', { name: 'Refuser', exact: true }).click();
+    await page
+      .getByRole('group', { name: 'Refuser l’invitation de [Exemple] Lycée les Manguiers ?' })
+      .getByRole('button', { name: 'Oui, refuser' })
+      .click();
+    await expect(
+      page.getByText(/Invitation de \[Exemple\] Lycée les Manguiers refusée/),
+    ).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(0);
+    await page.goto(`/mon-ecole/#invitation=${JETONS_EXEMPLE.secretaire}`);
+    await expect(page.getByText(/elle a expiré, été annulée ou refusée/)).toBeVisible();
+    await sansDebordement(page);
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('quitter une école retire tous ses accès, suspendu compris ; l’autre école reste ; Mon compte et 1 280 px', async ({
+    page,
+  }) => {
+    // Une deuxième invitation aux Manguiers (Mpita), pour deux accès dans le même établissement.
+    const etat = etatInitial();
+    etat.invitations.push({
+      ...etat.invitations[4]!,
+      id: 'i-mpita',
+      jeton: '9'.repeat(64),
+      email: 'directrice@exemple.test',
+    });
+    await page.goto('/mon-compte/');
+    await page.evaluate((e) => localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e)), etat);
+    await compteGoogle(page, 'directrice@exemple.test');
+    await continuer(page);
+    await expect(recue(page, '[Exemple] École les Palmiers')).toBeVisible();
+    const accepterRecue = async (nom: string, reste: number) => {
+      await recue(page, nom).first().getByRole('button', { name: 'Accepter', exact: true }).click();
+      await expect(recue(page, nom)).toHaveCount(reste);
+    };
+    await accepterRecue('[Exemple] École les Palmiers', 0);
+    await accepterRecue('[Exemple] Lycée les Manguiers', 1);
+    await accepterRecue('[Exemple] Lycée les Manguiers', 0);
+    // NTanova suspend l'accès de Mpita.
+    await page.evaluate(() => {
+      const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole')!) as {
+        mandats: { site: string | null; statut: string }[];
+      };
+      e.mandats.find((m) => m.site === 'Mpita')!.statut = 'suspendu';
+      localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+    });
+
+    await page.goto('/mon-ecole/');
+    await page.getByRole('button', { name: 'Mes accès' }).click();
+    await expect(page.getByRole('article')).toHaveCount(3);
+    await page
+      .getByRole('button', { name: 'Quitter cette école : [Exemple] Lycée les Manguiers' })
+      .click();
+    const confirmation = page.getByRole('group', {
+      name: 'Quitter [Exemple] Lycée les Manguiers ?',
+    });
+    const retires = confirmation.getByRole('list', { name: 'Accès qui seront retirés' });
+    await expect(retires.getByRole('listitem')).toHaveCount(2);
+    await expect(retires.getByText('Tout l’établissement · Responsable')).toBeVisible();
+    await expect(
+      retires.getByText('Site Mpita · Tient la page · suspendu par NTanova'),
+    ).toBeVisible();
+    await expect(confirmation.getByText(/corrections déjà envoyées restent relues/)).toBeVisible();
+    await sansDebordement(page);
+    await confirmation.getByRole('button', { name: 'Garder mon accès' }).click();
+    await expect(page.getByRole('article')).toHaveCount(3);
+
+    // Reçu, réponse perdue : on rejoue, un seul départ.
+    await page
+      .getByRole('button', { name: 'Quitter cette école : [Exemple] Lycée les Manguiers' })
+      .click();
+    await perdreLaProchaineReponse(page);
+    await confirmation.getByRole('button', { name: 'Quitter cette école' }).click();
+    await expect(confirmation.getByText(/Pas de réseau/)).toBeVisible();
+    await confirmation.getByRole('button', { name: 'Quitter cette école' }).click();
+    await expect(
+      page.getByText(
+        'Vous avez quitté [Exemple] Lycée les Manguiers. Votre compte NTanova et vos autres écoles restent disponibles.',
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(carte(page, /École les Palmiers/)).toBeVisible();
+    expect(
+      await page.evaluate(
+        () =>
+          (
+            JSON.parse(localStorage.getItem('ntanova-faux-ecole')!) as {
+              journal: { action: string }[];
+            }
+          ).journal.filter((j) => j.action === 'mandat_quitte').length,
+      ),
+    ).toBe(2);
+    expect(await violations(page)).toEqual([]);
+
+    // L'invitation acceptée ne rouvre pas l'accès quitté.
+    await page.goto(`/mon-ecole/#invitation=${JETONS_EXEMPLE.manguiers}`);
+    await expect(page.getByText(/elle a déjà servi/)).toBeVisible();
+    await expect(page.getByRole('article')).toHaveCount(1);
+
+    // Mon compte, sur ordinateur : « Mes écoles » ne garde que les Palmiers, qu'on peut quitter aussi.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/mon-compte/');
+    const ecoles = page.getByRole('region', { name: 'Mes écoles' });
+    await expect(ecoles.getByText('[Exemple] École les Palmiers')).toBeVisible();
+    await expect(ecoles.getByText('[Exemple] Lycée les Manguiers')).toHaveCount(0);
+    await ecoles
+      .getByRole('button', { name: 'Quitter cette école : [Exemple] École les Palmiers' })
+      .click();
+    await ecoles
+      .getByRole('group', { name: 'Quitter [Exemple] École les Palmiers ?' })
+      .getByRole('button', { name: 'Quitter cette école' })
+      .click();
+    await expect(page.getByText(/Vous avez quitté \[Exemple\] École les Palmiers/)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Mes écoles' })).toHaveCount(0);
+    await sansDebordement(page);
+  });
+
+  test('l’administration voit « Refusée par le destinataire », le départ et l’école à reprendre ; elle note la reprise', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(90_000);
+    // Deux invitations sur le site 1 des Palmiers du scénario de l'administration : une responsable, un refus.
+    const PALMIERS_ADMIN = '51000000-0000-4000-8000-000000000001';
+    const etat = etatInitial();
+    const site = {
+      id: PALMIERS_ADMIN,
+      etablissementId: PALMIERS_ADMIN,
+      etablissement: 'Complexe scolaire Les Palmiers',
+      site: 'Site 1',
+      actif: true,
+    };
+    etat.sites.push(site);
+    for (const [id, email, role] of [
+      ['i-resp', 'responsable@exemple.test', 'responsable'],
+      ['i-refus', 'refus@exemple.test', 'tient_la_page'],
+    ] as const)
+      etat.invitations.push({
+        ...etat.invitations[0]!,
+        id,
+        jeton: (id === 'i-resp' ? '7' : '8').repeat(64),
+        email,
+        role,
+        etablissementId: site.etablissementId,
+        etablissement: site.etablissement,
+        siteId: site.id,
+        site: site.site,
+      });
+    const admin = await context.newPage();
+    await admin.goto('/admin/?scenario=admin#ecoles');
+    await admin.evaluate(
+      (e) => localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e)),
+      etat,
+    );
+    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
+    await expect(admin.getByRole('heading', { name: 'Écoles', level: 1 })).toBeAttached();
+    await ouvrirFiche(admin.getByRole('row', { name: /Site 1/ }).first());
+    const ouvrirAcces = async () => {
+      await admin
+        .locator('summary[aria-label^="Autres actions pour "]')
+        .filter({ visible: true })
+        .first()
+        .click();
+      await admin
+        .getByRole('button', { name: 'Accès de l’école' })
+        .filter({ visible: true })
+        .first()
+        .click();
+    };
+    await ouvrirAcces();
+    const tiroir = admin.getByRole('dialog', { name: /Accès de l’école/ });
+    await expect(tiroir.getByText('Aucun accès ouvert pour cet établissement.')).toBeVisible();
+
+    await page.goto('/mon-compte/');
+    await compteGoogle(page, 'refus@exemple.test');
+    await continuer(page);
+    const invitation = page
+      .getByRole('region', { name: 'Invitations reçues' })
+      .getByRole('group', { name: /^Invitation : / });
+    await invitation.getByRole('button', { name: 'Refuser', exact: true }).click();
+    await page
+      .getByRole('group', { name: /^Refuser l’invitation de / })
+      .getByRole('button', { name: 'Oui, refuser' })
+      .click();
+    await expect(page.getByText(/refusée\. NTanova en est informée/)).toBeVisible();
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+
+    await compteGoogle(page, 'responsable@exemple.test');
+    await continuer(page);
+    await invitation.getByRole('button', { name: 'Accepter', exact: true }).click();
+    await expect(page.getByText(/Invitation acceptée/)).toBeVisible();
+    const ecoles = page.getByRole('region', { name: 'Mes écoles' });
+    await ecoles.getByRole('button', { name: /^Quitter cette école : / }).click();
+    await ecoles
+      .getByRole('group', { name: /^Quitter .* \?$/ })
+      .getByRole('button', { name: 'Quitter cette école' })
+      .click();
+    await expect(page.getByText(/^Vous avez quitté /)).toBeVisible();
+
+    // L'administration : le refus, sans relance ; le départ au journal ; l'école à reprendre.
+    await tiroir.getByRole('button', { name: 'Actualiser' }).click();
+    await expect(tiroir.getByText('École à reprendre.', { exact: true })).toBeVisible();
+    await expect(
+      tiroir.getByText(/Le dernier responsable \(.*\) a quitté l’école le/),
+    ).toBeVisible();
+    await tiroir.getByText(/^Invitations closes/).click();
+    await expect(
+      tiroir.getByRole('listitem').filter({ hasText: 'refus@exemple.test' }),
+    ).toContainText('Refusée par le destinataire');
+    await expect(tiroir.getByRole('button', { name: /Renvoyer le courrier/ })).toHaveCount(0);
+    await tiroir.getByText(/^Historique/).click();
+    await expect(tiroir.getByText('Accès quitté par la personne')).toBeVisible();
+
+    // « Aujourd'hui » le signale aussi.
+    await admin.evaluate(() => (location.hash = '#accueil'));
+    await expect(
+      admin.getByText(/: le dernier responsable est parti, vérifie le prochain contact/),
+    ).toBeVisible();
+
+    // Noter la reprise sans inviter : le signalement se ferme.
+    await admin.evaluate(() => (location.hash = '#ecoles'));
+    await ouvrirFiche(admin.getByRole('row', { name: /Site 1/ }).first());
+    await ouvrirAcces();
+    await tiroir.getByRole('button', { name: 'Noter la reprise sans inviter' }).click();
+    await tiroir
+      .getByLabel('Comment l’école a été reprise')
+      .fill('Exemple : appel à la direction, nouveau contact à inviter');
+    await tiroir.getByRole('button', { name: 'Noter la reprise', exact: true }).click();
+    await expect(tiroir.getByText('École à reprendre.', { exact: true })).toHaveCount(0);
+    expect(await violations(page)).toEqual([]);
+    expect(await violations(admin)).toEqual([]);
   });
 });

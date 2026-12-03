@@ -1,7 +1,8 @@
 /**
  * Le courrier d'une invitation à l'espace école (retours d'essai du 02/12, session 3) : pur, sans Deno ni réseau.
  *
- * Ce qu'il dit : l'établissement, le site, le rôle, la date limite, l'adresse invitée et où se connecter. Il ne porte AUCUN
+ * Ce qu'il dit : l'établissement, le site, le rôle, la date limite, l'adresse invitée, où se connecter et qu'on peut refuser
+ * (lot B des retours du 03/12 ; la relance est le même courrier). Il ne porte AUCUN
  * jeton : la preuve est l'adresse confirmée par Google au moment d'accepter. Une relance ne change donc pas de lien, et rien de
  * secret n'attend dans une boîte. Le journal ne reçoit que des nombres et des codes, jamais l'adresse.
  */
@@ -122,15 +123,19 @@ export function composerInvitation(c: CourrierInvitation): Courrier {
       `Rôle : ${ROLES[c.role]}`,
       `À accepter avant le ${dateLongue(c.expireLe)}`,
       '',
-      'Pour accepter :',
+      'Vous êtes libre d’accepter ou de refuser : rien ne s’ouvre sans votre réponse.',
+      '',
+      'Pour répondre :',
       `1. Ouvrez ${compte}`,
       `2. Connectez-vous avec Google, avec cette adresse : ${c.email}`,
       '   Pas encore de compte NTanova ? « Créer mon compte » le crée avec cette adresse.',
-      '3. Sous « Invitations reçues », vérifiez l’établissement, le site et le rôle, puis touchez « Accepter ».',
+      '3. Sous « Invitations reçues », vérifiez l’établissement, le site et le rôle, puis touchez « Accepter » ou « Refuser ».',
+      '',
+      'Déjà connecté à NTanova ? Retrouvez l’invitation dans Mon compte, dans votre onglet ouvert.',
       '',
       `L’invitation ne vaut que pour ${c.email}. Si cette adresse n’ouvre pas de compte Google, écrivez-nous depuis ${c.origine}/contact/ : NTanova vous invitera à une autre adresse.`,
       '',
-      'Vous n’attendiez pas ce courrier ? Ignorez-le : rien ne s’ouvre sans vous.',
+      'Vous n’attendiez pas ce courrier ? Refusez l’invitation, ou ignorez-la : elle expire d’elle-même.',
       '',
       'NTanova',
       '',

@@ -205,6 +205,35 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
       refus(error);
     },
 
+    async ecolesAReprendre(etablissementId) {
+      const r = await supabase().rpc(
+        'school_takeovers',
+        etablissementId ? { p_institution: etablissementId } : {},
+      );
+      decider(r.error);
+      return lireListe<{
+        institution_id: string;
+        institution_name: string;
+        campus_id: string | null;
+        signaled_at: string;
+        left_by_name: string | null;
+      }>(r).map((l) => ({
+        etablissementId: l.institution_id,
+        etablissement: l.institution_name,
+        siteId: l.campus_id,
+        signaleeLe: l.signaled_at,
+        partiPar: l.left_by_name || null,
+      }));
+    },
+
+    async noterReprise(etablissementId, note) {
+      const { error } = await supabase().rpc('close_school_takeover', {
+        p_institution: etablissementId,
+        p_note: note,
+      });
+      refus(error);
+    },
+
     async changerMandat(mandatId, geste, motif) {
       const fonction = {
         suspendre: 'suspend_school_membership',

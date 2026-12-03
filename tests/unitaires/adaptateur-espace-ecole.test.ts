@@ -5,7 +5,7 @@
 // `outils/recette/exercice-session-ecole.mjs`, `outils/recette/exercice-propositions.mjs`.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ErreurInvitation } from '../../src/modele/espace-ecole';
+import { ErreurDepart, ErreurInvitation } from '../../src/modele/espace-ecole';
 import { ErreurProposition } from '../../src/modele/vitrine-ecole';
 import { ErreurSession } from '../../src/modele/ports';
 import { creerEspaceEcole } from '../../src/infra/supabase/espace-ecole';
@@ -238,6 +238,53 @@ describe('les invitations reçues (retours d’essai, session 3)', () => {
       ['accept_my_school_invitation', { p_invitation: 'i-1' }],
       ['preview_school_invitation', { p_token: JETON }],
     ]);
+  });
+
+  it('refuser (par l’identifiant ou le lien) garde le sens de chaque refus, sans le jeton (lot B des retours du 03/12)', async () => {
+    const appels: [string, unknown][] = [];
+    const codes = ['PT409', 'PT410'];
+    const f = fabriqueFausse((nom, args) => {
+      appels.push([nom, args]);
+      return { data: null, error: { code: codes.shift() ?? null, message: `refus (${JETON})` } };
+    });
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    const deja = await port.refuserMonInvitation('i-1').catch((e: unknown) => e);
+    const close = await port.refuserInvitation(JETON).catch((e: unknown) => e);
+    expect((deja as ErreurInvitation).refus).toBe('acceptee');
+    expect((close as ErreurInvitation).refus).toBe('close');
+    expect(String((close as Error).stack)).not.toContain(JETON);
+    expect(appels).toEqual([
+      ['decline_my_school_invitation', { p_invitation: 'i-1' }],
+      ['decline_school_invitation', { p_token: JETON }],
+    ]);
+  });
+
+  it('quitter rend le départ, rejoué compris ; sans accès, un refus que l’écran lit (lot B)', async () => {
+    const reponses = [
+      {
+        data: [
+          {
+            institution_id: 'e',
+            institution_name: '[Exemple] Lycée',
+            memberships_closed: 0,
+            already_left: true,
+            takeover: false,
+          },
+        ],
+        error: null,
+      },
+      { data: null, error: { code: 'PT404', message: 'Aucun accès' } },
+    ];
+    const f = fabriqueFausse(() => reponses.shift() ?? { data: null, error: null });
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    expect(await port.quitterEcole('e')).toEqual({
+      etablissement: '[Exemple] Lycée',
+      accesFermes: 0,
+      dejaParti: true,
+    });
+    expect(await port.quitterEcole('e').catch((e: unknown) => e)).toBeInstanceOf(ErreurDepart);
   });
 
   it('lit les invitations à l’adresse du compte, et ce qu’un lien ouvrirait', async () => {

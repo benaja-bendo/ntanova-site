@@ -690,6 +690,11 @@ describe('le courrier d’une invitation', () => {
     expect(c.corps).toContain('À accepter avant le 10 décembre 2026');
     expect(c.corps).toContain('Ouvrez https://essai.ntanova.com/mon-compte/');
     expect(c.corps).toContain('avec cette adresse : personne1@exemple.test');
+    // Lot B des retours du 03/12 : refuser est dit, et la personne déjà connectée sait où chercher (relance comprise).
+    expect(c.corps).toContain('« Accepter » ou « Refuser »');
+    expect(c.corps).toContain(
+      'Déjà connecté à NTanova ? Retrouvez l’invitation dans Mon compte, dans votre onglet ouvert.',
+    );
     expect(c.corps).not.toMatch(/invitation=|[0-9a-f]{64}|mon-ecole\/#/);
     expect(c.messageId).toBe(`invitation-${uuid(2001)}@ntanova.com`);
     expect(

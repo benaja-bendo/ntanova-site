@@ -14,8 +14,9 @@
 //      les mandats d'école (lot 1 SaaS) : Mona et Yann acceptent leur invitation par l'API ; celles d'Iris (portée
 //      établissement) et de Léo attendent ;
 //   3. la sauvegarde planifiée, telle quelle (sans identités), puis l'archive A avec identités, dans un instantané ;
-//   4. après A : Wil suspendu, Xavier retiré de l'administration, le contact public retiré, le mandat de Yann retiré, notés
-//      dans un registre HORS de la base ; Iris accepte son invitation ; puis l'archive B ;
+//   4. après A : Wil suspendu, Xavier retiré de l'administration, le contact public retiré, notés dans un registre HORS de
+//      la base ; Yann quitte lui-même l'école et Léo refuse son invitation, par l'API (lot B des retours du 03/12) ; Iris
+//      accepte son invitation ; puis l'archive B ;
 //   5. les refus avant toute écriture : mauvaise clé, base de développement, base en ligne, pile source, mauvais jeton,
 //      archive sans identités, archive altérée (diagnostic sans donnée personnelle) ;
 //   6. A restaurée dans la cible : identités, droits fermés, anciennes sessions, fiche sortie de la publication, formulaires
@@ -473,8 +474,29 @@ try {
   writeFileSync(registre, `${new Date().toISOString()} relais suspendu ${wil.id}\n`);
   appendFileSync(registre, `${new Date().toISOString()} administration retirée ${xavier.id}\n`);
   appendFileSync(registre, `${new Date().toISOString()} contact public retiré ${CAMPUS}\n`);
-  sql('source', `select public.revoke_school_membership('${mandats.yann}', 'départ de l''école')`);
-  appendFileSync(registre, `${new Date().toISOString()} mandat retiré ${mandats.yann}\n`);
+  // Lot B des retours du 03/12 : Yann quitte lui-même l'école, Léo refuse son invitation ; tous deux par la vraie API.
+  const yannPart = await appel(S, '/rest/v1/rpc/leave_school', {
+    methode: 'POST',
+    jeton: avant.yann.acces,
+    corps: { p_institution: ECOLE },
+  });
+  appendFileSync(registre, `${new Date().toISOString()} mandat quitté ${mandats.yann}\n`);
+  const leoRefuse = await appel(S, '/rest/v1/rpc/decline_school_invitation', {
+    methode: 'POST',
+    jeton: avant.leo.acces,
+    corps: { p_token: liens.leo },
+  });
+  constat(
+    yannPart.statut === 200 &&
+      yannPart.json?.[0]?.memberships_closed === 1 &&
+      yannPart.json?.[0]?.takeover === false &&
+      leoRefuse.statut === 200 &&
+      sql(
+        'source',
+        `select count(*) from prive.journal_mandats where action in ('mandat_quitte', 'invitation_refusee')`,
+      ) === '2',
+    'Source, après A : Yann quitte lui-même l’école, Léo refuse son invitation (par l’API, au journal)',
+  );
   const irisAccepte = await accepter(S, avant.iris.acces, liens.iris);
   mandats.iris = irisAccepte.json?.[0]?.membership_id;
   constat(
@@ -482,7 +504,7 @@ try {
       Boolean(mandats.iris) &&
       sql('source', `select status from public.school_memberships where id = '${mandats.yann}'`) ===
         'retire',
-    'Source, après A : le mandat de Yann est retiré ; Iris accepte son invitation',
+    'Source, après A : le mandat de Yann est retiré (quitté) ; Iris accepte son invitation',
   );
   constat(
     (await fichePublique(S))[0]?.public_phone == null,
@@ -981,7 +1003,7 @@ try {
   const leoRejoue = await accepter(C, neuf.leo, liens.leo);
   constat(
     irisRejoue.json?.code === '42501' && leoRejoue.json?.code === 'PT410',
-    `Les anciens liens ne rouvrent rien : Iris (déjà servi, code ${irisRejoue.json?.code}), Léo (annulé, code ${leoRejoue.json?.code})`,
+    `Les anciens liens ne rouvrent rien : Iris (déjà servi, code ${irisRejoue.json?.code}), Léo (refusée avant B, code ${leoRejoue.json?.code})`,
   );
   constat(
     sql(
@@ -1015,10 +1037,10 @@ try {
     'public.field_submissions': comptesB['public.field_submissions'] + 1,
     'prive.public_request_secrets': 0,
     'prive.public_request_runs': comptesB['prive.public_request_runs'] + 1,
-    // Mandats : celui de Mona, rouvert (neuf) ; au journal, les deux retraits de la restauration (Mona, Iris), l'invitation
-    // de Léo annulée et la réouverture.
+    // Mandats : celui de Mona, rouvert (neuf) ; au journal, les deux retraits de la restauration (Mona, Iris) et la
+    // réouverture. L'invitation de Léo, refusée avant B (lot B), n'est plus en attente : la restauration n'a rien à annuler.
     'public.school_memberships': comptesB['public.school_memberships'] + 1,
-    'prive.journal_mandats': comptesB['prive.journal_mandats'] + 4,
+    'prive.journal_mandats': comptesB['prive.journal_mandats'] + 3,
     'prive.journal_propositions': comptesB['prive.journal_propositions'] + 2,
   };
   const ecarts = Object.keys({ ...attendus, ...comptesC }).filter(

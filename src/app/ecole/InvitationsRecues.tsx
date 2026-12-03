@@ -3,9 +3,13 @@
  * connecté, lues par la base (`my_school_invitations`). Avant « Accepter », la personne voit l'établissement, le site et le
  * rôle ; accepter ouvre le mandat une seule fois (la base rejoue un double appui). Partagé par « Mon compte » et « Mon école ».
  *
+ * Lot B (03/12) : la même invitation propose « Accepter » et « Refuser ». Refuser se confirme, sans justification ; la base
+ * clôt l'invitation (rejouable : un double appui ou une réponse perdue ne refuse qu'une fois). Sans réponse, la personne
+ * reste libre d'y revenir jusqu'à la date limite.
+ *
  * Une tierce personne n'en voit aucune : la liste ne dépend que de l'adresse que Google a confirmée.
  */
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   ErreurInvitation,
   libelleRoleEcole,
@@ -24,11 +28,112 @@ export const phraseRefus: Record<RefusInvitation, string> = {
   inconnue:
     'Cette invitation n’existe pas pour ce compte. Vérifiez que le lien a été ouvert en entier, ou demandez une nouvelle invitation à NTanova.',
   close:
-    'Cette invitation n’est plus valable : elle a expiré ou elle a été annulée. Demandez-en une nouvelle à NTanova.',
+    'Cette invitation n’est plus valable : elle a expiré, été annulée ou refusée. Demandez-en une nouvelle à NTanova.',
   autre_compte:
     'Cette invitation ne correspond pas à ce compte : elle a déjà servi, ou elle a été envoyée à une autre adresse. Connectez-vous avec l’adresse qui l’a reçue, ou demandez une nouvelle invitation à NTanova.',
   suspendu: 'Cet accès existe déjà et NTanova l’a suspendu. Écrivez à NTanova pour en savoir plus.',
+  acceptee:
+    'Vous avez déjà accepté cette invitation : votre accès est ouvert. Pour le rendre, choisissez « Quitter cette école ».',
 };
+
+/**
+ * « Refuser » et sa confirmation, sous « Accepter » : la liste reçue et l'aperçu d'un lien de secours. `refuser` appelle la
+ * base ; une erreur reste affichée ici, avec « Réessayer » (le refus est rejouable).
+ */
+export function RefuserInvitation({
+  etablissement,
+  bloque,
+  refuser,
+  surRefusee,
+}: {
+  etablissement: string;
+  bloque: boolean;
+  refuser: () => Promise<void>;
+  surRefusee: () => void;
+}) {
+  const [etat, setEtat] = useState<'repos' | 'confirmer' | 'en_cours'>('repos');
+  const [erreur, setErreur] = useState<string | null>(null);
+  const titre = useId();
+  if (etat === 'repos')
+    return (
+      <>
+        {erreur && (
+          <p className={v2.erreur} role="alert">
+            {erreur}
+          </p>
+        )}
+        <button
+          type="button"
+          className={cn(v2.boutonSecondaire, 'w-full')}
+          disabled={bloque}
+          onClick={() => {
+            setErreur(null);
+            setEtat('confirmer');
+          }}
+        >
+          Refuser
+        </button>
+      </>
+    );
+  return (
+    <div
+      role="group"
+      aria-labelledby={titre}
+      className="flex flex-col gap-2 rounded-lg border border-border bg-muted p-3"
+    >
+      <p id={titre} className="m-0 font-bold [overflow-wrap:anywhere]">
+        Refuser l’invitation de {etablissement} ?
+      </p>
+      <p className="m-0 text-sm">
+        NTanova sera informée de votre refus. Aucune explication n’est demandée. Pour changer
+        d’avis, il faudra demander une nouvelle invitation à NTanova.
+      </p>
+      {erreur && (
+        <p className={v2.erreur} role="alert">
+          {erreur}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={v2.boutonRefusPetit}
+          aria-busy={etat === 'en_cours' || undefined}
+          disabled={bloque || etat === 'en_cours'}
+          onClick={async () => {
+            setEtat('en_cours');
+            setErreur(null);
+            try {
+              await refuser();
+              surRefusee();
+            } catch (e) {
+              setErreur(
+                e instanceof ErreurInvitation
+                  ? phraseRefus[e.refus]
+                  : e instanceof ErreurReseau || !navigator.onLine
+                    ? 'Pas de réseau : la réponse n’est pas arrivée. Réessayez : un refus déjà reçu ne compte qu’une fois.'
+                    : 'Le serveur n’a pas répondu : réessayez. Un refus déjà reçu ne compte qu’une fois.',
+              );
+              setEtat(e instanceof ErreurInvitation ? 'repos' : 'confirmer');
+            }
+          }}
+        >
+          {etat === 'en_cours' ? 'Refus…' : erreur ? 'Réessayer le refus' : 'Oui, refuser'}
+        </button>
+        <button
+          type="button"
+          className={v2.boutonSecondairePetit}
+          disabled={etat === 'en_cours'}
+          onClick={() => {
+            setErreur(null);
+            setEtat('repos');
+          }}
+        >
+          Garder l’invitation
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** Ce qui sera ouvert : l'établissement, le site, le rôle. Le même bloc pour la liste et pour un lien à jeton. */
 export function PerimetreInvitation({
@@ -56,11 +161,13 @@ export function InvitationsRecues({
   invitations,
   bloque,
   surAcceptee,
+  surRefusee,
 }: {
   port: PortEspaceEcole;
   invitations: readonly InvitationRecue[];
   bloque: boolean;
   surAcceptee: (mandat: MandatAccepte, invitation: InvitationRecue) => void;
+  surRefusee: (invitation: InvitationRecue) => void;
 }) {
   if (invitations.length === 0) return null;
   return (
@@ -73,7 +180,7 @@ export function InvitationsRecues({
       </h2>
       <p className="text-sm">
         NTanova a vérifié votre désignation auprès de l’établissement. Vérifiez ce qui sera ouvert,
-        puis acceptez.
+        puis acceptez ou refusez. Vous pouvez aussi y revenir plus tard, avant la date limite.
       </p>
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
         {invitations.map((i) => (
@@ -83,6 +190,7 @@ export function InvitationsRecues({
               invitation={i}
               bloque={bloque}
               surAcceptee={(m) => surAcceptee(m, i)}
+              surRefusee={() => surRefusee(i)}
             />
           </li>
         ))}
@@ -96,11 +204,13 @@ function UneInvitation({
   invitation,
   bloque,
   surAcceptee,
+  surRefusee,
 }: {
   port: PortEspaceEcole;
   invitation: InvitationRecue;
   bloque: boolean;
   surAcceptee: (mandat: MandatAccepte) => void;
+  surRefusee: () => void;
 }) {
   const [enCours, setEnCours] = useState(false);
   const [refus, setRefus] = useState<string | null>(null);
@@ -141,6 +251,14 @@ function UneInvitation({
       >
         {enCours ? 'Acceptation…' : 'Accepter'}
       </button>
+      {!enCours && (
+        <RefuserInvitation
+          etablissement={invitation.etablissement}
+          bloque={bloque}
+          refuser={() => port.refuserMonInvitation(invitation.id)}
+          surRefusee={surRefusee}
+        />
+      )}
     </div>
   );
 }
