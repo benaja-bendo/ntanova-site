@@ -4,6 +4,7 @@
 // mobile et clavier.
 import { expect, test, type Page } from '@playwright/test';
 import { JETONS_EXEMPLE, etatInitial } from '../../src/infra/faux/espace-ecole';
+import { selecteurEcole } from './aides';
 
 const compteGoogle = (page: Page, email: string) =>
   page.evaluate((e) => localStorage.setItem('ntanova-faux-ecole-compte', e), email);
@@ -99,8 +100,9 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await expect(page.getByText('Invitation acceptée')).toBeVisible();
 
     // 2. Passage sur « Mon compte » sans reconnexion : les deux sites sont proposés dans « Mes espaces », chacun par le
-    //    nom de l'école (lot E). Au téléphone, « Mon compte » est dans le menu « Compte et accès », au clavier.
-    const menu = page.getByRole('button', { name: 'Compte et accès' });
+    //    nom de l'école (lot E). Le menu « Compte et accès » (pied du volet ou rond du téléphone) s'ouvre au clavier ;
+    //    « Mon profil » mène à la rubrique #profil de Mon école, et la page Mon compte reste ouverte à son adresse.
+    const menu = page.getByRole('button', { name: /^Compte et accès/ });
     await menu.focus();
     await page.keyboard.press('Enter');
     await expect(menu).toHaveAttribute('aria-expanded', 'true');
@@ -108,7 +110,8 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await expect(menu).toHaveAttribute('aria-expanded', 'false');
     await expect(menu).toBeFocused();
     await menu.click();
-    await page.getByRole('link', { name: 'Mon compte' }).click();
+    await expect(page.getByRole('link', { name: 'Mon profil' })).toHaveAttribute('href', '#profil');
+    await page.goto('/mon-compte/');
     await expect(page).toHaveURL('/mon-compte/');
     await expect(page.locator('[data-compte]')).toContainText('directrice@exemple.test');
     const espaces = page.getByRole('region', { name: 'Mes espaces' });
@@ -118,8 +121,7 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await espaces.getByRole('button', { name: /Lycée les Manguiers · Mpita/ }).click();
     await expect(page).toHaveURL('/mon-ecole/');
     await expect(page.locator('[data-compte]').first()).toContainText('directrice@exemple.test');
-    const site = page.getByLabel('Site affiché');
-    await expect(site).toHaveValue('40000000-0000-4000-8000-000000000022');
+    await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Mpita/);
     await expect(
       page.getByRole('heading', { level: 1, name: '[Exemple] Lycée les Manguiers' }),
     ).toBeVisible();
@@ -156,7 +158,7 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await page.reload();
     await expect(page.locator('[data-compte]').first()).toContainText('directrice@exemple.test');
     await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeVisible();
-    await expect(site).toHaveValue('40000000-0000-4000-8000-000000000022');
+    await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Mpita/);
     await expect(
       page
         .getByRole('region', { name: 'Horaires' })
@@ -168,10 +170,10 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     const accueil = page.getByRole('heading', { level: 1, name: '[Exemple] Lycée les Manguiers' });
     await page.goBack();
     await expect(accueil).toBeFocused();
-    await expect(site).toHaveValue('40000000-0000-4000-8000-000000000022');
+    await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Mpita/);
     await page.reload();
     await expect(accueil).toBeVisible();
-    await expect(site).toHaveValue('40000000-0000-4000-8000-000000000022');
+    await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Mpita/);
     await page.goForward();
     await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeVisible();
   });

@@ -8,7 +8,15 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { JETONS_EXEMPLE, etatInitial } from '../../src/infra/faux/espace-ecole';
 import { BICALA, BICALA_PLATEAU } from '../../src/infra/faux/scenario-bicala';
-import { accueilDe, allerA, ouvrirFiche, ouvrirMesAcces, seDeconnecter } from './aides';
+import {
+  accueilDe,
+  allerA,
+  choisirLeSite,
+  ouvrirFiche,
+  ouvrirMesAcces,
+  selecteurEcole,
+  seDeconnecter,
+} from './aides';
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
@@ -652,9 +660,11 @@ test.describe('Ma page : corriger les horaires', () => {
   }) => {
     await accepter(page, JETONS_EXEMPLE.manguiers, 'directrice@exemple.test');
     await allerA(page, 'Ma page');
-    const site = page.getByLabel('Site affiché');
-    await expect(site.getByRole('option')).toHaveText([/Centre-ville/, /Mpita/]);
-    await site.selectOption({ label: 'Mpita' });
+    await selecteurEcole(page).click();
+    await expect(
+      page.getByRole('group', { name: 'Mes écoles et sites' }).getByRole('button'),
+    ).toHaveText([/Centre-ville/, /Mpita/]);
+    await choisirLeSite(page, /Mpita/);
     await expect(
       rubrique(page).getByText('Enregistrés au catalogue : aucun horaire.'),
     ).toBeVisible();
@@ -1292,14 +1302,13 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await expect(
       page.getByRole('main').getByRole('button', { name: /ma page|correction|NTanova/ }),
     ).toHaveCount(1);
-    await expect(page.getByLabel('Site affiché')).toHaveValue(/b1$/);
+    await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Plateau/);
 
     // Une saisie sur Plateau ; changer de site la garde, et la liste le dit.
     await allerA(page, 'Ma page');
     const soir = page.getByRole('checkbox', { name: 'Le soir' });
     await soir.check();
-    const site = page.getByLabel('Site affiché');
-    await site.selectOption({ label: 'Moungali' });
+    await choisirLeSite(page, /Moungali/);
     await expect(
       page
         .getByRole('region', { name: 'Horaires' })
@@ -1307,10 +1316,13 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     ).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Toute la journée' })).toBeChecked();
     await expect(soir).not.toBeChecked();
-    await expect(site.getByRole('option', { name: 'Plateau (correction commencée)' })).toHaveCount(
-      1,
-    );
-    await site.selectOption({ label: 'Plateau (correction commencée)' });
+    await selecteurEcole(page).click();
+    await expect(
+      page
+        .getByRole('group', { name: 'Mes écoles et sites' })
+        .getByRole('button', { name: /Plateau\s+correction commencée/ }),
+    ).toHaveCount(1);
+    await choisirLeSite(page, /Plateau/);
     await expect(soir).toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Le matin' })).toBeChecked();
 
@@ -1327,11 +1339,11 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await allerA(page, 'Accueil');
     await expect(page.getByRole('button', { name: 'Reprendre ma correction' })).toBeVisible();
 
-    // 1 280 px : le volet gauche remplace la barre du bas ; Mes accès y est, sous « Compte et accès ».
+    // 1 280 px : le volet gauche remplace la barre du bas ; Mes accès est dans le menu du compte, en pied de volet.
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(barre.getByRole('link')).toHaveText(['Accueil', 'Ma page', 'Suivi']);
     expect((await barre.boundingBox())!.x).toBeLessThan(260);
-    await expect(page.getByRole('button', { name: 'Compte et accès' })).toBeHidden();
+    await expect(page.getByRole('button', { name: /^Compte et accès/ })).toBeVisible();
     await ouvrirMesAcces(page);
     await expect(page.getByRole('article', { name: /Bicala School/ })).toBeVisible();
     await sansDebordement(page);
@@ -1340,7 +1352,66 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     expect(await violations(page)).toEqual([]);
   });
 
-  test('un seul site : le bandeau dit l’école et le site, pas de « Site affiché » ; 360 puis 1 280 px', async ({
+  test('le cadre : l’Accueil puis le module « Gérer la page », le sélecteur d’école, le menu du compte (Mon profil, Mes accès, Se déconnecter) ; 360 puis 1 280 px', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/?scenario=bicala');
+    await continuer(page);
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await espaces.getByRole('button', { name: 'Accepter', exact: true }).click();
+    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await expect(accueilDe(page, '[Exemple] Bicala School')).toBeVisible();
+
+    for (const largeur of [360, 1280]) {
+      await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
+      const bureau = largeur === 1280;
+
+      // Le module : un titre de groupe, ses sous-entrées ; rien d'autre (aucune fonction promise).
+      const module = page.getByRole('group', { name: 'Gérer la page' });
+      if (bureau) {
+        await expect(module.getByRole('link')).toHaveText(['Ma page', 'Suivi']);
+        await expect(page.getByRole('group', { name: 'Gérer la page' })).toHaveCount(1);
+      } else await expect(module).toBeHidden();
+
+      // Le sélecteur : le nom de l'école et le site ; la liste groupée par établissement, le site courant marqué.
+      const selecteur = selecteurEcole(page);
+      await expect(selecteur).toHaveAttribute('aria-expanded', 'false');
+      await selecteur.click();
+      const liste = page.getByRole('group', { name: 'Mes écoles et sites' });
+      await expect(liste.getByRole('button', { name: /Plateau/ })).toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+      await expect(liste.getByRole('button', { name: /Moungali/ })).not.toHaveAttribute(
+        'aria-current',
+        'true',
+      );
+      for (const b of await liste.getByRole('button').all())
+        expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await page.keyboard.press('Escape');
+      await expect(selecteur).toHaveAttribute('aria-expanded', 'false');
+      await expect(selecteur).toBeFocused();
+
+      // Le compte : un seul menu, trois gestes, « Mon profil » mène à #profil.
+      const compte = page.getByRole('button', { name: /^Compte et accès/ });
+      expect((await compte.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+      await compte.click();
+      await expect(page.getByRole('link', { name: 'Mon profil' })).toHaveAttribute(
+        'href',
+        '#profil',
+      );
+      await expect(page.getByRole('link', { name: 'Mes accès', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Se déconnecter/ })).toBeVisible();
+      await page.getByRole('link', { name: 'Mon profil' }).click();
+      await expect(page).toHaveURL('/mon-ecole/#profil');
+      await expect(compte).toHaveAttribute('aria-expanded', 'false');
+      await sansDebordement(page);
+      await allerA(page, 'Accueil');
+    }
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('un seul site : le bandeau dit l’école et le site, pas de sélecteur ; 360 puis 1 280 px', async ({
     page,
   }) => {
     // Plateau seul (l'invitation pour Moungali attend) : rien à choisir.
@@ -1354,7 +1425,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await expect(titre).toHaveCount(1);
     for (const largeur of [360, 1280]) {
       await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
-      await expect(page.getByLabel('Site affiché')).toHaveCount(0);
+      await expect(selecteurEcole(page)).toHaveCount(0);
       if (largeur === 360) {
         await expect(page.locator('header [data-ecole-ouverte]')).toBeVisible();
         expect((await titre.boundingBox())?.height).toBeLessThanOrEqual(1);
@@ -1416,12 +1487,12 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     };
 
     // Consigne du fondateur : au téléphone, le bandeau dit l'école et le site ; le grand titre ne les répète plus à
-    // l'écran, il reste lu en entier. À 1 280 px, rien ne change. Deux sites (Plateau, Moungali) : « Site affiché » reste.
+    // l'écran, il reste lu en entier. À 1 280 px, rien ne change. Deux sites (Plateau, Moungali) : le sélecteur reste.
     for (const largeur of [360, 1280]) {
       await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
       await allerA(page, 'Accueil');
       await expect(titre).toHaveCount(1);
-      await expect(page.getByLabel('Site affiché')).toHaveValue(BICALA_PLATEAU);
+      await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Plateau/);
       const boite = await titre.boundingBox();
       if (largeur === 360) {
         await expect(bandeau).toHaveText('[Exemple] Bicala SchoolSite Plateau');

@@ -54,7 +54,7 @@ import {
   type MessageCanalEcole,
   type RubriqueEcole,
 } from './session-onglet';
-import { CadreEcole, ChoixSite, TitreDestination, libelleSite } from './CadreEcole';
+import { CadreEcole, TitreDestination, libelleSite } from './CadreEcole';
 import { EtatDeLecture, MaPage, SuiviDuSite, usePageDuSite, type Brouillons } from './MaPage';
 import type { SiteProposable } from '../../modele/vitrine-ecole';
 import {
@@ -798,14 +798,7 @@ function SiteOuvert({
   const etat = usePageDuSite({ port, siteId: site.siteId, relireAcces, brouillons });
   const propositions = etat.lecture.etat === 'pret' ? etat.lecture.propositions : [];
   const geste = gestePrincipal(propositions);
-  const choix = (
-    <ChoixSite
-      sites={sites}
-      siteId={site.siteId}
-      choisir={choisirSite}
-      saisies={new Set([...brouillons.keys()].filter((id) => id !== site.siteId))}
-    />
-  );
+  const saisies = new Set([...brouillons.keys()].filter((id) => id !== site.siteId));
 
   let contenu: ReactNode;
   if (rubrique === 'acces') {
@@ -823,7 +816,6 @@ function SiteOuvert({
             {site.etablissement} · {libelleSite(site)}
           </p>
         </TitreDestination>
-        {choix}
         <MaPage
           port={port}
           siteId={site.siteId}
@@ -843,7 +835,6 @@ function SiteOuvert({
             {site.etablissement} · {libelleSite(site)}
           </p>
         </TitreDestination>
-        {choix}
         <SuiviDuSite
           port={port}
           etat={etat}
@@ -871,7 +862,6 @@ function SiteOuvert({
             {libelleSite(site)}
           </p>
         </TitreDestination>
-        {choix}
         {invitationsEnAttente > 0 && (
           <div className={cn(v2.bandeAttention, 'flex-col items-start gap-1')} role="status">
             <p>
@@ -953,6 +943,9 @@ function SiteOuvert({
     <CadreEcole
       compte={compte}
       site={site}
+      sites={sites}
+      choisirSite={choisirSite}
+      saisies={saisies}
       rubrique={rubrique}
       aller={aller}
       compteurSuivi={geste === 'repondre' ? 1 : 0}
