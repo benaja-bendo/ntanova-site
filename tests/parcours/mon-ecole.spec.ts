@@ -7,7 +7,7 @@
 // éprouvée par `outils/recette/exercice-session-ecole.mjs`, à la main, sur une pile éphémère.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { JETONS_EXEMPLE, etatInitial } from '../../src/infra/faux/espace-ecole';
-import { ouvrirFiche } from './aides';
+import { accueilDe, allerA, ouvrirFiche, ouvrirMesAcces, seDeconnecter } from './aides';
 
 test.beforeEach(async ({ context }) => {
   await context.addInitScript(() => {
@@ -75,8 +75,10 @@ test.describe('l’invitation nominative', () => {
     expect(adresses.filter((a) => a.includes(JETONS_EXEMPLE.palmiers))).toEqual([]);
 
     await expect(page.getByText('Invitation acceptée')).toBeVisible();
-    await expect(page.getByText('directrice@exemple.test')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Se déconnecter' })).toBeVisible();
+    // Lot E : l'accès ouvert mène à l'Accueil de l'école ; la carte de l'accès est dans « Mes accès ».
+    await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
+    await expect(page.locator('[data-compte]').first()).toContainText('directrice@exemple.test');
+    await ouvrirMesAcces(page);
     const palmiers = carte(page, /École les Palmiers · Centre/);
     await expect(palmiers).toBeVisible();
     await expect(palmiers.getByText('Responsable')).toBeVisible();
@@ -94,10 +96,11 @@ test.describe('l’invitation nominative', () => {
     expect(page.url()).not.toContain('invitation');
     await expect(page.getByRole('article')).toHaveCount(1);
 
-    // Recharger (F5) : le même compte et la même école restent dans l'onglet, les données se relisent, et l'invitation n'est plus dans l'adresse ni le stockage.
+    // Recharger (F5) : le même compte et la même école restent dans l'onglet, sur « Mes accès », les données se relisent,
+    // et l'invitation n'est plus dans l'adresse ni le stockage.
     await page.reload();
-    await expect(vosAcces(page)).toBeVisible();
-    await expect(page.getByText('directrice@exemple.test')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Mes accès' })).toBeVisible();
+    await expect(page.locator('[data-compte]').first()).toContainText('directrice@exemple.test');
     await expect(carte(page, /École les Palmiers · Centre/)).toBeVisible();
     await expect(page.getByText('Invitation acceptée')).toHaveCount(0);
     expect(page.url()).not.toContain('invitation');
@@ -126,10 +129,10 @@ test.describe('l’invitation nominative', () => {
     await continuer(page);
     await confirmer(page);
     await expect(page.getByText('Invitation acceptée')).toBeVisible();
-    await expect(carte(page, /École les Palmiers/)).toBeVisible();
+    await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
 
     // L'invitation a servi : la secrétaire qui l'ouvrirait encore n'obtient rien.
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await seDeconnecter(page);
     await accepter(page, JETONS_EXEMPLE.palmiers, 'secretaire@exemple.test', { confirmer: false });
     await expect(page.getByText(/Cette invitation ne correspond pas à ce compte/)).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
@@ -149,7 +152,7 @@ test.describe('l’invitation nominative', () => {
       await accepter(page, jeton, 'directrice@exemple.test', { confirmer: false });
       await expect(page.getByText(phrase)).toBeVisible();
       await expect(page.getByRole('article')).toHaveCount(0);
-      await page.getByRole('button', { name: 'Se déconnecter' }).click();
+      await seDeconnecter(page);
     }
   });
 });
@@ -224,7 +227,7 @@ test.describe('le retrait pendant une session ouverte', () => {
     await continuer(page);
     await expect(page.getByRole('heading', { name: 'Mes espaces' })).toBeVisible();
     await expect(page.getByRole('group', { name: /^Invitation : / })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await seDeconnecter(page);
 
     // La personne invitée suit le courrier : « Mon compte », connectée avec l'adresse invitée (casse indifférente).
     await compteGoogle(page, 'responsable@exemple.test');
@@ -249,7 +252,7 @@ test.describe('le retrait pendant une session ouverte', () => {
     await expect(page.getByRole('group', { name: /^Invitation : / })).toHaveCount(0);
     await ecole.click();
     await expect(page).toHaveURL('/mon-ecole/');
-    await page.getByRole('button', { name: 'Mes accès' }).click();
+    await ouvrirMesAcces(page);
     const palmiers = carte(page, /Les Palmiers/);
     await expect(palmiers).toBeVisible();
     await expect(palmiers.getByText('Tient la page')).toBeVisible();
@@ -366,18 +369,20 @@ test.describe('le téléphone partagé', () => {
 
     // La directrice ouvre son invitation sur le même téléphone, puis se déconnecte.
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
-    await expect(carte(page, /École les Palmiers/)).toBeVisible();
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
+    await seDeconnecter(page);
     await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
     await expect(page.getByText('directrice@exemple.test')).toHaveCount(0);
     await expect(page.getByRole('article')).toHaveCount(0);
 
     // La secrétaire, ensuite : son accès seulement.
     await accepter(page, JETONS_EXEMPLE.secretaire, 'secretaire@exemple.test');
+    await expect(accueilDe(page, '[Exemple] Lycée les Manguiers')).toBeVisible();
+    await ouvrirMesAcces(page);
     await expect(carte(page, /Lycée les Manguiers · Mpita/)).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(1);
     await expect(page.getByText(/Palmiers/)).toHaveCount(0);
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await seDeconnecter(page);
 
     // L'espace relais : toujours connecté, sa fiche en brouillon intacte.
     expect(await fichesDuTelephone(page)).toEqual(['brouillon-du-relais']);
@@ -398,20 +403,21 @@ test.describe('le téléphone partagé', () => {
     // Sans invitation, la connexion se montre par « J'ai déjà un accès » (étape 8, 02/12).
     await autre.getByRole('button', { name: 'Me connecter' }).click();
     await continuer(autre);
-    await expect(carte(autre, /École les Palmiers/)).toBeVisible();
+    await expect(accueilDe(autre, '[Exemple] École les Palmiers')).toBeVisible();
     // Se déconnecter dans un onglet ferme l'autre.
-    await autre.getByRole('button', { name: 'Se déconnecter' }).click();
+    await seDeconnecter(autre);
     await expect(page.getByText('L’espace école a été fermé dans un autre onglet.')).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
 
     // Une autre personne qui se connecte ailleurs sur l'appareil ferme l'onglet resté ouvert.
     await continuer(page);
-    await expect(carte(page, /École les Palmiers/)).toBeVisible();
+    await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
     await compteGoogle(autre, 'secretaire@exemple.test');
     await continuer(autre);
     await expect(vosAcces(autre)).toBeVisible();
     await expect(page.getByText(/Une autre personne s’est connectée/)).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
+    await expect(accueilDe(page, '[Exemple] École les Palmiers')).toHaveCount(0);
   });
 
   test('fermer puis rouvrir l’onglet demande une nouvelle connexion ; déconnecter hors ligne efface la session', async ({
@@ -419,11 +425,11 @@ test.describe('le téléphone partagé', () => {
     context,
   }) => {
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
-    await expect(carte(page, /École les Palmiers/)).toBeVisible();
+    await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
 
     // Déconnexion hors ligne : la session disparaît immédiatement, même après retour en ligne et F5.
     await context.setOffline(true);
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await seDeconnecter(page);
     await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
     await context.setOffline(false);
@@ -434,7 +440,7 @@ test.describe('le téléphone partagé', () => {
     // Reconnexion, puis fermeture de l'onglet et réouverture : session repartie à zéro.
     await page.getByRole('button', { name: 'Me connecter' }).click();
     await continuer(page);
-    await expect(carte(page, /École les Palmiers/)).toBeVisible();
+    await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
     await page.close();
 
     const reouvert = await context.newPage();
@@ -452,8 +458,7 @@ test.describe('le téléphone partagé', () => {
     context: BrowserContext;
   }) => {
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
-    const palmiers = carte(page, /École les Palmiers/);
-    await expect(palmiers).toBeVisible();
+    await allerA(page, 'Ma page');
     await expect(page.getByRole('region', { name: 'Horaires' })).toBeVisible();
 
     const soir = page.getByRole('checkbox', { name: 'Le soir' });
@@ -463,9 +468,13 @@ test.describe('le téléphone partagé', () => {
     await expect(
       page.getByText(/Pas de réseau : vos accès n’ont pas pu être vérifiés/),
     ).toBeVisible();
-    await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeDisabled();
     await expect(page.getByText('Pas de réseau : votre page n’a pas pu être lue.')).toBeVisible();
-    // Reprise manuelle lorsque la notification de retour du réseau ne parvient pas à l'écran.
+    // Rien ne part : les gestes de « Mes accès » sont bloqués aussi.
+    await ouvrirMesAcces(page);
+    const palmiers = carte(page, /École les Palmiers/);
+    await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeDisabled();
+    // Reprise manuelle, depuis Ma page, lorsque la notification de retour du réseau ne parvient pas à l'écran.
+    await allerA(page, 'Ma page');
     await page.evaluate(() =>
       window.addEventListener('online', (e) => e.stopImmediatePropagation(), {
         capture: true,
@@ -475,10 +484,15 @@ test.describe('le téléphone partagé', () => {
     await context.setOffline(false);
     await page.getByRole('button', { name: 'Réessayer', exact: true }).click();
     await revenirSurLEcran(page);
-    await expect(soir).toBeChecked();
     await expect(page.getByText(/Pas de réseau/)).toHaveCount(0);
-    await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeEnabled();
+    await expect(soir).toBeChecked();
+    // La saisie commencée est gardée pour ce site, et l'Accueil le dit.
+    await allerA(page, 'Accueil');
+    await page.getByRole('button', { name: 'Reprendre ma correction' }).click();
     await expect(page.getByRole('region', { name: 'Horaires' })).toBeVisible();
+    await expect(soir).toBeChecked();
+    await ouvrirMesAcces(page);
+    await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeEnabled();
 
     await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-fin', '1'));
     await revenirSurLEcran(page);
@@ -520,11 +534,17 @@ test.describe('Ma page : corriger les horaires', () => {
     page,
   }) => {
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
-    await expect(rubrique(page).getByText('Dans le catalogue : Le matin seulement.')).toBeVisible();
-    await expect(rubrique(page).getByText(/^Dits par l’école le /)).toBeVisible();
+    // Lot E : l'Accueil propose un seul geste, « Gérer ma page ».
+    await page.getByRole('button', { name: 'Gérer ma page' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeFocused();
     await expect(
-      rubrique(page).getByText('La page publique affiche la version de la dernière mise en ligne.'),
+      rubrique(page).getByText('Ce que lisent les familles : Le matin seulement.'),
     ).toBeVisible();
+    await expect(rubrique(page).getByText(/^Dits par l’école le /)).toBeVisible();
+    // La fiche que lisent les familles, sur l'origine de production, quelle que soit la correction en cours.
+    await expect(
+      rubrique(page).getByRole('link', { name: /Voir la fiche publique/ }),
+    ).toHaveAttribute('href', 'https://ntanova.com/ecoles/482913/');
 
     // Rien ne change : rien ne part, et l'écran le dit.
     await envoyer(page).click();
@@ -536,11 +556,18 @@ test.describe('Ma page : corriger les horaires', () => {
     await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '600'));
     await page.getByRole('checkbox', { name: 'L’après-midi' }).check();
     await envoyer(page).dblclick();
-    await expect(suivi(page).getByText('Envoyée à NTanova pour relecture.')).toBeVisible();
+    await expect(page.getByText(/^Envoyée à NTanova pour relecture\./)).toBeVisible();
     await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '50'));
     expect((await lireEtat(page)).propositions).toHaveLength(1);
+    // On reste sur Ma page : la fiche inchangée, pas de deuxième formulaire.
+    await expect(
+      rubrique(page).getByText('Ce que lisent les familles : Le matin seulement.'),
+    ).toBeVisible();
+    await expect(envoyer(page)).toHaveCount(0);
 
-    // Le suivi : chez NTanova, la fiche inchangée, pas de deuxième formulaire.
+    // « Suivre ma correction » mène au Suivi : chez NTanova.
+    await page.getByRole('button', { name: 'Suivre ma correction' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Suivi' })).toBeFocused();
     await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
     await expect(
       suivi(page).getByText('Le matin seulement → Le matin · L’après-midi'),
@@ -548,18 +575,21 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(
       suivi(page).getByRole('list', { name: 'Où en est votre correction' }).getByRole('listitem'),
     ).toHaveText([/Envoyée.*fait/, /Relue par NTanova.*en cours/, /Sur votre page.*à venir/]);
-    await expect(rubrique(page).getByText('Dans le catalogue : Le matin seulement.')).toBeVisible();
-    await expect(envoyer(page)).toHaveCount(0);
 
-    // Retirer, après confirmation : le formulaire revient, la correction passe dans l'historique.
+    // Retirer, après confirmation : la correction passe dans l'historique, le formulaire revient sur Ma page.
     await suivi(page).getByRole('button', { name: 'Retirer ma proposition' }).click();
     await suivi(page).getByRole('button', { name: 'Oui, retirer' }).click();
-    await expect(envoyer(page)).toBeVisible();
     await expect(
       page
         .getByRole('region', { name: 'Corrections précédentes' })
         .getByText(/^Retirée · envoyée le .* par vous$/),
     ).toBeVisible();
+    await page
+      .getByRole('region', { name: 'Vos corrections' })
+      .getByRole('button', { name: 'Gérer ma page' })
+      .click();
+    await expect(envoyer(page)).toBeVisible();
+    await sansDebordement(page);
     expect(await violations(page)).toEqual([]);
   });
 
@@ -567,6 +597,7 @@ test.describe('Ma page : corriger les horaires', () => {
     page,
   }) => {
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
+    await allerA(page, 'Ma page');
     await expect(rubrique(page)).toBeVisible();
 
     await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-perte', '1'));
@@ -581,9 +612,11 @@ test.describe('Ma page : corriger les horaires', () => {
     ).toBeVisible();
     expect((await lireEtat(page)).propositions).toHaveLength(1);
 
-    // NTanova retire la proposition (comme une relecture) et change les horaires de la fiche pendant que l'écran est ouvert.
+    // La personne retire sa proposition (au Suivi), puis NTanova change les horaires pendant que l'écran est ouvert.
+    await allerA(page, 'Suivi');
     await suivi(page).getByRole('button', { name: 'Retirer ma proposition' }).click();
     await suivi(page).getByRole('button', { name: 'Oui, retirer' }).click();
+    await allerA(page, 'Ma page');
     await expect(envoyer(page)).toBeVisible();
     await modifierEtat(
       page,
@@ -594,7 +627,9 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(
       page.getByText('La page a changé depuis votre lecture. Relisez-la avant d’envoyer.'),
     ).toBeVisible();
-    await expect(rubrique(page).getByText('Dans le catalogue : Toute la journée.')).toBeVisible();
+    await expect(
+      rubrique(page).getByText('Ce que lisent les familles : Toute la journée.'),
+    ).toBeVisible();
     // Le choix de la personne reste, pour comparer avec la fiche relue ; renvoyer part sur la nouvelle version.
     await expect(page.getByRole('checkbox', { name: 'L’après-midi' })).toBeChecked();
     expect((await lireEtat(page)).propositions).toHaveLength(1);
@@ -615,10 +650,13 @@ test.describe('Ma page : corriger les horaires', () => {
     page,
   }) => {
     await accepter(page, JETONS_EXEMPLE.manguiers, 'directrice@exemple.test');
-    const site = page.getByLabel('Le site');
+    await allerA(page, 'Ma page');
+    const site = page.getByLabel('Site affiché');
     await expect(site.getByRole('option')).toHaveText([/Centre-ville/, /Mpita/]);
-    await site.selectOption({ label: '[Exemple] Lycée les Manguiers · Mpita' });
-    await expect(rubrique(page).getByText('Dans le catalogue : aucun horaire.')).toBeVisible();
+    await site.selectOption({ label: 'Mpita' });
+    await expect(
+      rubrique(page).getByText('Ce que lisent les familles : aucun horaire.'),
+    ).toBeVisible();
 
     // NTanova retire l'accès pendant que la personne remplit : l'envoi est refusé, les accès se relisent.
     await page.getByRole('checkbox', { name: 'Le matin' }).check();
@@ -638,8 +676,10 @@ test.describe('Ma page : corriger les horaires', () => {
   }) => {
     test.setTimeout(90_000);
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
+    await allerA(page, 'Ma page');
     await page.getByRole('checkbox', { name: 'Le soir' }).check();
     await envoyer(page).click();
+    await allerA(page, 'Suivi');
     await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
 
     // L'administration, dans un autre onglet : la file « À relire ».
@@ -663,6 +703,12 @@ test.describe('Ma page : corriger les horaires', () => {
     await revenirSurLEcran(page);
     await expect(suivi(page).getByText('À vous de répondre')).toBeVisible();
     await expect(suivi(page)).toHaveAttribute('data-qui-agit', 'ecole');
+    // Lot E : la destination « Suivi » le signale, aux deux largeurs.
+    await expect(
+      page
+        .getByRole('navigation', { name: 'Mon école' })
+        .getByRole('link', { name: /^Suivi.*1 question de NTanova/ }),
+    ).toBeVisible();
     const echanges = suivi(page).getByRole('list', { name: 'Échanges avec NTanova' });
     await expect(echanges.getByText('« Le soir, est-ce pour les adultes ? »')).toBeVisible();
     await page.getByRole('button', { name: 'Répondre à NTanova' }).click();
@@ -699,7 +745,11 @@ test.describe('Ma page : corriger les horaires', () => {
       /Mise en ligne à confirmer par NTanova.*en cours/,
     ]);
     await expect(pagePublique).toHaveCount(0);
-    await expect(rubrique(page).getByText('Dans le catalogue : Le matin · Le soir.')).toBeVisible();
+    await allerA(page, 'Ma page');
+    await expect(
+      rubrique(page).getByText('Ce que lisent les familles : Le matin · Le soir.'),
+    ).toBeVisible();
+    await allerA(page, 'Suivi');
 
     // La construction a échoué : la page servie ne porte pas la version acceptée, rien ne passe « en ligne ».
     await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
@@ -761,11 +811,13 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(suivi(page).getByText('Vos horaires sont sur la page.')).toBeVisible();
     await expect(suivi(page)).toHaveAttribute('data-qui-agit', 'personne');
     await expect(pagePublique).toHaveAttribute('href', 'https://ntanova.com/ecoles/482913/');
+    await allerA(page, 'Ma page');
     await expect(envoyer(page)).toBeVisible();
     // Personne n'avait commencé de saisie : les cases reprennent les horaires acceptés, pas ceux d'avant l'envoi.
     await expect(page.getByRole('checkbox', { name: 'Le matin' })).toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Le soir' })).toBeChecked();
     expect(await violations(page)).toEqual([]);
+    await allerA(page, 'Suivi');
 
     // Une fiche retirée de la publication après le constat : la date du constat, l'état d'aujourd'hui, aucun lien.
     await modifierEtat(page, `e.sites[0].publie = false;`);
@@ -781,9 +833,10 @@ test.describe('Ma page : corriger les horaires', () => {
 
     // Une correction acceptée, puis une saisie de NTanova servie à sa place : « Remplacée », sans lien.
     await revenirSurLEcran(page);
+    await allerA(page, 'Ma page');
     await page.getByRole('checkbox', { name: 'L’après-midi' }).check();
     await envoyer(page).click();
-    await expect(suivi(page).getByText('Envoyée à NTanova pour relecture.')).toBeVisible();
+    await expect(page.getByText(/^Envoyée à NTanova pour relecture\./)).toBeVisible();
     await admin.getByRole('tab', { name: 'À relire' }).click();
     await carteAdmin.getByRole('button', { name: 'Accepter' }).click();
     await expect(admin.getByText(/Acceptée · en attente de mise en ligne\.$/)).toBeVisible();
@@ -804,6 +857,7 @@ test.describe('Ma page : corriger les horaires', () => {
     await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
     await expect(admin.getByText(/^Une version plus récente est servie à sa place/)).toBeVisible();
     await revenirSurLEcran(page);
+    await allerA(page, 'Suivi');
     await expect(suivi(page).getByText('Remplacée', { exact: true })).toBeVisible();
     await expect(
       suivi(page).getByText(
@@ -818,10 +872,13 @@ test.describe('Ma page : corriger les horaires', () => {
     ).toBeVisible();
 
     // Une saisie en cours quand la fiche change : elle reste, et l'écran dit que la fiche a changé.
+    await allerA(page, 'Ma page');
     await page.getByRole('checkbox', { name: 'Le matin' }).uncheck();
     await modifierEtat(page, `for (const p of Object.values(e.pages)) p.horaires = ['journee'];`);
     await revenirSurLEcran(page);
-    await expect(rubrique(page).getByText('Dans le catalogue : Toute la journée.')).toBeVisible();
+    await expect(
+      rubrique(page).getByText('Ce que lisent les familles : Toute la journée.'),
+    ).toBeVisible();
     await expect(
       page.getByText(
         /^La fiche a changé pendant votre saisie : dans le catalogue, Toute la journée\./,
@@ -839,6 +896,7 @@ test.describe('Ma page : corriger les horaires', () => {
     test.setTimeout(90_000);
     const bandeauEnvoi = page.getByText('Envoyée à NTanova pour relecture.');
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
+    await allerA(page, 'Ma page');
     await page.getByRole('checkbox', { name: 'Le soir' }).check();
     await envoyer(page).click();
     await expect(bandeauEnvoi).toBeVisible();
@@ -854,10 +912,15 @@ test.describe('Ma page : corriger les horaires', () => {
     await carteAdmin.getByRole('button', { name: 'Envoyer la question' }).click();
     await expect(admin.getByText(/À reprendre · NTanova a une question\.$/)).toBeVisible();
 
-    // Le même onglet revient : la question remplace le bandeau d'envoi, qui ne revient pas après la réponse.
+    // Le même onglet revient : la question remplace le bandeau d'envoi, qui ne revient pas après la réponse. Ma page
+    // mène à la réponse.
     await revenirSurLEcran(page);
-    await expect(suivi(page).getByText('À vous de répondre')).toBeVisible();
     await expect(bandeauEnvoi).toHaveCount(0);
+    await page
+      .getByRole('region', { name: 'Correction en cours' })
+      .getByRole('button', { name: 'Répondre à NTanova' })
+      .click();
+    await expect(suivi(page).getByText('À vous de répondre')).toBeVisible();
     await page.getByLabel('Votre réponse à NTanova').fill('Oui, des cours du soir pour adultes.');
     await page.getByRole('button', { name: 'Répondre à NTanova' }).click();
     await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
@@ -887,12 +950,14 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(refus.getByRole('link', { name: 'Voir la page publique' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Corrections précédentes' })).toHaveCount(0);
     await expect(bandeauEnvoi).toHaveCount(0);
+    await allerA(page, 'Ma page');
     await expect(envoyer(page)).toBeVisible();
 
     // Une nouvelle connexion relit la même phrase.
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await seDeconnecter(page);
     await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
     await continuer(page);
+    await allerA(page, 'Suivi');
     await expect(refus).toContainText('« Les cours du soir ne figurent pas sur votre agrément. »');
     await expect(bandeauEnvoi).toHaveCount(0);
     expect(await violations(page)).toEqual([]);
@@ -958,11 +1023,11 @@ test.describe('refuser une invitation, quitter une école (lot B)', () => {
     ).toBe(1);
 
     // Le lien de l'invitation refusée n'ouvre plus rien.
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await seDeconnecter(page);
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test', { confirmer: false });
     await expect(page.getByText(/elle a expiré, été annulée ou refusée/)).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await seDeconnecter(page);
 
     // Le lien de secours montre « Refuser » à côté d'« Accepter ».
     await accepter(page, JETONS_EXEMPLE.secretaire, 'secretaire@exemple.test', {
@@ -1016,7 +1081,7 @@ test.describe('refuser une invitation, quitter une école (lot B)', () => {
     });
 
     await page.goto('/mon-ecole/');
-    await page.getByRole('button', { name: 'Mes accès' }).click();
+    await ouvrirMesAcces(page);
     await expect(page.getByRole('article')).toHaveCount(3);
     await page
       .getByRole('button', { name: 'Quitter cette école : [Exemple] Lycée les Manguiers' })
@@ -1153,7 +1218,7 @@ test.describe('refuser une invitation, quitter une école (lot B)', () => {
       .getByRole('button', { name: 'Oui, refuser' })
       .click();
     await expect(page.getByText(/refusée\. NTanova en est informée/)).toBeVisible();
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await seDeconnecter(page);
 
     await compteGoogle(page, 'responsable@exemple.test');
     await continuer(page);
@@ -1199,5 +1264,78 @@ test.describe('refuser une invitation, quitter une école (lot B)', () => {
     await expect(tiroir.getByText('École à reprendre.', { exact: true })).toHaveCount(0);
     expect(await violations(page)).toEqual([]);
     expect(await violations(admin)).toEqual([]);
+  });
+});
+
+// Lot E (03/12) : le cadre de Mon école (barre du bas au téléphone, volet à l'ordinateur) et ses trois destinations, sur
+// le scénario fictif « Bicala School » (deux sites, Plateau et Moungali).
+test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
+  test('deux sites : une saisie gardée par site, la dernière action au-dessus de la barre, puis 1 280 px', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/?scenario=bicala');
+    await continuer(page);
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await espaces.getByRole('button', { name: 'Accepter', exact: true }).click();
+    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await expect(page).toHaveURL('/mon-ecole/');
+
+    // L'Accueil : le site, un seul geste principal, la barre du bas sur l'Accueil.
+    await expect(accueilDe(page, '[Exemple] Bicala School')).toBeVisible();
+    const barre = page.getByRole('navigation', { name: 'Mon école' });
+    await expect(barre.getByRole('link')).toHaveText(['Accueil', 'Ma page', 'Suivi']);
+    await expect(barre.getByRole('link', { name: 'Accueil' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(
+      page.getByRole('main').getByRole('button', { name: /ma page|correction|NTanova/ }),
+    ).toHaveCount(1);
+    await expect(page.getByLabel('Site affiché')).toHaveValue(/b1$/);
+
+    // Une saisie sur Plateau ; changer de site la garde, et la liste le dit.
+    await allerA(page, 'Ma page');
+    const soir = page.getByRole('checkbox', { name: 'Le soir' });
+    await soir.check();
+    const site = page.getByLabel('Site affiché');
+    await site.selectOption({ label: 'Moungali' });
+    await expect(
+      page
+        .getByRole('region', { name: 'Horaires' })
+        .getByText('Ce que lisent les familles : Toute la journée.'),
+    ).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Toute la journée' })).toBeChecked();
+    await expect(soir).not.toBeChecked();
+    await expect(site.getByRole('option', { name: 'Plateau (correction commencée)' })).toHaveCount(
+      1,
+    );
+    await site.selectOption({ label: 'Plateau (correction commencée)' });
+    await expect(soir).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Le matin' })).toBeChecked();
+
+    // La dernière action de la page se lit au-dessus de la barre du bas, sans rien masquer.
+    const envoyer = page.getByRole('button', { name: 'Envoyer à NTanova' });
+    await envoyer.scrollIntoViewIfNeeded();
+    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight }));
+    const bas = (await envoyer.boundingBox())!;
+    const haut = (await barre.boundingBox())!;
+    expect(bas.y + bas.height).toBeLessThanOrEqual(haut.y);
+    await sansDebordement(page);
+
+    // L'Accueil propose de reprendre la correction commencée.
+    await allerA(page, 'Accueil');
+    await expect(page.getByRole('button', { name: 'Reprendre ma correction' })).toBeVisible();
+
+    // 1 280 px : le volet gauche remplace la barre du bas ; Mes accès y est, sous « Compte et accès ».
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(barre.getByRole('link')).toHaveText(['Accueil', 'Ma page', 'Suivi']);
+    expect((await barre.boundingBox())!.x).toBeLessThan(260);
+    await expect(page.getByRole('button', { name: 'Compte et accès' })).toBeHidden();
+    await ouvrirMesAcces(page);
+    await expect(page.getByRole('article', { name: /Bicala School/ })).toBeVisible();
+    await sansDebordement(page);
+    await allerA(page, 'Ma page');
+    await expect(soir).toBeChecked();
+    expect(await violations(page)).toEqual([]);
   });
 });

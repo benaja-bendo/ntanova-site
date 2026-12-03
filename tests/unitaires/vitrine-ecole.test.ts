@@ -8,6 +8,8 @@ import {
   etapesDuSuivi,
   horairesDansLOrdre,
   choixApresRelecture,
+  gestePrincipal,
+  lienFichePublique,
   lienPagePublique,
   memeEnvoi,
   peutRetirer,
@@ -141,6 +143,35 @@ describe('le suivi', () => {
       lienPagePublique({ statut: 'en_ligne' }, { ...page, numeroPublic: '../x' }, prod),
     ).toBeNull();
     expect(lienPagePublique({ statut: 'en_ligne' }, page, 'javascript:alert(1)')).toBeNull();
+  });
+
+  it('lot E : « Voir la fiche publique » de Ma page mène à la fiche de production publiée, quelle que soit la correction', () => {
+    const page = { publie: true, numeroPublic: '731406' };
+    expect(lienFichePublique(page, 'https://ntanova.com')).toBe(
+      'https://ntanova.com/ecoles/731406/',
+    );
+    expect(lienFichePublique({ ...page, publie: false }, 'https://ntanova.com')).toBeNull();
+    expect(lienFichePublique({ ...page, numeroPublic: null }, 'https://ntanova.com')).toBeNull();
+    expect(
+      lienFichePublique({ ...page, numeroPublic: '7/../x' }, 'https://ntanova.com'),
+    ).toBeNull();
+    expect(lienFichePublique(page, 'javascript:alert(1)')).toBeNull();
+  });
+
+  it('lot E : l’Accueil propose un seul geste, celui qui attend l’école', () => {
+    expect(gestePrincipal([])).toBe('gerer');
+    expect(gestePrincipal([{ statut: 'precision_demandee' }])).toBe('repondre');
+    expect(gestePrincipal([{ statut: 'envoyee' }])).toBe('suivre');
+    expect(gestePrincipal([{ statut: 'acceptee' }])).toBe('suivre');
+    // Renvoyée à revérifier après un rattachement : NTanova reprend la main, l'école suit.
+    expect(gestePrincipal([{ statut: 'a_reverifier' }])).toBe('suivre');
+    // Tranchée ou retirée : plus rien n'attend, l'école gère sa page.
+    for (const statut of ['en_ligne', 'remplacee', 'refusee', 'retiree'] as const)
+      expect(gestePrincipal([{ statut }])).toBe('gerer');
+    // La plus récente en cours l'emporte sur une ancienne tranchée.
+    expect(gestePrincipal([{ statut: 'precision_demandee' }, { statut: 'en_ligne' }])).toBe(
+      'repondre',
+    );
   });
 
   it('une fiche retirée après le constat : les horaires ont été publiés, la fiche ne l’est plus', () => {

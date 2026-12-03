@@ -4,6 +4,7 @@
 // restent là sans script, formulaire fermé ou envois refusés (fondateur, 02/12). Aucun jeton, courriel ni nom dans une adresse.
 import { expect, test, type Page } from '@playwright/test';
 import { JETONS_EXEMPLE } from '../../src/infra/faux/espace-ecole';
+import { accueilDe, ouvrirMesAcces, seDeconnecter } from './aides';
 
 const NUMERO = process.env.PUBLIC_WHATSAPP ?? '242000000000';
 const AIDE = '/contact/?sujet=ecole&depuis=direct';
@@ -87,9 +88,9 @@ test('une personne déjà mandatée se reconnecte par « J’ai déjà un accès
   await confirmer(page);
   await expect(page.getByText('Invitation acceptée')).toBeVisible();
 
-  // Dans le même onglet, actualiser (F5) garde le compte connecté et ses accès.
+  // Dans le même onglet, actualiser (F5) garde le compte connecté et son école (lot E : l'Accueil du site).
   await page.reload();
-  await expect(page.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
+  await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
   await expect(page.getByText('Invitation acceptée')).toHaveCount(0);
 
   // Plus tard, dans un nouvel onglet sur le même téléphone : la session ne se partage pas entre onglets.
@@ -101,11 +102,12 @@ test('une personne déjà mandatée se reconnecte par « J’ai déjà un accès
     nouvelOnglet.getByRole('button', { name: 'Continuer avec mon compte Google' }),
   ).toBeFocused();
   await continuer(nouvelOnglet);
-  await expect(nouvelOnglet.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
+  await expect(accueilDe(nouvelOnglet, '[Exemple] École les Palmiers')).toBeVisible();
   await expect(nouvelOnglet.getByText('Invitation acceptée')).toHaveCount(0);
   await nouvelOnglet.close();
 
-  // L'aide, connecté : Contact dans un nouvel onglet, pour ne pas fermer la session de celui-ci.
+  // L'aide, connecté (dans « Mes accès ») : Contact dans un nouvel onglet, pour ne pas fermer la session de celui-ci.
+  await ouvrirMesAcces(page);
   const ecrire = page.getByRole('link', { name: /Écrire à NTanova/ });
   await expect(ecrire).toHaveAttribute('href', AIDE);
   const [onglet] = await Promise.all([page.context().waitForEvent('page'), ecrire.click()]);
@@ -116,7 +118,7 @@ test('une personne déjà mandatée se reconnecte par « J’ai déjà un accès
   await expect(page.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
 
   // Se déconnecter : la connexion revient d'emblée, sans rien de l'école.
-  await page.getByRole('button', { name: 'Se déconnecter' }).click();
+  await seDeconnecter(page);
   await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Continuer avec mon compte Google' }),
@@ -279,6 +281,10 @@ test.describe('un seul lien d’aide par état', () => {
     await page.goto(`/mon-ecole/#invitation=${JETONS_EXEMPLE.palmiers}`);
     await continuer(page);
     await confirmer(page);
+    // Lot E : l'aide est dans « Mes accès », seule ; l'Accueil n'en porte pas.
+    await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
+    await expect(aides(page)).toHaveCount(0);
+    await ouvrirMesAcces(page);
     await expect(page.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
     await expect(aides(page)).toHaveCount(1);
     await expect(aides(page)).toHaveText(/Écrire à NTanova/);

@@ -8,7 +8,8 @@
  * restaure ses onglets restaure aussi leur `sessionStorage` ; seul « Se déconnecter » garantit l'effacement.
  */
 
-export type RubriqueEcole = 'tout' | 'horaires' | 'acces';
+/** Les destinations de « Mon école » (lot E) : Accueil · Ma page · Suivi, et « Mes accès » depuis l'en-tête. */
+export type RubriqueEcole = 'accueil' | 'page' | 'suivi' | 'acces';
 
 export interface EtatOngletEcole {
   compteId: string;
@@ -23,7 +24,16 @@ export const CANAL_SESSION_ECOLE = 'ntanova-ecole';
 export type MessageCanalEcole = { type: 'fin' } | { type: 'connexion'; compte: string };
 
 const JETON = /^[0-9a-f]{64}$/;
-const RUBRIQUES: readonly RubriqueEcole[] = ['tout', 'horaires', 'acces'];
+export const RUBRIQUES_ECOLE: readonly RubriqueEcole[] = ['accueil', 'page', 'suivi', 'acces'];
+/** Un onglet ouvert avant le lot E garde sa place : « Vue complète » devient l'Accueil, « Horaires » Ma page. */
+const ANCIENNES: Record<string, RubriqueEcole> = { tout: 'accueil', horaires: 'page' };
+
+/** Une rubrique lue (onglet, adresse), ou `null`. */
+export function rubriqueLue(brut: unknown): RubriqueEcole | null {
+  if (typeof brut !== 'string') return null;
+  if (RUBRIQUES_ECOLE.includes(brut as RubriqueEcole)) return brut as RubriqueEcole;
+  return ANCIENNES[brut] ?? null;
+}
 
 function stockage(): Storage | null {
   try {
@@ -39,16 +49,13 @@ export function lireEtatOnglet(compteId: string): {
 } {
   try {
     const brut = stockage()?.getItem(CLE_ETAT_ONGLET);
-    if (!brut) return { siteId: null, rubrique: 'tout' };
+    if (!brut) return { siteId: null, rubrique: 'accueil' };
     const lu = JSON.parse(brut) as Partial<EtatOngletEcole> | null;
-    if (!lu || lu.compteId !== compteId) return { siteId: null, rubrique: 'tout' };
+    if (!lu || lu.compteId !== compteId) return { siteId: null, rubrique: 'accueil' };
     const siteId = typeof lu.siteId === 'string' && lu.siteId ? lu.siteId : null;
-    const rubrique = RUBRIQUES.includes(lu.rubrique as RubriqueEcole)
-      ? (lu.rubrique as RubriqueEcole)
-      : 'tout';
-    return { siteId, rubrique };
+    return { siteId, rubrique: rubriqueLue(lu.rubrique) ?? 'accueil' };
   } catch {
-    return { siteId: null, rubrique: 'tout' };
+    return { siteId: null, rubrique: 'accueil' };
   }
 }
 

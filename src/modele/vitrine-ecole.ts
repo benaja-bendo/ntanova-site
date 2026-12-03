@@ -327,10 +327,38 @@ export function lienPagePublique(
   page: Pick<PageHoraires, 'publie' | 'numeroPublic'>,
   origine: string,
 ): string | null {
-  if (p.statut !== 'en_ligne' || !page.publie || !page.numeroPublic) return null;
+  return p.statut === 'en_ligne' ? lienFichePublique(page, origine) : null;
+}
+
+/**
+ * La fiche publique du site, si elle existe (lot E, « Ma page ») : publiée dans le catalogue, avec son numéro, sur l'origine
+ * de production. Elle montre la version de la dernière mise en ligne, pas la correction en relecture.
+ */
+export function lienFichePublique(
+  page: Pick<PageHoraires, 'publie' | 'numeroPublic'>,
+  origine: string,
+): string | null {
+  if (!page.publie || !page.numeroPublic) return null;
   if (!/^[0-9]+$/.test(page.numeroPublic) || !/^https?:\/\/[a-z0-9.:-]+$/.test(origine))
     return null;
   return `${origine}/ecoles/${page.numeroPublic}/`;
+}
+
+/** Le seul geste principal de l'Accueil de « Mon école » (lot E). */
+export type GestePrincipal = 'gerer' | 'repondre' | 'suivre';
+
+/**
+ * L'Accueil propose un geste à la fois : « Répondre à NTanova » si une précision attend l'école, « Suivre ma correction »
+ * tant qu'une correction est chez NTanova (envoyée, acceptée sans constat), sinon « Gérer ma page ».
+ */
+export function gestePrincipal(
+  propositions: readonly Pick<PropositionHoraires, 'statut'>[],
+): GestePrincipal {
+  const p = propositionSuivie(propositions);
+  if (p?.statut === 'precision_demandee') return 'repondre';
+  // Envoyée, à revérifier ou acceptée en attente de mise en ligne : NTanova a la main, l'école suit.
+  if (p && EN_COURS.includes(p.statut)) return 'suivre';
+  return 'gerer';
 }
 
 /**
