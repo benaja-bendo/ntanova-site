@@ -215,6 +215,10 @@ const ligne = (f: FicheUtilisateur): LigneUtilisateur => ({
       .filter((m) => m.statut === 'actif' || m.statut === 'suspendu')
       .map((m) => m.etablissementId),
   ).size,
+  // Comme la base : un établissement dont tous les accès ouverts sont suspendus.
+  ecolesSuspendues: [
+    ...new Set(f.mandats.filter((m) => m.statut === 'suspendu').map((m) => m.etablissementId)),
+  ].filter((e) => !f.mandats.some((m) => m.etablissementId === e && m.statut === 'actif')).length,
 });
 
 const dans: Record<FiltreUtilisateurs, (l: LigneUtilisateur) => boolean> = {

@@ -19,7 +19,6 @@ import { v2 } from '@/ui/v2/classes';
 import { Bouton } from '@/ui/v2/admin';
 import { Bandeau } from '@/ui/v2/formulaire';
 import {
-  ErreurDecision,
   ErreurIntrouvable,
   ErreurSecondFacteur,
   type PortAdministration,
@@ -28,7 +27,9 @@ import {
   FILTRES_UTILISATEURS,
   TAILLE_PAGE_UTILISATEURS,
   libelleFiltre,
+  messageDuGeste,
   nomAffiche,
+  pageApresReponse,
   origineDuRelais,
   pastillesAcces,
   type FicheUtilisateur,
@@ -114,7 +115,13 @@ export function Utilisateurs({
   verifierSecondFacteur: () => void;
 }) {
   return compteId ? (
-    <FichePersonne admin={admin} compteId={compteId} verifier={verifierSecondFacteur} />
+    // Une fiche par compte : passer d'une fiche à une autre repart de zéro (bandeau, geste ouvert, état).
+    <FichePersonne
+      key={compteId}
+      admin={admin}
+      compteId={compteId}
+      verifier={verifierSecondFacteur}
+    />
   ) : (
     <ListePersonnes admin={admin} verifier={verifierSecondFacteur} />
   );
@@ -151,6 +158,12 @@ function ListePersonnes({ admin, verifier }: { admin: PortAdministration; verifi
       .utilisateurs({ texte, filtre, page })
       .then((r) => {
         if (!actuelle) return;
+        // De retour d'une fiche, le total a pu baisser : la page gardée est vide, on revient à la dernière qui a des lignes.
+        const juste = pageApresReponse(page, r.total, r.lignes.length);
+        if (juste !== page) {
+          setPage(juste);
+          return;
+        }
         setResultat(r);
         setReponse({ cle, page: r, erreur: null });
       })
@@ -303,7 +316,7 @@ function ListePersonnes({ admin, verifier }: { admin: PortAdministration; verifi
             </ul>
           )}
 
-          {total > TAILLE_PAGE_UTILISATEURS && (
+          {(total > TAILLE_PAGE_UTILISATEURS || page > 0) && (
             <nav aria-label="Pages" className={v2.actions}>
               <Bouton
                 variante="secondaire"
@@ -328,6 +341,13 @@ function ListePersonnes({ admin, verifier }: { admin: PortAdministration; verifi
 }
 
 const quand = (iso: string | null) => (iso ? dateLongue(iso) : null);
+
+const etatDeLErreur = (e: unknown): 'second_facteur' | 'introuvable' | 'erreur' =>
+  e instanceof ErreurSecondFacteur
+    ? 'second_facteur'
+    : e instanceof ErreurIntrouvable
+      ? 'introuvable'
+      : 'erreur';
 
 function Ligne({ terme, children }: { terme: string; children: React.ReactNode }) {
   return (
@@ -355,42 +375,54 @@ function FichePersonne({
   const [erreurGeste, setErreurGeste] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const [geste, setGeste] = useState<Geste | null>(null);
+  // Un nouvel essai de la première lecture, après une erreur.
+  const [essai, setEssai] = useState(0);
+  // La relecture qui suit un geste réussi a échoué sur le réseau : la fiche reste, datée d'avant le geste.
+  const [nonRelue, setNonRelue] = useState(false);
 
-  const lire = useCallback(
-    () =>
-      admin
-        .utilisateur(compteId)
-        .then((f) => {
-          setFiche(f);
-          setEtat('pret');
-        })
-        .catch((e: unknown) =>
-          setEtat(
-            e instanceof ErreurSecondFacteur
-              ? 'second_facteur'
-              : e instanceof ErreurIntrouvable
-                ? 'introuvable'
-                : 'erreur',
-          ),
-        ),
-    [admin, compteId],
-  );
   useEffect(() => {
-    void lire();
-  }, [lire]);
+    let actuelle = true;
+    admin
+      .utilisateur(compteId)
+      .then((f) => {
+        if (!actuelle) return;
+        setFiche(f);
+        setEtat('pret');
+      })
+      .catch((e: unknown) => {
+        if (actuelle) setEtat(etatDeLErreur(e));
+      });
+    return () => {
+      actuelle = false;
+    };
+  }, [admin, compteId, essai]);
+
+  // Après un geste : relire. Un refus (second facteur, compte disparu) remplace la fiche ; une panne la laisse et le dit.
+  const relire = useCallback(async () => {
+    try {
+      const f = await admin.utilisateur(compteId);
+      setFiche(f);
+      setNonRelue(false);
+    } catch (e) {
+      const suite = etatDeLErreur(e);
+      if (suite === 'erreur') setNonRelue(true);
+      else setEtat(suite);
+    }
+  }, [admin, compteId]);
 
   const relais = async (action: () => Promise<void>, texte: string) => {
     setEnCours(true);
     setErreurGeste(null);
     try {
       await action();
-      setAnnonce(texte);
-      await lire();
     } catch (e) {
-      setErreurGeste(e instanceof ErreurDecision ? e.message : 'La base ne répond pas.');
-    } finally {
+      setErreurGeste(messageDuGeste(e));
       setEnCours(false);
+      return;
     }
+    setAnnonce(texte);
+    await relire();
+    setEnCours(false);
   };
 
   const titre = fiche
@@ -428,7 +460,14 @@ function FichePersonne({
           <Bandeau ton="erreur" icone="alerte">
             <p>
               La fiche ne s’est pas chargée. Vérifie le réseau, puis{' '}
-              <button type="button" className={cn(v2.lien, 'min-h-0')} onClick={() => void lire()}>
+              <button
+                type="button"
+                className={cn(v2.lien, 'min-h-0')}
+                onClick={() => {
+                  setEtat('lecture');
+                  setEssai((n) => n + 1);
+                }}
+              >
                 réessaie
               </button>
               .
@@ -454,6 +493,9 @@ function FichePersonne({
     accordeLe: m.accordeLe,
   });
   const ecoles = new Set(ouverts.map((m) => m.etablissementId)).size;
+  const ecolesSuspendues = [...new Set(ouverts.map((m) => m.etablissementId))].filter((e) =>
+    ouverts.every((m) => m.etablissementId !== e || m.statut === 'suspendu'),
+  ).length;
 
   return (
     <div className={v2.pile}>
@@ -462,6 +504,18 @@ function FichePersonne({
         <p className={v2.bandeSucces} role="status">
           {annonce}
         </p>
+      )}
+      {nonRelue && (
+        <Bandeau ton="attente" icone="alerte">
+          <p>
+            La fiche n’a pas pu être relue : le geste est fait, mais ce qui s’affiche date d’avant
+            lui. Vérifie le réseau, puis{' '}
+            <button type="button" className={cn(v2.lien, 'min-h-0')} onClick={() => void relire()}>
+              relis la fiche
+            </button>
+            .
+          </p>
+        </Bandeau>
       )}
 
       <section aria-label="Compte" className={v2.carte}>
@@ -472,6 +526,7 @@ function FichePersonne({
             relais: r?.statut ?? null,
             origine: r ? origineDuRelais(r) : null,
             ecoles,
+            ecolesSuspendues,
           })}
         />
         <dl className={v2.champs}>
@@ -510,8 +565,10 @@ function FichePersonne({
               <Ligne terme="Origine">
                 {r.candidatureLe ? (
                   `Candidature envoyée le ${quand(r.candidatureLe)}`
-                ) : (
+                ) : r.statut === 'en_attente' ? (
                   <span className={v2.pastilleAttention}>Origine à vérifier</span>
+                ) : (
+                  'Inscrit avant la candidature exigée'
                 )}
               </Ligne>
               <Ligne terme="Inscrit relais le">{quand(r.inscritLe)}</Ligne>
@@ -519,7 +576,7 @@ function FichePersonne({
               <Ligne terme="Lot">{r.lot ?? (r.lotId ? 'Un lot' : 'Sans lot')}</Ligne>
               <Ligne terme="Fiches envoyées">{r.fiches}</Ligne>
             </dl>
-            {!r.candidatureLe && (
+            {!r.candidatureLe && r.statut === 'en_attente' && (
               <p className="m-0 text-sm text-muted-foreground">
                 Inscrit à sa première connexion avant que la candidature soit exigée : cette date ne
                 dit pas que la personne a demandé à être relais. Vérifie avec elle.
@@ -656,6 +713,7 @@ function FichePersonne({
         )}
         {geste && geste.quoi !== 'reprise' && geste.quoi !== 'annuler' && (
           <GesteAvecMotif
+            key={`${geste.quoi}-${geste.mandat.id}`}
             geste={geste}
             annuler={() => setGeste(null)}
             valider={async (motif) => {
@@ -668,7 +726,7 @@ function FichePersonne({
                     : 'L’accès est retiré.',
               );
               setGeste(null);
-              await lire();
+              await relire();
             }}
           />
         )}
@@ -712,7 +770,7 @@ function FichePersonne({
               {anciens.map((m) => (
                 <li key={m.id}>
                   {m.etablissement} · {libelleRoleEcole[m.role]} ·{' '}
-                  {m.site ?? 'Tout l’établissement'} · retiré le {quand(m.retireLe ?? m.changeLe)}
+                  {m.site ?? 'Tout l’établissement'} · clos le {quand(m.retireLe ?? m.changeLe)}
                 </li>
               ))}
             </ul>

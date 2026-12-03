@@ -9,6 +9,7 @@
  */
 import type { Valeur } from './listes';
 import type { RoleEcole, StatutMandat } from './espace-ecole';
+import { ErreurAcces, ErreurDecision, ErreurSecondFacteur } from './ports';
 
 /** Les filtres de la liste. Une personne peut être dans plusieurs : relais actif ET avec école, par exemple. */
 export const FILTRES_UTILISATEURS = [
@@ -50,6 +51,8 @@ export interface LigneUtilisateur {
   prenomRelais: string | null;
   /** Les établissements où la personne a un accès ouvert (actif ou suspendu). */
   ecoles: number;
+  /** Parmi eux, ceux où tous ses accès sont suspendus : aucune école active là. */
+  ecolesSuspendues: number;
 }
 
 export interface PageUtilisateurs {
@@ -160,7 +163,7 @@ const libelleStatutRelais: Record<Valeur<'statut_relais'>, string> = {
 
 /** Ce qu'une ligne dit des accès d'une personne, dans l'ordre : administration, relais, écoles ; « Sans accès » sinon. */
 export function pastillesAcces(
-  u: Pick<LigneUtilisateur, 'admin' | 'relais' | 'origine' | 'ecoles'>,
+  u: Pick<LigneUtilisateur, 'admin' | 'relais' | 'origine' | 'ecoles' | 'ecolesSuspendues'>,
 ): PastilleAcces[] {
   const p: PastilleAcces[] = [];
   if (u.admin) p.push({ texte: 'Administration', ton: 'neutre' });
@@ -172,8 +175,36 @@ export function pastillesAcces(
     if (u.relais === 'en_attente' && u.origine === 'a_verifier')
       p.push({ texte: 'Origine à vérifier', ton: 'attention' });
   }
-  if (u.ecoles > 0)
-    p.push({ texte: u.ecoles === 1 ? '1 école' : `${u.ecoles} écoles`, ton: 'succes' });
+  const actives = u.ecoles - u.ecolesSuspendues;
+  if (actives > 0)
+    p.push({ texte: actives === 1 ? '1 école' : `${actives} écoles`, ton: 'succes' });
+  if (u.ecolesSuspendues > 0)
+    p.push({
+      texte:
+        u.ecolesSuspendues === 1
+          ? '1 école (suspendue)'
+          : `${u.ecolesSuspendues} écoles (suspendues)`,
+      ton: 'attention',
+    });
   if (p.length === 0) p.push({ texte: 'Sans accès', ton: 'neutre' });
   return p;
+}
+
+/**
+ * La page à lire après une réponse vide : de retour d'une fiche, le total a pu baisser (31 personnes devenues 30) et la
+ * page gardée n'a plus de lignes. On revient à la dernière page qui en a ; sinon la page ne bouge pas.
+ */
+export function pageApresReponse(page: number, total: number, lignes: number): number {
+  if (lignes > 0 || page === 0) return page;
+  return Math.max(0, Math.floor((total - 1) / TAILLE_PAGE_UTILISATEURS));
+}
+
+/** Ce que l'écran dit d'un geste qui n'a pas abouti : un refus n'est pas une panne du réseau. */
+export function messageDuGeste(e: unknown): string {
+  if (e instanceof ErreurSecondFacteur)
+    return 'Ce geste demande la double vérification : saisis le code de ton application, puis recommence.';
+  if (e instanceof ErreurAcces)
+    return 'Ton compte n’a pas le droit de faire ce geste. Reconnecte-toi avec le compte de l’administration.';
+  if (e instanceof ErreurDecision) return e.message;
+  return 'La base ne répond pas : rien n’est confirmé. Vérifie le réseau, puis réessaie.';
 }

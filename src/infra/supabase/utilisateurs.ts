@@ -25,6 +25,8 @@ import {
 import { avecDelai, decider, type ErreurApi } from './erreurs';
 
 const DELAI = 15_000;
+// Un identifiant de compte : la base refuserait autre chose en `22P02`, qui remonterait comme une panne.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function refus(erreur: ErreurApi | null): void {
   if (!erreur) return;
@@ -44,6 +46,7 @@ interface LigneBase {
   relay_first_name: string | null;
   relay_applied: boolean | null;
   schools: number;
+  suspended_schools?: number;
 }
 
 interface PageBase {
@@ -109,6 +112,7 @@ export const versLigne = (l: LigneBase): LigneUtilisateur => ({
   origine: l.relay_status ? (l.relay_applied ? 'candidature' : 'a_verifier') : null,
   prenomRelais: l.relay_first_name,
   ecoles: l.schools ?? 0,
+  ecolesSuspendues: l.suspended_schools ?? 0,
 });
 
 export const versFiche = (f: FicheBase): FicheUtilisateur => ({
@@ -178,6 +182,7 @@ export function creerUtilisateursAdmin(supabase: () => SupabaseClient): PortUtil
     },
 
     async utilisateur(id) {
+      if (!UUID.test(id)) throw new ErreurIntrouvable('Ce compte est introuvable.');
       const r = await avecDelai(supabase().rpc('admin_account', { p_account: id }), DELAI);
       refus(r.error);
       return versFiche(r.data as FicheBase);

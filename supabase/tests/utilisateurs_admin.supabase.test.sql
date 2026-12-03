@@ -8,7 +8,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(39);
+select plan(41);
 
 create function pg_temp.c(p text) returns uuid language sql immutable as $$
   select ('00000000-0000-4000-8000-0000000009' || p)::uuid;
@@ -198,6 +198,27 @@ select is(public.apply_as_relay()::text, 'actif', 'Redemander ne change rien (re
 reset role;
 select is((select applied_at::text from public.relais where id = pg_temp.c('c1')), current_setting('essai.candidature'),
   '… ni la date de sa candidature');
+
+-- Un accès suspendu n'est pas une école active : la ligne les compte à part --------------------------------------------
+
+create function pg_temp.ecoles_de_remi() returns text language sql as $$
+  select (x ->> 'schools') || ' | ' || coalesce(x ->> 'suspended_schools', '?')
+  from jsonb_array_elements(public.admin_accounts(null, 'avec_ecole', 100, 0) -> 'rows') x
+  where x ->> 'account_id' = pg_temp.c('e1')::text;
+$$;
+update public.school_memberships set status = 'suspendu', status_changed_at = now()
+where account_id = pg_temp.c('e1') and institution_id = 'a9000000-0000-4000-8000-000000000001';
+set local role authenticated;
+select pg_temp.jeton(pg_temp.c('a1'), 'aal2', pg_temp.s('a1'));
+select is(pg_temp.ecoles_de_remi(), '2 | 1',
+  'Rémi, un accès suspendu sur deux : toujours « Avec école », dont une école suspendue');
+reset role;
+update public.school_memberships set status = 'suspendu', status_changed_at = now()
+where account_id = pg_temp.c('e1');
+set local role authenticated;
+select pg_temp.jeton(pg_temp.c('a1'), 'aal2', pg_temp.s('a1'));
+select is(pg_temp.ecoles_de_remi(), '2 | 2', '… les deux suspendus : aucune école active');
+reset role;
 
 select * from finish();
 rollback;

@@ -113,6 +113,7 @@ test.describe('Utilisateurs dans l’administration', () => {
     await filtre(page, 'Candidatures relais').click();
     await ligne(page, 'bruno@exemple.test').getByRole('link').click();
     await expect(page).toHaveURL(/#utilisateurs\/[0-9a-f-]{36}$/);
+    const ficheBruno = new URL(page.url()).hash;
     const relais = page.getByRole('region', { name: 'Relais' });
     await expect(relais.getByText('Origine à vérifier')).toBeVisible();
     await expect(
@@ -137,6 +138,29 @@ test.describe('Utilisateurs dans l’administration', () => {
     );
     await expect(page.getByRole('region', { name: 'Compte' })).not.toContainText('Administration');
 
+    // D'une fiche à une autre sans repasser par la liste : rien de la précédente ne reste (bandeau, état).
+    await page.evaluate((h) => (location.hash = h), ficheBruno);
+    await expect(page.getByRole('heading', { name: 'Bruno Exemple', level: 1 })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'est relais actif' })).toHaveCount(0);
+
+    // Le geste réussit, puis la relecture tombe sur un hoquet du réseau : la fiche et la confirmation restent.
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '1500'));
+    await relais.getByRole('button', { name: 'Écarter' }).click();
+    await page.waitForFunction(() =>
+      (
+        JSON.parse(localStorage.getItem('ntanova-faux-utilisateurs') ?? '[]') as {
+          nom: string;
+          relais: { statut: string } | null;
+        }[]
+      ).some((f) => f.nom === 'Bruno Exemple' && f.relais?.statut === 'suspendu'),
+    );
+    await page.context().setOffline(true);
+    await expect(page.getByRole('status').filter({ hasText: 'est écarté' })).toBeVisible();
+    await expect(page.getByText(/La fiche n’a pas pu être relue/)).toBeVisible();
+    await expect(relais).toBeVisible();
+    await page.context().setOffline(false);
+    await page.evaluate(() => localStorage.removeItem('ntanova-faux-latence'));
+
     // La fiche n'a pas de défilement horizontal au téléphone.
     const deborde = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     expect(deborde).toBe(false);
@@ -149,6 +173,11 @@ test.describe('Utilisateurs dans l’administration', () => {
     await adminVerifie(page, '/admin/#utilisateurs', '/admin/?scenario=admin');
     await chercher(page, 'remi');
     await ligne(page, 'remi@exemple.test').getByRole('link').click();
+    // Relais activé avant que la candidature soit exigée : une mention neutre, pas d'avertissement.
+    const relaisRemi = page.getByRole('region', { name: 'Relais' });
+    await expect(relaisRemi).toContainText('Inscrit avant la candidature exigée');
+    await expect(relaisRemi).not.toContainText('Origine à vérifier');
+    await expect(relaisRemi).not.toContainText('Vérifie avec elle');
     const ecoles = page.getByRole('region', { name: 'Écoles' });
     await expect(ecoles.getByRole('listitem')).toHaveCount(2);
     await expect(ecoles).toContainText('Tout l’établissement');
@@ -160,6 +189,17 @@ test.describe('Utilisateurs dans l’administration', () => {
       page.getByRole('status').filter({ hasText: 'L’accès est suspendu.' }),
     ).toBeVisible();
     await expect(ecoles.getByText(/^Suspendu le/)).toBeVisible();
+    // Une école suspendue n'est pas montrée comme un accès actif.
+    const compteRemi = page.getByRole('region', { name: 'Compte' });
+    await expect(compteRemi.getByText('1 école', { exact: true })).toBeVisible();
+    await expect(compteRemi.getByText('1 école (suspendue)')).toBeVisible();
+    // Retirer l'autre accès : il passe dans les anciens, « clos le » (retiré ou quitté par la personne).
+    await ecoles.getByRole('button', { name: 'Retirer' }).last().click();
+    await page.getByLabel('Pourquoi').fill('Essai du lot C');
+    await page.getByRole('button', { name: 'Retirer', exact: true }).last().click();
+    await expect(page.getByRole('status').filter({ hasText: 'L’accès est retiré.' })).toBeVisible();
+    await ecoles.getByText('1 ancien accès').click();
+    await expect(ecoles.getByText(/clos le/)).toBeVisible();
     // L'accès scolaire concerné s'ouvre depuis la fiche : l'école, « Accès de l'école » déjà ouvert.
     await ecoles.getByRole('link', { name: 'Accès de l’école' }).first().click();
     await expect(page).toHaveURL(/#ecoles\/fiche\/[^/]+\/acces$/);

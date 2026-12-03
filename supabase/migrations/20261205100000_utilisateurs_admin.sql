@@ -148,7 +148,9 @@ returns table (
   relay_status public.statut_relais,
   relay_first_name text,
   open_memberships integer,
-  schools integer
+  schools integer,
+  -- Parmi ces établissements, ceux dont tous les accès ouverts sont suspendus : aucune école active là.
+  suspended_schools integer
 )
 language sql stable set search_path = '' as $$
   select
@@ -164,7 +166,12 @@ language sql stable set search_path = '' as $$
     (select count(*)::integer from public.school_memberships m
      where m.account_id = p.id and m.status in ('actif', 'suspendu')),
     (select count(distinct m.institution_id)::integer from public.school_memberships m
-     where m.account_id = p.id and m.status in ('actif', 'suspendu'))
+     where m.account_id = p.id and m.status in ('actif', 'suspendu')),
+    (select count(*)::integer from (
+       select m.institution_id from public.school_memberships m
+       where m.account_id = p.id and m.status in ('actif', 'suspendu')
+       group by m.institution_id
+       having bool_and(m.status = 'suspendu')) s)
   from public.profiles p
   left join public.relais r on r.id = p.id
   left join prive.relay_identity ri on ri.relay_id = p.id
@@ -251,6 +258,7 @@ begin
         'relay_first_name', p.relay_first_name,
         'relay_applied', (select r.applied_at is not null from public.relais r where r.id = p.account_id),
         'schools', p.schools,
+        'suspended_schools', p.suspended_schools,
         'open_memberships', p.open_memberships
       ) order by (p.display_name = ''), public.norm_text(p.display_name), p.email nulls last, p.account_id)
       from page p
