@@ -39,6 +39,9 @@ function ecrire(changer: (e: EtatDouble) => void) {
   localStorage.setItem(CLE, JSON.stringify(e));
 }
 
+/** Le niveau de la session du faux serveur (lot C : « Utilisateurs » exige `aal2`, quel que soit le réglage). */
+export const niveauFaux = (): 'aal1' | 'aal2' => lire().niveau;
+
 /** Une nouvelle connexion (ou une déconnexion) repart en `aal1`, comme une vraie session. */
 export function repartirEnAal1() {
   ecrire((e) => (e.niveau = 'aal1'));

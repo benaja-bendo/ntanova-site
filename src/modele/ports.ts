@@ -15,6 +15,7 @@ import type { LigneJournal } from './sante';
 import type { PortMessages } from './messages-recus';
 import type { PortMandatsAdmin } from './espace-ecole';
 import type { PortRelectureVitrine } from './relecture-vitrine';
+import type { PortUtilisateursAdmin } from './utilisateurs';
 
 /** La réponse à un envoi : un second envoi du même identifiant répond « déjà reçu ». */
 export type Reponse = 'recu' | 'deja_recu';
@@ -1011,7 +1012,8 @@ export interface AlertePublication {
 }
 
 /** Les messages reçus (refonte, lot 3B2) ont leur propre contrat : `PortMessages`, dans `messages-recus.ts`. */
-export interface PortAdministration extends PortMessages, PortMandatsAdmin, PortRelectureVitrine {
+export interface PortAdministration
+  extends PortMessages, PortMandatsAdmin, PortRelectureVitrine, PortUtilisateursAdmin {
   /** Le rôle vient de la base, pas de Google. `GET /moi` */
   suisAdmin(): Promise<boolean>;
 
@@ -1430,6 +1432,14 @@ export class ErreurConflit extends Error {
 /** Le compte connecté n'est pas, ou plus, administrateur (403). */
 export class ErreurAcces extends Error {
   override name = 'ErreurAcces';
+}
+
+/**
+ * Lot C (03/12/2026) : l'administrateur lit des données nominatives sans second facteur vérifié dans cette session
+ * (`PT403`). La base l'exige elle-même pour ces lectures, même quand elle n'exige pas encore `aal2` ailleurs.
+ */
+export class ErreurSecondFacteur extends ErreurAcces {
+  override name = 'ErreurSecondFacteur';
 }
 
 /** Une erreur de réseau : l'envoi sera rejoué plus tard. */

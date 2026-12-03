@@ -77,6 +77,8 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
     // en mémoire (aucun stockage dans `src/app/ecole/` ni dans l'adaptateur Supabase, vérifié plus haut).
     // Lot 2, relecture : le faux serveur de la relecture LIT la révision « servie » réglée par un parcours, et écrit
     // seulement par l'état de l'espace école.
+    // Lot C des retours du 03/12 : le faux serveur de « Utilisateurs » garde les gestes (activation, suspension) sous sa
+    // clé ; la recherche, elle, n'est jamais écrite.
     expect(faux.map((f) => relative('.', f))).toEqual([
       'src/infra/faux/demandes-publiques.ts',
       'src/infra/faux/double-verification.ts',
@@ -84,6 +86,10 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
       'src/infra/faux/index.ts',
       'src/infra/faux/mandats-admin.ts',
       'src/infra/faux/relecture-vitrine.ts',
+      'src/infra/faux/utilisateurs.ts',
+    ]);
+    expect(code('src/infra/faux/utilisateurs.ts').match(/localStorage\.setItem\([^,]*/g)).toEqual([
+      'localStorage.setItem(CLE',
     ]);
     expect(code('src/infra/faux/relecture-vitrine.ts')).not.toMatch(
       /localStorage\.(setItem|removeItem)/,

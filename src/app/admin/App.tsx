@@ -25,6 +25,7 @@ import { Sante } from './Sante';
 import { Aujourdhui } from './Aujourdhui';
 import { Zones } from './Zones';
 import { Corrections } from './Corrections';
+import { Utilisateurs } from './Utilisateurs';
 import { EcranConnexion, Enrolement, Verification } from './DoubleVerification';
 import { Bandeau } from '@/ui/v2/formulaire';
 import '@/ui/shadcn/theme.css';
@@ -78,6 +79,8 @@ export default function App() {
   const [statut, setStatut] = useState<AccesAdmin | null>(null);
   const [facteurs, setFacteurs] = useState<FacteurTotp[]>([]);
   const [sansVerifier, setSansVerifier] = useState(false);
+  // Lot C : « Utilisateurs » exige `aal2` même quand la base ne l'exige pas ailleurs ; l'écran y mène à la demande.
+  const [exigerSecond, setExigerSecond] = useState(false);
   const relire = useCallback(() => {
     if (!adaptateurs || !utilisateur || ecart) return;
     void Promise.all([adaptateurs.double.acces(), adaptateurs.double.facteurs()])
@@ -86,11 +89,12 @@ export default function App() {
         setFacteurs(f);
         const verifie = f.some((x) => x.verifie);
         if (!a.administrateur) setAcces('refuse');
-        else if (a.acces && (a.niveau === 'aal2' || !verifie || sansVerifier)) setAcces('admin');
+        else if (a.acces && (a.niveau === 'aal2' || ((!verifie || sansVerifier) && !exigerSecond)))
+          setAcces('admin');
         else setAcces('second_facteur');
       })
       .catch(() => setAcces('erreur'));
-  }, [adaptateurs, utilisateur, sansVerifier, ecart]);
+  }, [adaptateurs, utilisateur, sansVerifier, exigerSecond, ecart]);
   useEffect(relire, [relire]);
 
   const compter = useCallback((n: number) => setAValider(n), []);
@@ -205,33 +209,51 @@ export default function App() {
 
   if (acces === 'second_facteur' && statut) {
     const verifie = facteurs.some((f) => f.verifie);
+    // Tant que la base ne l'exige pas partout, on peut revenir sans vérifier ; « Utilisateurs » restera fermé.
+    const revenir = !statut.aal2Exige && (
+      <Button
+        variant="link"
+        className="h-auto min-h-11 self-start whitespace-normal"
+        onClick={() => {
+          setExigerSecond(false);
+          setSansVerifier(true);
+        }}
+      >
+        {exigerSecond
+          ? 'Revenir sans vérifier (Utilisateurs reste fermé)'
+          : 'Continuer sans vérifier (la base ne l’exige pas encore)'}
+      </Button>
+    );
     return (
       <Accueil>
         <h1>Double vérification</h1>
         {verifie ? (
           <>
-            <p>Saisis le code de ton application d’authentification.</p>
+            <p>
+              {exigerSecond
+                ? 'Les comptes des personnes se lisent avec la double vérification. '
+                : ''}
+              Saisis le code de ton application d’authentification.
+            </p>
             <Verification double={adaptateurs.double} facteurs={facteurs} surFini={relire} />
             <p className="text-sm text-muted-foreground">
               Sans aucun de tes appareils, l’accès se rouvre par la maintenance SQL, après
               vérification de ton identité (<code>supabase/schema.md</code>, « La double
               vérification »).
             </p>
-            {!statut.aal2Exige && (
-              <Button variant="link" className="self-start" onClick={() => setSansVerifier(true)}>
-                Continuer sans vérifier (la base ne l’exige pas encore)
-              </Button>
-            )}
           </>
         ) : (
           <>
             <p>
-              La base exige un second facteur pour l’administration. Ajoute une application
-              d’authentification à ton compte.
+              {statut.aal2Exige
+                ? 'La base exige un second facteur pour l’administration.'
+                : 'Les comptes des personnes se lisent avec la double vérification.'}{' '}
+              Ajoute une application d’authentification à ton compte.
             </p>
             <Enrolement double={adaptateurs.double} facteurs={facteurs} surFini={relire} />
           </>
         )}
+        {revenir}
         <Button variant="link" className="self-start" onClick={() => void changerDeCompte()}>
           Changer de compte
         </Button>
@@ -304,6 +326,7 @@ export default function App() {
       compte: relaisAActiver,
       legende: ['relais à activer', 'relais à activer'],
     },
+    { chemin: 'utilisateurs', libelle: 'Utilisateurs', compte: null, plusSurTelephone: true },
   ];
   const rares: Onglet[] = [
     { chemin: 'zones', libelle: 'Zones', compte: null },
@@ -333,6 +356,16 @@ export default function App() {
           facteurs={facteurs}
           aal2Exige={statut.aal2Exige}
           surChange={relire}
+        />
+      ) : ecran === 'utilisateurs' ? (
+        <Utilisateurs
+          admin={adaptateurs.admin}
+          compteId={segment ?? null}
+          verifierSecondFacteur={() => {
+            setSansVerifier(false);
+            setExigerSecond(true);
+            setAcces('second_facteur');
+          }}
         />
       ) : ecran === 'relais' ? (
         <ListeRelais admin={adaptateurs.admin} surCompte={compterLesRelais} />

@@ -117,8 +117,11 @@ function LigneEcole({
   surChangement,
   pleinEcran = false,
   site = false,
+  ouvrirAcces = false,
 }: {
   e: EcoleVue;
+  /** Lot C : arrivée depuis la fiche d'une personne (`#ecoles/fiche/<id>/acces`), « Accès de l'école » déjà ouvert. */
+  ouvrirAcces?: boolean;
   /** Une ligne de site, sous le nom de son école (l'école a plusieurs sites). */
   site?: boolean;
   ecoles: EcoleVue[];
@@ -176,7 +179,7 @@ function LigneEcole({
     | 'kit'
     | 'acces'
     | null
-  >(null);
+  >(ouvrirAcces ? 'acces' : null);
   const [motif, setMotif] = useState<Valeur<'motif_retrait'>>('demande_ecole');
   const [noteRetrait, setNoteRetrait] = useState('');
   const [gardee, setGardee] = useState('');
@@ -1775,6 +1778,7 @@ export function Ecoles({
         <LigneEcole
           key={choisie.id}
           pleinEcran
+          ouvrirAcces={gesteDeLAdresse === 'acces'}
           e={choisie}
           ecoles={ecoles ?? []}
           relais={relais}
