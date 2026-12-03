@@ -452,6 +452,8 @@ test.describe('le téléphone partagé', () => {
     await expect(palmiers).toBeVisible();
     await expect(page.getByRole('region', { name: 'Horaires' })).toBeVisible();
 
+    const soir = page.getByRole('checkbox', { name: 'Le soir' });
+    await soir.check();
     await context.setOffline(true);
     await revenirSurLEcran(page);
     await expect(
@@ -459,7 +461,17 @@ test.describe('le téléphone partagé', () => {
     ).toBeVisible();
     await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeDisabled();
     await expect(page.getByText('Pas de réseau : votre page n’a pas pu être lue.')).toBeVisible();
+    // Reprise manuelle lorsque la notification de retour du réseau ne parvient pas à l'écran.
+    await page.evaluate(() =>
+      window.addEventListener('online', (e) => e.stopImmediatePropagation(), {
+        capture: true,
+        once: true,
+      }),
+    );
     await context.setOffline(false);
+    await page.getByRole('button', { name: 'Réessayer', exact: true }).click();
+    await revenirSurLEcran(page);
+    await expect(soir).toBeChecked();
     await expect(page.getByText(/Pas de réseau/)).toHaveCount(0);
     await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeEnabled();
     await expect(page.getByRole('region', { name: 'Horaires' })).toBeVisible();
@@ -520,9 +532,7 @@ test.describe('Ma page : corriger les horaires', () => {
     await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '600'));
     await page.getByRole('checkbox', { name: 'L’après-midi' }).check();
     await envoyer(page).dblclick();
-    await expect(
-      page.getByText('Votre correction est partie chez NTanova. Rien à faire de votre côté.'),
-    ).toBeVisible();
+    await expect(suivi(page).getByText('Envoyée à NTanova pour relecture.')).toBeVisible();
     await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '50'));
     expect((await lireEtat(page)).propositions).toHaveLength(1);
 
@@ -618,7 +628,7 @@ test.describe('Ma page : corriger les horaires', () => {
     expect((await lireEtat(page)).propositions ?? []).toHaveLength(0);
   });
 
-  test('NTanova demande une précision, l’école répond, NTanova accepte ; « sur votre page » seulement quand la version est servie', async ({
+  test('NTanova demande une précision, l’école répond, NTanova accepte ; « sur votre page » seulement quand la version est servie en production ; puis remplacée', async ({
     page,
     context,
   }) => {
@@ -647,7 +657,8 @@ test.describe('Ma page : corriger les horaires', () => {
 
     // L'école relit à son retour sur l'écran : la question, puis sa réponse ; la proposition ne change pas.
     await revenirSurLEcran(page);
-    await expect(suivi(page).getByText('À reprendre · NTanova a une question')).toBeVisible();
+    await expect(suivi(page).getByText('À vous de répondre')).toBeVisible();
+    await expect(suivi(page)).toHaveAttribute('data-qui-agit', 'ecole');
     const echanges = suivi(page).getByRole('list', { name: 'Échanges avec NTanova' });
     await expect(echanges.getByText('« Le soir, est-ce pour les adultes ? »')).toBeVisible();
     await page.getByRole('button', { name: 'Répondre à NTanova' }).click();
@@ -656,7 +667,9 @@ test.describe('Ma page : corriger les horaires', () => {
     await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-perte', '1'));
     await page.getByRole('button', { name: 'Répondre à NTanova' }).click();
     await page.getByRole('button', { name: 'Réessayer l’envoi' }).click();
-    await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
+    await expect(
+      suivi(page).getByText('Votre réponse est partie. NTanova relit votre correction.'),
+    ).toBeVisible();
     await expect(echanges.getByRole('listitem')).toHaveCount(2);
     await expect(suivi(page).getByText('Le matin seulement → Le matin · Le soir')).toBeVisible();
     expect((await lireEtat(page)).propositions).toHaveLength(1);
@@ -666,24 +679,39 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(carteAdmin.getByText('« Oui, des cours du soir pour adultes. »')).toBeVisible();
     await carteAdmin.getByRole('button', { name: 'Accepter' }).click();
     await expect(admin.getByText(/Acceptée · en attente de mise en ligne\.$/)).toBeVisible();
+    // Lot D : la phrase reste exacte entre l'acceptation, la construction et le constat ; aucune page à ouvrir encore.
+    const enAttente = suivi(page).getByText(
+      'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne.',
+    );
+    const pagePublique = suivi(page).getByRole('link', { name: 'Voir la page publique' });
     await revenirSurLEcran(page);
-    await expect(suivi(page).getByText('Acceptée · en attente de mise en ligne')).toBeVisible();
+    await expect(enAttente).toBeVisible();
+    await expect(suivi(page)).toHaveAttribute('data-qui-agit', 'ntanova');
     await expect(
       suivi(page).getByRole('list', { name: 'Où en est votre correction' }).getByRole('listitem'),
-    ).toHaveText([/Envoyée.*fait/, /Relue par NTanova.*fait/, /prochaine mise en ligne.*en cours/]);
+    ).toHaveText([
+      /Envoyée.*fait/,
+      /Relue par NTanova.*fait/,
+      /Mise en ligne à confirmer par NTanova.*en cours/,
+    ]);
+    await expect(pagePublique).toHaveCount(0);
     await expect(rubrique(page).getByText('Dans le catalogue : Le matin · Le soir.')).toBeVisible();
 
     // La construction a échoué : la page servie ne porte pas la version acceptée, rien ne passe « en ligne ».
     await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
-    await expect(carteAdmin.getByText(/à mettre en ligne avant/)).toBeVisible();
+    await expect(carteAdmin.getByText(/^Acceptée le .* à mettre en ligne avant/)).toBeVisible();
+    await expect(carteAdmin.getByRole('definition').filter({ hasText: 'non relevé' })).toHaveCount(
+      2,
+    );
     await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
     await expect(
       admin.getByText('La page servie ne porte aucune version : pas encore en ligne.'),
     ).toBeVisible();
     await expect(carteAdmin).toBeVisible();
 
-    // La mise en ligne suivante sert la version acceptée : le constat la met en ligne.
+    // La version acceptée n'est servie que sur l'essai : la base refuse un constat ailleurs qu'à l'adresse de production.
     await admin.evaluate(() => {
+      localStorage.setItem('ntanova-faux-ecole-origine', 'https://ntanova.com');
       const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
         propositions: { siteId: string; revisionAcceptee: string }[];
       };
@@ -694,28 +722,118 @@ test.describe('Ma page : corriger les horaires', () => {
       );
     });
     await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
-    await expect(admin.getByText('La version acceptée est servie : en ligne.')).toBeVisible();
+    await expect(
+      carteAdmin.getByText(
+        /^Le constat se lit à l’adresse publique de la fiche \(https:\/\/ntanova\.com\//,
+      ),
+    ).toBeVisible();
+    await expect(carteAdmin).toBeVisible();
+    await revenirSurLEcran(page);
+    await expect(enAttente).toBeVisible();
+    await expect(pagePublique).toHaveCount(0);
+    await admin.evaluate(() => localStorage.removeItem('ntanova-faux-ecole-origine'));
+
+    // La production sert la version acceptée : le constat la met en ligne, avec le moment de la construction lue.
+    await admin.evaluate(() =>
+      localStorage.setItem('ntanova-faux-ecole-construite', new Date().toISOString()),
+    );
+    await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
+    await expect(
+      admin.getByText(/^La version acceptée est servie : en ligne\. Page servie construite le /),
+    ).toBeVisible();
     await admin.getByRole('tab', { name: 'Traitées' }).click();
     await expect(carteAdmin.getByText(/Constatée en ligne le .*après l’acceptation/)).toBeVisible();
+    const mesures = carteAdmin.getByRole('definition');
+    await expect(carteAdmin.getByRole('term')).toHaveText([
+      'Envoi → acceptation',
+      'Acceptation → construction',
+      'Construction → constat',
+    ]);
+    await expect(mesures.filter({ hasText: 'non relevé' })).toHaveCount(0);
 
+    // L'école lit que ses horaires sont sur la page, et ouvre la fiche de PRODUCTION par son lien court (l'origine vient
+    // de `site`, astro.config.mjs : même une construction d'essai y mène).
     await revenirSurLEcran(page);
+    await expect(suivi(page).getByText('Vos horaires sont sur la page.')).toBeVisible();
+    await expect(suivi(page)).toHaveAttribute('data-qui-agit', 'personne');
+    await expect(pagePublique).toHaveAttribute('href', 'https://ntanova.com/ecoles/482913/');
+    await expect(envoyer(page)).toBeVisible();
+    // Personne n'avait commencé de saisie : les cases reprennent les horaires acceptés, pas ceux d'avant l'envoi.
+    await expect(page.getByRole('checkbox', { name: 'Le matin' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Le soir' })).toBeChecked();
+    expect(await violations(page)).toEqual([]);
+
+    // Une fiche retirée de la publication après le constat : la date du constat, l'état d'aujourd'hui, aucun lien.
+    await modifierEtat(page, `e.sites[0].publie = false;`);
+    await revenirSurLEcran(page);
+    await expect(
+      suivi(page).getByText(
+        /^NTanova a confirmé la mise en ligne des horaires le .+\. La fiche est actuellement retirée\.$/,
+      ),
+    ).toBeVisible();
+    await expect(suivi(page).getByText('Vos horaires sont sur la page.')).toHaveCount(0);
+    await expect(pagePublique).toHaveCount(0);
+    await modifierEtat(page, `e.sites[0].publie = true;`);
+
+    // Une correction acceptée, puis une saisie de NTanova servie à sa place : « Remplacée », sans lien.
+    await revenirSurLEcran(page);
+    await page.getByRole('checkbox', { name: 'L’après-midi' }).check();
+    await envoyer(page).click();
+    await expect(suivi(page).getByText('Envoyée à NTanova pour relecture.')).toBeVisible();
+    await admin.getByRole('tab', { name: 'À relire' }).click();
+    await carteAdmin.getByRole('button', { name: 'Accepter' }).click();
+    await expect(admin.getByText(/Acceptée · en attente de mise en ligne\.$/)).toBeVisible();
+    await admin.evaluate(() => {
+      const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+        propositions: { siteId: string }[];
+        pages: Record<string, { revision: string }>;
+      };
+      const site = e.propositions[0]!.siteId;
+      e.pages[site]!.revision = crypto.randomUUID();
+      localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+      localStorage.setItem(
+        'ntanova-faux-ecole-servie',
+        JSON.stringify({ [site]: e.pages[site]!.revision }),
+      );
+    });
+    await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
+    await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
+    await expect(admin.getByText(/^Une version plus récente est servie à sa place/)).toBeVisible();
+    await revenirSurLEcran(page);
+    await expect(suivi(page).getByText('Remplacée', { exact: true })).toBeVisible();
+    await expect(
+      suivi(page).getByText(
+        'Une version plus récente des horaires a été mise en ligne à sa place.',
+      ),
+    ).toBeVisible();
+    await expect(pagePublique).toHaveCount(0);
     await expect(
       page
         .getByRole('region', { name: 'Corrections précédentes' })
         .getByText(/^Sur votre page · envoyée le /),
     ).toBeVisible();
-    await expect(envoyer(page)).toBeVisible();
-    expect(await violations(page)).toEqual([]);
+
+    // Une saisie en cours quand la fiche change : elle reste, et l'écran dit que la fiche a changé.
+    await page.getByRole('checkbox', { name: 'Le matin' }).uncheck();
+    await modifierEtat(page, `for (const p of Object.values(e.pages)) p.horaires = ['journee'];`);
+    await revenirSurLEcran(page);
+    await expect(rubrique(page).getByText('Dans le catalogue : Toute la journée.')).toBeVisible();
+    await expect(
+      page.getByText(
+        /^La fiche a changé pendant votre saisie : dans le catalogue, Toute la journée\./,
+      ),
+    ).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Le matin' })).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Le soir' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Toute la journée' })).not.toBeChecked();
   });
 
-  test('NTanova refuse après un échange : le bandeau d’envoi part dès la question, la phrase du refus se lit dans l’historique, au retour et après reconnexion', async ({
+  test('NTanova refuse après un échange : « envoyée » part dès la question, la phrase du refus reste suivie en haut, au retour et après reconnexion', async ({
     page,
     context,
   }) => {
     test.setTimeout(90_000);
-    const bandeauEnvoi = page.getByText(
-      'Votre correction est partie chez NTanova. Rien à faire de votre côté.',
-    );
+    const bandeauEnvoi = page.getByText('Envoyée à NTanova pour relecture.');
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
     await page.getByRole('checkbox', { name: 'Le soir' }).check();
     await envoyer(page).click();
@@ -734,11 +852,14 @@ test.describe('Ma page : corriger les horaires', () => {
 
     // Le même onglet revient : la question remplace le bandeau d'envoi, qui ne revient pas après la réponse.
     await revenirSurLEcran(page);
-    await expect(suivi(page).getByText('À reprendre · NTanova a une question')).toBeVisible();
+    await expect(suivi(page).getByText('À vous de répondre')).toBeVisible();
     await expect(bandeauEnvoi).toHaveCount(0);
     await page.getByLabel('Votre réponse à NTanova').fill('Oui, des cours du soir pour adultes.');
     await page.getByRole('button', { name: 'Répondre à NTanova' }).click();
     await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
+    await expect(
+      suivi(page).getByText('Votre réponse est partie. NTanova relit votre correction.'),
+    ).toBeVisible();
     await expect(bandeauEnvoi).toHaveCount(0);
 
     // NTanova refuse, avec la phrase que l'école lira (pas la question d'avant).
@@ -751,14 +872,16 @@ test.describe('Ma page : corriger les horaires', () => {
     await carteAdmin.getByRole('button', { name: 'Refuser' }).click();
     await expect(carteAdmin).toHaveCount(0);
 
-    const historique = page.getByRole('region', { name: 'Corrections précédentes' });
-    const refus = historique.getByRole('listitem').first();
+    // Lot D : la dernière correction tranchée reste suivie en haut, avec le motif de NTanova ; le formulaire revient.
+    const refus = suivi(page);
     await revenirSurLEcran(page);
-    await expect(refus.getByText(/^Non retenue · envoyée le .* par vous$/)).toBeVisible();
+    await expect(refus.getByText('Non retenue', { exact: true })).toBeVisible();
+    await expect(refus).toHaveAttribute('data-qui-agit', 'personne');
     await expect(
-      refus.getByText('NTanova : « Les cours du soir ne figurent pas sur votre agrément. »'),
-    ).toBeVisible();
-    await expect(refus.getByText(/est-ce pour les adultes/)).toHaveCount(0);
+      refus.getByRole('list', { name: 'Échanges avec NTanova' }).getByRole('listitem').last(),
+    ).toContainText('« Les cours du soir ne figurent pas sur votre agrément. »');
+    await expect(refus.getByRole('link', { name: 'Voir la page publique' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Corrections précédentes' })).toHaveCount(0);
     await expect(bandeauEnvoi).toHaveCount(0);
     await expect(envoyer(page)).toBeVisible();
 
@@ -766,9 +889,7 @@ test.describe('Ma page : corriger les horaires', () => {
     await page.getByRole('button', { name: 'Se déconnecter' }).click();
     await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
     await continuer(page);
-    await expect(
-      refus.getByText('NTanova : « Les cours du soir ne figurent pas sur votre agrément. »'),
-    ).toBeVisible();
+    await expect(refus).toContainText('« Les cours du soir ne figurent pas sur votre agrément. »');
     await expect(bandeauEnvoi).toHaveCount(0);
     expect(await violations(page)).toEqual([]);
   });

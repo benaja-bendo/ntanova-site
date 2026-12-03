@@ -19,18 +19,21 @@ import { listes } from '../../modele/listes';
 import { dateLongue } from '../../modele/pointe-noire';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import {
-  EN_COURS,
   ErreurProposition,
   basculerHoraire,
+  choixApresRelecture,
   erreurHoraires,
   erreurReponse,
   etapesDuSuivi,
   libelleStatutProposition,
+  lienPagePublique,
   memeEnvoi,
   peutRepondre,
   peutRetirer,
   phraseDuRefus,
   phraseRefusProposition,
+  propositionSuivie,
+  suiviDeLaCorrection,
   type EnvoiHoraires,
   type ReponseEcole,
   type Horaire,
@@ -66,6 +69,7 @@ export function MaPage({
   relireAcces,
   siteInitial = null,
   surChoixSite,
+  originePublique,
 }: {
   port: PortEspaceEcole;
   /** Change quand les accès relus changent : les sites se relisent. */
@@ -77,6 +81,8 @@ export function MaPage({
   siteInitial?: string | null;
   /** Appelé quand le site affiché change (choix manuel ou repli sur le premier site). */
   surChoixSite?: (siteId: string | null) => void;
+  /** L'origine de production (`site` dans `astro.config.mjs`) : « Voir la page publique » y mène, même depuis l'essai. */
+  originePublique: string;
 }) {
   const [sites, setSites] = useState<SiteProposable[] | null>(null);
   const [siteId, setSiteId] = useState<string | null>(siteInitial);
@@ -118,8 +124,8 @@ export function MaPage({
         Ma page
       </h2>
       <p className="text-sm text-muted-foreground">
-        Ce que vous changez part à NTanova. Les familles le voient après notre relecture, à la mise
-        en ligne suivante.
+        NTanova relit votre correction. Une fois les nouveaux horaires visibles sur la fiche
+        publique, NTanova le confirme ici.
       </p>
       {sites.length > 1 && (
         <label className="flex flex-col gap-1 text-sm font-bold">
@@ -148,6 +154,7 @@ export function MaPage({
           siteId={siteId}
           bloque={bloque}
           relireAcces={relireAcces}
+          originePublique={originePublique}
         />
       )}
     </section>
@@ -159,14 +166,24 @@ function Horaires({
   siteId,
   bloque,
   relireAcces,
+  originePublique,
 }: {
   port: PortEspaceEcole;
   siteId: string;
   bloque: boolean;
   relireAcces: () => Promise<void>;
+  originePublique: string;
 }) {
   const [lecture, setLecture] = useState<Lecture>({ etat: 'lecture' });
   const [choix, setChoix] = useState<Horaire[]>([]);
+  // Les horaires de la fiche sur lesquels les cases ont été posées : des cases différentes sont une saisie en cours.
+  const poseesSur = useRef<Horaire[]>([]);
+  const choixCourant = useRef<Horaire[]>([]);
+  useEffect(() => {
+    choixCourant.current = choix;
+  }, [choix]);
+  /** La fiche a changé pendant une saisie gardée : l'écran le dit. */
+  const [ficheChangee, setFicheChangee] = useState(false);
   const [envoi, setEnvoi] = useState<Envoi>({ etat: 'repos' });
   const [essaye, setEssaye] = useState(false);
   const enCours = useRef<EnvoiHoraires | null>(null);
@@ -194,7 +211,11 @@ function Horaires({
       return { etat: 'erreur', reseau: e instanceof ErreurReseau || !navigator.onLine };
     }
   }, [port, siteId, relireAcces]);
-  /** `garderChoix` : la page a changé sous la personne ; ses cases restent, pour comparer avec la fiche relue. */
+  /**
+   * `garderChoix` : relecture pendant que la personne est sur l'écran (retour, réseau, refus « a_relire »). Une saisie en
+   * cours reste, pour comparer avec la fiche relue ; sinon les cases reprennent la fiche (après une acceptation : les
+   * horaires acceptés).
+   */
   const appliquer = (l: Lecture | null, garderChoix = false) => {
     if (!l) return;
     setLecture(l);
@@ -205,7 +226,16 @@ function Horaires({
           ? { etat: 'repos' }
           : e,
       );
-      if (premiereLecture.current || !garderChoix) setChoix(l.page.horaires);
+      if (premiereLecture.current || !garderChoix) {
+        setChoix(l.page.horaires);
+        poseesSur.current = l.page.horaires;
+        setFicheChangee(false);
+      } else {
+        const r = choixApresRelecture(choixCourant.current, poseesSur.current, l.page.horaires);
+        if (!r.ficheChangee) poseesSur.current = l.page.horaires;
+        setChoix(r.choix);
+        setFicheChangee(r.ficheChangee);
+      }
       premiereLecture.current = false;
     }
   };
@@ -216,7 +246,7 @@ function Horaires({
     void charger().then((l) => {
       if (actif) appliquer(l);
     });
-    // Au retour sur l'écran, la décision de NTanova se relit ; les cases cochées restent.
+    // Au retour sur l'écran, la décision de NTanova se relit ; une saisie en cours reste.
     const auRetour = () => {
       if (document.visibilityState !== 'visible') return;
       void charger().then((l) => {
@@ -252,14 +282,14 @@ function Horaires({
             ? 'Pas de réseau : votre page n’a pas pu être lue.'
             : 'La lecture de votre page a échoué.'}
         </p>
-        <button type="button" className={v2.lien} onClick={() => void lire()}>
+        <button type="button" className={v2.lien} onClick={() => void lire(true)}>
           Réessayer
         </button>
       </div>
     );
 
   const { page, propositions } = lecture;
-  const suivie = propositions.find((p) => EN_COURS.includes(p.statut)) ?? null;
+  const suivie = propositionSuivie(propositions);
   const autres = propositions.filter((p) => p !== suivie).slice(0, 5);
   const ouverte = suivie?.statut === 'envoyee' || suivie?.statut === 'precision_demandee';
   const erreur = erreurHoraires(page, choix);
@@ -325,15 +355,23 @@ function Horaires({
         )}
       </section>
 
-      {envoi.etat === 'parti' && (
+      {/* Un envoi neuf se lit dans le suivi (« Envoyée à NTanova pour relecture ») ; un envoi rejoué le dit ici. */}
+      {envoi.etat === 'parti' && envoi.rejouee && (
         <Bandeau ton="envoye" icone="coche">
-          {envoi.rejouee
-            ? 'NTanova avait déjà reçu cette correction : elle n’est partie qu’une fois.'
-            : 'Votre correction est partie chez NTanova. Rien à faire de votre côté.'}
+          NTanova avait déjà reçu cette correction : elle n’est partie qu’une fois.
         </Bandeau>
       )}
 
-      {suivie && <Suivi port={port} p={suivie} bloque={bloque} relire={lire} />}
+      {suivie && (
+        <Suivi
+          port={port}
+          p={suivie}
+          page={page}
+          originePublique={originePublique}
+          bloque={bloque}
+          relire={lire}
+        />
+      )}
 
       {!ouverte && !page.entreesOuvertes && (
         <Bandeau ton="attente" icone="alerte">
@@ -366,6 +404,12 @@ function Horaires({
               </label>
             ))}
           </fieldset>
+          {ficheChangee && envoi.etat !== 'erreur' && (
+            <p className={v2.bandeAttention} role="status">
+              La fiche a changé pendant votre saisie : dans le catalogue, {liste(page.horaires)}.
+              Vos cases sont gardées ; vérifiez-les avant d’envoyer.
+            </p>
+          )}
           {essaye && erreur && (
             <p className={v2.erreur} role="alert">
               {erreur}
@@ -377,8 +421,7 @@ function Horaires({
             </p>
           )}
           <p className="text-sm text-muted-foreground">
-            Votre correction part à NTanova. Les familles verront les nouveaux horaires après
-            relecture.
+            Vous pourrez suivre la relecture et la mise en ligne ici.
           </p>
           <button
             type="submit"
@@ -426,15 +469,21 @@ function Horaires({
 function Suivi({
   port,
   p,
+  page,
+  originePublique,
   bloque,
   relire,
 }: {
   port: PortEspaceEcole;
   p: PropositionHoraires;
+  page: PageHoraires;
+  originePublique: string;
   bloque: boolean;
   relire: () => Promise<void>;
 }) {
   const [retrait, setRetrait] = useState<'repos' | 'confirmer' | 'en_cours' | string>('repos');
+  const etat = suiviDeLaCorrection(p, page);
+  const lien = lienPagePublique(p, page, originePublique);
   const retirer = async () => {
     const moi = port.compte();
     setRetrait('en_cours');
@@ -458,13 +507,23 @@ function Suivi({
       className={cn(v2.carte, 'border-2')}
       aria-label="Votre dernière correction"
       data-suivi={p.statut}
+      data-qui-agit={etat.qui}
     >
       <p className="m-0">
         <span
-          className={p.statut === 'precision_demandee' ? v2.pastilleAttention : v2.pastilleNeutre}
+          className={
+            etat.qui === 'ecole'
+              ? v2.pastilleAttention
+              : p.statut === 'en_ligne'
+                ? v2.pastilleSucces
+                : v2.pastilleNeutre
+          }
         >
-          {libelleStatutProposition[p.statut]}
+          {etat.titre}
         </span>
+      </p>
+      <p className="m-0 font-bold" aria-live="polite">
+        {etat.phrase}
       </p>
       <p>
         {liste(p.depart)} → <b>{liste(p.propose)}</b>
@@ -509,6 +568,11 @@ function Suivi({
         {p.mienne ? ' par vous' : ' par une autre personne de l’école'}.
         {p.enLigneLe && <> Constatée sur votre page le {dateLongue(p.enLigneLe)}.</>}
       </p>
+      {lien && (
+        <a className={cn(v2.boutonSecondaire, 'w-fit')} href={lien} target="_blank" rel="noopener">
+          Voir la page publique
+        </a>
+      )}
       {peutRetirer(p) &&
         (retrait === 'confirmer' ? (
           <div className="flex flex-wrap gap-2">

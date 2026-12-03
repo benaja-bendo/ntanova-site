@@ -6,6 +6,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  construiteLeServie,
   revisionServie,
   horairesDansLOrdre,
   type MessageProposition,
@@ -67,6 +68,8 @@ interface LigneARelire {
   due_at: string | null;
   online_at: string | null;
   online_url: string | null;
+  /** `20261204100000_suivi_mise_en_ligne.sql` ; absent avant cette migration. */
+  online_built_at?: string | null;
   row_version: number;
   messages: unknown;
 }
@@ -99,6 +102,7 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
         echeance: l.due_at,
         enLigneLe: l.online_at,
         adresseEnLigne: l.online_url,
+        construiteLe: l.online_built_at ?? null,
         version: l.row_version,
         dialogue: lireDialogue(l.messages),
       }));
@@ -138,18 +142,21 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
         throw e instanceof ErreurReseau ? e : new ErreurReseau('La fiche publique ne se lit pas.');
       }
       const revisionVue = revisionServie(html);
+      const construiteLe = construiteLeServie(html);
       const { data, error } = await avecDelai(
         supabase().rpc('record_public_revision', {
           p_campus: siteId,
           p_rubric: 'horaires',
           p_url: adresse,
           p_revision_seen: revisionVue,
+          p_built_at: construiteLe,
         }),
         DELAI,
       );
       refus(error);
       return {
         revisionVue,
+        construiteLe,
         resultats: (Array.isArray(data) ? (data as { proposal_id: string; status: StatutProposition }[]) : []).map(
           (l) => ({ propositionId: l.proposal_id, statut: l.status }),
         ),

@@ -94,7 +94,14 @@ type Invitation =
 
 type Verification = { etat: 'ok'; le: Date } | { etat: 'hors_ligne' } | { etat: 'erreur' };
 
-export default function App({ aide }: { aide: string }) {
+export default function App({
+  aide,
+  originePublique,
+}: {
+  aide: string;
+  /** L'origine de production (`site` dans `astro.config.mjs`), posée par la page. */
+  originePublique: string;
+}) {
   const [port, setPort] = useState<PortEspaceEcole | null>(null);
   const [pret, setPret] = useState(false);
   const [compte, setCompte] = useState<Utilisateur | null>(null);
@@ -689,6 +696,7 @@ export default function App({ aide }: { aide: string }) {
           cle={mandats!.map((m) => `${m.id}:${m.statut}`).join()}
           bloque={!enLigne || verification?.etat !== 'ok'}
           relireAcces={relire}
+          originePublique={originePublique}
           siteInitial={siteChoisi}
           surChoixSite={(id) => {
             setSiteChoisi(id);

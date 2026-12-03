@@ -44,6 +44,8 @@ export interface PropositionARelire {
   echeance: string | null;
   enLigneLe: string | null;
   adresseEnLigne: string | null;
+  /** Lot D des retours du 03/12 : le moment de construction lu dans la page servie lors du constat ; nul s'il manquait. */
+  construiteLe: string | null;
   version: number;
   dialogue: MessageProposition[];
 }
@@ -60,6 +62,8 @@ export interface DecisionRendue {
 export interface ConstatMiseEnLigne {
   /** La révision lue dans la page servie ; nulle si la page n'en porte pas. */
   revisionVue: string | null;
+  /** Le moment de construction lu dans la page servie ; nul si la page n'en porte pas. */
+  construiteLe: string | null;
   /** Chaque proposition acceptée du site et ce qu'elle devient. */
   resultats: { propositionId: string; statut: StatutProposition }[];
 }
@@ -104,6 +108,15 @@ export function adressePublique(origine: string, chemin: string): string {
   return `${origine.replace(/\/$/, '')}${chemin}`;
 }
 
+/** Une durée en mots : « 45 min », « 27 h 05 », « 3 j 2 h ». */
+function enMots(minutes: number): string {
+  return minutes < 60
+    ? `${minutes} min`
+    : minutes < 48 * 60
+      ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`
+      : `${Math.floor(minutes / 1440)} j ${Math.floor((minutes % 1440) / 60)} h`;
+}
+
 /** Le délai, en mots : depuis l'acceptation jusqu'au constat, ou jusqu'à maintenant. */
 export function delaiDeMiseEnLigne(
   p: Pick<PropositionARelire, 'accepteeLe' | 'echeance' | 'enLigneLe'>,
@@ -112,13 +125,29 @@ export function delaiDeMiseEnLigne(
   if (!p.accepteeLe) return null;
   const debut = Date.parse(p.accepteeLe);
   const fin = p.enLigneLe ? Date.parse(p.enLigneLe) : maintenant.getTime();
-  const minutes = Math.max(0, Math.round((fin - debut) / 60_000));
-  const duree =
-    minutes < 60
-      ? `${minutes} min`
-      : minutes < 48 * 60
-        ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`
-        : `${Math.floor(minutes / 1440)} j ${Math.floor((minutes % 1440) / 60)} h`;
+  const duree = enMots(Math.max(0, Math.round((fin - debut) / 60_000)));
   const enRetard = p.echeance ? fin > Date.parse(p.echeance) : false;
   return { duree, enRetard };
+}
+
+/**
+ * Lot D des retours du 03/12 : les trois temps d'une correction, relevés séparément pour mesurer (aucun n'est promis à
+ * l'école) : la relecture (envoi → acceptation), l'attente de la construction qui l'inclut (acceptation → construction de
+ * la page servie) et la mise en ligne (construction → constat). `null` : pas encore relevé, ou pas mesurable (une page
+ * construite avant l'acceptation, quand les horaires étaient déjà ceux proposés).
+ */
+export function mesuresDeMiseEnLigne(
+  p: Pick<PropositionARelire, 'envoyeeLe' | 'accepteeLe' | 'construiteLe' | 'enLigneLe'>,
+): { libelle: string; duree: string | null }[] {
+  const entre = (debut: string | null, fin: string | null) => {
+    if (!debut || !fin) return null;
+    const minutes = Math.round((Date.parse(fin) - Date.parse(debut)) / 60_000);
+    return Number.isFinite(minutes) && minutes >= 0 ? enMots(minutes) : null;
+  };
+  const construite = p.enLigneLe ? p.construiteLe : null;
+  return [
+    { libelle: 'Envoi → acceptation', duree: entre(p.envoyeeLe, p.accepteeLe) },
+    { libelle: 'Acceptation → construction', duree: entre(p.accepteeLe, construite) },
+    { libelle: 'Construction → constat', duree: entre(construite, p.enLigneLe) },
+  ];
 }

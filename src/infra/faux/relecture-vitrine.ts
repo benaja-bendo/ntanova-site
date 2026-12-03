@@ -4,7 +4,9 @@
  * la fiche et n'écrit que les horaires, avec une nouvelle révision ; une décision rejouée ne réécrit rien.
  *
  * Le constat ne lit aucune page : la révision « servie » d'un site se règle par
- * `localStorage['ntanova-faux-ecole-servie'] = '{"<site>": "<révision>"}'` (rien : une construction échouée).
+ * `localStorage['ntanova-faux-ecole-servie'] = '{"<site>": "<révision>"}'` (rien : une construction échouée). Le moment de
+ * construction de la page servie (lot D) : `localStorage['ntanova-faux-ecole-construite'] = '<ISO>'`, sinon maintenant.
+ * L'adresse publique (`origine_publique` de la base) : `localStorage['ntanova-faux-ecole-origine']` ; rien : toute origine.
  */
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
 import type {
@@ -22,6 +24,8 @@ import {
 } from './espace-ecole';
 
 export const CLE_SERVIE = 'ntanova-faux-ecole-servie';
+export const CLE_CONSTRUITE = 'ntanova-faux-ecole-construite';
+export const CLE_ORIGINE = 'ntanova-faux-ecole-origine';
 
 const FILES: Record<FileRelecture, StatutProposition[]> = {
   a_traiter: ['envoyee', 'a_reverifier'],
@@ -62,7 +66,7 @@ function ligne(
     siteId: p.siteId,
     site: site?.site ?? '',
     siteParti: !site || !site.actif || site.etablissementId !== p.etablissementId,
-    sitePublie: true,
+    sitePublie: site?.publie ?? true,
     cheminPublic: site ? cheminDe(site.id) : null,
     auteur,
     depart: p.depart,
@@ -77,6 +81,7 @@ function ligne(
     echeance: p.accepteeLe ? echeanceFausse(p.accepteeLe) : null,
     enLigneLe: p.enLigneLe ?? null,
     adresseEnLigne: p.adresseEnLigne ?? null,
+    construiteLe: p.construiteLe ?? null,
     version: p.version,
     dialogue: p.dialogue ?? [],
   };
@@ -183,8 +188,15 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
 
     async constaterMiseEnLigne(siteId, adresse) {
       await reseau();
-      if (!adresse.endsWith(cheminDe(siteId)))
-        throw new ErreurDecision('Le constat se lit à l’adresse publique de la fiche.');
+      // Comme `record_public_revision` : la seule adresse qui fait foi est celle de la production (l'essai est refusé).
+      const origine = localStorage.getItem(CLE_ORIGINE);
+      if (!adresse.endsWith(cheminDe(siteId)) || (origine && !adresse.startsWith(`${origine}/`)))
+        throw new ErreurDecision(
+          `Le constat se lit à l’adresse publique de la fiche (${origine ?? ''}${cheminDe(siteId)}).`,
+        );
+      const site = lireEtatEcole().sites.find((s) => s.id === siteId);
+      if (site && site.publie === false) throw new ErreurDecision('Ce site n’est plus publié.');
+      const construiteLe = localStorage.getItem(CLE_CONSTRUITE) ?? new Date().toISOString();
       const servies = JSON.parse(localStorage.getItem(CLE_SERVIE) ?? '{}') as Record<
         string,
         string
@@ -202,6 +214,7 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
               statut: 'en_ligne',
               enLigneLe: maintenant,
               adresseEnLigne: adresse,
+              construiteLe: vue ? construiteLe : null,
             });
           } else if (vue && vue === actuelle && p.revisionAcceptee !== actuelle) {
             Object.assign(p, {
@@ -214,7 +227,7 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
           resultats.push({ propositionId: p.id, statut: p.statut });
         }
       });
-      return { revisionVue: vue, resultats };
+      return { revisionVue: vue, construiteLe: vue ? construiteLe : null, resultats };
     },
   };
 }

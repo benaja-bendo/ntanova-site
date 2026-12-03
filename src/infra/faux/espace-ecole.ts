@@ -103,6 +103,9 @@ export interface SiteFaux {
   etablissement: string;
   site: string;
   actif: boolean;
+  /** Lot D : le numéro de la fiche publique et sa publication (`publication = 'publiee'`) ; par défaut publiée, sans numéro. */
+  numeroPublic?: string | null;
+  publie?: boolean;
 }
 
 export interface PageFausse {
@@ -132,6 +135,8 @@ export interface PropositionFausse {
   revisionAcceptee?: string | null;
   enLigneLe?: string | null;
   adresseEnLigne?: string | null;
+  /** Lot D : le moment de construction de la page servie, lu au constat. */
+  construiteLe?: string | null;
 }
 
 export interface EtatEcoleFaux {
@@ -197,6 +202,7 @@ export function etatInitial(): EtatEcoleFaux {
       etablissement: '[Exemple] École les Palmiers',
       site: 'Centre',
       actif: true,
+      numeroPublic: '482913',
     },
     {
       id: MANGUIERS_CENTRE,
@@ -705,8 +711,8 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
           etablissementId: s.etablissementId,
           etablissement: s.etablissement,
           site: s.site,
-          numeroPublic: null,
-          publie: true,
+          numeroPublic: s.numeroPublic ?? null,
+          publie: s.publie ?? true,
         }));
     },
 
@@ -720,8 +726,8 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         siteId,
         etablissement: site.etablissement,
         site: site.site,
-        numeroPublic: null,
-        publie: true,
+        numeroPublic: site.numeroPublic ?? null,
+        publie: site.publie ?? true,
         horaires: horairesDansLOrdre(page?.horaires),
         source: page?.source ?? null,
         ditLe: page?.ditLe ?? null,

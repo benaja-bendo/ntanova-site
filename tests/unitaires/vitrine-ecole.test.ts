@@ -1,16 +1,23 @@
 // Lot 2 SaaS (ticket 258) : les règles que l'écran « Ma page » applique avant d'appeler la base (qui décide). Les droits,
 // l'envoi rejoué et la version de départ : `supabase/tests/lot_2_propositions*.test.sql` et la vraie API.
 import { describe, expect, it } from 'vitest';
+import { listes } from '../../src/modele/listes';
 import {
   basculerHoraire,
   erreurHoraires,
   etapesDuSuivi,
   horairesDansLOrdre,
+  choixApresRelecture,
+  lienPagePublique,
   memeEnvoi,
   peutRetirer,
   phraseDuRefus,
+  propositionSuivie,
   refusPropositionSelonCode,
+  suiviDeLaCorrection,
   type PageHoraires,
+  type PropositionHoraires,
+  type StatutProposition,
 } from '../../src/modele/vitrine-ecole';
 
 const PAGE: PageHoraires = {
@@ -64,6 +71,107 @@ describe('le suivi', () => {
     expect(etapesDuSuivi({ statut: 'precision_demandee' })[1]!.titre).toBe(
       'NTanova attend votre réponse',
     );
+  });
+
+  // Lot D des retours du 03/12 : qui doit agir. Avant, l'acceptation promettait la page « à la prochaine mise en ligne »
+  // (faux après une construction échouée) et une correction constatée ne menait à aucune page.
+  it('dit qui doit agir, sans promettre la mise en ligne avant le constat', () => {
+    const s = (statut: StatutProposition, dialogue: PropositionHoraires['dialogue'] = []) =>
+      suiviDeLaCorrection({ statut, dialogue });
+    expect(s('envoyee')).toMatchObject({
+      qui: 'ntanova',
+      phrase: 'Envoyée à NTanova pour relecture.',
+    });
+    expect(s('a_reverifier')).toMatchObject({
+      qui: 'ntanova',
+      phrase: 'Envoyée à NTanova pour relecture.',
+    });
+    const reponse = {
+      id: 'r',
+      le: '2026-12-02T10:00:00Z',
+      auteur: 'ecole' as const,
+      genre: 'reponse' as const,
+      texte: 'Oui.',
+    };
+    expect(s('envoyee', [reponse]).phrase).toBe(
+      'Votre réponse est partie. NTanova relit votre correction.',
+    );
+    expect(s('precision_demandee')).toMatchObject({ qui: 'ecole', titre: 'À vous de répondre' });
+    expect(s('acceptee')).toMatchObject({
+      qui: 'ntanova',
+      phrase: 'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne.',
+    });
+    expect(s('en_ligne')).toMatchObject({
+      qui: 'personne',
+      phrase: 'Vos horaires sont sur la page.',
+    });
+    expect(s('remplacee')).toMatchObject({ qui: 'personne', titre: 'Remplacée' });
+    expect(s('refusee')).toMatchObject({ qui: 'personne', titre: 'Non retenue' });
+    expect(etapesDuSuivi({ statut: 'acceptee' })[2]!.titre).toBe(
+      'Mise en ligne à confirmer par NTanova',
+    );
+    for (const statut of listes.statut_proposition)
+      for (const e of etapesDuSuivi({ statut })) expect(e.titre).not.toMatch(/prochaine/);
+  });
+
+  it('la dernière correction tranchée reste suivie en haut ; une correction retirée rend le formulaire', () => {
+    const p = (id: string, statut: StatutProposition) => ({ id, statut });
+    expect(propositionSuivie([p('a', 'en_ligne'), p('b', 'acceptee')])?.id).toBe('b');
+    expect(propositionSuivie([p('a', 'en_ligne'), p('b', 'refusee')])?.id).toBe('a');
+    expect(propositionSuivie([p('a', 'remplacee')])?.id).toBe('a');
+    expect(propositionSuivie([p('a', 'retiree'), p('b', 'en_ligne')])).toBeNull();
+    expect(propositionSuivie([])).toBeNull();
+  });
+
+  // Retours du fondateur sur la PR 269 : le lien mène à la fiche que les familles consultent (la production), même depuis
+  // l'espace école d'essai ; l'origine vient de `site` (astro.config.mjs).
+  it('« Voir la page publique » seulement après le constat, sur la fiche de production encore publiée', () => {
+    const page = { publie: true, numeroPublic: '482913' };
+    const prod = 'https://ntanova.com';
+    expect(lienPagePublique({ statut: 'en_ligne' }, page, prod)).toBe(
+      'https://ntanova.com/ecoles/482913/',
+    );
+    expect(lienPagePublique({ statut: 'acceptee' }, page, prod)).toBeNull();
+    expect(lienPagePublique({ statut: 'remplacee' }, page, prod)).toBeNull();
+    expect(lienPagePublique({ statut: 'en_ligne' }, { ...page, publie: false }, prod)).toBeNull();
+    expect(
+      lienPagePublique({ statut: 'en_ligne' }, { ...page, numeroPublic: null }, prod),
+    ).toBeNull();
+    expect(
+      lienPagePublique({ statut: 'en_ligne' }, { ...page, numeroPublic: '../x' }, prod),
+    ).toBeNull();
+    expect(lienPagePublique({ statut: 'en_ligne' }, page, 'javascript:alert(1)')).toBeNull();
+  });
+
+  it('une fiche retirée après le constat : les horaires ont été publiés, la fiche ne l’est plus', () => {
+    const p = { statut: 'en_ligne' as const, dialogue: [], enLigneLe: '2026-12-04T09:00:00Z' };
+    expect(suiviDeLaCorrection(p, { publie: true }).phrase).toBe('Vos horaires sont sur la page.');
+    expect(suiviDeLaCorrection(p, { publie: false })).toMatchObject({
+      qui: 'personne',
+      phrase:
+        'NTanova a confirmé la mise en ligne des horaires le 4 décembre 2026. La fiche est actuellement retirée.',
+    });
+  });
+
+  it('les cases reprennent la fiche relue, sauf une saisie en cours, qui reste et le dit', () => {
+    // Personne n'a touché aux cases : elles suivent la fiche (une acceptation, une saisie de NTanova).
+    expect(choixApresRelecture(['matin'], ['matin'], ['matin', 'soir'])).toEqual({
+      choix: ['matin', 'soir'],
+      ficheChangee: false,
+    });
+    // Une saisie en cours reste ; si la fiche a changé sous elle, l'écran le dit.
+    expect(choixApresRelecture(['soir'], ['matin'], ['soir'])).toEqual({
+      choix: ['soir'],
+      ficheChangee: false,
+    });
+    expect(choixApresRelecture(['matin', 'apres_midi'], ['matin'], ['journee'])).toEqual({
+      choix: ['matin', 'apres_midi'],
+      ficheChangee: true,
+    });
+    expect(choixApresRelecture(['matin', 'apres_midi'], ['matin'], ['matin'])).toEqual({
+      choix: ['matin', 'apres_midi'],
+      ficheChangee: false,
+    });
   });
 
   it('seul l’auteur retire, et seulement avant la décision de NTanova', () => {

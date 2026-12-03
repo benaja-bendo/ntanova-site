@@ -8,7 +8,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(93);
+select plan(99);
 
 -- Mise en place (propriétaire) ------------------------------------------------------------------------------------------
 
@@ -273,11 +273,28 @@ select throws_ok(format($$select * from public.record_public_revision(%L, 'horai
 select is(pg_temp.constater(pg_temp.s(11), current_setting('essai.rev0')::uuid), 'acceptee',
   'Construction échouée : l''ancienne révision est servie, la proposition reste en attente');
 select is(pg_temp.constater(pg_temp.s(11), null), 'acceptee', 'Une page sans révision ne met rien en ligne');
-select is(pg_temp.constater(pg_temp.s(11), current_setting('essai.rev1')::uuid), 'en_ligne', 'La révision acceptée est servie : en ligne');
+-- Lot D (`20261204100000`) : le moment de construction lu dans la page servie se garde avec la mise en ligne.
+select throws_ok(format($$select * from public.record_public_revision(%L, 'horaires', %L, %L, now() + interval '1 hour')$$,
+                        pg_temp.s(11), pg_temp.url(pg_temp.s(11)), current_setting('essai.rev1')), '22023', null,
+  'Un moment de construction dans l''avenir est refusé');
+select set_config('essai.construite', (now() - interval '20 minutes')::text, true);
+select is((select string_agg(status::text, ',') from public.record_public_revision(pg_temp.s(11), 'horaires', pg_temp.url(pg_temp.s(11)),
+            current_setting('essai.rev1')::uuid, current_setting('essai.construite')::timestamptz)), 'en_ligne',
+  'La révision acceptée est servie : en ligne');
 select is(pg_temp.constater(pg_temp.s(11), current_setting('essai.rev1')::uuid), '', 'Un second constat ne trouve plus rien à mettre en ligne');
 reset role;
 select is((select online_url = pg_temp.url(pg_temp.s(11)) and online_at is not null from prive.page_proposals where id = pg_temp.p(1)), true,
   'La mise en ligne garde l''adresse et le moment du constat');
+select is((select online_built_at from prive.page_proposals where id = pg_temp.p(1)), current_setting('essai.construite')::timestamptz,
+  'Et le moment de construction de la page servie');
+select is((select string_agg(case when built_at is null then '-' when built_at = current_setting('essai.construite')::timestamptz then 'lu' else '?' end,
+                              ' / ' order by id) from prive.constats_publication where campus_id = pg_temp.s(11)),
+  '- / - / lu / -', 'Chaque constat garde le moment de construction lu, s''il y en avait un');
+set local role authenticated;
+select pg_temp.qui(pg_temp.c('A'));
+select is((select online_built_at from public.admin_page_proposals('closes') where proposal_id = pg_temp.p(1)),
+  current_setting('essai.construite')::timestamptz, 'La file de l''administration le rend, pour mesurer');
+reset role;
 select is((select string_agg(coalesce(result::text, ''), ' / ' order by id) from prive.constats_publication where campus_id = pg_temp.s(11)),
   '[{"etat": "acceptee", "proposition": "' || pg_temp.p(1) || '"}] / [{"etat": "acceptee", "proposition": "' || pg_temp.p(1)
   || '"}] / [{"etat": "en_ligne", "proposition": "' || pg_temp.p(1) || '"}] / []', 'Chaque constat s''écrit, même sans effet');
@@ -307,6 +324,10 @@ select public.set_campus_profile(pg_temp.s(11), '{journee}', '{francais,lingala}
 select set_config('essai.rev7', pg_temp.rev(pg_temp.s(11))::text, true);
 select is(pg_temp.constater(pg_temp.s(11), current_setting('essai.rev7')::uuid), 'remplacee',
   'La saisie de l''administration est servie à sa place : la proposition est « remplacée », jamais « en ligne »');
+reset role;
+select is((select online_built_at from prive.page_proposals where id = pg_temp.p(6)), null,
+  'Une proposition remplacée ne garde aucun moment de construction');
+set local role authenticated;
 select pg_temp.qui(pg_temp.c('R'));
 select is((select status::text from public.my_page_proposals(pg_temp.s(11)) where proposal_id = pg_temp.p(6)), 'remplacee',
   'L''école le lit');
@@ -424,6 +445,9 @@ select throws_ok(format($$update prive.page_proposals set status = 'acceptee' wh
   'Une acceptation sans révision est refusée');
 select throws_ok(format($$update prive.page_proposals set applied_revision = gen_random_uuid(), status = 'refusee' where id = %L$$, pg_temp.p(3)),
   '42501', null, 'La révision d''une proposition ne s''écrit qu''avec son acceptation');
+select throws_ok(format($$update prive.page_proposals set online_built_at = now(), status = 'refusee' where id = %L$$, pg_temp.p(3)),
+  '42501', null,
+  'Le moment de construction ne s''écrit qu''avec la mise en ligne');
 select throws_ok($$delete from prive.page_proposal_messages$$, '42501', null, 'Le dialogue ne s''efface pas');
 select throws_ok($$update prive.constats_publication set revision_seen = null$$, '42501', null, 'Un constat ne se réécrit pas');
 select throws_ok($$update prive.reglages_vitrine set origine_publique = 'javascript:alert(1)'$$, '23514', null,
