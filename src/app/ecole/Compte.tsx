@@ -384,7 +384,7 @@ export default function Compte({ aide }: { aide: string }) {
   };
 
   const ouvrirMonEcole = (siteId: string | null) => {
-    if (compte) ecrireEtatOnglet(compte.id, { siteId, rubrique: 'tout' });
+    if (compte) ecrireEtatOnglet(compte.id, { siteId, rubrique: 'accueil' });
     location.assign('/mon-ecole/');
   };
 

@@ -327,10 +327,96 @@ export function lienPagePublique(
   page: Pick<PageHoraires, 'publie' | 'numeroPublic'>,
   origine: string,
 ): string | null {
-  if (p.statut !== 'en_ligne' || !page.publie || !page.numeroPublic) return null;
+  return p.statut === 'en_ligne' ? lienFichePublique(page, origine) : null;
+}
+
+/**
+ * La fiche publique du site, si elle existe (lot E, « Ma page ») : publiée dans le catalogue, avec son numéro, sur l'origine
+ * de production. Elle montre la version de la dernière mise en ligne, pas la correction en relecture.
+ */
+export function lienFichePublique(
+  page: Pick<PageHoraires, 'publie' | 'numeroPublic'>,
+  origine: string,
+): string | null {
+  if (!page.publie || !page.numeroPublic) return null;
   if (!/^[0-9]+$/.test(page.numeroPublic) || !/^https?:\/\/[a-z0-9.:-]+$/.test(origine))
     return null;
   return `${origine}/ecoles/${page.numeroPublic}/`;
+}
+
+/**
+ * Une correction ouverte chez NTanova (envoyée, précision demandée, à revérifier, acceptée sans constat) : « Ma page »
+ * n'offre pas de nouvel envoi, la base le refuserait ; elle mène au suivi (revue du fondateur, 03/12).
+ */
+export const correctionOuverte = (p: Pick<PropositionHoraires, 'statut'> | null): boolean =>
+  p !== null && EN_COURS.includes(p.statut);
+
+/** Où en sont les horaires du catalogue sur la fiche publique (revue du fondateur, 03/12). */
+export type EtatPublication =
+  'publies' | 'a_confirmer' | 'fiche_visible' | 'fiche_retiree' | 'aucune_fiche';
+
+/**
+ * Le catalogue et la fiche ne disent pas la même chose (lot E, revue du fondateur) : les horaires du catalogue sont ceux
+ * que NTanova a acceptés ; ils ne sont « publiés sur la fiche » que si NTanova a constaté la mise en ligne (lot D). Acceptés
+ * sans constat, la fiche peut montrer encore les anciens. Sans constat, l'écran ne dit pas ce que lisent les familles :
+ * il invite à ouvrir la fiche (consigne du fondateur, 03/12). Une fiche retirée (ou jamais publiée) : aucune fiche n'est
+ * visible des familles. Les phrases reprennent celles de `suiviDeLaCorrection`.
+ */
+export function publicationDesHoraires(
+  page: Pick<PageHoraires, 'publie' | 'horaires'>,
+  suivie:
+    | (Pick<PropositionHoraires, 'statut' | 'propose' | 'dialogue'> &
+        Partial<Pick<PropositionHoraires, 'enLigneLe'>>)
+    | null,
+): { etat: EtatPublication; phrase: string } {
+  const constatee =
+    suivie?.statut === 'en_ligne' &&
+    horairesDansLOrdre(suivie.propose).join() === horairesDansLOrdre(page.horaires).join();
+  if (!page.publie)
+    return constatee
+      ? {
+          etat: 'fiche_retiree',
+          phrase: `Aucune fiche n’est visible des familles. ${suiviDeLaCorrection(suivie, page).phrase}`,
+        }
+      : {
+          etat: 'aucune_fiche',
+          phrase:
+            'Aucune fiche n’est visible des familles : ces horaires restent dans le catalogue.',
+        };
+  if (constatee)
+    return {
+      etat: 'publies',
+      phrase: suivie.enLigneLe
+        ? `Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne le ${dateLongue(suivie.enLigneLe)}.`
+        : 'Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne.',
+    };
+  if (suivie?.statut === 'acceptee')
+    return {
+      etat: 'a_confirmer',
+      phrase:
+        'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : la fiche peut montrer les anciens.',
+    };
+  return {
+    etat: 'fiche_visible',
+    phrase: 'Ouvrez la fiche publique pour vérifier les horaires affichés.',
+  };
+}
+
+/** Le seul geste principal de l'Accueil de « Mon école » (lot E). */
+export type GestePrincipal = 'gerer' | 'repondre' | 'suivre';
+
+/**
+ * L'Accueil propose un geste à la fois : « Répondre à NTanova » si une précision attend l'école, « Suivre ma correction »
+ * tant qu'une correction est chez NTanova (envoyée, acceptée sans constat), sinon « Gérer ma page ».
+ */
+export function gestePrincipal(
+  propositions: readonly Pick<PropositionHoraires, 'statut'>[],
+): GestePrincipal {
+  const p = propositionSuivie(propositions);
+  if (p?.statut === 'precision_demandee') return 'repondre';
+  // Envoyée, à revérifier ou acceptée en attente de mise en ligne : NTanova a la main, l'école suit.
+  if (p && EN_COURS.includes(p.statut)) return 'suivre';
+  return 'gerer';
 }
 
 /**

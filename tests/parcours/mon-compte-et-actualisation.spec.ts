@@ -99,29 +99,42 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await expect(page.getByText('Invitation acceptée')).toBeVisible();
 
     // 2. Passage sur « Mon compte » sans reconnexion : les deux sites sont proposés dans « Mes espaces », chacun par le
-    //    nom de l'école (lot E).
+    //    nom de l'école (lot E). Au téléphone, « Mon compte » est dans le menu « Compte et accès », au clavier.
+    const menu = page.getByRole('button', { name: 'Compte et accès' });
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await expect(menu).toBeFocused();
+    await menu.click();
     await page.getByRole('link', { name: 'Mon compte' }).click();
     await expect(page).toHaveURL('/mon-compte/');
     await expect(page.locator('[data-compte]')).toContainText('directrice@exemple.test');
     const espaces = page.getByRole('region', { name: 'Mes espaces' });
     await expect(espaces.getByRole('button', { name: /Lycée les Manguiers · / })).toHaveCount(2);
 
-    // 3. Choisir Mpita mène à /mon-ecole/ sans se reconnecter, directement sur Mpita.
+    // 3. Choisir Mpita mène à /mon-ecole/ sans se reconnecter, sur l'Accueil de Mpita (lot E).
     await espaces.getByRole('button', { name: /Lycée les Manguiers · Mpita/ }).click();
     await expect(page).toHaveURL('/mon-ecole/');
-    await expect(page.locator('[data-compte]')).toContainText('directrice@exemple.test');
-    await expect(page.getByLabel('Le site')).toHaveValue('40000000-0000-4000-8000-000000000022');
+    await expect(page.locator('[data-compte]').first()).toContainText('directrice@exemple.test');
+    const site = page.getByLabel('Site affiché');
+    await expect(site).toHaveValue('40000000-0000-4000-8000-000000000022');
     await expect(
-      page
-        .getByRole('region', { name: 'Horaires' })
-        .getByText('Dans le catalogue : aucun horaire.'),
+      page.getByRole('heading', { level: 1, name: '[Exemple] Lycée les Manguiers' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Vos horaires' }).getByText('aucun horaire'),
     ).toBeVisible();
 
-    // 4. Passer sur la rubrique « Ma page · Horaires », puis changer les données côté serveur.
-    await page.getByRole('button', { name: 'Ma page · Horaires' }).click();
-    await expect(page.locator('[data-rubrique-active]')).toHaveAttribute(
-      'data-rubrique-active',
-      'horaires',
+    // 4. Passer sur « Ma page » (l'adresse la garde), puis changer les données côté serveur.
+    const destinations = page.getByRole('navigation', { name: 'Mon école' });
+    await destinations.getByRole('link', { name: 'Ma page' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeFocused();
+    await expect(page).toHaveURL('/mon-ecole/#page');
+    await expect(destinations.getByRole('link', { name: 'Ma page' })).toHaveAttribute(
+      'aria-current',
+      'page',
     );
     await expect(page.getByRole('article')).toHaveCount(0);
 
@@ -139,20 +152,28 @@ test.describe('Mon compte et actualisation de Mon école', () => {
       localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
     });
 
-    // 5. F5 (rechargement) : même compte, même site (Mpita), même rubrique (Horaires) et données fraîches relues !
+    // 5. F5 (rechargement) : même compte, même site (Mpita), même destination (Ma page) et données fraîches relues !
     await page.reload();
-    await expect(page.locator('[data-compte]')).toContainText('directrice@exemple.test');
-    await expect(page.locator('[data-rubrique-active]')).toHaveAttribute(
-      'data-rubrique-active',
-      'horaires',
-    );
-    await expect(page.getByLabel('Le site')).toHaveValue('40000000-0000-4000-8000-000000000022');
+    await expect(page.locator('[data-compte]').first()).toContainText('directrice@exemple.test');
+    await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeVisible();
+    await expect(site).toHaveValue('40000000-0000-4000-8000-000000000022');
     await expect(
       page
         .getByRole('region', { name: 'Horaires' })
-        .getByText('Dans le catalogue : Le matin · L’après-midi.'),
+        .getByText('Enregistrés au catalogue : Le matin · L’après-midi.'),
     ).toBeVisible();
     await sansDebordement(page);
+
+    // 6. Le retour du navigateur ramène à l'Accueil, sur le même site, et F5 l'y garde ; « suivant » rend Ma page.
+    const accueil = page.getByRole('heading', { level: 1, name: '[Exemple] Lycée les Manguiers' });
+    await page.goBack();
+    await expect(accueil).toBeFocused();
+    await expect(site).toHaveValue('40000000-0000-4000-8000-000000000022');
+    await page.reload();
+    await expect(accueil).toBeVisible();
+    await expect(site).toHaveValue('40000000-0000-4000-8000-000000000022');
+    await page.goForward();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeVisible();
   });
 
   test('actualiser avant d’accepter une invitation garde un chemin clair pour la reprendre (déconnecté puis mauvais compte)', async ({

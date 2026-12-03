@@ -546,3 +546,47 @@ export async function attendreLaFicheGardee(
     )
     .toBe(longueur);
 }
+
+// Mon école (lot E, 03/12) : le cadre à trois destinations et « Compte et accès ».
+
+/**
+ * Lot E : avec un accès actif, Mon école s'ouvre sur l'Accueil du site ; les cartes d'accès sont dans « Mes accès », sous
+ * « Compte et accès » : le menu du rond en haut au téléphone, le volet gauche à l'ordinateur.
+ */
+export const accueilDe = (page: Page, etablissement: string | RegExp) =>
+  page.getByRole('heading', { level: 1, name: etablissement });
+async function compteEtAcces(page: Page) {
+  const menu = page.getByRole('button', { name: 'Compte et accès' });
+  if (await menu.isVisible()) {
+    if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click();
+    return true;
+  }
+  return false;
+}
+export async function ouvrirMesAcces(page: Page) {
+  // Attendre le cadre : le rond du téléphone ou le volet de l'ordinateur.
+  const volet = page.getByRole('navigation', { name: 'Compte et accès' });
+  await expect(page.getByRole('button', { name: 'Compte et accès' }).or(volet)).toBeVisible();
+  if (await compteEtAcces(page))
+    await page.getByRole('button', { name: 'Mes accès', exact: true }).click();
+  else await volet.getByRole('link', { name: 'Mes accès' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Mes accès' })).toBeVisible();
+}
+/** Une destination de Mon école (barre du bas au téléphone, volet à l'ordinateur) ; son titre prend le focus. */
+export async function allerA(page: Page, destination: 'Accueil' | 'Ma page' | 'Suivi') {
+  await page
+    .getByRole('navigation', { name: 'Mon école' })
+    .getByRole('link', { name: new RegExp(`^${destination}`) })
+    .click();
+  if (destination !== 'Accueil')
+    await expect(page.getByRole('heading', { level: 1, name: destination })).toBeFocused();
+}
+/** « Se déconnecter » : dans l'en-tête de « Vos accès », le menu ou le volet de Mon école, ou Mon compte. */
+export async function seDeconnecter(page: Page) {
+  const bouton = page.getByRole('button', { name: /^Se déconnecter/ });
+  await expect(
+    bouton.or(page.getByRole('button', { name: 'Compte et accès' })).first(),
+  ).toBeVisible();
+  await compteEtAcces(page);
+  await bouton.click();
+}

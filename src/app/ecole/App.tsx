@@ -34,7 +34,6 @@ import { ErreurReseau, type Utilisateur } from '../../modele/ports';
 import { dateLongue } from '../../modele/pointe-noire';
 import { obtenirEspaceEcole } from '../../infra/index';
 import { BoutonGoogle, useEnLigne } from '../commun/BoutonGoogle';
-import { MaPage } from './MaPage';
 import {
   InvitationsRecues,
   PerimetreInvitation,
@@ -51,9 +50,21 @@ import {
   effacerInvitationOnglet,
   lireEtatOnglet,
   lireInvitationOnglet,
+  rubriqueLue,
   type MessageCanalEcole,
   type RubriqueEcole,
 } from './session-onglet';
+import { CadreEcole, ChoixSite, TitreDestination, libelleSite } from './CadreEcole';
+import { EtatDeLecture, MaPage, SuiviDuSite, usePageDuSite, type Brouillons } from './MaPage';
+import type { SiteProposable } from '../../modele/vitrine-ecole';
+import {
+  gestePrincipal,
+  lienFichePublique,
+  propositionSuivie,
+  publicationDesHoraires,
+  suiviDeLaCorrection,
+} from '../../modele/vitrine-ecole';
+import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import { Bandeau } from '@/ui/v2/formulaire';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
@@ -64,9 +75,14 @@ import '@/ui/shadcn/theme.css';
 // d'adresse, historique, partage de l'onglet. Tant qu'il n'est pas accepté, il reste en `sessionStorage` pour survivre à F5.
 function retirerDuFragment(): string | 'invalide' | null {
   const jeton = lireJetonDuFragment(location.hash);
-  if (location.hash) history.replaceState(history.state, '', location.pathname + location.search);
+  // Lot E : une destination (`#page`, `#suivi`…) reste dans l'adresse ; seul un fragment d'invitation est retiré.
+  if (location.hash && rubriqueLue(location.hash.slice(1)) === null)
+    history.replaceState(history.state, '', location.pathname + location.search);
   return jeton;
 }
+
+/** La destination que porte l'adresse (`#suivi`), ou `null`. */
+const rubriqueDeLAdresse = () => rubriqueLue(location.hash.slice(1));
 
 /** Pourquoi l'écran de connexion revient : il le dit en une phrase. */
 type Fin = 'deconnexion' | 'expiree' | 'ailleurs' | 'autre_onglet' | null;
@@ -116,7 +132,12 @@ export default function App({
   const [verification, setVerification] = useState<Verification | null>(null);
   const [avis, setAvis] = useState<string[]>([]);
   const [siteChoisi, setSiteChoisi] = useState<string | null>(null);
-  const [rubrique, setRubrique] = useState<RubriqueEcole>('tout');
+  const [rubrique, setRubrique] = useState<RubriqueEcole>('accueil');
+  const [sites, setSites] = useState<SiteProposable[] | null>(null);
+  /** Arrivé sur une destination par un geste : son titre prend le focus. */
+  const [focusTitre, setFocusTitre] = useState(false);
+  // La saisie commencée de chaque site, le temps de l'onglet : une table stable, vidée à la déconnexion.
+  const [brouillons] = useState<Brouillons>(() => new Map());
   const mandatsVus = useRef<MandatEcole[] | null>(null);
   const canal = useRef<BroadcastChannel | null>(null);
   const initialise = useRef(false);
@@ -143,7 +164,9 @@ export default function App({
       setVerification(null);
       setAvis([]);
       setSiteChoisi(null);
-      setRubrique('tout');
+      setRubrique('accueil');
+      setSites(null);
+      brouillons.clear();
       setFin(raison);
       setInvitation((i) => {
         if (!garderInvitation) return { etat: 'aucune' };
@@ -160,7 +183,7 @@ export default function App({
         return jeton ? { etat: 'a_accepter', jeton } : { etat: 'aucune' };
       });
     },
-    [port],
+    [port, brouillons],
   );
 
   // Relit les accès en ligne. Ce qui a changé depuis la dernière lecture se dit (un accès retiré, suspendu, rétabli).
@@ -179,9 +202,14 @@ export default function App({
       do {
         enCours.encore = false;
         try {
-          const [lus, invitationsLues] = await Promise.all([p.mesMandats(), p.mesInvitations()]);
+          const [lus, invitationsLues, sitesLus] = await Promise.all([
+            p.mesMandats(),
+            p.mesInvitations(),
+            p.sitesProposables(),
+          ]);
           if (!toujoursLa()) return;
           setRecues(invitationsLues);
+          setSites(sitesLus);
           const avant = mandatsVus.current;
           if (avant) {
             const c = changementsDesMandats(avant, lus);
@@ -308,7 +336,7 @@ export default function App({
         const etat = lireEtatOnglet(restaure.id);
         setCompte(restaure);
         setSiteChoisi(etat.siteId);
-        setRubrique(etat.rubrique);
+        setRubrique(rubriqueDeLAdresse() ?? etat.rubrique);
         setPret(true);
         if (duFragment === 'invalide') {
           setInvitation({ etat: 'invalide' });
@@ -342,7 +370,7 @@ export default function App({
     if (c) {
       const etat = lireEtatOnglet(c.id);
       setSiteChoisi(etat.siteId);
-      setRubrique(etat.rubrique);
+      setRubrique(rubriqueDeLAdresse() ?? etat.rubrique);
       canal.current?.postMessage({ type: 'connexion', compte: c.id } satisfies MessageCanalEcole);
     }
     if (
@@ -395,6 +423,16 @@ export default function App({
   useEffect(() => {
     const nouveauLien = () => {
       if (!initialise.current) return;
+      // Le retour du navigateur entre les destinations (lot E) : l'adresse sans fragment est l'Accueil. L'onglet garde la
+      // destination, pour qu'une actualisation ne la remplace pas par l'ancienne.
+      const r = rubriqueDeLAdresse() ?? (location.hash === '' ? 'accueil' : null);
+      if (r) {
+        setRubrique(r);
+        setFocusTitre(true);
+        const c = port?.compte();
+        if (c) ecrireEtatOnglet(c.id, { siteId: lireEtatOnglet(c.id).siteId, rubrique: r });
+        return;
+      }
       const j = retirerDuFragment();
       if (j === null) return;
       tentativeInvitation.current += 1;
@@ -551,17 +589,26 @@ export default function App({
   const aideDeLInvitation = invitation.etat === 'refusee' || invitation.etat === 'invalide';
   const aucunAcces = mandats !== null && mandats.length === 0;
   const aUnMandatActif = Boolean(mandats?.some((m) => m.statut === 'actif'));
-  const montrerAcces = !aUnMandatActif || rubrique !== 'horaires';
-  const montrerMaPage = aUnMandatActif && rubrique !== 'acces';
+  const bloque = !enLigne || verification?.etat !== 'ok';
+  const sitesOuverts = sites ?? [];
+  const site = sitesOuverts.find((x) => x.siteId === siteChoisi) ?? sitesOuverts[0] ?? null;
 
-  const changerRubrique = (prochaine: RubriqueEcole) => {
+  /** Une destination par un geste : l'adresse la garde (retour du navigateur), l'onglet aussi (F5), son titre a le focus. */
+  const aller = (prochaine: RubriqueEcole) => {
     setRubrique(prochaine);
-    sauvegarderNavigation(compte, siteChoisi, prochaine);
+    setFocusTitre(true);
+    sauvegarderNavigation(compte, site?.siteId ?? siteChoisi, prochaine);
+    if (location.hash !== `#${prochaine}`)
+      history.pushState(history.state, '', `${location.pathname}${location.search}#${prochaine}`);
+    scrollTo({ top: 0 });
+  };
+  const choisirSite = (id: string) => {
+    setSiteChoisi(id);
+    sauvegarderNavigation(compte, id, rubrique);
   };
 
-  return (
-    <Cadre compte={compte} deconnecter={() => void deconnecter(false)}>
-      <h1>Vos accès</h1>
+  const bandeaux = (
+    <>
       <Reseau verification={verification} relire={() => void relire()} />
       {avis.map((a, i) => (
         <p key={i} className={v2.bandeAttention} role="status">
@@ -574,7 +621,7 @@ export default function App({
         aide={aide}
         reessayer={(j) => void examiner(j)}
         accepter={(j) => void accepter(j)}
-        bloque={!enLigne || verification?.etat !== 'ok'}
+        bloque={bloque}
         changerDeCompte={() => deconnecter(true)}
         abandonner={abandonnerInvitation}
         refuser={(jeton) => port.refuserInvitation(jeton)}
@@ -584,54 +631,109 @@ export default function App({
           void relire();
         }}
       />
-      <InvitationsRecues
+    </>
+  );
+
+  const recuesAffichees = recues.filter(
+    (r) => !(invitation.etat === 'apercu' && invitation.apercu.id === r.id),
+  );
+  const invitationsRecues = (
+    <InvitationsRecues
+      port={port}
+      invitations={recuesAffichees}
+      bloque={bloque}
+      surAcceptee={(mandat) => {
+        setInvitation({ etat: 'acceptee', mandat });
+        void relire();
+      }}
+      surRefusee={(i) => {
+        setRecues((x) => x.filter((y) => y.id !== i.id));
+        setInvitation({ etat: 'declinee', etablissement: i.etablissement });
+        void relire();
+      }}
+    />
+  );
+
+  const mesAcces = mandats !== null && mandats.length > 0 && (
+    <ul className="m-0 flex list-none flex-col gap-5 p-0" aria-label="Mes écoles">
+      {ecolesDesMandats(mandats).map((ecole) => (
+        <li key={ecole.etablissementId} className="flex flex-col gap-3">
+          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+            {ecole.mandats.map((m) => (
+              <li key={m.id}>
+                <CarteMandat
+                  mandat={m}
+                  bloque={bloque}
+                  lire={async () => {
+                    const p = m.siteId ? await port.permissions(m.siteId) : null;
+                    void relire();
+                    return p;
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+          <QuitterEcole
+            port={port}
+            ecole={ecole}
+            bloque={bloque}
+            surParti={(depart) => {
+              // Le départ se dit une fois : la relecture ne le redit pas comme un accès « qui a pris fin ».
+              const restants = (mandatsVus.current ?? []).filter(
+                (m) => m.etablissementId !== ecole.etablissementId,
+              );
+              mandatsVus.current = restants;
+              setMandats(restants);
+              setSites((x) => x?.filter((y) => y.etablissementId !== ecole.etablissementId) ?? x);
+              setAvis((x) => [
+                ...x,
+                `Vous avez quitté ${depart.etablissement || ecole.etablissement}. Votre compte NTanova et vos autres écoles restent disponibles.`,
+              ]);
+              void relire();
+            }}
+            surPlusDAcces={() => void relire()}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+
+  // Lot E : avec un accès actif et un site ouvert, le sas de travail (volet gauche, barre basse).
+  if (aUnMandatActif && site) {
+    return (
+      <SiteOuvert
+        key={site.siteId}
         port={port}
-        invitations={recues.filter(
-          (r) => !(invitation.etat === 'apercu' && invitation.apercu.id === r.id),
-        )}
-        bloque={!enLigne || verification?.etat !== 'ok'}
-        surAcceptee={(mandat) => {
-          setInvitation({ etat: 'acceptee', mandat });
-          void relire();
-        }}
-        surRefusee={(i) => {
-          setRecues((x) => x.filter((y) => y.id !== i.id));
-          setInvitation({ etat: 'declinee', etablissement: i.etablissement });
-          void relire();
-        }}
+        compte={compte}
+        site={site}
+        sites={sitesOuverts}
+        choisirSite={choisirSite}
+        rubrique={rubrique}
+        aller={aller}
+        focusTitre={focusTitre}
+        bloque={bloque}
+        relireAcces={relire}
+        originePublique={originePublique}
+        brouillons={brouillons}
+        deconnecter={() => void deconnecter(false)}
+        bandeaux={bandeaux}
+        acces={
+          <>
+            {invitationsRecues}
+            {mesAcces}
+            <ContacterNTanova lien={aide} />
+          </>
+        }
+        invitationsEnAttente={recuesAffichees.length}
       />
-      {aUnMandatActif && (
-        <nav
-          aria-label="Rubriques de mon école"
-          className="flex flex-wrap gap-2"
-          data-rubrique-active={rubrique}
-        >
-          {(
-            [
-              ['tout', 'Vue complète'],
-              ['horaires', 'Ma page · Horaires'],
-              ['acces', 'Mes accès'],
-            ] as const
-          ).map(([cle, libelle]) => (
-            <button
-              key={cle}
-              type="button"
-              aria-pressed={rubrique === cle}
-              className={
-                rubrique === cle
-                  ? cn(
-                      v2.boutonSecondairePetit,
-                      'border-primary bg-primary text-primary-foreground',
-                    )
-                  : v2.boutonSecondairePetit
-              }
-              onClick={() => changerRubrique(cle)}
-            >
-              {libelle}
-            </button>
-          ))}
-        </nav>
-      )}
+    );
+  }
+
+  return (
+    <Cadre compte={compte} deconnecter={() => void deconnecter(false)}>
+      <h1>Vos accès</h1>
+      {bandeaux}
+      {invitationsRecues}
       {mandats === null ? (
         verification === null && (
           <p className="text-muted-foreground" role="status">
@@ -647,65 +749,218 @@ export default function App({
           {!aideDeLInvitation && <ContacterNTanova lien={aide} texte="Demander un accès" />}
         </div>
       ) : (
-        montrerAcces && (
-          <ul className="m-0 flex list-none flex-col gap-5 p-0" aria-label="Mes écoles">
-            {ecolesDesMandats(mandats).map((ecole) => (
-              <li key={ecole.etablissementId} className="flex flex-col gap-3">
-                <ul className="m-0 flex list-none flex-col gap-3 p-0">
-                  {ecole.mandats.map((m) => (
-                    <li key={m.id}>
-                      <CarteMandat
-                        mandat={m}
-                        bloque={!enLigne || verification?.etat !== 'ok'}
-                        lire={async () => {
-                          const p = m.siteId ? await port.permissions(m.siteId) : null;
-                          void relire();
-                          return p;
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-                <QuitterEcole
-                  port={port}
-                  ecole={ecole}
-                  bloque={!enLigne || verification?.etat !== 'ok'}
-                  surParti={(depart) => {
-                    // Le départ se dit une fois : la relecture ne le redit pas comme un accès « qui a pris fin ».
-                    const restants = (mandatsVus.current ?? []).filter(
-                      (m) => m.etablissementId !== ecole.etablissementId,
-                    );
-                    mandatsVus.current = restants;
-                    setMandats(restants);
-                    setAvis((x) => [
-                      ...x,
-                      `Vous avez quitté ${depart.etablissement || ecole.etablissement}. Votre compte NTanova et vos autres écoles restent disponibles.`,
-                    ]);
-                    void relire();
-                  }}
-                  surPlusDAcces={() => void relire()}
-                />
-              </li>
-            ))}
-          </ul>
-        )
-      )}
-      {montrerMaPage && (
-        <MaPage
-          port={port}
-          cle={mandats!.map((m) => `${m.id}:${m.statut}`).join()}
-          bloque={!enLigne || verification?.etat !== 'ok'}
-          relireAcces={relire}
-          originePublique={originePublique}
-          siteInitial={siteChoisi}
-          surChoixSite={(id) => {
-            setSiteChoisi(id);
-            sauvegarderNavigation(compte, id, rubrique);
-          }}
-        />
+        mesAcces
       )}
       {!aideDeLInvitation && !aucunAcces && <ContacterNTanova lien={aide} />}
     </Cadre>
+  );
+}
+
+/**
+ * Le site ouvert dans le sas (lot E) : sa page est lue une fois pour les trois destinations ; `key={siteId}` la relit à
+ * chaque changement de site, la saisie commencée restant gardée par site (`brouillons`, mémoire de l'onglet).
+ */
+function SiteOuvert({
+  port,
+  compte,
+  site,
+  sites,
+  choisirSite,
+  rubrique,
+  aller,
+  focusTitre,
+  bloque,
+  relireAcces,
+  originePublique,
+  brouillons,
+  deconnecter,
+  bandeaux,
+  acces,
+  invitationsEnAttente,
+}: {
+  port: PortEspaceEcole;
+  compte: Utilisateur;
+  site: SiteProposable;
+  sites: readonly SiteProposable[];
+  choisirSite: (id: string) => void;
+  rubrique: RubriqueEcole;
+  aller: (r: RubriqueEcole) => void;
+  focusTitre: boolean;
+  bloque: boolean;
+  relireAcces: () => Promise<void>;
+  originePublique: string;
+  brouillons: Brouillons;
+  deconnecter: () => void;
+  bandeaux: ReactNode;
+  acces: ReactNode;
+  invitationsEnAttente: number;
+}) {
+  const etat = usePageDuSite({ port, siteId: site.siteId, relireAcces, brouillons });
+  const propositions = etat.lecture.etat === 'pret' ? etat.lecture.propositions : [];
+  const geste = gestePrincipal(propositions);
+  const choix = (
+    <ChoixSite
+      sites={sites}
+      siteId={site.siteId}
+      choisir={choisirSite}
+      saisies={new Set([...brouillons.keys()].filter((id) => id !== site.siteId))}
+    />
+  );
+
+  let contenu: ReactNode;
+  if (rubrique === 'acces') {
+    contenu = (
+      <>
+        <TitreDestination titre="Mes accès" focus={focusTitre} />
+        {acces}
+      </>
+    );
+  } else if (rubrique === 'page') {
+    contenu = (
+      <>
+        <TitreDestination titre="Ma page" focus={focusTitre}>
+          <p className="text-muted-foreground">
+            {site.etablissement} · {libelleSite(site)}
+          </p>
+        </TitreDestination>
+        {choix}
+        <MaPage
+          port={port}
+          siteId={site.siteId}
+          etat={etat}
+          bloque={bloque}
+          relireAcces={relireAcces}
+          originePublique={originePublique}
+          allerSuivi={() => aller('suivi')}
+        />
+      </>
+    );
+  } else if (rubrique === 'suivi') {
+    contenu = (
+      <>
+        <TitreDestination titre="Suivi" focus={focusTitre}>
+          <p className="text-muted-foreground">
+            {site.etablissement} · {libelleSite(site)}
+          </p>
+        </TitreDestination>
+        {choix}
+        <SuiviDuSite
+          port={port}
+          etat={etat}
+          bloque={bloque}
+          originePublique={originePublique}
+          allerPage={() => aller('page')}
+        />
+      </>
+    );
+  } else {
+    const lecture = etat.lecture;
+    const suivie = lecture.etat === 'pret' ? propositionSuivie(lecture.propositions) : null;
+    const fiche = lecture.etat === 'pret' ? lienFichePublique(lecture.page, originePublique) : null;
+    const publication =
+      lecture.etat === 'pret' ? publicationDesHoraires(lecture.page, suivie) : null;
+    contenu = (
+      <>
+        <TitreDestination
+          titre={site.etablissement}
+          precision={libelleSite(site)}
+          focus={focusTitre}
+          masqueAuTelephone
+        >
+          <p className="text-muted-foreground max-lg:hidden" aria-hidden>
+            {libelleSite(site)}
+          </p>
+        </TitreDestination>
+        {choix}
+        {invitationsEnAttente > 0 && (
+          <div className={cn(v2.bandeAttention, 'flex-col items-start gap-1')} role="status">
+            <p>
+              {invitationsEnAttente === 1
+                ? 'Une invitation attend votre réponse.'
+                : `${invitationsEnAttente} invitations attendent votre réponse.`}
+            </p>
+            <button type="button" className={v2.lien} onClick={() => aller('acces')}>
+              Voir dans Mes accès
+            </button>
+          </div>
+        )}
+        {lecture.etat !== 'pret' ? (
+          <EtatDeLecture etat={etat} />
+        ) : (
+          <>
+            <section
+              className={cn(v2.carte, 'border-2 border-primary')}
+              aria-labelledby="accueil-action"
+            >
+              <h2 id="accueil-action" className={v2.titreSection}>
+                {geste === 'repondre'
+                  ? 'NTanova vous pose une question'
+                  : geste === 'suivre'
+                    ? 'Votre correction est en cours'
+                    : 'Votre page'}
+              </h2>
+              <p>
+                {geste === 'gerer'
+                  ? etat.saisieEnCours
+                    ? 'Vous avez commencé une correction des horaires : elle n’est pas encore envoyée.'
+                    : 'Vérifiez ce que les familles lisent sur votre école et proposez une correction si besoin.'
+                  : suivie
+                    ? suiviDeLaCorrection(suivie, lecture.page).phrase
+                    : ''}
+              </p>
+              <button
+                type="button"
+                className={cn(v2.bouton, 'w-full lg:w-fit')}
+                onClick={() => aller(geste === 'gerer' ? 'page' : 'suivi')}
+              >
+                {geste === 'repondre'
+                  ? 'Répondre à NTanova'
+                  : geste === 'suivre'
+                    ? 'Suivre ma correction'
+                    : etat.saisieEnCours
+                      ? 'Reprendre ma correction'
+                      : 'Gérer ma page'}
+              </button>
+            </section>
+            <section className={v2.carte} aria-labelledby="accueil-familles">
+              <h2 id="accueil-familles" className={v2.titreSection}>
+                Vos horaires
+              </h2>
+              {/* Revue du fondateur : le catalogue (acceptés par NTanova) n'est pas la fiche (mise en ligne constatée). */}
+              <dl className="m-0 flex flex-col gap-1 [&_dd]:m-0 [&_dt]:text-sm [&_dt]:text-muted-foreground">
+                <dt>Enregistrés au catalogue</dt>
+                <dd className="font-bold">
+                  {lecture.page.horaires.length
+                    ? libellesDesHoraires(lecture.page.horaires).join(' · ')
+                    : 'aucun horaire'}
+                </dd>
+                <dt className="mt-2">Sur la fiche publique</dt>
+                <dd>{publication?.phrase}</dd>
+              </dl>
+              {fiche && (
+                <a className={cn(v2.lien, 'w-fit')} href={fiche} target="_blank" rel="noopener">
+                  Voir la fiche publique<span className="sr-only"> (nouvel onglet)</span>
+                </a>
+              )}
+            </section>
+          </>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <CadreEcole
+      compte={compte}
+      site={site}
+      rubrique={rubrique}
+      aller={aller}
+      compteurSuivi={geste === 'repondre' ? 1 : 0}
+      deconnecter={deconnecter}
+    >
+      {bandeaux}
+      {contenu}
+    </CadreEcole>
   );
 }
 

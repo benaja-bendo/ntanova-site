@@ -6,6 +6,7 @@ import {
   ecrireInvitationOnglet,
   effacerEtatOnglet,
   effacerInvitationOnglet,
+  rubriqueLue,
   lireEtatOnglet,
   lireInvitationOnglet,
 } from '../../src/app/ecole/session-onglet';
@@ -32,22 +33,39 @@ afterEach(() => memoire.clear());
 
 describe('état de navigation propre à l’onglet', () => {
   it('conserve le site et la rubrique pour le même compte, et les ignore pour un autre compte', () => {
-    ecrireEtatOnglet('compte-a', { siteId: 'site-2', rubrique: 'horaires' });
-    expect(lireEtatOnglet('compte-a')).toEqual({ siteId: 'site-2', rubrique: 'horaires' });
-    expect(lireEtatOnglet('compte-b')).toEqual({ siteId: null, rubrique: 'tout' });
+    ecrireEtatOnglet('compte-a', { siteId: 'site-2', rubrique: 'suivi' });
+    expect(lireEtatOnglet('compte-a')).toEqual({ siteId: 'site-2', rubrique: 'suivi' });
+    expect(lireEtatOnglet('compte-b')).toEqual({ siteId: null, rubrique: 'accueil' });
     effacerEtatOnglet();
     expect(memoire.has(CLE_ETAT_ONGLET)).toBe(false);
-    expect(lireEtatOnglet('compte-a')).toEqual({ siteId: null, rubrique: 'tout' });
+    expect(lireEtatOnglet('compte-a')).toEqual({ siteId: null, rubrique: 'accueil' });
   });
 
   it('ignore un état corrompu ou une rubrique inconnue', () => {
     memoire.set(CLE_ETAT_ONGLET, '{invalide');
-    expect(lireEtatOnglet('compte-a')).toEqual({ siteId: null, rubrique: 'tout' });
+    expect(lireEtatOnglet('compte-a')).toEqual({ siteId: null, rubrique: 'accueil' });
     memoire.set(
       CLE_ETAT_ONGLET,
       JSON.stringify({ compteId: 'compte-a', siteId: 's-1', rubrique: 'autre' }),
     );
-    expect(lireEtatOnglet('compte-a')).toEqual({ siteId: 's-1', rubrique: 'tout' });
+    expect(lireEtatOnglet('compte-a')).toEqual({ siteId: 's-1', rubrique: 'accueil' });
+  });
+
+  it('lot E : un onglet ouvert avant la mise à jour garde sa place (« tout » → Accueil, « horaires » → Ma page)', () => {
+    for (const [ancienne, nouvelle] of [
+      ['tout', 'accueil'],
+      ['horaires', 'page'],
+    ] as const) {
+      memoire.set(
+        CLE_ETAT_ONGLET,
+        JSON.stringify({ compteId: 'compte-a', siteId: 's-1', rubrique: ancienne }),
+      );
+      expect(lireEtatOnglet('compte-a')).toEqual({ siteId: 's-1', rubrique: nouvelle });
+    }
+    expect(rubriqueLue('suivi')).toBe('suivi');
+    expect(rubriqueLue('acces')).toBe('acces');
+    expect(rubriqueLue('#page')).toBeNull();
+    expect(rubriqueLue(42)).toBeNull();
   });
 });
 
