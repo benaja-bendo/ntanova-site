@@ -129,7 +129,7 @@ export function composerInvitation(c: CourrierInvitation): Courrier {
       `1. Ouvrez ${compte}`,
       `2. Connectez-vous avec Google, avec cette adresse : ${c.email}`,
       '   Pas encore de compte NTanova ? « Créer mon compte » le crée avec cette adresse.',
-      '3. Sous « Invitations reçues », vérifiez l’établissement, le site et le rôle, puis touchez « Accepter » ou « Refuser ».',
+      '3. Dans « Mes espaces », l’invitation montre l’établissement, le site et le rôle : touchez « Accepter » ou « Refuser ».',
       '',
       'Déjà connecté à NTanova ? Retrouvez l’invitation dans Mon compte, dans votre onglet ouvert.',
       '',

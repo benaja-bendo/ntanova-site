@@ -98,15 +98,16 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await confirmer(page);
     await expect(page.getByText('Invitation acceptée')).toBeVisible();
 
-    // 2. Passage sur « Mon compte » sans reconnexion : les deux sites sont proposés.
+    // 2. Passage sur « Mon compte » sans reconnexion : les deux sites sont proposés dans « Mes espaces », chacun par le
+    //    nom de l'école (lot E).
     await page.getByRole('link', { name: 'Mon compte' }).click();
     await expect(page).toHaveURL('/mon-compte/');
     await expect(page.locator('[data-compte]')).toContainText('directrice@exemple.test');
-    const listeSites = page.getByRole('list', { name: 'Sites accessibles dans Mon école' });
-    await expect(listeSites.getByRole('button')).toHaveCount(2);
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await expect(espaces.getByRole('button', { name: /Lycée les Manguiers · / })).toHaveCount(2);
 
     // 3. Choisir Mpita mène à /mon-ecole/ sans se reconnecter, directement sur Mpita.
-    await listeSites.getByRole('button', { name: /Mpita/ }).click();
+    await espaces.getByRole('button', { name: /Lycée les Manguiers · Mpita/ }).click();
     await expect(page).toHaveURL('/mon-ecole/');
     await expect(page.locator('[data-compte]')).toContainText('directrice@exemple.test');
     await expect(page.getByLabel('Le site')).toHaveValue('40000000-0000-4000-8000-000000000022');
@@ -232,14 +233,15 @@ test.describe('Mes espaces depuis Mon compte', () => {
     await compteGoogle(page, 'relais@exemple.test');
     await continuer(page);
 
-    // L'identité une seule fois, puis « Mes espaces » ; l'invitation reste une action à traiter, plus bas.
-    await expect(page.getByText('relais@exemple.test')).toHaveCount(1);
+    // L'identité en tête, puis « Mes espaces » sans l'adresse (« Mon profil » la redit, plus bas, avec « Google »).
+    await expect(page.locator('[data-compte]')).toHaveText('relais@exemple.test');
     const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await expect(espaces.getByText('relais@exemple.test')).toHaveCount(0);
     await expect(espaces.getByRole('link', { name: 'Ouvrir l’espace relais' })).toHaveAttribute(
       'href',
       '/relais/',
     );
-    await expect(page.getByRole('region', { name: 'Invitations reçues' })).toBeVisible();
+    await expect(espaces.getByRole('group', { name: /^Invitation : / })).toBeVisible();
     const haut360 = await hautDuLien(page, 'Ouvrir l’administration');
     await sansDebordement(page);
 
@@ -379,7 +381,12 @@ test.describe('Mes espaces depuis Mon compte', () => {
     await expect(
       page.getByText('L’administration et l’espace relais n’ont pas pu être vérifiés.'),
     ).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Invitations reçues' })).toBeVisible();
+    await expect(
+      page
+        .getByRole('region', { name: 'Mes espaces' })
+        .getByRole('group', { name: /^Invitation : / })
+        .first(),
+    ).toBeVisible();
     await page.evaluate(() => localStorage.removeItem('ntanova-faux-ecole-panne'));
     await page.getByRole('button', { name: 'Réessayer', exact: true }).click();
     const espaces = page.getByRole('region', { name: 'Mes espaces' });
@@ -474,5 +481,150 @@ test.describe('Mes espaces depuis Mon compte', () => {
     await expect(
       page.getByText(/Connectez-vous avec le compte choisi dans Mon compte/),
     ).toContainText('directrice@exemple.test');
+  });
+});
+
+// Lot E (proposition « Mon profil » du 03/12) : le nom affiché se change sur place, se relit après F5, et un refus se lit.
+// La vraie API : le droit `update (display_name)`, la normalisation et le refus au-delà de 80 caractères sont gardés par
+// `supabase/tests/lot_1_comptes.test.sql` ; l'adaptateur, par `tests/unitaires/adaptateur-espace-ecole.test.ts`.
+test.describe('Mon profil (lot E)', () => {
+  test('changer son nom : feuille sans croix à 360 px, champ sur place à 1 280 px ; F5, réseau coupé, réponse perdue', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/mon-compte/');
+    // Une page privée : ni moteur de recherche ni référent.
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'noindex, nofollow',
+    );
+    // Un compte sans nom affiché (le faux serveur prend sinon le début de l'adresse).
+    await page.evaluate(() =>
+      localStorage.setItem(
+        'ntanova-faux-ecole-profils',
+        JSON.stringify({ 'directrice@exemple.test': { nom: '' } }),
+      ),
+    );
+    await compteGoogle(page, 'directrice@exemple.test');
+    await continuer(page);
+
+    // Sans nom : le rond prend l'initiale de l'adresse, « Mon profil » propose d'en ajouter un.
+    await expect(page.locator('[data-initiales]').first()).toHaveText('D');
+    const profil = page.getByRole('region', { name: 'Mon profil' });
+    await expect(profil.getByRole('button', { name: 'Ajouter le nom affiché' })).toBeVisible();
+    await expect(profil.getByText('Aucun nom')).toBeVisible();
+    await expect(
+      profil.getByRole('link', { name: 'Lire la page Confidentialité' }),
+    ).toHaveAttribute('href', '/confidentialite/');
+    // L'adresse est tenue par Google : aucun bouton pour la changer ici.
+    await expect(
+      profil.getByText(/^Google : modifiable seulement dans votre compte Google$/),
+    ).toHaveCount(1);
+    await expect(profil.getByRole('button')).toHaveCount(1);
+
+    // 360 px : une feuille, sans croix (« Annuler » ferme), le champ a le focus ; vide et trop long sont refusés.
+    const modifier = page.getByRole('button', { name: 'Modifier mon profil' });
+    await modifier.click();
+    const feuille = page.getByRole('dialog', { name: 'Modifier mon profil' });
+    await expect(feuille).toBeVisible();
+    await expect(feuille.getByRole('button', { name: /Close|Fermer/ })).toHaveCount(0);
+    const champ = feuille.getByLabel('Nom affiché');
+    await expect(champ).toBeFocused();
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille.getByRole('alert')).toHaveText('Écrivez le nom à afficher.');
+    await champ.fill('é'.repeat(81));
+    await expect(feuille.getByText('1 caractère de trop.')).toBeVisible();
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille.getByRole('alert')).toHaveText('Le nom compte 80 caractères au plus.');
+    await feuille.getByRole('button', { name: 'Annuler' }).click();
+    await expect(feuille).toHaveCount(0);
+    await expect(modifier).toBeFocused();
+
+    // Réseau coupé : rien ne change, l'écran le dit ; la feuille reste ouverte avec la saisie.
+    await modifier.click();
+    await champ.fill('  Awa   Mabiala ');
+    await context.setOffline(true);
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille.getByRole('alert')).toContainText(
+      'Pas de réseau : votre nom n’a pas changé',
+    );
+    await expect(champ).toHaveValue('  Awa   Mabiala ');
+    await context.setOffline(false);
+
+    // Le nom est écrit mais la réponse se perd : « Réessayer » ne fait qu'une écriture du même nom.
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-perte', '1'));
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille.getByRole('alert')).toContainText(
+      'votre nom est peut-être déjà enregistré',
+    );
+    await feuille.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(feuille).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Nom enregistré.' })).toBeVisible();
+    await expect(page.locator('[data-nom]')).toHaveText('Awa Mabiala');
+    await expect(page.locator('[data-initiales]').first()).toHaveText('AM');
+    await expect(modifier).toBeFocused();
+    await sansDebordement(page);
+
+    // F5 : le nom est relu du serveur.
+    await page.reload();
+    await expect(profil.locator('[data-nom-affiche]')).toHaveText('Awa Mabiala');
+
+    // 1 280 px : le champ s'ouvre sur place dans « Mon profil », Échap l'abandonne et rend le focus.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const ligne = profil.getByRole('button', { name: 'Modifier le nom affiché' });
+    await ligne.click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const surPlace = profil.getByLabel('Nom affiché');
+    await expect(surPlace).toBeFocused();
+    await surPlace.fill('Awa M.');
+    await page.keyboard.press('Escape');
+    await expect(surPlace).toHaveCount(0);
+    await expect(ligne).toBeFocused();
+    await expect(profil.locator('[data-nom-affiche]')).toHaveText('Awa Mabiala');
+    await ligne.click();
+    await profil.getByLabel('Nom affiché').fill('Awa M.');
+    await page.keyboard.press('Enter');
+    await expect(profil.locator('[data-nom-affiche]')).toHaveText('Awa M.');
+    await expect(page.locator('[data-nom]')).toHaveText('Awa M.');
+    await sansDebordement(page);
+  });
+
+  test('une invitation se répond dans « Mes espaces » ; acceptée, l’école paraît par son nom avec le focus, à 360 et 1 280 px', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/?scenario=bicala');
+    await continuer(page);
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    const invitation = espaces.getByRole('group', { name: 'Invitation : [Exemple] Bicala School' });
+    await expect(invitation.getByText('Invitation reçue')).toBeVisible();
+    await expect(
+      invitation.getByText('Rien ne s’ouvre sans votre réponse.', { exact: false }),
+    ).toBeVisible();
+    await expect(
+      invitation.getByRole('button', { name: 'Accepter', exact: true }),
+    ).toBeInViewport();
+    await sansDebordement(page);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(
+      invitation.getByRole('button', { name: 'Accepter', exact: true }),
+    ).toBeInViewport();
+    await sansDebordement(page);
+    await page.setViewportSize({ width: 360, height: 640 });
+
+    await invitation.getByRole('button', { name: 'Accepter', exact: true }).click();
+    await expect(
+      espaces.getByText('Invitation acceptée : votre accès à [Exemple] Bicala School est ouvert.'),
+    ).toBeVisible();
+    await expect(invitation).toHaveCount(0);
+    const ecoles = espaces.getByRole('button', { name: /^\[Exemple\] Bicala School · / });
+    await expect(ecoles).toHaveCount(2);
+    await expect(ecoles.first()).toBeFocused();
+    await expect(espaces.getByRole('button', { name: /Bicala School · Moungali/ })).toContainText(
+      'Mon école · Responsable',
+    );
+
+    await espaces.getByRole('button', { name: /Bicala School · Moungali/ }).click();
+    await expect(page).toHaveURL('/mon-ecole/');
+    await expect(page.locator('[data-compte]')).toContainText('direction.bicala@exemple.test');
   });
 });

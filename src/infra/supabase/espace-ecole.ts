@@ -287,7 +287,7 @@ export function creerEspaceEcole(
       const moi = compte!;
       const [profil, relais, admin] = await avecDelai(
         Promise.all([
-          c.from('profiles').select('display_name').eq('id', moi.id).maybeSingle(),
+          c.from('profiles').select('display_name, created_at').eq('id', moi.id).maybeSingle(),
           c.from('relais').select('statut').eq('id', moi.id).maybeSingle(),
           c.rpc('mon_acces_admin'),
         ]),
@@ -304,7 +304,28 @@ export function creerEspaceEcole(
         nom: typeof profil.data?.display_name === 'string' ? profil.data.display_name : '',
         relais: relaisValide,
         admin: a?.administrateur === true,
+        creeLe: typeof profil.data?.created_at === 'string' ? profil.data.created_at : null,
       };
+    },
+
+    async changerNom(nom: string): Promise<string> {
+      const c = sb();
+      const moi = compte;
+      if (!moi) throw new ErreurSession('session');
+      // Le seul profil du compte (politique « Chacun change son nom d'affichage ») ; la base nettoie les espaces.
+      const { data, error } = await avecDelai(
+        c
+          .from('profiles')
+          .update({ display_name: nom })
+          .eq('id', moi.id)
+          .select('display_name')
+          .single(),
+        DELAI,
+      );
+      verifier(error, c);
+      const ecrit = (data as { display_name?: unknown } | null)?.display_name;
+      if (typeof ecrit !== 'string') throw new Error('Réponse inattendue au changement de nom');
+      return ecrit;
     },
 
     async devenirRelais(): Promise<StatutRelaisCompte> {

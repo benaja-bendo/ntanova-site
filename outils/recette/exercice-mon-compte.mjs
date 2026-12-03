@@ -9,6 +9,9 @@
 //      compte neuf ;
 //   2. ce que lit la liste « Relais » de l'administration (`relais` + `relay_identities`, par le jeton d'Ada) : Claire n'y
 //      est pas ;
+//   2 bis. lot E, « Mon profil » : Claire change son nom affiché comme l'écran (PATCH de `profiles` filtré sur son id, une
+//      seule colonne, la ligne relue) : le nom revient normalisé, la date de création se lit ; 81 caractères sont refusés
+//      (23514) ; la même requête sur le profil de Rémi ne touche rien ; une autre colonne est refusée ;
 //   3. le site construit contre la pile, servi par Wrangler, dans Chromium à 360 × 640 : Claire, depuis Mon compte, ouvre
 //      « Devenir relais NTanova » (rien ne part), puis envoie sa candidature par un double appui : une seule ligne, en
 //      attente, à sa propre adresse ; l'écran dit « Candidature envoyée » ;
@@ -167,6 +170,56 @@ try {
     !avant.some((r) => r.id === claire.id || r.email === claire.courriel) &&
       avant.some((r) => r.id === bruno.id && r.statut === 'en_attente'),
     'Claire, profil simple, est absente de la liste « Relais » ; Bruno y est en attente',
+  );
+
+  // 2 bis. Lot E : le nom affiché, comme `changerNom` (`src/infra/supabase/espace-ecole.ts`) -----------------------------
+  etape('Lot E : changer son nom affiché par la vraie API');
+  claire.jeton = (await connexion(claire)).json.access_token;
+  const changerNom = (jeton, id, corps) =>
+    fetch(`${S.API_URL}/rest/v1/profiles?id=eq.${id}&select=display_name`, {
+      method: 'PATCH',
+      headers: {
+        apikey: S.PUBLISHABLE_KEY,
+        Authorization: `Bearer ${jeton}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+        Accept: 'application/vnd.pgrst.object+json',
+      },
+      body: JSON.stringify(corps),
+    }).then(async (r) => ({ statut: r.status, json: await r.json().catch(() => null) }));
+  const nomRemi = sql(`select display_name from public.profiles where id = '${remi.id}'`);
+  const sien = await changerNom(claire.jeton, claire.id, { display_name: '  Claire\t Mabiala ' });
+  constat(
+    sien.statut === 200 && sien.json?.display_name === 'Claire Mabiala',
+    `Claire change son nom : relu « ${sien.json?.display_name} » (normalisé), statut ${sien.statut}`,
+  );
+  const lu = await appel(`/rest/v1/profiles?id=eq.${claire.id}&select=display_name,created_at`, {
+    jeton: claire.jeton,
+  });
+  constat(
+    lu.statut === 200 &&
+      lu.json?.[0]?.display_name === 'Claire Mabiala' &&
+      !!lu.json?.[0]?.created_at,
+    'Mon compte relit son nom et sa date de création',
+  );
+  const long = await changerNom(claire.jeton, claire.id, { display_name: 'é'.repeat(81) });
+  constat(
+    long.statut === 400 &&
+      long.json?.code === '23514' &&
+      sql(`select display_name from public.profiles where id = '${claire.id}'`) ===
+        'Claire Mabiala',
+    `81 caractères : refusé (${long.statut} ${long.json?.code}), le nom reste « Claire Mabiala »`,
+  );
+  const autre = await changerNom(claire.jeton, remi.id, { display_name: 'Pas Rémi' });
+  constat(
+    autre.statut !== 200 &&
+      sql(`select display_name from public.profiles where id = '${remi.id}'`) === nomRemi,
+    `Le profil de Rémi : aucune ligne touchée (${autre.statut}), son nom inchangé`,
+  );
+  const colonne = await changerNom(claire.jeton, claire.id, { created_at: '2020-01-01T00:00:00Z' });
+  constat(
+    colonne.statut === 401 || colonne.statut === 403,
+    `Une autre colonne que le nom : refusée (${colonne.statut})`,
   );
 
   // 3. Le site --------------------------------------------------------------------------------------------------------

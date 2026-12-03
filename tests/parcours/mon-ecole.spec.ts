@@ -223,14 +223,15 @@ test.describe('le retrait pendant une session ouverte', () => {
     await compteGoogle(page, 'tiers@exemple.test');
     await continuer(page);
     await expect(page.getByRole('heading', { name: 'Mes espaces' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Invitations reçues' })).toHaveCount(0);
+    await expect(page.getByRole('group', { name: /^Invitation : / })).toHaveCount(0);
     await page.getByRole('button', { name: 'Se déconnecter' }).click();
 
     // La personne invitée suit le courrier : « Mon compte », connectée avec l'adresse invitée (casse indifférente).
     await compteGoogle(page, 'responsable@exemple.test');
     await continuer(page);
-    const recues = page.getByRole('region', { name: 'Invitations reçues' });
-    const sienne = recues.getByRole('group', { name: /Les Palmiers/ });
+    // Lot E : l'invitation se lit et se répond dans « Mes espaces ».
+    const recues = page.getByRole('region', { name: 'Mes espaces' });
+    const sienne = recues.getByRole('group', { name: /^Invitation : .*Les Palmiers/ });
     await expect(sienne.getByText('Tient la page')).toBeVisible();
     await expect(sienne.getByText('Site 1', { exact: true })).toBeVisible();
     // Actualiser avant d'accepter : l'invitation est toujours là.
@@ -240,10 +241,13 @@ test.describe('le retrait pendant une session ouverte', () => {
     await expect(
       page.getByText(/Invitation acceptée : votre accès à .*Les Palmiers/),
     ).toBeVisible();
-    await expect(recues).toHaveCount(0);
+    await expect(sienne).toHaveCount(0);
+    // L'école se lit par son nom, et le focus y est posé.
+    const ecole = recues.getByRole('button', { name: /Les Palmiers · Site 1/ });
+    await expect(ecole).toBeFocused();
     await page.reload();
-    await expect(page.getByRole('region', { name: 'Invitations reçues' })).toHaveCount(0);
-    await page.getByRole('button', { name: /Ouvrir Mon école/ }).click();
+    await expect(page.getByRole('group', { name: /^Invitation : / })).toHaveCount(0);
+    await ecole.click();
     await expect(page).toHaveURL('/mon-ecole/');
     await page.getByRole('button', { name: 'Mes accès' }).click();
     const palmiers = carte(page, /Les Palmiers/);
@@ -898,10 +902,9 @@ test.describe('Ma page : corriger les horaires', () => {
 // Lot B des retours du 03/12 : refuser une invitation, quitter une école. Le faux serveur rejoue les règles de
 // `20261203230000_refus_et_depart_ecole.sql` ; la vraie API : `outils/recette/exercice-refus-depart.mjs`.
 test.describe('refuser une invitation, quitter une école (lot B)', () => {
+  // Dans « Mes espaces » de Mon compte comme dans « Invitations reçues » de Mon école : le même groupe.
   const recue = (page: Page, nom: string) =>
-    page
-      .getByRole('region', { name: 'Invitations reçues' })
-      .getByRole('group', { name: `Invitation : ${nom}` });
+    page.getByRole('group', { name: `Invitation : ${nom}` });
   const perdreLaProchaineReponse = (page: Page) =>
     page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-perte', '1'));
 
@@ -1142,7 +1145,7 @@ test.describe('refuser une invitation, quitter une école (lot B)', () => {
     await compteGoogle(page, 'refus@exemple.test');
     await continuer(page);
     const invitation = page
-      .getByRole('region', { name: 'Invitations reçues' })
+      .getByRole('region', { name: 'Mes espaces' })
       .getByRole('group', { name: /^Invitation : / });
     await invitation.getByRole('button', { name: 'Refuser', exact: true }).click();
     await page

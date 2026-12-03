@@ -692,6 +692,9 @@ describe('le courrier d’une invitation', () => {
     expect(c.corps).toContain('avec cette adresse : personne1@exemple.test');
     // Lot B des retours du 03/12 : refuser est dit, et la personne déjà connectée sait où chercher (relance comprise).
     expect(c.corps).toContain('« Accepter » ou « Refuser »');
+    // Lot E : l'invitation se traite dans « Mes espaces » de Mon compte ; la rubrique « Invitations reçues » n'y est plus.
+    expect(c.corps).toContain('Dans « Mes espaces »');
+    expect(c.corps).not.toContain('Invitations reçues');
     expect(c.corps).toContain(
       'Déjà connecté à NTanova ? Retrouvez l’invitation dans Mon compte, dans votre onglet ouvert.',
     );
