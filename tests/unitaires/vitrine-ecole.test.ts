@@ -1,16 +1,22 @@
 // Lot 2 SaaS (ticket 258) : les règles que l'écran « Ma page » applique avant d'appeler la base (qui décide). Les droits,
 // l'envoi rejoué et la version de départ : `supabase/tests/lot_2_propositions*.test.sql` et la vraie API.
 import { describe, expect, it } from 'vitest';
+import { listes } from '../../src/modele/listes';
 import {
   basculerHoraire,
   erreurHoraires,
   etapesDuSuivi,
   horairesDansLOrdre,
+  lienPagePublique,
   memeEnvoi,
   peutRetirer,
   phraseDuRefus,
+  propositionSuivie,
   refusPropositionSelonCode,
+  suiviDeLaCorrection,
   type PageHoraires,
+  type PropositionHoraires,
+  type StatutProposition,
 } from '../../src/modele/vitrine-ecole';
 
 const PAGE: PageHoraires = {
@@ -64,6 +70,66 @@ describe('le suivi', () => {
     expect(etapesDuSuivi({ statut: 'precision_demandee' })[1]!.titre).toBe(
       'NTanova attend votre réponse',
     );
+  });
+
+  // Lot D des retours du 03/12 : qui doit agir. Avant, l'acceptation promettait la page « à la prochaine mise en ligne »
+  // (faux après une construction échouée) et une correction constatée ne menait à aucune page.
+  it('dit qui doit agir, sans promettre la mise en ligne avant le constat', () => {
+    const s = (statut: StatutProposition, dialogue: PropositionHoraires['dialogue'] = []) =>
+      suiviDeLaCorrection({ statut, dialogue });
+    expect(s('envoyee')).toMatchObject({
+      qui: 'ntanova',
+      phrase: 'Envoyée à NTanova pour relecture.',
+    });
+    expect(s('a_reverifier')).toMatchObject({
+      qui: 'ntanova',
+      phrase: 'Envoyée à NTanova pour relecture.',
+    });
+    const reponse = {
+      id: 'r',
+      le: '2026-12-02T10:00:00Z',
+      auteur: 'ecole' as const,
+      genre: 'reponse' as const,
+      texte: 'Oui.',
+    };
+    expect(s('envoyee', [reponse]).phrase).toBe(
+      'Votre réponse est partie. NTanova relit votre correction.',
+    );
+    expect(s('precision_demandee')).toMatchObject({ qui: 'ecole', titre: 'À vous de répondre' });
+    expect(s('acceptee')).toMatchObject({
+      qui: 'ntanova',
+      phrase: 'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne.',
+    });
+    expect(s('en_ligne')).toMatchObject({
+      qui: 'personne',
+      phrase: 'Vos horaires sont sur la page.',
+    });
+    expect(s('remplacee')).toMatchObject({ qui: 'personne', titre: 'Remplacée' });
+    expect(s('refusee')).toMatchObject({ qui: 'personne', titre: 'Non retenue' });
+    expect(etapesDuSuivi({ statut: 'acceptee' })[2]!.titre).toBe(
+      'Mise en ligne à confirmer par NTanova',
+    );
+    for (const statut of listes.statut_proposition)
+      for (const e of etapesDuSuivi({ statut })) expect(e.titre).not.toMatch(/prochaine/);
+  });
+
+  it('la dernière correction tranchée reste suivie en haut ; une correction retirée rend le formulaire', () => {
+    const p = (id: string, statut: StatutProposition) => ({ id, statut });
+    expect(propositionSuivie([p('a', 'en_ligne'), p('b', 'acceptee')])?.id).toBe('b');
+    expect(propositionSuivie([p('a', 'en_ligne'), p('b', 'refusee')])?.id).toBe('a');
+    expect(propositionSuivie([p('a', 'remplacee')])?.id).toBe('a');
+    expect(propositionSuivie([p('a', 'retiree'), p('b', 'en_ligne')])).toBeNull();
+    expect(propositionSuivie([])).toBeNull();
+  });
+
+  it('« Voir la page publique » seulement après le constat, sur une fiche encore publiée', () => {
+    const page = { publie: true, numeroPublic: '482913' };
+    expect(lienPagePublique({ statut: 'en_ligne' }, page)).toBe('/ecoles/482913/');
+    expect(lienPagePublique({ statut: 'acceptee' }, page)).toBeNull();
+    expect(lienPagePublique({ statut: 'remplacee' }, page)).toBeNull();
+    expect(lienPagePublique({ statut: 'en_ligne' }, { ...page, publie: false })).toBeNull();
+    expect(lienPagePublique({ statut: 'en_ligne' }, { ...page, numeroPublic: null })).toBeNull();
+    expect(lienPagePublique({ statut: 'en_ligne' }, { ...page, numeroPublic: '../x' })).toBeNull();
   });
 
   it('seul l’auteur retire, et seulement avant la décision de NTanova', () => {

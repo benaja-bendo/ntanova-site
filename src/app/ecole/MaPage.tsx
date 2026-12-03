@@ -19,18 +19,20 @@ import { listes } from '../../modele/listes';
 import { dateLongue } from '../../modele/pointe-noire';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import {
-  EN_COURS,
   ErreurProposition,
   basculerHoraire,
   erreurHoraires,
   erreurReponse,
   etapesDuSuivi,
   libelleStatutProposition,
+  lienPagePublique,
   memeEnvoi,
   peutRepondre,
   peutRetirer,
   phraseDuRefus,
   phraseRefusProposition,
+  propositionSuivie,
+  suiviDeLaCorrection,
   type EnvoiHoraires,
   type ReponseEcole,
   type Horaire,
@@ -118,8 +120,8 @@ export function MaPage({
         Ma page
       </h2>
       <p className="text-sm text-muted-foreground">
-        Ce que vous changez part à NTanova. Les familles le voient après notre relecture, à la mise
-        en ligne suivante.
+        Ce que vous changez part à NTanova. Les familles le voient une fois la correction relue,
+        puis sa mise en ligne confirmée par NTanova.
       </p>
       {sites.length > 1 && (
         <label className="flex flex-col gap-1 text-sm font-bold">
@@ -259,7 +261,7 @@ function Horaires({
     );
 
   const { page, propositions } = lecture;
-  const suivie = propositions.find((p) => EN_COURS.includes(p.statut)) ?? null;
+  const suivie = propositionSuivie(propositions);
   const autres = propositions.filter((p) => p !== suivie).slice(0, 5);
   const ouverte = suivie?.statut === 'envoyee' || suivie?.statut === 'precision_demandee';
   const erreur = erreurHoraires(page, choix);
@@ -325,15 +327,14 @@ function Horaires({
         )}
       </section>
 
-      {envoi.etat === 'parti' && (
+      {/* Un envoi neuf se lit dans le suivi (« Envoyée à NTanova pour relecture ») ; un envoi rejoué le dit ici. */}
+      {envoi.etat === 'parti' && envoi.rejouee && (
         <Bandeau ton="envoye" icone="coche">
-          {envoi.rejouee
-            ? 'NTanova avait déjà reçu cette correction : elle n’est partie qu’une fois.'
-            : 'Votre correction est partie chez NTanova. Rien à faire de votre côté.'}
+          NTanova avait déjà reçu cette correction : elle n’est partie qu’une fois.
         </Bandeau>
       )}
 
-      {suivie && <Suivi port={port} p={suivie} bloque={bloque} relire={lire} />}
+      {suivie && <Suivi port={port} p={suivie} page={page} bloque={bloque} relire={lire} />}
 
       {!ouverte && !page.entreesOuvertes && (
         <Bandeau ton="attente" icone="alerte">
@@ -377,8 +378,8 @@ function Horaires({
             </p>
           )}
           <p className="text-sm text-muted-foreground">
-            Votre correction part à NTanova. Les familles verront les nouveaux horaires après
-            relecture.
+            Votre correction part à NTanova. Les familles verront les nouveaux horaires quand
+            NTanova aura confirmé leur mise en ligne.
           </p>
           <button
             type="submit"
@@ -426,15 +427,19 @@ function Horaires({
 function Suivi({
   port,
   p,
+  page,
   bloque,
   relire,
 }: {
   port: PortEspaceEcole;
   p: PropositionHoraires;
+  page: PageHoraires;
   bloque: boolean;
   relire: () => Promise<void>;
 }) {
   const [retrait, setRetrait] = useState<'repos' | 'confirmer' | 'en_cours' | string>('repos');
+  const etat = suiviDeLaCorrection(p);
+  const lien = lienPagePublique(p, page);
   const retirer = async () => {
     const moi = port.compte();
     setRetrait('en_cours');
@@ -458,13 +463,23 @@ function Suivi({
       className={cn(v2.carte, 'border-2')}
       aria-label="Votre dernière correction"
       data-suivi={p.statut}
+      data-qui-agit={etat.qui}
     >
       <p className="m-0">
         <span
-          className={p.statut === 'precision_demandee' ? v2.pastilleAttention : v2.pastilleNeutre}
+          className={
+            etat.qui === 'ecole'
+              ? v2.pastilleAttention
+              : p.statut === 'en_ligne'
+                ? v2.pastilleSucces
+                : v2.pastilleNeutre
+          }
         >
-          {libelleStatutProposition[p.statut]}
+          {etat.titre}
         </span>
+      </p>
+      <p className="m-0 font-bold" aria-live="polite">
+        {etat.phrase}
       </p>
       <p>
         {liste(p.depart)} → <b>{liste(p.propose)}</b>
@@ -509,6 +524,11 @@ function Suivi({
         {p.mienne ? ' par vous' : ' par une autre personne de l’école'}.
         {p.enLigneLe && <> Constatée sur votre page le {dateLongue(p.enLigneLe)}.</>}
       </p>
+      {lien && (
+        <a className={cn(v2.boutonSecondaire, 'w-fit')} href={lien} target="_blank" rel="noopener">
+          Voir la page publique
+        </a>
+      )}
       {peutRetirer(p) &&
         (retrait === 'confirmer' ? (
           <div className="flex flex-wrap gap-2">

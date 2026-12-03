@@ -197,7 +197,11 @@ export function memeEnvoi(
 
 export type EtatEtape = 'fait' | 'encours' | 'avenir';
 
-/** « Où en est votre correction » : envoyée, relue par NTanova, sur votre page. */
+/**
+ * « Où en est votre correction » : envoyée, relue par NTanova, mise en ligne constatée. Lot D des retours du 03/12 : une
+ * acceptation ne promet rien (« à la prochaine mise en ligne » était faux après une construction échouée) ; seule la
+ * révision exacte constatée à l'adresse publique de la fiche fait « Sur votre page ».
+ */
 export function etapesDuSuivi(p: Pick<PropositionHoraires, 'statut'>): {
   titre: string;
   etat: EtatEtape;
@@ -219,13 +223,99 @@ export function etapesDuSuivi(p: Pick<PropositionHoraires, 'statut'>): {
     {
       titre:
         p.statut === 'acceptee'
-          ? 'Sur votre page à la prochaine mise en ligne'
+          ? 'Mise en ligne à confirmer par NTanova'
           : p.statut === 'remplacee'
             ? 'Remplacée avant la mise en ligne par une version plus récente'
             : 'Sur votre page',
       etat: p.statut === 'en_ligne' ? 'fait' : p.statut === 'acceptee' ? 'encours' : 'avenir',
     },
   ];
+}
+
+/**
+ * Qui doit agir, et la phrase qui le dit (lot D des retours du 03/12). `ecole` : la personne a quelque chose à faire
+ * (répondre) ; `ntanova` : rien à faire de son côté ; `personne` : la correction est close. Aucun délai : il n'y en a pas
+ * de fixe entre l'acceptation et la mise en ligne.
+ */
+export interface SuiviCorrection {
+  qui: 'ecole' | 'ntanova' | 'personne';
+  /** La pastille. */
+  titre: string;
+  phrase: string;
+}
+
+export function suiviDeLaCorrection(
+  p: Pick<PropositionHoraires, 'statut' | 'dialogue'>,
+): SuiviCorrection {
+  switch (p.statut) {
+    case 'envoyee':
+    case 'a_reverifier':
+      return {
+        qui: 'ntanova',
+        titre: 'Chez NTanova · rien à faire',
+        phrase:
+          p.dialogue.at(-1)?.auteur === 'ecole'
+            ? 'Votre réponse est partie. NTanova relit votre correction.'
+            : 'Envoyée à NTanova pour relecture.',
+      };
+    case 'precision_demandee':
+      return {
+        qui: 'ecole',
+        titre: 'À vous de répondre',
+        phrase: 'NTanova a une question sur votre correction. Répondez-lui ci-dessous.',
+      };
+    case 'acceptee':
+      return {
+        qui: 'ntanova',
+        titre: 'Acceptée · rien à faire',
+        phrase: 'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne.',
+      };
+    case 'en_ligne':
+      return { qui: 'personne', titre: 'Sur votre page', phrase: 'Vos horaires sont sur la page.' };
+    case 'remplacee':
+      return {
+        qui: 'personne',
+        titre: 'Remplacée',
+        phrase: 'Une version plus récente des horaires a été mise en ligne à sa place.',
+      };
+    case 'refusee':
+      return {
+        qui: 'personne',
+        titre: 'Non retenue',
+        phrase: 'NTanova n’a pas retenu cette correction.',
+      };
+    case 'retiree':
+      return { qui: 'personne', titre: 'Retirée', phrase: 'Cette correction a été retirée.' };
+  }
+}
+
+/** Les décisions qui closent une correction et restent suivies en haut tant qu'aucune autre n'est envoyée. */
+const TRANCHEES: readonly StatutProposition[] = ['en_ligne', 'remplacee', 'refusee'];
+
+/**
+ * La correction suivie en haut de « Ma page » : la plus récente qui attend encore quelque chose ; sinon la dernière
+ * envoyée, si NTanova l'a tranchée (en ligne, remplacée, non retenue). Une correction retirée rend la main au formulaire.
+ * `propositions` : de la plus récente à la plus ancienne, comme la base les rend.
+ */
+export function propositionSuivie<P extends Pick<PropositionHoraires, 'statut'>>(
+  propositions: readonly P[],
+): P | null {
+  const enCours = propositions.find((p) => EN_COURS.includes(p.statut));
+  if (enCours) return enCours;
+  const derniere = propositions[0];
+  return derniere && TRANCHEES.includes(derniere.statut) ? derniere : null;
+}
+
+/**
+ * « Voir la page publique » : seulement quand NTanova a constaté la correction sur la fiche servie et que la fiche est
+ * encore publiée dans le catalogue ; le lien court `/ecoles/<numéro>/` renvoie à l'adresse de la fiche d'aujourd'hui.
+ */
+export function lienPagePublique(
+  p: Pick<PropositionHoraires, 'statut'>,
+  page: Pick<PageHoraires, 'publie' | 'numeroPublic'>,
+): string | null {
+  if (p.statut !== 'en_ligne' || !page.publie || !page.numeroPublic) return null;
+  return /^[0-9]+$/.test(page.numeroPublic) ? `/ecoles/${page.numeroPublic}/` : null;
 }
 
 /** NTanova attend une réponse de l'école. */
@@ -254,6 +344,22 @@ export function revisionServie(html: string): string | null {
   if (vues.size !== 1) return null;
   const [r] = vues;
   return r && REVISION.test(r) ? r : null;
+}
+
+/**
+ * Le moment de construction que porte une fiche servie (`data-construite-le`, lot D des retours du 03/12) : il sépare,
+ * dans les mesures de l'administration, l'attente de la construction et le délai entre construction et constat. `null` :
+ * la page n'en porte pas (construction d'avant ce lot) ou en porte deux différents.
+ */
+export function construiteLeServie(html: string): string | null {
+  const vues = new Set([...html.matchAll(/data-construite-le="([^"]*)"/g)].map((m) => m[1]!));
+  if (vues.size !== 1) return null;
+  const [d] = vues;
+  return d &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/.test(d) &&
+    !Number.isNaN(Date.parse(d))
+    ? d
+    : null;
 }
 
 /** L'auteur peut retirer sa proposition tant que NTanova ne l'a pas tranchée. */

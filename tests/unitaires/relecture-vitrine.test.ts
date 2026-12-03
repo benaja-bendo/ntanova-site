@@ -8,8 +8,14 @@ import {
   delaiDeMiseEnLigne,
   erreurDecision,
   ficheChangee,
+  mesuresDeMiseEnLigne,
 } from '../../src/modele/relecture-vitrine';
-import { erreurReponse, etapesDuSuivi, revisionServie } from '../../src/modele/vitrine-ecole';
+import {
+  construiteLeServie,
+  erreurReponse,
+  etapesDuSuivi,
+  revisionServie,
+} from '../../src/modele/vitrine-ecole';
 import { creerRelectureVitrine } from '../../src/infra/supabase/relecture-vitrine';
 import { echeanceFausse } from '../../src/infra/faux/relecture-vitrine';
 import { ErreurDecision, ErreurReseau } from '../../src/modele/ports';
@@ -30,6 +36,21 @@ describe('la révision servie', () => {
       revisionServie(`<a data-revision-horaires="${R1}"></a><b data-revision-horaires="${R2}">`),
     ).toBeNull();
     expect(revisionServie('<a data-revision-horaires="x"></a>')).toBeNull();
+  });
+});
+
+describe('le moment de construction servi', () => {
+  it('se lit sur la fiche construite, une seule fois, au format d’une date', () => {
+    expect(construiteLeServie('<article data-construite-le="2026-12-04T09:12:30.000Z">')).toBe(
+      '2026-12-04T09:12:30.000Z',
+    );
+    expect(construiteLeServie('<article class="fiche">')).toBeNull();
+    expect(
+      construiteLeServie(
+        '<a data-construite-le="2026-12-04T09:12:30.000Z"></a><b data-construite-le="2026-12-05T09:12:30.000Z">',
+      ),
+    ).toBeNull();
+    expect(construiteLeServie('<a data-construite-le="hier">')).toBeNull();
   });
 });
 
@@ -95,6 +116,29 @@ describe('la relecture', () => {
     expect(delaiDeMiseEnLigne(p, new Date('2026-12-08T01:00:00Z'))?.enRetard).toBe(true);
     expect(delaiDeMiseEnLigne({ ...p, accepteeLe: null }, new Date())).toBeNull();
   });
+  it('trois mesures séparées : envoi → acceptation, attente de la construction, construction → constat', () => {
+    const p = {
+      envoyeeLe: '2026-12-04T08:00:00Z',
+      accepteeLe: '2026-12-04T10:05:00Z',
+      construiteLe: '2026-12-07T09:00:00Z',
+      enLigneLe: '2026-12-07T09:20:00Z',
+    };
+    expect(mesuresDeMiseEnLigne(p)).toEqual([
+      { libelle: 'Envoi → acceptation', duree: '2 h 05' },
+      { libelle: 'Acceptation → construction', duree: '2 j 22 h' },
+      { libelle: 'Construction → constat', duree: '20 min' },
+    ]);
+    // Avant le constat, ou sans moment de construction lu : rien d'inventé.
+    expect(mesuresDeMiseEnLigne({ ...p, construiteLe: null, enLigneLe: null })).toEqual([
+      { libelle: 'Envoi → acceptation', duree: '2 h 05' },
+      { libelle: 'Acceptation → construction', duree: null },
+      { libelle: 'Construction → constat', duree: null },
+    ]);
+    // Une page construite avant l'acceptation (horaires déjà identiques) : pas de durée négative.
+    expect(
+      mesuresDeMiseEnLigne({ ...p, construiteLe: '2026-12-03T09:00:00Z' })[1]!.duree,
+    ).toBeNull();
+  });
   it('le faux serveur calcule l’échéance comme la base (fin du prochain jour ouvré, à Brazzaville)', () => {
     // Mêmes cas que `prive.echeance_mise_en_ligne` dans pgTAP.
     expect(echeanceFausse('2026-12-03T14:00:00Z')).toBe('2026-12-04T23:00:00.000Z');
@@ -117,7 +161,10 @@ describe('l’adaptateur de la relecture', () => {
     const lu: [string, RequestInit | undefined][] = [];
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       lu.push([url, init]);
-      return new Response(`<article data-revision-horaires="${R1}">`, { status: 200 });
+      return new Response(
+        `<article data-revision-horaires="${R1}" data-construite-le="2026-12-04T09:12:30.000Z">`,
+        { status: 200 },
+      );
     });
     const appels: [string, Record<string, unknown>][] = [];
     const port = creerRelectureVitrine(
@@ -127,7 +174,11 @@ describe('l’adaptateur de la relecture', () => {
       }),
     );
     const r = await port.constaterMiseEnLigne('s', 'https://ntanova.com/ecoles/a-1/');
-    expect(r).toEqual({ revisionVue: R1, resultats: [{ propositionId: 'p', statut: 'en_ligne' }] });
+    expect(r).toEqual({
+      revisionVue: R1,
+      construiteLe: '2026-12-04T09:12:30.000Z',
+      resultats: [{ propositionId: 'p', statut: 'en_ligne' }],
+    });
     expect(lu[0]?.[0]).toMatch(/^https:\/\/ntanova\.com\/ecoles\/a-1\/\?constat=\d+$/);
     expect(lu[0]?.[1]?.cache).toBe('no-store');
     expect(appels).toEqual([
@@ -138,6 +189,7 @@ describe('l’adaptateur de la relecture', () => {
           p_rubric: 'horaires',
           p_url: 'https://ntanova.com/ecoles/a-1/',
           p_revision_seen: R1,
+          p_built_at: '2026-12-04T09:12:30.000Z',
         },
       ],
     ]);

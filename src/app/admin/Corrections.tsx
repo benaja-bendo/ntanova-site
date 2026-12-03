@@ -6,6 +6,9 @@
  * - « Constater la mise en ligne » lit la fiche servie à son URL publique : « en ligne » seulement si la révision exacte
  *   acceptée y est servie. Une construction échouée laisse la correction « à mettre en ligne ».
  * - Chaque geste porte la version lue : une réponse de l'école ou un rattachement arrivés entre-temps demandent de relire.
+ * - Lot D des retours du 03/12 : trois temps relevés à part (relecture, attente de la construction, construction →
+ *   constat), pour mesurer ; rien n'en est promis à l'école. Seule l'adresse de production fait foi : un constat sur essai
+ *   est refusé par la base et la correction reste à mettre en ligne.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PortAdministration } from '../../modele/ports';
@@ -19,6 +22,7 @@ import {
   delaiDeMiseEnLigne,
   erreurDecision,
   ficheChangee,
+  mesuresDeMiseEnLigne,
   type DecisionRelecture,
   type FileRelecture,
   type PropositionARelire,
@@ -111,6 +115,10 @@ export function Corrections({
               Après la mise en ligne, « Constater » lit la fiche à son adresse publique : « En ligne
               » seulement si la version acceptée y est servie. Cible : la fin du prochain jour ouvré
               après l’acceptation.
+            </li>
+            <li>
+              Le constat se fait depuis l’administration de production : l’essai ne compte pas.
+              L’école lit « NTanova doit encore confirmer leur mise en ligne » jusqu’au constat.
             </li>
           </ul>
         }
@@ -216,19 +224,22 @@ function Carte({
         adressePublique(location.origin, p.cheminPublic),
       );
       const mienne = r.resultats.find((x) => x.propositionId === p.id)?.statut ?? p.statut;
+      const construite = r.construiteLe
+        ? ` Page servie construite le ${heure(r.construiteLe)}.`
+        : '';
       setRetour(null);
       annoncer(
         mienne === 'en_ligne'
-          ? { ton: 'envoye', texte: 'La version acceptée est servie : en ligne.' }
+          ? { ton: 'envoye', texte: `La version acceptée est servie : en ligne.${construite}` }
           : mienne === 'remplacee'
             ? {
                 ton: 'attente',
-                texte: 'Une version plus récente est servie à sa place : remplacée.',
+                texte: `Une version plus récente est servie à sa place : remplacée.${construite}`,
               }
             : {
                 ton: 'attente',
                 texte: r.revisionVue
-                  ? 'La page servie porte une autre version : pas encore en ligne (construction à relancer ?).'
+                  ? `La page servie porte une autre version : pas encore en ligne (construction à relancer ?).${construite}`
                   : 'La page servie ne porte aucune version : pas encore en ligne.',
               },
       );
@@ -385,6 +396,7 @@ function Carte({
           .
         </p>
       )}
+      {(p.statut === 'acceptee' || p.statut === 'en_ligne') && <Mesures p={p} />}
       {(p.statut === 'refusee' || p.statut === 'remplacee') && p.motif && (
         <p className={v2.mention}>{p.motif}</p>
       )}
@@ -395,5 +407,22 @@ function Carte({
         </Bandeau>
       )}
     </article>
+  );
+}
+
+/** Les trois temps d'une correction, relevés pour mesurer (lot D des retours du 03/12) ; « non relevé » tant qu'il manque. */
+function Mesures({ p }: { p: PropositionARelire }) {
+  return (
+    <dl
+      aria-label="Mesures de cette correction"
+      className="m-0 grid grid-cols-[auto_1fr] gap-x-3 text-sm"
+    >
+      {mesuresDeMiseEnLigne(p).map((m) => (
+        <div key={m.libelle} className="contents">
+          <dt className="text-muted-foreground">{m.libelle}</dt>
+          <dd className="m-0">{m.duree ?? 'non relevé'}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
