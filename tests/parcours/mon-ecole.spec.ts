@@ -1590,3 +1590,30 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     expect(await violations(page)).toEqual([]);
   });
 });
+
+test.describe('Mon profil dans Mon école', () => {
+  test('la page de la personne vit dans l’espace école : nom modifiable, rôle dans l’école, sans quitter Mon école', async ({
+    page,
+  }) => {
+    await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
+    await page.evaluate(() => {
+      location.hash = '#profil';
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeFocused();
+    expect(new URL(page.url()).pathname).toBe('/mon-ecole/');
+    await expect(page.getByRole('main').getByText('directrice@exemple.test').first()).toBeVisible();
+    // Le rôle dans cette école, lu dans les mandats.
+    await expect(page.locator('[data-roles-ecole]')).toContainText(/Responsable|Tient la page/);
+    // Le nom se change ici, sans passer par Mon compte.
+    await page.getByRole('button', { name: /Ajouter|Modifier/ }).click();
+    await page.getByRole('textbox').fill('Mme Directrice');
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByRole('main').locator('[data-nom-affiche]').first()).toContainText(
+      'Mme Directrice',
+    );
+    expect(new URL(page.url()).pathname).toBe('/mon-ecole/');
+    // Le retour du navigateur reste dans l'espace école.
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Mon profil');
+  });
+});

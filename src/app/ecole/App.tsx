@@ -41,6 +41,7 @@ import {
   phraseRefus,
 } from './InvitationsRecues';
 import { QuitterEcole } from './QuitterEcole';
+import { ProfilEcole } from './ProfilEcole';
 import type { RefusInvitation } from '../../modele/espace-ecole';
 import {
   CANAL_SESSION_ECOLE,
@@ -717,6 +718,7 @@ export default function App({
         brouillons={brouillons}
         deconnecter={() => void deconnecter(false)}
         bandeaux={bandeaux}
+        mandats={mandats ?? []}
         acces={
           <>
             {invitationsRecues}
@@ -776,6 +778,7 @@ function SiteOuvert({
   deconnecter,
   bandeaux,
   acces,
+  mandats,
   invitationsEnAttente,
 }: {
   port: PortEspaceEcole;
@@ -793,6 +796,7 @@ function SiteOuvert({
   deconnecter: () => void;
   bandeaux: ReactNode;
   acces: ReactNode;
+  mandats: readonly MandatEcole[];
   invitationsEnAttente: number;
 }) {
   const etat = usePageDuSite({ port, siteId: site.siteId, relireAcces, brouillons });
@@ -801,7 +805,23 @@ function SiteOuvert({
   const saisies = new Set([...brouillons.keys()].filter((id) => id !== site.siteId));
 
   let contenu: ReactNode;
-  if (rubrique === 'acces') {
+  if (rubrique === 'profil') {
+    contenu = (
+      <>
+        <TitreDestination titre="Mon profil" focus={focusTitre}>
+          <p className="text-muted-foreground">{site.etablissement}</p>
+        </TitreDestination>
+        <ProfilEcole
+          port={port}
+          compte={compte}
+          etablissementId={site.etablissementId}
+          etablissement={site.etablissement}
+          mandats={mandats}
+          deconnecter={deconnecter}
+        />
+      </>
+    );
+  } else if (rubrique === 'acces') {
     contenu = (
       <>
         <TitreDestination titre="Mes accès" focus={focusTitre} />
