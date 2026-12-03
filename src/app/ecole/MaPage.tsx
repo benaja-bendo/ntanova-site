@@ -33,7 +33,9 @@ import {
   peutRetirer,
   phraseDuRefus,
   phraseRefusProposition,
+  correctionOuverte,
   propositionSuivie,
+  publicationDesHoraires,
   suiviDeLaCorrection,
   type EnvoiHoraires,
   type ReponseEcole,
@@ -268,12 +270,11 @@ export function MaPage({
 
   const { page, propositions } = lecture;
   const suivie = propositionSuivie(propositions);
-  const ouverte =
-    suivie?.statut === 'envoyee' ||
-    suivie?.statut === 'precision_demandee' ||
-    suivie?.statut === 'acceptee';
+  // Revue du fondateur : une correction « à revérifier » est ouverte aussi ; la base refuserait un second envoi.
+  const ouverte = correctionOuverte(suivie);
   const erreur = erreurHoraires(page, choix);
   const fiche = lienFichePublique(page, originePublique);
+  const publication = publicationDesHoraires(page, suivie);
 
   const envoyer = async () => {
     setEssaye(true);
@@ -321,7 +322,7 @@ export function MaPage({
           Horaires
         </h2>
         <p>
-          Ce que lisent les familles : <b>{liste(page.horaires)}</b>.
+          Enregistrés au catalogue : <b>{liste(page.horaires)}</b>.
         </p>
         {page.source && page.ditLe && (
           <p className="text-sm text-muted-foreground">
@@ -329,16 +330,17 @@ export function MaPage({
             {dateLongue(page.ditLe)}.
           </p>
         )}
+        <p>{publication.phrase}</p>
         {fiche ? (
           <a className={cn(v2.lien, 'w-fit')} href={fiche} target="_blank" rel="noopener">
             Voir la fiche publique<span className="sr-only"> (nouvel onglet)</span>
           </a>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            {page.publie
-              ? 'La fiche publique de ce site n’a pas encore d’adresse.'
-              : 'La publication de cette fiche n’est pas validée dans le catalogue.'}
-          </p>
+          page.publie && (
+            <p className="text-sm text-muted-foreground">
+              La fiche publique de ce site n’a pas encore d’adresse.
+            </p>
+          )
         )}
       </section>
 

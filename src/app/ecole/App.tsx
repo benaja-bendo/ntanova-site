@@ -61,6 +61,7 @@ import {
   gestePrincipal,
   lienFichePublique,
   propositionSuivie,
+  publicationDesHoraires,
   suiviDeLaCorrection,
 } from '../../modele/vitrine-ecole';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
@@ -856,6 +857,8 @@ function SiteOuvert({
     const lecture = etat.lecture;
     const suivie = lecture.etat === 'pret' ? propositionSuivie(lecture.propositions) : null;
     const fiche = lecture.etat === 'pret' ? lienFichePublique(lecture.page, originePublique) : null;
+    const publication =
+      lecture.etat === 'pret' ? publicationDesHoraires(lecture.page, suivie) : null;
     contenu = (
       <>
         <TitreDestination titre={site.etablissement} focus={focusTitre}>
@@ -914,15 +917,18 @@ function SiteOuvert({
             </section>
             <section className={v2.carte} aria-labelledby="accueil-familles">
               <h2 id="accueil-familles" className={v2.titreSection}>
-                Ce que lisent les familles
+                Vos horaires
               </h2>
-              <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 [&_dd]:m-0 [&_dt]:text-muted-foreground">
-                <dt>Horaires</dt>
+              {/* Revue du fondateur : le catalogue (acceptés par NTanova) n'est pas la fiche (mise en ligne constatée). */}
+              <dl className="m-0 flex flex-col gap-1 [&_dd]:m-0 [&_dt]:text-sm [&_dt]:text-muted-foreground">
+                <dt>Enregistrés au catalogue</dt>
                 <dd className="font-bold">
                   {lecture.page.horaires.length
                     ? libellesDesHoraires(lecture.page.horaires).join(' · ')
                     : 'aucun horaire'}
                 </dd>
+                <dt className="mt-2">Sur la fiche publique</dt>
+                <dd>{publication?.phrase}</dd>
               </dl>
               {fiche && (
                 <a className={cn(v2.lien, 'w-fit')} href={fiche} target="_blank" rel="noopener">

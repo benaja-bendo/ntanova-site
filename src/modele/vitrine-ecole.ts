@@ -344,6 +344,63 @@ export function lienFichePublique(
   return `${origine}/ecoles/${page.numeroPublic}/`;
 }
 
+/**
+ * Une correction ouverte chez NTanova (envoyée, précision demandée, à revérifier, acceptée sans constat) : « Ma page »
+ * n'offre pas de nouvel envoi, la base le refuserait ; elle mène au suivi (revue du fondateur, 03/12).
+ */
+export const correctionOuverte = (p: Pick<PropositionHoraires, 'statut'> | null): boolean =>
+  p !== null && EN_COURS.includes(p.statut);
+
+/** Où en sont les horaires du catalogue sur la fiche publique (revue du fondateur, 03/12). */
+export type EtatPublication =
+  'publies' | 'a_confirmer' | 'fiche_visible' | 'fiche_retiree' | 'aucune_fiche';
+
+/**
+ * Le catalogue et la fiche ne disent pas la même chose (lot E, revue du fondateur) : les horaires du catalogue sont ceux
+ * que NTanova a acceptés ; ils ne sont « publiés sur la fiche » que si NTanova a constaté la mise en ligne (lot D). Acceptés
+ * sans constat, la fiche peut montrer encore les anciens. Une fiche retirée (ou jamais publiée) : aucune fiche n'est
+ * visible des familles. Les phrases reprennent celles de `suiviDeLaCorrection`.
+ */
+export function publicationDesHoraires(
+  page: Pick<PageHoraires, 'publie' | 'horaires'>,
+  suivie:
+    | (Pick<PropositionHoraires, 'statut' | 'propose' | 'dialogue'> &
+        Partial<Pick<PropositionHoraires, 'enLigneLe'>>)
+    | null,
+): { etat: EtatPublication; phrase: string } {
+  const constatee =
+    suivie?.statut === 'en_ligne' &&
+    horairesDansLOrdre(suivie.propose).join() === horairesDansLOrdre(page.horaires).join();
+  if (!page.publie)
+    return constatee
+      ? {
+          etat: 'fiche_retiree',
+          phrase: `Aucune fiche n’est visible des familles. ${suiviDeLaCorrection(suivie, page).phrase}`,
+        }
+      : {
+          etat: 'aucune_fiche',
+          phrase:
+            'Aucune fiche n’est visible des familles : ces horaires restent dans le catalogue.',
+        };
+  if (constatee)
+    return {
+      etat: 'publies',
+      phrase: suivie.enLigneLe
+        ? `Publiés sur la fiche : NTanova a constaté leur mise en ligne le ${dateLongue(suivie.enLigneLe)}.`
+        : 'Publiés sur la fiche : NTanova a constaté leur mise en ligne.',
+    };
+  if (suivie?.statut === 'acceptee')
+    return {
+      etat: 'a_confirmer',
+      phrase:
+        'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : la fiche peut montrer les anciens.',
+    };
+  return {
+    etat: 'fiche_visible',
+    phrase: 'La fiche publique reprend le catalogue à chaque mise à jour du site.',
+  };
+}
+
 /** Le seul geste principal de l'Accueil de « Mon école » (lot E). */
 export type GestePrincipal = 'gerer' | 'repondre' | 'suivre';
 

@@ -8,6 +8,7 @@ import {
   etapesDuSuivi,
   horairesDansLOrdre,
   choixApresRelecture,
+  correctionOuverte,
   gestePrincipal,
   lienFichePublique,
   lienPagePublique,
@@ -15,6 +16,7 @@ import {
   peutRetirer,
   phraseDuRefus,
   propositionSuivie,
+  publicationDesHoraires,
   refusPropositionSelonCode,
   suiviDeLaCorrection,
   type PageHoraires,
@@ -172,6 +174,76 @@ describe('le suivi', () => {
     expect(gestePrincipal([{ statut: 'precision_demandee' }, { statut: 'en_ligne' }])).toBe(
       'repondre',
     );
+  });
+
+  it('revue du fondateur : une correction à revérifier ferme le formulaire, comme toute correction ouverte', () => {
+    for (const statut of ['envoyee', 'precision_demandee', 'a_reverifier', 'acceptee'] as const)
+      expect(correctionOuverte({ statut })).toBe(true);
+    for (const statut of ['en_ligne', 'remplacee', 'refusee', 'retiree'] as const)
+      expect(correctionOuverte({ statut })).toBe(false);
+    expect(correctionOuverte(null)).toBe(false);
+  });
+
+  it('revue du fondateur : enregistrés au catalogue n’est pas publiés sur la fiche', () => {
+    const page = { publie: true, horaires: ['soir', 'matin'] as const };
+    const p = {
+      propose: ['matin', 'soir'] as ('matin' | 'soir')[],
+      dialogue: [],
+      enLigneLe: '2026-12-04T09:00:00Z',
+    };
+    // Constatée en ligne, mêmes horaires : publiés sur la fiche, avec la date du constat.
+    expect(
+      publicationDesHoraires(
+        { ...page, horaires: [...page.horaires] },
+        { ...p, statut: 'en_ligne' },
+      ),
+    ).toEqual({
+      etat: 'publies',
+      phrase: 'Publiés sur la fiche : NTanova a constaté leur mise en ligne le 4 décembre 2026.',
+    });
+    // Acceptée sans constat : au catalogue, pas encore sur la fiche.
+    expect(
+      publicationDesHoraires(
+        { ...page, horaires: [...page.horaires] },
+        { ...p, statut: 'acceptee' },
+      ).etat,
+    ).toBe('a_confirmer');
+    // Le catalogue a changé depuis le constat (une saisie de NTanova) : plus rien de constaté sur ces horaires-là.
+    expect(
+      publicationDesHoraires({ publie: true, horaires: ['journee'] }, { ...p, statut: 'en_ligne' })
+        .etat,
+    ).toBe('fiche_visible');
+    // Rien de suivi : la fiche reprend le catalogue, sans constat affirmé.
+    expect(publicationDesHoraires({ publie: true, horaires: ['matin'] }, null)).toEqual({
+      etat: 'fiche_visible',
+      phrase: 'La fiche publique reprend le catalogue à chaque mise à jour du site.',
+    });
+    for (const statut of ['envoyee', 'a_reverifier', 'refusee', 'remplacee'] as const)
+      expect(
+        publicationDesHoraires({ publie: true, horaires: ['matin'] }, { ...p, statut }).etat,
+      ).toBe('fiche_visible');
+  });
+
+  it('revue du fondateur : une fiche retirée garde ses horaires au catalogue, aucune fiche n’est visible', () => {
+    const p = {
+      statut: 'en_ligne' as const,
+      propose: ['matin'] as 'matin'[],
+      dialogue: [],
+      enLigneLe: '2026-12-04T09:00:00Z',
+    };
+    expect(publicationDesHoraires({ publie: false, horaires: ['matin'] }, p)).toEqual({
+      etat: 'fiche_retiree',
+      phrase:
+        'Aucune fiche n’est visible des familles. NTanova a confirmé la mise en ligne des horaires le 4 décembre 2026. La fiche est actuellement retirée.',
+    });
+    expect(publicationDesHoraires({ publie: false, horaires: ['matin'] }, null)).toEqual({
+      etat: 'aucune_fiche',
+      phrase: 'Aucune fiche n’est visible des familles : ces horaires restent dans le catalogue.',
+    });
+    expect(
+      publicationDesHoraires({ publie: false, horaires: ['matin'] }, { ...p, statut: 'acceptee' })
+        .etat,
+    ).toBe('aucune_fiche');
   });
 
   it('une fiche retirée après le constat : les horaires ont été publiés, la fiche ne l’est plus', () => {

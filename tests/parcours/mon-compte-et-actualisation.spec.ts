@@ -124,7 +124,7 @@ test.describe('Mon compte et actualisation de Mon école', () => {
       page.getByRole('heading', { level: 1, name: '[Exemple] Lycée les Manguiers' }),
     ).toBeVisible();
     await expect(
-      page.getByRole('region', { name: 'Ce que lisent les familles' }).getByText('aucun horaire'),
+      page.getByRole('region', { name: 'Vos horaires' }).getByText('aucun horaire'),
     ).toBeVisible();
 
     // 4. Passer sur « Ma page » (l'adresse la garde), puis changer les données côté serveur.
@@ -160,7 +160,7 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await expect(
       page
         .getByRole('region', { name: 'Horaires' })
-        .getByText('Ce que lisent les familles : Le matin · L’après-midi.'),
+        .getByText('Enregistrés au catalogue : Le matin · L’après-midi.'),
     ).toBeVisible();
     await sansDebordement(page);
 

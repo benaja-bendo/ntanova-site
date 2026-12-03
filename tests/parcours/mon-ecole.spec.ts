@@ -7,6 +7,7 @@
 // éprouvée par `outils/recette/exercice-session-ecole.mjs`, à la main, sur une pile éphémère.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { JETONS_EXEMPLE, etatInitial } from '../../src/infra/faux/espace-ecole';
+import { BICALA, BICALA_PLATEAU } from '../../src/infra/faux/scenario-bicala';
 import { accueilDe, allerA, ouvrirFiche, ouvrirMesAcces, seDeconnecter } from './aides';
 
 test.beforeEach(async ({ context }) => {
@@ -538,7 +539,7 @@ test.describe('Ma page : corriger les horaires', () => {
     await page.getByRole('button', { name: 'Gérer ma page' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeFocused();
     await expect(
-      rubrique(page).getByText('Ce que lisent les familles : Le matin seulement.'),
+      rubrique(page).getByText('Enregistrés au catalogue : Le matin seulement.'),
     ).toBeVisible();
     await expect(rubrique(page).getByText(/^Dits par l’école le /)).toBeVisible();
     // La fiche que lisent les familles, sur l'origine de production, quelle que soit la correction en cours.
@@ -561,7 +562,7 @@ test.describe('Ma page : corriger les horaires', () => {
     expect((await lireEtat(page)).propositions).toHaveLength(1);
     // On reste sur Ma page : la fiche inchangée, pas de deuxième formulaire.
     await expect(
-      rubrique(page).getByText('Ce que lisent les familles : Le matin seulement.'),
+      rubrique(page).getByText('Enregistrés au catalogue : Le matin seulement.'),
     ).toBeVisible();
     await expect(envoyer(page)).toHaveCount(0);
 
@@ -628,7 +629,7 @@ test.describe('Ma page : corriger les horaires', () => {
       page.getByText('La page a changé depuis votre lecture. Relisez-la avant d’envoyer.'),
     ).toBeVisible();
     await expect(
-      rubrique(page).getByText('Ce que lisent les familles : Toute la journée.'),
+      rubrique(page).getByText('Enregistrés au catalogue : Toute la journée.'),
     ).toBeVisible();
     // Le choix de la personne reste, pour comparer avec la fiche relue ; renvoyer part sur la nouvelle version.
     await expect(page.getByRole('checkbox', { name: 'L’après-midi' })).toBeChecked();
@@ -655,7 +656,7 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(site.getByRole('option')).toHaveText([/Centre-ville/, /Mpita/]);
     await site.selectOption({ label: 'Mpita' });
     await expect(
-      rubrique(page).getByText('Ce que lisent les familles : aucun horaire.'),
+      rubrique(page).getByText('Enregistrés au catalogue : aucun horaire.'),
     ).toBeVisible();
 
     // NTanova retire l'accès pendant que la personne remplit : l'envoi est refusé, les accès se relisent.
@@ -747,7 +748,7 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(pagePublique).toHaveCount(0);
     await allerA(page, 'Ma page');
     await expect(
-      rubrique(page).getByText('Ce que lisent les familles : Le matin · Le soir.'),
+      rubrique(page).getByText('Enregistrés au catalogue : Le matin · Le soir.'),
     ).toBeVisible();
     await allerA(page, 'Suivi');
 
@@ -877,7 +878,7 @@ test.describe('Ma page : corriger les horaires', () => {
     await modifierEtat(page, `for (const p of Object.values(e.pages)) p.horaires = ['journee'];`);
     await revenirSurLEcran(page);
     await expect(
-      rubrique(page).getByText('Ce que lisent les familles : Toute la journée.'),
+      rubrique(page).getByText('Enregistrés au catalogue : Toute la journée.'),
     ).toBeVisible();
     await expect(
       page.getByText(
@@ -1302,7 +1303,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await expect(
       page
         .getByRole('region', { name: 'Horaires' })
-        .getByText('Ce que lisent les familles : Toute la journée.'),
+        .getByText('Enregistrés au catalogue : Toute la journée.'),
     ).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Toute la journée' })).toBeChecked();
     await expect(soir).not.toBeChecked();
@@ -1336,6 +1337,118 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await sansDebordement(page);
     await allerA(page, 'Ma page');
     await expect(soir).toBeChecked();
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('revue du fondateur : enregistrés au catalogue ou publiés sur la fiche, fiche retirée ; une correction à revérifier mène au suivi ; 360 puis 1 280 px', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/?scenario=bicala');
+    await continuer(page);
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await espaces.getByRole('button', { name: 'Accepter', exact: true }).click();
+    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await expect(accueilDe(page, '[Exemple] Bicala School')).toBeVisible();
+
+    const ecrire = async (code: string) => {
+      await page.evaluate(
+        ([c, site, ecole]) => {
+          const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as Record<
+            string,
+            unknown
+          >;
+          new Function('e', 'PLATEAU', 'BICALA', c)(e, site, ecole);
+          localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+        },
+        [code, BICALA_PLATEAU, BICALA] as const,
+      );
+      await revenirSurLEcran(page);
+    };
+    const accueil = page.getByRole('region', { name: 'Vos horaires' });
+    const horaires = page.getByRole('region', { name: 'Horaires' });
+    const fiche = page.getByRole('link', { name: /Voir la fiche publique/ });
+    /** L'Accueil puis Ma page disent la même chose : le catalogue, puis la fiche publique. */
+    const lire = async (catalogue: string, liste: string, fichePublique: string | RegExp) => {
+      await allerA(page, 'Accueil');
+      await expect(accueil.getByRole('term')).toHaveText([
+        'Enregistrés au catalogue',
+        'Sur la fiche publique',
+      ]);
+      await expect(accueil.getByRole('definition')).toHaveText([catalogue, fichePublique]);
+      await allerA(page, 'Ma page');
+      await expect(horaires.getByText(`Enregistrés au catalogue : ${liste}`)).toBeVisible();
+      await expect(horaires.getByText(fichePublique)).toBeVisible();
+    };
+
+    // Rien de suivi : le catalogue, et la fiche qui le reprend ; son lien.
+    await lire(
+      'Le matin seulement',
+      'Le matin seulement.',
+      'La fiche publique reprend le catalogue à chaque mise à jour du site.',
+    );
+    await expect(fiche).toHaveCount(1);
+
+    // Acceptée par NTanova : au catalogue, pas encore constatée sur la fiche.
+    await ecrire(`
+      const maintenant = new Date().toISOString();
+      e.propositions = [{ id: 'p-bicala-1', siteId: PLATEAU, etablissementId: BICALA, auteur: 'x', base: '',
+        depart: ['matin'], propose: ['matin', 'soir'], statut: 'acceptee', envoyeeLe: maintenant,
+        changeeLe: maintenant, message: null, version: 2, dialogue: [], accepteeLe: maintenant }];
+      e.pages[PLATEAU].horaires = ['matin', 'soir'];
+    `);
+    await lire(
+      'Le matin · Le soir',
+      'Le matin · Le soir.',
+      'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : la fiche peut montrer les anciens.',
+    );
+    await expect(fiche).toHaveCount(1);
+
+    // Constatée en ligne : publiés sur la fiche, avec la date du constat.
+    await ecrire(`
+      e.propositions[0].statut = 'en_ligne';
+      e.propositions[0].enLigneLe = new Date().toISOString();
+    `);
+    await lire(
+      'Le matin · Le soir',
+      'Le matin · Le soir.',
+      /^Publiés sur la fiche : NTanova a constaté leur mise en ligne le .+\.$/,
+    );
+    await expect(fiche).toHaveCount(1);
+
+    // La fiche est retirée : les horaires restent au catalogue, aucune fiche n'est visible des familles, aucun lien.
+    await ecrire(`e.sites.find((s) => s.id === PLATEAU).publie = false;`);
+    await lire(
+      'Le matin · Le soir',
+      'Le matin · Le soir.',
+      /^Aucune fiche n’est visible des familles\. NTanova a confirmé la mise en ligne des horaires le .+\. La fiche est actuellement retirée\.$/,
+    );
+    await expect(fiche).toHaveCount(0);
+
+    // Une correction renvoyée « à revérifier » : pas de nouvel envoi, « Suivre ma correction » à la place du formulaire.
+    await ecrire(`
+      e.sites.find((s) => s.id === PLATEAU).publie = true;
+      const plusTard = new Date(Date.now() + 1000).toISOString();
+      e.propositions.push({ id: 'p-bicala-2', siteId: PLATEAU, etablissementId: BICALA, auteur: 'x', base: '',
+        depart: ['matin', 'soir'], propose: ['journee'], statut: 'a_reverifier', envoyeeLe: plusTard,
+        changeeLe: plusTard, message: null, version: 1, dialogue: [] });
+    `);
+    const enCours = page.getByRole('region', { name: 'Correction en cours' });
+    for (const largeur of [360, 1280]) {
+      await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
+      await allerA(page, 'Accueil');
+      await expect(
+        page.getByRole('main').getByRole('button', { name: 'Suivre ma correction' }),
+      ).toBeVisible();
+      await allerA(page, 'Ma page');
+      await expect(page.getByRole('button', { name: 'Envoyer à NTanova' })).toHaveCount(0);
+      await expect(
+        page.getByRole('group', { name: 'Corriger les horaires de ce site' }),
+      ).toHaveCount(0);
+      await expect(enCours.getByRole('button', { name: 'Suivre ma correction' })).toBeVisible();
+      await sansDebordement(page);
+    }
+    await enCours.getByRole('button', { name: 'Suivre ma correction' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Suivi' })).toBeFocused();
     expect(await violations(page)).toEqual([]);
   });
 });
