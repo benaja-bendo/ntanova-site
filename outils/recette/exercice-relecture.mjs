@@ -1,16 +1,26 @@
 #!/usr/bin/env node
-// Lot 2 SaaS, deuxième PR (ticket 258) : la relecture de NTanova et la mise en ligne constatée. Par la VRAIE API, sur la pile
-// ÉPHÉMÈRE `source` seulement, avec des comptes et des établissements fictifs, et le site construit contre elle, servi par
-// Wrangler. À la main, jamais en CI :
+// La relecture de NTanova et la mise en ligne constatée (lot 2 SaaS, ticket 258), par la VRAIE API, sur la pile ÉPHÉMÈRE
+// `source` seulement, avec des comptes et des établissements fictifs. À la main, jamais en CI. Deux scénarios :
 //
-//   node outils/recette/exercice-relecture.mjs
+//   node outils/recette/exercice-relecture.mjs          le site actuel : la pile porte TOUTES les migrations du dépôt ; le
+//                                                        site est construit contre elle, servi par Wrangler, et la révision
+//                                                        EXACTE est lue à l'URL de la fiche servie ;
+//   node outils/recette/exercice-relecture.mjs --lot-2  la recette historique du lot 2 : la pile s'arrête à la migration
+//                                                        d'avant ce lot, la migration s'applique sur ses données, puis son
+//                                                        retour arrière et la migration rejouée.
 //
-// pgTAP prouve les règles dans la base (`supabase/tests/lot_2_relecture.test.sql`). Cet exercice prouve la MIGRATION sur des
-// données d'avant elle, ce que PostgREST et Auth en font, et la révision EXACTE lue à l'URL d'une fiche construite :
-//   1. une recette à la fois : verrou, pile `source` arrêtée à la migration d'avant ce lot, des sites avec horaires ; la
-//      migration tire une révision pour chacun sans toucher à la date de mise à jour ;
+// Pourquoi deux (04/12) : le code construit exige le schéma de son temps (depuis `20261206100000`, il refuse un catalogue
+// sans les équipements servis). Une pile arrêtée au lot 2 ne se construit plus avec le code actuel, et une pile à jour ne
+// peut plus défaire le lot 2 : les migrations suivantes en dépendent. Le scénario du lot 2 lit donc, à la place de la page
+// construite, ce que la construction lit : la projection publique (`public_campuses`, par l'API et la clé publiable). La
+// construction et la page servie se prouvent dans le scénario du site actuel.
+//
+// pgTAP prouve les règles dans la base (`supabase/tests/lot_2_relecture.test.sql`). Les deux scénarios suivent :
+//   1. une recette à la fois : verrou, pile `source`, des sites avec horaires, chacun avec sa révision ; au lot 2, c'est la
+//      migration qui la tire, sur ces sites d'avant elle, sans toucher à la date de mise à jour ;
 //   2. les mandats ouverts par l'invitation ; l'origine publique réglée sur le site servi par Wrangler ;
-//   3. une première construction : chaque fiche porte la révision de ses horaires ;
+//   3. une première construction (au lot 2 : une première lecture de la projection) : chaque fiche porte la révision de ses
+//      horaires ;
 //   4. les refus par rôle (visiteur, école, compte sans rôle, service) ;
 //   5. le dialogue : question de NTanova, réponse rejouée cinq fois en même temps (une seule s'écrit), réponses refusées
 //      (sans mandat, autre école), contenu d'origine intact ;
@@ -22,17 +32,32 @@
 //  10. en concurrence : une acceptation tenue ouverte pendant un rattachement, puis un rattachement tenu ouvert pendant une
 //      acceptation ;
 //  11. un mandat retiré pendant le dialogue ;
-//  12. le retour arrière SQL, refusé tant que l'historique n'est pas gardé, puis appliqué ; la migration se rejoue ;
+//  12. au lot 2 seulement : le retour arrière SQL, refusé tant que l'historique n'est pas gardé, puis appliqué ; la
+//      migration se rejoue ;
 //  13. la pile effacée, vérifié.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PILE = join(RACINE, 'outils/recette/pile-ephemere.sh');
+const inconnus = process.argv.slice(2).filter((a) => a !== '--lot-2');
+if (inconnus.length > 0) {
+  console.error(
+    `Option inconnue : ${inconnus.join(' ')}. Sans option : le site actuel ; --lot-2 : la recette du lot 2.`,
+  );
+  process.exit(2);
+}
+const LOT_2 = process.argv.includes('--lot-2');
+const SCENARIO = LOT_2 ? 'lot 2 historique' : 'site actuel';
+const DERNIERE = readdirSync(join(RACINE, 'supabase/migrations'))
+  .filter((f) => /^\d{14}_.*\.sql$/.test(f))
+  .map((f) => f.slice(0, 14))
+  .sort()
+  .at(-1);
 const VERSION_AVANT = '20261202100000';
 const VERSION_LOT = '20261202200000';
 const RETOUR = join(
@@ -102,12 +127,17 @@ const enAttenteDeVerrou = (fonction) =>
 let verrouille = false;
 let serveur = null;
 try {
-  // 1. La pile, arrêtée à la migration d'avant ce lot ---------------------------------------------------------------------
+  // 1. La pile : au lot 2, arrêtée à la migration d'avant ce lot ; pour le site actuel, toutes les migrations du dépôt -------
+  console.log(`Scénario : ${SCENARIO}.`);
   etape('Verrou et pile éphémère');
   console.log(pile(['verrouiller']));
   verrouille = true;
-  console.log(pile(['demarrer', 'source', VERSION_LOT]));
-  console.log(pile(['vider', 'source', VERSION_AVANT]));
+  if (LOT_2) {
+    console.log(pile(['demarrer', 'source', VERSION_LOT]));
+    console.log(pile(['vider', 'source', VERSION_AVANT]));
+  } else {
+    console.log(pile(['demarrer', 'source']));
+  }
   const S = JSON.parse(pile(['etat', 'source']));
   for (const a of [S.API_URL, S.DB_URL]) {
     const u = new URL(a);
@@ -115,9 +145,13 @@ try {
       throw new Error(`Cible refusée : ${u.host}`);
   }
   constat(
-    version() === VERSION_AVANT &&
-      sql("select to_regclass('prive.page_proposal_messages') is null") === 't',
-    `La pile est à la migration d’avant ce lot (${VERSION_AVANT})`,
+    LOT_2
+      ? version() === VERSION_AVANT &&
+          sql("select to_regclass('prive.page_proposal_messages') is null") === 't'
+      : version() === DERNIERE,
+    LOT_2
+      ? `La pile est à la migration d’avant ce lot (${VERSION_AVANT})`
+      : `La pile porte toutes les migrations du dépôt, jusqu’à ${DERNIERE}`,
   );
 
   const appel = async (chemin, { methode = 'GET', jeton, corps, cle = S.PUBLISHABLE_KEY } = {}) => {
@@ -156,7 +190,7 @@ try {
     gare: 'b3000000-0000-4000-8000-00000000f024',
     fleuve: 'b3000000-0000-4000-8000-00000000f031',
   };
-  etape('Sites d’avant, puis la migration');
+  etape(LOT_2 ? 'Sites d’avant, puis la migration' : 'Les sites et leurs horaires');
   sql(`
     insert into public.institutions (id, name, kind) values
       ('${E.palmiers}', '[Exemple] École des Palmiers', 'privee'),
@@ -183,13 +217,15 @@ try {
   const lignes = () =>
     sql(`select string_agg(concat_ws(' ', slug, shifts::text, teaching_languages::text, shifts_source, languages_source, updated_at::text), ' / ' order by slug)
          from public.campuses where id::text like 'b3000000-%'`);
-  const avant = lignes();
-  console.log(pile(['migrer', 'source']));
-  constat(version() === VERSION_LOT, `La migration ${VERSION_LOT} s’applique sur ces données`);
-  constat(
-    lignes() === avant,
-    'Horaires, langues, provenance et date de mise à jour des sites restent identiques',
-  );
+  if (LOT_2) {
+    const avant = lignes();
+    console.log(pile(['migrer', 'source']));
+    constat(version() === VERSION_LOT, `La migration ${VERSION_LOT} s’applique sur ces données`);
+    constat(
+      lignes() === avant,
+      'Horaires, langues, provenance et date de mise à jour des sites restent identiques',
+    );
+  }
   constat(
     sql(
       `select count(distinct shifts_revision) from public.campuses where id::text like 'b3000000-%'`,
@@ -272,8 +308,33 @@ try {
     sql(`select coalesce(shifts_revision::text, '') from public.campuses where id = '${site}'`);
 
   // 3. Construire, servir, lire ---------------------------------------------------------------------------------------------
+  // Le site actuel : la vraie construction, servie par Wrangler, la révision lue dans la page. Le lot 2 : la projection que
+  // la construction lit (`public_campuses`, clé publiable), gardée telle quelle comme une page servie jusqu'à la suivante.
   let numero = 0;
-  const construire = (adresseBase = S.API_URL) => {
+  let projectionServie = null;
+  const lireProjection = async (adresseBase) => {
+    const debut = Date.now();
+    try {
+      const r = await fetch(`${adresseBase}/rest/v1/public_campuses?select=id,shifts_revision`, {
+        headers: { apikey: S.PUBLISHABLE_KEY, Authorization: `Bearer ${S.PUBLISHABLE_KEY}` },
+      });
+      if (!r.ok) return { ok: false, duree: Date.now() - debut, erreur: `HTTP ${r.status}` };
+      const fiches = await r.json();
+      return {
+        ok: true,
+        sortie: new Map(fiches.map((f) => [f.id, f.shifts_revision ?? ''])),
+        duree: Date.now() - debut,
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        duree: Date.now() - debut,
+        erreur: e instanceof Error ? e.message : String(e),
+      };
+    }
+  };
+  const construire = async (adresseBase = S.API_URL) => {
+    if (LOT_2) return lireProjection(adresseBase);
     numero += 1;
     const sortie = join(construction, `site-${numero}`);
     const debut = Date.now();
@@ -296,6 +357,10 @@ try {
     };
   };
   const servir = async (sortie) => {
+    if (LOT_2) {
+      projectionServie = sortie;
+      return;
+    }
     if (serveur) {
       serveur.kill();
       await new Promise((r) => serveur.once('close', r));
@@ -341,6 +406,7 @@ try {
   };
   // Ce que fait l'écran « Corrections » : lire la fiche servie sans cache, puis faire constater la révision lue.
   const lireServie = async (site) => {
+    if (LOT_2) return projectionServie?.get(site) ?? null;
     const html = await fetch(`${url(site)}?constat=${Date.now()}`, { cache: 'no-store' }).then(
       (r) => r.text(),
     );
@@ -361,15 +427,19 @@ try {
     return { vue, etats: Object.fromEntries(r.json.map((l) => [l.proposal_id, l.status])) };
   };
 
-  etape('Première construction, servie par Wrangler');
-  const b0 = construire();
+  etape(
+    LOT_2
+      ? 'Première lecture de la projection publique'
+      : 'Première construction, servie par Wrangler',
+  );
+  const b0 = await construire();
   if (!b0.ok) throw new Error(`Construction : ${b0.erreur}`);
   await servir(b0.sortie);
   const rev0 = revision(SITE.palmiers);
   constat(
     (await lireServie(SITE.palmiers)) === rev0 &&
       (await lireServie(SITE.centre)) === revision(SITE.centre),
-    `Chaque fiche porte la révision de ses horaires (construction en ${Math.round(b0.duree / 1000)} s)`,
+    `Chaque fiche porte la révision de ses horaires (${LOT_2 ? 'projection lue' : 'construction'} en ${Math.round(b0.duree / 1000)} s)`,
   );
 
   // 4. Les refus par rôle ---------------------------------------------------------------------------------------------------
@@ -523,7 +593,7 @@ try {
 
   // 7. Une construction échouée ---------------------------------------------------------------------------------------------
   etape('Une construction échouée');
-  const echec = construire('http://127.0.0.1:9');
+  const echec = await construire('http://127.0.0.1:9');
   const c1 = await constater(SITE.palmiers);
   constat(
     !echec.ok && c1.vue === rev0 && c1.etats[p1] === 'acceptee' && statut(p1) === 'acceptee',
@@ -546,7 +616,7 @@ try {
 
   // 8. La construction suivante -----------------------------------------------------------------------------------------
   etape('La construction suivante : en ligne');
-  const b1 = construire();
+  const b1 = await construire();
   if (!b1.ok) throw new Error(`Construction : ${b1.erreur}`);
   await servir(b1.sortie);
   const c2 = await constater(SITE.palmiers);
@@ -601,7 +671,7 @@ try {
     code(saisie) === 'ok' && code(transfert) === 'ok' && statut(p5) === 'a_reverifier',
     'Deux acceptations au Centre, une au Fleuve puis une saisie de l’administration, une à l’Annexe puis son transfert',
   );
-  const b2 = construire();
+  const b2 = await construire();
   if (!b2.ok) throw new Error(`Construction : ${b2.erreur}`);
   await servir(b2.sortie);
   const cCentre = await constater(SITE.centre);
@@ -616,13 +686,20 @@ try {
     'Fleuve : la saisie de l’administration est servie à la place de la proposition, « remplacée »',
   );
   constat(
-    cAnnexe.vue === revAvantAnnexe &&
+    (LOT_2
+      ? cAnnexe.vue === revAvantAnnexe
+      : cAnnexe.vue === revision(SITE.annexe) &&
+        cAnnexe.vue !== revAvantAnnexe &&
+        sql(`select shifts::text from public.campuses where id = '${SITE.annexe}'`) ===
+          '{journee}') &&
       Object.keys(cAnnexe.etats).length === 0 &&
       statut(p5) === 'a_reverifier' &&
       statut(p5bis) === 'a_reverifier' &&
       sql(`select shifts::text from public.public_campuses where id = '${SITE.annexe}'`) ===
         '{journee}',
-    'Annexe transférée : la fiche construite sert la révision antérieure aux deux acceptations en vérification',
+    LOT_2
+      ? 'Annexe transférée : la projection sert la révision antérieure aux deux acceptations en vérification'
+      : 'Annexe transférée : le catalogue rend les horaires d’avant les deux acceptations, et la fiche sert cette nouvelle révision',
   );
   const reAccept = await decider(p5, 'accepter');
   constat(
@@ -654,7 +731,8 @@ try {
     finAccept.code === 0 &&
       rPont.statut === 200 &&
       statut(p6) === 'a_reverifier' &&
-      sql(`select shifts::text from public.campuses where id = '${SITE.pont}'`) === '{soir}',
+      sql(`select shifts::text from public.campuses where id = '${SITE.pont}'`) ===
+        (LOT_2 ? '{soir}' : '{journee}'),
     'Le rattachement attend l’acceptation, puis renvoie l’acceptée non publiée en vérification',
   );
   const p7 = await envoyer(paul, SITE.gare, ['matin']);
@@ -720,56 +798,58 @@ try {
     'Chaque décision est au journal, dans l’ordre ; chaque constat accepté est écrit (5), les constats refusés non',
   );
 
-  // 12. Le retour arrière, puis la migration rejouée -----------------------------------------------------------------------
-  etape('Retour arrière');
-  let refusRetour = '';
-  try {
-    pile(['psql', 'source'], readFileSync(RETOUR, 'utf8'));
-  } catch (e) {
-    refusRetour = e instanceof Error ? e.message : String(e);
+  // 12. Le retour arrière, puis la migration rejouée : au lot 2 seulement (une pile à jour ne peut plus défaire le lot 2) ---
+  if (LOT_2) {
+    etape('Retour arrière');
+    let refusRetour = '';
+    try {
+      pile(['psql', 'source'], readFileSync(RETOUR, 'utf8'));
+    } catch (e) {
+      refusRetour = e instanceof Error ? e.message : String(e);
+    }
+    constat(
+      /garder hors de la base/.test(refusRetour) &&
+        sql("select to_regclass('prive.page_proposal_messages') is not null") === 't',
+      'Refusé tant que le dialogue, les constats et les remplacées ne sont pas gardés hors de la base',
+    );
+    const horairesAvant = sql(
+      `select string_agg(concat_ws(' ', c.slug, h.shifts::text, h.source, c.teaching_languages::text), ' / ' order by c.slug)
+        from public.campuses c join prive.horaires_a_publier h on h.campus_id = c.id where c.id::text like 'b3000000-%'`,
+    );
+    pile(
+      ['psql', 'source'],
+      `set ntanova.retour_relecture_avec_historique = 'oui';\n${readFileSync(RETOUR, 'utf8')}`,
+    );
+    constat(
+      sql(
+        "select to_regclass('prive.page_proposal_messages') is null and to_regprocedure('public.decide_page_proposal(uuid,integer,text,text)') is null",
+      ) === 't' &&
+        sql(
+          "select count(*) from information_schema.columns where table_name = 'public_campuses' and column_name = 'shifts_revision'",
+        ) === '0' &&
+        sql(
+          `select string_agg(status, ',' order by status) from prive.page_proposals where id in ('${p2}', '${p4}')`,
+        ) === 'a_reverifier,a_reverifier' &&
+        sql(
+          `select string_agg(concat_ws(' ', slug, shifts::text, shifts_source, teaching_languages::text), ' / ' order by slug) from public.campuses where id::text like 'b3000000-%'`,
+        ) === horairesAvant,
+      'Appliqué : relecture et révision parties ; les remplacées repassent à revérifier ; les horaires publiables et leur provenance restent',
+    );
+    const pAvant = await rpc('my_page_proposals', { p_campus: SITE.centre }, lea.jeton);
+    constat(
+      pAvant.statut === 200 && !('messages' in pAvant.json[0]),
+      'Le suivi de l’école d’avant sert de nouveau',
+    );
+    sql(`delete from supabase_migrations.schema_migrations where version = '${VERSION_LOT}'`);
+    console.log(pile(['migrer', 'source']));
+    constat(
+      version() === VERSION_LOT &&
+        sql(
+          `select count(*) from public.campuses where id::text like 'b3000000-%' and shifts_revision is not null`,
+        ) === '6',
+      'La migration se rejoue sur ces données',
+    );
   }
-  constat(
-    /garder hors de la base/.test(refusRetour) &&
-      sql("select to_regclass('prive.page_proposal_messages') is not null") === 't',
-    'Refusé tant que le dialogue, les constats et les remplacées ne sont pas gardés hors de la base',
-  );
-  const horairesAvant = sql(
-    `select string_agg(concat_ws(' ', c.slug, h.shifts::text, h.source, c.teaching_languages::text), ' / ' order by c.slug)
-      from public.campuses c join prive.horaires_a_publier h on h.campus_id = c.id where c.id::text like 'b3000000-%'`,
-  );
-  pile(
-    ['psql', 'source'],
-    `set ntanova.retour_relecture_avec_historique = 'oui';\n${readFileSync(RETOUR, 'utf8')}`,
-  );
-  constat(
-    sql(
-      "select to_regclass('prive.page_proposal_messages') is null and to_regprocedure('public.decide_page_proposal(uuid,integer,text,text)') is null",
-    ) === 't' &&
-      sql(
-        "select count(*) from information_schema.columns where table_name = 'public_campuses' and column_name = 'shifts_revision'",
-      ) === '0' &&
-      sql(
-        `select string_agg(status, ',' order by status) from prive.page_proposals where id in ('${p2}', '${p4}')`,
-      ) === 'a_reverifier,a_reverifier' &&
-      sql(
-        `select string_agg(concat_ws(' ', slug, shifts::text, shifts_source, teaching_languages::text), ' / ' order by slug) from public.campuses where id::text like 'b3000000-%'`,
-      ) === horairesAvant,
-    'Appliqué : relecture et révision parties ; les remplacées repassent à revérifier ; les horaires publiables et leur provenance restent',
-  );
-  const pAvant = await rpc('my_page_proposals', { p_campus: SITE.centre }, lea.jeton);
-  constat(
-    pAvant.statut === 200 && !('messages' in pAvant.json[0]),
-    'Le suivi de l’école d’avant sert de nouveau',
-  );
-  sql(`delete from supabase_migrations.schema_migrations where version = '${VERSION_LOT}'`);
-  console.log(pile(['migrer', 'source']));
-  constat(
-    version() === VERSION_LOT &&
-      sql(
-        `select count(*) from public.campuses where id::text like 'b3000000-%' and shifts_revision is not null`,
-      ) === '6',
-    'La migration se rejoue sur ces données',
-  );
 } catch (e) {
   echecs += 1;
   console.error(`\nArrêt : ${e instanceof Error ? e.stack : e}`);
@@ -786,7 +866,7 @@ try {
     }
   }
   console.log(
-    `\n${total - Math.min(echecs, total)} / ${total} constats vérifiés${echecs ? `, ${echecs} échec(s)` : ''}.`,
+    `\n${total - Math.min(echecs, total)} / ${total} constats vérifiés (${SCENARIO})${echecs ? `, ${echecs} échec(s)` : ''}.`,
   );
   process.exitCode = echecs ? 1 : 0;
 }
