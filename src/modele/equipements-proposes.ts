@@ -215,6 +215,30 @@ const parIdentite = (lignes: readonly LigneEquipement[], e: Pick<LigneEquipement
 export const ligneDe = parIdentite;
 
 /**
+ * Le constat de mise en ligne (même règle que `prive.lignes_servies`) : la rubrique servie porte-t-elle encore les lignes
+ * d'une correction acceptée le `jour` de son envoi, telles que l'acceptation les a écrites (« non précisé » : pas de
+ * ligne) ? Oui : la correction est en ligne, même si un autre équipement a changé depuis (relevé, saisie de NTanova).
+ * Non : une révision plus récente l'a remplacée.
+ */
+export function lignesEncoreServies(
+  servies: readonly LigneEquipement[],
+  changements: readonly ChangementEquipement[],
+  jour: string,
+): boolean {
+  const nets = changementsNormalises(changements);
+  const ecrites = apercuApres([], nets, jour);
+  return (
+    nets.length > 0 &&
+    nets.every((c) => {
+      const servie = parIdentite(servies, c);
+      if (c.etat === 'non_precise') return servie === undefined;
+      const ecrite = parIdentite(ecrites, c);
+      return servie !== undefined && ecrite !== undefined && memesLignes([servie], [ecrite]);
+    })
+  );
+}
+
+/**
  * L'aperçu de la rubrique si NTanova accepte la proposition (même règle que la base, `prive.equipements_apres`) : les
  * équipements nommés deviennent une déclaration de l'école datée `jour` ; « non précisé » retire la ligne ; le reste ne
  * bouge pas.
@@ -290,9 +314,56 @@ export const quiLeDit = (l: Pick<LigneEquipement, 'source' | 'ditLe'>): string =
 
 /** Un changement dans une phrase (« Cantine : il y en a »), pour le suivi et la relecture. */
 export function phraseDuChangement(c: ChangementEquipement): string {
+  return `${nomDeLEquipement(c)} : ${phraseDeLaCorrection(c)}`;
+}
+
+/** Une ligne de la page qui a changé sous un brouillon : avant, maintenant (`null` : rien n'est dit), et sa correction. */
+export interface EcartDeLaPage {
+  cle: CleEquipement;
+  nom: string | null;
+  avant: LigneEquipement | null;
+  maintenant: LigneEquipement | null;
+  corrigee: ChangementEquipement | null;
+}
+
+/**
+ * Revue de la PR 274 : ce qui a changé sur la page entre la version sur laquelle un brouillon a été posé (`avant`) et la
+ * page relue (`maintenant`), ligne par ligne, dans l'ordre de la page, avec la correction que le brouillon y apporte.
+ * L'écran le montre avant tout envoi : rien ne s'écrit par-dessus un changement que la personne n'a pas vu.
+ */
+export function ecartsDeLaPage(
+  avant: readonly LigneEquipement[],
+  maintenant: readonly LigneEquipement[],
+  changements: readonly ChangementEquipement[],
+): EcartDeLaPage[] {
+  const equipements = new Map<string, Pick<LigneEquipement, 'cle' | 'nom'>>();
+  for (const l of [...avant, ...maintenant])
+    equipements.set(identite(l), { cle: l.cle, nom: l.nom });
+  return trier([...equipements.values()])
+    .map((e) => ({
+      cle: e.cle,
+      nom: e.nom,
+      avant: parIdentite(avant, e) ?? null,
+      maintenant: parIdentite(maintenant, e) ?? null,
+      corrigee: changements.find((c) => identite(c) === identite(e)) ?? null,
+    }))
+    .filter((x) => !memesLignes([x.avant ?? undefined], [x.maintenant ?? undefined]));
+}
+
+const ceQueDit = (l: LigneEquipement): string =>
+  `${libelleEtatEcole[l.etat].toLocaleLowerCase('fr')}${l.precision ? ` (« ${l.precision} »)` : ''}, ${quiLeDit(l)}`;
+
+/** Un écart en une phrase : « Cantine : il n'y en a pas (« … »), dit par l'école le … → … ». */
+export const phraseDeLEcart = (e: EcartDeLaPage): string =>
+  `${nomDeLEquipement(e)} : ${e.avant ? ceQueDit(e.avant) : 'rien n’était dit'} → ${
+    e.maintenant ? ceQueDit(e.maintenant) : 'plus rien n’est dit'
+  }.`;
+
+/** Ce que le brouillon dit d'une ligne, sans son nom (« il y en a — Repas chauds »). */
+export function phraseDeLaCorrection(c: ChangementEquipement): string {
   const etat =
     c.etat === 'non_precise'
       ? 'non précisé (retiré de la fiche)'
       : libelleEtatEcole[c.etat].toLocaleLowerCase('fr');
-  return `${nomDeLEquipement(c)} : ${etat}${c.precision ? ` — ${c.precision}` : ''}`;
+  return `${etat}${c.precision ? ` — ${c.precision}` : ''}`;
 }

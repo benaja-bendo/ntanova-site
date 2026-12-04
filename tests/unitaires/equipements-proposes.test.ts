@@ -8,10 +8,13 @@ import {
   changementInutile,
   changementsDeLaProposition,
   changementsNormalises,
+  ecartsDeLaPage,
   erreurEquipements,
   lignesDeLaBase,
+  lignesEncoreServies,
   memesLignes,
   memeEnvoiEquipements,
+  phraseDeLEcart,
   phraseDuChangement,
   provenance,
   type ChangementEquipement,
@@ -258,5 +261,62 @@ describe('deux listes qui disent la même chose', () => {
     expect(memesLignes([cantine!], [])).toBe(false);
     expect(memesLignes([undefined], [undefined])).toBe(true);
     expect(memesLignes([cantine!], [undefined])).toBe(false);
+  });
+});
+
+describe('une correction acceptée, servie dans une révision plus récente (revue de la PR 274)', () => {
+  const correction = [
+    change({ cle: 'cantine', precision: 'Repas chauds' }),
+    change({ cle: 'cloture', etat: 'non_precise' }),
+  ];
+  const acceptee = apercuApres(FICHE, correction, '2026-12-04');
+  it('est en ligne quand ses lignes y sont encore, telles que l’acceptation les a écrites (même règle que la base)', () => {
+    // Un relevé ou une saisie de NTanova a changé un autre équipement : la correction est sur la page.
+    expect(
+      lignesEncoreServies(
+        [...acceptee, ligne({ cle: 'eau', source: 'terrain', ditLe: '2026-12-05' })],
+        correction,
+        '2026-12-04',
+      ),
+    ).toBe(true);
+  });
+  it('est remplacée quand une de ses lignes a changé, ou qu’une ligne retirée est revenue', () => {
+    const autreCantine = acceptee.map((l) =>
+      l.cle === 'cantine' ? { ...l, precision: 'Le midi', ditLe: '2026-12-05' } : l,
+    );
+    expect(lignesEncoreServies(autreCantine, correction, '2026-12-04')).toBe(false);
+    expect(lignesEncoreServies([...acceptee, FICHE[1]!], correction, '2026-12-04')).toBe(false);
+    expect(lignesEncoreServies(acceptee, [], '2026-12-04')).toBe(false);
+  });
+});
+
+describe('un brouillon repris sur une page qui a changé (revue de la PR 274)', () => {
+  const [cantine, cloture, electricite] = FICHE;
+  const redite = { ...cantine!, precision: 'Repas le mercredi', ditLe: '2026-12-02' };
+  const maintenant = [
+    redite,
+    electricite!,
+    ligne({ cle: 'eau', source: 'terrain', ditLe: '2026-12-01' }),
+  ];
+  const brouillon = [change({ cle: 'cantine', precision: 'Repas chauds' })];
+  it('liste chaque ligne qui a changé, dans l’ordre de la page, et dit si le brouillon la corrige aussi', () => {
+    expect(ecartsDeLaPage(FICHE, maintenant, brouillon)).toEqual([
+      { cle: 'cantine', nom: null, avant: cantine, maintenant: redite, corrigee: brouillon[0] },
+      { cle: 'cloture', nom: null, avant: cloture, maintenant: null, corrigee: null },
+      { cle: 'eau', nom: null, avant: null, maintenant: maintenant[2], corrigee: null },
+    ]);
+    expect(ecartsDeLaPage(FICHE, [...FICHE].reverse(), brouillon)).toEqual([]);
+  });
+  it('dit chaque écart en une phrase : avant → maintenant, avec qui le dit', () => {
+    const [c, retiree, ajoutee] = ecartsDeLaPage(FICHE, maintenant, brouillon);
+    expect(phraseDeLEcart(c!)).toBe(
+      'Cantine : il n’y en a pas (« Repas apportés »), dit par l’école le 20 nov. 2026 → il n’y en a pas (« Repas le mercredi »), dit par l’école le 2 déc. 2026.',
+    );
+    expect(phraseDeLEcart(retiree!)).toBe(
+      'Clôture : il y en a, vu sur place par NTanova le 10 nov. 2026 → plus rien n’est dit.',
+    );
+    expect(phraseDeLEcart(ajoutee!)).toBe(
+      'Eau : rien n’était dit → il y en a, vu sur place par NTanova le 1 déc. 2026.',
+    );
   });
 });

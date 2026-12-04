@@ -142,6 +142,12 @@ export function usePageDuSite({
   );
   const changementsCourants = useRef<ChangementEquipement[]>(changements);
   const equipementsPosesSur = useRef<string | null>(brouillon?.equipements?.poseesSur ?? null);
+  // Le même départ, en état : l'écran compare la page relue à ce départ (revue de la PR 274).
+  const [depart, setDepart] = useState<string | null>(brouillon?.equipements?.poseesSur ?? null);
+  const poserDepart = (v: string | null) => {
+    equipementsPosesSur.current = v;
+    setDepart(v);
+  };
   const baseEquipements = useRef<string | null>(null);
   const [equipementsChanges, setEquipementsChanges] = useState(false);
   const lectureEnCours = useRef(0);
@@ -165,10 +171,15 @@ export function usePageDuSite({
       });
   };
   const poserChangements = (c: ChangementEquipement[]) => {
+    // Le premier changement se pose sur la page relue. Les suivants gardent ce départ, même si la page a changé entre-temps :
+    // seule la personne, en confirmant qu'elle a relu (`confirmer`), recale son brouillon (revue de la PR 274). Sinon une
+    // retouche d'une autre ligne ferait passer, sans qu'elle l'ait vu, sa correction par-dessus un changement de NTanova.
+    if (changementsCourants.current.length === 0) {
+      poserDepart(baseEquipements.current);
+      setEquipementsChanges(false);
+    }
+    if (c.length === 0) setEquipementsChanges(false);
     changementsCourants.current = c;
-    // La personne travaille sur la rubrique qu'elle voit : la version relue devient le départ de sa saisie.
-    equipementsPosesSur.current = baseEquipements.current;
-    setEquipementsChanges(false);
     setChangements(c);
     garder();
   };
@@ -225,7 +236,7 @@ export function usePageDuSite({
       const base = JSON.stringify(l.equipements.base);
       baseEquipements.current = base;
       if (changementsCourants.current.length === 0) {
-        equipementsPosesSur.current = base;
+        poserDepart(base);
         setEquipementsChanges(false);
       } else setEquipementsChanges(equipementsPosesSur.current !== base);
       garder();
@@ -292,6 +303,12 @@ export function usePageDuSite({
         ),
       vider: () => poserChangements([]),
       ficheChangee: equipementsChanges,
+      depart: depart === null ? null : (JSON.parse(depart) as unknown),
+      confirmer: () => {
+        poserDepart(baseEquipements.current);
+        setEquipementsChanges(false);
+        garder();
+      },
     },
     saisies,
     saisieEnCours: saisies.length > 0,

@@ -7,7 +7,8 @@
  *   Une absence ne se déduit jamais d'un silence.
  * - Les changements restent dans la mémoire de l'onglet (`brouillons`), par site ; l'envoi porte un identifiant gardé tant
  *   que le contenu ne change pas (double appui, réponse perdue : une seule proposition).
- * - Une fiche relue qui a changé sous les changements le dit ; la base refuse de toute façon un départ dépassé.
+ * - Une fiche relue qui a changé sous les changements le dit, ligne par ligne ; rien ne part avant que la personne l'ait
+ *   relu et confirmé. L'envoi porte le départ du brouillon : la base refuse un départ dépassé.
  */
 import { useId, useRef, useState } from 'react';
 import type { PortEspaceEcole } from '../../modele/espace-ecole';
@@ -18,13 +19,17 @@ import {
   PRECISION_MAX,
   apercuApres,
   changementsNormalises,
+  ecartsDeLaPage,
   erreurEquipements,
   identite,
   libelleEtatEcole,
   ligneDe,
+  lignesDeLaBase,
   memeEnvoiEquipements,
   memesLignes,
   nomDeLEquipement,
+  phraseDeLEcart,
+  phraseDeLaCorrection,
   phraseDuChangement,
   provenance,
   quiLeDit,
@@ -111,6 +116,8 @@ export function publicationDesEquipements(
   return 'Ouvrez la fiche publique pour vérifier les équipements affichés.';
 }
 
+const PHRASE_RELIRE = 'Relisez ce qui a changé sur la page, puis confirmez vos changements.';
+
 type Envoi =
   | { etat: 'repos' }
   | { etat: 'en_cours' }
@@ -124,6 +131,13 @@ export interface SaisieEquipements {
   vider: () => void;
   /** La fiche relue a changé sous des changements commencés. */
   ficheChangee: boolean;
+  /**
+   * La version de départ du brouillon (la page sur laquelle ses changements ont été posés), telle que la base l'a rendue :
+   * l'envoi la porte, et la base refuse un départ dépassé. `null` : rien n'a encore été lu.
+   */
+  depart: unknown;
+  /** La personne a relu ce qui a changé : son brouillon se pose sur la page relue. */
+  confirmer: () => void;
 }
 
 /**
@@ -161,11 +175,16 @@ export function RubriqueEquipements({
   const [erreurAutre, setErreurAutre] = useState<string | null>(null);
   const enCours = useRef<EnvoiEquipements | null>(null);
   const idAutre = useId();
+  const idEcarts = useId();
 
   const suivie = propositionSuivie(propositions);
   const ouverte = correctionOuverte(suivie);
   const { changements } = saisie;
   const erreur = erreurEquipements(page.lignes, changements);
+  // Ce qui a changé sur la page depuis le début du brouillon, ligne par ligne (revue de la PR 274).
+  const ecarts = saisie.ficheChangee
+    ? ecartsDeLaPage(lignesDeLaBase(saisie.depart), page.lignes, changements)
+    : [];
   const apercu = apercuApres(page.lignes, changements, jourDuCongo());
   const partie =
     envoi.etat === 'parti' && propositions.some((p) => p.id === envoi.id && p.statut === 'envoyee');
@@ -212,13 +231,18 @@ export function RubriqueEquipements({
   const envoyer = async () => {
     setEssaye(true);
     if (erreur || bloque) return;
+    // Une page qui a changé sous le brouillon : rien ne part avant que la personne ait relu les écarts et confirmé.
+    if (saisie.ficheChangee)
+      return setEnvoi({ etat: 'erreur', phrase: PHRASE_RELIRE, reessayer: false });
     const moi = port.compte();
     if (!moi) return;
-    const voulu = { siteId, base: page.base, changements };
+    // Le départ est celui du brouillon, pas la page relue : la base refuse un départ dépassé (rien ne s'écrit en silence).
+    const base = saisie.depart ?? page.base;
+    const voulu = { siteId, base, changements };
     const e: EnvoiEquipements =
       enCours.current && memeEnvoiEquipements(enCours.current, voulu)
         ? enCours.current
-        : { id: crypto.randomUUID(), siteId, base: page.base, changements: [...changements] };
+        : { id: crypto.randomUUID(), siteId, base, changements: [...changements] };
     enCours.current = e;
     setEnvoi({ etat: 'en_cours' });
     try {
@@ -401,11 +425,43 @@ export function RubriqueEquipements({
             </section>
           )}
 
-          {saisie.ficheChangee && envoi.etat !== 'erreur' && (
-            <p className={v2.bandeAttention} role="status">
-              La page a changé pendant votre saisie. Vos changements sont gardés : relisez ce
-              qu’elle dit maintenant avant d’envoyer.
-            </p>
+          {saisie.ficheChangee && (
+            <section
+              className={cn(v2.bandeAttention, 'flex-col items-start gap-2')}
+              aria-labelledby={idEcarts}
+            >
+              <h3 id={idEcarts} className="m-0 text-base font-bold">
+                Ce qui a changé sur la page
+              </h3>
+              <p className="m-0">
+                La page a changé pendant votre saisie. Vos changements sont gardés : relisez ces
+                lignes avant d’envoyer.
+              </p>
+              {ecarts.length > 0 && (
+                <ul className="m-0 flex list-disc flex-col gap-2 pl-5">
+                  {ecarts.map((x) => (
+                    <li key={identite(x)}>
+                      {phraseDeLEcart(x)}
+                      {x.corrigee && (
+                        <strong className="block">
+                          Vous la corrigez aussi : {phraseDeLaCorrection(x.corrigee)}.
+                        </strong>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <button
+                type="button"
+                className={cn(v2.boutonSecondaire, 'w-full sm:w-fit')}
+                onClick={() => {
+                  saisie.confirmer();
+                  setEnvoi({ etat: 'repos' });
+                }}
+              >
+                J’ai relu : garder mes changements
+              </button>
+            </section>
           )}
           {essaye && erreur && (
             <p className={v2.erreur} role="alert">

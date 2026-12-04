@@ -399,9 +399,20 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     await revenirSurLEcran(page);
     await expect(page.getByText(/^La page a changé pendant votre saisie/)).toBeVisible();
     await expect(catalogue.getByText('Eau', { exact: true })).toBeVisible();
+    const ecarts = page.getByRole('region', { name: 'Ce qui a changé sur la page' });
+    await expect(ecarts.getByRole('listitem')).toHaveText([
+      /^Eau : rien n’était dit → il y en a, vu sur place par NTanova le 1 déc\. 2026\.$/,
+    ]);
     await expect(
       equipement(page, 'Cantine').getByRole('radio', { name: 'Il y en a', exact: true }),
     ).toBeChecked();
+    // Pas d'envoi tant que la personne n'a pas confirmé avoir relu.
+    await envoyer(page).click();
+    await expect(
+      page.getByText('Relisez ce qui a changé sur la page, puis confirmez vos changements.'),
+    ).toBeVisible();
+    expect((await lireEtat(page)).propositions ?? []).toHaveLength(0);
+    await ecarts.getByRole('button', { name: 'J’ai relu : garder mes changements' }).click();
 
     // Changée encore, sans relecture : l'envoi sur la version dépassée est refusé, la page se relit, la saisie reste.
     await modifierEtat(
@@ -413,11 +424,15 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
       page.getByText('La page a changé depuis votre lecture. Relisez-la avant d’envoyer.'),
     ).toBeVisible();
     await expect(catalogue.getByText('Eau', { exact: true })).toHaveCount(0);
+    await expect(ecarts.getByRole('listitem')).toHaveText([
+      /^Eau : il y en a, vu sur place par NTanova le 1 déc\. 2026 → plus rien n’est dit\.$/,
+    ]);
     await expect(
       equipement(page, 'Cantine').getByRole('radio', { name: 'Il y en a', exact: true }),
     ).toBeChecked();
     expect((await lireEtat(page)).propositions ?? []).toHaveLength(0);
-    // Renvoyer part sur la version relue.
+    // Relu et confirmé, l'envoi part sur la version relue.
+    await ecarts.getByRole('button', { name: 'J’ai relu : garder mes changements' }).click();
     await envoyer(page).click();
     await expect(page.getByText(/^Envoyée à NTanova pour relecture\./)).toBeVisible();
 
@@ -439,6 +454,65 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
       carteAdmin.getByText(/^Au catalogue aujourd’hui : il n’y en a pas \(« Repas le mercredi »\)/),
     ).toBeVisible();
     await expect(carteAdmin.getByRole('button', { name: 'Accepter' })).toBeDisabled();
+  });
+
+  test('un brouillon repris après un changement de la même ligne : rien ne s’écrit en silence, l’écran dit ce qui a changé', async ({
+    page,
+  }) => {
+    await accepter(page);
+    await allerA(page, 'Ma page');
+    await ouvrirEquipements(page);
+    await choisir(page, 'Cantine', 'Il y en a');
+    await equipement(page, 'Cantine')
+      .getByLabel(/Précision/)
+      .fill('Repas chauds');
+    // La personne passe à autre chose ; son brouillon reste.
+    await page.getByRole('button', { name: 'Toutes les rubriques' }).click();
+
+    // Pendant ce temps, NTanova redit la cantine autrement ; la page se relit au retour sur l'écran.
+    await modifierEtat(
+      page,
+      `const p = e.pages['${PALMIERS_CENTRE}']; p.equipements = p.equipements.map((l) => l.cle === 'cantine' ? { ...l, precision: 'Repas le mercredi', ditLe: '2026-12-02' } : l); p.revisionEquipements = '7e000000-0000-4000-8000-0000000000ac';`,
+    );
+    await revenirSurLEcran(page);
+    await page
+      .getByRole('button', { name: 'Reprendre ma correction : les équipements et services' })
+      .click();
+    await expect(
+      equipement(page, 'Cantine').getByRole('radio', { name: 'Il y en a', exact: true }),
+    ).toBeChecked();
+
+    // Toucher une autre ligne, puis envoyer : rien ne part sur la page relue sans que la personne l'ait vue.
+    await choisir(page, 'Eau', 'Il y en a');
+    await envoyer(page).click();
+    const parti = page.getByText(/^Envoyée à NTanova pour relecture\./);
+    const arrete = page.getByText(
+      'Relisez ce qui a changé sur la page, puis confirmez vos changements.',
+    );
+    await expect(parti.or(arrete)).toBeVisible();
+    await expect(parti).toHaveCount(0);
+    expect((await lireEtat(page)).propositions ?? []).toHaveLength(0);
+
+    // L'écran dit ce qui a changé, ligne par ligne, et ce que la personne y corrige.
+    const ecarts = page.getByRole('region', { name: 'Ce qui a changé sur la page' });
+    await expect(ecarts.getByRole('listitem')).toHaveText([
+      /^Cantine : il n’y en a pas \(« Les élèves apportent leur repas »\), dit par l’école le .+ → il n’y en a pas \(« Repas le mercredi »\), dit par l’école le 2 déc\. 2026\.Vous la corrigez aussi : il y en a — Repas chauds\.$/,
+    ]);
+    await expect(arrete).toBeVisible();
+
+    // Confirmer : la correction part, posée sur la page relue.
+    await ecarts.getByRole('button', { name: 'J’ai relu : garder mes changements' }).click();
+    await expect(ecarts).toHaveCount(0);
+    await envoyer(page).click();
+    await expect(page.getByText(/^Envoyée à NTanova pour relecture\./)).toBeVisible();
+    const etat = (await lireEtat(page)) as {
+      propositions?: { departEquipements?: { cle: string; precision: string | null }[] }[];
+    };
+    expect(
+      etat.propositions?.[0]?.departEquipements?.find((l) => l.cle === 'cantine')?.precision,
+    ).toBe('Repas le mercredi');
+    await sansDebordement(page);
+    expect(await violations(page)).toEqual([]);
   });
 
   test('un accès déplacé vers un autre site pendant la saisie n’envoie rien ; des entrées suspendues se disent', async ({

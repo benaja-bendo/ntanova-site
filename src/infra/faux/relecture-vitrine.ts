@@ -19,7 +19,7 @@ import type {
   PropositionARelire,
 } from '../../modele/relecture-vitrine';
 import type { RubriqueVitrine, StatutProposition } from '../../modele/vitrine-ecole';
-import { apercuApres, memesLignes } from '../../modele/equipements-proposes';
+import { apercuApres, lignesEncoreServies, memesLignes } from '../../modele/equipements-proposes';
 import { jourDeBrazzaville } from '../../modele/relecture-vitrine';
 import {
   baseDe,
@@ -252,6 +252,24 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
               enLigneLe: maintenant,
               adresseEnLigne: adresse,
               construiteLe: vue ? construiteLe : null,
+            });
+          } else if (
+            vue &&
+            vue === actuelle &&
+            p.revisionAcceptee !== actuelle &&
+            rubriqueDe(p) === 'equipements' &&
+            lignesEncoreServies(
+              page?.equipements ?? [],
+              p.changements ?? [],
+              jourDeBrazzaville(p.envoyeeLe),
+            )
+          ) {
+            // Comme la base : un autre équipement a changé depuis, les lignes de la correction sont sur la page.
+            Object.assign(p, {
+              statut: 'en_ligne',
+              enLigneLe: maintenant,
+              adresseEnLigne: adresse,
+              construiteLe,
             });
           } else if (vue && vue === actuelle && p.revisionAcceptee !== actuelle) {
             Object.assign(p, {
