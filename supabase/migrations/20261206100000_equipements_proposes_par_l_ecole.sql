@@ -21,12 +21,14 @@
 --    contenu d'un instant avec la révision d'un autre. La fiche porte la révision (`data-revision-equipements`) ; le
 --    constat (`record_public_revision`, rubrique `equipements`) la lit. Une correction est « en ligne » quand la révision
 --    servie, la sienne ou une plus récente, porte encore ses lignes ; « remplacée » quand une plus récente les a changées.
--- 3 bis. UNE CORRECTION ACCEPTÉE QUI REPASSE « À REVÉRIFIER » (transfert, fusion, restauration) quitte aussi le catalogue :
---    ses lignes encore telles qu'une correction à revérifier les a écrites reprennent la valeur d'avant la chaîne de ces
---    corrections (ou disparaissent), dans la même transaction ; deux corrections inédites sur la même ligne rendent la
---    valeur d'avant la première, dans n'importe quel ordre ; une ligne changée depuis par NTanova reste. Sans cela, la
---    saisie suivante d'un autre équipement tirerait une révision qui la publierait, ou en perdrait une. L'historique garde
---    ce retour avec la correction dont le départ est rendu.
+-- 3 bis. UNE CORRECTION ACCEPTÉE QUI REPASSE « À REVÉRIFIER » (transfert, fusion, restauration) quitte aussi le catalogue,
+--    dans la même transaction. La décision se lit dans l'HISTORIQUE des écritures, où chaque écriture d'une proposition
+--    porte son étape (`acceptation` ou `retour`) : pour chaque ligne nommée, on saute les retours déjà faits et les
+--    acceptations des corrections à revérifier jusqu'à la première autre écriture (NTanova, relevé, correction encore
+--    acceptée ou en ligne), et la ligne reprend l'état d'avant la plus ancienne acceptation sautée. Deux corrections
+--    inédites sur la même ligne rendent la valeur d'avant la première, dans n'importe quel ordre ; une ligne que NTanova a
+--    remise, retirée ou réécrite (même à l'identique) reste. Sans cela, la saisie suivante d'un autre équipement tirerait
+--    une révision qui publierait la correction, ou en perdrait une ligne.
 -- 4. LES ÉCRITURES DE L'ADMINISTRATION (`set_school_fact`, `withdraw_school_fact`) verrouillent d'abord le site, comme
 --    l'acceptation : une saisie de l'administration et une acceptation ne se croisent plus sans se voir.
 -- 5. COMPATIBLE avec le code d'avant : `campus_facts` reste lisible comme avant (le code d'avant la lit à la construction),
@@ -77,7 +79,10 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- Tire une révision pour les équipements d'un site, ou met à jour celle que la même transaction a déjà tirée (un réglage
--- local à la transaction la nomme). Rien quand le contenu servi ne change pas.
+-- local à la transaction la nomme). Rien quand le contenu servi ne change pas, sauf si la dernière révision est celle d'une
+-- correction acceptée : une écriture d'une autre transaction (NTanova qui réécrit à l'identique, par exemple) en tire une
+-- nouvelle, de même contenu, qui ne dépend plus de la correction. Sinon, la correction repassée « à revérifier »
+-- emporterait avec elle, hors de la fiche publique, un contenu que NTanova a fait sien.
 create function prive.tirer_revision_equipements(p_campus uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -94,7 +99,7 @@ begin
   where r.campus_id = p_campus order by r.ordre desc limit 1 for update;
   if found and v_derniere.revision::text = coalesce(current_setting(v_garde, true), '') then
     update prive.revisions_equipements r set facts = v_contenu where r.revision = v_derniere.revision;
-  elsif found and v_derniere.facts = v_contenu then
+  elsif found and v_derniere.facts = v_contenu and v_derniere.proposal_id is null then
     return;
   else
     v_revision := gen_random_uuid();
@@ -198,9 +203,15 @@ revoke all on table public.public_campuses from public, anon, authenticated, ser
 grant select on table public.public_campuses to anon, authenticated;
 
 -- L'historique d'une ligne garde la proposition de l'école qui l'a écrite.
-alter table prive.campus_fact_history add column proposal_id uuid;
+alter table prive.campus_fact_history add column proposal_id uuid,
+  add column proposal_step text check (proposal_step in ('acceptation', 'retour')),
+  add constraint campus_fact_history_proposal_step check ((proposal_id is null) = (proposal_step is null));
 comment on column prive.campus_fact_history.proposal_id is
-  'La proposition de l''école acceptée qui a écrit cette ligne (lot 3 SaaS) ; nulle pour une saisie de l''administration.';
+  'La proposition de l''école dont l''acceptation (ou le retour arrière) a écrit cette ligne (lot 3 SaaS) ; nulle pour une saisie de l''administration ou un relevé.';
+comment on column prive.campus_fact_history.proposal_step is
+  '`acceptation` : l''écriture de la proposition acceptée ; `retour` : le retour au catalogue quand elle repasse « à revérifier ». Nulle hors des propositions.';
+-- Le retour au catalogue remonte l'historique d'une ligne, du plus récent au plus ancien.
+create index campus_fact_history_par_site on prive.campus_fact_history (campus_id, id);
 
 -- 3. La rubrique dans le circuit des propositions ----------------------------------------------------------------------------
 
@@ -375,29 +386,31 @@ begin
     if v_ch ->> 'value' = 'non_precise' then
       if found then
         delete from public.campus_facts f where f.id = v_avant.id;
-        insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, recorded_by, proposal_id)
-        values (v_avant.id, p_campus, 'retrait', to_jsonb(v_avant), p_actor, p_proposal);
+        insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, recorded_by, proposal_id, proposal_step)
+        values (v_avant.id, p_campus, 'retrait', to_jsonb(v_avant), p_actor, p_proposal, 'acceptation');
       end if;
     elsif found then
       update public.campus_facts f set value = v_ch ->> 'value', source = 'ecole', observed_on = p_declared_on,
         note = v_ch ->> 'note'
       where f.id = v_avant.id
       returning f.* into v_apres;
-      insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, after_data, recorded_by, proposal_id)
-      values (v_apres.id, p_campus, 'modification', to_jsonb(v_avant), to_jsonb(v_apres), p_actor, p_proposal);
+      insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, after_data, recorded_by, proposal_id,
+                                             proposal_step)
+      values (v_apres.id, p_campus, 'modification', to_jsonb(v_avant), to_jsonb(v_apres), p_actor, p_proposal, 'acceptation');
     else
       insert into public.campus_facts (campus_id, key, custom_label, value, source, observed_on, note)
       values (p_campus, v_ch ->> 'key', v_ch ->> 'label', v_ch ->> 'value', 'ecole', p_declared_on, v_ch ->> 'note')
       returning * into v_apres;
-      insert into prive.campus_fact_history (fact_id, campus_id, action, after_data, recorded_by, proposal_id)
-      values (v_apres.id, p_campus, 'ajout', to_jsonb(v_apres), p_actor, p_proposal);
+      insert into prive.campus_fact_history (fact_id, campus_id, action, after_data, recorded_by, proposal_id, proposal_step)
+      values (v_apres.id, p_campus, 'ajout', to_jsonb(v_apres), p_actor, p_proposal, 'acceptation');
     end if;
   end loop;
 end;
 $$;
 
--- Une ligne (`null` : pas de ligne) est-elle telle qu'une correction l'a écrite ? Même état, déclarée par l'école le jour de
--- l'envoi (à Brazzaville), même précision ; « non précisé » : pas de ligne. Sert au retour au catalogue et au constat.
+-- Une ligne (`null` : pas de ligne) dit-elle ce qu'une correction a écrit ? Même état, déclarée par l'école le jour de
+-- l'envoi (à Brazzaville), même précision ; « non précisé » : pas de ligne. Sert au constat seulement : il juge ce que la
+-- fiche montre, pas qui l'a écrit (le retour au catalogue, lui, lit l'historique).
 create function prive.ligne_ecrite_par(p_ligne jsonb, p_ch jsonb, p_jour date) returns boolean
 language sql immutable set search_path = '' as $$
   select case when p_ch ->> 'value' = 'non_precise' then p_ligne is null
@@ -406,16 +419,19 @@ language sql immutable set search_path = '' as $$
                    and (p_ligne ->> 'note') is not distinct from (p_ch ->> 'note') end;
 $$;
 
--- Une correction acceptée qui repasse « à revérifier » (transfert, fusion, restauration) quitte aussi le catalogue. Pour
--- chaque ligne qu'elle a nommée, on remonte la chaîne : la ligne en place vient-elle de la DERNIÈRE correction appliquée qui
--- l'a écrite telle quelle (ordre de leurs révisions) ? Si cette correction est à revérifier, la ligne reprend sa version de
--- départ, et l'on recommence avec elle ; sinon (correction encore acceptée ou en ligne, saisie de NTanova, relevé), on
--- s'arrête. Deux corrections inédites sur la même ligne (V0 → V1 → V2), toutes deux à revérifier, rendent donc V0 dans
--- n'importe quel ordre : A d'abord ne touche pas V2 (écrite par B, encore acceptée) ; B ensuite remonte V2 → V1 → V0. Le
--- vrai transfert, qui les passe toutes deux dans une seule instruction, fait de même au premier déclenchement. Une ligne
--- réécrite par NTanova reste. Une seule écriture par ligne, gardée par l'historique avec la correction dont le départ est
--- rendu ; la révision qu'elle tire ne dépend d'aucune proposition. L'acteur : le compte du geste, sinon (restauration en
--- SQL) celui qui avait accepté.
+-- Une correction acceptée qui repasse « à revérifier » (transfert, fusion, restauration) quitte aussi le catalogue. La
+-- décision se prend sur l'HISTORIQUE des écritures (`prive.campus_fact_history`), jamais sur une ressemblance de valeurs :
+-- pour chaque ligne que la correction a nommée (suivie par site, clé et libellé, car une ligne retirée puis remise change
+-- d'identifiant), on remonte ses écritures de la plus récente à la plus ancienne. On saute les retours déjà faits et les
+-- acceptations des corrections à revérifier ; on s'arrête à la première autre écriture : NTanova, un relevé, ou une
+-- correction encore acceptée ou en ligne. Si une acceptation a été sautée, la ligne reprend l'état d'avant la plus ancienne
+-- d'entre elles (`before_data`, ou pas de ligne si elle l'avait ajoutée) ; sinon, rien ne bouge. Garde-fou : si la dernière
+-- écriture connue n'est pas la ligne en place (changement hors de l'historique), rien ne bouge.
+-- Ainsi deux corrections inédites sur la même ligne (V0 → V1 → V2), toutes deux à revérifier, rendent V0 dans n'importe
+-- quel ordre, y compris en une seule instruction (transfert) ; une ligne que NTanova a remise, retirée ou réécrite après la
+-- correction reste telle quelle, même si elle ressemble à ce que la correction avait écrit. Une écriture par ligne, gardée
+-- par l'historique (`retour`) avec la correction dont l'état d'avant est rendu ; la révision qu'elle tire ne dépend d'aucune
+-- proposition. L'acteur : le compte du geste, sinon (restauration en SQL) celui qui avait accepté.
 create function prive.retirer_equipements_a_reverifier() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -423,9 +439,10 @@ declare
   v_ch jsonb;
   v_ligne public.campus_facts;
   v_existe boolean;
+  v_h prive.campus_fact_history;
+  v_derniere boolean;
+  v_rendue prive.campus_fact_history;
   v_vise jsonb;
-  v_auteur prive.page_proposals;
-  v_vues uuid[];
   v_apres public.campus_facts;
 begin
   perform 1 from public.campuses c where c.id = new.campus_id for update;
@@ -438,49 +455,59 @@ begin
       and f.custom_label is not distinct from (v_ch ->> 'label')
     for update;
     v_existe := found;
-    v_vise := case when v_existe then jsonb_build_object('value', v_ligne.value, 'source', v_ligne.source,
-                                                         'observed_on', v_ligne.observed_on, 'note', v_ligne.note) end;
-    v_vues := '{}';
+    v_derniere := true;
+    v_rendue := null;
+    for v_h in
+      select h.* from prive.campus_fact_history h
+      where h.campus_id = new.campus_id
+        and coalesce(h.after_data, h.before_data) ->> 'key' = v_ch ->> 'key'
+        and (coalesce(h.after_data, h.before_data) ->> 'custom_label') is not distinct from (v_ch ->> 'label')
+      order by h.id desc
     loop
-      select p.* into v_auteur
-      from prive.page_proposals p
-      join prive.revisions_equipements r on r.revision = p.applied_revision
-      cross join lateral jsonb_array_elements(coalesce(p.proposed -> 'changes', '[]'::jsonb)) x
-      where p.campus_id = new.campus_id and p.rubric = 'equipements' and p.id <> all (v_vues)
-        and x ->> 'key' = v_ch ->> 'key' and (x ->> 'label') is not distinct from (v_ch ->> 'label')
-        and prive.ligne_ecrite_par(v_vise, x, (p.submitted_at at time zone 'Africa/Brazzaville')::date)
-      order by r.ordre desc
-      limit 1;
-      exit when not found or v_auteur.status <> 'a_reverifier' or cardinality(v_vues) >= 40;
-      v_vues := v_vues || v_auteur.id;
-      v_vise := null;
-      select b into v_vise from jsonb_array_elements(coalesce(v_auteur.base -> 'facts', '[]'::jsonb)) b
-      where b ->> 'key' = v_ch ->> 'key' and (b ->> 'label') is not distinct from (v_ch ->> 'label');
+      if v_derniere then
+        v_derniere := false;
+        exit when case when v_existe
+                       then v_h.after_data is null or (v_h.after_data ->> 'id')::uuid <> v_ligne.id
+                            or (v_h.after_data ->> 'value', v_h.after_data ->> 'source',
+                                (v_h.after_data ->> 'observed_on')::date, v_h.after_data ->> 'note')
+                               is distinct from (v_ligne.value::text, v_ligne.source::text, v_ligne.observed_on, v_ligne.note)
+                       else v_h.after_data is not null end;
+      end if;
+      continue when v_h.proposal_step = 'retour';
+      exit when v_h.proposal_step is distinct from 'acceptation'
+             or not exists (select 1 from prive.page_proposals p
+                            where p.id = v_h.proposal_id and p.status = 'a_reverifier');
+      v_rendue := v_h;
     end loop;
-    continue when cardinality(v_vues) = 0;
+    continue when v_rendue.id is null;
+    v_vise := v_rendue.before_data;
     if v_vise is null then
       if v_existe then
         delete from public.campus_facts f where f.id = v_ligne.id;
-        insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, recorded_by, proposal_id)
-        values (v_ligne.id, new.campus_id, 'retrait', to_jsonb(v_ligne), v_acteur, v_vues[cardinality(v_vues)]);
+        insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, recorded_by, proposal_id, proposal_step)
+        values (v_ligne.id, new.campus_id, 'retrait', to_jsonb(v_ligne), v_acteur, v_rendue.proposal_id, 'retour');
       end if;
     elsif v_existe then
-      continue when (v_ligne.value, v_ligne.source, v_ligne.observed_on, v_ligne.note)
+      continue when (v_ligne.value::text, v_ligne.source::text, v_ligne.observed_on, v_ligne.note)
                     is not distinct from (v_vise ->> 'value', v_vise ->> 'source', (v_vise ->> 'observed_on')::date,
                                           v_vise ->> 'note');
-      update public.campus_facts f set value = v_vise ->> 'value', source = v_vise ->> 'source',
-        observed_on = (v_vise ->> 'observed_on')::date, note = v_vise ->> 'note'
+      update public.campus_facts f set value = (v_vise ->> 'value')::public.equipment_state,
+        source = (v_vise ->> 'source')::public.fact_source, observed_on = (v_vise ->> 'observed_on')::date,
+        note = v_vise ->> 'note'
       where f.id = v_ligne.id
       returning f.* into v_apres;
-      insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, after_data, recorded_by, proposal_id)
-      values (v_apres.id, new.campus_id, 'modification', to_jsonb(v_ligne), to_jsonb(v_apres), v_acteur, v_vues[cardinality(v_vues)]);
+      insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, after_data, recorded_by, proposal_id,
+                                             proposal_step)
+      values (v_apres.id, new.campus_id, 'modification', to_jsonb(v_ligne), to_jsonb(v_apres), v_acteur,
+              v_rendue.proposal_id, 'retour');
     else
       insert into public.campus_facts (campus_id, key, custom_label, value, source, observed_on, note)
-      values (new.campus_id, v_ch ->> 'key', v_ch ->> 'label', v_vise ->> 'value', v_vise ->> 'source',
+      values (new.campus_id, (v_vise ->> 'key')::public.equipment_key, v_vise ->> 'custom_label',
+              (v_vise ->> 'value')::public.equipment_state, (v_vise ->> 'source')::public.fact_source,
               (v_vise ->> 'observed_on')::date, v_vise ->> 'note')
       returning * into v_apres;
-      insert into prive.campus_fact_history (fact_id, campus_id, action, after_data, recorded_by, proposal_id)
-      values (v_apres.id, new.campus_id, 'ajout', to_jsonb(v_apres), v_acteur, v_vues[cardinality(v_vues)]);
+      insert into prive.campus_fact_history (fact_id, campus_id, action, after_data, recorded_by, proposal_id, proposal_step)
+      values (v_apres.id, new.campus_id, 'ajout', to_jsonb(v_apres), v_acteur, v_rendue.proposal_id, 'retour');
     end if;
   end loop;
   return null;

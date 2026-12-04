@@ -7,9 +7,10 @@
 -- le plus souvent ; ce script ne sert que si la base elle-même pose problème.
 --
 -- Il retire la rubrique `equipements`, les révisions des équipements, les colonnes `facts_revision` et `facts` de
--- `public_campuses`, le retour au catalogue d'une acceptée à revérifier, le constat d'une révision plus récente qui sert
--- encore la correction, et `proposal_id` de l'historique, puis remet les fonctions d'avant. Les équipements écrits par une
--- acceptation restent au catalogue : ce sont des déclarations de l'école, datées, avec leur historique.
+-- `public_campuses`, le retour au catalogue d'une acceptée à revérifier, le constat d'une révision plus récente qui
+-- sert encore la correction, et `proposal_id`, `proposal_step` et l'index par site de l'historique, puis remet les
+-- fonctions d'avant. Les équipements écrits par une acceptation restent au catalogue : ce sont des déclarations de
+-- l'école, datées, avec leur historique.
 -- Le script REFUSE dès qu'une proposition d'équipements existe (la rubrique ne peut pas disparaître sous elle) :
 --   select id, status, campus_id, submitted_at from prive.page_proposals where rubric = 'equipements';
 -- Dans ce cas, revenir au code d'avant seulement, et garder la base.
@@ -466,7 +467,8 @@ drop function prive.equipements_apres(jsonb, jsonb, date);
 drop function prive.appliquer_equipements(uuid, jsonb, date, uuid, uuid);
 drop function prive.equipements_du_site(uuid, boolean);
 drop table prive.revisions_equipements;
-alter table prive.campus_fact_history drop column proposal_id;
+drop index prive.campus_fact_history_par_site;
+alter table prive.campus_fact_history drop column proposal_step, drop column proposal_id;
 
 alter domain public.rubrique_vitrine drop constraint rubrique_vitrine_check;
 alter domain public.rubrique_vitrine add constraint rubrique_vitrine_check check (value in ('horaires'));
