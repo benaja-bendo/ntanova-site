@@ -9,7 +9,7 @@
  */
 
 /** Les destinations de « Mon école » (lot E) : Accueil · Ma page · Suivi, et « Mes accès » depuis l'en-tête. */
-export type RubriqueEcole = 'accueil' | 'page' | 'suivi' | 'acces';
+export type RubriqueEcole = 'accueil' | 'page' | 'suivi' | 'acces' | 'profil';
 
 export interface EtatOngletEcole {
   compteId: string;
@@ -24,7 +24,13 @@ export const CANAL_SESSION_ECOLE = 'ntanova-ecole';
 export type MessageCanalEcole = { type: 'fin' } | { type: 'connexion'; compte: string };
 
 const JETON = /^[0-9a-f]{64}$/;
-export const RUBRIQUES_ECOLE: readonly RubriqueEcole[] = ['accueil', 'page', 'suivi', 'acces'];
+export const RUBRIQUES_ECOLE: readonly RubriqueEcole[] = [
+  'accueil',
+  'page',
+  'suivi',
+  'acces',
+  'profil',
+];
 /** Un onglet ouvert avant le lot E garde sa place : « Vue complète » devient l'Accueil, « Horaires » Ma page. */
 const ANCIENNES: Record<string, RubriqueEcole> = { tout: 'accueil', horaires: 'page' };
 

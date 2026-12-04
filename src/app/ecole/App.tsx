@@ -41,6 +41,7 @@ import {
   phraseRefus,
 } from './InvitationsRecues';
 import { QuitterEcole } from './QuitterEcole';
+import { ProfilEcole, useProfilPartage, type ProfilPartage } from './ProfilEcole';
 import type { RefusInvitation } from '../../modele/espace-ecole';
 import {
   CANAL_SESSION_ECOLE,
@@ -54,7 +55,13 @@ import {
   type MessageCanalEcole,
   type RubriqueEcole,
 } from './session-onglet';
-import { CadreEcole, ChoixSite, TitreDestination, libelleSite } from './CadreEcole';
+import {
+  CadreEcole,
+  TitreDestination,
+  detailsDesEcoles,
+  libelleSite,
+  nommerAvec,
+} from './CadreEcole';
 import { EtatDeLecture, MaPage, SuiviDuSite, usePageDuSite, type Brouillons } from './MaPage';
 import type { SiteProposable } from '../../modele/vitrine-ecole';
 import {
@@ -139,6 +146,8 @@ export default function App({
   // La saisie commencée de chaque site, le temps de l'onglet : une table stable, vidée à la déconnexion.
   const [brouillons] = useState<Brouillons>(() => new Map());
   const mandatsVus = useRef<MandatEcole[] | null>(null);
+  /** Le nom et sa saisie, tenus ici : changer de site remonte l'écran sans les perdre. */
+  const profil = useProfilPartage(port, compte?.id ?? null);
   const canal = useRef<BroadcastChannel | null>(null);
   const initialise = useRef(false);
 
@@ -592,9 +601,15 @@ export default function App({
   const bloque = !enLigne || verification?.etat !== 'ok';
   const sitesOuverts = sites ?? [];
   const site = sitesOuverts.find((x) => x.siteId === siteChoisi) ?? sitesOuverts[0] ?? null;
+  /** Deux écoles du même nom se distinguent partout où elles sont nommées. */
+  const details = detailsDesEcoles(sitesOuverts, mandats ?? []);
+  const nommer = nommerAvec(details);
 
   /** Une destination par un geste : l'adresse la garde (retour du navigateur), l'onglet aussi (F5), son titre a le focus. */
   const aller = (prochaine: RubriqueEcole) => {
+    // La même destination ne remonte rien : son titre reprend le focus que le menu fermé vient de perdre.
+    if (prochaine === rubrique)
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('main h1')?.focus());
     setRubrique(prochaine);
     setFocusTitre(true);
     sauvegarderNavigation(compte, site?.siteId ?? siteChoisi, prochaine);
@@ -605,6 +620,9 @@ export default function App({
   const choisirSite = (id: string) => {
     setSiteChoisi(id);
     sauvegarderNavigation(compte, id, rubrique);
+    // L'écran du nouveau site est remonté : son titre prend le focus et s'annonce.
+    setFocusTitre(true);
+    scrollTo({ top: 0 });
   };
 
   const bandeaux = (
@@ -663,6 +681,7 @@ export default function App({
               <li key={m.id}>
                 <CarteMandat
                   mandat={m}
+                  nom={nommer(m.etablissementId, m.etablissement)}
                   bloque={bloque}
                   lire={async () => {
                     const p = m.siteId ? await port.permissions(m.siteId) : null;
@@ -675,7 +694,7 @@ export default function App({
           </ul>
           <QuitterEcole
             port={port}
-            ecole={ecole}
+            ecole={{ ...ecole, etablissement: nommer(ecole.etablissementId, ecole.etablissement) }}
             bloque={bloque}
             surParti={(depart) => {
               // Le départ se dit une fois : la relecture ne le redit pas comme un accès « qui a pris fin ».
@@ -687,7 +706,7 @@ export default function App({
               setSites((x) => x?.filter((y) => y.etablissementId !== ecole.etablissementId) ?? x);
               setAvis((x) => [
                 ...x,
-                `Vous avez quitté ${depart.etablissement || ecole.etablissement}. Votre compte NTanova et vos autres écoles restent disponibles.`,
+                `Vous avez quitté ${nommer(ecole.etablissementId, depart.etablissement || ecole.etablissement)}. Votre compte NTanova et vos autres écoles restent disponibles.`,
               ]);
               void relire();
             }}
@@ -706,6 +725,8 @@ export default function App({
         port={port}
         compte={compte}
         site={site}
+        nomEcole={nommer(site.etablissementId, site.etablissement)}
+        details={details}
         sites={sitesOuverts}
         choisirSite={choisirSite}
         rubrique={rubrique}
@@ -717,6 +738,8 @@ export default function App({
         brouillons={brouillons}
         deconnecter={() => void deconnecter(false)}
         bandeaux={bandeaux}
+        mandats={mandats ?? []}
+        profil={profil}
         acces={
           <>
             {invitationsRecues}
@@ -764,6 +787,8 @@ function SiteOuvert({
   port,
   compte,
   site,
+  nomEcole,
+  details,
   sites,
   choisirSite,
   rubrique,
@@ -776,11 +801,16 @@ function SiteOuvert({
   deconnecter,
   bandeaux,
   acces,
+  mandats,
+  profil,
   invitationsEnAttente,
 }: {
   port: PortEspaceEcole;
   compte: Utilisateur;
   site: SiteProposable;
+  /** Le nom de l'école ouverte, distingué d'une homonyme. */
+  nomEcole: string;
+  details: Map<string, string | null>;
   sites: readonly SiteProposable[];
   choisirSite: (id: string) => void;
   rubrique: RubriqueEcole;
@@ -793,22 +823,34 @@ function SiteOuvert({
   deconnecter: () => void;
   bandeaux: ReactNode;
   acces: ReactNode;
+  mandats: readonly MandatEcole[];
+  profil: ProfilPartage;
   invitationsEnAttente: number;
 }) {
   const etat = usePageDuSite({ port, siteId: site.siteId, relireAcces, brouillons });
   const propositions = etat.lecture.etat === 'pret' ? etat.lecture.propositions : [];
   const geste = gestePrincipal(propositions);
-  const choix = (
-    <ChoixSite
-      sites={sites}
-      siteId={site.siteId}
-      choisir={choisirSite}
-      saisies={new Set([...brouillons.keys()].filter((id) => id !== site.siteId))}
-    />
-  );
+  const saisies = new Set([...brouillons.keys()].filter((id) => id !== site.siteId));
 
   let contenu: ReactNode;
-  if (rubrique === 'acces') {
+  if (rubrique === 'profil') {
+    contenu = (
+      <>
+        <TitreDestination titre="Mon profil" focus={focusTitre}>
+          <p className="text-muted-foreground">{nomEcole}</p>
+        </TitreDestination>
+        <ProfilEcole
+          port={port}
+          compte={compte}
+          etablissementId={site.etablissementId}
+          etablissement={nomEcole}
+          mandats={mandats}
+          deconnecter={deconnecter}
+          profil={profil}
+        />
+      </>
+    );
+  } else if (rubrique === 'acces') {
     contenu = (
       <>
         <TitreDestination titre="Mes accès" focus={focusTitre} />
@@ -820,10 +862,9 @@ function SiteOuvert({
       <>
         <TitreDestination titre="Ma page" focus={focusTitre}>
           <p className="text-muted-foreground">
-            {site.etablissement} · {libelleSite(site)}
+            {nomEcole} · {libelleSite(site)}
           </p>
         </TitreDestination>
-        {choix}
         <MaPage
           port={port}
           siteId={site.siteId}
@@ -840,10 +881,9 @@ function SiteOuvert({
       <>
         <TitreDestination titre="Suivi" focus={focusTitre}>
           <p className="text-muted-foreground">
-            {site.etablissement} · {libelleSite(site)}
+            {nomEcole} · {libelleSite(site)}
           </p>
         </TitreDestination>
-        {choix}
         <SuiviDuSite
           port={port}
           etat={etat}
@@ -862,7 +902,7 @@ function SiteOuvert({
     contenu = (
       <>
         <TitreDestination
-          titre={site.etablissement}
+          titre={nomEcole}
           precision={libelleSite(site)}
           focus={focusTitre}
           masqueAuTelephone
@@ -871,7 +911,6 @@ function SiteOuvert({
             {libelleSite(site)}
           </p>
         </TitreDestination>
-        {choix}
         {invitationsEnAttente > 0 && (
           <div className={cn(v2.bandeAttention, 'flex-col items-start gap-1')} role="status">
             <p>
@@ -953,6 +992,10 @@ function SiteOuvert({
     <CadreEcole
       compte={compte}
       site={site}
+      sites={sites}
+      choisirSite={choisirSite}
+      saisies={saisies}
+      details={details}
       rubrique={rubrique}
       aller={aller}
       compteurSuivi={geste === 'repondre' ? 1 : 0}
@@ -1212,10 +1255,13 @@ function ResultatInvitation({
 
 function CarteMandat({
   mandat,
+  nom,
   bloque,
   lire,
 }: {
   mandat: MandatEcole;
+  /** Le nom affiché, avec sa mention distinctive si une autre école porte le même. */
+  nom: string;
   bloque: boolean;
   lire: () => Promise<Permissions | null>;
 }) {
@@ -1227,7 +1273,7 @@ function CarteMandat({
       className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
       aria-label={perimetreDuMandat(mandat)}
     >
-      <h2 className="m-0 font-serif text-xl font-bold">{mandat.etablissement}</h2>
+      <h2 className="m-0 font-serif text-xl font-bold">{nom}</h2>
       <p>{mandat.site ? `Site : ${mandat.site}` : 'Tous les sites de l’établissement'}</p>
       <p className="flex flex-wrap gap-2">
         <span className={v2.pastilleNeutre}>{libelleRoleEcole[mandat.role]}</span>

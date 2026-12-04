@@ -24,21 +24,33 @@ jobs:
   verif:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # La construction exporte le guide du relais (PDF et images) et les parcours ouvrent le site : il
+    # leur faut Chromium. Il vient de l'image officielle de Playwright, à la version exacte du dépôt et
+    # épinglée par empreinte (tests/unitaires/ci-image-playwright.test.ts y veille), et non plus d'un
+    # apt-get à chaque exécution : le 04/12, un miroir Ubuntu à 47 ko/s a pris 12 min 29 et fait couper
+    # « Parcours 2/2 » alors que ses tests passaient.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-resolute@sha256:f76885029244e5a384243a930ff283cef67d90653978ee27a77dd4cff8882fb4
     steps:
       # Actions épinglées par empreinte : une étiquette peut être déplacée, pas une empreinte.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.REFERENCE_VERIF }}
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      # Le registre npm peut rester muet (03/12 : 7 min 40, puis échec de « base ») : un second essai
+      # plutôt qu'une vérification rouge sans rapport avec le code.
+      - id: pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.pnpm.outcome != 'success'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        timeout-minutes: 3
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-
-      # La construction exporte le guide du relais (PDF et images) : elle a besoin du navigateur de Playwright.
-      - run: pnpm exec playwright install --with-deps chromium
 
       - name: Format, lint, couleurs, types, tests, construction, poids
         run: pnpm verif:ci
@@ -60,7 +72,11 @@ jobs:
     name: Parcours ${{ matrix.partition }}/2
     needs: verif
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Les parcours durent 12 min au plus (globalTimeout de playwright.config.ts) : la marge laisse la
+    # mise en route traîner sans que GitHub coupe le travail avant que Playwright conclue et publie son rapport.
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-resolute@sha256:f76885029244e5a384243a930ff283cef67d90653978ee27a77dd4cff8882fb4
     strategy:
       fail-fast: false
       matrix:
@@ -69,13 +85,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.REFERENCE_VERIF }}
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - id: pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.pnpm.outcome != 'success'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        timeout-minutes: 3
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site-parcours
@@ -100,7 +121,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.REFERENCE_VERIF }}
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - id: pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+      - if: steps.pnpm.outcome != 'success'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        timeout-minutes: 3
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
@@ -108,8 +135,15 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # Un second essai après un arrêt propre : le 01/12, le réseau Docker du runner a refusé le port de
+      # Postgres (« failed to set up container networking »). Une base qui ne démarre vraiment pas échoue deux fois.
       - name: Base locale (Postgres, connexion, stockage)
-        run: pnpm exec supabase start -x realtime,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+        run: |
+          exclus=realtime,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+          pnpm exec supabase start -x "$exclus" || {
+            pnpm exec supabase stop --no-backup || true
+            pnpm exec supabase start -x "$exclus"
+          }
 
       - name: Tests pgTAP
         run: pnpm base:tests

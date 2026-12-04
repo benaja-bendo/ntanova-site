@@ -1,30 +1,63 @@
 /**
- * Le cadre de « Mon école » (lot E, 03/12) : un sas de travail pour l'école et le site choisis.
- * - Ordinateur (64 rem et plus) : un volet gauche vert, sur le principe de `admin/Cadre.tsx` : l'école et son site, puis
- *   Accueil · Ma page · Suivi ; « Compte et accès » en bas (Mon compte, Mes accès, Se déconnecter).
- * - Téléphone : une barre du haut (l'école, le site, le rond du compte qui ouvre « Compte et accès ») et une barre du bas
- *   Accueil · Ma page · Suivi, avec les mêmes mots, icônes et ordre. Le contenu garde sa dernière action au-dessus d'elle.
- * Les destinations vivent dans l'adresse (`#accueil`, `#page`, `#suivi`, `#acces`) : le retour du navigateur les suit.
- * Le rond porte l'initiale de l'adresse, comme l'administration : le nom affiché reste à « Mon compte » (proposition
- * « Mon profil », choix 2, recommandation par défaut).
+ * Le cadre de « Mon école » (lot E, 03/12 ; refonte du 03/12 soir) : l'école est chez elle, NTanova la lui présente.
+ * - Ordinateur (64 rem et plus) : un volet gauche vert. En haut, l'école et le site (un sélecteur dès qu'il y en a
+ *   plusieurs) ; au milieu l'Accueil, puis les modules (aujourd'hui « Gérer la page » : Ma page, Suivi) ; en pied, le
+ *   compte, qui ouvre Mon profil · Mes accès · Se déconnecter.
+ * - Téléphone : une barre du haut (le logo, l'école et le site, le rond du compte qui ouvre le même menu) et une barre du
+ *   bas Accueil · Ma page · Suivi, mêmes mots, icônes et ordre. Le contenu garde sa dernière action au-dessus d'elle.
+ * Les destinations vivent dans l'adresse (`#accueil`, `#page`, `#suivi`, `#acces`, `#profil`) : le retour du navigateur
+ * les suit. Le rond porte l'initiale de l'adresse, comme l'administration.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import type { MandatEcole } from '../../modele/espace-ecole';
 import type { Utilisateur } from '../../modele/ports';
 import type { SiteProposable } from '../../modele/vitrine-ecole';
 import { Icone } from '@/ui/icones/Icone';
 import type { NomIcone } from '@/ui/icones/registre';
-import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
 import type { RubriqueEcole } from './session-onglet';
 
-export const DESTINATIONS: readonly {
-  rubrique: Exclude<RubriqueEcole, 'acces'>;
+type Destination = {
+  rubrique: Exclude<RubriqueEcole, 'acces' | 'profil'>;
   libelle: string;
   icone: NomIcone;
+};
+
+/** L'Accueil : NTanova présente l'école à elle-même ; il ne dépend d'aucun module. */
+export const ACCUEIL: Destination = { rubrique: 'accueil', libelle: 'Accueil', icone: 'maison' };
+
+/**
+ * Les modules : une fonction de NTanova pour l'école, avec ses destinations. Aujourd'hui un seul ; un module ne s'ajoute
+ * ici que le jour où sa fonction existe (aucune entrée « bientôt »).
+ */
+export const MODULES: readonly {
+  id: string;
+  titre: string;
+  destinations: readonly Destination[];
 }[] = [
-  { rubrique: 'accueil', libelle: 'Accueil', icone: 'maison' },
-  { rubrique: 'page', libelle: 'Ma page', icone: 'fiche' },
-  { rubrique: 'suivi', libelle: 'Suivi', icone: 'attente' },
+  {
+    id: 'gerer-la-page',
+    titre: 'Gérer la page',
+    destinations: [
+      { rubrique: 'page', libelle: 'Ma page', icone: 'fiche' },
+      { rubrique: 'suivi', libelle: 'Suivi', icone: 'attente' },
+    ],
+  },
+];
+
+/** Toutes les destinations, dans l'ordre : la barre du bas du téléphone les met à plat. */
+export const DESTINATIONS: readonly Destination[] = [
+  ACCUEIL,
+  ...MODULES.flatMap((m) => m.destinations),
 ];
 
 function Logo() {
@@ -50,9 +83,389 @@ function Logo() {
 export const libelleSite = (s: SiteProposable | null) =>
   s ? (s.site ? `Site ${s.site}` : 'Tout l’établissement') : '';
 
+/** Un menu qui s'ouvre sous un bouton : Échap le ferme (le focus revient au bouton), comme un clic ou un Tab en dehors. */
+function useMenu(
+  racine: RefObject<HTMLDivElement | null>,
+  declencheur: RefObject<HTMLButtonElement | null>,
+) {
+  const [ouvert, setOuvert] = useState(false);
+  const id = useId();
+  useEffect(() => {
+    if (!ouvert) return;
+    const touche = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      setOuvert(false);
+      declencheur.current?.focus();
+    };
+    const dehors = (ev: Event) => {
+      if (racine.current && !racine.current.contains(ev.target as Node)) setOuvert(false);
+    };
+    addEventListener('keydown', touche);
+    addEventListener('pointerdown', dehors);
+    return () => {
+      removeEventListener('keydown', touche);
+      removeEventListener('pointerdown', dehors);
+    };
+  }, [ouvert, racine, declencheur]);
+  const focusSorti = (ev: FocusEvent<HTMLElement>) => {
+    if (ev.relatedTarget && !racine.current?.contains(ev.relatedTarget as Node)) setOuvert(false);
+  };
+  return { ouvert, setOuvert, id, focusSorti };
+}
+
+/** Une école telle qu'on peut la nommer : par ses sites ouverts, ou par un accès seul (suspendu, sans site ouvert). */
+interface EcoleNommable {
+  etablissementId: string;
+  etablissement: string;
+  numeroPublic?: string | null;
+  site?: string | null;
+  suspendu?: boolean;
+}
+
+/**
+ * La mention distinctive de chaque école, par identifiant d'établissement (jamais par nom). Seules les écoles dont un
+ * autre établissement porte le même nom en reçoivent une : le numéro de leur fiche publique, sinon « accès suspendu »
+ * quand tous leurs accès le sont, sinon leurs sites, sinon leur rang. Les sites ouverts ET les accès comptent : une
+ * homonyme suspendue (sans site ouvert) distingue encore l'autre dans Mes accès et « Quitter cette école ».
+ */
+export function detailsDesEcoles(
+  sites: readonly SiteProposable[],
+  mandats: readonly MandatEcole[] = [],
+): Map<string, string | null> {
+  const entrees: EcoleNommable[] = [
+    ...sites.map((s) => ({ ...s, suspendu: false })),
+    ...mandats.map((m) => ({
+      etablissementId: m.etablissementId,
+      etablissement: m.etablissement,
+      site: m.site,
+      suspendu: m.statut === 'suspendu',
+    })),
+  ];
+  const ordre = [...new Set(entrees.map((e) => e.etablissementId))];
+  const ecoles = ordre.map((id) => {
+    const siennes = entrees.filter((e) => e.etablissementId === id);
+    return { id, nom: siennes[0]!.etablissement, siennes, detail: null as string | null };
+  });
+  for (const e of ecoles) {
+    const memes = ecoles.filter((h) => h.nom === e.nom);
+    if (memes.length < 2) continue;
+    const numero = e.siennes.find((x) => x.numeroPublic)?.numeroPublic;
+    const brut = numero
+      ? `fiche n° ${numero}`
+      : e.siennes.every((x) => x.suspendu)
+        ? 'accès suspendu'
+        : [...new Set(e.siennes.map((x) => x.site).filter(Boolean))].join(', ');
+    const pris = memes.filter((h) => h !== e).some((h) => h.detail === brut);
+    e.detail = brut && !pris ? brut : `école ${memes.indexOf(e) + 1}`;
+  }
+  return new Map(ecoles.map((e) => [e.id, e.detail]));
+}
+
+/** Les écoles du sélecteur, groupées par identifiant d'établissement, avec la mention commune à tout l'écran. */
+export function groupesDEcoles(
+  sites: readonly SiteProposable[],
+  details: Map<string, string | null> = detailsDesEcoles(sites),
+) {
+  const ordre = [...new Set(sites.map((s) => s.etablissementId))];
+  return ordre.map((id) => {
+    const siens = sites.filter((s) => s.etablissementId === id);
+    return { id, nom: siens[0]!.etablissement, sites: siens, detail: details.get(id) ?? null };
+  });
+}
+
+/**
+ * Le nom d'une école tel qu'il s'affiche partout (titres, Mes accès, Quitter) : avec sa mention distinctive quand une
+ * autre école porte le même nom, sinon le nom seul.
+ */
+export function nommerAvec(details: Map<string, string | null>) {
+  return (etablissementId: string, nom: string) => {
+    const detail = details.get(etablissementId);
+    return detail ? `${nom} (${detail})` : nom;
+  };
+}
+
+const ligneMenu =
+  'flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 border-b border-border bg-transparent px-4 text-left font-sans text-base font-bold text-foreground no-underline outline-none last:border-b-0 focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset [@media(hover:hover)]:hover:bg-muted';
+
+/**
+ * L'école et le site ouverts. Une seule école et un seul site : un bloc qui dit où l'on est, sans geste. Plusieurs :
+ * le même bloc devient un bouton qui ouvre la liste (une ligne par site, groupées par établissement).
+ */
+function SelecteurEcole({
+  site,
+  sites,
+  choisir,
+  saisies,
+  variante,
+  details,
+}: {
+  site: SiteProposable | null;
+  sites: readonly SiteProposable[];
+  choisir: (id: string) => void;
+  saisies: ReadonlySet<string>;
+  variante: 'cote' | 'haut';
+  /** Les mentions distinctives communes à tout l'écran (sites et accès). */
+  details?: Map<string, string | null> | undefined;
+}) {
+  const racine = useRef<HTMLDivElement>(null);
+  const declencheur = useRef<HTMLButtonElement>(null);
+  const m = useMenu(racine, declencheur);
+  const cote = variante === 'cote';
+  const groupes = groupesDEcoles(sites, details);
+  const liste = useRef<HTMLDivElement>(null);
+  const [hauteur, setHauteur] = useState<number | null>(null);
+  // La liste ouverte ne dépasse jamais la hauteur visible (paysage, texte agrandi, liste longue) : elle s'arrête au-dessus
+  // de la barre du bas quand celle-ci est affichée, et défile à l'intérieur.
+  useLayoutEffect(() => {
+    if (!m.ouvert) return;
+    const mesurer = () => {
+      const el = liste.current;
+      if (!el) return;
+      const vue = window.visualViewport?.height ?? innerHeight;
+      const bas = document.querySelector<HTMLElement>('.ecole-bas');
+      const barre =
+        bas && getComputedStyle(bas).display !== 'none' ? bas.getBoundingClientRect().height : 0;
+      setHauteur(Math.max(96, Math.floor(vue - el.getBoundingClientRect().top - barre - 8)));
+    };
+    mesurer();
+    addEventListener('resize', mesurer);
+    window.visualViewport?.addEventListener('resize', mesurer);
+    return () => {
+      removeEventListener('resize', mesurer);
+      window.visualViewport?.removeEventListener('resize', mesurer);
+    };
+  }, [m.ouvert]);
+  const detailCourant = groupes.find((g) => g.id === site?.etablissementId)?.detail ?? null;
+  const corps = (
+    <>
+      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        {cote && (
+          <span className="mb-0.5 text-xs font-bold tracking-[0.08em] text-[var(--vert-pale)] uppercase">
+            Mon école
+          </span>
+        )}
+        <b
+          className={cn(
+            cote
+              ? 'text-[15px] leading-snug [overflow-wrap:anywhere]'
+              : 'line-clamp-2 text-[15px] leading-tight [overflow-wrap:anywhere]',
+          )}
+        >
+          {site?.etablissement ?? 'Mon école'}
+        </b>
+        {site && (
+          <span className={cn(cote ? 'text-sm' : 'truncate text-[13px]')}>
+            {detailCourant ? `${detailCourant} · ` : ''}
+            {libelleSite(site)}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  const boite = cote
+    ? 'flex w-full items-center gap-2 rounded-lg bg-primary/40 px-3 py-2.5 text-left text-creme'
+    : 'flex min-w-0 flex-1 items-center gap-2 text-left text-creme';
+  if (sites.length < 2)
+    return (
+      <div className={cn(boite, cote && 'mb-3')} data-ecole-ouverte>
+        {corps}
+      </div>
+    );
+
+  return (
+    <div
+      ref={racine}
+      onBlur={m.focusSorti}
+      // Téléphone : pas de `relative` ici, la liste se pose sous toute la barre (sa hauteur réelle, même texte agrandi).
+      className={cn(cote ? 'relative mb-3' : 'min-w-0 flex-1')}
+    >
+      <button
+        ref={declencheur}
+        type="button"
+        data-ecole-ouverte
+        aria-label={`Changer d’école ou de site, actuellement ${site?.etablissement ?? ''}${detailCourant ? ` (${detailCourant})` : ''}, ${libelleSite(site)}`}
+        aria-expanded={m.ouvert}
+        aria-controls={m.id}
+        onClick={() => m.setOuvert(!m.ouvert)}
+        className={cn(
+          boite,
+          'cursor-pointer border-0 font-sans outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)]',
+          cote ? '[@media(hover:hover)]:hover:bg-primary/60' : 'min-h-11 bg-transparent p-0',
+        )}
+      >
+        {corps}
+        <Icone nom="bas" style={{ width: 18, height: 18 }} className="shrink-0" aria-hidden />
+      </button>
+      {m.ouvert && (
+        <div
+          ref={liste}
+          id={m.id}
+          role="group"
+          aria-label="Mes écoles et sites"
+          data-liste-ecoles
+          style={hauteur ? { maxHeight: hauteur } : undefined}
+          className={cn(
+            'z-30 flex max-h-[70dvh] flex-col overflow-y-auto rounded-xl border border-border bg-card text-foreground shadow-lg',
+            // Téléphone : la liste se pose sous la barre, d'un bord à l'autre moins la gouttière, jamais plus large que l'écran.
+            cote
+              ? 'absolute top-full right-0 left-0 mt-2'
+              : 'absolute top-full right-[max(0.75rem,env(safe-area-inset-right))] left-[max(0.75rem,env(safe-area-inset-left))] mt-1',
+          )}
+        >
+          {groupes.map((g) => (
+            <div
+              key={g.id}
+              role="group"
+              aria-label={g.detail ? `${g.nom} (${g.detail})` : g.nom}
+              className="flex flex-col"
+            >
+              <span className="flex flex-col border-b border-border bg-muted/50 px-4 py-2 text-xs font-bold tracking-[0.06em] text-muted-foreground uppercase [overflow-wrap:anywhere]">
+                {g.nom}
+                {g.detail && (
+                  <small className="font-normal tracking-normal normal-case">{g.detail}</small>
+                )}
+              </span>
+              {g.sites.map((s) => (
+                <button
+                  key={s.siteId}
+                  type="button"
+                  aria-current={s.siteId === site?.siteId ? 'true' : undefined}
+                  className={cn(ligneMenu, s.siteId === site?.siteId && 'bg-muted')}
+                  onClick={() => {
+                    m.setOuvert(false);
+                    // Un autre site remonte l'écran : le titre de la destination prend le focus (App). Le même : retour au bouton.
+                    if (s.siteId !== site?.siteId) choisir(s.siteId);
+                    else declencheur.current?.focus();
+                  }}
+                >
+                  <span className="flex flex-1 flex-col">
+                    <span>{s.site ?? 'Tout l’établissement'}</span>
+                    {saisies.has(s.siteId) && (
+                      <small className="font-normal text-muted-foreground">
+                        correction commencée
+                      </small>
+                    )}
+                  </span>
+                  {s.siteId === site?.siteId && (
+                    <Icone nom="coche" style={{ width: 18, height: 18 }} aria-hidden />
+                  )}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Le compte : en pied de volet (ordinateur) ou le rond en haut (téléphone) ; il ouvre Mon profil, Mes accès, Se déconnecter. */
+function MenuCompte({
+  compte,
+  rubrique,
+  aller,
+  deconnecter,
+  variante,
+}: {
+  compte: Utilisateur;
+  rubrique: RubriqueEcole;
+  aller: (r: RubriqueEcole) => void;
+  deconnecter: () => void;
+  variante: 'cote' | 'haut';
+}) {
+  const racine = useRef<HTMLDivElement>(null);
+  const declencheur = useRef<HTMLButtonElement>(null);
+  const m = useMenu(racine, declencheur);
+  const cote = variante === 'cote';
+  const email = compte.email ?? 'Compte connecté';
+  const initiale = (compte.email ?? '?').charAt(0).toUpperCase();
+  const rond = cn(
+    'flex shrink-0 items-center justify-center rounded-full border-2 border-creme bg-jaune font-bold text-foreground',
+    cote ? 'size-10' : 'size-11',
+  );
+  const lien = (r: 'profil' | 'acces', libelle: string, icone: NomIcone) => (
+    <a
+      href={`#${r}`}
+      aria-current={rubrique === r ? 'page' : undefined}
+      onClick={(e) => {
+        e.preventDefault();
+        m.setOuvert(false);
+        aller(r);
+      }}
+      className={cn(ligneMenu, rubrique === r && 'bg-muted')}
+    >
+      <Icone nom={icone} style={{ width: 20, height: 20 }} aria-hidden />
+      {libelle}
+    </a>
+  );
+  return (
+    <div ref={racine} onBlur={m.focusSorti} className={cn('relative', cote && 'mt-auto')}>
+      <button
+        ref={declencheur}
+        type="button"
+        aria-label={`Compte et accès, ${email}`}
+        aria-expanded={m.ouvert}
+        aria-controls={m.id}
+        onClick={() => m.setOuvert(!m.ouvert)}
+        className={cn(
+          'cursor-pointer font-sans outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)]',
+          cote
+            ? 'flex min-h-14 w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-left text-creme [@media(hover:hover)]:hover:bg-primary/60'
+            : cn(rond, 'p-0'),
+        )}
+      >
+        {cote ? (
+          <>
+            <span className={rond} aria-hidden="true">
+              {initiale}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col text-sm leading-tight">
+              <b className="truncate" data-compte>
+                {email}
+              </b>
+              <span className="text-[var(--vert-pale)]">Compte et accès</span>
+            </span>
+            <Icone nom="haut" style={{ width: 18, height: 18 }} className="shrink-0" aria-hidden />
+          </>
+        ) : (
+          initiale
+        )}
+      </button>
+      {m.ouvert && (
+        <div
+          id={m.id}
+          className={cn(
+            'absolute z-30 flex flex-col overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-lg',
+            cote ? 'right-0 bottom-full left-0 mb-2' : 'top-12 right-0 w-[min(84vw,320px)]',
+          )}
+        >
+          {!cote && (
+            <span className="flex flex-col gap-0.5 border-b border-border px-4 py-3">
+              <b className="text-[17px]">Compte et accès</b>
+              <span className="truncate text-sm text-muted-foreground" data-compte>
+                {compte.email}
+              </span>
+            </span>
+          )}
+          {lien('profil', 'Mon profil', 'compte')}
+          {lien('acces', 'Mes accès', 'cadenas')}
+          <button type="button" onClick={deconnecter} className={cn(ligneMenu, 'text-destructive')}>
+            <Icone nom="deconnexion" style={{ width: 20, height: 20 }} aria-hidden />
+            Se déconnecter<span className="sr-only"> de Mon compte et de Mon école</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CadreEcole({
   compte,
   site,
+  sites,
+  choisirSite,
+  saisies,
+  details,
   rubrique,
   aller,
   compteurSuivi,
@@ -61,6 +474,13 @@ export function CadreEcole({
 }: {
   compte: Utilisateur;
   site: SiteProposable | null;
+  /** Les écoles et sites ouverts à la personne : plusieurs, le bloc de l'école devient un sélecteur. */
+  sites: readonly SiteProposable[];
+  choisirSite: (id: string) => void;
+  /** Les sites qui gardent une correction commencée : la liste le dit. */
+  saisies: ReadonlySet<string>;
+  /** Les mentions distinctives des écoles homonymes, communes à tout l'écran. */
+  details?: Map<string, string | null> | undefined;
   rubrique: RubriqueEcole;
   aller: (r: RubriqueEcole) => void;
   /** Une question de NTanova attend l'école : une pastille sur « Suivi ». */
@@ -68,27 +488,7 @@ export function CadreEcole({
   deconnecter: () => void;
   children: ReactNode;
 }) {
-  // Le menu du compte se rappelle sur quelle destination il a été ouvert : en changer le ferme (comme `admin/Cadre.tsx`).
-  const [menuSur, setMenuSur] = useState<RubriqueEcole | null>(null);
-  const menu = menuSur === rubrique;
-  const setMenu = (o: boolean) => setMenuSur(o ? rubrique : null);
-  const idMenu = useId();
-  const boutonMenu = useRef<HTMLButtonElement>(null);
-  const initiale = (compte.email ?? '?').charAt(0).toUpperCase();
-
-  // Le menu du compte se ferme à Échap ; le focus revient au rond.
-  useEffect(() => {
-    if (!menu) return;
-    const touche = (ev: KeyboardEvent) => {
-      if (ev.key !== 'Escape') return;
-      setMenuSur(null);
-      boutonMenu.current?.focus();
-    };
-    addEventListener('keydown', touche);
-    return () => removeEventListener('keydown', touche);
-  }, [menu]);
-
-  const lienDestination = (d: (typeof DESTINATIONS)[number], variante: 'cote' | 'bas') => {
+  const lienDestination = (d: Destination, variante: 'cote' | 'bas') => {
     const courant = rubrique === d.rubrique;
     const pastille =
       d.rubrique === 'suivi' && compteurSuivi > 0 ? (
@@ -132,9 +532,6 @@ export function CadreEcole({
     );
   };
 
-  const lienCompte =
-    'flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[15px] text-creme no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)] [@media(hover:hover)]:hover:bg-primary/60';
-
   return (
     <div className="min-h-dvh bg-background font-sans text-foreground lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="ecole-cote sticky top-0 hidden h-dvh flex-col gap-1 overflow-y-auto bg-primary-strong px-3.5 pt-5 pb-4 text-creme lg:flex">
@@ -145,124 +542,62 @@ export function CadreEcole({
           <Logo />
           NTanova
         </a>
-        {site && (
-          <div
-            className="mb-3 flex flex-col gap-0.5 rounded-lg bg-primary/40 px-3 py-2.5"
-            data-ecole-ouverte
-          >
-            <span className="text-xs font-bold tracking-[0.08em] text-[var(--vert-pale)] uppercase">
-              Mon école
-            </span>
-            <b className="text-[15px] leading-snug [overflow-wrap:anywhere]">
-              {site.etablissement}
-            </b>
-            <span className="text-sm">{libelleSite(site)}</span>
-          </div>
-        )}
+        <SelecteurEcole
+          site={site}
+          sites={sites}
+          choisir={choisirSite}
+          saisies={saisies}
+          variante="cote"
+          details={details}
+        />
         <nav aria-label="Mon école" className="flex flex-col gap-0.5">
-          {DESTINATIONS.map((d) => lienDestination(d, 'cote'))}
-        </nav>
-        <span className="mt-5 mb-1 px-3 text-xs font-bold tracking-[0.08em] text-[var(--vert-pale)] uppercase">
-          Compte et accès
-        </span>
-        <nav aria-label="Compte et accès" className="flex flex-col gap-0.5">
-          <a href="/mon-compte/" className={lienCompte}>
-            <Icone nom="compte" style={{ width: 20, height: 20 }} aria-hidden />
-            Mon compte
-          </a>
-          <a
-            href="#acces"
-            aria-current={rubrique === 'acces' ? 'page' : undefined}
-            onClick={(e) => {
-              e.preventDefault();
-              aller('acces');
-            }}
-            className={cn(lienCompte, rubrique === 'acces' && 'bg-primary font-bold')}
-          >
-            <Icone nom="cadenas" style={{ width: 20, height: 20 }} aria-hidden />
-            Mes accès
-          </a>
-        </nav>
-        <div className="mt-auto flex items-center gap-2.5 border-t border-creme/20 px-2 pt-3.5">
-          <span
-            className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-creme bg-jaune font-bold text-foreground"
-            aria-hidden="true"
-          >
-            {initiale}
-          </span>
-          <span className="flex min-w-0 flex-col text-sm">
-            <b className="truncate" data-compte>
-              {compte.email ?? 'Compte connecté'}
-            </b>
-            <button
-              type="button"
-              onClick={deconnecter}
-              className="min-h-11 cursor-pointer self-start border-0 bg-transparent p-0 text-left font-sans text-sm text-creme underline underline-offset-2"
+          {lienDestination(ACCUEIL, 'cote')}
+          {MODULES.map((mod) => (
+            <div
+              key={mod.id}
+              role="group"
+              aria-labelledby={`module-${mod.id}`}
+              className="mt-4 flex flex-col gap-0.5"
             >
-              Se déconnecter<span className="sr-only"> de Mon compte et de Mon école</span>
-            </button>
-          </span>
-        </div>
+              <span
+                id={`module-${mod.id}`}
+                className="mb-1 px-3 text-xs font-bold tracking-[0.08em] text-[var(--vert-pale)] uppercase"
+              >
+                {mod.titre}
+              </span>
+              {mod.destinations.map((d) => lienDestination(d, 'cote'))}
+            </div>
+          ))}
+        </nav>
+        <MenuCompte
+          compte={compte}
+          rubrique={rubrique}
+          aller={aller}
+          deconnecter={deconnecter}
+          variante="cote"
+        />
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
-        <header className="ecole-haut sticky top-0 z-20 flex min-h-[60px] items-center gap-3 bg-primary-strong px-4 text-creme lg:hidden">
+        <header className="ecole-haut sticky top-0 z-30 flex min-h-[60px] items-center gap-3 bg-primary-strong pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] text-creme lg:hidden">
           <a href="/" aria-label="NTanova, accueil du site" className="flex items-center">
             <Logo />
           </a>
-          <span className="flex min-w-0 flex-1 flex-col leading-tight" data-ecole-ouverte>
-            <b className="truncate text-[15px]">{site?.etablissement ?? 'Mon école'}</b>
-            {site && <span className="truncate text-[13px]">{libelleSite(site)}</span>}
-          </span>
-          <div className="relative">
-            <button
-              ref={boutonMenu}
-              type="button"
-              aria-label="Compte et accès"
-              aria-expanded={menu}
-              aria-controls={idMenu}
-              onClick={() => setMenu(!menu)}
-              className="flex size-11 cursor-pointer items-center justify-center rounded-full border-2 border-creme bg-jaune font-sans font-bold text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)]"
-            >
-              {initiale}
-            </button>
-            {menu && (
-              <div
-                id={idMenu}
-                className="absolute top-12 right-0 z-30 flex w-[min(84vw,320px)] flex-col overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-lg"
-              >
-                <span className="flex flex-col gap-0.5 border-b border-border px-4 py-3">
-                  <b className="text-[17px]">Compte et accès</b>
-                  <span className="truncate text-sm text-muted-foreground" data-compte>
-                    {compte.email}
-                  </span>
-                </span>
-                <a
-                  href="/mon-compte/"
-                  className="flex min-h-12 items-center gap-3 border-b border-border px-4 text-[17px] font-bold text-foreground no-underline"
-                >
-                  <Icone nom="compte" style={{ width: 20, height: 20 }} aria-hidden />
-                  Mon compte
-                </a>
-                <button
-                  type="button"
-                  onClick={() => aller('acces')}
-                  className="flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 border-b border-border bg-transparent px-4 text-left font-sans text-[17px] font-bold text-foreground"
-                >
-                  <Icone nom="cadenas" style={{ width: 20, height: 20 }} aria-hidden />
-                  Mes accès
-                </button>
-                <button
-                  type="button"
-                  onClick={deconnecter}
-                  className="flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 text-left font-sans text-[17px] font-bold text-destructive"
-                >
-                  <Icone nom="deconnexion" style={{ width: 20, height: 20 }} aria-hidden />
-                  Se déconnecter
-                </button>
-              </div>
-            )}
-          </div>
+          <SelecteurEcole
+            site={site}
+            sites={sites}
+            choisir={choisirSite}
+            saisies={saisies}
+            variante="haut"
+            details={details}
+          />
+          <MenuCompte
+            compte={compte}
+            rubrique={rubrique}
+            aller={aller}
+            deconnecter={deconnecter}
+            variante="haut"
+          />
         </header>
 
         <main className="ecole-contenu mx-auto flex w-full max-w-[44rem] flex-1 flex-col gap-4 px-4 pt-5 pb-28 lg:px-8 lg:pt-8 lg:pb-12 [&_p]:m-0">
@@ -315,43 +650,6 @@ export function TitreDestination({
         {precision && <span className="sr-only"> · {precision}</span>}
       </h1>
       {children}
-    </div>
-  );
-}
-
-/** Le choix du site, visible dès que la personne en gère plusieurs. */
-export function ChoixSite({
-  sites,
-  siteId,
-  choisir,
-  saisies,
-}: {
-  sites: readonly SiteProposable[];
-  siteId: string | null;
-  choisir: (id: string) => void;
-  /** Les sites qui gardent une correction commencée : ils le disent dans la liste. */
-  saisies: ReadonlySet<string>;
-}) {
-  const id = useId();
-  if (sites.length < 2) return null;
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-bold">
-        Site affiché
-      </label>
-      <select
-        id={id}
-        className={cn(v2.champ, 'lg:max-w-sm')}
-        value={siteId ?? ''}
-        onChange={(ev) => ev.target.value && choisir(ev.target.value)}
-      >
-        {sites.map((s) => (
-          <option key={s.siteId} value={s.siteId}>
-            {s.site ?? s.etablissement}
-            {saisies.has(s.siteId) ? ' (correction commencée)' : ''}
-          </option>
-        ))}
-      </select>
     </div>
   );
 }

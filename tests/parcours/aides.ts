@@ -547,7 +547,7 @@ export async function attendreLaFicheGardee(
     .toBe(longueur);
 }
 
-// Mon école (lot E, 03/12) : le cadre à trois destinations et « Compte et accès ».
+// Mon école (lot E, 03/12) : le cadre (Accueil, module « Gérer la page »), le sélecteur d'école et le menu du compte.
 
 /**
  * Lot E : avec un accès actif, Mon école s'ouvre sur l'Accueil du site ; les cartes d'accès sont dans « Mes accès », sous
@@ -555,8 +555,10 @@ export async function attendreLaFicheGardee(
  */
 export const accueilDe = (page: Page, etablissement: string | RegExp) =>
   page.getByRole('heading', { level: 1, name: etablissement });
+/** Le déclencheur du compte : le pied du volet (ordinateur) ou le rond du haut (téléphone). */
+const boutonCompte = (page: Page) => page.getByRole('button', { name: /^Compte et accès/ });
 async function compteEtAcces(page: Page) {
-  const menu = page.getByRole('button', { name: 'Compte et accès' });
+  const menu = boutonCompte(page);
   if (await menu.isVisible()) {
     if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click();
     return true;
@@ -564,13 +566,24 @@ async function compteEtAcces(page: Page) {
   return false;
 }
 export async function ouvrirMesAcces(page: Page) {
-  // Attendre le cadre : le rond du téléphone ou le volet de l'ordinateur.
-  const volet = page.getByRole('navigation', { name: 'Compte et accès' });
-  await expect(page.getByRole('button', { name: 'Compte et accès' }).or(volet)).toBeVisible();
-  if (await compteEtAcces(page))
-    await page.getByRole('button', { name: 'Mes accès', exact: true }).click();
-  else await volet.getByRole('link', { name: 'Mes accès' }).click();
+  // Attendre le cadre : le compte en pied de volet ou le rond du téléphone.
+  await expect(boutonCompte(page)).toBeVisible();
+  await compteEtAcces(page);
+  await page.getByRole('link', { name: 'Mes accès', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Mes accès' })).toBeVisible();
+}
+/** Le sélecteur d'école et de site du cadre (volet ou barre du haut), quand la personne en a plusieurs. */
+export const selecteurEcole = (page: Page) =>
+  page.getByRole('button', { name: /^Changer d’école ou de site/ });
+/** Choisir un site dans le sélecteur ; la liste se ferme et le focus revient sur le sélecteur. */
+export async function choisirLeSite(page: Page, nom: string | RegExp) {
+  const declencheur = selecteurEcole(page);
+  if ((await declencheur.getAttribute('aria-expanded')) !== 'true') await declencheur.click();
+  await page
+    .getByRole('group', { name: 'Mes écoles et sites' })
+    .getByRole('button', { name: nom })
+    .click();
+  await expect(declencheur).toHaveAttribute('aria-expanded', 'false');
 }
 /** Une destination de Mon école (barre du bas au téléphone, volet à l'ordinateur) ; son titre prend le focus. */
 export async function allerA(page: Page, destination: 'Accueil' | 'Ma page' | 'Suivi') {
