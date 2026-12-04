@@ -995,12 +995,12 @@ function SiteOuvert({
                     ? libellesDesHoraires(lecture.page.horaires).join(' · ')
                     : 'aucun horaire'}
                 </dd>
-                <dt className="mt-2">Sur la fiche publique</dt>
+                <dt className="mt-2">Sur votre page</dt>
                 <dd>{publication?.phrase}</dd>
               </dl>
               {fiche && (
                 <a className={cn(v2.lien, 'w-fit')} href={fiche} target="_blank" rel="noopener">
-                  Voir la fiche publique<span className="sr-only"> (nouvel onglet)</span>
+                  Voir ma page<span className="sr-only"> (nouvel onglet)</span>
                 </a>
               )}
             </section>

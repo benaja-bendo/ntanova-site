@@ -6,6 +6,8 @@
  *   Corrections, Utilisateurs (lot C du 03/12), Zones,
  *   Paie, Santé des envois et les règles de l'écran.
  * - Ordinateur (64 rem et plus) : barre de côté verte, pleine hauteur ; « Plus rarement » y est déplié ; le compte en bas.
+ * - Le site public (retours du 04/12, ticket 280) : le logo y mène, et « Voir le site » est au pied de la barre de côté
+ *   (ordinateur) et dans le menu du compte (téléphone). Le menu de profil et le rangement du volet attendent les planches.
  * Chaque écran pose son titre et ses règles par `TitreEcran` : l'aide n'est plus sous les titres, elle est dans le tiroir
  * « Règles » (loi 1 du texte).
  *
@@ -59,6 +61,7 @@ const ICONES_ADMIN = {
   connexion: 'cadenas',
   regles: 'fiche',
   sortir: 'deconnexion',
+  site: 'site',
   retour: 'retour',
   suivant: 'suite',
 } as const satisfies Record<string, NomIcone>;
@@ -284,10 +287,14 @@ export function Cadre({
     <ContexteEcran.Provider value={{ poser: setEtat, ouvrirRegles: () => setRegles(true) }}>
       <div className="min-h-dvh bg-background font-sans text-foreground lg:grid lg:grid-cols-[211px_minmax(0,1fr)]">
         <aside className="admin-cote sticky top-0 hidden h-dvh flex-col gap-1 overflow-y-auto bg-primary-strong px-3.5 pt-5 pb-4 text-creme lg:flex">
-          <div className="mb-4 flex items-center gap-2.5 px-2 font-serif text-xl font-bold">
+          <a
+            href="/"
+            aria-label="NTanova, accueil du site"
+            className="mb-4 flex min-h-11 items-center gap-2.5 rounded-lg px-2 font-serif text-xl font-bold text-creme no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)]"
+          >
             <Logo />
             NTanova
-          </div>
+          </a>
           <nav aria-label="Administration" className="flex flex-col gap-0.5">
             {principaux.map((o) => (
               <LienCote key={o.chemin} o={o} courant={ecran === o.chemin} />
@@ -301,7 +308,14 @@ export function Cadre({
               <LienCote key={o.chemin} o={o} courant={ecran === o.chemin} rare />
             ))}
           </nav>
-          <div className="mt-auto flex items-center gap-2.5 border-t border-creme/20 px-2 pt-3.5">
+          <a
+            href="/"
+            className="mt-auto flex min-h-11 items-center gap-2 rounded-lg px-3 text-[15px] text-creme no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)] [@media(hover:hover)]:hover:bg-primary/60"
+          >
+            <IconeAdmin nom="site" taille={18} />
+            Voir le site
+          </a>
+          <div className="mt-2 flex items-center gap-2.5 border-t border-creme/20 px-2 pt-3.5">
             <span
               className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-creme bg-jaune font-bold text-foreground"
               aria-hidden="true"
@@ -332,7 +346,13 @@ export function Cadre({
                 <IconeAdmin nom="retour" />
               </a>
             ) : (
-              <Logo />
+              <a
+                href="/"
+                aria-label="NTanova, accueil du site"
+                className="-ml-2 flex size-11 items-center justify-center rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)]"
+              >
+                <Logo />
+              </a>
             )}
             {/* Sur téléphone, le titre de l'écran est ici (le `h1` de la page est caché, mais lu). */}
             <span className="flex-1 truncate font-serif text-xl font-bold" aria-hidden="true">
@@ -368,6 +388,14 @@ export function Cadre({
                     <b className="text-[17px]">Administration</b>
                     <span className="truncate text-sm text-muted-foreground">{email}</span>
                   </span>
+                  <a
+                    href="/"
+                    role="menuitem"
+                    className="flex min-h-12 w-full items-center gap-3 border-b border-border px-4 text-[17px] font-bold text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+                  >
+                    <IconeAdmin nom="site" taille={20} />
+                    Voir le site
+                  </a>
                   <button
                     type="button"
                     role="menuitem"

@@ -556,9 +556,10 @@ test.describe('Ma page : corriger les horaires', () => {
     await ouvrirRubrique(page, 'Horaires');
     await expect(rubrique(page).getByText(/^Dits par l’école le /)).toBeVisible();
     // La fiche que lisent les familles, sur l'origine de production, quelle que soit la correction en cours.
-    await expect(
-      rubrique(page).getByRole('link', { name: /Voir la fiche publique/ }),
-    ).toHaveAttribute('href', 'https://ntanova.com/ecoles/482913/');
+    await expect(rubrique(page).getByRole('link', { name: /Voir ma page/ })).toHaveAttribute(
+      'href',
+      'https://ntanova.com/ecoles/482913/',
+    );
 
     // Rien ne change : rien ne part, et l'écran le dit.
     await envoyer(page).click();
@@ -754,7 +755,7 @@ test.describe('Ma page : corriger les horaires', () => {
     const enAttente = suivi(page).getByText(
       'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne.',
     );
-    const pagePublique = suivi(page).getByRole('link', { name: 'Voir la page publique' });
+    const pagePublique = suivi(page).getByRole('link', { name: /^Voir ma page/ });
     await revenirSurLEcran(page);
     await expect(enAttente).toBeVisible();
     await expect(suivi(page)).toHaveAttribute('data-qui-agit', 'ntanova');
@@ -830,7 +831,7 @@ test.describe('Ma page : corriger les horaires', () => {
     // L'école lit que ses horaires sont sur la page, et ouvre la fiche de PRODUCTION par son lien court (l'origine vient
     // de `site`, astro.config.mjs : même une construction d'essai y mène).
     await revenirSurLEcran(page);
-    await expect(suivi(page).getByText('Vos horaires sont sur la page.')).toBeVisible();
+    await expect(suivi(page).getByText('Vos horaires sont sur votre page.')).toBeVisible();
     await expect(suivi(page)).toHaveAttribute('data-qui-agit', 'personne');
     await expect(pagePublique).toHaveAttribute('href', 'https://ntanova.com/ecoles/482913/');
     await allerA(page, 'Ma page');
@@ -847,10 +848,10 @@ test.describe('Ma page : corriger les horaires', () => {
     await revenirSurLEcran(page);
     await expect(
       suivi(page).getByText(
-        /^NTanova a confirmé la mise en ligne des horaires le .+\. La fiche est actuellement retirée\.$/,
+        /^NTanova a confirmé la mise en ligne des horaires le .+\. Votre page est actuellement retirée\.$/,
       ),
     ).toBeVisible();
-    await expect(suivi(page).getByText('Vos horaires sont sur la page.')).toHaveCount(0);
+    await expect(suivi(page).getByText('Vos horaires sont sur votre page.')).toHaveCount(0);
     await expect(pagePublique).toHaveCount(0);
     await modifierEtat(page, `e.sites[0].publie = true;`);
 
@@ -906,7 +907,7 @@ test.describe('Ma page : corriger les horaires', () => {
     ).toBeVisible();
     await expect(
       page.getByText(
-        /^La fiche a changé pendant votre saisie : dans le catalogue, Toute la journée\./,
+        /^Votre page a changé pendant votre saisie : dans le catalogue, Toute la journée\./,
       ),
     ).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Le matin' })).not.toBeChecked();
@@ -973,7 +974,7 @@ test.describe('Ma page : corriger les horaires', () => {
     await expect(
       refus.getByRole('list', { name: 'Échanges avec NTanova' }).getByRole('listitem').last(),
     ).toContainText('« Les cours du soir ne figurent pas sur votre agrément. »');
-    await expect(refus.getByRole('link', { name: 'Voir la page publique' })).toHaveCount(0);
+    await expect(refus.getByRole('link', { name: /^Voir ma page/ })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Corrections précédentes' })).toHaveCount(0);
     await expect(bandeauEnvoi).toHaveCount(0);
     await allerA(page, 'Ma page');
@@ -1478,7 +1479,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     };
     const accueil = page.getByRole('region', { name: 'Vos horaires' });
     const horaires = page.getByRole('region', { name: 'Horaires' });
-    const fiche = page.getByRole('link', { name: /Voir la fiche publique/ });
+    const fiche = page.getByRole('link', { name: /Voir ma page/ });
     const titre = accueilDe(page, '[Exemple] Bicala School · Site Plateau');
     const bandeau = page.locator('header [data-ecole-ouverte]');
     /** L'Accueil puis Ma page disent la même chose : le catalogue, puis la fiche publique ; à 360 puis 1 280 px. */
@@ -1493,7 +1494,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
         await allerA(page, 'Accueil');
         await expect(accueil.getByRole('term')).toHaveText([
           'Enregistrés au catalogue',
-          'Sur la fiche publique',
+          'Sur votre page',
         ]);
         await expect(accueil.getByRole('definition')).toHaveText([catalogue, fichePublique]);
         await expect(fiche).toHaveCount(lien);
@@ -1532,7 +1533,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await lire(
       'Le matin seulement',
       'Le matin seulement.',
-      'Ouvrez la fiche publique pour vérifier les horaires affichés.',
+      'Ouvrez votre page pour vérifier les horaires affichés.',
       1,
     );
 
@@ -1547,7 +1548,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await lire(
       'Le matin · Le soir',
       'Le matin · Le soir.',
-      'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : la fiche peut montrer les anciens.',
+      'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : votre page peut montrer les anciens.',
       1,
     );
 
@@ -1559,7 +1560,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await lire(
       'Le matin · Le soir',
       'Le matin · Le soir.',
-      /^Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne le .+\.$/,
+      /^Les familles voient ces horaires sur votre page : NTanova a constaté leur mise en ligne le .+\.$/,
       1,
     );
 
@@ -1568,7 +1569,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await lire(
       'Le matin · Le soir',
       'Le matin · Le soir.',
-      /^Aucune fiche n’est visible des familles\. NTanova a confirmé la mise en ligne des horaires le .+\. La fiche est actuellement retirée\.$/,
+      /^Votre page n’est pas visible des familles\. NTanova a confirmé la mise en ligne des horaires le .+\. Votre page est actuellement retirée\.$/,
       0,
     );
 
@@ -1577,7 +1578,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await lire(
       'Le matin · Le soir',
       'Le matin · Le soir.',
-      'Aucune fiche n’est visible des familles : ces horaires restent dans le catalogue.',
+      'Votre page n’est pas visible des familles : ces horaires restent dans le catalogue.',
       0,
     );
 
@@ -1688,10 +1689,10 @@ test.describe('Mon profil dans Mon école', () => {
       await sansDebordement(page);
       await expect(liste.getByRole('group')).toHaveCount(2);
       await expect(
-        liste.getByRole('group', { name: '[Exemple] Bicala School (fiche n° 731406)' }),
+        liste.getByRole('group', { name: '[Exemple] Bicala School (page n° 731406)' }),
       ).toBeVisible();
       await expect(
-        liste.getByRole('group', { name: '[Exemple] Bicala School (fiche n° 900001)' }),
+        liste.getByRole('group', { name: '[Exemple] Bicala School (page n° 900001)' }),
       ).toBeVisible();
       await page.keyboard.press('Escape');
 
@@ -1716,7 +1717,7 @@ test.describe('Mon profil dans Mon école', () => {
       await expect(roles).toContainText('Tient la page');
       await expect(roles).not.toContainText('Responsable');
       await expect(page.getByRole('main')).toContainText(
-        '[Exemple] Bicala School (fiche n° 900001)',
+        '[Exemple] Bicala School (page n° 900001)',
       );
       await selecteur.click();
       await liste.getByRole('button', { name: /Plateau/ }).click();
@@ -1773,11 +1774,11 @@ test.describe('Mon profil dans Mon école', () => {
     await page.getByRole('link', { name: 'Mes accès', exact: true }).click();
     for (const n of ['731406', '900001']) {
       await expect(
-        page.getByRole('heading', { level: 2, name: `[Exemple] Bicala School (fiche n° ${n})` }),
+        page.getByRole('heading', { level: 2, name: `[Exemple] Bicala School (page n° ${n})` }),
       ).toBeVisible();
       await expect(
         page.getByRole('button', {
-          name: `Quitter cette école : [Exemple] Bicala School (fiche n° ${n})`,
+          name: `Quitter cette école : [Exemple] Bicala School (page n° ${n})`,
         }),
       ).toBeVisible();
     }
@@ -1930,7 +1931,7 @@ test.describe('Mon profil dans Mon école', () => {
       await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
       await page.getByRole('button', { name: /^Compte et accès/ }).click();
       await page.getByRole('link', { name: 'Mes accès', exact: true }).click();
-      for (const detail of ['fiche n° 731406', 'accès suspendu']) {
+      for (const detail of ['page n° 731406', 'accès suspendu']) {
         const nom = `[Exemple] Bicala School (${detail})`;
         await expect(page.getByRole('heading', { level: 2, name: nom })).toBeVisible();
         await expect(
@@ -1938,7 +1939,7 @@ test.describe('Mon profil dans Mon école', () => {
         ).toBeVisible();
       }
       // L'école ouverte porte la même mention dans le sélecteur et le titre.
-      await expect(selecteurEcole(page)).toHaveAccessibleName(/fiche n° 731406/);
+      await expect(selecteurEcole(page)).toHaveAccessibleName(/page n° 731406/);
       await sansDebordement(page);
     }
   });

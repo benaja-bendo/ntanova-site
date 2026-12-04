@@ -151,7 +151,7 @@ export function detailsDesEcoles(
     if (memes.length < 2) continue;
     const numero = e.siennes.find((x) => x.numeroPublic)?.numeroPublic;
     const brut = numero
-      ? `fiche n° ${numero}`
+      ? `page n° ${numero}`
       : e.siennes.every((x) => x.suspendu)
         ? 'accès suspendu'
         : [...new Set(e.siennes.map((x) => x.site).filter(Boolean))].join(', ');

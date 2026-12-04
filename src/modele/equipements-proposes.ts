@@ -363,7 +363,7 @@ export const phraseDeLEcart = (e: EcartDeLaPage): string =>
 export function phraseDeLaCorrection(c: ChangementEquipement): string {
   const etat =
     c.etat === 'non_precise'
-      ? 'non précisé (retiré de la fiche)'
+      ? 'non précisé (retiré de votre page)'
       : libelleEtatEcole[c.etat].toLocaleLowerCase('fr');
   return `${etat}${c.precision ? ` — ${c.precision}` : ''}`;
 }

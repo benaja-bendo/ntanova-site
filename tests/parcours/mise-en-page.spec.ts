@@ -92,12 +92,28 @@ async function aucunDefilementDeCote(page: Page, nom: string) {
 
 test.describe('administration', () => {
   test(
-    'la barre est en haut jusqu’à 1 024 px sans s’étirer, puis sur le côté sur toute la hauteur',
+    'la barre est en haut jusqu’à 1 024 px sans s’étirer, puis sur le côté sur toute la hauteur ; « Voir le site » y mène au site public',
     { tag: '@largeurs' },
     async ({ page }) => {
       await seConnecter(page, '/admin/');
       await expect(page.getByRole('heading', { name: 'Aujourd’hui' })).toBeAttached();
       await verifierLaBarre(page, 'Aujourd’hui');
+      // Retours du 04/12 (ticket 280) : revenir au site public sans taper l'adresse. Sur le côté (ordinateur), un lien
+      // au pied de la barre ; en haut (téléphone, tablette), dans le menu du compte. Le logo y mène aussi.
+      const logo = page
+        .getByRole('link', { name: 'NTanova, accueil du site' })
+        .locator('visible=true');
+      await expect(logo).toHaveAttribute('href', '/');
+      let voirLeSite;
+      if (largeurDe(page) < CHARNIERE_ADMIN) {
+        await page.getByRole('button', { name: 'Mon compte' }).click();
+        voirLeSite = page.getByRole('menuitem', { name: 'Voir le site' });
+      } else {
+        voirLeSite = page.locator('aside.admin-cote').getByRole('link', { name: 'Voir le site' });
+      }
+      await expect(voirLeSite).toBeVisible();
+      await voirLeSite.click();
+      await expect.poll(() => new URL(page.url()).pathname).toBe('/');
     },
   );
 

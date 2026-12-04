@@ -108,12 +108,12 @@ export function publicationDesEquipements(
       page.lignes,
     );
   if (!page.publie)
-    return 'Aucune fiche n’est visible des familles : ces équipements restent dans le catalogue.';
+    return 'Votre page n’est pas visible des familles : ces équipements restent dans le catalogue.';
   if (suivie?.statut === 'en_ligne' && acceptes)
-    return 'Les familles voient ces équipements sur la fiche : NTanova a constaté leur mise en ligne.';
+    return 'Les familles voient ces équipements sur votre page : NTanova a constaté leur mise en ligne.';
   if (suivie?.statut === 'acceptee')
-    return 'Équipements acceptés. NTanova doit encore confirmer leur mise en ligne : la fiche peut montrer les anciens.';
-  return 'Ouvrez la fiche publique pour vérifier les équipements affichés.';
+    return 'Équipements acceptés. NTanova doit encore confirmer leur mise en ligne : votre page peut montrer les anciens.';
+  return 'Ouvrez votre page pour vérifier les équipements affichés.';
 }
 
 const PHRASE_RELIRE = 'Relisez ce qui a changé sur la page, puis confirmez vos changements.';
@@ -293,7 +293,7 @@ export function RubriqueEquipements({
         <p className="m-0 text-sm">{publicationDesEquipements(page, suivie)}</p>
         {lienFiche && (
           <a className={cn(v2.lien, 'w-fit')} href={lienFiche} target="_blank" rel="noopener">
-            Voir la fiche publique<span className="sr-only"> (nouvel onglet)</span>
+            Voir ma page<span className="sr-only"> (nouvel onglet)</span>
           </a>
         )}
       </section>
@@ -303,7 +303,7 @@ export function RubriqueEquipements({
           <p>
             {envoi.etat === 'parti' && envoi.rejouee
               ? 'NTanova avait déjà reçu cette correction : elle n’est partie qu’une fois.'
-              : 'Envoyée à NTanova pour relecture. La fiche publique ne change pas avant.'}
+              : 'Envoyée à NTanova pour relecture. Votre page ne change pas avant.'}
           </p>
           <button type="button" className={v2.boutonSecondairePetit} onClick={allerSuivi}>
             Suivre ma correction
