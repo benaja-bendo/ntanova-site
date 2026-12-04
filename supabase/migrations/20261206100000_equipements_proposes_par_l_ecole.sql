@@ -14,14 +14,21 @@
 --    une acceptation d'avant une restauration), sinon `PT409`.
 -- 3. LA RÉVISION DES ÉQUIPEMENTS. Chaque changement des équipements d'un site, quel que soit le chemin (relecture,
 --    administration, acceptation d'un relevé, maintenance), tire une révision (`prive.revisions_equipements`) avec le
---    contenu servi : une seule par transaction et par site, aucune quand rien ne change. La projection
---    `public.public_campus_facts` sert la dernière révision publiable : une révision liée à une proposition à revérifier
---    (transfert, fusion, restauration) n'est plus reprise par une construction. `public_campuses.facts_revision` la donne ;
---    la fiche la porte (`data-revision-equipements`) ; le constat (`record_public_revision`, rubrique `equipements`) la lit.
+--    contenu servi : une seule par transaction et par site, aucune quand rien ne change. La construction sert la dernière
+--    révision publiable : une révision liée à une proposition à revérifier (transfert, fusion, restauration) n'est plus
+--    reprise. `public_campuses` donne, dans la même
+--    ligne, la révision (`facts_revision`) et son contenu (`facts`) : une construction lit les deux d'un coup, jamais un
+--    contenu d'un instant avec la révision d'un autre. La fiche porte la révision (`data-revision-equipements`) ; le
+--    constat (`record_public_revision`, rubrique `equipements`) la lit. Une correction est « en ligne » quand la révision
+--    servie, la sienne ou une plus récente, porte encore ses lignes ; « remplacée » quand une plus récente les a changées.
+-- 3 bis. UNE CORRECTION ACCEPTÉE QUI REPASSE « À REVÉRIFIER » (transfert, fusion, restauration) quitte aussi le catalogue :
+--    ses lignes encore telles que l'acceptation les a écrites reprennent leur valeur de départ (ou disparaissent), dans la
+--    même transaction ; une ligne changée depuis reste. Sans cela, la saisie suivante d'un autre équipement tirerait une
+--    révision qui la publierait, ou en perdrait une. L'historique garde ce retour avec la proposition.
 -- 4. LES ÉCRITURES DE L'ADMINISTRATION (`set_school_fact`, `withdraw_school_fact`) verrouillent d'abord le site, comme
 --    l'acceptation : une saisie de l'administration et une acceptation ne se croisent plus sans se voir.
 -- 5. COMPATIBLE avec le code d'avant : `campus_facts` reste lisible comme avant (le code d'avant la lit à la construction),
---    et ses fonctions gardent leur signature. Le code de ce lot lit la projection. Retirer la lecture directe de
+--    et ses fonctions gardent leur signature. Le code de ce lot lit `public_campuses.facts`. Retirer la lecture directe de
 --    `campus_facts` sera une migration à part, après la mise en ligne de ce code.
 --
 -- Codes de refus : ceux des propositions de page (`42501`, `22023`, `23505`, `PT404`, `PT409`, `PT423`).
@@ -131,20 +138,8 @@ left join lateral (
 ) r on true;
 revoke all on table prive.equipements_a_publier from public, anon, authenticated, service_role;
 
--- Les équipements que la construction publie : ceux de la révision publiable, pour les sites publiés.
-create view public.public_campus_facts with (security_barrier = true) as
-select (f ->> 'id')::uuid as id, c.id as campus_id, f ->> 'key' as key, f ->> 'label' as custom_label,
-       f ->> 'value' as value, f ->> 'source' as source, (f ->> 'observed_on')::date as observed_on, f ->> 'note' as note
-from public.campuses c
-join prive.equipements_a_publier e on e.campus_id = c.id
-cross join lateral jsonb_array_elements(coalesce(e.facts, '[]'::jsonb)) f
-where c.publication = 'publiee';
-revoke all on table public.public_campus_facts from public, anon, authenticated, service_role;
-grant select on table public.public_campus_facts to anon, authenticated;
-comment on view public.public_campus_facts is
-  'Les équipements publiés d''un site : la dernière révision publiable (lot 3 SaaS), jamais celle d''une correction à revérifier.';
-
--- La projection publique, avec la révision des équipements en dernière colonne (même définition que `20261202200000` sinon).
+-- La projection publique, avec la révision des équipements et son contenu en dernières colonnes (même définition que
+-- `20261202200000` sinon) : une seule ligne, donc un seul instant, pour les deux.
 create or replace view public.public_campuses with (security_barrier = true) as
 select
   c.id,
@@ -186,7 +181,8 @@ select
   case when c.public_phone is null then c.sign_phone end as signboard_phone,
   (c.public_phone is not null and c.public_phone = c.sign_phone) as public_phone_on_signboard,
   h.revision as shifts_revision,
-  e.revision as facts_revision
+  e.revision as facts_revision,
+  coalesce(e.facts, '[]'::jsonb) as facts
 from public.campuses c
 join public.institutions i on i.id = c.institution_id
 join public.geo_divisions d on d.id = c.division_id
@@ -398,6 +394,85 @@ begin
 end;
 $$;
 
+-- Une correction acceptée qui repasse « à revérifier » (transfert, fusion, restauration) quitte aussi le catalogue : chaque
+-- ligne encore telle que l'acceptation l'a écrite reprend sa valeur de départ, avec sa source et sa date (ou disparaît si
+-- le départ n'en avait pas) ; une ligne changée depuis reste. La saisie suivante d'un autre équipement ne republie donc
+-- jamais la correction, et n'en perd rien. L'historique garde ce retour avec la proposition ; la révision qu'il tire ne
+-- dépend d'aucune proposition. L'acteur : le compte du geste, sinon (restauration en SQL) celui qui avait accepté.
+create function prive.retirer_equipements_a_reverifier() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_jour date := (new.submitted_at at time zone 'Africa/Brazzaville')::date;
+  v_acteur uuid := coalesce(public.current_user_id(), new.accepted_by);
+  v_ch jsonb;
+  v_depart jsonb;
+  v_ligne public.campus_facts;
+  v_apres public.campus_facts;
+  v_existe boolean;
+  v_ecrite boolean;
+begin
+  perform 1 from public.campuses c where c.id = new.campus_id for update;
+  if not found or v_acteur is null then
+    return null;
+  end if;
+  for v_ch in select e from jsonb_array_elements(coalesce(new.proposed -> 'changes', '[]'::jsonb)) e loop
+    select b into v_depart from jsonb_array_elements(coalesce(new.base -> 'facts', '[]'::jsonb)) b
+    where b ->> 'key' = v_ch ->> 'key' and (b ->> 'label') is not distinct from (v_ch ->> 'label');
+    select f.* into v_ligne from public.campus_facts f
+    where f.campus_id = new.campus_id and f.key = (v_ch ->> 'key')
+      and f.custom_label is not distinct from (v_ch ->> 'label')
+    for update;
+    v_existe := found;
+    v_ecrite := case when v_ch ->> 'value' = 'non_precise' then not v_existe
+                     else v_existe and v_ligne.value = v_ch ->> 'value' and v_ligne.source = 'ecole'
+                          and v_ligne.observed_on = v_jour and v_ligne.note is not distinct from (v_ch ->> 'note') end;
+    continue when not v_ecrite;
+    if v_depart is null then
+      if v_existe then
+        delete from public.campus_facts f where f.id = v_ligne.id;
+        insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, recorded_by, proposal_id)
+        values (v_ligne.id, new.campus_id, 'retrait', to_jsonb(v_ligne), v_acteur, new.id);
+      end if;
+    elsif v_existe then
+      update public.campus_facts f set value = v_depart ->> 'value', source = v_depart ->> 'source',
+        observed_on = (v_depart ->> 'observed_on')::date, note = v_depart ->> 'note'
+      where f.id = v_ligne.id
+      returning f.* into v_apres;
+      insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, after_data, recorded_by, proposal_id)
+      values (v_apres.id, new.campus_id, 'modification', to_jsonb(v_ligne), to_jsonb(v_apres), v_acteur, new.id);
+    else
+      insert into public.campus_facts (campus_id, key, custom_label, value, source, observed_on, note)
+      values (new.campus_id, v_depart ->> 'key', v_depart ->> 'label', v_depart ->> 'value', v_depart ->> 'source',
+              (v_depart ->> 'observed_on')::date, v_depart ->> 'note')
+      returning * into v_apres;
+      insert into prive.campus_fact_history (fact_id, campus_id, action, after_data, recorded_by, proposal_id)
+      values (v_apres.id, new.campus_id, 'ajout', to_jsonb(v_apres), v_acteur, new.id);
+    end if;
+  end loop;
+  return null;
+end;
+$$;
+create trigger page_proposals_equipements_a_reverifier after update of status on prive.page_proposals
+  for each row when (old.status = 'acceptee' and new.status = 'a_reverifier' and new.rubric = 'equipements')
+  execute function prive.retirer_equipements_a_reverifier();
+
+-- Une révision servie porte-t-elle encore les lignes d'une correction acceptée, telles que l'acceptation les a écrites
+-- (« non précisé » : pas de ligne) ? Sert au constat : « en ligne » si oui, même dans une révision plus récente.
+create function prive.lignes_servies(p_facts jsonb, p_p prive.page_proposals) returns boolean
+language sql stable set search_path = '' as $$
+  select coalesce(bool_and(
+           case when x ->> 'value' = 'non_precise' then l.f is null
+                else l.f is not null and l.f ->> 'value' = x ->> 'value' and l.f ->> 'source' = 'ecole'
+                     and (l.f ->> 'observed_on')::date = (p_p.submitted_at at time zone 'Africa/Brazzaville')::date
+                     and (l.f ->> 'note') is not distinct from (x ->> 'note') end), false)
+  from jsonb_array_elements(coalesce(p_p.proposed -> 'changes', '[]'::jsonb)) x
+  left join lateral (
+    select y as f from jsonb_array_elements(coalesce(p_facts, '[]'::jsonb)) y
+    where y ->> 'key' = x ->> 'key' and (y ->> 'label') is not distinct from (x ->> 'label')
+    limit 1
+  ) l on true;
+$$;
+
 -- 4. L'école : lire sa rubrique, proposer ----------------------------------------------------------------------------------
 
 -- Même définition que `20261202100000`, avec la rubrique des équipements (leur contenu est dans `base`).
@@ -580,7 +655,8 @@ begin
 end;
 $$;
 
--- Même définition que `20261204100000`, la révision lue dans la table de la rubrique constatée.
+-- Même définition que `20261204100000`, la révision lue dans la table de la rubrique constatée ; une correction des
+-- équipements est aussi en ligne dans une révision plus récente qui porte encore ses lignes.
 create or replace function public.record_public_revision(p_campus uuid, p_rubric text, p_url text, p_revision_seen uuid,
                                                          p_built_at timestamptz default null)
 returns table (proposal_id uuid, status public.statut_proposition, online_at timestamptz)
@@ -592,6 +668,7 @@ declare
   v_ordre_vu bigint;
   v_ordre_accepte bigint;
   v_revision_site uuid;
+  v_facts_vus jsonb;
   v_resultat jsonb := '[]'::jsonb;
   v_p prive.page_proposals;
   v_vise public.statut_proposition;
@@ -622,7 +699,7 @@ begin
     where r.campus_id = c.id and r.revision = p_revision_seen;
     v_revision_site := c.shifts_revision;
   else
-    select r.ordre into v_ordre_vu from prive.revisions_equipements r
+    select r.ordre, r.facts into v_ordre_vu, v_facts_vus from prive.revisions_equipements r
     where r.campus_id = c.id and r.revision = p_revision_seen;
     v_revision_site := prive.revision_equipements_du_site(c.id);
   end if;
@@ -637,8 +714,11 @@ begin
       when 'horaires' then (select r.ordre from prive.revisions_horaires r where r.revision = v_p.applied_revision)
       else (select r.ordre from prive.revisions_equipements r where r.revision = v_p.applied_revision)
     end;
+    -- Horaires : une seule valeur, une révision plus récente la remplace. Équipements : une révision plus récente qui
+    -- porte encore les lignes de la correction (un autre équipement a changé, un relevé est passé) la met en ligne.
     v_vise := case
       when v_ordre_vu is not null and p_revision_seen = v_p.applied_revision then 'en_ligne'
+      when p_rubric = 'equipements' and v_ordre_vu > v_ordre_accepte and prive.lignes_servies(v_facts_vus, v_p) then 'en_ligne'
       when v_ordre_vu > v_ordre_accepte then 'remplacee'
       else 'acceptee'
     end;
@@ -770,7 +850,8 @@ revoke all on function
   prive.tirer_revision_equipements(uuid), prive.equipements_modifies(),
   prive.base_de_rubrique(public.campuses, text), prive.normaliser_proposition(text, jsonb),
   prive.controler_changement(text, jsonb, jsonb), prive.equipements_apres(jsonb, jsonb, date),
-  prive.appliquer_equipements(uuid, jsonb, date, uuid, uuid),
+  prive.appliquer_equipements(uuid, jsonb, date, uuid, uuid), prive.retirer_equipements_a_reverifier(),
+  prive.lignes_servies(jsonb, prive.page_proposals),
   public.my_campus_page(uuid, text), public.submit_page_proposal(uuid, uuid, text, jsonb, jsonb),
   public.decide_page_proposal(uuid, integer, text, text),
   public.record_public_revision(uuid, text, text, uuid, timestamptz), public.admin_page_proposals(text),

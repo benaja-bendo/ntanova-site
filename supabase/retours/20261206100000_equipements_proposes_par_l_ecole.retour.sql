@@ -6,9 +6,10 @@
 -- gardent leurs paramètres ; la file de l'administration a une colonne de plus en dernier). Revenir au code d'avant suffit
 -- le plus souvent ; ce script ne sert que si la base elle-même pose problème.
 --
--- Il retire la rubrique `equipements`, les révisions des équipements, la projection `public_campus_facts`, la colonne
--- `facts_revision` de `public_campuses` et `proposal_id` de l'historique, et remet les fonctions d'avant. Les équipements
--- écrits par une acceptation restent au catalogue : ce sont des déclarations de l'école, datées, avec leur historique.
+-- Il retire la rubrique `equipements`, les révisions des équipements, les colonnes `facts_revision` et `facts` de
+-- `public_campuses`, le retour au catalogue d'une acceptée à revérifier, le constat d'une révision plus récente qui sert
+-- encore la correction, et `proposal_id` de l'historique, puis remet les fonctions d'avant. Les équipements écrits par une
+-- acceptation restent au catalogue : ce sont des déclarations de l'école, datées, avec leur historique.
 -- Le script REFUSE dès qu'une proposition d'équipements existe (la rubrique ne peut pas disparaître sous elle) :
 --   select id, status, campus_id, submitted_at from prive.page_proposals where rubric = 'equipements';
 -- Dans ce cas, revenir au code d'avant seulement, et garder la base.
@@ -29,7 +30,6 @@ $$;
 
 -- Les projections ---------------------------------------------------------------------------------------------------------
 
-drop view public.public_campus_facts;
 drop view public.public_campuses;
 create view public.public_campuses with (security_barrier = true) as
 select
@@ -90,6 +90,9 @@ drop trigger campus_facts_revision on public.campus_facts;
 drop function prive.equipements_modifies();
 drop function prive.tirer_revision_equipements(uuid);
 drop function prive.revision_equipements_du_site(uuid);
+drop trigger page_proposals_equipements_a_reverifier on prive.page_proposals;
+drop function prive.retirer_equipements_a_reverifier();
+drop function prive.lignes_servies(jsonb, prive.page_proposals);
 
 -- Les fonctions d'avant (définitions de `20261202100000`, `20261202200000`, `20261204100000`) ---------------------------
 

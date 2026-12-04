@@ -86,9 +86,13 @@ create function pg_temp.fiche(p_campus uuid) returns text language sql security 
 $$;
 -- Ce qu'une construction lit (droits d'un visiteur).
 create function pg_temp.publie(p_campus uuid) returns text language sql as $$
-  select coalesce(string_agg(concat_ws(':', key, custom_label, value, source, observed_on, note), ' | '
-                             order by key collate "C", custom_label collate "C" nulls first), '')
-  from public.public_campus_facts where campus_id = p_campus;
+  select coalesce(string_agg(concat_ws(':', l.key, l.custom_label, l.value, l.source, l.observed_on, l.note), ' | '
+                             order by l.key collate "C", l.custom_label collate "C" nulls first), '')
+  from public.public_campuses pc cross join lateral jsonb_array_elements(pc.facts) f(ligne)
+  cross join lateral (select ligne ->> 'key' as key, ligne ->> 'label' as custom_label, ligne ->> 'value' as value,
+                             ligne ->> 'source' as source, ligne ->> 'observed_on' as observed_on,
+                             ligne ->> 'note' as note) l
+  where pc.id = p_campus;
 $$;
 create function pg_temp.suite(p_campus uuid) returns void language sql as $$
   select set_config('ntanova.revision_equipements_' || replace(p_campus::text, '-', ''), '', true);
@@ -144,10 +148,10 @@ select is((select relrowsecurity from pg_class where oid = 'prive.revisions_equi
 select is((select count(*)::int from information_schema.role_table_grants g
            where g.table_schema = 'prive' and g.table_name in ('revisions_equipements', 'equipements_a_publier')
              and g.grantee in ('anon', 'authenticated', 'service_role')), 0, 'Aucun rôle de l''API ne les lit ni ne les écrit');
-select is(has_table_privilege('anon', 'public.public_campus_facts', 'select')
-          and not has_table_privilege('anon', 'public.public_campus_facts', 'insert')
-          and not has_table_privilege('authenticated', 'public.public_campus_facts', 'update'), true,
-  'Un visiteur lit la projection des équipements, personne ne l''écrit');
+select is(has_column_privilege('anon', 'public.public_campuses', 'facts', 'select')
+          and not has_table_privilege('anon', 'public.public_campuses', 'insert')
+          and not has_table_privilege('authenticated', 'public.public_campuses', 'update'), true,
+  'Un visiteur lit les équipements servis dans la projection des sites, personne ne l''écrit');
 select is(has_table_privilege('anon', 'public.campus_facts', 'select'), true,
   'Le code d''avant ce lot lit encore la table (compatibilité, retirée plus tard)');
 
@@ -391,10 +395,10 @@ select pg_temp.suite(pg_temp.s(11));
 set local role authenticated;
 select pg_temp.qui(pg_temp.c('A'));
 select public.withdraw_school_fact(pg_temp.s(11), pg_temp.fait(pg_temp.s(11), 'terrain_sport'));
-select is(pg_temp.constater(pg_temp.s(11), pg_temp.rev(pg_temp.s(11))), 'remplacee',
-  'Une saisie de l''administration est servie à sa place : « remplacée », jamais « en ligne »');
+select is(pg_temp.constater(pg_temp.s(11), pg_temp.rev(pg_temp.s(11))), 'en_ligne',
+  'Une saisie de l''administration sur un autre équipement est servie : la salle informatique y est, « en ligne »');
 select pg_temp.qui(pg_temp.c('R'));
-select is((select status::text from public.my_page_proposals(pg_temp.s(11)) where proposal_id = pg_temp.p(4)), 'remplacee',
+select is((select status::text from public.my_page_proposals(pg_temp.s(11)) where proposal_id = pg_temp.p(4)), 'en_ligne',
   'Rose le lit');
 reset role;
 
@@ -455,8 +459,8 @@ select is(pg_temp.publie(pg_temp.s(21)),
   'eau:present:ecole:2026-11-15 | electricite:present:ecole:2026-11-20 | toilettes:present:ecole:2026-11-20',
   'Refuser la correction ne la rend pas publiable : la construction sert la révision d''avant');
 reset role;
-select is((select count(*)::int from prive.campus_fact_history where proposal_id = pg_temp.p(5)), 1,
-  'L''acceptation transférée garde sa trace dans l''historique');
+select is((select string_agg(action, ',' order by id) from prive.campus_fact_history where proposal_id = pg_temp.p(5)),
+  'ajout,retrait', 'L''acceptation transférée et son retour du catalogue gardent leur trace dans l''historique');
 
 select * from finish();
 rollback;
