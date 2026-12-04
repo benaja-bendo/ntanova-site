@@ -66,9 +66,12 @@ export function EditeurNom({
   nom,
   surEnregistre,
   fermer,
+  aideCompte,
 }: {
   port: PortEspaceEcole;
   nom: string;
+  /** Une phrase de plus, lue avec le champ (par exemple : le nom vaut aussi pour le compte NTanova). */
+  aideCompte?: string;
   surEnregistre: (nom: string) => void;
   fermer: () => void;
 }) {
@@ -147,6 +150,7 @@ export function EditeurNom({
         }}
       />
       <p id={aide} className="m-0 text-sm text-muted-foreground">
+        {aideCompte && <>{aideCompte} </>}
         Visible par vous et par l’équipe NTanova. Il ne prouve rien et n’ouvre aucun accès.{' '}
         <span aria-live="polite">
           {restants >= 0
@@ -202,6 +206,7 @@ export function FeuilleNom({
   port: PortEspaceEcole;
   nom: string;
   surEnregistre: (nom: string) => void;
+  aideCompte?: string;
 }) {
   return (
     <Sheet open={ouverte} onOpenChange={(o) => !o && fermer()}>
@@ -223,7 +228,10 @@ export function FeuilleNom({
   );
 }
 
-/** « Mon profil » : une ligne par information, à droite le geste qui dit ce qu'il change (ou « Google »). */
+/**
+ * « Mon profil » : une ligne par information, à droite le geste qui dit ce qu'il change (ou « Google »). Chaque ligne est
+ * un `div` du `dl` qui ne contient que ses `dt` et `dd` (HTML valide) ; la grille met le geste à droite.
+ */
 export function ResumeProfil({
   lu,
   nom,
@@ -233,6 +241,7 @@ export function ResumeProfil({
   editeur,
   boutonModifier,
   aideNom,
+  titre = 'Mon profil',
 }: {
   /** Tant que le compte n'est pas relu, ni « Aucun nom » ni « Ajouter » : on ne sait pas encore. */
   lu: boolean;
@@ -243,38 +252,38 @@ export function ResumeProfil({
   /** Sur ordinateur, le champ sur place remplace la ligne du nom. */
   editeur: React.ReactNode | null;
   boutonModifier: React.Ref<HTMLButtonElement>;
-  /** Une phrase sous la ligne du nom (par exemple : où ce nom s'applique aussi). */
+  /** Une phrase sous la ligne du nom, lue avec le bouton (par exemple : où ce nom s'applique aussi). */
   aideNom?: string;
+  /** Le titre de la section (« Mon profil » dans Mon compte). */
+  titre?: string;
 }) {
+  const idAide = useId();
   const ligne =
-    'flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-input py-3 last:border-b-0 last:pb-0';
+    'grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-0.5 border-b border-input py-3 last:border-b-0 last:pb-0 [&>dt]:col-start-1 [&>dt]:text-sm [&>dt]:text-muted-foreground';
+  const geste = 'col-start-2 row-span-2 row-start-1 self-center';
   return (
     <section className={v2.carte} aria-labelledby="compte-profil">
       <h2 id="compte-profil" className={v2.titreSection}>
-        Mon profil
+        {titre}
       </h2>
       <dl className="m-0 flex flex-col [&_dd]:m-0">
         <div className={ligne}>
+          <dt className={editeur ? 'sr-only' : undefined}>Nom affiché</dt>
           {editeur ? (
-            <div className="w-full">{editeur}</div>
+            <dd className="col-span-2">{editeur}</dd>
           ) : !lu ? (
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <dt className="text-sm text-muted-foreground">Nom affiché</dt>
-              <dd className="text-muted-foreground">Pas encore lu</dd>
-            </div>
+            <dd className="text-muted-foreground">Pas encore lu</dd>
           ) : (
             <>
-              <div className="flex min-w-0 flex-col gap-0.5">
-                <dt className="text-sm text-muted-foreground">Nom affiché</dt>
-                <dd className="font-bold [overflow-wrap:anywhere]" data-nom-affiche>
-                  {nom || <span className="font-normal text-muted-foreground">Aucun nom</span>}
-                </dd>
-              </div>
-              <dd>
+              <dd className="font-bold [overflow-wrap:anywhere]" data-nom-affiche>
+                {nom || <span className="font-normal text-muted-foreground">Aucun nom</span>}
+              </dd>
+              <dd className={geste}>
                 <button
                   ref={boutonModifier}
                   type="button"
                   className={cn(v2.lien, 'min-h-11')}
+                  aria-describedby={aideNom ? idAide : undefined}
                   onClick={surModifier}
                 >
                   {nom ? 'Modifier' : 'Ajouter'}
@@ -283,36 +292,30 @@ export function ResumeProfil({
               </dd>
             </>
           )}
-          {aideNom && (
-            <dd className="w-full text-sm text-muted-foreground" data-aide-nom>
+          {aideNom && !editeur && (
+            <dd id={idAide} className="col-span-2 text-sm text-muted-foreground" data-aide-nom>
               {aideNom}
             </dd>
           )}
         </div>
         <div className={ligne}>
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <dt className="text-sm text-muted-foreground">Adresse de connexion</dt>
-            <dd className="font-bold [overflow-wrap:anywhere]">{email ?? 'sans adresse'}</dd>
-          </div>
-          <dd className="text-sm text-muted-foreground">
+          <dt>Adresse de connexion</dt>
+          <dd className="font-bold [overflow-wrap:anywhere]">{email ?? 'sans adresse'}</dd>
+          <dd className={cn(geste, 'text-sm text-muted-foreground')}>
             Google
             <span className="sr-only"> : modifiable seulement dans votre compte Google</span>
           </dd>
         </div>
         {creeLe && (
           <div className={ligne}>
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <dt className="text-sm text-muted-foreground">Compte créé le</dt>
-              <dd className="font-bold">{dateLongue(creeLe)}</dd>
-            </div>
+            <dt>Compte créé le</dt>
+            <dd className="font-bold">{dateLongue(creeLe)}</dd>
           </div>
         )}
         <div className={ligne}>
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <dt className="text-sm text-muted-foreground">Mes données</dt>
-            <dd className="font-bold">Ce que NTanova garde, comment le corriger ou l’effacer</dd>
-          </div>
-          <dd>
+          <dt>Mes données</dt>
+          <dd className="font-bold">Ce que NTanova garde, comment le corriger ou l’effacer</dd>
+          <dd className={geste}>
             <a className={v2.lien} href={LIEN_CONFIDENTIALITE}>
               Lire<span className="sr-only"> la page Confidentialité</span>
             </a>

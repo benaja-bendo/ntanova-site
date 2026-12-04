@@ -138,6 +138,18 @@ export function groupesDEcoles(sites: readonly SiteProposable[]) {
   return groupes;
 }
 
+/**
+ * Le nom d'une école tel qu'il s'affiche partout (titres, Mes accès, Quitter) : avec sa mention distinctive quand une
+ * autre école ouverte porte le même nom, sinon le nom seul.
+ */
+export function nommerEcoles(sites: readonly SiteProposable[]) {
+  const details = new Map(groupesDEcoles(sites).map((g) => [g.id, g.detail]));
+  return (etablissementId: string, nom: string) => {
+    const detail = details.get(etablissementId);
+    return detail ? `${nom} (${detail})` : nom;
+  };
+}
+
 const ligneMenu =
   'flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 border-b border-border bg-transparent px-4 text-left font-sans text-base font-bold text-foreground no-underline outline-none last:border-b-0 focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset [@media(hover:hover)]:hover:bg-muted';
 
@@ -174,7 +186,9 @@ function SelecteurEcole({
         )}
         <b
           className={cn(
-            cote ? 'text-[15px] leading-snug [overflow-wrap:anywhere]' : 'truncate text-[15px]',
+            cote
+              ? 'text-[15px] leading-snug [overflow-wrap:anywhere]'
+              : 'line-clamp-2 text-[15px] leading-tight [overflow-wrap:anywhere]',
           )}
         >
           {site?.etablissement ?? 'Mon école'}
@@ -202,7 +216,8 @@ function SelecteurEcole({
     <div
       ref={racine}
       onBlur={m.focusSorti}
-      className={cn('relative', cote ? 'mb-3' : 'min-w-0 flex-1')}
+      // Téléphone : pas de `relative` ici, la liste se pose sous toute la barre (sa hauteur réelle, même texte agrandi).
+      className={cn(cote ? 'relative mb-3' : 'min-w-0 flex-1')}
     >
       <button
         ref={declencheur}
@@ -229,7 +244,9 @@ function SelecteurEcole({
           className={cn(
             'z-30 flex max-h-[70dvh] flex-col overflow-y-auto rounded-xl border border-border bg-card text-foreground shadow-lg',
             // Téléphone : la liste se pose sous la barre, d'un bord à l'autre moins la gouttière, jamais plus large que l'écran.
-            cote ? 'absolute top-full right-0 left-0 mt-2' : 'fixed inset-x-3 top-[68px]',
+            cote
+              ? 'absolute top-full right-0 left-0 mt-2'
+              : 'absolute top-full right-[max(0.75rem,env(safe-area-inset-right))] left-[max(0.75rem,env(safe-area-inset-left))] mt-1 max-h-[calc(100dvh-9rem)]',
           )}
         >
           {groupes.map((g) => (
@@ -253,8 +270,9 @@ function SelecteurEcole({
                   className={cn(ligneMenu, s.siteId === site?.siteId && 'bg-muted')}
                   onClick={() => {
                     m.setOuvert(false);
-                    declencheur.current?.focus();
+                    // Un autre site remonte l'écran : le titre de la destination prend le focus (App). Le même : retour au bouton.
                     if (s.siteId !== site?.siteId) choisir(s.siteId);
+                    else declencheur.current?.focus();
                   }}
                 >
                   <span className="flex flex-1 flex-col">
@@ -494,7 +512,7 @@ export function CadreEcole({
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
-        <header className="ecole-haut sticky top-0 z-20 flex min-h-[60px] items-center gap-3 bg-primary-strong px-4 text-creme lg:hidden">
+        <header className="ecole-haut sticky top-0 z-30 flex min-h-[60px] items-center gap-3 bg-primary-strong pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] text-creme lg:hidden">
           <a href="/" aria-label="NTanova, accueil du site" className="flex items-center">
             <Logo />
           </a>

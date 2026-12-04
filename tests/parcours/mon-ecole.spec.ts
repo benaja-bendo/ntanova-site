@@ -1684,33 +1684,82 @@ test.describe('Mon profil dans Mon école', () => {
       await expect(roles).not.toContainText('Tient la page');
       await sansDebordement(page);
 
-      // Depuis le profil, changer d'école : les rôles suivent l'école ouverte.
+      // Rouvrir « Mon profil » alors qu'on y est : le titre garde le focus.
+      await page.getByRole('button', { name: /^Compte et accès/ }).click();
+      await page.getByRole('link', { name: 'Mon profil' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeFocused();
+
+      // Depuis le profil, changer d'école : les rôles suivent l'école ouverte, le titre prend le focus, le nom se distingue.
       await selecteur.click();
       await liste.getByRole('button', { name: /Centre/ }).click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeFocused();
       await expect(roles).toContainText('Tient la page');
       await expect(roles).not.toContainText('Responsable');
+      await expect(page.getByRole('main')).toContainText(
+        '[Exemple] Bicala School (fiche n° 900001)',
+      );
       await selecteur.click();
       await liste.getByRole('button', { name: /Plateau/ }).click();
       await expect(roles).toContainText('Responsable');
+      await expect(roles).toContainText('Tout l’établissement');
 
-      // Le nom : la phrase dit qu'il vaut aussi pour le compte NTanova ; au clavier, le focus revient au bouton.
+      // Le nom : la phrase dit, avant toute modification et dans le champ, qu'il vaut aussi pour le compte NTanova.
       await expect(page.getByRole('main').locator('[data-aide-nom]')).toContainText(
         'aussi à votre compte NTanova',
       );
+      const modifier = page.getByRole('button', { name: /Modifier|Ajouter/ });
+      await expect(modifier).toHaveAccessibleDescription(/aussi à votre compte NTanova/);
       if (bureau) {
-        const modifier = page.getByRole('button', { name: /Modifier|Ajouter/ });
         await modifier.focus();
         await page.keyboard.press('Enter');
         const champ = page.getByRole('textbox');
         await expect(champ).toBeFocused();
+        await expect(champ).toHaveAccessibleDescription(/aussi à votre compte NTanova/);
         await champ.fill(`Mme Mabiala ${largeur}`);
         await page.keyboard.press('Enter');
         await expect(page.getByRole('main').locator('[data-nom-affiche]').first()).toContainText(
           `Mme Mabiala ${largeur}`,
         );
         await expect(page.getByRole('button', { name: /Modifier|Ajouter/ })).toBeFocused();
+      } else {
+        // Téléphone : la feuille redit la phrase dans le champ ; « Annuler » rend le focus au bouton.
+        await modifier.click();
+        const feuille = page.getByRole('dialog', { name: 'Modifier mon profil' });
+        await expect(feuille.getByRole('textbox')).toHaveAccessibleDescription(
+          /aussi à votre compte NTanova/,
+        );
+        await feuille.getByRole('button', { name: 'Annuler' }).click();
+        await expect(feuille).toBeHidden();
+        await expect(modifier).toBeFocused();
       }
+    }
+
+    // Après une actualisation sur #profil, changer d'école met encore le focus sur le titre.
+    await page.reload();
+    await expect(page.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeVisible();
+    await selecteurEcole(page).click();
+    await page
+      .getByRole('group', { name: 'Mes écoles et sites' })
+      .getByRole('button', { name: /Centre/ })
+      .click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeFocused();
+    // Le retour arrière ramène à la destination précédente, sans quitter Mon école.
+    await allerA(page, 'Ma page');
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeFocused();
+
+    // Mes accès : deux écoles du même nom se distinguent aussi là, et le bouton « Quitter » dit laquelle.
+    await page.getByRole('button', { name: /^Compte et accès/ }).click();
+    await page.getByRole('link', { name: 'Mes accès', exact: true }).click();
+    for (const n of ['731406', '900001']) {
+      await expect(
+        page.getByRole('heading', { level: 2, name: `[Exemple] Bicala School (fiche n° ${n})` }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', {
+          name: `Quitter cette école : [Exemple] Bicala School (fiche n° ${n})`,
+        }),
+      ).toBeVisible();
     }
     expect(await violations(page)).toEqual([]);
   });

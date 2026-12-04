@@ -3,7 +3,8 @@
  * « Mon compte » de NTanova.
  * - L'identité (nom affiché, adresse de connexion) reste celle du compte NTanova : une seule identité, une seule
  *   adresse, aucune donnée en double. Le nom se modifie ici, avec les mêmes garde-fous que « Mon compte ».
- * - Le rôle dans l'école est lu dans les mandats : « Dans cette école », par site, avec ce que le rôle permet.
+ * - Le rôle dans l'école ouverte est lu dans les mandats (par identifiant d'établissement) : un rôle par site ou pour
+ *   tout l'établissement, et la pastille « Suspendu par NTanova ».
  * - Un seul lien discret vers les réglages généraux du compte NTanova (relais, invitations d'autres écoles).
  * Rien de neuf côté base : un profil par école (nom ou photo propres à l'école) est une recommandation, pas un choix pris.
  */
@@ -18,6 +19,9 @@ import type { Utilisateur } from '../../modele/ports';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
 import { EditeurNom, FeuilleNom, ResumeProfil, Rond, useLarge } from './Profil';
+
+/** Dit avant toute modification que le nom n'est pas propre à l'école. */
+const AIDE_NOM = 'Ce nom s’applique aussi à votre compte NTanova.';
 
 export function ProfilEcole({
   port,
@@ -40,7 +44,6 @@ export function ProfilEcole({
   const [enregistre, setEnregistre] = useState(false);
   const large = useLarge();
   const boutonModifier = useRef<HTMLButtonElement>(null);
-  const ouvreur = useRef<HTMLElement | null>(null);
 
   const lire = useCallback(async () => {
     setLecture('attente');
@@ -71,7 +74,6 @@ export function ProfilEcole({
     requestAnimationFrame(() => boutonModifier.current?.focus());
   };
   const modifier = () => {
-    ouvreur.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEnregistre(false);
     setEdition(true);
   };
@@ -82,11 +84,13 @@ export function ProfilEcole({
         <Rond nom={nom} email={compte.email} />
         <div className="flex min-w-0 flex-col gap-0.5">
           <b className="text-xl [overflow-wrap:anywhere]" data-nom-affiche>
-            {nom || 'Mon profil'}
+            {nom || compte.email || 'Compte connecté'}
           </b>
-          <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            {compte.email ?? 'sans adresse'}
-          </span>
+          {nom && (
+            <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+              {compte.email ?? 'sans adresse'}
+            </span>
+          )}
         </div>
       </div>
 
@@ -99,7 +103,7 @@ export function ProfilEcole({
         </div>
       )}
       {enregistre && (
-        <p className={v2.bandeAttention} role="status">
+        <p className={v2.bandeSucces} role="status">
           Nom enregistré.
         </p>
       )}
@@ -112,11 +116,18 @@ export function ProfilEcole({
         surModifier={modifier}
         editeur={
           large && edition ? (
-            <EditeurNom port={port} nom={nom} surEnregistre={surEnregistre} fermer={fermer} />
+            <EditeurNom
+              port={port}
+              nom={nom}
+              surEnregistre={surEnregistre}
+              fermer={fermer}
+              aideCompte={AIDE_NOM}
+            />
           ) : null
         }
         boutonModifier={boutonModifier}
-        aideNom="Ce nom s’applique aussi à votre compte NTanova."
+        aideNom={AIDE_NOM}
+        titre="Mon nom et mon adresse"
       />
 
       <section className={v2.carte} aria-labelledby="profil-ecole-roles">
@@ -127,7 +138,7 @@ export function ProfilEcole({
           {ceciEcole.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center gap-2">
               <span className="[overflow-wrap:anywhere]">
-                {m.site ? `Site ${m.site}` : 'Tout l’établissement'}
+                {m.siteId ? `Site ${m.site ?? ''}`.trim() : 'Tout l’établissement'}
               </span>
               <span className={v2.pastilleNeutre}>{libelleRoleEcole[m.role]}</span>
               {m.statut === 'suspendu' && (
@@ -140,7 +151,7 @@ export function ProfilEcole({
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <button type="button" className={v2.boutonSecondairePetit} onClick={deconnecter}>
-          Se déconnecter<span className="sr-only"> de Mon école et de Mon compte</span>
+          Se déconnecter<span className="sr-only"> de Mon compte et de Mon école</span>
         </button>
         <a className={cn(v2.lien, 'min-h-11 py-2 text-sm')} href="/mon-compte/">
           Réglages du compte NTanova
@@ -151,10 +162,11 @@ export function ProfilEcole({
         <FeuilleNom
           ouverte={edition}
           fermer={() => setEdition(false)}
-          retour={ouvreur}
+          retour={boutonModifier}
           port={port}
           nom={nom}
           surEnregistre={surEnregistre}
+          aideCompte={AIDE_NOM}
         />
       )}
     </div>

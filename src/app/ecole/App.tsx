@@ -55,7 +55,7 @@ import {
   type MessageCanalEcole,
   type RubriqueEcole,
 } from './session-onglet';
-import { CadreEcole, TitreDestination, libelleSite } from './CadreEcole';
+import { CadreEcole, TitreDestination, libelleSite, nommerEcoles } from './CadreEcole';
 import { EtatDeLecture, MaPage, SuiviDuSite, usePageDuSite, type Brouillons } from './MaPage';
 import type { SiteProposable } from '../../modele/vitrine-ecole';
 import {
@@ -593,9 +593,14 @@ export default function App({
   const bloque = !enLigne || verification?.etat !== 'ok';
   const sitesOuverts = sites ?? [];
   const site = sitesOuverts.find((x) => x.siteId === siteChoisi) ?? sitesOuverts[0] ?? null;
+  /** Deux écoles du même nom se distinguent partout où elles sont nommées. */
+  const nommer = nommerEcoles(sitesOuverts);
 
   /** Une destination par un geste : l'adresse la garde (retour du navigateur), l'onglet aussi (F5), son titre a le focus. */
   const aller = (prochaine: RubriqueEcole) => {
+    // La même destination ne remonte rien : son titre reprend le focus que le menu fermé vient de perdre.
+    if (prochaine === rubrique)
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('main h1')?.focus());
     setRubrique(prochaine);
     setFocusTitre(true);
     sauvegarderNavigation(compte, site?.siteId ?? siteChoisi, prochaine);
@@ -606,6 +611,9 @@ export default function App({
   const choisirSite = (id: string) => {
     setSiteChoisi(id);
     sauvegarderNavigation(compte, id, rubrique);
+    // L'écran du nouveau site est remonté : son titre prend le focus et s'annonce.
+    setFocusTitre(true);
+    scrollTo({ top: 0 });
   };
 
   const bandeaux = (
@@ -664,6 +672,7 @@ export default function App({
               <li key={m.id}>
                 <CarteMandat
                   mandat={m}
+                  nom={nommer(m.etablissementId, m.etablissement)}
                   bloque={bloque}
                   lire={async () => {
                     const p = m.siteId ? await port.permissions(m.siteId) : null;
@@ -676,7 +685,7 @@ export default function App({
           </ul>
           <QuitterEcole
             port={port}
-            ecole={ecole}
+            ecole={{ ...ecole, etablissement: nommer(ecole.etablissementId, ecole.etablissement) }}
             bloque={bloque}
             surParti={(depart) => {
               // Le départ se dit une fois : la relecture ne le redit pas comme un accès « qui a pris fin ».
@@ -688,7 +697,7 @@ export default function App({
               setSites((x) => x?.filter((y) => y.etablissementId !== ecole.etablissementId) ?? x);
               setAvis((x) => [
                 ...x,
-                `Vous avez quitté ${depart.etablissement || ecole.etablissement}. Votre compte NTanova et vos autres écoles restent disponibles.`,
+                `Vous avez quitté ${nommer(ecole.etablissementId, depart.etablissement || ecole.etablissement)}. Votre compte NTanova et vos autres écoles restent disponibles.`,
               ]);
               void relire();
             }}
@@ -707,6 +716,7 @@ export default function App({
         port={port}
         compte={compte}
         site={site}
+        nomEcole={nommer(site.etablissementId, site.etablissement)}
         sites={sitesOuverts}
         choisirSite={choisirSite}
         rubrique={rubrique}
@@ -766,6 +776,7 @@ function SiteOuvert({
   port,
   compte,
   site,
+  nomEcole,
   sites,
   choisirSite,
   rubrique,
@@ -784,6 +795,8 @@ function SiteOuvert({
   port: PortEspaceEcole;
   compte: Utilisateur;
   site: SiteProposable;
+  /** Le nom de l'école ouverte, distingué d'une homonyme. */
+  nomEcole: string;
   sites: readonly SiteProposable[];
   choisirSite: (id: string) => void;
   rubrique: RubriqueEcole;
@@ -809,13 +822,13 @@ function SiteOuvert({
     contenu = (
       <>
         <TitreDestination titre="Mon profil" focus={focusTitre}>
-          <p className="text-muted-foreground">{site.etablissement}</p>
+          <p className="text-muted-foreground">{nomEcole}</p>
         </TitreDestination>
         <ProfilEcole
           port={port}
           compte={compte}
           etablissementId={site.etablissementId}
-          etablissement={site.etablissement}
+          etablissement={nomEcole}
           mandats={mandats}
           deconnecter={deconnecter}
         />
@@ -833,7 +846,7 @@ function SiteOuvert({
       <>
         <TitreDestination titre="Ma page" focus={focusTitre}>
           <p className="text-muted-foreground">
-            {site.etablissement} · {libelleSite(site)}
+            {nomEcole} · {libelleSite(site)}
           </p>
         </TitreDestination>
         <MaPage
@@ -852,7 +865,7 @@ function SiteOuvert({
       <>
         <TitreDestination titre="Suivi" focus={focusTitre}>
           <p className="text-muted-foreground">
-            {site.etablissement} · {libelleSite(site)}
+            {nomEcole} · {libelleSite(site)}
           </p>
         </TitreDestination>
         <SuiviDuSite
@@ -873,7 +886,7 @@ function SiteOuvert({
     contenu = (
       <>
         <TitreDestination
-          titre={site.etablissement}
+          titre={nomEcole}
           precision={libelleSite(site)}
           focus={focusTitre}
           masqueAuTelephone
@@ -1225,10 +1238,13 @@ function ResultatInvitation({
 
 function CarteMandat({
   mandat,
+  nom,
   bloque,
   lire,
 }: {
   mandat: MandatEcole;
+  /** Le nom affiché, avec sa mention distinctive si une autre école porte le même. */
+  nom: string;
   bloque: boolean;
   lire: () => Promise<Permissions | null>;
 }) {
@@ -1240,7 +1256,7 @@ function CarteMandat({
       className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4"
       aria-label={perimetreDuMandat(mandat)}
     >
-      <h2 className="m-0 font-serif text-xl font-bold">{mandat.etablissement}</h2>
+      <h2 className="m-0 font-serif text-xl font-bold">{nom}</h2>
       <p>{mandat.site ? `Site : ${mandat.site}` : 'Tous les sites de l’établissement'}</p>
       <p className="flex flex-wrap gap-2">
         <span className={v2.pastilleNeutre}>{libelleRoleEcole[mandat.role]}</span>
