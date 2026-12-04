@@ -541,8 +541,11 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     // L'accès de la personne passe sur un autre site : la base refuse pour celui-ci, les accès se relisent.
     await modifierEtat(page, `for (const m of e.mandats) m.siteId = '${MANGUIERS_MPITA}';`);
     await envoyer(page).click();
+    await expect(page.getByRole('heading', { name: 'Vos accès', exact: true })).toBeVisible();
     await expect(
-      page.getByText(/Votre accès ne permet plus de proposer une correction pour ce site/),
+      page.getByRole('status').filter({
+        hasText: /Votre accès ne permet plus de proposer une correction pour ce site/,
+      }),
     ).toBeVisible();
     expect((await lireEtat(page)).propositions ?? []).toHaveLength(0);
   });

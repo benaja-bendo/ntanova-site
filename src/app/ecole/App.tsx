@@ -261,6 +261,17 @@ export default function App({
     await relireAvecPort(port);
   }, [port, relireAvecPort]);
 
+  const relireAcces = useCallback(
+    async (message?: string) => {
+      if (message)
+        setAvis((precedents) =>
+          precedents.includes(message) ? precedents : [...precedents, message],
+        );
+      await relire();
+    },
+    [relire],
+  );
+
   const accepterAvecPort = useCallback(
     async (p: PortEspaceEcole, jeton: string) => {
       const moi = p.compte();
@@ -743,7 +754,7 @@ export default function App({
         aller={aller}
         focusTitre={focusTitre}
         bloque={bloque}
-        relireAcces={relire}
+        relireAcces={relireAcces}
         originePublique={originePublique}
         brouillons={brouillons}
         deconnecter={() => void deconnecter(false)}
@@ -827,7 +838,7 @@ function SiteOuvert({
   aller: (r: RubriqueEcole, rubriquePage?: RubriqueVitrine | null) => void;
   focusTitre: boolean;
   bloque: boolean;
-  relireAcces: () => Promise<void>;
+  relireAcces: (avis?: string) => Promise<void>;
   originePublique: string;
   brouillons: Brouillons;
   deconnecter: () => void;
