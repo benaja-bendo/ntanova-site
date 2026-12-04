@@ -93,6 +93,7 @@ drop function prive.revision_equipements_du_site(uuid);
 drop trigger page_proposals_equipements_a_reverifier on prive.page_proposals;
 drop function prive.retirer_equipements_a_reverifier();
 drop function prive.lignes_servies(jsonb, prive.page_proposals);
+drop function prive.ligne_ecrite_par(jsonb, jsonb, date);
 
 -- Les fonctions d'avant (définitions de `20261202100000`, `20261202200000`, `20261204100000`) ---------------------------
 

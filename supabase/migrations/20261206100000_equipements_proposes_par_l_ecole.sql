@@ -22,9 +22,11 @@
 --    constat (`record_public_revision`, rubrique `equipements`) la lit. Une correction est « en ligne » quand la révision
 --    servie, la sienne ou une plus récente, porte encore ses lignes ; « remplacée » quand une plus récente les a changées.
 -- 3 bis. UNE CORRECTION ACCEPTÉE QUI REPASSE « À REVÉRIFIER » (transfert, fusion, restauration) quitte aussi le catalogue :
---    ses lignes encore telles que l'acceptation les a écrites reprennent leur valeur de départ (ou disparaissent), dans la
---    même transaction ; une ligne changée depuis reste. Sans cela, la saisie suivante d'un autre équipement tirerait une
---    révision qui la publierait, ou en perdrait une. L'historique garde ce retour avec la proposition.
+--    ses lignes encore telles qu'une correction à revérifier les a écrites reprennent la valeur d'avant la chaîne de ces
+--    corrections (ou disparaissent), dans la même transaction ; deux corrections inédites sur la même ligne rendent la
+--    valeur d'avant la première, dans n'importe quel ordre ; une ligne changée depuis par NTanova reste. Sans cela, la
+--    saisie suivante d'un autre équipement tirerait une révision qui la publierait, ou en perdrait une. L'historique garde
+--    ce retour avec la correction dont le départ est rendu.
 -- 4. LES ÉCRITURES DE L'ADMINISTRATION (`set_school_fact`, `withdraw_school_fact`) verrouillent d'abord le site, comme
 --    l'acceptation : une saisie de l'administration et une acceptation ne se croisent plus sans se voir.
 -- 5. COMPATIBLE avec le code d'avant : `campus_facts` reste lisible comme avant (le code d'avant la lit à la construction),
@@ -394,59 +396,91 @@ begin
 end;
 $$;
 
--- Une correction acceptée qui repasse « à revérifier » (transfert, fusion, restauration) quitte aussi le catalogue : chaque
--- ligne encore telle que l'acceptation l'a écrite reprend sa valeur de départ, avec sa source et sa date (ou disparaît si
--- le départ n'en avait pas) ; une ligne changée depuis reste. La saisie suivante d'un autre équipement ne republie donc
--- jamais la correction, et n'en perd rien. L'historique garde ce retour avec la proposition ; la révision qu'il tire ne
--- dépend d'aucune proposition. L'acteur : le compte du geste, sinon (restauration en SQL) celui qui avait accepté.
+-- Une ligne (`null` : pas de ligne) est-elle telle qu'une correction l'a écrite ? Même état, déclarée par l'école le jour de
+-- l'envoi (à Brazzaville), même précision ; « non précisé » : pas de ligne. Sert au retour au catalogue et au constat.
+create function prive.ligne_ecrite_par(p_ligne jsonb, p_ch jsonb, p_jour date) returns boolean
+language sql immutable set search_path = '' as $$
+  select case when p_ch ->> 'value' = 'non_precise' then p_ligne is null
+              else p_ligne is not null and p_ligne ->> 'value' = p_ch ->> 'value' and p_ligne ->> 'source' = 'ecole'
+                   and (p_ligne ->> 'observed_on')::date = p_jour
+                   and (p_ligne ->> 'note') is not distinct from (p_ch ->> 'note') end;
+$$;
+
+-- Une correction acceptée qui repasse « à revérifier » (transfert, fusion, restauration) quitte aussi le catalogue. Pour
+-- chaque ligne qu'elle a nommée, on remonte la chaîne : la ligne en place vient-elle de la DERNIÈRE correction appliquée qui
+-- l'a écrite telle quelle (ordre de leurs révisions) ? Si cette correction est à revérifier, la ligne reprend sa version de
+-- départ, et l'on recommence avec elle ; sinon (correction encore acceptée ou en ligne, saisie de NTanova, relevé), on
+-- s'arrête. Deux corrections inédites sur la même ligne (V0 → V1 → V2), toutes deux à revérifier, rendent donc V0 dans
+-- n'importe quel ordre : A d'abord ne touche pas V2 (écrite par B, encore acceptée) ; B ensuite remonte V2 → V1 → V0. Le
+-- vrai transfert, qui les passe toutes deux dans une seule instruction, fait de même au premier déclenchement. Une ligne
+-- réécrite par NTanova reste. Une seule écriture par ligne, gardée par l'historique avec la correction dont le départ est
+-- rendu ; la révision qu'elle tire ne dépend d'aucune proposition. L'acteur : le compte du geste, sinon (restauration en
+-- SQL) celui qui avait accepté.
 create function prive.retirer_equipements_a_reverifier() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_jour date := (new.submitted_at at time zone 'Africa/Brazzaville')::date;
   v_acteur uuid := coalesce(public.current_user_id(), new.accepted_by);
   v_ch jsonb;
-  v_depart jsonb;
   v_ligne public.campus_facts;
-  v_apres public.campus_facts;
   v_existe boolean;
-  v_ecrite boolean;
+  v_vise jsonb;
+  v_auteur prive.page_proposals;
+  v_vues uuid[];
+  v_apres public.campus_facts;
 begin
   perform 1 from public.campuses c where c.id = new.campus_id for update;
   if not found or v_acteur is null then
     return null;
   end if;
   for v_ch in select e from jsonb_array_elements(coalesce(new.proposed -> 'changes', '[]'::jsonb)) e loop
-    select b into v_depart from jsonb_array_elements(coalesce(new.base -> 'facts', '[]'::jsonb)) b
-    where b ->> 'key' = v_ch ->> 'key' and (b ->> 'label') is not distinct from (v_ch ->> 'label');
     select f.* into v_ligne from public.campus_facts f
     where f.campus_id = new.campus_id and f.key = (v_ch ->> 'key')
       and f.custom_label is not distinct from (v_ch ->> 'label')
     for update;
     v_existe := found;
-    v_ecrite := case when v_ch ->> 'value' = 'non_precise' then not v_existe
-                     else v_existe and v_ligne.value = v_ch ->> 'value' and v_ligne.source = 'ecole'
-                          and v_ligne.observed_on = v_jour and v_ligne.note is not distinct from (v_ch ->> 'note') end;
-    continue when not v_ecrite;
-    if v_depart is null then
+    v_vise := case when v_existe then jsonb_build_object('value', v_ligne.value, 'source', v_ligne.source,
+                                                         'observed_on', v_ligne.observed_on, 'note', v_ligne.note) end;
+    v_vues := '{}';
+    loop
+      select p.* into v_auteur
+      from prive.page_proposals p
+      join prive.revisions_equipements r on r.revision = p.applied_revision
+      cross join lateral jsonb_array_elements(coalesce(p.proposed -> 'changes', '[]'::jsonb)) x
+      where p.campus_id = new.campus_id and p.rubric = 'equipements' and p.id <> all (v_vues)
+        and x ->> 'key' = v_ch ->> 'key' and (x ->> 'label') is not distinct from (v_ch ->> 'label')
+        and prive.ligne_ecrite_par(v_vise, x, (p.submitted_at at time zone 'Africa/Brazzaville')::date)
+      order by r.ordre desc
+      limit 1;
+      exit when not found or v_auteur.status <> 'a_reverifier' or cardinality(v_vues) >= 40;
+      v_vues := v_vues || v_auteur.id;
+      v_vise := null;
+      select b into v_vise from jsonb_array_elements(coalesce(v_auteur.base -> 'facts', '[]'::jsonb)) b
+      where b ->> 'key' = v_ch ->> 'key' and (b ->> 'label') is not distinct from (v_ch ->> 'label');
+    end loop;
+    continue when cardinality(v_vues) = 0;
+    if v_vise is null then
       if v_existe then
         delete from public.campus_facts f where f.id = v_ligne.id;
         insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, recorded_by, proposal_id)
-        values (v_ligne.id, new.campus_id, 'retrait', to_jsonb(v_ligne), v_acteur, new.id);
+        values (v_ligne.id, new.campus_id, 'retrait', to_jsonb(v_ligne), v_acteur, v_vues[cardinality(v_vues)]);
       end if;
     elsif v_existe then
-      update public.campus_facts f set value = v_depart ->> 'value', source = v_depart ->> 'source',
-        observed_on = (v_depart ->> 'observed_on')::date, note = v_depart ->> 'note'
+      continue when (v_ligne.value, v_ligne.source, v_ligne.observed_on, v_ligne.note)
+                    is not distinct from (v_vise ->> 'value', v_vise ->> 'source', (v_vise ->> 'observed_on')::date,
+                                          v_vise ->> 'note');
+      update public.campus_facts f set value = v_vise ->> 'value', source = v_vise ->> 'source',
+        observed_on = (v_vise ->> 'observed_on')::date, note = v_vise ->> 'note'
       where f.id = v_ligne.id
       returning f.* into v_apres;
       insert into prive.campus_fact_history (fact_id, campus_id, action, before_data, after_data, recorded_by, proposal_id)
-      values (v_apres.id, new.campus_id, 'modification', to_jsonb(v_ligne), to_jsonb(v_apres), v_acteur, new.id);
+      values (v_apres.id, new.campus_id, 'modification', to_jsonb(v_ligne), to_jsonb(v_apres), v_acteur, v_vues[cardinality(v_vues)]);
     else
       insert into public.campus_facts (campus_id, key, custom_label, value, source, observed_on, note)
-      values (new.campus_id, v_depart ->> 'key', v_depart ->> 'label', v_depart ->> 'value', v_depart ->> 'source',
-              (v_depart ->> 'observed_on')::date, v_depart ->> 'note')
+      values (new.campus_id, v_ch ->> 'key', v_ch ->> 'label', v_vise ->> 'value', v_vise ->> 'source',
+              (v_vise ->> 'observed_on')::date, v_vise ->> 'note')
       returning * into v_apres;
       insert into prive.campus_fact_history (fact_id, campus_id, action, after_data, recorded_by, proposal_id)
-      values (v_apres.id, new.campus_id, 'ajout', to_jsonb(v_apres), v_acteur, new.id);
+      values (v_apres.id, new.campus_id, 'ajout', to_jsonb(v_apres), v_acteur, v_vues[cardinality(v_vues)]);
     end if;
   end loop;
   return null;
@@ -460,11 +494,7 @@ create trigger page_proposals_equipements_a_reverifier after update of status on
 -- (« non précisé » : pas de ligne) ? Sert au constat : « en ligne » si oui, même dans une révision plus récente.
 create function prive.lignes_servies(p_facts jsonb, p_p prive.page_proposals) returns boolean
 language sql stable set search_path = '' as $$
-  select coalesce(bool_and(
-           case when x ->> 'value' = 'non_precise' then l.f is null
-                else l.f is not null and l.f ->> 'value' = x ->> 'value' and l.f ->> 'source' = 'ecole'
-                     and (l.f ->> 'observed_on')::date = (p_p.submitted_at at time zone 'Africa/Brazzaville')::date
-                     and (l.f ->> 'note') is not distinct from (x ->> 'note') end), false)
+  select coalesce(bool_and(prive.ligne_ecrite_par(l.f, x, (p_p.submitted_at at time zone 'Africa/Brazzaville')::date)), false)
   from jsonb_array_elements(coalesce(p_p.proposed -> 'changes', '[]'::jsonb)) x
   left join lateral (
     select y as f from jsonb_array_elements(coalesce(p_facts, '[]'::jsonb)) y
@@ -851,6 +881,7 @@ revoke all on function
   prive.base_de_rubrique(public.campuses, text), prive.normaliser_proposition(text, jsonb),
   prive.controler_changement(text, jsonb, jsonb), prive.equipements_apres(jsonb, jsonb, date),
   prive.appliquer_equipements(uuid, jsonb, date, uuid, uuid), prive.retirer_equipements_a_reverifier(),
+  prive.ligne_ecrite_par(jsonb, jsonb, date),
   prive.lignes_servies(jsonb, prive.page_proposals),
   public.my_campus_page(uuid, text), public.submit_page_proposal(uuid, uuid, text, jsonb, jsonb),
   public.decide_page_proposal(uuid, integer, text, text),
