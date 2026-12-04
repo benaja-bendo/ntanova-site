@@ -3,7 +3,8 @@
 -- (question, réponse de l'école, contenu d'origine intact, rejouable) ; l'acceptation qui n'écrit que les horaires et
 -- relit la fiche (changement concurrent, site rattaché ailleurs) ; le constat à l'URL publique (construction échouée,
 -- révisions successives, remplacement par une saisie de l'administration) ; une proposition à revérifier jamais mise en
--- ligne sans relecture ; une reprise après restauration qui ne réécrit rien ; le délai ; l'historique protégé.
+-- ligne sans relecture ; une reprise après restauration (le catalogue reprend les horaires d'avant la correction, que la
+-- nouvelle relecture réécrit : `20261206200000`) ; le délai ; l'historique protégé.
 -- Établissements fictifs.
 
 begin;
@@ -375,8 +376,9 @@ reset role;
 select set_config('essai.rev9', pg_temp.rev(pg_temp.s(11))::text, true);
 -- Ce que fait `outils/restauration/fermer-apres-restauration.sql` à une acceptée non publiée.
 update prive.page_proposals set status = 'a_reverifier', status_reason = 'restauration' where id = pg_temp.p(9);
-select is((select shifts::text from public.public_campuses where id = pg_temp.s(11)), '{journee}',
-  'Si la fiche est republiée, la révision en vérification reste hors de la construction');
+select is((select shifts::text from public.public_campuses where id = pg_temp.s(11)) || ' '
+          || (select shifts::text from public.campuses where id = pg_temp.s(11)), '{journee} {journee}',
+  'La révision en vérification reste hors de la construction, et le catalogue reprend les horaires d''avant elle (20261206200000)');
 select set_config('essai.histo', (select count(*)::text from prive.school_profile_history where campus_id = pg_temp.s(11)), true);
 set local role authenticated;
 select pg_temp.qui(pg_temp.c('A'));
@@ -384,14 +386,17 @@ select is(pg_temp.constater(pg_temp.s(11), current_setting('essai.rev9')::uuid),
   'Après restauration, rien n''est mis en ligne avant relecture');
 select is(pg_temp.decider(pg_temp.p(9), 'accepter'), 'acceptee:false', 'Relue, elle est acceptée de nouveau');
 reset role;
+select set_config('essai.rev9b', (select applied_revision::text from prive.page_proposals where id = pg_temp.p(9)), true);
 select is((select count(*)::text from prive.school_profile_history where campus_id = pg_temp.s(11)) || ' '
-          || ((select applied_revision from prive.page_proposals where id = pg_temp.p(9)) = current_setting('essai.rev9')::uuid),
-  current_setting('essai.histo') || ' true', 'Les horaires déjà en place ne sont pas réécrits : la révision en place est retenue');
-select is((select shifts_revision from public.public_campuses where id = pg_temp.s(11)), current_setting('essai.rev9')::uuid,
-  'La nouvelle relecture autorise de nouveau la projection à servir la révision');
+          || (current_setting('essai.rev9b') <> current_setting('essai.rev9')) || ' '
+          || (select shifts::text from public.campuses where id = pg_temp.s(11)),
+  (current_setting('essai.histo')::int + 1) || ' true {soir}',
+  'Relue après le retour, elle réécrit ses horaires : une écriture de plus, une révision nouvelle');
+select is((select shifts_revision from public.public_campuses where id = pg_temp.s(11)), current_setting('essai.rev9b')::uuid,
+  'La nouvelle relecture autorise la projection à servir sa révision');
 set local role authenticated;
 select pg_temp.qui(pg_temp.c('A'));
-select is(pg_temp.constater(pg_temp.s(11), current_setting('essai.rev9')::uuid), 'en_ligne', 'Puis constatée en ligne');
+select is(pg_temp.constater(pg_temp.s(11), current_setting('essai.rev9b')::uuid), 'en_ligne', 'Puis constatée en ligne');
 reset role;
 
 -- Une fiche peut publier une révision intermédiaire (y compris une suppression des créneaux) pendant que
