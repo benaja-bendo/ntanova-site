@@ -162,7 +162,7 @@ export function RubriqueEquipements({
   propositions: PropositionEquipements[];
   saisie: SaisieEquipements;
   bloque: boolean;
-  relireAcces: () => Promise<void>;
+  relireAcces: (avis?: string) => Promise<void>;
   /** Relit la page (`garderChoix` : une saisie en cours reste). */
   relire: (garderChoix?: boolean) => Promise<void>;
   allerSuivi: () => void;
@@ -257,8 +257,12 @@ export function RubriqueEquipements({
       if (port.compte() !== moi) return;
       if (x instanceof ErreurProposition) {
         enCours.current = null;
+        if (x.refus === 'sans_mandat') {
+          setEnvoi({ etat: 'repos' });
+          await relireAcces(phraseRefusProposition.sans_mandat);
+          return;
+        }
         setEnvoi({ etat: 'erreur', phrase: phraseRefusProposition[x.refus], reessayer: false });
-        if (x.refus === 'sans_mandat') void relireAcces();
         if (x.refus === 'a_relire') await relire(true);
         if (x.refus === 'deja_en_attente' || x.refus === 'suspendu') await relire(true);
       } else {

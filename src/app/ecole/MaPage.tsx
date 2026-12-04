@@ -126,7 +126,7 @@ export function usePageDuSite({
 }: {
   port: PortEspaceEcole;
   siteId: string;
-  relireAcces: () => Promise<void>;
+  relireAcces: (avis?: string) => Promise<void>;
   brouillons: Brouillons;
 }): EtatPageDuSite {
   const brouillon = brouillons.get(siteId);
@@ -472,7 +472,7 @@ export function MaPage({
   etat: EtatPageDuSite;
   /** Pas de réseau ou accès non vérifiés : rien n'est possible. */
   bloque: boolean;
-  relireAcces: () => Promise<void>;
+  relireAcces: (avis?: string) => Promise<void>;
   /** L'origine de production (`site` dans `astro.config.mjs`) : « Voir la fiche publique » y mène, même depuis l'essai. */
   originePublique: string;
   allerSuivi: () => void;
@@ -713,7 +713,7 @@ function RubriqueHoraires({
   siteId: string;
   etat: EtatPageDuSite;
   bloque: boolean;
-  relireAcces: () => Promise<void>;
+  relireAcces: (avis?: string) => Promise<void>;
   originePublique: string;
   allerSuivi: () => void;
 }) {
@@ -762,8 +762,12 @@ function RubriqueHoraires({
       if (port.compte() !== moi) return;
       if (x instanceof ErreurProposition) {
         enCours.current = null;
+        if (x.refus === 'sans_mandat') {
+          setEnvoi({ etat: 'repos' });
+          await relireAcces(phraseRefusProposition.sans_mandat);
+          return;
+        }
         setEnvoi({ etat: 'erreur', phrase: phraseRefusProposition[x.refus], reessayer: false });
-        if (x.refus === 'sans_mandat') void relireAcces();
         if (x.refus === 'a_relire') await etat.lire(true);
         if (x.refus === 'deja_en_attente' || x.refus === 'suspendu') await etat.lire();
       } else {
