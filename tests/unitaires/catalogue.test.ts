@@ -78,6 +78,8 @@ const CAMPUS = {
   located_at: null,
   origin: 'field',
   updated_at: '2026-11-02T10:00:00Z',
+  // Lot 3 SaaS : les équipements servis, dans la ligne du site.
+  facts: [],
 };
 
 /** Une fausse API REST : chaque table ou vue répond ses lignes ; on garde les adresses appelées. */
@@ -122,8 +124,7 @@ describe('le catalogue du site public', () => {
       'public_campus_cycles',
       'public_campus_programs',
       'campus_fees',
-      // Lot 3 : les équipements de la dernière révision publiable, jamais une acceptation en attente de constat.
-      'public_campus_facts',
+      // Lot 3 : pas de lecture à part des équipements ; ils viennent avec leur révision, dans `public_campuses`.
       'public_campus_photos',
       'public_campus_accreditations',
       'public_campus_statements',
@@ -436,17 +437,20 @@ describe('frais déclarés dans le catalogue', () => {
 describe('équipements avec provenance', () => {
   it('conserve absence déclarée et état non précisé sans inventer de preuve terrain', async () => {
     fausseBase({
-      public_campuses: [CAMPUS],
-      public_campus_facts: [
+      public_campuses: [
         {
-          id: 'f1',
-          campus_id: 'c1',
-          key: 'cantine',
-          custom_label: null,
-          value: 'absent',
-          source: 'ecole',
-          observed_on: '2026-11-03',
-          note: null,
+          ...CAMPUS,
+          facts: [
+            {
+              id: 'f1',
+              key: 'cantine',
+              label: null,
+              value: 'absent',
+              source: 'ecole',
+              observed_on: '2026-11-03',
+              note: null,
+            },
+          ],
         },
       ],
     });
@@ -461,6 +465,43 @@ describe('équipements avec provenance', () => {
         note: null,
       },
     ]);
+  });
+
+  it('sert le contenu de la révision qu’elle annonce : les deux se lisent dans la même ligne, au même instant', async () => {
+    // Revue de la PR 274 : lus en deux requêtes, le contenu (une lecture) et la révision (une autre) pouvaient tomber de part
+    // et d'autre d'une nouvelle révision ; la fiche aurait annoncé R1 avec le contenu de R2, et le constat aurait menti.
+    const ligne = (etat: 'present' | 'absent') => ({
+      id: 'f1',
+      campus_id: 'c1',
+      key: 'cantine',
+      custom_label: null,
+      label: null,
+      value: etat,
+      source: 'ecole',
+      observed_on: '2026-11-03',
+      note: null,
+    });
+    fausseBase({
+      public_campuses: [
+        {
+          ...CAMPUS,
+          facts_revision: '7e000000-0000-4000-8000-0000000000r1',
+          facts: [ligne('absent')],
+        },
+      ],
+      // Ce qu'une lecture séparée, faite un instant plus tard, rendrait : le contenu d'une révision R2.
+      public_campus_facts: [ligne('present')],
+    });
+    const [e] = await catalogue().ecoles();
+    expect(e?.revisionEquipements).toBe('7e000000-0000-4000-8000-0000000000r1');
+    expect(e?.equipements?.map((x) => x.etat)).toEqual(['absent']);
+  });
+
+  it('refuse une base sans les équipements servis plutôt que de publier des fiches sans équipement', async () => {
+    const avant: Record<string, unknown> = { ...CAMPUS };
+    delete avant.facts;
+    fausseBase({ public_campuses: [avant] });
+    await expect(catalogue().ecoles()).rejects.toThrow(/20261206100000/);
   });
 
   it('porte la révision des équipements servie, pour le constat de mise en ligne', async () => {

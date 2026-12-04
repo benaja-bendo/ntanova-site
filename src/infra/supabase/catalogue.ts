@@ -1,6 +1,6 @@
 import type { AgrementPublic } from '../../modele/agrement';
 import type { Equipement } from '../../modele/equipements-ecole';
-import { versEquipement, type LigneEquipement } from './equipements';
+import { ligneServie, versEquipement, type EquipementServi } from './equipements';
 import type { FraisEcole } from '../../modele/frais-ecole';
 import { versFrais, type LigneFrais } from './frais';
 import type { MultiPolygone } from '../../modele/geo';
@@ -200,7 +200,7 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
     },
 
     async ecoles(): Promise<EcolePubliee[]> {
-      const [campus, cycles, formations, frais, equipements, photos, agrements, mots, dates, medias, nouvelles, admissions] = await Promise.all([
+      const [campus, cycles, formations, frais, photos, agrements, mots, dates, medias, nouvelles, admissions] = await Promise.all([
         lireTout<{
           id: string;
           institution_id: string;
@@ -244,8 +244,10 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           teaching_languages?: string[] | null;
           // Lot 2 SaaS : absente d'une base pas encore à jour.
           shifts_revision?: string | null;
-          // Lot 3 SaaS (`20261206100000`) : la révision des équipements servis.
+          // Lot 3 SaaS (`20261206100000`) : la révision des équipements servis et son contenu, dans la même ligne (un seul
+          // instant : jamais le contenu d'une lecture avec la révision d'une autre). Absents d'une base pas encore à jour.
           facts_revision?: string | null;
+          facts?: EquipementServi[] | null;
         }>('public_campuses?select=*&order=id'),
         lireTout<{ campus_id: string; cycle: string }>(
           'public_campus_cycles?select=campus_id,cycle&order=campus_id,cycle',
@@ -268,8 +270,6 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           details_declared_on?: string | null;
         }>('public_campus_programs?select=*&order=campus_id,cycle,title'),
         lireTout<LigneFrais>('campus_fees?select=*&order=campus_id,created_at,id'),
-        // Lot 3 SaaS : la projection publie la dernière révision publiable, jamais une correction à revérifier.
-        lireTout<LigneEquipement>('public_campus_facts?select=*&order=id'),
         lireTout<{campus_id:string;id:string;taken_at:string|null}>('public_campus_photos?select=campus_id,id,taken_at&order=campus_id'),
         lireTout<LigneAgrementPublic>('public_campus_accreditations?select=*&order=campus_id'),
         lireTout<{ campus_id: string; body: string; stated_on: string }>(
@@ -406,8 +406,15 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
       const photosDe=new Map(photos.map(p=>[p.campus_id,{id:p.id,prisLe:p.taken_at}]));
       const cyclesDe = new Map<string, string[]>();
       for (const c of cycles) cyclesDe.set(c.campus_id, [...(cyclesDe.get(c.campus_id) ?? []), c.cycle]);
+      // Lot 3 SaaS : les équipements de la révision annoncée, lus dans la ligne du site. Une base sans eux (migration
+      // `20261206100000` pas encore appliquée) arrête la construction : publier des fiches vidées de leurs équipements
+      // serait faux.
       const equipementsDe=new Map<string,Equipement[]>();
-      for(const e of equipements) equipementsDe.set(e.campus_id,[...(equipementsDe.get(e.campus_id)??[]),versEquipement(e)]);
+      for (const e of campus) {
+        if (e.facts === undefined)
+          throw new Error('Catalogue sans les équipements servis : appliquer la migration 20261206100000 avant ce code.');
+        equipementsDe.set(e.id, (e.facts ?? []).map((f) => versEquipement(ligneServie(e.id, f))));
+      }
       const fraisDe = new Map<string, FraisEcole[]>();
       for (const f of frais) fraisDe.set(f.campus_id, [...(fraisDe.get(f.campus_id) ?? []), versFrais(f)]);
       const formationsDe = new Map<string, FormationPublique[]>();
