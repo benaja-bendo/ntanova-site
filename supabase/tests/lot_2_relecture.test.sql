@@ -374,11 +374,15 @@ select pg_temp.qui(pg_temp.c('A'));
 select pg_temp.decider(pg_temp.p(9), 'accepter');
 reset role;
 select set_config('essai.rev9', pg_temp.rev(pg_temp.s(11))::text, true);
+-- La recette historique du lot D s'arrête avant la migration qui rend les horaires.
+select set_config('essai.retour_horaires',
+  (to_regprocedure('prive.rendre_horaires_d_avant(uuid,uuid)') is not null)::text, true);
 -- Ce que fait `outils/restauration/fermer-apres-restauration.sql` à une acceptée non publiée.
 update prive.page_proposals set status = 'a_reverifier', status_reason = 'restauration' where id = pg_temp.p(9);
 select is((select shifts::text from public.public_campuses where id = pg_temp.s(11)) || ' '
-          || (select shifts::text from public.campuses where id = pg_temp.s(11)), '{journee} {journee}',
-  'La révision en vérification reste hors de la construction, et le catalogue reprend les horaires d''avant elle (20261206200000)');
+          || (select shifts::text from public.campuses where id = pg_temp.s(11)),
+  case when current_setting('essai.retour_horaires')::boolean then '{journee} {journee}' else '{journee} {soir}' end,
+  'La révision en vérification reste hors de la construction, et le catalogue reflète le comportement de la version installée');
 select set_config('essai.histo', (select count(*)::text from prive.school_profile_history where campus_id = pg_temp.s(11)), true);
 set local role authenticated;
 select pg_temp.qui(pg_temp.c('A'));
@@ -390,8 +394,11 @@ select set_config('essai.rev9b', (select applied_revision::text from prive.page_
 select is((select count(*)::text from prive.school_profile_history where campus_id = pg_temp.s(11)) || ' '
           || (current_setting('essai.rev9b') <> current_setting('essai.rev9')) || ' '
           || (select shifts::text from public.campuses where id = pg_temp.s(11)),
-  (current_setting('essai.histo')::int + 1) || ' true {soir}',
-  'Relue après le retour, elle réécrit ses horaires : une écriture de plus, une révision nouvelle');
+  case when current_setting('essai.retour_horaires')::boolean
+    then (current_setting('essai.histo')::int + 1) || ' true {soir}'
+    else current_setting('essai.histo') || ' false {soir}'
+  end,
+  'Relue, elle réécrit ses horaires seulement si le catalogue les avait rendus');
 select is((select shifts_revision from public.public_campuses where id = pg_temp.s(11)), current_setting('essai.rev9b')::uuid,
   'La nouvelle relecture autorise la projection à servir sa révision');
 set local role authenticated;
