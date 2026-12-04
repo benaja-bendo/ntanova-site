@@ -7,6 +7,10 @@
  * `localStorage['ntanova-faux-ecole-servie'] = '{"<site>": "<révision>"}'` (rien : une construction échouée). Le moment de
  * construction de la page servie (lot D) : `localStorage['ntanova-faux-ecole-construite'] = '<ISO>'`, sinon maintenant.
  * L'adresse publique (`origine_publique` de la base) : `localStorage['ntanova-faux-ecole-origine']` ; rien : toute origine.
+ *
+ * Lot 3 : les équipements (`20261206100000`). Accepter relit la fiche (égale au départ : on écrit ; déjà égale au résultat :
+ * rien) et n'écrit que les équipements nommés, déclarés par l'école le jour de l'envoi. Leur révision servie se règle par
+ * `localStorage['ntanova-faux-ecole-servie-equipements']`, comme celle des horaires.
  */
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
 import type {
@@ -14,9 +18,12 @@ import type {
   PortRelectureVitrine,
   PropositionARelire,
 } from '../../modele/relecture-vitrine';
-import type { StatutProposition } from '../../modele/vitrine-ecole';
+import type { RubriqueVitrine, StatutProposition } from '../../modele/vitrine-ecole';
+import { apercuApres, memesLignes } from '../../modele/equipements-proposes';
+import { jourDeBrazzaville } from '../../modele/relecture-vitrine';
 import {
   baseDe,
+  rubriqueDe,
   ecrireEtatEcole,
   lireEtatEcole,
   pagesInitiales,
@@ -24,6 +31,7 @@ import {
 } from './espace-ecole';
 
 export const CLE_SERVIE = 'ntanova-faux-ecole-servie';
+export const CLE_SERVIE_EQUIPEMENTS = 'ntanova-faux-ecole-servie-equipements';
 export const CLE_CONSTRUITE = 'ntanova-faux-ecole-construite';
 export const CLE_ORIGINE = 'ntanova-faux-ecole-origine';
 
@@ -58,9 +66,11 @@ function ligne(
   const site = e.sites.find((s) => s.id === p.siteId);
   const page = (e.pages ?? pagesInitiales())[p.siteId];
   const auteur = e.mandats.find((m) => m.compteId === p.auteur)?.email ?? null;
+  const equipements = rubriqueDe(p) === 'equipements';
   return {
     id: p.id,
     statut: p.statut,
+    rubrique: rubriqueDe(p),
     etablissementId: p.etablissementId,
     etablissement: site?.etablissement ?? '',
     siteId: p.siteId,
@@ -71,8 +81,11 @@ function ligne(
     auteur,
     depart: p.depart,
     propose: p.propose,
-    catalogue: page?.horaires ?? [],
-    revisionCatalogue: page?.revision ?? null,
+    catalogue: equipements ? [] : (page?.horaires ?? []),
+    departEquipements: p.departEquipements ?? [],
+    changements: p.changements ?? [],
+    catalogueEquipements: equipements ? (page?.equipements ?? []) : [],
+    revisionCatalogue: (equipements ? page?.revisionEquipements : page?.revision) ?? null,
     revisionAcceptee: p.revisionAcceptee ?? null,
     envoyeeLe: p.envoyeeLe,
     changeeLe: p.changeeLe,
@@ -143,7 +156,29 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
             'Le site n’appartient plus à l’établissement de cette proposition.',
           ));
         const maintenant = new Date().toISOString();
-        if (vise === 'acceptee') {
+        if (vise === 'acceptee' && rubriqueDe(p) === 'equipements') {
+          const page = e.pages[p.siteId] ?? { horaires: [], source: null, ditLe: null };
+          const actuels = page.equipements ?? [];
+          const depart = p.departEquipements ?? [];
+          const apres = apercuApres(depart, p.changements ?? [], jourDeBrazzaville(p.envoyeeLe));
+          if (!memesLignes(actuels, apres)) {
+            if (!memesLignes(actuels, depart))
+              return void (refus = new ErreurDecision(
+                'Les équipements de la fiche ont changé depuis l’envoi : demande une précision ou refuse.',
+              ));
+            e.pages[p.siteId] = {
+              ...page,
+              equipements: apres,
+              revisionEquipements: crypto.randomUUID(),
+            };
+          }
+          Object.assign(p, {
+            statut: 'acceptee',
+            message: null,
+            accepteeLe: maintenant,
+            revisionAcceptee: e.pages[p.siteId]?.revisionEquipements ?? null,
+          });
+        } else if (vise === 'acceptee') {
           const page = e.pages[p.siteId] ?? { horaires: [], source: null, ditLe: null };
           const actuels = baseDe(page).shifts.join();
           if (actuels !== [...p.propose].sort().join()) {
@@ -186,7 +221,7 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
       return rendu;
     },
 
-    async constaterMiseEnLigne(siteId, adresse) {
+    async constaterMiseEnLigne(siteId, adresse, rubrique: RubriqueVitrine = 'horaires') {
       await reseau();
       // Comme `record_public_revision` : la seule adresse qui fait foi est celle de la production (l'essai est refusé).
       const origine = localStorage.getItem(CLE_ORIGINE);
@@ -197,16 +232,18 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
       const site = lireEtatEcole().sites.find((s) => s.id === siteId);
       if (site && site.publie === false) throw new ErreurDecision('Ce site n’est plus publié.');
       const construiteLe = localStorage.getItem(CLE_CONSTRUITE) ?? new Date().toISOString();
-      const servies = JSON.parse(localStorage.getItem(CLE_SERVIE) ?? '{}') as Record<
-        string,
-        string
-      >;
+      const servies = JSON.parse(
+        localStorage.getItem(rubrique === 'equipements' ? CLE_SERVIE_EQUIPEMENTS : CLE_SERVIE) ??
+          '{}',
+      ) as Record<string, string>;
       const vue = servies[siteId] ?? null;
       const resultats: { propositionId: string; statut: StatutProposition }[] = [];
       ecrireEtatEcole((e) => {
-        const actuelle = (e.pages ?? {})[siteId]?.revision ?? null;
+        const page = (e.pages ?? {})[siteId];
+        const actuelle =
+          (rubrique === 'equipements' ? page?.revisionEquipements : page?.revision) ?? null;
         for (const p of (e.propositions ?? []).filter(
-          (x) => x.siteId === siteId && x.statut === 'acceptee',
+          (x) => x.siteId === siteId && x.statut === 'acceptee' && rubriqueDe(x) === rubrique,
         )) {
           const maintenant = new Date().toISOString();
           if (vue && vue === p.revisionAcceptee) {

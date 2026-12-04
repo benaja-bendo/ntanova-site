@@ -122,7 +122,8 @@ describe('le catalogue du site public', () => {
       'public_campus_cycles',
       'public_campus_programs',
       'campus_fees',
-      'campus_facts',
+      // Lot 3 : les équipements de la dernière révision publiable, jamais une acceptation en attente de constat.
+      'public_campus_facts',
       'public_campus_photos',
       'public_campus_accreditations',
       'public_campus_statements',
@@ -436,7 +437,7 @@ describe('équipements avec provenance', () => {
   it('conserve absence déclarée et état non précisé sans inventer de preuve terrain', async () => {
     fausseBase({
       public_campuses: [CAMPUS],
-      campus_facts: [
+      public_campus_facts: [
         {
           id: 'f1',
           campus_id: 'c1',
@@ -460,6 +461,17 @@ describe('équipements avec provenance', () => {
         note: null,
       },
     ]);
+  });
+
+  it('porte la révision des équipements servie, pour le constat de mise en ligne', async () => {
+    fausseBase({
+      public_campuses: [{ ...CAMPUS, facts_revision: '7e000000-0000-4000-8000-000000000011' }],
+    });
+    expect((await catalogue().ecoles())[0]?.revisionEquipements).toBe(
+      '7e000000-0000-4000-8000-000000000011',
+    );
+    fausseBase({ public_campuses: [CAMPUS] });
+    expect((await catalogue().ecoles())[0]?.revisionEquipements).toBeNull();
   });
 });
 

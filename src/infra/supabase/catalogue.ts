@@ -244,6 +244,8 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           teaching_languages?: string[] | null;
           // Lot 2 SaaS : absente d'une base pas encore à jour.
           shifts_revision?: string | null;
+          // Lot 3 SaaS (`20261206100000`) : la révision des équipements servis.
+          facts_revision?: string | null;
         }>('public_campuses?select=*&order=id'),
         lireTout<{ campus_id: string; cycle: string }>(
           'public_campus_cycles?select=campus_id,cycle&order=campus_id,cycle',
@@ -266,7 +268,8 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           details_declared_on?: string | null;
         }>('public_campus_programs?select=*&order=campus_id,cycle,title'),
         lireTout<LigneFrais>('campus_fees?select=*&order=campus_id,created_at,id'),
-        lireTout<LigneEquipement>('campus_facts?select=*&order=id'),
+        // Lot 3 SaaS : la projection publie la dernière révision publiable, jamais une correction à revérifier.
+        lireTout<LigneEquipement>('public_campus_facts?select=*&order=id'),
         lireTout<{campus_id:string;id:string;taken_at:string|null}>('public_campus_photos?select=campus_id,id,taken_at&order=campus_id'),
         lireTout<LigneAgrementPublic>('public_campus_accreditations?select=*&order=campus_id'),
         lireTout<{ campus_id: string; body: string; stated_on: string }>(
@@ -477,6 +480,7 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
             siteWeb: e.website_url ?? null,
             horaires: parmi('study_shift', e.shifts),
             revisionHoraires: e.shifts_revision ?? null,
+            revisionEquipements: e.facts_revision ?? null,
             langues: parmi('teaching_language', e.teaching_languages),
             medias: {
               ...(mediasDe.get(e.id) ?? { couverture: null, galerie: [] }),

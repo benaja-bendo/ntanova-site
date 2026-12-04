@@ -603,3 +603,17 @@ export async function seDeconnecter(page: Page) {
   await compteEtAcces(page);
   await bouton.click();
 }
+/** Lot 3 : dans « Ma page », ouvrir une rubrique depuis la vue d'ensemble ; son titre prend le focus. */
+export async function ouvrirRubrique(page: Page, rubrique: 'Horaires' | 'Équipements et services') {
+  await page
+    .getByRole('button', {
+      name: `Voir et corriger : ${rubrique === 'Horaires' ? 'les horaires' : 'les équipements et services'}`,
+    })
+    .or(
+      page.getByRole('button', {
+        name: `Reprendre ma correction : ${rubrique === 'Horaires' ? 'les horaires' : 'les équipements et services'}`,
+      }),
+    )
+    .click();
+  await expect(page.getByRole('heading', { level: 2, name: rubrique })).toBeFocused();
+}

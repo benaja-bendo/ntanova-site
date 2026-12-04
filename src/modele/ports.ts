@@ -1541,6 +1541,8 @@ export interface EcolePubliee {
   /** Lot 2 SaaS (ticket 258) : la révision des horaires (`shifts_revision`), portée par la fiche construite ; c'est elle
    *  que l'administration lit à l'URL publique pour dire « en ligne ». */
   revisionHoraires?: string | null;
+  /** Lot 3 SaaS : la révision des équipements servis (`facts_revision`), lue de même au constat. */
+  revisionEquipements?: string | null;
   langues?: Valeur<'teaching_language'>[];
   /** Le logo (de l'école), la couverture et la galerie (du site) : seulement les images publiques, contrôlées. */
   medias?: import('./vitrine').MediasEcole;

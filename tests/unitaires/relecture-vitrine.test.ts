@@ -8,6 +8,7 @@ import {
   delaiDeMiseEnLigne,
   erreurDecision,
   ficheChangee,
+  jourDeBrazzaville,
   mesuresDeMiseEnLigne,
 } from '../../src/modele/relecture-vitrine';
 import {
@@ -36,6 +37,15 @@ describe('la révision servie', () => {
       revisionServie(`<a data-revision-horaires="${R1}"></a><b data-revision-horaires="${R2}">`),
     ).toBeNull();
     expect(revisionServie('<a data-revision-horaires="x"></a>')).toBeNull();
+  });
+});
+
+describe('la révision des équipements servie (lot 3)', () => {
+  it('se lit sur son propre marqueur, jamais sur celui des horaires', () => {
+    const html = `<article data-revision-horaires="${R1}" data-revision-equipements="${R2}">`;
+    expect(revisionServie(html, 'equipements')).toBe(R2);
+    expect(revisionServie(html, 'horaires')).toBe(R1);
+    expect(revisionServie(`<article data-revision-horaires="${R1}">`, 'equipements')).toBeNull();
   });
 });
 
@@ -94,6 +104,41 @@ describe('la relecture', () => {
       true,
     );
   });
+  it('équipements : la fiche a changé si le catalogue n’est ni le départ, ni l’aperçu accepté (daté du jour d’envoi à Brazzaville)', () => {
+    const cantine = {
+      cle: 'cantine' as const,
+      nom: null,
+      etat: 'absent' as const,
+      source: 'ecole' as const,
+      ditLe: '2026-11-20',
+      precision: null,
+    };
+    const p = {
+      rubrique: 'equipements' as const,
+      depart: [],
+      propose: [],
+      catalogue: [],
+      departEquipements: [cantine],
+      changements: [
+        { cle: 'cantine' as const, nom: null, etat: 'present' as const, precision: null },
+      ],
+      // 23 h 30 UTC : déjà le lendemain à Brazzaville.
+      envoyeeLe: '2026-12-03T23:30:00Z',
+    };
+    expect(jourDeBrazzaville(p.envoyeeLe)).toBe('2026-12-04');
+    expect(ficheChangee({ ...p, catalogueEquipements: [cantine] })).toBe(false);
+    expect(
+      ficheChangee({
+        ...p,
+        catalogueEquipements: [{ ...cantine, etat: 'present', ditLe: '2026-12-04' }],
+      }),
+    ).toBe(false);
+    expect(ficheChangee({ ...p, catalogueEquipements: [] })).toBe(true);
+    expect(ficheChangee({ ...p, catalogueEquipements: [{ ...cantine, source: 'terrain' }] })).toBe(
+      true,
+    );
+  });
+
   it('l’adresse publique se forme sur l’origine de l’administration', () => {
     expect(adressePublique('https://ntanova.com/', '/ecoles/a-1/')).toBe(
       'https://ntanova.com/ecoles/a-1/',
@@ -193,6 +238,30 @@ describe('l’adaptateur de la relecture', () => {
         },
       ],
     ]);
+  });
+
+  it('le constat des équipements lit leur marqueur et le dit à la base (rubrique « equipements »)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response(`<article data-revision-horaires="${R1}" data-revision-equipements="${R2}">`, {
+          status: 200,
+        }),
+    );
+    const appels: [string, Record<string, unknown>][] = [];
+    const port = creerRelectureVitrine(
+      client((nom, args) => {
+        appels.push([nom, args]);
+        return { data: [], error: null };
+      }),
+    );
+    const r = await port.constaterMiseEnLigne(
+      's',
+      'https://ntanova.com/ecoles/a-1/',
+      'equipements',
+    );
+    expect(r.revisionVue).toBe(R2);
+    expect(appels[0]?.[1]).toMatchObject({ p_rubric: 'equipements', p_revision_seen: R2 });
   });
 
   it('une fiche qui ne se lit pas est une erreur réseau, sans appel à la base', async () => {

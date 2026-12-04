@@ -200,14 +200,16 @@ const joursRestants = (n: number) =>
   n <= 0 ? 'Dernier jour.' : n === 1 ? 'Plus qu’un jour.' : `Plus que ${n} jours.`;
 // Lot D des retours du 03/12 : le moment où cette fiche a été construite, lu au constat pour séparer l'attente de la
 // construction et le délai jusqu'au constat (mesure interne, jamais affichée).
-const construiteLe = e.revisionHoraires ? new Date().toISOString() : undefined;
+const construiteLe =
+  e.revisionHoraires || e.revisionEquipements ? new Date().toISOString() : undefined;
 ---
 
 {/* Lot 2 SaaS (ticket 258) : la révision des horaires servie ; l'administration la lit à cette adresse pour dire
-    « en ligne » (`record_public_revision`), avec le moment de la construction. */}
+    « en ligne » (`record_public_revision`), avec le moment de la construction. Lot 3 : celle des équipements. */}
 <article
   class="cadre page fiche"
   data-revision-horaires={e.revisionHoraires ?? undefined}
+  data-revision-equipements={e.revisionEquipements ?? undefined}
   data-construite-le={construiteLe}
 >
   <nav class="ariane" aria-label="Fil d’Ariane">

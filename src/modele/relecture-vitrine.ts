@@ -4,7 +4,18 @@
  * (`supabase/schema.md`, « Les propositions de page ») : l'acceptation n'écrit que la rubrique et relit la fiche ; « en
  * ligne » suppose d'avoir lu, à l'URL publique de la fiche, la révision exacte acceptée.
  */
-import type { StatutProposition, Horaire, MessageProposition } from './vitrine-ecole';
+import {
+  apercuApres,
+  memesLignes,
+  type ChangementEquipement,
+  type LigneEquipement,
+} from './equipements-proposes';
+import type {
+  StatutProposition,
+  Horaire,
+  MessageProposition,
+  RubriqueVitrine,
+} from './vitrine-ecole';
 
 /** Les files de l'écran « Corrections ». */
 export type FileRelecture = 'a_traiter' | 'attente_ecole' | 'a_publier' | 'closes';
@@ -20,6 +31,8 @@ export const FILES_RELECTURE: { file: FileRelecture; libelle: string }[] = [
 export interface PropositionARelire {
   id: string;
   statut: StatutProposition;
+  /** Lot 3 : la rubrique corrigée. Les champs d'horaires sont vides pour les équipements, et inversement. */
+  rubrique: RubriqueVitrine;
   etablissementId: string;
   etablissement: string;
   siteId: string;
@@ -34,6 +47,11 @@ export interface PropositionARelire {
   propose: Horaire[];
   /** Les horaires du catalogue à cet instant (ils ont pu changer depuis l'envoi). */
   catalogue: Horaire[];
+  /** Lot 3 : les équipements vus par l'école, ses changements et les équipements du catalogue à cet instant. */
+  departEquipements: LigneEquipement[];
+  changements: ChangementEquipement[];
+  catalogueEquipements: LigneEquipement[];
+  /** La révision de la rubrique au catalogue (horaires, ou équipements). */
   revisionCatalogue: string | null;
   revisionAcceptee: string | null;
   envoyeeLe: string;
@@ -82,7 +100,11 @@ export interface PortRelectureVitrine {
    * Lit la fiche servie à `adresse` (l'URL publique, sans cache) et fait constater par la base la révision qu'elle porte.
    * Lève `ErreurReseau` si la page ne se lit pas, `ErreurDecision` si la base refuse l'adresse.
    */
-  constaterMiseEnLigne(siteId: string, adresse: string): Promise<ConstatMiseEnLigne>;
+  constaterMiseEnLigne(
+    siteId: string,
+    adresse: string,
+    rubrique?: RubriqueVitrine,
+  ): Promise<ConstatMiseEnLigne>;
 }
 
 /** La phrase d'une décision, contrôlée avant l'appel ; vide : elle peut partir. */
@@ -94,10 +116,26 @@ export function erreurDecision(decision: DecisionRelecture, message: string): st
   return null;
 }
 
+/** Le jour de Brazzaville (UTC+1, sans heure d'été) d'un moment : celui que l'acceptation donne à la déclaration. */
+export const jourDeBrazzaville = (moment: string): string =>
+  new Date(Date.parse(moment) + 3_600_000).toISOString().slice(0, 10);
+
 /** La fiche a-t-elle changé depuis l'envoi ? (Alors l'acceptation sera refusée par la base.) */
 export function ficheChangee(
-  p: Pick<PropositionARelire, 'depart' | 'catalogue' | 'propose'>,
+  p: Pick<PropositionARelire, 'depart' | 'catalogue' | 'propose'> &
+    Partial<
+      Pick<
+        PropositionARelire,
+        'rubrique' | 'departEquipements' | 'changements' | 'catalogueEquipements' | 'envoyeeLe'
+      >
+    >,
 ): boolean {
+  if (p.rubrique === 'equipements') {
+    const catalogue = p.catalogueEquipements ?? [];
+    const depart = p.departEquipements ?? [];
+    const apres = apercuApres(depart, p.changements ?? [], jourDeBrazzaville(p.envoyeeLe ?? ''));
+    return !memesLignes(catalogue, depart) && !memesLignes(catalogue, apres);
+  }
   const meme = (a: readonly string[], b: readonly string[]) =>
     a.length === b.length && a.every((x) => b.includes(x));
   return !meme(p.catalogue, p.depart) && !meme(p.catalogue, p.propose);

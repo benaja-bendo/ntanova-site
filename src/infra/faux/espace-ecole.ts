@@ -50,6 +50,15 @@ import {
 } from '../../modele/ports';
 import { estScenarioBicala, etatBicala, poserScenarioBicala } from './scenario-bicala';
 import {
+  changementInutile,
+  changementsNormalises,
+  ligneDe,
+  type ChangementEquipement,
+  type LigneEquipement,
+  type PageEquipements,
+  type PropositionEquipements,
+} from '../../modele/equipements-proposes';
+import {
   ErreurProposition,
   horairesDansLOrdre,
   type Horaire,
@@ -118,10 +127,15 @@ export interface PageFausse {
   ditLe: string | null;
   /** Lot 2, deuxième PR : la révision des horaires, tirée à chaque changement (`shifts_revision`). */
   revision?: string | null;
+  /** Lot 3 : les équipements et services du site (`campus_facts`), dans l'ordre de la base, et leur révision. */
+  equipements?: LigneEquipement[];
+  revisionEquipements?: string | null;
 }
 
 export interface PropositionFausse {
   id: string;
+  /** Lot 3 : la rubrique ; absente, les horaires (un état gardé d'avant ce lot). */
+  rubrique?: 'horaires' | 'equipements';
   siteId: string;
   etablissementId: string;
   auteur: string;
@@ -141,7 +155,13 @@ export interface PropositionFausse {
   adresseEnLigne?: string | null;
   /** Lot D : le moment de construction de la page servie, lu au constat. */
   construiteLe?: string | null;
+  /** Lot 3 : pour les équipements, ce que la personne a vu et ses changements (`depart` et `propose` restent vides). */
+  departEquipements?: LigneEquipement[];
+  changements?: ChangementEquipement[];
 }
+
+/** La rubrique d'une proposition gardée (une proposition d'avant le lot 3 : les horaires). */
+export const rubriqueDe = (p: Pick<PropositionFausse, 'rubrique'>) => p.rubrique ?? 'horaires';
 
 export interface EtatEcoleFaux {
   sites: SiteFaux[];
@@ -318,15 +338,70 @@ export function etatInitial(): EtatEcoleFaux {
 
 export function pagesInitiales(): Record<string, PageFausse> {
   return {
-    [PALMIERS_CENTRE]: { horaires: ['matin'], source: 'ecole', ditLe: jour(-12).slice(0, 10) },
+    [PALMIERS_CENTRE]: {
+      horaires: ['matin'],
+      source: 'ecole',
+      ditLe: jour(-12).slice(0, 10),
+      // Lot 3 : ce que NTanova sait déjà (une ligne vue sur place, deux déclarations de l'école).
+      equipements: [
+        {
+          cle: 'cantine',
+          nom: null,
+          etat: 'absent',
+          source: 'ecole',
+          ditLe: jour(-12).slice(0, 10),
+          precision: 'Les élèves apportent leur repas',
+        },
+        {
+          cle: 'cloture',
+          nom: null,
+          etat: 'present',
+          source: 'terrain',
+          ditLe: jour(-20).slice(0, 10),
+          precision: null,
+        },
+        {
+          cle: 'electricite',
+          nom: null,
+          etat: 'present',
+          source: 'ecole',
+          ditLe: jour(-12).slice(0, 10),
+          precision: null,
+        },
+      ],
+      revisionEquipements: '7e000000-0000-4000-8000-000000000011',
+    },
     [MANGUIERS_CENTRE]: {
       horaires: ['journee'],
       source: 'administration',
       ditLe: jour(-30).slice(0, 10),
+      equipements: [
+        {
+          cle: 'eau',
+          nom: null,
+          etat: 'present',
+          source: 'terrain',
+          ditLe: jour(-30).slice(0, 10),
+          precision: null,
+        },
+      ],
+      revisionEquipements: '7e000000-0000-4000-8000-000000000021',
     },
     [MANGUIERS_MPITA]: { horaires: [], source: null, ditLe: null },
   };
 }
+
+/** La version de départ des équipements, comme la base la rend (`prive.base_de_rubrique`, rubrique `equipements`). */
+export const baseEquipementsDe = (p: PageFausse | undefined) => ({
+  facts: (p?.equipements ?? []).map((l) => ({
+    key: l.cle,
+    label: l.nom,
+    value: l.etat,
+    source: l.source,
+    observed_on: l.ditLe,
+    note: l.precision,
+  })),
+});
 
 /** La version de départ, comme la base la rend (`prive.base_de_rubrique`). */
 export const baseDe = (p: PageFausse | undefined) => ({
@@ -776,7 +851,12 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       const site = e.sites.find((s) => s.id === siteId);
       if (!site || !mandatActif(e, moi.id, siteId)) throw new ErreurProposition('sans_mandat');
       return (e.propositions ?? [])
-        .filter((p) => p.siteId === siteId && p.etablissementId === site.etablissementId)
+        .filter(
+          (p) =>
+            p.siteId === siteId &&
+            p.etablissementId === site.etablissementId &&
+            rubriqueDe(p) === 'horaires',
+        )
         .sort((a, b) => b.envoyeeLe.localeCompare(a.envoyeeLe))
         .map((p) => ({
           id: p.id,
@@ -827,6 +907,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
           e.propositions.some(
             (p) =>
               p.siteId === envoi.siteId &&
+              rubriqueDe(p) === 'horaires' &&
               (p.statut === 'envoyee' || p.statut === 'precision_demandee'),
           )
         )
@@ -834,12 +915,131 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         const maintenant = new Date().toISOString();
         e.propositions.push({
           id: envoi.id,
+          rubrique: 'horaires',
           siteId: envoi.siteId,
           etablissementId: site.etablissementId,
           auteur: moi.id,
           base,
           depart: horairesDansLOrdre(page?.horaires),
           propose: horaires,
+          statut: 'envoyee',
+          envoyeeLe: maintenant,
+          changeeLe: maintenant,
+          message: null,
+          version: 1,
+        });
+        resultat = { id: envoi.id, statut: 'envoyee', rejouee: false };
+      });
+      if (refus) throw refus;
+      if (localStorage.getItem('ntanova-faux-ecole-perte') === '1') {
+        localStorage.removeItem('ntanova-faux-ecole-perte');
+        throw new ErreurReseau('réponse perdue');
+      }
+      if (!resultat) throw new Error('Réponse vide');
+      return resultat;
+    },
+
+    // Lot 3 : les équipements et services, d'après `20261206100000_equipements_proposes_par_l_ecole.sql`.
+
+    async pageEquipements(siteId): Promise<PageEquipements> {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site || !mandatActif(e, moi.id, siteId)) throw new ErreurProposition('sans_mandat');
+      const page = (e.pages ?? pagesInitiales())[siteId];
+      return {
+        siteId,
+        etablissement: site.etablissement,
+        site: site.site,
+        numeroPublic: site.numeroPublic ?? null,
+        publie: site.publie ?? true,
+        lignes: [...(page?.equipements ?? [])],
+        base: baseEquipementsDe(page),
+        entreesOuvertes: e.entreesOuvertes ?? true,
+      };
+    },
+
+    async propositionsEquipements(siteId): Promise<PropositionEquipements[]> {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site || !mandatActif(e, moi.id, siteId)) throw new ErreurProposition('sans_mandat');
+      return (e.propositions ?? [])
+        .filter(
+          (p) =>
+            p.siteId === siteId &&
+            p.etablissementId === site.etablissementId &&
+            rubriqueDe(p) === 'equipements',
+        )
+        .sort((a, b) => b.envoyeeLe.localeCompare(a.envoyeeLe))
+        .map((p) => ({
+          id: p.id,
+          statut: p.statut,
+          depart: p.departEquipements ?? [],
+          changements: p.changements ?? [],
+          envoyeeLe: p.envoyeeLe,
+          changeeLe: p.changeeLe,
+          message: p.statut === 'precision_demandee' || p.statut === 'refusee' ? p.message : null,
+          mienne: p.auteur === moi.id,
+          version: p.version,
+          accepteeLe: p.accepteeLe ?? null,
+          enLigneLe: p.enLigneLe ?? null,
+          dialogue: p.dialogue ?? [],
+        }));
+    },
+
+    async proposerEquipements(envoi) {
+      const moi = await authentifie();
+      const changements = changementsNormalises(envoi.changements);
+      if (changements.length === 0) throw new ErreurProposition('saisie');
+      let resultat: { id: string; statut: StatutProposition; rejouee: boolean } | null = null;
+      let refus: ErreurProposition | null = null;
+      ecrireEtatEcole((e) => {
+        e.propositions ??= [];
+        e.pages ??= pagesInitiales();
+        const deja = e.propositions.find((p) => p.id === envoi.id);
+        if (deja) {
+          const meme =
+            deja.auteur === moi.id &&
+            deja.siteId === envoi.siteId &&
+            rubriqueDe(deja) === 'equipements' &&
+            JSON.stringify(deja.changements) === JSON.stringify(changements);
+          if (meme) resultat = { id: deja.id, statut: deja.statut, rejouee: true };
+          else refus = new ErreurProposition('a_relire');
+          return;
+        }
+        if (e.entreesOuvertes === false) return void (refus = new ErreurProposition('suspendu'));
+        const site = e.sites.find((s) => s.id === envoi.siteId);
+        if (!site?.actif || !mandatActif(e, moi.id, envoi.siteId))
+          return void (refus = new ErreurProposition('sans_mandat'));
+        const page = e.pages[envoi.siteId];
+        const base = JSON.stringify(baseEquipementsDe(page));
+        if (JSON.stringify(envoi.base) !== base)
+          return void (refus = new ErreurProposition('a_relire'));
+        const lignes = page?.equipements ?? [];
+        if (changements.some((c) => changementInutile(ligneDe(lignes, c), c)))
+          return void (refus = new ErreurProposition('saisie'));
+        if (
+          e.propositions.some(
+            (p) =>
+              p.siteId === envoi.siteId &&
+              rubriqueDe(p) === 'equipements' &&
+              (p.statut === 'envoyee' || p.statut === 'precision_demandee'),
+          )
+        )
+          return void (refus = new ErreurProposition('deja_en_attente'));
+        const maintenant = new Date().toISOString();
+        e.propositions.push({
+          id: envoi.id,
+          rubrique: 'equipements',
+          siteId: envoi.siteId,
+          etablissementId: site.etablissementId,
+          auteur: moi.id,
+          base,
+          depart: [],
+          propose: [],
+          departEquipements: [...lignes],
+          changements,
           statut: 'envoyee',
           envoyeeLe: maintenant,
           changeeLe: maintenant,

@@ -567,3 +567,176 @@ describe('la page de l’école (lot 2)', () => {
     }
   });
 });
+
+describe('les équipements de l’école (lot 3)', () => {
+  const BASE = {
+    facts: [
+      {
+        key: 'cloture',
+        label: null,
+        value: 'present',
+        source: 'terrain',
+        observed_on: '2026-11-10',
+        note: null,
+      },
+      {
+        key: 'cantine',
+        label: null,
+        value: 'absent',
+        source: 'ecole',
+        observed_on: '2026-11-20',
+        note: ' Repas apportés ',
+      },
+      {
+        key: 'piscine',
+        label: null,
+        value: 'present',
+        source: 'ecole',
+        observed_on: '2026-11-20',
+        note: null,
+      },
+    ],
+  };
+
+  it('lit la rubrique dans l’ordre de la base, ignore une ligne illisible et rend la version de départ intacte', async () => {
+    const appels: [string, Record<string, unknown> | undefined][] = [];
+    const f = fabriqueFausse((nom, args) => {
+      appels.push([nom, args]);
+      return {
+        data: [
+          {
+            campus_id: 's',
+            institution_name: 'É',
+            campus_name: 'Centre',
+            public_number: '000123',
+            published: true,
+            base: BASE,
+            entries_open: true,
+          },
+        ],
+        error: null,
+      };
+    });
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    const page = await port.pageEquipements('s');
+    expect(appels.at(-1)).toEqual(['my_campus_page', { p_campus: 's', p_rubric: 'equipements' }]);
+    expect(page.base).toBe(BASE);
+    expect(page.lignes).toEqual([
+      {
+        cle: 'cantine',
+        nom: null,
+        etat: 'absent',
+        source: 'ecole',
+        ditLe: '2026-11-20',
+        precision: 'Repas apportés',
+      },
+      {
+        cle: 'cloture',
+        nom: null,
+        etat: 'present',
+        source: 'terrain',
+        ditLe: '2026-11-10',
+        precision: null,
+      },
+    ]);
+  });
+
+  it('envoie l’identifiant, la version de départ intacte et les seuls changements, nettoyés', async () => {
+    const appels: [string, Record<string, unknown> | undefined][] = [];
+    const f = fabriqueFausse((nom, args) => {
+      appels.push([nom, args]);
+      return { data: [{ proposal_id: 'p-1', status: 'envoyee', replayed: false }], error: null };
+    });
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    expect(
+      await port.proposerEquipements({
+        id: 'p-1',
+        siteId: 's',
+        base: BASE,
+        changements: [
+          { cle: 'cantine', nom: 'ignoré', etat: 'present', precision: '  Repas chauds ' },
+          { cle: 'autre', nom: ' Infirmerie ', etat: 'present', precision: '' },
+          { cle: 'cloture', nom: null, etat: 'non_precise', precision: 'ignorée' },
+        ],
+      }),
+    ).toEqual({ id: 'p-1', statut: 'envoyee', rejouee: false });
+    expect(appels).toEqual([
+      [
+        'submit_page_proposal',
+        {
+          p_id: 'p-1',
+          p_campus: 's',
+          p_rubric: 'equipements',
+          p_base: BASE,
+          p_proposed: {
+            changes: [
+              { key: 'autre', label: 'Infirmerie', value: 'present', note: null },
+              { key: 'cantine', label: null, value: 'present', note: 'Repas chauds' },
+              { key: 'cloture', label: null, value: 'non_precise', note: null },
+            ],
+          },
+        },
+      ],
+    ]);
+  });
+
+  it('sépare les rubriques : les horaires d’un côté, les équipements de l’autre', async () => {
+    const ligne = (id: string, rubric: string, proposed: unknown) => ({
+      proposal_id: id,
+      rubric,
+      status: 'envoyee',
+      base: rubric === 'horaires' ? { shifts: ['matin'] } : BASE,
+      proposed,
+      submitted_at: '2026-12-02T08:00:00Z',
+      status_changed_at: '2026-12-02T08:00:00Z',
+      status_reason: null,
+      mine: true,
+      row_version: 1,
+      accepted_at: null,
+      online_at: null,
+      messages: [],
+    });
+    const f = fabriqueFausse(() => ({
+      data: [
+        ligne('e', 'equipements', {
+          changes: [{ key: 'cantine', label: null, value: 'present', note: null }],
+        }),
+        ligne('h', 'horaires', { shifts: ['soir'] }),
+      ],
+      error: null,
+    }));
+    const port = creerEspaceEcole(f.fabrique);
+    await port.session.connecterAvecGoogle('g', 'n');
+    expect((await port.propositions('s')).map((p) => p.id)).toEqual(['h']);
+    const [e] = await port.propositionsEquipements('s');
+    expect(e?.id).toBe('e');
+    expect(e?.depart.map((l) => l.cle)).toEqual(['cantine', 'cloture']);
+    expect(e?.changements).toEqual([
+      { cle: 'cantine', nom: null, etat: 'present', precision: null },
+    ]);
+  });
+
+  it('un refus de la base garde son sens pour les équipements aussi', async () => {
+    for (const [code, refus] of [
+      ['23505', 'deja_en_attente'],
+      ['PT409', 'a_relire'],
+      ['42501', 'sans_mandat'],
+      ['22023', 'saisie'],
+    ] as const) {
+      const f = fabriqueFausse(() => ({ data: null, error: { code, message: 'refus' } }));
+      const port = creerEspaceEcole(f.fabrique);
+      await port.session.connecterAvecGoogle('g', 'n');
+      const erreur = await port
+        .proposerEquipements({
+          id: 'p',
+          siteId: 's',
+          base: BASE,
+          changements: [{ cle: 'eau', nom: null, etat: 'present', precision: null }],
+        })
+        .catch((x: unknown) => x);
+      expect((erreur as ErreurProposition).refus).toBe(refus);
+    }
+  });
+});

@@ -62,14 +62,22 @@ import {
   libelleSite,
   nommerAvec,
 } from './CadreEcole';
-import { EtatDeLecture, MaPage, SuiviDuSite, usePageDuSite, type Brouillons } from './MaPage';
-import type { SiteProposable } from '../../modele/vitrine-ecole';
 import {
-  gestePrincipal,
+  EtatDeLecture,
+  MaPage,
+  SuiviDuSite,
+  gesteDuSite,
+  phraseDeLaSaisie,
+  phraseDuSuivi,
+  mettreDansLHistoire,
+  usePageDuSite,
+  type Brouillons,
+} from './MaPage';
+import type { RubriqueVitrine, SiteProposable } from '../../modele/vitrine-ecole';
+import {
   lienFichePublique,
   propositionSuivie,
   publicationDesHoraires,
-  suiviDeLaCorrection,
 } from '../../modele/vitrine-ecole';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import { Bandeau } from '@/ui/v2/formulaire';
@@ -605,16 +613,18 @@ export default function App({
   const details = detailsDesEcoles(sitesOuverts, mandats ?? []);
   const nommer = nommerAvec(details);
 
-  /** Une destination par un geste : l'adresse la garde (retour du navigateur), l'onglet aussi (F5), son titre a le focus. */
-  const aller = (prochaine: RubriqueEcole) => {
+  /**
+   * Une destination par un geste : l'adresse la garde (retour du navigateur), l'onglet aussi (F5), son titre a le focus.
+   * Lot 3 : « Ma page » s'ouvre sur sa vue d'ensemble, ou sur la rubrique `rubriquePage` (« Reprendre ma correction »).
+   */
+  const aller = (prochaine: RubriqueEcole, rubriquePage: RubriqueVitrine | null = null) => {
     // La même destination ne remonte rien : son titre reprend le focus que le menu fermé vient de perdre.
     if (prochaine === rubrique)
       requestAnimationFrame(() => document.querySelector<HTMLElement>('main h1')?.focus());
     setRubrique(prochaine);
     setFocusTitre(true);
     sauvegarderNavigation(compte, site?.siteId ?? siteChoisi, prochaine);
-    if (location.hash !== `#${prochaine}`)
-      history.pushState(history.state, '', `${location.pathname}${location.search}#${prochaine}`);
+    mettreDansLHistoire(`${location.pathname}${location.search}#${prochaine}`, rubriquePage);
     scrollTo({ top: 0 });
   };
   const choisirSite = (id: string) => {
@@ -814,7 +824,7 @@ function SiteOuvert({
   sites: readonly SiteProposable[];
   choisirSite: (id: string) => void;
   rubrique: RubriqueEcole;
-  aller: (r: RubriqueEcole) => void;
+  aller: (r: RubriqueEcole, rubriquePage?: RubriqueVitrine | null) => void;
   focusTitre: boolean;
   bloque: boolean;
   relireAcces: () => Promise<void>;
@@ -828,8 +838,8 @@ function SiteOuvert({
   invitationsEnAttente: number;
 }) {
   const etat = usePageDuSite({ port, siteId: site.siteId, relireAcces, brouillons });
-  const propositions = etat.lecture.etat === 'pret' ? etat.lecture.propositions : [];
-  const geste = gestePrincipal(propositions);
+  // Lot 3 : le geste et sa phrase valent pour toutes les rubriques de la page (horaires, équipements).
+  const geste = gesteDuSite(etat.lecture);
   const saisies = new Set([...brouillons.keys()].filter((id) => id !== site.siteId));
 
   let contenu: ReactNode;
@@ -941,16 +951,17 @@ function SiteOuvert({
               <p>
                 {geste === 'gerer'
                   ? etat.saisieEnCours
-                    ? 'Vous avez commencé une correction des horaires : elle n’est pas encore envoyée.'
+                    ? phraseDeLaSaisie(etat.saisies)
                     : 'Vérifiez ce que les familles lisent sur votre école et proposez une correction si besoin.'
-                  : suivie
-                    ? suiviDeLaCorrection(suivie, lecture.page).phrase
-                    : ''}
+                  : phraseDuSuivi(lecture)}
               </p>
               <button
                 type="button"
                 className={cn(v2.bouton, 'w-full lg:w-fit')}
-                onClick={() => aller(geste === 'gerer' ? 'page' : 'suivi')}
+                onClick={() =>
+                  // « Reprendre ma correction » rouvre la rubrique commencée ; « Gérer ma page », la vue d'ensemble.
+                  geste === 'gerer' ? aller('page', etat.saisies[0] ?? null) : aller('suivi')
+                }
               >
                 {geste === 'repondre'
                   ? 'Répondre à NTanova'
