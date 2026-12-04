@@ -2,7 +2,8 @@
  * Lot 2 SaaS, deuxième PR (ticket 258) : « Corrections », la relecture par NTanova des corrections de page proposées par
  * les écoles (planche « Relecture »). Quatre files : à relire, chez l'école, à mettre en ligne, traitées.
  *
- * - Préciser et refuser disent une phrase que l'école lira ; accepter n'écrit que les horaires (la base relit la fiche).
+ * - Préciser et refuser disent une phrase que l'école lira ; accepter n'écrit que la rubrique proposée (horaires, ou les
+ *   équipements nommés, lot 3) ; la base relit la fiche.
  * - « Constater la mise en ligne » lit la fiche servie à son URL publique : « en ligne » seulement si la révision exacte
  *   acceptée y est servie. Une construction échouée laisse la correction « à mettre en ligne ».
  * - Chaque geste porte la version lue : une réponse de l'école ou un rattachement arrivés entre-temps demandent de relire.
@@ -15,13 +16,28 @@ import type { PortAdministration } from '../../modele/ports';
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
 import { dateLongue } from '../../modele/pointe-noire';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
-import { libelleStatutProposition, type Horaire } from '../../modele/vitrine-ecole';
+import {
+  libelleRubrique,
+  libelleStatutProposition,
+  type Horaire,
+} from '../../modele/vitrine-ecole';
+import {
+  identite,
+  libelleEtatEcole,
+  ligneDe,
+  memesLignes,
+  nomDeLEquipement,
+  quiLeDit,
+  type ChangementEquipement,
+  type LigneEquipement,
+} from '../../modele/equipements-proposes';
 import {
   FILES_RELECTURE,
   adressePublique,
   delaiDeMiseEnLigne,
   erreurDecision,
   ficheChangee,
+  jourDeBrazzaville,
   mesuresDeMiseEnLigne,
   type DecisionRelecture,
   type FileRelecture,
@@ -35,6 +51,16 @@ import { TitreEcran } from './Cadre';
 
 const liste = (h: readonly Horaire[]) =>
   h.length ? libellesDesHoraires(h).join(' · ') : 'aucun horaire';
+
+// Lot 3 : un équipement tel que la fiche le dit, puis tel que l'école le propose.
+const etatDit = (l: Pick<LigneEquipement, 'etat' | 'precision'> | undefined) =>
+  l
+    ? `${libelleEtatEcole[l.etat].toLocaleLowerCase('fr')}${l.precision ? ` (« ${l.precision} »)` : ''}`
+    : 'rien n’est dit';
+const etatPropose = (c: ChangementEquipement) =>
+  c.etat === 'non_precise'
+    ? 'retiré de la fiche (non précisé)'
+    : `${libelleEtatEcole[c.etat].toLocaleLowerCase('fr')}${c.precision ? ` (« ${c.precision} »)` : ''}`;
 
 const heure = (iso: string) =>
   new Date(iso).toLocaleString('fr-FR', {
@@ -109,7 +135,8 @@ export function Corrections({
           <ul>
             <li>Une précision ou un refus se lit par l’école : écris pour elle.</li>
             <li>
-              Accepter n’écrit que les horaires du site ; les langues et leur provenance restent.
+              Accepter n’écrit que la rubrique proposée : les horaires (les langues et leur
+              provenance restent), ou les seuls équipements nommés, au nom de l’école.
             </li>
             <li>
               Après la mise en ligne, « Constater » lit la fiche à son adresse publique : « En ligne
@@ -117,7 +144,7 @@ export function Corrections({
               après l’acceptation.
             </li>
             <li>
-              Les familles voient les horaires dès que la nouvelle fiche est servie ; le constat ne
+              Les familles voient la correction dès que la nouvelle fiche est servie ; le constat ne
               publie rien, il le confirme à l’école. Il se fait depuis l’administration de
               production : l’essai ne compte pas.
             </li>
@@ -223,6 +250,7 @@ function Carte({
       const r = await admin.constaterMiseEnLigne(
         p.siteId,
         adressePublique(location.origin, p.cheminPublic),
+        p.rubrique,
       );
       const mienne = r.resultats.find((x) => x.propositionId === p.id)?.statut ?? p.statut;
       const construite = r.construiteLe
@@ -256,7 +284,8 @@ function Carte({
     <article
       className={v2.carte}
       data-proposition={p.statut}
-      aria-label={`${p.etablissement} · ${p.site}`}
+      aria-label={`${p.etablissement} · ${p.site} · ${libelleRubrique[p.rubrique]}`}
+      data-rubrique={p.rubrique}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0 font-serif text-lg font-bold">
@@ -271,13 +300,20 @@ function Carte({
           {libelleStatutProposition[p.statut]}
         </span>
       </div>
-      <p className="m-0">
-        Horaires : {liste(p.depart)} → <b>{liste(p.propose)}</b>
-      </p>
-      <p className={v2.mention}>
-        Envoyée le {dateLongue(p.envoyeeLe)}
-        {p.auteur ? ` par ${p.auteur}` : ''}. Dans le catalogue aujourd’hui : {liste(p.catalogue)}.
-      </p>
+      {p.rubrique === 'horaires' ? (
+        <>
+          <p className="m-0">
+            Horaires : {liste(p.depart)} → <b>{liste(p.propose)}</b>
+          </p>
+          <p className={v2.mention}>
+            Envoyée le {dateLongue(p.envoyeeLe)}
+            {p.auteur ? ` par ${p.auteur}` : ''}. Dans le catalogue aujourd’hui :{' '}
+            {liste(p.catalogue)}.
+          </p>
+        </>
+      ) : (
+        <ChangementsEquipements p={p} />
+      )}
       {p.siteParti && (
         <Bandeau ton="attente" icone="alerte">
           Le site a changé d’établissement, a été fusionné ou retiré depuis l’envoi : cette
@@ -286,7 +322,8 @@ function Carte({
       )}
       {aDecider && changee && !p.siteParti && (
         <Bandeau ton="attente" icone="alerte">
-          Les horaires de la fiche ont changé depuis l’envoi : demande une précision ou refuse.
+          {p.rubrique === 'horaires' ? 'Les horaires' : 'Les équipements'} de la fiche ont changé
+          depuis l’envoi : demande une précision ou refuse.
         </Bandeau>
       )}
       {p.statut === 'a_reverifier' && p.motif && (
@@ -408,6 +445,47 @@ function Carte({
         </Bandeau>
       )}
     </article>
+  );
+}
+
+/**
+ * Lot 3 : les équipements que l'école change, chacun tel que la fiche le disait à l'envoi puis tel qu'elle le propose ;
+ * ce que dit le catalogue aujourd'hui quand il a bougé. Accepter n'écrit que ces lignes, comme déclarations de l'école
+ * datées du jour de l'envoi (la base relit la rubrique : si elle a changé, elle refuse).
+ */
+function ChangementsEquipements({ p }: { p: PropositionARelire }) {
+  const jour = jourDeBrazzaville(p.envoyeeLe);
+  return (
+    <div className={v2.pileSerree}>
+      <p className="m-0">
+        Équipements et services · {p.changements.length} changement
+        {p.changements.length > 1 ? 's' : ''} :
+      </p>
+      <ul aria-label="Équipements proposés" className="m-0 flex list-none flex-col gap-1 p-0">
+        {p.changements.map((c) => {
+          const avant = ligneDe(p.departEquipements, c);
+          const maintenant = ligneDe(p.catalogueEquipements, c);
+          const bouge = !memesLignes([avant], [maintenant]);
+          return (
+            <li key={identite(c)} className="border-l-4 border-border pl-3">
+              {nomDeLEquipement(c)} : {etatDit(avant)} → <b>{etatPropose(c)}</b>
+              {avant && <span className={v2.mentionBloc}>À l’envoi : {quiLeDit(avant)}.</span>}
+              {bouge && (
+                <span className={cn(v2.mentionBloc, 'font-bold')}>
+                  Au catalogue aujourd’hui : {etatDit(maintenant)}
+                  {maintenant ? `, ${quiLeDit(maintenant)}` : ''}.
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className={v2.mention}>
+        Envoyée le {dateLongue(p.envoyeeLe)}
+        {p.auteur ? ` par ${p.auteur}` : ''}. Si tu acceptes, ces lignes deviennent des déclarations
+        de l’école datées du {dateLongue(jour)} ; le reste de la rubrique ne bouge pas.
+      </p>
+    </div>
   );
 }
 

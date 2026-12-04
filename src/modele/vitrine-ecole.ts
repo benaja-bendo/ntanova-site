@@ -4,6 +4,11 @@
  * qui décide (`supabase/schema.md`, « Les propositions de page ») : le mandat est relu à chaque appel, la version de départ
  * est comparée à la fiche, un même envoi rejoué ne fait qu'une proposition.
  */
+import type {
+  EnvoiEquipements,
+  PageEquipements,
+  PropositionEquipements,
+} from './equipements-proposes';
 import { listes, type Valeur } from './listes';
 import { dateLongue } from './pointe-noire';
 
@@ -11,6 +16,24 @@ export type Horaire = Valeur<'study_shift'>;
 
 /** `public.statut_proposition` (recopié dans `listes.ts`, comparé à la base par `listes.test.ts`). */
 export type StatutProposition = Valeur<'statut_proposition'>;
+
+/** `public.rubrique_vitrine` : les rubriques que l'école corrige depuis « Ma page » (lot 3 : les équipements). */
+export type RubriqueVitrine = Valeur<'rubrique_vitrine'>;
+
+export const libelleRubrique: Record<RubriqueVitrine, string> = {
+  horaires: 'Horaires',
+  equipements: 'Équipements et services',
+};
+
+/** Les mots d'une rubrique dans les phrases du suivi. */
+const MOTS: Record<RubriqueVitrine, { acceptes: string; des: string; vos: string }> = {
+  horaires: { acceptes: 'Horaires acceptés', des: 'des horaires', vos: 'Vos horaires sont' },
+  equipements: {
+    acceptes: 'Équipements acceptés',
+    des: 'des équipements',
+    vos: 'Vos équipements sont',
+  },
+};
 
 /** Un site où le compte connecté peut proposer une correction, à cet instant (`my_proposable_sites`). */
 export interface SiteProposable {
@@ -136,10 +159,11 @@ export const phraseRefusProposition: Record<RefusProposition, string> = {
   sans_mandat:
     'Votre accès ne permet plus de proposer une correction pour ce site. Vos accès ont été relus.',
   a_relire: 'La page a changé depuis votre lecture. Relisez-la avant d’envoyer.',
+  // Lot 3 : les mêmes phrases valent pour toutes les rubriques (horaires, équipements).
   deja_en_attente:
-    'Une correction des horaires de ce site attend déjà la relecture de NTanova. Suivez-la ci-dessous.',
+    'Une correction de cette rubrique attend déjà la relecture de NTanova. Suivez-la ci-dessous.',
   suspendu: 'NTanova a suspendu les nouvelles corrections pour le moment. Réessayez plus tard.',
-  saisie: 'Cette correction ne peut pas partir : vérifiez les horaires choisis.',
+  saisie: 'Cette correction ne peut pas partir : vérifiez ce que vous avez choisi.',
   introuvable: 'Cette proposition est introuvable. Relisez la page.',
 };
 
@@ -249,7 +273,9 @@ export function suiviDeLaCorrection(
   p: Pick<PropositionHoraires, 'statut' | 'dialogue'> &
     Partial<Pick<PropositionHoraires, 'enLigneLe'>>,
   page?: Pick<PageHoraires, 'publie'>,
+  rubrique: RubriqueVitrine = 'horaires',
 ): SuiviCorrection {
+  const mots = MOTS[rubrique];
   switch (p.statut) {
     case 'envoyee':
     case 'a_reverifier':
@@ -271,7 +297,7 @@ export function suiviDeLaCorrection(
       return {
         qui: 'ntanova',
         titre: 'Acceptée · rien à faire',
-        phrase: 'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne.',
+        phrase: `${mots.acceptes}. NTanova doit encore confirmer leur mise en ligne.`,
       };
     case 'en_ligne':
       // Constatée, puis la fiche a quitté la publication : les horaires ont été servis, la fiche ne l'est plus.
@@ -279,14 +305,14 @@ export function suiviDeLaCorrection(
         return {
           qui: 'personne',
           titre: 'Fiche retirée',
-          phrase: `NTanova a confirmé la mise en ligne des horaires${p.enLigneLe ? ` le ${dateLongue(p.enLigneLe)}` : ''}. La fiche est actuellement retirée.`,
+          phrase: `NTanova a confirmé la mise en ligne ${mots.des}${p.enLigneLe ? ` le ${dateLongue(p.enLigneLe)}` : ''}. La fiche est actuellement retirée.`,
         };
-      return { qui: 'personne', titre: 'Sur votre page', phrase: 'Vos horaires sont sur la page.' };
+      return { qui: 'personne', titre: 'Sur votre page', phrase: `${mots.vos} sur la page.` };
     case 'remplacee':
       return {
         qui: 'personne',
         titre: 'Remplacée',
-        phrase: 'Une version plus récente des horaires a été mise en ligne à sa place.',
+        phrase: `Une version plus récente ${mots.des} a été mise en ligne à sa place.`,
       };
     case 'refusee':
       return {
@@ -452,12 +478,18 @@ export function erreurReponse(texte: string): string | null {
 const REVISION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * La révision des horaires que porte une fiche servie (`data-revision-horaires` de la fiche construite) ; `null` : la page
- * n'en porte pas (construction d'avant ce lot, site sans horaires). Deux marqueurs différents : rien de sûr, `null`.
+ * La révision d'une rubrique que porte une fiche servie (`data-revision-horaires`, lot 3 : `data-revision-equipements`, de
+ * la fiche construite) ; `null` : la page n'en porte pas (construction d'avant ce lot, site sans révision). Deux marqueurs
+ * différents : rien de sûr, `null`.
  */
-export function revisionServie(html: string): string | null {
+export function revisionServie(
+  html: string,
+  rubrique: RubriqueVitrine = 'horaires',
+): string | null {
+  const attribut =
+    rubrique === 'equipements' ? 'data-revision-equipements' : 'data-revision-horaires';
   const vues = new Set(
-    [...html.matchAll(/data-revision-horaires="([^"]*)"/g)].map((m) => m[1]!.toLowerCase()),
+    [...html.matchAll(new RegExp(`${attribut}="([^"]*)"`, 'g'))].map((m) => m[1]!.toLowerCase()),
   );
   if (vues.size !== 1) return null;
   const [r] = vues;
@@ -506,6 +538,12 @@ export interface PortVitrineEcole {
   propositions(siteId: string): Promise<PropositionHoraires[]>;
   /** `POST /ecole/propositions` : lève `ErreurProposition`. */
   proposerHoraires(envoi: EnvoiHoraires): Promise<PropositionEnvoyee>;
+  /** Lot 3 : `GET /ecole/sites/{site}/page/equipements` */
+  pageEquipements(siteId: string): Promise<PageEquipements>;
+  /** Lot 3 : les propositions d'équipements du site, de la plus récente à la plus ancienne. */
+  propositionsEquipements(siteId: string): Promise<PropositionEquipements[]>;
+  /** Lot 3 : `POST /ecole/propositions` (rubrique `equipements`) : lève `ErreurProposition`. */
+  proposerEquipements(envoi: EnvoiEquipements): Promise<PropositionEnvoyee>;
   /** `POST /ecole/propositions/{id}/retirer` : lève `ErreurProposition`. */
   retirerProposition(id: string, version: number): Promise<StatutProposition>;
   /** `POST /ecole/propositions/{id}/reponses` : lève `ErreurProposition`. */

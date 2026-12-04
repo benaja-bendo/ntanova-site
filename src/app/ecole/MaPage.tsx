@@ -1,30 +1,41 @@
 /**
- * Lot 2 SaaS (ticket 258) : « Ma page · Horaires » dans `/mon-ecole/`. La personne mandatée lit ce que voient les familles,
- * propose une correction et la suit (planches « Ma page » et « Suivi », 29/11). Rien ne s'écrit sur la fiche : la
- * proposition part chez NTanova, qui relit avant de publier. Deuxième PR du lot : la question de NTanova se lit et se
- * répond ici ; la réponse s'ajoute au dialogue sans changer la proposition ; « Sur votre page » attend le constat de la
- * révision exacte à l'URL publique.
+ * Lot 2 SaaS (ticket 258) puis lot 3 : « Ma page » dans `/mon-ecole/`. La personne mandatée reconnaît son site, ouvre et
+ * partage sa fiche publique, voit chaque rubrique et son état ; dans une rubrique, elle lit ce que voient les familles,
+ * prépare une correction, la prévisualise et l'envoie (planches « Ma page » et « Suivi », 29/11). Rien ne s'écrit sur la
+ * fiche : la proposition part chez NTanova, qui relit avant de publier, puis constate la mise en ligne. Deux rubriques
+ * pour l'instant : Horaires et Équipements et services.
  *
  * - La base relit le mandat à chaque appel ; l'écran relit aussi les accès après un refus.
  * - L'envoi porte un identifiant tiré ici, gardé tant que le contenu ne change pas : un double appui ou une réponse perdue
  *   rejoue la même proposition, jamais une deuxième.
  * - Une réponse arrivée après une déconnexion ou un changement de compte est jetée.
- * - Rien n'est gardé hors de la mémoire de l'onglet (règle du téléphone partagé).
+ * - Rien n'est gardé hors de la mémoire de l'onglet (règle du téléphone partagé) ; la rubrique ouverte vit dans l'entrée
+ *   d'historique (retour du navigateur, F5), jamais dans un stockage.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { PortEspaceEcole } from '../../modele/espace-ecole';
+import {
+  nomDeLEquipement,
+  type ChangementEquipement,
+  type LigneEquipement,
+  type PageEquipements,
+  type PropositionEquipements,
+} from '../../modele/equipements-proposes';
 import { ErreurReseau } from '../../modele/ports';
 import { libelleHoraire } from '../../modele/libelles';
 import { listes } from '../../modele/listes';
 import { dateLongue } from '../../modele/pointe-noire';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import {
+  EN_COURS,
   ErreurProposition,
   basculerHoraire,
   choixApresRelecture,
   erreurHoraires,
   erreurReponse,
   etapesDuSuivi,
+  gestePrincipal,
+  libelleRubrique,
   libelleStatutProposition,
   lienFichePublique,
   lienPagePublique,
@@ -38,11 +49,19 @@ import {
   publicationDesHoraires,
   suiviDeLaCorrection,
   type EnvoiHoraires,
+  type GestePrincipal,
   type ReponseEcole,
   type Horaire,
   type PageHoraires,
   type PropositionHoraires,
+  type RubriqueVitrine,
 } from '../../modele/vitrine-ecole';
+import {
+  ResumeEquipements,
+  RubriqueEquipements,
+  publicationDesEquipements,
+  type SaisieEquipements,
+} from './RubriqueEquipements';
 import { Bandeau } from '@/ui/v2/formulaire';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
@@ -53,7 +72,13 @@ const liste = (h: readonly Horaire[]) =>
 
 export type Lecture =
   | { etat: 'lecture' }
-  | { etat: 'pret'; page: PageHoraires; propositions: PropositionHoraires[] }
+  | {
+      etat: 'pret';
+      page: PageHoraires;
+      propositions: PropositionHoraires[];
+      equipements: PageEquipements;
+      propositionsEquipements: PropositionEquipements[];
+    }
   | { etat: 'refus'; phrase: string }
   | { etat: 'erreur'; reseau: boolean };
 
@@ -64,8 +89,17 @@ type Envoi =
   | { etat: 'parti'; id: string; rejouee: boolean }
   | { etat: 'erreur'; phrase: string; reessayer: boolean };
 
-/** Les saisies non envoyées, par site, dans la mémoire de l'onglet : changer de site puis revenir retrouve le bon formulaire. */
-export type Brouillons = Map<string, { choix: Horaire[]; poseesSur: Horaire[] }>;
+/**
+ * Les saisies non envoyées, par site et par rubrique, dans la mémoire de l'onglet : changer de site puis revenir retrouve
+ * le bon formulaire. `poseesSur` : la fiche sur laquelle la saisie a été posée (les équipements : sa version de départ).
+ */
+export type Brouillons = Map<
+  string,
+  {
+    horaires?: { choix: Horaire[]; poseesSur: Horaire[] };
+    equipements?: { changements: ChangementEquipement[]; poseesSur: string };
+  }
+>;
 
 export interface EtatPageDuSite {
   lecture: Lecture;
@@ -73,7 +107,10 @@ export interface EtatPageDuSite {
   choix: Horaire[];
   basculer: (h: Horaire) => void;
   ficheChangee: boolean;
-  /** Des cases cochées qui ne sont pas la fiche : une correction commencée, pas encore envoyée. */
+  /** Les changements d'équipements préparés, pas encore envoyés. */
+  equipements: SaisieEquipements;
+  /** Les rubriques où une correction est commencée, pas encore envoyée (dans l'ordre des rubriques). */
+  saisies: RubriqueVitrine[];
   saisieEnCours: boolean;
 }
 
@@ -94,20 +131,57 @@ export function usePageDuSite({
 }): EtatPageDuSite {
   const brouillon = brouillons.get(siteId);
   const [lecture, setLecture] = useState<Lecture>({ etat: 'lecture' });
-  const [choix, setChoix] = useState<Horaire[]>(brouillon?.choix ?? []);
+  const [choix, setChoix] = useState<Horaire[]>(brouillon?.horaires?.choix ?? []);
   // Les horaires de la fiche sur lesquels les cases ont été posées : des cases différentes sont une saisie en cours.
-  const poseesSur = useRef<Horaire[]>(brouillon?.poseesSur ?? []);
+  const poseesSur = useRef<Horaire[]>(brouillon?.horaires?.poseesSur ?? []);
   const choixCourant = useRef<Horaire[]>(choix);
   const [ficheChangee, setFicheChangee] = useState(false);
+  // Les équipements : des changements (pas un état complet), posés sur une version de départ de la rubrique.
+  const [changements, setChangements] = useState<ChangementEquipement[]>(
+    brouillon?.equipements?.changements ?? [],
+  );
+  const changementsCourants = useRef<ChangementEquipement[]>(changements);
+  const equipementsPosesSur = useRef<string | null>(brouillon?.equipements?.poseesSur ?? null);
+  // Le même départ, en état : l'écran compare la page relue à ce départ (revue de la PR 274).
+  const [depart, setDepart] = useState<string | null>(brouillon?.equipements?.poseesSur ?? null);
+  const poserDepart = (v: string | null) => {
+    equipementsPosesSur.current = v;
+    setDepart(v);
+  };
+  const baseEquipements = useRef<string | null>(null);
+  const [equipementsChanges, setEquipementsChanges] = useState(false);
   const lectureEnCours = useRef(0);
-  const premiereLecture = useRef(!brouillon);
+  const premiereLecture = useRef(!brouillon?.horaires);
 
   const memes = (a: readonly Horaire[], b: readonly Horaire[]) =>
     a.length === b.length && a.every((h) => b.includes(h));
-  const garder = (c: Horaire[]) => {
-    choixCourant.current = c;
-    if (memes(c, poseesSur.current)) brouillons.delete(siteId);
-    else brouillons.set(siteId, { choix: c, poseesSur: poseesSur.current });
+  // Le brouillon du site : ce qui diffère de la fiche, par rubrique ; rien de commencé, rien de gardé.
+  const garder = () => {
+    const horaires = memes(choixCourant.current, poseesSur.current)
+      ? undefined
+      : { choix: choixCourant.current, poseesSur: poseesSur.current };
+    const equipements = changementsCourants.current.length
+      ? { changements: changementsCourants.current, poseesSur: equipementsPosesSur.current ?? '' }
+      : undefined;
+    if (!horaires && !equipements) brouillons.delete(siteId);
+    else
+      brouillons.set(siteId, {
+        ...(horaires && { horaires }),
+        ...(equipements && { equipements }),
+      });
+  };
+  const poserChangements = (c: ChangementEquipement[]) => {
+    // Le premier changement se pose sur la page relue. Les suivants gardent ce départ, même si la page a changé entre-temps :
+    // seule la personne, en confirmant qu'elle a relu (`confirmer`), recale son brouillon (revue de la PR 274). Sinon une
+    // retouche d'une autre ligne ferait passer, sans qu'elle l'ait vu, sa correction par-dessus un changement de NTanova.
+    if (changementsCourants.current.length === 0) {
+      poserDepart(baseEquipements.current);
+      setEquipementsChanges(false);
+    }
+    if (c.length === 0) setEquipementsChanges(false);
+    changementsCourants.current = c;
+    setChangements(c);
+    garder();
   };
 
   // La lecture rend son résultat (ou rien, si le compte a changé entre-temps) ; l'appliquer est un autre geste.
@@ -117,11 +191,15 @@ export function usePageDuSite({
     const n = ++lectureEnCours.current;
     const encoreCourante = () => n === lectureEnCours.current && port.compte() === moi;
     try {
-      const [page, propositions] = await Promise.all([
+      const [page, propositions, equipements, propositionsEquipements] = await Promise.all([
         port.pageHoraires(siteId),
         port.propositions(siteId),
+        port.pageEquipements(siteId),
+        port.propositionsEquipements(siteId),
       ]);
-      return encoreCourante() ? { etat: 'pret', page, propositions } : null;
+      return encoreCourante()
+        ? { etat: 'pret', page, propositions, equipements, propositionsEquipements }
+        : null;
     } catch (e) {
       if (!encoreCourante()) return null;
       if (e instanceof ErreurProposition) {
@@ -135,7 +213,8 @@ export function usePageDuSite({
   /**
    * `garderChoix` : relecture pendant que la personne est sur l'écran (retour, réseau, refus « a_relire »). Une saisie en
    * cours reste, pour comparer avec la fiche relue ; sinon les cases reprennent la fiche (après une acceptation : les
-   * horaires acceptés). Une saisie gardée pour ce site se reprend de même à sa première lecture.
+   * horaires acceptés). Une saisie gardée pour ce site se reprend de même à sa première lecture. Les changements
+   * d'équipements restent toujours (l'écran les vide après l'envoi) ; une version de départ changée sous eux se dit.
    */
   const appliquer = useCallback(
     (l: Lecture | null, garderChoix = false) => {
@@ -144,16 +223,23 @@ export function usePageDuSite({
       if (l.etat !== 'pret') return;
       if (premiereLecture.current || !garderChoix) {
         poseesSur.current = l.page.horaires;
+        choixCourant.current = l.page.horaires;
         setChoix(l.page.horaires);
-        garder(l.page.horaires);
         setFicheChangee(false);
       } else {
         const r = choixApresRelecture(choixCourant.current, poseesSur.current, l.page.horaires);
         if (!r.ficheChangee) poseesSur.current = l.page.horaires;
+        choixCourant.current = r.choix;
         setChoix(r.choix);
-        garder(r.choix);
         setFicheChangee(r.ficheChangee);
       }
+      const base = JSON.stringify(l.equipements.base);
+      baseEquipements.current = base;
+      if (changementsCourants.current.length === 0) {
+        poserDepart(base);
+        setEquipementsChanges(false);
+      } else setEquipementsChanges(equipementsPosesSur.current !== base);
+      garder();
       premiereLecture.current = false;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -187,17 +273,45 @@ export function usePageDuSite({
     };
   }, [charger, appliquer]);
 
+  const identiteDe = (c: Pick<ChangementEquipement, 'cle' | 'nom'>) =>
+    `${c.cle}|${c.cle === 'autre' ? (c.nom ?? '') : ''}`;
+  const saisies: RubriqueVitrine[] = [];
+  if (lecture.etat === 'pret' && !memes(choix, lecture.page.horaires)) saisies.push('horaires');
+  if (changements.length > 0) saisies.push('equipements');
+
   return {
     lecture,
     lire,
     choix,
     basculer: (h) => {
       const c = basculerHoraire(choixCourant.current, h);
+      choixCourant.current = c;
       setChoix(c);
-      garder(c);
+      garder();
     },
     ficheChangee,
-    saisieEnCours: lecture.etat === 'pret' && !memes(choix, lecture.page.horaires),
+    equipements: {
+      changements,
+      poser: (c) =>
+        poserChangements([
+          ...changementsCourants.current.filter((x) => identiteDe(x) !== identiteDe(c)),
+          c,
+        ]),
+      retirer: (c) =>
+        poserChangements(
+          changementsCourants.current.filter((x) => identiteDe(x) !== identiteDe(c)),
+        ),
+      vider: () => poserChangements([]),
+      ficheChangee: equipementsChanges,
+      depart: depart === null ? null : (JSON.parse(depart) as unknown),
+      confirmer: () => {
+        poserDepart(baseEquipements.current);
+        setEquipementsChanges(false);
+        garder();
+      },
+    },
+    saisies,
+    saisieEnCours: saisies.length > 0,
   };
 }
 
@@ -232,9 +346,117 @@ export function EtatDeLecture({ etat }: { etat: EtatPageDuSite }) {
   return null;
 }
 
+// ------------------------------------------------------------------------------------------------------------------
+// Ce que l'Accueil et la barre de « Mon école » lisent du site : un geste à la fois, toutes rubriques confondues.
+
+type Suivie =
+  | { rubrique: 'horaires'; p: PropositionHoraires }
+  | { rubrique: 'equipements'; p: PropositionEquipements };
+
+/** La correction suivie de chaque rubrique qui en a une : d'abord celle qui attend l'école, puis celles chez NTanova. */
+function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
+  const rang = (p: Pick<PropositionHoraires, 'statut'>) =>
+    p.statut === 'precision_demandee' ? 0 : EN_COURS.includes(p.statut) ? 1 : 2;
+  const h = propositionSuivie(l.propositions);
+  const e = propositionSuivie(l.propositionsEquipements);
+  const suivies: Suivie[] = [];
+  if (h) suivies.push({ rubrique: 'horaires', p: h });
+  if (e) suivies.push({ rubrique: 'equipements', p: e });
+  return suivies.sort((a, b) => rang(a.p) - rang(b.p));
+}
+
+/** Le seul geste de l'Accueil (lot E), toutes rubriques : répondre à NTanova d'abord, puis suivre, sinon gérer sa page. */
+export function gesteDuSite(l: Lecture): GestePrincipal {
+  if (l.etat !== 'pret') return 'gerer';
+  const g = [gestePrincipal(l.propositions), gestePrincipal(l.propositionsEquipements)];
+  return g.includes('repondre') ? 'repondre' : g.includes('suivre') ? 'suivre' : 'gerer';
+}
+
+/** La phrase de l'Accueil pour la correction qui porte le geste (`gesteDuSite`). */
+export function phraseDuSuivi(l: Lecture): string {
+  if (l.etat !== 'pret') return '';
+  const s = suiviesDuSite(l)[0];
+  return s ? suiviDeLaCorrection(s.p, l.page, s.rubrique).phrase : '';
+}
+
+/** Une correction commencée, pas encore envoyée : dans quelle(s) rubrique(s). */
+export function phraseDeLaSaisie(saisies: readonly RubriqueVitrine[]): string {
+  const des = saisies.map((r) => (r === 'horaires' ? 'des horaires' : 'des équipements'));
+  return `Vous avez commencé une correction ${des.join(' et ')} : elle n’est pas encore envoyée.`;
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// La rubrique ouverte : dans l'entrée d'historique, pour que le retour du navigateur ramène à la vue d'ensemble.
+
+const CLE_HISTOIRE = 'ntanovaMaPage';
+
+function rubriqueDeLHistoire(): RubriqueVitrine | null {
+  const r = (history.state as Record<string, unknown> | null)?.[CLE_HISTOIRE];
+  return typeof r === 'string' && (listes.rubrique_vitrine as readonly string[]).includes(r)
+    ? (r as RubriqueVitrine)
+    : null;
+}
+
+const EVENEMENT = 'ntanova-ma-page';
+
 /**
- * « Ma page » (lot E) : les horaires du site choisi tels que les familles les lisent, la fiche publique si elle existe, et
- * la correction à proposer. Une correction déjà chez NTanova se suit dans « Suivi ».
+ * Une destination de « Mon école » (barre, Accueil, Suivi) mise dans l'historique : « Ma page » s'y ouvre sur sa vue
+ * d'ensemble, ou sur la rubrique `r` (« Reprendre ma correction ») ; seul le retour du navigateur ramène à une rubrique
+ * quittée. Toucher « Ma page » depuis une rubrique ramène à la vue d'ensemble.
+ */
+export function mettreDansLHistoire(adresse: string, r: RubriqueVitrine | null = null) {
+  const memeAdresse = new URL(adresse, location.href).href === location.href;
+  if (memeAdresse && rubriqueDeLHistoire() === r) return;
+  history.pushState({ ...(history.state ?? {}), [CLE_HISTOIRE]: r }, '', adresse);
+  dispatchEvent(new Event(EVENEMENT));
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+
+/** L'état d'une rubrique dans la vue d'ensemble : la pastille, et qui doit agir (pour l'ordre). */
+function etatDeLaRubrique(
+  propositions: readonly (PropositionHoraires | PropositionEquipements)[],
+  saisie: boolean,
+  page: Pick<PageHoraires, 'publie'>,
+  rubrique: RubriqueVitrine,
+): { titre: string; ton: 'attention' | 'succes' | 'neutre'; rang: number } {
+  const suivie = propositionSuivie(propositions);
+  if (suivie?.statut === 'precision_demandee')
+    return { titre: 'À vous de répondre', ton: 'attention', rang: 0 };
+  if (suivie && correctionOuverte(suivie))
+    return { titre: suiviDeLaCorrection(suivie, page, rubrique).titre, ton: 'neutre', rang: 2 };
+  if (saisie) return { titre: 'Correction commencée, pas envoyée', ton: 'attention', rang: 1 };
+  if (suivie) {
+    const s = suiviDeLaCorrection(suivie, page, rubrique);
+    return { titre: s.titre, ton: suivie.statut === 'en_ligne' ? 'succes' : 'neutre', rang: 3 };
+  }
+  return { titre: 'Aucune correction en cours', ton: 'neutre', rang: 3 };
+}
+
+const pastilleDu = {
+  attention: v2.pastilleAttention,
+  succes: v2.pastilleSucces,
+  neutre: v2.pastilleNeutre,
+};
+
+/** Ce que la rubrique dit aujourd'hui, en une phrase (les mots de l'éditeur). */
+function resumeDesEquipements(lignes: readonly LigneEquipement[]): string {
+  const noms = (etat: LigneEquipement['etat']) =>
+    lignes.filter((l) => l.etat === etat).map((l) => nomDeLEquipement(l));
+  const oui = noms('present');
+  const non = noms('absent');
+  if (!oui.length && !non.length) return 'Aucun équipement n’est encore renseigné.';
+  return [
+    oui.length ? `Il y en a : ${oui.join(', ')}.` : '',
+    non.length ? `Il n’y en a pas : ${non.join(', ')}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/**
+ * « Ma page » (lot E, puis lot 3) : la fiche publique du site (l'ouvrir, copier son lien), les rubriques que l'école peut
+ * corriger d'ici et leur état, la rubrique ouverte. Une correction déjà chez NTanova se suit dans « Suivi ».
  */
 export function MaPage({
   port,
@@ -252,6 +474,246 @@ export function MaPage({
   bloque: boolean;
   relireAcces: () => Promise<void>;
   /** L'origine de production (`site` dans `astro.config.mjs`) : « Voir la fiche publique » y mène, même depuis l'essai. */
+  originePublique: string;
+  allerSuivi: () => void;
+}) {
+  const [ouverte, setOuverte] = useState<RubriqueVitrine | null>(rubriqueDeLHistoire);
+  // Après un geste dans « Ma page » : le titre de la rubrique ouverte, ou la liste des rubriques au retour ; après
+  // « Ma page » touché dans la barre depuis une rubrique, le titre de la destination, comme pour toute destination.
+  const focusApres = useRef<'rubrique' | 'destination' | null>(null);
+
+  useEffect(() => {
+    const suivre = () => setOuverte(rubriqueDeLHistoire());
+    const destination = () => {
+      focusApres.current = 'destination';
+      suivre();
+    };
+    addEventListener('popstate', suivre);
+    addEventListener(EVENEMENT, destination);
+    return () => {
+      removeEventListener('popstate', suivre);
+      removeEventListener(EVENEMENT, destination);
+    };
+  }, []);
+  useEffect(() => {
+    const cible = focusApres.current;
+    if (!cible) return;
+    focusApres.current = null;
+    if (cible === 'destination') document.querySelector<HTMLElement>('main h1')?.focus();
+    else
+      document
+        .getElementById(
+          ouverte === 'horaires'
+            ? 'rubrique-horaires'
+            : ouverte === 'equipements'
+              ? 'equipements-fiche'
+              : 'ma-page-rubriques',
+        )
+        ?.focus();
+  }, [ouverte, etat.lecture.etat]);
+
+  const ouvrir = (r: RubriqueVitrine | null) => {
+    history.pushState({ ...(history.state ?? {}), [CLE_HISTOIRE]: r }, '');
+    focusApres.current = 'rubrique';
+    setOuverte(r);
+    scrollTo({ top: 0 });
+  };
+
+  const { lecture } = etat;
+  if (lecture.etat !== 'pret') return <EtatDeLecture etat={etat} />;
+  const { page, propositions, equipements, propositionsEquipements } = lecture;
+
+  if (ouverte)
+    return (
+      <div className="flex flex-col gap-4">
+        <button type="button" className={cn(v2.lien, 'w-fit')} onClick={() => ouvrir(null)}>
+          <span aria-hidden="true">←</span> Toutes les rubriques
+        </button>
+        {ouverte === 'horaires' ? (
+          <RubriqueHoraires
+            port={port}
+            siteId={siteId}
+            etat={etat}
+            bloque={bloque}
+            relireAcces={relireAcces}
+            originePublique={originePublique}
+            allerSuivi={allerSuivi}
+          />
+        ) : (
+          <RubriqueEquipements
+            port={port}
+            siteId={siteId}
+            page={equipements}
+            propositions={propositionsEquipements}
+            saisie={etat.equipements}
+            bloque={bloque}
+            relireAcces={relireAcces}
+            relire={etat.lire}
+            allerSuivi={allerSuivi}
+            lienFiche={lienFichePublique(equipements, originePublique)}
+          />
+        )}
+      </div>
+    );
+
+  const suivieHoraires = propositionSuivie(propositions);
+  const rubriques = [
+    {
+      r: 'horaires' as const,
+      etat: etatDeLaRubrique(propositions, etat.saisies.includes('horaires'), page, 'horaires'),
+      contenu: (
+        <>
+          <p className="m-0">
+            Enregistrés au catalogue : <b>{liste(page.horaires)}</b>.
+          </p>
+          <p className="m-0 text-sm">{publicationDesHoraires(page, suivieHoraires).phrase}</p>
+        </>
+      ),
+    },
+    {
+      r: 'equipements' as const,
+      etat: etatDeLaRubrique(
+        propositionsEquipements,
+        etat.saisies.includes('equipements'),
+        equipements,
+        'equipements',
+      ),
+      contenu: (
+        <>
+          <p className="m-0">{resumeDesEquipements(equipements.lignes)}</p>
+          <p className="m-0 text-sm">
+            {publicationDesEquipements(equipements, propositionSuivie(propositionsEquipements))}
+          </p>
+        </>
+      ),
+    },
+  ].sort((a, b) => a.etat.rang - b.etat.rang);
+
+  return (
+    <div className="flex flex-col gap-4">
+      <FichePublique page={page} originePublique={originePublique} />
+      <h2 id="ma-page-rubriques" tabIndex={-1} className={cn(v2.titreSection, 'mt-2 outline-none')}>
+        Vos rubriques
+      </h2>
+      {rubriques.map(({ r, etat: e, contenu }) => (
+        <section key={r} className={v2.carte} aria-labelledby={`ma-page-${r}`} data-rubrique={r}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 id={`ma-page-${r}`} className="m-0 font-serif text-lg font-bold">
+              {libelleRubrique[r]}
+            </h3>
+            <span className={pastilleDu[e.ton]}>{e.titre}</span>
+          </div>
+          {contenu}
+          <button
+            type="button"
+            className={cn(e.rang < 2 ? v2.bouton : v2.boutonSecondaire, 'w-full lg:w-fit')}
+            onClick={() => ouvrir(r)}
+          >
+            {e.rang === 1 ? 'Reprendre ma correction' : 'Voir et corriger'}
+            <span className="sr-only">
+              {r === 'horaires' ? ' : les horaires' : ' : les équipements et services'}
+            </span>
+          </button>
+        </section>
+      ))}
+      <p className="m-0 text-sm text-muted-foreground">
+        Les frais, les photos et les autres informations de la fiche se corrigent encore en écrivant
+        à NTanova.
+      </p>
+    </div>
+  );
+}
+
+/** La fiche que lisent les familles : l'ouvrir, copier son lien ; ou pourquoi elle n'existe pas encore. */
+function FichePublique({
+  page,
+  originePublique,
+}: {
+  page: Pick<PageHoraires, 'publie' | 'numeroPublic'>;
+  originePublique: string;
+}) {
+  const [copie, setCopie] = useState<string | null>(null);
+  const lien = lienFichePublique(page, originePublique);
+  const copier = () => {
+    if (!lien) return;
+    const impossible =
+      'Copie impossible ici : touchez le lien pour le sélectionner, puis copiez-le.';
+    if (!navigator.clipboard?.writeText) return setCopie(impossible);
+    navigator.clipboard.writeText(lien).then(
+      () => setCopie('Lien copié.'),
+      () => setCopie(impossible),
+    );
+  };
+  return (
+    <section className={v2.carte} aria-labelledby="ma-page-fiche">
+      <h2 id="ma-page-fiche" className={v2.titreSection}>
+        Votre fiche publique
+      </h2>
+      {lien ? (
+        <>
+          <p className="m-0 text-sm text-muted-foreground">
+            Les familles la lisent à cette adresse. Elle montre la dernière version mise en ligne,
+            pas une correction en relecture.
+          </p>
+          {/* Le lien en entier, coupé après une barre oblique au besoin ; un toucher le sélectionne. */}
+          <p className="m-0 rounded-lg bg-muted px-3 py-2 font-bold break-words select-all">
+            {lien.split(/(?<=\/)/).map((morceau, i) => (
+              <Fragment key={i}>
+                {morceau}
+                <wbr />
+              </Fragment>
+            ))}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              className={cn(v2.boutonSecondaire, 'max-lg:flex-1')}
+              href={lien}
+              target="_blank"
+              rel="noopener"
+            >
+              Voir la fiche publique<span className="sr-only"> (nouvel onglet)</span>
+            </a>
+            <button
+              type="button"
+              className={cn(v2.boutonSecondaire, 'max-lg:flex-1')}
+              onClick={copier}
+            >
+              Copier le lien
+            </button>
+          </div>
+          <p className="m-0 min-h-5 text-sm text-muted-foreground" role="status">
+            {copie}
+          </p>
+        </>
+      ) : (
+        <p className="m-0">
+          {page.publie
+            ? 'La fiche publique de ce site n’a pas encore d’adresse.'
+            : 'Aucune fiche de ce site n’est visible des familles pour le moment.'}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * La rubrique « Horaires » : ce que dit le catalogue, la correction à proposer et son aperçu. Une correction déjà chez
+ * NTanova se suit dans « Suivi ».
+ */
+function RubriqueHoraires({
+  port,
+  siteId,
+  etat,
+  bloque,
+  relireAcces,
+  originePublique,
+  allerSuivi,
+}: {
+  port: PortEspaceEcole;
+  siteId: string;
+  etat: EtatPageDuSite;
+  bloque: boolean;
+  relireAcces: () => Promise<void>;
   originePublique: string;
   allerSuivi: () => void;
 }) {
@@ -275,6 +737,7 @@ export function MaPage({
   const erreur = erreurHoraires(page, choix);
   const fiche = lienFichePublique(page, originePublique);
   const publication = publicationDesHoraires(page, suivie);
+  const change = etat.saisies.includes('horaires');
 
   const envoyer = async () => {
     setEssaye(true);
@@ -318,7 +781,7 @@ export function MaPage({
   return (
     <div className="flex flex-col gap-4">
       <section className={v2.carte} aria-labelledby="rubrique-horaires">
-        <h2 id="rubrique-horaires" className={v2.titreSection}>
+        <h2 id="rubrique-horaires" tabIndex={-1} className={cn(v2.titreSection, 'outline-none')}>
           Horaires
         </h2>
         <p>
@@ -331,16 +794,10 @@ export function MaPage({
           </p>
         )}
         <p>{publication.phrase}</p>
-        {fiche ? (
+        {fiche && (
           <a className={cn(v2.lien, 'w-fit')} href={fiche} target="_blank" rel="noopener">
             Voir la fiche publique<span className="sr-only"> (nouvel onglet)</span>
           </a>
-        ) : (
-          page.publie && (
-            <p className="text-sm text-muted-foreground">
-              La fiche publique de ce site n’a pas encore d’adresse.
-            </p>
-          )
         )}
       </section>
 
@@ -417,6 +874,12 @@ export function MaPage({
               </label>
             ))}
           </fieldset>
+          {change && (
+            <p className="m-0 border-l-4 border-primary pl-3" aria-live="polite">
+              <span className="block text-sm text-muted-foreground">Aperçu avant envoi</span>
+              Si NTanova accepte, la fiche dira : <b>{liste(choix)}</b>.
+            </p>
+          )}
           {etat.ficheChangee && envoi.etat !== 'erreur' && (
             <p className={v2.bandeAttention} role="status">
               La fiche a changé pendant votre saisie : dans le catalogue, {liste(page.horaires)}.
@@ -455,8 +918,8 @@ export function MaPage({
 }
 
 /**
- * « Suivi » (lot E) : la dernière correction, ses échanges avec NTanova et l'historique. Au premier passage, une phrase
- * suffit.
+ * « Suivi » (lot E, puis lot 3) : la dernière correction de chaque rubrique, ses échanges avec NTanova, puis l'historique.
+ * Au premier passage, une phrase suffit.
  */
 export function SuiviDuSite({
   port,
@@ -473,20 +936,29 @@ export function SuiviDuSite({
 }) {
   const { lecture } = etat;
   if (lecture.etat !== 'pret') return <EtatDeLecture etat={etat} />;
-  const { page, propositions } = lecture;
-  const suivie = propositionSuivie(propositions);
-  const autres = propositions.filter((p) => p !== suivie).slice(0, 5);
+  const { page, propositions, propositionsEquipements } = lecture;
+  const suivies = suiviesDuSite(lecture);
+  const autres = [
+    ...propositions.map((p): Suivie => ({ rubrique: 'horaires', p })),
+    ...propositionsEquipements.map((p): Suivie => ({ rubrique: 'equipements', p })),
+  ]
+    .filter((s) => !suivies.some((x) => x.p === s.p))
+    .sort((a, b) => Date.parse(b.p.envoyeeLe) - Date.parse(a.p.envoyeeLe))
+    .slice(0, 5);
   return (
     <div className="flex flex-col gap-4">
-      {suivie ? (
-        <Suivi
-          port={port}
-          p={suivie}
-          page={page}
-          originePublique={originePublique}
-          bloque={bloque}
-          relire={() => etat.lire()}
-        />
+      {suivies.length > 0 ? (
+        suivies.map((s) => (
+          <Suivi
+            key={s.p.id}
+            port={port}
+            suivie={s}
+            page={s.rubrique === 'horaires' ? page : lecture.equipements}
+            originePublique={originePublique}
+            bloque={bloque}
+            relire={() => etat.lire()}
+          />
+        ))
       ) : (
         <section className={v2.carte} aria-label="Vos corrections">
           <p className="m-0">Vous retrouverez ici vos corrections.</p>
@@ -505,16 +977,25 @@ export function SuiviDuSite({
             Corrections précédentes
           </h2>
           <ul className="m-0 flex list-none flex-col p-0">
-            {autres.map((p) => {
-              const refus = phraseDuRefus(p);
+            {autres.map((s) => {
+              const refus = phraseDuRefus(s.p);
               return (
-                <li key={p.id} className="flex flex-col border-t border-border py-2 text-sm">
+                <li key={s.p.id} className="flex flex-col border-t border-border py-2 text-sm">
                   <span>
-                    {liste(p.depart)} → <b>{liste(p.propose)}</b>
+                    {libelleRubrique[s.rubrique]} :{' '}
+                    {s.rubrique === 'horaires' ? (
+                      <>
+                        {liste(s.p.depart)} → <b>{liste(s.p.propose)}</b>
+                      </>
+                    ) : (
+                      <b>
+                        {s.p.changements.length} changement{s.p.changements.length > 1 ? 's' : ''}
+                      </b>
+                    )}
                   </span>
                   <span className="text-muted-foreground">
-                    {libelleStatutProposition[p.statut]} · envoyée le {dateLongue(p.envoyeeLe)}
-                    {p.mienne ? ' par vous' : ''}
+                    {libelleStatutProposition[s.p.statut]} · envoyée le {dateLongue(s.p.envoyeeLe)}
+                    {s.p.mienne ? ' par vous' : ''}
                   </span>
                   {refus && <span>NTanova : « {refus} »</span>}
                 </li>
@@ -529,21 +1010,22 @@ export function SuiviDuSite({
 
 function Suivi({
   port,
-  p,
+  suivie,
   page,
   originePublique,
   bloque,
   relire,
 }: {
   port: PortEspaceEcole;
-  p: PropositionHoraires;
-  page: PageHoraires;
+  suivie: Suivie;
+  page: Pick<PageHoraires, 'publie' | 'numeroPublic'>;
   originePublique: string;
   bloque: boolean;
   relire: () => Promise<void>;
 }) {
+  const { p, rubrique } = suivie;
   const [retrait, setRetrait] = useState<'repos' | 'confirmer' | 'en_cours' | string>('repos');
-  const etat = suiviDeLaCorrection(p, page);
+  const etat = suiviDeLaCorrection(p, page, rubrique);
   const lien = lienPagePublique(p, page, originePublique);
   const retirer = async () => {
     const moi = port.compte();
@@ -566,11 +1048,13 @@ function Suivi({
   return (
     <section
       className={cn(v2.carte, 'border-2')}
-      aria-label="Votre dernière correction"
+      aria-label={`Votre dernière correction ${rubrique === 'horaires' ? 'des horaires' : 'des équipements'}`}
       data-suivi={p.statut}
       data-qui-agit={etat.qui}
+      data-rubrique={rubrique}
     >
-      <p className="m-0">
+      <p className="m-0 flex flex-wrap items-center gap-2">
+        <span className="text-sm font-bold">{libelleRubrique[rubrique]}</span>
         <span
           className={
             etat.qui === 'ecole'
@@ -586,9 +1070,13 @@ function Suivi({
       <p className="m-0 font-bold" aria-live="polite">
         {etat.phrase}
       </p>
-      <p>
-        {liste(p.depart)} → <b>{liste(p.propose)}</b>
-      </p>
+      {suivie.rubrique === 'horaires' ? (
+        <p>
+          {liste(suivie.p.depart)} → <b>{liste(suivie.p.propose)}</b>
+        </p>
+      ) : (
+        <ResumeEquipements p={suivie.p} />
+      )}
       {p.dialogue.length > 0 ? (
         <ol aria-label="Échanges avec NTanova" className="m-0 flex list-none flex-col gap-2 p-0">
           {p.dialogue.map((m) => (
@@ -608,7 +1096,9 @@ function Suivi({
       ) : (
         p.message && <p className={v2.bandeAttention}>NTanova : « {p.message} »</p>
       )}
-      {peutRepondre(p) && <Repondre port={port} p={p} bloque={bloque} relire={relire} />}
+      {peutRepondre(p) && (
+        <Repondre port={port} p={p} rubrique={rubrique} bloque={bloque} relire={relire} />
+      )}
       <ol aria-label="Où en est votre correction" className="m-0 flex list-none flex-col gap-2 p-0">
         {etapesDuSuivi(p).map((e) => (
           <li key={e.titre} className="flex items-center gap-2 text-sm" data-etape={e.etat}>
@@ -627,6 +1117,7 @@ function Suivi({
       <p className="text-sm text-muted-foreground">
         Envoyée le {dateLongue(p.envoyeeLe)}
         {p.mienne ? ' par vous' : ' par une autre personne de l’école'}.
+        {p.accepteeLe && <> Acceptée le {dateLongue(p.accepteeLe)}.</>}
         {p.enLigneLe && <> Constatée sur votre page le {dateLongue(p.enLigneLe)}.</>}
       </p>
       {lien && (
@@ -679,11 +1170,13 @@ function Suivi({
 function Repondre({
   port,
   p,
+  rubrique,
   bloque,
   relire,
 }: {
   port: PortEspaceEcole;
-  p: PropositionHoraires;
+  p: Pick<PropositionHoraires, 'id' | 'version'>;
+  rubrique: RubriqueVitrine;
   bloque: boolean;
   relire: () => Promise<void>;
 }) {
@@ -773,8 +1266,9 @@ function Repondre({
         </p>
       )}
       <p className="text-sm text-muted-foreground">
-        Votre correction reste la même. Pour changer les horaires proposés, retirez-la puis
-        envoyez-en une nouvelle.
+        Votre correction reste la même. Pour changer{' '}
+        {rubrique === 'horaires' ? 'les horaires proposés' : 'les équipements proposés'}, retirez-la
+        puis envoyez-en une nouvelle.
       </p>
       <button
         type="submit"

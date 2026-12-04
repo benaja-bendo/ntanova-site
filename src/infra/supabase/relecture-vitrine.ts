@@ -2,7 +2,8 @@
  * La relecture des corrections de page par l'administration (lot 2 SaaS, ticket 258), sur les fonctions de
  * `20261202200000_lot_2_relecture_publication.sql`. Chacune passe par `exiger_admin_session` : l'écran ne décide rien.
  * Le constat lit la fiche servie à l'URL publique, puis donne à la base la révision qu'elle porte : la base vérifie
- * l'adresse et décide ce que deviennent les propositions acceptées.
+ * l'adresse et décide ce que deviennent les propositions acceptées. Lot 3 : la rubrique des équipements, même circuit
+ * (`20261206100000`), avec sa propre révision (`data-revision-equipements`).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
@@ -13,6 +14,7 @@ import {
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
 import type { FileRelecture, PortRelectureVitrine } from '../../modele/relecture-vitrine';
+import { changementsDeLaProposition, lignesDeLaBase } from '../../modele/equipements-proposes';
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
 import { avecDelai, decider, lireListe, type ErreurApi } from './erreurs';
 
@@ -48,6 +50,7 @@ export function lireDialogue(lignes: unknown): MessageProposition[] {
 interface LigneARelire {
   proposal_id: string;
   status: StatutProposition;
+  rubric: 'horaires' | 'equipements';
   institution_id: string;
   institution_name: string;
   campus_id: string;
@@ -56,9 +59,11 @@ interface LigneARelire {
   campus_published: boolean;
   public_path: string | null;
   author_name: string | null;
-  base: { shifts?: string[] } | null;
-  proposed: { shifts?: string[] } | null;
+  base: { shifts?: string[]; facts?: unknown } | null;
+  proposed: { shifts?: string[]; changes?: unknown } | null;
   current_shifts: string[] | null;
+  /** `20261206100000` (lot 3) : les équipements du catalogue à cet instant, pour une proposition d'équipements. */
+  current_facts?: unknown;
   current_revision: string | null;
   applied_revision: string | null;
   submitted_at: string;
@@ -82,6 +87,7 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
       return lireListe<LigneARelire>(r).map((l) => ({
         id: l.proposal_id,
         statut: l.status,
+        rubrique: l.rubric === 'equipements' ? ('equipements' as const) : ('horaires' as const),
         etablissementId: l.institution_id,
         etablissement: l.institution_name,
         siteId: l.campus_id,
@@ -92,7 +98,11 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
         auteur: l.author_name,
         depart: horairesDansLOrdre(l.base?.shifts),
         propose: horairesDansLOrdre(l.proposed?.shifts),
-        catalogue: horairesDansLOrdre(l.current_shifts),
+        catalogue: l.rubric === 'equipements' ? [] : horairesDansLOrdre(l.current_shifts),
+        departEquipements: l.rubric === 'equipements' ? lignesDeLaBase(l.base) : [],
+        changements: l.rubric === 'equipements' ? changementsDeLaProposition(l.proposed) : [],
+        catalogueEquipements:
+          l.rubric === 'equipements' ? lignesDeLaBase({ facts: l.current_facts }) : [],
         revisionCatalogue: l.current_revision,
         revisionAcceptee: l.applied_revision,
         envoyeeLe: l.submitted_at,
@@ -128,7 +138,7 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
       return { statut: l.status, version: l.row_version, rejouee: l.replayed };
     },
 
-    async constaterMiseEnLigne(siteId, adresse) {
+    async constaterMiseEnLigne(siteId, adresse, rubrique = 'horaires') {
       // La page servie, sans cache du navigateur ; le paramètre ne change rien au fichier servi.
       let html: string;
       try {
@@ -141,12 +151,12 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
       } catch (e) {
         throw e instanceof ErreurReseau ? e : new ErreurReseau('La fiche publique ne se lit pas.');
       }
-      const revisionVue = revisionServie(html);
+      const revisionVue = revisionServie(html, rubrique);
       const construiteLe = construiteLeServie(html);
       const { data, error } = await avecDelai(
         supabase().rpc('record_public_revision', {
           p_campus: siteId,
-          p_rubric: 'horaires',
+          p_rubric: rubrique,
           p_url: adresse,
           p_revision_seen: revisionVue,
           p_built_at: construiteLe,

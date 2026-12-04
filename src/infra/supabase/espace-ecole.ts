@@ -34,6 +34,13 @@ import {
   type RoleEcole,
   type StatutRelaisCompte,
 } from '../../modele/espace-ecole';
+import {
+  changementsDeLaProposition,
+  changementsNormalises,
+  lignesDeLaBase,
+  type PageEquipements,
+  type PropositionEquipements,
+} from '../../modele/equipements-proposes';
 import { ErreurSession, type EtatSession, type PortSession, type Utilisateur } from '../../modele/ports';
 import {
   ErreurProposition,
@@ -595,6 +602,102 @@ export function creerEspaceEcole(
           p_rubric: 'horaires',
           p_base: envoi.base,
           p_proposed: { shifts: envoi.horaires },
+        }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        proposal_id: string;
+        status: StatutProposition;
+        replayed: boolean;
+      } | null;
+      if (!l) throw new Error('Réponse vide');
+      return { id: l.proposal_id, statut: l.status, rejouee: l.replayed };
+    },
+
+    // Lot 3 SaaS : les équipements et services, même circuit que les horaires (rubrique `equipements`).
+
+    async pageEquipements(siteId): Promise<PageEquipements> {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('my_campus_page', { p_campus: siteId, p_rubric: 'equipements' }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        campus_id: string;
+        institution_name: string;
+        campus_name: string;
+        public_number: string | null;
+        published: boolean;
+        base: unknown;
+        entries_open: boolean;
+      } | null;
+      if (!l) throw new ErreurProposition('sans_mandat');
+      return {
+        siteId: l.campus_id,
+        etablissement: l.institution_name,
+        site: l.campus_name,
+        numeroPublic: l.public_number,
+        publie: l.published,
+        lignes: lignesDeLaBase(l.base),
+        base: l.base,
+        entreesOuvertes: l.entries_open,
+      };
+    },
+
+    async propositionsEquipements(siteId): Promise<PropositionEquipements[]> {
+      const c = sb();
+      const reponse = await avecDelai(c.rpc('my_page_proposals', { p_campus: siteId }), DELAI);
+      refuser(reponse.error, c);
+      return lireListe<{
+        proposal_id: string;
+        rubric: string;
+        status: StatutProposition;
+        base: unknown;
+        proposed: unknown;
+        submitted_at: string;
+        status_changed_at: string;
+        status_reason: string | null;
+        mine: boolean;
+        row_version: number;
+        accepted_at?: string | null;
+        online_at?: string | null;
+        messages?: unknown;
+      }>(reponse)
+        .filter((l) => l.rubric === 'equipements')
+        .map((l) => ({
+          id: l.proposal_id,
+          statut: l.status,
+          depart: lignesDeLaBase(l.base),
+          changements: changementsDeLaProposition(l.proposed),
+          envoyeeLe: l.submitted_at,
+          changeeLe: l.status_changed_at,
+          message: l.status_reason,
+          mienne: l.mine,
+          version: l.row_version,
+          accepteeLe: l.accepted_at ?? null,
+          enLigneLe: l.online_at ?? null,
+          dialogue: lireDialogue(l.messages),
+        }));
+    },
+
+    async proposerEquipements(envoi) {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('submit_page_proposal', {
+          p_id: envoi.id,
+          p_campus: envoi.siteId,
+          p_rubric: 'equipements',
+          p_base: envoi.base,
+          p_proposed: {
+            changes: changementsNormalises(envoi.changements).map((ch) => ({
+              key: ch.cle,
+              label: ch.nom,
+              value: ch.etat,
+              note: ch.precision,
+            })),
+          },
         }),
         DELAI,
       );
