@@ -530,7 +530,14 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
     },
 
     async changerNom(brut): Promise<string> {
-      const moi = await authentifie();
+      // La requête part avec le jeton du compte d'alors, comme le vrai adaptateur (`.eq('id', moi.id)`) : un changement de
+      // compte pendant le trajet ne la détourne pas vers le compte suivant.
+      const moi = compte;
+      await reseau();
+      if (!moi) throw new ErreurSession('session');
+      // La session expirée (`ntanova-faux-ecole-fin`) se dit encore, comme un 401.
+      if (compte === moi && localStorage.getItem('ntanova-faux-ecole-fin') === '1')
+        await authentifie();
       // Comme `profiles_avant_ecriture` puis la contrainte `profiles_display_name` (23514 au-delà de 80 caractères).
       const nom = nettoyerNom(brut);
       if ([...nom].length > NOM_AFFICHE_MAX) throw new Error('23514 : nom trop long');

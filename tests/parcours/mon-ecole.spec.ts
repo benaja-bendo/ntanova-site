@@ -1825,6 +1825,78 @@ test.describe('Mon profil dans Mon école', () => {
     await expect(nomAffiche).toHaveText('Mme Awa Mabiala');
   });
 
+  test('changer de compte pendant l’enregistrement du nom : rien ne passe à l’autre compte, qui garde son nom et peut enregistrer le sien ; 1 280 px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    // La secrétaire a déjà son accès ; puis la directrice ouvre le sien sur le même appareil.
+    await accepter(page, JETONS_EXEMPLE.secretaire, 'secretaire@exemple.test');
+    await expect(accueilDe(page, '[Exemple] Lycée les Manguiers')).toBeVisible();
+    await seDeconnecter(page);
+    await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
+    await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
+    await ouvrirMonProfil(page);
+    const nomAffiche = page.getByRole('main').locator('[data-nom-affiche]').first();
+    const nomDe = (email: string) =>
+      page.evaluate(
+        (e) =>
+          (
+            JSON.parse(localStorage.getItem('ntanova-faux-ecole-profils') ?? '{}') as Record<
+              string,
+              { nom?: string }
+            >
+          )[e]?.nom ?? null,
+        email,
+      );
+
+    // La directrice enregistre son nom sur un réseau lent et se déconnecte avant la réponse ; la secrétaire se
+    // connecte dans le même onglet, sans le recharger.
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '1500'));
+    await page.getByRole('button', { name: /Modifier|Ajouter/ }).click();
+    await page.getByRole('textbox').fill('Mme la Directrice');
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByRole('button', { name: 'Enregistrement…' })).toBeDisabled();
+    await compteGoogle(page, 'secretaire@exemple.test');
+    const seDeconnecterIci = () =>
+      page
+        .getByRole('main')
+        .getByRole('button', { name: /^Se déconnecter/ })
+        .click();
+    await seDeconnecterIci();
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '50'));
+    await continuer(page);
+    // L'adresse garde #profil : la secrétaire arrive sur son propre profil.
+    const profilDe = async (ecole: string) => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeVisible();
+      await expect(page.getByRole('region', { name: `Dans ${ecole}` })).toBeVisible();
+    };
+    await profilDe('[Exemple] Lycée les Manguiers');
+
+    // La requête partie avec le compte de la directrice écrit son nom à elle, jamais celui de la secrétaire.
+    await expect.poll(() => nomDe('directrice@exemple.test')).toBe('Mme la Directrice');
+    expect(await nomDe('secretaire@exemple.test')).toBeNull();
+    await expect(nomAffiche).toHaveText('secretaire');
+    await expect(page.getByRole('status').filter({ hasText: 'Nom enregistré.' })).toHaveCount(0);
+
+    // La secrétaire modifie et enregistre son propre nom : le champ et ses deux gestes répondent.
+    await page.getByRole('button', { name: /Modifier|Ajouter/ }).click();
+    await expect(page.getByRole('textbox')).toHaveValue('secretaire');
+    await expect(page.getByRole('button', { name: 'Enregistrer' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Annuler' })).toBeEnabled();
+    await page.getByRole('textbox').fill('Mme la Secrétaire');
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Nom enregistré.' })).toBeVisible();
+    await expect(nomAffiche).toHaveText('Mme la Secrétaire');
+    expect(await nomDe('directrice@exemple.test')).toBe('Mme la Directrice');
+
+    // La directrice, de retour : son nom à elle.
+    await compteGoogle(page, 'directrice@exemple.test');
+    await seDeconnecterIci();
+    await continuer(page);
+    await profilDe('[Exemple] École les Palmiers');
+    await expect(nomAffiche).toHaveText('Mme la Directrice');
+  });
+
   test('une homonyme suspendue : Mes accès et « Quitter cette école » distinguent les deux écoles ; 360 puis 1 280 px', async ({
     page,
   }) => {

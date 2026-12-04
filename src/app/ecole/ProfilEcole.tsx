@@ -107,6 +107,7 @@ export function useProfilPartage(
       setEnregistre(true);
     },
     fermer: () => setEdition(false),
+    compteId,
   });
 
   return {

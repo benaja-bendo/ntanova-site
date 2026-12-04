@@ -84,6 +84,7 @@ export function useEnvoiNom({
   setTexte,
   surEnregistre,
   fermer,
+  compteId,
 }: {
   port: PortEspaceEcole | null;
   nom: string;
@@ -91,10 +92,23 @@ export function useEnvoiNom({
   setTexte: (t: string) => void;
   surEnregistre: (nom: string) => void;
   fermer: () => void;
+  /**
+   * Le compte connecté, quand cet état survit à un changement de compte (Mon école le tient au-dessus de l'écran). Un
+   * autre compte repart d'un champ libre : l'envoi du compte d'avant, encore en vol, ne le bloque pas et sa réponse est
+   * ignorée.
+   */
+  compteId?: string | null;
 }): Omit<ControleNom, 'focusAuMontage'> {
   const [essaye, setEssaye] = useState(false);
   const [envoi, setEnvoi] = useState<'repos' | 'en_cours'>('repos');
   const [refus, setRefus] = useState<string | null>(null);
+  const [compteVu, setCompteVu] = useState(compteId);
+  if (compteVu !== compteId) {
+    setCompteVu(compteId);
+    setEssaye(false);
+    setEnvoi('repos');
+    setRefus(null);
+  }
   const erreur = erreurNom(texte);
 
   const enregistrer = async () => {
