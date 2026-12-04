@@ -11,12 +11,14 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
+import type { MandatEcole } from '../../modele/espace-ecole';
 import type { Utilisateur } from '../../modele/ports';
 import type { SiteProposable } from '../../modele/vitrine-ecole';
 import { Icone } from '@/ui/icones/Icone';
@@ -111,39 +113,71 @@ function useMenu(
   return { ouvert, setOuvert, id, focusSorti };
 }
 
+/** Une école telle qu'on peut la nommer : par ses sites ouverts, ou par un accès seul (suspendu, sans site ouvert). */
+interface EcoleNommable {
+  etablissementId: string;
+  etablissement: string;
+  numeroPublic?: string | null;
+  site?: string | null;
+  suspendu?: boolean;
+}
+
 /**
- * Les écoles du sélecteur, groupées par identifiant d'établissement (jamais par nom : deux écoles peuvent porter le même
- * nom). Quand des noms sont identiques, chaque groupe dit ce qui le distingue : le numéro de sa fiche publique, sinon
- * ses sites, sinon son rang.
+ * La mention distinctive de chaque école, par identifiant d'établissement (jamais par nom). Seules les écoles dont un
+ * autre établissement porte le même nom en reçoivent une : le numéro de leur fiche publique, sinon « accès suspendu »
+ * quand tous leurs accès le sont, sinon leurs sites, sinon leur rang. Les sites ouverts ET les accès comptent : une
+ * homonyme suspendue (sans site ouvert) distingue encore l'autre dans Mes accès et « Quitter cette école ».
  */
-export function groupesDEcoles(sites: readonly SiteProposable[]) {
-  const ordre = [...new Set(sites.map((s) => s.etablissementId))];
-  const groupes = ordre.map((id) => {
-    const siens = sites.filter((s) => s.etablissementId === id);
-    return { id, nom: siens[0]!.etablissement, sites: siens, detail: null as string | null };
+export function detailsDesEcoles(
+  sites: readonly SiteProposable[],
+  mandats: readonly MandatEcole[] = [],
+): Map<string, string | null> {
+  const entrees: EcoleNommable[] = [
+    ...sites.map((s) => ({ ...s, suspendu: false })),
+    ...mandats.map((m) => ({
+      etablissementId: m.etablissementId,
+      etablissement: m.etablissement,
+      site: m.site,
+      suspendu: m.statut === 'suspendu',
+    })),
+  ];
+  const ordre = [...new Set(entrees.map((e) => e.etablissementId))];
+  const ecoles = ordre.map((id) => {
+    const siennes = entrees.filter((e) => e.etablissementId === id);
+    return { id, nom: siennes[0]!.etablissement, siennes, detail: null as string | null };
   });
-  for (const g of groupes) {
-    const memes = groupes.filter((h) => h.nom === g.nom);
+  for (const e of ecoles) {
+    const memes = ecoles.filter((h) => h.nom === e.nom);
     if (memes.length < 2) continue;
-    const numero = g.sites.find((x) => x.numeroPublic)?.numeroPublic;
+    const numero = e.siennes.find((x) => x.numeroPublic)?.numeroPublic;
     const brut = numero
       ? `fiche n° ${numero}`
-      : g.sites
-          .map((x) => x.site)
-          .filter(Boolean)
-          .join(', ');
-    const pris = memes.filter((h) => h !== g).some((h) => h.detail === brut);
-    g.detail = brut && !pris ? brut : `école ${memes.indexOf(g) + 1}`;
+      : e.siennes.every((x) => x.suspendu)
+        ? 'accès suspendu'
+        : [...new Set(e.siennes.map((x) => x.site).filter(Boolean))].join(', ');
+    const pris = memes.filter((h) => h !== e).some((h) => h.detail === brut);
+    e.detail = brut && !pris ? brut : `école ${memes.indexOf(e) + 1}`;
   }
-  return groupes;
+  return new Map(ecoles.map((e) => [e.id, e.detail]));
+}
+
+/** Les écoles du sélecteur, groupées par identifiant d'établissement, avec la mention commune à tout l'écran. */
+export function groupesDEcoles(
+  sites: readonly SiteProposable[],
+  details: Map<string, string | null> = detailsDesEcoles(sites),
+) {
+  const ordre = [...new Set(sites.map((s) => s.etablissementId))];
+  return ordre.map((id) => {
+    const siens = sites.filter((s) => s.etablissementId === id);
+    return { id, nom: siens[0]!.etablissement, sites: siens, detail: details.get(id) ?? null };
+  });
 }
 
 /**
  * Le nom d'une école tel qu'il s'affiche partout (titres, Mes accès, Quitter) : avec sa mention distinctive quand une
- * autre école ouverte porte le même nom, sinon le nom seul.
+ * autre école porte le même nom, sinon le nom seul.
  */
-export function nommerEcoles(sites: readonly SiteProposable[]) {
-  const details = new Map(groupesDEcoles(sites).map((g) => [g.id, g.detail]));
+export function nommerAvec(details: Map<string, string | null>) {
   return (etablissementId: string, nom: string) => {
     const detail = details.get(etablissementId);
     return detail ? `${nom} (${detail})` : nom;
@@ -163,18 +197,44 @@ function SelecteurEcole({
   choisir,
   saisies,
   variante,
+  details,
 }: {
   site: SiteProposable | null;
   sites: readonly SiteProposable[];
   choisir: (id: string) => void;
   saisies: ReadonlySet<string>;
   variante: 'cote' | 'haut';
+  /** Les mentions distinctives communes à tout l'écran (sites et accès). */
+  details?: Map<string, string | null> | undefined;
 }) {
   const racine = useRef<HTMLDivElement>(null);
   const declencheur = useRef<HTMLButtonElement>(null);
   const m = useMenu(racine, declencheur);
   const cote = variante === 'cote';
-  const groupes = groupesDEcoles(sites);
+  const groupes = groupesDEcoles(sites, details);
+  const liste = useRef<HTMLDivElement>(null);
+  const [hauteur, setHauteur] = useState<number | null>(null);
+  // La liste ouverte ne dépasse jamais la hauteur visible (paysage, texte agrandi, liste longue) : elle s'arrête au-dessus
+  // de la barre du bas quand celle-ci est affichée, et défile à l'intérieur.
+  useLayoutEffect(() => {
+    if (!m.ouvert) return;
+    const mesurer = () => {
+      const el = liste.current;
+      if (!el) return;
+      const vue = window.visualViewport?.height ?? innerHeight;
+      const bas = document.querySelector<HTMLElement>('.ecole-bas');
+      const barre =
+        bas && getComputedStyle(bas).display !== 'none' ? bas.getBoundingClientRect().height : 0;
+      setHauteur(Math.max(96, Math.floor(vue - el.getBoundingClientRect().top - barre - 8)));
+    };
+    mesurer();
+    addEventListener('resize', mesurer);
+    window.visualViewport?.addEventListener('resize', mesurer);
+    return () => {
+      removeEventListener('resize', mesurer);
+      window.visualViewport?.removeEventListener('resize', mesurer);
+    };
+  }, [m.ouvert]);
   const detailCourant = groupes.find((g) => g.id === site?.etablissementId)?.detail ?? null;
   const corps = (
     <>
@@ -238,15 +298,18 @@ function SelecteurEcole({
       </button>
       {m.ouvert && (
         <div
+          ref={liste}
           id={m.id}
           role="group"
           aria-label="Mes écoles et sites"
+          data-liste-ecoles
+          style={hauteur ? { maxHeight: hauteur } : undefined}
           className={cn(
             'z-30 flex max-h-[70dvh] flex-col overflow-y-auto rounded-xl border border-border bg-card text-foreground shadow-lg',
             // Téléphone : la liste se pose sous la barre, d'un bord à l'autre moins la gouttière, jamais plus large que l'écran.
             cote
               ? 'absolute top-full right-0 left-0 mt-2'
-              : 'absolute top-full right-[max(0.75rem,env(safe-area-inset-right))] left-[max(0.75rem,env(safe-area-inset-left))] mt-1 max-h-[calc(100dvh-9rem)]',
+              : 'absolute top-full right-[max(0.75rem,env(safe-area-inset-right))] left-[max(0.75rem,env(safe-area-inset-left))] mt-1',
           )}
         >
           {groupes.map((g) => (
@@ -402,6 +465,7 @@ export function CadreEcole({
   sites,
   choisirSite,
   saisies,
+  details,
   rubrique,
   aller,
   compteurSuivi,
@@ -415,6 +479,8 @@ export function CadreEcole({
   choisirSite: (id: string) => void;
   /** Les sites qui gardent une correction commencée : la liste le dit. */
   saisies: ReadonlySet<string>;
+  /** Les mentions distinctives des écoles homonymes, communes à tout l'écran. */
+  details?: Map<string, string | null> | undefined;
   rubrique: RubriqueEcole;
   aller: (r: RubriqueEcole) => void;
   /** Une question de NTanova attend l'école : une pastille sur « Suivi ». */
@@ -482,6 +548,7 @@ export function CadreEcole({
           choisir={choisirSite}
           saisies={saisies}
           variante="cote"
+          details={details}
         />
         <nav aria-label="Mon école" className="flex flex-col gap-0.5">
           {lienDestination(ACCUEIL, 'cote')}
@@ -522,6 +589,7 @@ export function CadreEcole({
             choisir={choisirSite}
             saisies={saisies}
             variante="haut"
+            details={details}
           />
           <MenuCompte
             compte={compte}

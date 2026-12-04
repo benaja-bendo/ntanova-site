@@ -41,7 +41,7 @@ import {
   phraseRefus,
 } from './InvitationsRecues';
 import { QuitterEcole } from './QuitterEcole';
-import { ProfilEcole } from './ProfilEcole';
+import { ProfilEcole, useProfilPartage, type ProfilPartage } from './ProfilEcole';
 import type { RefusInvitation } from '../../modele/espace-ecole';
 import {
   CANAL_SESSION_ECOLE,
@@ -55,7 +55,13 @@ import {
   type MessageCanalEcole,
   type RubriqueEcole,
 } from './session-onglet';
-import { CadreEcole, TitreDestination, libelleSite, nommerEcoles } from './CadreEcole';
+import {
+  CadreEcole,
+  TitreDestination,
+  detailsDesEcoles,
+  libelleSite,
+  nommerAvec,
+} from './CadreEcole';
 import { EtatDeLecture, MaPage, SuiviDuSite, usePageDuSite, type Brouillons } from './MaPage';
 import type { SiteProposable } from '../../modele/vitrine-ecole';
 import {
@@ -140,6 +146,8 @@ export default function App({
   // La saisie commencée de chaque site, le temps de l'onglet : une table stable, vidée à la déconnexion.
   const [brouillons] = useState<Brouillons>(() => new Map());
   const mandatsVus = useRef<MandatEcole[] | null>(null);
+  /** Le nom et sa saisie, tenus ici : changer de site remonte l'écran sans les perdre. */
+  const profil = useProfilPartage(port, compte?.id ?? null);
   const canal = useRef<BroadcastChannel | null>(null);
   const initialise = useRef(false);
 
@@ -594,7 +602,8 @@ export default function App({
   const sitesOuverts = sites ?? [];
   const site = sitesOuverts.find((x) => x.siteId === siteChoisi) ?? sitesOuverts[0] ?? null;
   /** Deux écoles du même nom se distinguent partout où elles sont nommées. */
-  const nommer = nommerEcoles(sitesOuverts);
+  const details = detailsDesEcoles(sitesOuverts, mandats ?? []);
+  const nommer = nommerAvec(details);
 
   /** Une destination par un geste : l'adresse la garde (retour du navigateur), l'onglet aussi (F5), son titre a le focus. */
   const aller = (prochaine: RubriqueEcole) => {
@@ -717,6 +726,7 @@ export default function App({
         compte={compte}
         site={site}
         nomEcole={nommer(site.etablissementId, site.etablissement)}
+        details={details}
         sites={sitesOuverts}
         choisirSite={choisirSite}
         rubrique={rubrique}
@@ -729,6 +739,7 @@ export default function App({
         deconnecter={() => void deconnecter(false)}
         bandeaux={bandeaux}
         mandats={mandats ?? []}
+        profil={profil}
         acces={
           <>
             {invitationsRecues}
@@ -777,6 +788,7 @@ function SiteOuvert({
   compte,
   site,
   nomEcole,
+  details,
   sites,
   choisirSite,
   rubrique,
@@ -790,6 +802,7 @@ function SiteOuvert({
   bandeaux,
   acces,
   mandats,
+  profil,
   invitationsEnAttente,
 }: {
   port: PortEspaceEcole;
@@ -797,6 +810,7 @@ function SiteOuvert({
   site: SiteProposable;
   /** Le nom de l'école ouverte, distingué d'une homonyme. */
   nomEcole: string;
+  details: Map<string, string | null>;
   sites: readonly SiteProposable[];
   choisirSite: (id: string) => void;
   rubrique: RubriqueEcole;
@@ -810,6 +824,7 @@ function SiteOuvert({
   bandeaux: ReactNode;
   acces: ReactNode;
   mandats: readonly MandatEcole[];
+  profil: ProfilPartage;
   invitationsEnAttente: number;
 }) {
   const etat = usePageDuSite({ port, siteId: site.siteId, relireAcces, brouillons });
@@ -831,6 +846,7 @@ function SiteOuvert({
           etablissement={nomEcole}
           mandats={mandats}
           deconnecter={deconnecter}
+          profil={profil}
         />
       </>
     );
@@ -979,6 +995,7 @@ function SiteOuvert({
       sites={sites}
       choisirSite={choisirSite}
       saisies={saisies}
+      details={details}
       rubrique={rubrique}
       aller={aller}
       compteurSuivi={geste === 'repondre' ? 1 : 0}

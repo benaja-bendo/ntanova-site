@@ -60,39 +60,46 @@ export function Rond({
   );
 }
 
-/** Le champ du nom affiché, avec son compteur et ses deux gestes. Le même pour la feuille et le champ sur place. */
-export function EditeurNom({
+/**
+ * L'état du champ du nom : le texte, l'envoi, le refus. Interne à `EditeurNom` (Mon compte), ou tenu plus haut quand
+ * l'écran peut être remonté pendant la saisie (Mon école : changer de site garde le texte et l'envoi en cours).
+ */
+export interface ControleNom {
+  texte: string;
+  changer: (texte: string) => void;
+  essaye: boolean;
+  envoi: 'repos' | 'en_cours';
+  refus: string | null;
+  enregistrer: () => Promise<void>;
+  fermer: () => void;
+  /** Faux quand le champ revient après un remontage : il ne reprend pas le focus. */
+  focusAuMontage: boolean;
+}
+
+/** La logique d'envoi du nom, commune aux deux usages. */
+export function useEnvoiNom({
   port,
   nom,
+  texte,
+  setTexte,
   surEnregistre,
   fermer,
-  aideCompte,
 }: {
-  port: PortEspaceEcole;
+  port: PortEspaceEcole | null;
   nom: string;
-  /** Une phrase de plus, lue avec le champ (par exemple : le nom vaut aussi pour le compte NTanova). */
-  aideCompte?: string;
+  texte: string;
+  setTexte: (t: string) => void;
   surEnregistre: (nom: string) => void;
   fermer: () => void;
-}) {
-  const [texte, setTexte] = useState(nom);
+}): Omit<ControleNom, 'focusAuMontage'> {
   const [essaye, setEssaye] = useState(false);
   const [envoi, setEnvoi] = useState<'repos' | 'en_cours'>('repos');
   const [refus, setRefus] = useState<string | null>(null);
-  const champ = useRef<HTMLInputElement>(null);
-  const aide = useId();
-  const id = useId();
   const erreur = erreurNom(texte);
-  const restants = NOM_AFFICHE_MAX - [...nettoyerNom(texte)].length;
-
-  useEffect(() => {
-    champ.current?.focus();
-    champ.current?.select();
-  }, []);
 
   const enregistrer = async () => {
     setEssaye(true);
-    if (erreur || envoi === 'en_cours') return;
+    if (erreur || envoi === 'en_cours' || !port) return;
     const moi = port.compte();
     if (!moi) return;
     if (nettoyerNom(texte) === nom) return fermer();
@@ -106,6 +113,8 @@ export function EditeurNom({
     try {
       const ecrit = await port.changerNom(nettoyerNom(texte));
       if (port.compte() !== moi) return;
+      setEnvoi('repos');
+      setEssaye(false);
       surEnregistre(ecrit);
     } catch (e) {
       if (port.compte() !== moi) return;
@@ -117,6 +126,68 @@ export function EditeurNom({
       setEnvoi('repos');
     }
   };
+  return {
+    texte,
+    changer: (t) => {
+      setTexte(t);
+      setRefus(null);
+    },
+    essaye,
+    envoi,
+    refus,
+    enregistrer,
+    fermer: () => {
+      if (envoi === 'en_cours') return;
+      setEssaye(false);
+      setRefus(null);
+      fermer();
+    },
+  };
+}
+
+/** Le champ du nom affiché, avec son compteur et ses deux gestes. Le même pour la feuille et le champ sur place. */
+export function EditeurNom({
+  port,
+  nom,
+  surEnregistre,
+  fermer,
+  aideCompte,
+  controle,
+}: {
+  port: PortEspaceEcole;
+  nom: string;
+  /** Une phrase de plus, lue avec le champ (par exemple : le nom vaut aussi pour le compte NTanova). */
+  aideCompte?: string;
+  surEnregistre: (nom: string) => void;
+  fermer: () => void;
+  /** L'état tenu plus haut (Mon école) ; sans lui, le champ tient le sien (Mon compte). */
+  controle?: ControleNom;
+}) {
+  const [texteLocal, setTexteLocal] = useState(nom);
+  const local = useEnvoiNom({
+    port,
+    nom,
+    texte: texteLocal,
+    setTexte: setTexteLocal,
+    surEnregistre,
+    fermer,
+  });
+  const c: ControleNom = controle ?? { ...local, focusAuMontage: true };
+  const { texte, essaye, envoi, refus } = c;
+  const champ = useRef<HTMLInputElement>(null);
+  const aide = useId();
+  const id = useId();
+  const erreur = erreurNom(texte);
+  const restants = NOM_AFFICHE_MAX - [...nettoyerNom(texte)].length;
+
+  const focusAuMontage = useRef(c.focusAuMontage);
+  useEffect(() => {
+    if (!focusAuMontage.current) return;
+    champ.current?.focus();
+    champ.current?.select();
+  }, []);
+  const enregistrer = c.enregistrer;
+  const fermerChamp = c.fermer;
 
   return (
     <form
@@ -129,7 +200,7 @@ export function EditeurNom({
       onKeyDown={(ev) => {
         if (ev.key === 'Escape' && envoi !== 'en_cours') {
           ev.stopPropagation();
-          fermer();
+          fermerChamp();
         }
       }}
     >
@@ -144,10 +215,7 @@ export function EditeurNom({
         autoComplete="name"
         aria-describedby={aide}
         aria-invalid={essaye && erreur ? true : undefined}
-        onChange={(ev) => {
-          setTexte(ev.target.value);
-          setRefus(null);
-        }}
+        onChange={(ev) => c.changer(ev.target.value)}
       />
       <p id={aide} className="m-0 text-sm text-muted-foreground">
         {aideCompte && <>{aideCompte} </>}
@@ -181,7 +249,7 @@ export function EditeurNom({
           type="button"
           className={v2.boutonSecondaire}
           disabled={envoi === 'en_cours'}
-          onClick={fermer}
+          onClick={fermerChamp}
         >
           Annuler
         </button>
@@ -207,6 +275,7 @@ export function FeuilleNom({
   nom: string;
   surEnregistre: (nom: string) => void;
   aideCompte?: string;
+  controle?: ControleNom;
 }) {
   return (
     <Sheet open={ouverte} onOpenChange={(o) => !o && fermer()}>

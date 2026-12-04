@@ -18,10 +18,112 @@ import {
 import type { Utilisateur } from '../../modele/ports';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
-import { EditeurNom, FeuilleNom, ResumeProfil, Rond, useLarge } from './Profil';
+import {
+  EditeurNom,
+  FeuilleNom,
+  ResumeProfil,
+  Rond,
+  useEnvoiNom,
+  useLarge,
+  type ControleNom,
+} from './Profil';
 
 /** Dit avant toute modification que le nom n'est pas propre à l'école. */
 const AIDE_NOM = 'Ce nom s’applique aussi à votre compte NTanova.';
+
+/**
+ * Le profil tenu au-dessus de l'écran du site (`App`) : changer de site remonte cet écran (`key`), mais le nom lu, la
+ * saisie en cours et l'envoi en vol restent. Lu une fois par compte ; une lecture partie avant un enregistrement est
+ * ignorée à son retour, pour qu'un ancien nom ne revienne jamais.
+ */
+export interface ProfilPartage {
+  resume: ResumeCompte | null;
+  lecture: 'attente' | 'ok' | 'erreur';
+  edition: boolean;
+  enregistre: boolean;
+  controle: ControleNom;
+  lire: () => Promise<void>;
+  ouvrir: () => void;
+}
+
+export function useProfilPartage(
+  port: PortEspaceEcole | null,
+  compteId: string | null,
+): ProfilPartage {
+  const [resume, setResume] = useState<ResumeCompte | null>(null);
+  const [lecture, setLecture] = useState<'attente' | 'ok' | 'erreur'>('attente');
+  const [edition, setEdition] = useState(false);
+  const [enregistre, setEnregistre] = useState(false);
+  const [texte, setTexte] = useState('');
+  const [focusChamp, setFocusChamp] = useState(false);
+  const generation = useRef(0);
+
+  const lire = useCallback(async () => {
+    if (!port) return;
+    const g = ++generation.current;
+    setLecture('attente');
+    try {
+      const r = await port.monCompte();
+      if (g !== generation.current) return;
+      setResume(r);
+      setLecture('ok');
+    } catch {
+      if (g !== generation.current) return;
+      setLecture('erreur');
+    }
+  }, [port]);
+
+  // Un autre compte (ou la déconnexion) repart de zéro.
+  useEffect(() => {
+    generation.current += 1;
+    /* eslint-disable react-hooks/set-state-in-effect -- remise à zéro par compte, puis lecture */
+    setResume(null);
+    setLecture('attente');
+    setEdition(false);
+    setEnregistre(false);
+    setTexte('');
+    /* eslint-enable react-hooks/set-state-in-effect */
+    if (compteId) void lire();
+  }, [compteId, lire]);
+
+  // Le champ prend le focus à son ouverture seulement, pas quand il revient après un changement de site.
+  useEffect(() => {
+    if (!edition || !focusChamp) return;
+    const t = requestAnimationFrame(() => setFocusChamp(false));
+    return () => cancelAnimationFrame(t);
+  }, [edition, focusChamp]);
+
+  const nom = resume?.nom ?? '';
+  const envoi = useEnvoiNom({
+    port,
+    nom,
+    texte,
+    setTexte,
+    surEnregistre: (ecrit) => {
+      generation.current += 1; // une lecture encore en vol ne ramènera pas l'ancien nom
+      setResume((r) => (r ? { ...r, nom: ecrit } : r));
+      setLecture('ok');
+      setEdition(false);
+      setEnregistre(true);
+    },
+    fermer: () => setEdition(false),
+  });
+
+  return {
+    resume,
+    lecture,
+    edition,
+    enregistre,
+    controle: { ...envoi, focusAuMontage: focusChamp },
+    lire,
+    ouvrir: () => {
+      setTexte(nom);
+      setEnregistre(false);
+      setFocusChamp(true);
+      setEdition(true);
+    },
+  };
+}
 
 export function ProfilEcole({
   port,
@@ -30,6 +132,7 @@ export function ProfilEcole({
   etablissement,
   mandats,
   deconnecter,
+  profil,
 }: {
   port: PortEspaceEcole;
   compte: Utilisateur;
@@ -37,47 +140,22 @@ export function ProfilEcole({
   etablissement: string;
   mandats: readonly MandatEcole[];
   deconnecter: () => void;
+  profil: ProfilPartage;
 }) {
-  const [resume, setResume] = useState<ResumeCompte | null>(null);
-  const [lecture, setLecture] = useState<'attente' | 'ok' | 'erreur'>('attente');
-  const [edition, setEdition] = useState(false);
-  const [enregistre, setEnregistre] = useState(false);
+  const { resume, lecture, edition, enregistre, controle } = profil;
   const large = useLarge();
   const boutonModifier = useRef<HTMLButtonElement>(null);
 
-  const lire = useCallback(async () => {
-    setLecture('attente');
-    try {
-      setResume(await port.monCompte());
-      setLecture('ok');
-    } catch {
-      setLecture('erreur');
-    }
-  }, [port]);
-
+  // Le champ se ferme (enregistré, annulé, Échap) : sur ordinateur, le focus revient au bouton.
+  const avant = useRef(edition);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- lecture au montage, comme « Mon compte »
-    void lire();
-  }, [lire]);
+    if (avant.current && !edition && large)
+      requestAnimationFrame(() => boutonModifier.current?.focus());
+    avant.current = edition;
+  }, [edition, large]);
 
   const nom = resume?.nom ?? '';
   const ceciEcole = mandats.filter((m) => m.etablissementId === etablissementId);
-  const surEnregistre = (ecrit: string) => {
-    setResume((r) => (r ? { ...r, nom: ecrit } : r));
-    setEdition(false);
-    setEnregistre(true);
-    // Sur ordinateur, le champ sur place disparaît : le focus revient au bouton, comme à l'annulation.
-    requestAnimationFrame(() => boutonModifier.current?.focus());
-  };
-  const fermer = () => {
-    setEdition(false);
-    requestAnimationFrame(() => boutonModifier.current?.focus());
-  };
-  const modifier = () => {
-    setEnregistre(false);
-    setEdition(true);
-  };
-
   return (
     <div className="flex flex-col gap-4" data-profil-ecole>
       <div className="flex items-center gap-4">
@@ -97,7 +175,7 @@ export function ProfilEcole({
       {lecture === 'erreur' && (
         <div className={cn(v2.bandeAttention, 'flex-col items-start gap-1')} role="status">
           <p>Votre profil n’a pas pu être lu.</p>
-          <button type="button" className={v2.lien} onClick={() => void lire()}>
+          <button type="button" className={v2.lien} onClick={() => void profil.lire()}>
             Réessayer
           </button>
         </div>
@@ -113,15 +191,16 @@ export function ProfilEcole({
         nom={nom}
         email={compte.email}
         creeLe={resume?.creeLe ?? null}
-        surModifier={modifier}
+        surModifier={profil.ouvrir}
         editeur={
           large && edition ? (
             <EditeurNom
               port={port}
               nom={nom}
-              surEnregistre={surEnregistre}
-              fermer={fermer}
+              surEnregistre={() => undefined}
+              fermer={controle.fermer}
               aideCompte={AIDE_NOM}
+              controle={controle}
             />
           ) : null
         }
@@ -161,12 +240,13 @@ export function ProfilEcole({
       {!large && (
         <FeuilleNom
           ouverte={edition}
-          fermer={() => setEdition(false)}
+          fermer={controle.fermer}
           retour={boutonModifier}
           port={port}
           nom={nom}
-          surEnregistre={surEnregistre}
+          surEnregistre={() => undefined}
           aideCompte={AIDE_NOM}
+          controle={controle}
         />
       )}
     </div>

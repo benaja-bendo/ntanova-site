@@ -1763,4 +1763,118 @@ test.describe('Mon profil dans Mon école', () => {
     }
     expect(await violations(page)).toEqual([]);
   });
+  /** Bicala acceptée (tout l'établissement : Plateau et Moungali), Plateau ouvert ; `modifier` ajuste l'état puis recharge. */
+  async function ouvrirBicala(page: Page, modifier?: string) {
+    await page.goto('/mon-compte/?scenario=bicala');
+    await continuer(page);
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await espaces.getByRole('button', { name: 'Accepter', exact: true }).click();
+    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await expect(accueilDe(page, '[Exemple] Bicala School')).toBeVisible();
+    if (!modifier) return;
+    await page.evaluate((code) => {
+      const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}');
+      new Function('e', code)(e);
+      localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+    }, modifier);
+    await page.reload();
+    await expect(accueilDe(page, '[Exemple] Bicala School')).toBeVisible();
+  }
+  const ouvrirMonProfil = async (page: Page) => {
+    await page.getByRole('button', { name: /^Compte et accès/ }).click();
+    await page.getByRole('link', { name: 'Mon profil' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeFocused();
+  };
+  const choisir = async (page: Page, site: RegExp) => {
+    await selecteurEcole(page).click();
+    await page
+      .getByRole('group', { name: 'Mes écoles et sites' })
+      .getByRole('button', { name: site })
+      .click();
+  };
+
+  test('changer de site pendant la saisie ou l’envoi du nom : la saisie reste, le nouveau nom reste, l’ancien ne revient pas ; 1 280 px', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await ouvrirBicala(page);
+    await ouvrirMonProfil(page);
+    const nomAffiche = page.getByRole('main').locator('[data-nom-affiche]').first();
+
+    // Une saisie commencée survit au changement de site ; le titre (pas le champ) prend le focus.
+    await page.getByRole('button', { name: /Modifier|Ajouter/ }).click();
+    await page.getByRole('textbox').fill('Brouillon gardé');
+    await choisir(page, /Moungali/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Mon profil' })).toBeFocused();
+    await expect(page.getByRole('textbox')).toHaveValue('Brouillon gardé');
+    await page.getByRole('button', { name: 'Annuler' }).click();
+    await expect(page.getByRole('textbox')).toHaveCount(0);
+
+    // Un envoi en vol quand on change de site : le nom écrit s'affiche et se dit enregistré, jamais l'ancien.
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '700'));
+    await page.getByRole('button', { name: /Modifier|Ajouter/ }).click();
+    await page.getByRole('textbox').fill('Mme Awa Mabiala');
+    await page.getByRole('button', { name: 'Enregistrer' }).click();
+    await choisir(page, /Plateau/);
+    await expect(page.getByRole('status').filter({ hasText: 'Nom enregistré.' })).toBeVisible();
+    await expect(nomAffiche).toHaveText('Mme Awa Mabiala');
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-latence', '50'));
+    await choisir(page, /Moungali/);
+    await expect(nomAffiche).toHaveText('Mme Awa Mabiala');
+    await page.reload();
+    await expect(nomAffiche).toHaveText('Mme Awa Mabiala');
+  });
+
+  test('une homonyme suspendue : Mes accès et « Quitter cette école » distinguent les deux écoles ; 360 puis 1 280 px', async ({
+    page,
+  }) => {
+    await ouvrirBicala(
+      page,
+      `const moi = e.mandats.find((m) => m.etablissementId.endsWith('b0'));
+       e.mandats.push({ ...moi, id: 'm-suspendu', etablissementId: '30000000-0000-4000-8000-0000000000d0',
+         siteId: null, site: null, role: 'tient_la_page', statut: 'suspendu' });`,
+    );
+    for (const largeur of [360, 1280]) {
+      await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
+      await page.getByRole('button', { name: /^Compte et accès/ }).click();
+      await page.getByRole('link', { name: 'Mes accès', exact: true }).click();
+      for (const detail of ['fiche n° 731406', 'accès suspendu']) {
+        const nom = `[Exemple] Bicala School (${detail})`;
+        await expect(page.getByRole('heading', { level: 2, name: nom })).toBeVisible();
+        await expect(
+          page.getByRole('button', { name: `Quitter cette école : ${nom}` }),
+        ).toBeVisible();
+      }
+      // L'école ouverte porte la même mention dans le sélecteur et le titre.
+      await expect(selecteurEcole(page)).toHaveAccessibleName(/fiche n° 731406/);
+      await sansDebordement(page);
+    }
+  });
+
+  test('sélecteur en paysage, texte agrandi, liste longue : la liste tient dans la hauteur visible, défile, et le dernier site se choisit', async ({
+    page,
+  }) => {
+    await ouvrirBicala(
+      page,
+      `for (let i = 1; i <= 9; i++) e.sites.push({ id: '40000000-0000-4000-8000-0000000001' + String(i).padStart(2, '0'),
+         etablissementId: '30000000-0000-4000-8000-0000000000b0', etablissement: e.sites.find((s) => s.etablissementId.endsWith('b0')).etablissement,
+         site: 'Annexe ' + i, actif: true });`,
+    );
+    await page.setViewportSize({ width: 740, height: 360 });
+    await page.addStyleTag({ content: 'html { font-size: 200% !important; }' });
+    await selecteurEcole(page).click();
+    const liste = page.getByRole('group', { name: 'Mes écoles et sites' });
+    await expect(liste).toBeVisible();
+    const boite = (await liste.boundingBox())!;
+    const barre = (await page.locator('.ecole-bas').boundingBox())!;
+    expect(boite.y + boite.height).toBeLessThanOrEqual(barre.y);
+    expect(boite.x).toBeGreaterThanOrEqual(0);
+    expect(boite.x + boite.width).toBeLessThanOrEqual(740);
+    expect(await liste.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    const derniere = liste.getByRole('button', { name: /Annexe 9/ });
+    await derniere.scrollIntoViewIfNeeded();
+    await derniere.click();
+    await expect(selecteurEcole(page)).toHaveAccessibleName(/Annexe 9/);
+    await sansDebordement(page);
+  });
 });
