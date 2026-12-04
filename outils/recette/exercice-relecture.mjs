@@ -686,13 +686,20 @@ try {
     'Fleuve : la saisie de l’administration est servie à la place de la proposition, « remplacée »',
   );
   constat(
-    cAnnexe.vue === revAvantAnnexe &&
+    (LOT_2
+      ? cAnnexe.vue === revAvantAnnexe
+      : cAnnexe.vue === revision(SITE.annexe) &&
+        cAnnexe.vue !== revAvantAnnexe &&
+        sql(`select shifts::text from public.campuses where id = '${SITE.annexe}'`) ===
+          '{journee}') &&
       Object.keys(cAnnexe.etats).length === 0 &&
       statut(p5) === 'a_reverifier' &&
       statut(p5bis) === 'a_reverifier' &&
       sql(`select shifts::text from public.public_campuses where id = '${SITE.annexe}'`) ===
         '{journee}',
-    'Annexe transférée : la fiche construite sert la révision antérieure aux deux acceptations en vérification',
+    LOT_2
+      ? 'Annexe transférée : la projection sert la révision antérieure aux deux acceptations en vérification'
+      : 'Annexe transférée : le catalogue rend les horaires d’avant les deux acceptations, et la fiche sert cette nouvelle révision',
   );
   const reAccept = await decider(p5, 'accepter');
   constat(
@@ -724,7 +731,8 @@ try {
     finAccept.code === 0 &&
       rPont.statut === 200 &&
       statut(p6) === 'a_reverifier' &&
-      sql(`select shifts::text from public.campuses where id = '${SITE.pont}'`) === '{soir}',
+      sql(`select shifts::text from public.campuses where id = '${SITE.pont}'`) ===
+        (LOT_2 ? '{soir}' : '{journee}'),
     'Le rattachement attend l’acceptation, puis renvoie l’acceptée non publiée en vérification',
   );
   const p7 = await envoyer(paul, SITE.gare, ['matin']);

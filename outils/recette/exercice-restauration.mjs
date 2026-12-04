@@ -727,16 +727,18 @@ try {
     ) === '2',
     'A : une proposition envoyée et une acceptée sans publication reviennent en vérification',
   );
+  const horairesApres = sql(
+    'cible',
+    `select shifts::text || ' ' || shifts_revision from public.campuses where id = '${CAMPUS}'`,
+  );
   constat(
-    sql(
-      'cible',
-      `select shifts::text || ' ' || shifts_revision from public.campuses where id = '${CAMPUS}'`,
-    ) === `{soir} ${revisionSource}` &&
+    horairesApres.split(' ')[0] === horairesAvantCorrection.split(' ')[0] &&
+      horairesApres.split(' ')[1] !== revisionSource &&
       sql(
         'cible',
         `select count(*) from prive.page_proposals where id = '${propositions[0]}' and applied_revision = '${revisionSource}'`,
       ) === '1',
-    'A : les horaires acceptés et leur révision sont restaurés tels quels : une nouvelle relecture les retrouvera sans les réécrire',
+    'A : la correction acceptée sans publication quitte le catalogue : les horaires d’avant elle reviennent, sous une nouvelle révision ; une nouvelle relecture les réécrira (20261206200000)',
   );
   const irisSurA = await accepter(C, pendant.iris, liens.iris);
   const monaSurA = await appel(C, '/rest/v1/rpc/my_school_memberships', {
@@ -763,8 +765,8 @@ try {
     sql(
       'cible',
       `select shifts::text || ' ' || shifts_revision from public.public_campuses where id = '${CAMPUS}'`,
-    ) === horairesAvantCorrection,
-    'A : republier la fiche ne ressort pas la correction encore en vérification',
+    ) === horairesApres,
+    'A : republier la fiche ne ressort pas la correction encore en vérification ; elle sert ce que dit le catalogue',
   );
 
   etape('Restauration de B dans un projet neuf');
@@ -1042,6 +1044,10 @@ try {
     'public.school_memberships': comptesB['public.school_memberships'] + 1,
     'prive.journal_mandats': comptesB['prive.journal_mandats'] + 3,
     'prive.journal_propositions': comptesB['prive.journal_propositions'] + 2,
+    // Horaires (`20261206200000`) : l'acceptée sans publication repasse à revérifier et quitte le catalogue : un retour
+    // à l'historique du site et une révision nouvelle des horaires.
+    'prive.school_profile_history': comptesB['prive.school_profile_history'] + 1,
+    'prive.revisions_horaires': comptesB['prive.revisions_horaires'] + 1,
   };
   const ecarts = Object.keys({ ...attendus, ...comptesC }).filter(
     (t) => attendus[t] !== comptesC[t],
