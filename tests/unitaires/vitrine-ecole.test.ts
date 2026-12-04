@@ -107,7 +107,7 @@ describe('le suivi', () => {
     });
     expect(s('en_ligne')).toMatchObject({
       qui: 'personne',
-      phrase: 'Vos horaires sont sur la page.',
+      phrase: 'Vos horaires sont sur votre page.',
     });
     expect(s('remplacee')).toMatchObject({ qui: 'personne', titre: 'Remplacée' });
     expect(s('refusee')).toMatchObject({ qui: 'personne', titre: 'Non retenue' });
@@ -129,7 +129,7 @@ describe('le suivi', () => {
 
   // Retours du fondateur sur la PR 269 : le lien mène à la fiche que les familles consultent (la production), même depuis
   // l'espace école d'essai ; l'origine vient de `site` (astro.config.mjs).
-  it('« Voir la page publique » seulement après le constat, sur la fiche de production encore publiée', () => {
+  it('« Voir ma page » (Suivi) seulement après le constat, sur la fiche de production encore publiée', () => {
     const page = { publie: true, numeroPublic: '482913' };
     const prod = 'https://ntanova.com';
     expect(lienPagePublique({ statut: 'en_ligne' }, page, prod)).toBe(
@@ -147,7 +147,7 @@ describe('le suivi', () => {
     expect(lienPagePublique({ statut: 'en_ligne' }, page, 'javascript:alert(1)')).toBeNull();
   });
 
-  it('lot E : « Voir la fiche publique » de Ma page mène à la fiche de production publiée, quelle que soit la correction', () => {
+  it('lot E : « Voir ma page » de Ma page mène à la fiche de production publiée, quelle que soit la correction', () => {
     const page = { publie: true, numeroPublic: '731406' };
     expect(lienFichePublique(page, 'https://ntanova.com')).toBe(
       'https://ntanova.com/ecoles/731406/',
@@ -229,49 +229,49 @@ describe('le suivi', () => {
       { publie: true, horaires: ['matin'] as 'matin'[] },
       { ...constat, statut: 'en_ligne' as const },
       'publies',
-      'Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne le 4 décembre 2026.',
+      'Les familles voient ces horaires sur votre page : NTanova a constaté leur mise en ligne le 4 décembre 2026.',
     ],
     [
       'publiés, constat sans date',
       { publie: true, horaires: ['matin'] as 'matin'[] },
       { propose: ['matin'] as 'matin'[], dialogue: [], statut: 'en_ligne' as const },
       'publies',
-      'Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne.',
+      'Les familles voient ces horaires sur votre page : NTanova a constaté leur mise en ligne.',
     ],
     [
       'acceptés, mise en ligne à confirmer',
       { publie: true, horaires: ['matin'] as 'matin'[] },
       { ...constat, statut: 'acceptee' as const },
       'a_confirmer',
-      'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : la fiche peut montrer les anciens.',
+      'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : votre page peut montrer les anciens.',
     ],
     [
       'fiche visible sans constat',
       { publie: true, horaires: ['matin'] as 'matin'[] },
       null,
       'fiche_visible',
-      'Ouvrez la fiche publique pour vérifier les horaires affichés.',
+      'Ouvrez votre page pour vérifier les horaires affichés.',
     ],
     [
       'fiche visible, constat d’autres horaires',
       { publie: true, horaires: ['journee'] as 'journee'[] },
       { ...constat, statut: 'en_ligne' as const },
       'fiche_visible',
-      'Ouvrez la fiche publique pour vérifier les horaires affichés.',
+      'Ouvrez votre page pour vérifier les horaires affichés.',
     ],
     [
       'fiche retirée après le constat',
       { publie: false, horaires: ['matin'] as 'matin'[] },
       { ...constat, statut: 'en_ligne' as const },
       'fiche_retiree',
-      'Aucune fiche n’est visible des familles. NTanova a confirmé la mise en ligne des horaires le 4 décembre 2026. La fiche est actuellement retirée.',
+      'Votre page n’est pas visible des familles. NTanova a confirmé la mise en ligne des horaires le 4 décembre 2026. Votre page est actuellement retirée.',
     ],
     [
       'aucune fiche',
       { publie: false, horaires: ['matin'] as 'matin'[] },
       null,
       'aucune_fiche',
-      'Aucune fiche n’est visible des familles : ces horaires restent dans le catalogue.',
+      'Votre page n’est pas visible des familles : ces horaires restent dans le catalogue.',
     ],
   ])('fiche publique, %s : une phrase exacte', (_cas, page, suivie, etat, phrase) => {
     const r = publicationDesHoraires(page, suivie);
@@ -290,11 +290,11 @@ describe('le suivi', () => {
     expect(publicationDesHoraires({ publie: false, horaires: ['matin'] }, p)).toEqual({
       etat: 'fiche_retiree',
       phrase:
-        'Aucune fiche n’est visible des familles. NTanova a confirmé la mise en ligne des horaires le 4 décembre 2026. La fiche est actuellement retirée.',
+        'Votre page n’est pas visible des familles. NTanova a confirmé la mise en ligne des horaires le 4 décembre 2026. Votre page est actuellement retirée.',
     });
     expect(publicationDesHoraires({ publie: false, horaires: ['matin'] }, null)).toEqual({
       etat: 'aucune_fiche',
-      phrase: 'Aucune fiche n’est visible des familles : ces horaires restent dans le catalogue.',
+      phrase: 'Votre page n’est pas visible des familles : ces horaires restent dans le catalogue.',
     });
     expect(
       publicationDesHoraires({ publie: false, horaires: ['matin'] }, { ...p, statut: 'acceptee' })
@@ -304,11 +304,13 @@ describe('le suivi', () => {
 
   it('une fiche retirée après le constat : les horaires ont été publiés, la fiche ne l’est plus', () => {
     const p = { statut: 'en_ligne' as const, dialogue: [], enLigneLe: '2026-12-04T09:00:00Z' };
-    expect(suiviDeLaCorrection(p, { publie: true }).phrase).toBe('Vos horaires sont sur la page.');
+    expect(suiviDeLaCorrection(p, { publie: true }).phrase).toBe(
+      'Vos horaires sont sur votre page.',
+    );
     expect(suiviDeLaCorrection(p, { publie: false })).toMatchObject({
       qui: 'personne',
       phrase:
-        'NTanova a confirmé la mise en ligne des horaires le 4 décembre 2026. La fiche est actuellement retirée.',
+        'NTanova a confirmé la mise en ligne des horaires le 4 décembre 2026. Votre page est actuellement retirée.',
     });
   });
 

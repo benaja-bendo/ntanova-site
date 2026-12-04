@@ -617,7 +617,7 @@ export function MaPage({
         </section>
       ))}
       <p className="m-0 text-sm text-muted-foreground">
-        Les frais, les photos et les autres informations de la fiche se corrigent encore en écrivant
+        Les frais, les photos et les autres informations de la page se corrigent encore en écrivant
         à NTanova.
       </p>
     </div>
@@ -647,7 +647,7 @@ function FichePublique({
   return (
     <section className={v2.carte} aria-labelledby="ma-page-fiche">
       <h2 id="ma-page-fiche" className={v2.titreSection}>
-        Votre fiche publique
+        Ma page en ligne
       </h2>
       {lien ? (
         <>
@@ -671,14 +671,14 @@ function FichePublique({
               target="_blank"
               rel="noopener"
             >
-              Voir la fiche publique<span className="sr-only"> (nouvel onglet)</span>
+              Voir ma page<span className="sr-only"> (nouvel onglet)</span>
             </a>
             <button
               type="button"
               className={cn(v2.boutonSecondaire, 'max-lg:flex-1')}
               onClick={copier}
             >
-              Copier le lien
+              Copier le lien de ma page
             </button>
           </div>
           <p className="m-0 min-h-5 text-sm text-muted-foreground" role="status">
@@ -688,8 +688,8 @@ function FichePublique({
       ) : (
         <p className="m-0">
           {page.publie
-            ? 'La fiche publique de ce site n’a pas encore d’adresse.'
-            : 'Aucune fiche de ce site n’est visible des familles pour le moment.'}
+            ? 'La page de ce site n’a pas encore d’adresse.'
+            : 'La page de ce site n’est pas encore visible des familles.'}
         </p>
       )}
     </section>
@@ -800,7 +800,7 @@ function RubriqueHoraires({
         <p>{publication.phrase}</p>
         {fiche && (
           <a className={cn(v2.lien, 'w-fit')} href={fiche} target="_blank" rel="noopener">
-            Voir la fiche publique<span className="sr-only"> (nouvel onglet)</span>
+            Voir ma page<span className="sr-only"> (nouvel onglet)</span>
           </a>
         )}
       </section>
@@ -810,7 +810,7 @@ function RubriqueHoraires({
           <p>
             {envoi.etat === 'parti' && envoi.rejouee
               ? 'NTanova avait déjà reçu cette correction : elle n’est partie qu’une fois.'
-              : 'Envoyée à NTanova pour relecture. La fiche publique ne change pas avant.'}
+              : 'Envoyée à NTanova pour relecture. Votre page ne change pas avant.'}
           </p>
           <button type="button" className={cn(v2.boutonSecondairePetit)} onClick={allerSuivi}>
             Suivre ma correction
@@ -881,12 +881,12 @@ function RubriqueHoraires({
           {change && (
             <p className="m-0 border-l-4 border-primary pl-3" aria-live="polite">
               <span className="block text-sm text-muted-foreground">Aperçu avant envoi</span>
-              Si NTanova accepte, la fiche dira : <b>{liste(choix)}</b>.
+              Si NTanova accepte, votre page dira : <b>{liste(choix)}</b>.
             </p>
           )}
           {etat.ficheChangee && envoi.etat !== 'erreur' && (
             <p className={v2.bandeAttention} role="status">
-              La fiche a changé pendant votre saisie : dans le catalogue, {liste(page.horaires)}.
+              Votre page a changé pendant votre saisie : dans le catalogue, {liste(page.horaires)}.
               Vos cases sont gardées ; vérifiez-les avant d’envoyer.
             </p>
           )}
@@ -1126,7 +1126,7 @@ function Suivi({
       </p>
       {lien && (
         <a className={cn(v2.boutonSecondaire, 'w-fit')} href={lien} target="_blank" rel="noopener">
-          Voir la page publique
+          Voir ma page<span className="sr-only"> (nouvel onglet)</span>
         </a>
       )}
       {peutRetirer(p) &&

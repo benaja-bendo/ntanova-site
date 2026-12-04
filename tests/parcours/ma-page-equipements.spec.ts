@@ -63,7 +63,7 @@ const modifierEtat = (page: Page, code: string) =>
     localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
   }, code);
 
-const ficheDuSite = (page: Page) => page.getByRole('region', { name: 'Votre fiche publique' });
+const ficheDuSite = (page: Page) => page.getByRole('region', { name: 'Ma page en ligne' });
 const carteRubrique = (page: Page) => page.getByRole('region', { name: 'Équipements et services' });
 const ouvrirEquipements = async (page: Page) => {
   await page
@@ -100,10 +100,11 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     await expect(page.getByText('[Exemple] École les Palmiers · Site Centre')).toBeVisible();
 
     // La fiche que lisent les familles, sur l'origine de production ; son lien se copie.
-    await expect(
-      ficheDuSite(page).getByRole('link', { name: /Voir la fiche publique/ }),
-    ).toHaveAttribute('href', 'https://ntanova.com/ecoles/482913/');
-    await ficheDuSite(page).getByRole('button', { name: 'Copier le lien' }).click();
+    await expect(ficheDuSite(page).getByRole('link', { name: /Voir ma page/ })).toHaveAttribute(
+      'href',
+      'https://ntanova.com/ecoles/482913/',
+    );
+    await ficheDuSite(page).getByRole('button', { name: 'Copier le lien de ma page' }).click();
     await expect(ficheDuSite(page).getByRole('status')).toHaveText('Lien copié.');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       'https://ntanova.com/ecoles/482913/',
@@ -131,18 +132,16 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     );
     await accepter(page);
     await allerA(page, 'Ma page');
-    await ficheDuSite(page).getByRole('button', { name: 'Copier le lien' }).click();
+    await ficheDuSite(page).getByRole('button', { name: 'Copier le lien de ma page' }).click();
     await expect(ficheDuSite(page).getByRole('status')).toHaveText(
       'Copie impossible ici : touchez le lien pour le sélectionner, puis copiez-le.',
     );
     await modifierEtat(page, `for (const s of e.sites) s.publie = false;`);
     await revenirSurLEcran(page);
     await expect(
-      ficheDuSite(page).getByText(
-        'Aucune fiche de ce site n’est visible des familles pour le moment.',
-      ),
+      ficheDuSite(page).getByText('La page de ce site n’est pas encore visible des familles.'),
     ).toBeVisible();
-    await expect(page.getByRole('link', { name: /Voir la fiche publique/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /Voir ma page/ })).toHaveCount(0);
   });
 
   test('lire qui dit quoi, préparer, prévisualiser, envoyer une seule fois, suivre', async ({
@@ -195,7 +194,7 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
       'Infirmerie : il y en a',
       'Bibliothèque : il n’y en a pas',
       'Cantine : il y en a — Repas chauds à midi',
-      'Clôture : non précisé (retiré de la fiche)',
+      'Clôture : non précisé (retiré de votre page)',
     ]);
     await expect(
       apercu(page)
@@ -240,7 +239,7 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Suivi' })).toBeFocused();
     await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
     await expect(suivi(page).getByRole('list', { name: 'Changements proposés' })).toContainText(
-      'Clôture : non précisé (retiré de la fiche)',
+      'Clôture : non précisé (retiré de votre page)',
     );
     await expect(
       suivi(page).getByRole('list', { name: 'Où en est votre correction' }).getByRole('listitem'),
@@ -323,7 +322,7 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
       ),
     ).toBeVisible();
     await expect(suivi(page).getByText(/Acceptée le /)).toBeVisible();
-    await expect(suivi(page).getByRole('link', { name: 'Voir la page publique' })).toHaveCount(0);
+    await expect(suivi(page).getByRole('link', { name: /^Voir ma page/ })).toHaveCount(0);
     await allerA(page, 'Ma page');
     await expect(
       carteRubrique(page).getByText('Il y en a : Cantine, Clôture, Électricité.'),
@@ -364,18 +363,18 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
     await expect(admin.getByText(/^La version acceptée est servie : en ligne\./)).toBeVisible();
     await revenirSurLEcran(page);
-    await expect(suivi(page).getByText('Vos équipements sont sur la page.')).toBeVisible();
+    await expect(suivi(page).getByText('Vos équipements sont sur votre page.')).toBeVisible();
     await expect(
       suivi(page).getByRole('list', { name: 'Où en est votre correction' }).getByRole('listitem'),
     ).toHaveText([/Envoyée.*fait/, /Relue par NTanova.*fait/, /Sur votre page.*fait/]);
     await expect(suivi(page).getByText(/Acceptée le .*Constatée sur votre page le /)).toBeVisible();
-    await expect(suivi(page).getByRole('link', { name: 'Voir la page publique' })).toHaveAttribute(
+    await expect(suivi(page).getByRole('link', { name: /^Voir ma page/ })).toHaveAttribute(
       'href',
       'https://ntanova.com/ecoles/482913/',
     );
     await allerA(page, 'Ma page');
     await expect(
-      carteRubrique(page).getByText(/^Les familles voient ces équipements sur la fiche/),
+      carteRubrique(page).getByText(/^Les familles voient ces équipements sur votre page/),
     ).toBeVisible();
     expect(await violations(admin)).toEqual([]);
   });

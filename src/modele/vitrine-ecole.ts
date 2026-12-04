@@ -304,10 +304,10 @@ export function suiviDeLaCorrection(
       if (page?.publie === false)
         return {
           qui: 'personne',
-          titre: 'Fiche retirée',
-          phrase: `NTanova a confirmé la mise en ligne ${mots.des}${p.enLigneLe ? ` le ${dateLongue(p.enLigneLe)}` : ''}. La fiche est actuellement retirée.`,
+          titre: 'Page retirée',
+          phrase: `NTanova a confirmé la mise en ligne ${mots.des}${p.enLigneLe ? ` le ${dateLongue(p.enLigneLe)}` : ''}. Votre page est actuellement retirée.`,
         };
-      return { qui: 'personne', titre: 'Sur votre page', phrase: `${mots.vos} sur la page.` };
+      return { qui: 'personne', titre: 'Sur votre page', phrase: `${mots.vos} sur votre page.` };
     case 'remplacee':
       return {
         qui: 'personne',
@@ -402,29 +402,29 @@ export function publicationDesHoraires(
     return constatee
       ? {
           etat: 'fiche_retiree',
-          phrase: `Aucune fiche n’est visible des familles. ${suiviDeLaCorrection(suivie, page).phrase}`,
+          phrase: `Votre page n’est pas visible des familles. ${suiviDeLaCorrection(suivie, page).phrase}`,
         }
       : {
           etat: 'aucune_fiche',
           phrase:
-            'Aucune fiche n’est visible des familles : ces horaires restent dans le catalogue.',
+            'Votre page n’est pas visible des familles : ces horaires restent dans le catalogue.',
         };
   if (constatee)
     return {
       etat: 'publies',
       phrase: suivie.enLigneLe
-        ? `Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne le ${dateLongue(suivie.enLigneLe)}.`
-        : 'Les familles voient ces horaires sur la fiche : NTanova a constaté leur mise en ligne.',
+        ? `Les familles voient ces horaires sur votre page : NTanova a constaté leur mise en ligne le ${dateLongue(suivie.enLigneLe)}.`
+        : 'Les familles voient ces horaires sur votre page : NTanova a constaté leur mise en ligne.',
     };
   if (suivie?.statut === 'acceptee')
     return {
       etat: 'a_confirmer',
       phrase:
-        'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : la fiche peut montrer les anciens.',
+        'Horaires acceptés. NTanova doit encore confirmer leur mise en ligne : votre page peut montrer les anciens.',
     };
   return {
     etat: 'fiche_visible',
-    phrase: 'Ouvrez la fiche publique pour vérifier les horaires affichés.',
+    phrase: 'Ouvrez votre page pour vérifier les horaires affichés.',
   };
 }
 

@@ -224,7 +224,7 @@ describe('les mots de l’écran', () => {
       'Cantine : il y en a — Repas chauds',
     );
     expect(phraseDuChangement(change({ cle: 'cloture', etat: 'non_precise' }))).toBe(
-      'Clôture : non précisé (retiré de la fiche)',
+      'Clôture : non précisé (retiré de votre page)',
     );
     expect(phraseDuChangement(change({ cle: 'autre', nom: 'Infirmerie', etat: 'absent' }))).toBe(
       'Infirmerie : il n’y en a pas',
@@ -237,7 +237,7 @@ describe('les mots de l’écran', () => {
     );
     expect(
       suiviDeLaCorrection({ ...p, statut: 'en_ligne' }, { publie: true }, 'equipements').phrase,
-    ).toBe('Vos équipements sont sur la page.');
+    ).toBe('Vos équipements sont sur votre page.');
     expect(
       suiviDeLaCorrection({ ...p, statut: 'remplacee' }, undefined, 'equipements').phrase,
     ).toBe('Une version plus récente des équipements a été mise en ligne à sa place.');
