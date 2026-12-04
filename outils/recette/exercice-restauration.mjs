@@ -1044,6 +1044,10 @@ try {
     'public.school_memberships': comptesB['public.school_memberships'] + 1,
     'prive.journal_mandats': comptesB['prive.journal_mandats'] + 3,
     'prive.journal_propositions': comptesB['prive.journal_propositions'] + 2,
+    // Horaires (`20261206200000`) : l'acceptée sans publication repasse à revérifier et quitte le catalogue : un retour
+    // à l'historique du site et une révision nouvelle des horaires.
+    'prive.school_profile_history': comptesB['prive.school_profile_history'] + 1,
+    'prive.revisions_horaires': comptesB['prive.revisions_horaires'] + 1,
   };
   const ecarts = Object.keys({ ...attendus, ...comptesC }).filter(
     (t) => attendus[t] !== comptesC[t],

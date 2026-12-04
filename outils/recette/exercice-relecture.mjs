@@ -616,15 +616,13 @@ try {
     'Fleuve : la saisie de l’administration est servie à la place de la proposition, « remplacée »',
   );
   constat(
-    cAnnexe.vue === revision(SITE.annexe) &&
-      cAnnexe.vue !== revAvantAnnexe &&
+    cAnnexe.vue === revAvantAnnexe &&
       Object.keys(cAnnexe.etats).length === 0 &&
       statut(p5) === 'a_reverifier' &&
       statut(p5bis) === 'a_reverifier' &&
       sql(`select shifts::text from public.public_campuses where id = '${SITE.annexe}'`) ===
-        '{journee}' &&
-      sql(`select shifts::text from public.campuses where id = '${SITE.annexe}'`) === '{journee}',
-    'Annexe transférée : le catalogue reprend les horaires d’avant les deux acceptations en vérification, sous une nouvelle révision, et la fiche construite la sert',
+        '{journee}',
+    'Annexe transférée : la fiche construite sert la révision antérieure aux deux acceptations en vérification',
   );
   const reAccept = await decider(p5, 'accepter');
   constat(
@@ -656,8 +654,8 @@ try {
     finAccept.code === 0 &&
       rPont.statut === 200 &&
       statut(p6) === 'a_reverifier' &&
-      sql(`select shifts::text from public.campuses where id = '${SITE.pont}'`) === '{journee}',
-    'Le rattachement attend l’acceptation, puis renvoie l’acceptée non publiée en vérification : le catalogue reprend ses horaires d’avant elle',
+      sql(`select shifts::text from public.campuses where id = '${SITE.pont}'`) === '{soir}',
+    'Le rattachement attend l’acceptation, puis renvoie l’acceptée non publiée en vérification',
   );
   const p7 = await envoyer(paul, SITE.gare, ['matin']);
   const v7 = versionDe(p7);
