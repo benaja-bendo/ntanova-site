@@ -15,10 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PortEspaceEcole } from '../../modele/espace-ecole';
 import {
-  apercuApres,
-  nomDeLEquipement,
   type ChangementEquipement,
-  type LigneEquipement,
   type PageEquipements,
   type PropositionEquipements,
 } from '../../modele/equipements-proposes';
@@ -34,7 +31,6 @@ import {
   choixApresRelecture,
   erreurHoraires,
   erreurReponse,
-  horairesDansLOrdre,
   etapesDuSuivi,
   gestePrincipal,
   libelleRubrique,
@@ -64,7 +60,7 @@ import {
   type SaisieEquipements,
 } from './RubriqueEquipements';
 import { BlocACircuit, BlocsDeLaPage, EnTeteDeLaPage, usePagePubliee } from './ApercuDeLaPage';
-import { blocDeCircuit } from '../../modele/apercu-page';
+import { blocsDesCircuits } from '../../modele/apercu-page';
 import { IconeOeil } from '@/ui/shadcn/icones';
 import { Bandeau } from '@/ui/v2/formulaire';
 import { v2 } from '@/ui/v2/classes';
@@ -417,33 +413,6 @@ export function mettreDansLHistoire(adresse: string, r: RubriqueVitrine | null =
 
 // ------------------------------------------------------------------------------------------------------------------
 
-/** Ce que lisent les familles des horaires (« Le matin · Le soir ») ; `null` : rien de renseigné. */
-const texteDesHoraires = (h: readonly string[]): string | null => {
-  const connus = horairesDansLOrdre(h);
-  return connus.length ? libellesDesHoraires(connus).join(' · ') : null;
-};
-
-/** Les équipements en une phrase (les mots de l'éditeur) ; `null` : rien de renseigné. */
-function texteDesEquipements(
-  lignes: readonly Pick<LigneEquipement, 'cle' | 'nom' | 'etat'>[],
-): string | null {
-  // Dans l'ordre des noms : la version publiée et la correction se comparent sur cette phrase.
-  const noms = (etat: LigneEquipement['etat']) =>
-    lignes
-      .filter((l) => l.etat === etat)
-      .map((l) => nomDeLEquipement(l))
-      .sort((a, b) => a.localeCompare(b, 'fr'));
-  const oui = noms('present');
-  const non = noms('absent');
-  if (!oui.length && !non.length) return null;
-  return [
-    oui.length ? `Il y en a : ${oui.join(', ')}.` : '',
-    non.length ? `Il n’y en a pas : ${non.join(', ')}.` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
-
 /**
  * « Ma page » (lot E, puis lot 3) : la fiche publique du site (l'ouvrir, copier son lien), les rubriques que l'école peut
  * corriger d'ici et leur état, la rubrique ouverte. Une correction déjà chez NTanova se suit dans « Suivi ».
@@ -555,51 +524,11 @@ export function MaPage({
     );
 
   // Les deux rubriques à circuit : la version publiée, la correction suivie et la saisie de l'onglet (reprise du 05/12).
-  const ecole = publiee.lecture.etat === 'pret' ? publiee.lecture.ecole : null;
-  const lue = publiee.lecture.etat === 'pret';
-  const sansPage = lue && ecole === null;
-  const suivieH = propositionSuivie(propositions);
-  const suivieE = propositionSuivie(propositionsEquipements);
-  const publieeH = lue && ecole ? { texte: texteDesHoraires(ecole.horaires ?? []) } : null;
-  const publieeE =
-    lue && ecole
-      ? {
-          texte: texteDesEquipements(
-            (ecole.equipements ?? []).map((q) => ({
-              cle: q.cle,
-              nom: q.cle === 'autre' ? q.precision : null,
-              etat: q.etat,
-            })),
-          ),
-        }
-      : null;
-  const proposeH = suivieH ? texteDesHoraires(suivieH.propose) : null;
-  const proposeE = suivieE
-    ? texteDesEquipements(
-        apercuApres(suivieE.depart, suivieE.changements, suivieE.envoyeeLe.slice(0, 10)),
-      )
-    : null;
-  const blocH = blocDeCircuit({
-    publiee: publieeH,
-    sansPage,
-    saisie: etat.saisies.includes('horaires'),
-    suivie: suivieH && {
-      statut: suivieH.statut,
-      depart: texteDesHoraires(suivieH.depart),
-      propose: proposeH,
-      proposeePubliee: !!publieeH && publieeH.texte === proposeH,
-    },
-  });
-  const blocE = blocDeCircuit({
-    publiee: publieeE,
-    sansPage,
-    saisie: etat.saisies.includes('equipements'),
-    suivie: suivieE && {
-      statut: suivieE.statut,
-      depart: texteDesEquipements(suivieE.depart),
-      propose: proposeE,
-      proposeePubliee: !!publieeE && publieeE.texte === proposeE,
-    },
+  const { horaires: blocH, equipements: blocE } = blocsDesCircuits({
+    publiee: publiee.lecture.etat === 'pret' ? publiee.lecture.ecole : undefined,
+    propositions,
+    propositionsEquipements,
+    saisies: etat.saisies,
   });
   const suivie = suiviesDuSite(lecture)[0] ?? null;
   const repondre = suivie?.p.statut === 'precision_demandee';
