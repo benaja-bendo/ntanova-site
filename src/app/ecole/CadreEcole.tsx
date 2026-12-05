@@ -616,7 +616,13 @@ export function CadreEcole({
           />
         </header>
 
-        <main className="ecole-contenu mx-auto flex w-full max-w-[44rem] flex-1 flex-col gap-4 px-4 pt-5 pb-28 lg:px-8 lg:pt-8 lg:pb-12 [&_p]:m-0">
+        {/* « Ma page » pose ses blocs sur deux colonnes à l'ordinateur (planche `Cn-p2-editeur-ordi`) : une colonne plus large. */}
+        <main
+          className={cn(
+            'ecole-contenu mx-auto flex w-full flex-1 flex-col gap-4 px-4 pt-5 pb-28 lg:px-8 lg:pt-8 lg:pb-12 [&_p]:m-0',
+            rubrique === 'page' ? 'max-w-[44rem] lg:max-w-[64rem]' : 'max-w-[44rem]',
+          )}
+        >
           {children}
         </main>
 
@@ -637,6 +643,7 @@ export function TitreDestination({
   focus,
   precision,
   masqueAuTelephone = false,
+  masque = false,
   children,
 }: {
   titre: string;
@@ -645,6 +652,8 @@ export function TitreDestination({
   precision?: string;
   /** Au téléphone, le bandeau dit déjà l'école et le site : le titre n'y est plus que lu. */
   masqueAuTelephone?: boolean;
+  /** Le titre n'est que lu, à toute largeur : l'écran porte son propre en-tête (« Ma page », reprise du 05/12). */
+  masque?: boolean;
   children?: ReactNode;
 }) {
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -660,6 +669,7 @@ export function TitreDestination({
         className={cn(
           'm-0 font-serif text-[28px] leading-tight font-bold text-primary-strong outline-none lg:text-[32px]',
           masqueAuTelephone && 'max-lg:sr-only',
+          masque && 'sr-only',
         )}
       >
         {titre}

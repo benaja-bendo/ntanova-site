@@ -12,12 +12,10 @@
  * - Rien n'est gardé hors de la mémoire de l'onglet (règle du téléphone partagé) ; la rubrique ouverte vit dans l'entrée
  *   d'historique (retour du navigateur, F5), jamais dans un stockage.
  */
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PortEspaceEcole } from '../../modele/espace-ecole';
 import {
-  nomDeLEquipement,
   type ChangementEquipement,
-  type LigneEquipement,
   type PageEquipements,
   type PropositionEquipements,
 } from '../../modele/equipements-proposes';
@@ -59,9 +57,17 @@ import {
 import {
   ResumeEquipements,
   RubriqueEquipements,
-  publicationDesEquipements,
   type SaisieEquipements,
 } from './RubriqueEquipements';
+import {
+  BlocACircuit,
+  BlocsDeLaPage,
+  EnTeteDeLaPage,
+  usePagePubliee,
+  usePageServie,
+} from './ApercuDeLaPage';
+import { blocsDesCircuits } from '../../modele/apercu-page';
+import { IconeOeil } from '@/ui/shadcn/icones';
 import { Bandeau } from '@/ui/v2/formulaire';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
@@ -413,47 +419,6 @@ export function mettreDansLHistoire(adresse: string, r: RubriqueVitrine | null =
 
 // ------------------------------------------------------------------------------------------------------------------
 
-/** L'état d'une rubrique dans la vue d'ensemble : la pastille, et qui doit agir (pour l'ordre). */
-function etatDeLaRubrique(
-  propositions: readonly (PropositionHoraires | PropositionEquipements)[],
-  saisie: boolean,
-  page: Pick<PageHoraires, 'publie'>,
-  rubrique: RubriqueVitrine,
-): { titre: string; ton: 'attention' | 'succes' | 'neutre'; rang: number } {
-  const suivie = propositionSuivie(propositions);
-  if (suivie?.statut === 'precision_demandee')
-    return { titre: 'À vous de répondre', ton: 'attention', rang: 0 };
-  if (suivie && correctionOuverte(suivie))
-    return { titre: suiviDeLaCorrection(suivie, page, rubrique).titre, ton: 'neutre', rang: 2 };
-  if (saisie) return { titre: 'Correction commencée, pas envoyée', ton: 'attention', rang: 1 };
-  if (suivie) {
-    const s = suiviDeLaCorrection(suivie, page, rubrique);
-    return { titre: s.titre, ton: suivie.statut === 'en_ligne' ? 'succes' : 'neutre', rang: 3 };
-  }
-  return { titre: 'Aucune correction en cours', ton: 'neutre', rang: 3 };
-}
-
-const pastilleDu = {
-  attention: v2.pastilleAttention,
-  succes: v2.pastilleSucces,
-  neutre: v2.pastilleNeutre,
-};
-
-/** Ce que la rubrique dit aujourd'hui, en une phrase (les mots de l'éditeur). */
-function resumeDesEquipements(lignes: readonly LigneEquipement[]): string {
-  const noms = (etat: LigneEquipement['etat']) =>
-    lignes.filter((l) => l.etat === etat).map((l) => nomDeLEquipement(l));
-  const oui = noms('present');
-  const non = noms('absent');
-  if (!oui.length && !non.length) return 'Aucun équipement n’est encore renseigné.';
-  return [
-    oui.length ? `Il y en a : ${oui.join(', ')}.` : '',
-    non.length ? `Il n’y en a pas : ${non.join(', ')}.` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
-
 /**
  * « Ma page » (lot E, puis lot 3) : la fiche publique du site (l'ouvrir, copier son lien), les rubriques que l'école peut
  * corriger d'ici et leur état, la rubrique ouverte. Une correction déjà chez NTanova se suit dans « Suivi ».
@@ -466,10 +431,16 @@ export function MaPage({
   relireAcces,
   originePublique,
   allerSuivi,
+  plusieursSites = false,
+  nomEcole,
 }: {
   port: PortEspaceEcole;
   siteId: string;
   etat: EtatPageDuSite;
+  /** Lot C1 : l'école a plusieurs sites parmi vos accès (identité, mot de la direction et logo valent pour tous). */
+  plusieursSites?: boolean;
+  /** Le nom de l'école tel que « Mon école » le montre (sinon celui que rend la page). */
+  nomEcole?: string;
   /** Pas de réseau ou accès non vérifiés : rien n'est possible. */
   bloque: boolean;
   relireAcces: (avis?: string) => Promise<void>;
@@ -519,13 +490,18 @@ export function MaPage({
     scrollTo({ top: 0 });
   };
 
+  const publiee = usePagePubliee(port, siteId);
+  // Ce que lisent les familles : la fiche servie, lue sur ce site web (reprise du 05/12).
+  const pret = etat.lecture.etat === 'pret' ? etat.lecture.page : null;
+  const servie = usePageServie(port, pret?.publie ? pret.numeroPublic : null);
+
   const { lecture } = etat;
   if (lecture.etat !== 'pret') return <EtatDeLecture etat={etat} />;
   const { page, propositions, equipements, propositionsEquipements } = lecture;
 
   if (ouverte)
     return (
-      <div className="flex flex-col gap-4">
+      <div className="flex w-full max-w-[44rem] flex-col gap-4 self-center">
         <button type="button" className={cn(v2.lien, 'w-fit')} onClick={() => ouvrir(null)}>
           <span aria-hidden="true">←</span> Toutes les rubriques
         </button>
@@ -556,88 +532,92 @@ export function MaPage({
       </div>
     );
 
-  const suivieHoraires = propositionSuivie(propositions);
-  const rubriques = [
-    {
-      r: 'horaires' as const,
-      etat: etatDeLaRubrique(propositions, etat.saisies.includes('horaires'), page, 'horaires'),
-      contenu: (
-        <>
-          <p className="m-0">
-            Enregistrés au catalogue : <b>{liste(page.horaires)}</b>.
-          </p>
-          <p className="m-0 text-sm">{publicationDesHoraires(page, suivieHoraires).phrase}</p>
-        </>
-      ),
-    },
-    {
-      r: 'equipements' as const,
-      etat: etatDeLaRubrique(
-        propositionsEquipements,
-        etat.saisies.includes('equipements'),
-        equipements,
-        'equipements',
-      ),
-      contenu: (
-        <>
-          <p className="m-0">{resumeDesEquipements(equipements.lignes)}</p>
-          <p className="m-0 text-sm">
-            {publicationDesEquipements(equipements, propositionSuivie(propositionsEquipements))}
-          </p>
-        </>
-      ),
-    },
-  ].sort((a, b) => a.etat.rang - b.etat.rang);
+  // Les deux rubriques à circuit : la version publiée, la correction suivie et la saisie de l'onglet (reprise du 05/12).
+  const { horaires: blocH, equipements: blocE } = blocsDesCircuits({
+    publiee: publiee.lecture.etat === 'pret' ? publiee.lecture.ecole : undefined,
+    propositions,
+    propositionsEquipements,
+    saisies: etat.saisies,
+    servie,
+  });
+  const suivie = suiviesDuSite(lecture)[0] ?? null;
+  const repondre = suivie?.p.statut === 'precision_demandee';
 
   return (
     <div className="flex flex-col gap-4">
-      <FichePublique page={page} originePublique={originePublique} />
-      <h2 id="ma-page-rubriques" tabIndex={-1} className={cn(v2.titreSection, 'mt-2 outline-none')}>
-        Vos rubriques
-      </h2>
-      {rubriques.map(({ r, etat: e, contenu }) => (
-        <section key={r} className={v2.carte} aria-labelledby={`ma-page-${r}`} data-rubrique={r}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 id={`ma-page-${r}`} className="m-0 font-serif text-lg font-bold">
-              {libelleRubrique[r]}
-            </h3>
-            <span className={pastilleDu[e.ton]}>{e.titre}</span>
-          </div>
-          {contenu}
-          <button
-            type="button"
-            className={cn(e.rang < 2 ? v2.bouton : v2.boutonSecondaire, 'w-full lg:w-fit')}
-            onClick={() => ouvrir(r)}
-          >
-            {e.rang === 1 ? 'Reprendre ma correction' : 'Voir et corriger'}
-            <span className="sr-only">
-              {r === 'horaires' ? ' : les horaires' : ' : les équipements et services'}
-            </span>
-          </button>
-        </section>
-      ))}
-      <p className="m-0 text-sm text-muted-foreground">
-        Les frais, les photos et les autres informations de la page se corrigent encore en écrivant
-        à NTanova.
+      <EnTeteDeLaPage
+        lecture={publiee.lecture}
+        nom={nomEcole ?? page.etablissement}
+        site={page.site}
+        commandes={
+          <CommandesDeLaPage
+            page={page}
+            originePublique={originePublique}
+            allerSuivi={allerSuivi}
+            suivi={
+              repondre ? 'repondre' : suivie && correctionOuverte(suivie.p) ? 'suivre' : 'rien'
+            }
+          />
+        }
+      />
+      <BlocsDeLaPage
+        lecture={publiee.lecture}
+        relire={() => void publiee.lire()}
+        numeroPublic={page.publie ? page.numeroPublic : null}
+        plusieursSites={plusieursSites}
+        branches={{
+          horaires: (
+            <BlocACircuit
+              key="horaires"
+              id="horaires"
+              titre={libelleRubrique.horaires}
+              bloc={blocH}
+              quoi="les horaires"
+              ouvrir={() => ouvrir('horaires')}
+            />
+          ),
+          equipements: (
+            <BlocACircuit
+              key="equipements"
+              id="equipements"
+              titre={libelleRubrique.equipements}
+              bloc={blocE}
+              quoi="les équipements et services"
+              ouvrir={() => ouvrir('equipements')}
+            />
+          ),
+        }}
+      />
+      <p className="m-0 text-sm text-muted-foreground" data-legende-etats>
+        « Sur votre page » : la valeur lue sur la page que voient les familles. « Publié » : la
+        version enregistrée par NTanova, que votre page reprend à la mise à jour du site. Une
+        correction proposée ou acceptée ne change pas votre page avant sa mise en ligne.
       </p>
     </div>
   );
 }
 
-/** La fiche que lisent les familles : l'ouvrir, copier son lien ; ou pourquoi elle n'existe pas encore. */
-function FichePublique({
+/**
+ * Les commandes compactes de l'en-tête (reprise du 05/12) : voir la page, copier son lien, le suivi. Sans fiche publiée,
+ * la phrase le dit ; le suivi reste.
+ */
+function CommandesDeLaPage({
   page,
   originePublique,
+  allerSuivi,
+  suivi,
 }: {
   page: Pick<PageHoraires, 'publie' | 'numeroPublic'>;
   originePublique: string;
+  allerSuivi: () => void;
+  /** `repondre` : NTanova attend une réponse ; `suivre` : une correction est en cours ; `rien` : le suivi seul. */
+  suivi: 'repondre' | 'suivre' | 'rien';
 }) {
   const [copie, setCopie] = useState<string | null>(null);
   const lien = lienFichePublique(page, originePublique);
   const copier = () => {
     if (!lien) return;
-    const impossible =
-      'Copie impossible ici : touchez le lien pour le sélectionner, puis copiez-le.';
+    const impossible = `Copie impossible ici. Le lien : ${lien}`;
     if (!navigator.clipboard?.writeText) return setCopie(impossible);
     navigator.clipboard.writeText(lien).then(
       () => setCopie('Lien copié.'),
@@ -645,54 +625,66 @@ function FichePublique({
     );
   };
   return (
-    <section className={v2.carte} aria-labelledby="ma-page-fiche">
-      <h2 id="ma-page-fiche" className={v2.titreSection}>
-        Ma page en ligne
-      </h2>
-      {lien ? (
-        <>
-          <p className="m-0 text-sm text-muted-foreground">
-            Les familles la lisent à cette adresse. Elle montre la dernière version mise en ligne,
-            pas une correction en relecture.
-          </p>
-          {/* Le lien en entier, coupé après une barre oblique au besoin ; un toucher le sélectionne. */}
-          <p className="m-0 rounded-lg bg-muted px-3 py-2 font-bold break-words select-all">
-            {lien.split(/(?<=\/)/).map((morceau, i) => (
-              <Fragment key={i}>
-                {morceau}
-                <wbr />
-              </Fragment>
-            ))}
-          </p>
-          <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-1" role="region" aria-label="Ma page en ligne">
+      {location.hostname === 'essai.ntanova.com' && (
+        <p className="m-0 text-sm text-muted-foreground">
+          Les horaires et les équipements sont lus sur le site d’essai. « Voir ma page » ouvre le
+          site public.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {lien && (
+          <>
             <a
-              className={cn(v2.boutonSecondaire, 'max-lg:flex-1')}
+              className={cn(v2.boutonSecondaire, 'flex-1 gap-1.5 px-3 lg:flex-none')}
               href={lien}
               target="_blank"
               rel="noopener"
             >
+              <IconeOeil className="size-4" aria-hidden />
               Voir ma page<span className="sr-only"> (nouvel onglet)</span>
             </a>
             <button
               type="button"
-              className={cn(v2.boutonSecondaire, 'max-lg:flex-1')}
+              className={cn(v2.boutonSecondaire, 'flex-1 px-3 lg:flex-none')}
               onClick={copier}
             >
-              Copier le lien de ma page
+              Copier le lien<span className="sr-only"> de ma page</span>
             </button>
-          </div>
-          <p className="m-0 min-h-5 text-sm text-muted-foreground" role="status">
-            {copie}
-          </p>
-        </>
-      ) : (
-        <p className="m-0">
+          </>
+        )}
+        <button
+          type="button"
+          className={cn(
+            suivi === 'repondre' ? v2.bouton : v2.boutonSecondaire,
+            'flex-1 gap-1.5 px-3 lg:flex-none',
+          )}
+          onClick={allerSuivi}
+        >
+          {suivi === 'repondre' ? (
+            <>
+              Répondre<span className="sr-only"> à NTanova</span>
+            </>
+          ) : suivi === 'suivre' ? (
+            <>
+              Suivi<span className="sr-only"> : suivre ma correction</span>
+            </>
+          ) : (
+            'Suivi'
+          )}
+        </button>
+      </div>
+      {!lien && (
+        <p className="m-0 text-sm text-muted-foreground">
           {page.publie
             ? 'La page de ce site n’a pas encore d’adresse.'
             : 'La page de ce site n’est pas encore visible des familles.'}
         </p>
       )}
-    </section>
+      <p className="m-0 text-sm break-words text-muted-foreground empty:hidden" role="status">
+        {copie}
+      </p>
+    </div>
   );
 }
 

@@ -4,7 +4,7 @@
 // mobile et clavier.
 import { expect, test, type Page } from '@playwright/test';
 import { JETONS_EXEMPLE, etatInitial } from '../../src/infra/faux/espace-ecole';
-import { selecteurEcole } from './aides';
+import { ouvrirRubrique, selecteurEcole } from './aides';
 
 const compteGoogle = (page: Page, email: string) =>
   page.evaluate((e) => localStorage.setItem('ntanova-faux-ecole-compte', e), email);
@@ -159,12 +159,17 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     await expect(page.locator('[data-compte]').first()).toContainText('directrice@exemple.test');
     await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeVisible();
     await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Mpita/);
+    // Reprise du lot C1 : la vue d'ensemble montre la version publiée (Mpita n'en a pas) ; le catalogue relu se lit dans
+    // la rubrique, puis le retour du navigateur ramène à la vue d'ensemble.
+    await ouvrirRubrique(page, 'Horaires');
     await expect(
       page
         .getByRole('region', { name: 'Horaires' })
         .getByText('Enregistrés au catalogue : Le matin · L’après-midi.'),
     ).toBeVisible();
     await sansDebordement(page);
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 3, name: 'Horaires' })).toBeVisible();
 
     // 6. Le retour du navigateur ramène à l'Accueil, sur le même site, et F5 l'y garde ; « suivant » rend Ma page.
     const accueil = page.getByRole('heading', { level: 1, name: '[Exemple] Lycée les Manguiers' });

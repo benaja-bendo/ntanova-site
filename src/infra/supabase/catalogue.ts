@@ -20,6 +20,7 @@ import type {
 } from '../../modele/ports';
 
 const TAILLE_PAGE = 1000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 interface LigneAgrementPublic {
   campus_id: string;
@@ -56,7 +57,10 @@ function numeroEnseigne(e: {
  * Les noms de la base sont en anglais (`geo_divisions`, `public_campuses`…) : ce fichier est, avec ses voisins,
  * le seul à les connaître.
  */
-export function creerCatalogue(url: string, cle: string): PortCatalogue {
+export function creerCatalogue(
+  url: string,
+  cle: string,
+): PortCatalogue & { ecoleDuSite(siteId: string): Promise<EcolePubliee | null> } {
   /** Toutes les lignes d'une lecture, page après page (l'API plafonne chaque réponse). Le chemin trie sur une clé unique. */
   const lireTout = async <T>(chemin: string): Promise<T[]> => {
     const tout: T[] = [];
@@ -199,7 +203,29 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
       }));
     },
 
-    async ecoles(): Promise<EcolePubliee[]> {
+    ecoles: () => lireLesEcoles(null),
+    ecoleDuSite: async (siteId: string) => {
+      if (!UUID.test(siteId)) return null;
+      return (await lireLesEcoles(siteId))[0] ?? null;
+    },
+  };
+
+  /**
+   * Les écoles publiées, ou la seule fiche d'un site (`siteId`, lot C1 : l'aperçu de « Ma page » lit la même projection que
+   * la construction, avec les mêmes règles de lecture). Le site se lit d'abord : son établissement donne le logo.
+   */
+  async function lireLesEcoles(siteId: string | null): Promise<EcolePubliee[]> {
+      const campusDuSite = siteId
+        ? await lireTout<{ id: string; institution_id: string }>(
+            `public_campuses?select=id,institution_id&id=eq.${siteId}`,
+          )
+        : null;
+      if (campusDuSite && campusDuSite.length === 0) return [];
+      // `&campus_id=eq.<site>` : chaque lecture se borne au site ; le logo appartient à l'établissement.
+      const du = (champ = 'campus_id') => (siteId ? `&${champ}=eq.${siteId}` : '');
+      const mediasDuSite = campusDuSite
+        ? `&or=(campus_id.eq.${siteId},institution_id.eq.${campusDuSite[0]!.institution_id})`
+        : '';
       const [campus, cycles, formations, frais, photos, agrements, mots, dates, medias, nouvelles, admissions] = await Promise.all([
         lireTout<{
           id: string;
@@ -248,9 +274,9 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           // instant : jamais le contenu d'une lecture avec la révision d'une autre). Absents d'une base pas encore à jour.
           facts_revision?: string | null;
           facts?: EquipementServi[] | null;
-        }>('public_campuses?select=*&order=id'),
+        }>(`public_campuses?select=*&order=id${du('id')}`),
         lireTout<{ campus_id: string; cycle: string }>(
-          'public_campus_cycles?select=campus_id,cycle&order=campus_id,cycle',
+          `public_campus_cycles?select=campus_id,cycle&order=campus_id,cycle${du()}`,
         ),
         lireTout<{
           campus_id: string;
@@ -268,15 +294,15 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           application_fee_xaf?: number | null;
           diploma_issuer?: string | null;
           details_declared_on?: string | null;
-        }>('public_campus_programs?select=*&order=campus_id,cycle,title'),
-        lireTout<LigneFrais>('campus_fees?select=*&order=campus_id,created_at,id'),
-        lireTout<{campus_id:string;id:string;taken_at:string|null}>('public_campus_photos?select=campus_id,id,taken_at&order=campus_id'),
-        lireTout<LigneAgrementPublic>('public_campus_accreditations?select=*&order=campus_id'),
+        }>(`public_campus_programs?select=*&order=campus_id,cycle,title${du()}`),
+        lireTout<LigneFrais>(`campus_fees?select=*&order=campus_id,created_at,id${du()}`),
+        lireTout<{campus_id:string;id:string;taken_at:string|null}>(`public_campus_photos?select=campus_id,id,taken_at&order=campus_id${du()}`),
+        lireTout<LigneAgrementPublic>(`public_campus_accreditations?select=*&order=campus_id${du()}`),
         lireTout<{ campus_id: string; body: string; stated_on: string }>(
-          'public_campus_statements?select=campus_id,body,stated_on&order=campus_id',
+          `public_campus_statements?select=campus_id,body,stated_on&order=campus_id${du()}`,
         ),
         lireTout<{ id: string; campus_id: string; school_year: string; deadline: string; declared_on: string }>(
-          'campus_enrollment_deadlines?select=id,campus_id,school_year,deadline,declared_on&order=campus_id,deadline',
+          `campus_enrollment_deadlines?select=id,campus_id,school_year,deadline,declared_on&order=campus_id,deadline${du()}`,
         ),
         lireTout<{
           id: string;
@@ -287,7 +313,7 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           caption: string | null;
           sort_order: number;
           taken_at: string | null;
-        }>('public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,sort_order,taken_at&order=sort_order,id'),
+        }>(`public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,sort_order,taken_at&order=sort_order,id${mediasDuSite}`),
         lireTout<{
           id: string;
           campus_id: string;
@@ -298,7 +324,7 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           provided_by_school: boolean;
           media_path: string | null;
           media_caption: string | null;
-        }>('public_campus_posts?select=id,campus_id,kind,title,body,published_on,provided_by_school,media_path,media_caption&order=published_on.desc,id'),
+        }>(`public_campus_posts?select=id,campus_id,kind,title,body,published_on,provided_by_school,media_path,media_caption&order=published_on.desc,id${du()}`),
         lireTout<{
           campus_id: string;
           school_year: string;
@@ -307,7 +333,7 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           on_site_only: boolean;
           declared_on: string;
           steps: { step: string; starts_on: string; ends_on: string | null; label?: string | null }[];
-        }>('public_campus_admissions?select=*&order=campus_id,school_year'),
+        }>(`public_campus_admissions?select=*&order=campus_id,school_year${du()}`),
       ]);
 
       // v2 (13/11) : les images publiques. Une valeur inconnue (ajoutée à la base après la dernière mise en ligne) se lit
@@ -498,6 +524,5 @@ export function creerCatalogue(url: string, cle: string): PortCatalogue {
           };
         })
         .sort((a, b) => a.nom.localeCompare(b.nom, 'fr') || a.slug.localeCompare(b.slug));
-    },
-  };
+  }
 }

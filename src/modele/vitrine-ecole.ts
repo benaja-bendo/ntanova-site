@@ -10,6 +10,8 @@ import type {
   PropositionEquipements,
 } from './equipements-proposes';
 import { listes, type Valeur } from './listes';
+import type { PageServie } from './page-servie';
+import type { EcolePubliee } from './ports';
 import { dateLongue } from './pointe-noire';
 
 export type Horaire = Valeur<'study_shift'>;
@@ -544,6 +546,18 @@ export interface PortVitrineEcole {
   propositionsEquipements(siteId: string): Promise<PropositionEquipements[]>;
   /** Lot 3 : `POST /ecole/propositions` (rubrique `equipements`) : lève `ErreurProposition`. */
   proposerEquipements(envoi: EnvoiEquipements): Promise<PropositionEnvoyee>;
+  /**
+   * Lot C1 : `GET /public/sites/{site}` : la page du site telle que NTanova l'a publiée, lue dans la projection publique
+   * (`public_campuses` et les vues `public_*`), avec les droits d'un visiteur, comme la construction du site. `null` : rien
+   * n'est publié pour ce site. Ce n'est ni la base ni la page servie : la page en ligne la reprend à sa construction.
+   */
+  pagePubliee(siteId: string): Promise<EcolePubliee | null>;
+  /**
+   * Lot C1, reprise du 05/12 : la fiche SERVIE de ce site, lue à son adresse publique (`/ecoles/<numéro>/`) sur le site web
+   * qui sert cet écran, sans cache : ce que lisent les familles. `absente` : aucune fiche à cette adresse. Lève
+   * `ErreurReseau` si la fiche ne se lit pas ou ne dit pas ses valeurs (construction d'avant ce lot).
+   */
+  pageServie(numeroPublic: string): Promise<PageServie>;
   /** `POST /ecole/propositions/{id}/retirer` : lève `ErreurProposition`. */
   retirerProposition(id: string, version: number): Promise<StatutProposition>;
   /** `POST /ecole/propositions/{id}/reponses` : lève `ErreurProposition`. */

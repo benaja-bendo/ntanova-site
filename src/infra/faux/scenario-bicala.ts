@@ -13,7 +13,14 @@
  * `?scenario=bicala-deux-ecoles` (lot B de « Mon école », 05/12) : la directrice a déjà trois accès actifs, sur deux
  * écoles : Plateau (responsable) et Moungali (tient la page) chez Bicala School, Loandjili (tient la page) chez le
  * Complexe fictif Les Flamboyants. Aucune invitation en attente : de quoi éprouver « Quelle école, quel site ? ».
+ *
+ * Lot C1 (« Ma page », 05/12) : le même scénario porte les pages publiées que lit l'aperçu. Plateau (primaire, fiche non
+ * confirmée) : frais avec leur OUI, numéro, date d'inscription, mot de la direction remis mais pas affiché, enseigne, une
+ * nouvelle. Moungali : rien de publié (la fiche n'est pas visible des familles). Loandjili (supérieur, fiche confirmée) :
+ * mot de la direction, logo, couverture, deux formations et leurs frais, une admission. Les images reprennent celles que
+ * la construction du faux catalogue produit (`/photos/`, `/medias/`), pour que l'en-tête de « Ma page » les montre.
  */
+import type { EcolePubliee } from '../../modele/ports';
 import { etatInitial, idDuCompte, type EtatEcoleFaux, type InvitationFausse } from './espace-ecole';
 
 export const EMAIL_BICALA = 'direction.bicala@exemple.test';
@@ -146,6 +153,13 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       ),
     );
   } else e.invitations.push(invitation);
+  if (scenario === 'bicala-deux-ecoles') {
+    e.sites.find((s) => s.id === BICALA_MOUNGALI)!.publie = false;
+    e.pagesPubliees = {
+      [BICALA_PLATEAU]: plateauPublie(),
+      [FLAMBOYANTS_LOANDJILI]: loandjiliPubliee(),
+    };
+  }
   e.pages = {
     ...e.pages,
     [BICALA_PLATEAU]: {
@@ -163,6 +177,201 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
   return e;
 }
 
+const jourSeul = (decalage: number) => jour(decalage).slice(0, 10);
+const annee = (decalage: number) => {
+  const a = new Date(Date.now() + decalage * 86_400_000).getFullYear();
+  return `${a}-${a + 1}`;
+};
+
+/** Ce que la projection publique rend pour Plateau (primaire, fiche relevée sur place, non confirmée). */
+function plateauPublie(): EcolePubliee {
+  const oui = jourSeul(-10);
+  return {
+    id: BICALA_PLATEAU,
+    institutionId: BICALA,
+    divisionId: 'exemple-plateau',
+    slug: 'bicala-school-plateau',
+    numero: '731406',
+    nom: ETABLISSEMENT,
+    etiquette: 'Plateau',
+    arrondissement: 'plateau',
+    adresse: ['congo', 'brazzaville', 'plateau'],
+    divisionNoms: ['Congo', 'Brazzaville', 'Plateau'],
+    quartier: 'Plateau-Centre',
+    typeEcole: 'privee',
+    niveaux: ['maternelle', 'primaire'],
+    programme: 'Programme congolais',
+    formations: [],
+    repere: 'Face à la pharmacie du rond-point',
+    numeroEnseigne: '242060000001',
+    latitude: -4.27,
+    longitude: 15.28,
+    etat: 'relevee',
+    verifieeLe: null,
+    releveeLe: jourSeul(-60),
+    situeeLe: null,
+    misAJourLe: jour(-10),
+    sigle: 'BS',
+    fondeeEn: 2009,
+    siteWeb: null,
+    horaires: ['matin'],
+    langues: ['francais'],
+    motDirection: {
+      texte: '[Exemple] Une école de quartier, attentive à chaque enfant.',
+      ditLe: jourSeul(-15),
+    },
+    photo: { id: '93000000-0000-4000-8000-000000000001', prisLe: jourSeul(-60) },
+    medias: { logo: null, couverture: null, galerie: [] },
+    frais: [
+      {
+        id: 'f-plateau-1',
+        cycle: 'maternelle',
+        minimum: 12_500,
+        maximum: 12_500,
+        periode: 'mois',
+        precisionPeriode: null,
+        inscription: 10_000,
+        anneeScolaire: annee(0),
+        declaresLe: oui,
+        note: null,
+        confirmeLe: oui,
+      },
+      {
+        id: 'f-plateau-2',
+        cycle: 'primaire',
+        classe: 'CP1 à CM2',
+        minimum: 15_000,
+        maximum: 15_000,
+        periode: 'mois',
+        precisionPeriode: null,
+        inscription: 10_000,
+        anneeScolaire: annee(0),
+        declaresLe: oui,
+        note: null,
+        confirmeLe: oui,
+      },
+    ],
+    contactPublic: null,
+    inscriptions: [
+      { id: 'd-plateau', anneeScolaire: annee(0), limite: jourSeul(20), declareeLe: jourSeul(-5) },
+    ],
+    nouvelles: [
+      {
+        id: 'n-plateau',
+        genre: 'evenement',
+        titre: '[Exemple] Kermesse de fin de trimestre',
+        texte: 'Les familles sont invitées samedi.',
+        publieeLe: jourSeul(-3),
+        fournieParLEcole: true,
+        media: null,
+      },
+    ],
+    equipements: [],
+    admission: null,
+  };
+}
+
+/** Ce que la projection publique rend pour Loandjili (supérieur, fiche confirmée par la direction). */
+function loandjiliPubliee(): EcolePubliee {
+  const oui = jourSeul(-8);
+  return {
+    id: FLAMBOYANTS_LOANDJILI,
+    institutionId: FLAMBOYANTS,
+    divisionId: 'exemple-loandjili',
+    slug: 'complexe-scolaire-les-flamboyants-loandjili',
+    numero: '731422',
+    nom: FLAMBOYANTS_NOM,
+    etiquette: 'Loandjili',
+    arrondissement: 'loandjili',
+    adresse: ['congo', 'pointe-noire', 'loandjili'],
+    divisionNoms: ['Congo', 'Pointe-Noire', 'Loandjili'],
+    quartier: null,
+    typeEcole: 'privee',
+    niveaux: ['superieur'],
+    programme: null,
+    formations: [
+      {
+        id: 'p-loandjili-1',
+        cycle: 'superieur',
+        titre: 'Comptabilité et gestion',
+        domaine: null,
+        serie: null,
+        diplome: 'bts',
+        rythmes: ['jour', 'soir'],
+        dureeAnnees: 2,
+      },
+      {
+        id: 'p-loandjili-2',
+        cycle: 'superieur',
+        titre: 'Informatique de gestion',
+        domaine: null,
+        serie: null,
+        diplome: 'bts',
+        rythmes: ['jour'],
+        dureeAnnees: 2,
+      },
+    ],
+    repere: null,
+    numeroEnseigne: null,
+    latitude: null,
+    longitude: null,
+    etat: 'verifiee',
+    verifieeLe: jourSeul(-8),
+    releveeLe: jourSeul(-40),
+    situeeLe: null,
+    misAJourLe: jour(-8),
+    sigle: 'CSF',
+    fondeeEn: 2015,
+    siteWeb: 'https://flamboyants.exemple.test/',
+    horaires: ['matin', 'soir'],
+    motDirection: {
+      texte: '[Exemple] Des formations courtes, tournées vers l’emploi.',
+      ditLe: jourSeul(-8),
+    },
+    medias: {
+      logo: {
+        id: '95000000-0000-4000-8000-000000000001',
+        sujet: 'logo',
+        legende: null,
+        prisLe: null,
+      },
+      couverture: {
+        id: '95000000-0000-4000-8000-000000000002',
+        sujet: 'batiment',
+        legende: null,
+        prisLe: null,
+      },
+      galerie: [],
+    },
+    frais: ['p-loandjili-1', 'p-loandjili-2'].map((formationId, i) => ({
+      id: `f-loandjili-${i}`,
+      cycle: 'superieur' as const,
+      minimum: 450_000,
+      maximum: 450_000,
+      periode: 'annee' as const,
+      precisionPeriode: null,
+      inscription: 50_000,
+      anneeScolaire: annee(0),
+      declaresLe: oui,
+      note: null,
+      confirmeLe: oui,
+      formationId,
+    })),
+    contactPublic: { numero: '242050000002', accordLe: oui },
+    inscriptions: [],
+    nouvelles: [],
+    equipements: [],
+    admission: {
+      anneeScolaire: annee(0),
+      pieces: ['Relevé de notes du bac', 'Pièce d’identité'],
+      ouDeposer: 'Au secrétariat du site',
+      surPlaceSeulement: true,
+      declareeLe: oui,
+      etapes: [{ etape: 'dossiers', debut: jourSeul(-10), fin: jourSeul(30) }],
+    },
+  };
+}
+
 /** `?scenario=bicala` (ou `bicala-second-site`) : repartir de cet état, avec la directrice fictive comme prochain compte Google. */
 export function poserScenarioBicala(): void {
   if (typeof location === 'undefined') return;
@@ -171,6 +380,7 @@ export function poserScenarioBicala(): void {
   if (!estScenarioBicala(scenario)) return;
   localStorage.setItem('ntanova-faux-scenario', scenario);
   localStorage.removeItem('ntanova-faux-ecole');
+  localStorage.removeItem('ntanova-faux-ecole-page-servie');
   localStorage.setItem('ntanova-faux-ecole-compte', EMAIL_BICALA);
   const profils = JSON.parse(localStorage.getItem('ntanova-faux-ecole-profils') ?? '{}') as Record<
     string,

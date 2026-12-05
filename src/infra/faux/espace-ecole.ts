@@ -13,7 +13,7 @@
  * l'auteur, entrées suspendues). `localStorage['ntanova-faux-ecole-perte'] = '1'` : le prochain envoi est reçu mais sa
  * réponse se perd (l'écran voit une coupure, puis rejoue).
  *
- * Lot A (03/12) : `localStorage['ntanova-faux-ecole-panne']` = « compte », « mandats », « sites » ou « invitations »
+ * Lot A (03/12) : `localStorage['ntanova-faux-ecole-panne']` = « compte », « mandats », « sites », « invitations » (lot C1 : « publiee », « servie »)
  * (plusieurs séparés par des virgules) : cette lecture échoue comme une panne dont on ne sait rien, les autres répondent.
  * « Devenir relais » ajoute l'adresse à `candidatures` (une seule fois), comme `apply_as_relay` : rejouable sans doublon ;
  * un statut posé dans `ntanova-faux-ecole-profils` (relais actif, suspendu) l'emporte et ne crée rien. La candidature
@@ -45,9 +45,11 @@ import {
 import {
   ErreurReseau,
   ErreurSession,
+  type EcolePubliee,
   type PortSession,
   type Utilisateur,
 } from '../../modele/ports';
+import type { PageServie } from '../../modele/page-servie';
 import { estScenarioBicala, etatBicala, poserScenarioBicala } from './scenario-bicala';
 import {
   changementInutile,
@@ -178,6 +180,11 @@ export interface EtatEcoleFaux {
   reprises?: RepriseFausse[];
   /** Lot B : les comptes partis, par établissement (un départ rejoué rend le même résultat). */
   departs?: { compteId: string; etablissementId: string }[];
+  /**
+   * Lot C1 : la page publiée de chaque site, telle que la projection publique la rend (`pagePubliee`). Sans elle, un site
+   * publié qui a un numéro reprend la fiche du faux catalogue portant ce numéro ; sinon rien n'est publié.
+   */
+  pagesPubliees?: Record<string, EcolePubliee>;
 }
 
 export interface RepriseFausse {
@@ -456,7 +463,47 @@ export const idDuCompte = (email: string) =>
         .padStart(12, '0')
         .slice(-12)}`;
 
-type LectureEnPanne = 'compte' | 'mandats' | 'sites' | 'invitations';
+/** La projection publique d'un site (`pagePubliee`), sans panne simulée. */
+async function projectionPubliee(siteId: string): Promise<EcolePubliee | null> {
+  const e = lireEtatEcole();
+  const site = e.sites.find((s) => s.id === siteId);
+  if (!site || site.publie === false || !site.actif) return null;
+  const propre = e.pagesPubliees?.[siteId];
+  let publiee: EcolePubliee | null = propre ? structuredClone(propre) : null;
+  if (!publiee && site.numeroPublic) {
+    const { catalogueFaux } = await import('./catalogue');
+    publiee = (await catalogueFaux.ecoles()).find((x) => x.numero === site.numeroPublic) ?? null;
+  }
+  // Comme la vraie projection, qui lit le catalogue : une correction acceptée y est déjà, avant toute mise en ligne.
+  const page = e.pages?.[siteId];
+  if (publiee && page) {
+    publiee.horaires = horairesDansLOrdre(page.horaires);
+    publiee.equipements = (page.equipements ?? []).map((l, i) => ({
+      id: `${siteId}-equipement-${i}`,
+      cle: l.cle,
+      precision: l.cle === 'autre' ? l.nom : l.precision,
+      etat: l.etat,
+      source: l.source,
+      constateLe: l.ditLe,
+      note: null,
+    }));
+  }
+  return publiee;
+}
+
+type LectureEnPanne = 'compte' | 'mandats' | 'sites' | 'invitations' | 'publiee' | 'servie';
+/** Lot C1, reprise du 05/12 : la fiche servie de chaque site (`pageServie`), figée à sa première lecture. */
+export const CLE_PAGE_SERVIE = 'ntanova-faux-ecole-page-servie';
+const lirePagesServies = () =>
+  JSON.parse(localStorage.getItem(CLE_PAGE_SERVIE) ?? '{}') as Record<string, PageServie>;
+const ecrirePagesServies = (servies: Record<string, PageServie>) =>
+  localStorage.setItem(CLE_PAGE_SERVIE, JSON.stringify(servies));
+/** Une nouvelle construction : la page servie de ce site sera relue d'après la projection (le constat l'a vue à jour). */
+export function reconstruirePageServie(siteId: string): void {
+  const servies = lirePagesServies();
+  delete servies[siteId];
+  ecrirePagesServies(servies);
+}
 async function enPanne(lecture: LectureEnPanne): Promise<void> {
   const lent = localStorage.getItem('ntanova-faux-ecole-lent') ?? '';
   if (lent.split(',').includes(lecture)) await new Promise((fin) => setTimeout(fin, 20_000));
@@ -823,6 +870,41 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
           numeroPublic: s.numeroPublic ?? null,
           publie: s.publie ?? true,
         }));
+    },
+
+    async pagePubliee(siteId) {
+      // La vraie lecture est celle d'un visiteur (projection publique) : ni session ni mandat ne la changent.
+      await enPanne('publiee');
+      return projectionPubliee(siteId);
+    },
+
+    async pageServie(numeroPublic) {
+      // Lot C1, reprise du 05/12 : la fiche servie est figée à sa construction. La première lecture d'un site la fige
+      // d'après la projection ; la retirer de `CLE_PAGE_SERVIE` vaut une nouvelle construction.
+      await enPanne('servie');
+      if (!/^[0-9]+$/.test(numeroPublic)) throw new ErreurReseau('Numéro public douteux.');
+      // La construction a lu le catalogue d'alors : l'état du faux est gardé tel quel, pour que les changements suivants
+      // (une saisie de NTanova, une acceptation) se posent sur lui sans reconstruire la page servie.
+      if (!localStorage.getItem(CLE_ECOLE)) ecrireEtatEcole(() => {});
+      const site = lireEtatEcole().sites.find((s) => s.numeroPublic === numeroPublic);
+      if (!site) return { etat: 'absente' };
+      const servies = lirePagesServies();
+      if (!servies[site.id]) {
+        const p = await projectionPubliee(site.id);
+        servies[site.id] = p
+          ? {
+              etat: 'lue',
+              horaires: horairesDansLOrdre(p.horaires),
+              equipements: (p.equipements ?? []).map((q) => ({
+                cle: q.cle,
+                nom: q.cle === 'autre' ? (q.precision ?? null) : null,
+                etat: q.etat,
+              })),
+            }
+          : { etat: 'absente' };
+        ecrirePagesServies(servies);
+      }
+      return structuredClone(servies[site.id]!);
     },
 
     async pageHoraires(siteId): Promise<PageHoraires> {
