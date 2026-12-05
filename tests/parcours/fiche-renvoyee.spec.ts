@@ -73,7 +73,10 @@ test.describe('l’administration retrouve une fiche renvoyée', () => {
     await expect(page.getByRole('heading', { name: '[École 1]', level: 2 })).toBeVisible();
   });
 
-  test('l’accueil dit combien de fiches attendent leur relais', async ({ page, context }) => {
+  test('l’accueil dit combien de fiches attendent leur relais, et sa carte ouvre « Renvoyées »', async ({
+    page,
+    context,
+  }) => {
     await uneFicheEnvoyee(page, context);
     await renvoyer(page, 'Vérifiez le nom sur l’enseigne.');
 
@@ -82,6 +85,23 @@ test.describe('l’administration retrouve une fiche renvoyée', () => {
     const carte = page.getByRole('link', { name: /fiche renvoyée aux relais/ });
     await expect(carte).toContainText('1');
     await expect(carte).toContainText(/la plus ancienne attend son relais depuis/);
+
+    // Ticket 292 : la carte ouvrait « À traiter », où la fiche n'est pas. Elle ouvre « Renvoyées », au premier clic comme
+    // après un rechargement ; les onglets suivent le retour du navigateur, et « À valider » seul reste « À traiter ».
+    const onglet = (nom: string) => page.getByRole('button', { name: nom });
+    const renvoyee = page.getByRole('link', { name: /\[École 1\]/ });
+    await carte.click();
+    await expect(onglet('Renvoyées')).toHaveAttribute('aria-pressed', 'true');
+    await expect(renvoyee).toBeVisible();
+    await page.reload();
+    await expect(onglet('Renvoyées')).toHaveAttribute('aria-pressed', 'true');
+    await expect(renvoyee).toBeVisible();
+    await onglet('À traiter').click();
+    await expect(renvoyee).toHaveCount(0);
+    await page.goBack();
+    await expect(onglet('Renvoyées')).toHaveAttribute('aria-pressed', 'true');
+    await page.goto('/admin/#valider');
+    await expect(onglet('À traiter')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('rien n’a été renvoyé : l’accueil le dit', async ({ page }) => {

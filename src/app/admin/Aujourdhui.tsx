@@ -18,6 +18,7 @@ import {
   type VueEnsemble as Vue,
 } from '../../modele/ports';
 import { resumerLesRenvoyees } from '../../modele/renvoyees';
+import { adresseDeFile } from '../../modele/file-validation';
 import { ajouterJours, jourDuCongo } from '../../modele/date-declaration';
 import { resumerDemandes, type DemandesResumees } from '../../modele/demandes-familles';
 import { resumerPourAujourdhui } from '../../modele/messages-recus';
@@ -425,7 +426,9 @@ export function Aujourdhui({
                       : 'aucune n’attend son relais'
                   }
                   geste="Voir"
-                  {...(renvoyees && renvoyees.nombre > 0 ? { chemin: 'valider' } : {})}
+                  {...(renvoyees && renvoyees.nombre > 0
+                    ? { chemin: adresseDeFile('renvoyees') }
+                    : {})}
                 />
                 <Attente
                   titre="relais à payer"
