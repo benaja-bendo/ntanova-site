@@ -703,6 +703,7 @@ export default function App({
             {ecole.mandats.map((m) => (
               <li key={m.id}>
                 <CarteMandat
+                  aide={aide}
                   mandat={m}
                   nom={nommer(m.etablissementId, m.etablissement)}
                   bloque={bloque}
@@ -716,12 +717,13 @@ export default function App({
             ))}
           </ul>
           {/* Ticket 291 : des accès limités à des sites seulement ; l'accès à tout l'établissement se demande par Contact. */}
-          {ecole.mandats.every((m) => m.siteId) && (
-            <DemanderLAccesEtablissement
-              aide={aide}
-              etablissement={nommer(ecole.etablissementId, ecole.etablissement)}
-            />
-          )}
+          {ecole.mandats.some((m) => m.statut === 'actif') &&
+            ecole.mandats.filter((m) => m.statut === 'actif').every((m) => m.siteId) && (
+              <DemanderLAccesEtablissement
+                aide={aide}
+                etablissement={nommer(ecole.etablissementId, ecole.etablissement)}
+              />
+            )}
           <QuitterEcole
             port={port}
             ecole={{ ...ecole, etablissement: nommer(ecole.etablissementId, ecole.etablissement) }}
@@ -1264,8 +1266,11 @@ function CarteMandat({
   nom,
   bloque,
   lire,
+  aide,
 }: {
   mandat: MandatEcole;
+  /** Contact : en savoir plus sur une suspension. */
+  aide: string;
   /** Le nom affiché, avec sa mention distinctive si une autre école porte le même. */
   nom: string;
   bloque: boolean;
@@ -1289,25 +1294,28 @@ function CarteMandat({
         {suspendu && <span className={v2.pastilleAttention}>Suspendu par NTanova</span>}
       </p>
       <p className="text-sm text-muted-foreground">Ouvert le {dateLongue(mandat.accordeLe)}</p>
-      {/* Ticket 291 : la portée dite en clair, avant la vérification par la base. */}
-      <div className="grid gap-3 text-sm sm:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <h3 className="m-0 text-sm font-bold">Cet accès permet</h3>
-          <ul className="m-0 flex list-disc flex-col gap-1 pl-5" aria-label="Cet accès permet">
-            {portee.permet.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
+      {/* Ticket 291 : la portée dite en clair, avant la vérification par la base. Suspendu : aucun droit n'est annoncé
+          (la base exige un accès actif, `school_membership_allows`). */}
+      {!suspendu && (
+        <div className="grid gap-3 text-sm sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <h3 className="m-0 text-sm font-bold">Cet accès permet</h3>
+            <ul className="m-0 flex list-disc flex-col gap-1 pl-5" aria-label="Cet accès permet">
+              {portee.permet.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
+          <div className="flex flex-col gap-1">
+            <h3 className="m-0 text-sm font-bold">Il ne permet pas</h3>
+            <ul className="m-0 flex list-disc flex-col gap-1 pl-5" aria-label="Il ne permet pas">
+              {portee.nePermetPas.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
         </div>
-        <div className="flex flex-col gap-1">
-          <h3 className="m-0 text-sm font-bold">Il ne permet pas</h3>
-          <ul className="m-0 flex list-disc flex-col gap-1 pl-5" aria-label="Il ne permet pas">
-            {portee.nePermetPas.map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
-        </div>
-      </div>
+      )}
       {mandat.siteId && !suspendu && (
         <div className="flex flex-col gap-2">
           <button
@@ -1350,9 +1358,22 @@ function CarteMandat({
         </div>
       )}
       {suspendu && (
-        <p className="text-sm">
-          Rien n’est possible avec cet accès tant que NTanova ne l’a pas rétabli.
-        </p>
+        <div className="flex flex-col gap-1 text-sm" data-acces-suspendu>
+          <p>Rien n’est possible avec cet accès tant que NTanova ne l’a pas rétabli.</p>
+          <p>
+            Pendant la suspension, cet accès n’ouvre pas la page de l’école : vous ne pouvez ni la
+            lire ici ni proposer de correction, ni le mot de la direction. Vous pouvez toujours
+            quitter cette école.
+          </p>
+          <a
+            className={cn(v2.lien, 'min-h-11 w-fit py-2')}
+            href={aide}
+            target="_blank"
+            rel="noopener"
+          >
+            Écrire à NTanova pour en savoir plus<span className="sr-only"> (nouvel onglet)</span>
+          </a>
+        </div>
       )}
     </article>
   );

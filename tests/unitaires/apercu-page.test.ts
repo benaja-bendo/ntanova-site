@@ -304,11 +304,12 @@ describe('les rubriques à circuit (horaires, équipements)', () => {
     expect(ligneDuSite('Centre', null)).toBe('Site Centre');
   });
 
-  it('la ligne du site : jamais « Site Site », jamais l’identifiant technique d’un site sans nom', () => {
+  it('la ligne du site : jamais « Site Site » ; un site sans libellé dit son lieu, sinon « Site sans nom »', () => {
     expect(ligneDuSite('Site Lycée', 'Moungali')).toBe('Site Lycée · Moungali');
     expect(ligneDuSite('Site Plateau', 'Plateau')).toBe('Site Plateau');
-    expect(ligneDuSite('bicala-annexe-2', 'Moungali')).toBe('Moungali');
-    expect(ligneDuSite('bicala-annexe-2', null)).toBe('Site sans nom');
+    expect(ligneDuSite('annexe', null)).toBe('Site annexe');
+    expect(ligneDuSite('', 'Moungali')).toBe('Moungali');
+    expect(ligneDuSite('', null)).toBe('Site sans nom');
   });
 
   it('les initiales : le sigle, sinon les premiers mots du nom, sans « [Exemple] » ni petits mots', () => {

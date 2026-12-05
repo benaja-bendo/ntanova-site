@@ -7,7 +7,7 @@
 // éprouvée par `outils/recette/exercice-session-ecole.mjs`, à la main, sur une pile éphémère.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { JETONS_EXEMPLE, etatInitial } from '../../src/infra/faux/espace-ecole';
-import { BICALA, BICALA_PLATEAU, IDENTIFIANT_PLATEAU } from '../../src/infra/faux/scenario-bicala';
+import { BICALA, BICALA_PLATEAU, etatBicala } from '../../src/infra/faux/scenario-bicala';
 import {
   accueilDe,
   allerA,
@@ -76,7 +76,8 @@ test.describe('l’invitation nominative', () => {
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test', { confirmer: false });
     // Avant « Accepter » : l'établissement, le site et le rôle ; rien n'est ouvert.
     await expect(apercu(page).getByText('[Exemple] École les Palmiers')).toBeVisible();
-    await expect(apercu(page).getByText('Centre', { exact: true })).toBeVisible();
+    // Ticket 291 : le site s'écrit comme partout ailleurs (« Site Centre »).
+    await expect(apercu(page).getByText('Site Centre', { exact: true })).toBeVisible();
     await expect(apercu(page).getByText('Responsable')).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
     await confirmer(page);
@@ -2332,29 +2333,32 @@ test.describe('Mon profil dans Mon école', () => {
 test.describe('Cadre et accueil de Mon école (ticket 291)', () => {
   const contexte = (page: Page) => page.locator('[data-ecole-ouverte]:visible');
   const gestes = (page: Page) => page.locator('[data-gestes-de-la-page]');
-  const sansIdentifiant = async (page: Page) =>
-    expect(await page.locator('body').innerText()).not.toContain(IDENTIFIANT_PLATEAU);
+  const demandes = (page: Page) =>
+    page.getByRole('link', { name: /^Demander l’accès à tout l’établissement/ });
 
-  test('un site sans nom et un accès limité au site : un libellé humain, jamais l’identifiant ; les gestes de la page en haut ; la portée de l’accès et la demande d’accès à tout l’établissement ; 375 puis 1 280 px', async ({
+  test('un site sans libellé à côté d’un site nommé « annexe » : « Site sans nom » et « Site annexe », les gestes de la page en haut, la portée de chaque accès et la demande d’accès à tout l’établissement ; 375 puis 1 280 px', async ({
     page,
   }) => {
+    // Deux accès limités à un site chez Bicala School : Plateau (sans libellé, page publiée) et « annexe » (Moungali).
     await page.goto('/mon-compte/?scenario=bicala-sans-nom');
     await continuer(page);
     await page
       .getByRole('region', { name: 'Mes espaces' })
       .getByRole('button', { name: /Bicala School/ })
+      .first()
       .click();
+    await choisirLeSite(page, /Site sans nom/);
     await expect(accueilDe(page, '[Exemple] Bicala School · Site sans nom')).toHaveCount(1);
     for (const largeur of [375, 1280]) {
       await page.setViewportSize({ width: largeur, height: largeur === 375 ? 812 : 800 });
       await allerA(page, 'Accueil');
-      // Le contexte : l'école, le site sans nom, ses cycles (lus sur sa page publiée) ; un seul accès, rien à changer.
+      // Le site sans libellé : un libellé humain, ses cycles (lus sur sa page publiée), « Changer » visible.
       await expect(contexte(page)).toContainText('[Exemple] Bicala School');
-      await expect(contexte(page)).toContainText('Site sans nom');
+      await expect(contexte(page).locator('[data-site-ouvert]')).toHaveText('Site sans nom');
       await expect(contexte(page).locator('[data-cycles-du-site]')).toHaveText(
         'Maternelle et primaire',
       );
-      await expect(selecteurEcole(page)).toHaveCount(0);
+      await expect(selecteurEcole(page)).toContainText('Changer');
       // L'aide discrète mène à Contact, dans un nouvel onglet.
       const aide = page.getByRole('link', { name: /^Aide/ });
       await expect(aide).toHaveAttribute('href', /^\/contact\/\?sujet=ecole/);
@@ -2365,25 +2369,35 @@ test.describe('Cadre et accueil de Mon école (ticket 291)', () => {
         gestes(page).getByRole('link', { name: /Voir la page publique/ }),
       ).toHaveAttribute('href', /\/ecoles\/731406\/$/);
       await expect(page.getByRole('button', { name: /mot de la direction/ })).toHaveCount(0);
-      await sansIdentifiant(page);
       await sansDebordement(page);
+      // « annexe », en minuscules, est un nom : il ne devient jamais « Site sans nom ».
+      await choisirLeSite(page, /Site annexe/);
+      await expect(contexte(page).locator('[data-site-ouvert]')).toHaveText('Site annexe');
+      await expect(contexte(page).locator('[data-cycles-du-site]')).toHaveCount(0);
+      await expect(gestes(page).getByRole('link', { name: /Voir la page publique/ })).toHaveCount(
+        0,
+      );
+      await sansDebordement(page);
+      await choisirLeSite(page, /Site sans nom/);
     }
 
-    // « Accès et options » : la portée, ce qu'elle permet et non, et comment demander tout l'établissement.
+    // « Accès et options » : la portée de chaque accès, ce qu'elle permet et non, et une seule demande pour l'école.
     await ouvrirMesAcces(page);
-    const carte = page.getByRole('article', { name: '[Exemple] Bicala School · Site sans nom' });
-    await expect(carte.locator('[data-portee]')).toHaveText('Ce site seulement : Site sans nom');
-    await expect(carte.getByRole('list', { name: 'Il ne permet pas' })).toContainText(
+    await expect(
+      page
+        .getByRole('article', { name: '[Exemple] Bicala School · Site sans nom' })
+        .locator('[data-portee]'),
+    ).toHaveText('Ce site seulement : Site sans nom');
+    const annexe = page.getByRole('article', { name: '[Exemple] Bicala School · annexe' });
+    await expect(annexe.locator('[data-portee]')).toHaveText('Ce site seulement : Site annexe');
+    await expect(annexe.getByRole('list', { name: 'Il ne permet pas' })).toContainText(
       'Proposer le mot de la direction, commun à tout l’établissement',
     );
-    const demande = page.locator('[data-demander-acces-etablissement]');
-    await expect(
-      demande.getByRole('link', { name: /^Demander l’accès à tout l’établissement/ }),
-    ).toHaveAttribute('href', /^\/contact\/\?sujet=ecole/);
-    await expect(demande).toContainText(
+    await expect(demandes(page)).toHaveCount(1);
+    await expect(demandes(page)).toHaveAttribute('href', /^\/contact\/\?sujet=ecole/);
+    await expect(page.locator('[data-demander-acces-etablissement]')).toContainText(
       'NTanova vérifie votre demande auprès du responsable de l’établissement',
     );
-    await sansIdentifiant(page);
 
     // Le mot en lecture seule porte le même chemin.
     await allerA(page, 'Ma page');
@@ -2397,7 +2411,68 @@ test.describe('Cadre et accueil de Mon école (ticket 291)', () => {
     await expect(
       lecture.getByRole('link', { name: /^Demander l’accès à tout l’établissement/ }),
     ).toBeVisible();
-    await sansIdentifiant(page);
+  });
+
+  test('un accès suspendu n’annonce aucun droit : accès de site puis d’établissement suspendus ; la demande d’accès suit les accès actifs seuls', async ({
+    page,
+  }) => {
+    // Tout Bicala School (accès d'établissement) et Loandjili seul chez Les Flamboyants (accès de site).
+    await page.goto('/mon-compte/?scenario=bicala-mot');
+    await continuer(page);
+    await page
+      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('button', { name: /Bicala School/ })
+      .first()
+      .click();
+    await expect(page.getByRole('heading', { level: 2, name: /^Bonjour/ })).toBeVisible();
+    const suspendre = async (id: string, retablir?: string) => {
+      // L'état du faux serveur n'est écrit qu'au premier geste : sinon, celui du scénario.
+      await page.evaluate(
+        ([i, r, depart]) => {
+          const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? depart) as {
+            mandats: { id: string; statut: string }[];
+          };
+          for (const m of e.mandats) {
+            if (m.id === i) m.statut = 'suspendu';
+            if (m.id === r) m.statut = 'actif';
+          }
+          localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+        },
+        [id, retablir ?? '', JSON.stringify(etatBicala('bicala-mot'))] as const,
+      );
+      await page.reload();
+      await ouvrirMesAcces(page);
+    };
+    const carteDe = (nom: RegExp) => page.getByRole('article', { name: nom });
+    const sansDroitAnnonce = async (carte: ReturnType<typeof carteDe>) => {
+      await expect(carte).toContainText('Suspendu par NTanova');
+      await expect(carte.getByRole('list', { name: 'Cet accès permet' })).toHaveCount(0);
+      await expect(carte.getByRole('button', { name: 'Ce que cet accès permet' })).toHaveCount(0);
+      await expect(carte.locator('[data-acces-suspendu]')).toContainText(
+        'ni proposer de correction, ni le mot de la direction',
+      );
+      await expect(
+        carte.getByRole('link', { name: /^Écrire à NTanova pour en savoir plus/ }),
+      ).toHaveAttribute('target', '_blank');
+    };
+
+    // Un accès de site suspendu (Loandjili) : rien d'annoncé, et pas de demande pour Les Flamboyants (aucun accès actif).
+    await suspendre('m-flamboyants');
+    await sansDroitAnnonce(carteDe(/Flamboyants · Loandjili/));
+    await expect(
+      carteDe(/Bicala School · tout l’établissement/).getByRole('list', {
+        name: 'Cet accès permet',
+      }),
+    ).toBeVisible();
+    await expect(demandes(page)).toHaveCount(0);
+
+    // Un accès d'établissement suspendu (Bicala), Loandjili rétabli : rien d'annoncé pour Bicala ; la demande revient pour
+    // Les Flamboyants seulement (son accès actif est limité à un site).
+    await suspendre('m-bicala', 'm-flamboyants');
+    await sansDroitAnnonce(carteDe(/Bicala School · tout l’établissement/));
+    await expect(demandes(page)).toHaveCount(1);
+    await expect(demandes(page)).toHaveAccessibleName(/Les Flamboyants/);
+    await sansDebordement(page);
   });
 
   test('plusieurs écoles : « Changer » se voit ; après chaque changement, le site, ses cycles, les actions et le lien public suivent la sélection ; 375 puis 1 280 px', async ({

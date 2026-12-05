@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErreurDepart, ErreurInvitation } from '../../src/modele/espace-ecole';
 import { ErreurProposition } from '../../src/modele/vitrine-ecole';
 import { ErreurSession } from '../../src/modele/ports';
-import { creerEspaceEcole } from '../../src/infra/supabase/espace-ecole';
+import { creerEspaceEcole, nomDuSiteLu } from '../../src/infra/supabase/espace-ecole';
 
 // Le module lit la configuration de la construction ; ici, le client est fabriqué par le test.
 vi.mock('astro:env/client', () => ({
@@ -738,5 +738,14 @@ describe('les équipements de l’école (lot 3)', () => {
         .catch((x: unknown) => x);
       expect((erreur as ErreurProposition).refus).toBe(refus);
     }
+  });
+});
+
+describe('le nom du site lu dans la base (ticket 291, revue de la PR 293)', () => {
+  it('lit le libellé brut : un vrai nom en minuscules reste, un libellé absent arrive vide ; sans la colonne, le nom d’avant', () => {
+    expect(nomDuSiteLu({ campus_name: 'annexe', campus_label: 'annexe' })).toBe('annexe');
+    expect(nomDuSiteLu({ campus_name: 'bicala-plateau', campus_label: null })).toBe('');
+    // Base pas encore migrée : la colonne manque, l'affichage d'avant reste.
+    expect(nomDuSiteLu({ campus_name: 'bicala-plateau' })).toBe('bicala-plateau');
   });
 });

@@ -272,24 +272,25 @@ describe('le focus après « Accepter » (revue du fondateur, 03/12)', () => {
 });
 
 describe('le nom d’un site, lisible (ticket 291)', () => {
-  it('« Site » une seule fois, et jamais l’identifiant technique rendu à la place d’un nom', () => {
+  it('« Site » une seule fois ; un site sans libellé (vide) se lit « Site sans nom », un nom en minuscules reste un nom', () => {
     expect(siteEnMots('Plateau')).toBe('Site Plateau');
     expect(siteEnMots('Site Lycée')).toBe('Site Lycée');
     expect(siteEnMots('site annexe')).toBe('site annexe');
     expect(siteEnMots('Sites réunis')).toBe('Site Sites réunis');
-    expect(siteEnMots('bicala-plateau-2')).toBe('Site sans nom');
+    expect(siteEnMots('annexe')).toBe('Site annexe');
+    expect(siteEnMots('')).toBe('Site sans nom');
     expect(siteEnMots('  ')).toBe('Site sans nom');
-    expect(perimetreDuMandat({ etablissement: 'École A', site: 'bicala-plateau-2' })).toBe(
+    expect(perimetreDuMandat({ etablissement: 'École A', siteId: 's1', site: '' })).toBe(
       'École A · Site sans nom',
     );
-    expect(perimetreDuMandat({ etablissement: 'École A', site: null })).toBe(
+    expect(perimetreDuMandat({ etablissement: 'École A', siteId: null, site: null })).toBe(
       'École A · tout l’établissement',
     );
   });
 
   it('les cycles ne s’écrivent que s’ils ne contredisent pas le nom du site', () => {
     expect(cyclesDuSite('Plateau', ['primaire', 'maternelle'])).toBe('Maternelle et primaire');
-    expect(cyclesDuSite('bicala-plateau-2', ['college'])).toBe('Collège');
+    expect(cyclesDuSite('', ['college'])).toBe('Collège');
     expect(cyclesDuSite('Site Lycée', ['maternelle', 'primaire', 'college', 'lycee'])).toBeNull();
     expect(cyclesDuSite('Annexe du collège', ['college'])).toBeNull();
     expect(cyclesDuSite('Plateau', [])).toBeNull();

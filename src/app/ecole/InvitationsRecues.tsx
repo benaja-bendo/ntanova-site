@@ -13,6 +13,7 @@ import { useId, useState } from 'react';
 import {
   ErreurInvitation,
   libelleRoleEcole,
+  siteEnMots,
   type InvitationRecue,
   type MandatAccepte,
   type PortEspaceEcole,
@@ -147,7 +148,9 @@ export function PerimetreInvitation({
       <dt>Établissement</dt>
       <dd className="font-bold [overflow-wrap:anywhere]">{etablissement}</dd>
       <dt>Site</dt>
-      <dd className="[overflow-wrap:anywhere]">{site ?? 'Tout l’établissement'}</dd>
+      <dd className="[overflow-wrap:anywhere]">
+        {site === null ? 'Tout l’établissement' : siteEnMots(site)}
+      </dd>
       <dt>Rôle</dt>
       <dd>{libelleRoleEcole[role]}</dd>
       <dt>À accepter avant le</dt>

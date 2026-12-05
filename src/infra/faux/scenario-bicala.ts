@@ -52,10 +52,10 @@ const SCENARIOS: readonly string[] = [
   'bicala-sans-nom',
 ];
 /**
- * Ticket 291 : un site sans nom. La base rend alors l'identifiant technique (`coalesce(label, slug)`) à la place du nom ;
- * l'écran ne doit jamais l'afficher.
+ * Ticket 291 (revue de la PR 293) : Plateau sans libellé, Moungali nommé « annexe », en minuscules. La base rend alors
+ * `campus_label` nul pour Plateau ; l'adaptateur le lit vide, comme ce faux serveur. « annexe » reste un nom.
  */
-export const IDENTIFIANT_PLATEAU = 'bicala-school-plateau';
+export const NOM_ANNEXE = 'annexe';
 export const estScenarioBicala = (x: string | null): x is ScenarioBicala =>
   x !== null && SCENARIOS.includes(x);
 
@@ -110,20 +110,25 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
     },
   };
   if (scenario === 'bicala-sans-nom') {
-    // Plateau seul, sans nom de site, avec un accès limité à ce site ; sa page est publiée.
-    e.sites.find((s) => s.id === BICALA_PLATEAU)!.site = IDENTIFIANT_PLATEAU;
-    e.mandats.push({
-      id: 'm-bicala-plateau',
-      compteId: idDuCompte(EMAIL_BICALA),
-      email: EMAIL_BICALA,
-      etablissementId: BICALA,
-      etablissement: ETABLISSEMENT,
-      siteId: BICALA_PLATEAU,
-      site: IDENTIFIANT_PLATEAU,
-      role: 'responsable',
-      statut: 'actif',
-      accordeLe: jour(-30),
-    });
+    // Deux accès limités à un site : Plateau (sans libellé, page publiée) et Moungali (« annexe »).
+    e.sites.find((s) => s.id === BICALA_PLATEAU)!.site = '';
+    e.sites.find((s) => s.id === BICALA_MOUNGALI)!.site = NOM_ANNEXE;
+    for (const [id, siteId, site] of [
+      ['m-bicala-plateau', BICALA_PLATEAU, ''],
+      ['m-bicala-moungali', BICALA_MOUNGALI, NOM_ANNEXE],
+    ] as const)
+      e.mandats.push({
+        id,
+        compteId: idDuCompte(EMAIL_BICALA),
+        email: EMAIL_BICALA,
+        etablissementId: BICALA,
+        etablissement: ETABLISSEMENT,
+        siteId,
+        site,
+        role: 'responsable',
+        statut: 'actif',
+        accordeLe: jour(-30),
+      });
     e.pagesPubliees = { [BICALA_PLATEAU]: { ...plateauPublie(), etiquette: null } };
   }
   if (scenario === 'bicala-second-site') {

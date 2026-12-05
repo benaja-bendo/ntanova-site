@@ -178,18 +178,15 @@ export class ErreurDepart extends Error {
 
 // Le nom d'un site, lisible ------------------------------------------------------------------------------------------
 
-/**
- * Le domaine `public.slug` : quand un site n'a pas de nom, la base rend son identifiant technique à la place
- * (`coalesce(label, slug)`). Aucun nom de site publié n'a cette forme (relu le 05/12/2026) : elle ne s'affiche jamais.
- */
-const FORME_IDENTIFIANT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** Le libellé d'un site sans nom (ticket 291). */
 export const SITE_SANS_NOM = 'Site sans nom';
 
-/** Le nom d'un site tel qu'il s'écrit, ou rien quand il manque (vide, ou l'identifiant technique rendu à sa place). */
+/**
+ * Le nom d'un site tel qu'il s'écrit, ou rien quand il manque. Un site sans libellé arrive vide de l'adaptateur, qui lit
+ * `campus_label` (`nomDuSiteLu`, `20261208100000_libelle_du_site.sql`) : sa forme ne décide jamais (« annexe » est un nom).
+ */
 export function nomHumainDuSite(brut: string | null | undefined): string | null {
-  const nom = brut?.trim() ?? '';
-  return nom && !FORME_IDENTIFIANT.test(nom) ? nom : null;
+  return brut?.trim() || null;
 }
 
 /** « Site Plateau » ; un nom qui commence déjà par « Site » reste tel quel (jamais « Site Site ») ; sans nom, « Site sans nom ». */
@@ -224,8 +221,10 @@ export function cyclesDuSite(
 }
 
 /** « Lycée X · Centre » ou « Lycée X · tout l’établissement » ; un site sans nom : « Lycée X · Site sans nom ». */
-export function perimetreDuMandat(m: Pick<MandatEcole, 'etablissement' | 'site'>): string {
-  return m.site
+export function perimetreDuMandat(
+  m: Pick<MandatEcole, 'etablissement' | 'siteId' | 'site'>,
+): string {
+  return m.siteId
     ? `${m.etablissement} · ${nomCourtDuSite(m.site)}`
     : `${m.etablissement} · tout l’établissement`;
 }
@@ -234,7 +233,7 @@ export function perimetreDuMandat(m: Pick<MandatEcole, 'etablissement' | 'site'>
  * Ce qu'un accès permet et ne permet pas, selon sa portée (ticket 291, planche `Cn-compte-ecole-tel`). La base reste juge
  * (`school_membership_allows`, relu par « Ce que cet accès permet ») : ces phrases ne font que dire la règle en clair.
  */
-export function porteeDuMandat(m: Pick<MandatEcole, 'site'>): {
+export function porteeDuMandat(m: Pick<MandatEcole, 'siteId' | 'site'>): {
   portee: string;
   permet: string[];
   nePermetPas: string[];
@@ -243,7 +242,7 @@ export function porteeDuMandat(m: Pick<MandatEcole, 'site'>): {
     'Publier sans relecture : NTanova relit chaque correction avant qu’elle paraisse',
     'Modifier d’ici les frais, la présentation ou les photos : écrivez à NTanova',
   ];
-  if (m.site)
+  if (m.siteId)
     return {
       portee: `Ce site seulement : ${siteEnMots(m.site)}`,
       permet: [
