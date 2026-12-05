@@ -1,10 +1,12 @@
 /**
- * Le cadre de « Mon école » (lot E, 03/12 ; refonte du 03/12 soir) : l'école est chez elle, NTanova la lui présente.
- * - Ordinateur (64 rem et plus) : un volet gauche vert. En haut, l'école et le site (un sélecteur dès qu'il y en a
- *   plusieurs) ; au milieu l'Accueil, puis les modules (aujourd'hui « Gérer la page » : Ma page, Suivi) ; en pied, le
- *   compte, qui ouvre Mon profil · Accès et options · Se déconnecter.
- * - Téléphone : une barre du haut (le logo, l'école et le site, le rond du compte qui ouvre le même menu) et une barre du
- *   bas Accueil · Ma page · Suivi, mêmes mots, icônes et ordre. Le contenu garde sa dernière action au-dessus d'elle.
+ * Le cadre de « Mon école » (lot E, 03/12 ; refonte du 03/12 soir ; ticket 291, planches `Cn-p2-accueil-tel` et `-ordi`) :
+ * l'école est chez elle, NTanova la lui présente.
+ * - Ordinateur (64 rem et plus) : un volet gauche vert. En haut, « Mon école », puis l'école, le site et ses cycles (avec
+ *   « Changer » dès qu'il y a deux sites ouverts) ; au milieu l'Accueil, puis les modules (aujourd'hui « Gérer la page » :
+ *   Ma page, Suivi) ; en pied, l'aide (Contact) et le compte, qui ouvre Mon profil · Accès et options · Se déconnecter.
+ * - Téléphone : une barre du haut (le logo, « Mon école », l'aide, le rond du compte qui ouvre le même menu), sous elle
+ *   l'école et le site, et une barre du bas Accueil · Ma page · Suivi, mêmes mots, icônes et ordre. Le contenu garde sa
+ *   dernière action au-dessus d'elle.
  * Les destinations vivent dans l'adresse (`#accueil`, `#page`, `#suivi`, `#acces`, `#profil`) : le retour du navigateur
  * les suit. Le rond porte l'initiale de l'adresse, comme l'administration.
  */
@@ -18,7 +20,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import type { MandatEcole } from '../../modele/espace-ecole';
+import { nomHumainDuSite, siteEnMots, type MandatEcole } from '../../modele/espace-ecole';
 import type { Utilisateur } from '../../modele/ports';
 import type { SiteProposable } from '../../modele/vitrine-ecole';
 import { Icone } from '@/ui/icones/Icone';
@@ -79,9 +81,11 @@ function Logo() {
   );
 }
 
-/** Le site choisi, en mots : « Site Plateau », ou l'établissement entier. */
-export const libelleSite = (s: SiteProposable | null) =>
-  s ? (s.site ? `Site ${s.site}` : 'Tout l’établissement') : '';
+/**
+ * Le site choisi, en mots : « Site Plateau » ; un nom qui dit déjà « Site » n'est pas redoublé, et un site sans nom (la base
+ * rend alors son identifiant technique) se lit « Site sans nom » (ticket 291).
+ */
+export const libelleSite = (s: SiteProposable | null) => (s ? siteEnMots(s.site) : '');
 
 /** Un menu qui s'ouvre sous un bouton : Échap le ferme (le focus revient au bouton), comme un clic ou un Tab en dehors. */
 function useMenu(
@@ -154,7 +158,7 @@ export function detailsDesEcoles(
       ? `page n° ${numero}`
       : e.siennes.every((x) => x.suspendu)
         ? 'accès suspendu'
-        : [...new Set(e.siennes.map((x) => x.site).filter(Boolean))].join(', ');
+        : [...new Set(e.siennes.map((x) => nomHumainDuSite(x.site)).filter(Boolean))].join(', ');
     const pris = memes.filter((h) => h !== e).some((h) => h.detail === brut);
     e.detail = brut && !pris ? brut : `école ${memes.indexOf(e) + 1}`;
   }
@@ -199,10 +203,13 @@ function SelecteurEcole({
   variante,
   details,
   voirTout,
+  cycles,
 }: {
   site: SiteProposable | null;
   sites: readonly SiteProposable[];
   choisir: (id: string) => void;
+  /** Les cycles du site ouvert en mots, seulement s'ils décrivent ce site (`cyclesDuSite`). */
+  cycles: string | null;
   /** Ouvre « Quelle école, quel site ? » : tous les accès, avec le rôle sur chaque site. */
   voirTout: () => void;
   saisies: ReadonlySet<string>;
@@ -217,8 +224,10 @@ function SelecteurEcole({
   const groupes = groupesDEcoles(sites, details);
   const liste = useRef<HTMLDivElement>(null);
   const [hauteur, setHauteur] = useState<number | null>(null);
+  const [sousLaBarre, setSousLaBarre] = useState<number | null>(null);
   // La liste ouverte ne dépasse jamais la hauteur visible (paysage, texte agrandi, liste longue) : elle s'arrête au-dessus
-  // de la barre du bas quand celle-ci est affichée, et défile à l'intérieur.
+  // de la barre du bas quand celle-ci est affichée, et défile à l'intérieur. Au téléphone, elle se pose juste sous la
+  // barre du haut (qui reste), par-dessus le bloc de l'école : le bloc défile avec la page et peut être haut.
   useLayoutEffect(() => {
     if (!m.ouvert) return;
     const mesurer = () => {
@@ -228,7 +237,13 @@ function SelecteurEcole({
       const bas = document.querySelector<HTMLElement>('.ecole-bas');
       const barre =
         bas && getComputedStyle(bas).display !== 'none' ? bas.getBoundingClientRect().height : 0;
-      setHauteur(Math.max(96, Math.floor(vue - el.getBoundingClientRect().top - barre - 8)));
+      const entete = cote
+        ? null
+        : (document.querySelector<HTMLElement>('.ecole-haut')?.getBoundingClientRect().bottom ??
+            0) + 4;
+      setSousLaBarre(entete);
+      const haut = entete ?? el.getBoundingClientRect().top;
+      setHauteur(Math.max(96, Math.floor(vue - haut - barre - 8)));
     };
     mesurer();
     addEventListener('resize', mesurer);
@@ -237,37 +252,26 @@ function SelecteurEcole({
       removeEventListener('resize', mesurer);
       window.visualViewport?.removeEventListener('resize', mesurer);
     };
-  }, [m.ouvert]);
+  }, [m.ouvert, cote]);
   const detailCourant = groupes.find((g) => g.id === site?.etablissementId)?.detail ?? null;
   const corps = (
-    <>
-      <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        {cote && (
-          <span className="mb-0.5 text-xs font-bold tracking-[0.08em] text-[var(--vert-pale)] uppercase">
-            Mon école
-          </span>
-        )}
-        <b
-          className={cn(
-            cote
-              ? 'text-[15px] leading-snug [overflow-wrap:anywhere]'
-              : 'line-clamp-2 text-[15px] leading-tight [overflow-wrap:anywhere]',
-          )}
-        >
-          {site?.etablissement ?? 'Mon école'}
-        </b>
-        {site && (
-          <span className={cn(cote ? 'text-sm' : 'truncate text-[13px]')}>
-            {detailCourant ? `${detailCourant} · ` : ''}
-            {libelleSite(site)}
-          </span>
-        )}
-      </span>
-    </>
+    <span className="flex min-w-0 flex-1 flex-col gap-0.5 leading-snug">
+      <b className="text-[15px] [overflow-wrap:anywhere]">{site?.etablissement ?? 'Mon école'}</b>
+      {site && (
+        <span className="text-sm [overflow-wrap:anywhere]" data-site-ouvert>
+          {detailCourant ? `${detailCourant} · ` : ''}
+          {libelleSite(site)}
+        </span>
+      )}
+      {cycles && (
+        <span className="text-[13px] text-[var(--vert-pale)]" data-cycles-du-site>
+          {cycles}
+        </span>
+      )}
+    </span>
   );
-  const boite = cote
-    ? 'flex w-full items-center gap-2 rounded-lg bg-primary/40 px-3 py-2.5 text-left text-creme'
-    : 'flex min-w-0 flex-1 items-center gap-2 text-left text-creme';
+  const boite =
+    'flex w-full min-w-0 items-center gap-2 rounded-lg bg-primary/40 px-3 py-2.5 text-left text-creme';
   if (sites.length < 2)
     return (
       <div className={cn(boite, cote && 'mb-3')} data-ecole-ouverte>
@@ -276,12 +280,7 @@ function SelecteurEcole({
     );
 
   return (
-    <div
-      ref={racine}
-      onBlur={m.focusSorti}
-      // Téléphone : pas de `relative` ici, la liste se pose sous toute la barre (sa hauteur réelle, même texte agrandi).
-      className={cn(cote ? 'relative mb-3' : 'min-w-0 flex-1')}
-    >
+    <div ref={racine} onBlur={m.focusSorti} className={cn('relative', cote && 'mb-3')}>
       <button
         ref={declencheur}
         type="button"
@@ -292,12 +291,15 @@ function SelecteurEcole({
         onClick={() => m.setOuvert(!m.ouvert)}
         className={cn(
           boite,
-          'cursor-pointer border-0 font-sans outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)]',
-          cote ? '[@media(hover:hover)]:hover:bg-primary/60' : 'min-h-11 bg-transparent p-0',
+          'min-h-12 cursor-pointer border-0 font-sans outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)] [@media(hover:hover)]:hover:bg-primary/60',
         )}
       >
         {corps}
-        <Icone nom="bas" style={{ width: 18, height: 18 }} className="shrink-0" aria-hidden />
+        {/* Planche `Cn-p2-accueil-tel` : le mot « Changer » se voit, le chevron seul ne suffisait pas (ticket 291). */}
+        <span className="flex shrink-0 items-center gap-1 text-sm font-bold" aria-hidden="true">
+          Changer
+          <Icone nom="bas" style={{ width: 18, height: 18 }} />
+        </span>
       </button>
       {m.ouvert && (
         <div
@@ -306,13 +308,17 @@ function SelecteurEcole({
           role="group"
           aria-label="Mes écoles et sites"
           data-liste-ecoles
-          style={hauteur ? { maxHeight: hauteur } : undefined}
+          style={{
+            ...(hauteur ? { maxHeight: hauteur } : {}),
+            ...(sousLaBarre !== null ? { top: sousLaBarre } : {}),
+          }}
           className={cn(
             'z-30 flex max-h-[70dvh] flex-col overflow-y-auto rounded-xl border border-border bg-card text-foreground shadow-lg',
-            // Téléphone : la liste se pose sous la barre, d'un bord à l'autre moins la gouttière, jamais plus large que l'écran.
+            // Ordinateur : sous le bloc de l'école, à sa largeur. Téléphone : sous la barre du haut, d'un bord à l'autre
+            // moins la gouttière, jamais plus large que l'écran.
             cote
               ? 'absolute top-full right-0 left-0 mt-2'
-              : 'absolute top-full right-[max(0.75rem,env(safe-area-inset-right))] left-[max(0.75rem,env(safe-area-inset-left))] mt-1',
+              : 'fixed right-[max(0.75rem,env(safe-area-inset-right))] left-[max(0.75rem,env(safe-area-inset-left))] top-[64px]',
           )}
         >
           {groupes.map((g) => (
@@ -342,7 +348,7 @@ function SelecteurEcole({
                   }}
                 >
                   <span className="flex flex-1 flex-col">
-                    <span>{s.site ?? 'Tout l’établissement'}</span>
+                    <span>{libelleSite(s)}</span>
                     {saisies.has(s.siteId) && (
                       <small className="font-normal text-muted-foreground">
                         correction commencée
@@ -413,7 +419,7 @@ function MenuCompte({
     </a>
   );
   return (
-    <div ref={racine} onBlur={m.focusSorti} className={cn('relative', cote && 'mt-auto')}>
+    <div ref={racine} onBlur={m.focusSorti} className="relative">
       <button
         ref={declencheur}
         type="button"
@@ -473,6 +479,26 @@ function MenuCompte({
   );
 }
 
+/** L'aide, discrète : Contact, dans un nouvel onglet (la session de Mon école ne vit que dans celui-ci). */
+function LienAide({ aide, variante }: { aide: string; variante: 'cote' | 'haut' }) {
+  return (
+    <a
+      href={aide}
+      target="_blank"
+      rel="noopener"
+      data-aide-ecole
+      className={cn(
+        'flex min-h-11 shrink-0 items-center gap-2 rounded-lg font-sans text-sm font-bold text-creme no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)] [@media(hover:hover)]:hover:bg-primary/60',
+        variante === 'cote' ? 'px-3' : 'px-2',
+      )}
+    >
+      <Icone nom="aide" style={{ width: 20, height: 20 }} aria-hidden />
+      {variante === 'cote' ? 'Aide et contact' : 'Aide'}
+      <span className="sr-only"> : écrire à NTanova (nouvel onglet)</span>
+    </a>
+  );
+}
+
 export function CadreEcole({
   compte,
   site,
@@ -484,10 +510,16 @@ export function CadreEcole({
   aller,
   compteurSuivi,
   deconnecter,
+  cycles = null,
+  aide,
   children,
 }: {
   compte: Utilisateur;
   site: SiteProposable | null;
+  /** Les cycles du site ouvert, seulement s'ils décrivent ce site. */
+  cycles?: string | null;
+  /** Contact : l'aide discrète du cadre. */
+  aide: string;
   /** Les écoles et sites ouverts à la personne : plusieurs, le bloc de l'école devient un sélecteur. */
   sites: readonly SiteProposable[];
   choisirSite: (id: string) => void;
@@ -547,15 +579,14 @@ export function CadreEcole({
   };
 
   return (
-    <div className="min-h-dvh bg-background font-sans text-foreground lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
+    <div className="min-h-dvh bg-background font-sans text-foreground lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
       <aside className="ecole-cote sticky top-0 hidden h-dvh flex-col gap-1 overflow-y-auto bg-primary-strong px-3.5 pt-5 pb-4 text-creme lg:flex">
-        <a
-          href="/"
-          className="mb-4 flex items-center gap-2.5 px-2 font-serif text-xl font-bold text-creme no-underline"
-        >
-          <Logo />
-          NTanova
-        </a>
+        <div className="mb-4 flex items-center gap-2.5 px-2">
+          <a href="/" aria-label="NTanova, accueil du site" className="flex items-center">
+            <Logo />
+          </a>
+          <span className="font-serif text-xl font-bold text-creme">Mon école</span>
+        </div>
         <SelecteurEcole
           site={site}
           sites={sites}
@@ -564,6 +595,7 @@ export function CadreEcole({
           variante="cote"
           details={details}
           voirTout={() => aller('choisir')}
+          cycles={cycles}
         />
         <nav aria-label="Mon école" className="flex flex-col gap-0.5">
           {lienDestination(ACCUEIL, 'cote')}
@@ -584,13 +616,16 @@ export function CadreEcole({
             </div>
           ))}
         </nav>
-        <MenuCompte
-          compte={compte}
-          rubrique={rubrique}
-          aller={aller}
-          deconnecter={deconnecter}
-          variante="cote"
-        />
+        <div className="mt-auto flex flex-col gap-1">
+          <LienAide aide={aide} variante="cote" />
+          <MenuCompte
+            compte={compte}
+            rubrique={rubrique}
+            aller={aller}
+            deconnecter={deconnecter}
+            variante="cote"
+          />
+        </div>
       </aside>
 
       <div className="flex min-h-dvh min-w-0 flex-col">
@@ -598,15 +633,8 @@ export function CadreEcole({
           <a href="/" aria-label="NTanova, accueil du site" className="flex items-center">
             <Logo />
           </a>
-          <SelecteurEcole
-            site={site}
-            sites={sites}
-            choisir={choisirSite}
-            saisies={saisies}
-            variante="haut"
-            details={details}
-            voirTout={() => aller('choisir')}
-          />
+          <span className="min-w-0 flex-1 truncate font-serif text-lg font-bold">Mon école</span>
+          <LienAide aide={aide} variante="haut" />
           <MenuCompte
             compte={compte}
             rubrique={rubrique}
@@ -615,12 +643,31 @@ export function CadreEcole({
             variante="haut"
           />
         </header>
+        {/* L'école et le site, sous la barre : ils défilent avec la page, la barre reste. */}
+        <div
+          className="bg-primary-strong pr-[max(1rem,env(safe-area-inset-right))] pb-3 pl-[max(1rem,env(safe-area-inset-left))] lg:hidden"
+          data-contexte-telephone
+        >
+          <SelecteurEcole
+            site={site}
+            sites={sites}
+            choisir={choisirSite}
+            saisies={saisies}
+            variante="haut"
+            details={details}
+            voirTout={() => aller('choisir')}
+            cycles={cycles}
+          />
+        </div>
 
-        {/* « Ma page » pose ses blocs sur deux colonnes à l'ordinateur (planche `Cn-p2-editeur-ordi`) : une colonne plus large. */}
+        {/* « Ma page » et l'Accueil posent leurs blocs sur deux colonnes à l'ordinateur (planches `Cn-p2-editeur-ordi`, `Cn-p2-accueil-ordi`). */}
         <main
           className={cn(
             'ecole-contenu mx-auto flex w-full flex-1 flex-col gap-4 px-4 pt-5 pb-28 lg:px-8 lg:pt-8 lg:pb-12 [&_p]:m-0',
-            rubrique === 'page' ? 'max-w-[44rem] lg:max-w-[64rem]' : 'max-w-[44rem]',
+            // Ticket 291 : l'Accueil utilise aussi la largeur de l'ordinateur ; les écrans de lecture suivie gardent leur colonne.
+            rubrique === 'page' || rubrique === 'accueil'
+              ? 'max-w-[44rem] lg:max-w-[64rem]'
+              : 'max-w-[44rem]',
           )}
         >
           {children}

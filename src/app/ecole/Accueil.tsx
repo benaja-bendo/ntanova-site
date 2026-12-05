@@ -1,11 +1,13 @@
 /**
- * L'Accueil de Mon école (lot B, 05/12 ; planches `Cn-p2-accueil-tel` et `-ordi`) : « Bonjour », ce qui aiderait le plus
- * les familles (seulement ce que l'école peut faire d'ici : corriger ses horaires, ses équipements et services), ce qui
- * est en cours chez NTanova et ce qui est en ligne, tirés du suivi réel, puis la page publique (la voir, copier son lien).
+ * L'Accueil de Mon école (lot B, 05/12 ; planches `Cn-p2-accueil-tel` et `-ordi` ; ticket 291) : « Bonjour », puis en
+ * haut les deux gestes de la page (« Gérer ma page », « Voir la page publique » et son lien à copier), puis la correction
+ * à reprendre ou à suivre, puis ce que l'école peut corriger d'ici (horaires, équipements et services, et le mot de la
+ * direction quand l'accès couvre tout l'établissement). À l'ordinateur, une seconde colonne : le suivi et les horaires.
  *
  * Écarts voulus avec la planche : « frais », « présentation en trois phrases » et « photo de l'entrée » ne sont pas
  * proposés, aucune de ces rubriques n'étant encore modifiable d'ici ; une action n'apparaît que le jour où elle existe.
- * « Voir ma page » n'apparaît que si la fiche est publiée et a une adresse (`lienFichePublique`).
+ * « Voir la page publique » n'apparaît que si la fiche est publiée et a une adresse (`lienFichePublique`). Aucune
+ * pastille ni cloche : seule une vraie question de NTanova s'annonce (sur « Suivi »).
  */
 import { useState } from 'react';
 import type { PageEquipements } from '../../modele/equipements-proposes';
@@ -115,162 +117,193 @@ export function Accueil({
   };
 
   return (
-    <>
-      <section className="flex flex-col gap-1" aria-labelledby="accueil-bonjour">
-        <h2 id="accueil-bonjour" className="m-0 font-serif text-2xl font-bold text-primary-strong">
-          {prenom ? `Bonjour ${prenom}` : 'Bonjour'}
-        </h2>
-        <p className="text-muted-foreground">
-          Voici ce qui aiderait le plus les familles, sur ce site ({libelleDuSite}).
-        </p>
-      </section>
-
-      {(geste !== 'gerer' || etat.saisieEnCours) && (
-        <section
-          className={cn(v2.carte, 'border-2 border-primary')}
-          aria-labelledby="accueil-action"
-        >
-          <h2 id="accueil-action" className={v2.titreSection}>
-            {geste === 'repondre'
-              ? 'NTanova vous pose une question'
-              : geste === 'suivre'
-                ? 'Votre correction est en cours'
-                : 'Votre page'}
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-6">
+      <div className="flex min-w-0 flex-col gap-4">
+        <section className="flex flex-col gap-1" aria-labelledby="accueil-bonjour">
+          <h2
+            id="accueil-bonjour"
+            className="m-0 font-serif text-2xl font-bold text-primary-strong"
+          >
+            {prenom ? `Bonjour ${prenom}` : 'Bonjour'}
           </h2>
-          <p>{geste === 'gerer' ? phraseDeLaSaisie(etat.saisies) : phraseDuSuivi(lecture)}</p>
-          <button
-            type="button"
-            className={cn(v2.bouton, 'w-full lg:w-fit')}
-            onClick={() =>
-              // « Reprendre ma correction » rouvre la rubrique commencée ; sinon on suit la correction.
-              geste === 'gerer' ? aller('page', etat.saisies[0] ?? null) : aller('suivi')
-            }
-          >
-            {geste === 'repondre'
-              ? 'Répondre à NTanova'
-              : geste === 'suivre'
-                ? 'Suivre ma correction'
-                : 'Reprendre ma correction'}
-          </button>
+          <p className="text-muted-foreground">
+            Voici ce qui aiderait le plus les familles, sur ce site ({libelleDuSite}).
+          </p>
         </section>
-      )}
 
-      <section aria-labelledby="accueil-familles" className="flex flex-col gap-2">
-        <h2 id="accueil-familles" className={v2.titreSection}>
-          Ce que vous pouvez corriger
-        </h2>
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          <Action
-            titre="Vérifiez vos horaires"
-            detail={
-              saisi('horaires')
-                ? 'Une saisie est commencée, pas encore envoyée.'
-                : lecture.page.horaires.length
-                  ? libellesDesHoraires(lecture.page.horaires).join(' · ')
-                  : 'Aucun horaire renseigné'
-            }
-            surClic={() => aller('page', 'horaires')}
-          />
-          <Action
-            titre="Vérifiez vos équipements et services"
-            detail={
-              saisi('equipements')
-                ? 'Une saisie est commencée, pas encore envoyée.'
-                : etatDesEquipements(lecture.equipements)
-            }
-            surClic={() => aller('page', 'equipements')}
-          />
-        </ul>
-        {geste === 'gerer' && !etat.saisieEnCours && (
-          <button
-            type="button"
-            className={cn(v2.boutonSecondaire, 'w-full lg:w-fit')}
-            onClick={() => aller('page')}
-          >
-            Gérer ma page
-          </button>
-        )}
-      </section>
-
-      <section className={v2.carte} aria-labelledby="accueil-suivi">
-        <h2 id="accueil-suivi" className={v2.titreSection}>
-          Suivi
-        </h2>
-        {enCours.length === 0 && enLigne.length === 0 ? (
-          <p className="text-muted-foreground">Aucune correction en cours.</p>
-        ) : (
-          <>
-            {enCours.length > 0 && (
-              <div className="flex flex-col gap-1">
-                <h3 className="m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
-                  En cours
-                </h3>
-                <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                  {enCours.map((s) => (
-                    <LigneDeSuivi key={s.p.id} s={s} lecture={lecture} />
-                  ))}
-                </ul>
-              </div>
-            )}
-            {enLigne.length > 0 && (
-              <div className="flex flex-col gap-1">
-                <h3 className="m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
-                  En ligne
-                </h3>
-                <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                  {enLigne.map((s) => (
-                    <LigneDeSuivi key={s.p.id} s={s} lecture={lecture} />
-                  ))}
-                </ul>
-              </div>
-            )}
-          </>
-        )}
-        <button type="button" className={cn(v2.lien, 'w-fit')} onClick={() => aller('suivi')}>
-          Voir le suivi
-        </button>
-      </section>
-
-      <section className={v2.carte} aria-labelledby="accueil-horaires">
-        <h2 id="accueil-horaires" className={v2.titreSection}>
-          Vos horaires
-        </h2>
-        {/* Revue du fondateur : le catalogue (acceptés par NTanova) n'est pas la fiche (mise en ligne constatée). */}
-        <dl className="m-0 flex flex-col gap-1 [&_dd]:m-0 [&_dt]:text-sm [&_dt]:text-muted-foreground">
-          <dt>Enregistrés au catalogue</dt>
-          <dd className="font-bold">
-            {lecture.page.horaires.length
-              ? libellesDesHoraires(lecture.page.horaires).join(' · ')
-              : 'aucun horaire'}
-          </dd>
-          <dt className="mt-2">Sur votre page</dt>
-          <dd>{publication.phrase}</dd>
-        </dl>
-        {fiche && (
-          <>
-            <div className="flex flex-wrap gap-2">
+        {/* Ticket 291 : les deux gestes de la page, en haut, à toute largeur et pendant une saisie. */}
+        <section className="flex flex-col gap-2" aria-label="Votre page" data-gestes-de-la-page>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={cn(v2.bouton, 'max-sm:w-full')}
+              onClick={() => aller('page')}
+            >
+              Gérer ma page
+            </button>
+            {fiche && (
               <a
-                className={cn(v2.boutonSecondaire, 'max-lg:flex-1')}
+                className={cn(v2.boutonSecondaire, 'max-sm:w-full')}
                 href={fiche}
                 target="_blank"
                 rel="noopener"
               >
-                Voir ma page<span className="sr-only"> (nouvel onglet)</span>
+                Voir la page publique<span className="sr-only"> (nouvel onglet)</span>
               </a>
+            )}
+            {fiche && (
               <button
                 type="button"
-                className={cn(v2.boutonSecondaire, 'max-lg:flex-1')}
+                className={cn(v2.boutonSecondaire, 'max-sm:w-full')}
                 onClick={copier}
               >
                 Copier le lien
               </button>
-            </div>
+            )}
+          </div>
+          {fiche ? (
             <p className="m-0 min-h-5 text-sm text-muted-foreground" role="status">
               {copie}
             </p>
-          </>
+          ) : (
+            <p className="m-0 text-sm text-muted-foreground">
+              {lecture.page.publie
+                ? 'Votre page n’a pas encore d’adresse publique.'
+                : 'Votre page n’est pas encore visible des familles.'}
+            </p>
+          )}
+        </section>
+
+        {(geste !== 'gerer' || etat.saisieEnCours) && (
+          <section
+            className={cn(v2.carte, 'border-2 border-primary')}
+            aria-labelledby="accueil-action"
+          >
+            <h2 id="accueil-action" className={v2.titreSection}>
+              {geste === 'repondre'
+                ? 'NTanova vous pose une question'
+                : geste === 'suivre'
+                  ? 'Votre correction est en cours'
+                  : 'Votre page'}
+            </h2>
+            <p>{geste === 'gerer' ? phraseDeLaSaisie(etat.saisies) : phraseDuSuivi(lecture)}</p>
+            <button
+              type="button"
+              className={cn(v2.bouton, 'w-full lg:w-fit')}
+              onClick={() =>
+                // « Reprendre ma correction » rouvre la rubrique commencée ; sinon on suit la correction.
+                geste === 'gerer' ? aller('page', etat.saisies[0] ?? null) : aller('suivi')
+              }
+            >
+              {geste === 'repondre'
+                ? 'Répondre à NTanova'
+                : geste === 'suivre'
+                  ? 'Suivre ma correction'
+                  : 'Reprendre ma correction'}
+            </button>
+          </section>
         )}
-      </section>
-    </>
+
+        <section aria-labelledby="accueil-familles" className="flex flex-col gap-2">
+          <h2 id="accueil-familles" className={v2.titreSection}>
+            Ce que vous pouvez corriger
+          </h2>
+          <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            <Action
+              titre="Vérifiez vos horaires"
+              detail={
+                saisi('horaires')
+                  ? 'Une saisie est commencée, pas encore envoyée.'
+                  : lecture.page.horaires.length
+                    ? libellesDesHoraires(lecture.page.horaires).join(' · ')
+                    : 'Aucun horaire renseigné'
+              }
+              surClic={() => aller('page', 'horaires')}
+            />
+            <Action
+              titre="Vérifiez vos équipements et services"
+              detail={
+                saisi('equipements')
+                  ? 'Une saisie est commencée, pas encore envoyée.'
+                  : etatDesEquipements(lecture.equipements)
+              }
+              surClic={() => aller('page', 'equipements')}
+            />
+            {/* Le mot ne se propose qu'avec l'accès à tout l'établissement : sinon, aucune action qui n'existe pas. */}
+            {lecture.mot.peutProposer && (
+              <Action
+                titre="Vérifiez le mot de la direction"
+                detail={
+                  saisi('mot')
+                    ? 'Une saisie est commencée, pas encore envoyée.'
+                    : lecture.mot.texte
+                      ? 'Commun à tout l’établissement'
+                      : 'Aucun mot enregistré'
+                }
+                surClic={() => aller('page', 'mot')}
+              />
+            )}
+          </ul>
+        </section>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <section className={v2.carte} aria-labelledby="accueil-suivi">
+          <h2 id="accueil-suivi" className={v2.titreSection}>
+            Suivi
+          </h2>
+          {enCours.length === 0 && enLigne.length === 0 ? (
+            <p className="text-muted-foreground">Aucune correction en cours.</p>
+          ) : (
+            <>
+              {enCours.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <h3 className="m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
+                    En cours
+                  </h3>
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                    {enCours.map((s) => (
+                      <LigneDeSuivi key={s.p.id} s={s} lecture={lecture} />
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {enLigne.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <h3 className="m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
+                    En ligne
+                  </h3>
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                    {enLigne.map((s) => (
+                      <LigneDeSuivi key={s.p.id} s={s} lecture={lecture} />
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          )}
+          <button type="button" className={cn(v2.lien, 'w-fit')} onClick={() => aller('suivi')}>
+            Voir le suivi
+          </button>
+        </section>
+
+        <section className={v2.carte} aria-labelledby="accueil-horaires">
+          <h2 id="accueil-horaires" className={v2.titreSection}>
+            Vos horaires
+          </h2>
+          {/* Revue du fondateur : le catalogue (acceptés par NTanova) n'est pas la fiche (mise en ligne constatée). */}
+          <dl className="m-0 flex flex-col gap-1 [&_dd]:m-0 [&_dt]:text-sm [&_dt]:text-muted-foreground">
+            <dt>Enregistrés au catalogue</dt>
+            <dd className="font-bold">
+              {lecture.page.horaires.length
+                ? libellesDesHoraires(lecture.page.horaires).join(' · ')
+                : 'aucun horaire'}
+            </dd>
+            <dt className="mt-2">Sur votre page</dt>
+            <dd>{publication.phrase}</dd>
+          </dl>
+        </section>
+      </div>
+    </div>
   );
 }

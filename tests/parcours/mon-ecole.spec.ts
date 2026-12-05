@@ -7,7 +7,7 @@
 // éprouvée par `outils/recette/exercice-session-ecole.mjs`, à la main, sur une pile éphémère.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { JETONS_EXEMPLE, etatInitial } from '../../src/infra/faux/espace-ecole';
-import { BICALA, BICALA_PLATEAU } from '../../src/infra/faux/scenario-bicala';
+import { BICALA, BICALA_PLATEAU, IDENTIFIANT_PLATEAU } from '../../src/infra/faux/scenario-bicala';
 import {
   accueilDe,
   allerA,
@@ -1444,7 +1444,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
       await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
       await expect(selecteurEcole(page)).toHaveCount(0);
       if (largeur === 360) {
-        await expect(page.locator('header [data-ecole-ouverte]')).toBeVisible();
+        await expect(page.locator('[data-contexte-telephone] [data-ecole-ouverte]')).toBeVisible();
         expect((await titre.boundingBox())?.height).toBeLessThanOrEqual(1);
       } else expect((await titre.boundingBox())?.height).toBeGreaterThan(20);
       await sansDebordement(page);
@@ -1477,9 +1477,11 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     };
     const accueil = page.getByRole('region', { name: 'Vos horaires' });
     const horaires = page.getByRole('region', { name: 'Horaires' });
+    // Ticket 291 : l'Accueil dit « Voir la page publique » (en haut) ; la rubrique garde « Voir ma page ».
+    const fichePubliqueAccueil = page.getByRole('link', { name: /Voir la page publique/ });
     const fiche = page.getByRole('link', { name: /Voir ma page/ });
     const titre = accueilDe(page, '[Exemple] Bicala School · Site Plateau');
-    const bandeau = page.locator('header [data-ecole-ouverte]');
+    const bandeau = page.locator('[data-contexte-telephone] [data-ecole-ouverte]');
     /** L'Accueil puis Ma page disent la même chose : le catalogue, puis la fiche publique ; à 360 puis 1 280 px. */
     const lire = async (
       catalogue: string,
@@ -1495,7 +1497,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
           'Sur votre page',
         ]);
         await expect(accueil.getByRole('definition')).toHaveText([catalogue, fichePublique]);
-        await expect(fiche).toHaveCount(lien);
+        await expect(fichePubliqueAccueil).toHaveCount(lien);
         await allerA(page, 'Ma page');
         await ouvrirRubrique(page, 'Horaires');
         await expect(horaires.getByText(`Enregistrés au catalogue : ${liste}`)).toBeVisible();
@@ -1513,7 +1515,8 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
       await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Plateau/);
       const boite = await titre.boundingBox();
       if (largeur === 360) {
-        await expect(bandeau).toHaveText('[Exemple] Bicala SchoolSite Plateau');
+        await expect(bandeau).toContainText('[Exemple] Bicala School');
+        await expect(bandeau.locator('[data-site-ouvert]')).toHaveText('Site Plateau');
         expect(boite?.height).toBeLessThanOrEqual(1);
         await expect(
           page.getByRole('main').getByText('Site Plateau', { exact: true }),
@@ -1632,8 +1635,8 @@ test.describe('Mon école : choisir le site et l’Accueil (lot B)', () => {
       /Vérifiez vos équipements et services/,
     ]);
     await expect(main.getByText(/frais|présentation|photo de l’entrée/i)).toHaveCount(0);
-    // Rien n'est publié sans constat : la fiche de Plateau a un numéro, le lien existe.
-    await expect(main.getByRole('link', { name: /Voir ma page/ })).toHaveCount(1);
+    // Rien n'est publié sans constat : la fiche de Plateau a un numéro, le lien existe (ticket 291 : en haut de l'Accueil).
+    await expect(main.getByRole('link', { name: /Voir la page publique/ })).toHaveCount(1);
     await main.getByRole('button', { name: 'Copier le lien' }).click();
     await expect(main.getByRole('status').filter({ hasText: /copié|impossible/ })).toBeVisible();
     await expect(main.getByText('Aucune correction en cours.')).toBeVisible();
@@ -2323,5 +2326,141 @@ test.describe('Mon profil dans Mon école', () => {
     await derniere.click();
     await expect(selecteurEcole(page)).toHaveAccessibleName(/Annexe 9/);
     await sansDebordement(page);
+  });
+});
+
+test.describe('Cadre et accueil de Mon école (ticket 291)', () => {
+  const contexte = (page: Page) => page.locator('[data-ecole-ouverte]:visible');
+  const gestes = (page: Page) => page.locator('[data-gestes-de-la-page]');
+  const sansIdentifiant = async (page: Page) =>
+    expect(await page.locator('body').innerText()).not.toContain(IDENTIFIANT_PLATEAU);
+
+  test('un site sans nom et un accès limité au site : un libellé humain, jamais l’identifiant ; les gestes de la page en haut ; la portée de l’accès et la demande d’accès à tout l’établissement ; 375 puis 1 280 px', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/?scenario=bicala-sans-nom');
+    await continuer(page);
+    await page
+      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('button', { name: /Bicala School/ })
+      .click();
+    await expect(accueilDe(page, '[Exemple] Bicala School · Site sans nom')).toHaveCount(1);
+    for (const largeur of [375, 1280]) {
+      await page.setViewportSize({ width: largeur, height: largeur === 375 ? 812 : 800 });
+      await allerA(page, 'Accueil');
+      // Le contexte : l'école, le site sans nom, ses cycles (lus sur sa page publiée) ; un seul accès, rien à changer.
+      await expect(contexte(page)).toContainText('[Exemple] Bicala School');
+      await expect(contexte(page)).toContainText('Site sans nom');
+      await expect(contexte(page).locator('[data-cycles-du-site]')).toHaveText(
+        'Maternelle et primaire',
+      );
+      await expect(selecteurEcole(page)).toHaveCount(0);
+      // L'aide discrète mène à Contact, dans un nouvel onglet.
+      const aide = page.getByRole('link', { name: /^Aide/ });
+      await expect(aide).toHaveAttribute('href', /^\/contact\/\?sujet=ecole/);
+      await expect(aide).toHaveAttribute('target', '_blank');
+      // En haut : gérer la page, voir la page publique ; le mot ne se propose pas avec cet accès.
+      await expect(gestes(page).getByRole('button', { name: 'Gérer ma page' })).toBeVisible();
+      await expect(
+        gestes(page).getByRole('link', { name: /Voir la page publique/ }),
+      ).toHaveAttribute('href', /\/ecoles\/731406\/$/);
+      await expect(page.getByRole('button', { name: /mot de la direction/ })).toHaveCount(0);
+      await sansIdentifiant(page);
+      await sansDebordement(page);
+    }
+
+    // « Accès et options » : la portée, ce qu'elle permet et non, et comment demander tout l'établissement.
+    await ouvrirMesAcces(page);
+    const carte = page.getByRole('article', { name: '[Exemple] Bicala School · Site sans nom' });
+    await expect(carte.locator('[data-portee]')).toHaveText('Ce site seulement : Site sans nom');
+    await expect(carte.getByRole('list', { name: 'Il ne permet pas' })).toContainText(
+      'Proposer le mot de la direction, commun à tout l’établissement',
+    );
+    const demande = page.locator('[data-demander-acces-etablissement]');
+    await expect(
+      demande.getByRole('link', { name: /^Demander l’accès à tout l’établissement/ }),
+    ).toHaveAttribute('href', /^\/contact\/\?sujet=ecole/);
+    await expect(demande).toContainText(
+      'NTanova vérifie votre demande auprès du responsable de l’établissement',
+    );
+    await sansIdentifiant(page);
+
+    // Le mot en lecture seule porte le même chemin.
+    await allerA(page, 'Ma page');
+    await page
+      .getByRole('main')
+      .getByRole('region', { name: 'Mot de la direction', exact: true })
+      .getByRole('button', { name: 'Lire : le mot de la direction' })
+      .click();
+    const lecture = page.locator('[data-mot-lecture-seule]');
+    await expect(lecture).toContainText('Votre accès est limité à ce site');
+    await expect(
+      lecture.getByRole('link', { name: /^Demander l’accès à tout l’établissement/ }),
+    ).toBeVisible();
+    await sansIdentifiant(page);
+  });
+
+  test('plusieurs écoles : « Changer » se voit ; après chaque changement, le site, ses cycles, les actions et le lien public suivent la sélection ; 375 puis 1 280 px', async ({
+    page,
+  }) => {
+    // Tout Bicala School (Plateau publiée, Moungali sans adresse publique) et Loandjili seul chez Les Flamboyants.
+    await page.goto('/mon-compte/?scenario=bicala-mot');
+    await continuer(page);
+    await page
+      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('button', { name: /Bicala School/ })
+      .first()
+      .click();
+    const verifier = async (
+      site: RegExp,
+      attendu: {
+        ecole: string;
+        site: string;
+        cycles: string | null;
+        lien: string | null;
+        mot: boolean;
+      },
+    ) => {
+      await choisirLeSite(page, site);
+      await expect(selecteurEcole(page)).toContainText(attendu.ecole);
+      await expect(selecteurEcole(page)).toContainText(attendu.site);
+      const cycles = selecteurEcole(page).locator('[data-cycles-du-site]');
+      if (attendu.cycles) await expect(cycles).toHaveText(attendu.cycles);
+      else await expect(cycles).toHaveCount(0);
+      const lien = gestes(page).getByRole('link', { name: /Voir la page publique/ });
+      if (attendu.lien)
+        await expect(lien).toHaveAttribute('href', new RegExp(`/ecoles/${attendu.lien}/$`));
+      else await expect(lien).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: /Vérifiez le mot de la direction/ }),
+      ).toHaveCount(attendu.mot ? 1 : 0);
+    };
+    for (const largeur of [375, 1280]) {
+      await page.setViewportSize({ width: largeur, height: largeur === 375 ? 812 : 800 });
+      await allerA(page, 'Accueil');
+      await expect(selecteurEcole(page)).toContainText('Changer');
+      await verifier(/Plateau/, {
+        ecole: 'Bicala School',
+        site: 'Site Plateau',
+        cycles: 'Maternelle et primaire',
+        lien: '731406',
+        mot: true,
+      });
+      await verifier(/Loandjili/, {
+        ecole: 'Les Flamboyants',
+        site: 'Site Loandjili',
+        cycles: 'Supérieur',
+        lien: '731422',
+        mot: false,
+      });
+      await verifier(/Moungali/, {
+        ecole: 'Bicala School',
+        site: 'Site Moungali',
+        cycles: null,
+        lien: null,
+        mot: true,
+      });
+      await sansDebordement(page);
+    }
   });
 });

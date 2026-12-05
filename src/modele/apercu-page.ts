@@ -13,6 +13,7 @@
  *   rubriques à circuit ont un constat à l'adresse publique (révision par rubrique) et peuvent dire « Sur votre page ».
  */
 import type { MotifContact } from './contact-contexte';
+import { nomHumainDuSite, siteEnMots, SITE_SANS_NOM } from './espace-ecole';
 import { prochaineInscription } from './inscriptions';
 import {
   libelleDiplome,
@@ -755,8 +756,18 @@ export function blocsDesCircuits(e: {
   };
 }
 
-/** La ligne sous le nom : « Site Plateau · Moungali » ; le lieu tombe quand il répète le nom du site (« Site Plateau »). */
+/**
+ * La ligne sous le nom : « Site Plateau · Moungali » ; le lieu tombe quand il répète le nom du site (« Site Plateau »).
+ * Un site sans nom (identifiant technique rendu par la base) : le lieu seul, sinon « Site sans nom ».
+ */
 export function ligneDuSite(site: string, lieu: string | null): string {
-  const n = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
-  return [`Site ${site}`, lieu && n(lieu) !== n(site) ? lieu : null].filter(Boolean).join(' · ');
+  const n = (x: string) =>
+    x
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .replace(/^site\s+/, '')
+      .trim();
+  if (!nomHumainDuSite(site)) return lieu?.trim() || SITE_SANS_NOM;
+  return [siteEnMots(site), lieu && n(lieu) !== n(site) ? lieu : null].filter(Boolean).join(' · ');
 }

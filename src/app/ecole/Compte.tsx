@@ -24,7 +24,9 @@ import {
   changementsDesMandats,
   ecolesDesMandats,
   libelleRoleEcole,
+  nomCourtDuSite,
   perimetreDuMandat,
+  siteEnMots,
   type InvitationRecue,
   type MandatEcole,
   type PortEspaceEcole,
@@ -879,7 +881,7 @@ export default function Compte({ aide }: { aide: string }) {
                       {ecole.mandats.map((m) => (
                         <li key={m.id} className="flex flex-wrap items-center gap-2">
                           <span className="[overflow-wrap:anywhere]">
-                            {m.site ? `Site ${m.site}` : 'Tout l’établissement'}
+                            {m.site ? siteEnMots(m.site) : 'Tout l’établissement'}
                           </span>
                           <span className={v2.pastilleNeutre}>{libelleRoleEcole[m.role]}</span>
                           {m.statut === 'suspendu' && (
@@ -959,7 +961,7 @@ const classeEspace =
   'flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-lg border border-border bg-background px-3 py-2 text-left font-sans text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60';
 
 const nomDuSite = (s: SiteProposable) =>
-  s.site ? `${s.etablissement} · ${s.site}` : s.etablissement;
+  s.site ? `${s.etablissement} · ${nomCourtDuSite(s.site)}` : s.etablissement;
 
 /** Le rôle qui ouvre ce site (un mandat du site, sinon de l'établissement), à lire après « Mon école ». */
 const roleDuSite = (s: SiteProposable, mandats: readonly MandatEcole[]) => {

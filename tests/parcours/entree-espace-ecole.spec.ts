@@ -281,12 +281,16 @@ test.describe('un seul lien d’aide par état', () => {
     await page.goto(`/mon-ecole/#invitation=${JETONS_EXEMPLE.palmiers}`);
     await continuer(page);
     await confirmer(page);
-    // Lot E : l'aide est dans « Accès et options », seule ; l'Accueil n'en porte pas.
+    // Lot E : « Écrire à NTanova » est dans « Accès et options », seul ; le contenu de l'Accueil n'en porte pas (ticket
+    // 291 : l'aide discrète vit dans le cadre, hors du contenu). Un accès limité au site y ajoute un second chemin vers
+    // Contact, distinct : demander l'accès à tout l'établissement.
     await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
     await expect(aides(page)).toHaveCount(0);
     await ouvrirMesAcces(page);
     await expect(page.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
-    await expect(aides(page)).toHaveCount(1);
-    await expect(aides(page)).toHaveText(/Écrire à NTanova/);
+    await expect(aides(page)).toHaveText([
+      /^Demander l’accès à tout l’établissement/,
+      /^Écrire à NTanova/,
+    ]);
   });
 });
