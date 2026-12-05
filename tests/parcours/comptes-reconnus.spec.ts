@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { seConnecter, ouvrirRegles } from './aides';
+import { seConnecter, ouvrirRegles, ouvrirEcranAdmin, texteDuMenu } from './aides';
 
 // Un compte en attente que l'administration reconnaît (ticket #78), construit avec le faux serveur : l'adresse de
 // connexion du relais s'affiche à côté de son prénom (de quoi relier le compte à la personne), « Écarter » met de côté
@@ -39,17 +39,22 @@ test.describe('l’administration reconnaît un compte à activer', () => {
   test('le menu dit combien de comptes attendent, dès la page d’arrivée', async ({ page }) => {
     await seConnecter(page, '/admin/');
     await expect(page.getByRole('heading', { name: 'Aujourd’hui', level: 1 })).toBeAttached();
-    const menu = page.getByRole('link', { name: /^Relais/ }).locator('visible=true');
-    await expect(menu).toContainText('1');
+    // Depuis les planches du 04/12, le compteur des comptes à activer est celui de « Candidatures » : tous les relais en
+    // attente, comme la liste qu'il ouvre (ce relais, l'ancien compte Bruno et la candidate Claire du faux serveur).
+    await expect
+      .poll(() => texteDuMenu(page, 'Candidatures'))
+      .toContain('3 relais en attente d’activation');
 
-    await menu.click();
+    await ouvrirEcranAdmin(page, 'Relais');
     await page
       .getByRole('region', { name: 'Compte à activer : [Relais en attente]' })
       .getByRole('button', { name: 'Activer', exact: true })
       .click();
     await expect(page.getByRole('status')).toHaveText(/est actif/);
-    // Plus aucun compte à activer : le compteur disparaît.
-    await expect(page.getByRole('link', { name: /^Relais/ })).not.toContainText('1');
+    // Un compte de moins à activer : le compteur suit.
+    await expect
+      .poll(() => texteDuMenu(page, 'Candidatures'))
+      .toContain('2 relais en attente d’activation');
   });
 
   test('l’écran ne demande plus d’ajouter l’adresse dans Google Cloud, mais garde la note pour le mode test', async ({

@@ -18,7 +18,7 @@ test.describe('double vérification de l’administration', () => {
   }) => {
     await seConnecter(page, '/admin/');
     await expect(page.getByText('Ta session n’a pas de second facteur')).toBeVisible();
-    await ouvrirEcranAdmin(page, 'Connexion');
+    await ouvrirEcranAdmin(page, 'Sécurité');
     await expect(
       page.getByText('La base n’exige pas encore la double vérification.'),
     ).toBeVisible();

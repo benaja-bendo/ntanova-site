@@ -416,8 +416,8 @@ export async function choisirLaZone(page: Page, nom: RegExp | string): Promise<v
 }
 
 /**
- * Admin v2 : ouvre un écran par son nom. Aujourd'hui, À valider, Écoles et Relais sont dans la barre (du bas sur téléphone,
- * de côté sur ordinateur) ; Zones, Paie et Santé des envois, sur téléphone, dans la feuille « Plus ».
+ * Admin v2 : ouvre un écran par son nom. Sur ordinateur, tout est dans le volet ; sur téléphone, seuls Aujourd'hui,
+ * À valider et Candidatures sont dans la barre du bas, le reste dans la feuille « Plus » (quatre groupes, 04/12).
  */
 /** Admin v2 : « Écoles » s'ouvre sur « À publier » (planche) ; les parcours regardent toutes les écoles. */
 export async function toutesLesEcoles(page: Page) {
@@ -439,7 +439,7 @@ export const remplirSansLimite = (champ: Locator, valeur: string) =>
 
 export async function ouvrirLesEcoles(page: Page) {
   await fermerContacts(page);
-  await page.getByRole('link', { name: 'Écoles' }).click();
+  await ouvrirEcranAdmin(page, 'Écoles');
   await toutesLesEcoles(page);
 }
 
@@ -461,6 +461,28 @@ export async function ouvrirEcranAdmin(page: Page, nom: string) {
       .click();
   }
   await page.getByRole('link', { name: lien }).filter({ visible: true }).first().click();
+}
+
+/**
+ * Admin v2 : le texte d'une entrée du menu, compteur compris (« Écoles 2 écoles prêtes à publier »). Sur téléphone, seules
+ * trois entrées sont dans la barre du bas : les autres se lisent dans la feuille « Plus », rouverte puis fermée.
+ */
+export async function texteDuMenu(page: Page, nom: string): Promise<string> {
+  const lien = new RegExp(`^${nom}(?![a-zà-ÿ])`, 'i');
+  const direct = page.getByRole('link', { name: lien }).filter({ visible: true });
+  if ((await direct.count()) > 0) return (await direct.first().textContent()) ?? '';
+  await page
+    .getByRole('navigation', { name: 'Navigation' })
+    .getByRole('button', { name: 'Plus' })
+    .click();
+  const texte =
+    (await page
+      .getByRole('dialog', { name: 'Plus' })
+      .getByRole('link', { name: lien })
+      .textContent()) ?? '';
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  return texte;
 }
 
 /** Admin v2 : ouvre le tiroir « Règles » de l'écran (le bouton sur ordinateur, « Plus » sur téléphone). */

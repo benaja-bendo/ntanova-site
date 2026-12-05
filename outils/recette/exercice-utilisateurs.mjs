@@ -13,7 +13,8 @@
 //      deux homonymes ;
 //   4. les refus, par statut HTTP : sans compte, Odile, Rémi, et Ada en aal1 alors que l'exigence globale est éteinte ;
 //   5. Ada confirme un vrai facteur TOTP : aal2, la liste répond ; une ligne par profil, Rémi une fois, homonymes,
-//      recherche vide, filtres ; la recherche part dans le corps du POST, jamais dans l'adresse ;
+//      recherche vide, filtres ; le compteur « Candidatures » (vue d'ensemble) égal aux lignes de son filtre, Bruno et
+//      Claire ensemble (PR 285) ; la recherche part dans le corps du POST, jamais dans l'adresse ;
 //   6. la fiche ; l'effet exact d'une activation (rien d'autre ne change) ;
 //   7. la pile effacée, vérifié.
 import { spawnSync } from 'node:child_process';
@@ -304,6 +305,23 @@ try {
       filtres.avec_ecole === 'remi' &&
       filtres.administration === 'ada,basile',
     `Filtres : ${JSON.stringify(filtres)}`,
+  );
+  // PR 285 (05/12) : le compteur « Candidatures » de l'administration (`admin_overview`, relais en attente) vaut les
+  // lignes du filtre qu'il ouvre, l'ancien compte d'origine à vérifier (Bruno) et la candidate datée (Claire) ensemble.
+  const vueEnsemble = await appel('/rest/v1/rpc/admin_overview', {
+    methode: 'POST',
+    jeton,
+    corps: { p_days: 14 },
+  });
+  const enAttente = vueEnsemble.json?.relays?.pending;
+  const candidatures = await liste(jeton, { filtre: 'candidatures', limite: 100 });
+  constat(
+    vueEnsemble.statut === 200 &&
+      enAttente === 2 &&
+      candidatures.json?.total === enAttente &&
+      candidatures.json?.rows?.length === enAttente &&
+      tous.json?.counts?.candidatures === enAttente,
+    `Compteur « Candidatures » = lignes de sa liste : vue d’ensemble ${enAttente}, filtre ${candidatures.json?.total}, lignes ${candidatures.json?.rows?.length}`,
   );
   const inconnu = await liste(jeton, { filtre: 'tout' });
   constat(inconnu.statut === 400 && inconnu.json?.code === '22023', 'Un filtre inconnu : 400');

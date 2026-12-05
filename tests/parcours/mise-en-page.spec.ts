@@ -104,13 +104,9 @@ test.describe('administration', () => {
         .getByRole('link', { name: 'NTanova, accueil du site' })
         .locator('visible=true');
       await expect(logo).toHaveAttribute('href', '/');
-      let voirLeSite;
-      if (largeurDe(page) < CHARNIERE_ADMIN) {
-        await page.getByRole('button', { name: 'Mon compte' }).click();
-        voirLeSite = page.getByRole('menuitem', { name: 'Voir le site' });
-      } else {
-        voirLeSite = page.locator('aside.admin-cote').getByRole('link', { name: 'Voir le site' });
-      }
+      // Dans le menu du compte (planches du 04/12) : l'initiale en haut sur téléphone, le pied du volet sur ordinateur.
+      await page.getByRole('button', { name: 'Mon compte' }).locator('visible=true').click();
+      const voirLeSite = page.getByRole('menuitem', { name: 'Voir le site' });
       await expect(voirLeSite).toBeVisible();
       await voirLeSite.click();
       await expect.poll(() => new URL(page.url()).pathname).toBe('/');

@@ -26,6 +26,7 @@ import {
 import {
   FILTRES_UTILISATEURS,
   TAILLE_PAGE_UTILISATEURS,
+  gesteAttendu,
   libelleFiltre,
   messageDuGeste,
   nomAffiche,
@@ -106,10 +107,16 @@ const regles = (
 
 export function Utilisateurs({
   admin,
+  candidatures = false,
   compteId,
+  surRelais,
   verifierSecondFacteur,
 }: {
   admin: PortAdministration;
+  /** Après un geste sur le relais de la fiche : le compteur « Candidatures » se relit. */
+  surRelais?: () => void;
+  /** `#candidatures` : la liste s'ouvre sur le filtre « Candidatures relais » (planche K2), sans toucher à la mémoire de l'onglet. */
+  candidatures?: boolean;
   /** La fiche ouverte (`#utilisateurs/<id>`), sinon la liste. */
   compteId: string | null;
   verifierSecondFacteur: () => void;
@@ -121,17 +128,35 @@ export function Utilisateurs({
       admin={admin}
       compteId={compteId}
       verifier={verifierSecondFacteur}
+      surRelais={surRelais}
     />
   ) : (
-    <ListePersonnes admin={admin} verifier={verifierSecondFacteur} />
+    <ListePersonnes
+      key={candidatures ? 'candidatures' : 'liste'}
+      admin={admin}
+      candidatures={candidatures}
+      verifier={verifierSecondFacteur}
+    />
   );
 }
 
-function ListePersonnes({ admin, verifier }: { admin: PortAdministration; verifier: () => void }) {
-  const [saisie, setSaisie] = useState(memoire.texte);
-  const [texte, setTexte] = useState(memoire.texte);
-  const [filtre, setFiltre] = useState<FiltreUtilisateurs | null>(memoire.filtre);
-  const [page, setPage] = useState(memoire.page);
+function ListePersonnes({
+  admin,
+  candidatures,
+  verifier,
+}: {
+  admin: PortAdministration;
+  candidatures: boolean;
+  verifier: () => void;
+}) {
+  // Entrée « Candidatures » : on part du filtre des candidatures, sans la recherche gardée ; rien n'est mémorisé pour « Utilisateurs ».
+  const depart = candidatures
+    ? { texte: '', filtre: 'candidatures' as FiltreUtilisateurs | null, page: 0 }
+    : memoire;
+  const [saisie, setSaisie] = useState(depart.texte);
+  const [texte, setTexte] = useState(depart.texte);
+  const [filtre, setFiltre] = useState<FiltreUtilisateurs | null>(depart.filtre);
+  const [page, setPage] = useState(depart.page);
   // Un nouvel essai après une erreur, ou « Chercher » sur la même recherche : la même lecture, relancée.
   const [essai, setEssai] = useState(0);
   const cle = JSON.stringify([texte, filtre, page, essai]);
@@ -146,10 +171,11 @@ function ListePersonnes({ admin, verifier }: { admin: PortAdministration; verifi
   const liste = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
+    if (candidatures) return;
     memoire.texte = texte;
     memoire.filtre = filtre;
     memoire.page = page;
-  }, [texte, filtre, page]);
+  }, [candidatures, texte, filtre, page]);
 
   // Chaque réponse porte la clé de sa recherche : une réponse lente d'une recherche d'avant ne remplace pas la suivante.
   useEffect(() => {
@@ -211,7 +237,15 @@ function ListePersonnes({ admin, verifier }: { admin: PortAdministration; verifi
 
   return (
     <div className={v2.pile}>
-      <TitreEcran titre="Utilisateurs" regles={regles} />
+      <TitreEcran titre={candidatures ? 'Candidatures' : 'Utilisateurs'} regles={regles} />
+      {candidatures && (
+        <p className="m-0 text-[15px]">
+          Les relais en attente d’activation, comptés au menu et sur Aujourd’hui : les candidatures
+          envoyées depuis Mon compte, <b>à activer</b>, et les anciens comptes inscrits avant que la
+          candidature soit exigée, <b>origine à vérifier</b> avec la personne avant d’activer ou
+          d’écarter.
+        </p>
+      )}
       {etat === 'second_facteur' ? (
         <SecondFacteurExige verifier={verifier} />
       ) : (
@@ -309,7 +343,14 @@ function ListePersonnes({ admin, verifier }: { admin: PortAdministration; verifi
                       </b>
                       <span className={v2.mentionEmail}>{u.email ?? 'Adresse inconnue'}</span>
                     </span>
-                    <Pastilles p={pastillesAcces(u)} />
+                    <span className="flex min-w-0 flex-col gap-1">
+                      <Pastilles p={pastillesAcces(u)} />
+                      {gesteAttendu(u) && (
+                        <span className="text-[15px] font-bold text-primary-strong">
+                          {gesteAttendu(u)}
+                        </span>
+                      )}
+                    </span>
                   </a>
                 </li>
               ))}
@@ -362,10 +403,12 @@ function FichePersonne({
   admin,
   compteId,
   verifier,
+  surRelais,
 }: {
   admin: PortAdministration;
   compteId: string;
   verifier: () => void;
+  surRelais?: (() => void) | undefined;
 }) {
   const [fiche, setFiche] = useState<FicheUtilisateur | null>(null);
   const [etat, setEtat] = useState<
@@ -421,6 +464,7 @@ function FichePersonne({
       return;
     }
     setAnnonce(texte);
+    surRelais?.();
     await relire();
     setEnCours(false);
   };
@@ -558,7 +602,9 @@ function FichePersonne({
                   ? { texte: 'Relais actif', ton: 'succes' }
                   : r.statut === 'suspendu'
                     ? { texte: 'Relais suspendu', ton: 'danger' }
-                    : { texte: 'Candidature relais', ton: 'attention' },
+                    : r.candidatureLe
+                      ? { texte: 'Candidature relais', ton: 'attention' }
+                      : { texte: 'Relais en attente', ton: 'attention' },
               ]}
             />
             <dl className={v2.champs}>
@@ -584,6 +630,11 @@ function FichePersonne({
             )}
             {r.statut === 'en_attente' && (
               <div className={cn(v2.motifPile, 'gap-3')}>
+                <p className="m-0 text-[15px] font-bold text-primary-strong">
+                  {r.candidatureLe
+                    ? 'À faire : activer'
+                    : 'À faire : vérifier l’origine avec la personne, puis activer ou écarter'}
+                </p>
                 <p className="m-0 text-[15px]">
                   Après sa formation, <b>Activer comme relais</b> lui ouvre l’espace relais :
                   relever les écoles et envoyer des fiches, que NTanova relit. Son compte, ses

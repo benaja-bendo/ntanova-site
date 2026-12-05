@@ -670,7 +670,7 @@ test(
         .click();
     } else {
       const bas = page.getByRole('navigation', { name: 'Navigation' });
-      await expect(bas.getByRole('link')).toHaveCount(4);
+      await expect(bas.getByRole('link')).toHaveCount(3);
       await bas.getByRole('button', { name: 'Plus' }).click();
       await page
         .getByRole('dialog', { name: 'Plus' })

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ouvrirEcranAdmin, seConnecter } from './aides';
+import { ouvrirEcranAdmin, seConnecter, texteDuMenu } from './aides';
 
 // Lot C des retours du 03/12 : « Utilisateurs » dans l'administration, sur le faux serveur et ses personnes fictives (un
 // compte simple, un ancien relais d'origine à vérifier, une candidate datée, deux homonymes, une administratrice, un relais
@@ -216,7 +216,8 @@ test.describe('Utilisateurs dans l’administration', () => {
     await ouvrirEcranAdmin(page, 'Relais');
     await page.getByRole('link', { name: 'Voir son compte' }).first().click();
     await expect(page).toHaveURL(/#utilisateurs\/[0-9a-f-]{36}$/);
-    await expect(page.getByRole('region', { name: 'Relais' })).toContainText('Candidature relais');
+    // Ce relais du faux serveur n'a pas de candidature datée : un ancien compte, pas une candidature (PR 285).
+    await expect(page.getByRole('region', { name: 'Relais' })).toContainText('Relais en attente');
   });
 
   test('ordinateur 1 280 × 800 : dans le volet, liste et fiche lisibles, retour à la liste', async ({
@@ -238,4 +239,73 @@ test.describe('Utilisateurs dans l’administration', () => {
     const deborde = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     expect(deborde).toBe(false);
   });
+
+  test('« Candidatures » (K2, 04/12) ouvre la liste filtrée, sans changer le filtre gardé d’« Utilisateurs »', async ({
+    page,
+  }) => {
+    await adminVerifie(page, '/admin/');
+    await ouvrirEcranAdmin(page, 'Candidatures');
+    await expect(page.getByRole('heading', { name: 'Candidatures', level: 1 })).toBeAttached();
+    await expect(filtre(page, 'Candidatures relais')).toHaveAttribute('aria-pressed', 'true');
+    await ligne(page, 'claire@exemple.test').getByRole('link').click();
+    await expect(page).toHaveURL(/#utilisateurs\/[0-9a-f-]{36}$/);
+    // « Utilisateurs » repart de « Tous » : le filtre des candidatures n'y a rien laissé.
+    await page.goto('/admin/#utilisateurs');
+    await expect(filtre(page, 'Tous')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  // PR 285 (consigne du 05/12) : une candidature datée (Claire) et un ancien compte relais en attente dont l'origine reste
+  // à vérifier (Bruno). Le compteur du menu et celui d'Aujourd'hui valent le nombre de lignes de la liste qu'ils ouvrent ;
+  // chaque ligne dit le geste attendu. Au téléphone (375 px : barre du bas) et à l'ordinateur (1 280 px : volet).
+  for (const [largeur, hauteur] of [
+    [375, 812],
+    [1280, 800],
+  ] as const) {
+    test(`« Candidatures » à ${largeur} px : compteurs égaux à la liste, un geste par ligne`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: largeur, height: hauteur });
+      await adminVerifie(page, '/admin/');
+      const carte = page
+        .getByRole('region', { name: 'Ce qui t’attend' })
+        .getByRole('link', { name: /relais en attente d’activation/ });
+      await expect(carte).toBeVisible();
+      const surAujourdhui = Number(await carte.locator('span').first().textContent());
+      await expect.poll(async () => /\d/.test(await texteDuMenu(page, 'Candidatures'))).toBe(true);
+      const auMenu = Number((await texteDuMenu(page, 'Candidatures')).match(/\d+/)?.[0]);
+      expect(surAujourdhui).toBe(auMenu);
+
+      await carte.click();
+      await expect(page.getByRole('heading', { name: 'Candidatures', level: 1 })).toBeAttached();
+      await expect(page.getByRole('status').filter({ hasText: /personnes?$/ })).toHaveText(
+        `${auMenu} personne${auMenu > 1 ? 's' : ''}`,
+      );
+      await expect(personnes(page)).toHaveCount(auMenu);
+      await expect(filtre(page, 'Candidatures relais')).toContainText(String(auMenu));
+
+      const claire = ligne(page, 'claire@exemple.test');
+      const bruno = ligne(page, 'bruno@exemple.test');
+      await expect(claire).toContainText('Candidature relais');
+      await expect(claire).toContainText('À faire : activer');
+      await expect(bruno).toContainText('Origine à vérifier');
+      await expect(bruno).toContainText('À faire : vérifier l’origine');
+      // Bruno n'a rien demandé : il n'est pas dit « Candidature relais ».
+      await expect(bruno).not.toContainText('Candidature relais');
+      const deborde = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+      expect(deborde).toBe(false);
+
+      // Claire activée depuis sa fiche : le menu se relit et vaut encore la liste qu'il ouvre.
+      await claire.getByRole('link').click();
+      const relais = page.getByRole('region', { name: 'Relais' });
+      await expect(relais).toContainText('À faire : activer');
+      await relais.getByRole('button', { name: 'Activer comme relais' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'est relais actif' })).toBeVisible();
+      await expect
+        .poll(async () => (await texteDuMenu(page, 'Candidatures')).match(/\d+/)?.[0])
+        .toBe(String(auMenu - 1));
+      await page.goto('/admin/#candidatures');
+      await expect(personnes(page)).toHaveCount(auMenu - 1);
+      await expect(bruno).toContainText('À faire : vérifier l’origine');
+    });
+  }
 });

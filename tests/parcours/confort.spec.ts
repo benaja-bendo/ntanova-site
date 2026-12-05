@@ -1,12 +1,12 @@
 // Ticket 207 (A7), le confort de l'admin : une recherche dans « Écoles » porte sur toutes les écoles, quel que soit
 // l'onglet ouvert ; la corbeille garde la sienne. Faux serveur.
 import { expect, test } from '@playwright/test';
-import { fermerContacts, seConnecter } from './aides';
+import { fermerContacts, ouvrirEcranAdmin, seConnecter } from './aides';
 
 test('une recherche trouve une école d’un autre onglet que celui ouvert', async ({ page }) => {
   await seConnecter(page, '/admin/#valider');
   await fermerContacts(page);
-  await page.getByRole('link', { name: 'Écoles' }).click();
+  await ouvrirEcranAdmin(page, 'Écoles');
   const etats = page.getByRole('group', { name: 'Filtrer par état' });
   await expect(etats.getByRole('button', { name: /^À publier/ })).toHaveAttribute(
     'aria-pressed',

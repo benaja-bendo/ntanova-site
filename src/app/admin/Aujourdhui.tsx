@@ -1,7 +1,8 @@
 /**
- * « Aujourd'hui » (lot 5 du cahier, planches « Aujourd'hui · téléphone » et « · ordinateur ») : la page d'arrivée de
- * l'administration. D'abord ce qui t'attend (une carte par geste, avec son nombre et où aller), puis les chiffres de la
- * semaine. Le détail d'avant (relevés par jour, écoles par zone, délai de décision, photo de l'enseigne, contacts) reste
+ * « Aujourd'hui » (lot 5 du cahier, planches « Aujourd'hui · téléphone » et « · ordinateur » ; découpage du 04/12) : la page
+ * d'arrivée de l'administration. D'abord ce qui t'attend, par travail (À valider, Candidatures, Corrections, Messages
+ * reçus : une carte par geste, avec son nombre et où aller), puis « À mettre en ligne » et « Va bien », qui n'apparaissent
+ * que s'ils ont une donnée réelle ; ensuite les chiffres de la semaine. Le détail d'avant (relevés par jour, écoles par zone, délai de décision, photo de l'enseigne, contacts) reste
  * dans une section repliée : rien ne disparaît. Des nombres, jamais un objectif.
  *
  * « Relais actif » veut dire « a envoyé une fiche cette semaine » : la dernière ouverture de l'application n'est enregistrée
@@ -20,6 +21,7 @@ import { resumerLesRenvoyees } from '../../modele/renvoyees';
 import { ajouterJours, jourDuCongo } from '../../modele/date-declaration';
 import { resumerDemandes, type DemandesResumees } from '../../modele/demandes-familles';
 import { resumerPourAujourdhui } from '../../modele/messages-recus';
+import { debutDePeriode, periodeParDefaut } from '../../modele/sante';
 import { zonesOuvertesRacines } from '../../modele/vue-ensemble';
 import type { EcoleAReprendre } from '../../modele/espace-ecole';
 import { cn } from '@/lib/utils';
@@ -216,10 +218,13 @@ export function Aujourdhui({
   admin,
   surCompte,
   surRelais,
+  secondFacteurActif = false,
 }: {
   admin: PortAdministration;
   surCompte: (n: number) => void;
   surRelais: (n: number) => void;
+  /** La session est en `aal2` : « Va bien » le dit. Faux ou inconnu : rien n'est dit. */
+  secondFacteurActif?: boolean;
 }) {
   const [vue, setVue] = useState<Vue | null>(null);
   const [zones, setZones] = useState<DivisionVue[]>([]);
@@ -233,6 +238,9 @@ export function Aujourdhui({
     ReturnType<typeof resumerPourAujourdhui> | 'panne' | null
   >(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  // Les corrections d'école à relire (lot 2 SaaS) et les signaux des téléphones des 7 derniers jours : nuls tant qu'ils ne se lisent pas.
+  const [corrections, setCorrections] = useState<number | null>(null);
+  const [signaux, setSignaux] = useState<number | null>(null);
   // Lot B (03/12) : les écoles dont le dernier responsable est parti ; la carte n'apparaît que s'il y en a.
   const [aReprendre, setAReprendre] = useState<EcoleAReprendre[]>([]);
 
@@ -280,6 +288,14 @@ export function Aujourdhui({
     void admin
       .ecolesAReprendre()
       .then((l) => !abandonne && setAReprendre(l))
+      .catch(() => undefined);
+    void admin
+      .propositionsARelire('a_traiter')
+      .then((l) => !abandonne && setCorrections(l.length))
+      .catch(() => undefined);
+    void admin
+      .erreursRecentes(debutDePeriode(periodeParDefaut, new Date()))
+      .then((j) => !abandonne && setSignaux(j.length))
       .catch(() => undefined);
     void admin
       .resumeMessages()
@@ -334,101 +350,157 @@ export function Aujourdhui({
 
       {vue && (
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:gap-7">
-          <section className="flex flex-col gap-2.5" aria-label="Ce qui t’attend">
-            <h2 className={surtitre}>Ce qui t’attend</h2>
-            <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-              <Attente
-                titre={vue.aValider.nombre > 1 ? 'fiches à valider' : 'fiche à valider'}
-                nombre={vue.aValider.nombre}
-                detail={
-                  plusAncienne
-                    ? `la plus ancienne attend ${plusAncienne.texte}${vue.aValider.depuisPlusDe24h > 0 ? ` · ${vue.aValider.depuisPlusDe24h} depuis plus de 24 h` : ''}`
-                    : 'rien n’attend'
-                }
-                attention={vue.aValider.depuisPlusDe24h > 0}
-                geste="Valider"
-                chemin="valider"
-              />
-              <Attente
-                titre={
-                  messages !== null && messages !== 'panne' && messages.nombre === 1
-                    ? 'message reçu'
-                    : 'messages reçus'
-                }
-                nombre={messages === null || messages === 'panne' ? null : messages.nombre}
-                detail={
-                  messages === null
-                    ? 'lecture…'
-                    : messages === 'panne'
-                      ? 'ne se lisent pas pour l’instant'
-                      : messages.detail
-                }
-                attention={messages !== null && messages !== 'panne' && messages.attention}
-                geste="Lire"
-                chemin="demandes"
-              />
-              <Attente
-                titre={(pretes ?? 0) > 1 ? 'écoles prêtes à publier' : 'école prête à publier'}
-                nombre={pretes ?? 0}
-                detail={pretes ? 'acceptées, pas encore sur ntanova.com' : 'aucune en attente'}
-                geste="Publier"
-                chemin="ecoles"
-              />
-              <Attente
-                titre={vue.relais.enAttente > 1 ? 'relais à activer' : 'relais à activer'}
-                nombre={vue.relais.enAttente}
-                detail={
-                  vue.relais.enAttente > 0
-                    ? 'à relier à une personne, puis activer'
-                    : 'aucun compte en attente'
-                }
-                geste="Activer"
-                chemin="relais"
-              />
-              <Attente
-                titre={
-                  (renvoyees?.nombre ?? 0) > 1
-                    ? 'fiches renvoyées aux relais'
-                    : 'fiche renvoyée aux relais'
-                }
-                nombre={renvoyees?.nombre ?? 0}
-                detail={
-                  renvoyees && renvoyees.nombre > 0 && renvoyees.plusAncienne
-                    ? `la plus ancienne attend son relais ${renvoyees.plusAncienne.texte}`
-                    : 'aucune n’attend son relais'
-                }
-                geste="Voir"
-                {...(renvoyees && renvoyees.nombre > 0 ? { chemin: 'valider' } : {})}
-              />
-              <Attente
-                titre="relais à payer"
-                nombre={paie?.relais ?? 0}
-                detail={
-                  paie && paie.total > 0 ? `${francs(paie.total)} restent dus` : 'aucun reste dû'
-                }
-                geste="Payer"
-                {...(paie && paie.total > 0 ? { chemin: 'paie' } : {})}
-              />
-              {aReprendre.length > 0 && (
+          <div className="flex flex-col gap-6">
+            <section className="flex flex-col gap-2.5" aria-label="Ce qui t’attend">
+              <h2 className={surtitre}>Ce qui t’attend</h2>
+              <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
                 <Attente
-                  titre={aReprendre.length > 1 ? 'écoles à reprendre' : 'école à reprendre'}
-                  nombre={aReprendre.length}
+                  titre={vue.aValider.nombre > 1 ? 'fiches à valider' : 'fiche à valider'}
+                  nombre={vue.aValider.nombre}
                   detail={
-                    aReprendre.length === 1
-                      ? `${aReprendre[0]!.etablissement} : le dernier responsable est parti, vérifie le prochain contact`
-                      : 'le dernier responsable est parti : vérifie le prochain contact'
+                    plusAncienne
+                      ? `la plus ancienne attend ${plusAncienne.texte}${vue.aValider.depuisPlusDe24h > 0 ? ` · ${vue.aValider.depuisPlusDe24h} depuis plus de 24 h` : ''}`
+                      : 'rien n’attend'
                   }
-                  attention
-                  geste="Reprendre"
-                  chemin={
-                    aReprendre.length === 1 && aReprendre[0]!.siteId
-                      ? `ecoles/fiche/${aReprendre[0]!.siteId}`
-                      : 'ecoles'
-                  }
+                  attention={vue.aValider.depuisPlusDe24h > 0}
+                  geste="Valider"
+                  chemin="valider"
                 />
-              )}
-            </ul>
-          </section>
+                <Attente
+                  titre="relais en attente d’activation"
+                  nombre={vue.relais.enAttente}
+                  detail={
+                    vue.relais.enAttente > 0
+                      ? 'à activer, ou origine à vérifier pour un ancien compte'
+                      : 'aucun en attente'
+                  }
+                  geste="Traiter"
+                  chemin="candidatures"
+                />
+                <Attente
+                  titre={
+                    corrections === 1
+                      ? 'correction d’école à relire'
+                      : 'corrections d’école à relire'
+                  }
+                  nombre={corrections}
+                  detail={
+                    corrections === null
+                      ? 'lecture…'
+                      : corrections > 0
+                        ? 'proposées par les écoles, rien n’est publié avant ta décision'
+                        : 'aucune à relire'
+                  }
+                  geste="Relire"
+                  chemin="corrections"
+                />
+                <Attente
+                  titre={
+                    messages !== null && messages !== 'panne' && messages.nombre === 1
+                      ? 'message reçu'
+                      : 'messages reçus'
+                  }
+                  nombre={messages === null || messages === 'panne' ? null : messages.nombre}
+                  detail={
+                    messages === null
+                      ? 'lecture…'
+                      : messages === 'panne'
+                        ? 'ne se lisent pas pour l’instant'
+                        : messages.detail
+                  }
+                  attention={messages !== null && messages !== 'panne' && messages.attention}
+                  geste="Lire"
+                  chemin="demandes"
+                />
+                <Attente
+                  titre={
+                    (renvoyees?.nombre ?? 0) > 1
+                      ? 'fiches renvoyées aux relais'
+                      : 'fiche renvoyée aux relais'
+                  }
+                  nombre={renvoyees?.nombre ?? 0}
+                  detail={
+                    renvoyees && renvoyees.nombre > 0 && renvoyees.plusAncienne
+                      ? `la plus ancienne attend son relais ${renvoyees.plusAncienne.texte}`
+                      : 'aucune n’attend son relais'
+                  }
+                  geste="Voir"
+                  {...(renvoyees && renvoyees.nombre > 0 ? { chemin: 'valider' } : {})}
+                />
+                <Attente
+                  titre="relais à payer"
+                  nombre={paie?.relais ?? 0}
+                  detail={
+                    paie && paie.total > 0 ? `${francs(paie.total)} restent dus` : 'aucun reste dû'
+                  }
+                  geste="Payer"
+                  {...(paie && paie.total > 0 ? { chemin: 'paie' } : {})}
+                />
+                {aReprendre.length > 0 && (
+                  <Attente
+                    titre={aReprendre.length > 1 ? 'écoles à reprendre' : 'école à reprendre'}
+                    nombre={aReprendre.length}
+                    detail={
+                      aReprendre.length === 1
+                        ? `${aReprendre[0]!.etablissement} : le dernier responsable est parti, vérifie le prochain contact`
+                        : 'le dernier responsable est parti : vérifie le prochain contact'
+                    }
+                    attention
+                    geste="Reprendre"
+                    chemin={
+                      aReprendre.length === 1 && aReprendre[0]!.siteId
+                        ? `ecoles/fiche/${aReprendre[0]!.siteId}`
+                        : 'ecoles'
+                    }
+                  />
+                )}
+                {signaux !== null && signaux > 0 && (
+                  <Attente
+                    titre={signaux > 1 ? 'signaux des téléphones' : 'signal d’un téléphone'}
+                    nombre={signaux}
+                    detail={`des relais, ces ${periodeParDefaut} derniers jours`}
+                    attention
+                    geste="Lire"
+                    chemin="sante"
+                  />
+                )}
+              </ul>
+            </section>
+
+            {pretes !== null && pretes > 0 && (
+              <section className="flex flex-col gap-2.5" aria-label="À mettre en ligne">
+                <h2 className={surtitre}>À mettre en ligne</h2>
+                <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+                  <Attente
+                    titre={pretes > 1 ? 'écoles prêtes à publier' : 'école prête à publier'}
+                    nombre={pretes}
+                    detail="acceptées, pas encore sur ntanova.com"
+                    geste="Publier"
+                    chemin="ecoles"
+                  />
+                </ul>
+              </section>
+            )}
+
+            {(secondFacteurActif || signaux === 0) && (
+              <section className="flex flex-col gap-2.5" aria-label="Va bien">
+                <h2 className={surtitre}>Va bien</h2>
+                <ul className="m-0 flex list-none flex-col gap-1.5 rounded-lg bg-muted px-4 py-3 text-[15px]">
+                  {signaux === 0 && (
+                    <li>
+                      <b>Envois des relais</b> : aucun signal d’échec depuis {periodeParDefaut}{' '}
+                      jours
+                    </li>
+                  )}
+                  {secondFacteurActif && (
+                    <li>
+                      <b>Double vérification</b> : active sur ce compte
+                    </li>
+                  )}
+                </ul>
+              </section>
+            )}
+          </div>
 
           <section className="flex flex-col gap-2.5" aria-label="Cette semaine">
             <h2 className={surtitre}>Cette semaine</h2>

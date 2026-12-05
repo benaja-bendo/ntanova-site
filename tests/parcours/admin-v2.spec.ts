@@ -13,38 +13,53 @@ test.use({ permissions: ['geolocation'] });
 
 const large = (page: Page) => (page.viewportSize()?.width ?? 0) >= 1024;
 
-test('le cadre : cinq cases et « Plus » sur téléphone, la barre de côté et « Plus rarement » sur ordinateur', async ({
+test('le cadre : quatre groupes (K1, planches du 04/12), quatre cases et « Plus » sur téléphone, le compte et son menu', async ({
   page,
 }) => {
   await seConnecter(page, '/admin/');
   await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toBeVisible();
+  const GROUPES = {
+    'À traiter': [/^Aujourd’hui/, /^À valider/, /^Messages reçus/, /^Corrections/, /^Candidatures/],
+    Catalogue: [/^Écoles/, /^Zones/],
+    Personnes: [/^Utilisateurs/, /^Relais/, /^Paie/],
+    Réglages: [/^Santé des envois/, /^Sécurité/],
+  };
   if (large(page)) {
-    const cote = page.getByRole('navigation', { name: 'Plus rarement' });
-    await expect(cote.getByRole('link', { name: 'Paie', exact: true })).toBeVisible();
+    for (const [nom, liens] of Object.entries(GROUPES)) {
+      await expect(page.getByRole('navigation', { name: nom }).getByRole('link'), nom).toHaveText(
+        liens,
+      );
+    }
     await expect(page.getByRole('navigation', { name: 'Navigation' })).toBeHidden();
-    await cote.getByRole('link', { name: 'Santé des envois' }).click();
+    // Le compte, en bas du volet : son menu.
+    await page.locator('aside.admin-cote').getByRole('button', { name: 'Mon compte' }).click();
+    const menu = page.getByRole('menu', { name: 'Mon compte' });
+    await expect(menu.getByRole('menuitem')).toHaveText([
+      'Mon compte',
+      'Voir le site',
+      'Double vérification',
+      /^Se déconnecter/,
+    ]);
+    await expect(menu.getByRole('menuitem', { name: 'Mon compte' })).toHaveAttribute(
+      'href',
+      '/mon-compte/',
+    );
+    await menu.getByRole('menuitem', { name: 'Double vérification' }).click();
+    await expect(page.getByRole('heading', { name: 'Sécurité', level: 1 })).toBeAttached();
+    await page
+      .getByRole('navigation', { name: 'Réglages' })
+      .getByRole('link', { name: 'Santé des envois' })
+      .click();
   } else {
     const bas = page.getByRole('navigation', { name: 'Navigation' });
-    await expect(bas.getByRole('link')).toHaveText([
-      'Aujourd’hui',
-      'À valider',
-      'Écoles',
-      /Relais/,
-    ]);
+    await expect(bas.getByRole('link')).toHaveText(['Aujourd’hui', 'À valider', /Candidatures/]);
     await bas.getByRole('button', { name: 'Plus' }).click();
     const plus = page.getByRole('dialog', { name: 'Plus' });
-    await expect(plus.getByRole('link')).toHaveText([
-      /^Messages reçus/,
-      // Lot 2 SaaS : la relecture des corrections proposées par les écoles.
-      /^Corrections/,
-      // Lot C des retours du 03/12 : retrouver une personne.
-      /^Utilisateurs/,
-      /^Zones/,
-      /^Paie/,
-      /^Santé des envois/,
-      // Lot 0, volet 3 : les appareils de la double vérification.
-      /^Connexion/,
-    ]);
+    for (const [nom, liens] of Object.entries(GROUPES)) {
+      await expect(plus.getByRole('region', { name: nom }).getByRole('link'), nom).toHaveText(
+        liens,
+      );
+    }
     await plus.getByRole('button', { name: 'Règles de cet écran' }).click();
     await expect(page.getByRole('dialog', { name: 'Règles : Aujourd’hui' })).toContainText(
       'jamais un objectif',
@@ -58,9 +73,14 @@ test('le cadre : cinq cases et « Plus » sur téléphone, la barre de côté et
     // « Plus » est l'onglet courant quand l'écran est dedans ; la feuille s'est refermée.
     await expect(bas.getByRole('button', { name: 'Plus' })).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    // Le compte : l'initiale ouvre « Se déconnecter ».
+    // Le compte : l'initiale ouvre le même menu qu'au bureau.
     await page.getByRole('button', { name: 'Mon compte' }).click();
-    await expect(page.getByRole('menuitem', { name: 'Se déconnecter' })).toBeVisible();
+    await expect(page.getByRole('menu', { name: 'Mon compte' }).getByRole('menuitem')).toHaveText([
+      'Mon compte',
+      'Voir le site',
+      'Double vérification',
+      /^Se déconnecter/,
+    ]);
   }
   await expect(page.getByRole('heading', { name: 'Santé des envois', level: 1 })).toBeAttached();
   expect(
