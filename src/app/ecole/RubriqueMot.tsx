@@ -18,6 +18,7 @@ import {
   LONGUEUR_MAX_MOT,
   erreurMot,
   memeEnvoiMot,
+  motAttendUneConfirmation,
   motDeLaBase,
   ouLeMotParait,
   signes,
@@ -63,22 +64,29 @@ const pourquoiPas = (s: SiteDuMot) =>
   `${s.site} (${s.publie ? 'page non confirmée' : 'page pas encore publiée'})`;
 
 /** « Commun à tout l'établissement (N sites) » ; sur quelles pages il paraîtra, et sur lesquelles non. */
-export function OuParaitLeMot({ sites }: { sites: readonly SiteDuMot[] }) {
+export function OuParaitLeMot({
+  sites,
+  listeComplete = true,
+}: {
+  sites: readonly SiteDuMot[];
+  listeComplete?: boolean;
+}) {
   const { parait, neParaitPas } = ouLeMotParait(sites);
   return (
     <div className="flex flex-col gap-1 text-sm" data-ou-parait-le-mot>
       <p className="m-0 font-bold">
-        Commun à tout l’établissement ({sites.length} site{sites.length > 1 ? 's' : ''})
+        Commun à tout l’établissement
+        {listeComplete && ` (${sites.length} site${sites.length > 1 ? 's' : ''})`}
       </p>
       {parait.length > 0 ? (
         <p className="m-0" data-parait>
           Paraîtra sur : {parait.map((s) => s.site).join(', ')}.
         </p>
-      ) : (
+      ) : listeComplete ? (
         <p className="m-0" data-parait-nulle-part>
           Accepté, il n’apparaîtra sur aucune page tant qu’aucune n’est confirmée par la direction.
         </p>
-      )}
+      ) : null}
       {neParaitPas.length > 0 && (
         <p className="m-0 text-muted-foreground" data-ne-parait-pas>
           Pas sur : {neParaitPas.map(pourquoiPas).join(', ')}.
@@ -140,7 +148,8 @@ export function RubriqueMot({
   const idCompteur = useId();
 
   const suivie = propositionSuivie(propositions);
-  const ouverte = correctionOuverte(suivie);
+  const attendConfirmation = motAttendUneConfirmation(suivie?.statut, page.sites);
+  const ouverte = correctionOuverte(suivie) && !attendConfirmation;
   const retrait = saisie.texte === null;
   const valeur = saisie.texte ?? (retrait ? '' : (page.texte ?? ''));
   const commence = saisie.texte !== undefined;
@@ -152,8 +161,8 @@ export function RubriqueMot({
     envoi.etat === 'parti' && propositions.some((p) => p.id === envoi.id && p.statut === 'envoyee');
 
   const ecrire = (t: string | null) => {
-    // Revenir exactement au mot du catalogue n'est pas une correction.
-    if (t !== null && texteDuMot(t) === (page.texte ?? '')) saisie.vider();
+    // L’espace qui termine une saisie peut précéder un nouveau mot. La validation normalise le texte à l’envoi.
+    if (t === (page.texte ?? '')) saisie.vider();
     else saisie.poser(t);
     if (envoi.etat !== 'en_cours') setEnvoi({ etat: 'repos' });
   };
@@ -228,7 +237,7 @@ export function RubriqueMot({
         ) : (
           <p className="m-0">Aucun mot de la direction n’est enregistré.</p>
         )}
-        <OuParaitLeMot sites={page.sites} />
+        <OuParaitLeMot sites={page.sites} listeComplete={page.peutProposer} />
       </section>
 
       {!page.peutProposer && (
@@ -259,18 +268,22 @@ export function RubriqueMot({
         </div>
       )}
 
-      {page.peutProposer && ouverte && !partie && (
+      {page.peutProposer && (ouverte || attendConfirmation) && !partie && (
         <section className={v2.carte} aria-label="Correction en cours">
           <p className="m-0 font-bold">
             {suivie?.statut === 'precision_demandee'
               ? 'NTanova vous pose une question sur votre mot.'
-              : suivie?.statut === 'acceptee'
-                ? 'Votre mot est accepté. NTanova doit encore confirmer sa mise en ligne.'
-                : 'Votre mot est chez NTanova pour relecture.'}
+              : attendConfirmation
+                ? 'Votre mot est accepté. Il pourra paraître après la confirmation d’une page.'
+                : suivie?.statut === 'acceptee'
+                  ? 'Votre mot est accepté. NTanova doit encore confirmer sa mise en ligne.'
+                  : 'Votre mot est chez NTanova pour relecture.'}
           </p>
           {suivie && <ResumeMot p={suivie} />}
           <p className="text-sm text-muted-foreground">
-            Un seul mot à la fois pour tout l’établissement : le suivant pourra partir ensuite.
+            {attendConfirmation
+              ? 'Vous pouvez proposer un autre mot avant cette confirmation.'
+              : 'Un seul mot à la fois pour tout l’établissement : le suivant pourra partir ensuite.'}
           </p>
           <button
             type="button"

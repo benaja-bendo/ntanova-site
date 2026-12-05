@@ -129,3 +129,9 @@ export function ouLeMotParait(sites: readonly SiteDuMot[]): {
     neParaitPas: sites.filter((s) => !s.montreLeMot),
   };
 }
+
+/** Un mot accepté sans page où paraître reste modifiable : la mise en ligne dépend d’abord d’une confirmation. */
+export const motAttendUneConfirmation = (
+  statut: StatutProposition | undefined,
+  sites: readonly SiteDuMot[],
+): boolean => statut === 'acceptee' && !sites.some((site) => site.montreLeMot);

@@ -20,7 +20,11 @@ import {
   type PropositionEquipements,
 } from '../../modele/equipements-proposes';
 import { ErreurReseau } from '../../modele/ports';
-import type { PageMot, PropositionMot } from '../../modele/mot-propose';
+import {
+  motAttendUneConfirmation,
+  type PageMot,
+  type PropositionMot,
+} from '../../modele/mot-propose';
 import { libelleHoraire } from '../../modele/libelles';
 import { listes } from '../../modele/listes';
 import { dateLongue } from '../../modele/pointe-noire';
@@ -470,7 +474,7 @@ export const DES_RUBRIQUES: Record<RubriqueVitrine, string> = {
  */
 export function phraseDeLaCorrection(s: Suivie, l: Extract<Lecture, { etat: 'pret' }>) {
   const etat = suiviDeLaCorrection(s.p, l.page, s.rubrique);
-  if (s.rubrique === 'mot' && s.p.statut === 'acceptee' && !l.mot.sites.some((x) => x.montreLeMot))
+  if (s.rubrique === 'mot' && motAttendUneConfirmation(s.p.statut, l.mot.sites))
     return {
       ...etat,
       phrase:
@@ -656,6 +660,10 @@ export function MaPage({
   });
   const suivie = suiviesDuSite(lecture)[0] ?? null;
   const repondre = suivie?.p.statut === 'precision_demandee';
+  const motAttendConfirmation = motAttendUneConfirmation(
+    propositionSuivie(propositionsMot)?.statut,
+    mot.sites,
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -685,9 +693,21 @@ export function MaPage({
               key="mot"
               id="mot"
               titre={libelleRubrique.mot}
-              bloc={blocM}
+              bloc={
+                motAttendConfirmation
+                  ? {
+                      ...blocM,
+                      pastille: 'Accepté, attend une page confirmée',
+                      commande: etat.saisies.includes('mot') ? 'reprendre' : 'modifier',
+                      correction: blocM.correction && {
+                        ...blocM.correction,
+                        legende: 'Accepté par NTanova, attend une page confirmée',
+                      },
+                    }
+                  : blocM
+              }
               quoi="le mot de la direction"
-              commun={communDuMot(mot.sites)}
+              commun={mot.peutProposer ? communDuMot(mot.sites) : 'Commun à tout l’établissement.'}
               lecture={!mot.peutProposer}
               ouvrir={() => ouvrir('mot')}
             />

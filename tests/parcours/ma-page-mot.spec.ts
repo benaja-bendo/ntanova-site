@@ -66,7 +66,14 @@ test.describe('Ma page : le mot de la direction (lot C2-a)', () => {
     await expect(ouParait(page)).toContainText('Commun à tout l’établissement (2 sites)');
     await expect(ouParait(page)).toContainText('Paraîtra sur : Plateau.');
     await expect(ouParait(page)).toContainText('Pas sur : Moungali (page non confirmée).');
-    await page.getByLabel('Votre mot').fill(NOUVEAU);
+    const champ = page.getByLabel('Votre mot');
+    await champ.evaluate((c: HTMLTextAreaElement) => {
+      c.focus();
+      c.setSelectionRange(c.value.length, c.value.length);
+    });
+    await champ.pressSequentially(' Ici aussi.');
+    await expect(champ).toHaveValue(`${ANCIEN} Ici aussi.`);
+    await champ.fill(NOUVEAU);
     await expect(page.getByText(`${[...NOUVEAU].length} / 400 signes`)).toBeVisible();
     const apercu = page.getByRole('region', { name: 'Aperçu avant envoi' });
     await expect(apercu).toContainText(`« ${ANCIEN} »`);
@@ -165,8 +172,9 @@ test.describe('Ma page : le mot de la direction (lot C2-a)', () => {
     ).toHaveText([/Envoyée.*fait/, /Relue par NTanova.*fait/, /Sur votre page.*fait/]);
   });
 
-  test('un accès limité au site lit le mot sans bouton d’envoi ; aucune page confirmée se dit avant l’envoi ; proposer le retrait', async ({
+  test('un accès limité au site lit le mot sans bouton d’envoi ; sans page confirmée, le retrait accepté permet encore de proposer un mot', async ({
     page,
+    context,
   }) => {
     // Loandjili : accès limité au site, chez Les Flamboyants.
     await page.goto('/mon-compte/?scenario=bicala-mot');
@@ -205,6 +213,23 @@ test.describe('Ma page : le mot de la direction (lot C2-a)', () => {
       'Retirer le mot de la direction.',
     );
     await page.getByRole('button', { name: 'Proposer le retrait à NTanova' }).click();
+    await expect(page.getByText(/^Envoyé à NTanova pour relecture\./)).toBeVisible();
+    const admin = await context.newPage();
+    await admin.goto('/admin/?scenario=admin#corrections');
+    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
+    await admin
+      .getByRole('article', { name: /Bicala School.*Mot de la direction/ })
+      .getByRole('button', { name: 'Accepter' })
+      .click();
+    await expect(admin.getByText(/Acceptée · en attente de mise en ligne\.$/)).toBeVisible();
+
+    await revenirSurLEcran(page);
+    await page.getByRole('button', { name: /Toutes les rubriques/ }).click();
+    await expect(bloc(page)).toContainText('Accepté, attend une page confirmée');
+    await bloc(page).getByRole('button', { name: 'Modifier : le mot de la direction' }).click();
+    await expect(page.getByLabel('Votre mot')).toBeVisible();
+    await page.getByLabel('Votre mot').fill(NOUVEAU);
+    await page.getByRole('button', { name: 'Envoyer à NTanova' }).click();
     await expect(page.getByText(/^Envoyé à NTanova pour relecture\./)).toBeVisible();
     await sansDebordement(page);
   });
