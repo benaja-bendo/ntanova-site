@@ -104,14 +104,16 @@ test.describe('l’administration retrouve une fiche renvoyée', () => {
     await expect(onglet('À traiter')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  test('rien n’a été renvoyé : l’accueil le dit', async ({ page }) => {
+  test('rien n’a été renvoyé : l’accueil le dit, en repère et sans geste', async ({ page }) => {
     await seConnecter(page, '/admin/');
-    const carte = page
-      .getByRole('region', { name: 'Ce qui t’attend' })
+    // Ticket 292 : une file vide n'est plus une carte à ouvrir, mais un repère sous les files qui attendent.
+    const attente = page.getByRole('region', { name: 'Ce qui t’attend' });
+    const repere = attente
+      .getByRole('list', { name: 'Rien n’attend' })
       .getByRole('listitem')
       .filter({ hasText: 'fiche renvoyée aux relais' });
-    await expect(carte).toContainText('0');
-    await expect(carte).toContainText('aucune n’attend son relais');
+    await expect(repere).toContainText('0');
+    await expect(attente.getByRole('link', { name: /fiche renvoyée aux relais/ })).toHaveCount(0);
   });
 });
 

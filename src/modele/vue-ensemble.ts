@@ -75,3 +75,31 @@ export function zonesOuvertesRacines<T extends { chemin: string; ouverte: boolea
     (z) => !ouvertes.some((autre) => autre !== z && z.chemin.startsWith(`${autre.chemin}.`)),
   );
 }
+
+/**
+ * Une file de « Ce qui t'attend » : combien attendent (nul tant que ça ne se lit pas), si la lecture a échoué, si l'une
+ * attend depuis trop longtemps.
+ */
+export interface FileDAttente {
+  nombre: number | null;
+  panne?: boolean;
+  attention?: boolean;
+}
+
+/**
+ * Ranger « Ce qui t'attend » (ticket 292) : les exceptions d'abord. Une file où un geste attend (ou qui ne se lit pas)
+ * monte, celles qui ont dépassé un délai en tête, puis dans l'ordre reçu ; les files vides deviennent des repères, dans
+ * l'ordre reçu. « À jour » seulement quand chaque file s'est lue et qu'aucune n'attend : jamais un zéro inventé.
+ */
+export function rangerLesFiles<T extends FileDAttente>(
+  files: readonly T[],
+): { actives: T[]; reperes: T[]; aJour: boolean } {
+  const active = (f: T) => f.panne === true || (f.nombre !== null && f.nombre > 0);
+  const actives = files
+    .filter(active)
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => Number(b.f.attention === true) - Number(a.f.attention === true) || a.i - b.i)
+    .map(({ f }) => f);
+  const reperes = files.filter((f) => !active(f));
+  return { actives, reperes, aJour: actives.length === 0 && reperes.every((f) => f.nombre !== null) };
+}

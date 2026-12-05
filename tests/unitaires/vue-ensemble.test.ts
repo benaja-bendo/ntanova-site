@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lireVueEnsemble, zonesOuvertesRacines } from '../../src/modele/vue-ensemble';
+import { lireVueEnsemble, rangerLesFiles, zonesOuvertesRacines } from '../../src/modele/vue-ensemble';
 
 // La vue d'ensemble de l'administration (ticket #76). La base rend du JSON ; le modèle le lit sans jamais casser :
 // un champ absent vaut zéro, un nombre venu en texte se lit, rien ne lève d'erreur.
@@ -84,5 +84,49 @@ describe('zonesOuvertesRacines', () => {
 
   it('aucune zone ouverte : liste vide', () => {
     expect(zonesOuvertesRacines([z('congo', false)])).toEqual([]);
+  });
+});
+
+// Ticket 292 : « Ce qui t'attend » montre d'abord les files où un geste attend ; les vides restent en repères.
+describe('ranger « Ce qui t’attend »', () => {
+  const cles = (l: readonly { cle: string }[]) => l.map((f) => f.cle);
+
+  it('les files qui attendent montent, celles en retard en tête ; les vides gardent leur ordre', () => {
+    const { actives, reperes, aJour } = rangerLesFiles([
+      { cle: 'valider', nombre: 0 },
+      { cle: 'candidatures', nombre: 3 },
+      { cle: 'corrections', nombre: 0 },
+      { cle: 'messages', nombre: 2, attention: true },
+      { cle: 'renvoyees', nombre: 1 },
+    ]);
+    expect(cles(actives)).toEqual(['messages', 'candidatures', 'renvoyees']);
+    expect(cles(reperes)).toEqual(['valider', 'corrections']);
+    expect(aJour).toBe(false);
+  });
+
+  it('une file qui ne se lit pas demande un regard ; une file en lecture ne dit pas « à jour »', () => {
+    const panne = rangerLesFiles([
+      { cle: 'valider', nombre: 0 },
+      { cle: 'messages', nombre: null, panne: true },
+    ]);
+    expect(cles(panne.actives)).toEqual(['messages']);
+    expect(panne.aJour).toBe(false);
+
+    const lecture = rangerLesFiles([
+      { cle: 'valider', nombre: 0 },
+      { cle: 'paie', nombre: null },
+    ]);
+    expect(lecture.actives).toEqual([]);
+    expect(cles(lecture.reperes)).toEqual(['valider', 'paie']);
+    expect(lecture.aJour).toBe(false);
+  });
+
+  it('tout s’est lu et rien n’attend : à jour', () => {
+    expect(
+      rangerLesFiles([
+        { cle: 'valider', nombre: 0 },
+        { cle: 'paie', nombre: 0 },
+      ]).aJour,
+    ).toBe(true);
   });
 });
