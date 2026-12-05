@@ -66,6 +66,27 @@ export interface PropositionARelire {
   construiteLe: string | null;
   version: number;
   dialogue: MessageProposition[];
+  /** Lot C2-a : pour le mot de la direction (commun à l'établissement), ce que l'école a vu et propose, le mot du catalogue
+   *  à cet instant et les pages de l'établissement où il paraît ; nul pour une autre rubrique. */
+  mot?: MotARelire | null;
+}
+
+/** Une page de l'établissement, et si elle montre le mot (publiée ET confirmée par la direction). */
+export interface PageDuMotARelire {
+  siteId: string;
+  site: string;
+  cheminPublic: string | null;
+  publie: boolean;
+  confirme: boolean;
+  montreLeMot: boolean;
+}
+
+export interface MotARelire {
+  depart: { texte: string | null; ditLe: string | null };
+  /** Nul : l'école propose le retrait du mot. */
+  propose: string | null;
+  catalogue: { texte: string | null; ditLe: string | null };
+  pages: PageDuMotARelire[];
 }
 
 export type DecisionRelecture = 'preciser' | 'refuser' | 'accepter';
@@ -126,10 +147,21 @@ export function ficheChangee(
     Partial<
       Pick<
         PropositionARelire,
-        'rubrique' | 'departEquipements' | 'changements' | 'catalogueEquipements' | 'envoyeeLe'
+        | 'rubrique'
+        | 'departEquipements'
+        | 'changements'
+        | 'catalogueEquipements'
+        | 'envoyeeLe'
+        | 'mot'
       >
     >,
 ): boolean {
+  if (p.rubrique === 'mot') {
+    // Le mot de l'établissement au catalogue : ni celui que l'école a vu, ni celui qu'elle propose.
+    const m = p.mot;
+    if (!m) return false;
+    return m.catalogue.texte !== m.depart.texte && m.catalogue.texte !== m.propose;
+  }
   if (p.rubrique === 'equipements') {
     const catalogue = p.catalogueEquipements ?? [];
     const depart = p.departEquipements ?? [];

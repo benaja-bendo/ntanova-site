@@ -5,7 +5,11 @@
 // Rien n'est écrit que la base ne sache : sans donnée, un bloc disparaît.
 // Aucun JavaScript, sauf un script de moins de 2 Ko pour « Partager » (partage du téléphone, ou copie du lien) : sans lui, le
 // bouton est un lien WhatsApp. Une institution à plusieurs campus a une fiche par campus, qui renvoient l'une vers l'autre.
-import { encoderEquipementsServis, encoderHorairesServis } from '../modele/page-servie';
+import {
+  encoderEquipementsServis,
+  encoderHorairesServis,
+  encoderMotServi,
+} from '../modele/page-servie';
 import './carte-pieces.css';
 import './rond-ecole.css';
 import { lettresDesCycles } from '../modele/carte/cycles';
@@ -202,19 +206,24 @@ const joursRestants = (n: number) =>
 // Lot D des retours du 03/12 : le moment où cette fiche a été construite, lu au constat pour séparer l'attente de la
 // construction et le délai jusqu'au constat (mesure interne, jamais affichée).
 const construiteLe =
-  e.revisionHoraires || e.revisionEquipements ? new Date().toISOString() : undefined;
+  e.revisionHoraires || e.revisionEquipements || e.revisionMot
+    ? new Date().toISOString()
+    : undefined;
 ---
 
 {/* Lot 2 SaaS (ticket 258) : la révision des horaires servie ; l'administration la lit à cette adresse pour dire
     « en ligne » (`record_public_revision`), avec le moment de la construction. Lot 3 : celle des équipements. Lot C1 :
-    les valeurs servies des deux rubriques, que « Ma page » lit pour dire ce que voient les familles. */}
+    les valeurs servies des deux rubriques, que « Ma page » lit pour dire ce que voient les familles. Lot C2-a : la révision
+    du mot de la direction et le mot affiché, seulement sur une fiche qui le montre (confirmée par la direction). */}
 <article
   class="cadre page fiche"
   data-revision-horaires={e.revisionHoraires ?? undefined}
   data-revision-equipements={e.revisionEquipements ?? undefined}
+  data-revision-mot={(avecMot && e.revisionMot) || undefined}
   data-construite-le={construiteLe}
   data-horaires-servis={encoderHorairesServis(e.horaires)}
   data-equipements-servis={encoderEquipementsServis(e.equipements)}
+  data-mot-servi={encoderMotServi(avecMot ? e.motDirection!.texte : null)}
 >
   <nav class="ariane" aria-label="Fil d’Ariane">
     <ol>

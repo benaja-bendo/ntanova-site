@@ -42,6 +42,13 @@ import {
   type PropositionEquipements,
 } from '../../modele/equipements-proposes';
 import {
+  motDeLaBase,
+  texteDeLaProposition,
+  texteDuMot,
+  type PageMot,
+  type PropositionMot,
+} from '../../modele/mot-propose';
+import {
   ErreurReseau,
   ErreurSession,
   type EtatSession,
@@ -705,6 +712,124 @@ export function creerEspaceEcole(
               note: ch.precision,
             })),
           },
+        }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        proposal_id: string;
+        status: StatutProposition;
+        replayed: boolean;
+      } | null;
+      if (!l) throw new Error('Réponse vide');
+      return { id: l.proposal_id, statut: l.status, rejouee: l.replayed };
+    },
+
+    // Lot C2-a (ticket 288) : le mot de la direction, commun à l'établissement (rubrique `mot`). La base relit le mandat :
+    // tout mandat du site le lit, seul un mandat de portée établissement le propose (`proposer_commun`).
+
+    async pageMot(siteId): Promise<PageMot> {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('my_institution_statement', { p_campus: siteId }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        campus_id: string;
+        institution_id: string;
+        institution_name: string;
+        campus_name: string;
+        public_number: string | null;
+        published: boolean;
+        body: string | null;
+        stated_on: string | null;
+        source: 'ecole' | 'administration' | null;
+        base: unknown;
+        entries_open: boolean;
+        can_propose: boolean;
+        sites: unknown;
+      } | null;
+      if (!l) throw new ErreurProposition('sans_mandat');
+      const sites = Array.isArray(l.sites)
+        ? (l.sites as {
+            campus_id: string;
+            campus_name: string;
+            public_number: string | null;
+            published: boolean;
+            confirmed: boolean;
+            shows_statement: boolean;
+          }[])
+        : [];
+      return {
+        siteId: l.campus_id,
+        etablissementId: l.institution_id,
+        etablissement: l.institution_name,
+        site: l.campus_name,
+        numeroPublic: l.public_number,
+        publie: l.published,
+        texte: l.body,
+        ditLe: l.stated_on,
+        source: l.source,
+        base: l.base,
+        entreesOuvertes: l.entries_open,
+        peutProposer: l.can_propose,
+        sites: sites.map((x) => ({
+          siteId: x.campus_id,
+          site: x.campus_name,
+          numeroPublic: x.public_number,
+          publie: x.published,
+          confirme: x.confirmed,
+          montreLeMot: x.shows_statement,
+        })),
+      };
+    },
+
+    async propositionsMot(siteId): Promise<PropositionMot[]> {
+      const c = sb();
+      const reponse = await avecDelai(c.rpc('my_page_proposals', { p_campus: siteId }), DELAI);
+      refuser(reponse.error, c);
+      return lireListe<{
+        proposal_id: string;
+        rubric: string;
+        status: StatutProposition;
+        base: unknown;
+        proposed: unknown;
+        submitted_at: string;
+        status_changed_at: string;
+        status_reason: string | null;
+        mine: boolean;
+        row_version: number;
+        accepted_at?: string | null;
+        online_at?: string | null;
+        messages?: unknown;
+      }>(reponse)
+        .filter((l) => l.rubric === 'mot')
+        .map((l) => ({
+          id: l.proposal_id,
+          statut: l.status,
+          depart: motDeLaBase(l.base),
+          propose: texteDeLaProposition(l.proposed),
+          envoyeeLe: l.submitted_at,
+          changeeLe: l.status_changed_at,
+          message: l.status_reason,
+          mienne: l.mine,
+          version: l.row_version,
+          accepteeLe: l.accepted_at ?? null,
+          enLigneLe: l.online_at ?? null,
+          dialogue: lireDialogue(l.messages),
+        }));
+    },
+
+    async proposerMot(envoi) {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('submit_page_proposal', {
+          p_id: envoi.id,
+          p_campus: envoi.siteId,
+          p_rubric: 'mot',
+          p_base: envoi.base,
+          p_proposed: { body: envoi.texte === null ? null : texteDuMot(envoi.texte) },
         }),
         DELAI,
       );

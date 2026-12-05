@@ -1543,6 +1543,9 @@ export interface EcolePubliee {
   revisionHoraires?: string | null;
   /** Lot 3 SaaS : la révision des équipements servis (`facts_revision`), lue de même au constat. */
   revisionEquipements?: string | null;
+  /** Lot C2-a (ticket 288) : la révision du mot de la direction de l'établissement (`statement_revision`), servie avec son
+   *  texte dans la même ligne et seulement sur une fiche confirmée ; lue de même au constat. */
+  revisionMot?: string | null;
   langues?: Valeur<'teaching_language'>[];
   /** Le logo (de l'école), la couverture et la galerie (du site) : seulement les images publiques, contrôlées. */
   medias?: import('./vitrine').MediasEcole;

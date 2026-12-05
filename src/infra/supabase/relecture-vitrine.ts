@@ -15,6 +15,7 @@ import {
 } from '../../modele/vitrine-ecole';
 import type { FileRelecture, PortRelectureVitrine } from '../../modele/relecture-vitrine';
 import { changementsDeLaProposition, lignesDeLaBase } from '../../modele/equipements-proposes';
+import { motDeLaBase, texteDeLaProposition } from '../../modele/mot-propose';
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
 import { avecDelai, decider, lireListe, type ErreurApi } from './erreurs';
 
@@ -50,7 +51,7 @@ export function lireDialogue(lignes: unknown): MessageProposition[] {
 interface LigneARelire {
   proposal_id: string;
   status: StatutProposition;
-  rubric: 'horaires' | 'equipements';
+  rubric: 'horaires' | 'equipements' | 'mot';
   institution_id: string;
   institution_name: string;
   campus_id: string;
@@ -77,6 +78,30 @@ interface LigneARelire {
   online_built_at?: string | null;
   row_version: number;
   messages: unknown;
+  /** `20261207100000` (lot C2-a) : pour le mot, le mot du catalogue et les pages de l'établissement. */
+  current_statement?: unknown;
+  statement_pages?: unknown;
+}
+
+/** Les pages de l'établissement telles que la base les rend (`prive.pages_du_mot`). */
+function pagesDuMot(lignes: unknown) {
+  return (Array.isArray(lignes) ? lignes : []).map(
+    (k: {
+      campus_id: string;
+      campus_name: string;
+      public_path: string | null;
+      published: boolean;
+      confirmed: boolean;
+      shows_statement: boolean;
+    }) => ({
+      siteId: k.campus_id,
+      site: k.campus_name,
+      cheminPublic: k.public_path,
+      publie: k.published,
+      confirme: k.confirmed,
+      montreLeMot: k.shows_statement,
+    }),
+  );
 }
 
 export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelectureVitrine {
@@ -87,7 +112,8 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
       return lireListe<LigneARelire>(r).map((l) => ({
         id: l.proposal_id,
         statut: l.status,
-        rubrique: l.rubric === 'equipements' ? ('equipements' as const) : ('horaires' as const),
+        rubrique:
+          l.rubric === 'equipements' || l.rubric === 'mot' ? l.rubric : ('horaires' as const),
         etablissementId: l.institution_id,
         etablissement: l.institution_name,
         siteId: l.campus_id,
@@ -115,6 +141,15 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
         construiteLe: l.online_built_at ?? null,
         version: l.row_version,
         dialogue: lireDialogue(l.messages),
+        mot:
+          l.rubric === 'mot'
+            ? {
+                depart: motDeLaBase(l.base),
+                propose: texteDeLaProposition(l.proposed),
+                catalogue: motDeLaBase(l.current_statement),
+                pages: pagesDuMot(l.statement_pages),
+              }
+            : null,
       }));
     },
 

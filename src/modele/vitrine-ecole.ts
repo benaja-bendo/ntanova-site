@@ -9,6 +9,7 @@ import type {
   PageEquipements,
   PropositionEquipements,
 } from './equipements-proposes';
+import type { EnvoiMot, PageMot, PropositionMot } from './mot-propose';
 import { listes, type Valeur } from './listes';
 import type { PageServie } from './page-servie';
 import type { EcolePubliee } from './ports';
@@ -19,23 +20,33 @@ export type Horaire = Valeur<'study_shift'>;
 /** `public.statut_proposition` (recopié dans `listes.ts`, comparé à la base par `listes.test.ts`). */
 export type StatutProposition = Valeur<'statut_proposition'>;
 
-/** `public.rubrique_vitrine` : les rubriques que l'école corrige depuis « Ma page » (lot 3 : les équipements). */
+/** `public.rubrique_vitrine` : les rubriques que l'école corrige depuis « Ma page » (lot 3 : les équipements ; lot C2-a :
+ *  le mot de la direction, commun à l'établissement). */
 export type RubriqueVitrine = Valeur<'rubrique_vitrine'>;
 
 export const libelleRubrique: Record<RubriqueVitrine, string> = {
   horaires: 'Horaires',
   equipements: 'Équipements et services',
+  mot: 'Mot de la direction',
 };
 
 /** Les mots d'une rubrique dans les phrases du suivi. */
-const MOTS: Record<RubriqueVitrine, { acceptes: string; des: string; vos: string }> = {
-  horaires: { acceptes: 'Horaires acceptés', des: 'des horaires', vos: 'Vos horaires sont' },
-  equipements: {
-    acceptes: 'Équipements acceptés',
-    des: 'des équipements',
-    vos: 'Vos équipements sont',
-  },
-};
+const MOTS: Record<RubriqueVitrine, { acceptes: string; des: string; vos: string; leur: string }> =
+  {
+    horaires: {
+      acceptes: 'Horaires acceptés',
+      des: 'des horaires',
+      vos: 'Vos horaires sont',
+      leur: 'leur',
+    },
+    equipements: {
+      acceptes: 'Équipements acceptés',
+      des: 'des équipements',
+      vos: 'Vos équipements sont',
+      leur: 'leur',
+    },
+    mot: { acceptes: 'Mot accepté', des: 'du mot', vos: 'Votre mot est', leur: 'sa' },
+  };
 
 /** Un site où le compte connecté peut proposer une correction, à cet instant (`my_proposable_sites`). */
 export interface SiteProposable {
@@ -299,7 +310,7 @@ export function suiviDeLaCorrection(
       return {
         qui: 'ntanova',
         titre: 'Acceptée · rien à faire',
-        phrase: `${mots.acceptes}. NTanova doit encore confirmer leur mise en ligne.`,
+        phrase: `${mots.acceptes}. NTanova doit encore confirmer ${mots.leur} mise en ligne.`,
       };
     case 'en_ligne':
       // Constatée, puis la fiche a quitté la publication : les horaires ont été servis, la fiche ne l'est plus.
@@ -479,17 +490,23 @@ export function erreurReponse(texte: string): string | null {
 /** Une révision tirée par la base : un identifiant au format uuid, rien d'autre. */
 const REVISION = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** L'attribut de la fiche construite qui porte la révision servie de chaque rubrique. */
+export const ATTRIBUT_REVISION: Record<RubriqueVitrine, string> = {
+  horaires: 'data-revision-horaires',
+  equipements: 'data-revision-equipements',
+  mot: 'data-revision-mot',
+};
+
 /**
- * La révision d'une rubrique que porte une fiche servie (`data-revision-horaires`, lot 3 : `data-revision-equipements`, de
- * la fiche construite) ; `null` : la page n'en porte pas (construction d'avant ce lot, site sans révision). Deux marqueurs
- * différents : rien de sûr, `null`.
+ * La révision d'une rubrique que porte une fiche servie (`data-revision-horaires`, lot 3 : `data-revision-equipements`,
+ * lot C2-a : `data-revision-mot`, de la fiche construite) ; `null` : la page n'en porte pas (construction d'avant ce lot,
+ * site sans révision, mot hors d'une fiche confirmée). Deux marqueurs différents : rien de sûr, `null`.
  */
 export function revisionServie(
   html: string,
   rubrique: RubriqueVitrine = 'horaires',
 ): string | null {
-  const attribut =
-    rubrique === 'equipements' ? 'data-revision-equipements' : 'data-revision-horaires';
+  const attribut = ATTRIBUT_REVISION[rubrique];
   const vues = new Set(
     [...html.matchAll(new RegExp(`${attribut}="([^"]*)"`, 'g'))].map((m) => m[1]!.toLowerCase()),
   );
@@ -546,6 +563,12 @@ export interface PortVitrineEcole {
   propositionsEquipements(siteId: string): Promise<PropositionEquipements[]>;
   /** Lot 3 : `POST /ecole/propositions` (rubrique `equipements`) : lève `ErreurProposition`. */
   proposerEquipements(envoi: EnvoiEquipements): Promise<PropositionEnvoyee>;
+  /** Lot C2-a : `GET /ecole/sites/{site}/page/mot` : le mot de l'établissement du site, lisible par tout mandat du site. */
+  pageMot(siteId: string): Promise<PageMot>;
+  /** Lot C2-a : les propositions du mot de l'établissement (vide sans portée établissement), la plus récente d'abord. */
+  propositionsMot(siteId: string): Promise<PropositionMot[]>;
+  /** Lot C2-a : `POST /ecole/propositions` (rubrique `mot`) : lève `ErreurProposition` ; `sans_mandat` pour un mandat de site. */
+  proposerMot(envoi: EnvoiMot): Promise<PropositionEnvoyee>;
   /**
    * Lot C1 : `GET /public/sites/{site}` : la page du site telle que NTanova l'a publiée, lue dans la projection publique
    * (`public_campuses` et les vues `public_*`), avec les droits d'un visiteur, comme la construction du site. `null` : rien

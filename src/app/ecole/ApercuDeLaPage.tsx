@@ -344,13 +344,15 @@ const LIBELLE_COMMANDE = {
   voir: 'Voir ma correction',
 } as const;
 
-/** Un bloc à circuit (horaires, équipements) : ce que lisent les familles, la correction, et la vraie commande. */
+/** Un bloc à circuit (mot, horaires, équipements) : ce que lisent les familles, la correction, et la vraie commande. */
 export function BlocACircuit({
   id,
   titre,
   bloc,
   quoi,
   ouvrir,
+  commun = null,
+  lecture = false,
 }: {
   id: string;
   titre: string;
@@ -358,11 +360,18 @@ export function BlocACircuit({
   /** Pour le lecteur d'écran : « les horaires », « les équipements et services ». */
   quoi: string;
   ouvrir: () => void;
+  /** Ce qui vaut pour tous les sites (le mot de la direction) ; sinon rien. */
+  commun?: string | null;
+  /** L'accès ne permet que de lire la rubrique (le mot pour un accès limité au site) : « Lire », jamais « Modifier ». */
+  lecture?: boolean;
 }) {
+  const libelle =
+    lecture && bloc.commande === 'modifier' ? 'Lire' : LIBELLE_COMMANDE[bloc.commande];
   return (
     <Bloc
       id={id}
       titre={titre}
+      commun={commun}
       pastille={<Pastille texte={bloc.pastille} ton={bloc.ton} icone={bloc.icone} />}
       vide={!bloc.famille && !bloc.enregistre && !bloc.correction}
       commande={
@@ -374,8 +383,10 @@ export function BlocACircuit({
           )}
           onClick={ouvrir}
         >
-          {bloc.commande === 'modifier' && <IconeCorriger className="size-4" aria-hidden />}
-          {LIBELLE_COMMANDE[bloc.commande]}
+          {bloc.commande === 'modifier' && !lecture && (
+            <IconeCorriger className="size-4" aria-hidden />
+          )}
+          {libelle}
           <span className="sr-only"> : {quoi}</span>
         </button>
       }
@@ -416,7 +427,7 @@ export function BlocACircuit({
 }
 
 /**
- * Les blocs de la page, dans l'ordre des planches : `branches` place les rubriques à circuit (horaires, équipements) à leur
+ * Les blocs de la page, dans l'ordre des planches : `branches` place les rubriques à circuit (mot, horaires, équipements) à leur
  * rang ; les autres viennent de la version publiée. Lecture en cours ou en panne : les blocs à circuit restent.
  */
 export function BlocsDeLaPage({
@@ -431,7 +442,7 @@ export function BlocsDeLaPage({
   numeroPublic: string | null;
   /** L'école a plusieurs sites (ceux de vos accès ; une fiche qui porte un nom de site le dit aussi). */
   plusieursSites: boolean;
-  branches: { horaires: ReactNode; equipements: ReactNode };
+  branches: { mot: ReactNode; horaires: ReactNode; equipements: ReactNode };
 }) {
   const blocs =
     lecture.etat === 'pret'
@@ -457,7 +468,7 @@ export function BlocsDeLaPage({
             {lecture.reseau
               ? 'Pas de réseau : la version publiée de votre page n’a pas pu être lue.'
               : 'La lecture de la version publiée de votre page a échoué.'}{' '}
-            Vos horaires, vos équipements et le suivi restent disponibles.
+            Le mot de la direction, vos horaires, vos équipements et le suivi restent disponibles.
           </p>
           <button type="button" className={v2.lien} onClick={relire}>
             Réessayer
@@ -468,7 +479,9 @@ export function BlocsDeLaPage({
         Votre page, rubrique par rubrique
       </h2>
       <div className="grid items-stretch gap-3 lg:grid-cols-2">
-        {avant(['identite', 'presentation', 'frais', 'contacts'])}
+        {avant(['identite'])}
+        {branches.mot}
+        {avant(['frais', 'contacts'])}
         {branches.horaires}
         {avant(['niveaux', 'admission'])}
         {branches.equipements}

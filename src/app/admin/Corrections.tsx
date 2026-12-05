@@ -2,8 +2,8 @@
  * Lot 2 SaaS, deuxième PR (ticket 258) : « Corrections », la relecture par NTanova des corrections de page proposées par
  * les écoles (planche « Relecture »). Quatre files : à relire, chez l'école, à mettre en ligne, traitées.
  *
- * - Préciser et refuser disent une phrase que l'école lira ; accepter n'écrit que la rubrique proposée (horaires, ou les
- *   équipements nommés, lot 3) ; la base relit la fiche.
+ * - Préciser et refuser disent une phrase que l'école lira ; accepter n'écrit que la rubrique proposée (horaires, les
+ *   équipements nommés au lot 3, ou le mot de la direction de l'établissement au lot C2-a) ; la base relit la fiche.
  * - « Constater la mise en ligne » lit la fiche servie à son URL publique : « en ligne » seulement si la révision exacte
  *   acceptée y est servie. Une construction échouée laisse la correction « à mettre en ligne ».
  * - Chaque geste porte la version lue : une réponse de l'école ou un rattachement arrivés entre-temps demandent de relire.
@@ -41,6 +41,7 @@ import {
   mesuresDeMiseEnLigne,
   type DecisionRelecture,
   type FileRelecture,
+  type PageDuMotARelire,
   type PropositionARelire,
 } from '../../modele/relecture-vitrine';
 import { Bandeau } from '@/ui/v2/formulaire';
@@ -216,6 +217,13 @@ function Carte({
   const aDecider = ['envoyee', 'precision_demandee', 'a_reverifier'].includes(p.statut);
   const changee = ficheChangee(p);
   const delai = delaiDeMiseEnLigne(p, new Date());
+  // Le mot se constate sur une page de l'établissement qui le montre (publiée et confirmée), pas forcément le site d'envoi.
+  const pageDuConstat: Pick<PageDuMotARelire, 'siteId' | 'cheminPublic'> | null =
+    p.rubrique === 'mot'
+      ? (p.mot?.pages.find((x) => x.montreLeMot && x.cheminPublic) ?? null)
+      : p.cheminPublic && p.sitePublie
+        ? { siteId: p.siteId, cheminPublic: p.cheminPublic }
+        : null;
 
   const decider = async (d: DecisionRelecture) => {
     const manque = erreurDecision(d, phrase);
@@ -244,12 +252,12 @@ function Carte({
   };
 
   const constater = async () => {
-    if (!p.cheminPublic) return;
+    if (!pageDuConstat?.cheminPublic) return;
     setEnCours(true);
     try {
       const r = await admin.constaterMiseEnLigne(
-        p.siteId,
-        adressePublique(location.origin, p.cheminPublic),
+        pageDuConstat.siteId,
+        adressePublique(location.origin, pageDuConstat.cheminPublic),
         p.rubrique,
       );
       const mienne = r.resultats.find((x) => x.propositionId === p.id)?.statut ?? p.statut;
@@ -311,18 +319,25 @@ function Carte({
             {liste(p.catalogue)}.
           </p>
         </>
+      ) : p.rubrique === 'mot' ? (
+        <ChangementMot p={p} />
       ) : (
         <ChangementsEquipements p={p} />
       )}
       {p.siteParti && (
         <Bandeau ton="attente" icone="alerte">
-          Le site a changé d’établissement, a été fusionné ou retiré depuis l’envoi : cette
-          correction ne peut plus être acceptée.
+          {p.rubrique === 'mot'
+            ? 'L’établissement n’a plus de site actif : ce mot ne peut plus être accepté.'
+            : 'Le site a changé d’établissement, a été fusionné ou retiré depuis l’envoi : cette correction ne peut plus être acceptée.'}
         </Bandeau>
       )}
       {aDecider && changee && !p.siteParti && (
         <Bandeau ton="attente" icone="alerte">
-          {p.rubrique === 'horaires' ? 'Les horaires' : 'Les équipements'} de la fiche ont changé
+          {p.rubrique === 'horaires'
+            ? 'Les horaires de la fiche ont changé'
+            : p.rubrique === 'mot'
+              ? 'Le mot de l’établissement a changé au catalogue'
+              : 'Les équipements de la fiche ont changé'}{' '}
           depuis l’envoi : demande une précision ou refuse.
         </Bandeau>
       )}
@@ -403,7 +418,7 @@ function Carte({
             {p.echeance ? heure(p.echeance) : '?'}
             {delai ? ` · ${delai.duree} écoulées${delai.enRetard ? ', en retard' : ''}` : ''}.
           </p>
-          {p.cheminPublic && p.sitePublie ? (
+          {pageDuConstat?.cheminPublic ? (
             <div className={v2.rang}>
               <Bouton
                 variante="secondaire"
@@ -413,13 +428,20 @@ function Carte({
               >
                 Constater la mise en ligne
               </Bouton>
-              <a className={v2.lien} href={p.cheminPublic} target="_blank" rel="noreferrer">
+              <a
+                className={v2.lien}
+                href={pageDuConstat.cheminPublic}
+                target="_blank"
+                rel="noreferrer"
+              >
                 Ouvrir la fiche
               </a>
             </div>
           ) : (
             <p className={v2.mention}>
-              La fiche n’est pas publiée : rien à constater pour l’instant.
+              {p.rubrique === 'mot'
+                ? 'Aucune page de l’établissement n’est publiée et confirmée : le mot n’y paraît pas, rien à constater pour l’instant.'
+                : 'La fiche n’est pas publiée : rien à constater pour l’instant.'}
             </p>
           )}
         </div>
@@ -484,6 +506,62 @@ function ChangementsEquipements({ p }: { p: PropositionARelire }) {
         Envoyée le {dateLongue(p.envoyeeLe)}
         {p.auteur ? ` par ${p.auteur}` : ''}. Si tu acceptes, ces lignes deviennent des déclarations
         de l’école datées du {dateLongue(jour)} ; le reste de la rubrique ne bouge pas.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Lot C2-a : le mot de la direction, commun à l'établissement. Le texte vu à l'envoi et le texte proposé côte à côte, le
+ * mot du catalogue aujourd'hui quand il a bougé, et les pages où il paraîtra (publiées et confirmées). Accepter l'écrit
+ * comme parole de l'école datée du jour de l'envoi, avec un accord gardé en privé.
+ */
+function ChangementMot({ p }: { p: PropositionARelire }) {
+  const m = p.mot;
+  if (!m) return <p className="m-0">Mot de la direction : proposition illisible, relis la file.</p>;
+  const bouge = m.catalogue.texte !== m.depart.texte;
+  const parait = m.pages.filter((x) => x.montreLeMot);
+  const pas = m.pages.filter((x) => !x.montreLeMot);
+  const texte = (t: string | null, vide: string) => (t ? `« ${t} »` : vide);
+  return (
+    <div className={v2.pileSerree} data-mot-relu>
+      <p className="m-0">
+        Mot de la direction · commun à tout l’établissement ({m.pages.length} site
+        {m.pages.length > 1 ? 's' : ''}) :
+      </p>
+      <div className="grid gap-2 lg:grid-cols-2">
+        <section className="rounded-lg border border-border p-3" aria-label="Texte actuel">
+          <p className={v2.mentionBloc}>
+            Texte actuel{m.depart.ditLe ? `, remis le ${dateLongue(m.depart.ditLe)}` : ''}
+          </p>
+          <p className="m-0 break-words" data-mot-ancien>
+            {texte(m.depart.texte, 'Aucun mot.')}
+          </p>
+        </section>
+        <section className="rounded-lg border-2 border-primary p-3" aria-label="Texte proposé">
+          <p className={v2.mentionBloc}>Texte proposé</p>
+          <p className="m-0 font-bold break-words" data-mot-nouveau>
+            {texte(m.propose, 'Retirer le mot de la direction.')}
+          </p>
+        </section>
+      </div>
+      {bouge && (
+        <p className={cn(v2.mention, 'font-bold')}>
+          Au catalogue aujourd’hui : {texte(m.catalogue.texte, 'aucun mot')}.
+        </p>
+      )}
+      <p className={v2.mention}>
+        {parait.length
+          ? `Paraîtra sur : ${parait.map((x) => x.site).join(', ')}.`
+          : 'Aucune page publiée et confirmée : accepté, il ne paraîtra nulle part tant qu’aucune ne l’est.'}
+        {pas.length
+          ? ` Pas sur : ${pas.map((x) => `${x.site} (${x.publie ? 'non confirmée' : 'non publiée'})`).join(', ')}.`
+          : ''}
+      </p>
+      <p className={v2.mention}>
+        Envoyé le {dateLongue(p.envoyeeLe)} depuis le site {p.site}
+        {p.auteur ? ` par ${p.auteur}` : ''}. Si tu acceptes, ce mot devient une parole de l’école
+        datée du {dateLongue(jourDeBrazzaville(p.envoyeeLe))}, avec un accord gardé en privé.
       </p>
     </div>
   );

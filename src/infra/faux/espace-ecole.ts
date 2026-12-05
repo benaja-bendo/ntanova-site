@@ -61,6 +61,13 @@ import {
   type PropositionEquipements,
 } from '../../modele/equipements-proposes';
 import {
+  LONGUEUR_MAX_MOT,
+  signes,
+  texteDuMot,
+  type PageMot,
+  type PropositionMot,
+} from '../../modele/mot-propose';
+import {
   ErreurProposition,
   horairesDansLOrdre,
   type Horaire,
@@ -121,6 +128,16 @@ export interface SiteFaux {
   /** Lot D : le numéro de la fiche publique et sa publication (`publication = 'publiee'`) ; par défaut publiée, sans numéro. */
   numeroPublic?: string | null;
   publie?: boolean;
+  /** Lot C2-a : la fiche est confirmée par la direction (`verification_state = 'verifiee'`) ; par défaut, non. */
+  confirme?: boolean;
+}
+
+/** Lot C2-a : le mot de la direction d'un établissement (`institution_statements`) et sa révision. */
+export interface MotFaux {
+  texte: string | null;
+  ditLe: string | null;
+  source: 'ecole' | 'administration' | null;
+  revision: string | null;
 }
 
 export interface PageFausse {
@@ -136,8 +153,8 @@ export interface PageFausse {
 
 export interface PropositionFausse {
   id: string;
-  /** Lot 3 : la rubrique ; absente, les horaires (un état gardé d'avant ce lot). */
-  rubrique?: 'horaires' | 'equipements';
+  /** Lot 3 : la rubrique ; absente, les horaires (un état gardé d'avant ce lot). Lot C2-a : le mot. */
+  rubrique?: 'horaires' | 'equipements' | 'mot';
   siteId: string;
   etablissementId: string;
   auteur: string;
@@ -160,6 +177,9 @@ export interface PropositionFausse {
   /** Lot 3 : pour les équipements, ce que la personne a vu et ses changements (`depart` et `propose` restent vides). */
   departEquipements?: LigneEquipement[];
   changements?: ChangementEquipement[];
+  /** Lot C2-a : pour le mot, celui que la personne a vu et le texte proposé (nul : le retrait). */
+  departMot?: { texte: string | null; ditLe: string | null };
+  proposeMot?: string | null;
 }
 
 /** La rubrique d'une proposition gardée (une proposition d'avant le lot 3 : les horaires). */
@@ -185,6 +205,8 @@ export interface EtatEcoleFaux {
    * publié qui a un numéro reprend la fiche du faux catalogue portant ce numéro ; sinon rien n'est publié.
    */
   pagesPubliees?: Record<string, EcolePubliee>;
+  /** Lot C2-a : le mot de la direction de chaque établissement ; absent : celui du faux catalogue. */
+  mots?: Record<string, MotFaux>;
 }
 
 export interface RepriseFausse {
@@ -410,6 +432,12 @@ export const baseEquipementsDe = (p: PageFausse | undefined) => ({
   })),
 });
 
+/** La version de départ du mot, comme la base la rend (`prive.base_de_rubrique`, rubrique `mot`). */
+export const baseMotDe = (m: MotFaux | undefined) => ({
+  body: m?.texte ?? null,
+  stated_on: m?.ditLe ?? null,
+});
+
 /** La version de départ, comme la base la rend (`prive.base_de_rubrique`). */
 export const baseDe = (p: PageFausse | undefined) => ({
   shifts: [...(p?.horaires ?? [])].sort(),
@@ -487,6 +515,13 @@ async function projectionPubliee(siteId: string): Promise<EcolePubliee | null> {
       constateLe: l.ditLe,
       note: null,
     }));
+  }
+  // Lot C2-a : le mot de l'établissement et sa révision, comme la projection : seulement sur une fiche confirmée.
+  const mot = e.mots?.[site.etablissementId];
+  if (publiee && mot) {
+    const montre = site.confirme === true && !!mot.texte && !!mot.ditLe;
+    publiee.motDirection = montre ? { texte: mot.texte!, ditLe: mot.ditLe! } : null;
+    publiee.revisionMot = montre ? mot.revision : null;
   }
   return publiee;
 }
@@ -900,6 +935,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
                 nom: q.cle === 'autre' ? (q.precision ?? null) : null,
                 etat: q.etat,
               })),
+              mot: p.etat === 'verifiee' ? (p.motDirection?.texte ?? null) : null,
             }
           : { etat: 'absente' };
         ecrirePagesServies(servies);
@@ -1139,6 +1175,139 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       return resultat;
     },
 
+    // Lot C2-a : le mot de la direction, d'après `20261207100000_mot_propose_par_l_ecole.sql`. Commun à l'établissement :
+    // tout mandat du site le lit, seul un mandat de portée établissement le propose.
+
+    async pageMot(siteId): Promise<PageMot> {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site || !mandatActif(e, moi.id, siteId)) throw new ErreurProposition('sans_mandat');
+      const mot = e.mots?.[site.etablissementId];
+      return {
+        siteId,
+        etablissementId: site.etablissementId,
+        etablissement: site.etablissement,
+        site: site.site,
+        numeroPublic: site.numeroPublic ?? null,
+        publie: site.publie ?? true,
+        texte: mot?.texte ?? null,
+        ditLe: mot?.ditLe ?? null,
+        source: mot?.texte ? mot.source : null,
+        base: baseMotDe(mot),
+        entreesOuvertes: e.entreesOuvertes ?? true,
+        peutProposer: mandatCommun(e, moi.id, site.etablissementId),
+        // Un mandat de site ne lit, des autres sites, que les publiés (relecture de la PR 289).
+        sites: e.sites
+          .filter(
+            (s) =>
+              s.etablissementId === site.etablissementId &&
+              s.actif &&
+              (s.id === siteId ||
+                (s.publie ?? true) ||
+                mandatCommun(e, moi.id, site.etablissementId)),
+          )
+          .sort((a, b) => a.site.localeCompare(b.site, 'fr'))
+          .map((s) => ({
+            siteId: s.id,
+            site: s.site,
+            numeroPublic: s.numeroPublic ?? null,
+            publie: s.publie ?? true,
+            confirme: s.confirme === true,
+            montreLeMot: (s.publie ?? true) && s.confirme === true,
+          })),
+      };
+    },
+
+    async propositionsMot(siteId): Promise<PropositionMot[]> {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site || !mandatActif(e, moi.id, siteId)) throw new ErreurProposition('sans_mandat');
+      if (!mandatCommun(e, moi.id, site.etablissementId)) return [];
+      return (e.propositions ?? [])
+        .filter((p) => p.etablissementId === site.etablissementId && rubriqueDe(p) === 'mot')
+        .sort((a, b) => b.envoyeeLe.localeCompare(a.envoyeeLe))
+        .map((p) => ({
+          id: p.id,
+          statut: p.statut,
+          depart: p.departMot ?? { texte: null, ditLe: null },
+          propose: p.proposeMot ?? null,
+          envoyeeLe: p.envoyeeLe,
+          changeeLe: p.changeeLe,
+          message: p.statut === 'precision_demandee' || p.statut === 'refusee' ? p.message : null,
+          mienne: p.auteur === moi.id,
+          version: p.version,
+          accepteeLe: p.accepteeLe ?? null,
+          enLigneLe: p.enLigneLe ?? null,
+          dialogue: p.dialogue ?? [],
+        }));
+    },
+
+    async proposerMot(envoi) {
+      const moi = await authentifie();
+      const texte = envoi.texte === null ? null : texteDuMot(envoi.texte);
+      if (texte === '' || (texte !== null && signes(texte) > LONGUEUR_MAX_MOT))
+        throw new ErreurProposition('saisie');
+      let resultat: { id: string; statut: StatutProposition; rejouee: boolean } | null = null;
+      let refus: ErreurProposition | null = null;
+      ecrireEtatEcole((e) => {
+        e.propositions ??= [];
+        const deja = e.propositions.find((p) => p.id === envoi.id);
+        if (deja) {
+          const meme =
+            deja.auteur === moi.id &&
+            deja.siteId === envoi.siteId &&
+            rubriqueDe(deja) === 'mot' &&
+            (deja.proposeMot ?? null) === texte;
+          if (meme) resultat = { id: deja.id, statut: deja.statut, rejouee: true };
+          else refus = new ErreurProposition('a_relire');
+          return;
+        }
+        if (e.entreesOuvertes === false) return void (refus = new ErreurProposition('suspendu'));
+        const site = e.sites.find((s) => s.id === envoi.siteId);
+        if (!site?.actif || !mandatCommun(e, moi.id, site.etablissementId))
+          return void (refus = new ErreurProposition('sans_mandat'));
+        const mot = e.mots?.[site.etablissementId];
+        const base = JSON.stringify(baseMotDe(mot));
+        if (JSON.stringify(envoi.base) !== base)
+          return void (refus = new ErreurProposition('a_relire'));
+        if (texte === (mot?.texte ?? null)) return void (refus = new ErreurProposition('saisie'));
+        if (
+          e.propositions.some(
+            (p) =>
+              p.etablissementId === site.etablissementId &&
+              rubriqueDe(p) === 'mot' &&
+              (p.statut === 'envoyee' || p.statut === 'precision_demandee'),
+          )
+        )
+          return void (refus = new ErreurProposition('deja_en_attente'));
+        const maintenant = new Date().toISOString();
+        e.propositions.push({
+          id: envoi.id,
+          rubrique: 'mot',
+          siteId: envoi.siteId,
+          etablissementId: site.etablissementId,
+          auteur: moi.id,
+          base,
+          depart: [],
+          propose: [],
+          departMot: { texte: mot?.texte ?? null, ditLe: mot?.ditLe ?? null },
+          proposeMot: texte,
+          statut: 'envoyee',
+          envoyeeLe: maintenant,
+          changeeLe: maintenant,
+          message: null,
+          version: 1,
+        });
+        resultat = { id: envoi.id, statut: 'envoyee', rejouee: false };
+      });
+      if (refus) throw refus;
+      perdreLaReponse();
+      if (!resultat) throw new Error('Réponse vide');
+      return resultat;
+    },
+
     async retirerProposition(id, version) {
       const moi = await authentifie();
       let refus: ErreurProposition | null = null;
@@ -1146,7 +1315,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       ecrireEtatEcole((e) => {
         const p = (e.propositions ?? []).find((x) => x.id === id && x.auteur === moi.id);
         if (!p) return void (refus = new ErreurProposition('introuvable'));
-        if (!mandatActif(e, moi.id, p.siteId))
+        if (!mandatPourLaProposition(e, moi.id, p))
           return void (refus = new ErreurProposition('sans_mandat'));
         if (p.statut === 'retiree') return;
         if ((p.statut !== 'envoyee' && p.statut !== 'precision_demandee') || p.version !== version)
@@ -1171,7 +1340,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       ecrireEtatEcole((e) => {
         const p = (e.propositions ?? []).find((x) => x.id === reponse.propositionId);
         if (!p) return void (refus = new ErreurProposition('introuvable'));
-        if (!mandatActif(e, moi.id, p.siteId))
+        if (!mandatPourLaProposition(e, moi.id, p))
           return void (refus = new ErreurProposition('sans_mandat'));
         const deja = (p.dialogue ?? []).find((m) => m.id === reponse.id);
         if (deja) {
@@ -1203,6 +1372,31 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       return rendu;
     },
   };
+}
+
+/** Lot C2-a : un mandat actif de portée établissement (`proposer_commun`), sur un établissement qui a un site actif. */
+function mandatCommun(e: EtatEcoleFaux, compteId: string, etablissementId: string): boolean {
+  return (
+    e.sites.some((s) => s.etablissementId === etablissementId && s.actif) &&
+    e.mandats.some(
+      (m) =>
+        m.compteId === compteId &&
+        m.statut === 'actif' &&
+        m.etablissementId === etablissementId &&
+        m.siteId === null,
+    )
+  );
+}
+
+/** Le mandat qu'un geste sur une proposition demande : celui de l'établissement pour le mot, celui du site sinon. */
+function mandatPourLaProposition(
+  e: EtatEcoleFaux,
+  compteId: string,
+  p: Pick<PropositionFausse, 'rubrique' | 'siteId' | 'etablissementId'>,
+): boolean {
+  return rubriqueDe(p) === 'mot'
+    ? mandatCommun(e, compteId, p.etablissementId)
+    : mandatActif(e, compteId, p.siteId);
 }
 
 /** Un mandat actif du compte sur ce site, ou sur son établissement (`school_membership_allows`, `proposer_site`). */

@@ -47,6 +47,11 @@ describe('la révision des équipements servie (lot 3)', () => {
     expect(revisionServie(html, 'horaires')).toBe(R1);
     expect(revisionServie(`<article data-revision-horaires="${R1}">`, 'equipements')).toBeNull();
   });
+  it('lot C2-a : celle du mot de la direction a aussi son marqueur', () => {
+    const html = `<article data-revision-horaires="${R1}" data-revision-mot="${R2}">`;
+    expect(revisionServie(html, 'mot')).toBe(R2);
+    expect(revisionServie(`<article data-revision-horaires="${R1}">`, 'mot')).toBeNull();
+  });
 });
 
 describe('le moment de construction servi', () => {
@@ -103,6 +108,25 @@ describe('la relecture', () => {
     expect(ficheChangee({ depart: ['matin'], propose: ['soir'], catalogue: ['journee'] })).toBe(
       true,
     );
+  });
+  it('mot : changé si le catalogue n’est ni le texte vu à l’envoi, ni le texte proposé (retrait compris)', () => {
+    const mot = (catalogue: string | null, propose: string | null = 'Nouveau.') => ({
+      rubrique: 'mot' as const,
+      depart: [],
+      propose: [],
+      catalogue: [],
+      mot: {
+        depart: { texte: 'Ancien.', ditLe: '2026-11-10' },
+        propose,
+        catalogue: { texte: catalogue, ditLe: null },
+        pages: [],
+      },
+    });
+    expect(ficheChangee(mot('Ancien.'))).toBe(false);
+    expect(ficheChangee(mot('Nouveau.'))).toBe(false);
+    expect(ficheChangee(mot('Saisi par NTanova.'))).toBe(true);
+    expect(ficheChangee(mot(null, null))).toBe(false);
+    expect(ficheChangee(mot(null))).toBe(true);
   });
   it('équipements : la fiche a changé si le catalogue n’est ni le départ, ni l’aperçu accepté (daté du jour d’envoi à Brazzaville)', () => {
     const cantine = {

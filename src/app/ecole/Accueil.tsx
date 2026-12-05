@@ -16,7 +16,6 @@ import {
   lienFichePublique,
   propositionSuivie,
   publicationDesHoraires,
-  suiviDeLaCorrection,
   type RubriqueVitrine,
 } from '../../modele/vitrine-ecole';
 import { cn } from '@/lib/utils';
@@ -25,6 +24,7 @@ import { Icone } from '@/ui/icones/Icone';
 import {
   EtatDeLecture,
   gesteDuSite,
+  phraseDeLaCorrection,
   phraseDeLaSaisie,
   phraseDuSuivi,
   suiviesDuSite,
@@ -71,10 +71,9 @@ function Action({
 
 /** Une ligne du suivi : la rubrique, puis ce que dit le suivi de sa correction. */
 function LigneDeSuivi({ s, lecture }: { s: Suivie; lecture: Extract<Lecture, { etat: 'pret' }> }) {
-  const page = s.rubrique === 'horaires' ? lecture.page : lecture.equipements;
   return (
     <li>
-      <b>{libelleRubrique[s.rubrique]}</b> : {suiviDeLaCorrection(s.p, page, s.rubrique).phrase}
+      <b>{libelleRubrique[s.rubrique]}</b> : {phraseDeLaCorrection(s, lecture).phrase}
     </li>
   );
 }
