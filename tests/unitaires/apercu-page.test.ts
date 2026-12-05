@@ -1,11 +1,15 @@
 // Lot C1 de « Mon école » : l'aperçu de « Ma page » d'après la version publiée. Ce qui est protégé ici : aucun bloc ne
 // dit « Publié » ce que les familles ne voient pas (mot de la direction d'une fiche non confirmée, admission passée), rien
-// n'est inventé quand rien n'est publié, et la porte vers Contact ne porte que des codes fermés et le numéro public.
+// n'est inventé quand rien n'est publié, la porte vers Contact ne porte que des codes fermés et le numéro public, et une
+// rubrique à circuit ne dit « Sur votre page » qu'après le constat, en gardant l'ancienne valeur tant qu'une correction
+// acceptée attend sa mise en ligne (reprise du 05/12).
 // La lecture elle-même (projection publique, droits d'un visiteur) : `outils/recette/` sur une pile éphémère.
 import { describe, expect, it } from 'vitest';
 import {
   admissionOuverte,
+  blocDeCircuit,
   blocsDeLApercu,
+  initialesDeLEcole,
   lienDemandeDeChangement,
   ORDRE_DES_RUBRIQUES,
 } from '../../src/modele/apercu-page';
@@ -142,5 +146,83 @@ describe('« Demander un changement à NTanova »', () => {
     expect(lienDemandeDeChangement('photos', 'abc')).toBe(
       '/contact/?sujet=ecole&motif=photos&depuis=direct',
     );
+  });
+});
+
+describe('les rubriques à circuit (horaires, équipements)', () => {
+  const publiee = (texte: string | null) => ({
+    publiee: { texte },
+    sansPage: false,
+    saisie: false,
+  });
+  const suivie = (
+    statut: 'envoyee' | 'precision_demandee' | 'acceptee' | 'en_ligne' | 'refusee',
+  ) => ({
+    statut,
+    depart: 'A',
+    propose: 'B',
+    proposeePubliee: false,
+  });
+
+  it('acceptée, pas encore en ligne : l’aperçu garde A (la projection dit déjà B) et dit que B attend', () => {
+    const b = blocDeCircuit({
+      ...publiee('B'),
+      suivie: { ...suivie('acceptee'), proposeePubliee: true },
+    });
+    expect(b.pastille).toBe('Acceptée, en attente de mise en ligne');
+    expect(b.famille).toEqual({ legende: 'Publié avant votre correction', texte: 'A' });
+    expect(b.correction?.texte).toBe('B');
+    expect(b.commande).toBe('voir');
+  });
+
+  it('proposée : la version publiée, et la correction à part ; une question attend l’école', () => {
+    const b = blocDeCircuit({ ...publiee('A'), suivie: suivie('envoyee') });
+    expect(b).toMatchObject({ pastille: 'Correction proposée', famille: { texte: 'A' } });
+    expect(b.correction?.texte).toBe('B');
+    expect(blocDeCircuit({ ...publiee('A'), suivie: suivie('precision_demandee') })).toMatchObject({
+      pastille: 'À vous de répondre',
+      ton: 'attention',
+    });
+  });
+
+  it('« Sur votre page » seulement après le constat, et tant que la version publiée porte la correction', () => {
+    const constatee = { ...suivie('en_ligne'), proposeePubliee: true };
+    expect(blocDeCircuit({ ...publiee('B'), suivie: constatee })).toMatchObject({
+      pastille: 'Sur votre page',
+      famille: { legende: 'Sur votre page', texte: 'B' },
+      commande: 'modifier',
+    });
+    // Changée depuis par NTanova : plus de constat pour cette valeur.
+    expect(
+      blocDeCircuit({ ...publiee('C'), suivie: { ...constatee, proposeePubliee: false } }).pastille,
+    ).toBe('Publié');
+    expect(blocDeCircuit({ ...publiee('A'), suivie: null }).pastille).toBe('Publié');
+  });
+
+  it('vide, sans page, aperçu illisible, saisie commencée : chacun le dit, et la commande reste', () => {
+    expect(blocDeCircuit({ ...publiee(null), suivie: null })).toMatchObject({
+      pastille: 'Absent',
+      famille: null,
+      vide: 'La version publiée n’en dit rien.',
+    });
+    expect(
+      blocDeCircuit({ publiee: null, sansPage: true, saisie: false, suivie: null }).pastille,
+    ).toBe('Pas encore sur votre page');
+    const panne = blocDeCircuit({ publiee: null, sansPage: false, saisie: false, suivie: null });
+    expect(panne).toMatchObject({ pastille: 'Aperçu indisponible', commande: 'modifier' });
+    // L'aperçu en panne n'efface pas une correction acceptée : son ancienne valeur vient de la proposition.
+    expect(
+      blocDeCircuit({ publiee: null, sansPage: false, saisie: false, suivie: suivie('acceptee') })
+        .famille?.texte,
+    ).toBe('A');
+    expect(blocDeCircuit({ ...publiee('A'), saisie: true, suivie: null }).commande).toBe(
+      'reprendre',
+    );
+  });
+
+  it('les initiales : le sigle, sinon les premiers mots du nom, sans « [Exemple] » ni petits mots', () => {
+    expect(initialesDeLEcole('[Exemple] Groupe scolaire Les Acacias', 'gsa')).toBe('GSA');
+    expect(initialesDeLEcole('[Exemple] Groupe scolaire Les Acacias', null)).toBe('GSA');
+    expect(initialesDeLEcole('École de la Paix', '')).toBe('ÉP');
   });
 });

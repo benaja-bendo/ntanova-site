@@ -838,10 +838,27 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       const site = e.sites.find((s) => s.id === siteId);
       if (!site || site.publie === false || !site.actif) return null;
       const propre = e.pagesPubliees?.[siteId];
-      if (propre) return structuredClone(propre);
-      if (!site.numeroPublic) return null;
-      const { catalogueFaux } = await import('./catalogue');
-      return (await catalogueFaux.ecoles()).find((x) => x.numero === site.numeroPublic) ?? null;
+      let publiee: EcolePubliee | null = propre ? structuredClone(propre) : null;
+      if (!publiee && site.numeroPublic) {
+        const { catalogueFaux } = await import('./catalogue');
+        publiee =
+          (await catalogueFaux.ecoles()).find((x) => x.numero === site.numeroPublic) ?? null;
+      }
+      // Comme la vraie projection, qui lit le catalogue : une correction acceptée y est déjà, avant toute mise en ligne.
+      const page = e.pages?.[siteId];
+      if (publiee && page) {
+        publiee.horaires = horairesDansLOrdre(page.horaires);
+        publiee.equipements = (page.equipements ?? []).map((l, i) => ({
+          id: `${siteId}-equipement-${i}`,
+          cle: l.cle,
+          precision: l.cle === 'autre' ? l.nom : l.precision,
+          etat: l.etat,
+          source: l.source,
+          constateLe: l.ditLe,
+          note: null,
+        }));
+      }
+      return publiee;
     },
 
     async pageHoraires(siteId): Promise<PageHoraires> {

@@ -26,9 +26,11 @@ import { montantFrais } from './frais-ecole';
 import { dateLongue } from './pointe-noire';
 import type { EcolePubliee } from './ports';
 import { periodeCourte } from './presentation-fiche';
+import { cheminPhotoPublique } from './photos-publiques';
 import { afficherTelephone } from './telephone';
 import {
   admissionAMontrer,
+  cheminMedia,
   anneeDesFrais,
   estDuSuperieur,
   fourchetteEnMots,
@@ -38,7 +40,7 @@ import {
   nouvellesAMontrer,
   siteWebLisible,
 } from './vitrine';
-import type { RubriqueVitrine } from './vitrine-ecole';
+import { EN_COURS, type RubriqueVitrine, type StatutProposition } from './vitrine-ecole';
 
 /** Les rubriques de l'aperçu, dans l'ordre des planches ; `horaires` et `equipements` ont leur circuit. */
 export type RubriqueApercu =
@@ -392,4 +394,152 @@ function nouvelles(e: EcolePubliee, aujourdhui: string): BlocApercu {
     lignes,
     a.length > 2 ? `Et ${a.length - 2} autre${a.length > 3 ? 's' : ''}.` : null,
   );
+}
+
+// Les deux rubriques à circuit ------------------------------------------------------------------------------------------
+
+/**
+ * Où en est une rubrique à circuit (horaires, équipements), dans les mots de la planche « Ma page » (reprise du 05/12) :
+ * - « Sur votre page » : NTanova a constaté la correction sur la page servie, et la version publiée la porte encore ;
+ * - « Correction proposée » : chez NTanova (ou une question attend l'école) ; les familles lisent encore la version publiée ;
+ * - « Acceptée, en attente de mise en ligne » : la base porte déjà la correction, la page servie peut montrer l'ancienne
+ *   valeur jusqu'à la mise à jour du site ; l'aperçu garde donc ce que l'école voyait en l'envoyant (`depart`) ;
+ * - sinon, ce que dit la projection, nommé comme tel : « Publié », « Absent », « Pas encore sur votre page ».
+ * Les valeurs arrivent déjà dites (`texte`) : ce module ne connaît ni les horaires ni les équipements.
+ */
+export interface EntreeCircuit {
+  /** La version publiée ; `null` : pas lue (lecture en cours ou en panne). `texte` nul : la rubrique y est vide. */
+  publiee: { texte: string | null } | null;
+  /** Rien n'est publié pour ce site (fiche jamais publiée ou retirée). */
+  sansPage: boolean;
+  /** La correction suivie (`propositionSuivie`), ses deux valeurs dites, et si la version publiée porte la proposée. */
+  suivie: {
+    statut: StatutProposition;
+    depart: string | null;
+    propose: string | null;
+    proposeePubliee: boolean;
+  } | null;
+  /** Une saisie commencée dans cet onglet, pas envoyée. */
+  saisie: boolean;
+}
+
+export interface BlocCircuit {
+  pastille: string;
+  ton: 'succes' | 'neutre' | 'attention';
+  icone: 'fait' | 'attente' | null;
+  /** Ce que lisent les familles, avec ce qu'on en sait. */
+  famille: { legende: string; texte: string } | null;
+  /** La correction de l'école, tant qu'elle n'est pas sur la page. */
+  correction: { legende: string; texte: string } | null;
+  /** Une phrase quand il n'y a rien à montrer. */
+  vide: string | null;
+  /** La commande de la rubrique : `voir` ouvre la correction en cours (on ne propose pas deux fois). */
+  commande: 'modifier' | 'reprendre' | 'voir';
+}
+
+const RIEN = 'Rien de renseigné';
+
+export function blocDeCircuit(e: EntreeCircuit): BlocCircuit {
+  const s = e.suivie;
+  const ouverte = !!s && EN_COURS.includes(s.statut);
+  const commande = ouverte ? 'voir' : e.saisie ? 'reprendre' : 'modifier';
+  const publiee =
+    e.sansPage || !e.publiee?.texte ? null : { legende: 'Version publiée', texte: e.publiee.texte };
+  const vide = e.sansPage
+    ? 'Rien n’est encore publié pour ce site.'
+    : e.publiee && e.publiee.texte === null
+      ? 'La version publiée n’en dit rien.'
+      : null;
+  const base = { famille: publiee, correction: null, vide };
+  if (s?.statut === 'acceptee')
+    return {
+      pastille: 'Acceptée, en attente de mise en ligne',
+      ton: 'neutre',
+      icone: 'attente',
+      famille: e.sansPage
+        ? null
+        : { legende: 'Publié avant votre correction', texte: s.depart ?? RIEN },
+      correction: {
+        legende: 'Acceptée par NTanova, attend sa mise en ligne',
+        texte: s.propose ?? RIEN,
+      },
+      vide: e.sansPage ? vide : null,
+      commande,
+    };
+  if (s && ouverte)
+    return {
+      ...base,
+      pastille: s.statut === 'precision_demandee' ? 'À vous de répondre' : 'Correction proposée',
+      ton: s.statut === 'precision_demandee' ? 'attention' : 'neutre',
+      icone: s.statut === 'precision_demandee' ? null : 'attente',
+      correction: {
+        legende:
+          s.statut === 'precision_demandee'
+            ? 'Correction proposée : NTanova a une question'
+            : 'Correction proposée, chez NTanova',
+        texte: s.propose ?? RIEN,
+      },
+      commande,
+    };
+  if (e.saisie)
+    return {
+      ...base,
+      pastille: 'Correction commencée, pas envoyée',
+      ton: 'attention',
+      icone: null,
+      commande,
+    };
+  if (s?.statut === 'en_ligne' && s.proposeePubliee && publiee)
+    return {
+      ...base,
+      pastille: 'Sur votre page',
+      ton: 'succes',
+      icone: 'fait',
+      famille: { legende: 'Sur votre page', texte: publiee.texte },
+      commande,
+    };
+  if (e.sansPage)
+    return { ...base, pastille: libelleEtatBloc.sans_page, ton: 'neutre', icone: null, commande };
+  if (!e.publiee)
+    return { ...base, pastille: 'Aperçu indisponible', ton: 'neutre', icone: null, commande };
+  return {
+    ...base,
+    pastille: e.publiee.texte === null ? libelleEtatBloc.absent : libelleEtatBloc.publie,
+    ton: 'neutre',
+    icone: null,
+    commande,
+  };
+}
+
+/** Le rond sans logo de « Ma page » : le sigle, sinon les initiales des premiers mots du nom (sans « [Exemple] »). */
+export function initialesDeLEcole(nom: string, sigle: string | null | undefined): string {
+  const s = sigle?.trim();
+  if (s) return [...s].slice(0, 4).join('').toLocaleUpperCase('fr-FR');
+  const petits = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'et', 'à', 'au', 'aux']);
+  const lettres = nom
+    .replace(/\[[^\]]*\]/g, ' ')
+    .split(/[\s'’.\-_]+/u)
+    .filter((m) => m && !petits.has(m.toLocaleLowerCase('fr-FR')))
+    .map((m) => [...m].find((c) => /\p{L}|\p{N}/u.test(c)))
+    .filter((c): c is string => !!c);
+  return lettres.slice(0, 3).join('').toLocaleUpperCase('fr-FR') || '?';
+}
+
+/**
+ * Les images de l'en-tête de « Ma page », comme la fiche les pose (`couvertureDeLaFiche`) : la couverture choisie, sinon
+ * la photo d'enseigne ; le logo de l'école. Des chemins de la page servie (même origine), jamais du stockage.
+ */
+export function imagesDeLEnTete(e: Pick<EcolePubliee, 'medias' | 'photo'> | null): {
+  couverture: string | null;
+  logo: string | null;
+} {
+  const choisie = e?.medias?.couverture;
+  return {
+    couverture: choisie
+      ? cheminMedia(choisie, 'couverture')
+      : e?.photo
+        ? cheminPhotoPublique(e.photo)
+        : null,
+    logo: e?.medias?.logo ? cheminMedia(e.medias.logo, 'logo') : null,
+  };
 }

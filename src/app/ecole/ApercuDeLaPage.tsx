@@ -1,23 +1,29 @@
 /**
- * Lot C1 de « Mon école » (planches `Cn-p2-editeur-tel` et `-ordi`) : la page du site, comme un parent la voit, d'après
- * la version PUBLIÉE (`PortVitrineEcole.pagePubliee`). Un bloc par rubrique, son état, et l'action qui existe vraiment à
- * cet endroit : « Voir et corriger » pour les horaires et les équipements (leurs parcours), « Demander un changement à
- * NTanova » (Contact, nouvel onglet) pour les autres. Aucun « Modifier » sans circuit.
+ * Lot C1 de « Mon école » (planches `Cn-p2-editeur-tel` et `-ordi`, reprise du 05/12) : la page du site, comme un parent la
+ * voit. En tête, la couverture, le logo (ou ses initiales), le nom de l'école et le site, puis trois commandes compactes
+ * (voir la page, copier son lien, le suivi) ; ensuite un bloc par rubrique, son état et son geste.
  *
- * La lecture publique est à part de celle des rubriques corrigeables : une panne de l'aperçu ne bloque ni une correction
- * ni son suivi.
+ * Les blocs lisent la version PUBLIÉE (`PortVitrineEcole.pagePubliee`). Horaires et Équipements y ajoutent leur correction
+ * (« Correction proposée », « Acceptée, en attente de mise en ligne », « Sur votre page ») et la commande « Modifier » ;
+ * les autres blocs n'ont pas de circuit : « Demander un changement à NTanova » ouvre Contact (nouvel onglet).
+ *
+ * La lecture publique est à part de celle des rubriques corrigeables : sa panne ne bloque ni une correction ni son suivi.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   blocsDeLApercu,
+  imagesDeLEnTete,
+  initialesDeLEcole,
   lienDemandeDeChangement,
   libelleEtatBloc,
   type BlocApercu,
+  type BlocCircuit,
   type EtatBloc,
 } from '../../modele/apercu-page';
 import { jourDuCongo } from '../../modele/date-declaration';
 import type { PortEspaceEcole } from '../../modele/espace-ecole';
 import { ErreurReseau, type EcolePubliee } from '../../modele/ports';
+import { IconeAttente, IconeCamera, IconeCorriger, IconeFait } from '@/ui/shadcn/icones';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
 
@@ -70,54 +76,178 @@ export function usePagePubliee(port: PortEspaceEcole, siteId: string) {
   return { lecture, lire };
 }
 
-const tonDeLEtat: Record<EtatBloc, string> = {
-  publie: v2.pastilleSucces,
-  absent: v2.pastilleNeutre,
-  masque: v2.pastilleAttention,
-  sans_page: v2.pastilleNeutre,
+// L'en-tête -------------------------------------------------------------------------------------------------------------
+
+/** Une image de la page servie (même origine) ; absente ou pas encore construite, la place reste reconnaissable. */
+function ImageServie({
+  src,
+  className,
+  repli,
+}: {
+  src: string | null;
+  className: string;
+  repli: ReactNode;
+}) {
+  const [manque, setManque] = useState<string | null>(null);
+  if (!src || manque === src) return <>{repli}</>;
+  return <img src={src} alt="" className={className} onError={() => setManque(src)} />;
+}
+
+/**
+ * Le haut de la page, comme celui de la fiche : la couverture (sinon l'enseigne datée), le rond du logo (sinon les
+ * initiales), le nom de l'école et le site. Les images viennent de la page servie : elles montrent ce que voient les
+ * familles, et une image publiée depuis la dernière mise à jour du site garde sa place vide jusque-là.
+ */
+export function EnTeteDeLaPage({
+  lecture,
+  nom,
+  site,
+  commandes,
+}: {
+  lecture: LecturePubliee;
+  nom: string;
+  site: string;
+  commandes: ReactNode;
+}) {
+  const ecole = lecture.etat === 'pret' ? lecture.ecole : null;
+  const { couverture, logo } = imagesDeLEnTete(ecole);
+  const lieu = ecole?.divisionNoms.at(-1) ?? null;
+  const connue = lecture.etat === 'pret';
+  return (
+    <section className="flex flex-col" aria-labelledby="ma-page-nom" data-en-tete-page>
+      {/* Au téléphone, la couverture touche le bandeau et les bords (le titre lu seul laisse 36 px au-dessus). */}
+      <div className="-mx-4 -mt-9 overflow-hidden bg-muted lg:mx-0 lg:mt-0 lg:rounded-xl">
+        <ImageServie
+          src={couverture}
+          className="block h-28 w-full object-cover lg:h-48"
+          repli={
+            <div
+              className={cn(
+                'flex h-28 items-center justify-center gap-2 border-2 border-dashed border-border text-sm text-muted-foreground lg:h-48 lg:rounded-xl',
+              )}
+              data-sans-couverture
+            >
+              {connue && (
+                <>
+                  <IconeCamera className="size-4" aria-hidden />
+                  {ecole ? 'Pas de couverture publiée' : 'Pas encore de page publiée'}
+                </>
+              )}
+            </div>
+          }
+        />
+      </div>
+      <div className="relative z-10 -mt-9 flex items-end gap-3 px-1 lg:px-4">
+        <span
+          className="flex size-[72px] shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-card bg-primary font-serif text-xl font-bold text-primary-foreground"
+          aria-hidden="true"
+          data-rond-ecole
+        >
+          <ImageServie
+            src={logo}
+            className="size-full bg-card object-contain"
+            repli={initialesDeLEcole(nom, ecole?.sigle)}
+          />
+        </span>
+        {connue && !logo && (
+          <span className="pb-1 text-sm text-muted-foreground">
+            {ecole ? 'Pas de logo : vos initiales' : ''}
+          </span>
+        )}
+      </div>
+      <h2 id="ma-page-nom" className="m-0 mt-2 font-serif text-2xl leading-tight font-bold">
+        {nom}
+      </h2>
+      <p className="m-0 text-muted-foreground">
+        {[`Site ${site}`, lieu].filter(Boolean).join(' · ')}
+      </p>
+      <div className="mt-3">{commandes}</div>
+    </section>
+  );
+}
+
+// Les blocs -------------------------------------------------------------------------------------------------------------
+
+const tonDeLaPastille = {
+  succes: v2.pastilleSucces,
+  neutre: v2.pastilleNeutre,
+  attention: v2.pastilleAttention,
+} as const;
+
+const tonDeLEtat: Record<EtatBloc, keyof typeof tonDeLaPastille> = {
+  publie: 'neutre',
+  absent: 'neutre',
+  masque: 'attention',
+  sans_page: 'neutre',
 };
 
-/** Un bloc de la page : son titre, son état, ce qu'il montre, puis l'action à cet endroit. */
+function Pastille({
+  texte,
+  ton,
+  icone = null,
+}: {
+  texte: string;
+  ton: keyof typeof tonDeLaPastille;
+  icone?: 'fait' | 'attente' | null;
+}) {
+  return (
+    <span className={cn(tonDeLaPastille[ton], 'w-fit max-w-full gap-1 whitespace-normal')}>
+      {icone === 'fait' && <IconeFait className="size-3.5" aria-hidden />}
+      {icone === 'attente' && <IconeAttente className="size-3.5" aria-hidden />}
+      {texte}
+    </span>
+  );
+}
+
+/** Un bloc de la page : titre et commande sur une ligne, l'état dessous, ce que lit un parent, puis l'aide éventuelle. */
 export function Bloc({
   id,
   titre,
   pastille,
   commun,
+  vide = false,
+  commande,
+  aide,
   children,
-  action,
 }: {
   id: string;
   titre: string;
-  pastille: { texte: string; classe: string };
+  pastille: ReactNode;
   commun?: string | null;
-  children: ReactNode;
-  action: ReactNode;
+  /** Rien à montrer : le bloc garde sa place, en pointillés (planche). */
+  vide?: boolean;
+  commande?: ReactNode;
+  aide?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <section
-      className={cn(v2.carte, 'h-full')}
+      className={cn(v2.carte, 'h-full min-w-0', vide && 'border-2 border-dashed')}
       aria-labelledby={`ma-page-${id}`}
       data-rubrique={id}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={`ma-page-${id}`} className="m-0 font-serif text-lg font-bold">
-          {titre}
-        </h3>
-        <span className={pastille.classe}>{pastille.texte}</span>
+      <div className="flex flex-col items-start gap-1.5">
+        <div className="flex w-full items-start justify-between gap-3">
+          <h3 id={`ma-page-${id}`} className="m-0 font-serif text-lg leading-snug font-bold">
+            {titre}
+          </h3>
+          {commande}
+        </div>
+        {pastille}
       </div>
       {commun && <p className="m-0 text-sm text-muted-foreground">{commun}</p>}
       {children}
-      <div className="mt-auto">{action}</div>
+      {aide && <div className="mt-auto">{aide}</div>}
     </section>
   );
 }
 
 /** Ce que lit un parent, ligne à ligne : le libellé à gauche, la valeur à droite (empilés si la place manque). */
-function Lignes({ bloc }: { bloc: BlocApercu }) {
-  if (!bloc.lignes.length) return null;
+function Lignes({ lignes }: { lignes: BlocApercu['lignes'] }) {
+  if (!lignes.length) return null;
   return (
     <dl className="m-0 flex flex-col divide-y divide-border">
-      {bloc.lignes.map((l, i) => (
+      {lignes.map((l, i) => (
         <div key={i} className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2">
           <dt className="text-muted-foreground">{l.libelle}</dt>
           <dd className="m-0 font-bold break-words">{l.valeur}</dd>
@@ -127,7 +257,7 @@ function Lignes({ bloc }: { bloc: BlocApercu }) {
   );
 }
 
-/** Un bloc sans circuit : la version publiée et la seule porte honnête, Contact. */
+/** Un bloc sans circuit : la version publiée et l'aide honnête, Contact. */
 export function BlocPublie({
   bloc,
   numeroPublic,
@@ -139,9 +269,10 @@ export function BlocPublie({
     <Bloc
       id={bloc.rubrique}
       titre={bloc.titre}
-      pastille={{ texte: libelleEtatBloc[bloc.etat], classe: tonDeLEtat[bloc.etat] }}
+      pastille={<Pastille texte={libelleEtatBloc[bloc.etat]} ton={tonDeLEtat[bloc.etat]} />}
       commun={bloc.commun}
-      action={
+      vide={bloc.etat === 'absent' || bloc.etat === 'sans_page'}
+      aide={
         <a
           className={cn(v2.lien, 'min-h-12')}
           href={lienDemandeDeChangement(bloc.motif, numeroPublic)}
@@ -153,11 +284,70 @@ export function BlocPublie({
         </a>
       }
     >
-      <Lignes bloc={bloc} />
+      <Lignes lignes={bloc.lignes} />
       {bloc.phrase && <p className="m-0 text-sm">{bloc.phrase}</p>}
       {bloc.etat === 'sans_page' && (
         <p className="m-0 text-sm">Rien n’est encore publié pour ce site.</p>
       )}
+    </Bloc>
+  );
+}
+
+const LIBELLE_COMMANDE = {
+  modifier: 'Modifier',
+  reprendre: 'Reprendre la saisie',
+  voir: 'Voir ma correction',
+} as const;
+
+/** Un bloc à circuit (horaires, équipements) : ce que lisent les familles, la correction, et la vraie commande. */
+export function BlocACircuit({
+  id,
+  titre,
+  bloc,
+  quoi,
+  ouvrir,
+}: {
+  id: string;
+  titre: string;
+  bloc: BlocCircuit;
+  /** Pour le lecteur d'écran : « les horaires », « les équipements et services ». */
+  quoi: string;
+  ouvrir: () => void;
+}) {
+  return (
+    <Bloc
+      id={id}
+      titre={titre}
+      pastille={<Pastille texte={bloc.pastille} ton={bloc.ton} icone={bloc.icone} />}
+      vide={!bloc.famille && !bloc.correction}
+      commande={
+        <button
+          type="button"
+          className={cn(
+            bloc.commande === 'reprendre' ? v2.bouton : v2.boutonSecondaire,
+            'shrink-0 gap-1.5 px-3',
+          )}
+          onClick={ouvrir}
+        >
+          {bloc.commande === 'modifier' && <IconeCorriger className="size-4" aria-hidden />}
+          {LIBELLE_COMMANDE[bloc.commande]}
+          <span className="sr-only"> : {quoi}</span>
+        </button>
+      }
+    >
+      {bloc.famille && (
+        <dl className="m-0 flex flex-wrap justify-between gap-x-4 gap-y-0.5 border-t border-border pt-2">
+          <dt className="text-muted-foreground">{bloc.famille.legende}</dt>
+          <dd className="m-0 font-bold break-words">{bloc.famille.texte}</dd>
+        </dl>
+      )}
+      {bloc.correction && (
+        <div className="flex flex-col gap-0.5 rounded-lg bg-muted px-3 py-2" data-correction>
+          <p className="m-0 text-sm">{bloc.correction.legende}</p>
+          <p className="m-0 font-bold break-words">{bloc.correction.texte}</p>
+        </div>
+      )}
+      {bloc.vide && <p className="m-0 text-sm">{bloc.vide}</p>}
     </Bloc>
   );
 }
@@ -204,13 +394,16 @@ export function BlocsDeLaPage({
             {lecture.reseau
               ? 'Pas de réseau : la version publiée de votre page n’a pas pu être lue.'
               : 'La lecture de la version publiée de votre page a échoué.'}{' '}
-            Vos horaires et vos équipements restent à corriger ci-dessous.
+            Vos horaires, vos équipements et le suivi restent disponibles.
           </p>
           <button type="button" className={v2.lien} onClick={relire}>
             Réessayer
           </button>
         </div>
       )}
+      <h2 id="ma-page-rubriques" tabIndex={-1} className="sr-only">
+        Votre page, rubrique par rubrique
+      </h2>
       <div className="grid items-stretch gap-3 lg:grid-cols-2">
         {avant(['identite', 'presentation', 'frais', 'contacts'])}
         {branches.horaires}

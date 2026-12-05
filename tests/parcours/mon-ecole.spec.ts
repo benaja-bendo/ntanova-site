@@ -549,10 +549,8 @@ test.describe('Ma page : corriger les horaires', () => {
     // Lot E : l'Accueil propose un seul geste, « Gérer ma page ».
     await page.getByRole('button', { name: 'Gérer ma page' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeFocused();
-    // Lot 3 : « Ma page » s'ouvre sur la vue d'ensemble (le catalogue s'y lit), puis la rubrique.
-    await expect(
-      rubrique(page).getByText('Enregistrés au catalogue : Le matin seulement.'),
-    ).toBeVisible();
+    // Lot 3 : « Ma page » s'ouvre sur la vue d'ensemble (la version publiée s'y lit), puis la rubrique.
+    await expect(rubrique(page).getByRole('definition')).toHaveText('Le matin seulement');
     await ouvrirRubrique(page, 'Horaires');
     await expect(rubrique(page).getByText(/^Dits par l’école le /)).toBeVisible();
     // La fiche que lisent les familles, sur l'origine de production, quelle que soit la correction en cours.
@@ -1737,12 +1735,13 @@ test.describe('Mon école : choisir le site et l’Accueil (lot B)', () => {
   });
 });
 
-// Lot C1 de Mon école (05/12) : « Ma page », la page comme un parent la voit (planches `Cn-p2-editeur-*`), d'après la version
-// publiée (projection publique, lue avec les droits d'un visiteur). Le scénario `bicala-deux-ecoles` porte trois sites :
-// Plateau (primaire, fiche non confirmée), Moungali (rien de publié), Loandjili (supérieur, fiche confirmée). Les deux
-// rubriques à circuit gardent leurs parcours, éprouvés plus haut et dans `ma-page-equipements.spec.ts`.
+// Lot C1 de Mon école (05/12, repris le même jour) : « Ma page », la page comme un parent la voit (planches
+// `Cn-p2-editeur-*`), d'après la version publiée (projection publique, lue avec les droits d'un visiteur). Le scénario
+// `bicala-deux-ecoles` porte trois sites : Plateau (primaire, fiche non confirmée), Moungali (rien de publié), Loandjili
+// (supérieur, fiche confirmée). Les deux rubriques à circuit gardent leurs parcours, éprouvés plus haut et dans
+// `ma-page-equipements.spec.ts` (acceptation puis constat par l'administration, pour les équipements).
 test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
-  test('trois sites : l’état honnête de chaque bloc, aucun « Modifier » sans circuit, Contact pour le reste, panne de la lecture publique ; 375 puis 1 280 px', async ({
+  test('trois sites : l’école reconnue au premier écran, « Modifier » seulement là où un circuit existe, A servi pendant que B attend sa mise en ligne, Contact pour le reste, panne de la lecture publique ; 375 puis 1 280 px', async ({
     page,
   }) => {
     await page.goto('/mon-compte/?scenario=bicala-deux-ecoles');
@@ -1753,11 +1752,41 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
       .click();
     await page.setViewportSize({ width: 375, height: 812 });
     await page.getByRole('button', { name: 'Gérer ma page' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1, name: /^Ma page/ })).toBeFocused();
     const main = page.getByRole('main');
     const bloc = (titre: string) => main.getByRole('region', { name: titre, exact: true });
+    const commandes = main.getByRole('region', { name: 'Ma page en ligne' });
+    const horaires = bloc('Horaires');
+    const ecrire = async (code: string) => {
+      await page.evaluate((c) => {
+        const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as unknown;
+        new Function('e', c)(e);
+        localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+      }, code);
+      await revenirSurLEcran(page);
+    };
 
-    // L'ordre des planches ; l'admission n'existe pas hors du supérieur ; aucun « Modifier » ni « Ajouter ».
+    // 1. Le premier écran : la couverture (l'enseigne servie), le rond aux initiales, le nom et le site, les trois commandes
+    // compactes, puis le début d'une rubrique, au-dessus de la barre du bas.
+    await expect(main.locator('[data-en-tete-page] img').first()).toHaveAttribute(
+      'src',
+      /^\/photos\/.+\.webp$/,
+    );
+    await expect(main.locator('[data-rond-ecole]')).toHaveText('BS');
+    await expect(
+      main.getByRole('heading', { level: 2, name: '[Exemple] Bicala School' }),
+    ).toBeVisible();
+    await expect(main.getByText('Site Plateau · Plateau', { exact: true })).toBeVisible();
+    const barre = (await page.getByRole('navigation', { name: 'Mon école' }).boundingBox())!;
+    for (const geste of [
+      commandes.getByRole('link', { name: /^Voir ma page/ }),
+      commandes.getByRole('button', { name: 'Copier le lien de ma page' }),
+      commandes.getByRole('button', { name: 'Suivi', exact: true }),
+      main.getByRole('heading', { level: 3, name: 'Nom et identité' }),
+    ])
+      expect((await geste.boundingBox())!.y + 44).toBeLessThan(barre.y);
+
+    // 2. L'ordre des planches ; l'admission n'existe pas hors du supérieur ; « Modifier » seulement là où un circuit existe.
     await expect(main.getByRole('heading', { level: 3 })).toHaveText([
       'Nom et identité',
       'Mot de la direction',
@@ -1770,7 +1799,11 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
       'Logo et photos',
       'Nouvelles',
     ]);
-    await expect(main.getByRole('button', { name: /Modifier|Ajouter/ })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: /^Modifier/ })).toHaveText([
+      'Modifier : les horaires',
+      'Modifier : les équipements et services',
+    ]);
+    await expect(main.getByRole('button', { name: /Ajouter/ })).toHaveCount(0);
     // Le mot de la direction d'une fiche non confirmée n'est pas « publié » : les familles ne le voient pas.
     await expect(bloc('Mot de la direction')).toContainText('Pas affiché');
     await expect(bloc('Mot de la direction')).toContainText('Commun à tous les sites de l’école.');
@@ -1783,48 +1816,97 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
       '/contact/fiche/731406/?sujet=ecole&motif=frais&depuis=direct',
     );
     await expect(demande).toHaveAttribute('target', '_blank');
-    // Les deux rubriques à circuit gardent leur geste.
-    await expect(
-      bloc('Horaires').getByRole('button', { name: 'Voir et corriger : les horaires' }),
-    ).toBeVisible();
-    // Les trois gestes du premier écran : voir la page, corriger d'ici (le suivi paraît dès qu'une correction existe).
-    for (const geste of [
-      main.getByRole('link', { name: /Voir ma page/ }),
-      main.getByRole('button', { name: 'Horaires : aller au bloc' }),
-    ])
-      expect((await geste.boundingBox())!.y + 48).toBeLessThan(812);
+    await expect(horaires.getByRole('term')).toHaveText('Version publiée');
+    await expect(horaires.getByRole('definition')).toHaveText('Le matin seulement');
     await sansDebordement(page);
 
-    // Une correction d'horaires partie : la dernière correction se suit d'ici, avec qui doit agir.
+    // 3. Une correction d'horaires partie (B) : les familles lisent encore A ; B est « proposée », à part.
     await ouvrirRubrique(page, 'Horaires');
     await page.getByRole('checkbox', { name: 'Le soir' }).check();
     await page.getByRole('button', { name: 'Envoyer à NTanova' }).click();
     await page.getByRole('button', { name: 'Toutes les rubriques' }).click();
-    const derniere = main.getByRole('region', { name: /^Dernière correction/ });
-    await expect(derniere).toContainText('Chez NTanova · rien à faire');
-    await expect(bloc('Horaires')).toContainText('Chez NTanova · rien à faire');
-    expect(
-      (await derniere.getByRole('button', { name: 'Suivre ma correction' }).boundingBox())!.y,
-    ).toBeLessThan(812);
+    await expect(horaires.getByText('Correction proposée', { exact: true })).toBeVisible();
+    await expect(horaires.getByRole('definition')).toHaveText('Le matin seulement');
+    await expect(horaires.locator('[data-correction]')).toHaveText(
+      'Correction proposée, chez NTanovaLe matin · Le soir',
+    );
+    await expect(
+      commandes.getByRole('button', { name: 'Suivi : suivre ma correction' }),
+    ).toBeVisible();
 
-    // Moungali : rien de publié ; chaque bloc le dit, sans contenu inventé ; « Mettre à jour cette fiche » n'a pas de sens.
+    // NTanova accepte B : la base, donc la projection publique, porte déjà B ; la page servie peut montrer A jusqu'à la mise
+    // à jour du site. Ma page garde A dans l'aperçu et dit que B attend sa mise en ligne.
+    await ecrire(`
+      const p = e.propositions.find((x) => x.statut === 'envoyee');
+      p.statut = 'acceptee'; p.accepteeLe = new Date().toISOString(); p.version += 1;
+      e.pages[p.siteId].horaires = p.propose;
+    `);
+    await expect(
+      horaires.getByText('Acceptée, en attente de mise en ligne', { exact: true }),
+    ).toBeVisible();
+    await expect(horaires.getByRole('term')).toHaveText('Publié avant votre correction');
+    await expect(horaires.getByRole('definition')).toHaveText('Le matin seulement');
+    await expect(horaires.locator('[data-correction]')).toHaveText(
+      'Acceptée par NTanova, attend sa mise en ligneLe matin · Le soir',
+    );
+    await expect(
+      horaires.getByRole('button', { name: 'Voir ma correction : les horaires' }),
+    ).toBeVisible();
+    await sansDebordement(page);
+
+    // Constatée sur la page servie : « Sur votre page », B, plus de correction à part.
+    await ecrire(`
+      const p = e.propositions.find((x) => x.statut === 'acceptee');
+      p.statut = 'en_ligne'; p.enLigneLe = new Date().toISOString();
+    `);
+    await expect(horaires.getByText('Sur votre page', { exact: true }).first()).toBeVisible();
+    await expect(horaires.getByRole('term')).toHaveText('Sur votre page');
+    await expect(horaires.getByRole('definition')).toHaveText('Le matin · Le soir');
+    await expect(horaires.locator('[data-correction]')).toHaveCount(0);
+    await expect(horaires.getByRole('button', { name: 'Modifier : les horaires' })).toBeVisible();
+
+    // 4. Moungali : rien de publié ; l'en-tête et chaque bloc restent reconnaissables, sans contenu inventé ; « Modifier »
+    // reste ; « Mettre à jour cette fiche » n'a pas de sens.
     await choisirLeSite(page, /Moungali/);
     await allerA(page, 'Ma page');
+    await expect(main.locator('[data-sans-couverture]')).toHaveText('Pas encore de page publiée');
+    await expect(main.locator('[data-rond-ecole]')).toHaveText('BS');
+    await expect(commandes.getByRole('link', { name: /^Voir ma page/ })).toHaveCount(0);
+    await expect(commandes).toContainText(
+      'La page de ce site n’est pas encore visible des familles.',
+    );
     await expect(bloc('Frais')).toContainText('Pas encore sur votre page');
+    await expect(horaires).toContainText('Pas encore sur votre page');
+    await expect(horaires.getByRole('button', { name: 'Modifier : les horaires' })).toBeVisible();
     await expect(
       bloc('Nom et identité').getByRole('link', { name: /^Demander un changement/ }),
     ).toHaveAttribute('href', '/contact/?sujet=ecole&depuis=direct');
+    await sansDebordement(page);
 
-    // Loandjili (supérieur, fiche confirmée) : l'admission, le mot publié, les frais rattachés aux formations ; à 1 280 px.
+    // Loandjili (supérieur, fiche confirmée) : le logo et la couverture servis, l'admission, le mot publié, les frais
+    // rattachés aux formations ; à 1 280 px, deux colonnes.
     await choisirLeSite(page, /Loandjili/);
     await allerA(page, 'Ma page');
     await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(main.locator('[data-rond-ecole] img')).toHaveAttribute(
+      'src',
+      /^\/medias\/.+-logo\.webp$/,
+    );
+    await expect(main.locator('[data-en-tete-page] img').first()).toHaveAttribute(
+      'src',
+      /^\/medias\/.+-couverture\.webp$/,
+    );
     await expect(bloc('Admission')).toContainText('Publié');
     await expect(bloc('Mot de la direction')).toContainText('Publié');
     await expect(bloc('Frais')).toContainText('Frais publiés sur 2 formations');
+    const [gauche, droite] = await Promise.all([
+      bloc('Nom et identité').boundingBox(),
+      bloc('Mot de la direction').boundingBox(),
+    ]);
+    expect(droite!.x).toBeGreaterThan(gauche!.x + gauche!.width);
     await sansDebordement(page);
 
-    // La lecture publique en panne : elle le dit, et les rubriques à circuit restent à corriger.
+    // La lecture publique en panne : elle le dit ; les rubriques à circuit, leur commande et le suivi restent.
     await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-panne', 'publiee'));
     await choisirLeSite(page, /Plateau/);
     await allerA(page, 'Ma page');
@@ -1832,7 +1914,8 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
       main.getByText(/La lecture de la version publiée de votre page a échoué/),
     ).toBeVisible();
     await expect(bloc('Frais')).toHaveCount(0);
-    await expect(bloc('Horaires')).toBeVisible();
+    await expect(horaires.getByRole('button', { name: 'Modifier : les horaires' })).toBeVisible();
+    await expect(commandes.getByRole('button', { name: 'Suivi', exact: true })).toBeVisible();
     await page.evaluate(() => localStorage.removeItem('ntanova-faux-ecole-panne'));
     await main.getByRole('button', { name: 'Réessayer' }).click();
     await expect(bloc('Frais')).toContainText('Publié');

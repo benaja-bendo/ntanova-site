@@ -17,7 +17,8 @@
  * Lot C1 (« Ma page », 05/12) : le même scénario porte les pages publiées que lit l'aperçu. Plateau (primaire, fiche non
  * confirmée) : frais avec leur OUI, numéro, date d'inscription, mot de la direction remis mais pas affiché, enseigne, une
  * nouvelle. Moungali : rien de publié (la fiche n'est pas visible des familles). Loandjili (supérieur, fiche confirmée) :
- * mot de la direction, logo, couverture, deux formations et leurs frais, une admission.
+ * mot de la direction, logo, couverture, deux formations et leurs frais, une admission. Les images reprennent celles que
+ * la construction du faux catalogue produit (`/photos/`, `/medias/`), pour que l'en-tête de « Ma page » les montre.
  */
 import type { EcolePubliee } from '../../modele/ports';
 import { etatInitial, idDuCompte, type EtatEcoleFaux, type InvitationFausse } from './espace-ecole';
@@ -219,7 +220,7 @@ function plateauPublie(): EcolePubliee {
       texte: '[Exemple] Une école de quartier, attentive à chaque enfant.',
       ditLe: jourSeul(-15),
     },
-    photo: { id: '00000000-0000-4000-8000-0000000000e1', prisLe: jourSeul(-60) },
+    photo: { id: '93000000-0000-4000-8000-000000000001', prisLe: jourSeul(-60) },
     medias: { logo: null, couverture: null, galerie: [] },
     frais: [
       {
@@ -329,13 +330,13 @@ function loandjiliPubliee(): EcolePubliee {
     },
     medias: {
       logo: {
-        id: '00000000-0000-4000-8000-0000000000e2',
-        sujet: 'autre',
+        id: '95000000-0000-4000-8000-000000000001',
+        sujet: 'logo',
         legende: null,
         prisLe: null,
       },
       couverture: {
-        id: '00000000-0000-4000-8000-0000000000e3',
+        id: '95000000-0000-4000-8000-000000000002',
         sujet: 'batiment',
         legende: null,
         prisLe: null,

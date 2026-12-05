@@ -68,9 +68,7 @@ const ficheDuSite = (page: Page) => page.getByRole('region', { name: 'Ma page en
 const carteRubrique = (page: Page) =>
   page.getByRole('region', { name: 'Équipements et services', exact: true });
 const ouvrirEquipements = async (page: Page) => {
-  await page
-    .getByRole('button', { name: 'Voir et corriger : les équipements et services' })
-    .click();
+  await page.getByRole('button', { name: 'Modifier : les équipements et services' }).click();
   await expect(
     page.getByRole('heading', { level: 2, name: 'Équipements et services' }),
   ).toBeFocused();
@@ -99,7 +97,11 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     await accepter(page);
     await page.getByRole('button', { name: 'Gérer ma page' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Ma page' })).toBeFocused();
-    await expect(page.getByText('[Exemple] École les Palmiers · Site Centre')).toBeVisible();
+    // Reprise du 05/12 : la page commence comme la fiche, par le nom de l'école et le site.
+    await expect(
+      page.getByRole('heading', { level: 2, name: '[Exemple] École les Palmiers' }),
+    ).toBeVisible();
+    await expect(page.locator('[data-en-tete-page]').getByText(/^Site Centre/)).toBeVisible();
 
     // La fiche que lisent les familles, sur l'origine de production ; son lien se copie.
     await expect(ficheDuSite(page).getByRole('link', { name: /Voir ma page/ })).toHaveAttribute(
@@ -117,11 +119,13 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     const titres = await page.getByRole('heading', { level: 3 }).allTextContents();
     expect(titres.indexOf('Horaires')).toBeGreaterThan(titres.indexOf('Frais'));
     expect(titres.indexOf('Équipements et services')).toBeGreaterThan(titres.indexOf('Horaires'));
-    await expect(page.getByRole('button', { name: /Modifier|Ajouter/ })).toHaveCount(0);
+    // « Modifier » seulement là où un circuit existe ; aucun « Ajouter ».
+    await expect(page.getByRole('button', { name: /^Modifier/ })).toHaveCount(2);
+    await expect(page.getByRole('button', { name: /Ajouter/ })).toHaveCount(0);
     await expect(
       carteRubrique(page).getByText('Il y en a : Clôture, Électricité. Il n’y en a pas : Cantine.'),
     ).toBeVisible();
-    await expect(carteRubrique(page).getByText('Aucune correction en cours')).toBeVisible();
+    await expect(carteRubrique(page).getByText('Publié', { exact: true })).toBeVisible();
     await expect(
       page.getByRole('region', { name: 'Frais' }).getByRole('link', {
         name: /^Demander un changement à NTanova/,
@@ -141,7 +145,7 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     await allerA(page, 'Ma page');
     await ficheDuSite(page).getByRole('button', { name: 'Copier le lien de ma page' }).click();
     await expect(ficheDuSite(page).getByRole('status')).toHaveText(
-      'Copie impossible ici : touchez le lien pour le sélectionner, puis copiez-le.',
+      'Copie impossible ici. Le lien : https://ntanova.com/ecoles/482913/',
     );
     await modifierEtat(page, `for (const s of e.sites) s.publie = false;`);
     await revenirSurLEcran(page);
@@ -229,7 +233,10 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     await expect(
       page.getByRole('heading', { level: 2, name: 'Votre page, rubrique par rubrique' }),
     ).toBeFocused();
-    await expect(carteRubrique(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
+    await expect(
+      carteRubrique(page).getByText('Correction proposée', { exact: true }),
+    ).toBeVisible();
+    await expect(carteRubrique(page).getByText('Correction proposée, chez NTanova')).toBeVisible();
     await page.goBack();
     await expect(
       page.getByRole('heading', { level: 2, name: 'Équipements et services' }),
@@ -309,11 +316,10 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     ).toBeVisible();
     await allerA(page, 'Ma page');
     await expect(carteRubrique(page).getByText('À vous de répondre')).toBeVisible();
-    // Lot C1 : les blocs gardent l'ordre de la page ; la dernière correction, en haut, dit que l'école doit répondre.
+    // Lot C1 : les blocs gardent l'ordre de la page ; la commande du suivi, en haut, devient « Répondre à NTanova ».
     await expect(
-      page.getByRole('region', { name: 'Dernière correction : équipements et services' }),
-    ).toContainText('À vous de répondre');
-    await expect(page.getByRole('button', { name: 'Répondre à NTanova' })).toBeVisible();
+      ficheDuSite(page).getByRole('button', { name: 'Répondre à NTanova' }),
+    ).toBeVisible();
     await allerA(page, 'Suivi');
     await page.getByLabel('Votre réponse à NTanova').fill('Oui, du lundi au vendredi.');
     await page.getByRole('button', { name: 'Répondre à NTanova' }).click();
@@ -334,13 +340,19 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     ).toBeVisible();
     await expect(suivi(page).getByText(/Acceptée le /)).toBeVisible();
     await expect(suivi(page).getByRole('link', { name: /^Voir ma page/ })).toHaveCount(0);
+    // Reprise du 05/12 : acceptée, pas encore servie. La version publiée porte déjà la correction ; l'aperçu garde ce que
+    // l'école voyait en l'envoyant, et dit que la correction attend sa mise en ligne.
     await allerA(page, 'Ma page');
     await expect(
-      carteRubrique(page).getByText('Il y en a : Cantine, Clôture, Électricité.'),
+      carteRubrique(page).getByText('Acceptée, en attente de mise en ligne', { exact: true }),
     ).toBeVisible();
-    await expect(
-      carteRubrique(page).getByText(/^Équipements acceptés\. NTanova doit encore confirmer/),
-    ).toBeVisible();
+    await expect(carteRubrique(page).getByRole('term')).toHaveText('Publié avant votre correction');
+    await expect(carteRubrique(page).getByRole('definition')).toHaveText(
+      'Il y en a : Clôture, Électricité. Il n’y en a pas : Cantine.',
+    );
+    await expect(carteRubrique(page).locator('[data-correction]')).toHaveText(
+      'Acceptée par NTanova, attend sa mise en ligneIl y en a : Cantine, Clôture, Électricité.',
+    );
     await allerA(page, 'Suivi');
 
     // La page servie porte la révision des horaires, pas celle des équipements : rien ne passe « en ligne ».
@@ -384,9 +396,11 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
       'https://ntanova.com/ecoles/482913/',
     );
     await allerA(page, 'Ma page');
-    await expect(
-      carteRubrique(page).getByText(/^Les familles voient ces équipements sur votre page/),
-    ).toBeVisible();
+    await expect(carteRubrique(page).getByRole('term')).toHaveText('Sur votre page');
+    await expect(carteRubrique(page).getByRole('definition')).toHaveText(
+      'Il y en a : Cantine, Clôture, Électricité.',
+    );
+    await expect(carteRubrique(page).locator('[data-correction]')).toHaveCount(0);
     expect(await violations(admin)).toEqual([]);
   });
 
@@ -486,7 +500,7 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     );
     await revenirSurLEcran(page);
     await page
-      .getByRole('button', { name: 'Reprendre ma correction : les équipements et services' })
+      .getByRole('button', { name: 'Reprendre la saisie : les équipements et services' })
       .click();
     await expect(
       equipement(page, 'Cantine').getByRole('radio', { name: 'Il y en a', exact: true }),

@@ -883,11 +883,13 @@ function SiteOuvert({
   } else if (rubrique === 'page') {
     contenu = (
       <>
-        <TitreDestination titre="Ma page" focus={focusTitre}>
-          <p className="text-muted-foreground">
-            {nomEcole} · {libelleSite(site)}
-          </p>
-        </TitreDestination>
+        {/* Reprise du 05/12 : la page commence par sa couverture et le nom de l'école ; le titre reste lu. */}
+        <TitreDestination
+          titre="Ma page"
+          focus={focusTitre}
+          precision={`${nomEcole} · ${libelleSite(site)}`}
+          masque
+        />
         <MaPage
           port={port}
           siteId={site.siteId}
@@ -896,6 +898,7 @@ function SiteOuvert({
           relireAcces={relireAcces}
           originePublique={originePublique}
           allerSuivi={() => aller('suivi')}
+          nomEcole={nomEcole}
           plusieursSites={
             sites.filter((s) => s.etablissementId === site.etablissementId).length > 1
           }
