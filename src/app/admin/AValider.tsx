@@ -26,10 +26,13 @@ import { peutParaitreSurLeSite } from '../../modele/photos-publiques';
 import { ON_Y_VOIT } from '../../modele/fiche';
 import { messageManquant } from '../../modele/decision';
 import {
+  adresseDeFile,
   compterIndices,
   filtrerFile,
+  lireAdresseDeFile,
   relaisDeLaFile,
   type IndiceDeFiche,
+  type OngletDeFile,
 } from '../../modele/file-validation';
 import { cheminLisible } from '../../modele/geo-divisions';
 import type { Valeur } from '../../modele/listes';
@@ -70,8 +73,6 @@ import { Personnes } from './Personnes';
 import { Formations } from './Formations';
 import { cycleAvecFormations } from '../../modele/formations';
 import { Pont } from './Pont';
-
-type Filtre = 'tout' | 'releve' | 'correction' | 'contre_visite' | 'renvoyees' | 'decidees';
 
 const libelleType: Record<ReleveAValider['type'], string> = {
   releve: 'Nouvelle fiche',
@@ -122,11 +123,11 @@ export function AValider({
   admin: PortAdministration;
   surCompte: (n: number) => void;
 }) {
-  const [, choisi] = useAdresse();
+  // L'onglet vit dans l'adresse (ticket 292) : un lien, un rechargement ou le retour du navigateur le retrouvent.
+  const { onglet, fiche: choisi } = lireAdresseDeFile(useAdresse());
   const [releves, setReleves] = useState<ReleveAValider[] | null>(null);
   const [decides, setDecides] = useState<ReleveDecide[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [filtre, setFiltre] = useState<Filtre>('tout');
   const [relaisChoisi, setRelaisChoisi] = useState<string | null>(null);
   const [indice, setIndice] = useState<IndiceDeFiche | null>(null);
   const [annonce, setAnnonce] = useState<string | null>(null);
@@ -147,21 +148,17 @@ export function AValider({
   }, [charger]);
 
   // La plus ancienne d'abord : la promesse faite aux relais est une validation sous 24 à 48 heures (ticket #76).
-  const typeFiltre =
-    filtre === 'releve' || filtre === 'correction' || filtre === 'contre_visite' ? filtre : 'tout';
   // Les relais et les indices se comptent sur la file entière : choisir un relais ne vide pas la liste des relais.
   const relaisProposes = relaisDeLaFile(releves ?? []);
   // Un relais dont toutes les fiches viennent d'être décidées n'est plus un choix : on retombe sur « Tous les relais ».
   const relaisActif = relaisProposes.some((r) => r.relais === relaisChoisi) ? relaisChoisi : null;
-  const visibles = trierParAnciennete(
-    filtrerFile(releves ?? [], { type: typeFiltre, relais: relaisActif, indice }),
-  );
+  const visibles = trierParAnciennete(filtrerFile(releves ?? [], { relais: relaisActif, indice }));
   const indices = compterIndices(releves ?? []);
   const maintenant = new Date();
   // « Renvoyées » : les fiches qui attendent leur relais, sorties de la file (ticket #92). Comme « Décidées », en lecture seule.
-  const surLesDecidees = filtre === 'decidees' || filtre === 'renvoyees';
+  const surLesDecidees = onglet !== 'a_traiter';
   const decidesVisibles =
-    filtre === 'renvoyees'
+    onglet === 'renvoyees'
       ? (decides ?? []).filter((r) => r.statut === 'a_corriger')
       : (decides ?? []);
   const selection = surLesDecidees
@@ -170,17 +167,16 @@ export function AValider({
 
   const apresDecision = (texte: string) => {
     setAnnonce(texte);
-    // Seulement si l'on est encore sur « À valider » : un autre onglet ouvert entre-temps reste ouvert.
+    // Seulement si l'on est encore sur « À valider » : un autre onglet ouvert entre-temps reste ouvert. On ne décide que
+    // dans « À traiter » (« Renvoyées » et « Décidées » se lisent sans rien changer) : la suivante est dans sa file.
     if (location.hash.startsWith('#valider')) {
       const suivant = visibles.find((r) => r.id !== choisi);
-      aller(suivant ? `valider/${suivant.id}` : 'valider', true);
+      aller(adresseDeFile('a_traiter', suivant?.id ?? null), true);
     }
     charger();
   };
 
   const renvoyeesN = (decides ?? []).filter((r) => r.statut === 'a_corriger').length;
-  const onglet: 'a_traiter' | 'renvoyees' | 'decidees' =
-    filtre === 'renvoyees' ? 'renvoyees' : filtre === 'decidees' ? 'decidees' : 'a_traiter';
   const listeEnCours = surLesDecidees ? decidesVisibles : visibles;
   const rang = selection ? listeEnCours.findIndex((r) => r.id === selection.id) + 1 : 0;
   // Lot G : sur ordinateur, J/K passent d'une fiche à l'autre, Échap revient à la liste.
@@ -204,11 +200,11 @@ export function AValider({
       const apres = ficheApresLeGeste(geste, ids, idSelection);
       if (apres === undefined) return;
       e.preventDefault();
-      aller(apres === null ? 'valider' : `valider/${apres}`);
+      aller(adresseDeFile(onglet, apres));
     };
     addEventListener('keydown', ecouter);
     return () => removeEventListener('keydown', ecouter);
-  }, [idsEnCours, idSelection]);
+  }, [idsEnCours, idSelection, onglet]);
   const filtresDeLaFile = !surLesDecidees && releves !== null && (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Affiner la file">
       {relaisProposes.length > 1 && (
@@ -268,12 +264,12 @@ export function AValider({
   ) => (
     <li key={r.id}>
       <a
-        href={`#valider/${r.id}`}
+        href={`#${adresseDeFile(onglet, r.id)}`}
         aria-current={r.id === choisi ? 'true' : undefined}
         onClick={(e) => {
           e.preventDefault();
           setAnnonce(null);
-          aller(`valider/${r.id}`);
+          aller(adresseDeFile(onglet, r.id));
         }}
         className="flex items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring aria-[current=true]:border-2 aria-[current=true]:border-primary aria-[current=true]:px-[13px] aria-[current=true]:py-[11px] [@media(hover:hover)]:hover:border-primary"
       >
@@ -295,7 +291,7 @@ export function AValider({
     <>
       <TitreEcran
         titre="À valider"
-        retour={selection ? { libelle: 'À valider', chemin: 'valider' } : null}
+        retour={selection ? { libelle: 'À valider', chemin: adresseDeFile(onglet) } : null}
         titreHaut={selection?.nomEnseigne ?? null}
         droiteHaut={selection && rang > 0 ? `${rang} sur ${listeEnCours.length}` : null}
         regles={
@@ -334,16 +330,17 @@ export function AValider({
         >
           {(
             [
-              ['tout', 'À traiter', releves?.length ?? null, onglet === 'a_traiter'],
-              ['renvoyees', 'Renvoyées', renvoyeesN, onglet === 'renvoyees'],
-              ['decidees', 'Décidées', null, onglet === 'decidees'],
-            ] as const
-          ).map(([valeur, libelle, n, actif]) => (
+              ['a_traiter', 'À traiter', releves?.length ?? null],
+              ['renvoyees', 'Renvoyées', renvoyeesN],
+              ['decidees', 'Décidées', null],
+            ] as const satisfies readonly (readonly [OngletDeFile, string, number | null])[]
+          ).map(([valeur, libelle, n]) => (
             <button
               key={valeur}
               type="button"
-              aria-pressed={actif}
-              onClick={() => setFiltre(valeur)}
+              aria-pressed={onglet === valeur}
+              // Chaque onglet est une adresse : le retour du navigateur revient à l'onglet d'avant.
+              onClick={() => onglet !== valeur && aller(adresseDeFile(valeur))}
               className="-mb-px flex min-h-11 cursor-pointer items-center border-0 border-b-[3px] border-transparent bg-transparent px-0 font-sans text-[15px] font-bold whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring aria-pressed:border-primary aria-pressed:text-primary-strong"
             >
               {libelle}
@@ -389,7 +386,7 @@ export function AValider({
             <>
               {decides !== null && decidesVisibles.length === 0 && (
                 <li className="text-muted-foreground">
-                  {filtre === 'renvoyees'
+                  {onglet === 'renvoyees'
                     ? 'Aucune fiche n’attend son relais.'
                     : 'Aucune décision pour le moment.'}
                 </li>
@@ -398,7 +395,7 @@ export function AValider({
                 ligne(
                   r,
                   r.decideLe
-                    ? filtre === 'renvoyees'
+                    ? onglet === 'renvoyees'
                       ? `renvoyée ${ageDe(r.decideLe, maintenant).texte}`
                       : jour(r.decideLe)
                     : '',

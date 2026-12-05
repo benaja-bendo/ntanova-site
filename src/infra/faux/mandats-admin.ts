@@ -10,6 +10,7 @@ import {
   type PortMandatsAdmin,
 } from '../../modele/espace-ecole';
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
+import { eprouverLeGeste } from './epreuves';
 import {
   ecrireEtatEcole,
   lireEtatEcole,
@@ -260,6 +261,7 @@ export function creerMandatsAdminFaux(
 
     async ecolesAReprendre(etablissementId) {
       await reseau();
+      await eprouverLeGeste('ecolesAReprendre');
       const e = lireEtatEcole();
       return (e.reprises ?? [])
         .filter((r) => !r.close && (!etablissementId || r.etablissementId === etablissementId))

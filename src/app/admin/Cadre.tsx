@@ -219,7 +219,10 @@ function Badge({ o, surFonce }: { o: Onglet; surFonce?: boolean }) {
   );
 }
 
-/** Un lien de la barre de côté (ordinateur) : texte crème, l'écran ouvert sur un fond vert plus clair. */
+/**
+ * Un lien de la barre de côté (ordinateur) : l'icône, le mot, le compteur. L'écran ouvert se repère d'un coup d'œil
+ * (ticket 292) : fond vert plus clair, trait jaune à gauche, mot en gras ; les autres restent en crème, sans gras.
+ */
 function LienCote({ o, courant }: { o: Onglet; courant: boolean }) {
   return (
     <a
@@ -230,10 +233,13 @@ function LienCote({ o, courant }: { o: Onglet; courant: boolean }) {
         aller(o.chemin);
       }}
       className={cn(
-        'flex min-h-11 items-center gap-2 rounded-lg px-3 text-[15px] text-creme no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)]',
-        courant ? 'bg-primary font-bold' : '[@media(hover:hover)]:hover:bg-primary/60',
+        'flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[15px] text-creme no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)]',
+        courant
+          ? 'bg-primary font-bold shadow-[inset_3px_0_0_var(--jaune)]'
+          : 'text-creme/90 [@media(hover:hover)]:hover:bg-primary/60',
       )}
     >
+      <IconeAdmin nom={o.chemin} taille={18} className={courant ? '' : 'opacity-80'} />
       <span className="flex-1">{o.libelle}</span>
       <Badge o={o} surFonce />
     </a>
@@ -350,7 +356,7 @@ export function Cadre({
 
   return (
     <ContexteEcran.Provider value={{ poser: setEtat, ouvrirRegles: () => setRegles(true) }}>
-      <div className="min-h-dvh bg-background font-sans text-foreground lg:grid lg:grid-cols-[211px_minmax(0,1fr)]">
+      <div className="min-h-dvh bg-background font-sans text-foreground lg:grid lg:grid-cols-[236px_minmax(0,1fr)]">
         <aside className="admin-cote sticky top-0 hidden h-dvh flex-col gap-1 overflow-y-auto bg-primary-strong px-3.5 pt-5 pb-4 text-creme lg:flex">
           <a
             href="/"
@@ -360,9 +366,14 @@ export function Cadre({
             <Logo />
             NTanova
           </a>
-          <div className="flex flex-col gap-4" role="group" aria-label="Administration">
+          {/* Des groupes séparés d'un filet, leur titre en petites capitales : l'œil trouve le groupe, puis l'écran. */}
+          <div className="flex flex-col" role="group" aria-label="Administration">
             {groupes.map((g) => (
-              <nav key={g.titre} aria-label={g.titre} className="flex flex-col gap-0.5">
+              <nav
+                key={g.titre}
+                aria-label={g.titre}
+                className="flex flex-col gap-0.5 border-t border-creme/15 pt-3 pb-3 first:border-t-0 first:pt-0"
+              >
                 <span className="mb-1 px-3 text-xs font-bold tracking-[0.08em] text-[var(--vert-pale)] uppercase">
                   {g.titre}
                 </span>
@@ -495,8 +506,12 @@ export function Cadre({
             <SheetTitle className="border-b border-border pb-3 text-2xl">Plus</SheetTitle>
             <nav aria-label="Plus" className="flex max-h-[70dvh] flex-col overflow-y-auto">
               {groupes.map((g) => (
-                <section key={g.titre} aria-label={g.titre} className="flex flex-col">
-                  <h3 className="m-0 px-0 pt-3 pb-1 font-sans text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
+                <section
+                  key={g.titre}
+                  aria-label={g.titre}
+                  className="flex flex-col gap-0.5 border-t border-border py-2 first:border-t-0"
+                >
+                  <h3 className="m-0 px-3 pt-2 pb-1 font-sans text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
                     {g.titre}
                   </h3>
                   {g.onglets.map((o) => (
@@ -509,13 +524,20 @@ export function Cadre({
                         setPlus(false);
                         aller(o.chemin);
                       }}
-                      className="flex min-h-12 items-center gap-4 border-b border-border text-lg font-bold text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+                      // L'écran ouvert se repère comme sur l'ordinateur (ticket 292) : fond vert pâle et trait à gauche.
+                      className={cn(
+                        'flex min-h-12 items-center gap-4 rounded-lg px-3 text-lg font-bold text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset',
+                        ecran === o.chemin &&
+                          'bg-succes text-primary-strong shadow-[inset_4px_0_0_var(--marque)]',
+                      )}
                     >
                       <IconeAdmin nom={o.chemin} />
                       <span className="flex-1">{o.libelle}</span>
                       {o.compte ? (
-                        <span className="rounded-full bg-attention px-2.5 py-0.5 text-sm font-bold text-attention-foreground">
-                          {o.compte} {o.legende?.[o.compte > 1 ? 1 : 0]}
+                        // Le nombre seul, comme dans le volet : une légende longue repliait le nom de l'écran (ticket 292).
+                        <span className="inline-flex min-w-8 items-center justify-center rounded-full bg-jaune px-2 py-0.5 text-[15px] font-bold text-foreground">
+                          {o.compte}
+                          <span className="sr-only"> {o.legende?.[o.compte > 1 ? 1 : 0]}</span>
                         </span>
                       ) : (
                         o.detail && (
@@ -535,7 +557,7 @@ export function Cadre({
                     setPlus(false);
                     setRegles(true);
                   }}
-                  className="flex min-h-14 cursor-pointer items-center gap-4 border-0 bg-transparent p-0 text-left font-sans text-lg font-bold text-foreground"
+                  className="flex min-h-14 cursor-pointer items-center gap-4 border-0 border-t border-solid border-border bg-transparent px-3 text-left font-sans text-lg font-bold text-foreground"
                 >
                   <IconeAdmin nom="regles" />
                   Règles de cet écran

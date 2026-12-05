@@ -48,6 +48,33 @@ export function relaisDeLaFile(
     .sort((a, b) => a.relais.localeCompare(b.relais, 'fr'));
 }
 
+/**
+ * Les onglets de « À valider » ont chacun leur adresse (ticket 292) : la carte « Fiches renvoyées aux relais » d'Aujourd'hui
+ * ouvrait « À traiter », et un rechargement ou le retour du navigateur y ramenait, l'onglet n'étant qu'un état de l'écran.
+ * `#valider` et `#valider/<id>` gardent leur sens (« À traiter ») ; `#valider/renvoyees` et `#valider/decidees` ouvrent
+ * les deux autres, la fiche ouverte dessous (`#valider/renvoyees/<id>`). L'onglet se lit avant la fiche : un identifiant
+ * de fiche est un UUID, il ne s'écrit jamais comme un onglet.
+ */
+export type OngletDeFile = 'a_traiter' | 'renvoyees' | 'decidees';
+
+const ECRAN_DE_LA_FILE = 'valider';
+
+/** L'onglet et la fiche ouverte, d'après les segments de l'adresse (`useAdresse()` : `['valider', …]`). */
+export function lireAdresseDeFile(segments: readonly string[]): {
+  onglet: OngletDeFile;
+  fiche: string | null;
+} {
+  const [, second = null, troisieme = null] = segments;
+  if (second === 'renvoyees' || second === 'decidees') return { onglet: second, fiche: troisieme };
+  return { onglet: 'a_traiter', fiche: second };
+}
+
+/** L'adresse d'un onglet, et d'une fiche dans cet onglet (sans le dièse). */
+export function adresseDeFile(onglet: OngletDeFile, fiche: string | null = null): string {
+  const liste = onglet === 'a_traiter' ? ECRAN_DE_LA_FILE : `${ECRAN_DE_LA_FILE}/${onglet}`;
+  return fiche === null ? liste : `${liste}/${fiche}`;
+}
+
 export function compterIndices(
   fiches: readonly Pick<FicheDeFile, 'precisionM' | 'doublonPossible'>[],
 ) {

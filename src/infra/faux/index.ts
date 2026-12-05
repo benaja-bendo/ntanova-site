@@ -76,6 +76,7 @@ import { niveauxConnus, typeConnu, type Valeur } from '../../modele/listes';
 import { jourABrazzaville, prochainVendredi } from '../../modele/paie';
 import { etatDesPlanches } from './scenario-planches';
 import { etatDesPlanchesAdmin } from './scenario-admin';
+import { eprouverLeGeste } from './epreuves';
 import { creerMessagesFaux } from './messages';
 import { messagesDesPlanches } from './scenario-messages';
 import {
@@ -2202,6 +2203,7 @@ const admin: PortAdministration = {
 
   async erreursRecentes(depuis, relaisId) {
     await reseau();
+    await eprouverLeGeste('erreursRecentes');
     // Un seul téléphone dans le faux serveur : le sien (MOI). Une autre identité n'a rien signalé.
     if (relaisId !== undefined && relaisId !== MOI) return [];
     const debut = depuis === null ? Number.NEGATIVE_INFINITY : Date.parse(depuis);

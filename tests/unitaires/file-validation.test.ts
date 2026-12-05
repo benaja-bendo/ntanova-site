@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adresseDeFile,
   compterIndices,
   filtrerFile,
+  lireAdresseDeFile,
   relaisDeLaFile,
   type FicheDeFile,
 } from '../../src/modele/file-validation';
@@ -80,5 +82,31 @@ describe('compter les indices', () => {
 
   it('sur une file vide, zéro partout', () => {
     expect(compterIndices([])).toEqual({ sansPosition: 0, doublonPossible: 0 });
+  });
+});
+
+// Ticket 292 : chaque onglet de « À valider » a son adresse ; celle d'une fiche ouverte dans « À traiter » ne change pas.
+describe('l’adresse des onglets de la file', () => {
+  const ID = '6f1c2e3a-0b4d-4e5f-8a9b-0c1d2e3f4a5b';
+  const lire = (diese: string) => lireAdresseDeFile(diese.split('/'));
+
+  it('« À valider » seul, ou une fiche dessous, reste « À traiter »', () => {
+    expect(lire('valider')).toEqual({ onglet: 'a_traiter', fiche: null });
+    expect(lire(`valider/${ID}`)).toEqual({ onglet: 'a_traiter', fiche: ID });
+  });
+
+  it('« Renvoyées » et « Décidées » se lisent avant la fiche, jamais comme une fiche', () => {
+    expect(lire('valider/renvoyees')).toEqual({ onglet: 'renvoyees', fiche: null });
+    expect(lire(`valider/decidees/${ID}`)).toEqual({ onglet: 'decidees', fiche: ID });
+  });
+
+  it('l’adresse écrite se relit à l’identique', () => {
+    for (const onglet of ['a_traiter', 'renvoyees', 'decidees'] as const) {
+      for (const fiche of [null, ID]) {
+        expect(lire(adresseDeFile(onglet, fiche))).toEqual({ onglet, fiche });
+      }
+    }
+    expect(adresseDeFile('a_traiter', ID)).toBe(`valider/${ID}`);
+    expect(adresseDeFile('renvoyees')).toBe('valider/renvoyees');
   });
 });
