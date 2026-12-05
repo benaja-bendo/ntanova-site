@@ -13,7 +13,7 @@
  * l'auteur, entrées suspendues). `localStorage['ntanova-faux-ecole-perte'] = '1'` : le prochain envoi est reçu mais sa
  * réponse se perd (l'écran voit une coupure, puis rejoue).
  *
- * Lot A (03/12) : `localStorage['ntanova-faux-ecole-panne']` = « compte », « mandats », « sites » ou « invitations »
+ * Lot A (03/12) : `localStorage['ntanova-faux-ecole-panne']` = « compte », « mandats », « sites », « invitations » (lot C1 : « publiee »)
  * (plusieurs séparés par des virgules) : cette lecture échoue comme une panne dont on ne sait rien, les autres répondent.
  * « Devenir relais » ajoute l'adresse à `candidatures` (une seule fois), comme `apply_as_relay` : rejouable sans doublon ;
  * un statut posé dans `ntanova-faux-ecole-profils` (relais actif, suspendu) l'emporte et ne crée rien. La candidature
@@ -45,6 +45,7 @@ import {
 import {
   ErreurReseau,
   ErreurSession,
+  type EcolePubliee,
   type PortSession,
   type Utilisateur,
 } from '../../modele/ports';
@@ -178,6 +179,11 @@ export interface EtatEcoleFaux {
   reprises?: RepriseFausse[];
   /** Lot B : les comptes partis, par établissement (un départ rejoué rend le même résultat). */
   departs?: { compteId: string; etablissementId: string }[];
+  /**
+   * Lot C1 : la page publiée de chaque site, telle que la projection publique la rend (`pagePubliee`). Sans elle, un site
+   * publié qui a un numéro reprend la fiche du faux catalogue portant ce numéro ; sinon rien n'est publié.
+   */
+  pagesPubliees?: Record<string, EcolePubliee>;
 }
 
 export interface RepriseFausse {
@@ -456,7 +462,7 @@ export const idDuCompte = (email: string) =>
         .padStart(12, '0')
         .slice(-12)}`;
 
-type LectureEnPanne = 'compte' | 'mandats' | 'sites' | 'invitations';
+type LectureEnPanne = 'compte' | 'mandats' | 'sites' | 'invitations' | 'publiee';
 async function enPanne(lecture: LectureEnPanne): Promise<void> {
   const lent = localStorage.getItem('ntanova-faux-ecole-lent') ?? '';
   if (lent.split(',').includes(lecture)) await new Promise((fin) => setTimeout(fin, 20_000));
@@ -823,6 +829,19 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
           numeroPublic: s.numeroPublic ?? null,
           publie: s.publie ?? true,
         }));
+    },
+
+    async pagePubliee(siteId) {
+      // La vraie lecture est celle d'un visiteur (projection publique) : ni session ni mandat ne la changent.
+      await enPanne('publiee');
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site || site.publie === false || !site.actif) return null;
+      const propre = e.pagesPubliees?.[siteId];
+      if (propre) return structuredClone(propre);
+      if (!site.numeroPublic) return null;
+      const { catalogueFaux } = await import('./catalogue');
+      return (await catalogueFaux.ecoles()).find((x) => x.numero === site.numeroPublic) ?? null;
     },
 
     async pageHoraires(siteId): Promise<PageHoraires> {

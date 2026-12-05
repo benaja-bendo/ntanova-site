@@ -41,7 +41,13 @@ import {
   type PageEquipements,
   type PropositionEquipements,
 } from '../../modele/equipements-proposes';
-import { ErreurSession, type EtatSession, type PortSession, type Utilisateur } from '../../modele/ports';
+import {
+  ErreurReseau,
+  ErreurSession,
+  type EtatSession,
+  type PortSession,
+  type Utilisateur,
+} from '../../modele/ports';
 import {
   ErreurProposition,
   horairesDansLOrdre,
@@ -709,6 +715,21 @@ export function creerEspaceEcole(
       } | null;
       if (!l) throw new Error('Réponse vide');
       return { id: l.proposal_id, statut: l.status, rejouee: l.replayed };
+    },
+
+    async pagePubliee(siteId) {
+      // Lot C1 : la même lecture que la construction (`catalogue.ts`), avec la clé publique et les droits d'un visiteur :
+      // aucune session, aucun droit nouveau. Chargée au premier aperçu seulement.
+      const { creerCatalogue } = await import('./catalogue');
+      if (!PUBLIC_SUPABASE_URL || !PUBLIC_SUPABASE_PUBLISHABLE_KEY)
+        throw new Error('PUBLIC_SUPABASE_URL et PUBLIC_SUPABASE_PUBLISHABLE_KEY manquent.');
+      const catalogue = creerCatalogue(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+      try {
+        return await avecDelai(catalogue.ecoleDuSite(siteId), DELAI);
+      } catch (e) {
+        if (e instanceof TypeError) throw new ErreurReseau(e.message);
+        throw e;
+      }
     },
 
     async retirerProposition(id, version) {

@@ -896,6 +896,9 @@ function SiteOuvert({
           relireAcces={relireAcces}
           originePublique={originePublique}
           allerSuivi={() => aller('suivi')}
+          plusieursSites={
+            sites.filter((s) => s.etablissementId === site.etablissementId).length > 1
+          }
         />
       </>
     );

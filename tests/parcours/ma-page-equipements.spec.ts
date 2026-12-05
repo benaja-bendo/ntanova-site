@@ -65,7 +65,8 @@ const modifierEtat = (page: Page, code: string) =>
   }, code);
 
 const ficheDuSite = (page: Page) => page.getByRole('region', { name: 'Ma page en ligne' });
-const carteRubrique = (page: Page) => page.getByRole('region', { name: 'Équipements et services' });
+const carteRubrique = (page: Page) =>
+  page.getByRole('region', { name: 'Équipements et services', exact: true });
 const ouvrirEquipements = async (page: Page) => {
   await page
     .getByRole('button', { name: 'Voir et corriger : les équipements et services' })
@@ -111,16 +112,21 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
       'https://ntanova.com/ecoles/482913/',
     );
 
-    // Deux rubriques, ce qu'elles disent aujourd'hui et leur état ; les autres se corrigent encore avec NTanova.
-    await expect(page.getByRole('heading', { level: 3 })).toHaveText([
-      'Horaires',
-      'Équipements et services',
-    ]);
+    // Lot C1 : la page bloc par bloc, dans l'ordre des planches ; les deux rubriques à circuit à leur rang, avec ce qu'elles
+    // disent aujourd'hui et leur état ; les autres, la version publiée et « Demander un changement à NTanova ».
+    const titres = await page.getByRole('heading', { level: 3 }).allTextContents();
+    expect(titres.indexOf('Horaires')).toBeGreaterThan(titres.indexOf('Frais'));
+    expect(titres.indexOf('Équipements et services')).toBeGreaterThan(titres.indexOf('Horaires'));
+    await expect(page.getByRole('button', { name: /Modifier|Ajouter/ })).toHaveCount(0);
     await expect(
       carteRubrique(page).getByText('Il y en a : Clôture, Électricité. Il n’y en a pas : Cantine.'),
     ).toBeVisible();
     await expect(carteRubrique(page).getByText('Aucune correction en cours')).toBeVisible();
-    await expect(page.getByText(/Les frais, les photos et les autres informations/)).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Frais' }).getByRole('link', {
+        name: /^Demander un changement à NTanova/,
+      }),
+    ).toHaveAttribute('href', '/contact/fiche/482913/?sujet=ecole&motif=frais&depuis=direct');
     await sansDebordement(page);
     expect(await violations(page)).toEqual([]);
   });
@@ -220,7 +226,9 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
 
     // La vue d'ensemble dit l'état ; le retour du navigateur ramène à la rubrique.
     await page.getByRole('button', { name: 'Toutes les rubriques' }).click();
-    await expect(page.getByRole('heading', { level: 2, name: 'Vos rubriques' })).toBeFocused();
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Votre page, rubrique par rubrique' }),
+    ).toBeFocused();
     await expect(carteRubrique(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
     await page.goBack();
     await expect(
@@ -231,7 +239,9 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     );
     // Toucher « Ma page » depuis une rubrique ramène à la vue d'ensemble ; le retour, à la rubrique.
     await allerA(page, 'Ma page');
-    await expect(page.getByRole('heading', { level: 2, name: 'Vos rubriques' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Votre page, rubrique par rubrique' }),
+    ).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('region', { name: 'Correction en cours' })).toBeVisible();
 
@@ -299,11 +309,11 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     ).toBeVisible();
     await allerA(page, 'Ma page');
     await expect(carteRubrique(page).getByText('À vous de répondre')).toBeVisible();
-    // La rubrique qui attend l'école passe en tête.
-    await expect(page.getByRole('heading', { level: 3 })).toHaveText([
-      'Équipements et services',
-      'Horaires',
-    ]);
+    // Lot C1 : les blocs gardent l'ordre de la page ; la dernière correction, en haut, dit que l'école doit répondre.
+    await expect(
+      page.getByRole('region', { name: 'Dernière correction : équipements et services' }),
+    ).toContainText('À vous de répondre');
+    await expect(page.getByRole('button', { name: 'Répondre à NTanova' })).toBeVisible();
     await allerA(page, 'Suivi');
     await page.getByLabel('Votre réponse à NTanova').fill('Oui, du lundi au vendredi.');
     await page.getByRole('button', { name: 'Répondre à NTanova' }).click();
