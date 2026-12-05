@@ -3,6 +3,7 @@
 // (`supabase/tests/utilisateurs_admin.supabase.test.sql`) et par la vraie API (`outils/recette/exercice-utilisateurs.mjs`).
 import { describe, expect, it } from 'vitest';
 import {
+  gesteAttendu,
   messageDuGeste,
   nomAffiche,
   pageApresReponse,
@@ -45,7 +46,7 @@ describe('pastillesAcces', () => {
     ).toEqual(['Relais actif', '2 écoles']);
   });
 
-  it('signale « Origine à vérifier » pour une candidature sans geste volontaire daté', () => {
+  it('signale « Origine à vérifier » pour un relais en attente sans geste volontaire daté, sans le dire candidat', () => {
     expect(
       textes({
         admin: false,
@@ -54,7 +55,7 @@ describe('pastillesAcces', () => {
         ecoles: 0,
         ecolesSuspendues: 0,
       }),
-    ).toEqual(['Candidature relais', 'Origine à vérifier']);
+    ).toEqual(['Relais en attente', 'Origine à vérifier']);
     expect(
       textes({
         admin: false,
@@ -64,6 +65,17 @@ describe('pastillesAcces', () => {
         ecolesSuspendues: 0,
       }),
     ).toEqual(['Candidature relais']);
+  });
+
+  it('dit le geste attendu de chaque relais en attente, et seulement d’eux', () => {
+    expect(gesteAttendu({ relais: 'en_attente', origine: 'candidature' })).toBe(
+      'À faire : activer',
+    );
+    expect(gesteAttendu({ relais: 'en_attente', origine: 'a_verifier' })).toBe(
+      'À faire : vérifier l’origine',
+    );
+    expect(gesteAttendu({ relais: 'actif', origine: 'a_verifier' })).toBeNull();
+    expect(gesteAttendu({ relais: null, origine: null })).toBeNull();
   });
 });
 

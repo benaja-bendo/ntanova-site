@@ -371,7 +371,7 @@ export function Aujourdhui({
                   nombre={vue.relais.enAttente}
                   detail={
                     vue.relais.enAttente > 0
-                      ? 'à relier à une personne, puis activer'
+                      ? 'à activer, ou origine à vérifier pour un ancien compte'
                       : 'aucune en attente'
                   }
                   geste="Traiter"

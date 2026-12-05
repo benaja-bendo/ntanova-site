@@ -233,6 +233,8 @@ export interface UtilisateursFaux extends PortUtilisateursAdmin {
   /** Vrai si le compte est une personne fictive d'ici (le geste est fait) ; faux sinon (au faux serveur principal). */
   activer(compteId: string, lotId: string | null): boolean;
   suspendre(compteId: string): boolean;
+  /** Les relais en attente parmi les personnes fictives d'ici, sans exiger le second facteur : la vue d'ensemble les compte. */
+  relaisEnAttente(): number;
   changerMandat(mandatId: string, geste: 'suspendre' | 'retablir' | 'retirer'): boolean;
 }
 
@@ -307,6 +309,10 @@ export function creerUtilisateursFaux(d: {
       const f = (await tous()).find((x) => x.id === compteId);
       if (!f) throw new ErreurIntrouvable('Ce compte est introuvable.');
       return f;
+    },
+
+    relaisEnAttente() {
+      return lire(d.sites()).filter((f) => f.relais?.statut === 'en_attente').length;
     },
 
     activer(compteId, lotId) {

@@ -2269,7 +2269,12 @@ const admin: PortAdministration = {
       },
       relais: {
         actifs: 1 + (e.autreRelais.statut === 'actif' ? 1 : 0),
-        enAttente: e.autreRelais.statut === 'en_attente' ? 1 : 0,
+        // Comme la base (`admin_overview` et le filtre « Candidatures relais » d'`admin_accounts` comptent les mêmes
+        // lignes `relais` en attente) : la liste « Relais » et les personnes fictives d'« Utilisateurs », candidatures
+        // datées et anciens comptes d'origine à vérifier ensemble. Le compteur vaut les lignes de la liste qu'il ouvre.
+        enAttente:
+          (await admin.relais()).filter((r) => r.statut === 'en_attente').length +
+          utilisateursFaux.relaisEnAttente(),
         suspendus: e.autreRelais.statut === 'suspendu' ? 1 : 0,
         ontEnvoye7j: releves.some((r) => Date.parse(r.prisLe) >= semaine) ? 1 : 0,
       },

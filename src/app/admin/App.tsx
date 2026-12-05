@@ -123,6 +123,9 @@ export default function App() {
       if (corrections.status === 'fulfilled') setCorrections(corrections.value.length);
     });
   }, [adaptateurs]);
+  // « Candidatures » n'a qu'une source, la vue d'ensemble (relais en attente, comme le filtre qu'elle ouvre) : un geste
+  // sur un relais, depuis « Relais » ou depuis une fiche, relit les compteurs au lieu d'imposer son propre décompte.
+  const relireApresUnRelais = useCallback(() => lireLesCompteurs(), [lireLesCompteurs]);
 
   useEffect(() => {
     if (acces !== 'admin') return;
@@ -321,7 +324,8 @@ export default function App() {
           chemin: 'candidatures',
           libelle: 'Candidatures',
           compte: relaisAActiver,
-          legende: ['candidature à traiter', 'candidatures à traiter'],
+          // Les relais en attente, candidatures datées et anciens comptes d'origine à vérifier : les lignes de la liste.
+          legende: ['relais en attente d’activation', 'relais en attente d’activation'],
           enBas: true,
         },
       ],
@@ -382,6 +386,7 @@ export default function App() {
           // K2 : « Candidatures » ouvre « Utilisateurs » filtré ; la fiche d'une personne reste dans « Utilisateurs ».
           candidatures={ecran === 'candidatures'}
           compteId={ecran === 'utilisateurs' ? (segment ?? null) : null}
+          surRelais={relireApresUnRelais}
           verifierSecondFacteur={() => {
             setSansVerifier(false);
             setExigerSecond(true);
@@ -389,7 +394,7 @@ export default function App() {
           }}
         />
       ) : ecran === 'relais' ? (
-        <ListeRelais admin={adaptateurs.admin} surCompte={compterLesRelais} />
+        <ListeRelais admin={adaptateurs.admin} surCompte={relireApresUnRelais} />
       ) : ecran === 'ecoles' ? (
         <Ecoles admin={adaptateurs.admin} surCompte={compterLesEcoles} />
       ) : ecran === 'corrections' ? (

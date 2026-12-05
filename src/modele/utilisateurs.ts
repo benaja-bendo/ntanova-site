@@ -169,7 +169,11 @@ export function pastillesAcces(
   if (u.admin) p.push({ texte: 'Administration', ton: 'neutre' });
   if (u.relais) {
     p.push({
-      texte: libelleStatutRelais[u.relais],
+      // Un ancien compte inscrit d'office n'a rien demandé : il n'est pas dit « Candidature relais » (PR 285, 05/12).
+      texte:
+        u.relais === 'en_attente' && u.origine === 'a_verifier'
+          ? 'Relais en attente'
+          : libelleStatutRelais[u.relais],
       ton: u.relais === 'actif' ? 'succes' : u.relais === 'suspendu' ? 'danger' : 'attention',
     });
     if (u.relais === 'en_attente' && u.origine === 'a_verifier')
@@ -188,6 +192,15 @@ export function pastillesAcces(
     });
   if (p.length === 0) p.push({ texte: 'Sans accès', ton: 'neutre' });
   return p;
+}
+
+/**
+ * Le geste attendu de l'administration pour un relais en attente (PR 285, 05/12) : une candidature datée s'active ; un
+ * ancien compte inscrit d'office se vérifie d'abord avec la personne, puis s'active ou s'écarte. Nul pour les autres.
+ */
+export function gesteAttendu(u: Pick<LigneUtilisateur, 'relais' | 'origine'>): string | null {
+  if (u.relais !== 'en_attente') return null;
+  return u.origine === 'a_verifier' ? 'À faire : vérifier l’origine' : 'À faire : activer';
 }
 
 /**

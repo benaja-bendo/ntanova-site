@@ -26,6 +26,7 @@ import {
 import {
   FILTRES_UTILISATEURS,
   TAILLE_PAGE_UTILISATEURS,
+  gesteAttendu,
   libelleFiltre,
   messageDuGeste,
   nomAffiche,
@@ -108,9 +109,12 @@ export function Utilisateurs({
   admin,
   candidatures = false,
   compteId,
+  surRelais,
   verifierSecondFacteur,
 }: {
   admin: PortAdministration;
+  /** Après un geste sur le relais de la fiche : le compteur « Candidatures » se relit. */
+  surRelais?: () => void;
   /** `#candidatures` : la liste s'ouvre sur le filtre « Candidatures relais » (planche K2), sans toucher à la mémoire de l'onglet. */
   candidatures?: boolean;
   /** La fiche ouverte (`#utilisateurs/<id>`), sinon la liste. */
@@ -124,6 +128,7 @@ export function Utilisateurs({
       admin={admin}
       compteId={compteId}
       verifier={verifierSecondFacteur}
+      surRelais={surRelais}
     />
   ) : (
     <ListePersonnes
@@ -233,6 +238,14 @@ function ListePersonnes({
   return (
     <div className={v2.pile}>
       <TitreEcran titre={candidatures ? 'Candidatures' : 'Utilisateurs'} regles={regles} />
+      {candidatures && (
+        <p className="m-0 text-[15px]">
+          Les relais en attente d’activation, comptés au menu et sur Aujourd’hui : les candidatures
+          envoyées depuis Mon compte, <b>à activer</b>, et les anciens comptes inscrits avant que la
+          candidature soit exigée, <b>origine à vérifier</b> avec la personne avant d’activer ou
+          d’écarter.
+        </p>
+      )}
       {etat === 'second_facteur' ? (
         <SecondFacteurExige verifier={verifier} />
       ) : (
@@ -330,7 +343,14 @@ function ListePersonnes({
                       </b>
                       <span className={v2.mentionEmail}>{u.email ?? 'Adresse inconnue'}</span>
                     </span>
-                    <Pastilles p={pastillesAcces(u)} />
+                    <span className="flex min-w-0 flex-col gap-1">
+                      <Pastilles p={pastillesAcces(u)} />
+                      {gesteAttendu(u) && (
+                        <span className="text-[15px] font-bold text-primary-strong">
+                          {gesteAttendu(u)}
+                        </span>
+                      )}
+                    </span>
                   </a>
                 </li>
               ))}
@@ -383,10 +403,12 @@ function FichePersonne({
   admin,
   compteId,
   verifier,
+  surRelais,
 }: {
   admin: PortAdministration;
   compteId: string;
   verifier: () => void;
+  surRelais?: (() => void) | undefined;
 }) {
   const [fiche, setFiche] = useState<FicheUtilisateur | null>(null);
   const [etat, setEtat] = useState<
@@ -442,6 +464,7 @@ function FichePersonne({
       return;
     }
     setAnnonce(texte);
+    surRelais?.();
     await relire();
     setEnCours(false);
   };
@@ -579,7 +602,9 @@ function FichePersonne({
                   ? { texte: 'Relais actif', ton: 'succes' }
                   : r.statut === 'suspendu'
                     ? { texte: 'Relais suspendu', ton: 'danger' }
-                    : { texte: 'Candidature relais', ton: 'attention' },
+                    : r.candidatureLe
+                      ? { texte: 'Candidature relais', ton: 'attention' }
+                      : { texte: 'Relais en attente', ton: 'attention' },
               ]}
             />
             <dl className={v2.champs}>
@@ -605,6 +630,11 @@ function FichePersonne({
             )}
             {r.statut === 'en_attente' && (
               <div className={cn(v2.motifPile, 'gap-3')}>
+                <p className="m-0 text-[15px] font-bold text-primary-strong">
+                  {r.candidatureLe
+                    ? 'À faire : activer'
+                    : 'À faire : vérifier l’origine avec la personne, puis activer ou écarter'}
+                </p>
                 <p className="m-0 text-[15px]">
                   Après sa formation, <b>Activer comme relais</b> lui ouvre l’espace relais :
                   relever les écoles et envoyer des fiches, que NTanova relit. Son compte, ses
