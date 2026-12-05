@@ -56,13 +56,14 @@ import {
   type StatutProposition,
 } from './vitrine-ecole';
 
-/** Les rubriques de l'aperçu, dans l'ordre des planches ; `horaires` et `equipements` ont leur circuit. */
+/** Les rubriques de l'aperçu, dans l'ordre des planches ; `horaires` et `equipements` ont leur circuit. Le mot de la
+ *  direction (rubrique `mot` à circuit depuis le lot C2-a) reste ici le bloc `presentation` jusqu'à son éditeur. */
 export type RubriqueApercu =
   | 'identite'
   | 'presentation'
   | 'frais'
   | 'contacts'
-  | RubriqueVitrine
+  | Exclude<RubriqueVitrine, 'mot'>
   | 'niveaux'
   | 'admission'
   | 'adresse'

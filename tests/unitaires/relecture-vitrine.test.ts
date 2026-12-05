@@ -47,6 +47,11 @@ describe('la révision des équipements servie (lot 3)', () => {
     expect(revisionServie(html, 'horaires')).toBe(R1);
     expect(revisionServie(`<article data-revision-horaires="${R1}">`, 'equipements')).toBeNull();
   });
+  it('lot C2-a : celle du mot de la direction a aussi son marqueur', () => {
+    const html = `<article data-revision-horaires="${R1}" data-revision-mot="${R2}">`;
+    expect(revisionServie(html, 'mot')).toBe(R2);
+    expect(revisionServie(`<article data-revision-horaires="${R1}">`, 'mot')).toBeNull();
+  });
 });
 
 describe('le moment de construction servi', () => {

@@ -3,6 +3,15 @@
 import { describe, expect, it } from 'vitest';
 import { listes } from '../../src/modele/listes';
 import {
+  erreurMot,
+  LONGUEUR_MAX_MOT,
+  memeEnvoiMot,
+  motDeLaBase,
+  ouLeMotParait,
+  signes,
+  texteDeLaProposition,
+} from '../../src/modele/mot-propose';
+import {
   basculerHoraire,
   erreurHoraires,
   etapesDuSuivi,
@@ -369,5 +378,70 @@ describe('le suivi', () => {
     ).toEqual(['sans_mandat', 'a_relire', 'deja_en_attente', 'suspendu', 'saisie', 'introuvable']);
     expect(refusPropositionSelonCode('PGRST301')).toBeNull();
     expect(refusPropositionSelonCode(undefined)).toBeNull();
+  });
+});
+
+// Lot C2-a (ticket 288) : le mot de la direction, commun à l'établissement. La base décide (droits, rejeu, version de
+// départ, accord daté) : `supabase/tests/lot_c2a_mot_*.test.sql` et `outils/recette/exercice-mot.mjs`.
+describe('le mot de la direction proposé', () => {
+  const page = { texte: 'Le mot actuel.', peutProposer: true };
+
+  it('part de 1 à 400 signes, change quelque chose, et seul un accès à tout l’établissement le propose', () => {
+    expect(erreurMot(page, 'Un nouveau mot.')).toBeNull();
+    expect(erreurMot(page, '   ')).toMatch(/Écrivez/);
+    expect(erreurMot(page, '  Le mot actuel.  ')).toMatch(/Rien ne change/);
+    expect(erreurMot(page, 'a'.repeat(LONGUEUR_MAX_MOT))).toBeNull();
+    expect(erreurMot(page, 'a'.repeat(LONGUEUR_MAX_MOT + 1))).toMatch(/400 signes/);
+    // Comme `char_length` : un emoji compte pour un signe (deux unités en JavaScript).
+    expect(signes('😊'.repeat(LONGUEUR_MAX_MOT))).toBe(LONGUEUR_MAX_MOT);
+    expect(erreurMot(page, '😊'.repeat(LONGUEUR_MAX_MOT))).toBeNull();
+    expect(erreurMot({ ...page, peutProposer: false }, 'Un nouveau mot.')).toMatch(
+      /tout l’établissement/,
+    );
+  });
+
+  it('le retrait se propose seulement quand il y a un mot', () => {
+    expect(erreurMot(page, null)).toBeNull();
+    expect(erreurMot({ ...page, texte: null }, null)).toMatch(/pas de mot à retirer/);
+  });
+
+  it('un envoi ne se rejoue que pour le même texte, retrait compris', () => {
+    expect(memeEnvoiMot({ siteId: 's', texte: ' Mot ' }, { siteId: 's', texte: 'Mot' })).toBe(true);
+    expect(memeEnvoiMot({ siteId: 's', texte: null }, { siteId: 's', texte: null })).toBe(true);
+    expect(memeEnvoiMot({ siteId: 's', texte: null }, { siteId: 's', texte: 'Mot' })).toBe(false);
+    expect(memeEnvoiMot({ siteId: 's', texte: 'Mot' }, { siteId: 't', texte: 'Mot' })).toBe(false);
+  });
+
+  it('se lit dans la version de départ et la proposition telles que la base les rend', () => {
+    expect(motDeLaBase({ body: 'Mot', stated_on: '2026-12-01' })).toEqual({
+      texte: 'Mot',
+      ditLe: '2026-12-01',
+    });
+    expect(motDeLaBase({ body: null, stated_on: null })).toEqual({ texte: null, ditLe: null });
+    expect(texteDeLaProposition({ body: 'Nouveau' })).toBe('Nouveau');
+    expect(texteDeLaProposition({ body: null })).toBeNull();
+  });
+
+  it('dit sur quelles pages il paraîtra : publiées et confirmées par la direction', () => {
+    const site = (siteId: string, montreLeMot: boolean) => ({
+      siteId,
+      site: siteId,
+      numeroPublic: null,
+      publie: true,
+      confirme: montreLeMot,
+      montreLeMot,
+    });
+    const { parait, neParaitPas } = ouLeMotParait([site('a', true), site('b', false)]);
+    expect(parait.map((s) => s.siteId)).toEqual(['a']);
+    expect(neParaitPas.map((s) => s.siteId)).toEqual(['b']);
+  });
+
+  it('le suivi parle d’un mot, au singulier', () => {
+    expect(suiviDeLaCorrection({ statut: 'acceptee', dialogue: [] }, undefined, 'mot').phrase).toBe(
+      'Mot accepté. NTanova doit encore confirmer sa mise en ligne.',
+    );
+    expect(suiviDeLaCorrection({ statut: 'en_ligne', dialogue: [] }, undefined, 'mot').phrase).toBe(
+      'Votre mot est sur votre page.',
+    );
   });
 });

@@ -11,6 +11,10 @@
  * Lot 3 : les équipements (`20261206100000`). Accepter relit la fiche (égale au départ : on écrit ; déjà égale au résultat :
  * rien) et n'écrit que les équipements nommés, déclarés par l'école le jour de l'envoi. Leur révision servie se règle par
  * `localStorage['ntanova-faux-ecole-servie-equipements']`, comme celle des horaires.
+ *
+ * Lot C2-a : le mot de la direction (`20261207100000`), commun à l'établissement. Accepter relit le mot (égal au départ :
+ * on l'écrit, daté du jour de l'envoi ; déjà égal : rien) ; le constat se fait sur une fiche confirmée. Sa révision servie :
+ * `localStorage['ntanova-faux-ecole-servie-mot']`.
  */
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
 import type {
@@ -33,6 +37,26 @@ import {
 
 export const CLE_SERVIE = 'ntanova-faux-ecole-servie';
 export const CLE_SERVIE_EQUIPEMENTS = 'ntanova-faux-ecole-servie-equipements';
+export const CLE_SERVIE_MOT = 'ntanova-faux-ecole-servie-mot';
+const CLES_SERVIE: Record<RubriqueVitrine, string> = {
+  horaires: CLE_SERVIE,
+  equipements: CLE_SERVIE_EQUIPEMENTS,
+  mot: CLE_SERVIE_MOT,
+};
+
+/** La révision au catalogue d'une rubrique, pour un site. */
+function revisionDe(e: EtatEcoleFaux, siteId: string, rubrique: RubriqueVitrine): string | null {
+  if (rubrique === 'mot') {
+    const site = e.sites.find((s) => s.id === siteId);
+    return (site && e.mots?.[site.etablissementId]?.revision) ?? null;
+  }
+  const page = (e.pages ?? {})[siteId];
+  return (rubrique === 'equipements' ? page?.revisionEquipements : page?.revision) ?? null;
+}
+
+/** L'établissement a encore un site actif : le mot de la proposition peut s'accepter. */
+const etablissementActif = (e: EtatEcoleFaux, etablissementId: string) =>
+  e.sites.some((s) => s.etablissementId === etablissementId && s.actif);
 export const CLE_CONSTRUITE = 'ntanova-faux-ecole-construite';
 export const CLE_ORIGINE = 'ntanova-faux-ecole-origine';
 
@@ -68,6 +92,8 @@ function ligne(
   const page = (e.pages ?? pagesInitiales())[p.siteId];
   const auteur = e.mandats.find((m) => m.compteId === p.auteur)?.email ?? null;
   const equipements = rubriqueDe(p) === 'equipements';
+  const estMot = rubriqueDe(p) === 'mot';
+  const mot = e.mots?.[p.etablissementId];
   return {
     id: p.id,
     statut: p.statut,
@@ -76,17 +102,21 @@ function ligne(
     etablissement: site?.etablissement ?? '',
     siteId: p.siteId,
     site: site?.site ?? '',
-    siteParti: !site || !site.actif || site.etablissementId !== p.etablissementId,
+    siteParti: estMot
+      ? !etablissementActif(e, p.etablissementId)
+      : !site || !site.actif || site.etablissementId !== p.etablissementId,
     sitePublie: site?.publie ?? true,
     cheminPublic: site ? cheminDe(site.id) : null,
     auteur,
     depart: p.depart,
     propose: p.propose,
-    catalogue: equipements ? [] : (page?.horaires ?? []),
+    catalogue: equipements || estMot ? [] : (page?.horaires ?? []),
     departEquipements: p.departEquipements ?? [],
     changements: p.changements ?? [],
     catalogueEquipements: equipements ? (page?.equipements ?? []) : [],
-    revisionCatalogue: (equipements ? page?.revisionEquipements : page?.revision) ?? null,
+    revisionCatalogue: estMot
+      ? (mot?.revision ?? null)
+      : ((equipements ? page?.revisionEquipements : page?.revision) ?? null),
     revisionAcceptee: p.revisionAcceptee ?? null,
     envoyeeLe: p.envoyeeLe,
     changeeLe: p.changeeLe,
@@ -98,6 +128,23 @@ function ligne(
     construiteLe: p.construiteLe ?? null,
     version: p.version,
     dialogue: p.dialogue ?? [],
+    mot: estMot
+      ? {
+          depart: p.departMot ?? { texte: null, ditLe: null },
+          propose: p.proposeMot ?? null,
+          catalogue: { texte: mot?.texte ?? null, ditLe: mot?.ditLe ?? null },
+          pages: e.sites
+            .filter((s) => s.etablissementId === p.etablissementId && s.actif)
+            .map((s) => ({
+              siteId: s.id,
+              site: s.site,
+              cheminPublic: (s.publie ?? true) ? cheminDe(s.id) : null,
+              publie: s.publie ?? true,
+              confirme: s.confirme === true,
+              montreLeMot: (s.publie ?? true) && s.confirme === true,
+            })),
+        }
+      : null,
   };
 }
 
@@ -152,12 +199,42 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
             'Une question attend déjà la réponse de l’école.',
           ));
         const site = e.sites.find((s) => s.id === p.siteId);
-        if (vise !== 'refusee' && (!site?.actif || site.etablissementId !== p.etablissementId))
+        if (rubriqueDe(p) === 'mot') {
+          if (vise !== 'refusee' && !etablissementActif(e, p.etablissementId))
+            return void (refus = new ErreurDecision(
+              'L’établissement de cette proposition n’a plus de site actif.',
+            ));
+        } else if (
+          vise !== 'refusee' &&
+          (!site?.actif || site.etablissementId !== p.etablissementId)
+        )
           return void (refus = new ErreurDecision(
             'Le site n’appartient plus à l’établissement de cette proposition.',
           ));
         const maintenant = new Date().toISOString();
-        if (vise === 'acceptee' && rubriqueDe(p) === 'equipements') {
+        if (vise === 'acceptee' && rubriqueDe(p) === 'mot') {
+          e.mots ??= {};
+          const actuel = e.mots[p.etablissementId];
+          const propose = p.proposeMot ?? null;
+          if ((actuel?.texte ?? null) !== propose) {
+            if ((actuel?.texte ?? null) !== (p.departMot?.texte ?? null))
+              return void (refus = new ErreurDecision(
+                'Le mot de la direction a changé depuis l’envoi : demande une précision ou refuse.',
+              ));
+            e.mots[p.etablissementId] = {
+              texte: propose,
+              ditLe: propose === null ? null : jourDeBrazzaville(p.envoyeeLe),
+              source: propose === null ? null : 'ecole',
+              revision: crypto.randomUUID(),
+            };
+          }
+          Object.assign(p, {
+            statut: 'acceptee',
+            message: null,
+            accepteeLe: maintenant,
+            revisionAcceptee: e.mots[p.etablissementId]?.revision ?? null,
+          });
+        } else if (vise === 'acceptee' && rubriqueDe(p) === 'equipements') {
           const page = e.pages[p.siteId] ?? { horaires: [], source: null, ditLe: null };
           const actuels = page.equipements ?? [];
           const depart = p.departEquipements ?? [];
@@ -232,21 +309,28 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
         );
       const site = lireEtatEcole().sites.find((s) => s.id === siteId);
       if (site && site.publie === false) throw new ErreurDecision('Ce site n’est plus publié.');
+      if (rubrique === 'mot' && site?.confirme !== true)
+        throw new ErreurDecision(
+          'Cette fiche n’est pas confirmée par la direction : le mot n’y paraît pas.',
+        );
       const construiteLe = localStorage.getItem(CLE_CONSTRUITE) ?? new Date().toISOString();
-      const servies = JSON.parse(
-        localStorage.getItem(rubrique === 'equipements' ? CLE_SERVIE_EQUIPEMENTS : CLE_SERVIE) ??
-          '{}',
-      ) as Record<string, string>;
+      const servies = JSON.parse(localStorage.getItem(CLES_SERVIE[rubrique]) ?? '{}') as Record<
+        string,
+        string
+      >;
       const vue = servies[siteId] ?? null;
       const resultats: { propositionId: string; statut: StatutProposition }[] = [];
       let servieAJour = false;
       ecrireEtatEcole((e) => {
         const page = (e.pages ?? {})[siteId];
-        const actuelle =
-          (rubrique === 'equipements' ? page?.revisionEquipements : page?.revision) ?? null;
+        const actuelle = revisionDe(e, siteId, rubrique);
         servieAJour = !!vue && vue === actuelle;
+        const etablissementId = e.sites.find((s) => s.id === siteId)?.etablissementId;
         for (const p of (e.propositions ?? []).filter(
-          (x) => x.siteId === siteId && x.statut === 'acceptee' && rubriqueDe(x) === rubrique,
+          (x) =>
+            (rubrique === 'mot' ? x.etablissementId === etablissementId : x.siteId === siteId) &&
+            x.statut === 'acceptee' &&
+            rubriqueDe(x) === rubrique,
         )) {
           const maintenant = new Date().toISOString();
           if (vue && vue === p.revisionAcceptee) {
@@ -268,6 +352,22 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
             )
           ) {
             // Comme la base : un autre équipement a changé depuis, les lignes de la correction sont sur la page.
+            Object.assign(p, {
+              statut: 'en_ligne',
+              enLigneLe: maintenant,
+              adresseEnLigne: adresse,
+              construiteLe,
+            });
+          } else if (
+            vue &&
+            vue === actuelle &&
+            p.revisionAcceptee !== actuelle &&
+            rubriqueDe(p) === 'mot' &&
+            (e.mots?.[p.etablissementId]?.texte ?? null) === (p.proposeMot ?? null) &&
+            (p.proposeMot === null ||
+              e.mots?.[p.etablissementId]?.ditLe === jourDeBrazzaville(p.envoyeeLe))
+          ) {
+            // Comme la base : une révision plus récente garde le même texte, daté du jour de l'envoi.
             Object.assign(p, {
               statut: 'en_ligne',
               enLigneLe: maintenant,

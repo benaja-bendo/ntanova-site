@@ -226,7 +226,7 @@ export function creerCatalogue(
       const mediasDuSite = campusDuSite
         ? `&or=(campus_id.eq.${siteId},institution_id.eq.${campusDuSite[0]!.institution_id})`
         : '';
-      const [campus, cycles, formations, frais, photos, agrements, mots, dates, medias, nouvelles, admissions] = await Promise.all([
+      const [campus, cycles, formations, frais, photos, agrements, dates, medias, nouvelles, admissions] = await Promise.all([
         lireTout<{
           id: string;
           institution_id: string;
@@ -274,6 +274,11 @@ export function creerCatalogue(
           // instant : jamais le contenu d'une lecture avec la révision d'une autre). Absents d'une base pas encore à jour.
           facts_revision?: string | null;
           facts?: EquipementServi[] | null;
+          // Lot C2-a (`20261207100000`) : le mot de la direction de l'établissement et sa révision, dans la même ligne,
+          // nuls hors d'une fiche confirmée. Absents d'une base pas encore à jour.
+          statement_revision?: string | null;
+          statement_body?: string | null;
+          statement_stated_on?: string | null;
         }>(`public_campuses?select=*&order=id${du('id')}`),
         lireTout<{ campus_id: string; cycle: string }>(
           `public_campus_cycles?select=campus_id,cycle&order=campus_id,cycle${du()}`,
@@ -298,9 +303,6 @@ export function creerCatalogue(
         lireTout<LigneFrais>(`campus_fees?select=*&order=campus_id,created_at,id${du()}`),
         lireTout<{campus_id:string;id:string;taken_at:string|null}>(`public_campus_photos?select=campus_id,id,taken_at&order=campus_id${du()}`),
         lireTout<LigneAgrementPublic>(`public_campus_accreditations?select=*&order=campus_id${du()}`),
-        lireTout<{ campus_id: string; body: string; stated_on: string }>(
-          `public_campus_statements?select=campus_id,body,stated_on&order=campus_id${du()}`,
-        ),
         lireTout<{ id: string; campus_id: string; school_year: string; deadline: string; declared_on: string }>(
           `campus_enrollment_deadlines?select=id,campus_id,school_year,deadline,declared_on&order=campus_id,deadline${du()}`,
         ),
@@ -422,7 +424,15 @@ export function creerCatalogue(
       const agrementDeLaFiliere = new Map(
         agrements.filter((a) => a.program_id !== null).map((a) => [a.program_id, versAgrement(a)]),
       );
-      const motDe = new Map(mots.map((m) => [m.campus_id, { texte: m.body, ditLe: m.stated_on }]));
+      // Lot C2-a : le mot vient avec sa révision, dans la ligne du site (jamais le texte d'une lecture avec la révision
+      // d'une autre) ; la vue ne le donne que sur une fiche confirmée par la direction.
+      const motDe = new Map<string, { texte: string; ditLe: string }>();
+      for (const e of campus) {
+        if (e.statement_revision === undefined)
+          throw new Error('Catalogue sans le mot servi : appliquer la migration 20261207100000 avant ce code.');
+        if (e.statement_body && e.statement_stated_on)
+          motDe.set(e.id, { texte: e.statement_body, ditLe: e.statement_stated_on });
+      }
       const inscriptionsDe = new Map<string, DateInscription[]>();
       for (const d of dates)
         inscriptionsDe.set(d.campus_id, [
@@ -514,6 +524,7 @@ export function creerCatalogue(
             horaires: parmi('study_shift', e.shifts),
             revisionHoraires: e.shifts_revision ?? null,
             revisionEquipements: e.facts_revision ?? null,
+            revisionMot: e.statement_revision ?? null,
             langues: parmi('teaching_language', e.teaching_languages),
             medias: {
               ...(mediasDe.get(e.id) ?? { couverture: null, galerie: [] }),

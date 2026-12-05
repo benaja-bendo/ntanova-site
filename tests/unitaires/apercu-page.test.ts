@@ -19,9 +19,11 @@ import {
 import {
   ATTRIBUT_EQUIPEMENTS_SERVIS,
   ATTRIBUT_HORAIRES_SERVIS,
+  ATTRIBUT_MOT_SERVI,
   cheminDuRenvoi,
   encoderEquipementsServis,
   encoderHorairesServis,
+  encoderMotServi,
   lireValeursServies,
 } from '../../src/modele/page-servie';
 import type { EntreeCircuit } from '../../src/modele/apercu-page';
@@ -354,6 +356,33 @@ describe('les valeurs de la page servie', () => {
     expect(
       lireValeursServies(`<a ${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}="">`),
     ).toEqual({ horaires: [], equipements: [] });
+  });
+
+  it('un attribut vide se lit, même écrit sans valeur, comme Astro le construit', () => {
+    // La fiche construite écrit `data-horaires-servis` sans `=""` quand la valeur est vide : une fiche sans horaires ni
+    // équipements doit se lire (listes vides), pas passer pour illisible.
+    const construite = `<article class="cadre page fiche" ${ATTRIBUT_HORAIRES_SERVIS} ${ATTRIBUT_EQUIPEMENTS_SERVIS}="eau:present" ${ATTRIBUT_MOT_SERVI} data-astro-cid-x>`;
+    expect(lireValeursServies(construite)).toEqual({
+      horaires: [],
+      equipements: [{ cle: 'eau', etat: 'present', nom: null }],
+      mot: null,
+    });
+    expect(lireValeursServies(`<article ${ATTRIBUT_HORAIRES_SERVIS}>`)).toBeNull();
+  });
+
+  it('lot C2-a : le mot affiché se relit tel quel ; vide, la fiche n’en montre pas ; absent, elle ne le dit pas', () => {
+    const vide = `${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}=""`;
+    const mot = 'Bienvenue « chez nous » : l’école (depuis 1998) & ses 3 sites 😊\nÀ bientôt.';
+    const html = `<article ${vide} ${ATTRIBUT_MOT_SERVI}="${encoderMotServi(mot)}">`;
+    expect(lireValeursServies(html)?.mot).toBe(mot);
+    expect(html).not.toMatch(/[&'()«»\n]/);
+    expect(
+      lireValeursServies(`<a ${vide} ${ATTRIBUT_MOT_SERVI}="${encoderMotServi(null)}">`)?.mot,
+    ).toBeNull();
+    expect(lireValeursServies(`<a ${vide}>`)).not.toHaveProperty('mot');
+    expect(
+      lireValeursServies(`<a ${vide} ${ATTRIBUT_MOT_SERVI}="a"><b ${ATTRIBUT_MOT_SERVI}="b">`),
+    ).toBeNull();
   });
 
   it('la page courte renvoie vers la fiche ; rien d’autre n’est suivi', () => {

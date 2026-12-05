@@ -11,6 +11,8 @@ import { listes } from './listes';
 
 export const ATTRIBUT_HORAIRES_SERVIS = 'data-horaires-servis';
 export const ATTRIBUT_EQUIPEMENTS_SERVIS = 'data-equipements-servis';
+/** Lot C2-a (ticket 288) : le mot de la direction que la fiche montre (encodé ; vide : elle n'en montre pas). */
+export const ATTRIBUT_MOT_SERVI = 'data-mot-servi';
 
 /** Une ligne d'équipement servie : la clé, le nom d'un « autre », l'état. */
 export interface LigneServie {
@@ -22,6 +24,9 @@ export interface LigneServie {
 export interface ValeursServies {
   horaires: (typeof listes.study_shift)[number][];
   equipements: LigneServie[];
+  /** Lot C2-a : le mot de la direction affiché ; nul : la fiche n'en montre pas ; absent : la fiche ne le dit pas
+   *  (construction d'avant ce lot). */
+  mot?: string | null;
 }
 
 /** `absente` : l'adresse publique ne sert pas encore de fiche (site publié depuis la dernière construction). */
@@ -53,10 +58,19 @@ export function encoderEquipementsServis(
     .join(' ');
 }
 
-const unSeul = (html: string, attribut: string): string | null => {
-  const vues = new Set(
-    [...html.matchAll(new RegExp(`${attribut}="([^"]*)"`, 'g'))].map((m) => m[1]!),
+/** La valeur de `data-mot-servi` : le mot affiché, encodé ; vide quand la fiche n'en montre pas. */
+export function encoderMotServi(texte: string | null | undefined): string {
+  return texte ? encoder(texte) : '';
+}
+
+// Un attribut vide est écrit sans valeur par Astro (`data-horaires-servis`, sans `=""`) : il vaut la chaîne vide.
+const occurrences = (html: string, attribut: string) =>
+  [...html.matchAll(new RegExp(`\\s${attribut}(?:="([^"]*)")?(?=[\\s/>])`, 'g'))].map(
+    (m) => m[1] ?? '',
   );
+
+const unSeul = (html: string, attribut: string): string | null => {
+  const vues = new Set(occurrences(html, attribut));
   if (vues.size !== 1) return null;
   const [v] = vues;
   return v ?? null;
@@ -98,7 +112,17 @@ export function lireValeursServies(html: string): ValeursServies | null {
       nom: cle === 'autre' ? nomLu : null,
     });
   }
-  return { horaires, equipements };
+  const valeurs: ValeursServies = { horaires, equipements };
+  if (occurrences(html, ATTRIBUT_MOT_SERVI).length > 0) {
+    const m = unSeul(html, ATTRIBUT_MOT_SERVI);
+    if (m === null) return null;
+    try {
+      valeurs.mot = m === '' ? null : decodeURIComponent(m);
+    } catch {
+      return null;
+    }
+  }
+  return valeurs;
 }
 
 /** Le chemin vers lequel renvoie la page courte `/ecoles/<numéro>/` (son `meta refresh`) ; `null` : ce n'en est pas une. */
