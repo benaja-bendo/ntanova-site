@@ -626,6 +626,12 @@ function CommandesDeLaPage({
   };
   return (
     <div className="flex flex-col gap-1" role="region" aria-label="Ma page en ligne">
+      {location.hostname === 'essai.ntanova.com' && (
+        <p className="m-0 text-sm text-muted-foreground">
+          Les horaires et les équipements sont lus sur le site d’essai. « Voir ma page » ouvre le
+          site public.
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         {lien && (
           <>

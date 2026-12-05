@@ -258,8 +258,16 @@ describe('les rubriques à circuit (horaires, équipements)', () => {
     expect(
       blocDeCircuit({ ...entree('B', 'indisponible'), suivie: suivie('en_ligne', true) }),
     ).toMatchObject({
-      pastille: 'Sur votre page',
+      pastille: 'Dernier constat de mise en ligne',
       famille: { legende: 'Constaté sur votre page par NTanova', texte: 'B' },
+      avertissement: PAGE_ILLISIBLE,
+    });
+    expect(
+      blocDeCircuit({ ...entree('B', 'absente'), suivie: suivie('en_ligne', true) }),
+    ).toMatchObject({
+      pastille: 'Pas encore sur votre page',
+      famille: null,
+      avertissement: PAGE_PAS_CONSTRUITE,
     });
     expect(blocDeCircuit({ ...entree('A', 'lecture'), suivie: null }).avertissement).toBeNull();
   });

@@ -571,19 +571,24 @@ export function blocDeCircuit(e: EntreeCircuit): BlocCircuit {
       };
     return sur(servie.texte);
   }
-  // La page servie ne se lit pas : une correction que NTanova a constatée en ligne, et que le catalogue porte encore.
-  if (s?.statut === 'en_ligne' && s.proposeePubliee && projection?.texte)
+  if (e.servie === 'absente')
+    return { ...base, pastille: libelleEtatBloc.sans_page, ton: 'neutre', icone: null, commande };
+  // En cas de panne, le constat antérieur reste consultable sans affirmer ce que la page sert maintenant.
+  if (
+    e.servie === 'indisponible' &&
+    s?.statut === 'en_ligne' &&
+    s.proposeePubliee &&
+    projection?.texte
+  )
     return {
       ...base,
-      pastille: SUR_VOTRE_PAGE,
-      ton: 'succes',
-      icone: 'fait',
+      pastille: 'Dernier constat de mise en ligne',
+      ton: 'neutre',
+      icone: null,
       famille: { legende: 'Constaté sur votre page par NTanova', texte: projection.texte },
       enregistre: null,
       commande,
     };
-  if (e.servie === 'absente')
-    return { ...base, pastille: libelleEtatBloc.sans_page, ton: 'neutre', icone: null, commande };
   if (!projection)
     return { ...base, pastille: 'Aperçu indisponible', ton: 'neutre', icone: null, commande };
   return {
