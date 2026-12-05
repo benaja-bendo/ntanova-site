@@ -101,5 +101,9 @@ export function rangerLesFiles<T extends FileDAttente>(
     .sort((a, b) => Number(b.f.attention === true) - Number(a.f.attention === true) || a.i - b.i)
     .map(({ f }) => f);
   const reperes = files.filter((f) => !active(f));
-  return { actives, reperes, aJour: actives.length === 0 && reperes.every((f) => f.nombre !== null) };
+  return {
+    actives,
+    reperes,
+    aJour: actives.length === 0 && reperes.every((f) => f.nombre !== null),
+  };
 }

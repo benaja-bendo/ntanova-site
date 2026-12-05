@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { lireVueEnsemble, rangerLesFiles, zonesOuvertesRacines } from '../../src/modele/vue-ensemble';
+import {
+  lireVueEnsemble,
+  rangerLesFiles,
+  zonesOuvertesRacines,
+} from '../../src/modele/vue-ensemble';
 
 // La vue d'ensemble de l'administration (ticket #76). La base rend du JSON ; le modèle le lit sans jamais casser :
 // un champ absent vaut zéro, un nombre venu en texte se lit, rien ne lève d'erreur.
