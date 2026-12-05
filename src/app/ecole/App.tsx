@@ -41,6 +41,8 @@ import {
   phraseRefus,
 } from './InvitationsRecues';
 import { QuitterEcole } from './QuitterEcole';
+import { Accueil } from './Accueil';
+import { ChoisirSite } from './ChoisirSite';
 import { ProfilEcole, useProfilPartage, type ProfilPartage } from './ProfilEcole';
 import type { RefusInvitation } from '../../modele/espace-ecole';
 import {
@@ -63,23 +65,14 @@ import {
   nommerAvec,
 } from './CadreEcole';
 import {
-  EtatDeLecture,
   MaPage,
   SuiviDuSite,
   gesteDuSite,
-  phraseDeLaSaisie,
-  phraseDuSuivi,
   mettreDansLHistoire,
   usePageDuSite,
   type Brouillons,
 } from './MaPage';
 import type { RubriqueVitrine, SiteProposable } from '../../modele/vitrine-ecole';
-import {
-  lienFichePublique,
-  propositionSuivie,
-  publicationDesHoraires,
-} from '../../modele/vitrine-ecole';
-import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import { Bandeau } from '@/ui/v2/formulaire';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
@@ -638,9 +631,14 @@ export default function App({
     mettreDansLHistoire(`${location.pathname}${location.search}#${prochaine}`, rubriquePage);
     scrollTo({ top: 0 });
   };
-  const choisirSite = (id: string) => {
+  /** Un autre site ; `vers` : la destination où l'ouvrir (« Quelle école, quel site ? » mène à l'Accueil du site choisi). */
+  const choisirSite = (id: string, vers?: RubriqueEcole) => {
     setSiteChoisi(id);
-    sauvegarderNavigation(compte, id, rubrique);
+    if (vers) {
+      setRubrique(vers);
+      mettreDansLHistoire(`${location.pathname}${location.search}#${vers}`);
+    }
+    sauvegarderNavigation(compte, id, vers ?? rubrique);
     // L'écran du nouveau site est remonté : son titre prend le focus et s'annonce.
     setFocusTitre(true);
     scrollTo({ top: 0 });
@@ -757,6 +755,7 @@ export default function App({
         relireAcces={relireAcces}
         originePublique={originePublique}
         brouillons={brouillons}
+        aide={aide}
         deconnecter={() => void deconnecter(false)}
         bandeaux={bandeaux}
         mandats={mandats ?? []}
@@ -819,6 +818,7 @@ function SiteOuvert({
   relireAcces,
   originePublique,
   brouillons,
+  aide,
   deconnecter,
   bandeaux,
   acces,
@@ -833,7 +833,7 @@ function SiteOuvert({
   nomEcole: string;
   details: Map<string, string | null>;
   sites: readonly SiteProposable[];
-  choisirSite: (id: string) => void;
+  choisirSite: (id: string, vers?: RubriqueEcole) => void;
   rubrique: RubriqueEcole;
   aller: (r: RubriqueEcole, rubriquePage?: RubriqueVitrine | null) => void;
   focusTitre: boolean;
@@ -841,6 +841,8 @@ function SiteOuvert({
   relireAcces: (avis?: string) => Promise<void>;
   originePublique: string;
   brouillons: Brouillons;
+  /** Le lien vers Contact (« Demander un accès à une autre école »). */
+  aide: string;
   deconnecter: () => void;
   bandeaux: ReactNode;
   acces: ReactNode;
@@ -874,7 +876,7 @@ function SiteOuvert({
   } else if (rubrique === 'acces') {
     contenu = (
       <>
-        <TitreDestination titre="Mes accès" focus={focusTitre} />
+        <TitreDestination titre="Accès et options" focus={focusTitre} />
         {acces}
       </>
     );
@@ -914,12 +916,22 @@ function SiteOuvert({
         />
       </>
     );
+  } else if (rubrique === 'choisir') {
+    contenu = (
+      <>
+        <TitreDestination titre="Quelle école, quel site ?" focus={focusTitre} />
+        <ChoisirSite
+          sites={sites}
+          site={site}
+          mandats={mandats}
+          details={details}
+          saisies={saisies}
+          choisir={(id) => choisirSite(id, 'accueil')}
+          aide={aide}
+        />
+      </>
+    );
   } else {
-    const lecture = etat.lecture;
-    const suivie = lecture.etat === 'pret' ? propositionSuivie(lecture.propositions) : null;
-    const fiche = lecture.etat === 'pret' ? lienFichePublique(lecture.page, originePublique) : null;
-    const publication =
-      lecture.etat === 'pret' ? publicationDesHoraires(lecture.page, suivie) : null;
     contenu = (
       <>
         <TitreDestination
@@ -940,72 +952,17 @@ function SiteOuvert({
                 : `${invitationsEnAttente} invitations attendent votre réponse.`}
             </p>
             <button type="button" className={v2.lien} onClick={() => aller('acces')}>
-              Voir dans Mes accès
+              Voir dans Accès et options
             </button>
           </div>
         )}
-        {lecture.etat !== 'pret' ? (
-          <EtatDeLecture etat={etat} />
-        ) : (
-          <>
-            <section
-              className={cn(v2.carte, 'border-2 border-primary')}
-              aria-labelledby="accueil-action"
-            >
-              <h2 id="accueil-action" className={v2.titreSection}>
-                {geste === 'repondre'
-                  ? 'NTanova vous pose une question'
-                  : geste === 'suivre'
-                    ? 'Votre correction est en cours'
-                    : 'Votre page'}
-              </h2>
-              <p>
-                {geste === 'gerer'
-                  ? etat.saisieEnCours
-                    ? phraseDeLaSaisie(etat.saisies)
-                    : 'Vérifiez ce que les familles lisent sur votre école et proposez une correction si besoin.'
-                  : phraseDuSuivi(lecture)}
-              </p>
-              <button
-                type="button"
-                className={cn(v2.bouton, 'w-full lg:w-fit')}
-                onClick={() =>
-                  // « Reprendre ma correction » rouvre la rubrique commencée ; « Gérer ma page », la vue d'ensemble.
-                  geste === 'gerer' ? aller('page', etat.saisies[0] ?? null) : aller('suivi')
-                }
-              >
-                {geste === 'repondre'
-                  ? 'Répondre à NTanova'
-                  : geste === 'suivre'
-                    ? 'Suivre ma correction'
-                    : etat.saisieEnCours
-                      ? 'Reprendre ma correction'
-                      : 'Gérer ma page'}
-              </button>
-            </section>
-            <section className={v2.carte} aria-labelledby="accueil-familles">
-              <h2 id="accueil-familles" className={v2.titreSection}>
-                Vos horaires
-              </h2>
-              {/* Revue du fondateur : le catalogue (acceptés par NTanova) n'est pas la fiche (mise en ligne constatée). */}
-              <dl className="m-0 flex flex-col gap-1 [&_dd]:m-0 [&_dt]:text-sm [&_dt]:text-muted-foreground">
-                <dt>Enregistrés au catalogue</dt>
-                <dd className="font-bold">
-                  {lecture.page.horaires.length
-                    ? libellesDesHoraires(lecture.page.horaires).join(' · ')
-                    : 'aucun horaire'}
-                </dd>
-                <dt className="mt-2">Sur votre page</dt>
-                <dd>{publication?.phrase}</dd>
-              </dl>
-              {fiche && (
-                <a className={cn(v2.lien, 'w-fit')} href={fiche} target="_blank" rel="noopener">
-                  Voir ma page<span className="sr-only"> (nouvel onglet)</span>
-                </a>
-              )}
-            </section>
-          </>
-        )}
+        <Accueil
+          etat={etat}
+          prenom={profil.resume?.nom?.trim().split(/\s+/)[0] || null}
+          libelleDuSite={libelleSite(site)}
+          originePublique={originePublique}
+          aller={aller}
+        />
       </>
     );
   }

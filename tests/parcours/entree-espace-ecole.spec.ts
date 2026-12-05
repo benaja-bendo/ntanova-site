@@ -106,7 +106,7 @@ test('une personne déjà mandatée se reconnecte par « J’ai déjà un accès
   await expect(nouvelOnglet.getByText('Invitation acceptée')).toHaveCount(0);
   await nouvelOnglet.close();
 
-  // L'aide, connecté (dans « Mes accès ») : Contact dans un nouvel onglet, pour ne pas fermer la session de celui-ci.
+  // L'aide, connecté (dans « Accès et options ») : Contact dans un nouvel onglet, pour ne pas fermer la session de celui-ci.
   await ouvrirMesAcces(page);
   const ecrire = page.getByRole('link', { name: /Écrire à NTanova/ });
   await expect(ecrire).toHaveAttribute('href', AIDE);
@@ -281,7 +281,7 @@ test.describe('un seul lien d’aide par état', () => {
     await page.goto(`/mon-ecole/#invitation=${JETONS_EXEMPLE.palmiers}`);
     await continuer(page);
     await confirmer(page);
-    // Lot E : l'aide est dans « Mes accès », seule ; l'Accueil n'en porte pas.
+    // Lot E : l'aide est dans « Accès et options », seule ; l'Accueil n'en porte pas.
     await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
     await expect(aides(page)).toHaveCount(0);
     await ouvrirMesAcces(page);

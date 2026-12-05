@@ -2,7 +2,7 @@
  * Le cadre de « Mon école » (lot E, 03/12 ; refonte du 03/12 soir) : l'école est chez elle, NTanova la lui présente.
  * - Ordinateur (64 rem et plus) : un volet gauche vert. En haut, l'école et le site (un sélecteur dès qu'il y en a
  *   plusieurs) ; au milieu l'Accueil, puis les modules (aujourd'hui « Gérer la page » : Ma page, Suivi) ; en pied, le
- *   compte, qui ouvre Mon profil · Mes accès · Se déconnecter.
+ *   compte, qui ouvre Mon profil · Accès et options · Se déconnecter.
  * - Téléphone : une barre du haut (le logo, l'école et le site, le rond du compte qui ouvre le même menu) et une barre du
  *   bas Accueil · Ma page · Suivi, mêmes mots, icônes et ordre. Le contenu garde sa dernière action au-dessus d'elle.
  * Les destinations vivent dans l'adresse (`#accueil`, `#page`, `#suivi`, `#acces`, `#profil`) : le retour du navigateur
@@ -27,7 +27,7 @@ import { cn } from '@/lib/utils';
 import type { RubriqueEcole } from './session-onglet';
 
 type Destination = {
-  rubrique: Exclude<RubriqueEcole, 'acces' | 'profil'>;
+  rubrique: Exclude<RubriqueEcole, 'acces' | 'profil' | 'choisir'>;
   libelle: string;
   icone: NomIcone;
 };
@@ -198,10 +198,13 @@ function SelecteurEcole({
   saisies,
   variante,
   details,
+  voirTout,
 }: {
   site: SiteProposable | null;
   sites: readonly SiteProposable[];
   choisir: (id: string) => void;
+  /** Ouvre « Quelle école, quel site ? » : tous les accès, avec le rôle sur chaque site. */
+  voirTout: () => void;
   saisies: ReadonlySet<string>;
   variante: 'cote' | 'haut';
   /** Les mentions distinctives communes à tout l'écran (sites et accès). */
@@ -353,13 +356,24 @@ function SelecteurEcole({
               ))}
             </div>
           ))}
+          <a
+            href="#choisir"
+            className={cn(ligneMenu, 'text-primary-strong')}
+            onClick={(e) => {
+              e.preventDefault();
+              m.setOuvert(false);
+              voirTout();
+            }}
+          >
+            Toutes mes écoles et mes rôles
+          </a>
         </div>
       )}
     </div>
   );
 }
 
-/** Le compte : en pied de volet (ordinateur) ou le rond en haut (téléphone) ; il ouvre Mon profil, Mes accès, Se déconnecter. */
+/** Le compte : en pied de volet (ordinateur) ou le rond en haut (téléphone) ; il ouvre Mon profil, Accès et options, Se déconnecter. */
 function MenuCompte({
   compte,
   rubrique,
@@ -448,7 +462,7 @@ function MenuCompte({
             </span>
           )}
           {lien('profil', 'Mon profil', 'compte')}
-          {lien('acces', 'Mes accès', 'cadenas')}
+          {lien('acces', 'Accès et options', 'cadenas')}
           <button type="button" onClick={deconnecter} className={cn(ligneMenu, 'text-destructive')}>
             <Icone nom="deconnexion" style={{ width: 20, height: 20 }} aria-hidden />
             Se déconnecter<span className="sr-only"> de Mon compte et de Mon école</span>
@@ -549,6 +563,7 @@ export function CadreEcole({
           saisies={saisies}
           variante="cote"
           details={details}
+          voirTout={() => aller('choisir')}
         />
         <nav aria-label="Mon école" className="flex flex-col gap-0.5">
           {lienDestination(ACCUEIL, 'cote')}
@@ -590,6 +605,7 @@ export function CadreEcole({
             saisies={saisies}
             variante="haut"
             details={details}
+            voirTout={() => aller('choisir')}
           />
           <MenuCompte
             compte={compte}

@@ -85,7 +85,7 @@ test.describe('l’invitation nominative', () => {
     expect(adresses.filter((a) => a.includes(JETONS_EXEMPLE.palmiers))).toEqual([]);
 
     await expect(page.getByText('Invitation acceptée')).toBeVisible();
-    // Lot E : l'accès ouvert mène à l'Accueil de l'école ; la carte de l'accès est dans « Mes accès ».
+    // Lot E : l'accès ouvert mène à l'Accueil de l'école ; la carte de l'accès est dans « Accès et options ».
     await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
     await expect(page.locator('[data-compte]').first()).toContainText('directrice@exemple.test');
     await ouvrirMesAcces(page);
@@ -106,10 +106,10 @@ test.describe('l’invitation nominative', () => {
     expect(page.url()).not.toContain('invitation');
     await expect(page.getByRole('article')).toHaveCount(1);
 
-    // Recharger (F5) : le même compte et la même école restent dans l'onglet, sur « Mes accès », les données se relisent,
+    // Recharger (F5) : le même compte et la même école restent dans l'onglet, sur « Accès et options », les données se relisent,
     // et l'invitation n'est plus dans l'adresse ni le stockage.
     await page.reload();
-    await expect(page.getByRole('heading', { level: 1, name: 'Mes accès' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Accès et options' })).toBeVisible();
     await expect(page.locator('[data-compte]').first()).toContainText('directrice@exemple.test');
     await expect(carte(page, /École les Palmiers · Centre/)).toBeVisible();
     await expect(page.getByText('Invitation acceptée')).toHaveCount(0);
@@ -480,7 +480,7 @@ test.describe('le téléphone partagé', () => {
       page.getByText(/Pas de réseau : vos accès n’ont pas pu être vérifiés/),
     ).toBeVisible();
     await expect(page.getByText('Pas de réseau : votre page n’a pas pu être lue.')).toBeVisible();
-    // Rien ne part : les gestes de « Mes accès » sont bloqués aussi.
+    // Rien ne part : les gestes de « Accès et options » sont bloqués aussi.
     await ouvrirMesAcces(page);
     const palmiers = carte(page, /École les Palmiers/);
     await expect(palmiers.getByRole('button', { name: 'Ce que cet accès permet' })).toBeDisabled();
@@ -1419,7 +1419,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
         'href',
         '#profil',
       );
-      await expect(page.getByRole('link', { name: 'Mes accès', exact: true })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Accès et options', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: /^Se déconnecter/ })).toBeVisible();
       await page.getByRole('link', { name: 'Mon profil' }).click();
       await expect(page).toHaveURL('/mon-ecole/#profil');
@@ -1612,6 +1612,131 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
   });
 });
 
+// Lot B de Mon école (05/12) : « Quelle école, quel site ? » et l'Accueil des planches `Cn-p2-*`, sur le scénario fictif
+// `bicala-deux-ecoles` (deux écoles, trois sites : Plateau responsable, Moungali et Loandjili « tient la page »).
+test.describe('Mon école : choisir le site et l’Accueil (lot B)', () => {
+  test('trois sites : l’Accueil, ses actions réelles, le choix du site avec son rôle, la saisie gardée par site, F5, retour du navigateur et aller-retour vers Mon compte ; 360 puis 1 280 px', async ({
+    page,
+  }) => {
+    await page.goto('/mon-compte/?scenario=bicala-deux-ecoles');
+    await continuer(page);
+    const espaces = page.getByRole('region', { name: 'Mes espaces' });
+    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await expect(page).toHaveURL('/mon-ecole/');
+
+    // L'Accueil : un bonjour, deux actions vraies (jamais frais, présentation ni photo, non modifiables ici).
+    const accueil = accueilDe(page, '[Exemple] Bicala School');
+    await expect(accueil).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Bonjour Awa' })).toBeVisible();
+    const main = page.getByRole('main');
+    await expect(main.getByRole('button', { name: /^Vérifiez vos/ })).toHaveText([
+      /Vérifiez vos horaires/,
+      /Vérifiez vos équipements et services/,
+    ]);
+    await expect(main.getByText(/frais|présentation|photo de l’entrée/i)).toHaveCount(0);
+    // Rien n'est publié sans constat : la fiche de Plateau a un numéro, le lien existe.
+    await expect(main.getByRole('link', { name: /Voir ma page/ })).toHaveCount(1);
+    await main.getByRole('button', { name: 'Copier le lien' }).click();
+    await expect(main.getByRole('status').filter({ hasText: /copié|impossible/ })).toBeVisible();
+    await expect(main.getByText('Aucune correction en cours.')).toBeVisible();
+
+    // « Vérifiez vos équipements » ouvre la rubrique ; le retour du navigateur ramène à l'Accueil.
+    await main.getByRole('button', { name: /^Vérifiez vos équipements/ }).click();
+    await expect(page).toHaveURL('/mon-ecole/#page');
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Équipements et services' }),
+    ).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/mon-ecole\/(#accueil)?$/);
+    await expect(main.getByRole('button', { name: /^Vérifiez vos horaires/ })).toBeVisible();
+
+    // Une saisie d'horaires sur Plateau, puis « Voir le suivi » et retour.
+    await main.getByRole('button', { name: /^Vérifiez vos horaires/ }).click();
+    await page.getByRole('checkbox', { name: 'Le soir' }).check();
+    await allerA(page, 'Accueil');
+    await expect(page.getByRole('button', { name: 'Reprendre ma correction' })).toBeVisible();
+    await main.getByRole('button', { name: 'Voir le suivi' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Suivi' })).toBeFocused();
+    await page.goBack();
+
+    for (const largeur of [360, 1280]) {
+      await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
+      await allerA(page, 'Accueil');
+      await sansDebordement(page);
+    }
+
+    // « Quelle école, quel site ? » : deux écoles, trois sites, le rôle de chaque site, la saisie de Plateau gardée.
+    await selecteurEcole(page).click();
+    await page
+      .getByRole('group', { name: 'Mes écoles et sites' })
+      .getByRole('link', { name: 'Toutes mes écoles et mes rôles' })
+      .click();
+    await expect(page).toHaveURL('/mon-ecole/#choisir');
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Quelle école, quel site ?' }),
+    ).toBeFocused();
+    await expect(main.getByRole('heading', { level: 2 })).toHaveText([
+      '[Exemple] Bicala School',
+      '[Exemple] Complexe scolaire Les Flamboyants',
+    ]);
+    const sites = main.getByRole('listitem').getByRole('button');
+    await expect(sites).toHaveCount(3);
+    await expect(sites.nth(0)).toContainText('Site Plateau');
+    await expect(sites.nth(0)).toContainText('Responsable');
+    await expect(sites.nth(0)).toHaveAttribute('aria-current', 'true');
+    await expect(sites.nth(1)).toContainText('Tient la page');
+    await expect(sites.nth(2)).toContainText('Site Loandjili');
+    await expect(sites.nth(2)).toContainText('Tient la page');
+    for (const b of await sites.all())
+      expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(
+      main.getByRole('link', { name: 'Demander un accès à une autre école' }),
+    ).toHaveAttribute('href', /\/contact\//);
+    await sansDebordement(page);
+
+    // Loandjili : l'Accueil de l'autre école, ses horaires à elle ; F5 garde le site et la destination.
+    await sites.nth(2).click();
+    await expect(page).toHaveURL('/mon-ecole/#accueil');
+    await expect(accueilDe(page, '[Exemple] Complexe scolaire Les Flamboyants')).toBeVisible();
+    await expect(main.getByRole('button', { name: /^Vérifiez vos horaires/ })).toContainText(
+      'Le matin · Le soir',
+    );
+    // La saisie de Plateau, laissée là, se dit sur son site depuis l'écran de choix.
+    await selecteurEcole(page).click();
+    await page
+      .getByRole('group', { name: 'Mes écoles et sites' })
+      .getByRole('link', { name: 'Toutes mes écoles et mes rôles' })
+      .click();
+    await expect(main.getByRole('listitem').getByRole('button').nth(0)).toContainText(
+      'Responsable · correction commencée',
+    );
+    await expect(main.getByRole('listitem').getByRole('button').nth(2)).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await page.goBack();
+
+    await page.reload();
+    await expect(accueilDe(page, '[Exemple] Complexe scolaire Les Flamboyants')).toBeVisible();
+    await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Loandjili/);
+
+    // Aller-retour vers Mon compte : même site, même destination.
+    await allerA(page, 'Suivi');
+    await page.goto('/mon-compte/');
+    await expect(page.getByRole('region', { name: 'Mes espaces' })).toBeVisible();
+    await page.goto('/mon-ecole/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Suivi' })).toBeVisible();
+    await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Loandjili/);
+
+    // Retour sur Plateau : l'actualisation a vidé la saisie (mémoire de l'onglet seulement), jamais le site ni la page.
+    await choisirLeSite(page, /Plateau/);
+    await allerA(page, 'Ma page');
+    await ouvrirRubrique(page, 'Horaires');
+    await expect(page.getByRole('checkbox', { name: 'Le soir' })).not.toBeChecked();
+    expect(await violations(page)).toEqual([]);
+  });
+});
+
 test.describe('Mon profil dans Mon école', () => {
   test('la page de la personne vit dans l’espace école : nom modifiable, rôle dans l’école, sans quitter Mon école', async ({
     page,
@@ -1771,7 +1896,7 @@ test.describe('Mon profil dans Mon école', () => {
 
     // Mes accès : deux écoles du même nom se distinguent aussi là, et le bouton « Quitter » dit laquelle.
     await page.getByRole('button', { name: /^Compte et accès/ }).click();
-    await page.getByRole('link', { name: 'Mes accès', exact: true }).click();
+    await page.getByRole('link', { name: 'Accès et options', exact: true }).click();
     for (const n of ['731406', '900001']) {
       await expect(
         page.getByRole('heading', { level: 2, name: `[Exemple] Bicala School (page n° ${n})` }),
@@ -1930,7 +2055,7 @@ test.describe('Mon profil dans Mon école', () => {
     for (const largeur of [360, 1280]) {
       await page.setViewportSize({ width: largeur, height: largeur === 360 ? 640 : 800 });
       await page.getByRole('button', { name: /^Compte et accès/ }).click();
-      await page.getByRole('link', { name: 'Mes accès', exact: true }).click();
+      await page.getByRole('link', { name: 'Accès et options', exact: true }).click();
       for (const detail of ['page n° 731406', 'accès suspendu']) {
         const nom = `[Exemple] Bicala School (${detail})`;
         await expect(page.getByRole('heading', { level: 2, name: nom })).toBeVisible();
