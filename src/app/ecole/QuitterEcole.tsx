@@ -8,6 +8,7 @@ import { useId, useState } from 'react';
 import {
   ErreurDepart,
   libelleRoleEcole,
+  siteEnMots,
   type DepartEcole,
   type EcoleDesMandats,
   type PortEspaceEcole,
@@ -102,7 +103,7 @@ export function QuitterEcole({
       >
         {ecole.mandats.map((m) => (
           <li key={m.id} className="[overflow-wrap:anywhere]">
-            {m.site ? `Site ${m.site}` : 'Tout l’établissement'} · {libelleRoleEcole[m.role]}
+            {m.siteId ? siteEnMots(m.site) : 'Tout l’établissement'} · {libelleRoleEcole[m.role]}
             {m.statut === 'suspendu' && ' · suspendu par NTanova'}
           </li>
         ))}

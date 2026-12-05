@@ -68,6 +68,16 @@ import { cheminDuRenvoi, lireValeursServies } from '../../modele/page-servie';
 import { avecDelai, lireListe, traduire, type ErreurApi } from './erreurs';
 import { lireDialogue } from './relecture-vitrine';
 
+
+/**
+ * Ticket 291 : le nom d'un site tel qu'il s'affiche. La base rend `campus_name` (le libellé, sinon l'identifiant technique)
+ * et, depuis `20261208100000_libelle_du_site.sql`, `campus_label` (le libellé seul, nul quand il manque) : un site sans
+ * libellé arrive vide, et l'écran écrit « Site sans nom ». Sans la colonne (base pas encore migrée), le nom d'avant.
+ */
+export function nomDuSiteLu(l: { campus_name: string | null; campus_label?: string | null }): string {
+  return 'campus_label' in l ? (l.campus_label ?? '') : (l.campus_name ?? '');
+}
+
 const CLE = 'ntanova-ecole';
 const DELAI = 15_000;
 
@@ -379,6 +389,7 @@ export function creerEspaceEcole(
         institution_name: string;
         campus_id: string | null;
         campus_name: string | null;
+        campus_label?: string | null;
         role: RoleEcole;
         created_at: string;
         expires_at: string;
@@ -387,7 +398,7 @@ export function creerEspaceEcole(
         etablissementId: l.institution_id,
         etablissement: l.institution_name,
         siteId: l.campus_id,
-        site: l.campus_name,
+        site: l.campus_id ? nomDuSiteLu(l) : null,
         role: l.role,
         creeeLe: l.created_at,
         expireLe: l.expires_at,
@@ -405,6 +416,7 @@ export function creerEspaceEcole(
         invitation_id: string;
         institution_name: string;
         campus_name: string | null;
+        campus_label?: string | null;
         role: RoleEcole;
         expires_at: string;
         accepted: boolean;
@@ -413,7 +425,7 @@ export function creerEspaceEcole(
       return {
         id: l.invitation_id,
         etablissement: l.institution_name,
-        site: l.campus_name,
+        site: l.campus_name === null ? null : nomDuSiteLu(l),
         role: l.role,
         expireLe: l.expires_at,
         dejaAcceptee: l.accepted === true,
@@ -479,6 +491,7 @@ export function creerEspaceEcole(
         institution_name: string;
         campus_id: string | null;
         campus_name: string | null;
+        campus_label?: string | null;
         role: RoleEcole;
         status: 'actif' | 'suspendu';
         granted_at: string;
@@ -487,7 +500,7 @@ export function creerEspaceEcole(
         etablissementId: l.institution_id,
         etablissement: l.institution_name,
         siteId: l.campus_id,
-        site: l.campus_name,
+        site: l.campus_id ? nomDuSiteLu(l) : null,
         role: l.role,
         statut: l.status,
         accordeLe: l.granted_at,
@@ -523,6 +536,7 @@ export function creerEspaceEcole(
         institution_id: string;
         institution_name: string;
         campus_name: string;
+        campus_label?: string | null;
         public_number: string | null;
         published: boolean;
       }>(reponse)
@@ -530,7 +544,7 @@ export function creerEspaceEcole(
           siteId: l.campus_id,
           etablissementId: l.institution_id,
           etablissement: l.institution_name,
-          site: l.campus_name,
+          site: nomDuSiteLu(l),
           numeroPublic: l.public_number,
           publie: l.published,
         }))
@@ -548,6 +562,7 @@ export function creerEspaceEcole(
         campus_id: string;
         institution_name: string;
         campus_name: string;
+        campus_label?: string | null;
         public_number: string | null;
         published: boolean;
         shifts: string[] | null;
@@ -560,7 +575,7 @@ export function creerEspaceEcole(
       return {
         siteId: l.campus_id,
         etablissement: l.institution_name,
-        site: l.campus_name,
+        site: nomDuSiteLu(l),
         numeroPublic: l.public_number,
         publie: l.published,
         horaires: horairesDansLOrdre(l.shifts),
@@ -642,6 +657,7 @@ export function creerEspaceEcole(
         campus_id: string;
         institution_name: string;
         campus_name: string;
+        campus_label?: string | null;
         public_number: string | null;
         published: boolean;
         base: unknown;
@@ -651,7 +667,7 @@ export function creerEspaceEcole(
       return {
         siteId: l.campus_id,
         etablissement: l.institution_name,
-        site: l.campus_name,
+        site: nomDuSiteLu(l),
         numeroPublic: l.public_number,
         publie: l.published,
         lignes: lignesDeLaBase(l.base),
@@ -740,6 +756,7 @@ export function creerEspaceEcole(
         institution_id: string;
         institution_name: string;
         campus_name: string;
+        campus_label?: string | null;
         public_number: string | null;
         published: boolean;
         body: string | null;
@@ -755,6 +772,7 @@ export function creerEspaceEcole(
         ? (l.sites as {
             campus_id: string;
             campus_name: string;
+        campus_label?: string | null;
             public_number: string | null;
             published: boolean;
             confirmed: boolean;
@@ -765,7 +783,7 @@ export function creerEspaceEcole(
         siteId: l.campus_id,
         etablissementId: l.institution_id,
         etablissement: l.institution_name,
-        site: l.campus_name,
+        site: nomDuSiteLu(l),
         numeroPublic: l.public_number,
         publie: l.published,
         texte: l.body,
@@ -776,7 +794,7 @@ export function creerEspaceEcole(
         peutProposer: l.can_propose,
         sites: sites.map((x) => ({
           siteId: x.campus_id,
-          site: x.campus_name,
+          site: nomDuSiteLu(x),
           numeroPublic: x.public_number,
           publie: x.published,
           confirme: x.confirmed,

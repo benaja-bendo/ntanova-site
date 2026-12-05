@@ -13,7 +13,7 @@
  *   la version de départ du texte : la base refuse un départ dépassé.
  */
 import { useId, useRef, useState } from 'react';
-import type { PortEspaceEcole } from '../../modele/espace-ecole';
+import { nomCourtDuSite, nomHumainDuSite, type PortEspaceEcole } from '../../modele/espace-ecole';
 import {
   LONGUEUR_MAX_MOT,
   erreurMot,
@@ -38,6 +38,7 @@ import {
 import { Bandeau } from '@/ui/v2/formulaire';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
+import { DemanderLAccesEtablissement } from './DemanderAcces';
 
 export interface SaisieMot {
   /** Le texte en cours ; `null` : le retrait proposé ; `undefined` : rien de commencé. */
@@ -61,7 +62,7 @@ type Envoi =
 const PHRASE_RELIRE = 'Relisez le mot du catalogue, qui a changé, puis confirmez votre texte.';
 
 const pourquoiPas = (s: SiteDuMot) =>
-  `${s.site} (${s.publie ? 'page non confirmée' : 'page pas encore publiée'})`;
+  `${nomCourtDuSite(s.site)} (${s.publie ? 'page non confirmée' : 'page pas encore publiée'})`;
 
 /** « Commun à tout l'établissement (N sites) » ; sur quelles pages il paraîtra, et sur lesquelles non. */
 export function OuParaitLeMot({
@@ -80,7 +81,7 @@ export function OuParaitLeMot({
       </p>
       {parait.length > 0 ? (
         <p className="m-0" data-parait>
-          Paraîtra sur : {parait.map((s) => s.site).join(', ')}.
+          Paraîtra sur : {parait.map((s) => nomCourtDuSite(s.site)).join(', ')}.
         </p>
       ) : listeComplete ? (
         <p className="m-0" data-parait-nulle-part>
@@ -130,10 +131,13 @@ export function RubriqueMot({
   relireAcces,
   relire,
   allerSuivi,
+  aide,
 }: {
   port: PortEspaceEcole;
   siteId: string;
   page: PageMot;
+  /** Contact : le chemin pour demander l'accès à tout l'établissement (lecture seule). */
+  aide: string;
   propositions: PropositionMot[];
   saisie: SaisieMot;
   bloque: boolean;
@@ -248,10 +252,12 @@ export function RubriqueMot({
         >
           <p className="m-0 font-bold">Vous pouvez lire ce mot, pas le proposer.</p>
           <p className="m-0">
-            Le mot de la direction vaut pour tout l’établissement. Votre accès est limité au site{' '}
-            {page.site} : seule une personne qui a l’accès à tout l’établissement peut proposer un
-            nouveau mot à NTanova.
+            Le mot de la direction vaut pour tout l’établissement. Votre accès est limité{' '}
+            {nomHumainDuSite(page.site) ? `au site ${nomHumainDuSite(page.site)}` : 'à ce site'} :
+            seule une personne qui a l’accès à tout l’établissement peut proposer un nouveau mot à
+            NTanova.
           </p>
+          <DemanderLAccesEtablissement aide={aide} />
         </section>
       )}
 

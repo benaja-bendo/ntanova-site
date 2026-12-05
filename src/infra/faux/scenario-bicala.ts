@@ -42,13 +42,20 @@ export const FLAMBOYANTS = '30000000-0000-4000-8000-0000000000c0';
 export const FLAMBOYANTS_LOANDJILI = '40000000-0000-4000-8000-0000000000c1';
 const FLAMBOYANTS_NOM = '[Exemple] Complexe scolaire Les Flamboyants';
 
-export type ScenarioBicala = 'bicala' | 'bicala-second-site' | 'bicala-deux-ecoles' | 'bicala-mot';
+export type ScenarioBicala =
+  'bicala' | 'bicala-second-site' | 'bicala-deux-ecoles' | 'bicala-mot' | 'bicala-sans-nom';
 const SCENARIOS: readonly string[] = [
   'bicala',
   'bicala-second-site',
   'bicala-deux-ecoles',
   'bicala-mot',
+  'bicala-sans-nom',
 ];
+/**
+ * Ticket 291 (revue de la PR 293) : Plateau sans libellé, Moungali nommé « annexe », en minuscules. La base rend alors
+ * `campus_label` nul pour Plateau ; l'adaptateur le lit vide, comme ce faux serveur. « annexe » reste un nom.
+ */
+export const NOM_ANNEXE = 'annexe';
 export const estScenarioBicala = (x: string | null): x is ScenarioBicala =>
   x !== null && SCENARIOS.includes(x);
 
@@ -102,6 +109,28 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       origine: 'https://essai.ntanova.com',
     },
   };
+  if (scenario === 'bicala-sans-nom') {
+    // Deux accès limités à un site : Plateau (sans libellé, page publiée) et Moungali (« annexe »).
+    e.sites.find((s) => s.id === BICALA_PLATEAU)!.site = '';
+    e.sites.find((s) => s.id === BICALA_MOUNGALI)!.site = NOM_ANNEXE;
+    for (const [id, siteId, site] of [
+      ['m-bicala-plateau', BICALA_PLATEAU, ''],
+      ['m-bicala-moungali', BICALA_MOUNGALI, NOM_ANNEXE],
+    ] as const)
+      e.mandats.push({
+        id,
+        compteId: idDuCompte(EMAIL_BICALA),
+        email: EMAIL_BICALA,
+        etablissementId: BICALA,
+        etablissement: ETABLISSEMENT,
+        siteId,
+        site,
+        role: 'responsable',
+        statut: 'actif',
+        accordeLe: jour(-30),
+      });
+    e.pagesPubliees = { [BICALA_PLATEAU]: { ...plateauPublie(), etiquette: null } };
+  }
   if (scenario === 'bicala-second-site') {
     e.mandats.push({
       id: 'm-bicala-plateau',
@@ -174,7 +203,7 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
         'tient_la_page',
       ),
     );
-  } else e.invitations.push(invitation);
+  } else if (scenario !== 'bicala-sans-nom') e.invitations.push(invitation);
   if (deuxEcoles) {
     e.sites.find((s) => s.id === BICALA_MOUNGALI)!.publie = motDuLot;
     e.pagesPubliees = {

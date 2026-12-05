@@ -10,6 +10,8 @@
  */
 import type { PortSession, Utilisateur } from './ports';
 import type { PortVitrineEcole } from './vitrine-ecole';
+import { niveauxEnMots } from './ligne-ecole';
+import type { Valeur } from './listes';
 
 /** `public.role_ecole` (P11 : seuls les libellés changeront). */
 export type RoleEcole = 'responsable' | 'tient_la_page';
@@ -46,7 +48,7 @@ export const libelleCanal: Record<CanalVerification, string> = {
 };
 export const libelleGeste: Record<GesteEcole, string> = {
   proposer_site: 'Proposer une correction de la page du site',
-  proposer_commun: 'Proposer une correction commune à l’établissement (logo, nom)',
+  proposer_commun: 'Proposer une correction commune à l’établissement (le mot de la direction)',
   engager_frais: 'Engager l’école sur les frais',
 };
 
@@ -174,9 +176,93 @@ export class ErreurDepart extends Error {
   override name = 'ErreurDepart';
 }
 
-/** « Lycée X · site Centre » ou « Lycée X · tout l’établissement ». */
-export function perimetreDuMandat(m: Pick<MandatEcole, 'etablissement' | 'site'>): string {
-  return m.site ? `${m.etablissement} · ${m.site}` : `${m.etablissement} · tout l’établissement`;
+// Le nom d'un site, lisible ------------------------------------------------------------------------------------------
+
+/** Le libellé d'un site sans nom (ticket 291). */
+export const SITE_SANS_NOM = 'Site sans nom';
+
+/**
+ * Le nom d'un site tel qu'il s'écrit, ou rien quand il manque. Un site sans libellé arrive vide de l'adaptateur, qui lit
+ * `campus_label` (`nomDuSiteLu`, `20261208100000_libelle_du_site.sql`) : sa forme ne décide jamais (« annexe » est un nom).
+ */
+export function nomHumainDuSite(brut: string | null | undefined): string | null {
+  return brut?.trim() || null;
+}
+
+/** « Site Plateau » ; un nom qui commence déjà par « Site » reste tel quel (jamais « Site Site ») ; sans nom, « Site sans nom ». */
+export function siteEnMots(brut: string | null | undefined): string {
+  const nom = nomHumainDuSite(brut);
+  if (!nom) return SITE_SANS_NOM;
+  return /^site(?![\p{L}\p{N}])/iu.test(nom) ? nom : `Site ${nom}`;
+}
+
+/** Le nom court d'un site dans une énumération (« Paraîtra sur : Plateau, Site sans nom »). */
+export const nomCourtDuSite = (brut: string | null | undefined) =>
+  nomHumainDuSite(brut) ?? SITE_SANS_NOM;
+
+const sansAccent = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+/** Un nom de site qui nomme un cycle (« Site Lycée », « Primaire ») : il peut contredire les niveaux lus. */
+const NOMME_UN_CYCLE =
+  /(^|[^\p{L}])(creches?|garderies?|maternelles?|primaires?|colleges?|lycees?|techniques?|professionnel(le)?s?|superieurs?)(?![\p{L}])/u;
+
+/**
+ * Les cycles d'un site en mots (« Maternelle et primaire »), lus sur la page publiée de CE site. Rien quand ils manquent,
+ * ni quand le nom du site nomme lui-même un cycle : « Site Lycée · De la maternelle au lycée » se contredit, et l'écran
+ * ne choisit pas entre le nom et la donnée (ticket 291).
+ */
+export function cyclesDuSite(
+  brut: string | null | undefined,
+  niveaux: readonly Valeur<'niveau'>[] | null | undefined,
+): string | null {
+  if (!niveaux?.length) return null;
+  const nom = nomHumainDuSite(brut);
+  if (nom && NOMME_UN_CYCLE.test(sansAccent(nom))) return null;
+  return niveauxEnMots(niveaux) || null;
+}
+
+/** « Lycée X · Centre » ou « Lycée X · tout l’établissement » ; un site sans nom : « Lycée X · Site sans nom ». */
+export function perimetreDuMandat(
+  m: Pick<MandatEcole, 'etablissement' | 'siteId' | 'site'>,
+): string {
+  return m.siteId
+    ? `${m.etablissement} · ${nomCourtDuSite(m.site)}`
+    : `${m.etablissement} · tout l’établissement`;
+}
+
+/**
+ * Ce qu'un accès permet et ne permet pas, selon sa portée (ticket 291, planche `Cn-compte-ecole-tel`). La base reste juge
+ * (`school_membership_allows`, relu par « Ce que cet accès permet ») : ces phrases ne font que dire la règle en clair.
+ */
+export function porteeDuMandat(m: Pick<MandatEcole, 'siteId' | 'site'>): {
+  portee: string;
+  permet: string[];
+  nePermetPas: string[];
+} {
+  const communs = [
+    'Publier sans relecture : NTanova relit chaque correction avant qu’elle paraisse',
+    'Modifier d’ici les frais, la présentation ou les photos : écrivez à NTanova',
+  ];
+  if (m.siteId)
+    return {
+      portee: `Ce site seulement : ${siteEnMots(m.site)}`,
+      permet: [
+        'Proposer une correction des horaires, des équipements et des services de ce site',
+        'Lire le mot de la direction',
+      ],
+      nePermetPas: [
+        'Proposer le mot de la direction, commun à tout l’établissement',
+        'Agir sur les autres sites de l’établissement',
+        ...communs,
+      ],
+    };
+  return {
+    portee: 'Tout l’établissement : chacun de ses sites',
+    permet: [
+      'Proposer une correction des horaires, des équipements et des services de chaque site',
+      'Proposer le mot de la direction, commun à tout l’établissement',
+    ],
+    nePermetPas: communs,
+  };
 }
 
 /** Une clé stable d'un mandat tel qu'il est lu : un changement de statut ou de périmètre change la clé. */
