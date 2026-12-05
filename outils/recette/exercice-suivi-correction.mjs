@@ -30,14 +30,18 @@
 //   4. la bonne révision servie sur l'ESSAI seulement : le constat à l'adresse d'essai est refusé, celui de la production
 //      laisse la correction en attente ;
 //   5. la production sert la révision acceptée : « en ligne », le moment de construction lu est gardé ; dans le site
-//      actuel, l'école lit « Vos horaires sont sur la page », ses cases reprennent les horaires acceptés, et « Voir la page
+//      actuel, l'école lit « Vos horaires sont sur votre page », ses cases reprennent les horaires acceptés, et « Voir la page
 //      publique » mène, depuis l'essai, à `https://ntanova.com` (le `site` de la construction ; la recette l'aiguille vers
 //      le serveur de production, l'essai servant alors une autre révision) : la fiche ouverte porte la révision acceptée ;
 //   6. la fiche retirée de la publication : « mise en ligne confirmée le …, la fiche est actuellement retirée », plus de
 //      lien (site actuel seulement) ;
 //   7. une correction acceptée puis remplacée par une saisie de NTanova servie à sa place : « Remplacée », sans lien ;
-//   8. un site jamais publié : une correction acceptée ne se constate pas et n'a pas de lien ; aucune violation de la CSP ;
-//   9. la pile effacée, vérifié.
+//   8. lot C1 (site actuel seulement) : A servie, C enregistrée au catalogue sans reconstruction, B proposée puis acceptée,
+//      horaires puis équipements : « Ma page » (Chromium, essai) lit A dans la page servie et B en attente, jamais C pour
+//      la page ; la page servie illisible se dit et le suivi reste ; après reconstruction, B est dans la page servie,
+//      constatée, et « Ma page » le lit ;
+//   9. un site jamais publié : une correction acceptée ne se constate pas et n'a pas de lien ; aucune violation de la CSP ;
+//  10. la pile effacée, vérifié.
 //
 // Google n'est pas joué (comme `exercice-refus-depart.mjs`) : son script est remplacé par un bouton d'essai, et la réponse
 // de Supabase Auth à `grant_type=id_token` par celle, réelle, d'une connexion par mot de passe.
@@ -182,25 +186,33 @@ try {
   const E = {
     palmiers: 'a5000000-0000-4000-8000-00000000d001',
     fleuve: 'a5000000-0000-4000-8000-00000000d002',
+    manguiers: 'a5000000-0000-4000-8000-00000000d003',
   };
   const SITE = {
     palmiers: 'b5000000-0000-4000-8000-00000000d011',
     // Un site jamais publié (« prête ») : la fiche n'existe pas en ligne.
     fleuve: 'b5000000-0000-4000-8000-00000000d021',
+    // Lot C1 (reprise du 05/12) : trois valeurs distinctes, A servie, C au catalogue, B acceptée.
+    manguiers: 'b5000000-0000-4000-8000-00000000d031',
   };
   sql(`
     insert into public.institutions (id, name, kind) values
       ('${E.palmiers}', '[Exemple] École des Palmiers', 'privee'),
-      ('${E.fleuve}', '[Exemple] Groupe scolaire du Fleuve', 'privee');
+      ('${E.fleuve}', '[Exemple] Groupe scolaire du Fleuve', 'privee'),
+      ('${E.manguiers}', '[Exemple] École des Manguiers', 'privee');
     insert into public.campuses (id, institution_id, slug, division_id, origin, label, publication)
     select v.id::uuid, v.inst::uuid, v.slug, d.id, 'admin', null, v.pub
     from (values
       ('${SITE.palmiers}', '${E.palmiers}', 'recette-d-palmiers', 'publiee'),
-      ('${SITE.fleuve}', '${E.fleuve}', 'recette-d-fleuve', 'prete')
+      ('${SITE.fleuve}', '${E.fleuve}', 'recette-d-fleuve', 'prete'),
+      ('${SITE.manguiers}', '${E.manguiers}', 'recette-d-manguiers', 'publiee')
     ) v(id, inst, slug, pub)
     cross join (select id from public.geo_divisions where path::text = 'congo.pointe_noire.pointe_noire.tie_tie') d;
     update public.campuses set shifts = '{matin}', shifts_source = 'administration', shifts_declared_on = '2026-11-20'
-      where id::text like 'b5000000-%';`);
+      where id::text like 'b5000000-%';
+    insert into public.campus_facts (campus_id, key, value, source, observed_on) values
+      ('${SITE.manguiers}', 'eau', 'present', 'terrain', '2026-11-20'),
+      ('${SITE.manguiers}', 'cantine', 'absent', 'ecole', '2026-11-20');`);
 
   const personnes = {};
   for (const cle of ['ada', 'rose']) {
@@ -235,6 +247,7 @@ try {
   for (const [institution, site] of [
     [E.palmiers, SITE.palmiers],
     [E.fleuve, SITE.fleuve],
+    [E.manguiers, SITE.manguiers],
   ]) {
     const i = await rpc(
       'invite_school_member',
@@ -590,15 +603,17 @@ try {
       .getByRole('navigation', { name: 'Mon école' })
       .getByRole('link', { name: new RegExp(`^${destination}`) })
       .click();
+    // Le titre peut porter, pour le lecteur d'écran, l'école et le site (« Ma page · … », lot C1).
     await page
-      .getByRole('heading', { level: 1, name: destination, exact: true })
+      .getByRole('heading', { level: 1, name: new RegExp(`^${destination}( ·|$)`) })
       .waitFor({ timeout: 15000 });
   };
   const ouvrirHoraires = async () => {
     await allerA('Ma page');
     await page
-      .getByRole('button', { name: 'Voir et corriger : les horaires' })
-      .or(page.getByRole('button', { name: 'Reprendre ma correction : les horaires' }))
+      .getByRole('button', {
+        name: /^(Modifier|Reprendre la saisie|Voir ma correction) : les horaires$/,
+      })
       .click({ timeout: 15000 });
     await page
       .getByRole('heading', { level: 2, name: 'Horaires', exact: true })
@@ -620,7 +635,7 @@ try {
     await allerA('Suivi');
   }
   const suivi = page?.getByRole('region', { name: 'Votre dernière correction' });
-  const lien = suivi?.getByRole('link', { name: 'Voir la page publique' });
+  const lien = suivi?.getByRole('link', { name: /^Voir ma page/ });
   const revenir = async () => {
     if (LOT_D) return;
     // Le retour sur l'écran relit les propositions (comme un retour d'onglet sur le téléphone).
@@ -663,7 +678,7 @@ try {
   etape('Envoyer, répondre à la question, être accepté');
   // La correction précédente (en ligne par l'appel d'avant) est suivie en haut : « sur la page », lien vers la fiche.
   await constatEcran(
-    () => lit('Vos horaires sont sur la page.'),
+    () => lit('Vos horaires sont sur votre page.'),
     'La correction constatée par l’appel d’avant se lit « sur la page »',
   );
   // Les cases portent les horaires en ligne (matin, après-midi) : la correction ajoute le soir.
@@ -785,9 +800,9 @@ try {
   await revenir();
   await constatEcran(
     async () =>
-      (await lit('Vos horaires sont sur la page.')) &&
+      (await lit('Vos horaires sont sur votre page.')) &&
       (await lien.getAttribute('href')) === `https://ntanova.com/ecoles/${numero(SITE.palmiers)}/`,
-    '« Vos horaires sont sur la page », avec « Voir la page publique » vers l’origine de production, depuis l’essai',
+    '« Vos horaires sont sur votre page », avec « Voir la page publique » vers l’origine de production, depuis l’essai',
   );
   await constatEcran(async () => {
     await ouvrirHoraires();
@@ -827,7 +842,7 @@ try {
     try {
       await suivi
         .getByText(
-          /^NTanova a confirmé la mise en ligne des horaires le .+\. La fiche est actuellement retirée\.$/,
+          /^NTanova a confirmé la mise en ligne des horaires le .+\. Votre page est actuellement retirée\.$/,
         )
         .waitFor({ timeout: 15000 });
     } catch {
@@ -836,10 +851,10 @@ try {
     }
     return (
       retireeLue &&
-      (await suivi.getByText('Vos horaires sont sur la page.', { exact: true }).count()) === 0 &&
+      (await suivi.getByText('Vos horaires sont sur votre page.', { exact: true }).count()) === 0 &&
       (await lien.count()) === 0
     );
-  }, '« NTanova a confirmé la mise en ligne des horaires le …. La fiche est actuellement retirée. », sans lien');
+  }, '« NTanova a confirmé la mise en ligne des horaires le …. Votre page est actuellement retirée. », sans lien');
   await capturer('fiche-retiree');
   sql(`update public.campuses set publication = 'publiee' where id = '${SITE.palmiers}'`);
   await revenir();
@@ -890,6 +905,282 @@ try {
     'L’école lit « Remplacée », sans lien',
   );
   await capturer('remplacee');
+
+  // 4. Lot C1, reprise du 05/12 : trois valeurs distinctes, contre une page réellement construite et servie ----------------
+  // A est servie ; NTanova enregistre C au catalogue sans reconstruire ; l'école propose B (sur C) et NTanova l'accepte.
+  // « Ma page » (Chromium, sur l'essai) lit la fiche servie : A pour les familles, B en attente, jamais C pour la page. Puis
+  // le site est reconstruit : B est dans la page servie, et « Ma page » le dit. Horaires puis équipements.
+  if (!LOT_D) {
+    etape('Ma page : A servie, C au catalogue, B acceptée (horaires et équipements)');
+    const T = {
+      horaires: {
+        A: 'Le matin seulement',
+        C: 'L’après-midi seulement',
+        B: 'L’après-midi · Le soir',
+      },
+      equipements: {
+        A: 'Il y en a : Eau. Il n’y en a pas : Cantine.',
+        C: 'Il y en a : Eau, Électricité. Il n’y en a pas : Cantine.',
+        B: 'Il y en a : Cantine, Eau, Électricité.',
+      },
+    };
+    // La fiche servie, comme la lit « Ma page » : ses deux attributs de valeurs (`src/modele/page-servie.ts`).
+    const servieDe = async (cible) => {
+      const html = await fetch(`${url(cible, SITE.manguiers)}?lecture=${Date.now()}`, {
+        cache: 'no-store',
+      }).then((r) => r.text());
+      const un = (a) => [
+        ...new Set([...html.matchAll(new RegExp(`${a}="([^"]*)"`, 'g'))].map((m) => m[1])),
+      ];
+      return {
+        horaires: un('data-horaires-servis').join('|'),
+        equipements: un('data-equipements-servis').join('|'),
+        revisionH: un('data-revision-horaires').join('|'),
+        revisionE: un('data-revision-equipements').join('|'),
+      };
+    };
+    const catalogue = () =>
+      sql(`select concat_ws(' / ', (select shifts::text from public.campuses where id = '${SITE.manguiers}'),
+             (select string_agg(key || ':' || value, ',' order by key) from public.campus_facts where campus_id = '${SITE.manguiers}'))`);
+    const bloc = (titre) =>
+      page.getByRole('main').getByRole('region', { name: titre, exact: true });
+    const lireBloc = async (titre) => {
+      const b = bloc(titre);
+      await b.waitFor({ timeout: 15000 });
+      return {
+        termes: await b.getByRole('term').allInnerTexts(),
+        definitions: await b.getByRole('definition').allInnerTexts(),
+        correction: (await b.locator('[data-correction]').allInnerTexts()).join(' '),
+        avertissement: (await b.locator('[data-avertissement-page]').allInnerTexts()).join(' '),
+        texte: await b.innerText(),
+      };
+    };
+    const attendreBloc = async (titre, condition, texte) => {
+      let lu = null;
+      for (let i = 0; i < 30; i += 1) {
+        lu = await lireBloc(titre).catch(() => null);
+        if (lu && condition(lu)) return constat(true, texte);
+        await pause(500);
+      }
+      console.error(`${titre} lu :\n${JSON.stringify(lu, null, 2)}`);
+      constat(false, texte);
+    };
+    const capturerPage = async (nom) => {
+      if (!CAPTURES) return;
+      mkdirSync(CAPTURES, { recursive: true });
+      await page.setViewportSize({ width: 375, height: 812 });
+      await bloc('Horaires').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(CAPTURES, `${nom}-375.png`), fullPage: true });
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.screenshot({ path: join(CAPTURES, `${nom}-1280.png`), fullPage: true });
+      await page.setViewportSize({ width: 360, height: 640 });
+    };
+
+    // A : une construction, servie sur l'essai (l'écran de l'école) et la production.
+    const bA = await construire();
+    if (!bA.ok) throw new Error(`Construction : ${bA.erreur}`);
+    await servir('essai', bA.sortie);
+    await servir('production', bA.sortie);
+    const servieA = await servieDe('essai');
+    constat(
+      servieA.horaires === 'matin' && servieA.equipements === 'cantine:absent eau:present',
+      `A lue dans la page servie : horaires « ${servieA.horaires} », équipements « ${servieA.equipements} »`,
+    );
+
+    // C : NTanova enregistre au catalogue, par ses écrans (les mêmes appels), sans reconstruire.
+    const cH = await rpc(
+      'set_campus_profile',
+      {
+        p_campus: SITE.manguiers,
+        p_shifts: ['apres_midi'],
+        p_languages: [],
+        p_declared_on: '2026-12-04',
+        p_source: 'administration',
+      },
+      ada.jeton,
+    );
+    const cE = await rpc(
+      'set_school_fact',
+      {
+        p_campus: SITE.manguiers,
+        p_fact: null,
+        p_key: 'electricite',
+        p_label: null,
+        p_value: 'present',
+        p_source: 'ecole',
+        p_observed_on: '2026-12-04',
+        p_note: null,
+      },
+      ada.jeton,
+    );
+    if (cH.statut >= 300 || cE.statut >= 300)
+      throw new Error(`Catalogue C : ${cH.statut} ${cH.texte} ${cE.statut} ${cE.texte}`);
+    const servieC = await servieDe('essai');
+    constat(
+      catalogue() === '{apres_midi} / cantine:absent,eau:present,electricite:present' &&
+        servieC.horaires === 'matin' &&
+        servieC.equipements === servieA.equipements,
+      'C au catalogue (après-midi ; électricité), la page servie porte toujours A',
+    );
+
+    await choisirSite('Manguiers');
+    await allerA('Ma page');
+    await attendreBloc(
+      'Horaires',
+      (l) =>
+        l.definitions.join('|') === `${T.horaires.A}|${T.horaires.C}` &&
+        l.texte.includes('Mise à jour du site à venir'),
+      'Ma page : A « Sur votre page », C « Enregistré par NTanova, à la prochaine mise à jour du site »',
+    );
+    await attendreBloc(
+      'Équipements et services',
+      (l) => l.definitions.join('|') === `${T.equipements.A}|${T.equipements.C}`,
+      'Équipements : A sur la page, C enregistré à part',
+    );
+
+    // B : l'école propose depuis Ma page (horaires) et par l'appel de la rubrique (équipements) ; NTanova accepte.
+    await ouvrirHoraires();
+    const casesC =
+      (await page.getByRole('checkbox', { name: 'L’après-midi' }).isChecked()) &&
+      !(await page.getByRole('checkbox', { name: 'Le matin' }).isChecked());
+    await page.getByRole('checkbox', { name: 'Le soir' }).check();
+    await envoyerPuisSuivre();
+    constat(casesC, 'La saisie part du catalogue (C), pas de la page servie');
+    const baseE = await rpc(
+      'my_campus_page',
+      { p_campus: SITE.manguiers, p_rubric: 'equipements' },
+      rose.jeton,
+    );
+    const pE = randomUUID();
+    const envoiE = await rpc(
+      'submit_page_proposal',
+      {
+        p_id: pE,
+        p_campus: SITE.manguiers,
+        p_rubric: 'equipements',
+        p_base: baseE.json[0].base,
+        p_proposed: { changes: [{ key: 'cantine', value: 'present' }] },
+      },
+      rose.jeton,
+    );
+    if (envoiE.statut !== 200) throw new Error(`Équipements : ${envoiE.statut} ${envoiE.texte}`);
+    const pH = sql(
+      `select id from prive.page_proposals where campus_id = '${SITE.manguiers}' and rubric = 'horaires' and status = 'envoyee'`,
+    );
+    const departs = sql(
+      `select string_agg(rubric || '=' || base::text, ' ; ' order by rubric) from prive.page_proposals where id in ('${pH}', '${pE}')`,
+    );
+    constat(
+      (await decider(pH, 'accepter')).statut === 200 &&
+        (await decider(pE, 'accepter')).statut === 200,
+      'NTanova accepte les deux corrections (`decide_page_proposal`)',
+    );
+    const servieB0 = await servieDe('essai');
+    constat(
+      departs.includes('apres_midi') &&
+        departs.includes('electricite') &&
+        catalogue() === '{apres_midi,soir} / cantine:present,eau:present,electricite:present' &&
+        servieB0.horaires === 'matin' &&
+        servieB0.equipements === servieA.equipements,
+      'Les départs sont C ; le catalogue porte B ; la page servie porte toujours A',
+    );
+    await allerA('Ma page');
+    await revenir();
+    await attendreBloc(
+      'Horaires',
+      (l) =>
+        l.texte.includes('Acceptée, en attente de mise en ligne') &&
+        l.termes.join('|') === 'Sur votre page' &&
+        l.definitions.join('|') === T.horaires.A &&
+        l.correction.includes(T.horaires.B) &&
+        !l.texte.includes(T.horaires.C),
+      `Horaires : A (« ${T.horaires.A} ») sur la page, B acceptée en attente, C jamais donnée pour la page`,
+    );
+    await attendreBloc(
+      'Équipements et services',
+      (l) =>
+        l.texte.includes('Acceptée, en attente de mise en ligne') &&
+        l.definitions.join('|') === T.equipements.A &&
+        l.correction.includes(T.equipements.B) &&
+        !l.texte.includes(T.equipements.C),
+      'Équipements : A sur la page, B acceptée en attente, C jamais donnée pour la page',
+    );
+    await capturerPage('reel-b-acceptee-a-servie');
+
+    // La page servie ne se lit pas : Ma page le dit, B reste en attente, le suivi reste.
+    const fiche = `${ORIGINE.essai}/ecoles/**`;
+    await contexte.route(fiche, (r) => r.abort());
+    await revenir();
+    await attendreBloc(
+      'Horaires',
+      (l) =>
+        l.avertissement.startsWith('Votre page en ligne ne se lit pas pour le moment') &&
+        l.termes.length === 0 &&
+        l.correction.includes(T.horaires.B),
+      'Page servie illisible : Ma page le dit et garde B en attente',
+    );
+    constat(
+      await page
+        .getByRole('region', { name: 'Ma page en ligne' })
+        .getByRole('button', { name: /^(Suivi|Répondre)/ })
+        .isVisible(),
+      'Le suivi reste accessible',
+    );
+    await capturerPage('reel-page-illisible');
+    await contexte.unroute(fiche);
+
+    // Reconstruction : B dans la page servie ; le constat de la production la met en ligne ; Ma page le lit.
+    const bB = await construire();
+    if (!bB.ok) throw new Error(`Construction : ${bB.erreur}`);
+    await servir('essai', bB.sortie);
+    await servir('production', bB.sortie);
+    const servieB = await servieDe('production');
+    constat(
+      servieB.horaires === 'apres_midi soir' &&
+        servieB.equipements === 'cantine:present eau:present electricite:present',
+      `Après reconstruction, B lue dans la page servie : « ${servieB.horaires} », « ${servieB.equipements} »`,
+    );
+    const constatsB = [];
+    for (const [rubrique, revisionVue] of [
+      ['horaires', servieB.revisionH],
+      ['equipements', servieB.revisionE],
+    ])
+      constatsB.push(
+        await rpc(
+          'record_public_revision',
+          {
+            p_campus: SITE.manguiers,
+            p_rubric: rubrique,
+            p_url: url('production', SITE.manguiers),
+            p_revision_seen: revisionVue,
+          },
+          ada.jeton,
+        ),
+      );
+    constat(
+      constatsB.every((r) => r.statut === 200) &&
+        statut(pH) === 'en_ligne' &&
+        statut(pE) === 'en_ligne',
+      'Les deux constats de la production : en ligne',
+    );
+    await allerA('Ma page');
+    await revenir();
+    await attendreBloc(
+      'Horaires',
+      (l) =>
+        l.texte.includes('Sur votre page') &&
+        l.definitions.join('|') === T.horaires.B &&
+        l.correction === '' &&
+        l.avertissement === '',
+      `Horaires : « Sur votre page », ${T.horaires.B}`,
+    );
+    await attendreBloc(
+      'Équipements et services',
+      (l) => l.definitions.join('|') === T.equipements.B && l.correction === '',
+      `Équipements : « Sur votre page », ${T.equipements.B}`,
+    );
+    await capturerPage('reel-b-sur-la-page');
+  }
 
   etape('Un site jamais publié');
   // Les cases portent les horaires du site (matin) : la correction ajoute le soir.

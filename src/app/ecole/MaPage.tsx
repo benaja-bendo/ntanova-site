@@ -59,7 +59,13 @@ import {
   RubriqueEquipements,
   type SaisieEquipements,
 } from './RubriqueEquipements';
-import { BlocACircuit, BlocsDeLaPage, EnTeteDeLaPage, usePagePubliee } from './ApercuDeLaPage';
+import {
+  BlocACircuit,
+  BlocsDeLaPage,
+  EnTeteDeLaPage,
+  usePagePubliee,
+  usePageServie,
+} from './ApercuDeLaPage';
 import { blocsDesCircuits } from '../../modele/apercu-page';
 import { IconeOeil } from '@/ui/shadcn/icones';
 import { Bandeau } from '@/ui/v2/formulaire';
@@ -485,6 +491,9 @@ export function MaPage({
   };
 
   const publiee = usePagePubliee(port, siteId);
+  // Ce que lisent les familles : la fiche servie, lue sur ce site web (reprise du 05/12).
+  const pret = etat.lecture.etat === 'pret' ? etat.lecture.page : null;
+  const servie = usePageServie(port, pret?.publie ? pret.numeroPublic : null);
 
   const { lecture } = etat;
   if (lecture.etat !== 'pret') return <EtatDeLecture etat={etat} />;
@@ -529,6 +538,7 @@ export function MaPage({
     propositions,
     propositionsEquipements,
     saisies: etat.saisies,
+    servie,
   });
   const suivie = suiviesDuSite(lecture)[0] ?? null;
   const repondre = suivie?.p.statut === 'precision_demandee';
@@ -579,9 +589,9 @@ export function MaPage({
         }}
       />
       <p className="m-0 text-sm text-muted-foreground" data-legende-etats>
-        « Sur votre page » : NTanova a constaté la valeur sur la page que lisent les familles. «
-        Publié » : la version publiée par NTanova, que votre page reprend à la mise à jour du site.
-        Une correction proposée ou acceptée ne change pas votre page avant sa mise en ligne.
+        « Sur votre page » : la valeur lue sur la page que voient les familles. « Publié » : la
+        version enregistrée par NTanova, que votre page reprend à la mise à jour du site. Une
+        correction proposée ou acceptée ne change pas votre page avant sa mise en ligne.
       </p>
     </div>
   );

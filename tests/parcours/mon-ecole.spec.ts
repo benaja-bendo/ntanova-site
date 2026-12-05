@@ -1776,7 +1776,8 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
     await expect(
       main.getByRole('heading', { level: 2, name: '[Exemple] Bicala School' }),
     ).toBeVisible();
-    await expect(main.getByText('Site Plateau · Plateau', { exact: true })).toBeVisible();
+    // Le site et son lieu portent le même nom : un seul « Plateau ».
+    await expect(main.getByText('Site Plateau', { exact: true })).toBeVisible();
     const barre = (await page.getByRole('navigation', { name: 'Mon école' }).boundingBox())!;
     for (const geste of [
       commandes.getByRole('link', { name: /^Voir ma page/ }),
@@ -1816,26 +1817,45 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
       '/contact/fiche/731406/?sujet=ecole&motif=frais&depuis=direct',
     );
     await expect(demande).toHaveAttribute('target', '_blank');
-    await expect(horaires.getByRole('term')).toHaveText('Version publiée');
+    // Ce que lisent les familles : lu sur la page servie.
+    await expect(horaires.getByRole('term')).toHaveText('Sur votre page');
     await expect(horaires.getByRole('definition')).toHaveText('Le matin seulement');
     await sansDebordement(page);
 
-    // 3. Une correction d'horaires partie (B) : les familles lisent encore A ; B est « proposée », à part.
+    // 3. Trois valeurs distinctes. A est servie ; NTanova enregistre C au catalogue sans reconstruire le site ; l'école
+    // propose B (sur C) et NTanova l'accepte. Les familles lisent toujours A : jamais C n'est donné pour la page.
+    await ecrire(`
+      const site = e.sites.find((s) => s.numeroPublic === '731406');
+      e.pages[site.id].horaires = ['apres_midi'];
+    `);
+    await expect(horaires.getByText('Mise à jour du site à venir', { exact: true })).toBeVisible();
+    await expect(horaires.getByRole('term')).toHaveText([
+      'Sur votre page',
+      'Enregistré par NTanova, à la prochaine mise à jour du site',
+    ]);
+    await expect(horaires.getByRole('definition')).toHaveText([
+      'Le matin seulement',
+      'L’après-midi seulement',
+    ]);
+
     await ouvrirRubrique(page, 'Horaires');
+    await expect(page.getByRole('checkbox', { name: 'L’après-midi' })).toBeChecked();
     await page.getByRole('checkbox', { name: 'Le soir' }).check();
     await page.getByRole('button', { name: 'Envoyer à NTanova' }).click();
     await page.getByRole('button', { name: 'Toutes les rubriques' }).click();
     await expect(horaires.getByText('Correction proposée', { exact: true })).toBeVisible();
-    await expect(horaires.getByRole('definition')).toHaveText('Le matin seulement');
+    await expect(horaires.getByRole('definition')).toHaveText([
+      'Le matin seulement',
+      'L’après-midi seulement',
+    ]);
     await expect(horaires.locator('[data-correction]')).toHaveText(
-      'Correction proposée, chez NTanovaLe matin · Le soir',
+      'Correction proposée, chez NTanovaL’après-midi · Le soir',
     );
     await expect(
       commandes.getByRole('button', { name: 'Suivi : suivre ma correction' }),
     ).toBeVisible();
 
-    // NTanova accepte B : la base, donc la projection publique, porte déjà B ; la page servie peut montrer A jusqu'à la mise
-    // à jour du site. Ma page garde A dans l'aperçu et dit que B attend sa mise en ligne.
+    // NTanova accepte B : le catalogue (la projection) porte B ; la page servie, pas encore reconstruite, montre A.
     await ecrire(`
       const p = e.propositions.find((x) => x.statut === 'envoyee');
       p.statut = 'acceptee'; p.accepteeLe = new Date().toISOString(); p.version += 1;
@@ -1844,25 +1864,41 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
     await expect(
       horaires.getByText('Acceptée, en attente de mise en ligne', { exact: true }),
     ).toBeVisible();
-    await expect(horaires.getByRole('term')).toHaveText('Publié avant votre correction');
+    await expect(horaires.getByRole('term')).toHaveText('Sur votre page');
     await expect(horaires.getByRole('definition')).toHaveText('Le matin seulement');
     await expect(horaires.locator('[data-correction]')).toHaveText(
-      'Acceptée par NTanova, attend sa mise en ligneLe matin · Le soir',
+      'Acceptée par NTanova, attend sa mise en ligneL’après-midi · Le soir',
     );
+    await expect(horaires).not.toContainText('L’après-midi seulement');
     await expect(
       horaires.getByRole('button', { name: 'Voir ma correction : les horaires' }),
     ).toBeVisible();
     await sansDebordement(page);
 
-    // Constatée sur la page servie : « Sur votre page », B, plus de correction à part.
+    // La page servie ne se lit pas : Ma page le dit, garde B en attente et le suivi.
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-panne', 'servie'));
+    await revenirSurLEcran(page);
+    await expect(horaires.locator('[data-avertissement-page]')).toHaveText(
+      'Votre page en ligne ne se lit pas pour le moment : ce que voient les familles n’est pas confirmé.',
+    );
+    await expect(horaires.getByRole('term')).toHaveCount(0);
+    await expect(horaires.locator('[data-correction]')).toContainText('L’après-midi · Le soir');
+    await expect(
+      commandes.getByRole('button', { name: 'Suivi : suivre ma correction' }),
+    ).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem('ntanova-faux-ecole-panne'));
+
+    // Le site est reconstruit et NTanova constate : B est sur la page servie.
     await ecrire(`
       const p = e.propositions.find((x) => x.statut === 'acceptee');
       p.statut = 'en_ligne'; p.enLigneLe = new Date().toISOString();
+      localStorage.removeItem('ntanova-faux-ecole-page-servie');
     `);
     await expect(horaires.getByText('Sur votre page', { exact: true }).first()).toBeVisible();
     await expect(horaires.getByRole('term')).toHaveText('Sur votre page');
-    await expect(horaires.getByRole('definition')).toHaveText('Le matin · Le soir');
+    await expect(horaires.getByRole('definition')).toHaveText('L’après-midi · Le soir');
     await expect(horaires.locator('[data-correction]')).toHaveCount(0);
+    await expect(horaires.locator('[data-avertissement-page]')).toHaveCount(0);
     await expect(horaires.getByRole('button', { name: 'Modifier : les horaires' })).toBeVisible();
 
     // 4. Moungali : rien de publié ; l'en-tête et chaque bloc restent reconnaissables, sans contenu inventé ; « Modifier »

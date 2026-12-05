@@ -125,7 +125,10 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     await expect(
       carteRubrique(page).getByText('Il y en a : Clôture, Électricité. Il n’y en a pas : Cantine.'),
     ).toBeVisible();
-    await expect(carteRubrique(page).getByText('Publié', { exact: true })).toBeVisible();
+    // Lu sur la page servie (reprise du 05/12).
+    await expect(
+      carteRubrique(page).getByText('Sur votre page', { exact: true }).first(),
+    ).toBeVisible();
     await expect(
       page.getByRole('region', { name: 'Frais' }).getByRole('link', {
         name: /^Demander un changement à NTanova/,
@@ -340,13 +343,13 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     ).toBeVisible();
     await expect(suivi(page).getByText(/Acceptée le /)).toBeVisible();
     await expect(suivi(page).getByRole('link', { name: /^Voir ma page/ })).toHaveCount(0);
-    // Reprise du 05/12 : acceptée, pas encore servie. La version publiée porte déjà la correction ; l'aperçu garde ce que
-    // l'école voyait en l'envoyant, et dit que la correction attend sa mise en ligne.
+    // Reprise du 05/12 : acceptée, pas encore servie. Le catalogue porte déjà la correction ; Ma page montre ce que sert
+    // encore la page en ligne, et dit que la correction attend sa mise en ligne.
     await allerA(page, 'Ma page');
     await expect(
       carteRubrique(page).getByText('Acceptée, en attente de mise en ligne', { exact: true }),
     ).toBeVisible();
-    await expect(carteRubrique(page).getByRole('term')).toHaveText('Publié avant votre correction');
+    await expect(carteRubrique(page).getByRole('term')).toHaveText('Sur votre page');
     await expect(carteRubrique(page).getByRole('definition')).toHaveText(
       'Il y en a : Clôture, Électricité. Il n’y en a pas : Cantine.',
     );

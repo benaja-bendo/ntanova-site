@@ -22,6 +22,7 @@ import {
   typeInformatif,
 } from './libelles';
 import { lienContact } from './liens-demandes';
+import type { PageServie, ValeursServies } from './page-servie';
 import { montantFrais } from './frais-ecole';
 import { dateLongue } from './pointe-noire';
 import type { EcolePubliee } from './ports';
@@ -421,8 +422,14 @@ function nouvelles(e: EcolePubliee, aujourdhui: string): BlocApercu {
  * Les valeurs arrivent déjà dites (`texte`) : ce module ne connaît ni les horaires ni les équipements.
  */
 export interface EntreeCircuit {
-  /** La version publiée ; `null` : pas lue (lecture en cours ou en panne). `texte` nul : la rubrique y est vide. */
+  /** La version publiée (la projection, donc le catalogue) ; `null` : pas lue (lecture en cours ou en panne). `texte` nul :
+   *  la rubrique y est vide. */
   publiee: { texte: string | null } | null;
+  /**
+   * Reprise du 05/12 : la page SERVIE, ce que lisent les familles. `texte` nul : la page n'en dit rien ; `absente` : pas
+   * encore de fiche à l'adresse publique ; `indisponible` : la page ne se lit pas ; `lecture` : pas encore lue.
+   */
+  servie: { texte: string | null } | 'absente' | 'indisponible' | 'lecture';
   /** Rien n'est publié pour ce site (fiche jamais publiée ou retirée). */
   sansPage: boolean;
   /** La correction suivie (`propositionSuivie`), ses deux valeurs dites, et si la version publiée porte la proposée. */
@@ -440,45 +447,92 @@ export interface BlocCircuit {
   pastille: string;
   ton: 'succes' | 'neutre' | 'attention';
   icone: 'fait' | 'attente' | null;
-  /** Ce que lisent les familles, avec ce qu'on en sait. */
+  /** Ce que lisent les familles : seulement une valeur lue sur la page servie (ou constatée par NTanova). */
   famille: { legende: string; texte: string } | null;
+  /** Le catalogue, quand la page servie ne le porte pas (encore) ou ne se lit pas : jamais pris pour la page servie. */
+  enregistre: { legende: string; texte: string } | null;
   /** La correction de l'école, tant qu'elle n'est pas sur la page. */
   correction: { legende: string; texte: string } | null;
   /** Une phrase quand il n'y a rien à montrer. */
   vide: string | null;
+  /** La page servie ne se lit pas, ou n'existe pas encore : on le dit, le reste du bloc et le suivi restent. */
+  avertissement: string | null;
   /** La commande de la rubrique : `voir` ouvre la correction en cours (on ne propose pas deux fois). */
   commande: 'modifier' | 'reprendre' | 'voir';
 }
 
 const RIEN = 'Rien de renseigné';
+export const SUR_VOTRE_PAGE = 'Sur votre page';
+export const PAGE_ILLISIBLE =
+  'Votre page en ligne ne se lit pas pour le moment : ce que voient les familles n’est pas confirmé.';
+export const PAGE_PAS_CONSTRUITE =
+  'Votre page en ligne n’existe pas encore : elle paraîtra à la prochaine mise à jour du site.';
 
+/**
+ * L'état d'une rubrique à circuit. Trois valeurs ne se confondent jamais (reprise du 05/12) : la page servie (A, ce que lisent
+ * les familles), le catalogue (ce que NTanova a enregistré, C, que la prochaine construction reprendra) et la correction de
+ * l'école (B). Le départ d'une correction est le catalogue au début de la saisie : il ne dit rien de la page servie.
+ */
 export function blocDeCircuit(e: EntreeCircuit): BlocCircuit {
   const s = e.suivie;
   const ouverte = !!s && EN_COURS.includes(s.statut);
   const commande = ouverte ? 'voir' : e.saisie ? 'reprendre' : 'modifier';
-  const publiee =
-    e.sansPage || !e.publiee?.texte ? null : { legende: 'Version publiée', texte: e.publiee.texte };
+  const servie = !e.sansPage && typeof e.servie === 'object' ? e.servie : null;
+  const projection = e.sansPage ? null : e.publiee;
+  const famille = servie?.texte ? { legende: SUR_VOTRE_PAGE, texte: servie.texte } : null;
+  const avertissement = e.sansPage
+    ? null
+    : e.servie === 'indisponible'
+      ? PAGE_ILLISIBLE
+      : e.servie === 'absente'
+        ? PAGE_PAS_CONSTRUITE
+        : null;
   const vide = e.sansPage
     ? 'Rien n’est encore publié pour ce site.'
-    : e.publiee && e.publiee.texte === null
-      ? 'La version publiée n’en dit rien.'
+    : servie && servie.texte === null
+      ? 'Votre page en ligne n’en dit rien.'
       : null;
-  const base = { famille: publiee, correction: null, vide };
-  if (s?.statut === 'acceptee')
+  // Le catalogue, s'il dit autre chose que la page servie (ou si elle ne se lit pas) et autre chose que `sauf`.
+  const enregistre = (sauf: string | null) =>
+    projection?.texte && projection.texte !== servie?.texte && projection.texte !== sauf
+      ? {
+          legende: servie
+            ? 'Enregistré par NTanova, à la prochaine mise à jour du site'
+            : 'Version publiée',
+          texte: projection.texte,
+        }
+      : null;
+  const sur = (texte: string): BlocCircuit => ({
+    pastille: SUR_VOTRE_PAGE,
+    ton: 'succes',
+    icone: 'fait',
+    famille: { legende: SUR_VOTRE_PAGE, texte },
+    enregistre: enregistre(texte),
+    correction: null,
+    vide: null,
+    avertissement,
+    commande,
+  });
+
+  if (s?.statut === 'acceptee') {
+    // Lue sur la page servie : la correction y est déjà.
+    if (servie && s.propose !== null && servie.texte === s.propose) return sur(s.propose);
     return {
       pastille: 'Acceptée, en attente de mise en ligne',
       ton: 'neutre',
       icone: 'attente',
-      famille: e.sansPage
-        ? null
-        : { legende: 'Publié avant votre correction', texte: s.depart ?? RIEN },
+      famille,
+      enregistre: enregistre(s.propose),
       correction: {
         legende: 'Acceptée par NTanova, attend sa mise en ligne',
         texte: s.propose ?? RIEN,
       },
-      vide: e.sansPage ? vide : null,
+      vide,
+      avertissement,
       commande,
     };
+  }
+  const base = { famille, enregistre: enregistre(null), correction: null, vide, avertissement };
   if (s && ouverte)
     return {
       ...base,
@@ -502,22 +556,40 @@ export function blocDeCircuit(e: EntreeCircuit): BlocCircuit {
       icone: null,
       commande,
     };
-  if (s?.statut === 'en_ligne' && s.proposeePubliee && publiee)
-    return {
-      ...base,
-      pastille: 'Sur votre page',
-      ton: 'succes',
-      icone: 'fait',
-      famille: { legende: 'Sur votre page', texte: publiee.texte },
-      commande,
-    };
   if (e.sansPage)
     return { ...base, pastille: libelleEtatBloc.sans_page, ton: 'neutre', icone: null, commande };
-  if (!e.publiee)
+  if (servie) {
+    if (servie.texte === null)
+      return { ...base, pastille: libelleEtatBloc.absent, ton: 'neutre', icone: null, commande };
+    if (base.enregistre)
+      return {
+        ...base,
+        pastille: 'Mise à jour du site à venir',
+        ton: 'neutre',
+        icone: 'attente',
+        commande,
+      };
+    return sur(servie.texte);
+  }
+  // La page servie ne se lit pas : une correction que NTanova a constatée en ligne, et que le catalogue porte encore.
+  if (s?.statut === 'en_ligne' && s.proposeePubliee && projection?.texte)
+    return {
+      ...base,
+      pastille: SUR_VOTRE_PAGE,
+      ton: 'succes',
+      icone: 'fait',
+      famille: { legende: 'Constaté sur votre page par NTanova', texte: projection.texte },
+      enregistre: null,
+      commande,
+    };
+  if (e.servie === 'absente')
+    return { ...base, pastille: libelleEtatBloc.sans_page, ton: 'neutre', icone: null, commande };
+  if (!projection)
     return { ...base, pastille: 'Aperçu indisponible', ton: 'neutre', icone: null, commande };
   return {
     ...base,
-    pastille: e.publiee.texte === null ? libelleEtatBloc.absent : libelleEtatBloc.publie,
+    pastille: projection.texte === null ? libelleEtatBloc.absent : libelleEtatBloc.publie,
+    vide: projection.texte === null ? 'La version publiée n’en dit rien.' : base.vide,
     ton: 'neutre',
     icone: null,
     commande,
@@ -594,7 +666,12 @@ export function blocsDesCircuits(e: {
   propositions: readonly PropositionHoraires[];
   propositionsEquipements: readonly PropositionEquipements[];
   saisies: readonly RubriqueVitrine[];
+  /** La page servie (`PortVitrineEcole.pageServie`) ; `indisponible` : elle ne se lit pas ; `lecture` : pas encore lue. */
+  servie: PageServie | 'indisponible' | 'lecture';
 }): { horaires: BlocCircuit; equipements: BlocCircuit } {
+  const servieLue = typeof e.servie === 'object' && e.servie.etat === 'lue' ? e.servie : null;
+  const servieDe = (texte: (v: ValeursServies) => string | null): EntreeCircuit['servie'] =>
+    servieLue ? { texte: texte(servieLue) } : typeof e.servie === 'object' ? 'absente' : e.servie;
   const lue = e.publiee !== undefined;
   const ecole = e.publiee ?? null;
   const sansPage = lue && ecole === null;
@@ -621,6 +698,7 @@ export function blocsDesCircuits(e: {
   return {
     horaires: blocDeCircuit({
       publiee: publieeH,
+      servie: servieDe((v) => texteDesHoraires(v.horaires)),
       sansPage,
       saisie: e.saisies.includes('horaires'),
       suivie: suivieH && {
@@ -632,6 +710,7 @@ export function blocsDesCircuits(e: {
     }),
     equipements: blocDeCircuit({
       publiee: publieeE,
+      servie: servieDe((v) => texteDesEquipements(v.equipements)),
       sansPage,
       saisie: e.saisies.includes('equipements'),
       suivie: suivieE && {
@@ -642,4 +721,10 @@ export function blocsDesCircuits(e: {
       },
     }),
   };
+}
+
+/** La ligne sous le nom : « Site Plateau · Moungali » ; le lieu tombe quand il répète le nom du site (« Site Plateau »). */
+export function ligneDuSite(site: string, lieu: string | null): string {
+  const n = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  return [`Site ${site}`, lieu && n(lieu) !== n(site) ? lieu : null].filter(Boolean).join(' · ');
 }

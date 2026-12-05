@@ -18,10 +18,12 @@ import {
   libelleEtatBloc,
   type BlocApercu,
   type BlocCircuit,
+  ligneDuSite,
   type EtatBloc,
 } from '../../modele/apercu-page';
 import { jourDuCongo } from '../../modele/date-declaration';
 import type { PortEspaceEcole } from '../../modele/espace-ecole';
+import type { PageServie } from '../../modele/page-servie';
 import { ErreurReseau, type EcolePubliee } from '../../modele/ports';
 import { IconeAttente, IconeCamera, IconeCorriger, IconeFait } from '@/ui/shadcn/icones';
 import { v2 } from '@/ui/v2/classes';
@@ -74,6 +76,51 @@ export function usePagePubliee(port: PortEspaceEcole, siteId: string) {
     if (l) setLecture(l);
   };
   return { lecture, lire };
+}
+
+/**
+ * Reprise du 05/12 : la page SERVIE du site (ce que lisent les familles), lue à l'ouverture et au retour sur l'écran.
+ * `numeroPublic` nul : rien à lire (site sans fiche publiée). Une réponse d'un autre compte ou d'un autre site est jetée.
+ */
+export function usePageServie(
+  port: PortEspaceEcole,
+  numeroPublic: string | null,
+): PageServie | 'indisponible' | 'lecture' {
+  const [lecture, setLecture] = useState<{
+    numero: string | null;
+    servie: PageServie | 'indisponible' | 'lecture';
+  }>({ numero: numeroPublic, servie: 'lecture' });
+  const enCours = useRef(0);
+  useEffect(() => {
+    if (!numeroPublic) return;
+    let actif = true;
+    const lireEtPoser = () => {
+      const moi = port.compte();
+      const n = ++enCours.current;
+      void port.pageServie(numeroPublic).then(
+        (servie) => {
+          if (actif && n === enCours.current && port.compte() === moi)
+            setLecture({ numero: numeroPublic, servie });
+        },
+        () => {
+          if (actif && n === enCours.current && port.compte() === moi)
+            setLecture({ numero: numeroPublic, servie: 'indisponible' });
+        },
+      );
+    };
+    lireEtPoser();
+    const auRetour = () => {
+      if (document.visibilityState === 'visible') lireEtPoser();
+    };
+    document.addEventListener('visibilitychange', auRetour);
+    addEventListener('online', auRetour);
+    return () => {
+      actif = false;
+      document.removeEventListener('visibilitychange', auRetour);
+      removeEventListener('online', auRetour);
+    };
+  }, [port, numeroPublic]);
+  return lecture.numero === numeroPublic ? lecture.servie : 'lecture';
 }
 
 // L'en-tête -------------------------------------------------------------------------------------------------------------
@@ -158,9 +205,7 @@ export function EnTeteDeLaPage({
       <h2 id="ma-page-nom" className="m-0 mt-2 font-serif text-2xl leading-tight font-bold">
         {nom}
       </h2>
-      <p className="m-0 text-muted-foreground">
-        {[`Site ${site}`, lieu].filter(Boolean).join(' · ')}
-      </p>
+      <p className="m-0 text-muted-foreground">{ligneDuSite(site, lieu)}</p>
       <div className="mt-3">{commandes}</div>
     </section>
   );
@@ -319,7 +364,7 @@ export function BlocACircuit({
       id={id}
       titre={titre}
       pastille={<Pastille texte={bloc.pastille} ton={bloc.ton} icone={bloc.icone} />}
-      vide={!bloc.famille && !bloc.correction}
+      vide={!bloc.famille && !bloc.enregistre && !bloc.correction}
       commande={
         <button
           type="button"
@@ -335,10 +380,23 @@ export function BlocACircuit({
         </button>
       }
     >
-      {bloc.famille && (
-        <dl className="m-0 flex flex-wrap justify-between gap-x-4 gap-y-0.5 border-t border-border pt-2">
-          <dt className="text-muted-foreground">{bloc.famille.legende}</dt>
-          <dd className="m-0 font-bold break-words">{bloc.famille.texte}</dd>
+      {(bloc.famille || bloc.enregistre) && (
+        <dl className="m-0 flex flex-col gap-1 border-t border-border pt-2">
+          {[bloc.famille, bloc.enregistre].map(
+            (l) =>
+              l && (
+                <div
+                  key={l.legende}
+                  className="flex flex-wrap justify-between gap-x-4 gap-y-0.5"
+                  data-enregistre={l === bloc.enregistre ? '' : undefined}
+                >
+                  <dt className="text-muted-foreground">{l.legende}</dt>
+                  <dd className={cn('m-0 break-words', l === bloc.famille && 'font-bold')}>
+                    {l.texte}
+                  </dd>
+                </div>
+              ),
+          )}
         </dl>
       )}
       {bloc.correction && (
@@ -348,6 +406,11 @@ export function BlocACircuit({
         </div>
       )}
       {bloc.vide && <p className="m-0 text-sm">{bloc.vide}</p>}
+      {bloc.avertissement && (
+        <p className="m-0 text-sm text-muted-foreground" data-avertissement-page>
+          {bloc.avertissement}
+        </p>
+      )}
     </Bloc>
   );
 }

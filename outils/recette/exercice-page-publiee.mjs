@@ -12,11 +12,11 @@
 //   3. l'adaptateur lui-même (`src/infra/supabase/catalogue.ts`, chargé par jiti) lit chaque site ;
 //   4. le circuit de bout en bout, horaires puis équipements, par la vraie API : l'école propose par l'adaptateur de
 //      Mon école (`src/infra/supabase/espace-ecole.ts`, sa vraie session) ; un autre compte école et un compte sans mandat
-//      sont refusés ; NTanova accepte (`decide_page_proposal`) ; la page servie (la projection lue AVANT, comme une
-//      construction la fige) garde A et son constat laisse la correction acceptée, tandis que l'école lit « Acceptée, en
-//      attente de mise en ligne » avec A publié et B accepté (`blocsDesCircuits`, la fonction de l'écran) ; une nouvelle
-//      lecture de la projection (la construction suivante) porte B, son constat met la correction en ligne et l'école lit
-//      « Sur votre page » avec B ;
+//      sont refusés ; NTanova accepte (`decide_page_proposal`) ; la projection porte B aussitôt, le constat d'une lecture
+//      d'avant (révision de A) laisse la correction acceptée, et l'école lit B « Acceptée, en attente de mise en ligne »
+//      (`blocsDesCircuits`, la fonction de l'écran) ; une nouvelle lecture de la projection donne la révision acceptée, son
+//      constat met la correction en ligne. Ce que sert une page réellement construite (A, C, B) :
+//      `exercice-suivi-correction.mjs` ;
 //   5. la pile effacée, vérifié.
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -130,7 +130,8 @@ if (action === 'proposer-horaires') {
       revisionEquipements: publiee.revisionEquipements ?? null,
     },
     statuts: [...propositions, ...propositionsEquipements].map((p) => p.statut),
-    blocs: blocsDesCircuits({ publiee, propositions, propositionsEquipements, saisies: [] }),
+    // La page servie n'est pas lue ici (pas de construction) : l'exercice du suivi la lit.
+    blocs: blocsDesCircuits({ publiee, propositions, propositionsEquipements, saisies: [], servie: 'lecture' }),
   };
 } else if (action === 'refus') {
   // Ce que l'écran de Mon école tenterait pour un site qui n'est pas le sien.
@@ -365,11 +366,12 @@ try {
     const avant = servie.blocs[bloc];
     constat(
       avant.pastille === 'Publié' &&
-        avant.famille?.legende === 'Version publiée' &&
-        !!avant.famille.texte,
-      `Avant : « ${avant.famille?.texte} », publié (la page servie, figée avec la révision ${revision(servie.publiee).slice(0, 8)}…)`,
+        avant.famille === null &&
+        avant.enregistre?.legende === 'Version publiée' &&
+        !!avant.enregistre.texte,
+      `Avant : « ${avant.enregistre?.texte} », publié (la projection lue, révision ${revision(servie.publiee).slice(0, 8)}…)`,
     );
-    const texteA = avant.famille?.texte;
+    const texteA = avant.enregistre?.texte;
     const envoi = proposer();
     constat(
       envoi.statut === 'envoyee' && statut(envoi.id) === 'envoyee',
@@ -379,7 +381,7 @@ try {
     const texteB = enRelecture.correction?.texte;
     constat(
       enRelecture.pastille === 'Correction proposée' &&
-        enRelecture.famille?.texte === texteA &&
+        enRelecture.enregistre?.texte === texteA &&
         !!texteB &&
         texteB !== texteA,
       `L’école lit « Correction proposée » : « ${texteB} » chez NTanova, la version publiée inchangée`,
@@ -404,10 +406,10 @@ try {
     constat(
       apres.statuts.includes('acceptee') &&
         b.pastille === 'Acceptée, en attente de mise en ligne' &&
-        b.famille?.legende === 'Publié avant votre correction' &&
-        b.famille.texte === texteA &&
+        b.famille === null &&
+        b.enregistre === null &&
         b.correction?.texte === texteB,
-      `L’école lit A (« ${b.famille?.texte} ») et B acceptée en attente (« ${b.correction?.texte} »)`,
+      `L’école lit B acceptée en attente (« ${b.correction?.texte} ») ; sans page servie lue, rien n’est donné pour la page`,
     );
 
     // La construction suivante lit la projection : la page servie porte B et sa révision.
@@ -419,7 +421,10 @@ try {
     );
     const fin = ecole(S, directrice, 'lire', E.publie).blocs[bloc];
     constat(
-      fin.pastille === 'Sur votre page' && fin.famille?.texte === texteB && fin.correction === null,
+      fin.pastille === 'Sur votre page' &&
+        fin.famille?.legende === 'Constaté sur votre page par NTanova' &&
+        fin.famille.texte === texteB &&
+        fin.correction === null,
       `L’école lit « Sur votre page » : « ${fin.famille?.texte} »`,
     );
   };

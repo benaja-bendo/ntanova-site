@@ -380,6 +380,7 @@ export function poserScenarioBicala(): void {
   if (!estScenarioBicala(scenario)) return;
   localStorage.setItem('ntanova-faux-scenario', scenario);
   localStorage.removeItem('ntanova-faux-ecole');
+  localStorage.removeItem('ntanova-faux-ecole-page-servie');
   localStorage.setItem('ntanova-faux-ecole-compte', EMAIL_BICALA);
   const profils = JSON.parse(localStorage.getItem('ntanova-faux-ecole-profils') ?? '{}') as Record<
     string,

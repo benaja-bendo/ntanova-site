@@ -23,6 +23,7 @@ import { apercuApres, lignesEncoreServies, memesLignes } from '../../modele/equi
 import { jourDeBrazzaville } from '../../modele/relecture-vitrine';
 import {
   baseDe,
+  reconstruirePageServie,
   rubriqueDe,
   ecrireEtatEcole,
   lireEtatEcole,
@@ -238,10 +239,12 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
       ) as Record<string, string>;
       const vue = servies[siteId] ?? null;
       const resultats: { propositionId: string; statut: StatutProposition }[] = [];
+      let servieAJour = false;
       ecrireEtatEcole((e) => {
         const page = (e.pages ?? {})[siteId];
         const actuelle =
           (rubrique === 'equipements' ? page?.revisionEquipements : page?.revision) ?? null;
+        servieAJour = !!vue && vue === actuelle;
         for (const p of (e.propositions ?? []).filter(
           (x) => x.siteId === siteId && x.statut === 'acceptee' && rubriqueDe(x) === rubrique,
         )) {
@@ -282,6 +285,8 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
           resultats.push({ propositionId: p.id, statut: p.statut });
         }
       });
+      // La page servie porte la révision du catalogue : elle a été reconstruite, « Ma page » la relira (lot C1).
+      if (servieAJour) reconstruirePageServie(siteId);
       return { revisionVue: vue, construiteLe: vue ? construiteLe : null, resultats };
     },
   };

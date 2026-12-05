@@ -98,6 +98,7 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
     ).toEqual([
       "localStorage.setItem('ntanova-faux-scenario'",
       "localStorage.removeItem('ntanova-faux-ecole'",
+      "localStorage.removeItem('ntanova-faux-ecole-page-servie'",
       "localStorage.setItem('ntanova-faux-ecole-compte'",
       "localStorage.setItem('ntanova-faux-ecole-profils'",
     ]);
@@ -110,6 +111,8 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
     // Lot E : « Modifier mon profil » écrit le nom dans les profils imités, comme `profiles.display_name`.
     expect(code('src/infra/faux/espace-ecole.ts').match(/localStorage\.setItem\([^,]*/g)).toEqual([
       'localStorage.setItem(CLE_ECOLE',
+      // Lot C1 : la page servie figée de chaque site (`pageServie`), jamais une fiche du relais.
+      'localStorage.setItem(CLE_PAGE_SERVIE',
       "localStorage.setItem('ntanova-faux-ecole-profils'",
     ]);
     expect(code('src/infra/faux/mandats-admin.ts')).not.toMatch(

@@ -57,6 +57,7 @@ import {
   type SiteProposable,
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
+import { cheminDuRenvoi, lireValeursServies } from '../../modele/page-servie';
 import { avecDelai, lireListe, traduire, type ErreurApi } from './erreurs';
 import { lireDialogue } from './relecture-vitrine';
 
@@ -730,6 +731,34 @@ export function creerEspaceEcole(
         if (e instanceof TypeError) throw new ErreurReseau(e.message);
         throw e;
       }
+    },
+
+    async pageServie(numeroPublic) {
+      // Lot C1, reprise du 05/12 : la fiche que lisent les familles, sur ce site web, sans cache ni identifiant. La page
+      // courte `/ecoles/<numéro>/` renvoie vers la fiche (son `meta refresh`), qu'on suit une fois.
+      if (!/^[0-9]+$/.test(numeroPublic)) throw new ErreurReseau('Numéro public douteux.');
+      const lire = async (chemin: string) => {
+        try {
+          const r = await avecDelai(
+            fetch(`${location.origin}${chemin}?lecture=${Date.now()}`, {
+              cache: 'no-store',
+              credentials: 'omit',
+            }),
+            DELAI,
+          );
+          return { statut: r.status, html: r.ok ? await r.text() : '' };
+        } catch {
+          throw new ErreurReseau('La page en ligne ne se lit pas.');
+        }
+      };
+      let r = await lire(`/ecoles/${numeroPublic}/`);
+      const renvoi = r.statut === 200 ? cheminDuRenvoi(r.html) : null;
+      if (renvoi) r = await lire(renvoi);
+      if (r.statut === 404) return { etat: 'absente' };
+      if (r.statut !== 200) throw new ErreurReseau(`La page en ligne répond ${r.statut}.`);
+      const valeurs = lireValeursServies(r.html);
+      if (!valeurs) throw new ErreurReseau('La page en ligne ne dit pas ses valeurs.');
+      return { etat: 'lue', ...valeurs };
     },
 
     async retirerProposition(id, version) {

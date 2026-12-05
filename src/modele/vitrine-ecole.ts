@@ -10,6 +10,7 @@ import type {
   PropositionEquipements,
 } from './equipements-proposes';
 import { listes, type Valeur } from './listes';
+import type { PageServie } from './page-servie';
 import type { EcolePubliee } from './ports';
 import { dateLongue } from './pointe-noire';
 
@@ -551,6 +552,12 @@ export interface PortVitrineEcole {
    * n'est publié pour ce site. Ce n'est ni la base ni la page servie : la page en ligne la reprend à sa construction.
    */
   pagePubliee(siteId: string): Promise<EcolePubliee | null>;
+  /**
+   * Lot C1, reprise du 05/12 : la fiche SERVIE de ce site, lue à son adresse publique (`/ecoles/<numéro>/`) sur le site web
+   * qui sert cet écran, sans cache : ce que lisent les familles. `absente` : aucune fiche à cette adresse. Lève
+   * `ErreurReseau` si la fiche ne se lit pas ou ne dit pas ses valeurs (construction d'avant ce lot).
+   */
+  pageServie(numeroPublic: string): Promise<PageServie>;
   /** `POST /ecole/propositions/{id}/retirer` : lève `ErreurProposition`. */
   retirerProposition(id: string, version: number): Promise<StatutProposition>;
   /** `POST /ecole/propositions/{id}/reponses` : lève `ErreurProposition`. */

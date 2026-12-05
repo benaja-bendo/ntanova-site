@@ -8,11 +8,23 @@ import { describe, expect, it } from 'vitest';
 import {
   admissionOuverte,
   blocDeCircuit,
+  ligneDuSite,
+  PAGE_ILLISIBLE,
+  PAGE_PAS_CONSTRUITE,
   blocsDeLApercu,
   initialesDeLEcole,
   lienDemandeDeChangement,
   ORDRE_DES_RUBRIQUES,
 } from '../../src/modele/apercu-page';
+import {
+  ATTRIBUT_EQUIPEMENTS_SERVIS,
+  ATTRIBUT_HORAIRES_SERVIS,
+  cheminDuRenvoi,
+  encoderEquipementsServis,
+  encoderHorairesServis,
+  lireValeursServies,
+} from '../../src/modele/page-servie';
+import type { EntreeCircuit } from '../../src/modele/apercu-page';
 import type { EcolePubliee } from '../../src/modele/ports';
 
 const AUJOURDHUI = '2026-12-05';
@@ -150,79 +162,198 @@ describe('« Demander un changement à NTanova »', () => {
 });
 
 describe('les rubriques à circuit (horaires, équipements)', () => {
-  const publiee = (texte: string | null) => ({
-    publiee: { texte },
+  // A : la page servie ; C : le catalogue au début de la saisie (enregistré par NTanova, pas reconstruit) ; B : la
+  // correction de l'école.
+  const entree = (
+    projection: string | null,
+    servie: string | null | 'absente' | 'indisponible' | 'lecture',
+  ): Omit<EntreeCircuit, 'suivie'> => ({
+    publiee: { texte: projection },
+    servie:
+      servie === 'absente' || servie === 'indisponible' || servie === 'lecture'
+        ? servie
+        : { texte: servie },
     sansPage: false,
     saisie: false,
   });
   const suivie = (
     statut: 'envoyee' | 'precision_demandee' | 'acceptee' | 'en_ligne' | 'refusee',
-  ) => ({
-    statut,
-    depart: 'A',
-    propose: 'B',
-    proposeePubliee: false,
-  });
+    proposeePubliee = false,
+  ) => ({ statut, depart: 'C', propose: 'B', proposeePubliee });
 
-  it('acceptée, pas encore en ligne : l’aperçu garde A (la projection dit déjà B) et dit que B attend', () => {
-    const b = blocDeCircuit({
-      ...publiee('B'),
-      suivie: { ...suivie('acceptee'), proposeePubliee: true },
-    });
+  it('A servie, C au catalogue, B acceptée : A pour les familles, B en attente, jamais C pris pour la page', () => {
+    const b = blocDeCircuit({ ...entree('B', 'A'), suivie: suivie('acceptee', true) });
     expect(b.pastille).toBe('Acceptée, en attente de mise en ligne');
-    expect(b.famille).toEqual({ legende: 'Publié avant votre correction', texte: 'A' });
-    expect(b.correction?.texte).toBe('B');
+    expect(b.famille).toEqual({ legende: 'Sur votre page', texte: 'A' });
+    expect(b.correction).toEqual({
+      legende: 'Acceptée par NTanova, attend sa mise en ligne',
+      texte: 'B',
+    });
+    expect(b.enregistre).toBeNull();
+    expect(JSON.stringify(b)).not.toContain('"C"');
     expect(b.commande).toBe('voir');
   });
 
-  it('proposée : la version publiée, et la correction à part ; une question attend l’école', () => {
-    const b = blocDeCircuit({ ...publiee('A'), suivie: suivie('envoyee') });
-    expect(b).toMatchObject({ pastille: 'Correction proposée', famille: { texte: 'A' } });
-    expect(b.correction?.texte).toBe('B');
-    expect(blocDeCircuit({ ...publiee('A'), suivie: suivie('precision_demandee') })).toMatchObject({
-      pastille: 'À vous de répondre',
-      ton: 'attention',
+  it('acceptée, page servie illisible : on le dit, B reste en attente, le départ n’est pas présenté comme la page', () => {
+    const b = blocDeCircuit({ ...entree('B', 'indisponible'), suivie: suivie('acceptee', true) });
+    expect(b).toMatchObject({
+      pastille: 'Acceptée, en attente de mise en ligne',
+      famille: null,
+      enregistre: null,
+      correction: { texte: 'B' },
+      avertissement: PAGE_ILLISIBLE,
+      commande: 'voir',
     });
   });
 
-  it('« Sur votre page » seulement après le constat, et tant que la version publiée porte la correction', () => {
-    const constatee = { ...suivie('en_ligne'), proposeePubliee: true };
-    expect(blocDeCircuit({ ...publiee('B'), suivie: constatee })).toMatchObject({
+  it('acceptée et déjà lue sur la page servie : « Sur votre page » avec B', () => {
+    expect(blocDeCircuit({ ...entree('B', 'B'), suivie: suivie('acceptee', true) })).toMatchObject({
       pastille: 'Sur votre page',
       famille: { legende: 'Sur votre page', texte: 'B' },
-      commande: 'modifier',
+      correction: null,
     });
-    // Changée depuis par NTanova : plus de constat pour cette valeur.
-    expect(
-      blocDeCircuit({ ...publiee('C'), suivie: { ...constatee, proposeePubliee: false } }).pastille,
-    ).toBe('Publié');
-    expect(blocDeCircuit({ ...publiee('A'), suivie: null }).pastille).toBe('Publié');
   });
 
-  it('vide, sans page, aperçu illisible, saisie commencée : chacun le dit, et la commande reste', () => {
-    expect(blocDeCircuit({ ...publiee(null), suivie: null })).toMatchObject({
-      pastille: 'Absent',
-      famille: null,
-      vide: 'La version publiée n’en dit rien.',
+  it('proposée sur C pendant que A est servie : A, C enregistré à part, B chez NTanova ; une question attend l’école', () => {
+    const b = blocDeCircuit({ ...entree('C', 'A'), suivie: suivie('envoyee') });
+    expect(b).toMatchObject({
+      pastille: 'Correction proposée',
+      famille: { legende: 'Sur votre page', texte: 'A' },
+      enregistre: {
+        legende: 'Enregistré par NTanova, à la prochaine mise à jour du site',
+        texte: 'C',
+      },
+      correction: { texte: 'B' },
     });
     expect(
-      blocDeCircuit({ publiee: null, sansPage: true, saisie: false, suivie: null }).pastille,
-    ).toBe('Pas encore sur votre page');
-    const panne = blocDeCircuit({ publiee: null, sansPage: false, saisie: false, suivie: null });
-    expect(panne).toMatchObject({ pastille: 'Aperçu indisponible', commande: 'modifier' });
-    // L'aperçu en panne n'efface pas une correction acceptée : son ancienne valeur vient de la proposition.
+      blocDeCircuit({ ...entree('C', 'A'), suivie: suivie('precision_demandee') }),
+    ).toMatchObject({ pastille: 'À vous de répondre', ton: 'attention' });
+  });
+
+  it('sans correction : « Sur votre page » si la page servie porte le catalogue, sinon la mise à jour à venir', () => {
+    expect(blocDeCircuit({ ...entree('A', 'A'), suivie: null })).toMatchObject({
+      pastille: 'Sur votre page',
+      famille: { texte: 'A' },
+      enregistre: null,
+    });
+    expect(blocDeCircuit({ ...entree('C', 'A'), suivie: null })).toMatchObject({
+      pastille: 'Mise à jour du site à venir',
+      famille: { texte: 'A' },
+      enregistre: { texte: 'C' },
+    });
+    // En ligne, puis remplacée par NTanova et reconstruite : la page servie fait foi.
+    expect(blocDeCircuit({ ...entree('C', 'C'), suivie: suivie('en_ligne') })).toMatchObject({
+      pastille: 'Sur votre page',
+      famille: { texte: 'C' },
+    });
+  });
+
+  it('page servie illisible : « Publié » d’après le catalogue, dit comme tel, et l’avertissement ; un constat de NTanova reste', () => {
+    expect(blocDeCircuit({ ...entree('A', 'indisponible'), suivie: null })).toMatchObject({
+      pastille: 'Publié',
+      famille: null,
+      enregistre: { legende: 'Version publiée', texte: 'A' },
+      avertissement: PAGE_ILLISIBLE,
+    });
     expect(
-      blocDeCircuit({ publiee: null, sansPage: false, saisie: false, suivie: suivie('acceptee') })
-        .famille?.texte,
-    ).toBe('A');
-    expect(blocDeCircuit({ ...publiee('A'), saisie: true, suivie: null }).commande).toBe(
+      blocDeCircuit({ ...entree('B', 'indisponible'), suivie: suivie('en_ligne', true) }),
+    ).toMatchObject({
+      pastille: 'Sur votre page',
+      famille: { legende: 'Constaté sur votre page par NTanova', texte: 'B' },
+    });
+    expect(blocDeCircuit({ ...entree('A', 'lecture'), suivie: null }).avertissement).toBeNull();
+  });
+
+  it('vide, page pas encore construite, sans page, aperçu illisible, saisie commencée : chacun le dit, la commande reste', () => {
+    expect(blocDeCircuit({ ...entree(null, null), suivie: null })).toMatchObject({
+      pastille: 'Absent',
+      famille: null,
+      vide: 'Votre page en ligne n’en dit rien.',
+    });
+    expect(blocDeCircuit({ ...entree('A', 'absente'), suivie: null })).toMatchObject({
+      pastille: 'Pas encore sur votre page',
+      avertissement: PAGE_PAS_CONSTRUITE,
+    });
+    expect(
+      blocDeCircuit({
+        publiee: null,
+        servie: 'lecture',
+        sansPage: true,
+        saisie: false,
+        suivie: null,
+      }),
+    ).toMatchObject({ pastille: 'Pas encore sur votre page', avertissement: null });
+    expect(
+      blocDeCircuit({
+        publiee: null,
+        servie: 'indisponible',
+        sansPage: false,
+        saisie: false,
+        suivie: null,
+      }),
+    ).toMatchObject({ pastille: 'Aperçu indisponible', commande: 'modifier' });
+    expect(blocDeCircuit({ ...entree('A', 'A'), saisie: true, suivie: null }).commande).toBe(
       'reprendre',
     );
+  });
+
+  it('la ligne du site : le lieu tombe s’il répète le nom du site', () => {
+    expect(ligneDuSite('Plateau', 'Plateau')).toBe('Site Plateau');
+    expect(ligneDuSite('Poto-Poto', 'Poto-poto')).toBe('Site Poto-Poto');
+    expect(ligneDuSite('Centre', 'Moungali')).toBe('Site Centre · Moungali');
+    expect(ligneDuSite('Centre', null)).toBe('Site Centre');
   });
 
   it('les initiales : le sigle, sinon les premiers mots du nom, sans « [Exemple] » ni petits mots', () => {
     expect(initialesDeLEcole('[Exemple] Groupe scolaire Les Acacias', 'gsa')).toBe('GSA');
     expect(initialesDeLEcole('[Exemple] Groupe scolaire Les Acacias', null)).toBe('GSA');
     expect(initialesDeLEcole('École de la Paix', '')).toBe('ÉP');
+  });
+});
+
+describe('les valeurs de la page servie', () => {
+  it('se relisent telles que la fiche les écrit, nom libre compris', () => {
+    const html = `<article ${ATTRIBUT_HORAIRES_SERVIS}="${encoderHorairesServis(['soir', 'matin'])}" ${ATTRIBUT_EQUIPEMENTS_SERVIS}="${encoderEquipementsServis(
+      [
+        { cle: 'eau', etat: 'present', precision: 'Forage' },
+        { cle: 'autre', etat: 'present', precision: "Salle d'arts (peinture) & musique" },
+        { cle: 'cantine', etat: 'absent' },
+      ],
+    )}">`;
+    expect(lireValeursServies(html)).toEqual({
+      horaires: ['soir', 'matin'],
+      equipements: [
+        { cle: 'eau', etat: 'present', nom: null },
+        { cle: 'autre', etat: 'present', nom: "Salle d'arts (peinture) & musique" },
+        { cle: 'cantine', etat: 'absent', nom: null },
+      ],
+    });
+    expect(html).not.toMatch(/[&'()]/);
+  });
+
+  it('rien de sûr : construction d’avant, deux valeurs, un mot inconnu ; une liste vide se lit', () => {
+    expect(lireValeursServies('<article data-revision-horaires="x">')).toBeNull();
+    expect(
+      lireValeursServies(
+        `<a ${ATTRIBUT_HORAIRES_SERVIS}="matin" ${ATTRIBUT_EQUIPEMENTS_SERVIS}=""><b ${ATTRIBUT_HORAIRES_SERVIS}="soir">`,
+      ),
+    ).toBeNull();
+    expect(
+      lireValeursServies(
+        `<a ${ATTRIBUT_HORAIRES_SERVIS}="nuit" ${ATTRIBUT_EQUIPEMENTS_SERVIS}="">`,
+      ),
+    ).toBeNull();
+    expect(
+      lireValeursServies(`<a ${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}="">`),
+    ).toEqual({ horaires: [], equipements: [] });
+  });
+
+  it('la page courte renvoie vers la fiche ; rien d’autre n’est suivi', () => {
+    expect(
+      cheminDuRenvoi('<meta http-equiv="refresh" content="0; url=/ecoles/ecole-158427/">'),
+    ).toBe('/ecoles/ecole-158427/');
+    expect(
+      cheminDuRenvoi('<meta http-equiv="refresh" content="0; url=https://autre.test/">'),
+    ).toBeNull();
   });
 });
