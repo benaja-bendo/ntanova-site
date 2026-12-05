@@ -125,6 +125,29 @@ describe('ranger « Ce qui t’attend »', () => {
     expect(lecture.aJour).toBe(false);
   });
 
+  it('une file sans repère se cache vide, mais sa lecture ou sa panne empêche « à jour »', () => {
+    const vide = rangerLesFiles([
+      { cle: 'valider', nombre: 0 },
+      { cle: 'sante', nombre: 0, sansRepere: true },
+    ]);
+    expect(cles(vide.reperes)).toEqual(['valider']);
+    expect(vide.aJour).toBe(true);
+
+    const enLecture = rangerLesFiles([
+      { cle: 'valider', nombre: 0 },
+      { cle: 'sante', nombre: null, sansRepere: true },
+    ]);
+    expect(cles(enLecture.reperes)).toEqual(['valider']);
+    expect(enLecture.aJour).toBe(false);
+
+    const enPanne = rangerLesFiles([
+      { cle: 'valider', nombre: 0 },
+      { cle: 'reprendre', nombre: null, panne: true, sansRepere: true },
+    ]);
+    expect(cles(enPanne.actives)).toEqual(['reprendre']);
+    expect(enPanne.aJour).toBe(false);
+  });
+
   it('tout s’est lu et rien n’attend : à jour', () => {
     expect(
       rangerLesFiles([

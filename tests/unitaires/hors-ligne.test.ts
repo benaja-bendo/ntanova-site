@@ -81,9 +81,11 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
     // clé ; la recherche, elle, n'est jamais écrite.
     // Lot E : le scénario fictif « Bicala School » (`?scenario=bicala`) repart d'un état de l'espace école, sous les clés
     // du faux serveur de l'école, et vide la session de l'onglet.
+    // Ticket 292 : les épreuves d'un geste (`ntanova-faux-panne-geste`, `ntanova-faux-geste-lent`) se LISENT seulement.
     expect(faux.map((f) => relative('.', f))).toEqual([
       'src/infra/faux/demandes-publiques.ts',
       'src/infra/faux/double-verification.ts',
+      'src/infra/faux/epreuves.ts',
       'src/infra/faux/espace-ecole.ts',
       'src/infra/faux/index.ts',
       'src/infra/faux/mandats-admin.ts',

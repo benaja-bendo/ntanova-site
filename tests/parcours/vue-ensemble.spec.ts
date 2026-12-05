@@ -26,6 +26,18 @@ async function faireVieillir(page: Page, heures: number) {
   }, heures);
 }
 
+/** Les candidatures du faux serveur traitées (le relais en attente activé) : plus aucune file n'attend. */
+function toutTraite(page: Page) {
+  return page.evaluate(() => {
+    const etat = JSON.parse(localStorage.getItem('ntanova-faux-serveur') ?? '{}') as {
+      autreRelais: { statut: string };
+    };
+    etat.autreRelais.statut = 'actif';
+    localStorage.setItem('ntanova-faux-serveur', JSON.stringify(etat));
+    localStorage.setItem('ntanova-faux-utilisateurs', '[]');
+  });
+}
+
 const attente = (page: Page) => page.getByRole('region', { name: 'Ce qui t’attend' });
 const semaine = (page: Page) => page.getByRole('region', { name: 'Cette semaine' });
 
@@ -58,21 +70,45 @@ test.describe('« Aujourd’hui » (admin v2)', () => {
   }) => {
     await seConnecter(page, '/admin/');
     await expect(attente(page)).toContainText('relais en attente d’activation');
-    // Les candidatures du faux serveur traitées (le relais en attente activé) : plus aucune file n'attend.
-    await page.evaluate(() => {
-      const etat = JSON.parse(localStorage.getItem('ntanova-faux-serveur') ?? '{}') as {
-        autreRelais: { statut: string };
-      };
-      etat.autreRelais.statut = 'actif';
-      localStorage.setItem('ntanova-faux-serveur', JSON.stringify(etat));
-      localStorage.setItem('ntanova-faux-utilisateurs', '[]');
-    });
+    await toutTraite(page);
     await page.goto('/admin/');
     await expect(attente(page)).toContainText('Tout est à jour');
     await expect(attente(page).getByRole('link')).toHaveCount(0);
     await expect(
       attente(page).getByRole('list', { name: 'Rien n’attend' }).getByRole('listitem'),
     ).toHaveCount(6);
+  });
+
+  // Revue de la PR 294 : « Tout est à jour » ne se dit qu'une fois chaque lecture réussie, même celles dont la carte
+  // reste cachée quand elles sont vides (écoles à reprendre, signaux des téléphones).
+  for (const [geste, carte] of [
+    ['ecolesAReprendre', /écoles? à reprendre/],
+    ['erreursRecentes', /signaux des téléphones|signal d’un téléphone/],
+  ] as const) {
+    test(`une lecture en panne (${geste}) se dit, et rien n’est « à jour »`, async ({ page }) => {
+      await seConnecter(page, '/admin/');
+      await expect(attente(page)).toContainText('relais en attente d’activation');
+      await toutTraite(page);
+      await page.evaluate((g) => localStorage.setItem('ntanova-faux-panne-geste', g), geste);
+      await page.goto('/admin/');
+      await expect(attente(page).getByRole('link', { name: carte })).toContainText(
+        'ne se lisent pas',
+      );
+      await expect(attente(page)).not.toContainText('Tout est à jour');
+    });
+  }
+
+  test('une lecture lente : pas de « Tout est à jour » avant sa réponse', async ({ page }) => {
+    await seConnecter(page, '/admin/');
+    await expect(attente(page)).toContainText('relais en attente d’activation');
+    await toutTraite(page);
+    await page.evaluate(() => localStorage.setItem('ntanova-faux-geste-lent', 'ecolesAReprendre'));
+    await page.goto('/admin/');
+    // Les autres files se sont lues (les repères sont là) ; la lente n'a pas répondu.
+    await expect(
+      attente(page).getByRole('list', { name: 'Rien n’attend' }).getByRole('listitem'),
+    ).toHaveCount(6);
+    await expect(attente(page)).not.toContainText('Tout est à jour');
   });
 
   test('une fiche reçue se lit dans ce qui attend et dans la semaine', async ({

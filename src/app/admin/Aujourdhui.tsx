@@ -246,9 +246,9 @@ export function Aujourdhui({
   const [erreur, setErreur] = useState<string | null>(null);
   // Les corrections d'école à relire (lot 2 SaaS) et les signaux des téléphones des 7 derniers jours : nuls tant qu'ils ne se lisent pas.
   const [corrections, setCorrections] = useState<number | 'panne' | null>(null);
-  const [signaux, setSignaux] = useState<number | null>(null);
+  const [signaux, setSignaux] = useState<number | 'panne' | null>(null);
   // Lot B (03/12) : les écoles dont le dernier responsable est parti ; la carte n'apparaît que s'il y en a.
-  const [aReprendre, setAReprendre] = useState<EcoleAReprendre[]>([]);
+  const [aReprendre, setAReprendre] = useState<EcoleAReprendre[] | 'panne' | null>(null);
 
   useEffect(() => {
     let abandonne = false;
@@ -294,7 +294,7 @@ export function Aujourdhui({
     void admin
       .ecolesAReprendre()
       .then((l) => !abandonne && setAReprendre(l))
-      .catch(() => undefined);
+      .catch(() => !abandonne && setAReprendre('panne'));
     void admin
       .propositionsARelire('a_traiter')
       .then((l) => !abandonne && setCorrections(l.length))
@@ -302,7 +302,7 @@ export function Aujourdhui({
     void admin
       .erreursRecentes(debutDePeriode(periodeParDefaut, new Date()))
       .then((j) => !abandonne && setSignaux(j.length))
-      .catch(() => undefined);
+      .catch(() => !abandonne && setSignaux('panne'));
     void admin
       .resumeMessages()
       .then((r) => !abandonne && setMessages(resumerPourAujourdhui(r, new Date())))
@@ -322,13 +322,16 @@ export function Aujourdhui({
   const ecoles = zones.reduce((t, z) => t + z.ecoles, 0);
   // Ticket 292 : chaque file de « Ce qui t'attend », dans l'ordre de toujours ; `rangerLesFiles` fait monter celles où un
   // geste attend. Singulier pour 0 et 1, jamais un zéro inventé (nul tant que ça ne se lit pas).
+  // Un nombre inconnu (lecture en cours ou en panne) se dit au pluriel : « ne se lisent pas pour l’instant ».
   const pluriel = (n: number | null, un: string, plusieurs: string) =>
-    n !== null && n > 1 ? plusieurs : un;
+    n === null || n > 1 ? plusieurs : un;
   const nombreDe = <T,>(v: T | 'panne' | null, n: (v: T) => number) =>
     v === null || v === 'panne' ? null : n(v);
   const nCorrections = nombreDe(corrections, (n) => n);
   const nMessages = nombreDe(messages, (m) => m.nombre);
   const nPaie = nombreDe(paie, (p) => p.relais);
+  const nReprendre = nombreDe(aReprendre, (l) => l.length);
+  const nSignaux = nombreDe(signaux, (n) => n);
   const files = rangerLesFiles(
     vue
       ? [
@@ -406,38 +409,40 @@ export function Aujourdhui({
             geste: 'Payer',
             chemin: 'paie',
           },
-          ...(aReprendre.length > 0
-            ? [
-                {
-                  cle: 'reprendre',
-                  titre: pluriel(aReprendre.length, 'école à reprendre', 'écoles à reprendre'),
-                  nombre: aReprendre.length,
-                  detail:
-                    aReprendre.length === 1
-                      ? `${aReprendre[0]!.etablissement} : le dernier responsable est parti, vérifie le prochain contact`
-                      : 'le dernier responsable est parti : vérifie le prochain contact',
-                  attention: true,
-                  geste: 'Reprendre',
-                  chemin:
-                    aReprendre.length === 1 && aReprendre[0]!.siteId
-                      ? `ecoles/fiche/${aReprendre[0]!.siteId}`
-                      : 'ecoles',
-                },
-              ]
-            : []),
-          ...(signaux !== null && signaux > 0
-            ? [
-                {
-                  cle: 'sante',
-                  titre: pluriel(signaux, 'signal d’un téléphone', 'signaux des téléphones'),
-                  nombre: signaux,
-                  detail: `des relais, ces ${periodeParDefaut} derniers jours`,
-                  attention: true,
-                  geste: 'Lire',
-                  chemin: 'sante',
-                },
-              ]
-            : []),
+          // Ces deux files n'ont pas de repère : cachées quand rien n'attend, mais lues avant de dire « à jour ».
+          {
+            cle: 'reprendre',
+            sansRepere: true,
+            titre: pluriel(nReprendre, 'école à reprendre', 'écoles à reprendre'),
+            nombre: nReprendre,
+            panne: aReprendre === 'panne',
+            detail:
+              aReprendre === null || aReprendre === 'panne'
+                ? 'ne se lisent pas pour l’instant'
+                : aReprendre.length === 1
+                  ? `${aReprendre[0]!.etablissement} : le dernier responsable est parti, vérifie le prochain contact`
+                  : 'le dernier responsable est parti : vérifie le prochain contact',
+            attention: nReprendre !== null && nReprendre > 0,
+            geste: 'Reprendre',
+            chemin:
+              Array.isArray(aReprendre) && aReprendre.length === 1 && aReprendre[0]!.siteId
+                ? `ecoles/fiche/${aReprendre[0]!.siteId}`
+                : 'ecoles',
+          },
+          {
+            cle: 'sante',
+            sansRepere: true,
+            titre: pluriel(nSignaux, 'signal d’un téléphone', 'signaux des téléphones'),
+            nombre: nSignaux,
+            panne: signaux === 'panne',
+            detail:
+              signaux === null || signaux === 'panne'
+                ? 'ne se lisent pas pour l’instant'
+                : `des relais, ces ${periodeParDefaut} derniers jours`,
+            attention: nSignaux !== null && nSignaux > 0,
+            geste: 'Lire',
+            chemin: 'sante',
+          },
         ]
       : [],
   );
