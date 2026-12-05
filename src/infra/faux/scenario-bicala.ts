@@ -9,6 +9,10 @@
  *
  * `?scenario=bicala-second-site` (revue du fondateur, 03/12) : la directrice gère déjà Plateau et reçoit une invitation
  * pour Moungali, le second site de la même école.
+ *
+ * `?scenario=bicala-deux-ecoles` (lot B de « Mon école », 05/12) : la directrice a déjà trois accès actifs, sur deux
+ * écoles : Plateau (responsable) et Moungali (tient la page) chez Bicala School, Loandjili (tient la page) chez le
+ * Complexe fictif Les Flamboyants. Aucune invitation en attente : de quoi éprouver « Quelle école, quel site ? ».
  */
 import { etatInitial, idDuCompte, type EtatEcoleFaux, type InvitationFausse } from './espace-ecole';
 
@@ -22,8 +26,12 @@ const ETABLISSEMENT = '[Exemple] Bicala School';
 
 const jour = (decalage: number) => new Date(Date.now() + decalage * 86_400_000).toISOString();
 
-export type ScenarioBicala = 'bicala' | 'bicala-second-site';
-const SCENARIOS: readonly string[] = ['bicala', 'bicala-second-site'];
+export const FLAMBOYANTS = '30000000-0000-4000-8000-0000000000c0';
+export const FLAMBOYANTS_LOANDJILI = '40000000-0000-4000-8000-0000000000c1';
+const FLAMBOYANTS_NOM = '[Exemple] Complexe scolaire Les Flamboyants';
+
+export type ScenarioBicala = 'bicala' | 'bicala-second-site' | 'bicala-deux-ecoles';
+const SCENARIOS: readonly string[] = ['bicala', 'bicala-second-site', 'bicala-deux-ecoles'];
 export const estScenarioBicala = (x: string | null): x is ScenarioBicala =>
   x !== null && SCENARIOS.includes(x);
 
@@ -90,7 +98,54 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
     });
     Object.assign(invitation, { siteId: BICALA_MOUNGALI, site: 'Moungali' });
   }
-  e.invitations.push(invitation);
+  if (scenario === 'bicala-deux-ecoles') {
+    e.sites.push({
+      id: FLAMBOYANTS_LOANDJILI,
+      etablissementId: FLAMBOYANTS,
+      etablissement: FLAMBOYANTS_NOM,
+      site: 'Loandjili',
+      actif: true,
+      numeroPublic: '731422',
+    });
+    const mandat = (
+      id: string,
+      etablissementId: string,
+      etablissement: string,
+      siteId: string,
+      site: string,
+      role: 'responsable' | 'tient_la_page',
+    ) => ({
+      id,
+      compteId: idDuCompte(EMAIL_BICALA),
+      email: EMAIL_BICALA,
+      etablissementId,
+      etablissement,
+      siteId,
+      site,
+      role,
+      statut: 'actif' as const,
+      accordeLe: jour(-30),
+    });
+    e.mandats.push(
+      mandat('m-bicala-plateau', BICALA, ETABLISSEMENT, BICALA_PLATEAU, 'Plateau', 'responsable'),
+      mandat(
+        'm-bicala-moungali',
+        BICALA,
+        ETABLISSEMENT,
+        BICALA_MOUNGALI,
+        'Moungali',
+        'tient_la_page',
+      ),
+      mandat(
+        'm-flamboyants',
+        FLAMBOYANTS,
+        FLAMBOYANTS_NOM,
+        FLAMBOYANTS_LOANDJILI,
+        'Loandjili',
+        'tient_la_page',
+      ),
+    );
+  } else e.invitations.push(invitation);
   e.pages = {
     ...e.pages,
     [BICALA_PLATEAU]: {
@@ -99,6 +154,11 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       ditLe: jour(-20).slice(0, 10),
     },
     [BICALA_MOUNGALI]: { horaires: ['journee'], source: 'ecole', ditLe: jour(-45).slice(0, 10) },
+    [FLAMBOYANTS_LOANDJILI]: {
+      horaires: ['matin', 'soir'],
+      source: 'ecole',
+      ditLe: jour(-12).slice(0, 10),
+    },
   };
   return e;
 }

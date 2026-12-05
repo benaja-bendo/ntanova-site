@@ -349,12 +349,12 @@ export function EtatDeLecture({ etat }: { etat: EtatPageDuSite }) {
 // ------------------------------------------------------------------------------------------------------------------
 // Ce que l'Accueil et la barre de « Mon école » lisent du site : un geste à la fois, toutes rubriques confondues.
 
-type Suivie =
+export type Suivie =
   | { rubrique: 'horaires'; p: PropositionHoraires }
   | { rubrique: 'equipements'; p: PropositionEquipements };
 
 /** La correction suivie de chaque rubrique qui en a une : d'abord celle qui attend l'école, puis celles chez NTanova. */
-function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
+export function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
   const rang = (p: Pick<PropositionHoraires, 'statut'>) =>
     p.statut === 'precision_demandee' ? 0 : EN_COURS.includes(p.statut) ? 1 : 2;
   const h = propositionSuivie(l.propositions);

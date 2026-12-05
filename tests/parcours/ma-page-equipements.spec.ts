@@ -43,7 +43,8 @@ async function accepter(page: Page) {
     .getByRole('region', { name: 'Votre invitation' })
     .getByRole('button', { name: 'Accepter', exact: true })
     .click();
-  await expect(page.getByRole('heading', { name: 'Vos accès' })).toBeVisible();
+  // L'état attendu est l'accès ouvert (l'écran « Vos accès » ne dure que le temps de la relecture, ~200 ms).
+  await expect(page.getByText('Invitation acceptée : votre accès est ouvert')).toBeVisible();
 }
 
 const lireEtat = (page: Page) =>

@@ -8,8 +8,8 @@
  * restaure ses onglets restaure aussi leur `sessionStorage` ; seul « Se déconnecter » garantit l'effacement.
  */
 
-/** Les destinations de « Mon école » (lot E) : Accueil · Ma page · Suivi, et « Mes accès » depuis l'en-tête. */
-export type RubriqueEcole = 'accueil' | 'page' | 'suivi' | 'acces' | 'profil';
+/** Les destinations de « Mon école » (lot E) : Accueil · Ma page · Suivi, « Accès et options » et « Mon profil » depuis le compte, « Quelle école, quel site ? » depuis le sélecteur. */
+export type RubriqueEcole = 'accueil' | 'page' | 'suivi' | 'acces' | 'profil' | 'choisir';
 
 export interface EtatOngletEcole {
   compteId: string;
@@ -30,6 +30,7 @@ export const RUBRIQUES_ECOLE: readonly RubriqueEcole[] = [
   'suivi',
   'acces',
   'profil',
+  'choisir',
 ];
 /** Un onglet ouvert avant le lot E garde sa place : « Vue complète » devient l'Accueil, « Horaires » Ma page. */
 const ANCIENNES: Record<string, RubriqueEcole> = { tout: 'accueil', horaires: 'page' };

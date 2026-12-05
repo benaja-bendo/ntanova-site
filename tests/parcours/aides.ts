@@ -550,7 +550,7 @@ export async function attendreLaFicheGardee(
 // Mon école (lot E, 03/12) : le cadre (Accueil, module « Gérer la page »), le sélecteur d'école et le menu du compte.
 
 /**
- * Lot E : avec un accès actif, Mon école s'ouvre sur l'Accueil du site ; les cartes d'accès sont dans « Mes accès », sous
+ * Lot E : avec un accès actif, Mon école s'ouvre sur l'Accueil du site ; les cartes d'accès sont dans « Accès et options », sous
  * « Compte et accès » : le menu du rond en haut au téléphone, le volet gauche à l'ordinateur.
  */
 export const accueilDe = (page: Page, etablissement: string | RegExp) =>
@@ -569,8 +569,8 @@ export async function ouvrirMesAcces(page: Page) {
   // Attendre le cadre : le compte en pied de volet ou le rond du téléphone.
   await expect(boutonCompte(page)).toBeVisible();
   await compteEtAcces(page);
-  await page.getByRole('link', { name: 'Mes accès', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Mes accès' })).toBeVisible();
+  await page.getByRole('link', { name: 'Accès et options', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Accès et options' })).toBeVisible();
 }
 /** Le sélecteur d'école et de site du cadre (volet ou barre du haut), quand la personne en a plusieurs. */
 export const selecteurEcole = (page: Page) =>
