@@ -534,8 +534,10 @@ export function Cadre({
                       <IconeAdmin nom={o.chemin} />
                       <span className="flex-1">{o.libelle}</span>
                       {o.compte ? (
-                        <span className="rounded-full bg-attention px-2.5 py-0.5 text-sm font-bold text-attention-foreground">
-                          {o.compte} {o.legende?.[o.compte > 1 ? 1 : 0]}
+                        // Le nombre seul, comme dans le volet : une légende longue repliait le nom de l'écran (ticket 292).
+                        <span className="inline-flex min-w-8 items-center justify-center rounded-full bg-jaune px-2 py-0.5 text-[15px] font-bold text-foreground">
+                          {o.compte}
+                          <span className="sr-only"> {o.legende?.[o.compte > 1 ? 1 : 0]}</span>
                         </span>
                       ) : (
                         o.detail && (
