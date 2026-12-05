@@ -268,7 +268,7 @@ test.describe('Utilisateurs dans l’administration', () => {
       await adminVerifie(page, '/admin/');
       const carte = page
         .getByRole('region', { name: 'Ce qui t’attend' })
-        .getByRole('link', { name: /candidatures? relais/ });
+        .getByRole('link', { name: /relais en attente d’activation/ });
       await expect(carte).toBeVisible();
       const surAujourdhui = Number(await carte.locator('span').first().textContent());
       await expect.poll(async () => /\d/.test(await texteDuMenu(page, 'Candidatures'))).toBe(true);

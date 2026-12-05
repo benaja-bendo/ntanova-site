@@ -367,12 +367,12 @@ export function Aujourdhui({
                   chemin="valider"
                 />
                 <Attente
-                  titre={vue.relais.enAttente > 1 ? 'candidatures relais' : 'candidature relais'}
+                  titre="relais en attente d’activation"
                   nombre={vue.relais.enAttente}
                   detail={
                     vue.relais.enAttente > 0
                       ? 'à activer, ou origine à vérifier pour un ancien compte'
-                      : 'aucune en attente'
+                      : 'aucun en attente'
                   }
                   geste="Traiter"
                   chemin="candidatures"
