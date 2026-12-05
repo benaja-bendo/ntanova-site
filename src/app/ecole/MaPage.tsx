@@ -531,10 +531,16 @@ export function MaPage({
   allerSuivi,
   plusieursSites = false,
   nomEcole,
+  publiee,
+  aide,
 }: {
   port: PortEspaceEcole;
   siteId: string;
   etat: EtatPageDuSite;
+  /** La page publiée du site, lue une fois par `SiteOuvert` (l'en-tête du cadre en tire les cycles). */
+  publiee: ReturnType<typeof usePagePubliee>;
+  /** Contact : le chemin pour demander l'accès à tout l'établissement, sous le mot en lecture seule. */
+  aide: string;
   /** Lot C1 : l'école a plusieurs sites parmi vos accès (identité, mot de la direction et logo valent pour tous). */
   plusieursSites?: boolean;
   /** Le nom de l'école tel que « Mon école » le montre (sinon celui que rend la page). */
@@ -590,7 +596,6 @@ export function MaPage({
     scrollTo({ top: 0 });
   };
 
-  const publiee = usePagePubliee(port, siteId);
   // Ce que lisent les familles : la fiche servie, lue sur ce site web (reprise du 05/12).
   const pret = etat.lecture.etat === 'pret' ? etat.lecture.page : null;
   const servie = usePageServie(port, pret?.publie ? pret.numeroPublic : null);
@@ -627,6 +632,7 @@ export function MaPage({
             relireAcces={relireAcces}
             relire={etat.lire}
             allerSuivi={allerSuivi}
+            aide={aide}
           />
         ) : (
           <RubriqueEquipements

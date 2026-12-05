@@ -42,13 +42,20 @@ export const FLAMBOYANTS = '30000000-0000-4000-8000-0000000000c0';
 export const FLAMBOYANTS_LOANDJILI = '40000000-0000-4000-8000-0000000000c1';
 const FLAMBOYANTS_NOM = '[Exemple] Complexe scolaire Les Flamboyants';
 
-export type ScenarioBicala = 'bicala' | 'bicala-second-site' | 'bicala-deux-ecoles' | 'bicala-mot';
+export type ScenarioBicala =
+  'bicala' | 'bicala-second-site' | 'bicala-deux-ecoles' | 'bicala-mot' | 'bicala-sans-nom';
 const SCENARIOS: readonly string[] = [
   'bicala',
   'bicala-second-site',
   'bicala-deux-ecoles',
   'bicala-mot',
+  'bicala-sans-nom',
 ];
+/**
+ * Ticket 291 : un site sans nom. La base rend alors l'identifiant technique (`coalesce(label, slug)`) à la place du nom ;
+ * l'écran ne doit jamais l'afficher.
+ */
+export const IDENTIFIANT_PLATEAU = 'bicala-school-plateau';
 export const estScenarioBicala = (x: string | null): x is ScenarioBicala =>
   x !== null && SCENARIOS.includes(x);
 
@@ -102,6 +109,23 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       origine: 'https://essai.ntanova.com',
     },
   };
+  if (scenario === 'bicala-sans-nom') {
+    // Plateau seul, sans nom de site, avec un accès limité à ce site ; sa page est publiée.
+    e.sites.find((s) => s.id === BICALA_PLATEAU)!.site = IDENTIFIANT_PLATEAU;
+    e.mandats.push({
+      id: 'm-bicala-plateau',
+      compteId: idDuCompte(EMAIL_BICALA),
+      email: EMAIL_BICALA,
+      etablissementId: BICALA,
+      etablissement: ETABLISSEMENT,
+      siteId: BICALA_PLATEAU,
+      site: IDENTIFIANT_PLATEAU,
+      role: 'responsable',
+      statut: 'actif',
+      accordeLe: jour(-30),
+    });
+    e.pagesPubliees = { [BICALA_PLATEAU]: { ...plateauPublie(), etiquette: null } };
+  }
   if (scenario === 'bicala-second-site') {
     e.mandats.push({
       id: 'm-bicala-plateau',
@@ -174,7 +198,7 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
         'tient_la_page',
       ),
     );
-  } else e.invitations.push(invitation);
+  } else if (scenario !== 'bicala-sans-nom') e.invitations.push(invitation);
   if (deuxEcoles) {
     e.sites.find((s) => s.id === BICALA_MOUNGALI)!.publie = motDuLot;
     e.pagesPubliees = {

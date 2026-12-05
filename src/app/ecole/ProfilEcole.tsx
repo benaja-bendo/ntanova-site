@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   libelleRoleEcole,
+  siteEnMots,
   type MandatEcole,
   type PortEspaceEcole,
   type ResumeCompte,
@@ -218,7 +219,7 @@ export function ProfilEcole({
           {ceciEcole.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center gap-2">
               <span className="[overflow-wrap:anywhere]">
-                {m.siteId ? `Site ${m.site ?? ''}`.trim() : 'Tout l’établissement'}
+                {m.siteId ? siteEnMots(m.site) : 'Tout l’établissement'}
               </span>
               <span className={v2.pastilleNeutre}>{libelleRoleEcole[m.role]}</span>
               {m.statut === 'suspendu' && (
