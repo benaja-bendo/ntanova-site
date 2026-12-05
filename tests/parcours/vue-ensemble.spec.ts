@@ -38,11 +38,41 @@ test.describe('« Aujourd’hui » (admin v2)', () => {
     await expect(
       page.getByRole('link', { name: 'Aujourd’hui' }).locator('visible=true'),
     ).toHaveAttribute('aria-current', 'page');
-    // Rien n'est encore arrivé : des zéros, pas une page vide ni une erreur.
-    await expect(attente(page)).toContainText('rien n’attend');
+    // Rien n'est encore arrivé : des zéros, pas une page vide ni une erreur. Ticket 292 : les files vides sont des
+    // repères sous celles qui attendent (ici, les candidatures du faux serveur).
+    const reperes = attente(page).getByRole('list', { name: 'Rien n’attend' });
+    await expect(
+      reperes.getByRole('listitem').filter({ hasText: 'fiche à valider' }),
+    ).toContainText('0');
+    await expect(attente(page).getByRole('link', { name: /fiche à valider/ })).toHaveCount(0);
+    await expect(
+      attente(page).getByRole('link', { name: /relais en attente d’activation/ }),
+    ).toBeVisible();
     await expect(semaine(page)).toContainText('relevés reçus');
     // Aucun seuil du registre : jamais « sur 30 », jamais un objectif.
     await expect(page.getByText(/objectif|sur 30\b|cible/i).locator('visible=true')).toHaveCount(0);
+  });
+
+  test('rien n’attend de geste : « Tout est à jour », et chaque file reste en repère', async ({
+    page,
+  }) => {
+    await seConnecter(page, '/admin/');
+    await expect(attente(page)).toContainText('relais en attente d’activation');
+    // Les candidatures du faux serveur traitées (le relais en attente activé) : plus aucune file n'attend.
+    await page.evaluate(() => {
+      const etat = JSON.parse(localStorage.getItem('ntanova-faux-serveur') ?? '{}') as {
+        autreRelais: { statut: string };
+      };
+      etat.autreRelais.statut = 'actif';
+      localStorage.setItem('ntanova-faux-serveur', JSON.stringify(etat));
+      localStorage.setItem('ntanova-faux-utilisateurs', '[]');
+    });
+    await page.goto('/admin/');
+    await expect(attente(page)).toContainText('Tout est à jour');
+    await expect(attente(page).getByRole('link')).toHaveCount(0);
+    await expect(
+      attente(page).getByRole('list', { name: 'Rien n’attend' }).getByRole('listitem'),
+    ).toHaveCount(6);
   });
 
   test('une fiche reçue se lit dans ce qui attend et dans la semaine', async ({

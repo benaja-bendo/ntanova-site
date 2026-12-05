@@ -18,11 +18,12 @@ import {
   type VueEnsemble as Vue,
 } from '../../modele/ports';
 import { resumerLesRenvoyees } from '../../modele/renvoyees';
+import { adresseDeFile } from '../../modele/file-validation';
 import { ajouterJours, jourDuCongo } from '../../modele/date-declaration';
 import { resumerDemandes, type DemandesResumees } from '../../modele/demandes-familles';
 import { resumerPourAujourdhui } from '../../modele/messages-recus';
 import { debutDePeriode, periodeParDefaut } from '../../modele/sante';
-import { zonesOuvertesRacines } from '../../modele/vue-ensemble';
+import { rangerLesFiles, zonesOuvertesRacines } from '../../modele/vue-ensemble';
 import type { EcoleAReprendre } from '../../modele/espace-ecole';
 import { cn } from '@/lib/utils';
 import { Bandeau } from '@/ui/v2/formulaire';
@@ -45,6 +46,7 @@ function Attente({
   geste,
   chemin,
   attention = false,
+  ton = 'neutre',
 }: {
   titre: string;
   /** Nul : le nombre ne se lit pas (jamais un zéro inventé). */
@@ -53,6 +55,8 @@ function Attente({
   geste?: string;
   chemin?: string;
   attention?: boolean;
+  /** « attente » : un geste attend (fond jaune pâle, filet jaune) ; « neutre » : une information. */
+  ton?: 'attente' | 'neutre';
 }) {
   const contenu = (
     <>
@@ -83,8 +87,10 @@ function Attente({
       )}
     </>
   );
-  const carte =
-    'flex min-h-20 items-center gap-4 rounded-lg border border-border bg-card px-4 py-3.5 text-foreground no-underline lg:px-5';
+  const carte = cn(
+    'flex min-h-20 items-center gap-4 rounded-lg px-4 py-3.5 text-foreground no-underline lg:px-5',
+    ton === 'attente' ? 'border-2 border-jaune bg-attention' : 'border border-border bg-card',
+  );
   return (
     <li>
       {chemin ? (
@@ -230,7 +236,7 @@ export function Aujourdhui({
   const [zones, setZones] = useState<DivisionVue[]>([]);
   const [renvoyees, setRenvoyees] = useState<ReturnType<typeof resumerLesRenvoyees> | null>(null);
   const [pretes, setPretes] = useState<number | null>(null);
-  const [paie, setPaie] = useState<{ relais: number; total: number } | null>(null);
+  const [paie, setPaie] = useState<{ relais: number; total: number } | 'panne' | null>(null);
   // Lot 2 du site public (15/11) : les demandes des familles des 30 derniers jours, sans nom ni numéro.
   const [demandes, setDemandes] = useState<DemandesResumees | null>(null);
   // Les messages reçus (refonte, lot 3B2), à ne pas confondre avec ces demandes : ce que Contact et l'annuaire ont envoyé.
@@ -239,7 +245,7 @@ export function Aujourdhui({
   >(null);
   const [erreur, setErreur] = useState<string | null>(null);
   // Les corrections d'école à relire (lot 2 SaaS) et les signaux des téléphones des 7 derniers jours : nuls tant qu'ils ne se lisent pas.
-  const [corrections, setCorrections] = useState<number | null>(null);
+  const [corrections, setCorrections] = useState<number | 'panne' | null>(null);
   const [signaux, setSignaux] = useState<number | null>(null);
   // Lot B (03/12) : les écoles dont le dernier responsable est parti ; la carte n'apparaît que s'il y en a.
   const [aReprendre, setAReprendre] = useState<EcoleAReprendre[]>([]);
@@ -280,7 +286,7 @@ export function Aujourdhui({
             total: l.reduce((t, x) => t + Math.max(x.resteXaf, 0), 0),
           }),
       )
-      .catch(() => undefined);
+      .catch(() => !abandonne && setPaie('panne'));
     void admin
       .demandesDesFamilles(ajouterJours(jourDuCongo(), -JOURS_DES_DEMANDES))
       .then((d) => !abandonne && setDemandes(resumerDemandes(d)))
@@ -292,7 +298,7 @@ export function Aujourdhui({
     void admin
       .propositionsARelire('a_traiter')
       .then((l) => !abandonne && setCorrections(l.length))
-      .catch(() => undefined);
+      .catch(() => !abandonne && setCorrections('panne'));
     void admin
       .erreursRecentes(debutDePeriode(periodeParDefaut, new Date()))
       .then((j) => !abandonne && setSignaux(j.length))
@@ -314,6 +320,127 @@ export function Aujourdhui({
     : null;
   const maximum = Math.max(1, ...(vue?.recusParJour.map((j) => j.total) ?? []));
   const ecoles = zones.reduce((t, z) => t + z.ecoles, 0);
+  // Ticket 292 : chaque file de « Ce qui t'attend », dans l'ordre de toujours ; `rangerLesFiles` fait monter celles où un
+  // geste attend. Singulier pour 0 et 1, jamais un zéro inventé (nul tant que ça ne se lit pas).
+  const pluriel = (n: number | null, un: string, plusieurs: string) =>
+    n !== null && n > 1 ? plusieurs : un;
+  const nombreDe = <T,>(v: T | 'panne' | null, n: (v: T) => number) =>
+    v === null || v === 'panne' ? null : n(v);
+  const nCorrections = nombreDe(corrections, (n) => n);
+  const nMessages = nombreDe(messages, (m) => m.nombre);
+  const nPaie = nombreDe(paie, (p) => p.relais);
+  const files = rangerLesFiles(
+    vue
+      ? [
+          {
+            cle: 'valider',
+            titre: pluriel(vue.aValider.nombre, 'fiche à valider', 'fiches à valider'),
+            nombre: vue.aValider.nombre,
+            detail: plusAncienne
+              ? `la plus ancienne attend ${plusAncienne.texte}${vue.aValider.depuisPlusDe24h > 0 ? ` · ${vue.aValider.depuisPlusDe24h} depuis plus de 24 h` : ''}`
+              : '',
+            attention: vue.aValider.depuisPlusDe24h > 0,
+            geste: 'Valider',
+            chemin: 'valider',
+          },
+          {
+            cle: 'candidatures',
+            titre: 'relais en attente d’activation',
+            nombre: vue.relais.enAttente,
+            detail: 'à activer, ou origine à vérifier pour un ancien compte',
+            geste: 'Traiter',
+            chemin: 'candidatures',
+          },
+          {
+            cle: 'corrections',
+            titre: pluriel(
+              nCorrections,
+              'correction d’école à relire',
+              'corrections d’école à relire',
+            ),
+            nombre: nCorrections,
+            panne: corrections === 'panne',
+            detail:
+              corrections === 'panne'
+                ? 'ne se lisent pas pour l’instant'
+                : 'proposées par les écoles, rien n’est publié avant ta décision',
+            geste: 'Relire',
+            chemin: 'corrections',
+          },
+          {
+            cle: 'messages',
+            titre: pluriel(nMessages, 'message reçu', 'messages reçus'),
+            nombre: nMessages,
+            panne: messages === 'panne',
+            detail:
+              messages === null || messages === 'panne'
+                ? 'ne se lisent pas pour l’instant'
+                : messages.detail,
+            attention: messages !== null && messages !== 'panne' && messages.attention,
+            geste: 'Lire',
+            chemin: 'demandes',
+          },
+          {
+            cle: 'renvoyees',
+            titre: pluriel(
+              renvoyees?.nombre ?? null,
+              'fiche renvoyée aux relais',
+              'fiches renvoyées aux relais',
+            ),
+            nombre: renvoyees?.nombre ?? null,
+            detail: renvoyees?.plusAncienne
+              ? `la plus ancienne attend son relais ${renvoyees.plusAncienne.texte}`
+              : '',
+            geste: 'Voir',
+            chemin: adresseDeFile('renvoyees'),
+          },
+          {
+            cle: 'paie',
+            titre: 'relais à payer',
+            nombre: nPaie,
+            panne: paie === 'panne',
+            detail:
+              paie === null || paie === 'panne'
+                ? 'la paie ne se lit pas pour l’instant'
+                : `${francs(paie.total)} restent dus`,
+            geste: 'Payer',
+            chemin: 'paie',
+          },
+          ...(aReprendre.length > 0
+            ? [
+                {
+                  cle: 'reprendre',
+                  titre: pluriel(aReprendre.length, 'école à reprendre', 'écoles à reprendre'),
+                  nombre: aReprendre.length,
+                  detail:
+                    aReprendre.length === 1
+                      ? `${aReprendre[0]!.etablissement} : le dernier responsable est parti, vérifie le prochain contact`
+                      : 'le dernier responsable est parti : vérifie le prochain contact',
+                  attention: true,
+                  geste: 'Reprendre',
+                  chemin:
+                    aReprendre.length === 1 && aReprendre[0]!.siteId
+                      ? `ecoles/fiche/${aReprendre[0]!.siteId}`
+                      : 'ecoles',
+                },
+              ]
+            : []),
+          ...(signaux !== null && signaux > 0
+            ? [
+                {
+                  cle: 'sante',
+                  titre: pluriel(signaux, 'signal d’un téléphone', 'signaux des téléphones'),
+                  nombre: signaux,
+                  detail: `des relais, ces ${periodeParDefaut} derniers jours`,
+                  attention: true,
+                  geste: 'Lire',
+                  chemin: 'sante',
+                },
+              ]
+            : []),
+        ]
+      : [],
+  );
   const publiees = zones.reduce((t, z) => t + z.publiees, 0);
 
   return (
@@ -353,118 +480,43 @@ export function Aujourdhui({
           <div className="flex flex-col gap-6">
             <section className="flex flex-col gap-2.5" aria-label="Ce qui t’attend">
               <h2 className={surtitre}>Ce qui t’attend</h2>
-              <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-                <Attente
-                  titre={vue.aValider.nombre > 1 ? 'fiches à valider' : 'fiche à valider'}
-                  nombre={vue.aValider.nombre}
-                  detail={
-                    plusAncienne
-                      ? `la plus ancienne attend ${plusAncienne.texte}${vue.aValider.depuisPlusDe24h > 0 ? ` · ${vue.aValider.depuisPlusDe24h} depuis plus de 24 h` : ''}`
-                      : 'rien n’attend'
-                  }
-                  attention={vue.aValider.depuisPlusDe24h > 0}
-                  geste="Valider"
-                  chemin="valider"
-                />
-                <Attente
-                  titre="relais en attente d’activation"
-                  nombre={vue.relais.enAttente}
-                  detail={
-                    vue.relais.enAttente > 0
-                      ? 'à activer, ou origine à vérifier pour un ancien compte'
-                      : 'aucun en attente'
-                  }
-                  geste="Traiter"
-                  chemin="candidatures"
-                />
-                <Attente
-                  titre={
-                    corrections === 1
-                      ? 'correction d’école à relire'
-                      : 'corrections d’école à relire'
-                  }
-                  nombre={corrections}
-                  detail={
-                    corrections === null
-                      ? 'lecture…'
-                      : corrections > 0
-                        ? 'proposées par les écoles, rien n’est publié avant ta décision'
-                        : 'aucune à relire'
-                  }
-                  geste="Relire"
-                  chemin="corrections"
-                />
-                <Attente
-                  titre={
-                    messages !== null && messages !== 'panne' && messages.nombre === 1
-                      ? 'message reçu'
-                      : 'messages reçus'
-                  }
-                  nombre={messages === null || messages === 'panne' ? null : messages.nombre}
-                  detail={
-                    messages === null
-                      ? 'lecture…'
-                      : messages === 'panne'
-                        ? 'ne se lisent pas pour l’instant'
-                        : messages.detail
-                  }
-                  attention={messages !== null && messages !== 'panne' && messages.attention}
-                  geste="Lire"
-                  chemin="demandes"
-                />
-                <Attente
-                  titre={
-                    (renvoyees?.nombre ?? 0) > 1
-                      ? 'fiches renvoyées aux relais'
-                      : 'fiche renvoyée aux relais'
-                  }
-                  nombre={renvoyees?.nombre ?? 0}
-                  detail={
-                    renvoyees && renvoyees.nombre > 0 && renvoyees.plusAncienne
-                      ? `la plus ancienne attend son relais ${renvoyees.plusAncienne.texte}`
-                      : 'aucune n’attend son relais'
-                  }
-                  geste="Voir"
-                  {...(renvoyees && renvoyees.nombre > 0 ? { chemin: 'valider' } : {})}
-                />
-                <Attente
-                  titre="relais à payer"
-                  nombre={paie?.relais ?? 0}
-                  detail={
-                    paie && paie.total > 0 ? `${francs(paie.total)} restent dus` : 'aucun reste dû'
-                  }
-                  geste="Payer"
-                  {...(paie && paie.total > 0 ? { chemin: 'paie' } : {})}
-                />
-                {aReprendre.length > 0 && (
-                  <Attente
-                    titre={aReprendre.length > 1 ? 'écoles à reprendre' : 'école à reprendre'}
-                    nombre={aReprendre.length}
-                    detail={
-                      aReprendre.length === 1
-                        ? `${aReprendre[0]!.etablissement} : le dernier responsable est parti, vérifie le prochain contact`
-                        : 'le dernier responsable est parti : vérifie le prochain contact'
-                    }
-                    attention
-                    geste="Reprendre"
-                    chemin={
-                      aReprendre.length === 1 && aReprendre[0]!.siteId
-                        ? `ecoles/fiche/${aReprendre[0]!.siteId}`
-                        : 'ecoles'
-                    }
-                  />
-                )}
-                {signaux !== null && signaux > 0 && (
-                  <Attente
-                    titre={signaux > 1 ? 'signaux des téléphones' : 'signal d’un téléphone'}
-                    nombre={signaux}
-                    detail={`des relais, ces ${periodeParDefaut} derniers jours`}
-                    attention
-                    geste="Lire"
-                    chemin="sante"
-                  />
-                )}
-              </ul>
+              {files.aJour && (
+                <Bandeau ton="envoye" icone="coche">
+                  <p>
+                    <b>Tout est à jour.</b> Aucune fiche, aucun relais, aucun message n’attend de
+                    geste.
+                  </p>
+                </Bandeau>
+              )}
+              {files.actives.length > 0 && (
+                <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+                  {files.actives.map(({ cle, panne, ...file }) => (
+                    <Attente key={cle} {...file} ton={panne ? 'neutre' : 'attente'} />
+                  ))}
+                </ul>
+              )}
+              {files.reperes.length > 0 && (
+                // Les files vides restent en repères : on sait qu'elles ont été lues, sans qu'elles prennent la place.
+                <div className="flex flex-col gap-1 rounded-lg bg-muted px-4 py-3">
+                  <p className="m-0 text-sm font-bold text-muted-foreground">Rien n’attend</p>
+                  <ul
+                    aria-label="Rien n’attend"
+                    className="m-0 grid list-none gap-x-6 gap-y-1 p-0 text-[15px] text-muted-foreground sm:grid-cols-2"
+                  >
+                    {files.reperes.map((f) => (
+                      <li key={f.cle} className="flex min-h-7 items-baseline gap-2">
+                        <span className="w-5 shrink-0 text-center font-serif text-lg font-bold">
+                          {f.nombre ?? '–'}
+                        </span>
+                        <span>
+                          {f.titre}
+                          {f.nombre === null && <span> · lecture…</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </section>
 
             {pretes !== null && pretes > 0 && (
