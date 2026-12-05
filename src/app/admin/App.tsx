@@ -12,7 +12,7 @@ import type { AccesAdmin, FacteurTotp, Utilisateur } from '../../modele/ports';
 import { obtenirAdaptateurs, type Adaptateurs } from '../../infra/index';
 import { useAdresse } from '../commun/adresse';
 import { CHEMIN as MESSAGES, lireReference } from '../../modele/messages-recus';
-import { Cadre, type Onglet } from './Cadre';
+import { Cadre, type Groupe } from './Cadre';
 import { Button } from '@/ui/shadcn/button';
 import { BoutonGoogle } from '../commun/BoutonGoogle';
 import { lireCompteChoisi, oublierCompteChoisi } from '../commun/compte-choisi';
@@ -291,48 +291,68 @@ export default function App() {
     );
   }
 
-  // Chaque compteur dit ce qu'il compte, pour le lecteur d'écran et l'info-bulle.
-  const principaux: Onglet[] = [
-    { chemin: 'accueil', libelle: 'Aujourd’hui', compte: null },
+  // Quatre groupes (planches du 04/12, K1). Chaque compteur dit ce qu'il compte, pour le lecteur d'écran et l'info-bulle ;
+  // seuls ceux que les données fournissent déjà s'affichent (Zones, Paie et Utilisateurs n'en ont pas).
+  const groupes: Groupe[] = [
     {
-      chemin: 'valider',
-      libelle: 'À valider',
-      compte: aValider,
-      legende: ['envoi à valider', 'envois à valider'],
+      titre: 'À traiter',
+      onglets: [
+        { chemin: 'accueil', libelle: 'Aujourd’hui', compte: null, enBas: true },
+        {
+          chemin: 'valider',
+          libelle: 'À valider',
+          compte: aValider,
+          legende: ['envoi à valider', 'envois à valider'],
+          enBas: true,
+        },
+        {
+          chemin: 'demandes',
+          libelle: 'Messages reçus',
+          compte: messages,
+          legende: ['message à traiter', 'messages à traiter'],
+        },
+        {
+          chemin: 'corrections',
+          libelle: 'Corrections',
+          compte: corrections,
+          legende: ['correction d’école à relire', 'corrections d’école à relire'],
+        },
+        {
+          chemin: 'candidatures',
+          libelle: 'Candidatures',
+          compte: relaisAActiver,
+          legende: ['candidature à traiter', 'candidatures à traiter'],
+          enBas: true,
+        },
+      ],
     },
     {
-      chemin: 'demandes',
-      libelle: 'Messages reçus',
-      compte: messages,
-      legende: ['message à traiter', 'messages à traiter'],
-      plusSurTelephone: true,
+      titre: 'Catalogue',
+      onglets: [
+        {
+          chemin: 'ecoles',
+          libelle: 'Écoles',
+          compte: ecolesPretes,
+          legende: ['école prête à publier', 'écoles prêtes à publier'],
+        },
+        { chemin: 'zones', libelle: 'Zones', compte: null },
+      ],
     },
     {
-      chemin: 'corrections',
-      libelle: 'Corrections',
-      compte: corrections,
-      legende: ['correction d’école à relire', 'corrections d’école à relire'],
-      plusSurTelephone: true,
+      titre: 'Personnes',
+      onglets: [
+        { chemin: 'utilisateurs', libelle: 'Utilisateurs', compte: null },
+        { chemin: 'relais', libelle: 'Relais', compte: null },
+        { chemin: 'paie', libelle: 'Paie', compte: null, detail: 'versements' },
+      ],
     },
     {
-      chemin: 'ecoles',
-      libelle: 'Écoles',
-      compte: ecolesPretes,
-      legende: ['école prête à publier', 'écoles prêtes à publier'],
+      titre: 'Réglages',
+      onglets: [
+        { chemin: 'sante', libelle: 'Santé des envois', compte: null },
+        { chemin: 'connexion', libelle: 'Sécurité', compte: null, detail: 'double vérification' },
+      ],
     },
-    {
-      chemin: 'relais',
-      libelle: 'Relais',
-      compte: relaisAActiver,
-      legende: ['relais à activer', 'relais à activer'],
-    },
-    { chemin: 'utilisateurs', libelle: 'Utilisateurs', compte: null, plusSurTelephone: true },
-  ];
-  const rares: Onglet[] = [
-    { chemin: 'zones', libelle: 'Zones', compte: null },
-    { chemin: 'paie', libelle: 'Paie', compte: null, detail: 'versements' },
-    { chemin: 'sante', libelle: 'Santé des envois', compte: null },
-    { chemin: 'connexion', libelle: 'Connexion', compte: null, detail: 'double vérification' },
   ];
   // Tant que la base ne l'exige pas, une session sans second facteur le dit sur « Aujourd'hui » seulement.
   const sansSecondFacteur = !!statut && statut.niveau === 'aal1' && ecran === 'accueil';
@@ -340,8 +360,7 @@ export default function App() {
   return (
     <Cadre
       ecran={ecran}
-      principaux={principaux}
-      rares={rares}
+      groupes={groupes}
       email={utilisateur.email}
       seDeconnecter={() => void changerDeCompte()}
     >
@@ -357,10 +376,12 @@ export default function App() {
           aal2Exige={statut.aal2Exige}
           surChange={relire}
         />
-      ) : ecran === 'utilisateurs' ? (
+      ) : ecran === 'utilisateurs' || ecran === 'candidatures' ? (
         <Utilisateurs
           admin={adaptateurs.admin}
-          compteId={segment ?? null}
+          // K2 : « Candidatures » ouvre « Utilisateurs » filtré ; la fiche d'une personne reste dans « Utilisateurs ».
+          candidatures={ecran === 'candidatures'}
+          compteId={ecran === 'utilisateurs' ? (segment ?? null) : null}
           verifierSecondFacteur={() => {
             setSansVerifier(false);
             setExigerSecond(true);
@@ -384,7 +405,12 @@ export default function App() {
       ) : ecran === 'valider' ? (
         <AValider admin={adaptateurs.admin} surCompte={compter} />
       ) : (
-        <Aujourdhui admin={adaptateurs.admin} surCompte={compter} surRelais={compterLesRelais} />
+        <Aujourdhui
+          admin={adaptateurs.admin}
+          surCompte={compter}
+          surRelais={compterLesRelais}
+          secondFacteurActif={statut?.niveau === 'aal2'}
+        />
       )}
     </Cadre>
   );

@@ -238,4 +238,18 @@ test.describe('Utilisateurs dans l’administration', () => {
     const deborde = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
     expect(deborde).toBe(false);
   });
+
+  test('« Candidatures » (K2, 04/12) ouvre la liste filtrée, sans changer le filtre gardé d’« Utilisateurs »', async ({
+    page,
+  }) => {
+    await adminVerifie(page, '/admin/');
+    await ouvrirEcranAdmin(page, 'Candidatures');
+    await expect(page.getByRole('heading', { name: 'Candidatures', level: 1 })).toBeAttached();
+    await expect(filtre(page, 'Candidatures relais')).toHaveAttribute('aria-pressed', 'true');
+    await ligne(page, 'claire@exemple.test').getByRole('link').click();
+    await expect(page).toHaveURL(/#utilisateurs\/[0-9a-f-]{36}$/);
+    // « Utilisateurs » repart de « Tous » : le filtre des candidatures n'y a rien laissé.
+    await page.goto('/admin/#utilisateurs');
+    await expect(filtre(page, 'Tous')).toHaveAttribute('aria-pressed', 'true');
+  });
 });

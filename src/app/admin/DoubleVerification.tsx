@@ -237,7 +237,7 @@ export function EcranConnexion({
   return (
     <div className="flex max-w-[40rem] flex-col gap-5">
       <TitreEcran
-        titre="Connexion"
+        titre="Sécurité"
         regles={
           <p>
             Après Google, un code à six chiffres d’une application d’authentification. Garde deux

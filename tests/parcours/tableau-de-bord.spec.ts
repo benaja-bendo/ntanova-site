@@ -12,6 +12,7 @@ import {
   uneFicheEnvoyee,
   ouvrirEcranAdmin,
   ouvrirLesEcoles,
+  texteDuMenu,
 } from './aides';
 
 // Audit de l'administration du 06/11/2026 : garder ses repères pendant le défilement, contrôler une photo sans quitter
@@ -89,13 +90,8 @@ test.describe('tableau de bord : compteurs', () => {
     // On arrive directement sur un autre onglet : le nombre d'envois à valider est déjà là.
     await page.goto('/admin/#zones');
     await page.reload();
-    const onglets = page
-      .getByRole('navigation', { name: /^(Administration|Navigation)$/ })
-      .locator('visible=true');
-    await expect(onglets.getByRole('link', { name: /À valider/ })).toContainText(
-      '1 envoi à valider',
-    );
-    await expect(onglets.getByRole('link', { name: /Écoles/ })).not.toContainText('prête');
+    await expect.poll(() => texteDuMenu(page, 'À valider')).toContain('1 envoi à valider');
+    expect(await texteDuMenu(page, 'Écoles')).not.toContain('prête');
 
     // Acceptée, l'école est prête : l'onglet « Écoles » le dit, et « À valider » se vide.
     await ouvrirLaFiche(page);
@@ -103,10 +99,8 @@ test.describe('tableau de bord : compteurs', () => {
     await expect(page.getByRole('status')).toHaveText(/l’école est prête/);
     await page.goto('/admin/#zones');
     await page.reload();
-    await expect(onglets.getByRole('link', { name: /Écoles/ })).toContainText(
-      '1 école prête à publier',
-    );
-    await expect(onglets.getByRole('link', { name: /À valider/ })).not.toContainText('envoi');
+    await expect.poll(() => texteDuMenu(page, 'Écoles')).toContain('1 école prête à publier');
+    await expect.poll(() => texteDuMenu(page, 'À valider')).not.toContain('envoi');
   });
 });
 

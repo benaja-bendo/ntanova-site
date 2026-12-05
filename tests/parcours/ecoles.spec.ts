@@ -9,7 +9,7 @@ import {
   ficheOuverte,
 } from './aides';
 import { expect, test } from '@playwright/test';
-import { seConnecter } from './aides';
+import { seConnecter, texteDuMenu } from './aides';
 
 // Une école connue sans position, confiée à un relais, relevée sur place, puis
 // située puis publiée par l'administration (faux serveur : l'utilisateur est les deux).
@@ -127,10 +127,8 @@ test('publier après un refus de la direction demande une confirmation, ligne pa
   });
   // La pastille « Écoles » du menu suit chaque publication, sans recharger la page (29/11) ; ici, elle part de 2.
   await page.reload();
-  const menu = page
-    .getByRole('navigation', { name: 'Navigation' })
-    .getByRole('link', { name: /^Écoles/ });
-  await expect(menu).toContainText('2 écoles prêtes à publier');
+  const menu = () => texteDuMenu(page, 'Écoles');
+  await expect.poll(menu).toContain('2 écoles prêtes à publier');
   await ouvrirLesEcoles(page);
   const etat = () =>
     page.evaluate(() => {
@@ -150,7 +148,7 @@ test('publier après un refus de la direction demande une confirmation, ligne pa
   await expect(avant).toContainText('La direction a dit non');
   await avant.getByRole('button', { name: 'Publier l’autre' }).click();
   await expect.poll(etat).toEqual({ '[École 1]': 'prete', '[École 2]': 'publiee' });
-  await expect(menu).toContainText('1 école prête à publier');
+  await expect.poll(menu).toContain('1 école prête à publier');
 
   const publier = page
     .getByRole('row', { name: /\[École 1\]/ })
@@ -162,5 +160,5 @@ test('publier après un refus de la direction demande une confirmation, ligne pa
   await publier.click();
   await avant.getByRole('button', { name: 'Publier malgré ce refus' }).click();
   await expect.poll(etat).toEqual({ '[École 1]': 'publiee', '[École 2]': 'publiee' });
-  await expect(menu).toHaveText('Écoles');
+  await expect.poll(menu).toBe('Écoles');
 });

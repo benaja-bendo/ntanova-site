@@ -1,13 +1,14 @@
 /**
  * Le cadre de l'administration v2, d'après les planches (« Aujourd'hui · téléphone », « Aujourd'hui · ordinateur »,
  * « "Plus" et le compte ») : Tailwind et shadcn seulement (refonte v2, lot 2 ; DESIGN_SYSTEM.md, § 6).
- * - Téléphone : barre du haut verte (marque ou retour, titre de l'écran, initiale du compte), barre du bas à cinq cases
- *   (Aujourd'hui, À valider, Écoles, Relais, Plus) ; « Plus » ouvre une feuille avec Messages reçus (refonte, lot 3B2),
- *   Corrections, Utilisateurs (lot C du 03/12), Zones,
- *   Paie, Santé des envois et les règles de l'écran.
- * - Ordinateur (64 rem et plus) : barre de côté verte, pleine hauteur ; « Plus rarement » y est déplié ; le compte en bas.
- * - Le site public (retours du 04/12, ticket 280) : le logo y mène, et « Voir le site » est au pied de la barre de côté
- *   (ordinateur) et dans le menu du compte (téléphone). Le menu de profil et le rangement du volet attendent les planches.
+ * - Quatre groupes (planches du 04/12, décision K1 du fondateur : elle remplace « Plus rarement » du 13/11) : À traiter
+ *   (Aujourd'hui, À valider, Messages reçus, Corrections, Candidatures), Catalogue (Écoles, Zones), Personnes
+ *   (Utilisateurs, Relais, Paie), Réglages (Santé des envois, Sécurité).
+ * - Téléphone : barre du haut verte (marque ou retour, titre de l'écran, initiale du compte), barre du bas à quatre cases
+ *   (Aujourd'hui, À valider, Candidatures, Plus) ; « Plus » ouvre une feuille avec les mêmes quatre groupes.
+ * - Ordinateur (64 rem et plus) : barre de côté verte, pleine hauteur, les quatre groupes ; le compte en bas ouvre son menu.
+ * - Le menu du compte (ordinateur et téléphone) : Mon compte, Voir le site, Double vérification, Se déconnecter. Le logo
+ *   mène aussi au site public.
  * Chaque écran pose son titre et ses règles par `TitreEcran` : l'aide n'est plus sous les titres, elle est dans le tiroir
  * « Règles » (loi 1 du texte).
  *
@@ -26,6 +27,7 @@ export type CheminAdmin =
   | 'valider'
   | 'demandes'
   | 'corrections'
+  | 'candidatures'
   | 'ecoles'
   | 'relais'
   | 'utilisateurs'
@@ -41,8 +43,14 @@ export interface Onglet {
   legende?: [singulier: string, pluriel: string];
   /** Ce que la feuille « Plus » dit à droite (« 14 zones », « vendredi »). */
   detail?: string | null;
-  /** Une entrée principale sur ordinateur, rangée dans « Plus » sur téléphone : la barre du bas garde cinq cases. */
-  plusSurTelephone?: boolean;
+  /** Une case de la barre du bas sur téléphone ; les autres entrées sont dans la feuille « Plus ». */
+  enBas?: boolean;
+}
+
+/** Un groupe du volet : son titre et ses entrées, dans l'ordre des planches. */
+export interface Groupe {
+  titre: string;
+  onglets: Onglet[];
 }
 
 // Les icônes du cadre, tirées du registre unique (planches : contour, grille de 24, trait de 2).
@@ -52,6 +60,7 @@ const ICONES_ADMIN = {
   demandes: 'message',
   corrections: 'fiche',
   ecoles: 'toque',
+  candidatures: 'main',
   relais: 'personnes',
   utilisateurs: 'compte',
   plus: 'points',
@@ -60,6 +69,7 @@ const ICONES_ADMIN = {
   sante: 'pouls',
   connexion: 'cadenas',
   regles: 'fiche',
+  moncompte: 'compte',
   sortir: 'deconnexion',
   site: 'site',
   retour: 'retour',
@@ -210,7 +220,7 @@ function Badge({ o, surFonce }: { o: Onglet; surFonce?: boolean }) {
 }
 
 /** Un lien de la barre de côté (ordinateur) : texte crème, l'écran ouvert sur un fond vert plus clair. */
-function LienCote({ o, courant, rare }: { o: Onglet; courant: boolean; rare?: boolean }) {
+function LienCote({ o, courant }: { o: Onglet; courant: boolean }) {
   return (
     <a
       href={`#${o.chemin}`}
@@ -221,7 +231,6 @@ function LienCote({ o, courant, rare }: { o: Onglet; courant: boolean; rare?: bo
       }}
       className={cn(
         'flex min-h-11 items-center gap-2 rounded-lg px-3 text-[15px] text-creme no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)]',
-        rare ? 'font-normal' : 'font-bold',
         courant ? 'bg-primary font-bold' : '[@media(hover:hover)]:hover:bg-primary/60',
       )}
     >
@@ -255,17 +264,74 @@ function CaseBas({ o, courant }: { o: Onglet; courant: boolean }) {
   );
 }
 
+/** Le menu du compte (ordinateur : au pied du volet ; téléphone : sous l'initiale) : Mon compte, le site, la sécurité, sortir. */
+function MenuCompte({
+  email,
+  seDeconnecter,
+  className,
+}: {
+  email: string | null;
+  seDeconnecter: () => void;
+  className?: string;
+}) {
+  const ligne =
+    'flex min-h-12 w-full items-center gap-3 border-0 border-b border-border bg-transparent px-4 text-left font-sans text-[17px] font-bold text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset';
+  return (
+    <div
+      role="menu"
+      aria-label="Mon compte"
+      className={cn(
+        'z-30 overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-lg',
+        className,
+      )}
+    >
+      <span className="flex flex-col gap-0.5 border-b border-border px-4 py-3">
+        <b className="text-[17px]">Administration</b>
+        <span className="truncate text-sm text-muted-foreground">{email}</span>
+      </span>
+      <a href="/mon-compte/" role="menuitem" className={ligne}>
+        <IconeAdmin nom="moncompte" taille={20} />
+        Mon compte
+      </a>
+      <a href="/" role="menuitem" className={ligne}>
+        <IconeAdmin nom="site" taille={20} />
+        Voir le site
+      </a>
+      <a
+        href="#connexion"
+        role="menuitem"
+        className={ligne}
+        onClick={(e) => {
+          e.preventDefault();
+          aller('connexion');
+        }}
+      >
+        <IconeAdmin nom="connexion" taille={20} />
+        Double vérification
+      </a>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={seDeconnecter}
+        className={cn(ligne, 'cursor-pointer border-b-0 text-destructive')}
+      >
+        <IconeAdmin nom="sortir" taille={20} />
+        Se déconnecter
+        <span className="sr-only"> de l’admin et du relais</span>
+      </button>
+    </div>
+  );
+}
+
 export function Cadre({
   ecran,
-  principaux,
-  rares,
+  groupes,
   email,
   seDeconnecter,
   children,
 }: {
   ecran: string;
-  principaux: Onglet[];
-  rares: Onglet[];
+  groupes: Groupe[];
   email: string | null;
   seDeconnecter: () => void;
   children: ReactNode;
@@ -279,9 +345,8 @@ export function Cadre({
   const compte = compteSur === ecran;
   const setPlus = (o: boolean) => setPlusSur(o ? ecran : null);
   const initiale = (email ?? '?').charAt(0).toUpperCase();
-  const enBas = principaux.filter((o) => !o.plusSurTelephone);
-  const feuillePlus = [...principaux.filter((o) => o.plusSurTelephone), ...rares];
-  const dansPlus = feuillePlus.some((o) => o.chemin === ecran);
+  const enBas = groupes.flatMap((g) => g.onglets).filter((o) => o.enBas);
+  const dansPlus = groupes.some((g) => g.onglets.some((o) => !o.enBas && o.chemin === ecran));
 
   return (
     <ContexteEcran.Provider value={{ poser: setEtat, ouvrirRegles: () => setRegles(true) }}>
@@ -295,43 +360,45 @@ export function Cadre({
             <Logo />
             NTanova
           </a>
-          <nav aria-label="Administration" className="flex flex-col gap-0.5">
-            {principaux.map((o) => (
-              <LienCote key={o.chemin} o={o} courant={ecran === o.chemin} />
+          <div className="flex flex-col gap-4" role="group" aria-label="Administration">
+            {groupes.map((g) => (
+              <nav key={g.titre} aria-label={g.titre} className="flex flex-col gap-0.5">
+                <span className="mb-1 px-3 text-xs font-bold tracking-[0.08em] text-[var(--vert-pale)] uppercase">
+                  {g.titre}
+                </span>
+                {g.onglets.map((o) => (
+                  <LienCote key={o.chemin} o={o} courant={ecran === o.chemin} />
+                ))}
+              </nav>
             ))}
-          </nav>
-          <span className="mt-5 mb-1 px-3 text-xs font-bold tracking-[0.08em] text-[var(--vert-pale)] uppercase">
-            Plus rarement
-          </span>
-          <nav aria-label="Plus rarement" className="flex flex-col gap-0.5">
-            {rares.map((o) => (
-              <LienCote key={o.chemin} o={o} courant={ecran === o.chemin} rare />
-            ))}
-          </nav>
-          <a
-            href="/"
-            className="mt-auto flex min-h-11 items-center gap-2 rounded-lg px-3 text-[15px] text-creme no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)] [@media(hover:hover)]:hover:bg-primary/60"
-          >
-            <IconeAdmin nom="site" taille={18} />
-            Voir le site
-          </a>
-          <div className="mt-2 flex items-center gap-2.5 border-t border-creme/20 px-2 pt-3.5">
-            <span
-              className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-creme bg-jaune font-bold text-foreground"
-              aria-hidden="true"
+          </div>
+          <div className="relative mt-auto border-t border-creme/20 pt-3">
+            {compte && (
+              <MenuCompte
+                email={email}
+                seDeconnecter={seDeconnecter}
+                className="fixed bottom-20 left-3.5 w-[280px]"
+              />
+            )}
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={compte}
+              aria-label="Mon compte"
+              onClick={() => setCompteSur(compte ? null : ecran)}
+              className="flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-lg border-0 bg-transparent px-2 text-left font-sans text-creme outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--focus-sur-marque)] [@media(hover:hover)]:hover:bg-primary/60"
             >
-              {initiale}
-            </span>
-            <span className="flex min-w-0 flex-col text-sm">
-              <b className="truncate">{email ?? 'Compte connecté'}</b>
-              <button
-                type="button"
-                onClick={seDeconnecter}
-                className="cursor-pointer self-start border-0 bg-transparent p-0 font-sans text-sm text-creme underline underline-offset-2"
+              <span
+                className="flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-creme bg-jaune font-bold text-foreground"
+                aria-hidden="true"
               >
-                Se déconnecter de l’admin et du relais
-              </button>
-            </span>
+                {initiale}
+              </span>
+              <span className="flex min-w-0 flex-col text-sm">
+                <b className="truncate">{email ?? 'Compte connecté'}</b>
+                <span className="text-xs text-[var(--vert-pale)]">Administration</span>
+              </span>
+            </button>
           </div>
         </aside>
 
@@ -379,33 +446,11 @@ export function Cadre({
                 {initiale}
               </button>
               {compte && (
-                <div
-                  role="menu"
-                  aria-label="Mon compte"
-                  className="absolute top-12 right-0 z-30 w-[min(84vw,320px)] overflow-hidden rounded-xl border border-border bg-card text-foreground shadow-lg"
-                >
-                  <span className="flex flex-col gap-0.5 border-b border-border px-4 py-3">
-                    <b className="text-[17px]">Administration</b>
-                    <span className="truncate text-sm text-muted-foreground">{email}</span>
-                  </span>
-                  <a
-                    href="/"
-                    role="menuitem"
-                    className="flex min-h-12 w-full items-center gap-3 border-b border-border px-4 text-[17px] font-bold text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
-                  >
-                    <IconeAdmin nom="site" taille={20} />
-                    Voir le site
-                  </a>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={seDeconnecter}
-                    className="flex min-h-12 w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 font-sans text-[17px] font-bold text-destructive"
-                  >
-                    <IconeAdmin nom="sortir" taille={20} />
-                    Se déconnecter de l’admin et du relais
-                  </button>
-                </div>
+                <MenuCompte
+                  email={email}
+                  seDeconnecter={seDeconnecter}
+                  className="absolute top-12 right-0 w-[min(84vw,320px)]"
+                />
               )}
             </div>
           </header>
@@ -416,7 +461,7 @@ export function Cadre({
 
           <nav
             aria-label="Navigation"
-            className="admin-bas fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-border bg-card lg:hidden"
+            className="admin-bas fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-border bg-card lg:hidden"
           >
             {enBas.map((o) => (
               <CaseBas key={o.chemin} o={o} courant={ecran === o.chemin} />
@@ -448,33 +493,40 @@ export function Cadre({
           >
             <span className="mx-auto mb-3 h-1 w-9 rounded-full bg-input/40" aria-hidden="true" />
             <SheetTitle className="border-b border-border pb-3 text-2xl">Plus</SheetTitle>
-            <nav aria-label="Plus" className="flex flex-col">
-              {feuillePlus.map((o) => (
-                <a
-                  key={o.chemin}
-                  href={`#${o.chemin}`}
-                  aria-current={ecran === o.chemin ? 'page' : undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setPlus(false);
-                    aller(o.chemin);
-                  }}
-                  className="flex min-h-14 items-center gap-4 border-b border-border text-lg font-bold text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
-                >
-                  <IconeAdmin nom={o.chemin} />
-                  <span className="flex-1">{o.libelle}</span>
-                  {o.compte ? (
-                    <span className="rounded-full bg-attention px-2.5 py-0.5 text-sm font-bold text-attention-foreground">
-                      {o.compte} {o.legende?.[o.compte > 1 ? 1 : 0]}
-                    </span>
-                  ) : (
-                    o.detail && (
-                      <span className="text-[15px] font-normal text-muted-foreground">
-                        {o.detail}
-                      </span>
-                    )
-                  )}
-                </a>
+            <nav aria-label="Plus" className="flex max-h-[70dvh] flex-col overflow-y-auto">
+              {groupes.map((g) => (
+                <section key={g.titre} aria-label={g.titre} className="flex flex-col">
+                  <h3 className="m-0 px-0 pt-3 pb-1 font-sans text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
+                    {g.titre}
+                  </h3>
+                  {g.onglets.map((o) => (
+                    <a
+                      key={o.chemin}
+                      href={`#${o.chemin}`}
+                      aria-current={ecran === o.chemin ? 'page' : undefined}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setPlus(false);
+                        aller(o.chemin);
+                      }}
+                      className="flex min-h-12 items-center gap-4 border-b border-border text-lg font-bold text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+                    >
+                      <IconeAdmin nom={o.chemin} />
+                      <span className="flex-1">{o.libelle}</span>
+                      {o.compte ? (
+                        <span className="rounded-full bg-attention px-2.5 py-0.5 text-sm font-bold text-attention-foreground">
+                          {o.compte} {o.legende?.[o.compte > 1 ? 1 : 0]}
+                        </span>
+                      ) : (
+                        o.detail && (
+                          <span className="text-[15px] font-normal text-muted-foreground">
+                            {o.detail}
+                          </span>
+                        )
+                      )}
+                    </a>
+                  ))}
+                </section>
               ))}
               {etat.regles && (
                 <button

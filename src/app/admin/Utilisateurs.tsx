@@ -106,10 +106,13 @@ const regles = (
 
 export function Utilisateurs({
   admin,
+  candidatures = false,
   compteId,
   verifierSecondFacteur,
 }: {
   admin: PortAdministration;
+  /** `#candidatures` : la liste s'ouvre sur le filtre « Candidatures relais » (planche K2), sans toucher à la mémoire de l'onglet. */
+  candidatures?: boolean;
   /** La fiche ouverte (`#utilisateurs/<id>`), sinon la liste. */
   compteId: string | null;
   verifierSecondFacteur: () => void;
@@ -123,15 +126,32 @@ export function Utilisateurs({
       verifier={verifierSecondFacteur}
     />
   ) : (
-    <ListePersonnes admin={admin} verifier={verifierSecondFacteur} />
+    <ListePersonnes
+      key={candidatures ? 'candidatures' : 'liste'}
+      admin={admin}
+      candidatures={candidatures}
+      verifier={verifierSecondFacteur}
+    />
   );
 }
 
-function ListePersonnes({ admin, verifier }: { admin: PortAdministration; verifier: () => void }) {
-  const [saisie, setSaisie] = useState(memoire.texte);
-  const [texte, setTexte] = useState(memoire.texte);
-  const [filtre, setFiltre] = useState<FiltreUtilisateurs | null>(memoire.filtre);
-  const [page, setPage] = useState(memoire.page);
+function ListePersonnes({
+  admin,
+  candidatures,
+  verifier,
+}: {
+  admin: PortAdministration;
+  candidatures: boolean;
+  verifier: () => void;
+}) {
+  // Entrée « Candidatures » : on part du filtre des candidatures, sans la recherche gardée ; rien n'est mémorisé pour « Utilisateurs ».
+  const depart = candidatures
+    ? { texte: '', filtre: 'candidatures' as FiltreUtilisateurs | null, page: 0 }
+    : memoire;
+  const [saisie, setSaisie] = useState(depart.texte);
+  const [texte, setTexte] = useState(depart.texte);
+  const [filtre, setFiltre] = useState<FiltreUtilisateurs | null>(depart.filtre);
+  const [page, setPage] = useState(depart.page);
   // Un nouvel essai après une erreur, ou « Chercher » sur la même recherche : la même lecture, relancée.
   const [essai, setEssai] = useState(0);
   const cle = JSON.stringify([texte, filtre, page, essai]);
@@ -146,10 +166,11 @@ function ListePersonnes({ admin, verifier }: { admin: PortAdministration; verifi
   const liste = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
+    if (candidatures) return;
     memoire.texte = texte;
     memoire.filtre = filtre;
     memoire.page = page;
-  }, [texte, filtre, page]);
+  }, [candidatures, texte, filtre, page]);
 
   // Chaque réponse porte la clé de sa recherche : une réponse lente d'une recherche d'avant ne remplace pas la suivante.
   useEffect(() => {
@@ -211,7 +232,7 @@ function ListePersonnes({ admin, verifier }: { admin: PortAdministration; verifi
 
   return (
     <div className={v2.pile}>
-      <TitreEcran titre="Utilisateurs" regles={regles} />
+      <TitreEcran titre={candidatures ? 'Candidatures' : 'Utilisateurs'} regles={regles} />
       {etat === 'second_facteur' ? (
         <SecondFacteurExige verifier={verifier} />
       ) : (
