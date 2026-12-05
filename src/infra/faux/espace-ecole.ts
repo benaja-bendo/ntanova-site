@@ -1197,8 +1197,16 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         base: baseMotDe(mot),
         entreesOuvertes: e.entreesOuvertes ?? true,
         peutProposer: mandatCommun(e, moi.id, site.etablissementId),
+        // Un mandat de site ne lit, des autres sites, que les publiés (relecture de la PR 289).
         sites: e.sites
-          .filter((s) => s.etablissementId === site.etablissementId && s.actif)
+          .filter(
+            (s) =>
+              s.etablissementId === site.etablissementId &&
+              s.actif &&
+              (s.id === siteId ||
+                (s.publie ?? true) ||
+                mandatCommun(e, moi.id, site.etablissementId)),
+          )
           .sort((a, b) => a.site.localeCompare(b.site, 'fr'))
           .map((s) => ({
             siteId: s.id,

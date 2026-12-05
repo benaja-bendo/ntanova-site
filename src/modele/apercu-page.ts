@@ -3,13 +3,13 @@
  * parent la voit, d'après la version PUBLIÉE (la projection publique, `PortVitrineEcole.pagePubliee`). TypeScript pur :
  * pour chaque rubrique, ce qui paraît, son état et la porte honnête quand l'école ne peut pas la corriger d'ici.
  *
- * - Seules les rubriques « Horaires » et « Équipements et services » ont un circuit (proposer, relire, constater) : l'écran
- *   les branche sur leurs parcours. Les autres ne portent aucun « Modifier » : « Demander un changement à NTanova » ouvre
+ * - Les rubriques « Mot de la direction », « Horaires » et « Équipements et services » ont un circuit (proposer, relire,
+ *   constater) : l'écran les branche sur leurs parcours (le mot depuis le lot C2-a, ticket 288). Les autres ne portent aucun « Modifier » : « Demander un changement à NTanova » ouvre
  *   Contact (décision du 02/12), avec un motif d'une liste fermée et le numéro public de la fiche, rien d'autre.
  * - Les règles d'affichage sont celles de la fiche (`FicheEcole.astro`) : un mot de la direction ne paraît que sur une fiche
  *   confirmée ; les frais publics sont ceux qui portent le OUI daté (la projection n'en donne pas d'autres) ; une admission
  *   ou des nouvelles passées ne paraissent plus.
- * - « Publié » n'est pas « En ligne » : la page servie reprend la projection à sa construction suivante. Seules les deux
+ * - « Publié » n'est pas « En ligne » : la page servie reprend la projection à sa construction suivante. Seules les
  *   rubriques à circuit ont un constat à l'adresse publique (révision par rubrique) et peuvent dire « Sur votre page ».
  */
 import type { MotifContact } from './contact-contexte';
@@ -32,6 +32,7 @@ import {
   type LigneEquipement,
   type PropositionEquipements,
 } from './equipements-proposes';
+import type { PropositionMot, SiteDuMot } from './mot-propose';
 import { libellesDesHoraires, periodeCourte } from './presentation-fiche';
 import { cheminPhotoPublique } from './photos-publiques';
 import { afficherTelephone } from './telephone';
@@ -56,14 +57,12 @@ import {
   type StatutProposition,
 } from './vitrine-ecole';
 
-/** Les rubriques de l'aperçu, dans l'ordre des planches ; `horaires` et `equipements` ont leur circuit. Le mot de la
- *  direction (rubrique `mot` à circuit depuis le lot C2-a) reste ici le bloc `presentation` jusqu'à son éditeur. */
+/** Les rubriques de l'aperçu, dans l'ordre des planches ; `mot`, `horaires` et `equipements` ont leur circuit. */
 export type RubriqueApercu =
   | 'identite'
-  | 'presentation'
   | 'frais'
   | 'contacts'
-  | Exclude<RubriqueVitrine, 'mot'>
+  | RubriqueVitrine
   | 'niveaux'
   | 'admission'
   | 'adresse'
@@ -74,7 +73,7 @@ export type RubriqueApercu =
  * L'état d'un bloc non branché :
  * - `publie` : la rubrique est dans la version publiée ;
  * - `absent` : la version publiée n'en dit rien ;
- * - `masque` : publiée, mais la fiche ne la montre pas (le mot de la direction sur une fiche non confirmée) ;
+ * - `masque` : publiée, mais la fiche ne la montre pas (une admission dont les dates sont passées) ;
  * - `sans_page` : rien n'est publié pour ce site.
  */
 export type EtatBloc = 'publie' | 'absent' | 'masque' | 'sans_page';
@@ -107,7 +106,7 @@ export interface BlocApercu {
 
 export const TITRES: Record<RubriqueApercu, string> = {
   identite: 'Nom et identité',
-  presentation: 'Mot de la direction',
+  mot: 'Mot de la direction',
   frais: 'Frais',
   contacts: 'Contact et inscriptions',
   horaires: 'Horaires',
@@ -122,7 +121,7 @@ export const TITRES: Record<RubriqueApercu, string> = {
 /** L'ordre des blocs : celui des planches, puis l'adresse, les photos et les nouvelles, que la planche ne dessine pas. */
 export const ORDRE_DES_RUBRIQUES: readonly RubriqueApercu[] = [
   'identite',
-  'presentation',
+  'mot',
   'frais',
   'contacts',
   'horaires',
@@ -136,7 +135,6 @@ export const ORDRE_DES_RUBRIQUES: readonly RubriqueApercu[] = [
 
 const MOTIFS: Record<BlocApercu['rubrique'], MotifContact> = {
   identite: 'maj',
-  presentation: 'mot',
   frais: 'frais',
   contacts: 'maj',
   niveaux: 'maj',
@@ -190,10 +188,9 @@ const bloc = (
   motif: MOTIFS[rubrique],
 });
 
-/** Ce qui est commun à tous les sites : le nom, le mot de la direction et le logo appartiennent à l'établissement. */
+/** Ce qui est commun à tous les sites : le nom et le logo appartiennent à l'établissement (le mot aussi : `communDuMot`). */
 const COMMUN: Partial<Record<BlocApercu['rubrique'], string>> = {
   identite: 'Le nom, le sigle, l’année et le site web sont communs à tous les sites de l’école.',
-  presentation: 'Commun à tous les sites de l’école.',
   photos: 'Le logo est commun à tous les sites de l’école ; les photos sont celles de ce site.',
 };
 
@@ -206,7 +203,10 @@ const etatDe = (lignes: readonly LigneBloc[]): EtatBloc => (lignes.length ? 'pub
 export function blocsDeLApercu(e: EcolePubliee | null, ctx: Contexte): BlocApercu[] {
   const rubriques = ORDRE_DES_RUBRIQUES.filter(
     (r): r is BlocApercu['rubrique'] =>
-      r !== 'horaires' && r !== 'equipements' && (r !== 'admission' || admissionOuverte(e)),
+      r !== 'mot' &&
+      r !== 'horaires' &&
+      r !== 'equipements' &&
+      (r !== 'admission' || admissionOuverte(e)),
   );
   const commun = ctx.plusieursSites;
   if (!e) return rubriques.map((r) => bloc(r, 'sans_page', [], null, commun));
@@ -214,8 +214,6 @@ export function blocsDeLApercu(e: EcolePubliee | null, ctx: Contexte): BlocAperc
     switch (r) {
       case 'identite':
         return identite(e, commun);
-      case 'presentation':
-        return presentation(e, commun);
       case 'frais':
         return frais(e);
       case 'contacts':
@@ -244,22 +242,6 @@ function identite(e: EcolePubliee, commun: boolean): BlocApercu {
   if (e.siteWeb) lignes.push({ libelle: 'Site web', valeur: siteWebLisible(e.siteWeb) });
   if (e.agrement) lignes.push({ libelle: 'Agrément', valeur: e.agrement.reference });
   return bloc('identite', 'publie', lignes, null, commun);
-}
-
-function presentation(e: EcolePubliee, commun: boolean): BlocApercu {
-  const mot = e.motDirection;
-  if (!mot)
-    return bloc('presentation', 'absent', [], 'Aucun mot de la direction n’est publié.', commun);
-  const lignes = [{ libelle: `Remis le ${dateLongue(mot.ditLe)}`, valeur: mot.texte }];
-  if (e.etat !== 'verifiee')
-    return bloc(
-      'presentation',
-      'masque',
-      lignes,
-      'Il ne paraît que sur une fiche confirmée par la direction : les familles ne le voient pas encore.',
-      commun,
-    );
-  return bloc('presentation', 'publie', lignes, null, commun);
 }
 
 function frais(e: EcolePubliee): BlocApercu {
@@ -662,8 +644,28 @@ export function texteDesEquipements(
     .join(' ');
 }
 
+/** Le mot sur une fiche non confirmée : publié pour l'établissement, la page de ce site ne le montre pas. */
+export const MOT_PAS_SUR_CETTE_PAGE =
+  'Votre page n’est pas confirmée par la direction : le mot de la direction n’y paraît pas.';
+
 /**
- * Les deux blocs à circuit de la vue d'ensemble, d'après la version publiée (`publiee` : `undefined` tant qu'elle n'est pas
+ * Le mot appartient à l'établissement : dit quand il a plusieurs sites, avec ceux dont la page le montre (publiée et
+ * confirmée). `null` : un seul site, rien à dire.
+ */
+export function communDuMot(sites: readonly SiteDuMot[]): string | null {
+  if (sites.length < 2) return null;
+  const montrent = sites.filter((x) => x.montreLeMot).length;
+  return `Commun à tout l’établissement (${sites.length} sites) : ${
+    montrent === 0
+      ? 'aucune page ne le montre encore'
+      : montrent === sites.length
+        ? 'il paraît sur chaque page'
+        : `il paraît sur ${montrent} page${montrent > 1 ? 's' : ''} sur ${sites.length}`
+  }.`;
+}
+
+/**
+ * Les blocs à circuit de la vue d'ensemble, d'après la version publiée (`publiee` : `undefined` tant qu'elle n'est pas
  * lue ou en panne, `null` quand rien n'est publié pour ce site), les corrections suivies et les saisies de l'onglet. Pur :
  * l'écran et l'exercice par la vraie API (`outils/recette/exercice-page-publiee.mjs`) appellent la même fonction.
  */
@@ -671,10 +673,12 @@ export function blocsDesCircuits(e: {
   publiee: EcolePubliee | null | undefined;
   propositions: readonly PropositionHoraires[];
   propositionsEquipements: readonly PropositionEquipements[];
+  /** Lot C2-a : les propositions du mot de l'établissement (vides pour un mandat de site, qui ne les lit pas). */
+  propositionsMot?: readonly PropositionMot[];
   saisies: readonly RubriqueVitrine[];
   /** La page servie (`PortVitrineEcole.pageServie`) ; `indisponible` : elle ne se lit pas ; `lecture` : pas encore lue. */
   servie: PageServie | 'indisponible' | 'lecture';
-}): { horaires: BlocCircuit; equipements: BlocCircuit } {
+}): { horaires: BlocCircuit; equipements: BlocCircuit; mot: BlocCircuit } {
   const servieLue = typeof e.servie === 'object' && e.servie.etat === 'lue' ? e.servie : null;
   const servieDe = (texte: (v: ValeursServies) => string | null): EntreeCircuit['servie'] =>
     servieLue ? { texte: texte(servieLue) } : typeof e.servie === 'object' ? 'absente' : e.servie;
@@ -695,6 +699,13 @@ export function blocsDesCircuits(e: {
         ),
       }
     : null;
+  // Le mot ne paraît que sur une fiche confirmée : la version publiée de CETTE page n'en a pas sinon.
+  const suivieM = propositionSuivie(e.propositionsMot ?? []);
+  const motMasque = !!ecole && ecole.etat !== 'verifiee';
+  const publieeM = ecole ? { texte: motMasque ? null : (ecole.motDirection?.texte ?? null) } : null;
+  // Une page construite avant le lot C2-a ne dit pas son mot (`data-mot-servi` absent) : on ne l'affirme pas.
+  const servieM: EntreeCircuit['servie'] =
+    servieLue && servieLue.mot === undefined ? 'indisponible' : servieDe((v) => v.mot ?? null);
   const proposeH = suivieH ? texteDesHoraires(suivieH.propose) : null;
   const proposeE = suivieE
     ? texteDesEquipements(
@@ -726,6 +737,21 @@ export function blocsDesCircuits(e: {
         proposeePubliee: !!publieeE && publieeE.texte === proposeE,
       },
     }),
+    mot: (() => {
+      const b = blocDeCircuit({
+        publiee: publieeM,
+        servie: servieM,
+        sansPage,
+        saisie: e.saisies.includes('mot'),
+        suivie: suivieM && {
+          statut: suivieM.statut,
+          depart: suivieM.depart.texte,
+          propose: suivieM.propose,
+          proposeePubliee: !!publieeM && publieeM.texte === suivieM.propose,
+        },
+      });
+      return motMasque && !b.avertissement ? { ...b, avertissement: MOT_PAS_SUR_CETTE_PAGE } : b;
+    })(),
   };
 }
 

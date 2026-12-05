@@ -15,7 +15,11 @@ import {
   initialesDeLEcole,
   lienDemandeDeChangement,
   ORDRE_DES_RUBRIQUES,
+  MOT_PAS_SUR_CETTE_PAGE,
+  blocsDesCircuits,
+  communDuMot,
 } from '../../src/modele/apercu-page';
+import type { PropositionMot, SiteDuMot } from '../../src/modele/mot-propose';
 import {
   ATTRIBUT_EQUIPEMENTS_SERVIS,
   ATTRIBUT_HORAIRES_SERVIS,
@@ -64,9 +68,11 @@ const blocDe = (e: EcolePubliee | null, rubrique: string, c = ctx) =>
   blocsDeLApercu(e, c).find((b) => b.rubrique === rubrique);
 
 describe('les blocs de l’aperçu', () => {
-  it('suivent l’ordre des planches, sans les deux rubriques à circuit, ni l’admission hors du supérieur', () => {
+  it('suivent l’ordre des planches, sans les rubriques à circuit, ni l’admission hors du supérieur', () => {
     expect(blocsDeLApercu(ecole(), ctx).map((b) => b.rubrique)).toEqual(
-      ORDRE_DES_RUBRIQUES.filter((r) => !['horaires', 'equipements', 'admission'].includes(r)),
+      ORDRE_DES_RUBRIQUES.filter(
+        (r) => !['mot', 'horaires', 'equipements', 'admission'].includes(r),
+      ),
     );
     expect(admissionOuverte(ecole({ niveaux: ['superieur'] }))).toBe(true);
     expect(blocDe(ecole({ niveaux: ['superieur'] }), 'admission')?.etat).toBe('absent');
@@ -79,23 +85,7 @@ describe('les blocs de l’aperçu', () => {
   it('rien de publié : chaque bloc le dit, sans contenu', () => {
     const blocs = blocsDeLApercu(null, { ...ctx, plusieursSites: true });
     expect(blocs.every((b) => b.etat === 'sans_page' && b.lignes.length === 0)).toBe(true);
-    expect(blocs.filter((b) => b.commun).map((b) => b.rubrique)).toEqual([
-      'identite',
-      'presentation',
-      'photos',
-    ]);
-  });
-
-  it('le mot de la direction d’une fiche non confirmée n’est pas affiché ; confirmée, il est publié', () => {
-    const mot = { texte: 'Bienvenue.', ditLe: '2026-11-20' };
-    expect(blocDe(ecole({ motDirection: mot }), 'presentation')?.etat).toBe('masque');
-    expect(
-      blocDe(
-        ecole({ motDirection: mot, etat: 'verifiee', verifieeLe: '2026-11-21' }),
-        'presentation',
-      )?.etat,
-    ).toBe('publie');
-    expect(blocDe(ecole(), 'presentation')?.etat).toBe('absent');
+    expect(blocs.filter((b) => b.commun).map((b) => b.rubrique)).toEqual(['identite', 'photos']);
   });
 
   it('les frais : les lignes de l’école ; au supérieur, ceux des formations se disent sans être recopiés', () => {
@@ -392,5 +382,92 @@ describe('les valeurs de la page servie', () => {
     expect(
       cheminDuRenvoi('<meta http-equiv="refresh" content="0; url=https://autre.test/">'),
     ).toBeNull();
+  });
+});
+
+// Lot C2-a (ticket 288) : le mot de la direction, rubrique à circuit commune à l'établissement. Protégé : il ne paraît pas
+// « Publié » sur une page non confirmée ; une page construite avant le lot ne passe pas pour une page sans mot ; accepté,
+// l'ancien texte servi reste ce que lisent les familles jusqu'à la reconstruction ; la phrase « commun » dit où il paraît.
+describe('le mot de la direction, rubrique à circuit', () => {
+  const MOT = { texte: 'Bienvenue.', ditLe: '2026-11-20' };
+  const confirmee = ecole({ motDirection: MOT, etat: 'verifiee', verifieeLe: '2026-11-21' });
+  const servie = (mot: string | null | undefined) => ({
+    etat: 'lue' as const,
+    adresse: 'https://ntanova.com/ecoles/731406/',
+    horaires: [],
+    equipements: [],
+    revisions: {},
+    construiteLe: null,
+    ...(mot !== undefined && { mot }),
+  });
+  const mot = (publiee: EcolePubliee, s: unknown, propositionsMot: PropositionMot[] = []) =>
+    blocsDesCircuits({
+      publiee,
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot,
+      saisies: [],
+      servie: s as Parameters<typeof blocsDesCircuits>[0]['servie'],
+    }).mot;
+  const proposition = (statut: PropositionMot['statut']): PropositionMot => ({
+    id: 'p',
+    statut,
+    depart: MOT,
+    propose: 'Un nouveau mot.',
+    envoyeeLe: '2026-12-01T10:00:00Z',
+    changeeLe: '2026-12-01T10:00:00Z',
+    message: null,
+    mienne: true,
+    version: 1,
+    accepteeLe: null,
+    enLigneLe: null,
+    dialogue: [],
+  });
+
+  it('page non confirmée : le mot publié pour l’établissement n’y paraît pas, et le bloc le dit', () => {
+    const b = mot(ecole({ motDirection: MOT }), servie(null));
+    expect(b.pastille).toBe('Absent');
+    expect(b.enregistre).toBeNull();
+    expect(b.avertissement).toBe(MOT_PAS_SUR_CETTE_PAGE);
+  });
+
+  it('page confirmée : le mot lu sur la page servie est « Sur votre page »', () => {
+    const b = mot(confirmee, servie('Bienvenue.'));
+    expect(b.pastille).toBe('Sur votre page');
+    expect(b.famille?.texte).toBe('Bienvenue.');
+  });
+
+  it('une page construite avant le lot (sans `data-mot-servi`) ne passe pas pour une page sans mot', () => {
+    const b = mot(confirmee, servie(undefined));
+    expect(b.vide).toBeNull();
+    expect(b.avertissement).toMatch(/ne se lit pas/);
+  });
+
+  it('proposé, puis accepté : l’ancien texte servi reste, la correction attend la reconstruction', () => {
+    expect(mot(confirmee, servie('Bienvenue.'), [proposition('envoyee')]).pastille).toBe(
+      'Correction proposée',
+    );
+    const acceptee = mot(confirmee, servie('Bienvenue.'), [proposition('acceptee')]);
+    expect(acceptee.pastille).toBe('Acceptée, en attente de mise en ligne');
+    expect(acceptee.famille?.texte).toBe('Bienvenue.');
+    expect(acceptee.correction?.texte).toBe('Un nouveau mot.');
+    // Reconstruite : la page sert le nouveau texte.
+    expect(mot(confirmee, servie('Un nouveau mot.'), [proposition('acceptee')]).pastille).toBe(
+      'Sur votre page',
+    );
+  });
+
+  it('« commun » : rien pour un seul site ; sinon combien de pages le montrent', () => {
+    const site = (montreLeMot: boolean): SiteDuMot => ({
+      siteId: String(Math.random()),
+      site: 'S',
+      numeroPublic: null,
+      publie: true,
+      confirme: montreLeMot,
+      montreLeMot,
+    });
+    expect(communDuMot([site(true)])).toBeNull();
+    expect(communDuMot([site(true), site(false)])).toMatch(/\(2 sites\).*1 page sur 2/);
+    expect(communDuMot([site(false), site(false)])).toMatch(/aucune page/);
   });
 });

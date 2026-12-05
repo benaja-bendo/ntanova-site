@@ -2,8 +2,8 @@
  * Lot 2 SaaS (ticket 258) puis lot 3 : « Ma page » dans `/mon-ecole/`. La personne mandatée reconnaît son site, ouvre et
  * partage sa fiche publique, voit chaque rubrique et son état ; dans une rubrique, elle lit ce que voient les familles,
  * prépare une correction, la prévisualise et l'envoie (planches « Ma page » et « Suivi », 29/11). Rien ne s'écrit sur la
- * fiche : la proposition part chez NTanova, qui relit avant de publier, puis constate la mise en ligne. Deux rubriques
- * pour l'instant : Horaires et Équipements et services.
+ * fiche : la proposition part chez NTanova, qui relit avant de publier, puis constate la mise en ligne. Trois rubriques :
+ * Mot de la direction (commun à l'établissement, lot C2-a), Horaires, Équipements et services.
  *
  * - La base relit le mandat à chaque appel ; l'écran relit aussi les accès après un refus.
  * - L'envoi porte un identifiant tiré ici, gardé tant que le contenu ne change pas : un double appui ou une réponse perdue
@@ -20,6 +20,7 @@ import {
   type PropositionEquipements,
 } from '../../modele/equipements-proposes';
 import { ErreurReseau } from '../../modele/ports';
+import type { PageMot, PropositionMot } from '../../modele/mot-propose';
 import { libelleHoraire } from '../../modele/libelles';
 import { listes } from '../../modele/listes';
 import { dateLongue } from '../../modele/pointe-noire';
@@ -59,6 +60,7 @@ import {
   RubriqueEquipements,
   type SaisieEquipements,
 } from './RubriqueEquipements';
+import { OuParaitLeMot, ResumeMot, RubriqueMot, type SaisieMot } from './RubriqueMot';
 import {
   BlocACircuit,
   BlocsDeLaPage,
@@ -66,7 +68,7 @@ import {
   usePagePubliee,
   usePageServie,
 } from './ApercuDeLaPage';
-import { blocsDesCircuits } from '../../modele/apercu-page';
+import { blocsDesCircuits, communDuMot } from '../../modele/apercu-page';
 import { IconeOeil } from '@/ui/shadcn/icones';
 import { Bandeau } from '@/ui/v2/formulaire';
 import { v2 } from '@/ui/v2/classes';
@@ -84,6 +86,9 @@ export type Lecture =
       propositions: PropositionHoraires[];
       equipements: PageEquipements;
       propositionsEquipements: PropositionEquipements[];
+      /** Lot C2-a : le mot de l'établissement et ses propositions (vides pour un accès limité au site). */
+      mot: PageMot;
+      propositionsMot: PropositionMot[];
     }
   | { etat: 'refus'; phrase: string }
   | { etat: 'erreur'; reseau: boolean };
@@ -104,6 +109,8 @@ export type Brouillons = Map<
   {
     horaires?: { choix: Horaire[]; poseesSur: Horaire[] };
     equipements?: { changements: ChangementEquipement[]; poseesSur: string };
+    /** Le mot (`texte` nul : le retrait), posé sur une version de départ du mot. */
+    mot?: { texte: string | null; poseSur: string };
   }
 >;
 
@@ -115,6 +122,8 @@ export interface EtatPageDuSite {
   ficheChangee: boolean;
   /** Les changements d'équipements préparés, pas encore envoyés. */
   equipements: SaisieEquipements;
+  /** Le mot de la direction en cours d'écriture. */
+  mot: SaisieMot;
   /** Les rubriques où une correction est commencée, pas encore envoyée (dans l'ordre des rubriques). */
   saisies: RubriqueVitrine[];
   saisieEnCours: boolean;
@@ -156,6 +165,17 @@ export function usePageDuSite({
   };
   const baseEquipements = useRef<string | null>(null);
   const [equipementsChanges, setEquipementsChanges] = useState(false);
+  // Le mot : un texte (ou le retrait), posé sur une version de départ du mot, comme les équipements.
+  const [motTexte, setMotTexte] = useState<string | null | undefined>(brouillon?.mot?.texte);
+  const motCourant = useRef<string | null | undefined>(brouillon?.mot?.texte);
+  const motPoseSur = useRef<string | null>(brouillon?.mot?.poseSur ?? null);
+  const [motDepart, setMotDepart] = useState<string | null>(brouillon?.mot?.poseSur ?? null);
+  const poserMotDepart = (v: string | null) => {
+    motPoseSur.current = v;
+    setMotDepart(v);
+  };
+  const baseMot = useRef<string | null>(null);
+  const [motChange, setMotChange] = useState(false);
   const lectureEnCours = useRef(0);
   const premiereLecture = useRef(!brouillon?.horaires);
 
@@ -169,12 +189,27 @@ export function usePageDuSite({
     const equipements = changementsCourants.current.length
       ? { changements: changementsCourants.current, poseesSur: equipementsPosesSur.current ?? '' }
       : undefined;
-    if (!horaires && !equipements) brouillons.delete(siteId);
+    const mot =
+      motCourant.current === undefined
+        ? undefined
+        : { texte: motCourant.current, poseSur: motPoseSur.current ?? '' };
+    if (!horaires && !equipements && !mot) brouillons.delete(siteId);
     else
       brouillons.set(siteId, {
         ...(horaires && { horaires }),
         ...(equipements && { equipements }),
+        ...(mot && { mot }),
       });
+  };
+  const poserMot = (t: string | null | undefined) => {
+    // Le premier geste se pose sur le mot relu ; les suivants gardent ce départ (voir `poserChangements`).
+    if (motCourant.current === undefined || t === undefined) {
+      poserMotDepart(baseMot.current);
+      setMotChange(false);
+    }
+    motCourant.current = t;
+    setMotTexte(t);
+    garder();
   };
   const poserChangements = (c: ChangementEquipement[]) => {
     // Le premier changement se pose sur la page relue. Les suivants gardent ce départ, même si la page a changé entre-temps :
@@ -197,14 +232,25 @@ export function usePageDuSite({
     const n = ++lectureEnCours.current;
     const encoreCourante = () => n === lectureEnCours.current && port.compte() === moi;
     try {
-      const [page, propositions, equipements, propositionsEquipements] = await Promise.all([
-        port.pageHoraires(siteId),
-        port.propositions(siteId),
-        port.pageEquipements(siteId),
-        port.propositionsEquipements(siteId),
-      ]);
+      const [page, propositions, equipements, propositionsEquipements, mot, propositionsMot] =
+        await Promise.all([
+          port.pageHoraires(siteId),
+          port.propositions(siteId),
+          port.pageEquipements(siteId),
+          port.propositionsEquipements(siteId),
+          port.pageMot(siteId),
+          port.propositionsMot(siteId),
+        ]);
       return encoreCourante()
-        ? { etat: 'pret', page, propositions, equipements, propositionsEquipements }
+        ? {
+            etat: 'pret',
+            page,
+            propositions,
+            equipements,
+            propositionsEquipements,
+            mot,
+            propositionsMot,
+          }
         : null;
     } catch (e) {
       if (!encoreCourante()) return null;
@@ -245,6 +291,12 @@ export function usePageDuSite({
         poserDepart(base);
         setEquipementsChanges(false);
       } else setEquipementsChanges(equipementsPosesSur.current !== base);
+      const bm = JSON.stringify(l.mot.base);
+      baseMot.current = bm;
+      if (motCourant.current === undefined) {
+        poserMotDepart(bm);
+        setMotChange(false);
+      } else setMotChange(motPoseSur.current !== bm);
       garder();
       premiereLecture.current = false;
     },
@@ -284,6 +336,7 @@ export function usePageDuSite({
   const saisies: RubriqueVitrine[] = [];
   if (lecture.etat === 'pret' && !memes(choix, lecture.page.horaires)) saisies.push('horaires');
   if (changements.length > 0) saisies.push('equipements');
+  if (motTexte !== undefined) saisies.unshift('mot');
 
   return {
     lecture,
@@ -313,6 +366,18 @@ export function usePageDuSite({
       confirmer: () => {
         poserDepart(baseEquipements.current);
         setEquipementsChanges(false);
+        garder();
+      },
+    },
+    mot: {
+      texte: motTexte,
+      poser: (t) => poserMot(t),
+      vider: () => poserMot(undefined),
+      ficheChangee: motChange,
+      depart: motDepart === null ? null : (JSON.parse(motDepart) as unknown),
+      confirmer: () => {
+        poserMotDepart(baseMot.current);
+        setMotChange(false);
         garder();
       },
     },
@@ -357,7 +422,8 @@ export function EtatDeLecture({ etat }: { etat: EtatPageDuSite }) {
 
 export type Suivie =
   | { rubrique: 'horaires'; p: PropositionHoraires }
-  | { rubrique: 'equipements'; p: PropositionEquipements };
+  | { rubrique: 'equipements'; p: PropositionEquipements }
+  | { rubrique: 'mot'; p: PropositionMot };
 
 /** La correction suivie de chaque rubrique qui en a une : d'abord celle qui attend l'école, puis celles chez NTanova. */
 export function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
@@ -365,7 +431,9 @@ export function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
     p.statut === 'precision_demandee' ? 0 : EN_COURS.includes(p.statut) ? 1 : 2;
   const h = propositionSuivie(l.propositions);
   const e = propositionSuivie(l.propositionsEquipements);
+  const m = propositionSuivie(l.propositionsMot);
   const suivies: Suivie[] = [];
+  if (m) suivies.push({ rubrique: 'mot', p: m });
   if (h) suivies.push({ rubrique: 'horaires', p: h });
   if (e) suivies.push({ rubrique: 'equipements', p: e });
   return suivies.sort((a, b) => rang(a.p) - rang(b.p));
@@ -374,7 +442,11 @@ export function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
 /** Le seul geste de l'Accueil (lot E), toutes rubriques : répondre à NTanova d'abord, puis suivre, sinon gérer sa page. */
 export function gesteDuSite(l: Lecture): GestePrincipal {
   if (l.etat !== 'pret') return 'gerer';
-  const g = [gestePrincipal(l.propositions), gestePrincipal(l.propositionsEquipements)];
+  const g = [
+    gestePrincipal(l.propositionsMot),
+    gestePrincipal(l.propositions),
+    gestePrincipal(l.propositionsEquipements),
+  ];
   return g.includes('repondre') ? 'repondre' : g.includes('suivre') ? 'suivre' : 'gerer';
 }
 
@@ -382,12 +454,34 @@ export function gesteDuSite(l: Lecture): GestePrincipal {
 export function phraseDuSuivi(l: Lecture): string {
   if (l.etat !== 'pret') return '';
   const s = suiviesDuSite(l)[0];
-  return s ? suiviDeLaCorrection(s.p, l.page, s.rubrique).phrase : '';
+  return s ? phraseDeLaCorrection(s, l).phrase : '';
+}
+
+/** Les mots d'une rubrique dans une phrase (« une correction des horaires »). */
+export const DES_RUBRIQUES: Record<RubriqueVitrine, string> = {
+  mot: 'du mot de la direction',
+  horaires: 'des horaires',
+  equipements: 'des équipements',
+};
+
+/**
+ * Où en est une correction suivie. Le mot accepté d'un établissement sans page confirmée ne paraîtra nulle part tant
+ * qu'aucune ne l'est : on le dit, plutôt qu'une mise en ligne attendue qui ne viendra pas.
+ */
+export function phraseDeLaCorrection(s: Suivie, l: Extract<Lecture, { etat: 'pret' }>) {
+  const etat = suiviDeLaCorrection(s.p, l.page, s.rubrique);
+  if (s.rubrique === 'mot' && s.p.statut === 'acceptee' && !l.mot.sites.some((x) => x.montreLeMot))
+    return {
+      ...etat,
+      phrase:
+        'Mot accepté. Il n’apparaîtra sur aucune page tant qu’aucune n’est confirmée par la direction.',
+    };
+  return etat;
 }
 
 /** Une correction commencée, pas encore envoyée : dans quelle(s) rubrique(s). */
 export function phraseDeLaSaisie(saisies: readonly RubriqueVitrine[]): string {
-  const des = saisies.map((r) => (r === 'horaires' ? 'des horaires' : 'des équipements'));
+  const des = saisies.map((r) => DES_RUBRIQUES[r]);
   return `Vous avez commencé une correction ${des.join(' et ')} : elle n’est pas encore envoyée.`;
 }
 
@@ -478,7 +572,9 @@ export function MaPage({
             ? 'rubrique-horaires'
             : ouverte === 'equipements'
               ? 'equipements-fiche'
-              : 'ma-page-rubriques',
+              : ouverte === 'mot'
+                ? 'rubrique-mot'
+                : 'ma-page-rubriques',
         )
         ?.focus();
   }, [ouverte, etat.lecture.etat]);
@@ -497,7 +593,8 @@ export function MaPage({
 
   const { lecture } = etat;
   if (lecture.etat !== 'pret') return <EtatDeLecture etat={etat} />;
-  const { page, propositions, equipements, propositionsEquipements } = lecture;
+  const { page, propositions, equipements, propositionsEquipements, mot, propositionsMot } =
+    lecture;
 
   if (ouverte)
     return (
@@ -513,6 +610,18 @@ export function MaPage({
             bloque={bloque}
             relireAcces={relireAcces}
             originePublique={originePublique}
+            allerSuivi={allerSuivi}
+          />
+        ) : ouverte === 'mot' ? (
+          <RubriqueMot
+            port={port}
+            siteId={siteId}
+            page={mot}
+            propositions={propositionsMot}
+            saisie={etat.mot}
+            bloque={bloque}
+            relireAcces={relireAcces}
+            relire={etat.lire}
             allerSuivi={allerSuivi}
           />
         ) : (
@@ -532,11 +641,16 @@ export function MaPage({
       </div>
     );
 
-  // Les deux rubriques à circuit : la version publiée, la correction suivie et la saisie de l'onglet (reprise du 05/12).
-  const { horaires: blocH, equipements: blocE } = blocsDesCircuits({
+  // Les rubriques à circuit : la version publiée, la correction suivie et la saisie de l'onglet (reprise du 05/12).
+  const {
+    horaires: blocH,
+    equipements: blocE,
+    mot: blocM,
+  } = blocsDesCircuits({
     publiee: publiee.lecture.etat === 'pret' ? publiee.lecture.ecole : undefined,
     propositions,
     propositionsEquipements,
+    propositionsMot,
     saisies: etat.saisies,
     servie,
   });
@@ -566,6 +680,18 @@ export function MaPage({
         numeroPublic={page.publie ? page.numeroPublic : null}
         plusieursSites={plusieursSites}
         branches={{
+          mot: (
+            <BlocACircuit
+              key="mot"
+              id="mot"
+              titre={libelleRubrique.mot}
+              bloc={blocM}
+              quoi="le mot de la direction"
+              commun={communDuMot(mot.sites)}
+              lecture={!mot.peutProposer}
+              ouvrir={() => ouvrir('mot')}
+            />
+          ),
           horaires: (
             <BlocACircuit
               key="horaires"
@@ -932,9 +1058,10 @@ export function SuiviDuSite({
 }) {
   const { lecture } = etat;
   if (lecture.etat !== 'pret') return <EtatDeLecture etat={etat} />;
-  const { page, propositions, propositionsEquipements } = lecture;
+  const { page, propositions, propositionsEquipements, propositionsMot } = lecture;
   const suivies = suiviesDuSite(lecture);
   const autres = [
+    ...propositionsMot.map((p): Suivie => ({ rubrique: 'mot', p })),
     ...propositions.map((p): Suivie => ({ rubrique: 'horaires', p })),
     ...propositionsEquipements.map((p): Suivie => ({ rubrique: 'equipements', p })),
   ]
@@ -949,7 +1076,9 @@ export function SuiviDuSite({
             key={s.p.id}
             port={port}
             suivie={s}
-            page={s.rubrique === 'horaires' ? page : lecture.equipements}
+            etat={phraseDeLaCorrection(s, lecture)}
+            sitesDuMot={lecture.mot.sites}
+            page={s.rubrique === 'equipements' ? lecture.equipements : page}
             originePublique={originePublique}
             bloque={bloque}
             relire={() => etat.lire()}
@@ -983,6 +1112,10 @@ export function SuiviDuSite({
                       <>
                         {liste(s.p.depart)} → <b>{liste(s.p.propose)}</b>
                       </>
+                    ) : s.rubrique === 'mot' ? (
+                      <b className="break-words">
+                        {s.p.propose ? `« ${s.p.propose} »` : 'retirer le mot'}
+                      </b>
                     ) : (
                       <b>
                         {s.p.changements.length} changement{s.p.changements.length > 1 ? 's' : ''}
@@ -1007,6 +1140,8 @@ export function SuiviDuSite({
 function Suivi({
   port,
   suivie,
+  etat,
+  sitesDuMot,
   page,
   originePublique,
   bloque,
@@ -1014,6 +1149,10 @@ function Suivi({
 }: {
   port: PortEspaceEcole;
   suivie: Suivie;
+  /** Où en est la correction (`phraseDeLaCorrection`). */
+  etat: ReturnType<typeof suiviDeLaCorrection>;
+  /** Les sites de l'établissement, pour dire où le mot paraît. */
+  sitesDuMot: PageMot['sites'];
   page: Pick<PageHoraires, 'publie' | 'numeroPublic'>;
   originePublique: string;
   bloque: boolean;
@@ -1021,7 +1160,6 @@ function Suivi({
 }) {
   const { p, rubrique } = suivie;
   const [retrait, setRetrait] = useState<'repos' | 'confirmer' | 'en_cours' | string>('repos');
-  const etat = suiviDeLaCorrection(p, page, rubrique);
   const lien = lienPagePublique(p, page, originePublique);
   const retirer = async () => {
     const moi = port.compte();
@@ -1044,7 +1182,7 @@ function Suivi({
   return (
     <section
       className={cn(v2.carte, 'border-2')}
-      aria-label={`Votre dernière correction ${rubrique === 'horaires' ? 'des horaires' : 'des équipements'}`}
+      aria-label={`Votre dernière correction ${DES_RUBRIQUES[rubrique]}`}
       data-suivi={p.statut}
       data-qui-agit={etat.qui}
       data-rubrique={rubrique}
@@ -1070,6 +1208,11 @@ function Suivi({
         <p>
           {liste(suivie.p.depart)} → <b>{liste(suivie.p.propose)}</b>
         </p>
+      ) : suivie.rubrique === 'mot' ? (
+        <>
+          <ResumeMot p={suivie.p} />
+          {correctionOuverte(suivie.p) && <OuParaitLeMot sites={sitesDuMot} />}
+        </>
       ) : (
         <ResumeEquipements p={suivie.p} />
       )}
@@ -1263,8 +1406,12 @@ function Repondre({
       )}
       <p className="text-sm text-muted-foreground">
         Votre correction reste la même. Pour changer{' '}
-        {rubrique === 'horaires' ? 'les horaires proposés' : 'les équipements proposés'}, retirez-la
-        puis envoyez-en une nouvelle.
+        {rubrique === 'horaires'
+          ? 'les horaires proposés'
+          : rubrique === 'mot'
+            ? 'le mot proposé'
+            : 'les équipements proposés'}
+        , retirez-la puis envoyez-en une nouvelle.
       </p>
       <button
         type="submit"

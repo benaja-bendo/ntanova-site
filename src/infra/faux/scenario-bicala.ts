@@ -14,6 +14,11 @@
  * écoles : Plateau (responsable) et Moungali (tient la page) chez Bicala School, Loandjili (tient la page) chez le
  * Complexe fictif Les Flamboyants. Aucune invitation en attente : de quoi éprouver « Quelle école, quel site ? ».
  *
+ * `?scenario=bicala-mot` (lot C2-a, ticket 288) : la même chose, mais la directrice a un accès à TOUT Bicala School (elle
+ * propose le mot de la direction, commun aux deux sites) : Plateau, publiée et confirmée, le montre ; Moungali, publiée
+ * sans être confirmée, ne le montre pas. Chez Les Flamboyants, son accès est limité à Loandjili : elle lit le mot sans
+ * pouvoir le proposer.
+ *
  * Lot C1 (« Ma page », 05/12) : le même scénario porte les pages publiées que lit l'aperçu. Plateau (primaire, fiche non
  * confirmée) : frais avec leur OUI, numéro, date d'inscription, mot de la direction remis mais pas affiché, enseigne, une
  * nouvelle. Moungali : rien de publié (la fiche n'est pas visible des familles). Loandjili (supérieur, fiche confirmée) :
@@ -37,13 +42,20 @@ export const FLAMBOYANTS = '30000000-0000-4000-8000-0000000000c0';
 export const FLAMBOYANTS_LOANDJILI = '40000000-0000-4000-8000-0000000000c1';
 const FLAMBOYANTS_NOM = '[Exemple] Complexe scolaire Les Flamboyants';
 
-export type ScenarioBicala = 'bicala' | 'bicala-second-site' | 'bicala-deux-ecoles';
-const SCENARIOS: readonly string[] = ['bicala', 'bicala-second-site', 'bicala-deux-ecoles'];
+export type ScenarioBicala = 'bicala' | 'bicala-second-site' | 'bicala-deux-ecoles' | 'bicala-mot';
+const SCENARIOS: readonly string[] = [
+  'bicala',
+  'bicala-second-site',
+  'bicala-deux-ecoles',
+  'bicala-mot',
+];
 export const estScenarioBicala = (x: string | null): x is ScenarioBicala =>
   x !== null && SCENARIOS.includes(x);
 
 export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
   const e = etatInitial();
+  const motDuLot = scenario === 'bicala-mot';
+  const deuxEcoles = scenario === 'bicala-deux-ecoles' || motDuLot;
   e.sites.push(
     {
       id: BICALA_PLATEAU,
@@ -105,7 +117,7 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
     });
     Object.assign(invitation, { siteId: BICALA_MOUNGALI, site: 'Moungali' });
   }
-  if (scenario === 'bicala-deux-ecoles') {
+  if (deuxEcoles) {
     e.sites.push({
       id: FLAMBOYANTS_LOANDJILI,
       etablissementId: FLAMBOYANTS,
@@ -133,16 +145,26 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       statut: 'actif' as const,
       accordeLe: jour(-30),
     });
+    if (motDuLot)
+      // Un accès à tout l'établissement : `siteId` nul.
+      e.mandats.push({
+        ...mandat('m-bicala', BICALA, ETABLISSEMENT, BICALA_PLATEAU, 'Plateau', 'responsable'),
+        siteId: null,
+        site: null,
+      });
+    else
+      e.mandats.push(
+        mandat('m-bicala-plateau', BICALA, ETABLISSEMENT, BICALA_PLATEAU, 'Plateau', 'responsable'),
+        mandat(
+          'm-bicala-moungali',
+          BICALA,
+          ETABLISSEMENT,
+          BICALA_MOUNGALI,
+          'Moungali',
+          'tient_la_page',
+        ),
+      );
     e.mandats.push(
-      mandat('m-bicala-plateau', BICALA, ETABLISSEMENT, BICALA_PLATEAU, 'Plateau', 'responsable'),
-      mandat(
-        'm-bicala-moungali',
-        BICALA,
-        ETABLISSEMENT,
-        BICALA_MOUNGALI,
-        'Moungali',
-        'tient_la_page',
-      ),
       mandat(
         'm-flamboyants',
         FLAMBOYANTS,
@@ -153,11 +175,31 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       ),
     );
   } else e.invitations.push(invitation);
-  if (scenario === 'bicala-deux-ecoles') {
-    e.sites.find((s) => s.id === BICALA_MOUNGALI)!.publie = false;
+  if (deuxEcoles) {
+    e.sites.find((s) => s.id === BICALA_MOUNGALI)!.publie = motDuLot;
     e.pagesPubliees = {
       [BICALA_PLATEAU]: plateauPublie(),
       [FLAMBOYANTS_LOANDJILI]: loandjiliPubliee(),
+    };
+  }
+  if (motDuLot) {
+    // Plateau est confirmée : elle montre le mot ; Loandjili aussi. Le mot vit à l'établissement.
+    e.sites.find((s) => s.id === BICALA_PLATEAU)!.confirme = true;
+    e.sites.find((s) => s.id === FLAMBOYANTS_LOANDJILI)!.confirme = true;
+    e.pagesPubliees![BICALA_PLATEAU]!.etat = 'verifiee';
+    e.mots = {
+      [BICALA]: {
+        texte: '[Exemple] Une école de quartier, attentive à chaque enfant.',
+        ditLe: jourSeul(-15),
+        source: 'administration',
+        revision: 'r-mot-bicala-1',
+      },
+      [FLAMBOYANTS]: {
+        texte: '[Exemple] Des formations courtes, tournées vers l’emploi.',
+        ditLe: jourSeul(-8),
+        source: 'ecole',
+        revision: 'r-mot-flamboyants-1',
+      },
     };
   }
   e.pages = {
@@ -372,7 +414,7 @@ function loandjiliPubliee(): EcolePubliee {
   };
 }
 
-/** `?scenario=bicala` (ou `bicala-second-site`) : repartir de cet état, avec la directrice fictive comme prochain compte Google. */
+/** `?scenario=bicala` (ou un autre scénario Bicala) : repartir de cet état, avec la directrice fictive comme prochain compte Google. */
 export function poserScenarioBicala(): void {
   if (typeof location === 'undefined') return;
   const params = new URLSearchParams(location.search);

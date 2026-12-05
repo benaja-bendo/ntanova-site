@@ -109,6 +109,25 @@ describe('la relecture', () => {
       true,
     );
   });
+  it('mot : changé si le catalogue n’est ni le texte vu à l’envoi, ni le texte proposé (retrait compris)', () => {
+    const mot = (catalogue: string | null, propose: string | null = 'Nouveau.') => ({
+      rubrique: 'mot' as const,
+      depart: [],
+      propose: [],
+      catalogue: [],
+      mot: {
+        depart: { texte: 'Ancien.', ditLe: '2026-11-10' },
+        propose,
+        catalogue: { texte: catalogue, ditLe: null },
+        pages: [],
+      },
+    });
+    expect(ficheChangee(mot('Ancien.'))).toBe(false);
+    expect(ficheChangee(mot('Nouveau.'))).toBe(false);
+    expect(ficheChangee(mot('Saisi par NTanova.'))).toBe(true);
+    expect(ficheChangee(mot(null, null))).toBe(false);
+    expect(ficheChangee(mot(null))).toBe(true);
+  });
   it('équipements : la fiche a changé si le catalogue n’est ni le départ, ni l’aperçu accepté (daté du jour d’envoi à Brazzaville)', () => {
     const cantine = {
       cle: 'cantine' as const,

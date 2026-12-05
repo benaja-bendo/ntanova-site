@@ -647,7 +647,8 @@ $$;
 -- Le mot de l'établissement d'un site, tel que le catalogue le dit, pour qui a un accès à ce site : le texte, sa date,
 -- sa provenance (`ecole` : proposé depuis l'espace école ; `administration` : recueilli par NTanova), la version de départ,
 -- les entrées ouvertes, le droit de proposer (`proposer_commun`) et les sites actifs de l'établissement avec, pour chacun,
--- s'il montre le mot (publié et confirmé). Ni la fonction ni le canal de l'accord : ils restent en privé.
+-- s'il montre le mot (publié et confirmé). Un mandat de site ne voit, des autres sites, que les publiés. Ni la fonction ni
+-- le canal de l'accord : ils restent en privé.
 create function public.my_institution_statement(p_campus uuid)
 returns table (campus_id uuid, institution_id uuid, institution_name text, campus_name text, public_number text,
                published boolean, body text, stated_on date, source text, base jsonb, entries_open boolean,
@@ -673,7 +674,11 @@ begin
                     'shows_statement', k.publication = 'publiee' and k.verification_state = 'verifiee')
                   order by coalesce(nullif(btrim(k.label), ''), k.slug::text), k.id), '[]'::jsonb)
           from public.campuses k
-          where k.institution_id = c.institution_id and k.trashed_at is null and k.publication <> 'retiree')
+          where k.institution_id = c.institution_id and k.trashed_at is null and k.publication <> 'retiree'
+            -- Un mandat de site ne lit des autres sites que ceux qui sont publiés : leur nom est déjà public, celui d'un
+            -- site en préparation ne l'est pas (relecture de la PR 289).
+            and (k.id = c.id or k.publication = 'publiee'
+                 or public.school_membership_allows(p_campus, 'proposer_commun')))
   from public.campuses c
   join public.institutions i on i.id = c.institution_id
   left join public.institution_statements s on s.institution_id = c.institution_id

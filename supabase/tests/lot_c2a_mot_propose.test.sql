@@ -15,7 +15,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(90);
+select plan(91);
 
 -- Mise en place (propriétaire) ------------------------------------------------------------------------------------------
 
@@ -176,6 +176,9 @@ select is((select string_agg((x ->> 'campus_name') || ':' || (x ->> 'shows_state
 select pg_temp.qui(pg_temp.c('R'));
 select is((select can_propose from public.my_institution_statement(pg_temp.s(11))), false,
   'Rose (mandat limité au Plateau) lit le mot sans pouvoir le proposer');
+select is((select string_agg(x ->> 'campus_name', ',' order by x ->> 'campus_name')
+           from public.my_institution_statement(pg_temp.s(11)) m, jsonb_array_elements(m.sites) x),
+  'Moungali,Plateau', 'Rose ne lit, des autres sites, que les publiés : pas le nom de l''Annexe en préparation');
 select throws_ok(format($$select * from public.my_institution_statement(%L)$$, pg_temp.s(12)), '42501', null,
   'Rose ne lit pas un site hors de son mandat');
 select pg_temp.qui(pg_temp.c('X'));

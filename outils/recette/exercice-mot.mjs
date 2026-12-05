@@ -24,6 +24,9 @@
 //   9. les Palmiers, sans page confirmée : la proposition s'accepte, rien ne paraît après reconstruction, le constat est
 //      refusé, elle ne passe jamais « en ligne » ;
 //  10. la pile effacée.
+//
+// `--captures <dossier>` : photographie aussi la fiche servie de Plateau (375 et 1 280 px, Chromium de Playwright) à la
+// première construction, après l'acceptation (ancien texte encore servi) et après la reconstruction (nouveau texte).
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -33,8 +36,10 @@ import { fileURLToPath } from 'node:url';
 
 const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const PILE = join(RACINE, 'outils/recette/pile-ephemere.sh');
-if (process.argv.length > 2) {
-  console.error(`Option inconnue : ${process.argv.slice(2).join(' ')}.`);
+const options = process.argv.slice(2);
+const CAPTURES = options[0] === '--captures' && options[1] ? options[1] : null;
+if (options.length && !CAPTURES) {
+  console.error(`Option inconnue : ${options.join(' ')}.`);
   process.exit(2);
 }
 const DERNIERE = readdirSync(join(RACINE, 'supabase/migrations'))
@@ -319,6 +324,28 @@ try {
       html,
     };
   };
+  // La fiche servie, telle qu'une famille la voit, à 375 et 1 280 px ; le bloc du mot, s'il paraît.
+  const photographier = async (site, nom) => {
+    if (!CAPTURES) return;
+    const { chromium } = await import('@playwright/test');
+    const navigateur = await chromium.launch();
+    try {
+      for (const largeur of [375, 1280]) {
+        const page = await navigateur.newPage({ viewport: { width: largeur, height: 900 } });
+        await page.goto(`${url(site)}?capture=${Date.now()}`);
+        // Le bloc du mot (`MotDirectionEcole.astro`), sinon le haut de la fiche.
+        const mot = page.locator('figure.mot-direction').first();
+        if (await mot.count()) {
+          await mot.scrollIntoViewIfNeeded();
+          await page.evaluate(() => scrollBy(0, -160));
+        }
+        await page.screenshot({ path: join(CAPTURES, `${nom}-${largeur}.png`) });
+        await page.close();
+      }
+    } finally {
+      await navigateur.close();
+    }
+  };
   const constater = async (site) => {
     const lu = await lireServie(site);
     const r = await rpc(
@@ -340,6 +367,7 @@ try {
   await servir(construire());
   const rev0 = revisionMot(E.manguiers);
   const plateau0 = await lireServie(SITE.plateau);
+  await photographier(SITE.plateau, '1-servie-avant');
   constat(
     plateau0.statut === 200 && plateau0.revision === rev0 && plateau0.mot === ANCIEN,
     'Plateau sert l’ancien mot, sa révision et le mot affiché',
@@ -493,6 +521,7 @@ try {
   // 7. Avant reconstruction : l'ancien texte reste servi -------------------------------------------------------------------
   etape('Avant toute reconstruction : l’ancien texte reste servi, la correction attend');
   const c1 = await constater(SITE.plateau);
+  await photographier(SITE.plateau, '2-servie-apres-acceptation');
   constat(
     c1.mot === ANCIEN && c1.revision === rev0 && c1.r.statut === 200 && statut(id) === 'acceptee',
     'Plateau sert encore l’ancien mot : le constat laisse la proposition « acceptée »',
@@ -504,6 +533,7 @@ try {
   etape('Après reconstruction : le nouveau texte et la révision acceptée');
   await servir(construire());
   const c2 = await constater(SITE.plateau);
+  await photographier(SITE.plateau, '3-servie-apres-reconstruction');
   constat(
     c2.mot === NOUVEAU && c2.revision === rev1 && c2.r.statut === 200 && statut(id) === 'en_ligne',
     'Plateau sert le nouveau mot et la révision acceptée : « en ligne »',

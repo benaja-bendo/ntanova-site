@@ -1805,9 +1805,15 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
       'Modifier : les équipements et services',
     ]);
     await expect(main.getByRole('button', { name: /Ajouter/ })).toHaveCount(0);
-    // Le mot de la direction d'une fiche non confirmée n'est pas « publié » : les familles ne le voient pas.
-    await expect(bloc('Mot de la direction')).toContainText('Pas affiché');
-    await expect(bloc('Mot de la direction')).toContainText('Commun à tous les sites de l’école.');
+    // Le mot de la direction d'une fiche non confirmée n'est pas « publié » : les familles ne le voient pas. Lot C2-a : un
+    // accès limité au site le lit sans pouvoir le proposer (« Lire », jamais « Modifier »).
+    await expect(bloc('Mot de la direction')).toContainText('Absent');
+    await expect(bloc('Mot de la direction')).toContainText(
+      'Votre page n’est pas confirmée par la direction : le mot de la direction n’y paraît pas.',
+    );
+    await expect(
+      bloc('Mot de la direction').getByRole('button', { name: 'Lire : le mot de la direction' }),
+    ).toBeVisible();
     await expect(bloc('Frais')).toContainText('Publié');
     await expect(bloc('Frais')).toContainText('15 000 FCFA');
     // Contact : le motif et le numéro public de la fiche, dans un nouvel onglet ; rien d'autre dans l'adresse.
@@ -1919,7 +1925,7 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
     ).toHaveAttribute('href', '/contact/?sujet=ecole&depuis=direct');
     await sansDebordement(page);
 
-    // Loandjili (supérieur, fiche confirmée) : le logo et la couverture servis, l'admission, le mot publié, les frais
+    // Loandjili (supérieur, fiche confirmée) : le logo et la couverture servis, l'admission, le mot servi, les frais
     // rattachés aux formations ; à 1 280 px, deux colonnes.
     await choisirLeSite(page, /Loandjili/);
     await allerA(page, 'Ma page');
@@ -1933,7 +1939,8 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
       /^\/medias\/.+-couverture\.webp$/,
     );
     await expect(bloc('Admission')).toContainText('Publié');
-    await expect(bloc('Mot de la direction')).toContainText('Publié');
+    // Lot C2-a : le mot est une rubrique à circuit, lu sur la page servie (confirmée).
+    await expect(bloc('Mot de la direction').getByRole('term')).toHaveText('Sur votre page');
     await expect(bloc('Frais')).toContainText('Frais publiés sur 2 formations');
     const [gauche, droite] = await Promise.all([
       bloc('Nom et identité').boundingBox(),

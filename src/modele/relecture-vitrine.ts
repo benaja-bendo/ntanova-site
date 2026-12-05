@@ -147,10 +147,21 @@ export function ficheChangee(
     Partial<
       Pick<
         PropositionARelire,
-        'rubrique' | 'departEquipements' | 'changements' | 'catalogueEquipements' | 'envoyeeLe'
+        | 'rubrique'
+        | 'departEquipements'
+        | 'changements'
+        | 'catalogueEquipements'
+        | 'envoyeeLe'
+        | 'mot'
       >
     >,
 ): boolean {
+  if (p.rubrique === 'mot') {
+    // Le mot de l'établissement au catalogue : ni celui que l'école a vu, ni celui qu'elle propose.
+    const m = p.mot;
+    if (!m) return false;
+    return m.catalogue.texte !== m.depart.texte && m.catalogue.texte !== m.propose;
+  }
   if (p.rubrique === 'equipements') {
     const catalogue = p.catalogueEquipements ?? [];
     const depart = p.departEquipements ?? [];
