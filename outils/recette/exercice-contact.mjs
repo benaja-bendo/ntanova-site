@@ -248,8 +248,16 @@ try {
   );
   if (initDate.statut >= 300) throw new Error(`Init date : ${initDate.statut} ${initDate.texte}`);
 
-  // Enregistrer aussi une date déjà passée sur Mpita (2025-2026) pour éprouver l'expiration avant reconstruction.
+  // Enregistrer aussi une date déjà passée sur Mpita (2025-2026) pour éprouver l'expiration avant reconstruction,
+  // et en faire un campus du supérieur avec dépôt de dossiers ouvert pour prouver la coexistence avec la date d'inscription.
   sql(`
+    insert into public.campus_cycles (campus_id, cycle)
+    values ('${SITE.mpita}', 'superieur')
+    on conflict do nothing;
+    insert into public.campus_admissions (campus_id, school_year, documents, where_to_apply, on_site_only, declared_on)
+    values ('${SITE.mpita}', '2026-2027', array['Relevé de notes du bac'], 'Au secrétariat du site', true, current_date - 5);
+    insert into public.campus_admission_steps (campus_id, school_year, step, starts_on, ends_on)
+    values ('${SITE.mpita}', '2026-2027', 'dossiers', current_date - 5, current_date + 15);
     insert into public.campus_enrollment_deadlines (campus_id, school_year, deadline, declared_on)
     values ('${SITE.mpita}', '2025-2026', current_date - 5, current_date - 30);
   `);
@@ -654,6 +662,17 @@ try {
   constat(
     apresM.texteVisible.includes('30 septembre 2027') && !apresM.texteVisible.includes('2025-2026'),
     'Texte visible de Mpita (1re date expirée avant reconstruction) : la 2e échéance (30 septembre 2027) paraît seule',
+  );
+  const carteContactM =
+    /<div class="carte-contact"[\s\S]*?<\/div>\s*<\/section>/i.exec(apresM.html)?.[0] ?? '';
+  constat(
+    carteContactM.includes('Dépôt des dossiers jusqu’au') &&
+      carteContactM.includes('href="#admission"') &&
+      carteContactM.includes('Inscriptions jusqu’au 30 septembre 2027') &&
+      carteContactM.includes('Année 2027-2028') &&
+      apresM.html.includes('aria-label="Dossiers ouverts"') &&
+      apresM.html.includes('aria-label="Inscriptions"'),
+    'Mpita (supérieur, dossiers ouverts + date limite d’inscription) : les deux alertes coexistent dans « À savoir » (1 280 px) et en blocs dédiés (375 px)',
   );
   constat(
     constatApresM.statut === 200 && statutDe(idPropMpita) === 'en_ligne',

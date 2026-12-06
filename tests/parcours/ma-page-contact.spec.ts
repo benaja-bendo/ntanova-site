@@ -636,4 +636,87 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
     await expect(admin.getByText(/l’échéance affichée n’a pas pu être vérifiée/)).toBeVisible();
   });
+
+  test('supérieur : dépôt des dossiers (Admission) et date limite d’inscription (Contact) restent visibles et en accord avec « Ma page » à 375 et 1 280 px', async ({
+    page,
+  }) => {
+    // 1. Sur la fiche publique construite : les libellés distincts paraissent sur téléphone (375 px) et sur ordinateur (1 280 px).
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/ecoles/institut-superieur-exemple-527064/');
+    await expect(page.getByRole('region', { name: 'Dossiers ouverts' })).toContainText(
+      'Dépôt des dossiers jusqu’au',
+    );
+    await expect(page.locator('.carte-contact .contact-alerte')).toBeHidden();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(page.locator('.carte-contact a.contact-alerte[href="#admission"]')).toBeVisible();
+    await expect(page.locator('.carte-contact a.contact-alerte[href="#admission"]')).toContainText(
+      'Dépôt des dossiers jusqu’au',
+    );
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/ecoles/groupe-scolaire-exemple-158427/');
+    const dataContact = await page
+      .locator('article[data-contact-servi]')
+      .getAttribute('data-contact-servi');
+    expect(dataContact).toContain('v=2030-2031:2030-12-15');
+    await expect(page.getByRole('region', { name: 'Inscriptions' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Inscriptions' })).toContainText(
+      'Inscriptions jusqu’au 15 décembre 2030',
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const alerteInscription = page.locator('.carte-contact p.contact-alerte');
+    await expect(alerteInscription).toBeVisible();
+    await expect(alerteInscription).toContainText('Inscriptions jusqu’au 15 décembre 2030');
+    await expect(alerteInscription).toContainText('Année 2030-2031');
+
+    // 2. Dans « Ma page » sur Loandjili (supérieur avec dossiers ouverts) : dépôt des dossiers dans Admission et échéance
+    //    d'inscription dans Contact et inscriptions restent tous deux visibles à 375 px et 1 280 px.
+    await page.setViewportSize({ width: 375, height: 812 });
+    await ouvrirEspace(page, /Flamboyants/);
+    await expect(blocContact(page).getByRole('definition')).toContainText(TEL_A_AFFICHE);
+
+    const htmlSup = `<article data-revision-contact="rev-sup" data-construite-le="2026-12-06T08:00:00Z" data-horaires-servis="" data-equipements-servis="" data-contact-servi="p=242050000002 c=1 d=2030-2031:2030-12-20 v=2030-2031:2030-12-20"></article>`;
+    await page.evaluate(
+      ({ site, cleHtml, html }) => {
+        const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+          pages: Record<
+            string,
+            {
+              inscriptions?: {
+                id: string;
+                anneeScolaire: string;
+                limite: string;
+                declareeLe: string;
+              }[];
+            }
+          >;
+        };
+        e.pages[site]!.inscriptions = [
+          {
+            id: 'd-sup-1',
+            anneeScolaire: '2030-2031',
+            limite: '2030-12-20',
+            declareeLe: '2026-12-06',
+          },
+        ];
+        localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+        localStorage.setItem(cleHtml, JSON.stringify({ [site]: html }));
+      },
+      { site: FLAMBOYANTS_LOANDJILI, cleHtml: CLE_HTML_SERVIE, html: htmlSup },
+    );
+    await revenirSurLEcran(page);
+
+    for (const largeur of [375, 1280]) {
+      await page.setViewportSize({ width: largeur, height: 812 });
+      const blocAdmission = page
+        .getByRole('main')
+        .getByRole('region', { name: 'Admission', exact: true });
+      await expect(blocAdmission).toContainText('Dépôt des dossiers');
+      await expect(blocAdmission).toContainText('jusqu’au');
+      await expect(blocContact(page)).toContainText(
+        'Inscriptions 2030-2031 : jusqu’au 20 décembre 2030',
+      );
+      await sansDebordement(page);
+    }
+  });
 });

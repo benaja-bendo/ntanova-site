@@ -405,16 +405,19 @@ const construiteLe =
           <div class="carte-contact">
             <ProprietesEcole e={e} diplomes={superieur ? null : diplomes} />
             {e.agrement && <LigneAgrement agrement={e.agrement} />}
-            {ouverts ? (
+            {ouverts && (
               <a class="contact-alerte seulement-ordi" href="#admission">
-                Dossiers jusqu’au {dateLongue(ouverts.jusquau)} · voir l’admission
+                Dépôt des dossiers jusqu’au {dateLongue(ouverts.jusquau)} · voir l’admission
               </a>
-            ) : (
-              inscription && (
-                <p class="contact-alerte seulement-ordi">
-                  Inscriptions jusqu’au {dateLongue(inscription.limite)}
-                </p>
-              )
+            )}
+            {inscription && (
+              <p class="contact-alerte seulement-ordi">
+                Inscriptions jusqu’au {dateLongue(inscription.limite)}
+                <span class="contact-alerte-detail">
+                  Année {inscription.anneeScolaire} · annoncé par l’école le{' '}
+                  {dateLongue(inscription.declareeLe)}
+                </span>
+              </p>
             )}
           </div>
         </section>
@@ -530,7 +533,7 @@ const construiteLe =
           class:list={['dossiers-ouverts o-0', { 'cache-ordi': aSavoir }]}
           aria-label="Dossiers ouverts"
         >
-          <b>Dossiers ouverts jusqu’au {dateLongue(ouverts.jusquau)}</b>
+          <b>Dépôt des dossiers jusqu’au {dateLongue(ouverts.jusquau)}</b>
           <p>
             {joursRestants(ouverts.joursRestants)} La date vient de l’école&nbsp;: vérifiez-la avant
             de vous déplacer.
@@ -1153,12 +1156,25 @@ const construiteLe =
   }
   .contact-alerte {
     display: block;
+    max-width: none;
     padding: var(--espace-3);
     border-radius: var(--rayon-s);
     background: var(--statut-attention-fond);
     color: var(--statut-attention-texte);
     font-weight: 700;
     text-decoration: none;
+  }
+  .contact-alerte-detail {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--taille-secondaire);
+    font-weight: 400;
+  }
+  @media (hover: hover) {
+    a.contact-alerte:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
   }
   .seulement-ordi {
     display: none;

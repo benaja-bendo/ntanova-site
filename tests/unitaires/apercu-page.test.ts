@@ -793,4 +793,56 @@ describe('contact et inscriptions, rubrique à circuit', () => {
     expect(sansTel.vide).toBeNull();
     expect(sansTel.avertissement).toMatch(/n’a pas pu être vérifiée/);
   });
+
+  it('supérieur : dépôt des dossiers (Admission) et date limite d’inscription (Contact) coexistent en accord avec la fiche servie', () => {
+    const vide = `${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}=""`;
+    const superieur = ecole({
+      niveaux: ['superieur'],
+      contactPublic: { numero: B, accordLe: '2026-12-01' },
+      etat: 'verifiee',
+      verifieeLe: '2026-11-01',
+      admission: {
+        anneeScolaire: '2026-2027',
+        pieces: ['Relevé de notes du bac'],
+        ouDeposer: 'Au secrétariat',
+        surPlaceSeulement: true,
+        declareeLe: '2026-11-01',
+        etapes: [{ etape: 'dossiers', debut: '2026-12-01', fin: '2026-12-28' }],
+      },
+      inscriptions: [
+        { id: 'd1', anneeScolaire: '2026-2027', limite: '2026-12-30', declareeLe: '2026-11-10' },
+        { id: 'd2', anneeScolaire: '2027-2028', limite: '2027-09-30', declareeLe: '2026-12-01' },
+      ],
+    });
+    const adm = blocsDeLApercu(superieur, { aujourdhui: '2026-12-15', plusieursSites: false }).find(
+      (b) => b.rubrique === 'admission',
+    )!;
+    expect(adm.etat).toBe('publie');
+    expect(adm.lignes).toContainEqual({
+      libelle: 'Dépôt des dossiers',
+      valeur: 'jusqu’au 28 décembre 2026',
+    });
+
+    const html = `<article ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi({
+      telephonePublic: B,
+      numeroEnseigne: null,
+      confirme: true,
+      inscriptions: superieur.inscriptions,
+      inscriptionAffichee: { anneeScolaire: '2026-2027', limite: '2026-12-30' },
+    })}">`;
+    const contact = blocsDesCircuits({
+      publiee: superieur,
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [],
+      saisies: [],
+      servie: { etat: 'lue' as const, ...lireValeursServies(html)! },
+      aujourdhui: '2026-12-15',
+    }).contact;
+    expect(contact.pastille).toBe('Sur votre page');
+    expect(contact.famille?.texte).toContain(
+      'Affichée : inscriptions 2026-2027 jusqu’au 30 décembre 2026',
+    );
+  });
 });

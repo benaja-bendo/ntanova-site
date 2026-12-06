@@ -46,6 +46,7 @@ import { cheminPhotoPublique } from './photos-publiques';
 import {
   admissionAMontrer,
   cheminMedia,
+  dossiersOuverts,
   anneeDesFrais,
   estDuSuperieur,
   fourchetteEnMots,
@@ -309,6 +310,12 @@ function admission(e: EcolePubliee, aujourdhui: string): BlocApercu {
       'Dates, pièces du dossier et lieu de dépôt : rien n’est publié.',
     );
   const lignes: LigneBloc[] = [{ libelle: 'Année', valeur: a.anneeScolaire }];
+  const ouverts = dossiersOuverts(a, aujourdhui);
+  if (ouverts)
+    lignes.push({
+      libelle: 'Dépôt des dossiers',
+      valeur: `jusqu’au ${dateLongue(ouverts.jusquau)}`,
+    });
   if (a.pieces.length)
     lignes.push({ libelle: 'Pièces du dossier', valeur: String(a.pieces.length) });
   if (a.ouDeposer) lignes.push({ libelle: 'Où déposer', valeur: a.ouDeposer });
