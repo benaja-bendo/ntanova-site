@@ -35,6 +35,14 @@ const source = sourceTelephoneFamille({ contactPublic: contact, numeroEnseigne: 
       </a>
     </li>
   )}
+  {e.facebookUrl && (
+    <li>
+      <span class="libelle">Facebook</span>
+      <a class="lien-cible" href={e.facebookUrl} rel="nofollow noopener">
+        Page officielle
+      </a>
+    </li>
+  )}
   {e.programme && (
     <li class:list={[{ longue: e.programme.length > LONGUE }]}>
       <span class="libelle">{libelleProgramme(e.programme)}</span>

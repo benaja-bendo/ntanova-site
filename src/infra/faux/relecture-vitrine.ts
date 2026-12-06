@@ -24,6 +24,7 @@ import type {
 } from '../../modele/relecture-vitrine';
 import {
   construiteLeServie,
+  estRubriqueCommune,
   revisionServie,
   type RubriqueVitrine,
   type StatutProposition,
@@ -42,7 +43,12 @@ import { jourDeBrazzaville } from '../../modele/relecture-vitrine';
 import {
   baseContactDe,
   baseDe,
+  baseGeneriqueDe,
+  DIVISIONS_FAUSSES,
+  etatEtablissementFaux,
   lireHtmlServi,
+  localisationSiteFaux,
+  mediasSiteFaux,
   reconstruirePageServie,
   rubriqueDe,
   ecrireEtatEcole,
@@ -60,13 +66,21 @@ const CLES_SERVIE: Record<RubriqueVitrine, string> = {
   equipements: CLE_SERVIE_EQUIPEMENTS,
   mot: CLE_SERVIE_MOT,
   contact: CLE_SERVIE_CONTACT,
+  identite_etablissement: 'ntanova-faux-ecole-servie-identite-etablissement',
+  identite_site: 'ntanova-faux-ecole-servie-identite-site',
+  logo: 'ntanova-faux-ecole-servie-logo',
+  medias_site: 'ntanova-faux-ecole-servie-medias-site',
+  localisation: 'ntanova-faux-ecole-servie-localisation',
 };
 
 /** La révision au catalogue d'une rubrique, pour un site. */
 function revisionDe(e: EtatEcoleFaux, siteId: string, rubrique: RubriqueVitrine): string | null {
+  const site = e.sites.find((s) => s.id === siteId);
   if (rubrique === 'mot') {
-    const site = e.sites.find((s) => s.id === siteId);
     return (site && e.mots?.[site.etablissementId]?.revision) ?? null;
+  }
+  if (rubrique === 'identite_etablissement' || rubrique === 'logo') {
+    return (site && e.etablissements?.[site.etablissementId]?.revisions?.[rubrique]) ?? null;
   }
   const page = (e.pages ?? {})[siteId];
   return (
@@ -74,7 +88,9 @@ function revisionDe(e: EtatEcoleFaux, siteId: string, rubrique: RubriqueVitrine)
       ? page?.revisionEquipements
       : rubrique === 'contact'
         ? page?.revisionContact
-        : page?.revision) ?? null
+        : rubrique === 'horaires'
+          ? page?.revision
+          : page?.revisionsVitrine?.[rubrique]) ?? null
   );
 }
 
@@ -115,19 +131,36 @@ function ligne(
   const site = e.sites.find((s) => s.id === p.siteId);
   const page = (e.pages ?? pagesInitiales())[p.siteId];
   const auteur = e.mandats.find((m) => m.compteId === p.auteur)?.email ?? null;
-  const equipements = rubriqueDe(p) === 'equipements';
-  const estMot = rubriqueDe(p) === 'mot';
-  const estContact = rubriqueDe(p) === 'contact';
+  const r = rubriqueDe(p);
+  const equipements = r === 'equipements';
+  const estMot = r === 'mot';
+  const estContact = r === 'contact';
+  const estNouvelle = !['horaires', 'equipements', 'mot', 'contact'].includes(r);
   const mot = e.mots?.[p.etablissementId];
+  const sitesAffectes = estRubriqueCommune(r)
+    ? e.sites
+        .filter((s) => s.etablissementId === p.etablissementId && s.actif)
+        .map((s) => ({
+          siteId: s.id,
+          site: s.site,
+          publie: s.publie !== false,
+          confirme: s.confirme === true,
+          montreLeMot: s.publie !== false && s.confirme === true,
+          cheminPublic: s.publie !== false ? cheminDe(s.id) : null,
+        }))
+    : null;
   return {
     id: p.id,
     statut: p.statut,
-    rubrique: rubriqueDe(p),
+    rubrique: r,
+    batchId: p.batchId ?? null,
+    urgent: p.urgent === true,
+    motifUrgent: p.motifUrgent ?? null,
     etablissementId: p.etablissementId,
     etablissement: site?.etablissement ?? '',
     siteId: p.siteId,
     site: site?.site ?? '',
-    siteParti: estMot
+    siteParti: estRubriqueCommune(r)
       ? !etablissementActif(e, p.etablissementId)
       : !site || !site.actif || site.etablissementId !== p.etablissementId,
     sitePublie: site?.publie ?? true,
@@ -135,17 +168,15 @@ function ligne(
     auteur,
     depart: p.depart,
     propose: p.propose,
-    catalogue: equipements || estMot || estContact ? [] : (page?.horaires ?? []),
+    catalogue: equipements || estMot || estContact || estNouvelle ? [] : (page?.horaires ?? []),
     departEquipements: p.departEquipements ?? [],
     changements: p.changements ?? [],
     catalogueEquipements: equipements ? (page?.equipements ?? []) : [],
-    revisionCatalogue: estMot
-      ? (mot?.revision ?? null)
-      : ((equipements
-          ? page?.revisionEquipements
-          : estContact
-            ? page?.revisionContact
-            : page?.revision) ?? null),
+    departGenerique: p.departGenerique ?? null,
+    proposeGenerique: p.proposeGenerique ?? null,
+    catalogueGenerique: estNouvelle && site ? baseGeneriqueDe(e, site, r) : null,
+    ...(sitesAffectes ? { sitesAffectes } : {}),
+    revisionCatalogue: revisionDe(e, p.siteId, r),
     revisionAcceptee: p.revisionAcceptee ?? null,
     envoyeeLe: p.envoyeeLe,
     changeeLe: p.changeeLe,
@@ -193,11 +224,13 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
       const e = lireEtatEcole();
       return (e.propositions ?? [])
         .filter((p) => FILES[file].includes(p.statut))
-        .sort((a, b) =>
-          file === 'closes'
+        .sort((a, b) => {
+          if (file !== 'closes' && Boolean(a.urgent) !== Boolean(b.urgent))
+            return a.urgent ? -1 : 1;
+          return file === 'closes'
             ? b.changeeLe.localeCompare(a.changeeLe)
-            : a.envoyeeLe.localeCompare(b.envoyeeLe),
-        )
+            : a.envoyeeLe.localeCompare(b.envoyeeLe);
+        })
         .map((p) => ligne(e, p));
     },
 
@@ -237,7 +270,7 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
             'Une question attend déjà la réponse de l’école.',
           ));
         const site = e.sites.find((s) => s.id === p.siteId);
-        if (rubriqueDe(p) === 'mot') {
+        if (estRubriqueCommune(rubriqueDe(p))) {
           if (vise !== 'refusee' && !etablissementActif(e, p.etablissementId))
             return void (refus = new ErreurDecision(
               'L’établissement de cette proposition n’a plus de site actif.',
@@ -327,6 +360,184 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
             message: null,
             accepteeLe: maintenant,
             revisionAcceptee: e.pages[p.siteId]?.revisionEquipements ?? null,
+          });
+        } else if (
+          vise === 'acceptee' &&
+          [
+            'identite_etablissement',
+            'identite_site',
+            'logo',
+            'medias_site',
+            'localisation',
+          ].includes(rubriqueDe(p))
+        ) {
+          const r = rubriqueDe(p);
+          const rev = crypto.randomUUID();
+          const prop = (p.proposeGenerique ?? {}) as Record<string, unknown>;
+          if (r === 'identite_etablissement' && site) {
+            e.etablissements ??= {};
+            const etab = etatEtablissementFaux(e, site);
+            const nom = String(prop.name ?? etab.identite.nom);
+            e.etablissements[p.etablissementId] = {
+              ...etab,
+              identite: {
+                nom,
+                sigle: (prop.acronym as string | null) ?? null,
+                typeEcole: (prop.kind as typeof etab.identite.typeEcole) ?? etab.identite.typeEcole,
+                fondeeEn: typeof prop.founded_year === 'number' ? prop.founded_year : null,
+                siteWeb: (prop.website_url as string | null) ?? null,
+                facebookUrl: (prop.facebook_url as string | null) ?? null,
+                facebookPublic: prop.facebook_public === true,
+              },
+              revisions: { ...(etab.revisions ?? {}), identite_etablissement: rev },
+            };
+            for (const s of e.sites) {
+              if (s.etablissementId === p.etablissementId) {
+                s.etablissement = nom;
+                const pub = e.pagesPubliees?.[s.id];
+                if (pub) {
+                  pub.nom = nom;
+                  pub.sigle = (prop.acronym as string | null) ?? null;
+                  pub.siteWeb = (prop.website_url as string | null) ?? null;
+                  pub.facebookUrl =
+                    prop.facebook_public === true
+                      ? ((prop.facebook_url as string | null) ?? null)
+                      : null;
+                }
+              }
+            }
+          } else if (r === 'identite_site' && site) {
+            const label = (prop.label as string | null) ?? '';
+            site.site = label;
+            const pub = e.pagesPubliees?.[site.id];
+            if (pub) pub.etiquette = label || null;
+            const page = e.pages[site.id] ?? { horaires: [], source: null, ditLe: null };
+            e.pages[site.id] = {
+              ...page,
+              revisionsVitrine: { ...(page.revisionsVitrine ?? {}), identite_site: rev },
+            };
+          } else if (r === 'logo' && site) {
+            e.etablissements ??= {};
+            const etab = etatEtablissementFaux(e, site);
+            const nouveauLogo =
+              prop.action === 'retirer'
+                ? {
+                    mediaId: null,
+                    storagePath: null,
+                    thumbPath: null,
+                    altText: null,
+                    estPublic: false,
+                  }
+                : {
+                    mediaId: crypto.randomUUID(),
+                    storagePath: String(prop.storage_path ?? ''),
+                    thumbPath: (prop.thumb_path as string | null) ?? null,
+                    altText: (prop.alt_text as string | null) ?? null,
+                    estPublic: true,
+                  };
+            e.etablissements[p.etablissementId] = {
+              ...etab,
+              logo: nouveauLogo,
+              revisions: { ...(etab.revisions ?? {}), logo: rev },
+            };
+          } else if (r === 'medias_site' && site) {
+            const page = e.pages[site.id] ?? { horaires: [], source: null, ditLe: null };
+            const actuel = mediasSiteFaux(e, site);
+            let couverture = actuel.couverture;
+            let galerie = [...actuel.galerie];
+            if (typeof prop.urgent_remove_media_id === 'string') {
+              if (couverture?.mediaId === prop.urgent_remove_media_id) couverture = null;
+              galerie = galerie.filter((g) => g.mediaId !== prop.urgent_remove_media_id);
+            } else {
+              const cc = prop.cover_change as Record<string, unknown> | null | undefined;
+              if (cc?.action === 'retirer') couverture = null;
+              else if (cc?.action === 'remplacer') {
+                couverture = {
+                  mediaId: crypto.randomUUID(),
+                  storagePath: String(cc.storage_path ?? ''),
+                  thumbPath: (cc.thumb_path as string | null) ?? null,
+                  sujet: (cc.subject as NonNullable<typeof couverture>['sujet']) ?? 'batiment',
+                  legende: (cc.caption as string | null) ?? null,
+                  altText: (cc.alt_text as string | null) ?? null,
+                  source: 'ecole',
+                  ordre: 0,
+                  estPublic: true,
+                };
+              }
+              if (Array.isArray(prop.gallery_items)) {
+                galerie = prop.gallery_items.map((raw, idx) => {
+                  const it = raw as Record<string, unknown>;
+                  if (it.kind === 'existant') {
+                    const ex = actuel.galerie.find((g) => g.mediaId === it.media_id);
+                    return {
+                      mediaId: String(it.media_id),
+                      storagePath: ex?.storagePath ?? '',
+                      thumbPath: ex?.thumbPath ?? null,
+                      sujet: ex?.sujet ?? 'cour',
+                      legende: (it.caption as string | null) ?? null,
+                      altText: (it.alt_text as string | null) ?? null,
+                      source: ex?.source ?? 'ecole',
+                      ordre: idx,
+                      estPublic: true,
+                    };
+                  }
+                  return {
+                    mediaId: crypto.randomUUID(),
+                    storagePath: String(it.storage_path ?? ''),
+                    thumbPath: (it.thumb_path as string | null) ?? null,
+                    sujet: (it.subject as (typeof galerie)[number]['sujet']) ?? 'cour',
+                    legende: (it.caption as string | null) ?? null,
+                    altText: (it.alt_text as string | null) ?? null,
+                    source: 'ecole',
+                    ordre: idx,
+                    estPublic: true,
+                  };
+                });
+              }
+            }
+            e.pages[site.id] = {
+              ...page,
+              mediasSite: { couverture, galerie },
+              revisionsVitrine: { ...(page.revisionsVitrine ?? {}), medias_site: rev },
+            };
+          } else if (r === 'localisation' && site) {
+            const page = e.pages[site.id] ?? { horaires: [], source: null, ditLe: null };
+            const actuel = localisationSiteFaux(e, site);
+            const divId = (prop.division_id as string | null) ?? actuel.divisionId;
+            const div = DIVISIONS_FAUSSES.find((d) => d.id === divId);
+            const nouveau = {
+              divisionId: divId,
+              divisionNom: div ? div.nom : actuel.divisionNom,
+              quartier: (prop.neighbourhood as string | null) ?? null,
+              repere: (prop.landmark as string | null) ?? null,
+              latitude:
+                prop.mode === 'point' && typeof prop.latitude === 'number'
+                  ? prop.latitude
+                  : actuel.latitude,
+              longitude:
+                prop.mode === 'point' && typeof prop.longitude === 'number'
+                  ? prop.longitude
+                  : actuel.longitude,
+              sourcePosition: prop.mode === 'point' ? 'ecole' : actuel.sourcePosition,
+            };
+            e.pages[site.id] = {
+              ...page,
+              localisation: nouveau,
+              revisionsVitrine: { ...(page.revisionsVitrine ?? {}), localisation: rev },
+            };
+            const pub = e.pagesPubliees?.[site.id];
+            if (pub) {
+              pub.quartier = nouveau.quartier;
+              pub.repere = nouveau.repere;
+              pub.latitude = nouveau.latitude;
+              pub.longitude = nouveau.longitude;
+            }
+          }
+          Object.assign(p, {
+            statut: 'acceptee',
+            message: null,
+            accepteeLe: maintenant,
+            revisionAcceptee: rev,
           });
         } else if (vise === 'acceptee') {
           const page = e.pages[p.siteId] ?? { horaires: [], source: null, ditLe: null };
@@ -507,6 +718,17 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
         resultats,
         ...(contactServi !== undefined ? { contactServi } : {}),
       };
+    },
+
+    async urlMediaProposition(chemin) {
+      await reseau();
+      const e = lireEtatEcole();
+      return e.fichiersPrives?.[chemin] ?? null;
+    },
+
+    async nettoyerMediasRetires() {
+      await reseau();
+      return 0;
     },
   };
 }

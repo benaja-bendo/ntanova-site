@@ -10,6 +10,7 @@ import {
   encoderEquipementsServis,
   encoderHorairesServis,
   encoderMotServi,
+  encoderVitrineServie,
 } from '../modele/page-servie';
 import { actionsContactFamille } from '../modele/contact-propose';
 import './carte-pieces.css';
@@ -156,7 +157,14 @@ const lienSurLaCarte =
 
 // Le contact et le programme : à droite sur une fiche confirmée, avec les filières à sa gauche ; sinon dans « À savoir ».
 const diplomes = diplomesEnMots(e.formations);
-const aSavoir = !!(e.programme || e.contactPublic || e.numeroEnseigne || diplomes);
+const aSavoir = !!(
+  e.programme ||
+  e.contactPublic ||
+  e.numeroEnseigne ||
+  diplomes ||
+  e.siteWeb ||
+  e.facebookUrl
+);
 const hote = new URL(lienCourt(e), Astro.site ?? Astro.url).host;
 
 // La prochaine date limite annoncée : calculée à la construction, elle disparaît une fois passée.
@@ -209,8 +217,13 @@ const joursRestants = (n: number) =>
   n <= 0 ? 'Dernier jour.' : n === 1 ? 'Plus qu’un jour.' : `Plus que ${n} jours.`;
 // Lot D des retours du 03/12 : le moment où cette fiche a été construite, lu au constat pour séparer l'attente de la
 // construction et le délai jusqu'au constat (mesure interne, jamais affichée).
+const rev = e.revisionsVitrine ?? {};
 const construiteLe =
-  e.revisionHoraires || e.revisionEquipements || e.revisionMot || e.revisionContact
+  e.revisionHoraires ||
+  e.revisionEquipements ||
+  e.revisionMot ||
+  e.revisionContact ||
+  Object.keys(rev).length > 0
     ? new Date().toISOString()
     : undefined;
 ---
@@ -226,6 +239,11 @@ const construiteLe =
   data-revision-equipements={e.revisionEquipements ?? undefined}
   data-revision-mot={(avecMot && e.revisionMot) || undefined}
   data-revision-contact={e.revisionContact ?? undefined}
+  data-revision-identite-etablissement={rev.identite_etablissement ?? undefined}
+  data-revision-identite-site={rev.identite_site ?? undefined}
+  data-revision-logo={rev.logo ?? undefined}
+  data-revision-medias-site={rev.medias_site ?? undefined}
+  data-revision-localisation={rev.localisation ?? undefined}
   data-construite-le={construiteLe}
   data-horaires-servis={encoderHorairesServis(e.horaires)}
   data-equipements-servis={encoderEquipementsServis(e.equipements)}
@@ -238,6 +256,22 @@ const construiteLe =
     inscriptionAffichee: inscription
       ? { anneeScolaire: inscription.anneeScolaire, limite: inscription.limite }
       : null,
+  })}
+  data-vitrine-servie={encoderVitrineServie({
+    nom: e.nom,
+    sigle: e.sigle ?? null,
+    typeEcole: e.typeEcole,
+    fondeeEn: e.fondeeEn ?? null,
+    siteWeb: e.siteWeb ?? null,
+    facebookUrl: e.facebookUrl ?? null,
+    etiquette: e.etiquette ?? null,
+    logoId: e.medias?.logo?.id ?? null,
+    couvertureId: e.medias?.couverture?.id ?? null,
+    galerieIds: (e.medias?.galerie ?? []).map((g) => g.id),
+    quartier: e.quartier ?? null,
+    repere: e.repere ?? null,
+    latitude: e.latitude ?? null,
+    longitude: e.longitude ?? null,
   })}
 >
   <nav class="ariane" aria-label="Fil d’Ariane">
@@ -259,7 +293,11 @@ const construiteLe =
         <img
           class:list={['couverture-photo', { 'couverture-entiere': couvertureEnHauteur }]}
           src={couverture.src}
-          alt={`Vue de ${e.nom}`}
+          alt={
+            couverture.genre === 'couverture' && e.medias?.couverture?.altText
+              ? e.medias?.couverture?.altText
+              : `Vue de ${e.nom}`
+          }
           width="720"
           height="300"
           decoding="async"
@@ -273,6 +311,9 @@ const construiteLe =
             {couverture.photo.prisLe ? ` le ${dateLongue(couverture.photo.prisLe)}` : ''}
           </span>
         )}
+        {couverture.genre === 'couverture' && e.medias?.couverture?.source === 'ecole' && (
+          <span class="couverture-source">Envoyée par l’école</span>
+        )}
       </div>
     )}
 
@@ -282,7 +323,7 @@ const construiteLe =
           <span class="rond-ecole rond-logo">
             <img
               src={cheminMedia(rond.media, 'logo')}
-              alt={`Logo de ${e.nom}`}
+              alt={rond.media.altText || `Logo de ${e.nom}`}
               width="100"
               height="100"
             />

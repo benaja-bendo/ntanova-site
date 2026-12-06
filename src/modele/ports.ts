@@ -1537,6 +1537,8 @@ export interface EcolePubliee {
   sigle?: string | null;
   fondeeEn?: number | null;
   siteWeb?: string | null;
+  /** Page Facebook officielle, seulement si l'école ou l'admin l'a rendue publique (`facebook_public`). */
+  facebookUrl?: string | null;
   horaires?: Valeur<'study_shift'>[];
   /** Lot 2 SaaS (ticket 258) : la révision des horaires (`shifts_revision`), portée par la fiche construite ; c'est elle
    *  que l'administration lit à l'URL publique pour dire « en ligne ». */
@@ -1549,6 +1551,8 @@ export interface EcolePubliee {
   /** Lot C2-b : la révision du contact public et des dates limites d'inscription (`contact_revision`), servie avec
    *  `public_phone` et `contact_deadlines` dans la même ligne ; lue au constat. */
   revisionContact?: string | null;
+  /** Éditeur complet : révisions unifiées (`vitrine_revisions`) des rubriques ajoutées. */
+  revisionsVitrine?: Partial<Record<Valeur<'rubrique_vitrine'>, string>>;
   langues?: Valeur<'teaching_language'>[];
   /** Le logo (de l'école), la couverture et la galerie (du site) : seulement les images publiques, contrôlées. */
   medias?: import('./vitrine').MediasEcole;

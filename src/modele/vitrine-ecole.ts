@@ -10,6 +10,8 @@ import type {
   PropositionEquipements,
 } from './equipements-proposes';
 import type { EnvoiContact, PageContact, PropositionContact } from './contact-propose';
+import type { DivisionOption, EtatEditeurSite, PropositionGenerique } from './editeur-page';
+import type { ImagePreparee } from './fiche-admin';
 import type { EnvoiMot, PageMot, PropositionMot } from './mot-propose';
 import { listes, type Valeur } from './listes';
 import type { PageServie } from './page-servie';
@@ -30,7 +32,21 @@ export const libelleRubrique: Record<RubriqueVitrine, string> = {
   equipements: 'Équipements et services',
   mot: 'Mot de la direction',
   contact: 'Contact et inscriptions',
+  identite_etablissement: 'Nom, sigle et liens officiels',
+  identite_site: 'Nom du site',
+  logo: 'Logo de l’établissement',
+  medias_site: 'Couverture et photos du site',
+  localisation: 'Adresse, repère et point sur la carte',
 };
+
+/** Les rubriques communes à tout l'établissement (exigent un mandat de portée établissement). */
+export const RUBRIQUES_COMMUNES: readonly RubriqueVitrine[] = [
+  'mot',
+  'identite_etablissement',
+  'logo',
+];
+
+export const estRubriqueCommune = (r: RubriqueVitrine): boolean => RUBRIQUES_COMMUNES.includes(r);
 
 /** Les mots d'une rubrique dans les phrases du suivi. */
 const MOTS: Record<RubriqueVitrine, { acceptes: string; des: string; vos: string; leur: string }> =
@@ -52,6 +68,36 @@ const MOTS: Record<RubriqueVitrine, { acceptes: string; des: string; vos: string
       acceptes: 'Contact et inscriptions acceptés',
       des: 'du contact et des inscriptions',
       vos: 'Votre contact et vos inscriptions sont',
+      leur: 'leur',
+    },
+    identite_etablissement: {
+      acceptes: 'Identité de l’établissement acceptée',
+      des: 'de l’identité de l’établissement',
+      vos: 'L’identité de votre établissement est',
+      leur: 'sa',
+    },
+    identite_site: {
+      acceptes: 'Nom du site accepté',
+      des: 'du nom du site',
+      vos: 'Le nom de votre site est',
+      leur: 'sa',
+    },
+    logo: {
+      acceptes: 'Logo accepté',
+      des: 'du logo',
+      vos: 'Votre logo est',
+      leur: 'sa',
+    },
+    medias_site: {
+      acceptes: 'Images du site acceptées',
+      des: 'des images du site',
+      vos: 'Les images de votre site sont',
+      leur: 'leur',
+    },
+    localisation: {
+      acceptes: 'Adresse et position acceptées',
+      des: 'de l’adresse et de la position',
+      vos: 'Votre adresse et votre position sont',
       leur: 'leur',
     },
   };
@@ -504,6 +550,11 @@ export const ATTRIBUT_REVISION: Record<RubriqueVitrine, string> = {
   equipements: 'data-revision-equipements',
   mot: 'data-revision-mot',
   contact: 'data-revision-contact',
+  identite_etablissement: 'data-revision-identite-etablissement',
+  identite_site: 'data-revision-identite-site',
+  logo: 'data-revision-logo',
+  medias_site: 'data-revision-medias-site',
+  localisation: 'data-revision-localisation',
 };
 
 /**
@@ -602,4 +653,44 @@ export interface PortVitrineEcole {
   repondreProposition(
     reponse: ReponseEcole,
   ): Promise<{ statut: StatutProposition; version: number; rejouee: boolean }>;
+  /** Lot 1 éditeur complet : état consolidé du site (identité, logo, médias, localisation, droits, sites affectés). */
+  etatEditeur?(siteId: string): Promise<EtatEditeurSite>;
+  /** Lot 1 éditeur complet : toutes les propositions du site (et communes si habilité), toutes rubriques confondues. */
+  propositionsSite?(siteId: string): Promise<PropositionGenerique[]>;
+  /** Lot 1 éditeur complet : soumission générique d'une rubrique. */
+  proposerRubrique?(envoi: {
+    id: string;
+    siteId: string;
+    rubrique: RubriqueVitrine;
+    base: unknown;
+    propose: unknown;
+  }): Promise<PropositionEnvoyee>;
+  /** Lot 1 éditeur complet : soumission groupée transactionnelle multi-rubriques (`submit_page_proposal_batch`). */
+  proposerLot?(envoi: {
+    batchId: string;
+    siteId: string;
+    items: { id: string; rubrique: RubriqueVitrine; base: unknown; propose: unknown }[];
+  }): Promise<
+    { id: string; rubrique: RubriqueVitrine; statut: StatutProposition; rejouee: boolean }[]
+  >;
+  /** Lot 1 éditeur complet : retrait urgent prioritaire (numéro public ou image du site). */
+  proposerRetraitUrgent?(envoi: {
+    id: string;
+    siteId: string;
+    rubrique: 'contact' | 'medias_site';
+    base: unknown;
+    propose: unknown;
+    motif: string;
+  }): Promise<PropositionEnvoyee>;
+  /** Lot 1 éditeur complet : téléversement privé d'une image préparée sous `propositions/<site>/…`. */
+  televerserImageEcole?(
+    siteId: string,
+    image: ImagePreparee,
+  ): Promise<{ storagePath: string; thumbPath: string; apercuUrl: string }>;
+  /** Lot 1 éditeur complet : supprime des fichiers brouillons non soumis dans `propositions/<site>/…`. */
+  supprimerBrouillonsImages?(chemins: string[]): Promise<void>;
+  /** Lot 1 éditeur complet : URL signée temporaire d'une image privée de l'école. */
+  urlImagePrivee?(storagePath: string): Promise<string | null>;
+  /** Lot 1 éditeur complet : divisions géographiques pour le sélecteur de localité. */
+  divisionsGeographiques?(): Promise<DivisionOption[]>;
 }

@@ -17,6 +17,10 @@ export interface MediaPublic {
   sujet: Valeur<'media_subject'>;
   legende: string | null;
   prisLe: string | null;
+  /** Alternative textuelle facultative pour la lecture à voix haute (lot 1 éditeur complet). */
+  altText?: string | null;
+  /** Provenance de l'image (`terrain`, `ecole`, `administration`). */
+  source?: Valeur<'media_source'>;
 }
 
 export interface MediasEcole {

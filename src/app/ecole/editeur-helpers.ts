@@ -1,0 +1,266 @@
+import {
+  versSqlIdentiteEtablissement,
+  versSqlIdentiteSite,
+  type EtatEditeurSite,
+  type IdentiteEtablissement,
+  type PropositionGenerique,
+} from '../../modele/editeur-page';
+import { libelleTypeEcole } from '../../modele/libelles';
+import { EN_COURS, type RubriqueVitrine } from '../../modele/vitrine-ecole';
+import type { ChangementARelire } from './RecapitulatifEnvoi';
+import type { BrouillonLogo, BrouillonMediasSite } from './RubriqueImages';
+import type { BrouillonLocalisation } from './RubriqueLocalisation';
+
+export interface BrouillonsLot1 {
+  identiteEtab?: IdentiteEtablissement;
+  identiteSite?: { etiquette: string | null };
+  logo?: BrouillonLogo;
+  mediasSite?: BrouillonMediasSite;
+  localisation?: BrouillonLocalisation;
+  /** Identifiants stables par rubrique + lot tant que le contenu ne change pas (idempotence réseau). */
+  envoiIds?: Partial<Record<RubriqueVitrine, string>>;
+  batchId?: string;
+}
+
+export function resumeIdentiteEtab(v: IdentiteEtablissement): string {
+  const parts = [v.nom];
+  if (v.sigle) parts.push(`(${v.sigle})`);
+  parts.push(libelleTypeEcole[v.typeEcole]);
+  if (v.fondeeEn) parts.push(`fondée en ${v.fondeeEn}`);
+  if (v.siteWeb) parts.push(v.siteWeb);
+  if (v.facebookUrl && v.facebookPublic) parts.push(`Facebook public`);
+  return parts.join(' · ');
+}
+
+export function resumeLocalisation(v: {
+  quartier: string | null;
+  repere: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  mode?: 'point' | 'texte_seul';
+}): string {
+  const parts: string[] = [];
+  if (v.quartier) parts.push(v.quartier);
+  if (v.repere) parts.push(v.repere);
+  if (v.mode === 'texte_seul') parts.push('repère en mots (point conservé)');
+  else if (v.latitude !== null && v.longitude !== null)
+    parts.push(`${v.latitude.toFixed(5)}, ${v.longitude.toFixed(5)}`);
+  else parts.push('sans point sur la carte');
+  return parts.join(' · ') || 'Non renseignée';
+}
+
+export function resumePropositionGenerique(p: PropositionGenerique): string {
+  const prop = (p.propose ?? {}) as Record<string, unknown>;
+  switch (p.rubrique) {
+    case 'identite_etablissement':
+      return String(prop.name ?? 'Identité de l’établissement');
+    case 'identite_site':
+      return prop.label ? `Nom du site : ${String(prop.label)}` : 'Retrait du nom du site';
+    case 'logo':
+      return prop.action === 'retirer' ? 'Retrait du logo' : 'Nouveau logo commun';
+    case 'medias_site': {
+      if (prop.urgent_remove_media_id) return 'Retrait urgent d’une photo';
+      const parts: string[] = [];
+      const cc = prop.cover_change as Record<string, unknown> | null | undefined;
+      if (cc?.action === 'remplacer') parts.push('nouvelle couverture');
+      else if (cc?.action === 'retirer') parts.push('retrait de la couverture');
+      if (Array.isArray(prop.gallery_items))
+        parts.push(
+          `galerie (${prop.gallery_items.length} photo${prop.gallery_items.length > 1 ? 's' : ''})`,
+        );
+      return parts.join(' · ') || 'Images du site';
+    }
+    case 'localisation':
+      return prop.mode === 'point'
+        ? `Nouvelle entrée (${Number(prop.latitude).toFixed(4)}, ${Number(prop.longitude).toFixed(4)})`
+        : 'Adresse et repère en mots';
+    default:
+      return p.rubrique;
+  }
+}
+
+export function construireChangementsLot1(
+  etat: EtatEditeurSite,
+  b: BrouillonsLot1,
+  idPour: (r: RubriqueVitrine) => string,
+): ChangementARelire[] {
+  const liste: ChangementARelire[] = [];
+  const nomsSites = etat.sites.map((s) => s.site);
+  const porteeCommune =
+    etat.sites.length > 1 ? `Commun aux ${etat.sites.length} sites` : 'Établissement';
+  const porteeSite = etat.identiteSite.etiquette
+    ? `Site : ${etat.identiteSite.etiquette}`
+    : 'Ce site uniquement';
+
+  if (b.identiteEtab) {
+    liste.push({
+      rubrique: 'identite_etablissement',
+      resumeAvant: resumeIdentiteEtab(etat.identiteEtablissement),
+      resumeApres: resumeIdentiteEtab(b.identiteEtab),
+      porteeTexte: porteeCommune,
+      sitesAffectes: nomsSites,
+      envoiId: idPour('identite_etablissement'),
+      base: etat.bases.identite_etablissement,
+      propose: versSqlIdentiteEtablissement(b.identiteEtab),
+    });
+  }
+
+  if (b.identiteSite) {
+    liste.push({
+      rubrique: 'identite_site',
+      resumeAvant: etat.identiteSite.etiquette || 'Aucun nom de site',
+      resumeApres: b.identiteSite.etiquette || 'Retiré',
+      porteeTexte: porteeSite,
+      envoiId: idPour('identite_site'),
+      base: etat.bases.identite_site,
+      propose: versSqlIdentiteSite(b.identiteSite),
+    });
+  }
+
+  if (b.logo) {
+    liste.push({
+      rubrique: 'logo',
+      resumeAvant: etat.logo ? 'Logo publié' : 'Aucun logo (initiales)',
+      resumeApres:
+        b.logo.action === 'retirer'
+          ? 'Logo retiré (retour aux initiales)'
+          : `Nouveau logo${b.logo.altText ? ` · ${b.logo.altText}` : ''}`,
+      porteeTexte: porteeCommune,
+      sitesAffectes: nomsSites,
+      envoiId: idPour('logo'),
+      base: etat.bases.logo,
+      propose:
+        b.logo.action === 'retirer'
+          ? { action: 'retirer' }
+          : {
+              action: 'remplacer',
+              storage_path: b.logo.storagePath,
+              thumb_path: b.logo.thumbPath,
+              mime: b.logo.mime,
+              width: b.logo.largeur,
+              height: b.logo.hauteur,
+              alt_text: b.logo.altText,
+              no_children_confirmed: true,
+            },
+    });
+  }
+
+  if (b.mediasSite && (b.mediasSite.couverture || b.mediasSite.galerie)) {
+    const avantParts: string[] = [
+      etat.mediasSite.couverture ? 'Couverture publiée' : 'Sans couverture',
+      `${etat.mediasSite.galerie.length} photo${etat.mediasSite.galerie.length > 1 ? 's' : ''} en galerie`,
+    ];
+    const apresParts: string[] = [];
+    if (b.mediasSite.couverture) {
+      apresParts.push(
+        b.mediasSite.couverture.action === 'retirer' ? 'Couverture retirée' : 'Nouvelle couverture',
+      );
+    }
+    if (b.mediasSite.galerie) {
+      apresParts.push(
+        `Galerie : ${b.mediasSite.galerie.length} photo${b.mediasSite.galerie.length > 1 ? 's' : ''}`,
+      );
+    }
+    liste.push({
+      rubrique: 'medias_site',
+      resumeAvant: avantParts.join(' · '),
+      resumeApres: apresParts.join(' · '),
+      porteeTexte: porteeSite,
+      envoiId: idPour('medias_site'),
+      base: etat.bases.medias_site,
+      propose: {
+        cover_change: b.mediasSite.couverture
+          ? b.mediasSite.couverture.action === 'retirer'
+            ? { action: 'retirer' }
+            : {
+                action: 'remplacer',
+                storage_path: b.mediasSite.couverture.storagePath,
+                thumb_path: b.mediasSite.couverture.thumbPath,
+                mime: b.mediasSite.couverture.mime,
+                width: b.mediasSite.couverture.largeur,
+                height: b.mediasSite.couverture.hauteur,
+                subject: b.mediasSite.couverture.sujet,
+                caption: b.mediasSite.couverture.legende,
+                alt_text: b.mediasSite.couverture.altText,
+                no_children_confirmed: true,
+              }
+          : null,
+        gallery_items: b.mediasSite.galerie
+          ? b.mediasSite.galerie.map((g, idx) =>
+              g.kind === 'existant'
+                ? {
+                    kind: 'existant',
+                    media_id: g.mediaId,
+                    caption: g.legende,
+                    alt_text: g.altText,
+                    sort_order: idx,
+                  }
+                : {
+                    kind: 'nouveau',
+                    storage_path: g.storagePath,
+                    thumb_path: g.thumbPath,
+                    mime: g.mime,
+                    width: g.largeur,
+                    height: g.hauteur,
+                    subject: g.sujet,
+                    caption: g.legende,
+                    alt_text: g.altText,
+                    sort_order: idx,
+                    no_children_confirmed: true,
+                  },
+            )
+          : null,
+      },
+    });
+  }
+
+  if (b.localisation) {
+    liste.push({
+      rubrique: 'localisation',
+      resumeAvant: resumeLocalisation(etat.localisation),
+      resumeApres: resumeLocalisation(b.localisation),
+      porteeTexte: porteeSite,
+      envoiId: idPour('localisation'),
+      base: etat.bases.localisation,
+      propose: {
+        mode: b.localisation.mode,
+        division_id: b.localisation.divisionId,
+        neighbourhood: b.localisation.quartier,
+        landmark: b.localisation.repere,
+        directions_note: b.localisation.indications,
+        latitude: b.localisation.mode === 'point' ? b.localisation.latitude : null,
+        longitude: b.localisation.mode === 'point' ? b.localisation.longitude : null,
+        gps_used: b.localisation.gpsUtilise,
+      },
+    });
+  }
+
+  return liste;
+}
+
+export function propositionOuverteSur(
+  propositions: readonly PropositionGenerique[],
+  rubrique: RubriqueVitrine,
+): PropositionGenerique | null {
+  return (
+    propositions.find(
+      (p) =>
+        p.rubrique === rubrique &&
+        !p.urgent &&
+        (p.statut === 'envoyee' || p.statut === 'precision_demandee'),
+    ) ?? null
+  );
+}
+
+export function dernierePropositionDe(
+  propositions: readonly PropositionGenerique[],
+  rubrique: RubriqueVitrine,
+): PropositionGenerique | null {
+  const candidates = propositions.filter((p) => p.rubrique === rubrique);
+  return (
+    candidates.find((p) => p.statut === 'precision_demandee') ??
+    candidates.find((p) => EN_COURS.includes(p.statut)) ??
+    candidates[0] ??
+    null
+  );
+}

@@ -1791,25 +1791,30 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
     ])
       expect((await geste.boundingBox())!.y + 44).toBeLessThan(barre.y);
 
-    // 2. L'ordre des planches ; l'admission n'existe pas hors du supérieur ; « Modifier » seulement là où un circuit existe.
+    // 2. L'ordre des planches ; l'admission n'existe pas hors du supérieur ; les commandes proposées selon le profil.
     await expect(main.getByRole('heading', { level: 3 })).toHaveText([
       'Nom et identité',
       'Mot de la direction',
       'Frais',
       'Contact et inscriptions',
       'Horaires',
-      'Niveaux et formations',
+      /^Niveaux(?: et formations|, langues et séries)$/,
       'Équipements et services',
-      'Adresse et repère',
-      'Logo et photos',
+      'Adresse, repère et carte',
+      'Logo, couverture et photos',
       'Nouvelles',
     ]);
-    await expect(main.getByRole('button', { name: /^Modifier/ })).toHaveText([
-      'Modifier : le contact et les inscriptions',
-      'Modifier : les horaires',
-      'Modifier : les équipements et services',
-    ]);
-    await expect(main.getByRole('button', { name: /Ajouter/ })).toHaveCount(0);
+    await expect(main.getByRole('button', { name: 'Modifier le nom' })).toBeVisible();
+    await expect(main.locator('[data-action="ouvrir-identite"]')).toBeVisible();
+    await expect(main.locator('[data-action="ouvrir-localisation"]')).toBeVisible();
+    await expect(main.locator('[data-action="ouvrir-images"]')).toBeVisible();
+    await expect(
+      main.getByRole('button', { name: 'Modifier : le contact et les inscriptions' }),
+    ).toBeVisible();
+    await expect(main.getByRole('button', { name: 'Modifier : les horaires' })).toBeVisible();
+    await expect(
+      main.getByRole('button', { name: 'Modifier : les équipements et services' }),
+    ).toBeVisible();
     // Le mot de la direction d'une fiche non confirmée n'est pas « publié » : les familles ne le voient pas. Lot C2-a : un
     // accès limité au site le lit sans pouvoir le proposer (« Lire », jamais « Modifier »).
     await expect(bloc('Mot de la direction')).toContainText('Absent');
@@ -1925,9 +1930,13 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
     await expect(bloc('Frais')).toContainText('Pas encore sur votre page');
     await expect(horaires).toContainText('Pas encore sur votre page');
     await expect(horaires.getByRole('button', { name: 'Modifier : les horaires' })).toBeVisible();
+    await expect(bloc('Nom et identité').getByRole('button', { name: /Modifier/ })).toBeVisible();
     await expect(
-      bloc('Nom et identité').getByRole('link', { name: /^Demander un changement/ }),
-    ).toHaveAttribute('href', '/contact/?sujet=ecole&depuis=direct');
+      bloc('Adresse, repère et carte').getByRole('button', { name: /Modifier/ }),
+    ).toBeVisible();
+    await expect(
+      bloc('Logo, couverture et photos').getByRole('button', { name: /Modifier/ }),
+    ).toBeVisible();
     await sansDebordement(page);
 
     // Loandjili (supérieur, fiche confirmée) : le logo et la couverture servis, l'admission, le mot servi, les frais

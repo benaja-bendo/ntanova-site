@@ -57,6 +57,8 @@ import { Bouton } from '@/ui/v2/admin';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
 import { TitreEcran } from './Cadre';
+import { ChangementEditeur } from './ChangementEditeur';
+import { estRubriqueCommune } from '../../modele/vitrine-ecole';
 
 const liste = (h: readonly Horaire[]) =>
   h.length ? libellesDesHoraires(h).join(' · ') : 'aucun horaire';
@@ -230,9 +232,14 @@ function Carte({
   const pageDuConstat: Pick<PageDuMotARelire, 'siteId' | 'cheminPublic'> | null =
     p.rubrique === 'mot'
       ? (p.mot?.pages.find((x) => x.montreLeMot && x.cheminPublic) ?? null)
-      : p.cheminPublic && p.sitePublie
-        ? { siteId: p.siteId, cheminPublic: p.cheminPublic }
-        : null;
+      : estRubriqueCommune(p.rubrique) && p.sitesAffectes?.length
+        ? (() => {
+            const s = p.sitesAffectes.find((x) => x.publie && x.cheminPublic);
+            return s && s.cheminPublic ? { siteId: s.siteId, cheminPublic: s.cheminPublic } : null;
+          })()
+        : p.cheminPublic && p.sitePublie
+          ? { siteId: p.siteId, cheminPublic: p.cheminPublic }
+          : null;
 
   const decider = async (d: DecisionRelecture) => {
     const manque = erreurDecision(d, phrase);
@@ -245,6 +252,9 @@ function Carte({
         d,
         d === 'accepter' ? null : phrase.trim(),
       );
+      if (d === 'accepter' && (p.rubrique === 'logo' || p.rubrique === 'medias_site')) {
+        await admin.nettoyerMediasRetires?.().catch(() => {});
+      }
       setRetour(null);
       annoncer({
         ton: 'envoye',
@@ -318,10 +328,22 @@ function Carte({
       data-rubrique={p.rubrique}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="m-0 font-serif text-lg font-bold">
-          {p.etablissement}
-          <span className="font-sans text-sm font-normal text-muted-foreground"> · {p.site}</span>
-        </h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="m-0 font-serif text-lg font-bold">
+            {p.etablissement}
+            <span className="font-sans text-sm font-normal text-muted-foreground"> · {p.site}</span>
+          </h3>
+          {p.urgent && (
+            <span className={v2.pastilleAttention} data-badge-urgent>
+              Retrait urgent · Prioritaire
+            </span>
+          )}
+          {p.batchId && (
+            <span className={v2.pastilleNeutre} data-badge-lot>
+              Envoi groupé · {libelleRubrique[p.rubrique]}
+            </span>
+          )}
+        </div>
         <span
           className={
             p.statut === 'a_reverifier' || changee ? v2.pastilleAttention : v2.pastilleNeutre
@@ -330,6 +352,11 @@ function Carte({
           {libelleStatutProposition[p.statut]}
         </span>
       </div>
+      {p.urgent && p.motifUrgent && (
+        <Bandeau ton="erreur" icone="alerte">
+          Motif du retrait urgent : « {p.motifUrgent} »
+        </Bandeau>
+      )}
       {p.rubrique === 'horaires' ? (
         <>
           <p className="m-0">
@@ -345,13 +372,15 @@ function Carte({
         <ChangementMot p={p} />
       ) : p.rubrique === 'contact' ? (
         <ChangementContact p={p} />
-      ) : (
+      ) : p.rubrique === 'equipements' ? (
         <ChangementsEquipements p={p} />
+      ) : (
+        <ChangementEditeur p={p} admin={admin} />
       )}
       {p.siteParti && (
         <Bandeau ton="attente" icone="alerte">
-          {p.rubrique === 'mot'
-            ? 'L’établissement n’a plus de site actif : ce mot ne peut plus être accepté.'
+          {estRubriqueCommune(p.rubrique)
+            ? 'L’établissement n’a plus de site actif : cette proposition ne peut plus être acceptée.'
             : 'Le site a changé d’établissement, a été fusionné ou retiré depuis l’envoi : cette correction ne peut plus être acceptée.'}
         </Bandeau>
       )}
@@ -363,7 +392,9 @@ function Carte({
               ? 'Le mot de l’établissement a changé au catalogue'
               : p.rubrique === 'contact'
                 ? 'Le contact ou les inscriptions de la fiche ont changé'
-                : 'Les équipements de la fiche ont changé'}{' '}
+                : p.rubrique === 'equipements'
+                  ? 'Les équipements de la fiche ont changé'
+                  : `La rubrique « ${libelleRubrique[p.rubrique]} » a changé au catalogue`}{' '}
           depuis l’envoi : demande une précision ou refuse.
         </Bandeau>
       )}
