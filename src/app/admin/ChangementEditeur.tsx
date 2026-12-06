@@ -3,7 +3,14 @@ import type { PortAdministration } from '../../modele/ports';
 import type { PropositionARelire } from '../../modele/relecture-vitrine';
 import { distanceMetres } from '../../modele/editeur-page';
 import { lienGoogleMaps } from '../../modele/coordonnees';
-import { libelleSujetMedia, libelleTypeEcole } from '../../modele/libelles';
+import {
+  libelleEtatPlaces,
+  libelleLangue,
+  libelleNiveau,
+  libelleSujetMedia,
+  libelleTrancheEffectif,
+  libelleTypeEcole,
+} from '../../modele/libelles';
 import { dateLongue } from '../../modele/pointe-noire';
 import { v2 } from '@/ui/v2/classes';
 
@@ -336,6 +343,107 @@ export function ChangementEditeur({
                 '—'
               )}
             </dd>
+          </div>
+        </dl>
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'enseignement') {
+    const cycles = (arr: unknown) =>
+      Array.isArray(arr)
+        ? arr.map((c) => libelleNiveau[c as keyof typeof libelleNiveau] ?? String(c)).join(', ') ||
+          '—'
+        : '—';
+    const langues = (arr: unknown) =>
+      Array.isArray(arr)
+        ? arr.map((l) => libelleLangue[l as keyof typeof libelleLangue] ?? String(l)).join(', ') ||
+          '—'
+        : '—';
+    const series = (arr: unknown) =>
+      Array.isArray(arr) && arr.length > 0
+        ? (arr as Record<string, unknown>[])
+            .map(
+              (s) =>
+                `${libelleNiveau[s.cycle as keyof typeof libelleNiveau] ?? String(s.cycle)} : ${String(s.title ?? '')}`,
+            )
+            .join(' ; ')
+        : 'Aucune';
+    return (
+      <div className={v2.pileSerree} data-diff="enseignement">
+        <dl className="m-0 flex flex-col divide-y divide-border rounded-lg border border-border p-3 text-sm">
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Cycles</dt>
+            <dd className="m-0">{cycles(depart.cycles)}</dd>
+            <dd className="m-0 font-bold">→ {cycles(propose.cycles)}</dd>
+          </div>
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Programme</dt>
+            <dd className="m-0">{String(depart.curriculum_note ?? '—')}</dd>
+            <dd className="m-0 font-bold">→ {String(propose.curriculum_note ?? '—')}</dd>
+          </div>
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Langues</dt>
+            <dd className="m-0">{langues(depart.teaching_languages)}</dd>
+            <dd className="m-0 font-bold">→ {langues(propose.teaching_languages)}</dd>
+          </div>
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Séries</dt>
+            <dd className="m-0">{series(depart.series)}</dd>
+            <dd className="m-0 font-bold">→ {series(propose.series)}</dd>
+          </div>
+        </dl>
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'places_effectifs') {
+    const formatPlaces = (arr: unknown) =>
+      Array.isArray(arr) && arr.length > 0
+        ? (arr as Record<string, unknown>[])
+            .map(
+              (o) =>
+                `${libelleNiveau[o.cycle as keyof typeof libelleNiveau] ?? String(o.cycle)}${o.level_label ? ` ${String(o.level_label)}` : ''} : ${libelleEtatPlaces[o.state as keyof typeof libelleEtatPlaces] ?? String(o.state)}${o.detail ? ` (${String(o.detail)})` : ''}`,
+            )
+            .join(' ; ')
+        : 'Aucune';
+    const formatEffectifs = (arr: unknown) =>
+      Array.isArray(arr) && arr.length > 0
+        ? (arr as Record<string, unknown>[])
+            .map(
+              (s) =>
+                `${libelleNiveau[s.cycle as keyof typeof libelleNiveau] ?? String(s.cycle)}${s.level_label ? ` ${String(s.level_label)}` : ''} : ${libelleTrancheEffectif[s.band as keyof typeof libelleTrancheEffectif] ?? String(s.band)}${s.detail ? ` (${String(s.detail)})` : ''}`,
+            )
+            .join(' ; ')
+        : 'Aucune';
+    return (
+      <div className={v2.pileSerree} data-diff="places_effectifs">
+        <dl className="m-0 flex flex-col divide-y divide-border rounded-lg border border-border p-3 text-sm">
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Affichage places</dt>
+            <dd className="m-0">{depart.show_openings_public ? 'Public' : 'Masqué'}</dd>
+            <dd className="m-0 font-bold">
+              → {propose.show_openings_public ? 'Public (30 j)' : 'Masqué'}
+            </dd>
+          </div>
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Places</dt>
+            <dd className="m-0">{formatPlaces(depart.openings)}</dd>
+            <dd className="m-0 font-bold">→ {formatPlaces(propose.openings)}</dd>
+          </div>
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Affichage effectifs</dt>
+            <dd className="m-0">{depart.show_class_sizes_public ? 'Public' : 'Masqué'}</dd>
+            <dd className="m-0 font-bold">
+              → {propose.show_class_sizes_public ? 'Public' : 'Masqué'}
+            </dd>
+          </div>
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Effectifs</dt>
+            <dd className="m-0">{formatEffectifs(depart.class_sizes)}</dd>
+            <dd className="m-0 font-bold">→ {formatEffectifs(propose.class_sizes)}</dd>
           </div>
         </dl>
         {meta}

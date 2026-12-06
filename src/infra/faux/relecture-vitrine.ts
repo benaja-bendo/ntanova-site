@@ -39,6 +39,7 @@ import {
   repartirInscriptions,
 } from '../../modele/contact-propose';
 import { apercuApres, lignesEncoreServies, memesLignes } from '../../modele/equipements-proposes';
+import { depuisSqlEnseignement, depuisSqlPlacesEffectifs } from '../../modele/editeur-page';
 import { jourDeBrazzaville } from '../../modele/relecture-vitrine';
 import {
   baseContactDe,
@@ -71,6 +72,8 @@ const CLES_SERVIE: Record<RubriqueVitrine, string> = {
   logo: 'ntanova-faux-ecole-servie-logo',
   medias_site: 'ntanova-faux-ecole-servie-medias-site',
   localisation: 'ntanova-faux-ecole-servie-localisation',
+  enseignement: 'ntanova-faux-ecole-servie-enseignement',
+  places_effectifs: 'ntanova-faux-ecole-servie-places-effectifs',
 };
 
 /** La révision au catalogue d'une rubrique, pour un site. */
@@ -531,6 +534,64 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
               pub.repere = nouveau.repere;
               pub.latitude = nouveau.latitude;
               pub.longitude = nouveau.longitude;
+            }
+          } else if (r === 'enseignement' && site) {
+            const page = e.pages[site.id] ?? { horaires: [], source: null, ditLe: null };
+            const ens = depuisSqlEnseignement(prop);
+            e.pages[site.id] = {
+              ...page,
+              enseignement: ens,
+              revisionsVitrine: { ...(page.revisionsVitrine ?? {}), enseignement: rev },
+            };
+            const pub = e.pagesPubliees?.[site.id];
+            if (pub) {
+              pub.niveaux = ens.cycles;
+              pub.programme = ens.programme;
+              pub.langues = ens.langues;
+              pub.formations = [
+                ...pub.formations.filter((f) => f.cycle === 'superieur'),
+                ...ens.series.map((s) => ({
+                  cycle: s.cycle,
+                  titre: s.titre,
+                  domaine: null,
+                  serie: s.serieBac,
+                  diplome: s.diplome,
+                  rythmes: s.rythmes,
+                })),
+              ];
+            }
+          } else if (r === 'places_effectifs' && site) {
+            const page = e.pages[site.id] ?? { horaires: [], source: null, ditLe: null };
+            const pe = depuisSqlPlacesEffectifs(prop);
+            const jour = jourDeBrazzaville(p.envoyeeLe);
+            e.pages[site.id] = {
+              ...page,
+              placesEffectifs: pe,
+              revisionsVitrine: { ...(page.revisionsVitrine ?? {}), places_effectifs: rev },
+            };
+            const pub = e.pagesPubliees?.[site.id];
+            if (pub) {
+              pub.placesPubliques = pe.afficherPlacesPublic
+                ? pe.places.map((pl, idx) => ({
+                    id: `pl-${idx}`,
+                    cycle: pl.cycle,
+                    classe: pl.classe,
+                    etat: pl.etat,
+                    precision: pl.precision,
+                    ditLe: jour,
+                    expireLe: jour,
+                  }))
+                : [];
+              pub.effectifsPublics = pe.afficherEffectifsPublic
+                ? pe.effectifs.map((ef, idx) => ({
+                    id: `ef-${idx}`,
+                    cycle: ef.cycle,
+                    classe: ef.classe,
+                    tranche: ef.tranche,
+                    precision: ef.precision,
+                    ditLe: jour,
+                  }))
+                : [];
             }
           }
           Object.assign(p, {

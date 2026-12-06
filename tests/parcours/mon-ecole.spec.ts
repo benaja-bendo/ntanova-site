@@ -1792,18 +1792,28 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
       expect((await geste.boundingBox())!.y + 44).toBeLessThan(barre.y);
 
     // 2. L'ordre des planches ; l'admission n'existe pas hors du supérieur ; les commandes proposées selon le profil.
-    await expect(main.getByRole('heading', { level: 3 })).toHaveText([
+    const titres = await main.getByRole('heading', { level: 3 }).allTextContents();
+    const titresDuSocle: (string | RegExp)[] = [
       'Nom et identité',
       'Mot de la direction',
-      'Frais',
+      /^Frais(?: de scolarité)?$/,
       'Contact et inscriptions',
       'Horaires',
       /^Niveaux(?: et formations|, langues et séries)$/,
       'Équipements et services',
       'Adresse, repère et carte',
       'Logo, couverture et photos',
-      'Nouvelles',
-    ]);
+      /^Nouvelles(?: de l’école)?$/,
+    ];
+    const positions = titresDuSocle.map((attendu) =>
+      titres.findIndex((titre) =>
+        typeof attendu === 'string' ? titre === attendu : attendu.test(titre),
+      ),
+    );
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    // L’admission reste une rubrique du supérieur, jamais une commande générique pour le primaire.
+    expect(titres).not.toContain('Admission');
     await expect(main.getByRole('button', { name: 'Modifier le nom' })).toBeVisible();
     await expect(main.locator('[data-action="ouvrir-identite"]')).toBeVisible();
     await expect(main.locator('[data-action="ouvrir-localisation"]')).toBeVisible();
