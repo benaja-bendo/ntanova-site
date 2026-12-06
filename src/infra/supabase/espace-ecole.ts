@@ -502,6 +502,7 @@ export function creerEspaceEcole(
         role: RoleEcole;
         status: 'actif' | 'suspendu';
         granted_at: string;
+        can_authorize_public_phone?: boolean | null;
       }>(reponse).map((l) => ({
         id: l.membership_id,
         etablissementId: l.institution_id,
@@ -511,6 +512,7 @@ export function creerEspaceEcole(
         role: l.role,
         statut: l.status,
         accordeLe: l.granted_at,
+        delegationContact: l.can_authorize_public_phone === true,
       }));
     },
 
@@ -893,6 +895,7 @@ export function creerEspaceEcole(
         deadlines: unknown;
         base: unknown;
         entries_open: boolean;
+        can_authorize_public_phone?: boolean | null;
       } | null;
       if (!l) throw new ErreurProposition('sans_mandat');
       const base = contactDeLaBase(l.base);
@@ -911,6 +914,7 @@ export function creerEspaceEcole(
         inscriptions: base.inscriptions,
         base: l.base,
         entreesOuvertes: l.entries_open,
+        peutAutoriserTelephone: l.can_authorize_public_phone === true,
       };
     },
 

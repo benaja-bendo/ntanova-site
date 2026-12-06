@@ -69,12 +69,15 @@ const heure = (iso: string) =>
 export type Geste =
   | { quoi: 'reprise' }
   | { quoi: 'annuler'; invitation: InvitationAdmin }
-  | { quoi: 'suspendre' | 'retablir' | 'retirer'; mandat: MandatAdmin };
+  | { quoi: 'suspendre' | 'retablir' | 'retirer'; mandat: MandatAdmin }
+  | { quoi: 'deleguer_contact' | 'retirer_delegation_contact'; mandat: MandatAdmin };
 
 const libelleGesteMandat = {
   suspendre: 'Suspendre',
   retablir: 'Rétablir',
   retirer: 'Retirer',
+  deleguer_contact: 'Déléguer le numéro public',
+  retirer_delegation_contact: 'Retirer la délégation numéro',
 } as const;
 
 export function AccesEcole({
@@ -271,8 +274,33 @@ export function AccesEcole({
                   {libelleRoleEcole[m.role]} · {nomDuSite(m.siteId, m.site)} · depuis le{' '}
                   {dateLongue(m.accordeLe)}
                 </p>
-                {m.statut === 'suspendu' && <span className={v2.pastilleAttention}>Suspendu</span>}
+                <div className="flex flex-wrap gap-1.5">
+                  {m.statut === 'suspendu' && (
+                    <span className={v2.pastilleAttention}>Suspendu</span>
+                  )}
+                  {m.role === 'tient_la_page' && m.delegationContact && (
+                    <span className={v2.pastilleNeutre}>Délégation numéro public</span>
+                  )}
+                </div>
                 <div className={v2.actions}>
+                  {m.role === 'tient_la_page' && (
+                    <Bouton
+                      variante="secondaire"
+                      className={v2.petit}
+                      onClick={() =>
+                        setGeste({
+                          quoi: m.delegationContact
+                            ? 'retirer_delegation_contact'
+                            : 'deleguer_contact',
+                          mandat: m,
+                        })
+                      }
+                    >
+                      {m.delegationContact
+                        ? 'Retirer la délégation numéro'
+                        : 'Déléguer le numéro public'}
+                    </Bouton>
+                  )}
                   {m.statut === 'actif' ? (
                     <Bouton
                       variante="secondaire"
@@ -314,8 +342,12 @@ export function AccesEcole({
             <li key={i.id} className={v2.motifBlanc}>
               <p className="m-0 font-bold [overflow-wrap:anywhere]">{i.email}</p>
               <p className="m-0 text-sm">
-                {libelleRoleEcole[i.role]} · {nomDuSite(i.siteId, i.site)} · vérifiée (
-                {libelleCanal[i.canal]}, {i.fonction}) le {dateLongue(i.verifieeLe)}
+                {libelleRoleEcole[i.role]}
+                {i.role === 'tient_la_page' && i.delegationContact
+                  ? ' (délégation numéro public)'
+                  : ''}{' '}
+                · {nomDuSite(i.siteId, i.site)} · vérifiée ({libelleCanal[i.canal]}, {i.fonction})
+                le {dateLongue(i.verifieeLe)}
               </p>
               {i.echue ? (
                 <span className={v2.pastilleDanger}>Expirée le {dateLongue(i.expireLe)}</span>
@@ -421,6 +453,17 @@ export function AccesEcole({
               } else if (geste.quoi === 'annuler') {
                 await admin.annulerInvitation(geste.invitation.id, motif);
                 surChangement('L’invitation est annulée.');
+              } else if (
+                geste.quoi === 'deleguer_contact' ||
+                geste.quoi === 'retirer_delegation_contact'
+              ) {
+                const autorise = geste.quoi === 'deleguer_contact';
+                await admin.changerDelegationContact(geste.mandat.id, autorise, motif);
+                surChangement(
+                  autorise
+                    ? 'La délégation sur le numéro public est accordée.'
+                    : 'La délégation sur le numéro public est retirée.',
+                );
               } else {
                 await admin.changerMandat(geste.mandat.id, geste.quoi, motif);
                 surChangement(
@@ -550,10 +593,28 @@ function FormulaireInvitation({
               role: r,
               portee:
                 r === 'tient_la_page' && saisie.portee === 'etablissement' ? '' : saisie.portee,
+              delegationContact: r === 'tient_la_page' ? Boolean(saisie.delegationContact) : false,
             })
           }
           erreur={erreurs['role']}
         />
+        {saisie.role === 'tient_la_page' && (
+          <label className={v2.case}>
+            <input
+              type="checkbox"
+              checked={Boolean(saisie.delegationContact)}
+              onChange={(ev) => maj({ delegationContact: ev.target.checked })}
+            />
+            <span>
+              Délégation explicite : autoriser aussi à proposer ou retirer le numéro public de ce
+              site
+              <span className="block text-xs text-muted-foreground">
+                À cocher uniquement si la direction l’a expressément validé. Sans cette case, la
+                personne peut toujours proposer les dates limites d’inscription.
+              </span>
+            </span>
+          </label>
+        )}
         <Choix
           legende="Portée"
           options={portees}
@@ -674,7 +735,11 @@ export function GesteAvecMotif({
       ? 'Noter la reprise de l’école'
       : geste.quoi === 'annuler'
         ? `Annuler l’invitation de ${geste.invitation.email}`
-        : `${libelleGesteMandat[geste.quoi]} l’accès de ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`;
+        : geste.quoi === 'deleguer_contact'
+          ? `Déléguer le numéro public à ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`
+          : geste.quoi === 'retirer_delegation_contact'
+            ? `Retirer la délégation numéro public de ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`
+            : `${libelleGesteMandat[geste.quoi]} l’accès de ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`;
   return (
     <form
       className={v2.motif}
@@ -690,13 +755,16 @@ export function GesteAvecMotif({
       }}
     >
       <p className="m-0 font-bold [overflow-wrap:anywhere]">{titre}</p>
-      {geste.quoi !== 'annuler' && geste.quoi !== 'retablir' && geste.quoi !== 'reprise' && (
-        <p className="m-0 text-sm">
-          Vaut dès le prochain geste de la personne, même si son écran est ouvert.
-          {geste.quoi === 'retirer' &&
-            ' Un accès retiré ne se rétablit pas : il faudra une nouvelle invitation.'}
-        </p>
-      )}
+      {geste.quoi !== 'annuler' &&
+        geste.quoi !== 'retablir' &&
+        geste.quoi !== 'reprise' &&
+        geste.quoi !== 'deleguer_contact' && (
+          <p className="m-0 text-sm">
+            Vaut dès le prochain geste de la personne, même si son écran est ouvert.
+            {geste.quoi === 'retirer' &&
+              ' Un accès retiré ne se rétablit pas : il faudra une nouvelle invitation.'}
+          </p>
+        )}
       <Champ
         libelle={geste.quoi === 'reprise' ? 'Comment l’école a été reprise' : 'Pourquoi'}
         erreur={refus ?? undefined}

@@ -719,4 +719,76 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
       await sansDebordement(page);
     }
   });
+
+  test('délégation explicite du numéro public : responsable et délégué autorisés ; autre mandat sur le site limité aux dates limites d’inscription (relues par NTanova)', async ({
+    page,
+    context,
+  }) => {
+    // 1. Bicala — Moungali : mandat « Tient la page » SANS délégation explicite.
+    await ouvrirEspace(page, /Bicala School/, /Moungali/);
+    await blocContact(page)
+      .getByRole('button', { name: 'Modifier : le contact et les inscriptions' })
+      .click();
+    await expect(page.locator('[data-telephone-delegation-requise]')).toBeVisible();
+    await expect(page.locator('[data-telephone-delegation-requise]')).toContainText(
+      'dates limites d’inscription',
+    );
+    await expect(page.getByRole('button', { name: 'Ajouter un numéro public' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Corriger le numéro' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Retirer le numéro public' })).toHaveCount(0);
+
+    // Peut toujours proposer une date limite d'inscription seule, relue par NTanova (D3).
+    await page.getByRole('button', { name: 'Ajouter une date limite' }).click();
+    const zoneDate = page.locator('[data-formulaire-date]');
+    await zoneDate.getByLabel('Année scolaire').fill('2027-2028');
+    await zoneDate.getByLabel('Date limite').fill('2027-09-25');
+    await zoneDate.getByRole('button', { name: 'Appliquer cette date' }).click();
+    await page.getByRole('button', { name: 'Envoyer à NTanova' }).click();
+    await expect(page.getByRole('status')).toContainText('Envoyée à NTanova pour relecture');
+
+    // Relecture NTanova dans « Corrections » : la date seule arrive bien en file D3.
+    const admin = await context.newPage();
+    await admin.goto('/admin/?scenario=admin#corrections');
+    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
+    const carteMoungali = admin.getByRole('article', {
+      name: /Bicala School.*Moungali.*Contact et inscriptions/,
+    });
+    await expect(carteMoungali).toContainText('2027-2028');
+    await expect(carteMoungali).toContainText('25 septembre 2027');
+    await carteMoungali.getByRole('button', { name: 'Accepter', exact: true }).click();
+    await expect(admin.getByText(/Acceptée/)).toBeVisible();
+    await admin.close();
+
+    // 2. Bicala — Plateau : mandat « Responsable » autorisé sur le numéro public.
+    await choisirLeSite(page, /Plateau/);
+    await allerA(page, 'Ma page');
+    await blocContact(page)
+      .getByRole('button', { name: 'Modifier : le contact et les inscriptions' })
+      .click();
+    await expect(page.locator('[data-telephone-delegation-requise]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Ajouter un numéro public' })).toBeVisible();
+
+    // 3. Les Flamboyants — Loandjili : mandat « Tient la page » AVEC délégation explicite autorisé sur le numéro public.
+    await choisirLeSite(page, /Loandjili/);
+    await allerA(page, 'Ma page');
+    await blocContact(page)
+      .getByRole('button', { name: 'Modifier : le contact et les inscriptions' })
+      .click();
+    await expect(page.locator('[data-telephone-delegation-requise]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Corriger le numéro' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retirer le numéro public' })).toBeVisible();
+
+    // Retrait de la délégation sur Loandjili pendant que l'écran est ouvert : serveur refuse le numéro et l'écran bascule.
+    await page.getByRole('button', { name: 'Retirer le numéro public' }).click();
+    await page.evaluate((site) => {
+      const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+        mandats: { siteId: string | null; delegationContact?: boolean }[];
+      };
+      for (const m of e.mandats) if (m.siteId === site) m.delegationContact = false;
+      localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+    }, FLAMBOYANTS_LOANDJILI);
+    await page.getByRole('button', { name: 'Envoyer à NTanova' }).click();
+    await expect(page.getByRole('alert')).toContainText('délégation explicite');
+    await expect(page.locator('[data-telephone-delegation-requise]')).toBeVisible();
+  });
 });

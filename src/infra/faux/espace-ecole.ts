@@ -116,6 +116,8 @@ export interface InvitationFausse {
   refuseePar?: string | null;
   /** Le courrier (retours d'essai, 02/12) : absent pour les exemples d'avant la file. */
   courrier?: CourrierInvitationAdmin | null;
+  /** Délégation explicite pour autoriser ou retirer le numéro public (rôle `tient_la_page`). */
+  delegationContact?: boolean;
 }
 
 export interface MandatFaux {
@@ -129,6 +131,8 @@ export interface MandatFaux {
   role: RoleEcole;
   statut: StatutMandat;
   accordeLe: string;
+  /** Délégation explicite pour autoriser ou retirer le numéro public (rôle `tient_la_page`). */
+  delegationContact?: boolean;
 }
 
 export interface SiteFaux {
@@ -720,6 +724,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         role: m.role,
         statut: m.statut as 'actif' | 'suspendu',
         accordeLe: m.accordeLe,
+        delegationContact: m.delegationContact === true,
       }));
 
   return {
@@ -951,6 +956,9 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       return {
         proposer_site: actifs.length > 0,
         proposer_commun: actifs.some((m) => m.siteId === null),
+        autoriser_contact: actifs.some(
+          (m) => m.role === 'responsable' || m.delegationContact === true,
+        ),
         engager_frais: false,
       };
     },
@@ -1416,6 +1424,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         inscriptions: contactDeLaBase(base).inscriptions,
         base,
         entreesOuvertes: e.entreesOuvertes ?? true,
+        peutAutoriserTelephone: mandatAutoriseContact(e, moi.id, siteId),
       };
     },
 
@@ -1470,6 +1479,8 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         if (e.entreesOuvertes === false) return void (refus = new ErreurProposition('suspendu'));
         const site = e.sites.find((s) => s.id === envoi.siteId);
         if (!site?.actif || !mandatActif(e, moi.id, envoi.siteId))
+          return void (refus = new ErreurProposition('sans_mandat'));
+        if (norm.telephone !== null && !mandatAutoriseContact(e, moi.id, envoi.siteId))
           return void (refus = new ErreurProposition('sans_mandat'));
         const page = e.pages[envoi.siteId];
         const baseObj = baseContactDe(page);
@@ -1619,6 +1630,22 @@ function mandatActif(e: EtatEcoleFaux, compteId: string, siteId: string): boolea
   );
 }
 
+/** Responsable actif (site ou établissement) ou mandat « Tient la page » avec délégation explicite (`autoriser_contact`). */
+function mandatAutoriseContact(e: EtatEcoleFaux, compteId: string, siteId: string): boolean {
+  const site = e.sites.find((s) => s.id === siteId);
+  return Boolean(
+    site?.actif &&
+    e.mandats.some(
+      (m) =>
+        m.compteId === compteId &&
+        m.statut === 'actif' &&
+        m.etablissementId === site.etablissementId &&
+        (m.siteId === null || m.siteId === site.id) &&
+        (m.role === 'responsable' || m.delegationContact === true),
+    ),
+  );
+}
+
 /** Les refus d'une invitation pour ce compte, dans l'ordre de la base : son état, puis l'adresse. */
 function refusFaux(
   e: EtatEcoleFaux,
@@ -1685,12 +1712,16 @@ function accepterFaux(moi: Utilisateur, trouver: (i: InvitationFausse) => boolea
         siteId: i.siteId,
         site: i.site,
         role: i.role,
+        delegationContact: i.role === 'tient_la_page' && i.delegationContact === true,
         statut: 'actif',
         accordeLe: new Date().toISOString(),
       };
       e.mandats.push(m);
       noter(e, 'mandat_ouvert', m);
       reprendreSiResponsable(e, m);
+    } else if (i.role === 'tient_la_page' && i.delegationContact && !m.delegationContact) {
+      m.delegationContact = true;
+      noter(e, 'delegation_contact_accordee', m, 'invitation avec délégation numéro public');
     }
     Object.assign(i, {
       statut: 'acceptee',

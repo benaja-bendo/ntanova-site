@@ -1292,6 +1292,9 @@ function CarteMandat({
       </p>
       <p className="flex flex-wrap gap-2">
         <span className={v2.pastilleNeutre}>{libelleRoleEcole[mandat.role]}</span>
+        {mandat.role === 'tient_la_page' && mandat.delegationContact && (
+          <span className={v2.pastilleNeutre}>Délégation numéro public</span>
+        )}
         {suspendu && <span className={v2.pastilleAttention}>Suspendu par NTanova</span>}
       </p>
       <p className="text-sm text-muted-foreground">Ouvert le {dateLongue(mandat.accordeLe)}</p>

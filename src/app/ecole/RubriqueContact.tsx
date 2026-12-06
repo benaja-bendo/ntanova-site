@@ -239,7 +239,11 @@ export function RubriqueContact({
           : null
       : null;
 
-  const erreurGlobale = commence ? erreurContact(page, proposeCourant, aujourdhui) : null;
+  const erreurGlobale = commence
+    ? !page.peutAutoriserTelephone && proposeCourant.telephone !== null
+      ? 'Seul un responsable de l’école, ou une personne munie d’une délégation explicite, peut proposer ou retirer le numéro public.'
+      : erreurContact(page, proposeCourant, aujourdhui)
+    : null;
 
   // Ce que verront les familles après acceptation et reconstruction (exactes règles de `FicheEcole.astro`).
   const departBase = {
@@ -405,6 +409,16 @@ export function RubriqueContact({
       if (x instanceof ErreurProposition) {
         enCours.current = null;
         if (x.refus === 'sans_mandat') {
+          if (proposeCourant.telephone !== null) {
+            setEnvoi({
+              etat: 'erreur',
+              phrase:
+                'Seul un responsable de l’école, ou une personne munie d’une délégation explicite, peut proposer ou retirer le numéro public.',
+              reessayer: false,
+            });
+            await relire(true);
+            return;
+          }
           setEnvoi({ etat: 'repos' });
           await relireAcces(phraseRefusProposition.sans_mandat);
           return;
@@ -662,150 +676,174 @@ export function RubriqueContact({
                 )}
               </div>
 
-              {brouillon.telephone === undefined && (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={v2.boutonSecondaire}
-                    onClick={ouvrirAjoutOuModifTel}
-                  >
-                    {page.telephonePublic ? 'Corriger le numéro' : 'Ajouter un numéro public'}
-                  </button>
-                  {page.telephonePublic && (
-                    <button
-                      type="button"
-                      className={cn(v2.lienDanger, 'min-h-12 px-2')}
-                      onClick={ouvrirRetraitTel}
-                    >
-                      Retirer le numéro public
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {brouillon.telephone?.mode === 'saisir' && (
-                <div className="flex flex-col gap-3">
-                  <div className="flex flex-col gap-1">
-                    <label htmlFor={idTel} className="text-sm font-bold">
-                      {page.telephonePublic
-                        ? 'Nouveau numéro public de ce site'
-                        : 'Numéro public de ce site'}
-                    </label>
-                    <input
-                      id={idTel}
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel"
-                      placeholder="+242 06 123 45 67"
-                      className={v2.champ}
-                      value={brouillon.telephone.saisie}
-                      aria-describedby={erreurTelChamp ? `${idTelAide} ${idTelErreur}` : idTelAide}
-                      aria-invalid={!!erreurTelChamp || undefined}
-                      onBlur={() => setTelTouche(true)}
-                      onChange={(ev) => {
-                        if (brouillon.telephone?.mode !== 'saisir') return;
-                        majBrouillon({
-                          ...brouillon,
-                          telephone: {
-                            mode: 'saisir',
-                            ...modifierSaisieTelephone(brouillon.telephone, ev.target.value),
-                          },
-                        });
-                      }}
-                    />
-                    <p id={idTelAide} className="m-0 text-sm text-muted-foreground">
-                      Numéro congolais à 9 chiffres (ex. 06 123 45 67) ou format international
-                      (+242…).
-                    </p>
-                  </div>
-
-                  {/* Hypothèse isolée pour la décision ouverte « Accord daté du contact » */}
-                  <label htmlFor={idAccord} className={v2.case}>
-                    <input
-                      id={idAccord}
-                      type="checkbox"
-                      checked={brouillon.telephone.accord}
-                      onChange={(ev) => {
-                        if (brouillon.telephone?.mode !== 'saisir') return;
-                        majBrouillon({
-                          ...brouillon,
-                          telephone: {
-                            mode: 'saisir',
-                            ...basculerAccordTelephone(brouillon.telephone, ev.target.checked),
-                          },
-                        });
-                      }}
-                    />
-                    <span>
-                      Je peux publier ce numéro au nom de l’école.
-                      <span className="block text-xs text-muted-foreground">
-                        Votre accord est daté du jour de l’envoi ; changer le numéro demande une
-                        nouvelle confirmation.
-                      </span>
-                    </span>
-                  </label>
-
-                  {erreurTelChamp && (
-                    <p id={idTelErreur} className={v2.erreur} role="alert">
-                      {erreurTelChamp}
-                    </p>
-                  )}
-
-                  <div className="flex flex-wrap gap-3">
+              {!page.peutAutoriserTelephone ? (
+                <div className="flex flex-col gap-2" data-telephone-delegation-requise>
+                  <p className="m-0 text-sm text-muted-foreground">
+                    Votre accès permet de proposer ou retirer les dates limites d’inscription de ce
+                    site. Pour ajouter, corriger ou retirer le numéro public, il faut un accès{' '}
+                    <b>Responsable</b> ou une délégation explicite notée par NTanova auprès de la
+                    direction.
+                  </p>
+                  {brouillon.telephone !== undefined && (
                     <button
                       type="button"
                       className={cn(v2.lien, 'w-fit')}
                       onClick={annulerChangementTel}
                     >
-                      Annuler le changement de numéro
+                      Retirer le changement de numéro du brouillon
                     </button>
-                    {page.telephonePublic && (
+                  )}
+                </div>
+              ) : (
+                <>
+                  {brouillon.telephone === undefined && (
+                    <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        className={cn(v2.lienDanger, 'w-fit')}
-                        onClick={ouvrirRetraitTel}
+                        className={v2.boutonSecondaire}
+                        onClick={ouvrirAjoutOuModifTel}
                       >
-                        Retirer le numéro public à la place
+                        {page.telephonePublic ? 'Corriger le numéro' : 'Ajouter un numéro public'}
                       </button>
-                    )}
-                  </div>
-                </div>
-              )}
+                      {page.telephonePublic && (
+                        <button
+                          type="button"
+                          className={cn(v2.lienDanger, 'min-h-12 px-2')}
+                          onClick={ouvrirRetraitTel}
+                        >
+                          Retirer le numéro public
+                        </button>
+                      )}
+                    </div>
+                  )}
 
-              {brouillon.telephone?.mode === 'retirer' && (
-                <div className="flex flex-col gap-2" data-contact-retrait>
-                  <div className={v2.bandeAttention} role="status">
-                    {page.numeroEnseigne ? (
-                      <p className="m-0">
-                        Vous proposez de retirer le numéro public. Sur la page famille,{' '}
-                        <b>« Appeler » utilisera en repli le numéro lu sur l’enseigne</b> (
-                        {afficherTelephone(page.numeroEnseigne)}, tenu par NTanova). Le bouton
-                        WhatsApp ne paraîtra plus.
-                      </p>
-                    ) : (
-                      <p className="m-0">
-                        Vous proposez de retirer le numéro public. Sans numéro d’enseigne en repli,{' '}
-                        <b>aucun bouton Appeler ni WhatsApp ne paraîtra</b> sur la page de ce site.
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-3">
-                    <button
-                      type="button"
-                      className={cn(v2.lien, 'w-fit')}
-                      onClick={annulerChangementTel}
-                    >
-                      Garder le numéro public
-                    </button>
-                    <button
-                      type="button"
-                      className={cn(v2.lien, 'w-fit')}
-                      onClick={ouvrirAjoutOuModifTel}
-                    >
-                      Proposer un autre numéro
-                    </button>
-                  </div>
-                </div>
+                  {brouillon.telephone?.mode === 'saisir' && (
+                    <div className="flex flex-col gap-3">
+                      <div className="flex flex-col gap-1">
+                        <label htmlFor={idTel} className="text-sm font-bold">
+                          {page.telephonePublic
+                            ? 'Nouveau numéro public de ce site'
+                            : 'Numéro public de ce site'}
+                        </label>
+                        <input
+                          id={idTel}
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
+                          placeholder="+242 06 123 45 67"
+                          className={v2.champ}
+                          value={brouillon.telephone.saisie}
+                          aria-describedby={
+                            erreurTelChamp ? `${idTelAide} ${idTelErreur}` : idTelAide
+                          }
+                          aria-invalid={!!erreurTelChamp || undefined}
+                          onBlur={() => setTelTouche(true)}
+                          onChange={(ev) => {
+                            if (brouillon.telephone?.mode !== 'saisir') return;
+                            majBrouillon({
+                              ...brouillon,
+                              telephone: {
+                                mode: 'saisir',
+                                ...modifierSaisieTelephone(brouillon.telephone, ev.target.value),
+                              },
+                            });
+                          }}
+                        />
+                        <p id={idTelAide} className="m-0 text-sm text-muted-foreground">
+                          Numéro congolais à 9 chiffres (ex. 06 123 45 67) ou format international
+                          (+242…).
+                        </p>
+                      </div>
+
+                      <label htmlFor={idAccord} className={v2.case}>
+                        <input
+                          id={idAccord}
+                          type="checkbox"
+                          checked={brouillon.telephone.accord}
+                          onChange={(ev) => {
+                            if (brouillon.telephone?.mode !== 'saisir') return;
+                            majBrouillon({
+                              ...brouillon,
+                              telephone: {
+                                mode: 'saisir',
+                                ...basculerAccordTelephone(brouillon.telephone, ev.target.checked),
+                              },
+                            });
+                          }}
+                        />
+                        <span>
+                          Je peux publier ce numéro au nom de l’école.
+                          <span className="block text-xs text-muted-foreground">
+                            Votre accord est daté du jour de l’envoi ; changer le numéro demande une
+                            nouvelle confirmation.
+                          </span>
+                        </span>
+                      </label>
+
+                      {erreurTelChamp && (
+                        <p id={idTelErreur} className={v2.erreur} role="alert">
+                          {erreurTelChamp}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap gap-3">
+                        <button
+                          type="button"
+                          className={cn(v2.lien, 'w-fit')}
+                          onClick={annulerChangementTel}
+                        >
+                          Annuler le changement de numéro
+                        </button>
+                        {page.telephonePublic && (
+                          <button
+                            type="button"
+                            className={cn(v2.lienDanger, 'w-fit')}
+                            onClick={ouvrirRetraitTel}
+                          >
+                            Retirer le numéro public à la place
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {brouillon.telephone?.mode === 'retirer' && (
+                    <div className="flex flex-col gap-2" data-contact-retrait>
+                      <div className={v2.bandeAttention} role="status">
+                        {page.numeroEnseigne ? (
+                          <p className="m-0">
+                            Vous proposez de retirer le numéro public. Sur la page famille,{' '}
+                            <b>« Appeler » utilisera en repli le numéro lu sur l’enseigne</b> (
+                            {afficherTelephone(page.numeroEnseigne)}, tenu par NTanova). Le bouton
+                            WhatsApp ne paraîtra plus.
+                          </p>
+                        ) : (
+                          <p className="m-0">
+                            Vous proposez de retirer le numéro public. Sans numéro d’enseigne en
+                            repli, <b>aucun bouton Appeler ni WhatsApp ne paraîtra</b> sur la page
+                            de ce site.
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-3">
+                        <button
+                          type="button"
+                          className={cn(v2.lien, 'w-fit')}
+                          onClick={annulerChangementTel}
+                        >
+                          Garder le numéro public
+                        </button>
+                        <button
+                          type="button"
+                          className={cn(v2.lien, 'w-fit')}
+                          onClick={ouvrirAjoutOuModifTel}
+                        >
+                          Proposer un autre numéro
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </fieldset>
 

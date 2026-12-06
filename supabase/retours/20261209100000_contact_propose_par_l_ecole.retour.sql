@@ -26,6 +26,11 @@ begin
   if exists (select 1 from prive.campus_enrollment_history where proposal_id is not null) then
     raise exception 'Des écritures d''inscriptions viennent de l''espace école : retour de la base refusé.';
   end if;
+  if exists (select 1 from prive.school_invitations where can_authorize_public_phone)
+     or exists (select 1 from public.school_memberships where can_authorize_public_phone)
+     or exists (select 1 from prive.journal_mandats where action in ('delegation_contact_accordee', 'delegation_contact_retiree')) then
+    raise exception 'Des délégations explicites sur le numéro public existent : retour de la base refusé.';
+  end if;
 end;
 $$;
 
@@ -598,6 +603,8 @@ end;
 $$;
 
 drop function public.my_campus_contact(uuid);
+drop function prive.mandat_pour_contact(uuid, boolean);
+drop function public.set_school_membership_phone_delegation(uuid, boolean, text);
 drop function prive.rendre_contact_d_avant();
 drop function prive.appliquer_contact(uuid, jsonb, date, uuid, uuid, public.role_ecole, text);
 drop function prive.contact_encore_servi(prive.revisions_contact, prive.page_proposals);
@@ -629,9 +636,359 @@ alter domain public.rubrique_vitrine drop constraint rubrique_vitrine_check;
 alter domain public.rubrique_vitrine add constraint rubrique_vitrine_check
   check (value in ('horaires', 'equipements', 'mot'));
 
+-- Retour des fonctions et colonnes de délégation explicite (`20261201230000`, `20261203200000`, `20261203230000`, `20261208100000`)
+
+create or replace function public.school_membership_allows(p_campus uuid, p_action text) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_action is null or p_action not in ('proposer_site', 'proposer_commun', 'engager_frais') then
+    raise exception 'Geste inconnu.' using errcode = '22023';
+  end if;
+  return exists (
+    select 1
+    from public.campuses c
+    join public.school_memberships m on m.institution_id = c.institution_id and (m.campus_id = c.id or m.campus_id is null)
+    where c.id = p_campus and c.trashed_at is null and c.publication <> 'retiree'
+      and m.account_id = (select public.current_user_id()) and m.status = 'actif'
+      and case p_action
+            when 'proposer_site' then true
+            when 'proposer_commun' then m.campus_id is null
+            else false
+          end
+  );
+end;
+$$;
+
+drop function public.my_school_memberships();
+create function public.my_school_memberships()
+returns table (membership_id uuid, institution_id uuid, institution_name text, campus_id uuid, campus_name text,
+               role public.role_ecole, status public.statut_mandat, granted_at timestamptz, campus_label text)
+language sql stable security definer set search_path = '' as $$
+  select m.id, m.institution_id, coalesce(i.name, m.institution_name), m.campus_id,
+         case when m.campus_id is not null then coalesce(nullif(btrim(c.label), ''), c.slug::text, m.campus_name) end,
+         m.role, m.status, m.granted_at,
+         case when m.campus_id is not null then nullif(btrim(c.label), '') end
+  from public.school_memberships m
+  left join public.institutions i on i.id = m.institution_id
+  left join public.campuses c on c.id = m.campus_id
+  where m.account_id = (select public.current_user_id()) and m.status in ('actif', 'suspendu')
+  order by m.granted_at, m.id;
+$$;
+
+drop function public.school_invitations_of(uuid);
+create function public.school_invitations_of(p_institution uuid)
+returns table (invitation_id uuid, email text, campus_id uuid, campus_name text, role public.role_ecole,
+               status public.statut_invitation, expired boolean, created_at timestamptz, expires_at timestamptz,
+               verified_channel public.canal_verification, verified_at timestamptz, verified_function text,
+               accepted_at timestamptz, membership_id uuid, closed_at timestamptz, close_reason text,
+               mail_state text, mail_requested_at timestamptz, mail_sent_at timestamptz, mail_error text,
+               mail_attempts integer, mail_origin text)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform public.exiger_admin_session();
+  return query
+  select i.id, i.email, i.campus_id, i.campus_name, i.role, i.status, i.status = 'en_attente' and i.expires_at <= now(),
+         i.created_at, i.expires_at, i.verified_channel, i.verified_at, i.verified_function, i.accepted_at,
+         i.membership_id, i.closed_at, i.close_reason,
+         m.state, m.requested_at, m.sent_at, m.last_error, m.attempts, m.origin
+  from prive.school_invitations i
+  left join prive.school_invitation_mails m on m.invitation_id = i.id
+  where i.institution_id = p_institution
+  order by i.created_at desc, i.id;
+end;
+$$;
+
+drop function public.invite_school_member(uuid, uuid, text, public.role_ecole, text, public.canal_verification, timestamptz, text, text, integer, text, boolean);
+create function public.invite_school_member(
+  p_institution uuid, p_campus uuid, p_scope text, p_role public.role_ecole, p_email text,
+  p_channel public.canal_verification, p_verified_at timestamptz, p_function text,
+  p_note text default null, p_valid_days integer default 7, p_origin text default null
+) returns table (invitation_id uuid, token text, expires_at timestamptz)
+language plpgsql volatile security definer set search_path = '' as $$
+declare
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_fonction text := btrim(coalesce(p_function, ''));
+  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+  v_jeton text;
+  v_id uuid;
+  v_expire timestamptz;
+begin
+  perform public.exiger_admin_session();
+  if p_scope is null or p_scope not in ('site', 'etablissement') or (p_scope = 'site') <> (p_campus is not null) then
+    raise exception 'Dire la portée : « site » avec un site, « etablissement » sans site.' using errcode = '22023';
+  end if;
+  if p_institution is null or p_role is null or p_channel is null or p_verified_at is null then
+    raise exception 'L''établissement, le rôle, le canal et la date de la vérification sont nécessaires.' using errcode = '22023';
+  end if;
+  if p_role = 'tient_la_page' and p_campus is null then
+    raise exception 'Tenir la page se fait sur un site : dire lequel.' using errcode = '22023';
+  end if;
+  if char_length(v_email) > 254 or v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then
+    raise exception 'Adresse de connexion invalide.' using errcode = '22023';
+  end if;
+  if char_length(v_fonction) not between 2 and 80 then
+    raise exception 'Noter la fonction de la personne (2 à 80 caractères).' using errcode = '22023';
+  end if;
+  if char_length(v_note) > 500 or (p_channel = 'autre' and char_length(coalesce(v_note, '')) < 3) then
+    raise exception 'Une note de 500 caractères au plus ; elle décrit le canal quand il est « autre ».' using errcode = '22023';
+  end if;
+  if p_verified_at > now() + interval '5 minutes' then
+    raise exception 'La vérification ne se date pas dans le futur.' using errcode = '22023';
+  end if;
+  if p_valid_days is null or p_valid_days not between 1 and 30 then
+    raise exception 'Une invitation vaut de 1 à 30 jours.' using errcode = '22023';
+  end if;
+  perform prive.verrouiller_perimetre(p_institution, p_campus);
+  update prive.school_invitations i
+  set status = 'expiree', closed_at = now(), closed_by = public.current_user_id(), close_reason = 'échue'
+  where i.status = 'en_attente' and i.expires_at <= now() and i.email = v_email and i.institution_id = p_institution
+    and i.campus_id is not distinct from p_campus and i.role = p_role;
+  v_jeton := encode(extensions.gen_random_bytes(32), 'hex');
+  v_expire := now() + make_interval(days => p_valid_days);
+  perform set_config('ntanova.origine_invitation', coalesce(p_origin, ''), true);
+  begin
+    insert into prive.school_invitations as i (token_hash, email, institution_id, campus_id, role, institution_name,
+      campus_name, verified_channel, verified_at, verified_function, verification_note, created_by, expires_at)
+    values (sha256(convert_to(v_jeton, 'UTF8')), v_email, p_institution, p_campus, p_role, '',
+      case when p_campus is not null then '' end, p_channel, p_verified_at, v_fonction, v_note,
+      public.current_user_id(), v_expire)
+    returning i.id into v_id;
+  exception when unique_violation then
+    perform set_config('ntanova.origine_invitation', '', true);
+    raise exception 'Une invitation est déjà ouverte pour cette adresse, ce périmètre et ce rôle : l''annuler d''abord.'
+      using errcode = '23505';
+  end;
+  perform set_config('ntanova.origine_invitation', '', true);
+  return query select v_id, v_jeton, v_expire;
+end;
+$$;
+
+create or replace function prive.accepter_invitation(p_id uuid, p_compte uuid)
+returns table (membership_id uuid, institution_id uuid, campus_id uuid, role public.role_ecole, status public.statut_mandat)
+language plpgsql volatile set search_path = '' as $$
+declare
+  v_invitation prive.school_invitations;
+  v_identite record;
+  v_mandat public.school_memberships;
+begin
+  select * into v_invitation from prive.school_invitations i where i.id = p_id;
+  if not found then
+    raise exception 'Ce lien d''invitation n''existe pas.' using errcode = 'PT404';
+  end if;
+  if v_invitation.status = 'en_attente' then
+    begin
+      perform prive.verrouiller_perimetre(v_invitation.institution_id, v_invitation.campus_id);
+    exception when sqlstate '22023' or sqlstate 'PT404' then
+      select * into v_invitation from prive.school_invitations i where i.id = v_invitation.id;
+      if v_invitation.status = 'en_attente' then
+        raise exception 'Ce site n''est plus actif : l''invitation ne vaut pas pour lui.' using errcode = 'PT410';
+      end if;
+    end;
+  end if;
+  select * into v_invitation from prive.school_invitations i where i.id = v_invitation.id for update;
+  if v_invitation.status = 'acceptee' and v_invitation.accepted_by = p_compte then
+    select * into v_mandat from public.school_memberships m where m.id = v_invitation.membership_id;
+    if v_mandat.status = 'actif' then
+      return query select v_mandat.id, v_mandat.institution_id, v_mandat.campus_id, v_mandat.role, v_mandat.status;
+      return;
+    end if;
+  end if;
+  select * into v_identite from prive.controler_invitation(v_invitation, p_compte);
+  perform public.register_account(p_compte, null);
+  begin
+    insert into public.school_memberships as m (account_id, institution_id, campus_id, role, institution_name,
+                                                campus_name, invitation_id)
+    values (p_compte, v_invitation.institution_id, v_invitation.campus_id, v_invitation.role, '',
+            case when v_invitation.campus_id is not null then '' end, v_invitation.id)
+    returning m.* into v_mandat;
+  exception when unique_violation then
+    select * into v_mandat from public.school_memberships m
+    where m.account_id = p_compte and m.institution_id = v_invitation.institution_id
+      and m.campus_id is not distinct from v_invitation.campus_id and m.role = v_invitation.role
+      and m.status in ('actif', 'suspendu');
+    if v_mandat.status is distinct from 'actif' then
+      raise exception 'Ce mandat est suspendu : l''administration le rétablit si besoin.' using errcode = 'PT409';
+    end if;
+  end;
+  update prive.school_invitations i
+  set status = 'acceptee', accepted_at = now(), accepted_by = p_compte, accepted_google_sub = v_identite.google_sub,
+      membership_id = v_mandat.id
+  where i.id = v_invitation.id;
+  return query select v_mandat.id, v_mandat.institution_id, v_mandat.campus_id, v_mandat.role, v_mandat.status;
+end;
+$$;
+
+create or replace function prive.invitation_avant_ecriture() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_noms record;
+begin
+  if tg_op = 'INSERT' then
+    if new.status is distinct from 'en_attente' or new.accepted_at is not null or new.membership_id is not null
+       or new.closed_at is not null then
+      raise exception 'Une invitation naît en attente.' using errcode = '22023';
+    end if;
+    select * into v_noms from prive.verrouiller_perimetre(new.institution_id, new.campus_id);
+    new.institution_name := v_noms.institution_name;
+    new.campus_name := v_noms.campus_name;
+    return new;
+  end if;
+  if (new.id, new.token_hash, new.email, new.institution_id, new.campus_id, new.role, new.institution_name,
+      new.campus_name, new.verified_channel, new.verified_at, new.verified_function, new.verification_note,
+      new.created_by, new.created_at, new.expires_at)
+     is distinct from
+     (old.id, old.token_hash, old.email, old.institution_id, old.campus_id, old.role, old.institution_name,
+      old.campus_name, old.verified_channel, old.verified_at, old.verified_function, old.verification_note,
+      old.created_by, old.created_at, old.expires_at) then
+    raise exception 'Une invitation ne change que d''état : sa personne, son périmètre et sa vérification restent.'
+      using errcode = '42501';
+  end if;
+  if new.status = old.status then
+    if (new.accepted_at, new.accepted_by, new.accepted_google_sub, new.membership_id, new.closed_at, new.closed_by,
+        new.close_reason)
+       is distinct from
+       (old.accepted_at, old.accepted_by, old.accepted_google_sub, old.membership_id, old.closed_at, old.closed_by,
+        old.close_reason) then
+      raise exception 'Une invitation close ne se réécrit pas.' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+  if old.status <> 'en_attente' then
+    raise exception 'Cette invitation n''est plus en attente.' using errcode = '55000';
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function prive.invitation_au_journal() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' and new.status = old.status then
+    return null;
+  end if;
+  insert into prive.journal_mandats (action, actor, account_id, membership_id, invitation_id, institution_id,
+                                     institution_name, campus_id, campus_name, role, reason, details)
+  values (
+    case when tg_op = 'INSERT' then 'invitation_creee'
+         when new.status = 'acceptee' then 'invitation_acceptee'
+         when new.status = 'annulee' then 'invitation_annulee'
+         when new.status = 'refusee' then 'invitation_refusee'
+         else 'invitation_expiree' end,
+    public.current_user_id(),
+    case when new.status = 'refusee' then new.closed_by else new.accepted_by end,
+    new.membership_id, new.id, new.institution_id,
+    coalesce((select i.name from public.institutions i where i.id = new.institution_id), new.institution_name),
+    new.campus_id,
+    case when new.campus_id is not null then coalesce(
+      (select coalesce(nullif(btrim(c.label), ''), c.slug::text) from public.campuses c where c.id = new.campus_id),
+      new.campus_name) end,
+    new.role, new.close_reason,
+    case when tg_op = 'INSERT' then jsonb_build_object(
+      'canal', new.verified_channel, 'verifie_le', new.verified_at, 'fonction', new.verified_function,
+      'expire_le', new.expires_at)
+    else '{}'::jsonb end
+  );
+  return null;
+end;
+$$;
+
+create or replace function prive.mandat_avant_ecriture() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_noms record;
+begin
+  if tg_op = 'INSERT' then
+    if new.status is distinct from 'actif' or new.revoked_at is not null then
+      raise exception 'Un mandat s''ouvre actif.' using errcode = '22023';
+    end if;
+    select * into v_noms from prive.verrouiller_perimetre(new.institution_id, new.campus_id);
+    new.institution_name := v_noms.institution_name;
+    new.campus_name := v_noms.campus_name;
+    new.granted_at := now();
+    new.status_changed_at := now();
+    return new;
+  end if;
+  if (new.id, new.account_id, new.institution_id, new.campus_id, new.role, new.institution_name, new.campus_name,
+      new.invitation_id, new.reopened_from, new.granted_at)
+     is distinct from
+     (old.id, old.account_id, old.institution_id, old.campus_id, old.role, old.institution_name, old.campus_name,
+      old.invitation_id, old.reopened_from, old.granted_at) then
+    raise exception 'Un mandat ne change que d''état : son compte, son périmètre et son origine restent.' using errcode = '42501';
+  end if;
+  if new.status = old.status then
+    new.status_changed_at := old.status_changed_at;
+    new.revoked_at := old.revoked_at;
+    return new;
+  end if;
+  if old.status = 'retire' then
+    raise exception 'Un mandat retiré ne se rouvre pas : une nouvelle invitation, ou la reprise après restauration.'
+      using errcode = '42501';
+  end if;
+  if new.status = 'actif' then
+    perform prive.verrouiller_perimetre(new.institution_id, new.campus_id);
+  end if;
+  new.status_changed_at := now();
+  new.revoked_at := case when new.status = 'retire' then now() end;
+  return new;
+end;
+$$;
+
+create or replace function prive.mandat_au_journal() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_details jsonb := coalesce(nullif(current_setting('ntanova.details_mandat', true), '')::jsonb, '{}'::jsonb);
+  v_invitation prive.school_invitations;
+begin
+  if tg_op = 'UPDATE' and new.status = old.status then
+    return null;
+  end if;
+  if tg_op = 'INSERT' and new.invitation_id is not null then
+    select * into v_invitation from prive.school_invitations i where i.id = new.invitation_id;
+    v_details := v_details || jsonb_build_object(
+      'canal', v_invitation.verified_channel, 'verifie_le', v_invitation.verified_at,
+      'fonction', v_invitation.verified_function, 'invite_par', v_invitation.created_by);
+  elsif tg_op = 'INSERT' and new.reopened_from is not null then
+    v_details := v_details || jsonb_build_object('rouvert_de', new.reopened_from);
+  end if;
+  insert into prive.journal_mandats (action, actor, account_id, membership_id, invitation_id, institution_id,
+                                     institution_name, campus_id, campus_name, role, reason, details)
+  values (
+    case when tg_op = 'INSERT' then 'mandat_ouvert'
+         when new.status = 'suspendu' then 'mandat_suspendu'
+         when new.status = 'actif' then 'mandat_retabli'
+         when v_details ->> 'geste' = 'depart' and new.account_id = public.current_user_id() then 'mandat_quitte'
+         else 'mandat_retire' end,
+    public.current_user_id(), new.account_id, new.id, new.invitation_id, new.institution_id,
+    coalesce((select i.name from public.institutions i where i.id = new.institution_id), new.institution_name),
+    new.campus_id,
+    case when new.campus_id is not null then coalesce(
+      (select coalesce(nullif(btrim(c.label), ''), c.slug::text) from public.campuses c where c.id = new.campus_id),
+      new.campus_name) end,
+    new.role, left(nullif(current_setting('ntanova.motif_mandat', true), ''), 500), v_details
+  );
+  return null;
+end;
+$$;
+
+alter table prive.journal_mandats drop constraint journal_mandats_action_check;
+alter table prive.journal_mandats add constraint journal_mandats_action_check check (action in (
+  'invitation_creee', 'invitation_acceptee', 'invitation_annulee', 'invitation_expiree', 'invitation_refusee',
+  'mandat_ouvert', 'mandat_suspendu', 'mandat_retabli', 'mandat_retire', 'mandat_quitte',
+  'ecole_a_reprendre', 'ecole_reprise'
+));
+alter table public.school_memberships drop constraint school_memberships_delegation_contact,
+  drop column can_authorize_public_phone;
+alter table prive.school_invitations drop constraint school_invitations_delegation_contact,
+  drop column can_authorize_public_phone;
+
 revoke all on function
   prive.base_de_rubrique(public.campuses, text), prive.normaliser_proposition(text, jsonb),
   prive.controler_changement(text, jsonb, jsonb),
+  prive.invitation_avant_ecriture(), prive.invitation_au_journal(),
+  prive.mandat_avant_ecriture(), prive.mandat_au_journal(),
+  prive.accepter_invitation(uuid, uuid),
+  public.invite_school_member(uuid, uuid, text, public.role_ecole, text, public.canal_verification, timestamptz, text, text, integer, text),
+  public.school_invitations_of(uuid), public.my_school_memberships(), public.school_membership_allows(uuid, text),
   public.remove_campus_enrollment_deadline(uuid, uuid),
   public.submit_page_proposal(uuid, uuid, text, jsonb, jsonb),
   public.decide_page_proposal(uuid, integer, text, text),
@@ -639,6 +996,8 @@ revoke all on function
   public.admin_page_proposals(text)
 from public, anon, authenticated, service_role;
 grant execute on function
+  public.invite_school_member(uuid, uuid, text, public.role_ecole, text, public.canal_verification, timestamptz, text, text, integer, text),
+  public.school_invitations_of(uuid), public.my_school_memberships(), public.school_membership_allows(uuid, text),
   public.remove_campus_enrollment_deadline(uuid, uuid),
   public.submit_page_proposal(uuid, uuid, text, jsonb, jsonb),
   public.decide_page_proposal(uuid, integer, text, text),

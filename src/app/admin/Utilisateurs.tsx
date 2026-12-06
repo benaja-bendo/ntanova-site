@@ -762,25 +762,32 @@ function FichePersonne({
             ))}
           </ul>
         )}
-        {geste && geste.quoi !== 'reprise' && geste.quoi !== 'annuler' && (
-          <GesteAvecMotif
-            key={`${geste.quoi}-${geste.mandat.id}`}
-            geste={geste}
-            annuler={() => setGeste(null)}
-            valider={async (motif) => {
-              await admin.changerMandat(geste.mandat.id, geste.quoi, motif);
-              setAnnonce(
-                geste.quoi === 'suspendre'
-                  ? 'L’accès est suspendu.'
-                  : geste.quoi === 'retablir'
-                    ? 'L’accès est rétabli.'
-                    : 'L’accès est retiré.',
-              );
-              setGeste(null);
-              await relire();
-            }}
-          />
-        )}
+        {geste &&
+          (geste.quoi === 'suspendre' || geste.quoi === 'retablir' || geste.quoi === 'retirer') && (
+            <GesteAvecMotif
+              key={`${geste.quoi}-${geste.mandat.id}`}
+              geste={geste}
+              annuler={() => setGeste(null)}
+              valider={async (motif) => {
+                if (
+                  geste.quoi !== 'suspendre' &&
+                  geste.quoi !== 'retablir' &&
+                  geste.quoi !== 'retirer'
+                )
+                  return;
+                await admin.changerMandat(geste.mandat.id, geste.quoi, motif);
+                setAnnonce(
+                  geste.quoi === 'suspendre'
+                    ? 'L’accès est suspendu.'
+                    : geste.quoi === 'retablir'
+                      ? 'L’accès est rétabli.'
+                      : 'L’accès est retiré.',
+                );
+                setGeste(null);
+                await relire();
+              }}
+            />
+          )}
 
         {fiche.invitations.length > 0 && (
           <>

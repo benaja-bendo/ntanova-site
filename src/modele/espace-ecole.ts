@@ -21,7 +21,8 @@ export type StatutInvitation = 'en_attente' | 'acceptee' | 'annulee' | 'expiree'
 /** `public.canal_verification` (P12). */
 export type CanalVerification = 'appel' | 'sur_place' | 'ecrit' | 'autre';
 /** Les gestes que `school_membership_allows` connaît. `engager_frais` reste fermé (P10). */
-export type GesteEcole = 'proposer_site' | 'proposer_commun' | 'engager_frais';
+export type GesteEcole =
+  'proposer_site' | 'proposer_commun' | 'autoriser_contact' | 'engager_frais';
 
 export const ROLES_ECOLE: readonly RoleEcole[] = ['responsable', 'tient_la_page'];
 export const CANAUX_VERIFICATION: readonly CanalVerification[] = [
@@ -33,6 +34,7 @@ export const CANAUX_VERIFICATION: readonly CanalVerification[] = [
 export const GESTES_ECOLE: readonly GesteEcole[] = [
   'proposer_site',
   'proposer_commun',
+  'autoriser_contact',
   'engager_frais',
 ];
 
@@ -49,6 +51,7 @@ export const libelleCanal: Record<CanalVerification, string> = {
 export const libelleGeste: Record<GesteEcole, string> = {
   proposer_site: 'Proposer une correction de la page du site',
   proposer_commun: 'Proposer une correction commune à l’établissement (le mot de la direction)',
+  autoriser_contact: 'Autoriser, corriger ou retirer le numéro public du site',
   engager_frais: 'Engager l’école sur les frais',
 };
 
@@ -63,6 +66,8 @@ export interface MandatEcole {
   role: RoleEcole;
   statut: 'actif' | 'suspendu';
   accordeLe: string;
+  /** Délégation explicite pour autoriser/retirer le numéro public (rôle `tient_la_page` ; un responsable l'a par son rôle). */
+  delegationContact?: boolean;
 }
 
 /** Ce qu'un mandat permet à cet instant, relu par la base pour un site donné. */
@@ -474,6 +479,8 @@ export interface InvitationAdmin {
   mandatId: string | null;
   fermeeLe: string | null;
   motifFermeture: string | null;
+  /** Délégation explicite pour le numéro public (rôle `tient_la_page`). */
+  delegationContact?: boolean;
 }
 
 /** Les quatre états que l'administration distingue, plus les fins d'une invitation. */
@@ -538,6 +545,8 @@ export interface MandatAdmin {
   role: RoleEcole;
   statut: StatutMandat;
   accordeLe: string;
+  /** Délégation explicite pour le numéro public (rôle `tient_la_page`). */
+  delegationContact?: boolean;
 }
 
 export interface EvenementMandat {
@@ -553,6 +562,8 @@ export interface EvenementMandat {
     | 'mandat_retabli'
     | 'mandat_retire'
     | 'mandat_quitte'
+    | 'delegation_contact_accordee'
+    | 'delegation_contact_retiree'
     | 'ecole_a_reprendre'
     | 'ecole_reprise';
   compte: string | null;
@@ -573,6 +584,8 @@ export const libelleEvenement: Record<EvenementMandat['action'], string> = {
   mandat_retire: 'Accès retiré',
   invitation_refusee: 'Refusée par le destinataire',
   mandat_quitte: 'Accès quitté par la personne',
+  delegation_contact_accordee: 'Délégation numéro public accordée',
+  delegation_contact_retiree: 'Délégation numéro public retirée',
   ecole_a_reprendre: 'École à reprendre : le dernier responsable est parti',
   ecole_reprise: 'École reprise',
 };
@@ -601,6 +614,8 @@ export interface SaisieInvitation {
   fonction: string;
   note: string;
   jours: string;
+  /** Délégation explicite pour autoriser/retirer le numéro public (rôle `tient_la_page` seulement). */
+  delegationContact?: boolean;
 }
 
 export const saisieInvitationVide = (etablissementId: string): SaisieInvitation => ({
@@ -614,6 +629,7 @@ export const saisieInvitationVide = (etablissementId: string): SaisieInvitation 
   fonction: '',
   note: '',
   jours: '7',
+  delegationContact: false,
 });
 
 const ADRESSE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -682,4 +698,6 @@ export interface PortMandatsAdmin {
     geste: 'suspendre' | 'retablir' | 'retirer',
     motif: string,
   ): Promise<void>;
+  /** `POST /admin/mandats/{id}/delegation-contact` : accorde ou retire la délégation explicite sur le numéro public. */
+  changerDelegationContact(mandatId: string, autorise: boolean, motif: string): Promise<void>;
 }

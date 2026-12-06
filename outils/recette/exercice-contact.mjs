@@ -195,7 +195,7 @@ try {
   const { ada, paul, rose } = personnes;
   sql(`insert into prive.admins (id) values ('${ada.id}');`);
 
-  const inviter = async (personne, site, role, fonction) => {
+  const inviter = async (personne, site, role, fonction, delegation = false) => {
     const i = await rpc(
       'invite_school_member',
       {
@@ -208,6 +208,7 @@ try {
         p_verified_at: new Date(Date.now() - 3_600_000).toISOString(),
         p_function: fonction,
         p_origin: 'https://essai.ntanova.com',
+        p_can_authorize_public_phone: delegation,
       },
       ada.jeton,
     );
@@ -218,9 +219,10 @@ try {
       personne.jeton,
     );
     if (a.statut !== 200) throw new Error(`Acceptation : ${a.statut} ${a.texte}`);
+    return a.json[0].membership_id;
   };
-  await inviter(paul, SITE.plateau, 'tient_la_page', 'Secrétaire');
-  await inviter(rose, SITE.mpita, 'tient_la_page', 'Directrice adjointe');
+  await inviter(paul, SITE.plateau, 'responsable', 'Directeur du site');
+  const mandatRose = await inviter(rose, SITE.mpita, 'tient_la_page', 'Secrétaire', false);
 
   // Enregistrer le numéro initial A et une date 2026-2027 sur Plateau via les RPC admin existantes.
   const initTel = await rpc(
@@ -526,6 +528,71 @@ try {
   );
 
   const luMpita = await rpc('my_campus_contact', { p_campus: SITE.mpita }, rose.jeton);
+  constat(
+    luMpita.statut === 200 && luMpita.json[0].can_authorize_public_phone === false,
+    'Rose (tient_la_page sans délégation sur Mpita) lit can_authorize_public_phone = false',
+  );
+  const refusTelSansDeleg = await rpc(
+    'submit_page_proposal',
+    {
+      p_id: randomUUID(),
+      p_campus: SITE.mpita,
+      p_rubric: 'contact',
+      p_base: luMpita.json[0].base,
+      p_proposed: {
+        phone_change: { phone: TEL_MPITA, consent: true },
+        deadline_changes: [],
+      },
+    },
+    rose.jeton,
+  );
+  constat(
+    refusTelSansDeleg.statut === 403 && refusTelSansDeleg.json?.code === '42501',
+    'Rose sans délégation est refusée (42501) pour proposer un numéro public',
+  );
+  const idDateSeule = randomUUID();
+  const envoiDateSeule = await rpc(
+    'submit_page_proposal',
+    {
+      p_id: idDateSeule,
+      p_campus: SITE.mpita,
+      p_rubric: 'contact',
+      p_base: luMpita.json[0].base,
+      p_proposed: {
+        phone_change: null,
+        deadline_changes: [{ school_year: '2028-2029', deadline: '2028-09-30' }],
+      },
+    },
+    rose.jeton,
+  );
+  constat(
+    envoiDateSeule.statut === 200,
+    'Rose sans délégation peut proposer une date limite d’inscription seule',
+  );
+  await rpc(
+    'withdraw_page_proposal',
+    { p_id: idDateSeule, p_row_version: versionDe(idDateSeule) },
+    rose.jeton,
+  );
+  const deleg = await rpc(
+    'set_school_membership_phone_delegation',
+    {
+      p_membership: mandatRose,
+      p_allowed: true,
+      p_reason: 'Délégation vérifiée par téléphone auprès de la direction',
+    },
+    ada.jeton,
+  );
+  constat(
+    deleg.statut === 204 || deleg.statut === 200,
+    'NTanova accorde la délégation explicite sur le numéro public à Rose',
+  );
+  const luMpitaApresDeleg = await rpc('my_campus_contact', { p_campus: SITE.mpita }, rose.jeton);
+  constat(
+    luMpitaApresDeleg.statut === 200 &&
+      luMpitaApresDeleg.json[0].can_authorize_public_phone === true,
+    'Après délégation, my_campus_contact rend can_authorize_public_phone = true pour Rose',
+  );
   const idPropMpita = randomUUID();
   const envoiMpita = await rpc(
     'submit_page_proposal',
@@ -533,7 +600,7 @@ try {
       p_id: idPropMpita,
       p_campus: SITE.mpita,
       p_rubric: 'contact',
-      p_base: luMpita.json[0].base,
+      p_base: luMpitaApresDeleg.json[0].base,
       p_proposed: {
         phone_change: { phone: TEL_MPITA, consent: true },
         deadline_changes: [{ school_year: '2027-2028', deadline: '2027-09-30' }],
@@ -541,7 +608,10 @@ try {
     },
     rose.jeton,
   );
-  constat(envoiMpita.statut === 200, 'Proposition sur site non confirmé (Mpita) reçue');
+  constat(
+    envoiMpita.statut === 200,
+    'Proposition sur site non confirmé (Mpita) reçue après délégation explicite',
+  );
 
   // 6. Relecture et acceptation par NTanova --------------------------------------------------------------------------------
   etape('6. Relecture NTanova et acceptation (accords privés + historique des dates tracés)');
@@ -585,8 +655,11 @@ try {
   constat(
     sql(
       `select channel || '|' || school_role || '|' || verified_function from prive.public_contact_agreements where proposal_id = '${idPropPlateau}'`,
-    ) === 'espace_ecole|tient_la_page|Secrétaire',
-    'Accord daté tracé dans prive.public_contact_agreements (canal espace_ecole + rôle + fonction)',
+    ) === 'espace_ecole|responsable|Directeur du site' &&
+      sql(
+        `select channel || '|' || school_role || '|' || verified_function from prive.public_contact_agreements where proposal_id = '${idPropMpita}'`,
+      ) === 'espace_ecole|tient_la_page|Secrétaire',
+    'Accords datés tracés dans prive.public_contact_agreements (responsable sur Plateau et déléguée sur Mpita)',
   );
   constat(
     sql(

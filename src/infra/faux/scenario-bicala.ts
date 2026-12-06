@@ -162,6 +162,7 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       siteId: string,
       site: string,
       role: 'responsable' | 'tient_la_page',
+      delegationContact = false,
     ) => ({
       id,
       compteId: idDuCompte(EMAIL_BICALA),
@@ -171,6 +172,7 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       siteId,
       site,
       role,
+      delegationContact,
       statut: 'actif' as const,
       accordeLe: jour(-30),
     });
@@ -201,6 +203,7 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
         FLAMBOYANTS_LOANDJILI,
         'Loandjili',
         'tient_la_page',
+        true,
       ),
     );
   } else if (scenario !== 'bicala-sans-nom') e.invitations.push(invitation);

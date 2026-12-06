@@ -14,7 +14,7 @@
 
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(65);
+select plan(85);
 
 -- Mise en place (propriétaire) ------------------------------------------------------------------------------------------
 
@@ -22,6 +22,7 @@ select public.register_account(v.id::uuid, v.nom) from (values
   ('00000000-0000-4000-8000-0000000009d1', 'Ada'),
   ('00000000-0000-4000-8000-0000000009a1', 'Rose'),
   ('00000000-0000-4000-8000-0000000009a2', 'Paul'),
+  ('00000000-0000-4000-8000-0000000009a3', 'Lina'),
   ('00000000-0000-4000-8000-0000000009a9', 'Xavier')) v(id, nom);
 insert into prive.admins (id) values ('00000000-0000-4000-8000-0000000009d1');
 
@@ -42,13 +43,13 @@ create function pg_temp.qui(p_sub text) returns void language sql as $$
   select set_config('request.jwt.claims',
     case when p_sub is null then '' else json_build_object('sub', p_sub, 'role', 'authenticated')::text end, true);
 $$;
-create function pg_temp.ouvrir(p_compte text, p_institution text, p_campus text, p_role text) returns uuid language sql as $$
-  insert into public.school_memberships (account_id, institution_id, campus_id, role, institution_name, campus_name)
-  values (p_compte::uuid, p_institution::uuid, p_campus::uuid, p_role, '', case when p_campus is not null then '' end)
+create function pg_temp.ouvrir(p_compte text, p_institution text, p_campus text, p_role text, p_delegation boolean default false) returns uuid language sql as $$
+  insert into public.school_memberships (account_id, institution_id, campus_id, role, institution_name, campus_name, can_authorize_public_phone)
+  values (p_compte::uuid, p_institution::uuid, p_campus::uuid, p_role, '', case when p_campus is not null then '' end, p_delegation)
   returning id;
 $$;
 create function pg_temp.c(p text) returns text language sql immutable as $$
-  select '00000000-0000-4000-8000-0000000009' || case p when 'A' then 'd1' when 'R' then 'a1' when 'P' then 'a2' when 'X' then 'a9' end;
+  select '00000000-0000-4000-8000-0000000009' || case p when 'A' then 'd1' when 'R' then 'a1' when 'P' then 'a2' when 'L' then 'a3' when 'X' then 'a9' end;
 $$;
 create function pg_temp.e(p int) returns uuid language sql immutable as $$ select ('a9000000-0000-4000-8000-00000000000' || p)::uuid $$;
 create function pg_temp.s(p int) returns uuid language sql immutable as $$ select ('b9000000-0000-4000-8000-0000000000' || p)::uuid $$;
@@ -86,9 +87,11 @@ create function pg_temp.constater(p_campus uuid, p_vue uuid) returns text langua
   from public.record_public_revision(p_campus, 'contact', pg_temp.url(p_campus), p_vue);
 $$;
 
--- Rose a un mandat limité à Plateau (s11) ; Paul a un mandat d'établissement sur Palmiers (s11 + s12).
-select pg_temp.ouvrir(pg_temp.c('R'), pg_temp.e(1)::text, pg_temp.s(11)::text, 'tient_la_page');
-select pg_temp.ouvrir(pg_temp.c('P'), pg_temp.e(1)::text, null, 'responsable');
+-- Rose : `tient_la_page` sur Plateau (s11) AVEC délégation explicite ; Lina : `tient_la_page` sur Plateau (s11) SANS délégation ;
+-- Paul : `responsable` (établissement Palmiers, s11 + s12).
+select set_config('essai.m_rose', pg_temp.ouvrir(pg_temp.c('R'), pg_temp.e(1)::text, pg_temp.s(11)::text, 'tient_la_page', true)::text, true);
+select set_config('essai.m_lina', pg_temp.ouvrir(pg_temp.c('L'), pg_temp.e(1)::text, pg_temp.s(11)::text, 'tient_la_page', false)::text, true);
+select set_config('essai.m_paul', pg_temp.ouvrir(pg_temp.c('P'), pg_temp.e(1)::text, null, 'responsable', false)::text, true);
 
 -- 1. Droits ------------------------------------------------------------------------------------------------------------------
 
@@ -96,12 +99,13 @@ select is((select string_agg(p.proname, ',') from pg_proc p
            where p.pronamespace = 'prive'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')
              and p.proname in ('inscriptions_du_site', 'contact_du_site', 'revision_contact_du_site', 'tirer_revision_contact',
                                'contact_modifie', 'inscriptions_modifiees', 'contact_apres', 'contact_encore_servi',
-                               'appliquer_contact', 'rendre_contact_d_avant')),
+                               'appliquer_contact', 'rendre_contact_d_avant', 'mandat_pour_contact')),
   null, 'Les fonctions internes du contact restent hors de l''API');
 select is((select string_agg(p.proname || ':' || r, ',') from pg_proc p, unnest(array['anon', 'service_role']) r
            where p.pronamespace = 'public'::regnamespace and has_function_privilege(r, p.oid, 'execute')
              and p.proname in ('my_campus_contact', 'submit_page_proposal', 'decide_page_proposal',
-                               'record_public_revision', 'admin_page_proposals')),
+                               'record_public_revision', 'admin_page_proposals',
+                               'set_school_membership_phone_delegation')),
   null, 'Ni un visiteur ni le service n''exécutent les gestes du contact');
 select is((select relrowsecurity from pg_class where oid = 'prive.revisions_contact'::regclass), true,
   'La RLS est active sur les révisions du contact');
@@ -376,7 +380,79 @@ select is(public.withdraw_page_proposal(pg_temp.p(8), pg_temp.version(pg_temp.p(
 select pg_temp.qui(pg_temp.c('P'));
 select throws_ok(format($$select public.withdraw_page_proposal(%L, %s)$$, pg_temp.p(8), pg_temp.version(pg_temp.p(8))), 'PT404', null,
   'Un autre compte ne retire pas la proposition de Rose');
+
+-- 13. Délégation explicite pour le numéro public (arbitrage mandats) ---------------------------------------------------------
+
+-- Paul (responsable) et Rose (tient_la_page déléguée) ont `autoriser_contact` ; Lina (tient_la_page sans délégation) non.
+select is(public.school_membership_allows(pg_temp.s(11), 'autoriser_contact'), true,
+  'Paul (responsable) est autorisé sur le numéro public');
+select pg_temp.qui(pg_temp.c('R'));
+select is(public.school_membership_allows(pg_temp.s(11), 'autoriser_contact'), true,
+  'Rose (tient_la_page avec délégation explicite) est autorisée sur Plateau');
+select is(public.school_membership_allows(pg_temp.s(12), 'autoriser_contact'), false,
+  'La délégation de Rose reste limitée à son site Plateau (refusée sur Moungali)');
+select pg_temp.qui(pg_temp.c('L'));
+select is(public.school_membership_allows(pg_temp.s(11), 'proposer_site'), true,
+  'Lina (tient_la_page sans délégation) garde le droit de proposer sur Plateau');
+select is(public.school_membership_allows(pg_temp.s(11), 'autoriser_contact'), false,
+  'Lina (sans délégation) n''a pas autoriser_contact');
+select is((select can_authorize_public_phone from public.my_campus_contact(pg_temp.s(11))), false,
+  'my_campus_contact annonce can_authorize_public_phone = false à Lina');
+
+-- Lina ne peut ni modifier, ni retirer le numéro public, ni combiner numéro + date limite.
+select throws_ok(format($$select pg_temp.envoyer(%L, %L, '{"phone_change": {"phone": "242069111111", "consent": true}, "deadline_changes": []}'::jsonb)$$,
+                        pg_temp.p(9), pg_temp.s(11)), '42501', null,
+  'Lina (sans délégation) est refusée (42501) pour corriger le numéro public');
+select throws_ok(format($$select pg_temp.envoyer(%L, %L, '{"phone_change": {"phone": null, "consent": false}, "deadline_changes": []}'::jsonb)$$,
+                        pg_temp.p(9), pg_temp.s(11)), '42501', null,
+  'Lina (sans délégation) est refusée (42501) pour retirer le numéro public');
+select throws_ok(format($$select pg_temp.envoyer(%L, %L, jsonb_build_object('phone_change', jsonb_build_object('phone', '242069111111', 'consent', true), 'deadline_changes', jsonb_build_array(jsonb_build_object('school_year', '2028-2029', 'deadline', pg_temp.demain(120)))))$$,
+                        pg_temp.p(9), pg_temp.s(11)), '42501', null,
+  'Lina (sans délégation) est refusée (42501) même si une date limite accompagne le numéro');
+
+-- En revanche, Lina peut proposer une date limite d'inscription seule (et NTanova relit avant parution).
+select is(pg_temp.envoyer(pg_temp.p(9), pg_temp.s(11),
+          jsonb_build_object('phone_change', null, 'deadline_changes', jsonb_build_array(jsonb_build_object('school_year', '2028-2029', 'deadline', pg_temp.demain(120))))),
+  'envoyee:false',
+  'Lina (sans délégation) peut toujours proposer une date limite d''inscription seule');
+select is(public.withdraw_page_proposal(pg_temp.p(9), pg_temp.version(pg_temp.p(9)))::text, 'retiree',
+  'Lina retire sa proposition de date seule');
+
+-- Gestion de la délégation par l'administration (`set_school_membership_phone_delegation`)
+select throws_ok(format($$select public.set_school_membership_phone_delegation(%L, true, 'essai non admin')$$,
+                        current_setting('essai.m_lina')), '42501', null,
+  'Un compte non admin ne peut pas accorder la délégation (42501)');
+select pg_temp.qui(pg_temp.c('A'));
+select throws_ok(format($$select public.set_school_membership_phone_delegation(%L, true, 'pour responsable')$$,
+                        current_setting('essai.m_paul')), '22023', null,
+  'La délégation ne vise pas un responsable (22023)');
+select throws_ok(format($$select public.set_school_membership_phone_delegation(%L, true, 'ok')$$,
+                        current_setting('essai.m_lina')), '22023', null,
+  'Un motif trop court est refusé (22023)');
+select lives_ok(format($$select public.set_school_membership_phone_delegation(%L, true, 'Accord téléphonique de la directrice')$$,
+                       current_setting('essai.m_lina')),
+  'NTanova accorde la délégation explicite à Lina');
+select pg_temp.qui(pg_temp.c('L'));
+select is(pg_temp.envoyer(pg_temp.p(10), pg_temp.s(11),
+          '{"phone_change": {"phone": "242069222222", "consent": true}, "deadline_changes": []}'::jsonb),
+  'envoyee:false',
+  'Une fois déléguée, Lina peut proposer le numéro public');
+select is(public.withdraw_page_proposal(pg_temp.p(10), pg_temp.version(pg_temp.p(10)))::text, 'retiree',
+  'Lina retire sa proposition de numéro');
+select pg_temp.qui(pg_temp.c('A'));
+select lives_ok(format($$select public.set_school_membership_phone_delegation(%L, false, 'Fin de délégation demandée par la direction')$$,
+                       current_setting('essai.m_lina')),
+  'NTanova retire la délégation de Lina');
+select pg_temp.qui(pg_temp.c('L'));
+select throws_ok(format($$select pg_temp.envoyer(%L, %L, '{"phone_change": {"phone": "242069333333", "consent": true}, "deadline_changes": []}'::jsonb)$$,
+                        pg_temp.p(11), pg_temp.s(11)), '42501', null,
+  'Dès le retrait de la délégation, Lina ne peut plus proposer de numéro public (42501)');
 reset role;
+select is((select string_agg(action, ',' order by id) from prive.journal_mandats
+           where membership_id = current_setting('essai.m_lina')::uuid
+             and action in ('delegation_contact_accordee', 'delegation_contact_retiree')),
+  'delegation_contact_accordee,delegation_contact_retiree',
+  'L''octroi et le retrait de la délégation sont tracés dans prive.journal_mandats');
 
 select * from finish();
 rollback;

@@ -3,14 +3,16 @@
  * TypeScript pur : les types du port, les règles partagées avec la fiche publique (`FicheEcole.astro`), et les contrôles
  * avant envoi. C'est la base qui décide (`supabase/migrations/20261209100000_contact_propose_par_l_ecole.sql`).
  *
- * Contact et inscriptions relèvent du SITE (`proposer_site`). Les règles d'affichage famille sont uniques et partagées
- * entre la prévisualisation de « Ma page » et la page publique :
+ * Contact et inscriptions relèvent du SITE (`proposer_site` pour la lecture et les dates limites d'inscription seules ;
+ * `autoriser_contact` — mandat `responsable` ou délégation explicite sur `tient_la_page` — pour ajouter, corriger ou
+ * retirer le numéro public). Les règles d'affichage famille sont uniques et partagées entre la prévisualisation de
+ * « Ma page » et la page publique :
  * - « Appeler » utilise le contact public, puis le numéro lu sur l'enseigne en repli ;
  * - « WhatsApp » exige un contact public ET une page confirmée par la direction (`etat === 'verifiee'`) ;
  * - le retrait du contact public laisse intact le numéro de l'enseigne (tenu par NTanova) comme repli.
  *
- * Hypothèse isolée (décision ouverte « Accord daté du contact ») : tout ajout ou correction de numéro public demande la
- * confirmation explicite `accord = true` (« Je peux publier ce numéro au nom de l’école. »), datée du jour de l'envoi.
+ * Accord daté du contact : tout ajout ou correction de numéro public demande la confirmation explicite `accord = true`
+ * (« Je peux publier ce numéro au nom de l’école. »), datée du jour de l'envoi et liée au numéro normalisé.
  */
 import type { ContactPublic } from './contact-public';
 import { jourDuCongo } from './date-declaration';
@@ -74,6 +76,8 @@ export interface PageContact {
   /** La version de départ, telle que la base l'a rendue : renvoyée sans y toucher avec la proposition. */
   base: unknown;
   entreesOuvertes: boolean;
+  /** Vrai si ce compte peut proposer ou retirer le numéro public (responsable ou délégation explicite, relu par la base). */
+  peutAutoriserTelephone: boolean;
 }
 
 /** Une proposition de contact et inscriptions d'un site (`my_page_proposals`, rubrique `contact`). */
