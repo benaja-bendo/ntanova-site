@@ -1805,6 +1805,7 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
       'Nouvelles',
     ]);
     await expect(main.getByRole('button', { name: /^Modifier/ })).toHaveText([
+      'Modifier : le contact et les inscriptions',
       'Modifier : les horaires',
       'Modifier : les équipements et services',
     ]);

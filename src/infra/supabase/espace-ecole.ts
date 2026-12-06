@@ -42,6 +42,13 @@ import {
   type PropositionEquipements,
 } from '../../modele/equipements-proposes';
 import {
+  changementsContactDeLaProposition,
+  contactDeLaBase,
+  normaliserProposeContact,
+  type PageContact,
+  type PropositionContact,
+} from '../../modele/contact-propose';
+import {
   motDeLaBase,
   texteDeLaProposition,
   texteDuMot,
@@ -848,6 +855,119 @@ export function creerEspaceEcole(
           p_rubric: 'mot',
           p_base: envoi.base,
           p_proposed: { body: envoi.texte === null ? null : texteDuMot(envoi.texte) },
+        }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        proposal_id: string;
+        status: StatutProposition;
+        replayed: boolean;
+      } | null;
+      if (!l) throw new Error('Réponse vide');
+      return { id: l.proposal_id, statut: l.status, rejouee: l.replayed };
+    },
+
+    // Lot C2-b : contact public et dates limites d'inscription (portée site, `proposer_site`).
+
+    async pageContact(siteId): Promise<PageContact> {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('my_campus_contact', { p_campus: siteId }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        campus_id: string;
+        institution_id: string;
+        institution_name: string;
+        campus_name: string;
+        campus_label?: string | null;
+        public_number: string | null;
+        published: boolean;
+        confirmed: boolean;
+        public_phone: string | null;
+        public_phone_agreed_on: string | null;
+        public_phone_source: 'ecole' | 'administration' | null;
+        signboard_phone: string | null;
+        deadlines: unknown;
+        base: unknown;
+        entries_open: boolean;
+      } | null;
+      if (!l) throw new ErreurProposition('sans_mandat');
+      const base = contactDeLaBase(l.base);
+      return {
+        siteId: l.campus_id,
+        etablissementId: l.institution_id,
+        etablissement: l.institution_name,
+        site: nomDuSiteLu(l),
+        numeroPublic: l.public_number,
+        publie: l.published,
+        confirme: l.confirmed,
+        telephonePublic: l.public_phone,
+        accordLe: l.public_phone_agreed_on,
+        sourceTelephone: l.public_phone_source,
+        numeroEnseigne: l.signboard_phone,
+        inscriptions: base.inscriptions,
+        base: l.base,
+        entreesOuvertes: l.entries_open,
+      };
+    },
+
+    async propositionsContact(siteId): Promise<PropositionContact[]> {
+      const c = sb();
+      const reponse = await avecDelai(c.rpc('my_page_proposals', { p_campus: siteId }), DELAI);
+      refuser(reponse.error, c);
+      return lireListe<{
+        proposal_id: string;
+        rubric: string;
+        status: StatutProposition;
+        base: unknown;
+        proposed: unknown;
+        submitted_at: string;
+        status_changed_at: string;
+        status_reason: string | null;
+        mine: boolean;
+        row_version: number;
+        accepted_at?: string | null;
+        online_at?: string | null;
+        messages?: unknown;
+      }>(reponse)
+        .filter((l) => l.rubric === 'contact')
+        .map((l) => ({
+          id: l.proposal_id,
+          statut: l.status,
+          depart: contactDeLaBase(l.base),
+          propose: changementsContactDeLaProposition(l.proposed),
+          envoyeeLe: l.submitted_at,
+          changeeLe: l.status_changed_at,
+          message: l.status_reason,
+          mienne: l.mine,
+          version: l.row_version,
+          accepteeLe: l.accepted_at ?? null,
+          enLigneLe: l.online_at ?? null,
+          dialogue: lireDialogue(l.messages),
+        }));
+    },
+
+    async proposerContact(envoi) {
+      const c = sb();
+      const norm = normaliserProposeContact(envoi.propose);
+      const { data, error } = await avecDelai(
+        c.rpc('submit_page_proposal', {
+          p_id: envoi.id,
+          p_campus: envoi.siteId,
+          p_rubric: 'contact',
+          p_base: envoi.base,
+          p_proposed: {
+            phone_change: norm.telephone
+              ? { phone: norm.telephone.telephone, consent: norm.telephone.accord }
+              : null,
+            deadline_changes: norm.inscriptions.map((d) => ({
+              school_year: d.anneeScolaire,
+              deadline: d.limite,
+            })),
+          },
         }),
         DELAI,
       );

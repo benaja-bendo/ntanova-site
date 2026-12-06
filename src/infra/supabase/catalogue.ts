@@ -226,7 +226,7 @@ export function creerCatalogue(
       const mediasDuSite = campusDuSite
         ? `&or=(campus_id.eq.${siteId},institution_id.eq.${campusDuSite[0]!.institution_id})`
         : '';
-      const [campus, cycles, formations, frais, photos, agrements, dates, medias, nouvelles, admissions] = await Promise.all([
+      const [campus, cycles, formations, frais, photos, agrements, medias, nouvelles, admissions] = await Promise.all([
         lireTout<{
           id: string;
           institution_id: string;
@@ -279,6 +279,10 @@ export function creerCatalogue(
           statement_revision?: string | null;
           statement_body?: string | null;
           statement_stated_on?: string | null;
+          // Lot C2-b (`20261209100000`) : la révision du contact et ses dates limites, dans la même ligne que
+          // `public_phone` (un seul instant). Absents d'une base pas encore à jour.
+          contact_revision?: string | null;
+          contact_deadlines?: { id: string; school_year: string; deadline: string; declared_on: string }[] | null;
         }>(`public_campuses?select=*&order=id${du('id')}`),
         lireTout<{ campus_id: string; cycle: string }>(
           `public_campus_cycles?select=campus_id,cycle&order=campus_id,cycle${du()}`,
@@ -303,9 +307,6 @@ export function creerCatalogue(
         lireTout<LigneFrais>(`campus_fees?select=*&order=campus_id,created_at,id${du()}`),
         lireTout<{campus_id:string;id:string;taken_at:string|null}>(`public_campus_photos?select=campus_id,id,taken_at&order=campus_id${du()}`),
         lireTout<LigneAgrementPublic>(`public_campus_accreditations?select=*&order=campus_id${du()}`),
-        lireTout<{ id: string; campus_id: string; school_year: string; deadline: string; declared_on: string }>(
-          `campus_enrollment_deadlines?select=id,campus_id,school_year,deadline,declared_on&order=campus_id,deadline${du()}`,
-        ),
         lireTout<{
           id: string;
           campus_id: string | null;
@@ -433,12 +434,22 @@ export function creerCatalogue(
         if (e.statement_body && e.statement_stated_on)
           motDe.set(e.id, { texte: e.statement_body, ditLe: e.statement_stated_on });
       }
+      // Lot C2-b : les dates limites d'inscription viennent avec la révision du contact dans la ligne du site (un seul
+      // instant avec `public_phone`).
       const inscriptionsDe = new Map<string, DateInscription[]>();
-      for (const d of dates)
-        inscriptionsDe.set(d.campus_id, [
-          ...(inscriptionsDe.get(d.campus_id) ?? []),
-          { id: d.id, anneeScolaire: d.school_year, limite: d.deadline, declareeLe: d.declared_on },
-        ]);
+      for (const e of campus) {
+        if (e.contact_revision === undefined || e.contact_deadlines === undefined)
+          throw new Error('Catalogue sans le contact servi : appliquer la migration 20261209100000 avant ce code.');
+        inscriptionsDe.set(
+          e.id,
+          (e.contact_deadlines ?? []).map((d) => ({
+            id: d.id,
+            anneeScolaire: d.school_year,
+            limite: d.deadline,
+            declareeLe: d.declared_on,
+          })),
+        );
+      }
       const photosDe=new Map(photos.map(p=>[p.campus_id,{id:p.id,prisLe:p.taken_at}]));
       const cyclesDe = new Map<string, string[]>();
       for (const c of cycles) cyclesDe.set(c.campus_id, [...(cyclesDe.get(c.campus_id) ?? []), c.cycle]);
@@ -525,6 +536,7 @@ export function creerCatalogue(
             revisionHoraires: e.shifts_revision ?? null,
             revisionEquipements: e.facts_revision ?? null,
             revisionMot: e.statement_revision ?? null,
+            revisionContact: e.contact_revision ?? null,
             langues: parmi('teaching_language', e.teaching_languages),
             medias: {
               ...(mediasDe.get(e.id) ?? { couverture: null, galerie: [] }),

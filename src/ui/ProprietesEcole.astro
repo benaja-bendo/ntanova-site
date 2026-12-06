@@ -2,9 +2,9 @@
 // La carte « Contact » de la fiche (lot 3, planche « Fiche publique ») : une ligne par propriété, le libellé à gauche, la
 // valeur à droite. D'où vient le numéro se dit en note, comme les frais : « Chaque information dit sa source et sa date ».
 import type { EcolePubliee } from '../modele/ports';
+import { sourceTelephoneFamille } from '../modele/contact-propose';
 import { libelleProgramme, nombresInsecables } from '../modele/presentation-fiche';
 import { libelleLangue } from '../modele/libelles';
-import { dateLongue } from '../modele/pointe-noire';
 import { siteWebLisible } from '../modele/vitrine';
 import ContactEcole from './ContactEcole.astro';
 interface Props {
@@ -16,13 +16,7 @@ const { e, diplomes } = Astro.props;
 // alignée à droite.
 const LONGUE = 40;
 const contact = e.contactPublic ?? null;
-const source = contact
-  ? `Numéro communiqué par l’école, publication autorisée le ${dateLongue(contact.accordLe)}.${
-      e.numeroEnseigne === contact.numero ? ' Également lu sur l’enseigne.' : ''
-    }`
-  : e.numeroEnseigne
-    ? 'Numéro relevé sur l’enseigne.'
-    : null;
+const source = sourceTelephoneFamille({ contactPublic: contact, numeroEnseigne: e.numeroEnseigne });
 ---
 
 <ul class="lignes-fiche proprietes">

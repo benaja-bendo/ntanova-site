@@ -14,6 +14,10 @@ import {
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
 import type { FileRelecture, PortRelectureVitrine } from '../../modele/relecture-vitrine';
+import {
+  changementsContactDeLaProposition,
+  contactDeLaBase,
+} from '../../modele/contact-propose';
 import { changementsDeLaProposition, lignesDeLaBase } from '../../modele/equipements-proposes';
 import { motDeLaBase, texteDeLaProposition } from '../../modele/mot-propose';
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
@@ -51,7 +55,7 @@ export function lireDialogue(lignes: unknown): MessageProposition[] {
 interface LigneARelire {
   proposal_id: string;
   status: StatutProposition;
-  rubric: 'horaires' | 'equipements' | 'mot';
+  rubric: 'horaires' | 'equipements' | 'mot' | 'contact';
   institution_id: string;
   institution_name: string;
   campus_id: string;
@@ -81,6 +85,10 @@ interface LigneARelire {
   /** `20261207100000` (lot C2-a) : pour le mot, le mot du catalogue et les pages de l'établissement. */
   current_statement?: unknown;
   statement_pages?: unknown;
+  /** `20261209100000` (lot C2-b) : pour contact et inscriptions, le contact du catalogue, la confirmation et l'enseigne. */
+  current_contact?: unknown;
+  campus_confirmed?: boolean;
+  signboard_phone?: string | null;
 }
 
 /** Les pages de l'établissement telles que la base les rend (`prive.pages_du_mot`). */
@@ -113,7 +121,9 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
         id: l.proposal_id,
         statut: l.status,
         rubrique:
-          l.rubric === 'equipements' || l.rubric === 'mot' ? l.rubric : ('horaires' as const),
+          l.rubric === 'equipements' || l.rubric === 'mot' || l.rubric === 'contact'
+            ? l.rubric
+            : ('horaires' as const),
         etablissementId: l.institution_id,
         etablissement: l.institution_name,
         siteId: l.campus_id,
@@ -124,7 +134,7 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
         auteur: l.author_name,
         depart: horairesDansLOrdre(l.base?.shifts),
         propose: horairesDansLOrdre(l.proposed?.shifts),
-        catalogue: l.rubric === 'equipements' ? [] : horairesDansLOrdre(l.current_shifts),
+        catalogue: l.rubric === 'horaires' ? horairesDansLOrdre(l.current_shifts) : [],
         departEquipements: l.rubric === 'equipements' ? lignesDeLaBase(l.base) : [],
         changements: l.rubric === 'equipements' ? changementsDeLaProposition(l.proposed) : [],
         catalogueEquipements:
@@ -148,6 +158,16 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
                 propose: texteDeLaProposition(l.proposed),
                 catalogue: motDeLaBase(l.current_statement),
                 pages: pagesDuMot(l.statement_pages),
+              }
+            : null,
+        contact:
+          l.rubric === 'contact'
+            ? {
+                depart: contactDeLaBase(l.base),
+                propose: changementsContactDeLaProposition(l.proposed),
+                catalogue: contactDeLaBase(l.current_contact),
+                confirme: l.campus_confirmed === true,
+                numeroEnseigne: l.signboard_phone ?? null,
               }
             : null,
       }));

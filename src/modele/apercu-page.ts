@@ -13,8 +13,9 @@
  *   rubriques à circuit ont un constat à l'adresse publique (révision par rubrique) et peuvent dire « Sur votre page ».
  */
 import type { MotifContact } from './contact-contexte';
+import { contactApres, texteDuContact, type PropositionContact } from './contact-propose';
+import { jourDuCongo } from './date-declaration';
 import { nomHumainDuSite, siteEnMots, SITE_SANS_NOM } from './espace-ecole';
-import { prochaineInscription } from './inscriptions';
 import {
   libelleDiplome,
   libelleLangue,
@@ -36,7 +37,6 @@ import {
 import type { PropositionMot, SiteDuMot } from './mot-propose';
 import { libellesDesHoraires, periodeCourte } from './presentation-fiche';
 import { cheminPhotoPublique } from './photos-publiques';
-import { afficherTelephone } from './telephone';
 import {
   admissionAMontrer,
   cheminMedia,
@@ -58,11 +58,10 @@ import {
   type StatutProposition,
 } from './vitrine-ecole';
 
-/** Les rubriques de l'aperçu, dans l'ordre des planches ; `mot`, `horaires` et `equipements` ont leur circuit. */
+/** Les rubriques de l'aperçu, dans l'ordre des planches ; `mot`, `contact`, `horaires` et `equipements` ont leur circuit. */
 export type RubriqueApercu =
   | 'identite'
   | 'frais'
-  | 'contacts'
   | RubriqueVitrine
   | 'niveaux'
   | 'admission'
@@ -109,7 +108,7 @@ export const TITRES: Record<RubriqueApercu, string> = {
   identite: 'Nom et identité',
   mot: 'Mot de la direction',
   frais: 'Frais',
-  contacts: 'Contact et inscriptions',
+  contact: 'Contact et inscriptions',
   horaires: 'Horaires',
   niveaux: 'Niveaux et formations',
   admission: 'Admission',
@@ -124,7 +123,7 @@ export const ORDRE_DES_RUBRIQUES: readonly RubriqueApercu[] = [
   'identite',
   'mot',
   'frais',
-  'contacts',
+  'contact',
   'horaires',
   'niveaux',
   'admission',
@@ -137,7 +136,6 @@ export const ORDRE_DES_RUBRIQUES: readonly RubriqueApercu[] = [
 const MOTIFS: Record<BlocApercu['rubrique'], MotifContact> = {
   identite: 'maj',
   frais: 'frais',
-  contacts: 'maj',
   niveaux: 'maj',
   admission: 'maj',
   adresse: 'maj',
@@ -205,6 +203,7 @@ export function blocsDeLApercu(e: EcolePubliee | null, ctx: Contexte): BlocAperc
   const rubriques = ORDRE_DES_RUBRIQUES.filter(
     (r): r is BlocApercu['rubrique'] =>
       r !== 'mot' &&
+      r !== 'contact' &&
       r !== 'horaires' &&
       r !== 'equipements' &&
       (r !== 'admission' || admissionOuverte(e)),
@@ -217,8 +216,6 @@ export function blocsDeLApercu(e: EcolePubliee | null, ctx: Contexte): BlocAperc
         return identite(e, commun);
       case 'frais':
         return frais(e);
-      case 'contacts':
-        return contacts(e, ctx.aujourdhui);
       case 'niveaux':
         return niveaux(e);
       case 'admission':
@@ -272,27 +269,6 @@ function frais(e: EcolePubliee): BlocApercu {
         ? `Année ${annee}.`
         : null
       : 'Aucun frais publié : ils ne paraissent qu’avec le OUI daté de l’école.',
-  );
-}
-
-function contacts(e: EcolePubliee, aujourdhui: string): BlocApercu {
-  const lignes: LigneBloc[] = [];
-  if (e.contactPublic) {
-    lignes.push({ libelle: 'Téléphone', valeur: afficherTelephone(e.contactPublic.numero) });
-    if (e.etat === 'verifiee') lignes.push({ libelle: 'WhatsApp', valeur: 'le même numéro' });
-  } else if (e.numeroEnseigne)
-    lignes.push({ libelle: 'Lu sur l’enseigne', valeur: afficherTelephone(e.numeroEnseigne) });
-  const date = prochaineInscription(e.inscriptions ?? [], aujourdhui);
-  if (date)
-    lignes.push({
-      libelle: `Inscriptions ${date.anneeScolaire}`,
-      valeur: `jusqu’au ${dateLongue(date.limite)}`,
-    });
-  return bloc(
-    'contacts',
-    etatDe(lignes),
-    lignes,
-    lignes.length ? null : 'Ni numéro ni date d’inscription publiés.',
   );
 }
 
@@ -676,10 +652,19 @@ export function blocsDesCircuits(e: {
   propositionsEquipements: readonly PropositionEquipements[];
   /** Lot C2-a : les propositions du mot de l'établissement (vides pour un mandat de site, qui ne les lit pas). */
   propositionsMot?: readonly PropositionMot[];
+  /** Lot C2-b : les propositions de contact et inscriptions du site. */
+  propositionsContact?: readonly PropositionContact[];
+  /** Le numéro lu sur l'enseigne (repli en lecture seule, tenu par NTanova) pour prévisualiser un retrait. */
+  numeroEnseigne?: string | null;
+  /** La fiche est-elle confirmée par la direction ? (condition WhatsApp). */
+  confirme?: boolean;
+  /** Le jour du Congo, injectable par les tests. */
+  aujourdhui?: string;
   saisies: readonly RubriqueVitrine[];
   /** La page servie (`PortVitrineEcole.pageServie`) ; `indisponible` : elle ne se lit pas ; `lecture` : pas encore lue. */
   servie: PageServie | 'indisponible' | 'lecture';
-}): { horaires: BlocCircuit; equipements: BlocCircuit; mot: BlocCircuit } {
+}): { horaires: BlocCircuit; equipements: BlocCircuit; mot: BlocCircuit; contact: BlocCircuit } {
+  const aujourdhui = e.aujourdhui ?? jourDuCongo();
   const servieLue = typeof e.servie === 'object' && e.servie.etat === 'lue' ? e.servie : null;
   const servieDe = (texte: (v: ValeursServies) => string | null): EntreeCircuit['servie'] =>
     servieLue ? { texte: texte(servieLue) } : typeof e.servie === 'object' ? 'absente' : e.servie;
@@ -688,6 +673,7 @@ export function blocsDesCircuits(e: {
   const sansPage = lue && ecole === null;
   const suivieH = propositionSuivie(e.propositions);
   const suivieE = propositionSuivie(e.propositionsEquipements);
+  const suivieC = propositionSuivie(e.propositionsContact ?? []);
   const publieeH = ecole ? { texte: texteDesHoraires(ecole.horaires ?? []) } : null;
   const publieeE = ecole
     ? {
@@ -707,11 +693,56 @@ export function blocsDesCircuits(e: {
   // Une page construite avant le lot C2-a ne dit pas son mot (`data-mot-servi` absent) : on ne l'affirme pas.
   const servieM: EntreeCircuit['servie'] =
     servieLue && servieLue.mot === undefined ? 'indisponible' : servieDe((v) => v.mot ?? null);
+  const confirmeSite = e.confirme ?? ecole?.etat === 'verifiee';
+  const enseigneSite =
+    e.numeroEnseigne !== undefined ? e.numeroEnseigne : (ecole?.numeroEnseigne ?? null);
+  const publieeC = ecole
+    ? {
+        texte: texteDuContact(
+          {
+            telephonePublic: ecole.contactPublic?.numero ?? null,
+            numeroEnseigne: ecole.numeroEnseigne,
+            confirme: ecole.etat === 'verifiee',
+            inscriptions: ecole.inscriptions ?? [],
+          },
+          aujourdhui,
+        ),
+      }
+    : null;
+  const servieC: EntreeCircuit['servie'] =
+    servieLue && servieLue.contact === undefined
+      ? 'indisponible'
+      : servieDe((v) => (v.contact ? texteDuContact(v.contact, aujourdhui) : null));
   const proposeH = suivieH ? texteDesHoraires(suivieH.propose) : null;
   const proposeE = suivieE
     ? texteDesEquipements(
         apercuApres(suivieE.depart, suivieE.changements, suivieE.envoyeeLe.slice(0, 10)),
       )
+    : null;
+  const departC = suivieC
+    ? texteDuContact(
+        {
+          telephonePublic: suivieC.depart.telephonePublic,
+          numeroEnseigne: enseigneSite,
+          confirme: confirmeSite,
+          inscriptions: suivieC.depart.inscriptions,
+        },
+        aujourdhui,
+      )
+    : null;
+  const proposeC = suivieC
+    ? (() => {
+        const apres = contactApres(suivieC.depart, suivieC.propose, suivieC.envoyeeLe.slice(0, 10));
+        return texteDuContact(
+          {
+            telephonePublic: apres.telephonePublic,
+            numeroEnseigne: enseigneSite,
+            confirme: confirmeSite,
+            inscriptions: apres.inscriptions,
+          },
+          aujourdhui,
+        );
+      })()
     : null;
   return {
     horaires: blocDeCircuit({
@@ -753,6 +784,18 @@ export function blocsDesCircuits(e: {
       });
       return motMasque && !b.avertissement ? { ...b, avertissement: MOT_PAS_SUR_CETTE_PAGE } : b;
     })(),
+    contact: blocDeCircuit({
+      publiee: publieeC,
+      servie: servieC,
+      sansPage,
+      saisie: e.saisies.includes('contact'),
+      suivie: suivieC && {
+        statut: suivieC.statut,
+        depart: departC,
+        propose: proposeC,
+        proposeePubliee: !!publieeC && publieeC.texte === proposeC,
+      },
+    }),
   };
 }
 

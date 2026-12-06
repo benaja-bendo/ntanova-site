@@ -84,6 +84,9 @@ const CAMPUS = {
   statement_revision: null,
   statement_body: null,
   statement_stated_on: null,
+  // Lot C2-b : le contact et les dates d'inscription servis, avec leur révision, dans la ligne du site.
+  contact_revision: null,
+  contact_deadlines: [],
 };
 
 /** Une fausse API REST : chaque table ou vue répond ses lignes ; on garde les adresses appelées. */
@@ -132,7 +135,7 @@ describe('le catalogue du site public', () => {
       'public_campus_photos',
       'public_campus_accreditations',
       // Lot C2-a : le mot vient avec sa révision, dans `public_campuses`.
-      'campus_enrollment_deadlines',
+      // Lot C2-b : les dates d'inscription et la révision du contact viennent dans `public_campuses`.
       'public_campus_media',
       'public_campus_posts',
       'public_campus_admissions',
@@ -511,6 +514,11 @@ describe('équipements avec provenance', () => {
     delete sansMot.statement_revision;
     fausseBase({ public_campuses: [sansMot] });
     await expect(catalogue().ecoles()).rejects.toThrow(/20261207100000/);
+    // Lot C2-b : de même sans la révision ni les dates du contact dans la ligne.
+    const sansContact: Record<string, unknown> = { ...CAMPUS };
+    delete sansContact.contact_revision;
+    fausseBase({ public_campuses: [sansContact] });
+    await expect(catalogue().ecoles()).rejects.toThrow(/20261209100000/);
   });
 
   it('porte la révision des équipements servie, pour le constat de mise en ligne', async () => {
@@ -553,6 +561,15 @@ it('rattache chaque référence officielle à son école ou à sa filière, et t
         statement_revision: '7e000000-0000-4000-8000-0000000000a1',
         statement_body: 'Un mot.',
         statement_stated_on: '2026-11-05',
+        contact_revision: '7e000000-0000-4000-8000-0000000000b2',
+        contact_deadlines: [
+          {
+            id: 'd1',
+            school_year: '2026-2027',
+            deadline: '2026-12-15',
+            declared_on: '2026-11-05',
+          },
+        ],
       },
     ],
     public_campus_programs: [
@@ -580,15 +597,6 @@ it('rattache chaque référence officielle à son école ou à sa filière, et t
       },
     ],
     public_campus_accreditations: [reference(null, 'ecole'), reference('f1', 'filiere')],
-    campus_enrollment_deadlines: [
-      {
-        id: 'd1',
-        campus_id: 'c1',
-        school_year: '2026-2027',
-        deadline: '2026-12-15',
-        declared_on: '2026-11-05',
-      },
-    ],
   });
   const [e] = await catalogue().ecoles();
   expect(e?.agrement).toMatchObject({ reference: 'ecole', sourceTexte: '[Journal officiel]' });
@@ -599,6 +607,7 @@ it('rattache chaque référence officielle à son école ou à sa filière, et t
   expect(e?.formations[1]?.agrement).toBeNull();
   expect(e?.motDirection).toEqual({ texte: 'Un mot.', ditLe: '2026-11-05' });
   expect(e?.revisionMot).toBe('7e000000-0000-4000-8000-0000000000a1');
+  expect(e?.revisionContact).toBe('7e000000-0000-4000-8000-0000000000b2');
   expect(e?.inscriptions).toEqual([
     { id: 'd1', anneeScolaire: '2026-2027', limite: '2026-12-15', declareeLe: '2026-11-05' },
   ]);

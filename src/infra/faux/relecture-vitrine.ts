@@ -23,9 +23,16 @@ import type {
   PropositionARelire,
 } from '../../modele/relecture-vitrine';
 import type { RubriqueVitrine, StatutProposition } from '../../modele/vitrine-ecole';
+import {
+  contactApres,
+  contactDeLaBase,
+  contactEncoreServi,
+  memeBaseContact,
+} from '../../modele/contact-propose';
 import { apercuApres, lignesEncoreServies, memesLignes } from '../../modele/equipements-proposes';
 import { jourDeBrazzaville } from '../../modele/relecture-vitrine';
 import {
+  baseContactDe,
   baseDe,
   reconstruirePageServie,
   rubriqueDe,
@@ -38,10 +45,12 @@ import {
 export const CLE_SERVIE = 'ntanova-faux-ecole-servie';
 export const CLE_SERVIE_EQUIPEMENTS = 'ntanova-faux-ecole-servie-equipements';
 export const CLE_SERVIE_MOT = 'ntanova-faux-ecole-servie-mot';
+export const CLE_SERVIE_CONTACT = 'ntanova-faux-ecole-servie-contact';
 const CLES_SERVIE: Record<RubriqueVitrine, string> = {
   horaires: CLE_SERVIE,
   equipements: CLE_SERVIE_EQUIPEMENTS,
   mot: CLE_SERVIE_MOT,
+  contact: CLE_SERVIE_CONTACT,
 };
 
 /** La révision au catalogue d'une rubrique, pour un site. */
@@ -51,7 +60,13 @@ function revisionDe(e: EtatEcoleFaux, siteId: string, rubrique: RubriqueVitrine)
     return (site && e.mots?.[site.etablissementId]?.revision) ?? null;
   }
   const page = (e.pages ?? {})[siteId];
-  return (rubrique === 'equipements' ? page?.revisionEquipements : page?.revision) ?? null;
+  return (
+    (rubrique === 'equipements'
+      ? page?.revisionEquipements
+      : rubrique === 'contact'
+        ? page?.revisionContact
+        : page?.revision) ?? null
+  );
 }
 
 /** L'établissement a encore un site actif : le mot de la proposition peut s'accepter. */
@@ -93,6 +108,7 @@ function ligne(
   const auteur = e.mandats.find((m) => m.compteId === p.auteur)?.email ?? null;
   const equipements = rubriqueDe(p) === 'equipements';
   const estMot = rubriqueDe(p) === 'mot';
+  const estContact = rubriqueDe(p) === 'contact';
   const mot = e.mots?.[p.etablissementId];
   return {
     id: p.id,
@@ -110,13 +126,17 @@ function ligne(
     auteur,
     depart: p.depart,
     propose: p.propose,
-    catalogue: equipements || estMot ? [] : (page?.horaires ?? []),
+    catalogue: equipements || estMot || estContact ? [] : (page?.horaires ?? []),
     departEquipements: p.departEquipements ?? [],
     changements: p.changements ?? [],
     catalogueEquipements: equipements ? (page?.equipements ?? []) : [],
     revisionCatalogue: estMot
       ? (mot?.revision ?? null)
-      : ((equipements ? page?.revisionEquipements : page?.revision) ?? null),
+      : ((equipements
+          ? page?.revisionEquipements
+          : estContact
+            ? page?.revisionContact
+            : page?.revision) ?? null),
     revisionAcceptee: p.revisionAcceptee ?? null,
     envoyeeLe: p.envoyeeLe,
     changeeLe: p.changeeLe,
@@ -143,6 +163,15 @@ function ligne(
               confirme: s.confirme === true,
               montreLeMot: (s.publie ?? true) && s.confirme === true,
             })),
+        }
+      : null,
+    contact: estContact
+      ? {
+          depart: p.departContact ?? { telephonePublic: null, accordLe: null, inscriptions: [] },
+          propose: p.proposeContact ?? { telephone: null, inscriptions: [] },
+          catalogue: contactDeLaBase(baseContactDe(page)),
+          confirme: site?.confirme === true,
+          numeroEnseigne: page?.numeroEnseigne ?? null,
         }
       : null,
   };
@@ -233,6 +262,40 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
             message: null,
             accepteeLe: maintenant,
             revisionAcceptee: e.mots[p.etablissementId]?.revision ?? null,
+          });
+        } else if (vise === 'acceptee' && rubriqueDe(p) === 'contact') {
+          const page = e.pages[p.siteId] ?? { horaires: [], source: null, ditLe: null };
+          const actuels = contactDeLaBase(baseContactDe(page));
+          const depart = p.departContact ?? {
+            telephonePublic: null,
+            accordLe: null,
+            inscriptions: [],
+          };
+          const propose = p.proposeContact ?? { telephone: null, inscriptions: [] };
+          const apres = contactApres(depart, propose, jourDeBrazzaville(p.envoyeeLe));
+          if (!memeBaseContact(actuels, apres)) {
+            if (!memeBaseContact(actuels, depart))
+              return void (refus = new ErreurDecision(
+                'Le contact ou les inscriptions de la fiche ont changé depuis l’envoi : demande une précision ou refuse.',
+              ));
+            e.pages[p.siteId] = {
+              ...page,
+              telephonePublic: apres.telephonePublic,
+              accordLe: apres.accordLe,
+              sourceTelephone: propose.telephone
+                ? apres.telephonePublic
+                  ? 'ecole'
+                  : null
+                : (page.sourceTelephone ?? null),
+              inscriptions: apres.inscriptions,
+              revisionContact: crypto.randomUUID(),
+            };
+          }
+          Object.assign(p, {
+            statut: 'acceptee',
+            message: null,
+            accepteeLe: maintenant,
+            revisionAcceptee: e.pages[p.siteId]?.revisionContact ?? null,
           });
         } else if (vise === 'acceptee' && rubriqueDe(p) === 'equipements') {
           const page = e.pages[p.siteId] ?? { horaires: [], source: null, ditLe: null };
@@ -368,6 +431,23 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
               e.mots?.[p.etablissementId]?.ditLe === jourDeBrazzaville(p.envoyeeLe))
           ) {
             // Comme la base : une révision plus récente garde le même texte, daté du jour de l'envoi.
+            Object.assign(p, {
+              statut: 'en_ligne',
+              enLigneLe: maintenant,
+              adresseEnLigne: adresse,
+              construiteLe,
+            });
+          } else if (
+            vue &&
+            vue === actuelle &&
+            p.revisionAcceptee !== actuelle &&
+            rubriqueDe(p) === 'contact' &&
+            contactEncoreServi(
+              contactDeLaBase(baseContactDe(page)),
+              p.proposeContact ?? { telephone: null, inscriptions: [] },
+              jourDeBrazzaville(p.envoyeeLe),
+            )
+          ) {
             Object.assign(p, {
               statut: 'en_ligne',
               enLigneLe: maintenant,

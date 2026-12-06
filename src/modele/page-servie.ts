@@ -13,6 +13,16 @@ export const ATTRIBUT_HORAIRES_SERVIS = 'data-horaires-servis';
 export const ATTRIBUT_EQUIPEMENTS_SERVIS = 'data-equipements-servis';
 /** Lot C2-a (ticket 288) : le mot de la direction que la fiche montre (encodé ; vide : elle n'en montre pas). */
 export const ATTRIBUT_MOT_SERVI = 'data-mot-servi';
+/** Lot C2-b : le contact et les dates limites d'inscription servis par la fiche (encodé ; vide : aucun). */
+export const ATTRIBUT_CONTACT_SERVI = 'data-contact-servi';
+
+/** Le contact et les inscriptions servis par la fiche construite. */
+export interface ContactServi {
+  telephonePublic: string | null;
+  numeroEnseigne: string | null;
+  confirme: boolean;
+  inscriptions: { anneeScolaire: string; limite: string }[];
+}
 
 /** Une ligne d'équipement servie : la clé, le nom d'un « autre », l'état. */
 export interface LigneServie {
@@ -27,6 +37,8 @@ export interface ValeursServies {
   /** Lot C2-a : le mot de la direction affiché ; nul : la fiche n'en montre pas ; absent : la fiche ne le dit pas
    *  (construction d'avant ce lot). */
   mot?: string | null;
+  /** Lot C2-b : le contact et les dates limites servis ; absent : la fiche ne les dit pas (construction d'avant). */
+  contact?: ContactServi;
 }
 
 /** `absente` : l'adresse publique ne sert pas encore de fiche (site publié depuis la dernière construction). */
@@ -61,6 +73,28 @@ export function encoderEquipementsServis(
 /** La valeur de `data-mot-servi` : le mot affiché, encodé ; vide quand la fiche n'en montre pas. */
 export function encoderMotServi(texte: string | null | undefined): string {
   return texte ? encoder(texte) : '';
+}
+
+/**
+ * La valeur de `data-contact-servi` : `p=<tel> e=<enseigne> c=<0|1> d=<annee>:<limite>,...` (tout encodé sans caractère
+ * qui coupe l'attribut ou demande un échappement HTML).
+ */
+export function encoderContactServi(c: {
+  telephonePublic: string | null | undefined;
+  numeroEnseigne: string | null | undefined;
+  confirme: boolean;
+  inscriptions: readonly { anneeScolaire: string; limite: string }[] | null | undefined;
+}): string {
+  const dates = [...(c.inscriptions ?? [])]
+    .sort((a, b) => a.anneeScolaire.localeCompare(b.anneeScolaire))
+    .map((d) => `${encoder(d.anneeScolaire)}:${encoder(d.limite)}`)
+    .join(',');
+  return [
+    `p=${c.telephonePublic ? encoder(c.telephonePublic) : ''}`,
+    `e=${c.numeroEnseigne ? encoder(c.numeroEnseigne) : ''}`,
+    `c=${c.confirme ? '1' : '0'}`,
+    `d=${dates}`,
+  ].join(' ');
 }
 
 // Un attribut vide est écrit sans valeur par Astro (`data-horaires-servis`, sans `=""`) : il vaut la chaîne vide.
@@ -122,7 +156,45 @@ export function lireValeursServies(html: string): ValeursServies | null {
       return null;
     }
   }
+  if (occurrences(html, ATTRIBUT_CONTACT_SERVI).length > 0) {
+    const brut = unSeul(html, ATTRIBUT_CONTACT_SERVI);
+    if (brut === null) return null;
+    const contact = decoderContactServi(brut);
+    if (!contact) return null;
+    valeurs.contact = contact;
+  }
   return valeurs;
+}
+
+function decoderContactServi(brut: string): ContactServi | null {
+  const champs = new Map<string, string>();
+  for (const morceau of brut.split(' ').filter(Boolean)) {
+    const eq = morceau.indexOf('=');
+    if (eq === -1) return null;
+    champs.set(morceau.slice(0, eq), morceau.slice(eq + 1));
+  }
+  const p = champs.get('p');
+  const e = champs.get('e');
+  const c = champs.get('c');
+  const d = champs.get('d');
+  if (p === undefined || e === undefined || (c !== '0' && c !== '1') || d === undefined)
+    return null;
+  try {
+    const telephonePublic = p === '' ? null : decodeURIComponent(p);
+    const numeroEnseigne = e === '' ? null : decodeURIComponent(e);
+    const inscriptions: { anneeScolaire: string; limite: string }[] = [];
+    for (const item of d.split(',').filter(Boolean)) {
+      const [annee, limite, ...reste] = item.split(':');
+      if (reste.length || !annee || !limite) return null;
+      inscriptions.push({
+        anneeScolaire: decodeURIComponent(annee),
+        limite: decodeURIComponent(limite),
+      });
+    }
+    return { telephonePublic, numeroEnseigne, confirme: c === '1', inscriptions };
+  } catch {
+    return null;
+  }
 }
 
 /** Le chemin vers lequel renvoie la page courte `/ecoles/<numéro>/` (son `meta refresh`) ; `null` : ce n'en est pas une. */

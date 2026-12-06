@@ -4,6 +4,7 @@
  * (`supabase/schema.md`, « Les propositions de page ») : l'acceptation n'écrit que la rubrique et relit la fiche ; « en
  * ligne » suppose d'avoir lu, à l'URL publique de la fiche, la révision exacte acceptée.
  */
+import { contactApres, memeBaseContact, type ContactARelire } from './contact-propose';
 import {
   apercuApres,
   memesLignes,
@@ -69,6 +70,8 @@ export interface PropositionARelire {
   /** Lot C2-a : pour le mot de la direction (commun à l'établissement), ce que l'école a vu et propose, le mot du catalogue
    *  à cet instant et les pages de l'établissement où il paraît ; nul pour une autre rubrique. */
   mot?: MotARelire | null;
+  /** Lot C2-b : pour contact et inscriptions (portée site), départ, changements, catalogue, confirmation et enseigne. */
+  contact?: ContactARelire | null;
 }
 
 /** Une page de l'établissement, et si elle montre le mot (publiée ET confirmée par la direction). */
@@ -153,9 +156,16 @@ export function ficheChangee(
         | 'catalogueEquipements'
         | 'envoyeeLe'
         | 'mot'
+        | 'contact'
       >
     >,
 ): boolean {
+  if (p.rubrique === 'contact') {
+    const c = p.contact;
+    if (!c) return false;
+    const apres = contactApres(c.depart, c.propose, jourDeBrazzaville(p.envoyeeLe ?? ''));
+    return !memeBaseContact(c.catalogue, c.depart) && !memeBaseContact(c.catalogue, apres);
+  }
   if (p.rubrique === 'mot') {
     // Le mot de l'établissement au catalogue : ni celui que l'école a vu, ni celui qu'elle propose.
     const m = p.mot;

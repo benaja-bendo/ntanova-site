@@ -19,12 +19,15 @@ import {
   blocsDesCircuits,
   communDuMot,
 } from '../../src/modele/apercu-page';
+import type { PropositionContact } from '../../src/modele/contact-propose';
 import type { PropositionMot, SiteDuMot } from '../../src/modele/mot-propose';
 import {
+  ATTRIBUT_CONTACT_SERVI,
   ATTRIBUT_EQUIPEMENTS_SERVIS,
   ATTRIBUT_HORAIRES_SERVIS,
   ATTRIBUT_MOT_SERVI,
   cheminDuRenvoi,
+  encoderContactServi,
   encoderEquipementsServis,
   encoderHorairesServis,
   encoderMotServi,
@@ -71,7 +74,7 @@ describe('les blocs de l’aperçu', () => {
   it('suivent l’ordre des planches, sans les rubriques à circuit, ni l’admission hors du supérieur', () => {
     expect(blocsDeLApercu(ecole(), ctx).map((b) => b.rubrique)).toEqual(
       ORDRE_DES_RUBRIQUES.filter(
-        (r) => !['mot', 'horaires', 'equipements', 'admission'].includes(r),
+        (r) => !['mot', 'horaires', 'equipements', 'contact', 'admission'].includes(r),
       ),
     );
     expect(admissionOuverte(ecole({ niveaux: ['superieur'] }))).toBe(true);
@@ -133,7 +136,27 @@ describe('les blocs de l’aperçu', () => {
       limite: '2025-09-01',
       declareeLe: '2025-05-01',
     };
-    expect(blocDe(ecole({ inscriptions: [passee] }), 'contacts')?.etat).toBe('absent');
+    const circuitContact = blocsDesCircuits({
+      publiee: ecole({ inscriptions: [passee] }),
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [],
+      saisies: [],
+      servie: {
+        etat: 'lue',
+        horaires: [],
+        equipements: [],
+        contact: {
+          telephonePublic: null,
+          numeroEnseigne: null,
+          confirme: false,
+          inscriptions: [],
+        },
+      },
+      aujourdhui: AUJOURDHUI,
+    }).contact;
+    expect(circuitContact.pastille).toBe('Absent');
   });
 });
 
@@ -383,6 +406,25 @@ describe('les valeurs de la page servie', () => {
     ).toBeNull();
   });
 
+  it('lot C2-b : le contact servi (téléphone, enseigne, dates d’inscription) se relit tel quel', () => {
+    const vide = `${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}=""`;
+    const contact = {
+      telephonePublic: '242066001122',
+      numeroEnseigne: '242055001122',
+      confirme: true,
+      inscriptions: [{ anneeScolaire: '2026-2027', limite: '2026-09-30' }],
+    };
+    const html = `<article ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi(contact)}">`;
+    expect(lireValeursServies(html)?.contact).toEqual(contact);
+    expect(html).not.toMatch(/[&'()«»\n]/);
+    expect(lireValeursServies(`<a ${vide}>`)).not.toHaveProperty('contact');
+    expect(
+      lireValeursServies(
+        `<a ${vide} ${ATTRIBUT_CONTACT_SERVI}="a"><b ${ATTRIBUT_CONTACT_SERVI}="b">`,
+      ),
+    ).toBeNull();
+  });
+
   it('la page courte renvoie vers la fiche ; rien d’autre n’est suivi', () => {
     expect(
       cheminDuRenvoi('<meta http-equiv="refresh" content="0; url=/ecoles/ecole-158427/">'),
@@ -477,5 +519,116 @@ describe('le mot de la direction, rubrique à circuit', () => {
     expect(communDuMot([site(true)])).toBeNull();
     expect(communDuMot([site(true), site(false)])).toMatch(/\(2 sites\).*1 page sur 2/);
     expect(communDuMot([site(false), site(false)])).toMatch(/aucune page/);
+  });
+});
+
+describe('contact et inscriptions, rubrique à circuit', () => {
+  const A = '242066001111';
+  const B = '242066002222';
+  const servie = (
+    contact:
+      | {
+          telephonePublic: string | null;
+          numeroEnseigne: string | null;
+          confirme: boolean;
+          inscriptions: { anneeScolaire: string; limite: string }[];
+        }
+      | undefined,
+  ) => ({
+    etat: 'lue' as const,
+    horaires: [],
+    equipements: [],
+    ...(contact !== undefined && { contact }),
+  });
+
+  const prop = (statut: PropositionContact['statut']): PropositionContact => ({
+    id: 'pc',
+    statut,
+    depart: { telephonePublic: A, accordLe: '2026-11-01', inscriptions: [] },
+    propose: { telephone: { telephone: B, accord: true }, inscriptions: [] },
+    envoyeeLe: '2026-12-01T10:00:00Z',
+    changeeLe: '2026-12-01T10:00:00Z',
+    message: null,
+    mienne: true,
+    version: 1,
+    accepteeLe: statut === 'acceptee' || statut === 'en_ligne' ? '2026-12-02T10:00:00Z' : null,
+    enLigneLe: statut === 'en_ligne' ? '2026-12-03T10:00:00Z' : null,
+    dialogue: [],
+  });
+
+  it('distingue A servi, B accepté en attente, puis B servi après reconstruction', () => {
+    const publieeAvecB = ecole({
+      contactPublic: { numero: B, accordLe: '2026-12-01' },
+      etat: 'verifiee',
+      verifieeLe: '2026-11-01',
+    });
+    const avant = blocsDesCircuits({
+      publiee: publieeAvecB,
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [prop('acceptee')],
+      saisies: [],
+      servie: servie({
+        telephonePublic: A,
+        numeroEnseigne: null,
+        confirme: true,
+        inscriptions: [],
+      }),
+      aujourdhui: AUJOURDHUI,
+    }).contact;
+    expect(avant.pastille).toBe('Acceptée, en attente de mise en ligne');
+    expect(avant.famille?.texte).toContain('06 600 11 11');
+    expect(avant.correction?.texte).toContain('06 600 22 22');
+
+    const apres = blocsDesCircuits({
+      publiee: publieeAvecB,
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [prop('acceptee')],
+      saisies: [],
+      servie: servie({
+        telephonePublic: B,
+        numeroEnseigne: null,
+        confirme: true,
+        inscriptions: [],
+      }),
+      aujourdhui: AUJOURDHUI,
+    }).contact;
+    expect(apres.pastille).toBe('Sur votre page');
+    expect(apres.famille?.texte).toContain('06 600 22 22');
+    expect(apres.correction).toBeNull();
+  });
+
+  it('page servie illisible : garde le suivi accessible et indique que la publication reste à confirmer', () => {
+    const b = blocsDesCircuits({
+      publiee: ecole({ contactPublic: { numero: B, accordLe: '2026-12-01' } }),
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [prop('acceptee')],
+      saisies: [],
+      servie: 'indisponible',
+      aujourdhui: AUJOURDHUI,
+    }).contact;
+    expect(b.pastille).toBe('Acceptée, en attente de mise en ligne');
+    expect(b.avertissement).toBe(PAGE_ILLISIBLE);
+    expect(b.correction?.texte).toContain('06 600 22 22');
+  });
+
+  it('page construite avant le lot (sans `data-contact-servi`) : ne passe pas pour absente', () => {
+    const b = blocsDesCircuits({
+      publiee: ecole({ contactPublic: { numero: A, accordLe: '2026-11-01' } }),
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [],
+      saisies: [],
+      servie: servie(undefined),
+      aujourdhui: AUJOURDHUI,
+    }).contact;
+    expect(b.vide).toBeNull();
+    expect(b.avertissement).toMatch(/ne se lit pas/);
   });
 });
