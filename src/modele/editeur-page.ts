@@ -236,6 +236,50 @@ export interface AgrementsSite {
   agrements: AgrementSite[];
 }
 
+export type PeriodeFrais = 'mois' | 'trimestre' | 'annee' | 'autre';
+export type PeriodeCantine = 'jour' | 'mois' | 'trimestre' | 'annee';
+
+export interface LigneFraisSite {
+  cycle: Valeur<'niveau'>;
+  classe: string | null;
+  formationId: string | null;
+  anneeScolaire: string | null;
+  minimum: number;
+  maximum: number | null;
+  periode: PeriodeFrais;
+  precisionPeriode: string | null;
+  moisFactures: number | null;
+  inscription: number | null;
+  reinscription: number | null;
+  cantine: number | null;
+  periodeCantine: PeriodeCantine | null;
+  note: string | null;
+  confirme?: boolean;
+}
+
+export interface FraisSite {
+  consentement: boolean;
+  lignes: LigneFraisSite[];
+}
+
+export interface NouvelleSite {
+  id: string | null;
+  genre: Valeur<'post_kind'>;
+  titre: string;
+  texte: string;
+  publieeLe: string;
+  mediaId: string | null;
+  mediaCheminActuel?: string | null;
+  nouveauMediaChemin: string | null;
+  nouveauMediaThumb: string | null;
+  legendeMedia: string | null;
+  sansEnfantConfirme: boolean;
+}
+
+export interface NouvellesSite {
+  nouvelles: NouvelleSite[];
+}
+
 export interface EtatEditeurSite {
   siteId: string;
   etablissementId: string;
@@ -258,6 +302,8 @@ export interface EtatEditeurSite {
   formationsSuperieur?: FormationsSuperieurSite;
   admission?: AdmissionSite;
   agrement?: AgrementsSite;
+  frais?: FraisSite;
+  nouvelles?: NouvellesSite;
   domaines?: DomaineOption[];
   numeroEnseigne: string | null;
   /** Bases brutes exactes renvoyées par la base (pour `submit_page_proposal`). */
@@ -1007,5 +1053,168 @@ export function erreurAgrement(v: AgrementsSite, actuel: AgrementsSite): string 
   }
   if (JSON.stringify(versSqlAgrement(v)) === JSON.stringify(versSqlAgrement(actuel)))
     return 'Rien ne change dans vos références d’agrément.';
+  return null;
+}
+
+// Lot 4 : Frais (P10) et Nouvelles ------------------------------------------------------------------------------------
+
+export function depuisSqlFrais(raw: unknown): FraisSite {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const list = Array.isArray(o.fees) ? (o.fees as Record<string, unknown>[]) : [];
+  const lignes: LigneFraisSite[] = list.map((f) => ({
+    cycle: (typeof f.cycle === 'string' ? f.cycle : 'primaire') as Valeur<'niveau'>,
+    classe: typeof f.level_label === 'string' && f.level_label.trim() ? f.level_label : null,
+    formationId: typeof f.program_id === 'string' && f.program_id ? f.program_id : null,
+    anneeScolaire: typeof f.school_year === 'string' && f.school_year.trim() ? f.school_year : null,
+    minimum: typeof f.minimum === 'number' ? f.minimum : 0,
+    maximum: typeof f.maximum === 'number' ? f.maximum : null,
+    periode: (typeof f.period === 'string' ? f.period : 'mois') as PeriodeFrais,
+    precisionPeriode:
+      typeof f.period_detail === 'string' && f.period_detail.trim() ? f.period_detail : null,
+    moisFactures: typeof f.billed_months === 'number' ? f.billed_months : null,
+    inscription: typeof f.registration === 'number' ? f.registration : null,
+    reinscription: typeof f.re_registration === 'number' ? f.re_registration : null,
+    cantine: typeof f.canteen === 'number' ? f.canteen : null,
+    periodeCantine:
+      typeof f.canteen_period === 'string' && f.canteen_period
+        ? (f.canteen_period as PeriodeCantine)
+        : null,
+    note: typeof f.note === 'string' && f.note.trim() ? f.note : null,
+    confirme: f.confirmed === true,
+  }));
+  return {
+    consentement: lignes.length > 0 && lignes.every((l) => l.confirme),
+    lignes,
+  };
+}
+
+export function versSqlFrais(v: FraisSite): Record<string, unknown> {
+  return {
+    consent: v.lignes.length > 0 ? Boolean(v.consentement) : false,
+    fees: v.lignes
+      .map((f) => ({
+        cycle: f.cycle,
+        level_label: f.classe?.trim() || null,
+        program_id: f.formationId || null,
+        school_year: f.anneeScolaire?.trim() || null,
+        minimum: f.minimum,
+        maximum: f.maximum,
+        period: f.periode,
+        period_detail: f.periode === 'autre' ? f.precisionPeriode?.trim() || null : null,
+        billed_months: f.periode === 'mois' ? f.moisFactures : null,
+        registration: f.inscription,
+        re_registration: f.reinscription,
+        canteen: f.cantine,
+        canteen_period: f.cantine !== null ? f.periodeCantine : null,
+        note: f.note?.trim() || null,
+      }))
+      .sort(
+        (a, b) =>
+          (b.school_year ?? '').localeCompare(a.school_year ?? '') ||
+          a.cycle.localeCompare(b.cycle) ||
+          (a.level_label ?? '').localeCompare(b.level_label ?? '') ||
+          (a.program_id ?? '').localeCompare(b.program_id ?? '') ||
+          a.period.localeCompare(b.period),
+      ),
+  };
+}
+
+export function erreurFrais(v: FraisSite, actuel: FraisSite): string | null {
+  if (v.lignes.length > 60) return 'Soixante lignes de frais au plus par site.';
+  if (v.lignes.length > 0 && !v.consentement)
+    return 'Cochez votre accord daté pour publier ces frais sur votre page.';
+  const cles = new Set<string>();
+  for (const f of v.lignes) {
+    if (!Number.isInteger(f.minimum) || f.minimum < 0 || f.minimum > 50_000_000)
+      return 'Indiquez un montant minimum valide en FCFA (0 à 50 000 000).';
+    if (f.maximum !== null && (!Number.isInteger(f.maximum) || f.maximum < f.minimum))
+      return 'Le montant maximum doit être supérieur ou égal au minimum.';
+    if (f.periode === 'autre' && !f.precisionPeriode?.trim())
+      return 'Précisez la période lorsque vous choisissez « autre ».';
+    if (
+      f.moisFactures !== null &&
+      (f.periode !== 'mois' || f.moisFactures < 1 || f.moisFactures > 12)
+    )
+      return 'Le nombre de mois facturés (1 à 12) ne s’indique que pour un tarif au mois.';
+    if ((f.cantine === null) !== (f.periodeCantine === null))
+      return 'Indiquez à la fois le montant et la période de la cantine.';
+    const cle = [
+      f.cycle,
+      f.classe?.trim() || '',
+      f.formationId || '',
+      f.periode,
+      f.periode === 'autre' ? f.precisionPeriode?.trim() || '' : '',
+      f.anneeScolaire?.trim() || '',
+    ].join('::');
+    if (cles.has(cle))
+      return 'Deux lignes de frais visent exactement la même classe, formation, période et année.';
+    cles.add(cle);
+  }
+  const a = versSqlFrais(actuel);
+  const b = versSqlFrais(v);
+  if (JSON.stringify(a.fees) === JSON.stringify(b.fees) && actuel.lignes.every((l) => l.confirme))
+    return 'Rien ne change dans les frais de ce site.';
+  return null;
+}
+
+export function depuisSqlNouvelles(raw: unknown): NouvellesSite {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const list = Array.isArray(o.posts) ? (o.posts as Record<string, unknown>[]) : [];
+  return {
+    nouvelles: list.map((p) => ({
+      id: typeof p.id === 'string' && p.id ? p.id : null,
+      genre: (typeof p.kind === 'string' ? p.kind : 'vie_ecole') as Valeur<'post_kind'>,
+      titre: typeof p.title === 'string' ? p.title : '',
+      texte: typeof p.body === 'string' ? p.body : '',
+      publieeLe: typeof p.published_on === 'string' ? p.published_on : '',
+      mediaId: typeof p.media_id === 'string' && p.media_id ? p.media_id : null,
+      mediaCheminActuel: typeof p.media_path === 'string' ? p.media_path : null,
+      nouveauMediaChemin: null,
+      nouveauMediaThumb: null,
+      legendeMedia:
+        typeof p.media_caption === 'string' && p.media_caption.trim() ? p.media_caption : null,
+      sansEnfantConfirme: false,
+    })),
+  };
+}
+
+export function versSqlNouvelles(v: NouvellesSite): Record<string, unknown> {
+  return {
+    posts: v.nouvelles
+      .map((p) => ({
+        id: p.id,
+        kind: p.genre,
+        title: p.titre.trim(),
+        body: p.texte.trim(),
+        published_on: p.publieeLe,
+        media_id: p.nouveauMediaChemin ? null : p.mediaId,
+        new_media_path: p.nouveauMediaChemin,
+        new_media_thumb_path: p.nouveauMediaChemin ? p.nouveauMediaThumb : null,
+        media_caption: p.legendeMedia?.trim() || null,
+        no_children_confirmed: p.nouveauMediaChemin ? Boolean(p.sansEnfantConfirme) : false,
+      }))
+      .sort(
+        (a, b) =>
+          b.published_on.localeCompare(a.published_on) ||
+          a.title.localeCompare(b.title) ||
+          (a.id ?? '').localeCompare(b.id ?? ''),
+      ),
+  };
+}
+
+export function erreurNouvelles(v: NouvellesSite, actuel: NouvellesSite): string | null {
+  if (v.nouvelles.length > 20) return 'Vingt nouvelles publiées au plus par site.';
+  for (const p of v.nouvelles) {
+    if (!p.titre.trim() || p.titre.trim().length > 80)
+      return 'Indiquez un titre court pour chaque nouvelle (1 à 80 caractères).';
+    if (!p.texte.trim() || p.texte.trim().length > 400)
+      return 'Rédigez le texte de chaque nouvelle (1 à 400 caractères).';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(p.publieeLe))
+      return 'Indiquez une date de publication valide pour chaque nouvelle.';
+    if (p.nouveauMediaChemin && !p.sansEnfantConfirme)
+      return 'Confirmez qu’aucun enfant n’est reconnaissable sur la photo.';
+  }
+  if (JSON.stringify(versSqlNouvelles(v)) === JSON.stringify(versSqlNouvelles(actuel)))
+    return 'Rien ne change dans les nouvelles de ce site.';
   return null;
 }

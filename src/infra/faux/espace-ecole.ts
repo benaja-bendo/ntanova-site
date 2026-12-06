@@ -95,6 +95,7 @@ import {
   versSqlAgrement,
   versSqlEnseignement,
   versSqlFormationsSuperieur,
+  versSqlFrais,
   versSqlIdentiteEtablissement,
   versSqlIdentiteSite,
   versSqlPlacesEffectifs,
@@ -105,10 +106,12 @@ import {
   type EnseignementSite,
   type EtatEditeurSite,
   type FormationsSuperieurSite,
+  type FraisSite,
   type IdentiteEtablissement,
   type LocalisationActuelle,
   type LogoActuel,
   type MediasSiteActuel,
+  type NouvellesSite,
   type PlacesEffectifsSite,
   type PropositionGenerique,
 } from '../../modele/editeur-page';
@@ -157,6 +160,8 @@ export interface MandatFaux {
   accordeLe: string;
   /** Délégation explicite pour autoriser ou retirer le numéro public (rôle `tient_la_page`). */
   delegationContact?: boolean;
+  /** Délégation P10 explicite pour les frais (rôle `tient_la_page`). */
+  delegationFrais?: boolean;
 }
 
 export interface SiteFaux {
@@ -204,6 +209,8 @@ export interface PageFausse {
   formationsSuperieur?: FormationsSuperieurSite;
   admission?: AdmissionSite;
   agrement?: AgrementsSite;
+  frais?: FraisSite;
+  nouvelles?: NouvellesSite;
   revisionsVitrine?: Partial<Record<RubriqueVitrine, string>>;
 }
 
@@ -1996,6 +2003,50 @@ export function agrementSiteFaux(e: EtatEcoleFaux, site: SiteFaux): AgrementsSit
   };
 }
 
+export function fraisSiteFaux(e: EtatEcoleFaux, site: SiteFaux): FraisSite {
+  const page = e.pages?.[site.id];
+  if (page?.frais) return page.frais;
+  const lignes = (e.pagesPubliees?.[site.id]?.frais ?? []).map((f) => ({
+    cycle: f.cycle,
+    classe: f.classe ?? null,
+    formationId: f.formationId ?? null,
+    anneeScolaire: f.anneeScolaire ?? null,
+    minimum: f.minimum,
+    maximum: f.maximum ?? null,
+    periode: f.periode,
+    precisionPeriode: f.precisionPeriode ?? null,
+    moisFactures: f.moisFactures ?? null,
+    inscription: f.inscription ?? null,
+    reinscription: f.reinscription ?? null,
+    cantine: f.cantine ?? null,
+    periodeCantine: f.periodeCantine ?? null,
+    note: f.note ?? null,
+    confirme: true,
+  }));
+  return { consentement: lignes.length > 0, lignes };
+}
+
+export function nouvellesSiteFaux(e: EtatEcoleFaux, site: SiteFaux): NouvellesSite {
+  const page = e.pages?.[site.id];
+  if (page?.nouvelles) return page.nouvelles;
+  const list = e.pagesPubliees?.[site.id]?.nouvelles ?? [];
+  return {
+    nouvelles: list.map((n) => ({
+      id: n.id,
+      genre: n.genre,
+      titre: n.titre,
+      texte: n.texte,
+      publieeLe: n.publieeLe,
+      mediaId: n.media?.id ?? null,
+      mediaCheminActuel: null,
+      nouveauMediaChemin: null,
+      nouveauMediaThumb: null,
+      legendeMedia: n.media?.legende ?? null,
+      sansEnfantConfirme: false,
+    })),
+  };
+}
+
 export function baseGeneriqueDe(
   e: EtatEcoleFaux,
   site: SiteFaux,
@@ -2009,6 +2060,8 @@ export function baseGeneriqueDe(
   const sup = formationsSuperieurSiteFaux(e, site);
   const adm = admissionSiteFaux(e, site);
   const agr = agrementSiteFaux(e, site);
+  const fr = fraisSiteFaux(e, site);
+  const nv = nouvellesSiteFaux(e, site);
   switch (rubrique) {
     case 'identite_etablissement':
       return versSqlIdentiteEtablissement(etab.identite);
@@ -2083,6 +2136,28 @@ export function baseGeneriqueDe(
       return versSqlAdmission(adm);
     case 'agrement':
       return versSqlAgrement(agr);
+    case 'frais':
+      return {
+        fees: fr.lignes.map((l) => ({
+          ...(
+            versSqlFrais({ consentement: true, lignes: [l] }).fees as Record<string, unknown>[]
+          )[0],
+          confirmed: l.confirme !== false,
+        })),
+      };
+    case 'nouvelles':
+      return {
+        posts: nv.nouvelles.map((n) => ({
+          id: n.id,
+          kind: n.genre,
+          title: n.titre,
+          body: n.texte,
+          published_on: n.publieeLe,
+          media_id: n.mediaId,
+          media_path: n.mediaCheminActuel ?? null,
+          media_caption: n.legendeMedia,
+        })),
+      };
     default:
       return null;
   }
@@ -2124,7 +2199,7 @@ function construireEtatEditeurFaux(
     entreesOuvertes: e.entreesOuvertes !== false,
     peutProposerCommun: peutCommun,
     peutAutoriserTelephone: mandatAutoriseContact(e, compteId, site.id),
-    peutAutoriserFrais: false,
+    peutAutoriserFrais: mandatAutoriseFrais(e, compteId, site.id),
     sites,
     identiteEtablissement: etab.identite,
     identiteSite: { etiquette: site.site || null },
@@ -2136,6 +2211,8 @@ function construireEtatEditeurFaux(
     formationsSuperieur: formationsSuperieurSiteFaux(e, site),
     admission: admissionSiteFaux(e, site),
     agrement: agrementSiteFaux(e, site),
+    frais: fraisSiteFaux(e, site),
+    nouvelles: nouvellesSiteFaux(e, site),
     domaines: DOMAINES_FAUX,
     numeroEnseigne: e.pages?.[site.id]?.numeroEnseigne ?? null,
     bases: {
@@ -2149,6 +2226,8 @@ function construireEtatEditeurFaux(
       formations_superieur: baseGeneriqueDe(e, site, 'formations_superieur'),
       admission: baseGeneriqueDe(e, site, 'admission'),
       agrement: baseGeneriqueDe(e, site, 'agrement'),
+      frais: baseGeneriqueDe(e, site, 'frais'),
+      nouvelles: baseGeneriqueDe(e, site, 'nouvelles'),
     },
   };
 }
@@ -2189,6 +2268,9 @@ function insererPropositionsFausses(
       }
       if (estRubriqueCommune(item.rubrique)) {
         if (!mandatCommun(e, compteId, site.etablissementId))
+          return void (refus = new ErreurProposition('sans_mandat'));
+      } else if (item.rubrique === 'frais') {
+        if (!mandatAutoriseFrais(e, compteId, siteId))
           return void (refus = new ErreurProposition('sans_mandat'));
       } else if (!mandatActif(e, compteId, siteId)) {
         return void (refus = new ErreurProposition('sans_mandat'));
@@ -2284,6 +2366,22 @@ function mandatAutoriseContact(e: EtatEcoleFaux, compteId: string, siteId: strin
         m.etablissementId === site.etablissementId &&
         (m.siteId === null || m.siteId === site.id) &&
         (m.role === 'responsable' || m.delegationContact === true),
+    ),
+  );
+}
+
+/** Responsable actif ou mandat « Tient la page » avec délégation P10 explicite (`engager_frais`). */
+function mandatAutoriseFrais(e: EtatEcoleFaux, compteId: string, siteId: string): boolean {
+  const site = e.sites.find((s) => s.id === siteId);
+  return Boolean(
+    site?.actif &&
+    e.mandats.some(
+      (m) =>
+        m.compteId === compteId &&
+        m.statut === 'actif' &&
+        m.etablissementId === site.etablissementId &&
+        (m.siteId === null || m.siteId === site.id) &&
+        (m.role === 'responsable' || m.delegationFrais === true),
     ),
   );
 }

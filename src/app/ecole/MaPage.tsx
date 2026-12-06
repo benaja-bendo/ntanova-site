@@ -28,6 +28,8 @@ import {
 } from '../../modele/mot-propose';
 import { libelleHoraire } from '../../modele/libelles';
 import { listes } from '../../modele/listes';
+import { blocsDeLApercu } from '../../modele/apercu-page';
+import { jourDuCongo } from '../../modele/date-declaration';
 import { dateLongue } from '../../modele/pointe-noire';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import {
@@ -91,7 +93,9 @@ import {
   resumeAgrement,
   resumeEnseignement,
   resumeFormationsSuperieur,
+  resumeFrais,
   resumeLocalisation,
+  resumeNouvelles,
   resumePlacesEffectifs,
   resumePropositionGenerique,
   type BrouillonsLot1,
@@ -100,6 +104,8 @@ import { RubriqueAdmission } from './RubriqueAdmission';
 import { RubriqueAgrement } from './RubriqueAgrement';
 import { RubriqueEnseignement } from './RubriqueEnseignement';
 import { RubriqueFormationsSuperieur } from './RubriqueFormationsSuperieur';
+import { RubriqueFrais } from './RubriqueFrais';
+import { RubriqueNouvelles } from './RubriqueNouvelles';
 import { RubriquePlacesEffectifs } from './RubriquePlacesEffectifs';
 import { RecapitulatifEnvoi } from './RecapitulatifEnvoi';
 import { RetraitUrgent, type CibleRetraitUrgent } from './RetraitUrgent';
@@ -633,6 +639,8 @@ export const DES_RUBRIQUES: Record<RubriqueVitrine, string> = {
   formations_superieur: 'des formations du supérieur',
   admission: 'de l’admission',
   agrement: 'de l’agrément',
+  frais: 'des frais',
+  nouvelles: 'des nouvelles',
   mot: 'du mot de la direction',
   contact: 'du contact et des inscriptions',
   horaires: 'des horaires',
@@ -966,6 +974,8 @@ export function MaPage({
               else if (r === 'formations_superieur') delete next.formationsSuperieur;
               else if (r === 'admission') delete next.admission;
               else if (r === 'agrement') delete next.agrement;
+              else if (r === 'frais') delete next.frais;
+              else if (r === 'nouvelles') delete next.nouvelles;
               return next;
             });
             delete idsStables.current[r];
@@ -993,7 +1003,9 @@ export function MaPage({
             ouverte === 'places_effectifs' ||
             ouverte === 'formations_superieur' ||
             ouverte === 'admission' ||
-            ouverte === 'agrement'
+            ouverte === 'agrement' ||
+            ouverte === 'frais' ||
+            ouverte === 'nouvelles'
             ? 'max-w-[58rem]'
             : 'max-w-[44rem]',
         )}
@@ -1262,6 +1274,60 @@ export function MaPage({
               onRetour={() => ouvrir(null)}
             />
           )
+        ) : ouverte === 'frais' ? (
+          editeur?.frais && (
+            <RubriqueFrais
+              actuel={editeur.frais}
+              brouillon={etat.lot1.valeurs.frais ?? null}
+              cyclesActifs={
+                etat.lot1.valeurs.enseignement?.cycles ?? editeur.enseignement?.cycles ?? []
+              }
+              formationsSuperieur={
+                etat.lot1.valeurs.formationsSuperieur?.formations ??
+                editeur.formationsSuperieur?.formations ??
+                []
+              }
+              peutAutoriserFrais={editeur.peutAutoriserFrais}
+              aide={aide}
+              enAttente={Boolean(propositionOuverteSur(propositionsSite, 'frais'))}
+              onEnregistrerBrouillon={(v) => {
+                delete idsStables.current.frais;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, frais: v }));
+              }}
+              onEffacerBrouillon={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.frais;
+                  return n;
+                })
+              }
+              onRetour={() => ouvrir(null)}
+            />
+          )
+        ) : ouverte === 'nouvelles' ? (
+          editeur?.nouvelles && (
+            <RubriqueNouvelles
+              port={port}
+              siteId={siteId}
+              actuel={editeur.nouvelles}
+              brouillon={etat.lot1.valeurs.nouvelles ?? null}
+              enAttente={Boolean(propositionOuverteSur(propositionsSite, 'nouvelles'))}
+              onEnregistrerBrouillon={(v) => {
+                delete idsStables.current.nouvelles;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, nouvelles: v }));
+              }}
+              onEffacerBrouillon={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.nouvelles;
+                  return n;
+                })
+              }
+              onRetour={() => ouvrir(null)}
+            />
+          )
         ) : ouverte === 'horaires' ? (
           <RubriqueHoraires
             port={port}
@@ -1349,6 +1415,8 @@ export function MaPage({
   const propSup = dernierePropositionDe(propositionsSite, 'formations_superieur');
   const propAdm = dernierePropositionDe(propositionsSite, 'admission');
   const propAgr = dernierePropositionDe(propositionsSite, 'agrement');
+  const propFrais = dernierePropositionDe(propositionsSite, 'frais');
+  const propNouvelles = dernierePropositionDe(propositionsSite, 'nouvelles');
   const estSuperieurSite = (
     etat.lot1.valeurs.enseignement?.cycles ??
     editeur?.enseignement?.cycles ??
@@ -1593,6 +1661,39 @@ export function MaPage({
                   ouvrir={() => ouvrir('contact')}
                 />
               ),
+              frais: editeur?.frais ? (
+                <Bloc
+                  key="frais"
+                  id="frais"
+                  titre="Frais de scolarité"
+                  pastille={pastilleEditeur(
+                    Boolean(etat.lot1.valeurs.frais),
+                    propFrais,
+                    editeur.frais.lignes.length > 0,
+                  )}
+                  commande={
+                    <button
+                      type="button"
+                      className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                      onClick={() => ouvrir('frais')}
+                      data-action="ouvrir-frais"
+                    >
+                      <IconeCorriger className="size-4" aria-hidden />
+                      {editeur.peutAutoriserFrais ? 'Modifier' : 'Consulter'}
+                      <span className="sr-only"> : frais de scolarité</span>
+                    </button>
+                  }
+                >
+                  <p className="m-0 text-sm">
+                    {resumeFrais(etat.lot1.valeurs.frais ?? editeur.frais)}
+                  </p>
+                  {!editeur.peutAutoriserFrais && (
+                    <p className="m-0 text-xs text-muted-foreground">
+                      Délégation P10 requise pour publier ou modifier les frais.
+                    </p>
+                  )}
+                </Bloc>
+              ) : undefined,
               horaires: (
                 <BlocACircuit
                   key="horaires"
@@ -1719,34 +1820,62 @@ export function MaPage({
                   )}
                 </div>
               ) : undefined,
-              admission: editeur?.admission ? (
-                <Bloc
-                  key="admission"
-                  id="admission"
-                  titre="Admission et calendrier"
-                  pastille={pastilleEditeur(
-                    Boolean(etat.lot1.valeurs.admission),
-                    propAdm,
-                    editeur.admission.campagnes.length > 0,
-                  )}
-                  commande={
-                    <button
-                      type="button"
-                      className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
-                      onClick={() => ouvrir('admission')}
-                      data-action="ouvrir-admission"
-                    >
-                      <IconeCorriger className="size-4" aria-hidden />
-                      Modifier
-                      <span className="sr-only"> : admission et calendrier</span>
-                    </button>
-                  }
-                >
-                  <p className="m-0 text-sm">
-                    {resumeAdmission(etat.lot1.valeurs.admission ?? editeur.admission)}
-                  </p>
-                </Bloc>
-              ) : undefined,
+              admission: editeur?.admission
+                ? (() => {
+                    const blocPubAdm =
+                      publiee.lecture.etat === 'pret'
+                        ? blocsDeLApercu(publiee.lecture.ecole, {
+                            aujourdhui: jourDuCongo(),
+                            plusieursSites: plusieursSites || !!publiee.lecture.ecole?.etiquette,
+                          }).find((b) => b.rubrique === 'admission')
+                        : undefined;
+                    const lignesPub = !etat.lot1.valeurs.admission
+                      ? (blocPubAdm?.lignes ?? [])
+                      : [];
+                    return (
+                      <Bloc
+                        key="admission"
+                        id="admission"
+                        titre="Admission"
+                        pastille={pastilleEditeur(
+                          Boolean(etat.lot1.valeurs.admission),
+                          propAdm,
+                          editeur.admission.campagnes.length > 0 || lignesPub.length > 0,
+                        )}
+                        commande={
+                          <button
+                            type="button"
+                            className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                            onClick={() => ouvrir('admission')}
+                            data-action="ouvrir-admission"
+                          >
+                            <IconeCorriger className="size-4" aria-hidden />
+                            Modifier
+                            <span className="sr-only"> : admission</span>
+                          </button>
+                        }
+                      >
+                        {lignesPub.length > 0 ? (
+                          <dl className="m-0 flex flex-col divide-y divide-border">
+                            {lignesPub.map((l, i) => (
+                              <div
+                                key={i}
+                                className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2"
+                              >
+                                <dt className="text-muted-foreground">{l.libelle}</dt>
+                                <dd className="m-0 font-bold break-words">{l.valeur}</dd>
+                              </div>
+                            ))}
+                          </dl>
+                        ) : (
+                          <p className="m-0 text-sm">
+                            {resumeAdmission(etat.lot1.valeurs.admission ?? editeur.admission)}
+                          </p>
+                        )}
+                      </Bloc>
+                    );
+                  })()
+                : undefined,
               equipements: (
                 <BlocACircuit
                   key="equipements"
@@ -1854,6 +1983,34 @@ export function MaPage({
                       </dd>
                     </div>
                   </dl>
+                </Bloc>
+              ) : undefined,
+              nouvelles: editeur?.nouvelles ? (
+                <Bloc
+                  key="nouvelles"
+                  id="nouvelles"
+                  titre="Nouvelles de l’école"
+                  pastille={pastilleEditeur(
+                    Boolean(etat.lot1.valeurs.nouvelles),
+                    propNouvelles,
+                    editeur.nouvelles.nouvelles.length > 0,
+                  )}
+                  commande={
+                    <button
+                      type="button"
+                      className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                      onClick={() => ouvrir('nouvelles')}
+                      data-action="ouvrir-nouvelles"
+                    >
+                      <IconeCorriger className="size-4" aria-hidden />
+                      Modifier
+                      <span className="sr-only"> : nouvelles de l’école</span>
+                    </button>
+                  }
+                >
+                  <p className="m-0 text-sm">
+                    {resumeNouvelles(etat.lot1.valeurs.nouvelles ?? editeur.nouvelles)}
+                  </p>
                 </Bloc>
               ) : undefined,
             }}

@@ -95,6 +95,7 @@ export function creerMandatsAdminFaux(
           statut: m.statut,
           accordeLe: m.accordeLe,
           delegationContact: m.delegationContact === true,
+          delegationFrais: m.delegationFrais === true,
         }));
     },
 
@@ -281,6 +282,31 @@ export function creerMandatsAdminFaux(
         noter(
           e,
           autorise ? 'delegation_contact_accordee' : 'delegation_contact_retiree',
+          mandat,
+          raison,
+        );
+      });
+    },
+
+    async changerDelegationFrais(mandatId, autorise, motif) {
+      await reseau();
+      const raison = motifValide(motif);
+      ecrireEtatEcole((e) => {
+        const mandat = e.mandats.find((x) => x.id === mandatId);
+        if (!mandat) throw new ErreurIntrouvable('Mandat introuvable.');
+        if (mandat.statut === 'retire')
+          throw new ErreurDecision(
+            'Ce mandat est retiré : crée une nouvelle invitation si besoin.',
+          );
+        if (mandat.role !== 'tient_la_page')
+          throw new ErreurDecision(
+            'Un responsable est déjà autorisé sur les frais : la délégation P10 ne concerne que le rôle « Tient la page ».',
+          );
+        if (Boolean(mandat.delegationFrais) === autorise) return;
+        mandat.delegationFrais = autorise;
+        noter(
+          e,
+          autorise ? 'delegation_frais_accordee' : 'delegation_frais_retiree',
           mandat,
           raison,
         );

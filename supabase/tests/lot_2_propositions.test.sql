@@ -231,7 +231,7 @@ select throws_ok(format($$select * from public.submit_page_proposal(%L, %L, 'hor
 select throws_ok(format($$select * from public.submit_page_proposal(%L, %L, 'horaires', %L, '{"shifts": ["soir"], "languages": ["anglais"]}')$$,
                         pg_temp.p(3), pg_temp.s(31), pg_temp.base(pg_temp.s(31))), '22023', null,
   'Une proposition d''horaires ne porte pas les langues');
-select throws_ok(format($$select * from public.submit_page_proposal(%L, %L, 'frais', '{}', '{}')$$, pg_temp.p(3), pg_temp.s(31)), '22023', null,
+select throws_ok(format($$select * from public.submit_page_proposal(%L, %L, 'inconnue', '{}', '{}')$$, pg_temp.p(3), pg_temp.s(31)), '22023', null,
   'Une autre rubrique : refusée');
 select throws_ok(format($$select * from public.submit_page_proposal(%L, %L, 'horaires', %L, %L)$$,
                         pg_temp.p(3), pg_temp.s(31), '{"shifts": ["matin"], "source": "ecole", "declared_on": "2026-11-01"}', pg_temp.horaires('soir')),
