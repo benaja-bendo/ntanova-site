@@ -1,9 +1,10 @@
 // Lot C2-b : Contact et inscriptions de bout en bout, proposé depuis « Ma page » et relu dans « Corrections ».
 // Sur le faux serveur (scénario `bicala-deux-ecoles`), qui rejoue les règles de la base ; la base elle-même (mandat limité
-// au site, accord daté, repli enseigne, dates par année scolaire, révision servie, constat avant/après reconstruction) est
-// éprouvée par `supabase/tests/lot_c2b_contact_propose.test.sql` et `outils/recette/exercice-contact.mjs` (vraie API et
-// constructions réelles servies par Wrangler).
-import { expect, test, type Page } from '@playwright/test';
+// au site, accord daté, repli enseigne, dates par année scolaire, révision servie, constat avant/après reconstruction,
+// deux dates valides et expiration de la première avant reconstruction) est éprouvée par
+// `supabase/tests/lot_c2b_contact_propose.test.sql` et `outils/recette/exercice-contact.mjs` (vraie API et constructions
+// réelles servies par Wrangler).
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import {
   BICALA_MOUNGALI,
   BICALA_PLATEAU,
@@ -14,6 +15,8 @@ import { CLE_SERVIE_CONTACT } from '../../src/infra/faux/relecture-vitrine';
 import { allerA, choisirLeSite } from './aides';
 
 const TEL_A_AFFICHE = '+242 05 000 00 02';
+const TEL_INTERMEDIAIRE = '06 600 33 44';
+const TEL_INTERMEDIAIRE_FORMAT = '+242 066003344';
 const TEL_B_SAISI = '06 600 44 55';
 const TEL_B_AFFICHE = '+242 06 600 44 55';
 const ENSEIGNE_PLATEAU = '+242 06 000 00 01';
@@ -24,6 +27,27 @@ const sansDebordement = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
   );
+
+/** Vérifie qu'un contrôle mobile tient strictement entre la barre du haut et la barre du bas (toucher et focus). */
+async function horsDesBarresMobiles(page: Page, cible: Locator) {
+  await cible.scrollIntoViewIfNeeded();
+  const box = (await cible.boundingBox())!;
+  const barres = await page.evaluate(() => {
+    const h = document.querySelector('.ecole-haut')?.getBoundingClientRect();
+    const b = document.querySelector('.ecole-bas')?.getBoundingClientRect();
+    return { hautBas: h ? h.bottom : 0, basHaut: b ? b.top : window.innerHeight };
+  });
+  expect(box.y).toBeGreaterThanOrEqual(barres.hautBas - 1);
+  expect(box.y + box.height).toBeLessThanOrEqual(barres.basHaut + 1);
+  const intercepte = await page.evaluate(
+    ({ x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      return !!el?.closest('.ecole-haut, .ecole-bas');
+    },
+    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+  expect(intercepte).toBe(false);
+}
 
 async function ouvrirEspace(page: Page, ecole: RegExp, site?: RegExp) {
   await page.goto('/mon-compte/?scenario=bicala-deux-ecoles');
@@ -45,7 +69,7 @@ const suiviContact = (page: Page) =>
   page.getByRole('region', { name: 'Votre dernière correction du contact et des inscriptions' });
 
 test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
-  test('corriger un numéro, ajouter une date par année scolaire, réessayer après coupure sans doublon, accepter : A reste servi jusqu’à la reconstruction, page illisible garde le suivi accessible, puis B est constaté en ligne', async ({
+  test('accord daté (format conservé, nouveau numéro réinitialisé), deux dates valides distinguées, rejeu après coupure, A servi avant reconstruction, page illisible, puis B constaté en ligne ; 360, 375 et 1 280 px', async ({
     page,
     context,
   }) => {
@@ -67,34 +91,86 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     await expect(page.locator('[data-site-concerne]')).toContainText('Loandjili');
     await expect(page.locator('[data-hors-dossiers]')).toContainText('dossiers individuels');
 
-    // Corriger le numéro vers B : sans case d'accord cochée, l'envoi est bloqué.
+    // Point 1 (mobile 360 px) : « Retirer le numéro public » reste accessible hors des barres fixes.
+    const boutonRetirer = page.getByRole('button', { name: 'Retirer le numéro public' });
+    await horsDesBarresMobiles(page, boutonRetirer);
+
+    // Point 2 (accord daté) : A saisi et coché -> format/espaces seul garde l'accord -> B saisi réinitialise l'accord
+    // et bloque l'envoi jusqu'à reconfirmation (clics réels à 360 px, sans force).
     await page.getByRole('button', { name: 'Corriger le numéro' }).click();
-    await page.getByLabel('Nouveau numéro public de ce site').fill(TEL_B_SAISI);
-    await page.getByRole('button', { name: 'Envoyer à NTanova' }).click();
+    const champTel = page.getByLabel('Nouveau numéro public de ce site');
+    const caseAccord = page.getByLabel(/Je peux publier ce numéro au nom de l’école/);
+    const boutonEnvoyer = page.getByRole('button', { name: 'Envoyer à NTanova' });
+
+    await champTel.fill(TEL_INTERMEDIAIRE);
+    await horsDesBarresMobiles(page, caseAccord);
+    await caseAccord.click();
+    await expect(caseAccord).toBeChecked();
+
+    // Simple changement d'espaces / indicatif sur le même numéro normalisé : l'accord reste coché.
+    await champTel.fill(TEL_INTERMEDIAIRE_FORMAT);
+    await expect(caseAccord).toBeChecked();
+
+    // Nouveau numéro normalisé (B) : la case se décoche et l'envoi réel est bloqué jusqu'à reconfirmation.
+    await champTel.fill(TEL_B_SAISI);
+    await expect(caseAccord).not.toBeChecked();
+    await horsDesBarresMobiles(page, boutonEnvoyer);
+    await boutonEnvoyer.click();
     await expect(
       page.getByText(/Confirmez que vous pouvez publier ce numéro au nom de l’école/),
     ).toBeVisible();
-    await page.getByLabel(/Je peux publier ce numéro au nom de l’école/).check();
 
-    // Date limite : une date passée est refusée, une date future associée à 2027-2028 est acceptée.
+    // Focus et toucher sur la case d'accord à 360 px : jamais masquée par les barres fixes.
+    await caseAccord.focus();
+    await horsDesBarresMobiles(page, caseAccord);
+    await caseAccord.click();
+    await expect(caseAccord).toBeChecked();
+
+    // Point 3 (dates d'inscription) : date passée refusée, puis deux dates valides ajoutées -> la fiche famille
+    // n'affiche que la première (2026-2027), Ma page distingue la visible et l'autre enregistrée (2027-2028).
     await page.getByRole('button', { name: 'Ajouter une date limite' }).click();
-    await page.getByLabel('Année scolaire concernée').fill('2027-2028');
+    await page.getByLabel('Année scolaire concernée').fill('2026-2027');
     await page.getByLabel('Date limite annoncée').fill('2025-01-10');
     await page.getByRole('button', { name: 'Appliquer cette date' }).click();
     await expect(page.getByText('La date limite ne peut pas être déjà passée.')).toBeVisible();
 
+    await page.getByLabel('Date limite annoncée').fill('2026-12-30');
+    await page.getByRole('button', { name: 'Appliquer cette date' }).click();
+
+    await page.getByRole('button', { name: 'Ajouter une date limite' }).click();
+    await page.getByLabel('Année scolaire concernée').fill('2027-2028');
     await page.getByLabel('Date limite annoncée').fill('2027-09-30');
     await page.getByRole('button', { name: 'Appliquer cette date' }).click();
+
     const listeDates = page.getByRole('list', { name: 'Dates limites d’inscription du site' });
+    await expect(listeDates).toContainText('Année 2026-2027');
+    await expect(listeDates).toContainText('30 décembre 2026');
     await expect(listeDates).toContainText('Année 2027-2028');
     await expect(listeDates).toContainText('30 septembre 2027');
 
-    // Aperçu famille (page confirmée) : Appeler + WhatsApp avec B, et la date limite 2027-2028.
+    // Aperçu famille (page confirmée) : Appeler + WhatsApp avec B, échéance visible = 2026-2027, autre = 2027-2028.
     await expect(apercuFamille(page)).toContainText(TEL_B_AFFICHE);
-    await expect(apercuFamille(page)).toContainText('Appeler');
-    await expect(apercuFamille(page)).toContainText('WhatsApp');
-    await expect(apercuFamille(page)).toContainText('2027-2028');
-    await expect(apercuFamille(page)).toContainText('30 septembre 2027');
+    await expect(apercuFamille(page).locator('[data-apercu-appeler]')).toBeVisible();
+    await expect(apercuFamille(page).locator('[data-apercu-whatsapp]')).toBeVisible();
+    await expect(apercuFamille(page).locator('[data-apercu-date-visible]')).toContainText(
+      '30 décembre 2026',
+    );
+    await expect(apercuFamille(page).locator('[data-apercu-date-visible]')).toContainText(
+      '2026-2027',
+    );
+    await expect(apercuFamille(page).locator('[data-apercu-autres-dates]')).toContainText(
+      '2027-2028',
+    );
+    await expect(apercuFamille(page).locator('[data-apercu-autres-dates]')).toContainText(
+      '30 septembre 2027',
+    );
+
+    // Vérifier aussi le dégagement des barres fixes à 375 px avant l'envoi.
+    await page.setViewportSize({ width: 375, height: 667 });
+    await horsDesBarresMobiles(page, caseAccord);
+    await horsDesBarresMobiles(page, boutonEnvoyer);
+    await sansDebordement(page);
+    await page.setViewportSize({ width: 360, height: 640 });
 
     // Le brouillon reste dans l'onglet (jamais dans localStorage / sessionStorage).
     await page.getByRole('button', { name: /Toutes les rubriques/ }).click();
@@ -102,7 +178,8 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     await blocContact(page)
       .getByRole('button', { name: 'Reprendre la saisie : le contact et les inscriptions' })
       .click();
-    await expect(page.getByLabel('Nouveau numéro public de ce site')).toHaveValue(TEL_B_SAISI);
+    await expect(champTel).toHaveValue(TEL_B_SAISI);
+    await expect(caseAccord).toBeChecked();
     expect(
       await page.evaluate(
         (t) =>
@@ -112,9 +189,9 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
       ),
     ).toBe(false);
 
-    // Nouvelle tentative après coupure : un seul enregistrement côté serveur.
+    // Nouvelle tentative après coupure : un seul enregistrement côté serveur (clic réel à 360 px).
     await page.evaluate(() => localStorage.setItem('ntanova-faux-ecole-perte', '1'));
-    await page.getByRole('button', { name: 'Envoyer à NTanova' }).click();
+    await boutonEnvoyer.click();
     await expect(
       page.getByText(/La réponse n’est pas arrivée : votre proposition est peut-être déjà partie/),
     ).toBeVisible();
@@ -132,13 +209,19 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     );
     expect(nombre).toBe(1);
 
-    // Proposé : A reste ce qui est sur la page, B attend la relecture.
+    // Proposé : A reste ce qui est sur la page, B et les deux dates distinguées attendent la relecture.
     await page.getByRole('button', { name: /Toutes les rubriques/ }).click();
     await expect(blocContact(page)).toContainText('Correction proposée');
     await expect(blocContact(page).getByRole('definition')).toContainText(TEL_A_AFFICHE);
     await expect(blocContact(page).locator('[data-correction]')).toContainText(TEL_B_AFFICHE);
+    await expect(blocContact(page).locator('[data-correction]')).toContainText(
+      'Affichée : inscriptions 2026-2027',
+    );
+    await expect(blocContact(page).locator('[data-correction]')).toContainText(
+      'Autre date enregistrée (non affichée) : 2027-2028',
+    );
 
-    // Corrections (admin) : relecture puis acceptation.
+    // Corrections (admin) : relecture puis acceptation, avec distinction échéance affichée / autres dates.
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
     await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
@@ -147,7 +230,12 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     });
     await expect(carte).toContainText(TEL_A_AFFICHE);
     await expect(carte).toContainText(TEL_B_AFFICHE);
-    await expect(carte).toContainText('2027-2028');
+    await expect(carte.locator('[data-contact-inscriptions-apres]')).toContainText(
+      'Échéance affichée sur la fiche famille : 2026-2027',
+    );
+    await expect(carte.locator('[data-contact-inscriptions-apres]')).toContainText(
+      'Autres dates enregistrées (non affichées tant que la précédente n’est pas passée) : 2027-2028',
+    );
     await carte.getByRole('button', { name: 'Accepter' }).click();
     await expect(admin.getByText(/Acceptée · en attente de mise en ligne\.$/)).toBeVisible();
 
@@ -165,12 +253,17 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     await expect(blocContact(page).locator('[data-correction]')).toContainText(TEL_B_AFFICHE);
     await page.evaluate(() => localStorage.removeItem('ntanova-faux-ecole-panne'));
 
-    // Après reconstruction : la page sert B et 2027-2028 ; NTanova constate la mise en ligne.
+    // Après reconstruction : la page sert B et les deux dates (distinguées) ; NTanova constate la mise en ligne.
     await page.evaluate((c) => localStorage.removeItem(c), CLE_PAGE_SERVIE);
     await revenirSurLEcran(page);
     await expect(blocContact(page).getByRole('term')).toHaveText('Sur votre page');
     await expect(blocContact(page).getByRole('definition')).toContainText(TEL_B_AFFICHE);
-    await expect(blocContact(page).getByRole('definition')).toContainText('2027-2028');
+    await expect(blocContact(page).getByRole('definition')).toContainText(
+      'Affichée : inscriptions 2026-2027',
+    );
+    await expect(blocContact(page).getByRole('definition')).toContainText(
+      'Autre date enregistrée (non affichée) : 2027-2028',
+    );
 
     await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
     await admin.evaluate(
@@ -184,7 +277,12 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
       [CLE_SERVIE_CONTACT, FLAMBOYANTS_LOANDJILI] as const,
     );
     await carte.getByRole('button', { name: 'Constater la mise en ligne' }).click();
-    await expect(admin.getByText(/^La version acceptée est servie : en ligne\./)).toBeVisible();
+    const bandeauConstat = admin.getByText(/^La version acceptée est servie : en ligne\./);
+    await expect(bandeauConstat).toBeVisible();
+    await expect(bandeauConstat).toContainText('Échéance affichée sur la fiche : 2026-2027');
+    await expect(bandeauConstat).toContainText(
+      'Autres dates enregistrées (non affichées tant que la précédente n’est pas passée) : 2027-2028',
+    );
 
     await revenirSurLEcran(page);
     await allerA(page, 'Suivi');
@@ -197,12 +295,14 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
         .getByRole('listitem'),
     ).toHaveText([/Envoyée.*fait/, /Relue par NTanova.*fait/, /Sur votre page.*fait/]);
     await sansDebordement(page);
+
+    // 1 280 px : rendu deux colonnes sans débordement.
     await page.setViewportSize({ width: 1280, height: 800 });
     await allerA(page, 'Ma page');
     await sansDebordement(page);
   });
 
-  test('page non confirmée (pas de WhatsApp), retrait avec et sans repli enseigne, et isolement d’un mandat limité à un site', async ({
+  test('page non confirmée (pas de WhatsApp), retrait réel avec et sans repli enseigne à 360 et 375 px, et isolement d’un mandat limité à un site', async ({
     page,
   }) => {
     // Plateau : page non confirmée, aucun numéro public, numéro d'enseigne en repli.
@@ -222,13 +322,13 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     // Ajout d'un numéro public sur page non confirmée : Appeler oui, WhatsApp absent.
     await page.getByRole('button', { name: 'Ajouter un numéro public' }).click();
     await page.getByLabel('Numéro public de ce site').fill('06 600 77 88');
-    await page.getByLabel(/Je peux publier ce numéro au nom de l’école/).check();
+    await page.getByLabel(/Je peux publier ce numéro au nom de l’école/).click();
     await expect(apercuFamille(page)).toContainText('+242 06 600 77 88');
     await expect(apercuFamille(page)).toContainText('Appeler');
     await expect(apercuFamille(page).locator('[data-apercu-whatsapp]')).toHaveCount(0);
     await expect(apercuFamille(page)).toContainText(/n’est pas encore confirmée/);
 
-    // Retrait AVEC numéro d'enseigne en repli (Plateau avec un numéro public existant).
+    // Retrait AVEC numéro d'enseigne en repli (Plateau avec un numéro public existant) à 375 px.
     await page.evaluate((site) => {
       const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
         pages: Record<string, { telephonePublic: string | null; accordLe: string | null }>;
@@ -239,12 +339,15 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
       }
       localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
     }, BICALA_PLATEAU);
+    await page.setViewportSize({ width: 375, height: 667 });
     await page.reload();
     await allerA(page, 'Ma page');
     await blocContact(page)
       .getByRole('button', { name: 'Modifier : le contact et les inscriptions' })
       .click();
-    await page.getByRole('button', { name: 'Retirer le numéro public' }).click();
+    const btnRetirerPlateau = page.getByRole('button', { name: 'Retirer le numéro public' });
+    await horsDesBarresMobiles(page, btnRetirerPlateau);
+    await btnRetirerPlateau.click();
     await expect(page.locator('[data-contact-retrait]')).toContainText(
       'utilisera en repli le numéro lu sur l’enseigne',
     );
@@ -253,13 +356,16 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     await expect(apercuFamille(page)).toContainText(ENSEIGNE_PLATEAU);
     await expect(apercuFamille(page).locator('[data-apercu-whatsapp]')).toHaveCount(0);
 
-    // Retrait SANS numéro d'enseigne (Loandjili) : aucun bouton Appeler ni WhatsApp.
+    // Retrait SANS numéro d'enseigne (Loandjili) à 360 px : clic réel sur « Retirer le numéro public ».
+    await page.setViewportSize({ width: 360, height: 640 });
     await choisirLeSite(page, /Loandjili/);
     await allerA(page, 'Ma page');
     await blocContact(page)
       .getByRole('button', { name: 'Modifier : le contact et les inscriptions' })
       .click();
-    await page.getByRole('button', { name: 'Retirer le numéro public' }).click();
+    const btnRetirerLoandjili = page.getByRole('button', { name: 'Retirer le numéro public' });
+    await horsDesBarresMobiles(page, btnRetirerLoandjili);
+    await btnRetirerLoandjili.click();
     await expect(page.locator('[data-contact-retrait]')).toContainText(
       'aucun bouton Appeler ni WhatsApp ne paraîtra',
     );

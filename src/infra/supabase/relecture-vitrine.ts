@@ -6,6 +6,7 @@
  * (`20261206100000`), avec sa propre révision (`data-revision-equipements`).
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { lireValeursServies } from '../../modele/page-servie';
 import {
   construiteLeServie,
   revisionServie,
@@ -208,6 +209,8 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
       }
       const revisionVue = revisionServie(html, rubrique);
       const construiteLe = construiteLeServie(html);
+      const contactServi =
+        rubrique === 'contact' ? (lireValeursServies(html)?.contact ?? null) : undefined;
       const { data, error } = await avecDelai(
         supabase().rpc('record_public_revision', {
           p_campus: siteId,
@@ -222,9 +225,10 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
       return {
         revisionVue,
         construiteLe,
-        resultats: (Array.isArray(data) ? (data as { proposal_id: string; status: StatutProposition }[]) : []).map(
-          (l) => ({ propositionId: l.proposal_id, statut: l.status }),
-        ),
+        resultats: (
+          Array.isArray(data) ? (data as { proposal_id: string; status: StatutProposition }[]) : []
+        ).map((l) => ({ propositionId: l.proposal_id, statut: l.status })),
+        ...(contactServi !== undefined ? { contactServi } : {}),
       };
     },
   };

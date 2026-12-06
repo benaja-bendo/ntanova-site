@@ -16,24 +16,28 @@ import { useId, useRef, useState } from 'react';
 import {
   actionsContactFamille,
   anneesScolairesSuggerees,
+  basculerAccordTelephone,
   contactApres,
   contactDeLaBase,
   erreurContact,
   erreurDateLimiteProposee,
+  erreurFormatTelephone,
   lireTelephonePropose,
   memeEnvoiContact,
+  modifierSaisieTelephone,
   normaliserProposeContact,
+  repartirInscriptions,
   sourceTelephoneFamille,
   type ChangementInscription,
   type ChangementTelephone,
   type EnvoiContact,
+  type EtatSaisieTelephone,
   type PageContact,
   type ProposeContact,
   type PropositionContact,
 } from '../../modele/contact-propose';
 import { jourDuCongo } from '../../modele/date-declaration';
 import { nomCourtDuSite, type PortEspaceEcole } from '../../modele/espace-ecole';
-import { prochaineInscription } from '../../modele/inscriptions';
 import { dateLongue } from '../../modele/pointe-noire';
 import { afficherTelephone } from '../../modele/telephone';
 import {
@@ -48,8 +52,8 @@ import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
 
 export interface BrouillonContact {
-  /** `undefined` : pas touché ; `{ mode: 'saisir', saisie, accord }` : ajout/correction ; `{ mode: 'retirer' }` : retrait. */
-  telephone?: { mode: 'saisir'; saisie: string; accord: boolean } | { mode: 'retirer' };
+  /** `undefined` : pas touché ; `{ mode: 'saisir', saisie, accord, numeroAccorde }` : ajout/correction ; `{ mode: 'retirer' }` : retrait. */
+  telephone?: ({ mode: 'saisir' } & EtatSaisieTelephone) | { mode: 'retirer' };
   /** Changements de dates limites par année scolaire (`limite: null` = retrait proposé). */
   inscriptions: ChangementInscription[];
 }
@@ -208,12 +212,25 @@ export function RubriqueContact({
     inscriptions: brouillon.inscriptions,
   });
 
+  // Contrôle du format au sortir du champ (jamais d'alerte « accord manquant » avant l'essai d'envoi : évite un décalage
+  // soudain du formulaire quand la personne passe du champ numéro à la case d'accord ou au bouton d'envoi).
+  const formatTel =
+    brouillon.telephone?.mode === 'saisir'
+      ? erreurFormatTelephone(brouillon.telephone.saisie)
+      : null;
   const erreurTelChamp =
     brouillon.telephone?.mode === 'saisir'
-      ? (lectureTel?.erreur ??
-        (lectureTel?.numero === page.telephonePublic
-          ? 'Rien ne change : ce numéro est déjà le numéro public du site.'
-          : null))
+      ? essaye
+        ? (lectureTel?.erreur ??
+          (lectureTel?.numero === page.telephonePublic
+            ? 'Rien ne change : ce numéro est déjà le numéro public du site.'
+            : null))
+        : telTouche
+          ? (formatTel?.erreur ??
+            (formatTel?.numero === page.telephonePublic
+              ? 'Rien ne change : ce numéro est déjà le numéro public du site.'
+              : null))
+          : null
       : null;
 
   const erreurGlobale = commence ? erreurContact(page, proposeCourant, aujourdhui) : null;
@@ -227,8 +244,8 @@ export function RubriqueContact({
   const telephoneApercu: ChangementTelephone | null =
     brouillon.telephone?.mode === 'retirer'
       ? { telephone: null, accord: false }
-      : brouillon.telephone?.mode === 'saisir' && lectureTel?.numero
-        ? { telephone: lectureTel.numero, accord: true }
+      : brouillon.telephone?.mode === 'saisir' && formatTel?.numero
+        ? { telephone: formatTel.numero, accord: brouillon.telephone.accord }
         : null;
   const etatApres = contactApres(
     departBase,
@@ -251,10 +268,9 @@ export function RubriqueContact({
     contactPublic: contactPublicApercu,
     numeroEnseigne: page.numeroEnseigne,
   });
-  const prochaineApercu = prochaineInscription(
-    etatApres.inscriptions.map((d, i) => ({ id: `apercu-${i}`, ...d })),
-    aujourdhui,
-  );
+  const repartitionCatalogue = repartirInscriptions(page.inscriptions, aujourdhui);
+  const repartitionApercu = repartirInscriptions(etatApres.inscriptions, aujourdhui);
+  const prochaineApercu = repartitionApercu.visible;
 
   // Liste fusionnée des années scolaires (catalogue + brouillon) pour l'affichage dans la carte Inscriptions.
   const anneesVisibles = [
@@ -274,12 +290,14 @@ export function RubriqueContact({
 
   const ouvrirAjoutOuModifTel = () => {
     setTelTouche(false);
+    setEssaye(false);
     majBrouillon({
       ...brouillon,
       telephone: {
         mode: 'saisir',
         saisie: page.telephonePublic ? afficherTelephone(page.telephonePublic) : '',
         accord: false,
+        numeroAccorde: null,
       },
     });
   };
@@ -444,12 +462,24 @@ export function RubriqueContact({
             <dt className="text-muted-foreground">Dates limites d’inscription au catalogue</dt>
             <dd className="m-0">
               {page.inscriptions.length > 0 ? (
-                <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-                  {page.inscriptions.map((d) => (
-                    <li key={d.anneeScolaire}>
-                      <b>{d.anneeScolaire}</b> : jusqu’au {dateLongue(d.limite)}
-                    </li>
-                  ))}
+                <ul className="m-0 flex list-none flex-col gap-1 p-0" data-inscriptions-catalogue>
+                  {page.inscriptions.map((d) => {
+                    const estVisible =
+                      repartitionCatalogue.visible?.anneeScolaire === d.anneeScolaire;
+                    const estPassee = d.limite < aujourdhui;
+                    return (
+                      <li key={d.anneeScolaire}>
+                        <b>{d.anneeScolaire}</b> : jusqu’au {dateLongue(d.limite)}{' '}
+                        <span className="text-xs text-muted-foreground">
+                          {estVisible
+                            ? '· affichée sur la fiche famille'
+                            : estPassee
+                              ? '· passée (non affichée)'
+                              : '· enregistrée (paraîtra après la précédente)'}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 'Aucune date limite enregistrée.'
@@ -616,26 +646,19 @@ export function RubriqueContact({
                       placeholder="+242 06 123 45 67"
                       className={v2.champ}
                       value={brouillon.telephone.saisie}
-                      aria-describedby={
-                        (telTouche || essaye) && erreurTelChamp
-                          ? `${idTelAide} ${idTelErreur}`
-                          : idTelAide
-                      }
-                      aria-invalid={((telTouche || essaye) && !!erreurTelChamp) || undefined}
+                      aria-describedby={erreurTelChamp ? `${idTelAide} ${idTelErreur}` : idTelAide}
+                      aria-invalid={!!erreurTelChamp || undefined}
                       onBlur={() => setTelTouche(true)}
-                      onChange={(ev) =>
+                      onChange={(ev) => {
+                        if (brouillon.telephone?.mode !== 'saisir') return;
                         majBrouillon({
                           ...brouillon,
                           telephone: {
                             mode: 'saisir',
-                            saisie: ev.target.value,
-                            accord:
-                              brouillon.telephone?.mode === 'saisir'
-                                ? brouillon.telephone.accord
-                                : false,
+                            ...modifierSaisieTelephone(brouillon.telephone, ev.target.value),
                           },
-                        })
-                      }
+                        });
+                      }}
                     />
                     <p id={idTelAide} className="m-0 text-sm text-muted-foreground">
                       Numéro congolais à 9 chiffres (ex. 06 123 45 67) ou format international
@@ -649,29 +672,27 @@ export function RubriqueContact({
                       id={idAccord}
                       type="checkbox"
                       checked={brouillon.telephone.accord}
-                      onChange={(ev) =>
+                      onChange={(ev) => {
+                        if (brouillon.telephone?.mode !== 'saisir') return;
                         majBrouillon({
                           ...brouillon,
                           telephone: {
                             mode: 'saisir',
-                            saisie:
-                              brouillon.telephone?.mode === 'saisir'
-                                ? brouillon.telephone.saisie
-                                : '',
-                            accord: ev.target.checked,
+                            ...basculerAccordTelephone(brouillon.telephone, ev.target.checked),
                           },
-                        })
-                      }
+                        });
+                      }}
                     />
                     <span>
                       Je peux publier ce numéro au nom de l’école.
                       <span className="block text-xs text-muted-foreground">
-                        Votre accord est daté du jour de l’envoi.
+                        Votre accord est daté du jour de l’envoi ; changer le numéro demande une
+                        nouvelle confirmation.
                       </span>
                     </span>
                   </label>
 
-                  {(telTouche || essaye) && erreurTelChamp && (
+                  {erreurTelChamp && (
                     <p id={idTelErreur} className={v2.erreur} role="alert">
                       {erreurTelChamp}
                     </p>
@@ -961,11 +982,38 @@ export function RubriqueContact({
 
               <div className="border-t border-border pt-2" data-apercu-inscriptions>
                 {prochaineApercu ? (
-                  <div className={cn(v2.bandeAttention, 'flex-col items-start gap-0.5')}>
-                    <b className="text-sm">
-                      Inscriptions jusqu’au {dateLongue(prochaineApercu.limite)}
-                    </b>
-                    <span className="text-xs">Année {prochaineApercu.anneeScolaire}.</span>
+                  <div className="flex flex-col gap-2">
+                    <div
+                      className={cn(v2.bandeAttention, 'flex-col items-start gap-0.5')}
+                      data-apercu-date-visible
+                    >
+                      <b className="text-sm">
+                        Inscriptions jusqu’au {dateLongue(prochaineApercu.limite)}
+                      </b>
+                      <span className="text-xs">
+                        Année {prochaineApercu.anneeScolaire} · seule échéance affichée sur la fiche
+                        famille.
+                      </span>
+                    </div>
+                    {repartitionApercu.autresAVenir.length > 0 && (
+                      <div
+                        className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+                        data-apercu-autres-dates
+                      >
+                        <p className="m-0 font-bold text-foreground">
+                          {repartitionApercu.autresAVenir.length > 1
+                            ? 'Autres dates enregistrées (non affichées tant que la précédente n’est pas passée)'
+                            : 'Autre date enregistrée (non affichée tant que la précédente n’est pas passée)'}
+                        </p>
+                        <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0">
+                          {repartitionApercu.autresAVenir.map((d) => (
+                            <li key={d.anneeScolaire}>
+                              <b>{d.anneeScolaire}</b> : jusqu’au {dateLongue(d.limite)}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="m-0 text-sm text-muted-foreground">

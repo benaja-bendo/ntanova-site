@@ -248,6 +248,12 @@ try {
   );
   if (initDate.statut >= 300) throw new Error(`Init date : ${initDate.statut} ${initDate.texte}`);
 
+  // Enregistrer aussi une date déjà passée sur Mpita (2025-2026) pour éprouver l'expiration avant reconstruction.
+  sql(`
+    insert into public.campus_enrollment_deadlines (campus_id, school_year, deadline, declared_on)
+    values ('${SITE.mpita}', '2025-2026', current_date - 5, current_date - 30);
+  `);
+
   sql(`update prive.reglages_vitrine set origine_publique = '${ORIGINE}'`);
   const chemin = (site) =>
     sql(
@@ -370,12 +376,21 @@ try {
         d,
       };
     }
+    const article = /<article\b[\s\S]*?<\/article>/i.exec(html)?.[0] ?? html;
+    const texteVisible = article
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
     return {
       statut: reponse.status,
       revision: un('data-revision-contact'),
       construiteLe: un('data-construite-le'),
       contact,
       html,
+      texteVisible,
     };
   };
   const constater = async (site) => {
@@ -460,6 +475,7 @@ try {
     'my_campus_contact(Plateau) rend A, l’enseigne en repli et la confirmation',
   );
   const idPropPlateau = randomUUID();
+  // Deux dates valides sans retirer la première (2026-2027 reste en place, 2027-2028 s'ajoute).
   const payloadPlateau = {
     p_id: idPropPlateau,
     p_campus: SITE.plateau,
@@ -467,10 +483,7 @@ try {
     p_base: luPlateau.json[0].base,
     p_proposed: {
       phone_change: { phone: TEL_B, consent: true },
-      deadline_changes: [
-        { school_year: '2026-2027', deadline: null },
-        { school_year: '2027-2028', deadline: '2027-09-30' },
-      ],
+      deadline_changes: [{ school_year: '2027-2028', deadline: '2027-09-30' }],
     },
   };
   const envoi1 = await rpc('submit_page_proposal', payloadPlateau, paul.jeton);
@@ -505,7 +518,7 @@ try {
       p_base: luMpita.json[0].base,
       p_proposed: {
         phone_change: { phone: TEL_MPITA, consent: true },
-        deadline_changes: [],
+        deadline_changes: [{ school_year: '2027-2028', deadline: '2027-09-30' }],
       },
     },
     rose.jeton,
@@ -583,23 +596,30 @@ try {
     'record_public_revision sur la révision A laisse la proposition en attente (acceptee)',
   );
 
-  // 8. 2e construction : Plateau sert B + 2027-2028 ; Mpita sert Appeler SANS WhatsApp -------------------------------------
+  // 8. 2e construction : Plateau avec deux dates valides (seule la 1re est visible) ; Mpita avec 1re date expirée ----------
   etape(
-    '8. Après reconstruction : Plateau sert B (Appeler + WhatsApp) et Mpita sert Appeler SANS WhatsApp',
+    '8. 2e construction : deux dates valides sur Plateau (seule la 1re visible), 1re date expirée sur Mpita (la 2e visible, sans WhatsApp)',
   );
   await servir(construire());
   const { lu: apresP, r: constatApresP } = await constater(SITE.plateau);
   constat(
     apresP.revision === revB &&
       apresP.contact?.t === TEL_B &&
-      apresP.contact?.d?.length === 1 &&
-      apresP.contact?.d?.[0]?.anneeScolaire === '2027-2028' &&
-      apresP.contact?.d?.[0]?.limite === '2027-09-30' &&
+      apresP.contact?.d?.length === 2 &&
+      apresP.contact?.d?.some(
+        (x) => x.anneeScolaire === '2026-2027' && x.limite === '2026-12-30',
+      ) &&
+      apresP.contact?.d?.some(
+        (x) => x.anneeScolaire === '2027-2028' && x.limite === '2027-09-30',
+      ) &&
       apresP.html.includes(`href="tel:+${TEL_B}"`) &&
-      apresP.html.includes(`https://wa.me/${TEL_B}`) &&
-      apresP.html.includes('30 septembre 2027') &&
-      apresP.html.includes('2027-2028'),
-    'Page famille Plateau reconstruite sert B (Appeler + WhatsApp) et la date 30 septembre 2027 (2027-2028)',
+      apresP.html.includes(`https://wa.me/${TEL_B}`),
+    'Plateau reconstruite : révision B, liens Appeler/WhatsApp (+B), et les deux dates dans data-contact-servi',
+  );
+  constat(
+    apresP.texteVisible.includes('30 décembre 2026') &&
+      !apresP.texteVisible.includes('30 septembre 2027'),
+    'Texte visible de Plateau (2 dates valides) : seule la 1re échéance (30 décembre 2026) paraît, pas la 2e',
   );
   constat(
     constatApresP.statut === 200 && statutDe(idPropPlateau) === 'en_ligne',
@@ -609,13 +629,41 @@ try {
   const { lu: apresM, r: constatApresM } = await constater(SITE.mpita);
   constat(
     apresM.contact?.t === TEL_MPITA &&
+      apresM.contact?.d?.some((x) => x.anneeScolaire === '2025-2026') &&
+      apresM.contact?.d?.some(
+        (x) => x.anneeScolaire === '2027-2028' && x.limite === '2027-09-30',
+      ) &&
       apresM.html.includes(`href="tel:+${TEL_MPITA}"`) &&
       !apresM.html.includes(`https://wa.me/${TEL_MPITA}`),
-    'Page famille Mpita (non confirmée) sert Appeler (+Mpita) SANS bouton WhatsApp',
+    'Mpita (non confirmée) : Appeler (+Mpita) SANS WhatsApp, attributs HTML complets',
+  );
+  constat(
+    apresM.texteVisible.includes('30 septembre 2027') && !apresM.texteVisible.includes('2025-2026'),
+    'Texte visible de Mpita (1re date expirée avant reconstruction) : la 2e échéance (30 septembre 2027) paraît seule',
   );
   constat(
     constatApresM.statut === 200 && statutDe(idPropMpita) === 'en_ligne',
-    'record_public_revision sur Mpita (non confirmée) passe sa proposition contact à en_ligne',
+    'record_public_revision sur Mpita (non confirmée, 1re date expirée) passe la proposition à en_ligne',
+  );
+
+  // 8 bis. Expiration de la 1re date de Plateau avant reconstruction : la 2e devient visible automatiquement ---------------
+  etape(
+    '8 bis. Expiration de la 1re date de Plateau avant reconstruction : la 2e date (30 septembre 2027) devient visible',
+  );
+  sql(`
+    update public.campus_enrollment_deadlines
+    set deadline = current_date - 1
+    where campus_id = '${SITE.plateau}' and school_year = '2026-2027';
+  `);
+  const revExpire = revContact(SITE.plateau);
+  await servir(construire());
+  const pExpire = await lireServie(SITE.plateau);
+  constat(
+    pExpire.revision === revExpire &&
+      pExpire.contact?.d?.length === 2 &&
+      pExpire.texteVisible.includes('30 septembre 2027') &&
+      !pExpire.texteVisible.includes('30 décembre 2026'),
+    'Après expiration de la 1re date et reconstruction, le texte visible de Plateau bascule sur 30 septembre 2027',
   );
 
   // 9. Retrait du contact public sur Plateau : repli sur l'enseigne --------------------------------------------------------

@@ -60,6 +60,7 @@ import {
   type PropositionHoraires,
   type RubriqueVitrine,
 } from '../../modele/vitrine-ecole';
+import { remonterEcranEcole } from './CadreEcole';
 import {
   brouillonContactVide,
   ResumeContact,
@@ -674,7 +675,7 @@ export function MaPage({
     history.pushState({ ...(history.state ?? {}), [CLE_HISTOIRE]: r }, '');
     focusApres.current = 'rubrique';
     setOuverte(r);
-    scrollTo({ top: 0 });
+    remonterEcranEcole();
   };
 
   // Ce que lisent les familles : la fiche servie, lue sur ce site web (reprise du 05/12).

@@ -6,15 +6,20 @@ import {
   actionsContactFamille,
   anneeScolaireParDefaut,
   anneesScolairesSuggerees,
+  basculerAccordTelephone,
   changementsContactDeLaProposition,
   contactApres,
   contactDeLaBase,
   contactEncoreServi,
   erreurContact,
   erreurDateLimiteProposee,
+  erreurFormatTelephone,
   lireTelephonePropose,
   memeBaseContact,
   memeEnvoiContact,
+  modifierSaisieTelephone,
+  repartirInscriptions,
+  resumeInscriptionsPourFamille,
   sourceTelephoneFamille,
   texteDuContact,
 } from '../../src/modele/contact-propose';
@@ -104,6 +109,38 @@ describe('validation avant envoi (téléphone, accord, dates limites par année 
     expect(lireTelephonePropose('06 600 22 22', false).erreur).toMatch(/Confirmez/);
     expect(lireTelephonePropose('+242 006 600 22 22', true).erreur).toMatch(/9 chiffres/);
     expect(lireTelephonePropose('abc', true).erreur).toMatch(/valide/);
+    expect(erreurFormatTelephone('06 600 22 22')).toEqual({ numero: B, erreur: null });
+  });
+
+  it('accord daté : conservé si seul le format/espaces change, réinitialisé dès que le numéro normalisé change', () => {
+    let etat = basculerAccordTelephone(
+      { saisie: '06 600 11 11', accord: false, numeroAccorde: null },
+      true,
+    );
+    expect(etat).toEqual({ saisie: '06 600 11 11', accord: true, numeroAccorde: A });
+
+    // Format / espaces seulement : l'accord reste.
+    etat = modifierSaisieTelephone(etat, '+242 066001111');
+    expect(etat).toEqual({ saisie: '+242 066001111', accord: true, numeroAccorde: A });
+    etat = modifierSaisieTelephone(etat, '06-600-11-11');
+    expect(etat).toEqual({ saisie: '06-600-11-11', accord: true, numeroAccorde: A });
+
+    // Numéro normalisé différent (B) : accord réinitialisé, envoi bloqué jusqu'à reconfirmation.
+    etat = modifierSaisieTelephone(etat, '06 600 22 22');
+    expect(etat).toEqual({ saisie: '06 600 22 22', accord: false, numeroAccorde: null });
+    expect(lireTelephonePropose(etat.saisie, etat.accord).erreur).toMatch(/Confirmez/);
+
+    // Reconfirmation sur B : envoi autorisé.
+    etat = basculerAccordTelephone(etat, true);
+    expect(etat).toEqual({ saisie: '06 600 22 22', accord: true, numeroAccorde: B });
+    expect(lireTelephonePropose(etat.saisie, etat.accord)).toEqual({ numero: B, erreur: null });
+
+    // Cocher avant de saisir un numéro valide, puis saisir A : exige une confirmation après saisie.
+    const avantSaisie = basculerAccordTelephone(
+      { saisie: '', accord: false, numeroAccorde: null },
+      true,
+    );
+    expect(modifierSaisieTelephone(avantSaisie, '06 600 11 11').accord).toBe(false);
   });
 
   it('calcule les années scolaires suggérées et rejette une date limite passée ou invalide', () => {
@@ -222,7 +259,7 @@ describe('projection après application, idempotence et texte de comparaison', (
     expect(memeEnvoiContact(a, b)).toBe(true);
   });
 
-  it('texteDuContact filtre les dates limites passées et distingue public confirmé, non confirmé et enseigne', () => {
+  it('texteDuContact filtre les dates limites passées, distingue l’échéance affichée des autres enregistrées, et suit les règles famille', () => {
     expect(
       texteDuContact(
         {
@@ -239,6 +276,35 @@ describe('projection après application, idempotence et texte de comparaison', (
     ).toBe(
       '+242 06 600 11 11 (Appel et WhatsApp) · Inscriptions 2026-2027 : jusqu’au 31 décembre 2026',
     );
+
+    const deuxDates = [
+      { anneeScolaire: '2026-2027', limite: '2026-12-31' },
+      { anneeScolaire: '2027-2028', limite: '2027-09-30' },
+    ];
+    expect(repartirInscriptions(deuxDates, AUJOURDHUI)).toEqual({
+      visible: { anneeScolaire: '2026-2027', limite: '2026-12-31' },
+      autresAVenir: [{ anneeScolaire: '2027-2028', limite: '2027-09-30' }],
+      passees: [],
+    });
+    expect(resumeInscriptionsPourFamille(deuxDates, AUJOURDHUI)).toEqual({
+      visible: '2026-2027 jusqu’au 31 décembre 2026',
+      autres: '2027-2028 jusqu’au 30 septembre 2027',
+    });
+    expect(
+      texteDuContact(
+        { telephonePublic: A, numeroEnseigne: null, confirme: true, inscriptions: deuxDates },
+        AUJOURDHUI,
+      ),
+    ).toBe(
+      '+242 06 600 11 11 (Appel et WhatsApp) · Affichée : inscriptions 2026-2027 jusqu’au 31 décembre 2026 · Autre date enregistrée (non affichée) : 2027-2028 jusqu’au 30 septembre 2027',
+    );
+
+    // Quand la première date expire, la seconde devient automatiquement l'échéance affichée.
+    expect(repartirInscriptions(deuxDates, '2027-01-01')).toEqual({
+      visible: { anneeScolaire: '2027-2028', limite: '2027-09-30' },
+      autresAVenir: [],
+      passees: [{ anneeScolaire: '2026-2027', limite: '2026-12-31' }],
+    });
     expect(
       texteDuContact(
         { telephonePublic: A, numeroEnseigne: null, confirme: false, inscriptions: [] },

@@ -384,11 +384,32 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
       const vue = servies[siteId] ?? null;
       const resultats: { propositionId: string; statut: StatutProposition }[] = [];
       let servieAJour = false;
+      let contactServi:
+        | {
+            telephonePublic: string | null;
+            numeroEnseigne: string | null;
+            confirme: boolean;
+            inscriptions: { anneeScolaire: string; limite: string }[];
+          }
+        | null
+        | undefined;
       ecrireEtatEcole((e) => {
         const page = (e.pages ?? {})[siteId];
+        const site = e.sites.find((s) => s.id === siteId);
         const actuelle = revisionDe(e, siteId, rubrique);
         servieAJour = !!vue && vue === actuelle;
-        const etablissementId = e.sites.find((s) => s.id === siteId)?.etablissementId;
+        if (rubrique === 'contact' && servieAJour && page) {
+          contactServi = {
+            telephonePublic: page.telephonePublic ?? null,
+            numeroEnseigne: page.telephonePublic ? null : (page.numeroEnseigne ?? null),
+            confirme: site?.confirme === true,
+            inscriptions: (page.inscriptions ?? []).map((d) => ({
+              anneeScolaire: d.anneeScolaire,
+              limite: d.limite,
+            })),
+          };
+        }
+        const etablissementId = site?.etablissementId;
         for (const p of (e.propositions ?? []).filter(
           (x) =>
             (rubrique === 'mot' ? x.etablissementId === etablissementId : x.siteId === siteId) &&
@@ -467,7 +488,12 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
       });
       // La page servie porte la révision du catalogue : elle a été reconstruite, « Ma page » la relira (lot C1).
       if (servieAJour) reconstruirePageServie(siteId);
-      return { revisionVue: vue, construiteLe: vue ? construiteLe : null, resultats };
+      return {
+        revisionVue: vue,
+        construiteLe: vue ? construiteLe : null,
+        resultats,
+        ...(contactServi !== undefined ? { contactServi } : {}),
+      };
     },
   };
 }

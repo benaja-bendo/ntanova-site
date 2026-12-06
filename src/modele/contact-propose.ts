@@ -194,11 +194,11 @@ function dateIsoValide(valeur: string): boolean {
   return d.getUTCFullYear() === a && d.getUTCMonth() === m - 1 && d.getUTCDate() === j;
 }
 
-/** Contrôle d'un numéro saisi avant ajout ou correction (retourne le numéro normalisé ou une erreur claire). */
-export function lireTelephonePropose(
-  saisie: string,
-  accord: boolean,
-): { numero: string | null; erreur: string | null } {
+/** Contrôle du format seul (sans exiger la case d'accord), pour la validation au sortir du champ. */
+export function erreurFormatTelephone(saisie: string): {
+  numero: string | null;
+  erreur: string | null;
+} {
   const numero = normaliserTelephone(saisie);
   if (!numero) return { numero: null, erreur: 'Indiquez un numéro valide (ex. 06 123 45 67).' };
   const suspect = numeroCongolaisSuspect(numero);
@@ -207,12 +207,63 @@ export function lireTelephonePropose(
       numero: null,
       erreur: `Un numéro congolais compte 9 chiffres après +242 (vous en avez saisi ${suspect.chiffres}).`,
     };
+  return { numero, erreur: null };
+}
+
+/** Contrôle d'un numéro saisi avant ajout ou correction (retourne le numéro normalisé ou une erreur claire). */
+export function lireTelephonePropose(
+  saisie: string,
+  accord: boolean,
+): { numero: string | null; erreur: string | null } {
+  const { numero, erreur } = erreurFormatTelephone(saisie);
+  if (erreur) return { numero: null, erreur };
   if (!accord)
     return {
       numero: null,
       erreur: 'Confirmez que vous pouvez publier ce numéro au nom de l’école.',
     };
   return { numero, erreur: null };
+}
+
+/** État de saisie du téléphone dans « Ma page » : l'accord reste attaché au numéro normalisé confirmé. */
+export interface EtatSaisieTelephone {
+  saisie: string;
+  accord: boolean;
+  /** Le numéro normalisé pour lequel la case a été cochée ; nul tant qu'aucun numéro valide n'est confirmé. */
+  numeroAccorde: string | null;
+}
+
+/**
+ * Quand la personne modifie la saisie du numéro :
+ * - un simple changement d'espaces, de tirets ou de format (`06 …` vs `+242 06 …`) conserve l'accord si le numéro
+ *   normalisé reste identique ;
+ * - tout autre changement (numéro normalisé différent ou saisie incomplète) réinitialise la case et exige un nouvel accord.
+ */
+export function modifierSaisieTelephone(
+  precedent: EtatSaisieTelephone,
+  nouvelleSaisie: string,
+): EtatSaisieTelephone {
+  if (!precedent.accord) {
+    return { saisie: nouvelleSaisie, accord: false, numeroAccorde: null };
+  }
+  const norm = normaliserTelephone(nouvelleSaisie);
+  if (norm !== null && precedent.numeroAccorde !== null && norm === precedent.numeroAccorde) {
+    return { saisie: nouvelleSaisie, accord: true, numeroAccorde: precedent.numeroAccorde };
+  }
+  return { saisie: nouvelleSaisie, accord: false, numeroAccorde: null };
+}
+
+/** Coche ou décoche la case d'accord en mémorisant le numéro normalisé courant. */
+export function basculerAccordTelephone(
+  precedent: EtatSaisieTelephone,
+  coche: boolean,
+): EtatSaisieTelephone {
+  if (!coche) return { ...precedent, accord: false, numeroAccorde: null };
+  return {
+    ...precedent,
+    accord: true,
+    numeroAccorde: normaliserTelephone(precedent.saisie),
+  };
 }
 
 /** Contrôle d'une date limite d'inscription avant envoi. */
@@ -415,9 +466,57 @@ export function memeEnvoiContact(
   );
 }
 
+/** Répartition des dates limites d'inscription selon la règle unique de la fiche famille (une seule échéance affichée). */
+export interface RepartitionInscriptions<T extends { anneeScolaire: string; limite: string }> {
+  /** La seule échéance affichée sur la fiche famille : la plus proche >= aujourd'hui. */
+  visible: T | null;
+  /** Les autres échéances à venir enregistrées au catalogue (paraîtront une fois la précédente passée). */
+  autresAVenir: T[];
+  /** Les échéances passées encore présentes au catalogue (ne paraissent plus sur la fiche famille). */
+  passees: T[];
+}
+
+export function repartirInscriptions<T extends { anneeScolaire: string; limite: string }>(
+  inscriptions: readonly T[],
+  aujourdHui = jourDuCongo(),
+): RepartitionInscriptions<T> {
+  const aVenir = inscriptions
+    .filter((d) => d.limite >= aujourdHui)
+    .sort(
+      (a, b) => a.limite.localeCompare(b.limite) || a.anneeScolaire.localeCompare(b.anneeScolaire),
+    );
+  const passees = inscriptions
+    .filter((d) => d.limite < aujourdHui)
+    .sort(
+      (a, b) => a.limite.localeCompare(b.limite) || a.anneeScolaire.localeCompare(b.anneeScolaire),
+    );
+  return {
+    visible: aVenir[0] ?? null,
+    autresAVenir: aVenir.slice(1),
+    passees,
+  };
+}
+
+/** Phrase factuelle distinguant l'échéance visible sur la fiche famille des autres dates enregistrées. */
+export function resumeInscriptionsPourFamille(
+  inscriptions: readonly { anneeScolaire: string; limite: string }[],
+  aujourdHui = jourDuCongo(),
+): { visible: string | null; autres: string | null } {
+  const { visible, autresAVenir } = repartirInscriptions(inscriptions, aujourdHui);
+  const txtVisible = visible
+    ? `${visible.anneeScolaire} jusqu’au ${dateLongue(visible.limite)}`
+    : null;
+  const txtAutres =
+    autresAVenir.length > 0
+      ? autresAVenir.map((d) => `${d.anneeScolaire} jusqu’au ${dateLongue(d.limite)}`).join(', ')
+      : null;
+  return { visible: txtVisible, autres: txtAutres };
+}
+
 /**
  * Résumé déterministe de Contact et inscriptions pour la vue d'ensemble de « Ma page » (`BlocACircuit`) et la comparaison
  * entre page servie (A), catalogue (C) et proposition (B). `null` : ni numéro ni date limite à montrer.
+ * Distingue la seule échéance visible sur la fiche famille des autres échéances à venir enregistrées.
  */
 export function texteDuContact(
   p: {
@@ -436,11 +535,21 @@ export function texteDuContact(
   } else if (p.numeroEnseigne) {
     morceaux.push(`${afficherTelephone(p.numeroEnseigne)} (lu sur l’enseigne)`);
   }
-  const aVenir = [...p.inscriptions]
-    .filter((d) => d.limite >= aujourdHui)
-    .sort((a, b) => a.anneeScolaire.localeCompare(b.anneeScolaire));
-  for (const d of aVenir) {
-    morceaux.push(`Inscriptions ${d.anneeScolaire} : jusqu’au ${dateLongue(d.limite)}`);
+  const { visible, autresAVenir } = repartirInscriptions(p.inscriptions, aujourdHui);
+  if (visible) {
+    if (autresAVenir.length > 0) {
+      const listeAutres = autresAVenir
+        .map((d) => `${d.anneeScolaire} jusqu’au ${dateLongue(d.limite)}`)
+        .join(', ');
+      morceaux.push(
+        `Affichée : inscriptions ${visible.anneeScolaire} jusqu’au ${dateLongue(visible.limite)}`,
+        `${autresAVenir.length > 1 ? 'Autres dates enregistrées (non affichées)' : 'Autre date enregistrée (non affichée)'} : ${listeAutres}`,
+      );
+    } else {
+      morceaux.push(
+        `Inscriptions ${visible.anneeScolaire} : jusqu’au ${dateLongue(visible.limite)}`,
+      );
+    }
   }
   return morceaux.length ? morceaux.join(' · ') : null;
 }

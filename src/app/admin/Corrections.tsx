@@ -16,7 +16,12 @@ import type { PortAdministration } from '../../modele/ports';
 import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/ports';
 import { dateLongue } from '../../modele/pointe-noire';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
-import { actionsContactFamille, contactApres, memeBaseContact } from '../../modele/contact-propose';
+import {
+  actionsContactFamille,
+  contactApres,
+  memeBaseContact,
+  resumeInscriptionsPourFamille,
+} from '../../modele/contact-propose';
 import { afficherTelephone } from '../../modele/telephone';
 import {
   libelleRubrique,
@@ -267,19 +272,36 @@ function Carte({
       const construite = r.construiteLe
         ? ` Page servie construite le ${heure(r.construiteLe)}.`
         : '';
+      const detailInscriptions =
+        p.rubrique === 'contact' && r.contactServi
+          ? (() => {
+              const ins = resumeInscriptionsPourFamille(r.contactServi.inscriptions);
+              if (!ins.visible && !ins.autres) return '';
+              const parts: string[] = [];
+              if (ins.visible) parts.push(`Échéance affichée sur la fiche : ${ins.visible}.`);
+              if (ins.autres)
+                parts.push(
+                  `Autres dates enregistrées (non affichées tant que la précédente n’est pas passée) : ${ins.autres}.`,
+                );
+              return ` ${parts.join(' ')}`;
+            })()
+          : '';
       setRetour(null);
       annoncer(
         mienne === 'en_ligne'
-          ? { ton: 'envoye', texte: `La version acceptée est servie : en ligne.${construite}` }
+          ? {
+              ton: 'envoye',
+              texte: `La version acceptée est servie : en ligne.${construite}${detailInscriptions}`,
+            }
           : mienne === 'remplacee'
             ? {
                 ton: 'attente',
-                texte: `Une version plus récente est servie à sa place : remplacée.${construite}`,
+                texte: `Une version plus récente est servie à sa place : remplacée.${construite}${detailInscriptions}`,
               }
             : {
                 ton: 'attente',
                 texte: r.revisionVue
-                  ? `La page servie porte une autre version : pas encore en ligne (construction à relancer ?).${construite}`
+                  ? `La page servie porte une autre version : pas encore en ligne (construction à relancer ?).${construite}${detailInscriptions}`
                   : 'La page servie ne porte aucune version : pas encore en ligne.',
               },
       );
@@ -662,6 +684,20 @@ function ChangementContact({ p }: { p: PropositionARelire }) {
             : 'pas de WhatsApp (page non confirmée)'}
         .
       </p>
+      {(() => {
+        const ins = resumeInscriptionsPourFamille(apres.inscriptions);
+        if (!ins.visible && !ins.autres) return null;
+        return (
+          <p className={v2.mention} data-contact-inscriptions-apres>
+            {ins.visible
+              ? `Échéance affichée sur la fiche famille : ${ins.visible}.`
+              : 'Aucune échéance affichée sur la fiche famille.'}
+            {ins.autres
+              ? ` Autres dates enregistrées (non affichées tant que la précédente n’est pas passée) : ${ins.autres}.`
+              : ''}
+          </p>
+        );
+      })()}
       {bouge && (
         <p className={cn(v2.mention, 'font-bold')}>
           Au catalogue aujourd’hui :{' '}

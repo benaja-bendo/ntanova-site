@@ -5,6 +5,7 @@
  * ligne » suppose d'avoir lu, à l'URL publique de la fiche, la révision exacte acceptée.
  */
 import { contactApres, memeBaseContact, type ContactARelire } from './contact-propose';
+import type { ContactServi } from './page-servie';
 import {
   apercuApres,
   memesLignes,
@@ -108,6 +109,8 @@ export interface ConstatMiseEnLigne {
   construiteLe: string | null;
   /** Chaque proposition acceptée du site et ce qu'elle devient. */
   resultats: { propositionId: string; statut: StatutProposition }[];
+  /** Lot C2-b : le contact et les dates d'inscription lus sur la page servie lors du constat. */
+  contactServi?: ContactServi | null;
 }
 
 export interface PortRelectureVitrine {

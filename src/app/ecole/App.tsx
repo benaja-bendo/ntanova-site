@@ -61,6 +61,7 @@ import {
 } from './session-onglet';
 import {
   CadreEcole,
+  remonterEcranEcole,
   TitreDestination,
   detailsDesEcoles,
   libelleSite,
@@ -633,7 +634,7 @@ export default function App({
     setFocusTitre(true);
     sauvegarderNavigation(compte, site?.siteId ?? siteChoisi, prochaine);
     mettreDansLHistoire(`${location.pathname}${location.search}#${prochaine}`, rubriquePage);
-    scrollTo({ top: 0 });
+    remonterEcranEcole();
   };
   /** Un autre site ; `vers` : la destination où l'ouvrir (« Quelle école, quel site ? » mène à l'Accueil du site choisi). */
   const choisirSite = (id: string, vers?: RubriqueEcole) => {
@@ -645,7 +646,7 @@ export default function App({
     sauvegarderNavigation(compte, id, vers ?? rubrique);
     // L'écran du nouveau site est remonté : son titre prend le focus et s'annonce.
     setFocusTitre(true);
-    scrollTo({ top: 0 });
+    remonterEcranEcole();
   };
 
   const bandeaux = (
