@@ -37,6 +37,8 @@ export const libelleRubrique: Record<RubriqueVitrine, string> = {
   logo: 'Logo de l’établissement',
   medias_site: 'Couverture et photos du site',
   localisation: 'Adresse, repère et point sur la carte',
+  enseignement: 'Niveaux, langues et séries',
+  places_effectifs: 'Places disponibles et effectifs',
 };
 
 /** Les rubriques communes à tout l'établissement (exigent un mandat de portée établissement). */
@@ -98,6 +100,18 @@ const MOTS: Record<RubriqueVitrine, { acceptes: string; des: string; vos: string
       acceptes: 'Adresse et position acceptées',
       des: 'de l’adresse et de la position',
       vos: 'Votre adresse et votre position sont',
+      leur: 'leur',
+    },
+    enseignement: {
+      acceptes: 'Niveaux et enseignement acceptés',
+      des: 'de l’enseignement',
+      vos: 'Vos niveaux et séries sont',
+      leur: 'leur',
+    },
+    places_effectifs: {
+      acceptes: 'Places et effectifs acceptés',
+      des: 'des places et effectifs',
+      vos: 'Vos places et effectifs sont',
       leur: 'leur',
     },
   };
@@ -555,6 +569,8 @@ export const ATTRIBUT_REVISION: Record<RubriqueVitrine, string> = {
   logo: 'data-revision-logo',
   medias_site: 'data-revision-medias-site',
   localisation: 'data-revision-localisation',
+  enseignement: 'data-revision-enseignement',
+  places_effectifs: 'data-revision-places-effectifs',
 };
 
 /**

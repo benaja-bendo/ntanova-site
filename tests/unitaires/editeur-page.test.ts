@@ -3,11 +3,15 @@ import {
   dansLeCongo,
   deplacerElement,
   distanceMetres,
+  erreurEnseignement,
   erreurIdentiteEtablissement,
+  erreurPlacesEffectifs,
+  versSqlEnseignement,
   versSqlIdentiteEtablissement,
   versSqlIdentiteSite,
   versSqlLocalisationProposee,
   versSqlLogoPropose,
+  versSqlPlacesEffectifs,
 } from '../../src/modele/editeur-page';
 
 const BASE_ETAB = {
@@ -120,6 +124,106 @@ describe('editeur-page', () => {
       latitude: -4.2715,
       longitude: 15.2725,
       gps_used: false,
+    });
+  });
+
+  it('valide et sérialise enseignement (cycles, langues, séries)', () => {
+    const base = {
+      cycles: ['college' as const],
+      programme: null,
+      langues: ['francais' as const],
+      series: [],
+    };
+    const propose = {
+      cycles: ['lycee' as const, 'college' as const],
+      programme: '  Programme congolais  ',
+      langues: ['anglais' as const, 'francais' as const],
+      series: [
+        {
+          cycle: 'lycee' as const,
+          titre: '  Série C  ',
+          serieBac: 'c' as const,
+          diplome: 'bac' as const,
+          rythmes: ['jour' as const],
+        },
+      ],
+    };
+    expect(erreurEnseignement(propose, base)).toBeNull();
+    expect(erreurEnseignement({ ...base }, base)).toBeTruthy();
+    expect(erreurEnseignement({ ...base, cycles: [] }, base)).toBeTruthy();
+    expect(versSqlEnseignement(propose)).toEqual({
+      cycles: ['college', 'lycee'],
+      curriculum_note: 'Programme congolais',
+      teaching_languages: ['anglais', 'francais'],
+      series: [
+        {
+          cycle: 'lycee',
+          title: 'Série C',
+          bac_track: 'c',
+          diploma: 'bac',
+          rhythms: ['jour'],
+        },
+      ],
+    });
+  });
+
+  it('valide et sérialise places_effectifs (opt-in, précision autre)', () => {
+    const base = {
+      afficherPlacesPublic: false,
+      afficherEffectifsPublic: false,
+      places: [],
+      effectifs: [],
+    };
+    const propose = {
+      afficherPlacesPublic: true,
+      afficherEffectifsPublic: true,
+      places: [
+        {
+          cycle: 'lycee' as const,
+          classe: ' Seconde C ',
+          etat: 'disponibles' as const,
+          precision: 'Rentrée octobre',
+        },
+      ],
+      effectifs: [
+        {
+          cycle: 'college' as const,
+          classe: '6e',
+          tranche: '20_a_34' as const,
+          precision: null,
+        },
+      ],
+    };
+    expect(erreurPlacesEffectifs(propose, base, ['college', 'lycee'])).toBeNull();
+    expect(
+      erreurPlacesEffectifs(
+        {
+          ...propose,
+          places: [{ cycle: 'lycee', classe: '1re', etat: 'autre', precision: null }],
+        },
+        base,
+        ['college', 'lycee'],
+      ),
+    ).toBeTruthy();
+    expect(versSqlPlacesEffectifs(propose)).toEqual({
+      show_openings_public: true,
+      show_class_sizes_public: true,
+      openings: [
+        {
+          cycle: 'lycee',
+          level_label: 'Seconde C',
+          state: 'disponibles',
+          detail: 'Rentrée octobre',
+        },
+      ],
+      class_sizes: [
+        {
+          cycle: 'college',
+          level_label: '6e',
+          band: '20_a_34',
+          detail: null,
+        },
+      ],
     });
   });
 });

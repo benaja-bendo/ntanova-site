@@ -118,6 +118,8 @@ export const TITRES: Record<RubriqueApercu, string> = {
   logo: 'Logo',
   medias_site: 'Couverture et photos',
   localisation: 'Adresse et carte',
+  enseignement: 'Niveaux, langues et séries',
+  places_effectifs: 'Places et effectifs',
   mot: 'Mot de la direction',
   frais: 'Frais',
   contact: 'Contact et inscriptions',
