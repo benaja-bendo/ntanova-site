@@ -7,16 +7,20 @@ import {
   erreurAgrement,
   erreurEnseignement,
   erreurFormationsSuperieur,
+  erreurFrais,
   erreurIdentiteEtablissement,
+  erreurNouvelles,
   erreurPlacesEffectifs,
   versSqlAdmission,
   versSqlAgrement,
   versSqlEnseignement,
   versSqlFormationsSuperieur,
+  versSqlFrais,
   versSqlIdentiteEtablissement,
   versSqlIdentiteSite,
   versSqlLocalisationProposee,
   versSqlLogoPropose,
+  versSqlNouvelles,
   versSqlPlacesEffectifs,
 } from '../../src/modele/editeur-page';
 
@@ -330,5 +334,67 @@ describe('editeur-page', () => {
       erreurAgrement({ agrements: [{ ...agrProp.agrements[0]!, delivreLe: null }] }, agrBase),
     ).toBeTruthy();
     expect((versSqlAgrement(agrProp).accreditations as unknown[]).length).toBe(1);
+  });
+
+  it('valide et sérialise frais (accord daté, 0 FCFA, cantine) et nouvelles', () => {
+    const fBase = { consentement: false, lignes: [] };
+    const fProp = {
+      consentement: true,
+      lignes: [
+        {
+          cycle: 'primaire' as const,
+          classe: 'CP1 à CM2',
+          formationId: null,
+          anneeScolaire: '2026-2027',
+          minimum: 15000,
+          maximum: 20000,
+          periode: 'mois' as const,
+          precisionPeriode: null,
+          moisFactures: 9,
+          inscription: 10000,
+          reinscription: 5000,
+          cantine: 25000,
+          periodeCantine: 'mois' as const,
+          note: 'Tenue non comprise',
+        },
+      ],
+    };
+    expect(erreurFrais(fProp, fBase)).toBeNull();
+    expect(erreurFrais({ ...fProp, consentement: false }, fBase)).toBeTruthy();
+    expect(versSqlFrais(fProp).consent).toBe(true);
+
+    const nBase = { nouvelles: [] };
+    const nProp = {
+      nouvelles: [
+        {
+          id: null,
+          genre: 'inscriptions' as const,
+          titre: 'Rentrée 2026-2027',
+          texte: 'Inscriptions ouvertes au secrétariat.',
+          publieeLe: '2026-12-06',
+          mediaId: null,
+          nouveauMediaChemin: null,
+          nouveauMediaThumb: null,
+          legendeMedia: null,
+          sansEnfantConfirme: false,
+        },
+      ],
+    };
+    expect(erreurNouvelles(nProp, nBase)).toBeNull();
+    expect(
+      erreurNouvelles(
+        {
+          nouvelles: [
+            {
+              ...nProp.nouvelles[0]!,
+              nouveauMediaChemin: 'propositions/00000000-0000-4000-8000-000000000001/a.webp',
+              sansEnfantConfirme: false,
+            },
+          ],
+        },
+        nBase,
+      ),
+    ).toBeTruthy();
+    expect((versSqlNouvelles(nProp).posts as unknown[]).length).toBe(1);
   });
 });

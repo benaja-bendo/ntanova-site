@@ -204,6 +204,8 @@ export const listes = {
     'formations_superieur',
     'admission',
     'agrement',
+    'frais',
+    'nouvelles',
   ],
   statut_proposition: [
     'envoyee',

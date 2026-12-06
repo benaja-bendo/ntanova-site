@@ -70,7 +70,8 @@ export type Geste =
   | { quoi: 'reprise' }
   | { quoi: 'annuler'; invitation: InvitationAdmin }
   | { quoi: 'suspendre' | 'retablir' | 'retirer'; mandat: MandatAdmin }
-  | { quoi: 'deleguer_contact' | 'retirer_delegation_contact'; mandat: MandatAdmin };
+  | { quoi: 'deleguer_contact' | 'retirer_delegation_contact'; mandat: MandatAdmin }
+  | { quoi: 'deleguer_frais' | 'retirer_delegation_frais'; mandat: MandatAdmin };
 
 const libelleGesteMandat = {
   suspendre: 'Suspendre',
@@ -78,6 +79,8 @@ const libelleGesteMandat = {
   retirer: 'Retirer',
   deleguer_contact: 'Déléguer le numéro public',
   retirer_delegation_contact: 'Retirer la délégation numéro',
+  deleguer_frais: 'Déléguer les frais (P10)',
+  retirer_delegation_frais: 'Retirer la délégation frais',
 } as const;
 
 export function AccesEcole({
@@ -281,6 +284,9 @@ export function AccesEcole({
                   {m.role === 'tient_la_page' && m.delegationContact && (
                     <span className={v2.pastilleNeutre}>Délégation numéro public</span>
                   )}
+                  {m.role === 'tient_la_page' && m.delegationFrais && (
+                    <span className={v2.pastilleNeutre}>Délégation frais (P10)</span>
+                  )}
                 </div>
                 <div className={v2.actions}>
                   {m.role === 'tient_la_page' && (
@@ -299,6 +305,22 @@ export function AccesEcole({
                       {m.delegationContact
                         ? 'Retirer la délégation numéro'
                         : 'Déléguer le numéro public'}
+                    </Bouton>
+                  )}
+                  {m.role === 'tient_la_page' && admin.changerDelegationFrais && (
+                    <Bouton
+                      variante="secondaire"
+                      className={v2.petit}
+                      onClick={() =>
+                        setGeste({
+                          quoi: m.delegationFrais ? 'retirer_delegation_frais' : 'deleguer_frais',
+                          mandat: m,
+                        })
+                      }
+                    >
+                      {m.delegationFrais
+                        ? 'Retirer la délégation frais'
+                        : 'Déléguer les frais (P10)'}
                     </Bouton>
                   )}
                   {m.statut === 'actif' ? (
@@ -463,6 +485,17 @@ export function AccesEcole({
                   autorise
                     ? 'La délégation sur le numéro public est accordée.'
                     : 'La délégation sur le numéro public est retirée.',
+                );
+              } else if (
+                geste.quoi === 'deleguer_frais' ||
+                geste.quoi === 'retirer_delegation_frais'
+              ) {
+                const autorise = geste.quoi === 'deleguer_frais';
+                await admin.changerDelegationFrais?.(geste.mandat.id, autorise, motif);
+                surChangement(
+                  autorise
+                    ? 'La délégation P10 sur les frais est accordée.'
+                    : 'La délégation P10 sur les frais est retirée.',
                 );
               } else {
                 await admin.changerMandat(geste.mandat.id, geste.quoi, motif);
@@ -739,7 +772,11 @@ export function GesteAvecMotif({
           ? `Déléguer le numéro public à ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`
           : geste.quoi === 'retirer_delegation_contact'
             ? `Retirer la délégation numéro public de ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`
-            : `${libelleGesteMandat[geste.quoi]} l’accès de ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`;
+            : geste.quoi === 'deleguer_frais'
+              ? `Déléguer les frais (P10) à ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`
+              : geste.quoi === 'retirer_delegation_frais'
+                ? `Retirer la délégation frais de ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`
+                : `${libelleGesteMandat[geste.quoi]} l’accès de ${geste.mandat.email ?? geste.mandat.nom ?? 'ce compte'}`;
   return (
     <form
       className={v2.motif}

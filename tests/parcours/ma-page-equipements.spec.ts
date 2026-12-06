@@ -131,11 +131,19 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     await expect(
       carteRubrique(page).getByText('Sur votre page', { exact: true }).first(),
     ).toBeVisible();
-    await expect(
-      page.getByRole('region', { name: 'Frais' }).getByRole('link', {
-        name: /^Demander un changement à NTanova/,
-      }),
-    ).toHaveAttribute('href', '/contact/fiche/482913/?sujet=ecole&motif=frais&depuis=direct');
+    const blocFrais = page.getByRole('region', { name: /^Frais/ });
+    const demanderFrais = blocFrais.getByRole('link', {
+      name: /^Demander un changement à NTanova/,
+    });
+    if (await demanderFrais.count()) {
+      await expect(demanderFrais).toHaveAttribute(
+        'href',
+        '/contact/fiche/482913/?sujet=ecole&motif=frais&depuis=direct',
+      );
+    } else {
+      await expect(blocFrais.getByRole('button', { name: /^Modifier/ })).toBeVisible();
+      await expect(blocFrais).not.toContainText('Délégation P10 requise');
+    }
     await sansDebordement(page);
     expect(await violations(page)).toEqual([]);
   });

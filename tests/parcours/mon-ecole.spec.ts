@@ -1834,15 +1834,12 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
     await expect(
       bloc('Mot de la direction').getByRole('button', { name: 'Lire : le mot de la direction' }),
     ).toBeVisible();
-    await expect(bloc('Frais')).toContainText('Publié');
-    await expect(bloc('Frais')).toContainText('15 000 FCFA');
-    // Contact : le motif et le numéro public de la fiche, dans un nouvel onglet ; rien d'autre dans l'adresse.
-    const demande = bloc('Frais').getByRole('link', { name: /^Demander un changement à NTanova/ });
-    await expect(demande).toHaveAttribute(
-      'href',
-      '/contact/fiche/731406/?sujet=ecole&motif=frais&depuis=direct',
-    );
-    await expect(demande).toHaveAttribute('target', '_blank');
+    const blocFrais = bloc('Frais de scolarité');
+    await expect(blocFrais).toContainText('Publié');
+    await expect(blocFrais).toContainText('2 lignes de frais');
+    await expect(
+      blocFrais.getByRole('button', { name: /^Modifier : frais de scolarité/ }),
+    ).toBeVisible();
     // Ce que lisent les familles : lu sur la page servie.
     await expect(horaires.getByRole('term')).toHaveText('Sur votre page');
     await expect(horaires.getByRole('definition')).toHaveText('Le matin seulement');
@@ -1937,7 +1934,8 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
     await expect(commandes).toContainText(
       'La page de ce site n’est pas encore visible des familles.',
     );
-    await expect(bloc('Frais')).toContainText('Pas encore sur votre page');
+    await expect(bloc('Frais de scolarité')).toContainText('À compléter');
+    await expect(bloc('Frais de scolarité')).toContainText('Aucun frais publié');
     await expect(horaires).toContainText('Pas encore sur votre page');
     await expect(horaires.getByRole('button', { name: 'Modifier : les horaires' })).toBeVisible();
     await expect(bloc('Nom et identité').getByRole('button', { name: /Modifier/ })).toBeVisible();
@@ -1965,7 +1963,12 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
     await expect(bloc('Admission')).toContainText('Publié');
     // Lot C2-a : le mot est une rubrique à circuit, lu sur la page servie (confirmée).
     await expect(bloc('Mot de la direction').getByRole('term')).toHaveText('Sur votre page');
-    await expect(bloc('Frais')).toContainText('Frais publiés sur 2 formations');
+    await expect(bloc('Frais de scolarité')).toContainText('Publié');
+    await expect(bloc('Frais de scolarité')).toContainText('2 lignes de frais');
+    await expect(
+      bloc('Frais de scolarité').getByRole('button', { name: /^Consulter : frais de scolarité/ }),
+    ).toBeVisible();
+    await expect(bloc('Frais de scolarité')).toContainText('Délégation P10 requise');
     const [gauche, droite] = await Promise.all([
       bloc('Nom et identité').boundingBox(),
       bloc('Mot de la direction').boundingBox(),
@@ -1980,12 +1983,14 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
     await expect(
       main.getByText(/La lecture de la version publiée de votre page a échoué/),
     ).toBeVisible();
-    await expect(bloc('Frais')).toHaveCount(0);
+    // Les données du catalogue restent consultables ; seul le rendu réellement servi aux familles
+    // est en panne et le bandeau l’annonce séparément.
+    await expect(bloc('Frais de scolarité')).toContainText('Publié');
     await expect(horaires.getByRole('button', { name: 'Modifier : les horaires' })).toBeVisible();
     await expect(commandes.getByRole('button', { name: 'Suivi', exact: true })).toBeVisible();
     await page.evaluate(() => localStorage.removeItem('ntanova-faux-ecole-panne'));
     await main.getByRole('button', { name: 'Réessayer' }).click();
-    await expect(bloc('Frais')).toContainText('Publié');
+    await expect(bloc('Frais de scolarité')).toContainText('Publié');
     expect(await violations(page)).toEqual([]);
   });
 });

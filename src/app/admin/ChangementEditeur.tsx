@@ -8,6 +8,7 @@ import {
   libelleEtapeAdmission,
   libelleEtatPlaces,
   libelleGenreAgrement,
+  libelleGenreNouvelle,
   libelleLangue,
   libelleNiveau,
   libelleSujetMedia,
@@ -551,6 +552,83 @@ export function ChangementEditeur({
                 </span>
                 {typeof a.proof_path === 'string' && a.proof_path && (
                   <ApercuImagePrivee admin={admin} chemin={a.proof_path} alt="Justificatif privé" />
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'frais') {
+    const formater = (arr: unknown) =>
+      Array.isArray(arr) && arr.length > 0
+        ? (arr as Record<string, unknown>[])
+            .map((f) => {
+              const cyc =
+                libelleNiveau[f.cycle as keyof typeof libelleNiveau] ?? String(f.cycle ?? '');
+              const min = typeof f.minimum === 'number' ? f.minimum.toLocaleString('fr-FR') : '?';
+              const max =
+                typeof f.maximum === 'number' && f.maximum !== f.minimum
+                  ? `–${f.maximum.toLocaleString('fr-FR')}`
+                  : f.maximum === null
+                    ? '+'
+                    : '';
+              return `${cyc}${f.level_label ? ` ${String(f.level_label)}` : ''} : ${min}${max} FCFA/${String(f.period ?? '')}${f.school_year ? ` (${String(f.school_year)})` : ''}`;
+            })
+            .join(' ; ')
+        : 'Aucun frais';
+    return (
+      <div className={v2.pileSerree} data-diff="frais">
+        <dl className="m-0 flex flex-col divide-y divide-border rounded-lg border border-border p-3 text-sm">
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Tarifs</dt>
+            <dd className="m-0">{formater(depart.fees)}</dd>
+            <dd className="m-0 font-bold">→ {formater(propose.fees)}</dd>
+          </div>
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Accord daté (OUI)</dt>
+            <dd className="m-0 sm:col-span-2 font-bold">
+              {propose.consent === true
+                ? 'Confirmé par un compte habilité (P10) à l’envoi'
+                : 'Retrait des frais'}
+            </dd>
+          </div>
+        </dl>
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'nouvelles') {
+    const items = Array.isArray(propose.posts) ? (propose.posts as Record<string, unknown>[]) : [];
+    const avant = Array.isArray(depart.posts) ? depart.posts.length : 0;
+    return (
+      <div className={v2.pileSerree} data-diff="nouvelles">
+        <p className="m-0 text-sm">
+          Avant : {avant} nouvelle{avant > 1 ? 's' : ''} →{' '}
+          <b>
+            {items.length} nouvelle{items.length > 1 ? 's' : ''}
+          </b>
+        </p>
+        {items.length > 0 && (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
+            {items.map((n, idx) => (
+              <li key={idx} className="flex flex-col gap-1 rounded-lg border border-border p-2.5">
+                <span className="font-bold">
+                  {libelleGenreNouvelle[n.kind as keyof typeof libelleGenreNouvelle] ??
+                    String(n.kind ?? '')}{' '}
+                  · {String(n.title ?? '')} ({String(n.published_on ?? '')})
+                </span>
+                <p className="m-0 text-xs">{String(n.body ?? '')}</p>
+                {typeof n.new_media_path === 'string' && n.new_media_path && (
+                  <ApercuImagePrivee
+                    admin={admin}
+                    chemin={n.new_media_path}
+                    alt={typeof n.media_caption === 'string' ? n.media_caption : null}
+                  />
                 )}
               </li>
             ))}
