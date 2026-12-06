@@ -1,0 +1,354 @@
+import { useEffect, useState } from 'react';
+import type { PortAdministration } from '../../modele/ports';
+import type { PropositionARelire } from '../../modele/relecture-vitrine';
+import { distanceMetres } from '../../modele/editeur-page';
+import { lienGoogleMaps } from '../../modele/coordonnees';
+import { libelleSujetMedia, libelleTypeEcole } from '../../modele/libelles';
+import { dateLongue } from '../../modele/pointe-noire';
+import { v2 } from '@/ui/v2/classes';
+
+function ApercuImagePrivee({
+  admin,
+  chemin,
+  alt,
+}: {
+  admin: PortAdministration;
+  chemin: string;
+  alt?: string | null;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let actif = true;
+    void admin.urlMediaProposition?.(chemin).then(
+      (u) => {
+        if (actif) setUrl(u);
+      },
+      () => {},
+    );
+    return () => {
+      actif = false;
+    };
+  }, [admin, chemin]);
+
+  return (
+    <div className="flex flex-col gap-1">
+      {url ? (
+        <img
+          src={url}
+          alt={alt ?? ''}
+          className="max-h-40 w-auto rounded-lg border border-border object-contain bg-muted"
+        />
+      ) : (
+        <div className="flex h-24 w-36 items-center justify-center rounded-lg border border-dashed border-border bg-muted text-xs text-muted-foreground">
+          Aperçu privé…
+        </div>
+      )}
+      <span className="text-xs text-muted-foreground break-all">{chemin}</span>
+    </div>
+  );
+}
+
+export function ChangementEditeur({
+  p,
+  admin,
+}: {
+  p: PropositionARelire;
+  admin: PortAdministration;
+}) {
+  const depart = (p.departGenerique ?? {}) as Record<string, unknown>;
+  const propose = (p.proposeGenerique ?? {}) as Record<string, unknown>;
+
+  const meta = (
+    <p className={v2.mention}>
+      Envoyée le {dateLongue(p.envoyeeLe)}
+      {p.auteur ? ` par ${p.auteur}` : ''}.
+    </p>
+  );
+
+  const sitesTouches = p.sitesAffectes && p.sitesAffectes.length > 0 && (
+    <p className="m-0 text-sm text-muted-foreground">
+      Rubrique commune · touche{' '}
+      <b>
+        {p.sitesAffectes.length} site{p.sitesAffectes.length > 1 ? 's' : ''}
+      </b>{' '}
+      ({p.sitesAffectes.map((s) => s.site).join(' · ')}).
+    </p>
+  );
+
+  if (p.rubrique === 'identite_etablissement') {
+    const lignes: { libelle: string; avant: string; apres: string }[] = [
+      { libelle: 'Nom', avant: String(depart.name ?? '—'), apres: String(propose.name ?? '—') },
+      {
+        libelle: 'Sigle',
+        avant: String(depart.acronym ?? '—'),
+        apres: String(propose.acronym ?? '—'),
+      },
+      {
+        libelle: 'Type',
+        avant: depart.kind
+          ? (libelleTypeEcole[depart.kind as keyof typeof libelleTypeEcole] ?? String(depart.kind))
+          : '—',
+        apres: propose.kind
+          ? (libelleTypeEcole[propose.kind as keyof typeof libelleTypeEcole] ??
+            String(propose.kind))
+          : '—',
+      },
+      {
+        libelle: 'Fondée en',
+        avant: depart.founded_year ? String(depart.founded_year) : '—',
+        apres: propose.founded_year ? String(propose.founded_year) : '—',
+      },
+      {
+        libelle: 'Site web',
+        avant: String(depart.website_url ?? '—'),
+        apres: String(propose.website_url ?? '—'),
+      },
+      {
+        libelle: 'Facebook',
+        avant: depart.facebook_url
+          ? `${String(depart.facebook_url)} (${depart.facebook_public ? 'public' : 'privé'})`
+          : '—',
+        apres: propose.facebook_url
+          ? `${String(propose.facebook_url)} (${propose.facebook_public ? 'public' : 'privé'})`
+          : '—',
+      },
+    ];
+    return (
+      <div className={v2.pileSerree} data-diff="identite_etablissement">
+        {sitesTouches}
+        <dl className="m-0 flex flex-col divide-y divide-border rounded-lg border border-border p-3 text-sm">
+          {lignes
+            .filter((l) => l.avant !== l.apres || l.libelle === 'Nom')
+            .map((l) => (
+              <div key={l.libelle} className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+                <dt className="font-semibold text-muted-foreground">{l.libelle}</dt>
+                <dd className="m-0 break-words">{l.avant}</dd>
+                <dd className="m-0 font-bold break-words">→ {l.apres}</dd>
+              </div>
+            ))}
+        </dl>
+        <p className={v2.mention}>
+          Un renommage met à jour les adresses des sites en gardant les anciennes URLs en
+          redirection et le même numéro public (QR code inchangé).
+        </p>
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'identite_site') {
+    return (
+      <div className={v2.pileSerree} data-diff="identite_site">
+        <p className="m-0 text-sm">
+          Nom du site : {String(depart.label ?? 'aucun')} →{' '}
+          <b>{propose.label ? String(propose.label) : 'retiré'}</b>
+        </p>
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'logo') {
+    const ancien = depart.storage_path ? String(depart.storage_path) : null;
+    const action = String(propose.action ?? '');
+    return (
+      <div className={v2.pileSerree} data-diff="logo">
+        {sitesTouches}
+        {action === 'retirer' ? (
+          <p className="m-0 text-sm font-bold">
+            Retrait du logo commun (les fiches reviendront aux initiales).
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-4">
+            <div>
+              <p className="m-0 mb-1 text-xs font-semibold text-muted-foreground">Avant</p>
+              {ancien ? (
+                <ApercuImagePrivee admin={admin} chemin={ancien} />
+              ) : (
+                <p className="m-0 text-sm text-muted-foreground">Aucun logo</p>
+              )}
+            </div>
+            <div>
+              <p className="m-0 mb-1 text-xs font-semibold text-primary">Nouveau logo proposé</p>
+              {typeof propose.storage_path === 'string' && (
+                <ApercuImagePrivee
+                  admin={admin}
+                  chemin={propose.storage_path}
+                  alt={typeof propose.alt_text === 'string' ? propose.alt_text : null}
+                />
+              )}
+              {typeof propose.alt_text === 'string' && propose.alt_text && (
+                <p className="m-0 mt-1 text-xs">Texte alternatif : « {propose.alt_text} »</p>
+              )}
+              <p className="m-0 mt-1 text-xs text-muted-foreground">
+                École : « sans enfant ni visage » confirmé. Vérifie l’image avant d’accepter.
+              </p>
+            </div>
+          </div>
+        )}
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'medias_site') {
+    const urgId =
+      typeof propose.urgent_remove_media_id === 'string' ? propose.urgent_remove_media_id : null;
+    const cc = propose.cover_change as Record<string, unknown> | null | undefined;
+    const gal = Array.isArray(propose.gallery_items)
+      ? (propose.gallery_items as Record<string, unknown>[])
+      : null;
+    return (
+      <div className={v2.pileSerree} data-diff="medias_site">
+        {urgId ? (
+          <p className="m-0 text-sm font-bold">
+            Retrait urgent de l’image <code>{urgId}</code>
+          </p>
+        ) : (
+          <>
+            {cc && (
+              <div className="rounded-lg border border-border p-3">
+                <p className="m-0 mb-2 text-sm font-bold">
+                  Couverture : {cc.action === 'retirer' ? 'Retrait demandé' : 'Nouvelle couverture'}
+                </p>
+                {cc.action === 'remplacer' && typeof cc.storage_path === 'string' && (
+                  <div className="flex flex-col gap-1">
+                    <ApercuImagePrivee
+                      admin={admin}
+                      chemin={cc.storage_path}
+                      alt={typeof cc.alt_text === 'string' ? cc.alt_text : null}
+                    />
+                    {typeof cc.caption === 'string' && cc.caption && (
+                      <p className="m-0 text-xs">Légende : « {cc.caption} »</p>
+                    )}
+                    {typeof cc.alt_text === 'string' && cc.alt_text && (
+                      <p className="m-0 text-xs">Alt : « {cc.alt_text} »</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            {gal && (
+              <div className="rounded-lg border border-border p-3">
+                <p className="m-0 mb-2 text-sm font-bold">
+                  Galerie proposée : {gal.length} photo{gal.length > 1 ? 's' : ''}
+                </p>
+                <ol className="m-0 flex list-none flex-wrap gap-3 p-0">
+                  {gal.map((it, idx) => (
+                    <li
+                      key={idx}
+                      className="flex max-w-[200px] flex-col gap-1 rounded border border-border p-2 text-xs"
+                    >
+                      <span className="font-semibold">
+                        #{idx + 1} · {it.kind === 'nouveau' ? 'Nouvelle' : 'Existante'}
+                        {typeof it.subject === 'string'
+                          ? ` (${libelleSujetMedia[it.subject as keyof typeof libelleSujetMedia] ?? it.subject})`
+                          : ''}
+                      </span>
+                      {it.kind === 'nouveau' && typeof it.storage_path === 'string' && (
+                        <ApercuImagePrivee admin={admin} chemin={it.storage_path} />
+                      )}
+                      {typeof it.caption === 'string' && it.caption && (
+                        <span>Légende : « {it.caption} »</span>
+                      )}
+                      {typeof it.alt_text === 'string' && it.alt_text && (
+                        <span>Alt : « {it.alt_text} »</span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </>
+        )}
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'localisation') {
+    const oldLat = typeof depart.latitude === 'number' ? depart.latitude : null;
+    const oldLon = typeof depart.longitude === 'number' ? depart.longitude : null;
+    const newLat =
+      propose.mode === 'point' && typeof propose.latitude === 'number' ? propose.latitude : null;
+    const newLon =
+      propose.mode === 'point' && typeof propose.longitude === 'number' ? propose.longitude : null;
+    const dist =
+      oldLat !== null && oldLon !== null && newLat !== null && newLon !== null
+        ? distanceMetres(
+            { latitude: oldLat, longitude: oldLon },
+            { latitude: newLat, longitude: newLon },
+          )
+        : null;
+    return (
+      <div className={v2.pileSerree} data-diff="localisation">
+        <dl className="m-0 flex flex-col divide-y divide-border rounded-lg border border-border p-3 text-sm">
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Quartier</dt>
+            <dd className="m-0">{String(depart.neighbourhood ?? '—')}</dd>
+            <dd className="m-0 font-bold">→ {String(propose.neighbourhood ?? '—')}</dd>
+          </div>
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Repère</dt>
+            <dd className="m-0">{String(depart.landmark ?? '—')}</dd>
+            <dd className="m-0 font-bold">→ {String(propose.landmark ?? '—')}</dd>
+          </div>
+          {typeof propose.directions_note === 'string' && propose.directions_note && (
+            <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+              <dt className="font-semibold text-muted-foreground">Indications école</dt>
+              <dd className="m-0 sm:col-span-2">{propose.directions_note}</dd>
+            </div>
+          )}
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Position</dt>
+            <dd className="m-0">
+              {oldLat !== null && oldLon !== null ? (
+                <a
+                  href={lienGoogleMaps({ latitude: oldLat, longitude: oldLon })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline"
+                >
+                  {oldLat.toFixed(5)}, {oldLon.toFixed(5)}
+                </a>
+              ) : (
+                'Aucune'
+              )}
+            </dd>
+            <dd className="m-0 font-bold">
+              {propose.mode === 'texte_seul' ? (
+                'Texte seul (point actuel conservé)'
+              ) : newLat !== null && newLon !== null ? (
+                <>
+                  →{' '}
+                  <a
+                    href={lienGoogleMaps({ latitude: newLat, longitude: newLon })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline"
+                  >
+                    {newLat.toFixed(5)}, {newLon.toFixed(5)}
+                  </a>
+                  {dist !== null && ` (déplacement : ${dist} m)`}
+                  {propose.gps_used === true && ' · GPS école'}
+                </>
+              ) : (
+                '—'
+              )}
+            </dd>
+          </div>
+        </dl>
+        {meta}
+      </div>
+    );
+  }
+
+  return (
+    <div className={v2.pileSerree}>
+      <pre className="m-0 overflow-x-auto rounded bg-muted p-2 text-xs">
+        {JSON.stringify(propose, null, 2)}
+      </pre>
+      {meta}
+    </div>
+  );
+}
