@@ -481,6 +481,8 @@ export interface InvitationAdmin {
   motifFermeture: string | null;
   /** Délégation explicite pour le numéro public (rôle `tient_la_page`). */
   delegationContact?: boolean;
+  /** Délégation P10 explicite pour les frais (rôle `tient_la_page`). */
+  delegationFrais?: boolean;
 }
 
 /** Les quatre états que l'administration distingue, plus les fins d'une invitation. */
@@ -547,6 +549,8 @@ export interface MandatAdmin {
   accordeLe: string;
   /** Délégation explicite pour le numéro public (rôle `tient_la_page`). */
   delegationContact?: boolean;
+  /** Délégation P10 explicite pour les frais (rôle `tient_la_page`). */
+  delegationFrais?: boolean;
 }
 
 export interface EvenementMandat {
@@ -564,6 +568,8 @@ export interface EvenementMandat {
     | 'mandat_quitte'
     | 'delegation_contact_accordee'
     | 'delegation_contact_retiree'
+    | 'delegation_frais_accordee'
+    | 'delegation_frais_retiree'
     | 'ecole_a_reprendre'
     | 'ecole_reprise';
   compte: string | null;
@@ -586,6 +592,8 @@ export const libelleEvenement: Record<EvenementMandat['action'], string> = {
   mandat_quitte: 'Accès quitté par la personne',
   delegation_contact_accordee: 'Délégation numéro public accordée',
   delegation_contact_retiree: 'Délégation numéro public retirée',
+  delegation_frais_accordee: 'Délégation frais (P10) accordée',
+  delegation_frais_retiree: 'Délégation frais (P10) retirée',
   ecole_a_reprendre: 'École à reprendre : le dernier responsable est parti',
   ecole_reprise: 'École reprise',
 };
@@ -700,4 +708,6 @@ export interface PortMandatsAdmin {
   ): Promise<void>;
   /** `POST /admin/mandats/{id}/delegation-contact` : accorde ou retire la délégation explicite sur le numéro public. */
   changerDelegationContact(mandatId: string, autorise: boolean, motif: string): Promise<void>;
+  /** `POST /admin/mandats/{id}/delegation-frais` : accorde ou retire la délégation P10 explicite sur les frais. */
+  changerDelegationFrais?(mandatId: string, autorise: boolean, motif: string): Promise<void>;
 }

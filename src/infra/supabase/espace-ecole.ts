@@ -53,11 +53,13 @@ import {
   depuisSqlAgrement,
   depuisSqlEnseignement,
   depuisSqlFormationsSuperieur,
+  depuisSqlFrais,
   depuisSqlIdentiteEtablissement,
   depuisSqlIdentiteSite,
   depuisSqlLocalisation,
   depuisSqlLogo,
   depuisSqlMediasSite,
+  depuisSqlNouvelles,
   depuisSqlPlacesEffectifs,
   type DivisionOption,
   type DomaineOption,
@@ -1127,6 +1129,8 @@ export function creerEspaceEcole(
           : {}),
         ...(d.admission ? { admission: depuisSqlAdmission(d.admission) } : {}),
         ...(d.agrement ? { agrement: depuisSqlAgrement(d.agrement) } : {}),
+        ...(d.frais ? { frais: depuisSqlFrais(d.frais) } : {}),
+        ...(d.nouvelles ? { nouvelles: depuisSqlNouvelles(d.nouvelles) } : {}),
         ...(Array.isArray(d.domaines)
           ? {
               domaines: (d.domaines as Record<string, unknown>[]).map(
@@ -1146,6 +1150,8 @@ export function creerEspaceEcole(
           ...(d.formations_superieur ? { formations_superieur: d.formations_superieur } : {}),
           ...(d.admission ? { admission: d.admission } : {}),
           ...(d.agrement ? { agrement: d.agrement } : {}),
+          ...(d.frais ? { frais: d.frais } : {}),
+          ...(d.nouvelles ? { nouvelles: d.nouvelles } : {}),
         },
       };
     },

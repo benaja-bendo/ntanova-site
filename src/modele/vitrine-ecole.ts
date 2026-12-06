@@ -42,6 +42,8 @@ export const libelleRubrique: Record<RubriqueVitrine, string> = {
   formations_superieur: 'Formations du supérieur',
   admission: 'Admission et calendrier',
   agrement: 'Agrément et références officielles',
+  frais: 'Frais de scolarité',
+  nouvelles: 'Nouvelles de l’école',
 };
 
 /** Les rubriques communes à tout l'établissement (exigent un mandat de portée établissement). */
@@ -133,6 +135,18 @@ const MOTS: Record<RubriqueVitrine, { acceptes: string; des: string; vos: string
       acceptes: 'Agrément accepté',
       des: 'de l’agrément',
       vos: 'Vos références d’agrément sont',
+      leur: 'leur',
+    },
+    frais: {
+      acceptes: 'Frais acceptés',
+      des: 'des frais',
+      vos: 'Vos frais sont',
+      leur: 'leur',
+    },
+    nouvelles: {
+      acceptes: 'Nouvelles acceptées',
+      des: 'des nouvelles',
+      vos: 'Vos nouvelles sont',
       leur: 'leur',
     },
   };
@@ -595,6 +609,8 @@ export const ATTRIBUT_REVISION: Record<RubriqueVitrine, string> = {
   formations_superieur: 'data-revision-formations-superieur',
   admission: 'data-revision-admission',
   agrement: 'data-revision-agrement',
+  frais: 'data-revision-frais',
+  nouvelles: 'data-revision-nouvelles',
 };
 
 /**
