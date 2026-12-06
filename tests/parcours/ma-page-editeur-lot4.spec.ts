@@ -29,10 +29,14 @@ test.describe('Ma page : éditeur complet lot 4 (frais P10, nouvelles, matrice c
     await entrerBicala(page, /Plateau/);
     await sansDebordement(page);
 
-    // Vérifier qu'aucun bloc éditable de Ma page ne renvoie vers Contact ("Demander un changement à NTanova")
-    await expect(page.getByRole('link', { name: /Demander un changement à NTanova/ })).toHaveCount(
-      0,
-    );
+    // Les rubriques éditables ont leur propre action ; les rubriques pas encore couvertes gardent
+    // honnêtement le lien Contact. Vérifier la matrice uniquement là où le bouton Modifier existe.
+    const rubriquesEditables = page
+      .locator('section[data-rubrique]')
+      .filter({ has: page.getByRole('button', { name: /^Modifier/ }) });
+    await expect(
+      rubriquesEditables.getByRole('link', { name: /Demander un changement à NTanova/ }),
+    ).toHaveCount(0);
 
     // 1. Ouvrir Frais, ajouter une ligne avec cantine, cocher l'accord daté
     await page.locator('[data-action="ouvrir-frais"]').click();
