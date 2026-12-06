@@ -17,6 +17,14 @@ import { ErreurDecision, ErreurIntrouvable, ErreurReseau } from '../../modele/po
 import { dateLongue } from '../../modele/pointe-noire';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import {
+  actionsContactFamille,
+  contactApres,
+  detailInscriptionsConstat,
+  memeBaseContact,
+  resumeInscriptionsPourFamille,
+} from '../../modele/contact-propose';
+import { afficherTelephone } from '../../modele/telephone';
+import {
   libelleRubrique,
   libelleStatutProposition,
   type Horaire,
@@ -137,7 +145,8 @@ export function Corrections({
             <li>Une précision ou un refus se lit par l’école : écris pour elle.</li>
             <li>
               Accepter n’écrit que la rubrique proposée : les horaires (les langues et leur
-              provenance restent), ou les seuls équipements nommés, au nom de l’école.
+              provenance restent), les seuls équipements nommés, le mot de la direction, ou le
+              contact et les inscriptions du site, au nom de l’école.
             </li>
             <li>
               Après la mise en ligne, « Constater » lit la fiche à son adresse publique : « En ligne
@@ -264,20 +273,33 @@ function Carte({
       const construite = r.construiteLe
         ? ` Page servie construite le ${heure(r.construiteLe)}.`
         : '';
+      const detailInscriptions =
+        p.rubrique === 'contact'
+          ? (() => {
+              const txt = detailInscriptionsConstat(
+                r.contactServi,
+                p.contact?.catalogue.inscriptions ?? [],
+              );
+              return txt ? ` ${txt}` : '';
+            })()
+          : '';
       setRetour(null);
       annoncer(
         mienne === 'en_ligne'
-          ? { ton: 'envoye', texte: `La version acceptée est servie : en ligne.${construite}` }
+          ? {
+              ton: 'envoye',
+              texte: `La version acceptée est servie : en ligne.${construite}${detailInscriptions}`,
+            }
           : mienne === 'remplacee'
             ? {
                 ton: 'attente',
-                texte: `Une version plus récente est servie à sa place : remplacée.${construite}`,
+                texte: `Une version plus récente est servie à sa place : remplacée.${construite}${detailInscriptions}`,
               }
             : {
                 ton: 'attente',
                 texte: r.revisionVue
-                  ? `La page servie porte une autre version : pas encore en ligne (construction à relancer ?).${construite}`
-                  : 'La page servie ne porte aucune version : pas encore en ligne.',
+                  ? `La page servie porte une autre version : pas encore en ligne (construction à relancer ?).${construite}${detailInscriptions}`
+                  : `La page servie ne porte aucune version : pas encore en ligne.${detailInscriptions}`,
               },
       );
       await relire();
@@ -321,6 +343,8 @@ function Carte({
         </>
       ) : p.rubrique === 'mot' ? (
         <ChangementMot p={p} />
+      ) : p.rubrique === 'contact' ? (
+        <ChangementContact p={p} />
       ) : (
         <ChangementsEquipements p={p} />
       )}
@@ -337,7 +361,9 @@ function Carte({
             ? 'Les horaires de la fiche ont changé'
             : p.rubrique === 'mot'
               ? 'Le mot de l’établissement a changé au catalogue'
-              : 'Les équipements de la fiche ont changé'}{' '}
+              : p.rubrique === 'contact'
+                ? 'Le contact ou les inscriptions de la fiche ont changé'
+                : 'Les équipements de la fiche ont changé'}{' '}
           depuis l’envoi : demande une précision ou refuse.
         </Bandeau>
       )}
@@ -562,6 +588,130 @@ function ChangementMot({ p }: { p: PropositionARelire }) {
         Envoyé le {dateLongue(p.envoyeeLe)} depuis le site {p.site}
         {p.auteur ? ` par ${p.auteur}` : ''}. Si tu acceptes, ce mot devient une parole de l’école
         datée du {dateLongue(jourDeBrazzaville(p.envoyeeLe))}, avec un accord gardé en privé.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Lot C2-b : le contact public et les dates limites d'inscription du site. Affiche avant/proposé, le repli enseigne,
+ * l'effet sur « Appeler » et « WhatsApp » selon la confirmation de la page, et un éventuel écart au catalogue.
+ */
+function ChangementContact({ p }: { p: PropositionARelire }) {
+  const c = p.contact;
+  if (!c)
+    return <p className="m-0">Contact et inscriptions : proposition illisible, relis la file.</p>;
+  const jour = jourDeBrazzaville(p.envoyeeLe);
+  const apres = contactApres(c.depart, c.propose, jour);
+  const bouge = !memeBaseContact(c.catalogue, c.depart) && !memeBaseContact(c.catalogue, apres);
+  const actionsApres = actionsContactFamille({
+    nomEcole: p.etablissement,
+    contactPublic: apres.telephonePublic ? { numero: apres.telephonePublic } : null,
+    numeroEnseigne: c.numeroEnseigne,
+    confirmee: c.confirme,
+  });
+  return (
+    <div className={v2.pileSerree} data-contact-relu>
+      <p className="m-0">
+        Contact et inscriptions · site {p.site} (
+        {c.confirme ? 'page confirmée' : 'page non confirmée'}) :
+      </p>
+      {c.propose.telephone && (
+        <div className="grid gap-2 lg:grid-cols-2">
+          <section className="rounded-lg border border-border p-3" aria-label="Téléphone actuel">
+            <p className={v2.mentionBloc}>Téléphone public actuel</p>
+            <p className="m-0 font-bold" data-contact-tel-ancien>
+              {c.depart.telephonePublic
+                ? afficherTelephone(c.depart.telephonePublic)
+                : 'Aucun numéro public'}
+            </p>
+            {c.numeroEnseigne && (
+              <p className={v2.mentionBloc}>
+                Enseigne (repli NTanova) : {afficherTelephone(c.numeroEnseigne)}
+              </p>
+            )}
+          </section>
+          <section
+            className="rounded-lg border-2 border-primary p-3"
+            aria-label="Téléphone proposé"
+          >
+            <p className={v2.mentionBloc}>Téléphone public proposé</p>
+            <p className="m-0 font-bold" data-contact-tel-nouveau>
+              {c.propose.telephone.telephone
+                ? afficherTelephone(c.propose.telephone.telephone)
+                : 'Retirer le numéro public'}
+            </p>
+            <p className={v2.mentionBloc}>
+              {c.propose.telephone.telephone
+                ? `Accord déclaré à l’envoi (${dateLongue(jour)}).`
+                : c.numeroEnseigne
+                  ? `Repli conservé sur l’enseigne : ${afficherTelephone(c.numeroEnseigne)}.`
+                  : 'Aucun numéro d’enseigne en repli.'}
+            </p>
+          </section>
+        </div>
+      )}
+      {c.propose.inscriptions.length > 0 && (
+        <ul
+          aria-label="Dates limites d’inscription proposées"
+          className="m-0 flex list-none flex-col gap-1 p-0"
+        >
+          {c.propose.inscriptions.map((ch) => {
+            const avant = c.depart.inscriptions.find((d) => d.anneeScolaire === ch.anneeScolaire);
+            return (
+              <li key={ch.anneeScolaire} className="border-l-4 border-border pl-3">
+                Inscriptions {ch.anneeScolaire} :{' '}
+                {avant ? `jusqu’au ${dateLongue(avant.limite)}` : 'aucune date'} →{' '}
+                <b>{ch.limite ? `jusqu’au ${dateLongue(ch.limite)}` : 'retirer cette date'}</b>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <p className={v2.mention}>
+        Après acceptation sur la page famille :{' '}
+        {actionsApres.numeroAppel
+          ? `Appeler (${afficherTelephone(actionsApres.numeroAppel)}${actionsApres.sourceAppel === 'enseigne' ? ', repli enseigne' : ''})`
+          : 'pas de bouton Appeler'}
+        {' · '}
+        {actionsApres.whatsapp
+          ? 'WhatsApp actif'
+          : c.confirme
+            ? 'pas de bouton WhatsApp'
+            : 'pas de WhatsApp (page non confirmée)'}
+        .
+      </p>
+      {(() => {
+        const ins = resumeInscriptionsPourFamille(apres.inscriptions);
+        if (!ins.visible && !ins.autres) return null;
+        return (
+          <p className={v2.mention} data-contact-inscriptions-apres>
+            Prochaine construction —{' '}
+            {ins.visible
+              ? `Échéance affichée sur la fiche famille : ${ins.visible}.`
+              : 'Aucune échéance affichée sur la fiche famille.'}
+            {ins.autres
+              ? ` Autres dates enregistrées (non affichées tant que la précédente n’est pas passée) : ${ins.autres}.`
+              : ''}
+          </p>
+        );
+      })()}
+      {bouge && (
+        <p className={cn(v2.mention, 'font-bold')}>
+          Au catalogue aujourd’hui :{' '}
+          {c.catalogue.telephonePublic
+            ? afficherTelephone(c.catalogue.telephonePublic)
+            : 'aucun numéro public'}
+          {c.catalogue.inscriptions.length
+            ? ` · ${c.catalogue.inscriptions.map((d) => `${d.anneeScolaire} (${dateLongue(d.limite)})`).join(', ')}`
+            : ''}
+          .
+        </p>
+      )}
+      <p className={v2.mention}>
+        Envoyée le {dateLongue(p.envoyeeLe)}
+        {p.auteur ? ` par ${p.auteur}` : ''}. Si tu acceptes, les changements sont datés du{' '}
+        {dateLongue(jour)} avec leur trace en privé.
       </p>
     </div>
   );

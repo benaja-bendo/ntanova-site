@@ -9,6 +9,7 @@ import type {
   PageEquipements,
   PropositionEquipements,
 } from './equipements-proposes';
+import type { EnvoiContact, PageContact, PropositionContact } from './contact-propose';
 import type { EnvoiMot, PageMot, PropositionMot } from './mot-propose';
 import { listes, type Valeur } from './listes';
 import type { PageServie } from './page-servie';
@@ -28,6 +29,7 @@ export const libelleRubrique: Record<RubriqueVitrine, string> = {
   horaires: 'Horaires',
   equipements: 'Équipements et services',
   mot: 'Mot de la direction',
+  contact: 'Contact et inscriptions',
 };
 
 /** Les mots d'une rubrique dans les phrases du suivi. */
@@ -46,6 +48,12 @@ const MOTS: Record<RubriqueVitrine, { acceptes: string; des: string; vos: string
       leur: 'leur',
     },
     mot: { acceptes: 'Mot accepté', des: 'du mot', vos: 'Votre mot est', leur: 'sa' },
+    contact: {
+      acceptes: 'Contact et inscriptions acceptés',
+      des: 'du contact et des inscriptions',
+      vos: 'Votre contact et vos inscriptions sont',
+      leur: 'leur',
+    },
   };
 
 /** Un site où le compte connecté peut proposer une correction, à cet instant (`my_proposable_sites`). */
@@ -495,6 +503,7 @@ export const ATTRIBUT_REVISION: Record<RubriqueVitrine, string> = {
   horaires: 'data-revision-horaires',
   equipements: 'data-revision-equipements',
   mot: 'data-revision-mot',
+  contact: 'data-revision-contact',
 };
 
 /**
@@ -569,6 +578,12 @@ export interface PortVitrineEcole {
   propositionsMot(siteId: string): Promise<PropositionMot[]>;
   /** Lot C2-a : `POST /ecole/propositions` (rubrique `mot`) : lève `ErreurProposition` ; `sans_mandat` pour un mandat de site. */
   proposerMot(envoi: EnvoiMot): Promise<PropositionEnvoyee>;
+  /** Lot C2-b : `GET /ecole/sites/{site}/page/contact` : contact public, repli enseigne et dates limites du site. */
+  pageContact(siteId: string): Promise<PageContact>;
+  /** Lot C2-b : les propositions de contact et inscriptions du site, de la plus récente à la plus ancienne. */
+  propositionsContact(siteId: string): Promise<PropositionContact[]>;
+  /** Lot C2-b : `POST /ecole/propositions` (rubrique `contact`) : lève `ErreurProposition` (`proposer_site`). */
+  proposerContact(envoi: EnvoiContact): Promise<PropositionEnvoyee>;
   /**
    * Lot C1 : `GET /public/sites/{site}` : la page du site telle que NTanova l'a publiée, lue dans la projection publique
    * (`public_campuses` et les vues `public_*`), avec les droits d'un visiteur, comme la construction du site. `null` : rien

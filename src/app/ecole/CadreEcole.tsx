@@ -579,7 +579,9 @@ export function CadreEcole({
   };
 
   return (
-    <div className="min-h-dvh bg-background font-sans text-foreground lg:grid lg:grid-cols-[256px_minmax(0,1fr)]">
+    // Au téléphone (< lg), la zone de défilement vit strictement entre la barre du haut et la barre du bas : aucun
+    // bouton, case ou champ (focus clavier ou toucher) ne peut jamais se glisser derrière une barre fixe.
+    <div className="flex h-dvh flex-col overflow-hidden bg-background font-sans text-foreground lg:grid lg:h-auto lg:min-h-dvh lg:grid-cols-[256px_minmax(0,1fr)] lg:overflow-visible">
       <aside className="ecole-cote sticky top-0 hidden h-dvh flex-col gap-1 overflow-y-auto bg-primary-strong px-3.5 pt-5 pb-4 text-creme lg:flex">
         <div className="mb-4 flex items-center gap-2.5 px-2">
           <a href="/" aria-label="NTanova, accueil du site" className="flex items-center">
@@ -628,8 +630,8 @@ export function CadreEcole({
         </div>
       </aside>
 
-      <div className="flex min-h-dvh min-w-0 flex-col">
-        <header className="ecole-haut sticky top-0 z-30 flex min-h-[60px] items-center gap-3 bg-primary-strong pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] text-creme lg:hidden">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:min-h-dvh">
+        <header className="ecole-haut z-30 flex min-h-[60px] shrink-0 items-center gap-3 bg-primary-strong pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] text-creme lg:hidden">
           <a href="/" aria-label="NTanova, accueil du site" className="flex items-center">
             <Logo />
           </a>
@@ -643,45 +645,53 @@ export function CadreEcole({
             variante="haut"
           />
         </header>
-        {/* L'école et le site, sous la barre : ils défilent avec la page, la barre reste. */}
-        <div
-          className="bg-primary-strong pr-[max(1rem,env(safe-area-inset-right))] pb-3 pl-[max(1rem,env(safe-area-inset-left))] lg:hidden"
-          data-contexte-telephone
-        >
-          <SelecteurEcole
-            site={site}
-            sites={sites}
-            choisir={choisirSite}
-            saisies={saisies}
-            variante="haut"
-            details={details}
-            voirTout={() => aller('choisir')}
-            cycles={cycles}
-          />
-        </div>
+        <div className="ecole-defilement min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-py-4 lg:overflow-visible">
+          {/* L'école et le site, sous la barre : ils défilent avec la page, la barre reste. */}
+          <div
+            className="bg-primary-strong pr-[max(1rem,env(safe-area-inset-right))] pb-3 pl-[max(1rem,env(safe-area-inset-left))] lg:hidden"
+            data-contexte-telephone
+          >
+            <SelecteurEcole
+              site={site}
+              sites={sites}
+              choisir={choisirSite}
+              saisies={saisies}
+              variante="haut"
+              details={details}
+              voirTout={() => aller('choisir')}
+              cycles={cycles}
+            />
+          </div>
 
-        {/* « Ma page » et l'Accueil posent leurs blocs sur deux colonnes à l'ordinateur (planches `Cn-p2-editeur-ordi`, `Cn-p2-accueil-ordi`). */}
-        <main
-          className={cn(
-            'ecole-contenu mx-auto flex w-full flex-1 flex-col gap-4 px-4 pt-5 pb-28 lg:px-8 lg:pt-8 lg:pb-12 [&_p]:m-0',
-            // Ticket 291 : l'Accueil utilise aussi la largeur de l'ordinateur ; les écrans de lecture suivie gardent leur colonne.
-            rubrique === 'page' || rubrique === 'accueil'
-              ? 'max-w-[44rem] lg:max-w-[64rem]'
-              : 'max-w-[44rem]',
-          )}
-        >
-          {children}
-        </main>
+          {/* « Ma page » et l'Accueil posent leurs blocs sur deux colonnes à l'ordinateur (planches `Cn-p2-editeur-ordi`, `Cn-p2-accueil-ordi`). */}
+          <main
+            className={cn(
+              'ecole-contenu mx-auto flex w-full flex-col gap-4 px-4 pt-5 pb-10 lg:px-8 lg:pt-8 lg:pb-12 [&_p]:m-0',
+              // Ticket 291 : l'Accueil utilise aussi la largeur de l'ordinateur ; les écrans de lecture suivie gardent leur colonne.
+              rubrique === 'page' || rubrique === 'accueil'
+                ? 'max-w-[44rem] lg:max-w-[64rem]'
+                : 'max-w-[44rem]',
+            )}
+          >
+            {children}
+          </main>
+        </div>
 
         <nav
           aria-label="Mon école"
-          className="ecole-bas fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
+          className="ecole-bas z-20 grid shrink-0 grid-cols-3 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden"
         >
           {DESTINATIONS.map((d) => lienDestination(d, 'bas'))}
         </nav>
       </div>
     </div>
   );
+}
+
+/** Remonte l'écran de Mon école en haut (la fenêtre sur ordinateur, le conteneur de défilement au téléphone). */
+export function remonterEcranEcole(): void {
+  scrollTo({ top: 0 });
+  document.querySelector<HTMLElement>('.ecole-defilement')?.scrollTo({ top: 0 });
 }
 
 /** Le titre d'une destination : il prend le focus quand on y arrive, pour le lecteur d'écran et le clavier. */

@@ -162,6 +162,7 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       siteId: string,
       site: string,
       role: 'responsable' | 'tient_la_page',
+      delegationContact = false,
     ) => ({
       id,
       compteId: idDuCompte(EMAIL_BICALA),
@@ -171,6 +172,7 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       siteId,
       site,
       role,
+      delegationContact,
       statut: 'actif' as const,
       accordeLe: jour(-30),
     });
@@ -201,11 +203,13 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
         FLAMBOYANTS_LOANDJILI,
         'Loandjili',
         'tient_la_page',
+        true,
       ),
     );
   } else if (scenario !== 'bicala-sans-nom') e.invitations.push(invitation);
   if (deuxEcoles) {
     e.sites.find((s) => s.id === BICALA_MOUNGALI)!.publie = motDuLot;
+    e.sites.find((s) => s.id === FLAMBOYANTS_LOANDJILI)!.confirme = true;
     e.pagesPubliees = {
       [BICALA_PLATEAU]: plateauPublie(),
       [FLAMBOYANTS_LOANDJILI]: loandjiliPubliee(),
@@ -237,12 +241,33 @@ export function etatBicala(scenario: ScenarioBicala = 'bicala'): EtatEcoleFaux {
       horaires: ['matin'],
       source: 'administration',
       ditLe: jour(-20).slice(0, 10),
+      telephonePublic: null,
+      accordLe: null,
+      sourceTelephone: null,
+      numeroEnseigne: '242060000001',
+      inscriptions: [{ anneeScolaire: annee(0), limite: jourSeul(20), declareeLe: jourSeul(-5) }],
+      revisionContact: '7c000000-0000-4000-8000-0000000000b1',
     },
-    [BICALA_MOUNGALI]: { horaires: ['journee'], source: 'ecole', ditLe: jour(-45).slice(0, 10) },
+    [BICALA_MOUNGALI]: {
+      horaires: ['journee'],
+      source: 'ecole',
+      ditLe: jour(-45).slice(0, 10),
+      telephonePublic: null,
+      accordLe: null,
+      sourceTelephone: null,
+      numeroEnseigne: null,
+      inscriptions: [],
+    },
     [FLAMBOYANTS_LOANDJILI]: {
       horaires: ['matin', 'soir'],
       source: 'ecole',
       ditLe: jour(-12).slice(0, 10),
+      telephonePublic: '242050000002',
+      accordLe: jourSeul(-8),
+      sourceTelephone: 'administration',
+      numeroEnseigne: null,
+      inscriptions: [],
+      revisionContact: '7c000000-0000-4000-8000-0000000000c1',
     },
   };
   return e;

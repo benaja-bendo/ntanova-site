@@ -10,6 +10,7 @@
  * pastille ni cloche : seule une vraie question de NTanova s'annonce (sur « Suivi »).
  */
 import { useState } from 'react';
+import { texteDuContact } from '../../modele/contact-propose';
 import type { PageEquipements } from '../../modele/equipements-proposes';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import {
@@ -209,6 +210,20 @@ export function Accueil({
             Ce que vous pouvez corriger
           </h2>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
+            <Action
+              titre="Vérifiez votre contact et vos inscriptions"
+              detail={
+                saisi('contact')
+                  ? 'Une saisie est commencée, pas encore envoyée.'
+                  : (texteDuContact({
+                      telephonePublic: lecture.contact.telephonePublic,
+                      numeroEnseigne: lecture.contact.numeroEnseigne,
+                      confirme: lecture.contact.confirme,
+                      inscriptions: lecture.contact.inscriptions,
+                    }) ?? 'Aucun numéro public ni date d’inscription renseignés')
+              }
+              surClic={() => aller('page', 'contact')}
+            />
             <Action
               titre="Vérifiez vos horaires"
               detail={

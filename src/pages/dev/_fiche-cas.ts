@@ -143,6 +143,14 @@ export function casDeLaFiche(base: EcolePubliee): Record<CasFiche, EcolePubliee>
       300,
     ),
     numeroEnseigne: '242061234567',
+    inscriptions: [
+      {
+        id: '74000000-0000-4000-8000-000000000099',
+        anneeScolaire: '2030-2031',
+        limite: '2030-12-20',
+        declareeLe: jour,
+      },
+    ],
     formations,
     frais: [
       frais(1, formations[0]?.id ?? null, {

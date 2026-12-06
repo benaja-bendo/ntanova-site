@@ -61,6 +61,7 @@ import {
 } from './session-onglet';
 import {
   CadreEcole,
+  remonterEcranEcole,
   TitreDestination,
   detailsDesEcoles,
   libelleSite,
@@ -633,7 +634,7 @@ export default function App({
     setFocusTitre(true);
     sauvegarderNavigation(compte, site?.siteId ?? siteChoisi, prochaine);
     mettreDansLHistoire(`${location.pathname}${location.search}#${prochaine}`, rubriquePage);
-    scrollTo({ top: 0 });
+    remonterEcranEcole();
   };
   /** Un autre site ; `vers` : la destination où l'ouvrir (« Quelle école, quel site ? » mène à l'Accueil du site choisi). */
   const choisirSite = (id: string, vers?: RubriqueEcole) => {
@@ -645,7 +646,7 @@ export default function App({
     sauvegarderNavigation(compte, id, vers ?? rubrique);
     // L'écran du nouveau site est remonté : son titre prend le focus et s'annonce.
     setFocusTitre(true);
-    scrollTo({ top: 0 });
+    remonterEcranEcole();
   };
 
   const bandeaux = (
@@ -1291,6 +1292,9 @@ function CarteMandat({
       </p>
       <p className="flex flex-wrap gap-2">
         <span className={v2.pastilleNeutre}>{libelleRoleEcole[mandat.role]}</span>
+        {mandat.role === 'tient_la_page' && mandat.delegationContact && (
+          <span className={v2.pastilleNeutre}>Délégation numéro public</span>
+        )}
         {suspendu && <span className={v2.pastilleAttention}>Suspendu par NTanova</span>}
       </p>
       <p className="text-sm text-muted-foreground">Ouvert le {dateLongue(mandat.accordeLe)}</p>

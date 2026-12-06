@@ -53,6 +53,7 @@ interface LigneInvitation {
   mail_error?: CodeCourrier | null;
   mail_attempts?: number | null;
   mail_origin?: string | null;
+  can_authorize_public_phone?: boolean | null;
 }
 
 interface LigneHistorique {
@@ -94,6 +95,7 @@ const versInvitation = (l: LigneInvitation): InvitationAdmin => ({
         origine: l.mail_origin ?? '',
       }
     : null,
+  delegationContact: l.can_authorize_public_phone === true,
 });
 
 export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAdmin {
@@ -120,7 +122,9 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
       const [r, invites, journal] = await Promise.all([
         supabase()
           .from('school_memberships')
-          .select('id, account_id, campus_id, campus_name, role, status, granted_at')
+          .select(
+            'id, account_id, campus_id, campus_name, role, status, granted_at, can_authorize_public_phone',
+          )
           .eq('institution_id', etablissementId)
           .order('granted_at', { ascending: true })
           .order('id', { ascending: true }),
@@ -138,6 +142,7 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
         role: RoleEcole;
         status: StatutMandat;
         granted_at: string;
+        can_authorize_public_phone?: boolean | null;
       }>(r).map(
         (m): MandatAdmin => ({
           id: m.id,
@@ -149,6 +154,7 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
           role: m.role,
           statut: m.status,
           accordeLe: m.granted_at,
+          delegationContact: m.can_authorize_public_phone === true,
         }),
       );
     },
@@ -178,6 +184,9 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
         p_note: s.note.trim() || null,
         p_valid_days: Number(s.jours),
         ...(origine ? { p_origin: origine } : {}),
+        ...(s.role === 'tient_la_page' && s.delegationContact
+          ? { p_can_authorize_public_phone: true }
+          : {}),
       });
       refus(error);
       const ligne = (Array.isArray(data) ? data[0] : data) as {
@@ -241,6 +250,15 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
         retirer: 'revoke_school_membership',
       }[geste];
       const { error } = await supabase().rpc(fonction, { p_membership: mandatId, p_reason: motif });
+      refus(error);
+    },
+
+    async changerDelegationContact(mandatId, autorise, motif) {
+      const { error } = await supabase().rpc('set_school_membership_phone_delegation', {
+        p_membership: mandatId,
+        p_allowed: autorise,
+        p_reason: motif,
+      });
       refus(error);
     },
   };

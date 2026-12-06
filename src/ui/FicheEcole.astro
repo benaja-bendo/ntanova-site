@@ -6,10 +6,12 @@
 // Aucun JavaScript, sauf un script de moins de 2 Ko pour « Partager » (partage du téléphone, ou copie du lien) : sans lui, le
 // bouton est un lien WhatsApp. Une institution à plusieurs campus a une fiche par campus, qui renvoient l'une vers l'autre.
 import {
+  encoderContactServi,
   encoderEquipementsServis,
   encoderHorairesServis,
   encoderMotServi,
 } from '../modele/page-servie';
+import { actionsContactFamille } from '../modele/contact-propose';
 import './carte-pieces.css';
 import './rond-ecole.css';
 import { lettresDesCycles } from '../modele/carte/cycles';
@@ -26,7 +28,6 @@ import {
   diplomesEnMots,
   invitationDirection,
   libellesDesHoraires,
-  messageEcole,
   preuvesDeLaFiche,
   rythmesEnMots,
   titreOuTrouver,
@@ -35,7 +36,6 @@ import { dateLongue } from '../modele/pointe-noire';
 import { jourDuCongo } from '../modele/date-declaration';
 import { prochaineInscription } from '../modele/inscriptions';
 import { LIEN_MENTIONS } from '../modele/mentions';
-import { lienWhatsApp } from '../modele/whatsapp';
 import PhotoEcole from './PhotoEcole.astro';
 import ProprietesEcole from './ProprietesEcole.astro';
 import EquipementsEcole from './EquipementsEcole.astro';
@@ -131,13 +131,17 @@ const classesPreuve = {
   vide: 'preuve preuve-vide',
 } as const;
 
-// La barre d'actions : l'adresse de la fiche (celle que WhatsApp montre avec son image), le numéro à appeler (le contact
-// publié avec l'accord de la direction, sinon celui de l'enseigne), WhatsApp sur une fiche confirmée qui a un contact public.
+// La barre d'actions : l'adresse de la fiche (celle que WhatsApp montre avec son image), et les règles partagées avec
+// l'aperçu de « Ma page » (`actionsContactFamille`) : « Appeler » (contact public, sinon enseigne), « WhatsApp » sur une
+// fiche confirmée avec contact public.
 const urlFiche = new URL(lienEcole(e), Astro.site ?? Astro.url).href;
 const lienPartage = `https://wa.me/?text=${encodeURIComponent(`${e.nom} · ${urlFiche}`)}`;
-const numeroAppel = e.contactPublic?.numero ?? e.numeroEnseigne;
-const whatsappEcole =
-  confirmee && e.contactPublic ? lienWhatsApp(e.contactPublic.numero, messageEcole(e.nom)) : null;
+const { numeroAppel, whatsapp: whatsappEcole } = actionsContactFamille({
+  nomEcole: e.nom,
+  contactPublic: e.contactPublic,
+  numeroEnseigne: e.numeroEnseigne,
+  confirmee,
+});
 const nombreActions = 1 + Number(!!itineraire) + Number(!!numeroAppel) + Number(!!whatsappEcole);
 
 // « Voir sur la carte » : la vue Carte de « Les écoles » (lot 4 bis), l'école choisie. La fiche n'a plus de petit plan dessiné (ticket 146 : une
@@ -206,24 +210,35 @@ const joursRestants = (n: number) =>
 // Lot D des retours du 03/12 : le moment où cette fiche a été construite, lu au constat pour séparer l'attente de la
 // construction et le délai jusqu'au constat (mesure interne, jamais affichée).
 const construiteLe =
-  e.revisionHoraires || e.revisionEquipements || e.revisionMot
+  e.revisionHoraires || e.revisionEquipements || e.revisionMot || e.revisionContact
     ? new Date().toISOString()
     : undefined;
 ---
 
 {/* Lot 2 SaaS (ticket 258) : la révision des horaires servie ; l'administration la lit à cette adresse pour dire
     « en ligne » (`record_public_revision`), avec le moment de la construction. Lot 3 : celle des équipements. Lot C1 :
-    les valeurs servies des deux rubriques, que « Ma page » lit pour dire ce que voient les familles. Lot C2-a : la révision
-    du mot de la direction et le mot affiché, seulement sur une fiche qui le montre (confirmée par la direction). */}
+    les valeurs servies des rubriques, que « Ma page » lit pour dire ce que voient les familles. Lot C2-a : la révision
+    du mot de la direction et le mot affiché, seulement sur une fiche qui le montre (confirmée par la direction). Lot C2-b :
+    la révision du contact et ses valeurs servies (numéro, repli enseigne, confirmation, dates limites). */}
 <article
   class="cadre page fiche"
   data-revision-horaires={e.revisionHoraires ?? undefined}
   data-revision-equipements={e.revisionEquipements ?? undefined}
   data-revision-mot={(avecMot && e.revisionMot) || undefined}
+  data-revision-contact={e.revisionContact ?? undefined}
   data-construite-le={construiteLe}
   data-horaires-servis={encoderHorairesServis(e.horaires)}
   data-equipements-servis={encoderEquipementsServis(e.equipements)}
   data-mot-servi={encoderMotServi(avecMot ? e.motDirection!.texte : null)}
+  data-contact-servi={encoderContactServi({
+    telephonePublic: e.contactPublic?.numero ?? null,
+    numeroEnseigne: e.numeroEnseigne,
+    confirme: confirmee,
+    inscriptions: e.inscriptions ?? [],
+    inscriptionAffichee: inscription
+      ? { anneeScolaire: inscription.anneeScolaire, limite: inscription.limite }
+      : null,
+  })}
 >
   <nav class="ariane" aria-label="Fil d’Ariane">
     <ol>
@@ -390,16 +405,19 @@ const construiteLe =
           <div class="carte-contact">
             <ProprietesEcole e={e} diplomes={superieur ? null : diplomes} />
             {e.agrement && <LigneAgrement agrement={e.agrement} />}
-            {ouverts ? (
+            {ouverts && (
               <a class="contact-alerte seulement-ordi" href="#admission">
-                Dossiers jusqu’au {dateLongue(ouverts.jusquau)} · voir l’admission
+                Dépôt des dossiers jusqu’au {dateLongue(ouverts.jusquau)} · voir l’admission
               </a>
-            ) : (
-              inscription && (
-                <p class="contact-alerte seulement-ordi">
-                  Inscriptions jusqu’au {dateLongue(inscription.limite)}
-                </p>
-              )
+            )}
+            {inscription && (
+              <p class="contact-alerte seulement-ordi">
+                Inscriptions jusqu’au {dateLongue(inscription.limite)}
+                <span class="contact-alerte-detail">
+                  Année {inscription.anneeScolaire} · annoncé par l’école le{' '}
+                  {dateLongue(inscription.declareeLe)}
+                </span>
+              </p>
             )}
           </div>
         </section>
@@ -515,7 +533,7 @@ const construiteLe =
           class:list={['dossiers-ouverts o-0', { 'cache-ordi': aSavoir }]}
           aria-label="Dossiers ouverts"
         >
-          <b>Dossiers ouverts jusqu’au {dateLongue(ouverts.jusquau)}</b>
+          <b>Dépôt des dossiers jusqu’au {dateLongue(ouverts.jusquau)}</b>
           <p>
             {joursRestants(ouverts.joursRestants)} La date vient de l’école&nbsp;: vérifiez-la avant
             de vous déplacer.
@@ -1138,12 +1156,25 @@ const construiteLe =
   }
   .contact-alerte {
     display: block;
+    max-width: none;
     padding: var(--espace-3);
     border-radius: var(--rayon-s);
     background: var(--statut-attention-fond);
     color: var(--statut-attention-texte);
     font-weight: 700;
     text-decoration: none;
+  }
+  .contact-alerte-detail {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--taille-secondaire);
+    font-weight: 400;
+  }
+  @media (hover: hover) {
+    a.contact-alerte:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
   }
   .seulement-ordi {
     display: none;

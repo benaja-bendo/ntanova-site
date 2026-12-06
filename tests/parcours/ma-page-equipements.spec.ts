@@ -119,8 +119,8 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     const titres = await page.getByRole('heading', { level: 3 }).allTextContents();
     expect(titres.indexOf('Horaires')).toBeGreaterThan(titres.indexOf('Frais'));
     expect(titres.indexOf('Équipements et services')).toBeGreaterThan(titres.indexOf('Horaires'));
-    // « Modifier » seulement là où un circuit existe ; aucun « Ajouter ».
-    await expect(page.getByRole('button', { name: /^Modifier/ })).toHaveCount(2);
+    // « Modifier » seulement là où un circuit existe (Contact, Horaires, Équipements) ; aucun « Ajouter ».
+    await expect(page.getByRole('button', { name: /^Modifier/ })).toHaveCount(3);
     await expect(page.getByRole('button', { name: /Ajouter/ })).toHaveCount(0);
     await expect(
       carteRubrique(page).getByText('Il y en a : Clôture, Électricité. Il n’y en a pas : Cantine.'),

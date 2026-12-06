@@ -13,6 +13,30 @@ export const ATTRIBUT_HORAIRES_SERVIS = 'data-horaires-servis';
 export const ATTRIBUT_EQUIPEMENTS_SERVIS = 'data-equipements-servis';
 /** Lot C2-a (ticket 288) : le mot de la direction que la fiche montre (encodé ; vide : elle n'en montre pas). */
 export const ATTRIBUT_MOT_SERVI = 'data-mot-servi';
+/** Lot C2-b : le contact et les dates limites d'inscription servis par la fiche (encodé ; vide : aucun). */
+export const ATTRIBUT_CONTACT_SERVI = 'data-contact-servi';
+
+/** Une date limite d'inscription portée par une fiche servie. */
+export interface InscriptionServie {
+  anneeScolaire: string;
+  limite: string;
+}
+
+/** Le contact et les inscriptions servis par la fiche construite. */
+export interface ContactServi {
+  telephonePublic: string | null;
+  numeroEnseigne: string | null;
+  confirme: boolean;
+  /** Toutes les dates limites enregistrées au catalogue au moment de la construction. */
+  inscriptions: InscriptionServie[];
+  /**
+   * L'échéance effectivement affichée sur la fiche construite (figée à la construction) :
+   * - `{ anneeScolaire, limite }` : cette échéance paraît dans le HTML statique servi ;
+   * - `null` : aucune échéance ne paraît dans le HTML statique servi ;
+   * - `undefined` : ancienne fiche ne transmettant pas cette information (non vérifiée).
+   */
+  inscriptionAffichee?: InscriptionServie | null;
+}
 
 /** Une ligne d'équipement servie : la clé, le nom d'un « autre », l'état. */
 export interface LigneServie {
@@ -27,6 +51,8 @@ export interface ValeursServies {
   /** Lot C2-a : le mot de la direction affiché ; nul : la fiche n'en montre pas ; absent : la fiche ne le dit pas
    *  (construction d'avant ce lot). */
   mot?: string | null;
+  /** Lot C2-b : le contact et les dates limites servis ; absent : la fiche ne les dit pas (construction d'avant). */
+  contact?: ContactServi;
 }
 
 /** `absente` : l'adresse publique ne sert pas encore de fiche (site publié depuis la dernière construction). */
@@ -61,6 +87,40 @@ export function encoderEquipementsServis(
 /** La valeur de `data-mot-servi` : le mot affiché, encodé ; vide quand la fiche n'en montre pas. */
 export function encoderMotServi(texte: string | null | undefined): string {
   return texte ? encoder(texte) : '';
+}
+
+/**
+ * La valeur de `data-contact-servi` : `p=<tel> e=<enseigne> c=<0|1> d=<annee>:<limite>,... [v=<annee>:<limite>|]`
+ * (tout encodé sans caractère qui coupe l'attribut ou demande un échappement HTML). `v=` est l'échéance effectivement
+ * affichée sur cette fiche statique (vide quand aucune n'est affichée ; absent sur une ancienne construction).
+ */
+export function encoderContactServi(c: {
+  telephonePublic: string | null | undefined;
+  numeroEnseigne: string | null | undefined;
+  confirme: boolean;
+  inscriptions: readonly InscriptionServie[] | null | undefined;
+  inscriptionAffichee?: InscriptionServie | null;
+}): string {
+  const dates = [...(c.inscriptions ?? [])]
+    .sort((a, b) => a.anneeScolaire.localeCompare(b.anneeScolaire))
+    .map((d) => `${encoder(d.anneeScolaire)}:${encoder(d.limite)}`)
+    .join(',');
+  const morceaux = [
+    `p=${c.telephonePublic ? encoder(c.telephonePublic) : ''}`,
+    `e=${c.numeroEnseigne ? encoder(c.numeroEnseigne) : ''}`,
+    `c=${c.confirme ? '1' : '0'}`,
+    `d=${dates}`,
+  ];
+  if (c.inscriptionAffichee !== undefined) {
+    morceaux.push(
+      `v=${
+        c.inscriptionAffichee
+          ? `${encoder(c.inscriptionAffichee.anneeScolaire)}:${encoder(c.inscriptionAffichee.limite)}`
+          : ''
+      }`,
+    );
+  }
+  return morceaux.join(' ');
 }
 
 // Un attribut vide est écrit sans valeur par Astro (`data-horaires-servis`, sans `=""`) : il vaut la chaîne vide.
@@ -122,7 +182,65 @@ export function lireValeursServies(html: string): ValeursServies | null {
       return null;
     }
   }
+  if (occurrences(html, ATTRIBUT_CONTACT_SERVI).length > 0) {
+    const brut = unSeul(html, ATTRIBUT_CONTACT_SERVI);
+    if (brut === null) return null;
+    const contact = decoderContactServi(brut);
+    if (!contact) return null;
+    valeurs.contact = contact;
+  }
   return valeurs;
+}
+
+function decoderContactServi(brut: string): ContactServi | null {
+  const champs = new Map<string, string>();
+  for (const morceau of brut.split(' ').filter(Boolean)) {
+    const eq = morceau.indexOf('=');
+    if (eq === -1) return null;
+    champs.set(morceau.slice(0, eq), morceau.slice(eq + 1));
+  }
+  const p = champs.get('p');
+  const e = champs.get('e');
+  const c = champs.get('c');
+  const d = champs.get('d');
+  const v = champs.get('v');
+  if (p === undefined || e === undefined || (c !== '0' && c !== '1') || d === undefined)
+    return null;
+  try {
+    const telephonePublic = p === '' ? null : decodeURIComponent(p);
+    const numeroEnseigne = e === '' ? null : decodeURIComponent(e);
+    const inscriptions: InscriptionServie[] = [];
+    for (const item of d.split(',').filter(Boolean)) {
+      const [annee, limite, ...reste] = item.split(':');
+      if (reste.length || !annee || !limite) return null;
+      inscriptions.push({
+        anneeScolaire: decodeURIComponent(annee),
+        limite: decodeURIComponent(limite),
+      });
+    }
+    let inscriptionAffichee: InscriptionServie | null | undefined;
+    if (v !== undefined) {
+      if (v === '') {
+        inscriptionAffichee = null;
+      } else {
+        const [annee, limite, ...reste] = v.split(':');
+        if (reste.length || !annee || !limite) return null;
+        inscriptionAffichee = {
+          anneeScolaire: decodeURIComponent(annee),
+          limite: decodeURIComponent(limite),
+        };
+      }
+    }
+    return {
+      telephonePublic,
+      numeroEnseigne,
+      confirme: c === '1',
+      inscriptions,
+      ...(inscriptionAffichee !== undefined ? { inscriptionAffichee } : {}),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /** Le chemin vers lequel renvoie la page courte `/ecoles/<numéro>/` (son `meta refresh`) ; `null` : ce n'en est pas une. */

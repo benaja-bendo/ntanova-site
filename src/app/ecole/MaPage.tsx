@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PortEspaceEcole } from '../../modele/espace-ecole';
+import type { PageContact, PropositionContact } from '../../modele/contact-propose';
 import {
   type ChangementEquipement,
   type PageEquipements,
@@ -59,6 +60,14 @@ import {
   type PropositionHoraires,
   type RubriqueVitrine,
 } from '../../modele/vitrine-ecole';
+import { remonterEcranEcole } from './CadreEcole';
+import {
+  brouillonContactVide,
+  ResumeContact,
+  RubriqueContact,
+  type BrouillonContact,
+  type SaisieContact,
+} from './RubriqueContact';
 import {
   ResumeEquipements,
   RubriqueEquipements,
@@ -93,6 +102,9 @@ export type Lecture =
       /** Lot C2-a : le mot de l'établissement et ses propositions (vides pour un accès limité au site). */
       mot: PageMot;
       propositionsMot: PropositionMot[];
+      /** Lot C2-b : le contact public, le repli enseigne, les dates limites d'inscription et les propositions du site. */
+      contact: PageContact;
+      propositionsContact: PropositionContact[];
     }
   | { etat: 'refus'; phrase: string }
   | { etat: 'erreur'; reseau: boolean };
@@ -115,6 +127,8 @@ export type Brouillons = Map<
     equipements?: { changements: ChangementEquipement[]; poseesSur: string };
     /** Le mot (`texte` nul : le retrait), posé sur une version de départ du mot. */
     mot?: { texte: string | null; poseSur: string };
+    /** Contact et inscriptions en cours de saisie, posés sur une version de départ. */
+    contact?: { brouillon: BrouillonContact; poseSur: string };
   }
 >;
 
@@ -128,6 +142,8 @@ export interface EtatPageDuSite {
   equipements: SaisieEquipements;
   /** Le mot de la direction en cours d'écriture. */
   mot: SaisieMot;
+  /** Le contact et les dates limites d'inscription en cours de saisie. */
+  contact: SaisieContact;
   /** Les rubriques où une correction est commencée, pas encore envoyée (dans l'ordre des rubriques). */
   saisies: RubriqueVitrine[];
   saisieEnCours: boolean;
@@ -180,6 +196,21 @@ export function usePageDuSite({
   };
   const baseMot = useRef<string | null>(null);
   const [motChange, setMotChange] = useState(false);
+  // Contact et inscriptions : brouillon posé sur une version de départ de la rubrique `contact`.
+  const [contactBrouillon, setContactBrouillon] = useState<BrouillonContact>(
+    brouillon?.contact?.brouillon ?? { inscriptions: [] },
+  );
+  const contactCourant = useRef<BrouillonContact>(contactBrouillon);
+  const contactPoseSur = useRef<string | null>(brouillon?.contact?.poseSur ?? null);
+  const [contactDepart, setContactDepart] = useState<string | null>(
+    brouillon?.contact?.poseSur ?? null,
+  );
+  const poserContactDepart = (v: string | null) => {
+    contactPoseSur.current = v;
+    setContactDepart(v);
+  };
+  const baseContact = useRef<string | null>(null);
+  const [contactChange, setContactChange] = useState(false);
   const lectureEnCours = useRef(0);
   const premiereLecture = useRef(!brouillon?.horaires);
 
@@ -197,13 +228,26 @@ export function usePageDuSite({
       motCourant.current === undefined
         ? undefined
         : { texte: motCourant.current, poseSur: motPoseSur.current ?? '' };
-    if (!horaires && !equipements && !mot) brouillons.delete(siteId);
+    const contact = brouillonContactVide(contactCourant.current)
+      ? undefined
+      : { brouillon: contactCourant.current, poseSur: contactPoseSur.current ?? '' };
+    if (!horaires && !equipements && !mot && !contact) brouillons.delete(siteId);
     else
       brouillons.set(siteId, {
         ...(horaires && { horaires }),
         ...(equipements && { equipements }),
         ...(mot && { mot }),
+        ...(contact && { contact }),
       });
+  };
+  const poserContact = (b: BrouillonContact) => {
+    if (brouillonContactVide(contactCourant.current) || brouillonContactVide(b)) {
+      poserContactDepart(baseContact.current);
+      setContactChange(false);
+    }
+    contactCourant.current = b;
+    setContactBrouillon(b);
+    garder();
   };
   const poserMot = (t: string | null | undefined) => {
     // Le premier geste se pose sur le mot relu ; les suivants gardent ce départ (voir `poserChangements`).
@@ -236,15 +280,25 @@ export function usePageDuSite({
     const n = ++lectureEnCours.current;
     const encoreCourante = () => n === lectureEnCours.current && port.compte() === moi;
     try {
-      const [page, propositions, equipements, propositionsEquipements, mot, propositionsMot] =
-        await Promise.all([
-          port.pageHoraires(siteId),
-          port.propositions(siteId),
-          port.pageEquipements(siteId),
-          port.propositionsEquipements(siteId),
-          port.pageMot(siteId),
-          port.propositionsMot(siteId),
-        ]);
+      const [
+        page,
+        propositions,
+        equipements,
+        propositionsEquipements,
+        mot,
+        propositionsMot,
+        contact,
+        propositionsContact,
+      ] = await Promise.all([
+        port.pageHoraires(siteId),
+        port.propositions(siteId),
+        port.pageEquipements(siteId),
+        port.propositionsEquipements(siteId),
+        port.pageMot(siteId),
+        port.propositionsMot(siteId),
+        port.pageContact(siteId),
+        port.propositionsContact(siteId),
+      ]);
       return encoreCourante()
         ? {
             etat: 'pret',
@@ -254,6 +308,8 @@ export function usePageDuSite({
             propositionsEquipements,
             mot,
             propositionsMot,
+            contact,
+            propositionsContact,
           }
         : null;
     } catch (e) {
@@ -301,6 +357,12 @@ export function usePageDuSite({
         poserMotDepart(bm);
         setMotChange(false);
       } else setMotChange(motPoseSur.current !== bm);
+      const bc = JSON.stringify(l.contact.base);
+      baseContact.current = bc;
+      if (brouillonContactVide(contactCourant.current)) {
+        poserContactDepart(bc);
+        setContactChange(false);
+      } else setContactChange(contactPoseSur.current !== bc);
       garder();
       premiereLecture.current = false;
     },
@@ -338,9 +400,10 @@ export function usePageDuSite({
   const identiteDe = (c: Pick<ChangementEquipement, 'cle' | 'nom'>) =>
     `${c.cle}|${c.cle === 'autre' ? (c.nom ?? '') : ''}`;
   const saisies: RubriqueVitrine[] = [];
+  if (motTexte !== undefined) saisies.push('mot');
+  if (!brouillonContactVide(contactBrouillon)) saisies.push('contact');
   if (lecture.etat === 'pret' && !memes(choix, lecture.page.horaires)) saisies.push('horaires');
   if (changements.length > 0) saisies.push('equipements');
-  if (motTexte !== undefined) saisies.unshift('mot');
 
   return {
     lecture,
@@ -382,6 +445,18 @@ export function usePageDuSite({
       confirmer: () => {
         poserMotDepart(baseMot.current);
         setMotChange(false);
+        garder();
+      },
+    },
+    contact: {
+      brouillon: contactBrouillon,
+      poser: (b) => poserContact(b),
+      vider: () => poserContact({ inscriptions: [] }),
+      ficheChangee: contactChange,
+      depart: contactDepart === null ? null : (JSON.parse(contactDepart) as unknown),
+      confirmer: () => {
+        poserContactDepart(baseContact.current);
+        setContactChange(false);
         garder();
       },
     },
@@ -427,7 +502,8 @@ export function EtatDeLecture({ etat }: { etat: EtatPageDuSite }) {
 export type Suivie =
   | { rubrique: 'horaires'; p: PropositionHoraires }
   | { rubrique: 'equipements'; p: PropositionEquipements }
-  | { rubrique: 'mot'; p: PropositionMot };
+  | { rubrique: 'mot'; p: PropositionMot }
+  | { rubrique: 'contact'; p: PropositionContact };
 
 /** La correction suivie de chaque rubrique qui en a une : d'abord celle qui attend l'école, puis celles chez NTanova. */
 export function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
@@ -436,8 +512,10 @@ export function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
   const h = propositionSuivie(l.propositions);
   const e = propositionSuivie(l.propositionsEquipements);
   const m = propositionSuivie(l.propositionsMot);
+  const c = propositionSuivie(l.propositionsContact);
   const suivies: Suivie[] = [];
   if (m) suivies.push({ rubrique: 'mot', p: m });
+  if (c) suivies.push({ rubrique: 'contact', p: c });
   if (h) suivies.push({ rubrique: 'horaires', p: h });
   if (e) suivies.push({ rubrique: 'equipements', p: e });
   return suivies.sort((a, b) => rang(a.p) - rang(b.p));
@@ -448,6 +526,7 @@ export function gesteDuSite(l: Lecture): GestePrincipal {
   if (l.etat !== 'pret') return 'gerer';
   const g = [
     gestePrincipal(l.propositionsMot),
+    gestePrincipal(l.propositionsContact),
     gestePrincipal(l.propositions),
     gestePrincipal(l.propositionsEquipements),
   ];
@@ -464,6 +543,7 @@ export function phraseDuSuivi(l: Lecture): string {
 /** Les mots d'une rubrique dans une phrase (« une correction des horaires »). */
 export const DES_RUBRIQUES: Record<RubriqueVitrine, string> = {
   mot: 'du mot de la direction',
+  contact: 'du contact et des inscriptions',
   horaires: 'des horaires',
   equipements: 'des équipements',
 };
@@ -584,7 +664,9 @@ export function MaPage({
               ? 'equipements-fiche'
               : ouverte === 'mot'
                 ? 'rubrique-mot'
-                : 'ma-page-rubriques',
+                : ouverte === 'contact'
+                  ? 'rubrique-contact'
+                  : 'ma-page-rubriques',
         )
         ?.focus();
   }, [ouverte, etat.lecture.etat]);
@@ -593,7 +675,7 @@ export function MaPage({
     history.pushState({ ...(history.state ?? {}), [CLE_HISTOIRE]: r }, '');
     focusApres.current = 'rubrique';
     setOuverte(r);
-    scrollTo({ top: 0 });
+    remonterEcranEcole();
   };
 
   // Ce que lisent les familles : la fiche servie, lue sur ce site web (reprise du 05/12).
@@ -602,12 +684,25 @@ export function MaPage({
 
   const { lecture } = etat;
   if (lecture.etat !== 'pret') return <EtatDeLecture etat={etat} />;
-  const { page, propositions, equipements, propositionsEquipements, mot, propositionsMot } =
-    lecture;
+  const {
+    page,
+    propositions,
+    equipements,
+    propositionsEquipements,
+    mot,
+    propositionsMot,
+    contact,
+    propositionsContact,
+  } = lecture;
 
   if (ouverte)
     return (
-      <div className="flex w-full max-w-[44rem] flex-col gap-4 self-center">
+      <div
+        className={cn(
+          'flex w-full flex-col gap-4 self-center',
+          ouverte === 'contact' ? 'max-w-[58rem]' : 'max-w-[44rem]',
+        )}
+      >
         <button type="button" className={cn(v2.lien, 'w-fit')} onClick={() => ouvrir(null)}>
           <span aria-hidden="true">←</span> Toutes les rubriques
         </button>
@@ -634,6 +729,19 @@ export function MaPage({
             allerSuivi={allerSuivi}
             aide={aide}
           />
+        ) : ouverte === 'contact' ? (
+          <RubriqueContact
+            port={port}
+            siteId={siteId}
+            page={contact}
+            propositions={propositionsContact}
+            saisie={etat.contact}
+            servie={servie}
+            bloque={bloque}
+            relireAcces={relireAcces}
+            relire={etat.lire}
+            allerSuivi={allerSuivi}
+          />
         ) : (
           <RubriqueEquipements
             port={port}
@@ -656,11 +764,15 @@ export function MaPage({
     horaires: blocH,
     equipements: blocE,
     mot: blocM,
+    contact: blocC,
   } = blocsDesCircuits({
     publiee: publiee.lecture.etat === 'pret' ? publiee.lecture.ecole : undefined,
     propositions,
     propositionsEquipements,
     propositionsMot,
+    propositionsContact,
+    numeroEnseigne: contact.numeroEnseigne,
+    confirme: contact.confirme,
     saisies: etat.saisies,
     servie,
   });
@@ -716,6 +828,16 @@ export function MaPage({
               commun={mot.peutProposer ? communDuMot(mot.sites) : 'Commun à tout l’établissement.'}
               lecture={!mot.peutProposer}
               ouvrir={() => ouvrir('mot')}
+            />
+          ),
+          contact: (
+            <BlocACircuit
+              key="contact"
+              id="contact"
+              titre={libelleRubrique.contact}
+              bloc={blocC}
+              quoi="le contact et les inscriptions"
+              ouvrir={() => ouvrir('contact')}
             />
           ),
           horaires: (
@@ -1084,10 +1206,18 @@ export function SuiviDuSite({
 }) {
   const { lecture } = etat;
   if (lecture.etat !== 'pret') return <EtatDeLecture etat={etat} />;
-  const { page, propositions, propositionsEquipements, propositionsMot } = lecture;
+  const {
+    page,
+    propositions,
+    propositionsEquipements,
+    propositionsMot,
+    propositionsContact,
+    contact,
+  } = lecture;
   const suivies = suiviesDuSite(lecture);
   const autres = [
     ...propositionsMot.map((p): Suivie => ({ rubrique: 'mot', p })),
+    ...propositionsContact.map((p): Suivie => ({ rubrique: 'contact', p })),
     ...propositions.map((p): Suivie => ({ rubrique: 'horaires', p })),
     ...propositionsEquipements.map((p): Suivie => ({ rubrique: 'equipements', p })),
   ]
@@ -1104,6 +1234,7 @@ export function SuiviDuSite({
             suivie={s}
             etat={phraseDeLaCorrection(s, lecture)}
             sitesDuMot={lecture.mot.sites}
+            numeroEnseigne={contact.numeroEnseigne}
             page={s.rubrique === 'equipements' ? lecture.equipements : page}
             originePublique={originePublique}
             bloque={bloque}
@@ -1142,6 +1273,17 @@ export function SuiviDuSite({
                       <b className="break-words">
                         {s.p.propose ? `« ${s.p.propose} »` : 'retirer le mot'}
                       </b>
+                    ) : s.rubrique === 'contact' ? (
+                      <b>
+                        {[
+                          s.p.propose.telephone ? 'téléphone public' : null,
+                          s.p.propose.inscriptions.length
+                            ? `${s.p.propose.inscriptions.length} date${s.p.propose.inscriptions.length > 1 ? 's' : ''} d’inscription`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </b>
                     ) : (
                       <b>
                         {s.p.changements.length} changement{s.p.changements.length > 1 ? 's' : ''}
@@ -1168,6 +1310,7 @@ function Suivi({
   suivie,
   etat,
   sitesDuMot,
+  numeroEnseigne,
   page,
   originePublique,
   bloque,
@@ -1179,6 +1322,8 @@ function Suivi({
   etat: ReturnType<typeof suiviDeLaCorrection>;
   /** Les sites de l'établissement, pour dire où le mot paraît. */
   sitesDuMot: PageMot['sites'];
+  /** Le numéro d'enseigne en repli, pour expliquer un retrait du contact public. */
+  numeroEnseigne: string | null;
   page: Pick<PageHoraires, 'publie' | 'numeroPublic'>;
   originePublique: string;
   bloque: boolean;
@@ -1239,6 +1384,8 @@ function Suivi({
           <ResumeMot p={suivie.p} />
           {correctionOuverte(suivie.p) && <OuParaitLeMot sites={sitesDuMot} />}
         </>
+      ) : suivie.rubrique === 'contact' ? (
+        <ResumeContact p={suivie.p} numeroEnseigne={numeroEnseigne} />
       ) : (
         <ResumeEquipements p={suivie.p} />
       )}
@@ -1436,7 +1583,9 @@ function Repondre({
           ? 'les horaires proposés'
           : rubrique === 'mot'
             ? 'le mot proposé'
-            : 'les équipements proposés'}
+            : rubrique === 'contact'
+              ? 'le contact ou les inscriptions proposés'
+              : 'les équipements proposés'}
         , retirez-la puis envoyez-en une nouvelle.
       </p>
       <button

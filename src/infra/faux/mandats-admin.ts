@@ -76,6 +76,7 @@ export function creerMandatsAdminFaux(
           fermeeLe: i.fermeeLe,
           motifFermeture: i.motif,
           courrier: i.courrier ?? null,
+          delegationContact: i.delegationContact === true,
         }));
     },
 
@@ -93,6 +94,7 @@ export function creerMandatsAdminFaux(
           role: m.role,
           statut: m.statut,
           accordeLe: m.accordeLe,
+          delegationContact: m.delegationContact === true,
         }));
     },
 
@@ -170,6 +172,7 @@ export function creerMandatsAdminFaux(
           siteId,
           site: site?.site ?? null,
           role: s.role as 'responsable' | 'tient_la_page',
+          delegationContact: s.role === 'tient_la_page' && s.delegationContact === true,
           statut: 'en_attente' as const,
           creeeLe: new Date().toISOString(),
           expireLe,
@@ -256,6 +259,31 @@ export function creerMandatsAdminFaux(
           raison,
         );
         reprendreSiResponsable(e, mandat);
+      });
+    },
+
+    async changerDelegationContact(mandatId, autorise, motif) {
+      await reseau();
+      const raison = motifValide(motif);
+      ecrireEtatEcole((e) => {
+        const mandat = e.mandats.find((x) => x.id === mandatId);
+        if (!mandat) throw new ErreurIntrouvable('Mandat introuvable.');
+        if (mandat.statut === 'retire')
+          throw new ErreurDecision(
+            'Ce mandat est retiré : crée une nouvelle invitation si besoin.',
+          );
+        if (mandat.role !== 'tient_la_page')
+          throw new ErreurDecision(
+            'Un responsable est déjà autorisé sur le numéro public : la délégation ne concerne que le rôle « Tient la page ».',
+          );
+        if (Boolean(mandat.delegationContact) === autorise) return;
+        mandat.delegationContact = autorise;
+        noter(
+          e,
+          autorise ? 'delegation_contact_accordee' : 'delegation_contact_retiree',
+          mandat,
+          raison,
+        );
       });
     },
 

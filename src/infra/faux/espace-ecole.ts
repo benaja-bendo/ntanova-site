@@ -49,8 +49,20 @@ import {
   type PortSession,
   type Utilisateur,
 } from '../../modele/ports';
-import type { PageServie } from '../../modele/page-servie';
+import { lireValeursServies, type PageServie } from '../../modele/page-servie';
+import { jourDuCongo } from '../../modele/date-declaration';
 import { estScenarioBicala, etatBicala, poserScenarioBicala } from './scenario-bicala';
+import {
+  contactDeLaBase,
+  erreurContact,
+  normaliserProposeContact,
+  repartirInscriptions,
+  type BaseContact,
+  type InscriptionContact,
+  type PageContact,
+  type ProposeContact,
+  type PropositionContact,
+} from '../../modele/contact-propose';
 import {
   changementInutile,
   changementsNormalises,
@@ -104,6 +116,8 @@ export interface InvitationFausse {
   refuseePar?: string | null;
   /** Le courrier (retours d'essai, 02/12) : absent pour les exemples d'avant la file. */
   courrier?: CourrierInvitationAdmin | null;
+  /** Délégation explicite pour autoriser ou retirer le numéro public (rôle `tient_la_page`). */
+  delegationContact?: boolean;
 }
 
 export interface MandatFaux {
@@ -117,6 +131,8 @@ export interface MandatFaux {
   role: RoleEcole;
   statut: StatutMandat;
   accordeLe: string;
+  /** Délégation explicite pour autoriser ou retirer le numéro public (rôle `tient_la_page`). */
+  delegationContact?: boolean;
 }
 
 export interface SiteFaux {
@@ -149,12 +165,19 @@ export interface PageFausse {
   /** Lot 3 : les équipements et services du site (`campus_facts`), dans l'ordre de la base, et leur révision. */
   equipements?: LigneEquipement[];
   revisionEquipements?: string | null;
+  /** Lot C2-b : le contact public, le repli d'enseigne, les dates limites d'inscription et la révision contact. */
+  telephonePublic?: string | null;
+  accordLe?: string | null;
+  sourceTelephone?: 'ecole' | 'administration' | null;
+  numeroEnseigne?: string | null;
+  inscriptions?: InscriptionContact[];
+  revisionContact?: string | null;
 }
 
 export interface PropositionFausse {
   id: string;
-  /** Lot 3 : la rubrique ; absente, les horaires (un état gardé d'avant ce lot). Lot C2-a : le mot. */
-  rubrique?: 'horaires' | 'equipements' | 'mot';
+  /** Lot 3 : la rubrique ; absente, les horaires (un état gardé d'avant ce lot). Lot C2-a : le mot. Lot C2-b : contact. */
+  rubrique?: 'horaires' | 'equipements' | 'mot' | 'contact';
   siteId: string;
   etablissementId: string;
   auteur: string;
@@ -180,6 +203,9 @@ export interface PropositionFausse {
   /** Lot C2-a : pour le mot, celui que la personne a vu et le texte proposé (nul : le retrait). */
   departMot?: { texte: string | null; ditLe: string | null };
   proposeMot?: string | null;
+  /** Lot C2-b : pour contact et inscriptions, l'état vu au départ et les changements proposés. */
+  departContact?: BaseContact;
+  proposeContact?: ProposeContact;
 }
 
 /** La rubrique d'une proposition gardée (une proposition d'avant le lot 3 : les horaires). */
@@ -438,6 +464,19 @@ export const baseMotDe = (m: MotFaux | undefined) => ({
   stated_on: m?.ditLe ?? null,
 });
 
+/** La version de départ de contact et inscriptions, comme la base la rend (`prive.contact_du_site`). */
+export const baseContactDe = (p: PageFausse | undefined) => ({
+  public_phone: p?.telephonePublic ?? null,
+  agreed_on: p?.accordLe ?? null,
+  deadlines: [...(p?.inscriptions ?? [])]
+    .sort((a, b) => a.anneeScolaire.localeCompare(b.anneeScolaire))
+    .map((d) => ({
+      school_year: d.anneeScolaire,
+      deadline: d.limite,
+      declared_on: d.declareeLe,
+    })),
+});
+
 /** La version de départ, comme la base la rend (`prive.base_de_rubrique`). */
 export const baseDe = (p: PageFausse | undefined) => ({
   shifts: [...(p?.horaires ?? [])].sort(),
@@ -515,6 +554,29 @@ async function projectionPubliee(siteId: string): Promise<EcolePubliee | null> {
       constateLe: l.ditLe,
       note: null,
     }));
+    if ('telephonePublic' in page) {
+      publiee.contactPublic =
+        page.telephonePublic && page.accordLe
+          ? { numero: page.telephonePublic, accordLe: page.accordLe }
+          : null;
+      const ens = 'numeroEnseigne' in page ? (page.numeroEnseigne ?? null) : publiee.numeroEnseigne;
+      publiee.numeroEnseigne = page.telephonePublic
+        ? page.telephonePublic === ens
+          ? ens
+          : null
+        : ens;
+    } else if ('numeroEnseigne' in page) {
+      publiee.numeroEnseigne = page.numeroEnseigne ?? null;
+    }
+    if ('inscriptions' in page) {
+      publiee.inscriptions = (page.inscriptions ?? []).map((d, i) => ({
+        id: `${siteId}-inscription-${i}`,
+        anneeScolaire: d.anneeScolaire,
+        limite: d.limite,
+        declareeLe: d.declareeLe,
+      }));
+    }
+    if ('revisionContact' in page) publiee.revisionContact = page.revisionContact ?? null;
   }
   // Lot C2-a : le mot de l'établissement et sa révision, comme la projection : seulement sur une fiche confirmée.
   const mot = e.mots?.[site.etablissementId];
@@ -529,6 +591,12 @@ async function projectionPubliee(siteId: string): Promise<EcolePubliee | null> {
 type LectureEnPanne = 'compte' | 'mandats' | 'sites' | 'invitations' | 'publiee' | 'servie';
 /** Lot C1, reprise du 05/12 : la fiche servie de chaque site (`pageServie`), figée à sa première lecture. */
 export const CLE_PAGE_SERVIE = 'ntanova-faux-ecole-page-servie';
+/** Permet à un parcours de figer le HTML brut d'une fiche construite, relu par `lireValeursServies` et le constat admin. */
+export const CLE_HTML_SERVIE = 'ntanova-faux-ecole-html-servie';
+export const lireHtmlServi = (siteId: string): string | null => {
+  const map = JSON.parse(localStorage.getItem(CLE_HTML_SERVIE) ?? '{}') as Record<string, string>;
+  return typeof map[siteId] === 'string' ? map[siteId] : null;
+};
 const lirePagesServies = () =>
   JSON.parse(localStorage.getItem(CLE_PAGE_SERVIE) ?? '{}') as Record<string, PageServie>;
 const ecrirePagesServies = (servies: Record<string, PageServie>) =>
@@ -656,6 +724,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
         role: m.role,
         statut: m.statut as 'actif' | 'suspendu',
         accordeLe: m.accordeLe,
+        delegationContact: m.delegationContact === true,
       }));
 
   return {
@@ -887,6 +956,9 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       return {
         proposer_site: actifs.length > 0,
         proposer_commun: actifs.some((m) => m.siteId === null),
+        autoriser_contact: actifs.some(
+          (m) => m.role === 'responsable' || m.delegationContact === true,
+        ),
         engager_frais: false,
       };
     },
@@ -923,9 +995,20 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       if (!localStorage.getItem(CLE_ECOLE)) ecrireEtatEcole(() => {});
       const site = lireEtatEcole().sites.find((s) => s.numeroPublic === numeroPublic);
       if (!site) return { etat: 'absente' };
+      const html = lireHtmlServi(site.id);
+      if (html !== null) {
+        const valeurs = lireValeursServies(html);
+        if (!valeurs) throw new ErreurReseau('La page en ligne ne dit pas ses valeurs.');
+        return { etat: 'lue', ...valeurs };
+      }
       const servies = lirePagesServies();
       if (!servies[site.id]) {
         const p = await projectionPubliee(site.id);
+        const inscriptions = (p?.inscriptions ?? []).map((d) => ({
+          anneeScolaire: d.anneeScolaire,
+          limite: d.limite,
+        }));
+        const affichee = repartirInscriptions(inscriptions, jourDuCongo()).visible;
         servies[site.id] = p
           ? {
               etat: 'lue',
@@ -936,6 +1019,15 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
                 etat: q.etat,
               })),
               mot: p.etat === 'verifiee' ? (p.motDirection?.texte ?? null) : null,
+              contact: {
+                telephonePublic: p.contactPublic?.numero ?? null,
+                numeroEnseigne: p.numeroEnseigne,
+                confirme: p.etat === 'verifiee',
+                inscriptions,
+                inscriptionAffichee: affichee
+                  ? { anneeScolaire: affichee.anneeScolaire, limite: affichee.limite }
+                  : null,
+              },
             }
           : { etat: 'absente' };
         ecrirePagesServies(servies);
@@ -1308,6 +1400,130 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       return resultat;
     },
 
+    // Lot C2-b : contact et inscriptions (portée site, `proposer_site`).
+
+    async pageContact(siteId): Promise<PageContact> {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site || !mandatActif(e, moi.id, siteId)) throw new ErreurProposition('sans_mandat');
+      const page = (e.pages ?? pagesInitiales())[siteId];
+      const base = baseContactDe(page);
+      return {
+        siteId,
+        etablissementId: site.etablissementId,
+        etablissement: site.etablissement,
+        site: site.site,
+        numeroPublic: site.numeroPublic ?? null,
+        publie: site.publie ?? true,
+        confirme: site.confirme === true,
+        telephonePublic: page?.telephonePublic ?? null,
+        accordLe: page?.accordLe ?? null,
+        sourceTelephone: page?.telephonePublic ? (page.sourceTelephone ?? 'administration') : null,
+        numeroEnseigne: page?.numeroEnseigne ?? null,
+        inscriptions: contactDeLaBase(base).inscriptions,
+        base,
+        entreesOuvertes: e.entreesOuvertes ?? true,
+        peutAutoriserTelephone: mandatAutoriseContact(e, moi.id, siteId),
+      };
+    },
+
+    async propositionsContact(siteId): Promise<PropositionContact[]> {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site || !mandatActif(e, moi.id, siteId)) throw new ErreurProposition('sans_mandat');
+      return (e.propositions ?? [])
+        .filter(
+          (p) =>
+            p.siteId === siteId &&
+            p.etablissementId === site.etablissementId &&
+            rubriqueDe(p) === 'contact',
+        )
+        .sort((a, b) => b.envoyeeLe.localeCompare(a.envoyeeLe))
+        .map((p) => ({
+          id: p.id,
+          statut: p.statut,
+          depart: p.departContact ?? { telephonePublic: null, accordLe: null, inscriptions: [] },
+          propose: p.proposeContact ?? { telephone: null, inscriptions: [] },
+          envoyeeLe: p.envoyeeLe,
+          changeeLe: p.changeeLe,
+          message: p.statut === 'precision_demandee' || p.statut === 'refusee' ? p.message : null,
+          mienne: p.auteur === moi.id,
+          version: p.version,
+          accepteeLe: p.accepteeLe ?? null,
+          enLigneLe: p.enLigneLe ?? null,
+          dialogue: p.dialogue ?? [],
+        }));
+    },
+
+    async proposerContact(envoi) {
+      const moi = await authentifie();
+      const norm = normaliserProposeContact(envoi.propose);
+      let resultat: { id: string; statut: StatutProposition; rejouee: boolean } | null = null;
+      let refus: ErreurProposition | null = null;
+      ecrireEtatEcole((e) => {
+        e.propositions ??= [];
+        e.pages ??= pagesInitiales();
+        const deja = e.propositions.find((p) => p.id === envoi.id);
+        if (deja) {
+          const meme =
+            deja.auteur === moi.id &&
+            deja.siteId === envoi.siteId &&
+            rubriqueDe(deja) === 'contact' &&
+            JSON.stringify(deja.proposeContact) === JSON.stringify(norm);
+          if (meme) resultat = { id: deja.id, statut: deja.statut, rejouee: true };
+          else refus = new ErreurProposition('a_relire');
+          return;
+        }
+        if (e.entreesOuvertes === false) return void (refus = new ErreurProposition('suspendu'));
+        const site = e.sites.find((s) => s.id === envoi.siteId);
+        if (!site?.actif || !mandatActif(e, moi.id, envoi.siteId))
+          return void (refus = new ErreurProposition('sans_mandat'));
+        if (norm.telephone !== null && !mandatAutoriseContact(e, moi.id, envoi.siteId))
+          return void (refus = new ErreurProposition('sans_mandat'));
+        const page = e.pages[envoi.siteId];
+        const baseObj = baseContactDe(page);
+        const base = JSON.stringify(baseObj);
+        if (JSON.stringify(envoi.base) !== base)
+          return void (refus = new ErreurProposition('a_relire'));
+        const depart = contactDeLaBase(baseObj);
+        if (erreurContact(depart, norm)) return void (refus = new ErreurProposition('saisie'));
+        if (
+          e.propositions.some(
+            (p) =>
+              p.siteId === envoi.siteId &&
+              rubriqueDe(p) === 'contact' &&
+              (p.statut === 'envoyee' || p.statut === 'precision_demandee'),
+          )
+        )
+          return void (refus = new ErreurProposition('deja_en_attente'));
+        const maintenant = new Date().toISOString();
+        e.propositions.push({
+          id: envoi.id,
+          rubrique: 'contact',
+          siteId: envoi.siteId,
+          etablissementId: site.etablissementId,
+          auteur: moi.id,
+          base,
+          depart: [],
+          propose: [],
+          departContact: depart,
+          proposeContact: norm,
+          statut: 'envoyee',
+          envoyeeLe: maintenant,
+          changeeLe: maintenant,
+          message: null,
+          version: 1,
+        });
+        resultat = { id: envoi.id, statut: 'envoyee', rejouee: false };
+      });
+      if (refus) throw refus;
+      perdreLaReponse();
+      if (!resultat) throw new Error('Réponse vide');
+      return resultat;
+    },
+
     async retirerProposition(id, version) {
       const moi = await authentifie();
       let refus: ErreurProposition | null = null;
@@ -1414,6 +1630,22 @@ function mandatActif(e: EtatEcoleFaux, compteId: string, siteId: string): boolea
   );
 }
 
+/** Responsable actif (site ou établissement) ou mandat « Tient la page » avec délégation explicite (`autoriser_contact`). */
+function mandatAutoriseContact(e: EtatEcoleFaux, compteId: string, siteId: string): boolean {
+  const site = e.sites.find((s) => s.id === siteId);
+  return Boolean(
+    site?.actif &&
+    e.mandats.some(
+      (m) =>
+        m.compteId === compteId &&
+        m.statut === 'actif' &&
+        m.etablissementId === site.etablissementId &&
+        (m.siteId === null || m.siteId === site.id) &&
+        (m.role === 'responsable' || m.delegationContact === true),
+    ),
+  );
+}
+
 /** Les refus d'une invitation pour ce compte, dans l'ordre de la base : son état, puis l'adresse. */
 function refusFaux(
   e: EtatEcoleFaux,
@@ -1480,12 +1712,16 @@ function accepterFaux(moi: Utilisateur, trouver: (i: InvitationFausse) => boolea
         siteId: i.siteId,
         site: i.site,
         role: i.role,
+        delegationContact: i.role === 'tient_la_page' && i.delegationContact === true,
         statut: 'actif',
         accordeLe: new Date().toISOString(),
       };
       e.mandats.push(m);
       noter(e, 'mandat_ouvert', m);
       reprendreSiResponsable(e, m);
+    } else if (i.role === 'tient_la_page' && i.delegationContact && !m.delegationContact) {
+      m.delegationContact = true;
+      noter(e, 'delegation_contact_accordee', m, 'invitation avec délégation numéro public');
     }
     Object.assign(i, {
       statut: 'acceptee',

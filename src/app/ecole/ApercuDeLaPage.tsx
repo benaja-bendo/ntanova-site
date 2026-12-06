@@ -442,7 +442,7 @@ export function BlocsDeLaPage({
   numeroPublic: string | null;
   /** L'école a plusieurs sites (ceux de vos accès ; une fiche qui porte un nom de site le dit aussi). */
   plusieursSites: boolean;
-  branches: { mot: ReactNode; horaires: ReactNode; equipements: ReactNode };
+  branches: { mot: ReactNode; contact: ReactNode; horaires: ReactNode; equipements: ReactNode };
 }) {
   const blocs =
     lecture.etat === 'pret'
@@ -468,7 +468,8 @@ export function BlocsDeLaPage({
             {lecture.reseau
               ? 'Pas de réseau : la version publiée de votre page n’a pas pu être lue.'
               : 'La lecture de la version publiée de votre page a échoué.'}{' '}
-            Le mot de la direction, vos horaires, vos équipements et le suivi restent disponibles.
+            Le mot de la direction, votre contact, vos horaires, vos équipements et le suivi restent
+            disponibles.
           </p>
           <button type="button" className={v2.lien} onClick={relire}>
             Réessayer
@@ -481,7 +482,8 @@ export function BlocsDeLaPage({
       <div className="grid items-stretch gap-3 lg:grid-cols-2">
         {avant(['identite'])}
         {branches.mot}
-        {avant(['frais', 'contacts'])}
+        {avant(['frais'])}
+        {branches.contact}
         {branches.horaires}
         {avant(['niveaux', 'admission'])}
         {branches.equipements}

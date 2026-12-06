@@ -1546,6 +1546,9 @@ export interface EcolePubliee {
   /** Lot C2-a (ticket 288) : la révision du mot de la direction de l'établissement (`statement_revision`), servie avec son
    *  texte dans la même ligne et seulement sur une fiche confirmée ; lue de même au constat. */
   revisionMot?: string | null;
+  /** Lot C2-b : la révision du contact public et des dates limites d'inscription (`contact_revision`), servie avec
+   *  `public_phone` et `contact_deadlines` dans la même ligne ; lue au constat. */
+  revisionContact?: string | null;
   langues?: Valeur<'teaching_language'>[];
   /** Le logo (de l'école), la couverture et la galerie (du site) : seulement les images publiques, contrôlées. */
   medias?: import('./vitrine').MediasEcole;
