@@ -751,9 +751,13 @@ try {
   if (verrouille) {
     try {
       pile('arreter', 'source');
-    } catch {}
+    } catch {
+      // La pile a pu être arrêtée avant ce nettoyage de secours.
+    }
     try {
       pile('deverrouiller');
-    } catch {}
+    } catch {
+      // Le verrou a pu être libéré par l'arrêt de la pile.
+    }
   }
 }
