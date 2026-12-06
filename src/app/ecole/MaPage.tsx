@@ -28,6 +28,8 @@ import {
 } from '../../modele/mot-propose';
 import { libelleHoraire } from '../../modele/libelles';
 import { listes } from '../../modele/listes';
+import { blocsDeLApercu } from '../../modele/apercu-page';
+import { jourDuCongo } from '../../modele/date-declaration';
 import { dateLongue } from '../../modele/pointe-noire';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import {
@@ -87,13 +89,19 @@ import {
   construireChangementsLot1,
   dernierePropositionDe,
   propositionOuverteSur,
+  resumeAdmission,
+  resumeAgrement,
   resumeEnseignement,
+  resumeFormationsSuperieur,
   resumeLocalisation,
   resumePlacesEffectifs,
   resumePropositionGenerique,
   type BrouillonsLot1,
 } from './editeur-helpers';
+import { RubriqueAdmission } from './RubriqueAdmission';
+import { RubriqueAgrement } from './RubriqueAgrement';
 import { RubriqueEnseignement } from './RubriqueEnseignement';
+import { RubriqueFormationsSuperieur } from './RubriqueFormationsSuperieur';
 import { RubriquePlacesEffectifs } from './RubriquePlacesEffectifs';
 import { RecapitulatifEnvoi } from './RecapitulatifEnvoi';
 import { RetraitUrgent, type CibleRetraitUrgent } from './RetraitUrgent';
@@ -624,6 +632,9 @@ export const DES_RUBRIQUES: Record<RubriqueVitrine, string> = {
   localisation: 'de l’adresse et de la carte',
   enseignement: 'des niveaux et séries',
   places_effectifs: 'des places et effectifs',
+  formations_superieur: 'des formations du supérieur',
+  admission: 'de l’admission',
+  agrement: 'de l’agrément',
   mot: 'du mot de la direction',
   contact: 'du contact et des inscriptions',
   horaires: 'des horaires',
@@ -954,6 +965,9 @@ export function MaPage({
               else if (r === 'localisation') delete next.localisation;
               else if (r === 'enseignement') delete next.enseignement;
               else if (r === 'places_effectifs') delete next.placesEffectifs;
+              else if (r === 'formations_superieur') delete next.formationsSuperieur;
+              else if (r === 'admission') delete next.admission;
+              else if (r === 'agrement') delete next.agrement;
               return next;
             });
             delete idsStables.current[r];
@@ -978,7 +992,10 @@ export function MaPage({
             ouverte === 'medias_site' ||
             ouverte === 'localisation' ||
             ouverte === 'enseignement' ||
-            ouverte === 'places_effectifs'
+            ouverte === 'places_effectifs' ||
+            ouverte === 'formations_superieur' ||
+            ouverte === 'admission' ||
+            ouverte === 'agrement'
             ? 'max-w-[58rem]'
             : 'max-w-[44rem]',
         )}
@@ -1170,6 +1187,83 @@ export function MaPage({
               onRetour={() => ouvrir(null)}
             />
           )
+        ) : ouverte === 'formations_superieur' ? (
+          editeur?.formationsSuperieur && (
+            <RubriqueFormationsSuperieur
+              actuel={editeur.formationsSuperieur}
+              brouillon={etat.lot1.valeurs.formationsSuperieur ?? null}
+              domaines={editeur.domaines ?? []}
+              cycleSuperieurActif={(
+                etat.lot1.valeurs.enseignement?.cycles ??
+                editeur.enseignement?.cycles ??
+                []
+              ).includes('superieur')}
+              peutAutoriserFrais={editeur.peutAutoriserFrais}
+              enAttente={Boolean(propositionOuverteSur(propositionsSite, 'formations_superieur'))}
+              onEnregistrerBrouillon={(v) => {
+                delete idsStables.current.formations_superieur;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, formationsSuperieur: v }));
+              }}
+              onEffacerBrouillon={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.formationsSuperieur;
+                  return n;
+                })
+              }
+              onRetour={() => ouvrir(null)}
+            />
+          )
+        ) : ouverte === 'admission' ? (
+          editeur?.admission && (
+            <RubriqueAdmission
+              actuel={editeur.admission}
+              brouillon={etat.lot1.valeurs.admission ?? null}
+              enAttente={Boolean(propositionOuverteSur(propositionsSite, 'admission'))}
+              onEnregistrerBrouillon={(v) => {
+                delete idsStables.current.admission;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, admission: v }));
+              }}
+              onEffacerBrouillon={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.admission;
+                  return n;
+                })
+              }
+              onRetour={() => ouvrir(null)}
+            />
+          )
+        ) : ouverte === 'agrement' ? (
+          editeur?.agrement && (
+            <RubriqueAgrement
+              port={port}
+              siteId={siteId}
+              actuel={editeur.agrement}
+              brouillon={etat.lot1.valeurs.agrement ?? null}
+              formationsSuperieur={
+                etat.lot1.valeurs.formationsSuperieur?.formations ??
+                editeur.formationsSuperieur?.formations ??
+                []
+              }
+              enAttente={Boolean(propositionOuverteSur(propositionsSite, 'agrement'))}
+              onEnregistrerBrouillon={(v) => {
+                delete idsStables.current.agrement;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, agrement: v }));
+              }}
+              onEffacerBrouillon={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.agrement;
+                  return n;
+                })
+              }
+              onRetour={() => ouvrir(null)}
+            />
+          )
         ) : ouverte === 'horaires' ? (
           <RubriqueHoraires
             port={port}
@@ -1254,6 +1348,14 @@ export function MaPage({
   const propLoc = dernierePropositionDe(propositionsSite, 'localisation');
   const propEns = dernierePropositionDe(propositionsSite, 'enseignement');
   const propPlaces = dernierePropositionDe(propositionsSite, 'places_effectifs');
+  const propSup = dernierePropositionDe(propositionsSite, 'formations_superieur');
+  const propAdm = dernierePropositionDe(propositionsSite, 'admission');
+  const propAgr = dernierePropositionDe(propositionsSite, 'agrement');
+  const estSuperieurSite = (
+    etat.lot1.valeurs.enseignement?.cycles ??
+    editeur?.enseignement?.cycles ??
+    []
+  ).includes('superieur');
 
   const pastilleEditeur = (
     brouillon: boolean,
@@ -1560,8 +1662,122 @@ export function MaPage({
                       </p>
                     </Bloc>
                   )}
+                  {editeur.formationsSuperieur &&
+                    (estSuperieurSite || editeur.formationsSuperieur.formations.length > 0) && (
+                      <Bloc
+                        id="formations-superieur"
+                        titre="Formations du supérieur"
+                        pastille={pastilleEditeur(
+                          Boolean(etat.lot1.valeurs.formationsSuperieur),
+                          propSup,
+                          editeur.formationsSuperieur.formations.length > 0,
+                        )}
+                        commande={
+                          <button
+                            type="button"
+                            className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                            onClick={() => ouvrir('formations_superieur')}
+                            data-action="ouvrir-formations-superieur"
+                          >
+                            <IconeCorriger className="size-4" aria-hidden />
+                            Modifier
+                            <span className="sr-only"> : formations du supérieur</span>
+                          </button>
+                        }
+                      >
+                        <p className="m-0 text-sm">
+                          {resumeFormationsSuperieur(
+                            etat.lot1.valeurs.formationsSuperieur ?? editeur.formationsSuperieur,
+                          )}
+                        </p>
+                      </Bloc>
+                    )}
+                  {editeur.agrement && (
+                    <Bloc
+                      id="agrement"
+                      titre="Agrément et références officielles"
+                      pastille={pastilleEditeur(
+                        Boolean(etat.lot1.valeurs.agrement),
+                        propAgr,
+                        editeur.agrement.agrements.length > 0,
+                      )}
+                      commande={
+                        <button
+                          type="button"
+                          className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                          onClick={() => ouvrir('agrement')}
+                          data-action="ouvrir-agrement"
+                        >
+                          <IconeCorriger className="size-4" aria-hidden />
+                          Modifier
+                          <span className="sr-only"> : agrément et références officielles</span>
+                        </button>
+                      }
+                    >
+                      <p className="m-0 text-sm">
+                        {resumeAgrement(etat.lot1.valeurs.agrement ?? editeur.agrement)}
+                      </p>
+                    </Bloc>
+                  )}
                 </div>
               ) : undefined,
+              admission:
+                estSuperieurSite && editeur?.admission
+                  ? (() => {
+                      const blocPubAdm =
+                        publiee.lecture.etat === 'pret'
+                          ? blocsDeLApercu(publiee.lecture.ecole, {
+                              aujourdhui: jourDuCongo(),
+                              plusieursSites: plusieursSites || !!publiee.lecture.ecole?.etiquette,
+                            }).find((b) => b.rubrique === 'admission')
+                          : undefined;
+                      const lignesPub = !etat.lot1.valeurs.admission
+                        ? (blocPubAdm?.lignes ?? [])
+                        : [];
+                      return (
+                        <Bloc
+                          key="admission"
+                          id="admission"
+                          titre="Admission"
+                          pastille={pastilleEditeur(
+                            Boolean(etat.lot1.valeurs.admission),
+                            propAdm,
+                            editeur.admission.campagnes.length > 0 || lignesPub.length > 0,
+                          )}
+                          commande={
+                            <button
+                              type="button"
+                              className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                              onClick={() => ouvrir('admission')}
+                              data-action="ouvrir-admission"
+                            >
+                              <IconeCorriger className="size-4" aria-hidden />
+                              Modifier
+                              <span className="sr-only"> : admission</span>
+                            </button>
+                          }
+                        >
+                          {lignesPub.length > 0 ? (
+                            <dl className="m-0 flex flex-col divide-y divide-border">
+                              {lignesPub.map((l, i) => (
+                                <div
+                                  key={i}
+                                  className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2"
+                                >
+                                  <dt className="text-muted-foreground">{l.libelle}</dt>
+                                  <dd className="m-0 font-bold break-words">{l.valeur}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          ) : (
+                            <p className="m-0 text-sm">
+                              {resumeAdmission(etat.lot1.valeurs.admission ?? editeur.admission)}
+                            </p>
+                          )}
+                        </Bloc>
+                      );
+                    })()
+                  : undefined,
               equipements: (
                 <BlocACircuit
                   key="equipements"
