@@ -44,6 +44,8 @@ import {
   depuisSqlAgrement,
   depuisSqlEnseignement,
   depuisSqlFormationsSuperieur,
+  depuisSqlFrais,
+  depuisSqlNouvelles,
   depuisSqlPlacesEffectifs,
 } from '../../modele/editeur-page';
 import { jourDeBrazzaville } from '../../modele/relecture-vitrine';
@@ -83,6 +85,8 @@ const CLES_SERVIE: Record<RubriqueVitrine, string> = {
   formations_superieur: 'ntanova-faux-ecole-servie-formations-superieur',
   admission: 'ntanova-faux-ecole-servie-admission',
   agrement: 'ntanova-faux-ecole-servie-agrement',
+  frais: 'ntanova-faux-ecole-servie-frais',
+  nouvelles: 'ntanova-faux-ecole-servie-nouvelles',
 };
 
 /** La révision au catalogue d'une rubrique, pour un site. */
@@ -681,6 +685,66 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
                     preuve: etabAgr.cheminPreuve ? 'photo' : 'dit_ecole',
                   }
                 : null;
+            }
+          } else if (r === 'frais' && site) {
+            const page = e.pages[site.id] ?? { horaires: [], source: null, ditLe: null };
+            const fr = depuisSqlFrais(prop);
+            const consent = prop.consent === true;
+            const jour = jourDeBrazzaville(p.envoyeeLe);
+            e.pages[site.id] = {
+              ...page,
+              frais: {
+                consentement: consent,
+                lignes: fr.lignes.map((l) => ({ ...l, confirme: consent })),
+              },
+              revisionsVitrine: { ...(page.revisionsVitrine ?? {}), frais: rev },
+            };
+            const pub = e.pagesPubliees?.[site.id];
+            if (pub) {
+              pub.frais = consent
+                ? fr.lignes.map((l, idx) => ({
+                    id: `f-${idx}`,
+                    cycle: l.cycle,
+                    classe: l.classe,
+                    formationId: l.formationId,
+                    anneeScolaire: l.anneeScolaire,
+                    minimum: l.minimum,
+                    maximum: l.maximum,
+                    periode: l.periode,
+                    precisionPeriode: l.precisionPeriode,
+                    moisFactures: l.moisFactures,
+                    inscription: l.inscription,
+                    reinscription: l.reinscription,
+                    cantine: l.cantine,
+                    periodeCantine: l.periodeCantine,
+                    note: l.note,
+                    declaresLe: jour,
+                    confirmeLe: jour,
+                  }))
+                : [];
+            }
+          } else if (r === 'nouvelles' && site) {
+            const page = e.pages[site.id] ?? { horaires: [], source: null, ditLe: null };
+            const nv = depuisSqlNouvelles(prop);
+            const avecIds = {
+              nouvelles: nv.nouvelles.map((n) => ({ ...n, id: n.id ?? crypto.randomUUID() })),
+            };
+            e.pages[site.id] = {
+              ...page,
+              nouvelles: avecIds,
+              revisionsVitrine: { ...(page.revisionsVitrine ?? {}), nouvelles: rev },
+            };
+            const pub = e.pagesPubliees?.[site.id];
+            if (pub) {
+              pub.nouvelles = avecIds.nouvelles.map((n) => ({
+                id: n.id!,
+                genre: n.genre,
+                titre: n.titre,
+                texte: n.texte,
+                publieeLe: n.publieeLe,
+                fournieParLEcole: true,
+                media: null,
+              }));
             }
           }
           Object.assign(p, {

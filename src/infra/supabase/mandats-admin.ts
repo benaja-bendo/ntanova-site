@@ -123,7 +123,7 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
         supabase()
           .from('school_memberships')
           .select(
-            'id, account_id, campus_id, campus_name, role, status, granted_at, can_authorize_public_phone',
+            'id, account_id, campus_id, campus_name, role, status, granted_at, can_authorize_public_phone, can_authorize_fees',
           )
           .eq('institution_id', etablissementId)
           .order('granted_at', { ascending: true })
@@ -143,6 +143,7 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
         status: StatutMandat;
         granted_at: string;
         can_authorize_public_phone?: boolean | null;
+        can_authorize_fees?: boolean | null;
       }>(r).map(
         (m): MandatAdmin => ({
           id: m.id,
@@ -155,6 +156,7 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
           statut: m.status,
           accordeLe: m.granted_at,
           delegationContact: m.can_authorize_public_phone === true,
+          delegationFrais: m.can_authorize_fees === true,
         }),
       );
     },
@@ -255,6 +257,15 @@ export function creerMandatsAdmin(supabase: () => SupabaseClient): PortMandatsAd
 
     async changerDelegationContact(mandatId, autorise, motif) {
       const { error } = await supabase().rpc('set_school_membership_phone_delegation', {
+        p_membership: mandatId,
+        p_allowed: autorise,
+        p_reason: motif,
+      });
+      refus(error);
+    },
+
+    async changerDelegationFrais(mandatId, autorise, motif) {
+      const { error } = await supabase().rpc('set_school_membership_fee_delegation', {
         p_membership: mandatId,
         p_allowed: autorise,
         p_reason: motif,
