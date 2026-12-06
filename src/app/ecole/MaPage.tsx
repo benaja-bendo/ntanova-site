@@ -1719,34 +1719,35 @@ export function MaPage({
                   )}
                 </div>
               ) : undefined,
-              admission: editeur?.admission ? (
-                <Bloc
-                  key="admission"
-                  id="admission"
-                  titre="Admission"
-                  pastille={pastilleEditeur(
-                    Boolean(etat.lot1.valeurs.admission),
-                    propAdm,
-                    editeur.admission.campagnes.length > 0,
-                  )}
-                  commande={
-                    <button
-                      type="button"
-                      className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
-                      onClick={() => ouvrir('admission')}
-                      data-action="ouvrir-admission"
-                    >
-                      <IconeCorriger className="size-4" aria-hidden />
-                      Modifier
-                      <span className="sr-only"> : admission et calendrier</span>
-                    </button>
-                  }
-                >
-                  <p className="m-0 text-sm">
-                    {resumeAdmission(etat.lot1.valeurs.admission ?? editeur.admission)}
-                  </p>
-                </Bloc>
-              ) : undefined,
+              admission:
+                estSuperieurSite && editeur?.admission ? (
+                  <Bloc
+                    key="admission"
+                    id="admission"
+                    titre="Admission"
+                    pastille={pastilleEditeur(
+                      Boolean(etat.lot1.valeurs.admission),
+                      propAdm,
+                      editeur.admission.campagnes.length > 0,
+                    )}
+                    commande={
+                      <button
+                        type="button"
+                        className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                        onClick={() => ouvrir('admission')}
+                        data-action="ouvrir-admission"
+                      >
+                        <IconeCorriger className="size-4" aria-hidden />
+                        Modifier
+                        <span className="sr-only"> : admission et calendrier</span>
+                      </button>
+                    }
+                  >
+                    <p className="m-0 text-sm">
+                      {resumeAdmission(etat.lot1.valeurs.admission ?? editeur.admission)}
+                    </p>
+                  </Bloc>
+                ) : undefined,
               equipements: (
                 <BlocACircuit
                   key="equipements"
