@@ -176,6 +176,66 @@ export interface PlacesEffectifsSite {
   effectifs: EffectifClasse[];
 }
 
+export interface DomaineOption {
+  slug: string;
+  nom: string;
+}
+
+export interface FormationSuperieurSite {
+  id: string | null;
+  titre: string;
+  diplome: Valeur<'diploma_kind'> | null;
+  domaineSlug: string | null;
+  dureeAnnees: number | null;
+  niveauEntree: string | null;
+  seriesBacAdmises: Valeur<'bac_track'>[];
+  selection: Valeur<'selection_kind'> | null;
+  rythmes: Valeur<'study_rhythm'>[];
+  fraisDossierXaf: number | null;
+  fraisDossierConfirme: boolean;
+  delivrePar: string | null;
+}
+
+export interface FormationsSuperieurSite {
+  formations: FormationSuperieurSite[];
+}
+
+export interface EtapeAdmissionSite {
+  etape: Valeur<'admission_step'>;
+  debut: string;
+  fin: string | null;
+  libelle: string | null;
+}
+
+export interface CampagneAdmissionSite {
+  anneeScolaire: string;
+  pieces: string[];
+  ouDeposer: string | null;
+  surPlaceSeulement: boolean;
+  etapes: EtapeAdmissionSite[];
+}
+
+export interface AdmissionSite {
+  campagnes: CampagneAdmissionSite[];
+}
+
+export interface AgrementSite {
+  id?: string | null;
+  formationId: string | null;
+  genre: Valeur<'accreditation_kind'>;
+  precisionGenre: string | null;
+  reference: string;
+  delivreLe: string | null;
+  autorite: string;
+  lienOfficiel: string | null;
+  preuve?: string | null;
+  cheminPreuve: string | null;
+}
+
+export interface AgrementsSite {
+  agrements: AgrementSite[];
+}
+
 export interface EtatEditeurSite {
   siteId: string;
   etablissementId: string;
@@ -195,6 +255,10 @@ export interface EtatEditeurSite {
   localisation: LocalisationActuelle;
   enseignement?: EnseignementSite;
   placesEffectifs?: PlacesEffectifsSite;
+  formationsSuperieur?: FormationsSuperieurSite;
+  admission?: AdmissionSite;
+  agrement?: AgrementsSite;
+  domaines?: DomaineOption[];
   numeroEnseigne: string | null;
   /** Bases brutes exactes renvoyées par la base (pour `submit_page_proposal`). */
   bases: Partial<Record<RubriqueVitrine, unknown>>;
@@ -708,5 +772,240 @@ export function erreurPlacesEffectifs(
   }
   if (JSON.stringify(versSqlPlacesEffectifs(v)) === JSON.stringify(versSqlPlacesEffectifs(actuel)))
     return 'Rien ne change par rapport à la fiche actuelle.';
+  return null;
+}
+
+// Lot 3 : Formations du supérieur, Admission, Agrément ----------------------------------------------------------------
+
+export function depuisSqlFormationsSuperieur(raw: unknown): FormationsSuperieurSite {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const list = Array.isArray(o.programs) ? (o.programs as Record<string, unknown>[]) : [];
+  return {
+    formations: list.map((p) => ({
+      id: typeof p.id === 'string' && p.id ? p.id : null,
+      titre: typeof p.title === 'string' ? p.title : '',
+      diplome:
+        typeof p.diploma === 'string' && p.diploma ? (p.diploma as Valeur<'diploma_kind'>) : null,
+      domaineSlug: typeof p.domain_slug === 'string' && p.domain_slug ? p.domain_slug : null,
+      dureeAnnees:
+        typeof p.duration_years === 'number'
+          ? p.duration_years
+          : typeof p.duration_years === 'string' && p.duration_years
+            ? Number(p.duration_years)
+            : null,
+      niveauEntree:
+        typeof p.admission_level === 'string' && p.admission_level.trim()
+          ? p.admission_level
+          : null,
+      seriesBacAdmises: Array.isArray(p.accepted_bac_tracks)
+        ? (p.accepted_bac_tracks.filter(
+            (x): x is Valeur<'bac_track'> => typeof x === 'string',
+          ) as Valeur<'bac_track'>[])
+        : [],
+      selection:
+        typeof p.selection === 'string' && p.selection
+          ? (p.selection as Valeur<'selection_kind'>)
+          : null,
+      rythmes: Array.isArray(p.rhythms)
+        ? (p.rhythms.filter(
+            (x): x is Valeur<'study_rhythm'> => typeof x === 'string',
+          ) as Valeur<'study_rhythm'>[])
+        : [],
+      fraisDossierXaf: typeof p.application_fee_xaf === 'number' ? p.application_fee_xaf : null,
+      fraisDossierConfirme: p.application_fee_confirmed === true,
+      delivrePar:
+        typeof p.diploma_issuer === 'string' && p.diploma_issuer.trim() ? p.diploma_issuer : null,
+    })),
+  };
+}
+
+export function versSqlFormationsSuperieur(v: FormationsSuperieurSite): Record<string, unknown> {
+  return {
+    programs: v.formations
+      .map((f) => ({
+        id: f.id,
+        title: f.titre.trim(),
+        diploma: f.diplome ?? null,
+        domain_slug: f.domaineSlug ?? null,
+        duration_years: f.dureeAnnees ?? null,
+        admission_level: f.niveauEntree?.trim() || null,
+        accepted_bac_tracks: [...new Set(f.seriesBacAdmises)].sort((a, b) => a.localeCompare(b)),
+        selection: f.selection ?? null,
+        rhythms: [...new Set(f.rythmes)].sort((a, b) => a.localeCompare(b)),
+        application_fee_xaf: f.fraisDossierXaf ?? null,
+        application_fee_confirmed:
+          f.fraisDossierXaf !== null ? Boolean(f.fraisDossierConfirme) : false,
+        diploma_issuer: f.delivrePar?.trim() || null,
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title) || (a.id ?? '').localeCompare(b.id ?? '')),
+  };
+}
+
+export function erreurFormationsSuperieur(
+  v: FormationsSuperieurSite,
+  actuel: FormationsSuperieurSite,
+): string | null {
+  if (v.formations.length > 60) return 'Soixante formations du supérieur au plus par site.';
+  const vus = new Set<string>();
+  for (const f of v.formations) {
+    const t = f.titre.trim();
+    if (!t || t.length > 160)
+      return 'Indiquez l’intitulé de chaque formation (1 à 160 caractères).';
+    const cle = t.toLowerCase();
+    if (vus.has(cle)) return 'Deux formations portent le même intitulé.';
+    vus.add(cle);
+    if (f.dureeAnnees !== null && (f.dureeAnnees < 0.5 || f.dureeAnnees > 8))
+      return 'La durée d’études doit être comprise entre 0,5 et 8 ans.';
+    if (f.fraisDossierXaf !== null && (f.fraisDossierXaf < 0 || f.fraisDossierXaf > 5_000_000))
+      return 'Les frais de dossier doivent être compris entre 0 et 5 000 000 FCFA.';
+  }
+  if (
+    JSON.stringify(versSqlFormationsSuperieur(v)) ===
+    JSON.stringify(versSqlFormationsSuperieur(actuel))
+  )
+    return 'Rien ne change par rapport aux formations actuelles.';
+  return null;
+}
+
+export function depuisSqlAdmission(raw: unknown): AdmissionSite {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const list = Array.isArray(o.admissions) ? (o.admissions as Record<string, unknown>[]) : [];
+  return {
+    campagnes: list.map((a) => ({
+      anneeScolaire: typeof a.school_year === 'string' ? a.school_year : '',
+      pieces: Array.isArray(a.documents)
+        ? a.documents.filter((x): x is string => typeof x === 'string')
+        : [],
+      ouDeposer:
+        typeof a.where_to_apply === 'string' && a.where_to_apply.trim() ? a.where_to_apply : null,
+      surPlaceSeulement: a.on_site_only === true,
+      etapes: Array.isArray(a.steps)
+        ? (a.steps as Record<string, unknown>[]).map((s) => ({
+            etape: (typeof s.step === 'string' ? s.step : 'dossiers') as Valeur<'admission_step'>,
+            debut: typeof s.starts_on === 'string' ? s.starts_on : '',
+            fin: typeof s.ends_on === 'string' && s.ends_on ? s.ends_on : null,
+            libelle: typeof s.label === 'string' && s.label.trim() ? s.label : null,
+          }))
+        : [],
+    })),
+  };
+}
+
+export function versSqlAdmission(v: AdmissionSite): Record<string, unknown> {
+  return {
+    admissions: v.campagnes
+      .map((c) => ({
+        school_year: c.anneeScolaire.trim(),
+        documents: c.pieces.map((p) => p.trim()).filter(Boolean),
+        where_to_apply: c.ouDeposer?.trim() || null,
+        on_site_only: Boolean(c.surPlaceSeulement),
+        steps: c.etapes
+          .map((s) => ({
+            step: s.etape,
+            starts_on: s.debut,
+            ends_on: s.fin || null,
+            label: s.etape === 'rentree' ? s.libelle?.trim() || null : null,
+          }))
+          .sort(
+            (a, b) =>
+              a.starts_on.localeCompare(b.starts_on) ||
+              a.step.localeCompare(b.step) ||
+              (a.label ?? '').localeCompare(b.label ?? ''),
+          ),
+      }))
+      .sort((a, b) => b.school_year.localeCompare(a.school_year)),
+  };
+}
+
+export function erreurAdmission(v: AdmissionSite, actuel: AdmissionSite): string | null {
+  if (v.campagnes.length > 5) return 'Cinq années d’admission au plus.';
+  const annees = new Set<string>();
+  for (const c of v.campagnes) {
+    const an = c.anneeScolaire.trim();
+    if (!an || an.length > 30) return 'Indiquez l’année scolaire (ex. 2026-2027).';
+    if (annees.has(an)) return 'Une même année scolaire d’admission apparaît deux fois.';
+    annees.add(an);
+    if (c.pieces.filter((p) => p.trim()).length > 10)
+      return 'Dix pièces du dossier au plus par année.';
+    const cles = new Set<string>();
+    for (const s of c.etapes) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(s.debut))
+        return 'Indiquez une date de début valide pour chaque étape.';
+      if (s.fin && s.fin < s.debut) return 'La date de fin ne peut pas précéder la date de début.';
+      const cle = `${s.etape}::${s.etape === 'rentree' ? s.libelle?.trim() || '' : ''}`;
+      if (cles.has(cle)) return 'Deux étapes identiques figurent dans la même année.';
+      cles.add(cle);
+    }
+  }
+  if (JSON.stringify(versSqlAdmission(v)) === JSON.stringify(versSqlAdmission(actuel)))
+    return 'Rien ne change dans le calendrier ou les pièces d’admission.';
+  return null;
+}
+
+export function depuisSqlAgrement(raw: unknown): AgrementsSite {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const list = Array.isArray(o.accreditations)
+    ? (o.accreditations as Record<string, unknown>[])
+    : [];
+  return {
+    agrements: list.map((a) => ({
+      id: typeof a.id === 'string' ? a.id : null,
+      formationId: typeof a.program_id === 'string' && a.program_id ? a.program_id : null,
+      genre: (typeof a.kind === 'string' ? a.kind : 'agrement') as Valeur<'accreditation_kind'>,
+      precisionGenre:
+        typeof a.custom_kind === 'string' && a.custom_kind.trim() ? a.custom_kind : null,
+      reference: typeof a.reference === 'string' ? a.reference : '',
+      delivreLe: typeof a.issued_on === 'string' && a.issued_on ? a.issued_on : null,
+      autorite:
+        typeof a.source_label === 'string' && a.source_label.trim()
+          ? a.source_label
+          : 'Déclaré par l’école',
+      lienOfficiel: typeof a.source_url === 'string' && a.source_url.trim() ? a.source_url : null,
+      preuve: typeof a.evidence === 'string' ? a.evidence : null,
+      cheminPreuve: typeof a.proof_path === 'string' && a.proof_path.trim() ? a.proof_path : null,
+    })),
+  };
+}
+
+export function versSqlAgrement(v: AgrementsSite): Record<string, unknown> {
+  return {
+    accreditations: v.agrements
+      .map((a) => ({
+        program_id: a.formationId || null,
+        kind: a.genre,
+        custom_kind: a.genre === 'autre' ? a.precisionGenre?.trim() || null : null,
+        reference: a.reference.trim(),
+        issued_on: a.delivreLe || null,
+        source_label: a.autorite.trim() || 'Déclaré par l’école',
+        source_url: a.lienOfficiel?.trim() || null,
+        proof_path: a.cheminPreuve || null,
+      }))
+      .sort(
+        (a, b) =>
+          Number(a.program_id !== null) - Number(b.program_id !== null) ||
+          (a.program_id ?? '').localeCompare(b.program_id ?? '') ||
+          a.reference.localeCompare(b.reference),
+      ),
+  };
+}
+
+export function erreurAgrement(v: AgrementsSite, actuel: AgrementsSite): string | null {
+  if (v.agrements.length > 30) return 'Trente références d’agrément au plus par site.';
+  const cibles = new Set<string>();
+  for (const a of v.agrements) {
+    const cible = a.formationId ?? '__etablissement__';
+    if (cibles.has(cible)) return 'Une seule référence par établissement ou par formation.';
+    cibles.add(cible);
+    if (!a.reference.trim() || a.reference.trim().length > 160)
+      return 'Indiquez la référence officielle (1 à 160 caractères).';
+    if (a.genre === 'autre' && !a.precisionGenre?.trim())
+      return 'Précisez l’intitulé lorsque vous choisissez « Autre intitulé ».';
+    if (a.lienOfficiel?.trim() && !/^https:\/\/\S+$/.test(a.lienOfficiel.trim()))
+      return 'Le lien officiel doit commencer par https://.';
+    if (a.cheminPreuve && !a.delivreLe)
+      return 'Indiquez la date de délivrance lorsque vous joignez un justificatif.';
+  }
+  if (JSON.stringify(versSqlAgrement(v)) === JSON.stringify(versSqlAgrement(actuel)))
+    return 'Rien ne change dans vos références d’agrément.';
   return null;
 }

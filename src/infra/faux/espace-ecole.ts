@@ -91,13 +91,20 @@ import {
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
 import {
+  versSqlAdmission,
+  versSqlAgrement,
   versSqlEnseignement,
+  versSqlFormationsSuperieur,
   versSqlIdentiteEtablissement,
   versSqlIdentiteSite,
   versSqlPlacesEffectifs,
+  type AdmissionSite,
+  type AgrementsSite,
   type DivisionOption,
+  type DomaineOption,
   type EnseignementSite,
   type EtatEditeurSite,
+  type FormationsSuperieurSite,
   type IdentiteEtablissement,
   type LocalisationActuelle,
   type LogoActuel,
@@ -194,6 +201,9 @@ export interface PageFausse {
   localisation?: LocalisationActuelle;
   enseignement?: EnseignementSite;
   placesEffectifs?: PlacesEffectifsSite;
+  formationsSuperieur?: FormationsSuperieurSite;
+  admission?: AdmissionSite;
+  agrement?: AgrementsSite;
   revisionsVitrine?: Partial<Record<RubriqueVitrine, string>>;
 }
 
@@ -1904,6 +1914,88 @@ export function placesEffectifsSiteFaux(e: EtatEcoleFaux, site: SiteFaux): Place
   };
 }
 
+const DOMAINES_FAUX: DomaineOption[] = [
+  { slug: 'informatique', nom: 'Informatique et numérique' },
+  { slug: 'gestion', nom: 'Gestion, commerce et finance' },
+  { slug: 'sante', nom: 'Santé et paramédical' },
+  { slug: 'btp', nom: 'BTP et génie civil' },
+  { slug: 'droit', nom: 'Droit et sciences politiques' },
+  { slug: 'autre', nom: 'Autre domaine' },
+];
+
+export function formationsSuperieurSiteFaux(
+  e: EtatEcoleFaux,
+  site: SiteFaux,
+): FormationsSuperieurSite {
+  const page = e.pages?.[site.id];
+  if (page?.formationsSuperieur) return page.formationsSuperieur;
+  const pub = e.pagesPubliees?.[site.id];
+  return {
+    formations: (pub?.formations ?? [])
+      .filter((f) => f.cycle === 'superieur')
+      .map((f, idx) => ({
+        id: f.id ?? `sup-${idx}`,
+        titre: f.titre,
+        diplome: f.diplome,
+        domaineSlug: f.domaine?.slug ?? null,
+        dureeAnnees: f.dureeAnnees ?? null,
+        niveauEntree: f.niveauDemande ?? null,
+        seriesBacAdmises: [],
+        selection: f.selection ?? null,
+        rythmes: [...f.rythmes],
+        fraisDossierXaf: f.fraisDossier ?? null,
+        fraisDossierConfirme: f.fraisDossier != null,
+        delivrePar: f.delivrePar ?? null,
+      })),
+  };
+}
+
+export function admissionSiteFaux(e: EtatEcoleFaux, site: SiteFaux): AdmissionSite {
+  const page = e.pages?.[site.id];
+  if (page?.admission) return page.admission;
+  const a = e.pagesPubliees?.[site.id]?.admission;
+  if (!a) return { campagnes: [] };
+  return {
+    campagnes: [
+      {
+        anneeScolaire: a.anneeScolaire,
+        pieces: [...a.pieces],
+        ouDeposer: a.ouDeposer,
+        surPlaceSeulement: a.surPlaceSeulement,
+        etapes: a.etapes.map((x) => ({
+          etape: x.etape,
+          debut: x.debut,
+          fin: x.fin,
+          libelle: x.libelle ?? null,
+        })),
+      },
+    ],
+  };
+}
+
+export function agrementSiteFaux(e: EtatEcoleFaux, site: SiteFaux): AgrementsSite {
+  const page = e.pages?.[site.id];
+  if (page?.agrement) return page.agrement;
+  const a = e.pagesPubliees?.[site.id]?.agrement;
+  if (!a) return { agrements: [] };
+  return {
+    agrements: [
+      {
+        id: 'agr-etab',
+        formationId: null,
+        genre: a.genre,
+        precisionGenre: a.precision,
+        reference: a.reference,
+        delivreLe: a.delivreLe,
+        autorite: a.sourceTexte,
+        lienOfficiel: a.sourceLien,
+        preuve: a.preuve ?? 'dit_ecole',
+        cheminPreuve: null,
+      },
+    ],
+  };
+}
+
 export function baseGeneriqueDe(
   e: EtatEcoleFaux,
   site: SiteFaux,
@@ -1914,6 +2006,9 @@ export function baseGeneriqueDe(
   const loc = localisationSiteFaux(e, site);
   const ens = enseignementSiteFaux(e, site);
   const pe = placesEffectifsSiteFaux(e, site);
+  const sup = formationsSuperieurSiteFaux(e, site);
+  const adm = admissionSiteFaux(e, site);
+  const agr = agrementSiteFaux(e, site);
   switch (rubrique) {
     case 'identite_etablissement':
       return versSqlIdentiteEtablissement(etab.identite);
@@ -1982,6 +2077,12 @@ export function baseGeneriqueDe(
           said_on: s.ditLe ?? jourDuCongo(),
         })),
       };
+    case 'formations_superieur':
+      return versSqlFormationsSuperieur(sup);
+    case 'admission':
+      return versSqlAdmission(adm);
+    case 'agrement':
+      return versSqlAgrement(agr);
     default:
       return null;
   }
@@ -2032,6 +2133,10 @@ function construireEtatEditeurFaux(
     localisation: loc,
     enseignement: enseignementSiteFaux(e, site),
     placesEffectifs: placesEffectifsSiteFaux(e, site),
+    formationsSuperieur: formationsSuperieurSiteFaux(e, site),
+    admission: admissionSiteFaux(e, site),
+    agrement: agrementSiteFaux(e, site),
+    domaines: DOMAINES_FAUX,
     numeroEnseigne: e.pages?.[site.id]?.numeroEnseigne ?? null,
     bases: {
       identite_etablissement: baseGeneriqueDe(e, site, 'identite_etablissement'),
@@ -2041,6 +2146,9 @@ function construireEtatEditeurFaux(
       localisation: baseGeneriqueDe(e, site, 'localisation'),
       enseignement: baseGeneriqueDe(e, site, 'enseignement'),
       places_effectifs: baseGeneriqueDe(e, site, 'places_effectifs'),
+      formations_superieur: baseGeneriqueDe(e, site, 'formations_superieur'),
+      admission: baseGeneriqueDe(e, site, 'admission'),
+      agrement: baseGeneriqueDe(e, site, 'agrement'),
     },
   };
 }

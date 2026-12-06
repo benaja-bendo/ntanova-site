@@ -49,7 +49,10 @@ import {
   type PropositionContact,
 } from '../../modele/contact-propose';
 import {
+  depuisSqlAdmission,
+  depuisSqlAgrement,
   depuisSqlEnseignement,
+  depuisSqlFormationsSuperieur,
   depuisSqlIdentiteEtablissement,
   depuisSqlIdentiteSite,
   depuisSqlLocalisation,
@@ -57,6 +60,7 @@ import {
   depuisSqlMediasSite,
   depuisSqlPlacesEffectifs,
   type DivisionOption,
+  type DomaineOption,
   type EtatEditeurSite,
   type PropositionGenerique,
 } from '../../modele/editeur-page';
@@ -1118,6 +1122,18 @@ export function creerEspaceEcole(
         ...(d.places_effectifs
           ? { placesEffectifs: depuisSqlPlacesEffectifs(d.places_effectifs) }
           : {}),
+        ...(d.formations_superieur
+          ? { formationsSuperieur: depuisSqlFormationsSuperieur(d.formations_superieur) }
+          : {}),
+        ...(d.admission ? { admission: depuisSqlAdmission(d.admission) } : {}),
+        ...(d.agrement ? { agrement: depuisSqlAgrement(d.agrement) } : {}),
+        ...(Array.isArray(d.domaines)
+          ? {
+              domaines: (d.domaines as Record<string, unknown>[]).map(
+                (x): DomaineOption => ({ slug: String(x.slug ?? ''), nom: String(x.nom ?? '') }),
+              ),
+            }
+          : {}),
         numeroEnseigne: typeof d.signboard_phone === 'string' ? d.signboard_phone : null,
         bases: {
           identite_etablissement: d.identite_etablissement,
@@ -1127,6 +1143,9 @@ export function creerEspaceEcole(
           localisation: d.localisation,
           ...(d.enseignement ? { enseignement: d.enseignement } : {}),
           ...(d.places_effectifs ? { places_effectifs: d.places_effectifs } : {}),
+          ...(d.formations_superieur ? { formations_superieur: d.formations_superieur } : {}),
+          ...(d.admission ? { admission: d.admission } : {}),
+          ...(d.agrement ? { agrement: d.agrement } : {}),
         },
       };
     },
