@@ -4,7 +4,10 @@ import type { PropositionARelire } from '../../modele/relecture-vitrine';
 import { distanceMetres } from '../../modele/editeur-page';
 import { lienGoogleMaps } from '../../modele/coordonnees';
 import {
+  libelleDiplome,
+  libelleEtapeAdmission,
   libelleEtatPlaces,
+  libelleGenreAgrement,
   libelleLangue,
   libelleNiveau,
   libelleSujetMedia,
@@ -446,6 +449,113 @@ export function ChangementEditeur({
             <dd className="m-0 font-bold">→ {formatEffectifs(propose.class_sizes)}</dd>
           </div>
         </dl>
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'formations_superieur') {
+    const formater = (arr: unknown) =>
+      Array.isArray(arr) && arr.length > 0
+        ? (arr as Record<string, unknown>[])
+            .map((f) => {
+              const dip =
+                typeof f.diploma === 'string'
+                  ? `${libelleDiplome[f.diploma as keyof typeof libelleDiplome] ?? f.diploma} · `
+                  : '';
+              const frais =
+                typeof f.application_fee_xaf === 'number'
+                  ? ` (dossier ${f.application_fee_xaf.toLocaleString('fr-FR')} FCFA${f.application_fee_confirmed ? ', OUI daté' : ''})`
+                  : '';
+              return `${dip}${String(f.title ?? '')}${frais}`;
+            })
+            .join(' ; ')
+        : 'Aucune';
+    return (
+      <div className={v2.pileSerree} data-diff="formations_superieur">
+        <dl className="m-0 flex flex-col divide-y divide-border rounded-lg border border-border p-3 text-sm">
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Formations</dt>
+            <dd className="m-0">{formater(depart.programs)}</dd>
+            <dd className="m-0 font-bold">→ {formater(propose.programs)}</dd>
+          </div>
+        </dl>
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'admission') {
+    const formater = (arr: unknown) =>
+      Array.isArray(arr) && arr.length > 0
+        ? (arr as Record<string, unknown>[])
+            .map((a) => {
+              const etapes = Array.isArray(a.steps)
+                ? (a.steps as Record<string, unknown>[])
+                    .map(
+                      (s) =>
+                        `${libelleEtapeAdmission[s.step as keyof typeof libelleEtapeAdmission] ?? String(s.step)}${s.label ? ` (${String(s.label)})` : ''} : ${String(s.starts_on ?? '')}${s.ends_on ? `→${String(s.ends_on)}` : ''}`,
+                    )
+                    .join(', ')
+                : '';
+              const pieces = Array.isArray(a.documents) ? a.documents.length : 0;
+              return `${String(a.school_year ?? '')} (${pieces} pièce${pieces > 1 ? 's' : ''}${a.where_to_apply ? `, dépôt : ${String(a.where_to_apply)}` : ''}${etapes ? ` · ${etapes}` : ''})`;
+            })
+            .join(' ; ')
+        : 'Aucune';
+    return (
+      <div className={v2.pileSerree} data-diff="admission">
+        <dl className="m-0 flex flex-col divide-y divide-border rounded-lg border border-border p-3 text-sm">
+          <div className="grid grid-cols-1 gap-1 py-1.5 sm:grid-cols-3">
+            <dt className="font-semibold text-muted-foreground">Admissions</dt>
+            <dd className="m-0">{formater(depart.admissions)}</dd>
+            <dd className="m-0 font-bold">→ {formater(propose.admissions)}</dd>
+          </div>
+        </dl>
+        {meta}
+      </div>
+    );
+  }
+
+  if (p.rubrique === 'agrement') {
+    const items = Array.isArray(propose.accreditations)
+      ? (propose.accreditations as Record<string, unknown>[])
+      : [];
+    const avant = Array.isArray(depart.accreditations)
+      ? (depart.accreditations as Record<string, unknown>[])
+          .map((a) => String(a.reference ?? ''))
+          .join(' · ') || 'Aucun'
+      : 'Aucun';
+    return (
+      <div className={v2.pileSerree} data-diff="agrement">
+        <p className="m-0 text-sm">
+          Avant : {avant} →{' '}
+          <b>
+            {items.length} référence{items.length > 1 ? 's' : ''}
+          </b>
+        </p>
+        {items.length > 0 && (
+          <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
+            {items.map((a, idx) => (
+              <li key={idx} className="flex flex-col gap-1 rounded-lg border border-border p-2.5">
+                <span className="font-bold">
+                  {a.kind === 'autre' && a.custom_kind
+                    ? String(a.custom_kind)
+                    : (libelleGenreAgrement[a.kind as keyof typeof libelleGenreAgrement] ??
+                      String(a.kind))}{' '}
+                  · {String(a.reference ?? '')}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {String(a.source_label ?? '')}
+                  {a.issued_on ? ` · délivré le ${String(a.issued_on)}` : ''}
+                </span>
+                {typeof a.proof_path === 'string' && a.proof_path && (
+                  <ApercuImagePrivee admin={admin} chemin={a.proof_path} alt="Justificatif privé" />
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
         {meta}
       </div>
     );

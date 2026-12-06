@@ -1,10 +1,16 @@
 import {
+  versSqlAdmission,
+  versSqlAgrement,
   versSqlEnseignement,
+  versSqlFormationsSuperieur,
   versSqlIdentiteEtablissement,
   versSqlIdentiteSite,
   versSqlPlacesEffectifs,
+  type AdmissionSite,
+  type AgrementsSite,
   type EnseignementSite,
   type EtatEditeurSite,
+  type FormationsSuperieurSite,
   type IdentiteEtablissement,
   type PlacesEffectifsSite,
   type PropositionGenerique,
@@ -23,6 +29,9 @@ export interface BrouillonsLot1 {
   localisation?: BrouillonLocalisation;
   enseignement?: EnseignementSite;
   placesEffectifs?: PlacesEffectifsSite;
+  formationsSuperieur?: FormationsSuperieurSite;
+  admission?: AdmissionSite;
+  agrement?: AgrementsSite;
   /** Identifiants stables par rubrique + lot tant que le contenu ne change pas (idempotence réseau). */
   envoiIds?: Partial<Record<RubriqueVitrine, string>>;
   batchId?: string;
@@ -63,6 +72,24 @@ export function resumeIdentiteEtab(v: IdentiteEtablissement): string {
   if (v.siteWeb) parts.push(v.siteWeb);
   if (v.facebookUrl && v.facebookPublic) parts.push(`Facebook public`);
   return parts.join(' · ');
+}
+
+export function resumeFormationsSuperieur(v: FormationsSuperieurSite): string {
+  if (!v.formations.length) return 'Aucune formation du supérieur';
+  const noms = v.formations.slice(0, 3).map((f) => f.titre);
+  const reste = v.formations.length - noms.length;
+  return `${v.formations.length} formation${v.formations.length > 1 ? 's' : ''} : ${noms.join(', ')}${reste > 0 ? ` (+${reste})` : ''}`;
+}
+
+export function resumeAdmission(v: AdmissionSite): string {
+  if (!v.campagnes.length) return 'Aucune campagne d’admission';
+  const c = v.campagnes[0]!;
+  return `Année ${c.anneeScolaire} · ${c.pieces.length} pièce${c.pieces.length > 1 ? 's' : ''} · ${c.etapes.length} étape${c.etapes.length > 1 ? 's' : ''}`;
+}
+
+export function resumeAgrement(v: AgrementsSite): string {
+  if (!v.agrements.length) return 'Aucune référence renseignée';
+  return v.agrements.map((a) => a.reference).join(' · ');
 }
 
 export function resumeLocalisation(v: {
@@ -116,6 +143,20 @@ export function resumePropositionGenerique(p: PropositionGenerique): string {
       const pl = Array.isArray(prop.openings) ? prop.openings.length : 0;
       const ef = Array.isArray(prop.class_sizes) ? prop.class_sizes.length : 0;
       return `${pl} annonce${pl > 1 ? 's' : ''} de places · ${ef} effectif${ef > 1 ? 's' : ''}`;
+    }
+    case 'formations_superieur': {
+      const n = Array.isArray(prop.programs) ? prop.programs.length : 0;
+      return `${n} formation${n > 1 ? 's' : ''} du supérieur`;
+    }
+    case 'admission': {
+      const n = Array.isArray(prop.admissions) ? prop.admissions.length : 0;
+      return n
+        ? `Calendrier d’admission (${n} année${n > 1 ? 's' : ''})`
+        : 'Retrait de l’admission';
+    }
+    case 'agrement': {
+      const n = Array.isArray(prop.accreditations) ? prop.accreditations.length : 0;
+      return n ? `${n} référence${n > 1 ? 's' : ''} d’agrément` : 'Retrait d’agrément';
     }
     default:
       return p.rubrique;
@@ -299,6 +340,42 @@ export function construireChangementsLot1(
       envoiId: idPour('places_effectifs'),
       base: etat.bases.places_effectifs,
       propose: versSqlPlacesEffectifs(b.placesEffectifs),
+    });
+  }
+
+  if (b.formationsSuperieur && etat.formationsSuperieur) {
+    liste.push({
+      rubrique: 'formations_superieur',
+      resumeAvant: resumeFormationsSuperieur(etat.formationsSuperieur),
+      resumeApres: resumeFormationsSuperieur(b.formationsSuperieur),
+      porteeTexte: porteeSite,
+      envoiId: idPour('formations_superieur'),
+      base: etat.bases.formations_superieur,
+      propose: versSqlFormationsSuperieur(b.formationsSuperieur),
+    });
+  }
+
+  if (b.admission && etat.admission) {
+    liste.push({
+      rubrique: 'admission',
+      resumeAvant: resumeAdmission(etat.admission),
+      resumeApres: resumeAdmission(b.admission),
+      porteeTexte: porteeSite,
+      envoiId: idPour('admission'),
+      base: etat.bases.admission,
+      propose: versSqlAdmission(b.admission),
+    });
+  }
+
+  if (b.agrement && etat.agrement) {
+    liste.push({
+      rubrique: 'agrement',
+      resumeAvant: resumeAgrement(etat.agrement),
+      resumeApres: resumeAgrement(b.agrement),
+      porteeTexte: porteeSite,
+      envoiId: idPour('agrement'),
+      base: etat.bases.agrement,
+      propose: versSqlAgrement(b.agrement),
     });
   }
 

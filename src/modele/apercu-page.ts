@@ -97,8 +97,11 @@ export interface LigneBloc {
   valeur: string;
 }
 
+export type CleBlocApercu =
+  'identite' | 'frais' | 'niveaux' | 'admission' | 'adresse' | 'photos' | 'nouvelles';
+
 export interface BlocApercu {
-  rubrique: Exclude<RubriqueApercu, RubriqueVitrine>;
+  rubrique: CleBlocApercu;
   titre: string;
   etat: EtatBloc;
   /** Ce que lit un parent, ligne à ligne. */
@@ -120,6 +123,8 @@ export const TITRES: Record<RubriqueApercu, string> = {
   localisation: 'Adresse et carte',
   enseignement: 'Niveaux, langues et séries',
   places_effectifs: 'Places et effectifs',
+  formations_superieur: 'Formations du supérieur',
+  agrement: 'Agrément et références officielles',
   mot: 'Mot de la direction',
   frais: 'Frais',
   contact: 'Contact et inscriptions',
