@@ -226,7 +226,19 @@ export function creerCatalogue(
       const mediasDuSite = campusDuSite
         ? `&or=(campus_id.eq.${siteId},institution_id.eq.${campusDuSite[0]!.institution_id})`
         : '';
-      const [campus, cycles, formations, frais, photos, agrements, medias, nouvelles, admissions] = await Promise.all([
+      const [
+        campus,
+        cycles,
+        formations,
+        frais,
+        photos,
+        agrements,
+        medias,
+        nouvelles,
+        admissions,
+        placesPubliques,
+        effectifsPublics,
+      ] = await Promise.all([
         lireTout<{
           id: string;
           institution_id: string;
@@ -342,6 +354,25 @@ export function creerCatalogue(
           declared_on: string;
           steps: { step: string; starts_on: string; ends_on: string | null; label?: string | null }[];
         }>(`public_campus_admissions?select=*&order=campus_id,school_year${du()}`),
+        lireTout<{
+          id: string;
+          campus_id: string;
+          cycle: string;
+          level_label: string | null;
+          state: string;
+          detail: string | null;
+          said_on: string;
+          expires_on: string;
+        }>(`public_campus_openings?select=*&order=campus_id,cycle,level_label${du()}`).catch(() => []),
+        lireTout<{
+          id: string;
+          campus_id: string;
+          cycle: string;
+          level_label: string | null;
+          band: string;
+          detail: string | null;
+          said_on: string;
+        }>(`public_campus_class_sizes?select=*&order=campus_id,cycle,level_label${du()}`).catch(() => []),
       ]);
 
       // v2 (13/11) : les images publiques. Une valeur inconnue (ajoutée à la base après la dernière mise en ligne) se lit
@@ -477,6 +508,45 @@ export function creerCatalogue(
       }
       const fraisDe = new Map<string, FraisEcole[]>();
       for (const f of frais) fraisDe.set(f.campus_id, [...(fraisDe.get(f.campus_id) ?? []), versFrais(f)]);
+      const placesDe = new Map<string, NonNullable<EcolePubliee['placesPubliques']>>();
+      for (const o of placesPubliques) {
+        if (
+          !(listes.niveau as readonly string[]).includes(o.cycle) ||
+          !(listes.opening_state as readonly string[]).includes(o.state)
+        )
+          continue;
+        placesDe.set(o.campus_id, [
+          ...(placesDe.get(o.campus_id) ?? []),
+          {
+            id: o.id,
+            cycle: o.cycle as Valeur<'niveau'>,
+            classe: o.level_label,
+            etat: o.state as Valeur<'opening_state'>,
+            precision: o.detail,
+            ditLe: o.said_on,
+            expireLe: o.expires_on,
+          },
+        ]);
+      }
+      const effectifsDe = new Map<string, NonNullable<EcolePubliee['effectifsPublics']>>();
+      for (const s of effectifsPublics) {
+        if (
+          !(listes.niveau as readonly string[]).includes(s.cycle) ||
+          !(listes.class_size_band as readonly string[]).includes(s.band)
+        )
+          continue;
+        effectifsDe.set(s.campus_id, [
+          ...(effectifsDe.get(s.campus_id) ?? []),
+          {
+            id: s.id,
+            cycle: s.cycle as Valeur<'niveau'>,
+            classe: s.level_label,
+            tranche: s.band as Valeur<'class_size_band'>,
+            precision: s.detail,
+            ditLe: s.said_on,
+          },
+        ]);
+      }
       const formationsDe = new Map<string, FormationPublique[]>();
       for (const f of formations) {
         formationsDe.set(f.campus_id, [
@@ -554,6 +624,8 @@ export function creerCatalogue(
             ...(e.vitrine_revisions
               ? { revisionsVitrine: e.vitrine_revisions as NonNullable<EcolePubliee['revisionsVitrine']> }
               : {}),
+            ...(placesDe.get(e.id)?.length ? { placesPubliques: placesDe.get(e.id)! } : {}),
+            ...(effectifsDe.get(e.id)?.length ? { effectifsPublics: effectifsDe.get(e.id)! } : {}),
             langues: parmi('teaching_language', e.teaching_languages),
             medias: {
               ...(mediasDe.get(e.id) ?? { couverture: null, galerie: [] }),

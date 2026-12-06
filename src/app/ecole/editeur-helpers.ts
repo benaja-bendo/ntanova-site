@@ -1,11 +1,15 @@
 import {
+  versSqlEnseignement,
   versSqlIdentiteEtablissement,
   versSqlIdentiteSite,
+  versSqlPlacesEffectifs,
+  type EnseignementSite,
   type EtatEditeurSite,
   type IdentiteEtablissement,
+  type PlacesEffectifsSite,
   type PropositionGenerique,
 } from '../../modele/editeur-page';
-import { libelleTypeEcole } from '../../modele/libelles';
+import { libelleLangue, libelleNiveau, libelleTypeEcole } from '../../modele/libelles';
 import { EN_COURS, type RubriqueVitrine } from '../../modele/vitrine-ecole';
 import type { ChangementARelire } from './RecapitulatifEnvoi';
 import type { BrouillonLogo, BrouillonMediasSite } from './RubriqueImages';
@@ -17,9 +21,38 @@ export interface BrouillonsLot1 {
   logo?: BrouillonLogo;
   mediasSite?: BrouillonMediasSite;
   localisation?: BrouillonLocalisation;
+  enseignement?: EnseignementSite;
+  placesEffectifs?: PlacesEffectifsSite;
   /** Identifiants stables par rubrique + lot tant que le contenu ne change pas (idempotence réseau). */
   envoiIds?: Partial<Record<RubriqueVitrine, string>>;
   batchId?: string;
+}
+
+export function resumeEnseignement(v: EnseignementSite): string {
+  const parts: string[] = [];
+  if (v.cycles.length) parts.push(v.cycles.map((c) => libelleNiveau[c]).join(', '));
+  if (v.langues.length) parts.push(v.langues.map((l) => libelleLangue[l]).join(', '));
+  if (v.series.length) parts.push(`${v.series.length} série${v.series.length > 1 ? 's' : ''}`);
+  if (v.programme) parts.push(v.programme);
+  return parts.join(' · ') || 'Non renseigné';
+}
+
+export function resumePlacesEffectifs(v: PlacesEffectifsSite): string {
+  const parts: string[] = [];
+  if (v.places.length)
+    parts.push(
+      `${v.places.length} ligne${v.places.length > 1 ? 's' : ''} de places (${v.afficherPlacesPublic ? 'affichées' : 'masquées'})`,
+    );
+  else parts.push(v.afficherPlacesPublic ? 'Places activées (0 ligne)' : 'Places non affichées');
+  if (v.effectifs.length)
+    parts.push(
+      `${v.effectifs.length} tranche${v.effectifs.length > 1 ? 's' : ''} d’effectifs (${v.afficherEffectifsPublic ? 'affichées' : 'masquées'})`,
+    );
+  else
+    parts.push(
+      v.afficherEffectifsPublic ? 'Effectifs activés (0 ligne)' : 'Effectifs non affichés',
+    );
+  return parts.join(' · ');
 }
 
 export function resumeIdentiteEtab(v: IdentiteEtablissement): string {
@@ -74,6 +107,16 @@ export function resumePropositionGenerique(p: PropositionGenerique): string {
       return prop.mode === 'point'
         ? `Nouvelle entrée (${Number(prop.latitude).toFixed(4)}, ${Number(prop.longitude).toFixed(4)})`
         : 'Adresse et repère en mots';
+    case 'enseignement': {
+      const cyc = Array.isArray(prop.cycles) ? prop.cycles.length : 0;
+      const ser = Array.isArray(prop.series) ? prop.series.length : 0;
+      return `${cyc} cycle${cyc > 1 ? 's' : ''}${ser ? ` · ${ser} série${ser > 1 ? 's' : ''}` : ''}`;
+    }
+    case 'places_effectifs': {
+      const pl = Array.isArray(prop.openings) ? prop.openings.length : 0;
+      const ef = Array.isArray(prop.class_sizes) ? prop.class_sizes.length : 0;
+      return `${pl} annonce${pl > 1 ? 's' : ''} de places · ${ef} effectif${ef > 1 ? 's' : ''}`;
+    }
     default:
       return p.rubrique;
   }
@@ -232,6 +275,30 @@ export function construireChangementsLot1(
         longitude: b.localisation.mode === 'point' ? b.localisation.longitude : null,
         gps_used: b.localisation.gpsUtilise,
       },
+    });
+  }
+
+  if (b.enseignement && etat.enseignement) {
+    liste.push({
+      rubrique: 'enseignement',
+      resumeAvant: resumeEnseignement(etat.enseignement),
+      resumeApres: resumeEnseignement(b.enseignement),
+      porteeTexte: porteeSite,
+      envoiId: idPour('enseignement'),
+      base: etat.bases.enseignement,
+      propose: versSqlEnseignement(b.enseignement),
+    });
+  }
+
+  if (b.placesEffectifs && etat.placesEffectifs) {
+    liste.push({
+      rubrique: 'places_effectifs',
+      resumeAvant: resumePlacesEffectifs(etat.placesEffectifs),
+      resumeApres: resumePlacesEffectifs(b.placesEffectifs),
+      porteeTexte: porteeSite,
+      envoiId: idPour('places_effectifs'),
+      base: etat.bases.places_effectifs,
+      propose: versSqlPlacesEffectifs(b.placesEffectifs),
     });
   }
 
