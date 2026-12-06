@@ -28,6 +28,8 @@ import {
 } from '../../modele/mot-propose';
 import { libelleHoraire } from '../../modele/libelles';
 import { listes } from '../../modele/listes';
+import { blocsDeLApercu } from '../../modele/apercu-page';
+import { jourDuCongo } from '../../modele/date-declaration';
 import { dateLongue } from '../../modele/pointe-noire';
 import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import {
@@ -1720,34 +1722,62 @@ export function MaPage({
                 </div>
               ) : undefined,
               admission:
-                estSuperieurSite && editeur?.admission ? (
-                  <Bloc
-                    key="admission"
-                    id="admission"
-                    titre="Admission"
-                    pastille={pastilleEditeur(
-                      Boolean(etat.lot1.valeurs.admission),
-                      propAdm,
-                      editeur.admission.campagnes.length > 0,
-                    )}
-                    commande={
-                      <button
-                        type="button"
-                        className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
-                        onClick={() => ouvrir('admission')}
-                        data-action="ouvrir-admission"
-                      >
-                        <IconeCorriger className="size-4" aria-hidden />
-                        Modifier
-                        <span className="sr-only"> : admission et calendrier</span>
-                      </button>
-                    }
-                  >
-                    <p className="m-0 text-sm">
-                      {resumeAdmission(etat.lot1.valeurs.admission ?? editeur.admission)}
-                    </p>
-                  </Bloc>
-                ) : undefined,
+                estSuperieurSite && editeur?.admission
+                  ? (() => {
+                      const blocPubAdm =
+                        publiee.lecture.etat === 'pret'
+                          ? blocsDeLApercu(publiee.lecture.ecole, {
+                              aujourdhui: jourDuCongo(),
+                              plusieursSites: plusieursSites || !!publiee.lecture.ecole?.etiquette,
+                            }).find((b) => b.rubrique === 'admission')
+                          : undefined;
+                      const lignesPub = !etat.lot1.valeurs.admission
+                        ? (blocPubAdm?.lignes ?? [])
+                        : [];
+                      return (
+                        <Bloc
+                          key="admission"
+                          id="admission"
+                          titre="Admission"
+                          pastille={pastilleEditeur(
+                            Boolean(etat.lot1.valeurs.admission),
+                            propAdm,
+                            editeur.admission.campagnes.length > 0 || lignesPub.length > 0,
+                          )}
+                          commande={
+                            <button
+                              type="button"
+                              className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                              onClick={() => ouvrir('admission')}
+                              data-action="ouvrir-admission"
+                            >
+                              <IconeCorriger className="size-4" aria-hidden />
+                              Modifier
+                              <span className="sr-only"> : admission</span>
+                            </button>
+                          }
+                        >
+                          {lignesPub.length > 0 ? (
+                            <dl className="m-0 flex flex-col divide-y divide-border">
+                              {lignesPub.map((l, i) => (
+                                <div
+                                  key={i}
+                                  className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 py-2"
+                                >
+                                  <dt className="text-muted-foreground">{l.libelle}</dt>
+                                  <dd className="m-0 font-bold break-words">{l.valeur}</dd>
+                                </div>
+                              ))}
+                            </dl>
+                          ) : (
+                            <p className="m-0 text-sm">
+                              {resumeAdmission(etat.lot1.valeurs.admission ?? editeur.admission)}
+                            </p>
+                          )}
+                        </Bloc>
+                      );
+                    })()
+                  : undefined,
               equipements: (
                 <BlocACircuit
                   key="equipements"
