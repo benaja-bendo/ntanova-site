@@ -3,15 +3,19 @@ import {
   versSqlAgrement,
   versSqlEnseignement,
   versSqlFormationsSuperieur,
+  versSqlFrais,
   versSqlIdentiteEtablissement,
   versSqlIdentiteSite,
+  versSqlNouvelles,
   versSqlPlacesEffectifs,
   type AdmissionSite,
   type AgrementsSite,
   type EnseignementSite,
   type EtatEditeurSite,
   type FormationsSuperieurSite,
+  type FraisSite,
   type IdentiteEtablissement,
+  type NouvellesSite,
   type PlacesEffectifsSite,
   type PropositionGenerique,
 } from '../../modele/editeur-page';
@@ -32,6 +36,8 @@ export interface BrouillonsLot1 {
   formationsSuperieur?: FormationsSuperieurSite;
   admission?: AdmissionSite;
   agrement?: AgrementsSite;
+  frais?: FraisSite;
+  nouvelles?: NouvellesSite;
   /** Identifiants stables par rubrique + lot tant que le contenu ne change pas (idempotence réseau). */
   envoiIds?: Partial<Record<RubriqueVitrine, string>>;
   batchId?: string;
@@ -90,6 +96,17 @@ export function resumeAdmission(v: AdmissionSite): string {
 export function resumeAgrement(v: AgrementsSite): string {
   if (!v.agrements.length) return 'Aucune référence renseignée';
   return v.agrements.map((a) => a.reference).join(' · ');
+}
+
+export function resumeFrais(v: FraisSite): string {
+  if (!v.lignes.length) return 'Aucun frais publié';
+  const prem = v.lignes[0]!;
+  return `${v.lignes.length} ligne${v.lignes.length > 1 ? 's' : ''} de frais (ex. ${libelleNiveau[prem.cycle]} : ${prem.minimum.toLocaleString('fr-FR')} FCFA)`;
+}
+
+export function resumeNouvelles(v: NouvellesSite): string {
+  if (!v.nouvelles.length) return 'Aucune nouvelle publiée';
+  return `${v.nouvelles.length} nouvelle${v.nouvelles.length > 1 ? 's' : ''} : ${v.nouvelles[0]!.titre}`;
 }
 
 export function resumeLocalisation(v: {
@@ -157,6 +174,14 @@ export function resumePropositionGenerique(p: PropositionGenerique): string {
     case 'agrement': {
       const n = Array.isArray(prop.accreditations) ? prop.accreditations.length : 0;
       return n ? `${n} référence${n > 1 ? 's' : ''} d’agrément` : 'Retrait d’agrément';
+    }
+    case 'frais': {
+      const n = Array.isArray(prop.fees) ? prop.fees.length : 0;
+      return n ? `${n} ligne${n > 1 ? 's' : ''} de frais (accord daté)` : 'Retrait des frais';
+    }
+    case 'nouvelles': {
+      const n = Array.isArray(prop.posts) ? prop.posts.length : 0;
+      return n ? `${n} nouvelle${n > 1 ? 's' : ''}` : 'Retrait des nouvelles';
     }
     default:
       return p.rubrique;
@@ -376,6 +401,30 @@ export function construireChangementsLot1(
       envoiId: idPour('agrement'),
       base: etat.bases.agrement,
       propose: versSqlAgrement(b.agrement),
+    });
+  }
+
+  if (b.frais && etat.frais) {
+    liste.push({
+      rubrique: 'frais',
+      resumeAvant: resumeFrais(etat.frais),
+      resumeApres: resumeFrais(b.frais),
+      porteeTexte: porteeSite,
+      envoiId: idPour('frais'),
+      base: etat.bases.frais,
+      propose: versSqlFrais(b.frais),
+    });
+  }
+
+  if (b.nouvelles && etat.nouvelles) {
+    liste.push({
+      rubrique: 'nouvelles',
+      resumeAvant: resumeNouvelles(etat.nouvelles),
+      resumeApres: resumeNouvelles(b.nouvelles),
+      porteeTexte: porteeSite,
+      envoiId: idPour('nouvelles'),
+      base: etat.bases.nouvelles,
+      propose: versSqlNouvelles(b.nouvelles),
     });
   }
 
