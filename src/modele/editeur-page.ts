@@ -137,6 +137,45 @@ export interface LocalisationProposee {
   gpsUtilise: boolean;
 }
 
+export interface SerieSite {
+  cycle: 'lycee' | 'technique' | 'autre_formation';
+  titre: string;
+  serieBac: Valeur<'bac_track'> | null;
+  diplome: Valeur<'diploma_kind'> | null;
+  rythmes: Valeur<'study_rhythm'>[];
+}
+
+export interface EnseignementSite {
+  cycles: Valeur<'niveau'>[];
+  programme: string | null;
+  langues: Valeur<'teaching_language'>[];
+  series: SerieSite[];
+}
+
+export interface OuverturePlace {
+  cycle: Valeur<'niveau'>;
+  classe: string | null;
+  etat: Valeur<'opening_state'>;
+  precision: string | null;
+  ditLe?: string | null;
+  expireLe?: string | null;
+}
+
+export interface EffectifClasse {
+  cycle: Valeur<'niveau'>;
+  classe: string | null;
+  tranche: Valeur<'class_size_band'>;
+  precision: string | null;
+  ditLe?: string | null;
+}
+
+export interface PlacesEffectifsSite {
+  afficherPlacesPublic: boolean;
+  afficherEffectifsPublic: boolean;
+  places: OuverturePlace[];
+  effectifs: EffectifClasse[];
+}
+
 export interface EtatEditeurSite {
   siteId: string;
   etablissementId: string;
@@ -154,6 +193,8 @@ export interface EtatEditeurSite {
   logo: LogoActuel;
   mediasSite: MediasSiteActuel;
   localisation: LocalisationActuelle;
+  enseignement?: EnseignementSite;
+  placesEffectifs?: PlacesEffectifsSite;
   numeroEnseigne: string | null;
   /** Bases brutes exactes renvoyées par la base (pour `submit_page_proposal`). */
   bases: Partial<Record<RubriqueVitrine, unknown>>;
@@ -467,4 +508,205 @@ export function deplacerElement<T>(liste: readonly T[], index: number, delta: -1
   const [elt] = copie.splice(index, 1);
   copie.splice(cible, 0, elt!);
   return copie;
+}
+
+// Lot 2 : Enseignement & Places / Effectifs ---------------------------------------------------------------------------
+
+export const CYCLES_AVEC_SERIES: readonly SerieSite['cycle'][] = [
+  'lycee',
+  'technique',
+  'autre_formation',
+];
+
+export function depuisSqlEnseignement(raw: unknown): EnseignementSite {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const cycles = Array.isArray(o.cycles)
+    ? (o.cycles.filter((x): x is Valeur<'niveau'> => typeof x === 'string') as Valeur<'niveau'>[])
+    : [];
+  const langues = Array.isArray(o.teaching_languages)
+    ? (o.teaching_languages.filter(
+        (x): x is Valeur<'teaching_language'> => typeof x === 'string',
+      ) as Valeur<'teaching_language'>[])
+    : [];
+  const series = Array.isArray(o.series)
+    ? (o.series as Record<string, unknown>[]).map((s) => ({
+        cycle: (typeof s.cycle === 'string' ? s.cycle : 'lycee') as SerieSite['cycle'],
+        titre: typeof s.title === 'string' ? s.title : '',
+        serieBac:
+          typeof s.bac_track === 'string' && s.bac_track
+            ? (s.bac_track as Valeur<'bac_track'>)
+            : null,
+        diplome:
+          typeof s.diploma === 'string' && s.diploma ? (s.diploma as Valeur<'diploma_kind'>) : null,
+        rythmes: Array.isArray(s.rhythms)
+          ? (s.rhythms.filter(
+              (r): r is Valeur<'study_rhythm'> => typeof r === 'string',
+            ) as Valeur<'study_rhythm'>[])
+          : [],
+      }))
+    : [];
+  return {
+    cycles,
+    programme:
+      typeof o.curriculum_note === 'string' && o.curriculum_note.trim() ? o.curriculum_note : null,
+    langues,
+    series,
+  };
+}
+
+export function versSqlEnseignement(v: EnseignementSite): Record<string, unknown> {
+  const ordreCycles: readonly string[] = [
+    'creche',
+    'maternelle',
+    'primaire',
+    'college',
+    'lycee',
+    'technique',
+    'superieur',
+    'autre_formation',
+  ];
+  const cycles = [...new Set(v.cycles)].sort(
+    (a, b) => ordreCycles.indexOf(a) - ordreCycles.indexOf(b),
+  );
+  const langues = [...new Set(v.langues)].sort((a, b) => a.localeCompare(b));
+  const series = v.series
+    .map((s) => ({
+      cycle: s.cycle,
+      title: s.titre.trim(),
+      bac_track: s.serieBac ?? null,
+      diploma: s.diplome ?? null,
+      rhythms: [...new Set(s.rythmes)].sort((a, b) => a.localeCompare(b)),
+    }))
+    .sort(
+      (a, b) =>
+        a.cycle.localeCompare(b.cycle) ||
+        (a.bac_track ?? '').localeCompare(b.bac_track ?? '') ||
+        a.title.localeCompare(b.title),
+    );
+  return {
+    cycles,
+    curriculum_note: v.programme?.trim() || null,
+    teaching_languages: langues,
+    series,
+  };
+}
+
+export function erreurEnseignement(v: EnseignementSite, actuel: EnseignementSite): string | null {
+  if (v.cycles.length === 0) return 'Choisissez au moins un niveau ou cycle enseigné.';
+  if (v.programme && v.programme.trim().length > 200)
+    return 'La précision de programme tient en 200 caractères au plus.';
+  if (v.series.length > 40) return 'Quarante séries au plus par site.';
+  const vus = new Set<string>();
+  for (const s of v.series) {
+    if (!v.cycles.includes(s.cycle))
+      return 'Ajoutez le cycle correspondant avant d’y rattacher une série.';
+    const t = s.titre.trim();
+    if (!t || t.length > 160) return 'Indiquez l’intitulé de chaque série (1 à 160 caractères).';
+    const cle = `${s.cycle}::${t.toLowerCase()}`;
+    if (vus.has(cle)) return 'Une même série apparaît deux fois dans le même cycle.';
+    vus.add(cle);
+  }
+  if (JSON.stringify(versSqlEnseignement(v)) === JSON.stringify(versSqlEnseignement(actuel)))
+    return 'Rien ne change par rapport à la fiche actuelle.';
+  return null;
+}
+
+export function depuisSqlPlacesEffectifs(raw: unknown): PlacesEffectifsSite {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const places: OuverturePlace[] = Array.isArray(o.openings)
+    ? (o.openings as Record<string, unknown>[]).map((p) => ({
+        cycle: (typeof p.cycle === 'string' ? p.cycle : 'primaire') as Valeur<'niveau'>,
+        classe: typeof p.level_label === 'string' && p.level_label.trim() ? p.level_label : null,
+        etat: (typeof p.state === 'string' ? p.state : 'disponibles') as Valeur<'opening_state'>,
+        precision: typeof p.detail === 'string' && p.detail.trim() ? p.detail : null,
+        ditLe: typeof p.said_on === 'string' ? p.said_on : null,
+        expireLe: typeof p.expires_on === 'string' ? p.expires_on : null,
+      }))
+    : [];
+  const effectifs: EffectifClasse[] = Array.isArray(o.class_sizes)
+    ? (o.class_sizes as Record<string, unknown>[]).map((s) => ({
+        cycle: (typeof s.cycle === 'string' ? s.cycle : 'primaire') as Valeur<'niveau'>,
+        classe: typeof s.level_label === 'string' && s.level_label.trim() ? s.level_label : null,
+        tranche: (typeof s.band === 'string' ? s.band : '20_a_34') as Valeur<'class_size_band'>,
+        precision: typeof s.detail === 'string' && s.detail.trim() ? s.detail : null,
+        ditLe: typeof s.said_on === 'string' ? s.said_on : null,
+      }))
+    : [];
+  return {
+    afficherPlacesPublic: o.show_openings_public === true,
+    afficherEffectifsPublic: o.show_class_sizes_public === true,
+    places,
+    effectifs,
+  };
+}
+
+export function versSqlPlacesEffectifs(v: PlacesEffectifsSite): Record<string, unknown> {
+  const openings = v.places
+    .map((p) => ({
+      cycle: p.cycle,
+      level_label: p.classe?.trim() || null,
+      state: p.etat,
+      detail: p.precision?.trim() || null,
+    }))
+    .sort(
+      (a, b) =>
+        a.cycle.localeCompare(b.cycle) || (a.level_label ?? '').localeCompare(b.level_label ?? ''),
+    );
+  const class_sizes = v.effectifs
+    .map((s) => ({
+      cycle: s.cycle,
+      level_label: s.classe?.trim() || null,
+      band: s.tranche,
+      detail: s.precision?.trim() || null,
+    }))
+    .sort(
+      (a, b) =>
+        a.cycle.localeCompare(b.cycle) || (a.level_label ?? '').localeCompare(b.level_label ?? ''),
+    );
+  return {
+    show_openings_public: Boolean(v.afficherPlacesPublic),
+    show_class_sizes_public: Boolean(v.afficherEffectifsPublic),
+    openings,
+    class_sizes,
+  };
+}
+
+export function erreurPlacesEffectifs(
+  v: PlacesEffectifsSite,
+  actuel: PlacesEffectifsSite,
+  cyclesActifs: readonly Valeur<'niveau'>[],
+): string | null {
+  if (v.places.length > 30) return 'Trente lignes de places au plus par site.';
+  if (v.effectifs.length > 30) return 'Trente lignes d’effectifs au plus par site.';
+  const vusP = new Set<string>();
+  for (const p of v.places) {
+    if (cyclesActifs.length > 0 && !cyclesActifs.includes(p.cycle))
+      return 'Choisissez un cycle enseigné sur ce site pour chaque annonce de places.';
+    if (p.classe && p.classe.trim().length > 40)
+      return 'Le nom de classe tient en 40 caractères au plus.';
+    if (p.precision && p.precision.trim().length > 120)
+      return 'La précision tient en 120 caractères au plus.';
+    if (p.etat === 'autre' && !p.precision?.trim())
+      return 'Précisez la situation des places lorsque vous choisissez « autre ».';
+    const cle = `${p.cycle}::${p.classe?.trim() || ''}`;
+    if (vusP.has(cle)) return 'Deux annonces de places visent la même classe.';
+    vusP.add(cle);
+  }
+  const vusE = new Set<string>();
+  for (const s of v.effectifs) {
+    if (cyclesActifs.length > 0 && !cyclesActifs.includes(s.cycle))
+      return 'Choisissez un cycle enseigné sur ce site pour chaque tranche d’effectif.';
+    if (s.classe && s.classe.trim().length > 40)
+      return 'Le nom de classe tient en 40 caractères au plus.';
+    if (s.precision && s.precision.trim().length > 120)
+      return 'La précision tient en 120 caractères au plus.';
+    if (s.tranche === 'autre' && !s.precision?.trim())
+      return 'Précisez l’effectif lorsque vous choisissez « autre ».';
+    const cle = `${s.cycle}::${s.classe?.trim() || ''}`;
+    if (vusE.has(cle)) return 'Deux tranches d’effectifs visent la même classe.';
+    vusE.add(cle);
+  }
+  if (JSON.stringify(versSqlPlacesEffectifs(v)) === JSON.stringify(versSqlPlacesEffectifs(actuel)))
+    return 'Rien ne change par rapport à la fiche actuelle.';
+  return null;
 }

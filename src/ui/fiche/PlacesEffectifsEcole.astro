@@ -1,0 +1,143 @@
+---
+import { libelleEtatPlaces, libelleNiveau, libelleTrancheEffectif } from '../../modele/libelles';
+import { dateLongue } from '../../modele/pointe-noire';
+import type { EcolePubliee } from '../../modele/ports';
+
+interface Props {
+  places: NonNullable<EcolePubliee['placesPubliques']>;
+  effectifs: NonNullable<EcolePubliee['effectifsPublics']>;
+  id?: string | undefined;
+}
+
+const { places, effectifs, id } = Astro.props;
+const aPlaces = places.length > 0;
+const aEffectifs = effectifs.length > 0;
+---
+
+{(aPlaces || aEffectifs) && (
+  <section class="bloc places-effectifs" id={id} aria-labelledby="titre-places-effectifs">
+    <h2 id="titre-places-effectifs">
+      {aPlaces && aEffectifs
+        ? 'Places disponibles et effectifs'
+        : aPlaces
+          ? 'Places disponibles'
+          : 'Effectifs par classe'}
+    </h2>
+
+    {aPlaces && (
+      <div class="pe-groupe">
+        {aEffectifs && <h3 class="pe-sous-titre">Places annoncées par l’école</h3>}
+        <ul class="pe-liste">
+          {places.map((p) => (
+            <li class="pe-ligne">
+              <div class="pe-cle">
+                <strong>
+                  {p.classe ? `${libelleNiveau[p.cycle]} · ${p.classe}` : libelleNiveau[p.cycle]}
+                </strong>
+                <span class:list={['pe-pastille', `pe-etat-${p.etat}`]}>
+                  {p.etat === 'autre' && p.precision ? p.precision : libelleEtatPlaces[p.etat]}
+                </span>
+              </div>
+              {p.etat !== 'autre' && p.precision && <p class="pe-detail">{p.precision}</p>}
+              <p class="pe-source">
+                Annoncé par l’école le {dateLongue(p.ditLe)} · valable jusqu’au{' '}
+                {dateLongue(p.expireLe)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+
+    {aEffectifs && (
+      <div class="pe-groupe">
+        {aPlaces && <h3 class="pe-sous-titre">Effectifs indicatifs par classe</h3>}
+        <ul class="pe-liste">
+          {effectifs.map((s) => (
+            <li class="pe-ligne">
+              <div class="pe-cle">
+                <strong>
+                  {s.classe ? `${libelleNiveau[s.cycle]} · ${s.classe}` : libelleNiveau[s.cycle]}
+                </strong>
+                <span class="pe-tranche">
+                  {s.tranche === 'autre' && s.precision
+                    ? s.precision
+                    : libelleTrancheEffectif[s.tranche]}
+                </span>
+              </div>
+              {s.tranche !== 'autre' && s.precision && <p class="pe-detail">{s.precision}</p>}
+              <p class="pe-source">Déclaré par l’école le {dateLongue(s.ditLe)}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+  </section>
+)}
+
+<style>
+  .places-effectifs {
+    display: grid;
+    gap: var(--espace-3);
+  }
+  .pe-groupe {
+    display: grid;
+    gap: var(--espace-2);
+  }
+  .pe-sous-titre {
+    margin: 0;
+    font-family: var(--police-interface);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    color: var(--encre-douce);
+  }
+  .pe-liste {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--espace-2);
+  }
+  .pe-ligne {
+    display: grid;
+    gap: 0.25rem;
+    padding: var(--espace-2) var(--espace-3);
+    border: 1px solid var(--bordure);
+    border-radius: var(--rayon);
+    background: var(--carte);
+  }
+  .pe-cle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--espace-2);
+  }
+  .pe-pastille,
+  .pe-tranche {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.875rem;
+    font-weight: 700;
+    background: var(--fond-doux);
+    color: var(--encre);
+  }
+  .pe-etat-disponibles {
+    background: var(--vert-doux, var(--fond-doux));
+    color: var(--vert, var(--encre));
+  }
+  .pe-etat-complet {
+    background: var(--fond-doux);
+    color: var(--encre-douce);
+  }
+  .pe-detail {
+    font-size: 0.9375rem;
+    color: var(--encre);
+  }
+  .pe-source {
+    font-size: 0.8125rem;
+    color: var(--encre-douce);
+  }
+</style>

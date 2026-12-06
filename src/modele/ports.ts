@@ -1553,6 +1553,25 @@ export interface EcolePubliee {
   revisionContact?: string | null;
   /** Éditeur complet : révisions unifiées (`vitrine_revisions`) des rubriques ajoutées. */
   revisionsVitrine?: Partial<Record<Valeur<'rubrique_vitrine'>, string>>;
+  /** Lot 2 éditeur : places disponibles publiées (opt-in actif + < 30 jours). */
+  placesPubliques?: {
+    id: string;
+    cycle: Valeur<'niveau'>;
+    classe: string | null;
+    etat: Valeur<'opening_state'>;
+    precision: string | null;
+    ditLe: string;
+    expireLe: string;
+  }[];
+  /** Lot 2 éditeur : tranches d'effectifs par classe publiées (opt-in actif). */
+  effectifsPublics?: {
+    id: string;
+    cycle: Valeur<'niveau'>;
+    classe: string | null;
+    tranche: Valeur<'class_size_band'>;
+    precision: string | null;
+    ditLe: string;
+  }[];
   langues?: Valeur<'teaching_language'>[];
   /** Le logo (de l'école), la couverture et la galerie (du site) : seulement les images publiques, contrôlées. */
   medias?: import('./vitrine').MediasEcole;

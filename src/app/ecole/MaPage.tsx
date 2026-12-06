@@ -87,10 +87,14 @@ import {
   construireChangementsLot1,
   dernierePropositionDe,
   propositionOuverteSur,
+  resumeEnseignement,
   resumeLocalisation,
+  resumePlacesEffectifs,
   resumePropositionGenerique,
   type BrouillonsLot1,
 } from './editeur-helpers';
+import { RubriqueEnseignement } from './RubriqueEnseignement';
+import { RubriquePlacesEffectifs } from './RubriquePlacesEffectifs';
 import { RecapitulatifEnvoi } from './RecapitulatifEnvoi';
 import { RetraitUrgent, type CibleRetraitUrgent } from './RetraitUrgent';
 import { RubriqueIdentite } from './RubriqueIdentite';
@@ -618,6 +622,8 @@ export const DES_RUBRIQUES: Record<RubriqueVitrine, string> = {
   logo: 'du logo',
   medias_site: 'de la couverture et des photos',
   localisation: 'de l’adresse et de la carte',
+  enseignement: 'des niveaux et séries',
+  places_effectifs: 'des places et effectifs',
   mot: 'du mot de la direction',
   contact: 'du contact et des inscriptions',
   horaires: 'des horaires',
@@ -946,6 +952,8 @@ export function MaPage({
               else if (r === 'logo') delete next.logo;
               else if (r === 'medias_site') delete next.mediasSite;
               else if (r === 'localisation') delete next.localisation;
+              else if (r === 'enseignement') delete next.enseignement;
+              else if (r === 'places_effectifs') delete next.placesEffectifs;
               return next;
             });
             delete idsStables.current[r];
@@ -968,7 +976,9 @@ export function MaPage({
             ouverte === 'identite_site' ||
             ouverte === 'logo' ||
             ouverte === 'medias_site' ||
-            ouverte === 'localisation'
+            ouverte === 'localisation' ||
+            ouverte === 'enseignement' ||
+            ouverte === 'places_effectifs'
             ? 'max-w-[58rem]'
             : 'max-w-[44rem]',
         )}
@@ -1115,6 +1125,51 @@ export function MaPage({
               surRetour={() => ouvrir(null)}
             />
           )
+        ) : ouverte === 'enseignement' ? (
+          editeur?.enseignement && (
+            <RubriqueEnseignement
+              actuel={editeur.enseignement}
+              brouillon={etat.lot1.valeurs.enseignement ?? null}
+              enAttente={Boolean(propositionOuverteSur(propositionsSite, 'enseignement'))}
+              onEnregistrerBrouillon={(v) => {
+                delete idsStables.current.enseignement;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, enseignement: v }));
+              }}
+              onEffacerBrouillon={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.enseignement;
+                  return n;
+                })
+              }
+              onRetour={() => ouvrir(null)}
+            />
+          )
+        ) : ouverte === 'places_effectifs' ? (
+          editeur?.placesEffectifs && (
+            <RubriquePlacesEffectifs
+              actuel={editeur.placesEffectifs}
+              brouillon={etat.lot1.valeurs.placesEffectifs ?? null}
+              cyclesActifs={
+                etat.lot1.valeurs.enseignement?.cycles ?? editeur.enseignement?.cycles ?? []
+              }
+              enAttente={Boolean(propositionOuverteSur(propositionsSite, 'places_effectifs'))}
+              onEnregistrerBrouillon={(v) => {
+                delete idsStables.current.places_effectifs;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, placesEffectifs: v }));
+              }}
+              onEffacerBrouillon={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.placesEffectifs;
+                  return n;
+                })
+              }
+              onRetour={() => ouvrir(null)}
+            />
+          )
         ) : ouverte === 'horaires' ? (
           <RubriqueHoraires
             port={port}
@@ -1197,6 +1252,8 @@ export function MaPage({
   const propLogo = dernierePropositionDe(propositionsSite, 'logo');
   const propMedias = dernierePropositionDe(propositionsSite, 'medias_site');
   const propLoc = dernierePropositionDe(propositionsSite, 'localisation');
+  const propEns = dernierePropositionDe(propositionsSite, 'enseignement');
+  const propPlaces = dernierePropositionDe(propositionsSite, 'places_effectifs');
 
   const pastilleEditeur = (
     brouillon: boolean,
@@ -1446,6 +1503,65 @@ export function MaPage({
                   ouvrir={() => ouvrir('horaires')}
                 />
               ),
+              niveaux: editeur?.enseignement ? (
+                <div key="niveaux-et-places" className="flex flex-col gap-4">
+                  <Bloc
+                    id="niveaux"
+                    titre="Niveaux, langues et séries"
+                    pastille={pastilleEditeur(
+                      Boolean(etat.lot1.valeurs.enseignement),
+                      propEns,
+                      editeur.enseignement.cycles.length > 0,
+                    )}
+                    commande={
+                      <button
+                        type="button"
+                        className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                        onClick={() => ouvrir('enseignement')}
+                        data-action="ouvrir-enseignement"
+                      >
+                        <IconeCorriger className="size-4" aria-hidden />
+                        Modifier
+                        <span className="sr-only"> : niveaux, langues et séries</span>
+                      </button>
+                    }
+                  >
+                    <p className="m-0 text-sm">
+                      {resumeEnseignement(etat.lot1.valeurs.enseignement ?? editeur.enseignement)}
+                    </p>
+                  </Bloc>
+                  {editeur.placesEffectifs && (
+                    <Bloc
+                      id="places-effectifs"
+                      titre="Places disponibles et effectifs"
+                      pastille={pastilleEditeur(
+                        Boolean(etat.lot1.valeurs.placesEffectifs),
+                        propPlaces,
+                        editeur.placesEffectifs.afficherPlacesPublic ||
+                          editeur.placesEffectifs.afficherEffectifsPublic,
+                      )}
+                      commande={
+                        <button
+                          type="button"
+                          className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                          onClick={() => ouvrir('places_effectifs')}
+                          data-action="ouvrir-places-effectifs"
+                        >
+                          <IconeCorriger className="size-4" aria-hidden />
+                          Modifier
+                          <span className="sr-only"> : places disponibles et effectifs</span>
+                        </button>
+                      }
+                    >
+                      <p className="m-0 text-sm">
+                        {resumePlacesEffectifs(
+                          etat.lot1.valeurs.placesEffectifs ?? editeur.placesEffectifs,
+                        )}
+                      </p>
+                    </Bloc>
+                  )}
+                </div>
+              ) : undefined,
               equipements: (
                 <BlocACircuit
                   key="equipements"

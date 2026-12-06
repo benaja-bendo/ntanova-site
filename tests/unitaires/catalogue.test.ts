@@ -139,6 +139,8 @@ describe('le catalogue du site public', () => {
       'public_campus_media',
       'public_campus_posts',
       'public_campus_admissions',
+      'public_campus_openings',
+      'public_campus_class_sizes',
     ]);
   });
 

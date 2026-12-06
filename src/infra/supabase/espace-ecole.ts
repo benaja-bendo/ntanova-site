@@ -49,11 +49,13 @@ import {
   type PropositionContact,
 } from '../../modele/contact-propose';
 import {
+  depuisSqlEnseignement,
   depuisSqlIdentiteEtablissement,
   depuisSqlIdentiteSite,
   depuisSqlLocalisation,
   depuisSqlLogo,
   depuisSqlMediasSite,
+  depuisSqlPlacesEffectifs,
   type DivisionOption,
   type EtatEditeurSite,
   type PropositionGenerique,
@@ -1112,6 +1114,10 @@ export function creerEspaceEcole(
         logo: depuisSqlLogo(d.logo),
         mediasSite: depuisSqlMediasSite(d.medias_site),
         localisation: depuisSqlLocalisation(d.localisation),
+        ...(d.enseignement ? { enseignement: depuisSqlEnseignement(d.enseignement) } : {}),
+        ...(d.places_effectifs
+          ? { placesEffectifs: depuisSqlPlacesEffectifs(d.places_effectifs) }
+          : {}),
         numeroEnseigne: typeof d.signboard_phone === 'string' ? d.signboard_phone : null,
         bases: {
           identite_etablissement: d.identite_etablissement,
@@ -1119,6 +1125,8 @@ export function creerEspaceEcole(
           logo: d.logo,
           medias_site: d.medias_site,
           localisation: d.localisation,
+          ...(d.enseignement ? { enseignement: d.enseignement } : {}),
+          ...(d.places_effectifs ? { places_effectifs: d.places_effectifs } : {}),
         },
       };
     },
