@@ -283,6 +283,9 @@ export function creerCatalogue(
           // `public_phone` (un seul instant). Absents d'une base pas encore à jour.
           contact_revision?: string | null;
           contact_deadlines?: { id: string; school_year: string; deadline: string; declared_on: string }[] | null;
+          // Lot 1 éditeur complet (`20261210100000`) : page Facebook autorisée et révisions unifiées des rubriques.
+          facebook_url?: string | null;
+          vitrine_revisions?: Record<string, string> | null;
         }>(`public_campuses?select=*&order=id${du('id')}`),
         lireTout<{ campus_id: string; cycle: string }>(
           `public_campus_cycles?select=campus_id,cycle&order=campus_id,cycle${du()}`,
@@ -316,7 +319,9 @@ export function creerCatalogue(
           caption: string | null;
           sort_order: number;
           taken_at: string | null;
-        }>(`public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,sort_order,taken_at&order=sort_order,id${mediasDuSite}`),
+          alt_text?: string | null;
+          source?: string | null;
+        }>(`public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,sort_order,taken_at,alt_text,source&order=sort_order,id${mediasDuSite}`),
         lireTout<{
           id: string;
           campus_id: string;
@@ -343,12 +348,20 @@ export function creerCatalogue(
       // « autre », jamais une erreur ; le logo appartient à l'école, la couverture et la galerie au site.
       const sujet = (v: string): MediaPublic['sujet'] =>
         (listes.media_subject as readonly string[]).includes(v) ? (v as MediaPublic['sujet']) : 'autre';
-      const versMedia = (m: (typeof medias)[number]): MediaPublic => ({
-        id: m.id,
-        sujet: sujet(m.subject),
-        legende: m.caption,
-        prisLe: m.taken_at,
-      });
+      const versMedia = (m: (typeof medias)[number]): MediaPublic => {
+        const src =
+          m.source && (listes.media_source as readonly string[]).includes(m.source)
+            ? (m.source as NonNullable<MediaPublic['source']>)
+            : null;
+        return {
+          id: m.id,
+          sujet: sujet(m.subject),
+          legende: m.caption,
+          prisLe: m.taken_at,
+          altText: m.alt_text ?? null,
+          ...(src ? { source: src } : {}),
+        };
+      };
       const logoDe = new Map<string, MediaPublic>();
       const mediasDe = new Map<string, MediasEcole>();
       for (const m of medias) {
@@ -532,11 +545,15 @@ export function creerCatalogue(
             sigle: e.institution_acronym ?? null,
             fondeeEn: e.founded_year ?? null,
             siteWeb: e.website_url ?? null,
+            facebookUrl: e.facebook_url ?? null,
             horaires: parmi('study_shift', e.shifts),
             revisionHoraires: e.shifts_revision ?? null,
             revisionEquipements: e.facts_revision ?? null,
             revisionMot: e.statement_revision ?? null,
             revisionContact: e.contact_revision ?? null,
+            ...(e.vitrine_revisions
+              ? { revisionsVitrine: e.vitrine_revisions as NonNullable<EcolePubliee['revisionsVitrine']> }
+              : {}),
             langues: parmi('teaching_language', e.teaching_languages),
             medias: {
               ...(mediasDe.get(e.id) ?? { couverture: null, galerie: [] }),

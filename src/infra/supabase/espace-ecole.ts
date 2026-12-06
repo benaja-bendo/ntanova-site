@@ -49,6 +49,16 @@ import {
   type PropositionContact,
 } from '../../modele/contact-propose';
 import {
+  depuisSqlIdentiteEtablissement,
+  depuisSqlIdentiteSite,
+  depuisSqlLocalisation,
+  depuisSqlLogo,
+  depuisSqlMediasSite,
+  type DivisionOption,
+  type EtatEditeurSite,
+  type PropositionGenerique,
+} from '../../modele/editeur-page';
+import {
   motDeLaBase,
   texteDeLaProposition,
   texteDuMot,
@@ -68,6 +78,7 @@ import {
   refusPropositionSelonCode,
   type PageHoraires,
   type PropositionHoraires,
+  type RubriqueVitrine,
   type SiteProposable,
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
@@ -1057,6 +1068,242 @@ export function creerEspaceEcole(
       } | null;
       if (!l) throw new Error('Réponse vide');
       return { statut: l.status, version: l.row_version, rejouee: l.replayed };
+    },
+
+    // Lot 1 éditeur complet : état consolidé, envoi simple/groupé/urgent, téléversement privé et divisions géographiques.
+
+    async etatEditeur(siteId): Promise<EtatEditeurSite> {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('my_campus_editor_state', { p_campus: siteId }),
+        DELAI,
+      );
+      refuser(error, c);
+      const d = (data ?? null) as Record<string, unknown> | null;
+      if (!d) throw new ErreurProposition('sans_mandat');
+      const sites = Array.isArray(d.sites)
+        ? (d.sites as Record<string, unknown>[]).map((s) => ({
+            siteId: String(s.campus_id ?? ''),
+            site: nomDuSiteLu({
+              campus_name: typeof s.campus_name === 'string' ? s.campus_name : null,
+              campus_label: typeof s.campus_label === 'string' ? s.campus_label : null,
+            }),
+            etiquette: typeof s.campus_label === 'string' ? s.campus_label : null,
+            numeroPublic: typeof s.public_number === 'string' ? s.public_number : null,
+            publie: s.published === true,
+            confirme: s.confirmed === true,
+            cheminPublic: typeof s.public_path === 'string' ? s.public_path : null,
+          }))
+        : [];
+      return {
+        siteId: String(d.campus_id ?? siteId),
+        etablissementId: String(d.institution_id ?? ''),
+        numeroPublic: typeof d.public_number === 'string' ? d.public_number : null,
+        cheminPublic: typeof d.public_path === 'string' ? d.public_path : null,
+        publie: d.published === true,
+        confirme: d.confirmed === true,
+        entreesOuvertes: d.entries_open === true,
+        peutProposerCommun: d.can_propose_common === true,
+        peutAutoriserTelephone: d.can_authorize_public_phone === true,
+        peutAutoriserFrais: d.can_authorize_fees === true,
+        sites,
+        identiteEtablissement: depuisSqlIdentiteEtablissement(d.identite_etablissement),
+        identiteSite: depuisSqlIdentiteSite(d.identite_site),
+        logo: depuisSqlLogo(d.logo),
+        mediasSite: depuisSqlMediasSite(d.medias_site),
+        localisation: depuisSqlLocalisation(d.localisation),
+        numeroEnseigne: typeof d.signboard_phone === 'string' ? d.signboard_phone : null,
+        bases: {
+          identite_etablissement: d.identite_etablissement,
+          identite_site: d.identite_site,
+          logo: d.logo,
+          medias_site: d.medias_site,
+          localisation: d.localisation,
+        },
+      };
+    },
+
+    async propositionsSite(siteId): Promise<PropositionGenerique[]> {
+      const c = sb();
+      const reponse = await avecDelai(c.rpc('my_page_proposals', { p_campus: siteId }), DELAI);
+      refuser(reponse.error, c);
+      return lireListe<{
+        proposal_id: string;
+        rubric: RubriqueVitrine;
+        status: StatutProposition;
+        base: unknown;
+        proposed: unknown;
+        submitted_at: string;
+        status_changed_at: string;
+        status_reason: string | null;
+        mine: boolean;
+        row_version: number;
+        accepted_at?: string | null;
+        online_at?: string | null;
+        messages?: unknown;
+        batch_id?: string | null;
+        is_urgent?: boolean;
+        urgent_reason?: string | null;
+      }>(reponse).map((l) => ({
+        id: l.proposal_id,
+        rubrique: l.rubric,
+        statut: l.status,
+        base: l.base,
+        propose: l.proposed,
+        envoyeeLe: l.submitted_at,
+        changeeLe: l.status_changed_at,
+        message: l.status_reason,
+        mienne: l.mine,
+        version: l.row_version,
+        accepteeLe: l.accepted_at ?? null,
+        enLigneLe: l.online_at ?? null,
+        dialogue: lireDialogue(l.messages),
+        batchId: l.batch_id ?? null,
+        urgent: l.is_urgent === true,
+        motifUrgent: l.urgent_reason ?? null,
+      }));
+    },
+
+    async proposerRubrique(envoi) {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('submit_page_proposal', {
+          p_id: envoi.id,
+          p_campus: envoi.siteId,
+          p_rubric: envoi.rubrique,
+          p_base: envoi.base,
+          p_proposed: envoi.propose,
+        }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        proposal_id: string;
+        status: StatutProposition;
+        replayed: boolean;
+      } | null;
+      if (!l) throw new Error('Réponse vide');
+      return { id: l.proposal_id, statut: l.status, rejouee: l.replayed };
+    },
+
+    async proposerLot(envoi) {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('submit_page_proposal_batch', {
+          p_batch_id: envoi.batchId,
+          p_campus: envoi.siteId,
+          p_items: envoi.items.map((it) => ({
+            id: it.id,
+            rubric: it.rubrique,
+            base: it.base,
+            proposed: it.propose,
+          })),
+        }),
+        DELAI,
+      );
+      refuser(error, c);
+      const lignes = (Array.isArray(data) ? data : []) as {
+        proposal_id: string;
+        rubric: RubriqueVitrine;
+        status: StatutProposition;
+        replayed: boolean;
+      }[];
+      return lignes.map((l) => ({
+        id: l.proposal_id,
+        rubrique: l.rubric,
+        statut: l.status,
+        rejouee: l.replayed,
+      }));
+    },
+
+    async proposerRetraitUrgent(envoi) {
+      const c = sb();
+      const { data, error } = await avecDelai(
+        c.rpc('submit_page_proposal_urgent', {
+          p_id: envoi.id,
+          p_campus: envoi.siteId,
+          p_rubric: envoi.rubrique,
+          p_base: envoi.base,
+          p_proposed: envoi.propose,
+          p_reason: envoi.motif,
+        }),
+        DELAI,
+      );
+      refuser(error, c);
+      const l = (Array.isArray(data) ? data[0] : data) as {
+        proposal_id: string;
+        status: StatutProposition;
+        replayed: boolean;
+      } | null;
+      if (!l) throw new Error('Réponse vide');
+      return { id: l.proposal_id, statut: l.status, rejouee: l.replayed };
+    },
+
+    async televerserImageEcole(siteId, image) {
+      const c = sb();
+      const ext = image.mime === 'image/jpeg' ? 'jpg' : 'webp';
+      const id = crypto.randomUUID();
+      const storagePath = `propositions/${siteId}/${id}.${ext}`;
+      const thumbPath = `propositions/${siteId}/${id}-mini.${ext}`;
+      const up1 = await avecDelai(
+        c.storage.from('releves').upload(storagePath, image.plein, {
+          contentType: image.mime,
+          upsert: false,
+        }),
+        DELAI,
+      );
+      if (up1.error) {
+        if (up1.error.message?.includes('row-level security') || (up1.error as { statusCode?: string }).statusCode === '403')
+          throw new ErreurProposition('sans_mandat');
+        throw new ErreurReseau('Le téléversement de l’image a échoué. Réessayez.');
+      }
+      const up2 = await avecDelai(
+        c.storage.from('releves').upload(thumbPath, image.miniature, {
+          contentType: image.mime,
+          upsert: false,
+        }),
+        DELAI,
+      );
+      if (up2.error) {
+        await c.storage.from('releves').remove([storagePath]).catch(() => {});
+        throw new ErreurReseau('Le téléversement de la miniature a échoué. Réessayez.');
+      }
+      const signe = await c.storage.from('releves').createSignedUrl(thumbPath, 3600);
+      return {
+        storagePath,
+        thumbPath,
+        apercuUrl: signe.data?.signedUrl ?? URL.createObjectURL(image.miniature),
+      };
+    },
+
+    async supprimerBrouillonsImages(chemins) {
+      if (!chemins.length) return;
+      const c = sb();
+      await c.storage.from('releves').remove(chemins).catch(() => {});
+    },
+
+    async urlImagePrivee(storagePath) {
+      const c = sb();
+      const r = await c.storage.from('releves').createSignedUrl(storagePath, 3600);
+      return r.data?.signedUrl ?? null;
+    },
+
+    async divisionsGeographiques(): Promise<DivisionOption[]> {
+      const c = sb();
+      const r = await avecDelai(
+        c
+          .from('geo_divisions')
+          .select('id, name, path, level')
+          .gte('level', 2)
+          .order('name'),
+        DELAI,
+      );
+      verifier(r.error, c);
+      return lireListe<{ id: string; name: string; path: string }>(r).map((d) => ({
+        id: d.id,
+        nom: d.name,
+        chemin: d.path,
+      }));
     },
   };
 

@@ -150,20 +150,32 @@ export function EnTeteDeLaPage({
   nom,
   site,
   commandes,
+  apercuCouverture,
+  apercuLogo,
+  surCouverture,
+  surLogo,
+  surNom,
 }: {
   lecture: LecturePubliee;
   nom: string;
   site: string;
   commandes: ReactNode;
+  apercuCouverture?: string | null | undefined;
+  apercuLogo?: string | null | undefined;
+  surCouverture?: (() => void) | undefined;
+  surLogo?: (() => void) | undefined;
+  surNom?: (() => void) | undefined;
 }) {
   const ecole = lecture.etat === 'pret' ? lecture.ecole : null;
-  const { couverture, logo } = imagesDeLEnTete(ecole);
+  const { couverture: couvPub, logo: logoPub } = imagesDeLEnTete(ecole);
+  const couverture = apercuCouverture !== undefined ? apercuCouverture : couvPub;
+  const logo = apercuLogo !== undefined ? apercuLogo : logoPub;
   const lieu = ecole?.divisionNoms.at(-1) ?? null;
   const connue = lecture.etat === 'pret';
   return (
     <section className="flex flex-col" aria-labelledby="ma-page-nom" data-en-tete-page>
       {/* Au téléphone, la couverture touche le bandeau et les bords (le titre lu seul laisse 36 px au-dessus). */}
-      <div className="-mx-4 -mt-9 overflow-hidden bg-muted lg:mx-0 lg:mt-0 lg:rounded-xl">
+      <div className="relative -mx-4 -mt-9 overflow-hidden bg-muted lg:mx-0 lg:mt-0 lg:rounded-xl">
         <ImageServie
           src={couverture}
           className="block h-28 w-full object-cover lg:h-48"
@@ -183,8 +195,19 @@ export function EnTeteDeLaPage({
             </div>
           }
         />
+        {surCouverture && (
+          <button
+            type="button"
+            onClick={surCouverture}
+            className="absolute right-3 bottom-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border bg-card/95 px-3 text-sm font-semibold text-foreground shadow-sm hover:bg-card"
+            data-action="entete-couverture"
+          >
+            <IconeCamera className="size-4" aria-hidden />
+            Couverture
+          </button>
+        )}
       </div>
-      <div className="relative z-10 -mt-9 flex items-end gap-3 px-1 lg:px-4">
+      <div className="relative z-10 -mt-9 flex flex-wrap items-end gap-3 px-1 lg:px-4">
         <span
           className="flex size-[72px] shrink-0 items-center justify-center overflow-hidden rounded-full border-4 border-card bg-primary font-serif text-xl font-bold text-primary-foreground"
           aria-hidden="true"
@@ -196,15 +219,41 @@ export function EnTeteDeLaPage({
             repli={initialesDeLEcole(nom, ecole?.sigle)}
           />
         </span>
-        {connue && !logo && (
-          <span className="pb-1 text-sm text-muted-foreground">
-            {ecole ? 'Pas de logo : vos initiales' : ''}
-          </span>
+        {surLogo ? (
+          <button
+            type="button"
+            onClick={surLogo}
+            className={cn(v2.boutonSecondaire, 'mb-0.5 min-h-11 text-sm')}
+            data-action="entete-logo"
+          >
+            <IconeCamera className="size-4" aria-hidden />
+            {logo ? 'Changer le logo' : 'Ajouter un logo'}
+          </button>
+        ) : (
+          connue &&
+          !logo && (
+            <span className="pb-1 text-sm text-muted-foreground">
+              {ecole ? 'Pas de logo : vos initiales' : ''}
+            </span>
+          )
         )}
       </div>
-      <h2 id="ma-page-nom" className="m-0 mt-2 font-serif text-2xl leading-tight font-bold">
-        {nom}
-      </h2>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <h2 id="ma-page-nom" className="m-0 font-serif text-2xl leading-tight font-bold">
+          {nom}
+        </h2>
+        {surNom && (
+          <button
+            type="button"
+            onClick={surNom}
+            className={cn(v2.lien, 'min-h-11 px-2.5 text-sm no-underline')}
+            data-action="entete-nom"
+          >
+            <IconeCorriger className="size-4" aria-hidden />
+            Modifier le nom
+          </button>
+        )}
+      </div>
       <p className="m-0 text-muted-foreground">{ligneDuSite(site, lieu)}</p>
       <div className="mt-3">{commandes}</div>
     </section>
@@ -442,7 +491,19 @@ export function BlocsDeLaPage({
   numeroPublic: string | null;
   /** L'école a plusieurs sites (ceux de vos accès ; une fiche qui porte un nom de site le dit aussi). */
   plusieursSites: boolean;
-  branches: { mot: ReactNode; contact: ReactNode; horaires: ReactNode; equipements: ReactNode };
+  branches: {
+    identite?: ReactNode | undefined;
+    mot: ReactNode;
+    frais?: ReactNode | undefined;
+    contact: ReactNode;
+    horaires: ReactNode;
+    niveaux?: ReactNode | undefined;
+    admission?: ReactNode | undefined;
+    equipements: ReactNode;
+    adresse?: ReactNode | undefined;
+    photos?: ReactNode | undefined;
+    nouvelles?: ReactNode | undefined;
+  };
 }) {
   const blocs =
     lecture.etat === 'pret'
@@ -480,14 +541,17 @@ export function BlocsDeLaPage({
         Votre page, rubrique par rubrique
       </h2>
       <div className="grid items-stretch gap-3 lg:grid-cols-2">
-        {avant(['identite'])}
+        {branches.identite ?? avant(['identite'])}
         {branches.mot}
-        {avant(['frais'])}
+        {branches.frais ?? avant(['frais'])}
         {branches.contact}
         {branches.horaires}
-        {avant(['niveaux', 'admission'])}
+        {branches.niveaux ?? avant(['niveaux'])}
+        {branches.admission ?? avant(['admission'])}
         {branches.equipements}
-        {avant(['adresse', 'photos', 'nouvelles'])}
+        {branches.adresse ?? avant(['adresse'])}
+        {branches.photos ?? avant(['photos'])}
+        {branches.nouvelles ?? avant(['nouvelles'])}
       </div>
     </>
   );

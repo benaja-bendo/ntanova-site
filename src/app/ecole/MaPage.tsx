@@ -75,14 +75,30 @@ import {
 } from './RubriqueEquipements';
 import { OuParaitLeMot, ResumeMot, RubriqueMot, type SaisieMot } from './RubriqueMot';
 import {
+  Bloc,
   BlocACircuit,
   BlocsDeLaPage,
   EnTeteDeLaPage,
   usePagePubliee,
   usePageServie,
 } from './ApercuDeLaPage';
+import { ApercuFamille } from './ApercuFamille';
+import {
+  construireChangementsLot1,
+  dernierePropositionDe,
+  propositionOuverteSur,
+  resumeLocalisation,
+  resumePropositionGenerique,
+  type BrouillonsLot1,
+} from './editeur-helpers';
+import { RecapitulatifEnvoi } from './RecapitulatifEnvoi';
+import { RetraitUrgent, type CibleRetraitUrgent } from './RetraitUrgent';
+import { RubriqueIdentite } from './RubriqueIdentite';
+import { RubriqueImages } from './RubriqueImages';
+import { RubriqueLocalisation } from './RubriqueLocalisation';
+import type { EtatEditeurSite, PropositionGenerique } from '../../modele/editeur-page';
 import { blocsDesCircuits, communDuMot } from '../../modele/apercu-page';
-import { IconeOeil } from '@/ui/shadcn/icones';
+import { IconeCorriger, IconeEnvoi, IconeOeil } from '@/ui/shadcn/icones';
 import { Bandeau } from '@/ui/v2/formulaire';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
@@ -105,6 +121,9 @@ export type Lecture =
       /** Lot C2-b : le contact public, le repli enseigne, les dates limites d'inscription et les propositions du site. */
       contact: PageContact;
       propositionsContact: PropositionContact[];
+      /** Lot éditeur 1 : état consolidé (identité, logo, médias, localisation) et toutes les propositions du site. */
+      editeur: EtatEditeurSite | null;
+      propositionsSite: PropositionGenerique[];
     }
   | { etat: 'refus'; phrase: string }
   | { etat: 'erreur'; reseau: boolean };
@@ -129,6 +148,8 @@ export type Brouillons = Map<
     mot?: { texte: string | null; poseSur: string };
     /** Contact et inscriptions en cours de saisie, posés sur une version de départ. */
     contact?: { brouillon: BrouillonContact; poseSur: string };
+    /** Lot éditeur 1 : brouillons en mémoire de l'onglet (jamais stockés sur téléphone partagé). */
+    lot1?: BrouillonsLot1;
   }
 >;
 
@@ -144,6 +165,12 @@ export interface EtatPageDuSite {
   mot: SaisieMot;
   /** Le contact et les dates limites d'inscription en cours de saisie. */
   contact: SaisieContact;
+  /** Brouillons du lot éditeur 1 (identité, logo, images, localisation). */
+  lot1: {
+    valeurs: BrouillonsLot1;
+    poser: (maj: (prec: BrouillonsLot1) => BrouillonsLot1) => void;
+    vider: () => void;
+  };
   /** Les rubriques où une correction est commencée, pas encore envoyée (dans l'ordre des rubriques). */
   saisies: RubriqueVitrine[];
   saisieEnCours: boolean;
@@ -211,11 +238,15 @@ export function usePageDuSite({
   };
   const baseContact = useRef<string | null>(null);
   const [contactChange, setContactChange] = useState(false);
+  const [lot1State, setLot1State] = useState<BrouillonsLot1>(brouillon?.lot1 ?? {});
+  const lot1Courant = useRef<BrouillonsLot1>(lot1State);
   const lectureEnCours = useRef(0);
   const premiereLecture = useRef(!brouillon?.horaires);
 
   const memes = (a: readonly Horaire[], b: readonly Horaire[]) =>
     a.length === b.length && a.every((h) => b.includes(h));
+  const lot1Vide = (b: BrouillonsLot1) =>
+    !b.identiteEtab && !b.identiteSite && !b.logo && !b.mediasSite && !b.localisation;
   // Le brouillon du site : ce qui diffère de la fiche, par rubrique ; rien de commencé, rien de gardé.
   const garder = () => {
     const horaires = memes(choixCourant.current, poseesSur.current)
@@ -231,14 +262,22 @@ export function usePageDuSite({
     const contact = brouillonContactVide(contactCourant.current)
       ? undefined
       : { brouillon: contactCourant.current, poseSur: contactPoseSur.current ?? '' };
-    if (!horaires && !equipements && !mot && !contact) brouillons.delete(siteId);
+    const lot1 = lot1Vide(lot1Courant.current) ? undefined : lot1Courant.current;
+    if (!horaires && !equipements && !mot && !contact && !lot1) brouillons.delete(siteId);
     else
       brouillons.set(siteId, {
         ...(horaires && { horaires }),
         ...(equipements && { equipements }),
         ...(mot && { mot }),
         ...(contact && { contact }),
+        ...(lot1 && { lot1 }),
       });
+  };
+  const poserLot1 = (maj: (prec: BrouillonsLot1) => BrouillonsLot1) => {
+    const suivant = maj(lot1Courant.current);
+    lot1Courant.current = suivant;
+    setLot1State(suivant);
+    garder();
   };
   const poserContact = (b: BrouillonContact) => {
     if (brouillonContactVide(contactCourant.current) || brouillonContactVide(b)) {
@@ -289,6 +328,8 @@ export function usePageDuSite({
         propositionsMot,
         contact,
         propositionsContact,
+        editeur,
+        propositionsSite,
       ] = await Promise.all([
         port.pageHoraires(siteId),
         port.propositions(siteId),
@@ -298,6 +339,8 @@ export function usePageDuSite({
         port.propositionsMot(siteId),
         port.pageContact(siteId),
         port.propositionsContact(siteId),
+        port.etatEditeur ? port.etatEditeur(siteId).catch(() => null) : Promise.resolve(null),
+        port.propositionsSite ? port.propositionsSite(siteId).catch(() => []) : Promise.resolve([]),
       ]);
       return encoreCourante()
         ? {
@@ -310,6 +353,8 @@ export function usePageDuSite({
             propositionsMot,
             contact,
             propositionsContact,
+            editeur,
+            propositionsSite,
           }
         : null;
     } catch (e) {
@@ -400,6 +445,11 @@ export function usePageDuSite({
   const identiteDe = (c: Pick<ChangementEquipement, 'cle' | 'nom'>) =>
     `${c.cle}|${c.cle === 'autre' ? (c.nom ?? '') : ''}`;
   const saisies: RubriqueVitrine[] = [];
+  if (lot1State.identiteEtab) saisies.push('identite_etablissement');
+  if (lot1State.identiteSite) saisies.push('identite_site');
+  if (lot1State.logo) saisies.push('logo');
+  if (lot1State.mediasSite) saisies.push('medias_site');
+  if (lot1State.localisation) saisies.push('localisation');
   if (motTexte !== undefined) saisies.push('mot');
   if (!brouillonContactVide(contactBrouillon)) saisies.push('contact');
   if (lecture.etat === 'pret' && !memes(choix, lecture.page.horaires)) saisies.push('horaires');
@@ -460,6 +510,11 @@ export function usePageDuSite({
         garder();
       },
     },
+    lot1: {
+      valeurs: lot1State,
+      poser: poserLot1,
+      vider: () => poserLot1(() => ({})),
+    },
     saisies,
     saisieEnCours: saisies.length > 0,
   };
@@ -503,7 +558,16 @@ export type Suivie =
   | { rubrique: 'horaires'; p: PropositionHoraires }
   | { rubrique: 'equipements'; p: PropositionEquipements }
   | { rubrique: 'mot'; p: PropositionMot }
-  | { rubrique: 'contact'; p: PropositionContact };
+  | { rubrique: 'contact'; p: PropositionContact }
+  | {
+      rubrique:
+        'identite_etablissement' | 'identite_site' | 'logo' | 'medias_site' | 'localisation';
+      p: PropositionGenerique;
+    };
+
+const RUBRIQUES_LOT1: readonly (
+  'identite_etablissement' | 'identite_site' | 'logo' | 'medias_site' | 'localisation'
+)[] = ['identite_etablissement', 'identite_site', 'logo', 'medias_site', 'localisation'];
 
 /** La correction suivie de chaque rubrique qui en a une : d'abord celle qui attend l'école, puis celles chez NTanova. */
 export function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
@@ -514,6 +578,10 @@ export function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
   const m = propositionSuivie(l.propositionsMot);
   const c = propositionSuivie(l.propositionsContact);
   const suivies: Suivie[] = [];
+  for (const r of RUBRIQUES_LOT1) {
+    const g = propositionSuivie(l.propositionsSite.filter((x) => x.rubrique === r));
+    if (g) suivies.push({ rubrique: r, p: g });
+  }
   if (m) suivies.push({ rubrique: 'mot', p: m });
   if (c) suivies.push({ rubrique: 'contact', p: c });
   if (h) suivies.push({ rubrique: 'horaires', p: h });
@@ -525,6 +593,9 @@ export function suiviesDuSite(l: Extract<Lecture, { etat: 'pret' }>): Suivie[] {
 export function gesteDuSite(l: Lecture): GestePrincipal {
   if (l.etat !== 'pret') return 'gerer';
   const g = [
+    ...RUBRIQUES_LOT1.map((r) =>
+      gestePrincipal(l.propositionsSite.filter((x) => x.rubrique === r)),
+    ),
     gestePrincipal(l.propositionsMot),
     gestePrincipal(l.propositionsContact),
     gestePrincipal(l.propositions),
@@ -542,6 +613,11 @@ export function phraseDuSuivi(l: Lecture): string {
 
 /** Les mots d'une rubrique dans une phrase (« une correction des horaires »). */
 export const DES_RUBRIQUES: Record<RubriqueVitrine, string> = {
+  identite_etablissement: 'de l’identité de l’établissement',
+  identite_site: 'du nom du site',
+  logo: 'du logo',
+  medias_site: 'de la couverture et des photos',
+  localisation: 'de l’adresse et de la carte',
   mot: 'du mot de la direction',
   contact: 'du contact et des inscriptions',
   horaires: 'des horaires',
@@ -633,6 +709,27 @@ export function MaPage({
   allerSuivi: () => void;
 }) {
   const [ouverte, setOuverte] = useState<RubriqueVitrine | null>(rubriqueDeLHistoire);
+  const [sectionImages, setSectionImages] = useState<'toutes' | 'logo' | 'couverture' | 'galerie'>(
+    'toutes',
+  );
+  const [recapOuvert, setRecapOuvert] = useState(false);
+  const [retraitCible, setRetraitCible] = useState<CibleRetraitUrgent | null>(null);
+  const [apercuMobile, setApercuMobile] = useState(false);
+  const [envoiLot, setEnvoiLot] = useState<{
+    enCours: boolean;
+    erreur: string | null;
+    succes: string | null;
+  }>({
+    enCours: false,
+    erreur: null,
+    succes: null,
+  });
+  const [envoiUrgent, setEnvoiUrgent] = useState<{ enCours: boolean; erreur: string | null }>({
+    enCours: false,
+    erreur: null,
+  });
+  const idsStables = useRef<Partial<Record<RubriqueVitrine, string>>>({});
+  const batchIdStable = useRef<string | null>(null);
   // Après un geste dans « Ma page » : le titre de la rubrique ouverte, ou la liste des rubriques au retour ; après
   // « Ma page » touché dans la barre depuis une rubrique, le titre de la destination, comme pour toute destination.
   const focusApres = useRef<'rubrique' | 'destination' | null>(null);
@@ -672,6 +769,8 @@ export function MaPage({
   }, [ouverte, etat.lecture.etat]);
 
   const ouvrir = (r: RubriqueVitrine | null) => {
+    setRecapOuvert(false);
+    setRetraitCible(null);
     history.pushState({ ...(history.state ?? {}), [CLE_HISTOIRE]: r }, '');
     focusApres.current = 'rubrique';
     setOuverte(r);
@@ -693,20 +792,330 @@ export function MaPage({
     propositionsMot,
     contact,
     propositionsContact,
+    editeur,
+    propositionsSite,
   } = lecture;
+
+  const idPourRubrique = (r: RubriqueVitrine) => {
+    idsStables.current[r] ??= crypto.randomUUID();
+    return idsStables.current[r]!;
+  };
+  const changementsPrets = editeur
+    ? construireChangementsLot1(editeur, etat.lot1.valeurs, (r) => r)
+    : [];
+
+  const soumettreLot = async () => {
+    if (!editeur || changementsPrets.length === 0 || bloque) return;
+    const moi = port.compte();
+    if (!moi) return;
+    setEnvoiLot({ enCours: true, erreur: null, succes: null });
+    try {
+      if (changementsPrets.length === 1) {
+        const c = changementsPrets[0]!;
+        if (!port.proposerRubrique) throw new Error('Envoi indisponible.');
+        await port.proposerRubrique({
+          id: idPourRubrique(c.rubrique),
+          siteId,
+          rubrique: c.rubrique,
+          base: c.base,
+          propose: c.propose,
+        });
+      } else {
+        if (!port.proposerLot) throw new Error('Envoi groupé indisponible.');
+        batchIdStable.current ??= crypto.randomUUID();
+        await port.proposerLot({
+          batchId: batchIdStable.current,
+          siteId,
+          items: changementsPrets.map((c) => ({
+            id: idPourRubrique(c.rubrique),
+            rubrique: c.rubrique,
+            base: c.base,
+            propose: c.propose,
+          })),
+        });
+      }
+      if (port.compte() !== moi) return;
+      idsStables.current = {};
+      batchIdStable.current = null;
+      etat.lot1.vider();
+      setRecapOuvert(false);
+      setOuverte(null);
+      setEnvoiLot({
+        enCours: false,
+        erreur: null,
+        succes:
+          changementsPrets.length > 1
+            ? `${changementsPrets.length} changements envoyés à NTanova pour relecture.`
+            : 'Votre changement a été envoyé à NTanova pour relecture.',
+      });
+      await etat.lire(false);
+      remonterEcranEcole();
+    } catch (e) {
+      if (port.compte() !== moi) return;
+      const msg =
+        e instanceof ErreurProposition
+          ? phraseRefusProposition[e.refus]
+          : e instanceof Error
+            ? e.message
+            : 'L’envoi n’a pas abouti. Vérifiez votre réseau et réessayez.';
+      setEnvoiLot({ enCours: false, erreur: msg, succes: null });
+    }
+  };
+
+  const soumettreRetraitUrgent = async (motif: string) => {
+    if (!editeur || !retraitCible || !port.proposerRetraitUrgent || bloque) return;
+    const moi = port.compte();
+    if (!moi) return;
+    setEnvoiUrgent({ enCours: true, erreur: null });
+    try {
+      if (retraitCible.type === 'media') {
+        await port.proposerRetraitUrgent({
+          id: crypto.randomUUID(),
+          siteId,
+          rubrique: 'medias_site',
+          base: editeur.bases.medias_site,
+          propose: { urgent_remove_media_id: retraitCible.mediaId },
+          motif,
+        });
+      } else {
+        await port.proposerRetraitUrgent({
+          id: crypto.randomUUID(),
+          siteId,
+          rubrique: 'contact',
+          base: contact.base,
+          propose: { phone_change: { phone: null, consent: false }, deadline_changes: [] },
+          motif,
+        });
+      }
+      if (port.compte() !== moi) return;
+      setRetraitCible(null);
+      setOuverte(null);
+      setEnvoiUrgent({ enCours: false, erreur: null });
+      setEnvoiLot({
+        enCours: false,
+        erreur: null,
+        succes: 'Votre demande de retrait urgent a été envoyée en priorité à NTanova.',
+      });
+      await etat.lire(false);
+      remonterEcranEcole();
+    } catch (e) {
+      if (port.compte() !== moi) return;
+      const msg =
+        e instanceof ErreurProposition
+          ? phraseRefusProposition[e.refus]
+          : e instanceof Error
+            ? e.message
+            : 'Impossible d’envoyer ce retrait urgent.';
+      setEnvoiUrgent({ enCours: false, erreur: msg });
+    }
+  };
+
+  if (retraitCible) {
+    return (
+      <div className="flex w-full max-w-[44rem] flex-col gap-4 self-center">
+        <RetraitUrgent
+          cible={retraitCible}
+          enCours={envoiUrgent.enCours}
+          erreur={envoiUrgent.erreur}
+          surEnvoyer={(motif) => void soumettreRetraitUrgent(motif)}
+          surAnnuler={() => setRetraitCible(null)}
+        />
+      </div>
+    );
+  }
+
+  if (recapOuvert && editeur) {
+    return (
+      <div className="flex w-full max-w-[48rem] flex-col gap-4 self-center">
+        <RecapitulatifEnvoi
+          siteNom={`${etat.lot1.valeurs.identiteEtab?.nom ?? editeur.identiteEtablissement.nom}${editeur.identiteSite.etiquette ? ` — ${editeur.identiteSite.etiquette}` : ''}`}
+          changements={changementsPrets}
+          enCours={envoiLot.enCours}
+          erreur={envoiLot.erreur}
+          surModifier={(r) => {
+            setRecapOuvert(false);
+            if (r === 'logo') setSectionImages('logo');
+            else if (r === 'medias_site') setSectionImages('couverture');
+            ouvrir(r);
+          }}
+          surExclure={(r) => {
+            etat.lot1.poser((p) => {
+              const next = { ...p };
+              if (r === 'identite_etablissement') delete next.identiteEtab;
+              else if (r === 'identite_site') delete next.identiteSite;
+              else if (r === 'logo') delete next.logo;
+              else if (r === 'medias_site') delete next.mediasSite;
+              else if (r === 'localisation') delete next.localisation;
+              return next;
+            });
+            delete idsStables.current[r];
+            batchIdStable.current = null;
+          }}
+          surEnvoyer={() => void soumettreLot()}
+          surRetour={() => setRecapOuvert(false)}
+        />
+      </div>
+    );
+  }
 
   if (ouverte)
     return (
       <div
         className={cn(
           'flex w-full flex-col gap-4 self-center',
-          ouverte === 'contact' ? 'max-w-[58rem]' : 'max-w-[44rem]',
+          ouverte === 'contact' ||
+            ouverte === 'identite_etablissement' ||
+            ouverte === 'identite_site' ||
+            ouverte === 'logo' ||
+            ouverte === 'medias_site' ||
+            ouverte === 'localisation'
+            ? 'max-w-[58rem]'
+            : 'max-w-[44rem]',
         )}
       >
-        <button type="button" className={cn(v2.lien, 'w-fit')} onClick={() => ouvrir(null)}>
-          <span aria-hidden="true">←</span> Toutes les rubriques
-        </button>
-        {ouverte === 'horaires' ? (
+        {(ouverte === 'horaires' ||
+          ouverte === 'mot' ||
+          ouverte === 'contact' ||
+          ouverte === 'equipements') && (
+          <button type="button" className={cn(v2.lien, 'w-fit')} onClick={() => ouvrir(null)}>
+            <span aria-hidden="true">←</span> Toutes les rubriques
+          </button>
+        )}
+        {ouverte === 'identite_etablissement' || ouverte === 'identite_site' ? (
+          editeur && (
+            <RubriqueIdentite
+              etat={editeur}
+              brouillonEtab={etat.lot1.valeurs.identiteEtab ?? null}
+              brouillonSite={etat.lot1.valeurs.identiteSite ?? null}
+              bloqueeEtab={
+                propositionOuverteSur(propositionsSite, 'identite_etablissement')
+                  ? 'Une proposition sur l’identité de l’établissement est déjà en attente chez NTanova.'
+                  : null
+              }
+              bloqueeSite={
+                propositionOuverteSur(propositionsSite, 'identite_site')
+                  ? 'Une proposition sur le nom de ce site est déjà en attente chez NTanova.'
+                  : null
+              }
+              surEnregistrerEtab={(v) => {
+                delete idsStables.current.identite_etablissement;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, identiteEtab: v }));
+              }}
+              surEnregistrerSite={(etiquette) => {
+                delete idsStables.current.identite_site;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, identiteSite: { etiquette } }));
+              }}
+              surEffacerEtab={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.identiteEtab;
+                  return n;
+                })
+              }
+              surEffacerSite={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.identiteSite;
+                  return n;
+                })
+              }
+              surEnvoyerMaintenant={() => {
+                setOuverte(null);
+                setRecapOuvert(true);
+                remonterEcranEcole();
+              }}
+              surRetour={() => ouvrir(null)}
+            />
+          )
+        ) : ouverte === 'logo' || ouverte === 'medias_site' ? (
+          editeur && (
+            <RubriqueImages
+              port={port}
+              etat={editeur}
+              sectionInitiale={sectionImages}
+              brouillonLogo={etat.lot1.valeurs.logo ?? null}
+              brouillonMedias={etat.lot1.valeurs.mediasSite ?? null}
+              bloqueeLogo={
+                propositionOuverteSur(propositionsSite, 'logo')
+                  ? 'Une proposition sur le logo commun est déjà en attente chez NTanova.'
+                  : null
+              }
+              bloqueeMedias={
+                propositionOuverteSur(propositionsSite, 'medias_site')
+                  ? 'Une proposition sur les photos de ce site est déjà en attente chez NTanova. Un retrait urgent reste possible.'
+                  : null
+              }
+              surEnregistrerLogo={(v) => {
+                delete idsStables.current.logo;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, logo: v }));
+              }}
+              surEnregistrerMedias={(v) => {
+                delete idsStables.current.medias_site;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, mediasSite: v }));
+              }}
+              surEffacerLogo={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.logo;
+                  return n;
+                })
+              }
+              surEffacerMedias={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.mediasSite;
+                  return n;
+                })
+              }
+              surRetraitUrgentMedia={(mediaId, description) => {
+                setOuverte(null);
+                setRetraitCible({ type: 'media', mediaId, description });
+                remonterEcranEcole();
+              }}
+              surEnvoyerMaintenant={() => {
+                setOuverte(null);
+                setRecapOuvert(true);
+                remonterEcranEcole();
+              }}
+              surRetour={() => ouvrir(null)}
+            />
+          )
+        ) : ouverte === 'localisation' ? (
+          editeur && (
+            <RubriqueLocalisation
+              port={port}
+              etat={editeur}
+              brouillon={etat.lot1.valeurs.localisation ?? null}
+              bloquee={
+                propositionOuverteSur(propositionsSite, 'localisation')
+                  ? 'Une proposition sur l’adresse et la carte de ce site est déjà en attente chez NTanova.'
+                  : null
+              }
+              surEnregistrer={(v) => {
+                delete idsStables.current.localisation;
+                batchIdStable.current = null;
+                etat.lot1.poser((p) => ({ ...p, localisation: v }));
+              }}
+              surEffacer={() =>
+                etat.lot1.poser((p) => {
+                  const n = { ...p };
+                  delete n.localisation;
+                  return n;
+                })
+              }
+              surEnvoyerMaintenant={() => {
+                setOuverte(null);
+                setRecapOuvert(true);
+                remonterEcranEcole();
+              }}
+              surRetour={() => ouvrir(null)}
+            />
+          )
+        ) : ouverte === 'horaires' ? (
           <RubriqueHoraires
             port={port}
             siteId={siteId}
@@ -783,90 +1192,393 @@ export function MaPage({
     mot.sites,
   );
 
+  const propIdEtab = dernierePropositionDe(propositionsSite, 'identite_etablissement');
+  const propIdSite = dernierePropositionDe(propositionsSite, 'identite_site');
+  const propLogo = dernierePropositionDe(propositionsSite, 'logo');
+  const propMedias = dernierePropositionDe(propositionsSite, 'medias_site');
+  const propLoc = dernierePropositionDe(propositionsSite, 'localisation');
+
+  const pastilleEditeur = (
+    brouillon: boolean,
+    prop: PropositionGenerique | null,
+    publie: boolean,
+  ) => {
+    if (brouillon) return <span className={v2.pastilleAttention}>En brouillon (non envoyé)</span>;
+    if (prop && EN_COURS.includes(prop.statut)) {
+      return (
+        <span
+          className={
+            prop.statut === 'precision_demandee' ? v2.pastilleAttention : v2.pastilleNeutre
+          }
+        >
+          {libelleStatutProposition[prop.statut]}
+        </span>
+      );
+    }
+    if (prop?.statut === 'en_ligne') return <span className={v2.pastilleSucces}>En ligne</span>;
+    return <span className={v2.pastilleNeutre}>{publie ? 'Publié' : 'À compléter'}</span>;
+  };
+
   return (
     <div className="flex flex-col gap-4">
-      <EnTeteDeLaPage
-        lecture={publiee.lecture}
-        nom={nomEcole ?? page.etablissement}
-        site={page.site}
-        commandes={
-          <CommandesDeLaPage
-            page={page}
-            originePublique={originePublique}
-            allerSuivi={allerSuivi}
-            suivi={
-              repondre ? 'repondre' : suivie && correctionOuverte(suivie.p) ? 'suivre' : 'rien'
+      {envoiLot.succes && <Bandeau ton="envoye">{envoiLot.succes}</Bandeau>}
+
+      {changementsPrets.length > 0 && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-primary bg-card p-3 shadow-sm"
+          role="region"
+          aria-label="Changements prêts à envoyer"
+          data-barre-changements
+        >
+          <p className="m-0 text-sm font-semibold">
+            {changementsPrets.length} changement{changementsPrets.length > 1 ? 's' : ''} en
+            brouillon (non envoyé{changementsPrets.length > 1 ? 's' : ''})
+          </p>
+          <button
+            type="button"
+            className={cn(v2.bouton, 'min-h-11')}
+            onClick={() => {
+              setRecapOuvert(true);
+              remonterEcranEcole();
+            }}
+            data-action="ouvrir-recapitulatif"
+          >
+            <IconeEnvoi className="size-4" aria-hidden />
+            Vérifier et envoyer ({changementsPrets.length})
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        <div className="flex min-w-0 flex-col gap-4">
+          <EnTeteDeLaPage
+            lecture={publiee.lecture}
+            nom={etat.lot1.valeurs.identiteEtab?.nom ?? nomEcole ?? page.etablissement}
+            site={
+              etat.lot1.valeurs.identiteSite !== undefined
+                ? (etat.lot1.valeurs.identiteSite.etiquette ?? '')
+                : page.site
+            }
+            apercuCouverture={
+              etat.lot1.valeurs.mediasSite?.couverture
+                ? etat.lot1.valeurs.mediasSite.couverture.action === 'remplacer'
+                  ? etat.lot1.valeurs.mediasSite.couverture.apercuUrl
+                  : null
+                : undefined
+            }
+            apercuLogo={
+              etat.lot1.valeurs.logo
+                ? etat.lot1.valeurs.logo.action === 'remplacer'
+                  ? etat.lot1.valeurs.logo.apercuUrl
+                  : null
+                : undefined
+            }
+            surCouverture={
+              editeur
+                ? () => {
+                    setSectionImages('couverture');
+                    ouvrir('medias_site');
+                  }
+                : undefined
+            }
+            surLogo={
+              editeur
+                ? () => {
+                    setSectionImages('logo');
+                    ouvrir('logo');
+                  }
+                : undefined
+            }
+            surNom={editeur ? () => ouvrir('identite_etablissement') : undefined}
+            commandes={
+              <div className="flex flex-col gap-2">
+                <CommandesDeLaPage
+                  page={page}
+                  originePublique={originePublique}
+                  allerSuivi={allerSuivi}
+                  suivi={
+                    repondre
+                      ? 'repondre'
+                      : suivie && correctionOuverte(suivie.p)
+                        ? 'suivre'
+                        : 'rien'
+                  }
+                />
+                {editeur && (
+                  <div className="flex flex-wrap gap-2 lg:hidden">
+                    <button
+                      type="button"
+                      className={cn(v2.boutonSecondaire, 'min-h-11 text-sm')}
+                      onClick={() => setApercuMobile((v) => !v)}
+                      data-action="basculer-apercu-mobile"
+                    >
+                      <IconeOeil className="size-4" aria-hidden />
+                      {apercuMobile ? 'Masquer l’aperçu famille' : 'Voir comme une famille'}
+                    </button>
+                  </div>
+                )}
+              </div>
             }
           />
-        }
-      />
-      <BlocsDeLaPage
-        lecture={publiee.lecture}
-        relire={() => void publiee.lire()}
-        numeroPublic={page.publie ? page.numeroPublic : null}
-        plusieursSites={plusieursSites}
-        branches={{
-          mot: (
-            <BlocACircuit
-              key="mot"
-              id="mot"
-              titre={libelleRubrique.mot}
-              bloc={
-                motAttendConfirmation
-                  ? {
-                      ...blocM,
-                      pastille: 'Accepté, attend une page confirmée',
-                      commande: etat.saisies.includes('mot') ? 'reprendre' : 'modifier',
-                      correction: blocM.correction && {
-                        ...blocM.correction,
-                        legende: 'Accepté par NTanova, attend une page confirmée',
-                      },
-                    }
-                  : blocM
-              }
-              quoi="le mot de la direction"
-              commun={mot.peutProposer ? communDuMot(mot.sites) : 'Commun à tout l’établissement.'}
-              lecture={!mot.peutProposer}
-              ouvrir={() => ouvrir('mot')}
+
+          {editeur && apercuMobile && (
+            <div className="lg:hidden">
+              <ApercuFamille
+                etat={editeur}
+                ecolePubliee={publiee.lecture.etat === 'pret' ? publiee.lecture.ecole : null}
+                brouillonEtab={etat.lot1.valeurs.identiteEtab ?? null}
+                brouillonSite={etat.lot1.valeurs.identiteSite ?? null}
+                brouillonLogo={etat.lot1.valeurs.logo ?? null}
+                brouillonMedias={etat.lot1.valeurs.mediasSite ?? null}
+                brouillonLocalisation={etat.lot1.valeurs.localisation ?? null}
+              />
+            </div>
+          )}
+
+          <BlocsDeLaPage
+            lecture={publiee.lecture}
+            relire={() => void publiee.lire()}
+            numeroPublic={page.publie ? page.numeroPublic : null}
+            plusieursSites={plusieursSites}
+            branches={{
+              identite: editeur ? (
+                <Bloc
+                  key="identite"
+                  id="identite"
+                  titre="Nom et identité"
+                  commun={
+                    editeur.sites.length > 1
+                      ? `Identité commune aux ${editeur.sites.length} sites · Nom du site propre à cette page.`
+                      : null
+                  }
+                  pastille={pastilleEditeur(
+                    Boolean(etat.lot1.valeurs.identiteEtab || etat.lot1.valeurs.identiteSite),
+                    propIdEtab ?? propIdSite,
+                    true,
+                  )}
+                  commande={
+                    <button
+                      type="button"
+                      className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                      onClick={() => ouvrir('identite_etablissement')}
+                      data-action="ouvrir-identite"
+                    >
+                      <IconeCorriger className="size-4" aria-hidden />
+                      Modifier
+                      <span className="sr-only"> : nom et identité</span>
+                    </button>
+                  }
+                >
+                  <dl className="m-0 flex flex-col divide-y divide-border text-sm">
+                    <div className="flex flex-wrap justify-between gap-x-4 py-1.5">
+                      <dt className="text-muted-foreground">Nom</dt>
+                      <dd className="m-0 font-bold break-words">
+                        {etat.lot1.valeurs.identiteEtab?.nom ?? editeur.identiteEtablissement.nom}
+                      </dd>
+                    </div>
+                    {(etat.lot1.valeurs.identiteSite?.etiquette ??
+                      editeur.identiteSite.etiquette) && (
+                      <div className="flex flex-wrap justify-between gap-x-4 py-1.5">
+                        <dt className="text-muted-foreground">Nom du site</dt>
+                        <dd className="m-0 font-bold break-words">
+                          {etat.lot1.valeurs.identiteSite !== undefined
+                            ? etat.lot1.valeurs.identiteSite.etiquette
+                            : editeur.identiteSite.etiquette}
+                        </dd>
+                      </div>
+                    )}
+                    {(etat.lot1.valeurs.identiteEtab?.siteWeb ??
+                      editeur.identiteEtablissement.siteWeb) && (
+                      <div className="flex flex-wrap justify-between gap-x-4 py-1.5">
+                        <dt className="text-muted-foreground">Site web</dt>
+                        <dd className="m-0 font-bold break-words">
+                          {etat.lot1.valeurs.identiteEtab?.siteWeb ??
+                            editeur.identiteEtablissement.siteWeb}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                </Bloc>
+              ) : undefined,
+              mot: (
+                <BlocACircuit
+                  key="mot"
+                  id="mot"
+                  titre={libelleRubrique.mot}
+                  bloc={
+                    motAttendConfirmation
+                      ? {
+                          ...blocM,
+                          pastille: 'Accepté, attend une page confirmée',
+                          commande: etat.saisies.includes('mot') ? 'reprendre' : 'modifier',
+                          correction: blocM.correction && {
+                            ...blocM.correction,
+                            legende: 'Accepté par NTanova, attend une page confirmée',
+                          },
+                        }
+                      : blocM
+                  }
+                  quoi="le mot de la direction"
+                  commun={
+                    mot.peutProposer ? communDuMot(mot.sites) : 'Commun à tout l’établissement.'
+                  }
+                  lecture={!mot.peutProposer}
+                  ouvrir={() => ouvrir('mot')}
+                />
+              ),
+              contact: (
+                <BlocACircuit
+                  key="contact"
+                  id="contact"
+                  titre={libelleRubrique.contact}
+                  bloc={blocC}
+                  quoi="le contact et les inscriptions"
+                  ouvrir={() => ouvrir('contact')}
+                />
+              ),
+              horaires: (
+                <BlocACircuit
+                  key="horaires"
+                  id="horaires"
+                  titre={libelleRubrique.horaires}
+                  bloc={blocH}
+                  quoi="les horaires"
+                  ouvrir={() => ouvrir('horaires')}
+                />
+              ),
+              equipements: (
+                <BlocACircuit
+                  key="equipements"
+                  id="equipements"
+                  titre={libelleRubrique.equipements}
+                  bloc={blocE}
+                  quoi="les équipements et services"
+                  ouvrir={() => ouvrir('equipements')}
+                />
+              ),
+              adresse: editeur ? (
+                <Bloc
+                  key="adresse"
+                  id="adresse"
+                  titre="Adresse, repère et carte"
+                  pastille={pastilleEditeur(
+                    Boolean(etat.lot1.valeurs.localisation),
+                    propLoc,
+                    Boolean(editeur.localisation.latitude !== null || editeur.localisation.repere),
+                  )}
+                  commande={
+                    <button
+                      type="button"
+                      className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                      onClick={() => ouvrir('localisation')}
+                      data-action="ouvrir-localisation"
+                    >
+                      <IconeCorriger className="size-4" aria-hidden />
+                      Modifier
+                      <span className="sr-only"> : adresse et carte</span>
+                    </button>
+                  }
+                >
+                  <p className="m-0 text-sm">
+                    {resumeLocalisation(etat.lot1.valeurs.localisation ?? editeur.localisation)}
+                  </p>
+                </Bloc>
+              ) : undefined,
+              photos: editeur ? (
+                <Bloc
+                  key="photos"
+                  id="photos"
+                  titre="Logo, couverture et photos"
+                  commun={
+                    editeur.sites.length > 1
+                      ? `Logo commun aux ${editeur.sites.length} sites · Couverture et galerie propres à ce site.`
+                      : null
+                  }
+                  pastille={pastilleEditeur(
+                    Boolean(etat.lot1.valeurs.logo || etat.lot1.valeurs.mediasSite),
+                    propMedias ?? propLogo,
+                    Boolean(
+                      editeur.logo.mediaId ||
+                      editeur.mediasSite.couverture ||
+                      editeur.mediasSite.galerie.length,
+                    ),
+                  )}
+                  commande={
+                    <button
+                      type="button"
+                      className={cn(v2.boutonSecondaire, 'shrink-0 gap-1.5 px-3')}
+                      onClick={() => {
+                        setSectionImages('toutes');
+                        ouvrir('medias_site');
+                      }}
+                      data-action="ouvrir-images"
+                    >
+                      <IconeCorriger className="size-4" aria-hidden />
+                      Modifier
+                      <span className="sr-only"> : logo, couverture et photos</span>
+                    </button>
+                  }
+                >
+                  <dl className="m-0 flex flex-col divide-y divide-border text-sm">
+                    <div className="flex justify-between gap-4 py-1.5">
+                      <dt className="text-muted-foreground">Logo</dt>
+                      <dd className="m-0 font-bold">
+                        {etat.lot1.valeurs.logo
+                          ? etat.lot1.valeurs.logo.action === 'retirer'
+                            ? 'Retrait préparé'
+                            : 'Nouveau logo prêt'
+                          : editeur.logo.mediaId
+                            ? 'Publié'
+                            : 'Aucun'}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-4 py-1.5">
+                      <dt className="text-muted-foreground">Couverture</dt>
+                      <dd className="m-0 font-bold">
+                        {etat.lot1.valeurs.mediasSite?.couverture
+                          ? etat.lot1.valeurs.mediasSite.couverture.action === 'retirer'
+                            ? 'Retrait préparé'
+                            : 'Nouvelle couverture prête'
+                          : editeur.mediasSite.couverture
+                            ? 'Publiée'
+                            : 'Aucune'}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-4 py-1.5">
+                      <dt className="text-muted-foreground">Galerie</dt>
+                      <dd className="m-0 font-bold">
+                        {etat.lot1.valeurs.mediasSite?.galerie?.length ??
+                          editeur.mediasSite.galerie.length}{' '}
+                        / 12 photos
+                      </dd>
+                    </div>
+                  </dl>
+                </Bloc>
+              ) : undefined,
+            }}
+          />
+
+          <p className="m-0 text-sm text-muted-foreground" data-legende-etats>
+            « Sur votre page » : la valeur lue sur la page que voient les familles. « Publié » : la
+            version enregistrée par NTanova, que votre page reprend à la mise à jour du site. Une
+            correction proposée ou acceptée ne change pas votre page avant sa mise en ligne.
+          </p>
+        </div>
+
+        {editeur && (
+          <div className="hidden lg:sticky lg:top-6 lg:block">
+            <ApercuFamille
+              etat={editeur}
+              ecolePubliee={publiee.lecture.etat === 'pret' ? publiee.lecture.ecole : null}
+              brouillonEtab={etat.lot1.valeurs.identiteEtab ?? null}
+              brouillonSite={etat.lot1.valeurs.identiteSite ?? null}
+              brouillonLogo={etat.lot1.valeurs.logo ?? null}
+              brouillonMedias={etat.lot1.valeurs.mediasSite ?? null}
+              brouillonLocalisation={etat.lot1.valeurs.localisation ?? null}
             />
-          ),
-          contact: (
-            <BlocACircuit
-              key="contact"
-              id="contact"
-              titre={libelleRubrique.contact}
-              bloc={blocC}
-              quoi="le contact et les inscriptions"
-              ouvrir={() => ouvrir('contact')}
-            />
-          ),
-          horaires: (
-            <BlocACircuit
-              key="horaires"
-              id="horaires"
-              titre={libelleRubrique.horaires}
-              bloc={blocH}
-              quoi="les horaires"
-              ouvrir={() => ouvrir('horaires')}
-            />
-          ),
-          equipements: (
-            <BlocACircuit
-              key="equipements"
-              id="equipements"
-              titre={libelleRubrique.equipements}
-              bloc={blocE}
-              quoi="les équipements et services"
-              ouvrir={() => ouvrir('equipements')}
-            />
-          ),
-        }}
-      />
-      <p className="m-0 text-sm text-muted-foreground" data-legende-etats>
-        « Sur votre page » : la valeur lue sur la page que voient les familles. « Publié » : la
-        version enregistrée par NTanova, que votre page reprend à la mise à jour du site. Une
-        correction proposée ou acceptée ne change pas votre page avant sa mise en ligne.
-      </p>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -1212,10 +1924,17 @@ export function SuiviDuSite({
     propositionsEquipements,
     propositionsMot,
     propositionsContact,
+    propositionsSite,
     contact,
   } = lecture;
   const suivies = suiviesDuSite(lecture);
   const autres = [
+    ...propositionsSite
+      .filter((p) => (RUBRIQUES_LOT1 as readonly string[]).includes(p.rubrique))
+      .map((p): Suivie => ({
+        rubrique: p.rubrique as (typeof RUBRIQUES_LOT1)[number],
+        p,
+      })),
     ...propositionsMot.map((p): Suivie => ({ rubrique: 'mot', p })),
     ...propositionsContact.map((p): Suivie => ({ rubrique: 'contact', p })),
     ...propositions.map((p): Suivie => ({ rubrique: 'horaires', p })),
@@ -1284,10 +2003,12 @@ export function SuiviDuSite({
                           .filter(Boolean)
                           .join(' · ')}
                       </b>
-                    ) : (
+                    ) : s.rubrique === 'equipements' ? (
                       <b>
                         {s.p.changements.length} changement{s.p.changements.length > 1 ? 's' : ''}
                       </b>
+                    ) : (
+                      <b>{resumePropositionGenerique(s.p)}</b>
                     )}
                   </span>
                   <span className="text-muted-foreground">
@@ -1386,8 +2107,10 @@ function Suivi({
         </>
       ) : suivie.rubrique === 'contact' ? (
         <ResumeContact p={suivie.p} numeroEnseigne={numeroEnseigne} />
-      ) : (
+      ) : suivie.rubrique === 'equipements' ? (
         <ResumeEquipements p={suivie.p} />
+      ) : (
+        <p className="m-0 text-sm font-semibold">{resumePropositionGenerique(suivie.p)}</p>
       )}
       {p.dialogue.length > 0 ? (
         <ol aria-label="Échanges avec NTanova" className="m-0 flex list-none flex-col gap-2 p-0">

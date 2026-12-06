@@ -12,6 +12,7 @@ import {
   revisionServie,
   horairesDansLOrdre,
   type MessageProposition,
+  type RubriqueVitrine,
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
 import type { FileRelecture, PortRelectureVitrine } from '../../modele/relecture-vitrine';
@@ -56,7 +57,7 @@ export function lireDialogue(lignes: unknown): MessageProposition[] {
 interface LigneARelire {
   proposal_id: string;
   status: StatutProposition;
-  rubric: 'horaires' | 'equipements' | 'mot' | 'contact';
+  rubric: RubriqueVitrine;
   institution_id: string;
   institution_name: string;
   campus_id: string;
@@ -90,6 +91,12 @@ interface LigneARelire {
   current_contact?: unknown;
   campus_confirmed?: boolean;
   signboard_phone?: string | null;
+  /** `20261210100000` (lot 1 éditeur complet) : lot groupé, retrait urgent et instantanés génériques. */
+  batch_id?: string | null;
+  is_urgent?: boolean;
+  urgent_reason?: string | null;
+  current_snapshot?: unknown;
+  affected_sites?: unknown;
 }
 
 /** Les pages de l'établissement telles que la base les rend (`prive.pages_du_mot`). */
@@ -121,10 +128,7 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
       return lireListe<LigneARelire>(r).map((l) => ({
         id: l.proposal_id,
         statut: l.status,
-        rubrique:
-          l.rubric === 'equipements' || l.rubric === 'mot' || l.rubric === 'contact'
-            ? l.rubric
-            : ('horaires' as const),
+        rubrique: l.rubric,
         etablissementId: l.institution_id,
         etablissement: l.institution_name,
         siteId: l.campus_id,
@@ -171,6 +175,13 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
                 numeroEnseigne: l.signboard_phone ?? null,
               }
             : null,
+        batchId: l.batch_id ?? null,
+        urgent: l.is_urgent === true,
+        motifUrgent: l.urgent_reason ?? null,
+        departGenerique: l.base,
+        proposeGenerique: l.proposed,
+        catalogueGenerique: l.current_snapshot,
+        sitesAffectes: pagesDuMot(l.affected_sites ?? l.statement_pages),
       }));
     },
 
@@ -230,6 +241,25 @@ export function creerRelectureVitrine(supabase: () => SupabaseClient): PortRelec
         ).map((l) => ({ propositionId: l.proposal_id, statut: l.status })),
         ...(contactServi !== undefined ? { contactServi } : {}),
       };
+    },
+
+    async urlMediaProposition(storagePath) {
+      const r = await supabase().storage.from('releves').createSignedUrl(storagePath, 3600);
+      return r.data?.signedUrl ?? null;
+    },
+
+    async nettoyerMediasRetires() {
+      const { data, error } = await avecDelai(
+        supabase().rpc('pop_media_cleanup_paths', { p_limit: 50 }),
+        DELAI,
+      );
+      if (error || !Array.isArray(data) || data.length === 0) return 0;
+      const lignes = data as { id: number; storage_path: string }[];
+      const chemins = lignes.map((x) => x.storage_path);
+      const rm = await supabase().storage.from('releves').remove(chemins);
+      if (rm.error) return 0;
+      await supabase().rpc('mark_media_cleanup_done', { p_ids: lignes.map((x) => x.id) });
+      return lignes.length;
     },
   };
 }
