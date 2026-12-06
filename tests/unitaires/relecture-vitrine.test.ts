@@ -20,6 +20,12 @@ import {
 import { creerRelectureVitrine } from '../../src/infra/supabase/relecture-vitrine';
 import { echeanceFausse } from '../../src/infra/faux/relecture-vitrine';
 import { ErreurDecision, ErreurReseau } from '../../src/modele/ports';
+import {
+  ATTRIBUT_CONTACT_SERVI,
+  ATTRIBUT_EQUIPEMENTS_SERVIS,
+  ATTRIBUT_HORAIRES_SERVIS,
+  encoderContactServi,
+} from '../../src/modele/page-servie';
 
 const R1 = '0b6f8a52-3c1d-4e7f-9a20-1d2c3b4a5f60';
 const R2 = '9e1d2c3b-4a5f-4607-8b1c-2d3e4f5a6b7c';
@@ -286,6 +292,49 @@ describe('l’adaptateur de la relecture', () => {
     );
     expect(r.revisionVue).toBe(R2);
     expect(appels[0]?.[1]).toMatchObject({ p_rubric: 'equipements', p_revision_seen: R2 });
+  });
+
+  it('le constat du contact lit l’échéance effectivement affichée dans la fiche servie, et signale une ancienne fiche sans `v=`', async () => {
+    const deuxDates = [
+      { anneeScolaire: '2026-2027', limite: '2026-12-30' },
+      { anneeScolaire: '2027-2028', limite: '2027-09-30' },
+    ];
+    const html = `<article data-revision-contact="${R2}" ${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}="" ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi(
+      {
+        telephonePublic: '242066002222',
+        numeroEnseigne: null,
+        confirme: true,
+        inscriptions: deuxDates,
+        inscriptionAffichee: { anneeScolaire: '2026-2027', limite: '2026-12-30' },
+      },
+    )}">`;
+    vi.stubGlobal('fetch', async () => new Response(html, { status: 200 }));
+    const port = creerRelectureVitrine(
+      client(() => ({ data: [{ proposal_id: 'p', status: 'en_ligne' }], error: null })),
+    );
+    const r = await port.constaterMiseEnLigne('s', 'https://ntanova.com/ecoles/a-1/', 'contact');
+    expect(r.contactServi?.inscriptionAffichee).toEqual({
+      anneeScolaire: '2026-2027',
+      limite: '2026-12-30',
+    });
+
+    // Ancienne fiche sans `v=` : `inscriptionAffichee` reste absent (`undefined`).
+    const htmlAncienne = `<article data-revision-contact="${R2}" ${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}="" ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi(
+      {
+        telephonePublic: '242066002222',
+        numeroEnseigne: null,
+        confirme: true,
+        inscriptions: deuxDates,
+      },
+    )}">`;
+    vi.stubGlobal('fetch', async () => new Response(htmlAncienne, { status: 200 }));
+    const rAncien = await port.constaterMiseEnLigne(
+      's',
+      'https://ntanova.com/ecoles/a-1/',
+      'contact',
+    );
+    expect(rAncien.contactServi).toBeDefined();
+    expect(rAncien.contactServi?.inscriptionAffichee).toBeUndefined();
   });
 
   it('une fiche qui ne se lit pas est une erreur réseau, sans appel à la base', async () => {

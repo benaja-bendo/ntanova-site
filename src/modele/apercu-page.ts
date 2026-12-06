@@ -13,7 +13,13 @@
  *   rubriques à circuit ont un constat à l'adresse publique (révision par rubrique) et peuvent dire « Sur votre page ».
  */
 import type { MotifContact } from './contact-contexte';
-import { contactApres, texteDuContact, type PropositionContact } from './contact-propose';
+import {
+  ECHEANCE_SERVIE_NON_VERIFIEE,
+  contactApres,
+  texteDuContact,
+  texteDuContactServi,
+  type PropositionContact,
+} from './contact-propose';
 import { jourDuCongo } from './date-declaration';
 import { nomHumainDuSite, siteEnMots, SITE_SANS_NOM } from './espace-ecole';
 import {
@@ -709,10 +715,13 @@ export function blocsDesCircuits(e: {
         ),
       }
     : null;
+  const contactServiTexte = servieLue?.contact ? texteDuContactServi(servieLue.contact) : null;
+  const echeanceContactNonVerifiee =
+    contactServiTexte !== null && !contactServiTexte.echeanceVerifiee;
   const servieC: EntreeCircuit['servie'] =
     servieLue && servieLue.contact === undefined
       ? 'indisponible'
-      : servieDe((v) => (v.contact ? texteDuContact(v.contact, aujourdhui) : null));
+      : servieDe(() => contactServiTexte?.texte ?? null);
   const proposeH = suivieH ? texteDesHoraires(suivieH.propose) : null;
   const proposeE = suivieE
     ? texteDesEquipements(
@@ -784,18 +793,32 @@ export function blocsDesCircuits(e: {
       });
       return motMasque && !b.avertissement ? { ...b, avertissement: MOT_PAS_SUR_CETTE_PAGE } : b;
     })(),
-    contact: blocDeCircuit({
-      publiee: publieeC,
-      servie: servieC,
-      sansPage,
-      saisie: e.saisies.includes('contact'),
-      suivie: suivieC && {
-        statut: suivieC.statut,
-        depart: departC,
-        propose: proposeC,
-        proposeePubliee: !!publieeC && publieeC.texte === proposeC,
-      },
-    }),
+    contact: (() => {
+      const b = blocDeCircuit({
+        publiee: publieeC,
+        servie: servieC,
+        sansPage,
+        saisie: e.saisies.includes('contact'),
+        suivie: suivieC && {
+          statut: suivieC.statut,
+          depart: departC,
+          propose: proposeC,
+          proposeePubliee: !!publieeC && publieeC.texte === proposeC,
+        },
+      });
+      if (!echeanceContactNonVerifiee) return b;
+      return {
+        ...b,
+        pastille:
+          b.pastille === libelleEtatBloc.absent
+            ? b.enregistre
+              ? 'Mise à jour du site à venir'
+              : 'Échéance non vérifiée'
+            : b.pastille,
+        vide: b.vide === 'Votre page en ligne n’en dit rien.' ? null : b.vide,
+        avertissement: b.avertissement ?? ECHEANCE_SERVIE_NON_VERIFIEE,
+      };
+    })(),
   };
 }
 

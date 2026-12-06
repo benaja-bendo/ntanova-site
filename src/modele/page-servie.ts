@@ -16,12 +16,26 @@ export const ATTRIBUT_MOT_SERVI = 'data-mot-servi';
 /** Lot C2-b : le contact et les dates limites d'inscription servis par la fiche (encodé ; vide : aucun). */
 export const ATTRIBUT_CONTACT_SERVI = 'data-contact-servi';
 
+/** Une date limite d'inscription portée par une fiche servie. */
+export interface InscriptionServie {
+  anneeScolaire: string;
+  limite: string;
+}
+
 /** Le contact et les inscriptions servis par la fiche construite. */
 export interface ContactServi {
   telephonePublic: string | null;
   numeroEnseigne: string | null;
   confirme: boolean;
-  inscriptions: { anneeScolaire: string; limite: string }[];
+  /** Toutes les dates limites enregistrées au catalogue au moment de la construction. */
+  inscriptions: InscriptionServie[];
+  /**
+   * L'échéance effectivement affichée sur la fiche construite (figée à la construction) :
+   * - `{ anneeScolaire, limite }` : cette échéance paraît dans le HTML statique servi ;
+   * - `null` : aucune échéance ne paraît dans le HTML statique servi ;
+   * - `undefined` : ancienne fiche ne transmettant pas cette information (non vérifiée).
+   */
+  inscriptionAffichee?: InscriptionServie | null;
 }
 
 /** Une ligne d'équipement servie : la clé, le nom d'un « autre », l'état. */
@@ -76,25 +90,37 @@ export function encoderMotServi(texte: string | null | undefined): string {
 }
 
 /**
- * La valeur de `data-contact-servi` : `p=<tel> e=<enseigne> c=<0|1> d=<annee>:<limite>,...` (tout encodé sans caractère
- * qui coupe l'attribut ou demande un échappement HTML).
+ * La valeur de `data-contact-servi` : `p=<tel> e=<enseigne> c=<0|1> d=<annee>:<limite>,... [v=<annee>:<limite>|]`
+ * (tout encodé sans caractère qui coupe l'attribut ou demande un échappement HTML). `v=` est l'échéance effectivement
+ * affichée sur cette fiche statique (vide quand aucune n'est affichée ; absent sur une ancienne construction).
  */
 export function encoderContactServi(c: {
   telephonePublic: string | null | undefined;
   numeroEnseigne: string | null | undefined;
   confirme: boolean;
-  inscriptions: readonly { anneeScolaire: string; limite: string }[] | null | undefined;
+  inscriptions: readonly InscriptionServie[] | null | undefined;
+  inscriptionAffichee?: InscriptionServie | null;
 }): string {
   const dates = [...(c.inscriptions ?? [])]
     .sort((a, b) => a.anneeScolaire.localeCompare(b.anneeScolaire))
     .map((d) => `${encoder(d.anneeScolaire)}:${encoder(d.limite)}`)
     .join(',');
-  return [
+  const morceaux = [
     `p=${c.telephonePublic ? encoder(c.telephonePublic) : ''}`,
     `e=${c.numeroEnseigne ? encoder(c.numeroEnseigne) : ''}`,
     `c=${c.confirme ? '1' : '0'}`,
     `d=${dates}`,
-  ].join(' ');
+  ];
+  if (c.inscriptionAffichee !== undefined) {
+    morceaux.push(
+      `v=${
+        c.inscriptionAffichee
+          ? `${encoder(c.inscriptionAffichee.anneeScolaire)}:${encoder(c.inscriptionAffichee.limite)}`
+          : ''
+      }`,
+    );
+  }
+  return morceaux.join(' ');
 }
 
 // Un attribut vide est écrit sans valeur par Astro (`data-horaires-servis`, sans `=""`) : il vaut la chaîne vide.
@@ -177,12 +203,13 @@ function decoderContactServi(brut: string): ContactServi | null {
   const e = champs.get('e');
   const c = champs.get('c');
   const d = champs.get('d');
+  const v = champs.get('v');
   if (p === undefined || e === undefined || (c !== '0' && c !== '1') || d === undefined)
     return null;
   try {
     const telephonePublic = p === '' ? null : decodeURIComponent(p);
     const numeroEnseigne = e === '' ? null : decodeURIComponent(e);
-    const inscriptions: { anneeScolaire: string; limite: string }[] = [];
+    const inscriptions: InscriptionServie[] = [];
     for (const item of d.split(',').filter(Boolean)) {
       const [annee, limite, ...reste] = item.split(':');
       if (reste.length || !annee || !limite) return null;
@@ -191,7 +218,26 @@ function decoderContactServi(brut: string): ContactServi | null {
         limite: decodeURIComponent(limite),
       });
     }
-    return { telephonePublic, numeroEnseigne, confirme: c === '1', inscriptions };
+    let inscriptionAffichee: InscriptionServie | null | undefined;
+    if (v !== undefined) {
+      if (v === '') {
+        inscriptionAffichee = null;
+      } else {
+        const [annee, limite, ...reste] = v.split(':');
+        if (reste.length || !annee || !limite) return null;
+        inscriptionAffichee = {
+          anneeScolaire: decodeURIComponent(annee),
+          limite: decodeURIComponent(limite),
+        };
+      }
+    }
+    return {
+      telephonePublic,
+      numeroEnseigne,
+      confirme: c === '1',
+      inscriptions,
+      ...(inscriptionAffichee !== undefined ? { inscriptionAffichee } : {}),
+    };
   } catch {
     return null;
   }

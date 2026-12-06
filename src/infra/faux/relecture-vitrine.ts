@@ -22,18 +22,27 @@ import type {
   PortRelectureVitrine,
   PropositionARelire,
 } from '../../modele/relecture-vitrine';
-import type { RubriqueVitrine, StatutProposition } from '../../modele/vitrine-ecole';
+import {
+  construiteLeServie,
+  revisionServie,
+  type RubriqueVitrine,
+  type StatutProposition,
+} from '../../modele/vitrine-ecole';
+import { lireValeursServies, type ContactServi } from '../../modele/page-servie';
+import { jourDuCongo } from '../../modele/date-declaration';
 import {
   contactApres,
   contactDeLaBase,
   contactEncoreServi,
   memeBaseContact,
+  repartirInscriptions,
 } from '../../modele/contact-propose';
 import { apercuApres, lignesEncoreServies, memesLignes } from '../../modele/equipements-proposes';
 import { jourDeBrazzaville } from '../../modele/relecture-vitrine';
 import {
   baseContactDe,
   baseDe,
+  lireHtmlServi,
   reconstruirePageServie,
   rubriqueDe,
   ecrireEtatEcole,
@@ -376,37 +385,41 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
         throw new ErreurDecision(
           'Cette fiche n’est pas confirmée par la direction : le mot n’y paraît pas.',
         );
-      const construiteLe = localStorage.getItem(CLE_CONSTRUITE) ?? new Date().toISOString();
+      const html = lireHtmlServi(siteId);
+      const construiteLe =
+        html !== null
+          ? construiteLeServie(html)
+          : (localStorage.getItem(CLE_CONSTRUITE) ?? new Date().toISOString());
       const servies = JSON.parse(localStorage.getItem(CLES_SERVIE[rubrique]) ?? '{}') as Record<
         string,
         string
       >;
-      const vue = servies[siteId] ?? null;
+      const vue = html !== null ? revisionServie(html, rubrique) : (servies[siteId] ?? null);
       const resultats: { propositionId: string; statut: StatutProposition }[] = [];
       let servieAJour = false;
-      let contactServi:
-        | {
-            telephonePublic: string | null;
-            numeroEnseigne: string | null;
-            confirme: boolean;
-            inscriptions: { anneeScolaire: string; limite: string }[];
-          }
-        | null
-        | undefined;
+      let contactServi: ContactServi | null | undefined =
+        html !== null && rubrique === 'contact'
+          ? (lireValeursServies(html)?.contact ?? null)
+          : undefined;
       ecrireEtatEcole((e) => {
         const page = (e.pages ?? {})[siteId];
         const site = e.sites.find((s) => s.id === siteId);
         const actuelle = revisionDe(e, siteId, rubrique);
         servieAJour = !!vue && vue === actuelle;
-        if (rubrique === 'contact' && servieAJour && page) {
+        if (html === null && rubrique === 'contact' && servieAJour && page) {
+          const inscriptions = (page.inscriptions ?? []).map((d) => ({
+            anneeScolaire: d.anneeScolaire,
+            limite: d.limite,
+          }));
+          const affichee = repartirInscriptions(inscriptions, jourDuCongo()).visible;
           contactServi = {
             telephonePublic: page.telephonePublic ?? null,
             numeroEnseigne: page.telephonePublic ? null : (page.numeroEnseigne ?? null),
             confirme: site?.confirme === true,
-            inscriptions: (page.inscriptions ?? []).map((d) => ({
-              anneeScolaire: d.anneeScolaire,
-              limite: d.limite,
-            })),
+            inscriptions,
+            inscriptionAffichee: affichee
+              ? { anneeScolaire: affichee.anneeScolaire, limite: affichee.limite }
+              : null,
           };
         }
         const etablissementId = site?.etablissementId;
@@ -487,10 +500,10 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
         }
       });
       // La page servie porte la révision du catalogue : elle a été reconstruite, « Ma page » la relira (lot C1).
-      if (servieAJour) reconstruirePageServie(siteId);
+      if (html === null && servieAJour) reconstruirePageServie(siteId);
       return {
         revisionVue: vue,
-        construiteLe: vue ? construiteLe : null,
+        construiteLe: html !== null ? construiteLe : vue ? construiteLe : null,
         resultats,
         ...(contactServi !== undefined ? { contactServi } : {}),
       };

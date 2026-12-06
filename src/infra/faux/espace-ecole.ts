@@ -49,12 +49,14 @@ import {
   type PortSession,
   type Utilisateur,
 } from '../../modele/ports';
-import type { PageServie } from '../../modele/page-servie';
+import { lireValeursServies, type PageServie } from '../../modele/page-servie';
+import { jourDuCongo } from '../../modele/date-declaration';
 import { estScenarioBicala, etatBicala, poserScenarioBicala } from './scenario-bicala';
 import {
   contactDeLaBase,
   erreurContact,
   normaliserProposeContact,
+  repartirInscriptions,
   type BaseContact,
   type InscriptionContact,
   type PageContact,
@@ -585,6 +587,12 @@ async function projectionPubliee(siteId: string): Promise<EcolePubliee | null> {
 type LectureEnPanne = 'compte' | 'mandats' | 'sites' | 'invitations' | 'publiee' | 'servie';
 /** Lot C1, reprise du 05/12 : la fiche servie de chaque site (`pageServie`), figée à sa première lecture. */
 export const CLE_PAGE_SERVIE = 'ntanova-faux-ecole-page-servie';
+/** Permet à un parcours de figer le HTML brut d'une fiche construite, relu par `lireValeursServies` et le constat admin. */
+export const CLE_HTML_SERVIE = 'ntanova-faux-ecole-html-servie';
+export const lireHtmlServi = (siteId: string): string | null => {
+  const map = JSON.parse(localStorage.getItem(CLE_HTML_SERVIE) ?? '{}') as Record<string, string>;
+  return typeof map[siteId] === 'string' ? map[siteId] : null;
+};
 const lirePagesServies = () =>
   JSON.parse(localStorage.getItem(CLE_PAGE_SERVIE) ?? '{}') as Record<string, PageServie>;
 const ecrirePagesServies = (servies: Record<string, PageServie>) =>
@@ -979,9 +987,20 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       if (!localStorage.getItem(CLE_ECOLE)) ecrireEtatEcole(() => {});
       const site = lireEtatEcole().sites.find((s) => s.numeroPublic === numeroPublic);
       if (!site) return { etat: 'absente' };
+      const html = lireHtmlServi(site.id);
+      if (html !== null) {
+        const valeurs = lireValeursServies(html);
+        if (!valeurs) throw new ErreurReseau('La page en ligne ne dit pas ses valeurs.');
+        return { etat: 'lue', ...valeurs };
+      }
       const servies = lirePagesServies();
       if (!servies[site.id]) {
         const p = await projectionPubliee(site.id);
+        const inscriptions = (p?.inscriptions ?? []).map((d) => ({
+          anneeScolaire: d.anneeScolaire,
+          limite: d.limite,
+        }));
+        const affichee = repartirInscriptions(inscriptions, jourDuCongo()).visible;
         servies[site.id] = p
           ? {
               etat: 'lue',
@@ -996,10 +1015,10 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
                 telephonePublic: p.contactPublic?.numero ?? null,
                 numeroEnseigne: p.numeroEnseigne,
                 confirme: p.etat === 'verifiee',
-                inscriptions: (p.inscriptions ?? []).map((d) => ({
-                  anneeScolaire: d.anneeScolaire,
-                  limite: d.limite,
-                })),
+                inscriptions,
+                inscriptionAffichee: affichee
+                  ? { anneeScolaire: affichee.anneeScolaire, limite: affichee.limite }
+                  : null,
               },
             }
           : { etat: 'absente' };

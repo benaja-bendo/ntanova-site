@@ -369,11 +369,21 @@ try {
           const [a, l] = x.split(':');
           return { anneeScolaire: decodeURIComponent(a), limite: l };
         });
+      const vBrut = m.get('v');
+      let v = undefined;
+      if (vBrut !== undefined) {
+        if (vBrut === '') v = null;
+        else {
+          const [a, l] = vBrut.split(':');
+          v = { anneeScolaire: decodeURIComponent(a), limite: l };
+        }
+      }
       contact = {
         t: m.get('p') || null,
         e: m.get('e') || null,
         c: m.get('c') === '1',
         d,
+        v,
       };
     }
     const article = /<article\b[\s\S]*?<\/article>/i.exec(html)?.[0] ?? html;
@@ -612,9 +622,11 @@ try {
       apresP.contact?.d?.some(
         (x) => x.anneeScolaire === '2027-2028' && x.limite === '2027-09-30',
       ) &&
+      apresP.contact?.v?.anneeScolaire === '2026-2027' &&
+      apresP.contact?.v?.limite === '2026-12-30' &&
       apresP.html.includes(`href="tel:+${TEL_B}"`) &&
       apresP.html.includes(`https://wa.me/${TEL_B}`),
-    'Plateau reconstruite : révision B, liens Appeler/WhatsApp (+B), et les deux dates dans data-contact-servi',
+    'Plateau reconstruite : révision B, liens Appeler/WhatsApp (+B), deux dates enregistrées et v=2026-2027:2026-12-30',
   );
   constat(
     apresP.texteVisible.includes('30 décembre 2026') &&
@@ -633,9 +645,11 @@ try {
       apresM.contact?.d?.some(
         (x) => x.anneeScolaire === '2027-2028' && x.limite === '2027-09-30',
       ) &&
+      apresM.contact?.v?.anneeScolaire === '2027-2028' &&
+      apresM.contact?.v?.limite === '2027-09-30' &&
       apresM.html.includes(`href="tel:+${TEL_MPITA}"`) &&
       !apresM.html.includes(`https://wa.me/${TEL_MPITA}`),
-    'Mpita (non confirmée) : Appeler (+Mpita) SANS WhatsApp, attributs HTML complets',
+    'Mpita (non confirmée) : Appeler (+Mpita) SANS WhatsApp, attributs HTML complets et v=2027-2028:2027-09-30',
   );
   constat(
     apresM.texteVisible.includes('30 septembre 2027') && !apresM.texteVisible.includes('2025-2026'),
@@ -646,24 +660,34 @@ try {
     'record_public_revision sur Mpita (non confirmée, 1re date expirée) passe la proposition à en_ligne',
   );
 
-  // 8 bis. Expiration de la 1re date de Plateau avant reconstruction : la 2e devient visible automatiquement ---------------
+  // 8 bis. Expiration de la 1re date de Plateau : même HTML avant reconstruction garde le 30 déc, puis bascule après reconstruction
   etape(
-    '8 bis. Expiration de la 1re date de Plateau avant reconstruction : la 2e date (30 septembre 2027) devient visible',
+    '8 bis. Expiration de la 1re date de Plateau : le HTML figé garde 2026-12-30 avant reconstruction, puis bascule sur 2027-09-30 après reconstruction',
   );
   sql(`
     update public.campus_enrollment_deadlines
     set deadline = current_date - 1
     where campus_id = '${SITE.plateau}' and school_year = '2026-2027';
   `);
+  const pAvantRebuild = await lireServie(SITE.plateau);
+  constat(
+    pAvantRebuild.contact?.v?.anneeScolaire === '2026-2027' &&
+      pAvantRebuild.contact?.v?.limite === '2026-12-30' &&
+      pAvantRebuild.texteVisible.includes('30 décembre 2026') &&
+      !pAvantRebuild.texteVisible.includes('30 septembre 2027'),
+    'Avant reconstruction, le HTML statique servi garde v=2026-2027:2026-12-30 et affiche toujours le 30 décembre 2026',
+  );
   const revExpire = revContact(SITE.plateau);
   await servir(construire());
   const pExpire = await lireServie(SITE.plateau);
   constat(
     pExpire.revision === revExpire &&
       pExpire.contact?.d?.length === 2 &&
+      pExpire.contact?.v?.anneeScolaire === '2027-2028' &&
+      pExpire.contact?.v?.limite === '2027-09-30' &&
       pExpire.texteVisible.includes('30 septembre 2027') &&
       !pExpire.texteVisible.includes('30 décembre 2026'),
-    'Après expiration de la 1re date et reconstruction, le texte visible de Plateau bascule sur 30 septembre 2027',
+    'Après vraie reconstruction, v= bascule sur 2027-2028:2027-09-30 et le texte visible de Plateau passe au 30 septembre 2027',
   );
 
   // 9. Retrait du contact public sur Plateau : repli sur l'enseigne --------------------------------------------------------

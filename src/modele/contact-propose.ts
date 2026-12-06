@@ -14,6 +14,7 @@
  */
 import type { ContactPublic } from './contact-public';
 import { jourDuCongo } from './date-declaration';
+import type { ContactServi, InscriptionServie } from './page-servie';
 import { dateLongue } from './pointe-noire';
 import { messageEcole } from './presentation-fiche';
 import { afficherTelephone, normaliserTelephone, numeroCongolaisSuspect } from './telephone';
@@ -552,4 +553,141 @@ export function texteDuContact(
     }
   }
   return morceaux.length ? morceaux.join(' · ') : null;
+}
+
+export const ECHEANCE_SERVIE_NON_VERIFIEE =
+  'Cette ancienne fiche ne précise pas l’échéance d’inscription affichée : l’échéance affichée n’a pas pu être vérifiée.';
+
+/** Répartition figée des dates portées par une fiche statique servie (ne dépend jamais du jour de consultation). */
+export type RepartitionInscriptionsServies =
+  | {
+      verifiee: true;
+      affichee: InscriptionServie | null;
+      autresEnregistrees: InscriptionServie[];
+    }
+  | {
+      verifiee: false;
+      affichee: null;
+      autresEnregistrees: InscriptionServie[];
+    };
+
+export function repartirInscriptionsServies(
+  contact: Pick<ContactServi, 'inscriptions' | 'inscriptionAffichee'>,
+): RepartitionInscriptionsServies {
+  if (contact.inscriptionAffichee === undefined) {
+    return {
+      verifiee: false,
+      affichee: null,
+      autresEnregistrees: [...contact.inscriptions].sort(
+        (a, b) =>
+          a.limite.localeCompare(b.limite) || a.anneeScolaire.localeCompare(b.anneeScolaire),
+      ),
+    };
+  }
+  const affichee = contact.inscriptionAffichee;
+  if (!affichee) {
+    return { verifiee: true, affichee: null, autresEnregistrees: [] };
+  }
+  const autresEnregistrees = contact.inscriptions
+    .filter(
+      (d) =>
+        (d.anneeScolaire !== affichee.anneeScolaire || d.limite !== affichee.limite) &&
+        d.limite >= affichee.limite,
+    )
+    .sort(
+      (a, b) => a.limite.localeCompare(b.limite) || a.anneeScolaire.localeCompare(b.anneeScolaire),
+    );
+  return { verifiee: true, affichee, autresEnregistrees };
+}
+
+/**
+ * Résumé déterministe de ce que sert réellement la fiche statique (`data-contact-servi`) : s'appuie uniquement sur
+ * `inscriptionAffichee` transmise par la fiche construite, jamais recalculée au jour de la consultation.
+ */
+export function texteDuContactServi(contact: ContactServi): {
+  texte: string | null;
+  echeanceVerifiee: boolean;
+} {
+  const morceaux: string[] = [];
+  if (contact.telephonePublic) {
+    morceaux.push(
+      `${afficherTelephone(contact.telephonePublic)}${contact.confirme ? ' (Appel et WhatsApp)' : ' (Appel)'}`,
+    );
+  } else if (contact.numeroEnseigne) {
+    morceaux.push(`${afficherTelephone(contact.numeroEnseigne)} (lu sur l’enseigne)`);
+  }
+  const rep = repartirInscriptionsServies(contact);
+  if (!rep.verifiee) {
+    return {
+      texte: morceaux.length ? morceaux.join(' · ') : null,
+      echeanceVerifiee: false,
+    };
+  }
+  if (rep.affichee) {
+    if (rep.autresEnregistrees.length > 0) {
+      const listeAutres = rep.autresEnregistrees
+        .map((d) => `${d.anneeScolaire} jusqu’au ${dateLongue(d.limite)}`)
+        .join(', ');
+      morceaux.push(
+        `Affichée : inscriptions ${rep.affichee.anneeScolaire} jusqu’au ${dateLongue(rep.affichee.limite)}`,
+        `${rep.autresEnregistrees.length > 1 ? 'Autres dates enregistrées (non affichées)' : 'Autre date enregistrée (non affichée)'} : ${listeAutres}`,
+      );
+    } else {
+      morceaux.push(
+        `Inscriptions ${rep.affichee.anneeScolaire} : jusqu’au ${dateLongue(rep.affichee.limite)}`,
+      );
+    }
+  }
+  return {
+    texte: morceaux.length ? morceaux.join(' · ') : null,
+    echeanceVerifiee: true,
+  };
+}
+
+/**
+ * Détail des dates d'inscription pour le bandeau de constat admin (`Corrections.tsx`) :
+ * lit uniquement l'échéance transmise par la fiche servie (`inscriptionAffichee`), la distingue des autres dates
+ * enregistrées et d'une future construction, et signale explicitement une ancienne fiche qui ne la transmet pas.
+ */
+export function detailInscriptionsConstat(
+  contactServi: ContactServi | null | undefined,
+  catalogueInscriptions: readonly { anneeScolaire: string; limite: string }[] = [],
+  aujourdHui = jourDuCongo(),
+): string {
+  if (!contactServi || contactServi.inscriptionAffichee === undefined) {
+    return ECHEANCE_SERVIE_NON_VERIFIEE;
+  }
+  const rep = repartirInscriptionsServies(contactServi);
+  if (!rep.verifiee) return ECHEANCE_SERVIE_NON_VERIFIEE;
+  const future = repartirInscriptions(catalogueInscriptions, aujourdHui);
+  const parts: string[] = [];
+  if (rep.affichee) {
+    parts.push(
+      `Échéance affichée sur la fiche : ${rep.affichee.anneeScolaire} jusqu’au ${dateLongue(rep.affichee.limite)}.`,
+    );
+  } else if (catalogueInscriptions.length > 0 || contactServi.inscriptions.length > 0) {
+    parts.push('Aucune échéance affichée sur la fiche.');
+  }
+  if (rep.autresEnregistrees.length > 0) {
+    const liste = rep.autresEnregistrees
+      .map((d) => `${d.anneeScolaire} jusqu’au ${dateLongue(d.limite)}`)
+      .join(', ');
+    parts.push(
+      `Autres dates enregistrées (non affichées tant que la précédente n’est pas passée) : ${liste}.`,
+    );
+  }
+  const memeFuture =
+    (rep.affichee === null && future.visible === null) ||
+    (rep.affichee !== null &&
+      future.visible !== null &&
+      rep.affichee.anneeScolaire === future.visible.anneeScolaire &&
+      rep.affichee.limite === future.visible.limite);
+  if (!memeFuture) {
+    parts.push(
+      future.visible
+        ? `Prochaine construction : ${future.visible.anneeScolaire} jusqu’au ${dateLongue(future.visible.limite)}.`
+        : 'Prochaine construction : aucune échéance affichée.',
+    );
+  }
+  return parts.join(' ');
 }

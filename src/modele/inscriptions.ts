@@ -43,6 +43,9 @@ export function prochaineInscription(
   return (
     lignes
       .filter((l) => l.limite >= aujourdHui)
-      .sort((a, b) => a.limite.localeCompare(b.limite))[0] ?? null
+      .sort(
+        (a, b) =>
+          a.limite.localeCompare(b.limite) || a.anneeScolaire.localeCompare(b.anneeScolaire),
+      )[0] ?? null
   );
 }

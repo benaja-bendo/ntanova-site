@@ -10,8 +10,14 @@ import {
   BICALA_PLATEAU,
   FLAMBOYANTS_LOANDJILI,
 } from '../../src/infra/faux/scenario-bicala';
-import { CLE_PAGE_SERVIE } from '../../src/infra/faux/espace-ecole';
+import { CLE_HTML_SERVIE, CLE_PAGE_SERVIE } from '../../src/infra/faux/espace-ecole';
 import { CLE_SERVIE_CONTACT } from '../../src/infra/faux/relecture-vitrine';
+import {
+  ATTRIBUT_CONTACT_SERVI,
+  ATTRIBUT_EQUIPEMENTS_SERVIS,
+  ATTRIBUT_HORAIRES_SERVIS,
+  encoderContactServi,
+} from '../../src/modele/page-servie';
 import { allerA, choisirLeSite } from './aides';
 
 const TEL_A_AFFICHE = '+242 05 000 00 02';
@@ -383,5 +389,251 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     await page.reload();
     await expect(page.getByText(/Moungali/)).toHaveCount(0);
     await sansDebordement(page);
+  });
+
+  test('horloge avancée du 29 au 31 décembre avec exactement le même HTML : « Sur votre page » et le constat admin gardent le 30 décembre jusqu’à la reconstruction, et signalent une ancienne fiche sans échéance', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(90_000);
+    await page.clock.install({ time: new Date('2026-12-29T10:00:00Z') });
+    const deuxDates = [
+      { anneeScolaire: '2026-2027', limite: '2026-12-30' },
+      { anneeScolaire: '2027-2028', limite: '2027-09-30' },
+    ];
+    const rev = '11111111-1111-4111-8111-111111111111';
+    const vide = `${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}=""`;
+    const html29Dec = `<article data-revision-contact="${rev}" data-construite-le="2026-12-29T09:00:00.000Z" ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi(
+      {
+        telephonePublic: '242050000002',
+        numeroEnseigne: null,
+        confirme: true,
+        inscriptions: deuxDates,
+        inscriptionAffichee: { anneeScolaire: '2026-2027', limite: '2026-12-30' },
+      },
+    )}"></article>`;
+    const html31Dec = `<article data-revision-contact="${rev}" data-construite-le="2026-12-31T08:00:00.000Z" ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi(
+      {
+        telephonePublic: '242050000002',
+        numeroEnseigne: null,
+        confirme: true,
+        inscriptions: deuxDates,
+        inscriptionAffichee: { anneeScolaire: '2027-2028', limite: '2027-09-30' },
+      },
+    )}"></article>`;
+    const htmlAncienne = `<article data-revision-contact="${rev}" data-construite-le="2026-12-20T08:00:00.000Z" ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi(
+      {
+        telephonePublic: '242050000002',
+        numeroEnseigne: null,
+        confirme: true,
+        inscriptions: deuxDates,
+      },
+    )}"></article>`;
+
+    await ouvrirEspace(page, /Flamboyants/);
+    await expect(blocContact(page).getByRole('definition')).toContainText(TEL_A_AFFICHE);
+
+    // Poser les deux dates au catalogue + une proposition acceptée à constater + le HTML exact du 29 décembre.
+    await page.evaluate(
+      ({ site, cleHtml, html, revision }) => {
+        const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+          pages: Record<
+            string,
+            {
+              telephonePublic?: string | null;
+              inscriptions?: { anneeScolaire: string; limite: string; declareeLe: string }[];
+              revisionContact?: string | null;
+            }
+          >;
+          propositions?: Record<string, unknown>[];
+          sites: { id: string; etablissementId: string }[];
+          mandats: { compteId: string }[];
+        };
+        const s = e.sites.find((x) => x.id === site)!;
+        const auteur = e.mandats[0]!.compteId;
+        e.pages[site]!.inscriptions = [
+          { anneeScolaire: '2026-2027', limite: '2026-12-30', declareeLe: '2026-11-10' },
+          { anneeScolaire: '2027-2028', limite: '2027-09-30', declareeLe: '2026-12-29' },
+        ];
+        e.pages[site]!.revisionContact = revision;
+        e.propositions = [
+          {
+            id: '22222222-2222-4222-8222-222222222222',
+            rubrique: 'contact',
+            siteId: site,
+            etablissementId: s.etablissementId,
+            auteur,
+            base: '{}',
+            depart: [],
+            propose: [],
+            departContact: {
+              telephonePublic: '242050000002',
+              accordLe: '2026-11-10',
+              inscriptions: [
+                { anneeScolaire: '2026-2027', limite: '2026-12-30', declareeLe: '2026-11-10' },
+              ],
+            },
+            proposeContact: {
+              telephone: null,
+              inscriptions: [{ anneeScolaire: '2027-2028', limite: '2027-09-30' }],
+            },
+            statut: 'en_ligne',
+            envoyeeLe: '2026-12-29T08:00:00.000Z',
+            changeeLe: '2026-12-29T08:30:00.000Z',
+            accepteeLe: '2026-12-29T08:30:00.000Z',
+            enLigneLe: '2026-12-29T09:05:00.000Z',
+            revisionAcceptee: revision,
+            message: null,
+            version: 3,
+            dialogue: [],
+          },
+        ];
+        localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+        localStorage.setItem(cleHtml, JSON.stringify({ [site]: html }));
+      },
+      { site: FLAMBOYANTS_LOANDJILI, cleHtml: CLE_HTML_SERVIE, html: html29Dec, revision: rev },
+    );
+
+    // 1. Le 29 décembre : Ma page (vue d'ensemble + éditeur Contact) voit le 30 décembre.
+    await page.reload();
+    await allerA(page, 'Ma page');
+    await expect(blocContact(page).getByRole('term')).toHaveText('Sur votre page');
+    await expect(blocContact(page).getByRole('definition').first()).toContainText(
+      'Affichée : inscriptions 2026-2027 jusqu’au 30 décembre 2026',
+    );
+    await blocContact(page)
+      .getByRole('button', { name: 'Modifier : le contact et les inscriptions' })
+      .click();
+    await expect(page.locator('[data-inscription-servie]')).toContainText('30 décembre 2026');
+    await expect(apercuFamille(page).locator('[data-apercu-date-visible]')).toContainText(
+      '30 décembre 2026',
+    );
+    await page.getByRole('button', { name: /Toutes les rubriques/ }).click();
+
+    // 2. Avancer l'horloge au 31 décembre SANS toucher au HTML servi (ni dans l'école, ni côté admin).
+    await page.clock.setFixedTime(new Date('2026-12-31T10:00:00Z'));
+    await page.reload();
+    await allerA(page, 'Ma page');
+    // « Sur votre page » garde le 30 décembre ; l'aperçu de la prochaine construction annonce le 30 septembre.
+    await expect(blocContact(page)).toContainText('Mise à jour du site à venir');
+    await expect(blocContact(page).getByRole('definition').first()).toContainText(
+      'Affichée : inscriptions 2026-2027 jusqu’au 30 décembre 2026',
+    );
+    await expect(blocContact(page).locator('[data-enregistre]')).toContainText('30 septembre 2027');
+
+    // Dans l'éditeur Contact : distingue l'échéance sur la page en ligne (30 déc), les dates enregistrées et l'aperçu d'une future construction (30 sept).
+    await blocContact(page)
+      .getByRole('button', { name: 'Modifier : le contact et les inscriptions' })
+      .click();
+    await expect(page.locator('[data-inscription-servie]')).toContainText('30 décembre 2026');
+    await expect(page.locator('[data-inscription-servie]')).toContainText(
+      'Prochaine construction : 2027-2028 jusqu’au 30 septembre 2027',
+    );
+    await expect(page.locator('[data-inscriptions-catalogue]')).toContainText(
+      'passée (retirée à la prochaine construction)',
+    );
+    await expect(page.locator('[data-inscriptions-catalogue]')).toContainText(
+      'retenue à la prochaine construction',
+    );
+    await expect(apercuFamille(page).locator('[data-apercu-date-visible]')).toContainText(
+      '30 septembre 2027',
+    );
+    await page.getByRole('button', { name: /Toutes les rubriques/ }).click();
+
+    // Constat admin le 31 décembre sur EXACTEMENT le même HTML du 29 décembre : garde le 30 décembre !
+    await page.evaluate(() => {
+      const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+        propositions: { statut: string }[];
+      };
+      e.propositions[0]!.statut = 'acceptee';
+      localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+    });
+    const admin = await context.newPage();
+    await admin.clock.install({ time: new Date('2026-12-31T10:00:00Z') });
+    await admin.goto('/admin/?scenario=admin#corrections');
+    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
+    await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
+    const carteAdmin = admin.getByRole('article', {
+      name: /Les Flamboyants.*Contact et inscriptions/,
+    });
+    await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
+    const bandeauAvant = admin.getByText(/^La version acceptée est servie : en ligne\./);
+    await expect(bandeauAvant).toContainText(
+      'Échéance affichée sur la fiche : 2026-2027 jusqu’au 30 décembre 2026.',
+    );
+    await expect(bandeauAvant).toContainText(
+      'Prochaine construction : 2027-2028 jusqu’au 30 septembre 2027.',
+    );
+
+    // 3. Reconstruction le 31 décembre (nouveau HTML portant `v=2027-2028:2027-09-30`) : les deux écrans basculent.
+    await page.evaluate(
+      ({ site, cleHtml, html }) => {
+        localStorage.setItem(cleHtml, JSON.stringify({ [site]: html }));
+      },
+      { site: FLAMBOYANTS_LOANDJILI, cleHtml: CLE_HTML_SERVIE, html: html31Dec },
+    );
+    await revenirSurLEcran(page);
+    await expect(blocContact(page).getByRole('term')).toHaveText('Sur votre page');
+    await expect(blocContact(page).getByRole('definition')).toContainText(
+      'Inscriptions 2027-2028 : jusqu’au 30 septembre 2027',
+    );
+    await expect(blocContact(page).getByRole('definition')).not.toContainText('30 décembre 2026');
+    await blocContact(page)
+      .getByRole('button', { name: 'Modifier : le contact et les inscriptions' })
+      .click();
+    await expect(page.locator('[data-inscription-servie]')).toContainText('30 septembre 2027');
+    await expect(page.locator('[data-inscription-servie]')).not.toContainText('30 décembre 2026');
+    await page.getByRole('button', { name: /Toutes les rubriques/ }).click();
+
+    await page.evaluate(() => {
+      const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+        propositions: { statut: string }[];
+      };
+      e.propositions[0]!.statut = 'acceptee';
+      localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+    });
+    await admin.reload();
+    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
+    await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
+    await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
+    const bandeauApres = admin.getByText(/^La version acceptée est servie : en ligne\./);
+    await expect(bandeauApres).toContainText(
+      'Échéance affichée sur la fiche : 2027-2028 jusqu’au 30 septembre 2027.',
+    );
+    await expect(bandeauApres).not.toContainText('30 décembre 2026');
+
+    // 4. Ancienne fiche sans `v=` : les deux écrans signalent que l'échéance affichée n'a pas pu être vérifiée.
+    await page.evaluate(
+      ({ site, cleHtml, html }) => {
+        localStorage.setItem(cleHtml, JSON.stringify({ [site]: html }));
+      },
+      { site: FLAMBOYANTS_LOANDJILI, cleHtml: CLE_HTML_SERVIE, html: htmlAncienne },
+    );
+    await revenirSurLEcran(page);
+    await expect(blocContact(page).locator('[data-avertissement-page]')).toContainText(
+      'l’échéance affichée n’a pas pu être vérifiée',
+    );
+    await expect(blocContact(page).getByRole('definition').first()).not.toContainText(
+      '30 septembre 2027',
+    );
+    await blocContact(page)
+      .getByRole('button', { name: 'Modifier : le contact et les inscriptions' })
+      .click();
+    await expect(page.locator('[data-inscription-servie]')).toContainText(
+      'l’échéance affichée n’a pas pu être vérifiée',
+    );
+
+    await page.evaluate(() => {
+      const e = JSON.parse(localStorage.getItem('ntanova-faux-ecole') ?? '{}') as {
+        propositions: { statut: string }[];
+      };
+      e.propositions[0]!.statut = 'acceptee';
+      localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
+    });
+    await admin.reload();
+    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
+    await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
+    await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
+    await expect(admin.getByText(/l’échéance affichée n’a pas pu être vérifiée/)).toBeVisible();
   });
 });

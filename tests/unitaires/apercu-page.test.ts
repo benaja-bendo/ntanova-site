@@ -152,6 +152,7 @@ describe('les blocs de l’aperçu', () => {
           numeroEnseigne: null,
           confirme: false,
           inscriptions: [],
+          inscriptionAffichee: null,
         },
       },
       aujourdhui: AUJOURDHUI,
@@ -406,17 +407,44 @@ describe('les valeurs de la page servie', () => {
     ).toBeNull();
   });
 
-  it('lot C2-b : le contact servi (téléphone, enseigne, dates d’inscription) se relit tel quel', () => {
+  it('lot C2-b : le contact servi (téléphone, enseigne, dates d’inscription, échéance affichée) se relit tel quel', () => {
     const vide = `${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}=""`;
     const contact = {
       telephonePublic: '242066001122',
       numeroEnseigne: '242055001122',
       confirme: true,
-      inscriptions: [{ anneeScolaire: '2026-2027', limite: '2026-09-30' }],
+      inscriptions: [
+        { anneeScolaire: '2026-2027', limite: '2026-12-30' },
+        { anneeScolaire: '2027-2028', limite: '2027-09-30' },
+      ],
+      inscriptionAffichee: { anneeScolaire: '2026-2027', limite: '2026-12-30' },
     };
     const html = `<article ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi(contact)}">`;
     expect(lireValeursServies(html)?.contact).toEqual(contact);
     expect(html).not.toMatch(/[&'()«»\n]/);
+
+    // Aucune échéance affichée (explicitement vide : `v=`) -> `inscriptionAffichee: null`.
+    const htmlSansDate = `<article ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi({
+      ...contact,
+      inscriptionAffichee: null,
+    })}">`;
+    expect(lireValeursServies(htmlSansDate)?.contact?.inscriptionAffichee).toBeNull();
+
+    // Ancienne fiche sans champ `v=` -> `inscriptionAffichee` absent (`undefined`), non vérifié.
+    const htmlAncienne = `<article ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi({
+      telephonePublic: contact.telephonePublic,
+      numeroEnseigne: contact.numeroEnseigne,
+      confirme: contact.confirme,
+      inscriptions: contact.inscriptions,
+    })}">`;
+    const luAncien = lireValeursServies(htmlAncienne)?.contact;
+    expect(luAncien).toBeDefined();
+    expect(luAncien).not.toHaveProperty('inscriptionAffichee');
+
+    // Champ `v=` mal formé -> refusé.
+    expect(
+      lireValeursServies(`<article ${vide} ${ATTRIBUT_CONTACT_SERVI}="p= e= c=1 d= v=invalide">`),
+    ).toBeNull();
     expect(lireValeursServies(`<a ${vide}>`)).not.toHaveProperty('contact');
     expect(
       lireValeursServies(
@@ -532,6 +560,7 @@ describe('contact et inscriptions, rubrique à circuit', () => {
           numeroEnseigne: string | null;
           confirme: boolean;
           inscriptions: { anneeScolaire: string; limite: string }[];
+          inscriptionAffichee?: { anneeScolaire: string; limite: string } | null;
         }
       | undefined,
   ) => ({
@@ -574,6 +603,7 @@ describe('contact et inscriptions, rubrique à circuit', () => {
         numeroEnseigne: null,
         confirme: true,
         inscriptions: [],
+        inscriptionAffichee: null,
       }),
       aujourdhui: AUJOURDHUI,
     }).contact;
@@ -593,6 +623,7 @@ describe('contact et inscriptions, rubrique à circuit', () => {
         numeroEnseigne: null,
         confirme: true,
         inscriptions: [],
+        inscriptionAffichee: null,
       }),
       aujourdhui: AUJOURDHUI,
     }).contact;
@@ -630,5 +661,136 @@ describe('contact et inscriptions, rubrique à circuit', () => {
     }).contact;
     expect(b.vide).toBeNull();
     expect(b.avertissement).toMatch(/ne se lit pas/);
+  });
+
+  it('même HTML statique quand l’horloge avance du 29 au 31 décembre : « Sur votre page » garde le 30 décembre jusqu’à la reconstruction', () => {
+    const vide = `${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}=""`;
+    const deuxDates = [
+      { id: 'd1', anneeScolaire: '2026-2027', limite: '2026-12-30', declareeLe: '2026-11-10' },
+      { id: 'd2', anneeScolaire: '2027-2028', limite: '2027-09-30', declareeLe: '2026-12-01' },
+    ];
+    const publiee = ecole({
+      contactPublic: { numero: B, accordLe: '2026-12-01' },
+      etat: 'verifiee',
+      verifieeLe: '2026-11-01',
+      inscriptions: deuxDates,
+    });
+    const html29Dec = `<article ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi({
+      telephonePublic: B,
+      numeroEnseigne: null,
+      confirme: true,
+      inscriptions: deuxDates,
+      inscriptionAffichee: { anneeScolaire: '2026-2027', limite: '2026-12-30' },
+    })}">`;
+    const servie29Dec = { etat: 'lue' as const, ...lireValeursServies(html29Dec)! };
+
+    // Le 29 décembre : la page servie correspond au catalogue.
+    const le29 = blocsDesCircuits({
+      publiee,
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [],
+      saisies: [],
+      servie: servie29Dec,
+      aujourdhui: '2026-12-29',
+    }).contact;
+    expect(le29.pastille).toBe('Sur votre page');
+    expect(le29.famille?.texte).toContain('30 décembre 2026');
+    expect(le29.famille?.texte).toContain('Autre date enregistrée (non affichée) : 2027-2028');
+    expect(le29.enregistre).toBeNull();
+
+    // Le 31 décembre avec EXACTEMENT le même HTML : « Sur votre page » garde le 30 décembre,
+    // tandis que la prochaine mise à jour annonce le 30 septembre.
+    const le31AvantRebuild = blocsDesCircuits({
+      publiee,
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [],
+      saisies: [],
+      servie: { etat: 'lue' as const, ...lireValeursServies(html29Dec)! },
+      aujourdhui: '2026-12-31',
+    }).contact;
+    expect(le31AvantRebuild.pastille).toBe('Mise à jour du site à venir');
+    expect(le31AvantRebuild.famille?.texte).toBe(le29.famille?.texte);
+    expect(le31AvantRebuild.famille?.texte).toContain('30 décembre 2026');
+    expect(le31AvantRebuild.enregistre?.texte).toContain('30 septembre 2027');
+    expect(le31AvantRebuild.enregistre?.texte).not.toContain('30 décembre 2026');
+
+    // Après vraie reconstruction le 31 décembre : la fiche transmet `v=2027-2028:2027-09-30`.
+    const html31Dec = `<article ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi({
+      telephonePublic: B,
+      numeroEnseigne: null,
+      confirme: true,
+      inscriptions: deuxDates,
+      inscriptionAffichee: { anneeScolaire: '2027-2028', limite: '2027-09-30' },
+    })}">`;
+    const le31ApresRebuild = blocsDesCircuits({
+      publiee,
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [],
+      saisies: [],
+      servie: { etat: 'lue' as const, ...lireValeursServies(html31Dec)! },
+      aujourdhui: '2026-12-31',
+    }).contact;
+    expect(le31ApresRebuild.pastille).toBe('Sur votre page');
+    expect(le31ApresRebuild.famille?.texte).toContain('30 septembre 2027');
+    expect(le31ApresRebuild.famille?.texte).not.toContain('30 décembre 2026');
+    expect(le31ApresRebuild.enregistre).toBeNull();
+  });
+
+  it('ancienne fiche sans champ `v=` : signale que l’échéance affichée n’a pas pu être vérifiée sans deviner', () => {
+    const vide = `${ATTRIBUT_HORAIRES_SERVIS}="" ${ATTRIBUT_EQUIPEMENTS_SERVIS}=""`;
+    const deuxDates = [
+      { id: 'd1', anneeScolaire: '2026-2027', limite: '2026-12-30', declareeLe: '2026-11-10' },
+      { id: 'd2', anneeScolaire: '2027-2028', limite: '2027-09-30', declareeLe: '2026-12-01' },
+    ];
+    const htmlAncienne = `<article ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi({
+      telephonePublic: B,
+      numeroEnseigne: null,
+      confirme: true,
+      inscriptions: deuxDates,
+    })}">`;
+    const b = blocsDesCircuits({
+      publiee: ecole({
+        contactPublic: { numero: B, accordLe: '2026-12-01' },
+        etat: 'verifiee',
+        verifieeLe: '2026-11-01',
+        inscriptions: deuxDates,
+      }),
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [],
+      saisies: [],
+      servie: { etat: 'lue' as const, ...lireValeursServies(htmlAncienne)! },
+      aujourdhui: '2026-12-31',
+    }).contact;
+    expect(b.avertissement).toMatch(/n’a pas pu être vérifiée/);
+    expect(b.famille?.texte).toBe('+242 06 600 22 22 (Appel et WhatsApp)');
+    expect(b.famille?.texte).not.toContain('30 septembre 2027');
+
+    // Sans téléphone non plus : ne dit jamais « Votre page en ligne n’en dit rien ».
+    const htmlAncienneSansTel = `<article ${vide} ${ATTRIBUT_CONTACT_SERVI}="${encoderContactServi({
+      telephonePublic: null,
+      numeroEnseigne: null,
+      confirme: false,
+      inscriptions: deuxDates,
+    })}">`;
+    const sansTel = blocsDesCircuits({
+      publiee: ecole({ inscriptions: deuxDates }),
+      propositions: [],
+      propositionsEquipements: [],
+      propositionsMot: [],
+      propositionsContact: [],
+      saisies: [],
+      servie: { etat: 'lue' as const, ...lireValeursServies(htmlAncienneSansTel)! },
+      aujourdhui: '2026-12-31',
+    }).contact;
+    expect(sansTel.vide).toBeNull();
+    expect(sansTel.avertissement).toMatch(/n’a pas pu être vérifiée/);
   });
 });

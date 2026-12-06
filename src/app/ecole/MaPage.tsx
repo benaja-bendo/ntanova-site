@@ -736,6 +736,7 @@ export function MaPage({
             page={contact}
             propositions={propositionsContact}
             saisie={etat.contact}
+            servie={servie}
             bloque={bloque}
             relireAcces={relireAcces}
             relire={etat.lire}

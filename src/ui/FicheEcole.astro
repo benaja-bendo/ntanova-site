@@ -235,6 +235,9 @@ const construiteLe =
     numeroEnseigne: e.numeroEnseigne,
     confirme: confirmee,
     inscriptions: e.inscriptions ?? [],
+    inscriptionAffichee: inscription
+      ? { anneeScolaire: inscription.anneeScolaire, limite: inscription.limite }
+      : null,
   })}
 >
   <nav class="ariane" aria-label="Fil d’Ariane">

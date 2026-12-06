@@ -19,6 +19,7 @@ import { libellesDesHoraires } from '../../modele/presentation-fiche';
 import {
   actionsContactFamille,
   contactApres,
+  detailInscriptionsConstat,
   memeBaseContact,
   resumeInscriptionsPourFamille,
 } from '../../modele/contact-propose';
@@ -273,17 +274,13 @@ function Carte({
         ? ` Page servie construite le ${heure(r.construiteLe)}.`
         : '';
       const detailInscriptions =
-        p.rubrique === 'contact' && r.contactServi
+        p.rubrique === 'contact'
           ? (() => {
-              const ins = resumeInscriptionsPourFamille(r.contactServi.inscriptions);
-              if (!ins.visible && !ins.autres) return '';
-              const parts: string[] = [];
-              if (ins.visible) parts.push(`Échéance affichée sur la fiche : ${ins.visible}.`);
-              if (ins.autres)
-                parts.push(
-                  `Autres dates enregistrées (non affichées tant que la précédente n’est pas passée) : ${ins.autres}.`,
-                );
-              return ` ${parts.join(' ')}`;
+              const txt = detailInscriptionsConstat(
+                r.contactServi,
+                p.contact?.catalogue.inscriptions ?? [],
+              );
+              return txt ? ` ${txt}` : '';
             })()
           : '';
       setRetour(null);
@@ -302,7 +299,7 @@ function Carte({
                 ton: 'attente',
                 texte: r.revisionVue
                   ? `La page servie porte une autre version : pas encore en ligne (construction à relancer ?).${construite}${detailInscriptions}`
-                  : 'La page servie ne porte aucune version : pas encore en ligne.',
+                  : `La page servie ne porte aucune version : pas encore en ligne.${detailInscriptions}`,
               },
       );
       await relire();
@@ -689,6 +686,7 @@ function ChangementContact({ p }: { p: PropositionARelire }) {
         if (!ins.visible && !ins.autres) return null;
         return (
           <p className={v2.mention} data-contact-inscriptions-apres>
+            Prochaine construction —{' '}
             {ins.visible
               ? `Échéance affichée sur la fiche famille : ${ins.visible}.`
               : 'Aucune échéance affichée sur la fiche famille.'}

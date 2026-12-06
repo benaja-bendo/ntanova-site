@@ -14,6 +14,7 @@
  */
 import { useId, useRef, useState } from 'react';
 import {
+  ECHEANCE_SERVIE_NON_VERIFIEE,
   actionsContactFamille,
   anneesScolairesSuggerees,
   basculerAccordTelephone,
@@ -27,6 +28,7 @@ import {
   modifierSaisieTelephone,
   normaliserProposeContact,
   repartirInscriptions,
+  repartirInscriptionsServies,
   sourceTelephoneFamille,
   type ChangementInscription,
   type ChangementTelephone,
@@ -38,6 +40,7 @@ import {
 } from '../../modele/contact-propose';
 import { jourDuCongo } from '../../modele/date-declaration';
 import { nomCourtDuSite, type PortEspaceEcole } from '../../modele/espace-ecole';
+import type { PageServie } from '../../modele/page-servie';
 import { dateLongue } from '../../modele/pointe-noire';
 import { afficherTelephone } from '../../modele/telephone';
 import {
@@ -146,6 +149,7 @@ export function RubriqueContact({
   page,
   propositions,
   saisie,
+  servie = 'lecture',
   bloque,
   relireAcces,
   relire,
@@ -156,6 +160,8 @@ export function RubriqueContact({
   page: PageContact;
   propositions: PropositionContact[];
   saisie: SaisieContact;
+  /** La page statique servie aux familles (lue à son URL publique), pour distinguer ce qui est en ligne du catalogue. */
+  servie?: PageServie | 'indisponible' | 'lecture';
   bloque: boolean;
   relireAcces: (avis?: string) => Promise<void>;
   relire: (garderChoix?: boolean) => Promise<void>;
@@ -271,6 +277,9 @@ export function RubriqueContact({
   const repartitionCatalogue = repartirInscriptions(page.inscriptions, aujourdhui);
   const repartitionApercu = repartirInscriptions(etatApres.inscriptions, aujourdhui);
   const prochaineApercu = repartitionApercu.visible;
+  const servieContact =
+    typeof servie === 'object' && servie.etat === 'lue' ? (servie.contact ?? null) : null;
+  const repartitionServie = servieContact ? repartirInscriptionsServies(servieContact) : null;
 
   // Liste fusionnée des années scolaires (catalogue + brouillon) pour l'affichage dans la carte Inscriptions.
   const anneesVisibles = [
@@ -459,22 +468,66 @@ export function RubriqueContact({
             </div>
           )}
           <div>
+            <dt className="text-muted-foreground">Sur votre page en ligne (échéance affichée)</dt>
+            <dd className="m-0" data-inscription-servie>
+              {!page.publie || (typeof servie === 'object' && servie.etat === 'absente') ? (
+                'Aucune page en ligne pour le moment.'
+              ) : servie === 'lecture' ? (
+                <span className="text-muted-foreground">Lecture de votre page en ligne…</span>
+              ) : servie === 'indisponible' || !repartitionServie ? (
+                <span className="text-muted-foreground">
+                  Votre page en ligne ne se lit pas : l’échéance affichée n’a pas pu être vérifiée.
+                </span>
+              ) : !repartitionServie.verifiee ? (
+                <span className="text-muted-foreground">{ECHEANCE_SERVIE_NON_VERIFIEE}</span>
+              ) : repartitionServie.affichee ? (
+                <>
+                  <b>
+                    {repartitionServie.affichee.anneeScolaire} : jusqu’au{' '}
+                    {dateLongue(repartitionServie.affichee.limite)}
+                  </b>
+                  {(repartitionCatalogue.visible?.anneeScolaire !==
+                    repartitionServie.affichee.anneeScolaire ||
+                    repartitionCatalogue.visible?.limite !== repartitionServie.affichee.limite) && (
+                    <span className="block text-xs text-muted-foreground">
+                      Prochaine construction :{' '}
+                      {repartitionCatalogue.visible
+                        ? `${repartitionCatalogue.visible.anneeScolaire} jusqu’au ${dateLongue(repartitionCatalogue.visible.limite)}`
+                        : 'aucune échéance affichée'}
+                      .
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  Aucune date limite affichée sur la page en ligne.
+                  {repartitionCatalogue.visible && (
+                    <span className="block text-xs text-muted-foreground">
+                      Prochaine construction : {repartitionCatalogue.visible.anneeScolaire} jusqu’au{' '}
+                      {dateLongue(repartitionCatalogue.visible.limite)}.
+                    </span>
+                  )}
+                </>
+              )}
+            </dd>
+          </div>
+          <div>
             <dt className="text-muted-foreground">Dates limites d’inscription au catalogue</dt>
             <dd className="m-0">
               {page.inscriptions.length > 0 ? (
                 <ul className="m-0 flex list-none flex-col gap-1 p-0" data-inscriptions-catalogue>
                   {page.inscriptions.map((d) => {
-                    const estVisible =
+                    const estVisibleProchaine =
                       repartitionCatalogue.visible?.anneeScolaire === d.anneeScolaire;
                     const estPassee = d.limite < aujourdhui;
                     return (
                       <li key={d.anneeScolaire}>
                         <b>{d.anneeScolaire}</b> : jusqu’au {dateLongue(d.limite)}{' '}
                         <span className="text-xs text-muted-foreground">
-                          {estVisible
-                            ? '· affichée sur la fiche famille'
+                          {estVisibleProchaine
+                            ? '· retenue à la prochaine construction'
                             : estPassee
-                              ? '· passée (non affichée)'
+                              ? '· passée (retirée à la prochaine construction)'
                               : '· enregistrée (paraîtra après la précédente)'}
                         </span>
                       </li>
@@ -991,8 +1044,8 @@ export function RubriqueContact({
                         Inscriptions jusqu’au {dateLongue(prochaineApercu.limite)}
                       </b>
                       <span className="text-xs">
-                        Année {prochaineApercu.anneeScolaire} · seule échéance affichée sur la fiche
-                        famille.
+                        Année {prochaineApercu.anneeScolaire} · seule échéance affichée à la
+                        prochaine construction.
                       </span>
                     </div>
                     {repartitionApercu.autresAVenir.length > 0 && (

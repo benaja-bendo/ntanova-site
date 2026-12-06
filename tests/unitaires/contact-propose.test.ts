@@ -3,6 +3,7 @@
 // exercice-contact.mjs).
 import { describe, expect, it } from 'vitest';
 import {
+  ECHEANCE_SERVIE_NON_VERIFIEE,
   actionsContactFamille,
   anneeScolaireParDefaut,
   anneesScolairesSuggerees,
@@ -11,6 +12,7 @@ import {
   contactApres,
   contactDeLaBase,
   contactEncoreServi,
+  detailInscriptionsConstat,
   erreurContact,
   erreurDateLimiteProposee,
   erreurFormatTelephone,
@@ -19,9 +21,11 @@ import {
   memeEnvoiContact,
   modifierSaisieTelephone,
   repartirInscriptions,
+  repartirInscriptionsServies,
   resumeInscriptionsPourFamille,
   sourceTelephoneFamille,
   texteDuContact,
+  texteDuContactServi,
 } from '../../src/modele/contact-propose';
 
 const AUJOURDHUI = '2026-12-06';
@@ -323,5 +327,73 @@ describe('projection après application, idempotence et texte de comparaison', (
         AUJOURDHUI,
       ),
     ).toBeNull();
+  });
+
+  it('texteDuContactServi et detailInscriptionsConstat figent l’échéance transmise par la fiche statique même quand l’horloge avance', () => {
+    const deuxDates = [
+      { anneeScolaire: '2026-2027', limite: '2026-12-30' },
+      { anneeScolaire: '2027-2028', limite: '2027-09-30' },
+    ];
+    const servie29Dec = {
+      telephonePublic: A,
+      numeroEnseigne: null,
+      confirme: true,
+      inscriptions: deuxDates,
+      inscriptionAffichee: { anneeScolaire: '2026-2027', limite: '2026-12-30' },
+    };
+
+    expect(repartirInscriptionsServies(servie29Dec)).toEqual({
+      verifiee: true,
+      affichee: { anneeScolaire: '2026-2027', limite: '2026-12-30' },
+      autresEnregistrees: [{ anneeScolaire: '2027-2028', limite: '2027-09-30' }],
+    });
+    expect(texteDuContactServi(servie29Dec)).toEqual({
+      texte:
+        '+242 06 600 11 11 (Appel et WhatsApp) · Affichée : inscriptions 2026-2027 jusqu’au 30 décembre 2026 · Autre date enregistrée (non affichée) : 2027-2028 jusqu’au 30 septembre 2027',
+      echeanceVerifiee: true,
+    });
+
+    // Le 29 décembre : fiche et prochaine construction concordent.
+    expect(detailInscriptionsConstat(servie29Dec, deuxDates, '2026-12-29')).toBe(
+      'Échéance affichée sur la fiche : 2026-2027 jusqu’au 30 décembre 2026. Autres dates enregistrées (non affichées tant que la précédente n’est pas passée) : 2027-2028 jusqu’au 30 septembre 2027.',
+    );
+
+    // Le 31 décembre avec EXACTEMENT la même fiche servie : le constat garde le 30 décembre
+    // et le distingue de la prochaine construction (30 septembre).
+    expect(detailInscriptionsConstat(servie29Dec, deuxDates, '2026-12-31')).toBe(
+      'Échéance affichée sur la fiche : 2026-2027 jusqu’au 30 décembre 2026. Autres dates enregistrées (non affichées tant que la précédente n’est pas passée) : 2027-2028 jusqu’au 30 septembre 2027. Prochaine construction : 2027-2028 jusqu’au 30 septembre 2027.',
+    );
+
+    // Après vraie reconstruction le 31 décembre : bascule sur le 30 septembre.
+    const servie31Dec = {
+      ...servie29Dec,
+      inscriptionAffichee: { anneeScolaire: '2027-2028', limite: '2027-09-30' },
+    };
+    expect(texteDuContactServi(servie31Dec)).toEqual({
+      texte:
+        '+242 06 600 11 11 (Appel et WhatsApp) · Inscriptions 2027-2028 : jusqu’au 30 septembre 2027',
+      echeanceVerifiee: true,
+    });
+    expect(detailInscriptionsConstat(servie31Dec, deuxDates, '2026-12-31')).toBe(
+      'Échéance affichée sur la fiche : 2027-2028 jusqu’au 30 septembre 2027.',
+    );
+
+    // Ancienne fiche sans `inscriptionAffichee` (ou `contactServi` nul) : signale explicitement non vérifiée.
+    const ancienne = {
+      telephonePublic: A,
+      numeroEnseigne: null,
+      confirme: true,
+      inscriptions: deuxDates,
+    };
+    expect(texteDuContactServi(ancienne)).toEqual({
+      texte: '+242 06 600 11 11 (Appel et WhatsApp)',
+      echeanceVerifiee: false,
+    });
+    expect(detailInscriptionsConstat(ancienne, deuxDates, '2026-12-31')).toBe(
+      ECHEANCE_SERVIE_NON_VERIFIEE,
+    );
+    expect(detailInscriptionsConstat(null, deuxDates, '2026-12-31')).toBe(
+      ECHEANCE_SERVIE_NON_VERIFIEE,
+    );
   });
 });
