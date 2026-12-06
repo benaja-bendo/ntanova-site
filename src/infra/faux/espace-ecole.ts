@@ -81,13 +81,26 @@ import {
 } from '../../modele/mot-propose';
 import {
   ErreurProposition,
+  estRubriqueCommune,
   horairesDansLOrdre,
   type Horaire,
   type PageHoraires,
   type MessageProposition,
   type PropositionHoraires,
+  type RubriqueVitrine,
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
+import {
+  versSqlIdentiteEtablissement,
+  versSqlIdentiteSite,
+  type DivisionOption,
+  type EtatEditeurSite,
+  type IdentiteEtablissement,
+  type LocalisationActuelle,
+  type LogoActuel,
+  type MediasSiteActuel,
+  type PropositionGenerique,
+} from '../../modele/editeur-page';
 
 export const CLE_ECOLE = 'ntanova-faux-ecole';
 const CLE_SCENARIO = 'ntanova-faux-scenario';
@@ -172,12 +185,22 @@ export interface PageFausse {
   numeroEnseigne?: string | null;
   inscriptions?: InscriptionContact[];
   revisionContact?: string | null;
+  /** Lot éditeur 1 : identité du site, médias, localisation et révisions unifiées par rubrique. */
+  mediasSite?: MediasSiteActuel;
+  localisation?: LocalisationActuelle;
+  revisionsVitrine?: Partial<Record<RubriqueVitrine, string>>;
+}
+
+export interface IdentiteEtablissementFausse {
+  identite: IdentiteEtablissement;
+  logo: LogoActuel;
+  revisions?: Partial<Record<RubriqueVitrine, string>>;
 }
 
 export interface PropositionFausse {
   id: string;
-  /** Lot 3 : la rubrique ; absente, les horaires (un état gardé d'avant ce lot). Lot C2-a : le mot. Lot C2-b : contact. */
-  rubrique?: 'horaires' | 'equipements' | 'mot' | 'contact';
+  /** La rubrique ; absente, les horaires (un état gardé d'avant le lot 3). */
+  rubrique?: RubriqueVitrine;
   siteId: string;
   etablissementId: string;
   auteur: string;
@@ -206,6 +229,12 @@ export interface PropositionFausse {
   /** Lot C2-b : pour contact et inscriptions, l'état vu au départ et les changements proposés. */
   departContact?: BaseContact;
   proposeContact?: ProposeContact;
+  /** Lot éditeur 1 : lot groupé, urgence, base et contenu génériques pour les nouvelles rubriques. */
+  batchId?: string | null;
+  urgent?: boolean;
+  motifUrgent?: string | null;
+  departGenerique?: unknown;
+  proposeGenerique?: unknown;
 }
 
 /** La rubrique d'une proposition gardée (une proposition d'avant le lot 3 : les horaires). */
@@ -233,6 +262,9 @@ export interface EtatEcoleFaux {
   pagesPubliees?: Record<string, EcolePubliee>;
   /** Lot C2-a : le mot de la direction de chaque établissement ; absent : celui du faux catalogue. */
   mots?: Record<string, MotFaux>;
+  /** Lot éditeur 1 : identité et logo communs par établissement, et fichiers déposés en mémoire locale. */
+  etablissements?: Record<string, IdentiteEtablissementFausse>;
+  fichiersPrives?: Record<string, string>;
 }
 
 export interface RepriseFausse {
@@ -1587,7 +1619,429 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
       if (!rendu) throw new Error('Réponse vide');
       return rendu;
     },
+
+    async etatEditeur(siteId) {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site?.actif || !mandatActif(e, moi.id, siteId))
+        throw new ErreurProposition('sans_mandat');
+      return construireEtatEditeurFaux(e, moi.id, site);
+    },
+
+    async propositionsSite(siteId) {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      const site = e.sites.find((s) => s.id === siteId);
+      if (!site?.actif || !mandatActif(e, moi.id, siteId))
+        throw new ErreurProposition('sans_mandat');
+      const peutCommun = mandatCommun(e, moi.id, site.etablissementId);
+      return (e.propositions ?? [])
+        .filter((p) => {
+          const r = rubriqueDe(p);
+          return estRubriqueCommune(r)
+            ? peutCommun && p.etablissementId === site.etablissementId
+            : p.siteId === siteId;
+        })
+        .sort((a, b) => b.envoyeeLe.localeCompare(a.envoyeeLe))
+        .map((p): PropositionGenerique => ({
+          id: p.id,
+          rubrique: rubriqueDe(p),
+          batchId: p.batchId ?? null,
+          urgent: p.urgent === true,
+          motifUrgent: p.motifUrgent ?? null,
+          statut: p.statut,
+          base: p.departGenerique ?? null,
+          propose: p.proposeGenerique ?? null,
+          envoyeeLe: p.envoyeeLe,
+          changeeLe: p.changeeLe,
+          message: p.statut === 'precision_demandee' || p.statut === 'refusee' ? p.message : null,
+          mienne: p.auteur === moi.id,
+          version: p.version,
+          accepteeLe: p.accepteeLe ?? null,
+          enLigneLe: p.enLigneLe ?? null,
+          dialogue: p.dialogue ?? [],
+        }));
+    },
+
+    async proposerRubrique(envoi) {
+      const moi = await authentifie();
+      const [res] = insererPropositionsFausses(moi.id, envoi.siteId, [envoi], null, false, null);
+      perdreLaReponse();
+      if (!res) throw new Error('Réponse vide');
+      return { id: res.id, statut: res.statut, rejouee: res.rejouee };
+    },
+
+    async proposerLot(envoi) {
+      const moi = await authentifie();
+      const res = insererPropositionsFausses(
+        moi.id,
+        envoi.siteId,
+        envoi.items,
+        envoi.batchId,
+        false,
+        null,
+      );
+      perdreLaReponse();
+      return res;
+    },
+
+    async proposerRetraitUrgent(envoi) {
+      const moi = await authentifie();
+      const [res] = insererPropositionsFausses(
+        moi.id,
+        envoi.siteId,
+        [{ id: envoi.id, rubrique: envoi.rubrique, base: envoi.base, propose: envoi.propose }],
+        null,
+        true,
+        envoi.motif,
+      );
+      perdreLaReponse();
+      if (!res) throw new Error('Réponse vide');
+      return { id: res.id, statut: res.statut, rejouee: res.rejouee };
+    },
+
+    async televerserImageEcole(siteId, image) {
+      const moi = await authentifie();
+      const e = lireEtatEcole();
+      if (!mandatActif(e, moi.id, siteId)) throw new ErreurProposition('sans_mandat');
+      const ext = image.mime === 'image/jpeg' ? 'jpg' : 'webp';
+      const id = crypto.randomUUID();
+      const storagePath = `propositions/${siteId}/${id}.${ext}`;
+      const thumbPath = `propositions/${siteId}/${id}-mini.${ext}`;
+      const dataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(image.plein);
+      });
+      ecrireEtatEcole((etat) => {
+        etat.fichiersPrives ??= {};
+        etat.fichiersPrives[storagePath] = dataUrl;
+        etat.fichiersPrives[thumbPath] = dataUrl;
+      });
+      return { storagePath, thumbPath, apercuUrl: dataUrl || URL.createObjectURL(image.plein) };
+    },
+
+    async supprimerBrouillonsImages(chemins) {
+      await authentifie();
+      ecrireEtatEcole((etat) => {
+        if (!etat.fichiersPrives) return;
+        for (const c of chemins) delete etat.fichiersPrives[c];
+      });
+    },
+
+    async urlImagePrivee(chemin) {
+      await authentifie();
+      const e = lireEtatEcole();
+      return e.fichiersPrives?.[chemin] ?? null;
+    },
+
+    async divisionsGeographiques() {
+      await authentifie();
+      return DIVISIONS_FAUSSES;
+    },
   };
+}
+
+export const DIVISIONS_FAUSSES: DivisionOption[] = [
+  { id: '00000000-0000-4000-8000-00000000d101', nom: 'Tié-Tié', chemin: 'Pointe-Noire · Tié-Tié' },
+  { id: '00000000-0000-4000-8000-00000000d102', nom: 'Lumumba', chemin: 'Pointe-Noire · Lumumba' },
+  {
+    id: '00000000-0000-4000-8000-00000000d103',
+    nom: 'Loandjili',
+    chemin: 'Pointe-Noire · Loandjili',
+  },
+  {
+    id: '00000000-0000-4000-8000-00000000d104',
+    nom: 'Mpita',
+    chemin: 'Pointe-Noire · Lumumba · Mpita',
+  },
+  {
+    id: '00000000-0000-4000-8000-00000000d201',
+    nom: 'Poto-Poto',
+    chemin: 'Brazzaville · Poto-Poto',
+  },
+  {
+    id: '00000000-0000-4000-8000-00000000d202',
+    nom: 'Moungali',
+    chemin: 'Brazzaville · Moungali',
+  },
+  { id: '00000000-0000-4000-8000-00000000d203', nom: 'Bacongo', chemin: 'Brazzaville · Bacongo' },
+  {
+    id: '00000000-0000-4000-8000-00000000d204',
+    nom: 'Plateau',
+    chemin: 'Brazzaville · Bacongo · Plateau',
+  },
+];
+
+export function etatEtablissementFaux(
+  e: EtatEcoleFaux,
+  site: SiteFaux,
+): IdentiteEtablissementFausse {
+  const existant = e.etablissements?.[site.etablissementId];
+  if (existant) return existant;
+  const pub = e.pagesPubliees?.[site.id];
+  return {
+    identite: {
+      nom: pub?.nom ?? site.etablissement,
+      sigle: pub?.sigle ?? null,
+      typeEcole: pub?.typeEcole ?? 'privee',
+      fondeeEn: pub?.fondeeEn ?? null,
+      siteWeb: pub?.siteWeb ?? null,
+      facebookUrl: pub?.facebookUrl ?? null,
+      facebookPublic: Boolean(pub?.facebookUrl),
+    },
+    logo: pub?.medias?.logo
+      ? {
+          mediaId: pub.medias.logo.id,
+          storagePath: `ecoles/${site.etablissementId}/${pub.medias.logo.id}.webp`,
+          thumbPath: null,
+          altText: pub.medias.logo.altText ?? null,
+          estPublic: true,
+        }
+      : { mediaId: null, storagePath: null, thumbPath: null, altText: null, estPublic: false },
+  };
+}
+
+export function mediasSiteFaux(e: EtatEcoleFaux, site: SiteFaux): MediasSiteActuel {
+  const page = e.pages?.[site.id];
+  if (page?.mediasSite) return page.mediasSite;
+  const pub = e.pagesPubliees?.[site.id];
+  return {
+    couverture: pub?.medias?.couverture
+      ? {
+          mediaId: pub.medias.couverture.id,
+          storagePath: `ecoles/${site.id}/${pub.medias.couverture.id}.webp`,
+          thumbPath: null,
+          sujet: pub.medias.couverture.sujet ?? 'batiment',
+          legende: pub.medias.couverture.legende ?? null,
+          altText: pub.medias.couverture.altText ?? null,
+          source: pub.medias.couverture.source ?? 'administration',
+          ordre: 0,
+          estPublic: true,
+        }
+      : null,
+    galerie: (pub?.medias?.galerie ?? []).map((g, idx) => ({
+      mediaId: g.id,
+      storagePath: `ecoles/${site.id}/${g.id}.webp`,
+      thumbPath: null,
+      sujet: g.sujet ?? 'cour',
+      legende: g.legende ?? null,
+      altText: g.altText ?? null,
+      source: g.source ?? 'administration',
+      ordre: idx,
+      estPublic: true,
+    })),
+  };
+}
+
+export function localisationSiteFaux(e: EtatEcoleFaux, site: SiteFaux): LocalisationActuelle {
+  const page = e.pages?.[site.id];
+  if (page?.localisation) return page.localisation;
+  const pub = e.pagesPubliees?.[site.id];
+  return {
+    divisionId: DIVISIONS_FAUSSES[0]!.id,
+    divisionNom: pub?.divisionNoms.at(-1) ?? 'Tié-Tié',
+    quartier: pub?.quartier ?? site.site,
+    repere: pub?.repere ?? null,
+    latitude: pub?.latitude ?? -4.7761,
+    longitude: pub?.longitude ?? 11.8635,
+    sourcePosition: 'terrain',
+  };
+}
+
+export function baseGeneriqueDe(
+  e: EtatEcoleFaux,
+  site: SiteFaux,
+  rubrique: RubriqueVitrine,
+): unknown {
+  const etab = etatEtablissementFaux(e, site);
+  const medias = mediasSiteFaux(e, site);
+  const loc = localisationSiteFaux(e, site);
+  switch (rubrique) {
+    case 'identite_etablissement':
+      return versSqlIdentiteEtablissement(etab.identite);
+    case 'identite_site':
+      return versSqlIdentiteSite({ etiquette: site.site || null });
+    case 'logo':
+      return {
+        media_id: etab.logo.mediaId,
+        storage_path: etab.logo.storagePath,
+        thumb_path: etab.logo.thumbPath,
+        alt_text: etab.logo.altText,
+        is_public: etab.logo.estPublic,
+      };
+    case 'medias_site':
+      return {
+        cover: medias.couverture
+          ? {
+              media_id: medias.couverture.mediaId,
+              storage_path: medias.couverture.storagePath,
+              thumb_path: medias.couverture.thumbPath,
+              subject: medias.couverture.sujet ?? 'batiment',
+              caption: medias.couverture.legende ?? null,
+              alt_text: medias.couverture.altText,
+              is_public: medias.couverture.estPublic,
+            }
+          : null,
+        gallery: medias.galerie.map((g, idx) => ({
+          media_id: g.mediaId,
+          storage_path: g.storagePath,
+          thumb_path: g.thumbPath,
+          subject: g.sujet ?? 'cour',
+          caption: g.legende ?? null,
+          alt_text: g.altText,
+          sort_order: g.ordre ?? idx,
+          is_public: g.estPublic,
+        })),
+      };
+    case 'localisation':
+      return {
+        division_id: loc.divisionId,
+        division_name: loc.divisionNom,
+        neighbourhood: loc.quartier,
+        landmark: loc.repere,
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        position_source: loc.sourcePosition,
+      };
+    default:
+      return null;
+  }
+}
+
+function construireEtatEditeurFaux(
+  e: EtatEcoleFaux,
+  compteId: string,
+  site: SiteFaux,
+): EtatEditeurSite {
+  const etab = etatEtablissementFaux(e, site);
+  const medias = mediasSiteFaux(e, site);
+  const loc = localisationSiteFaux(e, site);
+  const peutCommun = mandatCommun(e, compteId, site.etablissementId);
+  const sites = e.sites
+    .filter(
+      (s) =>
+        s.etablissementId === site.etablissementId &&
+        s.actif &&
+        (s.id === site.id || s.publie !== false || peutCommun),
+    )
+    .map((s) => ({
+      siteId: s.id,
+      site: s.site || s.etablissement,
+      etiquette: s.site || null,
+      numeroPublic: s.numeroPublic ?? null,
+      publie: s.publie !== false,
+      confirme: s.confirme === true,
+      cheminPublic:
+        s.publie !== false && s.numeroPublic ? `/ecoles/exemple-${s.id.slice(-4)}/` : null,
+    }));
+  return {
+    siteId: site.id,
+    etablissementId: site.etablissementId,
+    numeroPublic: site.numeroPublic ?? null,
+    cheminPublic: site.publie !== false ? `/ecoles/exemple-${site.id.slice(-4)}/` : null,
+    publie: site.publie !== false,
+    confirme: site.confirme === true,
+    entreesOuvertes: e.entreesOuvertes !== false,
+    peutProposerCommun: peutCommun,
+    peutAutoriserTelephone: mandatAutoriseContact(e, compteId, site.id),
+    peutAutoriserFrais: false,
+    sites,
+    identiteEtablissement: etab.identite,
+    identiteSite: { etiquette: site.site || null },
+    logo: etab.logo,
+    mediasSite: medias,
+    localisation: loc,
+    numeroEnseigne: e.pages?.[site.id]?.numeroEnseigne ?? null,
+    bases: {
+      identite_etablissement: baseGeneriqueDe(e, site, 'identite_etablissement'),
+      identite_site: baseGeneriqueDe(e, site, 'identite_site'),
+      logo: baseGeneriqueDe(e, site, 'logo'),
+      medias_site: baseGeneriqueDe(e, site, 'medias_site'),
+      localisation: baseGeneriqueDe(e, site, 'localisation'),
+    },
+  };
+}
+
+function insererPropositionsFausses(
+  compteId: string,
+  siteId: string,
+  items: { id: string; rubrique: RubriqueVitrine; base: unknown; propose: unknown }[],
+  batchId: string | null,
+  urgent: boolean,
+  motifUrgent: string | null,
+): { id: string; rubrique: RubriqueVitrine; statut: StatutProposition; rejouee: boolean }[] {
+  let refus: ErreurProposition | null = null;
+  const resultats: {
+    id: string;
+    rubrique: RubriqueVitrine;
+    statut: StatutProposition;
+    rejouee: boolean;
+  }[] = [];
+  ecrireEtatEcole((e) => {
+    e.propositions ??= [];
+    e.pages ??= pagesInitiales();
+    const site = e.sites.find((s) => s.id === siteId);
+    if (!site?.actif) return void (refus = new ErreurProposition('sans_mandat'));
+    if (e.entreesOuvertes === false && !urgent)
+      return void (refus = new ErreurProposition('suspendu'));
+    const nouvelles: PropositionFausse[] = [];
+    for (const item of items) {
+      const deja = e.propositions.find((p) => p.id === item.id);
+      if (deja) {
+        resultats.push({
+          id: deja.id,
+          rubrique: rubriqueDe(deja),
+          statut: deja.statut,
+          rejouee: true,
+        });
+        continue;
+      }
+      if (estRubriqueCommune(item.rubrique)) {
+        if (!mandatCommun(e, compteId, site.etablissementId))
+          return void (refus = new ErreurProposition('sans_mandat'));
+      } else if (!mandatActif(e, compteId, siteId)) {
+        return void (refus = new ErreurProposition('sans_mandat'));
+      }
+      const ouverte = e.propositions.some(
+        (p) =>
+          (estRubriqueCommune(item.rubrique)
+            ? p.etablissementId === site.etablissementId
+            : p.siteId === siteId) &&
+          rubriqueDe(p) === item.rubrique &&
+          Boolean(p.urgent) === urgent &&
+          (p.statut === 'envoyee' || p.statut === 'precision_demandee'),
+      );
+      if (ouverte) return void (refus = new ErreurProposition('deja_en_attente'));
+      const maintenant = new Date().toISOString();
+      nouvelles.push({
+        id: item.id,
+        rubrique: item.rubrique,
+        siteId,
+        etablissementId: site.etablissementId,
+        auteur: compteId,
+        base: JSON.stringify(item.base),
+        depart: [],
+        propose: [],
+        departGenerique: item.base,
+        proposeGenerique: item.propose,
+        batchId,
+        urgent,
+        motifUrgent,
+        statut: 'envoyee',
+        envoyeeLe: maintenant,
+        changeeLe: maintenant,
+        message: null,
+        version: 1,
+      });
+      resultats.push({ id: item.id, rubrique: item.rubrique, statut: 'envoyee', rejouee: false });
+    }
+    if (!refus) e.propositions.push(...nouvelles);
+  });
+  if (refus) throw refus;
+  return resultats;
 }
 
 /** Lot C2-a : un mandat actif de portée établissement (`proposer_commun`), sur un établissement qui a un site actif. */
@@ -1610,7 +2064,7 @@ function mandatPourLaProposition(
   compteId: string,
   p: Pick<PropositionFausse, 'rubrique' | 'siteId' | 'etablissementId'>,
 ): boolean {
-  return rubriqueDe(p) === 'mot'
+  return estRubriqueCommune(rubriqueDe(p))
     ? mandatCommun(e, compteId, p.etablissementId)
     : mandatActif(e, compteId, p.siteId);
 }

@@ -113,6 +113,11 @@ export interface BlocApercu {
 
 export const TITRES: Record<RubriqueApercu, string> = {
   identite: 'Nom et identité',
+  identite_etablissement: 'Identité de l’établissement',
+  identite_site: 'Nom du site',
+  logo: 'Logo',
+  medias_site: 'Couverture et photos',
+  localisation: 'Adresse et carte',
   mot: 'Mot de la direction',
   frais: 'Frais',
   contact: 'Contact et inscriptions',
@@ -245,6 +250,7 @@ function identite(e: EcolePubliee, commun: boolean): BlocApercu {
     lignes.push({ libelle: 'Type', valeur: libelleTypeEcole[e.typeEcole] });
   if (e.fondeeEn) lignes.push({ libelle: 'Fondée en', valeur: String(e.fondeeEn) });
   if (e.siteWeb) lignes.push({ libelle: 'Site web', valeur: siteWebLisible(e.siteWeb) });
+  if (e.facebookUrl) lignes.push({ libelle: 'Facebook', valeur: siteWebLisible(e.facebookUrl) });
   if (e.agrement) lignes.push({ libelle: 'Agrément', valeur: e.agrement.reference });
   return bloc('identite', 'publie', lignes, null, commun);
 }

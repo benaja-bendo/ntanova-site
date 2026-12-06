@@ -15,6 +15,25 @@ export const ATTRIBUT_EQUIPEMENTS_SERVIS = 'data-equipements-servis';
 export const ATTRIBUT_MOT_SERVI = 'data-mot-servi';
 /** Lot C2-b : le contact et les dates limites d'inscription servis par la fiche (encodé ; vide : aucun). */
 export const ATTRIBUT_CONTACT_SERVI = 'data-contact-servi';
+/** Lot 1 éditeur complet : identité, médias et position réellement servis par la fiche construite (JSON encodé). */
+export const ATTRIBUT_VITRINE_SERVIE = 'data-vitrine-servie';
+
+export interface VitrineServie {
+  nom: string;
+  sigle: string | null;
+  typeEcole: string;
+  fondeeEn: number | null;
+  siteWeb: string | null;
+  facebookUrl: string | null;
+  etiquette: string | null;
+  logoId: string | null;
+  couvertureId: string | null;
+  galerieIds: string[];
+  quartier: string | null;
+  repere: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
 
 /** Une date limite d'inscription portée par une fiche servie. */
 export interface InscriptionServie {
@@ -53,6 +72,8 @@ export interface ValeursServies {
   mot?: string | null;
   /** Lot C2-b : le contact et les dates limites servis ; absent : la fiche ne les dit pas (construction d'avant). */
   contact?: ContactServi;
+  /** Lot 1 éditeur complet : identité, médias et position servis par la fiche construite. */
+  vitrine?: VitrineServie;
 }
 
 /** `absente` : l'adresse publique ne sert pas encore de fiche (site publié depuis la dernière construction). */
@@ -123,6 +144,37 @@ export function encoderContactServi(c: {
   return morceaux.join(' ');
 }
 
+export function encoderVitrineServie(v: VitrineServie): string {
+  return encoder(JSON.stringify(v));
+}
+
+export function decoderVitrineServie(brut: string): VitrineServie | null {
+  try {
+    const o = JSON.parse(decodeURIComponent(brut)) as Record<string, unknown>;
+    if (typeof o?.nom !== 'string') return null;
+    return {
+      nom: o.nom,
+      sigle: typeof o.sigle === 'string' ? o.sigle : null,
+      typeEcole: typeof o.typeEcole === 'string' ? o.typeEcole : 'non_indique',
+      fondeeEn: typeof o.fondeeEn === 'number' ? o.fondeeEn : null,
+      siteWeb: typeof o.siteWeb === 'string' ? o.siteWeb : null,
+      facebookUrl: typeof o.facebookUrl === 'string' ? o.facebookUrl : null,
+      etiquette: typeof o.etiquette === 'string' ? o.etiquette : null,
+      logoId: typeof o.logoId === 'string' ? o.logoId : null,
+      couvertureId: typeof o.couvertureId === 'string' ? o.couvertureId : null,
+      galerieIds: Array.isArray(o.galerieIds)
+        ? o.galerieIds.filter((x): x is string => typeof x === 'string')
+        : [],
+      quartier: typeof o.quartier === 'string' ? o.quartier : null,
+      repere: typeof o.repere === 'string' ? o.repere : null,
+      latitude: typeof o.latitude === 'number' ? o.latitude : null,
+      longitude: typeof o.longitude === 'number' ? o.longitude : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Un attribut vide est écrit sans valeur par Astro (`data-horaires-servis`, sans `=""`) : il vaut la chaîne vide.
 const occurrences = (html: string, attribut: string) =>
   [...html.matchAll(new RegExp(`\\s${attribut}(?:="([^"]*)")?(?=[\\s/>])`, 'g'))].map(
@@ -188,6 +240,13 @@ export function lireValeursServies(html: string): ValeursServies | null {
     const contact = decoderContactServi(brut);
     if (!contact) return null;
     valeurs.contact = contact;
+  }
+  if (occurrences(html, ATTRIBUT_VITRINE_SERVIE).length > 0) {
+    const brut = unSeul(html, ATTRIBUT_VITRINE_SERVIE);
+    if (brut === null) return null;
+    const vitrine = decoderVitrineServie(brut);
+    if (!vitrine) return null;
+    valeurs.vitrine = vitrine;
   }
   return valeurs;
 }

@@ -73,6 +73,14 @@ export interface PropositionARelire {
   mot?: MotARelire | null;
   /** Lot C2-b : pour contact et inscriptions (portée site), départ, changements, catalogue, confirmation et enseigne. */
   contact?: ContactARelire | null;
+  /** Lot 1 éditeur complet : identifiant de lot groupé, retrait urgent et instantanés génériques. */
+  batchId?: string | null;
+  urgent?: boolean;
+  motifUrgent?: string | null;
+  departGenerique?: unknown;
+  proposeGenerique?: unknown;
+  catalogueGenerique?: unknown;
+  sitesAffectes?: PageDuMotARelire[];
 }
 
 /** Une page de l'établissement, et si elle montre le mot (publiée ET confirmée par la direction). */
@@ -132,6 +140,10 @@ export interface PortRelectureVitrine {
     adresse: string,
     rubrique?: RubriqueVitrine,
   ): Promise<ConstatMiseEnLigne>;
+  /** Lot 1 éditeur complet : URL signée temporaire pour prévisualiser un média proposé en relecture admin. */
+  urlMediaProposition?(storagePath: string): Promise<string | null>;
+  /** Lot 1 éditeur complet : nettoie les fichiers de stockage retirés ou refusés après décision. */
+  nettoyerMediasRetires?(): Promise<number>;
 }
 
 /** La phrase d'une décision, contrôlée avant l'appel ; vide : elle peut partir. */
@@ -160,9 +172,27 @@ export function ficheChangee(
         | 'envoyeeLe'
         | 'mot'
         | 'contact'
+        | 'urgent'
+        | 'departGenerique'
+        | 'proposeGenerique'
+        | 'catalogueGenerique'
       >
     >,
 ): boolean {
+  if (p.urgent) return false;
+  if (
+    p.rubrique &&
+    p.rubrique !== 'horaires' &&
+    p.rubrique !== 'equipements' &&
+    p.rubrique !== 'mot' &&
+    p.rubrique !== 'contact'
+  ) {
+    if (p.catalogueGenerique === undefined || p.departGenerique === undefined) return false;
+    const cat = JSON.stringify(p.catalogueGenerique);
+    const dep = JSON.stringify(p.departGenerique);
+    const prop = JSON.stringify(p.proposeGenerique);
+    return cat !== dep && cat !== prop;
+  }
   if (p.rubrique === 'contact') {
     const c = p.contact;
     if (!c) return false;
