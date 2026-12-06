@@ -201,6 +201,9 @@ export const listes = {
     'localisation',
     'enseignement',
     'places_effectifs',
+    'formations_superieur',
+    'admission',
+    'agrement',
   ],
   statut_proposition: [
     'envoyee',

@@ -3,10 +3,16 @@ import {
   dansLeCongo,
   deplacerElement,
   distanceMetres,
+  erreurAdmission,
+  erreurAgrement,
   erreurEnseignement,
+  erreurFormationsSuperieur,
   erreurIdentiteEtablissement,
   erreurPlacesEffectifs,
+  versSqlAdmission,
+  versSqlAgrement,
   versSqlEnseignement,
+  versSqlFormationsSuperieur,
   versSqlIdentiteEtablissement,
   versSqlIdentiteSite,
   versSqlLocalisationProposee,
@@ -225,5 +231,104 @@ describe('editeur-page', () => {
         },
       ],
     });
+  });
+
+  it('valide et sérialise formations_superieur, admission et agrement', () => {
+    const supBase = { formations: [] };
+    const supProp = {
+      formations: [
+        {
+          id: null,
+          titre: ' Licence Informatique ',
+          diplome: 'licence' as const,
+          domaineSlug: 'informatique',
+          dureeAnnees: 3,
+          niveauEntree: 'Bac C ou D',
+          seriesBacAdmises: ['d' as const, 'c' as const],
+          selection: 'dossier' as const,
+          rythmes: ['jour' as const],
+          fraisDossierXaf: 15000,
+          fraisDossierConfirme: true,
+          delivrePar: 'État',
+        },
+      ],
+    };
+    expect(erreurFormationsSuperieur(supProp, supBase)).toBeNull();
+    expect(erreurFormationsSuperieur({ formations: [] }, supBase)).toBeTruthy();
+    expect(versSqlFormationsSuperieur(supProp)).toEqual({
+      programs: [
+        {
+          id: null,
+          title: 'Licence Informatique',
+          diploma: 'licence',
+          domain_slug: 'informatique',
+          duration_years: 3,
+          admission_level: 'Bac C ou D',
+          accepted_bac_tracks: ['c', 'd'],
+          selection: 'dossier',
+          rhythms: ['jour'],
+          application_fee_xaf: 15000,
+          application_fee_confirmed: true,
+          diploma_issuer: 'État',
+        },
+      ],
+    });
+
+    const admBase = { campagnes: [] };
+    const admProp = {
+      campagnes: [
+        {
+          anneeScolaire: '2026-2027',
+          pieces: ['Bac', 'Acte'],
+          ouDeposer: 'Scolarité',
+          surPlaceSeulement: true,
+          etapes: [
+            { etape: 'dossiers' as const, debut: '2026-07-01', fin: '2026-09-30', libelle: null },
+            { etape: 'rentree' as const, debut: '2027-02-01', fin: null, libelle: '2e rentrée' },
+          ],
+        },
+      ],
+    };
+    expect(erreurAdmission(admProp, admBase)).toBeNull();
+    expect(
+      erreurAdmission(
+        {
+          campagnes: [
+            {
+              anneeScolaire: '2026-2027',
+              pieces: [],
+              ouDeposer: null,
+              surPlaceSeulement: false,
+              etapes: [
+                { etape: 'dossiers', debut: '2026-09-30', fin: '2026-07-01', libelle: null },
+              ],
+            },
+          ],
+        },
+        admBase,
+      ),
+    ).toBeTruthy();
+    expect((versSqlAdmission(admProp).admissions as unknown[]).length).toBe(1);
+
+    const agrBase = { agrements: [] };
+    const agrProp = {
+      agrements: [
+        {
+          formationId: null,
+          genre: 'agrement' as const,
+          precisionGenre: null,
+          reference: 'Arrêté n° 2024-118',
+          delivreLe: '2024-05-10',
+          autorite: 'MESRS',
+          lienOfficiel: null,
+          cheminPreuve: 'propositions/00000000-0000-4000-8000-000000000001/preuve.webp',
+        },
+      ],
+    };
+    expect(erreurAgrement(agrProp, agrBase)).toBeNull();
+    expect(
+      erreurAgrement({ agrements: [{ ...agrProp.agrements[0]!, delivreLe: null }] }, agrBase),
+    ).toBeTruthy();
+    expect((versSqlAgrement(agrProp).accreditations as unknown[]).length).toBe(1);
   });
 });

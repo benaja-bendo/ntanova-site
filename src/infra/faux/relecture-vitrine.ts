@@ -39,7 +39,13 @@ import {
   repartirInscriptions,
 } from '../../modele/contact-propose';
 import { apercuApres, lignesEncoreServies, memesLignes } from '../../modele/equipements-proposes';
-import { depuisSqlEnseignement, depuisSqlPlacesEffectifs } from '../../modele/editeur-page';
+import {
+  depuisSqlAdmission,
+  depuisSqlAgrement,
+  depuisSqlEnseignement,
+  depuisSqlFormationsSuperieur,
+  depuisSqlPlacesEffectifs,
+} from '../../modele/editeur-page';
 import { jourDeBrazzaville } from '../../modele/relecture-vitrine';
 import {
   baseContactDe,
@@ -74,6 +80,9 @@ const CLES_SERVIE: Record<RubriqueVitrine, string> = {
   localisation: 'ntanova-faux-ecole-servie-localisation',
   enseignement: 'ntanova-faux-ecole-servie-enseignement',
   places_effectifs: 'ntanova-faux-ecole-servie-places-effectifs',
+  formations_superieur: 'ntanova-faux-ecole-servie-formations-superieur',
+  admission: 'ntanova-faux-ecole-servie-admission',
+  agrement: 'ntanova-faux-ecole-servie-agrement',
 };
 
 /** La révision au catalogue d'une rubrique, pour un site. */
@@ -592,6 +601,86 @@ export function creerRelectureVitrineFausse(): PortRelectureVitrine {
                     ditLe: jour,
                   }))
                 : [];
+            }
+          } else if (r === 'formations_superieur' && site) {
+            const page = e.pages[site.id] ?? { horaires: [], source: null, ditLe: null };
+            const sup = depuisSqlFormationsSuperieur(prop);
+            const avecIds = {
+              formations: sup.formations.map((f) => ({
+                ...f,
+                id: f.id ?? crypto.randomUUID(),
+              })),
+            };
+            e.pages[site.id] = {
+              ...page,
+              formationsSuperieur: avecIds,
+              revisionsVitrine: { ...(page.revisionsVitrine ?? {}), formations_superieur: rev },
+            };
+            const pub = e.pagesPubliees?.[site.id];
+            if (pub) {
+              pub.formations = [
+                ...pub.formations.filter((f) => f.cycle !== 'superieur'),
+                ...avecIds.formations.map((f) => ({
+                  id: f.id!,
+                  cycle: 'superieur' as const,
+                  titre: f.titre,
+                  domaine: f.domaineSlug ? { slug: f.domaineSlug, nom: f.domaineSlug } : null,
+                  serie: null,
+                  diplome: f.diplome,
+                  rythmes: f.rythmes,
+                  dureeAnnees: f.dureeAnnees,
+                  niveauDemande: f.niveauEntree,
+                  selection: f.selection,
+                  fraisDossier: f.fraisDossierConfirme ? f.fraisDossierXaf : null,
+                  delivrePar: f.delivrePar,
+                  detailsDitsLe: jourDeBrazzaville(p.envoyeeLe),
+                })),
+              ];
+            }
+          } else if (r === 'admission' && site) {
+            const page = e.pages[site.id] ?? { horaires: [], source: null, ditLe: null };
+            const adm = depuisSqlAdmission(prop);
+            e.pages[site.id] = {
+              ...page,
+              admission: adm,
+              revisionsVitrine: { ...(page.revisionsVitrine ?? {}), admission: rev },
+            };
+            const pub = e.pagesPubliees?.[site.id];
+            const prem = adm.campagnes[0];
+            if (pub) {
+              pub.admission = prem
+                ? {
+                    anneeScolaire: prem.anneeScolaire,
+                    pieces: prem.pieces,
+                    ouDeposer: prem.ouDeposer,
+                    surPlaceSeulement: prem.surPlaceSeulement,
+                    declareeLe: jourDeBrazzaville(p.envoyeeLe),
+                    etapes: prem.etapes,
+                  }
+                : null;
+            }
+          } else if (r === 'agrement' && site) {
+            const page = e.pages[site.id] ?? { horaires: [], source: null, ditLe: null };
+            const agr = depuisSqlAgrement(prop);
+            e.pages[site.id] = {
+              ...page,
+              agrement: agr,
+              revisionsVitrine: { ...(page.revisionsVitrine ?? {}), agrement: rev },
+            };
+            const pub = e.pagesPubliees?.[site.id];
+            const etabAgr = agr.agrements.find((a) => a.formationId === null);
+            if (pub) {
+              pub.agrement = etabAgr
+                ? {
+                    genre: etabAgr.genre,
+                    precision: etabAgr.precisionGenre,
+                    reference: etabAgr.reference,
+                    delivreLe: etabAgr.delivreLe,
+                    sourceTexte: etabAgr.autorite,
+                    sourceLien: etabAgr.lienOfficiel,
+                    preuve: etabAgr.cheminPreuve ? 'photo' : 'dit_ecole',
+                  }
+                : null;
             }
           }
           Object.assign(p, {

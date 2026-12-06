@@ -39,6 +39,9 @@ export const libelleRubrique: Record<RubriqueVitrine, string> = {
   localisation: 'Adresse, repère et point sur la carte',
   enseignement: 'Niveaux, langues et séries',
   places_effectifs: 'Places disponibles et effectifs',
+  formations_superieur: 'Formations du supérieur',
+  admission: 'Admission et calendrier',
+  agrement: 'Agrément et références officielles',
 };
 
 /** Les rubriques communes à tout l'établissement (exigent un mandat de portée établissement). */
@@ -112,6 +115,24 @@ const MOTS: Record<RubriqueVitrine, { acceptes: string; des: string; vos: string
       acceptes: 'Places et effectifs acceptés',
       des: 'des places et effectifs',
       vos: 'Vos places et effectifs sont',
+      leur: 'leur',
+    },
+    formations_superieur: {
+      acceptes: 'Formations du supérieur acceptées',
+      des: 'des formations du supérieur',
+      vos: 'Vos formations du supérieur sont',
+      leur: 'leur',
+    },
+    admission: {
+      acceptes: 'Admission acceptée',
+      des: 'de l’admission',
+      vos: 'Votre calendrier d’admission est',
+      leur: 'sa',
+    },
+    agrement: {
+      acceptes: 'Agrément accepté',
+      des: 'de l’agrément',
+      vos: 'Vos références d’agrément sont',
       leur: 'leur',
     },
   };
@@ -571,6 +592,9 @@ export const ATTRIBUT_REVISION: Record<RubriqueVitrine, string> = {
   localisation: 'data-revision-localisation',
   enseignement: 'data-revision-enseignement',
   places_effectifs: 'data-revision-places-effectifs',
+  formations_superieur: 'data-revision-formations-superieur',
+  admission: 'data-revision-admission',
+  agrement: 'data-revision-agrement',
 };
 
 /**
