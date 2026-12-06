@@ -53,6 +53,7 @@ import FraisParAn from './fiche/FraisParAn.astro';
 import FormationsDuSuperieur from './fiche/FormationsDuSuperieur.astro';
 import GalerieEcole from './fiche/GalerieEcole.astro';
 import NouvellesEcole from './fiche/NouvellesEcole.astro';
+import PlacesEffectifsEcole from './fiche/PlacesEffectifsEcole.astro';
 import SitesEcole from './fiche/SitesEcole.astro';
 import {
   admissionAMontrer,
@@ -191,6 +192,9 @@ const ouverts = dossiersOuverts(e.admission, aujourdhui);
 const fraisEcole = lignesDeFraisDeLEcole(e.frais ?? []);
 const horaires = libellesDesHoraires(e.horaires);
 const equipements = e.equipements ?? [];
+const placesPubliques = e.placesPubliques ?? [];
+const effectifsPublics = e.effectifsPublics ?? [];
+const avecPlacesEffectifs = placesPubliques.length > 0 || effectifsPublics.length > 0;
 const avecMot = confirmee && !!e.motDirection;
 // L'ancre « L'école » se pose sur le premier bloc présent de la rubrique.
 const premierDeLEcole = avecMot
@@ -244,6 +248,8 @@ const construiteLe =
   data-revision-logo={rev.logo ?? undefined}
   data-revision-medias-site={rev.medias_site ?? undefined}
   data-revision-localisation={rev.localisation ?? undefined}
+  data-revision-enseignement={rev.enseignement ?? undefined}
+  data-revision-places-effectifs={rev.places_effectifs ?? undefined}
   data-construite-le={construiteLe}
   data-horaires-servis={encoderHorairesServis(e.horaires)}
   data-equipements-servis={encoderEquipementsServis(e.equipements)}
@@ -490,6 +496,11 @@ const construiteLe =
             id={ancre('equipements')}
             titre={superieur ? 'Sur le campus' : 'Sur place'}
           />
+        </div>
+      )}
+      {avecPlacesEffectifs && (
+        <div class="o-6">
+          <PlacesEffectifsEcole places={placesPubliques} effectifs={effectifsPublics} />
         </div>
       )}
       {galerie.length > 0 && (

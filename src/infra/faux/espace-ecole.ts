@@ -91,14 +91,18 @@ import {
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
 import {
+  versSqlEnseignement,
   versSqlIdentiteEtablissement,
   versSqlIdentiteSite,
+  versSqlPlacesEffectifs,
   type DivisionOption,
+  type EnseignementSite,
   type EtatEditeurSite,
   type IdentiteEtablissement,
   type LocalisationActuelle,
   type LogoActuel,
   type MediasSiteActuel,
+  type PlacesEffectifsSite,
   type PropositionGenerique,
 } from '../../modele/editeur-page';
 
@@ -188,6 +192,8 @@ export interface PageFausse {
   /** Lot éditeur 1 : identité du site, médias, localisation et révisions unifiées par rubrique. */
   mediasSite?: MediasSiteActuel;
   localisation?: LocalisationActuelle;
+  enseignement?: EnseignementSite;
+  placesEffectifs?: PlacesEffectifsSite;
   revisionsVitrine?: Partial<Record<RubriqueVitrine, string>>;
 }
 
@@ -1851,6 +1857,53 @@ export function localisationSiteFaux(e: EtatEcoleFaux, site: SiteFaux): Localisa
   };
 }
 
+export function enseignementSiteFaux(e: EtatEcoleFaux, site: SiteFaux): EnseignementSite {
+  const page = e.pages?.[site.id];
+  if (page?.enseignement) return page.enseignement;
+  const pub = e.pagesPubliees?.[site.id];
+  return {
+    cycles: pub?.niveaux.length ? [...pub.niveaux] : ['primaire', 'college'],
+    programme: pub?.programme ?? null,
+    langues: pub?.langues?.length ? [...pub.langues] : ['francais'],
+    series: (pub?.formations ?? [])
+      .filter(
+        (f) => f.cycle === 'lycee' || f.cycle === 'technique' || f.cycle === 'autre_formation',
+      )
+      .map((f) => ({
+        cycle: f.cycle as 'lycee' | 'technique' | 'autre_formation',
+        titre: f.titre,
+        serieBac: f.serie,
+        diplome: f.diplome,
+        rythmes: [...f.rythmes],
+      })),
+  };
+}
+
+export function placesEffectifsSiteFaux(e: EtatEcoleFaux, site: SiteFaux): PlacesEffectifsSite {
+  const page = e.pages?.[site.id];
+  if (page?.placesEffectifs) return page.placesEffectifs;
+  const pub = e.pagesPubliees?.[site.id];
+  return {
+    afficherPlacesPublic: Boolean(pub?.placesPubliques?.length),
+    afficherEffectifsPublic: Boolean(pub?.effectifsPublics?.length),
+    places: (pub?.placesPubliques ?? []).map((p) => ({
+      cycle: p.cycle,
+      classe: p.classe,
+      etat: p.etat,
+      precision: p.precision,
+      ditLe: p.ditLe,
+      expireLe: p.expireLe,
+    })),
+    effectifs: (pub?.effectifsPublics ?? []).map((s) => ({
+      cycle: s.cycle,
+      classe: s.classe,
+      tranche: s.tranche,
+      precision: s.precision,
+      ditLe: s.ditLe,
+    })),
+  };
+}
+
 export function baseGeneriqueDe(
   e: EtatEcoleFaux,
   site: SiteFaux,
@@ -1859,6 +1912,8 @@ export function baseGeneriqueDe(
   const etab = etatEtablissementFaux(e, site);
   const medias = mediasSiteFaux(e, site);
   const loc = localisationSiteFaux(e, site);
+  const ens = enseignementSiteFaux(e, site);
+  const pe = placesEffectifsSiteFaux(e, site);
   switch (rubrique) {
     case 'identite_etablissement':
       return versSqlIdentiteEtablissement(etab.identite);
@@ -1905,6 +1960,27 @@ export function baseGeneriqueDe(
         latitude: loc.latitude,
         longitude: loc.longitude,
         position_source: loc.sourcePosition,
+      };
+    case 'enseignement':
+      return versSqlEnseignement(ens);
+    case 'places_effectifs':
+      return {
+        ...versSqlPlacesEffectifs(pe),
+        openings: pe.places.map((p) => ({
+          cycle: p.cycle,
+          level_label: p.classe,
+          state: p.etat,
+          detail: p.precision,
+          said_on: p.ditLe ?? jourDuCongo(),
+          expires_on: p.expireLe ?? jourDuCongo(),
+        })),
+        class_sizes: pe.effectifs.map((s) => ({
+          cycle: s.cycle,
+          level_label: s.classe,
+          band: s.tranche,
+          detail: s.precision,
+          said_on: s.ditLe ?? jourDuCongo(),
+        })),
       };
     default:
       return null;
@@ -1954,6 +2030,8 @@ function construireEtatEditeurFaux(
     logo: etab.logo,
     mediasSite: medias,
     localisation: loc,
+    enseignement: enseignementSiteFaux(e, site),
+    placesEffectifs: placesEffectifsSiteFaux(e, site),
     numeroEnseigne: e.pages?.[site.id]?.numeroEnseigne ?? null,
     bases: {
       identite_etablissement: baseGeneriqueDe(e, site, 'identite_etablissement'),
@@ -1961,6 +2039,8 @@ function construireEtatEditeurFaux(
       logo: baseGeneriqueDe(e, site, 'logo'),
       medias_site: baseGeneriqueDe(e, site, 'medias_site'),
       localisation: baseGeneriqueDe(e, site, 'localisation'),
+      enseignement: baseGeneriqueDe(e, site, 'enseignement'),
+      places_effectifs: baseGeneriqueDe(e, site, 'places_effectifs'),
     },
   };
 }

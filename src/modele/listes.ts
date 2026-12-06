@@ -199,6 +199,8 @@ export const listes = {
     'logo',
     'medias_site',
     'localisation',
+    'enseignement',
+    'places_effectifs',
   ],
   statut_proposition: [
     'envoyee',
