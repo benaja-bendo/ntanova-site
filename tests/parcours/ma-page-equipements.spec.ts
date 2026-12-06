@@ -141,8 +141,8 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
         '/contact/fiche/482913/?sujet=ecole&motif=frais&depuis=direct',
       );
     } else {
-      await expect(blocFrais).toContainText('Délégation P10 requise');
-      await expect(blocFrais.getByRole('button', { name: /^Consulter/ })).toBeVisible();
+      await expect(blocFrais.getByRole('button', { name: /^Modifier/ })).toBeVisible();
+      await expect(blocFrais).not.toContainText('Délégation P10 requise');
     }
     await sansDebordement(page);
     expect(await violations(page)).toEqual([]);
