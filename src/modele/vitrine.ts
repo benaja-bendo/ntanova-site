@@ -82,8 +82,8 @@ export type FormatMedia = keyof typeof FORMATS_MEDIA;
 export const cheminMedia = (m: Pick<MediaPublic, 'id'>, format: FormatMedia): string =>
   `/medias/${m.id}-${format}.webp`;
 
-/** La fiche montre au plus quatre vignettes ; au-delà, « Voir les N » mène à la page des photos. */
-export const VIGNETTES_SUR_LA_FICHE = 4;
+/** La fiche montre au plus trois vignettes ; au-delà, « Voir les N » mène à la page des photos. */
+export const VIGNETTES_SUR_LA_FICHE = 3;
 
 // Ce que la fiche écrit ------------------------------------------------------------------------------------------------
 

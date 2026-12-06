@@ -13,7 +13,7 @@ interface Props {
 }
 const { galerie, nom, lienPhotos } = Astro.props;
 // Lot 3 (planche « Fiche publique ») : trois vignettes sur téléphone, cinq sur ordinateur (la grande, puis quatre en carré).
-const SUR_ORDINATEUR = 4;
+const SUR_ORDINATEUR = 5;
 const montrees = galerie.slice(0, SUR_ORDINATEUR);
 const resteTel = galerie.length - Math.min(galerie.length, VIGNETTES_SUR_LA_FICHE);
 const resteOrdi = galerie.length - montrees.length;
