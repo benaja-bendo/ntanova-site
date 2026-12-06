@@ -202,12 +202,12 @@ select is(public.school_membership_allows(pg_temp.s(21)::uuid, 'proposer_site'),
 select is(public.school_membership_allows(pg_temp.s(11)::uuid, 'proposer_commun'), false,
   'Une rubrique commune demande une portée établissement');
 select is(public.school_membership_allows(pg_temp.s(31)::uuid, 'proposer_site'), true, 'Son second mandat, dans une autre école, vaut aussi');
-select is(public.school_membership_allows(pg_temp.s(11)::uuid, 'engager_frais'), false, 'Engager les frais : désactivé (P10)');
+select is(public.school_membership_allows(pg_temp.s(11)::uuid, 'engager_frais'), true, 'Engager les frais : ouvert au responsable (P10)');
 select pg_temp.qui(pg_temp.c('P'));
 select is(array[public.school_membership_allows(pg_temp.s(21)::uuid, 'proposer_site'), public.school_membership_allows(pg_temp.s(22)::uuid, 'proposer_site'),
                 public.school_membership_allows(pg_temp.s(22)::uuid, 'proposer_commun')], array[true, true, true],
   'Paul, responsable de l''établissement, couvre ses sites et les rubriques communes');
-select is(array[public.school_membership_allows(pg_temp.s(11)::uuid, 'proposer_site'), public.school_membership_allows(pg_temp.s(21)::uuid, 'engager_frais')],
+select is(array[public.school_membership_allows(pg_temp.s(11)::uuid, 'proposer_site'), public.school_membership_allows(pg_temp.s(11)::uuid, 'engager_frais')],
   array[false, false], 'Rien chez une autre école, ni les frais');
 select pg_temp.qui(pg_temp.c('L'));
 select is(array[public.school_membership_allows(pg_temp.s(21)::uuid, 'proposer_site'), public.school_membership_allows(pg_temp.s(22)::uuid, 'proposer_site'),
