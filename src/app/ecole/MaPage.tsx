@@ -1723,7 +1723,7 @@ export function MaPage({
                 <Bloc
                   key="admission"
                   id="admission"
-                  titre="Admission et calendrier"
+                  titre="Admission"
                   pastille={pastilleEditeur(
                     Boolean(etat.lot1.valeurs.admission),
                     propAdm,
