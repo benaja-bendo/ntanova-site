@@ -131,6 +131,39 @@ describe('les étapes de la fiche', () => {
     ).toHaveProperty('photo');
   });
 
+  it('1/3 à distance : champ vide autorisé, lien court ou illisible bloqué, position valide part sans précision GPS', () => {
+    const photos = [unePhoto('p1', 'signboard')];
+    expect(erreursEtape1(fiche({ photos, modePosition: 'a_distance', positionTexte: '' }))).toEqual(
+      {},
+    );
+    expect(
+      erreursEtape1(
+        fiche({
+          photos,
+          modePosition: 'a_distance',
+          positionTexte: 'https://maps.app.goo.gl/abc123',
+        }),
+      ).position,
+    ).toMatch(/lien court/i);
+    expect(
+      erreursEtape1(
+        fiche({ photos, modePosition: 'a_distance', positionTexte: 'près du rond-point' }),
+      ).position,
+    ).toMatch(/illisible/i);
+
+    const aDistanceValide = fiche({
+      photos,
+      modePosition: 'a_distance',
+      positionTexte: '-4.79105, 11.92500',
+      position: { latitude: -4.79105, longitude: 11.925 },
+      precisionM: null,
+    });
+    expect(erreursEtape1(aDistanceValide)).toEqual({});
+    const releve = versReleve(aDistanceValide);
+    expect(releve.position).toEqual({ latitude: -4.79105, longitude: 11.925 });
+    expect(releve.precisionM).toBeNull();
+  });
+
   it('2/3 demande le nom de l’enseigne et un numéro complet s’il y en a un', () => {
     expect(erreursEtape2(fiche())).toHaveProperty('nomEnseigne');
     expect(

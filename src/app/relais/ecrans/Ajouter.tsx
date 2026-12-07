@@ -28,6 +28,7 @@ import {
   repereManquant,
 } from '../../../modele/repere';
 import { plusProche, PRECISION_SUFFISANTE_M, type Point } from '../../../modele/geo';
+import { ecrirePosition, lirePositionRelais } from '../../../modele/coordonnees';
 import { listes, type Valeur } from '../../../modele/listes';
 import type { EcoleACompleter, ReleveRecu } from '../../../modele/ports';
 import { normaliserTelephone, numeroCongolaisSuspect } from '../../../modele/telephone';
@@ -172,9 +173,13 @@ function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier })
   // Ce que NTanova attend du relais (absent d'une école nouvelle : tout est demandé).
   const photoExigee = fiche.taches?.photo ?? true;
   const positionAttendue = fiche.taches?.position ?? true;
-  const [recherche, setRecherche] = useState(!fiche.position && positionAttendue);
+  const aDistance = fiche.modePosition === 'a_distance';
+  const [recherche, setRecherche] = useState(!fiche.position && positionAttendue && !aDistance);
   const arret = useRef<() => void>(() => {});
+  const generationGps = useRef(0);
+  const generationSaisie = useRef(0);
   const monte = useRef(true);
+  const champPosition = useRef<HTMLInputElement>(null);
 
   // Des photos en cours d'allègement : « Suivant » attend qu'elles soient gardées, sinon la fiche partirait sans elles.
   const [allegement, setAllegement] = useState(0);
@@ -229,7 +234,7 @@ function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier })
     }
   };
 
-  const verifier = async (m: Mesure) => {
+  const trouverDoublon = async (point: Point) => {
     // La fiche qu'on corrige n'est pas un doublon d'elle-même : ni son relevé du téléphone, ni sa ligne du cache.
     const corrigee = fiche.corrigeReleveId;
     const ecoles = ((await lireMemoire('ecoles')) ?? []).filter((e) => e.id !== corrigee);
@@ -243,7 +248,12 @@ function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier })
     // Un relevé pas encore accepté n'est pas un campus : si c'est « la même », son identifiant ne part jamais comme
     // identifiant de campus (la base le refuserait). Seul un campus connu est désigné par son identifiant.
     const connues = ecoles.map((e) => ({ ...e, id: e.genre === 'releve' ? null : e.id }));
-    const proche = plusProche(m, [...connues, ...autres]);
+    return plusProche(point, [...connues, ...autres]);
+  };
+
+  const verifier = async (m: Mesure, gen: number) => {
+    const proche = await trouverDoublon(m);
+    if (gen !== generationGps.current) return;
     const champs: Partial<FicheLocale> = {
       position: { latitude: m.latitude, longitude: m.longitude },
       precisionM: m.precisionM,
@@ -261,14 +271,21 @@ function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier })
     else await base.fiches.update(fiche.id, champs);
   };
 
-  /** Écoute le GPS ; l'état ne change que dans les rappels. */
+  /** Écoute le GPS ; l'état ne change que dans les rappels de la mesure en cours. */
   const ecouterGps = () => {
+    const gen = ++generationGps.current;
     arret.current();
-    const { fin, arreter } = mesurerPosition(setMesure);
+    const { fin, arreter } = mesurerPosition((m) => {
+      if (gen === generationGps.current) setMesure(m);
+    });
     arret.current = arreter;
     fin
-      .then(verifier)
+      .then((m) => {
+        if (gen !== generationGps.current) return;
+        return verifier(m, gen);
+      })
       .catch((e: unknown) => {
+        if (gen !== generationGps.current) return;
         const code = lireErreurPosition(e instanceof Error ? e.message : undefined);
         setErreurPosition(code);
         // L'état de l'autorisation et l'écran d'accueil, sans rien de personnel : de quoi comprendre le blocage ensuite.
@@ -280,7 +297,9 @@ function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier })
           ),
         );
       })
-      .finally(() => setRecherche(false));
+      .finally(() => {
+        if (gen === generationGps.current) setRecherche(false);
+      });
   };
 
   const prendrePosition = () => {
@@ -289,14 +308,95 @@ function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier })
     ecouterGps();
   };
 
-  // Le relais va dans les réglages du téléphone, puis revient : la mesure se relance toute seule.
-  useReprisePosition(erreurPosition !== null && erreurPosition !== 'absente', prendrePosition);
+  /**
+   * Le relais n'est pas devant l'école : on coupe le GPS, on efface une éventuelle position GPS prise par erreur
+   * (chez lui) et on garde ce choix dans le brouillon pour ne pas relancer le GPS au retour de Google Maps.
+   */
+  const passerADistance = () => {
+    generationGps.current += 1;
+    generationSaisie.current += 1;
+    arret.current();
+    setRecherche(false);
+    setMesure(null);
+    setErreurPosition(null);
+    setErreurs((avant) => ({ ...avant, position: undefined }));
+    modifier((f) => ({
+      modePosition: 'a_distance',
+      positionTexte: '',
+      position: null,
+      precisionM: null,
+      prisLe: null,
+      ...(f.type === 'contre_visite' ? {} : { doublonPropose: null, reponseDoublon: null }),
+    }));
+  };
+
+  /** Retour au GPS si le relais a choisi le mode à distance par erreur ou s'il arrive finalement sur place. */
+  const revenirAuGps = () => {
+    generationSaisie.current += 1;
+    setErreurPosition(null);
+    setMesure(null);
+    setErreurs((avant) => ({ ...avant, position: undefined }));
+    modifier((f) => ({
+      modePosition: 'gps',
+      positionTexte: '',
+      position: null,
+      precisionM: null,
+      prisLe: null,
+      ...(f.type === 'contre_visite' ? {} : { doublonPropose: null, reponseDoublon: null }),
+    }));
+    setRecherche(true);
+    ecouterGps();
+  };
+
+  /** Lecture immédiate d'une position collée (coordonnées ou lien Google Maps), gardée dans le brouillon. */
+  const surSaisiePosition = (texte: string) => {
+    const gen = ++generationSaisie.current;
+    const lecture = lirePositionRelais(texte);
+    setErreurs((avant) => ({ ...avant, position: undefined }));
+    if (!lecture.position) {
+      modifier((f) => ({
+        modePosition: 'a_distance',
+        positionTexte: texte,
+        position: null,
+        precisionM: null,
+        prisLe: null,
+        ...(f.type === 'contre_visite' ? {} : { doublonPropose: null, reponseDoublon: null }),
+      }));
+      return;
+    }
+    const point = lecture.position;
+    const prisLe = new Date().toISOString();
+    modifier({
+      modePosition: 'a_distance',
+      positionTexte: texte,
+      position: point,
+      precisionM: null,
+      prisLe,
+    });
+    if (fiche.type !== 'contre_visite') {
+      void trouverDoublon(point).then((proche) => {
+        if (gen !== generationSaisie.current || !monte.current) return;
+        modifier({
+          doublonPropose: proche ? { ecoleId: proche.id, nom: proche.nom } : null,
+          reponseDoublon: null,
+        });
+      });
+    }
+  };
+
+  // Le relais va dans les réglages du téléphone, puis revient : la mesure se relance toute seule (sauf s'il est passé à distance).
+  useReprisePosition(
+    !aDistance && erreurPosition !== null && erreurPosition !== 'absente',
+    prendrePosition,
+  );
 
   useEffect(() => {
     monte.current = true;
-    if (!fiche.position && positionAttendue) ecouterGps();
+    if (!fiche.position && positionAttendue && fiche.modePosition !== 'a_distance') ecouterGps();
     return () => {
       monte.current = false;
+      generationGps.current += 1;
+      generationSaisie.current += 1;
       arret.current();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -309,7 +409,13 @@ function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier })
   const suivant = () => {
     const e = erreursEtape1(fiche);
     setErreurs(e);
-    if (Object.keys(e).length > 0) return;
+    if (Object.keys(e).length > 0) {
+      if (e.position) {
+        champPosition.current?.scrollIntoView({ block: 'center' });
+        champPosition.current?.focus();
+      }
+      return;
+    }
     if (repereManquant(fiche.repere) && !fichesDejaRelancees.has(fiche.id)) {
       fichesDejaRelancees.add(fiche.id);
       setRelanceRepere(true);
@@ -319,6 +425,7 @@ function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier })
   };
 
   const precision = fiche.precisionM ?? mesure?.precisionM ?? null;
+  const lectureSaisie = aDistance ? lirePositionRelais(fiche.positionTexte ?? '') : null;
 
   const libellePrendre =
     fiche.position || fiche.dejaRecu?.position ? 'Reprendre' : 'Prendre la position';
@@ -435,96 +542,175 @@ function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier })
             libelleAide="Aide : la position"
             aide={
               <p>
-                Placez-vous devant l’entrée, à découvert. La position dit aux familles où est
-                l’école sur la carte.
+                Placez-vous devant l’entrée, à découvert. Si vous remplissez la fiche plus tard,
+                touchez «&nbsp;Je ne suis pas devant l’école&nbsp;» pour coller sa position depuis
+                Google Maps.
               </p>
             }
           />
           {fiche.dejaRecu && <PositionRecue fiche={fiche} />}
-          {erreurPosition ? (
-            <AidePosition erreur={erreurPosition} surReessayer={prendrePosition} />
-          ) : (
-            <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">
-              {fiche.position && !recherche && (
-                <MiniCarte position={fiche.position} libelle="La position prise" />
-              )}
-              <div className="flex min-h-[64px] items-center gap-3 px-3 py-2.5">
-                {recherche ? (
-                  <IconeChargement className="size-5 animate-spin text-primary motion-reduce:animate-none" />
-                ) : fiche.position ? (
-                  <IconeFait className="size-5 text-primary" />
-                ) : (
-                  <IconeLieu className="size-5 text-muted-foreground" />
+          {aDistance ? (
+            <>
+              <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">
+                {fiche.position && (
+                  <MiniCarte position={fiche.position} libelle="La position saisie" />
                 )}
-                <span className="flex min-w-0 flex-1 flex-col" aria-live="polite">
-                  {recherche ? (
-                    <>
-                      <b>Recherche de la position…</b>
-                      {mesure && (
-                        <span className="text-[13px] text-muted-foreground">
-                          précision {Math.round(mesure.precisionM)}&nbsp;m
+                <div className="flex flex-col gap-3 px-3 py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      {fiche.position ? (
+                        <IconeFait className="size-5 shrink-0 text-primary" />
+                      ) : (
+                        <IconeLieu className="size-5 shrink-0 text-muted-foreground" />
+                      )}
+                      <span className="flex min-w-0 flex-col" aria-live="polite">
+                        <b>
+                          {fiche.position ? 'Position saisie à distance' : 'Pas devant l’école'}
+                        </b>
+                        {fiche.position && (
+                          <span className="text-[13px] text-muted-foreground tabular-nums">
+                            {ecrirePosition(fiche.position)}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <Button type="button" variant="quiet" size="default" onClick={revenirAuGps}>
+                      Je suis sur place (GPS)
+                    </Button>
+                  </div>
+                  <Champ
+                    libelle="Position de l’école (Google Maps)"
+                    facultatif
+                    aide="Dans Google Maps, faites un appui long sur le portail de l’école puis copiez les chiffres (ex. : -4.79105, 11.92500). Un lien Google Maps complet marche aussi."
+                    erreur={lectureSaisie?.erreur ?? erreurs.position}
+                  >
+                    {(a) => (
+                      <input
+                        {...a}
+                        ref={champPosition}
+                        className={classeChamp}
+                        type="text"
+                        inputMode="text"
+                        autoComplete="off"
+                        placeholder="-4.79105, 11.92500 ou lien Google Maps"
+                        value={fiche.positionTexte ?? ''}
+                        onChange={(e) => surSaisiePosition(e.target.value)}
+                      />
+                    )}
+                  </Champ>
+                </div>
+              </div>
+              {fiche.position ? (
+                <VoirSurLaCarte
+                  position={fiche.position}
+                  precisionM={null}
+                  legende="Position saisie à distance"
+                />
+              ) : (
+                (fiche.positionTexte ?? '').trim() === '' && (
+                  <p className="m-0 text-[13px] text-muted-foreground">
+                    Sans position, vous pouvez continuer&nbsp;: NTanova le verra.
+                  </p>
+                )
+              )}
+            </>
+          ) : (
+            <>
+              {erreurPosition ? (
+                <AidePosition erreur={erreurPosition} surReessayer={prendrePosition} />
+              ) : (
+                <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-card">
+                  {fiche.position && !recherche && (
+                    <MiniCarte position={fiche.position} libelle="La position prise" />
+                  )}
+                  <div className="flex min-h-[64px] items-center gap-3 px-3 py-2.5">
+                    {recherche ? (
+                      <IconeChargement className="size-5 animate-spin text-primary motion-reduce:animate-none" />
+                    ) : fiche.position ? (
+                      <IconeFait className="size-5 text-primary" />
+                    ) : (
+                      <IconeLieu className="size-5 text-muted-foreground" />
+                    )}
+                    <span className="flex min-w-0 flex-1 flex-col" aria-live="polite">
+                      {recherche ? (
+                        <>
+                          <b>Recherche de la position…</b>
+                          {mesure && (
+                            <span className="text-[13px] text-muted-foreground">
+                              précision {Math.round(mesure.precisionM)}&nbsp;m
+                            </span>
+                          )}
+                        </>
+                      ) : fiche.position && precision !== null ? (
+                        <>
+                          <b>Position prise</b>
+                          <span className="text-[13px] text-muted-foreground">
+                            à {Math.round(precision)}&nbsp;m près
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[15px] text-muted-foreground">
+                          {positionAttendue
+                            ? 'Pas encore de position.'
+                            : 'NTanova connaît déjà la position. Reprenez-la seulement si elle est fausse.'}
                         </span>
                       )}
-                    </>
-                  ) : fiche.position && precision !== null ? (
-                    <>
-                      <b>Position prise</b>
-                      <span className="text-[13px] text-muted-foreground">
-                        à {Math.round(precision)}&nbsp;m près
-                      </span>
-                    </>
-                  ) : (
-                    <span className="text-[15px] text-muted-foreground">
-                      {positionAttendue
-                        ? 'Pas encore de position.'
-                        : 'NTanova connaît déjà la position. Reprenez-la seulement si elle est fausse.'}
                     </span>
-                  )}
-                </span>
-                {!recherche && (
-                  <Button
-                    variant="quiet"
-                    size="sm"
-                    aria-label={
-                      fiche.position || fiche.dejaRecu?.position
-                        ? 'Reprendre la position'
-                        : undefined
-                    }
-                    onClick={prendrePosition}
-                  >
-                    {libellePrendre}
-                  </Button>
+                    {!recherche && (
+                      <Button
+                        variant="quiet"
+                        size="sm"
+                        aria-label={
+                          fiche.position || fiche.dejaRecu?.position
+                            ? 'Reprendre la position'
+                            : undefined
+                        }
+                        onClick={prendrePosition}
+                      >
+                        {libellePrendre}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )}
+              {!recherche && fiche.position && (
+                <VoirSurLaCarte
+                  position={fiche.position}
+                  precisionM={precision}
+                  legende="Position prise maintenant"
+                />
+              )}
+              {!recherche &&
+                fiche.position &&
+                precision !== null &&
+                precision > PRECISION_SUFFISANTE_M && (
+                  <Bande ton="attention" icone={<IconeAlerte />}>
+                    <p>
+                      La précision est faible. Placez-vous devant l’entrée, à découvert, puis
+                      reprenez la position.
+                    </p>
+                  </Bande>
                 )}
-              </div>
-            </div>
-          )}
-          {!recherche && fiche.position && (
-            <VoirSurLaCarte
-              position={fiche.position}
-              precisionM={precision}
-              legende="Position prise maintenant"
-            />
-          )}
-          {!recherche &&
-            fiche.position &&
-            precision !== null &&
-            precision > PRECISION_SUFFISANTE_M && (
-              <Bande ton="attention" icone={<IconeAlerte />}>
-                <p>
-                  La précision est faible. Placez-vous devant l’entrée, à découvert, puis reprenez
-                  la position.
+              {!recherche && precision !== null && aideDePrecision(precision, environnement) && (
+                <Bande ton="attention" icone={<IconeInfo />}>
+                  <p>{aideDePrecision(precision, environnement)}</p>
+                </Bande>
+              )}
+              {erreurPosition && !fiche.position && (
+                <p className="m-0 text-[13px] text-muted-foreground">
+                  Sans position, vous pouvez continuer&nbsp;: NTanova le verra.
                 </p>
-              </Bande>
-            )}
-          {!recherche && precision !== null && aideDePrecision(precision, environnement) && (
-            <Bande ton="attention" icone={<IconeInfo />}>
-              <p>{aideDePrecision(precision, environnement)}</p>
-            </Bande>
-          )}
-          {erreurPosition && !fiche.position && (
-            <p className="m-0 text-[13px] text-muted-foreground">
-              Sans position, vous pouvez continuer&nbsp;: NTanova le verra.
-            </p>
+              )}
+              <Button
+                type="button"
+                variant="quiet"
+                size="default"
+                className="self-start"
+                onClick={passerADistance}
+              >
+                Je ne suis pas devant l’école
+              </Button>
+            </>
           )}
         </section>
 

@@ -20,6 +20,7 @@ import { seraPris, type ChoixDeFiche } from '../../modele/comparaison-fiche';
 import { comparerAvecLEcole, decisionDAcceptation, relectureDe } from '../../modele/relecture';
 import { ComparaisonDeFiche, NouveauSite } from './AvantApres';
 import { arrondissementDeLaPosition } from '../../modele/carte/plan';
+import { lienGoogleMaps } from '../../modele/coordonnees';
 import { correctionsDuMode, lireChampPosition } from '../../modele/correction-ecole';
 import { ageDe, trierParAnciennete } from '../../modele/age';
 import { peutParaitreSurLeSite } from '../../modele/photos-publiques';
@@ -1294,20 +1295,36 @@ function Detail({
                         : 'Zone inconnue'}
               </span>
               {position && (
-                <a
-                  className="inline-flex min-h-10 shrink-0 items-center text-[15px] text-primary underline underline-offset-4"
-                  href={`https://www.openstreetmap.org/?mlat=${position.latitude}&mlon=${position.longitude}#map=18/${position.latitude}/${position.longitude}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Voir sur OpenStreetMap"
-                >
-                  Carte
-                </a>
+                <span className="inline-flex shrink-0 flex-wrap items-center gap-3">
+                  <a
+                    className="inline-flex min-h-10 shrink-0 items-center text-[15px] text-primary underline underline-offset-4"
+                    href={`https://www.openstreetmap.org/?mlat=${position.latitude}&mlon=${position.longitude}#map=18/${position.latitude}/${position.longitude}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Voir sur OpenStreetMap"
+                  >
+                    Carte
+                  </a>
+                  {detail.position !== null && detail.precisionM === null && (
+                    <a
+                      className="inline-flex min-h-10 shrink-0 items-center text-[15px] text-primary underline underline-offset-4"
+                      href={lienGoogleMaps(position)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Google Maps
+                    </a>
+                  )}
+                </span>
               )}
             </dd>
             <span className="text-[13px] text-muted-foreground">
               {[
-                detail.precisionM !== null ? `précision ${Math.round(detail.precisionM)} m` : null,
+                detail.precisionM !== null
+                  ? `précision ${Math.round(detail.precisionM)} m`
+                  : detail.position !== null
+                    ? 'position saisie à distance (sans GPS)'
+                    : null,
                 valeurs.repere ? `repère : ${valeurs.repere}` : null,
                 horsDuSecteur ? `hors du secteur de ${detail.relais}` : null,
               ]

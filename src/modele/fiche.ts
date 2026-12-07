@@ -6,6 +6,7 @@
 import { z } from './zod';
 import { listes, niveauxConnus, typeConnu, type Valeur } from './listes';
 import { formationsDesNiveaux, lireFormationsVues } from './formations-rapides';
+import { lirePositionRelais } from './coordonnees';
 import type { Point } from './geo';
 import type {
   ContactAEnvoyer,
@@ -141,6 +142,14 @@ export interface FicheLocale {
   position: Point | null;
   precisionM: number | null;
   prisLe: string | null;
+  /**
+   * Comment la position est saisie sur ce brouillon : par le GPS sur place (défaut, absent des fiches d'avant),
+   * ou à distance (coordonnées / lien Google Maps collé, ou sans position). Gardé dans le brouillon pour que le
+   * GPS ne se relance pas tout seul si le navigateur recharge l'onglet au retour de Google Maps.
+   */
+  modePosition?: 'gps' | 'a_distance';
+  /** Le texte collé dans le champ de position à distance, gardé dans le brouillon. */
+  positionTexte?: string;
   /** L'école publiée (ou la fiche du téléphone, sans identifiant d'école) relevée à moins de 40 m. */
   doublonPropose: { ecoleId: string | null; nom: string } | null;
   reponseDoublon: Valeur<'reponse_doublon'> | null;
@@ -437,6 +446,10 @@ export function erreursEtape1(fiche: FicheLocale): Erreurs {
   if (erreurs.photos) {
     if (enseigneExigee) erreurs.photo = erreurs.photos;
     delete erreurs.photos;
+  }
+  if (fiche.modePosition === 'a_distance' && (fiche.positionTexte ?? '').trim() !== '') {
+    const lecture = lirePositionRelais(fiche.positionTexte ?? '');
+    if (lecture.erreur) erreurs.position = lecture.erreur;
   }
   return erreurs;
 }
