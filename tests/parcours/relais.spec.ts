@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   ajouterUneEcole,
   attendreLaLecture,
+  envoyerSansBonus,
   prendrePhotoEtPosition,
   seConnecter,
   toutEstEnvoye,
@@ -280,5 +281,123 @@ test.describe('espace relais', () => {
       const largeur = await page.evaluate(() => document.documentElement.scrollWidth);
       expect(largeur, ecran).toBeLessThanOrEqual(360);
     }
+  });
+});
+
+const PHOTO_ENSEIGNE = new URL('./fichiers/enseigne.jpg', import.meta.url).pathname;
+
+test.describe('position saisie à distance', () => {
+  test.use({ permissions: ['geolocation'] });
+
+  test('le mode à distance persiste après rechargement sans relancer le GPS, guide sur un lien court, envoie sans précision GPS et se signale dans « À valider »', async ({
+    page,
+    context,
+  }) => {
+    // La position GPS actuelle du relais (chez lui, loin de l'école) : elle ne doit jamais partir quand il choisit à distance.
+    await context.setGeolocation({ latitude: -4.2634, longitude: 15.2429, accuracy: 9 });
+    await seConnecter(page, '/relais/');
+    await attendreLaLecture(page);
+
+    await page.getByRole('button', { name: 'Ajouter une école' }).click();
+    await expect(page.getByRole('heading', { name: 'Photo et lieu' })).toBeVisible();
+    await expect(page.getByText('Position prise')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Je ne suis pas devant l’école' }).click();
+    await expect(page.getByText('Pas devant l’école', { exact: true })).toBeVisible();
+    // Le choix « à distance » est persisté dans le brouillon (IndexedDB) avant que le relais quitte l'onglet.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise<string | undefined>((resoudre) => {
+              const q = indexedDB.open('ntanova-relais');
+              q.onsuccess = () => {
+                const l = q.result.transaction('fiches').objectStore('fiches').getAll();
+                l.onsuccess = () => {
+                  const f = (l.result as { etat: string; modePosition?: string }[]).find(
+                    (x) => x.etat === 'brouillon',
+                  );
+                  resoudre(f?.modePosition);
+                };
+              };
+            }),
+        ),
+      )
+      .toBe('a_distance');
+
+    // L'onglet se recharge quand le relais revient de Google Maps : le mode à distance reste actif et le GPS ne repart pas.
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Photo et lieu' })).toBeVisible();
+    await expect(page.getByText('Pas devant l’école', { exact: true })).toBeVisible();
+    await expect(page.getByText('Position prise')).toHaveCount(0);
+
+    // La photo d'enseigne reste obligatoire (ici choisie dans la galerie).
+    await page.locator('input[type=file]').first().setInputFiles(PHOTO_ENSEIGNE);
+    await expect(page.getByAltText("La photo de l'enseigne")).toBeVisible();
+
+    const champ = page.getByLabel(/Position de l’école/);
+    // Un lien court Google Maps affiche l'aide dédiée et empêche de passer silencieusement à l'étape 2.
+    await champ.fill('https://maps.app.goo.gl/abc123');
+    await expect(page.getByText(/lien court Google Maps/i)).toBeVisible();
+    await page.getByRole('button', { name: 'Suivant' }).click();
+    await expect(page.getByRole('heading', { name: 'Photo et lieu' })).toBeVisible();
+
+    // Des coordonnées copiées sur Google Maps sont lues immédiatement et gardées dans le brouillon.
+    await champ.fill('-4.79812, 11.91234');
+    await expect(page.getByText('Position saisie à distance')).toBeVisible();
+    await expect(page.getByText('-4.79812, 11.91234', { exact: true })).toBeVisible();
+
+    await page.getByLabel('Comment la trouver ?').fill('Derrière la pharmacie');
+    await page.getByRole('button', { name: 'Suivant' }).click();
+
+    await page.getByLabel("Nom de l'établissement").fill('[École à distance]');
+    await page.getByRole('button', { name: 'Primaire' }).click();
+    await page.getByRole('button', { name: 'Suivant' }).click();
+
+    await page.getByRole('button', { name: 'Personne' }).click();
+    await envoyerSansBonus(page);
+    await toutEstEnvoye(page, 20_000);
+
+    const releveEnvoye = await page.evaluate(() => {
+      const etat = JSON.parse(localStorage.getItem('ntanova-faux-serveur') ?? '{}') as {
+        releves?: Record<
+          string,
+          {
+            nomEnseigne: string;
+            position: { latitude: number; longitude: number } | null;
+            precisionM: number | null;
+          }
+        >;
+      };
+      return Object.values(etat.releves ?? {}).find((r) => r.nomEnseigne === '[École à distance]');
+    });
+    expect(releveEnvoye?.position).toEqual({ latitude: -4.79812, longitude: 11.91234 });
+    expect(releveEnvoye?.precisionM).toBeNull();
+
+    // Côté administration, la fiche signale clairement que la position a été saisie à distance.
+    await page.goto('/admin/#valider');
+    await expect(page.getByRole('heading', { name: 'À valider' })).toBeVisible();
+    await page.getByRole('link', { name: /\[École à distance\]/ }).click();
+    await expect(page.getByText(/position saisie à distance \(sans GPS\)/i)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Google Maps' })).toBeVisible();
+  });
+
+  test('le relais peut repasser en mode GPS s’il a choisi à distance par erreur', async ({
+    page,
+    context,
+  }) => {
+    await context.setGeolocation({ latitude: -4.7982, longitude: 11.9, accuracy: 8 });
+    await seConnecter(page, '/relais/');
+    await attendreLaLecture(page);
+
+    await page.getByRole('button', { name: 'Ajouter une école' }).click();
+    await expect(page.getByText('Position prise')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Je ne suis pas devant l’école' }).click();
+    await expect(page.getByText('Pas devant l’école', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Je suis sur place (GPS)' }).click();
+    await expect(page.getByText('Position prise')).toBeVisible();
+    await expect(page.getByText('à 8 m près')).toBeVisible();
   });
 });
