@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErreurDepart, ErreurInvitation } from '../../src/modele/espace-ecole';
 import { ErreurProposition } from '../../src/modele/vitrine-ecole';
-import { ErreurSession } from '../../src/modele/ports';
+import { ErreurReseau, ErreurSession } from '../../src/modele/ports';
 import { creerEspaceEcole, nomDuSiteLu } from '../../src/infra/supabase/espace-ecole';
 
 // Le module lit la configuration de la construction ; ici, le client est fabriqué par le test.
@@ -25,6 +25,10 @@ function fabriqueFausse(
   ) => { data: unknown; error: unknown } | Promise<{ data: unknown; error: unknown }>,
   options: {
     sessionInitiale?: { user: { id: string; email: string } } | null;
+    getSession?: () => Promise<{
+      data: { session: { user: { id: string; email: string } } | null };
+      error: unknown;
+    }>;
     tables?: Record<string, { data: unknown; error: unknown }>;
   } = {},
 ) {
@@ -48,10 +52,12 @@ function fabriqueFausse(
           }),
           signOut,
           dispose,
-          getSession: async () => ({
-            data: { session: options.sessionInitiale ?? null },
-            error: null,
-          }),
+          getSession:
+            options.getSession ??
+            (async () => ({
+              data: { session: options.sessionInitiale ?? null },
+              error: null,
+            })),
         },
         from: (table: string) => ({
           select: () => ({
@@ -91,24 +97,28 @@ beforeEach(() => vi.stubGlobal('navigator', { onLine: true }));
 afterEach(() => vi.unstubAllGlobals());
 
 describe('la session de l’école', () => {
-  it('se déconnecter sans réponse du serveur oublie quand même la session, et un nouveau client sert la suivante', async () => {
+  it('se déconnecter sans réponse du serveur oublie quand même la session et vide le stockage sans détruire le client partagé', async () => {
+    const brut = JSON.stringify({ user: { id: 'compte-1', email: 'rose@exemple.test' } });
+    const stockage = stockageMemoire({ 'ntanova-session': brut });
     const f = fabriqueFausse(() => ({ data: [], error: null }));
-    const port = creerEspaceEcole(f.fabrique);
+    const port = creerEspaceEcole(f.fabrique, stockage);
     await port.session.connecterAvecGoogle('jeton-google', 'nonce');
     expect(port.compte()?.email).toBe('rose@exemple.test');
 
     await port.session.deconnecter();
     expect(f.signOut).toHaveBeenCalledWith({ scope: 'local' });
     expect(port.compte()).toBeNull();
-    expect(f.dispose).toHaveBeenCalledTimes(1);
+    expect(stockage.map.has('ntanova-session')).toBe(false);
+    // Le client partagé de l'appareil n'est jamais détruit (`dispose`) : le même client sert la connexion suivante.
+    expect(f.dispose).not.toHaveBeenCalled();
 
     await port.session.connecterAvecGoogle('jeton-google', 'nonce');
-    expect(f.fabrique).toHaveBeenCalledTimes(2);
+    expect(f.fabrique).toHaveBeenCalledTimes(1);
   });
 
   it('une fin de session venue du serveur prévient l’écran ; une déconnexion voulue, non', async () => {
     const f = fabriqueFausse(() => ({ data: [], error: null }));
-    const port = creerEspaceEcole(f.fabrique);
+    const port = creerEspaceEcole(f.fabrique, stockageMemoire());
     const fin = vi.fn();
     port.surFinDeSession(fin);
     await port.session.connecterAvecGoogle('g', 'n');
@@ -127,18 +137,28 @@ describe('la session de l’école', () => {
       error: { code: string; message: string };
     }>();
     const f = fabriqueFausse(() => reponse.promise);
-    const port = creerEspaceEcole(f.fabrique);
+    const port = creerEspaceEcole(f.fabrique, stockageMemoire());
     const fin = vi.fn();
     port.surFinDeSession(fin);
     await port.session.connecterAvecGoogle('g', 'n');
     const ancienneLecture = port.mesMandats();
     port.oublier();
     const compte = await port.session.connecterAvecGoogle('g', 'n');
-    f.rappelsAuth[0]!('SIGNED_OUT');
     reponse.resolve({ data: null, error: { code: 'PGRST301', message: 'JWT expired' } });
     await expect(ancienneLecture).rejects.toBeInstanceOf(ErreurSession);
     expect(port.compte()).toBe(compte);
     expect(fin).not.toHaveBeenCalled();
+  });
+
+  it('oublier() ne vide que la mémoire de l’onglet et ne touche jamais le stockage partagé', async () => {
+    const brut = JSON.stringify({ user: { id: 'compte-2', email: 'paul@exemple.test' } });
+    const stockage = stockageMemoire({ 'ntanova-session': brut });
+    const f = fabriqueFausse(() => ({ data: [], error: null }));
+    const port = creerEspaceEcole(f.fabrique, stockage);
+    await port.session.connecterAvecGoogle('g', 'n');
+    port.oublier();
+    expect(port.compte()).toBeNull();
+    expect(stockage.map.get('ntanova-session')).toBe(brut);
   });
 
   it('un jeton refusé par l’API (session perdue) vide la session et prévient l’écran', async () => {
@@ -146,7 +166,7 @@ describe('la session de l’école', () => {
       data: null,
       error: { code: 'PGRST301', message: 'JWT expired' },
     }));
-    const port = creerEspaceEcole(f.fabrique);
+    const port = creerEspaceEcole(f.fabrique, stockageMemoire());
     const fin = vi.fn();
     port.surFinDeSession(fin);
     await port.session.connecterAvecGoogle('g', 'n');
@@ -155,9 +175,9 @@ describe('la session de l’école', () => {
     expect(port.compte()).toBeNull();
   });
 
-  it('restaure une session présente dans le stockage de l’onglet, et l’efface hors ligne à la déconnexion', async () => {
+  it('restaure une session présente dans le stockage de l’appareil, et l’efface hors ligne à la déconnexion', async () => {
     const brut = JSON.stringify({ user: { id: 'compte-1', email: 'rose@exemple.test' } });
-    const stockage = stockageMemoire({ 'ntanova-ecole': brut });
+    const stockage = stockageMemoire({ 'ntanova-session': brut });
     const f = fabriqueFausse(() => ({ data: [], error: null }), {
       sessionInitiale: { user: { id: 'compte-1', email: 'rose@exemple.test' } },
     });
@@ -169,8 +189,51 @@ describe('la session de l’école', () => {
     vi.stubGlobal('navigator', { onLine: false });
     await port.session.deconnecter();
     expect(port.compte()).toBeNull();
-    expect(stockage.map.has('ntanova-ecole')).toBe(false);
+    expect(stockage.map.has('ntanova-session')).toBe(false);
     expect(f.signOut).not.toHaveBeenCalled();
+  });
+
+  it('un réseau lent ou une panne réseau à la restauration garde la session au lieu de la détruire', async () => {
+    const brut = JSON.stringify({ user: { id: 'compte-1', email: 'rose@exemple.test' } });
+    for (const panne of [
+      () => Promise.reject(new ErreurReseau('délai dépassé')),
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      async () => ({
+        data: { session: null },
+        error: Object.assign(new Error('Failed to fetch'), {
+          __isAuthError: true,
+          name: 'AuthRetryableFetchError',
+        }),
+      }),
+    ]) {
+      const stockage = stockageMemoire({ 'ntanova-session': brut });
+      const f = fabriqueFausse(() => ({ data: [], error: null }), { getSession: panne });
+      const port = creerEspaceEcole(f.fabrique, stockage);
+      expect(await port.restaurer()).toEqual({ id: 'compte-1', email: 'rose@exemple.test' });
+      expect(port.compte()?.email).toBe('rose@exemple.test');
+      expect(stockage.map.get('ntanova-session')).toBe(brut);
+    }
+  });
+
+  it('relit le stockage quand un autre onglet vient de renouveler le jeton (AuthRefreshDiscardedError)', async () => {
+    const ancien = JSON.stringify({ user: { id: 'compte-1', email: 'rose@exemple.test' } });
+    const frais = JSON.stringify({
+      user: { id: 'compte-1', email: 'rose@exemple.test' },
+      access_token: 'nouveau',
+    });
+    const stockage = stockageMemoire({ 'ntanova-session': ancien });
+    const f = fabriqueFausse(() => ({ data: [], error: null }), {
+      getSession: async () => {
+        stockage.setItem('ntanova-session', frais);
+        return {
+          data: { session: null },
+          error: Object.assign(new Error('discarded'), { name: 'AuthRefreshDiscardedError' }),
+        };
+      },
+    });
+    const port = creerEspaceEcole(f.fabrique, stockage);
+    expect(await port.restaurer()).toEqual({ id: 'compte-1', email: 'rose@exemple.test' });
+    expect(stockage.map.get('ntanova-session')).toBe(frais);
   });
 
   it('lit le profil neutre et les accès réels (relais, admin) dans monCompte()', async () => {

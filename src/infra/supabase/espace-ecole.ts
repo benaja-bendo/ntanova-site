@@ -1,18 +1,16 @@
 /**
- * Le compte et l'espace école sur Supabase : un client À PART, dont la session vit dans le seul onglet (`sessionStorage`).
+ * Le compte et l'espace école sur Supabase : partage la session unique de l'appareil (`ntanova-session`, IndexedDB)
+ * avec l'administration et l'espace relais.
  *
- * - Pas d'IndexedDB ni de stockage persistant du navigateur : actualiser (F5) ou passer de « Mon compte » à « Mon école » garde la session
- *   dans cet onglet, mais un autre onglet part déconnecté et fermer l'onglet ou le navigateur efface la session. La
- *   session et les fiches de l'espace relais (`ntanova-session`, `ntanova-relais`) ne sont jamais lues ni touchées ici.
- * - Un nom de stockage distinct (`ntanova-ecole`) : ni verrou ni canal partagé avec le client du relais et de
- *   l'administration.
- * - Se déconnecter oublie immédiatement la session (mémoire et `sessionStorage`) même sans réseau : `signOut` garde la
- *   session quand le serveur ne répond pas.
+ * - Une seule connexion Google sur l'appareil : passer de « Mon compte » à « Mon école », « Administration » ou
+ *   « Espace relais », actualiser (F5), ouvrir un nouvel onglet ou revenir d'un lien garde la session.
+ * - Un réseau lent (délai dépassé) ou coupé n'efface jamais la session lors de la restauration.
+ * - Se déconnecter oublie immédiatement la session partout sur l'appareil (mémoire, IndexedDB et autres onglets via
+ *   `BroadcastChannel`), même sans réseau. Les fiches du relais (`ntanova-relais`) ne sont jamais touchées ici.
  * - Le jeton d'invitation part dans le CORPS d'un POST (`rpc`), jamais dans une adresse ; il n'est ni écrit dans une
  *   erreur, ni journalisé.
  */
 import {
-  createClient,
   isAuthRetryableFetchError,
   type SupabaseClient,
   type SupportedStorage,
@@ -91,8 +89,11 @@ import {
   type StatutProposition,
 } from '../../modele/vitrine-ecole';
 import { cheminDuRenvoi, lireValeursServies } from '../../modele/page-servie';
-import { avecDelai, lireListe, traduire, type ErreurApi } from './erreurs';
+import { diffuserSession } from '../../modele/session-canal';
+import { CLE_SESSION, lireJetonAcces, revoquerSessionAuth, supabase } from './client';
+import { avecDelai, estErreurReseau, lireListe, traduire, type ErreurApi } from './erreurs';
 import { lireDialogue } from './relecture-vitrine';
+import { stockageSession } from './stockage-session';
 
 
 /**
@@ -104,51 +105,7 @@ export function nomDuSiteLu(l: { campus_name: string | null; campus_label?: stri
   return 'campus_label' in l ? (l.campus_label ?? '') : (l.campus_name ?? '');
 }
 
-const CLE = 'ntanova-ecole';
 const DELAI = 15_000;
-
-/** Stockage propre à l'onglet (`sessionStorage`), avec repli mémoire si le navigateur le bloque. */
-export function creerStockageOnglet(): SupportedStorage {
-  const memoire = new Map<string, string>();
-  const natif = (): Storage | null => {
-    try {
-      return typeof sessionStorage !== 'undefined' ? sessionStorage : null;
-    } catch {
-      return null;
-    }
-  };
-  return {
-    getItem(cle) {
-      try {
-        const s = natif();
-        if (s) return s.getItem(cle);
-      } catch {
-        // Repli mémoire ci-dessous.
-      }
-      return memoire.get(cle) ?? null;
-    },
-    setItem(cle, valeur) {
-      try {
-        const s = natif();
-        if (s) {
-          s.setItem(cle, valeur);
-          return;
-        }
-      } catch {
-        // Repli mémoire ci-dessous.
-      }
-      memoire.set(cle, valeur);
-    },
-    removeItem(cle) {
-      memoire.delete(cle);
-      try {
-        natif()?.removeItem(cle);
-      } catch {
-        // Rien.
-      }
-    },
-  };
-}
 
 function lireUtilisateurStocke(brut: string | null): Utilisateur | null {
   if (!brut) return null;
@@ -160,22 +117,6 @@ function lireUtilisateurStocke(brut: string | null): Utilisateur | null {
   } catch {
     return null;
   }
-}
-
-/** Client isolé de l'onglet : `sessionStorage` seul, jamais de stockage persistant ni IndexedDB. */
-function clientDOnglet(stockage: SupportedStorage): SupabaseClient {
-  if (!PUBLIC_SUPABASE_URL || !PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
-    throw new Error('PUBLIC_SUPABASE_URL et PUBLIC_SUPABASE_PUBLISHABLE_KEY manquent (voir .env.example).');
-  }
-  return createClient(PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_PUBLISHABLE_KEY, {
-    auth: {
-      storageKey: CLE,
-      storage: stockage,
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: false,
-    },
-  });
 }
 
 function lireMandatAccepte(data: unknown): MandatAccepte {
@@ -194,55 +135,48 @@ function lireMandatAccepte(data: unknown): MandatAccepte {
   };
 }
 
-/** `fabrique` et `stockage` : injectables par les tests unitaires. */
+/** `fabrique` et `stockage` : injectables par les tests unitaires ; en production, client et stockage uniques de l'appareil. */
 export function creerEspaceEcole(
   fabrique?: (stockage: SupportedStorage) => SupabaseClient,
-  stockage: SupportedStorage = creerStockageOnglet(),
+  stockage: SupportedStorage = stockageSession,
 ): PortEspaceEcole {
-  const creerClient = fabrique ?? clientDOnglet;
   let client: SupabaseClient | null = null;
   let compte: Utilisateur | null = null;
+  let generation = 0;
   let enDeconnexion = false;
   const rappels = new Set<() => void>();
 
-  const effacerStockage = () => {
-    stockage.removeItem(CLE);
-  };
-  const detacher = (garderStockage = false) => {
-    const ancien = client;
-    client = null;
-    compte = null;
-    if (!garderStockage && !enDeconnexion) effacerStockage();
-    return ancien;
-  };
+  /** Oublie la session en mémoire pour CET onglet sans jamais effacer le stockage partagé de l'appareil. */
   const oublier = () => {
-    void detacher(false)?.auth.dispose();
+    generation += 1;
+    compte = null;
   };
   const signalerLaFin = () => {
     oublier();
     for (const rappel of rappels) rappel();
   };
 
-  const nouveauClient = (): SupabaseClient => {
-    const c = creerClient(stockage);
+  const obtenirClient = (): SupabaseClient => {
+    if (client) return client;
+    const c = fabrique ? fabrique(stockage) : supabase();
     client = c;
     c.auth.onAuthStateChange((evenement) => {
-      if (evenement === 'SIGNED_OUT' && client === c && compte) signalerLaFin();
+      if (evenement === 'SIGNED_OUT' && !enDeconnexion && compte) signalerLaFin();
     });
     return c;
   };
   const sb = () => {
-    if (!client || !compte) throw new ErreurSession('Session école absente');
-    return client;
+    if (!compte) throw new ErreurSession('Session absente');
+    return { c: obtenirClient(), gen: generation };
   };
 
-  /** Une réponse de la base : une session perdue prévient l'écran, comme une fin de session. */
-  const verifier = (erreur: ErreurApi | null, auteur: SupabaseClient): void => {
+  /** Une réponse de la base : une session perdue prévient l'écran, sauf si elle vient d'une session remplacée. */
+  const verifier = (erreur: ErreurApi | null, gen: number): void => {
     if (!erreur) return;
     try {
       traduire(erreur);
     } catch (e) {
-      if (e instanceof ErreurSession && client === auteur) signalerLaFin();
+      if (e instanceof ErreurSession && gen === generation && compte) signalerLaFin();
       throw e;
     }
   };
@@ -252,47 +186,59 @@ export function creerEspaceEcole(
       return compte;
     },
     async connecterAvecGoogle(jetonGoogle, nonce) {
-      // Un autre compte connecté dans cet onglet ? Il part d'abord : jamais deux personnes dans la même mémoire.
-      oublier();
-      const c = nouveauClient();
+      const gen = ++generation;
+      compte = null;
+      const c = obtenirClient();
       const { data, error } = await c.auth.signInWithIdToken({
         provider: 'google',
         token: jetonGoogle,
         nonce,
       });
-      if (c !== client) throw new ErreurSession('Connexion école remplacée');
+      if (gen !== generation) throw new ErreurSession('Connexion remplacée');
       if (error) {
-        oublier();
+        compte = null;
         throw error;
       }
       compte = { id: data.user.id, email: data.user.email ?? null };
+      diffuserSession({ type: 'connexion', compte: compte.id });
       return compte;
     },
     async deconnecter() {
+      enDeconnexion = true;
+      generation += 1;
+      compte = null;
+      const jeton = lireJetonAcces(await stockage.getItem(CLE_SESSION));
+      // Le stockage local est vidé avant tout réseau : fermer l'onglet ou changer de page aussitôt reste déconnecté.
+      await stockage.removeItem(CLE_SESSION);
+      diffuserSession({ type: 'fin' });
       const enLigne = navigator.onLine;
-      // En ligne, on laisse `signOut` lire le jeton pour révoquer la session chez Auth ; hors ligne, le stockage est vidé tout de suite.
-      const c = detacher(enLigne);
-      if (c && enLigne) enDeconnexion = true;
       try {
-        if (c && enLigne) await avecDelai(c.auth.signOut({ scope: 'local' }), 5_000);
+        if (enLigne) {
+          if (!fabrique) await avecDelai(revoquerSessionAuth(jeton), 2_000);
+          if (client) await avecDelai(client.auth.signOut({ scope: 'local' }), 2_000);
+        }
       } catch {
-        // Rien : la session est oubliée ci-dessous.
+        // Rien : la session locale est déjà effacée ci-dessus.
       } finally {
         enDeconnexion = false;
-        effacerStockage();
-        await c?.auth.dispose();
-        effacerStockage();
       }
     },
     async etat(): Promise<EtatSession> {
       if (!compte) return 'reconnecter';
       if (!navigator.onLine) return 'hors_ligne';
-      const c = sb();
-      const { data, error } = await c.auth.getSession();
-      if (c !== client) return 'reconnecter';
-      if (data.session) return 'pret';
-      if (error && isAuthRetryableFetchError(error)) return 'hors_ligne';
-      return 'reconnecter';
+      const { c, gen } = sb();
+      try {
+        const { data, error } = await avecDelai(c.auth.getSession(), DELAI);
+        if (gen !== generation) return 'reconnecter';
+        if (data.session) return 'pret';
+        if (error && (isAuthRetryableFetchError(error) || estErreurReseau(error)))
+          return 'hors_ligne';
+        return 'reconnecter';
+      } catch (e) {
+        if (gen !== generation) return 'reconnecter';
+        if (!navigator.onLine || estErreurReseau(e)) return 'hors_ligne';
+        return 'reconnecter';
+      }
     },
   };
 
@@ -300,37 +246,49 @@ export function creerEspaceEcole(
     session,
     compte: () => compte,
     async restaurer(): Promise<Utilisateur | null> {
-      if (compte && client) return compte;
-      const brut = await stockage.getItem(CLE);
+      if (compte) return compte;
+      const brut = await stockage.getItem(CLE_SESSION);
       const stocke = lireUtilisateurStocke(brut);
       if (!stocke) {
-        if (brut) effacerStockage();
+        if (brut) await stockage.removeItem(CLE_SESSION);
         return null;
       }
-      const c = nouveauClient();
+      const gen = ++generation;
+      const c = obtenirClient();
       if (!navigator.onLine) {
         compte = stocke;
         return compte;
       }
       try {
         const { data, error } = await avecDelai(c.auth.getSession(), DELAI);
-        if (c !== client) return compte;
+        if (gen !== generation) return compte;
         if (data.session?.user) {
           compte = { id: data.session.user.id, email: data.session.user.email ?? null };
           return compte;
         }
-        if (error && isAuthRetryableFetchError(error)) {
+        if (error && (isAuthRetryableFetchError(error) || estErreurReseau(error))) {
+          // Réseau lent ou coupure pendant le renouvellement : on garde la session au lieu de déconnecter.
           compte = stocke;
           return compte;
         }
-      } catch {
-        if (c !== client) return compte;
-        if (!navigator.onLine) {
+        // Un autre onglet a pu renouveler le jeton en parallèle (`AuthRefreshDiscardedError`) : relire le stockage.
+        if (error?.name === 'AuthRefreshDiscardedError') {
+          const relu = lireUtilisateurStocke(await stockage.getItem(CLE_SESSION));
+          if (gen !== generation) return compte;
+          if (relu) {
+            compte = relu;
+            return compte;
+          }
+        }
+      } catch (e) {
+        if (gen !== generation) return compte;
+        // Délai dépassé (`ErreurReseau`), hors ligne ou panne réseau : ne jamais effacer la session.
+        if (!navigator.onLine || estErreurReseau(e)) {
           compte = stocke;
           return compte;
         }
       }
-      oublier();
+      compte = null;
       return null;
     },
     surFinDeSession(rappel) {
@@ -340,7 +298,7 @@ export function creerEspaceEcole(
     oublier,
 
     async monCompte(): Promise<ResumeCompte> {
-      const c = sb();
+      const { c, gen } = sb();
       const moi = compte!;
       const [profil, relais, admin] = await avecDelai(
         Promise.all([
@@ -350,9 +308,9 @@ export function creerEspaceEcole(
         ]),
         DELAI,
       );
-      verifier(profil.error, c);
-      verifier(relais.error, c);
-      verifier(admin.error, c);
+      verifier(profil.error, gen);
+      verifier(relais.error, gen);
+      verifier(admin.error, gen);
       const statut = (relais.data as { statut?: string } | null)?.statut;
       const relaisValide: StatutRelaisCompte | null =
         statut === 'actif' || statut === 'en_attente' || statut === 'suspendu' ? statut : null;
@@ -366,7 +324,7 @@ export function creerEspaceEcole(
     },
 
     async changerNom(nom: string): Promise<string> {
-      const c = sb();
+      const { c, gen } = sb();
       const moi = compte;
       if (!moi) throw new ErreurSession('session');
       // Le seul profil du compte (politique « Chacun change son nom d'affichage ») ; la base nettoie les espaces.
@@ -379,16 +337,16 @@ export function creerEspaceEcole(
           .single(),
         DELAI,
       );
-      verifier(error, c);
+      verifier(error, gen);
       const ecrit = (data as { display_name?: unknown } | null)?.display_name;
       if (typeof ecrit !== 'string') throw new Error('Réponse inattendue au changement de nom');
       return ecrit;
     },
 
     async devenirRelais(): Promise<StatutRelaisCompte> {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(c.rpc('apply_as_relay'), DELAI);
-      verifier(error, c);
+      verifier(error, gen);
       if (data !== 'en_attente' && data !== 'actif' && data !== 'suspendu') {
         throw new Error('Réponse inattendue à la candidature');
       }
@@ -396,19 +354,19 @@ export function creerEspaceEcole(
     },
 
     async accepterInvitation(jeton): Promise<MandatAccepte> {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('accept_school_invitation', { p_token: jeton }),
         DELAI,
       );
-      invitationRefusee(error, c);
+      invitationRefusee(error, gen);
       return lireMandatAccepte(data);
     },
 
     async mesInvitations(): Promise<InvitationRecue[]> {
-      const c = sb();
+      const { c, gen } = sb();
       const reponse = await avecDelai(c.rpc('my_school_invitations'), DELAI);
-      verifier(reponse.error, c);
+      verifier(reponse.error, gen);
       return lireListe<{
         invitation_id: string;
         institution_id: string;
@@ -432,12 +390,12 @@ export function creerEspaceEcole(
     },
 
     async apercuInvitation(jeton): Promise<ApercuInvitation> {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('preview_school_invitation', { p_token: jeton }),
         DELAI,
       );
-      invitationRefusee(error, c);
+      invitationRefusee(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         invitation_id: string;
         institution_name: string;
@@ -459,41 +417,41 @@ export function creerEspaceEcole(
     },
 
     async accepterMonInvitation(invitationId): Promise<MandatAccepte> {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('accept_my_school_invitation', { p_invitation: invitationId }),
         DELAI,
       );
-      invitationRefusee(error, c);
+      invitationRefusee(error, gen);
       return lireMandatAccepte(data);
     },
 
     async refuserMonInvitation(invitationId): Promise<void> {
-      const c = sb();
+      const { c, gen } = sb();
       const { error } = await avecDelai(
         c.rpc('decline_my_school_invitation', { p_invitation: invitationId }),
         DELAI,
       );
-      invitationRefusee(error, c, 'refuser');
+      invitationRefusee(error, gen, 'refuser');
     },
 
     async refuserInvitation(jeton): Promise<void> {
-      const c = sb();
+      const { c, gen } = sb();
       const { error } = await avecDelai(
         c.rpc('decline_school_invitation', { p_token: jeton }),
         DELAI,
       );
-      invitationRefusee(error, c, 'refuser');
+      invitationRefusee(error, gen, 'refuser');
     },
 
     async quitterEcole(etablissementId): Promise<DepartEcole> {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('leave_school', { p_institution: etablissementId }),
         DELAI,
       );
       if (error?.code === 'PT404') throw new ErreurDepart('aucun accès');
-      verifier(error, c);
+      verifier(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         institution_name: string;
         memberships_closed: number;
@@ -508,9 +466,9 @@ export function creerEspaceEcole(
     },
 
     async mesMandats(): Promise<MandatEcole[]> {
-      const c = sb();
+      const { c, gen } = sb();
       const reponse = await avecDelai(c.rpc('my_school_memberships'), DELAI);
-      verifier(reponse.error, c);
+      verifier(reponse.error, gen);
       return lireListe<{
         membership_id: string;
         institution_id: string;
@@ -536,7 +494,7 @@ export function creerEspaceEcole(
     },
 
     async permissions(siteId): Promise<Permissions> {
-      const c = sb();
+      const { c, gen } = sb();
       const reponses = await avecDelai(
         Promise.all(
           GESTES_ECOLE.map((geste) =>
@@ -547,7 +505,7 @@ export function creerEspaceEcole(
       );
       const permis = {} as Permissions;
       reponses.forEach((r, i) => {
-        verifier(r.error, c);
+        verifier(r.error, gen);
         permis[GESTES_ECOLE[i]!] = r.data === true;
       });
       return permis;
@@ -556,9 +514,9 @@ export function creerEspaceEcole(
     // Lot 2 SaaS (ticket 258) : la page de l'école. La base relit le mandat à chaque appel.
 
     async sitesProposables(): Promise<SiteProposable[]> {
-      const c = sb();
+      const { c, gen } = sb();
       const reponse = await avecDelai(c.rpc('my_proposable_sites'), DELAI);
-      verifier(reponse.error, c);
+      verifier(reponse.error, gen);
       return lireListe<{
         campus_id: string;
         institution_id: string;
@@ -580,12 +538,12 @@ export function creerEspaceEcole(
     },
 
     async pageHoraires(siteId): Promise<PageHoraires> {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('my_campus_page', { p_campus: siteId, p_rubric: 'horaires' }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         campus_id: string;
         institution_name: string;
@@ -615,9 +573,9 @@ export function creerEspaceEcole(
     },
 
     async propositions(siteId): Promise<PropositionHoraires[]> {
-      const c = sb();
+      const { c, gen } = sb();
       const reponse = await avecDelai(c.rpc('my_page_proposals', { p_campus: siteId }), DELAI);
-      refuser(reponse.error, c);
+      refuser(reponse.error, gen);
       return lireListe<{
         proposal_id: string;
         rubric: string;
@@ -651,7 +609,7 @@ export function creerEspaceEcole(
     },
 
     async proposerHoraires(envoi) {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('submit_page_proposal', {
           p_id: envoi.id,
@@ -662,7 +620,7 @@ export function creerEspaceEcole(
         }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         proposal_id: string;
         status: StatutProposition;
@@ -675,12 +633,12 @@ export function creerEspaceEcole(
     // Lot 3 SaaS : les équipements et services, même circuit que les horaires (rubrique `equipements`).
 
     async pageEquipements(siteId): Promise<PageEquipements> {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('my_campus_page', { p_campus: siteId, p_rubric: 'equipements' }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         campus_id: string;
         institution_name: string;
@@ -705,9 +663,9 @@ export function creerEspaceEcole(
     },
 
     async propositionsEquipements(siteId): Promise<PropositionEquipements[]> {
-      const c = sb();
+      const { c, gen } = sb();
       const reponse = await avecDelai(c.rpc('my_page_proposals', { p_campus: siteId }), DELAI);
-      refuser(reponse.error, c);
+      refuser(reponse.error, gen);
       return lireListe<{
         proposal_id: string;
         rubric: string;
@@ -741,7 +699,7 @@ export function creerEspaceEcole(
     },
 
     async proposerEquipements(envoi) {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('submit_page_proposal', {
           p_id: envoi.id,
@@ -759,7 +717,7 @@ export function creerEspaceEcole(
         }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         proposal_id: string;
         status: StatutProposition;
@@ -773,12 +731,12 @@ export function creerEspaceEcole(
     // tout mandat du site le lit, seul un mandat de portée établissement le propose (`proposer_commun`).
 
     async pageMot(siteId): Promise<PageMot> {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('my_institution_statement', { p_campus: siteId }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         campus_id: string;
         institution_id: string;
@@ -832,9 +790,9 @@ export function creerEspaceEcole(
     },
 
     async propositionsMot(siteId): Promise<PropositionMot[]> {
-      const c = sb();
+      const { c, gen } = sb();
       const reponse = await avecDelai(c.rpc('my_page_proposals', { p_campus: siteId }), DELAI);
-      refuser(reponse.error, c);
+      refuser(reponse.error, gen);
       return lireListe<{
         proposal_id: string;
         rubric: string;
@@ -868,7 +826,7 @@ export function creerEspaceEcole(
     },
 
     async proposerMot(envoi) {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('submit_page_proposal', {
           p_id: envoi.id,
@@ -879,7 +837,7 @@ export function creerEspaceEcole(
         }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         proposal_id: string;
         status: StatutProposition;
@@ -892,12 +850,12 @@ export function creerEspaceEcole(
     // Lot C2-b : contact public et dates limites d'inscription (portée site, `proposer_site`).
 
     async pageContact(siteId): Promise<PageContact> {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('my_campus_contact', { p_campus: siteId }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         campus_id: string;
         institution_id: string;
@@ -938,9 +896,9 @@ export function creerEspaceEcole(
     },
 
     async propositionsContact(siteId): Promise<PropositionContact[]> {
-      const c = sb();
+      const { c, gen } = sb();
       const reponse = await avecDelai(c.rpc('my_page_proposals', { p_campus: siteId }), DELAI);
-      refuser(reponse.error, c);
+      refuser(reponse.error, gen);
       return lireListe<{
         proposal_id: string;
         rubric: string;
@@ -974,7 +932,7 @@ export function creerEspaceEcole(
     },
 
     async proposerContact(envoi) {
-      const c = sb();
+      const { c, gen } = sb();
       const norm = normaliserProposeContact(envoi.propose);
       const { data, error } = await avecDelai(
         c.rpc('submit_page_proposal', {
@@ -994,7 +952,7 @@ export function creerEspaceEcole(
         }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         proposal_id: string;
         status: StatutProposition;
@@ -1048,17 +1006,17 @@ export function creerEspaceEcole(
     },
 
     async retirerProposition(id, version) {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('withdraw_page_proposal', { p_id: id, p_row_version: version }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       return data as StatutProposition;
     },
 
     async repondreProposition(reponse) {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('answer_page_proposal', {
           p_id: reponse.propositionId,
@@ -1068,7 +1026,7 @@ export function creerEspaceEcole(
         }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         status: StatutProposition;
         row_version: number;
@@ -1081,12 +1039,12 @@ export function creerEspaceEcole(
     // Lot 1 éditeur complet : état consolidé, envoi simple/groupé/urgent, téléversement privé et divisions géographiques.
 
     async etatEditeur(siteId): Promise<EtatEditeurSite> {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('my_campus_editor_state', { p_campus: siteId }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const d = (data ?? null) as Record<string, unknown> | null;
       if (!d) throw new ErreurProposition('sans_mandat');
       const sites = Array.isArray(d.sites)
@@ -1157,9 +1115,9 @@ export function creerEspaceEcole(
     },
 
     async propositionsSite(siteId): Promise<PropositionGenerique[]> {
-      const c = sb();
+      const { c, gen } = sb();
       const reponse = await avecDelai(c.rpc('my_page_proposals', { p_campus: siteId }), DELAI);
-      refuser(reponse.error, c);
+      refuser(reponse.error, gen);
       return lireListe<{
         proposal_id: string;
         rubric: RubriqueVitrine;
@@ -1198,7 +1156,7 @@ export function creerEspaceEcole(
     },
 
     async proposerRubrique(envoi) {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('submit_page_proposal', {
           p_id: envoi.id,
@@ -1209,7 +1167,7 @@ export function creerEspaceEcole(
         }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         proposal_id: string;
         status: StatutProposition;
@@ -1220,7 +1178,7 @@ export function creerEspaceEcole(
     },
 
     async proposerLot(envoi) {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('submit_page_proposal_batch', {
           p_batch_id: envoi.batchId,
@@ -1234,7 +1192,7 @@ export function creerEspaceEcole(
         }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const lignes = (Array.isArray(data) ? data : []) as {
         proposal_id: string;
         rubric: RubriqueVitrine;
@@ -1250,7 +1208,7 @@ export function creerEspaceEcole(
     },
 
     async proposerRetraitUrgent(envoi) {
-      const c = sb();
+      const { c, gen } = sb();
       const { data, error } = await avecDelai(
         c.rpc('submit_page_proposal_urgent', {
           p_id: envoi.id,
@@ -1262,7 +1220,7 @@ export function creerEspaceEcole(
         }),
         DELAI,
       );
-      refuser(error, c);
+      refuser(error, gen);
       const l = (Array.isArray(data) ? data[0] : data) as {
         proposal_id: string;
         status: StatutProposition;
@@ -1273,7 +1231,7 @@ export function creerEspaceEcole(
     },
 
     async televerserImageEcole(siteId, image) {
-      const c = sb();
+      const { c } = sb();
       const ext = image.mime === 'image/jpeg' ? 'jpg' : 'webp';
       const id = crypto.randomUUID();
       const storagePath = `propositions/${siteId}/${id}.${ext}`;
@@ -1311,18 +1269,18 @@ export function creerEspaceEcole(
 
     async supprimerBrouillonsImages(chemins) {
       if (!chemins.length) return;
-      const c = sb();
+      const { c } = sb();
       await c.storage.from('releves').remove(chemins).catch(() => {});
     },
 
     async urlImagePrivee(storagePath) {
-      const c = sb();
+      const { c } = sb();
       const r = await c.storage.from('releves').createSignedUrl(storagePath, 3600);
       return r.data?.signedUrl ?? null;
     },
 
     async divisionsGeographiques(): Promise<DivisionOption[]> {
-      const c = sb();
+      const { c, gen } = sb();
       const r = await avecDelai(
         c
           .from('geo_divisions')
@@ -1331,7 +1289,7 @@ export function creerEspaceEcole(
           .order('name'),
         DELAI,
       );
-      verifier(r.error, c);
+      verifier(r.error, gen);
       return lireListe<{ id: string; name: string; path: string }>(r).map((d) => ({
         id: d.id,
         nom: d.name,
@@ -1343,20 +1301,20 @@ export function creerEspaceEcole(
   /** Un refus d'invitation dans les termes de l'écran : ni le jeton ni le message de la base, le code suffit. */
   function invitationRefusee(
     erreur: ErreurApi | null,
-    auteur: SupabaseClient,
+    gen: number,
     geste: 'accepter' | 'refuser' = 'accepter',
   ): void {
     if (!erreur) return;
     const refus = refusSelonCode(erreur.code, geste);
     if (refus) throw new ErreurInvitation(refus);
-    verifier(erreur, auteur);
+    verifier(erreur, gen);
   }
 
   /** Un refus de la base sur la page de l'école, dans les termes de l'écran ; le reste comme `verifier`. */
-  function refuser(erreur: ErreurApi | null, auteur: SupabaseClient): void {
+  function refuser(erreur: ErreurApi | null, gen: number): void {
     if (!erreur) return;
     const refus = refusPropositionSelonCode(erreur.code);
     if (refus) throw new ErreurProposition(refus);
-    verifier(erreur, auteur);
+    verifier(erreur, gen);
   }
 }

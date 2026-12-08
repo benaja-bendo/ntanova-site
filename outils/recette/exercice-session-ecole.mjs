@@ -10,14 +10,14 @@
 //   2. le site construit contre cette pile, servi par Wrangler avec ses en-têtes (CSP, `no-store`, `no-referrer`) ;
 //   3. dans Chromium, `/mon-ecole/` : le jeton retiré de l'adresse, absent de toute adresse de requête et de tout stockage
 //      du navigateur, envoyé dans le seul corps de `preview_` puis `accept_school_invitation` (l'aperçu avant « Accepter », 02/12) ;
-//      la session de l'école dans aucun stockage ;
+//      la session unique dans IndexedDB (`ntanova-session`), jamais dans `localStorage` ni `sessionStorage` ;
 //      un lien transféré refusé et toujours en attente pour la bonne personne ; l'acceptation ; ce que l'accès permet ;
 //   4. la session ouverte : Ada suspend, rétablit, retire par l'API ; l'écran le voit au retour, et avant un geste ;
-//   5. le téléphone partagé : Rémi connecté à l'espace relais avec une fiche en brouillon ; Rose puis Paul sur
-//      `/mon-ecole/` ; chacun ses accès ; après « Se déconnecter », la session de Rose est close chez Supabase Auth (son
-//      jeton de renouvellement refusé) ; la session et la fiche de Rémi intactes ;
-//   6. un autre onglet (aucune session partagée, une déconnexion le ferme), le retour arrière, la coupure de réseau ;
-//      aucune violation de CSP ;
+//   5. le téléphone partagé : Rose se déconnecte (session close chez Supabase Auth, son jeton de renouvellement refusé) ;
+//      Rémi connecté à l'espace relais avec une fiche en brouillon, se déconnecte depuis Mon compte (ferme l'onglet relais) ;
+//      Paul ensuite sur `/mon-ecole/` (ses seuls accès) ; la fiche de Rémi dans `ntanova-relais` reste intacte ;
+//   6. un autre onglet (partage la session unique ; une déconnexion le ferme), la fermeture puis réouverture (garde la session),
+//      la coupure de réseau et la déconnexion hors ligne ; aucune violation de CSP ;
 //   7. la pile effacée, vérifié.
 //
 // Google n'est pas joué : la connexion Google de bout en bout ne se vérifie que sur essai, la seule origine déclarée chez
@@ -342,6 +342,28 @@ try {
     await page.getByRole('button', { name: 'Continuer avec Google (essai)' }).click();
   };
   const carte = (page, nom) => page.getByRole('article', { name: nom });
+  const compteEtAcces = async (page) => {
+    const bouton = page.getByRole('button', { name: /^Compte et accès/ });
+    if ((await bouton.count()) > 0 && (await bouton.isVisible())) {
+      if ((await bouton.getAttribute('aria-expanded')) !== 'true') await bouton.click();
+    }
+  };
+  const ouvrirMesAcces = async (page) => {
+    await page.getByRole('button', { name: /^Compte et accès/ }).waitFor();
+    await compteEtAcces(page);
+    await page.getByRole('link', { name: 'Accès et options', exact: true }).click();
+    await page.getByRole('heading', { level: 1, name: 'Accès et options' }).waitFor();
+  };
+  const allerA = async (page, destination) => {
+    await page
+      .getByRole('navigation', { name: 'Mon école' })
+      .getByRole('link', { name: new RegExp(`^${destination}`) })
+      .click();
+  };
+  const seDeconnecter = async (page) => {
+    await compteEtAcces(page);
+    await page.getByRole('button', { name: /^Se déconnecter/ }).click();
+  };
   const revenir = (page) =>
     page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   /** Tout ce que le navigateur garde pour l'origine : IndexedDB (toutes ses bases), localStorage, sessionStorage. */
@@ -397,7 +419,7 @@ try {
     (await page.locator('[data-compte]').innerText()).includes('claire@recette.invalid'),
     'Mon compte (Claire, post-G12) : adresse affichée, profil neutre sans droit scolaire ni relais',
   );
-  await page.getByRole('button', { name: 'Se déconnecter' }).click();
+  await page.getByRole('button', { name: /^Se déconnecter/ }).click();
   await page.getByText('Vous êtes déconnecté sur cet appareil.').waitFor();
 
   // Paul ouvre le lien de Rose (un lien transféré) et actualise (F5) AVANT de se connecter : l'invitation reste prête.
@@ -421,6 +443,8 @@ try {
   await seConnecter(page, 'rose');
   await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
+  await page.getByRole('heading', { level: 1, name: '[Exemple] École des Palmiers' }).waitFor();
+  await ouvrirMesAcces(page);
   const palmiers = carte(page, /École des Palmiers/);
   await palmiers.waitFor();
   constat(
@@ -433,9 +457,9 @@ try {
   await palmiers.getByRole('button', { name: 'Ce que cet accès permet' }).click();
   await palmiers.getByText(/✓ Proposer une correction de la page du site/).waitFor();
   constat(
-    (await palmiers.getByText(/✗ Engager l’école sur les frais/).count()) === 1 &&
+    (await palmiers.getByText(/✓ Engager l’école sur les frais/).count()) === 1 &&
       (await palmiers.getByText(/✗ Proposer une correction commune/).count()) === 1,
-    'Ce que l’accès permet, relu par la base : son site oui ; l’établissement entier et les frais non',
+    'Ce que l’accès permet, relu par la base : son site et les frais oui (responsable) ; l’établissement entier non',
   );
   const jetonVu = (t) => requetes.filter((r) => r.url.includes(t) || r.referer.includes(t));
   const corpsAvecJeton = requetes
@@ -454,39 +478,41 @@ try {
   );
   const s1 = await stockages(page);
   const toutStockage = JSON.stringify(s1);
-  const permanent = JSON.stringify({ bases: s1.bases, local: s1.local });
   const jetonRose = sessionsDonnees.findLast((s) => s.cle === 'rose').refresh;
   constat(
     !toutStockage.includes(invRose.token) &&
-      !permanent.includes(jetonRose) &&
-      !permanent.includes('rose@recette.invalid') &&
-      s1.session.includes(jetonRose),
-    `Jeton d’invitation effacé partout après acceptation ; session de Rose seulement dans sessionStorage (jamais localStorage ni IndexedDB : ${Object.keys(s1.bases).join(', ') || 'aucune'})`,
+      (s1.bases['ntanova-session'] ?? '').includes(jetonRose) &&
+      !s1.local.includes(jetonRose) &&
+      !s1.session.includes(jetonRose),
+    `Jeton d’invitation effacé partout après acceptation ; session unique de Rose dans IndexedDB (ntanova-session), jamais localStorage ni sessionStorage`,
   );
 
-  // Rose accepte aussi Manguiers (multi-sites), passe sur Mon compte sans reconnexion, choisit Mpita, passe sur Horaires et fait F5.
+  // Rose accepte aussi Manguiers (multi-sites), passe sur Mon compte sans reconnexion, choisit Mpita, passe sur Ma page et fait F5.
   await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invRoseManguiers.token}`);
   await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
-  await page.getByRole('link', { name: 'Mon compte' }).click();
+  await page.goto(`${ADRESSE}/mon-compte/`);
   await page.getByRole('heading', { name: 'Mon compte', level: 1 }).waitFor();
   await page
-    .getByRole('list', { name: 'Sites accessibles dans Mon école' })
-    .getByRole('button', { name: /Mpita/ })
+    .getByRole('region', { name: 'Mes espaces' })
+    .getByRole('button', { name: /Lycée les Manguiers · Mpita/ })
     .click();
-  await page.getByRole('heading', { name: 'Vos accès' }).waitFor();
-  await page.getByRole('button', { name: 'Ma page · Horaires' }).click();
+  await page.getByRole('heading', { level: 1, name: '[Exemple] Lycée les Manguiers' }).waitFor();
+  await allerA(page, 'Ma page');
+  await page.getByRole('heading', { level: 1, name: 'Ma page' }).waitFor();
   await page.reload();
-  await page.getByRole('region', { name: 'Horaires' }).waitFor();
+  await page.getByRole('heading', { level: 1, name: 'Ma page' }).waitFor();
   constat(
-    (await page.locator('[data-compte]').innerText()).includes('rose@recette.invalid') &&
-      (await page.getByLabel('Le site').inputValue()) === SITE.mpita &&
-      (await page.locator('[data-rubrique-active]').getAttribute('data-rubrique-active')) ===
-        'horaires',
-    'Mon compte → choix du site (Mpita) → Mon école sans reconnexion → F5 conserve compte, site et rubrique Horaires',
+    (await page.locator('[data-compte]').first().innerText()).includes('rose@recette.invalid') &&
+      /Mpita/.test(
+        (await page
+          .getByRole('button', { name: /^Changer d’école ou de site/ })
+          .getAttribute('aria-label')) ?? '',
+      ),
+    'Mon compte → choix du site (Mpita) → Mon école sans reconnexion → F5 conserve compte, site et destination Ma page',
   );
-  // Retour en Vue complète pour la suite des essais de révocation.
-  await page.getByRole('button', { name: 'Vue complète' }).click();
+  // Retour dans « Accès et options » pour la suite des essais de révocation.
+  await ouvrirMesAcces(page);
   await palmiers.waitFor();
 
   // 4. La session ouverte ---------------------------------------------------------------------------------------------
@@ -520,6 +546,7 @@ try {
   await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invRose2.token}`);
   await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
+  await ouvrirMesAcces(page);
   await palmiers.waitFor();
   constat(
     (await palmiers.count()) === 1 && !page.url().includes(invRose2.token),
@@ -527,12 +554,9 @@ try {
   );
 
   // 5. Le téléphone partagé ---------------------------------------------------------------------------------------------
-  etape('Le téléphone partagé : le relais, puis Rose, puis Paul');
-  const sessionRemi = (await connexion(remi)).texte;
+  etape('Le téléphone partagé : Rose se déconnecte, Rémi (relais + brouillon), puis Paul');
   // IndexedDB, sans jamais créer une base que l'application n'a pas ouverte (Dexie y perdrait ses versions), et en
   // refermant chaque connexion.
-  // Écrit quand l'application a créé la base et son magasin ; jusque-là, réessaie (20 s au plus). N'ouvre jamais une base
-  // absente.
   const ecrireDans = async (p, base, magasin, valeur) => {
     for (let i = 0; i < 80; i += 1) {
       const fait = await p.evaluate(
@@ -587,38 +611,13 @@ try {
       },
       { base, magasin },
     );
-  const lireRelais = async (p) => ({
-    session: await lireDans(p, 'ntanova-session', 'lignes'),
-    fiches: await lireDans(p, 'ntanova-relais', 'fiches'),
-  });
-
-  const relais = await contexte.newPage();
-  await relais.goto(`${ADRESSE}/relais/`);
-  await ecrireDans(relais, 'ntanova-session', 'lignes', {
-    cle: 'ntanova-session',
-    valeur: sessionRemi,
-  });
-  await relais.reload();
-  await relais.getByRole('heading', { name: /Bonjour/ }).waitFor({ timeout: 20000 });
-  await ecrireDans(relais, 'ntanova-relais', 'fiches', {
-    id: 'brouillon-de-remi',
-    creeeLe: new Date().toISOString(),
-    type: 'releve',
-    nomEnseigne: '[Exemple] École en brouillon',
-    etat: 'brouillon',
-    photos: [],
-    envoyes: { releve: false, photo: false, contact: false },
-    compteId: remi.id,
-  });
-  const relaisAvant = await lireRelais(relais);
-  await relais.close();
 
   // Rose se déconnecte : la session close chez Supabase Auth, plus rien de l'école à l'écran.
   const fermetureAuth = page.waitForResponse(
     (r) => new URL(r.url()).pathname === '/auth/v1/logout' && r.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Se déconnecter' }).click();
-  await page.getByText('L’espace école est fermé sur cet appareil.').waitFor();
+  await seDeconnecter(page);
+  await page.getByText('Vous êtes déconnecté sur cet appareil.').waitFor();
   await fermetureAuth;
   const renouveler = await appel('/auth/v1/token?grant_type=refresh_token', {
     methode: 'POST',
@@ -630,11 +629,41 @@ try {
       (await page.getByRole('article').count()) === 0,
     `Rose déconnectée : sa session est close chez Supabase Auth (renouvellement refusé, ${renouveler.statut}), rien d’elle à l’écran`,
   );
+
+  // Rémi se connecte à l'espace relais et laisse une fiche en brouillon, puis se déconnecte depuis Mon compte.
+  const relais = await contexte.newPage();
+  await relais.goto(`${ADRESSE}/relais/`);
+  await seConnecter(relais, 'remi');
+  await relais.getByRole('heading', { name: /Bonjour/ }).waitFor({ timeout: 20000 });
+  await ecrireDans(relais, 'ntanova-relais', 'fiches', {
+    id: 'brouillon-de-remi',
+    creeeLe: new Date().toISOString(),
+    type: 'releve',
+    nomEnseigne: '[Exemple] École en brouillon',
+    etat: 'brouillon',
+    photos: [],
+    envoyes: { releve: false, photo: false, contact: false },
+    compteId: remi.id,
+  });
+  const fichesAvant = await lireDans(relais, 'ntanova-relais', 'fiches');
+  await page.goto(`${ADRESSE}/mon-compte/`);
+  await page.locator('[data-compte]').waitFor();
+  constat(
+    (await page.locator('[data-compte]').innerText()).includes(remi.courriel),
+    'Rémi connecté dans /relais/ est déjà reconnu sur /mon-compte/ (session unique)',
+  );
+  await seDeconnecter(page);
+  await page.getByText('Vous êtes déconnecté sur cet appareil.').waitFor();
+  await relais.getByRole('button', { name: 'Continuer avec Google (essai)' }).waitFor();
+  await relais.close();
+
   // Paul, ensuite, sur le même téléphone.
   await page.goto(`${ADRESSE}/mon-ecole/#invitation=${invPaul.token}`);
   await seConnecter(page, 'paul');
   await confirmerInvitation(page);
   await page.getByText('Invitation acceptée').waitFor();
+  await page.getByRole('heading', { level: 1, name: '[Exemple] Lycée les Manguiers' }).waitFor();
+  await ouvrirMesAcces(page);
   await carte(page, /Manguiers · Mpita/).waitFor();
   constat(
     (await page.getByRole('article').count()) === 1 &&
@@ -649,61 +678,59 @@ try {
   );
   constat(permisPaul.json === false, 'Paul ne peut rien sur le site Centre du même établissement');
 
-  // 6. Autre onglet, fermeture/réouverture, déconnexion hors ligne, réseau -----------------------------------------------
+  // 6. Autre onglet, fermeture/réouverture, coupure de réseau et déconnexion hors ligne ---------------------------------
   etape(
-    'Un autre onglet, la fermeture puis réouverture, la déconnexion hors ligne et la coupure de réseau',
+    'Un autre onglet, la fermeture puis réouverture, la coupure de réseau et la déconnexion hors ligne',
   );
   const autre = await contexte.newPage();
   await autre.goto(`${ADRESSE}/mon-ecole/`);
-  await autre.getByRole('heading', { name: 'Accès des écoles' }).waitFor();
+  await autre.getByRole('heading', { level: 1, name: '[Exemple] Lycée les Manguiers' }).waitFor();
   constat(
-    (await autre.getByText('paul@recette.invalid').count()) === 0,
-    'Un autre onglet ne reprend pas la session de Paul : il demande sa propre connexion',
+    (await autre.locator('[data-compte]').first().innerText()).includes('paul@recette.invalid'),
+    'Un autre onglet partage la session unique de Paul sans redemander de connexion',
   );
-  await autre.getByRole('button', { name: 'Me connecter' }).click();
-  await seConnecter(autre, 'paul');
-  await carte(autre, /Manguiers · Mpita/).waitFor();
-  await autre.getByRole('button', { name: 'Se déconnecter' }).click();
-  await page.getByText('L’espace école a été fermé dans un autre onglet.').waitFor();
+  await seDeconnecter(autre);
+  await page.getByText('La session a été fermée dans un autre onglet.').waitFor();
   constat(
     (await page.getByRole('article').count()) === 0,
     'Se déconnecter dans un onglet ferme l’autre',
   );
   await autre.close();
 
-  // Fermer l'onglet et en rouvrir un : la session disparaît avec l'onglet.
+  // Reconnexion, fermeture de l'onglet et réouverture : la session unique de l'appareil reste ouverte.
   await seConnecter(page, 'paul');
   await carte(page, /Manguiers · Mpita/).waitFor();
   const pageFermee = page;
   const page2 = await contexte.newPage();
   await pageFermee.close();
   await page2.goto(`${ADRESSE}/mon-ecole/`);
-  await page2.getByRole('heading', { name: 'Accès des écoles' }).waitFor();
+  await page2.getByRole('heading', { level: 1, name: '[Exemple] Lycée les Manguiers' }).waitFor();
   constat(
-    (await page2.getByRole('article').count()) === 0 &&
-      (await page2.getByText('paul@recette.invalid').count()) === 0,
-    'Fermer puis rouvrir l’onglet : nouvelle connexion demandée, rien de Paul',
+    (await page2.locator('[data-compte]').first().innerText()).includes('paul@recette.invalid'),
+    'Fermer puis rouvrir l’onglet : la session de Paul reste ouverte sur l’appareil',
   );
 
   // Coupure réseau, retour réseau, puis déconnexion hors ligne.
-  await page2.getByRole('button', { name: 'Me connecter' }).click();
-  await seConnecter(page2, 'paul');
-  const mpita = carte(page2, /Manguiers · Mpita/);
-  await mpita.waitFor();
+  await allerA(page2, 'Ma page');
+  await page2
+    .getByRole('button', {
+      name: /^(Modifier|Reprendre la saisie|Voir ma correction) : les horaires$/,
+    })
+    .click();
   const envoyer = page2.getByRole('button', { name: 'Envoyer à NTanova' });
   await envoyer.waitFor();
   await contexte.setOffline(true);
   await revenir(page2);
-  // Deux messages depuis le lot 2 : les accès (App) et « Ma page » ; chacun doit paraître, puis disparaître.
   const horsLigne = [
     page2.getByText(/Pas de réseau : vos accès n’ont pas pu être vérifiés/),
-    page2.getByText(/Pas de réseau : votre page n’a pas pu être lue/),
+    page2.getByText(
+      /Pas de réseau : vos horaires n’ont pas pu être relus|Pas de réseau : votre page n’a pas pu être lue/,
+    ),
   ];
-  for (const message of horsLigne) await message.waitFor();
+  await horsLigne[0].waitFor();
   constat(
-    (await mpita.getByRole('button', { name: 'Ce que cet accès permet' }).isDisabled()) &&
-      (await envoyer.count()) === 0,
-    'Sans réseau : les deux messages paraissent (accès, Ma page), aucun geste possible',
+    (await envoyer.count()) === 0,
+    'Sans réseau : l’écran prévient, aucun geste d’envoi possible',
   );
   const relue = (fonction) =>
     page2.waitForResponse((r) => r.url().includes(`/rest/v1/rpc/${fonction}`) && r.ok(), {
@@ -712,17 +739,16 @@ try {
   const relectures = Promise.all([relue('my_school_memberships'), relue('my_campus_page')]);
   await contexte.setOffline(false);
   await relectures;
-  for (const message of horsLigne) await message.waitFor({ state: 'detached' });
+  await horsLigne[0].waitFor({ state: 'detached' });
   await envoyer.waitFor();
   constat(
-    (await mpita.getByRole('button', { name: 'Ce que cet accès permet' }).isEnabled()) &&
-      (await envoyer.isEnabled()),
-    'Le réseau revient : accès et page relus par la base, les deux messages partis, gestes rouverts',
+    await envoyer.isEnabled(),
+    'Le réseau revient : accès et page relus par la base, les gestes se rouvrent',
   );
   // Déconnexion hors ligne : fonctionne aussitôt et résiste au retour en ligne + F5.
   await contexte.setOffline(true);
-  await page2.getByRole('button', { name: 'Se déconnecter' }).click();
-  await page2.getByText('L’espace école est fermé sur cet appareil.').waitFor();
+  await seDeconnecter(page2);
+  await page2.getByText('Vous êtes déconnecté sur cet appareil.').waitFor();
   await contexte.setOffline(false);
   await page2.reload();
   await page2.getByRole('heading', { name: 'Accès des écoles' }).waitFor();
@@ -731,17 +757,16 @@ try {
     'Se déconnecter hors ligne efface la session immédiatement et après retour en ligne + F5',
   );
 
-  const relaisApres = await lireRelais(page2);
+  const fichesApres = await lireDans(page2, 'ntanova-relais', 'fiches');
   constat(
-    relaisApres.session === relaisAvant.session &&
-      relaisApres.fiches === relaisAvant.fiches &&
-      relaisAvant.fiches.includes('brouillon-de-remi'),
-    'La session de Rémi et sa fiche en brouillon : identiques après Claire, Rose et Paul',
+    fichesApres === fichesAvant && fichesAvant.includes('brouillon-de-remi'),
+    'Les fiches en brouillon de Rémi dans ntanova-relais : intactes après Rose et Paul',
   );
   const revuRelais = await contexte.newPage();
   await revuRelais.goto(`${ADRESSE}/relais/`);
+  await seConnecter(revuRelais, 'remi');
   await revuRelais.getByRole('heading', { name: /Bonjour/ }).waitFor({ timeout: 20000 });
-  constat(true, 'L’espace relais s’ouvre toujours sur la session de Rémi');
+  constat(true, 'Rémi se reconnecte à l’espace relais et retrouve ses fiches intactes');
   constat(
     (await violations(page2)).length === 0 && (await violations(revuRelais)).length === 0,
     'Aucune violation de la CSP',

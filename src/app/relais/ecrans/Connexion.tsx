@@ -3,7 +3,6 @@ import { phraseFichesEnAttente } from '../../../modele/compte';
 import { lienContact } from '../../../modele/liens-demandes';
 import { ErreurReseau, type Utilisateur } from '../../../modele/ports';
 import { BoutonGoogle as BoutonCommun } from '../../commun/BoutonGoogle';
-import { lireCompteChoisi, type CompteChoisi } from '../../commun/compte-choisi';
 import { base, garder, lireMemoire, useRequete } from '../base-locale';
 import { useRelais } from '../contexte';
 import { Icone, classeBouton } from '@/ui/v2/formulaire';
@@ -31,7 +30,6 @@ export function Connexion() {
     [],
   );
   const fichesEnAttente = phraseFichesEnAttente(restantes ?? 0);
-  const [choisi] = useState(lireCompteChoisi);
   return (
     <div className="ecran">
       <main className="flex flex-1 flex-col justify-center gap-5 px-6 py-10 [&_h1]:m-0 [&_h1]:font-serif [&_h1]:text-[28px] [&_h1]:leading-tight [&_p]:m-0">
@@ -46,12 +44,6 @@ export function Connexion() {
           <h1>Relever les écoles de son quartier.</h1>
           <p className="text-muted-foreground">Pour les jeunes qui travaillent avec NTanova.</p>
         </div>
-        {choisi?.email && (
-          <p className="m-0">
-            Connectez-vous avec le compte choisi dans Mon compte&nbsp;:{' '}
-            <b className="[overflow-wrap:anywhere]">{choisi.email}</b>.
-          </p>
-        )}
         <BoutonGoogle />
         <p className="m-0 text-center text-[13px] text-muted-foreground">
           La première connexion demande du réseau. Ensuite, le relevé marche hors ligne.
@@ -72,74 +64,6 @@ export function Connexion() {
       <footer className="border-t border-border bg-card px-6 py-4 text-center text-sm">
         <a href="/">Vous n'êtes pas relais&nbsp;? Aller sur le site</a>
       </footer>
-    </div>
-  );
-}
-
-/**
- * Arrivée depuis « Mon compte » avec un autre compte ouvert sur l'appareil (revue du lot A) : rien du compte ouvert n'est
- * lu ni montré avant le choix. Changer de compte ferme aussi l'administration sur l'appareil ; les fiches restent.
- */
-export function AutreCompte({
-  choisi,
-  actuel,
-  surChanger,
-  surContinuer,
-}: {
-  choisi: CompteChoisi;
-  actuel: Utilisateur;
-  surChanger: () => Promise<void>;
-  surContinuer: () => Promise<void>;
-}) {
-  const [enCours, setEnCours] = useState(false);
-  const agir = (geste: () => Promise<void>) => {
-    setEnCours(true);
-    void geste().finally(() => setEnCours(false));
-  };
-  return (
-    <div className="ecran">
-      <main className="flex flex-1 flex-col justify-center gap-5 px-6 py-10 [&_h1]:m-0 [&_h1]:font-serif [&_h1]:text-[28px] [&_h1]:leading-tight [&_p]:m-0">
-        <div className="flex items-center gap-3 font-serif text-2xl font-bold">
-          <img src="/favicon.svg" alt="" width={48} height={37} />
-          <span>NTanova</span>
-        </div>
-        <div className="flex flex-col gap-2.5">
-          <p className="m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
-            Espace relais
-          </p>
-          <h1>Changer de compte&nbsp;?</h1>
-          <p>
-            Dans Mon compte, vous êtes connecté avec{' '}
-            <b className="[overflow-wrap:anywhere]">{choisi.email ?? 'un autre compte'}</b>.
-            L’espace relais de ce téléphone est ouvert avec{' '}
-            <b className="[overflow-wrap:anywhere]">{actuel.email ?? 'un autre compte'}</b>.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Rien de ce compte n’est encore affiché. Changer de compte ferme l’espace relais et
-            l’administration sur ce téléphone ; les fiches restent dans le téléphone.
-          </p>
-        </div>
-        <button
-          type="button"
-          className={classeBouton({ size: 'lg', className: 'w-full' })}
-          disabled={enCours}
-          onClick={() => agir(surChanger)}
-        >
-          Changer de compte
-        </button>
-        <button
-          type="button"
-          className={classeBouton({
-            variant: 'outline',
-            size: 'lg',
-            className: 'h-auto min-h-12 w-full whitespace-normal [overflow-wrap:anywhere]',
-          })}
-          disabled={enCours}
-          onClick={() => agir(surContinuer)}
-        >
-          Continuer avec {actuel.email ?? 'ce compte'}
-        </button>
-      </main>
     </div>
   );
 }

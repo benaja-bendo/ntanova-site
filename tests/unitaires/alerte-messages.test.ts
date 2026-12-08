@@ -696,7 +696,7 @@ describe('le courrier d’une invitation', () => {
     expect(c.corps).toContain('Dans « Mes espaces »');
     expect(c.corps).not.toContain('Invitations reçues');
     expect(c.corps).toContain(
-      'Déjà connecté à NTanova ? Retrouvez l’invitation dans Mon compte, dans votre onglet ouvert.',
+      'Déjà connecté à NTanova sur cet appareil ? L’invitation s’affiche directement dans Mon compte.',
     );
     expect(c.corps).not.toMatch(/invitation=|[0-9a-f]{64}|mon-ecole\/#/);
     expect(c.messageId).toBe(`invitation-${uuid(2001)}@ntanova.com`);

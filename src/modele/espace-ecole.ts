@@ -383,10 +383,10 @@ export function siteOuvertParLInvitation(
 }
 
 /**
- * Le port du compte et de l'espace école. Sa session vit dans cet onglet seulement (`sessionStorage`, jamais en stockage
- * persistant ni IndexedDB) : elle survit à l'actualisation (F5) et au passage entre « Mon compte » et « Mon école », mais ne se partage pas
- * avec un autre onglet et s'efface à la fermeture de l'onglet/navigateur ou à la déconnexion (même hors ligne). Il ne touche
- * jamais la session ni les fiches de l'espace relais (IndexedDB). Lot 2 SaaS : il porte aussi la page de l'école (`PortVitrineEcole`).
+ * Le port du compte et de l'espace école (session unique, 08/12/2026). Sa session est partagée sur l'appareil
+ * (`ntanova-session`, IndexedDB) avec l'administration et l'espace relais : elle survit aux changements de page, aux
+ * nouveaux onglets et aux actualisations, et s'efface partout à la déconnexion (même hors ligne). Il ne touche jamais
+ * les fiches de l'espace relais (`ntanova-relais`). Lot 2 SaaS : il porte aussi la page de l'école (`PortVitrineEcole`).
  */
 export interface PortEspaceEcole extends PortVitrineEcole {
   /** La session, au format des autres espaces (le bouton de connexion la reçoit). `utilisateur` lit la mémoire. */

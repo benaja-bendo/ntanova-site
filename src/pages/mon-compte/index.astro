@@ -1,7 +1,7 @@
 ---
 // Mon compte (retours essai, lot 2 ; lot E, 03/12) : création de compte, connexion, profil et accès réels de la personne
 // connectée. Servie dans le gabarit public : l'en-tête du site et ses trois entrées restent en place (fondateur, 03/12).
-// Partage la session propre à l'onglet (`sessionStorage`) avec `/mon-ecole/` ; jamais indexée, sans référent.
+// Partage la session unique de l'appareil (`ntanova-session`, IndexedDB) avec `/mon-ecole/`, `/admin/` et `/relais/` ; jamais indexée, sans référent.
 import PagePublique from '../../ui/PagePublique.astro';
 import Compte from '../../app/ecole/Compte';
 import { AIDE_ESPACE_ECOLE } from '../../ui/espace-ecole';

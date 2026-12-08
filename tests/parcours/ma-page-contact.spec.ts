@@ -230,7 +230,6 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     // Corrections (admin) : relecture puis acceptation, avec distinction échéance affichée / autres dates.
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     const carte = admin.getByRole('article', {
       name: /Les Flamboyants.*Contact et inscriptions/,
     });
@@ -551,7 +550,6 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     const admin = await context.newPage();
     await admin.clock.install({ time: new Date('2026-12-31T10:00:00Z') });
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
     const carteAdmin = admin.getByRole('article', {
       name: /Les Flamboyants.*Contact et inscriptions/,
@@ -593,7 +591,6 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
       localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
     });
     await admin.reload();
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
     await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
     const bandeauApres = admin.getByText(/^La version acceptée est servie : en ligne\./);
@@ -631,7 +628,6 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
       localStorage.setItem('ntanova-faux-ecole', JSON.stringify(e));
     });
     await admin.reload();
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     await admin.getByRole('tab', { name: 'À mettre en ligne' }).click();
     await carteAdmin.getByRole('button', { name: 'Constater la mise en ligne' }).click();
     await expect(admin.getByText(/l’échéance affichée n’a pas pu être vérifiée/)).toBeVisible();
@@ -749,7 +745,6 @@ test.describe('Ma page : Contact et inscriptions (lot C2-b)', () => {
     // Relecture NTanova dans « Corrections » : la date seule arrive bien en file D3.
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     const carteMoungali = admin.getByRole('article', {
       name: /Bicala School.*Moungali.*Contact et inscriptions/,
     });

@@ -131,7 +131,7 @@ export function composerInvitation(c: CourrierInvitation): Courrier {
       '   Pas encore de compte NTanova ? « Créer mon compte » le crée avec cette adresse.',
       '3. Dans « Mes espaces », l’invitation montre l’établissement, le site et le rôle : touchez « Accepter » ou « Refuser ».',
       '',
-      'Déjà connecté à NTanova ? Retrouvez l’invitation dans Mon compte, dans votre onglet ouvert.',
+      'Déjà connecté à NTanova sur cet appareil ? L’invitation s’affiche directement dans Mon compte.',
       '',
       `L’invitation ne vaut que pour ${c.email}. Si cette adresse n’ouvre pas de compte Google, écrivez-nous depuis ${c.origine}/contact/ : NTanova vous invitera à une autre adresse.`,
       '',

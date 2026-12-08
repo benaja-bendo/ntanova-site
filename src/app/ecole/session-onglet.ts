@@ -4,8 +4,8 @@
  * - le jeton d'une invitation pas encore acceptée (effacé dès l'acceptation, l'abandon ou la déconnexion ; gardé lors de
  *   « Changer de compte » pour que la personne invitée puisse se connecter avec la bonne adresse).
  *
- * Jamais `localStorage` ni IndexedDB : rien ne passe dans un autre onglet. Attention : un navigateur de téléphone qui
- * restaure ses onglets restaure aussi leur `sessionStorage` ; seul « Se déconnecter » garantit l'effacement.
+ * La session de connexion, elle, est partagée sur tout l'appareil (`ntanova-session`, IndexedDB). Seuls le site en cours
+ * dans cet onglet et une invitation non encore acceptée restent ici.
  */
 
 /** Les destinations de « Mon école » (lot E) : Accueil · Ma page · Suivi, « Accès et options » et « Mon profil » depuis le compte, « Quelle école, quel site ? » depuis le sélecteur. */
@@ -19,9 +19,6 @@ export interface EtatOngletEcole {
 
 export const CLE_ETAT_ONGLET = 'ntanova-ecole-etat';
 export const CLE_INVITATION_ONGLET = 'ntanova-ecole-invitation';
-export const CANAL_SESSION_ECOLE = 'ntanova-ecole';
-
-export type MessageCanalEcole = { type: 'fin' } | { type: 'connexion'; compte: string };
 
 const JETON = /^[0-9a-f]{64}$/;
 export const RUBRIQUES_ECOLE: readonly RubriqueEcole[] = [

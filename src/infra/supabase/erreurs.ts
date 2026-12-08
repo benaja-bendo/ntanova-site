@@ -15,8 +15,8 @@ export interface ErreurApi {
   statusCode?: string | undefined;
 }
 
-function estErreurReseau(erreur: ErreurApi | unknown): boolean {
-  if (isAuthRetryableFetchError(erreur)) return true;
+export function estErreurReseau(erreur: ErreurApi | unknown): boolean {
+  if (erreur instanceof ErreurReseau || isAuthRetryableFetchError(erreur)) return true;
   const message = (erreur as ErreurApi | null)?.message ?? '';
   return /fetch|network|load failed|timed? ?out/i.test(message);
 }

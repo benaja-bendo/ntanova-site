@@ -3,19 +3,18 @@
  * Le rôle vient de la base (`est_admin`), pas de Google : un compte connecté qui
  * n'est pas inscrit dans `prive.admins` ne voit rien.
  *
- * Lot A (03/12/2026) : arrivée depuis « Mon compte », l'administration compare son compte (session de l'appareil, partagée
- * avec l'espace relais) à celui choisi dans « Mon compte » (`compte-choisi.ts`). S'ils diffèrent, elle propose de changer
- * de compte avant de lire quoi que ce soit ; elle garde de toute façon son propre contrôle du droit et du second facteur.
+ * Session unique (08/12/2026) : partage la session de l'appareil (`ntanova-session`, IndexedDB) avec « Mon compte »,
+ * « Mon école » et l'espace relais. L'administration garde son propre contrôle du droit et sa double vérification (`aal2`).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AccesAdmin, FacteurTotp, Utilisateur } from '../../modele/ports';
+import { ecouterSession } from '../../modele/session-canal';
 import { obtenirAdaptateurs, type Adaptateurs } from '../../infra/index';
 import { useAdresse } from '../commun/adresse';
 import { CHEMIN as MESSAGES, lireReference } from '../../modele/messages-recus';
 import { Cadre, type Groupe } from './Cadre';
 import { Button } from '@/ui/shadcn/button';
 import { BoutonGoogle } from '../commun/BoutonGoogle';
-import { lireCompteChoisi, oublierCompteChoisi } from '../commun/compte-choisi';
 import { AValider } from './AValider';
 import { Ecoles } from './Ecoles';
 import { ListeRelais } from './ListeRelais';
@@ -63,9 +62,10 @@ export default function App() {
   const [ecran = 'accueil', segment] = useAdresse();
   // Le lien d'une alerte e-mail : la connexion dit ce qu'elle va ouvrir, et rien ne se lit avant elle.
   const messageVise = ecran === MESSAGES ? lireReference(segment) : null;
-  // Le compte choisi dans « Mon compte » (cet onglet) ; « Continuer avec » l'oublie, en connaissance de cause.
-  const [choisi, setChoisi] = useState(lireCompteChoisi);
-  const ecart = !!utilisateur && !!choisi && choisi.id !== utilisateur.id;
+  const utilisateurRef = useRef<Utilisateur | null | undefined>(undefined);
+  useEffect(() => {
+    utilisateurRef.current = utilisateur;
+  }, [utilisateur]);
 
   useEffect(() => {
     void obtenirAdaptateurs().then(async (a) => {
@@ -82,7 +82,7 @@ export default function App() {
   // Lot C : « Utilisateurs » exige `aal2` même quand la base ne l'exige pas ailleurs ; l'écran y mène à la demande.
   const [exigerSecond, setExigerSecond] = useState(false);
   const relire = useCallback(() => {
-    if (!adaptateurs || !utilisateur || ecart) return;
+    if (!adaptateurs || !utilisateur) return;
     void Promise.all([adaptateurs.double.acces(), adaptateurs.double.facteurs()])
       .then(([a, f]) => {
         setStatut(a);
@@ -94,8 +94,34 @@ export default function App() {
         else setAcces('second_facteur');
       })
       .catch(() => setAcces('erreur'));
-  }, [adaptateurs, utilisateur, sansVerifier, exigerSecond, ecart]);
+  }, [adaptateurs, utilisateur, sansVerifier, exigerSecond]);
   useEffect(relire, [relire]);
+
+  // Une déconnexion ou un changement de compte dans un autre onglet ferme ou revérifie aussitôt l'administration.
+  useEffect(() => {
+    if (!adaptateurs) return;
+    const reinitialiser = () => {
+      setAcces('verification');
+      setStatut(null);
+      setFacteurs([]);
+      setSansVerifier(false);
+      setExigerSecond(false);
+      setAValider(null);
+      setRelaisAActiver(null);
+      setEcolesPretes(null);
+      setMessages(null);
+      setCorrections(null);
+    };
+    return ecouterSession((ev) => {
+      if (ev.type === 'fin') {
+        reinitialiser();
+        setUtilisateur(null);
+      } else if (utilisateurRef.current?.id !== ev.compte) {
+        reinitialiser();
+        void adaptateurs.session.utilisateur().then(setUtilisateur);
+      }
+    });
+  }, [adaptateurs]);
 
   const compter = useCallback((n: number) => setAValider(n), []);
   const compterLesRelais = useCallback((n: number) => setRelaisAActiver(n), []);
@@ -163,49 +189,11 @@ export default function App() {
             'Connecte-toi avec le compte Google inscrit comme administrateur.'
           )}
         </p>
-        {choisi?.email && (
-          <p>
-            Connecte-toi avec le compte choisi dans Mon compte :{' '}
-            <b className="[overflow-wrap:anywhere]">{choisi.email}</b>.
-          </p>
-        )}
         <BoutonGoogle
           session={adaptateurs.session}
           faux={adaptateurs.nom === 'faux'}
           surConnexion={() => void adaptateurs.session.utilisateur().then(setUtilisateur)}
         />
-      </Accueil>
-    );
-  }
-
-  if (ecart) {
-    return (
-      <Accueil>
-        <h1>Changer de compte ?</h1>
-        <p>
-          Dans Mon compte, tu es connecté avec{' '}
-          <b className="[overflow-wrap:anywhere]">{choisi?.email ?? 'un autre compte'}</b>.
-          L’administration est ouverte sur cet appareil avec{' '}
-          <b className="[overflow-wrap:anywhere]">{utilisateur.email ?? 'un autre compte'}</b>.
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Rien n’est encore chargé. Changer de compte ferme l’administration et l’espace relais sur
-          cet appareil ; les fiches du relais restent dans le téléphone.
-        </p>
-        <Button size="lg" onClick={() => void changerDeCompte()}>
-          Changer de compte
-        </Button>
-        <Button
-          variant="outline"
-          size="lg"
-          className="h-auto min-h-12 whitespace-normal [overflow-wrap:anywhere]"
-          onClick={() => {
-            oublierCompteChoisi();
-            setChoisi(null);
-          }}
-        >
-          Continuer avec {utilisateur.email ?? 'ce compte'}
-        </Button>
       </Accueil>
     );
   }
@@ -286,6 +274,14 @@ export default function App() {
             <h1>La base ne répond pas</h1>
             <p>Vérifie le réseau, puis recharge la page.</p>
           </>
+        )}
+        {acces === 'refuse' && (
+          <a
+            href="/mon-compte/"
+            className="self-start text-sm font-bold text-primary-strong underline"
+          >
+            Retour à Mon compte
+          </a>
         )}
         <Button variant="link" className="self-start" onClick={() => void changerDeCompte()}>
           Changer de compte

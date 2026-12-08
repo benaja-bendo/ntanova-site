@@ -61,8 +61,9 @@ export function obtenirAdaptateurs(): Promise<Adaptateurs> {
 }
 
 /**
- * Lot 1 SaaS (ticket 254) : l'espace école, à part des autres adaptateurs. Sa session ne vit qu'en mémoire, dans l'onglet ;
- * la page `/mon-ecole/` n'emporte ni le relais ni l'administration.
+ * Lot 1 SaaS (ticket 254 ; session unique, 08/12/2026) : l'espace école et « Mon compte », à part des adaptateurs du
+ * relais et de l'administration mais partageant la même session de l'appareil (`ntanova-session`, IndexedDB).
+ * La page `/mon-ecole/` n'emporte ni le relais ni l'administration.
  */
 export function obtenirEspaceEcole(): Promise<PortEspaceEcole> {
   return PUBLIC_ADAPTATEUR === 'faux'

@@ -115,6 +115,14 @@ import {
   type PlacesEffectifsSite,
   type PropositionGenerique,
 } from '../../modele/editeur-page';
+import {
+  connecterFaux,
+  deconnecterFaux,
+  ecrireSessionFausse,
+  idDuCompte,
+  lireSessionFausse,
+} from './session';
+export { idDuCompte };
 
 export const CLE_ECOLE = 'ntanova-faux-ecole';
 const CLE_SCENARIO = 'ntanova-faux-scenario';
@@ -572,18 +580,7 @@ export function noter(
   });
 }
 
-/** Un identifiant stable par adresse : la même personne retrouve le même compte. */
-/** Le compte relais et administrateur du faux serveur (`faux/index.ts`) garde son identifiant : l'administration le reconnaît. */
-const ID_RELAIS_ADMIN = '00000000-0000-4000-8000-00000000000a';
-
-export const idDuCompte = (email: string) =>
-  email.toLowerCase() === 'relais@exemple.test'
-    ? ID_RELAIS_ADMIN
-    : `00000000-0000-4000-9000-${[...email]
-        .reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
-        .toString(16)
-        .padStart(12, '0')
-        .slice(-12)}`;
+// `idDuCompte` est importé et réexporté depuis `./session.ts` (identifiant commun avec relais et administration).
 
 /** La projection publique d'un site (`pagePubliee`), sans panne simulée. */
 async function projectionPubliee(siteId: string): Promise<EcolePubliee | null> {
@@ -701,45 +698,22 @@ function perdreLaReponse(): void {
   }
 }
 
-const CLE_SESSION_ONGLET = 'ntanova-faux-ecole-session';
-
-function lireSessionOnglet(): Utilisateur | null {
-  try {
-    const brut = sessionStorage.getItem(CLE_SESSION_ONGLET);
-    if (!brut) return null;
-    const u = JSON.parse(brut) as { id?: unknown; email?: unknown } | null;
-    return typeof u?.id === 'string' && u.id
-      ? { id: u.id, email: typeof u.email === 'string' ? u.email : null }
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function ecrireSessionOnglet(u: Utilisateur | null): void {
-  try {
-    if (u) sessionStorage.setItem(CLE_SESSION_ONGLET, JSON.stringify(u));
-    else sessionStorage.removeItem(CLE_SESSION_ONGLET);
-  } catch {
-    // Stockage refusé : repli mémoire seul.
-  }
-}
-
 export function creerEspaceEcoleFaux(): PortEspaceEcole {
   poserScenarioBicala();
   let compte: Utilisateur | null = null;
   const rappels = new Set<() => void>();
 
+  /** Oublie la session en mémoire dans CET onglet, sans toucher la session partagée de l'appareil. */
   const oublier = () => {
     compte = null;
-    ecrireSessionOnglet(null);
   };
   /** Un appel authentifié : la session expirée (`ntanova-faux-ecole-fin`) prévient l'écran, comme un 401. */
   const authentifie = async (): Promise<Utilisateur> => {
     await reseau();
     if (compte && localStorage.getItem('ntanova-faux-ecole-fin') === '1') {
       localStorage.removeItem('ntanova-faux-ecole-fin');
-      oublier();
+      compte = null;
+      await ecrireSessionFausse(null);
       for (const r of rappels) r();
     }
     if (!compte) throw new ErreurSession('session');
@@ -752,14 +726,12 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
     },
     async connecterAvecGoogle() {
       await reseau();
-      if (compte) oublier();
-      const email = localStorage.getItem('ntanova-faux-ecole-compte') ?? 'directrice@exemple.test';
-      compte = { id: idDuCompte(email), email };
-      ecrireSessionOnglet(compte);
+      compte = await connecterFaux('directrice@exemple.test');
       return compte;
     },
     async deconnecter() {
-      oublier();
+      compte = null;
+      await deconnecterFaux();
     },
     async etat() {
       if (!compte) return 'reconnecter';
@@ -787,7 +759,7 @@ export function creerEspaceEcoleFaux(): PortEspaceEcole {
     compte: () => compte,
     async restaurer() {
       if (compte) return compte;
-      compte = lireSessionOnglet();
+      compte = lireSessionFausse();
       return compte;
     },
     surFinDeSession(rappel) {

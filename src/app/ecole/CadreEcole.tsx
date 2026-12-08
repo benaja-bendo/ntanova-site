@@ -471,7 +471,7 @@ function MenuCompte({
           {lien('acces', 'Accès et options', 'cadenas')}
           <button type="button" onClick={deconnecter} className={cn(ligneMenu, 'text-destructive')}>
             <Icone nom="deconnexion" style={{ width: 20, height: 20 }} aria-hidden />
-            Se déconnecter<span className="sr-only"> de Mon compte et de Mon école</span>
+            Se déconnecter<span className="sr-only"> de NTanova sur cet appareil</span>
           </button>
         </div>
       )}

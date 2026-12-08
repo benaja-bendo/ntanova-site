@@ -66,7 +66,6 @@ test.describe('Ma page : éditeur complet lot 3 (supérieur, admission, agrémen
     // 5. Relecture côté NTanova dans Corrections
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     await expect(admin.locator('[data-diff="formations_superieur"]').first()).toContainText(
       'Licence Génie logiciel',
     );

@@ -196,8 +196,10 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
           <a
             class="lien-compte"
             href={PAGE_MON_COMPTE}
+            data-lien-compte
             aria-current={chemin.startsWith('/mon-compte') ? 'page' : undefined}
           >
+            <span class="compte-rond" data-compte-rond aria-hidden="true" hidden />
             Mon compte
           </a>
         )}
@@ -341,6 +343,63 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
         </span>
       </a>
     )}
+    {espaceEcoleOuvert && !renvoi && <script is:inline data-etat-compte>
+      (() => {
+        const K = 'ntanova-session';
+        const a = document.querySelector('a[data-lien-compte]');
+        const r = a?.querySelector('[data-compte-rond]');
+        if (!a || !r) return;
+        const maj = (u) => {
+          const ok = Boolean(u?.id);
+          if (ok) {
+            a.dataset.connecte = 'true';
+            a.setAttribute('aria-label', 'Mon compte (connecté)');
+          } else {
+            delete a.dataset.connecte;
+            a.removeAttribute('aria-label');
+          }
+          r.textContent = ok ? ((u.email || '?').trim()[0] || '?').toUpperCase() : '';
+          r.hidden = !ok;
+        };
+        const lire = () => {
+          if (!window.indexedDB?.databases) return;
+          indexedDB
+            .databases()
+            .then((ds) => {
+              if (!ds.some((d) => d.name === K)) return maj(null);
+              const o = indexedDB.open(K);
+              o.onsuccess = () => {
+                const db = o.result;
+                if (!db.objectStoreNames.contains('lignes')) {
+                  db.close();
+                  return maj(null);
+                }
+                const q = db.transaction('lignes').objectStore('lignes').get(K);
+                q.onsuccess = () => {
+                  db.close();
+                  try {
+                    maj(JSON.parse(q.result?.valeur ?? 'null')?.user);
+                  } catch {
+                    maj(null);
+                  }
+                };
+                q.onerror = () => db.close();
+              };
+            })
+            .catch(() => {
+              /* rien */
+            });
+        };
+        lire();
+        addEventListener('pageshow', (e) => e.persisted && lire());
+        try {
+          new BroadcastChannel('ntanova-session-canal').onmessage = (e) =>
+            e.data?.type === 'fin' ? maj(null) : e.data?.type === 'connexion' && lire();
+        } catch {
+          /* rien */
+        }
+      })();
+    </script>}
   </body>
 </html>
 
@@ -454,6 +513,7 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
   .lien-compte {
     display: inline-flex;
     align-items: center;
+    gap: 6px;
     margin-left: auto;
     min-height: var(--cible-min);
     padding-inline: 4px;
@@ -464,6 +524,23 @@ const couleurDeLaBarre = lireJeton(jetons, 'fond-entete');
     text-decoration: none;
     white-space: nowrap;
     -webkit-tap-highlight-color: transparent;
+  }
+  .compte-rond {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    border: 1.5px solid var(--texte-sur-marque);
+    background: var(--accent);
+    color: var(--encre);
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .compte-rond[hidden] {
+    display: none;
   }
   .lien-compte + .menu {
     margin-left: 0;

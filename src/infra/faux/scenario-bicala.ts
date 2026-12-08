@@ -26,7 +26,8 @@
  * la construction du faux catalogue produit (`/photos/`, `/medias/`), pour que l'en-tête de « Ma page » les montre.
  */
 import type { EcolePubliee } from '../../modele/ports';
-import { etatInitial, idDuCompte, type EtatEcoleFaux, type InvitationFausse } from './espace-ecole';
+import { etatInitial, type EtatEcoleFaux, type InvitationFausse } from './espace-ecole';
+import { idDuCompte, reinitialiserSessionFausse } from './session';
 
 export const EMAIL_BICALA = 'direction.bicala@exemple.test';
 export const NOM_BICALA = 'Awa Mabiala';
@@ -484,6 +485,7 @@ export function poserScenarioBicala(): void {
   >;
   profils[EMAIL_BICALA] = { nom: NOM_BICALA, creeLe: jour(0) };
   localStorage.setItem('ntanova-faux-ecole-profils', JSON.stringify(profils));
+  reinitialiserSessionFausse();
   try {
     sessionStorage.clear();
   } catch {

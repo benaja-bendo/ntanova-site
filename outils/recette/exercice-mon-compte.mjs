@@ -16,10 +16,10 @@
 //      « Devenir relais NTanova » (rien ne part), puis envoie sa candidature par un double appui : une seule ligne, en
 //      attente, à sa propre adresse ; l'écran dit « Candidature envoyée » ;
 //   4. Bruno lit « Accès relais en attente », jamais « Candidature envoyée » ;
-//   5. Ada : « Ouvrir l'administration » au premier écran, l'admin nomme le compte attendu, s'ouvre, et « Relais » montre
-//      la candidature de Claire une seule fois, à la bonne adresse ;
-//   6. Rémi part de son profil alors que l'appareil est ouvert avec Ada : l'espace relais propose de changer de compte
-//      avant d'afficher quoi que ce soit, puis s'ouvre pour Rémi ; aucune violation de la CSP ;
+//   5. Ada : « Ouvrir l'administration » au premier écran ; l'admin s'ouvre directement sans seconde connexion, l'en-tête
+//      public affiche la pastille connectée, et « Relais » montre la candidature de Claire une seule fois, à la bonne adresse ;
+//   6. Rémi part de son profil après la déconnexion d'Ada : l'espace relais s'ouvre directement, un second onglet partage la
+//      session, et « Se déconnecter » ferme tous les onglets ouverts ; aucune violation de la CSP ;
 //   7. la pile effacée, vérifié.
 //
 // Google n'est pas joué (comme `exercice-session-ecole.mjs`) : son script est remplacé par un bouton d'essai, et la
@@ -358,7 +358,7 @@ try {
   await seDeconnecter(page);
 
   // 5. Ada ouvre l'administration et retrouve Claire ------------------------------------------------------------------
-  etape('Ada : l’administration depuis Mon compte, puis « Relais »');
+  etape('Ada : l’administration depuis Mon compte (session unique), puis « Relais »');
   await seConnecter(page, 'ada');
   const lienAdmin = espaces.getByRole('link', { name: 'Ouvrir l’administration' });
   await lienAdmin.waitFor();
@@ -367,14 +367,17 @@ try {
     boite !== null && boite.y >= 0 && boite.y + boite.height <= 640,
     `Lien « Ouvrir l’administration » entier au premier écran (haut à ${Math.round(boite?.y ?? -1)} px sur 640)`,
   );
-  await lienAdmin.click();
-  await page.getByText(/Connecte-toi avec le compte choisi dans Mon compte/).waitFor();
+  // L'en-tête public reflète la session locale dans IndexedDB sans appel réseau.
+  const ongletPublic = await contexte.newPage();
+  await ongletPublic.goto(`${ADRESSE}/`);
+  await ongletPublic.locator('header a[data-lien-compte][data-connecte="true"]').waitFor();
   constat(
-    (await page.getByText(/Connecte-toi avec le compte choisi/).innerText()).includes(ada.courriel),
-    'L’admin, encore fermée sur l’appareil, nomme le compte choisi dans Mon compte',
+    (await ongletPublic.locator('header [data-compte-rond]').innerText()) === 'A',
+    'Sur le site public, l’en-tête montre l’état connecté (initiale A) depuis IndexedDB',
   );
-  await seConnecter(page, 'ada');
+  await lienAdmin.click();
   await page.getByRole('region', { name: 'Ce qui t’attend' }).waitFor({ timeout: 20000 });
+  constat(true, 'L’administration s’ouvre directement depuis Mon compte, sans seconde connexion');
   await page.goto(`${ADRESSE}/admin/#relais`);
   await page.getByRole('heading', { name: 'Relais', level: 1 }).waitFor();
   await page.getByText(claire.courriel).first().waitFor({ timeout: 20000 });
@@ -386,24 +389,35 @@ try {
     'Dans « Relais », la candidature de Claire paraît une fois, à sa propre adresse',
   );
 
-  // 6. Rémi part de son profil, l'appareil est ouvert avec Ada --------------------------------------------------------
-  etape('Rémi : l’espace relais vérifie le compte avant de rien montrer');
+  // 6. Rémi part de son profil : session unique avec /relais/, second onglet et déconnexion globale -------------------
+  etape('Rémi : session unique avec l’espace relais, second onglet et déconnexion globale');
   await page.goto(`${ADRESSE}/mon-compte/`);
+  await page.locator('[data-compte]').waitFor();
+  constat(
+    (await page.locator('[data-compte]').innerText()).includes(ada.courriel),
+    'Retour sur Mon compte depuis l’administration : Ada reste connectée sans reconnexion',
+  );
   await seDeconnecter(page);
   await seConnecter(page, 'remi');
   await espaces.getByRole('link', { name: 'Ouvrir l’espace relais' }).click();
-  await page.getByRole('heading', { name: 'Changer de compte ?' }).waitFor();
-  constat(
-    (await page.getByRole('heading', { name: /Bonjour/ }).count()) === 0 &&
-      (await page.getByText(ada.courriel, { exact: true }).count()) === 1 &&
-      (await page.getByRole('button', { name: `Continuer avec ${ada.courriel}` }).count()) === 1,
-    'L’espace relais, ouvert avec Ada, propose de changer de compte sans rien afficher d’autre',
-  );
-  await page.getByRole('button', { name: 'Changer de compte', exact: true }).click();
-  await page.getByText(/Connectez-vous avec le compte choisi dans Mon compte/).waitFor();
-  await seConnecter(page, 'remi');
   await page.getByRole('heading', { name: /Bonjour/ }).waitFor({ timeout: 20000 });
-  constat(true, 'Rémi connecté : son espace relais s’ouvre');
+  constat(true, 'L’espace relais s’ouvre directement pour Rémi, sans seconde connexion');
+
+  const second = await contexte.newPage();
+  await second.goto(`${ADRESSE}/mon-compte/`);
+  await second.locator('[data-compte]').waitFor();
+  constat(
+    (await second.locator('[data-compte]').innerText()).includes(remi.courriel),
+    'Un second onglet sur Mon compte reprend la session de Rémi sans reconnexion',
+  );
+  await seDeconnecter(second);
+  await page.getByRole('button', { name: 'Continuer avec Google (essai)' }).waitFor();
+  constat(
+    (await ongletPublic.locator('header a[data-lien-compte][data-connecte="true"]').count()) === 0,
+    'Se déconnecter dans un onglet ferme l’espace relais ET retire l’état connecté sur le site public',
+  );
+  await second.close();
+  await ongletPublic.close();
   constat(
     (await page.evaluate(() => window.__violations)).length === 0,
     'Aucune violation de la CSP',

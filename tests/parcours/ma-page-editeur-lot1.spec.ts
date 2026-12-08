@@ -64,7 +64,6 @@ test.describe('Ma page : éditeur complet lot 1 (identité, images, localisation
     // 4. Relecture côté NTanova dans Corrections
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     await expect(admin.locator('[data-rubrique="identite_etablissement"]').first()).toBeVisible();
     await expect(admin.locator('[data-rubrique="localisation"]').first()).toBeVisible();
     await expect(admin.locator('[data-diff="identite_etablissement"]').first()).toContainText(

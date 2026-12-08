@@ -1,5 +1,6 @@
 import type { LuSur } from '../../modele/contacts';
-import { creerDoubleFaux, repartirEnAal1 } from './double-verification';
+import { creerDoubleFaux } from './double-verification';
+import { CLE_FAUX_SERVEUR, connecterFaux, deconnecterFaux, lireSessionFausse } from './session';
 import { creerMandatsAdminFaux } from './mandats-admin';
 import { creerRelectureVitrineFausse } from './relecture-vitrine';
 import { creerUtilisateursFaux } from './utilisateurs';
@@ -558,21 +559,24 @@ const etatInitial = (): Etat => ({
 
 const CLE_MESSAGES = 'ntanova-faux-messages';
 // `?scenario=planches` dans l'adresse (serveur local du fondateur) : on repart des états des planches v2.
+// La session déjà ouverte sur l'appareil (ex. depuis Mon compte ou Mon école) est conservée.
 if (
   typeof location !== 'undefined' &&
   ['planches', 'admin'].includes(new URLSearchParams(location.search).get('scenario') ?? '')
 ) {
+  const sessionEnCours = lireSessionFausse();
   localStorage.setItem(
     'ntanova-faux-scenario',
     new URLSearchParams(location.search).get('scenario') ?? '',
   );
   localStorage.removeItem(CLE);
   localStorage.removeItem(CLE_MESSAGES);
+  if (sessionEnCours) {
+    localStorage.setItem(CLE_FAUX_SERVEUR, JSON.stringify({ utilisateur: sessionEnCours }));
+  }
 }
 
-function lireEtat(): Etat {
-  const garde = localStorage.getItem(CLE);
-  if (garde) return { ...etatInitial(), ...(JSON.parse(garde) as Partial<Etat>) };
+function etatDeBase(): Etat {
   // `ntanova-faux-scenario` = « planches » : les états des planches v2, pour les captures comparées.
   if (localStorage.getItem('ntanova-faux-scenario') === 'planches') {
     const depart = etatInitial();
@@ -584,6 +588,12 @@ function lireEtat(): Etat {
     return { ...etatInitial(), ...(etatDesPlanchesAdmin() as unknown as Partial<Etat>) };
   }
   return etatInitial();
+}
+
+function lireEtat(): Etat {
+  const garde = localStorage.getItem(CLE);
+  if (garde) return { ...etatDeBase(), ...(JSON.parse(garde) as Partial<Etat>) };
+  return etatDeBase();
 }
 
 function ecrire(modifier: (etat: Etat) => void): void {
@@ -759,14 +769,16 @@ const session: PortSession = {
   },
   async connecterAvecGoogle() {
     await reseau();
-    const utilisateur = { id: MOI, email: 'relais@exemple.test' };
-    ecrire((e) => (e.utilisateur = utilisateur));
-    repartirEnAal1();
+    const utilisateur = await connecterFaux('relais@exemple.test');
+    // Matérialise l'état initial du faux serveur dès la connexion (comme avant l'unification) pour les parcours qui le lisent.
+    ecrire(
+      (e) =>
+        (e.utilisateur = { id: utilisateur.id, email: utilisateur.email ?? 'relais@exemple.test' }),
+    );
     return utilisateur;
   },
   async deconnecter() {
-    ecrire((e) => (e.utilisateur = null));
-    repartirEnAal1();
+    await deconnecterFaux();
   },
   async etat() {
     if (!navigator.onLine) return 'hors_ligne';

@@ -222,6 +222,7 @@ describe('le réglage des formulaires', () => {
     const COMPTE = /href="\/mon-compte\/"/g;
     for (const s of sorties(ferme)) {
       expect(s.contenu.match(ENTREE) ?? [], s.chemin).toEqual([]);
+      expect(s.contenu, s.chemin).not.toContain('data-etat-compte');
       if (s.chemin !== 'mon-ecole/index.html')
         expect(s.contenu.match(COMPTE) ?? [], s.chemin).toEqual([]);
     }
@@ -232,6 +233,7 @@ describe('le réglage des formulaires', () => {
     expect(lire(ouvert, 'pour-les-ecoles/index.html')).toContain('Accéder à mon espace école');
     expect(lire(ouvert, 'index.html')).toContain('href="/mon-compte/"');
     expect(lire(ouvert, 'index.html')).toContain('Mon compte');
+    expect(lire(ouvert, 'index.html')).toContain('data-etat-compte');
     for (const r of [ferme, ouvert]) {
       expect(lire(r, 'sitemap.xml')).not.toContain('/mon-ecole/');
       expect(lire(r, 'llms.txt')).not.toContain('/mon-ecole/');

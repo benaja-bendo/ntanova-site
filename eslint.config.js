@@ -84,7 +84,7 @@ export default defineConfig(
   frontiere('app/commun', [supabase, infraInterne, versRelais, versAdmin, versEcole, versPages]),
   frontiere('app/relais', [supabase, infraInterne, versAdmin, versEcole, versPages]),
   frontiere('app/admin', [supabase, infraInterne, versRelais, versEcole, versPages]),
-  // L'espace école (lot 1 SaaS) : sa session en mémoire ne croise jamais celle du relais ni ses fiches.
+  // L'espace école (lot 1 SaaS) : ne dépend ni des écrans du relais (ni de ses fiches) ni de l'administration.
   frontiere('app/ecole', [supabase, infraInterne, versRelais, versAdmin, versPages]),
   // La carte interactive (ticket #103) : un îlot du navigateur, sans réseau vers autre chose que ses fichiers.
   frontiere('app/carte', [supabase, infraInterne, versRelais, versAdmin, versPages]),
