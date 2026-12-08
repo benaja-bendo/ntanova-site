@@ -1,6 +1,7 @@
 ---
-// L'espace école (lot 1 SaaS, ticket 254) : une page, une application React (client:only). Pas de service worker, rien
-// gardé dans le navigateur : la session de l'école ne vit qu'en mémoire, dans l'onglet (règle du téléphone partagé).
+// L'espace école (lot 1 SaaS, ticket 254 ; session unique, 08/12/2026) : une page, une application React (client:only).
+// Pas de service worker : partage la session unique de l'appareil (`ntanova-session`, IndexedDB) avec « Mon compte »,
+// l'administration et l'espace relais. Le site ouvert et un lien d'invitation en attente restent propres à l'onglet.
 // Le lien d'invitation porte son jeton dans le fragment (`#invitation=…`), que le navigateur n'envoie jamais au serveur.
 import '../../ui/jetons.css';
 import '../../ui/base.css';

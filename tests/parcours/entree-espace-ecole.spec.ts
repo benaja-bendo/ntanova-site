@@ -93,20 +93,14 @@ test('une personne déjà mandatée se reconnecte par « J’ai déjà un accès
   await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
   await expect(page.getByText('Invitation acceptée')).toHaveCount(0);
 
-  // Plus tard, dans un nouvel onglet sur le même téléphone : la session ne se partage pas entre onglets.
+  // Plus tard, dans un nouvel onglet sur le même téléphone : la session unique est déjà ouverte, sans reconnexion.
   const nouvelOnglet = await page.context().newPage();
   await nouvelOnglet.goto('/mon-ecole/');
-  await expect(nouvelOnglet.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
-  await nouvelOnglet.getByRole('button', { name: 'Me connecter' }).click();
-  await expect(
-    nouvelOnglet.getByRole('button', { name: 'Continuer avec mon compte Google' }),
-  ).toBeFocused();
-  await continuer(nouvelOnglet);
   await expect(accueilDe(nouvelOnglet, '[Exemple] École les Palmiers')).toBeVisible();
   await expect(nouvelOnglet.getByText('Invitation acceptée')).toHaveCount(0);
   await nouvelOnglet.close();
 
-  // L'aide, connecté (dans « Accès et options ») : Contact dans un nouvel onglet, pour ne pas fermer la session de celui-ci.
+  // L'aide, connecté (dans « Accès et options ») : Contact dans un nouvel onglet, pour ne pas quitter la page en cours.
   await ouvrirMesAcces(page);
   const ecrire = page.getByRole('link', { name: /Écrire à NTanova/ });
   await expect(ecrire).toHaveAttribute('href', AIDE);
@@ -117,14 +111,23 @@ test('une personne déjà mandatée se reconnecte par « J’ai déjà un accès
   await onglet.close();
   await expect(page.getByRole('article', { name: /École les Palmiers/ })).toBeVisible();
 
-  // Se déconnecter : la connexion revient d'emblée, sans rien de l'école.
+  // Se déconnecter : la connexion revient d'emblée, sans rien de l'école ; puis une visite fraîche passe par « Me connecter ».
   await seDeconnecter(page);
-  await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
+  await expect(page.getByText('Vous êtes déconnecté sur cet appareil.')).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Continuer avec mon compte Google' }),
   ).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(0);
   await expect(page.getByText('directrice@exemple.test')).toHaveCount(0);
+
+  await page.goto('/mon-ecole/');
+  await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
+  await page.getByRole('button', { name: 'Me connecter' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Continuer avec mon compte Google' }),
+  ).toBeFocused();
+  await continuer(page);
+  await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
 });
 
 test('un compte sans accès : « Demander un accès » mène à Contact puis à WhatsApp, sans le courriel dans l’adresse', async ({

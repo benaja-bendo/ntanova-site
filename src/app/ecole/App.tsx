@@ -1,15 +1,16 @@
 /**
- * L'espace école (`/mon-ecole/`, lot 1 SaaS, ticket 254 ; lot 2, ticket 258 ; retours essai lot 2) :
- * - la session vit dans le seul onglet (`sessionStorage`, jamais `localStorage` ni IndexedDB) : actualiser (F5) ou
- *   passer de « Mon compte » à « Mon école » retrouve le même compte, le même site et la rubrique en cours, avec des
- *   données relues en ligne ; un autre onglet part déconnecté, fermer l'onglet ou le navigateur efface la session ;
- * - le compte connecté est toujours affiché, avec « Se déconnecter » (qui marche même hors ligne et ferme les autres
- *   onglets ouverts sur l'espace école) ;
+ * L'espace école (`/mon-ecole/`, lot 1 SaaS, ticket 254 ; lot 2, ticket 258 ; session unique, 08/12/2026) :
+ * - partage la session unique de l'appareil (`ntanova-session`, IndexedDB) avec « Mon compte », l'administration et
+ *   l'espace relais : passer d'un espace à l'autre, actualiser (F5), ouvrir un nouvel onglet ou revenir d'un lien garde
+ *   la session ; le site sélectionné et la rubrique en cours restent propres à l'onglet (`sessionStorage`), avec des
+ *   données relues en ligne ;
+ * - le compte connecté est toujours affiché, avec « Se déconnecter » (qui marche même hors ligne et ferme tous les
+ *   espaces et onglets ouverts sur l'appareil) ;
  * - une invitation pas encore acceptée reste dans `sessionStorage` le temps de la connexion ou d'une actualisation, puis
  *   en est effacée dès l'acceptation, l'abandon ou la déconnexion ; un lien à jeton montre l'établissement, le site et le
  *   rôle avant « Accepter » (retours d'essai, session 3), et les invitations reçues à l'adresse du compte se lisent ici aussi ;
  * - les accès sont relus EN LIGNE à l'ouverture, après F5, au retour sur l'écran et avant chaque geste ;
- * - rien ici ne touche la session ni les fiches de l'espace relais ;
+ * - rien ici ne touche les fiches de l'espace relais (`ntanova-relais`) ;
  * - lot B (03/12) : « Refuser » à côté d'« Accepter » (liste reçue et aperçu du lien de secours), et « Quitter cette école »
  *   sous les accès de chaque établissement, dans « Mes accès ».
  */
@@ -33,6 +34,7 @@ import {
   type PortEspaceEcole,
 } from '../../modele/espace-ecole';
 import { ErreurReseau, type Utilisateur } from '../../modele/ports';
+import { ecouterSession } from '../../modele/session-canal';
 import { dateLongue } from '../../modele/pointe-noire';
 import { obtenirEspaceEcole } from '../../infra/index';
 import { BoutonGoogle, useEnLigne } from '../commun/BoutonGoogle';
@@ -48,7 +50,6 @@ import { ChoisirSite } from './ChoisirSite';
 import { ProfilEcole, useProfilPartage, type ProfilPartage } from './ProfilEcole';
 import type { RefusInvitation } from '../../modele/espace-ecole';
 import {
-  CANAL_SESSION_ECOLE,
   ecrireEtatOnglet,
   ecrireInvitationOnglet,
   effacerEtatOnglet,
@@ -56,7 +57,6 @@ import {
   lireEtatOnglet,
   lireInvitationOnglet,
   rubriqueLue,
-  type MessageCanalEcole,
   type RubriqueEcole,
 } from './session-onglet';
 import {
@@ -100,11 +100,10 @@ const rubriqueDeLAdresse = () => rubriqueLue(location.hash.slice(1));
 /** Pourquoi l'écran de connexion revient : il le dit en une phrase. */
 type Fin = 'deconnexion' | 'expiree' | 'ailleurs' | 'autre_onglet' | null;
 const phraseFin: Record<Exclude<Fin, null>, string> = {
-  deconnexion: 'L’espace école est fermé sur cet appareil.',
+  deconnexion: 'Vous êtes déconnecté sur cet appareil.',
   expiree: 'Votre session a pris fin. Reconnectez-vous pour continuer.',
-  ailleurs:
-    'Une autre personne s’est connectée à l’espace école sur cet appareil. Reconnectez-vous pour continuer.',
-  autre_onglet: 'L’espace école a été fermé dans un autre onglet.',
+  ailleurs: 'Une autre personne s’est connectée sur cet appareil. Reconnectez-vous pour continuer.',
+  autre_onglet: 'La session a été fermée dans un autre onglet.',
 };
 
 type Invitation =
@@ -154,7 +153,7 @@ export default function App({
   const mandatsVus = useRef<MandatEcole[] | null>(null);
   /** Le nom et sa saisie, tenus ici : changer de site remonte l'écran sans les perdre. */
   const profil = useProfilPartage(port, compte?.id ?? null);
-  const canal = useRef<BroadcastChannel | null>(null);
+  const finRef = useRef<Fin>(null);
   const initialise = useRef(false);
 
   const sauvegarderNavigation = useCallback(
@@ -182,6 +181,7 @@ export default function App({
       setRubrique('accueil');
       setSites(null);
       brouillons.clear();
+      finRef.current = raison;
       setFin(raison);
       setInvitation((i) => {
         if (!garderInvitation) return { etat: 'aucune' };
@@ -392,12 +392,12 @@ export default function App({
     if (!port) return;
     const c = port.compte();
     setCompte(c);
+    finRef.current = null;
     setFin(null);
     if (c) {
       const etat = lireEtatOnglet(c.id);
       setSiteChoisi(etat.siteId);
       setRubrique(rubriqueDeLAdresse() ?? etat.rubrique);
-      canal.current?.postMessage({ type: 'connexion', compte: c.id } satisfies MessageCanalEcole);
     }
     if (
       invitation.etat === 'a_accepter' ||
@@ -412,10 +412,8 @@ export default function App({
   const deconnecter = useCallback(
     async (garderInvitation = false) => {
       if (!port) return;
-      const fermeture = port.session.deconnecter();
-      canal.current?.postMessage({ type: 'fin' } satisfies MessageCanalEcole);
+      await port.session.deconnecter();
       vider('deconnexion', garderInvitation, false);
-      await fermeture;
     },
     [port, vider],
   );
@@ -428,22 +426,31 @@ export default function App({
   // La fin de session sans geste (jeton expiré, session close par Supabase Auth).
   useEffect(() => port?.surFinDeSession(() => vider('expiree', true)), [port, vider]);
 
-  // Les autres onglets de l'appareil : une déconnexion les ferme, une autre personne qui se connecte aussi.
+  // Les autres onglets de l'appareil : une déconnexion les ferme, une autre personne aussi ; un onglet non connecté suit.
   useEffect(() => {
-    if (!port || typeof BroadcastChannel === 'undefined') return;
-    const c = new BroadcastChannel(CANAL_SESSION_ECOLE);
-    canal.current = c;
-    c.onmessage = (ev: MessageEvent<MessageCanalEcole>) => {
+    if (!port) return;
+    return ecouterSession((ev) => {
       const moi = port.compte();
-      if (!moi) return;
-      if (ev.data.type === 'fin') vider('autre_onglet', false);
-      else if (ev.data.type === 'connexion' && ev.data.compte !== moi.id) vider('ailleurs', false);
-    };
-    return () => {
-      c.close();
-      canal.current = null;
-    };
-  }, [port, vider]);
+      if (ev.type === 'fin') {
+        if (moi) vider('autre_onglet', false);
+      } else if (moi && ev.compte !== moi.id) {
+        vider('ailleurs', false);
+      } else if (!moi && finRef.current === null) {
+        void port.restaurer().then((r) => {
+          if (!r) return;
+          const etat = lireEtatOnglet(r.id);
+          setCompte(r);
+          setSiteChoisi(etat.siteId);
+          setRubrique(rubriqueDeLAdresse() ?? etat.rubrique);
+          finRef.current = null;
+          setFin(null);
+          const enAttente = lireInvitationOnglet();
+          if (enAttente) void examinerAvecPort(port, enAttente);
+          else void relireAvecPort(port);
+        });
+      }
+    });
+  }, [port, vider, examinerAvecPort, relireAvecPort]);
 
   // Un lien d'invitation ouvert alors que la page est déjà là (seul le fragment change : pas de rechargement).
   useEffect(() => {
@@ -524,8 +531,8 @@ export default function App({
           }
         />
         <p className="text-center text-[13px] text-muted-foreground">
-          Sur un téléphone partagé : la connexion ne reste que dans cet onglet. Fermez l’onglet ou
-          déconnectez-vous en partant.
+          Votre connexion reste active sur cet appareil. Sur un téléphone partagé, déconnectez-vous
+          en partant.
         </p>
       </>
     );
@@ -1058,7 +1065,7 @@ function Cadre({
                 Compte : <b>{compte.email ?? 'sans adresse'}</b>
               </span>
               <button type="button" className={v2.boutonSecondairePetit} onClick={deconnecter}>
-                Se déconnecter<span className="sr-only"> de Mon compte et de Mon école</span>
+                Se déconnecter<span className="sr-only"> de NTanova sur cet appareil</span>
               </button>
             </>
           )}

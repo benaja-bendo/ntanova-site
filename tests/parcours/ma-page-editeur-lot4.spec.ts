@@ -73,7 +73,6 @@ test.describe('Ma page : éditeur complet lot 4 (frais P10, nouvelles, matrice c
     // 4. Relecture côté NTanova dans Corrections
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     await expect(admin.locator('[data-diff="frais"]').first()).toContainText('15');
     await expect(admin.locator('[data-diff="nouvelles"]').first()).toContainText(
       'Portes ouvertes samedi',

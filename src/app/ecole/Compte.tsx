@@ -1,11 +1,11 @@
 /**
- * L'écran « Mon compte » (`/mon-compte/`, retours essai lot 2) :
+ * L'écran « Mon compte » (`/mon-compte/`, retours essai lot 2 ; session unique, 08/12/2026) :
  * - « Créer mon compte », « Me connecter » et retour d'une personne déjà connectée, en réutilisant Google et
  *   `public.profiles` (profil neutre : sans candidature relais ni droit scolaire automatique après G12) ;
- * - partage la session propre à l'onglet (`sessionStorage`, jamais `localStorage` ni IndexedDB) avec `/mon-ecole/` :
- *   une personne mandatée passe de « Mon compte » à « Mon école » (et au site choisi) sans se reconnecter ;
+ * - partage la session unique de l'appareil (`ntanova-session`, IndexedDB) avec `/mon-ecole/`, `/admin/` et `/relais/` :
+ *   une personne connectée passe d'un espace à l'autre sans se reconnecter (l'administration garde sa double vérification) ;
  * - affiche l'adresse connectée, les accès réels (écoles, relais, administration avec sa double vérification) et
- *   « Se déconnecter » (qui marche même hors ligne et ferme les autres onglets ouverts) ;
+ *   « Se déconnecter » (qui marche même hors ligne et ferme tous les espaces et onglets ouverts sur l'appareil) ;
  * - l'annuaire reste librement consultable sans compte ; rien ici ne touche les brouillons du relais ;
  * - Les invitations reçues (retours d'essai, session 3) : à l'adresse confirmée du compte, relues à l'ouverture, après F5
  *   et au retour sur l'écran ; le courrier d'invitation mène ici, sans jeton. Depuis le lot E, elles se répondent dans
@@ -14,8 +14,7 @@
  *   le site à ouvrir, puis pour un profil simple l'annuaire, « Demander un accès » et « Devenir relais NTanova » (la
  *   candidature ne part qu'à « Envoyer ma candidature », `apply_as_relay`). L'identité est en tête. Trois lectures
  *   indépendantes (accès NTanova, écoles, invitations) : une panne ne masque que sa rubrique, qui le dit avec
- *   « Réessayer ». « Ouvrir l'administration » note le compte choisi (`compte-choisi.ts`) : l'admin propose de changer de
- *   compte si le sien diffère. Lot E : l'identité (rond, nom affiché, adresse) et « Mon profil ».
+ *   « Réessayer ». Lot E : l'identité (rond, nom affiché, adresse) et « Mon profil ».
  * - Lot B (retours du 03/12) : « Refuser » à côté d'« Accepter », et « Mes écoles », le détail de chaque établissement
  *   avec « Quitter cette école » (tous les accès de la personne pour cet établissement).
  */
@@ -35,19 +34,17 @@ import {
 } from '../../modele/espace-ecole';
 import type { SiteProposable } from '../../modele/vitrine-ecole';
 import { ErreurReseau, type Utilisateur } from '../../modele/ports';
+import { ecouterSession } from '../../modele/session-canal';
 import { obtenirEspaceEcole } from '../../infra/index';
 import { BoutonGoogle, useEnLigne } from '../commun/BoutonGoogle';
-import { noterCompteChoisi, oublierCompteChoisi } from '../commun/compte-choisi';
 import { UneInvitation } from './InvitationsRecues';
 import { EditeurNom, FeuilleNom, ResumeProfil, Rond, useLarge } from './Profil';
 import { QuitterEcole } from './QuitterEcole';
 import {
-  CANAL_SESSION_ECOLE,
   ecrireEtatOnglet,
   effacerEtatOnglet,
   effacerInvitationOnglet,
   lireInvitationOnglet,
-  type MessageCanalEcole,
 } from './session-onglet';
 import { v2 } from '@/ui/v2/classes';
 import { cn } from '@/lib/utils';
@@ -95,7 +92,7 @@ export default function Compte({ aide }: { aide: string }) {
   const [refusee, setRefusee] = useState<string | null>(null);
   const enLigne = useEnLigne();
   const mandatsVus = useRef<MandatEcole[] | null>(null);
-  const canal = useRef<BroadcastChannel | null>(null);
+  const finRef = useRef<Fin>(null);
   const large = useLarge();
   const [editionNom, setEditionNom] = useState(false);
   const [nomEnregistre, setNomEnregistre] = useState(false);
@@ -130,13 +127,13 @@ export default function Compte({ aide }: { aide: string }) {
       setCandidatureConfirmee(false);
       envoiEnCours.current = false;
       setEnvoiRelais(null);
-      oublierCompteChoisi();
       setAvis([]);
       setInvitationEnAttente(false);
       setAcceptee(null);
       setRefusee(null);
       setEditionNom(false);
       setNomEnregistre(false);
+      finRef.current = raison;
       setFin(raison);
     },
     [port],
@@ -269,38 +266,40 @@ export default function Compte({ aide }: { aide: string }) {
     if (!port) return;
     const c = port.compte();
     setCompte(c);
+    finRef.current = null;
     setFin(null);
     setInvitationEnAttente(Boolean(lireInvitationOnglet()));
-    if (c)
-      canal.current?.postMessage({ type: 'connexion', compte: c.id } satisfies MessageCanalEcole);
     void relire();
   }, [port, relire]);
 
   const deconnecter = useCallback(async () => {
     if (!port) return;
-    const fermeture = port.session.deconnecter();
-    canal.current?.postMessage({ type: 'fin' } satisfies MessageCanalEcole);
+    await port.session.deconnecter();
     vider('deconnexion', false);
-    await fermeture;
   }, [port, vider]);
 
   useEffect(() => port?.surFinDeSession(() => vider('expiree')), [port, vider]);
 
   useEffect(() => {
-    if (!port || typeof BroadcastChannel === 'undefined') return;
-    const c = new BroadcastChannel(CANAL_SESSION_ECOLE);
-    canal.current = c;
-    c.onmessage = (ev: MessageEvent<MessageCanalEcole>) => {
+    if (!port) return;
+    return ecouterSession((ev) => {
       const moi = port.compte();
-      if (!moi) return;
-      if (ev.data.type === 'fin') vider('autre_onglet');
-      else if (ev.data.type === 'connexion' && ev.data.compte !== moi.id) vider('ailleurs');
-    };
-    return () => {
-      c.close();
-      canal.current = null;
-    };
-  }, [port, vider]);
+      if (ev.type === 'fin') {
+        if (moi) vider('autre_onglet');
+      } else if (moi && ev.compte !== moi.id) {
+        vider('ailleurs');
+      } else if (!moi && finRef.current === null) {
+        void port.restaurer().then((r) => {
+          if (!r) return;
+          setCompte(r);
+          finRef.current = null;
+          setFin(null);
+          setInvitationEnAttente(Boolean(lireInvitationOnglet()));
+          void relireAvecPort(port);
+        });
+      }
+    });
+  }, [port, vider, relireAvecPort]);
 
   useEffect(() => {
     if (!port) return;
@@ -333,7 +332,6 @@ export default function Compte({ aide }: { aide: string }) {
   const changerDeCompte = useCallback(async () => {
     if (!port) return;
     const fermeture = port.session.deconnecter();
-    canal.current?.postMessage({ type: 'fin' } satisfies MessageCanalEcole);
     vider(null, false);
     setMode('connexion');
     await fermeture;
@@ -414,8 +412,7 @@ export default function Compte({ aide }: { aide: string }) {
           </p>
           <p className="text-sm">
             <b>Vous avez reçu une invitation de NTanova par courrier ?</b> Connectez-vous, ou créez
-            votre compte, avec l’adresse qui l’a reçue : l’invitation s’affichera ici. Déjà connecté
-            à NTanova&nbsp;? Retrouvez l’invitation dans Mon compte, dans votre onglet ouvert.
+            votre compte, avec l’adresse qui l’a reçue : l’invitation s’affichera ici.
           </p>
         </div>
 
@@ -480,8 +477,8 @@ export default function Compte({ aide }: { aide: string }) {
             horsLigne="La connexion demande du réseau."
           />
           <p className="text-center text-[13px] text-muted-foreground">
-            Sur un téléphone partagé : votre connexion ne reste que dans cet onglet. Fermez l’onglet
-            ou déconnectez-vous en partant.
+            Votre connexion reste active sur cet appareil. Sur un téléphone partagé,
+            déconnectez-vous en partant.
           </p>
         </section>
 
@@ -541,10 +538,9 @@ export default function Compte({ aide }: { aide: string }) {
         </p>
       )}
       <p className="text-sm text-muted-foreground">
-        « Se déconnecter » ferme Mon compte et Mon école, dans cet onglet et les autres. Sur un
-        téléphone partagé, touchez-le en partant : le navigateur peut rouvrir l’onglet connecté.
-        L’administration et l’espace relais ont leur propre connexion, qui se ferme depuis ces
-        espaces.
+        Votre connexion reste active dans tous vos espaces (Mon compte, Mon école, espace relais et
+        administration). « Se déconnecter » ferme votre session partout sur cet appareil ; sur un
+        téléphone partagé, touchez-le en partant.
       </p>
       <button
         type="button"
@@ -567,7 +563,7 @@ export default function Compte({ aide }: { aide: string }) {
           className={v2.boutonSecondairePetit}
           onClick={() => void deconnecter()}
         >
-          Se déconnecter<span className="sr-only"> de Mon compte et de Mon école</span>
+          Se déconnecter<span className="sr-only"> de NTanova sur cet appareil</span>
         </button>
       </div>
 
@@ -654,7 +650,6 @@ export default function Compte({ aide }: { aide: string }) {
                     href="/admin/"
                     titre="Ouvrir l’administration"
                     detail="Double vérification à l’entrée"
-                    surClic={() => noterCompteChoisi(compte)}
                   />
                 </li>
               )}
@@ -664,7 +659,6 @@ export default function Compte({ aide }: { aide: string }) {
                     href="/relais/"
                     titre="Ouvrir l’espace relais"
                     detail="Relais actif"
-                    surClic={() => noterCompteChoisi(compte)}
                   />
                 </li>
               )}

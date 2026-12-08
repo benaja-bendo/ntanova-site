@@ -38,18 +38,13 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
       .flatMap(fichiersDe)
       .filter((f) => STOCKAGES_DU_NAVIGATEUR.test(code(f)))
       .map((f) => relative('.', f));
-    // La reprise, une fois, d'une session ouverte par la version d'avant, aussitôt retirée de là ; la session par onglet
-    // de « Mon compte » / « Mon école » (`sessionStorage` seulement, jamais `localStorage`) ; et, depuis le lot 4
+    // La reprise, une fois, d'une session ouverte par la version d'avant, aussitôt retirée de là ; et, depuis le lot 4
     // (16/11/2026), la clé tirée au hasard de « Demander la vérification » sur la fiche publique : ni fiche ni photo, seulement
-    // `ntanova-cle`, dont la base ne reçoit que l'empreinte.
-    expect(fautifs).toEqual([
-      'src/infra/supabase/espace-ecole.ts',
-      'src/infra/supabase/stockage-session.ts',
-      'src/ui/FicheEcole.astro',
-    ]);
+    // `ntanova-cle`, dont la base ne reçoit que l'empreinte. La session unique vit dans IndexedDB (`ntanova-session`), jamais
+    // dans `localStorage` ni `sessionStorage`.
+    expect(fautifs).toEqual(['src/infra/supabase/stockage-session.ts', 'src/ui/FicheEcole.astro']);
     const ecole = code('src/infra/supabase/espace-ecole.ts');
-    expect(ecole).not.toMatch(/localStorage|indexedDB|document\.cookie/);
-    expect(ecole).toMatch(/sessionStorage/);
+    expect(ecole).not.toMatch(/localStorage|sessionStorage|document\.cookie/);
     const fiche = code('src/ui/FicheEcole.astro');
     expect(fiche.match(/localStorage\.\w+\('[^']*'/g)).toEqual([
       "localStorage.getItem('ntanova-cle'",
@@ -82,6 +77,8 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
     // Lot E : le scénario fictif « Bicala School » (`?scenario=bicala`) repart d'un état de l'espace école, sous les clés
     // du faux serveur de l'école, et vide la session de l'onglet.
     // Ticket 292 : les épreuves d'un geste (`ntanova-faux-panne-geste`, `ntanova-faux-geste-lent`) se LISENT seulement.
+    // Session unique (08/12/2026) : `src/infra/faux/session.ts` centralise la session du faux serveur sous la clé
+    // `ntanova-faux-serveur` (et la reflète dans IndexedDB `ntanova-session` pour l'en-tête public).
     expect(faux.map((f) => relative('.', f))).toEqual([
       'src/infra/faux/demandes-publiques.ts',
       'src/infra/faux/double-verification.ts',
@@ -91,7 +88,12 @@ describe('fiches et photos : IndexedDB, jamais localStorage', () => {
       'src/infra/faux/mandats-admin.ts',
       'src/infra/faux/relecture-vitrine.ts',
       'src/infra/faux/scenario-bicala.ts',
+      'src/infra/faux/session.ts',
       'src/infra/faux/utilisateurs.ts',
+    ]);
+    expect(code('src/infra/faux/session.ts').match(/localStorage\.setItem\([^,]*/g)).toEqual([
+      'localStorage.setItem(CLE_FAUX_SERVEUR',
+      'localStorage.setItem(CLE_FAUX_SERVEUR',
     ]);
     expect(
       code('src/infra/faux/scenario-bicala.ts').match(

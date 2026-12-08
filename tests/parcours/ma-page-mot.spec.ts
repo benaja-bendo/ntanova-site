@@ -124,7 +124,6 @@ test.describe('Ma page : le mot de la direction (lot C2-a)', () => {
     // Corrections : ancien et nouveau texte côte à côte, où il paraîtra, ce que l'acceptation écrit.
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     const carte = admin.getByRole('article', { name: /Bicala School.*Mot de la direction/ });
     await expect(carte.getByRole('region', { name: 'Texte actuel' })).toContainText(
       `« ${ANCIEN} »`,
@@ -216,7 +215,6 @@ test.describe('Ma page : le mot de la direction (lot C2-a)', () => {
     await expect(page.getByText(/^Envoyé à NTanova pour relecture\./)).toBeVisible();
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     await admin
       .getByRole('article', { name: /Bicala School.*Mot de la direction/ })
       .getByRole('button', { name: 'Accepter' })

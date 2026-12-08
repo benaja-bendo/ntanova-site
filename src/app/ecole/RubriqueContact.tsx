@@ -1126,11 +1126,14 @@ export function RubriqueContact({
               )}
             </section>
 
-            {essaye && erreurGlobale && erreurGlobale !== erreurTelChamp && (
-              <p className={v2.erreur} role="alert">
-                {erreurGlobale}
-              </p>
-            )}
+            {essaye &&
+              erreurGlobale &&
+              erreurGlobale !== erreurTelChamp &&
+              !(envoi.etat === 'erreur' && envoi.phrase === erreurGlobale) && (
+                <p className={v2.erreur} role="alert">
+                  {erreurGlobale}
+                </p>
+              )}
             {envoi.etat === 'erreur' && (
               <p className={v2.erreur} role="alert">
                 {envoi.phrase}

@@ -120,16 +120,18 @@ test.describe('site public', () => {
           );
         expect(icones).toEqual(ICONES_SITE.map(({ rel, href }) => ({ rel, href })));
       }
-      // L'accueil n'a plus de carte depuis le lot 3 : plus de script non plus.
-      const scripts = page.locator('script:not([type="application/ld+json"])');
+      // L'accueil et les pages d'information n'ont aucun script externe : seulement la pastille discrète `data-etat-compte`.
+      await expect(page.locator('script[src]')).toHaveCount(0);
+      const scripts = page.locator(
+        'script:not([type="application/ld+json"]):not([data-etat-compte])',
+      );
       if (!fichesDEcole.includes(adresse)) {
         expect(await scripts.count()).toBe(0);
         return;
       }
       // Sur une fiche, rien à télécharger : « Partager », et, depuis le lot 4 (16/11), sur une fiche que la direction n'a pas
       // confirmée, « Demander la vérification » ; depuis le 19/11 (fondateur), la visionneuse des photos. Trois petits
-      // scripts écrits dans la page au plus, rien d'autre.
-      await expect(page.locator('script[src]')).toHaveCount(0);
+      // scripts écrits dans la page au plus (en plus de `data-etat-compte`), rien d'autre.
       const textes = await scripts.evaluateAll((s) => s.map((x) => x.innerHTML));
       expect(textes.length).toBeGreaterThanOrEqual(1);
       expect(textes.length).toBeLessThanOrEqual(3);

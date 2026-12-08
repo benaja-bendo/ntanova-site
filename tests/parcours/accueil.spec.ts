@@ -301,8 +301,11 @@ test.describe('l’accueil', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       320,
     );
-    // Aucun script sur l'accueil, hors données structurées.
-    await expect(page.locator('script:not([type="application/ld+json"])')).toHaveCount(0);
+    // Aucun script sur l'accueil, hors données structurées et pastille d'état connecté (`data-etat-compte`, 2 Ko au plus).
+    await expect(page.locator('script[src]')).toHaveCount(0);
+    await expect(
+      page.locator('script:not([type="application/ld+json"]):not([data-etat-compte])'),
+    ).toHaveCount(0);
     const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
     await expect(navigation).toHaveCount(0);
     const compte = page.locator('header a.lien-compte');
@@ -362,7 +365,10 @@ test.describe('la fiche de démonstration', () => {
     const principal = page.getByRole('main');
     await expect(principal.locator('a[href^="tel:"], a[href*="wa.me"]')).toHaveCount(0);
     await expect(principal.locator('form, button, input')).toHaveCount(0);
-    await expect(page.locator('script:not([type="application/ld+json"])')).toHaveCount(0);
+    await expect(page.locator('script[src]')).toHaveCount(0);
+    await expect(
+      page.locator('script:not([type="application/ld+json"]):not([data-etat-compte])'),
+    ).toHaveCount(0);
     // Ni dans le plan du site, ni dans la recherche, ni dans le fichier pour les assistants.
     for (const fichier of ['/sitemap.xml', '/recherche.json', '/llms.txt']) {
       const texte = await (await request.get(fichier)).text();

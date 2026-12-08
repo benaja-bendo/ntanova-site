@@ -232,8 +232,9 @@ test.describe('le retrait pendant une session ouverte', () => {
     await expect(enAttente.locator('[data-etape="pris_en_charge"]')).toBeVisible();
     await expect(enAttente.getByText('responsable@exemple.test')).toHaveCount(1);
 
-    // Une tierce personne connectée ne voit aucune invitation dans « Mon compte ».
+    // Une tierce personne connectée ne voit aucune invitation dans « Mon compte » (on quitte d'abord la session admin de l'appareil).
     await page.goto('/mon-compte/');
+    await seDeconnecter(page);
     await compteGoogle(page, 'tiers@exemple.test');
     await continuer(page);
     await expect(page.getByRole('heading', { name: 'Mes espaces' })).toBeVisible();
@@ -269,7 +270,17 @@ test.describe('le retrait pendant une session ouverte', () => {
     await expect(palmiers.getByText('Tient la page')).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(1);
 
-    // L'administration voit l'invitation acceptée parmi les closes.
+    // L'administration (fermée à la déconnexion de l'appareil puis rouverte sur la même fiche) rouvre « Accès de l'école ».
+    await admin
+      .locator('summary[aria-label^="Autres actions pour "]')
+      .filter({ visible: true })
+      .first()
+      .click();
+    await admin
+      .getByRole('button', { name: 'Accès de l’école' })
+      .filter({ visible: true })
+      .first()
+      .click();
     await tiroir.getByRole('button', { name: 'Actualiser' }).click();
     await tiroir.getByText(/^Invitations closes/).click();
     await expect(enAttente.getByText('Invitation acceptée')).toBeVisible();
@@ -378,11 +389,13 @@ test.describe('le téléphone partagé', () => {
     await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
     await deposerUnBrouillon(page);
 
-    // La directrice ouvre son invitation sur le même téléphone, puis se déconnecte.
+    // La directrice ouvre son invitation sur le même téléphone, puis se déconnecte (on quitte d'abord la session du relais).
+    await page.goto('/mon-compte/');
+    await seDeconnecter(page);
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
     await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
     await seDeconnecter(page);
-    await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
+    await expect(page.getByText('Vous êtes déconnecté sur cet appareil.')).toBeVisible();
     await expect(page.getByText('directrice@exemple.test')).toHaveCount(0);
     await expect(page.getByRole('article')).toHaveCount(0);
 
@@ -395,14 +408,16 @@ test.describe('le téléphone partagé', () => {
     await expect(page.getByText(/Palmiers/)).toHaveCount(0);
     await seDeconnecter(page);
 
-    // L'espace relais : toujours connecté, sa fiche en brouillon intacte.
+    // L'espace relais : déconnecté avec la session unique, sa fiche en brouillon reste intacte et revient à la reconnexion.
     expect(await fichesDuTelephone(page)).toEqual(['brouillon-du-relais']);
     await page.goto('/relais/');
+    await compteGoogle(page, 'relais@exemple.test');
+    await continuer(page);
     await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
     expect(await fichesDuTelephone(page)).toEqual(['brouillon-du-relais']);
   });
 
-  test('un autre onglet se connecte à part ; une déconnexion ou une autre personne ferme les autres onglets', async ({
+  test('un autre onglet partage la session ; une déconnexion ou une autre personne ferme l’onglet ouvert', async ({
     page,
     context,
   }) => {
@@ -410,14 +425,10 @@ test.describe('le téléphone partagé', () => {
 
     const autre = await context.newPage();
     await autre.goto('/mon-ecole/');
-    await expect(autre.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
-    // Sans invitation, la connexion se montre par « J'ai déjà un accès » (étape 8, 02/12).
-    await autre.getByRole('button', { name: 'Me connecter' }).click();
-    await continuer(autre);
     await expect(accueilDe(autre, '[Exemple] École les Palmiers')).toBeVisible();
     // Se déconnecter dans un onglet ferme l'autre.
     await seDeconnecter(autre);
-    await expect(page.getByText('L’espace école a été fermé dans un autre onglet.')).toBeVisible();
+    await expect(page.getByText('La session a été fermée dans un autre onglet.')).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(0);
 
     // Une autre personne qui se connecte ailleurs sur l'appareil ferme l'onglet resté ouvert.
@@ -431,33 +442,27 @@ test.describe('le téléphone partagé', () => {
     await expect(accueilDe(page, '[Exemple] École les Palmiers')).toHaveCount(0);
   });
 
-  test('fermer puis rouvrir l’onglet demande une nouvelle connexion ; déconnecter hors ligne efface la session', async ({
+  test('fermer puis rouvrir l’onglet garde la session ; déconnecter hors ligne efface la session', async ({
     page,
     context,
   }) => {
     await accepter(page, JETONS_EXEMPLE.palmiers, 'directrice@exemple.test');
     await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
 
-    // Déconnexion hors ligne : la session disparaît immédiatement, même après retour en ligne et F5.
-    await context.setOffline(true);
-    await seDeconnecter(page);
-    await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
-    await expect(page.getByRole('article')).toHaveCount(0);
-    await context.setOffline(false);
-    await page.reload();
-    await expect(page.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
-    await expect(page.getByText('directrice@exemple.test')).toHaveCount(0);
-
-    // Reconnexion, puis fermeture de l'onglet et réouverture : session repartie à zéro.
-    await page.getByRole('button', { name: 'Me connecter' }).click();
-    await continuer(page);
-    await expect(accueilDe(page, '[Exemple] École les Palmiers')).toBeVisible();
+    // Fermeture de l'onglet et réouverture : la session unique de l'appareil reste ouverte.
     await page.close();
-
     const reouvert = await context.newPage();
     await reouvert.goto('/mon-ecole/');
-    await expect(reouvert.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
+    await expect(accueilDe(reouvert, '[Exemple] École les Palmiers')).toBeVisible();
+
+    // Déconnexion hors ligne : la session disparaît immédiatement, même après retour en ligne et F5.
+    await context.setOffline(true);
+    await seDeconnecter(reouvert);
+    await expect(reouvert.getByText('Vous êtes déconnecté sur cet appareil.')).toBeVisible();
     await expect(reouvert.getByRole('article')).toHaveCount(0);
+    await context.setOffline(false);
+    await reouvert.reload();
+    await expect(reouvert.getByRole('heading', { name: 'Accès des écoles' })).toBeVisible();
     await expect(reouvert.getByText('directrice@exemple.test')).toHaveCount(0);
   });
 
@@ -703,10 +708,9 @@ test.describe('Ma page : corriger les horaires', () => {
     await allerA(page, 'Suivi');
     await expect(suivi(page).getByText('Chez NTanova · rien à faire')).toBeVisible();
 
-    // L'administration, dans un autre onglet : la file « À relire ».
+    // L'administration, dans un autre onglet : la file « À relire » (session déjà ouverte).
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     const carteAdmin = admin.getByRole('article', { name: /Palmiers/ });
     await expect(
       carteAdmin.getByText('Horaires : Le matin seulement → Le matin · Le soir'),
@@ -929,7 +933,6 @@ test.describe('Ma page : corriger les horaires', () => {
 
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     const carteAdmin = admin.getByRole('article', { name: /Palmiers/ });
     await carteAdmin.getByRole('button', { name: 'Demander une précision' }).click();
     await carteAdmin
@@ -982,7 +985,7 @@ test.describe('Ma page : corriger les horaires', () => {
 
     // Une nouvelle connexion relit la même phrase.
     await seDeconnecter(page);
-    await expect(page.getByText('L’espace école est fermé sur cet appareil.')).toBeVisible();
+    await expect(page.getByText('Vous êtes déconnecté sur cet appareil.')).toBeVisible();
     await continuer(page);
     await allerA(page, 'Suivi');
     await expect(refus).toContainText('« Les cours du soir ne figurent pas sur votre agrément. »');
@@ -1234,6 +1237,7 @@ test.describe('refuser une invitation, quitter une école (lot B)', () => {
     await expect(tiroir.getByText('Aucun accès ouvert pour cet établissement.')).toBeVisible();
 
     await page.goto('/mon-compte/');
+    await seDeconnecter(page);
     await compteGoogle(page, 'refus@exemple.test');
     await continuer(page);
     const invitation = page
@@ -1259,7 +1263,8 @@ test.describe('refuser une invitation, quitter une école (lot B)', () => {
       .click();
     await expect(page.getByText(/^Vous avez quitté /)).toBeVisible();
 
-    // L'administration : le refus, sans relance ; le départ au journal ; l'école à reprendre.
+    // L'administration (rouverte sur la même fiche après le changement de compte) rouvre « Accès de l'école ».
+    await ouvrirAcces();
     await tiroir.getByRole('button', { name: 'Actualiser' }).click();
     await expect(tiroir.getByText('École à reprendre.', { exact: true })).toBeVisible();
     await expect(

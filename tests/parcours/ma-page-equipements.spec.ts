@@ -305,7 +305,6 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     // L'administration : la carte dit chaque équipement avant → après, et ce que l'acceptation écrira.
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     const carteAdmin = admin.getByRole('article', { name: /Palmiers.*Équipements et services/ });
     await expect(
       carteAdmin.getByText(
@@ -480,7 +479,6 @@ test.describe('Ma page : la vue d’ensemble et les équipements', () => {
     );
     const admin = await context.newPage();
     await admin.goto('/admin/?scenario=admin#corrections');
-    await admin.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     const carteAdmin = admin.getByRole('article', { name: /Palmiers.*Équipements et services/ });
     await expect(
       carteAdmin.getByText('Les équipements de la fiche ont changé depuis l’envoi', {

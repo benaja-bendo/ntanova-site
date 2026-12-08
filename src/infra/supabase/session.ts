@@ -1,7 +1,12 @@
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import type { EtatSession, PortSession, Utilisateur } from '../../modele/ports';
-import { CLE_SESSION, supabase } from './client';
+import { diffuserSession } from '../../modele/session-canal';
+import { CLE_SESSION, lireJetonAcces, revoquerSessionAuth, supabase } from './client';
+import { avecDelai, estErreurReseau } from './erreurs';
 import { stockageSession } from './stockage-session';
+
+const DELAI_ETAT = 15_000;
+const DELAI_DECONNEXION = 5_000;
 
 export const session: PortSession = {
   async utilisateur(): Promise<Utilisateur | null> {
@@ -25,18 +30,38 @@ export const session: PortSession = {
       nonce,
     });
     if (error) throw error;
-    return { id: data.user.id, email: data.user.email ?? null };
+    const compte = { id: data.user.id, email: data.user.email ?? null };
+    diffuserSession({ type: 'connexion', compte: compte.id });
+    return compte;
   },
 
   async deconnecter() {
-    await supabase().auth.signOut({ scope: 'local' });
+    const jeton = lireJetonAcces(await stockageSession.getItem(CLE_SESSION));
+    // Le stockage local est vidé avant tout réseau : fermer l'onglet ou changer de page aussitôt reste déconnecté.
+    await stockageSession.removeItem(CLE_SESSION);
+    diffuserSession({ type: 'fin' });
+    if (!navigator.onLine) return;
+    try {
+      await avecDelai(revoquerSessionAuth(jeton), DELAI_DECONNEXION);
+    } catch {
+      // Réseau coupé ou lent : la session locale est déjà effacée ci-dessus.
+    }
+    await supabase()
+      .auth.signOut({ scope: 'local' })
+      .catch(() => {});
   },
 
   async etat(): Promise<EtatSession> {
     if (!navigator.onLine) return 'hors_ligne';
-    const { data, error } = await supabase().auth.getSession();
-    if (data.session) return 'pret';
-    if (error && isAuthRetryableFetchError(error)) return 'hors_ligne';
-    return 'reconnecter';
+    try {
+      const { data, error } = await avecDelai(supabase().auth.getSession(), DELAI_ETAT);
+      if (data.session) return 'pret';
+      if (error && (isAuthRetryableFetchError(error) || estErreurReseau(error)))
+        return 'hors_ligne';
+      return 'reconnecter';
+    } catch (e) {
+      if (!navigator.onLine || estErreurReseau(e)) return 'hors_ligne';
+      return 'reconnecter';
+    }
   },
 };

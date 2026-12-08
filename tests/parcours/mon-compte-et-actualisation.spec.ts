@@ -80,10 +80,8 @@ test.describe('Mon compte et actualisation de Mon école', () => {
       espaces.getByRole('link', { name: 'Demander un accès pour une école' }),
     ).toBeVisible();
 
-    // Déconnexion claire : le bouton dit ce qu'il ferme (Mon compte et Mon école).
-    await page
-      .getByRole('button', { name: 'Se déconnecter de Mon compte et de Mon école' })
-      .click();
+    // Déconnexion claire : le bouton dit ce qu'il ferme (tout NTanova sur cet appareil).
+    await page.getByRole('button', { name: 'Se déconnecter de NTanova sur cet appareil' }).click();
     await expect(page.getByText('Vous êtes déconnecté sur cet appareil.')).toBeVisible();
     await expect(page.locator('[data-compte]')).toHaveCount(0);
   });
@@ -218,14 +216,14 @@ test.describe('Mon compte et actualisation de Mon école', () => {
     ).toBeNull();
   });
 
-  test('notice de confidentialité alignée sur le stockage de session par onglet et les comptes neutres', async ({
+  test('notice de confidentialité alignée sur la session unique par appareil (IndexedDB) et les comptes neutres', async ({
     page,
   }) => {
     await page.goto('/confidentialite/');
     const bloc = page.locator('#compte-et-ecoles');
     await expect(bloc).toBeVisible();
     await expect(bloc).toContainText('sans compte');
-    await expect(bloc).toContainText('cet onglet seulement');
+    await expect(bloc).toContainText('IndexedDB');
     await expect(bloc).toContainText('Se déconnecter');
     await expect(bloc).toContainText('téléphone partagé');
   });
@@ -281,15 +279,14 @@ test.describe('Mes espaces depuis Mon compte', () => {
     });
     await page.setViewportSize({ width: 360, height: 640 });
 
-    // L'administration garde sa propre session : elle dit avec quel compte se connecter, puis s'ouvre sans autre question.
+    // Session unique (08/12/2026) : l'administration s'ouvre directement sans seconde connexion Google.
     await espaces.getByRole('link', { name: 'Ouvrir l’administration' }).click();
     await expect(page).toHaveURL(/\/admin\/$/);
-    await expect(page.getByText(/relais@exemple\.test/)).toBeVisible();
-    await continuer(page);
     await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toBeVisible();
 
-    // Retour par « Mon compte » : la session admin déjà ouverte revient sans nouvelle connexion.
+    // Retour par « Mon compte » puis retour sur l'administration : toujours connecté, sans jamais se reconnecter.
     await page.goto('/mon-compte/');
+    await expect(page.locator('[data-compte]')).toHaveText('relais@exemple.test');
     await page
       .getByRole('region', { name: 'Mes espaces' })
       .getByRole('link', { name: 'Ouvrir l’administration' })
@@ -297,42 +294,72 @@ test.describe('Mes espaces depuis Mon compte', () => {
     await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toBeVisible();
   });
 
-  test('un autre compte ouvert côté administration : changer de compte est proposé avant toute donnée', async ({
+  test('session unique de bout en bout : connexion unique, en-tête public connecté, second onglet, MFA conservé et déconnexion globale', async ({
     page,
+    context,
   }) => {
-    // L'administration est ouverte avec relais@exemple.test ; « Mon compte » avec directrice@exemple.test, administratrice.
+    // 1. Avant connexion : l'en-tête public affiche « Mon compte » sans état connecté.
+    await page.goto('/');
+    const lienPublic = page.locator('header a[data-lien-compte]');
+    await expect(lienPublic).not.toHaveAttribute('data-connecte', 'true');
+    await expect(lienPublic.locator('[data-compte-rond]')).toBeHidden();
+
+    // 2. Une seule connexion dans Mon compte (avec double vérification exigée sur l'administration).
+    await page.goto('/mon-compte/');
+    await profils(page, { 'relais@exemple.test': { admin: true, relais: 'actif' } });
+    await page.evaluate(() =>
+      localStorage.setItem(
+        'ntanova-faux-double',
+        JSON.stringify({
+          exige: true,
+          niveau: 'aal1',
+          facteurs: [{ id: 'f-1', nom: 'Téléphone', verifie: true }],
+        }),
+      ),
+    );
+    await compteGoogle(page, 'relais@exemple.test');
+    await continuer(page);
+    await expect(page.locator('[data-compte]')).toHaveText('relais@exemple.test');
+
+    // 3. Sur le site public : l'en-tête reflète l'état connecté (initiale + libellé accessible).
+    const ongletPublic = await context.newPage();
+    await ongletPublic.goto('/');
+    const lienOngletPublic = ongletPublic.locator('header a[data-lien-compte]');
+    await expect(lienOngletPublic).toHaveAttribute('data-connecte', 'true');
+    await expect(lienOngletPublic).toHaveAttribute('aria-label', 'Mon compte (connecté)');
+    await expect(lienOngletPublic.locator('[data-compte-rond]')).toHaveText('R');
+    await expect(lienOngletPublic.locator('[data-compte-rond]')).toBeVisible();
+
+    // 4. L'administration demande le code OTP (aal2), sans redemander Google ; puis revenir de Mon compte garde aal2.
+    await page
+      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('link', { name: 'Ouvrir l’administration' })
+      .click();
+    await expect(page.getByRole('heading', { name: 'Double vérification' })).toBeVisible();
+    await page.getByLabel('Code à six chiffres').fill('123456');
+    await page.getByRole('button', { name: 'Vérifier' }).click();
+    await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toBeVisible();
+
+    await page.goto('/mon-compte/');
+    await expect(page.locator('[data-compte]')).toHaveText('relais@exemple.test');
     await page.goto('/admin/');
-    await continuer(page);
     await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toBeVisible();
 
-    await page.goto('/mon-compte/');
-    await profils(page, { 'directrice@exemple.test': { admin: true } });
-    await compteGoogle(page, 'directrice@exemple.test');
-    await continuer(page);
-    await page
-      .getByRole('region', { name: 'Mes espaces' })
-      .getByRole('link', { name: 'Ouvrir l’administration' })
-      .click();
+    // 5. Un nouvel onglet sur Mon compte, puis fermeture de l'onglet d'origine : la session reste active.
+    const secondCompte = await context.newPage();
+    await secondCompte.goto('/mon-compte/');
+    await expect(secondCompte.locator('[data-compte]')).toHaveText('relais@exemple.test');
 
+    // 6. Se déconnecter depuis Mon compte ferme aussi l'onglet admin ET retire la pastille de l'en-tête public.
+    await secondCompte.getByRole('button', { name: /^Se déconnecter/ }).click();
+    await expect(secondCompte.getByText('Vous êtes déconnecté sur cet appareil.')).toBeVisible();
     await expect(
-      page.getByRole('heading', { name: 'Changer de compte ?', level: 1 }),
+      page.getByRole('button', { name: 'Continuer avec mon compte Google' }),
     ).toBeVisible();
-    await expect(page.getByText(/directrice@exemple\.test/)).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toHaveCount(0);
-    await expect(page.getByRole('navigation')).toHaveCount(0);
-
-    // Continuer en connaissance de cause ouvre l'administration de l'autre compte, qui garde son propre contrôle.
-    await page.getByRole('button', { name: 'Continuer avec relais@exemple.test' }).click();
-    await expect(page.getByRole('region', { name: 'Ce qui t’attend' })).toBeVisible();
-
-    // « Changer de compte » ferme la session de l'appareil (administration ET espace relais) : le libellé le dit.
-    await page.goto('/mon-compte/');
-    await page
-      .getByRole('region', { name: 'Mes espaces' })
-      .getByRole('link', { name: 'Ouvrir l’administration' })
-      .click();
-    await page.getByRole('button', { name: 'Changer de compte', exact: true }).click();
-    await expect(page.getByText(/Connecte-toi avec .*directrice@exemple\.test/)).toBeVisible();
+    await expect(lienOngletPublic).not.toHaveAttribute('data-connecte', 'true');
+    await expect(lienOngletPublic.locator('[data-compte-rond]')).toBeHidden();
+    await ongletPublic.close();
+    await secondCompte.close();
   });
 
   test('profil simple : annuaire, demander un accès, devenir relais par son seul envoi ; une lecture en panne garde le reste', async ({
@@ -482,33 +509,32 @@ test.describe('Mes espaces depuis Mon compte', () => {
     await expect(espaces.getByRole('button', { name: 'Devenir relais NTanova' })).toBeVisible();
   });
 
-  test('revue du lot A : un autre compte ouvert dans l’espace relais, changer de compte est proposé avant toute fiche', async ({
+  test('session unique avec l’espace relais : ouverture directe depuis Mon compte, et déconnexion synchronisée sans toucher les fiches', async ({
     page,
+    context,
   }) => {
-    // L'espace relais du téléphone est ouvert avec relais@exemple.test.
-    await page.goto('/relais/');
-    await continuer(page);
-    await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
-
-    // Une autre personne, relais active, part de son profil.
     await page.goto('/mon-compte/');
-    await profils(page, { 'directrice@exemple.test': { relais: 'actif' } });
-    await compteGoogle(page, 'directrice@exemple.test');
+    await profils(page, { 'relais@exemple.test': { relais: 'actif' } });
+    await compteGoogle(page, 'relais@exemple.test');
     await continuer(page);
+
+    // Ouvrir l'espace relais depuis Mon compte : déjà connecté, sans seconde connexion.
     await page
       .getByRole('region', { name: 'Mes espaces' })
       .getByRole('link', { name: 'Ouvrir l’espace relais' })
       .click();
     await expect(page).toHaveURL(/\/relais\/$/);
-    await expect(page.getByRole('heading', { name: 'Changer de compte ?' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /Bonjour/ })).toHaveCount(0);
-    await expect(page.getByRole('navigation')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /Bonjour/ })).toBeVisible();
 
-    // Changer de compte : l'écran de connexion nomme le compte attendu.
-    await page.getByRole('button', { name: 'Changer de compte', exact: true }).click();
+    // Une déconnexion dans un autre onglet (Mon compte) ferme aussi l'espace relais.
+    const autre = await context.newPage();
+    await autre.goto('/mon-compte/');
+    await expect(autre.locator('[data-compte]')).toHaveText('relais@exemple.test');
+    await autre.getByRole('button', { name: /^Se déconnecter/ }).click();
     await expect(
-      page.getByText(/Connectez-vous avec le compte choisi dans Mon compte/),
-    ).toContainText('directrice@exemple.test');
+      page.getByRole('button', { name: 'Continuer avec mon compte Google' }),
+    ).toBeVisible();
+    await autre.close();
   });
 });
 

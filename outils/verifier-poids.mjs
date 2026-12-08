@@ -43,12 +43,20 @@ const scriptPermis = (html, s) =>
   ((s.texte.includes('data-partager') && /<a\b[^>]*\sdata-partager\b/.test(html)) ||
     (s.texte.includes('data-demande') && /<div\b[^>]*\sdata-demande\b/.test(html)) ||
     (s.texte.includes('data-visionneuse') && /<dialog\b[^>]*\sdata-visionneuse\b/.test(html)));
-const seulementLePartage = (html) => {
+// 08/12/2026 : la pastille d'état connecté de l'en-tête public (`data-etat-compte`, 2 Ko au plus, sans réseau ni
+// fichier) lit uniquement la présence de la session dans IndexedDB (`ntanova-session`) quand « Mon compte » est ouvert.
+const scriptCompte = (html, s) =>
+  !s.externe &&
+  Buffer.byteLength(s.texte) <= budgetScriptPartage &&
+  s.texte.includes('data-lien-compte') &&
+  /<a\b[^>]*\sdata-lien-compte\b/.test(html);
+const scriptsPermisEnLigne = (nom, html) => {
   const scripts = scriptsDeLaPage(html);
+  if (scripts.length === 0) return true;
+  const permis = (s) => scriptCompte(html, s) || (pageEcoles.test(nom) && scriptPermis(html, s));
   return (
-    scripts.length >= 1 &&
-    scripts.length <= 3 &&
-    scripts.every((s) => scriptPermis(html, s)) &&
+    scripts.length <= (pageEcoles.test(nom) ? 4 : 1) &&
+    scripts.every(permis) &&
     // Le partage reste là où il y a un bouton « Partager ».
     (!/<a\b[^>]*\sdata-partager\b/.test(html) ||
       scripts.some((s) => s.texte.includes('data-partager')))
@@ -110,8 +118,7 @@ for (const page of pages(dist)) {
   const html = readFileSync(page, 'utf8');
   const vus = new Set();
   let total = compresse(html);
-  const partageSeul = pageEcoles.test(nom) && seulementLePartage(html);
-  let javascript = !partageSeul && /<script(?![^>]*application\/ld\+json)/i.test(html);
+  let javascript = !scriptsPermisEnLigne(nom, html);
   let octetsJavaScript = 0;
 
   const compter = (url) => {
@@ -343,9 +350,12 @@ for (const nom of ['contact', 'contribuer']) {
   let faux = false;
   if (!existsSync(fichierPage)) fautes.push('page introuvable');
   else {
-    const scripts = [
-      ...readFileSync(fichierPage, 'utf8').matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi),
-    ].filter(([, attributs]) => !/application\/ld\+json/.test(attributs));
+    const htmlPage = readFileSync(fichierPage, 'utf8');
+    const scripts = [...htmlPage.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(
+      ([, attributs, texte]) =>
+        !/application\/ld\+json/.test(attributs) &&
+        !scriptCompte(htmlPage, { externe: /\ssrc=/.test(attributs), texte }),
+    );
     const racines = [];
     for (const [, attributs, texte] of scripts) {
       const src = /\ssrc="([^"]+)"/.exec(attributs)?.[1];
