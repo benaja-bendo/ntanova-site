@@ -53,3 +53,6 @@ export const IconePouls = icone('pouls');
 export const IconePersonnes = icone('personnes');
 export const IconeFiltre = icone('filtre');
 export const IconeMoins = icone('moins');
+export const IconeCopier = icone('copier');
+export const IconeEcole = icone('ecole');
+export const IconeBouclier = icone('bouclier');

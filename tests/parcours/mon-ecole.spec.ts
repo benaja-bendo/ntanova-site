@@ -237,15 +237,17 @@ test.describe('le retrait pendant une session ouverte', () => {
     await seDeconnecter(page);
     await compteGoogle(page, 'tiers@exemple.test');
     await continuer(page);
-    await expect(page.getByRole('heading', { name: 'Mes espaces' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Votre compte NTanova est prêt' }),
+    ).toBeVisible();
     await expect(page.getByRole('group', { name: /^Invitation : / })).toHaveCount(0);
     await seDeconnecter(page);
 
     // La personne invitée suit le courrier : « Mon compte », connectée avec l'adresse invitée (casse indifférente).
     await compteGoogle(page, 'responsable@exemple.test');
     await continuer(page);
-    // Lot E : l'invitation se lit et se répond dans « Mes espaces ».
-    const recues = page.getByRole('region', { name: 'Mes espaces' });
+    // L'invitation remonte en priorité dans « Invitations en attente ».
+    const recues = page.getByRole('region', { name: 'Invitations en attente' });
     const sienne = recues.getByRole('group', { name: /^Invitation : .*Les Palmiers/ });
     await expect(sienne.getByText('Tient la page')).toBeVisible();
     await expect(sienne.getByText('Site 1', { exact: true })).toBeVisible();
@@ -257,8 +259,10 @@ test.describe('le retrait pendant une session ouverte', () => {
       page.getByText(/Invitation acceptée : votre accès à .*Les Palmiers/),
     ).toBeVisible();
     await expect(sienne).toHaveCount(0);
-    // L'école se lit par son nom, et le focus y est posé.
-    const ecole = recues.getByRole('button', { name: /Les Palmiers · Site 1/ });
+    // L'école se lit par son nom dans « Mes écoles », et le focus y est posé.
+    const ecole = page
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Les Palmiers · Site 1/ });
     await expect(ecole).toBeFocused();
     await page.reload();
     await expect(page.getByRole('group', { name: /^Invitation : / })).toHaveCount(0);
@@ -1162,21 +1166,25 @@ test.describe('refuser une invitation, quitter une école (lot B)', () => {
     await expect(page.getByText(/elle a déjà servi/)).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(1);
 
-    // Mon compte, sur ordinateur : « Mes écoles » ne garde que les Palmiers, qu'on peut quitter aussi.
+    // Mon compte, sur ordinateur : « Mes écoles » ne garde que les Palmiers, qu'on peut quitter depuis ses options.
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/mon-compte/');
     const ecoles = page.getByRole('region', { name: 'Mes écoles' });
-    await expect(ecoles.getByText('[Exemple] École les Palmiers')).toBeVisible();
+    await expect(
+      ecoles.getByRole('heading', { level: 3, name: '[Exemple] École les Palmiers' }),
+    ).toBeVisible();
     await expect(ecoles.getByText('[Exemple] Lycée les Manguiers')).toHaveCount(0);
+    await ecoles.getByRole('button', { name: 'Options pour [Exemple] École les Palmiers' }).click();
     await ecoles
-      .getByRole('button', { name: 'Quitter cette école : [Exemple] École les Palmiers' })
+      .getByRole('menuitem', { name: 'Quitter cette école : [Exemple] École les Palmiers' })
       .click();
-    await ecoles
-      .getByRole('group', { name: 'Quitter [Exemple] École les Palmiers ?' })
+    await page
+      .getByRole('dialog', { name: 'Quitter [Exemple] École les Palmiers ?' })
       .getByRole('button', { name: 'Quitter cette école' })
       .click();
     await expect(page.getByText(/Vous avez quitté \[Exemple\] École les Palmiers/)).toBeVisible();
     await expect(page.getByRole('region', { name: 'Mes écoles' })).toHaveCount(0);
+    await expect(page.getByText('Votre compte NTanova est prêt')).toBeVisible();
     await sansDebordement(page);
   });
 
@@ -1241,7 +1249,7 @@ test.describe('refuser une invitation, quitter une école (lot B)', () => {
     await compteGoogle(page, 'refus@exemple.test');
     await continuer(page);
     const invitation = page
-      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('region', { name: 'Invitations en attente' })
       .getByRole('group', { name: /^Invitation : / });
     await invitation.getByRole('button', { name: 'Refuser', exact: true }).click();
     await page
@@ -1256,9 +1264,10 @@ test.describe('refuser une invitation, quitter une école (lot B)', () => {
     await invitation.getByRole('button', { name: 'Accepter', exact: true }).click();
     await expect(page.getByText(/Invitation acceptée/)).toBeVisible();
     const ecoles = page.getByRole('region', { name: 'Mes écoles' });
-    await ecoles.getByRole('button', { name: /^Quitter cette école : / }).click();
-    await ecoles
-      .getByRole('group', { name: /^Quitter .* \?$/ })
+    await ecoles.getByRole('button', { name: /^Options pour / }).click();
+    await ecoles.getByRole('menuitem', { name: /^Quitter cette école : / }).click();
+    await page
+      .getByRole('dialog', { name: /^Quitter .* \?$/ })
       .getByRole('button', { name: 'Quitter cette école' })
       .click();
     await expect(page.getByText(/^Vous avez quitté /)).toBeVisible();
@@ -1307,9 +1316,14 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
   }) => {
     await page.goto('/mon-compte/?scenario=bicala');
     await continuer(page);
-    const espaces = page.getByRole('region', { name: 'Mes espaces' });
-    await espaces.getByRole('button', { name: 'Accepter', exact: true }).click();
-    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await page
+      .getByRole('region', { name: 'Invitations en attente' })
+      .getByRole('button', { name: 'Accepter', exact: true })
+      .click();
+    await page
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Bicala School · Plateau/ })
+      .click();
     await expect(page).toHaveURL('/mon-ecole/');
 
     // L'Accueil : le site, un seul geste principal, la barre du bas sur l'Accueil.
@@ -1380,9 +1394,14 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
   }) => {
     await page.goto('/mon-compte/?scenario=bicala');
     await continuer(page);
-    const espaces = page.getByRole('region', { name: 'Mes espaces' });
-    await espaces.getByRole('button', { name: 'Accepter', exact: true }).click();
-    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await page
+      .getByRole('region', { name: 'Invitations en attente' })
+      .getByRole('button', { name: 'Accepter', exact: true })
+      .click();
+    await page
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Bicala School · Plateau/ })
+      .click();
     await expect(accueilDe(page, '[Exemple] Bicala School')).toBeVisible();
 
     for (const largeur of [360, 1280]) {
@@ -1441,7 +1460,7 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
     await page.goto('/mon-compte/?scenario=bicala-second-site');
     await continuer(page);
     await page
-      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('region', { name: 'Mes écoles' })
       .getByRole('button', { name: /Bicala School · Plateau/ })
       .click();
     const titre = accueilDe(page, '[Exemple] Bicala School · Site Plateau');
@@ -1462,9 +1481,14 @@ test.describe('Mon école : Accueil, Ma page, Suivi (lot E)', () => {
   }) => {
     await page.goto('/mon-compte/?scenario=bicala');
     await continuer(page);
-    const espaces = page.getByRole('region', { name: 'Mes espaces' });
-    await espaces.getByRole('button', { name: 'Accepter', exact: true }).click();
-    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await page
+      .getByRole('region', { name: 'Invitations en attente' })
+      .getByRole('button', { name: 'Accepter', exact: true })
+      .click();
+    await page
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Bicala School · Plateau/ })
+      .click();
     await expect(accueilDe(page, '[Exemple] Bicala School')).toBeVisible();
 
     const ecrire = async (code: string) => {
@@ -1627,8 +1651,10 @@ test.describe('Mon école : choisir le site et l’Accueil (lot B)', () => {
   }) => {
     await page.goto('/mon-compte/?scenario=bicala-deux-ecoles');
     await continuer(page);
-    const espaces = page.getByRole('region', { name: 'Mes espaces' });
-    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await page
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Bicala School · Plateau/ })
+      .click();
     await expect(page).toHaveURL('/mon-ecole/');
 
     // L'Accueil : un bonjour, deux actions vraies (jamais frais, présentation ni photo, non modifiables ici).
@@ -1730,7 +1756,7 @@ test.describe('Mon école : choisir le site et l’Accueil (lot B)', () => {
     // Aller-retour vers Mon compte : même site, même destination.
     await allerA(page, 'Suivi');
     await page.goto('/mon-compte/');
-    await expect(page.getByRole('region', { name: 'Mes espaces' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Mes écoles' })).toBeVisible();
     await page.goto('/mon-ecole/');
     await expect(page.getByRole('heading', { level: 1, name: 'Suivi' })).toBeVisible();
     await expect(selecteurEcole(page)).toHaveAttribute('aria-label', /Loandjili/);
@@ -1756,7 +1782,7 @@ test.describe('Mon école : Ma page bloc par bloc (lot C1)', () => {
     await page.goto('/mon-compte/?scenario=bicala-deux-ecoles');
     await continuer(page);
     await page
-      .getByRole('region', { name: 'Mes espaces' })
+      .getByRole('region', { name: 'Mes écoles' })
       .getByRole('button', { name: /Bicala School · Plateau/ })
       .click();
     await page.setViewportSize({ width: 375, height: 812 });
@@ -2030,9 +2056,14 @@ test.describe('Mon profil dans Mon école', () => {
   }) => {
     await page.goto('/mon-compte/?scenario=bicala');
     await continuer(page);
-    const espaces = page.getByRole('region', { name: 'Mes espaces' });
-    await espaces.getByRole('button', { name: 'Accepter', exact: true }).click();
-    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await page
+      .getByRole('region', { name: 'Invitations en attente' })
+      .getByRole('button', { name: 'Accepter', exact: true })
+      .click();
+    await page
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Bicala School · Plateau/ })
+      .click();
     await expect(accueilDe(page, '[Exemple] Bicala School')).toBeVisible();
 
     // Une seconde école du même nom, avec un autre rôle : le sélecteur doit les distinguer.
@@ -2176,9 +2207,14 @@ test.describe('Mon profil dans Mon école', () => {
   async function ouvrirBicala(page: Page, modifier?: string) {
     await page.goto('/mon-compte/?scenario=bicala');
     await continuer(page);
-    const espaces = page.getByRole('region', { name: 'Mes espaces' });
-    await espaces.getByRole('button', { name: 'Accepter', exact: true }).click();
-    await espaces.getByRole('button', { name: /Bicala School · Plateau/ }).click();
+    await page
+      .getByRole('region', { name: 'Invitations en attente' })
+      .getByRole('button', { name: 'Accepter', exact: true })
+      .click();
+    await page
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Bicala School · Plateau/ })
+      .click();
     await expect(accueilDe(page, '[Exemple] Bicala School')).toBeVisible();
     if (!modifier) return;
     await page.evaluate((code) => {
@@ -2373,8 +2409,8 @@ test.describe('Cadre et accueil de Mon école (ticket 291)', () => {
     await page.goto('/mon-compte/?scenario=bicala-sans-nom');
     await continuer(page);
     await page
-      .getByRole('region', { name: 'Mes espaces' })
-      .getByRole('button', { name: /Bicala School/ })
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Bicala School · / })
       .first()
       .click();
     await choisirLeSite(page, /Site sans nom/);
@@ -2450,8 +2486,8 @@ test.describe('Cadre et accueil de Mon école (ticket 291)', () => {
     await page.goto('/mon-compte/?scenario=bicala-mot');
     await continuer(page);
     await page
-      .getByRole('region', { name: 'Mes espaces' })
-      .getByRole('button', { name: /Bicala School/ })
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Bicala School · / })
       .first()
       .click();
     await expect(page.getByRole('heading', { level: 2, name: /^Bonjour/ })).toBeVisible();
@@ -2512,8 +2548,8 @@ test.describe('Cadre et accueil de Mon école (ticket 291)', () => {
     await page.goto('/mon-compte/?scenario=bicala-mot');
     await continuer(page);
     await page
-      .getByRole('region', { name: 'Mes espaces' })
-      .getByRole('button', { name: /Bicala School/ })
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Bicala School · / })
       .first()
       .click();
     const verifier = async (

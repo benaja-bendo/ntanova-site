@@ -12,8 +12,8 @@ async function entrerBicala(page: Page, site: RegExp) {
   await page.goto('/mon-compte/?scenario=bicala-mot');
   await page.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
   await page
-    .getByRole('region', { name: 'Mes espaces' })
-    .getByRole('button', { name: /Bicala School/ })
+    .getByRole('region', { name: 'Mes écoles' })
+    .getByRole('button', { name: /Bicala School · / })
     .first()
     .click();
   await choisirLeSite(page, site);
