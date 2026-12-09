@@ -29,8 +29,8 @@ async function entrer(page: Page, site: RegExp) {
   await page.goto('/mon-compte/?scenario=bicala-mot');
   await page.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
   await page
-    .getByRole('region', { name: 'Mes espaces' })
-    .getByRole('button', { name: /Bicala School/ })
+    .getByRole('region', { name: 'Mes écoles' })
+    .getByRole('button', { name: /Bicala School · / })
     .first()
     .click();
   await choisirLeSite(page, site);
@@ -179,8 +179,8 @@ test.describe('Ma page : le mot de la direction (lot C2-a)', () => {
     await page.goto('/mon-compte/?scenario=bicala-mot');
     await page.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
     await page
-      .getByRole('region', { name: 'Mes espaces' })
-      .getByRole('button', { name: /Flamboyants/ })
+      .getByRole('region', { name: 'Mes écoles' })
+      .getByRole('button', { name: /Flamboyants · / })
       .click();
     await allerA(page, 'Ma page');
     await bloc(page).getByRole('button', { name: 'Lire : le mot de la direction' }).click();
