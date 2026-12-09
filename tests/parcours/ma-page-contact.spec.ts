@@ -59,8 +59,9 @@ async function ouvrirEspace(page: Page, ecole: RegExp, site?: RegExp) {
   await page.goto('/mon-compte/?scenario=bicala-deux-ecoles');
   await page.getByRole('button', { name: 'Continuer avec mon compte Google' }).click();
   await page
-    .getByRole('region', { name: 'Mes espaces' })
+    .getByRole('region', { name: 'Mes écoles' })
     .getByRole('button', { name: ecole })
+    .filter({ hasText: 'Ouvrir' })
     .first()
     .click();
   if (site) await choisirLeSite(page, site);

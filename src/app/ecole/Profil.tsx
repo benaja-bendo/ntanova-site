@@ -42,17 +42,19 @@ export function Rond({
 }: {
   nom: string;
   email: string | null;
-  taille?: 'grand' | 'petit';
+  taille?: 'grand' | 'moyen' | 'petit';
 }) {
   return (
     <span
       aria-hidden="true"
       data-initiales
       className={cn(
-        'flex shrink-0 items-center justify-center rounded-full border-jaune bg-card font-sans font-extrabold text-foreground select-none',
+        'flex shrink-0 items-center justify-center rounded-full border-jaune bg-card font-sans font-bold text-foreground select-none',
         taille === 'grand'
           ? 'size-16 border-[3px] text-2xl lg:size-24 lg:text-[34px]'
-          : 'size-10 border-2 text-sm',
+          : taille === 'moyen'
+            ? 'size-12 border-[3px] text-lg sm:size-16 sm:text-2xl'
+            : 'size-10 border-2 text-sm',
       )}
     >
       {initiales(nom, email)}
