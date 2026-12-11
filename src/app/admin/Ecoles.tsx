@@ -49,7 +49,12 @@ import {
 import type { Erreurs } from '../../modele/fiche';
 import { cheminLisible } from '../../modele/geo-divisions';
 import { libellesDesSites } from '../../modele/sites-ecole';
-import { libelleNiveau, libelleTypeEcole, libelleTypeMission } from '../../modele/libelles';
+import {
+  libelleFonction,
+  libelleNiveau,
+  libelleTypeEcole,
+  libelleTypeMission,
+} from '../../modele/libelles';
 import { listes, type Valeur } from '../../modele/listes';
 import type {
   AlertePublication,
@@ -85,6 +90,15 @@ export const libelleMotifRetrait: Record<Valeur<'motif_retrait'>, string> = {
 };
 
 type Etat = 'a_situer' | 'prete' | 'publiee' | 'retiree' | 'corbeille' | 'brouillon';
+
+/** Comment la direction a donné son accord : les mêmes mots que le pont d'un relevé, sans « Autrement ». */
+const canauxDAccord = {
+  fondateur: 'Au fondateur',
+  whatsapp: 'Par WhatsApp',
+  appel: 'Par appel',
+  sur_place: 'Sur place',
+} as const;
+type CanalDAccord = keyof typeof canauxDAccord;
 
 function etatDe(e: EcoleVue): Etat {
   if (e.corbeille) return 'corbeille';
@@ -180,11 +194,18 @@ function LigneEcole({
     | 'kit'
     | 'acces'
     | 'declarer'
+    | 'confirmer'
     | null
   >(ouvrirAcces ? 'acces' : null);
   // 11/12 : « L'école a transmis ses informations » sur une fiche déjà là (ajoutée par NTanova ou importée).
   const [declareeLe, setDeclareeLe] = useState('');
   const [declareeConfirmee, setDeclareeConfirmee] = useState(false);
+  // 11/12 : l'accord daté de la direction sur une fiche déclarée par l'école, sans relevé de relais. Le jour se tape : jamais
+  // aujourd'hui par défaut (ticket 199, A2).
+  const [accordLe, setAccordLe] = useState('');
+  const [accordFonction, setAccordFonction] = useState<Valeur<'fonction_direction'>>('directeur');
+  const [accordCanal, setAccordCanal] = useState<CanalDAccord>('fondateur');
+  const [accordNote, setAccordNote] = useState('');
   const [motif, setMotif] = useState<Valeur<'motif_retrait'>>('demande_ecole');
   const [noteRetrait, setNoteRetrait] = useState('');
   const [gardee, setGardee] = useState('');
@@ -462,9 +483,9 @@ function LigneEcole({
         >
           <p className={v2.mentionLarge}>
             Informations transmises par l’école pour publication. Cela ne confirme pas toute la
-            fiche et ne remplace pas un passage sur place : la mention « Confirmée par la direction
-            » garde sa règle (un relevé accepté et l’accord daté de la direction). Aucun numéro
-            privé n’est publié ; le contact public se renseigne séparément avec son accord.
+            fiche : la mention « Confirmée par la direction » demande en plus l’accord daté de la
+            direction, qui se note ensuite sur la fiche. Aucun numéro privé n’est publié ; le
+            contact public se renseigne séparément avec son accord.
           </p>
           <Champ libelle="Date de déclaration de l’école">
             {(a) => (
@@ -493,6 +514,98 @@ function LigneEcole({
           </div>
           <Bouton type="submit" enCours={enCours} texteEnCours="Enregistrement…">
             Noter la déclaration de l’école
+          </Bouton>
+        </form>
+      )}
+
+      {mode === 'confirmer' && (
+        <form
+          className={v2.motifPile}
+          aria-label={`La direction a donné son accord : ${e.nom}`}
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            if (!accordLe) {
+              setErreur('Indique le jour où la direction a donné son accord.');
+              return;
+            }
+            void agir(
+              () =>
+                admin.enregistrerVerification(
+                  e.id,
+                  accordLe,
+                  accordFonction,
+                  accordCanal,
+                  accordNote.trim() || null,
+                ),
+              `L’accord de la direction est noté au ${accordLe.split('-').reverse().join('/')} : ${e.nom} portera « Confirmée par la direction » à la prochaine mise à jour du site.`,
+            );
+          }}
+        >
+          <p className={v2.mentionLarge}>
+            « Confirmée par la direction » dit que la direction a relu la fiche et donné son accord,
+            à une date. Note le jour où elle te l’a dit, après lui avoir montré la fiche ou son
+            aperçu. Cela ne remplace pas un passage sur place : l’épingle de la carte reste en
+            tirets tant qu’aucun relais n’est passé.
+          </p>
+          <Champ libelle="Jour de l’accord de la direction">
+            {(a) => (
+              <input
+                {...a}
+                className={v2.champ}
+                type="date"
+                max={jourDuCongo()}
+                value={accordLe}
+                onChange={(ev) => setAccordLe(ev.target.value)}
+              />
+            )}
+          </Champ>
+          <Champ libelle="Fonction de la personne">
+            {(a) => (
+              <select
+                {...a}
+                className={v2.champ}
+                value={accordFonction}
+                onChange={(ev) => setAccordFonction(ev.target.value as typeof accordFonction)}
+              >
+                {listes.fonction_direction.map((f) => (
+                  <option key={f} value={f}>
+                    {libelleFonction[f]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Champ>
+          <Champ libelle="Comment l’accord a été donné">
+            {(a) => (
+              <select
+                {...a}
+                className={v2.champ}
+                value={accordCanal}
+                onChange={(ev) => setAccordCanal(ev.target.value as CanalDAccord)}
+              >
+                {(Object.keys(canauxDAccord) as CanalDAccord[]).map((c) => (
+                  <option key={c} value={c}>
+                    {canauxDAccord[c]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Champ>
+          <Champ libelle="Note" facultatif>
+            {(a) => (
+              <input
+                {...a}
+                className={v2.champ}
+                type="text"
+                maxLength={500}
+                autoComplete="off"
+                value={accordNote}
+                onChange={(ev) => setAccordNote(ev.target.value)}
+              />
+            )}
+          </Champ>
+          <Bouton type="submit" enCours={enCours} texteEnCours="Enregistrement…">
+            Noter l’accord de la direction
           </Bouton>
         </form>
       )}
@@ -976,10 +1089,15 @@ function LigneEcole({
       kit: 'Kit du rendez-vous',
       acces: 'Accès de l’école',
       declarer: 'L’école a transmis ses informations',
+      confirmer: 'La direction a donné son accord',
     };
     // 11/12 : seule une fiche « Ajoutée par NTanova » ou importée peut recevoir la mention ; une fiche relevée garde la sienne.
     const peutDeclarer =
       (e.origine === 'admin' || e.origine === 'import') && etat !== 'retiree' && !e.declareeLe;
+    // 11/12 : une fiche déclarée par l'école se confirme sans relevé, avec l'accord daté de la direction ; une fiche relevée
+    // garde son geste dans « À valider » (le pont).
+    const peutConfirmer =
+      e.origine === 'school' && !!e.declareeLe && !e.verifieeLe && etat !== 'retiree';
     const lienPublic = etat === 'publiee' && e.numeroPublic ? `/ecoles/${e.numeroPublic}/` : null;
     const gestes = (
       <>
@@ -1022,6 +1140,11 @@ function LigneEcole({
             {peutDeclarer && (
               <button type="button" onClick={(ev) => ouvrir('declarer', ev.currentTarget)}>
                 L’école a transmis ses informations
+              </button>
+            )}
+            {peutConfirmer && (
+              <button type="button" onClick={(ev) => ouvrir('confirmer', ev.currentTarget)}>
+                La direction a donné son accord
               </button>
             )}
             {etat !== 'retiree' && (

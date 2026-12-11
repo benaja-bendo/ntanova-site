@@ -1367,7 +1367,10 @@ export interface PortAdministration
   retirerEquipement(ecoleId: string, id: string): Promise<void>;
 
   // Pont avec la direction
-  /** Le badge « Vérifié » : l'accord daté de la direction, après un relevé accepté. `POST /admin/ecoles/{id}/verification` */
+  /**
+   * Le badge « Vérifié » : l'accord daté de la direction, après un relevé accepté ou sur une fiche que l'école a déclarée
+   * (11/12/2026 : la déclaration de l'école remplace le passage d'un relais). `POST /admin/ecoles/{id}/verification`
+   */
   enregistrerVerification(
     campusId: string,
     accordLe: string,

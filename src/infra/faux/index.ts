@@ -2806,9 +2806,8 @@ const admin: PortAdministration = {
       ...((c.frais ?? []).length > 0 ? [] : (['frais'] as const)),
       ...(c.contactPublic ? [] : (['contact'] as const)),
       // 17/11 : ni passage d'un relais ni confirmation (le faux n'a pas la date de passage : son origine la dit).
-      ...((c.origine === 'admin' || c.origine === 'school') && !c.verifieeLe
-        ? (['visite'] as const)
-        : []),
+      // 11/12 : une fiche déclarée par l'école ne manque plus de visite, comme dans la base.
+      ...(c.origine === 'admin' && !c.verifieeLe ? (['visite'] as const) : []),
     ];
     const qui = (s: Manque['sujet']): Manque['quiPeut'] =>
       s === 'logo' ? ['ecole'] : s === 'visite' ? ['relais'] : ['ecole', 'relais'];
@@ -3653,9 +3652,12 @@ const admin: PortAdministration = {
     const accepte = Object.values(e.decisions).some(
       (d) => d.statut === 'accepte' && d.ecoleId === campusId,
     );
-    if (!accepte) {
+    // 11/12 : comme `record_verification` dans la base, une fiche déclarée par l'école se confirme sans relevé.
+    const c = e.campus[campusId];
+    const declaree = c?.origine === 'school' && !!c.declareeLe;
+    if (!accepte && !declaree) {
       throw new ErreurDecision(
-        'Aucun relais n’a constaté ce campus sur place : le badge « Vérifié » exige les deux.',
+        'Aucun relais n’a constaté ce campus sur place et l’école ne l’a pas déclaré : le badge « Vérifié » exige l’un des deux, avec l’accord daté de la direction.',
       );
     }
     if (!accordLe || new Date(accordLe).getTime() > Date.now() + 86_400_000) {

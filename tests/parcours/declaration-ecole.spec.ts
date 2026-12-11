@@ -78,6 +78,10 @@ test('déclaration sur une fiche existante : la mention se pose, une seule fois,
   await expect(fiche.getByRole('region', { name: 'Historique' }).first()).not.toContainText(
     'Déclarée par l’école',
   );
+  // Ajoutée par NTanova, ni passée par un relais ni confirmée : la visite sur place manque.
+  await expect(fiche.getByRole('region', { name: 'À compléter' })).toContainText(
+    'Visite sur place',
+  );
 
   const ouvrirLeMenu = () =>
     page
@@ -94,8 +98,9 @@ test('déclaration sur une fiche existante : la mention se pose, une seule fois,
   const formulaire = page.getByRole('form', {
     name: 'L’école a transmis ses informations : [École ajoutée puis déclarée]',
   });
-  // Rien sans date ni confirmation ; la mention « Confirmée par la direction » garde sa règle, dite dans le tiroir.
+  // Rien sans date ni confirmation ; la mention « Confirmée par la direction » demande en plus l'accord daté, dit dans le tiroir.
   await expect(formulaire).toContainText('Confirmée par la direction');
+  await expect(formulaire).toContainText('accord daté de la direction');
   await formulaire.getByRole('button', { name: 'Noter la déclaration de l’école' }).click();
   await expect(
     page.getByRole('alert').filter({ hasText: 'Indique une date réelle' }),
@@ -121,4 +126,89 @@ test('déclaration sur une fiche existante : la mention se pose, une seule fois,
   await expect(
     page.getByRole('article', { name: /Fiche de \[École ajoutée puis déclarée\]/ }),
   ).not.toContainText('vérifiée par la direction');
+  // 11/12 : l'école a transmis elle-même ses informations, la visite d'un relais n'est plus un manque.
+  await expect(
+    page
+      .getByRole('article', { name: 'Fiche de [École ajoutée puis déclarée]' })
+      .getByRole('region', { name: 'À compléter' }),
+  ).not.toContainText('Visite sur place');
+});
+
+test('fiche déclarée par l’école : l’accord daté de la direction la confirme, sans relevé de relais', async ({
+  page,
+}) => {
+  await seConnecter(page, '/admin/#ecoles');
+  await toutesLesEcoles(page);
+  await page
+    .getByRole('button', { name: 'Ajouter une école', exact: true })
+    .filter({ visible: true })
+    .click();
+  const f = page.getByRole('form', { name: 'Ajouter une école' });
+  await f.getByLabel('Nom de l’école', { exact: true }).fill('[École déclarée puis confirmée]');
+  await f.getByRole('button', { name: 'Ajouter l’école', exact: true }).click();
+  const row = page.getByRole('row', { name: /\[École déclarée puis confirmée\]/ });
+  await expect(row).toBeVisible();
+  await ouvrirFiche(row);
+  const fiche = () =>
+    page.getByRole('article', { name: 'Fiche de [École déclarée puis confirmée]' });
+
+  const ouvrirLeMenu = () =>
+    page
+      .locator('summary[aria-label^="Autres actions pour "]')
+      .filter({ visible: true })
+      .first()
+      .click();
+  const gesteAccord = () =>
+    page
+      .getByRole('button', { name: 'La direction a donné son accord', exact: true })
+      .filter({ visible: true });
+
+  // Ajoutée par NTanova et jamais relevée : le badge garde sa règle, le geste n'est pas proposé.
+  await ouvrirLeMenu();
+  await expect(gesteAccord()).toHaveCount(0);
+  await page
+    .getByRole('button', { name: 'L’école a transmis ses informations', exact: true })
+    .filter({ visible: true })
+    .click();
+  const declaration = page.getByRole('form', {
+    name: 'L’école a transmis ses informations : [École déclarée puis confirmée]',
+  });
+  await declaration.getByLabel('Date de déclaration de l’école').fill('2026-12-01');
+  await declaration
+    .getByRole('checkbox', { name: 'L’école a transmis ces informations pour publication.' })
+    .check();
+  await declaration.getByRole('button', { name: 'Noter la déclaration de l’école' }).click();
+  await expect(page.getByRole('status').first()).toContainText('Déclarée par l’école');
+
+  // Déclarée : le geste apparaît, l'accord se date à la main (jamais « aujourd'hui » d'office).
+  await page.reload();
+  await ouvrirLeMenu();
+  await gesteAccord().click();
+  const formulaire = page.getByRole('form', {
+    name: 'La direction a donné son accord : [École déclarée puis confirmée]',
+  });
+  await expect(formulaire.getByLabel('Jour de l’accord de la direction')).toHaveValue('');
+  await expect(formulaire).toContainText('l’épingle de la carte reste en tirets');
+  await formulaire.getByRole('button', { name: 'Noter l’accord de la direction' }).click();
+  await expect(
+    page
+      .getByRole('alert')
+      .filter({ hasText: 'Indique le jour où la direction a donné son accord' }),
+  ).toBeVisible();
+  await formulaire.getByLabel('Jour de l’accord de la direction').fill('2026-12-02');
+  await formulaire.getByLabel('Fonction de la personne').selectOption('directeur');
+  await formulaire.getByLabel('Comment l’accord a été donné').selectOption('whatsapp');
+  await formulaire.getByRole('button', { name: 'Noter l’accord de la direction' }).click();
+  await expect(page.getByRole('status').first()).toContainText(
+    'L’accord de la direction est noté au 02/12/2026',
+  );
+
+  // Rechargée : l'état vient du serveur. La mention est datée dans l'historique, rien n'est publié, le geste ne revient pas.
+  await page.reload();
+  await expect(fiche().getByRole('region', { name: 'Historique' }).first()).toContainText(
+    '02/12 · Confirmée par la direction',
+  );
+  await expect(fiche()).not.toContainText('Publiée');
+  await ouvrirLeMenu();
+  await expect(gesteAccord()).toHaveCount(0);
 });
