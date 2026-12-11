@@ -12,10 +12,29 @@ import {
 } from './libelles';
 import { listes, type Valeur } from './listes';
 import { GENRE_DE_LA_MENTION, ICONE_DE_LA_MENTION, mentionsDe } from './mentions';
-import { dateCourte } from './pointe-noire';
+import { dateCourte, dateLongue } from './pointe-noire';
 import type { EcolePubliee, FormationPublique } from './ports';
 
 type Niveau = Valeur<'niveau'>;
+
+/**
+ * D'où vient la position, en une phrase sous « Où la trouver » (piste B, décision du fondateur du 11/12/2026 : chaque information
+ * dit d'où elle vient et de quand elle date ; elle abroge « le site public n'en montre rien » du 20/11). Rien quand la source n'a
+ * jamais été dite : les fiches d'avant ne portent pas de « source non précisée ». La date est celle du relevé pour un relais, celle
+ * où l'administration a situé l'école sinon.
+ */
+export function lignePosition(
+  e: Pick<EcolePubliee, 'sourcePosition' | 'situeeLe' | 'releveeLe' | 'latitude' | 'longitude'>,
+): string | null {
+  if (!e.sourcePosition || e.latitude === null || e.longitude === null) return null;
+  const debut = {
+    relais: 'Position relevée sur place',
+    ecole: 'Position donnée par l’école',
+    carte_en_ligne: 'Position prise sur une carte en ligne',
+  }[e.sourcePosition];
+  const jour = e.sourcePosition === 'relais' ? (e.releveeLe ?? e.situeeLe) : e.situeeLe;
+  return `${debut}${jour ? ` le ${dateLongue(jour)}` : ''}.`;
+}
 
 /** Le champ historique mêle programme et langues : seuls les noms de langue seuls sont identifiés. */
 export function libelleProgramme(programme: string | null): string {

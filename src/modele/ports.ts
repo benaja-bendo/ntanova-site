@@ -1643,6 +1643,8 @@ export interface EcolePubliee {
   releveeLe: string | null;
   /** Le jour où l'administration l'a située, quand aucun relevé ne l'a encore décrite. */
   situeeLe: string | null;
+  /** D'où vient la position (piste B, 11/12/2026) : dite sur la fiche, avec `situeeLe`. Nulle : la source n'a jamais été dite. */
+  sourcePosition?: import('./fiche-admin').SourcePosition | null;
   misAJourLe: string;
 }
 

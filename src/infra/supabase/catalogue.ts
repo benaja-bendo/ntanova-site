@@ -271,6 +271,8 @@ export function creerCatalogue(
           curriculum_note: string | null;
           surveyed_at: string | null;
           located_at: string | null;
+          // `20261214120000` : d'où vient la position, dite sur la fiche. Absente d'une base pas encore à jour.
+          position_source?: 'relais' | 'ecole' | 'carte_en_ligne' | null;
           updated_at: string;
           origin: string;
           school_declared_on: string | null;
@@ -609,6 +611,7 @@ export function creerCatalogue(
             verifieeLe: e.verified_on,
             releveeLe: e.surveyed_at,
             situeeLe: e.located_at,
+            sourcePosition: e.position_source ?? null,
             misAJourLe: e.updated_at,
             origine: e.origin,
             declareeLe: e.school_declared_on,

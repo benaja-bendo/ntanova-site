@@ -100,3 +100,23 @@ test('une école située par l’administration, sans relevé, est dans la liste
     '/ecoles/?vue=carte&ecole=639158',
   );
 });
+
+// Piste B (décision du fondateur du 11/12/2026, qui abroge « le site public n'en montre rien » du 20/11) : sous « Où la trouver »,
+// la position dit d'où elle vient et de quand elle date. Une position dont la source n'a jamais été dite n'écrit rien.
+test('la fiche dit d’où vient sa position et de quand elle date ; sans source dite, elle n’écrit rien', async ({
+  page,
+}) => {
+  const ou = page.locator('section.ou');
+  await page.goto('/ecoles/complexe-scolaire-exemple-482913/');
+  await expect(ou.locator('.position-source')).toHaveText(
+    'Position relevée sur place le 2 novembre 2026.',
+  );
+  await page.goto('/ecoles/ecole-ajoutee-exemple-639158/');
+  await expect(ou.locator('.position-source')).toHaveText(
+    'Position prise sur une carte en ligne le 3 novembre 2026.',
+  );
+  // Située, mais sa source n'a jamais été dite (les fiches d'avant la colonne) : pas de « source non précisée ».
+  await page.goto('/ecoles/groupe-scolaire-exemple-158427/');
+  await expect(ou.getByRole('link', { name: 'Voir sur la carte' })).toBeVisible();
+  await expect(page.locator('.position-source')).toHaveCount(0);
+});

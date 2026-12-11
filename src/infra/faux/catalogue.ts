@@ -349,6 +349,7 @@ const ECOLES: EcolePubliee[] = [
     longitude: 11.925,
     releveeLe: '2026-11-02T10:00:00Z',
     situeeLe: null,
+    sourcePosition: 'relais',
     misAJourLe: '2026-11-02T10:00:00Z',
   }),
   // Un type « Autre » (c'est écrit, mais ça ne rentre dans aucune case) et un niveau « Autre formation ».
@@ -418,6 +419,7 @@ const ECOLES: EcolePubliee[] = [
     longitude: 11.94,
     releveeLe: null,
     situeeLe: '2026-11-03T10:00:00Z',
+    sourcePosition: 'carte_en_ligne',
     misAJourLe: '2026-11-03T10:00:00Z',
   }),
   // Une institution à deux campus : le premier avec tous les cycles et des séries de lycée, le second plus petit.
@@ -743,6 +745,7 @@ const ECOLES: EcolePubliee[] = [
     longitude: 15.2429,
     releveeLe: null,
     situeeLe: '2026-11-06T09:00:00Z',
+    sourcePosition: 'ecole',
     misAJourLe: '2026-11-06T09:00:00Z',
   }),
   // Une ville sans arrondissement : le campus est directement dans la commune.
