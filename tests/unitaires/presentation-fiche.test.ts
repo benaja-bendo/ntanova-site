@@ -6,6 +6,7 @@ import {
   invitationDirection,
   libelleProgramme,
   libellesDesHoraires,
+  lignePosition,
   messageFiliere,
   nombresInsecables,
   nomDUneFormation,
@@ -151,4 +152,62 @@ it('ne coupe jamais un montant tapé avec des espaces', () => {
     '2 photos d’identité, 10\u00a0% de réduction',
   );
   expect(nombresInsecables('en 2026 2027')).toBe('en 2026 2027');
+});
+
+// Piste B (11/12/2026) : la position dit sa source et sa date, et rien quand la source n'a jamais été dite.
+describe('lignePosition', () => {
+  const situee = { latitude: -4.26, longitude: 15.26 };
+  it('dit la source et le jour, comme la fiche l’a reçu', () => {
+    expect(
+      lignePosition({
+        ...situee,
+        sourcePosition: 'carte_en_ligne',
+        situeeLe: '2026-12-11T09:00:00Z',
+        releveeLe: null,
+      }),
+    ).toBe('Position prise sur une carte en ligne le 11 décembre 2026.');
+    expect(
+      lignePosition({
+        ...situee,
+        sourcePosition: 'ecole',
+        situeeLe: '2026-11-06T09:00:00Z',
+        releveeLe: null,
+      }),
+    ).toBe('Position donnée par l’école le 6 novembre 2026.');
+  });
+
+  it('prend le jour du relevé pour un relais, et se tait sans jour plutôt que d’en inventer un', () => {
+    expect(
+      lignePosition({
+        ...situee,
+        sourcePosition: 'relais',
+        situeeLe: '2026-12-01T09:00:00Z',
+        releveeLe: '2026-11-02T10:00:00Z',
+      }),
+    ).toBe('Position relevée sur place le 2 novembre 2026.');
+    expect(
+      lignePosition({ ...situee, sourcePosition: 'relais', situeeLe: null, releveeLe: null }),
+    ).toBe('Position relevée sur place.');
+  });
+
+  it('n’écrit rien sans source dite, ni sans position', () => {
+    expect(
+      lignePosition({
+        ...situee,
+        sourcePosition: null,
+        situeeLe: '2026-11-06T09:00:00Z',
+        releveeLe: null,
+      }),
+    ).toBeNull();
+    expect(lignePosition({ ...situee, situeeLe: null, releveeLe: null })).toBeNull();
+    expect(
+      lignePosition({
+        latitude: null,
+        longitude: null,
+        sourcePosition: 'ecole',
+        situeeLe: '2026-11-06T09:00:00Z',
+        releveeLe: null,
+      }),
+    ).toBeNull();
+  });
 });

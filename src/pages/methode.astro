@@ -9,7 +9,8 @@
 // Ce que la page affirme, c'est ce que le code fait :
 // - les mentions coexistent, sans hiérarchie (`modele/mentions.ts`, les mêmes mots que la fiche) ;
 // - collecter, accepter et publier sont trois gestes ; une position n'est jamais inventée ; la carte montre toute fiche publiée
-//   qui a une position, en tirets tant qu'aucun relais n'est passé (17/11) ;
+//   qui a une position, en tirets tant qu'aucun relais n'est passé (17/11) ; la fiche dit d'où vient la position et de quand
+//   elle date (11/12, `lignePosition`) ;
 // - le numéro de l'enseigne et le contact publié avec l'accord de la direction se distinguent sur la fiche ;
 // - des frais ne paraissent qu'avec le OUI daté ; l'agrément est cité, sans garantie, « document pas encore vu » quand l'école
 //   le cite seulement ;
@@ -253,8 +254,9 @@ const signaler = porte(
             </td>
             <td role="cell" data-l="Pour paraître">
               Jamais inventée&nbsp;: sans position, pas d’épingle. Une fiche publiée qui a sa
-              position est sur la carte, en tirets tant qu’aucun relais n’est passé.
-              Approximative&nbsp;: le repère en mots la complète.
+              position est sur la carte, en tirets tant qu’aucun relais n’est passé. La fiche dit
+              d’où vient la position (relevée sur place, donnée par l’école ou prise sur une carte
+              en ligne) et de quand elle date. Approximative&nbsp;: le repère en mots la complète.
             </td>
           </tr>
           <tr role="row">

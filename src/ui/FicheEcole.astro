@@ -29,6 +29,7 @@ import {
   diplomesEnMots,
   invitationDirection,
   libellesDesHoraires,
+  lignePosition,
   preuvesDeLaFiche,
   rythmesEnMots,
   titreOuTrouver,
@@ -152,6 +153,8 @@ const lienSurLaCarte =
   e.latitude !== null && e.longitude !== null
     ? `/ecoles/?${new URLSearchParams({ vue: 'carte', ecole: e.numero })}`
     : null;
+// Piste B (11/12/2026) : la position dit d'où elle vient et de quand elle date.
+const positionEnMots = lignePosition(e);
 // Plus d'état vide négatif (décision du fondateur du 08/11/2026) : sans repère, sans séries ni filières, la ligne ou le bloc
 // disparaît, au lieu d'écrire « Repère pas encore relevé » ou « Pas encore renseignées ». L'invitation faite à la direction
 // (« Vous dirigez cette école ? ») reste : ce n'est pas un état vide.
@@ -623,6 +626,7 @@ const construiteLe =
             </p>
           )}
           <p class="texte-doux">{lieu}</p>
+          {positionEnMots && <p class="texte-doux position-source">{positionEnMots}</p>}
           {lienSurLaCarte && (
             <a class="bouton bouton-secondaire ou-carte" href={lienSurLaCarte}>
               <Icone nom="plan" />
