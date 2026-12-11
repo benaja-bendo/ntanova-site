@@ -1171,6 +1171,16 @@ export interface PortAdministration
     entree: EntreeCatalogue,
     declaration?: import('./declaration-ecole').DeclarationEcole,
   ): Promise<ResultatCreation>;
+  /**
+   * 11/12 : « L'école a transmis ses informations » sur une fiche qui existe déjà (ajoutée par NTanova ou importée) : pose la
+   * mention « Déclarée par l'école » avec sa date, comme la création par déclaration. Ne publie rien et ne touche pas à
+   * « Confirmée par la direction ». Refus pour une fiche relevée par un relais ou déjà déclarée.
+   * `POST /admin/ecoles/{id}/declaration`
+   */
+  declarerParLEcole(
+    ecoleId: string,
+    declaration: import('./declaration-ecole').DeclarationEcole,
+  ): Promise<void>;
   /** Une liste d'écoles, avec simulation d'abord. `POST /admin/importations` */
   importerEcoles(entrees: EntreeCatalogue[], simulation: boolean): Promise<RapportImport>;
   /** Confie un campus à un relais actif, avec ce qu'il doit vérifier. `POST /admin/ecoles/{id}/mission` */

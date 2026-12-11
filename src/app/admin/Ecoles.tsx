@@ -29,6 +29,7 @@ import { ConfirmationAvantPublication } from './AvantPublication';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ecrirePosition } from '../../modele/coordonnees';
 import { jourDuCongo } from '../../modele/date-declaration';
+import { erreursDeclaration } from '../../modele/declaration-ecole';
 import { correspondALaRecherche, type SourcePosition } from '../../modele/fiche-admin';
 import {
   erreursFormulaireEcole,
@@ -178,8 +179,12 @@ function LigneEcole({
     | 'inscriptions'
     | 'kit'
     | 'acces'
+    | 'declarer'
     | null
   >(ouvrirAcces ? 'acces' : null);
+  // 11/12 : « L'école a transmis ses informations » sur une fiche déjà là (ajoutée par NTanova ou importée).
+  const [declareeLe, setDeclareeLe] = useState('');
+  const [declareeConfirmee, setDeclareeConfirmee] = useState(false);
   const [motif, setMotif] = useState<Valeur<'motif_retrait'>>('demande_ecole');
   const [noteRetrait, setNoteRetrait] = useState('');
   const [gardee, setGardee] = useState('');
@@ -433,6 +438,63 @@ function LigneEcole({
           fermer={() => setMode(null)}
           surChangement={signaler}
         />
+      )}
+
+      {mode === 'declarer' && (
+        <form
+          className={v2.motifPile}
+          aria-label={`L’école a transmis ses informations : ${e.nom}`}
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            const declaration = { declareeLe, confirmee: declareeConfirmee };
+            const erreurs = erreursDeclaration(declaration);
+            if (Object.keys(erreurs).length) {
+              setErreur(
+                erreurs.declareeLe ?? erreurs.confirmee ?? 'Date et confirmation requises.',
+              );
+              return;
+            }
+            void agir(
+              () => admin.declarerParLEcole(e.id, declaration),
+              `${e.nom} porte maintenant la mention « Déclarée par l’école ». Rien n’est publié par ce geste.`,
+            );
+          }}
+        >
+          <p className={v2.mentionLarge}>
+            Informations transmises par l’école pour publication. Cela ne confirme pas toute la
+            fiche et ne remplace pas un passage sur place : la mention « Confirmée par la direction
+            » garde sa règle (un relevé accepté et l’accord daté de la direction). Aucun numéro
+            privé n’est publié ; le contact public se renseigne séparément avec son accord.
+          </p>
+          <Champ libelle="Date de déclaration de l’école">
+            {(a) => (
+              <input
+                {...a}
+                className={v2.champ}
+                type="date"
+                max={jourDuCongo()}
+                value={declareeLe}
+                onChange={(ev) => {
+                  setDeclareeLe(ev.target.value);
+                  setDeclareeConfirmee(false);
+                }}
+              />
+            )}
+          </Champ>
+          <div className={v2.large}>
+            <label>
+              <input
+                type="checkbox"
+                checked={declareeConfirmee}
+                onChange={(ev) => setDeclareeConfirmee(ev.target.checked)}
+              />{' '}
+              L’école a transmis ces informations pour publication.
+            </label>
+          </div>
+          <Bouton type="submit" enCours={enCours} texteEnCours="Enregistrement…">
+            Noter la déclaration de l’école
+          </Bouton>
+        </form>
       )}
 
       {mode === 'retirer' && (
@@ -913,7 +975,11 @@ function LigneEcole({
       rattacher: 'C’est un site de…',
       kit: 'Kit du rendez-vous',
       acces: 'Accès de l’école',
+      declarer: 'L’école a transmis ses informations',
     };
+    // 11/12 : seule une fiche « Ajoutée par NTanova » ou importée peut recevoir la mention ; une fiche relevée garde la sienne.
+    const peutDeclarer =
+      (e.origine === 'admin' || e.origine === 'import') && etat !== 'retiree' && !e.declareeLe;
     const lienPublic = etat === 'publiee' && e.numeroPublic ? `/ecoles/${e.numeroPublic}/` : null;
     const gestes = (
       <>
@@ -951,6 +1017,11 @@ function LigneEcole({
             {etat !== 'retiree' && (
               <button type="button" onClick={(ev) => ouvrir('acces', ev.currentTarget)}>
                 Accès de l’école
+              </button>
+            )}
+            {peutDeclarer && (
+              <button type="button" onClick={(ev) => ouvrir('declarer', ev.currentTarget)}>
+                L’école a transmis ses informations
               </button>
             )}
             {etat !== 'retiree' && (

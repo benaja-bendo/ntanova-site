@@ -2374,6 +2374,15 @@ export function creerPortAdministration(supabase: () => SupabaseClient): PortAdm
       decider(error);
     },
 
+    async declarerParLEcole(ecoleId, declaration) {
+      const { error } = await supabase().rpc('record_school_declaration', {
+        p_campus: ecoleId,
+        p_declared_on: declaration.declareeLe,
+        p_confirmed: declaration.confirmee,
+      });
+      decider(error);
+    },
+
     async enregistrerVerification(campusId, accordLe, fonction, canal, note) {
       const { error } = await supabase().rpc('record_verification', {
         p_campus: campusId,

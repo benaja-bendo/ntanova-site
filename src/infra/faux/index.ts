@@ -2677,6 +2677,28 @@ const admin: PortAdministration = {
     });
     return resultat;
   },
+  async declarerParLEcole(ecoleId, declaration) {
+    await reseau();
+    // Mêmes refus que la commande de la base : date réelle et transmission explicite, fiche connue, ni relevée ni déjà déclarée.
+    if (Object.keys(erreursDeclaration(declaration)).length)
+      throw new ErreurDecision(
+        'Date réelle et transmission par l’école pour publication requises.',
+      );
+    const c = lireEtat().campus[ecoleId];
+    if (!c) throw new ErreurDecision('Campus introuvable.');
+    if (c.origine === 'school')
+      throw new ErreurDecision(
+        'Cette fiche est déjà déclarée par l’école : la date de la déclaration ne se réécrit pas.',
+      );
+    if (c.origine !== 'admin' && c.origine !== 'import')
+      throw new ErreurDecision(
+        'Cette fiche vient d’un relevé de relais : son origine reste « relevée », la déclaration de l’école ne la remplace pas.',
+      );
+    ecrire((e) => {
+      e.campus[ecoleId]!.origine = 'school';
+      e.campus[ecoleId]!.declareeLe = declaration.declareeLe;
+    });
+  },
   async importerEcoles(entrees, simulation) {
     await reseau();
     const rapport: RapportImport = {
