@@ -171,7 +171,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Contrôles en ligne
-        run: pnpm test:en-ligne
+        # Juste après un envoi, Cloudflare peut servir un moment l'ancienne page avec les fichiers de la nouvelle
+        # construction (11/12, production : /relais/ réclamait un fichier de l'ancienne construction, absent
+        # depuis l'envoi ; rejoués ensuite, les six contrôles passaient). Quatre essais, espacés d'une minute,
+        # avant de conclure à un échec ; une vraie panne échoue aux quatre.
+        run: |
+          for essai in 1 2 3 4; do
+            pnpm test:en-ligne && exit 0
+            if [ "$essai" -lt 4 ]; then
+              echo "::warning::Contrôles en ligne en échec (essai $essai sur 4) : nouvel essai dans une minute."
+              sleep 60
+            fi
+          done
+          exit 1
         env:
           ADRESSE: https://essai.ntanova.com
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -222,7 +234,17 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       - name: Contrôles en ligne
-        run: pnpm test:en-ligne
+        # Même attente qu'après l'envoi sur essai (voir plus haut) : la production vient d'être envoyée et peut
+        # servir un moment l'ancienne page avant que tout Cloudflare ait basculé.
+        run: |
+          for essai in 1 2 3 4; do
+            pnpm test:en-ligne && exit 0
+            if [ "$essai" -lt 4 ]; then
+              echo "::warning::Contrôles en ligne en échec (essai $essai sur 4) : nouvel essai dans une minute."
+              sleep 60
+            fi
+          done
+          exit 1
         env:
           ADRESSE: https://ntanova.com
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

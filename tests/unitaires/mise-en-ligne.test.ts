@@ -206,6 +206,30 @@ describe('déploiement essai après réutilisation des contrôles', () => {
   });
 });
 
+describe('les contrôles en ligne juste après un envoi', () => {
+  // 11/12/2026 : la production était bien partie chez Cloudflare, mais /relais/ réclamait un fichier de l'ancienne
+  // construction, absent depuis l'envoi. Le seul contrôle en ligne échoué a rougi toute la mise en ligne ; rejoué
+  // ensuite, il passait. Les contrôles attendent donc la bascule et se rejouent, sans jamais être sautés.
+  const etapes = workflow
+    .split('      - name: Contrôles en ligne\n')
+    .slice(1)
+    .map((suite) => suite.split('\n      - uses:')[0] ?? '');
+
+  for (const adresse of ['https://essai.ntanova.com', 'https://ntanova.com']) {
+    it(`se rejouent avant de conclure à un échec (${adresse})`, () => {
+      const etape = etapes.find((e) => e.endsWith(`ADRESSE: ${adresse}`));
+      expect(etape, `étape « Contrôles en ligne » de ${adresse}`).toBeDefined();
+      expect(etape).toContain('for essai in 1 2 3 4');
+      expect(etape).toContain('pnpm test:en-ligne && exit 0');
+      expect(etape).toContain('sleep 60');
+      // Quatre échecs de suite : la mise en ligne reste rouge, rien n'est avalé.
+      expect(etape).toMatch(/done\n\s+exit 1\n/);
+      expect(etape).not.toContain('continue-on-error');
+      expect(etape).not.toContain('|| true');
+    });
+  }
+});
+
 describe('la construction mise en ligne', () => {
   // Recette de la refonte (25/11) : `PUBLIC_FORMULAIRES` existait dans le code, aucune mise en ligne ne le transmettait.
   it('reçoit chaque réglage public déclaré par le site (le faux serveur mis à part)', () => {
