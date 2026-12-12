@@ -1,4 +1,5 @@
 /** Traitement à la construction : aucun original ou métadonnée n’est copié dans le site. */
+import { FORMATS_ENSEIGNE } from '../modele/fiche-mince';
 import sharp from 'sharp';
 import { BUDGET_PHOTO_PUBLIQUE } from '../modele/photos-publiques';
 export async function photoPourLeSite(source: Uint8Array): Promise<Uint8Array> {
@@ -62,4 +63,33 @@ export async function estEnHauteur(source: Uint8Array): Promise<boolean> {
   if (!width || !height) return false;
   const tournee = (orientation ?? 1) >= 5;
   return tournee ? width > height : height > width;
+}
+
+async function decliner(source: Uint8Array) {
+  return {
+    portrait: await estEnHauteur(source),
+    fiche: await photoPourLeSite(source),
+    carree: await mediaPourLeSite(source, FORMATS_ENSEIGNE.carree, true),
+    large: await mediaPourLeSite(source, FORMATS_ENSEIGNE.large, true),
+  };
+}
+
+// Une construction Astro traverse les fiches et les formats en plusieurs passes.
+// Conserver les premières entrées évite de tout évincer à chaque passe.
+// 512 × (32 + 6 + 12) Kio = 25 Mio de WebP au plus, hors traitements en cours.
+// Au-delà, seule la dernière enseigne supplémentaire sert aux vignettes adjacentes.
+export function preparerEnseignes(lire: (id: string) => Promise<Uint8Array>) {
+  const cache = new Map<string, ReturnType<typeof decliner>>();
+  let derniere: string | undefined;
+  return (id: string) => {
+    const connue = cache.get(id);
+    if (connue) return connue;
+    if (cache.size >= 511) {
+      if (derniere !== undefined) cache.delete(derniere);
+      derniere = id;
+    }
+    const formats = lire(id).then(decliner);
+    cache.set(id, formats);
+    return formats;
+  };
 }

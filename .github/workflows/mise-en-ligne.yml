@@ -115,6 +115,7 @@ jobs:
         run: pnpm build && pnpm poids
         env:
           # Jamais un guide en ligne dont la carte de passage porte « [numéro WhatsApp] ».
+          NTANOVA_RELEVE_ENSEIGNES: 'oui'
           GUIDE_NUMERO_OBLIGATOIRE: 'oui'
           PUBLIC_WHATSAPP: ${{ vars.PUBLIC_WHATSAPP }}
           PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
@@ -131,7 +132,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site
-          path: dist/
+          path: |
+            dist/
+            .astro/enseignes.json
           retention-days: 7
           # `dist/.well-known/security.txt` (RFC 9116) : sans cette ligne, le dossier caché ne part pas chez Cloudflare.
           include-hidden-files: true
@@ -164,7 +167,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site
-          path: dist/
+          path: .
+      - name: Contrôler les enseignes juste avant envoi
+        run: node outils/verifier-enseignes.ts
+        env:
+          PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
       - name: Envoi chez Cloudflare
         run: pnpm exec wrangler deploy --env essai
         env:
@@ -227,7 +235,12 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: site
-          path: dist/
+          path: .
+      - name: Contrôler les enseignes juste avant envoi
+        run: node outils/verifier-enseignes.ts
+        env:
+          PUBLIC_SUPABASE_URL: ${{ vars.PUBLIC_SUPABASE_URL }}
+          PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
       - name: Envoi chez Cloudflare
         run: pnpm exec wrangler deploy
         env:
