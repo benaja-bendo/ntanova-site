@@ -6,7 +6,7 @@
 // Aucun JavaScript, sauf un script de moins de 2 Ko pour « Partager » (partage du téléphone, ou copie du lien) : sans lui, le
 // bouton est un lien WhatsApp. Une institution à plusieurs campus a une fiche par campus, qui renvoient l'une vers l'autre.
 import {
-  encoderContactServi,
+  encoderContactPublic,
   encoderEquipementsServis,
   encoderHorairesServis,
   encoderMotServi,
@@ -262,11 +262,9 @@ const construiteLe =
   data-horaires-servis={encoderHorairesServis(e.horaires)}
   data-equipements-servis={encoderEquipementsServis(e.equipements)}
   data-mot-servi={encoderMotServi(avecMot ? e.motDirection!.texte : null)}
-  data-contact-servi={encoderContactServi({
+  data-contact-servi={encoderContactPublic({
     telephonePublic: e.contactPublic?.numero ?? null,
-    // L’attribut de suivi est public lui aussi. Ne jamais y glisser un second numéro masqué.
-    numeroEnseigne:
-      e.contactPublic && e.contactPublic.numero !== e.numeroEnseigne ? null : e.numeroEnseigne,
+    numeroEnseigne: e.numeroEnseigne,
     confirme: confirmee,
     inscriptions: e.inscriptions ?? [],
     inscriptionAffichee: inscription

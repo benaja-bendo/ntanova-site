@@ -27,6 +27,7 @@ import {
   ATTRIBUT_HORAIRES_SERVIS,
   ATTRIBUT_MOT_SERVI,
   cheminDuRenvoi,
+  encoderContactPublic,
   encoderContactServi,
   encoderEquipementsServis,
   encoderHorairesServis,
@@ -405,6 +406,22 @@ describe('les valeurs de la page servie', () => {
     expect(
       lireValeursServies(`<a ${vide} ${ATTRIBUT_MOT_SERVI}="a"><b ${ATTRIBUT_MOT_SERVI}="b">`),
     ).toBeNull();
+  });
+
+  it('la fiche publique ne sérialise jamais un deuxième numéro masqué', () => {
+    const contact = {
+      telephonePublic: '123',
+      numeroEnseigne: '456',
+      confirme: true,
+      inscriptions: [],
+    };
+    expect(encoderContactPublic(contact)).toBe(
+      encoderContactServi({ ...contact, numeroEnseigne: null }),
+    );
+    for (const telephonePublic of [null, '456']) {
+      const visible = { ...contact, telephonePublic };
+      expect(encoderContactPublic(visible)).toBe(encoderContactServi(visible));
+    }
   });
 
   it('lot C2-b : le contact servi (téléphone, enseigne, dates d’inscription, échéance affichée) se relit tel quel', () => {

@@ -144,6 +144,15 @@ export function encoderContactServi(c: {
   return morceaux.join(' ');
 }
 
+// Seule la fiche publique filtre le numéro de repli. Le lecteur doit encore reconnaître les anciennes fiches.
+export function encoderContactPublic(c: Parameters<typeof encoderContactServi>[0]) {
+  return encoderContactServi({
+    ...c,
+    numeroEnseigne:
+      c.telephonePublic && c.telephonePublic !== c.numeroEnseigne ? null : c.numeroEnseigne,
+  });
+}
+
 export function encoderVitrineServie(v: VitrineServie): string {
   return encoder(JSON.stringify(v));
 }

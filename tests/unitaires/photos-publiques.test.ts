@@ -1,3 +1,4 @@
+import { createContext } from 'astro/middleware';
 import { expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import { BUDGET_PHOTO_PUBLIQUE } from '../../src/modele/photos-publiques';
@@ -43,4 +44,34 @@ it('partage les formats entre les passes, jamais entre deux constructions', asyn
   }
   lire.mockRejectedValueOnce(new Error('Retrait'));
   await expect(preparerEnseignes(lire)('0')).rejects.toThrow('Retrait');
+});
+
+it('les routes statiques partagent la lecture entre la fiche et les deux vignettes', async () => {
+  const image = await sharp({ create: { width: 40, height: 20, channels: 3, background: 'blue' } })
+    .jpeg()
+    .toBuffer();
+  const lire = vi.fn(async () => image);
+  vi.stubEnv('DEV', false);
+  vi.doMock('../../src/infra/index', () => ({ obtenirPhotoPublique: lire }));
+  try {
+    const fiche = await import('../../src/pages/photos/[id].webp');
+    const vignette = await import('../../src/pages/photos/vignettes/[fichier].webp');
+    const id = 'photo';
+    const contexte = createContext({
+      request: new Request('https://exemple.invalid/photos/photo.webp'),
+      defaultLocale: 'fr',
+      params: { id },
+    });
+    const resultat = await fiche.GET(contexte);
+    expect(resultat.headers.get('Content-Type')).toBe('image/webp');
+    for (const forme of ['large', 'carree']) {
+      Object.assign(contexte.props, { id, forme });
+      const r = await vignette.GET(contexte);
+      expect(r.headers.get('Content-Type')).toBe('image/webp');
+    }
+    expect(lire).toHaveBeenCalledExactlyOnceWith(id);
+  } finally {
+    vi.doUnmock('../../src/infra/index');
+    vi.unstubAllEnvs();
+  }
 });

@@ -1,3 +1,4 @@
+import { verifierEnseignes } from '../../outils/verifier-enseignes';
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -241,5 +242,58 @@ describe('la construction mise en ligne', () => {
     expect(reglages).toContain('PUBLIC_FORMULAIRES');
     const manquants = reglages.filter((nom) => !workflow.includes(`${nom}: \${{ vars.${nom} }}`));
     expect(manquants).toEqual([]);
+  });
+});
+
+it('revérifie les enseignes de chaque artefact avant chaque envoi', () => {
+  expect(workflow).toContain("NTANOVA_RELEVE_ENSEIGNES: 'oui'");
+  expect(workflow).toMatch(/dist\/\s+\.astro\/enseignes\.json/);
+  for (const cible of ['essai', 'production']) {
+    const bloc = workflow.split('\n  ' + cible + ':\n')[1]!.split(/\n {2}\w+:\n/)[0]!;
+    expect(bloc).toMatch(
+      /download-artifact@[\s\S]*run: node outils\/verifier-enseignes.ts[\s\S]*run: pnpm exec wrangler deploy/,
+    );
+  }
+});
+
+describe('les enseignes déjà construites', () => {
+  const id = '94000000-0000-4000-8000-000000000001';
+  const campus_id = '24000000-0000-4000-8000-000000000001';
+  const photo = { campus_id, id };
+  const fichiers = [
+    id + '.webp',
+    'vignettes/' + id + '-carree.webp',
+    'vignettes/' + id + '-large.webp',
+  ];
+  const verifier = (lire: typeof fetch, liste = fichiers) =>
+    verifierEnseignes([photo], liste, 'https://exemple.invalid', 'publique', lire);
+  it('refuse un retrait ou un changement de campus même après un premier envoi réussi', async () => {
+    let reponse = [photo];
+    const lire: typeof fetch = async (url, options) => {
+      expect(String(url)).toContain('/rest/v1/public_campus_photos?select=campus_id%2Cid');
+      expect(options?.cache).toBe('no-store');
+      return Response.json(reponse);
+    };
+    await verifier(lire);
+    reponse = [];
+    await expect(verifier(lire)).rejects.toThrow('retirée');
+    reponse = [{ ...photo, campus_id: id }];
+    await expect(verifier(lire)).rejects.toThrow('réaffectée');
+  });
+  it('bloque une panne, une réponse invalide et toute variante sans justificatif', async () => {
+    await expect(verifier(async () => new Response(null, { status: 503 }))).rejects.toThrow(
+      'indisponibles',
+    );
+    await expect(verifier(async () => Response.json([{}]))).rejects.toThrow();
+    await expect(
+      verifier(async () => Response.json([photo]), [...fichiers, 'autre.webp']),
+    ).rejects.toThrow('incohérents');
+    await expect(verifier(async () => Response.json([photo]), fichiers.slice(1))).rejects.toThrow(
+      'incohérents',
+    );
+  });
+  it('poursuit au-delà des mille premiers couples', async () => {
+    const page = Array.from({ length: 1000 }, () => ({ ...photo, campus_id: id }));
+    await verifier(async (url) => Response.json(String(url).endsWith('offset=0') ? page : [photo]));
   });
 });
