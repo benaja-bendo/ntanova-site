@@ -60,6 +60,7 @@ const frontiere = (chemin, interdits) => ({
 export default defineConfig(
   globalIgnores([
     'dist/',
+    '.a-la-demande/',
     '.astro/',
     '.wrangler/',
     'node_modules/',

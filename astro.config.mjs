@@ -5,6 +5,19 @@ import tailwindcss from '@tailwindcss/vite';
 import integrationRelais from './outils/integration-relais.mjs';
 import gardeDev from './outils/garde-dev.mjs';
 import integrationCsp from './outils/csp.mjs';
+import integrationALaDemande from './outils/a-la-demande.mjs';
+
+// Ticket 311 : les fiches calculées à la visite plutôt qu'à la construction. Essai fermé par défaut, jamais mis en ligne ;
+// sans ce réglage, le site est construit exactement comme avant.
+const aLaDemande = process.env.FICHES_A_LA_DEMANDE === 'oui';
+const adaptateur = aLaDemande
+  ? (await import('@astrojs/cloudflare')).default({
+      configPath: './wrangler.a-la-demande.jsonc',
+      // Les images se préparent à la construction avec Sharp, sous Node ; aucune n'est transformée à la visite.
+      prerenderEnvironment: 'node',
+      imageService: 'passthrough',
+    })
+  : null;
 
 // La version de l'application, envoyée avec le journal des erreurs.
 const versionApp = (process.env.GITHUB_SHA ?? 'local').slice(0, 7);
@@ -23,7 +36,15 @@ export default defineConfig({
   site: 'https://ntanova.com',
   // Tout le site est construit en fichiers statiques, servis par un Worker Cloudflare.
   output: 'static',
-  integrations: [gardeDev(), react(), integrationRelais(), integrationCsp()],
+  integrations: [
+    gardeDev(),
+    react(),
+    integrationRelais(),
+    integrationCsp(),
+    ...(aLaDemande ? [integrationALaDemande()] : []),
+  ],
+  // Sans session : l'adaptateur n'ajoute alors aucun stockage (KV) au Worker.
+  ...(adaptateur ? { adapter: adaptateur, session: false } : {}),
   vite: {
     // Tailwind sert seulement /admin et /relais (src/ui/shadcn/theme.css) : aucune page publique ne l'importe.
     plugins: [tailwindcss(), infraSansEffet],

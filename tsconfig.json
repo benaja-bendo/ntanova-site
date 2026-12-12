@@ -3,6 +3,7 @@
   "include": [".astro/types.d.ts", "**/*"],
   "exclude": [
     "dist",
+    ".a-la-demande",
     "node_modules",
     "playwright-report",
     "test-results",

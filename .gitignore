@@ -3,6 +3,8 @@ node_modules/
 dist/
 .astro/
 .wrangler/
+# la construction jetable de l'exercice du rendu à la demande (ticket 311)
+/.a-la-demande/
 
 # secrets : seul .env.example est versionné
 .env

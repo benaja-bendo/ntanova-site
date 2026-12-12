@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Essai du rendu à la demande des fiches (ticket 311), local seulement : aucune `routes`, aucune adresse `workers.dev`. La
+  // mise en ligne n'emploie que `wrangler.jsonc`. Construire : `FICHES_A_LA_DEMANDE=oui pnpm exec astro build`.
+  "name": "ntanova-site-a-la-demande",
+  "main": "./src/a-la-demande/worker.ts",
+  "compatibility_date": "2026-10-15",
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash",
+    // Le Worker passe avant les fichiers pour `/ecoles/` (et pour cacher son manifeste) ; le reste du site est servi sans lui.
+    "run_worker_first": ["/ecoles/*", "/_a-la-demande.json"],
+  },
+  "workers_dev": false,
+  "preview_urls": false,
+}
