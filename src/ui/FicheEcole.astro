@@ -264,7 +264,9 @@ const construiteLe =
   data-mot-servi={encoderMotServi(avecMot ? e.motDirection!.texte : null)}
   data-contact-servi={encoderContactServi({
     telephonePublic: e.contactPublic?.numero ?? null,
-    numeroEnseigne: e.numeroEnseigne,
+    // L’attribut de suivi est public lui aussi. Ne jamais y glisser un second numéro masqué.
+    numeroEnseigne:
+      e.contactPublic && e.contactPublic.numero !== e.numeroEnseigne ? null : e.numeroEnseigne,
     confirme: confirmee,
     inscriptions: e.inscriptions ?? [],
     inscriptionAffichee: inscription
