@@ -345,6 +345,58 @@ describe('le catalogue du site public', () => {
   });
 });
 
+describe('la lecture ciblée de quelques sites (fiche à la demande, ticket 311)', () => {
+  const ID_A = '11111111-1111-4111-8111-111111111111';
+  const ID_B = '22222222-2222-4222-8222-222222222222';
+  const site = (id: string, institution: string) => ({
+    ...CAMPUS,
+    id,
+    institution_id: institution,
+  });
+  const chemins = (appels: { url: string }[]) =>
+    appels.map((a) => a.url.replace('https://base.exemple/rest/v1/', ''));
+
+  it('borne chaque lecture aux sites demandés, et le logo à leurs établissements', async () => {
+    const appels = fausseBase({ public_campuses: [site(ID_A, 'i1'), site(ID_B, 'i2')] });
+    const ecoles = await catalogue().ecolesDesSites([ID_A, ID_B]);
+    expect(ecoles.map((e) => e.id).sort()).toEqual([ID_A, ID_B]);
+    const lectures = chemins(appels);
+    for (const lecture of lectures.filter((l) => !l.startsWith('public_campuses?'))) {
+      if (lecture.startsWith('public_campus_media?'))
+        expect(lecture).toContain(`or=(campus_id.in.(${ID_A},${ID_B}),institution_id.in.(i1,i2))`);
+      else expect(lecture).toContain(`campus_id=in.(${ID_A},${ID_B})`);
+    }
+    expect(
+      lectures
+        .filter((l) => l.startsWith('public_campuses?'))
+        .every((l) => l.includes(`id=in.(${ID_A},${ID_B})`)),
+    ).toBe(true);
+  });
+
+  it('garde les adresses d’avant pour un seul site, et ne lit rien sans identifiant valable', async () => {
+    const appels = fausseBase({ public_campuses: [site(ID_A, 'i1')] });
+    expect((await catalogue().ecoleDuSite(ID_A))?.id).toBe(ID_A);
+    expect(
+      chemins(appels).some((l) => l.includes(`or=(campus_id.eq.${ID_A},institution_id.eq.i1)`)),
+    ).toBe(true);
+    expect(chemins(appels).some((l) => l.includes(`campus_id=eq.${ID_A}`))).toBe(true);
+    appels.length = 0;
+    expect(await catalogue().ecolesDesSites(['pas-un-identifiant'])).toEqual([]);
+    expect(appels).toEqual([]);
+  });
+
+  it('peut lire les divisions sans leurs contours, que la fiche ne montre pas', async () => {
+    const appels = fausseBase({});
+    await creerCatalogue('https://base.exemple', 'cle-publique', {
+      sansContours: true,
+    }).divisions();
+    await creerCatalogue('https://base.exemple', 'cle-publique').divisions();
+    const [sans, avec] = chemins(appels);
+    expect(sans).not.toContain('boundary');
+    expect(avec).toContain('boundary');
+  });
+});
+
 describe('contact public autorisé', () => {
   it('ne transmet un numéro communiqué que si sa date d’accord accompagne le catalogue', async () => {
     fausseBase({

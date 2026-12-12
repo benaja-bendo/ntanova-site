@@ -5,6 +5,19 @@ import tailwindcss from '@tailwindcss/vite';
 import integrationRelais from './outils/integration-relais.mjs';
 import gardeDev from './outils/garde-dev.mjs';
 import integrationCsp from './outils/csp.mjs';
+import integrationPublication from './outils/publication.mjs';
+
+// Ticket 311 : les fiches recalculées à la publication, sans reconstruire le site. Essai fermé par défaut, jamais mis en
+// ligne ; sans ce réglage, le site est construit exactement comme avant.
+const fichesGenerees = process.env.FICHES_GENEREES === 'oui';
+const adaptateur = fichesGenerees
+  ? (await import('@astrojs/cloudflare')).default({
+      configPath: './wrangler.publication.jsonc',
+      // Les images se préparent à la construction avec Sharp, sous Node ; aucune n'est transformée au calcul d'une fiche.
+      prerenderEnvironment: 'node',
+      imageService: 'passthrough',
+    })
+  : null;
 
 // La version de l'application, envoyée avec le journal des erreurs.
 const versionApp = (process.env.GITHUB_SHA ?? 'local').slice(0, 7);
@@ -23,7 +36,15 @@ export default defineConfig({
   site: 'https://ntanova.com',
   // Tout le site est construit en fichiers statiques, servis par un Worker Cloudflare.
   output: 'static',
-  integrations: [gardeDev(), react(), integrationRelais(), integrationCsp()],
+  integrations: [
+    gardeDev(),
+    react(),
+    integrationRelais(),
+    integrationCsp(),
+    ...(fichesGenerees ? [integrationPublication()] : []),
+  ],
+  // Sans session : l'adaptateur n'ajoute alors aucun stockage (KV) au Worker.
+  ...(adaptateur ? { adapter: adaptateur, session: false } : {}),
   vite: {
     // Tailwind sert seulement /admin et /relais (src/ui/shadcn/theme.css) : aucune page publique ne l'importe.
     plugins: [tailwindcss(), infraSansEffet],

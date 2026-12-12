@@ -1,0 +1,54 @@
+/**
+ * Ce que la dernière construction a écrit pour la publication ciblée (ticket 311, essai) : le moment de ses lectures, le
+ * jour annoncé au pied des pages, les en-têtes de `_headers` (que Cloudflare ne pose pas sur les réponses d'un Worker), les
+ * images qui existent et, pour chaque page sous `/ecoles/` qui porte un numéro, les fiches qu'elle montre. Écrit par
+ * `outils/publication.mjs`, lu par le Worker, son registre et la page.
+ */
+import { ORIGINE_INTERNE, type Liaison } from './environnement';
+
+export const CHEMIN_MANIFESTE = '/_publication.json';
+
+export interface PageConstruite {
+  numero: number;
+  genre: 'fiche' | 'lienCourt' | 'photos';
+  /** Une page de renvoi : elle ne montre que sa cible. */
+  renvoi: boolean;
+  /** Les fiches désignées par la page. */
+  montre: number[];
+}
+
+export interface Manifeste {
+  /** ISO : avant la première lecture de la construction. Une page calculée plus ancienne ne sert plus. */
+  construitLe: string;
+  /** AAAA-MM-JJ, au Congo. */
+  jour: string;
+  entetes: Readonly<Record<string, string>>;
+  fichiers: ReadonlySet<string>;
+  /** La tête d'une fiche construite (ses styles) ; absente si aucune fiche n'était publiée à la construction. */
+  teteDeFiche?: string;
+  /** Par adresse canonique. */
+  pages: Readonly<Record<string, PageConstruite>>;
+}
+
+let gardee: Manifeste | null = null;
+let fichiersBranches: Liaison | null = null;
+
+/** La liaison des fichiers construits : le rendu d'une page la lit sans la recevoir en paramètre. */
+export function brancher(assets: Liaison): void {
+  fichiersBranches = assets;
+}
+
+export function lireStatique(chemin: string): Promise<Response> {
+  if (!fichiersBranches) throw new Error('Fichiers construits non branchés.');
+  return fichiersBranches.fetch(new URL(chemin, ORIGINE_INTERNE).href);
+}
+
+/** Un déploiement ne change pas de manifeste : lu une fois par instance. */
+export async function lireManifeste(): Promise<Manifeste> {
+  if (gardee) return gardee;
+  const r = await lireStatique(CHEMIN_MANIFESTE);
+  if (!r.ok) throw new Error(`Manifeste de construction illisible (${r.status}).`);
+  const lu = (await r.json()) as Omit<Manifeste, 'fichiers'> & { fichiers: string[] };
+  gardee = { ...lu, fichiers: new Set(lu.fichiers) };
+  return gardee;
+}

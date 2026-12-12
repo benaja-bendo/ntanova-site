@@ -60,6 +60,9 @@ interface Props {
   remonter?: boolean;
   /** Une page de compte (lot E, « Mon compte ») : jamais indexée ni suivie, sans référent. */
   prive?: boolean;
+  /** Le jour que le pied annonce (AAAA-MM-JJ) ; sinon aujourd'hui, le jour de la construction. Une fiche calculée à la publication
+   *  (ticket 311) garde celui de la dernière construction. */
+  jourDeLAnnuaire?: string;
 }
 const {
   titre,
@@ -72,6 +75,7 @@ const {
   typeOg = donnees ? 'article' : 'website',
   remonter = true,
   prive = false,
+  jourDeLAnnuaire,
 } = Astro.props;
 // Les adresses absolues que demandent les aperçus de lien : celles de ntanova.com (`site` d'astro.config.mjs).
 const absolue = (chemin: string) => new URL(chemin, Astro.site ?? Astro.url).href;
@@ -93,7 +97,7 @@ const entrees = [
   },
 ];
 // Le pied : la date du jour où l'annuaire a été construit.
-const misAJourLe = dateCourte(jourDuCongo());
+const misAJourLe = dateCourte(jourDeLAnnuaire ?? jourDuCongo());
 // Lot 3C : fermés, les formulaires laissent ces trois portes où elles sont (WhatsApp, la page des écoles).
 const signaler = porte(
   formulairesOuverts,
