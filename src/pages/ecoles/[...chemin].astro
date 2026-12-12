@@ -12,9 +12,9 @@
 // (`/ecoles/congo/…`, `/ecoles/tie-tie/…`, l'ancien nom d'une fiche renommée, un doublon fusionné) renvoie en un saut.
 import type { GetStaticPaths } from 'astro';
 import { PUBLIC_WHATSAPP } from 'astro:env/client';
-import { obtenirPhotoPublique, obtenirSite, pointDesDemandes } from '../../infra/index';
+import { obtenirSite, pointDesDemandes } from '../../infra/index';
 import { couvertureDeLaFiche, ecolesProches } from '../../modele/fiche-mince';
-import { estEnHauteur } from '../../partage/photos';
+import { enseigne } from '../../partage/enseignes';
 import { lienCarteDuLieu } from '../../modele/carte/navigation';
 import {
   deLieu,
@@ -191,9 +191,7 @@ const confirmer = e
 const proches = e ? ecolesProches(e, site.ecoles) : [];
 const couvertureDeE = e ? couvertureDeLaFiche(e) : null;
 const couvertureEnHauteur =
-  couvertureDeE?.genre === 'enseigne'
-    ? await estEnHauteur(await obtenirPhotoPublique(couvertureDeE.photo.id))
-    : false;
+  couvertureDeE?.genre === 'enseigne' ? (await enseigne(couvertureDeE.photo.id)).portrait : false;
 const prospectus = e
   ? lienContact({
       depuis: 'fiche',
