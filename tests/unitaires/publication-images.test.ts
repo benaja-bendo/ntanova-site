@@ -47,7 +47,9 @@ const COURT_A = `/ecoles/${NUMEROS.a}/`;
 const FICHE_T = `/ecoles/temoin-${NUMEROS.t}/`;
 /** Les écritures que le serveur de fichiers renvoie à la page construite, en 307. */
 const ecritures = (page: string) =>
-  ['/index', '/index/', '.html'].map((fin) => `${page.slice(0, -1)}${fin}`);
+  ['/index', '/index/', '.html', '/index/index', '/index/index.html'].map(
+    (fin) => `${page.slice(0, -1)}${fin}`,
+  );
 
 const URLS = {
   enseigne: `/photos/${ENSEIGNE_A}.webp`,
@@ -231,9 +233,11 @@ const env = {
       const chemin = new URL(q.url).pathname;
       lusDansLesFichiers.push(`${q.method} ${chemin}`);
       // Comme Cloudflare (`auto-trailing-slash`) : la page existe, son autre écriture y renvoie.
-      const page = chemin.replace(/(?:\/index\/?|\.html)$/, '/');
-      if (page !== chemin && disque.has(page))
-        return new Response(null, { status: 307, headers: { Location: page } });
+      const page = chemin.replace(/(?:\/index\/index(?:\.html)?|\/index\/?|\.html)$/, '/');
+      if (page !== chemin && disque.has(page)) {
+        const vers = chemin.includes('/index/index') ? `${page}index` : page;
+        return new Response(null, { status: 307, headers: { Location: vers } });
+      }
       if (!disque.has(chemin))
         return new Response('<title>Page introuvable · NTanova</title>', { status: 404 });
       const headers = { 'Content-Type': 'image/webp', ETag: '"octets"' };
@@ -475,7 +479,7 @@ describe('lot 3b (ticket 316) : la page des photos', () => {
   });
 });
 
-describe('lot 3b (ticket 316) : /index, /index/ et .html ne contournent pas le contrôle', () => {
+describe('lot 3b (ticket 316) : /index, /index/index et .html ne contournent pas le contrôle', () => {
   const DE_L_ECOLE = [FICHE_A, COURT_A, GALERIE_A];
   /** Autorisée : le renvoi à l'adresse canonique, paramètres gardés, sans cache. */
   async function renvoie(page: string) {

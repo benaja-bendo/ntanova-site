@@ -45,12 +45,14 @@ export function estRessourceDeFiche(genre: GenreDeDemande): genre is GenreRessou
 }
 
 const ADRESSE =
-  /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(?:\/index\.html|\/index\/?|\.html|\/)?$/;
+  /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
 const IMAGE_D_ECOLE = /^\/(?:photos|medias)\//;
-const CONTACT_FICHE = /^\/contact\/fiche\/([1-9]\d{5})(?:\/index\.html|\/index\/?|\.html|\/)?$/;
+const CONTACT_FICHE =
+  /^\/contact\/fiche\/([1-9]\d{5})(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
 const CONTRIBUTION_FICHE = /^\/contribuer\/fiche\/([1-9]\d{5})\.json$/;
 const QR_FICHE = /^\/partage\/qr\/([1-9]\d{5})\.svg$/;
-const AFFICHE_FICHE = /^\/partage\/affiche\/([1-9]\d{5})(?:\/index\.html|\/index\/?|\.html|\/)?$/;
+const AFFICHE_FICHE =
+  /^\/partage\/affiche\/([1-9]\d{5})(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
 const IMAGE_PARTAGE_FICHE = /^\/partage\/ecoles\/([a-z0-9-]+)-([1-9]\d{5})\.png$/;
 
 /**
