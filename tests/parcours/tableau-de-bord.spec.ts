@@ -13,6 +13,7 @@ import {
   ouvrirEcranAdmin,
   ouvrirLesEcoles,
   texteDuMenu,
+  verifierRetraitEnregistre,
 } from './aides';
 
 // Audit de l'administration du 06/11/2026 : garder ses repères pendant le défilement, contrôler une photo sans quitter
@@ -135,7 +136,7 @@ test.describe('tableau de bord : Écoles', () => {
     const fenetre = page.getByRole('alertdialog', { name: 'Retirer · [École 1]' });
     await fenetre.getByLabel('Motif').selectOption('demande_ecole');
     await fenetre.getByRole('button', { name: /Retirer \[École 1\] du site/ }).click();
-    await expect(page.getByRole('status').first()).toContainText('est retirée du site');
+    await verifierRetraitEnregistre(page, '[École 1]');
 
     // Retirée : plus de « Retirer » ni de « Fusionner », mais la corbeille (avant : un menu vide) ; « Republier » est
     // dans la fiche.

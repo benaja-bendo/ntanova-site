@@ -1,6 +1,11 @@
 import { ouvrirGestion, retourAuxEcoles, ouvrirLesEcoles } from './aides';
 import { expect, test, type Page } from '@playwright/test';
-import { ouvrirLaFiche, publierLaZoneTieTie, uneFicheEnvoyee } from './aides';
+import {
+  ouvrirLaFiche,
+  publierLaZoneTieTie,
+  uneFicheEnvoyee,
+  verifierRetraitEnregistre,
+} from './aides';
 
 // L'administration corrige une fiche dans l'onglet « Écoles », sans repasser par le relais
 // (ticket 12). Construit avec le faux serveur : l'utilisateur est relais et administrateur.
@@ -109,7 +114,7 @@ test('une école retirée du site ne se modifie plus', async ({ page, context })
   const fenetre = page.getByRole('alertdialog', { name: 'Retirer · [École 1]' });
   await fenetre.getByLabel('Motif').selectOption('erreur');
   await fenetre.getByRole('button', { name: /Retirer \[École 1\] du site/ }).click();
-  await expect(page.getByRole('status').first()).toContainText('est retirée du site');
+  await verifierRetraitEnregistre(page, '[École 1]');
   // Retirée : la fiche se lit, ses rubriques ne s'ouvrent plus ; elle le dit.
   const fiche = page.getByRole('article', { name: 'Fiche de [École 1]' });
   await expect(
