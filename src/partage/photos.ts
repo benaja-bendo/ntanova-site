@@ -108,13 +108,11 @@ export async function declinerMedia(
 export const miniatureSuffit = (formats: readonly string[]) =>
   formats.every((f) => f === 'vignette' || f === 'logo' || f === 'carree');
 
-// Une préparation par enseigne et par construction (ticket 309) ; avec un dépôt, une par version autorisée (ticket 314).
+// Une préparation par enseigne et par construction (ticket 309) ; avec un dépôt, une par version autorisée (ticket 314). Avec la
+// lecture de version, chaque rendu relit le droit.
 export function preparerEnseignes(
   lire: (id: string) => Promise<Uint8Array>,
-  options: Pick<OptionsVariantes, 'depot' | 'version'> = {
-    depot: null,
-    version: async () => null,
-  },
+  options: Pick<OptionsVariantes, 'depot' | 'version'> = { depot: null },
 ) {
   const obtenir = preparerVariantes({
     genre: 'enseignes',
@@ -122,9 +120,9 @@ export function preparerEnseignes(
     lire: (id) => lire(id),
     decliner: (source) => declinerEnseigne(source),
   });
-  // La même promesse pour la même enseigne, tant qu'elle reste en mémoire.
+  // La même promesse pour la même enseigne, tant qu'elle reste en mémoire (sans lecture de version).
   const formes = new WeakMap<Promise<Variantes>, Promise<FormesEnseigne>>();
-  return (id: string): Promise<FormesEnseigne> => {
+  const enseigne = (id: string): Promise<FormesEnseigne> => {
     const variantes = obtenir(id, FORMES_ENSEIGNE);
     let connue = formes.get(variantes);
     if (!connue) {
@@ -138,4 +136,5 @@ export function preparerEnseignes(
     }
     return connue;
   };
+  return Object.assign(enseigne, { preparateur: obtenir });
 }

@@ -6,6 +6,7 @@ import integrationRelais from './outils/integration-relais.mjs';
 import gardeDev from './outils/garde-dev.mjs';
 import integrationCsp from './outils/csp.mjs';
 import integrationPublication from './outils/publication.mjs';
+import controleVariantes from './outils/controle-variantes.mjs';
 
 // Ticket 311 : les fiches recalculées à la publication, sans reconstruire le site. Essai fermé par défaut, jamais mis en
 // ligne ; sans ce réglage, le site est construit exactement comme avant.
@@ -41,6 +42,8 @@ export default defineConfig({
     react(),
     integrationRelais(),
     integrationCsp(),
+    // Lot 3a (ticket 314) : une image retirée ou remplacée pendant la construction la fait échouer.
+    controleVariantes(),
     ...(fichesGenerees ? [integrationPublication()] : []),
   ],
   // Sans session : l'adaptateur n'ajoute alors aucun stockage (KV) au Worker.

@@ -5,16 +5,20 @@ import {
   obtenirVersionPhotoPublique,
 } from '../infra/index';
 import { declinerMedia, miniatureSuffit, preparerEnseignes } from './photos';
-import { depotDeLEnvironnement, preparerVariantes } from './variantes';
+import { depotDeLEnvironnement, inscrireControleFinal, preparerVariantes } from './variantes';
 
 // Uniquement les routes statiques. En développement, relire à chaque requête, sans dépôt.
 // Lot 3a (ticket 314) : `NTANOVA_VARIANTES` (chemin absolu) garde les variantes d'une version autorisée d'une construction à l'autre ;
 // sans lui, rien ne change.
 const depot = import.meta.env.DEV ? null : depotDeLEnvironnement();
 
+const toutesLesEnseignes = preparerEnseignes(obtenirPhotoPublique, {
+  depot,
+  version: obtenirVersionPhotoPublique,
+});
 export const enseigne = import.meta.env.DEV
   ? (id: string) => preparerEnseignes(obtenirPhotoPublique)(id)
-  : preparerEnseignes(obtenirPhotoPublique, { depot, version: obtenirVersionPhotoPublique });
+  : toutesLesEnseignes;
 
 const medias = () =>
   preparerVariantes({
@@ -29,6 +33,12 @@ const tousLesMedias = medias();
 export const media = import.meta.env.DEV
   ? (id: string, formats: readonly string[]) => medias()(id, formats)
   : tousLesMedias;
+
+// Une fois toutes les pages écrites, chaque image rendue est contrôlée de nouveau (outils/controle-variantes.mjs).
+if (!import.meta.env.DEV) {
+  inscrireControleFinal('enseignes', toutesLesEnseignes.preparateur);
+  inscrireControleFinal('medias', tousLesMedias);
+}
 
 /** Après lecture du catalogue : le dépôt oublie les images qui ne sont plus publiques. Sans dépôt, rien. */
 export async function oublierLesRetirees(

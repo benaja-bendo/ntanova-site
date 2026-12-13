@@ -52,10 +52,10 @@ it('les routes statiques partagent la lecture entre la fiche et les deux vignett
     .toBuffer();
   const lire = vi.fn(async () => image);
   vi.stubEnv('DEV', false);
-  // Lot 3a (ticket 314) : le module des images expose aussi les versions et les médias ; sans dépôt, elles ne sont pas lues.
+  // Lot 3a (ticket 314) : le module des images expose aussi les versions et les médias ; chaque rendu relit la version.
   vi.doMock('../../src/infra/index', () => ({
     obtenirPhotoPublique: lire,
-    obtenirVersionPhotoPublique: vi.fn(),
+    obtenirVersionPhotoPublique: vi.fn(async () => 'v1'),
     obtenirMedia: vi.fn(),
     obtenirVersionMedia: vi.fn(),
   }));

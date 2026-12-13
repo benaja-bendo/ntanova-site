@@ -5,9 +5,11 @@
  * source par version, toutes ses variantes en une fois. Avec un dossier (`NTANOVA_VARIANTES`, chemin absolu, hors du site
  * servi), les variantes survivent au redémarrage : une version déjà préparée ne se relit ni ne se transforme.
  *
- * Le dépôt ne décide jamais d'une autorisation. Avant de rendre une variante, le préparateur relit la version publique ; une
- * version retirée, refusée ou remplacée n'est jamais rendue, et une panne de cette lecture arrête la construction. Un
- * retrait pendant le calcul fait abandonner l'écriture. Le dépôt ne garde ni original ni métadonnée.
+ * Réutiliser des octets ne vaut jamais autorisation (revue du pilote). Avec ou sans dépôt, chaque rendu relit la version
+ * publique : une version retirée, refusée ou remplacée n'est jamais rendue, et une panne de cette lecture arrête la
+ * construction. Les octets se retrouvent par version, jamais ceux d'une autre. Après l'attente d'un calcul ou d'un verrou, la
+ * version est relue ; un retrait pendant le calcul fait abandonner l'écriture. Une fois toutes les pages écrites, le contrôle
+ * final (`outils/controle-variantes.mjs`) relit la version de chaque image rendue. Le dépôt ne garde ni original ni métadonnée.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -207,26 +209,46 @@ function memoire<T>(calculer: (cle: string) => Promise<T>) {
 export interface OptionsVariantes {
   genre: string;
   depot: DepotVariantes | null;
-  /** La version publique de l'image, `null` si elle n'est pas (ou plus) autorisée. Lue seulement avec un dépôt. */
-  version: (id: string) => Promise<string | null>;
+  /**
+   * La version publique de l'image, `null` si elle n'est pas (ou plus) autorisée ; une panne lève. Relue à chaque rendu. Absente
+   * (développement, préparation du lot 1), aucun contrôle et aucun dépôt.
+   */
+  version?: (id: string) => Promise<string | null>;
   lire: (id: string, formats: readonly string[]) => Promise<Uint8Array>;
   decliner: (source: Uint8Array, formats: readonly string[]) => Promise<Variantes>;
 }
 
-export function preparerVariantes(o: OptionsVariantes) {
-  const avecDepot = async (depot: DepotVariantes, id: string, formats: readonly string[]) => {
-    const version = await o.version(id);
-    if (!version) throw new Error('Image non autorisée.');
+export interface PreparateurVariantes {
+  (id: string, formats: readonly string[]): Promise<Variantes>;
+  /** Relit la version de chaque image rendue : rend celles retirées ou remplacées depuis (ou rendues sous deux versions). */
+  controler(): Promise<string[]>;
+}
+
+const REGISTRE = Symbol.for('ntanova.controles-variantes');
+const retiree = () => new Error('Image retirée ou remplacée pendant la préparation.');
+
+export function preparerVariantes(o: OptionsVariantes): PreparateurVariantes {
+  if (o.depot && !o.version) throw new Error('Un dépôt de variantes demande la version publique.');
+  const relire = o.version;
+
+  const avecDepot = async (
+    depot: DepotVariantes,
+    lireVersion: (id: string) => Promise<string | null>,
+    id: string,
+    version: string,
+    formats: readonly string[],
+  ) => {
     const cle = cleVariantes(o.genre, id, version, formats);
     const deja = await depot.lire(cle);
     if (deja) return deja;
     const liberer = await depot.reserver(cle);
     try {
+      // L'attente du verrou a pu durer : le droit est relu avant de prendre ce qu'une autre préparation a laissé.
+      if ((await lireVersion(id)) !== version) throw retiree();
       const pendant = await depot.lire(cle);
       if (pendant) return pendant;
       const variantes = await o.decliner(await o.lire(id, formats), formats);
-      if ((await o.version(id)) !== version)
-        throw new Error('Image retirée ou remplacée pendant la préparation.');
+      if ((await lireVersion(id)) !== version) throw retiree();
       await depot.ecrire(cle, variantes);
       return variantes;
     } finally {
@@ -234,17 +256,64 @@ export function preparerVariantes(o: OptionsVariantes) {
     }
   };
 
-  const formatsDe = new Map<string, readonly string[]>();
+  const demandes = new Map<string, { id: string; version: string; formats: readonly string[] }>();
   const calculer = memoire(async (cle: string) => {
-    const [id] = cle.split('|') as [string];
-    const formats = formatsDe.get(cle)!;
-    if (!o.depot) return o.decliner(await o.lire(id, formats), formats);
-    return avecDepot(o.depot, id, formats);
+    const { id, version, formats } = demandes.get(cle)!;
+    if (!o.depot || !relire) return o.decliner(await o.lire(id, formats), formats);
+    return avecDepot(o.depot, relire, id, version, formats);
   });
-
-  return (id: string, formats: readonly string[]): Promise<Variantes> => {
-    const cle = `${id}|${[...formats].sort().join(',')}`;
-    formatsDe.set(cle, formats);
-    return calculer(cle);
+  const terminees = new WeakSet<Promise<Variantes>>();
+  const cleDe = (id: string, version: string, formats: readonly string[]) => {
+    // La version fait partie de la clé : un remplacement n'est jamais servi avec les octets de l'ancienne version.
+    const cle = `${id}|${version}|${[...formats].sort().join(',')}`;
+    demandes.set(cle, { id, version, formats });
+    return cle;
   };
+  const rendues = new Map<string, Set<string>>();
+
+  const obtenir = (id: string, formats: readonly string[]): Promise<Variantes> => {
+    // Sans lecture de version (développement, lot 1) : la même promesse pour la même image, tant qu'elle reste en mémoire.
+    if (!relire) return calculer(cleDe(id, '', formats));
+    return (async () => {
+      const version = await relire(id);
+      if (!version) throw new Error('Image non autorisée.');
+      const promesse = calculer(cleDe(id, version, formats));
+      const attendue = !terminees.has(promesse);
+      const variantes = await promesse;
+      terminees.add(promesse);
+      // Après l'attente d'un calcul, la version est relue au moment de rendre.
+      if (attendue && (await relire(id)) !== version) throw retiree();
+      let versions = rendues.get(id);
+      if (!versions) rendues.set(id, (versions = new Set()));
+      versions.add(version);
+      return variantes;
+    })();
+  };
+
+  return Object.assign(obtenir, {
+    async controler() {
+      if (!relire) return [];
+      const signalees: string[] = [];
+      const ids = [...rendues.keys()];
+      // Par paquets : une construction rend quelques centaines d'images.
+      for (let i = 0; i < ids.length; i += 16) {
+        const lues = await Promise.all(ids.slice(i, i + 16).map((id) => relire(id)));
+        lues.forEach((v, k) => {
+          const id = ids[i + k]!;
+          const versions = rendues.get(id)!;
+          if (!v || versions.size !== 1 || !versions.has(v)) signalees.push(id);
+        });
+      }
+      return signalees;
+    },
+  });
+}
+
+/**
+ * Inscrit le contrôle final d'un préparateur : `outils/controle-variantes.mjs` l'appelle une fois toutes les pages écrites, dans
+ * le même processus que la construction.
+ */
+export function inscrireControleFinal(nom: string, preparateur: PreparateurVariantes) {
+  const g = globalThis as { [REGISTRE]?: Map<string, () => Promise<string[]>> };
+  (g[REGISTRE] ??= new Map()).set(nom, () => preparateur.controler());
 }
