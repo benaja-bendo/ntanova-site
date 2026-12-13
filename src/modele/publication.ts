@@ -6,16 +6,46 @@
 import { libelleHoraire } from './libelles';
 import { encoderHorairesServis } from './page-servie';
 import { libellesDesHoraires } from './presentation-fiche';
+import { instantDeVersion } from './version-publique';
 
 // Les adresses ----------------------------------------------------------------------------------------------------------
+
+export type GenreFiche = 'fiche' | 'lienCourt' | 'photos';
+export type GenreRessource = 'contact' | 'contribution' | 'qr' | 'affiche' | 'imagePartage';
+export type GenreDeDemande = GenreFiche | GenreRessource;
+
+export type DemandeRessource = {
+  genre: GenreRessource;
+  numero: number;
+  canonique: string;
+};
 
 export type Demande =
   /** La liste, les lieux et tout le reste : les fichiers construits, comme aujourd'hui. */
   | { genre: 'passe' }
   /** La fiche, son lien court ou sa page de photos ; `canonique` est l'adresse sous laquelle elle se sert. */
-  | { genre: 'fiche' | 'lienCourt' | 'photos'; numero: number; canonique: string };
+  | { genre: GenreFiche; numero: number; canonique: string }
+  /** L'une des cinq ressources statiques liées au numéro public d'une école (ticket 316). */
+  | DemandeRessource;
+
+const RESSOURCES = new Set<GenreDeDemande>([
+  'contact',
+  'contribution',
+  'qr',
+  'affiche',
+  'imagePartage',
+]);
+
+export function estRessourceDeFiche(genre: GenreDeDemande): genre is GenreRessource {
+  return RESSOURCES.has(genre);
+}
 
 const ADRESSE = /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(\/index\.html|\/)?$/;
+const CONTACT_FICHE = /^\/contact\/fiche\/([1-9]\d{5})(?:\/index\.html|\/index\/?|\.html|\/)?$/;
+const CONTRIBUTION_FICHE = /^\/contribuer\/fiche\/([1-9]\d{5})\.json$/;
+const QR_FICHE = /^\/partage\/qr\/([1-9]\d{5})\.svg$/;
+const AFFICHE_FICHE = /^\/partage\/affiche\/([1-9]\d{5})(?:\/index\.html|\/index\/?|\.html|\/)?$/;
+const IMAGE_PARTAGE_FICHE = /^\/partage\/ecoles\/([a-z0-9-]+)-([1-9]\d{5})\.png$/;
 
 /**
  * L'adresse telle que les fichiers la comprennent : `%37` vaut `7`, `//` vaut `/`. Sans cela, une adresse écrite autrement
@@ -32,17 +62,46 @@ export function cheminNormalise(chemin: string): string {
 }
 
 export function demandeDe(chemin: string): Demande {
-  const m = ADRESSE.exec(cheminNormalise(chemin));
-  if (!m) return { genre: 'passe' };
-  const [, slug, n, photos] = m;
-  const numero = Number(n);
-  if (photos)
+  const lu = cheminNormalise(chemin);
+  const m = ADRESSE.exec(lu);
+  if (m) {
+    const [, slug, n, photos] = m;
+    const numero = Number(n);
+    if (photos)
+      return slug
+        ? { genre: 'photos', numero, canonique: `/ecoles/${slug}-${numero}/photos/` }
+        : { genre: 'passe' };
     return slug
-      ? { genre: 'photos', numero, canonique: `/ecoles/${slug}-${numero}/photos/` }
-      : { genre: 'passe' };
-  return slug
-    ? { genre: 'fiche', numero, canonique: `/ecoles/${slug}-${numero}/` }
-    : { genre: 'lienCourt', numero, canonique: `/ecoles/${numero}/` };
+      ? { genre: 'fiche', numero, canonique: `/ecoles/${slug}-${numero}/` }
+      : { genre: 'lienCourt', numero, canonique: `/ecoles/${numero}/` };
+  }
+  const contact = CONTACT_FICHE.exec(lu);
+  if (contact) {
+    const numero = Number(contact[1]);
+    return { genre: 'contact', numero, canonique: `/contact/fiche/${numero}/` };
+  }
+  const contribution = CONTRIBUTION_FICHE.exec(lu);
+  if (contribution) {
+    const numero = Number(contribution[1]);
+    return { genre: 'contribution', numero, canonique: `/contribuer/fiche/${numero}.json` };
+  }
+  const qr = QR_FICHE.exec(lu);
+  if (qr) {
+    const numero = Number(qr[1]);
+    return { genre: 'qr', numero, canonique: `/partage/qr/${numero}.svg` };
+  }
+  const affiche = AFFICHE_FICHE.exec(lu);
+  if (affiche) {
+    const numero = Number(affiche[1]);
+    return { genre: 'affiche', numero, canonique: `/partage/affiche/${numero}/` };
+  }
+  const imagePartage = IMAGE_PARTAGE_FICHE.exec(lu);
+  if (imagePartage) {
+    const [, slug, n] = imagePartage;
+    const numero = Number(n);
+    return { genre: 'imagePartage', numero, canonique: `/partage/ecoles/${slug}-${numero}.png` };
+  }
+  return { genre: 'passe' };
 }
 
 // Ce qu'une page calculée doit montrer ------------------------------------------------------------------------------------
@@ -148,6 +207,21 @@ export function aConfirmer(numero: number, renvoi: boolean, montre: readonly num
   const autres = montre.filter((n) => n !== numero);
   if (renvoi) return autres.length > 0 ? autres : [numero];
   return [numero, ...autres];
+}
+
+/**
+ * Une ressource statique numérotée construite peut-elle encore être servie (ticket 316) ? Seulement si la version lue à la
+ * construction et celle de la base sont valides et désignent le même instant, à la microseconde. Absente, invalide ou
+ * différente, rien ne prouve que le fichier est à jour : aucun repli sur le moment de la construction, qui ne dit pas quelle
+ * ligne a été lue. Limite : `updated_at` avance à toute modification de l'école, horaires compris ; ses cinq ressources
+ * restent alors indisponibles jusqu'à la construction suivante, même si leur contenu n'a pas changé.
+ */
+export function ressourceFraiche(o: {
+  majConstruite: string | null | undefined;
+  majBase: string | null | undefined;
+}): boolean {
+  const construite = instantDeVersion(o.majConstruite);
+  return construite !== null && construite === instantDeVersion(o.majBase);
 }
 
 // Les intentions ----------------------------------------------------------------------------------------------------------

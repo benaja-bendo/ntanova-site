@@ -78,6 +78,24 @@ export async function lirePubliees(
   return new Set(lignes.map((l) => l.public_number));
 }
 
+/**
+ * Parmi ces numéros, ceux que la base publie et leur `updated_at`, en une lecture (ticket 316). Un numéro absent n'est pas
+ * publié ; un numéro présent sans version l'est, sans preuve de fraîcheur.
+ */
+export async function lireVersionsPubliees(
+  base: Base,
+  numeros: readonly number[],
+  signal?: AbortSignal,
+): Promise<Map<number, string | null>> {
+  if (numeros.length === 0) return new Map();
+  const lignes = await lire<{ public_number: number; updated_at: string | null }>(
+    base,
+    `public_campuses?select=public_number,updated_at&public_number=in.(${numeros.join(',')})&order=public_number`,
+    signal,
+  );
+  return new Map(lignes.map((l) => [l.public_number, l.updated_at]));
+}
+
 let divisionsGardees: { divisions: DivisionPublique[]; lues: number } | null = null;
 
 /** Les divisions, sans leurs contours ; gardées dix minutes dans l'instance du Worker (elles changent rarement). */

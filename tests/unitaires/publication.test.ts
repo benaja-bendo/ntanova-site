@@ -1,8 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { entetesDeToutLeSite, pageConstruite } from '../../outils/publication.mjs';
+import {
+  entetesDeToutLeSite,
+  pageConstruite,
+  ressourceConstruite,
+} from '../../outils/publication.mjs';
 import { fichesLiees } from '../../src/modele/liens-de-fiches';
+import { numerosSansVersion } from '../../src/modele/version-publique';
 import {
   aConfirmer,
   decisionDeService,
@@ -11,17 +18,43 @@ import {
   demandeDe,
   ecartAvecLaBase,
   refusDEcriture,
+  ressourceFraiche,
 } from '../../src/modele/publication';
-import type { EtatObjet } from '../../src/publication/environnement';
+import type { EnvPublication, EtatObjet } from '../../src/publication/environnement';
+import type { Manifeste } from '../../src/publication/manifeste';
 import { RegistrePublication } from '../../src/publication/registre';
 import type { FicheCalculee } from '../../src/publication/rendu';
 import { avecLesStylesDe } from '../../src/publication/styles';
 import { dimensionsWebp } from '../../src/publication/webp';
+import worker from '../../src/publication/worker';
 
-// Le calcul et le manifeste sont simulés : le registre est éprouvé seul, sur une vraie base SQLite en mémoire.
+// Le calcul et le manifeste sont simulés : le registre et le Worker sont éprouvés seuls, sur une vraie base SQLite en mémoire.
 const calculs: (() => Promise<FicheCalculee | null>)[] = [];
+const etatManifeste = vi.hoisted(() => ({ courant: null as Manifeste | null }));
+const etatBase = vi.hoisted(() => ({
+  coupee: false,
+  publiees: new Map<number, string | null>(),
+}));
 vi.mock('../../src/publication/rendu', () => ({
+  base: () => ({ url: 'http://127.0.0.1:56421', cle: 'cle-essai' }),
   rendreFiche: () => (calculs.shift() ?? (() => Promise.reject(new Error('aucun calcul prévu'))))(),
+}));
+vi.mock('../../src/infra/index', () => ({
+  obtenirLecturesDeFiche: async () => ({
+    lirePubliees: async (_base: unknown, numeros: readonly number[]) => {
+      if (etatBase.coupee) throw new Error('Lecture de la base refusée (503).');
+      return new Set(numeros.filter((n) => etatBase.publiees.has(n)));
+    },
+    lireVersionsPubliees: async (_base: unknown, numeros: readonly number[]) => {
+      if (etatBase.coupee) throw new Error('Lecture de la base refusée (503).');
+      const sortie = new Map<number, string | null>();
+      for (const n of numeros) {
+        const maj = etatBase.publiees.get(n);
+        if (maj !== undefined) sortie.set(n, maj);
+      }
+      return sortie;
+    },
+  }),
 }));
 // La base des intentions, en mémoire : une seule ouverte par fiche, relue tant qu'elle n'est pas close.
 const source = vi.hoisted(() => {
@@ -53,8 +86,16 @@ vi.mock('../../src/publication/source', () => ({
   }),
 }));
 vi.mock('../../src/publication/manifeste', () => ({
+  CHEMIN_MANIFESTE: '/_publication.json',
   brancher: () => {},
-  lireManifeste: async () => ({ construitLe: AVANT, pages: {}, entetes: {} }),
+  lireManifeste: async () =>
+    etatManifeste.courant ?? {
+      construitLe: AVANT,
+      jour: '2000-01-01',
+      pages: {},
+      entetes: {},
+      fichiers: new Set<string>(),
+    },
 }));
 
 const AVANT = '2000-01-01T00:00:00.000Z';
@@ -636,4 +677,590 @@ describe('publication ciblée (ticket 311) : les intentions venues de la base', 
       15_000, 30_000, 60_000, 60_000,
     ]);
   });
+});
+
+// Lot 3b (ticket 316) : les cinq ressources numérotées hors de `/ecoles/` ---------------------------------------------------
+
+const CINQ_RESSOURCES = [
+  ['le contact prérempli', '/contact/fiche/482913/', 'contact'],
+  ['la donnée de contribution', '/contribuer/fiche/482913.json', 'contribution'],
+  ['le code QR', '/partage/qr/482913.svg', 'qr'],
+  ['l’affiche', '/partage/affiche/482913/', 'affiche'],
+  ['l’image de partage', '/partage/ecoles/cs-2000-482913.png', 'imagePartage'],
+] as const;
+
+const reglageWrangler = readFileSync(
+  join(import.meta.dirname, '../../wrangler.publication.jsonc'),
+  'utf8',
+);
+const motifsWorkerFirst = [
+  ...(/"run_worker_first":\s*\[([^\]]*)\]/.exec(reglageWrangler)?.[1] ?? '').matchAll(/"([^"]+)"/g),
+].map(([, m]) => new RegExp(`^${m!.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')}$`));
+
+describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
+  it.each(CINQ_RESSOURCES)(
+    '%s : reconnue par son numéro, donc jugée par le registre et la base',
+    (_, chemin, genre) => {
+      expect(demandeDe(chemin)).toEqual({ genre, numero: 482913, canonique: chemin });
+    },
+  );
+
+  it.each(CINQ_RESSOURCES)('%s : le Worker passe avant le fichier construit', (_, chemin) => {
+    expect(
+      motifsWorkerFirst.some((m) => m.test(chemin)),
+      `aucun motif ne couvre ${chemin}`,
+    ).toBe(true);
+  });
+
+  it('extrait le numéro exact et couvre les variantes résolues par Wrangler, sans toucher aux chemins génériques', () => {
+    // Nom contenant des chiffres, y compris six chiffres dans le slug : le dernier segment est le numéro d'école.
+    expect(demandeDe('/partage/ecoles/ecole-123456-482913.png')).toEqual({
+      genre: 'imagePartage',
+      numero: 482913,
+      canonique: '/partage/ecoles/ecole-123456-482913.png',
+    });
+    expect(demandeDe('/partage/ecoles/2000-482913.png')).toEqual({
+      genre: 'imagePartage',
+      numero: 482913,
+      canonique: '/partage/ecoles/2000-482913.png',
+    });
+    for (const chemin of [
+      '/contact/fiche/482913',
+      '/contact/fiche/482913/index.html',
+      '/contact/fiche/482913/index',
+      '/contact/fiche/482913/index/',
+      '/contact/fiche/482913.html',
+      '/contact/fiche/%3482913/',
+      '/contact/fiche/482913%2f',
+      '//contact//fiche//482913/',
+    ])
+      expect(demandeDe(chemin), chemin).toEqual({
+        genre: 'contact',
+        numero: 482913,
+        canonique: '/contact/fiche/482913/',
+      });
+    for (const chemin of [
+      '/partage/affiche/482913',
+      '/partage/affiche/482913/index.html',
+      '/partage/affiche/482913/index',
+      '/partage/affiche/482913/index/',
+      '/partage/affiche/482913.html',
+      '/partage/affiche/%3482913/',
+    ])
+      expect(demandeDe(chemin), chemin).toEqual({
+        genre: 'affiche',
+        numero: 482913,
+        canonique: '/partage/affiche/482913/',
+      });
+    expect(demandeDe('/contribuer/fiche/%3482913%2ejson')).toEqual({
+      genre: 'contribution',
+      numero: 482913,
+      canonique: '/contribuer/fiche/482913.json',
+    });
+    expect(demandeDe('/partage/qr/%3482913%2esvg')).toEqual({
+      genre: 'qr',
+      numero: 482913,
+      canonique: '/partage/qr/482913.svg',
+    });
+    expect(demandeDe('/partage/ecoles/cs-2000-%3482913%2epng')).toEqual({
+      genre: 'imagePartage',
+      numero: 482913,
+      canonique: '/partage/ecoles/cs-2000-482913.png',
+    });
+
+    // Chemins génériques et écritures non résolues : restent des fichiers ordinaires (et hors run_worker_first).
+    for (const chemin of [
+      '/contact/',
+      '/contact/liaison/',
+      '/contribuer/',
+      '/partage/ntanova.png',
+      '/recherche.json',
+      '/medias/x-grande.webp',
+    ]) {
+      expect(demandeDe(chemin), chemin).toEqual({ genre: 'passe' });
+      expect(
+        motifsWorkerFirst.some((m) => m.test(chemin)),
+        chemin,
+      ).toBe(false);
+    }
+    for (const chemin of [
+      '/ecoles/',
+      '/contact/fiche/082913/',
+      '/contact/fiche/12345/',
+      '/contact/fiche/1234567/',
+      '/contribuer/fiche/482913.json/',
+      '/partage/qr/482913.svg/',
+      '/partage/ecoles/482913.png',
+      '/partage/ecoles/Cs-2000-482913.png',
+      '/partage/ecoles/cs-2000-482913.png/',
+    ])
+      expect(demandeDe(chemin), chemin).toEqual({ genre: 'passe' });
+  });
+
+  it('recense exactement les cinq ressources construites au manifeste', () => {
+    expect(ressourceConstruite('/contact/fiche/482913/index.html')).toBe('/contact/fiche/482913/');
+    expect(ressourceConstruite('/contribuer/fiche/482913.json')).toBe(
+      '/contribuer/fiche/482913.json',
+    );
+    expect(ressourceConstruite('/partage/qr/482913.svg')).toBe('/partage/qr/482913.svg');
+    expect(ressourceConstruite('/partage/affiche/482913/index.html')).toBe(
+      '/partage/affiche/482913/',
+    );
+    expect(ressourceConstruite('/partage/ecoles/cs-2000-482913.png')).toBe(
+      '/partage/ecoles/cs-2000-482913.png',
+    );
+    for (const autre of [
+      '/contact/index.html',
+      '/contribuer/index.html',
+      '/partage/ntanova.png',
+      '/ecoles/cs-2000-482913/index.html',
+    ])
+      expect(ressourceConstruite(autre), autre).toBeNull();
+  });
+
+  it.each([
+    ['même instant', '2026-12-13T09:00:00.123456+00:00', '2026-12-13T09:00:00.123456Z', true],
+    ['autre fuseau', '2026-12-13T09:00:00.000001Z', '2026-12-13T10:00:00.000001+01:00', true],
+    ['zéros omis', '2026-12-13T09:00:00.12+00:00', '2026-12-13T09:00:00.120000+00:00', true],
+    ['une microseconde', '2026-12-13T09:00:00.000001Z', '2026-12-13T09:00:00.000002Z', false],
+    ['base plus ancienne', '2026-12-13T09:00:01Z', '2026-12-13T09:00:00Z', false],
+    ['absente à la construction', undefined, '2026-12-13T09:00:00Z', false],
+    ['nulle dans la base', '2026-12-13T09:00:00Z', null, false],
+    ['absentes des deux côtés', null, null, false],
+    ['invalides et identiques', 'invalide', 'invalide', false],
+    ['vides et identiques', '', '', false],
+    ['infinies et identiques', 'infinity', 'infinity', false],
+    ['jour impossible et identique', '2026-02-30T09:00:00Z', '2026-02-30T09:00:00Z', false],
+    ['sans fuseau et identiques', '2026-12-13T09:00:00', '2026-12-13T09:00:00', false],
+    ['jour seul et identique', '2026-12-13', '2026-12-13', false],
+  ])('fraîcheur d’une ressource, %s', (_, majConstruite, majBase, attendu) => {
+    expect(ressourceFraiche({ majConstruite, majBase })).toBe(attendu);
+  });
+
+  it('construction : chaque école des ressources recensées doit avoir une version valide', () => {
+    const ressources = [
+      '/contact/fiche/482913/',
+      '/contribuer/fiche/482913.json',
+      '/partage/affiche/731590/',
+      '/partage/ecoles/ecole-123456-482913.png',
+      '/partage/qr/564971.svg',
+    ];
+    const version = '2026-12-13T09:00:00.123456+00:00';
+    const toutes = { '482913': version, '731590': version, '564971': version };
+    expect(numerosSansVersion(ressources, toutes)).toEqual([]);
+    expect(numerosSansVersion(ressources, {})).toEqual(['482913', '731590', '564971']);
+    expect(numerosSansVersion(ressources, { ...toutes, '482913': undefined })).toEqual(['482913']);
+    expect(numerosSansVersion(ressources, { ...toutes, '564971': 'invalide' })).toEqual(['564971']);
+  });
+
+  it('registre : refuse une ressource construite avant retrait ou rétablissement, sans jamais rendre le HTML de la fiche', async () => {
+    const r = registreDEssai();
+    const servirQr = (construitLe: string) =>
+      r.registre
+        .fetch(
+          new Request('https://registre/servir', {
+            method: 'POST',
+            body: JSON.stringify({
+              numero: 100001,
+              genre: 'qr',
+              chemin: '/partage/qr/100001.svg',
+              construitLe,
+              montre: [],
+            }),
+          }),
+        )
+        .then((res) => res.json() as Promise<{ decision: string; html?: string }>);
+
+    expect(await servirQr(AVANT)).toEqual({ decision: 'construite', montre: [] });
+    // Même après calcul d'une fiche, la ressource reste servie comme fichier construit, jamais comme HTML de fiche.
+    rendre(fiche(100001, 'calcul-fiche'));
+    await r.publier(100001);
+    await r.finir();
+    expect(await servirQr(AVANT)).toEqual({ decision: 'construite', montre: [] });
+
+    await r.evenement('retrait', 100001);
+    expect(await servirQr(AVANT)).toEqual({ decision: 'retiree', montre: [] });
+
+    // Rétablissement sur ancienne construction : refus provisoire (`perimee`), jamais le fichier supprimé ni le HTML de fiche.
+    rendre(fiche(100001, 'retablie'));
+    await r.evenement('retablissement', 100001);
+    await r.finir();
+    expect(await servirQr(AVANT)).toEqual({ decision: 'perimee', montre: [] });
+    // Construction à jour (postérieure au rétablissement) : à nouveau servie.
+    expect(await servirQr('2999-01-01T00:00:00.000Z')).toEqual({
+      decision: 'construite',
+      montre: [],
+    });
+
+    // Rétablissement direct (retrait + rétablissement fusionnés avant relevé) : marque aussi l'ancienne construction périmée.
+    rendre(fiche(100002, 'retablie-rapide'));
+    await r.evenement('retablissement', 100002);
+    await r.finir();
+    const qr2 = await r.registre
+      .fetch(
+        new Request('https://registre/servir', {
+          method: 'POST',
+          body: JSON.stringify({
+            numero: 100002,
+            genre: 'qr',
+            chemin: '/partage/qr/100002.svg',
+            construitLe: AVANT,
+            montre: [],
+          }),
+        }),
+      )
+      .then((res) => res.json() as Promise<{ decision: string }>);
+    expect(qr2).toEqual({ decision: 'perimee', montre: [] });
+  });
+});
+
+describe('lot 3b (ticket 316) : le Worker sur les cinq ressources', () => {
+  const U0 = '2026-12-13T10:00:00.123456+00:00';
+  const U1 = '2026-12-13T10:05:00.654321+00:00';
+  const FICHIERS: Record<
+    string,
+    { corps: string | Uint8Array; type: string; etag: string; extra?: Record<string, string> }
+  > = {
+    '/contact/fiche/482913/': {
+      corps: '<html><title>Contact · École A</title></html>',
+      type: 'text/html; charset=utf-8',
+      etag: '"etag-contact-a"',
+    },
+    '/contribuer/fiche/482913.json': {
+      corps: '{"numero":"482913","nom":"École A"}',
+      type: 'application/json; charset=utf-8',
+      etag: '"etag-contrib-a"',
+      extra: { 'X-Robots-Tag': 'noindex' },
+    },
+    '/partage/qr/482913.svg': {
+      corps: '<svg><title>QR École A</title></svg>',
+      type: 'image/svg+xml; charset=utf-8',
+      etag: '"etag-qr-a"',
+    },
+    '/partage/affiche/482913/': {
+      corps: '<html><title>Affiche · École A</title></html>',
+      type: 'text/html; charset=utf-8',
+      etag: '"etag-affiche-a"',
+    },
+    '/partage/ecoles/cs-2000-482913.png': {
+      corps: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      type: 'image/png',
+      etag: '"etag-png-a"',
+    },
+    '/contact/': {
+      corps: '<html><title>Contact générique</title></html>',
+      type: 'text/html; charset=utf-8',
+      etag: '"etag-contact-gen"',
+    },
+    '/contribuer/': {
+      corps: '<html><title>Contribuer générique</title></html>',
+      type: 'text/html; charset=utf-8',
+      etag: '"etag-contrib-gen"',
+    },
+    '/partage/ntanova.png': {
+      corps: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+      type: 'image/png',
+      etag: '"etag-partage-gen"',
+    },
+  };
+
+  function monterWorker() {
+    const r = registreDEssai();
+    const lecturesAssets: string[] = [];
+    etatBase.coupee = false;
+    etatBase.publiees = new Map([
+      [482913, U0],
+      [731590, U0],
+    ]);
+    etatManifeste.courant = {
+      construitLe: '2026-12-13T10:01:00.000Z',
+      jour: '2026-12-13',
+      entetes: { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' },
+      fichiers: new Set(['/partage/ecoles/cs-2000-482913.png']),
+      // Même si la fiche avait une entrée de renvoi (fusion), les cinq ressources ne la réutilisent jamais.
+      pages: {
+        '/ecoles/cs-2000-482913/': {
+          numero: 482913,
+          genre: 'fiche',
+          renvoi: true,
+          montre: [731590],
+        },
+      },
+      ressources: new Set([
+        '/contact/fiche/482913/',
+        '/contribuer/fiche/482913.json',
+        '/partage/qr/482913.svg',
+        '/partage/affiche/482913/',
+        '/partage/ecoles/cs-2000-482913.png',
+      ]),
+      versions: { '482913': U0, '731590': U0 },
+    };
+    const env = {
+      PUBLICATION_DROITS: 'base',
+      REGISTRE: {
+        idFromName: () => 'publication',
+        get: () => ({
+          fetch: (entree: string | Request, init?: RequestInit) =>
+            r.registre.fetch(typeof entree === 'string' ? new Request(entree, init) : entree),
+        }),
+      },
+      ASSETS: {
+        fetch: async (entree: string | Request, init?: RequestInit) => {
+          const req = typeof entree === 'string' ? new Request(entree, init) : entree;
+          const chemin = new URL(req.url).pathname;
+          lecturesAssets.push(`${req.method} ${chemin}`);
+          if (chemin === '/__fiche-absente__')
+            return new Response(
+              req.method === 'HEAD'
+                ? null
+                : '<html><title>Page introuvable · NTanova</title></html>',
+              {
+                status: 404,
+                headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"etag-404"' },
+              },
+            );
+          const f = FICHIERS[chemin];
+          if (!f)
+            return new Response('<html><title>Page introuvable · NTanova</title></html>', {
+              status: 404,
+              headers: { 'Content-Type': 'text/html; charset=utf-8' },
+            });
+          const headers: Record<string, string> = {
+            'Content-Type': f.type,
+            'Cache-Control': 'public, max-age=0, must-revalidate',
+            ETag: f.etag,
+            'X-Content-Type-Options': 'nosniff',
+            ...f.extra,
+          };
+          if (req.headers.get('If-None-Match') === f.etag)
+            return new Response(null, { status: 304, headers });
+          return new Response(req.method === 'HEAD' ? null : (f.corps as BodyInit), {
+            status: 200,
+            headers,
+          });
+        },
+      },
+    } as unknown as EnvPublication;
+    const demander = (chemin: string, init?: RequestInit) =>
+      worker.fetch(new Request(`https://ntanova.com${chemin}`, init), env, {
+        waitUntil: () => {},
+      });
+    return { r, env, demander, lecturesAssets };
+  }
+
+  it('préserve le format, le contenu, le type MIME, HEAD, 304 et les variantes quand la ressource est autorisée', async () => {
+    const { demander } = monterWorker();
+    for (const [, chemin] of CINQ_RESSOURCES) {
+      const f = FICHIERS[chemin]!;
+      const get = await demander(chemin);
+      expect(get.status, chemin).toBe(200);
+      expect(get.headers.get('Content-Type'), chemin).toBe(f.type);
+      expect(get.headers.get('X-NTanova-Fiche'), chemin).toBe('construite');
+      const octets = new Uint8Array(await get.arrayBuffer());
+      const attendu = typeof f.corps === 'string' ? new TextEncoder().encode(f.corps) : f.corps;
+      expect(octets, chemin).toEqual(attendu);
+      if (chemin === '/contribuer/fiche/482913.json')
+        expect(get.headers.get('X-Robots-Tag')).toBe('noindex');
+
+      const head = await demander(chemin, { method: 'HEAD' });
+      expect(head.status, `HEAD ${chemin}`).toBe(200);
+      expect(head.headers.get('Content-Type'), `HEAD ${chemin}`).toBe(f.type);
+      expect((await head.arrayBuffer()).byteLength, `HEAD ${chemin}`).toBe(0);
+
+      const cond = await demander(chemin, { headers: { 'If-None-Match': f.etag } });
+      expect(cond.status, `304 ${chemin}`).toBe(304);
+      expect(cond.headers.get('X-NTanova-Fiche'), `304 ${chemin}`).toBe('construite');
+    }
+
+    // Variante d'URL d'une ressource présente : 307 vers la canonique en conservant les paramètres.
+    const varContact = await demander('/contact/fiche/482913?sujet=ecole');
+    expect(varContact.status).toBe(307);
+    expect(varContact.headers.get('Location')).toBe('/contact/fiche/482913/?sujet=ecole');
+    expect(varContact.headers.get('Cache-Control')).toBe('no-store');
+
+    // Un fichier absent reste absent (y compris sans barre finale) : jamais de 307 ni de 503.
+    for (const absent of [
+      '/partage/affiche/731590/',
+      '/partage/affiche/731590',
+      '/partage/affiche/731590/index.html',
+      '/partage/ecoles/mauvais-slug-482913.png',
+    ]) {
+      const r = await demander(absent);
+      expect(r.status, absent).toBe(404);
+      expect(r.headers.get('Location'), absent).toBeNull();
+      expect(r.headers.get('Cache-Control'), absent).toBe('no-store');
+    }
+  });
+
+  it('ferme les cinq ressources en 404 neutre dès le retrait (avant relevé), y compris HEAD, 304 et variantes', async () => {
+    const { demander, lecturesAssets } = monterWorker();
+    etatBase.publiees.delete(482913);
+    const variantes = [
+      ...CINQ_RESSOURCES.map(([, c]) => c),
+      '/contact/fiche/482913',
+      '/contact/fiche/482913/index.html',
+      '/contact/fiche/482913/index',
+      '/contact/fiche/482913.html',
+      '/contact/fiche/%3482913/?sujet=ecole',
+      '/contribuer/fiche/482913%2ejson',
+      '/partage/qr/%3482913.svg',
+      '/partage/affiche/482913',
+      '/partage/affiche/482913/index',
+      '/partage/ecoles/cs-2000-%3482913.png',
+    ];
+    for (const chemin of variantes) {
+      const etag =
+        FICHIERS[
+          demandeDe(chemin).genre !== 'passe'
+            ? (demandeDe(chemin) as { canonique: string }).canonique
+            : ''
+        ]?.etag;
+      const r = await demander(chemin, etag ? { headers: { 'If-None-Match': etag } } : undefined);
+      expect(r.status, chemin).toBe(404);
+      expect(r.headers.get('Location'), chemin).toBeNull();
+      expect(r.headers.get('ETag'), chemin).toBeNull();
+      expect(r.headers.get('Cache-Control'), chemin).toBe('no-store');
+      expect(r.headers.get('X-NTanova-Fiche'), chemin).toBe('absente');
+      const corps = await r.text();
+      expect(corps, chemin).toContain('Page introuvable');
+      expect(corps, chemin).not.toContain('École A');
+      expect(corps, chemin).not.toContain('482913');
+
+      const h = await demander(chemin, { method: 'HEAD' });
+      expect(h.status, `HEAD ${chemin}`).toBe(404);
+      expect((await h.arrayBuffer()).byteLength, `HEAD ${chemin}`).toBe(0);
+    }
+    // Seul `/__fiche-absente__` a été lu dans ASSETS, jamais aucun des cinq fichiers de l'école retirée.
+    expect(lecturesAssets.every((l) => l.endsWith(' /__fiche-absente__'))).toBe(true);
+  });
+
+  it('distingue panne générale (503) et retrait connu (404), sans bloquer les chemins génériques', async () => {
+    const { r, demander } = monterWorker();
+    await r.evenement('retrait', 482913);
+    etatBase.publiees.delete(482913);
+    etatBase.coupee = true;
+
+    // Retrait connu du registre : 404 neutre même pendant la panne de la base.
+    for (const [, chemin] of CINQ_RESSOURCES) {
+      const rep = await demander(chemin, { headers: { 'If-None-Match': FICHIERS[chemin]!.etag } });
+      expect(rep.status, `retrait en panne ${chemin}`).toBe(404);
+      expect(rep.headers.get('X-NTanova-Fiche')).toBe('absente');
+    }
+
+    // École témoin publiée (droit inconnu en panne) : 503 neutre.
+    const temoin = await demander('/contact/fiche/731590/');
+    expect(temoin.status).toBe(503);
+    expect(temoin.headers.get('Cache-Control')).toBe('no-store');
+    expect(temoin.headers.get('Retry-After')).toBe('30');
+    expect(temoin.headers.get('X-NTanova-Fiche')).toBe('indisponible');
+    const hTemoin = await demander('/contact/fiche/731590/', { method: 'HEAD' });
+    expect(hTemoin.status).toBe(503);
+    expect((await hTemoin.arrayBuffer()).byteLength).toBe(0);
+
+    // Chemins génériques : servis par ASSETS sans blocage.
+    for (const gen of ['/contact/', '/contribuer/', '/partage/ntanova.png']) {
+      const rep = await demander(gen);
+      expect(rep.status, gen).toBe(200);
+      expect(rep.headers.get('X-NTanova-Fiche'), gen).toBeNull();
+    }
+  });
+
+  it('refuse provisoirement (503) une version supprimée après rétablissement rapide avec modification, jusqu’à construction à jour', async () => {
+    const { demander } = monterWorker();
+    // Retrait, modification puis rétablissement avant le prochain relevé : le numéro est de nouveau public, mais `updated_at` a changé.
+    etatBase.publiees.set(482913, U1);
+    for (const [, chemin] of CINQ_RESSOURCES) {
+      const f = FICHIERS[chemin]!;
+      const rep = await demander(chemin, { headers: { 'If-None-Match': f.etag } });
+      expect(rep.status, `périmée ${chemin}`).toBe(503);
+      expect(rep.headers.get('Cache-Control'), chemin).toBe('no-store');
+      expect(rep.headers.get('X-NTanova-Fiche'), chemin).toBe('indisponible');
+      const corps = await rep.text();
+      expect(corps, chemin).not.toContain('École A');
+      expect(corps, chemin).not.toContain('482913');
+    }
+
+    // Nouvelle construction à jour portant U1 : les cinq ressources redeviennent servies en 200.
+    etatManifeste.courant = {
+      ...etatManifeste.courant!,
+      construitLe: '2026-12-13T10:06:00.000Z',
+      versions: { '482913': U1, '731590': U0 },
+    };
+    for (const [, chemin] of CINQ_RESSOURCES) {
+      const rep = await demander(chemin);
+      expect(rep.status, `à jour ${chemin}`).toBe(200);
+      expect(rep.headers.get('Content-Type'), chemin).toBe(FICHIERS[chemin]!.type);
+    }
+  });
+
+  const sans = (m: Manifeste, ...champs: (keyof Manifeste)[]) =>
+    Object.fromEntries(
+      Object.entries(m).filter(([c]) => !champs.includes(c as keyof Manifeste)),
+    ) as unknown as Manifeste;
+  it.each<[string, (m: Manifeste) => Manifeste, string | null]>([
+    ['manifeste d’avant les versions', (m) => sans(m, 'versions'), U0],
+    ['manifeste d’avant le ticket 316', (m) => sans(m, 'versions', 'ressources'), U0],
+    ['manifeste partiel', (m) => ({ ...m, versions: { '731590': U0 } }), U0],
+    ['version construite invalide', (m) => ({ ...m, versions: { '482913': 'invalide' } }), U0],
+    [
+      'versions invalides et identiques',
+      (m) => ({ ...m, versions: { '482913': 'invalide' } }),
+      'invalide',
+    ],
+    ['ligne publiée sans version', (m) => m, null],
+    ['une microseconde d’écart', (m) => m, '2026-12-13T10:00:00.123457+00:00'],
+  ])(
+    'fraîcheur non prouvée, %s : 503 neutre, jamais 200, 304 ni renvoi ; un retrait reste 404',
+    async (_, changer, majBase) => {
+      const { demander, lecturesAssets } = monterWorker();
+      const complet = etatManifeste.courant!;
+      etatManifeste.courant = changer(complet);
+      etatBase.publiees.set(482913, majBase);
+      const demandes = CINQ_RESSOURCES.flatMap(([, chemin]): [string, RequestInit?][] => {
+        const conditionnelle = { headers: { 'If-None-Match': FICHIERS[chemin]!.etag } };
+        return [
+          [chemin],
+          [chemin, { method: 'HEAD' }],
+          [chemin, conditionnelle],
+          [chemin, { method: 'HEAD', ...conditionnelle }],
+        ];
+      });
+      const tous: [string, RequestInit?][] = [
+        ...demandes,
+        ['/contact/fiche/482913'],
+        ['/partage/affiche/482913/index.html'],
+      ];
+      const verifier = async (statut: number) => {
+        for (const [chemin, init] of tous) {
+          const nom = `${init?.method ?? 'GET'} ${chemin}`;
+          const rep = await demander(chemin, init);
+          expect(rep.status, nom).toBe(statut);
+          expect(rep.headers.get('Cache-Control'), nom).toBe('no-store');
+          expect(rep.headers.get('Location'), nom).toBeNull();
+          expect(rep.headers.get('ETag'), nom).toBeNull();
+          const corps = await rep.text();
+          expect(corps, nom).not.toContain('École A');
+          expect(corps, nom).not.toContain('482913');
+        }
+      };
+      await verifier(503);
+      // Aucun des cinq fichiers n'est lu ; au plus, un manifeste sans recensement fait vérifier leur présence, sans corps.
+      expect(lecturesAssets.filter((l) => l.startsWith('GET ') && l.includes('482913'))).toEqual(
+        [],
+      );
+      // Un fichier absent reste absent, les chemins génériques restent servis.
+      expect((await demander('/partage/ecoles/mauvais-slug-482913.png')).status).toBe(404);
+      expect((await demander('/contact/')).status).toBe(200);
+
+      // Retrait confirmé par la base : 404, pas 503.
+      etatBase.publiees.delete(482913);
+      await verifier(404);
+
+      // Les deux versions redeviennent valides et identiques : les ressources reviennent.
+      etatManifeste.courant = complet;
+      etatBase.publiees.set(482913, U0);
+      for (const [, chemin] of CINQ_RESSOURCES)
+        expect((await demander(chemin)).status, `retour ${chemin}`).toBe(200);
+    },
+  );
 });
