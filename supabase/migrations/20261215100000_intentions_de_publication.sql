@@ -109,11 +109,11 @@ $$;
 revoke all on function prive.exiger_releve_publication(text) from public, anon, authenticated, service_role;
 
 create function public.read_publication_intentions(p_jeton text)
-returns table (id uuid, public_number integer, rang bigint, genre text)
+returns table (id uuid, public_number integer, rang bigint, genre text, shifts_revision uuid)
 language plpgsql security definer set search_path = '' as $$
 begin
   perform prive.exiger_releve_publication(p_jeton);
-  return query select i.id, i.public_number, i.rang, i.genre from prive.publication_intentions i
+  return query select i.id, i.public_number, i.rang, i.genre, i.shifts_revision from prive.publication_intentions i
     where i.state = 'a_faire' order by i.created_at, i.id limit 20;
 end;
 $$;
@@ -142,6 +142,8 @@ create function prive.relancer_publication(p_numero integer) returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_genre text;
 begin
+  -- Même ordre de verrouillage que la décision : lire son état seulement après avoir pris la ligne.
+  perform 1 from public.campuses where public_number = p_numero for update;
   select i.genre into v_genre from prive.publication_intentions i
   where i.public_number = p_numero order by i.rang desc limit 1;
   if not found then raise exception 'Aucune intention pour ce numéro.' using errcode = 'P0002'; end if;

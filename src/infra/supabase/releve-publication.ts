@@ -16,6 +16,7 @@ async function rpc(base: Base, nom: string, corps: unknown): Promise<unknown> {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(corps),
+    redirect: 'manual',
     cache: 'no-store',
     signal: AbortSignal.timeout(DELAI_MS),
   });
@@ -28,9 +29,16 @@ export async function lireIntentions(base: Base, jeton: string): Promise<Intenti
     id: string;
     public_number: number;
     rang: number;
+    shifts_revision: string | null;
     genre: Intention['genre'];
   }[];
-  return lignes.map((l) => ({ id: l.id, numero: l.public_number, rang: l.rang, genre: l.genre }));
+  return lignes.map((l) => ({
+    id: l.id,
+    numero: l.public_number,
+    rang: l.rang,
+    genre: l.genre,
+    revision: l.shifts_revision,
+  }));
 }
 
 export async function cloreIntention(

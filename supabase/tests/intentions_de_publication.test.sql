@@ -1,6 +1,6 @@
 -- Ticket 311 : l'intention naît avec la décision, dans sa transaction ; une seule ouverte par fiche ; relevé fermé sans jeton.
 begin;
-select plan(17);
+select plan(18);
 
 insert into public.institutions (id, name, kind) values ('e9000000-0000-4000-8000-000000000001', '[Exemple] Intentions', 'privee');
 insert into public.campuses (id, institution_id, division_id, publication, slug, origin)
@@ -44,6 +44,9 @@ select throws_ok($$ select * from public.read_publication_intentions('un-autre-j
 select results_eq(
   $$ select rang, genre from public.read_publication_intentions('jeton-de-recette-0123456789-0123456789') $$,
   $$ values (4::bigint, 'retablissement') $$, 'Le relevé ne rend que l''ouverte');
+select is((select shifts_revision from public.read_publication_intentions('jeton-de-recette-0123456789-0123456789')),
+  (select shifts_revision from public.campuses where id = 'b9000000-0000-4000-8000-000000000001'),
+  'Le relevé transmet la révision exacte de la décision');
 select public.close_publication_intention('jeton-de-recette-0123456789-0123456789',
   (select id from prive.publication_intentions where state = 'a_faire'), 'abandonnee', 'base');
 select results_eq('select rang, genre, state from vues where rang = 4',

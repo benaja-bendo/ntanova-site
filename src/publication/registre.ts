@@ -174,7 +174,7 @@ export class RegistrePublication {
    * la même, relue parce que l'accusé s'est perdu, n'est pas refaite. Le rang n'est noté qu'une fois le geste posé : une
    * interruption avant le fait simplement rejouer, et tous les gestes le supportent.
    */
-  private async appliquer({ id, numero, rang, genre }: Intention): Promise<Effet> {
+  private async appliquer({ id, numero, rang, genre, revision }: Intention): Promise<Effet> {
     const [vue] = this.sql<{ rang: number }>('select rang from appliques where numero = ?', numero);
     if (vue && rang < vue.rang) {
       await this.clore(id, 'faite', null);
@@ -190,14 +190,14 @@ export class RegistrePublication {
     if (genre === 'retrait') {
       await this.retirer(numero, 'demande');
       etat = 'faite';
-      this.noter(numero, rang, id, etat, depuis);
+      this.noter(numero, rang, id, etat, depuis, revision);
     } else if (genre === 'retablissement') {
       await this.retablir(numero);
-      this.noter(numero, rang, id, etat, depuis);
+      this.noter(numero, rang, id, etat, depuis, revision);
     } else {
       // Une publication ne lève pas un retrait demandé ; seulement le constat d'une absence, que la base contredit.
       this.sql('update retraits set actif = 0 where numero = ? and motif = ?', numero, ABSENTE);
-      this.noter(numero, rang, id, etat, depuis);
+      this.noter(numero, rang, id, etat, depuis, revision);
       if (this.publier(numero, 'publication') === null) {
         effet = 'retiree';
         this.sql("update appliques set etat = 'faite' where numero = ?", numero);
@@ -206,16 +206,24 @@ export class RegistrePublication {
     return { numero, rang, effet };
   }
 
-  private noter(numero: number, rang: number, intention: string, etat: string, depuis: number) {
+  private noter(
+    numero: number,
+    rang: number,
+    intention: string,
+    etat: string,
+    depuis: number,
+    revision: string | null,
+  ) {
     this.sql(
-      `insert into appliques (numero, rang, intention, etat, depuis, erreur, accuse) values (?, ?, ?, ?, ?, null, 0)
+      `insert into appliques (numero, rang, intention, etat, depuis, revision, erreur, accuse) values (?, ?, ?, ?, ?, ?, null, 0)
        on conflict (numero) do update set rang = excluded.rang, intention = excluded.intention, etat = excluded.etat,
-         depuis = excluded.depuis, erreur = null, accuse = 0`,
+         depuis = excluded.depuis, revision = excluded.revision, erreur = null, accuse = 0`,
       numero,
       rang,
       intention,
       etat,
       depuis,
+      revision,
     );
   }
 
@@ -229,7 +237,8 @@ export class RegistrePublication {
       "select numero, depuis from appliques where etat = 'en_cours'",
     )) {
       const acquise = this.sql(
-        `select 1 from pages where numero = ? and lecture > ? and html is not null
+        `select 1 from pages p join appliques a on a.numero = p.numero
+         where p.numero = ? and p.lecture > ? and p.html is not null and p.revision is a.revision
          union all select 1 from retraits where numero = ? and actif = 1 and seq > ?`,
         a.numero,
         a.depuis,
@@ -502,6 +511,13 @@ export class RegistrePublication {
         );
         return;
       }
+      // Le rendu et sa relecture peuvent provenir du même instant périmé. La décision fait foi.
+      const [attendue] = this.sql<{ revision: string | null }>(
+        "select revision from appliques where numero = ? and etat = 'en_cours'",
+        prise.numero,
+      );
+      if (attendue && attendue.revision !== fiche.revision)
+        throw new Error('révision différente de la décision');
       this.sql(
         `insert into pages (numero, chemin, html, montre, revision, lecture, lue_le) values (?, ?, ?, ?, ?, ?, ?)
          on conflict (numero) do update set chemin = excluded.chemin, html = excluded.html, montre = excluded.montre,
@@ -617,7 +633,7 @@ export class RegistrePublication {
          motif text not null, etat text not null, essais integer not null default 0, echeance integer,
          lecture integer, erreur text, cree_le text not null, fini_le text, rendu_ms integer, octets integer)`,
       `create table if not exists appliques (numero integer primary key, rang integer not null, intention text not null,
-         etat text not null, depuis integer not null, erreur text, accuse integer not null)`,
+         etat text not null, depuis integer not null, revision text, erreur text, accuse integer not null)`,
       // Gardé ici : l'objet est évincé entre deux battements, sa mémoire ne retient ni l'échec ni la pause.
       `create table if not exists releve (id integer primary key check (id = 1), prochain integer not null,
          echecs integer not null, reussi_le text, erreur text)`,

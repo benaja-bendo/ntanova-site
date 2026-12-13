@@ -556,7 +556,8 @@ try {
     );
   // Redemander un calcul sans rien changer aux données : un geste de maintenance, écrit dans la base comme les autres.
   const redemander = (site) =>
-    sql(`select prive.noter_publication(${NUMERO[site]}, 'publication', null)`);
+    sql(`select prive.noter_publication(public_number, 'publication', shifts_revision)
+         from public.campuses where public_number = ${NUMERO[site]}`);
   const publierEtAttendre = async (site) => {
     const avant = intention(site)?.rang ?? 0;
     redemander(site);

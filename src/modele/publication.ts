@@ -154,6 +154,7 @@ export function aConfirmer(numero: number, renvoi: boolean, montre: readonly num
 
 /** Ce que la base demande de refaire : l'identité et l'ordre viennent d'elle, écrits avec la décision. */
 export interface Intention {
+  revision: string | null;
   id: string;
   numero: number;
   /** L'ordre de cette fiche à la source : un rang déjà traité ou dépassé ne fait plus rien. */

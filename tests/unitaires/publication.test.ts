@@ -29,6 +29,7 @@ const source = vi.hoisted(() => {
     id: string;
     numero: number;
     rang: number;
+    revision: string | null;
     genre: 'publication' | 'retrait' | 'retablissement';
     etat: string;
     erreur: string | null;
@@ -247,13 +248,14 @@ function registreDEssai(delais = '0,0,0,0') {
   type Genre = (typeof source.toutes)[number]['genre'];
   const relever = () => appeler<{ effet: string }[]>('/relever', {});
   /** Une décision nouvelle : son intention remplace l'ouverte, au rang suivant. */
-  const emettre = async (genre: Genre, numero: number) => {
+  const emettre = async (genre: Genre, numero: number, revision: string | null = null) => {
     const deLaFiche = source.toutes.filter((i) => i.numero === numero);
     for (const i of deLaFiche) if (i.etat === 'a_faire') i.etat = 'depassee';
     const intention = {
       id: `${numero}-${deLaFiche.length + 1}`,
       numero,
       rang: deLaFiche.length + 1,
+      revision,
       genre,
       etat: 'a_faire',
       erreur: null,
@@ -310,7 +312,7 @@ function registreDEssai(delais = '0,0,0,0') {
 const fiche = (numero: number, marque: string, montre: number[] = []): FicheCalculee => ({
   chemin: `/ecoles/e-${numero}/`,
   html: `<p>${marque}</p>${[numero, ...montre].map((n) => `<a href="/ecoles/e-${n}/">.</a>`).join('')}`,
-  revision: marque,
+  revision: null,
 });
 const rendre = (f: FicheCalculee | null) => calculs.push(async () => f);
 const echouerLeCalcul = () =>
@@ -329,11 +331,11 @@ describe('publication ciblée (ticket 311) : le registre', () => {
   it('écarte un calcul ancien fini après un plus récent', async () => {
     const r = registreDEssai();
     const liberer = retenir();
-    await r.publier(100001);
-    rendre(fiche(100001, 'B'));
-    await r.publier(100001);
+    await r.emettre('publication', 100001, 'A');
+    rendre({ ...fiche(100001, 'B'), revision: 'B' });
+    await r.emettre('publication', 100001, 'B');
     await r.attentes[1];
-    liberer(fiche(100001, 'A'));
+    liberer({ ...fiche(100001, 'A'), revision: 'A' });
     await r.finir();
     expect((await r.servir(100001)).html).toContain('<p>B</p>');
     expect((await r.taches()).map((t) => t.etat)).toEqual(['faite', 'ecartee']);
@@ -554,6 +556,19 @@ describe('publication ciblée (ticket 311) : les intentions venues de la base', 
     expect(await r.rejouer(ancien)).toBe('ancienne');
     expect((await r.servir(100001)).decision).toBe('retiree');
     expect(await r.taches()).toHaveLength(1);
+  });
+
+  it('refuse un rendu cohérent mais différent de la décision, puis reprend la bonne révision', async () => {
+    const r = registreDEssai();
+    rendre({ ...fiche(100001, 'ancien'), revision: 'A' });
+    await r.emettre('publication', 100001, 'B');
+    await r.finir();
+    expect(etatDe(100001)).toEqual(['a_faire']);
+    expect((await r.servir(100001)).decision).toBe('construite');
+    rendre({ ...fiche(100001, 'nouveau'), revision: 'B' });
+    await r.registre.alarm();
+    expect(etatDe(100001)).toEqual(['faite']);
+    expect((await r.servir(100001)).html).toContain('<p>nouveau</p>');
   });
 
   it('ne refait rien après un accusé perdu, et le redonne au relevé suivant', async () => {
