@@ -36,6 +36,7 @@
     "verif:ci": "PUBLIC_ADAPTATEUR=faux PUBLIC_ESPACE_ECOLE=${PUBLIC_ESPACE_ECOLE:-ouvert} PUBLIC_WHATSAPP=${PUBLIC_WHATSAPP:-242000000000} pnpm verif"
   },
   "dependencies": {
+    "@astrojs/cloudflare": "14.4.6",
     "@astrojs/react": "^7.1.2",
     "@supabase/supabase-js": "^2.118.0",
     "@tailwindcss/vite": "^4.3.5",

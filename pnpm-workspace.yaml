@@ -16,3 +16,7 @@ onlyBuiltDependencies:
 # À retirer quand ils l'auront adoptée (`pnpm why minimatch` ne doit plus rien devoir à ceci).
 overrides:
   'minimatch@^10': ^11.0.3
+
+  # Ticket 311 (rendu à la demande, essai) : le greffon Cloudflare de Vite est tenu à la version qui accepte le Wrangler du
+  # dépôt (4.156), pour ne pas changer l'outil de mise en ligne. À retirer avec la prochaine montée de Wrangler.
+  '@cloudflare/vite-plugin': 1.66.0

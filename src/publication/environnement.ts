@@ -1,0 +1,51 @@
+/**
+ * Ce que le Worker de la publication ciblée (ticket 311, essai) reçoit de Cloudflare : le strict nécessaire, sans ajouter
+ * les types d'un fournisseur au dépôt.
+ */
+export interface Liaison {
+  fetch(entree: string | Request, init?: RequestInit): Promise<Response>;
+}
+
+export interface EspaceDuRegistre {
+  idFromName(nom: string): unknown;
+  get(id: unknown): Liaison;
+}
+
+export interface EnvPublication {
+  ASSETS: Liaison;
+  REGISTRE: EspaceDuRegistre;
+  /** Sans secret, les adresses d'administration n'existent pas. */
+  PUBLICATION_SECRET?: string;
+  /** `base` (défaut) : la base confirme le droit de servir à chaque visite. `registre` : le registre seul. */
+  PUBLICATION_DROITS?: string;
+  /** Les délais de reprise en secondes, séparés par des virgules. */
+  PUBLICATION_DELAIS?: string;
+  /** Le jeton du relevé des intentions (celui réglé dans la base). Sans lui, rien n'est relevé : publication fermée. */
+  PUBLICATION_RELEVE_JETON?: string;
+  /** L'intervalle du relevé en secondes (15 par défaut). */
+  PUBLICATION_RELEVE_S?: string;
+  /** `oui` seulement pour l'exercice local : ouvre la panne d'écriture simulée. */
+  PUBLICATION_ESSAI?: string;
+}
+
+interface Curseur {
+  toArray(): unknown[];
+  readonly rowsRead: number;
+  readonly rowsWritten: number;
+}
+
+/** L'état d'un objet durable à stockage SQLite. */
+export interface EtatObjet {
+  storage: {
+    sql: { exec(requete: string, ...valeurs: unknown[]): Curseur };
+    transactionSync<T>(travail: () => T): T;
+    setAlarm(quand: number): Promise<void>;
+    getAlarm(): Promise<number | null>;
+    deleteAlarm(): Promise<void>;
+  };
+  blockConcurrencyWhile<T>(travail: () => Promise<T>): Promise<T>;
+  waitUntil(promesse: Promise<unknown>): void;
+}
+
+/** L'adresse publique servie : celle des requêtes que le Worker se fait à lui-même (rendu, fichiers construits). */
+export const ORIGINE_INTERNE = 'https://ntanova.com';

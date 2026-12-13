@@ -60,7 +60,12 @@ function numeroEnseigne(e: {
 export function creerCatalogue(
   url: string,
   cle: string,
-): PortCatalogue & { ecoleDuSite(siteId: string): Promise<EcolePubliee | null> } {
+  options: { sansContours?: boolean } = {},
+): PortCatalogue & {
+  ecoleDuSite(siteId: string): Promise<EcolePubliee | null>;
+  /** Ces sites seulement, avec les règles de lecture de la construction : la publication ciblée (ticket 311). */
+  ecolesDesSites(siteIds: readonly string[]): Promise<EcolePubliee[]>;
+} {
   /** Toutes les lignes d'une lecture, page après page (l'API plafonne chaque réponse). Le chemin trie sur une clé unique. */
   const lireTout = async <T>(chemin: string): Promise<T[]> => {
     const tout: T[] = [];
@@ -94,7 +99,13 @@ export function creerCatalogue(
         public_status: 'actif' | 'programme' | null;
         position: { type: 'Point'; coordinates: [number, number] } | null;
         boundary: { type: 'MultiPolygon'; coordinates: MultiPolygone } | null;
-      }>('geo_divisions?select=id,parent_id,level,kind,name,slug,ordinal,aliases,verified_on,open_for_fieldwork,public_status,position,boundary&order=id');
+      }>(
+        // Les contours pèsent lourd et la fiche ne les montre pas : le calcul d'une seule fiche ne les lit pas. Les colonnes sont
+        // écrites en entier : le contrat avec la base les relit (`contrat-schema.test.ts`).
+        options.sansContours
+          ? 'geo_divisions?select=id,parent_id,level,kind,name,slug,ordinal,aliases,verified_on,open_for_fieldwork,public_status,position&order=id'
+          : 'geo_divisions?select=id,parent_id,level,kind,name,slug,ordinal,aliases,verified_on,open_for_fieldwork,public_status,position,boundary&order=id',
+      );
       const parId = new Map(lignes.map((l) => [l.id, l]));
       const adresse = (l: (typeof lignes)[number]): string[] => {
         const parent = l.parent_id ? parId.get(l.parent_id) : undefined;
@@ -206,25 +217,32 @@ export function creerCatalogue(
     ecoles: () => lireLesEcoles(null),
     ecoleDuSite: async (siteId: string) => {
       if (!UUID.test(siteId)) return null;
-      return (await lireLesEcoles(siteId))[0] ?? null;
+      return (await lireLesEcoles([siteId]))[0] ?? null;
+    },
+    ecolesDesSites: async (siteIds: readonly string[]) => {
+      const valides = siteIds.filter((id) => UUID.test(id));
+      return valides.length === 0 ? [] : lireLesEcoles(valides);
     },
   };
 
   /**
-   * Les écoles publiées, ou la seule fiche d'un site (`siteId`, lot C1 : l'aperçu de « Ma page » lit la même projection que
-   * la construction, avec les mêmes règles de lecture). Le site se lit d'abord : son établissement donne le logo.
+   * Les écoles publiées, ou seulement celles de ces sites (lot C1 : l'aperçu de « Ma page » lit la même projection que la
+   * construction, avec les mêmes règles de lecture ; ticket 311 : une fiche calculée seule aussi). Les sites se lisent
+   * d'abord : leur établissement donne le logo.
    */
-  async function lireLesEcoles(siteId: string | null): Promise<EcolePubliee[]> {
-      const campusDuSite = siteId
+  async function lireLesEcoles(siteIds: readonly string[] | null): Promise<EcolePubliee[]> {
+      // `eq.<id>` pour un seul, `in.(…)` pour plusieurs.
+      const filtre = (ids: readonly string[]) => (ids.length === 1 ? `eq.${ids[0]}` : `in.(${ids.join(',')})`);
+      const campusDesSites = siteIds
         ? await lireTout<{ id: string; institution_id: string }>(
-            `public_campuses?select=id,institution_id&id=eq.${siteId}`,
+            `public_campuses?select=id,institution_id&id=${filtre(siteIds)}&order=id`,
           )
         : null;
-      if (campusDuSite && campusDuSite.length === 0) return [];
-      // `&campus_id=eq.<site>` : chaque lecture se borne au site ; le logo appartient à l'établissement.
-      const du = (champ = 'campus_id') => (siteId ? `&${champ}=eq.${siteId}` : '');
-      const mediasDuSite = campusDuSite
-        ? `&or=(campus_id.eq.${siteId},institution_id.eq.${campusDuSite[0]!.institution_id})`
+      if (campusDesSites && campusDesSites.length === 0) return [];
+      // `&campus_id=…` : chaque lecture se borne aux sites ; le logo appartient à l'établissement.
+      const du = (champ = 'campus_id') => (siteIds ? `&${champ}=${filtre(siteIds)}` : '');
+      const mediasDuSite = campusDesSites
+        ? `&or=(campus_id.${filtre(siteIds!)},institution_id.${filtre([...new Set(campusDesSites.map((c) => c.institution_id))])})`
         : '';
       const [
         campus,

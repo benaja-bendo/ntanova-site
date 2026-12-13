@@ -1,0 +1,87 @@
+---
+// Une fiche calculée à la publication (ticket 311, essai) : les mêmes composants et les mêmes calculs que la construction,
+// sur des lectures bornées à cette fiche. Seul le registre l'appelle (`rendu.ts`) : aucune visite n'arrive ici.
+import {
+  PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+  PUBLIC_SUPABASE_URL,
+  PUBLIC_WHATSAPP,
+} from 'astro:env/client';
+import { obtenirLecturesDeFiche, pointDesDemandes } from '../infra/index';
+import { couvertureDeLaFiche } from '../modele/fiche-mince';
+import { deLieu, lienDivision } from '../modele/geo-divisions';
+import { pageDeLaFiche } from '../modele/page-fiche';
+import { cheminImagePartage } from '../modele/partage';
+import { cheminPhotoPublique } from '../modele/photos-publiques';
+import { lienWhatsApp } from '../modele/whatsapp';
+import FicheEcole from '../ui/FicheEcole.astro';
+import PagePublique from '../ui/PagePublique.astro';
+import { formulairesOuverts } from '../ui/formulaires/ouverture';
+import { sansImagesAbsentes } from './images';
+import { lireManifeste, lireStatique } from './manifeste';
+import { ENTETE_CALCUL, ENTETE_SANS } from './rendu';
+import { dimensionsWebp } from './webp';
+
+const numero = Number(/-([1-9]\d{5})$/.exec(Astro.params.fiche ?? '')?.[1]);
+if (!numero || !PUBLIC_SUPABASE_URL || !PUBLIC_SUPABASE_PUBLISHABLE_KEY)
+  return new Response(null, { status: 404 });
+const sans = new Set(
+  (Astro.request.headers.get(ENTETE_SANS) ?? '').split(',').filter(Boolean).map(Number),
+);
+const { lireFicheCiblee } = await obtenirLecturesDeFiche();
+const donnees = await lireFicheCiblee(
+  { url: PUBLIC_SUPABASE_URL, cle: PUBLIC_SUPABASE_PUBLISHABLE_KEY },
+  numero,
+  sans,
+);
+if (!donnees) return new Response(null, { status: 404 });
+
+const { jour, fichiers } = await lireManifeste();
+const e = sansImagesAbsentes(donnees.e, fichiers);
+const { zone } = donnees;
+const autres = donnees.autres.map((x) => sansImagesAbsentes(x, fichiers));
+const proches = donnees.proches.map((p) => ({
+  ecole: sansImagesAbsentes(p.ecole, fichiers),
+  distanceM: p.distanceM,
+}));
+const fiche = pageDeLaFiche(e, zone, {
+  numeroWhatsApp: PUBLIC_WHATSAPP,
+  formulairesOuverts,
+  site: Astro.site ?? Astro.url,
+});
+// La photo d'enseigne prise en hauteur se montre entière : ses dimensions se lisent dans le fichier construit, sans Sharp.
+let couvertureEnHauteur = false;
+const couverture = couvertureDeLaFiche(e);
+if (couverture?.genre === 'enseigne') {
+  const r = await lireStatique(cheminPhotoPublique(couverture.photo));
+  const taille = r.ok ? dimensionsWebp(new Uint8Array(await r.arrayBuffer())) : null;
+  couvertureEnHauteur = taille !== null && taille.hauteur > taille.largeur;
+}
+const lieuDesProches =
+  proches.length > 0 && donnees.autreEcoleDansLaZone
+    ? { nom: deLieu(zone.division.nom, zone.division.niveau), lien: lienDivision(zone.chemin) }
+    : null;
+const image = fichiers.has(cheminImagePartage(e)) ? fiche.apercu.image : undefined;
+Astro.response.headers.set(ENTETE_CALCUL, 'oui');
+---
+
+<PagePublique
+  titre={fiche.apercu.titre}
+  description={fiche.apercu.description}
+  whatsapp={lienWhatsApp(PUBLIC_WHATSAPP, 'Bonjour NTanova, ')}
+  {...(image ? { image } : {})}
+  donnees={fiche.donnees}
+  jourDeLAnnuaire={jour}
+>
+  <FicheEcole
+    e={e}
+    zone={zone}
+    autres={autres}
+    erreur={fiche.erreur}
+    confirmer={fiche.confirmer}
+    proches={proches}
+    couvertureEnHauteur={couvertureEnHauteur}
+    demandes={pointDesDemandes()}
+    prospectus={fiche.prospectus}
+    lieuDesProches={lieuDesProches}
+  />
+</PagePublique>

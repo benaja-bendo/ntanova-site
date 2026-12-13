@@ -510,6 +510,8 @@ try {
     (await fichePublique(S))[0]?.public_phone == null,
     'Source : le contact public est retiré',
   );
+  // Un jeton de relevé réglé avant la sauvegarde (publication ciblée, ticket 311) : la restauration doit l'effacer.
+  sql('source', `select prive.regler_releve_publication('jeton-d-exercice-de-restauration-311')`);
   const comptesB = comptes('source');
   const archiveB = sauvegarder('B', { SAUVEGARDE_IDENTITES: 'oui', SAUVEGARDE_HACHAGES: 'oui' });
 
@@ -1038,6 +1040,10 @@ try {
     'prive.admins': 1,
     'public.field_submissions': comptesB['public.field_submissions'] + 1,
     'prive.public_request_secrets': 0,
+    // Publication ciblée : le jeton de relevé est effacé comme les autres secrets. Les horaires rendus à l'historique
+    // puis la fiche sortie du catalogue (ci-dessous) notent deux intentions : une publication, remplacée par un retrait.
+    'prive.publication_releve': 0,
+    'prive.publication_intentions': comptesB['prive.publication_intentions'] + 2,
     'prive.public_request_runs': comptesB['prive.public_request_runs'] + 1,
     // Mandats : celui de Mona, rouvert (neuf) ; au journal, les deux retraits de la restauration (Mona, Iris) et la
     // réouverture. L'invitation de Léo, refusée avant B (lot B), n'est plus en attente : la restauration n'a rien à annuler.
