@@ -845,7 +845,9 @@ function ecolesDuRetrait(etape: string | undefined): EcolePubliee[] {
 const ETAPE_RETRAIT =
   typeof process === 'undefined' ? undefined : process.env['NTANOVA_FAUX_RETRAIT'];
 /** Pendant l'essai d'un retrait, l'image retirée n'est plus lisible non plus : une page qui la nommerait encore ne se construirait pas. */
-const idsDuRetrait = ETAPE_RETRAIT === 'avant' ? [RETRAIT_FAUX.photo, RETRAIT_FAUX.image] : [];
+// Le faux espace école importe aussi le catalogue côté navigateur. Le scénario de retrait reste au build.
+const idsDuRetrait =
+  import.meta.env.SSR && ETAPE_RETRAIT === 'avant' ? [RETRAIT_FAUX.photo, RETRAIT_FAUX.image] : [];
 
 export const catalogueFaux: PortCatalogue = {
   async lireMedia(id) {
@@ -867,7 +869,7 @@ export const catalogueFaux: PortCatalogue = {
     return DIVISIONS;
   },
   async ecoles() {
-    return [...ECOLES, ...ecolesDuRetrait(ETAPE_RETRAIT)];
+    return import.meta.env.SSR ? [...ECOLES, ...ecolesDuRetrait(ETAPE_RETRAIT)] : [...ECOLES];
   },
   async domaines() {
     return DOMAINES;
