@@ -11,6 +11,7 @@ const ID_COUVERTURE = '97000000-0000-4000-8000-000000000001';
 const ID_GALERIE = '98000000-0000-4000-8000-000000000001';
 const ID_LOGO = '96000000-0000-4000-8000-000000000001';
 const ID_ENSEIGNE = '94000000-0000-4000-8000-000000000001';
+const ICI = 'site:20000000-0000-4000-8000-000000000001';
 
 const image = (largeur = 900, hauteur = 600) =>
   sharp({ create: { width: largeur, height: hauteur, channels: 3, background: 'teal' } })
@@ -48,6 +49,7 @@ function catalogue(source: Uint8Array) {
       ecoles: [
         {
           id: 'site',
+          institutionId: 'etablissement',
           photo: publics.has(ID_ENSEIGNE) ? { id: ID_ENSEIGNE, prisLe: null } : null,
           medias: {
             logo: publics.has(ID_LOGO) ? m(ID_LOGO) : null,
@@ -71,10 +73,12 @@ function catalogue(source: Uint8Array) {
     obtenirVersionMedia: vi.fn(async (id: string) => publics.get(id) ?? null),
     obtenirVersionPhotoPublique: vi.fn(async (id: string) => publics.get(id) ?? null),
     obtenirVersionsMedia: vi.fn(
-      async (ids: readonly string[]) => new Map(ids.map((id) => [id, publics.get(id) ?? null])),
+      async (attendus: ReadonlyMap<string, string>) =>
+        new Map([...attendus.keys()].map((id) => [id, publics.get(id) ?? null])),
     ),
     obtenirVersionsPhotosPubliques: vi.fn(
-      async (ids: readonly string[]) => new Map(ids.map((id) => [id, publics.get(id) ?? null])),
+      async (attendus: ReadonlyMap<string, string>) =>
+        new Map([...attendus.keys()].map((id) => [id, publics.get(id) ?? null])),
     ),
   };
   return faux;
@@ -199,13 +203,14 @@ describe('le dépôt des variantes', () => {
     const source = await image(60, 40);
     const lire = vi.fn(options.lire ?? (async () => source));
     const decliner = vi.fn(options.decliner ?? recette);
-    const obtenir = preparerVariantes({
+    const preparateur = preparerVariantes({
       genre: 'medias',
       depot: depotDossier(dossier),
       version: options.version,
       lire: (id) => lire(id),
       decliner,
     });
+    const obtenir = (id: string, formats: readonly string[]) => preparateur(id, formats, ICI);
     return { obtenir, lire, decliner };
   }
 
@@ -290,6 +295,24 @@ describe('le dépôt des variantes', () => {
     expect((await sharp(v.fichiers['vignette']!).metadata()).format).toBe('webp');
   });
 
+  it('un manifeste sans tous les formats demandés est refait, jamais servi (revue Gemini, correction du 13/12)', async () => {
+    const p = await preparateur({ version: async () => 'v1' });
+    await p.obtenir(ID_GALERIE, ['vignette']);
+    const { cleVariantes } = await import('../../src/partage/variantes');
+    await writeFile(
+      join(dossier, cleVariantes('medias', ID_GALERIE, 'v1', ['vignette']), 'manifeste.json'),
+      JSON.stringify({ portrait: false, fichiers: {} }),
+    );
+    const q = await preparateur({ version: async () => 'v1' });
+    const v = await q.obtenir(ID_GALERIE, ['vignette']);
+    expect(q.decliner).toHaveBeenCalledTimes(1);
+    expect((await sharp(v.fichiers['vignette']!).metadata()).format).toBe('webp');
+    // Réparé dans le dépôt : la construction suivante ne recalcule plus.
+    const r = await preparateur({ version: async () => 'v1' });
+    await r.obtenir(ID_GALERIE, ['vignette']);
+    expect(r.decliner).not.toHaveBeenCalled();
+  });
+
   it('un remplacement prépare la nouvelle version et efface l’ancienne', async () => {
     let version = 'v1';
     const p = await preparateur({ version: async () => version });
@@ -357,80 +380,271 @@ describe('le dépôt des variantes', () => {
 });
 
 describe('la version publique lue dans la projection', () => {
-  it('suit les chemins, sans les révéler ; absente si l’image n’est pas publique', async () => {
-    const { versionMedia, versionPhotoPublique } =
-      await import('../../src/infra/supabase/versions-images');
-    const lignes = new Map<string, unknown[]>();
-    const lireTout = (async (chemin: string) => {
-      const vue = chemin.split('?')[0]!;
-      return lignes.get(vue) ?? [];
-    }) as <T>(chemin: string) => Promise<T[]>;
-    lignes.set('public_campus_media', [
-      { storage_path: 'ecoles/a/plein.webp', thumb_path: 'ecoles/a/mini.webp' },
-    ]);
-    const v1 = await versionMedia(lireTout, ID_COUVERTURE);
-    expect(v1).toMatch(/^[a-f0-9]{24}$/);
-    expect(v1).not.toContain('ecoles');
-    expect(await versionMedia(lireTout, ID_COUVERTURE)).toBe(v1);
-    lignes.set('public_campus_media', [
-      { storage_path: 'ecoles/a/autre.webp', thumb_path: 'ecoles/a/mini.webp' },
-    ]);
-    expect(await versionMedia(lireTout, ID_COUVERTURE)).not.toBe(v1);
-    lignes.delete('public_campus_media');
-    expect(await versionMedia(lireTout, ID_COUVERTURE)).toBeNull();
-    lignes.set('public_campus_posts', [{ media_path: 'nouvelles/n.webp', media_thumb_path: null }]);
-    expect(await versionMedia(lireTout, ID_COUVERTURE)).toMatch(/^[a-f0-9]{24}$/);
-    expect(await versionPhotoPublique(lireTout, ID_ENSEIGNE)).toBeNull();
-    await expect(versionMedia(lireTout, 'x&id=neq.0')).rejects.toThrow();
-  });
-  it('par lots : les mêmes versions qu’image par image, une lecture par lot de 100, les nouvelles pour le reste', async () => {
-    const { versionMedia, versionsMedia, versionPhotoPublique, versionsPhotosPubliques } =
-      await import('../../src/infra/supabase/versions-images');
-    const id = (p: string, i: number) => `${p}-0000-4000-8000-${String(i).padStart(12, '0')}`;
-    const medias = Array.from({ length: 120 }, (_, i) => ({
-      id: id('9a000000', i),
-      storage_path: `ecoles/${i}/plein.webp`,
-      thumb_path: i % 2 ? null : `ecoles/${i}/mini.webp`,
-    }));
-    const posts = [
-      { id: id('9d000000', 1), media_path: 'nouvelles/1.webp', media_thumb_path: null },
-      { id: id('9d000000', 2), media_path: null, media_thumb_path: null },
-    ];
-    const photos = [{ id: ID_ENSEIGNE, storage_path: 'releves/e.webp' }];
-    const chemins: string[] = [];
-    const tables: Record<string, { id: string }[]> = {
-      public_campus_media: medias,
-      public_campus_posts: posts,
-      public_campus_photos: photos,
+  const SITE_A = '20000000-0000-4000-8000-00000000000a';
+  const SITE_B = '20000000-0000-4000-8000-00000000000b';
+  const ETABLISSEMENT = '10000000-0000-4000-8000-00000000000a';
+  const ID_NOUVELLE = '9d000000-0000-4000-8000-000000000001';
+  type Ligne = Record<string, string | null>;
+
+  /** Les trois vues telles que la base les sert, et chaque requête reçue. */
+  function base() {
+    const tables: Record<string, Ligne[]> = {
+      public_campus_media: [],
+      public_campus_posts: [],
+      public_campus_photos: [],
     };
+    const chemins: string[] = [];
     const lireTout = (async (chemin: string) => {
       chemins.push(chemin);
       const [vue, requete] = chemin.split('?') as [string, string];
       const dans = /id=in\.\(([^)]*)\)/.exec(requete)?.[1]?.split(',');
       const egal = /id=eq\.([^&]*)/.exec(requete)?.[1];
-      return (tables[vue] ?? []).filter((l) =>
-        dans ? dans.includes(l.id) : l.id === egal || !egal,
-      );
+      return (tables[vue] ?? []).filter((l) => (dans ? dans.includes(l['id']!) : l['id'] === egal));
     }) as <T>(chemin: string) => Promise<T[]>;
-    const ids = [...medias.map((m) => m.id), ...posts.map((n) => n.id), id('9a000000', 999)];
-    const lues = await versionsMedia(lireTout, ids);
-    // 123 images : deux lots pour les images d'école, les nouvelles lues seulement pour le second.
+    return { tables, chemins, lireTout };
+  }
+
+  it('suit les chemins et le rattachement, sans les révéler ; nulle pour une autre fiche ou une image non publique', async () => {
+    const { versionMedia, versionPhotoPublique } =
+      await import('../../src/infra/supabase/versions-images');
+    const { tables, chemins, lireTout } = base();
+    const couverture: Ligne = {
+      id: ID_COUVERTURE,
+      campus_id: SITE_A,
+      institution_id: null,
+      kind: 'cover',
+      storage_path: 'ecoles/a/plein.webp',
+      thumb_path: 'ecoles/a/mini.webp',
+    };
+    tables['public_campus_media'] = [couverture];
+    const v1 = await versionMedia(lireTout, ID_COUVERTURE, `site:${SITE_A}`);
+    expect(v1).toMatch(/^[a-f0-9]{24}$/);
+    expect(v1).not.toContain('ecoles');
+    expect(await versionMedia(lireTout, ID_COUVERTURE, `site:${SITE_A}`)).toBe(v1);
+    // Un autre chemin : une autre version.
+    couverture['storage_path'] = 'ecoles/a/autre.webp';
+    const v2 = await versionMedia(lireTout, ID_COUVERTURE, `site:${SITE_A}`);
+    expect(v2).not.toBe(v1);
+    // Le même chemin rattaché à un autre site : rien pour la fiche A, une autre version pour B.
+    couverture['campus_id'] = SITE_B;
+    expect(await versionMedia(lireTout, ID_COUVERTURE, `site:${SITE_A}`)).toBeNull();
+    const vb = await versionMedia(lireTout, ID_COUVERTURE, `site:${SITE_B}`);
+    expect(vb).toMatch(/^[a-f0-9]{24}$/);
+    expect(vb).not.toBe(v2);
+    tables['public_campus_media'] = [];
+    expect(await versionMedia(lireTout, ID_COUVERTURE, `site:${SITE_B}`)).toBeNull();
+    // Le logo appartient à l'établissement, pour chacun de ses sites ; jamais à un site.
+    tables['public_campus_media'] = [
+      {
+        id: ID_LOGO,
+        campus_id: null,
+        institution_id: ETABLISSEMENT,
+        kind: 'logo',
+        storage_path: 'logos/l.webp',
+        thumb_path: null,
+      },
+    ];
+    expect(await versionMedia(lireTout, ID_LOGO, `etablissement:${ETABLISSEMENT}`)).toMatch(
+      /^[a-f0-9]{24}$/,
+    );
+    expect(await versionMedia(lireTout, ID_LOGO, `site:${SITE_A}`)).toBeNull();
+    // La photo d'enseigne appartient à son site.
+    const photo: Ligne = { id: ID_ENSEIGNE, campus_id: SITE_A, storage_path: 'releves/e.webp' };
+    tables['public_campus_photos'] = [photo];
+    expect(await versionPhotoPublique(lireTout, ID_ENSEIGNE, `site:${SITE_A}`)).toMatch(
+      /^[a-f0-9]{24}$/,
+    );
+    photo['campus_id'] = SITE_B;
+    expect(await versionPhotoPublique(lireTout, ID_ENSEIGNE, `site:${SITE_A}`)).toBeNull();
+    // L'image d'une nouvelle se lit dans les seules nouvelles, en une requête, sous l'identifiant de la nouvelle.
+    const nouvelle: Ligne = {
+      id: ID_NOUVELLE,
+      campus_id: SITE_A,
+      media_path: 'nouvelles/n.webp',
+      media_thumb_path: null,
+    };
+    tables['public_campus_posts'] = [nouvelle];
+    chemins.length = 0;
+    expect(await versionMedia(lireTout, ID_NOUVELLE, `nouvelle:${SITE_A}`)).toMatch(
+      /^[a-f0-9]{24}$/,
+    );
+    expect(chemins.map((c) => c.split('?')[0])).toEqual(['public_campus_posts']);
+    expect(await versionMedia(lireTout, ID_NOUVELLE, `site:${SITE_A}`)).toBeNull();
+    nouvelle['campus_id'] = SITE_B;
+    expect(await versionMedia(lireTout, ID_NOUVELLE, `nouvelle:${SITE_A}`)).toBeNull();
+    nouvelle['campus_id'] = SITE_A;
+    nouvelle['media_path'] = null;
+    expect(await versionMedia(lireTout, ID_NOUVELLE, `nouvelle:${SITE_A}`)).toBeNull();
+    // Un identifiant ou un rattachement douteux n'atteint jamais la base.
+    chemins.length = 0;
+    await expect(versionMedia(lireTout, 'x&id=neq.0', `site:${SITE_A}`)).rejects.toThrow();
+    await expect(versionMedia(lireTout, ID_COUVERTURE, 'site:x)&or=(')).rejects.toThrow();
+    await expect(versionMedia(lireTout, ID_COUVERTURE, undefined as never)).rejects.toThrow();
+    await expect(
+      versionPhotoPublique(lireTout, ID_ENSEIGNE, 'nouvelle:' + SITE_A),
+    ).rejects.toThrow();
+    expect(chemins).toEqual([]);
+  });
+
+  it('par lots : les mêmes versions qu’image par image ; un transfert ou une absence dans le second lot ; les nouvelles à part', async () => {
+    const { versionMedia, versionsMedia, versionPhotoPublique, versionsPhotosPubliques } =
+      await import('../../src/infra/supabase/versions-images');
+    const id = (p: string, i: number) => `${p}-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    const { tables, chemins, lireTout } = base();
+    const medias: Ligne[] = Array.from({ length: 150 }, (_, i) => ({
+      id: id('9a000000', i),
+      campus_id: i % 3 ? SITE_A : null,
+      institution_id: i % 3 ? null : ETABLISSEMENT,
+      kind: i % 3 ? 'gallery' : 'logo',
+      storage_path: `ecoles/${i}/plein.webp`,
+      thumb_path: i % 2 ? null : `ecoles/${i}/mini.webp`,
+    }));
+    tables['public_campus_media'] = medias;
+    tables['public_campus_posts'] = [
+      { id: id('9d000000', 1), campus_id: SITE_A, media_path: 'n/1.webp', media_thumb_path: null },
+      { id: id('9d000000', 2), campus_id: SITE_A, media_path: null, media_thumb_path: null },
+    ];
+    const attendus = new Map<string, string>([
+      ...medias.map(
+        (l) =>
+          [
+            l['id']!,
+            l['kind'] === 'logo' ? `etablissement:${ETABLISSEMENT}` : `site:${SITE_A}`,
+          ] as [string, string],
+      ),
+      [id('9d000000', 1), `nouvelle:${SITE_A}`],
+      [id('9d000000', 2), `nouvelle:${SITE_A}`],
+      [id('9a000000', 999), `site:${SITE_A}`],
+    ]);
+    const lues = await versionsMedia(lireTout, attendus);
+    // 153 images : deux lots d'images d'école, un lot de nouvelles.
     expect(chemins.filter((c) => c.startsWith('public_campus_media'))).toHaveLength(2);
     expect(chemins.filter((c) => c.startsWith('public_campus_posts'))).toHaveLength(1);
     expect(chemins.every((c) => c.includes('&order=id'))).toBe(true);
-    expect(lues.size).toBe(123);
-    for (const i of ids) {
-      chemins.length = 0;
-      // La lecture unitaire ne filtre que la première ligne : n'en rendre qu'une.
-      const une = (async (c: string) => (await lireTout(c)).slice(0, 1)) as typeof lireTout;
-      expect(lues.get(i)).toBe(await versionMedia(une, i));
-    }
+    expect(lues.size).toBe(153);
+    for (const [i, a] of attendus) expect(lues.get(i), i).toBe(await versionMedia(lireTout, i, a));
+    expect(lues.get(id('9a000000', 0))).not.toBeNull();
     expect(lues.get(id('9d000000', 2))).toBeNull();
     expect(lues.get(id('9a000000', 999))).toBeNull();
-    const enseignes = await versionsPhotosPubliques(lireTout, [ID_ENSEIGNE, id('93000000', 9)]);
-    expect(enseignes.get(ID_ENSEIGNE)).toBe(await versionPhotoPublique(lireTout, ID_ENSEIGNE));
+    // Dans le second lot, une image passe à un autre site sans changer de chemin, une autre disparaît.
+    medias[121]!['campus_id'] = SITE_B;
+    tables['public_campus_media'] = medias.filter((l) => l['id'] !== id('9a000000', 130));
+    const apres = await versionsMedia(lireTout, attendus);
+    expect(apres.get(id('9a000000', 121))).toBeNull();
+    expect(apres.get(id('9a000000', 130))).toBeNull();
+    expect(apres.get(id('9a000000', 122))).toBe(lues.get(id('9a000000', 122)));
+    expect([...apres.values()].filter((v) => v === null)).toHaveLength(4);
+    // Les enseignes, par site.
+    const photo: Ligne = { id: ID_ENSEIGNE, campus_id: SITE_A, storage_path: 'releves/e.webp' };
+    tables['public_campus_photos'] = [photo];
+    const deux = new Map([
+      [ID_ENSEIGNE, `site:${SITE_A}`],
+      [id('93000000', 9), `site:${SITE_A}`],
+    ]);
+    const enseignes = await versionsPhotosPubliques(lireTout, deux);
+    expect(enseignes.get(ID_ENSEIGNE)).toBe(
+      await versionPhotoPublique(lireTout, ID_ENSEIGNE, `site:${SITE_A}`),
+    );
     expect(enseignes.get(id('93000000', 9))).toBeNull();
-    await expect(versionsMedia(lireTout, [ID_COUVERTURE, 'x)&id=neq.0'])).rejects.toThrow();
-    await expect(versionsPhotosPubliques(lireTout, ['x'])).rejects.toThrow();
+    photo['campus_id'] = SITE_B;
+    expect((await versionsPhotosPubliques(lireTout, deux)).get(ID_ENSEIGNE)).toBeNull();
+    await expect(
+      versionsMedia(
+        lireTout,
+        new Map([
+          [ID_COUVERTURE, `site:${SITE_A}`],
+          ['x)&id=neq.0', `site:${SITE_A}`],
+        ]),
+      ),
+    ).rejects.toThrow();
+    await expect(versionsMedia(lireTout, new Map([[ID_COUVERTURE, 'site:x)']]))).rejects.toThrow();
+    await expect(
+      versionsPhotosPubliques(lireTout, new Map([['x', `site:${SITE_A}`]])),
+    ).rejects.toThrow();
+  });
+
+  it('l’adaptateur télécharge les chemins de la version qu’il vient de lire, sans les redemander ; sinon il les relit', async () => {
+    const { creerCatalogue } = await import('../../src/infra/supabase/catalogue');
+    const requetes: string[] = [];
+    const lignes: Record<string, Ligne[]> = {
+      public_campus_media: [
+        {
+          id: ID_COUVERTURE,
+          campus_id: SITE_A,
+          institution_id: null,
+          kind: 'cover',
+          storage_path: 'ecoles/a/plein.webp',
+          thumb_path: 'ecoles/a/mini.webp',
+        },
+      ],
+      public_campus_posts: [
+        {
+          id: ID_NOUVELLE,
+          campus_id: SITE_A,
+          media_path: 'nouvelles/n.webp',
+          media_thumb_path: null,
+        },
+      ],
+      public_campus_photos: [
+        { id: ID_ENSEIGNE, campus_id: SITE_A, storage_path: 'releves/e.webp' },
+      ],
+    };
+    // Un faux transport local : la base et le stockage répondent, chaque requête est comptée.
+    vi.stubGlobal('fetch', async (adresse: string | URL) => {
+      const u = new URL(String(adresse));
+      requetes.push(decodeURIComponent(u.pathname));
+      const objet = '/storage/v1/object/releves/';
+      if (u.pathname.startsWith(objet))
+        return new Response(new Uint8Array(Buffer.from(u.pathname.slice(objet.length))));
+      const vue = u.pathname.slice('/rest/v1/'.length);
+      const filtre = u.searchParams.get('id') ?? '';
+      const ids = filtre.startsWith('in.(') ? filtre.slice(4, -1).split(',') : [filtre.slice(3)];
+      return Response.json((lignes[vue] ?? []).filter((l) => ids.includes(l['id']!)));
+    });
+    try {
+      // Deux adaptateurs, comme deux appels à `obtenirCatalogue()` pendant la construction.
+      const lecture = () => creerCatalogue('https://base.invalid', 'cle-publique');
+      const v = await lecture().versionMedia!(ID_COUVERTURE, `site:${SITE_A}`);
+      expect(requetes).toEqual(['/rest/v1/public_campus_media']);
+      requetes.length = 0;
+      const plein = await lecture().lireMedia!(ID_COUVERTURE, false, v!);
+      expect(Buffer.from(plein).toString()).toBe('ecoles/a/plein.webp');
+      expect(Buffer.from(await lecture().lireMedia!(ID_COUVERTURE, true, v!)).toString()).toBe(
+        'ecoles/a/mini.webp',
+      );
+      expect(requetes).toEqual([
+        '/storage/v1/object/releves/ecoles/a/plein.webp',
+        '/storage/v1/object/releves/ecoles/a/mini.webp',
+      ]);
+      // La nouvelle : une requête pour la version, puis le seul téléchargement.
+      requetes.length = 0;
+      const vn = await lecture().versionMedia!(ID_NOUVELLE, `nouvelle:${SITE_A}`);
+      await lecture().lireMedia!(ID_NOUVELLE, true, vn!);
+      expect(requetes).toEqual([
+        '/rest/v1/public_campus_posts',
+        '/storage/v1/object/releves/nouvelles/n.webp',
+      ]);
+      // L'enseigne, de même, et par lot.
+      requetes.length = 0;
+      const ve = (
+        await lecture().versionsPhotosPubliques!(new Map([[ID_ENSEIGNE, `site:${SITE_A}`]]))
+      ).get(ID_ENSEIGNE);
+      await lecture().lirePhotoPublique!(ID_ENSEIGNE, ve!);
+      expect(requetes).toEqual([
+        '/rest/v1/public_campus_photos',
+        '/storage/v1/object/releves/releves/e.webp',
+      ]);
+      // Une version que l'adaptateur n'a pas lue : il relit les chemins, comme sans version.
+      requetes.length = 0;
+      expect(
+        Buffer.from(await lecture().lireMedia!(ID_COUVERTURE, false, 'autre')).toString(),
+      ).toBe('ecoles/a/plein.webp');
+      expect(Buffer.from(await lecture().lireMedia!(ID_COUVERTURE, false)).toString()).toBe(
+        'ecoles/a/plein.webp',
+      );
+      expect(requetes.filter((r) => r.startsWith('/rest/'))).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

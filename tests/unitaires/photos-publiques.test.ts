@@ -3,6 +3,8 @@ import { expect, it, vi } from 'vitest';
 import sharp from 'sharp';
 import { BUDGET_PHOTO_PUBLIQUE } from '../../src/modele/photos-publiques';
 import { photoPourLeSite, preparerEnseignes } from '../../src/partage/photos';
+// Lot 3a (correction) : le site de la fiche qui attend l'enseigne.
+const ICI = 'site:00000000-0000-4000-8000-000000000001';
 it('allège une image, retire les métadonnées et borne les dimensions', async () => {
   const source = await sharp({
     create: { width: 1600, height: 1200, channels: 3, background: 'white' },
@@ -31,10 +33,10 @@ it('partage les formats entre les passes, jamais entre deux constructions', asyn
     .toBuffer();
   const lire = vi.fn(async () => source);
   const obtenir = preparerEnseignes(lire);
-  const premiere = obtenir('0');
-  expect(obtenir('0')).toBe(premiere);
-  for (let i = 1; i <= 33; i++) await obtenir(String(i));
-  const formats = await obtenir('0');
+  const premiere = obtenir('0', ICI);
+  expect(obtenir('0', ICI)).toBe(premiere);
+  for (let i = 1; i <= 33; i++) await obtenir(String(i), ICI);
+  const formats = await obtenir('0', ICI);
   expect(lire).toHaveBeenCalledTimes(34);
   expect(formats.portrait).toBe(true);
   for (const image of [formats.fiche, formats.carree, formats.large]) {
@@ -43,7 +45,7 @@ it('partage les formats entre les passes, jamais entre deux constructions', asyn
     expect(m.exif).toBeUndefined();
   }
   lire.mockRejectedValueOnce(new Error('Retrait'));
-  await expect(preparerEnseignes(lire)('0')).rejects.toThrow('Retrait');
+  await expect(preparerEnseignes(lire)('0', ICI)).rejects.toThrow('Retrait');
 });
 
 it('les routes statiques partagent la lecture entre la fiche et les deux vignettes', async () => {
@@ -59,8 +61,10 @@ it('les routes statiques partagent la lecture entre la fiche et les deux vignett
     obtenirMedia: vi.fn(),
     obtenirVersionMedia: vi.fn(),
     obtenirVersionsMedia: vi.fn(),
+    // Lot 3a (correction) : le lot reçoit le rattachement attendu de chaque image.
     obtenirVersionsPhotosPubliques: vi.fn(
-      async (ids: readonly string[]) => new Map(ids.map((id) => [id, 'v1'])),
+      async (attendus: ReadonlyMap<string, string>) =>
+        new Map([...attendus.keys()].map((id) => [id, 'v1'])),
     ),
   }));
   try {
@@ -72,14 +76,16 @@ it('les routes statiques partagent la lecture entre la fiche et les deux vignett
       defaultLocale: 'fr',
       params: { id },
     });
+    Object.assign(contexte.props, { attendu: ICI });
     const resultat = await fiche.GET(contexte);
     expect(resultat.headers.get('Content-Type')).toBe('image/webp');
     for (const forme of ['large', 'carree']) {
-      Object.assign(contexte.props, { id, forme });
+      Object.assign(contexte.props, { id, forme, attendu: ICI });
       const r = await vignette.GET(contexte);
       expect(r.headers.get('Content-Type')).toBe('image/webp');
     }
-    expect(lire).toHaveBeenCalledExactlyOnceWith(id);
+    // La lecture reçoit la version autorisée : l'adaptateur télécharge alors les chemins déjà lus, sans requête REST.
+    expect(lire).toHaveBeenCalledExactlyOnceWith(id, 'v1');
   } finally {
     vi.doUnmock('../../src/infra/index');
     vi.unstubAllEnvs();

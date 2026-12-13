@@ -16,8 +16,9 @@ import {
 
 // Uniquement les routes statiques. En développement, relire à chaque requête, sans dépôt.
 // Lot 3a (ticket 314) : `NTANOVA_VARIANTES` (chemin absolu) garde les variantes d'une version autorisée d'une construction à l'autre ;
-// sans lui, rien ne change. Chaque rendu relit la version publique, en développement aussi (une construction sous
-// `NODE_ENV=test` passe par là), et chaque image rendue est suivie pour le contrôle final (outils/controle-variantes.mjs).
+// sans lui, rien ne change. Chaque rendu relit la version publique pour la fiche qui attend l'image, en développement aussi (une
+// construction sous `NODE_ENV=test` passe par là), et chaque image rendue est suivie pour le contrôle final
+// (outils/controle-variantes.mjs).
 const depot = import.meta.env.DEV ? null : depotDeLEnvironnement();
 
 const suiviEnseignes = new Map<string, Rendue>();
@@ -29,8 +30,9 @@ const enseignes = (avecDepot: boolean) =>
     suivi: suiviEnseignes,
   });
 const toutesLesEnseignes = enseignes(true);
+/** Les trois WebP d'une enseigne et son orientation, pour la fiche de son site (`attendu`, voir `rattacheAuSite`). */
 export const enseigne = import.meta.env.DEV
-  ? (id: string) => enseignes(false)(id)
+  ? (id: string, attendu: string) => enseignes(false)(id, attendu)
   : toutesLesEnseignes;
 
 const suiviMedias = new Map<string, Rendue>();
@@ -40,14 +42,17 @@ const medias = () =>
     depot,
     version: obtenirVersionMedia,
     versions: obtenirVersionsMedia,
-    lire: (id, formats) => obtenirMedia(id, miniatureSuffit(formats)),
+    lire: (id, formats, version) => obtenirMedia(id, miniatureSuffit(formats), version),
     decliner: declinerMedia,
     suivi: suiviMedias,
   });
 const tousLesMedias = medias();
-/** Les variantes d'une image publique (logo, couverture, galerie, nouvelle), toutes depuis une seule lecture. */
+/**
+ * Les variantes d'une image publique (logo, couverture, galerie, nouvelle), toutes depuis une seule lecture, pour la fiche qui
+ * l'attend (`attendu`, voir `modele/rattachement-images.ts`).
+ */
 export const media = import.meta.env.DEV
-  ? (id: string, formats: readonly string[]) => medias()(id, formats)
+  ? (id: string, formats: readonly string[], attendu: string) => medias()(id, formats, attendu)
   : tousLesMedias;
 
 // Une fois toutes les pages écrites, chaque image rendue est contrôlée de nouveau, et seuls les fichiers de ses variantes confirmées
