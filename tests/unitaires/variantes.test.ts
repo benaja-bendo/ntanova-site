@@ -349,3 +349,32 @@ describe('le dépôt des variantes', () => {
     expect(() => depotDossier('relatif')).toThrow();
   });
 });
+
+describe('la version publique lue dans la projection', () => {
+  it('suit les chemins, sans les révéler ; absente si l’image n’est pas publique', async () => {
+    const { versionMedia, versionPhotoPublique } =
+      await import('../../src/infra/supabase/versions-images');
+    const lignes = new Map<string, unknown[]>();
+    const lireTout = (async (chemin: string) => {
+      const vue = chemin.split('?')[0]!;
+      return lignes.get(vue) ?? [];
+    }) as <T>(chemin: string) => Promise<T[]>;
+    lignes.set('public_campus_media', [
+      { storage_path: 'ecoles/a/plein.webp', thumb_path: 'ecoles/a/mini.webp' },
+    ]);
+    const v1 = await versionMedia(lireTout, ID_COUVERTURE);
+    expect(v1).toMatch(/^[a-f0-9]{24}$/);
+    expect(v1).not.toContain('ecoles');
+    expect(await versionMedia(lireTout, ID_COUVERTURE)).toBe(v1);
+    lignes.set('public_campus_media', [
+      { storage_path: 'ecoles/a/autre.webp', thumb_path: 'ecoles/a/mini.webp' },
+    ]);
+    expect(await versionMedia(lireTout, ID_COUVERTURE)).not.toBe(v1);
+    lignes.delete('public_campus_media');
+    expect(await versionMedia(lireTout, ID_COUVERTURE)).toBeNull();
+    lignes.set('public_campus_posts', [{ media_path: 'nouvelles/n.webp', media_thumb_path: null }]);
+    expect(await versionMedia(lireTout, ID_COUVERTURE)).toMatch(/^[a-f0-9]{24}$/);
+    expect(await versionPhotoPublique(lireTout, ID_ENSEIGNE)).toBeNull();
+    await expect(versionMedia(lireTout, 'x&id=neq.0')).rejects.toThrow();
+  });
+});
