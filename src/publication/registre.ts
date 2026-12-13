@@ -15,8 +15,10 @@ import {
   delaiAvantReprise,
   delaiDuReleve,
   DELAIS_DE_REPRISE_S,
+  estRessourceDeFiche,
   refusDEcriture,
   type Decision,
+  type GenreDeDemande,
   type Intention,
   type PageGardee,
 } from '../modele/publication';
@@ -41,7 +43,7 @@ export interface Effet {
 
 export interface DemandeDeService {
   numero: number;
-  genre: 'fiche' | 'lienCourt' | 'photos';
+  genre: GenreDeDemande;
   chemin: string;
   construitLe: string;
   /** Les fiches que montre le fichier construit à cette adresse. */
@@ -340,12 +342,25 @@ export class RegistrePublication {
   /** Seul geste qui lève un retrait. La fiche ne revient qu'une fois recalculée : jamais le fichier d'avant. */
   private async retablir(numero: number): Promise<number[]> {
     this.etat.storage.transactionSync(() => {
-      this.sql('update retraits set actif = 0 where numero = ?', numero);
+      const instant = maintenant();
+      // Garde l'instant du rétablissement (y compris si retrait + rétablissement se sont enchaînés avant le relevé).
+      const maj = this.sql(
+        'update retraits set actif = 0, le = ? where numero = ? returning numero',
+        instant,
+        numero,
+      );
+      if (maj.length === 0)
+        this.sql(
+          `insert into retraits (numero, seq, actif, motif, le) values (?, ?, 0, 'retablissement', ?)`,
+          numero,
+          this.suivant(),
+          instant,
+        );
       this.sql(
         `insert into pages (numero, chemin, html, montre, revision, lecture, lue_le) values (?, '', null, '[]', null, 0, ?)
          on conflict (numero) do update set html = null, lue_le = excluded.lue_le`,
         numero,
-        maintenant(),
+        instant,
       );
     });
     // Celles qui l'ont perdue au retrait la retrouvent : recalculées même si un calcul plus récent les avait remplacées.
@@ -583,7 +598,17 @@ export class RegistrePublication {
   // Les visites ----------------------------------------------------------------------------------------------------------
 
   private servir(o: DemandeDeService): ReponseDeService {
-    const retiree = this.retiree(o.numero);
+    const [retrait] = this.sql<{ actif: number; le: string }>(
+      'select actif, le from retraits where numero = ?',
+      o.numero,
+    );
+    const retiree = retrait?.actif === 1;
+    if (estRessourceDeFiche(o.genre)) {
+      if (retiree) return { decision: 'retiree', montre: [] };
+      // Une ressource statique construite avant un retrait ou un rétablissement ne se ressert jamais.
+      if (retrait && retrait.le > o.construitLe) return { decision: 'perimee', montre: [] };
+      return { decision: 'construite', montre: [] };
+    }
     const [page] =
       o.genre === 'fiche'
         ? this.sql<LignePage>(

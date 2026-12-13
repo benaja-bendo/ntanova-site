@@ -120,6 +120,11 @@ export function obtenirSite(): Promise<Site> {
       catalogue.redirections(),
       catalogue.anciennesAdresses(),
     ]);
+    // Publication ciblée (ticket 316) : si la construction retient les versions lues, noter la date de chaque fiche.
+    const versions = (globalThis as Record<symbol, Map<string, string> | undefined>)[
+      Symbol.for('ntanova.publication-versions')
+    ];
+    if (versions) for (const e of ecoles) versions.set(e.numero, e.misAJourLe);
     return {
       divisions,
       arbre: construireArbre(divisions, ecoles),

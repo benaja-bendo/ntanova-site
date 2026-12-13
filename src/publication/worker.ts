@@ -5,7 +5,15 @@
  * (défaut) : la base confirme aussi le droit de servir à chaque visite ; injoignable, la réponse est 503, sans contenu.
  */
 import { obtenirLecturesDeFiche } from '../infra/index';
-import { aConfirmer, cheminNormalise, demandeDe, type Demande } from '../modele/publication';
+import {
+  aConfirmer,
+  cheminNormalise,
+  demandeDe,
+  estRessourceDeFiche,
+  ressourceFraiche,
+  type Demande,
+  type DemandeRessource,
+} from '../modele/publication';
 import { ORIGINE_INTERNE, type EnvPublication } from './environnement';
 import { brancher, CHEMIN_MANIFESTE, lireManifeste, type Manifeste } from './manifeste';
 import type { ReponseDeService } from './registre';
@@ -26,16 +34,24 @@ export default {
     const url = new URL(request.url);
     brancher(env.ASSETS);
     // Le manifeste est pour le Worker seul, qui le lit par la liaison.
-    if (cheminNormalise(url.pathname) === CHEMIN_MANIFESTE) return absente(env);
+    if (cheminNormalise(url.pathname) === CHEMIN_MANIFESTE) return absente(env, request.method);
     if (url.pathname.startsWith('/_publication/')) return administration(request, env, url);
     const demande = demandeDe(url.pathname);
     if (demande.genre === 'passe' || (request.method !== 'GET' && request.method !== 'HEAD'))
       return env.ASSETS.fetch(request);
     try {
-      return await servir(request, env, contexte, url, demande);
+      if (estRessourceDeFiche(demande.genre))
+        return await servirRessource(request, env, url, demande as DemandeRessource);
+      return await servir(
+        request,
+        env,
+        contexte,
+        url,
+        demande as Exclude<Demande, { genre: 'passe' } | DemandeRessource>,
+      );
     } catch (e) {
       console.error(`publication : ${e instanceof Error ? e.message : String(e)}`);
-      return indisponible(env);
+      return indisponible(env, request.method);
     }
   },
   /** La tâche planifiée ne fait que réveiller le registre : son alarme relève ensuite seule. */
@@ -44,12 +60,77 @@ export default {
   },
 };
 
+/**
+ * Les cinq ressources statiques numérotées (ticket 316) : jamais remplacées par le HTML d'une fiche, jamais traitées comme
+ * une redirection vers une autre école, toujours jugées par le registre puis par la base (existence et fraîcheur) avant toute
+ * lecture du serveur de fichiers.
+ */
+async function servirRessource(
+  request: Request,
+  env: EnvPublication,
+  url: URL,
+  demande: DemandeRessource,
+): Promise<Response> {
+  const manifeste = await lireManifeste();
+  const reponse = (await registre(env, '/servir', {
+    numero: demande.numero,
+    genre: demande.genre,
+    chemin: demande.canonique,
+    construitLe: manifeste.construitLe,
+    montre: [],
+  })) as ReponseDeService;
+  if (reponse.decision === 'retiree') return absente(env, request.method);
+
+  let majBase: string | null = null;
+  if ((env.PUBLICATION_DROITS ?? 'base') !== 'registre') {
+    let publiees: Map<number, string>;
+    try {
+      const b = base();
+      if (!b) throw new Error('Base non réglée.');
+      publiees = await (
+        await obtenirLecturesDeFiche()
+      ).lireVersionsPubliees(b, [demande.numero], AbortSignal.timeout(DELAI_DE_LA_BASE_MS));
+    } catch {
+      // Le droit de servir est inconnu : aucun contenu.
+      return indisponible(env, request.method);
+    }
+    majBase = publiees.get(demande.numero) ?? null;
+    if (majBase === null) return absente(env, request.method);
+  }
+
+  // Un fichier absent reste absent (ex. affiche d'une fiche non confirmée ou mauvais nom d'image).
+  if (manifeste.ressources && !manifeste.ressources.has(demande.canonique))
+    return absente(env, request.method);
+
+  if (majBase !== null) {
+    if (
+      !ressourceFraiche({
+        decisionRegistre: reponse.decision,
+        construitLe: manifeste.construitLe,
+        majConstruite: manifeste.versions?.[String(demande.numero)] ?? null,
+        majBase,
+      })
+    )
+      return indisponible(env, request.method);
+  } else if (reponse.decision === 'perimee') {
+    return indisponible(env, request.method);
+  }
+
+  // Comme les fichiers : une autre écriture d'une ressource présente renvoie à la canonique.
+  if (url.pathname !== demande.canonique) return redirection(`${demande.canonique}${url.search}`);
+  const fichier = await env.ASSETS.fetch(request);
+  if (fichier.status === 404) return absente(env, request.method);
+  const sortie = new Response(fichier.status === 304 ? null : fichier.body, fichier);
+  sortie.headers.set(ORIGINE, 'construite');
+  return sortie;
+}
+
 async function servir(
   request: Request,
   env: EnvPublication,
   contexte: Contexte,
   url: URL,
-  demande: Exclude<Demande, { genre: 'passe' }>,
+  demande: Exclude<Demande, { genre: 'passe' } | DemandeRessource>,
 ): Promise<Response> {
   const manifeste = await lireManifeste();
   const construite = manifeste.pages[demande.canonique];
@@ -60,7 +141,7 @@ async function servir(
     construitLe: manifeste.construitLe,
     montre: construite?.montre ?? [],
   })) as ReponseDeService;
-  if (reponse.decision === 'retiree') return absente(env);
+  if (reponse.decision === 'retiree') return absente(env, request.method);
 
   if ((env.PUBLICATION_DROITS ?? 'base') !== 'registre') {
     const renvoie = reponse.decision === 'construite' && (construite?.renvoi ?? false);
@@ -74,25 +155,25 @@ async function servir(
       ).lirePubliees(b, aVoir, AbortSignal.timeout(DELAI_DE_LA_BASE_MS));
     } catch {
       // Le droit de servir est inconnu : aucun contenu.
-      return indisponible(env);
+      return indisponible(env, request.method);
     }
     const manque = aVoir.filter((n) => !publiees.has(n));
     if (manque.length > 0) {
-      if (renvoie || manque.includes(demande.numero)) return absente(env);
+      if (renvoie || manque.includes(demande.numero)) return absente(env, request.method);
       // La page montre une fiche que la base ne publie plus : à recalculer avant de la servir.
       if (demande.genre === 'fiche')
         contexte.waitUntil(registre(env, '/reparer', { numero: demande.numero }));
-      return indisponible(env);
+      return indisponible(env, request.method);
     }
   }
 
   // Comme les fichiers : une autre écriture de l'adresse renvoie à la canonique.
   if (url.pathname !== demande.canonique) return redirection(`${demande.canonique}${url.search}`);
-  if (reponse.decision === 'perimee') return indisponible(env);
+  if (reponse.decision === 'perimee') return indisponible(env, request.method);
   if (reponse.decision === 'deplacee') return redirection(`${reponse.chemin!}${url.search}`);
   if (reponse.decision === 'calculee') return calculee(request, manifeste, reponse);
   const fichier = await env.ASSETS.fetch(request);
-  const sortie = new Response(fichier.body, fichier);
+  const sortie = new Response(fichier.status === 304 ? null : fichier.body, fichier);
   sortie.headers.set(ORIGINE, 'construite');
   return sortie;
 }
@@ -120,11 +201,17 @@ async function enTetesDuSite(): Promise<Headers> {
   return new Headers((await lireManifeste().catch(() => null))?.entetes);
 }
 
-async function absente(env: EnvPublication): Promise<Response> {
+async function absente(env: EnvPublication, methode = 'GET'): Promise<Response> {
   // Une adresse qui n'existe pas : la page 404 du site, avec son code.
-  const page = await env.ASSETS.fetch(new URL('/__fiche-absente__', ORIGINE_INTERNE).href);
-  const sortie = new Response(page.body, { status: 404, headers: page.headers });
+  const page = await env.ASSETS.fetch(
+    new Request(new URL('/__fiche-absente__', ORIGINE_INTERNE), { method: methode }),
+  );
+  const sortie = new Response(methode === 'HEAD' ? null : page.body, {
+    status: 404,
+    headers: page.headers,
+  });
   for (const [nom, valeur] of await enTetesDuSite()) sortie.headers.set(nom, valeur);
+  sortie.headers.delete('ETag');
   sortie.headers.set('Cache-Control', 'no-store');
   sortie.headers.set(ORIGINE, 'absente');
   return sortie;
@@ -135,14 +222,14 @@ const INDISPONIBLE = `<!doctype html>
 <meta name="robots" content="noindex"><title>Fiche momentanément indisponible · NTanova</title></head>
 <body><h1>Fiche momentanément indisponible</h1><p>Réessayez dans un instant.</p><p><a href="/ecoles/">Toutes les écoles</a></p></body></html>`;
 
-async function indisponible(env: EnvPublication): Promise<Response> {
+async function indisponible(env: EnvPublication, methode = 'GET'): Promise<Response> {
   brancher(env.ASSETS);
   const entetes = await enTetesDuSite();
   entetes.set('Content-Type', 'text/html; charset=utf-8');
   entetes.set('Cache-Control', 'no-store');
   entetes.set('Retry-After', '30');
   entetes.set(ORIGINE, 'indisponible');
-  return new Response(INDISPONIBLE, { status: 503, headers: entetes });
+  return new Response(methode === 'HEAD' ? null : INDISPONIBLE, { status: 503, headers: entetes });
 }
 
 // L'administration ------------------------------------------------------------------------------------------------------
@@ -169,7 +256,7 @@ async function memeSecret(a: string, b: string): Promise<boolean> {
 
 /** L'état du registre, avec le secret seulement. Aucune adresse ne publie ni ne retire : cela vient de la base. */
 async function administration(request: Request, env: EnvPublication, url: URL): Promise<Response> {
-  if (!env.PUBLICATION_SECRET) return absente(env);
+  if (!env.PUBLICATION_SECRET) return absente(env, request.method);
   const jeton = request.headers.get('Authorization') ?? '';
   if (!(await memeSecret(jeton, `Bearer ${env.PUBLICATION_SECRET}`)))
     return new Response(null, { status: 401, headers: { 'Cache-Control': 'no-store' } });
@@ -181,5 +268,5 @@ async function administration(request: Request, env: EnvPublication, url: URL): 
     request.method === 'POST'
   )
     return Response.json(await registre(env, '/essai', await request.json().catch(() => null)));
-  return absente(env);
+  return absente(env, request.method);
 }

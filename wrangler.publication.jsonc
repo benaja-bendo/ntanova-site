@@ -10,8 +10,16 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash",
-    // Le Worker passe avant les fichiers pour `/ecoles/` et ses propres adresses ; le reste du site est servi sans lui.
-    "run_worker_first": ["/ecoles/*", "/_publication*"],
+    // Le Worker passe avant les fichiers pour `/ecoles/`, les cinq ressources numérotées et ses propres adresses ; le reste du site est servi sans lui.
+    "run_worker_first": [
+      "/ecoles/*",
+      "/contact/fiche/*",
+      "/contribuer/fiche/*",
+      "/partage/qr/*",
+      "/partage/affiche/*",
+      "/partage/ecoles/*",
+      "/_publication*",
+    ],
   },
   "durable_objects": {
     "bindings": [{ "name": "REGISTRE", "class_name": "RegistrePublication" }],

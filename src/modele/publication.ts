@@ -9,13 +9,42 @@ import { libellesDesHoraires } from './presentation-fiche';
 
 // Les adresses ----------------------------------------------------------------------------------------------------------
 
+export type GenreFiche = 'fiche' | 'lienCourt' | 'photos';
+export type GenreRessource = 'contact' | 'contribution' | 'qr' | 'affiche' | 'imagePartage';
+export type GenreDeDemande = GenreFiche | GenreRessource;
+
+export type DemandeRessource = {
+  genre: GenreRessource;
+  numero: number;
+  canonique: string;
+};
+
 export type Demande =
   /** La liste, les lieux et tout le reste : les fichiers construits, comme aujourd'hui. */
   | { genre: 'passe' }
   /** La fiche, son lien court ou sa page de photos ; `canonique` est l'adresse sous laquelle elle se sert. */
-  | { genre: 'fiche' | 'lienCourt' | 'photos'; numero: number; canonique: string };
+  | { genre: GenreFiche; numero: number; canonique: string }
+  /** L'une des cinq ressources statiques liées au numéro public d'une école (ticket 316). */
+  | DemandeRessource;
+
+const RESSOURCES = new Set<GenreDeDemande>([
+  'contact',
+  'contribution',
+  'qr',
+  'affiche',
+  'imagePartage',
+]);
+
+export function estRessourceDeFiche(genre: GenreDeDemande): genre is GenreRessource {
+  return RESSOURCES.has(genre);
+}
 
 const ADRESSE = /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(\/index\.html|\/)?$/;
+const CONTACT_FICHE = /^\/contact\/fiche\/([1-9]\d{5})(?:\/index\.html|\/index\/?|\.html|\/)?$/;
+const CONTRIBUTION_FICHE = /^\/contribuer\/fiche\/([1-9]\d{5})\.json$/;
+const QR_FICHE = /^\/partage\/qr\/([1-9]\d{5})\.svg$/;
+const AFFICHE_FICHE = /^\/partage\/affiche\/([1-9]\d{5})(?:\/index\.html|\/index\/?|\.html|\/)?$/;
+const IMAGE_PARTAGE_FICHE = /^\/partage\/ecoles\/([a-z0-9-]+)-([1-9]\d{5})\.png$/;
 
 /**
  * L'adresse telle que les fichiers la comprennent : `%37` vaut `7`, `//` vaut `/`. Sans cela, une adresse écrite autrement
@@ -32,17 +61,46 @@ export function cheminNormalise(chemin: string): string {
 }
 
 export function demandeDe(chemin: string): Demande {
-  const m = ADRESSE.exec(cheminNormalise(chemin));
-  if (!m) return { genre: 'passe' };
-  const [, slug, n, photos] = m;
-  const numero = Number(n);
-  if (photos)
+  const lu = cheminNormalise(chemin);
+  const m = ADRESSE.exec(lu);
+  if (m) {
+    const [, slug, n, photos] = m;
+    const numero = Number(n);
+    if (photos)
+      return slug
+        ? { genre: 'photos', numero, canonique: `/ecoles/${slug}-${numero}/photos/` }
+        : { genre: 'passe' };
     return slug
-      ? { genre: 'photos', numero, canonique: `/ecoles/${slug}-${numero}/photos/` }
-      : { genre: 'passe' };
-  return slug
-    ? { genre: 'fiche', numero, canonique: `/ecoles/${slug}-${numero}/` }
-    : { genre: 'lienCourt', numero, canonique: `/ecoles/${numero}/` };
+      ? { genre: 'fiche', numero, canonique: `/ecoles/${slug}-${numero}/` }
+      : { genre: 'lienCourt', numero, canonique: `/ecoles/${numero}/` };
+  }
+  const contact = CONTACT_FICHE.exec(lu);
+  if (contact) {
+    const numero = Number(contact[1]);
+    return { genre: 'contact', numero, canonique: `/contact/fiche/${numero}/` };
+  }
+  const contribution = CONTRIBUTION_FICHE.exec(lu);
+  if (contribution) {
+    const numero = Number(contribution[1]);
+    return { genre: 'contribution', numero, canonique: `/contribuer/fiche/${numero}.json` };
+  }
+  const qr = QR_FICHE.exec(lu);
+  if (qr) {
+    const numero = Number(qr[1]);
+    return { genre: 'qr', numero, canonique: `/partage/qr/${numero}.svg` };
+  }
+  const affiche = AFFICHE_FICHE.exec(lu);
+  if (affiche) {
+    const numero = Number(affiche[1]);
+    return { genre: 'affiche', numero, canonique: `/partage/affiche/${numero}/` };
+  }
+  const imagePartage = IMAGE_PARTAGE_FICHE.exec(lu);
+  if (imagePartage) {
+    const [, slug, n] = imagePartage;
+    const numero = Number(n);
+    return { genre: 'imagePartage', numero, canonique: `/partage/ecoles/${slug}-${numero}.png` };
+  }
+  return { genre: 'passe' };
 }
 
 // Ce qu'une page calculée doit montrer ------------------------------------------------------------------------------------
@@ -148,6 +206,36 @@ export function aConfirmer(numero: number, renvoi: boolean, montre: readonly num
   const autres = montre.filter((n) => n !== numero);
   if (renvoi) return autres.length > 0 ? autres : [numero];
   return [numero, ...autres];
+}
+
+/** Deux dates ISO représentent le même instant, microsecondes PostgreSQL comprises. */
+function memeInstant(a: string, b: string): boolean {
+  if (a === b) return true;
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  if (!Number.isFinite(ta) || !Number.isFinite(tb) || ta !== tb) return false;
+  const micro = (s: string) => (/\.(\d+)/.exec(s)?.[1] ?? '').padEnd(6, '0').slice(0, 6);
+  return micro(a) === micro(b);
+}
+
+/**
+ * Une ressource statique numérotée construite peut-elle encore être servie (ticket 316) ? Si la construction porte la date
+ * `updated_at` lue dans la base pour cette école, les deux dates viennent de la même horloge et doivent coïncider : après un
+ * retrait puis un rétablissement rapide avec modification, la date a avancé et la ressource construite avant est refusée tant
+ * qu'une construction à jour n'a pas remplacé le fichier. Sans cette date au manifeste (repli), une décision `perimee` du
+ * registre ou une modification postérieure à `construitLe` suffit à refuser.
+ */
+export function ressourceFraiche(o: {
+  decisionRegistre: Decision;
+  construitLe: string;
+  majConstruite: string | null;
+  majBase: string;
+}): boolean {
+  if (o.majConstruite !== null) return memeInstant(o.majBase, o.majConstruite);
+  if (o.decisionRegistre === 'perimee') return false;
+  const tBase = Date.parse(o.majBase);
+  const tConstruit = Date.parse(o.construitLe);
+  return Number.isFinite(tBase) && Number.isFinite(tConstruit) && tBase <= tConstruit;
 }
 
 // Les intentions ----------------------------------------------------------------------------------------------------------

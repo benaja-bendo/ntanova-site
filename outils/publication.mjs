@@ -10,6 +10,12 @@ import { fichesLiees } from '../src/modele/liens-de-fiches.ts';
 const IMAGES = /^\/(medias|photos|partage)\//;
 // Les fiches, leurs liens courts, leurs photos et les pages de renvoi de leurs anciennes adresses.
 const PAGE_D_UNE_FICHE = /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?\/index\.html$/;
+const CONTACT_CONSTRUIT = /^\/contact\/fiche\/([1-9]\d{5})\/index\.html$/;
+const CONTRIBUTION_CONSTRUITE = /^\/contribuer\/fiche\/([1-9]\d{5})\.json$/;
+const QR_CONSTRUIT = /^\/partage\/qr\/([1-9]\d{5})\.svg$/;
+const AFFICHE_CONSTRUITE = /^\/partage\/affiche\/([1-9]\d{5})\/index\.html$/;
+const IMAGE_PARTAGE_CONSTRUITE = /^\/partage\/ecoles\/([a-z0-9-]+)-([1-9]\d{5})\.png$/;
+const REGISTRE_VERSIONS = Symbol.for('ntanova.publication-versions');
 
 function* fichiers(dossier) {
   for (const e of readdirSync(dossier, { withFileTypes: true })) {
@@ -17,6 +23,18 @@ function* fichiers(dossier) {
     if (e.isDirectory()) yield* fichiers(chemin);
     else yield chemin;
   }
+}
+
+/** L'adresse canonique de l'une des cinq ressources numérotées construites, ou `null` pour tout autre fichier (ticket 316). */
+export function ressourceConstruite(chemin) {
+  const contact = CONTACT_CONSTRUIT.exec(chemin);
+  if (contact) return `/contact/fiche/${contact[1]}/`;
+  if (CONTRIBUTION_CONSTRUITE.test(chemin)) return chemin;
+  if (QR_CONSTRUIT.test(chemin)) return chemin;
+  const affiche = AFFICHE_CONSTRUITE.exec(chemin);
+  if (affiche) return `/partage/affiche/${affiche[1]}/`;
+  if (IMAGE_PARTAGE_CONSTRUITE.test(chemin)) return chemin;
+  return null;
 }
 
 /** Ce que le manifeste retient d'une page sous `/ecoles/` : sa fiche, son genre et les fiches qu'elle montre. */
@@ -64,6 +82,7 @@ export default function integrationPublication() {
     hooks: {
       'astro:config:setup': ({ injectRoute }) => {
         debut = new Date();
+        globalThis[REGISTRE_VERSIONS] = new Map();
         injectRoute({
           pattern: '/ecoles/[fiche]',
           entrypoint: './src/publication/fiche.astro',
@@ -77,8 +96,11 @@ export default function integrationPublication() {
           (f) => `/${relative(racine, f).split(sep).join('/')}`,
         );
         const pages = {};
+        const ressources = [];
         let teteDeFiche;
         for (const c of chemins) {
+          const ressource = ressourceConstruite(c);
+          if (ressource) ressources.push(ressource);
           if (!PAGE_D_UNE_FICHE.test(c)) continue;
           const html = readFileSync(join(racine, c), 'utf8');
           const [canonique, page] = pageConstruite(c, html);
@@ -86,6 +108,15 @@ export default function integrationPublication() {
           if (!teteDeFiche && page.genre === 'fiche' && !page.renvoi)
             teteDeFiche = html.slice(0, html.indexOf('</head>'));
         }
+        ressources.sort();
+        const versionsLues = globalThis[REGISTRE_VERSIONS];
+        delete globalThis[REGISTRE_VERSIONS];
+        const versions =
+          versionsLues instanceof Map ? Object.fromEntries(versionsLues.entries()) : {};
+        if (ressources.length > 0 && Object.keys(versions).length === 0)
+          throw new Error(
+            'Publication ciblée : versions de construction introuvables pour les ressources numérotées.',
+          );
         const entetes = entetesDeToutLeSite(readFileSync(join(racine, '_headers'), 'utf8'));
         if (!entetes['Content-Security-Policy']?.startsWith('default-src'))
           throw new Error('Publication ciblée : en-têtes du site introuvables dans `_headers`.');
@@ -98,9 +129,13 @@ export default function integrationPublication() {
             fichiers: chemins.filter((c) => IMAGES.test(c)),
             teteDeFiche,
             pages,
+            ressources,
+            versions,
           }),
         );
-        logger.info(`${Object.keys(pages).length} page(s) de fiche au manifeste.`);
+        logger.info(
+          `${Object.keys(pages).length} page(s) de fiche et ${ressources.length} ressource(s) numérotée(s) au manifeste.`,
+        );
       },
     },
   };

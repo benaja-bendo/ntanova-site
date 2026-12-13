@@ -28,6 +28,10 @@ export interface Manifeste {
   teteDeFiche?: string;
   /** Par adresse canonique. */
   pages: Readonly<Record<string, PageConstruite>>;
+  /** Les cinq ressources numérotées présentes dans la construction, par adresse canonique (ticket 316). */
+  ressources?: ReadonlySet<string>;
+  /** Date `updated_at` lue pour chaque fiche à la construction, par numéro public (ticket 316). */
+  versions?: Readonly<Record<string, string>>;
 }
 
 let gardee: Manifeste | null = null;
@@ -48,7 +52,17 @@ export async function lireManifeste(): Promise<Manifeste> {
   if (gardee) return gardee;
   const r = await lireStatique(CHEMIN_MANIFESTE);
   if (!r.ok) throw new Error(`Manifeste de construction illisible (${r.status}).`);
-  const lu = (await r.json()) as Omit<Manifeste, 'fichiers'> & { fichiers: string[] };
-  gardee = { ...lu, fichiers: new Set(lu.fichiers) };
+  const { fichiers, ressources, ...reste } = (await r.json()) as Omit<
+    Manifeste,
+    'fichiers' | 'ressources'
+  > & {
+    fichiers: string[];
+    ressources?: string[];
+  };
+  gardee = {
+    ...reste,
+    fichiers: new Set(fichiers),
+    ...(ressources ? { ressources: new Set(ressources) } : {}),
+  };
   return gardee;
 }
