@@ -107,17 +107,26 @@ describe('publication ciblée (ticket 311) : les adresses', () => {
       '/ecoles/cs-2000-482913/',
       '/ecoles/cs-2000-482913',
       '/ecoles/cs-2000-482913/index.html',
+      '/ecoles/cs-2000-482913/index',
+      '/ecoles/cs-2000-482913/index/',
+      '/ecoles/cs-2000-482913.html',
       '//ecoles//cs-2000-482913/',
       '/ecoles/cs-2000-%3482913/',
       '/%65coles/cs-2000-482913/',
     ])
       expect(demandeDe(chemin), chemin).toEqual(fiche);
-    expect(demandeDe('/ecoles/482913/')).toEqual({
-      genre: 'lienCourt',
-      numero: 482913,
-      canonique: '/ecoles/482913/',
-    });
-    expect(demandeDe('/ecoles/cs-482913/photos/')).toMatchObject({ genre: 'photos' });
+    for (const fin of ['/', '', '/index.html', '/index', '/index/', '.html']) {
+      expect(demandeDe(`/ecoles/482913${fin}`), fin).toEqual({
+        genre: 'lienCourt',
+        numero: 482913,
+        canonique: '/ecoles/482913/',
+      });
+      expect(demandeDe(`/ecoles/cs-482913/photos${fin}`), fin).toEqual({
+        genre: 'photos',
+        numero: 482913,
+        canonique: '/ecoles/cs-482913/photos/',
+      });
+    }
   });
 
   it('laisse la liste, les lieux et le reste aux fichiers construits', () => {
@@ -128,6 +137,9 @@ describe('publication ciblée (ticket 311) : les adresses', () => {
       '/ecoles/ecole-1234567/',
       '/ecoles/Ecole-482913/',
       '/ecoles/482913/photos/',
+      '/ecoles/482913/photos.html',
+      '/ecoles/pointe-noire/index',
+      '/ecoles/pointe-noire.html',
       '/ecoles/%E0%A4%A/',
       '/contact/',
     ])

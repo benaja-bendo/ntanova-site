@@ -42,6 +42,12 @@ const COUVERTURE_T = uuid('32000000', 1);
 const ENSEIGNE_A = uuid('40000000', 1);
 const NOUVELLE_A = uuid('50000000', 1);
 const GALERIE_A = `/ecoles/ecole-a-${NUMEROS.a}/photos/`;
+const FICHE_A = `/ecoles/ecole-a-${NUMEROS.a}/`;
+const COURT_A = `/ecoles/${NUMEROS.a}/`;
+const FICHE_T = `/ecoles/temoin-${NUMEROS.t}/`;
+/** Les écritures que le serveur de fichiers renvoie à la page construite, en 307. */
+const ecritures = (page: string) =>
+  ['/index', '/index/', '.html'].map((fin) => `${page.slice(0, -1)}${fin}`);
 
 const URLS = {
   enseigne: `/photos/${ENSEIGNE_A}.webp`,
@@ -224,6 +230,10 @@ const env = {
       const q = typeof entree === 'string' ? new Request(entree) : entree;
       const chemin = new URL(q.url).pathname;
       lusDansLesFichiers.push(`${q.method} ${chemin}`);
+      // Comme Cloudflare (`auto-trailing-slash`) : la page existe, son autre écriture y renvoie.
+      const page = chemin.replace(/(?:\/index\/?|\.html)$/, '/');
+      if (page !== chemin && disque.has(page))
+        return new Response(null, { status: 307, headers: { Location: page } });
       if (!disque.has(chemin))
         return new Response('<title>Page introuvable · NTanova</title>', { status: 404 });
       const headers = { 'Content-Type': 'image/webp', ETag: '"octets"' };
@@ -249,7 +259,7 @@ const statuts = (chemins: string[]) => Promise.all(chemins.map(statut));
 const deployer = async () => {
   const m = await construire();
   courant.manifeste = m;
-  disque = new Set([...m.fichiers, ...Object.keys(m.pages)]);
+  disque = new Set([...m.fichiers, ...Object.keys(m.pages), FICHE_A, COURT_A, FICHE_T]);
   return m;
 };
 
@@ -462,5 +472,43 @@ describe('lot 3b (ticket 316) : la page des photos', () => {
     await refuse(URLS.photo, 404);
     await refuse(GALERIE_A, 503);
     expect(await statuts([URLS.enseigne, URLS.logo, URLS.temoin])).toEqual([200, 200, 200]);
+  });
+});
+
+describe('lot 3b (ticket 316) : /index, /index/ et .html ne contournent pas le contrôle', () => {
+  const DE_L_ECOLE = [FICHE_A, COURT_A, GALERIE_A];
+  /** Autorisée : le renvoi à l'adresse canonique, paramètres gardés, sans cache. */
+  async function renvoie(page: string) {
+    for (const chemin of ecritures(page))
+      for (const init of [{}, { method: 'HEAD' }, { headers: { Range: 'bytes=0-2' } }]) {
+        const r = await demander(`${chemin}?v=2`, init);
+        expect(
+          [r.status, r.headers.get('Location'), r.headers.get('Cache-Control')],
+          chemin,
+        ).toEqual([307, `${page}?v=2`, 'no-store']);
+      }
+  }
+
+  it('école retirée : 404 dès le premier saut, comme un numéro inconnu ; le témoin garde ses renvois', async () => {
+    site('a').publiee = false;
+    const inconnues = ['/ecoles/inconnue-999999/', '/ecoles/999999/', '/ecoles/x-999999/photos/'];
+    for (const page of [...DE_L_ECOLE, ...inconnues])
+      for (const chemin of ecritures(page)) await refuse(chemin, 404);
+    await renvoie(FICHE_T);
+    site('a').publiee = true;
+    for (const page of DE_L_ECOLE) await renvoie(page);
+  });
+
+  it('galerie périmée : 503 dès le premier saut ; la fiche et son lien court renvoient encore', async () => {
+    b.medias = b.medias.filter((m) => m.id !== PHOTOS_A[0]);
+    for (const chemin of ecritures(GALERIE_A)) await refuse(chemin, 503);
+    for (const page of [FICHE_A, COURT_A]) await renvoie(page);
+  });
+
+  it('base en panne : 503 dès le premier saut, puis retour', async () => {
+    b.coupee = true;
+    for (const page of DE_L_ECOLE) for (const chemin of ecritures(page)) await refuse(chemin, 503);
+    b.coupee = false;
+    for (const page of DE_L_ECOLE) await renvoie(page);
   });
 });

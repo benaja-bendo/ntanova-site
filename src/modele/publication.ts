@@ -44,7 +44,8 @@ export function estRessourceDeFiche(genre: GenreDeDemande): genre is GenreRessou
   return RESSOURCES.has(genre);
 }
 
-const ADRESSE = /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(\/index\.html|\/)?$/;
+const ADRESSE =
+  /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(?:\/index\.html|\/index\/?|\.html|\/)?$/;
 const IMAGE_D_ECOLE = /^\/(?:photos|medias)\//;
 const CONTACT_FICHE = /^\/contact\/fiche\/([1-9]\d{5})(?:\/index\.html|\/index\/?|\.html|\/)?$/;
 const CONTRIBUTION_FICHE = /^\/contribuer\/fiche\/([1-9]\d{5})\.json$/;
