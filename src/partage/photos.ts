@@ -2,6 +2,8 @@
 import { FORMATS_ENSEIGNE } from '../modele/fiche-mince';
 import sharp from 'sharp';
 import { BUDGET_PHOTO_PUBLIQUE } from '../modele/photos-publiques';
+import { FORMATS_MEDIA, type FormatMedia } from '../modele/vitrine';
+import { preparerVariantes, type OptionsVariantes, type Variantes } from './variantes';
 export async function photoPourLeSite(source: Uint8Array): Promise<Uint8Array> {
   if (source.length > 2097152) throw new Error('Photo publique trop lourde à la source.');
   for (const largeur of [720, 480, 320, 200]) {
@@ -65,31 +67,74 @@ export async function estEnHauteur(source: Uint8Array): Promise<boolean> {
   return tournee ? width > height : height > width;
 }
 
-async function decliner(source: Uint8Array) {
+/** Les trois WebP d'une enseigne et son orientation, en une lecture (ticket 309). */
+export async function declinerEnseigne(source: Uint8Array): Promise<Variantes> {
   return {
     portrait: await estEnHauteur(source),
-    fiche: await photoPourLeSite(source),
-    carree: await mediaPourLeSite(source, FORMATS_ENSEIGNE.carree, true),
-    large: await mediaPourLeSite(source, FORMATS_ENSEIGNE.large, true),
+    fichiers: {
+      fiche: await photoPourLeSite(source),
+      carree: await mediaPourLeSite(source, FORMATS_ENSEIGNE.carree, true),
+      large: await mediaPourLeSite(source, FORMATS_ENSEIGNE.large, true),
+    },
   };
 }
+const FORMES_ENSEIGNE = ['fiche', 'carree', 'large'] as const;
+interface FormesEnseigne {
+  portrait: boolean;
+  fiche: Uint8Array;
+  carree: Uint8Array;
+  large: Uint8Array;
+}
 
-// Une construction Astro traverse les fiches et les formats en plusieurs passes.
-// Conserver les premières entrées évite de tout évincer à chaque passe.
-// 512 × (32 + 6 + 12) Kio = 25 Mio de WebP au plus, hors traitements en cours.
-// Au-delà, seule la dernière enseigne supplémentaire sert aux vignettes adjacentes.
-export function preparerEnseignes(lire: (id: string) => Promise<Uint8Array>) {
-  const cache = new Map<string, ReturnType<typeof decliner>>();
-  let derniere: string | undefined;
-  return (id: string) => {
-    const connue = cache.get(id);
-    if (connue) return connue;
-    if (cache.size >= 511) {
-      if (derniere !== undefined) cache.delete(derniere);
-      derniere = id;
+/** Lot 3a (ticket 314) : toutes les variantes demandées d'une image publique, depuis une seule lecture de sa source. */
+export async function declinerMedia(
+  source: Uint8Array,
+  formats: readonly string[],
+): Promise<Variantes> {
+  const fichiers: Record<string, Uint8Array> = {};
+  for (const f of formats) {
+    const format = f as FormatMedia;
+    if (!(format in FORMATS_MEDIA)) throw new Error('Format d’image inconnu.');
+    fichiers[format] = await mediaPourLeSite(
+      source,
+      FORMATS_MEDIA[format],
+      format === 'logo' || format === 'carree',
+    );
+  }
+  return { fichiers, portrait: false };
+}
+
+/** La miniature posée par l'administration suffit quand aucun grand format n'est demandé ; sinon l'original sert à tous. */
+export const miniatureSuffit = (formats: readonly string[]) =>
+  formats.every((f) => f === 'vignette' || f === 'logo' || f === 'carree');
+
+// Une préparation par enseigne et par construction (ticket 309) ; avec un dépôt, une par version autorisée (ticket 314). Avec la
+// lecture de version, chaque rendu relit le droit pour la fiche qui attend l'enseigne (`attendu`, son site).
+export function preparerEnseignes(
+  lire: (id: string, version?: string) => Promise<Uint8Array>,
+  options: Pick<OptionsVariantes, 'depot' | 'version' | 'versions' | 'suivi'> = { depot: null },
+) {
+  const obtenir = preparerVariantes({
+    genre: 'enseignes',
+    ...options,
+    lire: (id, _formats, version) => lire(id, version),
+    decliner: (source) => declinerEnseigne(source),
+  });
+  // La même promesse pour la même enseigne, tant qu'elle reste en mémoire (sans lecture de version).
+  const formes = new WeakMap<Promise<Variantes>, Promise<FormesEnseigne>>();
+  const enseigne = (id: string, attendu: string): Promise<FormesEnseigne> => {
+    const variantes = obtenir(id, FORMES_ENSEIGNE, attendu);
+    let connue = formes.get(variantes);
+    if (!connue) {
+      connue = variantes.then(({ portrait, fichiers }) => ({
+        portrait,
+        fiche: fichiers['fiche']!,
+        carree: fichiers['carree']!,
+        large: fichiers['large']!,
+      }));
+      formes.set(variantes, connue);
     }
-    const formats = lire(id).then(decliner);
-    cache.set(id, formats);
-    return formats;
+    return connue;
   };
+  return Object.assign(enseigne, { preparateur: obtenir });
 }

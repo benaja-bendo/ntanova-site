@@ -16,6 +16,7 @@ import { obtenirSite, pointDesDemandes } from '../../infra/index';
 import { couvertureDeLaFiche, ecolesProches } from '../../modele/fiche-mince';
 import { apercuDeLaFiche, pageDeLaFiche } from '../../modele/page-fiche';
 import { enseigne } from '../../partage/enseignes';
+import { rattacheAuSite } from '../../modele/rattachement-images';
 import { lienCarteDuLieu } from '../../modele/carte/navigation';
 import {
   deLieu,
@@ -174,7 +175,9 @@ const manque = page
 const proches = e ? ecolesProches(e, site.ecoles) : [];
 const couvertureDeE = e ? couvertureDeLaFiche(e) : null;
 const couvertureEnHauteur =
-  couvertureDeE?.genre === 'enseigne' ? (await enseigne(couvertureDeE.photo.id)).portrait : false;
+  couvertureDeE?.genre === 'enseigne' && e
+    ? (await enseigne(couvertureDeE.photo.id, rattacheAuSite(e.id))).portrait
+    : false;
 const lieuDesProches =
   zone && proches.length > 0 && ecolesSous(zone).length > 1
     ? { nom: deLieu(zone.division.nom, zone.division.niveau), lien: lienDivision(zone.chemin) }

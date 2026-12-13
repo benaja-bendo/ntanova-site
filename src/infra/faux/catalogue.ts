@@ -1,6 +1,11 @@
 import { photoExemple } from './photo-exemple';
 import { jourDuCongo } from '../../modele/date-declaration';
 import { decaler, type MediaPublic } from '../../modele/vitrine';
+import {
+  rattacheALaNouvelle,
+  rattacheALEtablissement,
+  rattacheAuSite,
+} from '../../modele/rattachement-images';
 import type {
   DivisionPublique,
   DomainePublic,
@@ -849,11 +854,60 @@ const ETAPE_RETRAIT =
 const idsDuRetrait =
   import.meta.env.SSR && ETAPE_RETRAIT === 'avant' ? [RETRAIT_FAUX.photo, RETRAIT_FAUX.image] : [];
 
+/**
+ * Lot 3a (ticket 314), arbitrage du 13/12 : comme la projection, une image fictive n'a de version que pour la fiche qui l'attend
+ * (le logo pour son établissement, l'image d'une nouvelle pour la nouvelle de son site, les autres pour leur site).
+ */
+let rattachementsFaux: Promise<Map<string, Set<string>>> | null = null;
+const rattachements = () =>
+  (rattachementsFaux ??= (async () => {
+    const r = new Map<string, Set<string>>();
+    const poser = (id: string | undefined, attendu: string) => {
+      if (id) r.set(id, (r.get(id) ?? new Set()).add(attendu));
+    };
+    for (const e of await catalogueFaux.ecoles()) {
+      poser(e.photo?.id, rattacheAuSite(e.id));
+      poser(e.medias?.logo?.id, rattacheALEtablissement(e.institutionId));
+      poser(e.medias?.couverture?.id, rattacheAuSite(e.id));
+      for (const m of e.medias?.galerie ?? []) poser(m.id, rattacheAuSite(e.id));
+      for (const n of e.nouvelles ?? []) poser(n.media?.id, rattacheALaNouvelle(e.id));
+    }
+    return r;
+  })());
+const versionFictive = async (id: string, attendu: string) =>
+  (await rattachements()).get(id)?.has(attendu) ? 'fictive' : null;
+
 export const catalogueFaux: PortCatalogue = {
   async lireMedia(id) {
     if (!MEDIAS_FAUX.has(id) && !(idsDuRetrait as string[]).includes(id))
       throw new Error('Image inconnue.');
     return photoExemple();
+  },
+  // Lot 3a (ticket 314) : une seule version par image fictive, pour la fiche qui l'attend.
+  async versionMedia(id, attendu) {
+    return versionFictive(id, attendu);
+  },
+  // Image par image : les essais qui retirent une image en cours de construction passent par la lecture unitaire.
+  async versionsMedia(attendus) {
+    return new Map(
+      await Promise.all(
+        [...attendus].map(
+          async ([id, a]) => [id, await catalogueFaux.versionMedia!(id, a)] as const,
+        ),
+      ),
+    );
+  },
+  async versionsPhotosPubliques(attendus) {
+    return new Map(
+      await Promise.all(
+        [...attendus].map(
+          async ([id, a]) => [id, await catalogueFaux.versionPhotoPublique!(id, a)] as const,
+        ),
+      ),
+    );
+  },
+  async versionPhotoPublique(id, attendu) {
+    return versionFictive(id, attendu);
   },
   async lirePhotoPublique(id) {
     if (

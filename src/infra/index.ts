@@ -135,17 +135,55 @@ export function obtenirSite(): Promise<Site> {
 }
 
 // Le catalogue contrôle le droit de lecture. Ne pas conserver les originaux.
-export async function obtenirPhotoPublique(id: string): Promise<Uint8Array> {
+export async function obtenirPhotoPublique(id: string, version?: string): Promise<Uint8Array> {
   const c = await obtenirCatalogue();
   if (!c.lirePhotoPublique) throw new Error('Lecture de photo publique indisponible.');
-  return c.lirePhotoPublique(id);
+  return c.lirePhotoPublique(id, version);
 }
 
 /** v2 (13/11) : les octets d'une image publique d'une école (logo, couverture, galerie, nouvelle), à la construction. */
-export async function obtenirMedia(id: string, miniature: boolean): Promise<Uint8Array> {
+export async function obtenirMedia(
+  id: string,
+  miniature: boolean,
+  version?: string,
+): Promise<Uint8Array> {
   const c = await obtenirCatalogue();
   if (!c.lireMedia) throw new Error('Lecture des images publiques indisponible.');
-  return c.lireMedia(id, miniature);
+  return c.lireMedia(id, miniature, version);
+}
+
+/**
+ * Lot 3a (ticket 314) : la version publique d'une image pour la fiche qui l'attend, lue avant et après la préparation de ses
+ * variantes ; `null` si elle n'est pas (ou plus) publique ou si elle est rattachée à une autre fiche. Une empreinte de son
+ * rattachement et de ses chemins de stockage, jamais le chemin lui-même. Une panne lève une erreur.
+ */
+export async function obtenirVersionPhotoPublique(
+  id: string,
+  attendu: string,
+): Promise<string | null> {
+  const c = await obtenirCatalogue();
+  if (!c.versionPhotoPublique) throw new Error('Version de photo publique indisponible.');
+  return c.versionPhotoPublique(id, attendu);
+}
+export async function obtenirVersionMedia(id: string, attendu: string): Promise<string | null> {
+  const c = await obtenirCatalogue();
+  if (!c.versionMedia) throw new Error('Version des images publiques indisponible.');
+  return c.versionMedia(id, attendu);
+}
+/** Les mêmes, pour plusieurs images en une consultation par lot : le contrôle final, une fois toutes les pages écrites. */
+export async function obtenirVersionsPhotosPubliques(
+  attendus: ReadonlyMap<string, string>,
+): Promise<ReadonlyMap<string, string | null>> {
+  const c = await obtenirCatalogue();
+  if (!c.versionsPhotosPubliques) throw new Error('Version de photo publique indisponible.');
+  return c.versionsPhotosPubliques(attendus);
+}
+export async function obtenirVersionsMedia(
+  attendus: ReadonlyMap<string, string>,
+): Promise<ReadonlyMap<string, string | null>> {
+  const c = await obtenirCatalogue();
+  if (!c.versionsMedia) throw new Error('Version des images publiques indisponible.');
+  return c.versionsMedia(attendus);
 }
 
 /**

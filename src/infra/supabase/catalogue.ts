@@ -20,6 +20,13 @@ import type {
 } from '../../modele/ports';
 
 const TAILLE_PAGE = 1000;
+
+/**
+ * Lot 3a (ticket 314), arbitrage du 13/12 : les chemins de chaque version d'image lue pendant la construction, par base, genre,
+ * image et version. Une version vient d'être autorisée pour sa fiche ; la télécharger ne redemande pas ses chemins. Ce n'est pas
+ * une autorisation : chaque rendu relit la version, avant et après la préparation. Jamais écrit, jamais servi.
+ */
+const cheminsLus = new Map<string, { plein: string; mini: string | null }>();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 interface LigneAgrementPublic {
@@ -142,17 +149,65 @@ export function creerCatalogue(
     return (chemin: string) => parChemin.get(chemin) ?? [];
   };
 
+  // Lot 3a (ticket 314) : les chemins d'une version lue, retenus pour la télécharger ensuite.
+  const retenir =
+    (genre: 'photo' | 'media') =>
+    (id: string, version: string, chemins: { plein: string; mini: string | null }) =>
+      cheminsLus.set(`${url}|${genre}|${id}|${version}`, chemins);
+  const cheminsDe = (genre: 'photo' | 'media', id: string, version: string | undefined) =>
+    version ? cheminsLus.get(`${url}|${genre}|${id}|${version}`) : undefined;
+
   return {
-    async lirePhotoPublique(id) {
+    // Lot 3a (ticket 314) : chargé à l'appel, à la construction seulement ; les pages publiques n'emportent pas ce calcul.
+    async versionPhotoPublique(id, attendu) {
+      return (await import('./versions-images')).versionPhotoPublique(
+        lireTout,
+        id,
+        attendu,
+        retenir('photo'),
+      );
+    },
+    async versionMedia(id, attendu) {
+      return (await import('./versions-images')).versionMedia(
+        lireTout,
+        id,
+        attendu,
+        retenir('media'),
+      );
+    },
+    async versionsPhotosPubliques(attendus) {
+      return (await import('./versions-images')).versionsPhotosPubliques(
+        lireTout,
+        attendus,
+        retenir('photo'),
+      );
+    },
+    async versionsMedia(attendus) {
+      return (await import('./versions-images')).versionsMedia(lireTout, attendus, retenir('media'));
+    },
+    async lirePhotoPublique(id, version) {
       if(!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Photo publique inconnue.');
-      const [p]=await lireTout<{storage_path:string}>(`public_campus_photos?select=storage_path&id=eq.${id}`);
+      // Lot 3a : les chemins de la version qui vient d'être lue ; sinon, la projection, comme avant.
+      const connus = cheminsDe('photo', id, version);
+      const [p] = connus
+        ? [{ storage_path: connus.plein }]
+        : await lireTout<{ storage_path: string }>(`public_campus_photos?select=storage_path&id=eq.${id}`);
       if(!p) throw new Error('Photo non publiée.');
       const r=await fetch(`${url}/storage/v1/object/releves/${p.storage_path}`,{headers:{apikey:cle,Authorization:`Bearer ${cle}`}});
       if(!r.ok) throw new Error(`Photo publique illisible (${r.status}).`);
       return new Uint8Array(await r.arrayBuffer());
     },
-    async lireMedia(id, miniature) {
+    async lireMedia(id, miniature, version) {
       if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Image publique inconnue.');
+      const connus = cheminsDe('media', id, version);
+      if (connus) {
+        const r = await fetch(
+          `${url}/storage/v1/object/releves/${(miniature && connus.mini) || connus.plein}`,
+          { headers: { apikey: cle, Authorization: `Bearer ${cle}` } },
+        );
+        if (!r.ok) throw new Error(`Image publique illisible (${r.status}).`);
+        return new Uint8Array(await r.arrayBuffer());
+      }
       // Une image de la galerie, du logo ou de la couverture ; sinon celle d'une nouvelle, servie sous l'identifiant de la nouvelle.
       const [m] = await lireTout<{ storage_path: string; thumb_path: string | null }>(
         `public_campus_media?select=storage_path,thumb_path&id=eq.${id}`,

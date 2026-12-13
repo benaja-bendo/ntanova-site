@@ -1650,9 +1650,26 @@ export interface EcolePubliee {
 
 /** Lu à la construction du site : les pages publiques n'appellent jamais la base. */
 export interface PortCatalogue {
-  lirePhotoPublique?(id: string): Promise<Uint8Array>;
-  /** v2 (13/11) : les octets d'une image publique ; `miniature` lit la miniature quand l'administration en a posé une. */
-  lireMedia?(id: string, miniature: boolean): Promise<Uint8Array>;
+  lirePhotoPublique?(id: string, version?: string): Promise<Uint8Array>;
+  /**
+   * v2 (13/11) : les octets d'une image publique ; `miniature` lit la miniature quand l'administration en a posé une. Lot 3a :
+   * avec la version qui vient d'être lue, ses chemins ne sont pas redemandés.
+   */
+  lireMedia?(id: string, miniature: boolean, version?: string): Promise<Uint8Array>;
+  /**
+   * Lot 3a (ticket 314) : l'empreinte de la version publique d'une photo d'enseigne pour la fiche qui l'attend (`attendu`, voir
+   * `modele/rattachement-images.ts`) ; `null` si elle n'est pas publique ou si elle est rattachée à une autre fiche.
+   */
+  versionPhotoPublique?(id: string, attendu: string): Promise<string | null>;
+  /** Lot 3a (ticket 314) : la même chose pour une image d'école ou celle d'une nouvelle, selon l'attente de la fiche. */
+  versionMedia?(id: string, attendu: string): Promise<string | null>;
+  /** Lot 3a (ticket 314) : les mêmes versions pour plusieurs images, en une consultation par lot (contrôle final). */
+  versionsPhotosPubliques?(
+    attendus: ReadonlyMap<string, string>,
+  ): Promise<ReadonlyMap<string, string | null>>;
+  versionsMedia?(
+    attendus: ReadonlyMap<string, string>,
+  ): Promise<ReadonlyMap<string, string | null>>;
   /** `GET /public/divisions` */
   divisions(): Promise<DivisionPublique[]>;
   /** `GET /public/ecoles` */

@@ -3,6 +3,7 @@
 import type { APIRoute, GetStaticPaths } from 'astro';
 import { obtenirSite } from '../../../infra/index';
 import { FORMATS_ENSEIGNE, type FormeVignette } from '../../../modele/fiche-mince';
+import { rattacheAuSite } from '../../../modele/rattachement-images';
 import { enseigne } from '../../../partage/enseignes';
 
 export const getStaticPaths = (async () => {
@@ -11,14 +12,15 @@ export const getStaticPaths = (async () => {
     e.photo
       ? (Object.keys(FORMATS_ENSEIGNE) as FormeVignette[]).map((forme) => ({
           params: { fichier: `${e.photo!.id}-${forme}` },
-          props: { id: e.photo!.id, forme },
+          // Lot 3a (ticket 314) : l'enseigne du site de cette fiche.
+          props: { id: e.photo!.id, forme, attendu: rattacheAuSite(e.id) },
         }))
       : [],
   );
 }) satisfies GetStaticPaths;
 
 export const GET: APIRoute = async ({ props }) => {
-  const { id, forme } = props as { id: string; forme: FormeVignette };
-  const image = (await enseigne(id))[forme];
+  const { id, forme, attendu } = props as { id: string; forme: FormeVignette; attendu: string };
+  const image = (await enseigne(id, attendu))[forme];
   return new Response(new Uint8Array(image), { headers: { 'Content-Type': 'image/webp' } });
 };
