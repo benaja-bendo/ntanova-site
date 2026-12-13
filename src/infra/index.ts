@@ -149,6 +149,21 @@ export async function obtenirMedia(id: string, miniature: boolean): Promise<Uint
 }
 
 /**
+ * Lot 3a (#314) : la version publique d'une image, lue juste avant de rendre ses variantes ; `null` si elle n'est pas (ou plus)
+ * publique. Une empreinte de ses chemins de stockage, jamais le chemin lui-même. Une panne lève une erreur.
+ */
+export async function obtenirVersionPhotoPublique(id: string): Promise<string | null> {
+  const c = await obtenirCatalogue();
+  if (!c.versionPhotoPublique) throw new Error('Version de photo publique indisponible.');
+  return c.versionPhotoPublique(id);
+}
+export async function obtenirVersionMedia(id: string): Promise<string | null> {
+  const c = await obtenirCatalogue();
+  if (!c.versionMedia) throw new Error('Version des images publiques indisponible.');
+  return c.versionMedia(id);
+}
+
+/**
  * Lot 4 (16/11/2026) : où une page publique envoie « Demander la vérification », la demande d'une famille comptée sans nom ni
  * numéro (`count_family_demand`, lot 1). Le petit script de la fiche poste à cette adresse avec la clé publique ; sous le faux
  * serveur, il répond lui-même ; sans adresse de base, la fiche n'a pas le bouton.

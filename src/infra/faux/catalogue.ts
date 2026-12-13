@@ -855,6 +855,19 @@ export const catalogueFaux: PortCatalogue = {
       throw new Error('Image inconnue.');
     return photoExemple();
   },
+  // Lot 3a (#314) : une seule version par image fictive.
+  async versionMedia(id) {
+    return MEDIAS_FAUX.has(id) || (idsDuRetrait as string[]).includes(id) ? 'fictive' : null;
+  },
+  async versionPhotoPublique(id) {
+    return [
+      '93000000-0000-4000-8000-000000000001',
+      '93000000-0000-4000-8000-000000000002',
+      ...(idsDuRetrait as string[]),
+    ].includes(id)
+      ? 'fictive'
+      : null;
+  },
   async lirePhotoPublique(id) {
     if (
       !['93000000-0000-4000-8000-000000000001', '93000000-0000-4000-8000-000000000002'].includes(

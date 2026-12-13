@@ -142,7 +142,42 @@ export function creerCatalogue(
     return (chemin: string) => parChemin.get(chemin) ?? [];
   };
 
+  // Lot 3a (#314) : la version d'une image est l'empreinte de ses chemins ; un remplacement change de chemin, donc de version.
+  const versionDe = async (chemins: (string | null)[]) => {
+    const octets = new TextEncoder().encode(chemins.map((c) => c ?? '').join('|'));
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', octets));
+    return [...h.subarray(0, 12)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  };
+  const cheminsDuMedia = async (id: string) => {
+    if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Image publique inconnue.');
+    // Une image de la galerie, du logo ou de la couverture ; sinon celle d'une nouvelle, servie sous l'identifiant de la nouvelle.
+    const [m] = await lireTout<{ storage_path: string; thumb_path: string | null }>(
+      `public_campus_media?select=storage_path,thumb_path&id=eq.${id}`,
+    );
+    const [n] = m
+      ? []
+      : await lireTout<{ media_path: string | null; media_thumb_path: string | null }>(
+          `public_campus_posts?select=media_path,media_thumb_path&id=eq.${id}`,
+        );
+    return m
+      ? { plein: m.storage_path, mini: m.thumb_path }
+      : n?.media_path
+        ? { plein: n.media_path, mini: n.media_thumb_path }
+        : null;
+  };
+
   return {
+    async versionPhotoPublique(id) {
+      if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Photo publique inconnue.');
+      const [p] = await lireTout<{ storage_path: string }>(
+        `public_campus_photos?select=storage_path&id=eq.${id}`,
+      );
+      return p ? versionDe([p.storage_path]) : null;
+    },
+    async versionMedia(id) {
+      const source = await cheminsDuMedia(id);
+      return source ? versionDe([source.plein, source.mini]) : null;
+    },
     async lirePhotoPublique(id) {
       if(!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Photo publique inconnue.');
       const [p]=await lireTout<{storage_path:string}>(`public_campus_photos?select=storage_path&id=eq.${id}`);
@@ -152,21 +187,7 @@ export function creerCatalogue(
       return new Uint8Array(await r.arrayBuffer());
     },
     async lireMedia(id, miniature) {
-      if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Image publique inconnue.');
-      // Une image de la galerie, du logo ou de la couverture ; sinon celle d'une nouvelle, servie sous l'identifiant de la nouvelle.
-      const [m] = await lireTout<{ storage_path: string; thumb_path: string | null }>(
-        `public_campus_media?select=storage_path,thumb_path&id=eq.${id}`,
-      );
-      const [n] = m
-        ? []
-        : await lireTout<{ media_path: string | null; media_thumb_path: string | null }>(
-            `public_campus_posts?select=media_path,media_thumb_path&id=eq.${id}`,
-          );
-      const source = m
-        ? { plein: m.storage_path, mini: m.thumb_path }
-        : n?.media_path
-          ? { plein: n.media_path, mini: n.media_thumb_path }
-          : null;
+      const source = await cheminsDuMedia(id);
       if (!source) throw new Error('Image non publiée.');
       const chemin = (miniature && source.mini) || source.plein;
       const r = await fetch(`${url}/storage/v1/object/releves/${chemin}`, {

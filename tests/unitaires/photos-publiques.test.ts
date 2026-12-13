@@ -52,7 +52,13 @@ it('les routes statiques partagent la lecture entre la fiche et les deux vignett
     .toBuffer();
   const lire = vi.fn(async () => image);
   vi.stubEnv('DEV', false);
-  vi.doMock('../../src/infra/index', () => ({ obtenirPhotoPublique: lire }));
+  // Lot 3a (#314) : le module des images expose aussi les versions et les médias ; sans dépôt, elles ne sont pas lues.
+  vi.doMock('../../src/infra/index', () => ({
+    obtenirPhotoPublique: lire,
+    obtenirVersionPhotoPublique: vi.fn(),
+    obtenirMedia: vi.fn(),
+    obtenirVersionMedia: vi.fn(),
+  }));
   try {
     const fiche = await import('../../src/pages/photos/[id].webp');
     const vignette = await import('../../src/pages/photos/vignettes/[fichier].webp');
