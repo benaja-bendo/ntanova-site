@@ -220,7 +220,7 @@ describe('le contrôle final des images produites', () => {
 });
 
 describe('les routes statiques des images', () => {
-  async function route(droits: Map<string, string>) {
+  async function route(droits: Map<string, string>, dev = false) {
     const source = new Uint8Array(
       await sharp({ create: { width: 900, height: 600, channels: 3, background: 'teal' } })
         .jpeg()
@@ -237,7 +237,7 @@ describe('les routes statiques des images', () => {
       obtenirVersionPhotoPublique: vi.fn(),
     };
     vi.resetModules();
-    vi.stubEnv('DEV', false);
+    vi.stubEnv('DEV', dev);
     vi.doMock('../../src/infra/index', () => faux);
     const medias = await import('../../src/pages/medias/[fichier].webp');
     const chemins = (await (medias.getStaticPaths as (o: never) => unknown)({} as never)) as {
@@ -266,9 +266,12 @@ describe('les routes statiques des images', () => {
     expect(faux.obtenirMedia).toHaveBeenCalledTimes(1);
   });
 
-  it('un retrait après le dernier format est refusé par le contrôle final inscrit par la route', async () => {
+  it.each([
+    ['construction', false],
+    ['construction sous NODE_ENV=test (chemin de développement)', true],
+  ])('%s : un retrait après le dernier format est refusé par le contrôle final', async (_, dev) => {
     const droits = new Map([[ID_A, 'v1']]);
-    const { chemins, rendre } = await route(droits);
+    const { chemins, rendre } = await route(droits, dev);
     for (let i = 0; i < chemins.length; i++) await rendre(i);
     droits.delete(ID_A);
     const registre = (globalThis as Record<symbol, Map<string, () => Promise<string[]>>>)[REGISTRE];

@@ -216,6 +216,8 @@ export interface OptionsVariantes {
   version?: (id: string) => Promise<string | null>;
   lire: (id: string, formats: readonly string[]) => Promise<Uint8Array>;
   decliner: (source: Uint8Array, formats: readonly string[]) => Promise<Variantes>;
+  /** Les versions rendues par image, partagées entre préparateurs d'un même genre (un par requête en développement). */
+  suivi?: Map<string, Set<string>>;
 }
 
 export interface PreparateurVariantes {
@@ -269,7 +271,7 @@ export function preparerVariantes(o: OptionsVariantes): PreparateurVariantes {
     demandes.set(cle, { id, version, formats });
     return cle;
   };
-  const rendues = new Map<string, Set<string>>();
+  const rendues = o.suivi ?? new Map<string, Set<string>>();
 
   const obtenir = (id: string, formats: readonly string[]): Promise<Variantes> => {
     // Sans lecture de version (développement, lot 1) : la même promesse pour la même image, tant qu'elle reste en mémoire.

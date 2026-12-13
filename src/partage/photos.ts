@@ -112,7 +112,7 @@ export const miniatureSuffit = (formats: readonly string[]) =>
 // lecture de version, chaque rendu relit le droit.
 export function preparerEnseignes(
   lire: (id: string) => Promise<Uint8Array>,
-  options: Pick<OptionsVariantes, 'depot' | 'version'> = { depot: null },
+  options: Pick<OptionsVariantes, 'depot' | 'version' | 'suivi'> = { depot: null },
 ) {
   const obtenir = preparerVariantes({
     genre: 'enseignes',
