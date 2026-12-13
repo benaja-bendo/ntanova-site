@@ -20,6 +20,10 @@ export interface EnvPublication {
   PUBLICATION_DROITS?: string;
   /** Les délais de reprise en secondes, séparés par des virgules. */
   PUBLICATION_DELAIS?: string;
+  /** Le jeton du relevé des intentions (celui réglé dans la base). Sans lui, rien n'est relevé : publication fermée. */
+  PUBLICATION_RELEVE_JETON?: string;
+  /** L'intervalle du relevé en secondes (15 par défaut). */
+  PUBLICATION_RELEVE_S?: string;
   /** `oui` seulement pour l'exercice local : ouvre la panne d'écriture simulée. */
   PUBLICATION_ESSAI?: string;
 }

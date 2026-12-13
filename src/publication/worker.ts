@@ -38,6 +38,10 @@ export default {
       return indisponible(env);
     }
   },
+  /** La tâche planifiée ne fait que réveiller le registre : son alarme relève ensuite seule. */
+  async scheduled(_: unknown, env: EnvPublication): Promise<void> {
+    await registre(env, '/reveiller');
+  },
 };
 
 async function servir(
@@ -163,35 +167,19 @@ async function memeSecret(a: string, b: string): Promise<boolean> {
   return x!.reduce((difference, o, i) => difference | (o ^ y![i]!), 0) === 0;
 }
 
-/** Les événements de publication et l'état du registre : avec le secret seulement. */
+/** L'état du registre, avec le secret seulement. Aucune adresse ne publie ni ne retire : cela vient de la base. */
 async function administration(request: Request, env: EnvPublication, url: URL): Promise<Response> {
   if (!env.PUBLICATION_SECRET) return absente(env);
   const jeton = request.headers.get('Authorization') ?? '';
   if (!(await memeSecret(jeton, `Bearer ${env.PUBLICATION_SECRET}`)))
     return new Response(null, { status: 401, headers: { 'Cache-Control': 'no-store' } });
-  const corps = async () => (await request.json().catch(() => null)) as Record<string, unknown>;
   if (url.pathname === '/_publication/etat' && request.method === 'GET')
     return Response.json(await registre(env, '/etat'));
-  if (url.pathname === '/_publication/evenements' && request.method === 'POST') {
-    const c = await corps();
-    const numero = c?.numero;
-    if (
-      !['publication', 'retrait', 'retablissement'].includes(String(c?.type)) ||
-      typeof numero !== 'number' ||
-      !Number.isInteger(numero) ||
-      numero < 100_000 ||
-      numero > 999_999
-    )
-      return new Response(null, { status: 400 });
-    return Response.json(await registre(env, '/evenement', { type: c.type, numero }), {
-      status: 202,
-    });
-  }
   if (
     url.pathname === '/_publication/essai' &&
     env.PUBLICATION_ESSAI === 'oui' &&
     request.method === 'POST'
   )
-    return Response.json(await registre(env, '/essai', await corps()));
+    return Response.json(await registre(env, '/essai', await request.json().catch(() => null)));
   return absente(env);
 }

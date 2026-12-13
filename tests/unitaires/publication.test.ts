@@ -7,6 +7,7 @@ import {
   aConfirmer,
   decisionDeService,
   delaiAvantReprise,
+  delaiDuReleve,
   demandeDe,
   ecartAvecLaBase,
   refusDEcriture,
@@ -21,6 +22,34 @@ import { dimensionsWebp } from '../../src/publication/webp';
 const calculs: (() => Promise<FicheCalculee | null>)[] = [];
 vi.mock('../../src/publication/rendu', () => ({
   rendreFiche: () => (calculs.shift() ?? (() => Promise.reject(new Error('aucun calcul prévu'))))(),
+}));
+// La base des intentions, en mémoire : une seule ouverte par fiche, relue tant qu'elle n'est pas close.
+const source = vi.hoisted(() => {
+  const toutes: {
+    id: string;
+    numero: number;
+    rang: number;
+    genre: 'publication' | 'retrait' | 'retablissement';
+    etat: string;
+    erreur: string | null;
+  }[] = [];
+  return { toutes, accusesPerdus: 0, coupee: false };
+});
+vi.mock('../../src/publication/source', () => ({
+  sourceDe: () => ({
+    lire: async () => {
+      if (source.coupee) throw new Error('Lecture de la base refusée (503).');
+      return source.toutes.filter((i) => i.etat === 'a_faire').map((i) => ({ ...i }));
+    },
+    clore: async (id: string, issue: string, erreur: string | null) => {
+      if (source.accusesPerdus > 0) {
+        source.accusesPerdus -= 1;
+        throw new Error('accusé perdu');
+      }
+      const i = source.toutes.find((x) => x.id === id && x.etat === 'a_faire');
+      if (i) Object.assign(i, { etat: issue, erreur });
+    },
+  }),
 }));
 vi.mock('../../src/publication/manifeste', () => ({
   brancher: () => {},
@@ -200,9 +229,13 @@ function registreDEssai(delais = '0,0,0,0') {
     blockConcurrencyWhile: <T>(fn: () => Promise<T>) => fn(),
     waitUntil: (p: Promise<unknown>) => void attentes.push(p),
   };
-  const registre = new RegistrePublication(etat, {
-    PUBLICATION_DELAIS: delais,
-  } as unknown as ConstructorParameters<typeof RegistrePublication>[1]);
+  const env = { PUBLICATION_DELAIS: delais } as unknown as ConstructorParameters<
+    typeof RegistrePublication
+  >[1];
+  const registre = new RegistrePublication(etat, env);
+  source.toutes.length = 0;
+  source.accusesPerdus = 0;
+  source.coupee = false;
   const appeler = async <T>(chemin: string, corps?: unknown) => {
     const r = await registre.fetch(
       new Request(`https://registre${chemin}`, {
@@ -211,12 +244,48 @@ function registreDEssai(delais = '0,0,0,0') {
     );
     return (await r.json()) as T;
   };
+  type Genre = (typeof source.toutes)[number]['genre'];
+  const relever = () => appeler<{ effet: string }[]>('/relever', {});
+  /** Une décision nouvelle : son intention remplace l'ouverte, au rang suivant. */
+  const emettre = async (genre: Genre, numero: number) => {
+    const deLaFiche = source.toutes.filter((i) => i.numero === numero);
+    for (const i of deLaFiche) if (i.etat === 'a_faire') i.etat = 'depassee';
+    const intention = {
+      id: `${numero}-${deLaFiche.length + 1}`,
+      numero,
+      rang: deLaFiche.length + 1,
+      genre,
+      etat: 'a_faire',
+      erreur: null,
+    };
+    source.toutes.push(intention);
+    const [r] = await relever();
+    return { intention, effet: r?.effet };
+  };
   return {
     registre,
     attentes,
-    publier: (numero: number) =>
-      appeler<{ tache?: number; refus?: string }>('/evenement', { type: 'publication', numero }),
-    evenement: (type: string, numero: number) => appeler('/evenement', { type, numero }),
+    relever,
+    /** L'objet évincé puis recréé sur le même stockage : ce que la mémoire seule gardait est perdu. */
+    apresEviction: async () => {
+      const neuf = new RegistrePublication(etat, env);
+      const r = await neuf.fetch(new Request('https://registre/etat'));
+      return (await r.json()) as {
+        releves: { echecs: number; erreur: string | null };
+        alarme: number;
+      };
+    },
+    emettre,
+    releves: async () =>
+      (await appeler<{ releves: { echecs: number; erreur: string | null } }>('/etat')).releves,
+    publier: async (numero: number) =>
+      (await emettre('publication', numero)).effet === 'retiree' ? { refus: 'retiree' } : {},
+    evenement: async (genre: Genre, numero: number) => (await emettre(genre, numero)).intention,
+    /** La même intention, reçue une seconde fois. */
+    rejouer: async (intention: (typeof source.toutes)[number]) => {
+      intention.etat = 'a_faire';
+      return (await relever())[0]?.effet;
+    },
     panneDEcriture: () => appeler('/essai', { panne: 'ecriture' }),
     servir: (numero: number) =>
       appeler<{ decision: string; html?: string }>('/servir', {
@@ -244,6 +313,8 @@ const fiche = (numero: number, marque: string, montre: number[] = []): FicheCalc
   revision: marque,
 });
 const rendre = (f: FicheCalculee | null) => calculs.push(async () => f);
+const echouerLeCalcul = () =>
+  calculs.push(() => Promise.reject(new Error('Lecture de la base refusée (503).')));
 const retenir = () => {
   let liberer!: (f: FicheCalculee | null) => void;
   calculs.push(() => new Promise<FicheCalculee | null>((r) => (liberer = r)));
@@ -451,5 +522,103 @@ describe('publication ciblée (ticket 311) : la construction et les styles', () 
       '<html><head><meta charset="utf-8"><style>.a{}</style><link rel="stylesheet" href="/_astro/base.css"><style>.b{}</style></head><body><style>.c{}</style></body></html>',
     );
     expect(avecLesStylesDe(calculee, undefined)).toBe(calculee);
+  });
+});
+
+describe('publication ciblée (ticket 311) : les intentions venues de la base', () => {
+  beforeEach(() => void (calculs.length = 0));
+
+  const etatDe = (numero: number) =>
+    source.toutes.filter((i) => i.numero === numero).map((i) => i.etat);
+
+  it('ignore le premier retrait rejoué après le rétablissement ; un retrait neuf gagne', async () => {
+    const r = registreDEssai();
+    const premier = await r.evenement('retrait', 100001);
+    rendre(fiche(100001, 'B'));
+    await r.evenement('retablissement', 100001);
+    await r.finir();
+    expect((await r.servir(100001)).html).toContain('<p>B</p>');
+    expect(await r.rejouer(premier)).toBe('ancienne');
+    expect((await r.servir(100001)).decision).toBe('calculee');
+    await r.evenement('retrait', 100001);
+    expect((await r.servir(100001)).decision).toBe('retiree');
+  });
+
+  it('ignore un ancien rétablissement reçu après un retrait plus récent', async () => {
+    const r = registreDEssai();
+    await r.evenement('retrait', 100001);
+    rendre(fiche(100001, 'B'));
+    const ancien = await r.evenement('retablissement', 100001);
+    await r.finir();
+    await r.evenement('retrait', 100001);
+    expect(await r.rejouer(ancien)).toBe('ancienne');
+    expect((await r.servir(100001)).decision).toBe('retiree');
+    expect(await r.taches()).toHaveLength(1);
+  });
+
+  it('ne refait rien après un accusé perdu, et le redonne au relevé suivant', async () => {
+    const r = registreDEssai();
+    source.accusesPerdus = 1;
+    rendre(fiche(100001, 'B'));
+    await r.publier(100001);
+    await r.finir();
+    expect(etatDe(100001)).toEqual(['a_faire']);
+    expect((await r.relever()).map((e) => e.effet)).toEqual(['deja_vue']);
+    expect(etatDe(100001)).toEqual(['faite']);
+    expect(await r.taches()).toHaveLength(1);
+  });
+
+  it('garde l’intention quand la base ne se lit pas, et la traite au retour', async () => {
+    const r = registreDEssai();
+    source.coupee = true;
+    rendre(fiche(100001, 'B'));
+    await r.publier(100001);
+    expect(await r.releves()).toMatchObject({ echecs: 1, erreur: 'base' });
+    expect(etatDe(100001)).toEqual(['a_faire']);
+    source.coupee = false;
+    await r.relever();
+    await r.finir();
+    expect(etatDe(100001)).toEqual(['faite']);
+    expect(await r.releves()).toMatchObject({ echecs: 0, erreur: null });
+  });
+
+  it('garde l’échec et la pause du relevé quand l’objet est évincé entre deux battements', async () => {
+    const r = registreDEssai();
+    source.coupee = true;
+    await r.relever();
+    await r.relever();
+    const debut = Date.now();
+    const { releves, alarme } = await r.apresEviction();
+    expect(releves).toMatchObject({ echecs: 2, erreur: 'base' });
+    // Deux échecs : la pause est de 60 s ; une éviction ne la raccourcit pas.
+    expect(alarme - debut).toBeGreaterThan(50_000);
+  });
+
+  it('dit l’abandon à la base, avec un code et sans le texte de l’erreur', async () => {
+    const r = registreDEssai();
+    for (let i = 0; i < 5; i += 1) echouerLeCalcul();
+    await r.publier(100001);
+    await r.finir();
+    for (let i = 0; i < 4; i += 1) await r.registre.alarm();
+    expect(source.toutes[0]).toMatchObject({ etat: 'abandonnee', erreur: 'base' });
+    expect((await r.relever()).length).toBe(0);
+  });
+
+  it('laisse une publication neuve rouvrir une fiche fermée pour absence, pas pour retrait', async () => {
+    const r = registreDEssai();
+    calculs.push(async () => null);
+    await r.publier(100001);
+    await r.finir();
+    expect((await r.servir(100001)).decision).toBe('retiree');
+    rendre(fiche(100001, 'B'));
+    await r.publier(100001);
+    await r.finir();
+    expect((await r.servir(100001)).decision).toBe('calculee');
+  });
+
+  it('espace les relevés en panne sans dépasser quatre intervalles', () => {
+    expect([0, 1, 2, 9].map((n) => delaiDuReleve(n, 15_000))).toEqual([
+      15_000, 30_000, 60_000, 60_000,
+    ]);
   });
 });

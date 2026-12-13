@@ -40,6 +40,11 @@ const CONSTRUIT = join(RACINE, '.publication');
 const ORIGINE = `http://127.0.0.1:${PORT_SITE}`;
 const BASE_RELAIS = `http://127.0.0.1:${PORT_RELAIS}`;
 const SECRET = randomUUID();
+const JETON_RELEVE = `${randomUUID()}${randomUUID()}`;
+// L'intervalle livré : l'exercice ne le raccourcit pas, les délais mesurés le comprennent.
+const RELEVE_S = 15;
+const RPC_LIRE = 'rpc/read_publication_intentions';
+const RPC_CLORE = 'rpc/close_publication_intention';
 // Courts pour l'exercice (réels : 2, 10, 30, 120, 600 s) : cinq essais en une quinzaine de secondes.
 const DELAIS = '1,2,4,8';
 const ESSAIS = 20;
@@ -77,7 +82,10 @@ const pile = (args, entree) => {
 const sql = (requete) => pile(['psql', 'source', '-Atc', requete]);
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const tri = (v) => [...v].sort((a, b) => a - b);
-const mediane = (v) => tri(v)[Math.floor((v.length - 1) / 2)];
+const mediane = (v) => {
+  const t = tri(v);
+  return Math.round((t[Math.floor((t.length - 1) / 2)] + t[Math.ceil((t.length - 1) / 2)]) / 2);
+};
 const centile95 = (v) => tri(v)[Math.ceil(v.length * 0.95) - 1];
 const sansDate = (html) => html.replaceAll(/ data-construite-le="[^"]*"/g, '');
 const premierEcart = (attendu, servi) => {
@@ -111,7 +119,11 @@ const relais = {
   journal: [],
   octets: 0,
   latence: 0,
+  // `true` : tout ; `'lectures'` : la base ne rend plus les fiches, mais le relevé des décisions passe encore.
   coupee: false,
+  accusesAPerdre: 0,
+  accusesPerdus: 0,
+  releves: 0,
   retenir: null,
   /** @type {Promise<unknown> | null} */
   liberer: null,
@@ -120,8 +132,18 @@ const relais = {
 const serveurRelais = createServer(async (req, res) => {
   const morceaux = [];
   for await (const m of req) morceaux.push(m);
-  relais.journal.push(req.url);
-  if (relais.coupee) {
+  // Le relevé bat en continu : compté à part, pour ne pas fausser les lectures d'une visite ou d'une publication.
+  const deReleve = req.url.includes(RPC_LIRE) || req.url.includes(RPC_CLORE);
+  if (deReleve) relais.releves += 1;
+  else relais.journal.push(req.url);
+  if (req.url.includes(RPC_CLORE) && relais.accusesAPerdre > 0) {
+    relais.accusesAPerdre -= 1;
+    relais.accusesPerdus += 1;
+    res.writeHead(503);
+    res.end();
+    return;
+  }
+  if (relais.coupee === true || (relais.coupee === 'lectures' && !deReleve)) {
     res.writeHead(503, { 'Content-Type': 'application/json' });
     res.end('{"message":"base coupée (essai)"}');
     return;
@@ -145,6 +167,11 @@ const serveurRelais = createServer(async (req, res) => {
     await relais.liberer;
   }
   if (res.destroyed) return;
+  if (amont.status === 204) {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
   res.writeHead(amont.status, {
     'Content-Type': amont.headers.get('content-type') ?? 'application/json',
   });
@@ -210,6 +237,8 @@ const demarrerPublication = (droits, etatDir, options = []) =>
     'PUBLICATION_ESSAI:oui',
     '--var',
     `PUBLICATION_DELAIS:${DELAIS}`,
+    '--var',
+    `PUBLICATION_RELEVE_JETON:${JETON_RELEVE}`,
     ...options,
   ]);
 
@@ -262,11 +291,6 @@ const administration = async (chemin, { methode = 'GET', corps, secret = SECRET 
     json: r.headers.get('content-type')?.includes('json') ? JSON.parse(texte) : null,
   };
 };
-const evenement = async (type, numero) => {
-  const r = await administration('evenements', { methode: 'POST', corps: { type, numero } });
-  if (r.statut !== 202) throw new Error(`événement ${type} ${numero} : ${r.statut}`);
-  return r.json;
-};
 const etatRegistre = async () => (await administration('etat')).json;
 const jusqua = async (quoi, condition, delaiMs = ATTENTE_MAX_MS) => {
   const debut = performance.now();
@@ -278,6 +302,9 @@ const jusqua = async (quoi, condition, delaiMs = ATTENTE_MAX_MS) => {
   }
 };
 const tache = async (id) => (await etatRegistre()).taches.find((t) => t.id === id);
+const tachesDe = async (numero, apres = 0) =>
+  (await etatRegistre()).taches.filter((t) => t.numero === numero && t.id > apres).reverse();
+const derniereTache = async () => (await etatRegistre()).taches[0]?.id ?? 0;
 const tacheFinie = (id) =>
   jusqua(`tâche ${id}`, async () => {
     const t = await tache(id);
@@ -508,16 +535,45 @@ try {
       { p_campus: SITE[site], p_reason: 'demande_ecole', p_note: null },
       ada.jeton,
     );
-  const publier = (site) => evenement('publication', NUMERO[site]);
-  const publierEtAttendre = async (site) => {
-    const { tache: id } = await publier(site);
-    const t = await tacheFinie(id);
-    if (t.etat !== 'faite') throw new Error(`Publication ${site} : ${t.etat} ${t.erreur}`);
-    return t;
+  // Ce que la base a noté pour une fiche : la dernière intention.
+  const intention = (site) => {
+    const [id, rang, genre, state, code] = sql(
+      `select id, rang, genre, state, coalesce(error_code, '') from prive.publication_intentions
+       where public_number = ${NUMERO[site]} order by rang desc limit 1`,
+    ).split('|');
+    return id ? { id, rang: Number(rang), genre, state, code } : null;
   };
+  const intentionClose = (site, apresRang = 0, delaiMs = ATTENTE_MAX_MS) =>
+    jusqua(
+      `intention close (${site})`,
+      async () => {
+        const i = intention(site);
+        if (i && i.rang > apresRang && i.state !== 'a_faire') return i;
+        await pause(250);
+        return null;
+      },
+      delaiMs,
+    );
+  // Redemander un calcul sans rien changer aux données : un geste de maintenance, écrit dans la base comme les autres.
+  const redemander = (site) =>
+    sql(`select prive.noter_publication(${NUMERO[site]}, 'publication', null)`);
+  const publierEtAttendre = async (site) => {
+    const avant = intention(site)?.rang ?? 0;
+    redemander(site);
+    const i = await intentionClose(site, avant);
+    if (i.state !== 'faite') throw new Error(`Publication ${site} : ${i.state} ${i.code}`);
+  };
+  // Une ancienne intention remise à relever, comme si la base la redonnait.
+  const rejouer = (id) =>
+    sql(`update prive.publication_intentions set state = 'a_faire' where id = '${id}'`);
+  const retraitApplique = (site) =>
+    jusqua(`retrait relevé (${site})`, async () =>
+      (await etatRegistre()).retraits.some((r) => r.numero === NUMERO[site] && r.actif === 1),
+    );
   // 1. Aujourd'hui, et les deux constructions ------------------------------------------------------------------------------
   etape('Aujourd’hui : la fiche construite ne bouge pas sans nouvelle construction');
   const avant = join(travail, 'statique-avant');
+  sql(`select prive.regler_releve_publication('${JETON_RELEVE}')`);
   console.log(`construction complète : ${await construire(avant, false)} s`);
   console.log(`construction avec publication : ${await construire(CONSTRUIT, true)} s`);
   const client = join(CONSTRUIT, 'client');
@@ -532,6 +588,8 @@ try {
     `Avec le réglage, les fiches construites restent les fichiers d’aujourd’hui, à l’heure de construction près (${changes.length} écart(s))`,
   );
   await servirStatique(avant);
+  // La mise en place des écoles est couverte par les constructions qui précèdent.
+  sql('delete from prive.publication_intentions');
   const rev0 = await revision('cible');
   const p0 = await proposer(['matin', 'soir']);
   await decider(p0, 'accepter');
@@ -548,15 +606,14 @@ try {
   etape('La même adresse, calculée à la publication (réglage « base »)');
   const etatDir = join(travail, 'etat');
   await demarrerPublication('base', etatDir);
-  const avantEvenement = await lire(CHEMIN.cible);
+  // La correction a été acceptée sans que la publication tourne : interruption entre la décision et tout envoi.
+  const avantReleve = intention('cible');
   constat(
-    avantEvenement.statut === 200 &&
-      avantEvenement.origine === 'construite' &&
-      avantEvenement.revision === rev0,
-    'Sans événement, le fichier construit est servi tel quel',
+    avantReleve?.state === 'a_faire' && avantReleve.genre === 'publication',
+    'La décision a laissé son intention dans la base, Worker arrêté',
   );
   const t0Premier = performance.now();
-  await publier('cible');
+  // Une visite suffit à réveiller le registre ; aucun appel de publication.
   const premiere = await jusqua('première publication', async () => {
     const l = await lire(CHEMIN.cible);
     return l.revision === revP0 ? l : null;
@@ -564,7 +621,11 @@ try {
   mesures.couts.premierePublicationMs = Math.round(performance.now() - t0Premier);
   constat(
     premiere.origine === 'calculee' && premiere.libelles === libellesAttendus(['matin', 'soir']),
-    `La révision acceptée est servie à l’adresse normale, sans construction (${mesures.couts.premierePublicationMs} ms, instance froide)`,
+    `Au démarrage, la révision acceptée paraît à l’adresse normale, sans construction ni appel (${mesures.couts.premierePublicationMs} ms)`,
+  );
+  constat(
+    (await intentionClose('cible')).state === 'faite',
+    'Page écrite : l’intention est close dans la base',
   );
   const [enLigne] = await constater(premiere.revision);
   constat(
@@ -608,21 +669,22 @@ try {
     manifestes.push(r);
   }
   const sansSecret = await administration('etat', { secret: null });
-  const mauvaisSecret = await administration('evenements', {
+  const mauvaisSecret = await administration('etat', { secret: 'x' });
+  const injection = await administration('evenements', {
     methode: 'POST',
-    secret: 'x',
     corps: { type: 'retrait', numero: NUMERO.cible },
   });
-  const mauvaisCorps = await administration('evenements', {
+  const releveSansJeton = await appel('/rest/v1/rpc/read_publication_intentions', {
     methode: 'POST',
-    corps: { type: 'effacer', numero: 1 },
+    corps: { p_jeton: 'un-autre-jeton' },
   });
   constat(
     manifestes.every((r) => r.statut === 404 && !r.html.includes('construitLe')) &&
       sansSecret.statut === 401 &&
       mauvaisSecret.statut === 401 &&
-      mauvaisCorps.statut === 400,
-    `Manifeste non servi ; administration fermée sans secret (${sansSecret.statut}, ${mauvaisSecret.statut}) et corps refusé (${mauvaisCorps.statut})`,
+      injection.statut === 404 &&
+      [401, 403].includes(releveSansJeton.statut),
+    `Manifeste non servi ; état fermé sans secret (${sansSecret.statut}, ${mauvaisSecret.statut}) ; aucune adresse d’injection (${injection.statut}) ; relevé fermé sans le jeton (${releveSansJeton.statut})`,
   );
   const court = await lire(`/ecoles/${NUMERO.cible}/`);
   const sansBarre = await lire(CHEMIN.cible.slice(0, -1));
@@ -656,8 +718,10 @@ try {
     const valeurs = VALEURS[i % VALEURS.length];
     const p = await proposer(valeurs);
     await lire(CHEMIN.cible); // la page d'avant, déjà servie
+    // La décision tombe à un moment réparti dans l'intervalle du relevé, pas toujours juste après lui.
+    await pause((((i * 7) % ESSAIS) / ESSAIS) * RELEVE_S * 1000);
+    const avantDecision = await derniereTache();
     const t0 = await decider(p, 'accepter');
-    const { tache: id } = await publier('cible');
     const attendue = await revision('cible');
     let l = await lire(CHEMIN.cible);
     let t1 = performance.now();
@@ -669,8 +733,11 @@ try {
     const temoin = await lire(CHEMIN.temoin);
     const juste =
       l.statut === 200 && l.revision === attendue && l.libelles === libellesAttendus(valeurs);
+    const avantConstat = statut(p);
     if (juste) await constater(l.revision);
-    const t = await tacheFinie(id);
+    const close = await intentionClose('cible');
+    const faites = await tachesDe(NUMERO.cible, avantDecision);
+    const t = faites[0];
     mesures.essais.push({
       essai: i + 1,
       valeur: valeurs.join('+'),
@@ -682,6 +749,9 @@ try {
       publicationMs: Date.parse(t.fini_le) - Date.parse(t.cree_le),
       calculMs: t.rendu_ms,
       essaisDeLaTache: t.essais,
+      taches: faites.length,
+      intention: close.state,
+      avantConstat,
       origine: l.origine,
       temoinInchange:
         temoin.statut === 200 &&
@@ -699,26 +769,41 @@ try {
       `${String(e.essai).padStart(5)}  ${e.valeur.padEnd(18)}  ${String(e.latenceSimulee).padStart(8)}  ${e.attendue === e.lue ? e.lue : `${e.attendue} / ${e.lue}`}  ${String(e.delaiMs).padStart(5)}  ${String(e.calculMs).padStart(6)}  ${e.temoinInchange ? 'inchangé' : 'CHANGÉ  '}   ${e.etat}`,
     );
   const reussis = mesures.essais.filter((e) => e.lue === e.attendue && e.delaiMs < ATTENTE_MAX_MS);
-  const delais = mesures.essais.map((e) => e.delaiMs);
+  const resume = (e) => ({
+    n: e.length,
+    mediane: mediane(e.map((x) => x.delaiMs)),
+    p95: centile95(e.map((x) => x.delaiMs)),
+    max: Math.max(...e.map((x) => x.delaiMs)),
+  });
   mesures.delais = {
     reussis: reussis.length,
-    mediane: mediane(delais),
-    p95: centile95(delais),
-    max: Math.max(...delais),
+    ...resume(mesures.essais),
+    sansLatence: resume(mesures.essais.filter((e) => e.latenceSimulee === 0)),
+    avecLatence: resume(mesures.essais.filter((e) => e.latenceSimulee > 0)),
     calculMediane: mediane(mesures.essais.map((e) => e.calculMs)),
   };
   constat(
     reussis.length === ESSAIS &&
-      mesures.essais.every((e) => e.temoinInchange && e.etat === 'en_ligne'),
-    `${reussis.length}/${ESSAIS} corrections visibles en moins de 60 s ; médiane ${mesures.delais.mediane} ms, p95 ${mesures.delais.p95} ms ; témoin inchangé ; chacune « en ligne » après lecture`,
+      mesures.essais.every(
+        (e) =>
+          e.temoinInchange &&
+          e.avantConstat === 'acceptee' &&
+          e.etat === 'en_ligne' &&
+          e.intention === 'faite' &&
+          e.taches === 1,
+      ),
+    `${reussis.length}/${ESSAIS} corrections visibles en moins de 60 s sans aucun appel ; médiane ${mesures.delais.mediane} ms, p95 ${mesures.delais.p95} ms ; un seul calcul chacune ; témoin inchangé ; « en ligne » seulement après lecture`,
   );
 
   // 4. Un refus ------------------------------------------------------------------------------------------------------------
   etape('Une correction refusée');
   const avantRefus = await lire(CHEMIN.cible);
   const pRefus = await proposer(['journee', 'soir']);
+  const rangAvantRefus = intention('cible').rang;
   await decider(pRefus, 'refuser', 'Horaires à préciser.');
-  await publierEtAttendre('cible'); // un événement de trop ne publie que ce que la base a accepté
+  await pause(2 * RELEVE_S * 1000);
+  constat(intention('cible').rang === rangAvantRefus, 'Un refus n’écrit aucune intention');
+  await publierEtAttendre('cible'); // un calcul redemandé ne publie que ce que la base a accepté
   const apresRefus = await lire(CHEMIN.cible);
   constat(
     statut(pRefus) === 'refusee' &&
@@ -795,19 +880,19 @@ try {
   };
   mesures.couts.base = await visites('base');
   // Une publication, dix fois : la base lue, ce qui est écrit, le calcul.
-  const avantCompte = (await etatRegistre()).compte;
   relais.journal.length = 0;
   relais.octets = 0;
   const debutCpu = cpuDuWorker();
   const ids = [];
   // Sans relire l'état entre deux : la mesure de CPU ne compte que les publications.
+  const depart = await derniereTache();
   for (let i = 0; i < 10; i += 1) {
-    ids.push((await publier('temoin')).tache);
-    await pause(2000);
+    redemander('temoin');
+    await pause((RELEVE_S + 2) * 1000);
   }
   const cpuPublications = cpuDuWorker() - debutCpu;
   const etatApres = await etatRegistre();
-  const apresCompte = etatApres.compte;
+  ids.push(...etatApres.taches.filter((t) => t.id > depart).map((t) => t.id));
   const publications = etatApres.taches.filter((t) => ids.includes(t.id));
   constat(
     publications.length === 10 && publications.every((t) => t.etat === 'faite'),
@@ -825,9 +910,8 @@ try {
     requetesBase: relais.journal.length / 10,
     octetsBase: Math.round(relais.octets / 10),
     cpuProcessusMs: Number(((cpuPublications / 10) * 1000).toFixed(1)),
-    lignesRegistreEcrites: (apresCompte.lignesEcrites - avantCompte.lignesEcrites) / 10,
-    lignesRegistreLues: (apresCompte.lignesLues - avantCompte.lignesLues) / 10,
-    octetsEcrits: Math.round((apresCompte.octetsEcrits - avantCompte.octetsEcrits) / 10),
+    // Lu sur les tâches : le compte en mémoire de l’objet repart à zéro à chaque éviction, entre deux battements.
+    octetsEcrits: mediane(publications.map((t) => t.octets)),
     htmlOctets: Buffer.byteLength(fiche),
     htmlGzip: gzipSync(fiche).length,
   };
@@ -841,19 +925,21 @@ try {
     etape(
       `A retenue, B publiée, A libérée, base coupée avant toute relecture (réglage « ${droits} »)`,
     );
+    // Un calcul n’attend la base que 10 s : B doit être relevée pendant que A est retenue, donc relevé rapproché ici.
+    await demarrerPublication(droits, etatDir, ['--var', 'PUBLICATION_RELEVE_S:3']);
     const pA = await proposer(['matin']);
+    const liberer = retenirLaProchaine(VERIFICATION);
+    const avantA = await derniereTache();
     await decider(pA, 'accepter');
     const revA = await revision('cible');
-    const liberer = retenirLaProchaine(VERIFICATION);
-    const { tache: idA } = await publier('cible');
     await jusqua('A retenue', () => relais.retenues > 0);
+    const [{ id: idA }] = await tachesDe(NUMERO.cible, avantA);
     const pB = await proposer(['apres_midi']);
     await decider(pB, 'accepter');
     const revB = await revision('cible');
-    await publier('cible');
     await jusqua('B servie', async () => (await lire(CHEMIN.cible)).revision === revB);
     liberer();
-    relais.coupee = true;
+    relais.coupee = 'lectures';
     const finA = await tacheFinie(idA);
     const horsBase = await lire(CHEMIN.cible);
     relais.coupee = false;
@@ -875,6 +961,7 @@ try {
       statut(pB) === 'en_ligne' && statut(pA) !== 'en_ligne',
       `B « en ligne » après lecture ; A ne l’est pas (${statut(pA)})`,
     );
+    await demarrerPublication(droits, etatDir);
     return {
       statut: horsBase.statut,
       revision: horsBase.revision === revB ? 'B' : (horsBase.revision ?? 'aucune'),
@@ -884,56 +971,84 @@ try {
 
   // 7. Base injoignable, puis de retour ------------------------------------------------------------------------------------
   etape('Base injoignable pendant une publication, puis de retour (réglage « base »)');
-  const servieAvant = await lire(CHEMIN.cible);
-  const pPanne = await proposer(['soir']);
+  // La base entière coupée : la décision est prise, le relevé échoue, puis reprend seul.
+  const pLecture = await proposer(['soir']);
+  relais.coupee = true;
+  await decider(pLecture, 'accepter');
+  const revLecture = await revision('cible');
+  const releveRate = await jusqua('relevé en échec', async () => {
+    const r = (await etatRegistre()).releves;
+    return r.echecs > 0 ? r : null;
+  });
+  const pendantLecture = await lire(CHEMIN.cible);
+  constat(
+    pendantLecture.statut === 503 &&
+      pendantLecture.revision === null &&
+      releveRate.erreur === 'base' &&
+      intention('cible').state === 'a_faire',
+    `Panne de lecture : 503 sans contenu, échec du relevé visible (« ${releveRate.erreur} »), intention gardée`,
+  );
+  relais.coupee = false;
+  let tRetour = performance.now();
+  await jusqua('publiée après la panne de lecture', async () => {
+    const l = await lire(CHEMIN.cible);
+    return l.revision === revLecture ? l : null;
+  });
+  mesures.pannes.repriseReleveMs = Math.round(performance.now() - tRetour);
+  constat(
+    mesures.pannes.repriseReleveMs < ATTENTE_MAX_MS,
+    `Au retour, le relevé reprend seul (${mesures.pannes.repriseReleveMs} ms)`,
+  );
+  await constater(revLecture);
+  // La base ne rend plus les fiches pendant le calcul : reprises bornées, puis abandon visible et relance.
+  const pPanne = await proposer(['journee']);
+  relais.coupee = 'lectures';
+  const avantPanne = await derniereTache();
   await decider(pPanne, 'accepter');
   const revPanne = await revision('cible');
-  relais.coupee = true;
-  const { tache: idPanne } = await publier('cible');
-  const enEchec = await jusqua('deux essais', async () => {
-    const t = await tache(idPanne);
-    return t.essais >= 2 && t.erreur ? t : null;
-  });
-  const pendant = await lire(CHEMIN.cible);
-  relais.coupee = false;
-  const tRetour = performance.now();
-  const apres = await jusqua('publiée', async () => {
-    const l = await lire(CHEMIN.cible);
-    return l.revision === revPanne ? l : null;
-  });
-  mesures.pannes.repriseMs = Math.round(performance.now() - tRetour);
-  constat(
-    pendant.statut === 503 && pendant.revision === null && /refusée \(503\)/.test(enEchec.erreur),
-    `Pendant la coupure : 503 sans contenu, l’échec se lit dans l’état du registre (essai ${enEchec.essais} : ${enEchec.erreur})`,
-  );
-  constat(
-    apres.libelles === libellesAttendus(['soir']) && apres.statut === 200,
-    `Au retour, la reprise publie seule (${mesures.pannes.repriseMs} ms après)`,
-  );
-  await constater(revPanne);
-  const pLongue = await proposer(['journee']);
-  await decider(pLongue, 'accepter');
-  const revLongue = await revision('cible');
-  relais.coupee = true;
-  const tDebut = performance.now();
-  const { tache: idLongue } = await publier('cible');
-  const abandon = await tacheFinie(idLongue);
-  mesures.pannes.abandonApresMs = Math.round(performance.now() - tDebut);
+  const abandon = await intentionClose('cible', intention('cible').rang - 1, 90_000);
+  const [tacheAbandonnee] = await tachesDe(NUMERO.cible, avantPanne);
   relais.coupee = false;
   const toujours = await lire(CHEMIN.cible);
   constat(
-    abandon.etat === 'echec' &&
-      abandon.essais === 5 &&
-      toujours.revision === revPanne &&
-      toujours.revision !== servieAvant.revision,
-    `Coupure plus longue que le budget : abandon observable après ${abandon.essais} essais (${mesures.pannes.abandonApresMs} ms), l’ancienne version complète reste`,
+    abandon.state === 'abandonnee' &&
+      abandon.code === 'base' &&
+      tacheAbandonnee.essais === 5 &&
+      toujours.revision === revLecture,
+    `Panne plus longue que le budget : abandon après ${tacheAbandonnee.essais} essais, lisible dans la base (« ${abandon.code} »), l’ancienne version complète reste`,
   );
-  await publierEtAttendre('cible');
+  sql(`select prive.relancer_publication(${NUMERO.cible})`);
+  tRetour = performance.now();
+  await jusqua('publiée après relance', async () => {
+    const l = await lire(CHEMIN.cible);
+    return l.revision === revPanne ? l : null;
+  });
+  mesures.pannes.relanceMs = Math.round(performance.now() - tRetour);
   constat(
-    (await lire(CHEMIN.cible)).revision === revLongue,
-    'Événement renvoyé : la correction paraît',
+    (await intentionClose('cible')).state === 'faite',
+    `Relance par la maintenance : la correction paraît (${mesures.pannes.relanceMs} ms)`,
   );
-  await constater(revLongue);
+  await constater(revPanne);
+  // Accusé perdu après traitement : relue, close, jamais recalculée.
+  const pAccuse = await proposer(['matin', 'soir']);
+  relais.accusesAPerdre = 1;
+  const perdusAvant = relais.accusesPerdus;
+  const avantAccuse = await derniereTache();
+  await decider(pAccuse, 'accepter');
+  const revAccuse = await revision('cible');
+  await jusqua('accusé perdu', () => relais.accusesPerdus > perdusAvant);
+  const sansAccuse = intention('cible');
+  const close = await intentionClose('cible');
+  const calculsAccuse = (await tachesDe(NUMERO.cible, avantAccuse)).length;
+  constat(
+    sansAccuse.state === 'a_faire' &&
+      close.state === 'faite' &&
+      close.id === sansAccuse.id &&
+      calculsAccuse === 1 &&
+      (await lire(CHEMIN.cible)).revision === revAccuse,
+    `Accusé perdu : l’intention reste ouverte puis se clôt, un seul calcul (${calculsAccuse})`,
+  );
+  await constater(revAccuse);
   relais.latence = 5000;
   const lente = await lire(CHEMIN.cible);
   relais.latence = 0;
@@ -947,16 +1062,16 @@ try {
   etape('Panne pendant l’écriture, puis arrêt brutal pendant un calcul');
   const avantEcriture = await lire(CHEMIN.cible);
   const pEcriture = await proposer(['matin']);
+  await administration('essai', { methode: 'POST', corps: { panne: 'ecriture' } });
   await decider(pEcriture, 'accepter');
   const revEcriture = await revision('cible');
-  await administration('essai', { methode: 'POST', corps: { panne: 'ecriture' } });
-  const { tache: idEcriture } = await publier('cible');
+  const avantEcrite = await derniereTache();
   const rate = await jusqua('échec d’écriture', async () => {
-    const t = await tache(idEcriture);
-    return t.erreur ? t : null;
+    const [t] = await tachesDe(NUMERO.cible, avantEcrite);
+    return t?.erreur ? t : null;
   });
   const intacte = await lire(CHEMIN.cible);
-  const finEcriture = await tacheFinie(idEcriture);
+  const finEcriture = await tacheFinie(rate.id);
   const ecrite = await lire(CHEMIN.cible);
   constat(
     /écriture/.test(rate.erreur) &&
@@ -970,13 +1085,14 @@ try {
   );
   await constater(revEcriture);
   const pArret = await proposer(['apres_midi']);
+  const libererDecision = retenirLaProchaine(VERIFICATION);
+  const avantDecisionArret = await derniereTache();
   await decider(pArret, 'accepter');
   const revArret = await revision('cible');
-  const libererArret = retenirLaProchaine(VERIFICATION);
-  const { tache: idArret } = await publier('cible');
   await jusqua('calcul retenu', () => relais.retenues > 0);
+  const [{ id: idArret }] = await tachesDe(NUMERO.cible, avantDecisionArret);
   await arreterServeur('SIGKILL');
-  libererArret();
+  libererDecision();
   const tArret = performance.now();
   await demarrerPublication('base', etatDir);
   const apresArret = await lire(CHEMIN.cible);
@@ -996,19 +1112,29 @@ try {
   );
   constat(
     enfin.revision === revArret && reprise.essais === 2,
-    `La tâche interrompue reprend sans événement nouveau (${Math.round(mesures.pannes.repriseApresArretMs / 1000)} s après l’arrêt)`,
+    `La tâche interrompue reprend sans décision nouvelle (${Math.round(mesures.pannes.repriseApresArretMs / 1000)} s après l’arrêt)`,
   );
+  constat((await intentionClose('cible')).state === 'faite', 'Son intention se clôt');
   await constater(revArret);
 
   // 9. Retrait pendant une tâche -------------------------------------------------------------------------------------------
   etape('Retrait pendant un calcul');
   const libererLoin = retenirLaProchaine(VERIFICATION);
-  const { tache: idLoin } = await publier('loin');
+  const avantLoin = await derniereTache();
+  redemander('loin');
   await jusqua('calcul retenu', () => relais.retenues > 0);
+  const [{ id: idLoin }] = await tachesDe(NUMERO.loin, avantLoin);
+  const ancienneDeLoin = intention('loin');
   await retirer('loin');
-  await evenement('retrait', NUMERO.loin);
+  const tout = await lire(CHEMIN.loin);
+  constat(
+    tout.statut === 404,
+    `Réglage « base » : 404 dès la décision, avant tout relevé (${tout.statut})`,
+  );
+  await retraitApplique('loin');
   libererLoin();
   const finLoin = await tacheFinie(idLoin);
+  await intentionClose('loin', ancienneDeLoin.rang);
   await pause(300);
   const loin = await lire(CHEMIN.loin);
   const pageLoin = (await etatRegistre()).pages.find((p) => p.numero === NUMERO.loin);
@@ -1019,17 +1145,26 @@ try {
       pageLoin?.octets === null,
     `Retirée pendant le calcul : tâche ${finLoin.etat}, 404, aucune page gardée`,
   );
-  const refusee = await publier('loin');
+  rejouer(ancienneDeLoin.id);
+  await jusqua(
+    'ancienne publication relue',
+    () =>
+      sql(`select state from prive.publication_intentions where id = '${ancienneDeLoin.id}'`) ===
+      'faite',
+  );
+  const apresRejeu = await etatRegistre();
   constat(
-    refusee.refus === 'retiree',
-    'Un événement de publication après le retrait est refusé : seul un rétablissement le lève',
+    (await lire(CHEMIN.loin)).statut === 404 &&
+      apresRejeu.retraits.some((r) => r.numero === NUMERO.loin && r.actif === 1) &&
+      apresRejeu.taches.filter((t) => t.numero === NUMERO.loin && t.id > idLoin).length === 0,
+    'L’ancienne publication redonnée après le retrait ne le lève pas et ne calcule rien',
   );
 
   // 10. Réglage « registre » : disponibilité, ordre, retrait en panne et contournement -------------------------------------
   await demarrerPublication('registre', etatDir);
   mesures.pannes.ordreRegistre = await sequenceOrdre('registre');
   etape('Base coupée, réglage « registre »');
-  relais.coupee = true;
+  relais.coupee = 'lectures';
   const horsCalculee = await lire(CHEMIN.cible);
   const horsConstruite = await lire(CHEMIN.jamaisVue);
   relais.coupee = false;
@@ -1043,9 +1178,9 @@ try {
   etape('Retrait de la voisine quand la base devient illisible (réglage « registre »)');
   await lire(CHEMIN.voisine);
   await lire(CHEMIN.temoin);
-  relais.coupee = true;
+  relais.coupee = 'lectures';
   await retirer('voisine');
-  await evenement('retrait', NUMERO.voisine);
+  await retraitApplique('voisine');
   const voisine = await lire(CHEMIN.voisine);
   const voisineCourt = await lire(`/ecoles/${NUMERO.voisine}/`);
   const temoinCoupe = await lire(CHEMIN.temoin);
@@ -1068,22 +1203,25 @@ try {
       !temoinRepare.html.includes('Fleuve'),
     'Au retour, le témoin se recalcule sans la retirée',
   );
-  etape('Contournement : un retrait sans événement');
+  etape('Retrait écrit directement en SQL, et base entière coupée');
+  relais.coupee = true;
   await retirer('jamaisVue');
-  const contourneeRegistre = await lire(CHEMIN.jamaisVue);
-  if (contourneeRegistre.statut === 200)
+  const coupeeRegistre = await lire(CHEMIN.jamaisVue);
+  if (coupeeRegistre.statut === 200)
     limite(
-      'Réglage « registre » : un retrait fait sans événement (SQL, écran non relié) reste servi.',
+      'Réglage « registre » : base entière coupée, un retrait pas encore relevé reste servi jusqu’au retour.',
     );
-  await demarrerPublication('base', etatDir);
-  const contourneeBase = await lire(CHEMIN.jamaisVue);
+  relais.coupee = false;
+  await retraitApplique('jamaisVue');
+  const releveeRegistre = await lire(CHEMIN.jamaisVue);
   constat(
-    contourneeBase.statut === 404,
-    `Réglage « base » : le même retrait sans événement donne ${contourneeBase.statut}`,
+    releveeRegistre.statut === 404,
+    `Réglage « registre » : au retour, le retrait est relevé sans appel (${releveeRegistre.statut})`,
   );
+  await demarrerPublication('base', etatDir);
   mesures.pannes.contournement = {
-    registre: contourneeRegistre.statut,
-    base: contourneeBase.statut,
+    registreBaseCoupee: coupeeRegistre.statut,
+    registreRetour: releveeRegistre.statut,
   };
 
   // 11. Retrait de la cible à cache chaud, coupure avant la première visite (séquence du pilote) ----------------------------
@@ -1097,8 +1235,8 @@ try {
       'La fiche du témoin montre la cible parmi les écoles proches',
     );
     await retirer('cible');
-    await evenement('retrait', NUMERO.cible);
-    relais.coupee = true;
+    await retraitApplique('cible');
+    relais.coupee = 'lectures';
     const retiree = await lire(CHEMIN.cible);
     const retireeCourt = await lire(`/ecoles/${NUMERO.cible}/`);
     const voisin = await lire(CHEMIN.temoin);
@@ -1126,18 +1264,35 @@ try {
     return { fiche: retiree.statut, court: retireeCourt.statut, temoin: voisin.statut };
   };
   mesures.pannes.retraitBase = await sequenceRetrait('base');
-  etape('Rétablissement explicite');
+  etape('Rétablissement, puis le premier retrait redonné (séquence du pilote)');
+  const premierRetrait = intention('cible');
+  // Une écriture directe en base, sans aucun appel : le rétablissement est noté par elle.
   sql(
     `update public.campuses set publication = 'publiee', retired_at = null, retirement_reason = null, retirement_note = null where id = '${SITE.cible}'`,
   );
-  await evenement('retablissement', NUMERO.cible);
   const revenue = await jusqua('rétablie', async () => {
     const l = await lire(CHEMIN.cible);
     return l.statut === 200 ? l : null;
   });
   constat(
-    revenue.origine === 'calculee',
+    revenue.origine === 'calculee' && premierRetrait.genre === 'retrait',
     'Rétablie : la fiche ne revient que recalculée, jamais le fichier d’avant',
+  );
+  await intentionClose('cible', premierRetrait.rang);
+  const avantRejeu = await derniereTache();
+  rejouer(premierRetrait.id);
+  await jusqua(
+    'retrait relu',
+    () =>
+      sql(`select state from prive.publication_intentions where id = '${premierRetrait.id}'`) ===
+      'faite',
+  );
+  const apresVieuxRetrait = await lire(CHEMIN.cible);
+  constat(
+    apresVieuxRetrait.statut === 200 &&
+      apresVieuxRetrait.revision === revenue.revision &&
+      (await tachesDe(NUMERO.cible, avantRejeu)).length === 0,
+    'Le premier retrait redonné après le rétablissement : la fiche reste servie, rien n’est refait',
   );
   await demarrerPublication('registre', etatDir);
   mesures.pannes.retraitRegistre = await sequenceRetrait('registre');
@@ -1206,6 +1361,19 @@ try {
     'L’ancienne construction, elle, contient encore la retirée : sans le Worker, ne jamais la remettre en ligne',
   );
   await arreterServeur();
+  sql(
+    readFileSync(
+      join(RACINE, 'supabase/retours/20261215100000_intentions_de_publication.retour.sql'),
+      'utf8',
+    ).replaceAll(/^--.*$/gm, ''),
+  );
+  sql(`update public.campuses set shifts = '{soir}' where id = '${SITE.temoin}'`);
+  constat(
+    sql(
+      "select count(*) from pg_tables where schemaname = 'prive' and tablename like 'publication%'",
+    ) === '0',
+    'Retour SQL : intentions retirées, les écritures d’école continuent',
+  );
 } catch (e) {
   echecs += 1;
   console.error(`\nArrêt : ${e instanceof Error ? e.stack : e}`);

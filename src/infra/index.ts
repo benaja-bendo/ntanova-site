@@ -179,6 +179,10 @@ export function obtenirLecturesDeFiche() {
   return import('./supabase/fiche-ciblee');
 }
 export type { Base } from './supabase/fiche-ciblee';
+/** Ticket 311 : le relevé des intentions de publication, lui aussi chargé à l'appel. */
+export function obtenirRelevePublication() {
+  return import('./supabase/releve-publication');
+}
 
 // Refonte publique, lot 3C : les formulaires Contact et annuaire. Réexporté d'un module à part, sans rien d'autre : le script
 // d'une page publique n'emporte que lui (10 Ko gzip au plus, `pnpm poids`).

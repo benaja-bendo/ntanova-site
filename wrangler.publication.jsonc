@@ -19,6 +19,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RegistrePublication"] }],
   // `base` : la base confirme le droit de servir à chaque visite. `registre` : seulement si tout retrait passe par lui.
   "vars": { "PUBLICATION_DROITS": "base" },
+  // Réveil du registre si rien ne l'a encore appelé ; son alarme relève ensuite les intentions toutes les 15 s.
+  "triggers": { "crons": ["* * * * *"] },
   "workers_dev": false,
   "preview_urls": false,
 }

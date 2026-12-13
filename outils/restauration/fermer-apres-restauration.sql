@@ -131,6 +131,15 @@ where id = current_setting('reprise.restauration')::uuid;
 select prive.purge_public_requests();
 delete from prive.public_request_secrets;
 
+-- Le relevé de la publication ciblée (ticket 311) : fermé aussi, son jeton se règle de nouveau à la main.
+do $$
+begin
+  if to_regclass('prive.publication_releve') is not null then
+    delete from prive.publication_releve;
+  end if;
+end
+$$;
+
 -- Les sessions : aucune ne survit.
 delete from auth.refresh_tokens;
 delete from auth.sessions;

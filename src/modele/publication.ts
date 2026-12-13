@@ -150,6 +150,33 @@ export function aConfirmer(numero: number, renvoi: boolean, montre: readonly num
   return [numero, ...autres];
 }
 
+// Les intentions ----------------------------------------------------------------------------------------------------------
+
+/** Ce que la base demande de refaire : l'identité et l'ordre viennent d'elle, écrits avec la décision. */
+export interface Intention {
+  id: string;
+  numero: number;
+  /** L'ordre de cette fiche à la source : un rang déjà traité ou dépassé ne fait plus rien. */
+  rang: number;
+  genre: 'publication' | 'retrait' | 'retablissement';
+}
+
+export type IssueDIntention = 'faite' | 'abandonnee';
+
+/** Le code d'un échec, dans la liste fermée de la base : jamais le texte d'une erreur. */
+export function codeDEchec(erreur: string): string {
+  if (/base/i.test(erreur)) return 'base';
+  if (/trop long|interrompue/.test(erreur)) return 'delai';
+  if (/écriture/.test(erreur)) return 'ecriture';
+  if (/retirée/.test(erreur)) return 'retiree_montree';
+  return 'calcul';
+}
+
+/** Le relevé se répète ; en panne il s'espace, sans dépasser quatre intervalles pour rattraper vite au retour. */
+export function delaiDuReleve(echecs: number, intervalleMs: number): number {
+  return intervalleMs * Math.min(4, 2 ** echecs);
+}
+
 // Les reprises ------------------------------------------------------------------------------------------------------------
 
 /** Les délais avant chaque nouvel essai, en secondes : environ treize minutes de panne couvertes, puis échec. */

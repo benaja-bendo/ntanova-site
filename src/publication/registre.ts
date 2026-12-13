@@ -3,24 +3,41 @@
  * pages calculées, les retraits, les tâches et leurs reprises. Chaque calcul prend son numéro d'ordre AVANT de lire la base :
  * une tâche ancienne ou rejouée ne remplace jamais une page plus récente, et un retrait l'emporte sur tout calcul commencé
  * avant lui. Une page n'est remplacée qu'entière, vérifiée, dans une seule transaction.
+ *
+ * Ce qui est à faire vient de la base : chaque décision y écrit une intention numérotée par fiche. Le registre la relève,
+ * l'applique si son rang dépasse le dernier appliqué, puis la clôt quand le résultat est acquis. Un accusé perdu la fait
+ * relire : elle n'est pas refaite, seulement close.
  */
 import { fichesLiees } from '../modele/liens-de-fiches';
 import {
+  codeDEchec,
   decisionDeService,
   delaiAvantReprise,
+  delaiDuReleve,
   DELAIS_DE_REPRISE_S,
   refusDEcriture,
   type Decision,
+  type Intention,
   type PageGardee,
 } from '../modele/publication';
 import type { EnvPublication, EtatObjet } from './environnement';
 import { brancher, lireManifeste } from './manifeste';
 import { rendreFiche, type FicheCalculee } from './rendu';
+import { sourceDe, type SourceDesIntentions } from './source';
 
 const DELAI_D_UN_ESSAI_MS = 20_000;
 /** Après un échec définitif, la réparation à la visite attend avant de recommencer. */
 const PAUSE_APRES_ECHEC_MS = 60_000;
 const TACHES_GARDEES = 500;
+const RELEVE_PAR_DEFAUT_S = 15;
+const ABSENTE = 'absente de la base';
+
+/** Ce qu'a fait le relevé d'une intention. */
+export interface Effet {
+  numero: number;
+  rang: number;
+  effet: 'appliquee' | 'ancienne' | 'deja_vue' | 'retiree';
+}
 
 export interface DemandeDeService {
   numero: number;
@@ -38,11 +55,6 @@ export interface ReponseDeService {
   etiquette?: string;
   /** Les fiches que montre ce qui sera servi. */
   montre: readonly number[];
-}
-
-export interface Evenement {
-  type: 'publication' | 'retrait' | 'retablissement';
-  numero: number;
 }
 
 interface Prise {
@@ -67,11 +79,14 @@ const maintenant = () => new Date().toISOString();
 export class RegistrePublication {
   private readonly compte = { lignesLues: 0, lignesEcrites: 0, octetsEcrits: 0 };
   private panneAPrevoir = false;
+  private readonly source: SourceDesIntentions | null;
+  private releveEnCours: Promise<Effet[]> | null = null;
 
   constructor(
     private readonly etat: EtatObjet,
     private readonly env: EnvPublication,
   ) {
+    this.source = sourceDe(env);
     void etat.blockConcurrencyWhile(async () => {
       this.creerTables();
       // Après un redémarrage, les tâches interrompues retrouvent leur alarme.
@@ -84,7 +99,11 @@ export class RegistrePublication {
     const chemin = new URL(request.url).pathname;
     const corps: unknown = request.method === 'POST' ? await request.json() : null;
     if (chemin === '/servir') return Response.json(this.servir(corps as DemandeDeService));
-    if (chemin === '/evenement') return Response.json(await this.evenement(corps as Evenement));
+    if (chemin === '/relever') return Response.json(await this.relever());
+    if (chemin === '/reveiller') {
+      await this.armer();
+      return Response.json({ ok: true });
+    }
     if (chemin === '/reparer') {
       this.reparer((corps as { numero: number }).numero);
       return Response.json({ ok: true });
@@ -99,6 +118,7 @@ export class RegistrePublication {
 
   async alarm(): Promise<void> {
     brancher(this.env.ASSETS);
+    if (this.source && Date.now() >= this.etatDuReleve().prochain) await this.relever();
     const instant = Date.now();
     for (const t of this.sql<{ id: number; numero: number; essais: number }>(
       `select id, numero, essais from taches where etat = 'en_cours' and echeance <= ?`,
@@ -110,16 +130,156 @@ export class RegistrePublication {
       instant,
     );
     await Promise.all(dues.map((t) => this.traiter(t.id)));
+    await this.acquitter();
     await this.armer();
   }
 
-  // Les événements -------------------------------------------------------------------------------------------------------
+  // Les intentions -------------------------------------------------------------------------------------------------------
 
-  private async evenement({ type, numero }: Evenement): Promise<unknown> {
-    if (type === 'retrait') return { recalculees: await this.retirer(numero, 'demande') };
-    if (type === 'retablissement') return { recalculees: await this.retablir(numero) };
-    const tache = this.publier(numero, 'publication');
-    return tache === null ? { refus: 'retiree' } : { tache };
+  /** Un seul relevé à la fois : l'alarme et un réveil ne s'entremêlent pas. */
+  private relever(): Promise<Effet[]> {
+    this.releveEnCours ??= this.releverUneFois().finally(() => (this.releveEnCours = null));
+    return this.releveEnCours;
+  }
+
+  private async releverUneFois(): Promise<Effet[]> {
+    if (!this.source) return [];
+    const effets: Effet[] = [];
+    const intervalle = Number(this.env.PUBLICATION_RELEVE_S ?? RELEVE_PAR_DEFAUT_S) * 1000;
+    try {
+      for (const i of await this.source.lire()) effets.push(await this.appliquer(i));
+      this.sql(
+        'update releve set echecs = 0, erreur = null, reussi_le = ?, prochain = ? where id = 1',
+        maintenant(),
+        Date.now() + delaiDuReleve(0, intervalle),
+      );
+    } catch (e) {
+      const erreur = codeDEchec(e instanceof Error ? e.message : String(e));
+      const echecs = this.etatDuReleve().echecs + 1;
+      this.sql(
+        'update releve set echecs = ?, erreur = ?, prochain = ? where id = 1',
+        echecs,
+        erreur,
+        Date.now() + delaiDuReleve(echecs, intervalle),
+      );
+      console.warn(`publication : relevé en échec (${echecs}) : ${erreur}`);
+    }
+    await this.acquitter();
+    await this.armer();
+    return effets;
+  }
+
+  /**
+   * L'identité et le rang viennent de la base. Une intention plus ancienne que la dernière appliquée est close sans effet ;
+   * la même, relue parce que l'accusé s'est perdu, n'est pas refaite. Le rang n'est noté qu'une fois le geste posé : une
+   * interruption avant le fait simplement rejouer, et tous les gestes le supportent.
+   */
+  private async appliquer({ id, numero, rang, genre }: Intention): Promise<Effet> {
+    const [vue] = this.sql<{ rang: number }>('select rang from appliques where numero = ?', numero);
+    if (vue && rang < vue.rang) {
+      await this.clore(id, 'faite', null);
+      return { numero, rang, effet: 'ancienne' };
+    }
+    if (vue && rang === vue.rang) {
+      this.sql('update appliques set accuse = 0 where numero = ?', numero);
+      return { numero, rang, effet: 'deja_vue' };
+    }
+    const depuis = this.suivant();
+    let effet: Effet['effet'] = 'appliquee';
+    let etat = 'en_cours';
+    if (genre === 'retrait') {
+      await this.retirer(numero, 'demande');
+      etat = 'faite';
+      this.noter(numero, rang, id, etat, depuis);
+    } else if (genre === 'retablissement') {
+      await this.retablir(numero);
+      this.noter(numero, rang, id, etat, depuis);
+    } else {
+      // Une publication ne lève pas un retrait demandé ; seulement le constat d'une absence, que la base contredit.
+      this.sql('update retraits set actif = 0 where numero = ? and motif = ?', numero, ABSENTE);
+      this.noter(numero, rang, id, etat, depuis);
+      if (this.publier(numero, 'publication') === null) {
+        effet = 'retiree';
+        this.sql("update appliques set etat = 'faite' where numero = ?", numero);
+      }
+    }
+    return { numero, rang, effet };
+  }
+
+  private noter(numero: number, rang: number, intention: string, etat: string, depuis: number) {
+    this.sql(
+      `insert into appliques (numero, rang, intention, etat, depuis, erreur, accuse) values (?, ?, ?, ?, ?, null, 0)
+       on conflict (numero) do update set rang = excluded.rang, intention = excluded.intention, etat = excluded.etat,
+         depuis = excluded.depuis, erreur = null, accuse = 0`,
+      numero,
+      rang,
+      intention,
+      etat,
+      depuis,
+    );
+  }
+
+  /**
+   * Clôt à la source ce qui est acquis : une page lue après l'intention, ou la fiche fermée depuis ; l'abandon après les
+   * essais prévus. Une tâche disparue est reprise.
+   */
+  private async acquitter(): Promise<void> {
+    if (!this.source) return;
+    for (const a of this.sql<{ numero: number; depuis: number }>(
+      "select numero, depuis from appliques where etat = 'en_cours'",
+    )) {
+      const acquise = this.sql(
+        `select 1 from pages where numero = ? and lecture > ? and html is not null
+         union all select 1 from retraits where numero = ? and actif = 1 and seq > ?`,
+        a.numero,
+        a.depuis,
+        a.numero,
+        a.depuis,
+      );
+      if (acquise.length > 0) {
+        this.sql("update appliques set etat = 'faite' where numero = ?", a.numero);
+        continue;
+      }
+      const [derniere] = this.sql<{ etat: string; erreur: string | null; lecture: number | null }>(
+        'select etat, erreur, lecture from taches where numero = ? order by id desc limit 1',
+        a.numero,
+      );
+      if (derniere && ['attente', 'en_cours'].includes(derniere.etat)) continue;
+      if (derniere?.etat === 'echec' && (derniere.lecture ?? 0) > a.depuis)
+        this.sql(
+          "update appliques set etat = 'abandonnee', erreur = ? where numero = ?",
+          codeDEchec(derniere.erreur ?? ''),
+          a.numero,
+        );
+      else if (this.publier(a.numero, 'reprise de l’intention') === null)
+        this.sql("update appliques set etat = 'faite' where numero = ?", a.numero);
+    }
+    for (const a of this.sql<{
+      numero: number;
+      intention: string;
+      etat: 'faite' | 'abandonnee';
+      erreur: string | null;
+    }>(
+      "select numero, intention, etat, erreur from appliques where etat <> 'en_cours' and accuse = 0",
+    )) {
+      if (await this.clore(a.intention, a.etat, a.erreur))
+        this.sql(
+          'update appliques set accuse = 1 where numero = ? and intention = ?',
+          a.numero,
+          a.intention,
+        );
+    }
+  }
+
+  /** Un accusé qui n'arrive pas est repris au relevé suivant. */
+  private async clore(id: string, issue: 'faite' | 'abandonnee', erreur: string | null) {
+    try {
+      await this.source!.clore(id, issue, erreur);
+      return true;
+    } catch {
+      console.warn(`publication : accusé non reçu pour ${id}`);
+      return false;
+    }
   }
 
   private publier(numero: number, motif: string): number | null {
@@ -250,6 +410,7 @@ export class RegistrePublication {
     } catch (e) {
       this.echouer(prise, e instanceof Error ? e.message : String(e));
     }
+    await this.acquitter();
     await this.armer();
   }
 
@@ -275,7 +436,7 @@ export class RegistrePublication {
       ).length > 0;
     // Aucune attente entre ces lectures et le retrait : rien ne peut s'intercaler.
     if (!depassee && !relue) {
-      await this.retirer(prise.numero, 'absente de la base');
+      await this.retirer(prise.numero, ABSENTE);
       return;
     }
     this.etat.storage.transactionSync(() => {
@@ -394,7 +555,12 @@ export class RegistrePublication {
     const [p] = this.sql<{ quand: number | null }>(
       `select min(echeance) as quand from taches where etat in ('attente', 'en_cours')`,
     );
-    if (p?.quand != null) await this.etat.storage.setAlarm(Math.max(Date.now() + 50, p.quand));
+    // Avec une source, l'alarme bat toujours : c'est elle qui relève les décisions, sans que personne n'appelle.
+    const quand = [p?.quand, this.source ? this.etatDuReleve().prochain : null].filter(
+      (q) => q != null,
+    );
+    if (quand.length > 0)
+      await this.etat.storage.setAlarm(Math.max(Date.now() + 50, Math.min(...quand)));
     else await this.etat.storage.deleteAlarm();
   }
 
@@ -450,6 +616,12 @@ export class RegistrePublication {
       `create table if not exists taches (id integer primary key autoincrement, numero integer not null,
          motif text not null, etat text not null, essais integer not null default 0, echeance integer,
          lecture integer, erreur text, cree_le text not null, fini_le text, rendu_ms integer, octets integer)`,
+      `create table if not exists appliques (numero integer primary key, rang integer not null, intention text not null,
+         etat text not null, depuis integer not null, erreur text, accuse integer not null)`,
+      // Gardé ici : l'objet est évincé entre deux battements, sa mémoire ne retient ni l'échec ni la pause.
+      `create table if not exists releve (id integer primary key check (id = 1), prochain integer not null,
+         echecs integer not null, reussi_le text, erreur text)`,
+      'insert or ignore into releve (id, prochain, echecs) values (1, 0, 0)',
     ])
       this.sql(requete);
   }
@@ -460,6 +632,20 @@ export class RegistrePublication {
     this.compte.lignesLues += curseur.rowsRead;
     this.compte.lignesEcrites += curseur.rowsWritten;
     return lignes;
+  }
+
+  private etatDuReleve(): {
+    prochain: number;
+    echecs: number;
+    reussiLe: string | null;
+    erreur: string | null;
+  } {
+    return this.sql<{
+      prochain: number;
+      echecs: number;
+      reussiLe: string | null;
+      erreur: string | null;
+    }>('select prochain, echecs, reussi_le as reussiLe, erreur from releve where id = 1')[0]!;
   }
 
   private suivant(): number {
@@ -506,6 +692,12 @@ export class RegistrePublication {
         `select id, numero, motif, etat, essais, erreur, cree_le, fini_le, rendu_ms, octets
          from taches order by id desc limit 100`,
       ),
+      appliques: voir('select numero, rang, etat, erreur, accuse from appliques order by numero'),
+      releves: this.source
+        ? (voir(
+            'select echecs, reussi_le as reussiLe, erreur from releve where id = 1',
+          )[0] as object)
+        : null,
       compte: { ...this.compte },
       alarme: await this.etat.storage.getAlarm(),
     };

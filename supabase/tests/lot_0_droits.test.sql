@@ -168,7 +168,9 @@ reset role;
 select is((select string_agg(p.proname, ',' order by p.proname collate "C") from pg_proc p
            where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')
              and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')),
-  'campus_cycle_publie,campus_media_avant_ecriture,campus_publie,count_family_demand,current_user_id,division_of_position,institution_publiee,is_open_for_fieldwork,issue_public_request_pass,norm_text,photo_role_is_public,school_name_core,search_campuses,send_public_request,slugifier',
+  -- Ticket 311 : `read_publication_intentions` et `close_publication_intention`, ouvertes au visiteur parce que la
+  -- publication ciblée n'a que la clé publique ; fermées sans le jeton réglé par la maintenance.
+  'campus_cycle_publie,campus_media_avant_ecriture,campus_publie,close_publication_intention,count_family_demand,current_user_id,division_of_position,institution_publiee,is_open_for_fieldwork,issue_public_request_pass,norm_text,photo_role_is_public,read_publication_intentions,school_name_core,search_campuses,send_public_request,slugifier',
   'Un visiteur n''exécute que ces fonctions');
 -- Toute fonction `security definer` ouverte aux comptes connectés exige l'administration, la gestion du site ou un relais
 -- actif ; sinon elle est dans cette liste, relue une à une (lecture publique, identité, formulaires publics ; lot 1 SaaS :
