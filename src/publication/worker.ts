@@ -11,9 +11,11 @@ import {
   demandeDe,
   estRessourceDeFiche,
   ressourceFraiche,
-  type Demande,
+  type DemandeImage,
   type DemandeRessource,
 } from '../modele/publication';
+import { cleDImage, empreinteDeGalerie, imageDuFichier } from '../modele/image-servie';
+import { VIGNETTES_SUR_LA_FICHE } from '../modele/vitrine';
 import { ORIGINE_INTERNE, type EnvPublication } from './environnement';
 import { brancher, CHEMIN_MANIFESTE, lireManifeste, type Manifeste } from './manifeste';
 import type { ReponseDeService } from './registre';
@@ -24,6 +26,8 @@ export { RegistrePublication } from './registre';
 const DELAI_DE_LA_BASE_MS = 3000;
 /** D'où vient la réponse : `calculee`, `construite`, `absente`, `indisponible`. */
 const ORIGINE = 'X-NTanova-Fiche';
+
+type DemandeDePage = { genre: 'fiche' | 'lienCourt'; numero: number; canonique: string };
 
 interface Contexte {
   waitUntil(promesse: Promise<unknown>): void;
@@ -40,15 +44,12 @@ export default {
     if (demande.genre === 'passe' || (request.method !== 'GET' && request.method !== 'HEAD'))
       return env.ASSETS.fetch(request);
     try {
+      if (demande.genre === 'image') return await servirImage(request, env, url, demande);
+      if (demande.genre === 'photos')
+        return await servirGalerie(request, env, url, demande.numero, demande.canonique);
       if (estRessourceDeFiche(demande.genre))
         return await servirRessource(request, env, url, demande as DemandeRessource);
-      return await servir(
-        request,
-        env,
-        contexte,
-        url,
-        demande as Exclude<Demande, { genre: 'passe' } | DemandeRessource>,
-      );
+      return await servir(request, env, contexte, url, demande as DemandeDePage);
     } catch (e) {
       console.error(`publication : ${e instanceof Error ? e.message : String(e)}`);
       return indisponible(env, request.method);
@@ -101,16 +102,26 @@ async function servirRessource(
   }
 
   // Un fichier absent reste absent (ex. affiche d'une fiche non confirmée ou mauvais nom d'image).
-  if (!(await ressourcePresente(env, manifeste, demande.canonique)))
+  if (!(
+    manifeste.ressources?.has(demande.canonique) ?? (await fichierPresent(env, demande.canonique))
+  ))
     return absente(env, request.method);
 
   const fraiche = droitsParLaBase
     ? ressourceFraiche({ majConstruite: manifeste.versions?.[String(demande.numero)], majBase })
     : reponse.decision !== 'perimee';
   if (!fraiche) return indisponible(env, request.method);
+  return envoyerLeFichier(request, env, url, demande.canonique);
+}
 
-  // Comme les fichiers : une autre écriture d'une ressource présente renvoie à la canonique.
-  if (url.pathname !== demande.canonique) return redirection(`${demande.canonique}${url.search}`);
+/** Une fois le droit et la fraîcheur établis : le fichier construit ou, comme les fichiers, le renvoi à son adresse canonique. */
+async function envoyerLeFichier(
+  request: Request,
+  env: EnvPublication,
+  url: URL,
+  canonique: string,
+): Promise<Response> {
+  if (url.pathname !== canonique) return redirection(`${canonique}${url.search}`);
   const fichier = await env.ASSETS.fetch(request);
   if (fichier.status === 404) return absente(env, request.method);
   const sortie = new Response(fichier.status === 304 ? null : fichier.body, fichier);
@@ -118,17 +129,129 @@ async function servirRessource(
   return sortie;
 }
 
-/** Un manifeste d'avant le ticket 316 ne recense pas les ressources : le serveur de fichiers répond alors, sans corps. */
-async function ressourcePresente(
-  env: EnvPublication,
-  manifeste: Manifeste,
-  canonique: string,
-): Promise<boolean> {
-  if (manifeste.ressources) return manifeste.ressources.has(canonique);
+/** Le manifeste ne recense pas ce fichier (ancien ou partiel) : le serveur de fichiers répond, sans corps. */
+async function fichierPresent(env: EnvPublication, canonique: string): Promise<boolean> {
   const fichier = await env.ASSETS.fetch(
-    new Request(new URL(canonique, ORIGINE_INTERNE), { method: 'HEAD' }),
+    new Request(new URL(encodeURI(canonique), ORIGINE_INTERNE), {
+      method: 'HEAD',
+      redirect: 'manual',
+    }),
   );
   return fichier.status !== 404;
+}
+
+/**
+ * Une image d'école, toutes ses tailles (ticket 316) : servie seulement si la base la dit encore publique, pour la fiche qui
+ * l'attendait à la construction, dans la version même de ses octets (contrôles du lot 3a). Le retrait d'un site ne ferme pas le
+ * logo qu'un autre site montre encore. La base muette, seul un retrait déjà connu du registre ferme en 404.
+ */
+async function servirImage(
+  request: Request,
+  env: EnvPublication,
+  url: URL,
+  { canonique }: DemandeImage,
+): Promise<Response> {
+  const manifeste = await lireManifeste();
+  const image = imageDuFichier(canonique);
+  const construite =
+    image && manifeste.fichiers.has(canonique) ? manifeste.images?.[cleDImage(image)] : undefined;
+  if (!image || !construite)
+    return manifeste.fichiers.has(canonique) || (await fichierPresent(env, canonique))
+      ? indisponible(env, request.method)
+      : absente(env, request.method);
+  const selonLeRegistre = async () =>
+    (
+      (await registre(env, '/images', {
+        numeros: construite.numeros,
+        construitLe: manifeste.construitLe,
+      })) as Pick<ReponseDeService, 'decision'>
+    ).decision;
+
+  if (env.PUBLICATION_DROITS === 'registre') {
+    const decision = await selonLeRegistre();
+    if (decision === 'retiree') return absente(env, request.method);
+    if (decision === 'perimee') return indisponible(env, request.method);
+  } else {
+    let version: string | null;
+    try {
+      const b = base();
+      if (!b) throw new Error('Base non réglée.');
+      version = await (
+        await obtenirLecturesDeFiche()
+      ).lireVersionImage(
+        b,
+        image.dossier,
+        image.id,
+        construite.attendu,
+        AbortSignal.timeout(DELAI_DE_LA_BASE_MS),
+      );
+    } catch {
+      return (await selonLeRegistre()) === 'retiree'
+        ? absente(env, request.method)
+        : indisponible(env, request.method);
+    }
+    if (version === null) return absente(env, request.method);
+    if (version !== construite.version) return indisponible(env, request.method);
+  }
+  return envoyerLeFichier(request, env, url, canonique);
+}
+
+/**
+ * La page des photos d'une école (ticket 316) : servie seulement si la base montrerait exactement la même (nom, adresse, photos,
+ * ordre, légendes, dates) et si chaque photo a la version construite. Sinon 503 jusqu'à la construction suivante ; 404 si l'école
+ * n'est plus publiée ou n'a plus assez de photos pour cette page. Une autre modification de l'école ne la ferme pas.
+ */
+async function servirGalerie(
+  request: Request,
+  env: EnvPublication,
+  url: URL,
+  numero: number,
+  canonique: string,
+): Promise<Response> {
+  const manifeste = await lireManifeste();
+  const selonLeRegistre = async () =>
+    (
+      (await registre(env, '/servir', {
+        numero,
+        genre: 'photos',
+        chemin: canonique,
+        construitLe: manifeste.construitLe,
+        montre: [],
+      })) as ReponseDeService
+    ).decision;
+
+  let fraiche: boolean;
+  if (env.PUBLICATION_DROITS === 'registre') {
+    const decision = await selonLeRegistre();
+    if (decision === 'retiree') return absente(env, request.method);
+    fraiche = decision !== 'perimee';
+  } else {
+    let galerie;
+    try {
+      const b = base();
+      if (!b) throw new Error('Base non réglée.');
+      galerie = await (
+        await obtenirLecturesDeFiche()
+      ).lireGalerie(b, numero, AbortSignal.timeout(DELAI_DE_LA_BASE_MS));
+    } catch {
+      return (await selonLeRegistre()) === 'retiree'
+        ? absente(env, request.method)
+        : indisponible(env, request.method);
+    }
+    if (!galerie || galerie.photos.length <= VIGNETTES_SUR_LA_FICHE)
+      return absente(env, request.method);
+    const { versions } = galerie;
+    fraiche =
+      (await empreinteDeGalerie(galerie)) === manifeste.galeries?.[String(numero)] &&
+      galerie.photos.every(({ id }) => {
+        const construite = manifeste.images?.[cleDImage({ dossier: 'medias', id })]?.version;
+        return construite !== undefined && versions.get(id) === construite;
+      });
+  }
+  if (!manifeste.pages[canonique] && !(await fichierPresent(env, canonique)))
+    return absente(env, request.method);
+  if (!fraiche) return indisponible(env, request.method);
+  return envoyerLeFichier(request, env, url, canonique);
 }
 
 async function servir(
@@ -136,7 +259,7 @@ async function servir(
   env: EnvPublication,
   contexte: Contexte,
   url: URL,
-  demande: Exclude<Demande, { genre: 'passe' } | DemandeRessource>,
+  demande: DemandeDePage,
 ): Promise<Response> {
   const manifeste = await lireManifeste();
   const construite = manifeste.pages[demande.canonique];

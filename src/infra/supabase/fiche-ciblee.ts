@@ -5,10 +5,18 @@
  */
 import { ecolesProches, RAYON_ECOLES_PROCHES_M } from '../../modele/fiche-mince';
 import { construireArbre, ecolesSous, type PageDivision } from '../../modele/geo-divisions';
-import { niveauxConnus } from '../../modele/listes';
+import type { DossierDImages, GalerieMontree } from '../../modele/image-servie';
+import { listes, niveauxConnus } from '../../modele/listes';
 import type { DivisionPublique, EcolePubliee } from '../../modele/ports';
 import type { HorairesPublies } from '../../modele/publication';
+import { rattacheAuSite } from '../../modele/rattachement-images';
 import { creerCatalogue } from './catalogue';
+import {
+  versionDeLigne,
+  versionMedia,
+  versionPhotoPublique,
+  type LigneMedia,
+} from './versions-images';
 
 export interface Base {
   url: string;
@@ -94,6 +102,63 @@ export async function lireVersionsPubliees(
     signal,
   );
   return new Map(lignes.map((l) => [l.public_number, l.updated_at]));
+}
+
+/**
+ * La version publique d'une image pour la fiche qui l'attend (ticket 316), par les lectures du lot 3a : `null` si elle n'est plus
+ * publique ou si elle est rattachée ailleurs.
+ */
+export function lireVersionImage(
+  base: Base,
+  dossier: DossierDImages,
+  id: string,
+  attendu: string,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  const lireTout = <T>(chemin: string) => lire<T>(base, chemin, signal);
+  return dossier === 'photos'
+    ? versionPhotoPublique(lireTout, id, attendu)
+    : versionMedia(lireTout, id, attendu);
+}
+
+export interface GaleriePublique extends GalerieMontree {
+  /** La version de chaque photo, par identifiant. */
+  versions: ReadonlyMap<string, string | null>;
+}
+
+/** La galerie publique d'une école en ce moment (ticket 316), lue comme par le catalogue ; `null` si elle n'est plus publiée. */
+export async function lireGalerie(
+  base: Base,
+  numero: number,
+  signal?: AbortSignal,
+): Promise<GaleriePublique | null> {
+  const [c] = await lire<{ id: string; slug: string; institution_name: string }>(
+    base,
+    `public_campuses?select=id,slug,institution_name&public_number=eq.${numero}&order=id`,
+    signal,
+  );
+  if (!c) return null;
+  const lignes = await lire<
+    LigneMedia & { subject: string; caption: string | null; taken_at: string | null }
+  >(
+    base,
+    `public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,taken_at,storage_path,thumb_path&campus_id=eq.${c.id}&kind=eq.gallery&order=sort_order,id`,
+    signal,
+  );
+  const attendu = rattacheAuSite(c.id);
+  return {
+    slug: c.slug,
+    nom: c.institution_name,
+    photos: lignes.map((l) => ({
+      id: l.id,
+      legende: l.caption,
+      sujet: (listes.media_subject as readonly string[]).includes(l.subject) ? l.subject : 'autre',
+      prisLe: l.taken_at,
+    })),
+    versions: new Map(
+      await Promise.all(lignes.map(async (l) => [l.id, await versionDeLigne(l, attendu)] as const)),
+    ),
+  };
 }
 
 let divisionsGardees: { divisions: DivisionPublique[]; lues: number } | null = null;

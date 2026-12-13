@@ -21,7 +21,7 @@ type Lue = { rattachement: string; chemins: CheminsImage } | null;
 
 const IDENTIFIANT = /^[a-f0-9-]{36}$/;
 
-interface LigneMedia {
+export interface LigneMedia {
   id: string;
   campus_id: string | null;
   institution_id: string | null;
@@ -75,6 +75,10 @@ async function versionDe(id: string, ligne: Lue, attendu: string, retenir: Reten
   retenir?.(id, version, ligne.chemins);
   return version;
 }
+
+/** Ticket 316 (essai) : la version d'une image de galerie déjà lue avec ses chemins, la même que `versionMedia`. */
+export const versionDeLigne = (ligne: LigneMedia, attendu: string) =>
+  versionDe(ligne.id, media(ligne), attendu, undefined);
 
 /** Un identifiant ou un rattachement douteux n'atteint jamais la base. */
 function verifier(id: string, attendu: string, inconnu: string, site = false) {

@@ -10,7 +10,7 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash",
-    // Le Worker passe avant les fichiers pour `/ecoles/`, les cinq ressources numérotées et ses propres adresses ; le reste du site est servi sans lui.
+    // Le Worker passe avant les fichiers pour `/ecoles/`, les cinq ressources numérotées, les images des écoles et ses propres adresses ; le reste du site est servi sans lui.
     "run_worker_first": [
       "/ecoles/*",
       "/contact/fiche/*",
@@ -18,6 +18,8 @@
       "/partage/qr/*",
       "/partage/affiche/*",
       "/partage/ecoles/*",
+      "/photos/*",
+      "/medias/*",
       "/_publication*",
     ],
   },

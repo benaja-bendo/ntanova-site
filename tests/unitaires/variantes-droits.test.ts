@@ -226,7 +226,11 @@ describe.each([
     await p.obtenir(ID_A, ['couverture'], SITE_A);
     rattachements.set(ID_A, SITE_B);
     await p.obtenir(ID_A, ['carree'], SITE_B);
-    expect(await p.obtenir.controler()).toEqual({ signalees: [ID_A], confirmees: [] });
+    expect(await p.obtenir.controler()).toEqual({
+      signalees: [ID_A],
+      confirmees: [],
+      versions: [],
+    });
   });
 });
 
@@ -346,7 +350,11 @@ describe('le contrôle final des images produites', () => {
     await p.obtenir(ID_A, ['couverture'], SITE_A);
     droits.set(ID_A, 'v2');
     await p.obtenir(ID_A, ['carree'], SITE_A);
-    expect(await p.obtenir.controler()).toEqual({ signalees: [ID_A], confirmees: [] });
+    expect(await p.obtenir.controler()).toEqual({
+      signalees: [ID_A],
+      confirmees: [],
+      versions: [],
+    });
   });
 
   it('relit par lots de 100 avec le rattachement attendu ; un transfert ou une absence dans le second lot est signalé', async () => {
@@ -670,10 +678,20 @@ describe('les routes statiques des images', () => {
           return [chemin, [octets.get(chemin)]];
         }),
       ),
+      versions: Object.fromEntries(
+        ['carree', 'couverture', 'vignette'].map((f) => [
+          `medias/${ID_A}-${f}.webp`,
+          { attendu: SITE_A, version: 'v1' },
+        ]),
+      ),
     });
     expect(faux.obtenirVersionsMedia).toHaveBeenCalledTimes(1);
     droits.delete(ID_A);
-    expect(await registre!.get('medias')!()).toEqual({ signalees: [ID_A], fichiers: {} });
+    expect(await registre!.get('medias')!()).toEqual({
+      signalees: [ID_A],
+      fichiers: {},
+      versions: {},
+    });
   });
 
   it('chaque format porte le rattachement de sa fiche ; un logo partagé par l’établissement, un conflit arrête', async () => {

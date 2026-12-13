@@ -775,7 +775,6 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
       '/contribuer/',
       '/partage/ntanova.png',
       '/recherche.json',
-      '/medias/x-grande.webp',
     ]) {
       expect(demandeDe(chemin), chemin).toEqual({ genre: 'passe' });
       expect(
@@ -911,6 +910,39 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
       )
       .then((res) => res.json() as Promise<{ decision: string }>);
     expect(qr2).toEqual({ decision: 'perimee', montre: [] });
+  });
+
+  it('registre : une image par les écoles qui la montrent ; une page de photos d’avant un rétablissement est périmée', async () => {
+    const r = registreDEssai();
+    const demander = (chemin: string, corps: unknown) =>
+      r.registre
+        .fetch(
+          new Request(`https://registre${chemin}`, { method: 'POST', body: JSON.stringify(corps) }),
+        )
+        .then(async (res) => ((await res.json()) as { decision: string }).decision);
+    const image = (numeros: number[], construitLe = AVANT) =>
+      demander('/images', { numeros, construitLe });
+    const photos = () =>
+      demander('/servir', {
+        numero: 100001,
+        genre: 'photos',
+        chemin: '/ecoles/a-100001/photos/',
+        construitLe: AVANT,
+        montre: [],
+      });
+    expect(await image([100001])).toBe('construite');
+    await r.evenement('retrait', 100001);
+    expect(await image([100001])).toBe('retiree');
+    expect(await photos()).toBe('retiree');
+    // Le logo partagé reste à l'autre site.
+    expect(await image([100001, 100002])).toBe('construite');
+    expect(await image([])).toBe('perimee');
+    rendre(fiche(100001, 'retablie'));
+    await r.evenement('retablissement', 100001);
+    await r.finir();
+    expect(await image([100001])).toBe('perimee');
+    expect(await photos()).toBe('perimee');
+    expect(await image([100001], '2999-01-01T00:00:00.000Z')).toBe('construite');
   });
 });
 

@@ -26,7 +26,11 @@ export type Demande =
   /** La fiche, son lien court ou sa page de photos ; `canonique` est l'adresse sous laquelle elle se sert. */
   | { genre: GenreFiche; numero: number; canonique: string }
   /** L'une des cinq ressources statiques liées au numéro public d'une école (ticket 316). */
-  | DemandeRessource;
+  | DemandeRessource
+  /** Un fichier de `/photos/` ou `/medias/`, réservés aux images des écoles (ticket 316). */
+  | DemandeImage;
+
+export type DemandeImage = { genre: 'image'; canonique: string };
 
 const RESSOURCES = new Set<GenreDeDemande>([
   'contact',
@@ -41,6 +45,7 @@ export function estRessourceDeFiche(genre: GenreDeDemande): genre is GenreRessou
 }
 
 const ADRESSE = /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(\/index\.html|\/)?$/;
+const IMAGE_D_ECOLE = /^\/(?:photos|medias)\//;
 const CONTACT_FICHE = /^\/contact\/fiche\/([1-9]\d{5})(?:\/index\.html|\/index\/?|\.html|\/)?$/;
 const CONTRIBUTION_FICHE = /^\/contribuer\/fiche\/([1-9]\d{5})\.json$/;
 const QR_FICHE = /^\/partage\/qr\/([1-9]\d{5})\.svg$/;
@@ -75,6 +80,7 @@ export function demandeDe(chemin: string): Demande {
       ? { genre: 'fiche', numero, canonique: `/ecoles/${slug}-${numero}/` }
       : { genre: 'lienCourt', numero, canonique: `/ecoles/${numero}/` };
   }
+  if (IMAGE_D_ECOLE.test(lu)) return { genre: 'image', canonique: lu };
   const contact = CONTACT_FICHE.exec(lu);
   if (contact) {
     const numero = Number(contact[1]);
@@ -222,6 +228,17 @@ export function ressourceFraiche(o: {
 }): boolean {
   const construite = instantDeVersion(o.majConstruite);
   return construite !== null && construite === instantDeVersion(o.majBase);
+}
+
+/**
+ * Ce que le registre sait d'une image par les écoles qui la montrent (un logo en a plusieurs) : fermée si toutes sont retirées ;
+ * périmée si toutes celles qui restent ont été rétablies depuis la construction, ou si l'on n'en connaît aucune.
+ */
+export function decisionDImage(
+  ecoles: readonly { retiree: boolean; retablieDepuis: boolean }[],
+): 'retiree' | 'perimee' | 'construite' {
+  if (ecoles.length > 0 && ecoles.every((e) => e.retiree)) return 'retiree';
+  return ecoles.some((e) => !e.retiree && !e.retablieDepuis) ? 'construite' : 'perimee';
 }
 
 // Les intentions ----------------------------------------------------------------------------------------------------------

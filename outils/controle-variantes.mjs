@@ -60,10 +60,11 @@ const empreinte = async (chemin) =>
 
 /**
  * @param {string} racine le dossier construit
- * @param {Map<string, () => Promise<{ signalees: string[], fichiers: Record<string, string[]> }>> | undefined} registre
+ * @param {Map<string, () => Promise<{ signalees: string[], fichiers: Record<string, string[]>, versions?: Record<string, { attendu: string, version: string }> }>> | undefined} registre
+ * @param {Map<string, { attendu: string, version: string }>} [versions] reçoit la version de chaque fichier confirmé (ticket 316)
  * @returns {Promise<number>} le nombre de fichiers contrôlés
  */
-export async function controlerLesImages(racine, registre) {
+export async function controlerLesImages(racine, registre, versions) {
   const { trouvees, remplaces } = await entrees(racine);
   const tous = trouvees.map((t) => t.chemin);
   // `rm` sans `recursive` efface un lien, jamais sa cible.
@@ -84,7 +85,8 @@ export async function controlerLesImages(racine, registre) {
   const attendus = new Map();
   try {
     for (const controler of registre.values()) {
-      const { signalees, fichiers } = await controler();
+      const { signalees, fichiers, versions: confirmees } = await controler();
+      for (const [f, v] of Object.entries(confirmees ?? {})) versions?.set(f, v);
       for (const id of signalees) retirees.add(id);
       for (const [f, empreintes] of Object.entries(fichiers))
         attendus.set(f, new Set([...(attendus.get(f) ?? []), ...empreintes]));
@@ -127,7 +129,12 @@ export default function controleVariantes() {
           await refuserLesApportsStatiques(fileURLToPath(config.publicDir));
       },
       'astro:build:done': async ({ dir, logger }) => {
-        const n = await controlerLesImages(fileURLToPath(dir), globalThis[REGISTRE]);
+        const n = await controlerLesImages(
+          fileURLToPath(dir),
+          globalThis[REGISTRE],
+          // Seulement pour la publication ciblée (`outils/publication.mjs`), qui suit ce contrôle.
+          globalThis[Symbol.for('ntanova.publication-images')]?.versions,
+        );
         if (n) logger.info(`${n} images contrôlées après la construction.`);
       },
     },
