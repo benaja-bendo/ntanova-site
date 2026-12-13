@@ -6,6 +6,7 @@ import {
   fermerContacts,
   retourAuxEcoles,
   ouvrirFiche,
+  verifierRetraitEnregistre,
 } from './aides';
 import { ouvrirGestion } from './aides';
 import { expect, test, type Page } from '@playwright/test';
@@ -132,7 +133,7 @@ test.describe('administration', () => {
     const fenetre = page.getByRole('alertdialog', { name: 'Retirer · [École 1]' });
     await fenetre.getByLabel('Motif').selectOption('demande_ecole');
     await fenetre.getByRole('button', { name: /Retirer \[École 1\] du site/ }).click();
-    await expect(page.getByRole('status').first()).toHaveText(/retirée du site.*sans son nom/);
+    await verifierRetraitEnregistre(page, '[École 1]');
     await retourAuxEcoles(page);
     await expect(
       ligne().getByText('Retirée', { exact: true }).filter({ visible: true }),
@@ -147,6 +148,45 @@ test.describe('administration', () => {
     await expect(
       ligne().getByText('Publiée', { exact: true }).filter({ visible: true }),
     ).toBeVisible();
+  });
+
+  test('un retrait refusé par le serveur ne s’annonce pas comme enregistré', async ({
+    page,
+    context,
+  }) => {
+    await uneFicheEnvoyee(page, context);
+    await ouvrirLaFiche(page);
+    await ouvrirContacts(page);
+    await fermerContacts(page);
+    await page.getByRole('button', { name: 'Accepter', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveText(/l’école est prête/);
+    await ouvrirLesEcoles(page);
+    await publierLaZoneTieTie(page);
+    const ligne = () => page.getByRole('row', { name: /\[École 1\]/ });
+    await expect(
+      ligne().getByText('Publiée', { exact: true }).filter({ visible: true }),
+    ).toBeVisible();
+    await ouvrirGestion(ligne(), 'retirer');
+    const fenetre = page.getByRole('alertdialog', { name: 'Retirer · [École 1]' });
+    await fenetre.getByLabel('Motif').selectOption('demande_ecole');
+
+    // Entre-temps, le serveur n'a plus d'école à retirer (une autre session l'a déjà retirée) : la demande est refusée.
+    await page.evaluate(() => {
+      const etat = JSON.parse(localStorage.getItem('ntanova-faux-serveur') ?? '{}');
+      for (const campus of Object.values<{ publication: string }>(etat.campus ?? {})) {
+        campus.publication = 'retiree';
+      }
+      localStorage.setItem('ntanova-faux-serveur', JSON.stringify(etat));
+    });
+    await fenetre.getByRole('button', { name: /Retirer \[École 1\] du site/ }).click();
+
+    await expect(fenetre.getByRole('alert')).toContainText(
+      'Seul un campus prêt ou publié se retire.',
+    );
+    // Aucun faux succès : ni le texte du retrait enregistré, ni la mention « retirée du site », nulle part dans la page.
+    await expect(page.getByText(/Retrait de \[École 1\] enregistré/)).toHaveCount(0);
+    await expect(page.getByText(/est retirée du site/)).toHaveCount(0);
+    await expect(fenetre).toBeVisible();
   });
 
   test('« Décidées » relit une décision sans la changer, et efface un contact', async ({

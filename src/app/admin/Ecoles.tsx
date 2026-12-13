@@ -617,7 +617,9 @@ function LigneEcole({
             ev.preventDefault();
             void agir(
               () => admin.retirerEcole(e.id, motif, noteRetrait.trim() || null),
-              `${e.nom} est retirée du site. Son ancienne adresse dira « n'existe pas ou n'est plus publiée », sans son nom.`,
+              // Ticket 316 : la base est à jour, pas le site. Aucune disparition, aucun délai, aucune mise en ligne promis ;
+              // même constat que « Retrait » (RetraitEtapes.tsx) : la fiche peut rester visible, à vérifier sur les deux adresses.
+              `Retrait de ${e.nom} enregistré. La fiche peut rester visible. Après chaque mise en ligne, vérifie sa disparition sur ntanova.com et sur essai.ntanova.com.`,
             );
           }}
         >

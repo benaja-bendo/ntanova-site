@@ -1,6 +1,11 @@
 import { ouvrirGestion, retourAuxEcoles, ouvrirLesEcoles } from './aides';
 import { expect, test, type Page } from '@playwright/test';
-import { ouvrirLaFiche, publierLaZoneTieTie, uneFicheEnvoyee } from './aides';
+import {
+  ouvrirLaFiche,
+  publierLaZoneTieTie,
+  uneFicheEnvoyee,
+  verifierRetraitEnregistre,
+} from './aides';
 
 // L'administration corrige une fiche dans l'onglet « Écoles », sans repasser par le relais
 // (ticket 12). Construit avec le faux serveur : l'utilisateur est relais et administrateur.
@@ -109,16 +114,47 @@ test('une école retirée du site ne se modifie plus', async ({ page, context })
   const fenetre = page.getByRole('alertdialog', { name: 'Retirer · [École 1]' });
   await fenetre.getByLabel('Motif').selectOption('erreur');
   await fenetre.getByRole('button', { name: /Retirer \[École 1\] du site/ }).click();
-  await expect(page.getByRole('status').first()).toContainText('est retirée du site');
-  // Retirée : la fiche se lit, ses rubriques ne s'ouvrent plus ; elle le dit.
+  // Un seul écran, en une lecture : le bandeau, l'historique daté et l'avertissement de la fiche disent la même chose
+  // (un retrait est enregistré), aucun ne dit que la fiche a disparu du site (ticket 316, contradiction relevée par GPT).
+  await verifierRetraitEnregistre(page, '[École 1]');
+  // Retirée : la fiche se lit, ses rubriques ne s'ouvrent plus ; elle le dit, et dit comment reprendre.
   const fiche = page.getByRole('article', { name: 'Fiche de [École 1]' });
   await expect(
     fiche.getByRole('button', { name: 'Contact et inscriptions : ouvrir' }),
   ).toBeDisabled();
   await expect(fiche.getByRole('button', { name: 'Modifier les informations' })).toBeDisabled();
   await expect(
-    fiche.getByText(/Retirée du site : la fiche ne se modifie plus/).filter({ visible: true }),
+    fiche.getByRole('button', { name: 'Compléter la fiche' }).filter({ visible: true }),
+  ).toBeDisabled();
+  await expect(fiche.getByText('Retirée', { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(
+    fiche
+      .getByText('Retrait enregistré : la fiche ne se modifie plus. Republie-la pour la compléter.')
+      .filter({ visible: true }),
   ).toBeVisible();
+  await expect(
+    fiche
+      .getByRole('region', { name: 'Historique' })
+      .getByRole('listitem')
+      .filter({ hasText: /^(Aujourd['’]hui|Hier|\d{2}\/\d{2}) · Retrait enregistré$/ })
+      .filter({ visible: true }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole('button', { name: 'Republier' }).filter({ visible: true }),
+  ).toBeVisible();
+  // Sur le même écran : bandeau, historique et avertissement cohérents ensemble ; « Retirée du site » absent ;
+  // aucun débordement horizontal à 360 px.
+  const texteVisible = await page.evaluate(() => document.body.innerText);
+  expect(texteVisible).toContain('La fiche peut rester visible.');
+  expect(texteVisible).toContain('· Retrait enregistré');
+  expect(texteVisible).toContain(
+    'Retrait enregistré : la fiche ne se modifie plus. Republie-la pour la compléter.',
+  );
+  expect(texteVisible).not.toMatch(/retirée du site/i);
+  const debordePage = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+  );
+  expect(debordePage).toBe(false);
   await retourAuxEcoles(page);
   await expect(
     ligne(page).getByText('Retirée', { exact: true }).filter({ visible: true }),

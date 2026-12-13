@@ -638,3 +638,35 @@ export async function ouvrirRubrique(page: Page, rubrique: 'Horaires' | 'Équipe
     .click();
   await expect(page.getByRole('heading', { level: 2, name: rubrique })).toBeFocused();
 }
+
+/**
+ * Ticket 316 : une fois le retrait d'une école enregistré, l'administration lit ce qui est fait (la base) et ce qui reste
+ * (la fiche peut rester visible, la mise en ligne est à demander, la disparition est à constater sur les deux adresses).
+ * « essai.ntanova.com » contient « ntanova.com » : chaque adresse se cherche seule, une ne suffit pas pour l'autre.
+ */
+export async function verifierRetraitEnregistre(page: Page, nom: string) {
+  const statut = page.getByRole('status').filter({ visible: true }).first();
+  await expect(statut).toContainText(`Retrait de ${nom} enregistré.`);
+  await expect(statut).toContainText('La fiche peut rester visible.');
+  await expect(statut).toContainText('Après chaque mise en ligne');
+  const texte = (await statut.innerText()).replace(/\s+/g, ' ');
+  // L'adresse de production, seule : pas précédée d'un point ou d'une lettre (donc pas celle de l'essai).
+  expect(texte).toMatch(/(?<![\w.])ntanova\.com(?![\w-])/);
+  expect(texte).toMatch(/(?<![\w.])essai\.ntanova\.com(?![\w-])/);
+  expect(texte.match(/ntanova\.com/g)).toHaveLength(2);
+  // Plus aucune confirmation de disparition, de délai, d'anonymat ni de mise en ligne automatique.
+  expect(texte).not.toMatch(
+    /retirée du site|n'existe pas|n’existe pas|plus publiée|sans son nom|immédiat|automatique|dans les minutes|sous \d+/i,
+  );
+  // Lisible sur un téléphone : le message reste dans l'écran, sans défilement latéral.
+  await expect(statut).toBeVisible();
+  const taille = page.viewportSize();
+  const cadre = await statut.boundingBox();
+  expect(cadre).not.toBeNull();
+  if (taille && cadre) {
+    expect(cadre.x).toBeGreaterThanOrEqual(0);
+    expect(cadre.x + cadre.width).toBeLessThanOrEqual(taille.width + 0.5);
+  }
+  const deborde = await statut.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+  expect(deborde).toBe(false);
+}
