@@ -9,7 +9,8 @@
  * publique : une version retirée, refusée ou remplacée n'est jamais rendue, et une panne de cette lecture arrête la
  * construction. Les octets se retrouvent par version, jamais ceux d'une autre. Après l'attente d'un calcul ou d'un verrou, la
  * version est relue ; un retrait pendant le calcul fait abandonner l'écriture. Une fois toutes les pages écrites, le contrôle
- * final (`outils/controle-variantes.mjs`) relit la version de chaque image rendue. Le dépôt ne garde ni original ni métadonnée.
+ * final (`outils/controle-variantes.mjs`) relit, par lots, la version de chaque image rendue et n'accepte dans la construction
+ * que les fichiers des variantes ainsi confirmées. Le dépôt ne garde ni original ni métadonnée.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -206,6 +207,12 @@ function memoire<T>(calculer: (cle: string) => Promise<T>) {
   };
 }
 
+/** Ce qu'une construction a rendu d'une image : les versions servies et les formats préparés sous ces versions. */
+export interface Rendue {
+  versions: Set<string>;
+  formats: Set<string>;
+}
+
 export interface OptionsVariantes {
   genre: string;
   depot: DepotVariantes | null;
@@ -214,16 +221,28 @@ export interface OptionsVariantes {
    * (développement, préparation du lot 1), aucun contrôle et aucun dépôt.
    */
   version?: (id: string) => Promise<string | null>;
+  /**
+   * Les versions publiques de plusieurs images en une consultation (`null` pour celles qui ne sont pas autorisées ; une panne
+   * lève). Sert au contrôle final ; absente, il relit image par image.
+   */
+  versions?: (ids: readonly string[]) => Promise<ReadonlyMap<string, string | null>>;
   lire: (id: string, formats: readonly string[]) => Promise<Uint8Array>;
   decliner: (source: Uint8Array, formats: readonly string[]) => Promise<Variantes>;
-  /** Les versions rendues par image, partagées entre préparateurs d'un même genre (un par requête en développement). */
-  suivi?: Map<string, Set<string>>;
+  /** Ce qui a été rendu par image, partagé entre préparateurs d'un même genre (un par requête en développement). */
+  suivi?: Map<string, Rendue>;
+}
+
+export interface BilanVariantes {
+  /** Les images retirées ou remplacées depuis leur rendu, ou rendues sous deux versions. */
+  signalees: string[];
+  /** Les autres, avec les formats préparés sous leur version, toujours publique. */
+  confirmees: [string, string[]][];
 }
 
 export interface PreparateurVariantes {
   (id: string, formats: readonly string[]): Promise<Variantes>;
-  /** Relit la version de chaque image rendue : rend celles retirées ou remplacées depuis (ou rendues sous deux versions). */
-  controler(): Promise<string[]>;
+  /** Relit la version de chaque image rendue, par lots. */
+  controler(): Promise<BilanVariantes>;
 }
 
 const REGISTRE = Symbol.for('ntanova.controles-variantes');
@@ -271,7 +290,7 @@ export function preparerVariantes(o: OptionsVariantes): PreparateurVariantes {
     demandes.set(cle, { id, version, formats });
     return cle;
   };
-  const rendues = o.suivi ?? new Map<string, Set<string>>();
+  const rendues = o.suivi ?? new Map<string, Rendue>();
 
   const obtenir = (id: string, formats: readonly string[]): Promise<Variantes> => {
     // Sans lecture de version (développement, lot 1) : la même promesse pour la même image, tant qu'elle reste en mémoire.
@@ -285,37 +304,65 @@ export function preparerVariantes(o: OptionsVariantes): PreparateurVariantes {
       terminees.add(promesse);
       // Après l'attente d'un calcul, la version est relue au moment de rendre.
       if (attendue && (await relire(id)) !== version) throw retiree();
-      let versions = rendues.get(id);
-      if (!versions) rendues.set(id, (versions = new Set()));
-      versions.add(version);
+      let rendue = rendues.get(id);
+      if (!rendue) rendues.set(id, (rendue = { versions: new Set(), formats: new Set() }));
+      rendue.versions.add(version);
+      for (const f of formats) rendue.formats.add(f);
       return variantes;
     })();
   };
 
   return Object.assign(obtenir, {
-    async controler() {
-      if (!relire) return [];
-      const signalees: string[] = [];
+    async controler(): Promise<BilanVariantes> {
+      const bilan: BilanVariantes = { signalees: [], confirmees: [] };
+      if (!relire) return bilan;
+      // Une consultation par lot de 100 images ; sans lecture groupée, 16 lectures à la fois.
+      const [taille, lireLot] = o.versions
+        ? [100, o.versions]
+        : [
+            16,
+            async (lot: readonly string[]) =>
+              new Map(await Promise.all(lot.map(async (id) => [id, await relire(id)] as const))),
+          ];
       const ids = [...rendues.keys()];
-      // Par paquets : une construction rend quelques centaines d'images.
-      for (let i = 0; i < ids.length; i += 16) {
-        const lues = await Promise.all(ids.slice(i, i + 16).map((id) => relire(id)));
-        lues.forEach((v, k) => {
-          const id = ids[i + k]!;
-          const versions = rendues.get(id)!;
-          if (!v || versions.size !== 1 || !versions.has(v)) signalees.push(id);
-        });
+      for (let i = 0; i < ids.length; i += taille) {
+        const lot = ids.slice(i, i + taille);
+        const lues = await lireLot(lot);
+        for (const id of lot) {
+          const v = lues.get(id);
+          const { versions, formats } = rendues.get(id)!;
+          // Une image absente de la réponse compte comme retirée.
+          if (!v || versions.size !== 1 || !versions.has(v)) bilan.signalees.push(id);
+          else bilan.confirmees.push([id, [...formats]]);
+        }
       }
-      return signalees;
+      return bilan;
     },
   });
 }
 
+/** Ce que le contrôle final reçoit d'un préparateur : les images signalées et les fichiers attendus dans la construction. */
+export interface ControleFinal {
+  signalees: string[];
+  fichiers: string[];
+}
+
 /**
  * Inscrit le contrôle final d'un préparateur : `outils/controle-variantes.mjs` l'appelle une fois toutes les pages écrites, dans
- * le même processus que la construction.
+ * le même processus que la construction. `chemin` donne le fichier écrit pour un format d'une image, relatif au dossier construit
+ * (celui de sa route) : tout autre fichier image y est refusé.
  */
-export function inscrireControleFinal(nom: string, preparateur: PreparateurVariantes) {
-  const g = globalThis as { [REGISTRE]?: Map<string, () => Promise<string[]>> };
-  (g[REGISTRE] ??= new Map()).set(nom, () => preparateur.controler());
+export function inscrireControleFinal(
+  nom: string,
+  preparateur: PreparateurVariantes,
+  chemin: (id: string, format: string) => string,
+) {
+  const g = globalThis as { [REGISTRE]?: Map<string, () => Promise<ControleFinal>> };
+  (g[REGISTRE] ??= new Map()).set(nom, async () => {
+    const { signalees, confirmees } = await preparateur.controler();
+    return {
+      signalees,
+      fichiers: confirmees.flatMap(([id, formats]) => formats.map((f) => chemin(id, f))),
+    };
+  });
 }

@@ -150,6 +150,12 @@ export function creerCatalogue(
     async versionMedia(id) {
       return (await import('./versions-images')).versionMedia(lireTout, id);
     },
+    async versionsPhotosPubliques(ids) {
+      return (await import('./versions-images')).versionsPhotosPubliques(lireTout, ids);
+    },
+    async versionsMedia(ids) {
+      return (await import('./versions-images')).versionsMedia(lireTout, ids);
+    },
     async lirePhotoPublique(id) {
       if(!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Photo publique inconnue.');
       const [p]=await lireTout<{storage_path:string}>(`public_campus_photos?select=storage_path&id=eq.${id}`);

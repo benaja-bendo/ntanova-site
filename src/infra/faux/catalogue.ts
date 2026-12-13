@@ -859,6 +859,21 @@ export const catalogueFaux: PortCatalogue = {
   async versionMedia(id) {
     return MEDIAS_FAUX.has(id) || (idsDuRetrait as string[]).includes(id) ? 'fictive' : null;
   },
+  // Image par image : les essais qui retirent une image en cours de construction passent par la lecture unitaire.
+  async versionsMedia(ids) {
+    return new Map(
+      await Promise.all(
+        ids.map(async (id) => [id, await catalogueFaux.versionMedia!(id)] as const),
+      ),
+    );
+  },
+  async versionsPhotosPubliques(ids) {
+    return new Map(
+      await Promise.all(
+        ids.map(async (id) => [id, await catalogueFaux.versionPhotoPublique!(id)] as const),
+      ),
+    );
+  },
   async versionPhotoPublique(id) {
     return [
       '93000000-0000-4000-8000-000000000001',

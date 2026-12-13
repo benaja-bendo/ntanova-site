@@ -1657,6 +1657,9 @@ export interface PortCatalogue {
   versionPhotoPublique?(id: string): Promise<string | null>;
   /** Lot 3a (ticket 314) : l'empreinte de la version publique d'une image d'école, `null` si elle n'est pas publique. */
   versionMedia?(id: string): Promise<string | null>;
+  /** Lot 3a (ticket 314) : les mêmes versions pour plusieurs images, en une consultation par lot (contrôle final). */
+  versionsPhotosPubliques?(ids: readonly string[]): Promise<ReadonlyMap<string, string | null>>;
+  versionsMedia?(ids: readonly string[]): Promise<ReadonlyMap<string, string | null>>;
   /** `GET /public/divisions` */
   divisions(): Promise<DivisionPublique[]>;
   /** `GET /public/ecoles` */

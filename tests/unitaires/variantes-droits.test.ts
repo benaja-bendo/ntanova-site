@@ -91,7 +91,7 @@ describe.each([
     droits.delete(ID_B);
     await expect(p.obtenir(ID_B, FORMATS)).rejects.toThrow(/autorisée/);
     expect(texte(await p.obtenir(ID_A, FORMATS))).toBe('a:v1');
-    expect(await p.obtenir.controler()).toEqual([ID_B]);
+    expect((await p.obtenir.controler()).signalees).toEqual([ID_B]);
   });
 
   it('une ancienne tâche, remplacée pendant son calcul, ne rend ni ne garde rien ; la nouvelle rend B', async () => {
@@ -160,10 +160,16 @@ describe('le contrôle final des images produites', () => {
     const p = preparateur(null, droits);
     await p.obtenir(ID_A, FORMATS);
     await p.obtenir(ID_B, FORMATS);
-    expect(await p.obtenir.controler()).toEqual([]);
+    expect(await p.obtenir.controler()).toEqual({
+      signalees: [],
+      confirmees: [
+        [ID_A, [...FORMATS]],
+        [ID_B, [...FORMATS]],
+      ],
+    });
     droits.delete(ID_A);
     droits.set(ID_B, 'v2');
-    expect((await p.obtenir.controler()).sort()).toEqual([ID_A, ID_B]);
+    expect((await p.obtenir.controler()).signalees.sort()).toEqual([ID_A, ID_B]);
     droits.set(ID_A, 'panne');
     await expect(p.obtenir.controler()).rejects.toThrow('Base injoignable');
   });
@@ -174,7 +180,42 @@ describe('le contrôle final des images produites', () => {
     await p.obtenir(ID_A, ['couverture']);
     droits.set(ID_A, 'v2');
     await p.obtenir(ID_A, ['carree']);
-    expect(await p.obtenir.controler()).toEqual([ID_A]);
+    expect(await p.obtenir.controler()).toEqual({ signalees: [ID_A], confirmees: [] });
+  });
+
+  it('relit par lots de 100 avec la lecture groupée ; une image absente de la réponse compte comme retirée', async () => {
+    const ids = Array.from(
+      { length: 150 },
+      (_, i) => `98000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    );
+    const droits = new Map(ids.map((id) => [id, 'v1']));
+    const lots: number[] = [];
+    let unitaires = 0;
+    const obtenir = preparerVariantes({
+      genre: 'medias',
+      depot: null,
+      version: async (id) => (unitaires++, droits.get(id) ?? null),
+      versions: async (lot) => {
+        lots.push(lot.length);
+        if (droits.get(lot[0]!) === 'panne') throw new Error('Base injoignable');
+        // La réponse omet la dernière image du second lot.
+        return new Map(
+          lot.filter((id) => id !== ids[149]).map((id) => [id, droits.get(id) ?? null]),
+        );
+      },
+      lire: async () => new Uint8Array([1]),
+      decliner: temoin,
+    });
+    for (const id of ids) await obtenir(id, ['vignette']);
+    const rendus = unitaires;
+    droits.delete(ids[3]!);
+    const bilan = await obtenir.controler();
+    expect(lots).toEqual([100, 50]);
+    expect(unitaires).toBe(rendus);
+    expect(bilan.signalees).toEqual([ids[3], ids[149]]);
+    expect(bilan.confirmees).toHaveLength(148);
+    droits.set(ids[0]!, 'panne');
+    await expect(obtenir.controler()).rejects.toThrow('Base injoignable');
   });
 
   it('après la construction : efface les fichiers signalés et refuse ; sans contrôle inscrit, refuse aussi', async () => {
@@ -197,8 +238,22 @@ describe('le contrôle final des images produites', () => {
     await expect(controlerLesImages(racine, undefined)).rejects.toThrow(/indisponible/);
     expect(await webp()).toEqual([]);
     await poser();
-    expect(await controlerLesImages(racine, new Map([['medias', async () => []]]))).toBe(5);
-    const registre = new Map([['medias', async () => [ID_A]]]);
+    const tous = [
+      `medias/${ID_A}-couverture.webp`,
+      `medias/${ID_A}-carree.webp`,
+      `medias/${ID_B}-carree.webp`,
+      `photos/${ID_A}.webp`,
+      `photos/vignettes/${ID_A}-large.webp`,
+    ];
+    expect(
+      await controlerLesImages(
+        racine,
+        new Map([['medias', async () => ({ signalees: [], fichiers: tous })]]),
+      ),
+    ).toBe(5);
+    const registre = new Map([
+      ['medias', async () => ({ signalees: [ID_A], fichiers: [`medias/${ID_B}-carree.webp`] })],
+    ]);
     await expect(controlerLesImages(racine, registre)).rejects.toThrow(/retirée|remplacée/);
     const reste = await readdir(racine, { recursive: true });
     expect(reste.filter((f) => f.includes(ID_A))).toEqual([]);
@@ -217,6 +272,58 @@ describe('le contrôle final des images produites', () => {
     // Rien à contrôler : rien à dire.
     expect(await controlerLesImages(join(dossier, 'vide'), undefined)).toBe(0);
   });
+
+  it('seuls les fichiers des variantes confirmées restent : id inconnu, format inattendu, deux dossiers, registre partiel', async () => {
+    const racine = join(dossier, 'dist');
+    const attendus = {
+      medias: [`medias/${ID_A}-couverture.webp`, `medias/${ID_A}-carree.webp`],
+      enseignes: [`photos/${ID_B}.webp`, `photos/vignettes/${ID_B}-large.webp`],
+    };
+    const intrus = [
+      // Un identifiant qu'aucun préparateur n'a rendu, copié par la construction (public/medias).
+      'medias/9b000000-0000-4000-8000-000000000099-couverture.webp',
+      // Un format qu'aucune image confirmée n'a préparé, d'un identifiant connu.
+      `medias/${ID_A}-grande.webp`,
+      `photos/vignettes/${ID_B}-carree.webp`,
+      // Le bon nom au mauvais endroit.
+      `photos/${ID_A}-couverture.webp`,
+      `medias/sous/${ID_A}-carree.webp`,
+    ];
+    const poser = async (liste: string[]) => {
+      for (const f of liste) {
+        await mkdir(join(racine, f, '..'), { recursive: true });
+        await writeFile(join(racine, f), 'x');
+      }
+    };
+    const reste = async () =>
+      (await readdir(racine, { recursive: true }))
+        .filter((f) => f.endsWith('.webp'))
+        .map((f) => f.split('\\').join('/'))
+        .sort();
+    const confirmes = (nom: keyof typeof attendus) => async () => ({
+      signalees: [],
+      fichiers: attendus[nom],
+    });
+    const complet = new Map([
+      ['medias', confirmes('medias')],
+      ['enseignes', confirmes('enseignes')],
+    ]);
+    const valides = [...attendus.medias, ...attendus.enseignes].sort();
+
+    await poser([...valides, ...intrus]);
+    await expect(controlerLesImages(racine, complet)).rejects.toThrow(
+      /5 fichier\(s\) image sans variante autorisée/,
+    );
+    expect(await reste()).toEqual(valides);
+    // Une fois les intrus partis, la même construction passe.
+    expect(await controlerLesImages(racine, complet)).toBe(4);
+
+    // Registre partiel : un préparateur inscrit ne couvre pas les images de l'autre.
+    await expect(
+      controlerLesImages(racine, new Map([['medias', confirmes('medias')]])),
+    ).rejects.toThrow(/2 fichier\(s\) image sans variante autorisée/);
+    expect(await reste()).toEqual([...attendus.medias].sort());
+  });
 });
 
 describe('les routes statiques des images', () => {
@@ -233,6 +340,10 @@ describe('les routes statiques des images', () => {
       })),
       obtenirMedia: vi.fn(async () => source),
       obtenirVersionMedia: vi.fn(async (id: string) => droits.get(id) ?? null),
+      obtenirVersionsMedia: vi.fn(
+        async (ids: readonly string[]) => new Map(ids.map((id) => [id, droits.get(id) ?? null])),
+      ),
+      obtenirVersionsPhotosPubliques: vi.fn(),
       obtenirPhotoPublique: vi.fn(),
       obtenirVersionPhotoPublique: vi.fn(),
     };
@@ -271,11 +382,19 @@ describe('les routes statiques des images', () => {
     ['construction sous NODE_ENV=test (chemin de développement)', true],
   ])('%s : un retrait après le dernier format est refusé par le contrôle final', async (_, dev) => {
     const droits = new Map([[ID_A, 'v1']]);
-    const { chemins, rendre } = await route(droits, dev);
+    const { chemins, rendre, faux } = await route(droits, dev);
     for (let i = 0; i < chemins.length; i++) await rendre(i);
-    droits.delete(ID_A);
-    const registre = (globalThis as Record<symbol, Map<string, () => Promise<string[]>>>)[REGISTRE];
+    type Registre = Map<string, () => Promise<{ signalees: string[]; fichiers: string[] }>>;
+    const registre = (globalThis as Record<symbol, Registre>)[REGISTRE];
     expect(registre?.has('medias')).toBe(true);
-    expect(await registre!.get('medias')!()).toEqual([ID_A]);
+    // Avant le retrait, les fichiers exacts de la route sont attendus, et eux seuls.
+    droits.set(ID_A, 'v1');
+    expect(await registre!.get('medias')!()).toEqual({
+      signalees: [],
+      fichiers: ['carree', 'couverture', 'vignette'].map((f) => `medias/${ID_A}-${f}.webp`),
+    });
+    expect(faux.obtenirVersionsMedia).toHaveBeenCalledTimes(1);
+    droits.delete(ID_A);
+    expect(await registre!.get('medias')!()).toEqual({ signalees: [ID_A], fichiers: [] });
   });
 });

@@ -162,6 +162,21 @@ export async function obtenirVersionMedia(id: string): Promise<string | null> {
   if (!c.versionMedia) throw new Error('Version des images publiques indisponible.');
   return c.versionMedia(id);
 }
+/** Les mêmes, pour plusieurs images en une consultation par lot : le contrôle final, une fois toutes les pages écrites. */
+export async function obtenirVersionsPhotosPubliques(
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string | null>> {
+  const c = await obtenirCatalogue();
+  if (!c.versionsPhotosPubliques) throw new Error('Version de photo publique indisponible.');
+  return c.versionsPhotosPubliques(ids);
+}
+export async function obtenirVersionsMedia(
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, string | null>> {
+  const c = await obtenirCatalogue();
+  if (!c.versionsMedia) throw new Error('Version des images publiques indisponible.');
+  return c.versionsMedia(ids);
+}
 
 /**
  * Lot 4 (16/11/2026) : où une page publique envoie « Demander la vérification », la demande d'une famille comptée sans nom ni
