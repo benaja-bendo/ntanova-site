@@ -81,9 +81,10 @@ async function servirRessource(
   })) as ReponseDeService;
   if (reponse.decision === 'retiree') return absente(env, request.method);
 
-  let majBase: string | null = null;
-  if ((env.PUBLICATION_DROITS ?? 'base') !== 'registre') {
-    let publiees: Map<number, string>;
+  const droitsParLaBase = (env.PUBLICATION_DROITS ?? 'base') !== 'registre';
+  let majBase: string | null | undefined;
+  if (droitsParLaBase) {
+    let publiees: Map<number, string | null>;
     try {
       const b = base();
       if (!b) throw new Error('Base non réglée.');
@@ -94,27 +95,19 @@ async function servirRessource(
       // Le droit de servir est inconnu : aucun contenu.
       return indisponible(env, request.method);
     }
-    majBase = publiees.get(demande.numero) ?? null;
-    if (majBase === null) return absente(env, request.method);
+    // Absente du résultat : plus publiée (404). Une ligne sans version valide reste publiée, sa fraîcheur inconnue (503).
+    if (!publiees.has(demande.numero)) return absente(env, request.method);
+    majBase = publiees.get(demande.numero);
   }
 
   // Un fichier absent reste absent (ex. affiche d'une fiche non confirmée ou mauvais nom d'image).
-  if (manifeste.ressources && !manifeste.ressources.has(demande.canonique))
+  if (!(await ressourcePresente(env, manifeste, demande.canonique)))
     return absente(env, request.method);
 
-  if (majBase !== null) {
-    if (
-      !ressourceFraiche({
-        decisionRegistre: reponse.decision,
-        construitLe: manifeste.construitLe,
-        majConstruite: manifeste.versions?.[String(demande.numero)] ?? null,
-        majBase,
-      })
-    )
-      return indisponible(env, request.method);
-  } else if (reponse.decision === 'perimee') {
-    return indisponible(env, request.method);
-  }
+  const fraiche = droitsParLaBase
+    ? ressourceFraiche({ majConstruite: manifeste.versions?.[String(demande.numero)], majBase })
+    : reponse.decision !== 'perimee';
+  if (!fraiche) return indisponible(env, request.method);
 
   // Comme les fichiers : une autre écriture d'une ressource présente renvoie à la canonique.
   if (url.pathname !== demande.canonique) return redirection(`${demande.canonique}${url.search}`);
@@ -123,6 +116,19 @@ async function servirRessource(
   const sortie = new Response(fichier.status === 304 ? null : fichier.body, fichier);
   sortie.headers.set(ORIGINE, 'construite');
   return sortie;
+}
+
+/** Un manifeste d'avant le ticket 316 ne recense pas les ressources : le serveur de fichiers répond alors, sans corps. */
+async function ressourcePresente(
+  env: EnvPublication,
+  manifeste: Manifeste,
+  canonique: string,
+): Promise<boolean> {
+  if (manifeste.ressources) return manifeste.ressources.has(canonique);
+  const fichier = await env.ASSETS.fetch(
+    new Request(new URL(canonique, ORIGINE_INTERNE), { method: 'HEAD' }),
+  );
+  return fichier.status !== 404;
 }
 
 async function servir(

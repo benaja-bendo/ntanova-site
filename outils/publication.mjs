@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fichesLiees } from '../src/modele/liens-de-fiches.ts';
+import { numerosSansVersion } from '../src/modele/version-publique.ts';
 
 const IMAGES = /^\/(medias|photos|partage)\//;
 // Les fiches, leurs liens courts, leurs photos et les pages de renvoi de leurs anciennes adresses.
@@ -113,9 +114,10 @@ export default function integrationPublication() {
         delete globalThis[REGISTRE_VERSIONS];
         const versions =
           versionsLues instanceof Map ? Object.fromEntries(versionsLues.entries()) : {};
-        if (ressources.length > 0 && Object.keys(versions).length === 0)
+        const sansVersion = numerosSansVersion(ressources, versions);
+        if (sansVersion.length > 0)
           throw new Error(
-            'Publication ciblée : versions de construction introuvables pour les ressources numérotées.',
+            `Publication ciblée : version de construction absente ou invalide pour ${sansVersion.length} école(s) : ${sansVersion.slice(0, 5).join(', ')}.`,
           );
         const entetes = entetesDeToutLeSite(readFileSync(join(racine, '_headers'), 'utf8'));
         if (!entetes['Content-Security-Policy']?.startsWith('default-src'))

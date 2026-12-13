@@ -6,6 +6,7 @@
 import { libelleHoraire } from './libelles';
 import { encoderHorairesServis } from './page-servie';
 import { libellesDesHoraires } from './presentation-fiche';
+import { instantDeVersion } from './version-publique';
 
 // Les adresses ----------------------------------------------------------------------------------------------------------
 
@@ -208,34 +209,19 @@ export function aConfirmer(numero: number, renvoi: boolean, montre: readonly num
   return [numero, ...autres];
 }
 
-/** Deux dates ISO représentent le même instant, microsecondes PostgreSQL comprises. */
-function memeInstant(a: string, b: string): boolean {
-  if (a === b) return true;
-  const ta = Date.parse(a);
-  const tb = Date.parse(b);
-  if (!Number.isFinite(ta) || !Number.isFinite(tb) || ta !== tb) return false;
-  const micro = (s: string) => (/\.(\d+)/.exec(s)?.[1] ?? '').padEnd(6, '0').slice(0, 6);
-  return micro(a) === micro(b);
-}
-
 /**
- * Une ressource statique numérotée construite peut-elle encore être servie (ticket 316) ? Si la construction porte la date
- * `updated_at` lue dans la base pour cette école, les deux dates viennent de la même horloge et doivent coïncider : après un
- * retrait puis un rétablissement rapide avec modification, la date a avancé et la ressource construite avant est refusée tant
- * qu'une construction à jour n'a pas remplacé le fichier. Sans cette date au manifeste (repli), une décision `perimee` du
- * registre ou une modification postérieure à `construitLe` suffit à refuser.
+ * Une ressource statique numérotée construite peut-elle encore être servie (ticket 316) ? Seulement si la version lue à la
+ * construction et celle de la base sont valides et désignent le même instant, à la microseconde. Absente, invalide ou
+ * différente, rien ne prouve que le fichier est à jour : aucun repli sur le moment de la construction, qui ne dit pas quelle
+ * ligne a été lue. Limite : `updated_at` avance à toute modification de l'école, horaires compris ; ses cinq ressources
+ * restent alors indisponibles jusqu'à la construction suivante, même si leur contenu n'a pas changé.
  */
 export function ressourceFraiche(o: {
-  decisionRegistre: Decision;
-  construitLe: string;
-  majConstruite: string | null;
-  majBase: string;
+  majConstruite: string | null | undefined;
+  majBase: string | null | undefined;
 }): boolean {
-  if (o.majConstruite !== null) return memeInstant(o.majBase, o.majConstruite);
-  if (o.decisionRegistre === 'perimee') return false;
-  const tBase = Date.parse(o.majBase);
-  const tConstruit = Date.parse(o.construitLe);
-  return Number.isFinite(tBase) && Number.isFinite(tConstruit) && tBase <= tConstruit;
+  const construite = instantDeVersion(o.majConstruite);
+  return construite !== null && construite === instantDeVersion(o.majBase);
 }
 
 // Les intentions ----------------------------------------------------------------------------------------------------------

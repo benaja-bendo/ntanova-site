@@ -9,6 +9,7 @@ import {
   ressourceConstruite,
 } from '../../outils/publication.mjs';
 import { fichesLiees } from '../../src/modele/liens-de-fiches';
+import { numerosSansVersion } from '../../src/modele/version-publique';
 import {
   aConfirmer,
   decisionDeService,
@@ -32,7 +33,7 @@ const calculs: (() => Promise<FicheCalculee | null>)[] = [];
 const etatManifeste = vi.hoisted(() => ({ courant: null as Manifeste | null }));
 const etatBase = vi.hoisted(() => ({
   coupee: false,
-  publiees: new Map<number, string>(),
+  publiees: new Map<number, string | null>(),
 }));
 vi.mock('../../src/publication/rendu', () => ({
   base: () => ({ url: 'http://127.0.0.1:56421', cle: 'cle-essai' }),
@@ -46,7 +47,7 @@ vi.mock('../../src/infra/index', () => ({
     },
     lireVersionsPubliees: async (_base: unknown, numeros: readonly number[]) => {
       if (etatBase.coupee) throw new Error('Lecture de la base refusée (503).');
-      const sortie = new Map<number, string>();
+      const sortie = new Map<number, string | null>();
       for (const n of numeros) {
         const maj = etatBase.publiees.get(n);
         if (maj !== undefined) sortie.set(n, maj);
@@ -817,52 +818,39 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
       expect(ressourceConstruite(autre), autre).toBeNull();
   });
 
-  it('vérifie la fraîcheur d’une ressource construite, microsecondes PostgreSQL comprises', () => {
-    const commun = { decisionRegistre: 'construite' as const, construitLe: '2026-12-13T10:00:00Z' };
-    expect(
-      ressourceFraiche({
-        ...commun,
-        majConstruite: '2026-12-13T09:00:00.123456+00:00',
-        majBase: '2026-12-13T09:00:00.123456Z',
-      }),
-    ).toBe(true);
-    expect(
-      ressourceFraiche({
-        ...commun,
-        majConstruite: '2026-12-13T09:00:00.123456+00:00',
-        majBase: '2026-12-13T09:00:00.123789+00:00',
-      }),
-    ).toBe(false);
-    expect(
-      ressourceFraiche({
-        ...commun,
-        majConstruite: '2026-12-13T09:00:00Z',
-        majBase: '2026-12-13T10:05:00Z',
-      }),
-    ).toBe(false);
-    // Repli sans versions au manifeste : refus si le registre dit périmée ou si la base est postérieure à construitLe.
-    expect(
-      ressourceFraiche({
-        decisionRegistre: 'perimee',
-        construitLe: '2026-12-13T10:00:00Z',
-        majConstruite: null,
-        majBase: '2026-12-13T09:00:00Z',
-      }),
-    ).toBe(false);
-    expect(
-      ressourceFraiche({
-        ...commun,
-        majConstruite: null,
-        majBase: '2026-12-13T10:00:01Z',
-      }),
-    ).toBe(false);
-    expect(
-      ressourceFraiche({
-        ...commun,
-        majConstruite: null,
-        majBase: '2026-12-13T09:59:59Z',
-      }),
-    ).toBe(true);
+  it.each([
+    ['même instant', '2026-12-13T09:00:00.123456+00:00', '2026-12-13T09:00:00.123456Z', true],
+    ['autre fuseau', '2026-12-13T09:00:00.000001Z', '2026-12-13T10:00:00.000001+01:00', true],
+    ['zéros omis', '2026-12-13T09:00:00.12+00:00', '2026-12-13T09:00:00.120000+00:00', true],
+    ['une microseconde', '2026-12-13T09:00:00.000001Z', '2026-12-13T09:00:00.000002Z', false],
+    ['base plus ancienne', '2026-12-13T09:00:01Z', '2026-12-13T09:00:00Z', false],
+    ['absente à la construction', undefined, '2026-12-13T09:00:00Z', false],
+    ['nulle dans la base', '2026-12-13T09:00:00Z', null, false],
+    ['absentes des deux côtés', null, null, false],
+    ['invalides et identiques', 'invalide', 'invalide', false],
+    ['vides et identiques', '', '', false],
+    ['infinies et identiques', 'infinity', 'infinity', false],
+    ['jour impossible et identique', '2026-02-30T09:00:00Z', '2026-02-30T09:00:00Z', false],
+    ['sans fuseau et identiques', '2026-12-13T09:00:00', '2026-12-13T09:00:00', false],
+    ['jour seul et identique', '2026-12-13', '2026-12-13', false],
+  ])('fraîcheur d’une ressource, %s', (_, majConstruite, majBase, attendu) => {
+    expect(ressourceFraiche({ majConstruite, majBase })).toBe(attendu);
+  });
+
+  it('construction : chaque école des ressources recensées doit avoir une version valide', () => {
+    const ressources = [
+      '/contact/fiche/482913/',
+      '/contribuer/fiche/482913.json',
+      '/partage/affiche/731590/',
+      '/partage/ecoles/ecole-123456-482913.png',
+      '/partage/qr/564971.svg',
+    ];
+    const version = '2026-12-13T09:00:00.123456+00:00';
+    const toutes = { '482913': version, '731590': version, '564971': version };
+    expect(numerosSansVersion(ressources, toutes)).toEqual([]);
+    expect(numerosSansVersion(ressources, {})).toEqual(['482913', '731590', '564971']);
+    expect(numerosSansVersion(ressources, { ...toutes, '482913': undefined })).toEqual(['482913']);
+    expect(numerosSansVersion(ressources, { ...toutes, '564971': 'invalide' })).toEqual(['564971']);
   });
 
   it('registre : refuse une ressource construite avant retrait ou rétablissement, sans jamais rendre le HTML de la fiche', async () => {
@@ -1204,4 +1192,75 @@ describe('lot 3b (ticket 316) : le Worker sur les cinq ressources', () => {
       expect(rep.headers.get('Content-Type'), chemin).toBe(FICHIERS[chemin]!.type);
     }
   });
+
+  const sans = (m: Manifeste, ...champs: (keyof Manifeste)[]) =>
+    Object.fromEntries(
+      Object.entries(m).filter(([c]) => !champs.includes(c as keyof Manifeste)),
+    ) as unknown as Manifeste;
+  it.each<[string, (m: Manifeste) => Manifeste, string | null]>([
+    ['manifeste d’avant les versions', (m) => sans(m, 'versions'), U0],
+    ['manifeste d’avant le ticket 316', (m) => sans(m, 'versions', 'ressources'), U0],
+    ['manifeste partiel', (m) => ({ ...m, versions: { '731590': U0 } }), U0],
+    ['version construite invalide', (m) => ({ ...m, versions: { '482913': 'invalide' } }), U0],
+    [
+      'versions invalides et identiques',
+      (m) => ({ ...m, versions: { '482913': 'invalide' } }),
+      'invalide',
+    ],
+    ['ligne publiée sans version', (m) => m, null],
+    ['une microseconde d’écart', (m) => m, '2026-12-13T10:00:00.123457+00:00'],
+  ])(
+    'fraîcheur non prouvée, %s : 503 neutre, jamais 200, 304 ni renvoi ; un retrait reste 404',
+    async (_, changer, majBase) => {
+      const { demander, lecturesAssets } = monterWorker();
+      const complet = etatManifeste.courant!;
+      etatManifeste.courant = changer(complet);
+      etatBase.publiees.set(482913, majBase);
+      const demandes = CINQ_RESSOURCES.flatMap(([, chemin]): [string, RequestInit?][] => {
+        const conditionnelle = { headers: { 'If-None-Match': FICHIERS[chemin]!.etag } };
+        return [
+          [chemin],
+          [chemin, { method: 'HEAD' }],
+          [chemin, conditionnelle],
+          [chemin, { method: 'HEAD', ...conditionnelle }],
+        ];
+      });
+      const tous: [string, RequestInit?][] = [
+        ...demandes,
+        ['/contact/fiche/482913'],
+        ['/partage/affiche/482913/index.html'],
+      ];
+      const verifier = async (statut: number) => {
+        for (const [chemin, init] of tous) {
+          const nom = `${init?.method ?? 'GET'} ${chemin}`;
+          const rep = await demander(chemin, init);
+          expect(rep.status, nom).toBe(statut);
+          expect(rep.headers.get('Cache-Control'), nom).toBe('no-store');
+          expect(rep.headers.get('Location'), nom).toBeNull();
+          expect(rep.headers.get('ETag'), nom).toBeNull();
+          const corps = await rep.text();
+          expect(corps, nom).not.toContain('École A');
+          expect(corps, nom).not.toContain('482913');
+        }
+      };
+      await verifier(503);
+      // Aucun des cinq fichiers n'est lu ; au plus, un manifeste sans recensement fait vérifier leur présence, sans corps.
+      expect(lecturesAssets.filter((l) => l.startsWith('GET ') && l.includes('482913'))).toEqual(
+        [],
+      );
+      // Un fichier absent reste absent, les chemins génériques restent servis.
+      expect((await demander('/partage/ecoles/mauvais-slug-482913.png')).status).toBe(404);
+      expect((await demander('/contact/')).status).toBe(200);
+
+      // Retrait confirmé par la base : 404, pas 503.
+      etatBase.publiees.delete(482913);
+      await verifier(404);
+
+      // Les deux versions redeviennent valides et identiques : les ressources reviennent.
+      etatManifeste.courant = complet;
+      etatBase.publiees.set(482913, U0);
+      for (const [, chemin] of CINQ_RESSOURCES)
+        expect((await demander(chemin)).status, `retour ${chemin}`).toBe(200);
+    },
+  );
 });
