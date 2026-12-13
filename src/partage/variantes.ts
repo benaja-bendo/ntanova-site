@@ -1,7 +1,7 @@
 /**
  * Lot 3a (ticket 314) : une version autorisée d'une image donne une seule préparation de ses variantes WebP.
  *
- * Sans dépôt (par défaut), la préparation vit le temps d'une construction, comme depuis le lot 1 (#309) : une lecture de la
+ * Sans dépôt (par défaut), la préparation vit le temps d'une construction, comme depuis le lot 1 (ticket 309) : une lecture de la
  * source par version, toutes ses variantes en une fois. Avec un dossier (`NTANOVA_VARIANTES`, chemin absolu, hors du site
  * servi), les variantes survivent au redémarrage : une version déjà préparée ne se relit ni ne se transforme.
  *
@@ -182,7 +182,7 @@ export function depotDeLEnvironnement(): DepotVariantes | null {
 }
 
 // Une construction Astro traverse les fiches et les formats en plusieurs passes. Conserver les premières entrées évite de
-// tout évincer à chaque passe (lot 1, #309) : 512 images au plus en mémoire, hors traitements en cours. Au-delà, seule la
+// tout évincer à chaque passe (lot 1, ticket 309) : 512 images au plus en mémoire, hors traitements en cours. Au-delà, seule la
 // dernière image supplémentaire reste, pour les formats voisins ; avec un dépôt, une image évincée se relit du dossier.
 function memoire<T>(calculer: (cle: string) => Promise<T>) {
   const cache = new Map<string, Promise<T>>();

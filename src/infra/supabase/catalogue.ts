@@ -142,7 +142,7 @@ export function creerCatalogue(
     return (chemin: string) => parChemin.get(chemin) ?? [];
   };
 
-  // Lot 3a (#314) : la version d'une image est l'empreinte de ses chemins ; un remplacement change de chemin, donc de version.
+  // Lot 3a (ticket 314) : la version d'une image est l'empreinte de ses chemins ; un remplacement change de chemin, donc de version.
   const versionDe = async (chemins: (string | null)[]) => {
     const octets = new TextEncoder().encode(chemins.map((c) => c ?? '').join('|'));
     const h = new Uint8Array(await crypto.subtle.digest('SHA-256', octets));

@@ -8,7 +8,7 @@ import { declinerMedia, miniatureSuffit, preparerEnseignes } from './photos';
 import { depotDeLEnvironnement, preparerVariantes } from './variantes';
 
 // Uniquement les routes statiques. En développement, relire à chaque requête, sans dépôt.
-// Lot 3a (#314) : `NTANOVA_VARIANTES` (chemin absolu) garde les variantes d'une version autorisée d'une construction à l'autre ;
+// Lot 3a (ticket 314) : `NTANOVA_VARIANTES` (chemin absolu) garde les variantes d'une version autorisée d'une construction à l'autre ;
 // sans lui, rien ne change.
 const depot = import.meta.env.DEV ? null : depotDeLEnvironnement();
 

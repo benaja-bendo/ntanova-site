@@ -67,7 +67,7 @@ export async function estEnHauteur(source: Uint8Array): Promise<boolean> {
   return tournee ? width > height : height > width;
 }
 
-/** Les trois WebP d'une enseigne et son orientation, en une lecture (#309). */
+/** Les trois WebP d'une enseigne et son orientation, en une lecture (ticket 309). */
 export async function declinerEnseigne(source: Uint8Array): Promise<Variantes> {
   return {
     portrait: await estEnHauteur(source),
@@ -86,7 +86,7 @@ interface FormesEnseigne {
   large: Uint8Array;
 }
 
-/** Lot 3a (#314) : toutes les variantes demandées d'une image publique, depuis une seule lecture de sa source. */
+/** Lot 3a (ticket 314) : toutes les variantes demandées d'une image publique, depuis une seule lecture de sa source. */
 export async function declinerMedia(
   source: Uint8Array,
   formats: readonly string[],
@@ -108,7 +108,7 @@ export async function declinerMedia(
 export const miniatureSuffit = (formats: readonly string[]) =>
   formats.every((f) => f === 'vignette' || f === 'logo' || f === 'carree');
 
-// Une préparation par enseigne et par construction (#309) ; avec un dépôt, une par version autorisée (#314).
+// Une préparation par enseigne et par construction (ticket 309) ; avec un dépôt, une par version autorisée (ticket 314).
 export function preparerEnseignes(
   lire: (id: string) => Promise<Uint8Array>,
   options: Pick<OptionsVariantes, 'depot' | 'version'> = {

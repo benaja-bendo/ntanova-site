@@ -149,7 +149,7 @@ export async function obtenirMedia(id: string, miniature: boolean): Promise<Uint
 }
 
 /**
- * Lot 3a (#314) : la version publique d'une image, lue juste avant de rendre ses variantes ; `null` si elle n'est pas (ou plus)
+ * Lot 3a (ticket 314) : la version publique d'une image, lue juste avant de rendre ses variantes ; `null` si elle n'est pas (ou plus)
  * publique. Une empreinte de ses chemins de stockage, jamais le chemin lui-même. Une panne lève une erreur.
  */
 export async function obtenirVersionPhotoPublique(id: string): Promise<string | null> {

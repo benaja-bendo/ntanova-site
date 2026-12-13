@@ -1653,9 +1653,9 @@ export interface PortCatalogue {
   lirePhotoPublique?(id: string): Promise<Uint8Array>;
   /** v2 (13/11) : les octets d'une image publique ; `miniature` lit la miniature quand l'administration en a posé une. */
   lireMedia?(id: string, miniature: boolean): Promise<Uint8Array>;
-  /** Lot 3a (#314) : l'empreinte de la version publique d'une photo d'enseigne, `null` si elle n'est pas publique. */
+  /** Lot 3a (ticket 314) : l'empreinte de la version publique d'une photo d'enseigne, `null` si elle n'est pas publique. */
   versionPhotoPublique?(id: string): Promise<string | null>;
-  /** Lot 3a (#314) : l'empreinte de la version publique d'une image d'école, `null` si elle n'est pas publique. */
+  /** Lot 3a (ticket 314) : l'empreinte de la version publique d'une image d'école, `null` si elle n'est pas publique. */
   versionMedia?(id: string): Promise<string | null>;
   /** `GET /public/divisions` */
   divisions(): Promise<DivisionPublique[]>;
