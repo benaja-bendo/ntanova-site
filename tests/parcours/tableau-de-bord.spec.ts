@@ -171,7 +171,7 @@ test.describe('tableau de bord : Écoles', () => {
     await uneEcolePubliee(page, context);
 
     // Mettre à la corbeille (menu « ⋯ » de la fiche) : elle disparaît de « Toutes » et paraît dans « Corbeille ».
-    const mettreALaCorbeille = async () => {
+    const mettreALaCorbeille = async (lireLaFiche = false) => {
       await ouvrirFiche(ligne(page));
       await menuDeLaFiche(page).click();
       await dansLeMenu(page, 'Mettre à la corbeille').click();
@@ -179,9 +179,44 @@ test.describe('tableau de bord : Écoles', () => {
       await fenetre.getByLabel('Motif').selectOption('erreur');
       await fenetre.getByRole('button', { name: /Mettre \[École 1\] à la corbeille/ }).click();
       await expect(page.getByRole('status').first()).toHaveText(/est à la corbeille.*restaurer/);
+      if (lireLaFiche) {
+        // Ticket 316 : la corbeille se distingue du retrait, sur le même écran. L'historique date la mise à la corbeille,
+        // l'avertissement renvoie à « Corbeille » (pas à « Republier »), et aucune annonce de disparition du site.
+        const fiche = page.getByRole('article', { name: 'Fiche de [École 1]' });
+        await expect(
+          fiche.getByText('À la corbeille', { exact: true }).filter({ visible: true }),
+        ).toBeVisible();
+        await expect(
+          fiche
+            .getByText(
+              'À la corbeille : la fiche ne se modifie plus. Restaure-la depuis « Corbeille » pour la compléter.',
+            )
+            .filter({ visible: true }),
+        ).toBeVisible();
+        await expect(
+          fiche
+            .getByRole('region', { name: 'Historique' })
+            .getByRole('listitem')
+            .filter({ hasText: /^(Aujourd['’]hui|Hier|\d{2}\/\d{2}) · Mise à la corbeille$/ })
+            .filter({ visible: true }),
+        ).toHaveCount(1);
+        await expect(
+          fiche.getByRole('button', { name: 'Modifier les informations' }),
+        ).toBeDisabled();
+        await expect(
+          fiche.getByRole('button', { name: 'Compléter la fiche' }).filter({ visible: true }),
+        ).toBeDisabled();
+        await expect(fiche.getByRole('button', { name: 'Republier' })).toHaveCount(0);
+        const texteVisible = await page.evaluate(() => document.body.innerText);
+        expect(texteVisible).not.toMatch(/retirée du site|retrait enregistré|republie-la/i);
+        const debordePage = await page.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+        );
+        expect(debordePage).toBe(false);
+      }
       await retourAuxEcoles(page);
     };
-    await mettreALaCorbeille();
+    await mettreALaCorbeille(true);
     await expect(ligne(page)).toHaveCount(0);
     const corbeille = page.getByRole('button', { name: /^Corbeille · 1$/ });
     await corbeille.click();

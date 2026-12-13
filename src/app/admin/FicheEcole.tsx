@@ -174,8 +174,17 @@ export function FicheEcole({
   gestes: ReactNode;
 }) {
   const libelles = libellesDesSites(sites.filter((x) => !x.corbeille));
-  // Une école retirée du site (ou à la corbeille) ne se modifie plus : on la republie (ou la restaure) d'abord.
+  // Une école retirée ou à la corbeille ne se modifie plus : on la republie (ou la restaure) d'abord.
   const figee = etat === 'retiree' || etat === 'corbeille';
+  // Ticket 316 : l'avertissement de verrouillage dit l'état enregistré et la bonne action, jamais une disparition du site.
+  const verrouillage =
+    etat === 'corbeille'
+      ? 'À la corbeille : la fiche ne se modifie plus. Restaure-la depuis « Corbeille » pour la compléter.'
+      : etat === 'retiree'
+        ? e.retrait?.remplaceePar
+          ? 'Retrait enregistré : la fiche ne se modifie plus. Elle est fusionnée : complète la fiche conservée.'
+          : 'Retrait enregistré : la fiche ne se modifie plus. Republie-la pour la compléter.'
+        : null;
   // La place des gestes dans la barre verte (Cadre) : lue au rendu, et relue par React après le montage.
   const barreHaut = useSyncExternalStore(
     () => () => {},
@@ -423,7 +432,7 @@ export function FicheEcole({
             manques={manques}
             demandes={demandes}
             ouvrir={ouvrir}
-            figee={figee}
+            verrouillage={verrouillage}
           />
           <div className="mt-4">
             <CarteContacts
@@ -666,7 +675,7 @@ export function FicheEcole({
             manques={manques}
             demandes={demandes}
             ouvrir={ouvrir}
-            figee={figee}
+            verrouillage={verrouillage}
           />
         </div>
         <div className="max-lg:hidden">
@@ -710,10 +719,18 @@ export function FicheEcole({
             {(e.frais ?? []).length > 0 && (
               <li>{jour((e.frais ?? [])[0]!.declaresLe)} · Frais déclarés</li>
             )}
-            {e.retrait && <li>{jour(e.retrait.le)} · Retirée du site</li>}
-            {!e.declareeLe && !e.verifieeLe && !(e.frais ?? []).length && !e.retrait && (
-              <li className="text-muted-foreground">{libelleEtat[etat]}</li>
+            {/* Ticket 316 : l'historique date un geste enregistré, jamais une disparition du site. À la corbeille, le retrait
+                que la corbeille laisse derrière elle n'est pas un second geste : une seule ligne, la corbeille. */}
+            {etat === 'corbeille' && e.corbeille ? (
+              <li>{jour(e.corbeille.le)} · Mise à la corbeille</li>
+            ) : (
+              e.retrait && <li>{jour(e.retrait.le)} · Retrait enregistré</li>
             )}
+            {!e.declareeLe &&
+              !e.verifieeLe &&
+              !(e.frais ?? []).length &&
+              !e.retrait &&
+              !e.corbeille && <li className="text-muted-foreground">{libelleEtat[etat]}</li>}
           </ul>
         </section>
         {/* Téléphone (planche) : l'aperçu, le kit du rendez-vous (ticket 252) et « ⋯ » dans la barre verte, en icônes claires ;
@@ -736,13 +753,13 @@ function CarteManques({
   manques,
   demandes,
   ouvrir,
-  figee,
+  verrouillage,
 }: {
   completude: ReturnType<typeof completudeDeLaFiche> | null;
   manques: Manque[] | null;
   demandes: number;
   ouvrir: (r: RubriqueFiche) => void;
-  figee: boolean;
+  verrouillage: string | null;
 }) {
   if (!completude || !manques) return <div className="h-40 rounded-xl bg-muted" aria-busy="true" />;
   const n = manques.length;
@@ -783,16 +800,11 @@ function CarteManques({
           ))}
         </ul>
       )}
-      {figee && (
-        <p className="m-0 text-sm font-bold text-bonus">
-          Retirée du site : la fiche ne se modifie plus. Republie-la (ou restaure-la) pour la
-          compléter.
-        </p>
-      )}
+      {verrouillage && <p className="m-0 text-sm font-bold text-bonus">{verrouillage}</p>}
       <button
         type="button"
         onClick={() => ouvrir('completer')}
-        disabled={figee}
+        disabled={verrouillage !== null}
         className={cn(v2.bouton, 'h-12 w-full text-base')}
       >
         Compléter la fiche
