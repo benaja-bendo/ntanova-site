@@ -6,6 +6,7 @@
  */
 import type { FeatureZone } from '../modele/carte/donnees';
 import type { Fenetre } from '../modele/carte/fond';
+import type { PageDeCompteurs } from '../modele/publication';
 import { ORIGINE_INTERNE, type Liaison } from './environnement';
 
 export const CHEMIN_MANIFESTE = '/_publication.json';
@@ -39,6 +40,8 @@ export interface Manifeste {
   teteDeFiche?: string;
   /** Celle de la page « Les écoles » construite (ticket 316). */
   teteDeListe?: string;
+  /** Celles de l'accueil et de « Toutes les villes » (ticket 316). */
+  tetes?: Readonly<Record<PageDeCompteurs, string>>;
   /**
    * Les lieux construits et leurs anciens liens, sans `/ecoles/` ni barre finale (`pointe-noire/tie-tie`, ticket 316), même quand
    * leur nom a la forme d'une fiche. Les autres pages qui ne sont pas d'une fiche renvoient à une école : le Worker les laisse.

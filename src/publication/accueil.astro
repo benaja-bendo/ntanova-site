@@ -1,0 +1,16 @@
+---
+// L'accueil calculé à la visite (ticket 316, essai) : la page de la construction, sur ce que la base publie en ce moment.
+// Seul le Worker l'appelle (`rendu.ts`). Une lecture manquante est une erreur : aucun compteur partiel.
+import Accueil from '../pages/index.astro';
+import { lireLAccueil } from './compteurs';
+import { lireManifeste } from './manifeste';
+import { base, ENTETE_CALCUL } from './rendu';
+
+const b = base();
+if (!b) throw new Error('Base non réglée.');
+const site = await lireLAccueil(b);
+const aLaVisite = { chemin: '/', jourDeLAnnuaire: (await lireManifeste()).jour };
+Astro.response.headers.set(ENTETE_CALCUL, 'oui');
+---
+
+<Accueil site={site} aLaVisite={aLaVisite} />

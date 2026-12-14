@@ -1,5 +1,5 @@
-// Ticket 316, lot 3b : la page « Les écoles », les pages des lieux, le plan du site et `llms.txt` de la publication ciblée, rendus par
-// le vrai Worker dans Wrangler, face à une construction statique propre de l'état courant. Deux constructions : à la main, avec
+// Ticket 316, lot 3b : l'accueil, « Toutes les villes », la page « Les écoles », les pages des lieux, le plan du site et `llms.txt` de la
+// publication ciblée, rendus par le vrai Worker dans Wrangler, face à une construction statique propre de l'état courant. Deux constructions : à la main, avec
 // `pnpm test:constructions`. Les données, les pannes et les ETag de chaque lecture sont dans
 // `tests/unitaires/publication-vues.test.ts` ; ici, les réponses entières.
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -116,9 +116,29 @@ const tables: Record<string, () => unknown[]> = {
     publiees.map((e) => ({
       ...e,
       division_slugs: chemin(e.division_id).map((z) => renommees[z[0]] ?? z[5]),
+      // L'accueil lit les niveaux et les rythmes dans la ligne de l'école.
+      public_campus_cycles: cyclesDe(e),
+      public_campus_programs: formationsDe(e),
     })),
-  public_campus_cycles: () => publiees.map((e) => ({ campus_id: e.id, cycle: 'primaire' })),
+  public_campus_cycles: () => publiees.flatMap(cyclesDe),
+  public_campus_programs: () => publiees.flatMap(formationsDe),
 };
+// La 20e école est la seule du supérieur, le soir : avec elle partent un niveau et deux situations de l'accueil.
+const cyclesDe = (e: { id: string }) =>
+  ['primaire', ...(e.id === uuid(20) ? ['superieur'] : [])].map((cycle) => ({
+    campus_id: e.id,
+    cycle,
+  }));
+const formationsDe = (e: { id: string }) =>
+  e.id === uuid(20)
+    ? [
+        {
+          ...{ campus_id: e.id, cycle: 'superieur', title: 'Gestion', program_id: uuid(5001) },
+          ...{ domain_slug: null, domain_name: null, bac_track: null, diploma: null },
+          rhythms: ['soir'],
+        },
+      ]
+    : [];
 let publiees: typeof ECOLES = ECOLES;
 let coupee = false;
 const base = createServer((q, r) => {
@@ -184,6 +204,8 @@ const demander = (adresse = '/ecoles/', init: RequestInit = {}) =>
   fetch(`${SITE}${adresse}`, { redirect: 'manual', ...init });
 
 const INDEX = ['/sitemap.xml', '/llms.txt'];
+/** Ce que l'accueil et « Toutes les villes » comptent. */
+const COMPTEURS = ['/', '/villes/'];
 /** Le plan du site et `llms.txt`, octet pour octet ceux de cette construction ; jamais le 304 d'une autre. Rend les ETag. */
 async function indexComme(racine: string, anciens: (string | null)[] = []) {
   return Promise.all(
@@ -266,9 +288,10 @@ it('la première réponse est la page d’une construction propre de cet instant
   expect(normale(await (await demander()).text())).toBe(attendue);
 });
 
-it('chaque lieu répond comme une construction propre de cet instant : rempli, vidé, créé, disparu, renvoyé', async () => {
+it('l’accueil, « Toutes les villes » et chaque lieu répondent comme une construction propre de cet instant : rempli, vidé, créé, disparu, renvoyé', async () => {
   const adresses = [
     ...new Set([
+      ...COMPTEURS,
       ...sansNumero(c0),
       ...sansNumero(c1),
       // Ni un lieu, ni un renvoi : un département, une zone sans école, un nom d'école sans son numéro, un ancien coin.
@@ -294,6 +317,11 @@ it('chaque lieu répond comme une construction propre de cet instant : rempli, v
     ...['congo/pointe-noire/secteur-123456', 'pointe-noire/bloc-654321'],
   ])
     expect(adresses, a).toContain(`/ecoles/${a}/`);
+  for (const propre of ['?niveau=S', '?rythme=soir', 'brazzaville/'])
+    expect([c0, c1].map((c) => page(c, '/').includes(`"/ecoles/${propre}"`))).toEqual([
+      true,
+      false,
+    ]);
   const etags = new Map<string, string>();
   let anciens: (string | null)[] = [];
   for (const [etat, ecoles, racine] of [
@@ -311,7 +339,7 @@ it('chaque lieu répond comme une construction propre de cet instant : rempli, v
       else if (construite && normale(html) !== normale(page(racine, a)))
         ecarts.push(`${a} : corps`);
       // Les autres écritures et l'ancienne copie disent la même chose, dès le premier saut.
-      const alias = await demander(`${a.slice(0, -1)}?v=2`);
+      const alias = await demander(`${a.slice(0, -1) || '/index'}?v=2`);
       const vers = construite ? [307, `${a}?v=2`] : [404, null];
       if (JSON.stringify([alias.status, alias.headers.get('Location')]) !== JSON.stringify(vers))
         ecarts.push(`${a} sans barre : ${alias.status} ${alias.headers.get('Location')}`);
@@ -369,7 +397,7 @@ it('une ville prend pour nom le numéro d’une école : ni la visite, ni une co
   const lieux = sansNumero(c2).filter((a) => !/\/exemple-/.test(a));
   expect(lieux).toContain('/ecoles/congo/pointe-noire/300022/');
   const suivis = new Map<string, string>();
-  for (const a of ['/ecoles/', '/ecoles/300022/tie-tie/', ...lieux]) {
+  for (const a of ['/ecoles/', ...COMPTEURS, '/ecoles/300022/tie-tie/', ...lieux]) {
     const r = await demander(a);
     const html = await r.text();
     expect([r.status, normale(html)], a).toEqual([200, normale(page(c2, a))]);
@@ -408,7 +436,10 @@ it('une ville homonyme créée depuis la construction : leur adresse n’est plu
     (f) => /\.(?:html|xml|txt)$/.test(f) && readFileSync(join(c3, f), 'utf8').includes(DOLISIE),
   );
   expect(citent.filter((f) => !f.startsWith('ecoles/congo/'))).toEqual([]);
-  for (const a of ['/ecoles/', ...sansNumero(c3).filter((x) => !/\/exemple-/.test(x))]) {
+  for (const a of [
+    ...['/ecoles/', ...COMPTEURS],
+    ...sansNumero(c3).filter((x) => !/\/exemple-/.test(x)),
+  ]) {
     const r = await demander(a);
     expect([r.status, normale(await r.text())], a).toEqual([200, normale(page(c3, a))]);
   }

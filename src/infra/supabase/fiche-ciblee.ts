@@ -3,6 +3,8 @@
  * qu'elle montre ; ses horaires publiés, pour vérifier la page calculée ; et les fiches que la base publie encore, pour le
  * droit de servir. Clé publique, vues publiques, jamais un brouillon.
  */
+import type { EcoleOrientee } from '../../modele/accueil';
+import type { EcoleSituee } from '../../modele/carte-accueil';
 import { ecolesProches, RAYON_ECOLES_PROCHES_M } from '../../modele/fiche-mince';
 import { construireArbre, ecolesSous, type PageDivision } from '../../modele/geo-divisions';
 import { isolerLesLieuxAmbigus } from '../../modele/lieux-distincts';
@@ -225,6 +227,32 @@ export async function lireDonneesDIndex(
 ): Promise<{ divisions: DivisionPublique[]; ecoles: EcoleListee[] }> {
   const catalogue = creerCatalogue(base.url, base.cle, { sansContours: true, vue: 'index', signal });
   const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecolesListees()]);
+  return { divisions, ecoles };
+}
+
+/**
+ * Ce que montre « Toutes les villes » en ce moment (ticket 316) : les divisions sans contours et, de chaque école publiée, son lieu et
+ * sa position. Une lecture par millier de lignes ; rien n'est gardé d'une visite à l'autre.
+ */
+export async function lireDonneesDesVilles(
+  base: Base,
+  signal: AbortSignal,
+): Promise<{ divisions: DivisionPublique[]; ecoles: EcoleSituee[] }> {
+  const catalogue = creerCatalogue(base.url, base.cle, { sansContours: true, vue: 'index', signal });
+  const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecolesSituees()]);
+  return { divisions, ecoles };
+}
+
+/** De même pour l'accueil, qui compte aussi les niveaux et les cours du soir et du week-end : autant de lectures, des lignes plus longues. */
+export async function lireDonneesDeLAccueil(
+  base: Base,
+  signal: AbortSignal,
+): Promise<{ divisions: DivisionPublique[]; ecoles: (EcoleSituee & EcoleOrientee)[] }> {
+  const catalogue = creerCatalogue(base.url, base.cle, { sansContours: true, vue: 'index', signal });
+  const [divisions, ecoles] = await Promise.all([
+    catalogue.divisions(),
+    catalogue.ecolesDeLAccueil(),
+  ]);
   return { divisions, ecoles };
 }
 

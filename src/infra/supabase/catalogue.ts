@@ -1,4 +1,6 @@
+import type { EcoleOrientee } from '../../modele/accueil';
 import type { AgrementPublic } from '../../modele/agrement';
+import type { EcoleSituee } from '../../modele/carte-accueil';
 import type { Equipement } from '../../modele/equipements-ecole';
 import { ligneServie, versEquipement, type EquipementServi } from './equipements';
 import type { FraisEcole } from '../../modele/frais-ecole';
@@ -24,10 +26,22 @@ import type {
 const TAILLE_PAGE = 1000;
 
 /**
- * `lieux` : la page d'une ville, d'un arrondissement ou d'un quartier, qui ne montre ni image, ni formation, ni frais. `index` : le
- * plan du site et `llms.txt`, qui lisent leurs écoles par `ecolesListees`.
+ * `lieux` : la page d'une ville, d'un arrondissement ou d'un quartier, qui ne montre ni image, ni formation, ni frais. `index` : ce
+ * qui lit ses écoles par ses seules colonnes (`ecolesListees`, `ecolesSituees`, `ecolesDeLAccueil`).
  */
 export type VueLue = VueDerivee | 'lieux' | 'index';
+
+interface LigneSituee {
+  public_number: number;
+  division_id: string;
+  latitude: number | null;
+  longitude: number | null;
+}
+const enSituee = (e: LigneSituee): EcoleSituee => ({
+  divisionId: e.division_id,
+  latitude: e.latitude,
+  longitude: e.longitude,
+});
 
 /** L'ordre du catalogue. */
 const parNomPuisSlug = (a: Pick<EcolePubliee, 'nom' | 'slug'>, b: Pick<EcolePubliee, 'nom' | 'slug'>): number =>
@@ -91,6 +105,10 @@ export function creerCatalogue(
   ecolesDesSites(siteIds: readonly string[]): Promise<EcolePubliee[]>;
   /** Toutes les écoles publiées, par les seules colonnes que montrent le plan du site et `llms.txt` (ticket 316). */
   ecolesListees(): Promise<EcoleListee[]>;
+  /** Le lieu et la position de toutes les écoles publiées, et rien d'autre d'elles : « Toutes les villes » (ticket 316). */
+  ecolesSituees(): Promise<EcoleSituee[]>;
+  /** Les mêmes, avec leurs niveaux et leurs rythmes du soir et du week-end : l'accueil (ticket 316). */
+  ecolesDeLAccueil(): Promise<(EcoleSituee & EcoleOrientee)[]>;
 } {
   /** Le chemin trie sur une clé unique. `null` : les lignes ont bougé entre deux pages (vues seulement). */
   const lirePages = async <T>(chemin: string): Promise<T[] | null> => {
@@ -341,6 +359,29 @@ export function creerCatalogue(
         }))
         .sort(parNomPuisSlug);
     },
+    ecolesSituees: async () =>
+      (
+        await lireTout<LigneSituee>(
+          'public_campuses?select=public_number,division_id,latitude,longitude&order=public_number',
+        )
+      ).map(enSituee),
+    // Les niveaux et les rythmes viennent dans la ligne de leur école : pas une lecture de plus, et un seul instant. Triés, pour que
+    // la ligne relue d'une page à l'autre soit la même. Le jour n'est pas lu : aucune situation de l'accueil n'en dépend.
+    ecolesDeLAccueil: async () =>
+      (
+        await lireTout<
+          LigneSituee & {
+            public_campus_cycles: { cycle: string }[];
+            public_campus_programs: { rhythms: FormationPublique['rythmes'] }[];
+          }
+        >(
+          'public_campuses?select=public_number,division_id,latitude,longitude,public_campus_cycles(cycle),public_campus_programs(rhythms)&public_campus_programs.rhythms=ov.{soir,weekend}&public_campus_cycles.order=cycle&public_campus_programs.order=program_id&order=public_number',
+        )
+      ).map((e) => ({
+        ...enSituee(e),
+        niveaux: niveauxConnus(e.public_campus_cycles.map((c) => c.cycle)),
+        formations: e.public_campus_programs.map((f) => ({ rythmes: f.rhythms })),
+      })),
   };
 
   /**

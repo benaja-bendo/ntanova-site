@@ -19,10 +19,11 @@ import {
   profilsDeLAccueil,
   villesDeLAccueil,
   voirLesEcoles,
+  type EcoleOrientee,
 } from '../modele/accueil';
-import { carteDeLAccueil } from '../modele/carte-accueil';
+import { carteDeLAccueil, type EcoleSituee } from '../modele/carte-accueil';
 import { jourDuCongo } from '../modele/date-declaration';
-import { compterEcoles } from '../modele/geo-divisions';
+import { compterEcoles, type ArbrePublic } from '../modele/geo-divisions';
 import { LIEN_MENTIONS, ORDRE_DES_MENTIONS, SENS_DES_MENTIONS } from '../modele/mentions';
 import { LIEN_VILLES } from '../modele/villes';
 import { porte } from '../modele/liens-demandes';
@@ -37,7 +38,14 @@ import RechercheAccueil from '../ui/RechercheAccueil.astro';
 // Le trait des icônes (`.ico`), comme sur les autres pages publiques.
 import '../ui/carte-pieces.css';
 
-const { arbre, ecoles } = await obtenirSite();
+interface Props {
+  /** Calculée à la visite (publication ciblée, ticket 316) : ce que la base publie en ce moment… */
+  site?: { arbre: ArbrePublic<EcoleSituee>; ecoles: readonly EcoleOrientee[] };
+  /** … l'adresse publique de la page et le jour de la dernière construction, que le pied annonce. */
+  aLaVisite?: { chemin: string; jourDeLAnnuaire: string };
+}
+const { aLaVisite = {} } = Astro.props;
+const { arbre, ecoles } = Astro.props.site ?? (await obtenirSite());
 const villes = villesDeLAccueil(arbre);
 const niveaux = niveauxDeLAccueil(ecoles);
 const profils = profilsDeLAccueil(ecoles);
@@ -72,6 +80,7 @@ const donnees = {
   whatsapp={whatsapp}
   donnees={donnees}
   typeOg="website"
+  {...aLaVisite}
 >
   <section class="heros sur-marque" aria-labelledby="titre-accueil">
     <div class="cadre heros-grille">

@@ -1,12 +1,13 @@
 /**
  * Le calcul d'une fiche au moment de sa publication (ticket 311, essai) : la route `fiche.astro`, puis la vérification de la
  * révision et des horaires visibles contre la base. Rien n'est écrit ici : le registre décide. Et celui de la page « Les
- * écoles » et des lieux à chaque visite (ticket 316) : les routes `liste.astro` et `lieu.astro`.
+ * écoles », des lieux, de l'accueil et de « Toutes les villes » à chaque visite (ticket 316) : `liste.astro`, `lieu.astro`,
+ * `accueil.astro` et `villes.astro`.
  */
 import { handle } from '@astrojs/cloudflare/handler';
 import { PUBLIC_SUPABASE_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from 'astro:env/client';
 import { obtenirLecturesDeFiche, type Base } from '../infra/index';
-import { ecartAvecLaBase } from '../modele/publication';
+import { ecartAvecLaBase, type PageDeCompteurs } from '../modele/publication';
 import { ORIGINE_INTERNE, type EnvPublication, type EtatObjet } from './environnement';
 import { brancher, lireManifeste } from './manifeste';
 import { avecLesStylesDe } from './styles';
@@ -17,9 +18,13 @@ export const ENTETE_SANS = 'x-ntanova-sans';
 export const ENTETE_CALCUL = 'x-ntanova-calcul';
 /** Le lieu demandé à la route `lieu.astro` (`pointe-noire/tie-tie`). */
 export const ENTETE_LIEU = 'x-ntanova-lieu';
-/** Les routes de `liste.astro` et `lieu.astro` (`outils/publication.mjs`) : sous `/_publication/`, aucune visite ne les atteint. */
+/** Les routes de calcul (`outils/publication.mjs`) : sous `/_publication/`, aucune visite ne les atteint. */
 const ROUTE_LISTE = '/_publication/liste';
 const ROUTE_LIEU = '/_publication/lieu';
+const ROUTE_DE: Readonly<Record<PageDeCompteurs, string>> = {
+  accueil: '/_publication/accueil',
+  villes: '/_publication/villes',
+};
 
 /** Par lecture : le calcul entier est borné par le registre. */
 const DELAI_DE_LA_BASE_MS = 10_000;
@@ -68,6 +73,18 @@ export async function rendreListe(
   contexte: { waitUntil(promesse: Promise<unknown>): void },
 ): Promise<string> {
   return pageDe(await appeler(env, contexte, ROUTE_LISTE), (await lireManifeste()).teteDeListe);
+}
+
+/** L'accueil ou « Toutes les villes », sur ce que la base publie en ce moment. */
+export async function rendrePage(
+  env: EnvPublication,
+  contexte: { waitUntil(promesse: Promise<unknown>): void },
+  page: PageDeCompteurs,
+): Promise<string> {
+  return pageDe(
+    await appeler(env, contexte, ROUTE_DE[page]),
+    (await lireManifeste()).tetes?.[page],
+  );
 }
 
 /** La page d'un lieu ou le renvoi d'un ancien lien, en ce moment ; `null` si cette adresse n'est ni l'un ni l'autre. */

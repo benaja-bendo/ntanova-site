@@ -11,7 +11,7 @@
  * Pur : ni DOM, ni Astro.
  */
 import { villesDeLAccueil, type LieuDeLAccueil } from './accueil';
-import { ecolesSous, type ArbrePublic } from './geo-divisions';
+import { ecolesSous, type ArbrePublic, type EcoleRangee } from './geo-divisions';
 import type { DivisionPublique } from './ports';
 
 const collateur = new Intl.Collator('fr', { sensitivity: 'base' });
@@ -58,8 +58,8 @@ function departementDe(
 /** Le niveau des villes, communes et districts dans la base (`geo_divisions_genre_du_niveau`). */
 const NIVEAU_VILLE = 2;
 
-export function pageDesVilles(
-  arbre: Pick<ArbrePublic, 'racines' | 'parId'>,
+export function pageDesVilles<E extends EcoleRangee>(
+  arbre: Pick<ArbrePublic<E>, 'racines' | 'parId'>,
   divisions: readonly DivisionPublique[],
 ): PageDesVilles {
   const parId = new Map(divisions.map((d) => [d.id, d]));
