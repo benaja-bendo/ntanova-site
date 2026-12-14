@@ -13,124 +13,34 @@
 import type { GetStaticPaths } from 'astro';
 import { PUBLIC_WHATSAPP } from 'astro:env/client';
 import { obtenirSite, pointDesDemandes } from '../../infra/index';
+import { adressesDesEcoles, type Cas } from '../../modele/adresses-ecoles';
 import { couvertureDeLaFiche, ecolesProches } from '../../modele/fiche-mince';
 import { apercuDeLaFiche, pageDeLaFiche } from '../../modele/page-fiche';
 import { enseigne } from '../../partage/enseignes';
 import { rattacheAuSite } from '../../modele/rattachement-images';
-import { lienCarteDuLieu } from '../../modele/carte/navigation';
-import {
-  deLieu,
-  ecolesSous,
-  lienDivision,
-  lienEcole,
-  lieuAvecPreposition,
-} from '../../modele/geo-divisions';
-import { porte } from '../../modele/liens-demandes';
+import { deLieu, ecolesSous, lienDivision } from '../../modele/geo-divisions';
+import { lieuIsole } from '../../modele/lieux-distincts';
 import { lienWhatsApp } from '../../modele/whatsapp';
 import { formulairesOuverts } from '../../ui/formulaires/ouverture';
 import FicheEcole from '../../ui/FicheEcole.astro';
 import PhotosEcole from '../../ui/fiche/PhotosEcole.astro';
-import { VIGNETTES_SUR_LA_FICHE } from '../../modele/vitrine';
 import HubDivision from '../../ui/HubDivision.astro';
 import PagePublique from '../../ui/PagePublique.astro';
+import AdresseDeplacee from '../../ui/AdresseDeplacee.astro';
+import { pageDuLieu } from '../../ui/page-lieu';
 
-type Cas =
-  | { genre: 'zone'; cle: string }
-  | { genre: 'ecole'; cle: string }
-  | { genre: 'photos'; cle: string }
-  // `ecole` : le lien court d'une école (D1, 01/12) ; il montre l'aperçu de la page où il mène.
-  | { genre: 'renvoi'; vers: string; ecole?: string };
-
-export const getStaticPaths = (async () => {
-  const { arbre, ecoles, redirections, anciennesAdresses } = await obtenirSite();
-  const chemins = new Map<string, Cas>();
-  // Une vraie page n'a qu'une adresse, et deux pages ne la partagent jamais : la construction s'arrête plutôt que d'en
-  // cacher une (deux villes de même nom dans deux départements, par exemple).
-  const poserPage = (chemin: string, cas: Cas) => {
-    const deja = chemins.get(chemin);
-    if (deja)
-      throw new Error(`Deux pages pour /ecoles/${chemin}/ : ${JSON.stringify([deja, cas])}`);
-    chemins.set(chemin, cas);
-  };
-  // Un renvoi ne remplace jamais une vraie page, ni un renvoi déjà posé.
-  const poser = (chemin: string, cas: Cas) => {
-    if (chemin !== '' && !chemins.has(chemin)) chemins.set(chemin, cas);
-  };
-  const sousEcoles = (lien: string) => lien.replace(/^\/ecoles\//, '').replace(/\/$/, '');
-
-  // Les pages (ticket 147) : les lieux sans le pays ni le département, les fiches par leur nom et leur identifiant.
-  for (const p of arbre.tous) {
-    if (p.chemin.length > 0)
-      poserPage(p.chemin.join('/'), { genre: 'zone', cle: p.adresse.join('/') });
-  }
-  for (const e of ecoles) poserPage(sousEcoles(lienEcole(e)), { genre: 'ecole', cle: e.id });
-  // v2 (13/11) : toutes les photos d'une école, quand la fiche n'en montre qu'une partie (« Voir les N »).
-  for (const e of ecoles)
-    if ((e.medias?.galerie.length ?? 0) > VIGNETTES_SUR_LA_FICHE)
-      poserPage(`${sousEcoles(lienEcole(e))}/photos`, { genre: 'photos', cle: e.id });
-
-  // Les renvois, chacun en un seul saut vers l'adresse d'aujourd'hui.
-  const parNumero = new Map(ecoles.map((e) => [e.numero, e]));
-  const versLaFiche = (numero: string): Cas | null => {
-    const e = parNumero.get(numero);
-    return e ? { genre: 'renvoi', vers: lienEcole(e) } : null;
-  };
-  // Le lien court, celui du QR imprimé et du message du kit : un aperçu de lien (WhatsApp) ne suit pas le renvoi, il
-  // montre donc lui-même l'aperçu de la page.
-  const lienCourt = (numero: string): Cas | null => {
-    const e = parNumero.get(numero);
-    return e ? { genre: 'renvoi', vers: lienEcole(e), ecole: e.id } : null;
-  };
-  for (const e of ecoles) {
-    const vers: Cas = { genre: 'renvoi', vers: lienEcole(e) };
-    poser(e.numero, lienCourt(e.numero)!); // le lien court
-    poser([...e.adresse, e.slug].join('/'), vers); // l'adresse d'avant : `/ecoles/congo/pointe-noire/tie-tie/<nom>/`
-  }
-  // Les lieux d'avant : `/ecoles/congo/pointe-noire/tie-tie/` ; le pays (`/ecoles/congo/`) mène à la liste.
-  for (const p of arbre.tous)
-    poser(p.adresse.join('/'), { genre: 'renvoi', vers: lienDivision(p.chemin) });
-  // Une fiche renommée ou déplacée : ses anciennes adresses, des deux formes.
-  for (const a of anciennesAdresses) {
-    const vers = versLaFiche(a.numero);
-    if (!vers) continue;
-    poser(`${a.slug}-${a.numero}`, vers);
-    poser([...a.chemin, a.slug].join('/'), vers);
-  }
-  // Un doublon fusionné : son lien court, son adresse et son adresse d'avant mènent à l'école gardée.
-  for (const r of redirections) {
-    const vers = versLaFiche(r.versNumero);
-    if (!vers) continue;
-    poser(r.de.numero, lienCourt(r.versNumero)!);
-    poser(`${r.de.slug}-${r.de.numero}`, vers);
-    poser([...r.de.chemin, r.de.slug].join('/'), vers);
-  }
-  // Les adresses d'avant les villes (`/ecoles/tie-tie/…`) : le relevé n'avait commencé qu'à Tié-Tié et à Ngoyo.
-  for (const arrondissement of ['tie-tie', 'ngoyo']) {
-    const page = arbre.parAdresse.get(`congo/pointe-noire/${arrondissement}`);
-    if (!page) continue;
-    poser(arrondissement, { genre: 'renvoi', vers: lienDivision(page.chemin) });
-    for (const e of ecolesSous(page)) {
-      poser(`${arrondissement}/${e.slug}`, { genre: 'renvoi', vers: lienEcole(e) });
-    }
-    // Son ancien plan dessiné mène à la carte du site, cadrée sur lui (ticket 146) ; les « coins » de ce plan renvoient
-    // ici par `public/_redirects`.
-    poser(`${arrondissement}/carte`, {
-      genre: 'renvoi',
-      vers: lienCarteDuLieu({
-        contour: page.division.contour,
-        position: page.division.position,
-        ecoles: ecolesSous(page),
-      }),
-    });
-  }
-  return [...chemins].map(([chemin, cas]) => ({ params: { chemin }, props: cas }));
-}) satisfies GetStaticPaths;
+export const getStaticPaths = (async () =>
+  [...adressesDesEcoles(await obtenirSite())].map(([chemin, cas]) => ({
+    params: { chemin },
+    props: cas,
+  }))) satisfies GetStaticPaths;
 
 const cas = Astro.props as Cas;
 const site = await obtenirSite();
 const whatsapp = lienWhatsApp(PUBLIC_WHATSAPP, 'Bonjour NTanova, ');
 
 const page = cas.genre === 'zone' ? site.arbre.parAdresse.get(cas.cle) : undefined;
+const lieu = page && pageDuLieu(page);
 const e = cas.genre === 'ecole' ? site.ecoles.find((x) => x.id === cas.cle) : undefined;
 const ecoleDesPhotos =
   cas.genre === 'photos' ? site.ecoles.find((x) => x.id === cas.cle) : undefined;
@@ -155,22 +65,6 @@ const fiche =
 const autres = e
   ? site.ecoles.filter((x) => x.institutionId === e.institutionId && x.id !== e.id)
   : [];
-// Ce qui contient le lieu, pour la description : « (Pointe-Noire) » sous Ngoyo ; ni le pays ni le lieu lui-même.
-const dansLieu = page ? [...new Set(page.noms.slice(1, -1))].reverse().join(', ') : '';
-// « Une école manque ? » : le message dit où, et, dans une zone sans école, que la personne la connaît ou la dirige.
-const lieuDeLaPage = page ? lieuAvecPreposition(page.division.nom, page.division.niveau) : '';
-const manque = page
-  ? porte(
-      formulairesOuverts,
-      { vers: 'manque', depuis: 'villes' },
-      lienWhatsApp(
-        PUBLIC_WHATSAPP,
-        ecolesSous(page).length === 0
-          ? `Bonjour NTanova, je connais ou je dirige une école ${lieuDeLaPage} : `
-          : `Bonjour NTanova, une école manque ${lieuDeLaPage} : `,
-      ),
-    )
-  : null;
 // Lot 4 (16/11) : « Écoles proches » et la couverture prise en hauteur.
 const proches = e ? ecolesProches(e, site.ecoles) : [];
 const couvertureDeE = e ? couvertureDeLaFiche(e) : null;
@@ -179,34 +73,16 @@ const couvertureEnHauteur =
     ? (await enseigne(couvertureDeE.photo.id, rattacheAuSite(e.id))).portrait
     : false;
 const lieuDesProches =
-  zone && proches.length > 0 && ecolesSous(zone).length > 1
+  zone && !lieuIsole(zone) && proches.length > 0 && ecolesSous(zone).length > 1
     ? { nom: deLieu(zone.division.nom, zone.division.niveau), lien: lienDivision(zone.chemin) }
     : null;
 ---
 
 {cas.genre === 'renvoi' ? (
-  <PagePublique
-    titre={apercuDuRenvoi?.titre ?? 'Fiche déplacée · NTanova'}
-    description={apercuDuRenvoi?.description ?? 'Cette page a une nouvelle adresse sur NTanova.'}
-    whatsapp={whatsapp}
-    renvoi={cas.vers}
-    {...(apercuDuRenvoi ? { image: apercuDuRenvoi.image, typeOg: 'article' as const } : {})}
-  >
-    <section class="cadre page">
-      <h1>Cette page a une nouvelle adresse</h1>
-      <a class="bouton" href={cas.vers}>
-        Voir la page
-      </a>
-    </section>
-  </PagePublique>
-) : page ? (
-  <PagePublique
-    titre={`Les écoles ${deLieu(page.division.nom, page.division.niveau)}${page.division.niveau === 0 ? ', ville par ville' : ''} · NTanova`}
-    description={`Les écoles ${deLieu(page.division.nom, page.division.niveau)}${dansLieu ? ` (${dansLieu})` : ''}, de la crèche au supérieur.`}
-    whatsapp={whatsapp}
-    nonIndexee={ecolesSous(page).length === 0}
-  >
-    <HubDivision page={page} manque={manque} />
+  <AdresseDeplacee vers={cas.vers} apercu={apercuDuRenvoi} />
+) : lieu ? (
+  <PagePublique {...lieu.entete}>
+    <HubDivision page={lieu.page} manque={lieu.manque} />
   </PagePublique>
 ) : ecoleDesPhotos ? (
   <PagePublique

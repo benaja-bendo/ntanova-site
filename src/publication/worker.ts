@@ -1,9 +1,9 @@
 /**
- * Le Worker de la publication ciblée (ticket 311, essai, fermé par défaut). Les lieux et le reste restent les fichiers
- * construits. Pour une fiche (son lien court, ses photos), le registre dit ce qui se sert : la page calculée à la publication,
- * le fichier construit, « absente » ou « indisponible ». Aucune visite ne calcule de fiche. Réglage `base` (défaut) : la base
- * confirme aussi le droit de servir à chaque visite ; injoignable, la réponse est 503, sans contenu. La page « Les écoles » et
- * les trois fichiers de la recherche et de la carte, eux, se recalculent à chaque visite (ticket 316).
+ * Le Worker de la publication ciblée (ticket 311, essai, fermé par défaut). Pour une fiche (son lien court, ses photos), le
+ * registre dit ce qui se sert : la page calculée à la publication, le fichier construit, « absente » ou « indisponible ». Aucune
+ * visite ne calcule de fiche. Réglage `base` (défaut) : la base confirme aussi le droit de servir à chaque visite ; injoignable, la
+ * réponse est 503, sans contenu. La page « Les écoles », les lieux et les trois fichiers de la recherche et de la carte, eux, se
+ * recalculent à chaque visite (ticket 316). Le reste du site reste les fichiers construits.
  */
 import { obtenirLecturesDeFiche } from '../infra/index';
 import {
@@ -14,6 +14,7 @@ import {
   estRessourceDeFiche,
   ressourceFraiche,
   type DemandeImage,
+  type DemandeLieu,
   type DemandeRessource,
   type DemandeVue,
 } from '../modele/publication';
@@ -24,12 +25,12 @@ import { DELAI_DE_LA_VISITE_MS, ORIGINE_INTERNE, type EnvPublication } from './e
 import { sansImagesAbsentes } from './images';
 import { brancher, CHEMIN_MANIFESTE, lireManifeste, type Manifeste } from './manifeste';
 import type { ReponseDeService } from './registre';
-import { base, rendreListe } from './rendu';
+import { base, rendreLieu, rendreListe } from './rendu';
 
 export { RegistrePublication } from './registre';
 
-/** D'où vient la réponse : `calculee` (une fiche à sa publication ; la liste ou une vue à la visite), `construite`, `absente`,
- * `indisponible`. */
+/** D'où vient la réponse : `calculee` (une fiche à sa publication ; la liste, un lieu ou une vue à la visite), `construite`,
+ * `absente`, `indisponible`. */
 const ORIGINE = 'X-NTanova-Fiche';
 
 type DemandeDePage = { genre: 'fiche' | 'lienCourt'; numero: number; canonique: string };
@@ -53,19 +54,20 @@ export default {
         return url.pathname === demande.canonique
           ? await envoyerLeCalcul(request, env, demande.canonique, await rendreListe(env, contexte))
           : redirection(`${demande.canonique}${url.search}`);
+      if (demande.genre === 'lieu') return await servirLieu(request, env, contexte, url, demande);
       if (demande.genre === 'vue') return await servirVue(request, env, url, demande);
       if (demande.genre === 'image') return await servirImage(request, env, url, demande);
-      if (demande.genre === 'photos')
-        return await servirGalerie(request, env, url, demande.numero, demande.canonique);
       if (estRessourceDeFiche(demande.genre))
         return await servirRessource(request, env, url, demande as DemandeRessource);
+      if (demande.genre === 'photos')
+        return await servirGalerie(request, env, url, demande.numero, demande.canonique);
       return await servir(request, env, contexte, url, demande as DemandeDePage);
     } catch (e) {
       console.error(`publication : ${e instanceof Error ? e.message : String(e)}`);
       return indisponible(
         env,
         request.method,
-        demande.genre === 'liste' ? LISTE_INDISPONIBLE : undefined,
+        demande.genre === 'liste' || demande.genre === 'lieu' ? LISTE_INDISPONIBLE : undefined,
       );
     }
   },
@@ -237,6 +239,39 @@ async function servirVue(
   return envoyerLeCalcul(request, env, canonique, corpsDeLaVue(vue, donnees));
 }
 
+/**
+ * La page d'un lieu ou le renvoi d'un ancien lien (ticket 316), tels qu'une construction propre les écrirait en ce moment. Un lieu
+ * construit qui n'a plus de page répond 404, jamais son fichier. Les autres adresses sans numéro sont celles d'avant d'une école,
+ * ou n'existent pas : les fichiers répondent, comme aujourd'hui. Base muette, seule une telle page construite sort encore ; une
+ * adresse inconnue est peut-être un lieu apparu depuis (503).
+ */
+async function servirLieu(
+  request: Request,
+  env: EnvPublication,
+  contexte: Contexte,
+  url: URL,
+  { chemin, canonique }: DemandeLieu,
+): Promise<Response> {
+  const { lieux, entetes } = await lireManifeste();
+  // `…/index/` s'écrit aussi pour le dossier d'avant : un lieu construit de ce nom ne doit pas sortir comme un fichier ordinaire.
+  const autreQuUnLieu = lieux?.has(chemin) === false && !lieux.has(`${chemin}/index`);
+  let html: string | null;
+  try {
+    html = await rendreLieu(env, contexte, chemin);
+  } catch (e) {
+    if (autreQuUnLieu && (await fichierPresent(env, canonique))) return env.ASSETS.fetch(request);
+    throw e;
+  }
+  if (html === null)
+    return autreQuUnLieu ? env.ASSETS.fetch(request) : absente(env, request.method);
+  if (url.pathname !== canonique) return redirection(`${canonique}${url.search}`);
+  return envoyer(
+    request,
+    new Headers({ ...entetes, 'Content-Type': 'text/html; charset=utf-8' }),
+    html,
+  );
+}
+
 /** Un corps calculé à cette visite. Le fichier construit ne donne que ses en-têtes. */
 async function envoyerLeCalcul(
   request: Request,
@@ -244,13 +279,18 @@ async function envoyerLeCalcul(
   canonique: string,
   corps: string,
 ): Promise<Response> {
-  const octets = new TextEncoder().encode(corps);
   const fichier = await env.ASSETS.fetch(
     new Request(new URL(canonique, ORIGINE_INTERNE), { method: 'HEAD' }),
   );
   if (!fichier.ok) throw new Error(`Fichier construit absent : ${canonique}`);
   const entetes = new Headers(fichier.headers);
   entetes.delete('Content-Length');
+  return envoyer(request, entetes, corps);
+}
+
+/** Avec l'empreinte de ses octets, `304` et `HEAD`. */
+async function envoyer(request: Request, entetes: Headers, corps: string): Promise<Response> {
+  const octets = new TextEncoder().encode(corps);
   entetes.set('Cache-Control', 'public, max-age=0, must-revalidate');
   const empreinte = new Uint8Array(await crypto.subtle.digest('SHA-256', octets)).subarray(0, 16);
   const etag = `"${[...empreinte].map((o) => o.toString(16).padStart(2, '0')).join('')}"`;

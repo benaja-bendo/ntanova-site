@@ -5,6 +5,7 @@
  * `outils/publication.mjs`, lu par le Worker, son registre et la page.
  */
 import type { FeatureZone } from '../modele/carte/donnees';
+import type { Fenetre } from '../modele/carte/fond';
 import { ORIGINE_INTERNE, type Liaison } from './environnement';
 
 export const CHEMIN_MANIFESTE = '/_publication.json';
@@ -34,10 +35,17 @@ export interface Manifeste {
   jour: string;
   entetes: Readonly<Record<string, string>>;
   fichiers: ReadonlySet<string>;
-  /** La tête d'une fiche construite (ses styles) ; absente si aucune fiche n'était publiée à la construction. */
+  /** La tête d'une page construite sous `/ecoles/` (ses styles) : fiches et lieux ont les mêmes. Absente s'il n'y en a aucune. */
   teteDeFiche?: string;
   /** Celle de la page « Les écoles » construite (ticket 316). */
   teteDeListe?: string;
+  /**
+   * Les lieux construits et leurs anciens liens, sans `/ecoles/` ni barre finale (`pointe-noire/tie-tie`, ticket 316), même quand
+   * leur nom a la forme d'une fiche. Les autres pages qui ne sont pas d'une fiche renvoient à une école : le Worker les laisse.
+   */
+  lieux?: ReadonlySet<string>;
+  /** L'étendue du contour de chaque division qui en a un, par identifiant : ce qu'il faut pour cadrer la carte sur elle. */
+  etendues?: Readonly<Record<string, Fenetre>>;
   /** Par adresse canonique. */
   pages: Readonly<Record<string, PageConstruite>>;
   /** Les cinq ressources numérotées présentes dans la construction, par adresse canonique (ticket 316). */
@@ -69,16 +77,18 @@ export async function lireManifeste(): Promise<Manifeste> {
   if (gardee) return gardee;
   const r = await lireStatique(CHEMIN_MANIFESTE);
   if (!r.ok) throw new Error(`Manifeste de construction illisible (${r.status}).`);
-  const { fichiers, ressources, ...reste } = (await r.json()) as Omit<
+  const { fichiers, lieux, ressources, ...reste } = (await r.json()) as Omit<
     Manifeste,
-    'fichiers' | 'ressources'
+    'fichiers' | 'lieux' | 'ressources'
   > & {
     fichiers: string[];
+    lieux?: string[];
     ressources?: string[];
   };
   gardee = {
     ...reste,
     fichiers: new Set(fichiers),
+    ...(lieux ? { lieux: new Set(lieux) } : {}),
     ...(ressources ? { ressources: new Set(ressources) } : {}),
   };
   return gardee;

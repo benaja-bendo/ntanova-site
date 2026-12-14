@@ -22,6 +22,9 @@ import type {
 
 const TAILLE_PAGE = 1000;
 
+/** `lieux` : la page d'une ville, d'un arrondissement ou d'un quartier, qui ne montre ni image, ni formation, ni frais. */
+export type VueLue = VueDerivee | 'lieux';
+
 /**
  * Lot 3a (ticket 314), arbitrage du 13/12 : les chemins de chaque version d'image lue pendant la construction, par base, genre,
  * image et version. Une version vient d'être autorisée pour sa fiche ; la télécharger ne redemande pas ses chemins. Ce n'est pas
@@ -71,7 +74,7 @@ export function creerCatalogue(
   options: {
     sansContours?: boolean;
     /** Ticket 316 : seulement ce que cette vue montre ; le reste de chaque école est vide. Rien n'est servi d'un cache. */
-    vue?: VueDerivee;
+    vue?: VueLue;
     signal?: AbortSignal;
   } = {},
 ): PortCatalogue & {
@@ -327,7 +330,7 @@ export function creerCatalogue(
         : '';
       // Pour une seule vue dérivée, une lecture dont elle ne montre rien n'est pas faite.
       const { vue } = options;
-      const lirePour = <T>(vues: readonly VueDerivee[], chemin: string): Promise<T[]> =>
+      const lirePour = <T>(vues: readonly VueLue[], chemin: string): Promise<T[]> =>
         !vue || vues.includes(vue) ? lireTout<T>(chemin) : Promise.resolve([]);
       const [
         campus,
@@ -409,7 +412,7 @@ export function creerCatalogue(
             : `public_campuses?select=*&order=id${du('id')}`,
         ),
         lirePour<{ campus_id: string; cycle: string }>(
-          ['recherche', 'points'],
+          ['recherche', 'points', 'lieux'],
           `public_campus_cycles?select=campus_id,cycle&order=campus_id,cycle${du()}`,
         ),
         lirePour<{

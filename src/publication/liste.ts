@@ -5,6 +5,7 @@
 import { obtenirLecturesDeFiche, type Base } from '../infra/index';
 import { avecContoursConstruits } from '../modele/carte/instantane';
 import { construireArbre } from '../modele/geo-divisions';
+import { isolerLesLieuxAmbigus } from '../modele/lieux-distincts';
 import { lignesDeRecherche } from '../modele/recherche';
 import { DELAI_DE_LA_VISITE_MS } from './environnement';
 import { sansImagesAbsentes } from './images';
@@ -23,7 +24,7 @@ export async function lireLaListe(base: Base) {
     divisions: avecContoursConstruits(lu.divisions, zones),
     ecoles,
     domaines: lu.domaines,
-    arbre: construireArbre(lu.divisions, ecoles),
+    arbre: isolerLesLieuxAmbigus(construireArbre(lu.divisions, ecoles), lu.divisions),
     recherche: lignesDeRecherche(ecoles, lu.divisions),
   };
 }

@@ -5,6 +5,7 @@
  */
 import { ecolesProches, RAYON_ECOLES_PROCHES_M } from '../../modele/fiche-mince';
 import { construireArbre, ecolesSous, type PageDivision } from '../../modele/geo-divisions';
+import { isolerLesLieuxAmbigus } from '../../modele/lieux-distincts';
 import type { DossierDImages, GalerieMontree } from '../../modele/image-servie';
 import { listes, niveauxConnus } from '../../modele/listes';
 import type { DivisionPublique, DomainePublic, EcolePubliee } from '../../modele/ports';
@@ -202,6 +203,17 @@ export async function lireDonneesDeListe(
   return { divisions, ecoles, domaines };
 }
 
+/**
+ * Ce dont se fait la page d'un lieu en ce moment (ticket 316) : les divisions, les écoles et leurs niveaux, trois lectures au plus,
+ * sans contours. Séparées : les divisions suffisent à dire qu'une adresse n'est pas un lieu.
+ */
+export function lecturesDesLieux(
+  base: Base,
+  signal: AbortSignal,
+): { divisions(): Promise<DivisionPublique[]>; ecoles(): Promise<EcolePubliee[]> } {
+  return creerCatalogue(base.url, base.cle, { sansContours: true, vue: 'lieux', signal });
+}
+
 let divisionsGardees: { divisions: DivisionPublique[]; lues: number } | null = null;
 
 /** Les divisions, sans leurs contours ; gardées dix minutes dans l'instance du Worker (elles changent rarement). */
@@ -328,11 +340,14 @@ export async function lireFicheCiblee(
   const e =
     lue.memeLieu && sans.has(Number(lue.memeLieu.numero)) ? { ...lue, memeLieu: null } : lue;
   let divisions = divisionsLues;
-  let zone = construireArbre(divisions, ecoles).parId.get(e.divisionId);
+  // Le fil de la fiche ne passe pas par un lieu dont l'adresse désigne autre chose (ticket 316).
+  const zoneDeLaFiche = () =>
+    isolerLesLieuxAmbigus(construireArbre(divisions, ecoles), divisions).parId.get(e.divisionId);
+  let zone = zoneDeLaFiche();
   if (!zone) {
     // Une zone créée depuis la dernière lecture des divisions.
     divisions = await divisionsDe(base, true);
-    zone = construireArbre(divisions, ecoles).parId.get(e.divisionId);
+    zone = zoneDeLaFiche();
     if (!zone) throw new Error('Zone de la fiche introuvable.');
   }
   const autres = ecoles.filter((x) => x.institutionId === e.institutionId && x.id !== e.id);

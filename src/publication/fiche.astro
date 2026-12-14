@@ -9,6 +9,7 @@ import {
 import { obtenirLecturesDeFiche, pointDesDemandes } from '../infra/index';
 import { couvertureDeLaFiche } from '../modele/fiche-mince';
 import { deLieu, lienDivision } from '../modele/geo-divisions';
+import { lieuIsole } from '../modele/lieux-distincts';
 import { pageDeLaFiche } from '../modele/page-fiche';
 import { cheminImagePartage } from '../modele/partage';
 import { cheminPhotoPublique } from '../modele/photos-publiques';
@@ -57,7 +58,7 @@ if (couverture?.genre === 'enseigne') {
   couvertureEnHauteur = taille !== null && taille.hauteur > taille.largeur;
 }
 const lieuDesProches =
-  proches.length > 0 && donnees.autreEcoleDansLaZone
+  proches.length > 0 && donnees.autreEcoleDansLaZone && !lieuIsole(zone)
     ? { nom: deLieu(zone.division.nom, zone.division.niveau), lien: lienDivision(zone.chemin) }
     : null;
 const image = fichiers.has(cheminImagePartage(e)) ? fiche.apercu.image : undefined;

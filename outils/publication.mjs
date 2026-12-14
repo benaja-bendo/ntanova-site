@@ -11,7 +11,9 @@ import { numerosSansVersion } from '../src/modele/version-publique.ts';
 
 const IMAGES = /^\/(medias|photos|partage)\//;
 // Les fiches, leurs liens courts, leurs photos et les pages de renvoi de leurs anciennes adresses.
-const PAGE_D_UNE_FICHE = /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?\/index\.html$/;
+const PAGE_D_UNE_FICHE =
+  /^\/ecoles\/(?!\d{6}\/photos)(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?\/index\.html$/;
+const PAGE_SOUS_ECOLES = /^\/ecoles\/([a-z0-9-]+(?:\/[a-z0-9-]+)*)\/index\.html$/;
 const CONTACT_CONSTRUIT = /^\/contact\/fiche\/([1-9]\d{5})\/index\.html$/;
 const CONTRIBUTION_CONSTRUITE = /^\/contribuer\/fiche\/([1-9]\d{5})\.json$/;
 const QR_CONSTRUIT = /^\/partage\/qr\/([1-9]\d{5})\.svg$/;
@@ -56,6 +58,17 @@ export function pageConstruite(chemin, html) {
       montre: fichesLiees(html),
     },
   ];
+}
+
+/**
+ * Le chemin d'un lieu construit, ou de l'un de ses anciens liens (`pointe-noire/tie-tie`, ticket 316) ; `null` pour toute autre page,
+ * une des `fiches` de cette construction, ses photos ou un renvoi qui y mène. Les adresses sont comparées en entier : leur forme ne
+ * dit pas si `/ecoles/bloc-123456/` est une fiche ou une ville.
+ */
+export function lieuConstruit(chemin, html, fiches) {
+  const page = PAGE_SOUS_ECOLES.exec(chemin)?.[1];
+  const vers = /http-equiv="refresh" content="0; url=([^"]*)"/.exec(html)?.[1];
+  return page && !fiches.has(vers ?? `/ecoles/${page.replace(/\/photos$/, '')}/`) ? page : null;
 }
 
 /**
@@ -126,6 +139,7 @@ export default function integrationPublication() {
           versions: new Map(),
           ecoles: new Map(),
           galeries: new Map(),
+          etendues: {},
         };
         injectRoute({
           pattern: '/ecoles/[fiche]',
@@ -138,6 +152,12 @@ export default function integrationPublication() {
           entrypoint: './src/publication/liste.astro',
           prerender: false,
         });
+        // De même pour un lieu et ses anciens liens.
+        injectRoute({
+          pattern: '/_publication/lieu',
+          entrypoint: './src/publication/lieu.astro',
+          prerender: false,
+        });
       },
       // Après la CSP (`outils/csp.mjs`), dont les en-têtes sont repris, et après le contrôle final des images, dont les versions
       // sont reprises (`outils/controle-variantes.mjs`).
@@ -146,17 +166,26 @@ export default function integrationPublication() {
         const chemins = [...fichiers(racine)].map(
           (f) => `/${relative(racine, f).split(sep).join('/')}`,
         );
+        const releve = globalThis[REGISTRE_IMAGES];
+        delete globalThis[REGISTRE_IMAGES];
+        const fiches = new Set(
+          [...(releve?.galeries ?? [])].map(([numero, { slug }]) => `/ecoles/${slug}-${numero}/`),
+        );
         const pages = {};
+        const lieux = [];
         const ressources = [];
         let teteDeFiche;
         for (const c of chemins) {
           const ressource = ressourceConstruite(c);
           if (ressource) ressources.push(ressource);
-          if (!PAGE_D_UNE_FICHE.test(c)) continue;
+          if (!PAGE_SOUS_ECOLES.test(c)) continue;
           const html = readFileSync(join(racine, c), 'utf8');
-          const [canonique, page] = pageConstruite(c, html);
-          pages[canonique] = page;
-          if (!teteDeFiche && page.genre === 'fiche' && !page.renvoi) teteDeFiche = teteDe(html);
+          // Les fiches, les lieux et les renvois sortent d'une même route, avec les mêmes styles.
+          teteDeFiche ??= teteDe(html);
+          const lieu = lieuConstruit(c, html, fiches);
+          if (lieu) lieux.push(lieu);
+          const page = lieu ? null : pageConstruite(c, html);
+          if (page) pages[page[0]] = page[1];
         }
         ressources.sort();
         const versionsLues = globalThis[REGISTRE_VERSIONS];
@@ -168,8 +197,6 @@ export default function integrationPublication() {
           throw new Error(
             `Publication ciblée : version de construction absente ou invalide pour ${sansVersion.length} école(s) : ${sansVersion.slice(0, 5).join(', ')}.`,
           );
-        const releve = globalThis[REGISTRE_IMAGES];
-        delete globalThis[REGISTRE_IMAGES];
         const { images, galeries } = await imagesConstruites(
           chemins,
           Object.values(pages)
@@ -189,6 +216,8 @@ export default function integrationPublication() {
             fichiers: chemins.filter((c) => IMAGES.test(c)),
             teteDeFiche,
             teteDeListe: teteDe(readFileSync(join(racine, 'ecoles/index.html'), 'utf8')),
+            lieux: lieux.sort(),
+            etendues: releve?.etendues ?? {},
             pages,
             ressources,
             versions,
@@ -197,7 +226,7 @@ export default function integrationPublication() {
           }),
         );
         logger.info(
-          `${Object.keys(pages).length} page(s) de fiche, ${ressources.length} ressource(s) numérotée(s) et ${Object.keys(images).length} image(s) au manifeste.`,
+          `${Object.keys(pages).length} page(s) de fiche, ${lieux.length} lieu(x) ou ancien(s) lien(s), ${ressources.length} ressource(s) numérotée(s) et ${Object.keys(images).length} image(s) au manifeste.`,
         );
       },
     },

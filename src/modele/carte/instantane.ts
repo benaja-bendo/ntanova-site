@@ -6,6 +6,7 @@ import type { DivisionPublique, EcolePubliee } from '../ports';
 import type { MultiPolygone } from '../geo';
 import { cheminDeDivision, lienDivision } from '../geo-divisions';
 import { boiteDes, cadreParDefaut } from './cadrage';
+import type { Fenetre } from './fond';
 import { ecolesGeoJSON, zonesGeoJSON, type FeatureZone } from './donnees';
 import { arrondissementDeLApercu, arrondissementDessine, vuesSurPlace } from './plan';
 
@@ -41,6 +42,21 @@ export function donneesDeLaCarte(site: DonneesDuSite) {
   return { zones, ecoles, cadre: cadreParDefaut(zones.features, ecoles.features) };
 }
 
+/** Un rectangle : assez pour cadrer la carte sur un lieu dont on ne garde que l'étendue. */
+export function contourDeLEtendue([o, s, e, n]: Fenetre): MultiPolygone {
+  return [
+    [
+      [
+        [o, s],
+        [e, s],
+        [e, n],
+        [o, n],
+        [o, s],
+      ],
+    ],
+  ];
+}
+
 /**
  * Ces divisions, lues sans leurs contours, avec ceux du fichier des zones de la construction (ticket 316) : assez pour cadrer la
  * carte, sans relire des milliers de points à chaque visite. Seule l'étendue est gardée : un rectangle la dit en entier. Un contour
@@ -54,15 +70,7 @@ export function avecContoursConstruits(
   for (const { geometry: g, properties } of zones) {
     const boite = g.type === 'MultiPolygon' ? boiteDes(g.coordinates.flat(2)) : null;
     if (!boite) continue;
-    const [o, s, e, n] = boite;
-    const anneau: [number, number][] = [
-      [o, s],
-      [e, s],
-      [e, n],
-      [o, n],
-      [o, s],
-    ];
-    etendues.set(properties.lien, [[anneau]]);
+    etendues.set(properties.lien, contourDeLEtendue(boite));
   }
   const parId = new Map(divisions.map((d) => [d.id, d]));
   return divisions.map((d) => ({

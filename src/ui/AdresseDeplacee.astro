@@ -1,0 +1,30 @@
+---
+// Une adresse d'avant sous `/ecoles/`, qui mène à celle d'aujourd'hui en un saut, sans JavaScript : d'un lieu ou d'une fiche, à la
+// construction ; d'un lieu, à la visite aussi dans la publication ciblée (ticket 316).
+import type { ComponentProps } from 'astro/types';
+import PagePublique from './PagePublique.astro';
+
+interface Props {
+  vers: string;
+  /** L'aperçu de la page où il mène : celui du lien court d'une école. */
+  apercu?: Pick<ComponentProps<typeof PagePublique>, 'titre' | 'description' | 'image'> | null;
+  /** Calculée à la visite : son adresse et le jour de la dernière construction. */
+  aLaVisite?: { chemin: string; jourDeLAnnuaire: string };
+}
+const { vers, apercu, aLaVisite = {} } = Astro.props;
+---
+
+<PagePublique
+  titre={apercu?.titre ?? 'Fiche déplacée · NTanova'}
+  description={apercu?.description ?? 'Cette page a une nouvelle adresse sur NTanova.'}
+  renvoi={vers}
+  {...(apercu?.image ? { image: apercu.image, typeOg: 'article' as const } : {})}
+  {...aLaVisite}
+>
+  <section class="cadre page">
+    <h1>Cette page a une nouvelle adresse</h1>
+    <a class="bouton" href={vers}>
+      Voir la page
+    </a>
+  </section>
+</PagePublique>

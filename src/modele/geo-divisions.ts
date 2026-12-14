@@ -89,6 +89,11 @@ export interface ArbrePublic {
   parId: ReadonlyMap<string, PageDivision>;
   /** Toutes les pages, du pays au quartier, puis par ordre et par nom. */
   tous: PageDivision[];
+  /**
+   * Publication ciblée seulement (`lieux-distincts.ts`, ticket 316) : les adresses d'avant (`PageDivision.adresse`) que deux lieux
+   * demandent. Leurs pages se retrouvent dans `parAdresse` par leur `chemin`.
+   */
+  partagees?: ReadonlySet<string>;
 }
 
 /** Tous les campus qui sont dans cette zone, ou dessous. */
@@ -112,6 +117,10 @@ export function parentAvecEcoles(page: PageDivision): PageDivision | null {
 }
 
 const collateur = new Intl.Collator('fr', { sensitivity: 'base' });
+
+/** L'ordre des écoles d'un lieu. */
+export const parNom = (a: EcolePubliee, b: EcolePubliee): number =>
+  collateur.compare(a.nom, b.nom) || collateur.compare(a.etiquette ?? '', b.etiquette ?? '');
 
 /**
  * Construit l'arbre. Une zone sans campus publié, ni elle ni dessous, n'a pas de page : la liste d'un pays
@@ -212,10 +221,7 @@ export function construireArbre(
     collateur.compare(a.division.nom, b.division.nom);
   for (const p of gardees) {
     p.enfants.sort(tri);
-    p.ecoles.sort(
-      (a, b) =>
-        collateur.compare(a.nom, b.nom) || collateur.compare(a.etiquette ?? '', b.etiquette ?? ''),
-    );
+    p.ecoles.sort(parNom);
   }
   gardees.sort((a, b) => a.division.niveau - b.division.niveau || tri(a, b));
 
