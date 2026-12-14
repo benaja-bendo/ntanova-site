@@ -10,7 +10,11 @@
  *
  * Pur : ni DOM, ni Astro.
  */
-import { ecolesSous, lienDivision, type ArbrePublic } from './geo-divisions';
+import { ecolesSous, lienDivision, type ArbrePublic, type EcoleRangee } from './geo-divisions';
+import type { EcolePubliee } from './ports';
+
+/** Ce que le dessin demande d'une école : son lieu et sa position. */
+export type EcoleSituee = EcoleRangee & Pick<EcolePubliee, 'latitude' | 'longitude'>;
 
 /** Le contour du pays (longitude, latitude), d'après le dessin du canevas. */
 export const CONTOUR_DU_CONGO: readonly (readonly [number, number])[] = [
@@ -166,7 +170,9 @@ const arrondi = (n: number) => Math.round(n * 10) / 10;
  * Le dessin : la trame du pays, une case jaune par case de la trame où au moins une école publiée est située (plus grosse
  * avec plus d'écoles), et une étiquette par ville qui a au moins une école située, au centre de ses écoles.
  */
-export function carteDeLAccueil(arbre: Pick<ArbrePublic, 'racines'>): CarteDeLAccueil {
+export function carteDeLAccueil<E extends EcoleSituee>(
+  arbre: Pick<ArbrePublic<E>, 'racines'>,
+): CarteDeLAccueil {
   const largeur = (LON_EST - LON_OUEST) * ECHELLE;
   const hauteur = (LAT_NORD - LAT_SUD) * ECHELLE;
   const boite = [-MARGE, -MARGE, largeur + 2 * MARGE, hauteur + 2 * MARGE] as const;

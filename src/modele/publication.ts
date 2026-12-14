@@ -35,6 +35,8 @@ export type Demande =
   | DemandeIndex
   /** La page « Les écoles » (ticket 316). */
   | DemandeListe
+  /** L'accueil ou « Toutes les villes » (ticket 316) : ils comptent les écoles et les lieux publiés. */
+  | DemandePage
   /** Une adresse sous `/ecoles/` sans numéro (ticket 316) : un lieu, son ancien lien, ou celui d'une école ; la base le dira. */
   | DemandeLieu;
 
@@ -58,6 +60,14 @@ export type DemandeIndex = { genre: 'index'; index: IndexPublic; canonique: stri
 const INDEX: ReadonlyMap<string, IndexPublic> = new Map([
   ['/sitemap.xml', 'plan'],
   ['/llms.txt', 'llms'],
+]);
+
+/** `accueil` : `/` ; `villes` : `/villes/`. */
+export type PageDeCompteurs = 'accueil' | 'villes';
+export type DemandePage = { genre: 'page'; page: PageDeCompteurs; canonique: string };
+const PAGES: ReadonlyMap<string, PageDeCompteurs> = new Map([
+  ['/', 'accueil'],
+  ['/villes/', 'villes'],
 ]);
 
 export type DemandeImage = { genre: 'image'; canonique: string };
@@ -123,6 +133,8 @@ export function demandeDe(chemin: string): Demande {
   if (vue) return { genre: 'vue', vue, canonique: lu };
   const index = INDEX.get(lu);
   if (index) return { genre: 'index', index, canonique: lu };
+  const page = PAGES.get(lu);
+  if (page) return { genre: 'page', page, canonique: lu };
   if (IMAGE_D_ECOLE.test(lu)) return { genre: 'image', canonique: lu };
   const contact = CONTACT_FICHE.exec(lu);
   if (contact) {

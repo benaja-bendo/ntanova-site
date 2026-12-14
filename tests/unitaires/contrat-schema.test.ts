@@ -296,7 +296,7 @@ function lireLesDemandes() {
   const rpc: { fichier: string; nom: string; cles: string[] }[] = [];
   const demandes: Demande[] = [];
   const seaux: { fichier: string; nom: string }[] = [];
-  const url: { fichier: string; table: string; colonnes: string[] }[] = [];
+  const url: { fichier: string; table: string; selection: Element[]; ordre: string[] }[] = [];
 
   for (const fichier of FICHIERS) {
     const source = sansCommentaires(lire(fichier));
@@ -362,10 +362,8 @@ function lireLesDemandes() {
       url.push({
         fichier,
         table: m[1] as string,
-        colonnes: [
-          ...lireSelection(m[2] as string).map((e) => e.nom),
-          ...(m[3] ? m[3].split(',').map((o) => o.split('.')[0] as string) : []),
-        ],
+        selection: lireSelection(m[2] as string),
+        ordre: m[3] ? m[3].split(',').map((o) => o.split('.')[0] as string) : [],
       });
     }
   }
@@ -516,10 +514,9 @@ describe('ce que l’adaptateur appelle existe dans la base', () => {
         problemes.push(`${u.fichier} : ${u.table} n’existe pas`);
         continue;
       }
-      for (const colonne of u.colonnes) {
-        if (!colonneExiste(u.table, colonne))
-          problemes.push(`${u.table}.${colonne} : colonne inconnue`);
-      }
+      // Une vue liée (`vue(colonne)`) se relit comme dans `.select()`.
+      const demandees = [...u.selection, ...u.ordre.map((nom) => ({ nom }))];
+      problemes.push(...problemesDeSelection(u.table, demandees));
     }
     expect([...new Set(problemes)]).toEqual([]);
   });

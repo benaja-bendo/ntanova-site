@@ -11,12 +11,13 @@
 //   chefs-lieux (le référentiel ne le porte pas) ni que personne n'y a relevé d'école.
 import { PUBLIC_WHATSAPP } from 'astro:env/client';
 import { obtenirSite } from '../infra/index';
-import { carteDeLAccueil } from '../modele/carte-accueil';
+import { carteDeLAccueil, type EcoleSituee } from '../modele/carte-accueil';
 import { jourEtMois } from '../modele/accueil';
 import { jourDuCongo } from '../modele/date-declaration';
-import { compterEcoles } from '../modele/geo-divisions';
+import { compterEcoles, type ArbrePublic } from '../modele/geo-divisions';
 import { porte } from '../modele/liens-demandes';
 import { dateCourte } from '../modele/pointe-noire';
+import type { DivisionPublique } from '../modele/ports';
 import { pageDesVilles } from '../modele/villes';
 import { avecMessage, lienWhatsApp } from '../modele/whatsapp';
 import DessinCongo from '../ui/DessinCongo.astro';
@@ -26,10 +27,17 @@ import { formulairesOuverts } from '../ui/formulaires/ouverture';
 import '../ui/carte-pieces.css';
 import '../ui/confiance.css';
 
-const { arbre, divisions } = await obtenirSite();
+interface Props {
+  /** Calculée à la visite (publication ciblée, ticket 316), comme l'accueil. */
+  site?: { arbre: ArbrePublic<EcoleSituee>; divisions: readonly DivisionPublique[] };
+  aLaVisite?: { chemin: string; jourDeLAnnuaire: string };
+}
+const { aLaVisite = {} } = Astro.props;
+const { arbre, divisions } = Astro.props.site ?? (await obtenirSite());
 const { avecFiches, sansFiche } = pageDesVilles(arbre, divisions);
 const carte = carteDeLAccueil(arbre);
-const jour = dateCourte(jourDuCongo());
+const aujourdhui = jourDuCongo();
+const jour = dateCourte(aujourdhui);
 const signaler = porte(
   formulairesOuverts,
   { vers: 'manque', depuis: 'villes' },
@@ -43,6 +51,7 @@ const signaler = porte(
 <PagePublique
   titre="Toutes les villes : les écoles, ville par ville · NTanova"
   description="Les villes du Congo-Brazzaville où des écoles ont déjà leur fiche sur NTanova, avec leurs arrondissements et leurs nombres, et une recherche par ville ou par quartier."
+  {...aLaVisite}
 >
   <div class="cadre villes-page">
     <div class="villes-texte">
@@ -128,7 +137,7 @@ const signaler = porte(
       )}
     </div>
     <div class="villes-dessin">
-      <DessinCongo carte={carte} jour={jourEtMois(jourDuCongo())} id="villes" seul />
+      <DessinCongo carte={carte} jour={jourEtMois(aujourdhui)} id="villes" seul />
     </div>
   </div>
 

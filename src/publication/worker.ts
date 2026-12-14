@@ -2,8 +2,9 @@
  * Le Worker de la publication ciblée (ticket 311, essai, fermé par défaut). Pour une fiche (son lien court, ses photos), le
  * registre dit ce qui se sert : la page calculée à la publication, le fichier construit, « absente » ou « indisponible ». Aucune
  * visite ne calcule de fiche. Réglage `base` (défaut) : la base confirme aussi le droit de servir à chaque visite ; injoignable, la
- * réponse est 503, sans contenu. La page « Les écoles », les lieux, les trois fichiers de la recherche et de la carte, le plan du
- * site et `llms.txt`, eux, se recalculent à chaque visite (ticket 316). Le reste du site reste les fichiers construits.
+ * réponse est 503, sans contenu. L'accueil, « Toutes les villes », la page « Les écoles », les lieux, les trois fichiers de la
+ * recherche et de la carte, le plan du site et `llms.txt`, eux, se recalculent à chaque visite (ticket 316). Le reste du site reste
+ * les fichiers construits.
  */
 import { obtenirLecturesDeFiche } from '../infra/index';
 import {
@@ -27,12 +28,12 @@ import { sansImagesAbsentes } from './images';
 import { corpsDeLIndex } from './index-public';
 import { brancher, CHEMIN_MANIFESTE, lireManifeste, type Manifeste } from './manifeste';
 import type { ReponseDeService } from './registre';
-import { base, rendreLieu, rendreListe } from './rendu';
+import { base, rendreLieu, rendreListe, rendrePage } from './rendu';
 
 export { RegistrePublication } from './registre';
 
-/** D'où vient la réponse : `calculee` (une fiche à sa publication ; la liste, un lieu, une vue, le plan du site ou `llms.txt` à la
- * visite), `construite`, `absente`, `indisponible`. */
+/** D'où vient la réponse : `calculee` (une fiche à sa publication ; l'accueil, « Toutes les villes », la liste, un lieu, une vue, le
+ * plan du site ou `llms.txt` à la visite), `construite`, `absente`, `indisponible`. */
 const ORIGINE = 'X-NTanova-Fiche';
 
 type DemandeDePage = { genre: 'fiche' | 'lienCourt'; numero: number; canonique: string };
@@ -56,6 +57,15 @@ export default {
         return url.pathname === demande.canonique
           ? await envoyerLeCalcul(request, env, demande.canonique, await rendreListe(env, contexte))
           : redirection(`${demande.canonique}${url.search}`);
+      if (demande.genre === 'page')
+        return url.pathname === demande.canonique
+          ? await envoyerLeCalcul(
+              request,
+              env,
+              demande.canonique,
+              await rendrePage(env, contexte, demande.page),
+            )
+          : redirection(`${demande.canonique}${url.search}`);
       if (demande.genre === 'lieu') return await servirLieu(request, env, contexte, url, demande);
       if (demande.genre === 'vue') return await servirVue(request, env, url, demande);
       if (demande.genre === 'index') return await servirIndex(request, env, url, demande);
@@ -70,7 +80,11 @@ export default {
       return indisponible(
         env,
         request.method,
-        ['liste', 'lieu', 'index'].includes(demande.genre) ? LISTE_INDISPONIBLE : undefined,
+        demande.genre === 'page'
+          ? PAGE_INDISPONIBLE
+          : ['liste', 'lieu', 'index'].includes(demande.genre)
+            ? LISTE_INDISPONIBLE
+            : undefined,
       );
     }
   },
@@ -479,10 +493,9 @@ const INDISPONIBLE = pageIndisponible(
   '<a href="/ecoles/">Toutes les écoles</a>',
 );
 // Un lien vide redemande la même adresse, choix compris.
-const LISTE_INDISPONIBLE = pageIndisponible(
-  'Liste momentanément indisponible',
-  '<a href="">Réessayer</a>',
-);
+const REESSAYER = '<a href="">Réessayer</a>';
+const LISTE_INDISPONIBLE = pageIndisponible('Liste momentanément indisponible', REESSAYER);
+const PAGE_INDISPONIBLE = pageIndisponible('Page momentanément indisponible', REESSAYER);
 
 async function indisponible(
   env: EnvPublication,

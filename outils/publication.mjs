@@ -158,6 +158,13 @@ export default function integrationPublication() {
           entrypoint: './src/publication/lieu.astro',
           prerender: false,
         });
+        // De même pour l'accueil et « Toutes les villes » ; `/` et `/villes/` restent construites.
+        for (const page of ['accueil', 'villes'])
+          injectRoute({
+            pattern: `/_publication/${page}`,
+            entrypoint: `./src/publication/${page}.astro`,
+            prerender: false,
+          });
       },
       // Après la CSP (`outils/csp.mjs`), dont les en-têtes sont repris, et après le contrôle final des images, dont les versions
       // sont reprises (`outils/controle-variantes.mjs`).
@@ -216,6 +223,10 @@ export default function integrationPublication() {
             fichiers: chemins.filter((c) => IMAGES.test(c)),
             teteDeFiche,
             teteDeListe: teteDe(readFileSync(join(racine, 'ecoles/index.html'), 'utf8')),
+            tetes: {
+              accueil: teteDe(readFileSync(join(racine, 'index.html'), 'utf8')),
+              villes: teteDe(readFileSync(join(racine, 'villes/index.html'), 'utf8')),
+            },
             lieux: lieux.sort(),
             etendues: releve?.etendues ?? {},
             pages,

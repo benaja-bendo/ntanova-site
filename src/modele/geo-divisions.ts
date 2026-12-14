@@ -57,8 +57,9 @@ export function lienCourt(ecole: Pick<EcolePubliee, 'numero'>): string {
   return `/ecoles/${ecole.numero}/`;
 }
 
-/** Ce que l'arbre demande d'une école : où elle est, et de quoi la ranger. Le reste ne compte pas pour lui. */
-export type EcoleRangee = Pick<EcolePubliee, 'divisionId' | 'nom' | 'etiquette'>;
+/** Ce que l'arbre demande d'une école : où elle est, et de quoi la ranger. Qui ne fait que compter se passe du nom. */
+export type EcoleRangee = Pick<EcolePubliee, 'divisionId'> &
+  Partial<Pick<EcolePubliee, 'nom' | 'etiquette'>>;
 
 /** Une page de zone du site : une division (ou deux, quand la ville porte le nom de son département). */
 export interface PageDivision<E extends EcoleRangee = EcolePubliee> {
@@ -123,7 +124,8 @@ const collateur = new Intl.Collator('fr', { sensitivity: 'base' });
 
 /** L'ordre des écoles d'un lieu. */
 export const parNom = (a: EcoleRangee, b: EcoleRangee): number =>
-  collateur.compare(a.nom, b.nom) || collateur.compare(a.etiquette ?? '', b.etiquette ?? '');
+  collateur.compare(a.nom ?? '', b.nom ?? '') ||
+  collateur.compare(a.etiquette ?? '', b.etiquette ?? '');
 
 /**
  * Construit l'arbre. Une zone sans campus publié, ni elle ni dessous, n'a pas de page : la liste d'un pays

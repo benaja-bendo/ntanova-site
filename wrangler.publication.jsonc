@@ -10,10 +10,12 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash",
-    // Le Worker passe avant les fichiers pour `/ecoles/` (fiches, liste, lieux), les cinq ressources numérotées, les images des
-    // écoles, la recherche, les points et les compteurs de la carte, le plan du site, `llms.txt` et ses propres adresses ; le reste du
-    // site est servi sans lui.
+    // Le Worker passe avant les fichiers pour l'accueil et « Toutes les villes » (leur seule adresse exacte), `/ecoles/` (fiches,
+    // liste, lieux), les cinq ressources numérotées, les images des écoles, la recherche, les points et les compteurs de la carte, le
+    // plan du site, `llms.txt` et ses propres adresses ; le reste du site est servi sans lui.
     "run_worker_first": [
+      "/",
+      "/villes/",
       "/ecoles/*",
       "/contact/fiche/*",
       "/contribuer/fiche/*",

@@ -16,9 +16,15 @@ import {
   ecolesSous,
   lienDivision,
   type ArbrePublic,
+  type EcoleRangee,
   type PageDivision,
 } from './geo-divisions';
-import type { EcolePubliee } from './ports';
+import type { EcolePubliee, FormationPublique } from './ports';
+
+/** Ce que l'accueil demande d'une école, en plus de son lieu et de sa position : ses niveaux et les rythmes de ses formations. */
+export interface EcoleOrientee extends Pick<EcolePubliee, 'niveaux'> {
+  formations: readonly Pick<FormationPublique, 'rythmes'>[];
+}
 
 const collateur = new Intl.Collator('fr', { sensitivity: 'base' });
 
@@ -46,7 +52,7 @@ const DESSINS_DES_VILLES: Readonly<Record<string, string>> = {
   ouesso: '/dessins/ville-ouesso.svg',
 };
 
-const lieu = (p: PageDivision): LieuDeLAccueil => ({
+const lieu = <E extends EcoleRangee>(p: PageDivision<E>): LieuDeLAccueil => ({
   nom: p.division.nom,
   lien: lienDivision(p.chemin),
   total: ecolesSous(p).length,
@@ -56,7 +62,9 @@ const lieu = (p: PageDivision): LieuDeLAccueil => ({
  * Les lieux de premier rang (villes, communes, districts : un département n'a pas de page, ticket 147) qui ont au moins une
  * école, par ordre alphabétique. Leurs arrondissements vont du plus fourni au moins fourni, puis par nom.
  */
-export function villesDeLAccueil(arbre: Pick<ArbrePublic, 'racines'>): VilleDeLAccueil[] {
+export function villesDeLAccueil<E extends EcoleRangee>(
+  arbre: Pick<ArbrePublic<E>, 'racines'>,
+): VilleDeLAccueil[] {
   return arbre.racines
     .flatMap((pays) => pays.enfants)
     .map((ville) => ({
@@ -107,11 +115,13 @@ export interface NiveauDeLAccueil {
   lien: string;
 }
 
-const lettresPresentes = (ecoles: readonly EcolePubliee[]) =>
+const lettresPresentes = (ecoles: readonly Pick<EcolePubliee, 'niveaux'>[]) =>
   new Set(ecoles.flatMap((e) => [...lettresDesCycles(e.niveaux)]));
 
 /** Les niveaux qui ont au moins une école : jamais un lien qui mène à une liste vide. */
-export function niveauxDeLAccueil(ecoles: readonly EcolePubliee[]): NiveauDeLAccueil[] {
+export function niveauxDeLAccueil(
+  ecoles: readonly Pick<EcolePubliee, 'niveaux'>[],
+): NiveauDeLAccueil[] {
   const presentes = lettresPresentes(ecoles);
   return NIVEAUX_DE_L_ACCUEIL.filter((n) => presentes.has(n.lettre)).map((n) => ({
     ...n,
@@ -133,7 +143,7 @@ export interface ProfilDeLAccueil {
  * s'additionnent, `niveau=M,P`). Une situation sans école n'est pas proposée. « Je travaille » suit le rythme publié : le
  * soir d'abord, sinon le week-end. La page S'orienter (refonte, lot 2) reprend ces cinq situations, avec les mêmes nombres.
  */
-export function profilsDeLAccueil(ecoles: readonly EcolePubliee[]): ProfilDeLAccueil[] {
+export function profilsDeLAccueil(ecoles: readonly EcoleOrientee[]): ProfilDeLAccueil[] {
   const avec = (lettres: readonly string[]) =>
     ecoles.filter((e) => [...lettresDesCycles(e.niveaux)].some((l) => lettres.includes(l))).length;
   const profils: ProfilDeLAccueil[] = [];

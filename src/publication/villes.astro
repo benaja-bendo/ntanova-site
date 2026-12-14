@@ -1,0 +1,16 @@
+---
+// « Toutes les villes » calculée à la visite (ticket 316, essai) : la page de la construction, sur ce que la base publie en ce moment.
+// Seul le Worker l'appelle (`rendu.ts`). Une lecture manquante est une erreur : aucun compteur partiel.
+import Villes from '../pages/villes.astro';
+import { lireLesVilles } from './compteurs';
+import { lireManifeste } from './manifeste';
+import { base, ENTETE_CALCUL } from './rendu';
+
+const b = base();
+if (!b) throw new Error('Base non réglée.');
+const site = await lireLesVilles(b);
+const aLaVisite = { chemin: '/villes/', jourDeLAnnuaire: (await lireManifeste()).jour };
+Astro.response.headers.set(ENTETE_CALCUL, 'oui');
+---
+
+<Villes site={site} aLaVisite={aLaVisite} />
