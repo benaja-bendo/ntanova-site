@@ -12,13 +12,14 @@ import {
   lienDivision,
   parNom,
   type ArbrePublic,
+  type EcoleRangee,
   type PageDivision,
 } from './geo-divisions';
 import type { DivisionPublique } from './ports';
 import { demandeDe } from './publication';
 
 /** Le Worker reconnaît-il ce lieu à son adresse, et rien d'autre ? */
-function designeParSonAdresse({ chemin }: PageDivision): boolean {
+function designeParSonAdresse({ chemin }: PageDivision<EcoleRangee>): boolean {
   const lien = lienDivision(chemin);
   const demande = demandeDe(lien);
   return demande.genre === 'lieu' && demande.canonique === lien;
@@ -32,7 +33,7 @@ export const lieuIsole = ({ chemin, division }: PageDivision): boolean =>
  * Un quartier du nom de son arrondissement, parmi d'autres : sa page serait celle de l'arrondissement, qui le contient. Ce n'est pas un
  * homonyme : l'adresse reste au plus large.
  */
-const dansSonHomonyme = ({ chemin, parent }: PageDivision): boolean =>
+const dansSonHomonyme = ({ chemin, parent }: PageDivision<EcoleRangee>): boolean =>
   chemin.length > 0 && parent !== null && lienDivision(chemin) === lienDivision(parent.chemin);
 
 /** Qui demande chaque adresse, par identifiant : celle d'aujourd'hui et celles d'avant, page ou non en ce moment. */
@@ -63,12 +64,12 @@ function demandes(divisions: readonly DivisionPublique[]) {
  * mène, aucune école ne se perd, et les lieux qu'il contient gardent leur adresse. Il cède aussi son adresse à l'ancien lien d'un autre
  * lieu, déjà partagé. Change les pages de l'arbre, qui vient d'être construit.
  */
-export function isolerLesLieuxAmbigus(
-  arbre: ArbrePublic,
+export function isolerLesLieuxAmbigus<E extends EcoleRangee>(
+  arbre: ArbrePublic<E>,
   divisions: readonly DivisionPublique[],
-): ArbrePublic {
+): ArbrePublic<E> {
   const { actuelles, anciennes } = demandes(divisions);
-  const ambigu = (p: PageDivision): boolean => {
+  const ambigu = (p: PageDivision<E>): boolean => {
     const adresse = p.chemin.join('/');
     const par = [...(actuelles.get(adresse) ?? []), ...(anciennes.get(adresse) ?? [])];
     return !designeParSonAdresse(p) || new Set(par).size > 1;
@@ -76,7 +77,7 @@ export function isolerLesLieuxAmbigus(
   const contenus = new Set(arbre.tous.filter(dansSonHomonyme));
   const tous = arbre.tous.filter((p) => !contenus.has(p));
   const ambigus = tous.filter((p) => p.chemin.length > 0 && ambigu(p));
-  const remonter = (p: PageDivision) => {
+  const remonter = (p: PageDivision<E>) => {
     for (const enfant of p.enfants) enfant.parent = p.parent;
     if (!p.parent) return;
     p.parent.enfants = p.parent.enfants.flatMap((x) => (x === p ? p.enfants : [x]));
@@ -89,7 +90,7 @@ export function isolerLesLieuxAmbigus(
     p.chemin = [];
     remonter(p);
   }
-  const hote = (p: PageDivision): PageDivision =>
+  const hote = (p: PageDivision<E>): PageDivision<E> =>
     contenus.has(p) && p.parent ? hote(p.parent) : p;
   const partagees = new Set([...anciennes].filter(([, par]) => par.size > 1).map(([a]) => a));
   return {

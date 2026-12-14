@@ -25,6 +25,15 @@ export const PAGES_FIXES = [
   ...PAGES_DE_TRANSPARENCE.map((p) => p.href),
 ] as const;
 
+/**
+ * Ce que le plan du site et `llms.txt` disent d'une école. La publication ciblée ne lit que cela dans la base (ticket 316) : une
+ * information de plus dans l'un des deux fichiers s'ajoute ici, donc à cette lecture.
+ */
+export type EcoleListee = Pick<
+  EcolePubliee,
+  'divisionId' | 'slug' | 'numero' | 'nom' | 'etiquette' | 'divisionNoms' | 'misAJourLe'
+>;
+
 export interface EntreeDuPlan {
   /** L'adresse, depuis la racine du site (`/ecoles/pointe-noire/`). */
   chemin: string;
@@ -38,8 +47,8 @@ const plusRecent = (dates: readonly string[]) =>
 
 /** Les adresses du plan : pages fixes, puis lieux (ceux qui ont une fiche), puis fiches ; jamais deux fois la même. */
 export function entreesDuPlan(
-  lieux: readonly PageDivision[],
-  ecoles: readonly EcolePubliee[],
+  lieux: readonly PageDivision<EcoleListee>[],
+  ecoles: readonly EcoleListee[],
   /** Contact et l'annuaire (lot 3C) : seulement quand leurs liens sont ouverts. */
   formulairesOuverts = false,
 ): EntreeDuPlan[] {

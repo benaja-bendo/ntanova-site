@@ -11,7 +11,8 @@
     "not_found_handling": "404-page",
     "html_handling": "auto-trailing-slash",
     // Le Worker passe avant les fichiers pour `/ecoles/` (fiches, liste, lieux), les cinq ressources numérotées, les images des
-    // écoles, la recherche, les points et les compteurs de la carte, et ses propres adresses ; le reste du site est servi sans lui.
+    // écoles, la recherche, les points et les compteurs de la carte, le plan du site, `llms.txt` et ses propres adresses ; le reste du
+    // site est servi sans lui.
     "run_worker_first": [
       "/ecoles/*",
       "/contact/fiche/*",
@@ -24,6 +25,8 @@
       "/recherche.json",
       "/carte/ecoles.geojson",
       "/carte/zones.geojson",
+      "/sitemap.xml",
+      "/llms.txt",
       "/_publication*",
     ],
   },

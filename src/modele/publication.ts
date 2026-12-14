@@ -31,6 +31,8 @@ export type Demande =
   | DemandeImage
   /** La recherche, les points ou les compteurs de la carte (ticket 316) : ils dépendent de toutes les écoles publiées. */
   | DemandeVue
+  /** Le plan du site et `llms.txt` (ticket 316) : ils énumèrent les lieux et les fiches. */
+  | DemandeIndex
   /** La page « Les écoles » (ticket 316). */
   | DemandeListe
   /** Une adresse sous `/ecoles/` sans numéro (ticket 316) : un lieu, son ancien lien, ou celui d'une école ; la base le dira. */
@@ -48,6 +50,14 @@ const VUES: ReadonlyMap<string, VueDerivee> = new Map([
   ['/recherche.json', 'recherche'],
   ['/carte/ecoles.geojson', 'points'],
   ['/carte/zones.geojson', 'zones'],
+]);
+
+/** `plan` : `/sitemap.xml` ; `llms` : `/llms.txt`. */
+export type IndexPublic = 'plan' | 'llms';
+export type DemandeIndex = { genre: 'index'; index: IndexPublic; canonique: string };
+const INDEX: ReadonlyMap<string, IndexPublic> = new Map([
+  ['/sitemap.xml', 'plan'],
+  ['/llms.txt', 'llms'],
 ]);
 
 export type DemandeImage = { genre: 'image'; canonique: string };
@@ -111,6 +121,8 @@ export function demandeDe(chemin: string): Demande {
   if (lieu) return { genre: 'lieu', chemin: lieu, canonique: `/ecoles/${lieu}/` };
   const vue = VUES.get(lu);
   if (vue) return { genre: 'vue', vue, canonique: lu };
+  const index = INDEX.get(lu);
+  if (index) return { genre: 'index', index, canonique: lu };
   if (IMAGE_D_ECOLE.test(lu)) return { genre: 'image', canonique: lu };
   const contact = CONTACT_FICHE.exec(lu);
   if (contact) {

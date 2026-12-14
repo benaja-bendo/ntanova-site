@@ -40,6 +40,7 @@ vi.mock('../../src/publication/rendu', () => ({
   base: () => ({ url: 'http://127.0.0.1:56421', cle: 'cle-essai' }),
   rendreFiche: () => (calculs.shift() ?? (() => Promise.reject(new Error('aucun calcul prévu'))))(),
 }));
+vi.mock('../../src/ui/formulaires/ouverture', () => ({ formulairesOuverts: false }));
 vi.mock('../../src/infra/index', () => ({
   obtenirLecturesDeFiche: async () => ({
     lirePubliees: async (_base: unknown, numeros: readonly number[]) => {

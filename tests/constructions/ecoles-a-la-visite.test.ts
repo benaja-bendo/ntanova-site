@@ -1,7 +1,7 @@
-// Ticket 316, lot 3b : la page « Les écoles » et les pages des lieux de la publication ciblée, rendues par le vrai Worker dans
-// Wrangler, face à une construction statique propre de l'état courant. Deux constructions : à la main, avec
+// Ticket 316, lot 3b : la page « Les écoles », les pages des lieux, le plan du site et `llms.txt` de la publication ciblée, rendus par
+// le vrai Worker dans Wrangler, face à une construction statique propre de l'état courant. Deux constructions : à la main, avec
 // `pnpm test:constructions`. Les données, les pannes et les ETag de chaque lecture sont dans
-// `tests/unitaires/publication-vues.test.ts` ; ici, le HTML entier.
+// `tests/unitaires/publication-vues.test.ts` ; ici, les réponses entières.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -80,13 +80,14 @@ const TOUTES = Array.from({ length: 29 }, (_, i) => ({
 const ECOLES = TOUTES.filter((_, i) => ![24, 25, 28].includes(i));
 /**
  * Plus tard : la 20e et les dernières écoles de Brazzaville (relevé ouvert) et de Dolisie (fermé) sont parties ; Ngoyo, vide, et
- * Mvou-Mvou, sans page, reçoivent leur première, comme le Bloc 654321 ; la 28e quitte le Secteur 123456 ; la 3e a changé de nom, la 4e de ville, la 5e est confirmée par sa direction.
+ * Mvou-Mvou, sans page, reçoivent leur première, comme le Bloc 654321 ; la 28e quitte le Secteur 123456 ; la 3e a changé de nom, la 4e de ville, la 5e est confirmée par sa direction, la 6e a changé de date.
  */
 const APRES = TOUTES.filter((_, i) => ![19, 21, 22, 27].includes(i)).map((e, i) => ({
   ...e,
   ...(i === 2 ? { institution_name: '[Exemple] École rebaptisée', slug: 'rebaptisee' } : {}),
   ...(i === 3 ? { division_id: 'hi', ...noms('hi') } : {}),
   ...(i === 4 ? { verification_state: 'verifiee', verified_on: '2026-11-20' } : {}),
+  ...(i === 5 ? { updated_at: '2026-12-13T09:00:00+00:00' } : {}),
 }));
 /** Irrégulier, et sans état public : le fichier des zones de la carte ne le donne pas. */
 const CONTOUR = {
@@ -181,6 +182,20 @@ const normale = (html: string) =>
     .replace(/>\s+</g, '><');
 const demander = (adresse = '/ecoles/', init: RequestInit = {}) =>
   fetch(`${SITE}${adresse}`, { redirect: 'manual', ...init });
+
+const INDEX = ['/sitemap.xml', '/llms.txt'];
+/** Le plan du site et `llms.txt`, octet pour octet ceux de cette construction ; jamais le 304 d'une autre. Rend les ETag. */
+async function indexComme(racine: string, anciens: (string | null)[] = []) {
+  return Promise.all(
+    INDEX.map(async (a, i) => {
+      const r = await demander(a, { headers: { 'If-None-Match': anciens[i] ?? '""' } });
+      const type = i === 0 ? 'application/xml' : 'text/plain; charset=utf-8';
+      expect([r.status, r.headers.get('Content-Type')], a).toEqual([200, type]);
+      expect(await r.text(), a).toBe(readFileSync(join(racine, a), 'utf8'));
+      return r.headers.get('ETag');
+    }),
+  );
+}
 
 beforeAll(async () => {
   await new Promise<void>((r) => base.listen(0, '127.0.0.1', r));
@@ -280,6 +295,7 @@ it('chaque lieu répond comme une construction propre de cet instant : rempli, v
   ])
     expect(adresses, a).toContain(`/ecoles/${a}/`);
   const etags = new Map<string, string>();
+  let anciens: (string | null)[] = [];
   for (const [etat, ecoles, racine] of [
     ['départ', ECOLES, c0],
     ['après', APRES, c1],
@@ -309,10 +325,15 @@ it('chaque lieu répond comme une construction propre de cet instant : rempli, v
     }
     expect(ecarts, etat).toEqual([]);
     await renvoiConstruit();
+    anciens = await indexComme(racine, anciens);
   }
 
   coupee = true;
-  for (const a of [...adresses, '/ecoles/pointe-noire/tie-tie', '/ecoles/pointe-noire.html'])
+  INDEX.forEach((a, i) => etags.set(a, anciens[i]!));
+  for (const a of [
+    ...[...adresses, '/ecoles/pointe-noire/tie-tie', '/ecoles/pointe-noire.html'],
+    ...INDEX,
+  ])
     for (const init of [
       {},
       { method: 'HEAD' },
@@ -355,6 +376,7 @@ it('une ville prend pour nom le numéro d’une école : ni la visite, ni une co
     for (const [, lien] of html.matchAll(/(?:href="|url=)(\/ecoles\/[^"?#]*)/g))
       suivis.set(lien!, a);
   }
+  await indexComme(c2);
   for (const [lien, depuis] of suivis) {
     expect(lien, depuis).not.toBe('/ecoles/300022/');
     if (!/-\d{6}\/$/.test(lien))
@@ -390,6 +412,7 @@ it('une ville homonyme créée depuis la construction : leur adresse n’est plu
     const r = await demander(a);
     expect([r.status, normale(await r.text())], a).toEqual([200, normale(page(c3, a))]);
   }
+  await indexComme(c3);
   const neutre = async (etat: string) => {
     for (const method of ['GET', 'HEAD'])
       for (const headers of [{}, { 'If-None-Match': etag }] as Record<string, string>[]) {
