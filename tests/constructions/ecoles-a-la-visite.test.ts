@@ -98,14 +98,20 @@ const CONTOUR = {
     ],
   ],
 };
+/** Le nom dans l'adresse d'une zone renommée pendant le test. */
+let renommees: Record<string, string> = {};
 const tables: Record<string, () => unknown[]> = {
   geo_divisions: () =>
     ZONES.map(([id, parent_id, level, kind, name, slug, open_for_fieldwork]) => ({
-      ...{ id, parent_id, level, kind, name, slug },
+      ...{ id, parent_id, level, kind, name, slug: renommees[id] ?? slug },
       ...{ ordinal: level === 3 ? 3 : null, aliases: [], verified_on: null, open_for_fieldwork },
       ...{ public_status: null, position: null, boundary: id === 'tt' ? CONTOUR : null },
     })),
-  public_campuses: () => publiees,
+  public_campuses: () =>
+    publiees.map((e) => ({
+      ...e,
+      division_slugs: chemin(e.division_id).map((z) => renommees[z[0]] ?? z[5]),
+    })),
   public_campus_cycles: () => publiees.map((e) => ({ campus_id: e.id, cycle: 'primaire' })),
 };
 let publiees: typeof ECOLES = ECOLES;
@@ -315,4 +321,49 @@ it('chaque lieu répond comme une construction propre de cet instant : rempli, v
     }
   await renvoiConstruit();
   coupee = false;
+});
+
+it('une ville prend pour nom le numéro d’une école : ni la visite, ni une construction propre n’y mènent ; le lien court reste à l’école', async () => {
+  // La 22e école est à Brazzaville ; c'est Pointe-Noire qui prend son numéro.
+  renommees = { pnv: '300022' };
+  publiees = ECOLES;
+  const c2 = await construire('c2', true);
+  const fichiers = readdirSync(c2, { recursive: true, encoding: 'utf8' });
+  // Dans le lien lui-même : ce que la ville contient garde son adresse, `/ecoles/300022/tie-tie/`.
+  const ambigu =
+    /(?:href="|url=|<loc>https:\/\/ntanova\.com|\]\(https:\/\/ntanova\.com)\/ecoles\/300022\/["<?#)]/;
+  const citent = fichiers.filter(
+    (f) => /\.(?:html|xml|txt)$/.test(f) && ambigu.test(readFileSync(join(c2, f), 'utf8')),
+  );
+  // Seule la fiche de l'école montre son propre lien court.
+  expect(citent).toEqual(['ecoles/exemple-ecole-numero-22-300022/index.html']);
+  expect(page(c2, '/ecoles/300022/')).toContain('url=/ecoles/exemple-ecole-numero-22-300022/"');
+  expect(page(c2, '/ecoles/300022/tie-tie/')).toContain('École numéro 1<');
+
+  // La visite, sur la construction d'avant : les mêmes pages, octet pour octet aux scripts près.
+  const lieux = sansNumero(c2).filter((a) => !/\/exemple-/.test(a));
+  expect(lieux).toContain('/ecoles/congo/pointe-noire/300022/');
+  const suivis = new Map<string, string>();
+  for (const a of ['/ecoles/', '/ecoles/300022/tie-tie/', ...lieux]) {
+    const r = await demander(a);
+    const html = await r.text();
+    expect([r.status, normale(html)], a).toEqual([200, normale(page(c2, a))]);
+    for (const [, lien] of html.matchAll(/(?:href="|url=)(\/ecoles\/[^"?#]*)/g))
+      suivis.set(lien!, a);
+  }
+  for (const [lien, depuis] of suivis) {
+    expect(lien, depuis).not.toBe('/ecoles/300022/');
+    if (!/-\d{6}\/$/.test(lien))
+      expect((await demander(lien)).status, `${depuis} : ${lien}`).toBe(200);
+  }
+  // L'ancienne page de la ville ne sort plus ; le lien imprimé de l'école mène à l'école.
+  expect((await demander('/ecoles/pointe-noire/')).status).toBe(404);
+  expect(await (await demander('/ecoles/300022/')).text()).toContain(
+    '/ecoles/exemple-ecole-numero-22-300022/',
+  );
+
+  renommees = {};
+  expect(normale(await (await demander('/ecoles/pointe-noire/')).text())).toBe(
+    normale(page(c0, '/ecoles/pointe-noire/')),
+  );
 });

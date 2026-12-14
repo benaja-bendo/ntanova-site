@@ -8,7 +8,6 @@
 import { obtenirLecturesDeFiche } from '../infra/index';
 import {
   aConfirmer,
-  CHEMIN_LISTE,
   cheminNormalise,
   copieAJour,
   demandeDe,
@@ -60,9 +59,6 @@ export default {
       if (demande.genre === 'image') return await servirImage(request, env, url, demande);
       if (estRessourceDeFiche(demande.genre))
         return await servirRessource(request, env, url, demande as DemandeRessource);
-      // Une ville dont le nom finit par six chiffres a l'adresse d'une fiche : absente, jamais son ancienne page (ticket 316).
-      if ((await lireManifeste()).lieux?.has(demande.canonique.slice(CHEMIN_LISTE.length, -1)))
-        return absente(env, request.method);
       if (demande.genre === 'photos')
         return await servirGalerie(request, env, url, demande.numero, demande.canonique);
       return await servir(request, env, contexte, url, demande as DemandeDePage);

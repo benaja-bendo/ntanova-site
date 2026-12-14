@@ -19,11 +19,14 @@ import {
   lieuxAvecEcoles,
   parentAvecEcoles,
   lienEcole,
+  type ArbrePublic,
 } from '../../src/modele/geo-divisions';
+import { isolerLesLieuxAmbigus, lieuIsole } from '../../src/modele/lieux-distincts';
 import { ligneDeEcole } from '../../src/modele/ligne-ecole';
 import { lignesDeRecherche } from '../../src/modele/recherche';
 import type { DivisionPublique, DomainePublic, EcolePubliee } from '../../src/modele/ports';
 import type { EnvPublication } from '../../src/publication/environnement';
+import { lireFicheCiblee } from '../../src/infra/supabase/fiche-ciblee';
 import { lireLeLieu, type Lieu } from '../../src/publication/lieu';
 import { lireLaListe } from '../../src/publication/liste';
 import worker from '../../src/publication/worker';
@@ -37,10 +40,11 @@ const matiereDeLaListe = (site: {
   divisions: DivisionPublique[];
   ecoles: EcolePubliee[];
   domaines: DomainePublic[];
+  arbre: ArbrePublic;
 }) =>
   JSON.stringify({
     recherche: lignesDeRecherche(site.ecoles, site.divisions),
-    villes: villesDeLAccueil(construireArbre(site.divisions, site.ecoles)),
+    villes: villesDeLAccueil(site.arbre),
     cadre: donneesDeLaCarte(site).cadre,
     domaines: site.domaines,
   });
@@ -293,6 +297,10 @@ const postgrest = async (adresse: string | URL | Request, init?: RequestInit) =>
   for (const [champ, valeur] of u.searchParams)
     if (valeur.startsWith('in.('))
       lignes = lignes.filter((l) => valeur.slice(4, -1).split(',').includes(String(l[champ])));
+    else if (/^n?eq\./.test(valeur))
+      lignes = lignes.filter(
+        (l) => (String(l[champ]) === valeur.replace(/^n?eq\./, '')) === valeur.startsWith('eq.'),
+      );
   const cles = u.searchParams.get('order')?.split(',') ?? [];
   const rang = (x: unknown, y: unknown) => (x === y ? 0 : (x as string) < (y as string) ? -1 : 1);
   lignes = [...lignes].sort((x, y) => cles.reduce((r, c) => r || rang(x[c], y[c]), 0));
@@ -327,7 +335,10 @@ async function construire(): Promise<Record<string, string>> {
     [RECHERCHE]: JSON.stringify(lignesDeRecherche(ecoles, divisions)),
     [POINTS]: JSON.stringify(carte.ecoles),
     [ZONES]: JSON.stringify({ ...carte.zones, ...MENTION_ODBL }),
-    [LISTE]: matiereDeLaListe({ divisions, ecoles, domaines }),
+    [LISTE]: matiereDeLaListe({
+      ...{ divisions, ecoles, domaines },
+      arbre: isolerLesLieuxAmbigus(construireArbre(divisions, ecoles)),
+    }),
   };
 }
 
@@ -335,13 +346,12 @@ async function construire(): Promise<Record<string, string>> {
 async function construireLesLieux() {
   const catalogue = creerCatalogue(BASE.url, BASE.cle);
   const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecoles()]);
-  const arbre = construireArbre(divisions, ecoles);
+  const arbre = isolerLesLieuxAmbigus(construireArbre(divisions, ecoles));
   const fiches = new Set(ecoles.map(lienEcole));
   const pages: Record<string, string> = {};
   const desEcoles: Record<string, string> = {};
-  for (const [chemin, cas] of adressesDesEcoles({
-    ...{ arbre, ecoles, redirections: [], anciennesAdresses: [] },
-  })) {
+  const adresses = adressesDesEcoles({ arbre, ecoles, redirections: [], anciennesAdresses: [] });
+  for (const [chemin, cas] of adresses) {
     if (cas.genre === 'zone')
       pages[chemin] = matiereDuLieu({ page: arbre.parAdresse.get(cas.cle)! });
     else if (cas.genre === 'renvoi' && !/^(?:[a-z0-9-]+-)?\d{6}$/.test(chemin))
@@ -351,7 +361,12 @@ async function construireLesLieux() {
   const etendues = Object.fromEntries(
     divisions.flatMap((d) => (d.contour ? [[d.id, boiteDes(d.contour.flat(2))!]] : [])),
   );
-  return { pages, desEcoles, manifeste: { lieux: new Set(Object.keys(pages)), etendues } };
+  return {
+    adresses,
+    pages,
+    desEcoles,
+    manifeste: { lieux: new Set(Object.keys(pages)), etendues },
+  };
 }
 
 let lieuxConstruits: Partial<Awaited<ReturnType<typeof construireLesLieux>>['manifeste']>;
@@ -822,7 +837,7 @@ describe('lot 3b (ticket 316) : les lieux à la visite', () => {
     expect((await demander(secteur, conditionnel(etags.get(secteur)!))).status).toBe(304);
   });
 
-  it('une ville qui a l’adresse d’une fiche, un lieu nommé `index` : jamais leur page construite ; dessous, tout suit', async () => {
+  it('une ville qui a l’adresse d’une fiche, un lieu nommé `index` : jamais leur page ; dessous, tout suit', async () => {
     Object.assign(
       b.zones.find((z) => z.id === 'bzv')!,
       { slug: 'ville-654321' },
@@ -831,14 +846,14 @@ describe('lot 3b (ticket 316) : les lieux à la visite', () => {
     campus(A).division_id = 'iw';
     disque = {};
     await poser();
-    expect(disque['/ecoles/ville-654321/']).toBeDefined();
-    expect(disque['/ecoles/congo/kouilou/index/']).toContain('/ecoles/index/');
+    expect(disque['/ecoles/ville-654321/']).toBeUndefined();
+    expect(disque['/ecoles/congo/kouilou/index/']).toBe('{"vers":"/ecoles/"}');
     for (const droits of ['base', 'registre'])
       for (const coupee of [null, '*']) {
         b.coupee = coupee;
         const nom = `${droits}, ${coupee}`;
         const ville = await demander('/ecoles/ville-654321/', conditionnel('"fichier"'), droits);
-        expect([ville.status, await ville.text()], nom).toEqual([404, 'Page introuvable']);
+        expect(ville.status, nom).toBe(coupee && droits === 'base' ? 503 : 404);
         const ancien = await demander('/ecoles/congo/kouilou/index/', {}, droits);
         expect(ancien.status, nom).toBe(coupee ? 503 : 404);
       }
@@ -847,6 +862,110 @@ describe('lot 3b (ticket 316) : les lieux à la visite', () => {
     campus(T).publiee = false;
     const moungali = await demander('/ecoles/ville-654321/moungali/', conditionnel('"fichier"'));
     expect([moungali.status, (await moungali.text()).includes(String(T))]).toEqual([200, false]);
+  });
+
+  /** Renommer la ville de Brazzaville, où est le témoin, depuis la construction. A est l'école de Tié-Tié, dans une autre ville. */
+  const renommerLaVille = (slug: string) =>
+    Object.assign(
+      b.zones.find((z) => z.id === 'bzv')!,
+      { slug },
+    );
+  /** Une fiche calculée garde les divisions dix minutes : chaque cas a son heure. */
+  let heure = Date.now();
+  const moungali = async (slug: string) => {
+    const r = await demander(`/ecoles/${slug}/moungali/`);
+    return [r.status, JSON.parse(await r.text())] as const;
+  };
+  it.each([
+    ['lien court d’une école publiée', String(A)],
+    ['fiche d’une école publiée', `ecole-1-${A}`],
+    ['son numéro derrière un autre nom', `ville-${A}`],
+    ['numéro libre', '765432'],
+    ['numéro libre derrière un nom', 'ville-654321'],
+    ['adresse de la liste', 'index'],
+  ])(
+    'ville renommée en %s : aucun lien ni renvoi n’y mène, et rien d’autre ne change',
+    async (_, slug) => {
+      const tieTie = await (await demander(TIE_TIE)).text();
+      const accueil = await (await demander(LISTE)).text();
+      expect(accueil).toContain('"/ecoles/brazzaville/"');
+      renommerLaVille(slug);
+      for (const droits of ['base', 'registre']) {
+        // Ce que la ville contient garde son adresse ; le retour mène à la liste, sans passer par l'école.
+        const [code, page] = await moungali(slug);
+        expect([code, page.retour, page.compte], droits).toEqual([200, '/ecoles/', 1]);
+        const ancien = await demander(`/ecoles/congo/brazzaville/${slug}/`, {}, droits);
+        if (slug === 'index') expect(ancien.status).toBe(404);
+        else expect([ancien.status, await ancien.text()]).toEqual([200, '{"vers":"/ecoles/"}']);
+        const liste = JSON.parse(await (await demander(LISTE, {}, droits)).text());
+        expect(liste.villes.map((v: { lien: string }) => v.lien)).toEqual([
+          `/ecoles/${slug}/moungali/`,
+          '/ecoles/pointe-noire/',
+        ]);
+        expect(await (await demander(TIE_TIE, {}, droits)).text()).toBe(tieTie);
+      }
+      // Le fil de la fiche, recalculée : le quartier, jamais la ville ; son nom reste écrit.
+      const horloge = vi.spyOn(Date, 'now').mockReturnValue((heure += 3_600_000));
+      const { zone: lue } = (await lireFicheCiblee(BASE, T, new Set()))!;
+      horloge.mockRestore();
+      expect([lue.chemin, lue.parent?.division.id, lue.noms]).toEqual([
+        [slug, 'moungali'],
+        'cg',
+        ['Congo', 'Brazzaville', 'Moungali'],
+      ]);
+      b.coupee = 'geo_divisions';
+      await refuse(`/ecoles/${slug}/moungali/`);
+      b.coupee = null;
+      expect((await moungali(slug))[0]).toBe(200);
+      // De retour à son premier nom : la construction.
+      renommerLaVille('brazzaville');
+      await lieuxAJour();
+      expect(await (await demander(LISTE)).text()).toBe(accueil);
+    },
+  );
+
+  it.each([String(A), `ecole-1-${A}`, '765432'])(
+    'ville construite sous le nom %s, puis rendue au sien : sa page n’est pas écrite, l’école garde ses deux adresses',
+    async (slug) => {
+      renommerLaVille(slug);
+      disque = {};
+      await poser();
+      const { adresses } = await construireLesLieux();
+      expect(adresses.get(String(A))).toMatchObject({ vers: `/ecoles/ecole-1-${A}/` });
+      expect(adresses.get(`ecole-1-${A}`)).toMatchObject({ genre: 'ecole' });
+      expect(lieuxConstruits.lieux!.has(slug)).toBe(false);
+      expect(lieuxConstruits.lieux!.has(`${slug}/moungali`)).toBe(true);
+      const ancien = `/ecoles/congo/brazzaville/${slug}/`;
+      expect(disque[ancien]).toBe('{"vers":"/ecoles/"}');
+      await lieuxAJour();
+      renommerLaVille('brazzaville');
+      await lieuxAJour();
+      expect((await demander('/ecoles/brazzaville/')).status).toBe(200);
+      expect((await demander(`/ecoles/${slug}/moungali/`)).status).toBe(404);
+    },
+  );
+
+  it('deux lieux à la même adresse, un lieu nommé `index` : eux seuls n’ont pas de page, leurs écoles remontent d’un rang', async () => {
+    const tieTie = await (await demander(TIE_TIE)).text();
+    b.zones.push(zone('ko', 'cg', 1, 'Kouilou'), zone('b2', 'ko', 2, 'Brazzaville'));
+    b.zones.push(zone('ix', 'pnv', 3, 'Index'), zone('qi', 'ix', 4, 'Centre'));
+    Object.assign(campus(N), { publiee: true, division_id: 'ix' });
+    b.ecoles.push(ecole(4, 731591, 'École Centrale', 'qi'));
+    expect((await demander('/ecoles/brazzaville/')).status).toBe(404);
+    expect((await moungali('brazzaville'))[1].retour).toBe('/ecoles/');
+    expect(await (await demander(TIE_TIE)).text()).toBe(tieTie);
+    const ville = JSON.parse(await (await demander('/ecoles/pointe-noire/')).text());
+    expect(ville.compte).toBe(3);
+    expect(JSON.stringify(ville.ecoles)).toContain(String(N));
+    expect(ville.enfants).toContainEqual(['/ecoles/pointe-noire/index/centre/', 1]);
+    expect(JSON.stringify(ville.enfants)).not.toContain('index/"');
+    const centre = JSON.parse(await (await demander('/ecoles/pointe-noire/index/centre/')).text());
+    expect(centre.retour).toBe('/ecoles/pointe-noire/');
+    // « Voir les écoles de… », sous une fiche : proposé pour un quartier qui a sa page, pas pour un lieu isolé.
+    const horloge = vi.spyOn(Date, 'now').mockReturnValue((heure += 3_600_000));
+    const zoneDe = async (n: number) => (await lireFicheCiblee(BASE, n, new Set()))!.zone;
+    expect([lieuIsole(await zoneDe(N)), lieuIsole(await zoneDe(731591))]).toEqual([true, false]);
+    horloge.mockRestore();
   });
 
   it('réglage `registre` et retour à une ancienne construction : la base reste lue', async () => {

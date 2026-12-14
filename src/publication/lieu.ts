@@ -6,6 +6,7 @@ import { obtenirLecturesDeFiche, type Base } from '../infra/index';
 import { adressesDesEcoles, designeUnLieu } from '../modele/adresses-ecoles';
 import { contourDeLEtendue } from '../modele/carte/instantane';
 import { construireArbre, type PageDivision } from '../modele/geo-divisions';
+import { isolerLesLieuxAmbigus } from '../modele/lieux-distincts';
 import { DELAI_DE_LA_VISITE_MS } from './environnement';
 import { lireManifeste } from './manifeste';
 
@@ -31,7 +32,7 @@ export async function lireLeLieu(base: Base, chemin: string): Promise<Lieu | nul
     const etendue = etendues[d.id];
     return etendue ? { ...d, contour: contourDeLEtendue(etendue) } : d;
   });
-  const arbre = construireArbre(divisions, ecoles);
+  const arbre = isolerLesLieuxAmbigus(construireArbre(divisions, ecoles));
   const cas = adressesDesEcoles({ arbre, ecoles, redirections: [], anciennesAdresses: [] }).get(
     chemin,
   );
