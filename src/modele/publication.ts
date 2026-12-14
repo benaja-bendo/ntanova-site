@@ -260,17 +260,6 @@ export function decisionDeService(o: {
 }
 
 /**
- * Les fiches dont la base doit confirmer la publication avant de servir une page (réglage `base`). Une page de renvoi ne
- * se confirme que par sa cible : l'ancien numéro d'une fiche fusionnée, que son adresse de partage répète, n'est plus
- * publié.
- */
-export function aConfirmer(numero: number, renvoi: boolean, montre: readonly number[]): number[] {
-  const autres = montre.filter((n) => n !== numero);
-  if (renvoi) return autres.length > 0 ? autres : [numero];
-  return [numero, ...autres];
-}
-
-/**
  * Une ressource statique numérotée construite peut-elle encore être servie (ticket 316) ? Seulement si la version lue à la
  * construction et celle de la base sont valides et désignent le même instant, à la microseconde. Absente, invalide ou
  * différente, rien ne prouve que le fichier est à jour : aucun repli sur le moment de la construction, qui ne dit pas quelle

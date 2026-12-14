@@ -128,6 +128,53 @@ export function adressesDesEcoles({
 }
 
 /**
+ * Les écritures sans numéro qu'une adresse d'école (son lieu sans répétition, son nom) a pu recevoir à la construction : celle
+ * d'avant le 08/11 et, sous les premiers arrondissements, celle sans la ville. Sans `/ecoles/` ni barre finale.
+ */
+export function formesSansNumero(adresse: readonly string[], slug: string): string[] {
+  const arrondissement = PREMIERS_ARRONDISSEMENTS.find(
+    (a) => adresse.slice(0, 3).join('/') === `congo/pointe-noire/${a}`,
+  );
+  return [[...adresse, slug].join('/'), ...(arrondissement ? [`${arrondissement}/${slug}`] : [])];
+}
+
+/** Une adresse de l'école, en ce moment : publiée sous ce nom, ou l'ayant porté (`adresse` : son lieu, sans répétition). */
+export interface AdresseRevendiquee {
+  numero: number;
+  slug: string;
+  adresse: readonly string[];
+}
+
+/**
+ * Où mène une adresse sans numéro construite pour une école (ticket 316) : à l'école de la construction si elle est encore
+ * publiée, à l'école gardée si elle a été fusionnée, et seulement si aucune autre école ne revendique cette adresse, sous son nom
+ * d'aujourd'hui, un nom d'avant ou celui d'un doublon fusionné en elle. Sinon nulle part : jamais une autre école sur un nom seul.
+ */
+export function ecoleDeLAncienneAdresse(o: {
+  chemin: string;
+  construitePour: number;
+  publiees: readonly AdresseRevendiquee[];
+  anciennes: readonly AdresseRevendiquee[];
+  fusions: readonly (AdresseRevendiquee & { vers: number; versSlug: string })[];
+}): { numero: number; slug: string } | null {
+  const elle = o.publiees.find((e) => e.numero === o.construitePour);
+  const fusion = o.fusions.find((f) => f.numero === o.construitePour);
+  const cible = elle
+    ? { numero: elle.numero, slug: elle.slug }
+    : fusion
+      ? { numero: fusion.vers, slug: fusion.versSlug }
+      : null;
+  if (!cible) return null;
+  const designe = (a: AdresseRevendiquee) => formesSansNumero(a.adresse, a.slug).includes(o.chemin);
+  const qui = [
+    ...o.publiees.filter(designe).map((e) => e.numero),
+    ...o.anciennes.filter(designe).map((a) => a.numero),
+    ...o.fusions.filter(designe).map((f) => f.vers),
+  ];
+  return qui.every((n) => n === cible.numero) ? cible : null;
+}
+
+/**
  * Cette adresse est-elle celle d'une division, d'aujourd'hui ou d'avant, qu'elle ait ou non une page en ce moment ? Les divisions
  * suffisent à le dire : le reste n'a pas à lire les écoles.
  */

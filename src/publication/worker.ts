@@ -1,14 +1,13 @@
 /**
  * Le Worker de la publication ciblée (ticket 311, essai, fermé par défaut). Pour une fiche (son lien court, ses photos), le
  * registre dit ce qui se sert : la page calculée à la publication, le fichier construit, « absente » ou « indisponible ». Aucune
- * visite ne calcule de fiche. Réglage `base` (défaut) : la base confirme aussi le droit de servir à chaque visite ; injoignable, la
- * réponse est 503, sans contenu. L'accueil, « Toutes les villes », la page « Les écoles », les lieux, les trois fichiers de la
+ * visite ne calcule de fiche. Réglage `base` (défaut) : la base confirme aussi le droit de servir à chaque visite et dit où mène une
+ * adresse d'avant (ticket 316) ; injoignable, la réponse est 503, sans contenu. L'accueil, « Toutes les villes », la page « Les écoles », les lieux, les trois fichiers de la
  * recherche et de la carte, le plan du site et `llms.txt`, eux, se recalculent à chaque visite (ticket 316). Le reste du site reste
  * les fichiers construits.
  */
 import { obtenirLecturesDeFiche } from '../infra/index';
 import {
-  aConfirmer,
   cheminNormalise,
   copieAJour,
   demandeDe,
@@ -20,6 +19,7 @@ import {
   type DemandeRessource,
   type DemandeVue,
 } from '../modele/publication';
+import { ecoleDeLAncienneAdresse } from '../modele/adresses-ecoles';
 import { cleDImage, empreinteDeGalerie, imageDuFichier } from '../modele/image-servie';
 import { VIGNETTES_SUR_LA_FICHE } from '../modele/vitrine';
 import { corpsDeLaVue } from '../modele/vues-derivees';
@@ -285,16 +285,22 @@ async function servirLieu(
   url: URL,
   { chemin, canonique }: DemandeLieu,
 ): Promise<Response> {
-  const { lieux, entetes } = await lireManifeste();
+  const { lieux, entetes, anciennes } = await lireManifeste();
   // `…/index/` s'écrit aussi pour le dossier d'avant : un lieu construit de ce nom ne doit pas sortir comme un fichier ordinaire.
   const autreQuUnLieu = lieux?.has(chemin) === false && !lieux.has(`${chemin}/index`);
+  // L'adresse d'avant d'une école (ticket 316) : jamais son renvoi construit, qui nommerait une école peut-être retirée.
+  const ecole = anciennes?.[chemin];
   let html: string | null;
   try {
     html = await rendreLieu(env, contexte, chemin);
   } catch (e) {
+    if (ecole !== undefined) return indisponible(env, request.method);
     if (autreQuUnLieu && (await fichierPresent(env, canonique))) return env.ASSETS.fetch(request);
     throw e;
   }
+  // Un lieu créé depuis sous ce nom l'emporte, comme à la construction.
+  if (html === null && ecole !== undefined)
+    return servirAncienneAdresse(request, env, url, chemin, ecole);
   if (html === null)
     return autreQuUnLieu ? env.ASSETS.fetch(request) : absente(env, request.method);
   if (url.pathname !== canonique) return redirection(`${canonique}${url.search}`);
@@ -303,6 +309,41 @@ async function servirLieu(
     new Headers({ ...entetes, 'Content-Type': 'text/html; charset=utf-8' }),
     html,
   );
+}
+
+/**
+ * L'adresse sans numéro d'une école (ticket 316) : en un saut vers la fiche d'aujourd'hui de l'école pour qui elle a été
+ * construite, ou vers l'école gardée d'une fusion, si aucune autre école ne la revendique ; sinon 404, sans contenu. La base en
+ * décide à chaque visite, dans les deux réglages, comme pour un lieu.
+ */
+async function servirAncienneAdresse(
+  request: Request,
+  env: EnvPublication,
+  url: URL,
+  chemin: string,
+  construitePour: number,
+): Promise<Response> {
+  let revendications: Awaited<
+    ReturnType<Awaited<ReturnType<typeof obtenirLecturesDeFiche>>['lireRevendications']>
+  >;
+  try {
+    const b = base();
+    if (!b) throw new Error('Base non réglée.');
+    revendications = await (
+      await obtenirLecturesDeFiche()
+    ).lireRevendications(
+      b,
+      construitePour,
+      chemin.split('/').at(-1)!,
+      AbortSignal.timeout(DELAI_DE_LA_VISITE_MS),
+    );
+  } catch {
+    return indisponible(env, request.method);
+  }
+  const cible = ecoleDeLAncienneAdresse({ chemin, construitePour, ...revendications });
+  return cible
+    ? redirection(`/ecoles/${cible.slug}-${cible.numero}/${url.search}`)
+    : absente(env, request.method);
 }
 
 /** Un corps calculé à cette visite. Le fichier construit ne donne que ses en-têtes. */
@@ -408,44 +449,118 @@ async function servir(
     construitLe: manifeste.construitLe,
     montre: construite?.montre ?? [],
   })) as ReponseDeService;
-  if (reponse.decision === 'retiree') return absente(env, request.method);
+  if ((env.PUBLICATION_DROITS ?? 'base') === 'registre') {
+    if (reponse.decision === 'retiree') return absente(env, request.method);
+    // Comme les fichiers : une autre écriture de l'adresse renvoie à la canonique.
+    if (url.pathname !== demande.canonique) return redirection(`${demande.canonique}${url.search}`);
+    if (reponse.decision === 'perimee') return indisponible(env, request.method);
+    if (reponse.decision === 'deplacee') return redirection(`${reponse.chemin!}${url.search}`);
+    if (reponse.decision === 'calculee') return calculee(request, manifeste, reponse);
+    return fichierConstruit(request, env);
+  }
 
-  if ((env.PUBLICATION_DROITS ?? 'base') !== 'registre') {
-    const renvoie = reponse.decision === 'construite' && (construite?.renvoi ?? false);
-    const aVoir = aConfirmer(demande.numero, renvoie, reponse.montre);
-    let publiees: Set<number>;
+  // Réglage `base` : la base dit si la fiche est publiée et sous quel nom (ticket 316). Aucune adresse ne se juge sur le HTML.
+  const retiree = reponse.decision === 'retiree';
+  const b = base();
+  const lectures = await obtenirLecturesDeFiche();
+  const delai = () => AbortSignal.timeout(DELAI_DE_LA_VISITE_MS);
+  let slug: string | undefined;
+  let publiees = new Map<number, string>();
+  if (!retiree) {
     try {
-      const b = base();
       if (!b) throw new Error('Base non réglée.');
-      publiees = await (
-        await obtenirLecturesDeFiche()
-      ).lirePubliees(b, aVoir, AbortSignal.timeout(DELAI_DE_LA_VISITE_MS));
+      publiees = await lectures.lireAdressesPubliees(
+        b,
+        [...new Set([demande.numero, ...reponse.montre])],
+        delai(),
+      );
     } catch {
       // Le droit de servir est inconnu : aucun contenu.
       return indisponible(env, request.method);
     }
-    const manque = aVoir.filter((n) => !publiees.has(n));
-    if (manque.length > 0) {
-      if (renvoie || manque.includes(demande.numero)) return absente(env, request.method);
-      // La page montre une fiche que la base ne publie plus : à recalculer avant de la servir.
-      if (demande.genre === 'fiche')
-        contexte.waitUntil(registre(env, '/reparer', { numero: demande.numero }));
-      return indisponible(env, request.method);
+    slug = publiees.get(demande.numero);
+  }
+  const nom =
+    demande.genre === 'fiche'
+      ? demande.canonique.slice('/ecoles/'.length, -`-${demande.numero}/`.length)
+      : null;
+
+  // Plus publiée : seule une fusion explicite, vers une école encore publiée, mène ailleurs ; jamais un numéro lu dans une page.
+  if (slug === undefined) {
+    let fusion: Awaited<ReturnType<typeof lectures.lireFusion>>;
+    try {
+      if (!b) throw new Error('Base non réglée.');
+      fusion = await lectures.lireFusion(b, demande.numero, delai());
+    } catch {
+      return retiree ? absente(env, request.method) : indisponible(env, request.method);
     }
+    // Un nom d'adresse qui n'a jamais été celui du doublon n'est pas une adresse d'avant.
+    if (!fusion || (nom !== null && nom !== fusion.deSlug && !construite))
+      return absente(env, request.method);
+    return redirection(`/ecoles/${fusion.versSlug}-${fusion.vers}/${url.search}`);
+  }
+  const aujourdhui = `/ecoles/${slug}-${demande.numero}/`;
+
+  // Le lien court sert sa page construite tant qu'elle mène à l'adresse d'aujourd'hui (l'aperçu des messageries) ; sinon il y renvoie.
+  if (demande.genre === 'lienCourt') {
+    // Comme les fichiers : une autre écriture du lien court renvoie au lien court.
+    if (url.pathname !== demande.canonique) return redirection(`${demande.canonique}${url.search}`);
+    const aJour =
+      reponse.decision === 'construite' &&
+      construite !== undefined &&
+      ficheConstruite(manifeste, demande.numero) === aujourdhui &&
+      reponse.montre.every((n) => publiees.has(n));
+    return aJour ? fichierConstruit(request, env) : redirection(`${aujourdhui}${url.search}`);
   }
 
+  // Un autre nom : celui d'une page construite pour cette fiche ou d'une de ses adresses d'avant, en un saut ; sinon aucun.
+  if (nom !== slug) {
+    let connu = construite !== undefined;
+    if (!connu)
+      try {
+        connu = await lectures.aEuCeNom(b!, demande.numero, nom!, delai());
+      } catch {
+        return indisponible(env, request.method);
+      }
+    return connu ? redirection(`${aujourdhui}${url.search}`) : absente(env, request.method);
+  }
   // Comme les fichiers : une autre écriture de l'adresse renvoie à la canonique.
   if (url.pathname !== demande.canonique) return redirection(`${demande.canonique}${url.search}`);
+  // À recalculer avant de servir : une page qui montre une fiche que la base ne publie plus, une page gardée sous un autre nom,
+  // ou aucune page de ce nom dans la construction (renommée depuis) ; jamais l'ancien fichier, jamais un renvoi vers soi.
+  if (
+    reponse.montre.some((n) => !publiees.has(n)) ||
+    reponse.decision === 'deplacee' ||
+    (reponse.decision === 'construite' && (!construite || construite.renvoi))
+  ) {
+    contexte.waitUntil(registre(env, '/reparer', { numero: demande.numero }));
+    return indisponible(env, request.method);
+  }
   if (reponse.decision === 'perimee') return indisponible(env, request.method);
-  if (reponse.decision === 'deplacee') return redirection(`${reponse.chemin!}${url.search}`);
   if (reponse.decision === 'calculee') return calculee(request, manifeste, reponse);
+  return fichierConstruit(request, env);
+}
+
+async function fichierConstruit(request: Request, env: EnvPublication): Promise<Response> {
   const fichier = await env.ASSETS.fetch(request);
   const sortie = new Response(fichier.status === 304 ? null : fichier.body, fichier);
   sortie.headers.set(ORIGINE, 'construite');
   return sortie;
 }
 
-/** Une page calculée, avec les en-têtes que Cloudflare pose sur les fichiers, `ETag`, `304` et `HEAD`. */
+/** La page construite de chaque fiche, par numéro : ce que montre son lien court. */
+const fichesConstruites = new WeakMap<Manifeste, Map<number, string>>();
+function ficheConstruite(manifeste: Manifeste, numero: number): string | undefined {
+  let index = fichesConstruites.get(manifeste);
+  if (!index) {
+    index = new Map();
+    for (const [chemin, p] of Object.entries(manifeste.pages))
+      if (p.genre === 'fiche' && !p.renvoi) index.set(p.numero, chemin);
+    fichesConstruites.set(manifeste, index);
+  }
+  return index.get(numero);
+}
+
 function calculee(request: Request, manifeste: Manifeste, r: ReponseDeService): Response {
   const entetes = new Headers(manifeste.entetes);
   entetes.set('Content-Type', 'text/html; charset=utf-8');

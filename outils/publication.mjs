@@ -72,6 +72,18 @@ export function lieuConstruit(chemin, html, fiches) {
 }
 
 /**
+ * Une adresse sans numéro qui renvoie à l'une des `fiches` de cette construction (celle d'avant le 08/11, `tie-tie/<nom>`, ticket
+ * 316) : son chemin, écrit comme un lieu, et le numéro de la fiche ; `null` pour toute autre page.
+ */
+export function ancienneAdresseConstruite(chemin, html, fiches) {
+  const page = PAGE_SOUS_ECOLES.exec(chemin)?.[1];
+  if (!page || PAGE_D_UNE_FICHE.test(chemin)) return null;
+  const vers = /http-equiv="refresh" content="0; url=([^"]*)"/.exec(html)?.[1];
+  const numero = vers && fiches.has(vers) ? /-([1-9]\d{5})\/$/.exec(vers)?.[1] : undefined;
+  return numero ? [page, Number(numero)] : null;
+}
+
+/**
  * Ce que le manifeste retient des images et des pages de photos construites (ticket 316) : pour chaque image, la version et le
  * rattachement confirmés par le contrôle final et les écoles qui la montrent ; pour chaque page de photos, l'empreinte de ce
  * qu'elle montre. Un fichier qu'on ne saurait pas juger à la visite arrête la construction.
@@ -180,6 +192,7 @@ export default function integrationPublication() {
         );
         const pages = {};
         const lieux = [];
+        const anciennes = {};
         const ressources = [];
         let teteDeFiche;
         for (const c of chemins) {
@@ -193,6 +206,8 @@ export default function integrationPublication() {
           if (lieu) lieux.push(lieu);
           const page = lieu ? null : pageConstruite(c, html);
           if (page) pages[page[0]] = page[1];
+          const ancienne = lieu || page ? null : ancienneAdresseConstruite(c, html, fiches);
+          if (ancienne) anciennes[ancienne[0]] = ancienne[1];
         }
         ressources.sort();
         const versionsLues = globalThis[REGISTRE_VERSIONS];
@@ -228,6 +243,7 @@ export default function integrationPublication() {
               villes: teteDe(readFileSync(join(racine, 'villes/index.html'), 'utf8')),
             },
             lieux: lieux.sort(),
+            anciennes,
             etendues: releve?.etendues ?? {},
             pages,
             ressources,
@@ -237,7 +253,7 @@ export default function integrationPublication() {
           }),
         );
         logger.info(
-          `${Object.keys(pages).length} page(s) de fiche, ${lieux.length} lieu(x) ou ancien(s) lien(s), ${ressources.length} ressource(s) numérotée(s) et ${Object.keys(images).length} image(s) au manifeste.`,
+          `${Object.keys(pages).length} page(s) de fiche, ${lieux.length} lieu(x) ou ancien(s) lien(s), ${Object.keys(anciennes).length} adresse(s) d'avant d'une école, ${ressources.length} ressource(s) numérotée(s) et ${Object.keys(images).length} image(s) au manifeste.`,
         );
       },
     },
