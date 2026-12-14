@@ -18,9 +18,9 @@ import {
   lienDivision,
   lieuxAvecEcoles,
   parentAvecEcoles,
+  lienEcole,
 } from '../../src/modele/geo-divisions';
 import { ligneDeEcole } from '../../src/modele/ligne-ecole';
-import { meneAUneFiche } from '../../src/modele/liens-de-fiches';
 import { lignesDeRecherche } from '../../src/modele/recherche';
 import type { DivisionPublique, DomainePublic, EcolePubliee } from '../../src/modele/ports';
 import type { EnvPublication } from '../../src/publication/environnement';
@@ -336,16 +336,16 @@ async function construireLesLieux() {
   const catalogue = creerCatalogue(BASE.url, BASE.cle);
   const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecoles()]);
   const arbre = construireArbre(divisions, ecoles);
+  const fiches = new Set(ecoles.map(lienEcole));
   const pages: Record<string, string> = {};
   const desEcoles: Record<string, string> = {};
   for (const [chemin, cas] of adressesDesEcoles({
     ...{ arbre, ecoles, redirections: [], anciennesAdresses: [] },
   })) {
-    if (/(^|-)\d{6}(\/photos)?$/.test(chemin)) continue;
     if (cas.genre === 'zone')
       pages[chemin] = matiereDuLieu({ page: arbre.parAdresse.get(cas.cle)! });
-    else if (cas.genre === 'renvoi')
-      (meneAUneFiche(cas.vers) ? desEcoles : pages)[chemin] = matiereDuLieu({ vers: cas.vers });
+    else if (cas.genre === 'renvoi' && !/^(?:[a-z0-9-]+-)?\d{6}$/.test(chemin))
+      (fiches.has(cas.vers) ? desEcoles : pages)[chemin] = matiereDuLieu({ vers: cas.vers });
   }
   b.lectures.length = 0;
   const etendues = Object.fromEntries(
@@ -782,6 +782,71 @@ describe('lot 3b (ticket 316) : les lieux à la visite', () => {
     await refuse(TIE_TIE, [etag]);
     lieuxConstruits = { lieux: lieux! };
     await refuse(TIE_TIE, [etag]);
+  });
+
+  it('un nom qui finit par six chiffres ou reprend un mot réservé : le même contrôle, ancien lien et panne compris', async () => {
+    const [tt, ng, mo] = ['tt', 'ng', 'mo'].map((id) => b.zones.find((z) => z.id === id)!);
+    Object.assign(tt!, { name: 'Secteur 123456', slug: 'secteur-123456' });
+    Object.assign(ng!, { name: 'Photos', slug: 'photos', open_for_fieldwork: true });
+    Object.assign(mo!, { name: '654321', slug: '654321' });
+    b.zones.push(zone('qp', 'tt', 4, 'Photos'), zone('bl', 'pnv', 3, 'Bloc 111111'));
+    Object.assign(campus(A), { division_id: 'qp', slug: 'ecole-222222' });
+    disque = {};
+    await poser();
+    const secteur = '/ecoles/pointe-noire/secteur-123456/';
+    const adresses = [
+      ...[secteur, `${secteur}photos/`, '/ecoles/brazzaville/654321/'],
+      ...['/ecoles/congo/pointe-noire/secteur-123456/', '/ecoles/congo/brazzaville/654321/'],
+    ];
+    const depart = await lieuxAJour();
+    for (const a of adresses) expect(Object.keys(depart), a).toContain(a.slice(8, -1));
+    const etags = new Map<string, string>();
+    for (const a of adresses) etags.set(a, (await demander(a)).headers.get('ETag')!);
+
+    // L'adresse d'avant d'une école dont le nom finit de même reste un fichier.
+    const ancienne = '/ecoles/congo/pointe-noire/secteur-123456/photos/ecole-222222/';
+    campus(A).publiee = false;
+    campus(N).division_id = 'bl';
+    campus(N).publiee = true;
+    expect((await lieuxAJour())['pointe-noire/bloc-111111']).toContain(String(N));
+    expect((await demander(secteur, conditionnel(etags.get(secteur)!))).status).toBe(200);
+    for (const coupee of ['*', 'public_campuses']) {
+      b.coupee = coupee;
+      for (const a of adresses) await refuse(a, [etags.get(a)!]);
+      await refuse('/ecoles/pointe-noire/bloc-111111/');
+      expect(await (await demander(ancienne)).text()).toBe(disque[ancienne]);
+    }
+    b.coupee = null;
+    campus(A).publiee = true;
+    await lieuxAJour();
+    expect((await demander(secteur, conditionnel(etags.get(secteur)!))).status).toBe(304);
+  });
+
+  it('une ville qui a l’adresse d’une fiche, un lieu nommé `index` : jamais leur page construite ; dessous, tout suit', async () => {
+    Object.assign(
+      b.zones.find((z) => z.id === 'bzv')!,
+      { slug: 'ville-654321' },
+    );
+    b.zones.push(zone('ko', 'cg', 1, 'Kouilou'), zone('iw', 'ko', 2, 'Index'));
+    campus(A).division_id = 'iw';
+    disque = {};
+    await poser();
+    expect(disque['/ecoles/ville-654321/']).toBeDefined();
+    expect(disque['/ecoles/congo/kouilou/index/']).toContain('/ecoles/index/');
+    for (const droits of ['base', 'registre'])
+      for (const coupee of [null, '*']) {
+        b.coupee = coupee;
+        const nom = `${droits}, ${coupee}`;
+        const ville = await demander('/ecoles/ville-654321/', conditionnel('"fichier"'), droits);
+        expect([ville.status, await ville.text()], nom).toEqual([404, 'Page introuvable']);
+        const ancien = await demander('/ecoles/congo/kouilou/index/', {}, droits);
+        expect(ancien.status, nom).toBe(coupee ? 503 : 404);
+      }
+    await refuse('/ecoles/congo/ville-654321/');
+    b.coupee = null;
+    campus(T).publiee = false;
+    const moungali = await demander('/ecoles/ville-654321/moungali/', conditionnel('"fichier"'));
+    expect([moungali.status, (await moungali.text()).includes(String(T))]).toEqual([200, false]);
   });
 
   it('réglage `registre` et retour à une ancienne construction : la base reste lue', async () => {

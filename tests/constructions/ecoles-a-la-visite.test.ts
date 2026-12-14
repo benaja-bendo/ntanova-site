@@ -19,6 +19,10 @@ const ZONES = [
   ['ng', 'pnv', 3, 'arrondissement', 'Ngoyo', 'ngoyo', true],
   ['mv', 'pnv', 3, 'arrondissement', 'Mvou-Mvou', 'mvou-mvou', false],
   ['qx', 'tt', 4, 'quarter', 'Quartier Exemple', 'quartier-exemple', false],
+  // Un nom qui finit par six chiffres, comme l'adresse d'une fiche, et un mot réservé aux fiches.
+  ['sx', 'pnv', 3, 'arrondissement', 'Secteur 123456', 'secteur-123456', false],
+  ['sp', 'sx', 4, 'quarter', 'Photos', 'photos', false],
+  ['bl', 'pnv', 3, 'arrondissement', 'Bloc 654321', 'bloc-654321', false],
   ['bz', 'cg', 1, 'department', 'Brazzaville', 'brazzaville', false],
   ['bzv', 'bz', 2, 'city', 'Brazzaville', 'brazzaville', true],
   ['ni', 'cg', 1, 'department', 'Niari', 'niari', false],
@@ -59,17 +63,22 @@ const fiche = (i: number, zone: string) => ({
 });
 /**
  * 22 écoles fictives, une par heure : la 1re est la plus récente ; la 22e est la seule de Brazzaville. Puis, plus anciennes, la
- * 23e, seule de Dolisie, et la 24e, dans un quartier de Tié-Tié. La 25e et la 26e ne sont pas publiées au départ.
+ * 23e, seule de Dolisie, et la 24e, dans un quartier de Tié-Tié. La 25e et la 26e ne sont pas publiées au départ. Les lieux
+ * numérotés : la 27e et la 28e au Secteur 123456, la 29e, pas publiée au départ, au Bloc 654321.
  */
-const TOUTES = Array.from({ length: 26 }, (_, i) =>
-  fiche(i, { 21: 'bzv', 22: 'do', 23: 'qx', 24: 'ng', 25: 'mv' }[i] ?? 'tt'),
-);
-const ECOLES = TOUTES.slice(0, 24);
+const TOUTES = Array.from({ length: 29 }, (_, i) => ({
+  ...fiche(
+    i,
+    { 21: 'bzv', 22: 'do', 23: 'qx', 24: 'ng', 25: 'mv', 26: 'sp', 27: 'sx', 28: 'bl' }[i] ?? 'tt',
+  ),
+  ...(i === 26 ? { slug: 'exemple-ecole-222222' } : {}),
+}));
+const ECOLES = TOUTES.filter((_, i) => ![24, 25, 28].includes(i));
 /**
  * Plus tard : la 20e et les dernières écoles de Brazzaville (relevé ouvert) et de Dolisie (fermé) sont parties ; Ngoyo, vide, et
- * Mvou-Mvou, sans page, reçoivent leur première ; la 3e a changé de nom, la 4e de ville, la 5e est confirmée par sa direction.
+ * Mvou-Mvou, sans page, reçoivent leur première, comme le Bloc 654321 ; la 28e quitte le Secteur 123456 ; la 3e a changé de nom, la 4e de ville, la 5e est confirmée par sa direction.
  */
-const APRES = TOUTES.filter((_, i) => ![19, 21, 22].includes(i)).map((e, i) => ({
+const APRES = TOUTES.filter((_, i) => ![19, 21, 22, 27].includes(i)).map((e, i) => ({
   ...e,
   ...(i === 2 ? { institution_name: '[Exemple] École rebaptisée', slug: 'rebaptisee' } : {}),
   ...(i === 3 ? { division_id: 'hi', ...noms('hi') } : {}),
@@ -140,10 +149,10 @@ async function construire(nom: string, publication: boolean): Promise<string> {
 }
 const page = (racine: string, adresse = '/ecoles/') =>
   readFileSync(join(racine, adresse, 'index.html'), 'utf8');
-/** Les pages construites sous `/ecoles/` qui ne portent pas de numéro : les lieux, leurs anciens liens et ceux des écoles. */
+/** Les pages construites sous `/ecoles/` qui ne sont ni une fiche, ni son lien court, ni ses photos : les lieux, leurs anciens liens et ceux des écoles. */
 function sansNumero(racine: string, adresse = '/ecoles/'): string[] {
   return readdirSync(join(racine, adresse), { withFileTypes: true })
-    .filter((e) => e.isDirectory() && !/(^|-)\d{6}$/.test(e.name))
+    .filter((e) => e.isDirectory() && !(adresse === '/ecoles/' && /(^|-)\d{6}$/.test(e.name)))
     .flatMap((e) => {
       const ici = `${adresse}${e.name}/`;
       return [
@@ -244,12 +253,21 @@ it('chaque lieu répond comme une construction propre de cet instant : rempli, v
     ]),
   ].filter((a) => !/\/exemple-|\/rebaptisee/.test(a));
   // L'adresse d'avant d'une école n'est pas un lieu : son renvoi construit sort tel quel, panne comprise.
-  const ancienneEcole = sansNumero(c0).find((a) => a.endsWith('/exemple-ecole-numero-1/'))!;
+  const anciennesEcoles = sansNumero(c0).filter((a) => /-(numero-1|222222)\/$/.test(a));
+  expect(anciennesEcoles).toContain(
+    '/ecoles/congo/pointe-noire/secteur-123456/photos/exemple-ecole-222222/',
+  );
   const renvoiConstruit = async () => {
-    const r = await demander(ancienneEcole);
-    expect([r.status, await r.text()]).toEqual([200, page(c0, ancienneEcole)]);
+    for (const a of anciennesEcoles) {
+      const r = await demander(a);
+      expect([r.status, await r.text()], a).toEqual([200, page(c0, a)]);
+    }
   };
-  for (const a of ['dolisie', 'hinda', 'brazzaville', 'pointe-noire/tie-tie/quartier-exemple'])
+  for (const a of [
+    ...['dolisie', 'hinda', 'brazzaville', 'pointe-noire/tie-tie/quartier-exemple'],
+    ...['pointe-noire/secteur-123456', 'pointe-noire/secteur-123456/photos'],
+    ...['congo/pointe-noire/secteur-123456', 'pointe-noire/bloc-654321'],
+  ])
     expect(adresses, a).toContain(`/ecoles/${a}/`);
   const etags = new Map<string, string>();
   for (const [etat, ecoles, racine] of [

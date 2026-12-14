@@ -8,6 +8,7 @@
 import { obtenirLecturesDeFiche } from '../infra/index';
 import {
   aConfirmer,
+  CHEMIN_LISTE,
   cheminNormalise,
   copieAJour,
   demandeDe,
@@ -57,10 +58,13 @@ export default {
       if (demande.genre === 'lieu') return await servirLieu(request, env, contexte, url, demande);
       if (demande.genre === 'vue') return await servirVue(request, env, url, demande);
       if (demande.genre === 'image') return await servirImage(request, env, url, demande);
-      if (demande.genre === 'photos')
-        return await servirGalerie(request, env, url, demande.numero, demande.canonique);
       if (estRessourceDeFiche(demande.genre))
         return await servirRessource(request, env, url, demande as DemandeRessource);
+      // Une ville dont le nom finit par six chiffres a l'adresse d'une fiche : absente, jamais son ancienne page (ticket 316).
+      if ((await lireManifeste()).lieux?.has(demande.canonique.slice(CHEMIN_LISTE.length, -1)))
+        return absente(env, request.method);
+      if (demande.genre === 'photos')
+        return await servirGalerie(request, env, url, demande.numero, demande.canonique);
       return await servir(request, env, contexte, url, demande as DemandeDePage);
     } catch (e) {
       console.error(`publication : ${e instanceof Error ? e.message : String(e)}`);
@@ -253,7 +257,8 @@ async function servirLieu(
   { chemin, canonique }: DemandeLieu,
 ): Promise<Response> {
   const { lieux, entetes } = await lireManifeste();
-  const autreQuUnLieu = lieux?.has(chemin) === false;
+  // `…/index/` s'écrit aussi pour le dossier d'avant : un lieu construit de ce nom ne doit pas sortir comme un fichier ordinaire.
+  const autreQuUnLieu = lieux?.has(chemin) === false && !lieux.has(`${chemin}/index`);
   let html: string | null;
   try {
     html = await rendreLieu(env, contexte, chemin);

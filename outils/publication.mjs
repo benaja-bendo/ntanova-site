@@ -6,13 +6,14 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleDImage, empreinteDeGalerie, imageDuFichier } from '../src/modele/image-servie.ts';
-import { fichesLiees, meneAUneFiche } from '../src/modele/liens-de-fiches.ts';
+import { fichesLiees } from '../src/modele/liens-de-fiches.ts';
 import { numerosSansVersion } from '../src/modele/version-publique.ts';
 
 const IMAGES = /^\/(medias|photos|partage)\//;
 // Les fiches, leurs liens courts, leurs photos et les pages de renvoi de leurs anciennes adresses.
-const PAGE_D_UNE_FICHE = /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?\/index\.html$/;
-const PAGE_SANS_NUMERO = /^\/ecoles\/([a-z0-9-]+(?:\/[a-z0-9-]+)*)\/index\.html$/;
+const PAGE_D_UNE_FICHE =
+  /^\/ecoles\/(?!\d{6}\/photos)(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?\/index\.html$/;
+const PAGE_SOUS_ECOLES = /^\/ecoles\/([a-z0-9-]+(?:\/[a-z0-9-]+)*)\/index\.html$/;
 const CONTACT_CONSTRUIT = /^\/contact\/fiche\/([1-9]\d{5})\/index\.html$/;
 const CONTRIBUTION_CONSTRUITE = /^\/contribuer\/fiche\/([1-9]\d{5})\.json$/;
 const QR_CONSTRUIT = /^\/partage\/qr\/([1-9]\d{5})\.svg$/;
@@ -61,12 +62,13 @@ export function pageConstruite(chemin, html) {
 
 /**
  * Le chemin d'un lieu construit, ou de l'un de ses anciens liens (`pointe-noire/tie-tie`, ticket 316) ; `null` pour toute autre page,
- * dont l'adresse d'avant d'une école, qui renvoie à une fiche.
+ * une des `fiches` de cette construction, ses photos ou un renvoi qui y mène. Les adresses sont comparées en entier : leur forme ne
+ * dit pas si `/ecoles/bloc-123456/` est une fiche ou une ville.
  */
-export function lieuConstruit(chemin, html) {
-  const lieu = PAGE_D_UNE_FICHE.test(chemin) ? null : PAGE_SANS_NUMERO.exec(chemin)?.[1];
+export function lieuConstruit(chemin, html, fiches) {
+  const page = PAGE_SOUS_ECOLES.exec(chemin)?.[1];
   const vers = /http-equiv="refresh" content="0; url=([^"]*)"/.exec(html)?.[1];
-  return lieu && !(vers && meneAUneFiche(vers)) ? lieu : null;
+  return page && !fiches.has(vers ?? `/ecoles/${page.replace(/\/photos$/, '')}/`) ? page : null;
 }
 
 /**
@@ -164,6 +166,11 @@ export default function integrationPublication() {
         const chemins = [...fichiers(racine)].map(
           (f) => `/${relative(racine, f).split(sep).join('/')}`,
         );
+        const releve = globalThis[REGISTRE_IMAGES];
+        delete globalThis[REGISTRE_IMAGES];
+        const fiches = new Set(
+          [...(releve?.galeries ?? [])].map(([numero, { slug }]) => `/ecoles/${slug}-${numero}/`),
+        );
         const pages = {};
         const lieux = [];
         const ressources = [];
@@ -171,13 +178,13 @@ export default function integrationPublication() {
         for (const c of chemins) {
           const ressource = ressourceConstruite(c);
           if (ressource) ressources.push(ressource);
-          if (!PAGE_D_UNE_FICHE.test(c) && !PAGE_SANS_NUMERO.test(c)) continue;
+          if (!PAGE_SOUS_ECOLES.test(c)) continue;
           const html = readFileSync(join(racine, c), 'utf8');
           // Les fiches, les lieux et les renvois sortent d'une même route, avec les mêmes styles.
           teteDeFiche ??= teteDe(html);
-          const lieu = lieuConstruit(c, html);
+          const lieu = lieuConstruit(c, html, fiches);
           if (lieu) lieux.push(lieu);
-          const page = pageConstruite(c, html);
+          const page = lieu ? null : pageConstruite(c, html);
           if (page) pages[page[0]] = page[1];
         }
         ressources.sort();
@@ -190,8 +197,6 @@ export default function integrationPublication() {
           throw new Error(
             `Publication ciblée : version de construction absente ou invalide pour ${sansVersion.length} école(s) : ${sansVersion.slice(0, 5).join(', ')}.`,
           );
-        const releve = globalThis[REGISTRE_IMAGES];
-        delete globalThis[REGISTRE_IMAGES];
         const { images, galeries } = await imagesConstruites(
           chemins,
           Object.values(pages)

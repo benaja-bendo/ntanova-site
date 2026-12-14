@@ -40,8 +40,8 @@ export interface Manifeste {
   /** Celle de la page « Les écoles » construite (ticket 316). */
   teteDeListe?: string;
   /**
-   * Les lieux construits et leurs anciens liens, sans `/ecoles/` ni barre finale (`pointe-noire/tie-tie`, ticket 316). Le reste des
-   * pages sans numéro renvoie à une école : le Worker les laisse telles quelles.
+   * Les lieux construits et leurs anciens liens, sans `/ecoles/` ni barre finale (`pointe-noire/tie-tie`, ticket 316), même quand
+   * leur nom a la forme d'une fiche. Les autres pages qui ne sont pas d'une fiche renvoient à une école : le Worker les laisse.
    */
   lieux?: ReadonlySet<string>;
   /** L'étendue du contour de chaque division qui en a un, par identifiant : ce qu'il faut pour cadrer la carte sur elle. */

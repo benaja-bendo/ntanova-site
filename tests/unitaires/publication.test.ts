@@ -159,7 +159,24 @@ describe('publication ciblée (ticket 311) : les adresses', () => {
   });
 
   it('reconnaît une adresse sans numéro sous toutes ses écritures : un lieu, peut-être (ticket 316)', () => {
-    for (const lieu of ['pointe-noire', 'congo/pointe-noire/tie-tie', 'ecole-12345', 'x-1234567'])
+    for (const lieu of [
+      ...['pointe-noire', 'congo/pointe-noire/tie-tie', 'ecole-12345', 'x-1234567'],
+      // Une fiche n'a qu'un segment après `/ecoles/`, plus `photos` : six chiffres ailleurs sont ceux d'un lieu.
+      ...[
+        'pointe-noire/secteur-123456',
+        'congo/pointe-noire/secteur-123456',
+        'pointe-noire/123456',
+      ],
+      ...['secteur-123456/quartier', 'a/secteur-123456/b', '123456/quartier', '123456/photos'],
+      // Un mot réservé ne l'est qu'à sa place.
+      ...[
+        'photos',
+        'pointe-noire/photos',
+        'pointe-noire/secteur-123456/photos',
+        'a-123456/photos/b',
+      ],
+      ...['pointe-noire/carte', 'pointe-noire/index/tie-tie', 'index/autre', 'congo'],
+    ])
       for (const fin of [
         ...['/', '', '/index.html', '/index', '/index/', '.html', '/index/index'],
         ...['/index/index.html', '%2f', '//'],
@@ -172,13 +189,9 @@ describe('publication ciblée (ticket 311) : les adresses', () => {
   it('laisse le reste aux fichiers construits', () => {
     for (const chemin of [
       '/ecolesx/',
-      '/ecoles/index/autre/',
-      '/ecoles/pointe-noire/index/tie-tie/',
       '/ecoles/Ecole-482913/',
       '/ecoles/Pointe-Noire/',
       '/ecoles/pointe-noire/.html',
-      '/ecoles/482913/photos/',
-      '/ecoles/482913/photos.html',
       '/ecoles/%E0%A4%A/',
       '/contact/',
     ])
@@ -190,9 +203,18 @@ describe('publication ciblée (ticket 311) : les adresses', () => {
       fichesLiees(
         '<a href="/ecoles/a-482913/">A</a><a href="/ecoles/100000/">c</a>' +
           '<meta content="https://ntanova.com/ecoles/a-482913/"><a href="/ecoles/b-200000/photos/">p</a>' +
-          '<a href="/ecoles/pointe-noire/">lieu</a><a href="/ecoles/x-1234567/">long</a>',
+          '<a href="/ecoles/pointe-noire/">lieu</a><a href="/ecoles/x-1234567/">long</a>' +
+          '<a href="/ecoles/pointe-noire/secteur-300000/">lieu</a><a href="/ecoles/secteur-400000/b/">b</a>',
       ),
     ).toEqual([100000, 200000, 482913]);
+  });
+
+  it('aucune page écrite sous `/ecoles/` ne sort sans contrôle, quels que soient les noms (ticket 316)', () => {
+    const noms = ['a', 'a-123456', '123456', '000123', 'photos', 'carte', 'html', 'index'];
+    const sous = (chemins: string[]) => chemins.flatMap((c) => noms.map((nom) => `${c}/${nom}`));
+    for (const c of [...sous(['']), ...sous(sous([''])), ...sous(sous(sous([''])))])
+      for (const fin of ['/', '', '.html', '/index.html'])
+        expect(demandeDe(`/ecoles${c}${fin}`).genre, c + fin).not.toBe('passe');
   });
 });
 
@@ -596,16 +618,30 @@ describe('publication ciblée (ticket 311) : la construction et les styles', () 
 
   it('relève les lieux construits et leurs anciens liens, jamais une fiche ni l’adresse d’avant d’une école', () => {
     const renvoi = (vers: string) => `<meta http-equiv="refresh" content="0; url=${vers}">`;
+    const fiches = new Set(['/ecoles/ecole-a-482913/']);
     for (const [chemin, html, lieu] of [
       ['/ecoles/dolisie/index.html', '', 'dolisie'],
       ['/ecoles/pointe-noire/ngoyo/index.html', '', 'pointe-noire/ngoyo'],
       ['/ecoles/ngoyo/index.html', renvoi('/ecoles/pointe-noire/ngoyo/'), 'ngoyo'],
       ['/ecoles/ngoyo/ecole-a/index.html', renvoi('/ecoles/ecole-a-482913/'), null],
       ['/ecoles/ecole-a-482913/index.html', '', null],
+      ['/ecoles/ecole-a-482913/photos/index.html', '', null],
+      // Un nom qui finit par six chiffres : le renvoi d'un lieu se reconnaît à sa cible, qui n'est aucune fiche construite.
+      ['/ecoles/pointe-noire/bloc-123456/index.html', '', 'pointe-noire/bloc-123456'],
+      [
+        '/ecoles/congo/a/bloc-123456/index.html',
+        renvoi('/ecoles/a/bloc-123456/'),
+        'congo/a/bloc-123456',
+      ],
+      ['/ecoles/congo/bloc-123456/index.html', renvoi('/ecoles/bloc-123456/'), 'congo/bloc-123456'],
+      ['/ecoles/congo/a/ecole-123456/index.html', renvoi('/ecoles/ecole-a-482913/'), null],
+      ['/ecoles/123456/photos/index.html', '', '123456/photos'],
+      ['/ecoles/bloc-123456/index.html', '', 'bloc-123456'],
+      ['/ecoles/482913/index.html', renvoi('/ecoles/ecole-a-482913/'), null],
       ['/ecoles/index.html', '', null],
       ['/villes/index.html', '', null],
     ] as const)
-      expect(lieuConstruit(chemin, html), chemin).toBe(lieu);
+      expect(lieuConstruit(chemin, html, fiches), chemin).toBe(lieu);
   });
 
   const image = (width: number, height: number) =>
@@ -886,8 +922,12 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
         '/index/autre',
         '/indexindex',
         '/INDEX/index',
-      ])
-        expect(demandeDe(`${page}${fin}`), `${page}${fin}`).toEqual({ genre: 'passe' });
+      ]) {
+        const { genre } = demandeDe(`${page}${fin}`);
+        // Sous `/ecoles/`, un segment de plus est peut-être un lieu, jamais la fiche (ticket 316).
+        const permis = page.startsWith('/ecoles/') ? ['passe', 'lieu'] : ['passe'];
+        expect(permis, `${page}${fin}`).toContain(genre);
+      }
     for (const fichier of [
       '/contribuer/fiche/482913.json',
       '/partage/qr/482913.svg',

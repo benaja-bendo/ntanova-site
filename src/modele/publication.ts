@@ -64,12 +64,14 @@ export function estRessourceDeFiche(genre: GenreDeDemande): genre is GenreRessou
   return RESSOURCES.has(genre);
 }
 
+// Un seul segment après `/ecoles/`, puis `photos` au plus, jamais derrière un lien court : six chiffres ailleurs sont ceux d'un lieu.
 const ADRESSE =
-  /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
+  /^\/ecoles\/(?!\d{6}\/photos)(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
 const LISTE = /^\/ecoles(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
-// Aucun lieu ne s'appelle `index`, et six chiffres en fin de nom sont ceux d'une fiche.
+// Tout ce que les deux règles d'avant n'ont pas pris : aucune page de lieu n'échappe ainsi au contrôle, quel que soit son nom.
+// L'écriture la plus courte d'abord : `index` en fin d'adresse est celui d'un dossier.
 const LIEU =
-  /^\/ecoles((?:\/(?!(?:index|(?:[a-z0-9-]+-)?[1-9]\d{5})(?:[/.]|$))[a-z0-9-]+)+)(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
+  /^\/ecoles((?:\/[a-z0-9-]+)+?)(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
 const IMAGE_D_ECOLE = /^\/(?:photos|medias)\//;
 const CONTACT_FICHE =
   /^\/contact\/fiche\/([1-9]\d{5})(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
@@ -99,10 +101,7 @@ export function demandeDe(chemin: string): Demande {
   if (m) {
     const [, slug, n, photos] = m;
     const numero = Number(n);
-    if (photos)
-      return slug
-        ? { genre: 'photos', numero, canonique: `/ecoles/${slug}-${numero}/photos/` }
-        : { genre: 'passe' };
+    if (photos) return { genre: 'photos', numero, canonique: `/ecoles/${slug}-${numero}/photos/` };
     return slug
       ? { genre: 'fiche', numero, canonique: `/ecoles/${slug}-${numero}/` }
       : { genre: 'lienCourt', numero, canonique: `/ecoles/${numero}/` };
