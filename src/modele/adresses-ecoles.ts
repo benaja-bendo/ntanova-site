@@ -11,7 +11,7 @@ import {
   lienEcole,
   sansRepetition,
 } from './geo-divisions';
-import type { ArbrePublic } from './geo-divisions';
+import type { ArbrePublic, PageDivision } from './geo-divisions';
 import type { AncienneAdresse, DivisionPublique, EcolePubliee, Redirection } from './ports';
 import { VIGNETTES_SUR_LA_FICHE } from './vitrine';
 
@@ -23,7 +23,7 @@ export type Cas =
   | { genre: 'renvoi'; vers: string; ecole?: string };
 
 /** Le relevé n'avait commencé que là : seuls ces arrondissements ont eu une adresse sans leur ville. */
-const PREMIERS_ARRONDISSEMENTS = ['tie-tie', 'ngoyo'];
+export const PREMIERS_ARRONDISSEMENTS = ['tie-tie', 'ngoyo'];
 
 export function adressesDesEcoles({
   arbre,
@@ -52,9 +52,13 @@ export function adressesDesEcoles({
   const sousEcoles = (lien: string) => lien.replace(/^\/ecoles\//, '').replace(/\/$/, '');
 
   // Les pages (ticket 147) : les lieux sans le pays ni le département, les fiches par leur nom et leur identifiant.
+  const partagee = (p: PageDivision) => arbre.partagees?.has(p.adresse.join('/')) ?? false;
   for (const p of arbre.tous) {
     if (p.chemin.length > 0)
-      poserPage(p.chemin.join('/'), { genre: 'zone', cle: p.adresse.join('/') });
+      poserPage(p.chemin.join('/'), {
+        genre: 'zone',
+        cle: (partagee(p) ? p.chemin : p.adresse).join('/'),
+      });
   }
   for (const e of ecoles) poserPage(sousEcoles(lienEcole(e)), { genre: 'ecole', cle: e.id });
   // v2 (13/11) : toutes les photos d'une école, quand la fiche n'en montre qu'une partie (« Voir les N »).
@@ -79,9 +83,13 @@ export function adressesDesEcoles({
     poser(e.numero, lienCourt(e.numero)!); // le lien court
     poser([...e.adresse, e.slug].join('/'), vers); // l'adresse d'avant : `/ecoles/congo/pointe-noire/tie-tie/<nom>/`
   }
-  // Les lieux d'avant : `/ecoles/congo/pointe-noire/tie-tie/` ; le pays (`/ecoles/congo/`) mène à la liste.
+  // Les lieux d'avant : `/ecoles/congo/pointe-noire/tie-tie/` ; le pays (`/ecoles/congo/`) mène à la liste, comme une adresse que
+  // deux lieux demandent (publication ciblée).
   for (const p of arbre.tous)
-    poser(p.adresse.join('/'), { genre: 'renvoi', vers: lienDivision(p.chemin) });
+    poser(p.adresse.join('/'), {
+      genre: 'renvoi',
+      vers: lienDivision(partagee(p) ? [] : p.chemin),
+    });
   // Une fiche renommée ou déplacée : ses anciennes adresses, des deux formes.
   for (const a of anciennesAdresses) {
     const vers = versLaFiche(a.numero);

@@ -89,6 +89,11 @@ export interface ArbrePublic {
   parId: ReadonlyMap<string, PageDivision>;
   /** Toutes les pages, du pays au quartier, puis par ordre et par nom. */
   tous: PageDivision[];
+  /**
+   * Publication ciblée seulement (`lieux-distincts.ts`, ticket 316) : les adresses d'avant (`PageDivision.adresse`) que deux lieux
+   * demandent. Leurs pages se retrouvent dans `parAdresse` par leur `chemin`.
+   */
+  partagees?: ReadonlySet<string>;
 }
 
 /** Tous les campus qui sont dans cette zone, ou dessous. */

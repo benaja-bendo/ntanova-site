@@ -24,7 +24,7 @@ export async function lireLaListe(base: Base) {
     divisions: avecContoursConstruits(lu.divisions, zones),
     ecoles,
     domaines: lu.domaines,
-    arbre: isolerLesLieuxAmbigus(construireArbre(lu.divisions, ecoles)),
+    arbre: isolerLesLieuxAmbigus(construireArbre(lu.divisions, ecoles), lu.divisions),
     recherche: lignesDeRecherche(ecoles, lu.divisions),
   };
 }

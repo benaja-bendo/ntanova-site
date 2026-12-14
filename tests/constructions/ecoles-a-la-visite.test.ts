@@ -30,8 +30,12 @@ const ZONES = [
   ['ko', 'cg', 1, 'department', 'Kouilou', 'kouilou', false],
   ['hi', 'ko', 2, 'city', 'Hinda', 'hinda', false],
 ] as const;
-const chemin = (id: string): (typeof ZONES)[number][] => {
-  const z = ZONES.find((x) => x[0] === id)!;
+type Zone = readonly [string, string | null, number, string, string, string, boolean];
+/** Les zones créées pendant un test. */
+let creees: Zone[] = [];
+const zones = (): Zone[] => [...ZONES, ...creees];
+const chemin = (id: string): Zone[] => {
+  const z = zones().find((x) => x[0] === id)!;
   return [...(z[1] ? chemin(z[1]) : []), z];
 };
 const noms = (zone: string) => ({
@@ -102,7 +106,7 @@ const CONTOUR = {
 let renommees: Record<string, string> = {};
 const tables: Record<string, () => unknown[]> = {
   geo_divisions: () =>
-    ZONES.map(([id, parent_id, level, kind, name, slug, open_for_fieldwork]) => ({
+    zones().map(([id, parent_id, level, kind, name, slug, open_for_fieldwork]) => ({
       ...{ id, parent_id, level, kind, name, slug: renommees[id] ?? slug },
       ...{ ordinal: level === 3 ? 3 : null, aliases: [], verified_on: null, open_for_fieldwork },
       ...{ public_status: null, position: null, boundary: id === 'tt' ? CONTOUR : null },
@@ -366,4 +370,49 @@ it('une ville prend pour nom le numéro d’une école : ni la visite, ni une co
   expect(normale(await (await demander('/ecoles/pointe-noire/')).text())).toBe(
     normale(page(c0, '/ecoles/pointe-noire/')),
   );
+});
+
+it('une ville homonyme créée depuis la construction : leur adresse n’est plus à aucune, quelles que soient les écoles publiées', async () => {
+  const DOLISIE = '/ecoles/dolisie/';
+  const AU_NIARI = '/ecoles/congo/niari/dolisie/';
+  const etag = (await demander(DOLISIE)).headers.get('ETag')!;
+  expect((await demander(DOLISIE, { headers: { 'If-None-Match': etag } })).status).toBe(304);
+  creees = [['d2', 'ko', 2, 'city', 'Dolisie', 'dolisie', false]];
+  // La 23e école, seule de Dolisie au Niari, est encore la seule publiée des deux.
+  const c3 = await construire('c3', true);
+  expect(existsSync(join(c3, DOLISIE))).toBe(false);
+  expect(page(c3, AU_NIARI)).toContain('url=/ecoles/"');
+  const citent = readdirSync(c3, { recursive: true, encoding: 'utf8' }).filter(
+    (f) => /\.(?:html|xml|txt)$/.test(f) && readFileSync(join(c3, f), 'utf8').includes(DOLISIE),
+  );
+  expect(citent.filter((f) => !f.startsWith('ecoles/congo/'))).toEqual([]);
+  for (const a of ['/ecoles/', ...sansNumero(c3).filter((x) => !/\/exemple-/.test(x))]) {
+    const r = await demander(a);
+    expect([r.status, normale(await r.text())], a).toEqual([200, normale(page(c3, a))]);
+  }
+  const neutre = async (etat: string) => {
+    for (const method of ['GET', 'HEAD'])
+      for (const headers of [{}, { 'If-None-Match': etag }] as Record<string, string>[]) {
+        const r = await demander(DOLISIE, { method, headers });
+        expect([r.status, /École numéro/.test(await r.text())], etat).toEqual([404, false]);
+      }
+    expect(await (await demander()).text(), etat).not.toContain(`"${DOLISIE}"`);
+  };
+  await neutre('la première seule');
+  const ailleurs = { ...TOUTES[24]!, division_id: 'd2', ...noms('d2') };
+  publiees = [...ECOLES, ailleurs];
+  await neutre('les deux');
+  publiees = [...ECOLES.filter((e) => e.division_id !== 'do'), ailleurs];
+  await neutre('la seconde seule');
+  expect((await demander(AU_NIARI)).status).toBe(404);
+  expect(await (await demander('/ecoles/congo/kouilou/dolisie/')).text()).toContain(
+    'url=/ecoles/"',
+  );
+  coupee = true;
+  expect((await demander(DOLISIE, { headers: { 'If-None-Match': etag } })).status).toBe(503);
+  coupee = false;
+  publiees = ECOLES;
+  await neutre('retour');
+  creees = [];
+  expect((await demander(DOLISIE, { headers: { 'If-None-Match': etag } })).status).toBe(304);
 });

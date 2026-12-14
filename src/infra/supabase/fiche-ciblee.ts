@@ -342,7 +342,7 @@ export async function lireFicheCiblee(
   let divisions = divisionsLues;
   // Le fil de la fiche ne passe pas par un lieu dont l'adresse désigne autre chose (ticket 316).
   const zoneDeLaFiche = () =>
-    isolerLesLieuxAmbigus(construireArbre(divisions, ecoles)).parId.get(e.divisionId);
+    isolerLesLieuxAmbigus(construireArbre(divisions, ecoles), divisions).parId.get(e.divisionId);
   let zone = zoneDeLaFiche();
   if (!zone) {
     // Une zone créée depuis la dernière lecture des divisions.

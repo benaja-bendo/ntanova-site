@@ -32,7 +32,7 @@ export async function lireLeLieu(base: Base, chemin: string): Promise<Lieu | nul
     const etendue = etendues[d.id];
     return etendue ? { ...d, contour: contourDeLEtendue(etendue) } : d;
   });
-  const arbre = isolerLesLieuxAmbigus(construireArbre(divisions, ecoles));
+  const arbre = isolerLesLieuxAmbigus(construireArbre(divisions, ecoles), divisions);
   const cas = adressesDesEcoles({ arbre, ecoles, redirections: [], anciennesAdresses: [] }).get(
     chemin,
   );

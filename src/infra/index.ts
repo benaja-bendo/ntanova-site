@@ -164,9 +164,10 @@ export function obtenirSite(): Promise<Site> {
         });
       }
     }
-    const arbre = construireArbre(divisions, ecoles);
+    let arbre = construireArbre(divisions, ecoles);
     // Comme à la visite : aucun lien construit ne mène à un lieu que son adresse ne désigne pas.
-    if (releve) (await import('../modele/lieux-distincts')).isolerLesLieuxAmbigus(arbre);
+    if (releve)
+      arbre = (await import('../modele/lieux-distincts')).isolerLesLieuxAmbigus(arbre, divisions);
     return {
       divisions,
       arbre,
