@@ -1,0 +1,30 @@
+---
+// La page d'un lieu, ou le renvoi d'un ancien lien, calculés à la visite (ticket 316, essai) : les gabarits de la construction, sur
+// ce que la base publie en ce moment. Seul le Worker l'appelle (`rendu.ts`). Une lecture manquante est une erreur.
+import AdresseDeplacee from '../ui/AdresseDeplacee.astro';
+import HubDivision from '../ui/HubDivision.astro';
+import { pageDuLieu } from '../ui/page-lieu';
+import PagePublique from '../ui/PagePublique.astro';
+import { lireLeLieu } from './lieu';
+import { lireManifeste } from './manifeste';
+import { base, ENTETE_CALCUL, ENTETE_LIEU } from './rendu';
+
+const b = base();
+if (!b) throw new Error('Base non réglée.');
+const chemin = Astro.request.headers.get(ENTETE_LIEU) ?? '';
+const lieu = await lireLeLieu(b, chemin);
+if (!lieu) return new Response(null, { status: 404, headers: { [ENTETE_CALCUL]: 'oui' } });
+const division = 'page' in lieu ? pageDuLieu(lieu.page) : null;
+const aLaVisite = {
+  chemin: `/ecoles/${chemin}/`,
+  jourDeLAnnuaire: (await lireManifeste()).jour,
+};
+Astro.response.headers.set(ENTETE_CALCUL, 'oui');
+---
+
+{division && (
+  <PagePublique {...division.entete} {...aLaVisite}>
+    <HubDivision page={division.page} manque={division.manque} />
+  </PagePublique>
+)}
+{'vers' in lieu && <AdresseDeplacee vers={lieu.vers} aLaVisite={aLaVisite} />}

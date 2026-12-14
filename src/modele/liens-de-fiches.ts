@@ -9,3 +9,6 @@ export function fichesLiees(html: string): number[] {
     vus.add(Number(numero));
   return [...vus].sort((a, b) => a - b);
 }
+
+/** Ce lien est-il l'adresse d'une fiche ? Un renvoi sous `/ecoles/` mène à une fiche ou à un lieu (ticket 316). */
+export const meneAUneFiche = (lien: string): boolean => /-[1-9]\d{5}\/$/.test(lien);

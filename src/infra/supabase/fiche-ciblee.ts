@@ -202,6 +202,17 @@ export async function lireDonneesDeListe(
   return { divisions, ecoles, domaines };
 }
 
+/**
+ * Ce dont se fait la page d'un lieu en ce moment (ticket 316) : les divisions, les écoles et leurs niveaux, trois lectures au plus,
+ * sans contours. Séparées : les divisions suffisent à dire qu'une adresse n'est pas un lieu.
+ */
+export function lecturesDesLieux(
+  base: Base,
+  signal: AbortSignal,
+): { divisions(): Promise<DivisionPublique[]>; ecoles(): Promise<EcolePubliee[]> } {
+  return creerCatalogue(base.url, base.cle, { sansContours: true, vue: 'lieux', signal });
+}
+
 let divisionsGardees: { divisions: DivisionPublique[]; lues: number } | null = null;
 
 /** Les divisions, sans leurs contours ; gardées dix minutes dans l'instance du Worker (elles changent rarement). */

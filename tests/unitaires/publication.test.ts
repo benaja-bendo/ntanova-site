@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   entetesDeToutLeSite,
+  lieuConstruit,
   pageConstruite,
   ressourceConstruite,
 } from '../../outils/publication.mjs';
@@ -157,18 +158,27 @@ describe('publication ciblée (ticket 311) : les adresses', () => {
       expect(demandeDe(chemin), chemin).toEqual({ genre: 'liste', canonique: '/ecoles/' });
   });
 
-  it('laisse les lieux et le reste aux fichiers construits', () => {
+  it('reconnaît une adresse sans numéro sous toutes ses écritures : un lieu, peut-être (ticket 316)', () => {
+    for (const lieu of ['pointe-noire', 'congo/pointe-noire/tie-tie', 'ecole-12345', 'x-1234567'])
+      for (const fin of [
+        ...['/', '', '/index.html', '/index', '/index/', '.html', '/index/index'],
+        ...['/index/index.html', '%2f', '//'],
+      ])
+        expect(demandeDe(`/ecoles/${lieu}${fin}`), lieu + fin).toEqual({
+          ...{ genre: 'lieu', chemin: lieu, canonique: `/ecoles/${lieu}/` },
+        });
+  });
+
+  it('laisse le reste aux fichiers construits', () => {
     for (const chemin of [
       '/ecolesx/',
       '/ecoles/index/autre/',
-      '/ecoles/pointe-noire/tie-tie/',
-      '/ecoles/ecole-12345/',
-      '/ecoles/ecole-1234567/',
+      '/ecoles/pointe-noire/index/tie-tie/',
       '/ecoles/Ecole-482913/',
+      '/ecoles/Pointe-Noire/',
+      '/ecoles/pointe-noire/.html',
       '/ecoles/482913/photos/',
       '/ecoles/482913/photos.html',
-      '/ecoles/pointe-noire/index',
-      '/ecoles/pointe-noire.html',
       '/ecoles/%E0%A4%A/',
       '/contact/',
     ])
@@ -582,6 +592,20 @@ describe('publication ciblée (ticket 311) : la construction et les styles', () 
       { numero: 482913, genre: 'fiche', renvoi: false, montre: [200000, 482913] },
     ]);
     expect(pageConstruite('/ecoles/pointe-noire/index.html', html)).toBeNull();
+  });
+
+  it('relève les lieux construits et leurs anciens liens, jamais une fiche ni l’adresse d’avant d’une école', () => {
+    const renvoi = (vers: string) => `<meta http-equiv="refresh" content="0; url=${vers}">`;
+    for (const [chemin, html, lieu] of [
+      ['/ecoles/dolisie/index.html', '', 'dolisie'],
+      ['/ecoles/pointe-noire/ngoyo/index.html', '', 'pointe-noire/ngoyo'],
+      ['/ecoles/ngoyo/index.html', renvoi('/ecoles/pointe-noire/ngoyo/'), 'ngoyo'],
+      ['/ecoles/ngoyo/ecole-a/index.html', renvoi('/ecoles/ecole-a-482913/'), null],
+      ['/ecoles/ecole-a-482913/index.html', '', null],
+      ['/ecoles/index.html', '', null],
+      ['/villes/index.html', '', null],
+    ] as const)
+      expect(lieuConstruit(chemin, html), chemin).toBe(lieu);
   });
 
   const image = (width: number, height: number) =>

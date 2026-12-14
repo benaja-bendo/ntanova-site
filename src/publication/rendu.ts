@@ -1,7 +1,7 @@
 /**
  * Le calcul d'une fiche au moment de sa publication (ticket 311, essai) : la route `fiche.astro`, puis la vérification de la
  * révision et des horaires visibles contre la base. Rien n'est écrit ici : le registre décide. Et celui de la page « Les
- * écoles » à chaque visite (ticket 316) : la route `liste.astro`.
+ * écoles » et des lieux à chaque visite (ticket 316) : les routes `liste.astro` et `lieu.astro`.
  */
 import { handle } from '@astrojs/cloudflare/handler';
 import { PUBLIC_SUPABASE_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from 'astro:env/client';
@@ -15,8 +15,11 @@ import { avecLesStylesDe } from './styles';
 export const ENTETE_SANS = 'x-ntanova-sans';
 /** Posé par la route : la réponse vient bien d'un calcul, pas d'un fichier construit. */
 export const ENTETE_CALCUL = 'x-ntanova-calcul';
-/** La route de `liste.astro` (`outils/publication.mjs`) : sous `/_publication/`, aucune visite ne l'atteint. */
+/** Le lieu demandé à la route `lieu.astro` (`pointe-noire/tie-tie`). */
+export const ENTETE_LIEU = 'x-ntanova-lieu';
+/** Les routes de `liste.astro` et `lieu.astro` (`outils/publication.mjs`) : sous `/_publication/`, aucune visite ne les atteint. */
 const ROUTE_LISTE = '/_publication/liste';
+const ROUTE_LIEU = '/_publication/lieu';
 
 /** Par lecture : le calcul entier est borné par le registre. */
 const DELAI_DE_LA_BASE_MS = 10_000;
@@ -32,15 +35,14 @@ export interface FicheCalculee {
   revision: string | null;
 }
 
-/** La réponse d'une route de calcul, avec les styles de sa page construite. Toute difficulté est une erreur. */
-async function calculer(
+/** Une route de calcul, appelée comme une page. */
+async function appeler(
   env: EnvPublication,
   contexte: { waitUntil(promesse: Promise<unknown>): void },
   chemin: string,
-  tete: string | undefined,
   entetes: Record<string, string> = {},
-): Promise<string> {
-  const reponse = (await handle(
+): Promise<Response> {
+  return (await handle(
     new Request(new URL(chemin, ORIGINE_INTERNE), {
       headers: entetes,
     }) as unknown as Parameters<typeof handle>[0],
@@ -50,8 +52,13 @@ async function calculer(
       passThroughOnException: () => {},
     } as unknown as Parameters<typeof handle>[2],
   )) as unknown as Response;
-  if (reponse.status !== 200 || reponse.headers.get(ENTETE_CALCUL) !== 'oui')
-    throw new Error(`rendu : ${reponse.status}`);
+}
+
+const estUnCalcul = (r: Response) => r.headers.get(ENTETE_CALCUL) === 'oui';
+
+/** La page d'une route de calcul, avec les styles de sa page construite. Toute difficulté est une erreur. */
+async function pageDe(reponse: Response, tete: string | undefined): Promise<string> {
+  if (reponse.status !== 200 || !estUnCalcul(reponse)) throw new Error(`rendu : ${reponse.status}`);
   return avecLesStylesDe(await reponse.text(), tete);
 }
 
@@ -60,7 +67,18 @@ export async function rendreListe(
   env: EnvPublication,
   contexte: { waitUntil(promesse: Promise<unknown>): void },
 ): Promise<string> {
-  return calculer(env, contexte, ROUTE_LISTE, (await lireManifeste()).teteDeListe);
+  return pageDe(await appeler(env, contexte, ROUTE_LISTE), (await lireManifeste()).teteDeListe);
+}
+
+/** La page d'un lieu ou le renvoi d'un ancien lien, en ce moment ; `null` si cette adresse n'est ni l'un ni l'autre. */
+export async function rendreLieu(
+  env: EnvPublication,
+  contexte: { waitUntil(promesse: Promise<unknown>): void },
+  chemin: string,
+): Promise<string | null> {
+  const r = await appeler(env, contexte, ROUTE_LIEU, { [ENTETE_LIEU]: chemin });
+  if (r.status === 404 && estUnCalcul(r)) return null;
+  return pageDe(r, (await lireManifeste()).teteDeFiche);
 }
 
 /** La fiche calculée et vérifiée ; `null` si la base ne la publie plus. Toute autre difficulté est une erreur. */
@@ -77,9 +95,10 @@ export async function rendreFiche(
   const slug = await lectures.lireSlug(b, numero, AbortSignal.timeout(DELAI_DE_LA_BASE_MS));
   if (slug === null) return null;
   const chemin = `/ecoles/${slug}-${numero}/`;
-  const html = await calculer(env, etat, chemin, (await lireManifeste()).teteDeFiche, {
-    [ENTETE_SANS]: retirees.join(','),
-  });
+  const html = await pageDe(
+    await appeler(env, etat, chemin, { [ENTETE_SANS]: retirees.join(',') }),
+    (await lireManifeste()).teteDeFiche,
+  );
   const publies = await lectures.lireHorairesPublies(
     b,
     numero,

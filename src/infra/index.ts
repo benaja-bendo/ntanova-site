@@ -8,6 +8,7 @@ import {
   PUBLIC_SUPABASE_PUBLISHABLE_KEY,
   PUBLIC_SUPABASE_URL,
 } from 'astro:env/client';
+import type { Fenetre } from '../modele/carte/fond';
 import { construireArbre, type ArbrePublic } from '../modele/geo-divisions';
 import type { PortEspaceEcole } from '../modele/espace-ecole';
 import type { GalerieMontree } from '../modele/image-servie';
@@ -110,10 +111,11 @@ export interface Site {
   recherche: LigneRecherche[];
 }
 
-/** Ce que la construction de la publication ciblée retient des images (`outils/publication.mjs`, ticket 316). */
+/** Ce que la construction de la publication ciblée retient des images et des lieux (`outils/publication.mjs`, ticket 316). */
 interface ReleveDesImages {
   ecoles: Map<string, number[]>;
   galeries: Map<string, GalerieMontree>;
+  etendues: Record<string, Fenetre>;
 }
 
 let site: Promise<Site> | null = null;
@@ -137,11 +139,17 @@ export function obtenirSite(): Promise<Site> {
       Symbol.for('ntanova.publication-versions')
     ];
     if (versions) for (const e of ecoles) versions.set(e.numero, e.misAJourLe);
-    // De même, les écoles qui montrent chaque image et ce que montre chaque galerie.
+    // De même, les écoles qui montrent chaque image, ce que montre chaque galerie et l'étendue des lieux.
     const releve = (globalThis as Record<symbol, ReleveDesImages | undefined>)[
       Symbol.for('ntanova.publication-images')
     ];
-    if (releve)
+    if (releve) {
+      // Telle que la base la donne : le lien d'un lieu ouvre la carte exactement sur elle.
+      const { boiteDes } = await import('../modele/carte/cadrage');
+      for (const d of divisions) {
+        const boite = d.contour && boiteDes(d.contour.flat(2));
+        if (boite) releve.etendues[d.id] = boite;
+      }
       for (const e of ecoles) {
         for (const r of [
           rattacheAuSite(e.id),
@@ -155,6 +163,7 @@ export function obtenirSite(): Promise<Site> {
           photos: e.medias?.galerie ?? [],
         });
       }
+    }
     return {
       divisions,
       arbre: construireArbre(divisions, ecoles),

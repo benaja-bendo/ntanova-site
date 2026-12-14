@@ -21,7 +21,7 @@ export type DemandeRessource = {
 };
 
 export type Demande =
-  /** Les lieux et tout le reste : les fichiers construits, comme aujourd'hui. */
+  /** Tout le reste : les fichiers construits, comme aujourd'hui. */
   | { genre: 'passe' }
   /** La fiche, son lien court ou sa page de photos ; `canonique` est l'adresse sous laquelle elle se sert. */
   | { genre: GenreFiche; numero: number; canonique: string }
@@ -31,11 +31,15 @@ export type Demande =
   | DemandeImage
   /** La recherche, les points ou les compteurs de la carte (ticket 316) : ils dépendent de toutes les écoles publiées. */
   | DemandeVue
-  /** La page « Les écoles » (ticket 316), sans ses lieux. */
-  | DemandeListe;
+  /** La page « Les écoles » (ticket 316). */
+  | DemandeListe
+  /** Une adresse sous `/ecoles/` sans numéro (ticket 316) : un lieu, son ancien lien, ou celui d'une école ; la base le dira. */
+  | DemandeLieu;
 
 export const CHEMIN_LISTE = '/ecoles/';
 export type DemandeListe = { genre: 'liste'; canonique: typeof CHEMIN_LISTE };
+/** `chemin` : `pointe-noire/tie-tie`. */
+export type DemandeLieu = { genre: 'lieu'; chemin: string; canonique: string };
 
 /** `recherche` : `/recherche.json` ; `points` et `zones` : les deux fichiers de la carte. */
 export type VueDerivee = 'recherche' | 'points' | 'zones';
@@ -63,6 +67,9 @@ export function estRessourceDeFiche(genre: GenreDeDemande): genre is GenreRessou
 const ADRESSE =
   /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
 const LISTE = /^\/ecoles(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
+// Aucun lieu ne s'appelle `index`, et six chiffres en fin de nom sont ceux d'une fiche.
+const LIEU =
+  /^\/ecoles((?:\/(?!(?:index|(?:[a-z0-9-]+-)?[1-9]\d{5})(?:[/.]|$))[a-z0-9-]+)+)(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
 const IMAGE_D_ECOLE = /^\/(?:photos|medias)\//;
 const CONTACT_FICHE =
   /^\/contact\/fiche\/([1-9]\d{5})(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
@@ -101,6 +108,8 @@ export function demandeDe(chemin: string): Demande {
       : { genre: 'lienCourt', numero, canonique: `/ecoles/${numero}/` };
   }
   if (LISTE.test(lu)) return { genre: 'liste', canonique: CHEMIN_LISTE };
+  const lieu = LIEU.exec(lu)?.[1]?.slice(1);
+  if (lieu) return { genre: 'lieu', chemin: lieu, canonique: `/ecoles/${lieu}/` };
   const vue = VUES.get(lu);
   if (vue) return { genre: 'vue', vue, canonique: lu };
   if (IMAGE_D_ECOLE.test(lu)) return { genre: 'image', canonique: lu };

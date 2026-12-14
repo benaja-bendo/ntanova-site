@@ -1,5 +1,5 @@
-// Lot 3b (ticket 316) : dans la publication ciblée, la page « Les écoles », la recherche, les points et les compteurs de la carte disent ce que la base
-// publie au moment de la visite, jamais ce qu'elle publiait à la construction. Le Worker et ses vraies lectures, sur des vues
+// Lot 3b (ticket 316) : dans la publication ciblée, la page « Les écoles », les lieux, la recherche, les points et les compteurs de
+// la carte disent ce que la base publie au moment de la visite, jamais ce qu'elle publiait à la construction. Le Worker et ses vraies lectures, sur des vues
 // publiques et un serveur de fichiers en mémoire. L'attendu vient toujours d'une construction propre de l'état courant, par le
 // catalogue entier. Écoles et zones fictives.
 import { readFileSync } from 'node:fs';
@@ -9,10 +9,22 @@ import { creerCatalogue } from '../../src/infra/supabase/catalogue';
 import { MENTION_ODBL, type FeatureZone } from '../../src/modele/carte/donnees';
 import { villesDeLAccueil } from '../../src/modele/accueil';
 import { avecContoursConstruits, donneesDeLaCarte } from '../../src/modele/carte/instantane';
-import { construireArbre } from '../../src/modele/geo-divisions';
+import { adressesDesEcoles } from '../../src/modele/adresses-ecoles';
+import { boiteDes } from '../../src/modele/carte/cadrage';
+import { lienCarteDuLieu } from '../../src/modele/carte/navigation';
+import {
+  construireArbre,
+  ecolesSous,
+  lienDivision,
+  lieuxAvecEcoles,
+  parentAvecEcoles,
+} from '../../src/modele/geo-divisions';
+import { ligneDeEcole } from '../../src/modele/ligne-ecole';
+import { meneAUneFiche } from '../../src/modele/liens-de-fiches';
 import { lignesDeRecherche } from '../../src/modele/recherche';
 import type { DivisionPublique, DomainePublic, EcolePubliee } from '../../src/modele/ports';
 import type { EnvPublication } from '../../src/publication/environnement';
+import { lireLeLieu, type Lieu } from '../../src/publication/lieu';
 import { lireLaListe } from '../../src/publication/liste';
 import worker from '../../src/publication/worker';
 
@@ -20,7 +32,7 @@ const BASE = { url: 'http://127.0.0.1:56421', cle: 'cle-essai' };
 vi.mock('../../src/infra/index', () => ({
   obtenirLecturesDeFiche: () => import('../../src/infra/supabase/fiche-ciblee'),
 }));
-/** Ce dont la page « Les écoles » se fait ; son rendu par Astro se prouve dans `tests/constructions/liste-a-la-visite.test.ts`. */
+/** Ce dont la page « Les écoles » se fait ; son rendu par Astro se prouve dans `tests/constructions/ecoles-a-la-visite.test.ts`. */
 const matiereDeLaListe = (site: {
   divisions: DivisionPublique[];
   ecoles: EcolePubliee[];
@@ -32,7 +44,29 @@ const matiereDeLaListe = (site: {
     cadre: donneesDeLaCarte(site).cadre,
     domaines: site.domaines,
   });
+/** De même, la page d'un lieu ou le renvoi d'un ancien lien. */
+const matiereDuLieu = (lieu: Lieu) => {
+  if ('vers' in lieu) return JSON.stringify(lieu);
+  const { division, chemin, noms, ecoles, enfants } = lieu.page;
+  const sous = ecolesSous(lieu.page);
+  const parent = parentAvecEcoles(lieu.page);
+  return JSON.stringify({
+    ...{ chemin, noms, nom: division.nom, ordinal: division.ordinal, compte: sous.length },
+    ecoles: ecoles.map((e) => ligneDeEcole(e)),
+    enfants: lieuxAvecEcoles(enfants).map((p) => [lienDivision(p.chemin), ecolesSous(p).length]),
+    retour: parent && lienDivision(parent.chemin),
+    carte: lienCarteDuLieu({
+      contour: division.contour,
+      position: division.position,
+      ecoles: sous,
+    }),
+  });
+};
 vi.mock('../../src/publication/rendu', () => ({
+  rendreLieu: async (_: unknown, __: unknown, chemin: string) => {
+    const lieu = await lireLeLieu(BASE, chemin);
+    return lieu && matiereDuLieu(lieu);
+  },
   base: () => BASE,
   rendreListe: async () => matiereDeLaListe(await lireLaListe(BASE)),
 }));
@@ -40,7 +74,13 @@ vi.mock('../../src/publication/registre', () => ({ RegistrePublication: class {}
 vi.mock('../../src/publication/manifeste', () => ({
   CHEMIN_MANIFESTE: '/_publication.json',
   brancher: () => {},
-  lireManifeste: async () => ({ entetes: {}, fichiers: FICHIERS, pages: {}, construitLe: '' }),
+  lireManifeste: async () => ({
+    entetes: {},
+    fichiers: FICHIERS,
+    pages: {},
+    construitLe: '',
+    ...lieuxConstruits,
+  }),
   lireZonesConstruites: async () =>
     (JSON.parse(disque[ZONES]!) as { features: FeatureZone[] }).features,
 }));
@@ -291,9 +331,33 @@ async function construire(): Promise<Record<string, string>> {
   };
 }
 
+/** De même, les adresses sans numéro : les lieux et leurs anciens liens d'un côté, celles d'avant des écoles de l'autre. */
+async function construireLesLieux() {
+  const catalogue = creerCatalogue(BASE.url, BASE.cle);
+  const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecoles()]);
+  const arbre = construireArbre(divisions, ecoles);
+  const pages: Record<string, string> = {};
+  const desEcoles: Record<string, string> = {};
+  for (const [chemin, cas] of adressesDesEcoles({
+    ...{ arbre, ecoles, redirections: [], anciennesAdresses: [] },
+  })) {
+    if (/(^|-)\d{6}(\/photos)?$/.test(chemin)) continue;
+    if (cas.genre === 'zone')
+      pages[chemin] = matiereDuLieu({ page: arbre.parAdresse.get(cas.cle)! });
+    else if (cas.genre === 'renvoi')
+      (meneAUneFiche(cas.vers) ? desEcoles : pages)[chemin] = matiereDuLieu({ vers: cas.vers });
+  }
+  b.lectures.length = 0;
+  const etendues = Object.fromEntries(
+    divisions.flatMap((d) => (d.contour ? [[d.id, boiteDes(d.contour.flat(2))!]] : [])),
+  );
+  return { pages, desEcoles, manifeste: { lieux: new Set(Object.keys(pages)), etendues } };
+}
+
+let lieuxConstruits: Partial<Awaited<ReturnType<typeof construireLesLieux>>['manifeste']>;
 let disque: Record<string, string>;
 const type = (chemin: string) =>
-  chemin === LISTE
+  chemin.startsWith(LISTE)
     ? 'text/html; charset=utf-8'
     : chemin === RECHERCHE
       ? 'application/json'
@@ -371,6 +435,7 @@ beforeEach(async () => {
   b = baseNeuve();
   vi.stubGlobal('fetch', parPages);
   disque = await construire();
+  lieuxConstruits = {};
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -617,6 +682,117 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
     expect(premiers).toContain('"/ecoles/*"');
     disque['/carte/style.json'] = '{}';
     expect(await (await demander('/carte/style.json')).text()).toBe('{}');
+  });
+});
+
+describe('lot 3b (ticket 316) : les lieux à la visite', () => {
+  const TIE_TIE = '/ecoles/pointe-noire/tie-tie/';
+  const sousEcoles = (c: string) => `/ecoles/${c}/`;
+  /** Le site de la dernière construction : ses pages de lieux et les adresses d'avant de ses écoles. */
+  const poser = async () => {
+    const { pages, desEcoles, manifeste } = await construireLesLieux();
+    lieuxConstruits = manifeste;
+    for (const [c, corps] of Object.entries({ ...pages, ...desEcoles }))
+      disque[sousEcoles(c)] = corps;
+  };
+  beforeEach(poser);
+  /** Chaque adresse de lieu, d'ici ou de la construction servie, répond comme une construction propre de cet instant. */
+  async function lieuxAJour() {
+    const { pages, desEcoles } = await construireLesLieux();
+    for (const c of lieuxConstruits.lieux!) if (desEcoles[c]) pages[c] = desEcoles[c];
+    for (const c of new Set([...Object.keys(pages), ...lieuxConstruits.lieux!])) {
+      const r = await demander(sousEcoles(c));
+      const corps = await r.text();
+      expect(r.status, c).toBe(pages[c] === undefined ? 404 : 200);
+      if (pages[c] !== undefined) expect(corps, c).toBe(pages[c]);
+      expect((await demander(sousEcoles(c), conditionnel('"fichier"'))).status, c).toBe(r.status);
+    }
+    return pages;
+  }
+
+  it('retrait, retour, ajout, nom, déplacement, confirmation, niveau, zone : le lieu, ceux qui le contiennent et ses anciens liens suivent', async () => {
+    await lieuxAJour();
+    // Moungali, fermé et vidé, perd sa page ; Brazzaville, ouverte, garde la sienne.
+    b.zones.find((z) => z.id === 'mo')!.open_for_fieldwork = false;
+    const changements: [string, () => void][] = [
+      ['retrait', () => void (campus(T).publiee = false)],
+      ['rétablissement', () => void (campus(T).publiee = true)],
+      ['ajout', () => void (campus(N).publiee = true)],
+      ['renommage', () => Object.assign(campus(A), { institution_name: 'École Z', slug: 'z' })],
+      ['autre ville', () => void (campus(N).division_id = 'bzv')],
+      ['preuve', () => Object.assign(campus(T), { verification_state: 'verifiee' })],
+      ['niveau', () => void b.cycles.splice(0, 1)],
+      ['lieu renommé', () => Object.assign(b.zones[4]!, { name: 'Ngoyo-Plage', slug: 'plage' })],
+      ['lieu créé', () => void b.zones.push(zone('lo', 'pnv', 3, 'Loandjili'))],
+      // Comme à la construction, l'adresse d'avant d'une école passe devant l'ancien lien d'un lieu.
+      ['adresse partagée', () => Object.assign(campus(N), { division_id: 'pnv', slug: 'tie-tie' })],
+    ];
+    let avant = JSON.stringify(await lieuxAJour());
+    for (const [nom, changer] of changements) {
+      changer();
+      const apres = await lieuxAJour();
+      expect(JSON.stringify(apres), nom).not.toBe(avant);
+      avant = JSON.stringify(apres);
+    }
+    const partagee = await demander('/ecoles/congo/pointe-noire/tie-tie/');
+    expect(await partagee.text()).toBe(JSON.stringify({ vers: `/ecoles/tie-tie-${N}/` }));
+  });
+
+  it('les autres écritures d’un lieu y renvoient en un saut, paramètres compris ; ni une autre adresse', async () => {
+    for (const ecriture of ['tie-tie', 'tie-tie/index.html', 'tie-tie.html', 'ti%65-tie//']) {
+      const r = await demander(`/ecoles/pointe-noire/${ecriture}?v=2`);
+      expect([r.status, r.headers.get('Location')], ecriture).toEqual([307, `${TIE_TIE}?v=2`]);
+    }
+    expect((await demander('/ecoles/pointe-noire/Tie-Tie/')).status).toBe(404);
+    expect((await demander('/ecoles/pointe-noire/tie-tie/?v=2')).status).toBe(200);
+  });
+
+  it('trois lectures pour un lieu, une seule pour une adresse qui n’en est pas un ; l’adresse d’avant d’une école reste un fichier', async () => {
+    const ancienne = '/ecoles/congo/pointe-noire/tie-tie/ecole-1/';
+    expect(disque[ancienne]).toContain(`ecole-1-${A}`);
+    const lectures = async (chemin: string) => {
+      b.lectures.length = 0;
+      const r = await demander(chemin);
+      return [r.status, r.headers.get('X-NTanova-Fiche'), b.lectures.length];
+    };
+    expect(await lectures(TIE_TIE)).toEqual([200, 'calculee', 3]);
+    expect(await lectures('/ecoles/inconnu/')).toEqual([404, null, 1]);
+    expect(await lectures(ancienne)).toEqual([200, null, 1]);
+    b.zones.push(zone('lo', 'pnv', 3, 'Loandjili'));
+    expect(await lectures('/ecoles/pointe-noire/loandjili/')).toEqual([200, 'calculee', 3]);
+    b.coupee = '*';
+    expect(await lectures(ancienne)).toEqual([200, null, 1]);
+  });
+
+  it('une lecture manque, ou tout le manifeste des lieux : 503 neutre, ancien lien et adresse inconnue compris ; puis retour', async () => {
+    const etag = (await demander(TIE_TIE)).headers.get('ETag')!;
+    expect((await demander(TIE_TIE, conditionnel(etag))).status).toBe(304);
+    for (const coupee of ['geo_divisions', 'public_campuses', 'public_campus_cycles']) {
+      b.coupee = coupee;
+      for (const a of [TIE_TIE, '/ecoles/congo/pointe-noire/tie-tie/', '/ecoles/tie-tie/carte/'])
+        await refuse(a, [etag]);
+    }
+    await refuse('/ecoles/pointe-noire/tie-tie', [etag]);
+    b.coupee = 'geo_divisions';
+    await refuse('/ecoles/inconnu/');
+    b.coupee = null;
+    expect((await demander(TIE_TIE, conditionnel(etag))).status).toBe(304);
+    const { lieux } = lieuxConstruits;
+    lieuxConstruits = {};
+    await refuse(TIE_TIE, [etag]);
+    lieuxConstruits = { lieux: lieux! };
+    await refuse(TIE_TIE, [etag]);
+  });
+
+  it('réglage `registre` et retour à une ancienne construction : la base reste lue', async () => {
+    campus(A).publiee = false;
+    const corps = await (await demander(TIE_TIE, {}, 'registre')).text();
+    expect(corps).not.toContain(String(A));
+    const anciens = [disque, lieuxConstruits] as const;
+    disque = {};
+    await poser();
+    [disque, lieuxConstruits] = anciens;
+    await lieuxAJour();
   });
 });
 
