@@ -413,6 +413,130 @@ test.describe('la page calculée à la visite', () => {
     await expect(cartes(page)).toHaveCount(0);
   });
 
+  // Revue de la PR 321 : deux appuis annulaient le choix ; arriver sur le bouton au clavier le faisait disparaître, focus perdu.
+  const ville = (page: Page) =>
+    page.locator('[data-puces] [data-groupe="ville"][data-valeur="pointe-noire"]');
+  const titre = (page: Page) => page.locator('h1[data-titre]');
+  /** La recherche revient, mais attend `repondre` : le temps d'un second geste. */
+  async function repriseLente(page: Page) {
+    const suivi = { demandes: 0, repondre: () => {} };
+    const attente = new Promise<void>((r) => (suivi.repondre = r));
+    await page.unroute('**/recherche.json');
+    await page.route('**/recherche.json', async (route) => {
+      suivi.demandes += 1;
+      await attente;
+      await route.continue();
+    });
+    return suivi;
+  }
+
+  test('« Réessayer » touché deux fois : le choix se fait une seule fois, avec ce qui est choisi entre-temps', async ({
+    page,
+  }) => {
+    const niveau = page.locator('[data-puces] [data-groupe="niveau"][data-valeur="P"]');
+    for (const cas of ['rien', 'même puce', 'autre puce', 'lecture d’un autre geste'] as const) {
+      await ouvrir(page);
+      await page.route('**/recherche.json', (r) => r.fulfill(echec));
+      await ville(page).click();
+      await expect(reessayer(page), cas).toBeVisible();
+      const reprise = await repriseLente(page);
+      if (cas === 'lecture d’un autre geste') await titre(page).click();
+      await reessayer(page).click();
+      if (cas === 'même puce') await ville(page).click();
+      if (cas === 'autre puce') await niveau.click();
+      await reessayer(page).click();
+      reprise.repondre();
+      await expect(reessayer(page), cas).toBeHidden();
+      await expect(ville(page), cas).toHaveAttribute('aria-pressed', 'true');
+      await expect(page, cas).toHaveURL(
+        cas === 'autre puce' ? /\?ville=pointe-noire&niveau=P$/ : /\?ville=pointe-noire$/,
+      );
+      if (cas !== 'autre puce') await expect(cartes(page), cas).toHaveCount(7);
+      await expect(titre(page), cas).toBeFocused();
+      expect(reprise.demandes, cas).toBe(1);
+      await page.unroute('**/recherche.json');
+    }
+  });
+
+  test('« Réessayer » au clavier : y arriver ne relit rien ; Entrée ou Espace refait le choix ; un nouvel échec garde le focus', async ({
+    page,
+  }) => {
+    for (const touche of ['Enter', 'Space']) {
+      await ouvrir(page);
+      let refus = 0;
+      await page.route('**/recherche.json', (r) => ((refus += 1), r.fulfill(echec)));
+      await ville(page).click();
+      await expect(reessayer(page)).toBeVisible();
+      // Le contrôle d'avant, puis le bouton, par la touche de tabulation.
+      await reessayer(page).focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(reessayer(page)).not.toBeFocused();
+      await page.waitForLoadState('networkidle');
+      const avant = refus;
+      await page.keyboard.press('Tab');
+      await expect(reessayer(page)).toBeFocused();
+      await page.waitForTimeout(300);
+      expect(refus).toBe(avant);
+      // Toujours en panne : le bouton reste, et le focus avec lui.
+      await page.keyboard.press(touche);
+      await expect.poll(() => refus).toBe(avant + 1);
+      await expect(message(page)).toContainText('ne se met pas à jour');
+      await expect(reessayer(page)).toBeFocused();
+      const reprise = await repriseLente(page);
+      await page.waitForTimeout(300);
+      expect(reprise.demandes).toBe(0);
+      await expect(cartes(page)).toHaveCount(0);
+      await page.keyboard.press(touche);
+      await page.keyboard.press(touche);
+      reprise.repondre();
+      await expect(cartes(page)).toHaveCount(7);
+      await expect(ville(page)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page).toHaveURL(/\?ville=pointe-noire$/);
+      await expect(titre(page)).toBeFocused();
+      expect(reprise.demandes).toBe(1);
+      await page.unroute('**/recherche.json');
+    }
+  });
+
+  test('« Réessayer » : le focus ne se perd ni quand un autre geste a relu, ni en vue Carte ; « Carte » ne l’éteint pas', async ({
+    page,
+  }) => {
+    await ouvrir(page);
+    await page.route('**/recherche.json', (r) => r.fulfill(echec));
+    await ville(page).click();
+    await expect(reessayer(page)).toBeVisible();
+    let reprise = await repriseLente(page);
+    await titre(page).click();
+    await reessayer(page).focus();
+    reprise.repondre();
+    await expect(reessayer(page)).toBeHidden();
+    await expect(titre(page)).toBeFocused();
+    await expect(ville(page)).toHaveAttribute('aria-pressed', 'true');
+
+    for (const vue of ['', '&vue=carte']) {
+      await page.unroute('**/recherche.json');
+      await page.route('**/recherche.json', (r) => r.fulfill(echec));
+      await ouvrir(page, `/ecoles/?ville=pointe-noire${vue}`, true);
+      reprise = await repriseLente(page);
+      if (!vue) {
+        // « Carte » lit pour elle, et réussit : la liste attend encore « Réessayer ».
+        reprise.repondre();
+        await page.locator('.liste-vue[data-vue="carte"]').click();
+        await expect.poll(() => reprise.demandes).toBe(1);
+        await page.waitForLoadState('networkidle');
+        await expect(reessayer(page)).toBeVisible();
+      }
+      await reessayer(page).focus();
+      await page.keyboard.press('Enter');
+      reprise.repondre();
+      await expect(reessayer(page)).toBeHidden();
+      await expect(cartes(page)).toHaveCount(7);
+      await expect(page).toHaveURL(/\?ville=pointe-noire&vue=carte$/);
+      await expect(titre(page)).toBeFocused();
+      expect(reprise.demandes).toBe(1);
+    }
+  });
+
   test('toucher une école l’ouvre, même si la liste change pendant le geste', async ({ page }) => {
     await ouvrir(page);
     const lien = cartes(page).first().getByRole('link');
