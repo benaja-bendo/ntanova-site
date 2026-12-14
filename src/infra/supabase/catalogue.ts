@@ -7,6 +7,7 @@ import type { MultiPolygone } from '../../modele/geo';
 import { sansRepetition } from '../../modele/geo-divisions';
 import type { DateInscription } from '../../modele/inscriptions';
 import { listes } from '../../modele/listes';
+import type { EcoleListee } from '../../modele/plan-du-site';
 import type { VueDerivee } from '../../modele/publication';
 import type { AdmissionPublique, MediaPublic, MediasEcole, NouvellePublique } from '../../modele/vitrine';
 import { niveauxConnus, typeConnu, type Valeur } from '../../modele/listes';
@@ -22,8 +23,15 @@ import type {
 
 const TAILLE_PAGE = 1000;
 
-/** `lieux` : la page d'une ville, d'un arrondissement ou d'un quartier, qui ne montre ni image, ni formation, ni frais. */
-export type VueLue = VueDerivee | 'lieux';
+/**
+ * `lieux` : la page d'une ville, d'un arrondissement ou d'un quartier, qui ne montre ni image, ni formation, ni frais. `index` : le
+ * plan du site et `llms.txt`, qui lisent leurs écoles par `ecolesListees`.
+ */
+export type VueLue = VueDerivee | 'lieux' | 'index';
+
+/** L'ordre du catalogue. */
+const parNomPuisSlug = (a: Pick<EcolePubliee, 'nom' | 'slug'>, b: Pick<EcolePubliee, 'nom' | 'slug'>): number =>
+  a.nom.localeCompare(b.nom, 'fr') || a.slug.localeCompare(b.slug);
 
 /**
  * Lot 3a (ticket 314), arbitrage du 13/12 : les chemins de chaque version d'image lue pendant la construction, par base, genre,
@@ -81,6 +89,8 @@ export function creerCatalogue(
   ecoleDuSite(siteId: string): Promise<EcolePubliee | null>;
   /** Ces sites seulement, avec les règles de lecture de la construction : la publication ciblée (ticket 311). */
   ecolesDesSites(siteIds: readonly string[]): Promise<EcolePubliee[]>;
+  /** Toutes les écoles publiées, par les seules colonnes que montrent le plan du site et `llms.txt` (ticket 316). */
+  ecolesListees(): Promise<EcoleListee[]>;
 } {
   /** Le chemin trie sur une clé unique. `null` : les lignes ont bougé entre deux pages (vues seulement). */
   const lirePages = async <T>(chemin: string): Promise<T[] | null> => {
@@ -306,6 +316,30 @@ export function creerCatalogue(
     ecolesDesSites: async (siteIds: readonly string[]) => {
       const valides = siteIds.filter((id) => UUID.test(id));
       return valides.length === 0 ? [] : lireLesEcoles(valides);
+    },
+    ecolesListees: async () => {
+      const lignes = await lireTout<{
+        public_number: number;
+        slug: string;
+        institution_name: string;
+        label: string | null;
+        division_id: string;
+        division_names: string[];
+        updated_at: string;
+      }>(
+        'public_campuses?select=public_number,slug,institution_name,label,division_id,division_names,updated_at&order=id',
+      );
+      return lignes
+        .map((e) => ({
+          numero: String(e.public_number),
+          slug: e.slug,
+          nom: e.institution_name,
+          etiquette: e.label,
+          divisionId: e.division_id,
+          divisionNoms: sansRepetition(e.division_names),
+          misAJourLe: e.updated_at,
+        }))
+        .sort(parNomPuisSlug);
     },
   };
 
@@ -749,6 +783,6 @@ export function creerCatalogue(
             admission: admissionDe.get(e.id) ?? null,
           };
         })
-        .sort((a, b) => a.nom.localeCompare(b.nom, 'fr') || a.slug.localeCompare(b.slug));
+        .sort(parNomPuisSlug);
   }
 }

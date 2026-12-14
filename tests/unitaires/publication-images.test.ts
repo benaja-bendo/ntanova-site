@@ -24,6 +24,7 @@ vi.mock('../../src/infra/index', () => ({
 vi.mock('../../src/publication/rendu', () => ({
   base: () => ({ url: 'http://127.0.0.1:56421', cle: 'cle-essai' }),
 }));
+vi.mock('../../src/ui/formulaires/ouverture', () => ({ formulairesOuverts: false }));
 vi.mock('../../src/publication/registre', () => ({ RegistrePublication: class {} }));
 vi.mock('../../src/publication/manifeste', () => ({
   CHEMIN_MANIFESTE: '/_publication.json',

@@ -2,8 +2,8 @@
  * Le Worker de la publication ciblée (ticket 311, essai, fermé par défaut). Pour une fiche (son lien court, ses photos), le
  * registre dit ce qui se sert : la page calculée à la publication, le fichier construit, « absente » ou « indisponible ». Aucune
  * visite ne calcule de fiche. Réglage `base` (défaut) : la base confirme aussi le droit de servir à chaque visite ; injoignable, la
- * réponse est 503, sans contenu. La page « Les écoles », les lieux et les trois fichiers de la recherche et de la carte, eux, se
- * recalculent à chaque visite (ticket 316). Le reste du site reste les fichiers construits.
+ * réponse est 503, sans contenu. La page « Les écoles », les lieux, les trois fichiers de la recherche et de la carte, le plan du
+ * site et `llms.txt`, eux, se recalculent à chaque visite (ticket 316). Le reste du site reste les fichiers construits.
  */
 import { obtenirLecturesDeFiche } from '../infra/index';
 import {
@@ -14,6 +14,7 @@ import {
   estRessourceDeFiche,
   ressourceFraiche,
   type DemandeImage,
+  type DemandeIndex,
   type DemandeLieu,
   type DemandeRessource,
   type DemandeVue,
@@ -23,14 +24,15 @@ import { VIGNETTES_SUR_LA_FICHE } from '../modele/vitrine';
 import { corpsDeLaVue } from '../modele/vues-derivees';
 import { DELAI_DE_LA_VISITE_MS, ORIGINE_INTERNE, type EnvPublication } from './environnement';
 import { sansImagesAbsentes } from './images';
+import { corpsDeLIndex } from './index-public';
 import { brancher, CHEMIN_MANIFESTE, lireManifeste, type Manifeste } from './manifeste';
 import type { ReponseDeService } from './registre';
 import { base, rendreLieu, rendreListe } from './rendu';
 
 export { RegistrePublication } from './registre';
 
-/** D'où vient la réponse : `calculee` (une fiche à sa publication ; la liste, un lieu ou une vue à la visite), `construite`,
- * `absente`, `indisponible`. */
+/** D'où vient la réponse : `calculee` (une fiche à sa publication ; la liste, un lieu, une vue, le plan du site ou `llms.txt` à la
+ * visite), `construite`, `absente`, `indisponible`. */
 const ORIGINE = 'X-NTanova-Fiche';
 
 type DemandeDePage = { genre: 'fiche' | 'lienCourt'; numero: number; canonique: string };
@@ -56,6 +58,7 @@ export default {
           : redirection(`${demande.canonique}${url.search}`);
       if (demande.genre === 'lieu') return await servirLieu(request, env, contexte, url, demande);
       if (demande.genre === 'vue') return await servirVue(request, env, url, demande);
+      if (demande.genre === 'index') return await servirIndex(request, env, url, demande);
       if (demande.genre === 'image') return await servirImage(request, env, url, demande);
       if (estRessourceDeFiche(demande.genre))
         return await servirRessource(request, env, url, demande as DemandeRessource);
@@ -67,7 +70,7 @@ export default {
       return indisponible(
         env,
         request.method,
-        demande.genre === 'liste' || demande.genre === 'lieu' ? LISTE_INDISPONIBLE : undefined,
+        ['liste', 'lieu', 'index'].includes(demande.genre) ? LISTE_INDISPONIBLE : undefined,
       );
     }
   },
@@ -237,6 +240,22 @@ async function servirVue(
     donnees.ecoles = donnees.ecoles.map((e) => sansImagesAbsentes(e, fichiers));
   }
   return envoyerLeCalcul(request, env, canonique, corpsDeLaVue(vue, donnees));
+}
+
+/**
+ * Le plan du site ou `llms.txt` (ticket 316), comme une vue : ce que la base publie en ce moment, jamais le fichier construit, qui
+ * nommerait une école retirée et tairait une école ajoutée.
+ */
+async function servirIndex(
+  request: Request,
+  env: EnvPublication,
+  url: URL,
+  { index, canonique }: DemandeIndex,
+): Promise<Response> {
+  if (url.pathname !== canonique) return redirection(`${canonique}${url.search}`);
+  const b = base();
+  if (!b) throw new Error('Base non réglée.');
+  return envoyerLeCalcul(request, env, canonique, await corpsDeLIndex(b, index));
 }
 
 /**

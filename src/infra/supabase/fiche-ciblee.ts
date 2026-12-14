@@ -8,6 +8,7 @@ import { construireArbre, ecolesSous, type PageDivision } from '../../modele/geo
 import { isolerLesLieuxAmbigus } from '../../modele/lieux-distincts';
 import type { DossierDImages, GalerieMontree } from '../../modele/image-servie';
 import { listes, niveauxConnus } from '../../modele/listes';
+import type { EcoleListee } from '../../modele/plan-du-site';
 import type { DivisionPublique, DomainePublic, EcolePubliee } from '../../modele/ports';
 import type { HorairesPublies, VueDerivee } from '../../modele/publication';
 import { rattacheAuSite } from '../../modele/rattachement-images';
@@ -212,6 +213,19 @@ export function lecturesDesLieux(
   signal: AbortSignal,
 ): { divisions(): Promise<DivisionPublique[]>; ecoles(): Promise<EcolePubliee[]> } {
   return creerCatalogue(base.url, base.cle, { sansContours: true, vue: 'lieux', signal });
+}
+
+/**
+ * Ce dont se font le plan du site et `llms.txt` en ce moment (ticket 316) : les divisions sans contours et les écoles publiées, deux
+ * lectures tant que chacune tient sur une page. Rien n'est gardé d'une visite à l'autre.
+ */
+export async function lireDonneesDIndex(
+  base: Base,
+  signal: AbortSignal,
+): Promise<{ divisions: DivisionPublique[]; ecoles: EcoleListee[] }> {
+  const catalogue = creerCatalogue(base.url, base.cle, { sansContours: true, vue: 'index', signal });
+  const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecolesListees()]);
+  return { divisions, ecoles };
 }
 
 let divisionsGardees: { divisions: DivisionPublique[]; lues: number } | null = null;

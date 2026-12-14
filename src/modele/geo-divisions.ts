@@ -57,8 +57,11 @@ export function lienCourt(ecole: Pick<EcolePubliee, 'numero'>): string {
   return `/ecoles/${ecole.numero}/`;
 }
 
+/** Ce que l'arbre demande d'une école : où elle est, et de quoi la ranger. Le reste ne compte pas pour lui. */
+export type EcoleRangee = Pick<EcolePubliee, 'divisionId' | 'nom' | 'etiquette'>;
+
 /** Une page de zone du site : une division (ou deux, quand la ville porte le nom de son département). */
-export interface PageDivision {
+export interface PageDivision<E extends EcoleRangee = EcolePubliee> {
   /** La division qui porte la page : la plus fine. */
   division: DivisionPublique;
   /** Les divisions confondues avec elle (le département de même nom), vides sinon. */
@@ -69,10 +72,10 @@ export interface PageDivision {
   chemin: string[];
   /** Le fil d'Ariane (noms), sans répétition. */
   noms: string[];
-  parent: PageDivision | null;
-  enfants: PageDivision[];
+  parent: PageDivision<E> | null;
+  enfants: PageDivision<E>[];
   /** Les campus publiés placés exactement dans cette zone. */
-  ecoles: EcolePubliee[];
+  ecoles: E[];
   /** Le relevé a commencé ici : la zone, ou une zone au-dessus d'elle, est ouverte aux relais. */
   releve: boolean;
 }
@@ -81,14 +84,14 @@ export interface PageDivision {
  * L'arbre des zones qui ont au moins un campus publié, dessus ou dessous, ou où le relevé est ouvert ; les autres n'ont
  * pas de page.
  */
-export interface ArbrePublic {
-  racines: PageDivision[];
+export interface ArbrePublic<E extends EcoleRangee = EcolePubliee> {
+  racines: PageDivision<E>[];
   /** La page d'une adresse (`congo/pointe-noire/tie-tie`). */
-  parAdresse: ReadonlyMap<string, PageDivision>;
+  parAdresse: ReadonlyMap<string, PageDivision<E>>;
   /** La page qui porte une division, par son identifiant (une division fusionnée renvoie à la page de la ville). */
-  parId: ReadonlyMap<string, PageDivision>;
+  parId: ReadonlyMap<string, PageDivision<E>>;
   /** Toutes les pages, du pays au quartier, puis par ordre et par nom. */
-  tous: PageDivision[];
+  tous: PageDivision<E>[];
   /**
    * Publication ciblée seulement (`lieux-distincts.ts`, ticket 316) : les adresses d'avant (`PageDivision.adresse`) que deux lieux
    * demandent. Leurs pages se retrouvent dans `parAdresse` par leur `chemin`.
@@ -97,7 +100,7 @@ export interface ArbrePublic {
 }
 
 /** Tous les campus qui sont dans cette zone, ou dessous. */
-export function ecolesSous(page: PageDivision): EcolePubliee[] {
+export function ecolesSous<E extends EcoleRangee>(page: PageDivision<E>): E[] {
   return [...page.ecoles, ...page.enfants.flatMap(ecolesSous)];
 }
 
@@ -119,17 +122,17 @@ export function parentAvecEcoles(page: PageDivision): PageDivision | null {
 const collateur = new Intl.Collator('fr', { sensitivity: 'base' });
 
 /** L'ordre des écoles d'un lieu. */
-export const parNom = (a: EcolePubliee, b: EcolePubliee): number =>
+export const parNom = (a: EcoleRangee, b: EcoleRangee): number =>
   collateur.compare(a.nom, b.nom) || collateur.compare(a.etiquette ?? '', b.etiquette ?? '');
 
 /**
  * Construit l'arbre. Une zone sans campus publié, ni elle ni dessous, n'a pas de page : la liste d'un pays
  * n'affiche pas quarante arrondissements vides. L'administration voit tout (voir `PortAdministration.divisions`).
  */
-export function construireArbre(
+export function construireArbre<E extends EcoleRangee>(
   divisions: readonly DivisionPublique[],
-  ecoles: readonly EcolePubliee[],
-): ArbrePublic {
+  ecoles: readonly E[],
+): ArbrePublic<E> {
   const parId = new Map(divisions.map((d) => [d.id, d]));
   const enfantsDe = new Map<string, DivisionPublique[]>();
   for (const d of divisions) {
@@ -149,7 +152,7 @@ export function construireArbre(
     return seule && seule.slug === d.slug ? porteur(seule) : d;
   };
 
-  const pages = new Map<string, PageDivision>();
+  const pages = new Map<string, PageDivision<E>>();
   for (const d of divisions) {
     if (porteur(d).id !== d.id) continue;
     pages.set(d.id, {
@@ -164,7 +167,7 @@ export function construireArbre(
       releve: false,
     });
   }
-  const pageDe = (d: DivisionPublique): PageDivision | undefined => pages.get(porteur(d).id);
+  const pageDe = (d: DivisionPublique): PageDivision<E> | undefined => pages.get(porteur(d).id);
 
   for (const d of divisions) {
     const page = pageDe(d);
@@ -202,21 +205,21 @@ export function construireArbre(
   // mais la carte la montre et son lien doit mener quelque part). Leur page dit l'état de la carte (`etat-zone.ts`).
   // Ouvrir un pays ne crée pas la page de chacune de ses villes : seule la zone réglée elle-même en a une.
   // Le département du même nom que la ville (Pointe-Noire, Brazzaville) n'a pas de page : son état compte pour la ville.
-  const departementDuMemeNom = (p: PageDivision): DivisionPublique | undefined => {
+  const departementDuMemeNom = (p: PageDivision<E>): DivisionPublique | undefined => {
     const haut = p.division.parentId ? parId.get(p.division.parentId) : undefined;
     return haut?.niveau === 1 && haut.slug === p.division.slug ? haut : undefined;
   };
   const regleeIci = (d: DivisionPublique | undefined): boolean =>
     !!d && (d.ouverte || d.deploiement !== null);
-  const ouverteDirectement = (p: PageDivision): boolean =>
+  const ouverteDirectement = (p: PageDivision<E>): boolean =>
     regleeIci(p.division) ||
     regleeIci(departementDuMemeNom(p)) ||
     (p.division.niveau !== 0 && p.fusionnees.some(regleeIci));
-  const aUnePage = (p: PageDivision): boolean =>
+  const aUnePage = (p: PageDivision<E>): boolean =>
     p.ecoles.length > 0 || ouverteDirectement(p) || p.enfants.some(aUnePage);
   for (const p of pages.values()) p.enfants = p.enfants.filter(aUnePage);
   const gardees = [...pages.values()].filter(aUnePage);
-  const tri = (a: PageDivision, b: PageDivision) =>
+  const tri = (a: PageDivision<E>, b: PageDivision<E>) =>
     (a.division.ordinal ?? 999) - (b.division.ordinal ?? 999) ||
     collateur.compare(a.division.nom, b.division.nom);
   for (const p of gardees) {
@@ -225,9 +228,9 @@ export function construireArbre(
   }
   gardees.sort((a, b) => a.division.niveau - b.division.niveau || tri(a, b));
 
-  const parAdresse = new Map<string, PageDivision>();
+  const parAdresse = new Map<string, PageDivision<E>>();
   for (const p of gardees) parAdresse.set(p.adresse.join('/'), p);
-  const parIdPublic = new Map<string, PageDivision>();
+  const parIdPublic = new Map<string, PageDivision<E>>();
   for (const p of gardees) {
     parIdPublic.set(p.division.id, p);
     for (const f of p.fusionnees) parIdPublic.set(f.id, p);

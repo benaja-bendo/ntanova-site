@@ -1,9 +1,10 @@
 // Lot 3b (ticket 316) : dans la publication ciblée, la page « Les écoles », les lieux, la recherche, les points et les compteurs de
-// la carte disent ce que la base publie au moment de la visite, jamais ce qu'elle publiait à la construction. Le Worker et ses vraies lectures, sur des vues
-// publiques et un serveur de fichiers en mémoire. L'attendu vient toujours d'une construction propre de l'état courant, par le
-// catalogue entier. Écoles et zones fictives.
+// la carte, le plan du site et `llms.txt` disent ce que la base publie au moment de la visite, jamais ce qu'elle publiait à la
+// construction. Le Worker et ses vraies lectures, sur des vues publiques et un serveur de fichiers en mémoire. L'attendu vient toujours
+// d'une construction propre de l'état courant, par le catalogue entier. Écoles et zones fictives.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { APIContext } from 'astro';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creerCatalogue } from '../../src/infra/supabase/catalogue';
 import { MENTION_ODBL, type FeatureZone } from '../../src/modele/carte/donnees';
@@ -29,11 +30,25 @@ import type { EnvPublication } from '../../src/publication/environnement';
 import { lireFicheCiblee } from '../../src/infra/supabase/fiche-ciblee';
 import { lireLeLieu, type Lieu } from '../../src/publication/lieu';
 import { lireLaListe } from '../../src/publication/liste';
+import { GET as llmsConstruit } from '../../src/pages/llms.txt';
+import { GET as planConstruit } from '../../src/pages/sitemap.xml';
 import worker from '../../src/publication/worker';
 
 const BASE = { url: 'http://127.0.0.1:56421', cle: 'cle-essai' };
 vi.mock('../../src/infra/index', () => ({
   obtenirLecturesDeFiche: () => import('../../src/infra/supabase/fiche-ciblee'),
+  /** Le site que lisent les pages d'une construction de la publication ciblée. */
+  obtenirSite: async () => {
+    const catalogue = creerCatalogue(BASE.url, BASE.cle);
+    const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecoles()]);
+    return { arbre: isolerLesLieuxAmbigus(construireArbre(divisions, ecoles), divisions), ecoles };
+  },
+}));
+const formulaires = vi.hoisted(() => ({ ouverts: false }));
+vi.mock('../../src/ui/formulaires/ouverture', () => ({
+  get formulairesOuverts() {
+    return formulaires.ouverts;
+  },
 }));
 /** Ce dont la page « Les écoles » se fait ; son rendu par Astro se prouve dans `tests/constructions/ecoles-a-la-visite.test.ts`. */
 const matiereDeLaListe = (site: {
@@ -94,7 +109,11 @@ const POINTS = '/carte/ecoles.geojson';
 const ZONES = '/carte/zones.geojson';
 const VUES = [RECHERCHE, POINTS, ZONES];
 const LISTE = '/ecoles/';
-const SURFACES = [...VUES, LISTE];
+const PLAN = '/sitemap.xml';
+const LLMS = '/llms.txt';
+/** Les deux fichiers qui énumèrent les lieux et les fiches : du texte, aux adresses de `ntanova.com`. */
+const INDEX = [PLAN, LLMS];
+const SURFACES = [...VUES, LISTE, ...INDEX];
 
 const uuid = (n: number) => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const CARRE = [
@@ -330,8 +349,14 @@ async function construire(): Promise<Record<string, string>> {
     catalogue.domaines(),
   ]);
   const carte = donneesDeLaCarte({ divisions, ecoles });
+  const demande = { site: new URL('https://ntanova.com') } as APIContext;
+  const index = {
+    [PLAN]: await (await planConstruit(demande)).text(),
+    [LLMS]: await (await llmsConstruit(demande)).text(),
+  };
   b.lectures.length = 0;
   return {
+    ...index,
     [RECHERCHE]: JSON.stringify(lignesDeRecherche(ecoles, divisions)),
     [POINTS]: JSON.stringify(carte.ecoles),
     [ZONES]: JSON.stringify({ ...carte.zones, ...MENTION_ODBL }),
@@ -374,9 +399,11 @@ let disque: Record<string, string>;
 const type = (chemin: string) =>
   chemin.startsWith(LISTE)
     ? 'text/html; charset=utf-8'
-    : chemin === RECHERCHE
-      ? 'application/json'
-      : 'application/geo+json';
+    : ({
+        [RECHERCHE]: 'application/json',
+        [PLAN]: 'application/xml; charset=utf-8',
+        [LLMS]: 'text/plain; charset=utf-8',
+      }[chemin] ?? 'application/geo+json');
 const env = (droits: string) =>
   ({
     PUBLICATION_DROITS: droits,
@@ -395,9 +422,7 @@ const env = (droits: string) =>
           'Cache-Control': 'public, max-age=0, must-revalidate',
           ETag: '"fichier"',
           'X-Content-Type-Options': 'nosniff',
-          ...(chemin === RECHERCHE || chemin === LISTE
-            ? {}
-            : { 'Permissions-Policy': 'geolocation=(self)' }),
+          ...(chemin.startsWith('/carte/') ? { 'Permissions-Policy': 'geolocation=(self)' } : {}),
         };
         if (q.headers.get('If-None-Match') === '"fichier"')
           return new Response(null, { status: 304, headers });
@@ -414,13 +439,13 @@ const conditionnel = (etag: string, method = 'GET') => ({
   headers: { 'If-None-Match': etag },
 });
 
-/** Les trois vues disent exactement ce que dirait une construction propre de cet instant ; la page « Les écoles » aussi. */
+/** Chaque surface dit exactement, octet pour octet, ce que dirait une construction propre de cet instant. */
 async function aJour(surfaces = SURFACES) {
   const attendu = await construire();
   for (const v of surfaces) {
     const r = await demander(v);
     expect(r.status, v).toBe(200);
-    expect(JSON.parse(await r.text()), v).toEqual(JSON.parse(attendu[v]!));
+    expect(await r.text(), v).toBe(attendu[v]);
     expect((await demander(v, conditionnel('"fichier"'))).status, `${v}, ETag du fichier`).toBe(
       200,
     );
@@ -449,6 +474,7 @@ async function refuse(chemin: string, anciens: string[] = []) {
 beforeEach(async () => {
   b = baseNeuve();
   vi.stubGlobal('fetch', parPages);
+  formulaires.ouverts = false;
   disque = await construire();
   lieuxConstruits = {};
 });
@@ -465,7 +491,7 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
       expect(r.headers.get('Cache-Control'), v).toBe('public, max-age=0, must-revalidate');
       expect(r.headers.get('X-Content-Type-Options'), v).toBe('nosniff');
       expect(r.headers.get('Permissions-Policy'), v).toBe(
-        v === RECHERCHE || v === LISTE ? null : 'geolocation=(self)',
+        v.startsWith('/carte/') ? 'geolocation=(self)' : null,
       );
       const etag = r.headers.get('ETag')!;
       const tete = await demander(v, { method: 'HEAD' });
@@ -493,7 +519,7 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
         expect((await demander(v, conditionnel(ancien, 'HEAD'))).status, v).toBe(200);
       }
     }
-    for (const v of [RECHERCHE, POINTS, LISTE]) {
+    for (const v of [RECHERCHE, POINTS, LISTE, ...INDEX]) {
       const corps = await (await demander(v)).text();
       expect(corps).not.toMatch(new RegExp([A, 'École A', ...[31, 32, 41].map(uuid)].join('|')));
       expect(corps).toContain(`-${T}/`);
@@ -596,7 +622,7 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
       expect((await demander(v)).status, v).toBe(200);
     }
     // Le coût d'une visite, en lectures : seulement ce que la vue montre.
-    expect(SURFACES.map((v) => lues[v]!.length)).toEqual([7, 4, 2, 8]);
+    expect(SURFACES.map((v) => lues[v]!.length)).toEqual([7, 4, 2, 8, 2, 2]);
   });
 
   it('retour à une ancienne construction, contrôle actif : rien d’elle ne ressort', async () => {
@@ -610,10 +636,10 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
 
   it('réglage `registre` : le registre ne sait rien d’un ajout ni d’une image, la base reste lue', async () => {
     campus(A).publiee = false;
-    for (const v of [RECHERCHE, LISTE])
+    for (const v of [RECHERCHE, LISTE, ...INDEX])
       expect(await (await demander(v, {}, 'registre')).text()).not.toContain(String(A));
     b.coupee = '*';
-    for (const v of [RECHERCHE, LISTE])
+    for (const v of [RECHERCHE, LISTE, ...INDEX])
       expect((await demander(v, {}, 'registre')).status).toBe(503);
   });
 
@@ -627,6 +653,8 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
     expect(corps).toContain('<h1>Liste momentanément indisponible</h1>');
     expect(corps).toContain('<a href="">Réessayer</a>');
     expect(corps).not.toContain('Brazzaville');
+    b.coupee = 'geo_divisions';
+    for (const v of INDEX) expect(await (await demander(v)).text(), v).toBe(corps);
   });
 
   it('une image posée depuis la construction n’a pas de fichier : ni la liste, ni la recherche ne l’annoncent', async () => {
@@ -672,18 +700,20 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
     expect(cadre(sans)).not.toEqual(cadre(divisions));
   });
 
-  it('le Worker passe avant ces trois fichiers et aucun autre de la carte ; les autres écritures y renvoient', async () => {
+  it('le Worker passe avant ces cinq fichiers et aucun autre de la carte ; les autres écritures y renvoient', async () => {
     const reglage = readFileSync(
       join(import.meta.dirname, '../../wrangler.publication.jsonc'),
       'utf8',
     );
     const premiers = /"run_worker_first":\s*\[([^\]]*)\]/.exec(reglage)?.[1] ?? '';
-    for (const v of VUES) expect(premiers, v).toContain(`"${v}"`);
+    for (const v of [...VUES, ...INDEX]) expect(premiers, v).toContain(`"${v}"`);
     expect(premiers).not.toMatch(/"\/carte\/\*"|style\.json/);
     for (const [ecriture, vers] of [
       ['/recherche%2ejson?v=2', '/recherche.json?v=2'],
       ['/carte%2fecoles.geojson', POINTS],
       ['/carte//zones.geojson', ZONES],
+      ['/sitemap%2exml?v=2', '/sitemap.xml?v=2'],
+      ['//llms.txt', LLMS],
       ['/ecoles/index.html?ou=Brazzaville', '/ecoles/?ou=Brazzaville'],
       ['/ecoles//', LISTE],
     ] as const) {
@@ -697,6 +727,70 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
     expect(premiers).toContain('"/ecoles/*"');
     disque['/carte/style.json'] = '{}';
     expect(await (await demander('/carte/style.json')).text()).toBe('{}');
+  });
+});
+
+describe('lot 3b (ticket 316) : le plan du site et `llms.txt` à la visite', () => {
+  const lire = async (v: string) => (await demander(v)).text();
+
+  it('deux lectures, par les seules colonnes montrées, sans contours : le générateur n’en attend pas d’autre', async () => {
+    for (const v of INDEX) {
+      const lues: string[] = [];
+      vi.stubGlobal('fetch', (a: string, i?: RequestInit) => {
+        const u = new URL(a);
+        lues.push(`${u.pathname.split('/').at(-1)} ${u.searchParams.get('select')}`);
+        expect([...u.searchParams.keys()], v).toEqual(['select', 'order', 'limit', 'offset']);
+        return parPages(a, i);
+      });
+      expect(await lire(v), v).toBe(disque[v]);
+      expect(lues.sort(), v).toEqual([
+        'geo_divisions id,parent_id,level,kind,name,slug,ordinal,aliases,verified_on,open_for_fieldwork,public_status,position',
+        'public_campuses public_number,slug,institution_name,label,division_id,division_names,updated_at',
+      ]);
+    }
+  });
+
+  it('une date changée seule : la fiche et les lieux qui la contiennent, pas le témoin ; `llms.txt` ne change pas', async () => {
+    const jour = async (chemin: string) =>
+      new RegExp(`<loc>https://ntanova\\.com${chemin}</loc><lastmod>([^<]*)<`).exec(
+        await lire(PLAN),
+      )?.[1];
+    const copies = await Promise.all(
+      INDEX.map(async (v) => (await demander(v)).headers.get('ETag')!),
+    );
+    campus(A).updated_at = '2026-12-13T09:00:00+00:00';
+    await aJour(INDEX);
+    for (const a of [`ecole-1-${A}/`, 'pointe-noire/tie-tie/', 'pointe-noire/'])
+      expect(await jour(`/ecoles/${a}`), a).toBe('2026-12-13');
+    for (const a of [`ecole-2-${T}/`, 'brazzaville/moungali/', 'brazzaville/'])
+      expect(await jour(`/ecoles/${a}`), a).toBe('2026-11-02');
+    expect((await demander(PLAN, conditionnel(copies[0]!))).status).toBe(200);
+    expect((await demander(LLMS, conditionnel(copies[1]!))).status).toBe(304);
+  });
+
+  it('un lieu vidé sort des deux fichiers et y revient avec son école ; même nom : l’adresse décide de l’ordre', async () => {
+    const MOUNGALI = 'https://ntanova.com/ecoles/brazzaville/moungali/';
+    for (const publiee of [true, false, true]) {
+      campus(T).publiee = publiee;
+      await aJour(INDEX);
+      for (const v of INDEX) expect((await lire(v)).includes(MOUNGALI), v).toBe(publiee);
+    }
+    // La base rend les écoles par identifiant : sans le second critère, la fiche « b » sortirait avant la « a ».
+    Object.assign(campus(A), { institution_name: 'Même nom', slug: 'b' });
+    Object.assign(campus(N), { institution_name: 'Même nom', slug: 'a', publiee: true });
+    Object.assign(campus(T), { institution_name: 'Autre nom' });
+    await aJour(INDEX);
+    for (const v of INDEX)
+      expect((await lire(v)).match(/-\d{6}\//g), v).toEqual([`-${T}/`, `-${N}/`, `-${A}/`]);
+  });
+
+  it('contact et annuaire : dans les deux fichiers si les formulaires sont ouverts, comme à la construction', async () => {
+    for (const ouverts of [true, false]) {
+      formulaires.ouverts = ouverts;
+      await aJour(INDEX);
+      for (const v of INDEX)
+        expect((await lire(v)).includes('https://ntanova.com/contact/'), v).toBe(ouverts);
+    }
   });
 });
 
@@ -1034,6 +1128,16 @@ describe('lot 3b (ticket 316) : les lieux à la visite', () => {
         '/ecoles/brazzaville/',
         ...(auPort ? [`${VILLE}port/`] : []),
       ]);
+      // Le plan du site et `llms.txt` n'annoncent que des pages qui répondent : ni l'adresse commune, ni ce qui est vide.
+      await aJour(INDEX);
+      for (const v of INDEX) {
+        const corps = await (await demander(v)).text();
+        const lieux = corps.match(/(?<=https:\/\/ntanova\.com)\/ecoles\/(?:[a-z-]+\/)+(?=[<)])/g)!;
+        expect(lieux, v).toContain('/ecoles/brazzaville/moungali/');
+        expect(lieux.includes(`${VILLE}port/`), v).toBe(auPort);
+        expect(lieux, v).not.toContain(VILLE);
+        for (const a of lieux) expect((await demander(a)).status, `${v} : ${a}`).toBe(200);
+      }
       expect(await (await demander('/ecoles/brazzaville/moungali/')).text()).toBe(temoin);
     }
   });
@@ -1177,7 +1281,10 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
       geste();
     };
   };
+  const PAGINEES = [...VUES, ...INDEX];
   const identifiants = async (v: string, r: Response): Promise<string[]> => {
+    if (INDEX.includes(v))
+      return (await r.text()).match(/(?<=-)\d{6}(?=\/[<)])/g)!.map((n) => uuid(Number(n) - 299990));
     const d = await r.json();
     return v === POINTS
       ? (d as { features: { properties: { id: string } }[] }).features.map((f) => f.properties.id)
@@ -1213,7 +1320,7 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
     [2500, 3],
   ])('%i écoles, rien ne change : toutes, une fois chacune, en %i pages', async (n, pages) => {
     peupler(n);
-    for (const v of VUES) {
+    for (const v of PAGINEES) {
       b.lectures.length = 0;
       const r = await demander(v);
       expect(pagesDEcoles(), v).toBe(pages);
@@ -1230,7 +1337,7 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
   ] as const)(
     '%s (%i écoles) : la lecture reprend ; aucune école perdue ni double, ni compteur faux ailleurs',
     async (_, n, page, geste) => {
-      for (const v of VUES) {
+      for (const v of PAGINEES) {
         peupler(n);
         let lues = 0;
         b.entrePages = (nom) => {
@@ -1246,7 +1353,7 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
   );
 
   it('un autre changement pendant la reprise : 503 neutre, sans ancien 304 ; la visite suivante est exacte', async () => {
-    for (const v of VUES) {
+    for (const v of PAGINEES) {
       peupler(1005);
       const etag = (await demander(v)).headers.get('ETag')!;
       const bouger = (nom: string, debut: number) => {
@@ -1285,7 +1392,7 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
   });
 
   it('un ajout et un retrait qui se compensent ne se voient pas : les autres écoles restent exactes', async () => {
-    for (const v of VUES) {
+    for (const v of PAGINEES) {
       peupler(1001);
       const restees = b.ecoles.slice(1).map((e) => e.id);
       unefois('public_campuses', 0, () => {
@@ -1305,12 +1412,12 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
   });
 
   it('un retrait déjà fait quand la visite commence n’y paraît jamais, même si une page bouge ensuite', async () => {
-    for (const v of [RECHERCHE, POINTS]) {
+    for (const v of [RECHERCHE, POINTS, ...INDEX]) {
       peupler(1003);
       const retiree = b.ecoles[500]!.id;
       b.ecoles.splice(500, 1);
       unefois('public_campuses', 0, ajouter);
-      expect(await (await demander(v)).text(), v).not.toContain(retiree);
+      expect(await identifiants(v, await demander(v)), v).not.toContain(retiree);
     }
   });
 
@@ -1412,7 +1519,7 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
   it('zones décalées pendant la lecture : aucune zone perdue ni double', async () => {
     // Tié-Tié est la première ligne de la seconde page.
     const base = b.zones;
-    for (const v of VUES) {
+    for (const v of PAGINEES) {
       b.zones = [
         zone('a0', null, 0, 'Ailleurs'),
         ...Array.from({ length: 992 }, (_, i) =>

@@ -12,7 +12,7 @@
 import { ecolesSous, lienDivision, lienEcole, type PageDivision } from './geo-divisions';
 import { PAGE_CONTACT, PAGE_CONTRIBUER } from './liens-demandes';
 import { PAGES_DE_TRANSPARENCE } from './pages-de-confiance';
-import type { EcolePubliee } from './ports';
+import type { EcoleListee } from './plan-du-site';
 
 const PAGES_PRINCIPALES = [
   {
@@ -66,10 +66,11 @@ const sansCrochets = (texte: string) => texte.replace(/[[\]]/g, '');
 const lien = (texte: string, adresse: string) => `[${sansCrochets(texte)}](${adresse})`;
 
 /** Le nom d'un lieu, de la ville au quartier : « Pointe-Noire › Ngoyo ». */
-const nomDuLieu = (lieu: PageDivision) => lieu.noms.slice(-lieu.chemin.length).join(' › ');
+const nomDuLieu = (lieu: PageDivision<EcoleListee>) =>
+  lieu.noms.slice(-lieu.chemin.length).join(' › ');
 
 /** Le nom d'une école, son implantation, et où elle est (sans le pays) : « Complexe X, Campus 2 (Pointe-Noire, Ngoyo) ». */
-const nomDeLEcole = (e: EcolePubliee) => {
+const nomDeLEcole = (e: EcoleListee) => {
   const nom = sansCrochets(e.etiquette ? `${e.nom}, ${e.etiquette}` : e.nom);
   const ou = e.divisionNoms.slice(1).join(', ');
   return { nom, ou };
@@ -78,8 +79,8 @@ const nomDeLEcole = (e: EcolePubliee) => {
 /** Le fichier `llms.txt`, aux adresses absolues de `base` (`https://ntanova.com`). */
 export function llmsTxt(
   base: string,
-  lieux: readonly PageDivision[],
-  ecoles: readonly EcolePubliee[],
+  lieux: readonly PageDivision<EcoleListee>[],
+  ecoles: readonly EcoleListee[],
   formulairesOuverts = false,
 ): string {
   const url = (chemin: string) => new URL(chemin, base).href;
