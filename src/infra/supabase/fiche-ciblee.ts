@@ -4,9 +4,15 @@
  * droit de servir. Clé publique, vues publiques, jamais un brouillon.
  */
 import type { EcoleOrientee } from '../../modele/accueil';
+import type { AdresseRevendiquee } from '../../modele/adresses-ecoles';
 import type { EcoleSituee } from '../../modele/carte-accueil';
 import { ecolesProches, RAYON_ECOLES_PROCHES_M } from '../../modele/fiche-mince';
-import { construireArbre, ecolesSous, type PageDivision } from '../../modele/geo-divisions';
+import {
+  construireArbre,
+  ecolesSous,
+  sansRepetition,
+  type PageDivision,
+} from '../../modele/geo-divisions';
 import { isolerLesLieuxAmbigus } from '../../modele/lieux-distincts';
 import type { DossierDImages, GalerieMontree } from '../../modele/image-servie';
 import { listes, niveauxConnus } from '../../modele/listes';
@@ -76,19 +82,136 @@ export async function lireHorairesPublies(
   return l ? { slug: l.slug, horaires: l.shifts ?? [], revision: l.shifts_revision ?? null } : null;
 }
 
-/** Parmi ces numéros, ceux que la base publie : ce qui confirme le droit de servir (réglage `base`). */
-export async function lirePubliees(
+/**
+ * Parmi ces numéros, ceux que la base publie et le nom de leur adresse d'aujourd'hui, en une lecture : ce qui confirme le droit de
+ * servir (réglage `base`) et dit où mène une adresse d'avant (ticket 316).
+ */
+export async function lireAdressesPubliees(
   base: Base,
   numeros: readonly number[],
   signal?: AbortSignal,
-): Promise<Set<number>> {
-  if (numeros.length === 0) return new Set();
-  const lignes = await lire<{ public_number: number }>(
+): Promise<Map<number, string>> {
+  if (numeros.length === 0) return new Map();
+  const lignes = await lire<{ public_number: number; slug: string }>(
     base,
-    `public_campuses?select=public_number&public_number=in.(${numeros.join(',')})&order=public_number`,
+    `public_campuses?select=public_number,slug&public_number=in.(${numeros.join(',')})&order=public_number`,
     signal,
   );
-  return new Set(lignes.map((l) => l.public_number));
+  return new Map(
+    lignes.filter((l) => numeros.includes(l.public_number)).map((l) => [l.public_number, l.slug]),
+  );
+}
+
+/** Le chemin ltree d'une division (`congo.pointe_noire.pointe_noire.tie_tie`) en adresse, sans répétition. */
+const adresseDuChemin = (chemin: string) =>
+  sansRepetition(chemin.split('.').map((l) => l.replaceAll('_', '-')));
+
+interface LigneFusion {
+  from_number: number;
+  from_slug: string;
+  from_division_path: string;
+  to_number: number;
+  to_slug: string;
+}
+
+/**
+ * La fusion d'un numéro qui n'est plus publié (ticket 316) : l'école gardée, encore publiée, son nom d'aujourd'hui et le dernier
+ * nom du doublon. Une marche, comme la vue ; deux cibles différentes ne mènent nulle part.
+ */
+export async function lireFusion(
+  base: Base,
+  numero: number,
+  signal?: AbortSignal,
+): Promise<{ deSlug: string; vers: number; versSlug: string } | null> {
+  const lignes = (
+    await lire<LigneFusion>(
+      base,
+      `public_campus_redirects?select=from_number,from_slug,to_number,to_slug&from_number=eq.${numero}&order=to_number`,
+      signal,
+    )
+  ).filter((l) => l.from_number === numero);
+  const [l] = lignes;
+  if (!l || lignes.some((x) => x.to_number !== l.to_number)) return null;
+  return { deSlug: l.from_slug, vers: l.to_number, versSlug: l.to_slug };
+}
+
+/** Ce nom a-t-il été celui de l'adresse de cette fiche publiée (ticket 316) ? */
+export async function aEuCeNom(
+  base: Base,
+  numero: number,
+  slug: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const lignes = await lire<{ public_number: number; former_slug: string }>(
+    base,
+    `public_campus_former_addresses?select=public_number,former_slug&public_number=eq.${numero}&former_slug=eq.${slug}&order=public_number`,
+    signal,
+  );
+  return lignes.some((l) => l.public_number === numero && l.former_slug === slug);
+}
+
+/**
+ * Qui revendique, en ce moment, une adresse sans numéro de ce nom (ticket 316), en trois lectures parallèles bornées à ce nom et
+ * aux écoles qui la revendiquaient à la construction (`titulaires`, une ou deux en pratique) : les écoles publiées qui le portent
+ * ou qui en sont titulaires, celles qui l'ont porté, les doublons fusionnés de ce nom ou titulaires.
+ */
+export async function lireRevendications(
+  base: Base,
+  titulaires: readonly number[],
+  slug: string,
+  signal?: AbortSignal,
+): Promise<{
+  publiees: AdresseRevendiquee[];
+  anciennes: AdresseRevendiquee[];
+  fusions: (AdresseRevendiquee & { vers: number; versSlug: string })[];
+}> {
+  // Des égalités seulement, comme pour le nom : un numéro du manifeste qui ne serait pas un entier n'est jamais lu.
+  const numeros = titulaires.filter((n) => Number.isSafeInteger(n));
+  const ou = (colonne: string, numero: string) =>
+    `or=(${[`${colonne}.eq.${slug}`, ...numeros.map((n) => `${numero}.eq.${n}`)].join(',')})`;
+  const [publiees, anciennes, fusions] = await Promise.all([
+    lire<{ public_number: number; slug: string; division_slugs: string[] }>(
+      base,
+      `public_campuses?select=public_number,slug,division_slugs&${ou('slug', 'public_number')}&order=public_number`,
+      signal,
+    ),
+    lire<{ public_number: number; former_slug: string; former_division_path: string }>(
+      base,
+      `public_campus_former_addresses?select=public_number,former_slug,former_division_path&former_slug=eq.${slug}&order=public_number`,
+      signal,
+    ),
+    lire<LigneFusion>(
+      base,
+      `public_campus_redirects?select=from_number,from_slug,from_division_path,to_number,to_slug&${ou('from_slug', 'from_number')}&order=from_number`,
+      signal,
+    ),
+  ]);
+  // Comme la base filtre : une ligne d'un autre nom ou d'une autre école ne compte pas.
+  return {
+    publiees: publiees
+      .filter((l) => l.slug === slug || numeros.includes(l.public_number))
+      .map((l) => ({
+        numero: l.public_number,
+        slug: l.slug,
+        adresse: sansRepetition(l.division_slugs ?? []),
+      })),
+    anciennes: anciennes
+      .filter((l) => l.former_slug === slug)
+      .map((l) => ({
+        numero: l.public_number,
+        slug: l.former_slug,
+        adresse: adresseDuChemin(l.former_division_path),
+      })),
+    fusions: fusions
+      .filter((l) => l.from_slug === slug || numeros.includes(l.from_number))
+      .map((l) => ({
+        numero: l.from_number,
+        slug: l.from_slug,
+        adresse: adresseDuChemin(l.from_division_path),
+        vers: l.to_number,
+        versSlug: l.to_slug,
+      })),
+  };
 }
 
 /**

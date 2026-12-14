@@ -300,15 +300,25 @@ it('l’accueil, « Toutes les villes » et chaque lieu répondent comme une con
       ),
     ]),
   ].filter((a) => !/\/exemple-|\/rebaptisee/.test(a));
-  // L'adresse d'avant d'une école n'est pas un lieu : son renvoi construit sort tel quel, panne comprise.
+  // L'adresse d'avant d'une école n'est pas un lieu : jamais son renvoi construit, mais un saut vers la fiche d'aujourd'hui, que la
+  // base confirme à chaque visite ; en panne, rien d'ancien (ticket 316, anciennes adresses).
   const anciennesEcoles = sansNumero(c0).filter((a) => /-(numero-1|222222)\/$/.test(a));
-  expect(anciennesEcoles).toContain(
-    '/ecoles/congo/pointe-noire/secteur-123456/photos/exemple-ecole-222222/',
+  expect(anciennesEcoles).toEqual(
+    expect.arrayContaining([
+      '/ecoles/congo/pointe-noire/secteur-123456/photos/exemple-ecole-222222/',
+      '/ecoles/congo/pointe-noire/tie-tie/exemple-ecole-numero-1/',
+      '/ecoles/tie-tie/exemple-ecole-numero-1/',
+    ]),
   );
-  const renvoiConstruit = async () => {
+  const renvoiConstruit = async (enPanne = false) => {
     for (const a of anciennesEcoles) {
-      const r = await demander(a);
-      expect([r.status, await r.text()], a).toEqual([200, page(c0, a)]);
+      const vers = /http-equiv="refresh" content="0; url=([^"]*)"/.exec(page(c0, a))![1];
+      const r = await demander(`${a}?depuis=qr`);
+      const lu = [r.status, r.headers.get('Location'), r.headers.get('Cache-Control')];
+      expect(lu, a).toEqual(
+        enPanne ? [503, null, 'no-store'] : [307, `${vers}?depuis=qr`, 'no-store'],
+      );
+      expect(await r.text(), a).not.toMatch(/\[Exemple\]|exemple-ecole/);
     }
   };
   for (const a of [
@@ -372,7 +382,7 @@ it('l’accueil, « Toutes les villes » et chaque lieu répondent comme une con
       expect(lu, a).toEqual([503, 'no-store', null]);
       expect(await r.text(), a).not.toMatch(/\[Exemple\]/);
     }
-  await renvoiConstruit();
+  await renvoiConstruit(true);
   coupee = false;
 });
 

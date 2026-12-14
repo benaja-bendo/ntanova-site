@@ -143,6 +143,8 @@ function vue(nom: string): Record<string, unknown>[] {
       .sort((x, y) => x.sort_order - y.sort_order) as unknown as Record<string, unknown>[];
   if (nom === 'public_campus_photos') return b.photos.filter((p) => publie(p.campus_id));
   if (nom === 'public_campus_posts') return b.nouvelles.filter((n) => publie(n.campus_id));
+  // Aucun doublon fusionné dans ces écoles : le Worker y cherche une école retirée (ticket 316).
+  if (nom === 'public_campus_redirects') return [];
   throw new Error(`Vue inattendue : ${nom}`);
 }
 const postgrest = async (adresse: string | URL | Request) => {

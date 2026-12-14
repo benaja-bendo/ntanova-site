@@ -44,9 +44,16 @@ export interface Manifeste {
   tetes?: Readonly<Record<PageDeCompteurs, string>>;
   /**
    * Les lieux construits et leurs anciens liens, sans `/ecoles/` ni barre finale (`pointe-noire/tie-tie`, ticket 316), même quand
-   * leur nom a la forme d'une fiche. Les autres pages qui ne sont pas d'une fiche renvoient à une école : le Worker les laisse.
+   * leur nom a la forme d'une fiche.
    */
   lieux?: ReadonlySet<string>;
+  /**
+   * Les adresses sans numéro qui renvoient à une fiche (celles d'avant le 08/11, `tie-tie/<nom>`), écrites comme les lieux : les
+   * écoles qui revendiquaient chacune à la construction, par leur propre numéro (celui du doublon, non de l'école gardée ; deux
+   * ou plus : une adresse disputée, qui ne mène nulle part jusqu'à la construction suivante ; ticket 316). Absent d'une
+   * construction plus ancienne : le Worker laisse alors ces renvois tels quels.
+   */
+  anciennes?: Readonly<Record<string, readonly number[]>>;
   /** L'étendue du contour de chaque division qui en a un, par identifiant : ce qu'il faut pour cadrer la carte sur elle. */
   etendues?: Readonly<Record<string, Fenetre>>;
   /** Par adresse canonique. */
