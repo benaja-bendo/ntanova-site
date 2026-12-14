@@ -151,12 +151,13 @@ export async function aEuCeNom(
 }
 
 /**
- * Qui revendique, en ce moment, une adresse sans numéro de ce nom (ticket 316), en trois lectures parallèles bornées à ce nom et à
- * l'école de la construction : les écoles publiées qui le portent, celles qui l'ont porté, les doublons fusionnés.
+ * Qui revendique, en ce moment, une adresse sans numéro de ce nom (ticket 316), en trois lectures parallèles bornées à ce nom et
+ * aux écoles qui la revendiquaient à la construction (`titulaires`, une ou deux en pratique) : les écoles publiées qui le portent
+ * ou qui en sont titulaires, celles qui l'ont porté, les doublons fusionnés de ce nom ou titulaires.
  */
 export async function lireRevendications(
   base: Base,
-  numero: number,
+  titulaires: readonly number[],
   slug: string,
   signal?: AbortSignal,
 ): Promise<{
@@ -164,10 +165,14 @@ export async function lireRevendications(
   anciennes: AdresseRevendiquee[];
   fusions: (AdresseRevendiquee & { vers: number; versSlug: string })[];
 }> {
+  // Des égalités seulement, comme pour le nom : un numéro du manifeste qui ne serait pas un entier n'est jamais lu.
+  const numeros = titulaires.filter((n) => Number.isSafeInteger(n));
+  const ou = (colonne: string, numero: string) =>
+    `or=(${[`${colonne}.eq.${slug}`, ...numeros.map((n) => `${numero}.eq.${n}`)].join(',')})`;
   const [publiees, anciennes, fusions] = await Promise.all([
     lire<{ public_number: number; slug: string; division_slugs: string[] }>(
       base,
-      `public_campuses?select=public_number,slug,division_slugs&or=(slug.eq.${slug},public_number.eq.${numero})&order=public_number`,
+      `public_campuses?select=public_number,slug,division_slugs&${ou('slug', 'public_number')}&order=public_number`,
       signal,
     ),
     lire<{ public_number: number; former_slug: string; former_division_path: string }>(
@@ -177,14 +182,14 @@ export async function lireRevendications(
     ),
     lire<LigneFusion>(
       base,
-      `public_campus_redirects?select=from_number,from_slug,from_division_path,to_number,to_slug&or=(from_slug.eq.${slug},from_number.eq.${numero})&order=from_number`,
+      `public_campus_redirects?select=from_number,from_slug,from_division_path,to_number,to_slug&${ou('from_slug', 'from_number')}&order=from_number`,
       signal,
     ),
   ]);
   // Comme la base filtre : une ligne d'un autre nom ou d'une autre école ne compte pas.
   return {
     publiees: publiees
-      .filter((l) => l.slug === slug || l.public_number === numero)
+      .filter((l) => l.slug === slug || numeros.includes(l.public_number))
       .map((l) => ({
         numero: l.public_number,
         slug: l.slug,
@@ -198,7 +203,7 @@ export async function lireRevendications(
         adresse: adresseDuChemin(l.former_division_path),
       })),
     fusions: fusions
-      .filter((l) => l.from_slug === slug || l.from_number === numero)
+      .filter((l) => l.from_slug === slug || numeros.includes(l.from_number))
       .map((l) => ({
         numero: l.from_number,
         slug: l.from_slug,

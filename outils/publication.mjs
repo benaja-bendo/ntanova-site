@@ -207,7 +207,9 @@ export default function integrationPublication() {
           const page = lieu ? null : pageConstruite(c, html);
           if (page) pages[page[0]] = page[1];
           const ancienne = lieu || page ? null : ancienneAdresseConstruite(c, html, fiches);
-          if (ancienne) anciennes[ancienne[0]] = ancienne[1];
+          // Les écoles qui la revendiquaient, chacune par son numéro, et non celle où mène le renvoi : un doublon fusionné reste
+          // lui-même, une adresse disputée le reste (ticket 316). Aucune : elle ne mènera nulle part.
+          if (ancienne) anciennes[ancienne[0]] = releve?.titulaires?.get(ancienne[0]) ?? [];
         }
         ressources.sort();
         const versionsLues = globalThis[REGISTRE_VERSIONS];
@@ -253,7 +255,7 @@ export default function integrationPublication() {
           }),
         );
         logger.info(
-          `${Object.keys(pages).length} page(s) de fiche, ${lieux.length} lieu(x) ou ancien(s) lien(s), ${Object.keys(anciennes).length} adresse(s) d'avant d'une école, ${ressources.length} ressource(s) numérotée(s) et ${Object.keys(images).length} image(s) au manifeste.`,
+          `${Object.keys(pages).length} page(s) de fiche, ${lieux.length} lieu(x) ou ancien(s) lien(s), ${Object.keys(anciennes).length} adresse(s) d'avant d'une école (${Object.values(anciennes).filter((t) => t.length !== 1).length} disputée(s) ou sans titulaire), ${ressources.length} ressource(s) numérotée(s) et ${Object.keys(images).length} image(s) au manifeste.`,
         );
       },
     },

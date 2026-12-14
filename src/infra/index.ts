@@ -116,6 +116,8 @@ interface ReleveDesImages {
   ecoles: Map<string, number[]>;
   galeries: Map<string, GalerieMontree>;
   etendues: Record<string, Fenetre>;
+  /** Les écoles qui revendiquent chaque adresse sans numéro, chacune par son propre numéro. */
+  titulaires?: Map<string, number[]>;
 }
 
 let site: Promise<Site> | null = null;
@@ -163,6 +165,12 @@ export function obtenirSite(): Promise<Site> {
           photos: e.medias?.galerie ?? [],
         });
       }
+      // Qui revendiquait chaque adresse sans numéro à cette lecture : la visite n'en jugera qu'avec eux.
+      releve.titulaires = (await import('../modele/adresses-ecoles')).titulairesSansNumero({
+        ecoles,
+        redirections,
+        anciennesAdresses,
+      });
     }
     let arbre = construireArbre(divisions, ecoles);
     // Comme à la visite : aucun lien construit ne mène à un lieu que son adresse ne désigne pas.

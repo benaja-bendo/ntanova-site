@@ -10,7 +10,11 @@ import {
   pageConstruite,
   ressourceConstruite,
 } from '../../outils/publication.mjs';
-import { formesSansNumero } from '../../src/modele/adresses-ecoles';
+import {
+  ecoleDeLAncienneAdresse,
+  formesSansNumero,
+  titulairesSansNumero,
+} from '../../src/modele/adresses-ecoles';
 import { fichesLiees } from '../../src/modele/liens-de-fiches';
 import { numerosSansVersion } from '../../src/modele/version-publique';
 import {
@@ -81,13 +85,13 @@ vi.mock('../../src/infra/index', () => ({
         etatBase.anciennes.some((a) => a.numero === numero && a.slug === slug)
       );
     },
-    lireRevendications: async (_base: unknown, numero: number, slug: string) => {
-      etatBase.lectures.push(`revendications ${numero} ${slug}`);
+    lireRevendications: async (_base: unknown, titulaires: readonly number[], slug: string) => {
+      etatBase.lectures.push(`revendications ${titulaires.join(',')} ${slug}`);
       if (etatBase.coupee) throw new Error('Lecture de la base refusée (503).');
       const publiee = (n: number) => etatBase.publiees.has(n);
       return {
         publiees: [...etatBase.publiees.keys()]
-          .filter((n) => n === numero || etatBase.noms.get(n) === slug)
+          .filter((n) => titulaires.includes(n) || etatBase.noms.get(n) === slug)
           .map((n) => ({
             numero: n,
             slug: etatBase.noms.get(n) ?? 'ecole',
@@ -95,7 +99,7 @@ vi.mock('../../src/infra/index', () => ({
           })),
         anciennes: etatBase.anciennes.filter((a) => a.slug === slug && publiee(a.numero)),
         fusions: etatBase.fusions
-          .filter((f) => (f.slug === slug || f.numero === numero) && publiee(f.vers))
+          .filter((f) => (f.slug === slug || titulaires.includes(f.numero)) && publiee(f.vers))
           .map((f) => ({ ...f, versSlug: etatBase.noms.get(f.vers) ?? 'ecole' })),
       };
     },
@@ -1566,11 +1570,17 @@ describe('lot 3b (ticket 316) : les anciennes adresses des écoles', () => {
     '/ecoles/congo/pointe-noire/tie-tie/complexe-beta/': renvoi('/ecoles/complexe-beta-400002/'),
     '/ecoles/tie-tie/complexe-beta/': renvoi('/ecoles/complexe-beta-400002/'),
     '/ecoles/tie-tie/doublon/': renvoi('/ecoles/doublon-400010/'),
+    // Comme le site statique, qui donne au nom repris l'école qui le porte aujourd'hui (B1, contre-vérification du pilote).
+    '/ecoles/congo/pointe-noire/tie-tie/ecole-six/': renvoi('/ecoles/ecole-six-400006/'),
+    '/ecoles/tie-tie/ecole-six/': renvoi('/ecoles/ecole-six-400006/'),
+    // Un doublon déjà fusionné à la construction : son adresse d'avant renvoie à l'école gardée (B2).
+    '/ecoles/congo/pointe-noire/tie-tie/doublon/': renvoi('/ecoles/gardee-400011/'),
   };
-  const ANCIENNES = {
-    'congo/pointe-noire/tie-tie/complexe-beta': A,
-    'tie-tie/complexe-beta': A,
-    'tie-tie/doublon': D,
+  // Les écoles qui revendiquaient chacune à la construction, chacune par son numéro.
+  const ANCIENNES: Record<string, number[]> = {
+    'congo/pointe-noire/tie-tie/complexe-beta': [A],
+    'tie-tie/complexe-beta': [A],
+    'tie-tie/doublon': [D],
   };
 
   function monterFiches({ anciennes = true } = {}) {
@@ -1816,6 +1826,120 @@ describe('lot 3b (ticket 316) : les anciennes adresses des écoles', () => {
     await refuse(await demander('/ecoles/400010/'), 404);
   });
 
+  /** Chaque écriture, en GET et en HEAD, avec l'ETag fort puis faible de son fichier construit : la même réponse. */
+  async function partout(
+    demander: (chemin: string, init?: RequestInit) => Promise<Response>,
+    chemins: string[],
+    juger: (reponse: Response, chemin: string) => Promise<void>,
+  ) {
+    for (const chemin of chemins)
+      for (const method of ['GET', 'HEAD'])
+        for (const etag of [`"f${chemin.length}"`, `W/"f${chemin.length}"`])
+          await juger(
+            await demander(`${chemin}?depuis=qr`, { method, headers: { 'If-None-Match': etag } }),
+            chemin,
+          );
+  }
+
+  it('B1 : une adresse disputée à la construction ne change jamais de titulaire quand l’autre école est retirée puis rétablie', async () => {
+    const { r, demander } = monterFiches();
+    // À la construction, A a déjà porté le nom de B à Tié-Tié : les deux revendiquent ses adresses sans numéro.
+    etatBase.publiees.set(B, null);
+    etatBase.noms.set(B, 'ecole-six');
+    etatBase.anciennes.push({ numero: A, slug: 'ecole-six', adresse: TT });
+    const titulaires = titulairesSansNumero({
+      ecoles: [
+        { adresse: TT, slug: 'complexe-beta', numero: String(A) },
+        { adresse: TT, slug: 'ecole-six', numero: String(B) },
+      ],
+      redirections: [],
+      anciennesAdresses: [{ chemin: TT, slug: 'ecole-six', numero: String(A) }],
+    });
+    const disputees = ['congo/pointe-noire/tie-tie/ecole-six', 'tie-tie/ecole-six'];
+    for (const d of disputees) expect(titulaires.get(d)).toEqual([A, B]);
+    etatManifeste.courant = {
+      ...etatManifeste.courant!,
+      anciennes: {
+        ...ANCIENNES,
+        ...Object.fromEntries(disputees.map((d) => [d, titulaires.get(d)!])),
+      },
+    };
+    const chemins = disputees.map((d) => `/ecoles/${d}/`);
+    const neutre = (reponse: Response) =>
+      refuse(reponse, 404, ['ecole-six', 'complexe-beta', '400002', '400006']);
+    await partout(demander, chemins, neutre);
+    // A retirée : son nom d'avant quitte la base, pas le manifeste ; l'adresse ne passe pas à B.
+    etatBase.publiees.delete(A);
+    await r.emettre('retrait', A);
+    await partout(demander, chemins, neutre);
+    // A rétablie.
+    etatBase.publiees.set(A, null);
+    await r.emettre('retablissement', A);
+    await partout(demander, chemins, neutre);
+    // Une seule lecture groupée, bornée à ce nom et à ses deux titulaires ; aucune pour une adresse sans titulaire.
+    etatBase.lectures = [];
+    await demander(chemins[0]!);
+    expect(etatBase.lectures).toEqual([`revendications ${A},${B} ecole-six`]);
+    etatManifeste.courant = {
+      ...etatManifeste.courant!,
+      anciennes: { ...etatManifeste.courant!.anciennes, [disputees[0]!]: [] },
+    };
+    etatBase.lectures = [];
+    await neutre(await demander(chemins[0]!));
+    expect(etatBase.lectures).toEqual([]);
+    // Panne : rien non plus, sans 404 qui fasse croire à une absence.
+    etatBase.coupee = true;
+    await refuse(await demander(chemins[1]!), 503, ['ecole-six', '400006']);
+  });
+
+  it('B2 : un doublon fusionné avant la construction garde son identité ; seule sa fusion directe vers une école publiée mène ailleurs', async () => {
+    const { r, demander } = monterFiches();
+    etatBase.publiees.delete(D);
+    etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: K }];
+    await r.emettre('retrait', D);
+    // Ses adresses sans numéro sont à lui, non à l'école où menait le renvoi construit.
+    const titulaires = titulairesSansNumero({
+      ecoles: [{ adresse: TT, slug: 'gardee', numero: String(K) }],
+      redirections: [
+        { de: { chemin: TT, slug: 'doublon', numero: String(D) }, versNumero: String(K) },
+      ],
+      anciennesAdresses: [],
+    });
+    expect(titulaires.get('congo/pointe-noire/tie-tie/doublon')).toEqual([D]);
+    etatManifeste.courant = {
+      ...etatManifeste.courant!,
+      anciennes: {
+        ...ANCIENNES,
+        'congo/pointe-noire/tie-tie/doublon': titulaires.get('congo/pointe-noire/tie-tie/doublon')!,
+      },
+    };
+    const trois = [
+      '/ecoles/congo/pointe-noire/tie-tie/doublon/',
+      '/ecoles/400010/',
+      '/ecoles/doublon-400010/',
+    ];
+    const versK = (reponse: Response) => renvoieVers(reponse, '/ecoles/gardee-400011/?depuis=qr');
+    const nulle = (reponse: Response) =>
+      refuse(reponse, 404, ['gardee', '400011', '400012', '400013', 'doublon']);
+    await partout(demander, trois, versK);
+    // La fusion change vers une école non publiée : les trois écritures ne mènent plus nulle part.
+    etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: 400013 }];
+    await partout(demander, trois, nulle);
+    // De nouveau dans K, puis K fusionnée dans L : une chaîne, sans fusion directe confirmée.
+    etatBase.fusions = [
+      { numero: D, slug: 'doublon', adresse: TT, vers: K },
+      { numero: K, slug: 'gardee', adresse: TT, vers: L },
+    ];
+    etatBase.publiees.delete(K);
+    await r.emettre('retrait', K);
+    await partout(demander, trois, nulle);
+    // K rétablie : la fusion directe vaut de nouveau, pour les trois.
+    etatBase.publiees.set(K, null);
+    etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: K }];
+    await r.emettre('retablissement', K);
+    await partout(demander, trois, versK);
+  });
+
   it('retrait, brouillon, panne : rien de l’école, ni par son nom, ni par une adresse d’avant ; 404 si le retrait est connu, sinon 503', async () => {
     const { r, demander } = monterFiches();
     const interdits = ['complexe-beta', 'Complexe Beta', '400002'];
@@ -1881,6 +2005,81 @@ describe('lot 3b (ticket 316) : les anciennes adresses des écoles', () => {
 });
 
 describe('lot 3b (ticket 316) : les adresses sans numéro', () => {
+  const TT = ['congo', 'pointe-noire', 'tie-tie'];
+  const ici = (numero: number, slug: string) => ({ numero, slug, adresse: TT });
+
+  it('relève à la construction chaque école qui revendique une adresse, par son propre numéro', () => {
+    const t = titulairesSansNumero({
+      ecoles: [
+        { adresse: TT, slug: 'ecole-a', numero: '400001' },
+        { adresse: TT, slug: 'ecole-b', numero: '400002' },
+        { adresse: ['congo', 'brazzaville', 'poto-poto'], slug: 'ecole-a', numero: '400003' },
+      ],
+      anciennesAdresses: [{ chemin: TT, slug: 'ecole-b', numero: '400001' }],
+      redirections: [
+        { de: { chemin: TT, slug: 'ecole-c', numero: '400009' }, versNumero: '400001' },
+      ],
+    });
+    expect(Object.fromEntries(t)).toEqual({
+      'congo/pointe-noire/tie-tie/ecole-a': [400001],
+      'tie-tie/ecole-a': [400001],
+      'congo/pointe-noire/tie-tie/ecole-b': [400001, 400002],
+      'tie-tie/ecole-b': [400001, 400002],
+      // Le doublon, jamais l'école gardée à sa place.
+      'congo/pointe-noire/tie-tie/ecole-c': [400009],
+      'tie-tie/ecole-c': [400009],
+      'congo/brazzaville/poto-poto/ecole-a': [400003],
+    });
+  });
+
+  it('ne mène qu’à une école où tous les titulaires mènent, par elle-même ou une fusion directe, et que nul autre ne revendique', () => {
+    const chemin = 'congo/pointe-noire/tie-tie/ecole-b';
+    const vide = { publiees: [], anciennes: [], fusions: [] };
+    const versX = { ...ici(400010, 'ecole-b'), vers: 400001, versSlug: 'ecole-x' };
+    // Disputée : chacune mène à elle-même.
+    expect(
+      ecoleDeLAncienneAdresse({
+        ...vide,
+        chemin,
+        titulaires: [400001, 400002],
+        publiees: [ici(400001, 'ecole-x'), ici(400002, 'ecole-b')],
+        anciennes: [ici(400001, 'ecole-b')],
+      }),
+    ).toBeNull();
+    // L'une a disparu de la base : toujours disputée.
+    expect(
+      ecoleDeLAncienneAdresse({
+        ...vide,
+        chemin,
+        titulaires: [400001, 400002],
+        publiees: [ici(400002, 'ecole-b')],
+      }),
+    ).toBeNull();
+    // Un doublon fusionné directement dans l'autre titulaire : les deux mènent à la même école.
+    expect(
+      ecoleDeLAncienneAdresse({
+        ...vide,
+        chemin,
+        titulaires: [400001, 400010],
+        publiees: [ici(400001, 'ecole-x')],
+        anciennes: [ici(400001, 'ecole-b')],
+        fusions: [versX],
+      }),
+    ).toEqual({ numero: 400001, slug: 'ecole-x' });
+    // Deux fusions du même doublon vers deux écoles : aucune.
+    expect(
+      ecoleDeLAncienneAdresse({
+        ...vide,
+        chemin,
+        titulaires: [400010],
+        publiees: [ici(400001, 'ecole-x')],
+        fusions: [versX, { ...versX, vers: 400002, versSlug: 'ecole-y' }],
+      }),
+    ).toBeNull();
+    // Aucun titulaire : aucune.
+    expect(ecoleDeLAncienneAdresse({ ...vide, chemin, titulaires: [] })).toBeNull();
+  });
+
   it('écrit celles que la construction pose : d’avant le 08/11 et, à Tié-Tié et Ngoyo, sans la ville', () => {
     expect(formesSansNumero(['congo', 'pointe-noire', 'tie-tie', 'mbota'], 'ecole-a')).toEqual([
       'congo/pointe-noire/tie-tie/mbota/ecole-a',

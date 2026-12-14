@@ -146,25 +146,57 @@ export interface AdresseRevendiquee {
 }
 
 /**
- * Où mène une adresse sans numéro construite pour une école (ticket 316) : à l'école de la construction si elle est encore
- * publiée, à l'école gardée si elle a été fusionnée, et seulement si aucune autre école ne revendique cette adresse, sous son nom
- * d'aujourd'hui, un nom d'avant ou celui d'un doublon fusionné en elle. Sinon nulle part : jamais une autre école sur un nom seul.
+ * Les écoles qui revendiquent chaque écriture sans numéro d'une adresse d'école à la construction (ticket 316), chacune par son
+ * propre numéro : celles qui portent ce nom, celles qui l'ont porté, et le doublon fusionné qui l'a porté (jamais l'école gardée à
+ * sa place). La base ne suffit pas à la visite : une école retirée depuis n'y a plus de nom d'avant, et l'adresse qu'elle
+ * disputait passerait à l'autre.
+ */
+export function titulairesSansNumero({
+  ecoles,
+  redirections,
+  anciennesAdresses,
+}: {
+  ecoles: readonly { adresse: readonly string[]; slug: string; numero: string }[];
+  redirections: readonly Redirection[];
+  anciennesAdresses: readonly AncienneAdresse[];
+}): Map<string, number[]> {
+  const titulaires = new Map<string, Set<number>>();
+  const noter = (adresse: readonly string[], slug: string, numero: string) => {
+    for (const forme of formesSansNumero(adresse, slug))
+      titulaires.set(forme, (titulaires.get(forme) ?? new Set<number>()).add(Number(numero)));
+  };
+  for (const e of ecoles) noter(e.adresse, e.slug, e.numero);
+  for (const a of anciennesAdresses) noter(a.chemin, a.slug, a.numero);
+  for (const r of redirections) noter(r.de.chemin, r.de.slug, r.de.numero);
+  return new Map([...titulaires].map(([forme, n]) => [forme, [...n].sort((a, b) => a - b)]));
+}
+
+/**
+ * Où mène une adresse sans numéro (ticket 316), d'après les écoles qui la revendiquaient à la construction (`titulaires`) :
+ * chacune doit mener en ce moment à la même école publiée (elle-même, ou l'école gardée d'une fusion directe que la base
+ * confirme), et aucune autre école ne doit la revendiquer aujourd'hui, sous son nom, un nom d'avant ou celui d'un doublon fusionné
+ * en elle. Sinon nulle part : une adresse disputée à la construction le reste jusqu'à la suivante, même si l'autre école
+ * disparaît ; une fusion absente, en chaîne ou vers deux écoles ne mène à rien ; jamais une autre école sur un nom seul.
  */
 export function ecoleDeLAncienneAdresse(o: {
   chemin: string;
-  construitePour: number;
+  titulaires: readonly number[];
   publiees: readonly AdresseRevendiquee[];
   anciennes: readonly AdresseRevendiquee[];
   fusions: readonly (AdresseRevendiquee & { vers: number; versSlug: string })[];
 }): { numero: number; slug: string } | null {
-  const elle = o.publiees.find((e) => e.numero === o.construitePour);
-  const fusion = o.fusions.find((f) => f.numero === o.construitePour);
-  const cible = elle
-    ? { numero: elle.numero, slug: elle.slug }
-    : fusion
-      ? { numero: fusion.vers, slug: fusion.versSlug }
+  const versOu = (n: number) => {
+    const elle = o.publiees.find((e) => e.numero === n);
+    if (elle) return { numero: elle.numero, slug: elle.slug };
+    const siennes = o.fusions.filter((f) => f.numero === n);
+    const [f] = siennes;
+    return f && siennes.every((x) => x.vers === f.vers)
+      ? { numero: f.vers, slug: f.versSlug }
       : null;
-  if (!cible) return null;
+  };
+  const cibles = o.titulaires.map(versOu);
+  const [cible] = cibles;
+  if (!cible || cibles.some((c) => c?.numero !== cible.numero)) return null;
   const designe = (a: AdresseRevendiquee) => formesSansNumero(a.adresse, a.slug).includes(o.chemin);
   const qui = [
     ...o.publiees.filter(designe).map((e) => e.numero),

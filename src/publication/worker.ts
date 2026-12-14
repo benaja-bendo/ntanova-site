@@ -289,18 +289,18 @@ async function servirLieu(
   // `…/index/` s'écrit aussi pour le dossier d'avant : un lieu construit de ce nom ne doit pas sortir comme un fichier ordinaire.
   const autreQuUnLieu = lieux?.has(chemin) === false && !lieux.has(`${chemin}/index`);
   // L'adresse d'avant d'une école (ticket 316) : jamais son renvoi construit, qui nommerait une école peut-être retirée.
-  const ecole = anciennes?.[chemin];
+  const titulaires = anciennes?.[chemin];
   let html: string | null;
   try {
     html = await rendreLieu(env, contexte, chemin);
   } catch (e) {
-    if (ecole !== undefined) return indisponible(env, request.method);
+    if (titulaires !== undefined) return indisponible(env, request.method);
     if (autreQuUnLieu && (await fichierPresent(env, canonique))) return env.ASSETS.fetch(request);
     throw e;
   }
   // Un lieu créé depuis sous ce nom l'emporte, comme à la construction.
-  if (html === null && ecole !== undefined)
-    return servirAncienneAdresse(request, env, url, chemin, ecole);
+  if (html === null && titulaires !== undefined)
+    return servirAncienneAdresse(request, env, url, chemin, titulaires);
   if (html === null)
     return autreQuUnLieu ? env.ASSETS.fetch(request) : absente(env, request.method);
   if (url.pathname !== canonique) return redirection(`${canonique}${url.search}`);
@@ -312,17 +312,22 @@ async function servirLieu(
 }
 
 /**
- * L'adresse sans numéro d'une école (ticket 316) : en un saut vers la fiche d'aujourd'hui de l'école pour qui elle a été
- * construite, ou vers l'école gardée d'une fusion, si aucune autre école ne la revendique ; sinon 404, sans contenu. La base en
- * décide à chaque visite, dans les deux réglages, comme pour un lieu.
+ * L'adresse sans numéro d'une école (ticket 316) : en un saut vers la fiche d'aujourd'hui de l'école qui la revendiquait à la
+ * construction, ou vers l'école gardée de sa fusion directe, si aucune autre école ne la revendique ni ne la revendiquait ; sinon
+ * 404, sans contenu. La base en décide à chaque visite, dans les deux réglages, comme pour un lieu.
  */
 async function servirAncienneAdresse(
   request: Request,
   env: EnvPublication,
   url: URL,
   chemin: string,
-  construitePour: number,
+  titulairesConstruits: unknown,
 ): Promise<Response> {
+  const titulaires = Array.isArray(titulairesConstruits)
+    ? titulairesConstruits.filter((n): n is number => Number.isSafeInteger(n))
+    : [];
+  // Personne à la construction, ou un manifeste d'une autre forme : aucune école à chercher.
+  if (titulaires.length === 0) return absente(env, request.method);
   let revendications: Awaited<
     ReturnType<Awaited<ReturnType<typeof obtenirLecturesDeFiche>>['lireRevendications']>
   >;
@@ -333,14 +338,14 @@ async function servirAncienneAdresse(
       await obtenirLecturesDeFiche()
     ).lireRevendications(
       b,
-      construitePour,
+      titulaires,
       chemin.split('/').at(-1)!,
       AbortSignal.timeout(DELAI_DE_LA_VISITE_MS),
     );
   } catch {
     return indisponible(env, request.method);
   }
-  const cible = ecoleDeLAncienneAdresse({ chemin, construitePour, ...revendications });
+  const cible = ecoleDeLAncienneAdresse({ chemin, titulaires, ...revendications });
   return cible
     ? redirection(`/ecoles/${cible.slug}-${cible.numero}/${url.search}`)
     : absente(env, request.method);
