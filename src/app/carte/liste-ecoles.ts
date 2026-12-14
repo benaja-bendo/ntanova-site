@@ -83,10 +83,13 @@ export function demarrerListe(racine: HTMLElement): void {
   // Une seule lecture à la fois : au premier toucher, le geste et le clic qui le suit la demandaient chacun (trois
   // `recherche.json` vus le 29/11, ticket 242). Un échec se rattrape au geste suivant.
   let lecture: Promise<LigneRecherche[]> | null = null;
+  /** Le serveur a répondu, même pour refuser : les cartes de l'ouverture ne valent plus rien. */
+  let reponse = false;
   const lire = (): Promise<LigneRecherche[]> => {
     if (lignes) return Promise.resolve(lignes);
     lecture ??= fetch('/recherche.json')
       .then((r) => {
+        reponse = true;
         if (!r.ok) throw new Error(`recherche.json : HTTP ${r.status}`);
         return r.json() as Promise<LigneRecherche[]>;
       })
@@ -103,10 +106,11 @@ export function demarrerListe(racine: HTMLElement): void {
   const ecrireAdresse = () =>
     history.replaceState(null, '', `${location.pathname}${ecrireEtat(etat)}${location.hash}`);
 
-  /** Ce que dit une liste de cartes, hors images : deux listes qui disent la même chose ne se redessinent pas. */
-  const texteDes = (liste: ParentNode) =>
+  /** Ce que montre une liste de cartes, images comprises : une photo retirée seule la change aussi. Deux listes pareilles ne se
+   *  redessinent pas. */
+  const contenuDe = (liste: ParentNode) =>
     [...liste.querySelectorAll('[data-ecole]')]
-      .map((c) => `${c.getAttribute('href')} ${c.textContent}`)
+      .map((c) => c.getAttribute('href') + c.innerHTML)
       .join('\n');
 
   function dessinerListe(siDifferente = false) {
@@ -121,8 +125,9 @@ export function demarrerListe(racine: HTMLElement): void {
     // Un `<template>` ne télécharge aucune image.
     const neuves = document.createElement('template');
     if (siDifferente) neuves.innerHTML = html;
-    if (!siDifferente || texteDes(neuves.content) !== texteDes(cartes)) {
-      const suivie = siDifferente && cartes.querySelector(':focus')?.getAttribute('href');
+    if (!siDifferente || contenuDe(neuves.content) !== contenuDe(cartes)) {
+      const suivie =
+        siDifferente && document.activeElement?.closest('[data-cartes] a')?.getAttribute('href');
       cartes.innerHTML = html;
       // Au clavier, le focus suit la même école ; si elle est partie, il revient au titre.
       if (suivie) prendreLeFocus(cartes.querySelector(`[href="${suivie}"]`));
@@ -297,13 +302,13 @@ export function demarrerListe(racine: HTMLElement): void {
         // Un choix resté sans réponse se refait ; sinon la liste ouverte se met à jour, si elle a changé.
         void geste?.then(() => (reessayer!.hidden ? dessinerListe(true) : aRefaire()));
       })
-      .catch(async (e: unknown) => {
+      .catch(async () => {
         if (!geste) return;
         await geste;
         // Un choix a répondu entre-temps, ou l'a déjà dit.
         if (lignes || lecture || racine.dataset.resultat === 'echec') return;
-        // Le réseau coupé ne dit rien des écoles : la liste reste, avec ce qu'elle est. Une réponse refusée, si.
-        direLEchec(() => appliquer(undefined, true), e instanceof TypeError);
+        // Sans aucune réponse, la liste reste, datée de l'ouverture. Une réponse refusée, ou coupée en route, la retire.
+        direLEchec(() => appliquer(undefined, true), !reponse);
       });
   }
   /** Le doigt levé, et son clic passé : une carte touchée ne disparaît pas sous le doigt, son lien s'ouvre. */

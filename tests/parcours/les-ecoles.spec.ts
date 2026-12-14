@@ -1,6 +1,6 @@
 // Lot 4 bis (16/11/2026) : « Les écoles », une page, deux vues (planches « Les écoles » de la version 46). Sur le catalogue
 // fictif : 9 écoles publiées (7 à Pointe-Noire, 1 à Brazzaville, 1 dans le Niari), dont 5 vues sur place et situées.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 const cartes = (page: Page) => page.locator('[data-cartes] > li');
 const option = (page: Page, groupe: string, valeur: string) =>
@@ -276,6 +276,141 @@ test.describe('la page calculée à la visite', () => {
       ).toBeFocused();
       await page.unroute('**/recherche.json');
     }
+  });
+
+  type Images = { u: string; vc?: string; vl?: string; lg?: string };
+  /** La recherche répond avec les images d'une école changées ; rien d'autre ne bouge. */
+  const changerLImage = (page: Page, u: string, changer: (l: Images, toutes: Images[]) => void) =>
+    page.route('**/recherche.json', async (route) => {
+      const reponse = await route.fetch();
+      const lignes = (await reponse.json()) as Images[];
+      changer(
+        lignes.find((l) => l.u.includes(u))!,
+        lignes,
+      );
+      await route.fulfill({ response: reponse, json: lignes });
+    });
+  /** Ce que la carte montre vraiment : le fichier choisi pour cette largeur, chargé, et tout ce qu'elle nomme. */
+  const imageMontree = (carte: Locator) =>
+    carte.evaluate((a) => {
+      const i = a.querySelector('img');
+      return {
+        montree: i?.complete && i.naturalWidth > 0 ? new URL(i.currentSrc).pathname : null,
+        nommees: [...a.innerHTML.matchAll(/\/(?:medias|photos)\/[^"]+/g)].map((m) => m[0]),
+      };
+    });
+  const COUVERTE = 'groupe-scolaire-exemple-158427';
+  const AUTRE = 'groupe-scolaire-exemple-904316';
+
+  test('le premier toucher : une couverture retirée seule quitte la carte, à toutes les largeurs ; les autres cartes restent', async ({
+    page,
+  }) => {
+    await ouvrir(page);
+    const carte = page.locator(`[data-cartes] a[href*="${COUVERTE}"]`);
+    await carte.scrollIntoViewIfNeeded();
+    const avant = (await imageMontree(carte)).nommees;
+    expect(avant).toHaveLength(2);
+    const autres = cartes(page).filter({ hasNot: page.locator(`[href*="${COUVERTE}"]`) });
+    const temoins = await autres.evaluateAll((l) => l.map((x) => x.innerHTML));
+    // Sa photo d'enseigne prend la place de la couverture.
+    let neuves: string[] = [];
+    await changerLImage(page, COUVERTE, (l, toutes) => {
+      const { vc, vl } = toutes.find((x) => x.u.includes(AUTRE))!;
+      Object.assign(l, { vc, vl });
+      neuves = [vl!, vc!];
+    });
+    await page.getByRole('heading', { level: 1 }).click();
+    await expect.poll(async () => (await imageMontree(carte)).nommees).not.toEqual(avant);
+    expect((await imageMontree(carte)).nommees).toEqual(neuves);
+    expect(await autres.evaluateAll((l) => l.map((x) => x.innerHTML))).toEqual(temoins);
+    for (const largeur of [360, 1280, 360]) {
+      await page.setViewportSize({ width: largeur, height: 740 });
+      await carte.scrollIntoViewIfNeeded();
+      await expect
+        .poll(async () => (await imageMontree(carte)).montree, { message: `${largeur} px` })
+        .toBe(neuves[largeur === 360 ? 1 : 0]);
+    }
+  });
+
+  test('le premier geste : sans couverture, le logo ; sans logo, le dessin ; au clavier, le focus reste sur l’école', async ({
+    page,
+  }) => {
+    for (const [sans, reste] of [
+      [['vc', 'vl'], /\/medias\/[^/]+-logo\.webp$/],
+      [['vc', 'vl', 'lg'], null],
+    ] as const) {
+      await ouvrir(page);
+      const carte = page.locator(`[data-cartes] a[href*="${COUVERTE}"]`);
+      await changerLImage(page, COUVERTE, (l) => sans.forEach((k) => delete l[k]));
+      await carte.focus();
+      await expect(carte.locator('picture')).toHaveCount(0);
+      await expect(carte).toBeFocused();
+      if (reste) {
+        await carte.scrollIntoViewIfNeeded();
+        await expect.poll(async () => (await imageMontree(carte)).montree).toMatch(reste);
+      } else {
+        expect((await imageMontree(carte)).nommees).toEqual([]);
+        await expect(carte.locator('.rond-dessin')).toHaveCount(1);
+      }
+      await page.unroute('**/recherche.json');
+    }
+  });
+
+  test('le premier toucher, rien de changé : les cartes ne sont pas redessinées, aucune image n’est redemandée', async ({
+    page,
+  }) => {
+    await ouvrir(page);
+    const premiere = await cartes(page).first().elementHandle();
+    const images: string[] = [];
+    page.on('request', (r) => r.resourceType() === 'image' && images.push(r.url()));
+    const lue = page.waitForResponse('**/recherche.json');
+    await page.locator('[data-sous-titre]').click();
+    await lue;
+    await page.waitForTimeout(700); // le doigt levé, puis 400 ms : la liste se redessinerait alors
+    expect(await premiere!.evaluate((x) => x.isConnected)).toBe(true);
+    expect(images).toEqual([]);
+  });
+
+  test('après un échec : coupure, refus ou choix, « Réessayer » ne remet jamais une image retirée', async ({
+    page,
+  }) => {
+    const carte = page.locator(`[data-cartes] a[href*="${COUVERTE}"]`);
+    for (const cas of ['coupure', 'refus', 'choix'] as const) {
+      await ouvrir(page);
+      const { nommees } = await imageMontree(carte);
+      await page.route('**/recherche.json', (r) =>
+        cas === 'refus' ? r.fulfill(echec) : r.abort(),
+      );
+      if (cas === 'choix')
+        await page
+          .locator('[data-puces] [data-groupe="ville"][data-valeur="pointe-noire"]')
+          .click();
+      else await page.getByRole('heading', { level: 1 }).click();
+      await expect(reessayer(page), cas).toBeVisible();
+      // Seule une coupure sans choix garde les cartes, datées de l'ouverture.
+      await expect(cartes(page), cas).toHaveCount(cas === 'coupure' ? 9 : 0);
+      await page.unroute('**/recherche.json');
+      await changerLImage(page, COUVERTE, (l) => (delete l.vc, delete l.vl));
+      await reessayer(page).click();
+      await expect(reessayer(page), cas).toBeHidden();
+      await expect(carte, cas).toHaveCount(1);
+      for (const image of nommees)
+        expect(await page.locator('[data-liste]').innerHTML(), cas).not.toContain(image);
+      await page.unroute('**/recherche.json');
+    }
+  });
+
+  test('une réponse coupée en route n’est pas une absence de réponse : les cartes de l’ouverture partent', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Response.prototype.json = () => Promise.reject(new TypeError('connexion perdue'));
+    });
+    await ouvrir(page);
+    await page.getByRole('heading', { level: 1 }).click();
+    await expect(reessayer(page)).toBeVisible();
+    await expect(message(page)).not.toContainText('ouverture de la page');
+    await expect(cartes(page)).toHaveCount(0);
   });
 
   test('toucher une école l’ouvre, même si la liste change pendant le geste', async ({ page }) => {

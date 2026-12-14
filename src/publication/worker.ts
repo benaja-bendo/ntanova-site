@@ -21,6 +21,7 @@ import { cleDImage, empreinteDeGalerie, imageDuFichier } from '../modele/image-s
 import { VIGNETTES_SUR_LA_FICHE } from '../modele/vitrine';
 import { corpsDeLaVue } from '../modele/vues-derivees';
 import { DELAI_DE_LA_VISITE_MS, ORIGINE_INTERNE, type EnvPublication } from './environnement';
+import { sansImagesAbsentes } from './images';
 import { brancher, CHEMIN_MANIFESTE, lireManifeste, type Manifeste } from './manifeste';
 import type { ReponseDeService } from './registre';
 import { base, rendreListe } from './rendu';
@@ -214,7 +215,8 @@ async function servirImage(
  * de la construction. Vérifier les écoles du fichier construit ne dirait rien d'un ajout ni d'une photo retirée, et une seule
  * différence le fermerait jusqu'à la construction suivante. Le fichier ne donne donc que ses en-têtes, et son ETag n'est jamais
  * reconnu : celui de la vue est l'empreinte de ses octets. Le réglage `registre` ne change rien ici : le registre ne sait pas
- * tout ce que ces vues montrent. Une lecture manquante, une seule, et rien ne sort (503).
+ * tout ce que ces vues montrent. Une lecture manquante, une seule, et rien ne sort (503). Comme la page « Les écoles », la recherche
+ * n'annonce pas une image que la dernière construction n'a pas écrite : la carte redessinée au premier geste la montrerait cassée.
  */
 async function servirVue(
   request: Request,
@@ -228,6 +230,10 @@ async function servirVue(
   const donnees = await (
     await obtenirLecturesDeFiche()
   ).lireDonneesDeVue(b, vue, AbortSignal.timeout(DELAI_DE_LA_VISITE_MS));
+  if (vue === 'recherche') {
+    const { fichiers } = await lireManifeste();
+    donnees.ecoles = donnees.ecoles.map((e) => sansImagesAbsentes(e, fichiers));
+  }
   return envoyerLeCalcul(request, env, canonique, corpsDeLaVue(vue, donnees));
 }
 

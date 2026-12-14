@@ -549,11 +549,23 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
     expect(corps).not.toContain('Brazzaville');
   });
 
-  it('une image posée depuis la construction n’a pas de fichier : la liste ne la montre pas encore', async () => {
+  it('une image posée depuis la construction n’a pas de fichier : ni la liste, ni la recherche ne l’annoncent', async () => {
+    const ligne = async () =>
+      ((await (await demander(RECHERCHE)).json()) as { i: string; vc?: string }[]).find(
+        (l) => l.i === uuid(2),
+      )!;
+    const enseigne = await ligne();
+    expect(enseigne.vc).toContain(uuid(42));
     b.images.push(image(34, 'cover', { campus_id: uuid(2) }));
-    const corps = await (await demander(LISTE)).text();
-    expect(corps).toContain(`-${T}/`);
-    expect(corps).not.toContain(uuid(34));
+    for (const v of [LISTE, RECHERCHE]) {
+      const corps = await (await demander(v)).text();
+      expect(corps, v).toContain(`-${T}/`);
+      expect(corps, v).not.toContain(uuid(34));
+    }
+    // Son enseigne construite reste montrée ; retirée à son tour, plus aucune image.
+    expect(await ligne()).toEqual(enseigne);
+    b.enseignes.splice(1, 1);
+    expect((await ligne()).vc).toBeUndefined();
   });
 
   it('le cadre de la carte : l’étendue des zones construites suffit, même pour un contour irrégulier', async () => {
