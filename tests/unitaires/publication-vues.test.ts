@@ -108,6 +108,8 @@ const N = 731590;
 /** La base du moment. A, à Tié-Tié, a tout ce qu'une vue peut montrer ; T est le témoin, à Moungali ; N n'est pas publiée. */
 const baseNeuve = () => ({
   coupee: null as string | null,
+  /** Joué après chaque page lue, avant que le Worker la reçoive : un changement entre deux pages. */
+  entrePages: null as ((vue: string, debut: number) => void) | null,
   lectures: [] as string[],
   zones: [
     zone('cg', null, 0, 'Congo'),
@@ -225,10 +227,24 @@ const postgrest = async (adresse: string | URL | Request, init?: RequestInit) =>
   for (const [champ, valeur] of u.searchParams)
     if (valeur.startsWith('in.('))
       lignes = lignes.filter((l) => valeur.slice(4, -1).split(',').includes(String(l[champ])));
+  const cles = u.searchParams.get('order')?.split(',') ?? [];
+  const rang = (x: unknown, y: unknown) => (x === y ? 0 : (x as string) < (y as string) ? -1 : 1);
+  lignes = [...lignes].sort((x, y) => cles.reduce((r, c) => r || rang(x[c], y[c]), 0));
   const colonnes = u.searchParams.get('select') ?? '*';
   if (colonnes !== '*')
     lignes = lignes.map((l) => Object.fromEntries(colonnes.split(',').map((c) => [c, l[c]])));
   return Response.json(lignes);
+};
+/** La même, une page à la fois, comme l'API. */
+const parPages = async (adresse: string | URL | Request, init?: RequestInit) => {
+  const r = await postgrest(adresse, init);
+  if (!r.ok) return r;
+  const u = new URL(String(adresse));
+  const debut = Number(u.searchParams.get('offset') ?? 0);
+  const fin = debut + Number(u.searchParams.get('limit') ?? 1000);
+  const page = Response.json(((await r.json()) as unknown[]).slice(debut, fin));
+  b.entrePages?.(u.pathname.split('/').at(-1)!, debut);
+  return page;
 };
 
 /** Ce qu'écrirait une construction propre faite maintenant : le catalogue entier, puis les mêmes fichiers. */
@@ -316,7 +332,7 @@ async function refuse(chemin: string, anciens: string[] = []) {
 
 beforeEach(async () => {
   b = baseNeuve();
-  vi.stubGlobal('fetch', postgrest);
+  vi.stubGlobal('fetch', parPages);
   disque = await construire();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -430,7 +446,7 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
     const barriere = new Promise<void>((r) => (liberer = r));
     let retenue = true;
     vi.stubGlobal('fetch', async (a: string, i?: RequestInit) => {
-      const r = await postgrest(a, i);
+      const r = await parPages(a, i);
       if (retenue) await barriere;
       return r;
     });
@@ -501,5 +517,284 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
     }
     disque['/carte/style.json'] = '{}';
     expect(await (await demander('/carte/style.json')).text()).toBe('{}');
+  });
+});
+
+/**
+ * Plus de 1 000 lignes : plusieurs pages, donc plusieurs instants. Deux écoles à Ngoyo, tout au bout ; toutes les autres, et
+ * tous les changements, à Tié-Tié. La première école est `uuid(10)`.
+ */
+describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la même visite', () => {
+  const peupler = (n: number) => {
+    b.ecoles = Array.from({ length: n }, (_, i) =>
+      ecole(10 + i, 300000 + i, `Ecole ${i}`, i >= n - 2 ? 'ng' : 'tt'),
+    );
+  };
+  const ajouter = () => void b.ecoles.unshift(ecole(9, 299999, 'Nouvelle', 'tt'));
+  const retirer = () => void b.ecoles.shift();
+  /** Une seule fois, juste après la page de `nom` qui commence à `debut`. */
+  const unefois = (nom: string, debut: number, geste: () => void) => {
+    b.entrePages = (vue, d) => {
+      if (vue !== nom || d !== debut) return;
+      b.entrePages = null;
+      geste();
+    };
+  };
+  const identifiants = async (v: string, r: Response): Promise<string[]> => {
+    const d = await r.json();
+    return v === POINTS
+      ? (d as { features: { properties: { id: string } }[] }).features.map((f) => f.properties.id)
+      : (d as { i: string }[]).map((l) => l.i);
+  };
+  const compteurs = async (r: Response) => {
+    const { features } = (await r.json()) as {
+      features: { properties: { slug: string; ecoles: number } }[];
+    };
+    const de = (slug: string) =>
+      features.find((f) => f.properties.slug === slug)?.properties.ecoles;
+    return { tieTie: de('tie-tie'), ngoyo: de('ngoyo') };
+  };
+  /** Chaque école publiée une fois, dans les bons compteurs, et les octets d'une construction propre de cet instant. */
+  async function exacte(v: string, r: Response) {
+    expect(r.status, v).toBe(200);
+    const copie = r.clone();
+    if (v === ZONES)
+      expect(await compteurs(r)).toEqual({
+        tieTie: b.ecoles.filter((e) => e.division_id === 'tt').length,
+        ngoyo: b.ecoles.filter((e) => e.division_id === 'ng').length,
+      });
+    else expect((await identifiants(v, r)).sort()).toEqual(b.ecoles.map((e) => e.id).sort());
+    expect((await copie.text()) === (await construire())[v], `${v}, octets`).toBe(true);
+  }
+  const pagesDEcoles = () => b.lectures.filter((l) => l === 'public_campuses').length;
+
+  it.each([
+    [999, 1],
+    [1000, 2],
+    [1001, 2],
+    [1999, 3],
+    [2500, 3],
+  ])('%i écoles, rien ne change : toutes, une fois chacune, en %i pages', async (n, pages) => {
+    peupler(n);
+    for (const v of VUES) {
+      b.lectures.length = 0;
+      const r = await demander(v);
+      expect(pagesDEcoles(), v).toBe(pages);
+      await exacte(v, r);
+    }
+  });
+
+  it.each([
+    ['ajout', 1001, 0, ajouter],
+    ['retrait', 1001, 0, retirer],
+    ['retrait qui vide la seconde page', 1000, 0, retirer],
+    ['ajout après la deuxième page', 2500, 1, ajouter],
+    ['retrait après la deuxième page', 2500, 1, retirer],
+  ] as const)(
+    '%s (%i écoles) : la lecture reprend ; aucune école perdue ni double, ni compteur faux ailleurs',
+    async (_, n, page, geste) => {
+      for (const v of VUES) {
+        peupler(n);
+        let lues = 0;
+        b.entrePages = (nom) => {
+          if (nom !== 'public_campuses' || lues++ !== page) return;
+          b.entrePages = null;
+          geste();
+        };
+        const r = await demander(v);
+        expect(b.entrePages, `${v}, changement joué`).toBeNull();
+        await exacte(v, r);
+      }
+    },
+  );
+
+  it('un autre changement pendant la reprise : 503 neutre, sans ancien 304 ; la visite suivante est exacte', async () => {
+    for (const v of VUES) {
+      peupler(1005);
+      const etag = (await demander(v)).headers.get('ETag')!;
+      const bouger = (nom: string, debut: number) => {
+        if (nom === 'public_campuses' && debut === 0) retirer();
+      };
+      for (const init of [{}, { method: 'HEAD' }, conditionnel(etag), conditionnel('"fichier"')]) {
+        peupler(1005);
+        b.entrePages = bouger;
+        b.lectures.length = 0;
+        const r = await demander(v, init);
+        // Une reprise, pas davantage.
+        expect(pagesDEcoles(), v).toBe(4);
+        expect([r.status, r.headers.get('Cache-Control')], v).toEqual([503, 'no-store']);
+        for (const e of ['ETag', 'Location']) expect(r.headers.get(e), v).toBeNull();
+        expect(await r.text(), v).not.toMatch(/Ecole \d|30\d{4}/);
+      }
+      b.entrePages = null;
+      await exacte(v, await demander(v));
+    }
+  });
+
+  it('la reprise tient dans le délai de la visite : passé ce délai, 503', async () => {
+    peupler(1001);
+    unefois('public_campuses', 0, ajouter);
+    const delai = new AbortController();
+    const espion = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(delai.signal);
+    let pages = 0;
+    vi.stubGlobal('fetch', async (a: string, i?: RequestInit) => {
+      if (a.includes('/public_campuses?') && ++pages === 3) delai.abort();
+      i?.signal?.throwIfAborted();
+      return parPages(a, i);
+    });
+    expect((await demander(RECHERCHE)).status).toBe(503);
+    expect([pages, espion.mock.calls]).toEqual([3, [[3000]]]);
+    espion.mockRestore();
+  });
+
+  it('un ajout et un retrait qui se compensent ne se voient pas : les autres écoles restent exactes', async () => {
+    for (const v of VUES) {
+      peupler(1001);
+      const restees = b.ecoles.slice(1).map((e) => e.id);
+      unefois('public_campuses', 0, () => {
+        retirer();
+        ajouter();
+      });
+      const r = await demander(v);
+      expect(r.status).toBe(200);
+      if (v === ZONES) expect(await compteurs(r)).toEqual({ tieTie: 999, ngoyo: 2 });
+      else {
+        const ids = await identifiants(v, r);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(ids).toEqual(expect.arrayContaining(restees));
+      }
+      await exacte(v, await demander(v));
+    }
+  });
+
+  it('un retrait déjà fait quand la visite commence n’y paraît jamais, même si une page bouge ensuite', async () => {
+    for (const v of [RECHERCHE, POINTS]) {
+      peupler(1003);
+      const retiree = b.ecoles[500]!.id;
+      b.ecoles.splice(500, 1);
+      unefois('public_campuses', 0, ajouter);
+      expect(await (await demander(v)).text(), v).not.toContain(retiree);
+    }
+  });
+
+  // Les autres lectures ont leurs propres pages : le changement d'une école ne doit rien retirer au témoin.
+  const temoin = uuid(1010);
+  const parEcole = <T>(f: (e: (typeof b.ecoles)[number], i: number) => T) => b.ecoles.map(f);
+  it.each([
+    [
+      'public_campus_cycles',
+      RECHERCHE,
+      () => (b.cycles = parEcole((e) => ({ campus_id: e.id, cycle: 'lycee' }))),
+      () => b.cycles,
+      /"c":\["lycee"\]/,
+    ],
+    [
+      'public_campus_programs',
+      RECHERCHE,
+      () =>
+        (b.formations = parEcole((e, i) => ({
+          ...b.formations[0]!,
+          campus_id: e.id,
+          program_id: uuid(5000 + i),
+        }))),
+      () => b.formations,
+      /"t":"Série C"/,
+    ],
+    [
+      'campus_fees',
+      RECHERCHE,
+      () =>
+        (b.frais = parEcole((e, i) => ({ ...b.frais[0]!, campus_id: e.id, id: uuid(5000 + i) }))),
+      () => b.frais,
+      /"fm":15000/,
+    ],
+    [
+      'public_campus_photos',
+      RECHERCHE,
+      () =>
+        (b.enseignes = parEcole((e, i) => ({
+          id: uuid(5000 + i),
+          campus_id: e.id,
+          taken_at: null,
+        }))),
+      () => b.enseignes,
+      new RegExp(uuid(6000)),
+    ],
+    [
+      'public_campus_media',
+      RECHERCHE,
+      () =>
+        (b.images = parEcole((e, i) =>
+          image(5000 + i, 'logo', { institution_id: e.institution_id }),
+        )),
+      () => b.images,
+      new RegExp(uuid(6000)),
+    ],
+    [
+      'public_campus_cycles',
+      POINTS,
+      () => (b.cycles = parEcole((e) => ({ campus_id: e.id, cycle: 'lycee' }))),
+      () => b.cycles,
+      /"cycle":"lycee"/,
+    ],
+    [
+      'public_campus_photos',
+      POINTS,
+      () =>
+        (b.enseignes = parEcole((e, i) => ({
+          id: uuid(5000 + i),
+          campus_id: e.id,
+          taken_at: null,
+        }))),
+      () => b.enseignes,
+      new RegExp(uuid(6000)),
+    ],
+  ] as const)(
+    '%s, page décalée (%s) : le témoin garde ce qui est à lui',
+    async (nom, v, remplir, lignes, attendu) => {
+      const duTemoin = async () => {
+        const d = (await (await demander(v)).json()) as { i: string }[] & {
+          features: { properties: { id: string } }[];
+        };
+        return JSON.stringify(
+          v === POINTS
+            ? d.features.find((f) => f.properties.id === temoin)
+            : d.find((l) => l.i === temoin),
+        );
+      };
+      peupler(1001);
+      remplir();
+      const avant = await duTemoin();
+      expect(avant).toMatch(attendu);
+      unefois(nom, 0, () => void (lignes() as unknown[]).shift());
+      expect(await duTemoin()).toBe(avant);
+      expect(b.entrePages).toBeNull();
+    },
+  );
+
+  it('zones décalées pendant la lecture : aucune zone perdue ni double', async () => {
+    // Tié-Tié est la première ligne de la seconde page.
+    const base = b.zones;
+    for (const v of VUES) {
+      b.zones = [
+        zone('a0', null, 0, 'Ailleurs'),
+        ...Array.from({ length: 992 }, (_, i) =>
+          zone(`b${String(i).padStart(4, '0')}`, 'a0', 1, `Zone ${i}`),
+        ),
+        ...base,
+      ];
+      unefois('geo_divisions', 0, () => void b.zones.splice(1, 1));
+      const r = await demander(v);
+      expect(b.entrePages, v).toBeNull();
+      expect([r.status, await r.text()], v).toEqual([200, (await construire())[v]]);
+    }
+  });
+
+  it('la construction et les autres lectures gardent leurs requêtes : pages de 1 000, sans reprise', async () => {
+    peupler(1001);
+    const debuts: string[] = [];
+    b.entrePages = (nom, debut) => void (nom === 'public_campuses' && debuts.push(String(debut)));
+    expect(await creerCatalogue(BASE.url, BASE.cle).ecoles()).toHaveLength(1001);
+    expect(debuts).toEqual(['0', '1000']);
   });
 });

@@ -79,10 +79,13 @@ export function creerCatalogue(
   /** Ces sites seulement, avec les règles de lecture de la construction : la publication ciblée (ticket 311). */
   ecolesDesSites(siteIds: readonly string[]): Promise<EcolePubliee[]>;
 } {
-  /** Toutes les lignes d'une lecture, page après page (l'API plafonne chaque réponse). Le chemin trie sur une clé unique. */
-  const lireTout = async <T>(chemin: string): Promise<T[]> => {
+  /** Le chemin trie sur une clé unique. `null` : les lignes ont bougé entre deux pages (vues seulement). */
+  const lirePages = async <T>(chemin: string): Promise<T[] | null> => {
     const tout: T[] = [];
-    for (let decalage = 0; ; decalage += TAILLE_PAGE) {
+    // Une vue relit, en tête de chaque page, la dernière ligne de la précédente. La même : aucune ligne restée en place n'est
+    // perdue ni lue deux fois. Une autre, ou aucune : un ajout ou un retrait a décalé les pages (ticket 316).
+    const recouvrement = options.vue ? 1 : 0;
+    for (let decalage = 0; ; decalage += TAILLE_PAGE - recouvrement) {
       const reponse = await fetch(
         `${url}/rest/v1/${chemin}${chemin.includes('?') ? '&' : '?'}limit=${TAILLE_PAGE}&offset=${decalage}`,
         {
@@ -93,9 +96,22 @@ export function creerCatalogue(
       );
       if (!reponse.ok) throw new Error(`Catalogue illisible (${reponse.status}) : ${chemin}`);
       const lignes = (await reponse.json()) as T[];
+      const derniere = lignes.length < TAILLE_PAGE;
+      if (recouvrement && decalage > 0) {
+        if (JSON.stringify(lignes.shift()) !== JSON.stringify(tout.at(-1))) return null;
+      }
       tout.push(...lignes);
-      if (lignes.length < TAILLE_PAGE) return tout;
+      if (derniere) return tout;
     }
+  };
+  /**
+   * Toutes les lignes d'une lecture, page après page (l'API plafonne chaque réponse). Décalée en route, elle reprend du début,
+   * une seule fois et dans le même délai ; décalée encore, elle échoue plutôt que de rendre une liste qui n'a jamais existé.
+   */
+  const lireTout = async <T>(chemin: string): Promise<T[]> => {
+    const lignes = (await lirePages<T>(chemin)) ?? (await lirePages<T>(chemin));
+    if (!lignes) throw new Error(`Catalogue modifié pendant la lecture : ${chemin}`);
+    return lignes;
   };
 
   // Les divisions sont lues une fois : les campus s'y rattachent, et les redirections y retrouvent leurs adresses.
@@ -427,7 +443,7 @@ export function creerCatalogue(
           taken_at: string | null;
           alt_text?: string | null;
           source?: string | null;
-        }>(['recherche'], `public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,sort_order,taken_at,alt_text,source&order=sort_order,id${mediasDuSite}${vue ? '&kind=in.(logo,cover)' : ''}`),
+        }>(['recherche'], `public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,sort_order,taken_at,alt_text,source&order=${vue ? 'id&kind=in.(logo,cover)' : 'sort_order,id'}${mediasDuSite}`),
         lirePour<{
           id: string;
           campus_id: string;
