@@ -107,6 +107,8 @@ export function entetesDeToutLeSite(texte) {
   return entetes;
 }
 
+const teteDe = (html) => html.slice(0, html.indexOf('</head>'));
+
 /** Le jour au Congo (AAAA-MM-JJ) : celui que le pied des pages annonce. */
 const jourAuCongo = (quand) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Brazzaville' }).format(quand);
@@ -130,6 +132,12 @@ export default function integrationPublication() {
           entrypoint: './src/publication/fiche.astro',
           prerender: false,
         });
+        // La page « Les écoles », recalculée à chaque visite par le Worker (ticket 316) ; `/ecoles/` reste construite.
+        injectRoute({
+          pattern: '/_publication/liste',
+          entrypoint: './src/publication/liste.astro',
+          prerender: false,
+        });
       },
       // Après la CSP (`outils/csp.mjs`), dont les en-têtes sont repris, et après le contrôle final des images, dont les versions
       // sont reprises (`outils/controle-variantes.mjs`).
@@ -148,8 +156,7 @@ export default function integrationPublication() {
           const html = readFileSync(join(racine, c), 'utf8');
           const [canonique, page] = pageConstruite(c, html);
           pages[canonique] = page;
-          if (!teteDeFiche && page.genre === 'fiche' && !page.renvoi)
-            teteDeFiche = html.slice(0, html.indexOf('</head>'));
+          if (!teteDeFiche && page.genre === 'fiche' && !page.renvoi) teteDeFiche = teteDe(html);
         }
         ressources.sort();
         const versionsLues = globalThis[REGISTRE_VERSIONS];
@@ -181,6 +188,7 @@ export default function integrationPublication() {
             entetes,
             fichiers: chemins.filter((c) => IMAGES.test(c)),
             teteDeFiche,
+            teteDeListe: teteDe(readFileSync(join(racine, 'ecoles/index.html'), 'utf8')),
             pages,
             ressources,
             versions,

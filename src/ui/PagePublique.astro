@@ -63,6 +63,8 @@ interface Props {
   /** Le jour que le pied annonce (AAAA-MM-JJ) ; sinon aujourd'hui, le jour de la construction. Une fiche calculée à la publication
    *  (ticket 311) garde celui de la dernière construction. */
   jourDeLAnnuaire?: string;
+  /** L'adresse publique de la page, quand la route qui la calcule en a une autre (publication ciblée, ticket 316). */
+  chemin?: string;
 }
 const {
   titre,
@@ -76,11 +78,11 @@ const {
   remonter = true,
   prive = false,
   jourDeLAnnuaire,
+  chemin = Astro.url.pathname,
 } = Astro.props;
 // Les adresses absolues que demandent les aperçus de lien : celles de ntanova.com (`site` d'astro.config.mjs).
 const absolue = (chemin: string) => new URL(chemin, Astro.site ?? Astro.url).href;
-const canonique = absolue(Astro.url.pathname);
-const chemin = Astro.url.pathname;
+const canonique = absolue(chemin);
 // Les trois entrées : des choses que cherche le visiteur, pas des outils. « Trouver une école », c'est l'accueil, la liste,
 // les lieux, les fiches et la carte : il mène à la liste, `/ecoles/` (fondateur, 16/11), et reste allumé sur l'accueil.
 const entrees = [

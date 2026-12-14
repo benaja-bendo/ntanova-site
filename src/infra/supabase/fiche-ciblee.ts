@@ -7,7 +7,7 @@ import { ecolesProches, RAYON_ECOLES_PROCHES_M } from '../../modele/fiche-mince'
 import { construireArbre, ecolesSous, type PageDivision } from '../../modele/geo-divisions';
 import type { DossierDImages, GalerieMontree } from '../../modele/image-servie';
 import { listes, niveauxConnus } from '../../modele/listes';
-import type { DivisionPublique, EcolePubliee } from '../../modele/ports';
+import type { DivisionPublique, DomainePublic, EcolePubliee } from '../../modele/ports';
 import type { HorairesPublies, VueDerivee } from '../../modele/publication';
 import { rattacheAuSite } from '../../modele/rattachement-images';
 import type { DonneesDeVue } from '../../modele/vues-derivees';
@@ -179,6 +179,27 @@ export async function lireDonneesDeVue(
   });
   const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecoles()]);
   return { divisions, ecoles };
+}
+
+/**
+ * Ce que montre la page « Les écoles » en ce moment (ticket 316) : les sept lectures de la recherche et le nom des domaines. Les
+ * contours n'y sont pas, et rien n'est gardé d'une visite à l'autre.
+ */
+export async function lireDonneesDeListe(
+  base: Base,
+  signal: AbortSignal,
+): Promise<DonneesDeVue & { domaines: DomainePublic[] }> {
+  const catalogue = creerCatalogue(base.url, base.cle, {
+    sansContours: true,
+    vue: 'recherche',
+    signal,
+  });
+  const [divisions, ecoles, domaines] = await Promise.all([
+    catalogue.divisions(),
+    catalogue.ecoles(),
+    catalogue.domaines(),
+  ]);
+  return { divisions, ecoles, domaines };
 }
 
 let divisionsGardees: { divisions: DivisionPublique[]; lues: number } | null = null;

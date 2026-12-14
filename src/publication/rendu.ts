@@ -1,6 +1,7 @@
 /**
  * Le calcul d'une fiche au moment de sa publication (ticket 311, essai) : la route `fiche.astro`, puis la vérification de la
- * révision et des horaires visibles contre la base. Rien n'est écrit ici : le registre décide.
+ * révision et des horaires visibles contre la base. Rien n'est écrit ici : le registre décide. Et celui de la page « Les
+ * écoles » à chaque visite (ticket 316) : la route `liste.astro`.
  */
 import { handle } from '@astrojs/cloudflare/handler';
 import { PUBLIC_SUPABASE_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from 'astro:env/client';
@@ -14,6 +15,8 @@ import { avecLesStylesDe } from './styles';
 export const ENTETE_SANS = 'x-ntanova-sans';
 /** Posé par la route : la réponse vient bien d'un calcul, pas d'un fichier construit. */
 export const ENTETE_CALCUL = 'x-ntanova-calcul';
+/** La route de `liste.astro` (`outils/publication.mjs`) : sous `/_publication/`, aucune visite ne l'atteint. */
+const ROUTE_LISTE = '/_publication/liste';
 
 /** Par lecture : le calcul entier est borné par le registre. */
 const DELAI_DE_LA_BASE_MS = 10_000;
@@ -27,6 +30,37 @@ export interface FicheCalculee {
   chemin: string;
   html: string;
   revision: string | null;
+}
+
+/** La réponse d'une route de calcul, avec les styles de sa page construite. Toute difficulté est une erreur. */
+async function calculer(
+  env: EnvPublication,
+  contexte: { waitUntil(promesse: Promise<unknown>): void },
+  chemin: string,
+  tete: string | undefined,
+  entetes: Record<string, string> = {},
+): Promise<string> {
+  const reponse = (await handle(
+    new Request(new URL(chemin, ORIGINE_INTERNE), {
+      headers: entetes,
+    }) as unknown as Parameters<typeof handle>[0],
+    env as unknown as Parameters<typeof handle>[1],
+    {
+      waitUntil: (p: Promise<unknown>) => contexte.waitUntil(p),
+      passThroughOnException: () => {},
+    } as unknown as Parameters<typeof handle>[2],
+  )) as unknown as Response;
+  if (reponse.status !== 200 || reponse.headers.get(ENTETE_CALCUL) !== 'oui')
+    throw new Error(`rendu : ${reponse.status}`);
+  return avecLesStylesDe(await reponse.text(), tete);
+}
+
+/** La page « Les écoles » de ce que la base publie en ce moment. */
+export async function rendreListe(
+  env: EnvPublication,
+  contexte: { waitUntil(promesse: Promise<unknown>): void },
+): Promise<string> {
+  return calculer(env, contexte, ROUTE_LISTE, (await lireManifeste()).teteDeListe);
 }
 
 /** La fiche calculée et vérifiée ; `null` si la base ne la publie plus. Toute autre difficulté est une erreur. */
@@ -43,19 +77,9 @@ export async function rendreFiche(
   const slug = await lectures.lireSlug(b, numero, AbortSignal.timeout(DELAI_DE_LA_BASE_MS));
   if (slug === null) return null;
   const chemin = `/ecoles/${slug}-${numero}/`;
-  const reponse = (await handle(
-    new Request(new URL(chemin, ORIGINE_INTERNE), {
-      headers: { [ENTETE_SANS]: retirees.join(',') },
-    }) as unknown as Parameters<typeof handle>[0],
-    env as unknown as Parameters<typeof handle>[1],
-    {
-      waitUntil: (p: Promise<unknown>) => etat.waitUntil(p),
-      passThroughOnException: () => {},
-    } as unknown as Parameters<typeof handle>[2],
-  )) as unknown as Response;
-  if (reponse.status !== 200 || reponse.headers.get(ENTETE_CALCUL) !== 'oui')
-    throw new Error(`rendu : ${reponse.status}`);
-  const html = avecLesStylesDe(await reponse.text(), (await lireManifeste()).teteDeFiche);
+  const html = await calculer(env, etat, chemin, (await lireManifeste()).teteDeFiche, {
+    [ENTETE_SANS]: retirees.join(','),
+  });
   const publies = await lectures.lireHorairesPublies(
     b,
     numero,

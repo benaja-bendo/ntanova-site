@@ -1,9 +1,9 @@
 /**
- * Le Worker de la publication ciblée (ticket 311, essai, fermé par défaut). La liste, les lieux et le reste restent les
- * fichiers construits. Pour une fiche (son lien court, ses photos), le registre dit ce qui se sert : la page calculée à la
- * publication, le fichier construit, « absente » ou « indisponible ». Aucune visite ne calcule de page. Réglage `base`
- * (défaut) : la base confirme aussi le droit de servir à chaque visite ; injoignable, la réponse est 503, sans contenu.
- * Les trois fichiers de la recherche et de la carte, eux, se recalculent à chaque visite (ticket 316).
+ * Le Worker de la publication ciblée (ticket 311, essai, fermé par défaut). Les lieux et le reste restent les fichiers
+ * construits. Pour une fiche (son lien court, ses photos), le registre dit ce qui se sert : la page calculée à la publication,
+ * le fichier construit, « absente » ou « indisponible ». Aucune visite ne calcule de fiche. Réglage `base` (défaut) : la base
+ * confirme aussi le droit de servir à chaque visite ; injoignable, la réponse est 503, sans contenu. La page « Les écoles » et
+ * les trois fichiers de la recherche et de la carte, eux, se recalculent à chaque visite (ticket 316).
  */
 import { obtenirLecturesDeFiche } from '../infra/index';
 import {
@@ -20,15 +20,15 @@ import {
 import { cleDImage, empreinteDeGalerie, imageDuFichier } from '../modele/image-servie';
 import { VIGNETTES_SUR_LA_FICHE } from '../modele/vitrine';
 import { corpsDeLaVue } from '../modele/vues-derivees';
-import { ORIGINE_INTERNE, type EnvPublication } from './environnement';
+import { DELAI_DE_LA_VISITE_MS, ORIGINE_INTERNE, type EnvPublication } from './environnement';
 import { brancher, CHEMIN_MANIFESTE, lireManifeste, type Manifeste } from './manifeste';
 import type { ReponseDeService } from './registre';
-import { base } from './rendu';
+import { base, rendreListe } from './rendu';
 
 export { RegistrePublication } from './registre';
 
-const DELAI_DE_LA_BASE_MS = 3000;
-/** D'où vient la réponse : `calculee` (une page à sa publication, une vue à la visite), `construite`, `absente`, `indisponible`. */
+/** D'où vient la réponse : `calculee` (une fiche à sa publication ; la liste ou une vue à la visite), `construite`, `absente`,
+ * `indisponible`. */
 const ORIGINE = 'X-NTanova-Fiche';
 
 type DemandeDePage = { genre: 'fiche' | 'lienCourt'; numero: number; canonique: string };
@@ -48,6 +48,10 @@ export default {
     if (demande.genre === 'passe' || (request.method !== 'GET' && request.method !== 'HEAD'))
       return env.ASSETS.fetch(request);
     try {
+      if (demande.genre === 'liste')
+        return url.pathname === demande.canonique
+          ? await envoyerLeCalcul(request, env, demande.canonique, await rendreListe(env, contexte))
+          : redirection(`${demande.canonique}${url.search}`);
       if (demande.genre === 'vue') return await servirVue(request, env, url, demande);
       if (demande.genre === 'image') return await servirImage(request, env, url, demande);
       if (demande.genre === 'photos')
@@ -57,7 +61,11 @@ export default {
       return await servir(request, env, contexte, url, demande as DemandeDePage);
     } catch (e) {
       console.error(`publication : ${e instanceof Error ? e.message : String(e)}`);
-      return indisponible(env, request.method);
+      return indisponible(
+        env,
+        request.method,
+        demande.genre === 'liste' ? LISTE_INDISPONIBLE : undefined,
+      );
     }
   },
   /** La tâche planifiée ne fait que réveiller le registre : son alarme relève ensuite seule. */
@@ -96,7 +104,7 @@ async function servirRessource(
       if (!b) throw new Error('Base non réglée.');
       publiees = await (
         await obtenirLecturesDeFiche()
-      ).lireVersionsPubliees(b, [demande.numero], AbortSignal.timeout(DELAI_DE_LA_BASE_MS));
+      ).lireVersionsPubliees(b, [demande.numero], AbortSignal.timeout(DELAI_DE_LA_VISITE_MS));
     } catch {
       // Le droit de servir est inconnu : aucun contenu.
       return indisponible(env, request.method);
@@ -188,7 +196,7 @@ async function servirImage(
         image.dossier,
         image.id,
         construite.attendu,
-        AbortSignal.timeout(DELAI_DE_LA_BASE_MS),
+        AbortSignal.timeout(DELAI_DE_LA_VISITE_MS),
       );
     } catch {
       return (await selonLeRegistre()) === 'retiree'
@@ -219,8 +227,18 @@ async function servirVue(
   if (!b) throw new Error('Base non réglée.');
   const donnees = await (
     await obtenirLecturesDeFiche()
-  ).lireDonneesDeVue(b, vue, AbortSignal.timeout(DELAI_DE_LA_BASE_MS));
-  const octets = new TextEncoder().encode(corpsDeLaVue(vue, donnees));
+  ).lireDonneesDeVue(b, vue, AbortSignal.timeout(DELAI_DE_LA_VISITE_MS));
+  return envoyerLeCalcul(request, env, canonique, corpsDeLaVue(vue, donnees));
+}
+
+/** Un corps calculé à cette visite. Le fichier construit ne donne que ses en-têtes. */
+async function envoyerLeCalcul(
+  request: Request,
+  env: EnvPublication,
+  canonique: string,
+  corps: string,
+): Promise<Response> {
+  const octets = new TextEncoder().encode(corps);
   const fichier = await env.ASSETS.fetch(
     new Request(new URL(canonique, ORIGINE_INTERNE), { method: 'HEAD' }),
   );
@@ -273,7 +291,7 @@ async function servirGalerie(
       if (!b) throw new Error('Base non réglée.');
       galerie = await (
         await obtenirLecturesDeFiche()
-      ).lireGalerie(b, numero, AbortSignal.timeout(DELAI_DE_LA_BASE_MS));
+      ).lireGalerie(b, numero, AbortSignal.timeout(DELAI_DE_LA_VISITE_MS));
     } catch {
       return (await selonLeRegistre()) === 'retiree'
         ? absente(env, request.method)
@@ -322,7 +340,7 @@ async function servir(
       if (!b) throw new Error('Base non réglée.');
       publiees = await (
         await obtenirLecturesDeFiche()
-      ).lirePubliees(b, aVoir, AbortSignal.timeout(DELAI_DE_LA_BASE_MS));
+      ).lirePubliees(b, aVoir, AbortSignal.timeout(DELAI_DE_LA_VISITE_MS));
     } catch {
       // Le droit de servir est inconnu : aucun contenu.
       return indisponible(env, request.method);
@@ -387,19 +405,32 @@ async function absente(env: EnvPublication, methode = 'GET'): Promise<Response> 
   return sortie;
 }
 
-const INDISPONIBLE = `<!doctype html>
+const pageIndisponible = (titre: string, lien: string) => `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>Fiche momentanément indisponible · NTanova</title></head>
-<body><h1>Fiche momentanément indisponible</h1><p>Réessayez dans un instant.</p><p><a href="/ecoles/">Toutes les écoles</a></p></body></html>`;
+<meta name="robots" content="noindex"><title>${titre} · NTanova</title></head>
+<body><h1>${titre}</h1><p>Réessayez dans un instant.</p><p>${lien}</p></body></html>`;
+const INDISPONIBLE = pageIndisponible(
+  'Fiche momentanément indisponible',
+  '<a href="/ecoles/">Toutes les écoles</a>',
+);
+// Un lien vide redemande la même adresse, choix compris.
+const LISTE_INDISPONIBLE = pageIndisponible(
+  'Liste momentanément indisponible',
+  '<a href="">Réessayer</a>',
+);
 
-async function indisponible(env: EnvPublication, methode = 'GET'): Promise<Response> {
+async function indisponible(
+  env: EnvPublication,
+  methode = 'GET',
+  page = INDISPONIBLE,
+): Promise<Response> {
   brancher(env.ASSETS);
   const entetes = await enTetesDuSite();
   entetes.set('Content-Type', 'text/html; charset=utf-8');
   entetes.set('Cache-Control', 'no-store');
   entetes.set('Retry-After', '30');
   entetes.set(ORIGINE, 'indisponible');
-  return new Response(methode === 'HEAD' ? null : INDISPONIBLE, { status: 503, headers: entetes });
+  return new Response(methode === 'HEAD' ? null : page, { status: 503, headers: entetes });
 }
 
 // L'administration ------------------------------------------------------------------------------------------------------

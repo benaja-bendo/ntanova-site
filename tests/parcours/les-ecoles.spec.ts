@@ -173,6 +173,135 @@ test('une coupure de réseau : le message le dit, et le geste suivant relit le f
   await expect(page.locator('[data-message]')).toHaveText('');
 });
 
+// Ticket 316 : dans la publication ciblée, la page vient de la base à chaque visite. Le site des parcours est construit ; le repère
+// et le bouton que le Worker ajoute sont posés ici, et le script de la page fait le reste.
+test.describe('la page calculée à la visite', () => {
+  const echec = { status: 503, body: 'Fiche momentanément indisponible' };
+  const reessayer = (page: Page) => page.getByRole('button', { name: 'Réessayer' });
+  const message = (page: Page) => page.locator('[data-message]');
+  async function ouvrir(page: Page, adresse = '/ecoles/', bouton = false) {
+    await page.route(/\/ecoles\/(\?.*)?$/, async (route) => {
+      const reponse = await route.fetch();
+      const html = (await reponse.text())
+        .replace(' data-liste', ' data-liste data-a-la-visite')
+        .replace(
+          /(data-message[^>]*><\/p>)/,
+          '$1<button type="button" class="bouton bouton-secondaire liste-reessayer" data-reessayer hidden>Réessayer</button>',
+        );
+      await route.fulfill({ response: reponse, body: html });
+    });
+    await page.goto(adresse);
+    await expect(page.locator('[data-liste][data-pret][data-a-la-visite]')).toBeVisible();
+    await expect(page.locator('[data-reessayer]')).toBeVisible({ visible: bouton });
+  }
+
+  test('un choix sans réponse : aucune ancienne carte ni compte, le message le dit, « Réessayer » refait le choix', async ({
+    page,
+  }) => {
+    await ouvrir(page);
+    await page.route('**/recherche.json', (r) => r.fulfill(echec));
+    const ville = page.locator('[data-puces] [data-groupe="ville"][data-valeur="pointe-noire"]');
+    await ville.click();
+    await expect(page.getByRole('status')).toContainText('ne se met pas à jour');
+    await expect(cartes(page)).toHaveCount(0);
+    await expect(page.locator('[data-sous-titre]')).toHaveText('');
+    await expect(page.locator('[data-puces] .filtre-nombre').first()).toBeHidden();
+    // Toujours en panne : rien ne revient.
+    await reessayer(page).click();
+    await expect(message(page)).toContainText('ne se met pas à jour');
+    await expect(cartes(page)).toHaveCount(0);
+    await page.unroute('**/recherche.json');
+    await reessayer(page).click();
+    await expect(cartes(page)).toHaveCount(7);
+    await expect(ville).toHaveAttribute('aria-pressed', 'true');
+    await expect(message(page)).toHaveText('');
+    await expect(reessayer(page)).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  });
+
+  test('le premier toucher : une école partie depuis l’ouverture quitte la liste, sans rien choisir', async ({
+    page,
+  }) => {
+    await ouvrir(page);
+    const partie = await cartes(page).first().getByRole('link').getAttribute('href');
+    await page.route('**/recherche.json', async (route) => {
+      const reponse = await route.fetch();
+      const lignes = (await reponse.json()) as { u: string }[];
+      await route.fulfill({ response: reponse, json: lignes.filter((l) => l.u !== partie) });
+    });
+    await page.getByRole('heading', { level: 1 }).click();
+    await expect(cartes(page)).toHaveCount(8);
+    await expect(cartes(page).locator(`a[href="${partie}"]`)).toHaveCount(0);
+    await expect(page.locator('[data-sous-titre]')).toContainText('8 écoles');
+  });
+
+  test('le premier toucher en panne : refus, plus de cartes ; réseau coupé, des cartes datées de l’ouverture', async ({
+    page,
+  }) => {
+    await ouvrir(page);
+    await page.route('**/recherche.json', (r) => r.abort());
+    await page.getByRole('heading', { level: 1 }).click();
+    await expect(message(page)).toContainText('celles de l’ouverture de la page');
+    await expect(cartes(page)).toHaveCount(9);
+    await expect(reessayer(page)).toBeVisible();
+    await page.unroute('**/recherche.json');
+    await page.route('**/recherche.json', (r) => r.fulfill(echec));
+    await page.locator('[data-sous-titre]').click();
+    await expect(cartes(page)).toHaveCount(0);
+    await page.unroute('**/recherche.json');
+    await reessayer(page).click();
+    await expect(cartes(page)).toHaveCount(9);
+  });
+
+  test('au clavier : le focus suit l’école sur laquelle il est, et revient au titre si elle est partie', async ({
+    page,
+  }) => {
+    // L'école retirée : une autre que celle du focus, puis celle du focus.
+    for (const partie of [0, 1]) {
+      await ouvrir(page);
+      const liens = cartes(page).getByRole('link');
+      const retiree = await liens.nth(partie).getAttribute('href');
+      const suivie = await liens.nth(1).getAttribute('href');
+      await page.route('**/recherche.json', async (route) => {
+        const reponse = await route.fetch();
+        const lignes = (await reponse.json()) as { u: string }[];
+        await route.fulfill({ response: reponse, json: lignes.filter((l) => l.u !== retiree) });
+      });
+      await liens.nth(1).focus();
+      await expect(cartes(page)).toHaveCount(8);
+      await expect(
+        partie === 0
+          ? page.locator(`[data-cartes] a[href="${suivie}"]`)
+          : page.getByRole('heading', { level: 1 }),
+      ).toBeFocused();
+      await page.unroute('**/recherche.json');
+    }
+  });
+
+  test('toucher une école l’ouvre, même si la liste change pendant le geste', async ({ page }) => {
+    await ouvrir(page);
+    const lien = cartes(page).first().getByRole('link');
+    const vers = (await lien.getAttribute('href'))!;
+    await page.route('**/recherche.json', (r) => r.fulfill({ json: [] }));
+    await lien.click({ delay: 300 });
+    await page.waitForURL(`**${vers}`);
+  });
+
+  test('une adresse avec un choix, ouverte en panne, en liste ou en carte : le message et « Réessayer » se voient', async ({
+    page,
+  }) => {
+    const erreurs: string[] = [];
+    page.on('pageerror', (e) => erreurs.push(e.message));
+    await page.route('**/recherche.json', (r) => r.fulfill(echec));
+    for (const choix of ['?ou=Pointe-Noire', '?ou=Pointe-Noire&vue=carte', '?ecole=482913']) {
+      await ouvrir(page, `/ecoles/${choix}`, true);
+      await expect(message(page), choix).toContainText('ne se met pas à jour');
+      await expect(cartes(page), choix).toHaveCount(0);
+    }
+    expect(erreurs).toEqual([]);
+  });
+});
+
 test.describe('les anciennes adresses', () => {
   test('/carte/, /recherche/ et /formations/ renvoient vers « Les écoles », les paramètres suivent', async ({
     request,

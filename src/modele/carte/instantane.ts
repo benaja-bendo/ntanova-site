@@ -3,9 +3,10 @@
  * les construit pour la page `/carte/` (la liste, le cadre) et pour les fichiers que l'îlot charge.
  */
 import type { DivisionPublique, EcolePubliee } from '../ports';
-import { cheminDeDivision } from '../geo-divisions';
-import { cadreParDefaut } from './cadrage';
-import { ecolesGeoJSON, zonesGeoJSON } from './donnees';
+import type { MultiPolygone } from '../geo';
+import { cheminDeDivision, lienDivision } from '../geo-divisions';
+import { boiteDes, cadreParDefaut } from './cadrage';
+import { ecolesGeoJSON, zonesGeoJSON, type FeatureZone } from './donnees';
 import { arrondissementDeLApercu, arrondissementDessine, vuesSurPlace } from './plan';
 
 interface DonneesDuSite {
@@ -38,6 +39,36 @@ export function donneesDeLaCarte(site: DonneesDuSite) {
   const zones = zonesDeLaCarte(site);
   const ecoles = pointsDeLaCarte(site);
   return { zones, ecoles, cadre: cadreParDefaut(zones.features, ecoles.features) };
+}
+
+/**
+ * Ces divisions, lues sans leurs contours, avec ceux du fichier des zones de la construction (ticket 316) : assez pour cadrer la
+ * carte, sans relire des milliers de points à chaque visite. Seule l'étendue est gardée : un rectangle la dit en entier. Un contour
+ * ne change que par une migration, donc avec une construction ; les écoles et l'état des zones, eux, viennent de la base.
+ */
+export function avecContoursConstruits(
+  divisions: readonly DivisionPublique[],
+  zones: readonly FeatureZone[],
+): DivisionPublique[] {
+  const etendues = new Map<string, MultiPolygone>();
+  for (const { geometry: g, properties } of zones) {
+    const boite = g.type === 'MultiPolygon' ? boiteDes(g.coordinates.flat(2)) : null;
+    if (!boite) continue;
+    const [o, s, e, n] = boite;
+    const anneau: [number, number][] = [
+      [o, s],
+      [e, s],
+      [e, n],
+      [o, n],
+      [o, s],
+    ];
+    etendues.set(properties.lien, [[anneau]]);
+  }
+  const parId = new Map(divisions.map((d) => [d.id, d]));
+  return divisions.map((d) => ({
+    ...d,
+    contour: d.contour ?? etendues.get(lienDivision(cheminDeDivision(d, parId))) ?? null,
+  }));
 }
 
 /**

@@ -21,7 +21,7 @@ export type DemandeRessource = {
 };
 
 export type Demande =
-  /** La liste, les lieux et tout le reste : les fichiers construits, comme aujourd'hui. */
+  /** Les lieux et tout le reste : les fichiers construits, comme aujourd'hui. */
   | { genre: 'passe' }
   /** La fiche, son lien court ou sa page de photos ; `canonique` est l'adresse sous laquelle elle se sert. */
   | { genre: GenreFiche; numero: number; canonique: string }
@@ -30,7 +30,12 @@ export type Demande =
   /** Un fichier de `/photos/` ou `/medias/`, réservés aux images des écoles (ticket 316). */
   | DemandeImage
   /** La recherche, les points ou les compteurs de la carte (ticket 316) : ils dépendent de toutes les écoles publiées. */
-  | DemandeVue;
+  | DemandeVue
+  /** La page « Les écoles » (ticket 316), sans ses lieux. */
+  | DemandeListe;
+
+export const CHEMIN_LISTE = '/ecoles/';
+export type DemandeListe = { genre: 'liste'; canonique: typeof CHEMIN_LISTE };
 
 /** `recherche` : `/recherche.json` ; `points` et `zones` : les deux fichiers de la carte. */
 export type VueDerivee = 'recherche' | 'points' | 'zones';
@@ -57,6 +62,7 @@ export function estRessourceDeFiche(genre: GenreDeDemande): genre is GenreRessou
 
 const ADRESSE =
   /^\/ecoles\/(?:([a-z0-9-]+)-)?([1-9]\d{5})(\/photos)?(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
+const LISTE = /^\/ecoles(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
 const IMAGE_D_ECOLE = /^\/(?:photos|medias)\//;
 const CONTACT_FICHE =
   /^\/contact\/fiche\/([1-9]\d{5})(?:\/index\/index(?:\.html)?|\/index\.html|\/index\/?|\.html|\/)?$/;
@@ -94,6 +100,7 @@ export function demandeDe(chemin: string): Demande {
       ? { genre: 'fiche', numero, canonique: `/ecoles/${slug}-${numero}/` }
       : { genre: 'lienCourt', numero, canonique: `/ecoles/${numero}/` };
   }
+  if (LISTE.test(lu)) return { genre: 'liste', canonique: CHEMIN_LISTE };
   const vue = VUES.get(lu);
   if (vue) return { genre: 'vue', vue, canonique: lu };
   if (IMAGE_D_ECOLE.test(lu)) return { genre: 'image', canonique: lu };
