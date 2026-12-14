@@ -17,6 +17,15 @@ export interface PageConstruite {
   montre: number[];
 }
 
+export interface ImageConstruite {
+  /** La fiche, l'établissement ou la nouvelle qui la montre (`modele/rattachement-images.ts`). */
+  attendu: string;
+  /** L'empreinte de son rattachement et de ses chemins de stockage, jamais ces chemins. */
+  version: string;
+  /** Les écoles construites qui la montrent : plusieurs pour un logo partagé. */
+  numeros: readonly number[];
+}
+
 export interface Manifeste {
   /** ISO : avant la première lecture de la construction. Une page calculée plus ancienne ne sert plus. */
   construitLe: string;
@@ -32,6 +41,10 @@ export interface Manifeste {
   ressources?: ReadonlySet<string>;
   /** Date `updated_at` lue pour chaque fiche à la construction, par numéro public (ticket 316). */
   versions?: Readonly<Record<string, string>>;
+  /** Par image (`photos/<id>`, `medias/<id>`), ce que le contrôle final de la construction a confirmé (ticket 316). */
+  images?: Readonly<Record<string, ImageConstruite>>;
+  /** L'empreinte de ce que montre chaque page de photos construite, par numéro public (ticket 316). */
+  galeries?: Readonly<Record<string, string>>;
 }
 
 let gardee: Manifeste | null = null;

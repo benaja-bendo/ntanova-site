@@ -11,6 +11,7 @@
 import { fichesLiees } from '../modele/liens-de-fiches';
 import {
   codeDEchec,
+  decisionDImage,
   decisionDeService,
   delaiAvantReprise,
   delaiDuReleve,
@@ -101,6 +102,8 @@ export class RegistrePublication {
     const chemin = new URL(request.url).pathname;
     const corps: unknown = request.method === 'POST' ? await request.json() : null;
     if (chemin === '/servir') return Response.json(this.servir(corps as DemandeDeService));
+    if (chemin === '/images')
+      return Response.json(this.jugerImage(corps as { numeros: number[]; construitLe: string }));
     if (chemin === '/relever') return Response.json(await this.relever());
     if (chemin === '/reveiller') {
       await this.armer();
@@ -603,9 +606,9 @@ export class RegistrePublication {
       o.numero,
     );
     const retiree = retrait?.actif === 1;
-    if (estRessourceDeFiche(o.genre)) {
+    if (estRessourceDeFiche(o.genre) || o.genre === 'photos') {
       if (retiree) return { decision: 'retiree', montre: [] };
-      // Une ressource statique construite avant un retrait ou un rétablissement ne se ressert jamais.
+      // Une ressource statique ou une page de photos construite avant un retrait ou un rétablissement ne se ressert jamais.
       if (retrait && retrait.le > o.construitLe) return { decision: 'perimee', montre: [] };
       return { decision: 'construite', montre: [] };
     }
@@ -642,6 +645,26 @@ export class RegistrePublication {
       };
     if (decision === 'deplacee') return { decision, chemin: page!.chemin, montre: gardee!.montre };
     return { decision, montre: o.montre };
+  }
+
+  /** Pour une image, ce que disent les retraits et rétablissements de ses écoles ; un retrait de l'image seule n'y est pas. */
+  private jugerImage(o: { numeros: readonly number[]; construitLe: string }): {
+    decision: Decision;
+  } {
+    return {
+      decision: decisionDImage(
+        o.numeros.map((n) => {
+          const [r] = this.sql<{ actif: number; le: string }>(
+            'select actif, le from retraits where numero = ?',
+            n,
+          );
+          return {
+            retiree: r?.actif === 1,
+            retablieDepuis: r !== undefined && r.actif !== 1 && r.le > o.construitLe,
+          };
+        }),
+      ),
+    };
   }
 
   // Le stockage ----------------------------------------------------------------------------------------------------------

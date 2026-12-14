@@ -5,6 +5,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cleDImage, empreinteDeGalerie, imageDuFichier } from '../src/modele/image-servie.ts';
 import { fichesLiees } from '../src/modele/liens-de-fiches.ts';
 import { numerosSansVersion } from '../src/modele/version-publique.ts';
 
@@ -17,6 +18,8 @@ const QR_CONSTRUIT = /^\/partage\/qr\/([1-9]\d{5})\.svg$/;
 const AFFICHE_CONSTRUITE = /^\/partage\/affiche\/([1-9]\d{5})\/index\.html$/;
 const IMAGE_PARTAGE_CONSTRUITE = /^\/partage\/ecoles\/([a-z0-9-]+)-([1-9]\d{5})\.png$/;
 const REGISTRE_VERSIONS = Symbol.for('ntanova.publication-versions');
+const REGISTRE_IMAGES = Symbol.for('ntanova.publication-images');
+const FICHIER_D_IMAGE = /^\/(medias|photos)\//;
 
 function* fichiers(dossier) {
   for (const e of readdirSync(dossier, { withFileTypes: true })) {
@@ -55,6 +58,39 @@ export function pageConstruite(chemin, html) {
   ];
 }
 
+/**
+ * Ce que le manifeste retient des images et des pages de photos construites (ticket 316) : pour chaque image, la version et le
+ * rattachement confirmés par le contrôle final et les écoles qui la montrent ; pour chaque page de photos, l'empreinte de ce
+ * qu'elle montre. Un fichier qu'on ne saurait pas juger à la visite arrête la construction.
+ *
+ * @param {string[]} chemins
+ * @param {number[]} numerosDesGaleries
+ * @param {{ versions: Map<string, { attendu: string, version: string }>, ecoles: Map<string, number[]>, galeries: Map<string, import('../src/modele/image-servie.ts').GalerieMontree> } | undefined} releve
+ * @returns {Promise<{ images: Record<string, import('../src/publication/manifeste.ts').ImageConstruite>, galeries: Record<string, string> }>}
+ */
+export async function imagesConstruites(chemins, numerosDesGaleries, releve) {
+  const images = {};
+  const galeries = {};
+  const sansPreuve = [];
+  for (const c of chemins.filter((c) => FICHIER_D_IMAGE.test(c))) {
+    const image = imageDuFichier(c);
+    const lue = releve?.versions.get(c.slice(1));
+    const numeros = lue && releve?.ecoles.get(lue.attendu);
+    if (!image || !lue?.version || !numeros?.length) sansPreuve.push(c);
+    else images[cleDImage(image)] = { attendu: lue.attendu, version: lue.version, numeros };
+  }
+  for (const n of numerosDesGaleries) {
+    const g = releve?.galeries.get(String(n));
+    if (g) galeries[n] = await empreinteDeGalerie(g);
+    else sansPreuve.push(`galerie ${n}`);
+  }
+  if (sansPreuve.length > 0)
+    throw new Error(
+      `Publication ciblée : ${sansPreuve.length} image(s) ou galerie(s) sans version de construction : ${sansPreuve.slice(0, 5).join(', ')}.`,
+    );
+  return { images, galeries };
+}
+
 /** Les en-têtes du bloc `/*` de `_headers` : ceux de toutes les pages, à poser aussi sur une page calculée. */
 export function entetesDeToutLeSite(texte) {
   const entetes = {};
@@ -84,14 +120,20 @@ export default function integrationPublication() {
       'astro:config:setup': ({ injectRoute }) => {
         debut = new Date();
         globalThis[REGISTRE_VERSIONS] = new Map();
+        globalThis[REGISTRE_IMAGES] = {
+          versions: new Map(),
+          ecoles: new Map(),
+          galeries: new Map(),
+        };
         injectRoute({
           pattern: '/ecoles/[fiche]',
           entrypoint: './src/publication/fiche.astro',
           prerender: false,
         });
       },
-      // Après la CSP (`outils/csp.mjs`), dont les en-têtes sont repris.
-      'astro:build:done': ({ dir, logger }) => {
+      // Après la CSP (`outils/csp.mjs`), dont les en-têtes sont repris, et après le contrôle final des images, dont les versions
+      // sont reprises (`outils/controle-variantes.mjs`).
+      'astro:build:done': async ({ dir, logger }) => {
         const racine = fileURLToPath(dir);
         const chemins = [...fichiers(racine)].map(
           (f) => `/${relative(racine, f).split(sep).join('/')}`,
@@ -119,6 +161,15 @@ export default function integrationPublication() {
           throw new Error(
             `Publication ciblée : version de construction absente ou invalide pour ${sansVersion.length} école(s) : ${sansVersion.slice(0, 5).join(', ')}.`,
           );
+        const releve = globalThis[REGISTRE_IMAGES];
+        delete globalThis[REGISTRE_IMAGES];
+        const { images, galeries } = await imagesConstruites(
+          chemins,
+          Object.values(pages)
+            .filter((p) => p.genre === 'photos' && !p.renvoi)
+            .map((p) => p.numero),
+          releve,
+        );
         const entetes = entetesDeToutLeSite(readFileSync(join(racine, '_headers'), 'utf8'));
         if (!entetes['Content-Security-Policy']?.startsWith('default-src'))
           throw new Error('Publication ciblée : en-têtes du site introuvables dans `_headers`.');
@@ -133,10 +184,12 @@ export default function integrationPublication() {
             pages,
             ressources,
             versions,
+            images,
+            galeries,
           }),
         );
         logger.info(
-          `${Object.keys(pages).length} page(s) de fiche et ${ressources.length} ressource(s) numérotée(s) au manifeste.`,
+          `${Object.keys(pages).length} page(s) de fiche, ${ressources.length} ressource(s) numérotée(s) et ${Object.keys(images).length} image(s) au manifeste.`,
         );
       },
     },

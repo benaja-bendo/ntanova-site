@@ -10,6 +10,12 @@ import {
 } from 'astro:env/client';
 import { construireArbre, type ArbrePublic } from '../modele/geo-divisions';
 import type { PortEspaceEcole } from '../modele/espace-ecole';
+import type { GalerieMontree } from '../modele/image-servie';
+import {
+  rattacheALaNouvelle,
+  rattacheALEtablissement,
+  rattacheAuSite,
+} from '../modele/rattachement-images';
 import type {
   DivisionPublique,
   DomainePublic,
@@ -104,6 +110,12 @@ export interface Site {
   recherche: LigneRecherche[];
 }
 
+/** Ce que la construction de la publication ciblée retient des images (`outils/publication.mjs`, ticket 316). */
+interface ReleveDesImages {
+  ecoles: Map<string, number[]>;
+  galeries: Map<string, GalerieMontree>;
+}
+
 let site: Promise<Site> | null = null;
 
 /**
@@ -125,6 +137,24 @@ export function obtenirSite(): Promise<Site> {
       Symbol.for('ntanova.publication-versions')
     ];
     if (versions) for (const e of ecoles) versions.set(e.numero, e.misAJourLe);
+    // De même, les écoles qui montrent chaque image et ce que montre chaque galerie.
+    const releve = (globalThis as Record<symbol, ReleveDesImages | undefined>)[
+      Symbol.for('ntanova.publication-images')
+    ];
+    if (releve)
+      for (const e of ecoles) {
+        for (const r of [
+          rattacheAuSite(e.id),
+          rattacheALaNouvelle(e.id),
+          rattacheALEtablissement(e.institutionId),
+        ])
+          releve.ecoles.set(r, [...(releve.ecoles.get(r) ?? []), Number(e.numero)]);
+        releve.galeries.set(e.numero, {
+          slug: e.slug,
+          nom: e.nom,
+          photos: e.medias?.galerie ?? [],
+        });
+      }
     return {
       divisions,
       arbre: construireArbre(divisions, ecoles),

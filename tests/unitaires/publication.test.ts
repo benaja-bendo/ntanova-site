@@ -107,17 +107,37 @@ describe('publication ciblée (ticket 311) : les adresses', () => {
       '/ecoles/cs-2000-482913/',
       '/ecoles/cs-2000-482913',
       '/ecoles/cs-2000-482913/index.html',
+      '/ecoles/cs-2000-482913/index',
+      '/ecoles/cs-2000-482913/index/',
+      '/ecoles/cs-2000-482913/index/index',
+      '/ecoles/cs-2000-482913/index/index.html',
+      '/ecoles/cs-2000-482913.html',
       '//ecoles//cs-2000-482913/',
       '/ecoles/cs-2000-%3482913/',
       '/%65coles/cs-2000-482913/',
     ])
       expect(demandeDe(chemin), chemin).toEqual(fiche);
-    expect(demandeDe('/ecoles/482913/')).toEqual({
-      genre: 'lienCourt',
-      numero: 482913,
-      canonique: '/ecoles/482913/',
-    });
-    expect(demandeDe('/ecoles/cs-482913/photos/')).toMatchObject({ genre: 'photos' });
+    for (const fin of [
+      '/',
+      '',
+      '/index.html',
+      '/index',
+      '/index/',
+      '.html',
+      '/index/index',
+      '/index/index.html',
+    ]) {
+      expect(demandeDe(`/ecoles/482913${fin}`), fin).toEqual({
+        genre: 'lienCourt',
+        numero: 482913,
+        canonique: '/ecoles/482913/',
+      });
+      expect(demandeDe(`/ecoles/cs-482913/photos${fin}`), fin).toEqual({
+        genre: 'photos',
+        numero: 482913,
+        canonique: '/ecoles/cs-482913/photos/',
+      });
+    }
   });
 
   it('laisse la liste, les lieux et le reste aux fichiers construits', () => {
@@ -128,6 +148,9 @@ describe('publication ciblée (ticket 311) : les adresses', () => {
       '/ecoles/ecole-1234567/',
       '/ecoles/Ecole-482913/',
       '/ecoles/482913/photos/',
+      '/ecoles/482913/photos.html',
+      '/ecoles/pointe-noire/index',
+      '/ecoles/pointe-noire.html',
       '/ecoles/%E0%A4%A/',
       '/contact/',
     ])
@@ -729,6 +752,9 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
       '/contact/fiche/482913/index.html',
       '/contact/fiche/482913/index',
       '/contact/fiche/482913/index/',
+      '/contact/fiche/482913/index/index',
+      '/contact/fiche/482913/index/index.html',
+      '/contact/fiche/482913/%69ndex//index',
       '/contact/fiche/482913.html',
       '/contact/fiche/%3482913/',
       '/contact/fiche/482913%2f',
@@ -744,6 +770,9 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
       '/partage/affiche/482913/index.html',
       '/partage/affiche/482913/index',
       '/partage/affiche/482913/index/',
+      '/partage/affiche/482913/index/index',
+      '/partage/affiche/482913/index/index.html',
+      '/partage/affiche/482913/%69ndex//index',
       '/partage/affiche/482913.html',
       '/partage/affiche/%3482913/',
     ])
@@ -775,7 +804,6 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
       '/contribuer/',
       '/partage/ntanova.png',
       '/recherche.json',
-      '/medias/x-grande.webp',
     ]) {
       expect(demandeDe(chemin), chemin).toEqual({ genre: 'passe' });
       expect(
@@ -795,6 +823,37 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
       '/partage/ecoles/cs-2000-482913.png/',
     ])
       expect(demandeDe(chemin), chemin).toEqual({ genre: 'passe' });
+  });
+
+  it('n’ouvre aucune autre suite de /index, ni de suffixe HTML sur les JSON, SVG et PNG', () => {
+    for (const page of [
+      '/ecoles/cs-2000-482913',
+      '/ecoles/482913',
+      '/ecoles/cs-2000-482913/photos',
+      '/contact/fiche/482913',
+      '/partage/affiche/482913',
+    ])
+      for (const fin of [
+        '/index/index/',
+        '/index/index/index',
+        '/index/index/index.html',
+        '/index/index.html/',
+        '/index/index.html.html',
+        '/index.html/index',
+        '/index.html/index.html',
+        '/index.html/',
+        '/index/autre',
+        '/indexindex',
+        '/INDEX/index',
+      ])
+        expect(demandeDe(`${page}${fin}`), `${page}${fin}`).toEqual({ genre: 'passe' });
+    for (const fichier of [
+      '/contribuer/fiche/482913.json',
+      '/partage/qr/482913.svg',
+      '/partage/ecoles/cs-2000-482913.png',
+    ])
+      for (const fin of ['/index', '/index.html', '.html', '/index/index', '/index/index.html'])
+        expect(demandeDe(`${fichier}${fin}`), `${fichier}${fin}`).toEqual({ genre: 'passe' });
   });
 
   it('recense exactement les cinq ressources construites au manifeste', () => {
@@ -912,6 +971,39 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
       .then((res) => res.json() as Promise<{ decision: string }>);
     expect(qr2).toEqual({ decision: 'perimee', montre: [] });
   });
+
+  it('registre : une image par les écoles qui la montrent ; une page de photos d’avant un rétablissement est périmée', async () => {
+    const r = registreDEssai();
+    const demander = (chemin: string, corps: unknown) =>
+      r.registre
+        .fetch(
+          new Request(`https://registre${chemin}`, { method: 'POST', body: JSON.stringify(corps) }),
+        )
+        .then(async (res) => ((await res.json()) as { decision: string }).decision);
+    const image = (numeros: number[], construitLe = AVANT) =>
+      demander('/images', { numeros, construitLe });
+    const photos = () =>
+      demander('/servir', {
+        numero: 100001,
+        genre: 'photos',
+        chemin: '/ecoles/a-100001/photos/',
+        construitLe: AVANT,
+        montre: [],
+      });
+    expect(await image([100001])).toBe('construite');
+    await r.evenement('retrait', 100001);
+    expect(await image([100001])).toBe('retiree');
+    expect(await photos()).toBe('retiree');
+    // Le logo partagé reste à l'autre site.
+    expect(await image([100001, 100002])).toBe('construite');
+    expect(await image([])).toBe('perimee');
+    rendre(fiche(100001, 'retablie'));
+    await r.evenement('retablissement', 100001);
+    await r.finir();
+    expect(await image([100001])).toBe('perimee');
+    expect(await photos()).toBe('perimee');
+    expect(await image([100001], '2999-01-01T00:00:00.000Z')).toBe('construite');
+  });
 });
 
 describe('lot 3b (ticket 316) : le Worker sur les cinq ressources', () => {
@@ -1019,6 +1111,10 @@ describe('lot 3b (ticket 316) : le Worker sur les cinq ressources', () => {
                 headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"etag-404"' },
               },
             );
+          // Comme Cloudflare (`auto-trailing-slash`) : le double index d'une page construite y renvoie.
+          const double = /^(.+\/)index\/index(?:\.html)?$/.exec(chemin)?.[1];
+          if (double && FICHIERS[double])
+            return new Response(null, { status: 307, headers: { Location: `${double}index` } });
           const f = FICHIERS[chemin];
           if (!f)
             return new Response('<html><title>Page introuvable · NTanova</title></html>', {
@@ -1132,6 +1228,57 @@ describe('lot 3b (ticket 316) : le Worker sur les cinq ressources', () => {
     }
     // Seul `/__fiche-absente__` a été lu dans ASSETS, jamais aucun des cinq fichiers de l'école retirée.
     expect(lecturesAssets.every((l) => l.endsWith(' /__fiche-absente__'))).toBe(true);
+  });
+
+  it('double index du contact et de l’affiche : refus dès le premier saut, renvoi en un saut si autorisé', async () => {
+    const { demander, lecturesAssets } = monterWorker();
+    const complet = {
+      ...etatManifeste.courant!,
+      ressources: new Set([...etatManifeste.courant!.ressources!, '/contact/fiche/731590/']),
+    };
+    etatManifeste.courant = complet;
+    const A = ['/contact/fiche/482913/', '/partage/affiche/482913/'];
+    const TEMOIN = '/contact/fiche/731590/';
+    const INCONNUES = ['/contact/fiche/999999/', '/partage/affiche/999999/'];
+    /** Le statut attendu, sous toutes les formes de la demande ; un renvoi mène droit à la canonique. */
+    const verifier = async (pages: string[], statut: 307 | 404 | 503) => {
+      for (const page of pages)
+        for (const fin of ['index/index', 'index/index.html'])
+          for (const init of [
+            {},
+            { method: 'HEAD' },
+            { headers: { 'If-None-Match': '*' } },
+            { headers: { Range: 'bytes=0-9' } },
+          ]) {
+            const rep = await demander(`${page}${fin}?sujet=ecole`, init);
+            const nom = `${JSON.stringify(init)} ${page}${fin}`;
+            expect(rep.status, nom).toBe(statut);
+            expect(rep.headers.get('Location'), nom).toBe(
+              statut === 307 ? `${page}?sujet=ecole` : null,
+            );
+            expect(rep.headers.get('Cache-Control'), nom).toBe('no-store');
+            for (const entete of ['ETag', 'Content-Range'])
+              expect(rep.headers.get(entete), nom).toBeNull();
+            expect(await rep.text(), nom).not.toMatch(/École A|482913/);
+          }
+    };
+    await verifier([...A, TEMOIN], 307);
+
+    etatBase.publiees.delete(482913);
+    await verifier([...A, ...INCONNUES], 404);
+    await verifier([TEMOIN], 307);
+
+    etatBase.publiees.set(482913, U1);
+    await verifier(A, 503);
+    await verifier([TEMOIN], 307);
+
+    etatBase.coupee = true;
+    await verifier([...A, TEMOIN], 503);
+
+    etatBase.coupee = false;
+    etatBase.publiees.set(482913, U0);
+    await verifier([...A, TEMOIN], 307);
+    expect(lecturesAssets.filter((l) => l.includes('/index'))).toEqual([]);
   });
 
   it('distingue panne générale (503) et retrait connu (404), sans bloquer les chemins génériques', async () => {

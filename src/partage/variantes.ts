@@ -264,6 +264,8 @@ export interface BilanVariantes {
   signalees: string[];
   /** Les autres, avec pour chaque format rendu sous leur version, toujours publique, les empreintes des octets rendus. */
   confirmees: [string, Record<string, string[]>][];
+  /** Pour chaque image confirmée, la fiche qui l'attend et la version de ses octets. */
+  versions: [string, { attendu: string; version: string }][];
 }
 
 export interface PreparateurVariantes {
@@ -370,7 +372,7 @@ export function preparerVariantes(o: OptionsVariantes): PreparateurVariantes {
 
   return Object.assign(obtenir, {
     async controler(): Promise<BilanVariantes> {
-      const bilan: BilanVariantes = { signalees: [], confirmees: [] };
+      const bilan: BilanVariantes = { signalees: [], confirmees: [], versions: [] };
       if (!lireVersion) return bilan;
       // Une consultation par lot de 100 images ; sans lecture groupée, 16 lectures à la fois.
       const [taille, lireLot] = o.versions
@@ -401,11 +403,13 @@ export function preparerVariantes(o: OptionsVariantes): PreparateurVariantes {
           // Une image absente de la réponse compte comme retirée.
           if (!v || !attendus.has(id) || versions.size !== 1 || !versions.has(v))
             bilan.signalees.push(id);
-          else
+          else {
             bilan.confirmees.push([
               id,
               Object.fromEntries([...formats].map(([f, e]) => [f, [...e]])),
             ]);
+            bilan.versions.push([id, { attendu: attendus.get(id)!, version: v }]);
+          }
         }
       }
       return bilan;
@@ -420,6 +424,8 @@ export function preparerVariantes(o: OptionsVariantes): PreparateurVariantes {
 export interface ControleFinal {
   signalees: string[];
   fichiers: Record<string, string[]>;
+  /** Pour chacun de ces fichiers, la fiche qui l'attend et la version de ses octets (publication ciblée, ticket 316). */
+  versions: Record<string, { attendu: string; version: string }>;
 }
 
 /**
@@ -434,12 +440,18 @@ export function inscrireControleFinal(
 ) {
   const g = globalThis as { [REGISTRE]?: Map<string, () => Promise<ControleFinal>> };
   (g[REGISTRE] ??= new Map()).set(nom, async () => {
-    const { signalees, confirmees } = await preparateur.controler();
+    const { signalees, confirmees, versions } = await preparateur.controler();
+    const versionDe = new Map(versions);
     return {
       signalees,
       fichiers: Object.fromEntries(
         confirmees.flatMap(([id, formats]) =>
           Object.entries(formats).map(([f, e]) => [chemin(id, f), e] as const),
+        ),
+      ),
+      versions: Object.fromEntries(
+        confirmees.flatMap(([id, formats]) =>
+          Object.keys(formats).map((f) => [chemin(id, f), versionDe.get(id)!] as const),
         ),
       ),
     };
