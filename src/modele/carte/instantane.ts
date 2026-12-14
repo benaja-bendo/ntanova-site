@@ -8,11 +8,13 @@ import { cadreParDefaut } from './cadrage';
 import { ecolesGeoJSON, zonesGeoJSON } from './donnees';
 import { arrondissementDeLApercu, arrondissementDessine, vuesSurPlace } from './plan';
 
-export function donneesDeLaCarte(site: {
+interface DonneesDuSite {
   divisions: readonly DivisionPublique[];
   ecoles: readonly EcolePubliee[];
-}) {
-  const zones = zonesGeoJSON({
+}
+
+export function zonesDeLaCarte(site: DonneesDuSite) {
+  return zonesGeoJSON({
     divisions: site.divisions,
     ecoles: site.ecoles,
     // Le contour est celui de la base (`d.contour`, ticket 113). Ce repli est le dessin embarqué de Pointe-Noire, pour ce que
@@ -22,11 +24,19 @@ export function donneesDeLaCarte(site: {
         ? (arrondissementDessine(d.slug)?.contour ?? null)
         : null,
   });
+}
+
+export function pointsDeLaCarte(site: DonneesDuSite) {
   const parId = new Map(site.divisions.map((d) => [d.id, d]));
-  const ecoles = ecolesGeoJSON(site.ecoles, (e) => {
+  return ecolesGeoJSON(site.ecoles, (e) => {
     const d = parId.get(e.divisionId);
     return d ? (cheminDeDivision(d, parId)[0] ?? null) : null;
   });
+}
+
+export function donneesDeLaCarte(site: DonneesDuSite) {
+  const zones = zonesDeLaCarte(site);
+  const ecoles = pointsDeLaCarte(site);
   return { zones, ecoles, cadre: cadreParDefaut(zones.features, ecoles.features) };
 }
 

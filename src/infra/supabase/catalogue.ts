@@ -7,6 +7,7 @@ import type { MultiPolygone } from '../../modele/geo';
 import { sansRepetition } from '../../modele/geo-divisions';
 import type { DateInscription } from '../../modele/inscriptions';
 import { listes } from '../../modele/listes';
+import type { VueDerivee } from '../../modele/publication';
 import type { AdmissionPublique, MediaPublic, MediasEcole, NouvellePublique } from '../../modele/vitrine';
 import { niveauxConnus, typeConnu, type Valeur } from '../../modele/listes';
 import type {
@@ -67,25 +68,50 @@ function numeroEnseigne(e: {
 export function creerCatalogue(
   url: string,
   cle: string,
-  options: { sansContours?: boolean } = {},
+  options: {
+    sansContours?: boolean;
+    /** Ticket 316 : seulement ce que cette vue montre ; le reste de chaque école est vide. Rien n'est servi d'un cache. */
+    vue?: VueDerivee;
+    signal?: AbortSignal;
+  } = {},
 ): PortCatalogue & {
   ecoleDuSite(siteId: string): Promise<EcolePubliee | null>;
   /** Ces sites seulement, avec les règles de lecture de la construction : la publication ciblée (ticket 311). */
   ecolesDesSites(siteIds: readonly string[]): Promise<EcolePubliee[]>;
 } {
-  /** Toutes les lignes d'une lecture, page après page (l'API plafonne chaque réponse). Le chemin trie sur une clé unique. */
-  const lireTout = async <T>(chemin: string): Promise<T[]> => {
+  /** Le chemin trie sur une clé unique. `null` : les lignes ont bougé entre deux pages (vues seulement). */
+  const lirePages = async <T>(chemin: string): Promise<T[] | null> => {
     const tout: T[] = [];
-    for (let decalage = 0; ; decalage += TAILLE_PAGE) {
+    // Une vue relit, en tête de chaque page, la dernière ligne de la précédente. La même : aucune ligne restée en place n'est
+    // perdue ni lue deux fois. Une autre, ou aucune : un ajout ou un retrait a décalé les pages (ticket 316).
+    const recouvrement = options.vue ? 1 : 0;
+    for (let decalage = 0; ; decalage += TAILLE_PAGE - recouvrement) {
       const reponse = await fetch(
         `${url}/rest/v1/${chemin}${chemin.includes('?') ? '&' : '?'}limit=${TAILLE_PAGE}&offset=${decalage}`,
-        { headers: { apikey: cle, Authorization: `Bearer ${cle}` } },
+        {
+          headers: { apikey: cle, Authorization: `Bearer ${cle}` },
+          ...(options.vue ? { cache: 'no-store' } : {}),
+          ...(options.signal ? { signal: options.signal } : {}),
+        },
       );
       if (!reponse.ok) throw new Error(`Catalogue illisible (${reponse.status}) : ${chemin}`);
       const lignes = (await reponse.json()) as T[];
+      const derniere = lignes.length < TAILLE_PAGE;
+      if (recouvrement && decalage > 0) {
+        if (JSON.stringify(lignes.shift()) !== JSON.stringify(tout.at(-1))) return null;
+      }
       tout.push(...lignes);
-      if (lignes.length < TAILLE_PAGE) return tout;
+      if (derniere) return tout;
     }
+  };
+  /**
+   * Toutes les lignes d'une lecture, page après page (l'API plafonne chaque réponse). Décalée en route, elle reprend du début,
+   * une seule fois et dans le même délai ; décalée encore, elle échoue plutôt que de rendre une liste qui n'a jamais existé.
+   */
+  const lireTout = async <T>(chemin: string): Promise<T[]> => {
+    const lignes = (await lirePages<T>(chemin)) ?? (await lirePages<T>(chemin));
+    if (!lignes) throw new Error(`Catalogue modifié pendant la lecture : ${chemin}`);
+    return lignes;
   };
 
   // Les divisions sont lues une fois : les campus s'y rattachent, et les redirections y retrouvent leurs adresses.
@@ -299,6 +325,10 @@ export function creerCatalogue(
       const mediasDuSite = campusDesSites
         ? `&or=(campus_id.${filtre(siteIds!)},institution_id.${filtre([...new Set(campusDesSites.map((c) => c.institution_id))])})`
         : '';
+      // Pour une seule vue dérivée, une lecture dont elle ne montre rien n'est pas faite.
+      const { vue } = options;
+      const lirePour = <T>(vues: readonly VueDerivee[], chemin: string): Promise<T[]> =>
+        !vue || vues.includes(vue) ? lireTout<T>(chemin) : Promise.resolve([]);
       const [
         campus,
         cycles,
@@ -373,11 +403,16 @@ export function creerCatalogue(
           // Lot 1 éditeur complet (`20261210100000`) : page Facebook autorisée et révisions unifiées des rubriques.
           facebook_url?: string | null;
           vitrine_revisions?: Record<string, string> | null;
-        }>(`public_campuses?select=*&order=id${du('id')}`),
-        lireTout<{ campus_id: string; cycle: string }>(
+        }>(
+          vue
+            ? 'public_campuses?select=id,institution_id,institution_name,institution_acronym,label,kind,slug,division_id,division_slugs,division_names,neighbourhood,landmark,latitude,longitude,verification_state,verified_on,surveyed_at,located_at,updated_at,origin,school_declared_on,public_number&order=id'
+            : `public_campuses?select=*&order=id${du('id')}`,
+        ),
+        lirePour<{ campus_id: string; cycle: string }>(
+          ['recherche', 'points'],
           `public_campus_cycles?select=campus_id,cycle&order=campus_id,cycle${du()}`,
         ),
-        lireTout<{
+        lirePour<{
           campus_id: string;
           cycle: Valeur<'niveau'>;
           title: string;
@@ -393,11 +428,11 @@ export function creerCatalogue(
           application_fee_xaf?: number | null;
           diploma_issuer?: string | null;
           details_declared_on?: string | null;
-        }>(`public_campus_programs?select=*&order=campus_id,cycle,title${du()}`),
-        lireTout<LigneFrais>(`campus_fees?select=*&order=campus_id,created_at,id${du()}`),
-        lireTout<{campus_id:string;id:string;taken_at:string|null}>(`public_campus_photos?select=campus_id,id,taken_at&order=campus_id${du()}`),
-        lireTout<LigneAgrementPublic>(`public_campus_accreditations?select=*&order=campus_id${du()}`),
-        lireTout<{
+        }>(['recherche'], `public_campus_programs?select=*&order=campus_id,cycle,title${du()}`),
+        lirePour<LigneFrais>(['recherche'], `campus_fees?select=*&order=campus_id,created_at,id${du()}`),
+        lirePour<{campus_id:string;id:string;taken_at:string|null}>(['recherche', 'points'], `public_campus_photos?select=campus_id,id,taken_at&order=campus_id${du()}`),
+        lirePour<LigneAgrementPublic>([], `public_campus_accreditations?select=*&order=campus_id${du()}`),
+        lirePour<{
           id: string;
           campus_id: string | null;
           institution_id: string | null;
@@ -408,8 +443,8 @@ export function creerCatalogue(
           taken_at: string | null;
           alt_text?: string | null;
           source?: string | null;
-        }>(`public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,sort_order,taken_at,alt_text,source&order=sort_order,id${mediasDuSite}`),
-        lireTout<{
+        }>(['recherche'], `public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,sort_order,taken_at,alt_text,source&order=${vue ? 'id&kind=in.(logo,cover)' : 'sort_order,id'}${mediasDuSite}`),
+        lirePour<{
           id: string;
           campus_id: string;
           kind: string;
@@ -419,8 +454,8 @@ export function creerCatalogue(
           provided_by_school: boolean;
           media_path: string | null;
           media_caption: string | null;
-        }>(`public_campus_posts?select=id,campus_id,kind,title,body,published_on,provided_by_school,media_path,media_caption&order=published_on.desc,id${du()}`),
-        lireTout<{
+        }>([], `public_campus_posts?select=id,campus_id,kind,title,body,published_on,provided_by_school,media_path,media_caption&order=published_on.desc,id${du()}`),
+        lirePour<{
           campus_id: string;
           school_year: string;
           documents: string[];
@@ -428,8 +463,8 @@ export function creerCatalogue(
           on_site_only: boolean;
           declared_on: string;
           steps: { step: string; starts_on: string; ends_on: string | null; label?: string | null }[];
-        }>(`public_campus_admissions?select=*&order=campus_id,school_year${du()}`),
-        lireTout<{
+        }>([], `public_campus_admissions?select=*&order=campus_id,school_year${du()}`),
+        lirePour<{
           id: string;
           campus_id: string;
           cycle: string;
@@ -438,8 +473,8 @@ export function creerCatalogue(
           detail: string | null;
           said_on: string;
           expires_on: string;
-        }>(`public_campus_openings?select=*&order=campus_id,cycle,level_label${du()}`).catch(() => []),
-        lireTout<{
+        }>([], `public_campus_openings?select=*&order=campus_id,cycle,level_label${du()}`).catch(() => []),
+        lirePour<{
           id: string;
           campus_id: string;
           cycle: string;
@@ -447,7 +482,7 @@ export function creerCatalogue(
           band: string;
           detail: string | null;
           said_on: string;
-        }>(`public_campus_class_sizes?select=*&order=campus_id,cycle,level_label${du()}`).catch(() => []),
+        }>([], `public_campus_class_sizes?select=*&order=campus_id,cycle,level_label${du()}`).catch(() => []),
       ]);
 
       // v2 (13/11) : les images publiques. Une valeur inconnue (ajoutée à la base après la dernière mise en ligne) se lit
@@ -548,7 +583,7 @@ export function creerCatalogue(
       // d'une autre) ; la vue ne le donne que sur une fiche confirmée par la direction.
       const motDe = new Map<string, { texte: string; ditLe: string }>();
       for (const e of campus) {
-        if (e.statement_revision === undefined)
+        if (!vue && e.statement_revision === undefined)
           throw new Error('Catalogue sans le mot servi : appliquer la migration 20261207100000 avant ce code.');
         if (e.statement_body && e.statement_stated_on)
           motDe.set(e.id, { texte: e.statement_body, ditLe: e.statement_stated_on });
@@ -557,7 +592,7 @@ export function creerCatalogue(
       // instant avec `public_phone`).
       const inscriptionsDe = new Map<string, DateInscription[]>();
       for (const e of campus) {
-        if (e.contact_revision === undefined || e.contact_deadlines === undefined)
+        if (!vue && (e.contact_revision === undefined || e.contact_deadlines === undefined))
           throw new Error('Catalogue sans le contact servi : appliquer la migration 20261209100000 avant ce code.');
         inscriptionsDe.set(
           e.id,
@@ -577,7 +612,7 @@ export function creerCatalogue(
       // serait faux.
       const equipementsDe=new Map<string,Equipement[]>();
       for (const e of campus) {
-        if (e.facts === undefined)
+        if (!vue && e.facts === undefined)
           throw new Error('Catalogue sans les équipements servis : appliquer la migration 20261206100000 avant ce code.');
         equipementsDe.set(e.id, (e.facts ?? []).map((f) => versEquipement(ligneServie(e.id, f))));
       }

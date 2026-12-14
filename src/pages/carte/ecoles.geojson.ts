@@ -2,11 +2,10 @@
 // Chaque école porte tous ses cycles et le plus élevé. Rien de privé. Voir src/modele/carte/donnees.ts.
 import type { APIRoute } from 'astro';
 import { obtenirSite } from '../../infra/index';
-import { donneesDeLaCarte } from '../../modele/carte/instantane';
+import { corpsDeLaVue } from '../../modele/vues-derivees';
 
 export const GET: APIRoute = async () => {
-  const { ecoles } = donneesDeLaCarte(await obtenirSite());
-  return new Response(JSON.stringify(ecoles), {
+  return new Response(corpsDeLaVue('points', await obtenirSite()), {
     headers: { 'Content-Type': 'application/geo+json; charset=utf-8' },
   });
 };
