@@ -3,12 +3,10 @@
 // compteurs publics. Les contours viennent de la base ; voir src/modele/carte/donnees.ts.
 import type { APIRoute } from 'astro';
 import { obtenirSite } from '../../infra/index';
-import { MENTION_ODBL } from '../../modele/carte/donnees';
-import { donneesDeLaCarte } from '../../modele/carte/instantane';
+import { corpsDeLaVue } from '../../modele/vues-derivees';
 
 export const GET: APIRoute = async () => {
-  const { zones } = donneesDeLaCarte(await obtenirSite());
-  return new Response(JSON.stringify({ ...zones, ...MENTION_ODBL }), {
+  return new Response(corpsDeLaVue('zones', await obtenirSite()), {
     headers: { 'Content-Type': 'application/geo+json; charset=utf-8' },
   });
 };

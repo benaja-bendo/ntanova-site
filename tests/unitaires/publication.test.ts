@@ -803,7 +803,7 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
       '/contact/liaison/',
       '/contribuer/',
       '/partage/ntanova.png',
-      '/recherche.json',
+      '/carte/style.json',
     ]) {
       expect(demandeDe(chemin), chemin).toEqual({ genre: 'passe' });
       expect(

@@ -28,7 +28,18 @@ export type Demande =
   /** L'une des cinq ressources statiques liées au numéro public d'une école (ticket 316). */
   | DemandeRessource
   /** Un fichier de `/photos/` ou `/medias/`, réservés aux images des écoles (ticket 316). */
-  | DemandeImage;
+  | DemandeImage
+  /** La recherche, les points ou les compteurs de la carte (ticket 316) : ils dépendent de toutes les écoles publiées. */
+  | DemandeVue;
+
+/** `recherche` : `/recherche.json` ; `points` et `zones` : les deux fichiers de la carte. */
+export type VueDerivee = 'recherche' | 'points' | 'zones';
+export type DemandeVue = { genre: 'vue'; vue: VueDerivee; canonique: string };
+const VUES: ReadonlyMap<string, VueDerivee> = new Map([
+  ['/recherche.json', 'recherche'],
+  ['/carte/ecoles.geojson', 'points'],
+  ['/carte/zones.geojson', 'zones'],
+]);
 
 export type DemandeImage = { genre: 'image'; canonique: string };
 
@@ -83,6 +94,8 @@ export function demandeDe(chemin: string): Demande {
       ? { genre: 'fiche', numero, canonique: `/ecoles/${slug}-${numero}/` }
       : { genre: 'lienCourt', numero, canonique: `/ecoles/${numero}/` };
   }
+  const vue = VUES.get(lu);
+  if (vue) return { genre: 'vue', vue, canonique: lu };
   if (IMAGE_D_ECOLE.test(lu)) return { genre: 'image', canonique: lu };
   const contact = CONTACT_FICHE.exec(lu);
   if (contact) {
@@ -243,6 +256,13 @@ export function decisionDImage(
   if (ecoles.length > 0 && ecoles.every((e) => e.retiree)) return 'retiree';
   return ecoles.some((e) => !e.retiree && !e.retablieDepuis) ? 'construite' : 'perimee';
 }
+
+/**
+ * La copie du navigateur est-elle encore la bonne (`If-None-Match`) ? La comparaison faible de HTTP : Cloudflare écrit `W/"…"`
+ * sur une réponse qu'il compresse. `*` ne dit pas quelle copie : on renvoie tout.
+ */
+export const copieAJour = (recu: string | null, etag: string): boolean =>
+  (recu ?? '').split(',').some((e) => e.trim().replace(/^W\//, '') === etag);
 
 // Les intentions ----------------------------------------------------------------------------------------------------------
 

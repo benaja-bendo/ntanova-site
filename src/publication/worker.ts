@@ -3,19 +3,23 @@
  * fichiers construits. Pour une fiche (son lien court, ses photos), le registre dit ce qui se sert : la page calculée à la
  * publication, le fichier construit, « absente » ou « indisponible ». Aucune visite ne calcule de page. Réglage `base`
  * (défaut) : la base confirme aussi le droit de servir à chaque visite ; injoignable, la réponse est 503, sans contenu.
+ * Les trois fichiers de la recherche et de la carte, eux, se recalculent à chaque visite (ticket 316).
  */
 import { obtenirLecturesDeFiche } from '../infra/index';
 import {
   aConfirmer,
   cheminNormalise,
+  copieAJour,
   demandeDe,
   estRessourceDeFiche,
   ressourceFraiche,
   type DemandeImage,
   type DemandeRessource,
+  type DemandeVue,
 } from '../modele/publication';
 import { cleDImage, empreinteDeGalerie, imageDuFichier } from '../modele/image-servie';
 import { VIGNETTES_SUR_LA_FICHE } from '../modele/vitrine';
+import { corpsDeLaVue } from '../modele/vues-derivees';
 import { ORIGINE_INTERNE, type EnvPublication } from './environnement';
 import { brancher, CHEMIN_MANIFESTE, lireManifeste, type Manifeste } from './manifeste';
 import type { ReponseDeService } from './registre';
@@ -24,7 +28,7 @@ import { base } from './rendu';
 export { RegistrePublication } from './registre';
 
 const DELAI_DE_LA_BASE_MS = 3000;
-/** D'où vient la réponse : `calculee`, `construite`, `absente`, `indisponible`. */
+/** D'où vient la réponse : `calculee` (une page à sa publication, une vue à la visite), `construite`, `absente`, `indisponible`. */
 const ORIGINE = 'X-NTanova-Fiche';
 
 type DemandeDePage = { genre: 'fiche' | 'lienCourt'; numero: number; canonique: string };
@@ -44,6 +48,7 @@ export default {
     if (demande.genre === 'passe' || (request.method !== 'GET' && request.method !== 'HEAD'))
       return env.ASSETS.fetch(request);
     try {
+      if (demande.genre === 'vue') return await servirVue(request, env, url, demande);
       if (demande.genre === 'image') return await servirImage(request, env, url, demande);
       if (demande.genre === 'photos')
         return await servirGalerie(request, env, url, demande.numero, demande.canonique);
@@ -194,6 +199,42 @@ async function servirImage(
     if (version !== construite.version) return indisponible(env, request.method);
   }
   return envoyerLeFichier(request, env, url, canonique);
+}
+
+/**
+ * La recherche, les points ou les compteurs de la carte (ticket 316) : ce que la base publie en ce moment, par le calcul même
+ * de la construction. Vérifier les écoles du fichier construit ne dirait rien d'un ajout ni d'une photo retirée, et une seule
+ * différence le fermerait jusqu'à la construction suivante. Le fichier ne donne donc que ses en-têtes, et son ETag n'est jamais
+ * reconnu : celui de la vue est l'empreinte de ses octets. Le réglage `registre` ne change rien ici : le registre ne sait pas
+ * tout ce que ces vues montrent. Une lecture manquante, une seule, et rien ne sort (503).
+ */
+async function servirVue(
+  request: Request,
+  env: EnvPublication,
+  url: URL,
+  { vue, canonique }: DemandeVue,
+): Promise<Response> {
+  if (url.pathname !== canonique) return redirection(`${canonique}${url.search}`);
+  const b = base();
+  if (!b) throw new Error('Base non réglée.');
+  const donnees = await (
+    await obtenirLecturesDeFiche()
+  ).lireDonneesDeVue(b, vue, AbortSignal.timeout(DELAI_DE_LA_BASE_MS));
+  const octets = new TextEncoder().encode(corpsDeLaVue(vue, donnees));
+  const fichier = await env.ASSETS.fetch(
+    new Request(new URL(canonique, ORIGINE_INTERNE), { method: 'HEAD' }),
+  );
+  if (!fichier.ok) throw new Error(`Fichier construit absent : ${canonique}`);
+  const entetes = new Headers(fichier.headers);
+  entetes.delete('Content-Length');
+  entetes.set('Cache-Control', 'public, max-age=0, must-revalidate');
+  const empreinte = new Uint8Array(await crypto.subtle.digest('SHA-256', octets)).subarray(0, 16);
+  const etag = `"${[...empreinte].map((o) => o.toString(16).padStart(2, '0')).join('')}"`;
+  entetes.set('ETag', etag);
+  entetes.set(ORIGINE, 'calculee');
+  if (copieAJour(request.headers.get('If-None-Match'), etag))
+    return new Response(null, { status: 304, headers: entetes });
+  return new Response(request.method === 'HEAD' ? null : octets, { headers: entetes });
 }
 
 /**

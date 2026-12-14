@@ -8,8 +8,9 @@ import { construireArbre, ecolesSous, type PageDivision } from '../../modele/geo
 import type { DossierDImages, GalerieMontree } from '../../modele/image-servie';
 import { listes, niveauxConnus } from '../../modele/listes';
 import type { DivisionPublique, EcolePubliee } from '../../modele/ports';
-import type { HorairesPublies } from '../../modele/publication';
+import type { HorairesPublies, VueDerivee } from '../../modele/publication';
 import { rattacheAuSite } from '../../modele/rattachement-images';
+import type { DonneesDeVue } from '../../modele/vues-derivees';
 import { creerCatalogue } from './catalogue';
 import {
   versionDeLigne,
@@ -159,6 +160,25 @@ export async function lireGalerie(
       await Promise.all(lignes.map(async (l) => [l.id, await versionDeLigne(l, attendu)] as const)),
     ),
   };
+}
+
+/**
+ * Ce que montre la recherche ou la carte en ce moment (ticket 316), lu par le catalogue de la construction, borné aux vues
+ * publiques dont elle dépend : sept lectures pour la recherche, quatre pour les points, deux pour les zones. Rien n'est gardé
+ * d'une visite à l'autre, pas même les divisions ni une lecture en cours : elle peut dater d'avant un retrait.
+ */
+export async function lireDonneesDeVue(
+  base: Base,
+  vue: VueDerivee,
+  signal: AbortSignal,
+): Promise<DonneesDeVue> {
+  const catalogue = creerCatalogue(base.url, base.cle, {
+    sansContours: vue !== 'zones',
+    vue,
+    signal,
+  });
+  const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecoles()]);
+  return { divisions, ecoles };
 }
 
 let divisionsGardees: { divisions: DivisionPublique[]; lues: number } | null = null;
