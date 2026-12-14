@@ -47,5 +47,8 @@ export interface EtatObjet {
   waitUntil(promesse: Promise<unknown>): void;
 }
 
+/** Les lectures de la base faites pendant une visite. */
+export const DELAI_DE_LA_VISITE_MS = 3000;
+
 /** L'adresse publique servie : celle des requêtes que le Worker se fait à lui-même (rendu, fichiers construits). */
 export const ORIGINE_INTERNE = 'https://ntanova.com';

@@ -140,9 +140,27 @@ describe('publication ciblée (ticket 311) : les adresses', () => {
     }
   });
 
-  it('laisse la liste, les lieux et le reste aux fichiers construits', () => {
+  it('reconnaît la page « Les écoles » sous toutes ses écritures (ticket 316)', () => {
     for (const chemin of [
       '/ecoles/',
+      '/ecoles',
+      '/ecoles.html',
+      '/ecoles/index',
+      '/ecoles/index/',
+      '/ecoles/index.html',
+      '/ecoles/index/index',
+      '/ecoles/index/index.html',
+      '//ecoles/',
+      '/ecoles%2f',
+      '/%65coles/%69ndex.html',
+    ])
+      expect(demandeDe(chemin), chemin).toEqual({ genre: 'liste', canonique: '/ecoles/' });
+  });
+
+  it('laisse les lieux et le reste aux fichiers construits', () => {
+    for (const chemin of [
+      '/ecolesx/',
+      '/ecoles/index/autre/',
       '/ecoles/pointe-noire/tie-tie/',
       '/ecoles/ecole-12345/',
       '/ecoles/ecole-1234567/',
@@ -812,7 +830,6 @@ describe('lot 3b (ticket 316) : les cinq ressources numérotées', () => {
       ).toBe(false);
     }
     for (const chemin of [
-      '/ecoles/',
       '/contact/fiche/082913/',
       '/contact/fiche/12345/',
       '/contact/fiche/1234567/',

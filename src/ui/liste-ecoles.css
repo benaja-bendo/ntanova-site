@@ -212,6 +212,20 @@
 .liste-message:empty {
   display: none;
 }
+.liste-reessayer {
+  justify-self: start;
+  margin-block-start: var(--espace-2);
+}
+.liste-reessayer[hidden] {
+  display: none;
+}
+/* Publication ciblée : la recherche n'a pas répondu, aucun compte d'avant ne reste à l'écran. */
+.liste-ecoles[data-resultat='echec'] :is(.liste-plus, .liste-affiche, .liste-vide) {
+  display: none;
+}
+.liste-ecoles[data-resultat='echec'] .filtre-nombre {
+  visibility: hidden;
+}
 
 /* « Comment chercher » (retours du fondateur, 26/11 ; ticket 238, 28/11) : une phrase et le lien vers la carte, ouverts à la
    première visite, en vue Liste. « Compris » le retire (`hidden`, posé par le script de la page) ; sans script, il se replie
@@ -674,9 +688,19 @@ body.filtres-ouverts {
 .liste-ecoles[data-vue-actuelle='carte'] .liste-tri {
   display: none;
 }
+/* Publication ciblée : le titre, caché à l'œil en vue Carte, reste là pour recevoir le focus quand « Réessayer » disparaît. */
+.liste-ecoles[data-a-la-visite][data-vue-actuelle='carte'] .liste-tete {
+  position: absolute;
+  display: block;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 /* Une recherche qui ne trouve rien : la vue Carte garde ses sorties au-dessus de la carte (retour d'un relais, 26/11). */
 @media (max-width: 63.99rem) {
-  .liste-ecoles[data-vue-actuelle='carte'][data-resultat='vide'] .liste-resultats {
+  .liste-ecoles[data-vue-actuelle='carte']:is([data-resultat='vide'], [data-resultat='echec'])
+    .liste-resultats {
     display: block;
     margin-bottom: var(--espace-3);
   }

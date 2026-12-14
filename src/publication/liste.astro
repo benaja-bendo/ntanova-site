@@ -1,0 +1,17 @@
+---
+// « Les écoles » calculée à la visite (ticket 316, essai) : la page de la construction, sur ce que la base publie en ce moment.
+// Seul le Worker l'appelle (`rendu.ts`). Une lecture manquante est une erreur : aucune liste partielle.
+import PageEcoles from '../app/carte/PageEcoles.astro';
+import { CHEMIN_LISTE } from '../modele/publication';
+import { lireLaListe } from './liste';
+import { lireManifeste } from './manifeste';
+import { base, ENTETE_CALCUL } from './rendu';
+
+const b = base();
+if (!b) throw new Error('Base non réglée.');
+const site = await lireLaListe(b);
+const { jour } = await lireManifeste();
+Astro.response.headers.set(ENTETE_CALCUL, 'oui');
+---
+
+<PageEcoles site={site} aLaVisite={{ chemin: CHEMIN_LISTE, jour }} />

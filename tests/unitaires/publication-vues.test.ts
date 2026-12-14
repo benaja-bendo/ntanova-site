@@ -1,4 +1,4 @@
-// Lot 3b (ticket 316) : dans la publication ciblée, la recherche, les points et les compteurs de la carte disent ce que la base
+// Lot 3b (ticket 316) : dans la publication ciblée, la page « Les écoles », la recherche, les points et les compteurs de la carte disent ce que la base
 // publie au moment de la visite, jamais ce qu'elle publiait à la construction. Le Worker et ses vraies lectures, sur des vues
 // publiques et un serveur de fichiers en mémoire. L'attendu vient toujours d'une construction propre de l'état courant, par le
 // catalogue entier. Écoles et zones fictives.
@@ -6,30 +6,51 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creerCatalogue } from '../../src/infra/supabase/catalogue';
-import { MENTION_ODBL } from '../../src/modele/carte/donnees';
-import { donneesDeLaCarte } from '../../src/modele/carte/instantane';
+import { MENTION_ODBL, type FeatureZone } from '../../src/modele/carte/donnees';
+import { villesDeLAccueil } from '../../src/modele/accueil';
+import { avecContoursConstruits, donneesDeLaCarte } from '../../src/modele/carte/instantane';
+import { construireArbre } from '../../src/modele/geo-divisions';
 import { lignesDeRecherche } from '../../src/modele/recherche';
+import type { DivisionPublique, DomainePublic, EcolePubliee } from '../../src/modele/ports';
 import type { EnvPublication } from '../../src/publication/environnement';
+import { lireLaListe } from '../../src/publication/liste';
 import worker from '../../src/publication/worker';
 
 const BASE = { url: 'http://127.0.0.1:56421', cle: 'cle-essai' };
 vi.mock('../../src/infra/index', () => ({
   obtenirLecturesDeFiche: () => import('../../src/infra/supabase/fiche-ciblee'),
 }));
+/** Ce dont la page « Les écoles » se fait ; son rendu par Astro se prouve dans `tests/constructions/liste-a-la-visite.test.ts`. */
+const matiereDeLaListe = (site: {
+  divisions: DivisionPublique[];
+  ecoles: EcolePubliee[];
+  domaines: DomainePublic[];
+}) =>
+  JSON.stringify({
+    recherche: lignesDeRecherche(site.ecoles, site.divisions),
+    villes: villesDeLAccueil(construireArbre(site.divisions, site.ecoles)),
+    cadre: donneesDeLaCarte(site).cadre,
+    domaines: site.domaines,
+  });
 vi.mock('../../src/publication/rendu', () => ({
-  base: () => ({ url: 'http://127.0.0.1:56421', cle: 'cle-essai' }),
+  base: () => BASE,
+  rendreListe: async () => matiereDeLaListe(await lireLaListe(BASE)),
 }));
 vi.mock('../../src/publication/registre', () => ({ RegistrePublication: class {} }));
 vi.mock('../../src/publication/manifeste', () => ({
   CHEMIN_MANIFESTE: '/_publication.json',
   brancher: () => {},
-  lireManifeste: async () => ({ entetes: {}, fichiers: new Set(), pages: {}, construitLe: '' }),
+  lireManifeste: async () => ({ entetes: {}, fichiers: FICHIERS, pages: {}, construitLe: '' }),
+  lireZonesConstruites: async () =>
+    (JSON.parse(disque[ZONES]!) as { features: FeatureZone[] }).features,
 }));
 
 const RECHERCHE = '/recherche.json';
 const POINTS = '/carte/ecoles.geojson';
 const ZONES = '/carte/zones.geojson';
 const VUES = [RECHERCHE, POINTS, ZONES];
+const LISTE = '/ecoles/';
+const SURFACES = [...VUES, LISTE];
 
 const uuid = (n: number) => `20000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const CARRE = [
@@ -102,6 +123,9 @@ const image = (n: number, kind: string, o: object) => ({
   ...o,
 });
 
+/** Les images écrites par la dernière construction : toutes celles de la base de départ. */
+const FICHIERS = { has: (f: string) => !f.includes(uuid(34)) };
+
 const A = 482913;
 const T = 564971;
 const N = 731590;
@@ -142,6 +166,7 @@ const baseNeuve = () => ({
     ecole(2, T, 'Le Témoin', 'mo', { latitude: -4.256, longitude: 15.264 }),
     ecole(3, N, 'École Neuve', 'tt', { publiee: false }),
   ],
+  domaines: [{ id: uuid(80), slug: 'sciences', name: 'Sciences', sort_order: 1 }],
   cycles: [
     { campus_id: uuid(1), cycle: 'primaire' },
     { campus_id: uuid(1), cycle: 'lycee' },
@@ -197,6 +222,7 @@ function vue(nom: string): Record<string, unknown>[] {
     return z ? [...parents(z.parent_id), z] : [];
   };
   if (nom === 'geo_divisions') return b.zones;
+  if (nom === 'education_domains') return b.domaines;
   if (nom === 'public_campuses')
     return b.ecoles
       .filter((e) => e.publiee)
@@ -250,19 +276,28 @@ const parPages = async (adresse: string | URL | Request, init?: RequestInit) => 
 /** Ce qu'écrirait une construction propre faite maintenant : le catalogue entier, puis les mêmes fichiers. */
 async function construire(): Promise<Record<string, string>> {
   const catalogue = creerCatalogue(BASE.url, BASE.cle);
-  const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecoles()]);
+  const [divisions, ecoles, domaines] = await Promise.all([
+    catalogue.divisions(),
+    catalogue.ecoles(),
+    catalogue.domaines(),
+  ]);
   const carte = donneesDeLaCarte({ divisions, ecoles });
   b.lectures.length = 0;
   return {
     [RECHERCHE]: JSON.stringify(lignesDeRecherche(ecoles, divisions)),
     [POINTS]: JSON.stringify(carte.ecoles),
     [ZONES]: JSON.stringify({ ...carte.zones, ...MENTION_ODBL }),
+    [LISTE]: matiereDeLaListe({ divisions, ecoles, domaines }),
   };
 }
 
 let disque: Record<string, string>;
 const type = (chemin: string) =>
-  chemin === RECHERCHE ? 'application/json' : 'application/geo+json';
+  chemin === LISTE
+    ? 'text/html; charset=utf-8'
+    : chemin === RECHERCHE
+      ? 'application/json'
+      : 'application/geo+json';
 const env = (droits: string) =>
   ({
     PUBLICATION_DROITS: droits,
@@ -281,7 +316,9 @@ const env = (droits: string) =>
           'Cache-Control': 'public, max-age=0, must-revalidate',
           ETag: '"fichier"',
           'X-Content-Type-Options': 'nosniff',
-          ...(chemin === RECHERCHE ? {} : { 'Permissions-Policy': 'geolocation=(self)' }),
+          ...(chemin === RECHERCHE || chemin === LISTE
+            ? {}
+            : { 'Permissions-Policy': 'geolocation=(self)' }),
         };
         if (q.headers.get('If-None-Match') === '"fichier"')
           return new Response(null, { status: 304, headers });
@@ -298,10 +335,10 @@ const conditionnel = (etag: string, method = 'GET') => ({
   headers: { 'If-None-Match': etag },
 });
 
-/** Les trois vues disent exactement ce que dirait une construction propre de cet instant. */
-async function aJour() {
+/** Les trois vues disent exactement ce que dirait une construction propre de cet instant ; la page « Les écoles » aussi. */
+async function aJour(surfaces = SURFACES) {
   const attendu = await construire();
-  for (const v of VUES) {
+  for (const v of surfaces) {
     const r = await demander(v);
     expect(r.status, v).toBe(200);
     expect(JSON.parse(await r.text()), v).toEqual(JSON.parse(attendu[v]!));
@@ -340,7 +377,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
   it('sans changement : les octets et les en-têtes du fichier construit, HEAD, 304, partie et paramètres', async () => {
     expect(disque[RECHERCHE]).toContain(`-${A}/`);
-    for (const v of VUES) {
+    for (const v of SURFACES) {
       const r = await demander(v);
       expect(r.status, v).toBe(200);
       expect(await r.text(), v).toBe(disque[v]);
@@ -348,7 +385,7 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
       expect(r.headers.get('Cache-Control'), v).toBe('public, max-age=0, must-revalidate');
       expect(r.headers.get('X-Content-Type-Options'), v).toBe('nosniff');
       expect(r.headers.get('Permissions-Policy'), v).toBe(
-        v === RECHERCHE ? null : 'geolocation=(self)',
+        v === RECHERCHE || v === LISTE ? null : 'geolocation=(self)',
       );
       const etag = r.headers.get('ETag')!;
       const tete = await demander(v, { method: 'HEAD' });
@@ -366,17 +403,17 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
 
   it('école retirée : plus une ligne, un point, une image ni un compteur dès la visite suivante ; le témoin reste', async () => {
     const etags = new Map<string, string>();
-    for (const v of VUES) etags.set(v, (await demander(v)).headers.get('ETag')!);
+    for (const v of SURFACES) etags.set(v, (await demander(v)).headers.get('ETag')!);
     campus(A).publiee = false;
     const attendu = await aJour();
-    for (const v of VUES) {
+    for (const v of SURFACES) {
       expect(attendu[v], v).not.toBe(disque[v]);
       for (const ancien of ['"fichier"', etags.get(v)!]) {
         expect((await demander(v, conditionnel(ancien))).status, v).toBe(200);
         expect((await demander(v, conditionnel(ancien, 'HEAD'))).status, v).toBe(200);
       }
     }
-    for (const v of [RECHERCHE, POINTS]) {
+    for (const v of [RECHERCHE, POINTS, LISTE]) {
       const corps = await (await demander(v)).text();
       expect(corps).not.toMatch(new RegExp([A, 'École A', ...[31, 32, 41].map(uuid)].join('|')));
       expect(corps).toContain(`-${T}/`);
@@ -393,7 +430,7 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
   });
 
   it('ajout, renommage, déplacement, position, cycle, formation, frais et zone : chaque vue suit', async () => {
-    const changements: [string, () => void][] = [
+    const changements: [string, () => void, string[]?][] = [
       ['ajout', () => void (campus(N).publiee = true)],
       ['renommage', () => Object.assign(campus(A), { institution_name: 'École Z', slug: 'z' })],
       ['autre zone', () => void (campus(A).division_id = 'ng')],
@@ -404,12 +441,13 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
       ['frais', () => void (b.frais[0]!.minimum = 9000)],
       ['autre écriture de zone', () => void (b.zones[4]!.aliases = ['Ngoio'])],
       ['zone sortie de la carte', () => void (b.zones[3]!.public_status = null)],
-      ['contour', () => void (b.zones[4]!.boundary = null)],
+      // Un contour ne change que par une migration : la liste garde l'étendue construite jusqu'à la construction qui la suit.
+      ['contour', () => void (b.zones[4]!.boundary = null), VUES],
     ];
     let avant = JSON.stringify(disque);
-    for (const [nom, changer] of changements) {
+    for (const [nom, changer, surfaces] of changements) {
       changer();
-      const apres = JSON.stringify(await aJour());
+      const apres = JSON.stringify(await aJour(surfaces));
       // Chaque changement se voit dans une construction propre : sinon ce cas ne prouverait rien.
       expect(apres, nom).not.toBe(avant);
       avant = apres;
@@ -423,9 +461,11 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
     expect(await (await demander(POINTS)).text()).not.toContain(uuid(41));
     b.images.splice(0, 2);
     await aJour();
-    const corps = await (await demander(RECHERCHE)).text();
-    expect(corps).not.toMatch(new RegExp([31, 32, 41].map(uuid).join('|')));
-    expect(corps).toContain(`-${A}/`);
+    for (const v of [RECHERCHE, LISTE]) {
+      const corps = await (await demander(v)).text();
+      expect(corps).not.toMatch(new RegExp([31, 32, 41].map(uuid).join('|')));
+      expect(corps).toContain(`-${A}/`);
+    }
     expect(campus(A).updated_at).toBe(maj);
   });
 
@@ -462,9 +502,9 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
 
   it('base en panne, entière ou sur une seule lecture : 503 neutre ; puis retour', async () => {
     const etags: Record<string, string> = {};
-    for (const v of VUES) etags[v] = (await demander(v)).headers.get('ETag')!;
+    for (const v of SURFACES) etags[v] = (await demander(v)).headers.get('ETag')!;
     const lues: Record<string, string[]> = {};
-    for (const v of VUES) {
+    for (const v of SURFACES) {
       b.lectures.length = 0;
       await demander(v);
       lues[v] = [...b.lectures];
@@ -476,7 +516,7 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
       expect((await demander(v)).status, v).toBe(200);
     }
     // Le coût d'une visite, en lectures : seulement ce que la vue montre.
-    expect(VUES.map((v) => lues[v]!.length)).toEqual([7, 4, 2]);
+    expect(SURFACES.map((v) => lues[v]!.length)).toEqual([7, 4, 2, 8]);
   });
 
   it('retour à une ancienne construction, contrôle actif : rien d’elle ne ressort', async () => {
@@ -490,9 +530,66 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
 
   it('réglage `registre` : le registre ne sait rien d’un ajout ni d’une image, la base reste lue', async () => {
     campus(A).publiee = false;
-    expect(await (await demander(RECHERCHE, {}, 'registre')).text()).not.toContain(String(A));
+    for (const v of [RECHERCHE, LISTE])
+      expect(await (await demander(v, {}, 'registre')).text()).not.toContain(String(A));
     b.coupee = '*';
-    expect((await demander(RECHERCHE, {}, 'registre')).status).toBe(503);
+    for (const v of [RECHERCHE, LISTE])
+      expect((await demander(v, {}, 'registre')).status).toBe(503);
+  });
+
+  it('la liste en panne parle d’elle et redemande la même adresse ; un domaine renommé y paraît', async () => {
+    b.domaines[0]!.name = 'Sciences exactes';
+    expect(await (await demander(LISTE)).text()).toContain('Sciences exactes');
+    b.coupee = 'education_domains';
+    const r = await demander(`${LISTE}?ou=Brazzaville`);
+    const corps = await r.text();
+    expect([r.status, r.headers.get('Retry-After')]).toEqual([503, '30']);
+    expect(corps).toContain('<h1>Liste momentanément indisponible</h1>');
+    expect(corps).toContain('<a href="">Réessayer</a>');
+    expect(corps).not.toContain('Brazzaville');
+  });
+
+  it('une image posée depuis la construction n’a pas de fichier : ni la liste, ni la recherche ne l’annoncent', async () => {
+    const ligne = async () =>
+      ((await (await demander(RECHERCHE)).json()) as { i: string; vc?: string }[]).find(
+        (l) => l.i === uuid(2),
+      )!;
+    const enseigne = await ligne();
+    expect(enseigne.vc).toContain(uuid(42));
+    b.images.push(image(34, 'cover', { campus_id: uuid(2) }));
+    for (const v of [LISTE, RECHERCHE]) {
+      const corps = await (await demander(v)).text();
+      expect(corps, v).toContain(`-${T}/`);
+      expect(corps, v).not.toContain(uuid(34));
+    }
+    // Son enseigne construite reste montrée ; retirée à son tour, plus aucune image.
+    expect(await ligne()).toEqual(enseigne);
+    b.enseignes.splice(1, 1);
+    expect((await ligne()).vc).toBeUndefined();
+  });
+
+  it('le cadre de la carte : l’étendue des zones construites suffit, même pour un contour irrégulier', async () => {
+    b.zones[3]!.boundary = {
+      type: 'MultiPolygon',
+      coordinates: [
+        [
+          [
+            [11.81, -4.83],
+            [11.93, -4.78],
+            [11.88, -4.71],
+            [11.81, -4.83],
+          ],
+        ],
+      ],
+    };
+    disque = await construire();
+    const catalogue = creerCatalogue(BASE.url, BASE.cle);
+    const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecoles()]);
+    const { features } = JSON.parse(disque[ZONES]!) as { features: FeatureZone[] };
+    const sans = divisions.map((d) => ({ ...d, contour: null }));
+    const cadre = (d: DivisionPublique[]) => donneesDeLaCarte({ divisions: d, ecoles }).cadre;
+    expect(cadre(avecContoursConstruits(sans, features))).toEqual(cadre(divisions));
+    expect(cadre(sans)).not.toEqual(cadre(divisions));
   });
 
   it('le Worker passe avant ces trois fichiers et aucun autre de la carte ; les autres écritures y renvoient', async () => {
@@ -507,6 +604,8 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
       ['/recherche%2ejson?v=2', '/recherche.json?v=2'],
       ['/carte%2fecoles.geojson', POINTS],
       ['/carte//zones.geojson', ZONES],
+      ['/ecoles/index.html?ou=Brazzaville', '/ecoles/?ou=Brazzaville'],
+      ['/ecoles//', LISTE],
     ] as const) {
       const r = await demander(ecriture);
       expect([r.status, r.headers.get('Location'), r.headers.get('Cache-Control')]).toEqual([
@@ -515,6 +614,7 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
         'no-store',
       ]);
     }
+    expect(premiers).toContain('"/ecoles/*"');
     disque['/carte/style.json'] = '{}';
     expect(await (await demander('/carte/style.json')).text()).toBe('{}');
   });

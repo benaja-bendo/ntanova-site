@@ -62,6 +62,10 @@ export function demarrerListe(racine: HTMLElement): void {
   const zoneCarte = $<HTMLElement>('[data-zone-carte]')!;
   // Lot 1 de la refonte : le lieu écrit dans « Où ? », qu'on corrige quand il ne trouve rien.
   const modifierLieu = $<HTMLFormElement>('[data-modifier-lieu]');
+  // Publication ciblée (ticket 316) : la page vient de la base, elle aussi. Un échec ne laisse pas ses cartes passer pour la réponse à
+  // un choix, et une école partie entre l'ouverture et le premier geste quitte la liste. Sans ce repère, rien ne change.
+  const aLaVisite = 'aLaVisite' in racine.dataset;
+  const reessayer = $<HTMLButtonElement>('[data-reessayer]');
   const domaines = new Map<string, string>(JSON.parse(racine.dataset.domaines ?? '[]'));
 
   let etat: EtatListe = lireEtat(new URLSearchParams(location.search));
@@ -71,16 +75,20 @@ export function demarrerListe(racine: HTMLElement): void {
   let trouvees: Trouvee[] = [];
   let carte: Carte | null = null;
   let chargementCarte: Promise<Carte> | null = null;
+  /** Publication ciblée : le doigt est posé ; une carte touchée ne change pas avant que son lien s'ouvre. */
+  let appui = false;
   /** Les puces choisies au dernier dessin de la rangée (ticket 243). */
   let choixDeLaRangee = '';
 
   // Une seule lecture à la fois : au premier toucher, le geste et le clic qui le suit la demandaient chacun (trois
-  // `recherche.json` vus le 29/11, ticket 242). Un échec se rattrape au geste suivant.
+  // `recherche.json` vus le 29/11, ticket 242). Réussie, elle reste et rend les mêmes lignes ; un échec se rattrape au geste suivant.
   let lecture: Promise<LigneRecherche[]> | null = null;
+  /** Le serveur a répondu, même pour refuser : les cartes de l'ouverture ne valent plus rien. */
+  let reponse = false;
   const lire = (): Promise<LigneRecherche[]> => {
-    if (lignes) return Promise.resolve(lignes);
     lecture ??= fetch('/recherche.json')
       .then((r) => {
+        reponse = true;
         if (!r.ok) throw new Error(`recherche.json : HTTP ${r.status}`);
         return r.json() as Promise<LigneRecherche[]>;
       })
@@ -97,15 +105,32 @@ export function demarrerListe(racine: HTMLElement): void {
   const ecrireAdresse = () =>
     history.replaceState(null, '', `${location.pathname}${ecrireEtat(etat)}${location.hash}`);
 
-  function dessinerListe() {
+  /** Ce que montre une liste de cartes, images comprises : une photo retirée seule la change aussi. Deux listes pareilles ne se
+   *  redessinent pas. */
+  const contenuDe = (liste: ParentNode) =>
+    [...liste.querySelectorAll('[data-ecole]')]
+      .map((c) => c.getAttribute('href') + c.innerHTML)
+      .join('\n');
+
+  function dessinerListe(siDifferente = false) {
     const tout = lignes!;
     const visibles = trouvees.slice(0, montrees);
-    cartes.innerHTML = visibles
+    const html = visibles
       .map(
         (t, i) =>
           `<li>${htmlCarteEcole(t.ligne, { forme: 'ligne', distanceM: t.distance, prioritaire: i < 2 })}</li>`,
       )
       .join('');
+    // Un `<template>` ne télécharge aucune image.
+    const neuves = document.createElement('template');
+    if (siDifferente) neuves.innerHTML = html;
+    if (!siDifferente || contenuDe(neuves.content) !== contenuDe(cartes)) {
+      const suivie =
+        siDifferente && document.activeElement?.closest('[data-cartes] a')?.getAttribute('href');
+      cartes.innerHTML = html;
+      // Au clavier, le focus suit la même école ; si elle est partie, il revient au titre.
+      if (suivie) prendreLeFocus(cartes.querySelector(`[href="${suivie}"]`));
+    }
     const reste = trouvees.length - visibles.length;
     plus.hidden = reste <= 0;
     plus.textContent = `Afficher ${Math.min(reste, PAR_PAGE)} de plus`;
@@ -212,22 +237,60 @@ export function demarrerListe(racine: HTMLElement): void {
     else tri.value = etat.tri;
   }
 
-  async function appliquer(changement?: (e: EtatListe) => EtatListe, garderLaPage = false) {
+  function prendreLeFocus(ou?: HTMLElement | null) {
+    titre.tabIndex = -1;
+    (ou ?? titre).focus({ preventScroll: true });
+  }
+  /** Ce que « Réessayer » refera, une fois : le premier appui le prend, un nouvel échec le repose. Un second appui pendant l'attente
+   *  annulerait le choix. `lecture` ne le dirait pas : elle peut venir d'un autre geste, et reste là une fois réussie. */
+  let aRefaire: (() => Promise<void>) | null = null;
+  /** Publication ciblée : le choix reste à refaire d'une touche ; aucune carte ni compte d'avant, sauf datés de l'ouverture. */
+  function direLEchec(refaire: () => Promise<void>, dater = false) {
+    aRefaire = refaire;
+    reessayer!.hidden = false;
+    message.textContent = `La liste ne se met pas à jour : vérifiez la connexion, puis touchez « Réessayer ».${
+      dater ? ' Ces écoles sont celles de l’ouverture de la page.' : ''
+    }`;
+    if (dater) return;
+    cartes.innerHTML = sousTitre.textContent = '';
+    voir.textContent = 'Voir la liste';
+    racine.dataset.resultat = 'echec';
+  }
+  reessayer?.addEventListener('click', () => {
+    // WebKit enlève le focus au bouton qu'on touche, à chaque appui ; `appliquer` le rend au titre, s'il est encore là.
+    reessayer.focus();
+    const refaire = aRefaire;
+    if (!refaire) return;
+    aRefaire = null;
+    message.textContent = 'Nouvel essai…';
+    void refaire();
+  });
+
+  async function appliquer(
+    changement?: (e: EtatListe) => EtatListe,
+    garderLaPage = false,
+  ): Promise<void> {
     try {
       await lire();
     } catch {
+      if (aLaVisite) return direLEchec(() => appliquer(changement, garderLaPage));
       // Une coupure : la liste construite reste ; le prochain geste relit le fichier.
       message.textContent =
         'La liste ne se met pas à jour : vérifiez la connexion, puis touchez de nouveau votre choix.';
       return;
     }
-    if (message.textContent?.startsWith('La liste ne se met pas')) message.textContent = '';
+    if (/^(La liste ne se met pas|Nouvel)/.test(message.textContent!)) message.textContent = '';
     if (changement) etat = changement(etat);
     if (!garderLaPage) montrees = PAR_PAGE;
     calculer();
     dessinerListe();
     dessinerFiltres();
     ecrireAdresse();
+    if (reessayer) {
+      // Le bouton part avec l'échec, même quand un autre geste a relu : le focus ne se perd pas avec lui.
+      if (document.activeElement === reessayer) prendreLeFocus();
+      reessayer.hidden = true;
+    }
     void carte?.montrer(trouvees, etat);
   }
 
@@ -237,27 +300,47 @@ export function demarrerListe(racine: HTMLElement): void {
    */
   function lireAuPremierGeste() {
     // Déjà lu, ou en cours de lecture (le geste sur la carte et celui sur la page arrivent ensemble).
-    if (lignes || lecture) return;
+    if (lecture) return;
+    const geste = aLaVisite ? finDuGeste() : null;
     void lire()
       .then(() => {
         calculer();
         dessinerFiltres();
         void carte?.montrer(trouvees, etat);
+        // Un choix resté sans réponse se refait ; sinon la liste ouverte se met à jour, si elle a changé.
+        void geste?.then(() => (reessayer!.hidden ? dessinerListe(true) : aRefaire?.()));
       })
-      .catch(() => undefined);
+      .catch(async () => {
+        if (!geste) return;
+        await geste;
+        // Un choix a répondu entre-temps, ou l'a déjà dit.
+        if (lecture || racine.dataset.resultat === 'echec') return;
+        // Sans aucune réponse, la liste reste, datée de l'ouverture. Une réponse refusée, ou coupée en route, la retire.
+        direLEchec(() => appliquer(undefined, true), !reponse);
+      });
+  }
+  /** Le doigt levé, et son clic passé : une carte touchée ne disparaît pas sous le doigt, son lien s'ouvre. */
+  function finDuGeste(): Promise<void> {
+    if (!appui) return Promise.resolve();
+    return new Promise((fini) => {
+      const lever = () => window.setTimeout(fini, 400);
+      for (const fin of ['pointerup', 'pointercancel'])
+        window.addEventListener(fin, lever, { once: true });
+    });
   }
 
-  const basculer = (g: Groupe, v: string) =>
-    appliquer((e) => {
-      const deja = e.choix[g].includes(v);
-      const suivant = {
-        ...e,
-        choix: { ...e.choix, [g]: deja ? e.choix[g].filter((x) => x !== v) : [...e.choix[g], v] },
-      };
+  const basculer = (g: Groupe, v: string) => {
+    // Publication ciblée : le choix est celui qu'on voyait au toucher ; la même puce retouchée pendant une reprise ne l'annule pas.
+    const vue = aLaVisite && etat;
+    return appliquer((e) => {
+      const deja = (vue || e).choix[g].includes(v);
+      const choix = { ...e.choix, [g]: e.choix[g].filter((x) => x !== v) };
+      if (!deja) choix[g].push(v);
       // Changer de ville efface les arrondissements de l'autre.
-      if (g === 'ville') suivant.choix.arrondissement = [];
-      return suivant;
+      if (g === 'ville') choix.arrondissement = [];
+      return { ...e, choix };
     });
+  };
 
   /** La position, demandée seulement sur ce geste ; un refus le dit et ne bloque rien (planche « position refusée »). */
   function demanderLaPosition(): Promise<Point | null> {
@@ -408,7 +491,7 @@ export function demarrerListe(racine: HTMLElement): void {
     ecrireAdresse();
     if (vue !== 'carte') return;
     // Ticket 242 : sans aucun choix, la carte s'ouvre sans attendre le fichier de la recherche ; il part au premier geste.
-    if (lignes || lecture || !rienDeChoisi()) await lire().catch(() => undefined);
+    if (lecture || !rienDeChoisi()) await lire().catch(() => undefined);
     if (lignes && !trouvees.length && rienDeChoisi()) calculer();
     // Sans WebGL2, rien de la carte n'est téléchargé : la liste reste, la carte le dit (planche des trois états).
     if (!webgl2()) {
@@ -489,6 +572,11 @@ export function demarrerListe(racine: HTMLElement): void {
   if (etat.rayonM && !pres)
     message.textContent =
       'Touchez « Autour de moi » pour donner votre position : elle reste dans votre téléphone.';
+  if (aLaVisite) {
+    racine.addEventListener('pointerdown', () => (appui = true), { capture: true, passive: true });
+    for (const fin of ['pointerup', 'pointercancel'])
+      window.addEventListener(fin, () => (appui = false), { capture: true });
+  }
   racine.dataset.pret = '';
   champ.value = etat.q;
   const parametres = new URLSearchParams(location.search);
@@ -502,7 +590,7 @@ export function demarrerListe(racine: HTMLElement): void {
   if (avecEtat && !carteSeule) {
     void appliquer().then(async () => {
       const demandee = ecoleDemandee
-        ? lignes!.find((l) => l.i === ecoleDemandee || l.u.endsWith(`-${ecoleDemandee}/`))
+        ? lignes?.find((l) => l.i === ecoleDemandee || l.u.endsWith(`-${ecoleDemandee}/`))
         : undefined;
       if (etat.vue === 'carte' || demandee) {
         await changerDeVue('carte');
@@ -512,9 +600,10 @@ export function demarrerListe(racine: HTMLElement): void {
   } else {
     if (carteSeule) void changerDeVue('carte');
     // Le premier geste (toucher, focus) lit le fichier de la recherche. « Liste » et « Carte » n'en sont pas un : changer de
-    // vue ne demande aucune donnée (ticket 242). Après un échec, le geste suivant réessaie.
+    // vue ne demande aucune donnée (ticket 242). Après un échec, le geste suivant réessaie ; « Réessayer », lui, attend d'être
+    // activé : y arriver au clavier ne relit rien.
     const premierGeste = (ev: Event) => {
-      const bascule = (ev.target as Element | null)?.closest('[data-vue]');
+      const bascule = (ev.target as Element | null)?.closest('[data-vue], [data-reessayer]');
       if (bascule && racine.contains(bascule)) return;
       lireAuPremierGeste();
     };

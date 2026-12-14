@@ -4,6 +4,7 @@
  * images qui existent et, pour chaque page sous `/ecoles/` qui porte un numéro, les fiches qu'elle montre. Écrit par
  * `outils/publication.mjs`, lu par le Worker, son registre et la page.
  */
+import type { FeatureZone } from '../modele/carte/donnees';
 import { ORIGINE_INTERNE, type Liaison } from './environnement';
 
 export const CHEMIN_MANIFESTE = '/_publication.json';
@@ -35,6 +36,8 @@ export interface Manifeste {
   fichiers: ReadonlySet<string>;
   /** La tête d'une fiche construite (ses styles) ; absente si aucune fiche n'était publiée à la construction. */
   teteDeFiche?: string;
+  /** Celle de la page « Les écoles » construite (ticket 316). */
+  teteDeListe?: string;
   /** Par adresse canonique. */
   pages: Readonly<Record<string, PageConstruite>>;
   /** Les cinq ressources numérotées présentes dans la construction, par adresse canonique (ticket 316). */
@@ -48,6 +51,7 @@ export interface Manifeste {
 }
 
 let gardee: Manifeste | null = null;
+let zonesGardees: readonly FeatureZone[] | null = null;
 let fichiersBranches: Liaison | null = null;
 
 /** La liaison des fichiers construits : le rendu d'une page la lit sans la recevoir en paramètre. */
@@ -78,4 +82,13 @@ export async function lireManifeste(): Promise<Manifeste> {
     ...(ressources ? { ressources: new Set(ressources) } : {}),
   };
   return gardee;
+}
+
+/** Les zones de la carte écrites par la construction, pour leurs contours seulement : lues une fois par instance. */
+export async function lireZonesConstruites(): Promise<readonly FeatureZone[]> {
+  if (zonesGardees) return zonesGardees;
+  const r = await lireStatique('/carte/zones.geojson');
+  if (!r.ok) throw new Error(`Zones construites illisibles (${r.status}).`);
+  zonesGardees = ((await r.json()) as { features: FeatureZone[] }).features;
+  return zonesGardees;
 }
