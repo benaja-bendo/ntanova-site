@@ -8,7 +8,7 @@ import { handle } from '@astrojs/cloudflare/handler';
 import { PUBLIC_SUPABASE_PUBLISHABLE_KEY, PUBLIC_SUPABASE_URL } from 'astro:env/client';
 import { obtenirLecturesDeFiche, type Base } from '../infra/index';
 import { ecartAvecLaBase, type PageDeCompteurs } from '../modele/publication';
-import { ORIGINE_INTERNE, type EnvPublication, type EtatObjet } from './environnement';
+import { ORIGINE_INTERNE, perimetreDe, type EnvPublication, type EtatObjet } from './environnement';
 import { brancher, lireManifeste } from './manifeste';
 import { avecLesStylesDe } from './styles';
 
@@ -20,6 +20,8 @@ export const ENTETE_CALCUL = 'x-ntanova-calcul';
 export const ENTETE_LIEU = 'x-ntanova-lieu';
 /** Jeton interne de la galerie déjà filtrée à rendre par `photos.astro` (ticket 316). */
 export const ENTETE_GALERIE = 'x-ntanova-galerie';
+/** Le périmètre réglé (`aucun`, `fiches` ou `tout`), dit à la route : hors de `tout`, une fiche ne cite que les lieux construits. */
+export const ENTETE_PERIMETRE = 'x-ntanova-perimetre';
 /** Jeton interne des contrôles stockage déjà effectués pendant cette visite, réutilisés par `fiche.astro` (ticket 316). */
 export const ENTETE_CONTROLES = 'x-ntanova-controles';
 /** Les routes de calcul (`outils/publication.mjs`) : sous `/_publication/`, aucune visite ne les atteint. */
@@ -83,7 +85,7 @@ async function appeler(
 ): Promise<Response> {
   return (await handle(
     new Request(new URL(chemin, ORIGINE_INTERNE), {
-      headers: entetes,
+      headers: { [ENTETE_PERIMETRE]: perimetreDe(env), ...entetes },
     }) as unknown as Parameters<typeof handle>[0],
     env as unknown as Parameters<typeof handle>[1],
     {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  arianeDeLaZone,
   cheminLisible,
   compterEcoles,
   construireArbre,
@@ -9,6 +10,7 @@ import {
   lienCourt,
   lienDivision,
   lienEcole,
+  lieuAParcourir,
   lieuAvecPreposition,
   lieuxAvecEcoles,
   nomAffiche,
@@ -326,5 +328,42 @@ describe('aucun lien public vers un lieu sans fiche (fondateur, 16/11/2026)', ()
     const sans = construireArbre(DIVISIONS, []);
     const vide = sans.parAdresse.get('congo/pointe-noire/tie-tie');
     expect(vide && parentAvecEcoles(vide)).toBeNull();
+  });
+});
+
+describe('une fiche recalculée ne mène qu’aux lieux dont la page est servie (publication ciblée, ticket 316)', () => {
+  // Une école rétablie ou déplacée depuis la construction peut sortir d'un lieu que la construction n'a pas écrit.
+  const arbre = construireArbre(DIVISIONS, [
+    ecole('a', 'tt', '[École a]'),
+    ecole('b', 'mm', '[École b]'),
+  ]);
+  const tieTie = arbre.parAdresse.get('congo/pointe-noire/tie-tie')!;
+  const construits = new Set(['pointe-noire']);
+  const present = (chemin: readonly string[]) => construits.has(chemin.join('/'));
+
+  it('sans réglage, tous les lieux : le fil d’Ariane et le lieu des écoles proches sont ceux de toujours', () => {
+    expect(arianeDeLaZone(tieTie).map((a) => [a.nom, a.lien])).toEqual([
+      ['Pointe-Noire', '/ecoles/pointe-noire/'],
+      ['Tié-Tié', '/ecoles/pointe-noire/tie-tie/'],
+    ]);
+    expect(lieuAParcourir(tieTie)).toBe(tieTie);
+  });
+
+  it('un lieu non construit sort du fil d’Ariane, ses parents construits restent', () => {
+    expect(arianeDeLaZone(tieTie, present).map((a) => a.lien)).toEqual(['/ecoles/pointe-noire/']);
+    expect(arianeDeLaZone(tieTie, () => false)).toEqual([]);
+  });
+
+  it('« Voir les écoles… » mène au plus proche lieu construit au-dessus, sinon à aucun', () => {
+    expect(lieuAParcourir(tieTie, present)?.division.nom).toBe('Pointe-Noire');
+    expect(lieuAParcourir(tieTie, (c) => c.join('/') === 'pointe-noire/tie-tie')).toBe(tieTie);
+    expect(lieuAParcourir(tieTie, () => false)).toBeNull();
+  });
+
+  it('un lieu sans page propre (le pays) garde son lien vers la liste : elle est construite', () => {
+    const pays = arbre.parAdresse.get('congo')!;
+    expect(pays.chemin).toEqual([]);
+    expect(lieuAParcourir(pays, () => false)).toBe(pays);
+    expect(arianeDeLaZone(pays, () => false)).toEqual([]);
   });
 });

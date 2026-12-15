@@ -298,6 +298,7 @@ it('sert les vrais fichiers construits via worker.ts et neutralise chaque rempla
 
     const env = {
       PUBLICATION_DROITS: 'base',
+      PUBLICATION_PERIMETRE: 'tout',
       REGISTRE: {
         idFromName: () => 1,
         get: () => ({

@@ -348,6 +348,14 @@ const baseNeuve = () => ({
       created_at: '2026-11-20T08:00:00Z',
     },
   ],
+  /** Les adresses d'avant que la base sait résoudre (`public_campus_address_resolutions`). */
+  resolutions: [] as {
+    kind: string;
+    lookup_slug: string;
+    address_path: string;
+    target_number: number;
+    target_slug: string;
+  }[],
   enseignes: [
     { id: uuid(41), campus_id: uuid(1), taken_at: null, storage_path: `releves/${uuid(41)}.webp` },
     { id: uuid(42), campus_id: uuid(2), taken_at: null, storage_path: `releves/${uuid(42)}.webp` },
@@ -380,6 +388,10 @@ function vue(nom: string): Record<string, unknown>[] {
         division_slugs: parents(e.division_id).map((z) => z.slug),
         division_names: parents(e.division_id).map((z) => z.name),
       }));
+  if (nom === 'public_campus_address_resolutions')
+    return b.resolutions.filter((r) =>
+      b.ecoles.some((e) => e.public_number === r.target_number && e.publiee),
+    );
   if (nom === 'public_campus_cycles') return deLEcole(b.cycles);
   if (nom === 'public_campus_programs') return deLEcole(b.formations);
   if (nom === 'campus_fees') return deLEcole(b.frais);
@@ -501,7 +513,9 @@ async function construireLesLieux() {
   };
 }
 
-let lieuxConstruits: Partial<Awaited<ReturnType<typeof construireLesLieux>>['manifeste']>;
+let lieuxConstruits: Partial<Awaited<ReturnType<typeof construireLesLieux>>['manifeste']> & {
+  anciennes?: Record<string, number[]>;
+};
 let disque: Record<string, string>;
 const type = (chemin: string) =>
   chemin.startsWith(LISTE) || COMPTEURS.includes(chemin)
@@ -511,9 +525,10 @@ const type = (chemin: string) =>
         [PLAN]: 'application/xml; charset=utf-8',
         [LLMS]: 'text/plain; charset=utf-8',
       }[chemin] ?? 'application/geo+json');
-const env = (droits: string) =>
+const env = (droits: string, perimetre = 'tout') =>
   ({
     PUBLICATION_DROITS: droits,
+    PUBLICATION_PERIMETRE: perimetre,
     REGISTRE: {
       idFromName: () => 1,
       get: () => ({ fetch: async () => Response.json({ decision: 'construite', montre: [] }) }),
@@ -2007,5 +2022,216 @@ describe('lot 3b (ticket 316, V2) : zéro lien 503 dans /ecoles/, /recherche.jso
     const apresEns = filtrer();
     expect(apresEns.find((e) => e.id === uuid(2))!.photo).toBeNull();
     expect(apresEns.find((e) => e.id === uuid(1))!.medias?.logo?.id).toBe(uuid(31));
+  });
+});
+
+describe('lot 3b (ticket 316) : le périmètre de la publication', () => {
+  const retirer = () => void (campus(A).publiee = false);
+  /** Les appels au registre : en dehors des pages d'école, aucun ne doit avoir lieu. */
+  let appelsAuRegistre = 0;
+  const envPerimetre = (perimetre: string | undefined, plus: object = {}) =>
+    ({
+      ...env('base'),
+      PUBLICATION_PERIMETRE: perimetre,
+      REGISTRE: {
+        idFromName: () => 1,
+        get: () => ({
+          fetch: async () => {
+            appelsAuRegistre += 1;
+            return Response.json({ decision: 'construite', montre: [] });
+          },
+        }),
+      },
+      ...plus,
+    }) as unknown as EnvPublication;
+  const visiter = (
+    perimetre: string | undefined,
+    chemin: string,
+    init?: RequestInit,
+    plus?: object,
+  ) =>
+    worker.fetch(new Request(`https://ntanova.com${chemin}`, init), envPerimetre(perimetre, plus), {
+      waitUntil: () => {},
+    });
+  beforeEach(() => {
+    appelsAuRegistre = 0;
+  });
+
+  it.each([
+    ['absent', undefined],
+    ['inconnu', 'partout'],
+    ['`fiches`', 'fiches'],
+  ])(
+    'réglage %s : accueil, villes, liste, recherche, carte, plan du site et llms.txt sont les fichiers construits, sans lire la base ni le registre',
+    async (_, reglage) => {
+      retirer();
+      b.lectures.length = 0;
+      // La construction cite encore l'école retirée : c'est la contrepartie acceptée de ce périmètre.
+      expect(disque[RECHERCHE]).toContain(`-${A}/`);
+      for (const v of SURFACES) {
+        const r = await visiter(reglage, v);
+        expect([r.status, r.headers.get('X-NTanova-Fiche')], v).toEqual([200, 'construite']);
+        expect(await r.text(), v).toBe(disque[v]);
+        const tete = await visiter(reglage, v, { method: 'HEAD' });
+        expect([tete.status, await tete.text()], v).toEqual([200, '']);
+        expect((await visiter(reglage, v, conditionnel('"fichier"'))).status, `${v} 304`).toBe(304);
+      }
+      expect(b.lectures).toEqual([]);
+      expect(appelsAuRegistre).toBe(0);
+    },
+  );
+
+  it('`fiches` : les autres écritures de ces adresses renvoient à la canonique, sans lire la base', async () => {
+    for (const [ecriture, vers] of [
+      ['/recherche%2ejson?v=2', '/recherche.json?v=2'],
+      ['/carte%2fecoles.geojson', POINTS],
+      ['/sitemap%2exml?v=2', '/sitemap.xml?v=2'],
+      ['//llms.txt', LLMS],
+      ['/ecoles/index.html?ou=Brazzaville', '/ecoles/?ou=Brazzaville'],
+      ['//', ACCUEIL],
+      ['/%76illes/?v=2', '/villes/?v=2'],
+    ] as const) {
+      const r = await visiter('fiches', ecriture);
+      expect(
+        [r.status, r.headers.get('Location'), r.headers.get('Cache-Control')],
+        ecriture,
+      ).toEqual([307, vers, 'no-store']);
+    }
+    expect(b.lectures).toEqual([]);
+  });
+
+  it('`tout` : l’école retirée sort aussitôt de la recherche, par une lecture de la base ; le réglage change bien le comportement', async () => {
+    retirer();
+    const r = await visiter('tout', RECHERCHE);
+    expect(r.headers.get('X-NTanova-Fiche')).toBe('calculee');
+    expect(await r.text()).not.toContain(`-${A}/`);
+    expect(b.lectures.length).toBeGreaterThan(0);
+  });
+
+  it('base en panne : au périmètre `fiches`, ces vues répondent comme à la construction', async () => {
+    b.coupee = '*';
+    for (const v of SURFACES) {
+      const r = await visiter('fiches', v);
+      expect([r.status, await r.text()], v).toEqual([200, disque[v]]);
+    }
+    expect(b.lectures).toEqual([]);
+  });
+
+  describe('les lieux', () => {
+    const TIE_TIE = '/ecoles/pointe-noire/tie-tie/';
+    const ANCIENNE = 'congo/pointe-noire/tie-tie/ecole-1';
+    beforeEach(async () => {
+      const { pages, desEcoles, manifeste } = await construireLesLieux();
+      lieuxConstruits = { ...manifeste, anciennes: { [ANCIENNE]: [A] } };
+      for (const [c, corps] of Object.entries({ ...pages, ...desEcoles }))
+        disque[`/ecoles/${c}/`] = corps;
+      b.lectures.length = 0;
+    });
+
+    it('`fiches` : une page de lieu construite est son fichier, sans lecture, même quand une école qu’elle cite est retirée', async () => {
+      retirer();
+      expect(disque[TIE_TIE]).toContain(`ecole-1-${A}`);
+      const r = await visiter('fiches', TIE_TIE);
+      expect([r.status, r.headers.get('X-NTanova-Fiche'), await r.text()]).toEqual([
+        200,
+        'construite',
+        disque[TIE_TIE],
+      ]);
+      expect((await visiter('fiches', TIE_TIE, conditionnel('"fichier"'))).status).toBe(304);
+      // Les autres écritures du lieu renvoient à la canonique, paramètres compris ; une adresse inconnue est la page 404 du site.
+      const autre = await visiter('fiches', `${TIE_TIE}index.html?v=2`);
+      expect([autre.status, autre.headers.get('Location')]).toEqual([307, `${TIE_TIE}?v=2`]);
+      expect((await visiter('fiches', '/ecoles/inconnu/')).status).toBe(404);
+      expect(b.lectures).toEqual([]);
+      expect(appelsAuRegistre).toBe(0);
+    });
+
+    it('`fiches` : l’adresse d’avant d’une école se juge par la base seule, sans calculer le lieu ; jamais son renvoi construit', async () => {
+      const chemin = `/ecoles/${ANCIENNE}/`;
+      expect(disque[chemin]).toContain(`ecole-1-${A}`);
+      b.resolutions.push({
+        kind: 'geographique',
+        lookup_slug: 'ecole-1',
+        address_path: ANCIENNE,
+        target_number: A,
+        target_slug: 'ecole-1',
+      });
+      const vers = await visiter('fiches', `${chemin}?depuis=qr`);
+      expect([vers.status, vers.headers.get('Location')]).toEqual([
+        307,
+        `/ecoles/ecole-1-${A}/?depuis=qr`,
+      ]);
+      expect(b.lectures).toEqual(['public_campus_address_resolutions']);
+      // Retirée : rien de l'école, ni 304 sur la copie construite.
+      retirer();
+      b.lectures.length = 0;
+      for (const init of [{}, { method: 'HEAD' }, conditionnel('"fichier"')]) {
+        const r = await visiter('fiches', chemin, init);
+        expect([r.status, r.headers.get('Cache-Control'), r.headers.get('Location')]).toEqual([
+          404,
+          'no-store',
+          null,
+        ]);
+        expect(await r.text()).not.toContain(String(A));
+      }
+      // Base muette : 503 neutre.
+      b.coupee = '*';
+      const panne = await visiter('fiches', chemin);
+      expect([panne.status, panne.headers.get('Cache-Control')]).toEqual([503, 'no-store']);
+      expect(await panne.text()).not.toContain(String(A));
+    });
+
+    it('`fiches` sans la liste des lieux construits : 503 neutre, sans lecture', async () => {
+      lieuxConstruits = {};
+      const r = await visiter('fiches', TIE_TIE);
+      expect([r.status, r.headers.get('Cache-Control')]).toEqual([503, 'no-store']);
+      expect(b.lectures).toEqual([]);
+    });
+  });
+
+  it('`aucun` : tous les fichiers construits, jusqu’à une école retirée ; le manifeste reste privé, l’administration protégée', async () => {
+    disque['/ecoles/ecole-1-482913/'] = '<html>Fiche construite de l’école A</html>';
+    disque['/ecoles/482913/'] = '<html>Lien court construit</html>';
+    disque[`/ecoles/pointe-noire/tie-tie/`] = '<html>Lieu construit</html>';
+    retirer();
+    b.lectures.length = 0;
+    for (const chemin of [
+      ...SURFACES,
+      '/ecoles/ecole-1-482913/',
+      '/ecoles/482913/',
+      '/ecoles/pointe-noire/tie-tie/',
+    ]) {
+      const r = await visiter('aucun', chemin);
+      expect([r.status, r.headers.get('X-NTanova-Fiche')], chemin).toEqual([200, 'construite']);
+      expect(await r.text(), chemin).toBe(disque[chemin]);
+    }
+    expect((await visiter('aucun', '/ecoles/inconnu/')).status).toBe(404);
+    expect(b.lectures).toEqual([]);
+    expect(appelsAuRegistre).toBe(0);
+    // Le manifeste ne sort jamais ; l'administration garde son secret.
+    disque['/_publication.json'] = '{}';
+    expect((await visiter('aucun', '/_publication.json')).status).toBe(404);
+    expect((await visiter('aucun', '/_publication/etat')).status).toBe(404);
+    const secret = { PUBLICATION_SECRET: 'secret-essai' };
+    expect(
+      (
+        await visiter(
+          'aucun',
+          '/_publication/etat',
+          { headers: { Authorization: 'Bearer faux' } },
+          secret,
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await visiter(
+          'aucun',
+          '/_publication/etat',
+          { headers: { Authorization: 'Bearer secret-essai' } },
+          secret,
+        )
+      ).status,
+    ).toBe(200);
   });
 });

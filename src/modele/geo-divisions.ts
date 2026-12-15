@@ -113,6 +113,36 @@ export function lieuxAvecEcoles(pages: readonly PageDivision[]): PageDivision[] 
   return pages.filter((p) => ecolesSous(p).length > 0);
 }
 
+/** Dit si la page d'un lieu (`['pointe-noire', 'tie-tie']`) existe là où la fiche sera lue. */
+export type LieuPresent = (chemin: readonly string[]) => boolean;
+
+/**
+ * Le fil d'Ariane d'une fiche : les lieux qui ont une page, du plus grand au plus fin. Avec `present` (publication ciblée,
+ * ticket 316), seuls ceux dont la page est servie : une fiche recalculée ne mène jamais à un lieu que la dernière construction n'a
+ * pas écrit (école rétablie ou déplacée depuis).
+ */
+export function arianeDeLaZone(
+  zone: PageDivision,
+  present?: LieuPresent,
+): { nom: string; lien: string }[] {
+  const ariane: { nom: string; lien: string }[] = [];
+  for (let p: PageDivision | null = zone; p; p = p.parent)
+    if (p.chemin.length > 0 && (!present || present(p.chemin)))
+      ariane.unshift({ nom: p.division.nom, lien: lienDivision(p.chemin) });
+  return ariane;
+}
+
+/**
+ * Le lieu que « Écoles proches » propose de parcourir : celui de la zone, ou, si sa page n'est pas servie, le premier au-dessus
+ * dont la page l'est ; `null` s'il n'y en a aucun (aucun lien plutôt qu'un lien mort).
+ */
+export function lieuAParcourir(zone: PageDivision, present?: LieuPresent): PageDivision | null {
+  if (!present || zone.chemin.length === 0) return zone;
+  for (let p: PageDivision | null = zone; p; p = p.parent)
+    if (p.chemin.length > 0 && present(p.chemin)) return p;
+  return null;
+}
+
 /** Le premier lieu au-dessus qui a une école publiée : le retour d'une page vide ne mène pas à une autre page vide. */
 export function parentAvecEcoles(page: PageDivision): PageDivision | null {
   let p = page.parent;

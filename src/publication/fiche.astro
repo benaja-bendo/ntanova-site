@@ -8,7 +8,7 @@ import {
 } from 'astro:env/client';
 import { obtenirLecturesDeFiche, pointDesDemandes } from '../infra/index';
 import { couvertureDeLaFiche } from '../modele/fiche-mince';
-import { deLieu, lienDivision } from '../modele/geo-divisions';
+import { deLieu, lienDivision, lieuAParcourir, type LieuPresent } from '../modele/geo-divisions';
 import { empreinteDIdentite, preuveDeFiche } from '../modele/identite-ressources';
 import { lieuIsole } from '../modele/lieux-distincts';
 import { pageDeLaFiche } from '../modele/page-fiche';
@@ -22,7 +22,13 @@ import { formulairesOuverts } from '../ui/formulaires/ouverture';
 import { DELAI_DE_LA_VISITE_MS } from './environnement';
 import { clesDeLaPrincipale, sansImagesAbsentes, sourcesStockageVerifiees } from './images';
 import { lireManifeste, lireStatique } from './manifeste';
-import { ENTETE_CALCUL, ENTETE_CONTROLES, ENTETE_SANS, prendreControles } from './rendu';
+import {
+  ENTETE_CALCUL,
+  ENTETE_CONTROLES,
+  ENTETE_PERIMETRE,
+  ENTETE_SANS,
+  prendreControles,
+} from './rendu';
 import { dimensionsWebp } from './webp';
 
 const numero = Number(/-([1-9]\d{5})$/.exec(Astro.params.fiche ?? '')?.[1]);
@@ -101,10 +107,23 @@ if (couverture?.genre === 'enseigne') {
   const taille = r.ok ? dimensionsWebp(new Uint8Array(await r.arrayBuffer())) : null;
   couvertureEnHauteur = taille !== null && taille.hauteur > taille.largeur;
 }
-const lieuDesProches =
+// Hors du périmètre `tout`, les pages de lieux sont les fichiers de la dernière construction : une école rétablie ou déplacée depuis
+// peut sortir d'un lieu qui n'en a pas. Le fil d'Ariane et « Voir les écoles… » ne citent alors que les lieux construits, et, à
+// défaut, le plus proche au-dessus ; aucun lien plutôt qu'un lien mort (ticket 316).
+const lieuPresent: LieuPresent | undefined =
+  Astro.request.headers.get(ENTETE_PERIMETRE) === 'tout'
+    ? undefined
+    : (chemin) => manifeste.lieux?.has(chemin.join('/')) ?? false;
+const lieuAParcourirIci =
   proches.length > 0 && donnees.autreEcoleDansLaZone && !lieuIsole(zone)
-    ? { nom: deLieu(zone.division.nom, zone.division.niveau), lien: lienDivision(zone.chemin) }
+    ? lieuAParcourir(zone, lieuPresent)
     : null;
+const lieuDesProches = lieuAParcourirIci
+  ? {
+      nom: deLieu(lieuAParcourirIci.division.nom, lieuAParcourirIci.division.niveau),
+      lien: lienDivision(lieuAParcourirIci.chemin),
+    }
+  : null;
 const cheminPartage = cheminImagePartage(e);
 const partageFrais =
   (manifeste.ressources?.has(cheminPartage) || fichiers.has(cheminPartage)) &&
@@ -133,5 +152,6 @@ Astro.response.headers.set(ENTETE_CALCUL, 'oui');
     demandes={pointDesDemandes()}
     prospectus={fiche.prospectus}
     lieuDesProches={lieuDesProches}
+    {...(lieuPresent ? { lieuPresent } : {})}
   />
 </PagePublique>

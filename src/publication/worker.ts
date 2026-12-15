@@ -2,9 +2,11 @@
  * Le Worker de la publication ciblée (ticket 311, essai, fermé par défaut). Pour une fiche (son lien court, ses photos), le
  * registre dit ce qui se sert : la page calculée à la publication, le fichier construit, « absente » ou « indisponible ». Aucune
  * visite ne calcule de fiche. Réglage `base` (défaut) : la base confirme aussi le droit de servir à chaque visite et dit où mène une
- * adresse d'avant (ticket 316) ; injoignable, la réponse est 503, sans contenu. L'accueil, « Toutes les villes », la page « Les écoles », les lieux, les trois fichiers de la
- * recherche et de la carte, le plan du site et `llms.txt`, eux, se recalculent à chaque visite (ticket 316). Le reste du site reste
- * les fichiers construits.
+ * adresse d'avant (ticket 316) ; injoignable, la réponse est 503, sans contenu. Le périmètre (`PUBLICATION_PERIMETRE`, ticket 316)
+ * dit ce qui se recalcule en plus : `fiches` (défaut), seulement ce qui touche une école (sa page, son lien court, ses photos, ses cinq
+ * ressources, ses images, ses anciennes adresses) ; `tout`, aussi l'accueil, « Toutes les villes », la page « Les écoles », les lieux,
+ * les trois fichiers de la recherche et de la carte, le plan du site et `llms.txt`, à chaque visite ; `aucun`, rien : tous les
+ * fichiers construits. Le reste du site reste les fichiers construits.
  */
 import { obtenirLecturesDeFiche, type InfoFichePubliee, type VersionsImages } from '../infra/index';
 import {
@@ -36,7 +38,13 @@ import {
 import { rattacheAuSite } from '../modele/rattachement-images';
 import { cheminMedia, VIGNETTES_SUR_LA_FICHE } from '../modele/vitrine';
 import { corpsDeLaVue } from '../modele/vues-derivees';
-import { DELAI_DE_LA_VISITE_MS, ORIGINE_INTERNE, type EnvPublication } from './environnement';
+import {
+  DELAI_DE_LA_VISITE_MS,
+  ORIGINE_INTERNE,
+  perimetreDe,
+  type EnvPublication,
+  type Perimetre,
+} from './environnement';
 import {
   clesDeLaPrincipale,
   ficheMediasAJour,
@@ -79,7 +87,20 @@ export default {
     const demande = demandeDe(url.pathname);
     if (demande.genre === 'passe' || (request.method !== 'GET' && request.method !== 'HEAD'))
       return env.ASSETS.fetch(request);
+    const perimetre = perimetreDe(env);
+    // Retour arrière : le Worker ne juge plus rien, tous les fichiers construits répondent.
+    if (perimetre === 'aucun') return fichierConstruit(request, env);
     try {
+      // Hors du périmètre des écoles : ces vues se lisent dans la dernière construction, sans lire la base ni le registre. Une école
+      // retirée peut y rester citée jusqu'à la construction suivante ; sa page, ses ressources et ses images, elles, se ferment.
+      if (
+        perimetre === 'fiches' &&
+        (demande.genre === 'liste' ||
+          demande.genre === 'page' ||
+          demande.genre === 'vue' ||
+          demande.genre === 'index')
+      )
+        return await envoyerLeFichier(request, env, url, demande.canonique);
       if (demande.genre === 'liste')
         return url.pathname === demande.canonique
           ? await envoyerLeCalcul(request, env, demande.canonique, await rendreListe(env, contexte))
@@ -93,7 +114,8 @@ export default {
               await rendrePage(env, contexte, demande.page),
             )
           : redirection(`${demande.canonique}${url.search}`);
-      if (demande.genre === 'lieu') return await servirLieu(request, env, contexte, url, demande);
+      if (demande.genre === 'lieu')
+        return await servirLieu(request, env, contexte, url, demande, perimetre);
       if (demande.genre === 'vue') return await servirVue(request, env, url, demande);
       if (demande.genre === 'index') return await servirIndex(request, env, url, demande);
       if (demande.genre === 'image') return await servirImage(request, env, url, demande);
@@ -366,7 +388,8 @@ async function servirIndex(
  * La page d'un lieu ou le renvoi d'un ancien lien (ticket 316), tels qu'une construction propre les écrirait en ce moment. Un lieu
  * construit qui n'a plus de page répond 404, jamais son fichier. Les autres adresses sans numéro sont celles d'avant d'une école,
  * ou n'existent pas : les fichiers répondent, comme aujourd'hui. Base muette, seule une telle page construite sort encore ; une
- * adresse inconnue est peut-être un lieu apparu depuis (503).
+ * adresse inconnue est peut-être un lieu apparu depuis (503). Au périmètre `fiches`, aucun lieu ne se calcule : celui que la
+ * construction a écrit rend son fichier, sans lire la base, et seule l'adresse d'avant d'une école passe par elle.
  */
 async function servirLieu(
   request: Request,
@@ -374,6 +397,7 @@ async function servirLieu(
   contexte: Contexte,
   url: URL,
   { chemin, canonique }: DemandeLieu,
+  perimetre: Perimetre,
 ): Promise<Response> {
   const { lieux, entetes, anciennes } = await lireManifeste();
   // `…/index/` s'écrit aussi pour le dossier d'avant : un lieu construit de ce nom ne doit pas sortir comme un fichier ordinaire.
@@ -383,6 +407,16 @@ async function servirLieu(
   const titulaires = anciennes?.[chemin];
   const gererAncienne =
     anciennes !== undefined && (titulaires !== undefined || estPrefixeAncienneAdresse(chemin));
+  if (perimetre === 'fiches') {
+    // Sans la liste des lieux construits, rien ne dit ce qui est un lieu : comme à la visite complète, aucun contenu.
+    if (!lieux) return indisponible(env, request.method);
+    // Un lieu construit, ou l'ancien lien d'un lieu : son fichier, sans lire la base.
+    if (!autreQuUnLieu) return envoyerLeFichier(request, env, url, canonique);
+    // L'adresse d'avant d'une école : toujours la base, sans calculer le lieu.
+    if (gererAncienne) return servirAncienneAdresse(request, env, url, chemin, titulaires);
+    // Ni l'un ni l'autre : le fichier, ou la page 404 du site.
+    return env.ASSETS.fetch(request);
+  }
   let html: string | null;
   try {
     html = await rendreLieu(env, contexte, chemin);

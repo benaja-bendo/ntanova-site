@@ -37,7 +37,8 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RegistrePublication"] }],
   // `base` : la base confirme le droit de servir à chaque visite. `registre` : seulement si tout retrait passe par lui.
-  "vars": { "PUBLICATION_DROITS": "base" },
+  // Périmètre : `fiches` (pages d'école, ressources, images, anciennes adresses), `tout` (aussi accueil, listes, lieux, recherche, carte, plan du site, llms.txt) ou `aucun` (retour arrière : fichiers construits).
+  "vars": { "PUBLICATION_DROITS": "base", "PUBLICATION_PERIMETRE": "fiches" },
   // Réveil du registre si rien ne l'a encore appelé ; son alarme relève ensuite les intentions toutes les 15 s.
   "triggers": { "crons": ["* * * * *"] },
   "workers_dev": false,
