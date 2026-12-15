@@ -103,11 +103,13 @@ export default {
       return indisponible(
         env,
         request.method,
-        demande.genre === 'page'
-          ? PAGE_INDISPONIBLE
-          : ['liste', 'lieu', 'index'].includes(demande.genre)
-            ? LISTE_INDISPONIBLE
-            : undefined,
+        demande.genre === 'image'
+          ? null
+          : demande.genre === 'page'
+            ? PAGE_INDISPONIBLE
+            : ['liste', 'lieu', 'index'].includes(demande.genre)
+              ? LISTE_INDISPONIBLE
+              : undefined,
       );
     }
   },
@@ -239,7 +241,7 @@ async function servirImage(
     image && manifeste.fichiers.has(canonique) ? manifeste.images?.[cleDImage(image)] : undefined;
   if (!image || !construite)
     return manifeste.fichiers.has(canonique) || (await fichierPresent(env, canonique))
-      ? indisponible(env, request.method)
+      ? indisponible(env, request.method, null)
       : absente(env, request.method);
   const selonLeRegistre = async () =>
     (
@@ -252,7 +254,7 @@ async function servirImage(
   if (env.PUBLICATION_DROITS === 'registre') {
     const decision = await selonLeRegistre();
     if (decision === 'retiree') return absente(env, request.method);
-    if (decision === 'perimee') return indisponible(env, request.method);
+    if (decision === 'perimee') return indisponible(env, request.method, null);
   } else {
     let etat: Awaited<
       ReturnType<Awaited<ReturnType<typeof obtenirLecturesDeFiche>>['lireEtatImage']>
@@ -270,10 +272,11 @@ async function servirImage(
     } catch {
       return (await selonLeRegistre()) === 'retiree'
         ? absente(env, request.method)
-        : indisponible(env, request.method);
+        : indisponible(env, request.method, null);
     }
     if (etat === null) return absente(env, request.method);
-    if (etat.version !== construite.version || !sourceOk) return indisponible(env, request.method);
+    if (etat.version !== construite.version || !sourceOk)
+      return indisponible(env, request.method, null);
   }
   return envoyerLeFichier(request, env, url, canonique);
 }
@@ -496,7 +499,8 @@ async function servirGalerie(
         cles: galerie.photos.map((p) => cleDImage({ dossier: 'medias', id: p.id })),
         images: manifeste.images,
         versions,
-        verifier: (chemins, source) => lectures.verifierSourceStockage(b, chemins, source, delai()),
+        verifier: (chemins, source) =>
+          lectures.verifierSourceStockage(b, chemins, source, delai(), 'fiche'),
       });
     }
   } catch {
@@ -706,7 +710,7 @@ async function servir(
         images: manifeste.images,
         versions: etat.versions,
         verifier: (chemins, source) =>
-          lectures.verifierSourceStockage(b!, chemins, source, delai()),
+          lectures.verifierSourceStockage(b!, chemins, source, delai(), 'fiche'),
         memo: memoControles,
       });
       aJour = ficheMediasAJour({
@@ -812,7 +816,7 @@ const PAGE_INDISPONIBLE = pageIndisponible('Page momentanément indisponible', R
 async function indisponible(
   env: EnvPublication,
   methode = 'GET',
-  page = INDISPONIBLE,
+  page: string | null = INDISPONIBLE,
 ): Promise<Response> {
   brancher(env.ASSETS);
   const entetes = await enTetesDuSite();

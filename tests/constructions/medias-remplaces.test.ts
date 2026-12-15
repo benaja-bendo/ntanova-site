@@ -929,6 +929,33 @@ it('V2 (ticket 316) : vraie construction Astro Supabase + vrai Worker Wrangler s
     expect(tFiche.corps).toContain(LOGO_TEMOIN);
     expect(tFiche.corps).toContain(COUV_TEMOIN);
 
+    // Une même couverture figure en bandeau sur la page construite et en vignette sur la page recalculée.
+    const directTemoin = `/medias/${COUV_TEMOIN}-couverture.webp`;
+    const etagDirect = (await req(directTemoin)).r.headers.get('ETag')!;
+    panneIsolee = 'ecoles/400001/couv.png';
+    await exige503(directTemoin, etagDirect);
+    expect((await req(directTemoin)).corps).toBe('');
+    for (const [adresse, saine, autre] of [
+      ['/ecoles/lycee-temoin-400001/', tFiche, LOGO_TEMOIN],
+      ['/ecoles/complexe-beta-400002/', fBeta0, COUV_BETA],
+    ] as const) {
+      const headers = { 'If-None-Match': saine.r.headers.get('ETag')! };
+      for (const method of ['GET', 'HEAD']) {
+        const page = await req(adresse, { method, headers });
+        expect([page.r.status, page.heads]).toEqual([200, saine.heads]);
+        expect(page.r.headers.get('ETag')).not.toBe(headers['If-None-Match']);
+        if (method === 'HEAD') expect(page.corps).toBe('');
+        else {
+          expect(page.corps).not.toContain(COUV_TEMOIN);
+          expect(page.corps).not.toContain(ENS_TEMOIN);
+          expect(page.corps).toContain(autre);
+        }
+      }
+    }
+    panneIsolee = undefined;
+    expect((await req('/ecoles/lycee-temoin-400001/')).corps).toContain(COUV_TEMOIN);
+    expect((await req('/ecoles/complexe-beta-400002/')).corps).toContain(COUV_TEMOIN);
+
     // Validateurs faibles / date seule / date+taille identiques sur le témoin (/medias/ et /photos/) -> 503 no-store.
     const tEns = await req(`/photos/${ENS_TEMOIN}.webp`);
     expect(tEns.r.status).toBe(200);

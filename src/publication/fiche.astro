@@ -52,7 +52,13 @@ const sourcesVerifiees = await sourcesStockageVerifiees({
   images,
   versions: donnees.versionsImages,
   verifier: (chemins, attendu) =>
-    verifierSourceStockage(b, chemins, attendu, AbortSignal.timeout(DELAI_DE_LA_VISITE_MS)),
+    verifierSourceStockage(
+      b,
+      chemins,
+      attendu,
+      AbortSignal.timeout(DELAI_DE_LA_VISITE_MS),
+      'fiche',
+    ),
   memo,
 });
 const verification = {

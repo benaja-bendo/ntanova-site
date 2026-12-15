@@ -146,6 +146,7 @@ const U0 = '2026-12-13T10:00:00.000000+00:00';
 const baseNeuve = () => ({
   coupee: false,
   stockageCoupe: false,
+  objetsEnPanne: new Set<string>(),
   stockageEtags: new Map<string, string>(),
   stockageEntetes: new Map<string, Record<string, string>>(),
   lectures: [] as string[],
@@ -225,8 +226,8 @@ const postgrest = async (adresse: string | URL | Request, init?: RequestInit) =>
   const u = new URL(String(adresse));
   b.lectures.push(`${init?.method ?? 'GET'} ${u.pathname}`);
   if (u.pathname.startsWith('/storage/v1/object/releves/')) {
-    if (b.stockageCoupe) return new Response(null, { status: 503 });
     const chemin = u.pathname.slice('/storage/v1/object/releves/'.length);
+    if (b.stockageCoupe || b.objetsEnPanne.has(chemin)) return new Response(null, { status: 503 });
     const entetes = b.stockageEntetes.get(chemin);
     if (entetes !== undefined) return new Response(null, { status: 200, headers: entetes });
     const etag = b.stockageEtags.get(chemin);
@@ -668,6 +669,26 @@ describe('lot 3b (ticket 316) : la page des photos', () => {
       expect((await demander(GALERIE_A)).headers.get('X-NTanova-Fiche')).toBe('construite');
     },
   );
+
+  it('une panne isolée laisse quatre photos accessibles, puis la galerie complète revient sans reconstruction', async () => {
+    const chemin = (id: string) => b.medias.find((m) => m.id === id)!.storage_path;
+    b.objetsEnPanne.add(chemin(PHOTOS_A[0]!));
+    const headers = { 'If-None-Match': '"octets"' };
+    const r = await demander(GALERIE_A, { headers });
+    expect(r.status).toBe(200);
+    expect(b.lectures.filter((l) => l.startsWith('HEAD '))).toHaveLength(5);
+    const html = await r.text();
+    expect(PHOTOS_A.filter((id) => html.includes(id))).toEqual(PHOTOS_A.slice(1));
+    expect((await demander(GALERIE_A, { method: 'HEAD', headers })).status).toBe(200);
+
+    b.objetsEnPanne.add(chemin(PHOTOS_A[4]!));
+    await refuse(GALERIE_A, 503);
+    b.objetsEnPanne.clear();
+    const retour = await demander(GALERIE_A, {
+      headers: { 'If-None-Match': r.headers.get('ETag')! },
+    });
+    expect([retour.status, retour.headers.get('X-NTanova-Fiche')]).toEqual([200, 'construite']);
+  });
 
   it('adresse renommée : ancien /photos/ en 404 neutre, nouvelle adresse calculée en 200', async () => {
     site('a').slug = 'ecole-a-bis';
