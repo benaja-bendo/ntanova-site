@@ -8,11 +8,24 @@ import { versFrais, type LigneFrais } from './frais';
 import type { MultiPolygone } from '../../modele/geo';
 import { sansRepetition } from '../../modele/geo-divisions';
 import type { DateInscription } from '../../modele/inscriptions';
+import {
+  aUnePreuveDeSource,
+  cleDImage,
+  empreinteDeSource,
+  validateurDeReponse,
+  type SourceImage,
+} from '../../modele/image-servie';
 import { listes } from '../../modele/listes';
 import type { EcoleListee } from '../../modele/plan-du-site';
 import type { VueDerivee } from '../../modele/publication';
+import {
+  rattacheALaNouvelle,
+  rattacheALEtablissement,
+  rattacheAuSite,
+} from '../../modele/rattachement-images';
 import type { AdmissionPublique, MediaPublic, MediasEcole, NouvellePublique } from '../../modele/vitrine';
 import { niveauxConnus, typeConnu, type Valeur } from '../../modele/listes';
+import type { CheminsImage } from './versions-images';
 import type {
   DivisionPublique,
   DomainePublic,
@@ -53,6 +66,8 @@ const parNomPuisSlug = (a: Pick<EcolePubliee, 'nom' | 'slug'>, b: Pick<EcolePubl
  * une autorisation : chaque rendu relit la version, avant et après la préparation. Jamais écrit, jamais servi.
  */
 const cheminsLus = new Map<string, { plein: string; mini: string | null }>();
+/** Preuves fortes relevées sur les derniers téléchargements du stockage (`null` si le serveur n'a renvoyé aucun ETag fort). */
+const sourcesLues = new Map<string, SourceImage | null>();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 interface LigneAgrementPublic {
@@ -90,6 +105,55 @@ function numeroEnseigne(e: {
  * Les noms de la base sont en anglais (`geo_divisions`, `public_campuses`…) : ce fichier est, avec ses voisins,
  * le seul à les connaître.
  */
+type ReleveSources = {
+  sources?: Map<string, SourceImage>;
+  sourcesInvalides?: Set<string>;
+};
+const releveSources = (): ReleveSources | undefined =>
+  (globalThis as Record<symbol, ReleveSources | undefined>)[
+    Symbol.for('ntanova.publication-images')
+  ];
+
+/** Pour une construction de publication ciblée : note l'empreinte du validateur HTTP fort du stockage, jamais le chemin privé. */
+async function noterSource(
+  dossier: 'photos' | 'medias',
+  id: string,
+  champ: 'plein' | 'mini',
+  entetes: Headers,
+): Promise<SourceImage | null> {
+  const releve = releveSources();
+  const cle = cleDImage({ dossier, id });
+  const validateur = validateurDeReponse(entetes);
+  if (!validateur) {
+    releve?.sources?.delete(cle);
+    releve?.sourcesInvalides?.add(cle);
+    return null;
+  }
+  const empreinte = await empreinteDeSource(validateur);
+  if (releve?.sources && !releve.sourcesInvalides?.has(cle)) {
+    releve.sources.set(cle, {
+      ...(releve.sources.get(cle) ?? {}),
+      [champ]: empreinte,
+    });
+  }
+  return { [champ]: empreinte };
+}
+
+/** Reporte dans le relevé de construction une preuve forte reconfirmée par `HEAD` sur un succès du dépôt `NTANOVA_VARIANTES`. */
+function noterSourceVerifiee(
+  dossier: 'photos' | 'medias',
+  id: string,
+  source: Readonly<SourceImage>,
+): void {
+  const releve = releveSources();
+  const cle = cleDImage({ dossier, id });
+  if (!releve?.sources || releve.sourcesInvalides?.has(cle) || !aUnePreuveDeSource(source)) return;
+  releve.sources.set(cle, {
+    ...(releve.sources.get(cle) ?? {}),
+    ...source,
+  });
+}
+
 export function creerCatalogue(
   url: string,
   cle: string,
@@ -98,6 +162,8 @@ export function creerCatalogue(
     /** Ticket 316 : seulement ce que cette vue montre ; le reste de chaque école est vide. Rien n'est servi d'un cache. */
     vue?: VueLue;
     signal?: AbortSignal;
+    /** Ticket 316 : reçoit les versions et chemins des images lues, sans lecture de plus (jamais exposé dans le HTML/JSON). */
+    versionsImages?: Map<string, { version: string; chemins: CheminsImage; source?: Readonly<SourceImage> }>;
   } = {},
 ): PortCatalogue & {
   ecoleDuSite(siteId: string): Promise<EcolePubliee | null>;
@@ -213,6 +279,29 @@ export function creerCatalogue(
       cheminsLus.set(`${url}|${genre}|${id}|${version}`, chemins);
   const cheminsDe = (genre: 'photo' | 'media', id: string, version: string | undefined) =>
     version ? cheminsLus.get(`${url}|${genre}|${id}|${version}`) : undefined;
+  const retenirSource = (
+    genre: 'photo' | 'media',
+    id: string,
+    version: string | undefined,
+    source: SourceImage | null,
+  ) => {
+    if (!version) return;
+    const cle = `${url}|${genre}|${id}|${version}`;
+    sourcesLues.set(cle, source);
+  };
+  const verifierSource = async (
+    genre: 'photo' | 'media',
+    id: string,
+    version: string,
+    attendu: Readonly<SourceImage>,
+  ): Promise<boolean> => {
+    const connus = cheminsDe(genre, id, version);
+    if (!connus || !aUnePreuveDeSource(attendu)) return false;
+    const { verifierSourceStockage } = await import('./versions-images');
+    const ok = await verifierSourceStockage({ url, cle }, connus, attendu, options.signal);
+    if (ok) noterSourceVerifiee(genre === 'photo' ? 'photos' : 'medias', id, attendu);
+    return ok;
+  };
 
   return {
     // Lot 3a (ticket 314) : chargé à l'appel, à la construction seulement ; les pages publiques n'emportent pas ce calcul.
@@ -242,6 +331,18 @@ export function creerCatalogue(
     async versionsMedia(attendus) {
       return (await import('./versions-images')).versionsMedia(lireTout, attendus, retenir('media'));
     },
+    sourcePhotoPublique(id, version) {
+      return sourcesLues.get(`${url}|photo|${id}|${version}`) ?? null;
+    },
+    sourceMedia(id, version) {
+      return sourcesLues.get(`${url}|media|${id}|${version}`) ?? null;
+    },
+    verifierSourcePhotoPublique(id, version, attendu) {
+      return verifierSource('photo', id, version, attendu);
+    },
+    verifierSourceMedia(id, version, attendu) {
+      return verifierSource('media', id, version, attendu);
+    },
     async lirePhotoPublique(id, version) {
       if(!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Photo publique inconnue.');
       // Lot 3a : les chemins de la version qui vient d'être lue ; sinon, la projection, comme avant.
@@ -250,19 +351,30 @@ export function creerCatalogue(
         ? [{ storage_path: connus.plein }]
         : await lireTout<{ storage_path: string }>(`public_campus_photos?select=storage_path&id=eq.${id}`);
       if(!p) throw new Error('Photo non publiée.');
-      const r=await fetch(`${url}/storage/v1/object/releves/${p.storage_path}`,{headers:{apikey:cle,Authorization:`Bearer ${cle}`}});
+      const r = await fetch(`${url}/storage/v1/object/releves/${p.storage_path}`, {
+        headers: { apikey: cle, Authorization: `Bearer ${cle}` },
+        cache: 'no-store',
+      });
       if(!r.ok) throw new Error(`Photo publique illisible (${r.status}).`);
+      retenirSource('photo', id, version, await noterSource('photos', id, 'plein', r.headers));
       return new Uint8Array(await r.arrayBuffer());
     },
     async lireMedia(id, miniature, version) {
       if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('Image publique inconnue.');
       const connus = cheminsDe('media', id, version);
       if (connus) {
+        const utiliseMini = Boolean(miniature && connus.mini);
         const r = await fetch(
-          `${url}/storage/v1/object/releves/${(miniature && connus.mini) || connus.plein}`,
-          { headers: { apikey: cle, Authorization: `Bearer ${cle}` } },
+          `${url}/storage/v1/object/releves/${utiliseMini ? connus.mini! : connus.plein}`,
+          { headers: { apikey: cle, Authorization: `Bearer ${cle}` }, cache: 'no-store' },
         );
         if (!r.ok) throw new Error(`Image publique illisible (${r.status}).`);
+        retenirSource(
+          'media',
+          id,
+          version,
+          await noterSource('medias', id, utiliseMini ? 'mini' : 'plein', r.headers),
+        );
         return new Uint8Array(await r.arrayBuffer());
       }
       // Une image de la galerie, du logo ou de la couverture ; sinon celle d'une nouvelle, servie sous l'identifiant de la nouvelle.
@@ -280,11 +392,19 @@ export function creerCatalogue(
           ? { plein: n.media_path, mini: n.media_thumb_path }
           : null;
       if (!source) throw new Error('Image non publiée.');
-      const chemin = (miniature && source.mini) || source.plein;
+      const utiliseMini = Boolean(miniature && source.mini);
+      const chemin = utiliseMini ? source.mini! : source.plein;
       const r = await fetch(`${url}/storage/v1/object/releves/${chemin}`, {
         headers: { apikey: cle, Authorization: `Bearer ${cle}` },
+        cache: 'no-store',
       });
       if (!r.ok) throw new Error(`Image publique illisible (${r.status}).`);
+      retenirSource(
+        'media',
+        id,
+        version,
+        await noterSource('medias', id, utiliseMini ? 'mini' : 'plein', r.headers),
+      );
       return new Uint8Array(await r.arrayBuffer());
     },
     divisions: lireDivisions,
@@ -508,7 +628,7 @@ export function creerCatalogue(
           details_declared_on?: string | null;
         }>(['recherche'], `public_campus_programs?select=*&order=campus_id,cycle,title${du()}`),
         lirePour<LigneFrais>(['recherche'], `campus_fees?select=*&order=campus_id,created_at,id${du()}`),
-        lirePour<{campus_id:string;id:string;taken_at:string|null}>(['recherche', 'points'], `public_campus_photos?select=campus_id,id,taken_at&order=campus_id${du()}`),
+        lirePour<{campus_id:string;id:string;taken_at:string|null;storage_path?:string|null}>(['recherche', 'points'], `public_campus_photos?select=campus_id,id,taken_at,storage_path&order=campus_id${du()}`),
         lirePour<LigneAgrementPublic>([], `public_campus_accreditations?select=*&order=campus_id${du()}`),
         lirePour<{
           id: string;
@@ -521,7 +641,9 @@ export function creerCatalogue(
           taken_at: string | null;
           alt_text?: string | null;
           source?: string | null;
-        }>(['recherche'], `public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,sort_order,taken_at,alt_text,source&order=${vue ? 'id&kind=in.(logo,cover)' : 'sort_order,id'}${mediasDuSite}`),
+          storage_path?: string | null;
+          thumb_path?: string | null;
+        }>(['recherche'], `public_campus_media?select=id,campus_id,institution_id,kind,subject,caption,sort_order,taken_at,alt_text,source,storage_path,thumb_path&order=${vue ? 'id&kind=in.(logo,cover)' : 'sort_order,id'}${mediasDuSite}`),
         lirePour<{
           id: string;
           campus_id: string;
@@ -531,8 +653,9 @@ export function creerCatalogue(
           published_on: string;
           provided_by_school: boolean;
           media_path: string | null;
+          media_thumb_path?: string | null;
           media_caption: string | null;
-        }>([], `public_campus_posts?select=id,campus_id,kind,title,body,published_on,provided_by_school,media_path,media_caption&order=published_on.desc,id${du()}`),
+        }>([], `public_campus_posts?select=id,campus_id,kind,title,body,published_on,provided_by_school,media_path,media_thumb_path,media_caption&order=published_on.desc,id${du()}`),
         lirePour<{
           campus_id: string;
           school_year: string;
@@ -562,6 +685,72 @@ export function creerCatalogue(
           said_on: string;
         }>([], `public_campus_class_sizes?select=*&order=campus_id,cycle,level_label${du()}`).catch(() => []),
       ]);
+
+      if (options.versionsImages) {
+        const dest = options.versionsImages;
+        const { versionDeLigne, versionNouvelleDeLigne, versionPhotoDeLigne } = await import(
+          './versions-images'
+        );
+        await Promise.all([
+          ...photos.map(async (p) => {
+            if (!p.storage_path) return;
+            const attendu = rattacheAuSite(p.campus_id);
+            const version = await versionPhotoDeLigne(
+              { id: p.id, campus_id: p.campus_id, storage_path: p.storage_path },
+              attendu,
+            );
+            if (version)
+              dest.set(`${cleDImage({ dossier: 'photos', id: p.id })}|${attendu}`, {
+                version,
+                chemins: { plein: p.storage_path, mini: null },
+              });
+          }),
+          ...medias.map(async (m) => {
+            if (!m.storage_path) return;
+            const attendu =
+              m.kind === 'logo' && m.institution_id
+                ? rattacheALEtablissement(m.institution_id)
+                : m.campus_id
+                  ? rattacheAuSite(m.campus_id)
+                  : null;
+            if (!attendu) return;
+            const version = await versionDeLigne(
+              {
+                id: m.id,
+                campus_id: m.campus_id,
+                institution_id: m.institution_id,
+                kind: m.kind,
+                storage_path: m.storage_path,
+                thumb_path: m.thumb_path ?? null,
+              },
+              attendu,
+            );
+            if (version)
+              dest.set(`${cleDImage({ dossier: 'medias', id: m.id })}|${attendu}`, {
+                version,
+                chemins: { plein: m.storage_path, mini: m.thumb_path ?? null },
+              });
+          }),
+          ...nouvelles.map(async (n) => {
+            if (!n.media_path) return;
+            const attendu = rattacheALaNouvelle(n.campus_id);
+            const version = await versionNouvelleDeLigne(
+              {
+                id: n.id,
+                campus_id: n.campus_id,
+                media_path: n.media_path,
+                media_thumb_path: n.media_thumb_path ?? null,
+              },
+              attendu,
+            );
+            if (version)
+              dest.set(`${cleDImage({ dossier: 'medias', id: n.id })}|${attendu}`, {
+                version,
+                chemins: { plein: n.media_path, mini: n.media_thumb_path ?? null },
+              });
+          }),
+        ]);
+      }
 
       // v2 (13/11) : les images publiques. Une valeur inconnue (ajoutée à la base après la dernière mise en ligne) se lit
       // « autre », jamais une erreur ; le logo appartient à l'école, la couverture et la galerie au site.

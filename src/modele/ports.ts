@@ -1670,6 +1670,26 @@ export interface PortCatalogue {
   versionsMedia?(
     attendus: ReadonlyMap<string, string>,
   ): Promise<ReadonlyMap<string, string | null>>;
+  /**
+   * Lot 3b (ticket 316, V2) : preuve forte d'identité des octets relevée lors du dernier téléchargement de cette version
+   * (`null` si le stockage n'en a fourni aucune). Absente hors stockage distant (faux catalogue).
+   */
+  sourcePhotoPublique?(id: string, version: string): import('./image-servie').SourceImage | null;
+  sourceMedia?(id: string, version: string): import('./image-servie').SourceImage | null;
+  /**
+   * Lot 3b (ticket 316, V2) : contrôle par `HEAD` qu'une entrée du dépôt `NTANOVA_VARIANTES` concorde toujours avec les
+   * octets actuels du stockage (et reporte sa preuve dans le relevé de construction).
+   */
+  verifierSourcePhotoPublique?(
+    id: string,
+    version: string,
+    attendu: Readonly<import('./image-servie').SourceImage>,
+  ): Promise<boolean>;
+  verifierSourceMedia?(
+    id: string,
+    version: string,
+    attendu: Readonly<import('./image-servie').SourceImage>,
+  ): Promise<boolean>;
   /** `GET /public/divisions` */
   divisions(): Promise<DivisionPublique[]>;
   /** `GET /public/ecoles` */

@@ -8,18 +8,24 @@ import { construireArbre } from '../modele/geo-divisions';
 import { isolerLesLieuxAmbigus } from '../modele/lieux-distincts';
 import { lignesDeRecherche } from '../modele/recherche';
 import { DELAI_DE_LA_VISITE_MS } from './environnement';
-import { sansImagesAbsentes } from './images';
+import { sansImagesAbsentes, sourcesVerifieesParLot } from './images';
 import { lireManifeste, lireZonesConstruites } from './manifeste';
 
 export async function lireLaListe(base: Base) {
-  const [lu, { fichiers }, zones] = await Promise.all([
+  const [lu, { fichiers, images }, zones] = await Promise.all([
     obtenirLecturesDeFiche().then((l) =>
       l.lireDonneesDeListe(base, AbortSignal.timeout(DELAI_DE_LA_VISITE_MS)),
     ),
     lireManifeste(),
     lireZonesConstruites(),
   ]);
-  const ecoles = lu.ecoles.map((e) => sansImagesAbsentes(e, fichiers));
+  const verification = {
+    fichiers,
+    images,
+    versions: lu.versionsImages,
+    sourcesVerifiees: sourcesVerifieesParLot(lu.versionsImages, images),
+  };
+  const ecoles = lu.ecoles.map((e) => sansImagesAbsentes(e, verification));
   return {
     divisions: avecContoursConstruits(lu.divisions, zones),
     ecoles,

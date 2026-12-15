@@ -8,6 +8,12 @@
  * `public_campus_posts`, une photo d'enseigne dans `public_campus_photos`. `retenir` reçoit les chemins de chaque version lue :
  * l'adaptateur télécharge ensuite cette version sans redemander ses chemins.
  */
+import {
+  aUnePreuveDeSource,
+  empreinteDeSource,
+  validateurDeReponse,
+  type SourceImage,
+} from '../../modele/image-servie';
 import { estDUneNouvelle, RATTACHEMENT } from '../../modele/rattachement-images';
 
 type LireTout = <T>(chemin: string) => Promise<T[]>;
@@ -16,8 +22,9 @@ export interface CheminsImage {
   plein: string;
   mini: string | null;
 }
+export type { SourceImage };
 export type Retenir = (id: string, version: string, chemins: CheminsImage) => void;
-type Lue = { rattachement: string; chemins: CheminsImage } | null;
+type Lue = { rattachement: string; chemins: CheminsImage; genre?: string } | null;
 
 const IDENTIFIANT = /^[a-f0-9-]{36}$/;
 
@@ -29,20 +36,27 @@ export interface LigneMedia {
   storage_path: string;
   thumb_path: string | null;
 }
-interface LigneNouvelle {
+export interface LigneNouvelle {
   id: string;
   campus_id: string;
   media_path: string | null;
   media_thumb_path: string | null;
 }
-interface LignePhoto {
+export interface LignePhoto {
   id: string;
   campus_id: string;
   storage_path: string;
 }
 
-const lu = (rattachement: string | null, plein: string | null, mini: string | null): Lue =>
-  rattachement && plein ? { rattachement, chemins: { plein, mini } } : null;
+const lu = (
+  rattachement: string | null,
+  plein: string | null,
+  mini: string | null,
+  genre?: string,
+): Lue =>
+  rattachement && plein
+    ? { rattachement, chemins: { plein, mini }, ...(genre ? { genre } : {}) }
+    : null;
 /** Comme le catalogue : un logo d'établissement appartient à l'établissement, toute autre image d'école à son site. */
 const media = (m: LigneMedia) =>
   lu(
@@ -53,6 +67,7 @@ const media = (m: LigneMedia) =>
         : null,
     m.storage_path,
     m.thumb_path,
+    m.kind,
   );
 const nouvelle = (n: LigneNouvelle) =>
   lu(`nouvelle:${n.campus_id}`, n.media_path, n.media_thumb_path);
@@ -71,14 +86,57 @@ const choisir = <L>(lignes: L[] | undefined, versionner: (l: L) => Lue, attendu:
 /** La version d'une ligne pour la fiche qui l'attend ; `null` si elle est rattachée ailleurs ou sans image. */
 async function versionDe(id: string, ligne: Lue, attendu: string, retenir: Retenir | undefined) {
   if (!ligne || ligne.rattachement !== attendu) return null;
-  const version = await empreinte([ligne.rattachement, ligne.chemins.plein, ligne.chemins.mini]);
+  const version = await empreinte([
+    ligne.rattachement,
+    ligne.chemins.plein,
+    ligne.chemins.mini,
+    ...(ligne.genre ? [ligne.genre] : []),
+  ]);
   retenir?.(id, version, ligne.chemins);
   return version;
 }
 
-/** Ticket 316 (essai) : la version d'une image de galerie déjà lue avec ses chemins, la même que `versionMedia`. */
+/** Ticket 316 (essai) : la version d'une image déjà lue avec ses chemins, la même que `versionMedia` / `versionPhotoPublique`. */
 export const versionDeLigne = (ligne: LigneMedia, attendu: string) =>
   versionDe(ligne.id, media(ligne), attendu, undefined);
+export const versionPhotoDeLigne = (ligne: LignePhoto, attendu: string) =>
+  versionDe(ligne.id, photo(ligne), attendu, undefined);
+export const versionNouvelleDeLigne = (ligne: LigneNouvelle, attendu: string) =>
+  versionDe(ligne.id, nouvelle(ligne), attendu, undefined);
+
+/**
+ * Vérifie par `HEAD` que les octets du stockage aux chemins autorisés portent toujours le même validateur qu'à la
+ * construction (remplacement au même chemin de stockage). Une panne du stockage lève ; un objet absent ou modifié rend `false`.
+ */
+export async function verifierSourceStockage(
+  base: { url: string; cle: string },
+  chemins: CheminsImage,
+  attendu: Readonly<SourceImage> | undefined,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (!aUnePreuveDeSource(attendu)) return false;
+  const cibles: [string, string | null][] = [];
+  if (attendu.plein) cibles.push([attendu.plein, chemins.plein]);
+  if (attendu.mini) cibles.push([attendu.mini, chemins.mini]);
+  if (cibles.length === 0) return false;
+  const resultats = await Promise.all(
+    cibles.map(async ([empreinteAttendue, chemin]) => {
+      if (!chemin) return false;
+      const r = await fetch(`${base.url}/storage/v1/object/releves/${chemin}`, {
+        method: 'HEAD',
+        headers: { apikey: base.cle, Authorization: `Bearer ${base.cle}` },
+        cache: 'no-store',
+        ...(signal ? { signal } : {}),
+      });
+      if (r.status === 404 || r.status === 400) return false;
+      if (!r.ok) throw new Error(`Stockage illisible (${r.status}).`);
+      const validateur = validateurDeReponse(r.headers);
+      if (!validateur) return false;
+      return (await empreinteDeSource(validateur)) === empreinteAttendue;
+    }),
+  );
+  return resultats.every(Boolean);
+}
 
 /** Un identifiant ou un rattachement douteux n'atteint jamais la base. */
 function verifier(id: string, attendu: string, inconnu: string, site = false) {

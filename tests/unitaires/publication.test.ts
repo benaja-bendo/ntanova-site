@@ -1217,6 +1217,7 @@ describe('lot 3b (ticket 316) : le Worker sur les cinq ressources', () => {
         '/partage/affiche/482913/',
         '/partage/ecoles/cs-2000-482913.png',
       ]),
+      affichesLogo: { '482913': null },
       versions: { '482913': U0, '731590': U0 },
     };
     const env = {

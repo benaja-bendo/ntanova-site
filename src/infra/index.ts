@@ -11,7 +11,7 @@ import {
 import type { Fenetre } from '../modele/carte/fond';
 import { construireArbre, type ArbrePublic } from '../modele/geo-divisions';
 import type { PortEspaceEcole } from '../modele/espace-ecole';
-import type { GalerieMontree } from '../modele/image-servie';
+import type { GalerieMontree, SourceImage } from '../modele/image-servie';
 import {
   rattacheALaNouvelle,
   rattacheALEtablissement,
@@ -242,6 +242,41 @@ export async function obtenirVersionsMedia(
   return c.versionsMedia(attendus);
 }
 
+/** Lot 3b (ticket 316, V2) : preuve forte relevée au téléchargement pour `NTANOVA_VARIANTES` (`undefined` hors stockage distant). */
+export async function obtenirSourcePhotoPublique(
+  id: string,
+  version: string,
+): Promise<SourceImage | null | undefined> {
+  const c = await obtenirCatalogue();
+  return c.sourcePhotoPublique ? c.sourcePhotoPublique(id, version) : undefined;
+}
+export async function obtenirSourceMedia(
+  id: string,
+  version: string,
+): Promise<SourceImage | null | undefined> {
+  const c = await obtenirCatalogue();
+  return c.sourceMedia ? c.sourceMedia(id, version) : undefined;
+}
+/** Lot 3b (ticket 316, V2) : vérifie par `HEAD` une entrée de `NTANOVA_VARIANTES` contre le stockage distant. */
+export async function verifierSourcePhotoPublique(
+  id: string,
+  version: string,
+  attendu: Readonly<SourceImage> | undefined,
+): Promise<boolean> {
+  const c = await obtenirCatalogue();
+  if (!c.verifierSourcePhotoPublique) return true;
+  return attendu ? c.verifierSourcePhotoPublique(id, version, attendu) : false;
+}
+export async function verifierSourceMedia(
+  id: string,
+  version: string,
+  attendu: Readonly<SourceImage> | undefined,
+): Promise<boolean> {
+  const c = await obtenirCatalogue();
+  if (!c.verifierSourceMedia) return true;
+  return attendu ? c.verifierSourceMedia(id, version, attendu) : false;
+}
+
 /**
  * Lot 4 (16/11/2026) : où une page publique envoie « Demander la vérification », la demande d'une famille comptée sans nom ni
  * numéro (`count_family_demand`, lot 1). Le petit script de la fiche poste à cette adresse avec la clé publique ; sous le faux
@@ -263,7 +298,14 @@ export function pointDesDemandes(): { url: string; cle: string } | 'faux' | null
 export function obtenirLecturesDeFiche() {
   return import('./supabase/fiche-ciblee');
 }
-export type { Base } from './supabase/fiche-ciblee';
+export type {
+  Base,
+  CheminsImage,
+  EtatMediasDeFiches,
+  InfoFichePubliee,
+  SourceImage,
+  VersionsImages,
+} from './supabase/fiche-ciblee';
 /** Ticket 311 : le relevé des intentions de publication, lui aussi chargé à l'appel. */
 export function obtenirRelevePublication() {
   return import('./supabase/releve-publication');

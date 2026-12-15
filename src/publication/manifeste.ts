@@ -18,15 +18,23 @@ export interface PageConstruite {
   renvoi: boolean;
   /** Les fiches désignées par la page. */
   montre: number[];
+  /** Les chemins d'images (`/photos/…`, `/medias/…`) cités dans la page construite (ticket 316). */
+  images?: readonly string[];
+  /** L'image de partage propre à la fiche (`/partage/ecoles/….png`) citée dans `og:image`, si présente. */
+  partage?: string;
+  /** Le lien vers `/ecoles/…/photos/` présent sur la fiche, si présent. */
+  galerie?: string;
 }
 
 export interface ImageConstruite {
   /** La fiche, l'établissement ou la nouvelle qui la montre (`modele/rattachement-images.ts`). */
   attendu: string;
-  /** L'empreinte de son rattachement et de ses chemins de stockage, jamais ces chemins. */
+  /** L'empreinte de son rattachement, de son genre et de ses chemins de stockage, jamais ces chemins. */
   version: string;
   /** Les écoles construites qui la montrent : plusieurs pour un logo partagé. */
   numeros: readonly number[];
+  /** Empreinte(s) du validateur HTTP du stockage à la construction, si le serveur en a renvoyé. */
+  source?: Readonly<{ plein?: string; mini?: string }>;
 }
 
 export interface Manifeste {
@@ -66,6 +74,8 @@ export interface Manifeste {
   images?: Readonly<Record<string, ImageConstruite>>;
   /** L'empreinte de ce que montre chaque page de photos construite, par numéro public (ticket 316). */
   galeries?: Readonly<Record<string, string>>;
+  /** Par affiche : clé `medias/<id>`, null si sans logo, entrée absente si inconnue (ancien manifeste). */
+  affichesLogo?: Readonly<Record<string, string | null>>;
 }
 
 let gardee: Manifeste | null = null;

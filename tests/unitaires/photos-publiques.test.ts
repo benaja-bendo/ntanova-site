@@ -66,6 +66,10 @@ it('les routes statiques partagent la lecture entre la fiche et les deux vignett
       async (attendus: ReadonlyMap<string, string>) =>
         new Map([...attendus.keys()].map((id) => [id, 'v1'])),
     ),
+    obtenirSourceMedia: vi.fn(async () => undefined),
+    obtenirSourcePhotoPublique: vi.fn(async () => undefined),
+    verifierSourceMedia: vi.fn(async () => true),
+    verifierSourcePhotoPublique: vi.fn(async () => true),
   }));
   try {
     const fiche = await import('../../src/pages/photos/[id].webp');
