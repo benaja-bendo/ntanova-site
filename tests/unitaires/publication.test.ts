@@ -508,6 +508,7 @@ function registreDEssai(delais = '0,0,0,0') {
     attentes,
     relever,
     /** L'objet évincé puis recréé sur le même stockage : ce que la mémoire seule gardait est perdu. */
+    redemarrer: () => new RegistrePublication(etat, env),
     apresEviction: async () => {
       const neuf = new RegistrePublication(etat, env);
       const r = await neuf.fetch(new Request('https://registre/etat'));
@@ -870,6 +871,26 @@ describe('publication ciblée (ticket 311) : les intentions venues de la base', 
     expect((await r.relever()).map((e) => e.effet)).toEqual(['deja_vue']);
     expect(etatDe(100001)).toEqual(['faite']);
     expect(await r.taches()).toHaveLength(1);
+  });
+
+  it('ne renvoie pas les accusés perdus à chaque alarme et reprend après éviction', async () => {
+    const r = registreDEssai();
+    for (let n = 100001; n <= 100020; n++) r.ajouter('retrait', n);
+    source.accusesPerdus = 40;
+    await r.relever();
+    expect(source.accusesPerdus).toBe(20);
+    source.coupee = true;
+    await r.registre.alarm();
+    expect(source.accusesPerdus).toBe(20);
+    expect(source.toutes.every((i) => i.etat === 'a_faire')).toBe(true);
+    source.accusesPerdus = 0;
+    source.coupee = false;
+    const neuf = r.redemarrer();
+    const reponse = await neuf.fetch(new Request('https://registre/relever'));
+    expect(await reponse.json()).toEqual(
+      Array.from({ length: 20 }, (_, i) => ({ numero: 100001 + i, rang: 1, effet: 'deja_vue' })),
+    );
+    expect(source.toutes.every((i) => i.etat === 'faite')).toBe(true);
   });
 
   it('poursuit les vingt intentions malgré deux rétablissements en panne', async () => {
