@@ -106,13 +106,15 @@ export const versionNouvelleDeLigne = (ligne: LigneNouvelle, attendu: string) =>
 
 /**
  * Vérifie par `HEAD` que les octets du stockage aux chemins autorisés portent toujours le même validateur qu'à la
- * construction (remplacement au même chemin de stockage). Une panne du stockage lève ; un objet absent ou modifié rend `false`.
+ * construction (remplacement au même chemin de stockage). Un objet absent ou modifié rend `false`.
+ * Seule la page d’école peut omettre une image en panne. Les autres usages gardent leur erreur de stockage.
  */
 export async function verifierSourceStockage(
   base: { url: string; cle: string },
   chemins: CheminsImage,
   attendu: Readonly<SourceImage> | undefined,
   signal?: AbortSignal,
+  usage: 'strict' | 'fiche' = 'strict',
 ): Promise<boolean> {
   if (!aUnePreuveDeSource(attendu)) return false;
   const cibles: [string, string | null][] = [];
@@ -122,12 +124,26 @@ export async function verifierSourceStockage(
   const resultats = await Promise.all(
     cibles.map(async ([empreinteAttendue, chemin]) => {
       if (!chemin) return false;
-      const r = await fetch(`${base.url}/storage/v1/object/releves/${chemin}`, {
-        method: 'HEAD',
-        headers: { apikey: base.cle, Authorization: `Bearer ${base.cle}` },
-        cache: 'no-store',
-        ...(signal ? { signal } : {}),
-      });
+      let r: Response;
+      try {
+        r = await fetch(`${base.url}/storage/v1/object/releves/${chemin}`, {
+          method: 'HEAD',
+          headers: { apikey: base.cle, Authorization: `Bearer ${base.cle}` },
+          cache: 'no-store',
+          ...(signal ? { signal } : {}),
+        });
+      } catch (erreur) {
+        // Limité au transport du HEAD. Les lectures de droits et le calcul des empreintes restent bloquants.
+        if (
+          usage === 'fiche' &&
+          (signal?.aborted ||
+            erreur instanceof TypeError ||
+            (erreur instanceof Error && 'retryable' in erreur && erreur.retryable === true))
+        )
+          return false;
+        throw erreur;
+      }
+      if (usage === 'fiche' && !r.ok) return false;
       if (r.status === 404 || r.status === 400) return false;
       if (!r.ok) throw new Error(`Stockage illisible (${r.status}).`);
       const validateur = validateurDeReponse(r.headers);
