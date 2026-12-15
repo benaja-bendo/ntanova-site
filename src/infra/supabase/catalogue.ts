@@ -15,6 +15,7 @@ import {
   validateurDeReponse,
   type SourceImage,
 } from '../../modele/image-servie';
+import { identiteDeLigne } from '../../modele/identite-ressources';
 import { listes } from '../../modele/listes';
 import type { EcoleListee } from '../../modele/plan-du-site';
 import type { VueDerivee } from '../../modele/publication';
@@ -988,6 +989,8 @@ export function creerCatalogue(
             situeeLe: e.located_at,
             sourcePosition: e.position_source ?? null,
             misAJourLe: e.updated_at,
+            // Ticket 316 : ce que Contact, Contribution et le QR écrivent de l'école. Les lectures d'une vue, à la visite, n'en font rien.
+            ...(vue ? {} : { identite: identiteDeLigne(e) }),
             origine: e.origin,
             declareeLe: e.school_declared_on,
             sigle: e.institution_acronym ?? null,

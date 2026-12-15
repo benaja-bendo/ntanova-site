@@ -263,8 +263,10 @@ export function decisionDeService(o: {
  * Une ressource statique numérotée construite peut-elle encore être servie (ticket 316) ? Seulement si la version lue à la
  * construction et celle de la base sont valides et désignent le même instant, à la microseconde. Absente, invalide ou
  * différente, rien ne prouve que le fichier est à jour : aucun repli sur le moment de la construction, qui ne dit pas quelle
- * ligne a été lue. Limite : `updated_at` avance à toute modification de l'école, horaires compris ; ses cinq ressources
- * restent alors indisponibles jusqu'à la construction suivante, même si leur contenu n'a pas changé.
+ * ligne a été lue. Limite : `updated_at` avance à toute modification de l'école, horaires compris ; ses ressources restent alors
+ * indisponibles jusqu'à la construction suivante, même si leur contenu n'a pas changé. Seules contact, contribution et QR, qui ne
+ * disent que l'identité de l'école, s'en dégagent, par une seconde preuve (`ressourceDIdentiteFraiche`) ; l'image de partage et
+ * l'affiche, non.
  */
 export function ressourceFraiche(o: {
   majConstruite: string | null | undefined;
@@ -272,6 +274,56 @@ export function ressourceFraiche(o: {
 }): boolean {
   const construite = instantDeVersion(o.majConstruite);
   return construite !== null && construite === instantDeVersion(o.majBase);
+}
+
+/**
+ * Les trois ressources qui ne disent que l'identité de l'école (`modele/identite-ressources.ts`). Les deux autres, l'image de
+ * partage et l'affiche, dépendent de bien plus (preuve de la fiche, niveaux, frais, plan, logo) : seule la date les juge.
+ */
+export const RESSOURCES_D_IDENTITE: ReadonlySet<GenreRessource> = new Set<GenreRessource>([
+  'contact',
+  'contribution',
+  'qr',
+]);
+
+/**
+ * `ressourceFraiche`, plus une seconde preuve pour les ressources d'identité (ticket 316) : quand les deux dates sont valides et
+ * ne désignent pas le même instant, la ressource reste vraie si l'identité qu'elle écrit n'a pas bougé depuis la construction. Un
+ * changement d'horaires, de numéro public de contact, d'équipements ou de logo avance `updated_at` sans toucher à cette identité.
+ * Rien n'est assoupli ailleurs : une date absente ou invalide, d'un côté ou de l'autre, n'est toujours pas une preuve, et sans
+ * empreinte construite (ancien manifeste) ou lue, seule la date juge.
+ */
+export function ressourceDIdentiteFraiche(o: {
+  majConstruite: string | null | undefined;
+  majBase: string | null | undefined;
+  /** L'empreinte de l'identité écrite par la construction (`identites` du manifeste). */
+  identiteConstruite: string | null | undefined;
+  /** L'empreinte de l'identité que la base publie aujourd'hui. */
+  identiteBase: string | null | undefined;
+}): boolean {
+  if (ressourceFraiche(o)) return true;
+  if (instantDeVersion(o.majConstruite) === null || instantDeVersion(o.majBase) === null)
+    return false;
+  return !!o.identiteConstruite && o.identiteConstruite === o.identiteBase;
+}
+
+/**
+ * La page préremplie de l'école (`/contact/fiche/<numéro>/`) est-elle construite et encore vraie, au moment où la page de la fiche
+ * est calculée ? Seulement alors les liens « Compléter » ou « Mettre à jour » et « prospectus » y mènent (ticket 316) : sinon ils mènent à
+ * Contact tout court, qui répond toujours. Même preuve que celle du Worker à la visite. Un recensement absent (manifeste d'avant le
+ * ticket 316) ne prouve pas que la page existe.
+ */
+export function contactPrerempliServi(o: {
+  numero: string;
+  ressources: ReadonlySet<string> | undefined;
+  majConstruite: string | null | undefined;
+  majBase: string | null | undefined;
+  identiteConstruite: string | null | undefined;
+  identiteBase: string | null | undefined;
+}): boolean {
+  return (
+    (o.ressources?.has(`/contact/fiche/${o.numero}/`) ?? false) && ressourceDIdentiteFraiche(o)
+  );
 }
 
 /**

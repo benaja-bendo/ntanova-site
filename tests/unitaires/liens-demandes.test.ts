@@ -5,6 +5,7 @@ import { llmsTxt } from '../../src/modele/fichiers-standards';
 import {
   adresseDArrivee,
   lienContact,
+  lienContactSansFiche,
   PAGES_DES_FORMULAIRES,
   porte,
   type Arrivee,
@@ -51,6 +52,36 @@ describe('fermé', () => {
       expect(plan).not.toContain(page);
       expect(llms).not.toContain(page);
     }
+  });
+});
+
+describe('Contact sans la page préremplie de l’école (ticket 316)', () => {
+  it('mène à /contact/ avec les mêmes codes et le numéro public, jamais à une page de fiche', () => {
+    for (const a of ARRIVEES_CONTACT.filter((x) => x.ecole)) {
+      const href = lienContactSansFiche(a);
+      const url = new URL(href, 'https://ntanova.com');
+      expect(url.pathname, href).toBe('/contact/');
+      expect(href).not.toContain('/fiche/');
+      // Le formulaire lit le numéro dans l’adresse et préremplit l’école s’il en trouve le fichier.
+      expect(lireArrivee(url.searchParams, estMotifContact)).toEqual({
+        nature: null,
+        sujet: a.sujet ?? null,
+        motif: a.motif ?? null,
+        ecole: a.ecole,
+        origine: a.depuis,
+      });
+      for (const nom of url.searchParams.keys())
+        expect(['sujet', 'motif', 'ecole', 'depuis'], href).toContain(nom);
+    }
+  });
+  it('porte les mêmes codes que le lien vers la page de l’école, rien de plus', () => {
+    for (const a of ARRIVEES_CONTACT.filter((x) => x.ecole)) {
+      const avec = new URL(lienContact(a), 'https://ntanova.com').searchParams;
+      const sans = new URL(lienContactSansFiche(a), 'https://ntanova.com').searchParams;
+      // Le numéro de l’école passe du chemin à l’adresse ; le reste est identique.
+      expect(Object.fromEntries(sans)).toEqual({ ...Object.fromEntries(avec), ecole: a.ecole });
+    }
+    expect(lienContactSansFiche({ depuis: 'pied' })).toBe(lienContact({ depuis: 'pied' }));
   });
 });
 

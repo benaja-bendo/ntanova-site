@@ -70,6 +70,11 @@ export interface Manifeste {
   ressources?: ReadonlySet<string>;
   /** Date `updated_at` lue pour chaque fiche à la construction, par numéro public (ticket 316). */
   versions?: Readonly<Record<string, string>>;
+  /**
+   * L'empreinte de l'identité que Contact, Contribution et le QR de chaque fiche ont écrite à la construction, par numéro public
+   * (`modele/identite-ressources.ts`, ticket 316). Absente d'un ancien manifeste : seule la date juge alors ces ressources.
+   */
+  identites?: Readonly<Record<string, string>>;
   /** Par image (`photos/<id>`, `medias/<id>`), ce que le contrôle final de la construction a confirmé (ticket 316). */
   images?: Readonly<Record<string, ImageConstruite>>;
   /** L'empreinte de ce que montre chaque page de photos construite, par numéro public (ticket 316). */
