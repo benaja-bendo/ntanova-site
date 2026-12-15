@@ -285,13 +285,19 @@ export class RegistrePublication {
       else if (this.publier(a.numero, 'reprise de l’intention') === null)
         this.sql("update appliques set etat = 'faite' where numero = ?", a.numero);
     }
+    // Réserver avant le premier await : les calculs qui finissent en parallèle
+    // ne renvoient pas tout le stock. -1 = envoi sans confirmation, jamais un succès.
+    // Après panne ou interruption, la source représente chaque intention encore
+    // ouverte et appliquer remet son accusé à 0, sans rejouer le geste.
     for (const a of this.sql<{
       numero: number;
       intention: string;
       etat: 'faite' | 'abandonnee';
       erreur: string | null;
     }>(
-      "select numero, intention, etat, erreur from appliques where etat <> 'en_cours' and accuse = 0",
+      `update appliques set accuse = -1 where numero in (
+         select numero from appliques where etat <> 'en_cours' and accuse = 0 order by depuis limit 20
+       ) returning numero, intention, etat, erreur`,
     )) {
       if (await this.clore(a.intention, a.etat, a.erreur))
         this.sql(
@@ -302,7 +308,7 @@ export class RegistrePublication {
     }
   }
 
-  /** Un accusé qui n'arrive pas est repris au relevé suivant. */
+  /** Un accusé qui n’arrive pas est repris à la prochaine présentation. */
   private async clore(id: string, issue: 'faite' | 'abandonnee', erreur: string | null) {
     try {
       await this.source!.clore(id, issue, erreur);
