@@ -8,6 +8,7 @@
  * l'applique si son rang dépasse le dernier appliqué, puis la clôt quand le résultat est acquis. Un accusé perdu la fait
  * relire : elle n'est pas refaite, seulement close.
  */
+import { obtenirLecturesDeFiche } from '../infra/index';
 import { fichesLiees } from '../modele/liens-de-fiches';
 import {
   codeDEchec,
@@ -25,7 +26,7 @@ import {
 } from '../modele/publication';
 import type { EnvPublication, EtatObjet } from './environnement';
 import { brancher, lireManifeste } from './manifeste';
-import { rendreFiche, type FicheCalculee } from './rendu';
+import { base, rendreFiche, type FicheCalculee } from './rendu';
 import { sourceDe, type SourceDesIntentions } from './source';
 
 const DELAI_D_UN_ESSAI_MS = 20_000;
@@ -151,15 +152,29 @@ export class RegistrePublication {
     if (!this.source) return [];
     const effets: Effet[] = [];
     const intervalle = Number(this.env.PUBLICATION_RELEVE_S ?? RELEVE_PAR_DEFAUT_S) * 1000;
+    let erreur: string | null = null;
     try {
-      for (const i of await this.source.lire()) effets.push(await this.appliquer(i));
+      // La source fournit au plus une intention ouverte par école. Garder la série et
+      // le délai de reprise du lot, même si seules certaines écoles restent à traiter.
+      for (const i of await this.source.lire()) {
+        try {
+          effets.push(await this.appliquer(i));
+        } catch (e) {
+          const code = codeDEchec(e instanceof Error ? e.message : String(e));
+          erreur ??= `intention:${code}`;
+          console.warn(`publication : intention ${i.numero} rang ${i.rang} en échec : ${code}`);
+        }
+      }
+    } catch (e) {
+      erreur = codeDEchec(e instanceof Error ? e.message : String(e));
+    }
+    if (erreur === null) {
       this.sql(
         'update releve set echecs = 0, erreur = null, reussi_le = ?, prochain = ? where id = 1',
         maintenant(),
         Date.now() + delaiDuReleve(0, intervalle),
       );
-    } catch (e) {
-      const erreur = codeDEchec(e instanceof Error ? e.message : String(e));
+    } else {
       const echecs = this.etatDuReleve().echecs + 1;
       this.sql(
         'update releve set echecs = ?, erreur = ?, prochain = ? where id = 1',
@@ -344,6 +359,37 @@ export class RegistrePublication {
 
   /** Seul geste qui lève un retrait. La fiche ne revient qu'une fois recalculée : jamais le fichier d'avant. */
   private async retablir(numero: number): Promise<number[]> {
+    // Après recalcul sans l'école retirée, montre ne contient plus le lien. Retrouver les
+    // dépendances absentes du manifeste avant de lever le retrait, y compris après redémarrage.
+    const aRecalculer = [numero, ...(await this.fichesConstruitesQuiMontrent(numero, true))];
+    const candidates = new Set(
+      this.sql<{ numero: number }>(
+        `select numero from pages union select numero from taches where etat in ('attente','en_cours')`,
+      ).map((p) => p.numero),
+    );
+    for (const n of aRecalculer) candidates.delete(n);
+    const b = base();
+    if (b && candidates.size) {
+      const lectures = await obtenirLecturesDeFiche();
+      const controle = new AbortController();
+      try {
+        aRecalculer.push(
+          ...(await dansLeDelai(
+            lectures.lireVoisinesAuRetour(
+              b,
+              numero,
+              candidates,
+              new Set(this.retirees()),
+              controle.signal,
+            ),
+            DELAI_D_UN_ESSAI_MS,
+          )),
+        );
+      } finally {
+        // La course seule laisserait les lectures expirées continuer au relevé suivant.
+        controle.abort();
+      }
+    }
     this.etat.storage.transactionSync(() => {
       const instant = maintenant();
       // Garde l'instant du rétablissement (y compris si retrait + rétablissement se sont enchaînés avant le relevé).
@@ -366,8 +412,6 @@ export class RegistrePublication {
         instant,
       );
     });
-    // Celles qui l'ont perdue au retrait la retrouvent : recalculées même si un calcul plus récent les avait remplacées.
-    const aRecalculer = [numero, ...(await this.fichesConstruitesQuiMontrent(numero, true))];
     for (const n of aRecalculer) this.publier(n, `rétablissement de ${numero}`);
     return aRecalculer;
   }

@@ -585,19 +585,25 @@ const LEGERES =
   'public_campuses?select=id,public_number,institution_id,institution_name,latitude,longitude,surveyed_at';
 
 /** Les écoles publiées dans le carré qui contient le rayon des écoles proches. */
-async function lireAutour(base: Base, ici: LigneLegere): Promise<LigneLegere[]> {
+async function lireAutour(
+  base: Base,
+  ici: LigneLegere,
+  rayon = RAYON_ECOLES_PROCHES_M,
+  signal?: AbortSignal,
+): Promise<LigneLegere[]> {
   if (ici.latitude === null || ici.longitude === null) return [];
-  const dLat = RAYON_ECOLES_PROCHES_M / 111_000;
+  const dLat = rayon / 111_000;
   const dLon = dLat / Math.max(0.1, Math.cos((ici.latitude * Math.PI) / 180));
   return lire<LigneLegere>(
     base,
     `${LEGERES}&id=neq.${ici.id}` +
       `&latitude=gte.${ici.latitude - dLat}&latitude=lte.${ici.latitude + dLat}` +
       `&longitude=gte.${ici.longitude - dLon}&longitude=lte.${ici.longitude + dLon}&order=id`,
+    signal,
   );
 }
 
-async function lireCycles(base: Base, ids: readonly string[]): Promise<Map<string, string[]>> {
+async function lireCycles(base: Base, ids: readonly string[], signal?: AbortSignal): Promise<Map<string, string[]>> {
   const paquets = Array.from({ length: Math.ceil(ids.length / PAR_PAQUET) }, (_, i) =>
     ids.slice(i * PAR_PAQUET, (i + 1) * PAR_PAQUET),
   );
@@ -606,6 +612,7 @@ async function lireCycles(base: Base, ids: readonly string[]): Promise<Map<strin
       lire<{ campus_id: string; cycle: string }>(
         base,
         `public_campus_cycles?select=campus_id,cycle&campus_id=in.(${p.join(',')})&order=campus_id,cycle`,
+        signal,
       ),
     ),
   );
@@ -613,6 +620,48 @@ async function lireCycles(base: Base, ids: readonly string[]): Promise<Map<strin
   for (const c of lignes.flat())
     cyclesDe.set(c.campus_id, [...(cyclesDe.get(c.campus_id) ?? []), c.cycle]);
   return cyclesDe;
+}
+
+function enBref(c: LigneLegere, cyclesDe: Map<string, string[]>) {
+  return {
+    id: c.id,
+    institutionId: c.institution_id,
+    nom: c.institution_name,
+    niveaux: niveauxConnus(cyclesDe.get(c.id) ?? []),
+    latitude: c.latitude,
+    longitude: c.longitude,
+    releveeLe: c.surveyed_at,
+  };
+}
+
+/** Au retour seulement. Les concurrentes d'une voisine à 5 km peuvent être à 10 km de l'école rétablie.
+ * On classe dans le sens de chaque page candidate : la proximité n'est pas réciproque. */
+export async function lireVoisinesAuRetour(
+  base: Base,
+  numero: number,
+  candidates: ReadonlySet<number>,
+  sans: ReadonlySet<number>,
+  signal?: AbortSignal,
+): Promise<number[]> {
+  const [a] = await lire<LigneLegere>(base, `${LEGERES}&public_number=eq.${numero}&order=id`, signal);
+  if (!a || a.surveyed_at === null) return [];
+  const autour = (await lireAutour(base, a, 2 * RAYON_ECOLES_PROCHES_M, signal)).filter(
+    (c) => !sans.has(c.public_number),
+  );
+  if (!autour.some((c) => candidates.has(c.public_number))) return [];
+  const cycles = await lireCycles(base, [a.id, ...autour.map((c) => c.id)], signal);
+  const ecole = enBref(a, cycles);
+  const toutes = [ecole, ...autour.map((c) => enBref(c, cycles))];
+  return autour
+    .filter((c) => {
+      if (!candidates.has(c.public_number)) return false;
+      const b = enBref(c, cycles);
+      return (
+        ecolesProches(b, [ecole]).length > 0 &&
+        ecolesProches(b, toutes).some((p) => p.ecole.id === a.id)
+      );
+    })
+    .map((c) => c.public_number);
 }
 
 /** Les identifiants d'une zone et de tout ce qu'elle contient. */
@@ -662,16 +711,10 @@ export async function lireFicheCiblee(
   const freres = freresLus.filter((f) => !sans.has(f.public_number));
   const autour = autourLus.filter((c) => !sans.has(c.public_number));
   const cyclesDe = await lireCycles(base, [principale.id, ...autour.map((c) => c.id)]);
-  const enBref = (c: LigneLegere) => ({
-    id: c.id,
-    institutionId: c.institution_id,
-    nom: c.institution_name,
-    niveaux: niveauxConnus(cyclesDe.get(c.id) ?? []),
-    latitude: c.latitude,
-    longitude: c.longitude,
-    releveeLe: c.surveyed_at,
-  });
-  const proches = ecolesProches(enBref(principale), autour.map(enBref));
+  const proches = ecolesProches(
+    enBref(principale, cyclesDe),
+    autour.map((c) => enBref(c, cyclesDe)),
+  );
   const aLire = [principale.id, ...freres.map((f) => f.id), ...proches.map((p) => p.ecole.id)];
 
   const versionsImages: VersionsImages = new Map();
