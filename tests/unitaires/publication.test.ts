@@ -40,6 +40,7 @@ const etatManifeste = vi.hoisted(() => ({ courant: null as Manifeste | null }));
 const etatBase = vi.hoisted(() => ({
   coupee: false,
   publiees: new Map<number, string | null>(),
+  voisines: [] as number[],
   /** Ticket 316 : le nom de l'adresse d'aujourd'hui (`ecole` sinon), son lieu, ses noms d'avant, les fusions et chaque lecture. */
   noms: new Map<number, string>(),
   lieux: new Map<number, string[]>(),
@@ -55,6 +56,10 @@ vi.mock('../../src/publication/rendu', () => ({
 vi.mock('../../src/ui/formulaires/ouverture', () => ({ formulairesOuverts: false }));
 vi.mock('../../src/infra/index', () => ({
   obtenirLecturesDeFiche: async () => ({
+    lireVoisinesAuRetour: async () => {
+      if (etatBase.coupee) throw new Error('Lecture de la base refusée (503).');
+      return etatBase.voisines;
+    },
     lirePubliees: async (_base: unknown, numeros: readonly number[]) => {
       if (etatBase.coupee) throw new Error('Lecture de la base refusée (503).');
       return new Set(numeros.filter((n) => etatBase.publiees.has(n)));
@@ -432,7 +437,7 @@ function registreDEssai(delais = '0,0,0,0') {
   type Genre = (typeof source.toutes)[number]['genre'];
   const relever = () => appeler<{ effet: string }[]>('/relever', {});
   /** Une décision nouvelle : son intention remplace l'ouverte, au rang suivant. */
-  const emettre = async (genre: Genre, numero: number, revision: string | null = null) => {
+  const ajouter = (genre: Genre, numero: number, revision: string | null = null) => {
     const deLaFiche = source.toutes.filter((i) => i.numero === numero);
     for (const i of deLaFiche) if (i.etat === 'a_faire') i.etat = 'depassee';
     const intention = {
@@ -445,6 +450,10 @@ function registreDEssai(delais = '0,0,0,0') {
       erreur: null,
     };
     source.toutes.push(intention);
+    return intention;
+  };
+  const emettre = async (genre: Genre, numero: number, revision: string | null = null) => {
+    const intention = ajouter(genre, numero, revision);
     const [r] = await relever();
     return { intention, effet: r?.effet };
   };
@@ -461,6 +470,7 @@ function registreDEssai(delais = '0,0,0,0') {
         alarme: number;
       };
     },
+    ajouter,
     emettre,
     releves: async () =>
       (await appeler<{ releves: { echecs: number; erreur: string | null } }>('/etat')).releves,
@@ -570,6 +580,27 @@ describe('publication ciblée (ticket 311) : le registre', () => {
     await r.evenement('retablissement', 100002);
     await r.finir();
     expect((await r.servir(100002)).html).toContain('<p>revenue</p>');
+  });
+
+  it('rétablit aussi le lien acquis après construction et remplacé au retrait', async () => {
+    const r = registreDEssai();
+    rendre(fiche(100001, 'avec', [100002]));
+    await r.publier(100001);
+    await r.finir();
+    rendre(fiche(100001, 'sans'));
+    await r.evenement('retrait', 100002);
+    await r.finir();
+    expect((await r.servir(100001)).html).toContain('<p>sans</p>');
+    rendre(fiche(100002, 'revenue'));
+    rendre(fiche(100001, 'retour', [100002]));
+    etatBase.voisines = [100001];
+    try {
+      await r.evenement('retablissement', 100002);
+      await r.finir();
+      expect((await r.servir(100001)).html).toContain('/ecoles/e-100002/');
+    } finally {
+      etatBase.voisines = [];
+    }
   });
 
   it('ferme une fiche que la base ne publie plus', async () => {
@@ -793,6 +824,40 @@ describe('publication ciblée (ticket 311) : les intentions venues de la base', 
     expect((await r.relever()).map((e) => e.effet)).toEqual(['deja_vue']);
     expect(etatDe(100001)).toEqual(['faite']);
     expect(await r.taches()).toHaveLength(1);
+  });
+
+  it('poursuit les vingt intentions malgré deux rétablissements en panne', async () => {
+    const r = registreDEssai();
+    rendre(fiche(100001, 'avant'));
+    await r.publier(100001);
+    await r.finir();
+    await r.evenement('retrait', 100002);
+    const a = r.ajouter('retablissement', 100002);
+    r.ajouter('publication', 100001);
+    r.ajouter('retablissement', 100003);
+    for (let n = 100004; n <= 100020; n++) r.ajouter('retrait', n);
+    rendre(fiche(100001, 'après'));
+    etatBase.coupee = true;
+    try {
+      expect(await r.relever()).toHaveLength(18);
+      await r.finir();
+      expect(await r.releves()).toMatchObject({ echecs: 1, erreur: 'intention:base' });
+      expect((await r.servir(100001)).html).toContain('après');
+      expect((await r.servir(100002)).decision).toBe('retiree');
+      expect(source.toutes.filter((i) => i.etat === 'a_faire').map((i) => i.numero)).toEqual([
+        100002, 100003,
+      ]);
+    } finally {
+      etatBase.coupee = false;
+    }
+    r.ajouter('retrait', 100003);
+    rendre(fiche(100002, 'retour'));
+    expect(await r.relever()).toHaveLength(2);
+    await r.finir();
+    expect(a).toMatchObject({ rang: 2, etat: 'faite' });
+    expect(etatDe(100003)).toEqual(['depassee', 'faite']);
+    expect((await r.servir(100002)).html).toContain('retour');
+    expect(await r.relever()).toEqual([]);
   });
 
   it('garde l’intention quand la base ne se lit pas, et la traite au retour', async () => {

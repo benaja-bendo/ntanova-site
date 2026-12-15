@@ -41,7 +41,7 @@ import type { EnvPublication } from '../../src/publication/environnement';
 import { empreinteDeSource, type SourceImage } from '../../src/modele/image-servie';
 import { sansImagesAbsentes, sourcesVerifieesParLot } from '../../src/publication/images';
 import type { ImageConstruite } from '../../src/publication/manifeste';
-import { lireFicheCiblee } from '../../src/infra/supabase/fiche-ciblee';
+import { lireFicheCiblee, lireVoisinesAuRetour } from '../../src/infra/supabase/fiche-ciblee';
 import { lireLeLieu, type Lieu } from '../../src/publication/lieu';
 import { lireLaListe } from '../../src/publication/liste';
 import { GET as llmsConstruit } from '../../src/pages/llms.txt';
@@ -588,6 +588,22 @@ beforeEach(async () => {
   lieuxConstruits = {};
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it('au retour, classe les proches depuis la page recalculée, même de l’autre côté du rayon', async () => {
+  Object.assign(campus(N), { publiee: true, latitude: -4.75 });
+  b.cycles.push({ campus_id: uuid(3), cycle: 'primaire' });
+  const voisines = (sans: number[]) =>
+    lireVoisinesAuRetour(BASE, A, new Set([N, T]), new Set(sans));
+  expect(await voisines([])).toEqual([N]);
+  // Trois écoles au-delà de 5 km de A mais toutes plus proches de N.
+  for (const i of [4, 5, 6]) {
+    b.ecoles.push(ecole(i, 300000 + i, 'Autre ' + i, 'tt', { latitude: -4.74 + i / 1000 }));
+    b.cycles.push({ campus_id: uuid(i), cycle: 'primaire' });
+  }
+  expect(await voisines([])).toEqual([]);
+  expect(await voisines([300004])).toEqual([N]);
+  expect(await voisines([300004, N])).toEqual([]);
+});
 
 describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
   it('sans changement : les octets et les en-têtes du fichier construit, HEAD, 304, partie et paramètres', async () => {
