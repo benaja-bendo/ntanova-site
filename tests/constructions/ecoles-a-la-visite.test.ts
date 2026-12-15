@@ -122,6 +122,43 @@ const tables: Record<string, () => unknown[]> = {
     })),
   public_campus_cycles: () => publiees.flatMap(cyclesDe),
   public_campus_programs: () => publiees.flatMap(formationsDe),
+  public_campus_address_resolutions: () => {
+    const parChemin = new Map<
+      string,
+      {
+        address_path: string;
+        kind: 'geographique';
+        lookup_slug: string;
+        target_number: number;
+        target_slug: string;
+      } | null
+    >();
+    const poser = (address_path: string, lookup_slug: string, e: (typeof publiees)[number]) => {
+      const deja = parChemin.get(address_path);
+      if (deja === undefined)
+        parChemin.set(address_path, {
+          address_path,
+          kind: 'geographique',
+          lookup_slug,
+          target_number: e.public_number,
+          target_slug: e.slug,
+        });
+      else if (deja && deja.target_number !== e.public_number) parChemin.set(address_path, null);
+    };
+    for (const e of publiees) {
+      const segs = chemin(e.division_id)
+        .map((z) => renommees[z[0]] ?? z[5])
+        .filter((s, i, a) => i === 0 || s !== a[i - 1]);
+      poser([...segs, e.slug].join('/'), e.slug, e);
+      if (
+        segs[0] === 'congo' &&
+        segs[1] === 'pointe-noire' &&
+        (segs[2] === 'tie-tie' || segs[2] === 'ngoyo')
+      )
+        poser(`${segs[2]}/${e.slug}`, e.slug, e);
+    }
+    return [...parChemin.values()].filter((x) => x !== null);
+  },
 };
 // La 20e école est la seule du supérieur, le soir : avec elle partent un niveau et deux situations de l'accueil.
 const cyclesDe = (e: { id: string }) =>
@@ -142,9 +179,16 @@ const formationsDe = (e: { id: string }) =>
 let publiees: typeof ECOLES = ECOLES;
 let coupee = false;
 const base = createServer((q, r) => {
-  const table = new URL(q.url ?? '/', 'http://x').pathname.split('/').at(-1)!;
+  const u = new URL(q.url ?? '/', 'http://x');
+  const table = u.pathname.split('/').at(-1)!;
+  let lignes = (tables[table]?.() ?? []) as Record<string, unknown>[];
+  if (table === 'public_campus_address_resolutions') {
+    for (const [k, v] of u.searchParams) {
+      if (v.startsWith('eq.')) lignes = lignes.filter((l) => String(l[k]) === v.slice(3));
+    }
+  }
   r.writeHead(coupee ? 503 : 200, { 'Content-Type': 'application/json' });
-  r.end(coupee ? '{}' : JSON.stringify(tables[table]?.() ?? []));
+  r.end(coupee ? '{}' : JSON.stringify(lignes));
 });
 
 // Dans le dépôt, sous un dossier qu'il ignore : Wrangler y retrouve ses paquets. `dist/` n'est jamais touchée.

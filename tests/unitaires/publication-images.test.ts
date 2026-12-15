@@ -219,7 +219,7 @@ function vue(nom: string): Record<string, unknown>[] {
   if (nom === 'public_campus_photos') return b.photos.filter((p) => publie(p.campus_id));
   if (nom === 'public_campus_posts') return b.nouvelles.filter((n) => publie(n.campus_id));
   // Aucun doublon fusionné dans ces écoles : le Worker y cherche une école retirée (ticket 316).
-  if (nom === 'public_campus_redirects') return [];
+  if (nom === 'public_campus_redirects' || nom === 'public_campus_address_resolutions') return [];
   throw new Error(`Vue inattendue : ${nom}`);
 }
 const postgrest = async (adresse: string | URL | Request, init?: RequestInit) => {

@@ -28,6 +28,7 @@ import type {
   PortSession,
   AncienneAdresse,
   Redirection,
+  ResolutionAdresse,
 } from '../modele/ports';
 import {
   facettesPubliques,
@@ -91,6 +92,7 @@ export async function obtenirCatalogue(): Promise<PortCatalogue> {
       domaines: async () => [],
       redirections: async () => [],
       anciennesAdresses: async () => [],
+      resolutionsAdresses: async () => [],
     };
   }
   const { creerCatalogue } = await import('./supabase/catalogue');
@@ -107,6 +109,8 @@ export interface Site {
   redirections: Redirection[];
   /** Les anciennes adresses des fiches publiées (ticket 147) : chacune renvoie vers la fiche. */
   anciennesAdresses: AncienneAdresse[];
+  /** Décisions SQL de résolution des anciennes adresses (ticket 316, V2). */
+  resolutions?: ResolutionAdresse[];
   facettes: ValeurFacette[];
   recherche: LigneRecherche[];
 }
@@ -116,8 +120,6 @@ interface ReleveDesImages {
   ecoles: Map<string, number[]>;
   galeries: Map<string, GalerieMontree>;
   etendues: Record<string, Fenetre>;
-  /** Les écoles qui revendiquent chaque adresse sans numéro, chacune par son propre numéro. */
-  titulaires?: Map<string, number[]>;
 }
 
 let site: Promise<Site> | null = null;
@@ -129,13 +131,16 @@ let site: Promise<Site> | null = null;
 export function obtenirSite(): Promise<Site> {
   site ??= (async () => {
     const catalogue = await obtenirCatalogue();
-    const [divisions, ecoles, domaines, redirections, anciennesAdresses] = await Promise.all([
-      catalogue.divisions(),
-      catalogue.ecoles(),
-      catalogue.domaines(),
-      catalogue.redirections(),
-      catalogue.anciennesAdresses(),
-    ]);
+    const aResolutions = typeof catalogue.resolutionsAdresses === 'function';
+    const [divisions, ecoles, domaines, redirections, anciennesAdresses, resolutions] =
+      await Promise.all([
+        catalogue.divisions(),
+        catalogue.ecoles(),
+        catalogue.domaines(),
+        catalogue.redirections(),
+        aResolutions ? Promise.resolve([]) : catalogue.anciennesAdresses(),
+        aResolutions ? catalogue.resolutionsAdresses!() : Promise.resolve(undefined),
+      ]);
     // Publication ciblée (ticket 316) : si la construction retient les versions lues, noter la date de chaque fiche.
     const versions = (globalThis as Record<symbol, Map<string, string> | undefined>)[
       Symbol.for('ntanova.publication-versions')
@@ -175,12 +180,6 @@ export function obtenirSite(): Promise<Site> {
           photos: e.medias?.galerie ?? [],
         });
       }
-      // Qui revendiquait chaque adresse sans numéro à cette lecture : la visite n'en jugera qu'avec eux.
-      releve.titulaires = (await import('../modele/adresses-ecoles')).titulairesSansNumero({
-        ecoles,
-        redirections,
-        anciennesAdresses,
-      });
     }
     let arbre = construireArbre(divisions, ecoles);
     // Comme à la visite : aucun lien construit ne mène à un lieu que son adresse ne désigne pas.
@@ -193,6 +192,7 @@ export function obtenirSite(): Promise<Site> {
       domaines,
       redirections,
       anciennesAdresses,
+      ...(resolutions !== undefined ? { resolutions } : {}),
       facettes: facettesPubliques(ecoles, domaines),
       recherche: lignesDeRecherche(ecoles, divisions),
     };

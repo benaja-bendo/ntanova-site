@@ -250,9 +250,8 @@ export default function integrationPublication() {
           const page = lieu ? null : pageConstruite(c, html);
           if (page) pages[page[0]] = page[1];
           const ancienne = lieu || page ? null : ancienneAdresseConstruite(c, html, fiches);
-          // Les écoles qui la revendiquaient, chacune par son numéro, et non celle où mène le renvoi : un doublon fusionné reste
-          // lui-même, une adresse disputée le reste (ticket 316). Aucune : elle ne mènera nulle part.
-          if (ancienne) anciennes[ancienne[0]] = releve?.titulaires?.get(ancienne[0]) ?? [];
+          // Les adresses sans numéro résolues à la construction : la visite juge ensuite en base (`public_campus_address_resolutions`).
+          if (ancienne) anciennes[ancienne[0]] = [ancienne[1]];
         }
         ressources.sort();
         const versionsLues = globalThis[REGISTRE_VERSIONS];
