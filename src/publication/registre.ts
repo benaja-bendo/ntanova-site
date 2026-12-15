@@ -111,7 +111,9 @@ export class RegistrePublication {
       return Response.json({ ok: true });
     }
     if (chemin === '/reparer') {
-      this.reparer((corps as { numero: number }).numero);
+      const { numero, attendre } = corps as { numero: number; attendre?: boolean };
+      const tache = this.reparer(numero);
+      if (attendre && tache) await tache.fin;
       return Response.json({ ok: true });
     }
     if (chemin === '/etat') return Response.json(await this.lisible());
@@ -311,7 +313,7 @@ export class RegistrePublication {
     }
   }
 
-  private publier(numero: number, motif: string): number | null {
+  private publier(numero: number, motif: string): { fin: Promise<void> } | null {
     if (this.retiree(numero)) return null;
     const id = this.sql<{ id: number }>(
       `insert into taches (numero, motif, etat, echeance, cree_le) values (?, ?, 'attente', ?, ?) returning id`,
@@ -320,8 +322,9 @@ export class RegistrePublication {
       Date.now(),
       maintenant(),
     )[0]!.id;
-    this.etat.waitUntil(this.traiter(id));
-    return id;
+    const fin = this.traiter(id);
+    this.etat.waitUntil(fin);
+    return { fin };
   }
 
   /** Le retrait est posé d'abord, sans attendre : aucune lecture ni aucun calcul ne passe avant lui. */
@@ -433,14 +436,14 @@ export class RegistrePublication {
       });
   }
 
-  private reparer(numero: number): void {
+  private reparer(numero: number): { fin: Promise<void> } | null {
     const [recente] = this.sql(
       `select 1 from taches where numero = ?
        and (etat in ('attente', 'en_cours') or (etat = 'echec' and fini_le > ?)) limit 1`,
       numero,
       new Date(Date.now() - PAUSE_APRES_ECHEC_MS).toISOString(),
     );
-    if (!recente) this.publier(numero, 'page périmée à la visite');
+    return recente ? null : this.publier(numero, 'page périmée à la visite');
   }
 
   // Le traitement --------------------------------------------------------------------------------------------------------

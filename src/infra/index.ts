@@ -141,6 +141,16 @@ export function obtenirSite(): Promise<Site> {
       Symbol.for('ntanova.publication-versions')
     ];
     if (versions) for (const e of ecoles) versions.set(e.numero, e.misAJourLe);
+    // De même, l'empreinte de l'identité que Contact, Contribution et le QR écrivent : ce qui les prouve encore vrais quand
+    // `updated_at` a avancé pour une autre raison (horaires, numéro public de contact, équipements, logo).
+    const identites = (globalThis as Record<symbol, Map<string, string> | undefined>)[
+      Symbol.for('ntanova.publication-identites')
+    ];
+    if (identites) {
+      const { empreinteDIdentite } = await import('../modele/identite-ressources');
+      for (const e of ecoles)
+        if (e.identite) identites.set(e.numero, await empreinteDIdentite(e.identite));
+    }
     // De même, les écoles qui montrent chaque image, ce que montre chaque galerie et l'étendue des lieux.
     const releve = (globalThis as Record<symbol, ReleveDesImages | undefined>)[
       Symbol.for('ntanova.publication-images')

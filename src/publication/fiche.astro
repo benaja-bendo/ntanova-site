@@ -9,11 +9,12 @@ import {
 import { obtenirLecturesDeFiche, pointDesDemandes } from '../infra/index';
 import { couvertureDeLaFiche } from '../modele/fiche-mince';
 import { deLieu, lienDivision } from '../modele/geo-divisions';
+import { empreinteDIdentite, preuveDeFiche } from '../modele/identite-ressources';
 import { lieuIsole } from '../modele/lieux-distincts';
 import { pageDeLaFiche } from '../modele/page-fiche';
 import { cheminImagePartage } from '../modele/partage';
 import { cheminPhotoPublique } from '../modele/photos-publiques';
-import { ressourceFraiche } from '../modele/publication';
+import { contactPrerempliServi, ressourceFraiche } from '../modele/publication';
 import { lienWhatsApp } from '../modele/whatsapp';
 import FicheEcole from '../ui/FicheEcole.astro';
 import PagePublique from '../ui/PagePublique.astro';
@@ -74,10 +75,23 @@ const proches = donnees.proches.map((p) => ({
   ecole: sansImagesAbsentes(p.ecole, verification),
   distanceM: p.distanceM,
 }));
+// Le contact prérempli (`/contact/fiche/<numéro>/`) ne se lie que s'il est servi (ticket 316) : construit avec le site, et encore
+// vrai, par la date ou par l'identité qu'il écrit (le Worker juge de même à la visite). Une école rétablie ou nouvelle depuis la
+// construction, ou dont le nom a changé, mène à Contact tout court, jamais à une page absente ou indisponible.
+const contactPrerempli = contactPrerempliServi({
+  numero: e.numero,
+  ressources: manifeste.ressources,
+  majConstruite: manifeste.versions?.[e.numero],
+  majBase: e.misAJourLe,
+  identiteConstruite: manifeste.identites?.[e.numero],
+  identiteBase: e.identite ? await empreinteDIdentite(e.identite) : null,
+});
+const preuve = e.identite ? await preuveDeFiche(e.identite, e.misAJourLe, contactPrerempli) : null;
 const fiche = pageDeLaFiche(e, zone, {
   numeroWhatsApp: PUBLIC_WHATSAPP,
   formulairesOuverts,
   site: Astro.site ?? Astro.url,
+  contactPrerempli,
 });
 // La photo d'enseigne prise en hauteur se montre entière : ses dimensions se lisent dans le fichier construit, sans Sharp.
 let couvertureEnHauteur = false;
@@ -107,6 +121,7 @@ Astro.response.headers.set(ENTETE_CALCUL, 'oui');
   donnees={fiche.donnees}
   jourDeLAnnuaire={jour}
 >
+  <span hidden data-preuve-fiche={preuve}></span>
   <FicheEcole
     e={e}
     zone={zone}

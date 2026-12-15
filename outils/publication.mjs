@@ -28,6 +28,7 @@ const QR_CONSTRUIT = /^\/partage\/qr\/([1-9]\d{5})\.svg$/;
 const AFFICHE_CONSTRUITE = /^\/partage\/affiche\/([1-9]\d{5})\/index\.html$/;
 const IMAGE_PARTAGE_CONSTRUITE = /^\/partage\/ecoles\/([a-z0-9-]+)-([1-9]\d{5})\.png$/;
 const REGISTRE_VERSIONS = Symbol.for('ntanova.publication-versions');
+const REGISTRE_IDENTITES = Symbol.for('ntanova.publication-identites');
 const REGISTRE_IMAGES = Symbol.for('ntanova.publication-images');
 const FICHIER_D_IMAGE = /^\/(medias|photos)\//;
 
@@ -170,6 +171,7 @@ export default function integrationPublication() {
       'astro:config:setup': ({ injectRoute }) => {
         debut = new Date();
         globalThis[REGISTRE_VERSIONS] = new Map();
+        globalThis[REGISTRE_IDENTITES] = new Map();
         globalThis[REGISTRE_IMAGES] = {
           versions: new Map(),
           ecoles: new Map(),
@@ -257,6 +259,11 @@ export default function integrationPublication() {
         delete globalThis[REGISTRE_VERSIONS];
         const versions =
           versionsLues instanceof Map ? Object.fromEntries(versionsLues.entries()) : {};
+        // L'identité que Contact, Contribution et le QR ont écrite (ticket 316) : sans elle, seule la date juge ces ressources.
+        const identitesLues = globalThis[REGISTRE_IDENTITES];
+        delete globalThis[REGISTRE_IDENTITES];
+        const identites =
+          identitesLues instanceof Map ? Object.fromEntries(identitesLues.entries()) : {};
         const sansVersion = numerosSansVersion(ressources, versions);
         if (sansVersion.length > 0)
           throw new Error(
@@ -291,6 +298,7 @@ export default function integrationPublication() {
             pages,
             ressources,
             versions,
+            ...(Object.keys(identites).length > 0 ? { identites } : {}),
             images,
             galeries,
             ...(Object.keys(affichesLogo).length > 0 ? { affichesLogo } : {}),

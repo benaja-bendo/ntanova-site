@@ -1646,6 +1646,11 @@ export interface EcolePubliee {
   /** D'où vient la position (piste B, 11/12/2026) : dite sur la fiche, avec `situeeLe`. Nulle : la source n'a jamais été dite. */
   sourcePosition?: import('./fiche-admin').SourcePosition | null;
   misAJourLe: string;
+  /**
+   * Ce que Contact, Contribution et le QR écrivent de l'école, tel que la ligne publique le dit (`identiteDeLigne`, ticket 316).
+   * Absent d'une lecture restreinte à une vue (lieux, index) et des écoles de démonstration.
+   */
+  identite?: string;
 }
 
 /** Lu à la construction du site : les pages publiques n'appellent jamais la base. */

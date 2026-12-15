@@ -5,7 +5,7 @@
  * L'aperçu sert aussi au lien court, qui reprend celui de la page où il mène.
  */
 import { lieuEnPhrase, lienEcole, type PageDivision } from './geo-divisions';
-import { lienContact, porte } from './liens-demandes';
+import { lienContact, lienContactSansFiche, porte } from './liens-demandes';
 import { cheminImagePartage, donneesEcole, preuveDePartage } from './partage';
 import type { EcolePubliee } from './ports';
 import { lienWhatsApp } from './whatsapp';
@@ -22,8 +22,19 @@ export function apercuDeLaFiche(e: EcolePubliee, zone: PageDivision) {
 export function pageDeLaFiche(
   e: EcolePubliee,
   zone: PageDivision,
-  o: { numeroWhatsApp: string | undefined; formulairesOuverts: boolean; site: URL },
+  o: {
+    numeroWhatsApp: string | undefined;
+    formulairesOuverts: boolean;
+    site: URL;
+    /**
+     * Faux : la page préremplie de l'école (`/contact/fiche/<numéro>/`) n'est pas servie, ou rien ne prouve qu'elle dit encore vrai
+     * (école absente de la construction, nom changé…). Les deux liens mènent alors à Contact tout court (ticket 316). Par défaut,
+     * vrai : la construction écrit la page et ses ressources ensemble.
+     */
+    contactPrerempli?: boolean;
+  },
 ) {
+  const versContact = o.contactPrerempli === false ? lienContactSansFiche : lienContact;
   return {
     apercu: apercuDeLaFiche(e, zone),
     donnees: donneesEcole(e, new URL(lienEcole(e), o.site).href),
@@ -36,14 +47,14 @@ export function pageDeLaFiche(
       )?.href ?? null,
     // « Compléter cette fiche » / « Mettre à jour cette fiche » (02/12/2026) : mène à Contact avec le numéro public de la
     // fiche et le motif. La personne reconnaît son école sur Contact puis choisit son canal (formulaire, WhatsApp ou e-mail).
-    confirmer: lienContact({
+    confirmer: versContact({
       depuis: 'fiche',
       sujet: 'ecole',
       motif: e.etat === 'verifiee' ? 'maj' : 'completer',
       ecole: e.numero,
     }),
     // Lot 4 (16/11) : « Vous avez son prospectus ? ».
-    prospectus: lienContact({
+    prospectus: versContact({
       depuis: 'fiche',
       sujet: 'ecole',
       motif: 'prospectus',

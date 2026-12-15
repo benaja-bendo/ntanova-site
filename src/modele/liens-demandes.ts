@@ -47,6 +47,20 @@ export function adresseDArrivee(a: Arrivee): string {
 export const lienContact = (a: Omit<Arrivee, 'vers'>): string =>
   adresseDArrivee({ vers: 'contact', ...a });
 
+/**
+ * Le même geste vers Contact quand la page préremplie de l'école n'est pas servie (ticket 316) : Contact tout court, avec les mêmes
+ * codes fermés. Le numéro public reste dans l'adresse : le formulaire préremplit l'école s'il lit son fichier, sinon la personne la
+ * désigne. Un lien qui aboutit toujours, jamais une page absente ou indisponible.
+ */
+export function lienContactSansFiche(a: Omit<Arrivee, 'vers'>): string {
+  const p = new URLSearchParams();
+  if (a.sujet) p.set('sujet', a.sujet);
+  if (a.motif) p.set('motif', a.motif);
+  if (a.ecole) p.set('ecole', a.ecole);
+  p.set('depuis', a.depuis);
+  return `${PAGE_CONTACT}?${p}`;
+}
+
 export interface PorteVersNtanova {
   href: string;
   parFormulaire: boolean;

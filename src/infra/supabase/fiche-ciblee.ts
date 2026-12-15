@@ -13,6 +13,7 @@ import {
   sansRepetition,
   type PageDivision,
 } from '../../modele/geo-divisions';
+import { identiteDeLigne, type LigneDIdentite } from '../../modele/identite-ressources';
 import { isolerLesLieuxAmbigus } from '../../modele/lieux-distincts';
 import { cleDImage, type DossierDImages, type GalerieMontree } from '../../modele/image-servie';
 import { listes, niveauxConnus } from '../../modele/listes';
@@ -251,7 +252,29 @@ export async function lireVersionsPubliees(
   return new Map(lignes.map((l) => [l.public_number, l.updated_at]));
 }
 
+/**
+ * Parmi ces numéros, ceux que la base publie et l'identité que Contact, Contribution et le QR en écrivent, en une lecture bornée à
+ * ces colonnes (ticket 316). Ce qui prouve qu'une ressource construite dit encore vrai quand `updated_at` a avancé pour une autre
+ * raison : horaires, numéro public de contact, équipements, logo.
+ */
+export async function lireIdentitesPubliees(
+  base: Base,
+  numeros: readonly number[],
+  signal?: AbortSignal,
+): Promise<Map<number, string>> {
+  if (numeros.length === 0) return new Map();
+  const lignes = await lire<LigneDIdentite>(
+    base,
+    `public_campuses?select=id,public_number,institution_name,label,slug,neighbourhood,division_id,division_names,verification_state&public_number=in.(${numeros.join(',')})&order=public_number`,
+    signal,
+  );
+  return new Map(
+    lignes.filter((l) => numeros.includes(l.public_number)).map((l) => [l.public_number, identiteDeLigne(l)]),
+  );
+}
+
 export interface InfoFichePubliee {
+  identite: string;
   id: string;
   institutionId: string;
   numero: number;
@@ -269,15 +292,12 @@ export async function lireInfosPubliees(
   signal?: AbortSignal,
 ): Promise<Map<number, InfoFichePubliee>> {
   if (numeros.length === 0) return new Map();
-  const lignes = await lire<{
-    id: string;
+  const lignes = await lire<LigneDIdentite & {
     institution_id: string;
-    public_number: number;
-    slug: string;
     updated_at: string | null;
   }>(
     base,
-    `public_campuses?select=id,institution_id,public_number,slug,updated_at&public_number=in.(${numeros.join(',')})&order=public_number`,
+    `public_campuses?select=id,institution_id,public_number,slug,updated_at,institution_name,label,neighbourhood,division_id,division_names,verification_state&public_number=in.(${numeros.join(',')})&order=public_number`,
     signal,
   );
   return new Map(
@@ -286,6 +306,7 @@ export async function lireInfosPubliees(
       .map((l) => [
         l.public_number,
         {
+          identite: identiteDeLigne(l),
           id: l.id,
           institutionId: l.institution_id,
           numero: l.public_number,

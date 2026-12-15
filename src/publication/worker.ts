@@ -12,6 +12,9 @@ import {
   copieAJour,
   demandeDe,
   estRessourceDeFiche,
+  RESSOURCES_D_IDENTITE,
+  contactPrerempliServi,
+  ressourceDIdentiteFraiche,
   ressourceFraiche,
   type DemandeImage,
   type DemandeIndex,
@@ -20,6 +23,7 @@ import {
   type DemandeVue,
 } from '../modele/publication';
 import { ecoleDeLAncienneAdresse } from '../modele/adresses-ecoles';
+import { empreinteDIdentite, preuveDeFiche } from '../modele/identite-ressources';
 import {
   aUnePreuveDeSource,
   cheminsImagesDuHtml,
@@ -165,9 +169,37 @@ async function servirRessource(
   ))
     return absente(env, request.method);
 
-  const fraiche = droitsParLaBase
-    ? ressourceFraiche({ majConstruite: manifeste.versions?.[String(demande.numero)], majBase })
+  const majConstruite = manifeste.versions?.[String(demande.numero)];
+  let fraiche = droitsParLaBase
+    ? ressourceFraiche({ majConstruite, majBase })
     : reponse.decision !== 'perimee';
+  // Contact, contribution et QR ne disent que l'identité de l'école : `updated_at` a pu avancer pour une autre raison (horaires,
+  // numéro public de contact, équipements, logo) sans que leur contenu change. Seule cette différence-là est rouverte, et une
+  // seule fois lue : la même ligne publique, les seules colonnes de l'identité. Lecture en échec ou identité changée : 503.
+  const identiteConstruite = manifeste.identites?.[String(demande.numero)];
+  if (
+    !fraiche &&
+    droitsParLaBase &&
+    RESSOURCES_D_IDENTITE.has(demande.genre) &&
+    identiteConstruite
+  ) {
+    try {
+      const b = base();
+      if (!b) throw new Error('Base non réglée.');
+      const lues = await (
+        await obtenirLecturesDeFiche()
+      ).lireIdentitesPubliees(b, [demande.numero], AbortSignal.timeout(DELAI_DE_LA_VISITE_MS));
+      const lue = lues.get(demande.numero);
+      fraiche = ressourceDIdentiteFraiche({
+        majConstruite,
+        majBase,
+        identiteConstruite,
+        identiteBase: lue === undefined ? null : await empreinteDIdentite(lue),
+      });
+    } catch {
+      return indisponible(env, request.method);
+    }
+  }
   if (!fraiche) return indisponible(env, request.method);
   // L'affiche A4 peut montrer le logo de l'établissement, modifiable sans que `campuses.updated_at` bouge.
   if (droitsParLaBase && demande.genre === 'affiche') {
@@ -566,6 +598,7 @@ async function servir(
   contexte: Contexte,
   url: URL,
   demande: DemandeDePage,
+  apresReparation = false,
 ): Promise<Response> {
   const manifeste = await lireManifeste();
   const construite = manifeste.pages[demande.canonique];
@@ -679,6 +712,15 @@ async function servir(
   }
   if (reponse.decision === 'perimee') return indisponible(env, request.method);
 
+  // Sans preuve de la ligne publique, une ancienne page du registre ne peut valider aucun ETag.
+  if (reponse.decision === 'calculee' && !infos) return indisponible(env, request.method);
+  // Même ETag pour le rendu immédiat et sa copie une fois la réparation terminée.
+  const servirHtml = (html: string) =>
+    envoyer(
+      request,
+      new Headers({ ...manifeste.entetes, 'Content-Type': 'text/html; charset=utf-8' }),
+      html,
+    );
   if (controlerMedias && infos) {
     const principale = infos.get(demande.numero)!;
     const pageMeta =
@@ -691,7 +733,29 @@ async function servir(
         : construite!;
     let aJour: boolean;
     const memoControles = new Map<string, boolean>();
+    let copiePerimee = false;
     try {
+      if (reponse.decision === 'calculee') {
+        const numero = String(demande.numero);
+        const contact = contactPrerempliServi({
+          numero,
+          ressources: manifeste.ressources,
+          majConstruite: manifeste.versions?.[numero],
+          majBase: principale.misAJourLe,
+          identiteConstruite: manifeste.identites?.[numero],
+          identiteBase: await empreinteDIdentite(principale.identite),
+        });
+        const preuve = await preuveDeFiche(principale.identite, principale.misAJourLe, contact);
+        if (!reponse.html!.includes(`data-preuve-fiche="${preuve}"`)) {
+          // Un seul essai. Relire la décision et la ligne publique après le calcul, avant
+          // les médias et l'ETag. Une modification concurrente passe au rendu à la visite.
+          if (!apresReparation) {
+            await registre(env, '/reparer', { numero: demande.numero, attendre: true });
+            return servir(request, env, contexte, url, demande, true);
+          }
+          copiePerimee = true;
+        }
+      }
       const etat = await lectures.lireMediasDeFiches(
         b!,
         [...infos.values()],
@@ -723,22 +787,18 @@ async function servir(
     } catch {
       return indisponible(env, request.method);
     }
-    if (!aJour) {
+    if (copiePerimee || !aJour) {
       try {
         const html = await rendreFicheALaVisite(env, contexte, slug, demande.numero, memoControles);
         if (html === null) return absente(env, request.method);
-        return envoyer(
-          request,
-          new Headers({ ...manifeste.entetes, 'Content-Type': 'text/html; charset=utf-8' }),
-          html,
-        );
+        return servirHtml(html);
       } catch {
         return indisponible(env, request.method);
       }
     }
   }
 
-  if (reponse.decision === 'calculee') return calculee(request, manifeste, reponse);
+  if (reponse.decision === 'calculee') return servirHtml(reponse.html!);
   return fichierConstruit(request, env);
 }
 

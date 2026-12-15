@@ -15,6 +15,12 @@ import {
   formesSansNumero,
   titulairesSansNumero,
 } from '../../src/modele/adresses-ecoles';
+import {
+  empreinteDIdentite,
+  preuveDeFiche,
+  identiteDeLigne,
+  type LigneDIdentite,
+} from '../../src/modele/identite-ressources';
 import { fichesLiees } from '../../src/modele/liens-de-fiches';
 import { numerosSansVersion } from '../../src/modele/version-publique';
 import {
@@ -47,6 +53,9 @@ const etatBase = vi.hoisted(() => ({
   anciennes: [] as { numero: number; slug: string; adresse: string[] }[],
   fusions: [] as { numero: number; slug: string; adresse: string[]; vers: number }[],
   lectures: [] as string[],
+  /** Ticket 316, ressources d'identité : ce que la base dit aujourd'hui de l'identité de chaque fiche (`identiteDeLigne`). */
+  identites: new Map<number, string>(),
+  identitesCoupees: false,
 }));
 vi.mock('../../src/publication/rendu', () => ({
   base: () => ({ url: 'http://127.0.0.1:56421', cle: 'cle-essai' }),
@@ -64,6 +73,32 @@ vi.mock('../../src/infra/index', () => ({
       if (etatBase.coupee) throw new Error('Lecture de la base refusée (503).');
       return new Set(numeros.filter((n) => etatBase.publiees.has(n)));
     },
+    lireInfosPubliees: async (_base: unknown, numeros: readonly number[]) => {
+      if (etatBase.coupee) throw new Error('Lecture refusée');
+      return new Map(
+        numeros
+          .filter((n) => etatBase.publiees.has(n))
+          .map((numero) => {
+            const slug = etatBase.noms.get(numero);
+            return [
+              numero,
+              {
+                numero,
+                slug,
+                identite: etatBase.identites.get(numero) ?? slug,
+                misAJourLe: null,
+                id: 'a',
+                institutionId: 'b',
+              },
+            ];
+          }),
+      );
+    },
+    lireMediasDeFiches: async () => ({
+      versions: new Map(),
+      couvertures: new Set(),
+      galeriePrincipale: [],
+    }),
     lireAdressesPubliees: async (_base: unknown, numeros: readonly number[]) => {
       etatBase.lectures.push(`adresses ${numeros.join(',')}`);
       if (etatBase.coupee) throw new Error('Lecture de la base refusée (503).');
@@ -114,6 +149,17 @@ vi.mock('../../src/infra/index', () => ({
       for (const n of numeros) {
         const maj = etatBase.publiees.get(n);
         if (maj !== undefined) sortie.set(n, maj);
+      }
+      return sortie;
+    },
+    lireIdentitesPubliees: async (_base: unknown, numeros: readonly number[]) => {
+      etatBase.lectures.push(`identites ${numeros.join(',')}`);
+      if (etatBase.coupee || etatBase.identitesCoupees)
+        throw new Error('Lecture de la base refusée (503).');
+      const sortie = new Map<number, string>();
+      for (const n of numeros) {
+        const identite = etatBase.identites.get(n);
+        if (identite !== undefined && etatBase.publiees.has(n)) sortie.set(n, identite);
       }
       return sortie;
     },
@@ -1627,6 +1673,182 @@ describe('lot 3b (ticket 316) : le Worker sur les cinq ressources', () => {
         expect((await demander(chemin)).status, `retour ${chemin}`).toBe(200);
     },
   );
+
+  // Ticket 316, ressources associées : un changement d'horaires (ou de numéro public de contact, d'équipements, de logo) fait avancer
+  // `updated_at` sans toucher à ce que disent le contact prérempli, la donnée de contribution et le QR. Seule leur identité les juge ;
+  // l'image de partage et l'affiche, qui disent bien davantage, restent jugées par la seule date.
+  const LIGNE: LigneDIdentite = {
+    id: 'campus-a',
+    public_number: 482913,
+    institution_name: 'École A',
+    label: null,
+    slug: 'cs-2000',
+    neighbourhood: 'Quartier exemple',
+    division_id: 'division-a',
+    division_names: ['Congo', 'Pointe-Noire', 'Tié-Tié'],
+    verification_state: 'verifiee',
+  };
+  const D_IDENTITE = CINQ_RESSOURCES.filter(([, , genre]) =>
+    ['contact', 'contribution', 'qr'].includes(genre),
+  ).map(([, chemin]) => chemin);
+  const DE_DATE = CINQ_RESSOURCES.filter(
+    ([, , genre]) => !['contact', 'contribution', 'qr'].includes(genre),
+  ).map(([, chemin]) => chemin);
+  const lecturesDIdentite = () => etatBase.lectures.filter((l) => l.startsWith('identites'));
+  /** Le Worker de `monterWorker`, la construction ayant écrit l'identité de `LIGNE` et la base la disant encore. */
+  async function monterAvecIdentite() {
+    const monte = monterWorker();
+    etatManifeste.courant = {
+      ...etatManifeste.courant!,
+      identites: { '482913': await empreinteDIdentite(identiteDeLigne(LIGNE)) },
+    };
+    etatBase.identites = new Map([[482913, identiteDeLigne(LIGNE)]]);
+    etatBase.identitesCoupees = false;
+    etatBase.lectures = [];
+    return monte;
+  }
+  /** Le refus attendu : 503 neutre, sans cache, sans validateur, sans rien de l'école. */
+  async function verifierRefus(
+    demander: ReturnType<typeof monterWorker>['demander'],
+    chemin: string,
+    init?: RequestInit,
+  ) {
+    const nom = `${init?.method ?? 'GET'}${init?.headers ? ' conditionnelle' : ''} ${chemin}`;
+    const rep = await demander(chemin, init);
+    expect(rep.status, nom).toBe(503);
+    expect(rep.headers.get('Cache-Control'), nom).toBe('no-store');
+    expect(rep.headers.get('Location'), nom).toBeNull();
+    expect(rep.headers.get('ETag'), nom).toBeNull();
+    expect(rep.headers.get('X-NTanova-Fiche'), nom).toBe('indisponible');
+    const corps = await rep.text();
+    expect(corps, nom).not.toContain('École A');
+    expect(corps, nom).not.toContain('482913');
+  }
+
+  it('rien n’a bougé depuis la construction : les cinq ressources sont servies, sans lecture d’identité', async () => {
+    const { demander } = await monterAvecIdentite();
+    for (const [, chemin] of CINQ_RESSOURCES)
+      expect((await demander(chemin)).status, chemin).toBe(200);
+    expect(lecturesDIdentite()).toEqual([]);
+  });
+
+  it('des horaires changés font avancer `updated_at` seul : contact, contribution et QR restent servis ; l’image de partage et l’affiche attendent la construction', async () => {
+    const { demander } = await monterAvecIdentite();
+    etatBase.publiees.set(482913, U1);
+    for (const chemin of D_IDENTITE) {
+      const f = FICHIERS[chemin]!;
+      const get = await demander(chemin);
+      expect(get.status, chemin).toBe(200);
+      expect(get.headers.get('X-NTanova-Fiche'), chemin).toBe('construite');
+      expect(get.headers.get('Content-Type'), chemin).toBe(f.type);
+      expect(get.headers.get('ETag'), chemin).toBe(f.etag);
+      expect(await get.text(), chemin).toBe(f.corps);
+      const head = await demander(chemin, { method: 'HEAD' });
+      expect(head.status, `HEAD ${chemin}`).toBe(200);
+      expect((await head.arrayBuffer()).byteLength, `HEAD ${chemin}`).toBe(0);
+      const cond = await demander(chemin, { headers: { 'If-None-Match': f.etag } });
+      expect(cond.status, `304 ${chemin}`).toBe(304);
+      const condHead = await demander(chemin, {
+        method: 'HEAD',
+        headers: { 'If-None-Match': f.etag },
+      });
+      expect(condHead.status, `304 HEAD ${chemin}`).toBe(304);
+    }
+    // Une seule lecture, bornée à l'identité, par demande : quatre variantes de chacune des trois.
+    expect(lecturesDIdentite()).toEqual(Array(12).fill('identites 482913'));
+    for (const chemin of DE_DATE) {
+      await verifierRefus(demander, chemin);
+      await verifierRefus(demander, chemin, { method: 'HEAD' });
+      await verifierRefus(demander, chemin, {
+        headers: { 'If-None-Match': FICHIERS[chemin]!.etag },
+      });
+    }
+    // Les deux autres n'ouvrent aucune lecture d'identité : elles ne s'y jugent jamais.
+    expect(lecturesDIdentite()).toHaveLength(12);
+  });
+
+  it.each<[string, Partial<LigneDIdentite>]>([
+    ['nom', { institution_name: 'École A renommée' }],
+    ['étiquette', { label: 'Annexe' }],
+    ['quartier', { neighbourhood: 'Autre quartier' }],
+    ['adresse de la fiche', { slug: 'cs-2000-renommee' }],
+    ['division', { division_id: 'division-b' }],
+    ['noms de la division', { division_names: ['Congo', 'Pointe-Noire', 'Ngoyo'] }],
+    ['identifiant du campus', { id: 'campus-b' }],
+    ['état de la fiche, donc motif de Contact', { verification_state: 'relevee' }],
+  ])(
+    'identité changée (%s) avec `updated_at` : les cinq ressources restent fermées (503), jamais servies',
+    async (_, changement) => {
+      const { demander } = await monterAvecIdentite();
+      etatBase.publiees.set(482913, U1);
+      etatBase.identites.set(482913, identiteDeLigne({ ...LIGNE, ...changement }));
+      for (const [, chemin] of CINQ_RESSOURCES) {
+        await verifierRefus(demander, chemin);
+        await verifierRefus(demander, chemin, { method: 'HEAD' });
+        await verifierRefus(demander, chemin, {
+          headers: { 'If-None-Match': FICHIERS[chemin]!.etag },
+        });
+      }
+    },
+  );
+
+  it('lecture d’identité refusée, ou fiche disparue entre les deux lectures : 503 neutre, jamais le fichier ; elle revient avec la base', async () => {
+    const { demander } = await monterAvecIdentite();
+    etatBase.publiees.set(482913, U1);
+    etatBase.identitesCoupees = true;
+    for (const chemin of D_IDENTITE) await verifierRefus(demander, chemin);
+    etatBase.identitesCoupees = false;
+    etatBase.identites.delete(482913);
+    for (const chemin of D_IDENTITE) await verifierRefus(demander, chemin);
+    etatBase.identites.set(482913, identiteDeLigne(LIGNE));
+    for (const chemin of D_IDENTITE) expect((await demander(chemin)).status, chemin).toBe(200);
+  });
+
+  it.each<[string, (m: Manifeste) => Manifeste]>([
+    ['manifeste d’avant les identités', (m) => sans(m, 'identites')],
+    [
+      'manifeste sans l’identité de cette école',
+      (m) => ({ ...m, identites: { '731590': 'a'.repeat(32) } }),
+    ],
+    ['identité construite vide', (m) => ({ ...m, identites: { '482913': '' } })],
+  ])(
+    '%s : seule la date juge, jamais d’assouplissement ni de lecture d’identité inutile',
+    async (_, changer) => {
+      const { demander } = await monterAvecIdentite();
+      etatManifeste.courant = changer(etatManifeste.courant!);
+      etatBase.publiees.set(482913, U1);
+      for (const chemin of D_IDENTITE) await verifierRefus(demander, chemin);
+      expect(lecturesDIdentite()).toEqual([]);
+    },
+  );
+
+  it.each<[string, string | null, (m: Manifeste) => Manifeste]>([
+    ['ligne publiée sans version', null, (m) => m],
+    ['version de la base invalide', 'invalide', (m) => m],
+    ['version construite invalide', U1, (m) => ({ ...m, versions: { '482913': 'invalide' } })],
+    ['version construite absente', U1, (m) => ({ ...m, versions: {} })],
+  ])('%s : l’identité inchangée ne prouve rien (503)', async (_, majBase, changer) => {
+    const { demander } = await monterAvecIdentite();
+    etatManifeste.courant = changer(etatManifeste.courant!);
+    etatBase.publiees.set(482913, majBase);
+    for (const chemin of D_IDENTITE) await verifierRefus(demander, chemin);
+  });
+
+  it('retrait confirmé : 404 ; base injoignable : 503 ; dans les deux cas, l’identité n’est jamais lue', async () => {
+    const { demander } = await monterAvecIdentite();
+    etatBase.publiees.delete(482913);
+    for (const chemin of D_IDENTITE) {
+      for (const init of [{}, { method: 'HEAD' }]) {
+        const rep = await demander(chemin, init);
+        expect(rep.status, chemin).toBe(404);
+        expect(rep.headers.get('X-NTanova-Fiche'), chemin).toBe('absente');
+      }
+    }
+    etatBase.publiees.set(482913, U1);
+    etatBase.coupee = true;
+    for (const chemin of D_IDENTITE) await verifierRefus(demander, chemin);
+    expect(lecturesDIdentite()).toEqual([]);
+  });
 });
 
 describe('lot 3b (ticket 316) : les anciennes adresses des écoles', () => {
@@ -1788,8 +2010,43 @@ describe('lot 3b (ticket 316) : les anciennes adresses des écoles', () => {
     await refuse(await demander('/ecoles/complexe-inconnu-400002/'), 404);
   });
 
+  const copie = async (titre: string, slug: string, identite = slug) =>
+    page(titre, `/ecoles/${slug}-400002/`).replace(
+      '<body>',
+      `<body><span hidden data-preuve-fiche="${await preuveDeFiche(identite, null, false)}"></span>`,
+    );
+
+  it('répare la copie à slug constant avant de juger les ETag de GET et HEAD', async () => {
+    const { demander, finir } = monterFiches();
+    etatManifeste.courant = { ...etatManifeste.courant!, images: {} };
+    const slug = 'complexe-delta';
+    const chemin = `/ecoles/${slug}-400002/`;
+    etatBase.noms.set(A, slug);
+    etatBase.identites.delete(A);
+    rendre({ chemin, html: await copie('Ancien titre', slug), revision: null });
+    await refuse(await demander(chemin), 503);
+    await finir();
+    let etag = (await demander(chemin)).headers.get('ETag')!;
+    expect(etag).toBeTruthy();
+    for (const method of ['GET', 'HEAD']) {
+      const titre = 'Correction ' + method;
+      etatBase.identites.set(A, titre);
+      rendre({ chemin, html: await copie(titre, slug, titre), revision: null });
+      const r = await demander(chemin, { method, headers: { 'If-None-Match': etag } });
+      expect(r.status).toBe(200);
+      expect(r.headers.get('ETag')).not.toBe(etag);
+      etag = r.headers.get('ETag')!;
+      expect(await (await demander(chemin)).text()).toContain(titre);
+      expect((await demander(chemin, { method, headers: { 'If-None-Match': etag } })).status).toBe(
+        304,
+      );
+    }
+    etatBase.identites.delete(A);
+  });
+
   it('renommée après la construction, deux fois : chaque ancienne adresse mène en un saut au nom d’aujourd’hui, jamais à la page d’avant', async () => {
     const { demander, finir } = monterFiches();
+    etatManifeste.courant = { ...etatManifeste.courant!, images: {} };
     const avant = await demander('/ecoles/complexe-beta-400002/');
     const etag = avant.headers.get('ETag')!;
     etatBase.noms.set(A, 'complexe-gamma');
@@ -1815,7 +2072,7 @@ describe('lot 3b (ticket 316) : les anciennes adresses des écoles', () => {
     ])
       await renvoieVers(await demander('/ecoles/complexe-beta-400002/', init), ici);
     // La nouvelle adresse n'a pas de page construite : 503 le temps d'un calcul, puis la page d'aujourd'hui.
-    rendre({ chemin: ici, html: page('Complexe Delta', ici), revision: null });
+    rendre({ chemin: ici, html: await copie('Complexe Delta', 'complexe-delta'), revision: null });
     await refuse(await demander(ici), 503, ['Complexe Beta']);
     await finir();
     const calculee = await demander(ici);
@@ -1827,7 +2084,7 @@ describe('lot 3b (ticket 316) : les anciennes adresses des écoles', () => {
     await renvoieVers(await demander(ici), '/ecoles/complexe-ancien-400002/');
     rendre({
       chemin: '/ecoles/complexe-ancien-400002/',
-      html: page('Complexe Ancien', '/ecoles/complexe-ancien-400002/'),
+      html: await copie('Complexe Ancien', 'complexe-ancien'),
       revision: null,
     });
     await refuse(await demander('/ecoles/complexe-ancien-400002/'), 503);
