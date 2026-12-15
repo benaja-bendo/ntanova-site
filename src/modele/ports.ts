@@ -1705,6 +1705,11 @@ export interface PortCatalogue {
   redirections(): Promise<Redirection[]>;
   /** Les anciennes adresses des fiches publiées (renommées ou déplacées), ticket 147. */
   anciennesAdresses(): Promise<AncienneAdresse[]>;
+  /**
+   * Ticket 316 (lot 3b, V2) : les résolutions non ambiguës d'anciennes adresses calculées par la base
+   * (`public_campus_address_resolutions`), sans exposer aucune école retirée ni aucun brouillon.
+   */
+  resolutionsAdresses?(): Promise<ResolutionAdresse[]>;
 }
 
 /** Une adresse qui a été celle d'une fiche : sa division d'alors (du pays à elle, sans répétition), son nom, son numéro. */
@@ -1718,4 +1723,12 @@ export interface AncienneAdresse {
 export interface Redirection {
   de: AncienneAdresse;
   versNumero: string;
+}
+
+/** Une décision de résolution d'ancienne adresse vers une cible actuellement publiée (ticket 316). */
+export interface ResolutionAdresse {
+  chemin: string;
+  genre: 'geographique' | 'numerotee';
+  versNumero: string;
+  versSlug: string;
 }

@@ -22,7 +22,7 @@ import {
   type DemandeRessource,
   type DemandeVue,
 } from '../modele/publication';
-import { ecoleDeLAncienneAdresse } from '../modele/adresses-ecoles';
+import { ecoleDeLAncienneAdresse, estPrefixeAncienneAdresse } from '../modele/adresses-ecoles';
 import { empreinteDIdentite, preuveDeFiche } from '../modele/identite-ressources';
 import {
   aUnePreuveDeSource,
@@ -379,17 +379,20 @@ async function servirLieu(
   // `…/index/` s'écrit aussi pour le dossier d'avant : un lieu construit de ce nom ne doit pas sortir comme un fichier ordinaire.
   const autreQuUnLieu = lieux?.has(chemin) === false && !lieux.has(`${chemin}/index`);
   // L'adresse d'avant d'une école (ticket 316) : jamais son renvoi construit, qui nommerait une école peut-être retirée.
+  // Dès que le manifeste porte `anciennes`, toute adresse sous les préfixes historiques est aussi jugée par la base.
   const titulaires = anciennes?.[chemin];
+  const gererAncienne =
+    anciennes !== undefined && (titulaires !== undefined || estPrefixeAncienneAdresse(chemin));
   let html: string | null;
   try {
     html = await rendreLieu(env, contexte, chemin);
   } catch (e) {
-    if (titulaires !== undefined) return indisponible(env, request.method);
+    if (gererAncienne) return indisponible(env, request.method);
     if (autreQuUnLieu && (await fichierPresent(env, canonique))) return env.ASSETS.fetch(request);
     throw e;
   }
   // Un lieu créé depuis sous ce nom l'emporte, comme à la construction.
-  if (html === null && titulaires !== undefined)
+  if (html === null && gererAncienne)
     return servirAncienneAdresse(request, env, url, chemin, titulaires);
   if (html === null)
     return autreQuUnLieu ? env.ASSETS.fetch(request) : absente(env, request.method);
@@ -413,29 +416,26 @@ async function servirAncienneAdresse(
   chemin: string,
   titulairesConstruits: unknown,
 ): Promise<Response> {
-  const titulaires = Array.isArray(titulairesConstruits)
-    ? titulairesConstruits.filter((n): n is number => Number.isSafeInteger(n))
-    : [];
-  // Personne à la construction, ou un manifeste d'une autre forme : aucune école à chercher.
-  if (titulaires.length === 0) return absente(env, request.method);
-  let revendications: Awaited<
-    ReturnType<Awaited<ReturnType<typeof obtenirLecturesDeFiche>>['lireRevendications']>
-  >;
+  const slug = chemin.split('/').at(-1)!;
+  let cible: { numero: number; slug: string } | null;
   try {
     const b = base();
     if (!b) throw new Error('Base non réglée.');
-    revendications = await (
-      await obtenirLecturesDeFiche()
-    ).lireRevendications(
-      b,
-      titulaires,
-      chemin.split('/').at(-1)!,
-      AbortSignal.timeout(DELAI_DE_LA_VISITE_MS),
-    );
+    const lectures = await obtenirLecturesDeFiche();
+    const delai = AbortSignal.timeout(DELAI_DE_LA_VISITE_MS);
+    if (typeof lectures.resoudreAdresse === 'function') {
+      cible = await lectures.resoudreAdresse(b, chemin, 'geographique', slug, delai);
+    } else {
+      const titulaires = Array.isArray(titulairesConstruits)
+        ? titulairesConstruits.filter((n): n is number => Number.isSafeInteger(n))
+        : [];
+      if (titulaires.length === 0) return absente(env, request.method);
+      const revendications = await lectures.lireRevendications(b, titulaires, slug, delai);
+      cible = ecoleDeLAncienneAdresse({ chemin, titulaires, ...revendications });
+    }
   } catch {
     return indisponible(env, request.method);
   }
-  const cible = ecoleDeLAncienneAdresse({ chemin, titulaires, ...revendications });
   return cible
     ? redirection(`/ecoles/${cible.slug}-${cible.numero}/${url.search}`)
     : absente(env, request.method);
@@ -652,6 +652,24 @@ async function servir(
 
   // Plus publiée : seule une fusion explicite, vers une école encore publiée, mène ailleurs ; jamais un numéro lu dans une page.
   if (slug === undefined) {
+    if (nom !== null && typeof lectures.resoudreAdresse === 'function') {
+      let resolue: { numero: number; slug: string } | null;
+      try {
+        if (!b) throw new Error('Base non réglée.');
+        resolue = await lectures.resoudreAdresse(
+          b,
+          `${nom}-${demande.numero}`,
+          'numerotee',
+          nom,
+          delai(),
+        );
+      } catch {
+        return retiree ? absente(env, request.method) : indisponible(env, request.method);
+      }
+      return resolue
+        ? redirection(`/ecoles/${resolue.slug}-${resolue.numero}/${url.search}`)
+        : absente(env, request.method);
+    }
     let fusion: Awaited<ReturnType<typeof lectures.lireFusion>>;
     try {
       if (!b) throw new Error('Base non réglée.');
@@ -692,7 +710,18 @@ async function servir(
     let connu = construite !== undefined;
     if (!connu)
       try {
-        connu = await lectures.aEuCeNom(b!, demande.numero, nom!, delai());
+        if (typeof lectures.resoudreAdresse === 'function') {
+          const resolue = await lectures.resoudreAdresse(
+            b!,
+            `${nom}-${demande.numero}`,
+            'numerotee',
+            nom!,
+            delai(),
+          );
+          connu = resolue?.numero === demande.numero;
+        } else {
+          connu = await lectures.aEuCeNom(b!, demande.numero, nom!, delai());
+        }
       } catch {
         return indisponible(env, request.method);
       }

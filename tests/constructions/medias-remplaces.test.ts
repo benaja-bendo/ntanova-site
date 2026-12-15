@@ -270,7 +270,8 @@ it('sert les vrais fichiers construits via worker.ts et neutralise chaque rempla
         .sort((x, y) => x.sort_order - y.sort_order) as unknown as Record<string, unknown>[];
     else if (table === 'public_campus_photos') lignes = photos.filter((p) => pub(p.campus_id));
     else if (table === 'public_campus_posts') lignes = nouvelles.filter((n) => pub(n.campus_id));
-    else if (table === 'public_campus_redirects') lignes = [];
+    else if (table === 'public_campus_redirects' || table === 'public_campus_address_resolutions')
+      lignes = [];
     for (const [champ, valeur] of u.searchParams) {
       if (valeur.startsWith('eq.'))
         lignes = lignes.filter((l) => String(l[champ]) === valeur.slice(3));

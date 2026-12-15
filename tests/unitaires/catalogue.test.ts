@@ -290,6 +290,39 @@ describe('le catalogue du site public', () => {
     ]);
   });
 
+  it('lit les résolutions SQL non ambiguës d’anciennes adresses (ticket 316, V2)', async () => {
+    fausseBase({
+      public_campus_address_resolutions: [
+        {
+          address_path: 'rang-site-2-362850',
+          kind: 'numerotee',
+          target_number: 482913,
+          target_slug: 'complexe-exemple',
+        },
+        {
+          address_path: 'tie-tie/rang-site-2',
+          kind: 'geographique',
+          target_number: 482913,
+          target_slug: 'complexe-exemple',
+        },
+      ],
+    });
+    await expect(catalogue().resolutionsAdresses!()).resolves.toEqual([
+      {
+        chemin: 'rang-site-2-362850',
+        genre: 'numerotee',
+        versNumero: '482913',
+        versSlug: 'complexe-exemple',
+      },
+      {
+        chemin: 'tie-tie/rang-site-2',
+        genre: 'geographique',
+        versNumero: '482913',
+        versSlug: 'complexe-exemple',
+      },
+    ]);
+  });
+
   it('lit les domaines de formation dans l’ordre voulu', async () => {
     fausseBase({
       education_domains: [

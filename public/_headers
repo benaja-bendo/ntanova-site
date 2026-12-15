@@ -74,3 +74,11 @@
 # Le nom et le lieu d'une fiche publiée, pour « Compléter ou corriger l'annuaire » (refonte, lot 3C) : un fichier de service.
 /contribuer/fiche/*
   X-Robots-Tag: noindex
+
+# Anciennes adresses géographiques des pages d’école, y compris les réponses 404.
+/ecoles/congo/*
+  Cache-Control: no-store
+/ecoles/tie-tie/*
+  Cache-Control: no-store
+/ecoles/ngoyo/*
+  Cache-Control: no-store

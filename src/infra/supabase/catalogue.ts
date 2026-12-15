@@ -35,6 +35,7 @@ import type {
   PortCatalogue,
   AncienneAdresse,
   Redirection,
+  ResolutionAdresse,
 } from '../../modele/ports';
 
 const TAILLE_PAGE = 1000;
@@ -444,6 +445,23 @@ export function creerCatalogue(
         chemin: adresse(r.former_division_path),
         slug: r.former_slug,
         numero: String(r.public_number),
+      }));
+    },
+
+    async resolutionsAdresses(): Promise<ResolutionAdresse[]> {
+      const lignes = await lireTout<{
+        address_path: string;
+        kind: 'geographique' | 'numerotee';
+        target_number: number;
+        target_slug: string;
+      }>(
+        'public_campus_address_resolutions?select=address_path,kind,target_number,target_slug&order=address_path',
+      );
+      return lignes.map((r) => ({
+        chemin: r.address_path,
+        genre: r.kind,
+        versNumero: String(r.target_number),
+        versSlug: r.target_slug,
       }));
     },
 

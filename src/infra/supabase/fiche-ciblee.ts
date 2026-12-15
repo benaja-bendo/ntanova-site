@@ -171,6 +171,33 @@ export async function aEuCeNom(
 }
 
 /**
+ * Décision SQL pour une ancienne adresse d'école (géographique ou numérotée, ticket 316 V2) : une seule lecture
+ * indexée par `lookup_slug` sur `public_campus_address_resolutions`, sans jamais exposer les écoles retirées ni les
+ * collisions.
+ */
+export async function resoudreAdresse(
+  base: Base,
+  chemin: string,
+  genre: 'geographique' | 'numerotee',
+  slug: string,
+  signal?: AbortSignal,
+): Promise<{ numero: number; slug: string } | null> {
+  if (!/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/.test(chemin) || !/^[a-z0-9-]+$/.test(slug)) return null;
+  const lignes = await lire<{ target_number: number; target_slug: string }>(
+    base,
+    `public_campus_address_resolutions?select=target_number,target_slug&kind=eq.${genre}&lookup_slug=eq.${slug}&address_path=eq.${chemin}&order=address_path`,
+    signal,
+  );
+  const [l] = lignes;
+  if (
+    !l ||
+    lignes.some((x) => x.target_number !== l.target_number || x.target_slug !== l.target_slug)
+  )
+    return null;
+  return { numero: l.target_number, slug: l.target_slug };
+}
+
+/**
  * Qui revendique, en ce moment, une adresse sans numéro de ce nom (ticket 316), en trois lectures parallèles bornées à ce nom et
  * aux écoles qui la revendiquaient à la construction (`titulaires`, une ou deux en pratique) : les écoles publiées qui le portent
  * ou qui en sont titulaires, celles qui l'ont porté, les doublons fusionnés de ce nom ou titulaires.
