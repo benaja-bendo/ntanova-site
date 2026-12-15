@@ -6,7 +6,7 @@
  * recherche et de la carte, le plan du site et `llms.txt`, eux, se recalculent à chaque visite (ticket 316). Le reste du site reste
  * les fichiers construits.
  */
-import { obtenirLecturesDeFiche } from '../infra/index';
+import { obtenirLecturesDeFiche, type InfoFichePubliee, type VersionsImages } from '../infra/index';
 import {
   cheminNormalise,
   copieAJour,
@@ -20,15 +20,38 @@ import {
   type DemandeVue,
 } from '../modele/publication';
 import { ecoleDeLAncienneAdresse } from '../modele/adresses-ecoles';
-import { cleDImage, empreinteDeGalerie, imageDuFichier } from '../modele/image-servie';
-import { VIGNETTES_SUR_LA_FICHE } from '../modele/vitrine';
+import {
+  aUnePreuveDeSource,
+  cheminsImagesDuHtml,
+  cleDImage,
+  empreinteDeGalerie,
+  galerieLieeDuHtml,
+  imageDuFichier,
+  partageDuHtml,
+} from '../modele/image-servie';
+import { rattacheAuSite } from '../modele/rattachement-images';
+import { cheminMedia, VIGNETTES_SUR_LA_FICHE } from '../modele/vitrine';
 import { corpsDeLaVue } from '../modele/vues-derivees';
 import { DELAI_DE_LA_VISITE_MS, ORIGINE_INTERNE, type EnvPublication } from './environnement';
-import { sansImagesAbsentes } from './images';
+import {
+  clesDeLaPrincipale,
+  ficheMediasAJour,
+  imageDisponible,
+  sansImagesAbsentes,
+  sourcesStockageVerifiees,
+  sourcesVerifieesParLot,
+} from './images';
 import { corpsDeLIndex } from './index-public';
 import { brancher, CHEMIN_MANIFESTE, lireManifeste, type Manifeste } from './manifeste';
 import type { ReponseDeService } from './registre';
-import { base, rendreLieu, rendreListe, rendrePage } from './rendu';
+import {
+  base,
+  rendreFicheALaVisite,
+  rendreLieu,
+  rendreListe,
+  rendrePage,
+  rendrePhotos,
+} from './rendu';
 
 export { RegistrePublication } from './registre';
 
@@ -73,7 +96,7 @@ export default {
       if (estRessourceDeFiche(demande.genre))
         return await servirRessource(request, env, url, demande as DemandeRessource);
       if (demande.genre === 'photos')
-        return await servirGalerie(request, env, url, demande.numero, demande.canonique);
+        return await servirGalerie(request, env, contexte, url, demande.numero, demande.canonique);
       return await servir(request, env, contexte, url, demande as DemandeDePage);
     } catch (e) {
       console.error(`publication : ${e instanceof Error ? e.message : String(e)}`);
@@ -144,6 +167,32 @@ async function servirRessource(
     ? ressourceFraiche({ majConstruite: manifeste.versions?.[String(demande.numero)], majBase })
     : reponse.decision !== 'perimee';
   if (!fraiche) return indisponible(env, request.method);
+  // L'affiche A4 peut montrer le logo de l'établissement, modifiable sans que `campuses.updated_at` bouge.
+  if (droitsParLaBase && demande.genre === 'affiche') {
+    const logoCle = manifeste.affichesLogo?.[String(demande.numero)];
+    if (logoCle === undefined) return indisponible(env, request.method);
+    if (logoCle !== null) {
+      const construite = manifeste.images?.[logoCle];
+      const logoId = logoCle.startsWith('medias/') ? logoCle.slice('medias/'.length) : null;
+      if (!construite || !logoId || !manifeste.fichiers.has(`/medias/${logoId}-logo.webp`))
+        return indisponible(env, request.method);
+      try {
+        const b = base();
+        if (!b) throw new Error('Base non réglée.');
+        const lectures = await obtenirLecturesDeFiche();
+        const delai = AbortSignal.timeout(DELAI_DE_LA_VISITE_MS);
+        const etat = await lectures.lireEtatImage(b, 'medias', logoId, construite.attendu, delai);
+        if (!etat || etat.version !== construite.version) return indisponible(env, request.method);
+        if (
+          !aUnePreuveDeSource(construite.source) ||
+          !(await lectures.verifierSourceStockage(b, etat.chemins, construite.source, delai))
+        )
+          return indisponible(env, request.method);
+      } catch {
+        return indisponible(env, request.method);
+      }
+    }
+  }
   return envoyerLeFichier(request, env, url, demande.canonique);
 }
 
@@ -205,26 +254,26 @@ async function servirImage(
     if (decision === 'retiree') return absente(env, request.method);
     if (decision === 'perimee') return indisponible(env, request.method);
   } else {
-    let version: string | null;
+    let etat: Awaited<
+      ReturnType<Awaited<ReturnType<typeof obtenirLecturesDeFiche>>['lireEtatImage']>
+    >;
+    let sourceOk = false;
     try {
       const b = base();
       if (!b) throw new Error('Base non réglée.');
-      version = await (
-        await obtenirLecturesDeFiche()
-      ).lireVersionImage(
-        b,
-        image.dossier,
-        image.id,
-        construite.attendu,
-        AbortSignal.timeout(DELAI_DE_LA_VISITE_MS),
-      );
+      const lectures = await obtenirLecturesDeFiche();
+      const delai = AbortSignal.timeout(DELAI_DE_LA_VISITE_MS);
+      etat = await lectures.lireEtatImage(b, image.dossier, image.id, construite.attendu, delai);
+      if (etat && etat.version === construite.version && aUnePreuveDeSource(construite.source)) {
+        sourceOk = await lectures.verifierSourceStockage(b, etat.chemins, construite.source, delai);
+      }
     } catch {
       return (await selonLeRegistre()) === 'retiree'
         ? absente(env, request.method)
         : indisponible(env, request.method);
     }
-    if (version === null) return absente(env, request.method);
-    if (version !== construite.version) return indisponible(env, request.method);
+    if (etat === null) return absente(env, request.method);
+    if (etat.version !== construite.version || !sourceOk) return indisponible(env, request.method);
   }
   return envoyerLeFichier(request, env, url, canonique);
 }
@@ -249,9 +298,15 @@ async function servirVue(
   const donnees = await (
     await obtenirLecturesDeFiche()
   ).lireDonneesDeVue(b, vue, AbortSignal.timeout(DELAI_DE_LA_VISITE_MS));
-  if (vue === 'recherche') {
-    const { fichiers } = await lireManifeste();
-    donnees.ecoles = donnees.ecoles.map((e) => sansImagesAbsentes(e, fichiers));
+  if (vue === 'recherche' || vue === 'points') {
+    const { fichiers, images } = await lireManifeste();
+    const verification = {
+      fichiers,
+      images,
+      versions: donnees.versionsImages,
+      sourcesVerifiees: sourcesVerifieesParLot(donnees.versionsImages, images),
+    };
+    donnees.ecoles = donnees.ecoles.map((e) => sansImagesAbsentes(e, verification));
   }
   return envoyerLeCalcul(request, env, canonique, corpsDeLaVue(vue, donnees));
 }
@@ -381,13 +436,15 @@ async function envoyer(request: Request, entetes: Headers, corps: string): Promi
 }
 
 /**
- * La page des photos d'une école (ticket 316) : servie seulement si la base montrerait exactement la même (nom, adresse, photos,
- * ordre, légendes, dates) et si chaque photo a la version construite. Sinon 503 jusqu'à la construction suivante ; 404 si l'école
- * n'est plus publiée ou n'a plus assez de photos pour cette page. Une autre modification de l'école ne la ferme pas.
+ * La page des photos d'une école (ticket 316) : servie construite tant que la base montrerait exactement la même ; sinon
+ * recalculée sur les seules photos encore publiques dont les octets construits sont à jour (sans lien cassé), ou 503 s'il n'y
+ * a pas assez de photos servables alors que la base en compte plus que la fiche ; 404 si l'école n'est plus publiée, porte un
+ * autre nom d'adresse ou n'a plus assez de photos pour cette page.
  */
 async function servirGalerie(
   request: Request,
   env: EnvPublication,
+  contexte: Contexte,
   url: URL,
   numero: number,
   canonique: string,
@@ -404,38 +461,99 @@ async function servirGalerie(
       })) as ReponseDeService
     ).decision;
 
-  let fraiche: boolean;
   if (env.PUBLICATION_DROITS === 'registre') {
     const decision = await selonLeRegistre();
     if (decision === 'retiree') return absente(env, request.method);
-    fraiche = decision !== 'perimee';
-  } else {
-    let galerie;
-    try {
-      const b = base();
-      if (!b) throw new Error('Base non réglée.');
-      galerie = await (
-        await obtenirLecturesDeFiche()
-      ).lireGalerie(b, numero, AbortSignal.timeout(DELAI_DE_LA_VISITE_MS));
-    } catch {
-      return (await selonLeRegistre()) === 'retiree'
-        ? absente(env, request.method)
-        : indisponible(env, request.method);
-    }
-    if (!galerie || galerie.photos.length <= VIGNETTES_SUR_LA_FICHE)
+    if (!manifeste.pages[canonique] && !(await fichierPresent(env, canonique)))
       return absente(env, request.method);
-    const { versions } = galerie;
-    fraiche =
-      (await empreinteDeGalerie(galerie)) === manifeste.galeries?.[String(numero)] &&
-      galerie.photos.every(({ id }) => {
-        const construite = manifeste.images?.[cleDImage({ dossier: 'medias', id })]?.version;
-        return construite !== undefined && versions.get(id) === construite;
-      });
+    if (decision === 'perimee') return indisponible(env, request.method);
+    return envoyerLeFichier(request, env, url, canonique);
   }
-  if (!manifeste.pages[canonique] && !(await fichierPresent(env, canonique)))
+
+  let galerie: Awaited<
+    ReturnType<Awaited<ReturnType<typeof obtenirLecturesDeFiche>>['lireGalerie']>
+  >;
+  let sourcesVerifiees = new Set<string>();
+  try {
+    const b = base();
+    if (!b) throw new Error('Base non réglée.');
+    const lectures = await obtenirLecturesDeFiche();
+    const delai = () => AbortSignal.timeout(DELAI_DE_LA_VISITE_MS);
+    galerie = await lectures.lireGalerie(b, numero, delai());
+    if (galerie && galerie.photos.length > VIGNETTES_SUR_LA_FICHE && manifeste.images) {
+      const attendu = rattacheAuSite(galerie.campusId);
+      const versions: VersionsImages = new Map();
+      for (const p of galerie.photos) {
+        const v = galerie.versions.get(p.id);
+        const c = galerie.chemins.get(p.id);
+        if (v && c)
+          versions.set(`${cleDImage({ dossier: 'medias', id: p.id })}|${attendu}`, {
+            version: v,
+            chemins: c,
+          });
+      }
+      sourcesVerifiees = await sourcesStockageVerifiees({
+        cles: galerie.photos.map((p) => cleDImage({ dossier: 'medias', id: p.id })),
+        images: manifeste.images,
+        versions,
+        verifier: (chemins, source) => lectures.verifierSourceStockage(b, chemins, source, delai()),
+      });
+    }
+  } catch {
+    return (await selonLeRegistre()) === 'retiree'
+      ? absente(env, request.method)
+      : indisponible(env, request.method);
+  }
+
+  if (!galerie || galerie.photos.length <= VIGNETTES_SUR_LA_FICHE)
     return absente(env, request.method);
-  if (!fraiche) return indisponible(env, request.method);
-  return envoyerLeFichier(request, env, url, canonique);
+
+  const slugDemande = canonique.slice('/ecoles/'.length, -`-${numero}/photos/`.length);
+  if (galerie.slug !== slugDemande) return absente(env, request.method);
+
+  const attendu = rattacheAuSite(galerie.campusId);
+  const versionsMap = new Map<string, { version: string }>();
+  for (const [id, v] of galerie.versions)
+    if (v) versionsMap.set(`${cleDImage({ dossier: 'medias', id })}|${attendu}`, { version: v });
+  const verification = {
+    fichiers: manifeste.fichiers,
+    images: manifeste.images,
+    versions: versionsMap,
+    sourcesVerifiees,
+  };
+  const disponibles = galerie.photos.filter((p) =>
+    imageDisponible({
+      dossier: 'medias',
+      id: p.id,
+      attendu,
+      chemins: [cheminMedia(p, 'vignette'), cheminMedia(p, 'grande')],
+      verification,
+    }),
+  );
+
+  const fraiche =
+    disponibles.length === galerie.photos.length &&
+    (await empreinteDeGalerie(galerie)) === manifeste.galeries?.[String(numero)] &&
+    Boolean(manifeste.pages[canonique]);
+  if (fraiche) return envoyerLeFichier(request, env, url, canonique);
+
+  if (disponibles.length <= VIGNETTES_SUR_LA_FICHE) return indisponible(env, request.method);
+  if (url.pathname !== canonique) return redirection(`${canonique}${url.search}`);
+  try {
+    const html = await rendrePhotos(env, contexte, {
+      numero,
+      slug: galerie.slug,
+      nom: galerie.nom,
+      photos: disponibles,
+    });
+    return envoyer(
+      request,
+      new Headers({ ...manifeste.entetes, 'Content-Type': 'text/html; charset=utf-8' }),
+      html,
+    );
+  } catch {
+    return indisponible(env, request.method);
+  }
 }
 
 async function servir(
@@ -471,14 +589,19 @@ async function servir(
   const delai = () => AbortSignal.timeout(DELAI_DE_LA_VISITE_MS);
   let slug: string | undefined;
   let publiees = new Map<number, string>();
+  let infos: Map<number, InfoFichePubliee> | null = null;
+  const controlerMedias =
+    manifeste.images !== undefined && typeof lectures.lireInfosPubliees === 'function';
   if (!retiree) {
     try {
       if (!b) throw new Error('Base non réglée.');
-      publiees = await lectures.lireAdressesPubliees(
-        b,
-        [...new Set([demande.numero, ...reponse.montre])],
-        delai(),
-      );
+      const demandes = [...new Set([demande.numero, ...reponse.montre])];
+      if (controlerMedias) {
+        infos = await lectures.lireInfosPubliees(b, demandes, delai());
+        publiees = new Map([...infos].map(([n, info]) => [n, info.slug]));
+      } else {
+        publiees = await lectures.lireAdressesPubliees(b, demandes, delai());
+      }
     } catch {
       // Le droit de servir est inconnu : aucun contenu.
       return indisponible(env, request.method);
@@ -510,11 +633,20 @@ async function servir(
   if (demande.genre === 'lienCourt') {
     // Comme les fichiers : une autre écriture du lien court renvoie au lien court.
     if (url.pathname !== demande.canonique) return redirection(`${demande.canonique}${url.search}`);
+    const partageFrais =
+      !manifeste.versions ||
+      !infos ||
+      !construite?.partage ||
+      ressourceFraiche({
+        majConstruite: manifeste.versions[String(demande.numero)],
+        majBase: infos.get(demande.numero)?.misAJourLe,
+      });
     const aJour =
       reponse.decision === 'construite' &&
       construite !== undefined &&
       ficheConstruite(manifeste, demande.numero) === aujourdhui &&
-      reponse.montre.every((n) => publiees.has(n));
+      reponse.montre.every((n) => publiees.has(n)) &&
+      partageFrais;
     return aJour ? fichierConstruit(request, env) : redirection(`${aujourdhui}${url.search}`);
   }
 
@@ -542,6 +674,66 @@ async function servir(
     return indisponible(env, request.method);
   }
   if (reponse.decision === 'perimee') return indisponible(env, request.method);
+
+  if (controlerMedias && infos) {
+    const principale = infos.get(demande.numero)!;
+    const pageMeta =
+      reponse.decision === 'calculee'
+        ? {
+            images: cheminsImagesDuHtml(reponse.html!),
+            partage: partageDuHtml(reponse.html!),
+            galerie: galerieLieeDuHtml(reponse.html!),
+          }
+        : construite!;
+    let aJour: boolean;
+    const memoControles = new Map<string, boolean>();
+    try {
+      const etat = await lectures.lireMediasDeFiches(
+        b!,
+        [...infos.values()],
+        principale.id,
+        delai(),
+      );
+      const cles = [
+        ...(pageMeta.images ?? []).flatMap((c) => {
+          const i = imageDuFichier(c);
+          return i ? [cleDImage(i)] : [];
+        }),
+        ...clesDeLaPrincipale(principale, etat.versions),
+      ];
+      const sourcesVerifiees = await sourcesStockageVerifiees({
+        cles,
+        images: manifeste.images,
+        versions: etat.versions,
+        verifier: (chemins, source) =>
+          lectures.verifierSourceStockage(b!, chemins, source, delai()),
+        memo: memoControles,
+      });
+      aJour = ficheMediasAJour({
+        page: pageMeta,
+        manifeste,
+        principale,
+        etat,
+        sourcesVerifiees,
+      });
+    } catch {
+      return indisponible(env, request.method);
+    }
+    if (!aJour) {
+      try {
+        const html = await rendreFicheALaVisite(env, contexte, slug, demande.numero, memoControles);
+        if (html === null) return absente(env, request.method);
+        return envoyer(
+          request,
+          new Headers({ ...manifeste.entetes, 'Content-Type': 'text/html; charset=utf-8' }),
+          html,
+        );
+      } catch {
+        return indisponible(env, request.method);
+      }
+    }
+  }
+
   if (reponse.decision === 'calculee') return calculee(request, manifeste, reponse);
   return fichierConstruit(request, env);
 }

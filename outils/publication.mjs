@@ -5,7 +5,15 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleDImage, empreinteDeGalerie, imageDuFichier } from '../src/modele/image-servie.ts';
+import {
+  aUnePreuveDeSource,
+  cheminsImagesDuHtml,
+  cleDImage,
+  empreinteDeGalerie,
+  galerieLieeDuHtml,
+  imageDuFichier,
+  partageDuHtml,
+} from '../src/modele/image-servie.ts';
 import { fichesLiees } from '../src/modele/liens-de-fiches.ts';
 import { numerosSansVersion } from '../src/modele/version-publique.ts';
 
@@ -43,12 +51,15 @@ export function ressourceConstruite(chemin) {
   return null;
 }
 
-/** Ce que le manifeste retient d'une page sous `/ecoles/` : sa fiche, son genre et les fiches qu'elle montre. */
+/** Ce que le manifeste retient d'une page sous `/ecoles/` : sa fiche, son genre, les fiches et les médias qu'elle montre. */
 export function pageConstruite(chemin, html) {
   const m = PAGE_D_UNE_FICHE.exec(chemin);
   if (!m) return null;
   const [, slug, numero, photos] = m;
   const genre = photos ? 'photos' : slug ? 'fiche' : 'lienCourt';
+  const images = cheminsImagesDuHtml(html);
+  const partage = partageDuHtml(html);
+  const galerie = genre === 'fiche' ? galerieLieeDuHtml(html) : null;
   return [
     chemin.slice(0, -'index.html'.length),
     {
@@ -56,6 +67,9 @@ export function pageConstruite(chemin, html) {
       genre,
       renvoi: html.includes('http-equiv="refresh"'),
       montre: fichesLiees(html),
+      ...(images.length > 0 ? { images } : {}),
+      ...(partage ? { partage } : {}),
+      ...(galerie ? { galerie } : {}),
     },
   ];
 }
@@ -90,7 +104,7 @@ export function ancienneAdresseConstruite(chemin, html, fiches) {
  *
  * @param {string[]} chemins
  * @param {number[]} numerosDesGaleries
- * @param {{ versions: Map<string, { attendu: string, version: string }>, ecoles: Map<string, number[]>, galeries: Map<string, import('../src/modele/image-servie.ts').GalerieMontree> } | undefined} releve
+ * @param {{ versions: Map<string, { attendu: string, version: string }>, ecoles: Map<string, number[]>, galeries: Map<string, import('../src/modele/image-servie.ts').GalerieMontree>, sources?: Map<string, { plein?: string, mini?: string }> } | undefined} releve
  * @returns {Promise<{ images: Record<string, import('../src/publication/manifeste.ts').ImageConstruite>, galeries: Record<string, string> }>}
  */
 export async function imagesConstruites(chemins, numerosDesGaleries, releve) {
@@ -102,7 +116,16 @@ export async function imagesConstruites(chemins, numerosDesGaleries, releve) {
     const lue = releve?.versions.get(c.slice(1));
     const numeros = lue && releve?.ecoles.get(lue.attendu);
     if (!image || !lue?.version || !numeros?.length) sansPreuve.push(c);
-    else images[cleDImage(image)] = { attendu: lue.attendu, version: lue.version, numeros };
+    else {
+      const cle = cleDImage(image);
+      const source = releve?.sources?.get(cle);
+      images[cle] = {
+        attendu: lue.attendu,
+        version: lue.version,
+        numeros,
+        ...(aUnePreuveDeSource(source) ? { source } : {}),
+      };
+    }
   }
   for (const n of numerosDesGaleries) {
     const g = releve?.galeries.get(String(n));
@@ -151,6 +174,8 @@ export default function integrationPublication() {
           versions: new Map(),
           ecoles: new Map(),
           galeries: new Map(),
+          sources: new Map(),
+          sourcesInvalides: new Set(),
           etendues: {},
         };
         injectRoute({
@@ -168,6 +193,12 @@ export default function integrationPublication() {
         injectRoute({
           pattern: '/_publication/lieu',
           entrypoint: './src/publication/lieu.astro',
+          prerender: false,
+        });
+        // De même pour la galerie d'une école lorsqu'une photo change depuis la construction (ticket 316).
+        injectRoute({
+          pattern: '/_publication/photos',
+          entrypoint: './src/publication/photos.astro',
           prerender: false,
         });
         // De même pour l'accueil et « Toutes les villes » ; `/` et `/villes/` restent construites.
@@ -194,10 +225,20 @@ export default function integrationPublication() {
         const lieux = [];
         const anciennes = {};
         const ressources = [];
+        const affichesLogo = {};
         let teteDeFiche;
         for (const c of chemins) {
           const ressource = ressourceConstruite(c);
-          if (ressource) ressources.push(ressource);
+          if (ressource) {
+            ressources.push(ressource);
+            const affiche = AFFICHE_CONSTRUITE.exec(c);
+            if (affiche) {
+              const htmlAffiche = readFileSync(join(racine, c), 'utf8');
+              const logo = cheminsImagesDuHtml(htmlAffiche).find((p) => p.endsWith('-logo.webp'));
+              const image = logo ? imageDuFichier(logo) : null;
+              affichesLogo[affiche[1]] = image ? cleDImage(image) : null;
+            }
+          }
           if (!PAGE_SOUS_ECOLES.test(c)) continue;
           const html = readFileSync(join(racine, c), 'utf8');
           // Les fiches, les lieux et les renvois sortent d'une même route, avec les mêmes styles.
@@ -252,6 +293,7 @@ export default function integrationPublication() {
             versions,
             images,
             galeries,
+            ...(Object.keys(affichesLogo).length > 0 ? { affichesLogo } : {}),
           }),
         );
         logger.info(

@@ -1,10 +1,14 @@
 import {
   obtenirMedia,
   obtenirPhotoPublique,
+  obtenirSourceMedia,
+  obtenirSourcePhotoPublique,
   obtenirVersionMedia,
   obtenirVersionPhotoPublique,
   obtenirVersionsMedia,
   obtenirVersionsPhotosPubliques,
+  verifierSourceMedia,
+  verifierSourcePhotoPublique,
 } from '../infra/index';
 import { declinerMedia, miniatureSuffit, preparerEnseignes } from './photos';
 import {
@@ -27,6 +31,8 @@ const enseignes = (avecDepot: boolean) =>
     depot: avecDepot ? depot : null,
     version: obtenirVersionPhotoPublique,
     versions: obtenirVersionsPhotosPubliques,
+    verifierSource: verifierSourcePhotoPublique,
+    sourceLue: obtenirSourcePhotoPublique,
     suivi: suiviEnseignes,
   });
 const toutesLesEnseignes = enseignes(true);
@@ -42,6 +48,8 @@ const medias = () =>
     depot,
     version: obtenirVersionMedia,
     versions: obtenirVersionsMedia,
+    verifierSource: verifierSourceMedia,
+    sourceLue: obtenirSourceMedia,
     lire: (id, formats, version) => obtenirMedia(id, miniatureSuffit(formats), version),
     decliner: declinerMedia,
     suivi: suiviMedias,

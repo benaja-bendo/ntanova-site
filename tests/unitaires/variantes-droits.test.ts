@@ -611,6 +611,10 @@ describe('les routes statiques des images', () => {
       obtenirVersionsPhotosPubliques: vi.fn(),
       obtenirPhotoPublique: vi.fn(),
       obtenirVersionPhotoPublique: vi.fn(),
+      obtenirSourceMedia: vi.fn(async () => undefined),
+      obtenirSourcePhotoPublique: vi.fn(async () => undefined),
+      verifierSourceMedia: vi.fn(async () => true),
+      verifierSourcePhotoPublique: vi.fn(async () => true),
     };
     vi.resetModules();
     vi.stubEnv('DEV', dev);
@@ -718,6 +722,10 @@ describe('les routes statiques des images', () => {
       obtenirVersionsPhotosPubliques: vi.fn(),
       obtenirPhotoPublique: vi.fn(),
       obtenirVersionPhotoPublique: vi.fn(),
+      obtenirSourceMedia: vi.fn(async () => undefined),
+      obtenirSourcePhotoPublique: vi.fn(async () => undefined),
+      verifierSourceMedia: vi.fn(async () => true),
+      verifierSourcePhotoPublique: vi.fn(async () => true),
     };
     vi.resetModules();
     vi.stubEnv('DEV', false);

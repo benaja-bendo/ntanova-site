@@ -14,20 +14,39 @@ import {
   type PageDivision,
 } from '../../modele/geo-divisions';
 import { isolerLesLieuxAmbigus } from '../../modele/lieux-distincts';
-import type { DossierDImages, GalerieMontree } from '../../modele/image-servie';
+import { cleDImage, type DossierDImages, type GalerieMontree } from '../../modele/image-servie';
 import { listes, niveauxConnus } from '../../modele/listes';
 import type { EcoleListee } from '../../modele/plan-du-site';
 import type { DivisionPublique, DomainePublic, EcolePubliee } from '../../modele/ports';
 import type { HorairesPublies, VueDerivee } from '../../modele/publication';
-import { rattacheAuSite } from '../../modele/rattachement-images';
+import {
+  rattacheALaNouvelle,
+  rattacheALEtablissement,
+  rattacheAuSite,
+} from '../../modele/rattachement-images';
 import type { DonneesDeVue } from '../../modele/vues-derivees';
 import { creerCatalogue } from './catalogue';
 import {
+  verifierSourceStockage,
   versionDeLigne,
   versionMedia,
+  versionNouvelleDeLigne,
+  versionPhotoDeLigne,
   versionPhotoPublique,
+  type CheminsImage,
   type LigneMedia,
+  type LigneNouvelle,
+  type LignePhoto,
+  type SourceImage,
 } from './versions-images';
+
+export { verifierSourceStockage, type CheminsImage, type SourceImage };
+
+/** Versions, chemins et éventuelle preuve de lot des images lues dans la base, par clé `dossier/id|rattachement`. */
+export type VersionsImages = Map<
+  string,
+  { version: string; chemins: CheminsImage; source?: Readonly<SourceImage> }
+>;
 
 export interface Base {
   url: string;
@@ -232,6 +251,136 @@ export async function lireVersionsPubliees(
   return new Map(lignes.map((l) => [l.public_number, l.updated_at]));
 }
 
+export interface InfoFichePubliee {
+  id: string;
+  institutionId: string;
+  numero: number;
+  slug: string;
+  misAJourLe: string | null;
+}
+
+/**
+ * Les mêmes lignes que `lireAdressesPubliees`, avec l'identifiant, l'établissement et `updated_at` pour juger les médias et
+ * l'image de partage sans lecture de plus (ticket 316).
+ */
+export async function lireInfosPubliees(
+  base: Base,
+  numeros: readonly number[],
+  signal?: AbortSignal,
+): Promise<Map<number, InfoFichePubliee>> {
+  if (numeros.length === 0) return new Map();
+  const lignes = await lire<{
+    id: string;
+    institution_id: string;
+    public_number: number;
+    slug: string;
+    updated_at: string | null;
+  }>(
+    base,
+    `public_campuses?select=id,institution_id,public_number,slug,updated_at&public_number=in.(${numeros.join(',')})&order=public_number`,
+    signal,
+  );
+  return new Map(
+    lignes
+      .filter((l) => numeros.includes(l.public_number))
+      .map((l) => [
+        l.public_number,
+        {
+          id: l.id,
+          institutionId: l.institution_id,
+          numero: l.public_number,
+          slug: l.slug,
+          misAJourLe: l.updated_at,
+        },
+      ]),
+  );
+}
+
+export interface EtatMediasDeFiches {
+  versions: VersionsImages;
+  /** Sites qui ont actuellement une couverture choisie en base (empêche le repli sur l'enseigne). */
+  couvertures: Set<string>;
+  /** Photos de galerie actuellement publiques pour la fiche principale, dans leur ordre. */
+  galeriePrincipale: string[];
+}
+
+/**
+ * L'état courant des médias des fiches montrées sur une page (la fiche principale et ses voisines/autres sites) en trois
+ * lectures parallèles bornées à ces seuls sites (ticket 316).
+ */
+export async function lireMediasDeFiches(
+  base: Base,
+  sites: readonly { id: string; institutionId: string }[],
+  principaleId: string,
+  signal?: AbortSignal,
+): Promise<EtatMediasDeFiches> {
+  const siteIds = [...new Set(sites.map((s) => s.id))];
+  const instIds = [...new Set(sites.map((s) => s.institutionId))];
+  const filtre = (ids: readonly string[]) =>
+    ids.length === 1 ? `eq.${ids[0]}` : `in.(${ids.join(',')})`;
+  const [medias, photos, nouvelles] = await Promise.all([
+    lire<LigneMedia>(
+      base,
+      `public_campus_media?select=id,campus_id,institution_id,kind,storage_path,thumb_path&or=(campus_id.${filtre(siteIds)},institution_id.${filtre(instIds)})&order=sort_order,id`,
+      signal,
+    ),
+    lire<LignePhoto>(
+      base,
+      `public_campus_photos?select=id,campus_id,storage_path&campus_id=${filtre(siteIds)}&order=campus_id`,
+      signal,
+    ),
+    lire<LigneNouvelle>(
+      base,
+      `public_campus_posts?select=id,campus_id,media_path,media_thumb_path&campus_id=eq.${principaleId}&order=id`,
+      signal,
+    ),
+  ]);
+  const versions: VersionsImages = new Map();
+  const couvertures = new Set<string>();
+  const galeriePrincipale: string[] = [];
+  await Promise.all([
+    ...photos.map(async (p) => {
+      if (!p.storage_path) return;
+      const attendu = rattacheAuSite(p.campus_id);
+      const version = await versionPhotoDeLigne(p, attendu);
+      if (version)
+        versions.set(`${cleDImage({ dossier: 'photos', id: p.id })}|${attendu}`, {
+          version,
+          chemins: { plein: p.storage_path, mini: null },
+        });
+    }),
+    ...medias.map(async (m) => {
+      if (!m.storage_path) return;
+      if (m.kind === 'cover' && m.campus_id) couvertures.add(m.campus_id);
+      if (m.kind === 'gallery' && m.campus_id === principaleId) galeriePrincipale.push(m.id);
+      const attendu =
+        m.kind === 'logo' && m.institution_id
+          ? rattacheALEtablissement(m.institution_id)
+          : m.campus_id
+            ? rattacheAuSite(m.campus_id)
+            : null;
+      if (!attendu) return;
+      const version = await versionDeLigne(m, attendu);
+      if (version)
+        versions.set(`${cleDImage({ dossier: 'medias', id: m.id })}|${attendu}`, {
+          version,
+          chemins: { plein: m.storage_path, mini: m.thumb_path ?? null },
+        });
+    }),
+    ...nouvelles.map(async (n) => {
+      if (!n.media_path) return;
+      const attendu = rattacheALaNouvelle(n.campus_id);
+      const version = await versionNouvelleDeLigne(n, attendu);
+      if (version)
+        versions.set(`${cleDImage({ dossier: 'medias', id: n.id })}|${attendu}`, {
+          version,
+          chemins: { plein: n.media_path, mini: n.media_thumb_path ?? null },
+        });
+    }),
+  ]);
+  return { versions, couvertures, galeriePrincipale };
+}
+
 /**
  * La version publique d'une image pour la fiche qui l'attend (ticket 316), par les lectures du lot 3a : `null` si elle n'est plus
  * publique ou si elle est rattachée ailleurs.
@@ -249,9 +398,32 @@ export function lireVersionImage(
     : versionMedia(lireTout, id, attendu);
 }
 
+/** Comme `lireVersionImage`, en rendant aussi les chemins autorisés pour contrôler le stockage par `HEAD`. */
+export async function lireEtatImage(
+  base: Base,
+  dossier: DossierDImages,
+  id: string,
+  attendu: string,
+  signal?: AbortSignal,
+): Promise<{ version: string; chemins: CheminsImage } | null> {
+  const lireTout = <T>(chemin: string) => lire<T>(base, chemin, signal);
+  let chemins: CheminsImage | null = null;
+  const retenir = (_id: string, _v: string, c: CheminsImage) => {
+    chemins = c;
+  };
+  const version =
+    dossier === 'photos'
+      ? await versionPhotoPublique(lireTout, id, attendu, retenir)
+      : await versionMedia(lireTout, id, attendu, retenir);
+  return version && chemins ? { version, chemins } : null;
+}
+
 export interface GaleriePublique extends GalerieMontree {
+  campusId: string;
   /** La version de chaque photo, par identifiant. */
   versions: ReadonlyMap<string, string | null>;
+  /** Les chemins de stockage autorisés de chaque photo, pour le contrôle `HEAD` éventuel (jamais rendus). */
+  chemins: ReadonlyMap<string, CheminsImage>;
 }
 
 /** La galerie publique d'une école en ce moment (ticket 316), lue comme par le catalogue ; `null` si elle n'est plus publiée. */
@@ -275,6 +447,7 @@ export async function lireGalerie(
   );
   const attendu = rattacheAuSite(c.id);
   return {
+    campusId: c.id,
     slug: c.slug,
     nom: c.institution_name,
     photos: lignes.map((l) => ({
@@ -285,6 +458,9 @@ export async function lireGalerie(
     })),
     versions: new Map(
       await Promise.all(lignes.map(async (l) => [l.id, await versionDeLigne(l, attendu)] as const)),
+    ),
+    chemins: new Map(
+      lignes.map((l) => [l.id, { plein: l.storage_path, mini: l.thumb_path ?? null }] as const),
     ),
   };
 }
@@ -298,14 +474,16 @@ export async function lireDonneesDeVue(
   base: Base,
   vue: VueDerivee,
   signal: AbortSignal,
-): Promise<DonneesDeVue> {
+): Promise<DonneesDeVue & { versionsImages: VersionsImages }> {
+  const versionsImages: VersionsImages = new Map();
   const catalogue = creerCatalogue(base.url, base.cle, {
     sansContours: vue !== 'zones',
     vue,
     signal,
+    versionsImages,
   });
   const [divisions, ecoles] = await Promise.all([catalogue.divisions(), catalogue.ecoles()]);
-  return { divisions, ecoles };
+  return { divisions, ecoles, versionsImages };
 }
 
 /**
@@ -315,18 +493,20 @@ export async function lireDonneesDeVue(
 export async function lireDonneesDeListe(
   base: Base,
   signal: AbortSignal,
-): Promise<DonneesDeVue & { domaines: DomainePublic[] }> {
+): Promise<DonneesDeVue & { domaines: DomainePublic[]; versionsImages: VersionsImages }> {
+  const versionsImages: VersionsImages = new Map();
   const catalogue = creerCatalogue(base.url, base.cle, {
     sansContours: true,
     vue: 'recherche',
     signal,
+    versionsImages,
   });
   const [divisions, ecoles, domaines] = await Promise.all([
     catalogue.divisions(),
     catalogue.ecoles(),
     catalogue.domaines(),
   ]);
-  return { divisions, ecoles, domaines };
+  return { divisions, ecoles, domaines, versionsImages };
 }
 
 /**
@@ -454,6 +634,7 @@ export interface DonneesDeFiche {
   proches: { ecole: EcolePubliee; distanceM: number }[];
   /** La zone de la fiche compte une autre école publiée (le lien « les écoles de … » sous les écoles proches). */
   autreEcoleDansLaZone: boolean;
+  versionsImages: VersionsImages;
 }
 
 /**
@@ -493,7 +674,8 @@ export async function lireFicheCiblee(
   const proches = ecolesProches(enBref(principale), autour.map(enBref));
   const aLire = [principale.id, ...freres.map((f) => f.id), ...proches.map((p) => p.ecole.id)];
 
-  const catalogue = creerCatalogue(base.url, base.cle, { sansContours: true });
+  const versionsImages: VersionsImages = new Map();
+  const catalogue = creerCatalogue(base.url, base.cle, { sansContours: true, versionsImages });
   const [lues, divisionsLues] = await Promise.all([
     catalogue.ecolesDesSites(aLire),
     divisionsDe(base),
@@ -530,5 +712,5 @@ export async function lireFicheCiblee(
       )
     ).some((l) => !sans.has(l.public_number));
   }
-  return { e, zone, autres, proches: trouvees, autreEcoleDansLaZone };
+  return { e, zone, autres, proches: trouvees, autreEcoleDansLaZone, versionsImages };
 }

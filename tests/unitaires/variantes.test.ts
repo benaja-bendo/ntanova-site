@@ -80,6 +80,10 @@ function catalogue(source: Uint8Array) {
       async (attendus: ReadonlyMap<string, string>) =>
         new Map([...attendus.keys()].map((id) => [id, publics.get(id) ?? null])),
     ),
+    obtenirSourceMedia: vi.fn(async () => undefined),
+    obtenirSourcePhotoPublique: vi.fn(async () => undefined),
+    verifierSourceMedia: vi.fn(async () => true),
+    verifierSourcePhotoPublique: vi.fn(async () => true),
   };
   return faux;
 }
@@ -644,6 +648,144 @@ describe('la version publique lue dans la projection', () => {
       );
       expect(requetes.filter((r) => r.startsWith('/rest/'))).toHaveLength(2);
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('V2 (ticket 316) : le dépôt NTANOVA_VARIANTES vérifie l’ETag fort du stockage, rejette un écrasement au même chemin et ne cache jamais sans preuve forte', async () => {
+    const { creerCatalogue } = await import('../../src/infra/supabase/catalogue');
+    const { depotDossier, preparerVariantes } = await import('../../src/partage/variantes');
+    const { aUnePreuveDeSource, empreinteDeSource } = await import('../../src/modele/image-servie');
+    const bleu = new Uint8Array(
+      await sharp({
+        create: { width: 40, height: 40, channels: 3, background: { r: 0, g: 0, b: 255 } },
+      })
+        .png()
+        .toBuffer(),
+    );
+    const vert = new Uint8Array(
+      await sharp({
+        create: { width: 40, height: 40, channels: 3, background: { r: 0, g: 255, b: 0 } },
+      })
+        .png()
+        .toBuffer(),
+    );
+    let octetsCourants = bleu;
+    let entetesCourants: Record<string, string> = { ETag: '"etag-bleu"' };
+    const appels: string[] = [];
+    const cheminStockage = 'ecoles/400002/logo.png';
+    const ligne = {
+      id: ID_LOGO,
+      campus_id: null,
+      institution_id: ETABLISSEMENT,
+      kind: 'logo',
+      storage_path: cheminStockage,
+      thumb_path: null,
+    };
+    const attendu = `etablissement:${ETABLISSEMENT}`;
+    vi.stubGlobal('fetch', async (adresse: string | URL, init?: RequestInit) => {
+      const u = new URL(String(adresse));
+      const methode = init?.method ?? 'GET';
+      appels.push(`${methode} ${u.pathname}`);
+      if (u.pathname === `/storage/v1/object/releves/${cheminStockage}`) {
+        return new Response(methode === 'HEAD' ? null : octetsCourants, {
+          status: 200,
+          headers: entetesCourants,
+        });
+      }
+      if (u.pathname.endsWith('/public_campus_media')) return Response.json([ligne]);
+      return Response.json([]);
+    });
+    const releve = { sources: new Map(), sourcesInvalides: new Set<string>() };
+    const REG = Symbol.for('ntanova.publication-images');
+    (globalThis as Record<symbol, unknown>)[REG] = releve;
+    try {
+      const fairePreparateur = () => {
+        const cat = creerCatalogue('https://stockage-v2.invalid', 'cle-publique');
+        return preparerVariantes({
+          genre: 'medias',
+          depot: depotDossier(dossier),
+          version: (id, a) => cat.versionMedia!(id, a),
+          lire: (id, _f, v) => cat.lireMedia!(id, false, v),
+          verifierSource: async (id, v, s) =>
+            aUnePreuveDeSource(s) ? cat.verifierSourceMedia!(id, v, s) : false,
+          sourceLue: async (id, v) => cat.sourceMedia!(id, v),
+          decliner: async (src, fmts) => ({
+            portrait: false,
+            fichiers: Object.fromEntries(
+              await Promise.all(
+                fmts.map(async (f) => [f, new Uint8Array(await sharp(src).webp().toBuffer())]),
+              ),
+            ),
+          }),
+        });
+      };
+
+      // 1. Construction 1 avec ETag fort -> télécharge, met en dépôt avec preuve et alimente `releve.sources`.
+      const v1 = await fairePreparateur()(ID_LOGO, ['logo'], attendu);
+      expect(appels.filter((a) => a.startsWith('GET /storage/'))).toHaveLength(1);
+      expect(releve.sources.get(`medias/${ID_LOGO}`)).toEqual({
+        plein: await empreinteDeSource('etag:"etag-bleu"'),
+      });
+
+      // 2. Construction 2 (redémarrage) avec le même ETag fort -> succès dépôt (0 GET, 1 HEAD), `releve.sources` toujours alimenté.
+      appels.length = 0;
+      releve.sources.clear();
+      const v2 = await fairePreparateur()(ID_LOGO, ['logo'], attendu);
+      expect(appels.filter((a) => a.startsWith('GET /storage/'))).toHaveLength(0);
+      expect(appels.filter((a) => a.startsWith('HEAD /storage/'))).toHaveLength(1);
+      expect(Buffer.compare(v2.fichiers['logo']!, v1.fichiers['logo']!)).toBe(0);
+      expect(releve.sources.get(`medias/${ID_LOGO}`)).toEqual({
+        plein: await empreinteDeSource('etag:"etag-bleu"'),
+      });
+
+      // 3. Remplacement bleu -> vert au même chemin, SQL inchangé, ETag fort changé -> HEAD rejette le dépôt, re-télécharge le vert.
+      octetsCourants = vert;
+      entetesCourants = { ETag: '"etag-vert"' };
+      appels.length = 0;
+      releve.sources.clear();
+      const v3 = await fairePreparateur()(ID_LOGO, ['logo'], attendu);
+      expect(appels.filter((a) => a.startsWith('HEAD /storage/'))).toHaveLength(1);
+      expect(appels.filter((a) => a.startsWith('GET /storage/'))).toHaveLength(1);
+      expect(Buffer.compare(v3.fichiers['logo']!, v1.fichiers['logo']!)).not.toBe(0);
+      expect(releve.sources.get(`medias/${ID_LOGO}`)).toEqual({
+        plein: await empreinteDeSource('etag:"etag-vert"'),
+      });
+
+      // 4. Ancienne entrée de dépôt sans champ `source` -> jamais réutilisée, re-téléchargée.
+      const dossierImage = join(dossier, 'medias', ID_LOGO);
+      const [entree] = await readdir(dossierImage);
+      const fichierManifeste = join(dossierImage, entree!, 'manifeste.json');
+      const brut = JSON.parse(
+        await (await import('node:fs/promises')).readFile(fichierManifeste, 'utf8'),
+      );
+      delete brut.source;
+      await writeFile(fichierManifeste, JSON.stringify(brut));
+      appels.length = 0;
+      await fairePreparateur()(ID_LOGO, ['logo'], attendu);
+      expect(appels.filter((a) => a.startsWith('GET /storage/'))).toHaveLength(1);
+
+      // 5. Stockage sans ETag fort (absent, ETag faible, date+taille) -> jamais mis en dépôt et `releve.sources` reste vide.
+      for (const headersInvalides of [
+        {},
+        { ETag: 'W/"etag-vert"' },
+        { 'Last-Modified': 'Mon, 14 Dec 2026 00:00:00 GMT' },
+        {
+          'Last-Modified': 'Mon, 14 Dec 2026 00:00:00 GMT',
+          'Content-Length': String(vert.length),
+        },
+      ] as Record<string, string>[]) {
+        await rm(dossierImage, { recursive: true, force: true });
+        entetesCourants = headersInvalides;
+        releve.sources.clear();
+        releve.sourcesInvalides.clear();
+        await fairePreparateur()(ID_LOGO, ['logo'], attendu);
+        expect(releve.sources.has(`medias/${ID_LOGO}`)).toBe(false);
+        const restes = await readdir(dossierImage).catch(() => []);
+        expect(restes.filter((n) => !n.endsWith('.verrou'))).toEqual([]);
+      }
+    } finally {
+      delete (globalThis as Record<symbol, unknown>)[REG];
       vi.unstubAllGlobals();
     }
   });

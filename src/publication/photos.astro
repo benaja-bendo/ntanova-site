@@ -1,0 +1,35 @@
+---
+// La page des photos d'une école calculée à la visite lorsqu'une photo change depuis la construction (ticket 316, essai) :
+// les mêmes gabarits que la construction (`PhotosEcole.astro`), sur les seules photos encore publiques dont les octets
+// construits sont à jour. Seul le Worker l'appelle (`rendu.ts`).
+import { PUBLIC_WHATSAPP } from 'astro:env/client';
+import type { EcolePubliee } from '../modele/ports';
+import { lienWhatsApp } from '../modele/whatsapp';
+import PhotosEcole from '../ui/fiche/PhotosEcole.astro';
+import PagePublique from '../ui/PagePublique.astro';
+import { lireManifeste } from './manifeste';
+import { ENTETE_CALCUL, ENTETE_GALERIE, prendreGalerie } from './rendu';
+
+const jeton = Astro.request.headers.get(ENTETE_GALERIE) ?? '';
+const galerie = prendreGalerie(jeton);
+if (!galerie) return new Response(null, { status: 404, headers: { [ENTETE_CALCUL]: 'oui' } });
+const { jour } = await lireManifeste();
+const whatsapp = lienWhatsApp(PUBLIC_WHATSAPP, 'Bonjour NTanova, ');
+const ecole = {
+  nom: galerie.nom,
+  slug: galerie.slug,
+  numero: String(galerie.numero),
+  medias: { logo: null, couverture: null, galerie: [...galerie.photos] },
+} as unknown as EcolePubliee;
+Astro.response.headers.set(ENTETE_CALCUL, 'oui');
+---
+
+<PagePublique
+  titre={`Photos · ${ecole.nom} · NTanova`}
+  description={`Les photos de ${ecole.nom}, contrôlées par NTanova.`}
+  whatsapp={whatsapp}
+  chemin={`/ecoles/${ecole.slug}-${ecole.numero}/photos/`}
+  jourDeLAnnuaire={jour}
+>
+  <PhotosEcole e={ecole} />
+</PagePublique>

@@ -13,13 +13,15 @@ import { lieuIsole } from '../modele/lieux-distincts';
 import { pageDeLaFiche } from '../modele/page-fiche';
 import { cheminImagePartage } from '../modele/partage';
 import { cheminPhotoPublique } from '../modele/photos-publiques';
+import { ressourceFraiche } from '../modele/publication';
 import { lienWhatsApp } from '../modele/whatsapp';
 import FicheEcole from '../ui/FicheEcole.astro';
 import PagePublique from '../ui/PagePublique.astro';
 import { formulairesOuverts } from '../ui/formulaires/ouverture';
-import { sansImagesAbsentes } from './images';
+import { DELAI_DE_LA_VISITE_MS } from './environnement';
+import { clesDeLaPrincipale, sansImagesAbsentes, sourcesStockageVerifiees } from './images';
 import { lireManifeste, lireStatique } from './manifeste';
-import { ENTETE_CALCUL, ENTETE_SANS } from './rendu';
+import { ENTETE_CALCUL, ENTETE_CONTROLES, ENTETE_SANS, prendreControles } from './rendu';
 import { dimensionsWebp } from './webp';
 
 const numero = Number(/-([1-9]\d{5})$/.exec(Astro.params.fiche ?? '')?.[1]);
@@ -28,20 +30,42 @@ if (!numero || !PUBLIC_SUPABASE_URL || !PUBLIC_SUPABASE_PUBLISHABLE_KEY)
 const sans = new Set(
   (Astro.request.headers.get(ENTETE_SANS) ?? '').split(',').filter(Boolean).map(Number),
 );
-const { lireFicheCiblee } = await obtenirLecturesDeFiche();
-const donnees = await lireFicheCiblee(
-  { url: PUBLIC_SUPABASE_URL, cle: PUBLIC_SUPABASE_PUBLISHABLE_KEY },
-  numero,
-  sans,
-);
+const { lireFicheCiblee, verifierSourceStockage } = await obtenirLecturesDeFiche();
+const b = { url: PUBLIC_SUPABASE_URL, cle: PUBLIC_SUPABASE_PUBLISHABLE_KEY };
+const donnees = await lireFicheCiblee(b, numero, sans);
 if (!donnees) return new Response(null, { status: 404 });
 
-const { jour, fichiers } = await lireManifeste();
-const e = sansImagesAbsentes(donnees.e, fichiers);
+const manifeste = await lireManifeste();
+const { jour, fichiers, images } = manifeste;
+const jetonControles = Astro.request.headers.get(ENTETE_CONTROLES) ?? '';
+const memo = jetonControles ? prendreControles(jetonControles) : undefined;
+const clesPresentes = clesDeLaPrincipale(donnees.e, donnees.versionsImages);
+// Carte d’une école proche : couverture, sinon enseigne, sinon logo. Les autres sites sont des liens texte.
+for (const { ecole } of donnees.proches) {
+  const { couverture, logo } = ecole.medias ?? {};
+  if (couverture) clesPresentes.push(`medias/${couverture.id}`);
+  else if (ecole.photo) clesPresentes.push(`photos/${ecole.photo.id}`);
+  else if (logo) clesPresentes.push(`medias/${logo.id}`);
+}
+const sourcesVerifiees = await sourcesStockageVerifiees({
+  cles: clesPresentes,
+  images,
+  versions: donnees.versionsImages,
+  verifier: (chemins, attendu) =>
+    verifierSourceStockage(b, chemins, attendu, AbortSignal.timeout(DELAI_DE_LA_VISITE_MS)),
+  memo,
+});
+const verification = {
+  fichiers,
+  images,
+  versions: donnees.versionsImages,
+  sourcesVerifiees,
+};
+const e = sansImagesAbsentes(donnees.e, verification);
 const { zone } = donnees;
-const autres = donnees.autres.map((x) => sansImagesAbsentes(x, fichiers));
+const autres = donnees.autres.map((x) => sansImagesAbsentes(x, verification));
 const proches = donnees.proches.map((p) => ({
-  ecole: sansImagesAbsentes(p.ecole, fichiers),
+  ecole: sansImagesAbsentes(p.ecole, verification),
   distanceM: p.distanceM,
 }));
 const fiche = pageDeLaFiche(e, zone, {
@@ -61,7 +85,11 @@ const lieuDesProches =
   proches.length > 0 && donnees.autreEcoleDansLaZone && !lieuIsole(zone)
     ? { nom: deLieu(zone.division.nom, zone.division.niveau), lien: lienDivision(zone.chemin) }
     : null;
-const image = fichiers.has(cheminImagePartage(e)) ? fiche.apercu.image : undefined;
+const cheminPartage = cheminImagePartage(e);
+const partageFrais =
+  (manifeste.ressources?.has(cheminPartage) || fichiers.has(cheminPartage)) &&
+  ressourceFraiche({ majConstruite: manifeste.versions?.[e.numero], majBase: e.misAJourLe });
+const image = partageFrais ? fiche.apercu.image : undefined;
 Astro.response.headers.set(ENTETE_CALCUL, 'oui');
 ---
 

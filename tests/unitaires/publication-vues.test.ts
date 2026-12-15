@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { APIContext } from 'astro';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { creerCatalogue } from '../../src/infra/supabase/catalogue';
+import { versionDeLigne, versionPhotoDeLigne } from '../../src/infra/supabase/versions-images';
 import { MENTION_ODBL, type FeatureZone } from '../../src/modele/carte/donnees';
 import {
   niveauxDeLAccueil,
@@ -33,9 +34,13 @@ import { ligneDeEcole } from '../../src/modele/ligne-ecole';
 import { lignesDeRecherche } from '../../src/modele/recherche';
 import type { DivisionPublique, DomainePublic, EcolePubliee } from '../../src/modele/ports';
 import { demandeDe } from '../../src/modele/publication';
+import { rattacheALEtablissement, rattacheAuSite } from '../../src/modele/rattachement-images';
 import { pageDesVilles } from '../../src/modele/villes';
 import { lireLAccueil, lireLesVilles } from '../../src/publication/compteurs';
 import type { EnvPublication } from '../../src/publication/environnement';
+import { empreinteDeSource, type SourceImage } from '../../src/modele/image-servie';
+import { sansImagesAbsentes, sourcesVerifieesParLot } from '../../src/publication/images';
+import type { ImageConstruite } from '../../src/publication/manifeste';
 import { lireFicheCiblee } from '../../src/infra/supabase/fiche-ciblee';
 import { lireLeLieu, type Lieu } from '../../src/publication/lieu';
 import { lireLaListe } from '../../src/publication/liste';
@@ -129,6 +134,7 @@ vi.mock('../../src/publication/manifeste', () => ({
   lireManifeste: async () => ({
     entetes: {},
     fichiers: FICHIERS,
+    images: imagesManifeste,
     pages: {},
     construitLe: '',
     ...lieuxConstruits,
@@ -219,11 +225,54 @@ const image = (n: number, kind: string, o: object) => ({
   caption: null,
   sort_order: 0,
   taken_at: null,
+  storage_path: `ecoles/prive/${uuid(n)}.webp`,
+  thumb_path: null as string | null,
   ...o,
 });
 
-/** Les images écrites par la dernière construction : toutes celles de la base de départ. */
-const FICHIERS = { has: (f: string) => !f.includes(uuid(34)) };
+/** Les images écrites par la dernière construction : toutes celles de la base de départ, sauf `fichiersAbsents`. */
+let fichiersAbsents = new Set<string>([uuid(34)]);
+const FICHIERS = { has: (f: string) => ![...fichiersAbsents].some((motif) => f.includes(motif)) };
+let imagesManifeste: Record<string, ImageConstruite> | undefined;
+
+async function snapshotImages(): Promise<Record<string, ImageConstruite>> {
+  const sorties: Record<string, ImageConstruite> = {};
+  for (const p of b.enseignes) {
+    if (!FICHIERS.has(`/photos/${p.id}.webp`)) continue;
+    const ec = b.ecoles.find((e) => e.id === p.campus_id);
+    if (!ec) continue;
+    const attendu = rattacheAuSite(p.campus_id);
+    const version = await versionPhotoDeLigne(p, attendu);
+    if (version) {
+      sorties[`photos/${p.id}`] = {
+        numeros: [ec.public_number],
+        attendu,
+        version,
+      };
+    }
+  }
+  for (const m of b.images) {
+    if (!FICHIERS.has(`/medias/${m.id}-`)) continue;
+    const attendu = m.campus_id
+      ? rattacheAuSite(m.campus_id)
+      : m.institution_id
+        ? rattacheALEtablissement(m.institution_id)
+        : null;
+    if (!attendu) continue;
+    const numeros = b.ecoles
+      .filter((e) => (m.campus_id ? e.id === m.campus_id : e.institution_id === m.institution_id))
+      .map((e) => e.public_number);
+    const version = await versionDeLigne(m, attendu);
+    if (version) {
+      sorties[`medias/${m.id}`] = {
+        numeros,
+        attendu,
+        version,
+      };
+    }
+  }
+  return sorties;
+}
 
 const A = 482913;
 const T = 564971;
@@ -300,8 +349,8 @@ const baseNeuve = () => ({
     },
   ],
   enseignes: [
-    { id: uuid(41), campus_id: uuid(1), taken_at: null },
-    { id: uuid(42), campus_id: uuid(2), taken_at: null },
+    { id: uuid(41), campus_id: uuid(1), taken_at: null, storage_path: `releves/${uuid(41)}.webp` },
+    { id: uuid(42), campus_id: uuid(2), taken_at: null, storage_path: `releves/${uuid(42)}.webp` },
   ],
   images: [
     image(31, 'logo', { institution_id: uuid(1001) }),
@@ -391,14 +440,21 @@ const parPages = async (adresse: string | URL | Request, init?: RequestInit) => 
   return page;
 };
 
-/** Ce qu'écrirait une construction propre faite maintenant : le catalogue entier, puis les mêmes fichiers. */
-async function construire(): Promise<Record<string, string>> {
+/** Ce qu'écrirait une construction propre faite maintenant ; sans preuve de lot, les vues omettent les références d'images invérifiables (V2). */
+async function construire(o: { avecImages?: boolean } = {}): Promise<Record<string, string>> {
   const catalogue = creerCatalogue(BASE.url, BASE.cle);
-  const [divisions, ecoles, domaines] = await Promise.all([
+  const [divisions, ecolesBrutes, domaines] = await Promise.all([
     catalogue.divisions(),
     catalogue.ecoles(),
     catalogue.domaines(),
   ]);
+  const ecoles = o.avecImages
+    ? ecolesBrutes
+    : ecolesBrutes.map((e) => ({
+        ...e,
+        photo: null,
+        ...(e.medias ? { medias: { logo: null, couverture: null, galerie: [] } } : {}),
+      }));
   const carte = donneesDeLaCarte({ divisions, ecoles });
   const demande = { site: new URL('https://ntanova.com') } as APIContext;
   const index = {
@@ -524,8 +580,10 @@ async function refuse(chemin: string, anciens: string[] = []) {
 
 beforeEach(async () => {
   b = baseNeuve();
+  fichiersAbsents = new Set([uuid(34)]);
   vi.stubGlobal('fetch', parPages);
   formulaires.ouverts = false;
+  imagesManifeste = await snapshotImages();
   disque = await construire();
   lieuxConstruits = {};
 });
@@ -709,23 +767,86 @@ describe('lot 3b (ticket 316) : la recherche et la carte à la visite', () => {
     for (const v of INDEX) expect(await (await demander(v)).text(), v).toBe(corps);
   });
 
-  it('une image posée depuis la construction n’a pas de fichier : ni la liste, ni la recherche ne l’annoncent', async () => {
+  it('une couverture posée depuis la construction n’a pas de fichier : aucune vue ne l’annonce et l’enseigne n’est pas empruntée', async () => {
     const ligne = async () =>
       ((await (await demander(RECHERCHE)).json()) as { i: string; vc?: string }[]).find(
         (l) => l.i === uuid(2),
       )!;
-    const enseigne = await ligne();
-    expect(enseigne.vc).toContain(uuid(42));
+    // Sans preuve de lot au contrat SQL/stockage, les références invérifiables sont omises dès le départ.
+    expect((await ligne()).vc).toBeUndefined();
     b.images.push(image(34, 'cover', { campus_id: uuid(2) }));
     for (const v of [LISTE, RECHERCHE]) {
       const corps = await (await demander(v)).text();
       expect(corps, v).toContain(`-${T}/`);
       expect(corps, v).not.toContain(uuid(34));
+      expect(corps, v).not.toContain(uuid(42));
     }
-    // Son enseigne construite reste montrée ; retirée à son tour, plus aucune image.
-    expect(await ligne()).toEqual(enseigne);
+    expect((await ligne()).vc).toBeUndefined();
+    b.images.pop();
     b.enseignes.splice(1, 1);
     expect((await ligne()).vc).toBeUndefined();
+  });
+
+  it('médias remplacés sous le même identifiant (A3), enseigne absente sur la carte (A4), rattachement, variante partielle et manifeste sans images', async () => {
+    const etagsAvant = new Map<string, string>();
+    for (const v of [LISTE, RECHERCHE, POINTS])
+      etagsAvant.set(v, (await demander(v)).headers.get('ETag')!);
+
+    // Sans preuve de lot, les vues n'émettent déjà aucune référence vers 31, 32, 41 ou 42 ; le corps reste identique (304 légitime) et sans aucun lien 503.
+    b.images.find((m) => m.id === uuid(32))!.storage_path = 'ecoles/prive/couv-v2.webp';
+    b.images.find((m) => m.id === uuid(31))!.storage_path = 'ecoles/prive/logo-v2.webp';
+    for (const v of [LISTE, RECHERCHE]) {
+      const r = await demander(v);
+      expect(r.status, v).toBe(200);
+      const corps = await r.text();
+      expect(corps, v).not.toContain(uuid(32));
+      expect(corps, v).not.toContain(uuid(31));
+      expect(corps, v).not.toContain(uuid(41));
+      expect(corps, v).not.toContain(uuid(42));
+      expect((await demander(v, conditionnel(etagsAvant.get(v)!))).status, v).toBe(304);
+    }
+
+    // A3 sur l'enseigne du témoin (42) remplacée sous le même identifiant -> absente de toutes les vues, y compris /carte/ecoles.geojson.
+    b.enseignes.find((p) => p.id === uuid(42))!.storage_path = 'releves/42-v2.webp';
+    for (const v of [LISTE, RECHERCHE, POINTS]) {
+      const r = await demander(v);
+      expect(r.status, v).toBe(200);
+      expect(await r.text(), v).not.toContain(uuid(42));
+    }
+
+    // A4 : nouvelle enseigne posée depuis la construction (absente des fichiers/manifeste) -> jamais annoncée sur /carte/ecoles.geojson ni ailleurs.
+    fichiersAbsents.add(uuid(49));
+    b.enseignes = [
+      { id: uuid(49), campus_id: uuid(2), taken_at: null, storage_path: 'releves/49.webp' },
+    ];
+    for (const v of [LISTE, RECHERCHE, POINTS])
+      expect(await (await demander(v)).text(), v).not.toContain(uuid(49));
+    const points = (await (await demander(POINTS)).json()) as {
+      features: { properties: { id: string; photo: string | null } }[];
+    };
+    expect(points.features.find((f) => f.properties.id === uuid(2))!.properties.photo).toBeNull();
+
+    // Variante partielle absente (-carree.webp absente) -> image exclue.
+    b = baseNeuve();
+    fichiersAbsents = new Set([uuid(34), `${uuid(42)}-carree.webp`]);
+    imagesManifeste = await snapshotImages();
+    for (const v of [LISTE, RECHERCHE, POINTS])
+      expect(await (await demander(v)).text(), v).not.toContain(uuid(42));
+
+    // Image rattachée ailleurs en base (campus_id changé) -> exclue.
+    b = baseNeuve();
+    fichiersAbsents = new Set([uuid(34)]);
+    imagesManifeste = await snapshotImages();
+    b.images.find((m) => m.id === uuid(32))!.campus_id = uuid(2);
+    for (const v of [LISTE, RECHERCHE, POINTS])
+      expect(await (await demander(v)).text(), v).not.toContain(uuid(32));
+
+    // Manifeste sans `images` -> échec fermé : aucune image annoncée.
+    imagesManifeste = undefined;
+    for (const v of [LISTE, RECHERCHE, POINTS]) {
+      const corps = await (await demander(v)).text();
+      expect(corps, v).not.toMatch(new RegExp([31, 32, 41, 42].map(uuid).join('|')));
+    }
   });
 
   it('le cadre de la carte : l’étendue des zones construites suffit, même pour un contour irrégulier', async () => {
@@ -1692,6 +1813,7 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
           id: uuid(5000 + i),
           campus_id: e.id,
           taken_at: null,
+          storage_path: `releves/${uuid(5000 + i)}.webp`,
         }))),
       () => b.enseignes,
       new RegExp(uuid(6000)),
@@ -1721,6 +1843,7 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
           id: uuid(5000 + i),
           campus_id: e.id,
           taken_at: null,
+          storage_path: `releves/${uuid(5000 + i)}.webp`,
         }))),
       () => b.enseignes,
       new RegExp(uuid(6000)),
@@ -1740,10 +1863,19 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
       };
       peupler(1001);
       remplir();
-      const avant = await duTemoin();
+      imagesManifeste = await snapshotImages();
+      const vueCible = v === POINTS ? 'points' : 'recherche';
+      const estMedia = nom === 'public_campus_photos' || nom === 'public_campus_media';
+      const lireTemoin = async () => {
+        if (!estMedia) return duTemoin();
+        const cat = creerCatalogue(BASE.url, BASE.cle, { sansContours: true, vue: vueCible });
+        const e = (await cat.ecoles()).find((x) => x.id === temoin);
+        return JSON.stringify(e);
+      };
+      const avant = await lireTemoin();
       expect(avant).toMatch(attendu);
       unefois(nom, 0, () => void (lignes() as unknown[]).shift());
-      expect(await duTemoin()).toBe(avant);
+      expect(await lireTemoin()).toBe(avant);
       expect(b.entrePages).toBeNull();
     },
   );
@@ -1772,5 +1904,92 @@ describe('lot 3b (ticket 316) : des écoles changent entre deux pages de la mêm
     b.entrePages = (nom, debut) => void (nom === 'public_campuses' && debuts.push(String(debut)));
     expect(await creerCatalogue(BASE.url, BASE.cle).ecoles()).toHaveLength(1001);
     expect(debuts).toEqual(['0', '1000']);
+  });
+});
+
+describe('lot 3b (ticket 316, V2) : zéro lien 503 dans /ecoles/, /recherche.json et /carte/ecoles.geojson', () => {
+  it('sans preuve de lot : omet les références invérifiables, 0 appel stockage sur 2 puis 30 écoles, chiffre la perte sur le témoin sain', async () => {
+    const statiqueAvecImages = await construire({ avecImages: true });
+    // Sur le témoin sain T (enseigne 42) et l'école A (couverture 32 + logo 31), la construction statique citait ces médias.
+    expect(statiqueAvecImages[RECHERCHE]).toContain(uuid(31));
+    expect(statiqueAvecImages[RECHERCHE]).toContain(uuid(32));
+    expect(statiqueAvecImages[RECHERCHE]).toContain(uuid(42));
+    expect(statiqueAvecImages[POINTS]).toContain(uuid(42));
+
+    for (const taille of [2, 30]) {
+      if (taille > 2) {
+        b.ecoles = Array.from({ length: taille }, (_, i) =>
+          ecole(i + 1, 480000 + i, `École ${i + 1}`, i % 2 === 0 ? 'tt' : 'mo'),
+        );
+        b.enseignes = b.ecoles.map((e, i) => ({
+          id: uuid(500 + i),
+          campus_id: e.id,
+          taken_at: null,
+          storage_path: `releves/${uuid(500 + i)}.webp`,
+        }));
+        b.images = b.ecoles.flatMap((e, i) => [
+          image(700 + i, 'cover', { campus_id: e.id }),
+          image(900 + i, 'logo', { institution_id: e.institution_id }),
+        ]);
+        imagesManifeste = await snapshotImages();
+      }
+      for (const v of [LISTE, RECHERCHE, POINTS]) {
+        b.lectures.length = 0;
+        const r = await demander(v);
+        expect(r.status, `${taille} ${v}`).toBe(200);
+        const corps = await r.text();
+        expect(corps, `${taille} ${v}`).not.toMatch(/\/(?:medias|photos)\//);
+        expect(
+          b.lectures.filter((l) => l.includes('storage')),
+          `${taille} ${v}`,
+        ).toEqual([]);
+        // Un corps déjà dépourvu des références invérifiables et inchangé peut rester en 304.
+        const etag = r.headers.get('ETag')!;
+        expect((await demander(v, conditionnel(etag))).status, `${taille} ${v} 304`).toBe(304);
+      }
+    }
+  });
+
+  it('avec preuve fiable par lot : conserve les images prouvées et retire immédiatement couverture ou enseigne passée de "a" à "b" sans emprunt', async () => {
+    const hashA = await empreinteDeSource('etag:"a"');
+    const hashB = await empreinteDeSource('etag:"b"');
+    const imagesAvecSource = await snapshotImages();
+    for (const img of Object.values(imagesAvecSource)) {
+      img.source = { plein: hashA };
+    }
+    const cat = creerCatalogue(BASE.url, BASE.cle);
+    const ecoles = await cat.ecoles();
+    const versionsLot = new Map<string, { version: string; source?: Readonly<SourceImage> }>();
+    for (const [cle, img] of Object.entries(imagesAvecSource)) {
+      versionsLot.set(`${cle}|${img.attendu}`, { version: img.version, source: { plein: hashA } });
+    }
+    const filtrer = () => {
+      const verif = {
+        fichiers: FICHIERS as unknown as ReadonlySet<string>,
+        images: imagesAvecSource,
+        versions: versionsLot,
+        sourcesVerifiees: sourcesVerifieesParLot(versionsLot, imagesAvecSource),
+      };
+      return ecoles.map((e) => sansImagesAbsentes(e, verif));
+    };
+
+    // 1. État initial sain : couverture 32 et logo 31 sur A, enseigne 42 sur le témoin T sont conservés.
+    const initiales = filtrer();
+    expect(initiales.find((e) => e.id === uuid(1))!.medias?.couverture?.id).toBe(uuid(32));
+    expect(initiales.find((e) => e.id === uuid(1))!.medias?.logo?.id).toBe(uuid(31));
+    expect(initiales.find((e) => e.id === uuid(2))!.photo?.id).toBe(uuid(42));
+
+    // 2. Couverture 32 passe de "a" à "b" (SQL inchangé) -> retirée de A sans emprunter son enseigne 41 ; témoin T garde 42.
+    versionsLot.get(`medias/${uuid(32)}|${rattacheAuSite(uuid(1))}`)!.source = { plein: hashB };
+    const apresCouv = filtrer();
+    expect(apresCouv.find((e) => e.id === uuid(1))!.medias?.couverture).toBeNull();
+    expect(apresCouv.find((e) => e.id === uuid(1))!.photo).toBeNull();
+    expect(apresCouv.find((e) => e.id === uuid(2))!.photo?.id).toBe(uuid(42));
+
+    // 3. Enseigne 42 du témoin passe de "a" à "b" (SQL inchangé) -> retirée du témoin ; logo 31 de A reste sain.
+    versionsLot.get(`photos/${uuid(42)}|${rattacheAuSite(uuid(2))}`)!.source = { plein: hashB };
+    const apresEns = filtrer();
+    expect(apresEns.find((e) => e.id === uuid(2))!.photo).toBeNull();
+    expect(apresEns.find((e) => e.id === uuid(1))!.medias?.logo?.id).toBe(uuid(31));
   });
 });

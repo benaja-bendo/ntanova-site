@@ -29,10 +29,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { aUnePreuveDeSource, type SourceImage } from '../modele/image-servie';
 
 export interface Variantes {
   fichiers: Record<string, Uint8Array>;
   portrait: boolean;
+  /** Empreinte(s) d'un validateur HTTP fort du stockage, jamais un original ni un chemin privé. */
+  source?: Readonly<SourceImage>;
 }
 
 /** Changer ce numéro quand une recette (taille, qualité, budget) change : les anciennes préparations ne servent plus. */
@@ -98,7 +101,11 @@ export function depotDossier(racine: string): DepotVariantes {
   return {
     async lire(cle) {
       const dossier = chemin(cle);
-      let manifeste: { portrait: boolean; fichiers: Record<string, string> };
+      let manifeste: {
+        portrait: boolean;
+        fichiers: Record<string, string>;
+        source?: Readonly<SourceImage>;
+      };
       try {
         manifeste = JSON.parse(await readFile(join(dossier, 'manifeste.json'), 'utf8'));
       } catch (e) {
@@ -117,7 +124,11 @@ export function depotDossier(racine: string): DepotVariantes {
         await rm(dossier, { recursive: true, force: true });
         return null;
       }
-      return { fichiers, portrait: manifeste.portrait === true };
+      return {
+        fichiers,
+        portrait: manifeste.portrait === true,
+        ...(aUnePreuveDeSource(manifeste.source) ? { source: manifeste.source } : {}),
+      };
     },
 
     async reserver(cle) {
@@ -153,7 +164,11 @@ export function depotDossier(racine: string): DepotVariantes {
         // Le manifeste en dernier : un dossier sans lui n'est jamais lu comme complet.
         await writeFile(
           join(temporaire, 'manifeste.json'),
-          JSON.stringify({ portrait: variantes.portrait, fichiers }),
+          JSON.stringify({
+            portrait: variantes.portrait,
+            fichiers,
+            ...(aUnePreuveDeSource(variantes.source) ? { source: variantes.source } : {}),
+          }),
         );
         await rm(final, { recursive: true, force: true });
         await rename(temporaire, final);
@@ -255,6 +270,20 @@ export interface OptionsVariantes {
   /** La source de l'image ; `version`, quand elle vient d'être lue, évite de redemander ses chemins. */
   lire: (id: string, formats: readonly string[], version?: string) => Promise<Uint8Array>;
   decliner: (source: Uint8Array, formats: readonly string[]) => Promise<Variantes>;
+  /**
+   * Contrôle par `HEAD` qu'une entrée du dépôt `NTANOVA_VARIANTES` concorde toujours avec les octets actuels du stockage.
+   * Si absent (faux catalogue), la preuve de stockage n'est pas exigée.
+   */
+  verifierSource?: (
+    id: string,
+    version: string,
+    attendu: Readonly<SourceImage> | undefined,
+  ) => Promise<boolean>;
+  /**
+   * Preuve forte relevée lors du dernier téléchargement de cette version : `SourceImage` si prouvée, `null` si le stockage
+   * n'a renvoyé aucun ETag fort (ne pas mettre en dépôt), `undefined` hors stockage distant.
+   */
+  sourceLue?: (id: string, version: string) => Promise<SourceImage | null | undefined>;
   /** Ce qui a été rendu par image, partagé entre préparateurs d'un même genre (un par requête en développement). */
   suivi?: Map<string, Rendue>;
 }
@@ -290,21 +319,34 @@ export function preparerVariantes(o: OptionsVariantes): PreparateurVariantes {
     formats: readonly string[],
   ) => {
     const cle = cleVariantes(o.genre, id, version, formats);
-    // Une préparation à qui manque un format demandé (manifeste incomplet) se refait et se réécrit (revue Gemini, 13/12).
+    // Une préparation à qui manque un format demandé (manifeste incomplet) ou dont la source stockage n'est plus prouvée se
+    // refait et se réécrit (revue Gemini 13/12, V2 ticket 316).
     const complete = (v: Variantes | null) => (v && formats.every((f) => v.fichiers[f]) ? v : null);
-    const deja = complete(await depot.lire(cle));
+    const valide = async (v: Variantes | null): Promise<Variantes | null> => {
+      const c = complete(v);
+      if (!c) return null;
+      if (!o.verifierSource) return c;
+      return (await o.verifierSource(id, version, c.source)) ? c : null;
+    };
+    const deja = await valide(await depot.lire(cle));
     if (deja) return deja;
     const liberer = await depot.reserver(cle);
     try {
       // L'attente du verrou a pu durer : le droit est relu avant de prendre ce qu'une autre préparation a laissé. Sans attente,
-      // les relectures après le calcul et au rendu suffisent (arbitrage du 13/12).
-      if (liberer.attente !== false && (await relire(id)) !== version) throw retiree();
-      const pendant = complete(await depot.lire(cle));
-      if (pendant) return pendant;
+      // aucune autre préparation n'a écrit entre-temps ; les relectures après le calcul et au rendu suffisent (arbitrage du 13/12).
+      if (liberer.attente !== false) {
+        if ((await relire(id)) !== version) throw retiree();
+        const pendant = await valide(await depot.lire(cle));
+        if (pendant) return pendant;
+      }
       const variantes = await o.decliner(await o.lire(id, formats, version), formats);
       if ((await relire(id)) !== version) throw retiree();
-      await depot.ecrire(cle, variantes);
-      return variantes;
+      const source = o.sourceLue ? await o.sourceLue(id, version) : undefined;
+      const preuve = source ?? undefined;
+      if (source === undefined || aUnePreuveDeSource(preuve)) {
+        await depot.ecrire(cle, preuve ? { ...variantes, source: preuve } : variantes);
+      }
+      return preuve ? { ...variantes, source: preuve } : variantes;
     } finally {
       await liberer();
     }
