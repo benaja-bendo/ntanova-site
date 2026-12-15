@@ -282,6 +282,25 @@ describe('publication ciblée (ticket 311) : ce qu’une page calculée doit mon
       .join('')}<li class="etiquette-type">Privée</li></ul></article>`;
   const attendu = { slug: 'a', horaires: ['matin'], revision: 'r2' };
 
+  const vide = { slug: 'a', horaires: [], revision: null };
+
+  it.each(['data-horaires-servis', 'data-horaires-servis=""'])(
+    'accepte les horaires vides sans équipements avec %s',
+    (attribut) => {
+      expect(ecartAvecLaBase(`<article ${attribut}></article>`, vide)).toBeNull();
+    },
+  );
+
+  it('refuse un attribut absent même sans horaires attendus', () => {
+    expect(ecartAvecLaBase('<article></article>', vide)).toBe('horaires servis');
+  });
+
+  it('refuse deux valeurs contradictoires même si la première est exacte', () => {
+    const html =
+      page('r2', 'matin', ['Le matin seulement']) + '<div data-horaires-servis="soir"></div>';
+    expect(ecartAvecLaBase(html, attendu)).toBe('horaires servis');
+  });
+
   it('accepte la révision complète et les horaires visibles exacts', () => {
     expect(ecartAvecLaBase(page('r2', 'matin', ['Le matin seulement']), attendu)).toBeNull();
     // Les horaires servis gardent l'ordre de la base ; les visibles, l'ordre du référentiel.

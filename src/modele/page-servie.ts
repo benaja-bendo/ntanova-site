@@ -197,12 +197,17 @@ const unSeul = (html: string, attribut: string): string | null => {
   return v ?? null;
 };
 
+/** Valeur brute des horaires, vide comprise. Absence ou contradiction donne null. */
+export function lireHorairesServis(html: string): string | null {
+  return unSeul(html, ATTRIBUT_HORAIRES_SERVIS);
+}
+
 /**
  * Les valeurs que porte une fiche servie ; `null` : rien de sûr (construction d'avant ce lot, deux valeurs différentes,
  * un mot inconnu). Une liste vide se lit : la fiche n'en dit rien.
  */
 export function lireValeursServies(html: string): ValeursServies | null {
-  const h = unSeul(html, ATTRIBUT_HORAIRES_SERVIS);
+  const h = lireHorairesServis(html);
   const q = unSeul(html, ATTRIBUT_EQUIPEMENTS_SERVIS);
   if (h === null || q === null) return null;
   const horaires: ValeursServies['horaires'] = [];

@@ -4,7 +4,7 @@
  * le Worker et son registre s'en servent, les tests les éprouvent sans réseau.
  */
 import { libelleHoraire } from './libelles';
-import { encoderHorairesServis } from './page-servie';
+import { encoderHorairesServis, lireHorairesServis } from './page-servie';
 import { libellesDesHoraires } from './presentation-fiche';
 import { instantDeVersion } from './version-publique';
 
@@ -190,7 +190,7 @@ export function ecartAvecLaBase(html: string, attendu: HorairesPublies): string 
     ? revisions.size === 1 && revisions.has(attendu.revision)
     : revisions.size === 0;
   if (!revisionJuste) return 'révision';
-  if (/data-horaires-servis="([^"]*)"/.exec(html)?.[1] !== encoderHorairesServis(attendu.horaires))
+  if (lireHorairesServis(html) !== encoderHorairesServis(attendu.horaires))
     return 'horaires servis';
   const montres = [...html.matchAll(/<li class="etiquette-type"[^>]*>\s*([^<]*?)\s*<\/li>/g)]
     .map((m) => m[1]!)
