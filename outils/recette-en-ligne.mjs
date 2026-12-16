@@ -22,6 +22,24 @@ const arg = (nom) => {
   const i = process.argv.indexOf(`--${nom}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 };
+if (
+  process.argv.includes('--help') ||
+  process.argv.includes('--aide') ||
+  process.argv.length <= 2
+) {
+  console.log(`Recette en ligne de la publication ciblée, guidée, sur l'école de test seulement.
+
+  node outils/recette-en-ligne.mjs --adresse https://publication-essai.ntanova.com \\
+       --ecole /ecoles/<nom>-<numéro>/ --temoin /ecoles/<autre-nom>-<autre-numéro>/ [--mesures fichier.json]
+
+  --adresse   le Worker d'essai ciblé (ou, pour s'exercer, http://127.0.0.1:<port>) ; toute autre adresse est refusée
+  --ecole     l'école de test : son titre doit commencer par « ${MARQUE_TEST} »
+  --temoin    une vraie école éloignée de plus de 5 km, qui ne doit jamais changer
+  --mesures   un fichier où écrire les mesures (JSON)
+
+Le script dit chaque geste à faire, attend Entrée, puis lit ce que le site montre. Il se termine par RECETTE VERTE ou par les échecs.`);
+  process.exit(0);
+}
 const adresse = (arg('adresse') ?? '').replace(/\/$/, '');
 const ecole = arg('ecole') ?? '';
 const temoin = arg('temoin') ?? '';
@@ -71,8 +89,11 @@ const pilote = {
       )}`,
     ),
   renommer: async (nom) => {
+    const sqlNom = nom.replaceAll("'", "''");
     await attendre(
-      `GESTE 4, nom changé. Dans l'administration, changer le nom de l'établissement de test en « ${nom} » (l'adresse de la fiche change avec lui ; l'ancienne doit renvoyer vers la nouvelle).`,
+      `GESTE 4, nom changé. Dans l'administration (Propositions de la direction, ou « Identité » de l'école), changer le nom de l'établissement de test en « ${nom} » ; l'adresse de la fiche change avec lui, l'ancienne doit renvoyer vers la nouvelle. OU, dans l'éditeur SQL de Supabase :${sql(
+        `update public.institutions set name = '${sqlNom}', updated_at = now()\n where id in (select c.institution_id from public.campuses c join public.institutions i on i.id = c.institution_id\n   where c.public_number = ${numero} and i.name like '${MARQUE_TEST}%');\nupdate public.campuses c set slug = prive.slug_campus_renomme(c.id, c.division_id, '${sqlNom}'), updated_at = now()\n where c.public_number = ${numero} and c.institution_id in (select id from public.institutions where name like '${MARQUE_TEST}%');`,
+      )}`,
     );
     const reponse = await terminal.question(
       '    Colle la NOUVELLE adresse de la fiche (/ecoles/…-' +

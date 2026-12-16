@@ -54,16 +54,22 @@ const constat = (vrai, texte) => {
 const etape = (titre) => console.log(`\n— ${titre}`);
 const nombre = (requete) => Number(sql(requete));
 
-/** Les alarmes que Wrangler a notées entre deux positions du journal. */
-const alarmesEntre = (debut, fin) =>
-  [
-    ...readFileSync(journal, 'utf8')
-      .slice(debut, fin)
-      .matchAll(/MESURE alarme appels=(\d+) ms=(\d+)/g),
-  ].map((m) => ({
-    appels: Number(m[1]),
+/**
+ * Les alarmes que Wrangler a notées entre deux positions du journal. Les positions sont des OCTETS (la sortie de Wrangler contient
+ * des caractères sur plusieurs octets) : le tampon se découpe avant d'être lu en texte. Les appels d'une alarme sont ceux que
+ * l'instrument a vus dans son contexte, y compris ceux des tâches qu'elle a lancées sans les attendre.
+ */
+const alarmesEntre = (debut, fin) => {
+  const texte = readFileSync(journal).subarray(debut, fin).toString('utf8');
+  const appels = new Map();
+  for (const m of texte.matchAll(/MESURE appel alarme=(\d+)/g))
+    appels.set(m[1], (appels.get(m[1]) ?? 0) + 1);
+  return [...texte.matchAll(/MESURE alarme id=(\d+) ms=(\d+)/g)].map((m) => ({
+    id: m[1],
+    appels: appels.get(m[1]) ?? 0,
     ms: Number(m[2]),
   }));
+};
 const position = () => statSync(journal).size;
 const resume = (alarmes) => {
   const avecAppels = alarmes.filter((a) => a.appels > 0);

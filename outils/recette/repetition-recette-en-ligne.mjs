@@ -3,21 +3,25 @@
 // en SQL sur la pile éphémère et le site est la construction ciblée servie par Wrangler. Elle prouve deux choses :
 //   - la recette est VERTE sur un site qui publie comme il le doit ;
 //   - la recette est ROUGE quand on introduit un défaut exprès (`--defaut`) : un retrait qui n'arrive jamais jusqu'à l'adresse
-//     (`retrait`), des horaires qui ne sont jamais recalculés (`horaires`).
+//     (`retrait`), un relevé qui ne passe plus, jeton changé à la base (`releve`) : le Worker ne relève plus la file, les fiches des
+//     écoles voisines ne suivent plus ; l'adresse de l'école elle-même reste juste, la base confirmant le droit de servir à chaque visite.
 //
-//   node outils/recette/repetition-recette-en-ligne.mjs [--defaut retrait|horaires] [--journal fichier] [--mesures fichier.json]
+//   node outils/recette/repetition-recette-en-ligne.mjs [--defaut retrait|releve] [--navigateurs chromium,chrome]
+//        [--journal fichier] [--mesures fichier.json]
+// Avec `--navigateurs`, la même histoire est rejouée ensuite par chacun de ces navigateurs (`navigateurs-recette.mjs`).
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { creerBanc, RACINE } from './banc-publication.mjs';
 import { jouerLaRecette, MARQUE_TEST } from './recette-en-ligne.mjs';
+import { jouerSurNavigateur } from './navigateurs-recette.mjs';
 
 const arg = (nom) => {
   const i = process.argv.indexOf(`--${nom}`);
   return i >= 0 ? process.argv[i + 1] : undefined;
 };
 const DEFAUT = arg('defaut');
-if (DEFAUT && !['retrait', 'horaires'].includes(DEFAUT)) {
-  console.error('--defaut : retrait ou horaires.');
+if (DEFAUT && !['retrait', 'releve'].includes(DEFAUT)) {
+  console.error('--defaut : retrait ou releve.');
   process.exit(2);
 }
 const banc = creerBanc({
@@ -72,8 +76,9 @@ try {
   await banc.demarrerPublication(dossier, join(banc.travail, 'etat'));
   await banc.etat();
 
-  // Le défaut exprès : le Worker ne reçoit plus le relevé (jeton faux) : plus aucun geste n'arrive jusqu'à l'adresse de la fiche.
-  if (DEFAUT === 'horaires') {
+  // Le défaut exprès « releve » : le Worker ne reçoit plus le relevé (jeton faux). Les gestes sur l'école de test arrivent encore à son
+  // adresse (la base confirme le droit de servir à la visite) ; ce que la recette doit voir manquer, c'est la fiche de l'école voisine.
+  if (DEFAUT === 'releve') {
     dire(
       'DÉFAUT INTRODUIT : le jeton du relevé change à la base ; le Worker garde l’ancien (plus de relevé).',
     );
@@ -128,12 +133,39 @@ try {
     journal: dire,
     ...(delais ? { delais } : {}),
   });
+  // Les navigateurs : la même histoire, vue par chacun, à la suite (une école de test, un seul Worker).
+  const navigateurs = [];
+  const anciens = [ecole];
+  for (const cle of (arg('navigateurs') ?? '').split(',').filter(Boolean)) {
+    dire(`— Le navigateur « ${cle} »`);
+    const courante = chemin(NUMERO_TEST);
+    anciens.push(courante);
+    const vu = await jouerSurNavigateur({
+      cle,
+      adresse: banc.origine,
+      ecole: courante,
+      temoin,
+      pilote,
+      nouveauNom: `${MARQUE_TEST} École renommée par ${cle}`,
+      anciens: [...new Set(anciens)],
+      pasMs: 400,
+      journal: dire,
+      ...(delais ? { delais } : {}),
+    });
+    anciens.push(vu.chemin);
+    navigateurs.push(vu);
+  }
   const mesures = arg('mesures');
   if (mesures)
-    writeFileSync(mesures, JSON.stringify({ defaut: DEFAUT ?? null, ...resultat }, null, 2));
+    writeFileSync(
+      mesures,
+      JSON.stringify({ defaut: DEFAUT ?? null, ...resultat, navigateurs }, null, 2),
+    );
   constats.push(resultat);
   // Sans défaut, la recette doit être verte (hors étapes en attente) ; avec défaut, elle doit être rouge : c'est ce qu'on prouve.
-  code = DEFAUT ? (resultat.vert ? 1 : 0) : resultat.vert ? 0 : 1;
+  const toutVert = resultat.vert && navigateurs.every((n) => n.vert);
+  const toutRouge = !resultat.vert && navigateurs.every((n) => !n.vert);
+  code = DEFAUT ? (toutRouge ? 0 : 1) : toutVert ? 0 : 1;
   dire(
     DEFAUT
       ? resultat.vert
@@ -143,6 +175,8 @@ try {
         ? 'La recette est verte sur le site qui publie comme il le doit.'
         : 'LA RECETTE EST ROUGE SANS DÉFAUT INTRODUIT : à corriger.',
   );
+  for (const n of navigateurs)
+    dire(`${n.nom} : ${n.vert ? 'recette verte' : `recette rouge (${n.echecs} échec(s))`}`);
 } catch (e) {
   console.error(e.stack ?? String(e));
 } finally {

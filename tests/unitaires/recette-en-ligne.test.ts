@@ -6,6 +6,11 @@ import {
   jouerLaRecette,
   MARQUE_TEST,
 } from '../../outils/recette/recette-en-ligne.mjs';
+import {
+  jouerSurNavigateur,
+  NAVIGATEURS,
+  verifierApresAnnulation,
+} from '../../outils/recette/navigateurs-recette.mjs';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -351,5 +356,59 @@ describe('la lecture d’une fiche', () => {
     expect(a.horaires).toBe('matin,soir');
     expect(estEcoleDeTest(`<title>${MARQUE_TEST} A</title>`)).toBe(true);
     expect(estEcoleDeTest('<title>A</title>')).toBe(false);
+  });
+});
+
+describe('la recette des navigateurs', () => {
+  const base = {
+    ecole: '/ecoles/test-ntanova-ecole-1/',
+    temoin: '/ecoles/ecole-2/',
+    pilote: {},
+    nouveauNom: '[Test NTanova] École renommée',
+  };
+  it('ne joue qu’en local : le Worker d’essai ciblé, les sites réels et toute adresse hors du poste sont refusés avant de lancer un navigateur', async () => {
+    for (const adresse of [
+      'https://publication-essai.ntanova.com',
+      'https://ntanova.com',
+      'https://essai.ntanova.com',
+      'http://exemple.invalid:4491',
+      'http://127.0.0.1',
+      '',
+    ])
+      await expect(jouerSurNavigateur({ ...base, cle: 'chromium', adresse })).rejects.toThrow(
+        /qu’en local/,
+      );
+  });
+  it('refuse un navigateur inconnu', async () => {
+    await expect(
+      // @ts-expect-error : une clé qui n'existe pas
+      jouerSurNavigateur({ ...base, cle: 'netscape', adresse: 'http://127.0.0.1:4491' }),
+    ).rejects.toThrow(/inconnu/);
+  });
+  it('ne connaît que deux navigateurs prêts à l’emploi, sans rien télécharger', () => {
+    expect(Object.keys(NAVIGATEURS)).toEqual(['chromium', 'chrome']);
+  });
+  it('l’examen après l’annulation ne joue lui aussi qu’en local, avec un navigateur et un mode connus', async () => {
+    const o = {
+      cle: 'chromium' as const,
+      adresse: 'http://127.0.0.1:4491',
+      mode: 'aucun' as const,
+      retirees: ['/ecoles/a-1/'],
+      ancienne: '/ecoles/b-2/',
+      nouvelle: '/ecoles/c-2/',
+      titreNouveau: 'C',
+    };
+    await expect(verifierApresAnnulation({ ...o, adresse: 'https://ntanova.com' })).rejects.toThrow(
+      /qu’en local/,
+    );
+    await expect(
+      verifierApresAnnulation({ ...o, adresse: 'https://publication-essai.ntanova.com' }),
+    ).rejects.toThrow(/qu’en local/);
+    // @ts-expect-error : un navigateur qui n'existe pas
+    await expect(verifierApresAnnulation({ ...o, cle: 'netscape' })).rejects.toThrow(/inconnu/);
+    // @ts-expect-error : un mode qui n'existe pas
+    await expect(verifierApresAnnulation({ ...o, mode: 'peut-etre' })).rejects.toThrow(
+      /Mode inconnu/,
+    );
   });
 });

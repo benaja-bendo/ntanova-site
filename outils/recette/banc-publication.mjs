@@ -261,6 +261,14 @@ export function creerBanc(options = {}) {
     };
   };
   banc.etat = async () => (await banc.administration('etat')).json;
+  /**
+   * Le déclencheur d'une minute de la production (`triggers.crons`), à la main : il réveille le registre, qui relève alors seul.
+   * En local, Wrangler ne le lance pas ; sans lui, un Worker que personne ne visite ne relève jamais.
+   */
+  banc.cron = async () => {
+    const r = await fetch(`${origine}/cdn-cgi/local/scheduled`).catch(() => null);
+    if (!r?.ok) await banc.etat();
+  };
   banc.jusqua = async (quoi, condition, delaiMs = 60_000, pasMs = 50) => {
     const debut = performance.now();
     for (;;) {

@@ -103,6 +103,7 @@ try {
   etape('1. L’essai (A) relève avec le jeton T1');
   reglerJeton(T1);
   await A.demarrerPublication(dossier, join(A.travail, 'etat-a'), reglages(T1));
+  await A.cron();
   const six = N.slice(0, 6);
   for (const n of six) bascule(n);
   await A.jusqua('A traite les six horaires', () => ouvertes() === 0, 90_000, 500);
@@ -166,6 +167,7 @@ try {
   etape('4. La production (B) démarre avec T2 : elle traite ce qui attend, une seule fois');
   const debutB = performance.now();
   await B.demarrerPublication(dossier, join(B.travail, 'etat-b'), reglages(T2));
+  await B.cron();
   await A.jusqua('B traite la file', () => ouvertes() === 0, 120_000, 500);
   mesures.rattrapageDeBSecondes = Math.round((performance.now() - debutB) / 1000);
   for (const n of fenetre) {
@@ -199,9 +201,17 @@ try {
   constat(eB.releves.echecs === 0, `B relève sans échec (échecs ${eB.releves.echecs})`);
   const pagesA = new Set((await A.etat()).pages.map((p) => p.numero));
   const pagesB = new Set(eB.pages.map((p) => p.numero));
+  // Ce qui prouve « une seule fois » : aucune tâche de PUBLICATION de B pour une école qu'A a déjà traitée. B recalcule bien certaines
+  // de ces pages, mais comme VOISINES de l'école retirée (« retrait de N ») : c'est voulu, leur section « Écoles proches » change.
+  const refaites = eB.taches.filter(
+    (t) => six.includes(t.numero) && (t.motif === 'publication' || t.motif.startsWith('reprise')),
+  );
+  const parVoisinage = eB.taches.filter(
+    (t) => six.includes(t.numero) && /^(retrait|rétablissement) de /.test(t.motif),
+  );
   constat(
-    [...pagesB].every((n) => !six.includes(n)),
-    `B n'a recalculé aucune des 6 pages déjà faites par A (${pagesB.size} pages calculées par B)`,
+    refaites.length === 0,
+    `B ne refait aucune des 6 publications déjà faites par A (${refaites.length} tâche de publication sur ces écoles ; ${parVoisinage.length} pages recalculées parce que voisines de l'école retirée, ce qui est voulu ; ${pagesB.size} pages calculées par B en tout)`,
   );
   mesures.appliques = {
     a: appliquesA2.size,
@@ -217,6 +227,7 @@ try {
   );
   const dernier = N.slice(10, 12);
   await B.demarrerPublication(dossier, join(B.travail, 'etat-b'), reglages(T3));
+  await B.cron();
   for (const n of dernier) bascule(n);
   const debutRefus = performance.now();
   await B.jusqua('B refusé', async () => ((await releveDe(B))?.echecs ?? 0) >= 2, 90_000, 500);
