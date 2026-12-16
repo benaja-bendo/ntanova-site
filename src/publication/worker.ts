@@ -79,71 +79,101 @@ interface Contexte {
 
 export default {
   async fetch(request: Request, env: EnvPublication, contexte: Contexte): Promise<Response> {
-    const url = new URL(request.url);
-    brancher(env.ASSETS);
-    // Le manifeste est pour le Worker seul, qui le lit par la liaison.
-    if (cheminNormalise(url.pathname) === CHEMIN_MANIFESTE) return absente(env, request.method);
-    if (url.pathname.startsWith('/_publication/')) return administration(request, env, url);
-    const demande = demandeDe(url.pathname);
-    if (demande.genre === 'passe' || (request.method !== 'GET' && request.method !== 'HEAD'))
-      return env.ASSETS.fetch(request);
-    const perimetre = perimetreDe(env);
-    // Retour arrière : le Worker ne juge plus rien, tous les fichiers construits répondent.
-    if (perimetre === 'aucun') return fichierConstruit(request, env);
-    try {
-      // Hors du périmètre des écoles : ces vues se lisent dans la dernière construction, sans lire la base ni le registre. Une école
-      // retirée peut y rester citée jusqu'à la construction suivante ; sa page, ses ressources et ses images, elles, se ferment.
-      if (
-        perimetre === 'fiches' &&
-        (demande.genre === 'liste' ||
-          demande.genre === 'page' ||
-          demande.genre === 'vue' ||
-          demande.genre === 'index')
-      )
-        return await envoyerLeFichier(request, env, url, demande.canonique);
-      if (demande.genre === 'liste')
-        return url.pathname === demande.canonique
-          ? await envoyerLeCalcul(request, env, demande.canonique, await rendreListe(env, contexte))
-          : redirection(`${demande.canonique}${url.search}`);
-      if (demande.genre === 'page')
-        return url.pathname === demande.canonique
-          ? await envoyerLeCalcul(
-              request,
-              env,
-              demande.canonique,
-              await rendrePage(env, contexte, demande.page),
-            )
-          : redirection(`${demande.canonique}${url.search}`);
-      if (demande.genre === 'lieu')
-        return await servirLieu(request, env, contexte, url, demande, perimetre);
-      if (demande.genre === 'vue') return await servirVue(request, env, url, demande);
-      if (demande.genre === 'index') return await servirIndex(request, env, url, demande);
-      if (demande.genre === 'image') return await servirImage(request, env, url, demande);
-      if (estRessourceDeFiche(demande.genre))
-        return await servirRessource(request, env, url, demande as DemandeRessource);
-      if (demande.genre === 'photos')
-        return await servirGalerie(request, env, contexte, url, demande.numero, demande.canonique);
-      return await servir(request, env, contexte, url, demande as DemandeDePage);
-    } catch (e) {
-      console.error(`publication : ${e instanceof Error ? e.message : String(e)}`);
-      return indisponible(
-        env,
-        request.method,
-        demande.genre === 'image'
-          ? null
-          : demande.genre === 'page'
-            ? PAGE_INDISPONIBLE
-            : ['liste', 'lieu', 'index'].includes(demande.genre)
-              ? LISTE_INDISPONIBLE
-              : undefined,
-      );
-    }
+    if (env.PUBLICATION_SANS_MOTEURS !== 'oui') return servirLaRequete(request, env, contexte);
+    return sansMoteurs(request, await servirLaRequete(request, env, contexte));
   },
   /** La tâche planifiée ne fait que réveiller le registre : son alarme relève ensuite seule. */
   async scheduled(_: unknown, env: EnvPublication): Promise<void> {
     await registre(env, '/reveiller');
   },
 };
+
+/**
+ * Le Worker d'essai de la publication ciblée (`PUBLICATION_SANS_MOTEURS=oui`, lot 3c) n'est pour aucun moteur de recherche : toute
+ * réponse dit `noindex`, et `/robots.txt` interdit tout. Il ne change que la réponse, jamais ce qui est servi ni décidé : le périmètre,
+ * les droits et les retraits sont ceux de la production.
+ */
+function sansMoteurs(requete: Request, reponse: Response): Response {
+  const url = new URL(requete.url);
+  if (cheminNormalise(url.pathname) === '/robots.txt' && ['GET', 'HEAD'].includes(requete.method))
+    return new Response(requete.method === 'HEAD' ? null : 'User-agent: *\nDisallow: /\n', {
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    });
+  // Une copie : les en-têtes d'une redirection ou d'un fichier construit ne se modifient pas en place.
+  const sortie = new Response(reponse.body, reponse);
+  sortie.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  return sortie;
+}
+
+async function servirLaRequete(
+  request: Request,
+  env: EnvPublication,
+  contexte: Contexte,
+): Promise<Response> {
+  const url = new URL(request.url);
+  brancher(env.ASSETS);
+  // Le manifeste est pour le Worker seul, qui le lit par la liaison.
+  if (cheminNormalise(url.pathname) === CHEMIN_MANIFESTE) return absente(env, request.method);
+  if (url.pathname.startsWith('/_publication/')) return administration(request, env, url);
+  const demande = demandeDe(url.pathname);
+  if (demande.genre === 'passe' || (request.method !== 'GET' && request.method !== 'HEAD'))
+    return env.ASSETS.fetch(request);
+  const perimetre = perimetreDe(env);
+  // Retour arrière : le Worker ne juge plus rien, tous les fichiers construits répondent.
+  if (perimetre === 'aucun') return fichierConstruit(request, env);
+  try {
+    // Hors du périmètre des écoles : ces vues se lisent dans la dernière construction, sans lire la base ni le registre. Une école
+    // retirée peut y rester citée jusqu'à la construction suivante ; sa page, ses ressources et ses images, elles, se ferment.
+    if (
+      perimetre === 'fiches' &&
+      (demande.genre === 'liste' ||
+        demande.genre === 'page' ||
+        demande.genre === 'vue' ||
+        demande.genre === 'index')
+    )
+      return await envoyerLeFichier(request, env, url, demande.canonique);
+    if (demande.genre === 'liste')
+      return url.pathname === demande.canonique
+        ? await envoyerLeCalcul(request, env, demande.canonique, await rendreListe(env, contexte))
+        : redirection(`${demande.canonique}${url.search}`);
+    if (demande.genre === 'page')
+      return url.pathname === demande.canonique
+        ? await envoyerLeCalcul(
+            request,
+            env,
+            demande.canonique,
+            await rendrePage(env, contexte, demande.page),
+          )
+        : redirection(`${demande.canonique}${url.search}`);
+    if (demande.genre === 'lieu')
+      return await servirLieu(request, env, contexte, url, demande, perimetre);
+    if (demande.genre === 'vue') return await servirVue(request, env, url, demande);
+    if (demande.genre === 'index') return await servirIndex(request, env, url, demande);
+    if (demande.genre === 'image') return await servirImage(request, env, url, demande);
+    if (estRessourceDeFiche(demande.genre))
+      return await servirRessource(request, env, url, demande as DemandeRessource);
+    if (demande.genre === 'photos')
+      return await servirGalerie(request, env, contexte, url, demande.numero, demande.canonique);
+    return await servir(request, env, contexte, url, demande as DemandeDePage);
+  } catch (e) {
+    console.error(`publication : ${e instanceof Error ? e.message : String(e)}`);
+    return indisponible(
+      env,
+      request.method,
+      demande.genre === 'image'
+        ? null
+        : demande.genre === 'page'
+          ? PAGE_INDISPONIBLE
+          : ['liste', 'lieu', 'index'].includes(demande.genre)
+            ? LISTE_INDISPONIBLE
+            : undefined,
+    );
+  }
+}
 
 /**
  * Les cinq ressources statiques numérotées (ticket 316) : jamais remplacées par le HTML d'une fiche, jamais traitées comme

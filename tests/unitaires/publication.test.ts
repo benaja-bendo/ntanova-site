@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ancienneAdresseConstruite,
   entetesDeToutLeSite,
@@ -34,6 +34,7 @@ import {
 } from '../../src/modele/publication';
 import type { EnvPublication, EtatObjet } from '../../src/publication/environnement';
 import type { Manifeste } from '../../src/publication/manifeste';
+import { BudgetDAppels, compterLesAppels, limiteDAppels } from '../../src/publication/budget';
 import { RegistrePublication } from '../../src/publication/registre';
 import type { FicheCalculee } from '../../src/publication/rendu';
 import { avecLesStylesDe } from '../../src/publication/styles';
@@ -53,6 +54,8 @@ const etatBase = vi.hoisted(() => ({
   anciennes: [] as { numero: number; slug: string; adresse: string[] }[],
   fusions: [] as { numero: number; slug: string; adresse: string[]; vers: number }[],
   lectures: [] as string[],
+  /** Lot 3c : les appels sortants qu'une recherche d'écoles proches fait (0 hors des essais du budget d'une alarme). */
+  appelsVoisines: 0,
   /** Ticket 316, ressources d'identité : ce que la base dit aujourd'hui de l'identité de chaque fiche (`identiteDeLigne`). */
   identites: new Map<number, string>(),
   identitesCoupees: false,
@@ -66,6 +69,8 @@ vi.mock('../../src/ui/formulaires/ouverture', () => ({ formulairesOuverts: false
 vi.mock('../../src/infra/index', () => ({
   obtenirLecturesDeFiche: async () => ({
     lireVoisinesAuRetour: async () => {
+      for (let i = 0; i < etatBase.appelsVoisines; i += 1)
+        await fetch('https://base.test/voisines');
       if (etatBase.coupee) throw new Error('Lecture de la base refusée (503).');
       return etatBase.voisines;
     },
@@ -176,15 +181,18 @@ const source = vi.hoisted(() => {
     etat: string;
     erreur: string | null;
   }[] = [];
-  return { toutes, accusesPerdus: 0, coupee: false };
+  /** Lot 3c : `appels` fait de chaque relevé et de chaque accusé un appel sortant, comme en ligne (0 hors des essais du budget). */
+  return { toutes, accusesPerdus: 0, coupee: false, appels: false };
 });
 vi.mock('../../src/publication/source', () => ({
   sourceDe: () => ({
     lire: async () => {
+      if (source.appels) await fetch('https://base.test/lire');
       if (source.coupee) throw new Error('Lecture de la base refusée (503).');
       return source.toutes.filter((i) => i.etat === 'a_faire').map((i) => ({ ...i }));
     },
     clore: async (id: string, issue: string, erreur: string | null) => {
+      if (source.appels) await fetch('https://base.test/clore');
       if (source.accusesPerdus > 0) {
         source.accusesPerdus -= 1;
         throw new Error('accusé perdu');
@@ -435,7 +443,7 @@ describe('publication ciblée (ticket 311) : l’ordre et les retraits', () => {
 });
 
 // Un objet durable de poche : SQLite en mémoire, transactions réelles, alarme que le test déclenche lui-même.
-function registreDEssai(delais = '0,0,0,0') {
+function registreDEssai(delais = '0,0,0,0', reglages: Partial<EnvPublication> = {}) {
   const db = new DatabaseSync(':memory:');
   const attentes: Promise<unknown>[] = [];
   let alarme: number | null = null;
@@ -465,13 +473,15 @@ function registreDEssai(delais = '0,0,0,0') {
     blockConcurrencyWhile: <T>(fn: () => Promise<T>) => fn(),
     waitUntil: (p: Promise<unknown>) => void attentes.push(p),
   };
-  const env = { PUBLICATION_DELAIS: delais } as unknown as ConstructorParameters<
+  const env = { PUBLICATION_DELAIS: delais, ...reglages } as unknown as ConstructorParameters<
     typeof RegistrePublication
   >[1];
   const registre = new RegistrePublication(etat, env);
   source.toutes.length = 0;
   source.accusesPerdus = 0;
   source.coupee = false;
+  source.appels = false;
+  etatBase.appelsVoisines = 0;
   const appeler = async <T>(chemin: string, corps?: unknown) => {
     const r = await registre.fetch(
       new Request(`https://registre${chemin}`, {
@@ -2505,5 +2515,267 @@ describe('lot 3b (ticket 316) : les adresses sans numéro', () => {
     expect(
       ancienneAdresseConstruite('/ecoles/pointe-noire/index.html', '<h1>Pointe-Noire</h1>', fiches),
     ).toBeNull();
+  });
+});
+
+// Lot 3c (ticket 316) : une alarme reste petite. Le forfait gratuit de Cloudflare compte 50 sous-requêtes par invocation ; avant ce
+// lot, une alarme qui relevait vingt demandes recalculait toutes les pages d'un coup (plus de 500 appels), et un rétablissement avec
+// trois écoles proches en faisait 83 (mesures de la clôture 3b). Ici, chaque calcul fait 28 appels et chaque rétablissement 5.
+describe('lot 3c (ticket 316) : une alarme reste petite', () => {
+  const APPELS_D_UNE_PAGE = 28;
+  const LIMITE = 45;
+  /** Les appels sortants vus par le test lui-même, sans passer par ce que le registre en dit. */
+  let appelsVus = 0;
+  beforeEach(() => {
+    calculs.length = 0;
+    appelsVus = 0;
+    vi.stubGlobal('fetch', async () => {
+      appelsVus += 1;
+      return new Response('{}');
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  /** Une page qui coûte `APPELS_D_UNE_PAGE` appels, comme la fiche d'un site de la clôture 3b. */
+  const pageChere = (numero: number, marque: string) =>
+    calculs.push(async () => {
+      for (let i = 0; i < APPELS_D_UNE_PAGE; i += 1) await fetch('https://base.test/lecture');
+      return fiche(numero, marque);
+    });
+  type Etat = {
+    alarmes: { appels: number; taches: number; intentions: number; accuses: number }[];
+    alarmesMax: { appels: number; nombre: number };
+    taches: { etat: string }[];
+  };
+  const etat = (r: ReturnType<typeof registreDEssai>) =>
+    r.registre.fetch(new Request('https://registre/etat')).then((x) => x.json() as Promise<Etat>);
+  /** Fait tourner les alarmes une à une, comme le ferait Cloudflare, jusqu'à ce que rien ne reste. */
+  async function viderParAlarmes(r: ReturnType<typeof registreDEssai>, maximum = 200) {
+    let alarmes = 0;
+    let plusGrosse = 0;
+    for (; alarmes < maximum; alarmes += 1) {
+      const { taches } = await etat(r);
+      const restent =
+        taches.some((t) => ['attente', 'en_cours'].includes(t.etat)) ||
+        source.toutes.some((i) => i.etat === 'a_faire');
+      if (!restent) break;
+      const avant = appelsVus;
+      await r.registre.alarm();
+      await r.finir();
+      plusGrosse = Math.max(plusGrosse, appelsVus - avant);
+    }
+    return { alarmes, plusGrosse };
+  }
+
+  it('vingt demandes de publication passent toutes, une page par alarme, sous le budget', async () => {
+    const r = registreDEssai();
+    source.appels = true;
+    for (let n = 1; n <= 20; n += 1) {
+      r.ajouter('publication', 100000 + n);
+      pageChere(100000 + n, `page ${n}`);
+    }
+    const { alarmes, plusGrosse } = await viderParAlarmes(r);
+    const { alarmes: lignes, alarmesMax } = await etat(r);
+    // Chaque alarme : le relevé (1), une page (28) et ce qu'elle peut clore ; jamais plus que le budget.
+    expect(plusGrosse).toBeLessThanOrEqual(LIMITE);
+    expect(Math.max(...lignes.map((a) => a.appels))).toBeLessThanOrEqual(LIMITE);
+    expect(alarmesMax.appels).toBeLessThanOrEqual(LIMITE);
+    expect(Math.max(...lignes.map((a) => a.taches))).toBe(1);
+    // Rien n'est perdu : les vingt pages sont calculées, les vingt intentions closes, les accusés tous reçus.
+    expect(alarmes).toBeGreaterThanOrEqual(20);
+    for (let n = 1; n <= 20; n += 1)
+      expect((await r.servir(100000 + n)).html).toContain(`page ${n}`);
+    expect(source.toutes.filter((i) => i.etat === 'faite')).toHaveLength(20);
+    expect(calculs).toHaveLength(0);
+  });
+
+  it('sans budget compté (relevé demandé, visite), rien n’est différé : le comportement d’avant', async () => {
+    const r = registreDEssai();
+    for (let n = 1; n <= 3; n += 1) {
+      r.ajouter('publication', 100000 + n);
+      rendre(fiche(100000 + n, `page ${n}`));
+    }
+    await r.relever();
+    await r.finir();
+    for (let n = 1; n <= 3; n += 1) expect((await r.servir(100000 + n)).decision).toBe('calculee');
+  });
+
+  it('pose un retrait dès le relevé, sans attendre les pages déjà en attente', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T10:00:00Z'));
+    const r = registreDEssai();
+    for (let n = 1; n <= 10; n += 1) {
+      r.ajouter('publication', 100000 + n);
+      pageChere(100000 + n, `page ${n}`);
+    }
+    await r.registre.alarm(); // le relevé, puis une page : neuf restent en attente
+    expect((await etat(r)).taches.filter((t) => t.etat === 'attente')).toHaveLength(9);
+    // Plus tard, une école est retirée : son intention arrive avec ses neuf voisines déjà en attente.
+    vi.setSystemTime(new Date('2026-12-20T10:00:20Z'));
+    r.ajouter('retrait', 100050);
+    await r.registre.alarm();
+    await r.finir();
+    expect((await r.servir(100050)).decision).toBe('retiree');
+    // L'alarme qui l'a posé n'a calculé qu'une page, et lui n'a rien coûté.
+    expect((await etat(r)).alarmes.at(0)!.taches).toBeLessThanOrEqual(1);
+    // Les pages en attente n'ont pas bougé de rang : elles avancent d'une par alarme.
+    expect(
+      (await etat(r)).taches.filter((t) => t.etat === 'attente').length,
+    ).toBeGreaterThanOrEqual(7);
+  });
+
+  it('un rétablissement avec trois écoles proches : relevé, recherche, pages et accusés restent sous le budget', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T10:00:00Z'));
+    const r = registreDEssai();
+    source.appels = true;
+    // Quatre pages déjà calculées : la retirée et ses trois voisines.
+    for (const n of [100001, 100002, 100003, 100004]) {
+      etatBase.publiees.set(n, null);
+      calculs.push(async () => fiche(n, `avant ${n}`));
+      await r.publier(n);
+    }
+    await r.finir();
+    await r.evenement('retrait', 100001);
+    await r.finir();
+    // Le rétablissement : la recherche des voisines coûte cinq appels, puis quatre pages de 28.
+    etatBase.voisines = [100002, 100003, 100004];
+    etatBase.appelsVoisines = 5;
+    r.ajouter('retablissement', 100001);
+    for (const n of [100001, 100002, 100003, 100004]) pageChere(n, `retour ${n}`);
+    vi.setSystemTime(new Date('2026-12-20T10:01:00Z'));
+    const { alarmes, plusGrosse } = await viderParAlarmes(r);
+    const { alarmes: lignes } = await etat(r);
+    expect(alarmes).toBeGreaterThanOrEqual(4);
+    expect(plusGrosse).toBeLessThanOrEqual(LIMITE);
+    expect(Math.max(...lignes.map((a) => a.appels))).toBeLessThanOrEqual(LIMITE);
+    for (const n of [100001, 100002, 100003, 100004])
+      expect((await r.servir(n)).html).toContain(`retour ${n}`);
+    expect(source.toutes.every((i) => i.etat === 'faite' || i.etat === 'depassee')).toBe(true);
+    etatBase.voisines = [];
+    etatBase.publiees.clear();
+  });
+
+  it('borne aussi les accusés : pas plus d’appels que le budget n’en laisse, le reste à l’alarme suivante', async () => {
+    const r = registreDEssai('0,0,0,0', { PUBLICATION_APPELS_ALARME: '12' });
+    source.appels = true;
+    for (let n = 1; n <= 30; n += 1) r.ajouter('retrait', 100000 + n);
+    const { alarmes, plusGrosse } = await viderParAlarmes(r);
+    const { alarmes: lignes } = await etat(r);
+    expect(plusGrosse).toBeLessThanOrEqual(12);
+    expect(Math.max(...lignes.map((a) => a.appels))).toBeLessThanOrEqual(12);
+    expect(alarmes).toBeGreaterThanOrEqual(3);
+    // Les trente retraits sont posés et leurs accusés tous reçus.
+    expect(source.toutes.filter((i) => i.etat === 'faite')).toHaveLength(30);
+    for (let n = 1; n <= 30; n += 1) expect((await r.servir(100000 + n)).decision).toBe('retiree');
+  });
+
+  it('une page seule qui dépasse le budget part quand même, au début d’une alarme : jamais de famine', async () => {
+    const r = registreDEssai('0,0,0,0', { PUBLICATION_APPELS_ALARME: '10' });
+    r.ajouter('publication', 100001);
+    pageChere(100001, 'grosse page');
+    const { plusGrosse } = await viderParAlarmes(r);
+    expect((await r.servir(100001)).html).toContain('grosse page');
+    expect(plusGrosse).toBeGreaterThan(10);
+  });
+
+  it('range la limite : un réglage absent, non entier ou trop petit vaut les 45 appels du forfait gratuit', () => {
+    expect(limiteDAppels({})).toBe(45);
+    expect(limiteDAppels({ PUBLICATION_APPELS_ALARME: '' })).toBe(45);
+    expect(limiteDAppels({ PUBLICATION_APPELS_ALARME: 'beaucoup' })).toBe(45);
+    expect(limiteDAppels({ PUBLICATION_APPELS_ALARME: '4' })).toBe(45);
+    expect(limiteDAppels({ PUBLICATION_APPELS_ALARME: '900' })).toBe(900);
+  });
+
+  it('rend le vrai fetch à la fin, même quand le travail échoue', async () => {
+    const avant = globalThis.fetch;
+    const budget = new BudgetDAppels(45);
+    await expect(
+      compterLesAppels(budget, async () => {
+        await fetch('https://base.test/x');
+        throw new Error('panne');
+      }),
+    ).rejects.toThrow('panne');
+    expect(globalThis.fetch).toBe(avant);
+    expect(budget.appels).toBe(1);
+  });
+});
+
+// Lot 3c (ticket 316) : le Worker d'essai séparé n'est pour aucun moteur de recherche ; la production, elle, ne change pas.
+describe('lot 3c (ticket 316) : le Worker d’essai hors des moteurs de recherche', () => {
+  const assets = {
+    fetch: async (entree: string | Request) => {
+      const chemin = new URL(typeof entree === 'string' ? entree : entree.url).pathname;
+      if (chemin === '/robots.txt')
+        return new Response('User-agent: *\nAllow: /\n', {
+          headers: { 'Content-Type': 'text/plain' },
+        });
+      if (chemin === '/ancien/') return Response.redirect('https://ntanova.com/nouveau/', 307);
+      if (chemin === '/a-propos/')
+        return new Response('<html><title>À propos</title></html>', {
+          headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"a"' },
+        });
+      return new Response('<html><title>Page introuvable</title></html>', {
+        status: 404,
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    },
+  };
+  const monter = (reglages: Partial<EnvPublication>) => {
+    const env = {
+      PUBLICATION_SECRET: 'secret-de-la-recette',
+      REGISTRE: { idFromName: () => 'p', get: () => ({ fetch: async () => Response.json({}) }) },
+      ASSETS: assets,
+      ...reglages,
+    } as unknown as EnvPublication;
+    return (chemin: string, init?: RequestInit) =>
+      worker.fetch(new Request(`https://publication-essai.ntanova.com${chemin}`, init), env, {
+        waitUntil: () => {},
+      });
+  };
+
+  it('ferme toute réponse aux moteurs : page, 404, redirection, administration refusée', async () => {
+    const demander = monter({ PUBLICATION_SANS_MOTEURS: 'oui' });
+    for (const [chemin, statut] of [
+      ['/a-propos/', 200],
+      ['/n-existe-pas/', 404],
+      ['/ancien/', 307],
+      ['/_publication/etat', 401],
+    ] as const) {
+      const r = await demander(chemin);
+      expect(r.status, chemin).toBe(statut);
+      expect(r.headers.get('X-Robots-Tag'), chemin).toBe('noindex, nofollow');
+    }
+    // Le contenu et l'étiquette ne changent pas : seul l'en-tête s'ajoute.
+    const page = await demander('/a-propos/');
+    expect(await page.text()).toContain('À propos');
+    expect(page.headers.get('ETag')).toBe('"a"');
+    expect((await demander('/ancien/')).headers.get('Location')).toBe(
+      'https://ntanova.com/nouveau/',
+    );
+  });
+
+  it('interdit tout dans /robots.txt, en GET comme en HEAD, sans jamais le cacher', async () => {
+    const demander = monter({ PUBLICATION_SANS_MOTEURS: 'oui' });
+    const r = await demander('/robots.txt');
+    expect(await r.text()).toBe('User-agent: *\nDisallow: /\n');
+    expect(r.headers.get('Cache-Control')).toBe('no-store');
+    expect(r.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+    const h = await demander('/robots.txt', { method: 'HEAD' });
+    expect(h.status).toBe(200);
+    expect(await h.text()).toBe('');
+  });
+
+  it('ne change rien tant que le réglage n’est pas « oui » : la production garde son robots.txt et ses en-têtes', async () => {
+    for (const reglage of [undefined, '', 'non', 'Oui', 'true']) {
+      const demander = monter(reglage === undefined ? {} : { PUBLICATION_SANS_MOTEURS: reglage });
+      const robots = await demander('/robots.txt');
+      expect(await robots.text()).toBe('User-agent: *\nAllow: /\n');
+      expect(robots.headers.get('X-Robots-Tag')).toBeNull();
+      expect((await demander('/a-propos/')).headers.get('X-Robots-Tag')).toBeNull();
+    }
   });
 });

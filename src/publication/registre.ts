@@ -25,6 +25,13 @@ import {
   type PageGardee,
 } from '../modele/publication';
 import type { EnvPublication, EtatObjet } from './environnement';
+import {
+  BudgetDAppels,
+  COUT_D_UN_RETABLISSEMENT,
+  COUT_D_UNE_TACHE,
+  compterLesAppels,
+  limiteDAppels,
+} from './budget';
 import { brancher, lireManifeste } from './manifeste';
 import { base, rendreFiche, type FicheCalculee } from './rendu';
 import { sourceDe, type SourceDesIntentions } from './source';
@@ -33,6 +40,8 @@ const DELAI_D_UN_ESSAI_MS = 20_000;
 /** Après un échec définitif, la réparation à la visite attend avant de recommencer. */
 const PAUSE_APRES_ECHEC_MS = 60_000;
 const TACHES_GARDEES = 500;
+/** Les alarmes qui ont travaillé, gardées pour la surveillance (`/etat`) ; les alarmes à vide ne laissent aucune trace. */
+const ALARMES_GARDEES = 200;
 const RELEVE_PAR_DEFAUT_S = 15;
 const ABSENTE = 'absente de la base';
 
@@ -85,6 +94,8 @@ export class RegistrePublication {
   private panneAPrevoir = false;
   private readonly source: SourceDesIntentions | null;
   private releveEnCours: Promise<Effet[]> | null = null;
+  /** Le budget de l'alarme en cours ; `null` hors alarme (une visite, un essai), où rien n'est différé ni limité. */
+  private budget: BudgetDAppels | null = null;
 
   constructor(
     private readonly etat: EtatObjet,
@@ -124,33 +135,77 @@ export class RegistrePublication {
     return new Response(null, { status: 404 });
   }
 
+  /**
+   * Une alarme est petite (ticket 316, lot 3c) : elle relève la file si l'heure est venue, puis recalcule les pages une à une tant
+   * que son budget d'appels le permet, puis clôt ce qu'elle peut. Tout ce qu'elle laisse reprend à l'alarme suivante, armée aussitôt.
+   * Un retrait ne passe jamais après un calcul : il est posé au relevé, avant toute page.
+   */
   async alarm(): Promise<void> {
     brancher(this.env.ASSETS);
-    if (this.source && Date.now() >= this.etatDuReleve().prochain) await this.relever();
-    const instant = Date.now();
-    for (const t of this.sql<{ id: number; numero: number; essais: number }>(
-      `select id, numero, essais from taches where etat = 'en_cours' and echeance <= ?`,
-      instant,
-    ))
-      this.echouer(t, 'interrompue ou trop longue');
-    const dues = this.sql<{ id: number }>(
-      `select id from taches where etat = 'attente' and echeance <= ? order by id`,
-      instant,
-    );
-    await Promise.all(dues.map((t) => this.traiter(t.id)));
-    await this.acquitter();
+    const budget = new BudgetDAppels(limiteDAppels(this.env));
+    const debut = Date.now();
+    let erreur: string | null = null;
+    this.budget = budget;
+    try {
+      await compterLesAppels(budget, async () => {
+        if (this.source && Date.now() >= this.etatDuReleve().prochain) await this.relever(true);
+        const instant = Date.now();
+        for (const t of this.sql<{ id: number; numero: number; essais: number }>(
+          `select id, numero, essais from taches where etat = 'en_cours' and echeance <= ?`,
+          instant,
+        ))
+          this.echouer(t, 'interrompue ou trop longue');
+        const dues = this.sql<{ id: number }>(
+          `select id from taches where etat = 'attente' and echeance <= ? order by id`,
+          instant,
+        );
+        for (const t of dues) {
+          // Une page recalculée coûte jusqu'à une trentaine d'appels : la suivante attend l'alarme d'après.
+          if (!budget.neuf && budget.restant < COUT_D_UNE_TACHE) break;
+          await this.traiter(t.id);
+        }
+        await this.acquitter();
+      });
+    } catch (e) {
+      erreur = codeDEchec(e instanceof Error ? e.message : String(e));
+      console.warn(`publication : alarme en échec : ${erreur}`);
+    } finally {
+      this.budget = null;
+    }
+    this.noterAlarme(budget, Date.now() - debut, erreur);
     await this.armer();
+  }
+
+  /** Une ligne par alarme qui a travaillé : ce que la surveillance lit pour dire le plus d'appels qu'une alarme ait faits. */
+  private noterAlarme(b: BudgetDAppels, ms: number, erreur: string | null): void {
+    if (b.taches + b.intentions + b.accuses === 0 && erreur === null) return;
+    const [ligne] = this.sql<{ id: number }>(
+      `insert into alarmes (le, appels, taches, intentions, accuses, ms, erreur) values (?, ?, ?, ?, ?, ?, ?) returning id`,
+      maintenant(),
+      b.appels,
+      b.taches,
+      b.intentions,
+      b.accuses,
+      ms,
+      erreur,
+    );
+    this.sql('delete from alarmes where id <= ?', ligne!.id - ALARMES_GARDEES);
+    console.log(
+      `publication : alarme ${JSON.stringify({ appels: b.appels, taches: b.taches, intentions: b.intentions, accuses: b.accuses, ms })}`,
+    );
   }
 
   // Les intentions -------------------------------------------------------------------------------------------------------
 
   /** Un seul relevé à la fois : l'alarme et un réveil ne s'entremêlent pas. */
-  private relever(): Promise<Effet[]> {
-    this.releveEnCours ??= this.releverUneFois().finally(() => (this.releveEnCours = null));
+  private relever(dansLAlarme = false): Promise<Effet[]> {
+    this.releveEnCours ??= this.releverUneFois(dansLAlarme).finally(
+      () => (this.releveEnCours = null),
+    );
     return this.releveEnCours;
   }
 
-  private async releverUneFois(): Promise<Effet[]> {
+  private async releverUneFois(dansLAlarme: boolean): Promise<Effet[]> {
     if (!this.source) return [];
     const effets: Effet[] = [];
     const intervalle = Number(this.env.PUBLICATION_RELEVE_S ?? RELEVE_PAR_DEFAUT_S) * 1000;
@@ -159,8 +214,17 @@ export class RegistrePublication {
       // La source fournit au plus une intention ouverte par école. Garder la série et
       // le délai de reprise du lot, même si seules certaines écoles restent à traiter.
       for (const i of await this.source.lire()) {
+        // Dans une alarme, ce qui dépasserait le budget reste ouvert à la source : elle le représentera, rien n'est clos ici.
+        if (
+          dansLAlarme &&
+          this.budget &&
+          i.genre === 'retablissement' &&
+          this.budget.restant < COUT_D_UN_RETABLISSEMENT
+        )
+          continue;
         try {
           effets.push(await this.appliquer(i));
+          if (this.budget) this.budget.intentions += 1;
         } catch (e) {
           const code = codeDEchec(e instanceof Error ? e.message : String(e));
           erreur ??= `intention:${code}`;
@@ -187,7 +251,8 @@ export class RegistrePublication {
       console.warn(`publication : relevé en échec (${echecs}) : ${erreur}`);
     }
     await this.acquitter();
-    await this.armer();
+    // Dans l'alarme, c'est elle qui arme, une seule fois, après avoir noté son travail.
+    if (!dansLAlarme) await this.armer();
     return effets;
   }
 
@@ -289,6 +354,9 @@ export class RegistrePublication {
     // ne renvoient pas tout le stock. -1 = envoi sans confirmation, jamais un succès.
     // Après panne ou interruption, la source représente chaque intention encore
     // ouverte et appliquer remet son accusé à 0, sans rejouer le geste.
+    // Dans une alarme, chaque accusé est un appel : pas plus que le budget n'en laisse, le reste attend l'alarme suivante.
+    const permis = this.budget ? Math.min(20, this.budget.restant) : 20;
+    if (permis <= 0) return;
     for (const a of this.sql<{
       numero: number;
       intention: string;
@@ -296,15 +364,18 @@ export class RegistrePublication {
       erreur: string | null;
     }>(
       `update appliques set accuse = -1 where numero in (
-         select numero from appliques where etat <> 'en_cours' and accuse = 0 order by depuis limit 20
+         select numero from appliques where etat <> 'en_cours' and accuse = 0 order by depuis limit ?
        ) returning numero, intention, etat, erreur`,
+      permis,
     )) {
-      if (await this.clore(a.intention, a.etat, a.erreur))
+      if (await this.clore(a.intention, a.etat, a.erreur)) {
+        if (this.budget) this.budget.accuses += 1;
         this.sql(
           'update appliques set accuse = 1 where numero = ? and intention = ?',
           a.numero,
           a.intention,
         );
+      }
     }
   }
 
@@ -319,7 +390,16 @@ export class RegistrePublication {
     }
   }
 
-  private publier(numero: number, motif: string): { fin: Promise<void> } | null {
+  /**
+   * Inscrit le calcul d'une page. Dans une alarme, il attend son tour (la boucle de l'alarme le prend quand son budget le permet) ;
+   * partout ailleurs (une visite qui répare une page, un relevé demandé), il part aussitôt, comme avant. `fin` se résout alors
+   * avec le calcul ; différé, elle se résout tout de suite : personne n'attend une page que l'alarme calculera.
+   */
+  private publier(
+    numero: number,
+    motif: string,
+    immediat = this.budget === null,
+  ): { fin: Promise<void> } | null {
     if (this.retiree(numero)) return null;
     const id = this.sql<{ id: number }>(
       `insert into taches (numero, motif, etat, echeance, cree_le) values (?, ?, 'attente', ?, ?) returning id`,
@@ -328,6 +408,7 @@ export class RegistrePublication {
       Date.now(),
       maintenant(),
     )[0]!.id;
+    if (!immediat) return { fin: Promise.resolve() };
     const fin = this.traiter(id);
     this.etat.waitUntil(fin);
     return { fin };
@@ -449,7 +530,7 @@ export class RegistrePublication {
       numero,
       new Date(Date.now() - PAUSE_APRES_ECHEC_MS).toISOString(),
     );
-    return recente ? null : this.publier(numero, 'page périmée à la visite');
+    return recente ? null : this.publier(numero, 'page périmée à la visite', true);
   }
 
   // Le traitement --------------------------------------------------------------------------------------------------------
@@ -478,6 +559,7 @@ export class RegistrePublication {
   private async traiter(id: number): Promise<void> {
     const prise = this.prendre(id);
     if (!prise) return;
+    if (this.budget) this.budget.taches += 1;
     await this.armer();
     const debut = Date.now();
     try {
@@ -739,6 +821,9 @@ export class RegistrePublication {
       `create table if not exists releve (id integer primary key check (id = 1), prochain integer not null,
          echecs integer not null, reussi_le text, erreur text)`,
       'insert or ignore into releve (id, prochain, echecs) values (1, 0, 0)',
+      // Une ligne par alarme qui a travaillé (lot 3c) : ce que la surveillance lit, jamais ce que la publication décide.
+      `create table if not exists alarmes (id integer primary key autoincrement, le text not null, appels integer not null,
+         taches integer not null, intentions integer not null, accuses integer not null, ms integer not null, erreur text)`,
     ])
       this.sql(requete);
   }
@@ -812,11 +897,25 @@ export class RegistrePublication {
       appliques: voir('select numero, rang, etat, erreur, accuse from appliques order by numero'),
       releves: this.source
         ? (voir(
-            'select echecs, reussi_le as reussiLe, erreur from releve where id = 1',
+            'select echecs, reussi_le as reussiLe, prochain, erreur from releve where id = 1',
           )[0] as object)
         : null,
       compte: { ...this.compte },
       alarme: await this.etat.storage.getAlarm(),
+      // Lot 3c : de quoi dire si la publication va bien, sans rien décider ni lire de la base.
+      maintenant: Date.now(),
+      source: this.source !== null,
+      limiteDAppels: limiteDAppels(this.env),
+      alarmes: voir(
+        'select id, le, appels, taches, intentions, accuses, ms, erreur from alarmes order by id desc limit 30',
+      ),
+      alarmesMax: voir(
+        'select coalesce(max(appels), 0) as appels, count(*) as nombre from alarmes',
+      )[0],
+      construitLe: await lireManifeste().then(
+        (m) => m.construitLe,
+        () => null,
+      ),
     };
   }
 }
