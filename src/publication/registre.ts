@@ -895,6 +895,8 @@ export class RegistrePublication {
          from taches order by id desc limit 100`,
       ),
       appliques: voir('select numero, rang, etat, erreur, accuse from appliques order by numero'),
+      // Toutes les tâches, pas seulement les cent dernières : ce qui reste à faire se lit ici.
+      tachesParEtat: voir('select etat, count(*) as n from taches group by etat order by etat'),
       releves: this.source
         ? (voir(
             'select echecs, reussi_le as reussiLe, prochain, erreur from releve where id = 1',
