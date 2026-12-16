@@ -20,6 +20,9 @@
   "durable_objects": {
     "bindings": [{ "name": "REGISTRE", "class_name": "RegistrePublication" }],
   },
+  // Forme `migrations`, comme `wrangler.publication.jsonc`. Cloudflare documente aussi `exports` (page « Durable Object class exports », lue le
+  // 16/12/2026) : un Worker n'emploie que l'une des deux, le passage à `exports` est possible plus tard sans migration de données et ne se défait pas.
+  // Une classe ne se crée ou ne se change que par `wrangler deploy` (jamais `versions upload`) : c'est ce que fait la mise en ligne.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RegistrePublication"] }],
   // Périmètre : `fiches` ; la mise en ligne le remplace par la variable GitHub `PUBLICATION_PERIMETRE` si elle existe (retour `aucun`).
   "vars": {
