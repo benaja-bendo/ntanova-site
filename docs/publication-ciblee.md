@@ -53,6 +53,10 @@ Une première publication n'écrit aucune demande dans la file : elle attend la 
 première visite de sa page répond 503 pendant que le registre la recalcule, les suivantes la servent (200) ; les listes, le QR, l'affiche
 et les écoles voisines ne la montrent qu'à la construction suivante (mesuré par `outils/recette/exercice-passage.mjs`).
 
+Une école **rétablie** alors que la construction ne la contient pas (retirée avant elle) revient par la file : sa page est servie, mais ses
+liens directs (contact, QR, image de partage) n'existent qu'à la construction suivante. À l'inverse, les liens directs d'une école
+retirée (contact, contribution, QR, image de partage, lien court) se ferment avec sa page, avant comme après le retour à `aucun`.
+
 ## Outils
 
 - `outils/surveiller-publication.ts` : l'état du registre en une commande (lecture seule), pour la surveillance.

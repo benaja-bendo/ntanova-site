@@ -51,6 +51,8 @@ let N; // ajoutée (publiée) après la construction : « une première publicat
 let cheminK = '';
 let cheminM = '';
 let nomK = '';
+let nomX = '';
+let slugU0;
 let nomN = '';
 const numeroDe = (i) =>
   Number(sql(`select public_number from public.campuses where slug = 'exemple-ecole-${i}'`));
@@ -160,6 +162,56 @@ const verifierRetireeRenommee = async (contexte) => {
     );
   }
 };
+/**
+ * Les liens directs d'une école, ceux que la construction écrit pour chacune : sa page préremplie de contact, sa contribution, son
+ * QR, son image de partage et son lien court. Un lien direct d'une école retirée ne sert rien, ni au Worker ni après l'annulation.
+ * `slugs` : les noms que l'adresse de l'image de partage a pu porter (le nom change, l'ancien nom reste une adresse).
+ */
+const ressourcesDe = (n, slugs) => [
+  ['contact', `/contact/fiche/${n}/`],
+  ['contribution', `/contribuer/fiche/${n}.json`],
+  ['QR', `/partage/qr/${n}.svg`],
+  ...slugs.map((slug) => [`image de partage « ${slug} »`, `/partage/ecoles/${slug}-${n}.png`]),
+  ['lien court', `/ecoles/${n}/`],
+];
+const slugDe = (n) =>
+  chemin(n)
+    .split('/')[2]
+    .replace(new RegExp(`-${n}$`), '');
+/**
+ * `fermees` : chacune répond 404 ou 410 (le lien court d'un doublon fusionné peut renvoyer vers l'école gardée, jamais servir) ;
+ * `servies` : chacune répond 200 (l'école témoin, qui ne bouge pas).
+ */
+const verifierRessources = async (
+  contexte,
+  n,
+  attendu,
+  { slugs = [slugDe(n)], renvoiVers, statique = false } = {},
+) => {
+  const lues = [];
+  for (const [quoi, adresse] of ressourcesDe(n, slugs))
+    lues.push([quoi, adresse, await banc.lire(adresse)]);
+  // Le lien court d'un doublon fusionné renvoie vers l'école gardée : 307 du Worker, ou la page de renvoi que la construction écrit.
+  const renvoi = (l) =>
+    [301, 302, 307, 308].includes(l.statut)
+      ? (l.entetes.get('location') ?? '').endsWith(renvoiVers)
+      : statique &&
+        l.statut === 200 &&
+        l.html.includes('Cette page a une nouvelle adresse') &&
+        !l.html.includes('data-horaires-servis') &&
+        (/<meta http-equiv="refresh" content="0; url=([^"]+)"/.exec(l.html)?.[1] ?? '').endsWith(
+          renvoiVers,
+        );
+  const bonnes = lues.filter(([quoi, , l]) =>
+    attendu === 'servies'
+      ? l.statut === 200
+      : l.statut === 404 || l.statut === 410 || (quoi === 'lien court' && renvoiVers && renvoi(l)),
+  );
+  constat(
+    bonnes.length === lues.length,
+    `${contexte} : les ${lues.length} liens directs de l'école ${n} sont ${attendu === 'servies' ? 'servis' : 'fermés'} (${lues.map(([quoi, , l]) => `${quoi} ${l.statut}`).join(', ')})`,
+  );
+};
 /** Les mêmes constats vus par de vrais navigateurs (deux, de moteur Blink : voir navigateurs-recette.mjs). */
 const verifierSurNavigateurs = async (contexte, mode, retirees) => {
   mesures.navigateurs ??= {};
@@ -187,6 +239,23 @@ const verifierSurNavigateurs = async (contexte, mode, retirees) => {
     );
   }
 };
+const verifierRetabli = async () => {
+  for (const cle of Object.keys(NAVIGATEURS)) {
+    const r = await verifierApresAnnulation({
+      cle,
+      adresse: banc.origine,
+      mode: 'ciblee',
+      retirees: [],
+      renvois: [],
+      presentes: [{ chemin: chemin(X), titre: nomX }],
+      journal: (t) => console.log(`        ${t}`),
+    });
+    constat(
+      r.vert,
+      `Rétablie : ${r.nom} voit l'école ${X} de nouveau (${r.constats.length} constats)`,
+    );
+  }
+};
 const ouvertes = () =>
   nombre("select count(*) from prive.publication_intentions where state = 'a_faire'");
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -204,6 +273,8 @@ try {
   cheminK = chemin(K);
   cheminM = chemin(M);
   nomK = nomDe(K);
+  nomX = nomDe(X);
+  slugU0 = slugDe(U);
   nomN = nomDe(N);
   // N n'est pas encore publiée : aucune construction d'aujourd'hui ne la contient (elle sera publiée pendant la période ciblée).
   sql(`update public.campuses set publication = 'brouillon' where public_number = ${N}`);
@@ -232,6 +303,8 @@ try {
       (await voir(K)).statut === 200,
     `Statique : l'école ${N}, pas encore publiée, répond 404 ; ${M} et ${K}, encore deux écoles, répondent 200`,
   );
+  await verifierRessources('Statique', X, 'servies');
+  await verifierRessources('Statique', W, 'servies');
   const horairesY0 = h0.y.horaires;
   const empreinteW = sansDate(h0.w.html);
 
@@ -253,6 +326,7 @@ try {
     200,
   );
   constat(Boolean(retraitX), `Ciblée : l'école retirée (${X}) répond 404`);
+  await verifierRessources('Ciblée', X, 'fermees');
   await banc.jusqua('file vide', () => ouvertes() === 0, 90_000, 500);
   const y1 = await voir(Y);
   constat(
@@ -299,6 +373,7 @@ try {
     200,
   );
   await verifierRetireeRenommee('Ciblée');
+  await verifierRessources('Ciblée', U, 'fermees', { slugs: [slugU0, slugDe(U)] });
   // La fusion : le doublon M est fusionné dans K ; son adresse mène à K, sa fiche ne se sert plus.
   fusionner(M, K);
   await banc.jusqua(
@@ -315,6 +390,8 @@ try {
     500,
   );
   await verifierFusion('Ciblée');
+  await verifierRessources('Ciblée', M, 'fermees', { renvoiVers: cheminK });
+  await verifierRessources('Ciblée', W, 'servies');
   // L'ajout : N est publiée après la construction. Une première publication attend la construction (aucune demande dans la file) ;
   // ce que le visiteur voit d'ici là est noté, la page entre dans la construction suivante.
   sql(`update public.campuses set publication = 'publiee' where public_number = ${N}`);
@@ -369,6 +446,7 @@ try {
     `Sans reconstruire, \`aucun\` sert la construction 1 : l'école retirée (${X}) revient (${xSansReconstruire.statut}). C'est pourquoi l'ordre écrit reconstruit d'abord.`,
   );
   mesures.contreEpreuve = { retiree: X, statutSansReconstruire: xSansReconstruire.statut };
+  await verifierRessources('Sans reconstruire, `aucun`', X, 'servies');
   constat(
     (await voir(M)).statut === 200,
     `Sans reconstruire, \`aucun\` sert aussi le doublon fusionné (${M}) : sa fiche revient (${(await voir(M)).statut})`,
@@ -404,6 +482,15 @@ try {
   await verifierRetireeRenommee('Aucun, après reconstruction');
   await verifierFusion('Aucun, après reconstruction', { statique: true });
   await verifierAjout('Aucun, après reconstruction');
+  await verifierRessources('Aucun, après reconstruction', X, 'fermees');
+  await verifierRessources('Aucun, après reconstruction', U, 'fermees', {
+    slugs: [slugU0, slugDe(U)],
+  });
+  await verifierRessources('Aucun, après reconstruction', M, 'fermees', {
+    renvoiVers: cheminK,
+    statique: true,
+  });
+  await verifierRessources('Aucun, après reconstruction', W, 'servies');
   await verifierSurNavigateurs('Aucun, après reconstruction', 'aucun', [
     chemin(X),
     cheminU0,
@@ -487,6 +574,14 @@ try {
   await verifierRetireeRenommee('Ciblée de nouveau');
   await verifierFusion('Ciblée de nouveau');
   await verifierAjout('Ciblée de nouveau');
+  for (const [n, nom, o] of [
+    [X, 'retirée avant le retour', {}],
+    [V, 'retirée pendant aucun', {}],
+    [U, 'renommée puis retirée', { slugs: [slugU0, slugDe(U)] }],
+    [M, 'doublon fusionné', { renvoiVers: cheminK }],
+  ])
+    await verifierRessources(`Ciblée de nouveau (${nom})`, n, 'fermees', o);
+  await verifierRessources('Ciblée de nouveau', W, 'servies');
   await verifierSurNavigateurs('Ciblée de nouveau', 'ciblee', [
     chemin(X),
     chemin(V),
@@ -518,6 +613,37 @@ try {
     nombre("select count(*) from prive.publication_intentions where state = 'a_faire'") === 0,
     'Plus aucune intention ouverte à la base',
   );
+
+  // 6. Le rétablissement après l'aller-retour ----------------------------------------------------------------------------------------
+  etape(
+    "6. Le rétablissement : l'école X, retirée avant la construction 2, absente de la construction 3, est publiée de nouveau",
+  );
+  sql(`update public.campuses set publication = 'publiee' where public_number = ${X}`);
+  const retablie = await banc.jusqua(
+    `école ${X} rétablie`,
+    async () => (await voir(X)).statut === 200,
+    90_000,
+    500,
+  );
+  constat(Boolean(retablie), `Ciblée : l'école rétablie (${X}) répond de nouveau 200`);
+  await banc.jusqua('file vide après le rétablissement', () => ouvertes() === 0, 90_000, 500);
+  const x6 = await voir(X);
+  constat(
+    (/<title>([^<]*)<\/title>/.exec(x6.html)?.[1] ?? '').includes(nomX) &&
+      x6.horaires === horairesBase(X),
+    `Ciblée : l'école rétablie montre son nom et les horaires de la base (${x6.horaires}, page ${x6.origine || 'sans origine'})`,
+  );
+  // Ses liens directs n'existent que dans la construction suivante : mesuré, pas supposé. Jamais le contenu d'une autre école.
+  const directs = [];
+  for (const [quoi, adresse] of ressourcesDe(X, [slugDe(X)])) {
+    const l = await banc.lire(adresse);
+    directs.push(`${quoi} ${l.statut}`);
+  }
+  console.log(
+    `NOTE   Ciblée : liens directs de l'école rétablie avant la construction suivante : ${directs.join(', ')}`,
+  );
+  mesures.retablissementApresAnnulation = { ecole: X, page: x6.statut, liensDirects: directs };
+  await verifierRetabli();
 
   const fichier = arg('mesures');
   if (fichier) writeFileSync(fichier, JSON.stringify({ ...mesures, echecs }, null, 2));
