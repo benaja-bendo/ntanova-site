@@ -30,7 +30,9 @@ import {
 
 const ICI = dirname(fileURLToPath(import.meta.url));
 const RACINE = join(ICI, '..', '..');
-const SORTIE = join(RACINE, 'dist', 'guide-relais');
+// `NTANOVA_DIST` : le dossier des fichiers construits, `dist` sauf pour la construction de la publication ciblée (`dist-cible/client`).
+const DIST = process.env.NTANOVA_DIST ?? 'dist';
+const SORTIE = join(RACINE, DIST, 'guide-relais');
 const LARGEUR = 1080;
 const HAUTEUR = 1920;
 const ORIGINE = 'http://guide.invalid';
@@ -179,8 +181,8 @@ function fautesDeMiseEnPage(mesures: { police: boolean; pages: Mesure[] }): stri
 }
 
 async function main(): Promise<void> {
-  if (!existsSync(join(RACINE, 'dist', 'guide-relais'))) {
-    throw new Error("dist/guide-relais/ manque : lancer `astro build` d'abord.");
+  if (!existsSync(join(RACINE, DIST, 'guide-relais'))) {
+    throw new Error(`${DIST}/guide-relais/ manque : lancer \`astro build\` d'abord.`);
   }
   const numero = numeroWhatsApp();
   if (!numeroLisible(numero)) {

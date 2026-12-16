@@ -13,7 +13,9 @@ import controleVariantes from './outils/controle-variantes.mjs';
 const fichesGenerees = process.env.FICHES_GENEREES === 'oui';
 const adaptateur = fichesGenerees
   ? (await import('@astrojs/cloudflare')).default({
-      configPath: './wrangler.publication.jsonc',
+      // Lot 3c : les essais et la mise en ligne de la publication ciblée ont leur propre fichier (`wrangler.publication-essai.jsonc`,
+      // `wrangler.publication-production.jsonc`), choisi par la mise en ligne. Sans `PUBLICATION_WRANGLER`, le fichier d'essai local.
+      configPath: process.env.PUBLICATION_WRANGLER ?? './wrangler.publication.jsonc',
       // Les images se préparent à la construction avec Sharp, sous Node ; aucune n'est transformée au calcul d'une fiche.
       prerenderEnvironment: 'node',
       imageService: 'passthrough',

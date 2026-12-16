@@ -13,8 +13,8 @@ import { describe, expect, it } from 'vitest';
 const workflows = {
   // verif et ses deux partitions de parcours.
   'verif.yml': 2,
-  // Construction, Essai et Production.
-  'mise-en-ligne.yml': 3,
+  // Construction, Essai, Essai ciblé (lot 3c : ses contrôles en ligne ouvrent Chromium) et Production.
+  'mise-en-ligne.yml': 4,
 } as const;
 
 const lire = (nom: string) => readFileSync(`.github/workflows/${nom}`, 'utf8');

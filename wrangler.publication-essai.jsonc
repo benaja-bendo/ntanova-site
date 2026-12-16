@@ -1,0 +1,37 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Lot 3c (ticket 316) : le Worker d'ESSAI de la publication ciblée, à part de `essai.ntanova.com` (qui reste un site statique
+  // inchangé). Il ne sert que l'adresse `publication-essai.ntanova.com` (à confirmer par le fondateur), fermée aux moteurs de
+  // recherche : `PUBLICATION_SANS_MOTEURS` fait répondre `robots.txt` « Disallow: / » et ajoute `X-Robots-Tag: noindex` à toute
+  // réponse, d'où `run_worker_first: true` (le Worker voit aussi les fichiers statiques).
+  // Employé par la mise en ligne seulement (cible `essai-cible`) : `PUBLICATION_WRANGLER=./wrangler.publication-essai.jsonc`.
+  // Aucun secret ici : `PUBLICATION_SECRET` et `PUBLICATION_RELEVE_JETON` se déposent avec `wrangler secret put` (B-SEANCE.md).
+  "name": "ntanova-site-publication-essai",
+  "main": "./src/publication/worker.ts",
+  "compatibility_date": "2026-10-15",
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": true,
+  },
+  "routes": [{ "pattern": "publication-essai.ntanova.com", "custom_domain": true }],
+  "durable_objects": {
+    "bindings": [{ "name": "REGISTRE", "class_name": "RegistrePublication" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RegistrePublication"] }],
+  // Périmètre : `fiches` ; la mise en ligne le remplace par la variable GitHub `PUBLICATION_PERIMETRE` si elle existe (retour `aucun`).
+  "vars": {
+    "PUBLICATION_DROITS": "base",
+    "PUBLICATION_PERIMETRE": "fiches",
+    "PUBLICATION_SANS_MOTEURS": "oui",
+  },
+  // Réveil du registre si rien ne l'a encore appelé ; son alarme relève ensuite les intentions toutes les 15 s.
+  "triggers": { "crons": ["* * * * *"] },
+  "workers_dev": false,
+  "preview_urls": false,
+  // Sans cette ligne, `wrangler deploy` refuse le Worker construit : une carte de source (`maplibre-gl-worker.mjs.map`) que le
+  // fichier annonce n'existe pas (constat du 16/12/2026, envoi à blanc). Aucune carte de source n'est utile au registre.
+  "upload_source_maps": false,
+}
