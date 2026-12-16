@@ -18,6 +18,13 @@ export interface EnvPublication {
   PUBLICATION_SECRET?: string;
   /** `base` (défaut) : la base confirme le droit de servir à chaque visite. `registre` : le registre seul. */
   PUBLICATION_DROITS?: string;
+  /**
+   * Ce que le Worker calcule à la visite (ticket 316) : `aucun` (tous les fichiers construits, le retour arrière), `fiches`
+   * (défaut, aussi pour une valeur absente ou inconnue : les pages d'école, leurs ressources, leurs images et leurs anciennes
+   * adresses ; le reste reste construit) ou `tout` (en plus, l'accueil, les villes, la liste, les lieux, la recherche, la carte, le
+   * plan du site et `llms.txt`).
+   */
+  PUBLICATION_PERIMETRE?: string;
   /** Les délais de reprise en secondes, séparés par des virgules. */
   PUBLICATION_DELAIS?: string;
   /** Le jeton du relevé des intentions (celui réglé dans la base). Sans lui, rien n'est relevé : publication fermée. */
@@ -45,6 +52,14 @@ export interface EtatObjet {
   };
   blockConcurrencyWhile<T>(travail: () => Promise<T>): Promise<T>;
   waitUntil(promesse: Promise<unknown>): void;
+}
+
+export type Perimetre = 'aucun' | 'fiches' | 'tout';
+
+/** Le périmètre réglé ; toute valeur absente ou inconnue vaut le plus étroit qui publie : `fiches`. */
+export function perimetreDe(env: Pick<EnvPublication, 'PUBLICATION_PERIMETRE'>): Perimetre {
+  const v = env.PUBLICATION_PERIMETRE;
+  return v === 'aucun' || v === 'tout' ? v : 'fiches';
 }
 
 /** Les lectures de la base faites pendant une visite. */

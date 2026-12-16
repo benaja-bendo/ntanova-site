@@ -337,6 +337,7 @@ const lusDansLesFichiers: string[] = [];
 let disque: Set<string>;
 const env = {
   PUBLICATION_DROITS: 'base',
+  PUBLICATION_PERIMETRE: 'tout',
   REGISTRE: {
     idFromName: () => 1,
     get: () => ({

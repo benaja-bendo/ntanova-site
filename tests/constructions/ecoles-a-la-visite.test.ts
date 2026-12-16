@@ -273,6 +273,9 @@ beforeAll(async () => {
     'node_modules/.bin/wrangler',
     [
       ...['dev', '-c', join(c0, '../server/wrangler.json'), '--ip', '127.0.0.1'],
+      // Ces essais vérifient les vues calculées à la visite : le périmètre `tout`, fixé ici. Par défaut (`fiches`), l'accueil,
+      // les listes et les lieux sont des fichiers construits ; `publication-vues.test.ts` en garde les cas.
+      ...['--var', 'PUBLICATION_PERIMETRE:tout'],
       ...[
         '--port',
         String(PORT),

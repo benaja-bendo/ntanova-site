@@ -298,6 +298,7 @@ it('sert les vrais fichiers construits via worker.ts et neutralise chaque rempla
 
     const env = {
       PUBLICATION_DROITS: 'base',
+      PUBLICATION_PERIMETRE: 'tout',
       REGISTRE: {
         idFromName: () => 1,
         get: () => ({
@@ -818,6 +819,10 @@ it('V2 (ticket 316) : vraie construction Astro Supabase + vrai Worker Wrangler s
         join(sortieV2, 'server/wrangler.json'),
         '--ip',
         '127.0.0.1',
+        // La liste calculée à la visite ne cite plus l'image remplacée : le périmètre `tout`, fixé ici (par défaut, `fiches`,
+        // la liste est un fichier construit).
+        '--var',
+        'PUBLICATION_PERIMETRE:tout',
         '--port',
         String(PORT_W),
         '--inspector-port',

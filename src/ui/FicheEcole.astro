@@ -17,10 +17,11 @@ import './carte-pieces.css';
 import './rond-ecole.css';
 import { lettresDesCycles } from '../modele/carte/cycles';
 import {
+  arianeDeLaZone,
   ligneDeLieu,
   lienCourt,
-  lienDivision,
   lienEcole,
+  type LieuPresent,
   type PageDivision,
 } from '../modele/geo-divisions';
 import { libelleNiveau, libelleTypeEcole, typeInformatif } from '../modele/libelles';
@@ -89,6 +90,8 @@ interface Props {
   prospectus?: string | null;
   /** Lot 4 : « Voir les écoles de Loandjili », la page du lieu, quand elle a des fiches. */
   lieuDesProches?: { nom: string; lien: string } | null;
+  /** Publication ciblée (ticket 316) : seuls les lieux dont la page est servie entrent dans le fil d'Ariane. Absent : tous. */
+  lieuPresent?: LieuPresent;
 }
 const {
   e,
@@ -101,13 +104,11 @@ const {
   demandes = null,
   prospectus = null,
   lieuDesProches = null,
+  lieuPresent,
 } = Astro.props;
 
 // Le fil d'Ariane : les lieux qui ont une page, du plus grand au plus fin (un département n'en a pas, ticket 147).
-const ariane: { nom: string; lien: string }[] = [];
-for (let p: PageDivision | null = zone; p; p = p.parent) {
-  if (p.chemin.length > 0) ariane.unshift({ nom: p.division.nom, lien: lienDivision(p.chemin) });
-}
+const ariane = arianeDeLaZone(zone, lieuPresent);
 
 const typeSeLit = typeInformatif(e.typeEcole);
 const lieu = ligneDeLieu(e.quartier, zone.noms) || (zone.noms[0] ?? '');

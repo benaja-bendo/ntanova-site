@@ -1373,6 +1373,7 @@ describe('lot 3b (ticket 316) : le Worker sur les cinq ressources', () => {
     };
     const env = {
       PUBLICATION_DROITS: 'base',
+      PUBLICATION_PERIMETRE: 'tout',
       REGISTRE: {
         idFromName: () => 'publication',
         get: () => ({
@@ -1872,500 +1873,517 @@ describe('lot 3b (ticket 316) : le Worker sur les cinq ressources', () => {
   });
 });
 
-describe('lot 3b (ticket 316) : les anciennes adresses des écoles', () => {
-  const T = 400001; // témoin
-  const A = 400002; // renommée après la construction ; « complexe-ancien » était déjà une adresse d'avant
-  const B = 400006; // reprend un nom d'avant de A
-  const D = 400010; // doublon fusionné dans K
-  const K = 400011;
-  const L = 400012;
-  const TT = ['congo', 'pointe-noire', 'tie-tie'];
-  const NG = ['congo', 'pointe-noire', 'ngoyo'];
-  const page = (titre: string, chemin: string) =>
-    `<html><head><title>${titre} · NTanova</title><link rel="canonical" href="${chemin}"></head><body><a href="${chemin}">${titre}</a></body></html>`;
-  const renvoi = (vers: string) =>
-    `<html><head><meta http-equiv="refresh" content="0; url=${vers}"><link rel="canonical" href="${vers}"></head><body><a href="${vers}">Voir la page</a></body></html>`;
-  const FICHIERS: Record<string, string> = {
-    '/ecoles/temoin-400001/': page('Témoin', '/ecoles/temoin-400001/'),
-    '/ecoles/400001/': renvoi('/ecoles/temoin-400001/'),
-    '/ecoles/complexe-beta-400002/': page('Complexe Beta', '/ecoles/complexe-beta-400002/'),
-    '/ecoles/400002/': renvoi('/ecoles/complexe-beta-400002/'),
-    '/ecoles/complexe-ancien-400002/': renvoi('/ecoles/complexe-beta-400002/'),
-    '/ecoles/doublon-400010/': page('École Doublon', '/ecoles/doublon-400010/'),
-    '/ecoles/400010/': renvoi('/ecoles/doublon-400010/'),
-    '/ecoles/gardee-400011/': page('École Gardée', '/ecoles/gardee-400011/'),
-    '/ecoles/400011/': renvoi('/ecoles/gardee-400011/'),
-    '/ecoles/congo/pointe-noire/tie-tie/complexe-beta/': renvoi('/ecoles/complexe-beta-400002/'),
-    '/ecoles/tie-tie/complexe-beta/': renvoi('/ecoles/complexe-beta-400002/'),
-    '/ecoles/tie-tie/doublon/': renvoi('/ecoles/doublon-400010/'),
-    // Comme le site statique, qui donne au nom repris l'école qui le porte aujourd'hui (B1, contre-vérification du pilote).
-    '/ecoles/congo/pointe-noire/tie-tie/ecole-six/': renvoi('/ecoles/ecole-six-400006/'),
-    '/ecoles/tie-tie/ecole-six/': renvoi('/ecoles/ecole-six-400006/'),
-    // Un doublon déjà fusionné à la construction : son adresse d'avant renvoie à l'école gardée (B2).
-    '/ecoles/congo/pointe-noire/tie-tie/doublon/': renvoi('/ecoles/gardee-400011/'),
-  };
-  // Les écoles qui revendiquaient chacune à la construction, chacune par son numéro.
-  const ANCIENNES: Record<string, number[]> = {
-    'congo/pointe-noire/tie-tie/complexe-beta': [A],
-    'tie-tie/complexe-beta': [A],
-    'tie-tie/doublon': [D],
-  };
-
-  function monterFiches({ anciennes = true } = {}) {
-    const r = registreDEssai();
-    const attentes: Promise<unknown>[] = [];
-    calculs.length = 0;
-    etatBase.coupee = false;
-    etatBase.publiees = new Map([T, A, D, K, L].map((n) => [n, null]));
-    etatBase.noms = new Map([
-      [T, 'temoin'],
-      [A, 'complexe-beta'],
-      [D, 'doublon'],
-      [K, 'gardee'],
-      [L, 'autre-gardee'],
-    ]);
-    etatBase.lieux = new Map([T, A, D, K, L].map((n) => [n, TT]));
-    etatBase.anciennes = [{ numero: A, slug: 'complexe-ancien', adresse: TT }];
-    etatBase.fusions = [];
-    etatBase.lectures = [];
-    const pages: Manifeste['pages'] = {};
-    for (const [chemin, html] of Object.entries(FICHIERS)) {
-      const p = pageConstruite(`${chemin}index.html`, html);
-      if (p) (pages as Record<string, (typeof pages)[string]>)[p[0]] = p[1];
-    }
-    etatManifeste.courant = {
-      construitLe: AVANT,
-      jour: '2026-12-14',
-      entetes: { 'X-Content-Type-Options': 'nosniff' },
-      fichiers: new Set<string>(),
-      pages,
-      lieux: new Set(['congo/pointe-noire/tie-tie', 'tie-tie']),
-      ...(anciennes ? { anciennes: ANCIENNES } : {}),
+// Les anciennes adresses d'une école se jugent de même au périmètre `fiches` et au périmètre `tout` : la base, jamais le renvoi construit.
+describe.each(['tout', 'fiches'] as const)(
+  'lot 3b (ticket 316) : les anciennes adresses des écoles, périmètre %s',
+  (perimetre) => {
+    const T = 400001; // témoin
+    const A = 400002; // renommée après la construction ; « complexe-ancien » était déjà une adresse d'avant
+    const B = 400006; // reprend un nom d'avant de A
+    const D = 400010; // doublon fusionné dans K
+    const K = 400011;
+    const L = 400012;
+    const TT = ['congo', 'pointe-noire', 'tie-tie'];
+    const NG = ['congo', 'pointe-noire', 'ngoyo'];
+    const page = (titre: string, chemin: string) =>
+      `<html><head><title>${titre} · NTanova</title><link rel="canonical" href="${chemin}"></head><body><a href="${chemin}">${titre}</a></body></html>`;
+    const renvoi = (vers: string) =>
+      `<html><head><meta http-equiv="refresh" content="0; url=${vers}"><link rel="canonical" href="${vers}"></head><body><a href="${vers}">Voir la page</a></body></html>`;
+    const FICHIERS: Record<string, string> = {
+      '/ecoles/temoin-400001/': page('Témoin', '/ecoles/temoin-400001/'),
+      '/ecoles/400001/': renvoi('/ecoles/temoin-400001/'),
+      '/ecoles/complexe-beta-400002/': page('Complexe Beta', '/ecoles/complexe-beta-400002/'),
+      '/ecoles/400002/': renvoi('/ecoles/complexe-beta-400002/'),
+      '/ecoles/complexe-ancien-400002/': renvoi('/ecoles/complexe-beta-400002/'),
+      '/ecoles/doublon-400010/': page('École Doublon', '/ecoles/doublon-400010/'),
+      '/ecoles/400010/': renvoi('/ecoles/doublon-400010/'),
+      '/ecoles/gardee-400011/': page('École Gardée', '/ecoles/gardee-400011/'),
+      '/ecoles/400011/': renvoi('/ecoles/gardee-400011/'),
+      '/ecoles/congo/pointe-noire/tie-tie/complexe-beta/': renvoi('/ecoles/complexe-beta-400002/'),
+      '/ecoles/tie-tie/complexe-beta/': renvoi('/ecoles/complexe-beta-400002/'),
+      '/ecoles/tie-tie/doublon/': renvoi('/ecoles/doublon-400010/'),
+      // Comme le site statique, qui donne au nom repris l'école qui le porte aujourd'hui (B1, contre-vérification du pilote).
+      '/ecoles/congo/pointe-noire/tie-tie/ecole-six/': renvoi('/ecoles/ecole-six-400006/'),
+      '/ecoles/tie-tie/ecole-six/': renvoi('/ecoles/ecole-six-400006/'),
+      // Un doublon déjà fusionné à la construction : son adresse d'avant renvoie à l'école gardée (B2).
+      '/ecoles/congo/pointe-noire/tie-tie/doublon/': renvoi('/ecoles/gardee-400011/'),
     };
-    const env = {
-      PUBLICATION_DROITS: 'base',
-      REGISTRE: {
-        idFromName: () => 'publication',
-        get: () => ({
-          fetch: (entree: string | Request, init?: RequestInit) =>
-            r.registre.fetch(typeof entree === 'string' ? new Request(entree, init) : entree),
-        }),
-      },
-      ASSETS: {
-        fetch: async (entree: string | Request, init?: RequestInit) => {
-          const req = typeof entree === 'string' ? new Request(entree, init) : entree;
-          const chemin = new URL(req.url).pathname;
-          const corps = FICHIERS[chemin];
-          if (!corps)
-            return new Response('<html><title>Page introuvable · NTanova</title></html>', {
-              status: 404,
-              headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"etag-404"' },
-            });
-          const headers = {
-            'Content-Type': 'text/html; charset=utf-8',
-            'Cache-Control': 'public, max-age=0, must-revalidate',
-            ETag: `"f${chemin.length}"`,
-          };
-          if (req.headers.get('If-None-Match') === headers.ETag)
-            return new Response(null, { status: 304, headers });
-          return new Response(req.method === 'HEAD' ? null : corps, { headers });
-        },
-      },
-    } as unknown as EnvPublication;
-    const demander = (chemin: string, init?: RequestInit) =>
-      worker.fetch(new Request(`https://ntanova.com${chemin}`, init), env, {
-        waitUntil: (p: Promise<unknown>) => void attentes.push(p),
-      });
-    const finir = async () => {
-      await Promise.all(attentes.splice(0));
-      await r.finir();
+    // Les écoles qui revendiquaient chacune à la construction, chacune par son numéro.
+    const ANCIENNES: Record<string, number[]> = {
+      'congo/pointe-noire/tie-tie/complexe-beta': [A],
+      'tie-tie/complexe-beta': [A],
+      'tie-tie/doublon': [D],
     };
-    return { r, demander, finir };
-  }
-  /** Un renvoi d'un saut, sans stockage ni ETag, qui garde les paramètres. */
-  async function renvoieVers(reponse: Response, vers: string) {
-    expect(
-      [reponse.status, reponse.headers.get('Location'), reponse.headers.get('Cache-Control')],
-      vers,
-    ).toEqual([307, vers, 'no-store']);
-    expect(reponse.headers.get('ETag')).toBeNull();
-    expect(await reponse.text()).toBe('');
-  }
-  /** Un refus neutre : rien de la page d'avant, rien qui nomme l'école. */
-  async function refuse(reponse: Response, statut: 404 | 503, interdits: string[] = []) {
-    expect([
-      reponse.status,
-      reponse.headers.get('Cache-Control'),
-      reponse.headers.get('ETag'),
-    ]).toEqual([statut, 'no-store', null]);
-    expect(reponse.headers.get('Location')).toBeNull();
-    const corps = await reponse.text();
-    for (const mot of interdits) expect(corps).not.toContain(mot);
-  }
 
-  beforeEach(() => {
-    calculs.length = 0;
-  });
-
-  it('sert la construction telle quelle quand rien n’a changé : fiche, lien court, adresse d’avant en un saut', async () => {
-    const { demander } = monterFiches();
-    const fiche = await demander('/ecoles/complexe-beta-400002/');
-    expect([fiche.status, fiche.headers.get('X-NTanova-Fiche')]).toEqual([200, 'construite']);
-    expect(await fiche.text()).toContain('Complexe Beta');
-    const court = await demander('/ecoles/400002/');
-    expect([court.status, court.headers.get('X-NTanova-Fiche')]).toEqual([200, 'construite']);
-    await renvoieVers(
-      await demander('/ecoles/complexe-ancien-400002/?depuis=qr&utm_source=affiche'),
-      '/ecoles/complexe-beta-400002/?depuis=qr&utm_source=affiche',
-    );
-    // Une autre écriture du lien court renvoie d'abord au lien court, comme les fichiers.
-    await renvoieVers(
-      await demander('/ecoles/400002/index.html?depuis=qr'),
-      '/ecoles/400002/?depuis=qr',
-    );
-    await renvoieVers(
-      await demander('/ecoles/tie-tie/complexe-beta/?depuis=qr'),
-      '/ecoles/complexe-beta-400002/?depuis=qr',
-    );
-    // Un nom jamais porté par cette fiche, ni construit pour elle : aucune adresse.
-    await refuse(await demander('/ecoles/complexe-inconnu-400002/'), 404);
-  });
-
-  const copie = async (titre: string, slug: string, identite = slug) =>
-    page(titre, `/ecoles/${slug}-400002/`).replace(
-      '<body>',
-      `<body><span hidden data-preuve-fiche="${await preuveDeFiche(identite, null, false)}"></span>`,
-    );
-
-  it('répare la copie à slug constant avant de juger les ETag de GET et HEAD', async () => {
-    const { demander, finir } = monterFiches();
-    etatManifeste.courant = { ...etatManifeste.courant!, images: {} };
-    const slug = 'complexe-delta';
-    const chemin = `/ecoles/${slug}-400002/`;
-    etatBase.noms.set(A, slug);
-    etatBase.identites.delete(A);
-    rendre({ chemin, html: await copie('Ancien titre', slug), revision: null });
-    await refuse(await demander(chemin), 503);
-    await finir();
-    let etag = (await demander(chemin)).headers.get('ETag')!;
-    expect(etag).toBeTruthy();
-    for (const method of ['GET', 'HEAD']) {
-      const titre = 'Correction ' + method;
-      etatBase.identites.set(A, titre);
-      rendre({ chemin, html: await copie(titre, slug, titre), revision: null });
-      const r = await demander(chemin, { method, headers: { 'If-None-Match': etag } });
-      expect(r.status).toBe(200);
-      expect(r.headers.get('ETag')).not.toBe(etag);
-      etag = r.headers.get('ETag')!;
-      expect(await (await demander(chemin)).text()).toContain(titre);
-      expect((await demander(chemin, { method, headers: { 'If-None-Match': etag } })).status).toBe(
-        304,
-      );
-    }
-    etatBase.identites.delete(A);
-  });
-
-  it('renommée après la construction, deux fois : chaque ancienne adresse mène en un saut au nom d’aujourd’hui, jamais à la page d’avant', async () => {
-    const { demander, finir } = monterFiches();
-    etatManifeste.courant = { ...etatManifeste.courant!, images: {} };
-    const avant = await demander('/ecoles/complexe-beta-400002/');
-    const etag = avant.headers.get('ETag')!;
-    etatBase.noms.set(A, 'complexe-gamma');
-    etatBase.anciennes.push({ numero: A, slug: 'complexe-beta', adresse: TT });
-    etatBase.noms.set(A, 'complexe-delta');
-    etatBase.anciennes.push({ numero: A, slug: 'complexe-gamma', adresse: TT });
-    const ici = '/ecoles/complexe-delta-400002/';
-    for (const ancienne of [
-      '/ecoles/complexe-beta-400002/',
-      '/ecoles/complexe-beta-400002/index.html',
-      '/ecoles/complexe-ancien-400002/',
-      '/ecoles/complexe-gamma-400002/',
-      '/ecoles/400002/',
-      '/ecoles/congo/pointe-noire/tie-tie/complexe-beta/',
-      '/ecoles/tie-tie/complexe-beta/',
-    ])
-      await renvoieVers(await demander(`${ancienne}?depuis=qr`), `${ici}?depuis=qr`);
-    // L'ancienne copie, ses ETag fort et faible, HEAD : jamais un 304 ni la page d'avant.
-    for (const init of [
-      { headers: { 'If-None-Match': etag } },
-      { headers: { 'If-None-Match': `W/${etag}` } },
-      { method: 'HEAD', headers: { 'If-None-Match': etag } },
-    ])
-      await renvoieVers(await demander('/ecoles/complexe-beta-400002/', init), ici);
-    // La nouvelle adresse n'a pas de page construite : 503 le temps d'un calcul, puis la page d'aujourd'hui.
-    rendre({ chemin: ici, html: await copie('Complexe Delta', 'complexe-delta'), revision: null });
-    await refuse(await demander(ici), 503, ['Complexe Beta']);
-    await finir();
-    const calculee = await demander(ici);
-    expect([calculee.status, calculee.headers.get('X-NTanova-Fiche')]).toEqual([200, 'calculee']);
-    expect(await calculee.text()).toContain('Complexe Delta');
-    // Renommée de nouveau sous un nom construit en renvoi : jamais ce renvoi vers soi-même.
-    etatBase.noms.set(A, 'complexe-ancien');
-    etatBase.anciennes.push({ numero: A, slug: 'complexe-delta', adresse: TT });
-    await renvoieVers(await demander(ici), '/ecoles/complexe-ancien-400002/');
-    rendre({
-      chemin: '/ecoles/complexe-ancien-400002/',
-      html: await copie('Complexe Ancien', 'complexe-ancien'),
-      revision: null,
-    });
-    await refuse(await demander('/ecoles/complexe-ancien-400002/'), 503);
-    await finir();
-    expect(await (await demander('/ecoles/complexe-ancien-400002/')).text()).toContain(
-      'Complexe Ancien',
-    );
-  });
-
-  it('homonymes et nom repris : une adresse sans numéro revendiquée par une autre école ne mène plus nulle part, jamais à l’autre', async () => {
-    const { demander } = monterFiches();
-    // Un homonyme d'un autre arrondissement ne revendique pas l'adresse de Tié-Tié.
-    etatBase.publiees.set(B, null);
-    etatBase.noms.set(B, 'complexe-beta');
-    etatBase.lieux.set(B, NG);
-    await renvoieVers(
-      await demander('/ecoles/tie-tie/complexe-beta/'),
-      '/ecoles/complexe-beta-400002/',
-    );
-    await renvoieVers(
-      await demander('/ecoles/congo/pointe-noire/tie-tie/complexe-beta/'),
-      '/ecoles/complexe-beta-400002/',
-    );
-    // A renommée, B reprend son ancien nom à Tié-Tié : les deux le revendiquent.
-    etatBase.noms.set(A, 'complexe-gamma');
-    etatBase.anciennes.push({ numero: A, slug: 'complexe-beta', adresse: TT });
-    etatBase.lieux.set(B, TT);
-    for (const chemin of [
-      '/ecoles/tie-tie/complexe-beta/',
-      '/ecoles/congo/pointe-noire/tie-tie/complexe-beta/',
-    ])
-      await refuse(await demander(chemin), 404, ['complexe-gamma', '400006']);
-    // Les adresses numérotées, elles, ne changent jamais d'école.
-    await renvoieVers(
-      await demander('/ecoles/complexe-beta-400002/'),
-      '/ecoles/complexe-gamma-400002/',
-    );
-    await refuse(await demander('/ecoles/complexe-beta-400006/'), 503);
-  });
-
-  it('fusion : le doublon mène à l’école gardée par la relation de la base, sous son nom d’aujourd’hui ; plus rien si elle part', async () => {
-    const { r, demander } = monterFiches();
-    etatBase.publiees.delete(D);
-    etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: K }];
-    await r.emettre('retrait', D);
-    for (const ancienne of [
-      '/ecoles/400010/',
-      '/ecoles/doublon-400010/',
-      '/ecoles/doublon-400010/index.html',
-      '/ecoles/tie-tie/doublon/',
-    ])
-      await renvoieVers(
-        await demander(`${ancienne}?depuis=qr`),
-        '/ecoles/gardee-400011/?depuis=qr',
-      );
-    // Un nom que le doublon n'a jamais porté n'est pas une de ses adresses.
-    await refuse(await demander('/ecoles/autre-400010/'), 404);
-    // La cible renommée : on suit son nom d'aujourd'hui.
-    etatBase.noms.set(K, 'gardee-renommee');
-    await renvoieVers(await demander('/ecoles/400010/'), '/ecoles/gardee-renommee-400011/');
-    // La cible retirée : la fusion ne mène plus nulle part, ni elle ni son nom ne paraissent.
-    etatBase.publiees.delete(K);
-    await r.emettre('retrait', K);
-    for (const chemin of [
-      '/ecoles/400010/',
-      '/ecoles/doublon-400010/',
-      '/ecoles/tie-tie/doublon/',
-      '/ecoles/400011/',
-      '/ecoles/gardee-400011/',
-    ])
-      await refuse(await demander(chemin), 404, ['gardee', '400011']);
-    // Rétablie : la fusion reprend.
-    etatBase.publiees.set(K, null);
-    await r.emettre('retablissement', K);
-    await renvoieVers(await demander('/ecoles/doublon-400010/'), '/ecoles/gardee-renommee-400011/');
-    // K fusionnée à son tour dans L : la base ne suit qu'une marche ; le premier doublon ne mène plus nulle part.
-    etatBase.publiees.delete(K);
-    etatBase.fusions.push({ numero: K, slug: 'gardee-renommee', adresse: TT, vers: L });
-    await r.emettre('retrait', K);
-    await renvoieVers(await demander('/ecoles/400011/'), '/ecoles/autre-gardee-400012/');
-    await refuse(await demander('/ecoles/400010/'), 404);
-  });
-
-  /** Chaque écriture, en GET et en HEAD, avec l'ETag fort puis faible de son fichier construit : la même réponse. */
-  async function partout(
-    demander: (chemin: string, init?: RequestInit) => Promise<Response>,
-    chemins: string[],
-    juger: (reponse: Response, chemin: string) => Promise<void>,
-  ) {
-    for (const chemin of chemins)
-      for (const method of ['GET', 'HEAD'])
-        for (const etag of [`"f${chemin.length}"`, `W/"f${chemin.length}"`])
-          await juger(
-            await demander(`${chemin}?depuis=qr`, { method, headers: { 'If-None-Match': etag } }),
-            chemin,
-          );
-  }
-
-  it('B1 : une adresse disputée à la construction ne change jamais de titulaire quand l’autre école est retirée puis rétablie', async () => {
-    const { r, demander } = monterFiches();
-    // À la construction, A a déjà porté le nom de B à Tié-Tié : les deux revendiquent ses adresses sans numéro.
-    etatBase.publiees.set(B, null);
-    etatBase.noms.set(B, 'ecole-six');
-    etatBase.anciennes.push({ numero: A, slug: 'ecole-six', adresse: TT });
-    const titulaires = titulairesSansNumero({
-      ecoles: [
-        { adresse: TT, slug: 'complexe-beta', numero: String(A) },
-        { adresse: TT, slug: 'ecole-six', numero: String(B) },
-      ],
-      redirections: [],
-      anciennesAdresses: [{ chemin: TT, slug: 'ecole-six', numero: String(A) }],
-    });
-    const disputees = ['congo/pointe-noire/tie-tie/ecole-six', 'tie-tie/ecole-six'];
-    for (const d of disputees) expect(titulaires.get(d)).toEqual([A, B]);
-    etatManifeste.courant = {
-      ...etatManifeste.courant!,
-      anciennes: {
-        ...ANCIENNES,
-        ...Object.fromEntries(disputees.map((d) => [d, titulaires.get(d)!])),
-      },
-    };
-    const chemins = disputees.map((d) => `/ecoles/${d}/`);
-    const neutre = (reponse: Response) =>
-      refuse(reponse, 404, ['ecole-six', 'complexe-beta', '400002', '400006']);
-    await partout(demander, chemins, neutre);
-    // A retirée : son nom d'avant quitte la base, pas le manifeste ; l'adresse ne passe pas à B.
-    etatBase.publiees.delete(A);
-    await r.emettre('retrait', A);
-    await partout(demander, chemins, neutre);
-    // A rétablie.
-    etatBase.publiees.set(A, null);
-    await r.emettre('retablissement', A);
-    await partout(demander, chemins, neutre);
-    // Une seule lecture groupée, bornée à ce nom et à ses deux titulaires ; aucune pour une adresse sans titulaire.
-    etatBase.lectures = [];
-    await demander(chemins[0]!);
-    expect(etatBase.lectures).toEqual([`revendications ${A},${B} ecole-six`]);
-    etatManifeste.courant = {
-      ...etatManifeste.courant!,
-      anciennes: { ...etatManifeste.courant!.anciennes, [disputees[0]!]: [] },
-    };
-    etatBase.lectures = [];
-    await neutre(await demander(chemins[0]!));
-    expect(etatBase.lectures).toEqual([]);
-    // Panne : rien non plus, sans 404 qui fasse croire à une absence.
-    etatBase.coupee = true;
-    await refuse(await demander(chemins[1]!), 503, ['ecole-six', '400006']);
-  });
-
-  it('B2 : un doublon fusionné avant la construction garde son identité ; seule sa fusion directe vers une école publiée mène ailleurs', async () => {
-    const { r, demander } = monterFiches();
-    etatBase.publiees.delete(D);
-    etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: K }];
-    await r.emettre('retrait', D);
-    // Ses adresses sans numéro sont à lui, non à l'école où menait le renvoi construit.
-    const titulaires = titulairesSansNumero({
-      ecoles: [{ adresse: TT, slug: 'gardee', numero: String(K) }],
-      redirections: [
-        { de: { chemin: TT, slug: 'doublon', numero: String(D) }, versNumero: String(K) },
-      ],
-      anciennesAdresses: [],
-    });
-    expect(titulaires.get('congo/pointe-noire/tie-tie/doublon')).toEqual([D]);
-    etatManifeste.courant = {
-      ...etatManifeste.courant!,
-      anciennes: {
-        ...ANCIENNES,
-        'congo/pointe-noire/tie-tie/doublon': titulaires.get('congo/pointe-noire/tie-tie/doublon')!,
-      },
-    };
-    const trois = [
-      '/ecoles/congo/pointe-noire/tie-tie/doublon/',
-      '/ecoles/400010/',
-      '/ecoles/doublon-400010/',
-    ];
-    const versK = (reponse: Response) => renvoieVers(reponse, '/ecoles/gardee-400011/?depuis=qr');
-    const nulle = (reponse: Response) =>
-      refuse(reponse, 404, ['gardee', '400011', '400012', '400013', 'doublon']);
-    await partout(demander, trois, versK);
-    // La fusion change vers une école non publiée : les trois écritures ne mènent plus nulle part.
-    etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: 400013 }];
-    await partout(demander, trois, nulle);
-    // De nouveau dans K, puis K fusionnée dans L : une chaîne, sans fusion directe confirmée.
-    etatBase.fusions = [
-      { numero: D, slug: 'doublon', adresse: TT, vers: K },
-      { numero: K, slug: 'gardee', adresse: TT, vers: L },
-    ];
-    etatBase.publiees.delete(K);
-    await r.emettre('retrait', K);
-    await partout(demander, trois, nulle);
-    // K rétablie : la fusion directe vaut de nouveau, pour les trois.
-    etatBase.publiees.set(K, null);
-    etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: K }];
-    await r.emettre('retablissement', K);
-    await partout(demander, trois, versK);
-  });
-
-  it('retrait, brouillon, panne : rien de l’école, ni par son nom, ni par une adresse d’avant ; 404 si le retrait est connu, sinon 503', async () => {
-    const { r, demander } = monterFiches();
-    const interdits = ['complexe-beta', 'Complexe Beta', '400002'];
-    etatBase.noms.set(A, 'complexe-gamma');
-    etatBase.anciennes.push({ numero: A, slug: 'complexe-beta', adresse: TT });
-    etatBase.publiees.delete(A);
-    // Avant que le registre ne le sache : la base suffit.
-    for (const chemin of [
-      '/ecoles/complexe-beta-400002/',
-      '/ecoles/complexe-gamma-400002/',
-      '/ecoles/complexe-ancien-400002/',
-      '/ecoles/400002/',
-      '/ecoles/tie-tie/complexe-beta/',
-      '/ecoles/congo/pointe-noire/tie-tie/complexe-beta/',
-    ])
-      await refuse(await demander(chemin), 404, interdits);
-    await r.emettre('retrait', A);
-    etatBase.coupee = true;
-    for (const chemin of [
-      '/ecoles/complexe-beta-400002/',
-      '/ecoles/400002/',
-      '/ecoles/complexe-ancien-400002/',
-    ])
-      await refuse(await demander(chemin), 404, interdits);
-    // La panne seule ne dit rien du droit de servir : 503, sans contenu, même pour une école publiée.
-    for (const chemin of [
-      '/ecoles/temoin-400001/',
-      '/ecoles/400001/',
-      '/ecoles/tie-tie/complexe-beta/',
-    ])
-      for (const init of [{}, { method: 'HEAD' }, { headers: { 'If-None-Match': '"f22"' } }])
-        await refuse(await demander(chemin, init), 503, [...interdits, 'Témoin']);
-  });
-
-  it('une construction sans la liste des adresses d’avant laisse leurs renvois tels quels', async () => {
-    const { demander } = monterFiches({ anciennes: false });
-    const r = await demander('/ecoles/tie-tie/complexe-beta/');
-    expect(r.status).toBe(200);
-    expect(await r.text()).toContain('url=/ecoles/complexe-beta-400002/');
-  });
-
-  it('lit la base par numéro et par nom, jamais tout le catalogue : autant de lectures quel que soit le nombre d’écoles', async () => {
-    const { demander } = monterFiches();
-    etatBase.publiees.delete(D);
-    etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: K }];
-    const lectures = async (chemin: string) => {
+    function monterFiches({ anciennes = true } = {}) {
+      const r = registreDEssai();
+      const attentes: Promise<unknown>[] = [];
+      calculs.length = 0;
+      etatBase.coupee = false;
+      etatBase.publiees = new Map([T, A, D, K, L].map((n) => [n, null]));
+      etatBase.noms = new Map([
+        [T, 'temoin'],
+        [A, 'complexe-beta'],
+        [D, 'doublon'],
+        [K, 'gardee'],
+        [L, 'autre-gardee'],
+      ]);
+      etatBase.lieux = new Map([T, A, D, K, L].map((n) => [n, TT]));
+      etatBase.anciennes = [{ numero: A, slug: 'complexe-ancien', adresse: TT }];
+      etatBase.fusions = [];
       etatBase.lectures = [];
-      await demander(chemin);
-      return etatBase.lectures;
-    };
-    expect(await lectures('/ecoles/complexe-beta-400002/')).toEqual(['adresses 400002']);
-    expect(await lectures('/ecoles/400002/')).toEqual(['adresses 400002']);
-    expect(await lectures('/ecoles/complexe-ancien-400002/')).toEqual(['adresses 400002']);
-    expect(await lectures('/ecoles/complexe-inconnu-400002/')).toEqual([
-      'adresses 400002',
-      'ancien 400002 complexe-inconnu',
-    ]);
-    expect(await lectures('/ecoles/doublon-400010/')).toEqual(['adresses 400010', 'fusion 400010']);
-    expect(await lectures('/ecoles/tie-tie/complexe-beta/')).toEqual([
-      'revendications 400002 complexe-beta',
-    ]);
-  });
-});
+      const pages: Manifeste['pages'] = {};
+      for (const [chemin, html] of Object.entries(FICHIERS)) {
+        const p = pageConstruite(`${chemin}index.html`, html);
+        if (p) (pages as Record<string, (typeof pages)[string]>)[p[0]] = p[1];
+      }
+      etatManifeste.courant = {
+        construitLe: AVANT,
+        jour: '2026-12-14',
+        entetes: { 'X-Content-Type-Options': 'nosniff' },
+        fichiers: new Set<string>(),
+        pages,
+        lieux: new Set(['congo/pointe-noire/tie-tie', 'tie-tie']),
+        ...(anciennes ? { anciennes: ANCIENNES } : {}),
+      };
+      const env = {
+        PUBLICATION_DROITS: 'base',
+        PUBLICATION_PERIMETRE: perimetre,
+        REGISTRE: {
+          idFromName: () => 'publication',
+          get: () => ({
+            fetch: (entree: string | Request, init?: RequestInit) =>
+              r.registre.fetch(typeof entree === 'string' ? new Request(entree, init) : entree),
+          }),
+        },
+        ASSETS: {
+          fetch: async (entree: string | Request, init?: RequestInit) => {
+            const req = typeof entree === 'string' ? new Request(entree, init) : entree;
+            const chemin = new URL(req.url).pathname;
+            const corps = FICHIERS[chemin];
+            if (!corps)
+              return new Response('<html><title>Page introuvable · NTanova</title></html>', {
+                status: 404,
+                headers: { 'Content-Type': 'text/html; charset=utf-8', ETag: '"etag-404"' },
+              });
+            const headers = {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Cache-Control': 'public, max-age=0, must-revalidate',
+              ETag: `"f${chemin.length}"`,
+            };
+            if (req.headers.get('If-None-Match') === headers.ETag)
+              return new Response(null, { status: 304, headers });
+            return new Response(req.method === 'HEAD' ? null : corps, { headers });
+          },
+        },
+      } as unknown as EnvPublication;
+      const demander = (chemin: string, init?: RequestInit) =>
+        worker.fetch(new Request(`https://ntanova.com${chemin}`, init), env, {
+          waitUntil: (p: Promise<unknown>) => void attentes.push(p),
+        });
+      const finir = async () => {
+        await Promise.all(attentes.splice(0));
+        await r.finir();
+      };
+      return { r, demander, finir };
+    }
+    /** Un renvoi d'un saut, sans stockage ni ETag, qui garde les paramètres. */
+    async function renvoieVers(reponse: Response, vers: string) {
+      expect(
+        [reponse.status, reponse.headers.get('Location'), reponse.headers.get('Cache-Control')],
+        vers,
+      ).toEqual([307, vers, 'no-store']);
+      expect(reponse.headers.get('ETag')).toBeNull();
+      expect(await reponse.text()).toBe('');
+    }
+    /** Un refus neutre : rien de la page d'avant, rien qui nomme l'école. */
+    async function refuse(reponse: Response, statut: 404 | 503, interdits: string[] = []) {
+      expect([
+        reponse.status,
+        reponse.headers.get('Cache-Control'),
+        reponse.headers.get('ETag'),
+      ]).toEqual([statut, 'no-store', null]);
+      expect(reponse.headers.get('Location')).toBeNull();
+      const corps = await reponse.text();
+      for (const mot of interdits) expect(corps).not.toContain(mot);
+    }
+
+    beforeEach(() => {
+      calculs.length = 0;
+    });
+
+    it('sert la construction telle quelle quand rien n’a changé : fiche, lien court, adresse d’avant en un saut', async () => {
+      const { demander } = monterFiches();
+      const fiche = await demander('/ecoles/complexe-beta-400002/');
+      expect([fiche.status, fiche.headers.get('X-NTanova-Fiche')]).toEqual([200, 'construite']);
+      expect(await fiche.text()).toContain('Complexe Beta');
+      const court = await demander('/ecoles/400002/');
+      expect([court.status, court.headers.get('X-NTanova-Fiche')]).toEqual([200, 'construite']);
+      await renvoieVers(
+        await demander('/ecoles/complexe-ancien-400002/?depuis=qr&utm_source=affiche'),
+        '/ecoles/complexe-beta-400002/?depuis=qr&utm_source=affiche',
+      );
+      // Une autre écriture du lien court renvoie d'abord au lien court, comme les fichiers.
+      await renvoieVers(
+        await demander('/ecoles/400002/index.html?depuis=qr'),
+        '/ecoles/400002/?depuis=qr',
+      );
+      await renvoieVers(
+        await demander('/ecoles/tie-tie/complexe-beta/?depuis=qr'),
+        '/ecoles/complexe-beta-400002/?depuis=qr',
+      );
+      // Un nom jamais porté par cette fiche, ni construit pour elle : aucune adresse.
+      await refuse(await demander('/ecoles/complexe-inconnu-400002/'), 404);
+    });
+
+    const copie = async (titre: string, slug: string, identite = slug) =>
+      page(titre, `/ecoles/${slug}-400002/`).replace(
+        '<body>',
+        `<body><span hidden data-preuve-fiche="${await preuveDeFiche(identite, null, false)}"></span>`,
+      );
+
+    it('répare la copie à slug constant avant de juger les ETag de GET et HEAD', async () => {
+      const { demander, finir } = monterFiches();
+      etatManifeste.courant = { ...etatManifeste.courant!, images: {} };
+      const slug = 'complexe-delta';
+      const chemin = `/ecoles/${slug}-400002/`;
+      etatBase.noms.set(A, slug);
+      etatBase.identites.delete(A);
+      rendre({ chemin, html: await copie('Ancien titre', slug), revision: null });
+      await refuse(await demander(chemin), 503);
+      await finir();
+      let etag = (await demander(chemin)).headers.get('ETag')!;
+      expect(etag).toBeTruthy();
+      for (const method of ['GET', 'HEAD']) {
+        const titre = 'Correction ' + method;
+        etatBase.identites.set(A, titre);
+        rendre({ chemin, html: await copie(titre, slug, titre), revision: null });
+        const r = await demander(chemin, { method, headers: { 'If-None-Match': etag } });
+        expect(r.status).toBe(200);
+        expect(r.headers.get('ETag')).not.toBe(etag);
+        etag = r.headers.get('ETag')!;
+        expect(await (await demander(chemin)).text()).toContain(titre);
+        expect(
+          (await demander(chemin, { method, headers: { 'If-None-Match': etag } })).status,
+        ).toBe(304);
+      }
+      etatBase.identites.delete(A);
+    });
+
+    it('renommée après la construction, deux fois : chaque ancienne adresse mène en un saut au nom d’aujourd’hui, jamais à la page d’avant', async () => {
+      const { demander, finir } = monterFiches();
+      etatManifeste.courant = { ...etatManifeste.courant!, images: {} };
+      const avant = await demander('/ecoles/complexe-beta-400002/');
+      const etag = avant.headers.get('ETag')!;
+      etatBase.noms.set(A, 'complexe-gamma');
+      etatBase.anciennes.push({ numero: A, slug: 'complexe-beta', adresse: TT });
+      etatBase.noms.set(A, 'complexe-delta');
+      etatBase.anciennes.push({ numero: A, slug: 'complexe-gamma', adresse: TT });
+      const ici = '/ecoles/complexe-delta-400002/';
+      for (const ancienne of [
+        '/ecoles/complexe-beta-400002/',
+        '/ecoles/complexe-beta-400002/index.html',
+        '/ecoles/complexe-ancien-400002/',
+        '/ecoles/complexe-gamma-400002/',
+        '/ecoles/400002/',
+        '/ecoles/congo/pointe-noire/tie-tie/complexe-beta/',
+        '/ecoles/tie-tie/complexe-beta/',
+      ])
+        await renvoieVers(await demander(`${ancienne}?depuis=qr`), `${ici}?depuis=qr`);
+      // L'ancienne copie, ses ETag fort et faible, HEAD : jamais un 304 ni la page d'avant.
+      for (const init of [
+        { headers: { 'If-None-Match': etag } },
+        { headers: { 'If-None-Match': `W/${etag}` } },
+        { method: 'HEAD', headers: { 'If-None-Match': etag } },
+      ])
+        await renvoieVers(await demander('/ecoles/complexe-beta-400002/', init), ici);
+      // La nouvelle adresse n'a pas de page construite : 503 le temps d'un calcul, puis la page d'aujourd'hui.
+      rendre({
+        chemin: ici,
+        html: await copie('Complexe Delta', 'complexe-delta'),
+        revision: null,
+      });
+      await refuse(await demander(ici), 503, ['Complexe Beta']);
+      await finir();
+      const calculee = await demander(ici);
+      expect([calculee.status, calculee.headers.get('X-NTanova-Fiche')]).toEqual([200, 'calculee']);
+      expect(await calculee.text()).toContain('Complexe Delta');
+      // Renommée de nouveau sous un nom construit en renvoi : jamais ce renvoi vers soi-même.
+      etatBase.noms.set(A, 'complexe-ancien');
+      etatBase.anciennes.push({ numero: A, slug: 'complexe-delta', adresse: TT });
+      await renvoieVers(await demander(ici), '/ecoles/complexe-ancien-400002/');
+      rendre({
+        chemin: '/ecoles/complexe-ancien-400002/',
+        html: await copie('Complexe Ancien', 'complexe-ancien'),
+        revision: null,
+      });
+      await refuse(await demander('/ecoles/complexe-ancien-400002/'), 503);
+      await finir();
+      expect(await (await demander('/ecoles/complexe-ancien-400002/')).text()).toContain(
+        'Complexe Ancien',
+      );
+    });
+
+    it('homonymes et nom repris : une adresse sans numéro revendiquée par une autre école ne mène plus nulle part, jamais à l’autre', async () => {
+      const { demander } = monterFiches();
+      // Un homonyme d'un autre arrondissement ne revendique pas l'adresse de Tié-Tié.
+      etatBase.publiees.set(B, null);
+      etatBase.noms.set(B, 'complexe-beta');
+      etatBase.lieux.set(B, NG);
+      await renvoieVers(
+        await demander('/ecoles/tie-tie/complexe-beta/'),
+        '/ecoles/complexe-beta-400002/',
+      );
+      await renvoieVers(
+        await demander('/ecoles/congo/pointe-noire/tie-tie/complexe-beta/'),
+        '/ecoles/complexe-beta-400002/',
+      );
+      // A renommée, B reprend son ancien nom à Tié-Tié : les deux le revendiquent.
+      etatBase.noms.set(A, 'complexe-gamma');
+      etatBase.anciennes.push({ numero: A, slug: 'complexe-beta', adresse: TT });
+      etatBase.lieux.set(B, TT);
+      for (const chemin of [
+        '/ecoles/tie-tie/complexe-beta/',
+        '/ecoles/congo/pointe-noire/tie-tie/complexe-beta/',
+      ])
+        await refuse(await demander(chemin), 404, ['complexe-gamma', '400006']);
+      // Les adresses numérotées, elles, ne changent jamais d'école.
+      await renvoieVers(
+        await demander('/ecoles/complexe-beta-400002/'),
+        '/ecoles/complexe-gamma-400002/',
+      );
+      await refuse(await demander('/ecoles/complexe-beta-400006/'), 503);
+    });
+
+    it('fusion : le doublon mène à l’école gardée par la relation de la base, sous son nom d’aujourd’hui ; plus rien si elle part', async () => {
+      const { r, demander } = monterFiches();
+      etatBase.publiees.delete(D);
+      etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: K }];
+      await r.emettre('retrait', D);
+      for (const ancienne of [
+        '/ecoles/400010/',
+        '/ecoles/doublon-400010/',
+        '/ecoles/doublon-400010/index.html',
+        '/ecoles/tie-tie/doublon/',
+      ])
+        await renvoieVers(
+          await demander(`${ancienne}?depuis=qr`),
+          '/ecoles/gardee-400011/?depuis=qr',
+        );
+      // Un nom que le doublon n'a jamais porté n'est pas une de ses adresses.
+      await refuse(await demander('/ecoles/autre-400010/'), 404);
+      // La cible renommée : on suit son nom d'aujourd'hui.
+      etatBase.noms.set(K, 'gardee-renommee');
+      await renvoieVers(await demander('/ecoles/400010/'), '/ecoles/gardee-renommee-400011/');
+      // La cible retirée : la fusion ne mène plus nulle part, ni elle ni son nom ne paraissent.
+      etatBase.publiees.delete(K);
+      await r.emettre('retrait', K);
+      for (const chemin of [
+        '/ecoles/400010/',
+        '/ecoles/doublon-400010/',
+        '/ecoles/tie-tie/doublon/',
+        '/ecoles/400011/',
+        '/ecoles/gardee-400011/',
+      ])
+        await refuse(await demander(chemin), 404, ['gardee', '400011']);
+      // Rétablie : la fusion reprend.
+      etatBase.publiees.set(K, null);
+      await r.emettre('retablissement', K);
+      await renvoieVers(
+        await demander('/ecoles/doublon-400010/'),
+        '/ecoles/gardee-renommee-400011/',
+      );
+      // K fusionnée à son tour dans L : la base ne suit qu'une marche ; le premier doublon ne mène plus nulle part.
+      etatBase.publiees.delete(K);
+      etatBase.fusions.push({ numero: K, slug: 'gardee-renommee', adresse: TT, vers: L });
+      await r.emettre('retrait', K);
+      await renvoieVers(await demander('/ecoles/400011/'), '/ecoles/autre-gardee-400012/');
+      await refuse(await demander('/ecoles/400010/'), 404);
+    });
+
+    /** Chaque écriture, en GET et en HEAD, avec l'ETag fort puis faible de son fichier construit : la même réponse. */
+    async function partout(
+      demander: (chemin: string, init?: RequestInit) => Promise<Response>,
+      chemins: string[],
+      juger: (reponse: Response, chemin: string) => Promise<void>,
+    ) {
+      for (const chemin of chemins)
+        for (const method of ['GET', 'HEAD'])
+          for (const etag of [`"f${chemin.length}"`, `W/"f${chemin.length}"`])
+            await juger(
+              await demander(`${chemin}?depuis=qr`, { method, headers: { 'If-None-Match': etag } }),
+              chemin,
+            );
+    }
+
+    it('B1 : une adresse disputée à la construction ne change jamais de titulaire quand l’autre école est retirée puis rétablie', async () => {
+      const { r, demander } = monterFiches();
+      // À la construction, A a déjà porté le nom de B à Tié-Tié : les deux revendiquent ses adresses sans numéro.
+      etatBase.publiees.set(B, null);
+      etatBase.noms.set(B, 'ecole-six');
+      etatBase.anciennes.push({ numero: A, slug: 'ecole-six', adresse: TT });
+      const titulaires = titulairesSansNumero({
+        ecoles: [
+          { adresse: TT, slug: 'complexe-beta', numero: String(A) },
+          { adresse: TT, slug: 'ecole-six', numero: String(B) },
+        ],
+        redirections: [],
+        anciennesAdresses: [{ chemin: TT, slug: 'ecole-six', numero: String(A) }],
+      });
+      const disputees = ['congo/pointe-noire/tie-tie/ecole-six', 'tie-tie/ecole-six'];
+      for (const d of disputees) expect(titulaires.get(d)).toEqual([A, B]);
+      etatManifeste.courant = {
+        ...etatManifeste.courant!,
+        anciennes: {
+          ...ANCIENNES,
+          ...Object.fromEntries(disputees.map((d) => [d, titulaires.get(d)!])),
+        },
+      };
+      const chemins = disputees.map((d) => `/ecoles/${d}/`);
+      const neutre = (reponse: Response) =>
+        refuse(reponse, 404, ['ecole-six', 'complexe-beta', '400002', '400006']);
+      await partout(demander, chemins, neutre);
+      // A retirée : son nom d'avant quitte la base, pas le manifeste ; l'adresse ne passe pas à B.
+      etatBase.publiees.delete(A);
+      await r.emettre('retrait', A);
+      await partout(demander, chemins, neutre);
+      // A rétablie.
+      etatBase.publiees.set(A, null);
+      await r.emettre('retablissement', A);
+      await partout(demander, chemins, neutre);
+      // Une seule lecture groupée, bornée à ce nom et à ses deux titulaires ; aucune pour une adresse sans titulaire.
+      etatBase.lectures = [];
+      await demander(chemins[0]!);
+      expect(etatBase.lectures).toEqual([`revendications ${A},${B} ecole-six`]);
+      etatManifeste.courant = {
+        ...etatManifeste.courant!,
+        anciennes: { ...etatManifeste.courant!.anciennes, [disputees[0]!]: [] },
+      };
+      etatBase.lectures = [];
+      await neutre(await demander(chemins[0]!));
+      expect(etatBase.lectures).toEqual([]);
+      // Panne : rien non plus, sans 404 qui fasse croire à une absence.
+      etatBase.coupee = true;
+      await refuse(await demander(chemins[1]!), 503, ['ecole-six', '400006']);
+    });
+
+    it('B2 : un doublon fusionné avant la construction garde son identité ; seule sa fusion directe vers une école publiée mène ailleurs', async () => {
+      const { r, demander } = monterFiches();
+      etatBase.publiees.delete(D);
+      etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: K }];
+      await r.emettre('retrait', D);
+      // Ses adresses sans numéro sont à lui, non à l'école où menait le renvoi construit.
+      const titulaires = titulairesSansNumero({
+        ecoles: [{ adresse: TT, slug: 'gardee', numero: String(K) }],
+        redirections: [
+          { de: { chemin: TT, slug: 'doublon', numero: String(D) }, versNumero: String(K) },
+        ],
+        anciennesAdresses: [],
+      });
+      expect(titulaires.get('congo/pointe-noire/tie-tie/doublon')).toEqual([D]);
+      etatManifeste.courant = {
+        ...etatManifeste.courant!,
+        anciennes: {
+          ...ANCIENNES,
+          'congo/pointe-noire/tie-tie/doublon': titulaires.get(
+            'congo/pointe-noire/tie-tie/doublon',
+          )!,
+        },
+      };
+      const trois = [
+        '/ecoles/congo/pointe-noire/tie-tie/doublon/',
+        '/ecoles/400010/',
+        '/ecoles/doublon-400010/',
+      ];
+      const versK = (reponse: Response) => renvoieVers(reponse, '/ecoles/gardee-400011/?depuis=qr');
+      const nulle = (reponse: Response) =>
+        refuse(reponse, 404, ['gardee', '400011', '400012', '400013', 'doublon']);
+      await partout(demander, trois, versK);
+      // La fusion change vers une école non publiée : les trois écritures ne mènent plus nulle part.
+      etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: 400013 }];
+      await partout(demander, trois, nulle);
+      // De nouveau dans K, puis K fusionnée dans L : une chaîne, sans fusion directe confirmée.
+      etatBase.fusions = [
+        { numero: D, slug: 'doublon', adresse: TT, vers: K },
+        { numero: K, slug: 'gardee', adresse: TT, vers: L },
+      ];
+      etatBase.publiees.delete(K);
+      await r.emettre('retrait', K);
+      await partout(demander, trois, nulle);
+      // K rétablie : la fusion directe vaut de nouveau, pour les trois.
+      etatBase.publiees.set(K, null);
+      etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: K }];
+      await r.emettre('retablissement', K);
+      await partout(demander, trois, versK);
+    });
+
+    it('retrait, brouillon, panne : rien de l’école, ni par son nom, ni par une adresse d’avant ; 404 si le retrait est connu, sinon 503', async () => {
+      const { r, demander } = monterFiches();
+      const interdits = ['complexe-beta', 'Complexe Beta', '400002'];
+      etatBase.noms.set(A, 'complexe-gamma');
+      etatBase.anciennes.push({ numero: A, slug: 'complexe-beta', adresse: TT });
+      etatBase.publiees.delete(A);
+      // Avant que le registre ne le sache : la base suffit.
+      for (const chemin of [
+        '/ecoles/complexe-beta-400002/',
+        '/ecoles/complexe-gamma-400002/',
+        '/ecoles/complexe-ancien-400002/',
+        '/ecoles/400002/',
+        '/ecoles/tie-tie/complexe-beta/',
+        '/ecoles/congo/pointe-noire/tie-tie/complexe-beta/',
+      ])
+        await refuse(await demander(chemin), 404, interdits);
+      await r.emettre('retrait', A);
+      etatBase.coupee = true;
+      for (const chemin of [
+        '/ecoles/complexe-beta-400002/',
+        '/ecoles/400002/',
+        '/ecoles/complexe-ancien-400002/',
+      ])
+        await refuse(await demander(chemin), 404, interdits);
+      // La panne seule ne dit rien du droit de servir : 503, sans contenu, même pour une école publiée.
+      for (const chemin of [
+        '/ecoles/temoin-400001/',
+        '/ecoles/400001/',
+        '/ecoles/tie-tie/complexe-beta/',
+      ])
+        for (const init of [{}, { method: 'HEAD' }, { headers: { 'If-None-Match': '"f22"' } }])
+          await refuse(await demander(chemin, init), 503, [...interdits, 'Témoin']);
+    });
+
+    it('une construction sans la liste des adresses d’avant laisse leurs renvois tels quels', async () => {
+      const { demander } = monterFiches({ anciennes: false });
+      const r = await demander('/ecoles/tie-tie/complexe-beta/');
+      expect(r.status).toBe(200);
+      expect(await r.text()).toContain('url=/ecoles/complexe-beta-400002/');
+    });
+
+    it('lit la base par numéro et par nom, jamais tout le catalogue : autant de lectures quel que soit le nombre d’écoles', async () => {
+      const { demander } = monterFiches();
+      etatBase.publiees.delete(D);
+      etatBase.fusions = [{ numero: D, slug: 'doublon', adresse: TT, vers: K }];
+      const lectures = async (chemin: string) => {
+        etatBase.lectures = [];
+        await demander(chemin);
+        return etatBase.lectures;
+      };
+      expect(await lectures('/ecoles/complexe-beta-400002/')).toEqual(['adresses 400002']);
+      expect(await lectures('/ecoles/400002/')).toEqual(['adresses 400002']);
+      expect(await lectures('/ecoles/complexe-ancien-400002/')).toEqual(['adresses 400002']);
+      expect(await lectures('/ecoles/complexe-inconnu-400002/')).toEqual([
+        'adresses 400002',
+        'ancien 400002 complexe-inconnu',
+      ]);
+      expect(await lectures('/ecoles/doublon-400010/')).toEqual([
+        'adresses 400010',
+        'fusion 400010',
+      ]);
+      expect(await lectures('/ecoles/tie-tie/complexe-beta/')).toEqual([
+        'revendications 400002 complexe-beta',
+      ]);
+    });
+  },
+);
 
 describe('lot 3b (ticket 316) : les adresses sans numéro', () => {
   const TT = ['congo', 'pointe-noire', 'tie-tie'];
