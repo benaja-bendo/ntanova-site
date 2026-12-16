@@ -84,9 +84,10 @@ const calme = async (delaiMs = 240_000) => {
   let bon = 0;
   for (;;) {
     const e = await banc.etat();
-    const reste = e.tachesParEtat
+    // Le code d'avant le lot ne rend que les cent dernières tâches (`taches`), pas le compte par état : les deux se lisent ici.
+    const reste = (e.tachesParEtat ?? e.taches.map((t) => ({ etat: t.etat, n: 1 })))
       .filter((t) => ['attente', 'en_cours'].includes(t.etat))
-      .reduce((s, t) => s + t.n, 0);
+      .reduce((somme, t) => somme + t.n, 0);
     bon = ouvertes() === 0 && reste === 0 ? bon + 1 : 0;
     if (bon >= 3) return e;
     if (performance.now() - debut > delaiMs)
@@ -168,7 +169,9 @@ try {
   mesures.situations.retablissement = {
     ...resume(alarmesEntre(p0, position())),
     dureeS: duree2,
-    tachesFaites: e2.tachesParEtat.find((t) => t.etat === 'faite')?.n ?? 0,
+    tachesFaites:
+      e2.tachesParEtat?.find((t) => t.etat === 'faite')?.n ??
+      e2.taches.filter((t) => t.etat === 'faite').length,
   };
   console.log(JSON.stringify(mesures.situations.retablissement));
   const l = await banc.lire(cheminDe(centre));
@@ -214,7 +217,7 @@ try {
     constat(maxi < 50, `Après le lot : aucune alarme n'atteint 50 appels (maximum ${maxi})`);
     const e = await banc.etat();
     constat(
-      e.alarmesMax.appels === maxi || e.alarmesMax.appels <= maxi,
+      e.alarmesMax.appels <= maxi,
       `Le compteur du code (${e.alarmesMax.appels}) ne dépasse pas la mesure extérieure (${maxi})`,
     );
   } else {

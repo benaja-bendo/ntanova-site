@@ -60,8 +60,15 @@ describe('les adresses où la recette peut jouer', () => {
   });
 });
 
-/** Un faux site : une école de test, un témoin, des liens, et des gestes qui changent ce que le site montre. */
-function fauxSite({ gestesIgnores = false, vieillesEtiquettes = false } = {}) {
+/** Un faux site : une école de test, un témoin, une voisine qui la cite, une photo, et des gestes qui changent ce que le site montre. */
+function fauxSite({
+  gestesIgnores = false,
+  vieillesEtiquettes = false,
+  voisineFigee = false,
+  voisineGardeLAncienLien = false,
+  photoToujoursServie = false,
+  temoinCiteLEcole = false,
+} = {}) {
   const etat = {
     horaires: 'matin',
     retiree: false,
@@ -69,23 +76,39 @@ function fauxSite({ gestesIgnores = false, vieillesEtiquettes = false } = {}) {
     slug: 'ecole-de-recette',
     anciens: [] as string[],
     revision: 1,
+    photo: true,
   };
   const numero = 7;
   const chemin = () => `/ecoles/${etat.slug}-${numero}/`;
   const etag = () => `W/"${etat.revision}-${etat.nom}-${etat.horaires}"`;
-  const libelle = () => (etat.horaires === 'matin' ? 'Le matin seulement' : 'Le matin | Le soir');
   const page = () =>
     `<html><head><title>${etat.nom} · NTanova</title><link rel="canonical" href="https://exemple.invalid${chemin()}">` +
-    `<script type="application/ld+json">${JSON.stringify({ '@type': 'School', name: etat.nom })}</script></head><body data-revision-horaires="r${etat.revision}">` +
-    `<ul><li class="etiquette-type">${libelle()}</li></ul><a href="/">Accueil</a><a href="/ecoles/">Les écoles</a><a href="${'/ecoles/temoin-3/'}">Voisine</a></body></html>`;
-  const temoin = `<html><head><title>École témoin · NTanova</title></head><body><a href="/">Accueil</a></body></html>`;
+    `<script type="application/ld+json">${JSON.stringify({ '@type': 'School', name: etat.nom })}</script></head>` +
+    `<body data-revision-horaires="r${etat.revision}" data-horaires-servis="${etat.horaires}">` +
+    `${etat.photo ? '<img src="/medias/photo-test.webp">' : ''}` +
+    `<a href="/">Accueil</a><a href="/ecoles/">Les écoles</a><a href="/ecoles/voisine-5/">Voisine</a></body></html>`;
+  const voisine = () =>
+    `<html><head><title>Voisine · NTanova</title></head><body><a href="/">Accueil</a>${
+      etat.retiree && !voisineFigee
+        ? ''
+        : `<a href="${voisineFigee || voisineGardeLAncienLien ? '/ecoles/ecole-de-recette-7/' : chemin()}">École proche</a>`
+    }</body></html>`;
+  const temoin = `<html><head><title>École témoin · NTanova</title></head><body><a href="/">Accueil</a>${
+    temoinCiteLEcole ? `<a href="${chemin()}">Proche</a>` : ''
+  }</body></html>`;
   const lire = (async (url: string, init?: RequestInit) => {
     const { pathname } = new URL(url);
     const entetes = new Headers(init?.headers);
     if (pathname === '/' || pathname === '/ecoles/')
       return new Response('<html></html>', { status: 200 });
+    if (pathname === '/medias/photo-test.webp')
+      return etat.photo || photoToujoursServie
+        ? new Response('x', { status: 200 })
+        : new Response('', { status: 404 });
     if (pathname === '/ecoles/temoin-3/')
       return new Response(temoin, { status: 200, headers: { etag: 'W/"t"' } });
+    if (pathname === '/ecoles/voisine-5/')
+      return new Response(voisine(), { status: 200, headers: { etag: 'W/"v"' } });
     if (pathname === chemin()) {
       if (etat.retiree) {
         if (vieillesEtiquettes && entetes.get('if-none-match'))
@@ -99,14 +122,17 @@ function fauxSite({ gestesIgnores = false, vieillesEtiquettes = false } = {}) {
       });
     }
     if (etat.anciens.includes(pathname))
-      return new Response(null, { status: 301, headers: { location: chemin() } });
+      return new Response(null, {
+        status: 307,
+        headers: { location: chemin(), 'cache-control': 'no-store' },
+      });
     return new Response('', { status: 404 });
   }) as unknown as typeof fetch;
   const bouger = (f: () => void) => (gestesIgnores ? undefined : f());
   const pilote = {
     horaires: async () =>
       bouger(() => {
-        etat.horaires = etat.horaires === 'matin' ? 'matin-soir' : 'matin';
+        etat.horaires = etat.horaires === 'matin' ? 'matin,soir' : 'matin';
         etat.revision += 1;
       }),
     retirer: async () =>
@@ -128,6 +154,7 @@ function fauxSite({ gestesIgnores = false, vieillesEtiquettes = false } = {}) {
       });
       return { chemin: chemin() };
     },
+    retirerPhoto: async () => bouger(() => (etat.photo = false)),
   };
   return { lire, pilote, etat };
 }
@@ -145,38 +172,75 @@ const jouer = (site: ReturnType<typeof fauxSite>, options: Record<string, unknow
     ...options,
   });
 
+type Constat = { etat: string; texte: string };
+const echecsDe = (r: { constats: Constat[] }, debut: string) =>
+  r.constats.filter((c) => c.etat === 'ÉCHEC' && c.texte.startsWith(debut));
+
 describe('la recette contre un faux site', () => {
-  it('est verte quand le site publie, retire, rétablit et renomme comme il le doit', async () => {
+  it('est verte quand le site publie, retire, rétablit, renomme et retire la photo comme il le doit', async () => {
     const r = await jouer(fauxSite());
-    expect(r.constats.filter((c: { etat: string }) => c.etat === 'ÉCHEC')).toEqual([]);
+    expect(r.constats.filter((c: Constat) => c.etat === 'ÉCHEC')).toEqual([]);
+    expect(r.constats.filter((c: Constat) => c.etat === 'ATTENTE')).toEqual([]);
     expect(r.vert).toBe(true);
-    // La photo n'a pas de pilote ici : l'étape reste en attente, jamais verte sans constat.
+    // Les cinq gestes ont chacun leur constat : jamais verte sans avoir regardé.
+    for (const debut of ['Horaires', 'Retrait', 'Rétablissement', 'Nom changé', 'Photo', 'Voisine'])
+      expect(
+        r.constats.some((c: Constat) => c.etat === 'OK' && c.texte.startsWith(debut)),
+        debut,
+      ).toBe(true);
+  });
+
+  it('reste en attente, sans rien affirmer, quand le pilote ne sait pas retirer la photo', async () => {
+    const site = fauxSite();
+    const sansPhoto = { ...site.pilote, retirerPhoto: undefined };
+    const r = await jouer(site, { pilote: sansPhoto });
+    expect(r.vert).toBe(true);
     expect(
-      r.constats.some(
-        (c: { etat: string; texte: string }) => c.etat === 'ATTENTE' && c.texte.includes('Photo'),
-      ),
+      r.constats.some((c: Constat) => c.etat === 'ATTENTE' && c.texte.startsWith('Photo')),
     ).toBe(true);
+    expect(r.constats.some((c: Constat) => c.etat === 'OK' && c.texte.startsWith('Photo'))).toBe(
+      false,
+    );
   });
 
   it('est rouge quand les horaires ne changent jamais à l’adresse de la fiche', async () => {
     const r = await jouer(fauxSite({ gestesIgnores: true }));
     expect(r.vert).toBe(false);
-    expect(
-      r.constats.some(
-        (c: { etat: string; texte: string }) =>
-          c.etat === 'ÉCHEC' && c.texte.startsWith('Horaires'),
-      ),
-    ).toBe(true);
+    expect(echecsDe(r, 'Horaires').length).toBeGreaterThan(0);
   });
 
   it('est rouge quand une page déjà lue se resserre après le retrait (ancienne étiquette : 304)', async () => {
     const r = await jouer(fauxSite({ vieillesEtiquettes: true }));
     expect(r.vert).toBe(false);
-    expect(
-      r.constats.some(
-        (c: { etat: string; texte: string }) => c.etat === 'ÉCHEC' && c.texte.startsWith('Retrait'),
-      ),
-    ).toBe(true);
+    expect(echecsDe(r, 'Retrait').length).toBeGreaterThan(0);
+  });
+
+  it('est rouge quand la fiche d’une école voisine cite encore l’école retirée', async () => {
+    const r = await jouer(fauxSite({ voisineFigee: true }));
+    expect(r.vert).toBe(false);
+    expect(echecsDe(r, 'Voisine').length).toBeGreaterThan(0);
+  });
+
+  it('accepte une voisine qui garde l’ancien lien après un changement de nom, tant que ce lien renvoie à la nouvelle adresse', async () => {
+    const r = await jouer(fauxSite({ voisineGardeLAncienLien: true }));
+    expect(r.constats.filter((c: Constat) => c.etat === 'ÉCHEC')).toEqual([]);
+    expect(r.vert).toBe(true);
+    expect(r.mesures.voisineNom).toMatchObject({
+      citeNouvelle: false,
+      citeAncienne: true,
+      ancienLienRenvoie: true,
+    });
+  });
+
+  it('est rouge quand la photo retirée reste servie à son adresse', async () => {
+    const r = await jouer(fauxSite({ photoToujoursServie: true }));
+    expect(r.vert).toBe(false);
+    expect(echecsDe(r, 'Photo').length).toBeGreaterThan(0);
+  });
+
+  it('refuse un témoin qui cite l’école de test : il changerait à bon droit', async () => {
+    const site = fauxSite({ temoinCiteLEcole: true });
+    await expect(jouer(site)).rejects.toThrow(/cite l'école de test/);
   });
 });
 
@@ -276,7 +340,7 @@ describe('la lecture d’une fiche', () => {
     const a = analyserFiche(
       '<html><head><title>X &amp; Y · NTanova</title><link rel="canonical" href="https://e.invalid/ecoles/x-1/">' +
         '<script type="application/ld+json">{"@type":"School","name":"X &amp; Y"}</script></head>' +
-        '<body data-revision-horaires="r9"><img src="/medias/a.webp"><a href="/ecoles/">L</a><a href="/_astro/x.css">c</a><li class="etiquette-type">Le matin seulement</li></body></html>',
+        '<body data-revision-horaires="r9" data-horaires-servis="matin,soir"><img src="/medias/a.webp"><a href="/ecoles/">L</a><a href="/_astro/x.css">c</a></body></html>',
     );
     expect(a.titre).toBe('X & Y · NTanova');
     expect(a.canonique).toBe('https://e.invalid/ecoles/x-1/');
@@ -284,7 +348,7 @@ describe('la lecture d’une fiche', () => {
     expect(a.liens).toEqual(['/ecoles/']);
     expect(a.images).toEqual(['/medias/a.webp']);
     expect(a.revision).toBe('r9');
-    expect(a.horaires).toBe('Le matin seulement');
+    expect(a.horaires).toBe('matin,soir');
     expect(estEcoleDeTest(`<title>${MARQUE_TEST} A</title>`)).toBe(true);
     expect(estEcoleDeTest('<title>A</title>')).toBe(false);
   });

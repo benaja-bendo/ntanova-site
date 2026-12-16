@@ -104,10 +104,11 @@ export function analyserFiche(html) {
     liens,
     images,
     revision: /data-revision-horaires="([^"]*)"/.exec(html)?.[1] ?? null,
-    horaires: [...html.matchAll(/<li class="?etiquette-type"?[^>]*>\s*([^<]*?)\s*<\/li>/g)]
-      .map((m) => decoder(m[1]))
-      .filter((t) => /Le matin|L’après-midi|Toute la journée|Le soir/.test(t))
-      .join(' | '),
+    // Les horaires servis, tels que la fiche les porte pour la machine (`data-horaires-servis`, `encoderHorairesServis`).
+    horaires: (() => {
+      const m = /data-horaires-servis(?:="([^"]*)")?/.exec(html);
+      return m ? (m[1] ?? '') : null;
+    })(),
   };
 }
 
@@ -201,11 +202,60 @@ export async function jouerLaRecette(o) {
     throw new Error(
       'Refusé : l’école témoin porte la marque de test ; elle doit être une autre école, que la recette ne touchera jamais.',
     );
+  // Un témoin qui cite l'école de test (« écoles proches ») changerait à bon droit avec elle : il ne prouverait rien.
+  if (t0Temoin.liens.includes(ecole))
+    throw new Error(
+      `Refusé : l'école témoin ${temoin} cite l'école de test (école proche) : elle changerait à bon droit. Choisir un témoin éloigné de plus de 5 km, ou d'un autre niveau.`,
+    );
   const empreinteTemoin = empreinte(t0Temoin.html);
   ok(
     true,
-    `École de test lue : « ${cible.titre} » ; école témoin lue (empreinte ${empreinteTemoin})`,
+    `École de test lue : « ${cible.titre} » ; école témoin lue, elle ne cite pas l'école de test (empreinte ${empreinteTemoin})`,
   );
+  // L'école voisine : une école dont la fiche cite l'école de test. Quand l'école de test sort ou change de nom, sa fiche doit suivre.
+  let voisine = null;
+  for (const lien of cible.liens.filter(
+    (l) => cheminDeFicheValide(l) && l !== ecole && l !== temoin,
+  )) {
+    const v = await get(lien);
+    if (v.statut === 200 && v.liens.includes(ecole)) {
+      voisine = lien;
+      break;
+    }
+  }
+  if (voisine) ok(true, `École voisine trouvée : ${voisine} cite l'école de test`);
+  else
+    attente(
+      'Voisine : aucune école ne cite l’école de test ; ajouter, dans la même ville, une école proche (moins de 5 km, même niveau), puis relancer.',
+    );
+  /** `true`/`false` si la fiche voisine répond 200 ; `null` quand elle ne répond pas (503, 404 : on relit). */
+  const citeEncore = (chemin) => async () => {
+    const l = await get(voisine);
+    return l.statut === 200 ? l.liens.includes(chemin) : null;
+  };
+  const suivreLaVoisine = async (nom, chemin, attendu, delaiMs) => {
+    if (!voisine) return;
+    const t0 = performance.now();
+    for (;;) {
+      const cite = await citeEncore(chemin)();
+      if (cite === attendu) {
+        mesures[`voisine${nom}`] = { delaiMs: Math.round(performance.now() - t0) };
+        ok(
+          true,
+          `Voisine : sa fiche ${attendu ? 'cite' : 'ne cite plus'} ${chemin} (${nom}) après ${Math.round((performance.now() - t0) / 100) / 10} s`,
+        );
+        return;
+      }
+      if (performance.now() - t0 > delaiMs) {
+        ok(
+          false,
+          `Voisine : sa fiche ${attendu ? 'ne cite toujours pas' : 'cite encore'} ${chemin} (${nom}) après ${delaiMs / 1000} s`,
+        );
+        return;
+      }
+      await pause(pasMs);
+    }
+  };
 
   // 1. Ce que la fiche montre ---------------------------------------------------------------------------------------------------
   journal('— La fiche : titre, adresse canonique, données structurées, liens');
@@ -318,6 +368,7 @@ export async function jouerLaRecette(o) {
     apres.statut !== 304 && apres.statut !== 200,
     `Retrait : l'ancienne étiquette ne rend ni 304 ni la page (${apres.statut})`,
   );
+  await suivreLaVoisine('retrait', ecole, false, delais.publication);
   const temoinApresRetrait = await get(temoin);
   ok(
     empreinte(temoinApresRetrait.html) === empreinteTemoin,
@@ -337,6 +388,7 @@ export async function jouerLaRecette(o) {
     controlerLaFiche(b.lecture, ecole, 'Fiche rétablie');
     await verifierLesLiens(b.lecture, 'Fiche rétablie');
   }
+  await suivreLaVoisine('rétablissement', ecole, true, delais.publication);
 
   // L'adresse de la fiche à la fin : celle d'origine, ou la nouvelle après le changement de nom.
   let ecoleFinale = ecole;
@@ -364,11 +416,30 @@ export async function jouerLaRecette(o) {
     if (nom.ms !== null) controlerLaFiche(nom.lecture, n.chemin, 'Fiche renommée');
     if (n.chemin !== ecole) {
       const ancienneAdresse = await get(ecole);
+      // Le Worker renvoie en 307 sans mémoire (`Cache-Control: no-store`) : une ancienne adresse ne se fige dans aucun cache.
       ok(
-        [301, 308].includes(ancienneAdresse.statut) &&
+        [301, 302, 307, 308].includes(ancienneAdresse.statut) &&
           (ancienneAdresse.lieu ?? '').endsWith(n.chemin),
         `Nom changé : l'ancienne adresse ${ecole} renvoie vers la nouvelle (${ancienneAdresse.statut} ${ancienneAdresse.lieu ?? ''})`,
       );
+      // Le périmètre `fiches` ne recalcule, au changement de nom, que la fiche et ses anciennes adresses : une fiche voisine garde
+      // l'ancien nom et l'ancien lien jusqu'à la construction suivante, et ce lien renvoie vers la nouvelle adresse (limite héritée).
+      if (voisine) {
+        const v = await get(voisine);
+        const citeNouvelle = v.statut === 200 && v.liens.includes(n.chemin);
+        const citeAncienne = v.statut === 200 && v.liens.includes(ecole);
+        const renvoie =
+          [301, 302, 307, 308].includes(ancienneAdresse.statut) &&
+          (ancienneAdresse.lieu ?? '').endsWith(n.chemin);
+        mesures.voisineNom = { citeNouvelle, citeAncienne, ancienLienRenvoie: renvoie };
+        if (citeNouvelle)
+          ok(true, `Nom changé : la fiche voisine cite déjà la nouvelle adresse ${n.chemin}`);
+        else
+          ok(
+            citeAncienne && renvoie,
+            `Nom changé : la fiche voisine garde l'ancien lien ${ecole}, qui renvoie vers ${n.chemin} (limite héritée du périmètre « fiches » : mise à jour à la construction suivante)`,
+          );
+      }
     }
     ecoleFinale = n.chemin;
   }

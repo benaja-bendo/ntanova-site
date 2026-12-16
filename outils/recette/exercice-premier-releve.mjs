@@ -267,7 +267,7 @@ try {
   const avantClore = fileEnChiffres();
   const closes = nombre(`
     with c as (
-      update prive.publication_intentions set state = 'faite', closed_at = now()
+      update prive.publication_intentions set state = 'depassee', closed_at = now()
       where state = 'a_faire' and genre = 'publication'
         and created_at < '${debutConstruction}'::timestamptz - interval '${MARGE_MIN} minutes'
       returning 1)
@@ -284,7 +284,7 @@ try {
   };
   constat(
     sql(
-      "select count(*) from prive.publication_intentions where state = 'faite' and genre <> 'publication' and closed_at >= now() - interval '1 minute'",
+      "select count(*) from prive.publication_intentions where state = 'depassee' and genre <> 'publication' and closed_at >= now() - interval '1 minute'",
     ) === '0',
     "V2 : la consigne n'a clos ni retrait ni rétablissement",
   );
