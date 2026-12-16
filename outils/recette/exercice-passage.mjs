@@ -31,7 +31,7 @@ const constat = (vrai, texte) => {
 };
 const etape = (t) => console.log(`\n— ${t}`);
 
-const ECOLES = 8;
+const ECOLES = 9;
 // Les écoles du scénario, par rang de semis ; leur numéro public est tiré par la base et se lit après le semis (voir `numeroDe`).
 let X; // retirée pendant la publication ciblée
 let Y; // horaires changés, deux fois
@@ -45,6 +45,13 @@ let U; // renommée PUIS retirée : ni son ancienne adresse ni la nouvelle ne do
 const NOM_U = '[Exemple] École renommée puis retirée';
 let cheminU0 = '';
 let cheminU1 = '';
+let K; // gardée d'une fusion : l'ancienne adresse du doublon M mène à elle, avant comme après le retour
+let M; // doublon fusionné dans K : sa fiche ne se sert plus
+let N; // ajoutée (publiée) après la construction : « une première publication attend la construction », sans demande dans la file
+let cheminK = '';
+let cheminM = '';
+let nomK = '';
+let nomN = '';
 const numeroDe = (i) =>
   Number(sql(`select public_number from public.campuses where slug = 'exemple-ecole-${i}'`));
 const chemin = (n) =>
@@ -56,6 +63,16 @@ const bascule = (n) =>
 const retirer = (n) =>
   sql(
     `update public.campuses set publication = 'retiree', retirement_reason = 'demande_ecole' where public_number = ${n}`,
+  );
+const nomDe = (n) =>
+  sql(
+    `select name from public.institutions where id = (select institution_id from public.campuses where public_number = ${n})`,
+  );
+/** L'état public que laisse \`public.merge_campuses\` (qui exige une session d'administration, absente de ce banc) : le doublon retiré, remplacé par l'école gardée. */
+const fusionner = (doublon, gardee) =>
+  sql(
+    `update public.campuses set publication = 'retiree', retired_at = now(), retirement_reason = 'doublon',
+       replaced_by_campus_id = (select id from public.campuses where public_number = ${gardee}) where public_number = ${doublon}`,
   );
 const horairesBase = (n) =>
   sql(`select array_to_string(shifts, ' ') from public.campuses where public_number = ${n}`);
@@ -72,23 +89,31 @@ const renommer = (n, nom) =>
      update public.campuses c set slug = prive.slug_campus_renomme(c.id, c.division_id, '${nom}'), updated_at = now() where public_number = ${n}`,
   );
 /**
- * L'école renommée : sa nouvelle adresse répond, l'ancienne y mène (anciennes adresses, avant et après le retour).
+ * Une ancienne adresse mène à la nouvelle (anciennes adresses, avant et après le retour) : nom changé ou doublon fusionné.
  * Ciblée : le Worker renvoie lui-même (307). Statique (`aucun`, après reconstruction) : comme avant le lot, la construction écrit une
  * page de renvoi (200) dont la balise `refresh` et l'adresse canonique pointent vers la nouvelle adresse, sans JavaScript.
  */
-const verifierRenommee = async (contexte, { statique = false } = {}) => {
-  const nouvelle = await banc.lire(cheminZ1);
+const verifierRenvoi = async (
+  contexte,
+  quoi,
+  adresseAncienne,
+  adresseNouvelle,
+  titreAttendu,
+  { statique = false } = {},
+) => {
+  const nouvelle = await banc.lire(adresseNouvelle);
   const titre = /<title>([^<]*)<\/title>/.exec(nouvelle.html)?.[1] ?? '';
   constat(
-    nouvelle.statut === 200 && titre.includes('École renommée du passage'),
-    `${contexte} : la fiche renommée répond ${nouvelle.statut} à sa nouvelle adresse (« ${titre} »)`,
+    nouvelle.statut === 200 && titre.includes(titreAttendu),
+    `${contexte} : la fiche ${quoi} répond ${nouvelle.statut} à sa nouvelle adresse (« ${titre} »)`,
   );
-  const ancienne = await banc.lire(cheminZ0);
+  const ancienne = await banc.lire(adresseAncienne);
   const lieu = ancienne.entetes.get('location') ?? '';
+  const renvoye = [301, 302, 307, 308].includes(ancienne.statut) && lieu.endsWith(adresseNouvelle);
   if (!statique) {
     constat(
-      [301, 302, 307, 308].includes(ancienne.statut) && lieu.endsWith(cheminZ1),
-      `${contexte} : l'ancienne adresse renvoie vers la nouvelle (${ancienne.statut} ${lieu})`,
+      renvoye,
+      `${contexte} : l'ancienne adresse (${quoi}) renvoie vers la nouvelle (${ancienne.statut} ${lieu})`,
     );
     return;
   }
@@ -96,15 +121,30 @@ const verifierRenommee = async (contexte, { statique = false } = {}) => {
     /<meta http-equiv="refresh" content="0; url=([^"]+)"/.exec(ancienne.html)?.[1] ?? '';
   const canonique = /<link rel="canonical" href="([^"]+)"/.exec(ancienne.html)?.[1] ?? '';
   constat(
-    ([301, 302, 307, 308].includes(ancienne.statut) && lieu.endsWith(cheminZ1)) ||
-      (ancienne.statut === 200 && refresh.endsWith(cheminZ1) && canonique.endsWith(cheminZ1)),
-    `${contexte} : l'ancienne adresse mène à la nouvelle (${ancienne.statut}, ${lieu ? `renvoi ${lieu}` : `page de renvoi : refresh ${refresh}, canonique ${canonique}`})`,
+    renvoye ||
+      (ancienne.statut === 200 &&
+        refresh.endsWith(adresseNouvelle) &&
+        canonique.endsWith(adresseNouvelle)),
+    `${contexte} : l'ancienne adresse (${quoi}) mène à la nouvelle (${ancienne.statut}, ${lieu ? `renvoi ${lieu}` : `page de renvoi : refresh ${refresh}, canonique ${canonique}`})`,
   );
   constat(
     ancienne.statut !== 200 ||
       (ancienne.html.includes('Cette page a une nouvelle adresse') &&
         !ancienne.html.includes('data-horaires-servis')),
-    `${contexte} : l'ancienne adresse n'est qu'une page de renvoi, pas une copie de la fiche sous deux adresses`,
+    `${contexte} : l'ancienne adresse (${quoi}) n'est qu'une page de renvoi, pas une copie de la fiche sous deux adresses`,
+  );
+};
+const verifierRenommee = (contexte, o) =>
+  verifierRenvoi(contexte, 'renommée', cheminZ0, cheminZ1, 'École renommée du passage', o);
+const verifierFusion = (contexte, o) =>
+  verifierRenvoi(contexte, 'doublon fusionné', cheminM, cheminK, nomK, o);
+/** L'école ajoutée après la construction : sa page est dans la construction suivante, avec son titre et ses horaires. */
+const verifierAjout = async (contexte) => {
+  const l = await voir(N);
+  const titre = /<title>([^<]*)<\/title>/.exec(l.html)?.[1] ?? '';
+  constat(
+    l.statut === 200 && titre.includes(nomN) && l.horaires === horairesBase(N),
+    `${contexte} : l'école ajoutée (${N}) répond ${l.statut}, « ${titre} », horaires ${l.horaires}`,
   );
 };
 /** L'école renommée puis retirée : ni l'ancienne adresse ni la nouvelle ne servent quoi que ce soit (404 ou 410, jamais la fiche). */
@@ -130,9 +170,14 @@ const verifierSurNavigateurs = async (contexte, mode, retirees) => {
       adresse: banc.origine,
       mode,
       retirees,
-      ancienne: cheminZ0,
-      nouvelle: cheminZ1,
-      titreNouveau: 'École renommée du passage',
+      renvois: [
+        { ancienne: cheminZ0, nouvelle: cheminZ1, titre: 'École renommée du passage' },
+        { ancienne: cheminM, nouvelle: cheminK, titre: nomK },
+      ],
+      presentes: [
+        { chemin: chemin(N), titre: nomN },
+        { chemin: cheminK, titre: nomK },
+      ],
       journal: (t) => console.log(`        ${t}`),
     });
     mesures.navigateurs[mode].push({ cle: r.cle, nom: r.nom, vert: r.vert, constats: r.constats });
@@ -149,13 +194,19 @@ const sansDate = (html) => html.replaceAll(/ data-construite-le="[^"]*"/g, '');
 
 let code = 1;
 try {
-  etape('Pile éphémère, huit écoles fictives');
+  etape('Pile éphémère, neuf écoles fictives');
   await banc.ouvrir();
   banc.pile(['vider', 'source']);
   banc.semerEcoles(ECOLES);
-  [X, Y, W, V, Z, U] = [1, 2, 3, 4, 5, 6].map(numeroDe);
+  [X, Y, W, V, Z, U, K, M, N] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(numeroDe);
   cheminZ0 = chemin(Z);
   cheminU0 = chemin(U);
+  cheminK = chemin(K);
+  cheminM = chemin(M);
+  nomK = nomDe(K);
+  nomN = nomDe(N);
+  // N n'est pas encore publiée : aucune construction d'aujourd'hui ne la contient (elle sera publiée pendant la période ciblée).
+  sql(`update public.campuses set publication = 'brouillon' where public_number = ${N}`);
   // Le témoin est loin de toutes les autres (plus de 5 km) : sa page ne change que si elle change à tort. Voisin de l'école dont
   // les horaires changent, il changerait à bon droit (« Écoles proches »), et l'exercice ne prouverait rien.
   sql(
@@ -174,6 +225,12 @@ try {
   constat(
     h0.x.statut === 200 && h0.y.statut === 200,
     `Statique : les écoles ${X} et ${Y} sont servies (construction ${t0} s)`,
+  );
+  constat(
+    (await voir(N)).statut === 404 &&
+      (await voir(M)).statut === 200 &&
+      (await voir(K)).statut === 200,
+    `Statique : l'école ${N}, pas encore publiée, répond 404 ; ${M} et ${K}, encore deux écoles, répondent 200`,
   );
   const horairesY0 = h0.y.horaires;
   const empreinteW = sansDate(h0.w.html);
@@ -242,6 +299,60 @@ try {
     200,
   );
   await verifierRetireeRenommee('Ciblée');
+  // La fusion : le doublon M est fusionné dans K ; son adresse mène à K, sa fiche ne se sert plus.
+  fusionner(M, K);
+  await banc.jusqua(
+    `doublon ${M} renvoyé`,
+    async () => [301, 302, 307, 308].includes((await banc.lire(cheminM)).statut),
+    60_000,
+    500,
+  );
+  // La page de l'école gardée montrait peut-être le doublon parmi ses voisines : elle n'est servie qu'une fois recalculée (503 d'ici là).
+  await banc.jusqua(
+    `école gardée ${K} recalculée`,
+    async () => (await banc.lire(cheminK)).statut === 200,
+    90_000,
+    500,
+  );
+  await verifierFusion('Ciblée');
+  // L'ajout : N est publiée après la construction. Une première publication attend la construction (aucune demande dans la file) ;
+  // ce que le visiteur voit d'ici là est noté, la page entre dans la construction suivante.
+  sql(`update public.campuses set publication = 'publiee' where public_number = ${N}`);
+  await banc.jusqua("file vide après l'ajout", () => ouvertes() === 0, 90_000, 500);
+  constat(
+    nombre(`select count(*) from prive.publication_intentions where public_number = ${N}`) === 0,
+    `Ciblée : l'ajout de l'école ${N} n'écrit aucune demande (une première publication attend la construction)`,
+  );
+  // Ce que voit un visiteur d'ici la construction suivante est mesuré, pas supposé : la première visite demande au registre de
+  // recalculer la page, les suivantes disent si elle est servie. Quoi qu'il arrive, jamais la page d'une autre école.
+  const suiteN = [];
+  let nServie = null;
+  for (let i = 0; i < 14; i++) {
+    const l = await voir(N);
+    suiteN.push(l.statut);
+    if (l.statut === 200) {
+      nServie = l;
+      break;
+    }
+    await pause(2_500);
+  }
+  console.log(
+    `NOTE   Ciblée : avant la construction suivante, visites de l'école ajoutée (${N}) : ${suiteN.join(', ')}${nServie ? ` (page ${nServie.origine || 'sans origine'})` : ''}`,
+  );
+  constat(
+    !nServie || (/<title>([^<]*)<\/title>/.exec(nServie.html)?.[1] ?? '').includes(nomN),
+    `Ciblée : ce qui est servi pour l'école ajoutée (${N}) est bien sa page`,
+  );
+  constat(
+    suiteN.every((c) => [200, 404, 503].includes(c)),
+    `Ciblée : l'école ajoutée ne répond jamais autre chose que 200, 404 ou 503 (${[...new Set(suiteN)].join(', ')})`,
+  );
+  mesures.ajoutAvantConstruction = {
+    ecole: N,
+    visites: suiteN,
+    servie: Boolean(nServie),
+    origine: nServie?.origine ?? null,
+  };
 
   // 2. Contre-épreuve : le retour sans reconstruire ---------------------------------------------------------------------------------
   etape(
@@ -258,6 +369,10 @@ try {
     `Sans reconstruire, \`aucun\` sert la construction 1 : l'école retirée (${X}) revient (${xSansReconstruire.statut}). C'est pourquoi l'ordre écrit reconstruit d'abord.`,
   );
   mesures.contreEpreuve = { retiree: X, statutSansReconstruire: xSansReconstruire.statut };
+  constat(
+    (await voir(M)).statut === 200,
+    `Sans reconstruire, \`aucun\` sert aussi le doublon fusionné (${M}) : sa fiche revient (${(await voir(M)).statut})`,
+  );
 
   // 3. L'ordre écrit : reconstruire depuis la base, puis `aucun` ---------------------------------------------------------------------
   etape('3. L’ordre écrit : reconstruire depuis la base (construction 2), puis `aucun`');
@@ -287,6 +402,8 @@ try {
   );
   await verifierRenommee('Aucun, après reconstruction', { statique: true });
   await verifierRetireeRenommee('Aucun, après reconstruction');
+  await verifierFusion('Aucun, après reconstruction', { statique: true });
+  await verifierAjout('Aucun, après reconstruction');
   await verifierSurNavigateurs('Aucun, après reconstruction', 'aucun', [
     chemin(X),
     cheminU0,
@@ -368,6 +485,8 @@ try {
   );
   await verifierRenommee('Ciblée de nouveau');
   await verifierRetireeRenommee('Ciblée de nouveau');
+  await verifierFusion('Ciblée de nouveau');
+  await verifierAjout('Ciblée de nouveau');
   await verifierSurNavigateurs('Ciblée de nouveau', 'ciblee', [
     chemin(X),
     chemin(V),
@@ -383,7 +502,14 @@ try {
     const v = await voir(n);
     toutes.push({ n, publiee, statut: v.statut });
   }
-  const visiblesRetirees = toutes.filter((t) => !t.publiee && t.statut !== 404 && t.statut !== 410);
+  // Un doublon fusionné renvoie vers l'école gardée (307) : il ne se sert pas, il mène ailleurs.
+  const visiblesRetirees = toutes.filter(
+    (t) =>
+      !t.publiee &&
+      t.statut !== 404 &&
+      t.statut !== 410 &&
+      !(t.n === M && [301, 302, 307, 308].includes(t.statut)),
+  );
   constat(
     visiblesRetirees.length === 0,
     `Aucune école retirée n'est visible (${toutes.filter((t) => !t.publiee).length} retirées, ${visiblesRetirees.length} visibles) ; les ${toutes.filter((t) => t.publiee).length} autres répondent ${[...new Set(toutes.filter((t) => t.publiee).map((t) => t.statut))].join(', ')}`,

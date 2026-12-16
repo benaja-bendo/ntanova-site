@@ -36,15 +36,22 @@ plus retirer la variable** : tout déploiement suivant doit porter la classe du 
 
 Le retour normal est `PUBLICATION_PERIMETRE=aucun`, **puis une nouvelle construction** (une mise en ligne), jamais un « Rollback » de version
 dans Cloudflare : un Worker qui a créé son registre ne revient pas à une version qui n'en a pas. Reconstruire **avant** de passer à
-sans cela, une école retirée depuis la dernière construction redevient visible (prouvé par `outils/recette/exercice-passage.mjs`).
+`aucun` : sans cela, une école retirée depuis la dernière construction redevient visible (prouvé par `outils/recette/exercice-passage.mjs`).
 Pour revenir au ciblé, supprimer la variable (le périmètre redevient `fiches`) et mettre en ligne de nouveau.
 
 ## Anciennes adresses
 
 Ciblée : le Worker renvoie en `307` avec `Cache-Control: no-store`. `aucun` : la construction écrit une page « Cette page a une nouvelle
-adresse » (200, renvoi sans JavaScript par la balise `refresh`). Une école retirée répond 404 sous son nom d'aujourd'hui comme sous ses
-anciens noms. Limite connue du périmètre `fiches` : la fiche d'une école voisine garde l'ancien lien d'une école renommée jusqu'à la
+adresse » (200, renvoi sans JavaScript par la balise `refresh`). Il en va de même pour le nom changé d'une école et pour un doublon
+fusionné dans l'école gardée. Une école retirée répond 404 sous son nom d'aujourd'hui comme sous ses anciens noms (y compris une école
+renommée puis retirée). Limite connue du périmètre `fiches` : la fiche d'une école voisine garde l'ancien lien d'une école renommée jusqu'à la
 construction suivante ; ce lien renvoie vers la nouvelle adresse.
+
+## Une école ajoutée
+
+Une première publication n'écrit aucune demande dans la file : elle attend la construction, comme avant. Entre deux constructions, la
+première visite de sa page répond 503 pendant que le registre la recalcule, les suivantes la servent (200) ; les listes, le QR, l'affiche
+et les écoles voisines ne la montrent qu'à la construction suivante (mesuré par `outils/recette/exercice-passage.mjs`).
 
 ## Outils
 

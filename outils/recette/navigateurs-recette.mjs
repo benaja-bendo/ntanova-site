@@ -287,21 +287,23 @@ export async function jouerSurNavigateur(o) {
 }
 
 /**
- * Après l'annulation (`aucun`) ou au retour de la publication ciblée : ce que VOIT un navigateur d'une école retirée et d'une ancienne
- * adresse. Lecture seule, JavaScript coupé (les renvois n'en ont pas besoin), en local seulement.
- *   - `mode: 'aucun'`  : le site n'est plus que ses fichiers construits. L'ancienne adresse est la page « Cette page a une nouvelle
+ * Après l'annulation (`aucun`) ou au retour de la publication ciblée : ce que VOIT un navigateur des écoles retirées, des anciennes
+ * adresses et des écoles ajoutées depuis la dernière construction. Lecture seule, JavaScript coupé (les renvois n'en ont pas besoin),
+ * en local seulement.
+ *   - `mode: 'aucun'`  : le site n'est plus que ses fichiers construits. Une ancienne adresse est la page « Cette page a une nouvelle
  *                        adresse » (200) qui renvoie sans JavaScript par la balise `refresh`, comme avant le lot ;
  *   - `mode: 'ciblee'` : le Worker renvoie lui-même (307, `Cache-Control: no-store`).
- * Dans les deux cas le navigateur doit finir sur la nouvelle adresse, avec son titre et son adresse canonique, et toute école retirée
- * doit répondre 404, au chargement comme au rechargement.
+ * Dans les deux cas : toute école retirée répond 404, au chargement comme au rechargement ; chaque ancienne adresse (nom changé,
+ * doublon fusionné) mène le navigateur à la nouvelle, avec son titre et son adresse canonique ; chaque école présente répond 200.
  *
  * @param {{
- *   cle: keyof typeof NAVIGATEURS, adresse: string, mode: 'aucun' | 'ciblee', retirees: string[], ancienne: string, nouvelle: string,
- *   titreNouveau: string, journal?: (t: string) => void
+ *   cle: keyof typeof NAVIGATEURS, adresse: string, mode: 'aucun' | 'ciblee', retirees: string[],
+ *   renvois: { ancienne: string, nouvelle: string, titre: string }[], presentes?: { chemin: string, titre: string }[],
+ *   journal?: (t: string) => void
  * }} o
  */
 export async function verifierApresAnnulation(o) {
-  const { cle, adresse, mode, retirees, ancienne, nouvelle, titreNouveau } = o;
+  const { cle, adresse, mode, retirees, renvois, presentes = [] } = o;
   const journal = o.journal ?? console.log;
   const constats = [];
   const ok = (vrai, texte) => {
@@ -333,41 +335,53 @@ export async function verifierApresAnnulation(o) {
         `École retirée ${chemin} : le navigateur reçoit ${r1?.status()} puis, au rechargement, ${r2?.status()}`,
       );
     }
-    // 2. L'ancienne adresse : elle mène à la nouvelle.
-    await page.goto('about:blank');
-    if (mode === 'aucun') {
-      // Le premier envoi, lu à part (la balise `refresh` emporte le navigateur avant qu'on lise son corps).
-      const premier = await contexte.request.get(`${adresse}${ancienne}`, { maxRedirects: 0 });
-      const html = await premier.text();
-      const refresh = /<meta http-equiv="refresh" content="0; url=([^"]+)"/.exec(html)?.[1] ?? '';
+    // 2. Les anciennes adresses : chacune mène à la nouvelle.
+    for (const { ancienne, nouvelle, titre: titreNouveau } of renvois) {
+      await page.goto('about:blank');
+      if (mode === 'aucun') {
+        // Le premier envoi, lu à part (la balise `refresh` emporte le navigateur avant qu'on lise son corps).
+        const premier = await contexte.request.get(`${adresse}${ancienne}`, { maxRedirects: 0 });
+        const html = await premier.text();
+        const refresh = /<meta http-equiv="refresh" content="0; url=([^"]+)"/.exec(html)?.[1] ?? '';
+        ok(
+          premier.status() === 200 && refresh.endsWith(nouvelle),
+          `Ancienne adresse ${ancienne} : page de renvoi (${premier.status()}) qui mène sans JavaScript à ${refresh || '(rien)'}`,
+        );
+        await page.goto(`${adresse}${ancienne}`, { waitUntil: 'domcontentloaded' });
+        await page
+          .waitForURL((u) => u.pathname === nouvelle, { timeout: 10_000 })
+          .catch(() => undefined);
+      } else {
+        const r = await page.goto(`${adresse}${ancienne}`, { waitUntil: 'domcontentloaded' });
+        const precedente = r?.request().redirectedFrom();
+        const renvoi = precedente ? await precedente.response() : null;
+        ok(
+          Boolean(renvoi) && REDIRECTIONS.includes(renvoi.status()),
+          `Ancienne adresse ${ancienne} : le Worker renvoie lui-même (${renvoi?.status() ?? 'aucun renvoi'})`,
+        );
+        ok(
+          (renvoi?.headers()['cache-control'] ?? '').includes('no-store'),
+          `Le renvoi ne se garde dans aucun cache (Cache-Control « ${renvoi?.headers()['cache-control'] ?? ''} »)`,
+        );
+      }
+      const arrivee = new URL(page.url()).pathname;
+      ok(arrivee === nouvelle, `Le navigateur arrive à ${arrivee}`);
+      const titre = await page.title();
+      ok(titre.includes(titreNouveau), `Il y lit le titre « ${titre} »`);
+      const canonique =
+        (await page.locator('link[rel="canonical"]').first().getAttribute('href')) ?? '';
+      ok(canonique.endsWith(nouvelle), `Adresse canonique : ${canonique}`);
+    }
+    // 3. Les écoles présentes (ajoutées depuis la dernière construction, gardées d'une fusion) : 200 et leur titre.
+    for (const { chemin, titre: titreAttendu } of presentes) {
+      await page.goto('about:blank');
+      const r = await page.goto(`${adresse}${chemin}`, { waitUntil: 'domcontentloaded' });
+      const titre = await page.title();
       ok(
-        premier.status() === 200 && refresh.endsWith(nouvelle),
-        `Ancienne adresse ${ancienne} : page de renvoi (${premier.status()}) qui mène sans JavaScript à ${refresh || '(rien)'}`,
-      );
-      await page.goto(`${adresse}${ancienne}`, { waitUntil: 'domcontentloaded' });
-      await page
-        .waitForURL((u) => u.pathname === nouvelle, { timeout: 10_000 })
-        .catch(() => undefined);
-    } else {
-      const r = await page.goto(`${adresse}${ancienne}`, { waitUntil: 'domcontentloaded' });
-      const precedente = r?.request().redirectedFrom();
-      const renvoi = precedente ? await precedente.response() : null;
-      ok(
-        Boolean(renvoi) && REDIRECTIONS.includes(renvoi.status()),
-        `Ancienne adresse ${ancienne} : le Worker renvoie lui-même (${renvoi?.status() ?? 'aucun renvoi'})`,
-      );
-      ok(
-        (renvoi?.headers()['cache-control'] ?? '').includes('no-store'),
-        `Le renvoi ne se garde dans aucun cache (Cache-Control « ${renvoi?.headers()['cache-control'] ?? ''} »)`,
+        r?.status() === 200 && titre.includes(titreAttendu),
+        `École présente ${chemin} : ${r?.status()}, titre « ${titre} »`,
       );
     }
-    const arrivee = new URL(page.url()).pathname;
-    ok(arrivee === nouvelle, `Le navigateur arrive à ${arrivee}`);
-    const titre = await page.title();
-    ok(titre.includes(titreNouveau), `Il y lit le titre « ${titre} »`);
-    const canonique =
-      (await page.locator('link[rel="canonical"]').first().getAttribute('href')) ?? '';
-    ok(canonique.endsWith(nouvelle), `Adresse canonique : ${canonique}`);
     ok(
       erreurs.length === 0,
       `Aucune erreur dans les pages vues${erreurs.length ? ` : ${erreurs.slice(0, 2).join(' ; ')}` : ''}`,

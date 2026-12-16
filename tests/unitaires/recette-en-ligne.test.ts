@@ -394,9 +394,7 @@ describe('la recette des navigateurs', () => {
       adresse: 'http://127.0.0.1:4491',
       mode: 'aucun' as const,
       retirees: ['/ecoles/a-1/'],
-      ancienne: '/ecoles/b-2/',
-      nouvelle: '/ecoles/c-2/',
-      titreNouveau: 'C',
+      renvois: [{ ancienne: '/ecoles/b-2/', nouvelle: '/ecoles/c-2/', titre: 'C' }],
     };
     await expect(verifierApresAnnulation({ ...o, adresse: 'https://ntanova.com' })).rejects.toThrow(
       /qu’en local/,
