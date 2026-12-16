@@ -31,3 +31,4 @@ test-results/
 
 # Preuve de CI éphémère, attachée au run GitHub.
 /verification.json
+dist-cible/

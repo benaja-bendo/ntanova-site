@@ -1,0 +1,55 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Lot 3c (ticket 316) : le Worker de PRODUCTION de la publication ciblée. Même nom (`ntanova-site`) et même adresse que le site
+  // statique de `wrangler.jsonc` : il le REMPLACE, avec le registre en plus, à la première mise en ligne ciblée.
+  // Employé par la mise en ligne seulement, et seulement si la variable GitHub `PUBLICATION_CIBLEE_PRODUCTION` vaut « oui »
+  // (sans elle, tout se passe comme aujourd'hui, avec `wrangler.jsonc`). Une fois le Worker déployé ainsi, TOUT déploiement
+  // suivant doit porter la classe `RegistrePublication` : ne jamais retirer la variable ; le retour arrière normal est
+  // `PUBLICATION_PERIMETRE=aucun`, puis une nouvelle construction (docs de la mise en ligne, B-SEANCE.md).
+  // Aucun secret ici : `PUBLICATION_SECRET` et `PUBLICATION_RELEVE_JETON` se déposent avec `wrangler secret put`.
+  "name": "ntanova-site",
+  "main": "./src/publication/worker.ts",
+  "compatibility_date": "2026-10-15",
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash",
+    // Même liste que `wrangler.publication.jsonc` : le Worker passe avant les fichiers pour les seules adresses qu'il calcule ;
+    // le reste du site est servi sans lui (fichiers statiques gratuits, aucun appel).
+    "run_worker_first": [
+      "/",
+      "/villes/",
+      "/ecoles/*",
+      "/contact/fiche/*",
+      "/contribuer/fiche/*",
+      "/partage/qr/*",
+      "/partage/affiche/*",
+      "/partage/ecoles/*",
+      "/photos/*",
+      "/medias/*",
+      "/recherche.json",
+      "/carte/ecoles.geojson",
+      "/carte/zones.geojson",
+      "/sitemap.xml",
+      "/llms.txt",
+      "/_publication*",
+    ],
+  },
+  "routes": [{ "pattern": "ntanova.com", "custom_domain": true }],
+  "durable_objects": {
+    "bindings": [{ "name": "REGISTRE", "class_name": "RegistrePublication" }],
+  },
+  // Forme `migrations`, comme `wrangler.publication.jsonc`. Cloudflare documente aussi `exports` (page « Durable Object class exports », lue le
+  // 16/12/2026) : un Worker n'emploie que l'une des deux, le passage à `exports` est possible plus tard sans migration de données et ne se défait pas.
+  // Une classe ne se crée ou ne se change que par `wrangler deploy` (jamais `versions upload`) : c'est ce que fait la mise en ligne.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RegistrePublication"] }],
+  "vars": { "PUBLICATION_DROITS": "base", "PUBLICATION_PERIMETRE": "fiches" },
+  "triggers": { "crons": ["* * * * *"] },
+  // Comme `wrangler.jsonc` : seules les adresses du site servent une version.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Sans cette ligne, `wrangler deploy` refuse le Worker construit : une carte de source (`maplibre-gl-worker.mjs.map`) que le
+  // fichier annonce n'existe pas (constat du 16/12/2026, envoi à blanc). Aucune carte de source n'est utile au registre.
+  "upload_source_maps": false,
+}

@@ -58,7 +58,8 @@ export async function verifierEnseignes(
 if (import.meta.main) {
   try {
     const releve: unknown = JSON.parse(await readFile('.astro/enseignes.json', 'utf8'));
-    const entrees = await readdir('dist/photos', { recursive: true, withFileTypes: true }).catch(
+    const photos = `${process.env['NTANOVA_DIST'] ?? 'dist'}/photos`;
+    const entrees = await readdir(photos, { recursive: true, withFileTypes: true }).catch(
       (err: NodeJS.ErrnoException) => {
         if (err.code === 'ENOENT') return [];
         throw err;
@@ -66,7 +67,7 @@ if (import.meta.main) {
     );
     const fichiers = entrees
       .filter((e) => !e.isDirectory())
-      .map((e) => relative('dist/photos', join(e.parentPath, e.name)).split(sep).join('/'));
+      .map((e) => relative(photos, join(e.parentPath, e.name)).split(sep).join('/'));
     await verifierEnseignes(
       releve,
       fichiers,

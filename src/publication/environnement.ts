@@ -31,6 +31,10 @@ export interface EnvPublication {
   PUBLICATION_RELEVE_JETON?: string;
   /** L'intervalle du relevé en secondes (15 par défaut). */
   PUBLICATION_RELEVE_S?: string;
+  /** Les appels sortants qu'une alarme du registre peut faire (45 par défaut, sous les 50 du forfait gratuit ; `budget.ts`). */
+  PUBLICATION_APPELS_ALARME?: string;
+  /** `oui` : toute réponse porte `X-Robots-Tag: noindex` et `/robots.txt` interdit tout (le Worker d'essai, hors moteurs de recherche). */
+  PUBLICATION_SANS_MOTEURS?: string;
   /** `oui` seulement pour l'exercice local : ouvre la panne d'écriture simulée. */
   PUBLICATION_ESSAI?: string;
 }

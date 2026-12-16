@@ -7,7 +7,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 
-const dist = 'dist';
+// `NTANOVA_DIST` : le dossier des fichiers construits, `dist` sauf pour la construction de la publication ciblée (`dist-cible/client`).
+const dist = process.env.NTANOVA_DIST ?? 'dist';
 const budgetPage = 200 * 1024;
 // Les applications (/relais/, /admin/, /mon-ecole/, /mon-compte/) ont leur propre budget, avec du JavaScript.
 const avecJavaScript = /^(relais|admin|mon-ecole|mon-compte)\//;
@@ -94,7 +95,7 @@ const budgetJavaScriptFormulaire = 10 * 1024;
 const estLeFauxServeur = (fichier) => readFileSync(fichier, 'utf8').includes('ntanova-faux-');
 
 if (!existsSync(dist)) {
-  console.error('dist/ manque : lancer `pnpm build` d’abord.');
+  console.error(`${dist}/ manque : lancer \`pnpm build\` d’abord.`);
   process.exit(1);
 }
 

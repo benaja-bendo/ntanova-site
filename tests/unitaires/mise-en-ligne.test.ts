@@ -216,7 +216,11 @@ describe('les contrôles en ligne juste après un envoi', () => {
     .slice(1)
     .map((suite) => suite.split('\n      - uses:')[0] ?? '');
 
-  for (const adresse of ['https://essai.ntanova.com', 'https://ntanova.com']) {
+  for (const adresse of [
+    'https://essai.ntanova.com',
+    'https://publication-essai.ntanova.com',
+    'https://ntanova.com',
+  ]) {
     it(`se rejouent avant de conclure à un échec (${adresse})`, () => {
       const etape = etapes.find((e) => e.endsWith(`ADRESSE: ${adresse}`));
       expect(etape, `étape « Contrôles en ligne » de ${adresse}`).toBeDefined();
