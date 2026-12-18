@@ -122,6 +122,10 @@ function refusDeLaBase(string $requete): string
 }
 
 it('ne lit que les colonnes publiques choisies, et aucune table', function (string $requete) {
+    if ($requete === 'select id from auth.users' && env('NTANOVA_RECETTE_AUTONOME') === 'oui') {
+        expect(DB::connection('annuaire')->scalar("select to_regnamespace('auth')"))->toBeNull();
+        $requete = 'select id from identite.comptes';
+    }
     expect(refusDeLaBase($requete))->toBe('42501');
 })->with([
     'toutes les colonnes de la projection' => 'select * from public_campuses',
@@ -152,16 +156,18 @@ it('ne peut rien écrire, même en demandant une transaction en écriture', func
     'une table à soi' => 'create table essai (id int)',
 ]);
 
-it('n’exécute que trois fonctions, aucune qui écrive', function () {
+it('n’exécute que les fonctions prévues, aucune qui écrive', function () {
     $fonctions = DB::connection('annuaire')->table('pg_catalog.pg_proc as p')
         ->join('pg_catalog.pg_namespace as n', 'n.oid', '=', 'p.pronamespace')
-        ->whereIn('n.nspname', ['public', 'prive', 'supabase_layer'])
+        ->whereIn('n.nspname', ['public', 'prive', 'supabase_layer', 'identite'])
         ->whereRaw("has_function_privilege(current_user, p.oid, 'EXECUTE')")
         ->orderBy('p.proname')
         ->pluck('p.proname')->all();
 
     // Un déclencheur (inutilisable seul) et deux calculs sans effet, ouverts à tous par PostgreSQL : rien de l'API.
-    expect($fonctions)->toBe(['campus_media_avant_ecriture', 'photo_role_is_public', 'school_name_core']);
+    expect($fonctions)->toBe(env('NTANOVA_RECETTE_AUTONOME') === 'oui'
+       ? ['photo_role_is_public', 'school_name_core']
+       : ['campus_media_avant_ecriture', 'photo_role_is_public', 'school_name_core']);
 });
 
 it('refuse d’écrire un modèle avant même d’appeler la base', function () {

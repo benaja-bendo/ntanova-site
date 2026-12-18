@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Metier\Acces\Authentification;
+use App\Metier\Acces\JetonDAcces;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\Psr7\Response;
@@ -10,17 +12,16 @@ use Laravel\Socialite\Facades\Socialite;
 use Tests\Support\PileJetable;
 
 beforeEach(function () {
-    $fichier = '/tmp/ntanova-recette-source/portable.json';
-    if (! PileJetable::disponible() || ! is_file($fichier)) {
+    if (env('NTANOVA_RECETTE_AUTONOME') !== 'oui') {
         $this->markTestSkipped('Copie portable absente.');
     }
-    PileJetable::etat();
-    $cles = json_decode(file_get_contents($fichier), true, flags: JSON_THROW_ON_ERROR);
-    config(['ntanova.comptes.pilote' => 'laravel', 'ntanova.comptes.mdp' => $cles['NTANOVA_COMPTES_MDP'], 'ntanova.comptes.cle' => $cles['NTANOVA_COMPTES_CLE'], 'services.google.client_id' => 'recette', 'services.google.client_secret' => 'recette']);
+    $fictifs = json_decode(file_get_contents('/tmp/ntanova-laravel-autonome/recette.json'), true, flags: JSON_THROW_ON_ERROR);
+    $this->comptes = array_column($fictifs['comptes'], null, 'cle');
+    config(['ntanova.comptes.pilote' => 'laravel', 'services.google.client_id' => 'recette', 'services.google.client_secret' => 'recette']);
 });
 
 it('conserve le compte et ses accès sans appel Supabase', function (string $nom, array $attendu, array $interdit) {
-    $this->post('/connexion', ['courriel' => strtoupper($nom).'@recette.invalid', 'mot_de_passe' => PileJetable::motDePasseDe($nom)])->assertRedirectToRoute('compte');
+    $this->post('/connexion', ['courriel' => strtoupper($nom).'@recette.invalid', 'mot_de_passe' => $this->comptes[$nom]['motDePasse']])->assertRedirectToRoute('compte');
     $this->get('/compte/acces')->assertOk()->assertSeeText($attendu)->assertDontSeeText($interdit);
     expect(auth()->id())->toBe(PileJetable::COMPTES[$nom]);
     $this->post('/deconnexion')->assertRedirectToRoute('connexion');
@@ -40,18 +41,18 @@ it('refuse un mauvais mot de passe', function () {
 });
 
 it('exige le second facteur de la copie et refuse le rejeu dans une nouvelle session', function () {
-    $connexion = fn () => $this->post('/connexion', ['courriel' => 'ada@recette.invalid', 'mot_de_passe' => PileJetable::motDePasseDe('ada')])->assertRedirectToRoute('compte');
+    $connexion = fn () => $this->post('/connexion', ['courriel' => 'ada@recette.invalid', 'mot_de_passe' => $this->comptes['ada']['motDePasse']])->assertRedirectToRoute('compte');
     $connexion();
     $this->get('/compte/acces')->assertSeeText('Fermée tant que')->assertDontSeeText('Ouverte');
     $page = $this->get('/connexion/code')->assertSeeText('secours')->getContent();
     preg_match('/value="([^"]+)"[^>]*>\s*quotidien/', $page, $m);
     $this->post('/connexion/code', ['facteur' => 'autre', 'code' => '123456'])->assertSessionHasErrors('code');
-    $preuve = ['facteur' => $m[1], 'code' => PileJetable::codeTotp(PileJetable::secretTotpDe('ada'))];
+    $preuve = ['facteur' => $m[1], 'code' => PileJetable::codeTotp($this->comptes['ada']['totp'])];
     $retour = $this->post('/connexion/code', $preuve);
     // Deux passages sur la même copie peuvent tomber dans les mêmes trente secondes.
     if (session()->has('errors')) {
         sleep(31 - time() % 30);
-        $preuve['code'] = PileJetable::codeTotp(PileJetable::secretTotpDe('ada'));
+        $preuve['code'] = PileJetable::codeTotp($this->comptes['ada']['totp']);
         $retour = $this->post('/connexion/code', $preuve);
     }
     $retour->assertRedirectToRoute('compte');
@@ -80,3 +81,12 @@ it('vérifie le retour Google et ne lie jamais par adresse seule', function (str
     }
     expect($faux->count())->toBe(0);
 })->with([['google-rose-recette', true, true], ['inconnu', true, false], ['google-rose-recette', false, false]]);
+
+it('ferme une session révoquée sur la copie dès la requête suivante', function () {
+    $this->post('/connexion', ['courriel' => 'theo@recette.invalid', 'mot_de_passe' => $this->comptes['theo']['motDePasse']])->assertRedirectToRoute('compte');
+    $this->get('/compte/acces')->assertSeeText('Centre');
+    $jeton = new JetonDAcces(session('personne.acces'));
+    app(Authentification::class)->deconnecter($jeton);
+    $this->get('/compte/acces')->assertRedirectToRoute('connexion')->assertSessionMissing('personne');
+    Http::assertNothingSent();
+});

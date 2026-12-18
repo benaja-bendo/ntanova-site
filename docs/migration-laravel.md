@@ -2,6 +2,8 @@
 
 **Branche `migration/laravel`**, créée le 18 décembre 2026 à partir de `origin/main` en `ab18633`. Le serveur actuel continue de fonctionner indépendamment. Cette branche reste ouverte pendant la migration. On y conserve des commits courts et testés. Pour la sauvegarder, vérifier la branche avec `git status -sb`, puis utiliser `git push origin migration/laravel`. Ne pas déployer cette branche.
 
+**Pour les comptes et les espaces privés, commencer par [PostgreSQL autonome](#comptes-laravel-et-postgresql-autonome--18-décembre-2026).**
+
 ## Démarrer
 
 À la racine, Node 24 et pnpm 10 : `pnpm install` installe aussi Vite pour Laravel (paquet `@ntanova/laravel`, même verrou). Dans le sous-projet, PHP 8.5 et Composer 2. Sur un nouveau poste, après installation des dépendances du [site](../README.md#démarrer), initialiser uniquement le fichier local du sous-projet.
@@ -63,17 +65,43 @@ Les adresses indexées de ntanova.com finissent par `/` (`/pour-les-ecoles/`, `/
 - **L’authentification native (lot 10 bis).** Le garde `web` de Laravel (pilote `supabase`) donne la personne connectée à `Auth::check()`, `Auth::user()`, `$request->user()`, `Gate`, `@auth`, `@guest` et `@can`, sans table de comptes, mot de passe ni rôle côté Laravel. Une page privée simple coûte deux appels (Auth confirme la session, la Data API relit le profil), trois quand le jeton est renouvelé, quel que soit le nombre de vérifications dans la page. Les routes à session sont bloquantes : deux onglets ne renouvellent pas le même jeton ensemble. Une panne d’Auth rend une page 503 sans fermer la session. Un compte à deux appareils (tous les jours et secours) choisit le sien pour le code, comme dans Astro. [`/compte/acces`](http://127.0.0.1:8010/compte/acces) montre ce que la base dit des accès de la personne (administration, relais, mandats), en lecture. Recette à la main : `node outils/recette/donnees-laravel.mjs --garder`, puis `node outils/recette/recette-laravel.mjs` (comptes, mots de passe et code d’Ada pour cette pile seulement), `… serveur`, `… arreter`.
 - **Des interfaces réutilisables.** Garder pour l’instant `src/app/{admin,relais,ecole}`, `src/modele`, `src/infra` et `src/ui`. Introduire les appels Laravel derrière les ports existants. Extraire une entrée vers `apps/` lorsqu’elle peut se construire et revenir à la version précédente indépendamment. Extraire `packages/ui` et `packages/client-api` quand plusieurs applications les consomment. Maintenir un seul verrou pnpm.
 
-## Pilote des comptes Laravel du 18 décembre
+## Comptes Laravel et PostgreSQL autonome · 18 décembre 2026
 
-Le garde `web` s’appelle désormais `ntanova`. Il choisit un fournisseur unique pour toute la requête. Le mode historique demeure le défaut. La commande `portable` sélectionne `NTANOVA_COMPTES=laravel` pour ce serveur seulement. Une session de l’autre mode impose une reconnexion.
+**À reprendre avant le lot 11.** Le garde web `ntanova` utilise désormais Laravel par défaut. Les descriptions des lots 09 à 10 bis ci-dessus concernent le chemin historique, encore disponible via la commande `serveur`. Le nouveau serveur utilise les sessions de PostgreSQL, le catalogue Eloquent en lecture seule et les UUID existants. Un changement de fournisseur exige une reconnexion. La session opaque ne part jamais vers la Data API.
 
-1. À la racine, lancer `node outils/recette/donnees-laravel.mjs --garder` sur une pile neuve. La laisser au repos pendant la copie. Ne pas enregistrer les valeurs affichées.
-2. Lancer `node outils/recette/recette-laravel.mjs portable`. La première exécution crée une seconde base PostgreSQL dans le conteneur de recette. [Le script](../outils/recette/cloner-comptes-laravel.sh) accepte seulement les six comptes fictifs. Il transfère les UUID, bcrypt, identifiants Google et facteurs TOTP vérifiés. Il chiffre ces facteurs avec une clé jetable. Les sessions, codes de récupération et jetons du fournisseur restent exclus. Une identité ambiguë ou un format non pris en charge interrompt la copie. En cas d’interruption, arrêter puis recréer la pile.
-3. Dans un autre terminal, `node outils/recette/recette-laravel.mjs` affiche les comptes fictifs. Sur [Connexion](http://127.0.0.1:8010/connexion), vérifier les deux mandats de Rose, le relais de Rémi et les accès d’Ada avant et après le code. Les sessions durent au maximum deux heures. Le rôle du serveur relit les droits par une fonction limitée. [L’exercice SQL](../outils/recette/verifier-comptes-laravel.sql) vérifie une proposition autorisée, deux refus et une désactivation, puis annule ses écritures et retire la fonction d’essai.
-4. Dans `apps/laravel`, lancer `NTANOVA_RECETTE_JETON=<jeton de recette> php artisan test --filter=ComptesLaravel`. La réponse de Google est simulée avec [Socialite](https://laravel.com/docs/13.x/socialite). Le test ajoute une association fictive à la copie de Rose. Seul le [sujet Google](https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo) déjà lié est accepté avec un e-mail vérifié. Le bouton demande `GOOGLE_CLIENT_ID` et `GOOGLE_CLIENT_SECRET` côté serveur et le retour OAuth déclaré à `http://127.0.0.1:8010/connexion/google/retour`. La copie ne contient aucun lien avec un compte Google réel.
-5. Arrêter le serveur avec Ctrl-C. Revenir au mode historique par `node outils/recette/recette-laravel.mjs serveur`. Supprimer les deux bases éphémères avec `node outils/recette/recette-laravel.mjs arreter` une fois les essais terminés.
+### Reprendre une copie déjà préparée
 
-Ce pilote couvre Connexion, Mon compte et Mes accès. Les écritures existantes du lot 09 restent sur leur circuit historique. Ne pas envoyer un jeton opaque à la Data API. Le transfert séparé des tables suppose une source fictive immobile. Avant une migration réelle, prévoir un instantané cohérent, une sauvegarde et une restauration exercées, l’inventaire des formats de comptes et de facteurs, le renouvellement des facteurs illisibles, la récupération du compte, les invitations et les contrôles de chaque écriture. La copie utilise les rôles PostgreSQL du même cluster pour les politiques existantes. Une installation vierge sur un autre hébergeur reste à éprouver.
+Depuis la racine du site, avec Docker en marche. Si le conteneur `ntanova-postgres-autonome` est déjà lancé, passer directement aux tests. Si seul l’export privé existe, commencer par la restauration. Ces trois commandes fonctionnent sans Supabase.
+
+```sh
+outils/recette/postgres-laravel.sh restaurer
+node outils/recette/recette-laravel.mjs tester-portable
+node outils/recette/recette-laravel.mjs portable
+```
+
+Ouvrir [Connexion](http://127.0.0.1:8010/connexion). Dans un second terminal, `node outils/recette/recette-laravel.mjs codes-portables` affiche les identifiants fictifs. Pour le second appareil, utiliser `node outils/recette/recette-laravel.mjs code-portable secours`. Garder ces sorties hors du dépôt.
+
+Ctrl-C arrête PHP et Vite. La commande `outils/recette/postgres-laravel.sh arreter` détruit le conteneur de recette et ses modifications, en gardant l’export initial. Après l’arrêt, `outils/recette/postgres-laravel.sh effacer` enlève aussi cet export. Le dossier privé `/tmp/ntanova-laravel-autonome` peut disparaître au redémarrage du Mac. Il contient des identifiants et des secrets TOTP fictifs en clair. Ne jamais utiliser ces scripts pour des comptes réels.
+
+### Refaire l’export depuis la référence historique
+
+À faire seulement si l’export manque ou doit être régénéré. Ne pas interrompre la recette d’une autre session. Après une reconstruction réussie, passer à la restauration ci-dessus.
+
+```sh
+node outils/recette/donnees-laravel.mjs --garder
+NTANOVA_RECETTE_JETON="$(node -p "require('/tmp/ntanova-recette-source/identifiants-recette.json').jeton")" outils/recette/cloner-comptes-laravel.sh
+node outils/recette/recette-laravel.mjs arreter
+```
+
+[L’export](../outils/recette/cloner-comptes-laravel.sh) accepte six comptes fictifs sur la pile réservée. Le dump du cœur et les copies des identités et facteurs utilisent le même instantané PostgreSQL. La restauration vérifie les empreintes des fichiers. Les sessions du fournisseur, jetons et codes de récupération sont exclus. Un compte ambigu, bloqué ou non vérifié ou un facteur incompatible interrompt la restauration.
+
+### Périmètre vérifié
+
+- [La restauration](../outils/recette/postgres-laravel.sh) part de `template0` sur un nouveau cluster PostgreSQL 17 avec PostGIS, accessible sur la boucle locale au port 56622. Image AMD64 figée, émulée sur Mac Apple Silicon. Le propriétaire du schéma métier ne peut pas se connecter. Le rôle web et le lecteur de l’annuaire sont distincts.
+- [L’adaptation](../outils/recette/adapter-postgres-laravel.sql) renomme les deux rôles sans connexion des 54 politiques, rattache les fonctions de maintenance et d’identité aux comptes locaux et conserve les UUID. Le niveau d’assurance et la personne proviennent de la session vivante. Ni schéma Auth, ni rôle Supabase, ni JWT dans le chemin autonome.
+- [La preuve SQL](../outils/recette/verifier-comptes-laravel.sql) exerce une correction autorisée, deux refus hors mandat, la désactivation d’un compte et la réinitialisation des deux facteurs. Elle annule ses écritures et retire la fonction temporaire de correction. Les commandes HTTP métier du lot 09 restent à porter individuellement.
+- Les tests HTTP vérifient les profils, les mandats, le relais, la déconnexion, la révocation, la double vérification et le refus du rejeu. [Socialite](https://laravel.com/docs/13.x/socialite) utilise une réponse simulée et un lien Google fictif pour Rose. Pour un futur essai autorisé, configurer `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et le retour `http://127.0.0.1:8010/connexion/google/retour`. Conserver le sujet Google déjà associé et le contrôle de l’adresse vérifiée. Aucune fusion automatique par adresse.
+- Suite du lot 19, récupération par courrier factice, enrôlement et remplacement des appareils, invitations et vérification du retour arrière. Le stockage des médias et les envois réels restent séparés de cette preuve.
 
 ## Avant la passation
 

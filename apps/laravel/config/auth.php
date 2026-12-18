@@ -5,7 +5,7 @@ declare(strict_types=1);
 /*
  * Publié par `php artisan config:publish auth`, puis adapté (lot 10 bis).
  *
- * Par défaut les comptes restent chez Supabase Auth. Le pilote isolé utilise PostgreSQL. Le garde `web` (pilote `ntanova`, déclaré
+ * Laravel utilise PostgreSQL par défaut. Le circuit historique sélectionne Supabase Auth explicitement. Le garde `web` (pilote `ntanova`, déclaré
  * dans AppServiceProvider) relit les jetons gardés dans la session, fait confirmer la session par Auth une seule fois
  * par requête, puis donne la personne à Auth::user(), $request->user(), aux Gates et aux directives de Blade.
  * Documentation : https://laravel.com/docs/13.x/authentication#adding-custom-guards

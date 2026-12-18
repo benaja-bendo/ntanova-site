@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 return [
     'comptes' => [
-        'pilote' => env('NTANOVA_COMPTES', 'supabase'),
+        'pilote' => env('NTANOVA_COMPTES', 'laravel'),
         'mdp' => env('NTANOVA_COMPTES_MDP', ''),
         'cle' => env('NTANOVA_COMPTES_CLE', ''),
     ],

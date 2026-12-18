@@ -23,9 +23,11 @@ use PDOException;
 use PragmaRX\Google2FA\Google2FA;
 
 /** Copie autonome de recette. Le navigateur ne reçoit que le cookie Laravel. */
-final readonly class ComptesLaravel implements Authentification, ConnexionGoogle, RelectureDesAcces
+final class ComptesLaravel implements Authentification, ConnexionGoogle, RelectureDesAcces
 {
-    public function __construct(private PDO $base, #[\SensitiveParameter] private string $cle) {}
+    private ?PDO $base = null;
+
+    public function __construct(#[\SensitiveParameter] private readonly string $motDePasseBase, #[\SensitiveParameter] private readonly string $cle) {}
 
     public function connecter(string $courriel, #[\SensitiveParameter] string $motDePasse): SessionOuverte
     {
@@ -134,6 +136,11 @@ final readonly class ComptesLaravel implements Authentification, ConnexionGoogle
     private function ligne(string $sql, #[\SensitiveParameter] array $valeurs): array
     {
         try {
+            // Le formulaire et les pages publiques doivent rester lisibles même si la recette est arrêtée.
+            if ($this->motDePasseBase === '' || $this->cle === '') {
+                throw new ServiceDIdentiteIndisponible;
+            }
+            $this->base ??= new PDO('pgsql:host=127.0.0.1;port=56622;dbname=comptes_laravel;connect_timeout=3', 'ntanova_comptes', $this->motDePasseBase);
             $requete = $this->base->prepare($sql);
             $requete->execute($valeurs);
             /** @var array<string,mixed>|false $ligne */

@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Http\Auth\PersonneConnectee;
-use App\Metier\Acces\Authentification;
 use App\Metier\Acces\Identite;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Client\ConnectionException;
@@ -312,9 +311,15 @@ it('ne transmet jamais au pilote historique le jeton de la copie', function () {
 });
 
 it('refuse un retour Google sans état correspondant avant tout échange réseau', function () {
-    $this->mock(Authentification::class);
     config(['ntanova.comptes.pilote' => 'laravel', 'services.google.client_id' => 'recette', 'services.google.client_secret' => 'recette']);
     $this->get('/connexion/google')->assertRedirect();
     $this->get('/connexion/google/retour?code=faux&state=inconnu')->assertRedirectToRoute('connexion')->assertSessionHasErrors('courriel');
     $this->assertGuest();
+});
+
+it('affiche la connexion sans copie locale et ne bascule jamais sur le fournisseur historique', function () {
+    config(['ntanova.comptes.pilote' => 'laravel', 'ntanova.comptes.mdp' => '', 'ntanova.comptes.cle' => '']);
+    $this->get('/connexion')->assertOk();
+    $this->post('/connexion', ['courriel' => 'ada@recette.invalid', 'mot_de_passe' => 'faux'])->assertSessionHasErrors('courriel');
+    Http::assertNothingSent();
 });

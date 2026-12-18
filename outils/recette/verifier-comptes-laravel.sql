@@ -1,6 +1,5 @@
 -- La copie est jetable. Même ici, ne laisser ni session ni proposition de cet exercice.
 begin;
-grant ntanova_comptes to postgres with set true;
 do $$
 declare
   rose uuid := 'c7000000-0000-4000-8000-0000000000a3';
@@ -33,3 +32,32 @@ end $$;
 rollback;
 -- Cet outil de preuve ne fait pas partie de la surface utilisable par le serveur.
 drop function identite.essayer_horaire(text,uuid);
+
+-- Aucun rôle hérité, serveur Auth, JWT, ni accès direct du compte web aux secrets de maintenance.
+begin;
+do $$
+declare ada uuid := 'c7000000-0000-4000-8000-0000000000a1'; bilan jsonb;
+begin
+ if exists(select from pg_roles where rolname in ('anon','authenticated','service_role') or rolname like 'supabase%')
+ or exists(select from pg_namespace where nspname in ('auth','storage','supabase_layer'))
+ or exists(select from pg_proc where pronamespace in ('prive'::regnamespace,'public'::regnamespace,'identite'::regnamespace)
+     and prosrc ~ 'supabase_layer[.]|request[.]jwt|auth[.]users')
+ or (select count(*) from pg_policy)<>54
+ or has_function_privilege('ntanova_comptes','identite.effacer_facteurs_et_sessions(uuid)','execute')
+ or has_function_privilege('ntanova_comptes','identite.comptes_d_auth()','execute')
+ then raise exception 'Dépendance résiduelle ou privilèges incorrects'; end if;
+ if (select count(*) from prive.comptes_d_auth())<>6 or (select count(*) from identite.facteurs)<>2
+ or exists(select from identite.comptes c left join public.profiles p on p.id=c.id where p.id is null)
+ or (select email from prive.adresse_confirmee(ada)) is distinct from 'ada@recette.invalid'
+ then raise exception 'Identités incomplètes'; end if;
+ perform prive.exiger_aal2_admin(true,'Recette fictive');
+ insert into identite.sessions(empreinte,compte) values (gen_random_uuid()::text,ada);
+ bilan:=prive.reinitialiser_double_verification(ada,'Recette fictive');
+ if bilan <> '{"facteurs":2,"sessions":1}'::jsonb then raise exception 'Réinitialisation incomplète'; end if;
+ begin
+   perform prive.exiger_aal2_admin(true,'Recette fictive après retrait');
+   raise exception 'Deux appareils manquants non détectés';
+ exception when sqlstate '55000' then null;
+ end;
+end $$;
+rollback;

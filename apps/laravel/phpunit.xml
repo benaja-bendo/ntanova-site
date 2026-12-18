@@ -33,6 +33,8 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="NTANOVA_INDEXABLE" value="false"/>
+        <!-- Les tests des lots 09 et 10 simulent le fournisseur historique. Le pilote choisit Laravel explicitement. -->
+        <env name="NTANOVA_COMPTES" value="supabase" force="true"/>
         <!-- Le catalogue fictif, quel que soit le terminal : les essais PostgreSQL choisissent leur source eux-mêmes. -->
         <env name="NTANOVA_CATALOGUE" value="fictif" force="true"/>
         <!-- Les réglages de la construction fictive d’Astro (test:parcours:preparer). -->

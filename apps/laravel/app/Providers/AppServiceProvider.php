@@ -32,8 +32,6 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
-use PDO;
-use PDOException;
 use RuntimeException;
 
 final class AppServiceProvider extends ServiceProvider
@@ -47,16 +45,11 @@ final class AppServiceProvider extends ServiceProvider
         });
         $this->app->singleton(DataApi::class, fn () => self::dataApiLocale());
         $this->app->singleton(ComptesLaravel::class, function (): ComptesLaravel {
-            $cle = config()->string('ntanova.comptes.cle');
-            $mdp = config()->string('ntanova.comptes.mdp');
-            if (! $this->app->environment('local', 'testing') || $cle === '' || $mdp === '') {
+            if (! $this->app->environment('local', 'testing')) {
                 throw new ServiceDIdentiteIndisponible;
             }
-            try {
-                return new ComptesLaravel(new PDO('pgsql:host=127.0.0.1;port=56422;dbname=comptes_laravel;connect_timeout=3', 'ntanova_comptes', $mdp), $cle);
-            } catch (PDOException) {
-                throw new ServiceDIdentiteIndisponible;
-            }
+
+            return new ComptesLaravel(config()->string('ntanova.comptes.mdp'), config()->string('ntanova.comptes.cle'));
         });
         $this->app->bind(ConnexionGoogle::class, ComptesLaravel::class);
 

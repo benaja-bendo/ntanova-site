@@ -31,6 +31,7 @@ beforeEach(function () {
         'SESSION_DRIVER' => 'file',
         'CACHE_STORE' => 'file',
         'NTANOVA_CATALOGUE' => 'fictif',
+        'NTANOVA_COMPTES' => 'supabase',
         'NTANOVA_DONNEES_URL' => $etat['API_URL'],
         'NTANOVA_DONNEES_CLE_PUBLIQUE' => $etat['PUBLISHABLE_KEY'],
         'NTANOVA_MARGE_DE_RENOUVELLEMENT' => '100000',
