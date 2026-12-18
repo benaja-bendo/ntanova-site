@@ -20,7 +20,8 @@ use Illuminate\View\View;
 
 /**
  * Proposer les horaires d'un site depuis un mandat. Lire ne change rien ; l'envoi est un POST, relu ensuite dans la base.
- * La proposition attend la relecture de NTanova : rien ici ne touche les horaires publiés. Le retrait : RetraitHorairesController.
+ * La proposition attend la relecture de NTanova : rien ici ne touche les horaires publiés. Le retrait :
+ * RetraitHorairesController ; la réponse à une question de NTanova : ReponseHorairesController.
  */
 final class HorairesController extends Controller
 {
@@ -49,6 +50,8 @@ final class HorairesController extends Controller
             'page' => $page,
             'ouverte' => $ouverte,
             'envoi' => $ouverte === null && $page->entreesOuvertes ? $formulaire->emettre($personne, $page) : null,
+            // Le formulaire de réponse n'existe que si NTanova attend une réponse, pour l'auteur comme pour un collègue.
+            'echange' => $ouverte?->attendUneReponse() === true ? $formulaire->emettreReponse($personne, $page->site, $ouverte) : null,
         ]);
     }
 

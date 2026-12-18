@@ -7,8 +7,9 @@
 //   node outils/recette/recette-laravel.mjs serveur    Laravel (PHP et Vite) branché sur la pile : http://127.0.0.1:8010/connexion
 //   node outils/recette/recette-laravel.mjs portable   serveur sur PostgreSQL autonome, source arrêtée
 //   node outils/recette/recette-laravel.mjs tester-portable   tests autonomes sur une copie jetable (56632), puis effacée
-//   node outils/recette/recette-laravel.mjs portable-essai    serveur sur une copie jetable, effacée à l'arrêt
-//   node outils/recette/recette-laravel.mjs parcours-portable parcours privé à 360 px sans JS sur une copie jetable
+//   node outils/recette/recette-laravel.mjs portable-essai    serveur sur une copie jetable, effacée à l'arrêt, avec une
+//                                                             question de NTanova en attente sur le site Centre
+//   node outils/recette/recette-laravel.mjs parcours-portable parcours privés à 360 px sans JS sur la même copie
 //   node outils/recette/recette-laravel.mjs arreter    la pile effacée avec ses identifiants, le verrou rendu
 //
 // Les identifiants n'existent que dans le dossier de la pile (`identifiants-recette.json`, lisible par ce seul compte
@@ -44,7 +45,8 @@ const autonome = [
   'parcours-portable',
 ].includes(commande);
 const dossier = '/tmp/ntanova-laravel-autonome';
-// Ces commandes créent leur copie jetable par `postgres-laravel.sh essai`, qui leur passe les secrets de cette copie.
+// Ces commandes créent leur copie jetable par `postgres-laravel.sh essai`, `essai-parcours` (la même, avec une question
+// de NTanova préparée par le circuit SQL existant) ou `essai-http`, qui leur passe les secrets de cette copie.
 // La base en cours (56622) n'est ni lue ni modifiée.
 const surCopieJetable = ['tester-portable', 'portable-essai', 'parcours-portable'].includes(
   commande,
@@ -139,7 +141,7 @@ if (commande === 'tester-portable') {
   // Par exemple `--log-junit <fichier>` pour garder la liste des essais et leur état.
   dansUneCopie('essai-http', join(RACINE, 'apps/laravel'), ...process.argv.slice(3));
 } else if (commande === 'portable-essai') {
-  dansUneCopie('essai', RACINE, 'node', 'outils/recette/recette-laravel.mjs', 'portable');
+  dansUneCopie('essai-parcours', RACINE, 'node', 'outils/recette/recette-laravel.mjs', 'portable');
 } else if (commande === 'parcours-portable') {
   const vite = spawnSync('pnpm', ['--filter', '@ntanova/laravel', 'build'], {
     cwd: RACINE,
@@ -147,7 +149,7 @@ if (commande === 'tester-portable') {
   });
   if (vite.status !== 0) arreter('Construction des feuilles de Laravel impossible.');
   dansUneCopie(
-    'essai',
+    'essai-parcours',
     RACINE,
     'pnpm',
     'exec',

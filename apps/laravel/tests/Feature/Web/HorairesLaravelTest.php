@@ -7,9 +7,11 @@ use App\Metier\Acces\EnvoiDHoraires;
 use App\Metier\Acces\HorairesDUnSite;
 use App\Metier\Acces\HorairesProposes;
 use App\Metier\Acces\Identite;
+use App\Metier\Acces\IssueDeLaReponse;
 use App\Metier\Acces\JetonDAcces;
 use App\Metier\Acces\ReponseAuRetrait;
 use App\Metier\Acces\ReponseAuxHoraires;
+use App\Metier\Acces\ReponseDeLEcole;
 use App\Metier\Acces\RetraitDHoraires;
 use App\Metier\Acces\ServiceDIdentiteIndisponible;
 use Illuminate\Support\Facades\Http;
@@ -247,6 +249,11 @@ describe('sur la copie autonome', function () {
             public function retirer(Identite $identite, RetraitDHoraires $retrait): ReponseAuRetrait
             {
                 return $this->reelle->retirer($identite, $retrait);
+            }
+
+            public function repondre(Identite $identite, ReponseDeLEcole $reponse): IssueDeLaReponse
+            {
+                return $this->reelle->repondre($identite, $reponse);
             }
         });
         $this->post("/compte/horaires/{$this->mpita}", ['horaires' => ['soir'], 'envoi' => $jeton])->assertStatus(503)

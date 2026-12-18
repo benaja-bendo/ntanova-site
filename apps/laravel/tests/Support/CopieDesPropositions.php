@@ -53,8 +53,9 @@ final class CopieDesPropositions
         };
         $t->profil = fn (string $site, string $horaires) => ($t->super)("select public.set_campus_profile(?::uuid,?::public.study_shift[],(select c.teaching_languages from public.campuses c where c.id=?::uuid),(current_timestamp at time zone 'Africa/Brazzaville')::date,'ecole')", [$site, $horaires, $site]);
         $t->mandat = fn (string $compte, string $geste) => ($t->super)("select public.{$geste}_school_membership((select m.id from public.school_memberships m where m.account_id=?::uuid and m.status='actif' limit 1),'Recette : horaires')", [$compte]);
-        // Une décision de l'administration par la fonction existante : `preciser` ou `refuser` (jamais une publication).
-        $t->decider = fn (string $proposition, int $version, string $decision) => ($t->super)("select status from public.decide_page_proposal(?::uuid,?,?,'Recette : décision')", [$proposition, $version, $decision]);
+        // Une décision de l'administration par la fonction existante : `preciser` ou `refuser` (jamais une publication),
+        // avec la phrase que l'école lira.
+        $t->decider = fn (string $proposition, int $version, string $decision, string $phrase = 'Recette : décision') => ($t->super)('select status from public.decide_page_proposal(?::uuid,?,?,?)', [$proposition, $version, $decision, $phrase]);
         $t->propositions = fn (?string $site = null) => (int) ($t->super)('select count(*) from prive.page_proposals where campus_id=coalesce(?::uuid,campus_id)', [$site]);
         $t->etat = fn (string $proposition) => ($t->super)("select status||'/'||row_version from prive.page_proposals where id=?::uuid", [$proposition]);
         $t->ouverte = fn (string $site) => ($t->super)("select id from prive.page_proposals where campus_id=?::uuid and status in ('envoyee','precision_demandee')", [$site]);
@@ -77,7 +78,8 @@ final class CopieDesPropositions
             $id = (string) ($t->super)("select id from prive.school_invitations where email='nina@recette.invalid' and campus_id=?::uuid", [PileJetable::SITES['palmiers']]);
             $t->post('/compte/invitations', ['invitation' => $id, 'decision' => 'accepter'])->assertSessionHas('statut', ReponseAInvitation::Acceptee->libelle());
         };
-        // Le jeton d'un formulaire tel que la page l'a servi : l'envoi sur la page du site, le retrait sur sa confirmation.
+        // Le jeton d'un formulaire tel que la page l'a servi : l'envoi et la réponse sur la page du site, le retrait sur sa
+        // confirmation.
         $jeton = function (string $adresse, string $champ) use ($t): string {
             $page = (string) $t->get($adresse)->assertOk()->getContent();
             expect(preg_match('/name="'.$champ.'" value="([^"]+)"/', $page, $m))->toBe(1);
@@ -86,6 +88,7 @@ final class CopieDesPropositions
         };
         $t->formulaire = fn (string $site): string => $jeton("/compte/horaires/{$site}", 'envoi');
         $t->confirmation = fn (string $site, string $proposition): string => $jeton("/compte/horaires/{$site}/retrait/{$proposition}", 'retrait');
+        $t->echange = fn (string $site): string => $jeton("/compte/horaires/{$site}", 'echange');
         // Un jeton altéré au milieu (ajouter un caractère à la fin peut laisser le base64 intact) : il ne s'ouvre plus.
         $t->alterer = fn (string $jeton): string => substr($jeton, 0, 40).($jeton[40] === 'A' ? 'B' : 'A').substr($jeton, 41);
         $t->palmiers = PileJetable::SITES['palmiers'];

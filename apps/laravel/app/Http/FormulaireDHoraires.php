@@ -15,13 +15,16 @@ use Illuminate\Support\Str;
  * Ce que les formulaires d'horaires gardent entre l'affichage et le POST, chiffré et authentifié par la clé de
  * l'application, lié à son action, au compte et au site : le navigateur ne peut ni le lire utilement ni le substituer.
  * L'envoi garde la base exacte lue et l'identifiant d'envoi tiré au chargement ; le retrait, l'identifiant exact de la
- * proposition et la version affichée. Au POST, rien n'est relu à neuf : la base compare.
+ * proposition et la version affichée ; la réponse, les mêmes et l'identifiant de réponse tiré au chargement. Au POST, rien
+ * n'est relu à neuf : la base compare.
  */
 final readonly class FormulaireDHoraires
 {
     private const string ENVOI = 'envoi';
 
     private const string RETRAIT = 'retrait';
+
+    private const string REPONSE = 'reponse';
 
     public function __construct(private Encrypter $chiffre) {}
 
@@ -57,6 +60,27 @@ final readonly class FormulaireDHoraires
         }
 
         return $donnees['version'];
+    }
+
+    /**
+     * La réponse à la question affichée : l'identifiant exact de la proposition, la version lue et l'identifiant de
+     * réponse tiré ici, le même pour tous les envois de ce formulaire (double appui, réponse perdue).
+     */
+    public function emettreReponse(Identite $personne, string $site, PropositionDHoraires $proposition): string
+    {
+        return $this->sceller(self::REPONSE, $personne, $site, ['proposition' => $proposition->id, 'version' => $proposition->version, 'reponse' => Str::uuid()->toString()]);
+    }
+
+    /** @return array{version: int, reponse: string}|null Null : jeton altéré, d'une autre action, d'un autre compte, site ou proposition. */
+    public function lireReponse(string $jeton, Identite $personne, string $site, string $proposition): ?array
+    {
+        $donnees = $this->ouvrir($jeton, self::REPONSE, $personne, $site);
+        if ($donnees === null || ($donnees['proposition'] ?? null) !== $proposition || ! is_int($donnees['version'] ?? null)
+            || ! is_string($donnees['reponse'] ?? null) || ! Str::isUuid($donnees['reponse'])) {
+            return null;
+        }
+
+        return ['version' => $donnees['version'], 'reponse' => $donnees['reponse']];
     }
 
     /** @param  array<string, mixed>  $donnees */

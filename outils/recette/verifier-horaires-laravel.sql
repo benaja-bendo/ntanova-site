@@ -17,12 +17,14 @@ declare
  e1 uuid:=gen_random_uuid(); e4 uuid:=gen_random_uuid(); page jsonb; base_mpita jsonb; r jsonb;
  public_avant jsonb; campus_avant jsonb; p prive.page_proposals; m_nina uuid; m uuid; nb int;
 begin
- -- Droits : trois fonctions d'entrée pour le rôle web, rien d'autre ; rien pour le lecteur.
+ -- Droits : les fonctions d'entrée des horaires pour le rôle web, rien d'autre ; rien pour le lecteur.
  if not has_function_privilege('ntanova_comptes','identite.sites_horaires(text)','execute')
   or not has_function_privilege('ntanova_comptes','identite.horaires_du_site(text,uuid)','execute')
   or not has_function_privilege('ntanova_comptes','identite.proposer_horaires(text,uuid,uuid,jsonb,text[])','execute')
   or not has_function_privilege('ntanova_comptes','identite.retirer_horaires(text,uuid,uuid,integer)','execute')
   or has_function_privilege('ntanova_laravel_lecture','identite.retirer_horaires(text,uuid,uuid,integer)','execute')
+  or not has_function_privilege('ntanova_comptes','identite.repondre_horaires(text,uuid,uuid,integer,uuid,text)','execute')
+  or has_function_privilege('ntanova_laravel_lecture','identite.repondre_horaires(text,uuid,uuid,integer,uuid,text)','execute')
   or has_function_privilege('ntanova_laravel_lecture','identite.sites_horaires(text)','execute')
   or has_function_privilege('ntanova_laravel_lecture','identite.horaires_du_site(text,uuid)','execute')
   or has_function_privilege('ntanova_laravel_lecture','identite.proposer_horaires(text,uuid,uuid,jsonb,text[])','execute')
@@ -99,7 +101,8 @@ begin
  then raise exception 'Rejeu ou doublon mal tenu'; end if;
  -- Rose, sur le même site, voit la proposition ouverte sans savoir de qui ; Nina la voit comme la sienne.
  if identite.horaires_du_site(sr,s_palmiers)->'propositions'<>jsonb_build_array(jsonb_build_object('id',e1,'statut','envoyee',
-     'depart','[]'::jsonb,'propose','["matin","soir"]'::jsonb,'envoyee_le',to_char(now() at time zone 'Africa/Brazzaville','YYYY-MM-DD'),'mienne',false,'version',1))
+     'depart','[]'::jsonb,'propose','["matin","soir"]'::jsonb,'envoyee_le',to_char(now() at time zone 'Africa/Brazzaville','YYYY-MM-DD'),'mienne',false,'version',1,
+     'echanges','[]'::jsonb,'motif',null::text))
   or (identite.horaires_du_site(sn,s_palmiers)->'propositions'->0->>'mienne')::boolean is not true
  then raise exception 'Suivi de la proposition incorrect'; end if;
  reset role;

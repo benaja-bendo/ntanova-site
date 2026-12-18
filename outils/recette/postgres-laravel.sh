@@ -29,6 +29,9 @@ case ${1:-restaurer} in
   # Copie jetable sur 56632 avec le SQL de recette du dépôt : lance la commande donnée, puis disparaît. La base en cours
   # sur 56622 n'est ni lue ni modifiée.
   essai) test $# -ge 2 || exit 2 ;;
+  # La même copie, avec en plus une question de NTanova qui attend la réponse de l'école (question-horaires-laravel.sql),
+  # pour le parcours privé et la recette à la main. Mêmes secrets que `essai` : aucun pour le superutilisateur.
+  essai-parcours) test $# -ge 2 || exit 2 ;;
   # La même copie pour les tests HTTP qui jouent l'administration dans leur transaction annulée : commande fixe
   # (`php artisan test` des suites de la copie, dans apps/laravel), seule à recevoir le mot de passe du superutilisateur
   # de cette copie. Arguments admis : `--log-junit <fichier>` et `--filter=<motif>`, pour restreindre la sélection.
@@ -45,7 +48,7 @@ case ${1:-restaurer} in
   *) exit 2 ;;
 esac
 jetable=false
-[[ ${1:-} == essai || ${1:-} == essai-http ]] && jetable=true
+[[ ${1:-} == essai || ${1:-} == essai-http || ${1:-} == essai-parcours ]] && jetable=true
 if $jetable; then
   nom=ntanova-postgres-essai
   reseau=(-p 127.0.0.1:56632:5432)
@@ -123,12 +126,15 @@ cible -f - <verifier-comptes-laravel.sql
 cible -f - <verifier-invitations-laravel.sql
 cible -f - <verifier-horaires-laravel.sql
 cible -f - <verifier-retrait-horaires-laravel.sql
+cible -f - <verifier-precisions-horaires-laravel.sql
 if [[ ${1:-restaurer} == verifier ]]; then
   ./courses-invitations.sh "$id"
   ./courses-horaires.sh "$id"
+  ./courses-precisions-horaires.sh "$id"
   echo 'Restauration et contrôles SQL réussis hors réseau.'
   exit 0
 fi
+if [[ $1 == essai-parcours ]]; then cible -f - <question-horaires-laravel.sql; fi
 if $jetable; then
   echo "Copie jetable $nom sur 127.0.0.1:56632, conteneur ${id:0:12}. La base en cours n'est pas utilisée."
   statut=0
@@ -137,7 +143,7 @@ if $jetable; then
   # Secrets passés par l'environnement d'un sous-shell, jamais en argument d'une commande (visible dans `ps`).
   if [[ $1 == essai-http ]]; then
     (export "${copie[@]}" NTANOVA_ESSAI_SUPER_MDP="$super" && cd "$racine/apps/laravel" &&
-      exec php artisan test '--filter=ComptesLaravel|CataloguePostgres|InvitationsLaravel|HorairesLaravel|RetraitHorairesLaravel' "${@:2}") || statut=$?
+      exec php artisan test '--filter=ComptesLaravel|CataloguePostgres|InvitationsLaravel|HorairesLaravel|RetraitHorairesLaravel|PrecisionsHorairesLaravel' "${@:2}") || statut=$?
   else
     # Ni le serveur, ni Vite, ni Playwright, ni une autre commande ne reçoivent le mot de passe du superutilisateur.
     (unset NTANOVA_ESSAI_SUPER_MDP && export "${copie[@]}" && cd "$appel" && exec "${@:2}") || statut=$?

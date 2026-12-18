@@ -9,16 +9,19 @@ use App\Metier\Acces\Horaire;
 use App\Metier\Acces\HorairesDUnSite;
 use App\Metier\Acces\HorairesProposes;
 use App\Metier\Acces\Identite;
+use App\Metier\Acces\IssueDeLaReponse;
+use App\Metier\Acces\MessageDuDialogue;
 use App\Metier\Acces\PropositionDHoraires;
 use App\Metier\Acces\ReponseAuRetrait;
 use App\Metier\Acces\ReponseAuxHoraires;
+use App\Metier\Acces\ReponseDeLEcole;
 use App\Metier\Acces\RetraitDHoraires;
 use App\Metier\Acces\SessionFermee;
 use App\Metier\Acces\SiteProposable;
 use App\Metier\Annuaire\Accueil\Jour;
 
 /**
- * Les horaires sur la copie autonome : quatre fonctions du schéma `identite`, limitées à la rubrique horaires, retrouvent
+ * Les horaires sur la copie autonome : cinq fonctions du schéma `identite`, limitées à la rubrique horaires, retrouvent
  * le compte dans la session vivante, puis appellent les fonctions existantes (mandat, base, verrous et journal compris).
  */
 final readonly class HorairesPostgres implements HorairesProposes
@@ -71,6 +74,14 @@ final readonly class HorairesPostgres implements HorairesProposes
                 envoyeeLe: new Jour(self::texte($p['envoyee_le'] ?? null)),
                 mienne: ($p['mienne'] ?? false) === true,
                 version: is_int($p['version'] ?? null) ? $p['version'] : 0,
+                echanges: array_values(array_map(fn (array $m) => new MessageDuDialogue(
+                    auteur: self::texte($m['auteur'] ?? null),
+                    genre: self::texte($m['genre'] ?? null),
+                    texte: self::texte($m['texte'] ?? null),
+                    le: new Jour(self::texte($m['le'] ?? null)),
+                    heure: self::texte($m['heure'] ?? null),
+                ), array_filter(is_array($p['echanges'] ?? null) ? $p['echanges'] : [], is_array(...)))),
+                motif: is_string($p['motif'] ?? null) ? $p['motif'] : null,
             ), array_filter(is_array($page['propositions'] ?? null) ? $page['propositions'] : [], is_array(...)))),
         );
     }
@@ -92,6 +103,20 @@ final readonly class HorairesPostgres implements HorairesProposes
         ]) ?? [];
 
         return ReponseAuRetrait::tryFrom(self::texte($reponse['etat'] ?? null)) ?? ReponseAuRetrait::SessionFermee;
+    }
+
+    public function repondre(Identite $identite, ReponseDeLEcole $reponse): IssueDeLaReponse
+    {
+        $issue = $this->json('select identite.repondre_horaires(?,?::uuid,?::uuid,?::integer,?::uuid,?) as r', [
+            self::session($identite), $reponse->site, $reponse->proposition, (string) $reponse->version, $reponse->reponse, $reponse->texte,
+        ]) ?? [];
+        $etat = self::texte($issue['etat'] ?? null);
+        // Une réponse déjà reçue alors qu'une nouvelle question attend : ne jamais la dire résolue.
+        if ($etat === 'rejouee' && ($issue['statut'] ?? null) === 'precision_demandee') {
+            return IssueDeLaReponse::RejoueeNouvelleQuestion;
+        }
+
+        return IssueDeLaReponse::tryFrom($etat) ?? IssueDeLaReponse::SessionFermee;
     }
 
     /**
