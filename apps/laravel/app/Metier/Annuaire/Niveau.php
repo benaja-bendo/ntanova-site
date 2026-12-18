@@ -29,4 +29,28 @@ enum Niveau: string
             self::AutreFormation => 'Autre formation',
         };
     }
+
+    /** La lettre du cycle, du plus bas au plus haut : M, P, C, L, T, S (CYCLES dans src/modele/carte/cycles.ts). */
+    public function lettre(): string
+    {
+        return match ($this) {
+            self::Creche, self::Maternelle => 'M',
+            self::Primaire => 'P',
+            self::College => 'C',
+            self::Lycee => 'L',
+            self::Technique => 'T',
+            self::Superieur, self::AutreFormation => 'S',
+        };
+    }
+
+    /**
+     * Les lettres des cycles d'un campus, une fois chacune (lettresDesCycles).
+     *
+     * @param  list<self>  $niveaux
+     * @return list<string>
+     */
+    public static function lettres(array $niveaux): array
+    {
+        return array_values(array_unique(array_map(fn (self $niveau) => $niveau->lettre(), $niveaux)));
+    }
 }

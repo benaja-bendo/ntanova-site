@@ -1,0 +1,80 @@
+/*
+ * Portée depuis le <style> de src/ui/RechercheAccueil.astro (styles scopés d'Astro). Garder ses règles et leur ordre ; signaler tout écart.
+ */
+/* Une carte blanche, même posée sur le vert : le focus y reprend le vert profond (le jaune y serait illisible). */
+.recherche-double {
+  --focus: var(--marque-appuyee);
+  display: grid;
+  gap: 0;
+  padding: var(--espace-1);
+  border-radius: var(--rayon-m);
+  background: var(--fond-releve);
+  color: var(--texte);
+}
+.recherche-champ {
+  display: grid;
+  gap: 2px;
+  padding: var(--espace-2) var(--espace-4);
+  border-bottom: 1px solid var(--trait);
+  cursor: text;
+}
+.recherche-champ span {
+  font-family: var(--police-interface);
+  font-size: var(--taille-secondaire);
+  font-weight: 700;
+}
+.recherche-champ input {
+  width: 100%;
+  min-height: var(--cible-min);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--texte);
+  font: inherit;
+  font-size: 1.0625rem;
+}
+.recherche-champ input::placeholder {
+  color: var(--texte-doux);
+}
+.recherche-champ input:focus-visible {
+  outline: none;
+}
+/* Le focus encadre tout le champ, libellé compris. */
+.recherche-champ:has(input:focus-visible) {
+  outline: var(--epaisseur-focus) solid var(--focus);
+  outline-offset: -2px;
+  border-radius: var(--rayon-s);
+}
+.recherche-bouton {
+  min-height: var(--cible-principale);
+  margin-top: var(--espace-1);
+  gap: var(--espace-2);
+  font-size: 1.0625rem;
+}
+.recherche-bouton svg {
+  width: 20px;
+  height: 20px;
+}
+.recherche-bouton:focus-visible {
+  outline: var(--epaisseur-focus) solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* À partir de 40 rem : les deux champs côte à côte, le bouton à droite. */
+@media (min-width: 40rem) {
+  .recherche-double {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: stretch;
+  }
+  .recherche-champ {
+    border-bottom: 0;
+  }
+  .recherche-champ + .recherche-champ {
+    border-left: 1px solid var(--trait);
+  }
+  .recherche-bouton {
+    min-height: 0;
+    margin-top: 0;
+    padding-inline: var(--espace-6);
+  }
+}

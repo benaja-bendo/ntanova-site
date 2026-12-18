@@ -1,68 +1,36 @@
-@font-face {
-    font-family: 'Nunito Sans';
-    src: url('@polices/nunito-sans-latin-400-normal.woff2');
-    font-display: swap;
+/*
+ * La liste et la fiche d'essai (pilote du 18/12), dans le gabarit public : leurs règles restent dans « .annuaire-essai »
+ * jusqu'au portage de « Les écoles » et de FicheEcole.astro.
+ */
+.annuaire-essai {
+    padding-block: var(--espace-4) var(--espace-7);
 }
-@font-face {
-    font-family: 'Nunito Sans';
-    font-weight: 700;
-    src: url('@polices/nunito-sans-latin-700-normal.woff2');
-    font-display: swap;
-}
-@font-face {
-    font-family: 'Source Serif 4';
-    font-weight: 700;
-    src: url('@polices/source-serif-4-latin-700-normal.woff2');
-    font-display: swap;
-}
-body {
-    margin: 0;
-    font: var(--taille-courante)/var(--interligne) var(--police-texte);
-    color: var(--encre);
-    background: var(--pierre);
-}
-.cadre {
-    margin: auto;
-    max-width: var(--largeur-texte);
-    padding: var(--espace-4);
-}
-header {
-    background: var(--blanc);
-    border-bottom: 1px solid var(--pierre-filet);
-}
-header .cadre, header a, .retour {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--espace-2);
-}
-a {
+.annuaire-essai a {
     color: var(--vert);
     min-height: var(--cible-min);
     font-weight: 700;
     text-underline-offset: 0.2em;
 }
-a:focus-visible { outline: var(--epaisseur-focus) solid var(--focus); }
-header a { text-decoration: none; font-size: var(--taille-titre-fiche); }
-header span {
-    font-size: var(--taille-secondaire);
-    background: var(--jaune-pale);
-    color: var(--jaune-texte);
-    padding: var(--espace-1) var(--espace-3);
-    border-radius: var(--rayon-pilule);
+.annuaire-essai a:focus-visible {
+    outline: var(--epaisseur-focus) solid var(--focus);
 }
-h1, .liste strong {
+.annuaire-essai h1,
+.annuaire-essai .liste strong {
     color: var(--vert-profond);
-    font: 700 var(--taille-titre-public)/var(--interligne-titre) var(--police-titre);
+    font: 700 var(--taille-titre-public) / var(--interligne-titre) var(--police-titre);
     margin: var(--espace-5) 0 var(--espace-2);
 }
-p, dd { margin: 0; }
-.liste {
+.annuaire-essai p,
+.annuaire-essai dd {
+    margin: 0;
+}
+.annuaire-essai .liste {
     padding: 0;
     margin-top: var(--espace-6);
     list-style: none;
 }
-.liste a, dl {
+.annuaire-essai .liste a,
+.annuaire-essai dl {
     display: block;
     margin-bottom: var(--espace-3);
     padding: var(--espace-5);
@@ -70,7 +38,7 @@ p, dd { margin: 0; }
     border: 1px solid var(--pierre-filet);
     border-radius: var(--rayon-m);
 }
-.liste a {
+.annuaire-essai .liste a {
     display: flex;
     gap: var(--espace-2);
     align-items: center;
@@ -79,18 +47,37 @@ p, dd { margin: 0; }
     font-size: var(--taille-secondaire);
     text-decoration: none;
 }
-.liste strong {
+.annuaire-essai .liste strong {
     display: block;
     font-size: var(--taille-titre-fiche);
     margin: var(--espace-1) 0 0;
 }
-.liste a:hover { border-color: var(--vert); }
-.liste a:hover strong, .liste a:focus-visible strong { text-decoration: underline; }
-.liste [aria-hidden] { font-size: var(--taille-titre-fiche); color: var(--vert); }
-.retour { width: fit-content; }
-dl { margin-top: var(--espace-6); }
-dt { font-weight: 700; color: var(--vert-profond); margin-bottom: var(--espace-1); }
-dd + dt {
+.annuaire-essai .liste a:hover {
+    border-color: var(--vert);
+}
+.annuaire-essai .liste a:hover strong,
+.annuaire-essai .liste a:focus-visible strong {
+    text-decoration: underline;
+}
+.annuaire-essai .liste [aria-hidden] {
+    font-size: var(--taille-titre-fiche);
+    color: var(--vert);
+}
+.annuaire-essai .retour {
+    display: flex;
+    align-items: center;
+    gap: var(--espace-2);
+    width: fit-content;
+}
+.annuaire-essai dl {
+    margin-top: var(--espace-6);
+}
+.annuaire-essai dt {
+    font-weight: 700;
+    color: var(--vert-profond);
+    margin-bottom: var(--espace-1);
+}
+.annuaire-essai dd + dt {
     border-top: 1px solid var(--pierre-filet);
     padding-top: var(--espace-4);
     margin-top: var(--espace-4);

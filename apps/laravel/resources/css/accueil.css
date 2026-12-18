@@ -1,0 +1,649 @@
+/*
+ * Portée depuis le <style> de src/pages/index.astro (styles scopés d'Astro). Garder ses règles et leur ordre ; signaler tout écart.
+ * Écart : « .ville » (une carte de « Par ville ») devient « .villes .ville », pour ne pas toucher le pays de l'en-tête.
+ */
+/* L'échelle des grands titres de l'accueil (DESIGN_SYSTEM.md, « Échelle des titres publics », lot 1) ; les couleurs, rayons
+   et espaces sont ceux des jetons. */
+.heros {
+  background: var(--marque-appuyee);
+  color: var(--texte-sur-marque);
+}
+.heros-grille {
+  display: grid;
+  gap: var(--espace-6);
+  padding-top: var(--espace-5);
+  padding-bottom: var(--espace-6);
+}
+/* Le dessin : jamais plus large que 30 rem tant qu'il est sous le texte, centré. */
+.heros-grille > .dessin-congo {
+  justify-self: center;
+  width: 100%;
+  max-width: 30rem;
+}
+.heros-texte {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-width: 0;
+}
+.heros-surtitre {
+  margin: 0;
+  color: var(--vert-pale);
+  font-family: var(--police-interface);
+  font-size: var(--taille-secondaire);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.heros h1 {
+  margin: 0;
+  font-size: var(--taille-titre-accueil);
+  line-height: 1.06;
+  text-wrap: balance;
+}
+.heros-accent {
+  color: var(--accent);
+}
+.heros-chapeau {
+  margin: 0;
+  max-width: 34rem;
+  font-size: var(--taille-chapeau-accueil);
+}
+.heros-raccourcis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--espace-4);
+  font-size: 0.9375rem;
+}
+.heros-niveaux {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--espace-4);
+}
+.heros-niveaux-titre {
+  color: var(--vert-pale);
+}
+.lien-clair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--cible-min);
+  color: var(--texte-sur-marque);
+  font-weight: 700;
+  text-underline-offset: 4px;
+}
+.lien-clair svg {
+  width: 18px;
+  height: 18px;
+}
+.lien-clair:focus-visible,
+.heros-orienter:focus-visible {
+  outline: var(--epaisseur-focus) solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--rayon-xs);
+}
+.heros-orienter {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: var(--espace-3);
+  min-height: 52px;
+  padding: 6px var(--espace-4) 6px var(--espace-2);
+  border: 1px solid var(--vert);
+  border-radius: var(--rayon-m);
+  color: var(--texte-sur-marque);
+  text-decoration: none;
+}
+.heros-orienter-rond {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--texte);
+}
+.heros-orienter-rond svg {
+  width: 20px;
+  height: 20px;
+}
+.heros-orienter-texte {
+  display: grid;
+  line-height: 1.25;
+}
+.heros-orienter-texte span {
+  color: var(--vert-pale);
+  font-size: var(--taille-secondaire);
+}
+.heros-orienter-texte b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.seulement-large {
+  display: none;
+}
+
+/* Les blocs de la page, sur le fond pierre. */
+.bloc-accueil {
+  display: grid;
+  gap: var(--espace-5);
+  padding-top: var(--espace-7);
+}
+.bloc-dernier {
+  padding-bottom: var(--espace-7);
+}
+.bloc-tete {
+  display: grid;
+  gap: var(--espace-2);
+}
+.bloc-accueil h2,
+.bande-accueil h2 {
+  margin: 0;
+  font-size: var(--taille-section-accueil);
+  line-height: 1.15;
+}
+.bloc-chapeau {
+  margin: 0;
+  color: var(--texte-doux);
+  font-size: var(--taille-intertitre);
+}
+
+/* Cinq repères : deux disponibles, trois en préparation (sans bouton). */
+.reperes {
+  display: grid;
+  gap: var(--espace-6);
+}
+.reperes-groupe {
+  display: grid;
+  align-content: start;
+  gap: var(--espace-3);
+}
+.etat-groupe {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-2);
+  margin: 0;
+  font-family: var(--police-interface);
+  font-size: var(--taille-secondaire);
+  font-weight: 700;
+}
+.etat-groupe svg {
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--marque-appuyee);
+  color: var(--texte-sur-marque);
+  stroke-width: 3;
+}
+.etat-cercle {
+  width: 14px;
+  height: 14px;
+  border: 2px dashed var(--texte-doux);
+  border-radius: 50%;
+}
+.reperes-liste {
+  display: grid;
+  gap: var(--espace-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.repere {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  padding: var(--espace-4);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon-m);
+  background: var(--fond-releve);
+}
+.repere img {
+  width: 100%;
+  max-width: 130px;
+  height: auto;
+  align-self: center;
+}
+.repere h4 {
+  margin: 0;
+  font-family: var(--police-titre);
+  font-size: var(--taille-intertitre);
+}
+.repere p {
+  margin: 0;
+  color: var(--texte-doux);
+  font-size: 0.9375rem;
+}
+.repere-action {
+  margin-top: auto;
+  align-self: flex-start;
+}
+.repere-prepare {
+  border-style: dashed;
+  border-color: var(--trait-fort);
+  background: transparent;
+}
+.repere-prepare img {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+.repere-note {
+  margin-top: auto;
+  font-size: var(--taille-secondaire);
+}
+.reperes-pied {
+  margin: 0;
+  color: var(--texte-doux);
+}
+
+/* Les mentions : la même grammaire que la fiche (vert : vu ou confirmé ; bleu : déclaré ; tirets : ajouté). */
+.bande-accueil {
+  margin-top: var(--espace-7);
+  padding-block: var(--espace-7);
+  background: var(--fond-bande);
+}
+.mentions-grille {
+  display: grid;
+  gap: var(--espace-6);
+}
+.mentions-texte {
+  display: grid;
+  align-content: start;
+  gap: var(--espace-4);
+}
+.mentions-texte p {
+  margin: 0;
+}
+.mentions {
+  display: grid;
+  gap: var(--espace-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mentions li {
+  display: grid;
+  justify-items: start;
+  gap: var(--espace-1);
+}
+.mentions li > span:last-child {
+  color: var(--texte-doux);
+}
+.mentions-liens {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--espace-5);
+}
+.lien-fort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--cible-min);
+  color: var(--marque);
+  font-family: var(--police-interface);
+  font-weight: 700;
+}
+.lien-fort svg {
+  width: 18px;
+  height: 18px;
+}
+.exemple {
+  display: grid;
+  align-self: start;
+  overflow: hidden;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon-m);
+  background: var(--fond-releve);
+  color: var(--texte);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.exemple img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.exemple-corps {
+  display: grid;
+  justify-items: start;
+  gap: var(--espace-2);
+  padding: var(--espace-4);
+}
+.exemple-nom {
+  display: block;
+}
+.exemple-nom b {
+  font-family: var(--police-titre);
+  font-size: var(--taille-titre-fiche);
+}
+.exemple-frais {
+  padding: 2px 10px;
+  border-radius: var(--rayon-s);
+  background: var(--jaune-pale);
+  font-size: var(--taille-secondaire);
+  font-weight: 700;
+}
+.exemple:focus-visible {
+  outline: var(--epaisseur-focus) solid var(--focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .exemple:hover b {
+    text-decoration: underline;
+  }
+}
+/* L'appui, au doigt comme à la souris (lot A, 26/11) : les cartes de l'accueil répondent tout de suite. */
+.exemple:active,
+.profil:active,
+.villes .ville:active {
+  border-color: var(--marque);
+  background: var(--fond-appui);
+}
+
+/* S'orienter : cinq situations, chacune une ligne de la liste qu'elle ouvre. */
+.orienter-grille {
+  display: grid;
+  gap: var(--espace-5);
+}
+.orienter-texte {
+  display: grid;
+  gap: var(--espace-4);
+}
+.profils {
+  display: grid;
+  gap: var(--espace-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.profil {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-3);
+  min-height: 3.5rem;
+  padding: var(--espace-2) var(--espace-3) var(--espace-2) var(--espace-4);
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon-m);
+  background: var(--fond-releve);
+  color: var(--texte);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.profil-texte {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.profil-texte span {
+  color: var(--texte-doux);
+  font-size: var(--taille-secondaire);
+}
+.profil-compte {
+  flex: none;
+  color: var(--marque);
+  font-family: var(--police-interface);
+  font-size: var(--taille-secondaire);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.profil svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--marque);
+}
+.profil:focus-visible {
+  outline: var(--epaisseur-focus) solid var(--focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .profil:hover {
+    border-color: var(--marque);
+  }
+}
+.orienter-dessin {
+  display: none;
+}
+/* Les six activités de S'orienter (lot 2) : une carte verte vers leur ancre, à toutes les largeurs. */
+.orienter-cote {
+  display: grid;
+  gap: var(--espace-4);
+}
+.activites-appel {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--espace-4);
+  padding: 14px 16px;
+  border-radius: var(--rayon-l);
+  background: var(--marque-appuyee);
+  color: var(--texte-sur-marque);
+  text-decoration: none;
+}
+.activites-appel img {
+  display: block;
+  width: 96px;
+  height: auto;
+  border-radius: var(--rayon-m);
+  background: var(--creme);
+}
+.activites-appel-texte {
+  display: grid;
+  gap: 3px;
+}
+.activites-appel-texte b {
+  font-size: var(--taille-intertitre);
+  line-height: 1.25;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.activites-appel-texte span {
+  color: var(--vert-pale);
+  font-size: var(--taille-secondaire);
+}
+.activites-appel:focus-visible {
+  outline: var(--epaisseur-focus) solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Par ville : une carte par ville qui a des fiches, son dessin quand il existe. */
+.villes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--espace-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.villes .ville {
+  display: grid;
+  align-content: start;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--trait);
+  border-radius: var(--rayon-m);
+  background: var(--fond-releve);
+  color: var(--texte);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.villes .ville img,
+.ville-sans-dessin {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 8 / 5;
+  object-fit: cover;
+  background: var(--fond-bande);
+}
+/* Une ville sans dessin : la trame en points du dessin de l'accueil, jamais un cadre vide. */
+.ville-sans-dessin {
+  background-color: var(--vert-pale);
+  background-image: radial-gradient(circle, var(--marque) 1.4px, transparent 1.6px);
+  background-size: 12px 12px;
+}
+.ville-texte {
+  display: grid;
+  gap: 2px;
+  padding: var(--espace-3) var(--espace-4) var(--espace-4);
+}
+.ville-texte b {
+  font-family: var(--police-titre);
+  font-size: var(--taille-intertitre);
+  overflow-wrap: anywhere;
+}
+.ville-texte span {
+  color: var(--texte-doux);
+  font-size: var(--taille-secondaire);
+}
+.villes .ville:focus-visible {
+  outline: var(--epaisseur-focus) solid var(--focus);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .villes .ville:hover b {
+    text-decoration: underline;
+  }
+}
+
+/* Pour les écoles : la bande verte, puis « Une école manque ? ». */
+.directions {
+  display: grid;
+  gap: var(--espace-4);
+  padding: var(--espace-5);
+  border-radius: var(--rayon-l);
+  background: var(--marque-appuyee);
+  color: var(--texte-sur-marque);
+}
+.directions-texte {
+  display: grid;
+  align-content: start;
+  gap: var(--espace-3);
+}
+.directions-texte p {
+  margin: 0;
+}
+.directions-surtitre {
+  color: var(--accent);
+  font-family: var(--police-interface);
+  font-size: var(--taille-mention);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.directions .bouton {
+  min-height: var(--cible-principale);
+}
+.directions .bouton:focus-visible {
+  outline: var(--epaisseur-focus) solid var(--focus);
+  outline-offset: 2px;
+}
+.directions-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-3) var(--espace-5);
+}
+.directions-prepare {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-2);
+  color: var(--vert-pale);
+}
+.directions-prepare a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cible-min);
+  color: var(--texte-sur-marque);
+  font-weight: 700;
+}
+.directions .etiquette-prepare {
+  border-color: var(--vert-pale);
+  color: var(--vert-pale);
+}
+.directions-dessin {
+  width: 100%;
+  max-width: 200px;
+  height: auto;
+  justify-self: center;
+}
+.manque {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-3);
+  padding: var(--espace-4);
+  border-radius: var(--rayon-m);
+  background: var(--vert-pale);
+}
+.manque p {
+  display: grid;
+  margin: 0;
+}
+.manque span {
+  color: var(--marque-appuyee);
+  font-size: var(--taille-secondaire);
+}
+.manque .bouton {
+  gap: 6px;
+}
+.manque .bouton svg {
+  width: 18px;
+  height: 18px;
+}
+
+@media (min-width: 40rem) {
+  .reperes-liste {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .repere img {
+    max-width: 180px;
+  }
+}
+@media (min-width: 48rem) {
+  .seulement-large {
+    display: inline;
+  }
+  .reperes-liste-trois {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mentions-grille {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .directions {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: var(--espace-6);
+  }
+  .orienter-grille {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .orienter-dessin {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+@media (min-width: 64rem) {
+  .heros-grille > .dessin-congo {
+    max-width: none;
+  }
+  .heros-grille {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr);
+    align-items: center;
+    gap: var(--espace-7);
+    padding-top: var(--espace-6);
+    padding-bottom: var(--espace-7);
+  }
+  .reperes {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}

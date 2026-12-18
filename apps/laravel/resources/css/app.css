@@ -1,7 +1,18 @@
 /*
  * Entrée Vite des pages publiques rendues par Laravel.
- * Règle de portage : une feuille d'Astro (src/ui/*.css) devient une feuille d'ici, importée ci-dessous.
- * Les jetons restent ceux d'Astro tant que les deux sites coexistent : une seule source pour les couleurs.
+ * Les feuilles globales d'Astro (src/ui) restent la seule source tant que les deux sites coexistent : elles sont importées
+ * telles quelles, dans l'ordre de PagePublique.astro. Les styles scopés d'un composant Astro sont portés dans une feuille
+ * d'ici, importée après elles (Astro leur donne la priorité par un attribut ; ici, l'ordre).
  */
 @import '@ui-astro/jetons.css';
+@import '@ui-astro/base.css';
+@import '@ui-astro/carte-pieces.css';
+@import '@ui-astro/composants.css';
+@import '@ui-astro/public.css';
+@import './polices.css';
+@import './marque.css';
+@import './page-publique.css';
+@import './recherche-accueil.css';
+@import './dessin-congo.css';
+@import './accueil.css';
 @import './annuaire.css';

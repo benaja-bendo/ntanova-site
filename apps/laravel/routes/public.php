@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Web\AccueilController;
 use App\Http\Controllers\Web\EcoleController;
 use App\Http\Controllers\Web\LienCourtController;
 use Illuminate\Support\Facades\Route;
 
 // Pages publiques. Leurs adresses finissent par « / » (voir App\Routing\BarreFinale).
 
-// Provisoire : l'accueil sera porté avec sa propre page.
-Route::get('/', [EcoleController::class, 'index'])->name('accueil');
+Route::get('/', AccueilController::class)->name('accueil');
 
 Route::prefix('ecoles')->name('ecoles.')->group(function (): void {
     Route::get('/', [EcoleController::class, 'index'])->name('index');

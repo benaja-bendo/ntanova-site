@@ -7,4 +7,17 @@ return [
      * Les pages publiques portent « noindex » tant que la bascule du site public vers Laravel n'est pas décidée.
      */
     'indexable' => (bool) env('NTANOVA_INDEXABLE', false),
+
+    /*
+     * L'adresse publique du site, celle des liens canoniques et des aperçus de lien (`site` d'astro.config.mjs).
+     */
+    'site' => (string) env('NTANOVA_SITE', 'https://ntanova.com'),
+
+    /*
+     * Les réglages publics du site Astro (PUBLIC_WHATSAPP, PUBLIC_FORMULAIRES, PUBLIC_ESPACE_ECOLE), mêmes valeurs par défaut.
+     * Le numéro WhatsApp n'est jamais écrit dans le dépôt : sans lui, les portes WhatsApp disparaissent.
+     */
+    'whatsapp' => (string) env('NTANOVA_WHATSAPP', ''),
+    'formulaires_ouverts' => env('NTANOVA_FORMULAIRES', 'fermes') === 'ouverts',
+    'espace_ecole_ouvert' => env('NTANOVA_ESPACE_ECOLE', 'ferme') === 'ouvert',
 ];

@@ -33,5 +33,8 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="NTANOVA_INDEXABLE" value="false"/>
+        <!-- Les réglages de la construction fictive d’Astro (test:parcours:preparer). -->
+        <env name="NTANOVA_WHATSAPP" value="242000000000"/>
+        <env name="NTANOVA_ESPACE_ECOLE" value="ouvert"/>
     </php>
 </phpunit>

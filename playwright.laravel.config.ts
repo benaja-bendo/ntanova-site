@@ -13,7 +13,14 @@ export default defineConfig({
   webServer: {
     cwd: 'apps/laravel',
     command: `php artisan serve --host=127.0.0.1 --port=${port} --tries=1 --no-reload`,
-    env: { APP_ENV: 'testing', APP_URL: baseURL },
+    // Les réglages publics de la construction fictive d'Astro (test:parcours:preparer), pour comparer les deux rendus.
+    env: {
+      APP_ENV: 'testing',
+      APP_URL: baseURL,
+      NTANOVA_WHATSAPP: '242000000000',
+      NTANOVA_ESPACE_ECOLE: 'ouvert',
+      NTANOVA_FORMULAIRES: 'fermes',
+    },
     url: `${baseURL}/up`,
     reuseExistingServer: false,
   },
