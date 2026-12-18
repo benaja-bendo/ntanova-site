@@ -7,6 +7,10 @@ const port = 8012;
 const baseURL = `http://127.0.0.1:${port}`;
 if (process.env['NTANOVA_COMPTES_PORT'] !== '56632')
   throw new Error('Lancer par : node outils/recette/recette-laravel.mjs parcours-portable');
+// Ni Playwright ni le serveur qu'il lance ne reçoivent le mot de passe du superutilisateur de la copie (réservé aux
+// tests HTTP, `postgres-laravel.sh essai-http`).
+if ('NTANOVA_ESSAI_SUPER_MDP' in process.env)
+  throw new Error('Mot de passe du superutilisateur de la copie présent : refusé.');
 
 export default defineConfig({
   testDir: 'tests/parcours',

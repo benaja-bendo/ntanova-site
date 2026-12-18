@@ -29,6 +29,11 @@ const arreter = (message) => {
   process.exit(1);
 };
 
+// Le mot de passe du superutilisateur de la copie jetable ne sert qu'aux tests HTTP (`postgres-laravel.sh essai-http`) :
+// ni ce script, ni le serveur, ni Vite, ni Playwright ne doivent le recevoir.
+if ('NTANOVA_ESSAI_SUPER_MDP' in process.env)
+  arreter('Mot de passe du superutilisateur de la copie présent : refusé.');
+
 const commande = process.argv[2] ?? 'identifiants';
 const autonome = [
   'portable',
@@ -116,12 +121,12 @@ const resteDuCode = () => 30 - (Math.floor(Date.now() / 1000) % 30);
 const fichier = lire();
 
 // Une commande lancée dans une copie jetable restaurée avec le SQL de recette du dépôt, effacée ensuite.
-const dansUneCopie = (cwd, ...args) => {
+const dansUneCopie = (mode, cwd, ...args) => {
   // Sans secret de la base en cours : la copie jetable fournit les siens.
   const publics = Object.fromEntries(
     Object.entries(fichier.laravel).filter(([, valeur]) => valeur !== undefined),
   );
-  const r = spawnSync(ESSAI, ['essai', ...args], {
+  const r = spawnSync(ESSAI, [mode, ...args], {
     cwd,
     stdio: 'inherit',
     env: { ...process.env, ...publics },
@@ -130,17 +135,11 @@ const dansUneCopie = (cwd, ...args) => {
 };
 
 if (commande === 'tester-portable') {
-  dansUneCopie(
-    join(RACINE, 'apps/laravel'),
-    'php',
-    'artisan',
-    'test',
-    '--filter=ComptesLaravel|CataloguePostgres|InvitationsLaravel|HorairesLaravel',
-    // Par exemple `--log-junit <fichier>` pour garder la liste des essais et leur état.
-    ...process.argv.slice(3),
-  );
+  // Mode `essai-http` : commande de test fixe, seule à recevoir le mot de passe du superutilisateur de la copie.
+  // Par exemple `--log-junit <fichier>` pour garder la liste des essais et leur état.
+  dansUneCopie('essai-http', join(RACINE, 'apps/laravel'), ...process.argv.slice(3));
 } else if (commande === 'portable-essai') {
-  dansUneCopie(RACINE, 'node', 'outils/recette/recette-laravel.mjs', 'portable');
+  dansUneCopie('essai', RACINE, 'node', 'outils/recette/recette-laravel.mjs', 'portable');
 } else if (commande === 'parcours-portable') {
   const vite = spawnSync('pnpm', ['--filter', '@ntanova/laravel', 'build'], {
     cwd: RACINE,
@@ -148,6 +147,7 @@ if (commande === 'tester-portable') {
   });
   if (vite.status !== 0) arreter('Construction des feuilles de Laravel impossible.');
   dansUneCopie(
+    'essai',
     RACINE,
     'pnpm',
     'exec',

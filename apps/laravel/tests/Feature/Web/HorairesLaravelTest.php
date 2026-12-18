@@ -28,16 +28,18 @@ it('renvoie un visiteur vers la connexion, sans lire ni envoyer', function () {
 });
 
 /*
- * Sur la copie jetable de `postgres-laravel.sh essai` (lancée par `recette-laravel.mjs tester-portable`). Chaque essai
+ * Sur la copie jetable de `postgres-laravel.sh essai-http` (lancée par `recette-laravel.mjs tester-portable`). Chaque essai
  * tourne dans une transaction annulée, ouverte par le superutilisateur de cette copie seulement : l'application y parle
  * sous le rôle web (`set local role ntanova_comptes`), avec ses seuls droits ; l'administration fictive (Ada au second
  * facteur) y joue entre deux requêtes ce qu'une autre personne changerait, puis la transaction rend la copie intacte.
  */
 describe('sur la copie autonome', function () {
     beforeEach(function () {
-        if (env('NTANOVA_RECETTE_AUTONOME') !== 'oui' || ! is_string(env('NTANOVA_ESSAI_SUPER_MDP'))) {
+        if (env('NTANOVA_RECETTE_AUTONOME') !== 'oui') {
             $this->markTestSkipped('Copie jetable absente.');
         }
+        // Sur la copie, ces essais ne se sautent jamais en silence : sans le mot de passe d'`essai-http`, ils échouent.
+        expect(env('NTANOVA_ESSAI_SUPER_MDP'))->toBeString('Lancer par : node outils/recette/recette-laravel.mjs tester-portable');
         expect(config('ntanova.comptes.port'))->toBe(56632);
         $this->pdo = new PDO('pgsql:host=127.0.0.1;port=56632;dbname=comptes_laravel;connect_timeout=3', 'postgres', env('NTANOVA_ESSAI_SUPER_MDP'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $this->pdo->exec("set lock_timeout = '3s'");

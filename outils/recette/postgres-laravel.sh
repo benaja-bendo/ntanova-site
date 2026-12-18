@@ -4,6 +4,7 @@ set -euo pipefail
 umask 077
 appel=$PWD
 cd "$(dirname "$0")"
+racine=$(cd ../.. && pwd)
 dossier=/tmp/ntanova-laravel-autonome
 [[ -d $dossier && -O $dossier && ! -L $dossier && $(LC_ALL=C ls -ld "$dossier") == drwx------* ]] || {
   echo 'Exporter d’abord les six comptes fictifs.' >&2; exit 1;
@@ -28,9 +29,24 @@ case ${1:-restaurer} in
   # Copie jetable sur 56632 avec le SQL de recette du dépôt : lance la commande donnée, puis disparaît. La base en cours
   # sur 56622 n'est ni lue ni modifiée.
   essai) test $# -ge 2 || exit 2 ;;
+  # La même copie pour les tests HTTP qui jouent l'administration dans leur transaction annulée : commande fixe
+  # (`php artisan test` des suites de la copie, dans apps/laravel), seule à recevoir le mot de passe du superutilisateur
+  # de cette copie. Arguments admis : `--log-junit <fichier>` et `--filter=<motif>`, pour restreindre la sélection.
+  essai-http)
+    args=("${@:2}")
+    i=0
+    while ((i < ${#args[@]})); do
+      case ${args[i]} in
+        --log-junit) ((i + 1 < ${#args[@]})) || exit 2; i=$((i + 2)) ;;
+        --filter=?*) i=$((i + 1)) ;;
+        *) echo "Argument refusé pour essai-http : ${args[i]}" >&2; exit 2 ;;
+      esac
+    done ;;
   *) exit 2 ;;
 esac
-if [[ ${1:-} == essai ]]; then
+jetable=false
+[[ ${1:-} == essai || ${1:-} == essai-http ]] && jetable=true
+if $jetable; then
   nom=ntanova-postgres-essai
   reseau=(-p 127.0.0.1:56632:5432)
 elif [[ ${1:-restaurer} == verifier ]]; then
@@ -44,10 +60,11 @@ fi
 export POSTGRES_PASSWORD=$(openssl rand -hex 32)
 id=$(docker run --platform linux/amd64 --rm -d --name "$nom" -e POSTGRES_PASSWORD \
   "${reseau[@]}" postgis/postgis:17-3.6@sha256:1ac10b2551ba84ae05db8e7da477afcd0a3fede99bcb7705da2ee157390cb095)
-# Dans la copie jetable seulement, les tests HTTP en ont besoin pour jouer l'administration dans leur transaction annulée.
-[[ ${1:-} == essai ]] && super=$POSTGRES_PASSWORD
+# Pour `essai-http` seulement : les tests HTTP en ont besoin pour jouer l'administration dans leur transaction annulée.
+super=
+[[ ${1:-} == essai-http ]] && super=$POSTGRES_PASSWORD
 unset POSTGRES_PASSWORD
-if [[ ${1:-restaurer} == verifier || ${1:-} == essai ]]; then
+if [[ ${1:-restaurer} == verifier ]] || $jetable; then
   trap 'docker stop "$id" >/dev/null' EXIT
 else
   echo "$id" > "$dossier/conteneur"
@@ -111,11 +128,20 @@ if [[ ${1:-restaurer} == verifier ]]; then
   echo 'Restauration et contrôles SQL réussis hors réseau.'
   exit 0
 fi
-if [[ ${1:-} == essai ]]; then
+if $jetable; then
   echo "Copie jetable $nom sur 127.0.0.1:56632, conteneur ${id:0:12}. La base en cours n'est pas utilisée."
   statut=0
-  NTANOVA_COMPTES_MDP=$mdp NTANOVA_COMPTES_CLE=$cle NTANOVA_ANNUAIRE_MOT_DE_PASSE=$lecture \
-    NTANOVA_COMPTES_PORT=56632 NTANOVA_ANNUAIRE_PORT=56632 NTANOVA_ESSAI_SUPER_MDP=$super bash -c 'cd "$0" && exec "$@"' "$appel" "${@:2}" || statut=$?
+  copie=(NTANOVA_COMPTES_MDP="$mdp" NTANOVA_COMPTES_CLE="$cle" NTANOVA_ANNUAIRE_MOT_DE_PASSE="$lecture"
+    NTANOVA_COMPTES_PORT=56632 NTANOVA_ANNUAIRE_PORT=56632)
+  # Secrets passés par l'environnement d'un sous-shell, jamais en argument d'une commande (visible dans `ps`).
+  if [[ $1 == essai-http ]]; then
+    (export "${copie[@]}" NTANOVA_ESSAI_SUPER_MDP="$super" && cd "$racine/apps/laravel" &&
+      exec php artisan test '--filter=ComptesLaravel|CataloguePostgres|InvitationsLaravel|HorairesLaravel' "${@:2}") || statut=$?
+  else
+    # Ni le serveur, ni Vite, ni Playwright, ni une autre commande ne reçoivent le mot de passe du superutilisateur.
+    (unset NTANOVA_ESSAI_SUPER_MDP && export "${copie[@]}" && cd "$appel" && exec "${@:2}") || statut=$?
+  fi
+  unset super
   exit "$statut"
 fi
 printf '{"NTANOVA_COMPTES_MDP":"%s","NTANOVA_COMPTES_CLE":"%s","NTANOVA_ANNUAIRE_MOT_DE_PASSE":"%s"}\n' "$mdp" "$cle" "$lecture" > "$dossier/portable.json"

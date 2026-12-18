@@ -1,7 +1,8 @@
 #!/bin/bash
 # Deux connexions isolées sur la copie de contrôle (`postgres-laravel.sh verifier`, hors réseau, effacée ensuite) : deux
 # envois d'horaires sur le même site et la même rubrique. Le premier garde son verrou trois secondes ; le second attend,
-# puis lit l'état final. Une seule proposition est écrite, journalisée une fois.
+# puis lit l'état final. Une seule proposition est écrite, journalisée une fois. Une fiche sans horaires s'écrit
+# « (vide) », pour que la comparaison ne dépende pas d'un espace en fin de ligne.
 set -euo pipefail
 id=$1
 psql_() { docker exec -i "$id" psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d comptes_laravel "$@"; }
@@ -27,7 +28,7 @@ course() {
   wait "$tache"
   echo "$site : second envoi → $second"
   psql_ -c "select count(*)||' proposition(s), journal '||(select count(*) from prive.journal_propositions j
-    where j.campus_id='$site')||', fiche '||(select coalesce(array_to_string(c.shifts,','),'') from public.campuses c
+    where j.campus_id='$site')||', fiche '||(select coalesce(nullif(array_to_string(c.shifts,','),''),'(vide)') from public.campuses c
     where c.id='$site') from prive.page_proposals p where p.campus_id='$site'"
 }
 centre=b7000000-0000-4000-8000-000000000021
@@ -39,7 +40,7 @@ bilan=$(
 )
 echo "$bilan"
 attendu="$centre : second envoi → deja_en_attente après attente
-1 proposition(s), journal 1, fiche 
+1 proposition(s), journal 1, fiche (vide)
 $mpita : second envoi → rejouee après attente
-1 proposition(s), journal 1, fiche "
+1 proposition(s), journal 1, fiche (vide)"
 [[ $bilan == "$attendu" ]] || { echo 'Courses des horaires : résultat inattendu.' >&2; exit 1; }
