@@ -64,6 +64,8 @@ export default defineConfig(
     '.astro/',
     '.wrangler/',
     'node_modules/',
+    'apps/laravel/vendor/',
+    'apps/laravel/storage/',
     'playwright-report/',
     'test-results/',
   ]),

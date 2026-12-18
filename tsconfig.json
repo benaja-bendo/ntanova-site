@@ -5,6 +5,8 @@
     "dist",
     ".publication",
     "node_modules",
+    "apps/laravel/vendor",
+    "apps/laravel/storage",
     "playwright-report",
     "test-results",
     "outils/guide-relais/recapture"

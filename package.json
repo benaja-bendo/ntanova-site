@@ -8,6 +8,9 @@
   },
   "scripts": {
     "dev": "PUBLIC_ADAPTATEUR=${PUBLIC_ADAPTATEUR:-faux} astro dev",
+    "dev:laravel": "composer --working-dir=apps/laravel dev",
+    "test:laravel": "composer --working-dir=apps/laravel test",
+    "test:laravel:parcours": "PUBLIC_SUPABASE_URL='' PUBLIC_SUPABASE_PUBLISHABLE_KEY='' PUBLIC_GOOGLE_CLIENT_ID='' pnpm test:parcours:preparer && playwright test -c playwright.laravel.config.ts",
     "dev:locale": "node outils/dev-locale.mjs",
     "build": "astro build && pnpm guide:exporter",
     "guide:exporter": "node outils/guide-relais/exporter.ts",

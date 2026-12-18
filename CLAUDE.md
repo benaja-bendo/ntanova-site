@@ -8,6 +8,12 @@ Le site de NTanova : l'annuaire public des écoles de la République du Congo (*
 - Ce dépôt ne contient que le code. Stratégie, hypothèses et seuils vivent dans le dépôt privé `ntanova` : **n'en recopier aucun ici**. Pour la page publique, l’espace écoles et les futurs outils, consulter le [cap actuel](https://github.com/benaja-bendo/ntanova/blob/main/docs/produit/2026-11-25-fiche-ecole-site-vitrine.md#cap-actuel).
 - Ce fichier ne garde que l'état actuel, l'architecture et les règles actives. **Le détail de chaque livraison, ticket par ticket : `docs/archive/2026-11-15-claude-md-avant-compression/`** (son `INDEX.md` dit où chercher).
 
+## Exception temporaire du 18/12/2026 · migration Laravel
+
+Sur `codex/migration-laravel`, reprendre le [guide local](docs/migration-laravel.md). Cette branche de migration part de `ab18633` et doit rester disponible entre les sessions. Garder les commits et les éventuelles poussées sur cette branche. Aucune fusion vers `main`, suppression de la branche, écriture sur une base distante ou livraison au titre de cette migration sans nouvelle consigne. Ne pas rattacher ce travail au ticket de publication ciblée.
+
+Le serveur et ses exemples vivent dans `apps/laravel/`. Conserver Astro exécutable sans PHP. Tester les trois parcours prioritaires (public, relais, administration) et préserver la session partagée. Les recettes PHP sont locales, en complément des contrôles existants.
+
 ## Refonte publique livrée le 25/11/2026
 
 **Lots 0 à 7 terminés.** PR globale 228 fusionnée dans `main` en `d615204103e47df87aef9f6920defe1b5666df29`, livrée sur essai puis production par l’exécution 45645217209, contrôles complets et six contrôles en ligne par site verts. Tag `livraison-refonte-site-public-2026-11-25`. L’exception `refonte/site-public` est close ; la branche a disparu, `main` reste la seule branche durable. Le dépôt documentaire reste sur `main`.

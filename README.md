@@ -6,6 +6,10 @@ Refonte publique livrée le 25 novembre 2026 : PR 228, commit `d615204`, tag `li
 
 Astro 7 (pages statiques) + React (espace relais, administration) + Supabase (base, connexion, photos), servi par Cloudflare Workers. Les règles de travail sont dans [`CLAUDE.md`](CLAUDE.md).
 
+## Branche de migration Laravel
+
+Le [guide de travail local](docs/migration-laravel.md) décrit le serveur PHP, la comparaison avec Astro et les parcours à conserver. Sur `codex/migration-laravel`, lancer `pnpm dev:laravel` après installation pour voir les deux fiches fictives sur [le port 8010](http://127.0.0.1:8010/ecoles/). Les commandes Astro ci-dessous restent autonomes.
+
 ## Prérequis
 
 - Node 24 (`.nvmrc`) et pnpm 10 (`packageManager` dans `package.json`).
