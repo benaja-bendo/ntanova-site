@@ -6,9 +6,19 @@ import { defineConfig } from 'vite';
 const racine = (chemin: string): string => fileURLToPath(new URL(`../../${chemin}`, import.meta.url));
 
 export default defineConfig({
-    // Une entrée par besoin : la feuille des pages publiques, puis un script TypeScript (resources/js/) par page qui en
-    // demande un, chargé par @vite dans cette seule vue.
-    plugins: [laravel({ input: ['resources/css/app.css'], refresh: true })],
+    // Une entrée par besoin : le socle des pages publiques, la feuille propre à une page (resources/css/pages/), puis un script
+    // TypeScript (resources/js/) par page qui en demande un, chargé par @vite dans cette seule vue.
+    plugins: [
+        laravel({
+            input: [
+                'resources/css/app.css',
+                'resources/css/pages/accueil.css',
+                'resources/css/pages/texte.css',
+                'resources/css/pages/essai-annuaire.css',
+            ],
+            refresh: true,
+        }),
+    ],
     resolve: {
         // Pendant la coexistence, les jetons et les polices d'Astro restent la seule source. Vite les copie et les
         // empreinte dans public/build : la version construite de Laravel ne dépend plus du reste du dépôt.

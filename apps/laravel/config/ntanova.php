@@ -20,4 +20,11 @@ return [
     'whatsapp' => (string) env('NTANOVA_WHATSAPP', ''),
     'formulaires_ouverts' => env('NTANOVA_FORMULAIRES', 'fermes') === 'ouverts',
     'espace_ecole_ouvert' => env('NTANOVA_ESPACE_ECOLE', 'ferme') === 'ouvert',
+
+    /*
+     * Qui répond (PUBLIC_RESPONSABLE, PUBLIC_CONTACT_EMAIL) : jamais écrits dans le dépôt. Sans eux, les pages légales
+     * montrent la mention « à compléter », comme le site Astro.
+     */
+    'responsable' => (string) env('NTANOVA_RESPONSABLE', ''),
+    'contact_email' => (string) env('NTANOVA_CONTACT_EMAIL', ''),
 ];

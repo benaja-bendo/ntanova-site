@@ -10,6 +10,7 @@
     description="Cherchez une école au Congo-Brazzaville, de la maternelle au supérieur, par nom, formation ou lieu, puis lisez sa fiche : des informations datées, avec leur origine."
     :donnees="$donnees"
     type-og="website"
+    feuille="accueil"
 >
     <section class="heros sur-marque" aria-labelledby="titre-accueil">
         <div class="cadre heros-grille">

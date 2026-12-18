@@ -1,0 +1,5 @@
+/* L'accueil (src/pages/index.astro) : les pièces de carte, la recherche « Quoi ? / Où ? », le dessin et la page. */
+@import '@ui-astro/carte-pieces.css';
+@import '../recherche-accueil.css';
+@import '../dessin-congo.css';
+@import '../accueil.css';

@@ -16,3 +16,6 @@ Route::prefix('ecoles')->name('ecoles.')->group(function (): void {
     Route::get('/{numero}', LienCourtController::class)->name('lien-court');
     Route::get('/{slug}-{numero}', [EcoleController::class, 'show'])->name('show')->where('slug', '[a-z0-9-]+');
 });
+
+// Les pages de texte de confiance (PageDeTexte.astro) : du texte, sans données ni script.
+Route::view('/mentions-legales', 'pages.mentions-legales')->name('mentions-legales');

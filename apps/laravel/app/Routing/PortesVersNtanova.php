@@ -31,9 +31,22 @@ final readonly class PortesVersNtanova
         return PagesAstro::contact($depuis);
     }
 
+    /**
+     * Le formulaire où mène une porte (porte et adresseDArrivee, src/modele/liens-demandes.ts) : Contact toujours, l'annuaire
+     * (une école manque, une erreur) seulement quand les formulaires sont ouverts.
+     */
+    public function arrivee(string $vers, string $depuis): ?string
+    {
+        if ($vers === 'contact') {
+            return PagesAstro::contact($depuis);
+        }
+
+        return $this->formulairesOuverts ? PagesAstro::contribuer($vers, $depuis) : null;
+    }
+
     /** Une école manque, une erreur : le formulaire s'il est ouvert, sinon la porte de repli (WhatsApp, une page), ou rien. */
     public function annuaire(string $type, string $depuis, ?string $sinon): ?string
     {
-        return $this->formulairesOuverts ? PagesAstro::contribuer($type, $depuis) : $sinon;
+        return $this->arrivee($type, $depuis) ?? $sinon;
     }
 }

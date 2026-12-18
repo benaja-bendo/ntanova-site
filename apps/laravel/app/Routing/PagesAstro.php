@@ -28,11 +28,11 @@ final class PagesAstro
 
     public const string DONNEES = '/donnees/';
 
+    public const string CONDITIONS = '/donnees/#conditions';
+
     public const string A_PROPOS = '/a-propos/';
 
     public const string CONFIDENTIALITE = '/confidentialite/';
-
-    public const string MENTIONS_LEGALES = '/mentions-legales/';
 
     public const string MON_COMPTE = '/mon-compte/';
 

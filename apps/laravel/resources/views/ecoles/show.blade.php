@@ -1,5 +1,5 @@
 @use('App\Metier\Annuaire\Horaire')
-<x-layouts.public :titre="$fiche->nom.' · '.$fiche->etiquette.' · NTanova'" :description="$fiche->nom.', '.$fiche->etiquette.', '.$fiche->ville.'.'">
+<x-layouts.public feuille="essai-annuaire" :titre="$fiche->nom.' · '.$fiche->etiquette.' · NTanova'" :description="$fiche->nom.', '.$fiche->etiquette.', '.$fiche->ville.'.'">
 <div class="cadre annuaire-essai">
     <a class="retour" href="{{ route('ecoles.index', absolute: false) }}">← Les écoles</a>
     <article data-horaires-servis="{{ implode(' ', array_column($fiche->horaires, 'value')) }}">

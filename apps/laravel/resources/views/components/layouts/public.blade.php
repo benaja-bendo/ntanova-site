@@ -2,6 +2,8 @@
     Le gabarit des pages publiques (PagePublique.astro) : du HTML et du CSS, aucun script. L'en-tête vert et ses trois
     entrées (un <details> pour le menu du téléphone), le pied en quatre groupes, le bouton « Haut ».
     Le compositeur App\View\Composers\GabaritPublic calcule l'adresse canonique, l'entrée allumée et les portes du pied.
+    `feuille` : le nom de la feuille propre à la page, dans resources/css/pages/ (accueil, texte…) ; `feuilleAvant` la pose
+    avant le socle, quand Astro le fait (styles globaux d'un gabarit, comme PageDeTexte.astro).
     Pas encore porté : renvoi, page privée, page non indexée, image propre à une page, et le script qui montre l'initiale
     de la personne connectée sur « Mon compte » (il lit la session Supabase du navigateur : à décider avec les comptes).
     Liens internes relatifs : route(nom, paramètres, false), PagesAstro pour une page encore servie par Astro.
@@ -13,6 +15,8 @@
     'donnees' => null,
     'typeOg' => null,
     'remonter' => true,
+    'feuille' => null,
+    'feuilleAvant' => false,
 ])
 <!doctype html>
 <html lang="fr">
@@ -50,7 +54,10 @@
     @if ($policeDuTexte !== '')
         <link rel="preload" href="{{ $policeDuTexte }}" as="font" type="font/woff2" crossorigin>
     @endif
-    @vite('resources/css/app.css')
+    {{-- Le socle et la feuille propre à la page (resources/css/pages/) : comme Astro, une page ne charge que ses styles, et dans
+         l'ordre où Astro les pose (`feuilleAvant` : la feuille passe avant le socle, qui l'emporte alors à égalité). --}}
+    @php($feuilles = $feuille ? ['resources/css/pages/'.$feuille.'.css'] : [])
+    @vite($feuilleAvant ? [...$feuilles, 'resources/css/app.css'] : ['resources/css/app.css', ...$feuilles])
 </head>
 <body>
     <header class="entete sur-marque">
@@ -133,7 +140,7 @@
                             <li><a href="{{ PagesAstro::A_PROPOS }}">À propos</a></li>
                             <li><a href="{{ $ecrire }}">Contact</a></li>
                             <li><a href="{{ PagesAstro::CONFIDENTIALITE }}">Confidentialité</a></li>
-                            <li><a href="{{ PagesAstro::MENTIONS_LEGALES }}">Mentions légales</a></li>
+                            <li><a href="{{ route('mentions-legales', absolute: false) }}">Mentions légales</a></li>
                         </ul>
                     </div>
                 </nav>
