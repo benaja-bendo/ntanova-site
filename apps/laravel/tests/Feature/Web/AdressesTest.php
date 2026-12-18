@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Http\Middleware\AjouterBarreFinale;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
 
 // Les adresses indexées par Google finissent par « / » : Laravel doit les produire et y renvoyer, sans doublon.
 
@@ -47,4 +49,17 @@ it('ne renvoie jamais vers un autre domaine', function () {
 
 it('ne renvoie pas une écriture : le corps serait perdu', function () {
     $this->post('/ecoles')->assertStatus(405);
+});
+
+// Vérification d'une adresse e-mail, invitation : Laravel signe le lien puis relit l'adresse sans « / » final.
+// La barre ne vaut donc que pour les pages publiques ; une route avec session garde l'adresse de Laravel.
+it('garde valides les liens signés des routes hors des pages publiques', function () {
+    config(['app.key' => 'base64:'.base64_encode(str_repeat('k', 32))]);
+    Route::get('/essai/lien-signe/{numero}', fn () => 'lien valide')->name('essai.lien-signe')->middleware('signed');
+    Route::getRoutes()->refreshNameLookups();
+
+    $adresse = URL::temporarySignedRoute('essai.lien-signe', now()->addHour(), ['numero' => '158427']);
+
+    expect(parse_url($adresse, PHP_URL_PATH))->toBe('/essai/lien-signe/158427');
+    $this->get($adresse)->assertOk()->assertSee('lien valide');
 });

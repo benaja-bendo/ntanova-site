@@ -6,6 +6,7 @@ use App\Http\Middleware\AjouterBarreFinale;
 use App\Http\Middleware\AjouterEnTetesDeSecurite;
 use App\Http\Middleware\IdentifierRequete;
 use App\Http\Middleware\ReserverALaPileLocale;
+use App\Routing\BarreFinale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -18,13 +19,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
         apiPrefix: 'api/v1',
         then: function (): void {
             // Santé : 204 sans corps. La page native de Laravel charge des polices et un script tiers.
             Route::get('/up', fn () => response()->noContent())->name('sante');
 
             // Pages publiques : ni session ni cookie, pour qu'une même page puisse être servie à tous depuis un cache.
-            Route::middleware('public')->group(base_path('routes/public.php'));
+            Route::middleware(BarreFinale::GROUPE)->group(base_path('routes/public.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -32,7 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(AjouterEnTetesDeSecurite::class);
 
         // Pas de cache tant que la stratégie de cache des pages n'est pas décidée.
-        $middleware->group('public', [
+        $middleware->group(BarreFinale::GROUPE, [
             SubstituteBindings::class,
             AjouterBarreFinale::class,
             'cache.headers:no_store',

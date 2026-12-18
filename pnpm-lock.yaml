@@ -139,9 +139,15 @@ importers:
 
   apps/laravel:
     devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
       laravel-vite-plugin:
         specifier: ^3.2.1
         version: 3.2.1(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
       vite:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)

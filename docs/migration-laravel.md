@@ -17,7 +17,7 @@ cd ../..
 pnpm dev:laravel
 ```
 
-- `pnpm dev:laravel` construit les feuilles de style puis sert Laravel sur le port 8010. Pour voir une retouche de CSS ou de Blade sans relancer, ouvrir un second terminal avec `pnpm --filter @ntanova/laravel dev`.
+- `pnpm dev:laravel` (ou `composer dev` dans `apps/laravel`) lance ensemble le serveur de Vite et Laravel sur le port 8010 : une retouche de CSS apparaît sans recharger, une retouche de Blade recharge la page. Ctrl+C arrête les deux. `php artisan dev`, la commande de Laravel 13, est bloquée : le verrou pnpm étant à la racine, elle lancerait npm et téléchargerait son outil sans verrou.
 - [Liste locale](http://127.0.0.1:8010/ecoles/) et [fiche avec horaires](http://127.0.0.1:8010/ecoles/groupe-scolaire-exemple-158427/). Le [second campus](http://127.0.0.1:8010/ecoles/groupe-scolaire-exemple-904316/) n’a pas d’horaires connus. Les pages sont en HTML sans JavaScript.
 - [API de lecture](http://127.0.0.1:8010/api/v1/ecoles/158427) et [état du serveur](http://127.0.0.1:8010/up) (204). Le lien court `/ecoles/158427/` rejoint la fiche par un renvoi 301. Le [contrat TypeScript](../contrats/http/fiche-publique.ts) vérifie la liste exacte des champs publics et le format des erreurs.
 - Dans un autre terminal, `PUBLIC_ADAPTATEUR=faux pnpm dev` donne la référence Astro sur [localhost:4321](http://localhost:4321). Arrêter le processus PHP avec Ctrl+C suffit à quitter le pilote. Aucun changement de données à annuler.
@@ -29,7 +29,7 @@ Le pilote rend uniquement le nom, le campus, la ville, l’arrondissement, les n
 
 | Commande à la racine | Ce qu’elle vérifie |
 | --- | --- |
-| `pnpm test:laravel` | `composer test` : style (Pint), analyse statique (Larastan, niveau 9), tests Pest unitaires, de routes et d’architecture (frontières du métier, classes finales, conventions Laravel). |
+| `pnpm test:laravel` | TypeScript strict du sous-projet (`vite.config.ts`, `resources/js/`), puis `composer test` : style (Pint), analyse statique (Larastan, niveau 9), tests Pest unitaires, de routes et d’architecture (frontières du métier, classes finales, conventions Laravel). |
 | `pnpm test:laravel:parcours` | Reconstruit Astro en mode fictif sans les variables publiques de Supabase et Google, construit les feuilles de Laravel, puis lance Laravel sur le port des parcours. Compare le nom, le campus et les horaires à la référence générée. Vérifie le contrat JSON et le rendu mobile sans JS. Chromium requis. |
 | `pnpm verif:ci` | Contrôles de l’existant avec le catalogue fictif, dont le poids. Fonctionne sans Composer. `pnpm couleurs` lit aussi `apps/laravel/resources`. |
 | `pnpm test:critique` | Après la construction fictive, rejoue les parcours critiques existants sur le serveur local de référence. |
@@ -40,20 +40,22 @@ Le port des parcours est 4329 par défaut. Utiliser `PLAYWRIGHT_PORT=4330` si n�
 
 Les adresses indexées de ntanova.com finissent par `/` (`/pour-les-ecoles/`, `/ecoles/nom-158427/`). Laravel retire d’ordinaire cette barre. Ici :
 
-- `App\Routing\GenerateurAdresses` remplace le générateur de Laravel : `route()`, `url()` et `redirect()` donnent directement l’adresse avec `/`. Un fichier (`sitemap.xml`, une image), `/up` et l’API n’en ont pas (`App\Routing\BarreFinale`).
+- `App\Routing\GenerateurAdresses` remplace le générateur de Laravel : `route()`, `url()` et `redirect()` donnent directement l’adresse avec `/` pour les pages du groupe `public`. Un fichier (`sitemap.xml`, une image), `/up`, l’API et les routes avec session n’en ont pas (`App\Routing\BarreFinale`).
+- Pourquoi pas toutes les routes : Laravel relit un lien signé (vérification d’adresse, invitation) sans la barre finale. Avec la barre partout, ces liens répondaient 403 ; le test `garde valides les liens signés…` le vérifie.
 - Le middleware `AjouterBarreFinale` renvoie `/ecoles` vers `/ecoles/` par un 301, paramètres gardés dans leur ordre. Une écriture (POST) n’est jamais renvoyée.
 - Dans les tests, `Tests\TestCase::prepareUrlForRequest` demande l’adresse telle qu’écrite (le client de Laravel retirait aussi la barre).
 - À relire à chaque montée de version majeure de Laravel : `AdressesServiceProvider` reconstruit le générateur comme le fait le framework. Les tests `tests/Feature/Web/AdressesTest.php` échouent si ce n’est plus le cas.
 
 ## Conventions pour les agents
 
-- `apps/laravel/CLAUDE.md` (et `AGENTS.md`, lien vers lui) est produit par [Laravel Boost](https://laravel.com/docs/13.x/boost) : consignes NTanova de `apps/laravel/.ai/guidelines/ntanova/`, puis consignes Laravel, Pest et Pint adaptées aux versions installées. Modifier les fichiers de `.ai/guidelines/ntanova/`, puis lancer `php artisan boost:update` dans `apps/laravel`. Le relancer aussi après chaque `composer update`.
+- `apps/laravel/CLAUDE.md` (et `AGENTS.md`, lien vers lui) est produit par [Laravel Boost](https://laravel.com/docs/13.x/boost) : consignes NTanova de `apps/laravel/.ai/guidelines/ntanova/`, puis consignes Laravel, Pest et Pint adaptées aux versions installées. Modifier les fichiers de `.ai/guidelines/ntanova/`, puis lancer `php artisan boost:update` dans `apps/laravel`. `composer update` le relance de lui-même. Boost ne voit pas le verrou pnpm de la racine : ses consignes génériques disent `npm run build`, les consignes NTanova, placées avant, le remplacent par pnpm.
 - Agents configurés dans `apps/laravel/boost.json` : Claude Code, Codex et Antigravity. Compétences : `laravel-best-practices`, `testing-best-practices`, `infer-conventions`. Rien sur Laravel Cloud (`config/boost.php`).
 - Le serveur MCP de Boost (documentation par version, journaux, schéma) est déclaré dans `.mcp.json` à la racine et dans `apps/laravel`. Il ne lit que la base locale de Laravel, aujourd’hui vide.
 
 ## Organisation pendant la coexistence
 
 - **Un serveur Laravel.** Les contrôleurs Web et API lisent le même [catalogue](../apps/laravel/app/Metier/Annuaire/CataloguePublic.php). Blade produit le HTML et une ressource JSON sélectionne les données publiques. Le [catalogue fictif](../apps/laravel/app/Infrastructure/Fictif/CatalogueFictif.php) est le seul adaptateur actif. Les jetons (`src/ui/jetons.css`) et les polices (`public/polices/`) d’Astro restent la seule source : Vite les importe par les alias `@ui-astro` et `@polices` et les copie, empreintés, dans `apps/laravel/public/build`.
+- **Le squelette de Laravel 13, sauf la base et les comptes.** Les réglages standards sont dans `config/` (dont `ntanova.php`), les commandes et tâches planifiées dans `routes/console.php`, le TypeScript du navigateur dans `resources/js/` (une entrée Vite par page qui en a besoin). `database/` reste vide et il n’y a ni modèle `User` ni authentification Laravel : l’accès aux données attend sa décision, et l’identité reste chez Supabase Auth, avec les mandats d’école existants. Le kit de démarrage React (Inertia, Fortify, « Teams ») n’est pas repris.
 - **Un historique SQL.** `supabase/migrations/` reste la référence. Laravel démarre sans données persistantes et sans migration automatique. Ne pas copier le fichier `.env` du site dans le dossier PHP. Les appels HTTP Laravel non simulés sont bloqués. Pour les prochains essais, suivre la [recette isolée](recette-isolee.md). Le site d’essai partage la base de production.
 - **Des interfaces réutilisables.** Garder pour l’instant `src/app/{admin,relais,ecole}`, `src/modele`, `src/infra` et `src/ui`. Introduire les appels Laravel derrière les ports existants. Extraire une entrée vers `apps/` lorsqu’elle peut se construire et revenir à la version précédente indépendamment. Extraire `packages/ui` et `packages/client-api` quand plusieurs applications les consomment. Maintenir un seul verrou pnpm.
 
