@@ -27,4 +27,10 @@ return [
      */
     'responsable' => (string) env('NTANOVA_RESPONSABLE', ''),
     'contact_email' => (string) env('NTANOVA_CONTACT_EMAIL', ''),
+
+    /*
+     * La source du catalogue public, choisie explicitement : `fictif` (par défaut, sans base) ou `postgres` (la connexion
+     * `annuaire`, en lecture seule). Toute autre valeur arrête l'application plutôt que de choisir à sa place.
+     */
+    'catalogue' => (string) env('NTANOVA_CATALOGUE', 'fictif'),
 ];

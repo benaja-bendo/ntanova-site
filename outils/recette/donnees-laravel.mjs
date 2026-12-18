@@ -13,8 +13,13 @@
 //      deux écoles, les Palmiers (un site) et les Manguiers (deux sites) ; Ada administratrice ; Rémi relais actif ;
 //      Rose, directrice responsable aux Palmiers et secrétaire qui tient la page du site de Mpita aux Manguiers, par deux
 //      invitations d'Ada qu'elle accepte elle-même par l'API ;
-//   4. une empreinte des données posées ; la pile remise à zéro puis repeuplée doit donner la même empreinte ;
-//   5. la pile effacée, vérifié (sauf `--garder`).
+//      le même établissement fictif que `apps/laravel/app/Infrastructure/Fictif/CatalogueFictif.php` (deux campus publiés,
+//      niveaux, horaires, positions, rythmes) et un troisième campus en brouillon, que rien de public ne doit montrer ;
+//   4. le rôle de lecture de Laravel, propre à cette pile (lot 08) : `ntanova_laravel_lecture`, sans héritage, en lecture
+//      seule par défaut, avec le seul droit de lire quelques colonnes des projections publiques ; il n'existe dans aucune
+//      migration : pour une base partagée, il faudra une décision du fondateur et une migration ;
+//   5. une empreinte des données posées et des droits du rôle ; la pile remise à zéro puis repeuplée doit donner la même empreinte ;
+//   6. la pile effacée, vérifié (sauf `--garder`, qui affiche les réglages locaux de Laravel pour cette pile).
 //
 // Les identifiants sont fixés ici et les numéros publics tirés après `setseed` : deux reconstructions donnent les mêmes.
 // Aucune donnée ne vient de la base en ligne ni de la pile de développement (`ntanova-site`, ports 543xx), jamais touchée.
@@ -61,6 +66,34 @@ const SITE = {
   centre: 'b7000000-0000-4000-8000-000000000021',
   mpita: 'b7000000-0000-4000-8000-000000000022',
 };
+// L'établissement que le catalogue fictif de Laravel décrit, pour comparer les deux sources (numéros publics mis à part).
+const EXEMPLE = 'a7000000-0000-4000-8000-000000000003';
+const CAMPUS_EXEMPLE = {
+  quartier: 'b7000000-0000-4000-8000-000000000031',
+  mongo: 'b7000000-0000-4000-8000-000000000032',
+  brouillon: 'b7000000-0000-4000-8000-000000000033',
+};
+const LECTEUR = 'ntanova_laravel_lecture';
+// Les colonnes que Laravel lit, et rien d'autre : `apps/laravel/app/Infrastructure/Postgres/`.
+const COLONNES_LUES = {
+  public_campuses: [
+    'id',
+    'institution_id',
+    'institution_name',
+    'kind',
+    'label',
+    'slug',
+    'public_number',
+    'division_slugs',
+    'division_names',
+    'latitude',
+    'longitude',
+    'shifts',
+  ],
+  public_campus_cycles: ['campus_id', 'cycle'],
+  public_campus_programs: ['campus_id', 'rhythms'],
+};
+let motDePasseLecteur = '';
 const COMPTE = {
   ada: 'c7000000-0000-4000-8000-0000000000a1',
   remi: 'c7000000-0000-4000-8000-0000000000a2',
@@ -203,7 +236,29 @@ const poserLesDonnees = async (S) => {
       ('${SITE.mpita}', '${E.manguiers}', 'exemple-lycee-les-manguiers-mpita', 'Mpita')
     ) v(id, inst, slug, label)
     cross join (select id from public.geo_divisions where path::text = 'congo.pointe_noire.pointe_noire.tie_tie') d
-    order by v.id;`);
+    order by v.id;
+    insert into public.institutions (id, name, kind) values ('${EXEMPLE}', '[Groupe scolaire Exemple]', 'privee');
+    insert into public.campuses (id, institution_id, slug, division_id, origin, label, publication, position, position_source)
+    select v.id::uuid, '${EXEMPLE}', 'groupe-scolaire-exemple', d.id, 'admin', v.label, v.publication,
+      extensions.st_setsrid(extensions.st_makepoint(v.lon, v.lat), 4326), 'ecole'
+    from (values
+      ('${CAMPUS_EXEMPLE.quartier}', 'Campus du quartier', 'loandjili', -4.7955, 11.928, 'publiee'),
+      ('${CAMPUS_EXEMPLE.mongo}', 'Campus de Mongo-Mpoukou', 'mongo_mpoukou', -4.8, 11.89, 'publiee'),
+      ('${CAMPUS_EXEMPLE.brouillon}', 'Campus en préparation', 'ngoyo', -4.79, 11.87, 'brouillon')
+    ) v(id, label, division, lat, lon, publication)
+    join public.geo_divisions d on d.path::text = 'congo.pointe_noire.pointe_noire.' || v.division
+    order by v.id;
+    select public.set_campus_profile('${CAMPUS_EXEMPLE.quartier}', '{matin}', '{}', date '2026-12-01', 'ecole');
+    insert into public.campus_cycles (campus_id, cycle)
+    select v.campus::uuid, v.cycle from (values
+      ('${CAMPUS_EXEMPLE.quartier}', 'maternelle'), ('${CAMPUS_EXEMPLE.quartier}', 'primaire'),
+      ('${CAMPUS_EXEMPLE.quartier}', 'college'), ('${CAMPUS_EXEMPLE.quartier}', 'lycee'),
+      ('${CAMPUS_EXEMPLE.mongo}', 'maternelle'), ('${CAMPUS_EXEMPLE.mongo}', 'primaire'),
+      ('${CAMPUS_EXEMPLE.brouillon}', 'primaire')
+    ) v(campus, cycle);
+    insert into public.campus_programs (campus_cycle_id, title, rhythms)
+    select id, 'Enseignement général', '{jour,soir}' from public.campus_cycles
+    where campus_id = '${CAMPUS_EXEMPLE.quartier}' and cycle = 'lycee';`);
 
   // Les comptes : créés par Auth (le déclencheur donne le profil), identifiants fixes, adresse confirmée.
   const personnes = {};
@@ -287,8 +342,8 @@ const poserLesDonnees = async (S) => {
     '/rest/v1/public_campuses?select=id,public_number,institution_name&order=id',
   );
   constat(
-    publiques.statut === 200 && publiques.json.length === 3,
-    'Un visiteur lit les trois sites publiés par public_campuses (clé publiable)',
+    publiques.statut === 200 && publiques.json.length === 5,
+    'Un visiteur lit les cinq sites publiés par public_campuses (clé publiable), pas le brouillon',
   );
   constat(
     sql(`select statut from public.relais where id = '${remi.id}'`) === 'actif',
@@ -300,6 +355,38 @@ const poserLesDonnees = async (S) => {
             or (m.campus_id is not null and not exists (select 1 from public.campuses c where c.id = m.campus_id and c.institution_id = m.institution_id))`) ===
       '0',
     'Les liens sans clé étrangère (mandat → école, site) désignent des lignes existantes et cohérentes',
+  );
+  constat(
+    sql(`select count(*) from public.public_campuses where institution_id = '${EXEMPLE}'`) === '2',
+    'L’établissement du catalogue fictif : deux campus publiés, le brouillon absent de public_campuses',
+  );
+
+  // Le rôle de lecture de Laravel : un mot de passe neuf par pile, jamais écrit dans le dépôt.
+  motDePasseLecteur = `lecture-${randomUUID()}`;
+  const droits = Object.entries(COLONNES_LUES)
+    .map(
+      ([vue, colonnes]) => `grant select (${colonnes.join(', ')}) on public.${vue} to ${LECTEUR};`,
+    )
+    .join('\n');
+  const r = spawnSync(PILE, ['psql', 'source', '-v', `mdp=${motDePasseLecteur}`], {
+    encoding: 'utf8',
+    env,
+    input: `
+      create role ${LECTEUR} login password :'mdp' noinherit nocreatedb nocreaterole noreplication nobypassrls
+        connection limit 10;
+      alter role ${LECTEUR} set default_transaction_read_only = on;
+      alter role ${LECTEUR} set statement_timeout = '5s';
+      alter role ${LECTEUR} set search_path = public;
+      grant usage on schema public to ${LECTEUR};
+      ${droits}
+    `,
+  });
+  if (r.status !== 0) throw new Error(`Rôle de lecture : ${(r.stderr ?? '').trim()}`);
+  constat(
+    sql(
+      `select rolcanlogin and not rolinherit and not rolsuper and not rolbypassrls from pg_roles where rolname = '${LECTEUR}'`,
+    ) === 't',
+    `Rôle ${LECTEUR} : connexion, sans héritage, ni super-utilisateur, ni contournement des règles de ligne`,
   );
 };
 
@@ -319,7 +406,12 @@ const empreinte = () => {
       'invitations', (select json_agg(json_build_object('ecole', institution_id, 'site', campus_id, 'role', role,
                      'fonction', verified_function, 'statut', status) order by institution_id) from prive.school_invitations),
       'publiques', (select json_agg(json_build_object('id', id, 'numero', public_number, 'nom', institution_name) order by id)
-                     from public.public_campuses)
+                     from public.public_campuses),
+      'cycles', (select json_agg(json_build_object('campus', campus_id, 'cycle', cycle) order by campus_id, cycle)
+                     from public.campus_cycles),
+      'lecteur', (select json_agg(json_build_object('vue', table_name, 'colonne', column_name, 'droit', privilege_type)
+                     order by table_name, column_name, privilege_type)
+                     from information_schema.column_privileges where grantee = '${LECTEUR}')
     )`);
   return { texte, hash: createHash('sha256').update(texte).digest('hex') };
 };
@@ -387,6 +479,11 @@ try {
       `\nPile gardée : http://127.0.0.1:56421 (base 127.0.0.1:56422). Pour la lire puis l'effacer :`,
     );
     console.log(`  NTANOVA_RECETTE_JETON=${JETON} outils/recette/pile-ephemere.sh etat source`);
+    if (motDePasseLecteur) {
+      console.log('Réglages locaux de Laravel pour cette pile (à ne copier nulle part ailleurs) :');
+      console.log('  NTANOVA_CATALOGUE=postgres NTANOVA_ANNUAIRE_PORT=56422');
+      console.log(`  NTANOVA_ANNUAIRE_MOT_DE_PASSE=${motDePasseLecteur}`);
+    }
     console.log(`  NTANOVA_RECETTE_JETON=${JETON} outils/recette/pile-ephemere.sh liberer`);
   }
   console.log(

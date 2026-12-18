@@ -7,8 +7,9 @@ declare(strict_types=1);
 
 arch()->preset()->php();
 arch()->preset()->security();
-// Écart voulu : le métier range ses enums avec son domaine (App\Metier\Annuaire\Niveau), pas dans App\Enums.
-arch()->preset()->laravel()->ignoring('App\Metier');
+// Écarts voulus : le métier range ses enums avec son domaine (App\Metier\Annuaire\Niveau), pas dans App\Enums ; les
+// modèles Eloquent vivent avec leur source (App\Infrastructure\Postgres), seul endroit où une requête est permise.
+arch()->preset()->laravel()->ignoring(['App\Metier', 'App\Infrastructure\Postgres']);
 
 arch('le métier ignore Laravel, HTTP, l’infrastructure et les fournisseurs')
     ->expect('App\Metier')
@@ -70,7 +71,8 @@ arch('les requêtes vivent dans l’infrastructure')
         'Illuminate\Http\Client',
         'Illuminate\Support\Facades\Http',
     ])
-    ->ignoring('App\Infrastructure');
+    // AppServiceProvider appelle Model::preventLazyLoading() : aucune requête.
+    ->ignoring(['App\Infrastructure', 'App\Providers\AppServiceProvider']);
 
 arch('hors infrastructure, seules les Actions ouvrent une transaction')
     ->expect('App')
