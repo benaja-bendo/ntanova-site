@@ -40,6 +40,9 @@
             @endif
         </dd>
     </dl>
+    @if (config('ntanova.comptes.pilote') === 'laravel' && array_filter($acces->mandats, fn ($m) => $m->statut === 'actif') !== [])
+        <p><a href="{{ route('horaires') }}">Proposer un changement d’horaires</a></p>
+    @endif
     @if ($acces->administrateur && ! $acces->administrationOuverte && $identite->aUnSecondFacteur())
         <p><a href="{{ route('connexion.code') }}">Saisir mon code de vérification</a></p>
     @endif

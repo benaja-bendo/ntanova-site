@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 // Nina (compte fictif sans mandat) a deux invitations en attente, créées à la restauration de la copie jetable par le
-// circuit existant (outils/recette/invitations-laravel.sql). Le parcours les décide pour de bon : la copie disparaît après.
+// circuit existant (outils/recette/jeu-fictif-laravel.sql). Le parcours les décide, puis propose les horaires du site
+// accepté, pour de bon : la copie disparaît après.
 const { comptes } = JSON.parse(
   readFileSync('/tmp/ntanova-laravel-autonome/recette.json', 'utf8'),
 ) as {
@@ -11,13 +12,23 @@ const { comptes } = JSON.parse(
 const nina = comptes.find((c) => c.cle === 'nina')!;
 const PALMIERS = '[Exemple] École des Palmiers';
 const MANGUIERS = '[Exemple] Lycée les Manguiers';
+// La fiche publique des Palmiers dans le jeu fictif : ses horaires servis ne bougent pas avant la relecture de NTanova.
+const FICHE_PALMIERS = '/api/v1/ecoles/735188';
 
 const sansDebordement = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
-test('accepte une invitation, en refuse une autre, à 360 px sans JavaScript', async ({
+test('accepte une invitation, propose les horaires du site, refuse l’autre invitation, à 360 px sans JavaScript', async ({
   page,
+  request,
 }, info) => {
+  const horairesPublics = async () => {
+    const reponse = await request.get(FICHE_PALMIERS);
+    expect(reponse.status()).toBe(200);
+    return ((await reponse.json()) as { data: { horaires: unknown } }).data.horaires;
+  };
+  const publicsAvant = await horairesPublics();
+
   await page.goto('/connexion');
   await page.getByLabel('Adresse e-mail').fill(nina.courriel);
   await page.getByLabel('Mot de passe').fill(nina.motDePasse);
@@ -44,7 +55,44 @@ test('accepte une invitation, en refuse une autre, à 360 px sans JavaScript', a
   await sansDebordement(page);
   await page.screenshot({ path: info.outputPath('2-mandat-dans-mes-acces.png'), fullPage: true });
 
-  await page.getByRole('link', { name: 'Retour à mon compte' }).click();
+  // Depuis Mes accès : le site du mandat, ses horaires en vigueur (vides), puis une proposition réelle.
+  await page.getByRole('link', { name: 'Proposer un changement d’horaires' }).click();
+  await expect(page.getByRole('heading', { name: 'Horaires de vos sites' })).toBeVisible();
+  await expect(page.locator('.espace-sites li')).toHaveCount(1);
+  await page.getByRole('link', { name: `${PALMIERS} · exemple-ecole-des-palmiers` }).click();
+  const enVigueur = page.getByRole('region', { name: 'En vigueur sur la fiche' });
+  await expect(enVigueur).toContainText('Non renseignés');
+  await page.getByLabel('Le matin').check();
+  await page.getByLabel('Le soir').check();
+  await sansDebordement(page);
+  await page.screenshot({ path: info.outputPath('3-horaires-a-proposer.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Envoyer à NTanova' }).click();
+
+  const proposition = page.getByRole('region', { name: 'Votre proposition envoyée' });
+  await expect(page.getByRole('status')).toContainText('Proposition envoyée à NTanova');
+  await expect(proposition).toContainText('Le matin, Le soir');
+  await expect(proposition).toContainText('Chez NTanova · rien à faire');
+  await expect(enVigueur).toContainText('Non renseignés');
+  await expect(page.getByRole('button', { name: 'Envoyer à NTanova' })).toHaveCount(0);
+  await sansDebordement(page);
+  await page.screenshot({ path: info.outputPath('4-proposition-envoyee.png'), fullPage: true });
+
+  // Actualiser, puis se reconnecter : la proposition ouverte est relue dans la base ; la fiche publique n'a pas bougé.
+  await page.reload();
+  await expect(proposition).toContainText('Le matin, Le soir');
+  await expect(page.getByRole('status')).toHaveCount(0);
+  const adresse = page.url();
+  await page.getByRole('button', { name: 'Se déconnecter' }).click();
+  await page.goto('/connexion');
+  await page.getByLabel('Adresse e-mail').fill(nina.courriel);
+  await page.getByLabel('Mot de passe').fill(nina.motDePasse);
+  await page.getByRole('button', { name: 'Se connecter' }).click();
+  await page.goto(adresse);
+  await expect(proposition).toContainText('Le matin, Le soir');
+  await expect(enVigueur).toContainText('Non renseignés');
+  expect(await horairesPublics()).toEqual(publicsAvant);
+
+  await page.goto('/compte');
   await page.getByRole('link', { name: 'Invitations d’école reçues' }).click();
   await expect(carte(PALMIERS)).toHaveCount(0);
   await carte(MANGUIERS).getByText('Refuser', { exact: true }).click();
@@ -53,7 +101,7 @@ test('accepte une invitation, en refuse une autre, à 360 px sans JavaScript', a
   await expect(page.getByText('Aucune invitation en attente.')).toBeVisible();
   await expect(page.getByRole('heading', { name: MANGUIERS })).toHaveCount(0);
   await sansDebordement(page);
-  await page.screenshot({ path: info.outputPath('3-refus.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('5-refus.png'), fullPage: true });
 
   await page.goto('/compte/acces');
   await expect(page.locator('.espace-liste li')).toHaveCount(1);

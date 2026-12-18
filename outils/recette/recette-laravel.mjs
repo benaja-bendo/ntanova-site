@@ -135,7 +135,7 @@ if (commande === 'tester-portable') {
     'php',
     'artisan',
     'test',
-    '--filter=ComptesLaravel|CataloguePostgres|InvitationsLaravel',
+    '--filter=ComptesLaravel|CataloguePostgres|InvitationsLaravel|HorairesLaravel',
     // Par exemple `--log-junit <fichier>` pour garder la liste des essais et leur état.
     ...process.argv.slice(3),
   );

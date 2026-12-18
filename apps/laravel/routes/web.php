@@ -7,6 +7,7 @@ use App\Http\Controllers\Web\AppareilController;
 use App\Http\Controllers\Web\CompteController;
 use App\Http\Controllers\Web\ConnexionController;
 use App\Http\Controllers\Web\GoogleController;
+use App\Http\Controllers\Web\HorairesController;
 use App\Http\Controllers\Web\InvitationController;
 use App\Http\Controllers\Web\RecuperationController;
 use App\Http\Controllers\Web\SecondFacteurController;
@@ -50,6 +51,10 @@ Route::middleware('cache.headers:no_store;private')->group(function (): void {
                 // Invitations nominatives : lire par GET, décider par POST. Le compte vient de la session, jamais du formulaire.
                 Route::get('/compte/invitations', [InvitationController::class, 'index'])->name('invitations')->block();
                 Route::post('/compte/invitations', [InvitationController::class, 'store'])->middleware('throttle:10,1')->name('invitations.store')->block();
+                // Proposer les horaires d'un site du mandat : lire par GET, envoyer par POST, relire dans la base ensuite.
+                Route::get('/compte/horaires', [HorairesController::class, 'index'])->name('horaires')->block();
+                Route::get('/compte/horaires/{site}', [HorairesController::class, 'show'])->whereUuid('site')->name('horaires.site')->block();
+                Route::post('/compte/horaires/{site}', [HorairesController::class, 'store'])->whereUuid('site')->middleware('throttle:10,1')->name('horaires.store')->block();
             });
         });
     });

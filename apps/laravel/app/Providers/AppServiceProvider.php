@@ -10,6 +10,7 @@ use App\Infrastructure\Fictif\CatalogueFictif;
 use App\Infrastructure\Postgres\BaseComptes;
 use App\Infrastructure\Postgres\CataloguePostgres;
 use App\Infrastructure\Postgres\ComptesLaravel;
+use App\Infrastructure\Postgres\HorairesPostgres;
 use App\Infrastructure\Postgres\InvitationsPostgres;
 use App\Infrastructure\Postgres\SecuritePostgres;
 use App\Infrastructure\Supabase\AccesParLaBase;
@@ -17,6 +18,7 @@ use App\Infrastructure\Supabase\AuthSupabase;
 use App\Infrastructure\Supabase\DataApi;
 use App\Metier\Acces\Authentification;
 use App\Metier\Acces\ConnexionGoogle;
+use App\Metier\Acces\HorairesProposes;
 use App\Metier\Acces\Identite;
 use App\Metier\Acces\InvitationsRecues;
 use App\Metier\Acces\RelectureDesAcces;
@@ -60,6 +62,7 @@ final class AppServiceProvider extends ServiceProvider
         $this->app->bind(SecuriteDuCompte::class, fn () => new SecuritePostgres($this->app->make(BaseComptes::class), config()->string('ntanova.comptes.cle')));
         $this->app->bind(ConnexionGoogle::class, ComptesLaravel::class);
         $this->app->bind(InvitationsRecues::class, fn () => new InvitationsPostgres($this->app->make(BaseComptes::class)));
+        $this->app->bind(HorairesProposes::class, fn () => new HorairesPostgres($this->app->make(BaseComptes::class)));
 
         $this->app->singleton(Authentification::class, fn () => match (config()->string('ntanova.comptes.pilote')) {
             'laravel' => $this->app->make(ComptesLaravel::class),

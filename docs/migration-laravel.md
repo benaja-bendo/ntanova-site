@@ -112,14 +112,21 @@ node outils/recette/recette-laravel.mjs arreter
 - Ces fonctions n’existent que sur une restauration faite avec ce SQL. Les tests autonomes et le parcours privé passent donc par une copie jetable sur 56632 (`postgres-laravel.sh essai CMD…`), effacée à la fin, sans toucher la base en cours :
 
   ```sh
-  outils/recette/postgres-laravel.sh verifier            # preuves SQL et trois courses sur deux connexions
-  node outils/recette/recette-laravel.mjs tester-portable # Pest : comptes, catalogue, invitations
-  node outils/recette/recette-laravel.mjs parcours-portable # Playwright : 360 px sans JS, accepter puis refuser
+  outils/recette/postgres-laravel.sh verifier            # preuves SQL, courses des invitations et des horaires
+  node outils/recette/recette-laravel.mjs tester-portable # Pest : comptes, catalogue, invitations, horaires
+  node outils/recette/recette-laravel.mjs parcours-portable # Playwright : 360 px sans JS, invitation, horaires, refus
   node outils/recette/recette-laravel.mjs portable-essai    # serveur 8010 sur une copie jetable
   ```
 
 - [La preuve SQL des invitations](../outils/recette/verifier-invitations-laravel.sql) couvre les droits, le tiers, l’absente, l’expirée, l’annulée, la refusée, la consommée, le site retiré, la session révoquée, le second facteur manquant, le mandat préexistant, le mandat suspendu, le double clic et le retrait puis nouvel essai. [Les courses](../outils/recette/courses-invitations.sh) opposent acceptation et refus, refus et acceptation, annulation et acceptation : la seconde décision attend le verrou et ne produit rien.
-- Suite du lot 19 : écritures métier, brouillons et vérification du retour arrière. Le stockage des médias et les envois réels restent séparés de cette preuve. L’envoi du courrier d’invitation et sa création depuis l’administration Laravel ne sont pas portés.
+- [Les horaires d’un site](../outils/recette/horaires-laravel.sql) sont la première écriture métier sur PostgreSQL autonome. Depuis Mes accès, « Proposer un changement d’horaires » mène à `/compte/horaires`. La page liste les sites du mandat : le site d’un mandat de site, ou les sites non retirés pour un mandat d’établissement. Chaque site a sa page `/compte/horaires/{site}` avec les horaires en vigueur (« Non renseignés » si vides). On y trouve ensuite la proposition ouverte ou le formulaire, en POST seulement.
+  - Le rôle web n’appelle que `identite.sites_horaires`, `identite.horaires_du_site` et `identite.proposer_horaires`, limitées à la rubrique horaires. Elles reprennent `my_proposable_sites`, `my_campus_page`, `my_page_proposals` et `submit_page_proposal`, avec leurs verrous et leur journal.
+  - Le mandat vivant est relu avant l’envoi et après un rejeu, car la fonction historique reconnaît un envoi déjà reçu avant de relire le mandat.
+  - La base lue au chargement et l’identifiant d’envoi sont chiffrés avec la clé de l’application dans le formulaire, liés au compte et au site, et jamais relus à neuf au POST.
+  - Les horaires publiés ne bougent pas : la proposition attend la relecture de NTanova. Les fonctions vivent dans `horaires-laravel.sql`, les données fictives dans `jeu-fictif-laravel.sql`.
+- Pour voir le parcours à la main, lancer `node outils/recette/recette-laravel.mjs portable-essai`, ouvrir [Connexion](http://127.0.0.1:8010/connexion) et entrer avec Nina (`codes-portables` affiche les identifiants fictifs). Accepter l’invitation des Palmiers, puis passer par Mes accès. La copie jetable sur 56632 disparaît à l’arrêt du serveur (Ctrl-C), avec la proposition. La base en cours (56622) n’a ni ces fonctions ni ces invitations.
+- En mode `essai`, le superutilisateur de la copie jetable reçoit un mot de passe tiré au hasard, passé à la commande dans `NTANOVA_ESSAI_SUPER_MDP`. Les tests HTTP des horaires ouvrent ainsi leur transaction annulée : l’application y parle sous le rôle web (`set local role ntanova_comptes`), et l’administration fictive y suspend un mandat ou change une fiche entre deux requêtes. Laravel ne lit jamais cette variable. Elle n’existe ni pour la base en cours ni hors de la copie.
+- Suite du lot 19 : autres écritures métier, brouillons et vérification du retour arrière. Le stockage des médias et les envois réels restent séparés de cette preuve. L’envoi du courrier d’invitation et sa création depuis l’administration Laravel ne sont pas portés.
 
 ## Avant la passation
 

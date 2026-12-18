@@ -44,6 +44,8 @@ fi
 export POSTGRES_PASSWORD=$(openssl rand -hex 32)
 id=$(docker run --platform linux/amd64 --rm -d --name "$nom" -e POSTGRES_PASSWORD \
   "${reseau[@]}" postgis/postgis:17-3.6@sha256:1ac10b2551ba84ae05db8e7da477afcd0a3fede99bcb7705da2ee157390cb095)
+# Dans la copie jetable seulement, les tests HTTP en ont besoin pour jouer l'administration dans leur transaction annulée.
+[[ ${1:-} == essai ]] && super=$POSTGRES_PASSWORD
 unset POSTGRES_PASSWORD
 if [[ ${1:-restaurer} == verifier || ${1:-} == essai ]]; then
   trap 'docker stop "$id" >/dev/null' EXIT
@@ -97,11 +99,15 @@ SQL
   cat adapter-postgres-laravel.sql
   cat securite-comptes.sql
   cat invitations-laravel.sql
+  cat horaires-laravel.sql
+  cat jeu-fictif-laravel.sql
 } | cible -1 -f -
 cible -f - <verifier-comptes-laravel.sql
 cible -f - <verifier-invitations-laravel.sql
+cible -f - <verifier-horaires-laravel.sql
 if [[ ${1:-restaurer} == verifier ]]; then
   ./courses-invitations.sh "$id"
+  ./courses-horaires.sh "$id"
   echo 'Restauration et contrôles SQL réussis hors réseau.'
   exit 0
 fi
@@ -109,7 +115,7 @@ if [[ ${1:-} == essai ]]; then
   echo "Copie jetable $nom sur 127.0.0.1:56632, conteneur ${id:0:12}. La base en cours n'est pas utilisée."
   statut=0
   NTANOVA_COMPTES_MDP=$mdp NTANOVA_COMPTES_CLE=$cle NTANOVA_ANNUAIRE_MOT_DE_PASSE=$lecture \
-    NTANOVA_COMPTES_PORT=56632 NTANOVA_ANNUAIRE_PORT=56632 bash -c 'cd "$0" && exec "$@"' "$appel" "${@:2}" || statut=$?
+    NTANOVA_COMPTES_PORT=56632 NTANOVA_ANNUAIRE_PORT=56632 NTANOVA_ESSAI_SUPER_MDP=$super bash -c 'cd "$0" && exec "$@"' "$appel" "${@:2}" || statut=$?
   exit "$statut"
 fi
 printf '{"NTANOVA_COMPTES_MDP":"%s","NTANOVA_COMPTES_CLE":"%s","NTANOVA_ANNUAIRE_MOT_DE_PASSE":"%s"}\n' "$mdp" "$cle" "$lecture" > "$dossier/portable.json"
