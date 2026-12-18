@@ -8,6 +8,7 @@ use App\Infrastructure\Supabase\DataApi;
 use App\Infrastructure\Supabase\ErreurDeLaBase;
 use App\Metier\Acces\JetonDAcces;
 use Closure;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
@@ -84,26 +85,110 @@ final class PileJetable
         Http::allowStrayRequests([$etat['API_URL'].'/*']);
     }
 
+    /** @var array<string, string> */
+    private static array $motsDePasse = [];
+
+    /** Un mot de passe tiré au hasard pour une personne des données fictives, posé par l'API d'administration d'Auth. */
+    public static function motDePasseDe(string $personne): string
+    {
+        if (! isset(self::$motsDePasse[$personne])) {
+            $motDePasse = 'essai-'.Str::uuid()->toString();
+            self::admin()->put('/admin/users/'.self::COMPTES[$personne], ['password' => $motDePasse])->throw();
+            self::$motsDePasse[$personne] = $motDePasse;
+        }
+
+        return self::$motsDePasse[$personne];
+    }
+
     /** Le jeton d'accès d'une personne des données fictives, par la connexion de Supabase Auth. */
     public static function jetonDe(string $personne): JetonDAcces
     {
         if (! isset(self::$jetons[$personne])) {
-            $etat = self::etat();
-            $motDePasse = 'essai-'.Str::uuid()->toString();
-            Http::withToken($etat['SECRET_KEY'])->withHeaders(['apikey' => $etat['SECRET_KEY']])
-                ->put("{$etat['API_URL']}/auth/v1/admin/users/".self::COMPTES[$personne], ['password' => $motDePasse])
-                ->throw();
-            $jeton = Http::withHeaders(['apikey' => $etat['PUBLISHABLE_KEY']])
-                ->post("{$etat['API_URL']}/auth/v1/token?grant_type=password", [
-                    'email' => "{$personne}@recette.invalid",
-                    'password' => $motDePasse,
-                ])
-                ->throw()
-                ->json('access_token');
+            $jeton = self::connexion("{$personne}@recette.invalid", self::motDePasseDe($personne))['access_token'];
             self::$jetons[$personne] = is_string($jeton) ? $jeton : throw new RuntimeException("Connexion de {$personne} impossible.");
         }
 
         return new JetonDAcces(self::$jetons[$personne]);
+    }
+
+    /**
+     * Un compte jetable (adresse confirmée, profil donné par le déclencheur), pour les essais qui le déconnectent, le
+     * suppriment ou lui ajoutent un second facteur sans toucher aux données fictives partagées.
+     *
+     * @return array{id: string, courriel: string, motDePasse: string}
+     */
+    public static function compteJetable(): array
+    {
+        $courriel = 'essai-'.Str::lower(Str::random(12)).'@recette.invalid';
+        $motDePasse = 'essai-'.Str::uuid()->toString();
+        $id = self::admin()->post('/admin/users', ['email' => $courriel, 'password' => $motDePasse, 'email_confirm' => true])->throw()->json('id');
+
+        return ['id' => is_string($id) ? $id : throw new RuntimeException('Compte jetable non créé.'), 'courriel' => $courriel, 'motDePasse' => $motDePasse];
+    }
+
+    public static function supprimerCompte(string $id): void
+    {
+        self::admin()->delete("/admin/users/{$id}");
+    }
+
+    /** Une requête SQL sur la pile, par son script (superutilisateur local) : pour casser exprès une donnée d'essai. */
+    public static function sql(string $requete): string
+    {
+        $script = dirname(base_path(), 2).'/outils/recette/pile-ephemere.sh';
+
+        return Process::env(['NTANOVA_RECETTE_JETON' => (string) env('NTANOVA_RECETTE_JETON')])
+            ->run([$script, 'psql', 'source', '-Atc', $requete])
+            ->throw()
+            ->output();
+    }
+
+    /** @return array<string, mixed> */
+    public static function connexion(string $courriel, string $motDePasse): array
+    {
+        $etat = self::etat();
+
+        /** @var array<string, mixed> */
+        return Http::withHeaders(['apikey' => $etat['PUBLISHABLE_KEY']])
+            ->post("{$etat['API_URL']}/auth/v1/token?grant_type=password", ['email' => $courriel, 'password' => $motDePasse])
+            ->throw()
+            ->json();
+    }
+
+    /** Un second facteur TOTP activé pour ce compte ; rend son secret (base32). */
+    public static function activerUnSecondFacteur(string $jeton): string
+    {
+        $etat = self::etat();
+        $auth = Http::baseUrl("{$etat['API_URL']}/auth/v1")->withToken($jeton)->withHeaders(['apikey' => $etat['PUBLISHABLE_KEY']]);
+        $facteur = $auth->post('/factors', ['factor_type' => 'totp', 'friendly_name' => 'essai'])->throw();
+        $id = (string) $facteur->json('id');
+        $secret = (string) $facteur->json('totp.secret');
+        $defi = (string) $auth->post("/factors/{$id}/challenge")->throw()->json('id');
+        $auth->post("/factors/{$id}/verify", ['challenge_id' => $defi, 'code' => self::codeTotp($secret)])->throw();
+
+        return $secret;
+    }
+
+    /** Le code TOTP du moment (RFC 6238 : SHA-1, 30 s, six chiffres), comme une application d'authentification. */
+    public static function codeTotp(string $secret, int $decalage = 0): string
+    {
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+        $bits = '';
+        foreach (str_split(rtrim(strtoupper($secret), '=')) as $lettre) {
+            $bits .= str_pad(decbin((int) strpos($alphabet, $lettre)), 5, '0', STR_PAD_LEFT);
+        }
+        $cle = implode('', array_map(fn (string $octet) => chr((int) bindec($octet)), str_split(substr($bits, 0, intdiv(strlen($bits), 8) * 8), 8)));
+        $empreinte = hash_hmac('sha1', pack('J', intdiv(time(), 30) + $decalage), $cle, true);
+        $position = ord($empreinte[19]) & 0x0F;
+        $nombre = (unpack('N', substr($empreinte, $position, 4))[1] ?? 0) & 0x7FFFFFFF;
+
+        return str_pad((string) ($nombre % 1_000_000), 6, '0', STR_PAD_LEFT);
+    }
+
+    private static function admin(): PendingRequest
+    {
+        $etat = self::etat();
+
+        return Http::baseUrl("{$etat['API_URL']}/auth/v1")->withToken($etat['SECRET_KEY'])->withHeaders(['apikey' => $etat['SECRET_KEY']]);
     }
 
     /**

@@ -15,6 +15,7 @@ export default defineConfig({
                 'resources/css/pages/accueil.css',
                 'resources/css/pages/texte.css',
                 'resources/css/pages/essai-annuaire.css',
+                'resources/css/pages/espace.css',
             ],
             refresh: true,
         }),

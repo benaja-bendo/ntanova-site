@@ -1,0 +1,21 @@
+<x-layouts.espace titre="Mon compte">
+    <x-slot:entete>
+        <form method="post" action="{{ route('deconnexion') }}">
+            @csrf
+            <button type="submit" class="espace-lien">Se déconnecter</button>
+        </form>
+    </x-slot:entete>
+
+    <h1>Mon compte</h1>
+    <dl class="espace-fiche">
+        <dt>Connecté en tant que</dt>
+        <dd>{{ $identite->nomAffiche() }}</dd>
+        <dt>Adresse e-mail</dt>
+        <dd>{{ $identite->courriel }}</dd>
+        <dt>Vérification</dt>
+        <dd>{{ $identite->niveau->libelle() }}</dd>
+    </dl>
+    @if ($identite->aUnSecondFacteur && ! $identite->aPasseLeSecondFacteur())
+        <p><a href="{{ route('connexion.code') }}">Saisir mon code de vérification</a></p>
+    @endif
+</x-layouts.espace>

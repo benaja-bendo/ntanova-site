@@ -6,13 +6,18 @@ namespace App\Providers;
 
 use App\Infrastructure\Fictif\CatalogueFictif;
 use App\Infrastructure\Postgres\CataloguePostgres;
+use App\Infrastructure\Supabase\AuthSupabase;
 use App\Infrastructure\Supabase\DataApi;
+use App\Metier\Acces\Authentification;
 use App\Metier\Annuaire\CataloguePublic;
 use App\Routing\PortesVersNtanova;
 use App\View\Composers\GabaritPublic;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Console\DevCommand;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
@@ -28,6 +33,12 @@ final class AppServiceProvider extends ServiceProvider
             default => throw new InvalidArgumentException('NTANOVA_CATALOGUE vaut fictif ou postgres.'),
         });
         $this->app->singleton(DataApi::class, fn () => self::dataApiLocale());
+        // Supabase Auth de la même pile locale que la Data API (même adresse, même clé publique).
+        $this->app->singleton(Authentification::class, fn () => new AuthSupabase(
+            config()->string('ntanova.donnees.url'),
+            config()->string('ntanova.donnees.cle_publique'),
+            $this->app->make(DataApi::class),
+        ));
         $this->app->bind(PortesVersNtanova::class, fn () => new PortesVersNtanova(
             numeroWhatsApp: config()->string('ntanova.whatsapp'),
             formulairesOuverts: config()->boolean('ntanova.formulaires_ouverts'),
@@ -76,5 +87,13 @@ final class AppServiceProvider extends ServiceProvider
         DevCommand::prohibit();
 
         View::composer('components.layouts.public', GabaritPublic::class);
+
+        // Cinq essais par minute, puis 429 : pour le mot de passe, par adresse et par machine ; pour le code, par session
+        // (elle porte déjà le jeton : sans son cookie, il n'y a plus rien à vérifier).
+        RateLimiter::for('connexion', fn (Request $request) => Limit::perMinute(5)->by(
+            $request->routeIs('connexion.code.store')
+                ? 'code|'.$request->session()->getId()
+                : 'mot-de-passe|'.mb_strtolower($request->string('courriel')->trim()->value()).'|'.$request->ip(),
+        ));
     }
 }

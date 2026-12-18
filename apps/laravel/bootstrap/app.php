@@ -42,6 +42,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('api', 'cache.headers:no_store');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Ni le mot de passe ni le code ne reviennent dans le formulaire après une erreur de validation.
+        $exceptions->dontFlash(['mot_de_passe', 'code']);
+
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api', 'api/*'));
 
         // L'API répond par un code d'erreur stable, jamais par un message ou une trace.
