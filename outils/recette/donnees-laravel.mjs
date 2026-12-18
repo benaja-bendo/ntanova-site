@@ -1,0 +1,396 @@
+#!/usr/bin/env node
+// Les données fictives de la migration Laravel (lot 07 du plan du 18/12/2026), sur la pile ÉPHÉMÈRE `source` seulement.
+// À la main, jamais en CI :
+//
+//   node outils/recette/donnees-laravel.mjs            reconstruit deux fois depuis zéro, compare, puis efface la pile
+//   node outils/recette/donnees-laravel.mjs --tests    en plus, les tests pgTAP du dépôt sur la première reconstruction
+//   node outils/recette/donnees-laravel.mjs --garder   laisse la pile et ses données en place à la fin (lot 08)
+//
+//   1. une recette à la fois : verrou, pile `source` neuve (`pile-ephemere.sh`), toutes les migrations du dépôt ;
+//   2. les contrôles de la cible : 127.0.0.1 et ports 564xx, aucun lien vers un projet distant, aucun serveur étranger,
+//      aucun abonnement, versions relevées, historique complet, clés étrangères validées ;
+//   3. les données, toutes fictives (`[Exemple]`, `@recette.invalid`, mots de passe tirés au hasard et jamais affichés) :
+//      deux écoles, les Palmiers (un site) et les Manguiers (deux sites) ; Ada administratrice ; Rémi relais actif ;
+//      Rose, directrice responsable aux Palmiers et secrétaire qui tient la page du site de Mpita aux Manguiers, par deux
+//      invitations d'Ada qu'elle accepte elle-même par l'API ;
+//   4. une empreinte des données posées ; la pile remise à zéro puis repeuplée doit donner la même empreinte ;
+//   5. la pile effacée, vérifié (sauf `--garder`).
+//
+// Les identifiants sont fixés ici et les numéros publics tirés après `setseed` : deux reconstructions donnent les mêmes.
+// Aucune donnée ne vient de la base en ligne ni de la pile de développement (`ntanova-site`, ports 543xx), jamais touchée.
+import { spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const PILE = join(RACINE, 'outils/recette/pile-ephemere.sh');
+const TRAVAIL = '/tmp/ntanova-recette-source';
+const GARDER = process.argv.includes('--garder');
+const TESTS = process.argv.includes('--tests');
+const JETON = randomUUID();
+const env = {
+  ...process.env,
+  NTANOVA_RECETTE_JETON: JETON,
+  NTANOVA_RECETTE_PID: String(process.pid),
+};
+
+let echecs = 0;
+let total = 0;
+const constat = (vrai, texte) => {
+  total += 1;
+  if (!vrai) echecs += 1;
+  console.log(`${vrai ? 'OK    ' : 'ÉCHEC '} ${texte}`);
+};
+const etape = (titre) => console.log(`\n— ${titre}`);
+const pile = (...args) => {
+  const r = spawnSync(PILE, args, { encoding: 'utf8', env, maxBuffer: 64 * 1024 * 1024 });
+  if (r.status !== 0) throw new Error(`pile-ephemere ${args[0]} : ${(r.stderr ?? '').trim()}`);
+  return (r.stdout ?? '').trim();
+};
+const sql = (requete) => pile('psql', 'source', '-Atc', requete);
+
+// Les identifiants fixes des données fictives.
+const E = {
+  palmiers: 'a7000000-0000-4000-8000-000000000001',
+  manguiers: 'a7000000-0000-4000-8000-000000000002',
+};
+const SITE = {
+  palmiers: 'b7000000-0000-4000-8000-000000000011',
+  centre: 'b7000000-0000-4000-8000-000000000021',
+  mpita: 'b7000000-0000-4000-8000-000000000022',
+};
+const COMPTE = {
+  ada: 'c7000000-0000-4000-8000-0000000000a1',
+  remi: 'c7000000-0000-4000-8000-0000000000a2',
+  rose: 'c7000000-0000-4000-8000-0000000000a3',
+};
+const migrationsDuDepot = readdirSync(join(RACINE, 'supabase/migrations'))
+  .filter((f) => /^\d{14}_.*\.sql$/.test(f))
+  .map((f) => f.slice(0, 14))
+  .sort();
+
+// Les contrôles de la cible, avant toute écriture.
+const controlerLaCible = (S, passage) => {
+  for (const a of [S.API_URL, S.DB_URL]) {
+    const u = new URL(a);
+    constat(
+      u.hostname === '127.0.0.1' && u.port.startsWith('564'),
+      `${passage} : ${u.protocol}//${u.host} est la pile éphémère locale`,
+    );
+  }
+  const liens = ['project-ref', 'linked-project.json', 'pooler-url'].filter((f) =>
+    existsSync(join(TRAVAIL, 'supabase/.temp', f)),
+  );
+  constat(liens.length === 0, `${passage} : le dossier de la pile ne connaît aucun projet distant`);
+  const [serveurs, abonnements, correspondances, extensionsReseau] = sql(`
+    select (select count(*) from pg_foreign_server) || '|' || (select count(*) from pg_subscription) || '|'
+      || (select count(*) from pg_user_mappings) || '|'
+      || coalesce((select string_agg(extname, ',') from pg_extension where extname in ('dblink', 'postgres_fdw', 'pg_net', 'http')), '')`).split(
+    '|',
+  );
+  constat(
+    serveurs === '0' && abonnements === '0' && correspondances === '0',
+    `${passage} : aucun serveur étranger, abonnement ni correspondance d'utilisateur`,
+  );
+  constat(
+    extensionsReseau === '',
+    `${passage} : aucune extension réseau (dblink, postgres_fdw, pg_net, http)${extensionsReseau ? ` : ${extensionsReseau}` : ''}`,
+  );
+  const taches = sql(
+    `select count(*) || '|' || count(*) filter (where command ~* 'http|net\\.') from cron.job`,
+  ).split('|');
+  constat(
+    taches[1] === '0',
+    `${passage} : ${taches[0]} tâche(s) pg_cron, aucune ne sort sur le réseau`,
+  );
+  const [nb, derniere] = sql(
+    `select count(*) || '|' || max(version) from supabase_migrations.schema_migrations`,
+  ).split('|');
+  constat(
+    Number(nb) === migrationsDuDepot.length && derniere === migrationsDuDepot.at(-1),
+    `${passage} : ${nb} migrations appliquées sur ${migrationsDuDepot.length} du dépôt, dernière ${derniere}`,
+  );
+  const [cles, nonValidees, contrainteNonValidees] = sql(`
+    select count(*) filter (where c.contype = 'f') || '|' || count(*) filter (where c.contype = 'f' and not c.convalidated) || '|'
+      || count(*) filter (where c.contype = 'c' and not c.convalidated)
+    from pg_constraint c join pg_namespace n on n.oid = c.connamespace where n.nspname in ('public', 'prive')`).split(
+    '|',
+  );
+  constat(
+    nonValidees === '0',
+    `${passage} : ${cles} clés étrangères dans public et prive, toutes validées`,
+  );
+  return { cles, contrainteNonValidees };
+};
+
+const relever = () => {
+  const lignes = sql(`
+    select 'postgres ' || current_setting('server_version') union all
+    select 'postgis ' || extensions.postgis_lib_version() union all
+    select e.extname || ' ' || e.extversion from pg_extension e
+      where e.extname in ('ltree', 'pg_trgm', 'unaccent', 'pgcrypto', 'pg_cron') order by 1`).split(
+    '\n',
+  );
+  const cli = spawnSync('pnpm', ['--dir', RACINE, 'exec', 'supabase', '--version'], {
+    encoding: 'utf8',
+  })
+    .stdout.trim()
+    .split('\n')[0];
+  const image = spawnSync(
+    'docker',
+    ['inspect', '--format', '{{.Config.Image}}', 'supabase_db_ntanova-recette-source'],
+    { encoding: 'utf8' },
+  ).stdout.trim();
+  return { cli, image, lignes };
+};
+
+const poserLesDonnees = async (S) => {
+  const vide = sql(
+    `select (select count(*) from public.institutions) + (select count(*) from auth.users)`,
+  );
+  if (vide !== '0')
+    throw new Error(
+      'La base n’est pas vide : les données fictives ne se posent que sur une pile neuve.',
+    );
+  const appel = async (chemin, { methode = 'GET', jeton, corps, cle = S.PUBLISHABLE_KEY } = {}) => {
+    const r = await fetch(`${S.API_URL}${chemin}`, {
+      method: methode,
+      headers: {
+        apikey: cle,
+        Authorization: `Bearer ${jeton ?? cle}`,
+        'Content-Type': 'application/json',
+      },
+      body: corps === undefined ? undefined : JSON.stringify(corps),
+    });
+    const texte = await r.text();
+    let json;
+    try {
+      json = texte ? JSON.parse(texte) : null;
+    } catch {
+      json = null;
+    }
+    return { statut: r.status, json, texte };
+  };
+  // Après une remise à zéro, Auth et la passerelle redémarrent : attendre qu'Auth réponde à l'administration avant
+  // d'écrire, plutôt que de rejouer une écriture.
+  const pret = async () => {
+    try {
+      const r = await appel('/auth/v1/admin/users?per_page=1', { cle: S.SECRET_KEY });
+      return r.statut === 200;
+    } catch {
+      return false;
+    }
+  };
+  for (let essai = 0; !(await pret()); essai += 1) {
+    if (essai >= 60) throw new Error('Auth ne répond pas sur la pile éphémère.');
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  const rpc = (f, corps, jeton) => appel(`/rest/v1/rpc/${f}`, { methode: 'POST', corps, jeton });
+
+  // Les écoles : publiées dans Tié-Tié, numéros publics tirés après une graine fixe.
+  sql(`
+    select setseed(0.2026);
+    insert into public.institutions (id, name, kind) values
+      ('${E.palmiers}', '[Exemple] École des Palmiers', 'privee'),
+      ('${E.manguiers}', '[Exemple] Lycée les Manguiers', 'privee');
+    insert into public.campuses (id, institution_id, slug, division_id, origin, label, publication)
+    select v.id::uuid, v.inst::uuid, v.slug, d.id, 'admin', v.label, 'publiee'
+    from (values
+      ('${SITE.palmiers}', '${E.palmiers}', 'exemple-ecole-des-palmiers', null),
+      ('${SITE.centre}', '${E.manguiers}', 'exemple-lycee-les-manguiers-centre', 'Centre'),
+      ('${SITE.mpita}', '${E.manguiers}', 'exemple-lycee-les-manguiers-mpita', 'Mpita')
+    ) v(id, inst, slug, label)
+    cross join (select id from public.geo_divisions where path::text = 'congo.pointe_noire.pointe_noire.tie_tie') d
+    order by v.id;`);
+
+  // Les comptes : créés par Auth (le déclencheur donne le profil), identifiants fixes, adresse confirmée.
+  const personnes = {};
+  for (const [cle, id] of Object.entries(COMPTE)) {
+    const p = {
+      cle,
+      id,
+      courriel: `${cle}@recette.invalid`,
+      motDePasse: `recette-${randomUUID()}`,
+    };
+    const r = await appel('/auth/v1/admin/users', {
+      methode: 'POST',
+      cle: S.SECRET_KEY,
+      jeton: S.SECRET_KEY,
+      corps: { id, email: p.courriel, password: p.motDePasse, email_confirm: true },
+    });
+    if (r.statut !== 200 || r.json?.id !== id)
+      throw new Error(
+        `Compte ${cle} : ${r.statut}, identifiant ${r.json?.id === id ? 'fixe' : 'non repris'}`,
+      );
+    personnes[cle] = p;
+  }
+  const { ada, remi, rose } = personnes;
+  sql(`
+    insert into prive.admins (id) values ('${ada.id}');
+    select public.activer_relais('${remi.id}', (select id from public.lots where nom = 'Tié-Tié'));`);
+  const connexion = async (p) => {
+    const r = await appel('/auth/v1/token?grant_type=password', {
+      methode: 'POST',
+      corps: { email: p.courriel, password: p.motDePasse },
+    });
+    if (r.statut !== 200) throw new Error(`Connexion de ${p.cle} : ${r.statut}`);
+    return r.json.access_token;
+  };
+  ada.jeton = await connexion(ada);
+  rose.jeton = await connexion(rose);
+
+  // Rose : deux fonctions, deux rôles, deux écoles, par le vrai circuit (invitation d'Ada, acceptation par Rose).
+  const inviter = async (institution, site, role, fonction) => {
+    const r = await rpc(
+      'invite_school_member',
+      {
+        p_institution: institution,
+        p_campus: site,
+        p_scope: site ? 'site' : 'etablissement',
+        p_role: role,
+        p_email: rose.courriel,
+        p_channel: 'appel',
+        p_verified_at: new Date(Date.now() - 3_600_000).toISOString(),
+        p_function: fonction,
+      },
+      ada.jeton,
+    );
+    if (r.statut !== 200) throw new Error(`Invitation : ${r.statut}`);
+    return r.json[0].token;
+  };
+  for (const jetonInvitation of [
+    await inviter(E.palmiers, SITE.palmiers, 'responsable', 'Directrice'),
+    await inviter(E.manguiers, SITE.mpita, 'tient_la_page', 'Secrétaire'),
+  ]) {
+    const r = await rpc('accept_school_invitation', { p_token: jetonInvitation }, rose.jeton);
+    if (r.statut !== 200) throw new Error(`Acceptation : ${r.statut}`);
+  }
+
+  // Ce que la base et l'API en disent.
+  const mandats = await rpc('my_school_memberships', {}, rose.jeton);
+  const ecoles = new Set((mandats.json ?? []).map((m) => m.institution_id));
+  const roles = new Set((mandats.json ?? []).map((m) => m.role));
+  constat(
+    mandats.statut === 200 && mandats.json.length === 2 && ecoles.size === 2 && roles.size === 2,
+    'Rose lit par l’API ses deux mandats : deux écoles, deux rôles',
+  );
+  const fonctions = sql(
+    `select string_agg(verified_function, ', ' order by verified_function) from prive.school_invitations where status = 'acceptee'`,
+  );
+  constat(
+    fonctions === 'Directrice, Secrétaire',
+    `Deux fonctions vérifiées par NTanova : ${fonctions}`,
+  );
+  const publiques = await appel(
+    '/rest/v1/public_campuses?select=id,public_number,institution_name&order=id',
+  );
+  constat(
+    publiques.statut === 200 && publiques.json.length === 3,
+    'Un visiteur lit les trois sites publiés par public_campuses (clé publiable)',
+  );
+  constat(
+    sql(`select statut from public.relais where id = '${remi.id}'`) === 'actif',
+    'Rémi est relais actif',
+  );
+  constat(
+    sql(`select count(*) from public.school_memberships m
+         where not exists (select 1 from public.institutions i where i.id = m.institution_id)
+            or (m.campus_id is not null and not exists (select 1 from public.campuses c where c.id = m.campus_id and c.institution_id = m.institution_id))`) ===
+      '0',
+    'Les liens sans clé étrangère (mandat → école, site) désignent des lignes existantes et cohérentes',
+  );
+};
+
+// L'empreinte : ce qui doit être identique d'une reconstruction à l'autre (ni dates, ni jetons, ni mots de passe).
+const empreinte = () => {
+  const texte = sql(`
+    select json_build_object(
+      'institutions', (select json_agg(json_build_object('id', id, 'name', name, 'kind', kind) order by id) from public.institutions),
+      'campuses', (select json_agg(json_build_object('id', id, 'institution', institution_id, 'slug', slug, 'label', label,
+                     'publication', publication, 'numero', public_number) order by id) from public.campuses),
+      'comptes', (select json_agg(json_build_object('id', u.id, 'courriel', u.email, 'confirme', u.email_confirmed_at is not null,
+                     'profil', p.id is not null) order by u.id) from auth.users u left join public.profiles p on p.id = u.id),
+      'admins', (select json_agg(id order by id) from prive.admins),
+      'relais', (select json_agg(json_build_object('id', id, 'statut', statut) order by id) from public.relais),
+      'mandats', (select json_agg(json_build_object('compte', account_id, 'ecole', institution_id, 'site', campus_id, 'role', role,
+                     'statut', status) order by institution_id) from public.school_memberships),
+      'invitations', (select json_agg(json_build_object('ecole', institution_id, 'site', campus_id, 'role', role,
+                     'fonction', verified_function, 'statut', status) order by institution_id) from prive.school_invitations),
+      'publiques', (select json_agg(json_build_object('id', id, 'numero', public_number, 'nom', institution_name) order by id)
+                     from public.public_campuses)
+    )`);
+  return { texte, hash: createHash('sha256').update(texte).digest('hex') };
+};
+
+let verrouille = false;
+try {
+  etape('Verrou et pile éphémère neuve, toutes les migrations du dépôt');
+  console.log(pile('verrouiller'));
+  verrouille = true;
+  console.log(pile('demarrer', 'source'));
+  let S = JSON.parse(pile('etat', 'source'));
+  const premier = controlerLaCible(S, '1re reconstruction');
+  const versions = relever();
+  console.log(`  ${versions.cli} · image ${versions.image}`);
+  for (const l of versions.lignes) console.log(`  ${l}`);
+  console.log(
+    `  ${premier.contrainteNonValidees} contrainte(s) CHECK de domaine « not valid » (attendues : ajoutées sans relire l’existant)`,
+  );
+
+  if (TESTS) {
+    etape('Tests pgTAP du dépôt');
+    const r = spawnSync(PILE, ['tests', 'source'], {
+      encoding: 'utf8',
+      env,
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    const resume = `${r.stdout ?? ''}${r.stderr ?? ''}`
+      .split('\n')
+      .filter((l) => /^(Files=|Result:|Failed)/.test(l));
+    for (const l of resume) console.log(`  ${l}`);
+    constat(r.status === 0, 'pgTAP du dépôt sur la pile reconstruite');
+  }
+
+  etape('Données fictives, premier passage');
+  await poserLesDonnees(S);
+  const a = empreinte();
+  console.log(`  empreinte ${a.hash}`);
+
+  etape('Remise à zéro de la pile éphémère, puis second passage');
+  console.log(pile('vider', 'source'));
+  S = JSON.parse(pile('etat', 'source'));
+  controlerLaCible(S, '2e reconstruction');
+  await poserLesDonnees(S);
+  const b = empreinte();
+  console.log(`  empreinte ${b.hash}`);
+  constat(
+    a.hash === b.hash,
+    'Deux reconstructions depuis zéro donnent exactement les mêmes données',
+  );
+  if (a.hash !== b.hash) console.log(`  1er : ${a.texte}\n  2e  : ${b.texte}`);
+} catch (e) {
+  echecs += 1;
+  console.error(`\nArrêt : ${e.message}`);
+} finally {
+  if (verrouille && !GARDER) {
+    etape('Nettoyage');
+    try {
+      console.log(pile('liberer'));
+    } catch (e) {
+      echecs += 1;
+      console.error(e.message);
+    }
+  } else if (verrouille) {
+    console.log(
+      `\nPile gardée : http://127.0.0.1:56421 (base 127.0.0.1:56422). Pour la lire puis l'effacer :`,
+    );
+    console.log(`  NTANOVA_RECETTE_JETON=${JETON} outils/recette/pile-ephemere.sh etat source`);
+    console.log(`  NTANOVA_RECETTE_JETON=${JETON} outils/recette/pile-ephemere.sh liberer`);
+  }
+  console.log(
+    `\n${total - echecs}/${total} contrôles réussis${echecs ? `, ${echecs} échec(s)` : ''}.`,
+  );
+  process.exitCode = echecs ? 1 : 0;
+}
