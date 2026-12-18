@@ -40,7 +40,7 @@ final class SecondFacteurController extends Controller
             return redirect()->route('connexion')->with('statut', $e->getMessage());
         }
         (new SessionDeLaPersonne($request->session()))->garder($ouverte);
-        $request->session()->regenerate();
+        $request->session()->regenerate(true);
 
         return redirect()->intended(route('compte'));
     }

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Auth\PersonneConnectee;
+use App\Metier\Acces\Authentification;
 use App\Metier\Acces\Identite;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Client\ConnectionException;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\Route;
 use Tests\Support\FauxServiceDIdentite as Faux;
 
 /*
- * Lot 10 bis : Supabase Auth branché sur l'authentification native de Laravel (garde `web`, pilote `supabase`).
+ * Lot 10 bis : Supabase Auth branché sur l'authentification native de Laravel (garde `web`, pilote `ntanova`).
  * Auth::check(), Auth::user(), $request->user(), Gate, @auth, @guest et @can voient la même personne, confirmée une
  * seule fois par requête. Contre un faux service d'identité qui compte les appels ; contre la vraie pile :
  * ConnexionParSupabaseTest et SessionsSurServeurTest.
@@ -268,7 +269,7 @@ it('rend bloquantes toutes les routes à session : un renouvellement à la fois 
         ->filter(fn ($r) => in_array('web', $r->gatherMiddleware(), true) && ! str_starts_with($r->uri(), 'essai-'));
 
     expect($routes->map(fn ($r) => $r->getName())->sort()->values()->all())
-        ->toBe(['compte', 'compte.acces', 'connexion', 'connexion.code', 'connexion.code.store', 'connexion.store', 'deconnexion']);
+        ->toBe(['compte', 'compte.acces', 'connexion', 'connexion.code', 'connexion.code.store', 'connexion.store', 'deconnexion', 'google', 'google.retour']);
     foreach ($routes as $route) {
         expect($route->locksFor())->toBe(10, "{$route->uri()} n’est pas bloquante");
     }
@@ -303,4 +304,17 @@ it('ne connaît que PersonneConnectee : ni mot de passe, ni « se souvenir de mo
         ->and($personne?->getRememberToken())->toBeNull()
         ->and(Auth::guard()->validate(['courriel' => 'rose@recette.invalid', 'mot_de_passe' => 'x']))->toBeFalse();
     Http::assertNotSent(fn (RequeteHttp $r) => str_contains($r->url(), 'grant_type=password'));
+});
+
+it('ne transmet jamais au pilote historique le jeton de la copie', function () {
+    $this->withSession(['personne' => ['pilote' => 'laravel', 'acces' => 'opaque', 'renouvellement' => '', 'expire_a' => time() + 7200]])->get('/compte')->assertRedirectToRoute('connexion');
+    Http::assertNothingSent();
+});
+
+it('refuse un retour Google sans état correspondant avant tout échange réseau', function () {
+    $this->mock(Authentification::class);
+    config(['ntanova.comptes.pilote' => 'laravel', 'services.google.client_id' => 'recette', 'services.google.client_secret' => 'recette']);
+    $this->get('/connexion/google')->assertRedirect();
+    $this->get('/connexion/google/retour?code=faux&state=inconnu')->assertRedirectToRoute('connexion')->assertSessionHasErrors('courriel');
+    $this->assertGuest();
 });

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Metier\Acces;
 
 /**
- * La personne connectée, telle que Supabase Auth la confirme à chaque requête privée, rattachée à son profil.
+ * La personne connectée, telle que le service d’identité la confirme à chaque requête privée, rattachée à son profil.
  * Aucun rôle ici : l'administration, le relais et les mandats se relisent dans la base, jamais dans un champ que la
  * personne peut modifier (`user_metadata`).
  */
@@ -24,6 +24,7 @@ final readonly class Identite
          */
         public array $secondsFacteurs,
         public JetonDAcces $jeton,
+        public bool $viaGoogle = false,
     ) {}
 
     public function aUnSecondFacteur(): bool

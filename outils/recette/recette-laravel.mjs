@@ -5,13 +5,14 @@
 //   node outils/recette/recette-laravel.mjs            les comptes fictifs, leurs mots de passe et le code d'Ada du moment
 //   node outils/recette/recette-laravel.mjs code       le seul code TOTP d'Ada (« code secours » : son facteur de secours)
 //   node outils/recette/recette-laravel.mjs serveur    Laravel (PHP et Vite) branché sur la pile : http://127.0.0.1:8010/connexion
+//   node outils/recette/recette-laravel.mjs portable   même serveur, comptes de la copie PostgreSQL, sans Supabase Auth
 //   node outils/recette/recette-laravel.mjs arreter    la pile effacée avec ses identifiants, le verrou rendu
 //
 // Les identifiants n'existent que dans le dossier de la pile (`identifiants-recette.json`, lisible par ce seul compte
 // du Mac) : ils disparaissent avec elle. Rien de ceci ne touche Laravel : aucune connexion de secours, aucun compte ni
 // mot de passe dans le code, et Laravel refuse toute Data API hors de cette machine.
 import { spawnSync, spawn } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { IDENTIFIANTS, PERSONNES } from './recette-commun.mjs';
@@ -77,7 +78,7 @@ if (commande === 'identifiants') {
   const secret = process.argv[3] === 'secours' ? a?.totpSecours : a?.totp;
   if (!secret) arreter('Ada n’a pas de facteur dans ces identifiants.');
   console.log(`${codeTotp(secret)} (encore ${resteDuCode()} s)`);
-} else if (commande === 'serveur') {
+} else if (commande === 'serveur' || commande === 'portable') {
   verifierLaPile(fichier);
   console.log(
     `Laravel sur la pile éphémère : ${LARAVEL}/connexion (Ctrl-C pour arrêter le serveur, la pile reste).`,
@@ -85,6 +86,17 @@ if (commande === 'identifiants') {
   // `--no-reload` : sans lui, `artisan serve` retire au serveur PHP les variables qui ne sont pas dans sa liste et relit
   // seulement apps/laravel/.env ; Laravel ne verrait pas la pile.
   const env = { ...process.env, ...fichier.laravel };
+  if (commande === 'portable') {
+    const copie = join(dirname(IDENTIFIANTS), 'portable.json');
+    if (!existsSync(copie)) {
+      const r = spawnSync(join(RACINE, 'outils/recette/cloner-comptes-laravel.sh'), [], {
+        env: { ...process.env, NTANOVA_RECETTE_JETON: fichier.jeton },
+        stdio: 'inherit',
+      });
+      if (r.status !== 0) arreter('Copie des comptes interrompue.');
+    }
+    Object.assign(env, JSON.parse(readFileSync(copie, 'utf8')), { NTANOVA_COMPTES: 'laravel' });
+  }
   const laravel = join(RACINE, 'apps/laravel');
   const enfants = [
     spawn('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=8010', '--no-reload'], {

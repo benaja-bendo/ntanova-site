@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
-/** Se connecter avec le compte Supabase (adresse et mot de passe), puis se déconnecter. */
+/** Se connecter avec le compte NTanova (adresse et mot de passe), puis se déconnecter. */
 final class ConnexionController extends Controller
 {
     public function create(Request $request): View|RedirectResponse

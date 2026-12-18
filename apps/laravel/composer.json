@@ -7,7 +7,9 @@
     "require": {
         "php": "^8.5",
         "laravel/framework": "^13.48",
+        "laravel/socialite": "^5.33",
         "laravel/tinker": "^3.2",
+        "pragmarx/google2fa": "^9.1",
         "spatie/schema-org": "^5.0"
     },
     "require-dev": {

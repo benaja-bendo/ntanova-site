@@ -16,8 +16,7 @@ use InvalidArgumentException;
 use WeakMap;
 
 /**
- * Le garde `web` (pilote `supabase`, config/auth.php) : l'authentification native de Laravel, avec Supabase Auth comme
- * seul fournisseur d'identité. Documentation : https://laravel.com/docs/13.x/authentication#adding-custom-guards
+ * Le garde `web` (pilote `ntanova`, config/auth.php) : l'authentification native de Laravel, avec le fournisseur d’identité sélectionné. Documentation : https://laravel.com/docs/13.x/authentication#adding-custom-guards
  *
  * Une fois par requête, au premier Auth::check(), Auth::user(), $request->user(), @auth, @can ou Gate : le jeton gardé
  * dans la session est renouvelé s'il expire dans la minute, puis le service d'identité confirme que la session vit encore

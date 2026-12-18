@@ -6,7 +6,6 @@ namespace App\Infrastructure\Supabase;
 
 use App\Metier\Acces\AccesConstates;
 use App\Metier\Acces\Identite;
-use App\Metier\Acces\MandatConstate;
 use App\Metier\Acces\RelectureDesAcces;
 use App\Metier\Acces\ServiceDIdentiteIndisponible;
 use App\Metier\Acces\SessionFermee;
@@ -28,22 +27,7 @@ final readonly class AccesParLaBase implements RelectureDesAcces
         } catch (ErreurDeLaBase $e) {
             throw $e->estUnRefus() ? new SessionFermee : new ServiceDIdentiteIndisponible;
         }
-        $admin = is_array($admin) ? $admin : [];
 
-        return new AccesConstates(
-            administrateur: ($admin['administrateur'] ?? false) === true,
-            administrationOuverte: ($admin['acces'] ?? false) === true,
-            secondFacteurExigePourLAdministration: ($admin['aal2_exige'] ?? true) === true,
-            relaisActif: $relais === true,
-            mandats: array_values(array_map(
-                fn (array $m) => new MandatConstate(
-                    ecole: is_string($m['institution_name'] ?? null) ? $m['institution_name'] : '',
-                    site: is_string($m['campus_name'] ?? null) ? $m['campus_name'] : null,
-                    role: is_string($m['role'] ?? null) ? $m['role'] : '',
-                    statut: is_string($m['status'] ?? null) ? $m['status'] : '',
-                ),
-                array_filter(is_array($mandats) ? $mandats : [], is_array(...)),
-            )),
-        );
+        return AccesConstates::depuisLaBase($admin, $relais, $mandats);
     }
 }

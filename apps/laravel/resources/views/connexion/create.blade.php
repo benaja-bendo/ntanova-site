@@ -20,5 +20,11 @@
 
         <button type="submit">Se connecter</button>
     </form>
-    <p class="espace-note">La connexion avec Google reste, pour l’instant, sur l’espace actuel.</p>
+    @if (config('ntanova.comptes.pilote') === 'laravel')
+        @if (config('services.google.client_id') && config('services.google.client_secret'))
+            <p><a href="{{ route('google') }}">Continuer avec Google</a></p>
+        @endif
+    @else
+        <p class="espace-note">La connexion avec Google reste, pour l’instant, sur l’espace actuel.</p>
+    @endif
 </x-layouts.espace>

@@ -3,6 +3,11 @@
 declare(strict_types=1);
 
 return [
+    'comptes' => [
+        'pilote' => env('NTANOVA_COMPTES', 'supabase'),
+        'mdp' => env('NTANOVA_COMPTES_MDP', ''),
+        'cle' => env('NTANOVA_COMPTES_CLE', ''),
+    ],
     /*
      * Les pages publiques portent « noindex » tant que la bascule du site public vers Laravel n'est pas décidée.
      */

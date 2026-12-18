@@ -13,7 +13,7 @@
         <dt>Adresse e-mail</dt>
         <dd>{{ $identite->courriel }}</dd>
         <dt>Vérification</dt>
-        <dd>{{ $identite->niveau->libelle() }}</dd>
+        <dd>{{ $identite->viaGoogle ? ($identite->aPasseLeSecondFacteur() ? 'Google et code à usage unique' : 'Google') : $identite->niveau->libelle() }}</dd>
     </dl>
     @if ($identite->aUnSecondFacteur() && ! $identite->aPasseLeSecondFacteur())
         <p><a href="{{ route('connexion.code') }}">Saisir mon code de vérification</a></p>

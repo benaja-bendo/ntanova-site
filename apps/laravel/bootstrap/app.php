@@ -33,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend([IdentifierRequete::class, ReserverALaPileLocale::class]);
         // Le middleware `auth` (garde `web`, config/auth.php) renvoie un visiteur vers la connexion, puis vers la page voulue.
+        $middleware->trimStrings(except: ['mot_de_passe']);
         $middleware->redirectGuestsTo(fn () => route('connexion'));
         $middleware->append(AjouterEnTetesDeSecurite::class);
 

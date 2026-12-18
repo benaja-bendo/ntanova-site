@@ -9,7 +9,7 @@ use App\Metier\Acces\SessionOuverte;
 use Illuminate\Contracts\Session\Session;
 
 /**
- * Les jetons de Supabase Auth, gardés dans la session Laravel : côté serveur, chiffrés (`SESSION_ENCRYPT`), derrière
+ * Les jetons du fournisseur choisi, gardés dans la session Laravel : côté serveur, chiffrés (`SESSION_ENCRYPT`), derrière
  * un cookie HttpOnly et SameSite=Lax. Ils ne vont jamais dans le HTML, une adresse ou un journal.
  */
 final readonly class SessionDeLaPersonne
@@ -29,6 +29,7 @@ final readonly class SessionDeLaPersonne
     public function garder(SessionOuverte $ouverte): void
     {
         $this->session->put(self::CLE, [
+            'pilote' => config('ntanova.comptes.pilote'),
             'acces' => $ouverte->acces->valeur(),
             'renouvellement' => $ouverte->renouvellement,
             'expire_a' => $ouverte->expireA,
@@ -38,7 +39,7 @@ final readonly class SessionDeLaPersonne
     public function courante(): ?SessionOuverte
     {
         $valeur = $this->session->get(self::CLE);
-        if (! is_array($valeur) || ! is_string($valeur['acces'] ?? null) || ! is_string($valeur['renouvellement'] ?? null) || ! is_int($valeur['expire_a'] ?? null)) {
+        if (! is_array($valeur) || ($valeur['pilote'] ?? 'supabase') !== config('ntanova.comptes.pilote') || ! is_string($valeur['acces'] ?? null) || ! is_string($valeur['renouvellement'] ?? null) || ! is_int($valeur['expire_a'] ?? null)) {
             return null;
         }
 

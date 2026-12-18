@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\Web\AccesController;
 use App\Http\Controllers\Web\CompteController;
 use App\Http\Controllers\Web\ConnexionController;
+use App\Http\Controllers\Web\GoogleController;
 use App\Http\Controllers\Web\SecondFacteurController;
 use Illuminate\Support\Facades\Route;
 
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware('cache.headers:no_store;private')->group(function (): void {
     Route::get('/connexion', [ConnexionController::class, 'create'])->name('connexion')->block();
     Route::post('/connexion', [ConnexionController::class, 'store'])->middleware('throttle:connexion')->name('connexion.store')->block();
+    Route::get('/connexion/google', [GoogleController::class, 'create'])->middleware('throttle:10,1')->name('google')->block();
+    Route::get('/connexion/google/retour', [GoogleController::class, 'store'])->middleware('throttle:10,1')->name('google.retour')->block();
     // Hors de `auth` : se déconnecter n'a pas à faire confirmer d'abord la session par le service d'identité.
     Route::post('/deconnexion', [ConnexionController::class, 'destroy'])->name('deconnexion')->block();
 

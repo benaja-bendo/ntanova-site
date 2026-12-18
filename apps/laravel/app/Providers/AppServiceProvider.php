@@ -8,12 +8,15 @@ use App\Http\Auth\GardeDeSession;
 use App\Http\Auth\PersonneConnectee;
 use App\Infrastructure\Fictif\CatalogueFictif;
 use App\Infrastructure\Postgres\CataloguePostgres;
+use App\Infrastructure\Postgres\ComptesLaravel;
 use App\Infrastructure\Supabase\AccesParLaBase;
 use App\Infrastructure\Supabase\AuthSupabase;
 use App\Infrastructure\Supabase\DataApi;
 use App\Metier\Acces\Authentification;
+use App\Metier\Acces\ConnexionGoogle;
 use App\Metier\Acces\Identite;
 use App\Metier\Acces\RelectureDesAcces;
+use App\Metier\Acces\ServiceDIdentiteIndisponible;
 use App\Metier\Annuaire\CataloguePublic;
 use App\Routing\PortesVersNtanova;
 use App\View\Composers\GabaritPublic;
@@ -29,6 +32,8 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
+use PDO;
+use PDOException;
 use RuntimeException;
 
 final class AppServiceProvider extends ServiceProvider
@@ -41,13 +46,30 @@ final class AppServiceProvider extends ServiceProvider
             default => throw new InvalidArgumentException('NTANOVA_CATALOGUE vaut fictif ou postgres.'),
         });
         $this->app->singleton(DataApi::class, fn () => self::dataApiLocale());
-        // Supabase Auth de la même pile locale que la Data API (même adresse, même clé publique).
-        $this->app->singleton(Authentification::class, fn () => new AuthSupabase(
-            config()->string('ntanova.donnees.url'),
-            config()->string('ntanova.donnees.cle_publique'),
-            $this->app->make(DataApi::class),
-        ));
-        $this->app->bind(RelectureDesAcces::class, fn () => new AccesParLaBase($this->app->make(DataApi::class)));
+        $this->app->singleton(ComptesLaravel::class, function (): ComptesLaravel {
+            $cle = config()->string('ntanova.comptes.cle');
+            $mdp = config()->string('ntanova.comptes.mdp');
+            if (! $this->app->environment('local', 'testing') || $cle === '' || $mdp === '') {
+                throw new ServiceDIdentiteIndisponible;
+            }
+            try {
+                return new ComptesLaravel(new PDO('pgsql:host=127.0.0.1;port=56422;dbname=comptes_laravel;connect_timeout=3', 'ntanova_comptes', $mdp), $cle);
+            } catch (PDOException) {
+                throw new ServiceDIdentiteIndisponible;
+            }
+        });
+        $this->app->bind(ConnexionGoogle::class, ComptesLaravel::class);
+
+        $this->app->singleton(Authentification::class, fn () => match (config()->string('ntanova.comptes.pilote')) {
+            'laravel' => $this->app->make(ComptesLaravel::class),
+            'supabase' => new AuthSupabase(
+                config()->string('ntanova.donnees.url'),
+                config()->string('ntanova.donnees.cle_publique'),
+                $this->app->make(DataApi::class),
+            ),
+            default => throw new InvalidArgumentException('Pilote de comptes inconnu.'),
+        });
+        $this->app->bind(RelectureDesAcces::class, fn () => config('ntanova.comptes.pilote') === 'laravel' ? $this->app->make(ComptesLaravel::class) : new AccesParLaBase($this->app->make(DataApi::class)));
         // L'identité du métier de la personne connectée, pour un contrôleur qui la demande : celle que le garde a confirmée
         // pour cette requête (aucun appel de plus), ou un visiteur renvoyé vers la connexion.
         $this->app->bind(Identite::class, function (Application $app): Identite {
@@ -102,11 +124,11 @@ final class AppServiceProvider extends ServiceProvider
         // @laravel/multiplex sans verrou. Le développement passe par `composer dev` (Vite et le serveur PHP, par pnpm).
         DevCommand::prohibit();
 
-        // L'authentification native de Laravel, Supabase Auth restant le fournisseur d'identité (config/auth.php).
-        Auth::extend('supabase', fn (Application $app) => new GardeDeSession(
+        // Le même garde Laravel quel que soit le fournisseur choisi.
+        Auth::extend('ntanova', fn (Application $app) => new GardeDeSession(
             $app->make(Authentification::class),
             fn (): Request => $app->make('request'),
-            config()->integer('ntanova.session.marge_de_renouvellement'),
+            config('ntanova.comptes.pilote') === 'laravel' ? 0 : config()->integer('ntanova.session.marge_de_renouvellement'),
         ));
 
         View::composer('components.layouts.public', GabaritPublic::class);
