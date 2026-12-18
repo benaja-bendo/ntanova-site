@@ -7,8 +7,10 @@ namespace App\Providers;
 use App\Http\Auth\GardeDeSession;
 use App\Http\Auth\PersonneConnectee;
 use App\Infrastructure\Fictif\CatalogueFictif;
+use App\Infrastructure\Postgres\BaseComptes;
 use App\Infrastructure\Postgres\CataloguePostgres;
 use App\Infrastructure\Postgres\ComptesLaravel;
+use App\Infrastructure\Postgres\SecuritePostgres;
 use App\Infrastructure\Supabase\AccesParLaBase;
 use App\Infrastructure\Supabase\AuthSupabase;
 use App\Infrastructure\Supabase\DataApi;
@@ -16,6 +18,7 @@ use App\Metier\Acces\Authentification;
 use App\Metier\Acces\ConnexionGoogle;
 use App\Metier\Acces\Identite;
 use App\Metier\Acces\RelectureDesAcces;
+use App\Metier\Acces\SecuriteDuCompte;
 use App\Metier\Acces\ServiceDIdentiteIndisponible;
 use App\Metier\Annuaire\CataloguePublic;
 use App\Routing\PortesVersNtanova;
@@ -44,13 +47,15 @@ final class AppServiceProvider extends ServiceProvider
             default => throw new InvalidArgumentException('NTANOVA_CATALOGUE vaut fictif ou postgres.'),
         });
         $this->app->singleton(DataApi::class, fn () => self::dataApiLocale());
-        $this->app->singleton(ComptesLaravel::class, function (): ComptesLaravel {
+        $this->app->singleton(BaseComptes::class, function (): BaseComptes {
             if (! $this->app->environment('local', 'testing')) {
                 throw new ServiceDIdentiteIndisponible;
             }
 
-            return new ComptesLaravel(config()->string('ntanova.comptes.mdp'), config()->string('ntanova.comptes.cle'));
+            return new BaseComptes(config('ntanova.comptes.cle') === '' ? '' : config()->string('ntanova.comptes.mdp'));
         });
+        $this->app->singleton(ComptesLaravel::class, fn () => new ComptesLaravel($this->app->make(BaseComptes::class), config()->string('ntanova.comptes.cle')));
+        $this->app->bind(SecuriteDuCompte::class, fn () => new SecuritePostgres($this->app->make(BaseComptes::class), config()->string('ntanova.comptes.cle')));
         $this->app->bind(ConnexionGoogle::class, ComptesLaravel::class);
 
         $this->app->singleton(Authentification::class, fn () => match (config()->string('ntanova.comptes.pilote')) {
@@ -126,11 +131,14 @@ final class AppServiceProvider extends ServiceProvider
 
         View::composer('components.layouts.public', GabaritPublic::class);
 
-        // Cinq essais par minute, puis 429 : pour le mot de passe, par adresse et par machine ; pour le code, par session
-        // (elle porte déjà le jeton : sans son cookie, il n'y a plus rien à vérifier).
+        // Limiter la récupération par adresse et par machine, même si le compte est inconnu.
+        RateLimiter::for('recuperation', fn (Request $r) => [
+            Limit::perMinute(10)->by('ip|'.$r->ip()),
+            Limit::perMinute(5)->by('adresse|'.hash('sha256', mb_strtolower($r->string('courriel')->trim()->value()))),
+        ]);
         RateLimiter::for('connexion', fn (Request $request) => Limit::perMinute(5)->by(
             $request->routeIs('connexion.code.store')
-                ? 'code|'.$request->session()->getId()
+                ? 'code|'.(config('ntanova.comptes.pilote') === 'laravel' ? Auth::id() : $request->session()->getId())
                 : 'mot-de-passe|'.mb_strtolower($request->string('courriel')->trim()->value()).'|'.$request->ip(),
         ));
     }

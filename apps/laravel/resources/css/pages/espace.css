@@ -84,3 +84,18 @@
     margin: 0;
     padding-left: 1.25rem;
 }
+
+.espace-formulaire select {
+    min-height: 2.75rem;
+    max-width: 100%;
+    font: inherit;
+}
+
+.espace-contenu code,
+.espace-contenu li {
+    overflow-wrap: anywhere;
+}
+
+.espace-formulaire > * {
+    min-width: 0;
+}

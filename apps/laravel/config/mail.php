@@ -38,6 +38,7 @@ return [
     */
 
     'mailers' => [
+        'recette' => ['transport' => 'smtp', 'host' => '127.0.0.1', 'port' => 56625, 'timeout' => 2],
 
         'smtp' => [
             'transport' => 'smtp',

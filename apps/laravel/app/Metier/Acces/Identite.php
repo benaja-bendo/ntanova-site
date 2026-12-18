@@ -25,6 +25,9 @@ final readonly class Identite
         public array $secondsFacteurs,
         public JetonDAcces $jeton,
         public bool $viaGoogle = false,
+        public ?string $appareilUtilise = null,
+        public bool $preuveRecente = false,
+        public int $minimumAppareils = 1,
     ) {}
 
     public function aUnSecondFacteur(): bool

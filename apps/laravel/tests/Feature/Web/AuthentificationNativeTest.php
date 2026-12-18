@@ -268,7 +268,7 @@ it('rend bloquantes toutes les routes à session : un renouvellement à la fois 
         ->filter(fn ($r) => in_array('web', $r->gatherMiddleware(), true) && ! str_starts_with($r->uri(), 'essai-'));
 
     expect($routes->map(fn ($r) => $r->getName())->sort()->values()->all())
-        ->toBe(['compte', 'compte.acces', 'connexion', 'connexion.code', 'connexion.code.store', 'connexion.store', 'deconnexion', 'google', 'google.retour']);
+        ->toBe(['appareils', 'appareils.create', 'appareils.destroy', 'appareils.store', 'compte', 'compte.acces', 'connexion', 'connexion.code', 'connexion.code.store', 'connexion.store', 'deconnexion', 'google', 'google.retour', 'recuperation', 'recuperation.edit', 'recuperation.store', 'recuperation.update']);
     foreach ($routes as $route) {
         expect($route->locksFor())->toBe(10, "{$route->uri()} n’est pas bloquante");
     }

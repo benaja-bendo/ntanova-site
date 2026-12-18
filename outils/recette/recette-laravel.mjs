@@ -66,6 +66,7 @@ const lire = () => {
         NTANOVA_DONNEES_CLE_PUBLIQUE: '',
         NTANOVA_RECETTE_JETON: '',
         NTANOVA_RECETTE_AUTONOME: 'oui',
+        APP_DEBUG: 'false',
       },
     };
   }
@@ -128,6 +129,29 @@ if (commande === 'tester-portable') {
   // seulement apps/laravel/.env ; Laravel ne verrait pas la pile.
   const env = { ...process.env, ...fichier.laravel };
   const laravel = join(RACINE, 'apps/laravel');
+  // SMTP et boîte de test sur la boucle locale. Le conteneur disparaît à l’arrêt du serveur.
+  let boite;
+  if (autonome) {
+    const r = spawnSync(
+      'docker',
+      [
+        'run',
+        '--rm',
+        '-d',
+        '--name',
+        'ntanova-mailpit-autonome',
+        '-p',
+        '127.0.0.1:56625:1025',
+        '-p',
+        '127.0.0.1:56626:8025',
+        'axllent/mailpit@sha256:ed9b00c609e77e99c79b93f1178255ebc271868920f2c69a8d166bd5634ed10d',
+      ],
+      { encoding: 'utf8' },
+    );
+    if (r.status !== 0) arreter(`Boîte fictive indisponible : ${r.stderr}`);
+    boite = r.stdout.trim();
+    console.log('Courriers fictifs : http://127.0.0.1:56626');
+  }
   const enfants = [
     spawn('php', ['artisan', 'serve', '--host=127.0.0.1', '--port=8010', '--no-reload'], {
       cwd: laravel,
@@ -138,6 +162,10 @@ if (commande === 'tester-portable') {
   ];
   const fin = () => {
     for (const e of enfants) e.kill('SIGTERM');
+    if (boite) {
+      spawnSync('docker', ['stop', boite]);
+      boite = undefined;
+    }
   };
   process.on('SIGINT', fin);
   process.on('SIGTERM', fin);

@@ -21,6 +21,7 @@
         <button type="submit">Se connecter</button>
     </form>
     @if (config('ntanova.comptes.pilote') === 'laravel')
+        <p><a href="{{ route('recuperation') }}">Mot de passe oublié ?</a></p>
         @if (config('services.google.client_id') && config('services.google.client_secret'))
             <p><a href="{{ route('google') }}">Continuer avec Google</a></p>
         @endif

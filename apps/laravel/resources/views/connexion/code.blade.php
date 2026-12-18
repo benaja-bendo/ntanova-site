@@ -21,6 +21,9 @@
         <button type="submit">Vérifier</button>
     </form>
 
+    @if (config('ntanova.comptes.pilote') === 'laravel')
+        <p>Appareil perdu ? Utilisez votre appareil de secours puis remplacez celui que vous avez perdu dans Mon compte. Si vous n’avez plus accès à aucun appareil, contactez NTanova pour une vérification d’identité. Changer votre mot de passe ne retire aucun appareil.</p>
+    @endif
     <form method="post" action="{{ route('deconnexion') }}">
         @csrf
         <button type="submit" class="espace-lien">Se déconnecter</button>

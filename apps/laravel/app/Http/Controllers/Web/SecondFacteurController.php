@@ -15,7 +15,7 @@ use App\Metier\Acces\SessionFermee;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
-/** Le code à usage unique (TOTP) : la même session passe au niveau `aal2`. L'activation du facteur reste dans Astro. */
+/** Le code à usage unique (TOTP) : la même session passe au niveau `aal2`. */
 final class SecondFacteurController extends Controller
 {
     public function create(Identite $identite): View|RedirectResponse

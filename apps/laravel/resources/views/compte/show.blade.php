@@ -19,4 +19,7 @@
         <p><a href="{{ route('connexion.code') }}">Saisir mon code de vérification</a></p>
     @endif
     <p><a href="{{ route('compte.acces') }}">Ce que la base dit de mes accès</a></p>
+    @if (config('ntanova.comptes.pilote') === 'laravel')
+        <p><a href="{{ route('appareils') }}">Gérer mes appareils de vérification</a></p>
+    @endif
 </x-layouts.espace>

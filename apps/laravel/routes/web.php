@@ -3,10 +3,14 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Web\AccesController;
+use App\Http\Controllers\Web\AppareilController;
 use App\Http\Controllers\Web\CompteController;
 use App\Http\Controllers\Web\ConnexionController;
 use App\Http\Controllers\Web\GoogleController;
+use App\Http\Controllers\Web\RecuperationController;
 use App\Http\Controllers\Web\SecondFacteurController;
+use App\Http\Middleware\ComptesAutonomes;
+use App\Http\Middleware\CompteVerifie;
 use Illuminate\Support\Facades\Route;
 
 // Routes avec session, cookies et protection CSRF : la connexion et les pages privées, jamais mises en cache.
@@ -24,10 +28,25 @@ Route::middleware('cache.headers:no_store;private')->group(function (): void {
     // Hors de `auth` : se déconnecter n'a pas à faire confirmer d'abord la session par le service d'identité.
     Route::post('/deconnexion', [ConnexionController::class, 'destroy'])->name('deconnexion')->block();
 
+    Route::middleware(ComptesAutonomes::class)->group(function (): void {
+        Route::get('/connexion/recuperation', [RecuperationController::class, 'create'])->name('recuperation')->block();
+        Route::post('/connexion/recuperation', [RecuperationController::class, 'store'])->name('recuperation.store')->middleware('throttle:recuperation')->block();
+        Route::get('/connexion/nouveau-mot-de-passe', [RecuperationController::class, 'edit'])->name('recuperation.edit')->block();
+        Route::post('/connexion/nouveau-mot-de-passe', [RecuperationController::class, 'update'])->name('recuperation.update')->middleware('throttle:recuperation')->block();
+    });
+
     Route::middleware('auth')->group(function (): void {
         Route::get('/connexion/code', [SecondFacteurController::class, 'create'])->name('connexion.code')->block();
         Route::post('/connexion/code', [SecondFacteurController::class, 'store'])->middleware('throttle:connexion')->name('connexion.code.store')->block();
-        Route::get('/compte', CompteController::class)->name('compte')->block();
-        Route::get('/compte/acces', AccesController::class)->name('compte.acces')->block();
+        Route::middleware(CompteVerifie::class)->group(function (): void {
+            Route::get('/compte', CompteController::class)->name('compte')->block();
+            Route::get('/compte/acces', AccesController::class)->name('compte.acces')->block();
+            Route::middleware(ComptesAutonomes::class)->group(function (): void {
+                Route::get('/compte/appareils', [AppareilController::class, 'index'])->name('appareils')->block();
+                Route::post('/compte/appareils/preparer', [AppareilController::class, 'create'])->middleware('throttle:5,1')->name('appareils.create')->block();
+                Route::post('/compte/appareils', [AppareilController::class, 'store'])->middleware('throttle:5,1')->name('appareils.store')->block();
+                Route::delete('/compte/appareils', [AppareilController::class, 'destroy'])->middleware('throttle:5,1')->name('appareils.destroy')->block();
+            });
+        });
     });
 });

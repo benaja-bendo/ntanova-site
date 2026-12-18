@@ -33,7 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend([IdentifierRequete::class, ReserverALaPileLocale::class]);
         // Le middleware `auth` (garde `web`, config/auth.php) renvoie un visiteur vers la connexion, puis vers la page voulue.
-        $middleware->trimStrings(except: ['mot_de_passe']);
+        $middleware->trimStrings(except: ['mot_de_passe', 'mot_de_passe_confirmation']);
         $middleware->redirectGuestsTo(fn () => route('connexion'));
         $middleware->append(AjouterEnTetesDeSecurite::class);
 
@@ -47,7 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Ni le mot de passe ni le code ne reviennent dans le formulaire après une erreur de validation.
-        $exceptions->dontFlash(['mot_de_passe', 'code']);
+        $exceptions->dontFlash(['mot_de_passe', 'mot_de_passe_confirmation', 'code']);
 
         // Une panne passagère du service d'identité ne ferme pas la session : une page 503, et la requête suivante réessaie.
         $exceptions->render(fn (ServiceDIdentiteIndisponible $e, Request $request) => $request->is('api', 'api/*')

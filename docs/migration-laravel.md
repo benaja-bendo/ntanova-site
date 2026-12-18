@@ -81,7 +81,11 @@ node outils/recette/recette-laravel.mjs portable
 
 Ouvrir [Connexion](http://127.0.0.1:8010/connexion). Dans un second terminal, `node outils/recette/recette-laravel.mjs codes-portables` affiche les identifiants fictifs. Pour le second appareil, utiliser `node outils/recette/recette-laravel.mjs code-portable secours`. Garder ces sorties hors du dépôt.
 
-Ctrl-C arrête PHP et Vite. La commande `outils/recette/postgres-laravel.sh arreter` détruit le conteneur de recette et ses modifications, en gardant l’export initial. Après l’arrêt, `outils/recette/postgres-laravel.sh effacer` enlève aussi cet export. Le dossier privé `/tmp/ntanova-laravel-autonome` peut disparaître au redémarrage du Mac. Il contient des identifiants et des secrets TOTP fictifs en clair. Ne jamais utiliser ces scripts pour des comptes réels.
+Le mode portable démarre aussi Mailpit. Ouvrir [la boîte locale](http://127.0.0.1:56626) après une demande dans « Mot de passe oublié ». Seules les adresses fictives en `@recette.invalid` avec mot de passe actif sont admissibles. La liste des identifiants affiche toujours les valeurs initiales. Une modification manuelle persiste dans le conteneur. Préférer les tests transactionnels pour préserver le jeu commun.
+
+Pour répéter une restauration complète depuis cet export sans remplacer la base en cours, lancer `outils/recette/postgres-laravel.sh verifier`. Le conteneur de contrôle fonctionne sans réseau et disparaît à la fin.
+
+Ctrl-C arrête PHP, Vite et la boîte de recette. La commande `outils/recette/postgres-laravel.sh arreter` détruit le conteneur de recette et ses modifications, en gardant l’export initial. Après l’arrêt, `outils/recette/postgres-laravel.sh effacer` enlève aussi cet export. Le dossier privé `/tmp/ntanova-laravel-autonome` peut disparaître au redémarrage du Mac. Il contient des identifiants et des secrets TOTP fictifs en clair. Ne jamais utiliser ces scripts pour des comptes réels.
 
 ### Refaire l’export depuis la référence historique
 
@@ -101,7 +105,10 @@ node outils/recette/recette-laravel.mjs arreter
 - [L’adaptation](../outils/recette/adapter-postgres-laravel.sql) renomme les deux rôles sans connexion des 54 politiques, rattache les fonctions de maintenance et d’identité aux comptes locaux et conserve les UUID. Le niveau d’assurance et la personne proviennent de la session vivante. Ni schéma Auth, ni rôle Supabase, ni JWT dans le chemin autonome.
 - [La preuve SQL](../outils/recette/verifier-comptes-laravel.sql) exerce une correction autorisée, deux refus hors mandat, la désactivation d’un compte et la réinitialisation des deux facteurs. Elle annule ses écritures et retire la fonction temporaire de correction. Les commandes HTTP métier du lot 09 restent à porter individuellement.
 - Les tests HTTP vérifient les profils, les mandats, le relais, la déconnexion, la révocation, la double vérification et le refus du rejeu. [Socialite](https://laravel.com/docs/13.x/socialite) utilise une réponse simulée et un lien Google fictif pour Rose. Pour un futur essai autorisé, configurer `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` et le retour `http://127.0.0.1:8010/connexion/google/retour`. Conserver le sujet Google déjà associé et le contrôle de l’adresse vérifiée. Aucune fusion automatique par adresse.
-- Suite du lot 19, récupération par courrier factice, enrôlement et remplacement des appareils, invitations et vérification du retour arrière. Le stockage des médias et les envois réels restent séparés de cette preuve.
+- [La sécurité du compte](../outils/recette/securite-comptes.sql) conserve une empreinte du code à usage unique pendant sa validité de 15 minutes. Un changement de mot de passe ferme toutes les sessions et conserve les appareils. Aucun mot de passe créé par ce parcours pour un compte Google seul.
+- Sur `/compte/appareils`, après une preuve de moins de cinq minutes, saisir la clé dans une application TOTP puis confirmer un code. Jusqu’à trois appareils, deux au minimum pour l’administration et un après activation pour les autres comptes. Pour remplacer un appareil perdu, entrer avec un autre appareil. Toute modification ferme les sessions. Si tous les appareils sont perdus, aucun déblocage par simple courrier. La procédure assistée reste à définir.
+- Ajouter le middleware `CompteVerifie` après `auth` sur chaque nouvelle route privée, hors défi et déconnexion. [Fortify](https://laravel.com/docs/13.x/fortify#authentication-guard) demande un StatefulGuard et [son enrôlement](https://github.com/laravel/fortify/blob/1.x/src/Actions/EnableTwoFactorAuthentication.php) repose sur un secret par utilisateur. Conserver le garde existant, Laravel Mail et Google2FA pour le besoin multi-appareils.
+- Suite du lot 19, revue indépendante, invitations, écritures métier, brouillons et vérification du retour arrière. Le stockage des médias et les envois réels restent séparés de cette preuve.
 
 ## Avant la passation
 

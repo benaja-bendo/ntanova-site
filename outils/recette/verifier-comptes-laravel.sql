@@ -61,3 +61,24 @@ begin
  end;
 end $$;
 rollback;
+
+-- Vérifier les délais sans attendre ni toucher à l’horloge du poste.
+begin;
+do $$
+declare cible uuid; adresse text:='nina@recette.invalid'; session_test text:=gen_random_uuid()::text;
+begin
+ select id into strict cible from identite.comptes where courriel=adresse;
+ if not identite.demander_code(adresse,'preuve-fictive') then raise exception 'Code non créé'; end if;
+ update identite.recuperations set demandee=now()-interval '16 minutes' where compte=cible;
+ if identite.changer_mot_de_passe(adresse,'preuve-fictive','interdit') then raise exception 'Code expiré accepté'; end if;
+ insert into identite.sessions(empreinte,compte,preuve_le) values(session_test,cible,now()-interval '6 minutes');
+ if identite.modifier_appareil(session_test,null,'Tardif','fictif',1,'cle') then raise exception 'Preuve trop ancienne'; end if;
+ update identite.comptes set google='google-seul-fictif',empreinte=null where id=cible;
+ if identite.demander_code(adresse,'google') then raise exception 'Mot de passe créé pour Google seul'; end if;
+ if has_function_privilege('ntanova_laravel_lecture','identite.demander_code(text,text)','execute')
+   or has_table_privilege('ntanova_comptes','identite.recuperations','select')
+   or has_column_privilege('ntanova_comptes','identite.comptes','empreinte','update')
+   or has_column_privilege('ntanova_comptes','identite.sessions','empreinte','insert')
+ then raise exception 'Droits de récupération trop larges'; end if;
+end $$;
+rollback;
