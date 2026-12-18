@@ -1,6 +1,6 @@
 # Migration Laravel · guide de travail local
 
-**Branche `codex/migration-laravel`**, créée le 18 décembre 2026 à partir de `origin/main` en `ab18633`. Le serveur actuel continue de fonctionner indépendamment. Cette branche reste ouverte pendant la migration. On y conserve des commits courts et testés. Pour la sauvegarder, vérifier la branche avec `git status -sb`, puis utiliser `git push origin codex/migration-laravel`. Ne pas déployer cette branche.
+**Branche `migration/laravel`**, créée le 18 décembre 2026 à partir de `origin/main` en `ab18633`. Le serveur actuel continue de fonctionner indépendamment. Cette branche reste ouverte pendant la migration. On y conserve des commits courts et testés. Pour la sauvegarder, vérifier la branche avec `git status -sb`, puis utiliser `git push origin migration/laravel`. Ne pas déployer cette branche.
 
 ## Démarrer
 

@@ -8,7 +8,7 @@ Astro 7 (pages statiques) + React (espace relais, administration) + Supabase (ba
 
 ## Branche de migration Laravel
 
-Le [guide de travail local](docs/migration-laravel.md) décrit le serveur PHP, la comparaison avec Astro et les parcours à conserver. Sur `codex/migration-laravel`, lancer `pnpm dev:laravel` après installation pour voir les deux fiches fictives sur [le port 8010](http://127.0.0.1:8010/ecoles/). Les commandes Astro ci-dessous restent autonomes.
+Le [guide de travail local](docs/migration-laravel.md) décrit le serveur PHP, la comparaison avec Astro et les parcours à conserver. Sur `migration/laravel`, lancer `pnpm dev:laravel` après installation pour voir les deux fiches fictives sur [le port 8010](http://127.0.0.1:8010/ecoles/). Les commandes Astro ci-dessous restent autonomes.
 
 ## Prérequis
 

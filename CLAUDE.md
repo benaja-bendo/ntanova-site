@@ -10,7 +10,7 @@ Le site de NTanova : l'annuaire public des écoles de la République du Congo (*
 
 ## Exception temporaire du 18/12/2026 · migration Laravel
 
-Sur `codex/migration-laravel`, reprendre le [guide local](docs/migration-laravel.md). Cette branche de migration part de `ab18633` et doit rester disponible entre les sessions. Garder les commits et les éventuelles poussées sur cette branche. Aucune fusion vers `main`, suppression de la branche, écriture sur une base distante ou livraison au titre de cette migration sans nouvelle consigne. Ne pas rattacher ce travail au ticket de publication ciblée.
+Sur `migration/laravel`, reprendre le [guide local](docs/migration-laravel.md). Cette branche de migration part de `ab18633` et doit rester disponible entre les sessions. Garder les commits et les éventuelles poussées sur cette branche. Aucune fusion vers `main`, suppression de la branche, écriture sur une base distante ou livraison au titre de cette migration sans nouvelle consigne. Ne pas rattacher ce travail au ticket de publication ciblée.
 
 Le serveur et ses exemples vivent dans `apps/laravel/`. Conserver Astro exécutable sans PHP. Tester les trois parcours prioritaires (public, relais, administration) et préserver la session partagée. Les recettes PHP sont locales, en complément des contrôles existants.
 
