@@ -13,10 +13,15 @@ Les consignes ci-dessous sont produites par Laravel Boost à partir de `.ai/guid
 
 - NTanova est l'annuaire public des écoles de la République du Congo (Congo-Brazzaville). Ce serveur remplace peu à peu le site Astro du dépôt (`src/`), qui reste en service pendant la migration et ne dépend pas de PHP.
 - Tout en français : classes métier, méthodes, variables, vues, tests, commits. Les pièces de Laravel gardent leur suffixe anglais : `EcoleController`, `FicheResource`, `ProposerHorairesRequest`, `FichePolicy`, `AdressesServiceProvider`.
+- Une seule application Laravel, découpée par domaine : `Annuaire` (fiches publiées, lieux, recherche), `Collecte` (relevés des relais, propositions des écoles), `Acces` (personnes, mandats, invitations), `Publication` (relecture, publication, retrait). Le dossier d'un domaine naît avec sa première classe : jamais de dossier vide ni de couche générique préparée d'avance.
 - Rangement :
-  - `app/Metier/<Domaine>/` : règles, objets lus (`final readonly`), enums avec `libelle()`, interfaces des sources. Aucune dépendance à Laravel, à HTTP ou à un fournisseur (test d'architecture).
-  - `app/Infrastructure/<Source>/` : ce qui implémente les interfaces du métier (`Fictif/`, plus tard `Supabase/`). Liaison dans `AppServiceProvider`.
-  - `app/Http/Controllers/Web/` (Blade) et `app/Http/Controllers/Api/V1/` (JSON) : contrôleurs minces, actions standard (`index`, `show`…) ou `__invoke` pour une action seule.
+  - `app/Metier/<Domaine>/` : règles, objets lus (`final readonly`), enums avec `libelle()`, interfaces des sources. Aucune dépendance à Laravel (classes, façades ou fonctions comme `config()`, `now()`, `abort()`), à HTTP, à l'infrastructure ou à un fournisseur (Supabase, PDO, Guzzle) : le test d'architecture le vérifie.
+  - `app/Infrastructure/<Source>/` : ce qui implémente les interfaces du métier (`Fictif/`, plus tard `Supabase/`). Seul endroit où vivent les requêtes (Eloquent, `DB::table`, client HTTP vers une source). Liaison dans `AppServiceProvider`.
+  - `app/Actions/<Domaine>/` : une opération qui écrit, nommée par un verbe (`ProposerHoraires`), avec une méthode `handle()`. Elle ouvre la transaction (`DB::transaction`) et enchaîne les interfaces du métier, sans requête écrite à la main. Une lecture simple n'en a pas besoin : le contrôleur appelle l'interface.
+  - `app/Http/Controllers/Web/` (Blade) et `app/Http/Controllers/Api/V1/` (JSON) : contrôleurs minces qui délèguent, actions standard (`index`, `show`…) ou `__invoke` pour une action seule. Aucune requête, aucune transaction.
+  - `app/Http/Requests/` : la validation d'une écriture (`ProposerHorairesRequest`, `rules()`), jamais dans le contrôleur.
+  - `app/Policies/` : l'autorisation (`FichePolicy`), qui s'appuie sur les mandats lus par une interface du métier. Le contrôleur l'appelle (`Gate`, `can`), il ne teste pas lui-même un droit.
+  - `app/Services/` : seulement une capacité partagée par plusieurs domaines (préparer une image, par exemple), jamais l'enveloppe d'une seule Action ou d'une seule interface.
   - `app/Http/Resources/` : champs JSON choisis un à un ; le contrat est dans `contrats/http/` à la racine du dépôt.
   - `app/Routing/` : la forme des adresses.
   - `routes/console.php` : commandes Artisan et tâches planifiées.
