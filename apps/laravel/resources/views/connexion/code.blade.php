@@ -4,6 +4,14 @@
 
     <form method="post" action="{{ route('connexion.code.store') }}" class="espace-formulaire" novalidate>
         @csrf
+        @if (count($identite->secondsFacteurs) > 1)
+            <fieldset>
+                <legend>Avec quel appareil ?</legend>
+                @foreach ($identite->secondsFacteurs as $id => $nom)
+                    <label><input type="radio" name="facteur" value="{{ $id }}" @checked(old('facteur', array_key_first($identite->secondsFacteurs)) === $id)> {{ $nom }}</label>
+                @endforeach
+            </fieldset>
+        @endif
         <label for="code">Code</label>
         <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required
                @error('code') aria-invalid="true" aria-describedby="code-erreur" @enderror>

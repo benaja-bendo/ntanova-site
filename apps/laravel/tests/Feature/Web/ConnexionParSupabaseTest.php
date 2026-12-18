@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Http\Middleware\AuthentifierLaPersonne;
 use App\Http\Middleware\ExigerDeuxFacteurs;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
@@ -116,7 +115,7 @@ it('déconnecte chez Auth : l’ancien jeton de renouvellement ne sert plus', fu
 });
 
 it('porte la session au second facteur par le code, puis ouvre une page qui l’exige', function () {
-    Route::middleware(['web', AuthentifierLaPersonne::class, ExigerDeuxFacteurs::class])
+    Route::middleware(['web', 'auth', ExigerDeuxFacteurs::class])
         ->get('/essai-deux-facteurs', fn () => 'administration');
     $compte = compteDEssai($this);
     $secret = PileJetable::activerUnSecondFacteur((string) PileJetable::connexion($compte['courriel'], $compte['motDePasse'])['access_token']);

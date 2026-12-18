@@ -18,9 +18,10 @@ use RuntimeException;
  * La pile éphémère locale gardée par `node outils/recette/donnees-laravel.mjs --garder`, vue par les tests.
  *
  * Les essais qui l'utilisent ne tournent qu'avec le jeton de cette recette (`NTANOVA_RECETTE_JETON`, affiché par le
- * script) : sans lui, ils sont sautés. Les clés locales sont relues à chaque passage par `pile-ephemere.sh etat`,
- * jamais écrites dans un fichier. Les comptes sont ceux des données fictives (`@recette.invalid`) : le test leur
- * donne un mot de passe tiré au hasard, le temps de la connexion.
+ * script) : sans lui, ils sont sautés. Les clés locales sont relues à chaque passage par `pile-ephemere.sh etat`.
+ * Les comptes sont ceux des données fictives (`@recette.invalid`) : leurs mots de passe et le secret TOTP d'Ada se
+ * lisent dans `identifiants-recette.json`, que le script écrit dans le dossier de la pile ; les essais ne les changent
+ * pas, pour ne pas défaire une recette à la main menée en même temps.
  */
 final class PileJetable
 {
@@ -28,7 +29,13 @@ final class PileJetable
         'ada' => 'c7000000-0000-4000-8000-0000000000a1',
         'remi' => 'c7000000-0000-4000-8000-0000000000a2',
         'rose' => 'c7000000-0000-4000-8000-0000000000a3',
+        'paul' => 'c7000000-0000-4000-8000-0000000000a4',
+        'theo' => 'c7000000-0000-4000-8000-0000000000a5',
+        'nina' => 'c7000000-0000-4000-8000-0000000000a6',
     ];
+
+    /** Les identifiants de recette de la pile (outils/recette/recette-commun.mjs), effacés avec elle. */
+    private const string IDENTIFIANTS = '/tmp/ntanova-recette-source/identifiants-recette.json';
 
     public const array SITES = [
         'palmiers' => 'b7000000-0000-4000-8000-000000000011',
@@ -85,19 +92,34 @@ final class PileJetable
         Http::allowStrayRequests([$etat['API_URL'].'/*']);
     }
 
-    /** @var array<string, string> */
-    private static array $motsDePasse = [];
+    /** @var array<string, array<string, string>>|null */
+    private static ?array $identifiants = null;
 
-    /** Un mot de passe tiré au hasard pour une personne des données fictives, posé par l'API d'administration d'Auth. */
+    /** Le mot de passe d'une personne des données fictives, tiré par le script pour cette pile. */
     public static function motDePasseDe(string $personne): string
     {
-        if (! isset(self::$motsDePasse[$personne])) {
-            $motDePasse = 'essai-'.Str::uuid()->toString();
-            self::admin()->put('/admin/users/'.self::COMPTES[$personne], ['password' => $motDePasse])->throw();
-            self::$motsDePasse[$personne] = $motDePasse;
+        return self::identifiantsDe($personne)['motDePasse'] ?? throw new RuntimeException("Pas de mot de passe pour {$personne}.");
+    }
+
+    /** Le secret TOTP (base32) du facteur de tous les jours d'une personne des données fictives (Ada). */
+    public static function secretTotpDe(string $personne): string
+    {
+        return self::identifiantsDe($personne)['totp'] ?? throw new RuntimeException("Pas de second facteur pour {$personne}.");
+    }
+
+    /** @return array<string, string> */
+    private static function identifiantsDe(string $personne): array
+    {
+        if (self::$identifiants === null) {
+            /** @var array{jeton: string, comptes: list<array<string, string>>} $fichier */
+            $fichier = json_decode((string) file_get_contents(self::IDENTIFIANTS), true, flags: JSON_THROW_ON_ERROR);
+            if ($fichier['jeton'] !== (string) env('NTANOVA_RECETTE_JETON')) {
+                throw new RuntimeException('Ces identifiants ne sont pas ceux de la pile de ce jeton.');
+            }
+            self::$identifiants = array_column($fichier['comptes'], null, 'cle');
         }
 
-        return self::$motsDePasse[$personne];
+        return self::$identifiants[$personne] ?? throw new RuntimeException("{$personne} n’est pas une personne des données fictives.");
     }
 
     /** Le jeton d'accès d'une personne des données fictives, par la connexion de Supabase Auth. */

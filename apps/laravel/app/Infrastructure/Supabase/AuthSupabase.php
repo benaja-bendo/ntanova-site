@@ -92,21 +92,23 @@ final readonly class AuthSupabase implements Authentification
             courriel: is_string($compte['email'] ?? null) ? $compte['email'] : '',
             nom: is_string($profil['display_name'] ?? null) ? $profil['display_name'] : '',
             niveau: NiveauDAuthentification::duJeton(self::revendication($jeton, 'aal')),
-            aUnSecondFacteur: self::facteurVerifie($facteurs) !== null,
+            secondsFacteurs: self::facteursVerifies($facteurs),
             jeton: $jeton,
         );
     }
 
-    public function verifierLeCode(JetonDAcces $jeton, string $code): SessionOuverte
+    public function verifierLeCode(Identite $identite, string $facteur, string $code): SessionOuverte
     {
-        $compte = $this->envoyer(fn () => $this->requete($jeton)->get('/user'));
-        if ($compte->clientError()) {
-            throw new SessionFermee;
+        // Les facteurs viennent de l'identité que Auth a confirmée pour cette requête : pas de second `GET /user`.
+        if (! array_key_exists($facteur, $identite->secondsFacteurs)) {
+            throw new CodeRefuse($identite->aUnSecondFacteur() ? 'Cet appareil n’est pas l’un des vôtres.' : 'Aucun second facteur n’est activé sur ce compte.');
         }
-        $facteurs = self::exigerUnSucces($compte)->json('factors');
-        $facteur = self::facteurVerifie(is_array($facteurs) ? $facteurs : []) ?? throw new CodeRefuse('Aucun second facteur n’est activé sur ce compte.');
+        $jeton = $identite->jeton;
 
         $defi = $this->envoyer(fn () => $this->requete($jeton)->post("/factors/{$facteur}/challenge"));
+        if ($defi->status() === 401 || $defi->status() === 403) {
+            throw new SessionFermee;
+        }
         $idDuDefi = self::exigerUnSucces($defi)->json('id');
         $reponse = $this->envoyer(fn () => $this->requete($jeton)->post("/factors/{$facteur}/verify", [
             'challenge_id' => $idDuDefi,
@@ -164,16 +166,24 @@ final readonly class AuthSupabase implements Authentification
         return new SessionOuverte(new JetonDAcces($acces), $renouvellement, $expireA);
     }
 
-    /** @param  array<mixed>  $facteurs */
-    private static function facteurVerifie(array $facteurs): ?string
+    /**
+     * Les facteurs TOTP vérifiés, identifiant => nom, triés par nom : Auth ne les rend pas toujours dans le même ordre.
+     *
+     * @param  array<mixed>  $facteurs
+     * @return array<string, string>
+     */
+    private static function facteursVerifies(array $facteurs): array
     {
+        $verifies = [];
         foreach ($facteurs as $f) {
-            if (is_array($f) && ($f['factor_type'] ?? null) === 'totp' && ($f['status'] ?? null) === 'verified' && is_string($f['id'] ?? null)) {
-                return $f['id'];
+            if (is_array($f) && ($f['factor_type'] ?? null) === 'totp' && ($f['status'] ?? null) === 'verified'
+                && is_string($f['id'] ?? null) && preg_match('/^[A-Za-z0-9-]{1,64}$/', $f['id']) === 1) {
+                $verifies[$f['id']] = is_string($f['friendly_name'] ?? null) && $f['friendly_name'] !== '' ? $f['friendly_name'] : 'Appareil sans nom';
             }
         }
+        asort($verifies);
 
-        return null;
+        return $verifies;
     }
 
     /**

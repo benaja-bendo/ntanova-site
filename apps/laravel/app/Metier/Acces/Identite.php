@@ -16,9 +16,20 @@ final readonly class Identite
         public string $courriel,
         public string $nom,
         public NiveauDAuthentification $niveau,
-        public bool $aUnSecondFacteur,
+        /**
+         * Les facteurs TOTP vérifiés du compte (identifiant => nom de l'appareil), dans l'ordre des noms. Un compte
+         * d'administration en a deux, celui de tous les jours et celui de secours : le code se rapporte à l'un d'eux.
+         *
+         * @var array<string, string>
+         */
+        public array $secondsFacteurs,
         public JetonDAcces $jeton,
     ) {}
+
+    public function aUnSecondFacteur(): bool
+    {
+        return $this->secondsFacteurs !== [];
+    }
 
     public function aPasseLeSecondFacteur(): bool
     {

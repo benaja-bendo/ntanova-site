@@ -12,6 +12,7 @@ use App\Metier\Acces\IdentifiantsRefuses;
 use App\Metier\Acces\ServiceDIdentiteIndisponible;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
 /** Se connecter avec le compte Supabase (adresse et mot de passe), puis se déconnecter. */
@@ -19,7 +20,8 @@ final class ConnexionController extends Controller
 {
     public function create(Request $request): View|RedirectResponse
     {
-        if ((new SessionDeLaPersonne($request->session()))->courante() !== null) {
+        // Une session encore vivante mène à son compte ; une session refusée est fermée ici, son message affiché.
+        if (Auth::check()) {
             return redirect()->route('compte');
         }
 

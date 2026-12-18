@@ -43,4 +43,11 @@ return [
         'url' => (string) env('NTANOVA_DONNEES_URL', 'http://127.0.0.1:56421'),
         'cle_publique' => (string) env('NTANOVA_DONNEES_CLE_PUBLIQUE', ''),
     ],
+
+    // La session de Supabase Auth gardée par Laravel (lot 10 bis) : le jeton d'accès est renouvelé quand il expire dans
+    // moins de tant de secondes. 60 par défaut ; un essai sur serveur le pousse au-delà de la durée du jeton pour
+    // renouveler à chaque requête (SessionsSurServeurTest).
+    'session' => [
+        'marge_de_renouvellement' => max(0, (int) env('NTANOVA_MARGE_DE_RENOUVELLEMENT', 60)),
+    ],
 ];

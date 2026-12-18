@@ -20,8 +20,13 @@ interface Authentification
      */
     public function identifier(JetonDAcces $jeton): Identite;
 
-    /** Le second facteur (code TOTP) : la même session, portée au niveau `aal2`. @throws CodeRefuse|ServiceDIdentiteIndisponible */
-    public function verifierLeCode(JetonDAcces $jeton, string $code): SessionOuverte;
+    /**
+     * Le second facteur (code TOTP) d'une identité déjà confirmée, sur l'un de ses facteurs vérifiés : la même session,
+     * portée au niveau `aal2`. Un facteur qui n'est pas le sien est refusé sans rien demander au service.
+     *
+     * @throws CodeRefuse|SessionFermee|ServiceDIdentiteIndisponible
+     */
+    public function verifierLeCode(Identite $identite, string $facteur, string $code): SessionOuverte;
 
     /** Ferme cette session chez le service d'identité ; sans effet si elle l'est déjà. */
     public function deconnecter(JetonDAcces $jeton): void;

@@ -4,28 +4,36 @@
 //
 //   node outils/recette/donnees-laravel.mjs            reconstruit deux fois depuis zéro, compare, puis efface la pile
 //   node outils/recette/donnees-laravel.mjs --tests    en plus, les tests pgTAP du dépôt sur la première reconstruction
-//   node outils/recette/donnees-laravel.mjs --garder   laisse la pile et ses données en place à la fin (lot 08)
+//   node outils/recette/donnees-laravel.mjs --garder   laisse la pile et ses données en place à la fin (lot 08), et écrit
+//                                                     les identifiants de recette dans le dossier de la pile (lot 10 bis)
 //
 //   1. une recette à la fois : verrou, pile `source` neuve (`pile-ephemere.sh`), toutes les migrations du dépôt ;
 //   2. les contrôles de la cible : 127.0.0.1 et ports 564xx, aucun lien vers un projet distant, aucun serveur étranger,
 //      aucun abonnement, versions relevées, historique complet, clés étrangères validées ;
-//   3. les données, toutes fictives (`[Exemple]`, `@recette.invalid`, mots de passe tirés au hasard et jamais affichés) :
-//      deux écoles, les Palmiers (un site) et les Manguiers (deux sites) ; Ada administratrice ; Rémi relais actif ;
-//      Rose, directrice responsable aux Palmiers et secrétaire qui tient la page du site de Mpita aux Manguiers, par deux
-//      invitations d'Ada qu'elle accepte elle-même par l'API ;
+//   3. les données, toutes fictives (`[Exemple]`, `@recette.invalid`, mots de passe tirés au hasard à chaque pile) :
+//      deux écoles, les Palmiers (un site) et les Manguiers (deux sites) ; Ada administratrice, avec deux facteurs TOTP
+//      vérifiés et le second facteur exigé pour l'administration (la fonction de maintenance de la production) ; Rémi
+//      relais actif ; Rose, directrice responsable aux Palmiers et secrétaire qui tient la page du site de Mpita aux
+//      Manguiers ; Paul, responsable de tout le lycée les Manguiers ; Théo, qui tient la page du seul site Centre ; Nina,
+//      sans mandat ni relais actif. Les mandats passent par le vrai circuit : invitation d'Ada, acceptation par la
+//      personne elle-même, par l'API ;
 //      le même établissement fictif que `apps/laravel/app/Infrastructure/Fictif/CatalogueFictif.php` (deux campus publiés,
 //      niveaux, horaires, positions, rythmes) et un troisième campus en brouillon, que rien de public ne doit montrer ;
 //   4. le rôle de lecture de Laravel, propre à cette pile (lot 08) : `ntanova_laravel_lecture`, sans héritage, en lecture
 //      seule par défaut, avec le seul droit de lire quelques colonnes des projections publiques ; il n'existe dans aucune
 //      migration : pour une base partagée, il faudra une décision du fondateur et une migration ;
 //   5. une empreinte des données posées et des droits du rôle ; la pile remise à zéro puis repeuplée doit donner la même empreinte ;
-//   6. la pile effacée, vérifié (sauf `--garder`, qui affiche les réglages locaux de Laravel pour cette pile).
+//   6. la pile effacée, vérifié (sauf `--garder`, qui affiche les réglages locaux de Laravel pour cette pile et écrit
+//      `identifiants-recette.json` dans le dossier de la pile, lisible par son seul propriétaire, effacé avec elle :
+//      `node outils/recette/recette-laravel.mjs` le lit pour la recette à la main).
 //
 // Les identifiants sont fixés ici et les numéros publics tirés après `setseed` : deux reconstructions donnent les mêmes.
 // Aucune donnée ne vient de la base en ligne ni de la pile de développement (`ntanova-site`, ports 543xx), jamais touchée.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, readdirSync } from 'node:fs';
+import { IDENTIFIANTS, PERSONNES } from './recette-commun.mjs';
+import { totp as codeTotp } from './totp.mjs';
+import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -96,11 +104,9 @@ const COLONNES_LUES = {
 let motDePasseLecteur = '';
 // La clé publique de la pile (pas un secret) : Laravel appelle les fonctions de la base par sa Data API.
 let clePublique = '';
-const COMPTE = {
-  ada: 'c7000000-0000-4000-8000-0000000000a1',
-  remi: 'c7000000-0000-4000-8000-0000000000a2',
-  rose: 'c7000000-0000-4000-8000-0000000000a3',
-};
+const COMPTE = Object.fromEntries(Object.entries(PERSONNES).map(([cle, p]) => [cle, p.id]));
+// Les personnes du dernier passage : leurs mots de passe et secrets TOTP, pour `identifiants-recette.json` (`--garder`).
+let personnesPosees = {};
 const migrationsDuDepot = readdirSync(join(RACINE, 'supabase/migrations'))
   .filter((f) => /^\d{14}_.*\.sql$/.test(f))
   .map((f) => f.slice(0, 14))
@@ -283,7 +289,7 @@ const poserLesDonnees = async (S) => {
       );
     personnes[cle] = p;
   }
-  const { ada, remi, rose } = personnes;
+  const { ada, remi, rose, paul, theo, nina } = personnes;
   sql(`
     insert into prive.admins (id) values ('${ada.id}');
     select public.activer_relais('${remi.id}', (select id from public.lots where nom = 'Tié-Tié'));`);
@@ -295,11 +301,11 @@ const poserLesDonnees = async (S) => {
     if (r.statut !== 200) throw new Error(`Connexion de ${p.cle} : ${r.statut}`);
     return r.json.access_token;
   };
-  ada.jeton = await connexion(ada);
-  rose.jeton = await connexion(rose);
+  for (const p of [ada, rose, paul, theo, nina, remi]) p.jeton = await connexion(p);
 
-  // Rose : deux fonctions, deux rôles, deux écoles, par le vrai circuit (invitation d'Ada, acceptation par Rose).
-  const inviter = async (institution, site, role, fonction) => {
+  // Les mandats, par le vrai circuit : invitation d'Ada, acceptation par la personne elle-même.
+  // Rose : deux fonctions, deux rôles, deux écoles. Paul : tout un établissement. Théo : un seul site, sans plus.
+  const inviter = async (personne, institution, site, role, fonction) => {
     const r = await rpc(
       'invite_school_member',
       {
@@ -307,7 +313,7 @@ const poserLesDonnees = async (S) => {
         p_campus: site,
         p_scope: site ? 'site' : 'etablissement',
         p_role: role,
-        p_email: rose.courriel,
+        p_email: personne.courriel,
         p_channel: 'appel',
         p_verified_at: new Date(Date.now() - 3_600_000).toISOString(),
         p_function: fonction,
@@ -317,13 +323,50 @@ const poserLesDonnees = async (S) => {
     if (r.statut !== 200) throw new Error(`Invitation : ${r.statut}`);
     return r.json[0].token;
   };
-  for (const jetonInvitation of [
-    await inviter(E.palmiers, SITE.palmiers, 'responsable', 'Directrice'),
-    await inviter(E.manguiers, SITE.mpita, 'tient_la_page', 'Secrétaire'),
+  for (const [personne, ...invitation] of [
+    [rose, E.palmiers, SITE.palmiers, 'responsable', 'Directrice'],
+    [rose, E.manguiers, SITE.mpita, 'tient_la_page', 'Secrétaire'],
+    [paul, E.manguiers, null, 'responsable', 'Proviseur'],
+    [theo, E.manguiers, SITE.centre, 'tient_la_page', 'Surveillant'],
   ]) {
-    const r = await rpc('accept_school_invitation', { p_token: jetonInvitation }, rose.jeton);
-    if (r.statut !== 200) throw new Error(`Acceptation : ${r.statut}`);
+    const jetonInvitation = await inviter(personne, ...invitation);
+    const r = await rpc('accept_school_invitation', { p_token: jetonInvitation }, personne.jeton);
+    if (r.statut !== 200) throw new Error(`Acceptation de ${personne.cle} : ${r.statut}`);
   }
+
+  // Ada : deux facteurs TOTP vérifiés (celui de tous les jours et celui de secours), puis le second facteur exigé pour
+  // l'administration, par la fonction de maintenance de la production : la recette ne l'affaiblit pas, elle l'exerce.
+  const facteur = async (jeton, nom) => {
+    const auth = (chemin, corps) => appel(`/auth/v1${chemin}`, { methode: 'POST', jeton, corps });
+    const f = await auth('/factors', { factor_type: 'totp', friendly_name: nom });
+    if (f.statut !== 200) throw new Error(`Facteur ${nom} : ${f.statut}`);
+    const defi = await auth(`/factors/${f.json.id}/challenge`);
+    const v = await auth(`/factors/${f.json.id}/verify`, {
+      challenge_id: defi.json?.id,
+      code: codeTotp(f.json.totp.secret),
+    });
+    if (v.statut !== 200) throw new Error(`Vérification du facteur ${nom} : ${v.statut}`);
+    return { secret: f.json.totp.secret, jeton: v.json.access_token };
+  };
+  const quotidien = await facteur(ada.jeton, 'quotidien');
+  const secours = await facteur(quotidien.jeton, 'secours');
+  ada.totp = quotidien.secret;
+  ada.totpSecours = secours.secret;
+  sql(
+    `select prive.exiger_aal2_admin(true, 'Recette Laravel : le second facteur, comme en production')`,
+  );
+  const accesAda = async (jeton) => (await rpc('mon_acces_admin', {}, jeton)).json ?? {};
+  const [auMotDePasse, auxDeuxFacteurs] = [
+    await accesAda(ada.jeton),
+    await accesAda(secours.jeton),
+  ];
+  constat(
+    auMotDePasse.administrateur === true &&
+      auMotDePasse.aal2_exige === true &&
+      auMotDePasse.acces === false &&
+      auxDeuxFacteurs.acces === true,
+    'Ada : administratrice, refusée au mot de passe seul, admise après le code (deux facteurs vérifiés)',
+  );
 
   // Ce que la base et l'API en disent.
   const mandats = await rpc('my_school_memberships', {}, rose.jeton);
@@ -337,8 +380,8 @@ const poserLesDonnees = async (S) => {
     `select string_agg(verified_function, ', ' order by verified_function) from prive.school_invitations where status = 'acceptee'`,
   );
   constat(
-    fonctions === 'Directrice, Secrétaire',
-    `Deux fonctions vérifiées par NTanova : ${fonctions}`,
+    fonctions === 'Directrice, Proviseur, Secrétaire, Surveillant',
+    `Quatre fonctions vérifiées par NTanova : ${fonctions}`,
   );
   const publiques = await appel(
     '/rest/v1/public_campuses?select=id,public_number,institution_name&order=id',
@@ -351,6 +394,29 @@ const poserLesDonnees = async (S) => {
     sql(`select statut from public.relais where id = '${remi.id}'`) === 'actif',
     'Rémi est relais actif',
   );
+  const mandatsDe = async (p) => (await rpc('my_school_memberships', {}, p.jeton)).json ?? [];
+  const [dePaul, deTheo, deNina, deRemi] = [
+    await mandatsDe(paul),
+    await mandatsDe(theo),
+    await mandatsDe(nina),
+    await mandatsDe(remi),
+  ];
+  constat(
+    dePaul.length === 1 && dePaul[0].role === 'responsable' && dePaul[0].campus_id === null,
+    'Paul est responsable de tout le lycée les Manguiers (aucun site précisé)',
+  );
+  constat(
+    deTheo.length === 1 &&
+      deTheo[0].role === 'tient_la_page' &&
+      deTheo[0].campus_id === SITE.centre,
+    'Théo tient la page du seul site Centre des Manguiers',
+  );
+  const relaisDeNina = (await rpc('est_relais_actif', {}, nina.jeton)).json;
+  constat(
+    deNina.length === 0 && deRemi.length === 0 && relaisDeNina === false,
+    'Nina n’a ni mandat ni relais actif ; Rémi, relais, n’a aucun mandat d’école',
+  );
+  personnesPosees = personnes;
   constat(
     sql(`select count(*) from public.school_memberships m
          where not exists (select 1 from public.institutions i where i.id = m.institution_id)
@@ -402,6 +468,9 @@ const empreinte = () => {
       'comptes', (select json_agg(json_build_object('id', u.id, 'courriel', u.email, 'confirme', u.email_confirmed_at is not null,
                      'profil', p.id is not null) order by u.id) from auth.users u left join public.profiles p on p.id = u.id),
       'admins', (select json_agg(id order by id) from prive.admins),
+      'aal2_exige', (select admin_aal2_exige from prive.reglages_securite where ligne),
+      'facteurs', (select json_agg(json_build_object('compte', user_id, 'nom', friendly_name, 'statut', status)
+                     order by user_id, friendly_name) from auth.mfa_factors),
       'relais', (select json_agg(json_build_object('id', id, 'statut', statut) order by id) from public.relais),
       'mandats', (select json_agg(json_build_object('compte', account_id, 'ecole', institution_id, 'site', campus_id, 'role', role,
                      'statut', status) order by institution_id) from public.school_memberships),
@@ -486,7 +555,38 @@ try {
       console.log('Réglages locaux de Laravel pour cette pile (à ne copier nulle part ailleurs) :');
       console.log('  NTANOVA_CATALOGUE=postgres NTANOVA_ANNUAIRE_PORT=56422');
       console.log(`  NTANOVA_ANNUAIRE_MOT_DE_PASSE=${motDePasseLecteur}`);
-      console.log(`  NTANOVA_DONNEES_URL=http://127.0.0.1:56421 NTANOVA_DONNEES_CLE_PUBLIQUE=${clePublique}`);
+      console.log(
+        `  NTANOVA_DONNEES_URL=http://127.0.0.1:56421 NTANOVA_DONNEES_CLE_PUBLIQUE=${clePublique}`,
+      );
+      // Les identifiants de recette, pour cette pile seulement : dans son dossier (effacé par « liberer »), lisibles par
+      // ce seul compte du Mac, jamais dans le dépôt ni affichés ici.
+      writeFileSync(
+        IDENTIFIANTS,
+        `${JSON.stringify(
+          {
+            jeton: JETON,
+            laravel: {
+              NTANOVA_CATALOGUE: 'postgres',
+              NTANOVA_ANNUAIRE_PORT: '56422',
+              NTANOVA_ANNUAIRE_MOT_DE_PASSE: motDePasseLecteur,
+              NTANOVA_DONNEES_URL: 'http://127.0.0.1:56421',
+              NTANOVA_DONNEES_CLE_PUBLIQUE: clePublique,
+            },
+            comptes: Object.values(personnesPosees).map((p) => ({
+              cle: p.cle,
+              courriel: p.courriel,
+              motDePasse: p.motDePasse,
+              ...(p.totp ? { totp: p.totp, totpSecours: p.totpSecours } : {}),
+            })),
+          },
+          null,
+          2,
+        )}\n`,
+        { mode: 0o600 },
+      );
+      console.log(
+        'Recette à la main (identifiants, codes, serveur) : node outils/recette/recette-laravel.mjs',
+      );
     }
     console.log(`  NTANOVA_RECETTE_JETON=${JETON} outils/recette/pile-ephemere.sh liberer`);
   }

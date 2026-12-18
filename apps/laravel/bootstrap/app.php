@@ -6,6 +6,7 @@ use App\Http\Middleware\AjouterBarreFinale;
 use App\Http\Middleware\AjouterEnTetesDeSecurite;
 use App\Http\Middleware\IdentifierRequete;
 use App\Http\Middleware\ReserverALaPileLocale;
+use App\Metier\Acces\ServiceDIdentiteIndisponible;
 use App\Routing\BarreFinale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -31,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend([IdentifierRequete::class, ReserverALaPileLocale::class]);
+        // Le middleware `auth` (garde `web`, config/auth.php) renvoie un visiteur vers la connexion, puis vers la page voulue.
+        $middleware->redirectGuestsTo(fn () => route('connexion'));
         $middleware->append(AjouterEnTetesDeSecurite::class);
 
         // Pas de cache tant que la stratégie de cache des pages n'est pas décidée.
@@ -44,6 +47,11 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // Ni le mot de passe ni le code ne reviennent dans le formulaire après une erreur de validation.
         $exceptions->dontFlash(['mot_de_passe', 'code']);
+
+        // Une panne passagère du service d'identité ne ferme pas la session : une page 503, et la requête suivante réessaie.
+        $exceptions->render(fn (ServiceDIdentiteIndisponible $e, Request $request) => $request->is('api', 'api/*')
+            ? null
+            : response()->view('erreurs.service-indisponible', [], 503, ['Retry-After' => '30']));
 
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api', 'api/*'));
 

@@ -12,7 +12,11 @@ final class SecondFacteurRequest extends FormRequest
     /** @return array<string, ValidationRule|array<mixed>|string> */
     public function rules(): array
     {
-        return ['code' => ['required', 'string', 'regex:/^\d{6}$/']];
+        return [
+            'code' => ['required', 'string', 'regex:/^\d{6}$/'],
+            // L'appareil, quand le compte en a plusieurs ; sinon, le seul qu'il a.
+            'facteur' => ['nullable', 'string', 'max:64'],
+        ];
     }
 
     /** @return array<string, string> */

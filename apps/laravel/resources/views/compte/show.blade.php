@@ -15,7 +15,8 @@
         <dt>Vérification</dt>
         <dd>{{ $identite->niveau->libelle() }}</dd>
     </dl>
-    @if ($identite->aUnSecondFacteur && ! $identite->aPasseLeSecondFacteur())
+    @if ($identite->aUnSecondFacteur() && ! $identite->aPasseLeSecondFacteur())
         <p><a href="{{ route('connexion.code') }}">Saisir mon code de vérification</a></p>
     @endif
+    <p><a href="{{ route('compte.acces') }}">Ce que la base dit de mes accès</a></p>
 </x-layouts.espace>

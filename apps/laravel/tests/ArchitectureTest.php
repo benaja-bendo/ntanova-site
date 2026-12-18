@@ -60,9 +60,9 @@ it('le métier n’ouvre aucune connexion et ne nomme pas Supabase', function ()
     expect($trouves)->toBe([]);
 });
 
-arch('les contrôleurs passent par les interfaces du métier')
-    ->expect('App\Http')
-    ->not->toUse('App\Infrastructure');
+arch('les contrôleurs, le garde et les Policies passent par les interfaces du métier')
+    ->expect(['App\Http', 'App\Policies'])
+    ->not->toUse(['App\Infrastructure', 'Illuminate\Http\Client', 'Illuminate\Support\Facades\Http']);
 
 arch('les requêtes vivent dans l’infrastructure')
     ->expect('App')

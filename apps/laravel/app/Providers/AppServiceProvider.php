@@ -4,18 +4,26 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Http\Auth\GardeDeSession;
+use App\Http\Auth\PersonneConnectee;
 use App\Infrastructure\Fictif\CatalogueFictif;
 use App\Infrastructure\Postgres\CataloguePostgres;
+use App\Infrastructure\Supabase\AccesParLaBase;
 use App\Infrastructure\Supabase\AuthSupabase;
 use App\Infrastructure\Supabase\DataApi;
 use App\Metier\Acces\Authentification;
+use App\Metier\Acces\Identite;
+use App\Metier\Acces\RelectureDesAcces;
 use App\Metier\Annuaire\CataloguePublic;
 use App\Routing\PortesVersNtanova;
 use App\View\Composers\GabaritPublic;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Console\DevCommand;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
@@ -39,6 +47,14 @@ final class AppServiceProvider extends ServiceProvider
             config()->string('ntanova.donnees.cle_publique'),
             $this->app->make(DataApi::class),
         ));
+        $this->app->bind(RelectureDesAcces::class, fn () => new AccesParLaBase($this->app->make(DataApi::class)));
+        // L'identité du métier de la personne connectée, pour un contrôleur qui la demande : celle que le garde a confirmée
+        // pour cette requête (aucun appel de plus), ou un visiteur renvoyé vers la connexion.
+        $this->app->bind(Identite::class, function (Application $app): Identite {
+            $personne = $app->make('auth')->guard()->user();
+
+            return $personne instanceof PersonneConnectee ? $personne->identite : throw new AuthenticationException;
+        });
         $this->app->bind(PortesVersNtanova::class, fn () => new PortesVersNtanova(
             numeroWhatsApp: config()->string('ntanova.whatsapp'),
             formulairesOuverts: config()->boolean('ntanova.formulaires_ouverts'),
@@ -85,6 +101,13 @@ final class AppServiceProvider extends ServiceProvider
         // Le verrou pnpm est à la racine du dépôt : `php artisan dev` ne le voit pas, lancerait npm et téléchargerait
         // @laravel/multiplex sans verrou. Le développement passe par `composer dev` (Vite et le serveur PHP, par pnpm).
         DevCommand::prohibit();
+
+        // L'authentification native de Laravel, Supabase Auth restant le fournisseur d'identité (config/auth.php).
+        Auth::extend('supabase', fn (Application $app) => new GardeDeSession(
+            $app->make(Authentification::class),
+            fn (): Request => $app->make('request'),
+            config()->integer('ntanova.session.marge_de_renouvellement'),
+        ));
 
         View::composer('components.layouts.public', GabaritPublic::class);
 
