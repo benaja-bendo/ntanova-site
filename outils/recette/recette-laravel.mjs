@@ -6,6 +6,9 @@
 //   node outils/recette/recette-laravel.mjs code       le seul code TOTP d'Ada (« code secours » : son facteur de secours)
 //   node outils/recette/recette-laravel.mjs serveur    Laravel (PHP et Vite) branché sur la pile : http://127.0.0.1:8010/connexion
 //   node outils/recette/recette-laravel.mjs portable   serveur sur PostgreSQL autonome, source arrêtée
+//   node outils/recette/recette-laravel.mjs tester-portable   tests autonomes sur une copie jetable (56632), puis effacée
+//   node outils/recette/recette-laravel.mjs portable-essai    serveur sur une copie jetable, effacée à l'arrêt
+//   node outils/recette/recette-laravel.mjs parcours-portable parcours privé à 360 px sans JS sur une copie jetable
 //   node outils/recette/recette-laravel.mjs arreter    la pile effacée avec ses identifiants, le verrou rendu
 //
 // Les identifiants n'existent que dans le dossier de la pile (`identifiants-recette.json`, lisible par ce seul compte
@@ -27,10 +30,23 @@ const arreter = (message) => {
 };
 
 const commande = process.argv[2] ?? 'identifiants';
-const autonome = ['portable', 'tester-portable', 'codes-portables', 'code-portable'].includes(
+const autonome = [
+  'portable',
+  'tester-portable',
+  'codes-portables',
+  'code-portable',
+  'portable-essai',
+  'parcours-portable',
+].includes(commande);
+const dossier = '/tmp/ntanova-laravel-autonome';
+// Ces commandes créent leur copie jetable par `postgres-laravel.sh essai`, qui leur passe les secrets de cette copie.
+// La base en cours (56622) n'est ni lue ni modifiée.
+const surCopieJetable = ['tester-portable', 'portable-essai', 'parcours-portable'].includes(
   commande,
 );
-const dossier = '/tmp/ntanova-laravel-autonome';
+// Dans la copie jetable, le serveur reçoit ses réglages de `postgres-laravel.sh essai`.
+const dansLaCopie = process.env.NTANOVA_COMPTES_PORT === '56632';
+const ESSAI = join(RACINE, 'outils/recette/postgres-laravel.sh');
 const lirePrive = (chemin) => {
   let infos;
   try {
@@ -47,9 +63,11 @@ const lire = () => {
     const infos = lstatSync(dossier);
     if (!infos.isDirectory() || infos.uid !== process.getuid() || (infos.mode & 0o077) !== 0)
       arreter('Dossier de recette non privé.');
-    const { NTANOVA_COMPTES_MDP, NTANOVA_COMPTES_CLE, NTANOVA_ANNUAIRE_MOT_DE_PASSE } = lirePrive(
-      join(dossier, 'portable.json'),
-    );
+    const { NTANOVA_COMPTES_MDP, NTANOVA_COMPTES_CLE, NTANOVA_ANNUAIRE_MOT_DE_PASSE } = dansLaCopie
+      ? process.env
+      : surCopieJetable
+        ? {}
+        : lirePrive(join(dossier, 'portable.json'));
     return {
       comptes: lirePrive(join(dossier, 'recette.json')).comptes,
       laravel: {
@@ -60,7 +78,8 @@ const lire = () => {
         NTANOVA_CATALOGUE: 'postgres',
         NTANOVA_ANNUAIRE_HOTE: '127.0.0.1',
         NTANOVA_ANNUAIRE_BASE: 'comptes_laravel',
-        NTANOVA_ANNUAIRE_PORT: '56622',
+        NTANOVA_ANNUAIRE_PORT: dansLaCopie ? '56632' : '56622',
+        NTANOVA_COMPTES_PORT: dansLaCopie ? '56632' : '56622',
         NTANOVA_ANNUAIRE_UTILISATEUR: 'ntanova_laravel_lecture',
         NTANOVA_DONNEES_URL: '',
         NTANOVA_DONNEES_CLE_PUBLIQUE: '',
@@ -96,13 +115,47 @@ const resteDuCode = () => 30 - (Math.floor(Date.now() / 1000) % 30);
 
 const fichier = lire();
 
-if (commande === 'tester-portable') {
-  const r = spawnSync('php', ['artisan', 'test', '--filter=ComptesLaravel|CataloguePostgres'], {
-    cwd: join(RACINE, 'apps/laravel'),
+// Une commande lancée dans une copie jetable restaurée avec le SQL de recette du dépôt, effacée ensuite.
+const dansUneCopie = (cwd, ...args) => {
+  // Sans secret de la base en cours : la copie jetable fournit les siens.
+  const publics = Object.fromEntries(
+    Object.entries(fichier.laravel).filter(([, valeur]) => valeur !== undefined),
+  );
+  const r = spawnSync(ESSAI, ['essai', ...args], {
+    cwd,
     stdio: 'inherit',
-    env: { ...process.env, ...fichier.laravel },
+    env: { ...process.env, ...publics },
   });
   process.exitCode = r.status ?? 1;
+};
+
+if (commande === 'tester-portable') {
+  dansUneCopie(
+    join(RACINE, 'apps/laravel'),
+    'php',
+    'artisan',
+    'test',
+    '--filter=ComptesLaravel|CataloguePostgres|InvitationsLaravel',
+    // Par exemple `--log-junit <fichier>` pour garder la liste des essais et leur état.
+    ...process.argv.slice(3),
+  );
+} else if (commande === 'portable-essai') {
+  dansUneCopie(RACINE, 'node', 'outils/recette/recette-laravel.mjs', 'portable');
+} else if (commande === 'parcours-portable') {
+  const vite = spawnSync('pnpm', ['--filter', '@ntanova/laravel', 'build'], {
+    cwd: RACINE,
+    stdio: 'inherit',
+  });
+  if (vite.status !== 0) arreter('Construction des feuilles de Laravel impossible.');
+  dansUneCopie(
+    RACINE,
+    'pnpm',
+    'exec',
+    'playwright',
+    'test',
+    '-c',
+    'playwright.laravel-compte.config.ts',
+  );
 } else if (commande === 'identifiants' || commande === 'codes-portables') {
   if (!autonome) verifierLaPile(fichier);
   console.log(`Comptes fictifs de cette pile seulement (${LARAVEL}/connexion) :\n`);
@@ -121,6 +174,8 @@ if (commande === 'tester-portable') {
   if (!secret) arreter('Ada n’a pas de facteur dans ces identifiants.');
   console.log(`${codeTotp(secret)} (encore ${resteDuCode()} s)`);
 } else if (commande === 'serveur' || commande === 'portable') {
+  if (commande === 'portable' && dansLaCopie)
+    console.log('Base : copie jetable sur 127.0.0.1:56632, effacée à l’arrêt du serveur.');
   if (!autonome) verifierLaPile(fichier);
   console.log(
     `Laravel sur la pile éphémère : ${LARAVEL}/connexion (Ctrl-C pour arrêter le serveur, la pile reste).`,
@@ -181,6 +236,6 @@ if (commande === 'tester-portable') {
   process.exit(r.status ?? 1);
 } else {
   arreter(
-    'Commandes : identifiants (par défaut), code [secours], serveur, arreter, portable, codes-portables, code-portable [secours], tester-portable.',
+    'Commandes : identifiants (par défaut), code [secours], serveur, arreter, portable, portable-essai, codes-portables, code-portable [secours], tester-portable, parcours-portable.',
   );
 }

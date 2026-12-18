@@ -35,6 +35,7 @@ final readonly class AccesConstates
                     site: is_string($m['campus_name'] ?? null) ? $m['campus_name'] : null,
                     role: is_string($m['role'] ?? null) ? $m['role'] : '',
                     statut: is_string($m['status'] ?? null) ? $m['status'] : '',
+                    numeroPublic: ($m['can_authorize_public_phone'] ?? false) === true,
                 ),
                 array_filter(is_array($mandats) ? $mandats : [], is_array(...)),
             )),

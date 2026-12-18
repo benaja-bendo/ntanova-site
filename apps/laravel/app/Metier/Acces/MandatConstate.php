@@ -15,14 +15,12 @@ final readonly class MandatConstate
         public string $role,
         /** `actif` ou `suspendu`. */
         public string $statut,
+        /** Délégation du numéro public du site (`can_authorize_public_phone`), pour « Tient la page » seulement. */
+        public bool $numeroPublic = false,
     ) {}
 
     public function libelleDuRole(): string
     {
-        return match ($this->role) {
-            'responsable' => 'Responsable',
-            'tient_la_page' => 'Tient la page',
-            default => $this->role,
-        };
+        return RoleDEcole::libelleDe($this->role);
     }
 }

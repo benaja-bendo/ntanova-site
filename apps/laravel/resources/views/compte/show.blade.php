@@ -20,6 +20,7 @@
     @endif
     <p><a href="{{ route('compte.acces') }}">Ce que la base dit de mes accès</a></p>
     @if (config('ntanova.comptes.pilote') === 'laravel')
+        <p><a href="{{ route('invitations') }}">Invitations d’école reçues</a></p>
         <p><a href="{{ route('appareils') }}">Gérer mes appareils de vérification</a></p>
     @endif
 </x-layouts.espace>

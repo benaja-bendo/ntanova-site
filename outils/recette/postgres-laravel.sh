@@ -2,6 +2,7 @@
 # Restaurer ou arrêter uniquement le conteneur créé pour cette recette.
 set -euo pipefail
 umask 077
+appel=$PWD
 cd "$(dirname "$0")"
 dossier=/tmp/ntanova-laravel-autonome
 [[ -d $dossier && -O $dossier && ! -L $dossier && $(LC_ALL=C ls -ld "$dossier") == drwx------* ]] || {
@@ -24,9 +25,15 @@ case ${1:-restaurer} in
     rmdir "$dossier"
     exit 0 ;;
   restaurer|verifier) ;;
+  # Copie jetable sur 56632 avec le SQL de recette du dépôt : lance la commande donnée, puis disparaît. La base en cours
+  # sur 56622 n'est ni lue ni modifiée.
+  essai) test $# -ge 2 || exit 2 ;;
   *) exit 2 ;;
 esac
-if [[ ${1:-restaurer} == verifier ]]; then
+if [[ ${1:-} == essai ]]; then
+  nom=ntanova-postgres-essai
+  reseau=(-p 127.0.0.1:56632:5432)
+elif [[ ${1:-restaurer} == verifier ]]; then
   nom=ntanova-postgres-verification
   reseau=(--network none)
 else
@@ -38,7 +45,7 @@ export POSTGRES_PASSWORD=$(openssl rand -hex 32)
 id=$(docker run --platform linux/amd64 --rm -d --name "$nom" -e POSTGRES_PASSWORD \
   "${reseau[@]}" postgis/postgis:17-3.6@sha256:1ac10b2551ba84ae05db8e7da477afcd0a3fede99bcb7705da2ee157390cb095)
 unset POSTGRES_PASSWORD
-if [[ ${1:-restaurer} == verifier ]]; then
+if [[ ${1:-restaurer} == verifier || ${1:-} == essai ]]; then
   trap 'docker stop "$id" >/dev/null' EXIT
 else
   echo "$id" > "$dossier/conteneur"
@@ -89,11 +96,21 @@ insert into identite.facteurs(id,compte,nom,secret)
 SQL
   cat adapter-postgres-laravel.sql
   cat securite-comptes.sql
+  cat invitations-laravel.sql
 } | cible -1 -f -
 cible -f - <verifier-comptes-laravel.sql
+cible -f - <verifier-invitations-laravel.sql
 if [[ ${1:-restaurer} == verifier ]]; then
+  ./courses-invitations.sh "$id"
   echo 'Restauration et contrôles SQL réussis hors réseau.'
   exit 0
+fi
+if [[ ${1:-} == essai ]]; then
+  echo "Copie jetable $nom sur 127.0.0.1:56632, conteneur ${id:0:12}. La base en cours n'est pas utilisée."
+  statut=0
+  NTANOVA_COMPTES_MDP=$mdp NTANOVA_COMPTES_CLE=$cle NTANOVA_ANNUAIRE_MOT_DE_PASSE=$lecture \
+    NTANOVA_COMPTES_PORT=56632 NTANOVA_ANNUAIRE_PORT=56632 bash -c 'cd "$0" && exec "$@"' "$appel" "${@:2}" || statut=$?
+  exit "$statut"
 fi
 printf '{"NTANOVA_COMPTES_MDP":"%s","NTANOVA_COMPTES_CLE":"%s","NTANOVA_ANNUAIRE_MOT_DE_PASSE":"%s"}\n' "$mdp" "$cle" "$lecture" > "$dossier/portable.json"
 echo 'PostgreSQL autonome prêt sur 127.0.0.1:56622.'

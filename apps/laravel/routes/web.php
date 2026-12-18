@@ -7,6 +7,7 @@ use App\Http\Controllers\Web\AppareilController;
 use App\Http\Controllers\Web\CompteController;
 use App\Http\Controllers\Web\ConnexionController;
 use App\Http\Controllers\Web\GoogleController;
+use App\Http\Controllers\Web\InvitationController;
 use App\Http\Controllers\Web\RecuperationController;
 use App\Http\Controllers\Web\SecondFacteurController;
 use App\Http\Middleware\ComptesAutonomes;
@@ -46,6 +47,9 @@ Route::middleware('cache.headers:no_store;private')->group(function (): void {
                 Route::post('/compte/appareils/preparer', [AppareilController::class, 'create'])->middleware('throttle:5,1')->name('appareils.create')->block();
                 Route::post('/compte/appareils', [AppareilController::class, 'store'])->middleware('throttle:5,1')->name('appareils.store')->block();
                 Route::delete('/compte/appareils', [AppareilController::class, 'destroy'])->middleware('throttle:5,1')->name('appareils.destroy')->block();
+                // Invitations nominatives : lire par GET, décider par POST. Le compte vient de la session, jamais du formulaire.
+                Route::get('/compte/invitations', [InvitationController::class, 'index'])->name('invitations')->block();
+                Route::post('/compte/invitations', [InvitationController::class, 'store'])->middleware('throttle:10,1')->name('invitations.store')->block();
             });
         });
     });

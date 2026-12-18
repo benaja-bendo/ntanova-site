@@ -7,6 +7,8 @@ return [
         'pilote' => env('NTANOVA_COMPTES', 'laravel'),
         'mdp' => env('NTANOVA_COMPTES_MDP', ''),
         'cle' => env('NTANOVA_COMPTES_CLE', ''),
+        // 56622 : la base autonome en cours ; 56632 : la copie jetable de `postgres-laravel.sh essai`.
+        'port' => (int) env('NTANOVA_COMPTES_PORT', 56622),
     ],
     /*
      * Les pages publiques portent « noindex » tant que la bascule du site public vers Laravel n'est pas décidée.

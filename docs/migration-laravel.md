@@ -108,7 +108,18 @@ node outils/recette/recette-laravel.mjs arreter
 - [La sécurité du compte](../outils/recette/securite-comptes.sql) conserve une empreinte du code à usage unique pendant sa validité de 15 minutes. Un changement de mot de passe ferme toutes les sessions et conserve les appareils. Aucun mot de passe créé par ce parcours pour un compte Google seul.
 - Sur `/compte/appareils`, après une preuve de moins de cinq minutes, saisir la clé dans une application TOTP puis confirmer un code. Jusqu’à trois appareils, deux au minimum pour l’administration et un après activation pour les autres comptes. Pour remplacer un appareil perdu, entrer avec un autre appareil. Toute modification ferme les sessions. Si tous les appareils sont perdus, aucun déblocage par simple courrier. La procédure assistée reste à définir.
 - Ajouter le middleware `CompteVerifie` après `auth` sur chaque nouvelle route privée, hors défi et déconnexion. [Fortify](https://laravel.com/docs/13.x/fortify#authentication-guard) demande un StatefulGuard et [son enrôlement](https://github.com/laravel/fortify/blob/1.x/src/Actions/EnableTwoFactorAuthentication.php) repose sur un secret par utilisateur. Conserver le garde existant, Laravel Mail et Google2FA pour le besoin multi-appareils.
-- Suite du lot 19, revue indépendante, invitations, écritures métier, brouillons et vérification du retour arrière. Le stockage des médias et les envois réels restent séparés de cette preuve.
+- [Les invitations nominatives](../outils/recette/invitations-laravel.sql) se décident depuis « Mon compte » sur `/compte/invitations`, en POST seulement. Le rôle web n’appelle que deux fonctions du schéma `identite`, qui ouvrent la session vivante puis reprennent `my_school_invitations`, `accept_my_school_invitation` et `decline_my_school_invitation`, avec leurs verrous et leur journal. Aucune table, aucune fonction `public` ou `prive` en plus pour lui ; rien pour le lecteur. Le navigateur ne fournit que l’identifiant et le choix. À la restauration, Nina reçoit par ce circuit deux invitations fictives en attente, Palmiers (tient la page, numéro public) et Manguiers (responsable), créées par une session d’Ada effacée ensuite.
+- Ces fonctions n’existent que sur une restauration faite avec ce SQL. Les tests autonomes et le parcours privé passent donc par une copie jetable sur 56632 (`postgres-laravel.sh essai CMD…`), effacée à la fin, sans toucher la base en cours :
+
+  ```sh
+  outils/recette/postgres-laravel.sh verifier            # preuves SQL et trois courses sur deux connexions
+  node outils/recette/recette-laravel.mjs tester-portable # Pest : comptes, catalogue, invitations
+  node outils/recette/recette-laravel.mjs parcours-portable # Playwright : 360 px sans JS, accepter puis refuser
+  node outils/recette/recette-laravel.mjs portable-essai    # serveur 8010 sur une copie jetable
+  ```
+
+- [La preuve SQL des invitations](../outils/recette/verifier-invitations-laravel.sql) couvre les droits, le tiers, l’absente, l’expirée, l’annulée, la refusée, la consommée, le site retiré, la session révoquée, le second facteur manquant, le mandat préexistant, le mandat suspendu, le double clic et le retrait puis nouvel essai. [Les courses](../outils/recette/courses-invitations.sh) opposent acceptation et refus, refus et acceptation, annulation et acceptation : la seconde décision attend le verrou et ne produit rien.
+- Suite du lot 19 : écritures métier, brouillons et vérification du retour arrière. Le stockage des médias et les envois réels restent séparés de cette preuve. L’envoi du courrier d’invitation et sa création depuis l’administration Laravel ne sont pas portés.
 
 ## Avant la passation
 

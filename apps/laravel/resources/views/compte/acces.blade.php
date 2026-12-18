@@ -33,7 +33,7 @@
                     @foreach ($acces->mandats as $mandat)
                         <li>
                             {{ $mandat->ecole }}{{ $mandat->site !== null ? ' · '.$mandat->site : ' · tout l’établissement' }} :
-                            {{ $mandat->libelleDuRole() }}@if ($mandat->statut !== 'actif') ({{ $mandat->statut }})@endif
+                            {{ $mandat->libelleDuRole() }}{{ $mandat->numeroPublic ? ', avec le numéro public du site' : '' }}@if ($mandat->statut !== 'actif') ({{ $mandat->statut }})@endif
                         </li>
                     @endforeach
                 </ul>
