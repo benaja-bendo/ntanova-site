@@ -94,6 +94,8 @@ const COLONNES_LUES = {
   public_campus_programs: ['campus_id', 'rhythms'],
 };
 let motDePasseLecteur = '';
+// La clé publique de la pile (pas un secret) : Laravel appelle les fonctions de la base par sa Data API.
+let clePublique = '';
 const COMPTE = {
   ada: 'c7000000-0000-4000-8000-0000000000a1',
   remi: 'c7000000-0000-4000-8000-0000000000a2',
@@ -453,6 +455,7 @@ try {
   etape('Remise à zéro de la pile éphémère, puis second passage');
   console.log(pile('vider', 'source'));
   S = JSON.parse(pile('etat', 'source'));
+  clePublique = S.PUBLISHABLE_KEY;
   controlerLaCible(S, '2e reconstruction');
   await poserLesDonnees(S);
   const b = empreinte();
@@ -483,6 +486,7 @@ try {
       console.log('Réglages locaux de Laravel pour cette pile (à ne copier nulle part ailleurs) :');
       console.log('  NTANOVA_CATALOGUE=postgres NTANOVA_ANNUAIRE_PORT=56422');
       console.log(`  NTANOVA_ANNUAIRE_MOT_DE_PASSE=${motDePasseLecteur}`);
+      console.log(`  NTANOVA_DONNEES_URL=http://127.0.0.1:56421 NTANOVA_DONNEES_CLE_PUBLIQUE=${clePublique}`);
     }
     console.log(`  NTANOVA_RECETTE_JETON=${JETON} outils/recette/pile-ephemere.sh liberer`);
   }

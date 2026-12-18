@@ -33,4 +33,14 @@ return [
      * `annuaire`, en lecture seule). Toute autre valeur arrête l'application plutôt que de choisir à sa place.
      */
     'catalogue' => (string) env('NTANOVA_CATALOGUE', 'fictif'),
+
+    /*
+     * La Data API de Supabase, par laquelle Laravel appelle les fonctions de la base au nom de la personne connectée
+     * (`App\Infrastructure\Supabase\DataApi`). Pendant la migration, seulement la pile éphémère locale : toute autre
+     * adresse arrête l'application. La clé publique n'est pas un secret, mais elle n'est écrite que dans `.env`.
+     */
+    'donnees' => [
+        'url' => (string) env('NTANOVA_DONNEES_URL', 'http://127.0.0.1:56421'),
+        'cle_publique' => (string) env('NTANOVA_DONNEES_CLE_PUBLIQUE', ''),
+    ],
 ];

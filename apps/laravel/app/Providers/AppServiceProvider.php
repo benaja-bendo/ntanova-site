@@ -6,6 +6,7 @@ namespace App\Providers;
 
 use App\Infrastructure\Fictif\CatalogueFictif;
 use App\Infrastructure\Postgres\CataloguePostgres;
+use App\Infrastructure\Supabase\DataApi;
 use App\Metier\Annuaire\CataloguePublic;
 use App\Routing\PortesVersNtanova;
 use App\View\Composers\GabaritPublic;
@@ -26,6 +27,7 @@ final class AppServiceProvider extends ServiceProvider
             'postgres' => self::cataloguePostgresLocal(),
             default => throw new InvalidArgumentException('NTANOVA_CATALOGUE vaut fictif ou postgres.'),
         });
+        $this->app->singleton(DataApi::class, fn () => self::dataApiLocale());
         $this->app->bind(PortesVersNtanova::class, fn () => new PortesVersNtanova(
             numeroWhatsApp: config()->string('ntanova.whatsapp'),
             formulairesOuverts: config()->boolean('ntanova.formulaires_ouverts'),
@@ -44,6 +46,21 @@ final class AppServiceProvider extends ServiceProvider
         }
 
         return new CataloguePostgres;
+    }
+
+    /**
+     * Les fonctions de la base ne s'appellent que sur cette machine pendant la migration (autorisation du fondateur du
+     * 18/12/2026 : pile éphémère locale et données fictives). Une base partagée demandera une décision distincte.
+     */
+    private static function dataApiLocale(): DataApi
+    {
+        $url = config()->string('ntanova.donnees.url');
+        $hote = parse_url($url, PHP_URL_HOST);
+        if (parse_url($url, PHP_URL_SCHEME) !== 'http' || ! in_array($hote, ['127.0.0.1', 'localhost', '[::1]'], true)) {
+            throw new RuntimeException("La Data API n’est appelée que sur la pile locale pendant la migration ({$url} refusé).");
+        }
+
+        return new DataApi($url, config()->string('ntanova.donnees.cle_publique'));
     }
 
     public function boot(): void
