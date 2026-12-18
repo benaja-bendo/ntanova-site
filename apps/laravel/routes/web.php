@@ -10,6 +10,7 @@ use App\Http\Controllers\Web\GoogleController;
 use App\Http\Controllers\Web\HorairesController;
 use App\Http\Controllers\Web\InvitationController;
 use App\Http\Controllers\Web\RecuperationController;
+use App\Http\Controllers\Web\RetraitHorairesController;
 use App\Http\Controllers\Web\SecondFacteurController;
 use App\Http\Middleware\ComptesAutonomes;
 use App\Http\Middleware\CompteVerifie;
@@ -55,6 +56,9 @@ Route::middleware('cache.headers:no_store;private')->group(function (): void {
                 Route::get('/compte/horaires', [HorairesController::class, 'index'])->name('horaires')->block();
                 Route::get('/compte/horaires/{site}', [HorairesController::class, 'show'])->whereUuid('site')->name('horaires.site')->block();
                 Route::post('/compte/horaires/{site}', [HorairesController::class, 'store'])->whereUuid('site')->middleware('throttle:10,1')->name('horaires.store')->block();
+                // Retirer sa proposition : confirmer par GET (rien n'est écrit), retirer par POST.
+                Route::get('/compte/horaires/{site}/retrait/{proposition}', [RetraitHorairesController::class, 'create'])->whereUuid(['site', 'proposition'])->name('horaires.retrait')->block();
+                Route::post('/compte/horaires/{site}/retrait/{proposition}', [RetraitHorairesController::class, 'store'])->whereUuid(['site', 'proposition'])->middleware('throttle:10,1')->name('horaires.retirer')->block();
             });
         });
     });

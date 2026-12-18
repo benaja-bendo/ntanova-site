@@ -19,6 +19,8 @@ enum ReponseAuxHoraires: string
     case Saisie = 'saisie';
     /** Le même envoi est déjà parti avec un autre contenu. */
     case ConflitDEnvoi = 'conflit_envoi';
+    /** Un ancien envoi rejoué alors que sa proposition est retirée ou tranchée : rien n'est rouvert. */
+    case EnvoiClos = 'envoi_clos';
     case SessionFermee = 'session';
 
     public function libelle(): string
@@ -32,6 +34,7 @@ enum ReponseAuxHoraires: string
             self::Suspendu => 'NTanova a suspendu les nouvelles corrections pour le moment. Réessayez plus tard.',
             self::Saisie => 'Cette correction ne peut pas partir : vérifiez ce que vous avez choisi.',
             self::ConflitDEnvoi => 'Ce formulaire est déjà parti avec un autre choix. Votre proposition est ci-dessous ; relisez la page pour en faire une autre plus tard.',
+            self::EnvoiClos => 'Ce formulaire a déjà servi pour une proposition qui n’attend plus. Rien n’a été rouvert : relisez la page.',
             self::SessionFermee => 'Votre session a pris fin. Reconnectez-vous.',
         };
     }

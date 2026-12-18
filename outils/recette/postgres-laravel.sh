@@ -122,6 +122,7 @@ SQL
 cible -f - <verifier-comptes-laravel.sql
 cible -f - <verifier-invitations-laravel.sql
 cible -f - <verifier-horaires-laravel.sql
+cible -f - <verifier-retrait-horaires-laravel.sql
 if [[ ${1:-restaurer} == verifier ]]; then
   ./courses-invitations.sh "$id"
   ./courses-horaires.sh "$id"
@@ -136,7 +137,7 @@ if $jetable; then
   # Secrets passés par l'environnement d'un sous-shell, jamais en argument d'une commande (visible dans `ps`).
   if [[ $1 == essai-http ]]; then
     (export "${copie[@]}" NTANOVA_ESSAI_SUPER_MDP="$super" && cd "$racine/apps/laravel" &&
-      exec php artisan test '--filter=ComptesLaravel|CataloguePostgres|InvitationsLaravel|HorairesLaravel' "${@:2}") || statut=$?
+      exec php artisan test '--filter=ComptesLaravel|CataloguePostgres|InvitationsLaravel|HorairesLaravel|RetraitHorairesLaravel' "${@:2}") || statut=$?
   else
     # Ni le serveur, ni Vite, ni Playwright, ni une autre commande ne reçoivent le mot de passe du superutilisateur.
     (unset NTANOVA_ESSAI_SUPER_MDP && export "${copie[@]}" && cd "$appel" && exec "${@:2}") || statut=$?

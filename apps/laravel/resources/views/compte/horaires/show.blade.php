@@ -35,6 +35,10 @@
                 <dd>{{ $ouverte->libelleDuStatut() }}</dd>
             </dl>
             <p class="espace-note">NTanova relit la proposition avant de changer la fiche. Jusque-là, les horaires en vigueur restent ceux ci-dessus. Une seule correction des horaires de ce site peut attendre à la fois.</p>
+            @if ($ouverte->retirable())
+                <p class="espace-note">Pour changer les horaires proposés, retirez-la puis envoyez-en une nouvelle.</p>
+                <p><a href="{{ route('horaires.retrait', ['site' => $page->site, 'proposition' => $ouverte->id]) }}" class="espace-lien-danger">Retirer ma proposition</a></p>
+            @endif
         </section>
     @elseif ($envoi === null)
         <p>NTanova a suspendu les nouvelles corrections pour le moment. Réessayez plus tard.</p>

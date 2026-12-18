@@ -41,6 +41,18 @@ final readonly class HorairesDUnSite
         return null;
     }
 
+    /** Une proposition de ce site parmi celles rendues à la personne, par son identifiant exact. */
+    public function proposition(string $id): ?PropositionDHoraires
+    {
+        foreach ($this->propositions as $p) {
+            if ($p->id === $id) {
+                return $p;
+            }
+        }
+
+        return null;
+    }
+
     public function origine(): ?string
     {
         $qui = match ($this->source) {

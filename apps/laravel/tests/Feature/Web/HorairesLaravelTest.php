@@ -2,18 +2,19 @@
 
 declare(strict_types=1);
 
-use App\Infrastructure\Postgres\BaseComptes;
 use App\Metier\Acces\Authentification;
 use App\Metier\Acces\EnvoiDHoraires;
 use App\Metier\Acces\HorairesDUnSite;
 use App\Metier\Acces\HorairesProposes;
 use App\Metier\Acces\Identite;
 use App\Metier\Acces\JetonDAcces;
-use App\Metier\Acces\ReponseAInvitation;
+use App\Metier\Acces\ReponseAuRetrait;
 use App\Metier\Acces\ReponseAuxHoraires;
+use App\Metier\Acces\RetraitDHoraires;
 use App\Metier\Acces\ServiceDIdentiteIndisponible;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use Tests\Support\CopieDesPropositions;
 use Tests\Support\PileJetable;
 
 // Sans base : un visiteur n'atteint ni les sites, ni la page d'un site, ni l'envoi, et rien n'est appelé.
@@ -27,80 +28,10 @@ it('renvoie un visiteur vers la connexion, sans lire ni envoyer', function () {
     Http::assertNothingSent();
 });
 
-/*
- * Sur la copie jetable de `postgres-laravel.sh essai-http` (lancée par `recette-laravel.mjs tester-portable`). Chaque essai
- * tourne dans une transaction annulée, ouverte par le superutilisateur de cette copie seulement : l'application y parle
- * sous le rôle web (`set local role ntanova_comptes`), avec ses seuls droits ; l'administration fictive (Ada au second
- * facteur) y joue entre deux requêtes ce qu'une autre personne changerait, puis la transaction rend la copie intacte.
- */
+// Sur la copie jetable de `postgres-laravel.sh essai-http`, chaque essai dans sa transaction annulée : voir CopieDesPropositions.
 describe('sur la copie autonome', function () {
-    beforeEach(function () {
-        if (env('NTANOVA_RECETTE_AUTONOME') !== 'oui') {
-            $this->markTestSkipped('Copie jetable absente.');
-        }
-        // Sur la copie, ces essais ne se sautent jamais en silence : sans le mot de passe d'`essai-http`, ils échouent.
-        expect(env('NTANOVA_ESSAI_SUPER_MDP'))->toBeString('Lancer par : node outils/recette/recette-laravel.mjs tester-portable');
-        expect(config('ntanova.comptes.port'))->toBe(56632);
-        $this->pdo = new PDO('pgsql:host=127.0.0.1;port=56632;dbname=comptes_laravel;connect_timeout=3', 'postgres', env('NTANOVA_ESSAI_SUPER_MDP'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-        $this->pdo->exec("set lock_timeout = '3s'");
-        $this->pdo->beginTransaction();
-        $this->pdo->exec("insert into identite.sessions(empreinte,compte,facteur) values('essai-horaires-adm','".PileJetable::COMPTES['ada']."',(select f.id from identite.facteurs f where f.compte='".PileJetable::COMPTES['ada']."' order by f.nom limit 1))");
-        $this->pdo->exec('set local role ntanova_comptes');
-        (new ReflectionProperty(BaseComptes::class, 'base'))->setValue(app(BaseComptes::class), $this->pdo);
-        expect($this->pdo->query('select current_user')->fetchColumn())->toBe('ntanova_comptes');
-
-        // Hors du rôle web, dans la même transaction : l'administration ou un constat, puis retour au rôle web.
-        $this->super = function (string $sql, array $valeurs = []): mixed {
-            $this->pdo->exec('reset role');
-            try {
-                $this->pdo->exec("select set_config('ntanova.session','essai-horaires-adm',true)");
-                $q = $this->pdo->prepare($sql);
-                $q->execute($valeurs);
-
-                return $q->fetchColumn();
-            } finally {
-                $this->pdo->exec('set local role ntanova_comptes');
-            }
-        };
-        $this->profil = fn (string $site, string $horaires) => ($this->super)("select public.set_campus_profile(?::uuid,?::public.study_shift[],(select c.teaching_languages from public.campuses c where c.id=?::uuid),(current_timestamp at time zone 'Africa/Brazzaville')::date,'ecole')", [$site, $horaires, $site]);
-        $this->mandat = fn (string $compte, string $geste) => ($this->super)("select public.{$geste}_school_membership((select m.id from public.school_memberships m where m.account_id=?::uuid and m.status='actif' limit 1),'Recette : horaires')", [$compte]);
-        $this->propositions = fn (?string $site = null) => (int) ($this->super)('select count(*) from prive.page_proposals where campus_id=coalesce(?::uuid,campus_id)', [$site]);
-        $this->journal = fn () => (int) ($this->super)('select count(*) from prive.journal_propositions');
-        $this->publique = fn (string $site) => ($this->super)('select to_jsonb(x)::text from public.public_campuses x where x.id=?::uuid', [$site]);
-
-        $fictifs = json_decode(file_get_contents('/tmp/ntanova-laravel-autonome/recette.json'), true, flags: JSON_THROW_ON_ERROR);
-        $this->comptes = array_column($fictifs['comptes'], null, 'cle');
-        config(['ntanova.comptes.pilote' => 'laravel']);
-        $this->connecter = function (string $nom): void {
-            $this->post('/connexion', ['courriel' => $nom.'@recette.invalid', 'mot_de_passe' => $this->comptes[$nom]['motDePasse']])->assertRedirectToRoute('compte');
-        };
-        $this->changer = function (string $nom): void {
-            $this->post('/deconnexion');
-            ($this->connecter)($nom);
-        };
-        // Nina accepte l'invitation des Palmiers par le parcours des invitations : son mandat de site s'ouvre.
-        $this->ninaAccepte = function (): void {
-            ($this->connecter)('nina');
-            $id = (string) ($this->super)("select id from prive.school_invitations where email='nina@recette.invalid' and campus_id=?::uuid", [PileJetable::SITES['palmiers']]);
-            $this->post('/compte/invitations', ['invitation' => $id, 'decision' => 'accepter'])->assertSessionHas('statut', ReponseAInvitation::Acceptee->libelle());
-        };
-        // Le jeton du formulaire tel que la page l'a servi.
-        $this->formulaire = function (string $site): string {
-            $page = $this->get("/compte/horaires/{$site}")->assertOk()->getContent();
-            expect(preg_match('/name="envoi" value="([^"]+)"/', (string) $page, $m))->toBe(1);
-
-            return html_entity_decode($m[1]);
-        };
-        $this->palmiers = PileJetable::SITES['palmiers'];
-        $this->centre = PileJetable::SITES['centre'];
-        $this->mpita = PileJetable::SITES['mpita'];
-    });
-
-    afterEach(function () {
-        if (isset($this->pdo) && $this->pdo->inTransaction()) {
-            $this->pdo->rollBack();
-        }
-    });
+    beforeEach(fn () => CopieDesPropositions::preparer($this));
+    afterEach(fn () => CopieDesPropositions::annuler($this));
 
     it('mène Nina de l’invitation acceptée à son site, valeur vide comprise, sans rien changer par GET', function () {
         ($this->ninaAccepte)();
@@ -197,7 +128,7 @@ describe('sur la copie autonome', function () {
         // Un jeton de Théo pour le Centre, présenté pour Mpita ; un jeton de Paul, présenté par Théo : rien ne part.
         $jetonTheo = ($this->formulaire)($this->centre);
         $this->post("/compte/horaires/{$this->mpita}", ['horaires' => ['soir'], 'envoi' => $jetonTheo])->assertRedirectToRoute('horaires.site', ['site' => $this->mpita]);
-        $this->post("/compte/horaires/{$this->centre}", ['horaires' => ['soir'], 'envoi' => $jetonTheo.'x'])
+        $this->post("/compte/horaires/{$this->centre}", ['horaires' => ['soir'], 'envoi' => ($this->alterer)($jetonTheo)])
             ->assertSessionHasErrors(['horaires' => ReponseAuxHoraires::ARelire->libelle()]);
         ($this->changer)('paul');
         $jetonPaul = ($this->formulaire)($this->centre);
@@ -311,6 +242,11 @@ describe('sur la copie autonome', function () {
             public function proposer(Identite $identite, EnvoiDHoraires $envoi): ReponseAuxHoraires
             {
                 throw new ServiceDIdentiteIndisponible;
+            }
+
+            public function retirer(Identite $identite, RetraitDHoraires $retrait): ReponseAuRetrait
+            {
+                return $this->reelle->retirer($identite, $retrait);
             }
         });
         $this->post("/compte/horaires/{$this->mpita}", ['horaires' => ['soir'], 'envoi' => $jeton])->assertStatus(503)

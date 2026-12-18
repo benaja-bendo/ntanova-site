@@ -10,13 +10,15 @@ use App\Metier\Acces\HorairesDUnSite;
 use App\Metier\Acces\HorairesProposes;
 use App\Metier\Acces\Identite;
 use App\Metier\Acces\PropositionDHoraires;
+use App\Metier\Acces\ReponseAuRetrait;
 use App\Metier\Acces\ReponseAuxHoraires;
+use App\Metier\Acces\RetraitDHoraires;
 use App\Metier\Acces\SessionFermee;
 use App\Metier\Acces\SiteProposable;
 use App\Metier\Annuaire\Accueil\Jour;
 
 /**
- * Les horaires sur la copie autonome : trois fonctions du schéma `identite`, limitées à la rubrique horaires, retrouvent
+ * Les horaires sur la copie autonome : quatre fonctions du schéma `identite`, limitées à la rubrique horaires, retrouvent
  * le compte dans la session vivante, puis appellent les fonctions existantes (mandat, base, verrous et journal compris).
  */
 final readonly class HorairesPostgres implements HorairesProposes
@@ -68,6 +70,7 @@ final readonly class HorairesPostgres implements HorairesProposes
                 propose: Horaire::dansLOrdre($p['propose'] ?? []),
                 envoyeeLe: new Jour(self::texte($p['envoyee_le'] ?? null)),
                 mienne: ($p['mienne'] ?? false) === true,
+                version: is_int($p['version'] ?? null) ? $p['version'] : 0,
             ), array_filter(is_array($page['propositions'] ?? null) ? $page['propositions'] : [], is_array(...)))),
         );
     }
@@ -80,6 +83,15 @@ final readonly class HorairesPostgres implements HorairesProposes
         ]) ?? [];
 
         return ReponseAuxHoraires::tryFrom(self::texte($reponse['etat'] ?? null)) ?? ReponseAuxHoraires::SessionFermee;
+    }
+
+    public function retirer(Identite $identite, RetraitDHoraires $retrait): ReponseAuRetrait
+    {
+        $reponse = $this->json('select identite.retirer_horaires(?,?::uuid,?::uuid,?::integer) as r', [
+            self::session($identite), $retrait->site, $retrait->proposition, (string) $retrait->version,
+        ]) ?? [];
+
+        return ReponseAuRetrait::tryFrom(self::texte($reponse['etat'] ?? null)) ?? ReponseAuRetrait::SessionFermee;
     }
 
     /**

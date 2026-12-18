@@ -112,9 +112,9 @@ node outils/recette/recette-laravel.mjs arreter
 - Ces fonctions n’existent que sur une restauration faite avec ce SQL. Les tests autonomes et le parcours privé passent donc par une copie jetable sur 56632, effacée à la fin, sans toucher la base en cours : `postgres-laravel.sh essai CMD…` pour le serveur et Playwright, `postgres-laravel.sh essai-http` pour les tests HTTP :
 
   ```sh
-  outils/recette/postgres-laravel.sh verifier            # preuves SQL, courses des invitations et des horaires
-  node outils/recette/recette-laravel.mjs tester-portable # Pest : comptes, catalogue, invitations, horaires
-  node outils/recette/recette-laravel.mjs parcours-portable # Playwright : 360 px sans JS, invitation, horaires, refus
+  outils/recette/postgres-laravel.sh verifier            # preuves SQL, courses des invitations, des horaires et du retrait
+  node outils/recette/recette-laravel.mjs tester-portable # Pest : comptes, catalogue, invitations, horaires, retrait
+  node outils/recette/recette-laravel.mjs parcours-portable # Playwright : 360 px sans JS, invitation, horaires, retrait, refus
   node outils/recette/recette-laravel.mjs portable-essai    # serveur 8010 sur une copie jetable
   ```
 
@@ -124,7 +124,14 @@ node outils/recette/recette-laravel.mjs arreter
   - Le mandat vivant est relu avant l’envoi et après un rejeu, car la fonction historique reconnaît un envoi déjà reçu avant de relire le mandat.
   - La base lue au chargement et l’identifiant d’envoi sont chiffrés avec la clé de l’application dans le formulaire, liés au compte et au site, et jamais relus à neuf au POST.
   - Les horaires publiés ne bougent pas : la proposition attend la relecture de NTanova. Les fonctions vivent dans `horaires-laravel.sql`, les données fictives dans `jeu-fictif-laravel.sql`.
-- Pour voir le parcours à la main, lancer `node outils/recette/recette-laravel.mjs portable-essai`, ouvrir [Connexion](http://127.0.0.1:8010/connexion) et entrer avec Nina (`codes-portables` affiche les identifiants fictifs). Accepter l’invitation des Palmiers, puis passer par Mes accès. La copie jetable sur 56632 disparaît à l’arrêt du serveur (Ctrl-C), avec la proposition. La base en cours (56622) n’a ni ces fonctions ni ces invitations.
+- Retirer sa proposition. Sur la page du site, l’autrice ou l’auteur encore mandaté voit « Retirer ma proposition » tant que la proposition ordinaire d’horaires est `envoyee` ou `precision_demandee` (la règle `peutRetirer` d’Astro). Un collègue garde la lecture, sans auteur ni retrait.
+  - La confirmation est une page GET, `/compte/horaires/{site}/retrait/{proposition}`, qui n’écrit rien. Elle montre le site, les horaires en vigueur et le changement concerné. « Garder ma proposition » annule ; « Oui, retirer » envoie le POST.
+  - Après le retrait, l’historique dit « Retirée », les horaires en vigueur restent et le formulaire revient pour un nouvel envoi, avec un nouvel identifiant.
+  - Le rôle web appelle seulement `identite.retirer_horaires`. Elle restreint le retrait à la proposition ordinaire d’horaires de la personne connectée, sur ce site, puis reprend `withdraw_page_proposal` : verrous dans l’ordre de la décision (site, puis proposition), version, mandat relu même au rejeu, retrait déjà fait rendu sans nouvel événement, journal.
+  - Le jeton de la confirmation porte l’identifiant exact de la proposition et la version affichée. Il est lié à l’action retrait, au compte et au site, et distinct du jeton d’envoi.
+  - Un ancien envoi rejoué après le retrait répond `envoi_clos` : rien n’est rouvert.
+  - [Les courses](../outils/recette/courses-horaires.sh) opposent retrait et refus dans les deux ordres, puis deux retraits de la même proposition : un seul geste produit ses effets.
+- Pour voir le parcours à la main, lancer `node outils/recette/recette-laravel.mjs portable-essai`, ouvrir [Connexion](http://127.0.0.1:8010/connexion) et entrer avec Nina (`codes-portables` affiche les identifiants fictifs). Accepter l’invitation des Palmiers, puis passer par Mes accès pour proposer, retirer et proposer de nouveau. La copie jetable sur 56632 disparaît à l’arrêt du serveur (Ctrl-C), avec la proposition. La base en cours (56622) n’a ni ces fonctions ni ces invitations.
 - Le mode `essai-http` lance une commande fixe, `php artisan test` sur les suites de la copie, dans `apps/laravel`. Il n’admet que `--log-junit <fichier>` et `--filter=<motif>`. Lui seul reçoit le mot de passe du superutilisateur de la copie, tiré au hasard, dans `NTANOVA_ESSAI_SUPER_MDP`.
   - Les tests HTTP des horaires y ouvrent leur transaction annulée. L’application y parle sous le rôle web (`set local role ntanova_comptes`), et l’administration fictive y suspend un mandat ou change une fiche entre deux requêtes.
   - Sur la copie, ces tests échouent sans ce mot de passe au lieu de se sauter.

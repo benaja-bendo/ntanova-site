@@ -137,6 +137,10 @@
 }
 
 /* Horaires d'un site : ce qui est en vigueur, puis la proposition envoyée ou le formulaire. */
+.espace-bloc {
+    margin-bottom: 1.5rem;
+}
+
 .espace-bloc h2 {
     margin: 1.5rem 0 0.25rem;
     font-size: 1.125rem;
@@ -193,4 +197,13 @@
     min-height: 2.75rem;
     padding-block: 0.5rem;
     overflow-wrap: anywhere;
+}
+
+/* Retirer sa proposition : un lien vers la confirmation, assez haut pour le doigt. */
+.espace-lien-danger {
+    display: inline-block;
+    min-height: 2.75rem;
+    padding-block: 0.625rem;
+    color: var(--erreur);
+    font-weight: 700;
 }

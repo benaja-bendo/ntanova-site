@@ -18,12 +18,20 @@ final readonly class PropositionDHoraires
         public array $propose,
         public Jour $envoyeeLe,
         public bool $mienne,
+        /** La version lue (`row_version`) : un retrait ne vaut que pour elle. */
+        public int $version,
     ) {}
 
     /** Ouverte : elle attend la relecture de NTanova ou une réponse de l'école, et bloque un nouvel envoi. */
     public function ouverte(): bool
     {
         return in_array($this->statut, ['envoyee', 'precision_demandee'], true);
+    }
+
+    /** L'auteur peut la retirer tant que NTanova ne l'a pas tranchée (`peutRetirer` d'Astro). */
+    public function retirable(): bool
+    {
+        return $this->mienne && $this->ouverte();
     }
 
     /** Ce que l'école lit d'une proposition, avec les mots d'Astro (`libelleStatutProposition`). */

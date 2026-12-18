@@ -18,7 +18,7 @@ const FICHE_PALMIERS = '/api/v1/ecoles/735188';
 const sansDebordement = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
-test('accepte une invitation, propose les horaires du site, refuse l’autre invitation, à 360 px sans JavaScript', async ({
+test('accepte une invitation, propose, retire puis repropose les horaires du site, refuse l’autre invitation, à 360 px sans JavaScript', async ({
   page,
   request,
 }, info) => {
@@ -92,6 +92,38 @@ test('accepte une invitation, propose les horaires du site, refuse l’autre inv
   await expect(enVigueur).toContainText('Non renseignés');
   expect(await horairesPublics()).toEqual(publicsAvant);
 
+  // Retirer : une confirmation qu'on peut annuler sans effet, puis le retrait pour de bon et un nouvel envoi.
+  await page.getByRole('link', { name: 'Retirer ma proposition' }).click();
+  await expect(page.getByRole('heading', { name: 'Retirer ma proposition ?' })).toBeVisible();
+  const concernee = page.getByRole('region', { name: 'La proposition concernée' });
+  await expect(concernee).toContainText('Non renseignés');
+  await expect(concernee).toContainText('Le matin, Le soir');
+  await sansDebordement(page);
+  await page.screenshot({ path: info.outputPath('5-confirmer-le-retrait.png'), fullPage: true });
+  await page.getByRole('link', { name: 'Garder ma proposition' }).click();
+  await expect(proposition).toContainText('Le matin, Le soir');
+  await page.getByRole('link', { name: 'Retirer ma proposition' }).click();
+  await page.getByRole('button', { name: 'Oui, retirer' }).click();
+  await expect(page.getByRole('status')).toContainText('Proposition retirée');
+  const precedentes = page.getByRole('region', { name: 'Propositions précédentes' });
+  await expect(precedentes).toContainText('Le matin, Le soir · Retirée');
+  await expect(proposition).toHaveCount(0);
+  await expect(enVigueur).toContainText('Non renseignés');
+  await sansDebordement(page);
+  await page.screenshot({ path: info.outputPath('6-proposition-retiree.png'), fullPage: true });
+
+  await page.reload();
+  await expect(precedentes).toContainText('Le matin, Le soir · Retirée');
+  await page.getByLabel('Toute la journée').check();
+  await page.getByRole('button', { name: 'Envoyer à NTanova' }).click();
+  await expect(page.getByRole('status')).toContainText('Proposition envoyée à NTanova');
+  await expect(proposition).toContainText('Toute la journée');
+  await expect(precedentes).toContainText('Le matin, Le soir · Retirée');
+  await expect(enVigueur).toContainText('Non renseignés');
+  expect(await horairesPublics()).toEqual(publicsAvant);
+  await sansDebordement(page);
+  await page.screenshot({ path: info.outputPath('7-nouvelle-proposition.png'), fullPage: true });
+
   await page.goto('/compte');
   await page.getByRole('link', { name: 'Invitations d’école reçues' }).click();
   await expect(carte(PALMIERS)).toHaveCount(0);
@@ -101,7 +133,7 @@ test('accepte une invitation, propose les horaires du site, refuse l’autre inv
   await expect(page.getByText('Aucune invitation en attente.')).toBeVisible();
   await expect(page.getByRole('heading', { name: MANGUIERS })).toHaveCount(0);
   await sansDebordement(page);
-  await page.screenshot({ path: info.outputPath('5-refus.png'), fullPage: true });
+  await page.screenshot({ path: info.outputPath('8-refus.png'), fullPage: true });
 
   await page.goto('/compte/acces');
   await expect(page.locator('.espace-liste li')).toHaveCount(1);

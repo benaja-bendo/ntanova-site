@@ -20,7 +20,7 @@ use Illuminate\View\View;
 
 /**
  * Proposer les horaires d'un site depuis un mandat. Lire ne change rien ; l'envoi est un POST, relu ensuite dans la base.
- * La proposition attend la relecture de NTanova : rien ici ne touche les horaires publiés.
+ * La proposition attend la relecture de NTanova : rien ici ne touche les horaires publiés. Le retrait : RetraitHorairesController.
  */
 final class HorairesController extends Controller
 {
@@ -70,7 +70,7 @@ final class HorairesController extends Controller
             ReponseAuxHoraires::Envoyee, ReponseAuxHoraires::Rejouee => redirect()->route('horaires.site', ['site' => $site])->with('statut', $reponse->libelle()),
             ReponseAuxHoraires::SessionFermee => $this->fermer($r),
             ReponseAuxHoraires::SansMandat => $this->horsMandat(),
-            ReponseAuxHoraires::DejaEnAttente, ReponseAuxHoraires::ConflitDEnvoi => redirect()->route('horaires.site', ['site' => $site])->withErrors(['horaires' => $reponse->libelle()]),
+            ReponseAuxHoraires::DejaEnAttente, ReponseAuxHoraires::ConflitDEnvoi, ReponseAuxHoraires::EnvoiClos => redirect()->route('horaires.site', ['site' => $site])->withErrors(['horaires' => $reponse->libelle()]),
             default => $this->reprendre($site, $reponse, $r),
         };
     }
