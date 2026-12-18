@@ -1,4 +1,8 @@
-# Réglages de pnpm (pas de monorepo : un seul paquet).
+# Réglages de pnpm. Deux paquets : le site Astro (racine) et les fichiers CSS et JS de Laravel (apps/laravel),
+# avec un seul verrou pour les deux.
+packages:
+  - '.'
+  - 'apps/laravel'
 
 # Une version publiée depuis moins de 24 h n'est pas installée :
 # laisse le temps de repérer un paquet piégé.

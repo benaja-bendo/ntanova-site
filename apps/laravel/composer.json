@@ -6,13 +6,20 @@
     "license": "proprietary",
     "require": {
         "php": "^8.5",
-        "laravel/framework": "^13.17"
+        "laravel/framework": "^13.48",
+        "laravel/tinker": "^3.2",
+        "spatie/schema-org": "^5.0"
     },
     "require-dev": {
+        "larastan/larastan": "^3.16",
+        "laravel/boost": "^2.11",
+        "laravel/pail": "^1.3",
+        "laravel/pao": "^1.1",
         "laravel/pint": "^1.27",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.6",
-        "phpunit/phpunit": "^12.5.12"
+        "pestphp/pest": "^5.4",
+        "pestphp/pest-plugin-laravel": "^5.0"
     },
     "autoload": {
         "psr-4": {
@@ -38,13 +45,23 @@
         ],
         "test": [
             "@php vendor/bin/pint --test",
-            "@php vendor/bin/phpunit"
+            "@analyse",
+            "@php vendor/bin/pest"
+        ],
+        "format": [
+            "@php vendor/bin/pint"
+        ],
+        "analyse": [
+            "@php vendor/bin/phpstan analyse --memory-limit=1G --no-progress"
         ]
     },
     "config": {
         "optimize-autoloader": true,
         "preferred-install": "dist",
-        "sort-packages": true
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
     },
     "minimum-stability": "stable",
     "prefer-stable": true

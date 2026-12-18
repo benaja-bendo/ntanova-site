@@ -1,14 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Providers;
 
-use App\Infrastructure\CatalogueFictif;
+use App\Infrastructure\Fictif\CatalogueFictif;
 use App\Metier\Annuaire\CataloguePublic;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
 
-class AppServiceProvider extends ServiceProvider
+final class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
@@ -17,13 +18,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        // Le pilote ne lit que les exemples locaux. Aucun fournisseur externe.
-        Http::preventStrayRequests();
+        // Pendant la coexistence, supabase/migrations décrit la base : aucune commande Laravel ne la vide ni ne la recrée.
         DB::prohibitDestructiveCommands();
-        config([
-            'database.connections' => ['sqlite' => config('database.connections.sqlite')],
-            'mail.default' => 'array',
-            'queue.default' => 'sync',
-        ]);
     }
 }

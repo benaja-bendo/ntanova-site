@@ -1,11 +1,11 @@
-// Refuse toute couleur écrite en valeur hors de src/ui/jetons.css.
+// Refuse toute couleur écrite en valeur hors de src/ui/jetons.css, dans le site Astro comme dans les vues de Laravel.
 // Sans ce contrôle, les écrans dérivent : le canevas comptait 23 couleurs, dont 11 hors des jetons.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-const racine = 'src';
+const racines = ['src', join('apps', 'laravel', 'resources')];
 const jetons = join('src', 'ui', 'jetons.css');
-const extensions = /\.(css|astro|tsx?|jsx?|mjs|html|svg)$/;
+const extensions = /\.(css|astro|tsx?|jsx?|mjs|html|svg|php)$/;
 
 const motifs = [
   /#[0-9a-fA-F]{3,8}\b/,
@@ -22,7 +22,7 @@ function* fichiers(dossier) {
 }
 
 const fautes = [];
-for (const fichier of fichiers(racine)) {
+for (const fichier of racines.flatMap((racine) => [...fichiers(racine)])) {
   if (relative('.', fichier) === jetons) continue;
   readFileSync(fichier, 'utf8')
     .split('\n')

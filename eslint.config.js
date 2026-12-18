@@ -66,6 +66,7 @@ export default defineConfig(
     'node_modules/',
     'apps/laravel/vendor/',
     'apps/laravel/storage/',
+    'apps/laravel/public/build/',
     'playwright-report/',
     'test-results/',
   ]),

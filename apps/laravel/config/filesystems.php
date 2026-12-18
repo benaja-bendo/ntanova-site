@@ -1,8 +1,11 @@
 <?php
 
-// Aucun chemin HTTP vers storage, même avec une URL signée.
+declare(strict_types=1);
+
+// Aucun chemin HTTP vers storage, même avec une adresse signée.
 return [
     'default' => 'local',
+
     'disks' => [
         'local' => [
             'driver' => 'local',

@@ -1,0 +1,17 @@
+<x-layouts.public titre="Les écoles">
+    <h1>Les écoles</h1>
+    <p>Ces deux fiches fictives montrent les sites d’une même école à Pointe-Noire.</p>
+    <ul class="liste">
+        @foreach ($fiches as $fiche)
+            <li>
+                <a href="{{ route('ecoles.show', ['slug' => $fiche->slug, 'numero' => $fiche->numero], false) }}">
+                    <span>
+                        {{ $fiche->nom }}
+                        <strong>{{ $fiche->etiquette }}</strong>
+                    </span>
+                    <span aria-hidden="true">→</span>
+                </a>
+            </li>
+        @endforeach
+    </ul>
+</x-layouts.public>

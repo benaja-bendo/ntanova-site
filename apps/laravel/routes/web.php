@@ -1,10 +1,6 @@
 <?php
 
-use App\Http\Controllers\Web\Annuaire;
-use Illuminate\Support\Facades\Route;
+declare(strict_types=1);
 
-Route::get('/', [Annuaire::class, 'index']);
-Route::get('/ecoles', [Annuaire::class, 'index']);
-Route::get('/ecoles/{numero}', [Annuaire::class, 'lienCourt'])->where('numero', '[0-9]{6}');
-Route::get('/ecoles/{slug}-{numero}', [Annuaire::class, 'fiche'])
-    ->where(['slug' => '[a-z0-9-]+', 'numero' => '[0-9]{6}']);
+// Routes avec session, cookies et protection CSRF (formulaires, comptes). Aucune pour l'instant :
+// les pages publiques sont dans routes/public.php.

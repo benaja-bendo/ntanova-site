@@ -4,7 +4,7 @@
 
 ## Démarrer
 
-À la racine, Node 24 et pnpm 10 pour les commandes du site. Dans le sous-projet, PHP 8.5 et Composer 2. Sur un nouveau poste, après installation des dépendances du [site](../README.md#démarrer), initialiser uniquement le fichier local du sous-projet.
+À la racine, Node 24 et pnpm 10 : `pnpm install` installe aussi Vite pour Laravel (paquet `@ntanova/laravel`, même verrou). Dans le sous-projet, PHP 8.5 et Composer 2. Sur un nouveau poste, après installation des dépendances du [site](../README.md#démarrer), initialiser uniquement le fichier local du sous-projet.
 
 ```sh
 cd apps/laravel
@@ -17,9 +17,11 @@ cd ../..
 pnpm dev:laravel
 ```
 
+- `pnpm dev:laravel` construit les feuilles de style puis sert Laravel sur le port 8010. Pour voir une retouche de CSS ou de Blade sans relancer, ouvrir un second terminal avec `pnpm --filter @ntanova/laravel dev`.
 - [Liste locale](http://127.0.0.1:8010/ecoles/) et [fiche avec horaires](http://127.0.0.1:8010/ecoles/groupe-scolaire-exemple-158427/). Le [second campus](http://127.0.0.1:8010/ecoles/groupe-scolaire-exemple-904316/) n’a pas d’horaires connus. Les pages sont en HTML sans JavaScript.
-- [API de lecture](http://127.0.0.1:8010/api/v1/ecoles/158427) et [état du serveur](http://127.0.0.1:8010/up) (204). Le lien court `/ecoles/158427/` rejoint la fiche. Le [contrat TypeScript](../contrats/http/fiche-publique.ts) vérifie la liste exacte des champs publics et le format des erreurs.
+- [API de lecture](http://127.0.0.1:8010/api/v1/ecoles/158427) et [état du serveur](http://127.0.0.1:8010/up) (204). Le lien court `/ecoles/158427/` rejoint la fiche par un renvoi 301. Le [contrat TypeScript](../contrats/http/fiche-publique.ts) vérifie la liste exacte des champs publics et le format des erreurs.
 - Dans un autre terminal, `PUBLIC_ADAPTATEUR=faux pnpm dev` donne la référence Astro sur [localhost:4321](http://localhost:4321). Arrêter le processus PHP avec Ctrl+C suffit à quitter le pilote. Aucun changement de données à annuler.
+- Les réglages viennent de `apps/laravel/.env` (modèle : `.env.example`). `NTANOVA_INDEXABLE=false` garde `noindex` sur toutes les pages. Aucune base n’est lue : `DB_DATABASE=:memory:`.
 
 Le pilote rend uniquement le nom, le campus, la ville, l’arrondissement, les niveaux et les horaires. La liste est partielle. Les écrans connectés conservent leurs adaptateurs actuels. Aucune authentification, notification, écriture ou publication ne passe par PHP.
 
@@ -27,16 +29,31 @@ Le pilote rend uniquement le nom, le campus, la ville, l’arrondissement, les n
 
 | Commande à la racine | Ce qu’elle vérifie |
 | --- | --- |
-| `pnpm test:laravel` | Style PHP, environnement local, réponses anonymes, liens courts, erreurs et panne de lecture. |
-| `pnpm test:laravel:parcours` | Reconstruit Astro en mode fictif sans les variables publiques de Supabase et Google, puis lance Laravel sur le port des parcours. Compare le nom, le campus et les horaires à la référence générée. Vérifie le contrat JSON et le rendu mobile sans JS. Chromium requis. |
-| `pnpm verif:ci` | Contrôles de l’existant avec le catalogue fictif, dont le poids. Fonctionne sans Composer. |
+| `pnpm test:laravel` | `composer test` : style (Pint), analyse statique (Larastan, niveau 9), tests Pest unitaires, de routes et d’architecture (frontières du métier, classes finales, conventions Laravel). |
+| `pnpm test:laravel:parcours` | Reconstruit Astro en mode fictif sans les variables publiques de Supabase et Google, construit les feuilles de Laravel, puis lance Laravel sur le port des parcours. Compare le nom, le campus et les horaires à la référence générée. Vérifie le contrat JSON et le rendu mobile sans JS. Chromium requis. |
+| `pnpm verif:ci` | Contrôles de l’existant avec le catalogue fictif, dont le poids. Fonctionne sans Composer. `pnpm couleurs` lit aussi `apps/laravel/resources`. |
 | `pnpm test:critique` | Après la construction fictive, rejoue les parcours critiques existants sur le serveur local de référence. |
 
 Le port des parcours est 4329 par défaut. Utiliser `PLAYWRIGHT_PORT=4330` si nécessaire. Pour comparer des constructions, garder les mêmes variables publiques, le même répertoire et la même version de Node. Pour reproduire la CI en présence d’un fichier `.env` local, lancer `PUBLIC_SUPABASE_URL='' PUBLIC_SUPABASE_PUBLISHABLE_KEY='' PUBLIC_GOOGLE_CLIENT_ID='' pnpm verif:ci`. Contrôler aussi le poids avec les variables de la livraison avant toute bascule.
 
+## Adresses : la barre finale
+
+Les adresses indexées de ntanova.com finissent par `/` (`/pour-les-ecoles/`, `/ecoles/nom-158427/`). Laravel retire d’ordinaire cette barre. Ici :
+
+- `App\Routing\GenerateurAdresses` remplace le générateur de Laravel : `route()`, `url()` et `redirect()` donnent directement l’adresse avec `/`. Un fichier (`sitemap.xml`, une image), `/up` et l’API n’en ont pas (`App\Routing\BarreFinale`).
+- Le middleware `AjouterBarreFinale` renvoie `/ecoles` vers `/ecoles/` par un 301, paramètres gardés dans leur ordre. Une écriture (POST) n’est jamais renvoyée.
+- Dans les tests, `Tests\TestCase::prepareUrlForRequest` demande l’adresse telle qu’écrite (le client de Laravel retirait aussi la barre).
+- À relire à chaque montée de version majeure de Laravel : `AdressesServiceProvider` reconstruit le générateur comme le fait le framework. Les tests `tests/Feature/Web/AdressesTest.php` échouent si ce n’est plus le cas.
+
+## Conventions pour les agents
+
+- `apps/laravel/CLAUDE.md` (et `AGENTS.md`, lien vers lui) est produit par [Laravel Boost](https://laravel.com/docs/13.x/boost) : consignes NTanova de `apps/laravel/.ai/guidelines/ntanova/`, puis consignes Laravel, Pest et Pint adaptées aux versions installées. Modifier les fichiers de `.ai/guidelines/ntanova/`, puis lancer `php artisan boost:update` dans `apps/laravel`. Le relancer aussi après chaque `composer update`.
+- Agents configurés dans `apps/laravel/boost.json` : Claude Code, Codex et Antigravity. Compétences : `laravel-best-practices`, `testing-best-practices`, `infer-conventions`. Rien sur Laravel Cloud (`config/boost.php`).
+- Le serveur MCP de Boost (documentation par version, journaux, schéma) est déclaré dans `.mcp.json` à la racine et dans `apps/laravel`. Il ne lit que la base locale de Laravel, aujourd’hui vide.
+
 ## Organisation pendant la coexistence
 
-- **Un serveur Laravel.** Deux contrôleurs lisent le même [catalogue](../apps/laravel/app/Metier/Annuaire/CataloguePublic.php). Blade produit le HTML et une ressource JSON sélectionne les données publiques. Le [catalogue fictif](../apps/laravel/app/Infrastructure/CatalogueFictif.php) est le seul adaptateur actif. Les polices, la marque et les couleurs proviennent des fichiers existants par liens relatifs.
+- **Un serveur Laravel.** Les contrôleurs Web et API lisent le même [catalogue](../apps/laravel/app/Metier/Annuaire/CataloguePublic.php). Blade produit le HTML et une ressource JSON sélectionne les données publiques. Le [catalogue fictif](../apps/laravel/app/Infrastructure/Fictif/CatalogueFictif.php) est le seul adaptateur actif. Les jetons (`src/ui/jetons.css`) et les polices (`public/polices/`) d’Astro restent la seule source : Vite les importe par les alias `@ui-astro` et `@polices` et les copie, empreintés, dans `apps/laravel/public/build`.
 - **Un historique SQL.** `supabase/migrations/` reste la référence. Laravel démarre sans données persistantes et sans migration automatique. Ne pas copier le fichier `.env` du site dans le dossier PHP. Les appels HTTP Laravel non simulés sont bloqués. Pour les prochains essais, suivre la [recette isolée](recette-isolee.md). Le site d’essai partage la base de production.
 - **Des interfaces réutilisables.** Garder pour l’instant `src/app/{admin,relais,ecole}`, `src/modele`, `src/infra` et `src/ui`. Introduire les appels Laravel derrière les ports existants. Extraire une entrée vers `apps/` lorsqu’elle peut se construire et revenir à la version précédente indépendamment. Extraire `packages/ui` et `packages/client-api` quand plusieurs applications les consomment. Maintenir un seul verrou pnpm.
 
