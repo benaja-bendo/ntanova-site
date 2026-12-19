@@ -94,3 +94,5 @@ Route::middleware(['auth', 'verified', ChoisirMandat::class])->prefix('mon-ecole
 Route::view('/relais', 'relais')
     ->middleware(['auth', 'verified', 'role:relais'])
     ->name('relais');
+
+require __DIR__.'/signalements.php';

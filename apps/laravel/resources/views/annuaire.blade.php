@@ -8,4 +8,5 @@
         <p>Il n’y a pas encore de fiche à consulter.</p>
     @endforelse
     {{ $sites->links() }}
+    <p><a href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
 </x-mise-en-page>

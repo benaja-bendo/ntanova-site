@@ -3,6 +3,9 @@
         @if ($relecture)
             <p><a href="{{ route('admin.relecture') }}">Relire les horaires</a></p>
         @endif
+        @if ($decision)
+            <p><a href="{{ route('admin.signalements.index') }}">Identifier les écoles</a></p>
+        @endif
         @if ($publication)
             <p><a href="{{ route('admin.publication.index') }}">Publication des fiches</a></p>
         @endif

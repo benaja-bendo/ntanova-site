@@ -16,6 +16,7 @@
     @empty
         <p>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</p>
     @endforelse
+    <p><a href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
     @if ($administration || $relais)
         <h2>Mes espaces NTanova</h2>
         @if ($administration)<a class="choix" href="{{ route('admin') }}">Administration</a>@endif

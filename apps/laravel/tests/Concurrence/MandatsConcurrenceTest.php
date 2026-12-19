@@ -4,9 +4,11 @@ use App\Enums\RoleEcole;
 use App\Enums\StatutMandat;
 use App\Models\Campus;
 use App\Models\SchoolMembership;
+use App\Models\SchoolReport;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Activity;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -184,3 +186,14 @@ it('ne conserve qu’une proposition sur une version malgré deux envois simulta
     $this->assertDatabaseCount('page_proposals', 1);
     expect(Activity::where('log_name', 'page')->count())->toBe(1);
 })->with([true, false]);
+
+test('deux dossiers identiques décidés simultanément ne créent qu’un site et aucune école orpheline', function () {
+    $id = compteAdministrateur()->id;
+    $envoi = fn () => ['creer-site', ['auteur' => $id, 'item' => SchoolReport::factory()->create()->id]];
+    $resultats = $this->jouerEnSimultane([$envoi(), $envoi()]);
+    expect(array_filter(array_column($resultats, 'ok')))->toHaveCount(1)
+        ->and(array_column($resultats, 'classe'))->toBe([ValidationException::class]);
+    $this->assertDatabaseCount('institutions', 1);
+    $this->assertDatabaseCount('campuses', 1);
+    $this->assertDatabaseCount('school_memberships', 0);
+});

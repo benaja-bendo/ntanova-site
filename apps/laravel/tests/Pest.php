@@ -104,3 +104,11 @@ function preuveDeSecondFacteur(User $user): array
 {
     return [ExigerAdministration::CLE_SESSION => ['compte' => $user->getKey(), 'a' => time(), 'version' => $user->authVersion()]];
 }
+
+/** Fonction interne active et second facteur, sur un compte fictif. */
+function agentInterne(string $role = 'administrateur'): User
+{
+    Role::from($role)->preparer();
+
+    return tap(User::factory()->withTwoFactor()->create(), fn (User $user) => $user->assignRole($role));
+}

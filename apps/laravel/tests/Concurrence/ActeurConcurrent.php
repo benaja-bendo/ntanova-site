@@ -2,6 +2,7 @@
 
 namespace Tests\Concurrence;
 
+use App\Actions\Ecoles\ExaminerSignalement;
 use App\Actions\Invitations\AccepterInvitation;
 use App\Actions\Invitations\AnnulerInvitation;
 use App\Actions\Invitations\InviterDansUneEcole;
@@ -47,6 +48,9 @@ class ActeurConcurrent
                 Institution::findOrFail($a['institution']),
                 Campus::findOrFail($a['site']),
             )->getKey()],
+            'creer-site' => ['id' => app(ExaminerSignalement::class)->handle(User::findOrFail($a['auteur']), $a['item'], [
+                'revision' => 1, 'geste' => 'creer', 'message' => 'Vérifié', 'nom' => 'École des Plateaux', 'ville' => 'Ouesso', 'type' => 'privee', 'compare' => 1,
+            ], true)->id],
             'horaires' => ['proposition' => app(ProposerHoraires::class)->handle(
                 User::findOrFail($a['auteur']), $a['mandat'], $a['site'], $a['envoi'], 0, ['matin']
             )->id],
