@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 class InstruireRattachement
 {
-    public function __construct(private PerimetreScolaire $perimetre) {}
+    public function __construct(private PerimetreScolaire $perimetre, private LienFamilial $famille) {}
 
     /** @param array<string,mixed> $champs */
     public function demander(User $personne, array $champs, string $role = 'etudiant'): AcademicLink
@@ -58,6 +58,11 @@ class InstruireRattachement
                 $this->perimetre->exiger($mandat->user, $mandat->id, $item->campus_id, PermissionEcole::DeciderLien);
                 $inscription = $this->inscription($item, $item->enrollment_id);
                 $this->verifierBeneficiaire($item, $inscription);
+                $this->famille->verifierIndependance($mandat->user, $inscription);
+                if ($role === 'famille') {
+                    $decision = $item->autorisationFamiliale()->firstOrFail();
+                    abort_if($decision->aReexaminer(), 409);
+                }
                 $item->status = 'actif';
                 $item->accepted_at = now();
             } elseif ($champs['geste'] === 'repondre' && $item->status === 'precision' && filled($champs['message'] ?? null)) {
@@ -106,6 +111,24 @@ class InstruireRattachement
             $item = AcademicLink::query()->where('campus_id', $siteId)->where('kind', $role)->lockForUpdate()->findOrFail($id);
             abort_if($item->user_id === $acteur->id, 403);
             $this->controlerVersion($item, $champs);
+            if ($item->enrollment_id) {
+                $this->famille->verifierIndependance($acteur, $item->inscription);
+            }
+            if ($role === 'famille' && $champs['geste'] === 'suspendre') {
+                abort_unless($item->status === 'actif', 409);
+                $item->status = 'suspendu';
+                $item->revision++;
+                $item->save();
+                $item->tracer($acteur, 'contestation');
+
+                return;
+            }
+            if ($role === 'famille' && $champs['geste'] === 'accepter' && in_array($item->status, ['actif', 'suspendu'], true)) {
+                abort_unless($item->enrollment_id === $champs['inscription'], 404);
+                $this->lier($acteur, $mandat, $item, $this->inscription($item, $champs['inscription']), $champs, false);
+
+                return;
+            }
             if ($champs['geste'] === 'retirer') {
                 $item->retirer($acteur);
 
@@ -155,6 +178,11 @@ class InstruireRattachement
     private function verifierBeneficiaire(AcademicLink $item, Enrollment $inscription): void
     {
         $dossier = StudentRecord::query()->lockForUpdate()->findOrFail($inscription->student_record_id);
+        if (AcademicLink::query()->where('user_id', $item->user_id)->where('kind', '!=', $item->kind)
+            ->whereHas('inscription', fn (Builder $q) => $q->where('student_record_id', $dossier->id))
+            ->where(fn ($q) => $q->whereNotNull('accepted_at')->orWhere(fn ($q) => $q->where('status', 'invitation')->where('invitation_expires_at', '>', now())))->exists()) {
+            throw ValidationException::withMessages(['inscription' => 'Faites vérifier l’identité. Le même compte ne peut pas représenter son propre dossier.']);
+        }
         if ($item->kind === 'etudiant') {
             $echues = AcademicLink::query()->where('kind', 'etudiant')->where('status', 'invitation')->where('invitation_expires_at', '<=', now())
                 ->whereHas('inscription', fn (Builder $q) => $q->where('student_record_id', $dossier->id))->orderBy('id')->lockForUpdate()->get();
@@ -177,6 +205,7 @@ class InstruireRattachement
         }
         abort_unless(User::query()->whereKey($item->user_id)->whereNotNull('email_verified_at')->sharedLock()->exists(), 409);
         $this->verifierBeneficiaire($item, $inscription);
+        $this->famille->verifierIndependance($acteur, $inscription);
         $item->verified_by = $acteur->id;
         $item->membership_id = $mandat->id;
         $item->method = $champs['methode'];
@@ -184,11 +213,14 @@ class InstruireRattachement
         $item->enrollment_id = $inscription->id;
         $item->invitation_expires_at = $invitation ? DatesScolaires::limiteInvitation($champs['repondre_avant'], $inscription->ends_at) : null;
         $item->status = $invitation ? 'invitation' : 'actif';
-        $item->accepted_at = $invitation ? null : now();
+        $item->accepted_at = $invitation ? null : ($item->accepted_at ?? now());
         if ($item->exists) {
             $item->revision++;
         }
         $item->save();
+        if ($item->kind === 'famille') {
+            $this->famille->decider($item, $inscription, $champs);
+        }
         $item->tracer($acteur, $invitation ? 'inviter' : 'accepter');
     }
 

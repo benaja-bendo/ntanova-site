@@ -112,3 +112,5 @@ require __DIR__.'/scolarite.php';
 require __DIR__.'/enseignement.php';
 
 require __DIR__.'/archives.php';
+
+require __DIR__.'/famille.php';

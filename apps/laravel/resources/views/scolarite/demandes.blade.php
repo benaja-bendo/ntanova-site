@@ -2,6 +2,9 @@
 @php($prefixe=$famille?'famille':'scolarite')
 <x-mise-en-page :titre="$famille ? 'Suivre un enfant' : 'Rejoindre une école'">
     <x-essai-scolaire/>
+    @if ($famille)
+        <p>Utilisez votre propre compte. Présentez une demande par enfant et par année. Vous ne pouvez pas inviter quelqu’un d’autre à la place de l’école.</p>
+    @endif
     <p>Cette démarche concerne une inscription existante. Elle ne vaut pas admission. L’établissement vérifie chaque demande avant de donner un accès.</p>
     <details>
         <summary>Demander le rattachement</summary>
@@ -37,7 +40,12 @@
             @foreach ($item->dialogue as $message)
                 <p><strong>{{ $message['auteur'] }}</strong> · {{ $message['texte'] }}</p>
             @endforeach
-            @if ($item->status==='actif' && $item->inscription && ! $item->inscription->terminee())
+            @if ($famille && $item->autorisationFamiliale && in_array($item->status,['invitation','actif','suspendu'],true))
+                @include('famille.perimetre',['autorisation'=>$item->autorisationFamiliale])
+            @endif
+            @if ($famille && $item->status==='actif' && $item->autorisationFamiliale?->aReexaminer())
+                <p>L’accès a pris fin. L’école doit vérifier de nouveau votre lien.</p>
+            @elseif ($item->status==='actif' && $item->inscription && ! $item->inscription->terminee())
                 <p>À la date de début, choisissez l’établissement puis la fonction dans <a href="{{ route('mon-compte') }}">Mon compte</a>.</p>
             @endif
             @if (in_array($item->status,\App\Models\AcademicLink::OUVERTS,true))

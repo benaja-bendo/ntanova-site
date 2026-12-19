@@ -1,0 +1,25 @@
+@php($revoir=in_array($item->status,['actif','suspendu'],true))
+@php($listeFamiliale=$revoir?collect([$item->inscription]):$item->correspondances)
+@forelse ($listeFamiliale as $inscription)
+    @if (!$inscription->terminee())
+        <details>
+            <summary>{{ $revoir?'Réexaminer le lien':'Vérifier la représentation' }} · {{ $inscription->dossier->alias }} · {{ $inscription->groupe->libelle() }}</summary>
+            <form method="post" action="{{ $cible }}">
+                @csrf
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <input type="hidden" name="inscription" value="{{ $inscription->id }}">
+                @include('famille.verification')
+                <button name="geste" value="accepter">Confirmer le lien familial</button>
+            </form>
+        </details>
+    @endif
+@empty
+    <p>Aucune inscription en cours ne correspond à cette demande.</p>
+@endforelse
+@if ($item->status==='actif' && !$item->inscription->terminee())
+    <form method="post" action="{{ $cible }}">
+        @csrf
+        <input type="hidden" name="revision" value="{{ $item->revision }}">
+        <button class="secondaire" name="geste" value="suspendre">Suspendre ce lien contesté</button>
+    </form>
+@endif

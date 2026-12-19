@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -53,6 +54,12 @@ class AcademicLink extends Model
         return $this->belongsTo(SchoolMembership::class, 'membership_id');
     }
 
+    /** @return HasOne<FamilyAuthorization,$this> */
+    public function autorisationFamiliale(): HasOne
+    {
+        return $this->hasOne(FamilyAuthorization::class)->whereNull('superseded_at');
+    }
+
     public const ETATS = ['demande' => 'Demande reçue', 'precision' => 'Précision demandée', 'invitation' => 'Invitation à accepter',
         'actif' => 'Lien vérifié', 'refuse' => 'Demande refusée', 'retire' => 'Lien retiré', 'suspendu' => 'Lien suspendu', 'termine' => 'Inscription terminée'];
 
@@ -81,6 +88,9 @@ class AcademicLink extends Model
         }
         $query->where('user_id', $personne->id)->where('kind', $role)->where('status', 'actif')->whereNull('revoked_at')
             ->whereHas('inscription', fn ($inscription) => $inscription->enCours());
+        if ($role === 'famille') {
+            $query->whereHas('autorisationFamiliale', fn ($a) => $a->enCours());
+        }
     }
 
     /** @param Builder<AcademicLink> $query */

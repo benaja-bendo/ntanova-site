@@ -7,6 +7,7 @@ use App\Actions\Scolarite\InstruireRattachement;
 use App\Actions\Scolarite\PerimetreScolaire;
 use App\Enums\PermissionEcole;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\DecisionScolaireRequest;
 use App\Http\Requests\InscriptionScolaireRequest;
 use App\Models\AcademicLink;
 use App\Models\Campus;
@@ -31,17 +32,17 @@ class ScolariteController extends Controller
         $documents = in_array(PermissionEcole::GererDocuments->value, $droits, true);
         $demandes = $decider ? AcademicLink::query()->where('campus_id', $site)
             ->whereIn('kind', ServicesScolaires::actif('famille') ? ['etudiant', 'famille'] : ['etudiant'])
-            ->whereIn('status', AcademicLink::OUVERTS)->with(['user:id,name,email', 'inscription.groupe'])
+            ->whereIn('status', AcademicLink::OUVERTS)->with(['user:id,name,email', 'inscription.groupe', 'autorisationFamiliale', 'inscription.documents' => fn ($q) => $q->valides()])
             ->orderByRaw("case when status='demande' then 0 else 1 end")->orderByDesc('id')->paginate(10, ['*'], 'liens')->withQueryString() : null;
         foreach ($demandes ?? [] as $lien) {
             if ($lien->status === 'demande') {
                 $lien->setRelation('correspondances', Enrollment::query()->where('campus_id', $site)->where('school_year', $lien->school_year)
                     ->whereNull('closed_at')->where('ends_at', '>', now())->whereHas('dossier', fn ($q) => $q->where('reference', $lien->reference))
-                    ->with(['groupe', 'dossier'])->get());
+                    ->with(['groupe', 'dossier', 'documents' => fn ($q) => $q->valides()])->get());
             }
         }
         $liste = Enrollment::query()->where('campus_id', $site)->with(['groupe', 'dossier'])
-            ->when($documents, fn ($q) => $q->with(['documents' => fn ($q) => $q->valides()]))
+            ->when($documents || ($decider && ServicesScolaires::actif('famille')), fn ($q) => $q->with(['documents' => fn ($q) => $q->valides()]))
             ->orderByDesc('id')->paginate(10, ['*'], 'inscriptions')->withQueryString();
 
         return view('scolarite.gestion', ['mandat' => $choix, 'site' => $lieu,
@@ -78,21 +79,16 @@ class ScolariteController extends Controller
         return back()->with('status', 'Accès au document retiré.');
     }
 
-    public function inviter(Request $request, string $mandat, string $site, string $inscription, InstruireRattachement $action): RedirectResponse
+    public function inviter(DecisionScolaireRequest $request, string $mandat, string $site, string $inscription, InstruireRattachement $action): RedirectResponse
     {
-        $champs = $request->validate(['email' => 'required|email|max:254', 'repondre_avant' => 'required|date_format:Y-m-d', 'methode' => 'required|string|max:40', 'verification' => 'accepted']);
-        $action->inviter($request->user(), $mandat, $site, $inscription, $champs);
+        $action->inviter($request->user(), $mandat, $site, $inscription, $request->validated(), $request->role());
 
         return back()->with('status', 'Vérification enregistrée. La personne retrouve son invitation dans Mon compte.');
     }
 
-    public function traiter(Request $request, string $mandat, string $site, string $lien, InstruireRattachement $action): RedirectResponse
+    public function traiter(DecisionScolaireRequest $request, string $mandat, string $site, string $lien, InstruireRattachement $action): RedirectResponse
     {
-        $champs = $request->validate(['geste' => 'required|in:accepter,refuser,preciser,retirer',
-            'inscription' => 'required_if:geste,accepter|nullable|uuid', 'revision' => 'required|integer|min:1',
-            'message' => 'required_if:geste,refuser,preciser|nullable|string|max:300',
-            'methode' => 'required_if:geste,accepter|nullable|string|max:40', 'verification' => 'accepted_if:geste,accepter']);
-        $action->traiter($request->user(), $mandat, $site, $lien, $champs);
+        $action->traiter($request->user(), $mandat, $site, $lien, $request->validated(), $request->role());
 
         return back()->with('status', 'Décision enregistrée pour cette demande.');
     }

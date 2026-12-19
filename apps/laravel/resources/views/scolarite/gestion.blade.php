@@ -30,6 +30,10 @@
                 <h3>{{ $item->user->name }} · {{ $item->kind==='etudiant'?'Étudiant':'Représentant' }}</h3>
                 <p>{{ $item->user->email }} · {{ $item->school_year }} · {{ $item->reference }}</p>
                 <p>{{ ($item->invitationEchue() ? 'Invitation échue' : \App\Models\AcademicLink::ETATS[$item->status]) }}</p>
+                @if ($item->kind==='famille' && $item->autorisationFamiliale)
+                    @include('famille.perimetre',['autorisation'=>$item->autorisationFamiliale])
+                    @if ($item->autorisationFamiliale->aReexaminer())<p>Réexamen nécessaire avant toute consultation.</p>@endif
+                @endif
                 @foreach ($item->dialogue as $message)
                     <p><strong>{{ $message['auteur']==='Vous'?'Demandeur':'École' }}</strong> · {{ $message['texte'] }}</p>
                 @endforeach
@@ -61,6 +65,18 @@
                         <button>Inviter dans Mon compte</button>
                     </form>
                 </details>
+                @if (\App\Support\ServicesScolaires::actif('famille'))
+                    <details>
+                        <summary>Inviter un représentant</summary>
+                        <form method="post" action="{{ route('famille.inviter',[$mandat,$site,$inscription]) }}">
+                            @csrf
+                            <label>Adresse confirmée de son compte <input type="email" name="email" required></label>
+                            <label>Répondre avant le <input name="repondre_avant" type="date" required></label>
+                            @include('famille.verification')
+                            <button>Inviter ce représentant</button>
+                        </form>
+                    </details>
+                @endif
                 <details>
                     <summary>Terminer cette inscription</summary>
                     <form method="post" action="{{ route('scolarite.clore',[$mandat,$site,$inscription]) }}">

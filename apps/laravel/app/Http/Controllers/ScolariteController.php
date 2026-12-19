@@ -22,7 +22,7 @@ class ScolariteController extends Controller
             'role' => $role,
             'sites' => Campus::query()->publiques()->ouvert()->with('institution')->orderBy('public_number')->get(),
             'liens' => AcademicLink::query()->where('user_id', $request->user()->id)->where('kind', $role)
-                ->whereHas('campus.institution')->with(['campus.institution', 'inscription.groupe', 'mandat' => fn ($q) => $q->open()])->orderByDesc('id')->paginate(10),
+                ->whereHas('campus.institution')->with(['campus.institution', 'inscription.groupe', 'autorisationFamiliale', 'mandat' => fn ($q) => $q->open()])->orderByDesc('id')->paginate(10),
         ]);
     }
 

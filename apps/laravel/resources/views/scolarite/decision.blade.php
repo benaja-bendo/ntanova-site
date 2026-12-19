@@ -1,5 +1,7 @@
-@php($cible=route('scolarite.traiter',[$mandat,$site,$item]))
-@if ($item->status==='demande')
+@php($cible=route($item->kind==='famille'?'famille.traiter':'scolarite.traiter',[$mandat,$site,$item]))
+@if ($item->kind==='famille' && in_array($item->status,['demande','actif','suspendu'],true))
+    @include('famille.decision')
+@elseif ($item->status==='demande')
     <details>
         <summary>Vérifier et rattacher</summary>
         <form method="post" action="{{ $cible }}">

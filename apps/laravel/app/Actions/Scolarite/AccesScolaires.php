@@ -25,11 +25,11 @@ class AccesScolaires
             $liens = AcademicLink::query()->when($historique, fn ($q) => $q->where('user_id', $compte->id)->where('kind', $role)
                 ->whereIn('status', AcademicLink::OUVERTS), fn ($q) => $q->courants($compte, $role))
                 ->whereHas('campus', fn ($q) => $q->whereHas('institution')->when($ecole, fn ($q) => $q->where('institution_id', $ecole)))
-                ->with(['campus', 'inscription.groupe'])->orderBy('id')->get();
+                ->with(['campus', 'inscription.groupe', 'inscription.dossier'])->orderBy('id')->get();
             foreach ($liens as $lien) {
                 $choix->push(['ecole' => $lien->campus->institution_id, 'nom' => $nom,
-                    'detail' => $lien->campus->displayName().' · '.($lien->inscription?->groupe->libelle() ?? $lien->school_year),
-                    'url' => $historique ? route('scolarite.demandes') : route('scolarite.'.$role, $lien)]);
+                    'detail' => $lien->campus->displayName().' · '.($role === 'famille' ? ($historique ? $lien->reference : $lien->inscription->dossier->alias).' · '.$lien->school_year : ($lien->inscription?->groupe->libelle() ?? $lien->school_year)),
+                    'url' => $historique ? route($role === 'famille' ? 'famille.demandes' : 'scolarite.demandes') : route($role === 'famille' ? 'famille.enfant' : 'scolarite.etudiant', $lien)]);
             }
         }
 

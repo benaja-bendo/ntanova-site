@@ -32,6 +32,9 @@
     @if (\App\Support\ServicesScolaires::actif('archives'))
         <p><a href="{{ route('archives.suivi') }}">Corrections de mes archives</a></p>
     @endif
+    @if (\App\Support\ServicesScolaires::actif('famille'))
+        <p><a href="{{ route('famille.demandes') }}">Suivre un enfant et mes demandes de représentant</a></p>
+    @endif
     <p><a href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
     <p><a href="{{ route('representation.index') }}">Représenter une école</a></p>
     <p><a href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
