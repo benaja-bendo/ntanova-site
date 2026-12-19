@@ -40,13 +40,13 @@ php artisan serve --port=8010
 
 `php artisan role:attribuer <adresse> <fonction>` donne la première fonction à un compte.
 
-Dans `pnpm dev:laravel` (racine), l’étape de construction ne fait rien : son filtre `@ntanova/laravel` ne trouve aucun paquet (`apps/laravel/package.json` n’a pas de nom). La commande passe à `composer dev` (`php artisan dev`, non essayé à cette date).
+`pnpm dev:laravel` (racine) construit les feuilles puis lance `composer dev`.
 
 ## Vérifier
 
 | Commande | Ce qu’elle fait réellement |
 | --- | --- |
-| `pnpm test:laravel` (racine) ou `composer test` | Vide le cache de configuration puis lance toute la suite Pest (unitaires, fonctionnels, concurrence). **Ni Pint, ni PHPStan, ni TypeScript** : depuis la racine, « No projects matched the filters » s’affiche et la commande continue. |
+| `pnpm test:laravel` (racine) ou `composer test` | Vide le cache de configuration, puis enchaîne Pint (contrôle seul), PHPStan et toute la suite Pest (unitaires, fonctionnels, concurrence). |
 | `vendor/bin/pint --test` (dans `apps/laravel`) | Style. |
 | `vendor/bin/phpstan analyse` (dans `apps/laravel`) | Analyse statique **de niveau 5** (`phpstan.neon`) sur `app`, `routes` et `database`, pas sur `tests`. |
 | `pnpm --dir apps/relais test` | Tests unitaires du relais. `pnpm --dir apps/relais verif` ajoute format, lint, types et construction. |

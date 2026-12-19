@@ -57,6 +57,8 @@
         ],
         "test": [
             "@php artisan config:clear --ansi @no_additional_args",
+            "@php vendor/bin/pint --test",
+            "@php vendor/bin/phpstan analyse --no-progress --memory-limit=2G",
             "@php artisan test"
         ],
         "post-autoload-dump": [
