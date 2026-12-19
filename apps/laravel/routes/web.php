@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Admin\InvitationController as InvitationAdministrationController;
+use App\Http\Controllers\Admin\RelectureController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\AppareilSecoursController;
 use App\Http\Controllers\ConnexionGoogleController;
 use App\Http\Controllers\Ecole\EspaceController;
+use App\Http\Controllers\Ecole\HorairesController;
 use App\Http\Controllers\Ecole\InvitationController as InvitationEcoleController;
 use App\Http\Controllers\InvitationRecueController;
 use App\Http\Controllers\MonCompteController;
@@ -34,6 +36,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->whereUuid('invitation')->name('mon-compte.invitations.accepter');
     Route::post('/mon-compte/invitations/{invitation}/refuser', [InvitationRecueController::class, 'refuser'])
         ->whereUuid('invitation')->name('mon-compte.invitations.refuser');
+});
+
+Route::middleware(['auth', 'verified', 'throttle:60,1'])->controller(HorairesController::class)
+    ->prefix('/mon-ecole/mandats/{mandat}/sites/{site}/horaires')->whereUuid(['mandat', 'site'])->group(function () {
+        Route::match(['get', 'post'], '/', 'fiche')->name('horaires.fiche');
+        Route::post('/{proposition}', 'reagir')->whereUuid('proposition')->name('horaires.reagir');
+    });
+
+Route::middleware(['auth', 'verified', 'administration:relire'])->controller(RelectureController::class)->group(function () {
+    Route::get('/admin/relecture', 'index')->name('admin.relecture');
+    Route::post('/admin/relecture/{proposition}', 'agir')->whereUuid('proposition')->name('admin.relecture.agir');
 });
 
 Route::view('/admin', 'admin')

@@ -6,7 +6,9 @@ use App\Models\Campus;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Spatie\Activitylog\Models\Activity;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Un mandat actif de gestionnaire sur un site, et l'administrateur qui agit.
@@ -165,3 +167,20 @@ it('fait attendre un octroi tant qu\'une autre transaction tient le verrou du co
     expect($this->resultat($acteur)['ok'])->toBeTrue()
         ->and(SchoolMembership::query()->where('user_id', $beneficiaire->id)->count())->toBe(1);
 });
+
+it('ne conserve qu’une proposition sur une version malgré deux envois simultanés', function (bool $rejeu) {
+    ['mandat' => $mandat, 'site' => $site] = mandatEtAuteur();
+    $autre = SchoolMembership::factory()->gestionnaire($site)->create();
+    $envoi = fn ($droit) => ['horaires', [
+        'site' => $site->id, 'mandat' => $droit->id, 'auteur' => $droit->user_id, 'envoi' => (string) Str::uuid(),
+    ]];
+    $premier = $envoi($mandat);
+    $resultats = $this->jouerEnSimultane([$premier, $rejeu ? $premier : $envoi($autre)]);
+
+    expect(array_filter(array_column($resultats, 'ok')))->toHaveCount($rejeu ? 2 : 1);
+    if (! $rejeu) {
+        expect(array_column($resultats, 'classe'))->toBe([HttpException::class]);
+    }
+    $this->assertDatabaseCount('page_proposals', 1);
+    expect(Activity::where('log_name', 'page')->count())->toBe(1);
+})->with([true, false]);

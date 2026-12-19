@@ -11,6 +11,7 @@ use App\Actions\Mandats\AccorderMandat;
 use App\Actions\Mandats\RetablirMandat;
 use App\Actions\Mandats\RetirerMandat;
 use App\Actions\Mandats\SuspendreMandat;
+use App\Actions\Pages\ProposerHoraires;
 use App\Enums\Publication;
 use App\Enums\Role;
 use App\Enums\RoleEcole;
@@ -46,6 +47,9 @@ class ActeurConcurrent
                 Institution::findOrFail($a['institution']),
                 Campus::findOrFail($a['site']),
             )->getKey()],
+            'horaires' => ['proposition' => app(ProposerHoraires::class)->handle(
+                User::findOrFail($a['auteur']), $a['mandat'], $a['site'], $a['envoi'], 0, ['matin']
+            )->id],
             'accorder' => $this->mandat(app(AccorderMandat::class)->handle(
                 User::findOrFail($a['compte']),
                 RoleEcole::from($a['role']),

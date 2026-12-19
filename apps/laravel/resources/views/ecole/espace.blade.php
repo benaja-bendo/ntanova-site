@@ -7,7 +7,7 @@
     @if ($sites->isNotEmpty())
         <h2>Pages de l’établissement</h2>
         @foreach ($sites as $site)
-            <p>{{ $site->displayName() }}</p>
+            <a class="choix" href="{{ route('horaires.fiche', [$mandat, $site]) }}"><strong>{{ $site->displayName() }}</strong><span>Horaires et suivi des propositions</span></a>
         @endforeach
     @else
         <p>Aucune page à gérer avec cette fonction.</p>

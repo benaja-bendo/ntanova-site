@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
 /**
+ * @property list<string> $shifts
  * @property Publication $publication
  * @property Carbon|null $retired_at
  */
@@ -29,7 +30,7 @@ class Campus extends Model
     /** @use HasFactory<CampusFactory> */
     use HasFactory, HasUuids, SoftDeletes;
 
-    protected $attributes = ['private_status' => 'ouvert'];
+    protected $attributes = ['private_status' => 'ouvert', 'shifts' => '[]', 'page_version' => 0];
 
     /**
      * Get the attributes that should be cast.
@@ -39,6 +40,7 @@ class Campus extends Model
     protected function casts(): array
     {
         return [
+            'shifts' => 'array',
             'publication' => Publication::class,
             'retired_at' => 'datetime',
         ];
