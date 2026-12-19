@@ -101,7 +101,9 @@ final class CollecteController extends Controller
             'formationsVues.*.ditLe' => 'nullable|date', 'direction' => 'nullable|in:vue,absente,refus', 'cloture' => 'nullable|in:oui,non',
             'vusSurPlace' => 'sometimes|array|list|max:10', 'vusSurPlace.*' => 'distinct|in:electricite,eau,cantine,transport,bibliotheque,informatique,terrain_sport,cloture,autre,toilettes']);
         abort_if(DB::table('field_submissions')->where('id', $request->input('id'))->exists(), 409, 'Cet identifiant appartient déjà à un relevé.');
-        if ($request->filled('corrigeReleveId')) {
+        // Un relevé repris de l'ancienne base reste corrigeable par son seul auteur.
+        if ($request->filled('corrigeReleveId') && ! DB::table('field_submissions')
+            ->where('id', $request->input('corrigeReleveId'))->where('relay_id', $auteur->id)->exists()) {
             $this->rapport($auteur, $request->input('corrigeReleveId'));
         }
 

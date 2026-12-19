@@ -27,13 +27,8 @@ class VerifierAdresse extends VerifyEmailRequest
             return parent::authorize();
         }
 
-        $cle = 'verification.'.$this->route('id');
-        if (Cache::get($cle) !== self::destinataire($this->user())) {
-            return false;
-        }
-        Cache::forget($cle);
-
-        return true;
+        // La référence sert jusqu'à son échéance : un second appui retrouve le compte déjà confirmé.
+        return Cache::get('verification.'.$this->route('id')) === self::destinataire($this->user());
     }
 
     private static function destinataire(User $compte): string

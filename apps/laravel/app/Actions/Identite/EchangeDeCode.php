@@ -32,6 +32,8 @@ final class EchangeDeCode
         $attentes = array_slice($session->get('attentes', []), -4, null, true);
         $attentes[$cle] = ['state' => $etat, 'code_verifier' => $session->pull('code_verifier'), 'destination' => $destination];
         $session->put('attentes', $attentes);
+        // Une visite sans compte ouvre une demande : retirer celles qui ne peuvent plus aboutir.
+        DB::table('browser_authorizations')->where('expires_at', '<=', now())->delete();
         DB::table('browser_authorizations')->insert([
             'state_hash' => $cle, 'client_id' => $client->client->getKey(),
             'challenge' => $parametres['code_challenge'], 'expires_at' => now()->addMinutes(15),

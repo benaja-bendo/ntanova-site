@@ -27,3 +27,11 @@ test('la confirmation est opaque, signée, limitée au compte et à son adresse 
 test('le courrier local est inaccessible en dehors du pilote', function () {
     $this->get('/simulation/courrier')->assertNotFound();
 });
+
+test('un second appui sur le lien de confirmation ramène au compte au lieu d’une page interdite', function () {
+    $personne = User::factory()->unverified()->create();
+    $url = (new VerifyEmail)->toMail($personne)->actionUrl;
+    $this->actingAs($personne)->get($url)->assertRedirect();
+    expect($personne->fresh()->hasVerifiedEmail())->toBeTrue();
+    $this->get($url)->assertRedirect();
+});

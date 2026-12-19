@@ -129,3 +129,18 @@ test('la synchronisation de la collecte ne consomme pas la limite du compte ou d
     $this->get('/autre-espace-temoin')->assertNoContent();
     $this->get('/autre-espace-temoin')->assertTooManyRequests();
 });
+
+test('la correction d’un relevé repris de l’ancienne base est reçue pour son seul auteur', function () {
+    $ancien = (string) Str::uuid();
+    DB::table('field_submissions')->insert([
+        'id' => $ancien, 'relay_id' => $this->auteur->id, 'origin' => 'import', 'sign_name' => 'Enseigne reprise', 'status' => 'a_corriger',
+        'taken_at' => now()->subMonth(), 'received_at' => now()->subMonth(), 'payload' => '{}',
+    ]);
+    $correction = ['type' => 'correction', 'corrigeReleveId' => $ancien] + $this->fiche;
+    $autre = User::factory()->create();
+    $autre->assignRole('relais');
+    $this->actingAs($autre)->withHeader('X-Relais-Auteur', $autre->id)->postJson('/api/v1/releves', $correction)->assertNotFound();
+    $this->actingAs($this->auteur)->withHeader('X-Relais-Auteur', $this->auteur->id)->postJson('/api/v1/releves', $correction)->assertCreated();
+    expect(SchoolReport::sole()->evidence['corrigeReleveId'])->toBe($ancien)
+        ->and(DB::table('field_submissions')->value('status'))->toBe('a_corriger');
+});

@@ -1,8 +1,11 @@
 <?php
 
 use App\Actions\Identite\ConnexionNavigateur;
+use App\Actions\Identite\EchangeDeCode;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 
 beforeEach(function () {
     config([
@@ -45,4 +48,21 @@ test('le login crée une seule connexion serveur sans cookie persistant et la d�
     expect($connexion->user_id)->toBe($compte->id);
     $this->post('https://ntanova.test/logout')->assertRedirect();
     expect(DB::table('browser_connections')->sole()->revoked_at)->not->toBeNull();
+});
+
+test('les demandes de connexion expirées ne s’accumulent pas', function () {
+    // Les tests démarrent sans noms d'hôtes : déclarer les seules adresses que le départ nomme.
+    Route::get('/essai/autoriser', fn () => null)->name('connexion.autoriser');
+    Route::get('/essai/retour-ecole', fn () => null)->name('ecole.retour');
+    Route::get('/essai/retour-relais', fn () => null)->name('relais.retour');
+    Route::getRoutes()->refreshNameLookups();
+    $this->artisan('espaces:clients')->assertSuccessful();
+    DB::table('browser_authorizations')->insert([
+        'state_hash' => str_repeat('a', 64), 'client_id' => DB::table('oauth_clients')->value('id'), 'challenge' => 'ancien', 'expires_at' => now()->subSecond(),
+    ]);
+    $requete = Request::create('https://ecole.ntanova.test/');
+    $requete->setLaravelSession(app('session.store'));
+    app(EchangeDeCode::class)->commencer($requete, 'ecole');
+    expect(DB::table('browser_authorizations')->count())->toBe(1)
+        ->and(DB::table('browser_authorizations')->where('challenge', 'ancien')->exists())->toBeFalse();
 });
