@@ -5,6 +5,7 @@ use App\Actions\Gouvernance\TraiterLitige;
 use App\Actions\Invitations\AccepterInvitation;
 use App\Actions\Invitations\InviterDansUneEcole;
 use App\Actions\Invitations\RenvoyerInvitation;
+use App\Actions\Mandats\DeleguerFonction;
 use App\Enums\RoleEcole;
 use App\Enums\StatutInvitation;
 use App\Enums\StatutMandat;
@@ -12,11 +13,13 @@ use App\Exceptions\InvitationImpossible;
 use App\Models\Campus;
 use App\Models\GovernanceCase;
 use App\Models\Institution;
+use App\Models\SchoolFunction;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolOwnership;
 use App\Models\User;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(fn () => Notification::fake());
 
@@ -88,16 +91,27 @@ test('une passation datée fait expirer à son heure les invitations de la direc
     $titre = SchoolOwnership::factory()->create(['institution_id' => $site->institution_id]);
     $inviter = fn (string $email) => app(InviterDansUneEcole::class)->handle($sortant->user, $email, RoleEcole::GestionnaireDePage, $site->institution, $site, mandat: $sortant->fresh());
     $avant = $inviter('avant@exemple.test');
+    // Deux missions proposées avant que le départ soit daté : l'une sans fin, l'autre au-delà de la date.
+    $agent = User::factory()->create();
     $debut = now()->addDays(2)->startOfMinute();
+    $deleguer = fn (array $champs = []) => app(DeleguerFonction::class)->handle($sortant->user, $sortant->id, [
+        'email' => $agent->email, 'site' => $site->id, 'version' => 1,
+        'fonction' => SchoolFunction::factory()->create(['institution_id' => $site->institution_id, 'name' => fake()->unique()->word()])->id, ...$champs]);
+    $sansFin = $deleguer();
+    $longue = $deleguer(['fin' => $debut->copy()->addWeek()->timezone('Africa/Brazzaville')->format('Y-m-d\TH:i')]);
     app(NommerDirection::class)->handle($titre->user, $site->institution, designation(User::factory()->create(),
         ['site' => $site->id, 'sortant' => $sortant->id, 'effet' => $debut->copy()->timezone('Africa/Brazzaville')->format('Y-m-d\TH:i')]), $titre);
     $apres = $inviter('apres@exemple.test');
+    // La direction est encore là : les missions déjà proposées s'acceptent. Une nouvelle reste bornée à son départ.
+    $mandats = [app(AccepterInvitation::class)->handle($sansFin->id, $agent), app(AccepterInvitation::class)->handle($longue->id, $agent)];
+    expect(fn () => $deleguer())->toThrow(ValidationException::class);
     // Même prolongée par l'administration, elle ne dépasse pas la date de départ.
     app(RenvoyerInvitation::class)->handle($avant, agentInterne('gestionnaire_acces'), prolonger: true);
     $this->travelTo($debut->copy()->subSecond());
     expect($avant->refresh()->isPending())->toBeTrue()->and($apres->refresh()->isPending())->toBeTrue();
     $this->travelTo($debut);
-    expect($avant->refresh()->isPending())->toBeFalse()->and($apres->refresh()->isPending())->toBeFalse();
+    expect($avant->refresh()->isPending())->toBeFalse()->and($apres->refresh()->isPending())->toBeFalse()
+        ->and(SchoolMembership::query()->open()->whereKey([$mandats[0]->id, $mandats[1]->id])->count())->toBe(2);
 });
 
 test('un agent promoteur d’un site ne clôt pas le désaccord qui porte sur toute son école', function () {

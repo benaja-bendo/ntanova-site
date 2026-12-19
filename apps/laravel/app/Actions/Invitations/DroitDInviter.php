@@ -52,7 +52,8 @@ class DroitDInviter
 
         return $direction && $fonction && $fonction->revision === $invitation->function_revision
             && (! $fin || $fin->isFuture())
-            && (! $direction->ends_at || ($fin && $fin->lte($direction->ends_at)))
+            // La durée se borne à l’envoi. Un départ daté ensuite n’annule rien avant son heure.
+            && ($invitation->exists || ! $direction->ends_at || ($fin && $fin->lte($direction->ends_at)))
             && (! $fin || ! $invitation->access_starts_at || $fin->gt($invitation->access_starts_at));
     }
 }

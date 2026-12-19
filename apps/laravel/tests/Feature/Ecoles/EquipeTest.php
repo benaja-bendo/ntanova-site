@@ -2,7 +2,9 @@
 
 use App\Actions\Invitations\AccepterInvitation;
 use App\Actions\Mandats\DeleguerFonction;
+use App\Actions\Mandats\QuitterEcole;
 use App\Actions\Mandats\RetirerMandat;
+use App\Actions\Mandats\SuspendreMandat;
 use App\Exceptions\InvitationImpossible;
 use App\Models\Campus;
 use App\Models\SchoolFunction;
@@ -121,4 +123,35 @@ test('un retrait rend caduque une seconde invitation pour le même poste, sans f
     app(RetirerMandat::class)->handle($acces, 'Fin de mission', $direction->user);
     expect(fn () => app(AccepterInvitation::class)->handle($doublon->id, $agent))->toThrow(InvitationImpossible::class);
     expect(app(AccepterInvitation::class)->handle($autrePoste->id, $agent)->school_function_id)->toBe($autre->id);
+});
+
+test('une invitation envoyée avant une suspension ne rouvre rien quand la mission suspendue arrive à échéance', function () {
+    ['direction' => $direction,'agent' => $agent,'champs' => $champs] = exempleEquipe();
+    $deleguer = fn (array $options = []) => app(DeleguerFonction::class)->handle($direction->user, $direction->id, [...$champs, ...$options]);
+    $fin = now()->addDays(5)->startOfMinute();
+    $acces = app(AccepterInvitation::class)->handle($deleguer(['fin' => $fin->copy()->timezone('Africa/Brazzaville')->format('Y-m-d\TH:i')])->id, $agent);
+    $ancienne = $deleguer();
+    $this->travel(1)->days();
+    app(SuspendreMandat::class)->handle($acces, 'Contrôle en cours', $direction->user);
+    $this->travelTo($fin);
+    expect(fn () => app(AccepterInvitation::class)->handle($ancienne->id, $agent))->toThrow(InvitationImpossible::class)
+        ->and($agent->schoolMemberships()->open()->count())->toBe(0);
+    // Proposée après la suspension, une mission est une nouvelle décision.
+    $this->travel(1)->minutes();
+    expect(app(AccepterInvitation::class)->handle($deleguer()->id, $agent)->etatLisible())->toBe('Actif');
+});
+
+test('quitter l’école ferme la mission acceptée et annule celle qui attend encore', function () {
+    ['site' => $site,'direction' => $direction,'agent' => $agent,'champs' => $champs] = exempleEquipe();
+    $deleguer = app(DeleguerFonction::class);
+    $acces = app(AccepterInvitation::class)->handle($deleguer->handle($direction->user, $direction->id, $champs)->id, $agent);
+    $autre = SchoolFunction::factory()->create(['institution_id' => $site->institution_id, 'name' => 'Autre rôle']);
+    $attente = $deleguer->handle($direction->user, $direction->id, [...$champs, 'fonction' => $autre->id]);
+    $ailleurs = SchoolMembership::factory()->gestionnaire()->for($agent)->create();
+    $depart = app(QuitterEcole::class);
+    $preuve = $depart->handle($agent, $site->institution_id, null)['preuve'];
+    $depart->handle($agent, $site->institution_id, null, $preuve);
+    expect(fn () => app(AccepterInvitation::class)->handle($attente->id, $agent))->toThrow(InvitationImpossible::class)
+        ->and($acces->refresh()->etatLisible())->toBe('Retiré')
+        ->and($agent->schoolMemberships()->open()->sole()->id)->toBe($ailleurs->id);
 });

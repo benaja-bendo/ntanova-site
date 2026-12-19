@@ -87,6 +87,11 @@ class InvitationImpossible extends DomainException
         return new self('La personne qui vous a invité n’a plus le droit de le faire : l’invitation est annulée.');
     }
 
+    public static function suspensionDepuisLEnvoi(): self
+    {
+        return new self('Cette mission a été suspendue après l’envoi : l’invitation est annulée.');
+    }
+
     public static function pasEnAttente(): self
     {
         return new self('Cette invitation n’est plus en attente.');

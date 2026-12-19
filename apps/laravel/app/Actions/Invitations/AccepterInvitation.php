@@ -6,10 +6,12 @@ use App\Actions\Gouvernance\PasserDirection;
 use App\Actions\Mandats\AccorderMandat;
 use App\Enums\RoleEcole;
 use App\Enums\StatutInvitation;
+use App\Enums\StatutMandat;
 use App\Exceptions\InvitationImpossible;
 use App\Exceptions\MandatImpossible;
 use App\Models\Campus;
 use App\Models\Institution;
+use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 
@@ -88,6 +90,12 @@ class AccepterInvitation
                     return InvitationImpossible::invitantSansDroit();
                 }
 
+                if ($this->suspenduDepuisLEnvoi($invitation, $compte)) {
+                    $this->cloture->annuler($invitation, null, 'Une suspension est intervenue depuis l’envoi.');
+
+                    return InvitationImpossible::suspensionDepuisLEnvoi();
+                }
+
                 $mandat = $this->mandats->handle($compte, $invitation->role, $institution, $site, User::query()->findOrFail($invitation->invited_by), $invitation);
 
             }
@@ -101,6 +109,17 @@ class AccepterInvitation
 
             return $mandat;
         });
+    }
+
+    /**
+     * Une mission suspendue puis arrivée à échéance ne renaît pas d'une invitation envoyée avant la suspension.
+     * Avant l'échéance, l'invitation reste en attente : AccorderMandat la refuse.
+     */
+    private function suspenduDepuisLEnvoi(SchoolInvitation $invitation, User $compte): bool
+    {
+        return SchoolMembership::query()->where('user_id', $compte->getKey())->where('institution_id', $invitation->institution_id)
+            ->where('campus_id', $invitation->campus_id)->where('role', $invitation->role)->where('school_function_id', $invitation->school_function_id)
+            ->where('status', StatutMandat::Suspendu)->where('ends_at', '<=', now())->where('status_changed_at', '>=', $invitation->created_at)->exists();
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace Tests\Concurrence;
 
+use App\Actions\Ecoles\AdapterFonction;
 use App\Actions\Ecoles\ExaminerSignalement;
 use App\Actions\Gouvernance\NommerDirection;
 use App\Actions\Invitations\AccepterInvitation;
@@ -79,6 +80,7 @@ class ActeurConcurrent
             'suspendre' => $this->mandat(app(SuspendreMandat::class)->handle(SchoolMembership::findOrFail($a['mandat']), 'Suspension de test.', User::findOrFail($a['auteur']))),
             'retirer' => $this->mandat(app(RetirerMandat::class)->handle(SchoolMembership::findOrFail($a['mandat']), 'Retrait de test.', User::findOrFail($a['auteur']))),
             'retablir' => $this->mandat(app(RetablirMandat::class)->handle(SchoolMembership::findOrFail($a['mandat']), User::findOrFail($a['auteur']))),
+            'adapter' => ['fonction' => app(AdapterFonction::class)->handle(User::findOrFail($a['acteur']), $a['mandat'], $a['champs'])['fonction']->getKey()],
             'retirer-site' => ['site' => Campus::findOrFail($a['site'])->update(['publication' => Publication::Retiree, 'retired_at' => now()])],
             'supprimer-site' => ['site' => Campus::findOrFail($a['site'])->delete()],
             'supprimer-etablissement' => ['etablissement' => Institution::findOrFail($a['institution'])->delete()],
