@@ -30,7 +30,7 @@
                         <label><input type="radio" name="site" value="{{ $site->id }}"> {{ $site->displayName() }} · {{ $site->city ?? 'Ville à vérifier' }} {{ $site->district }} @if($site->public_number) · nº {{ $site->public_number }} @endif</label>
                     @endforeach
                     <label><input type="radio" name="ecole" value="{{ $ecole->id }}"> Autre site de cet établissement</label>
-                    <p>{{ $ecole->mandats_globaux }} mandat(s) couvrent toute l’école.</p>
+                    <p>{{ $ecole->mandats_globaux }} mandat(s) et {{ $ecole->promoteurs_globaux }} titre(s) de promoteur couvrent toute l’école.</p>
                 </section>
             @empty
                 <p>Aucun nom trouvé. Essayez un autre mot avant de créer une école.</p>
@@ -52,7 +52,7 @@
             <label>Quartier <input name="quartier" maxlength="120" value="{{ old('quartier',$item->district) }}"></label>
             <label>Libellé du site <input name="libelle" maxlength="120" value="{{ old('libelle') }}"></label>
             @if ($ecoles->count())
-                <label><input type="checkbox" name="portee" value="1"> J’ai vérifié que les mandats de toute l’école pourront couvrir ce site.</label>
+                <label><input type="checkbox" name="portee" value="1"> J’ai vérifié que les mandats et titres portant sur toute l’école pourront couvrir ce site.</label>
                 <button name="geste" value="ajouter">Ajouter à l’établissement choisi</button>
             @endif
             <h3>Créer aussi un établissement</h3>

@@ -36,6 +36,9 @@ class RecevoirSignalement
             'position' => 'nullable|array:latitude,longitude', 'position.latitude' => 'required_with:position|numeric|between:-90,90',
             'position.longitude' => 'required_with:position|numeric|between:-180,180', 'precisionM' => 'nullable|numeric|min:0',
             'remarque' => 'nullable|string|max:500', 'sigle' => 'nullable|string|max:120',
+            'programme' => 'nullable|string|max:500', 'programmesVus' => 'nullable|string|max:1000', 'programmesEnPhoto' => 'boolean',
+            'formationsVues' => 'array|max:100', 'numeroEnseigne' => 'nullable|string|max:40', 'direction' => 'nullable|string|max:40',
+            'repasser' => 'nullable|string|max:200', 'vusSurPlace' => 'array|max:100', 'cloture' => 'nullable|string|max:40',
         ])->validate();
 
         return $this->enregistrer($acteur, ['nom' => $champs['nomEnseigne'], 'type' => $champs['typeEcole'], 'envoi' => $champs['id']], 'relais', $champs);
@@ -56,7 +59,9 @@ class RecevoirSignalement
             if ($precedent) {
                 abort_unless($precedent->author_id === $auteur->id && $precedent->origin === $origine
                     && $precedent->school_name === $champs['nom'] && $precedent->city === ($champs['ville'] ?? null)
-                    && $precedent->district === ($champs['quartier'] ?? null) && $precedent->kind === $champs['type'] && $precedent->evidence === $preuve, 422);
+                    && $precedent->district === ($champs['quartier'] ?? null) && $precedent->kind === $champs['type']
+                    // La base rend 18 là où le téléphone a envoyé 18.0 : on compare les deux sous leur forme enregistrée.
+                    && json_encode($precedent->evidence) === json_encode($preuve), 422);
 
                 return $precedent;
             }

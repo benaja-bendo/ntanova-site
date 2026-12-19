@@ -71,7 +71,8 @@ class ExaminerSignalement
 
         $ecole = $champs['geste'] === 'ajouter' ? Institution::query()->lockForUpdate()->findOrFail($champs['ecole'])
             : Institution::create(['name' => $champs['nom'], 'kind' => $champs['type']]);
-        if ($ecole->memberships()->whereNull('campus_id')->whereNull('revoked_at')->exists() && ! ($champs['portee'] ?? false)) {
+        if (($ecole->memberships()->whereNull('campus_id')->whereNull('revoked_at')->exists()
+            || $ecole->titres()->whereNull('campus_id')->whereNull('revoked_at')->exists()) && ! ($champs['portee'] ?? false)) {
             throw ValidationException::withMessages(['portee' => 'Vérifiez les droits existants sur tout l’établissement avant l’ajout.']);
         }
         $site = new Campus;

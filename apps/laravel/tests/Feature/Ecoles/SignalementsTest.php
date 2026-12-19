@@ -5,6 +5,7 @@ use App\Enums\Role;
 use App\Models\Campus;
 use App\Models\Institution;
 use App\Models\SchoolMembership;
+use App\Models\SchoolOwnership;
 use App\Models\SchoolReport;
 use App\Models\User;
 use Illuminate\Support\Str;
@@ -61,9 +62,15 @@ test('la comparaison des homonymes, un autre campus et le doute sur un transfert
     $params = identifierSite(['ville' => 'Dolisie', 'geste' => 'ajouter', 'ecole' => $centre->institution_id]);
     $this->post($url, $params)->assertSessionHasErrors('portee');
     $this->post($url, $params + ['portee' => '1'])->assertSessionHasNoErrors();
+    // Un promoteur de tout l'établissement couvrira lui aussi le nouveau site.
+    $titre = SchoolOwnership::factory()->create();
+    $autreSite = SchoolReport::factory()->create();
+    $ajout = identifierSite(['ville' => 'Sibiti', 'geste' => 'ajouter', 'ecole' => $titre->institution_id]);
+    $this->post(route('admin.signalements.decider', $autreSite), $ajout)->assertSessionHasErrors('portee');
+    $this->post(route('admin.signalements.decider', $autreSite), $ajout + ['portee' => '1'])->assertSessionHasNoErrors();
     $doute = SchoolReport::factory()->create();
     $this->post(route('admin.signalements.decider', $doute), identifierSite(['geste' => 'examen', 'site' => $centre->id]))->assertSessionHasNoErrors();
-    expect($doute->refresh()->status)->toBe('examen')->and($doute->campus_id)->toBeNull()->and(Institution::count())->toBe(2)
+    expect($doute->refresh()->status)->toBe('examen')->and($doute->campus_id)->toBeNull()->and(Institution::count())->toBe(3)
         ->and($centre->institution->campuses()->count())->toBe(2)->and(SchoolMembership::sole()->id)->toBe($direction->id);
 });
 
@@ -87,10 +94,13 @@ test('le relevé du pilote conserve sa provenance et son propriétaire sans impo
     $champs = ['id' => (string) Str::uuid(), 'lotId' => null, 'type' => 'releve', 'corrigeReleveId' => null, 'position' => ['latitude' => 1.61, 'longitude' => 16.05],
         'precisionM' => 18, 'prisLe' => now()->toIso8601String(), 'reponseDoublon' => null, 'doublonDe' => null,
         'nomEnseigne' => 'Institut des Palmiers', 'niveaux' => ['superieur'], 'typeEcole' => 'publique', 'programme' => null,
-        'programmesVus' => null, 'programmesEnPhoto' => false, 'formationsVues' => [], 'repere' => 'Rond-point', 'numeroEnseigne' => null, 'direction' => null, 'repasser' => null];
+        'programmesVus' => 'A, C', 'programmesEnPhoto' => true, 'formationsVues' => [['intitule' => 'BTS']], 'repere' => 'Rond-point', 'numeroEnseigne' => null,
+        'direction' => 'absente', 'repasser' => 'lundi', 'vusSurPlace' => ['eau'], 'cloture' => 'oui'];
+    $champs['precisionM'] = 18.0;
     $action = app(RecevoirSignalement::class);
     $item = $action->terrain($agent, $agent->id, $champs);
-    expect($item->origin)->toBe('relais')->and($item->evidence['repere'])->toBe('Rond-point')
+    // Tout ce que le téléphone envoie est conservé, et le même envoi rejoué reste « déjà reçu ».
+    expect($item->origin)->toBe('relais')->and(array_diff_key($champs, $item->evidence))->toBe([])
         ->and($action->terrain($agent, $agent->id, $champs)->id)->toBe($item->id)
         ->and(fn () => $action->terrain($agent, (string) Str::uuid(), $champs))->toThrow(HttpException::class);
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post(route('admin.signalements.decider', $item), identifierSite())->assertForbidden();

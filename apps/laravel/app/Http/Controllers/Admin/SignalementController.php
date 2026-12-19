@@ -37,7 +37,10 @@ class SignalementController extends Controller
         abort_if($item->author_id === $request->user()->id && $item->origin !== 'administration', 403);
         $recherche = $request->validate(['nom' => 'nullable|string|max:200'])['nom'] ?? $item->school_name;
         $mots = collect(preg_split('/[\s\'’\-]+/u', mb_strtolower($recherche)) ?: [])->filter(fn ($mot) => mb_strlen($mot) > 2)->take(6);
-        $ecoles = Institution::query()->with(['campuses' => fn ($q) => $q->orderBy('label')])->withCount(['memberships as mandats_globaux' => fn ($q) => $q->whereNull('campus_id')->whereNull('revoked_at')])
+        $ecoles = Institution::query()->with(['campuses' => fn ($q) => $q->orderBy('label')])->withCount([
+            'memberships as mandats_globaux' => fn ($q) => $q->whereNull('campus_id')->whereNull('revoked_at'),
+            'titres as promoteurs_globaux' => fn ($q) => $q->whereNull('campus_id')->whereNull('revoked_at'),
+        ])
             ->where(function ($query) use ($mots, $recherche): void {
                 foreach ($mots->isEmpty() ? [$recherche] : $mots as $mot) {
                     $query->orWhereRaw('strpos(lower(name), lower(?)) > 0', [$mot]);
@@ -59,6 +62,6 @@ class SignalementController extends Controller
         ]);
         $action->handle($request->user(), $id, $champs, true);
 
-        return redirect()->route('admin.signalements.index')->with('status','Décision enregistrée. Aucun mandat créé.');
+        return redirect()->route('admin.signalements.index')->with('status', 'Décision enregistrée. Aucun mandat créé.');
     }
 }
