@@ -12,6 +12,7 @@
         "php": "^8.3",
         "laravel/fortify": "^1.45",
         "laravel/framework": "^13.17",
+        "laravel/socialite": "^5.33",
         "laravel/tinker": "^3.0",
         "spatie/laravel-activitylog": "^5.1",
         "spatie/laravel-permission": "^8.6"

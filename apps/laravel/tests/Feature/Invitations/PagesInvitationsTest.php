@@ -4,7 +4,6 @@ use App\Actions\Mandats\AccorderMandat;
 use App\Enums\Role;
 use App\Enums\RoleEcole;
 use App\Enums\StatutInvitation;
-use App\Http\Middleware\ExigerAdministration;
 use App\Models\Campus;
 use App\Models\Institution;
 use App\Models\SchoolInvitation;
@@ -49,7 +48,7 @@ function parAdministrateur(): TestCase
 {
     $administrateur = enAdministrateur();
 
-    return test()->actingAs($administrateur)->withSession([ExigerAdministration::CLE_SESSION => ['compte' => $administrateur->id, 'a' => time()]]);
+    return test()->actingAs($administrateur)->withSession(preuveDeSecondFacteur($administrateur));
 }
 
 // --- /admin/invitations

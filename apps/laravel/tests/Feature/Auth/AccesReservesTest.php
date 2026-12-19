@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\Role;
-use App\Http\Middleware\ExigerAdministration;
 use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\DB;
@@ -17,12 +16,6 @@ function administrateur(bool $avecTotp = true): User
     $user->assignRole(Role::Administrateur);
 
     return $user;
-}
-
-/** @return array<string, array{compte: mixed, a: int}> */
-function preuveDeSecondFacteur(User $user): array
-{
-    return [ExigerAdministration::CLE_SESSION => ['compte' => $user->getKey(), 'a' => time()]];
 }
 
 test('un invité est renvoyé à la connexion', function (string $page) {

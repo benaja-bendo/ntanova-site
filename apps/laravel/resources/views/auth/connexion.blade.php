@@ -13,6 +13,9 @@
 
         <button type="submit">Se connecter</button>
     </form>
+    @if (config('services.google.enabled'))
+        <p><a href="{{ route('google.depart') }}">Continuer avec Google</a></p>
+    @endif
     <nav>
         <a href="{{ route('password.request') }}">Mot de passe oublié ?</a><br>
         <a href="{{ route('register') }}">Créer un compte</a>

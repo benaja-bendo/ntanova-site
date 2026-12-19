@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\Role;
+use App\Http\Middleware\ExigerAdministration;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use PragmaRX\Google2FA\Google2FA;
 use Tests\Concurrence\ConcurrenceTestCase;
 use Tests\TestCase;
 
@@ -90,4 +92,15 @@ function lancerLaReprise(array $options = []): array
     $code = Artisan::call('reprise:supabase', $options);
 
     return [$code, Artisan::output()];
+}
+
+function codeActuel(User $user): string
+{
+    return app(Google2FA::class)->getCurrentOtp(decrypt($user->two_factor_secret));
+}
+
+/** @return array<string, array{compte: mixed, a: int}> */
+function preuveDeSecondFacteur(User $user): array
+{
+    return [ExigerAdministration::CLE_SESSION => ['compte' => $user->getKey(), 'a' => time(), 'version' => $user->authVersion()]];
 }

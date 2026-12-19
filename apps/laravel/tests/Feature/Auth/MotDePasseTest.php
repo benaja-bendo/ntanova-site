@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 test('le mot de passe oublié envoie un lien puis permet d’en choisir un nouveau', function () {
@@ -53,4 +54,25 @@ test('un jeton invalide est refusé', function () {
         'password' => 'nouveau-mot-de-passe',
         'password_confirmation' => 'nouveau-mot-de-passe',
     ])->assertSessionHasErrors('email');
+});
+
+test('la récupération ferme les sessions sans enlever les deux appareils', function () {
+    Notification::fake();
+    config(['session.driver' => 'database']);
+    $user = User::factory()->withTwoFactor()->create(['backup_two_factor_secret' => encrypt('fictif')]);
+    $autre = User::factory()->create();
+    foreach ([$user, $autre] as $compte) {
+        DB::table('sessions')->insert(['id' => $compte->id, 'user_id' => $compte->id, 'payload' => '', 'last_activity' => time()]);
+    }
+    $this->post(route('password.email'), ['email' => $user->email]);
+    Notification::assertSentTo($user, ResetPassword::class, function (ResetPassword $message) use ($user) {
+        $this->post(route('password.update'), ['email' => $user->email, 'token' => $message->token, 'password' => 'mot-de-passe-corrige', 'password_confirmation' => 'mot-de-passe-corrige'])->assertRedirect(route('login'));
+
+        return true;
+    });
+    $this->assertDatabaseMissing('sessions', ['id' => $user->id]);
+    $this->assertDatabaseHas('sessions', ['id' => $autre->id]);
+    expect($user->refresh()->backup_two_factor_secret)->not->toBeNull();
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'mot-de-passe-corrige'])->assertRedirect(route('two-factor.login'));
+    $this->assertGuest();
 });

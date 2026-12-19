@@ -6,14 +6,20 @@ use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
+use App\Http\Middleware\ExigerAdministration;
+use App\Http\Requests\DefiDeuxAppareils;
 use App\Http\Responses\ReponseLienReinitialisationUniforme;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
+use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
+use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Laravel\Fortify\Fortify;
+use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest;
 use Laravel\Fortify\LoginRateLimiter;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -23,6 +29,7 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(TwoFactorLoginRequest::class, DefiDeuxAppareils::class);
         $this->app->bind(FailedPasswordResetLinkRequestResponse::class, ReponseLienReinitialisationUniforme::class);
     }
 
@@ -31,6 +38,15 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Event::listen(TwoFactorAuthenticationChallenged::class, function ($event): void {
+            session()->put(['login.expiration' => now()->addMinutes(5)->timestamp, 'login.version' => $event->user->authVersion()]);
+        });
+        Event::listen(TwoFactorAuthenticationDisabled::class, function ($event): void {
+            $event->user->forceFill(['backup_two_factor_secret' => null])->save();
+            $event->user->fermerAutresSessions();
+            session()->forget(['appareil', ExigerAdministration::CLE_SESSION]);
+        });
+
         Fortify::loginView('auth.connexion');
         Fortify::registerView('auth.inscription');
         Fortify::requestPasswordResetLinkView('auth.mot-de-passe-oublie');

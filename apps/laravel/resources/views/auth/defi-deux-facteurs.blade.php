@@ -1,6 +1,8 @@
 <x-mise-en-page titre="Double vérification">
     <form method="POST" action="{{ route('two-factor.login.store') }}">
         @csrf
+        <label for="appareil">Appareil utilisé</label>
+        <select name="appareil" id="appareil"><option value="principal">Principal</option><option value="secours">De secours</option></select>
         <label for="code">Code de l’application d’authentification</label>
         <input id="code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus>
         <x-erreur champ="code" />

@@ -33,6 +33,9 @@
 
     <h2>Double vérification</h2>
 
+    @if (! $personne->password)
+        <p>Pour configurer la double vérification, créez un mot de passe via le lien de récupération envoyé à votre adresse confirmée.</p>
+    @endif
     @if ($enAttente)
         <p>Scannez ce code avec une application d’authentification, puis saisissez le code qu’elle affiche.</p>
         <div>{!! $personne->twoFactorQrCodeSvg() !!}</div>
@@ -46,6 +49,26 @@
         </form>
     @elseif ($actif)
         <p>La double vérification est active.</p>
+        <h3>Appareil de secours</h3>
+        <p>Pour changer d’appareil, reconnectez-vous avec celui que vous gardez puis confirmez votre mot de passe dans les dix minutes.</p>
+        @if ($personne->backup_two_factor_secret)
+            <form method="POST" action="{{ route('appareil.perte') }}">@csrf
+                <button>Conserver cet appareil et retirer l’autre</button>
+            </form>
+        @elseif (session('appareil.id') === $personne->id && session('appareil.expiration') > now()->timestamp)
+            <p>Saisissez cette clé sur le deuxième appareil dans les cinq minutes.</p>
+            <code>{{ decrypt(session('appareil.cle')) }}</code>
+            <form method="POST" action="{{ route('appareil.confirmer') }}">@csrf
+                <label for="confirmation">Code à six chiffres du deuxième appareil</label>
+                <input type="text" name="code" id="confirmation" inputmode="numeric" autocomplete="one-time-code" required>
+                <x-erreur champ="code"/>
+                <button>Confirmer cet appareil</button>
+            </form>
+        @else
+            <form method="POST" action="{{ route('appareil.preparer') }}">@csrf
+                <button>Ajouter un appareil de secours</button>
+            </form>
+        @endif
     @else
         <p>La double vérification n’est pas active.</p>
         <form method="POST" action="{{ route('two-factor.enable') }}">

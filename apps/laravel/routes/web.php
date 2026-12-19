@@ -1,11 +1,25 @@
 <?php
 
 use App\Http\Controllers\Admin\InvitationController as InvitationAdministrationController;
+use App\Http\Controllers\AppareilSecoursController;
+use App\Http\Controllers\ConnexionGoogleController;
 use App\Http\Controllers\Ecole\InvitationController as InvitationEcoleController;
 use App\Http\Controllers\InvitationRecueController;
 use App\Http\Controllers\MonCompteController;
 use App\Models\SchoolInvitation;
 use Illuminate\Support\Facades\Route;
+
+Route::middleware(['guest', 'throttle:10,1'])->group(function () {
+    Route::get('/connexion/google', [ConnexionGoogleController::class, 'depart'])->name('google.depart');
+    Route::get('/connexion/google/retour', [ConnexionGoogleController::class, 'retour'])->name('google.retour');
+});
+
+Route::middleware(['auth', 'verified', 'password.confirm', 'throttle:5,1'])
+    ->controller(AppareilSecoursController::class)->prefix('mon-compte/appareil')->name('appareil.')->group(function () {
+        Route::post('preparer', 'preparer')->name('preparer');
+        Route::post('confirmer', 'confirmer')->name('confirmer');
+        Route::post('perte', 'perte')->name('perte');
+    });
 
 Route::get('/', function () {
     return view('welcome');
@@ -25,6 +39,18 @@ Route::view('/admin', 'admin')
     ->name('admin');
 
 Route::middleware(['auth', 'verified', 'administration'])->prefix('admin/invitations')->name('admin.invitations.')->group(function () {
+    Route::middleware(['guest', 'throttle:10,1'])->group(function () {
+        Route::get('/connexion/google', [ConnexionGoogleController::class, 'depart'])->name('google.depart');
+        Route::get('/connexion/google/retour', [ConnexionGoogleController::class, 'retour'])->name('google.retour');
+    });
+
+    Route::middleware(['auth', 'verified', 'password.confirm', 'throttle:5,1'])
+        ->controller(AppareilSecoursController::class)->prefix('mon-compte/appareil')->name('appareil.')->group(function () {
+            Route::post('preparer', 'preparer')->name('preparer');
+            Route::post('confirmer', 'confirmer')->name('confirmer');
+            Route::post('perte', 'perte')->name('perte');
+        });
+
     Route::get('/', [InvitationAdministrationController::class, 'index'])->name('index');
     Route::post('/', [InvitationAdministrationController::class, 'store'])->name('store');
     Route::post('/{invitation}/annuler', [InvitationAdministrationController::class, 'annuler'])->whereUuid('invitation')->name('annuler');
@@ -32,6 +58,18 @@ Route::middleware(['auth', 'verified', 'administration'])->prefix('admin/invitat
 });
 
 Route::middleware(['auth', 'verified', 'can:viewAny,'.SchoolInvitation::class])->prefix('mon-ecole/invitations')->name('ecole.invitations.')->group(function () {
+    Route::middleware(['guest', 'throttle:10,1'])->group(function () {
+        Route::get('/connexion/google', [ConnexionGoogleController::class, 'depart'])->name('google.depart');
+        Route::get('/connexion/google/retour', [ConnexionGoogleController::class, 'retour'])->name('google.retour');
+    });
+
+    Route::middleware(['auth', 'verified', 'password.confirm', 'throttle:5,1'])
+        ->controller(AppareilSecoursController::class)->prefix('mon-compte/appareil')->name('appareil.')->group(function () {
+            Route::post('preparer', 'preparer')->name('preparer');
+            Route::post('confirmer', 'confirmer')->name('confirmer');
+            Route::post('perte', 'perte')->name('perte');
+        });
+
     Route::get('/', [InvitationEcoleController::class, 'index'])->name('index');
     Route::post('/', [InvitationEcoleController::class, 'store'])->name('store');
     Route::post('/{invitation}/annuler', [InvitationEcoleController::class, 'annuler'])->whereUuid('invitation')->name('annuler');

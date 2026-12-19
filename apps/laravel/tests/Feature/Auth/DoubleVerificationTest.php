@@ -3,11 +3,6 @@
 use App\Models\User;
 use PragmaRX\Google2FA\Google2FA;
 
-function codeActuel(User $user): string
-{
-    return app(Google2FA::class)->getCurrentOtp(decrypt($user->two_factor_secret));
-}
-
 test('l’activation passe par la confirmation du mot de passe puis par un code valide', function () {
     $user = User::factory()->create();
 
@@ -65,4 +60,50 @@ test('un code de secours ouvre la session et ne sert qu’une fois', function ()
     $this->assertAuthenticatedAs($user);
 
     expect($user->fresh()->recoveryCodes())->not->toContain($codeDeSecours);
+});
+
+test('un deuxième appareil confirmé remplace le téléphone perdu sans réutiliser un code', function () {
+    $user = User::factory()->withTwoFactor()->create();
+    $ancien = $user->two_factor_secret;
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
+        ->post(route('appareil.preparer'))->assertForbidden();
+    $this->withSession(preuveDeSecondFacteur($user))->post(route('appareil.preparer'))->assertRedirect(route('mon-compte'));
+    $cle = decrypt(session('appareil.cle'));
+    $code = app(Google2FA::class)->getCurrentOtp($cle);
+    $this->get(route('mon-compte'))->assertOk()->assertSee($cle)->assertHeader('Cache-Control', 'no-store, private');
+    $this->post(route('appareil.confirmer'), ['code' => $code])->assertSessionHasNoErrors();
+    $this->get(route('mon-compte'))->assertDontSee($cle);
+    $this->post(route('logout'));
+
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password']);
+    $this->post(route('two-factor.login.store'), ['code' => $code, 'appareil' => 'secours'])->assertSessionHasErrors('code');
+    $this->assertGuest();
+    $suivant = app(Google2FA::class)->oathTotp($cle, app(Google2FA::class)->getTimestamp() + 1);
+    $this->post(route('two-factor.login.store'), ['code' => $suivant, 'appareil' => 'secours'])->assertRedirect(route('mon-compte'));
+    $this->assertAuthenticatedAs($user);
+    $this->withSession(['auth.password_confirmed_at' => time()])->post(route('appareil.perte'))->assertRedirect(route('mon-compte'));
+    expect(decrypt($user->refresh()->two_factor_secret))->toBe($cle);
+    expect($user->backup_two_factor_secret)->toBeNull();
+    expect($user->two_factor_secret)->not->toBe($ancien);
+});
+
+test('un défi abandonné expire et un changement de mot de passe invalide le défi en cours', function (bool $attendre) {
+    $this->freezeTime();
+    $user = User::factory()->withTwoFactor()->create();
+    $this->post(route('login.store'), ['email' => $user->email, 'password' => 'password']);
+    if ($attendre) {
+        $this->travel(6)->minutes();
+    } else {
+        $user->forceFill(['password' => 'mot-de-passe-different'])->save();
+    }
+    $this->post(route('two-factor.login.store'), ['code' => codeActuel($user)])->assertRedirect(route('login'));
+    $this->assertGuest();
+})->with([true, false]);
+
+test('un appareil déjà confirmé ne peut pas être remplacé par une nouvelle activation forcée', function () {
+    $user = User::factory()->withTwoFactor()->create();
+    $cle = $user->two_factor_secret;
+    $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()])
+        ->post(route('two-factor.enable'), ['force' => true])->assertForbidden();
+    expect($user->refresh()->two_factor_secret)->toBe($cle);
 });

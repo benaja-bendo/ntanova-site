@@ -25,6 +25,8 @@ class PoserPreuveSecondFacteur
         session()->put(ExigerAdministration::CLE_SESSION, [
             'compte' => $event->user->getAuthIdentifier(),
             'a' => now()->getTimestamp(),
+            'appareil' => request()->filled('recovery_code') ? 'code' : (session()->pull('defi_secours', false) ? 'secours' : 'principal'),
+            'version' => $event->user->authVersion(),
         ]);
     }
 }
