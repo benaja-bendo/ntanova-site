@@ -84,6 +84,11 @@ async function envoyerUneFiche(api: Api, fiche: FicheLocale): Promise<boolean> {
   const { relais } = api;
   const envoyes = { ...fiche.envoyes };
   const confirmerAuteur = async () => {
+    if (api.nom === 'laravel') {
+      const etat = await api.session.etat();
+      if (etat === 'reconnecter') throw new ErreurSession('Le compte a changé.');
+      if (etat === 'hors_ligne') throw new ErreurReseau('Le réseau est indisponible.');
+    }
     const actuel = (await api.session.utilisateur())?.id ?? null;
     if (!appartientAuCompte(fiche, actuel)) throw new ErreurSession('Le compte a changé.');
   };
@@ -122,20 +127,20 @@ async function envoyerUneFiche(api: Api, fiche: FicheLocale): Promise<boolean> {
       if (blocage) throw blocage;
     } else if (geste === 'releve') {
       await confirmerAuteur();
-      await relais.envoyerReleve(versReleve(fiche));
+      await relais.envoyerReleve(versReleve(fiche), fiche.compteId ?? undefined);
       envoyes.releve = true;
       await base.fiches.update(fiche.id, { envoyes: { ...envoyes } });
     } else if (geste === 'contact') {
       const contact = versContact(fiche);
       if (contact) {
         await confirmerAuteur();
-        await relais.envoyerContact(contact);
+        await relais.envoyerContact(contact, fiche.compteId ?? undefined);
       }
       // Les personnes en plus, une à une : chacune s'efface du téléphone dès que la base l'a reçue, et celle qui n'est pas
       // arrivée repart seule au prochain essai (sans doublon : son identifiant est le sien).
       for (const autre of versAutresPersonnes(fiche)) {
         await confirmerAuteur();
-        await relais.envoyerContact(autre);
+        await relais.envoyerContact(autre, fiche.compteId ?? undefined);
         await base.fiches.update(fiche.id, (f) => {
           f.autresPersonnes = (f.autresPersonnes ?? []).filter((p) => p.id !== autre.contactId);
         });
@@ -145,7 +150,7 @@ async function envoyerUneFiche(api: Api, fiche: FicheLocale): Promise<boolean> {
     } else {
       for (const photo of pretes) {
         await confirmerAuteur();
-        await relais.envoyerPhoto(fiche.id, photo);
+        await relais.envoyerPhoto(fiche.id, photo, fiche.compteId ?? undefined);
         // Reçue : le fichier s'efface du téléphone, la ligne reste (une photo ne repart jamais deux fois).
         await base.fiches.update(fiche.id, (f) => {
           f.photos = f.photos.map((p) =>
@@ -314,7 +319,12 @@ async function envoyer(api: Api): Promise<ResultatEnvoi> {
   // NTanova pourquoi un envoi ne passe pas.
   for (const erreur of await base.erreurs.toArray()) {
     try {
-      await api.relais.signalerErreur(erreur);
+      if (api.nom === 'laravel') {
+        if (erreur.compteId !== compte) continue;
+        const etat = await api.session.etat();
+        if (etat !== 'pret') return etat;
+      }
+      await api.relais.signalerErreur(erreur, compte);
       await base.erreurs.delete(erreur.id);
     } catch {
       break;

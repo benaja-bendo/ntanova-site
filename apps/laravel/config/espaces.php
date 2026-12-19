@@ -14,6 +14,8 @@ if ($hotes !== [] && (count(array_unique($hotes)) !== 3
 
 return [
     'hotes' => $hotes,
+    'relais' => env('RELAIS_PUBLIC_PATH'),
+    'disque' => env('RELAIS_PRIVATE_DISK', 'local'),
     'simulation' => env('NTANOVA_SIMULATION') === 'fictive' && config('app.env') === 'local'
         && in_array($hotes['site'] ?? null, ['ntanova.test', 'ntanova.localhost'], true),
 ];

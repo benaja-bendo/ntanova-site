@@ -3,6 +3,7 @@
 use App\Http\Controllers\ConnexionEspaceController;
 use App\Http\Controllers\DeconnexionEspaceController;
 use App\Http\Controllers\Ecole\EspaceController;
+use App\Http\Controllers\Relais\ApplicationController;
 use Illuminate\Support\Facades\Route;
 
 Route::group(array_filter(['domain' => config('espaces.hotes.site')]), __DIR__.'/site.php');
@@ -21,6 +22,15 @@ if (config('espaces.hotes')) {
         Route::get('/', [EspaceController::class, 'entree'])->middleware(['auth', 'verified'])->name('ecole.entree');
     });
     Route::domain(config('espaces.hotes.relais'))->group(function () {
-        Route::view('/', 'espaces.entree', ['titre' => 'Espace relais', 'espace' => 'relais'])->middleware(['auth', 'verified', 'role:relais'])->name('relais');
+        Route::middleware(['auth', 'verified', 'role:relais'])->group(function () {
+            Route::get('/', ApplicationController::class)->name('relais');
+            Route::get('/{parcours}', ApplicationController::class)
+                ->where('parcours', '(?:missions|ajouter|fiches|contact|compte|premiers-pas|aide)(?:/[a-zA-Z0-9_-]+)?')->name('relais.parcours');
+            Route::get('/compte-personnel', fn () => to_route('mon-compte'))->name('relais.compte');
+            Route::get('/annuaire/ecoles/{numero}', fn (string $numero) => redirect(rtrim(route('accueil'), '/').'/ecoles/'.$numero.'/'))
+                ->where('numero', '[a-z0-9-]+')->name('relais.annuaire');
+            Route::get('/ouvrir', fn () => to_route('relais'))->name('relais.ouvrir');
+        });
+        require __DIR__.'/terrain.php';
     });
 }

@@ -2,7 +2,7 @@
  * La session de l'appareil : l'API branchée, le compte connecté et ce qui suit une connexion ou une déconnexion.
  * `utilisateur` : `undefined` avant la première lecture, `null` sans compte.
  *
- * Session unique : elle est partagée avec « Mon compte », « Mon école » et l'administration (`ntanova-session`, IndexedDB).
+ * Avec Laravel, seul le serveur relie les sessions des différents espaces. La liaison locale permet le travail hors ligne.
  * Une déconnexion ou un changement de compte dans un autre onglet ferme l'écran sans toucher aux fiches gardées dans le
  * téléphone (`ntanova-relais`).
  */
@@ -39,10 +39,11 @@ export const useSession = create<EtatSession>()((set, get) => ({
     try {
       const api = await obtenirApi();
       set({ api });
-      const compte = await api.session.utilisateur();
+      const compte = await (api.session.ouvrir?.() ?? api.session.utilisateur());
       await preparerMemoire(compte);
       set({ utilisateur: compte });
     } catch (e) {
+      set({ utilisateur: null });
       void journaliser('demarrage', 'api', e);
     }
   },

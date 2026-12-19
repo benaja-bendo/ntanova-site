@@ -4,11 +4,7 @@
     <p>{{ $item->city ?? 'Localité à préciser' }} {{ $item->district }} · {{ $item::TYPES[$item->kind] }}</p>
     <p>{{ $item->evidence['precision'] ?? $item->evidence['repere'] ?? '' }}</p>
     @if ($item->origin === 'relais')
-        <p>Observation du {{ $item->evidence['prisLe'] }} · {{ $item->evidence['type'] }}</p>
-        <p>{{ $item->evidence['remarque'] ?? '' }}</p>
-        @if (isset($item->evidence['position']))
-            <p>Position relevée · {{ $item->evidence['position']['latitude'] }}, {{ $item->evidence['position']['longitude'] }}</p>
-        @endif
+        @include('admin.observation',['item'=>$item])
     @endif
     @foreach ($item->dialogue as $entree)
         <p><strong>{{ $entree['action']==='repondre' ? 'Déclarant' : 'NTanova' }}</strong> · {{ $entree['texte'] }}</p>

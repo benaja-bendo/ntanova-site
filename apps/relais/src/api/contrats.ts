@@ -31,6 +31,11 @@ import type {
 export type EtatSession = 'pret' | 'hors_ligne' | 'reconnecter';
 
 export interface PortSession {
+  /** Ouvre la session avec le serveur du compte personnel, ou reprend la liaison locale sans réseau. */
+  ouvrir?(): Promise<Utilisateur | null>;
+  resoudreFermeture?(): Promise<boolean>;
+  motifDeFermeture?(): string | null;
+  adresses?(): { compte: string; site: string };
   /** L'utilisateur gardé sur le téléphone, même hors ligne et même si son jeton a expiré. `GET /moi` */
   utilisateur(): Promise<Utilisateur | null>;
   /** `POST /auth/google` */
@@ -96,13 +101,13 @@ export interface PortRelais {
     titulaire: string,
   ): Promise<void>;
   /** `POST /releves` */
-  envoyerReleve(releve: ReleveAEnvoyer): Promise<Reponse>;
+  envoyerReleve(releve: ReleveAEnvoyer, auteur?: string): Promise<Reponse>;
   /** Dépose le fichier au chemin `<relevé>/<photo>.<webp|jpg>`, puis l'enregistre. `PUT /photos/{releve}/{photo}` */
-  envoyerPhoto(releveId: string, photo: PhotoPrete): Promise<Reponse>;
+  envoyerPhoto(releveId: string, photo: PhotoPrete, auteur?: string): Promise<Reponse>;
   /** `POST /contacts` */
-  envoyerContact(contact: ContactAEnvoyer): Promise<Reponse>;
+  envoyerContact(contact: ContactAEnvoyer, auteur?: string): Promise<Reponse>;
   /** `POST /erreurs` */
-  signalerErreur(erreur: ErreurAEnvoyer): Promise<Reponse>;
+  signalerErreur(erreur: ErreurAEnvoyer, auteur?: string): Promise<Reponse>;
 }
 
 // L'administration -----------------------------------------------------------

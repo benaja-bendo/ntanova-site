@@ -1,22 +1,12 @@
-// Le pilote Laravel parle HTTP : routes, jeton, et traduction des réponses en erreurs que la file d'envoi sait traiter.
+// Le pilote Laravel parle HTTP : routes, droits, et traduction des réponses en erreurs que la file d'envoi sait traiter.
 // `fetch` est simulé ; aucun serveur n'est nécessaire.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ErreurRejet, ErreurReseau, ErreurSession } from '@/domain/erreurs';
 import type { PhotoPrete, ReleveAEnvoyer } from '@/domain/types';
 
-vi.mock('@/config/env', () => ({
-  env: {
-    pilote: 'laravel',
-    laravelUrl: 'https://api.exemple.test/',
-    supabaseUrl: undefined,
-    supabaseCle: undefined,
-    googleClientId: undefined,
-    guideUrl: 'https://exemple.test/guide/',
-  },
-}));
-
-const { creerApiLaravel } = await import('@/api/laravel');
-const { ecrireSessionLaravel, effacerSessionLaravel } = await import('@/api/laravel/client');
+import { creerApiLaravel } from '@/api/laravel';
+import { appeler, autoriser } from '@/api/laravel/client';
+import { lireLiaison, verrouiller } from '@/api/laravel/liaison';
 
 interface Appel {
   url: string;
@@ -39,36 +29,76 @@ function simuler(reponses: (Response | Error)[]) {
 }
 
 const json = (corps: unknown, statut = 200) =>
-  new Response(JSON.stringify(corps), { status: statut });
+  new Response(JSON.stringify(corps), {
+    status: statut,
+    headers: { 'Content-Type': 'application/json' },
+  });
 
 const releve = { id: 'r1', nomEnseigne: '[École 1]' } as unknown as ReleveAEnvoyer;
 
+const moi = {
+  id: 'u1',
+  prenom: 'Awa',
+  statut: 'actif',
+  lotId: null,
+  csrf: 'formulaire',
+  reference: 'navigation',
+  site: '/',
+  compte: '/mon-compte',
+};
 beforeEach(async () => {
   vi.stubGlobal('navigator', { onLine: true });
-  await ecrireSessionLaravel({ jeton: 'jeton-api', utilisateur: { id: 'u1', email: null } });
+  simuler([json(moi)]);
+  await creerApiLaravel().session.ouvrir?.();
 });
-
 afterEach(async () => {
   vi.unstubAllGlobals();
-  await effacerSessionLaravel();
+  autoriser(null);
+  const liaison = await lireLiaison();
+  if (liaison) await verrouiller(liaison.reference, false);
 });
-
-describe('les routes et le jeton', () => {
-  it('lit le profil sur /api/v1/moi avec le jeton de la session', async () => {
-    const appels = simuler([json({ id: 'u1', prenom: 'Awa', statut: 'actif', lotId: null })]);
-    const profil = await creerApiLaravel().relais.monProfil();
-    expect(profil.prenom).toBe('Awa');
-    expect(appels[0]?.url).toBe('https://api.exemple.test/api/v1/moi');
-    expect(appels[0]?.init.headers).toMatchObject({ Authorization: 'Bearer jeton-api' });
+describe('la session personnelle du navigateur', () => {
+  it('lit le profil sur le même hôte sans secret persistant dans le profil ou la liaison', async () => {
+    const appels = simuler([json(moi)]);
+    const { session, relais } = creerApiLaravel();
+    await session.ouvrir?.();
+    expect(appels[0]?.url).toBe('/api/v1/moi');
+    expect(appels[0]?.init).toMatchObject({
+      credentials: 'same-origin',
+      mode: 'same-origin',
+      redirect: 'error',
+      cache: 'no-store',
+    });
+    expect(appels[0]?.init.headers).not.toHaveProperty('Authorization');
+    expect(await relais.monProfil()).toEqual({
+      id: 'u1',
+      prenom: 'Awa',
+      statut: 'actif',
+      lotId: null,
+    });
+    expect(await lireLiaison()).toEqual({
+      cle: 'courante',
+      id: 'u1',
+      reference: 'navigation',
+      etat: 'ouverte',
+    });
   });
-
-  it('sans session, aucun appel ne part : la session est perdue', async () => {
-    await effacerSessionLaravel();
+  it('sans preuve de formulaire, aucune écriture ne part', async () => {
+    autoriser(null);
     const appels = simuler([]);
-    await expect(creerApiLaravel().relais.monProfil()).rejects.toBeInstanceOf(ErreurSession);
+    await expect(creerApiLaravel().relais.envoyerReleve(releve, 'u1')).rejects.toBeInstanceOf(
+      ErreurSession,
+    );
     expect(appels).toHaveLength(0);
   });
-
+  it('refuse un auteur absent, un autre compte et un hôte externe', async () => {
+    const appels = simuler([]);
+    const { relais } = creerApiLaravel();
+    await expect(relais.envoyerReleve(releve)).rejects.toBeInstanceOf(ErreurSession);
+    await expect(relais.envoyerReleve(releve, 'u2')).rejects.toBeInstanceOf(ErreurSession);
+    await expect(appeler('https://exemple.test')).rejects.toThrow();
+    expect(appels).toHaveLength(0);
+  });
   it('envoie une photo en corps brut avec ses métadonnées en en-têtes', async () => {
     const appels = simuler([json({ reponse: 'recu' }, 201)]);
     const photo = {
@@ -81,12 +111,14 @@ describe('les routes et le jeton', () => {
       prisLe: '2026-12-01T10:00:00.000Z',
       onYVoit: ['signboard', 'entrance'],
     } as unknown as PhotoPrete;
-    expect(await creerApiLaravel().relais.envoyerPhoto('r1', photo)).toBe('recu');
-    expect(appels[0]?.url).toBe('https://api.exemple.test/api/v1/photos/r1/p1');
+    expect(await creerApiLaravel().relais.envoyerPhoto('r1', photo, 'u1')).toBe('recu');
+    expect(appels[0]?.url).toBe('/api/v1/photos/r1/p1');
     expect(appels[0]?.init.method).toBe('PUT');
     expect(appels[0]?.init.body).toBe(photo.contenu);
     expect(appels[0]?.init.headers).toMatchObject({
       'Content-Type': 'image/webp',
+      'X-CSRF-TOKEN': 'formulaire',
+      'X-Relais-Auteur': 'u1',
       'X-Photo-Role': 'signboard',
       'X-Photo-Largeur': '800',
       'X-Photo-On-Y-Voit': 'signboard,entrance',
@@ -95,16 +127,23 @@ describe('les routes et le jeton', () => {
 });
 
 describe('les réponses d’un envoi', () => {
-  it('« reçu » à la première fois, « déjà reçu » au rejeu (409)', async () => {
-    simuler([json({ reponse: 'recu' }, 201), json({ message: 'déjà là' }, 409)]);
+  it('« reçu » à la première fois, « déjà reçu » au rejeu identique', async () => {
+    simuler([json({ reponse: 'recu' }, 201), json({ reponse: 'deja_recu' }, 200)]);
     const { relais } = creerApiLaravel();
-    expect(await relais.envoyerReleve(releve)).toBe('recu');
-    expect(await relais.envoyerReleve(releve)).toBe('deja_recu');
+    expect(await relais.envoyerReleve(releve, 'u1')).toBe('recu');
+    expect(await relais.envoyerReleve(releve, 'u1')).toBe('deja_recu');
   });
 
+  it('un conflit sur le contenu reste expliqué, une page HTML ou une réponse sans accusé laisse la fiche en attente', async () => {
+    const { relais } = creerApiLaravel();
+    simuler([json({}, 409), new Response('<html></html>'), json({})]);
+    await expect(relais.envoyerReleve(releve, 'u1')).rejects.toBeInstanceOf(ErreurRejet);
+    await expect(relais.envoyerReleve(releve, 'u1')).rejects.toThrow(/indisponible/);
+    await expect(relais.envoyerReleve(releve, 'u1')).rejects.toThrow(/Accusé/);
+  });
   it('un réseau qui lâche laisse la fiche en file (ErreurReseau)', async () => {
     simuler([new TypeError('Failed to fetch')]);
-    await expect(creerApiLaravel().relais.envoyerReleve(releve)).rejects.toBeInstanceOf(
+    await expect(creerApiLaravel().relais.envoyerReleve(releve, 'u1')).rejects.toBeInstanceOf(
       ErreurReseau,
     );
   });
@@ -112,7 +151,7 @@ describe('les réponses d’un envoi', () => {
   it('un refus (403, 422) sort de la file avec son message et son code', async () => {
     simuler([json({ code: '42501', message: 'Compte relais inactif.' }, 403)]);
     const erreur = await creerApiLaravel()
-      .relais.envoyerReleve(releve)
+      .relais.envoyerReleve(releve, 'u1')
       .catch((e: unknown) => e);
     expect(erreur).toBeInstanceOf(ErreurRejet);
     expect(erreur).toMatchObject({ code: '42501', message: 'Compte relais inactif.' });
@@ -120,7 +159,7 @@ describe('les réponses d’un envoi', () => {
 
   it('un 401 dit que la session est perdue', async () => {
     simuler([json({ message: 'Non authentifié.' }, 401)]);
-    await expect(creerApiLaravel().relais.envoyerReleve(releve)).rejects.toBeInstanceOf(
+    await expect(creerApiLaravel().relais.envoyerReleve(releve, 'u1')).rejects.toBeInstanceOf(
       ErreurSession,
     );
   });
@@ -128,7 +167,7 @@ describe('les réponses d’un envoi', () => {
   it('une panne du serveur (503) n’est ni un refus ni une session perdue', async () => {
     simuler([json({ message: 'maintenance' }, 503)]);
     const erreur = await creerApiLaravel()
-      .relais.envoyerReleve(releve)
+      .relais.envoyerReleve(releve, 'u1')
       .catch((e: unknown) => e);
     expect(erreur).toBeInstanceOf(Error);
     expect(erreur).not.toBeInstanceOf(ErreurRejet);
@@ -137,36 +176,52 @@ describe('les réponses d’un envoi', () => {
   });
 });
 
-describe('la session', () => {
-  it('se connecte avec Google, garde le jeton sur le téléphone et se relit sans réseau', async () => {
-    await effacerSessionLaravel();
-    const appels = simuler([
-      json({ jeton: 'nouveau-jeton', utilisateur: { id: 'u2', email: 'a@exemple.test' } }),
-    ]);
-    const { session } = creerApiLaravel();
-    expect(await session.utilisateur()).toBeNull();
-    await session.connecterAvecGoogle('jeton-google', 'nonce');
-    expect(JSON.parse(String(appels[0]?.init.body))).toEqual({
-      jeton: 'jeton-google',
-      nonce: 'nonce',
-    });
-    expect(appels[0]?.init.headers).not.toHaveProperty('Authorization');
-    expect(await session.utilisateur()).toEqual({ id: 'u2', email: 'a@exemple.test' });
+describe('la liaison hors ligne', () => {
+  it('ne reçoit jamais l’identité de Google directement sur le téléphone', async () => {
+    const appels = simuler([]);
+    await expect(
+      creerApiLaravel().session.connecterAvecGoogle('simulation', 'nonce'),
+    ).rejects.toBeInstanceOf(ErreurSession);
+    expect(appels).toHaveLength(0);
   });
-
-  it('un jeton refusé par le serveur (401) demande de se reconnecter, un réseau coupé non', async () => {
+  it('retrouve l’auteur sans réseau et le verrouille quand le serveur refuse la session', async () => {
     const { session } = creerApiLaravel();
     simuler([new TypeError('Failed to fetch')]);
     expect(await session.etat()).toBe('hors_ligne');
-    simuler([json({ message: 'expiré' }, 401)]);
+    vi.stubGlobal('navigator', { onLine: false });
+    expect((await session.ouvrir?.())?.id).toBe('u1');
+    vi.stubGlobal('navigator', { onLine: true });
+    simuler([json({ message: 'Session terminée' }, 401)]);
     expect(await session.etat()).toBe('reconnecter');
     expect(await session.utilisateur()).toBeNull();
   });
-
-  it('se déconnecter efface la session locale même si le réseau échoue', async () => {
+  it('verrouille immédiatement, puis confirme la fermeture de cette session au retour', async () => {
     const { session } = creerApiLaravel();
-    simuler([new TypeError('Failed to fetch')]);
+    vi.stubGlobal('navigator', { onLine: false });
     await session.deconnecter();
+    expect(await session.ouvrir?.()).toBeNull();
     expect(await session.utilisateur()).toBeNull();
+    expect(await lireLiaison()).toEqual({
+      cle: 'courante',
+      etat: 'fermeture',
+      reference: 'navigation',
+    });
+    vi.stubGlobal('navigator', { onLine: true });
+    const appels = simuler([json(moi), new Response(null, { status: 204 })]);
+    expect(await session.resoudreFermeture?.()).toBe(true);
+    expect(appels[1]?.url).toBe('/api/v1/auth/deconnexion');
+    expect(await lireLiaison()).toBeUndefined();
+  });
+  it('ne ferme jamais la session suivante', async () => {
+    const { session } = creerApiLaravel();
+    await session.deconnecter();
+    const appels = simuler([json({ csrf: 'nouveau', reference: 'suivante' })]);
+    expect(await session.resoudreFermeture?.()).toBe(true);
+    expect(appels).toHaveLength(1);
+  });
+  it('un accès suspendu interrompt toute la file', async () => {
+    simuler([json({ code: 'acces_inactif' }, 403)]);
+    expect(await creerApiLaravel().session.etat()).toBe('reconnecter');
+    expect(await lireLiaison()).toBeUndefined();
   });
 });

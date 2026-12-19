@@ -1,3 +1,4 @@
+import { collecteLocale } from '@/config/env';
 /**
  * Les écrans de l'espace relais et leurs adresses (après le dièse : `#/fiches/<id>`). Chaque écran est chargé à la demande
  * (« Ajouter une école » est le plus lourd) ; le tout reste disponible hors ligne, le service worker garde tous les fichiers.
@@ -42,6 +43,7 @@ export const routeur = createHashRouter([
       {
         path: 'mission/:ecoleId',
         lazy: async () => {
+          if (collecteLocale) return { element: <Navigate to="/missions" replace /> };
           const { Mission } = await import('@/features/missions/Mission');
           return {
             element: <AvecIdentifiant parametre="ecoleId" propriete="ecoleId" Ecran={Mission} />,
@@ -81,7 +83,10 @@ export const routeur = createHashRouter([
       },
       {
         path: 'paie',
-        lazy: async () => ({ Component: (await import('@/features/paie/MaPaie')).MaPaie }),
+        lazy: async () =>
+          collecteLocale
+            ? { element: <Navigate to="/missions" replace /> }
+            : { Component: (await import('@/features/paie/MaPaie')).MaPaie },
       },
       {
         path: 'compte',
@@ -96,6 +101,8 @@ export const routeur = createHashRouter([
       {
         path: 'aide/:sujet?',
         lazy: async () => {
+          if (collecteLocale)
+            return { Component: (await import('@/features/aide/Collecte')).AideCollecte };
           const { AideRoute } = await import('@/features/aide/AideRoute');
           return { Component: AideRoute };
         },

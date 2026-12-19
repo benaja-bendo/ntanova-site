@@ -1,5 +1,6 @@
 /** Le journal des erreurs de l'application, envoyé avec les fiches. Aucune donnée personnelle. */
-import { base } from '@/db/base-locale';
+import { collecteLocale } from '@/config/env';
+import { base, compteConnecte } from '@/db/base-locale';
 
 declare const __VERSION_APP__: string;
 
@@ -14,7 +15,8 @@ export async function journaliser(ecran: string, code: string, erreur?: unknown)
       survenueLe: new Date().toISOString(),
       ecran,
       code,
-      detail: detail?.slice(0, 500) ?? null,
+      ...(collecteLocale ? { compteId: await compteConnecte() } : {}),
+      detail: collecteLocale ? null : (detail?.slice(0, 500) ?? null),
       versionApp,
       appareil: navigator.userAgent.slice(0, 200),
     });

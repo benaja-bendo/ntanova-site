@@ -35,6 +35,12 @@ class SignalementController extends Controller
     {
         $item = SchoolReport::query()->findOrFail($id);
         abort_if($item->author_id === $request->user()->id && $item->origin !== 'administration', 403);
+        if ($item->origin === 'relais') {
+            $item->load('photos');
+            if ($request->user()->roles()->where('name', 'administrateur')->where('guard_name', 'web')->exists()) {
+                $item->load('contacts');
+            }
+        }
         $recherche = $request->validate(['nom' => 'nullable|string|max:200'])['nom'] ?? $item->school_name;
         $mots = collect(preg_split('/[\s\'’\-]+/u', mb_strtolower($recherche)) ?: [])->filter(fn ($mot) => mb_strlen($mot) > 2)->take(6);
         $ecoles = Institution::query()->with(['campuses' => fn ($q) => $q->orderBy('label')])->withCount([

@@ -1,3 +1,4 @@
+import { collecteLocale } from '@/config/env';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   lireNumeroDePaie,
@@ -97,12 +98,24 @@ export function Compte() {
           <span className="flex min-w-0 flex-1 flex-col">
             {profil?.prenom && <b>{profil.prenom}</b>}
             <span className="truncate text-[13px] text-muted-foreground">
-              Compte Google · {email ?? 'connecté'}
+              {collecteLocale ? (
+                'Compte personnel NTanova'
+              ) : (
+                <>Compte Google · {email ?? 'connecté'}</>
+              )}
             </span>
           </span>
         </section>
 
-        <NumeroDePaie />
+        {collecteLocale ? (
+          <LigneLien
+            href={api.session.adresses?.().compte ?? '/compte-personnel'}
+            titre="Mon compte personnel"
+            detail="Accès et invitations sur le site"
+          />
+        ) : (
+          <NumeroDePaie />
+        )}
 
         <MonTelephone />
 
@@ -117,35 +130,45 @@ export function Compte() {
             aria-label="Aide du relais"
             className="flex flex-col [&>a]:border-t [&>a]:border-border"
           >
-            <LigneLien
-              to="/aide/entrer"
-              titre="Quoi dire en entrant"
-              detail="la phrase, et ce qu’on ne fait jamais"
-            />
-            <LigneLien
-              to="/aide/regles"
-              titre="Les règles du relais"
-              detail="photos, accord, ce qui ne se publie pas"
-            />
-            <LigneLien
-              to="/aide/paie"
-              titre="Comment je suis payé"
-              detail="ce qui compte, quand, sur quel numéro"
-            />
-            <a
-              href={LIEN_CONTACT_RELAIS}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-[72px] items-center gap-3 px-4 py-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
-            >
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <b className="text-[17px]">Écrire à NTanova</b>
-                <span className="text-sm text-muted-foreground">
-                  un souci avec l’application ou une fiche
-                </span>
-              </span>
-              <IconeOuvrir className="size-5" />
-            </a>
+            {collecteLocale ? (
+              <LigneLien
+                to="/aide"
+                titre="Relever une école"
+                detail="Position, contact, photo et envoi hors ligne"
+              />
+            ) : (
+              <>
+                <LigneLien
+                  to="/aide/entrer"
+                  titre="Quoi dire en entrant"
+                  detail="la phrase, et ce qu’on ne fait jamais"
+                />
+                <LigneLien
+                  to="/aide/regles"
+                  titre="Les règles du relais"
+                  detail="photos, accord, ce qui ne se publie pas"
+                />
+                <LigneLien
+                  to="/aide/paie"
+                  titre="Comment je suis payé"
+                  detail="ce qui compte, quand, sur quel numéro"
+                />
+                <a
+                  href={LIEN_CONTACT_RELAIS}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-h-[72px] items-center gap-3 px-4 py-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <b className="text-[17px]">Écrire à NTanova</b>
+                    <span className="text-sm text-muted-foreground">
+                      un souci avec l’application ou une fiche
+                    </span>
+                  </span>
+                  <IconeOuvrir className="size-5" />
+                </a>
+              </>
+            )}
           </nav>
         </section>
 
@@ -159,7 +182,16 @@ export function Compte() {
             <AlertDialogHeader>
               <AlertDialogTitle>Se déconnecter&nbsp;?</AlertDialogTitle>
               {reste &&
-                avertissementDeDeconnexion(reste, enLigne).map((phrase) => (
+                [
+                  ...avertissementDeDeconnexion(reste, collecteLocale || enLigne),
+                  ...(collecteLocale
+                    ? [
+                        enLigne
+                          ? 'Cette action ferme vos espaces dans ce navigateur.'
+                          : 'La collecte se verrouille tout de suite. Rouvrez-la en ligne pour fermer vos espaces dans ce navigateur.',
+                      ]
+                    : []),
+                ].map((phrase) => (
                   <AlertDialogDescription key={phrase}>{phrase}</AlertDialogDescription>
                 ))}
             </AlertDialogHeader>

@@ -44,21 +44,13 @@ src/
 Les frontières sont gardées par ESLint (`eslint.config.js`) : `domain/` ne dépend de rien ; seul `api/supabase/` connaît
 `@supabase/*` ; l'interface n'importe jamais un pilote, seulement `@/api`.
 
-### Changer de serveur (Supabase → Laravel)
+### Utiliser Laravel en local
 
-Tout ce que l'application demande au serveur passe par `src/api/contrats.ts`. Le pilote se choisit **sans toucher au code** :
-
-```bash
-VITE_API_DRIVER=laravel
-VITE_LARAVEL_URL=https://api.ntanova.example
-```
-
-Le pilote Laravel est écrit ; il attend les routes REST de `apps/laravel`. Le contrat des routes, des réponses et des
-erreurs : [`src/api/README.md`](src/api/README.md).
+Depuis la racine du dépôt, construire avec `node outils/espaces/construire-relais.mjs`. Le serveur local des trois espaces sert ce paquet à la racine de l’hôte relais avec son [API Laravel](src/api/README.md). L’aide y est intégrée et les missions et paiements ne sont pas ouverts.
 
 ### Ce qui ne s'affaiblit jamais (comme sur le site Astro)
 
-- Chaque envoi porte un identifiant créé sur le téléphone : « reçu » ou « déjà reçu » (409). Jamais d'`upsert`.
+- Chaque envoi porte un identifiant créé sur le téléphone : « reçu » ou « déjà reçu » si le contenu est identique. Jamais d'`upsert`.
 - Ordre d'une fiche : relevé, contact, photos. La file ne se bloque jamais ; une fiche refusée ne retient pas les suivantes.
 - Photos lues en mémoire avant l'envoi, sous 200 Ko ; l'enseigne seule est obligatoire ; jamais d'enfant.
 - Fiches et photos dans IndexedDB, **jamais** `localStorage` (`tests/unitaires/hors-ligne.test.ts` le garde).
@@ -74,5 +66,5 @@ erreurs : [`src/api/README.md`](src/api/README.md).
 
 ## Hors du périmètre
 
-- Le guide du relais (page statique de ntanova.com) n'est pas copié : l'écran « Aide » y renvoie (`VITE_GUIDE_URL`).
+- Avec le pilote historique, le guide du relais (page statique de ntanova.com) n'est pas copié : l'écran « Aide » y renvoie (`VITE_GUIDE_URL`).
 - Les en-têtes de sécurité (CSP) se posent à l'hébergement ; l'ancien `outils/csp.mjs` est propre au site Astro.

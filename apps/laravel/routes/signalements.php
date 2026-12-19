@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Admin\JustificatifController;
 use App\Http\Controllers\Admin\SignalementController as Examen;
 use App\Http\Controllers\SignalementController;
 use Illuminate\Support\Facades\Route;
@@ -15,6 +16,7 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
     ->prefix('/admin/signalements')->name('admin.signalements.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'creer')->name('creer');
+        Route::get('/{id}/photos/{photo}', JustificatifController::class)->whereUuid(['id', 'photo'])->name('photo');
         Route::get('/{id}', 'examiner')->whereUuid('id')->name('examiner');
         Route::post('/{id}', 'decider')->whereUuid('id')->name('decider');
     });

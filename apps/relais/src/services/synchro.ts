@@ -40,11 +40,13 @@ export async function actualiser(api: Api): Promise<ResultatEnvoi> {
           return null;
         }),
         // La paie ne se lit que pour être affichée : une panne ici n'arrête ni l'envoi ni le reste de la lecture.
-        relais.maPaie().catch((erreur: unknown) => {
-          if (erreur instanceof ErreurReseau || erreur instanceof ErreurSession) throw erreur;
-          void journaliser('synchro', 'paie_illisible', erreur);
-          return null;
-        }),
+        api.nom === 'laravel'
+          ? Promise.resolve(null)
+          : relais.maPaie().catch((erreur: unknown) => {
+              if (erreur instanceof ErreurReseau || erreur instanceof ErreurSession) throw erreur;
+              void journaliser('synchro', 'paie_illisible', erreur);
+              return null;
+            }),
       ]);
       if ((await api.session.utilisateur())?.id !== profil.id) return 'reconnecter';
       await Promise.all([

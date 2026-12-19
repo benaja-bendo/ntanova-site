@@ -44,6 +44,23 @@ class RecevoirSignalement
         return $this->enregistrer($acteur, ['nom' => $champs['nomEnseigne'], 'type' => $champs['typeEcole'], 'envoi' => $champs['id']], 'relais', $champs);
     }
 
+    /** L'ordre des champs JSON ne change pas la preuve. Celui des listes est significatif.
+     * @param  array<array-key,mixed>  $donnees
+     */
+    private function canonique(array $donnees): string
+    {
+        if (! array_is_list($donnees)) {
+            ksort($donnees);
+        }
+        foreach ($donnees as $cle => $valeur) {
+            if (is_array($valeur)) {
+                $donnees[$cle] = ['objet' => $this->canonique($valeur)];
+            }
+        }
+
+        return json_encode($donnees, JSON_THROW_ON_ERROR);
+    }
+
     /** @param array<string,mixed> $champs
      * @param  array<string,mixed>  $preuve
      */
@@ -61,7 +78,8 @@ class RecevoirSignalement
                     && $precedent->school_name === $champs['nom'] && $precedent->city === ($champs['ville'] ?? null)
                     && $precedent->district === ($champs['quartier'] ?? null) && $precedent->kind === $champs['type']
                     // La base rend 18 là où le téléphone a envoyé 18.0 : on compare les deux sous leur forme enregistrée.
-                    && json_encode($precedent->evidence) === json_encode($preuve), 422);
+                    && $this->canonique($precedent->evidence) === $this->canonique($preuve),
+                    $origine === 'relais' ? 409 : 422, 'La référence a déjà été utilisée pour un envoi différent.');
 
                 return $precedent;
             }

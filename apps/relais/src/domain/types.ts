@@ -217,6 +217,7 @@ export interface ContactAEnvoyer {
 }
 
 export interface ErreurAEnvoyer {
+  compteId?: string | null;
   id: string;
   survenueLe: string;
   ecran: string | null;

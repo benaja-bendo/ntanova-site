@@ -1,3 +1,4 @@
+import { collecteLocale } from '@/config/env';
 /**
  * La position est bloquée : ce qui se passe, pourquoi, et quoi faire sur CE téléphone (ticket #72). Le texte est écrit
  * pour le téléphone et le navigateur que le relais utilise (`src/modele/aide-position.ts`) : un iPhone avec Chrome se
@@ -61,14 +62,16 @@ export function AidePosition({
           Reprendre la position
         </button>
         <div className="flex flex-wrap gap-2">
-          <a
-            className={classeBouton({ variant: 'outline', size: 'sm' })}
-            href={LIEN_CONTACT_POSITION}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Écrire à NTanova
-          </a>
+          {!collecteLocale && (
+            <a
+              className={classeBouton({ variant: 'outline', size: 'sm' })}
+              href={LIEN_CONTACT_POSITION}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Écrire à NTanova
+            </a>
+          )}
           <button
             type="button"
             className={classeBouton({ variant: 'outline', size: 'sm' })}

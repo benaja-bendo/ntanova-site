@@ -5,7 +5,16 @@ import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { join, extname } from 'node:path';
 import { readFileSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
-import { outils, laravel, noms, lire, fichier, ports, environnement } from './environnement.mjs';
+import {
+  outils,
+  laravel,
+  relaisPublic,
+  noms,
+  lire,
+  fichier,
+  ports,
+  environnement,
+} from './environnement.mjs';
 
 const cle = randomBytes(32).toString('base64url');
 const php = spawn(
@@ -23,6 +32,9 @@ const types = {
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.html': 'text/html; charset=UTF-8',
+  '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
 };
 const securite = {
   'content-security-policy':
@@ -43,6 +55,23 @@ function repondre(alias) {
     if (!entrees.includes(hote) || (!alias && req.socket.servername !== hote)) return erreur(421);
     if (!/^\/(?![\\/])/.test(req.url)) return erreur(400);
     const chemin = req.url.split('?')[0];
+    if (
+      /^\/(?:assets\/[\w.-]+\.(?:css|js|woff2)|polices\/[\w-]+\.woff2|icones\/icone-(?:192|512)\.png|index\.html|sw\.js|registerSW\.js|manifest\.webmanifest|apple-touch-icon\.png|favicon\.svg|workbox-[\w-]+\.js)$/.test(
+        chemin,
+      )
+    ) {
+      if (hote !== entrees[2] || !['GET', 'HEAD'].includes(req.method)) return erreur(404);
+      const ressource = join(relaisPublic, chemin);
+      if (!existsSync(ressource)) return erreur(404);
+      res.writeHead(200, {
+        ...securite,
+        'content-type': types[extname(chemin)],
+        'cache-control': chemin.startsWith('/assets/')
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache',
+      });
+      return res.end(readFileSync(ressource));
+    }
     if (chemin.startsWith('/build/') || chemin === '/favicon.ico') {
       if (
         !['GET', 'HEAD'].includes(req.method) ||

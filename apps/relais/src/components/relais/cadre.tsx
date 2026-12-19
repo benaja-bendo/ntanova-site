@@ -1,3 +1,4 @@
+import { collecteLocale } from '@/config/env';
 /**
  * Le cadre des écrans de l'espace relais, d'après les planches v2 (canevas du fondateur, 13/11) : l'en-tête blanc avec le
  * titre en Source Serif 4, et la barre du bas à quatre onglets. Tailwind et shadcn seulement (DESIGN_SYSTEM.md, § 6).
@@ -159,7 +160,7 @@ export function LigneLien({
 }
 
 const onglets = [
-  { chemin: 'missions', libelle: 'Missions', Icone: IconeMissions },
+  { chemin: 'missions', libelle: collecteLocale ? 'Collecte' : 'Missions', Icone: IconeMissions },
   { chemin: 'fiches', libelle: 'Mes fiches', Icone: IconeFiche },
   { chemin: 'paie', libelle: 'Ma paie', Icone: IconePaie },
   { chemin: 'compte', libelle: 'Compte', Icone: IconeCompte },
@@ -171,28 +172,33 @@ export function BarreDuBas() {
   const ecran = ['lot', 'mission', 'aide'].includes(ecranLu) ? 'missions' : ecranLu;
   return (
     <nav
-      className="sticky bottom-0 z-10 grid grid-cols-4 border-t border-border bg-card"
+      className={cn(
+        'sticky bottom-0 z-10 grid border-t border-border bg-card',
+        collecteLocale ? 'grid-cols-3' : 'grid-cols-4',
+      )}
       aria-label="Espace relais"
     >
-      {onglets.map(({ chemin, libelle, Icone }) => {
-        const ouvert = ecran === chemin;
-        return (
-          <Link
-            key={chemin}
-            to={`/${chemin}`}
-            aria-current={ouvert ? 'page' : undefined}
-            className={cn(
-              'flex min-h-16 flex-col items-center justify-center gap-0.5 pt-[9px] pb-3 text-xs font-bold no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset',
-              ouvert
-                ? 'text-primary-strong shadow-[inset_0_3px_0_var(--marque)]'
-                : 'text-muted-foreground',
-            )}
-          >
-            <Icone className="size-[22px]" aria-hidden />
-            {libelle}
-          </Link>
-        );
-      })}
+      {onglets
+        .filter((o) => !collecteLocale || o.chemin !== 'paie')
+        .map(({ chemin, libelle, Icone }) => {
+          const ouvert = ecran === chemin;
+          return (
+            <Link
+              key={chemin}
+              to={`/${chemin}`}
+              aria-current={ouvert ? 'page' : undefined}
+              className={cn(
+                'flex min-h-16 flex-col items-center justify-center gap-0.5 pt-[9px] pb-3 text-xs font-bold no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring focus-visible:ring-inset',
+                ouvert
+                  ? 'text-primary-strong shadow-[inset_0_3px_0_var(--marque)]'
+                  : 'text-muted-foreground',
+              )}
+            >
+              <Icone className="size-[22px]" aria-hidden />
+              {libelle}
+            </Link>
+          );
+        })}
     </nav>
   );
 }

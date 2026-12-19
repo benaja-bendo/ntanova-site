@@ -1,9 +1,14 @@
+import { useState } from 'react';
+import { ApercuPhotos } from '@/features/ajouter/DejaRecu';
+import { ecrirePosition } from '@/domain/coordonnees';
+import { collecteLocale } from '@/config/env';
 /**
  * « Une de mes fiches » (lot F du ticket 165, canevas « Espace relais ») : ce que le relais lit quand il ouvre une de ses
  * fiches. Où elle en est (envoyée, acceptée, en ligne) ; la raison de NTanova en cas de refus ou de correction ; « Voir la
  * page de l'école » quand elle est en ligne ; ce qui vient de son relevé ; ce qui manque encore ; ce qu'elle rapporte. Tout
  * vient de ce que le téléphone garde : l'écran marche hors ligne.
  */
+import { useRelais } from '@/stores/useRelais';
 import { appartientAuCompte } from '@/domain/compte';
 import {
   ceQuiManqueEncore,
@@ -33,6 +38,9 @@ import { Bande, ChargementEcran, EtatVide } from '@/components/relais/etats';
 import { GestesDeLaFiche } from '@/features/fiches/MesFiches';
 
 export function UneFiche({ releveId }: { releveId: string }) {
+  const { api } = useRelais();
+  const [photos, montrer] = useState(false);
+  const site = api.session.adresses?.().site.replace(/\/$/, '') ?? '';
   const recus = useRequete(() => lireMemoire('releves'));
   const paie = useRequete(async () => (await lireMemoire('paie')) ?? null);
   // Ses fiches dans le téléphone : celle-ci tant qu'elle n'est pas partie, et une correction qui en serait déjà partie.
@@ -154,7 +162,7 @@ export function UneFiche({ releveId }: { releveId: string }) {
         {!(recu.statut === 'a_corriger' && corrigee) && <GestesDeLaFiche id={recu.id} />}
         {enLigne && (
           <Button variant="outline" size="lg" className="w-full" asChild>
-            <a href={`/ecoles/${recu.pageEnLigne}/`} target="_blank" rel="noopener">
+            <a href={`${site}/ecoles/${recu.pageEnLigne}/`} target="_blank" rel="noopener">
               <IconeOuvrirAilleurs />
               Voir la page de l’école
             </a>
@@ -171,6 +179,9 @@ export function UneFiche({ releveId }: { releveId: string }) {
           <dl className="m-0">
             {[
               ...contenu,
+              ...(collecteLocale && recu.position
+                ? [{ libelle: 'Position relevée', valeur: ecrirePosition(recu.position) }]
+                : []),
               ...(recu.contactConfirmeLe
                 ? [
                     {
@@ -192,6 +203,19 @@ export function UneFiche({ releveId }: { releveId: string }) {
               </div>
             ))}
           </dl>
+          {collecteLocale && recu.photos.length > 0 && (
+            <div className="mb-3 flex flex-col gap-2">
+              <Button
+                variant="outline"
+                size="lg"
+                aria-expanded={photos}
+                onClick={() => montrer(!photos)}
+              >
+                {photos ? 'Masquer les photos' : 'Voir les photos reçues'}
+              </Button>
+              {photos && <ApercuPhotos releveId={recu.id} roles={recu.photos} />}
+            </div>
+          )}
         </section>
 
         {manques.length > 0 && (
@@ -216,18 +240,20 @@ export function UneFiche({ releveId }: { releveId: string }) {
           </section>
         )}
 
-        <section
-          aria-label="Ce qu’elle rapporte"
-          className={cn(
-            'flex justify-between gap-2.5 rounded-md px-3.5 py-3 text-[15px]',
-            sesPaies ? 'bg-succes text-succes-foreground' : 'bg-muted text-foreground',
-          )}
-        >
-          <span>{paieTexte.texte}</span>
-          {paieTexte.montant && (
-            <b className="whitespace-nowrap tabular-nums">{paieTexte.montant}</b>
-          )}
-        </section>
+        {!collecteLocale && (
+          <section
+            aria-label="Ce qu’elle rapporte"
+            className={cn(
+              'flex justify-between gap-2.5 rounded-md px-3.5 py-3 text-[15px]',
+              sesPaies ? 'bg-succes text-succes-foreground' : 'bg-muted text-foreground',
+            )}
+          >
+            <span>{paieTexte.texte}</span>
+            {paieTexte.montant && (
+              <b className="whitespace-nowrap tabular-nums">{paieTexte.montant}</b>
+            )}
+          </section>
+        )}
       </main>
       <BarreDuBas />
     </div>

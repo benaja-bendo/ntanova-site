@@ -1,3 +1,4 @@
+import { collecteLocale } from '@/config/env';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import type { Valeur } from '@/domain/listes';
@@ -189,7 +190,7 @@ export function Accueil() {
       <header className="sticky top-0 z-10 flex items-center gap-2.5 border-b border-border bg-card py-2 pr-2 pl-4">
         <img src="/favicon.svg" alt="" width={30} height={23} />
         <h1
-          className="m-0 min-w-0 flex-1 truncate font-serif text-lg leading-tight font-bold"
+          className="m-0 min-w-0 flex-1 wrap-anywhere font-serif text-lg leading-tight font-bold"
           tabIndex={-1}
           data-retour-liste
         >
@@ -220,81 +221,93 @@ export function Accueil() {
           {brouillon ? 'Reprendre la fiche en cours' : 'Ajouter une école'}
         </Button>
 
-        <section className="mt-2.5 flex flex-col gap-2" aria-label="Vos missions">
-          <div className="flex items-baseline justify-between">
-            <Surtitre>Vos missions</Surtitre>
-            {lu && (
-              <span className="text-[13px] text-muted-foreground">{missions.length} à faire</span>
+        {collecteLocale ? (
+          <section className="mt-2 rounded-lg border border-border bg-card p-4">
+            <h2 className="m-0 font-serif text-lg font-bold">Collecte d’essai</h2>
+            <p className="mt-1 text-sm">
+              Utilisez uniquement des données fictives. Chaque fiche est relue avant publication.
+            </p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Les missions et la paie ne sont pas disponibles ici.
+            </p>
+          </section>
+        ) : (
+          <section className="mt-2.5 flex flex-col gap-2" aria-label="Vos missions">
+            <div className="flex items-baseline justify-between">
+              <Surtitre>Vos missions</Surtitre>
+              {lu && (
+                <span className="text-[13px] text-muted-foreground">{missions.length} à faire</span>
+              )}
+            </div>
+            {avis && (
+              <Bande ton="attention" role="status" icone={<IconeAlerte />}>
+                <p>{avis}</p>
+              </Bande>
             )}
-          </div>
-          {avis && (
-            <Bande ton="attention" role="status" icone={<IconeAlerte />}>
-              <p>{avis}</p>
-            </Bande>
-          )}
-          {!lu && (
-            <>
-              <Ebauche className="h-[88px]" />
-              <Ebauche className="h-[88px]" />
-            </>
-          )}
-          {lu && missions.length === 0 && (
-            <EtatVide titre="Rien n’attend pour l’instant.">
-              Ajoutez les écoles que vous croisez, partout au Congo-Brazzaville.
-            </EtatVide>
-          )}
-          {missions.map((m) =>
-            m.genre === 'a_corriger' ? (
-              <article
-                key={`c-${m.id}`}
-                className="flex flex-col gap-2 rounded-lg border-2 border-ambre bg-card p-3"
-              >
-                <div className="flex items-center gap-2">
-                  <Badge variant="attention" className="text-xs">
-                    {m.etiquette}
-                  </Badge>
-                  <b className="min-w-0 flex-1 font-serif">{m.nom}</b>
-                </div>
-                <p className="m-0 text-sm">{m.texte}</p>
-                <Button
-                  variant="outline"
-                  className="self-start"
-                  onClick={() => {
-                    const recu = (releves ?? []).find((r) => r.id === m.id);
-                    if (!recu) return;
-                    void commencerCorrection(recu, releves ?? []).then((issue) =>
-                      setAvis(
-                        issue === 'brouillon_existant'
-                          ? 'Une autre fiche est déjà en cours. Terminez-la ou abandonnez-la d’abord (« Reprendre la fiche en cours »).'
-                          : null,
-                      ),
-                    );
-                  }}
+            {!lu && (
+              <>
+                <Ebauche className="h-[88px]" />
+                <Ebauche className="h-[88px]" />
+              </>
+            )}
+            {lu && missions.length === 0 && (
+              <EtatVide titre="Rien n’attend pour l’instant.">
+                Ajoutez les écoles que vous croisez, partout au Congo-Brazzaville.
+              </EtatVide>
+            )}
+            {missions.map((m) =>
+              m.genre === 'a_corriger' ? (
+                <article
+                  key={`c-${m.id}`}
+                  className="flex flex-col gap-2 rounded-lg border-2 border-ambre bg-card p-3"
                 >
-                  Corriger la fiche
-                </Button>
-              </article>
-            ) : (
-              <Link
-                key={`m-${m.id}`}
-                to={`/mission/${m.id}`}
-                className="flex items-center gap-2.5 rounded-lg border border-border bg-card p-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-                  <Badge
-                    variant={m.enRetard || !m.missionId ? 'attention' : 'succes'}
-                    className="self-start text-xs"
+                  <div className="flex items-center gap-2">
+                    <Badge variant="attention" className="text-xs">
+                      {m.etiquette}
+                    </Badge>
+                    <b className="min-w-0 flex-1 font-serif">{m.nom}</b>
+                  </div>
+                  <p className="m-0 text-sm">{m.texte}</p>
+                  <Button
+                    variant="outline"
+                    className="self-start"
+                    onClick={() => {
+                      const recu = (releves ?? []).find((r) => r.id === m.id);
+                      if (!recu) return;
+                      void commencerCorrection(recu, releves ?? []).then((issue) =>
+                        setAvis(
+                          issue === 'brouillon_existant'
+                            ? 'Une autre fiche est déjà en cours. Terminez-la ou abandonnez-la d’abord (« Reprendre la fiche en cours »).'
+                            : null,
+                        ),
+                      );
+                    }}
                   >
-                    {m.etiquette}
-                  </Badge>
-                  <b className="font-serif">{m.nom}</b>
-                  <span className="text-[13px] text-muted-foreground">{m.texte}</span>
-                </span>
-                <IconeOuvrir className="size-5" />
-              </Link>
-            ),
-          )}
-        </section>
+                    Corriger la fiche
+                  </Button>
+                </article>
+              ) : (
+                <Link
+                  key={`m-${m.id}`}
+                  to={`/mission/${m.id}`}
+                  className="flex items-center gap-2.5 rounded-lg border border-border bg-card p-3 text-foreground no-underline outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+                >
+                  <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                    <Badge
+                      variant={m.enRetard || !m.missionId ? 'attention' : 'succes'}
+                      className="self-start text-xs"
+                    >
+                      {m.etiquette}
+                    </Badge>
+                    <b className="font-serif">{m.nom}</b>
+                    <span className="text-[13px] text-muted-foreground">{m.texte}</span>
+                  </span>
+                  <IconeOuvrir className="size-5" />
+                </Link>
+              ),
+            )}
+          </section>
+        )}
 
         <section className="mt-2.5 flex flex-col gap-2" aria-label="Cette semaine">
           <Surtitre>Cette semaine</Surtitre>

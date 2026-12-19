@@ -2,34 +2,42 @@ import type { PortRelais } from '@/api/contrats';
 import type { Reponse } from '@/domain/types';
 import { appeler } from '@/api/laravel/client';
 
+import { profilCourant } from './session';
+
 const DELAI_PHOTO_MS = 60_000;
 
-/** Un envoi rejoué : 409 (ou « deja_recu » dans le corps) veut dire que NTanova l'a déjà. */
 function reponseDEnvoi(statut: number, donnees: unknown): Reponse {
-  const dit = (donnees as { reponse?: string } | null)?.reponse;
-  return statut === 409 || dit === 'deja_recu' ? 'deja_recu' : 'recu';
+  const reponse = (donnees as { reponse?: string } | null)?.reponse;
+  if (statut === 201 && reponse === 'recu') return 'recu';
+  if (statut === 200 && reponse === 'deja_recu') return 'deja_recu';
+  throw new Error('Accusé de réception manquant. La fiche reste sur le téléphone.');
 }
 
-/**
- * Le port Relais parlé à l'API Laravel (`/api/v1`). Chaque route est celle que le contrat annonce ; les réponses de lecture
- * ont la forme des types de `src/domain/types.ts` (camelCase), de façon que le serveur les rende telles quelles.
- */
+async function indisponible(): Promise<never> {
+  throw new Error('Fonction indisponible dans cette démonstration.');
+}
+
 export const relaisLaravel: PortRelais = {
   async monProfil() {
-    return (await appeler<Awaited<ReturnType<PortRelais['monProfil']>>>('moi')).donnees;
+    return profilCourant();
   },
-
-  async devenirRelais() {
-    const { donnees } = await appeler<{ statut: Awaited<ReturnType<PortRelais['devenirRelais']>> }>(
-      'moi/candidature-relais',
-      { methode: 'POST' },
-    );
-    return donnees.statut;
-  },
-
+  devenirRelais: indisponible,
   async monLot() {
-    return (await appeler<Awaited<ReturnType<PortRelais['monLot']>>>('moi/lot')).donnees;
+    return null;
   },
+  async zonesOuvertes() {
+    return [];
+  },
+  async adresseDeVignette() {
+    return null;
+  },
+  async mesMissions() {
+    return [];
+  },
+  missionPasPu: indisponible,
+  maPaie: indisponible,
+  monNumeroDePaie: indisponible,
+  enregistrerMonNumeroDePaie: indisponible,
 
   async lieuxConnus() {
     return (await appeler<Awaited<ReturnType<PortRelais['lieuxConnus']>>>('moi/lieux-connus'))
@@ -39,10 +47,6 @@ export const relaisLaravel: PortRelais = {
   async ecolesDuPays() {
     return (await appeler<Awaited<ReturnType<PortRelais['ecolesDuPays']>>>('moi/ecoles-du-pays'))
       .donnees;
-  },
-
-  async zonesOuvertes() {
-    return (await appeler<string[]>('zones-ouvertes')).donnees;
   },
 
   async mesReleves() {
@@ -57,41 +61,8 @@ export const relaisLaravel: PortRelais = {
     ).donnees;
   },
 
-  async adresseDeVignette(chemin) {
-    const { donnees } = await appeler<{ adresse: string | null }>(
-      `vignettes/${chemin.split('/').map(encodeURIComponent).join('/')}`,
-    );
-    return donnees.adresse;
-  },
-
-  async mesMissions() {
-    return (await appeler<Awaited<ReturnType<PortRelais['mesMissions']>>>('moi/missions')).donnees;
-  },
-
-  async missionPasPu(missionId, motif, note) {
-    await appeler(`moi/missions/${encodeURIComponent(missionId)}/pas-pu`, {
-      json: { motif, note },
-    });
-  },
-
-  async maPaie() {
-    return (await appeler<Awaited<ReturnType<PortRelais['maPaie']>>>('moi/paie')).donnees;
-  },
-
-  async monNumeroDePaie() {
-    return (await appeler<Awaited<ReturnType<PortRelais['monNumeroDePaie']>>>('moi/numero-de-paie'))
-      .donnees;
-  },
-
-  async enregistrerMonNumeroDePaie(operateur, numero, titulaire) {
-    await appeler('moi/numero-de-paie', {
-      methode: 'PUT',
-      json: { operateur, numero, titulaire },
-    });
-  },
-
-  async envoyerReleve(releve) {
-    const { statut, donnees } = await appeler('releves', { json: releve });
+  async envoyerReleve(releve, auteur) {
+    const { statut, donnees } = await appeler('releves', { auteur, json: releve });
     return reponseDEnvoi(statut, donnees);
   },
 
@@ -99,7 +70,7 @@ export const relaisLaravel: PortRelais = {
    * Les octets déjà lus en mémoire partent en corps brut (jamais le fichier de la base du téléphone : ticket 74, iPhone) ;
    * ce qui les décrit voyage en en-têtes.
    */
-  async envoyerPhoto(releveId, photo) {
+  async envoyerPhoto(releveId, photo, auteur) {
     const entetes: Record<string, string> = {
       'X-Photo-Role': photo.role,
       'X-Photo-Pris-Le': photo.prisLe,
@@ -110,6 +81,7 @@ export const relaisLaravel: PortRelais = {
     const { statut, donnees } = await appeler(
       `photos/${encodeURIComponent(releveId)}/${encodeURIComponent(photo.id)}`,
       {
+        auteur,
         methode: 'PUT',
         octets: { contenu: photo.contenu, type: photo.mime },
         entetes,
@@ -119,13 +91,16 @@ export const relaisLaravel: PortRelais = {
     return reponseDEnvoi(statut, donnees);
   },
 
-  async envoyerContact(contact) {
-    const { statut, donnees } = await appeler('contacts', { json: contact });
+  async envoyerContact(contact, auteur) {
+    const { statut, donnees } = await appeler('contacts', { auteur, json: contact });
     return reponseDEnvoi(statut, donnees);
   },
 
-  async signalerErreur(erreur) {
-    const { statut, donnees } = await appeler('erreurs', { json: erreur });
+  async signalerErreur({ id, code, versionApp }, auteur) {
+    const { statut, donnees } = await appeler('erreurs', {
+      auteur,
+      json: { id, code, versionApp },
+    });
     return reponseDEnvoi(statut, donnees);
   },
 };

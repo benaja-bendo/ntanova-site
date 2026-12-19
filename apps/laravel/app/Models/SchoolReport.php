@@ -8,8 +8,10 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
+ * @property-read bool $contacts_exists
  * @property array<string, mixed> $evidence
  * @property list<array{action:string,texte:string,le:string}> $dialogue
  */
@@ -31,6 +33,18 @@ class SchoolReport extends Model
     protected function casts(): array
     {
         return ['evidence' => 'encrypted:array', 'dialogue' => 'encrypted:array'];
+    }
+
+    /** @return HasMany<SchoolReportPhoto,$this> */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(SchoolReportPhoto::class);
+    }
+
+    /** @return HasMany<SchoolReportContact,$this> */
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(SchoolReportContact::class);
     }
 
     /** @return BelongsTo<Campus,$this> */

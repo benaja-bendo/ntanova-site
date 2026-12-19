@@ -12,6 +12,7 @@ export const instance = process.env.NTANOVA_INSTANCE || 'atelier';
 if (!['atelier', 'recette', 'demonstration', 'reprise'].includes(instance))
   throw new Error('Instance inconnue.');
 export const dossier = join(espace, instance);
+export const relaisPublic = join(racine, 'apps/relais/dist');
 export const laravel = join(racine, 'apps/laravel');
 export const noms = ['ntanova.test', 'ecole.ntanova.test', 'relais.ntanova.test'];
 export const ports = { https: 18443, alias: 18081, php: 18082, smtp: 18525 };
@@ -85,6 +86,7 @@ export function environnement() {
     GOOGLE_CLIENT_SECRET: '',
     FILESYSTEM_DISK: 'local',
     LARAVEL_STORAGE_PATH: storage,
+    RELAIS_PUBLIC_PATH: relaisPublic,
     VIEW_COMPILED_PATH: join(storage, 'framework/views'),
     APP_CONFIG_CACHE: fichier('config.php'),
     APP_ROUTES_CACHE: fichier('routes.php'),

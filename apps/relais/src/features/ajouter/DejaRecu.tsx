@@ -27,13 +27,17 @@ const jour = (iso: string): string => {
     : new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' }).format(date);
 };
 
-/** Les photos que NTanova a reçues pour cette fiche, et ce que le relais en fait. */
-export function PhotosRecues({ fiche }: { fiche: FicheLocale }) {
+/** Images privées, chargées uniquement à la demande dans le suivi. */
+export function ApercuPhotos({
+  releveId,
+  roles,
+}: {
+  releveId: string;
+  roles: PhotoRecue['role'][];
+}) {
   const { api } = useRelais();
-  const recu = fiche.dejaRecu;
-  const releveId = fiche.corrigeReleveId;
   const [lecture, setLecture] = useState<Lecture>({ etat: 'chargement' });
-  const nombre = recu?.photos.length ?? 0;
+  const nombre = roles.length;
 
   useEffect(() => {
     if (!releveId || nombre === 0) return;
@@ -47,6 +51,49 @@ export function PhotosRecues({ fiche }: { fiche: FicheLocale }) {
     };
   }, [api, releveId, nombre]);
 
+  return (
+    <>
+      {' '}
+      {lecture.etat === 'prete' && lecture.photos.length > 0 ? (
+        <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0">
+          {lecture.photos.map((p) => (
+            <li
+              key={p.id}
+              className={
+                lecture.photos.length === 1
+                  ? 'col-span-2 text-sm font-bold'
+                  : 'flex flex-col gap-1 text-xs font-bold'
+              }
+            >
+              <img
+                className="aspect-[4/3] w-full rounded-md bg-border object-contain"
+                src={p.url}
+                alt={`Photo reçue : ${libelleRolePhotoCourt[p.role]}`}
+                loading="lazy"
+              />
+              <span>{libelleRolePhotoCourt[p.role]}</span>
+            </li>
+          ))}
+        </ul>
+      ) : lecture.etat === 'chargement' ? (
+        <p className="m-0 text-[13px] text-muted-foreground" role="status">
+          Chargement des photos…
+        </p>
+      ) : (
+        <p className="m-0 text-[13px] text-muted-foreground">
+          Photos reçues&nbsp;: {roles.map((r) => libelleRolePhotoCourt[r]).join(', ')}. Leur aperçu
+          ne s'affiche pas pour le moment.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Les photos que NTanova a reçues pour cette fiche, et ce que le relais en fait. */
+export function PhotosRecues({ fiche }: { fiche: FicheLocale }) {
+  const recu = fiche.dejaRecu;
+  const releveId = fiche.corrigeReleveId;
+  const nombre = recu?.photos.length ?? 0;
   if (!recu) return null;
   const enseigneRecue = recu.photos.includes('signboard');
   const aReprendre = fiche.taches?.photo ?? true;
@@ -71,30 +118,7 @@ export function PhotosRecues({ fiche }: { fiche: FicheLocale }) {
           <p className="m-0 text-xs font-bold tracking-[0.08em] text-muted-foreground uppercase">
             Reçues par NTanova
           </p>
-          {lecture.etat === 'prete' && lecture.photos.length > 0 ? (
-            <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
-              {lecture.photos.map((p) => (
-                <li key={p.id} className="flex flex-col gap-1 text-xs font-bold">
-                  <img
-                    className="aspect-[4/3] w-full rounded-md bg-border object-cover"
-                    src={p.url}
-                    alt={`Photo reçue : ${libelleRolePhotoCourt[p.role]}`}
-                    loading="lazy"
-                  />
-                  <span>{libelleRolePhotoCourt[p.role]}</span>
-                </li>
-              ))}
-            </ul>
-          ) : lecture.etat === 'chargement' ? (
-            <p className="m-0 text-[13px] text-muted-foreground" role="status">
-              Chargement des photos…
-            </p>
-          ) : (
-            <p className="m-0 text-[13px] text-muted-foreground">
-              Photos reçues&nbsp;: {recu.photos.map((r) => libelleRolePhotoCourt[r]).join(', ')}.
-              Leur aperçu ne s'affiche pas pour le moment.
-            </p>
-          )}
+          {releveId && <ApercuPhotos releveId={releveId} roles={recu.photos} />}
           <p
             className={
               enseigneRecue && !aReprendre

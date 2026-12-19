@@ -6,7 +6,7 @@ selon `VITE_API_DRIVER`.
 ```text
 contrats.ts       PortSession, PortRelais, Api (les opérations et la route REST de chacune)
 index.ts          obtenirApi() : choisit et charge le pilote à la demande
-commun/           ce que les pilotes partagent (stockage de la session dans IndexedDB)
+commun/           stockage commun aux pilotes historiques uniquement
 supabase/         pilote Supabase (RPC, stockage de fichiers)
 laravel/          pilote HTTP pour l'API Laravel
 faux/             serveur fictif en mémoire, pour travailler et tester
@@ -23,35 +23,21 @@ faux/             serveur fictif en mémoire, pour travailler et tester
    - toute autre `Error` : une panne dont on ne sait rien (la fiche reste en file, les essais sont comptés).
 4. Un envoi rejoué répond « déjà reçu » : `Reponse = 'recu' | 'deja_recu'`.
 
-## Le contrat REST du pilote Laravel (`/api/v1`)
+## Le contrat du pilote Laravel
 
-Jeton porté par `Authorization: Bearer <jeton>`. Les lectures rendent du JSON de la forme des types de `src/domain/types.ts`
-(camelCase) ; les erreurs rendent `{ "code"?: string, "message": string }`.
+La construction par `node outils/espaces/construire-relais.mjs` à la racine lie directement `@/api` au pilote Laravel. Aucun fichier de configuration utilisateur ni autre pilote ne participe à cette construction. L’API répond sous `/api/v1` sur l’origine de la collecte. La connexion passe par le compte personnel du site. La session du navigateur utilise un cookie propre à l’hôte, inaccessible à JavaScript. Le client conserve en mémoire la preuve CSRF. Les écritures de collecte précisent l’auteur attendu dans `X-Relais-Auteur`.
 
-| Opération                    | Route                                  | Réponse                                                                                                                  |
-| ---------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `connecterAvecGoogle`        | `POST /auth/google` `{ jeton, nonce }` | `{ jeton, utilisateur: { id, email } }` (sans jeton)                                                                     |
-| `deconnecter`                | `POST /auth/deconnexion`               | 204 (le jeton est révoqué)                                                                                               |
-| `etat`, `monProfil`          | `GET /moi`                             | `Profil` ; 401 si le jeton est mort                                                                                      |
-| `devenirRelais`              | `POST /moi/candidature-relais`         | `{ statut }`                                                                                                             |
-| `monLot`                     | `GET /moi/lot`                         | `Lot` ou `null`                                                                                                          |
-| `lieuxConnus`                | `GET /moi/lieux-connus`                | `EcoleProche[]`                                                                                                          |
-| `ecolesDuPays`               | `GET /moi/ecoles-du-pays`              | `EcoleDuPays[]`                                                                                                          |
-| `zonesOuvertes`              | `GET /zones-ouvertes`                  | `string[]`                                                                                                               |
-| `mesReleves`                 | `GET /moi/releves`                     | `ReleveRecu[]`                                                                                                           |
-| `mesPhotos`                  | `GET /moi/releves/{id}/photos`         | `PhotoRecue[]`                                                                                                           |
-| `adresseDeVignette`          | `GET /vignettes/{chemin}`              | `{ adresse: string \| null }`                                                                                            |
-| `mesMissions`                | `GET /moi/missions`                    | `EcoleACompleter[]`                                                                                                      |
-| `missionPasPu`               | `POST /moi/missions/{id}/pas-pu`       | `{ motif, note }` → 204                                                                                                  |
-| `maPaie`                     | `GET /moi/paie`                        | `MaPaie`                                                                                                                 |
-| `monNumeroDePaie`            | `GET /moi/numero-de-paie`              | `NumeroDePaie` ou `null`                                                                                                 |
-| `enregistrerMonNumeroDePaie` | `PUT /moi/numero-de-paie`              | `{ operateur, numero, titulaire }` → 204                                                                                 |
-| `envoyerReleve`              | `POST /releves`                        | 201 « reçu » ; **409** (ou `{reponse:"deja_recu"}`) rejeu                                                                |
-| `envoyerPhoto`               | `PUT /photos/{releve}/{photo}`         | corps brut (octets), type = MIME ; en-têtes `X-Photo-Role`, `-Pris-Le`, `-Largeur`, `-Hauteur`, `-On-Y-Voit` ; 201 / 409 |
-| `envoyerContact`             | `POST /contacts`                       | 201 / 409                                                                                                                |
-| `signalerErreur`             | `POST /erreurs`                        | 201 / 409                                                                                                                |
+| Opération                                          | Réponse utile                                                                                                      |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `GET /moi`                                         | Identifiant, nom affiché, statut actif, liens, preuve CSRF et référence non authentifiante de la connexion.        |
+| `GET /auth/etat`, `POST /auth/deconnexion`         | Vérification puis fermeture de la connexion indiquée. Une fermeture en attente vise exclusivement cette référence. |
+| `GET /moi/lieux-connus`, `GET /moi/ecoles-du-pays` | Positions et index des écoles publiées, limités aux champs nécessaires.                                            |
+| `GET /moi/releves`                                 | Suivi de l’auteur, avec confirmation d’arrivée du contact. Le numéro de direction reste privé.                     |
+| `GET /moi/releves/{id}/photos`                     | Adresses sur le même hôte. La lecture de chaque fichier revérifie le droit de l’auteur.                            |
+| `POST /releves`, `POST /contacts`                  | Données JSON, un identifiant par envoi.                                                                            |
+| `PUT /photos/{releve}/{photo}`                     | Octets en corps brut. Type MIME, rôle, prise de vue, dimensions et sujets en en-têtes.                             |
+| `POST /erreurs`                                    | Identifiant, code et version uniquement.                                                                           |
 
-Statuts d'erreur : **401** session perdue · **403 / 422** refus (rejouer ne sert à rien) · **409** déjà reçu · le reste, une
-panne : la fiche reste en file.
+201 et `recu` confirment la création. 200 et `deja_recu` confirment un rejeu identique. Un conflit 409, une validation 422 ou un objet inaccessible gardent une explication sur la fiche. Une réponse ambiguë laisse la fiche en attente. L’expiration de la session, le changement de compte et la suspension arrêtent l’envoi.
 
-Le serveur doit aussi autoriser l'origine de l'application (CORS) pour `Authorization` et `Content-Type`.
+La liaison locale ne porte que l’auteur et la référence de la connexion, ou une fermeture à confirmer. Les fiches restent dans IndexedDB avec leur auteur. Le service worker garde les ressources publiques nécessaires à l’application. Les écritures sont déclenchées par l’application ouverte, jamais par un traitement anonyme. Missions, paie et candidature depuis le relais sont hors du pilote. La candidature se fait dans « Mon compte ».

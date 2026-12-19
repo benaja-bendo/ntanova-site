@@ -4,6 +4,7 @@
  *
  * Le relais saisit même sans réseau et même avec une session expirée ; la file d'envoi part dès que c'est possible.
  */
+import { ComptePersonnel } from '@/features/auth/ComptePersonnel';
 import { useEffect } from 'react';
 import { Outlet } from 'react-router';
 import { BandeauVersion } from '@/components/relais/composants';
@@ -45,7 +46,9 @@ export function Garde() {
   }
 
   let contenu;
-  if (utilisateur === null) contenu = <Connexion />;
+  if (api.nom === 'laravel' && (utilisateur === null || envoi === 'reconnecter'))
+    contenu = <ComptePersonnel />;
+  else if (utilisateur === null) contenu = <Connexion />;
   else if (!profil) {
     contenu =
       premiereLecture && envoi === 'hors_ligne' ? (

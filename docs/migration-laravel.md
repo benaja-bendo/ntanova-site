@@ -7,6 +7,10 @@ Le site en ligne reste celui d’Astro et de Supabase : la branche ne modifie ni
 - `apps/laravel` : un serveur Laravel 13 (PHP 8.5, PostgreSQL 17) avec **ses propres comptes et sa propre base** ; il n’utilise pas Supabase, hormis la commande de reprise qui lit une copie locale de sa base ;
 - `apps/relais` : l’espace relais en application React autonome ([son guide](../apps/relais/README.md)).
 
+## Pilote local à trois hôtes
+
+Avec les trois hôtes configurés par le lanceur local, le site garde le compte personnel, les invitations et l’administration. Les écrans scolaires ont leur propre hôte. L’application relais utilise le [contrat HTTP de collecte](../apps/relais/src/api/README.md). Les anciens liens compatibles passent par le serveur. Les trois sessions ont une connexion commune dans le navigateur. Les instructions pour une installation sans noms d’hôtes restent valables séparément.
+
 ## Ce que Laravel sert
 
 Toutes les pages sont en HTML, en `noindex`.
@@ -14,12 +18,11 @@ Toutes les pages sont en HTML, en `noindex`.
 - **Public** : la liste (`/` et `/ecoles/`, 24 par page, sans recherche), la fiche `/ecoles/<nom>-<numéro>/` (horaires, rubriques accordées, date de confirmation), le lien court `/ecoles/<numéro>/`, et `/up`. Les liens vers les fiches portent le `/` final ; aucun renvoi n’ajoute la barre à une adresse qui n’en a pas.
 - **Comptes** : inscription (`/register`), connexion (`/login`), vérification de l’adresse, mot de passe oublié, Google (éteint par défaut, `GOOGLE_LOGIN_ENABLED`), double vérification et appareil de secours, « Mon compte » (invitations, départ, aide, représentation, signalements, candidature de relais).
 - **École** (`/mon-ecole/mandats/…`) : horaires, accords et confirmation de fiche, invitations, équipe, fonctions, promoteur. Dossiers, famille, enseignement et archives sont des essais fictifs, ouverts seulement en local et en test avec `SCOLARITE_FICTIVE` et les `ESSAI_*`.
-- **Relais** (`/relais`) : un formulaire HTML (nom sur l’enseigne, type, repère), sans photo, position ni hors ligne.
+- **Relais**. Application React sur son hôte, API Laravel, photo et position. Le formulaire HTML demeure pour l’installation à un seul hôte.
 - **Administration** (`/admin`) : relecture des horaires, publication, accords, signalements, candidatures de relais, directions et promoteurs, représentation, fonctions NTanova, invitations, assistance.
 
 ## Ce qu’il ne sert pas encore
 
-- **Aucune route `/api/*`** : le pilote `laravel` d’`apps/relais` ([contrat](../apps/relais/src/api/README.md)) n’a rien à qui parler. L’application utilise Supabase par défaut.
 - Les pages publiques d’Astro : accueil, recherche, filtres et carte, villes et lieux, S’orienter, Pour les écoles, Contact, Contribuer, pages de texte, plan du site, `llms.txt`.
 - L’administration du catalogue : saisie et correction d’une fiche, fusion, photos, messages reçus, paie.
 - La session commune : un compte Laravel est distinct d’un compte Supabase.
@@ -76,7 +79,7 @@ Chaque case exige une comparaison locale avec l’existant. Au début de chaque 
 
 - [ ] **Public.** Fait : liste et fiche minimales. Manquent : toutes les autres pages et la recherche, les médias, l’indexation, puis le contrôle des retraits sur chaque accès, des liens et du poids.
 - [ ] **Comptes et administration.** Fait : comptes, double vérification, rôles et les écrans cités plus haut. Manquent : l’administration du catalogue, les messages et la paie, et une décision sur la session commune.
-- [ ] **Relais.** Fait : `apps/relais`, avec ses tests unitaires et un faux serveur. Manquent : l’API Laravel ; la reprise de l’application installée sur les téléphones (même origine, adresse et portée `/relais/`, données IndexedDB), alors que Laravel occupe `/relais` avec son formulaire ; l’essai sur un vrai téléphone.
+- [ ] **Relais.** Essai physique et récupération distincte des anciennes données des téléphones. Le pilote isolé ne touche pas à l’ancienne origine.
 - [ ] **École.** Fait : les écrans cités plus haut. Manquent : la continuité des liens d’invitation d’Astro (`/mon-ecole/#invitation=…`, sans page dans Laravel) et le renvoi des invitations en attente.
 - [ ] **Données.** Fait : `php artisan reprise:supabase` (essai à blanc par défaut ; `--help` dit ce qui est repris), éprouvée par des tests sur une source fictive. Elle ne reprend ni le catalogue complet, ni les invitations, ni les seconds facteurs. Manquent : le reste du catalogue et une répétition sur une copie restaurée.
 - [ ] **Exploitation.** Manquent : l’hébergement (contrainte ci-dessus), l’envoi des courriels (`MAIL_MAILER=log` dans l’exemple), les tâches planifiées (seul `invitations:expirer` l’est ; `pages:constater` se lance à la main), la sauvegarde et le retour arrière.

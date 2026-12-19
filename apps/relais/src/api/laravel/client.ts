@@ -1,54 +1,27 @@
-/**
- * Le petit client HTTP du pilote Laravel : un `fetch` avec limite de temps, le jeton de la session, et la traduction des
- * réponses du serveur dans les erreurs que la file d'envoi sait traiter (`ErreurReseau`, `ErreurSession`, `ErreurRejet`).
- * C'est le seul fichier du pilote qui connaît HTTP.
- *
- * Contrat d'erreur attendu du serveur Laravel (JSON `{ "code"?: string, "message": string }`) :
- * - 401 : la session est perdue ;
- * - 403 et 422 : le serveur refuse, rejouer ne sert à rien ;
- * - 409 : « déjà reçu » (un envoi rejoué) ;
- * - 5xx et tout le reste : une panne dont on ne sait rien, la fiche reste en file.
- */
-import { env } from '@/config/env';
 import { ErreurRejet, ErreurReseau, ErreurSession } from '@/domain/erreurs';
-import { stockageSession } from '@/api/commun/stockage-session';
 
-/** La session gardée sur le téléphone (IndexedDB) : le jeton de l'API et l'utilisateur, relus sans réseau. */
-export const CLE_SESSION_LARAVEL = 'ntanova-session-laravel';
-
-export interface SessionLaravel {
-  jeton: string;
-  utilisateur: { id: string; email: string | null };
+export interface Preuve {
+  csrf: string;
+  reference: string;
+}
+export interface SessionVerifiee extends Preuve {
+  id: string;
 }
 
-export async function lireSessionLaravel(): Promise<SessionLaravel | null> {
-  try {
-    const brut = await stockageSession.getItem(CLE_SESSION_LARAVEL);
-    const session = brut ? (JSON.parse(brut) as Partial<SessionLaravel>) : null;
-    return session?.jeton && session.utilisateur?.id ? (session as SessionLaravel) : null;
-  } catch {
-    return null;
-  }
+let autorisation: SessionVerifiee | null = null;
+/** Simple preuve du formulaire gardée en mémoire. Le cookie HttpOnly est inaccessible à l'application. */
+export function autoriser(session: SessionVerifiee | null) {
+  autorisation = session;
 }
 
-export const ecrireSessionLaravel = (session: SessionLaravel): Promise<void> =>
-  stockageSession.setItem(CLE_SESSION_LARAVEL, JSON.stringify(session));
-
-export const effacerSessionLaravel = (): Promise<void> =>
-  stockageSession.removeItem(CLE_SESSION_LARAVEL);
-
-export interface OptionsAppel {
-  methode?: 'GET' | 'POST' | 'PUT' | 'DELETE';
-  /** Un corps JSON. */
+interface OptionsAppel {
+  methode?: 'GET' | 'POST' | 'PUT';
   json?: unknown;
-  /** Un corps brut (les octets d'une photo) et son type. */
   octets?: { contenu: ArrayBuffer; type: string };
-  /** Des en-têtes en plus (les métadonnées d'une photo). */
   entetes?: Record<string, string>;
-  /** La limite de temps de l'appel, en millisecondes. */
   delaiMs?: number;
-  /** Sans jeton (la connexion). */
-  public?: boolean;
+  fermeture?: Preuve;
+  auteur?: string | undefined;
 }
 
 export interface ReponseLaravel<T> {
@@ -56,75 +29,70 @@ export interface ReponseLaravel<T> {
   donnees: T;
 }
 
-const DELAI_PAR_DEFAUT_MS = 20_000;
-
-/** L'adresse d'une route de l'API. */
-export function adresseApi(chemin: string): string {
-  if (!env.laravelUrl) throw new Error('VITE_LARAVEL_URL manque (voir .env.example).');
-  return `${env.laravelUrl.replace(/\/+$/, '')}/api/v1/${chemin.replace(/^\/+/, '')}`;
-}
-
-interface CorpsErreur {
-  code?: string;
-  message?: string;
-}
-
-async function lireCorps(reponse: Response): Promise<unknown> {
-  if (reponse.status === 204) return null;
-  const texte = await reponse.text().catch(() => '');
-  if (!texte) return null;
-  try {
-    return JSON.parse(texte) as unknown;
-  } catch {
-    return null;
-  }
-}
-
-/** Appelle l'API. Rend `{ statut, donnees }` pour un succès (2xx) et pour 409 (« déjà reçu »), sinon lève l'erreur traduite. */
+/** Aucun hôte fourni par une fiche, un paramètre ou une variable publique ne peut recevoir les requêtes. */
 export async function appeler<T>(
   chemin: string,
   options: OptionsAppel = {},
 ): Promise<ReponseLaravel<T>> {
-  const entetes: Record<string, string> = { Accept: 'application/json', ...options.entetes };
-  if (!options.public) {
-    const session = await lireSessionLaravel();
-    if (!session) throw new ErreurSession('Pas de session.');
-    entetes['Authorization'] = `Bearer ${session.jeton}`;
+  if (!/^[a-zA-Z0-9_/-]+$/.test(chemin)) throw new Error('Chemin de collecte non reconnu.');
+  const methode = options.methode ?? (options.json === undefined ? 'GET' : 'POST');
+  const headers: Record<string, string> = { Accept: 'application/json', ...options.entetes };
+  const preuve = options.fermeture ?? autorisation;
+  if (methode !== 'GET') {
+    if (!preuve || (!options.fermeture && (!autorisation || options.auteur !== autorisation.id))) {
+      throw new ErreurSession('Le compte a changé.');
+    }
+    headers['X-CSRF-TOKEN'] = preuve.csrf;
+    if (autorisation && !options.fermeture) headers['X-Relais-Auteur'] = autorisation.id;
   }
-  let corps: BodyInit | undefined;
+  let body: BodyInit | undefined;
   if (options.octets) {
-    entetes['Content-Type'] = options.octets.type;
-    corps = options.octets.contenu;
+    headers['Content-Type'] = options.octets.type;
+    body = options.octets.contenu;
   } else if (options.json !== undefined) {
-    entetes['Content-Type'] = 'application/json';
-    corps = JSON.stringify(options.json);
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(options.json);
   }
-
   const controle = new AbortController();
-  const minuterie = setTimeout(() => controle.abort(), options.delaiMs ?? DELAI_PAR_DEFAUT_MS);
+  const minuterie = setTimeout(() => controle.abort(), options.delaiMs ?? 20_000);
   let reponse: Response;
+  let texte: string;
   try {
-    reponse = await fetch(adresseApi(chemin), {
-      method: options.methode ?? (corps === undefined ? 'GET' : 'POST'),
-      headers: entetes,
-      ...(corps === undefined ? {} : { body: corps }),
+    reponse = await fetch('/api/v1/' + chemin, {
+      method: methode,
+      credentials: 'same-origin',
+      mode: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      headers,
+      ...(body === undefined ? {} : { body }),
       signal: controle.signal,
     });
-  } catch (e) {
-    // Réseau coupé, serveur injoignable, limite de temps dépassée : la fiche reste en file.
-    throw new ErreurReseau(e instanceof Error ? e.message : 'réseau');
+    texte = await reponse.text();
+  } catch {
+    throw new ErreurReseau('Le serveur ne répond pas. Vos fiches restent sur ce téléphone.');
   } finally {
     clearTimeout(minuterie);
   }
-
-  const donnees = (await lireCorps(reponse)) as T;
-  if (reponse.ok || reponse.status === 409) return { statut: reponse.status, donnees };
-
-  const erreur = (donnees ?? {}) as CorpsErreur;
-  const message = erreur.message ?? '';
-  if (reponse.status === 401) throw new ErreurSession(message || 'session');
-  if (reponse.status === 403 || reponse.status === 422) {
-    throw new ErreurRejet(erreur.code ?? String(reponse.status), message);
+  const statut = reponse.status;
+  if (statut === 401 || statut === 419)
+    throw new ErreurSession('Reconnectez-vous au compte de cette fiche.');
+  if (statut !== 204 && !reponse.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('Le service de collecte Laravel est indisponible.');
   }
-  throw new Error(`${reponse.status} : ${message || reponse.statusText}`);
+  const donnees: unknown = texte ? JSON.parse(texte) : null;
+  if (reponse.ok) return { statut, donnees: donnees as T };
+  const erreur = donnees as { message?: string; code?: string } | null;
+  if (statut === 403 && erreur?.code === 'acces_inactif')
+    throw new ErreurSession('Accès relais suspendu.');
+  if ([403, 404, 409, 413, 422].includes(statut)) {
+    const message =
+      statut === 409
+        ? 'Cet identifiant correspond à un envoi différent. Contactez NTanova.'
+        : statut === 404
+          ? 'La fiche associée est introuvable pour ce compte.'
+          : erreur?.message || 'Vérifiez les informations de la fiche.';
+    throw new ErreurRejet(erreur?.code ?? String(statut), message);
+  }
+  throw new Error('Service de collecte indisponible (' + statut + ').');
 }
