@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { bureau, tel, dansChrome, site, ecole, relais, largeur } from './chrome.mjs';
+import { bureau, ecran, tel, dansChrome, site, ecole, relais, largeur } from './chrome.mjs';
+import { fichier } from './environnement.mjs';
 import { inscription } from './verifier-compte.mjs';
 
 const court = site + '/ecoles/458201/';
@@ -8,8 +9,25 @@ const long = site + '/ecoles/ecole-des-pirogues-458201/';
 const lien = (p, name) => p.getByRole('link', { name, exact: true });
 const bouton = (p, name) => p.getByRole('button', { name, exact: true });
 
+async function mesurer(p, nom) {
+  await p.waitForLoadState('load');
+  const octets = await p.evaluate(async () => {
+    await document.fonts.ready;
+    const entrees = [
+      ...performance.getEntriesByType('navigation'),
+      ...performance.getEntriesByType('resource'),
+    ];
+    return entrees.reduce((s, e) => s + e.decodedBodySize, 0);
+  });
+  assert.ok(octets > 0 && octets < 200000, 'Poids de la page publique ' + nom);
+  await largeur(p);
+  await p.screenshot({ path: fichier('p11-' + nom + '-' + p.viewportSize().width + '.png') });
+  return octets;
+}
 async function visite(p) {
   await p.goto(site + '/');
+  const liste = await mesurer(p, 'liste');
+  await p.getByText('Démonstration locale.', { exact: false }).first().waitFor();
   await p.locator('#q').fill('ecole pirogues');
   await bouton(p, 'Rechercher').click();
   assert.equal(await p.locator('article').count(), 3);
@@ -19,6 +37,16 @@ async function visite(p) {
   await largeur(p);
   await p.locator('article a').filter({ hasText: '458201' }).click();
   assert.equal(p.url(), long);
+  const fiche = await mesurer(p, 'fiche');
+  console.log(
+    'A · ' +
+      p.viewportSize().width +
+      ' px · liste ' +
+      liste +
+      ' octets, fiche ' +
+      fiche +
+      ' octets, ressources décompressées comprises.',
+  );
   assert.equal(await p.locator('#lien-partage').inputValue(), court);
   await largeur(p);
   assert.doesNotMatch(
@@ -106,6 +134,7 @@ export async function verifierPublic() {
     await bouton(p, 'Copier le lien').click();
     await p.getByText('Lien copié.').waitFor();
     assert.equal(await p.locator('body').getAttribute('data-copie'), court);
+    await p.setViewportSize(ecran);
     await demandes(p, autre);
   });
 }

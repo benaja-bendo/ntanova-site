@@ -1,4 +1,7 @@
 <x-mise-en-page titre="Connexion">
+    @if (config('espaces.simulation'))
+        <p class="indication">Démonstration locale. Utilisez uniquement un compte fictif en @exemple.test.</p>
+    @endif
     <form method="POST" action="{{ route('login.store') }}">
         @csrf
         <label for="email">Adresse e-mail</label>

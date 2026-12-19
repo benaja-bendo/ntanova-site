@@ -7,6 +7,7 @@ import { site, ecole, relais } from './verifier-hotes.mjs';
 export { site, ecole, relais };
 export const tel = { width: 360, height: 800 };
 export const bureau = { width: 1280, height: 856 };
+export const ecran = process.argv.includes('--bureau') ? bureau : tel;
 export const adresse = (alias) => (alias.includes('@') ? alias : alias + '@exemple.test');
 
 export async function dansChrome(scenario) {
@@ -17,7 +18,7 @@ export async function dansChrome(scenario) {
   });
   const incidents = new Set();
   try {
-    async function profil(viewport = tel, options = {}) {
+    async function profil(viewport = ecran, options = {}) {
       const contexte = await navigateur.newContext({ viewport, locale: 'fr-FR', ...options });
       contexte.setDefaultTimeout(7500);
       contexte.on('request', (req) => {

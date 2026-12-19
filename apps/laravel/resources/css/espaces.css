@@ -106,6 +106,8 @@
     .choix.choix-ecole::after { grid-area: 1/3; margin: 0; }
     .identite-personne { margin-bottom: 1.5rem; }
     .rond-ecole svg { width: 65%; }
+    .nom-et-exemple { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .625rem; }
+    .nom-et-exemple small { font: 700 .8rem/1.5 var(--police-interface); color: var(--texte-doux); }
     .nom-public h3 { font-size: 1.25rem; color: var(--marque-appuyee); }
     .nom-public p, .bas-fiche > span:first-child { margin: .25rem 0 0; font-weight: 400; color: var(--texte-doux); }
     .bas-fiche { grid-column: 1 / -1; border-top: 1px solid var(--trait); padding-top: .65rem; font-size: .95rem; }

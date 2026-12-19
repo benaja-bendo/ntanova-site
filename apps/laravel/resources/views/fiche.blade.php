@@ -5,7 +5,7 @@
             <header class="identite-publique">
                 <x-rond-ecole :ecole="$ecole"/>
                 <div>
-                    <p class="surtitre">Fiche publique · nº {{ $numero }}</p>
+                    <p class="surtitre">{{ config('espaces.simulation') ? 'Exemple' : 'Fiche publique' }} · nº {{ $numero }}</p>
                     <h1>{{ $nom }}</h1>
                     @if ($libelle)<p><strong>{{ $libelle }}</strong></p>@endif
                     @if ($lieu)<p>{{ $lieu }}</p>@endif

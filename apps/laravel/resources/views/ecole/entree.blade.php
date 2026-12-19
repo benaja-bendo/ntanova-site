@@ -1,5 +1,5 @@
 <x-mise-en-page :titre="$ecoles->isEmpty() ? 'Mon école' : 'Choisir une école'">
-    <p class="identite-personne">Compte de <strong>{{ auth()->user()->name }}</strong></p>
+    <p class="identite-personne">Compte personnel · <strong>{{ auth()->user()->name }}</strong></p>
     @forelse($ecoles as $ecole)
         <a class="choix choix-ecole" href="{{ route('ecole.choisir',$ecole) }}">
             <x-rond-ecole :ecole="$ecole"/>

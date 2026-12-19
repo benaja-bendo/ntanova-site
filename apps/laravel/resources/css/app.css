@@ -65,7 +65,7 @@
     .marque span { color: var(--accent); }
     .choix, .dossier { display: block; background: var(--fond-releve); border: 1px solid var(--trait); border-radius: var(--rayon-m); padding: 1rem; margin-block: .75rem; }
     .choix { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; text-decoration: none; }
-    .choix::after { content: '→'; grid-column: 2; grid-row: 1/3; margin-left: .5rem; font-size: 1.35rem; }
+    .choix::after { content: '→'; content: '→' / ''; grid-column: 2; grid-row: 1/3; margin-left: .5rem; font-size: 1.35rem; }
     .choix:hover { border-color: var(--marque); }
     .choix span { grid-column: 1; font-weight: 400; color: var(--texte-doux); font-size: .95rem; }
     .erreur { color: var(--erreur); margin-block: .25rem; }

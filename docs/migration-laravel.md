@@ -9,13 +9,17 @@ Le site en ligne reste celui d’Astro et de Supabase : la branche ne modifie ni
 
 ## Pilote local à trois hôtes
 
-Avec les trois hôtes configurés par le lanceur local, le site garde le compte personnel, les invitations et l’administration. Les écrans scolaires ont leur propre hôte. L’application relais utilise le [contrat HTTP de collecte](../apps/relais/src/api/README.md). Les anciens liens compatibles passent par le serveur. Les trois sessions ont une connexion commune dans le navigateur. Les instructions pour une installation sans noms d’hôtes restent valables séparément.
+Avec les trois hôtes configurés par le lanceur local, le site garde le compte personnel, les invitations et l’administration. Les écrans scolaires ont leur propre hôte. L’application relais utilise le [contrat HTTP de collecte](../apps/relais/src/api/README.md). Les anciens liens compatibles passent par le serveur. Les trois sessions ont une connexion commune dans le navigateur. L’installation à un seul hôte décrite plus bas reste utilisable séparément.
+
+En local, les outils de `outils/espaces/` utilisent Node 24, PHP 8.5, PostgreSQL 17 et Google Chrome sur Mac. Le lanceur `demo` ouvre la démonstration préinstallée dans un profil distinct. `demo etat` vérifie les hôtes, `demo arreter` les coupe. `demo reinitialiser` remet uniquement le jeu fictif en place après avoir rangé la démonstration précédente. Ces commandes nécessitent une version et une sauvegarde locales contrôlées. Ni le fichier de configuration personnel du développeur ni les réglages réseau du Mac ne sont utilisés.
+
+Dans l’atelier de développement, `node outils/espaces/construire-relais.mjs` produit le paquet Laravel dans `apps/relais/dist-laravel`. Les autres constructions React restent dans `dist`. `node outils/espaces/paquet.mjs HEAD` assemble séparément la version immuable du serveur et de la collecte. Les commandes de recette utilisent une instance nommée, une base sur socket local, un dossier privé et un courrier sans transfert. Un seul frontal peut servir les trois noms à la fois.
 
 ## Ce que Laravel sert
 
-Toutes les pages sont en HTML, en `noindex`.
+Les pages du pilote restent en `noindex`. Laravel rend les pages HTML et sert l’API de collecte sur l’hôte des relais.
 
-- **Public** : la liste (`/` et `/ecoles/`, 24 par page, sans recherche), la fiche `/ecoles/<nom>-<numéro>/` (horaires, rubriques accordées, date de confirmation), le lien court `/ecoles/<numéro>/`, et `/up`. Les liens vers les fiches portent le `/` final ; aucun renvoi n’ajoute la barre à une adresse qui n’en a pas.
+- **Public** : la liste (`/` et `/ecoles/`, 24 par page, recherche par mots ou numéro et filtre de ville), la fiche `/ecoles/<nom>-<numéro>/` (horaires, rubriques accordées, date de confirmation), le lien court `/ecoles/<numéro>/`, et `/up`. Les liens vers les fiches portent le `/` final ; aucun renvoi n’ajoute la barre à une adresse qui n’en a pas.
 - **Comptes** : inscription (`/register`), connexion (`/login`), vérification de l’adresse, mot de passe oublié, Google (éteint par défaut, `GOOGLE_LOGIN_ENABLED`), double vérification et appareil de secours, « Mon compte » (invitations, départ, aide, représentation, signalements, candidature de relais).
 - **École** (`/mon-ecole/mandats/…`) : horaires, accords et confirmation de fiche, invitations, équipe, fonctions, promoteur. Dossiers, famille, enseignement et archives sont des essais fictifs, ouverts seulement en local et en test avec `SCOLARITE_FICTIVE` et les `ESSAI_*`.
 - **Relais**. Application React sur son hôte, API Laravel, photo et position. Le formulaire HTML demeure pour l’installation à un seul hôte.
@@ -23,9 +27,9 @@ Toutes les pages sont en HTML, en `noindex`.
 
 ## Ce qu’il ne sert pas encore
 
-- Les pages publiques d’Astro : accueil, recherche, filtres et carte, villes et lieux, S’orienter, Pour les écoles, Contact, Contribuer, pages de texte, plan du site, `llms.txt`.
+- Les pages publiques d’Astro : accueil complet, recherche de proximité, filtres avancés et carte, villes et lieux, S’orienter, Pour les écoles, Contact, Contribuer, pages de texte, plan du site, `llms.txt`.
 - L’administration du catalogue : saisie et correction d’une fiche, fusion, photos, messages reçus, paie.
-- La session commune : un compte Laravel est distinct d’un compte Supabase.
+- Le rapprochement des comptes Astro avec les utilisateurs de Laravel. Les trois espaces du pilote utilisent déjà le même compte personnel Laravel.
 
 ## Lancer
 
@@ -63,7 +67,7 @@ Pour Pest :
 - la suite dépasse 128 Mo de mémoire PHP, et `php artisan test` lance un sous-processus : relever la limite par `PHP_INI_SCAN_DIR=<conf.d du système>:<dossier contenant memory_limit=2G>` ;
 - l’hôte et les identifiants viennent du `.env`. Pour viser une base jetable, exporter `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`, `DB_URL=` et `REPRISE_SOURCE_URL=`.
 
-**Restes de l’ancien serveur, à ne pas suivre** : `pnpm test:laravel:parcours` (les specs `*.laravel.ts` attendent `/api/v1` et des pages qui n’existent plus : 9 échecs sur 9, rejouées sans reconstruire Astro), les specs `*.compte-laravel.ts` avec `playwright.laravel-compte.config.ts` (adresses `/connexion` et `/compte`, non rejouées) et les scripts `outils/recette/*laravel*` (non rejoués).
+**Restes de l’ancien serveur, à ne pas suivre** : `pnpm test:laravel:parcours` (les specs `*.laravel.ts` attendent l’ancien contrat et des pages abandonnées : 9 échecs sur 9, rejouées sans reconstruire Astro), les specs `*.compte-laravel.ts` avec `playwright.laravel-compte.config.ts` (adresses `/connexion` et `/compte`, non rejouées) et les scripts `outils/recette/*laravel*` (non rejoués).
 
 ## Hébergement
 
@@ -77,12 +81,12 @@ Pour Pest :
 
 Chaque case exige une comparaison locale avec l’existant. Au début de chaque étape, examiner les nouveaux commits de `origin/main`. Aucune n’est cochée.
 
-- [ ] **Public.** Fait : liste et fiche minimales. Manquent : toutes les autres pages et la recherche, les médias, l’indexation, puis le contrôle des retraits sur chaque accès, des liens et du poids.
-- [ ] **Comptes et administration.** Fait : comptes, double vérification, rôles et les écrans cités plus haut. Manquent : l’administration du catalogue, les messages et la paie, et une décision sur la session commune.
+- [ ] **Public.** La liste, la recherche simple et les fiches sont testées sur le catalogue fictif. Il reste à reprendre les rubriques publiques, la recherche avancée, la carte, les médias et l’indexation et à contrôler chaque lien et chaque retrait.
+- [ ] **Comptes et administration.** Fait : comptes, double vérification, rôles et les écrans cités plus haut. Manquent : l’administration du catalogue, les messages, la paie et le rapprochement des comptes historiques.
 - [ ] **Relais.** Essai physique et récupération distincte des anciennes données des téléphones. Le pilote isolé ne touche pas à l’ancienne origine.
-- [ ] **École.** Fait : les écrans cités plus haut. Manquent : la continuité des liens d’invitation d’Astro (`/mon-ecole/#invitation=…`, sans page dans Laravel) et le renvoi des invitations en attente.
+- [ ] **École.** Fait : les écrans cités plus haut. Manquent : la continuité des liens d’invitation d’Astro (`/mon-ecole/#invitation=…`, redirection sans reprise du jeton) et le renvoi des invitations en attente.
 - [ ] **Données.** Fait : `php artisan reprise:supabase` (essai à blanc par défaut ; `--help` dit ce qui est repris), éprouvée par des tests sur une source fictive. Elle ne reprend ni le catalogue complet, ni les invitations, ni les seconds facteurs. Manquent : le reste du catalogue et une répétition sur une copie restaurée.
-- [ ] **Exploitation.** Manquent : l’hébergement (contrainte ci-dessus), l’envoi des courriels (`MAIL_MAILER=log` dans l’exemple), les tâches planifiées (seul `invitations:expirer` l’est ; `pages:constater` se lance à la main), la sauvegarde et le retour arrière.
+- [ ] **Exploitation.** Manquent : l’hébergement (contrainte ci-dessus), l’envoi des courriels (`MAIL_MAILER=log` dans l’exemple), les tâches planifiées (seul `invitations:expirer` l’est ; `pages:constater` se lance à la main), la sauvegarde hors machine et le retour de version sur une infrastructure hébergée. La restauration locale porte sur des données fictives.
 - [ ] **Répétition complète.** Une collecte fictive arrive à l’administration, une décision humaine la publie, une famille retrouve la fiche puis constate son retrait ; avec un client ancien, une coupure réseau et un retour de version. Un seul chemin d’écriture par opération.
 
 Le passage à un environnement partagé, la fusion et la livraison font l’objet d’une décision distincte.

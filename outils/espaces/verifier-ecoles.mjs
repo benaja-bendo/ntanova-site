@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { appel, bureau, tel, dansChrome, ecole, site, entree, largeur } from './chrome.mjs';
+import { appel, bureau, ecran, tel, dansChrome, ecole, site, entree, largeur } from './chrome.mjs';
 import { inscription } from './verifier-compte.mjs';
 import { sql } from './verifier-catalogue.mjs';
 import { environnement, executer, outils, laravel } from './environnement.mjs';
@@ -10,7 +10,7 @@ const lien = (p, name) => p.getByRole('link', { name, exact: false });
 const texte = (p) => p.locator('main').innerText();
 const racine = ecole + '/';
 const lieu = (page, nom) => page.locator('.choix-ecole').filter({ hasText: nom });
-async function ouvrir(profil, compte, taille = tel) {
+async function ouvrir(profil, compte, taille = ecran) {
   const p = await (await profil(taille)).newPage();
   await entree(p, compte, racine);
   await largeur(p);
@@ -28,7 +28,7 @@ async function verifierFonctions(profil) {
   await p.locator('.choix').filter({ hasText: 'Gestionnaire' }).click();
   assert.match(await texte(p), /Gestionnaire de page · Rive/);
   assert.doesNotMatch(await texte(p), /Éli du groupe A|Jardins|Direction/);
-  const page = await ouvrir(profil, 'page', bureau);
+  const page = await ouvrir(profil, 'page', ecran === bureau ? tel : bureau);
   assert.match(await texte(page), /Responsable de page/);
   assert.doesNotMatch(await texte(page), /Choisir|Changer de fonction|Inviter/);
   console.log(
@@ -54,7 +54,7 @@ async function verifierScolarite(profil) {
   );
   await parent.locator('.choix').filter({ hasText: 'Un résultat' }).click();
   assert.match(await texte(parent), /14/);
-  const ancien = await ouvrir(profil, 'ancien', bureau);
+  const ancien = await ouvrir(profil, 'ancien', ecran === bureau ? tel : bureau);
   assert.match(await texte(ancien), /Attestation de fin d’année/);
   assert.doesNotMatch(await texte(ancien), /Attestation réservée|Éli du groupe|Charlie du groupe/);
   for (const [p, url] of [

@@ -4,7 +4,7 @@
             <div>
                 <p class="surtitre">Annuaire · Congo-Brazzaville</p>
                 <h1>Trouver une école</h1>
-                <p>Consultez les fiches et partagez-les avec vos proches, sans compte.</p>
+                <p>{{ config('espaces.simulation') ? 'Démonstration locale. Les écoles et les renseignements sont fictifs.' : 'Consultez les fiches et partagez-les avec vos proches, sans compte.' }}</p>
             </div>
             <div class="famille-accueil" aria-hidden="true"></div>
         </div>
@@ -33,7 +33,10 @@
                 <a class="ecole-publique" href="{{ $site->adressePublique() }}/">
                     <x-rond-ecole :ecole="$site->institution"/>
                     <div class="nom-public">
-                        <h3>{{ $site->institution->name }}</h3>
+                        <div class="nom-et-exemple">
+                            <h3>{{ $site->institution->name }}</h3>
+                            @if(config('espaces.simulation'))<small>Exemple</small>@endif
+                        </div>
                         <p>{{ implode(' · ', array_filter([$site->label, $site->district, $site->city])) }}</p>
                     </div>
                     <div class="bas-fiche">
