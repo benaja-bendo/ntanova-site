@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Actions\Mandats;
+
+use App\Enums\StatutMandat;
+use App\Exceptions\MandatImpossible;
+use App\Models\SchoolMembership;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Socle des gestes qui changent le statut d'un mandat : la ligne est verrouillée,
+ * l'état est relu sous le verrou, et un geste rejoué ne change rien.
+ */
+abstract class ChangeStatutMandat
+{
+    public function __construct(protected JournaliseMandat $journal) {}
+
+    /**
+     * Statut obtenu par le geste.
+     */
+    abstract protected function cible(): StatutMandat;
+
+    /**
+     * Nom du geste dans le journal.
+     */
+    abstract protected function geste(): string;
+
+    /**
+     * Vrai si le statut actuel permet de passer à la cible (la cible elle-même est un rejeu, traité avant).
+     */
+    abstract protected function accepte(StatutMandat $actuel): bool;
+
+    /**
+     * @throws MandatImpossible
+     */
+    protected function appliquer(SchoolMembership $mandat, ?string $motif, ?User $auteur): SchoolMembership
+    {
+        return DB::transaction(function () use ($mandat, $motif, $auteur): SchoolMembership {
+            $verrouille = SchoolMembership::query()->lockForUpdate()->findOrFail($mandat->getKey());
+
+            if ($verrouille->status !== $this->cible()) {
+                if (! $this->accepte($verrouille->status)) {
+                    throw MandatImpossible::mandatRetire();
+                }
+
+                $ancien = $verrouille->status;
+                $verrouille->status = $this->cible();
+                $verrouille->status_changed_at = now();
+                $verrouille->revoked_at = $this->cible() === StatutMandat::Retire ? now() : null;
+                $verrouille->save();
+
+                $this->journal->handle($this->geste(), $verrouille, $ancien, $auteur, $motif);
+            }
+
+            $mandat->setRawAttributes($verrouille->getAttributes(), true);
+
+            return $mandat;
+        });
+    }
+
+    /**
+     * @throws MandatImpossible
+     */
+    protected function motifValide(string $motif): string
+    {
+        $motif = trim($motif);
+
+        if (Str::length($motif) < 3 || Str::length($motif) > 500) {
+            throw MandatImpossible::motifManquant();
+        }
+
+        return $motif;
+    }
+}
