@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Actions\Reprise;
+
+/**
+ * Ce que la reprise a lu, repris et refusé. Des nombres et des identifiants, jamais une adresse ni un nom.
+ */
+class RapportDeReprise
+{
+    /** Au plus ce nombre d'identifiants par liste dans l'affichage, sauf demande contraire. */
+    public const IDENTIFIANTS_AFFICHES = 25;
+
+    /** @var array<string, int> */
+    private array $nombres = [];
+
+    /** @var array<string, list<string>> */
+    private array $anomalies = [];
+
+    public function compter(string $cle, int $n = 1): void
+    {
+        $this->nombres[$cle] = ($this->nombres[$cle] ?? 0) + $n;
+    }
+
+    public function nombre(string $cle): int
+    {
+        return $this->nombres[$cle] ?? 0;
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    public function nombres(): array
+    {
+        ksort($this->nombres);
+
+        return $this->nombres;
+    }
+
+    /** Signale un identifiant (compte, relais, mandat…) sous un libellé de motif. */
+    public function signaler(string $motif, string $identifiant): void
+    {
+        $this->anomalies[$motif][] = $identifiant;
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public function anomalies(): array
+    {
+        ksort($this->anomalies);
+
+        return $this->anomalies;
+    }
+
+    /**
+     * Le rapport en lignes de texte.
+     *
+     * @return list<string>
+     */
+    public function lignes(bool $toutAfficher = false): array
+    {
+        $lignes = [];
+
+        foreach ($this->groupes() as $titre => $cles) {
+            $lignes[] = '';
+            $lignes[] = $titre;
+
+            foreach ($cles as $cle => $libelle) {
+                $lignes[] = sprintf('  %-52s %d', $libelle, $this->nombre($cle));
+            }
+        }
+
+        $ignores = $this->ignoresParMotif();
+
+        if ($ignores !== []) {
+            $lignes[] = '';
+            $lignes[] = 'Ignorés, par motif';
+
+            foreach ($ignores as $cle => $n) {
+                $lignes[] = sprintf('  %-52s %d', $cle, $n);
+            }
+        }
+
+        if ($this->anomalies !== []) {
+            $lignes[] = '';
+            $lignes[] = 'Anomalies (identifiants seulement)';
+
+            foreach ($this->anomalies() as $motif => $ids) {
+                $affiches = $toutAfficher ? $ids : array_slice($ids, 0, self::IDENTIFIANTS_AFFICHES);
+                $reste = count($ids) - count($affiches);
+                $lignes[] = sprintf('  %s (%d)', $motif, count($ids));
+
+                foreach ($affiches as $id) {
+                    $lignes[] = '    '.$id;
+                }
+
+                if ($reste > 0) {
+                    $lignes[] = "    … et $reste autre(s), avec -v";
+                }
+            }
+        }
+
+        return $lignes;
+    }
+
+    /**
+     * Les compteurs « ignore.* » : le motif, puis le nombre.
+     *
+     * @return array<string, int>
+     */
+    private function ignoresParMotif(): array
+    {
+        return array_filter($this->nombres(), fn (int $n, string $cle): bool => str_starts_with($cle, 'ignore.'), ARRAY_FILTER_USE_BOTH);
+    }
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    private function groupes(): array
+    {
+        return [
+            'Comptes' => [
+                'comptes.lus' => 'lus dans la source',
+                'comptes.repris' => 'repris',
+                'comptes.deja_presents' => 'déjà présents dans la cible (laissés tels quels)',
+                'comptes.non_confirmes' => 'repris sans adresse confirmée',
+            ],
+            'Rôles' => [
+                'relais.lus' => 'relais lus',
+                'roles.relais' => 'rôle « relais » attribué (relais actifs)',
+                'relais.en_attente' => 'relais en attente : sans rôle',
+                'relais.suspendus' => 'relais suspendus : sans rôle',
+                'relais.compte_non_repris' => 'relais dont le compte n’est pas repris',
+                'admins.lus' => 'administrateurs lus',
+                'roles.administrateur' => 'rôle « administrateur » attribué',
+                'admins.compte_non_repris' => 'administrateurs dont le compte n’est pas repris',
+            ],
+            'Établissements et sites' => [
+                'etablissements.repris' => 'établissements repris',
+                'sites.repris' => 'sites repris',
+            ],
+            'Mandats' => [
+                'mandats.lus' => 'lus dans la source',
+                'mandats.repris' => 'repris',
+                'mandats.actif' => '  dont actifs',
+                'mandats.suspendu' => '  dont suspendus',
+                'mandats.retire' => '  dont retirés',
+                'mandats.deja_presents' => 'déjà présents dans la cible (laissés tels quels)',
+            ],
+        ];
+    }
+}

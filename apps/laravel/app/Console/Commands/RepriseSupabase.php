@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Actions\Reprise\ReprendreDepuisSupabase;
+use App\Exceptions\RepriseImpossible;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Help;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+
+#[Signature('reprise:supabase {--ecrire : Fait la reprise pour de vrai, en une seule transaction} {--reprendre : Avec --ecrire, n\'ajoute que les identifiants manquants} {--source-distante : Autorise une source non locale (déconseillé)}')]
+#[Description('Reprend comptes, rôles et mandats d\'une copie locale de la base Supabase (essai à blanc par défaut)')]
+#[Help(<<<'AIDE'
+Reprend dans Laravel les comptes, les rôles et les droits d'école de l'ancienne base Supabase.
+
+Par défaut, c'est un ESSAI À BLANC : tout est lu et écrit dans une transaction, puis la transaction est
+annulée. Le rapport ne donne que des nombres et des identifiants, jamais une adresse e-mail ni un nom.
+Avec --ecrire, la reprise est faite pour de vrai, en une seule transaction (tout ou rien), après avoir
+vérifié que les tables cibles (users, model_has_roles, institutions, campuses, school_memberships)
+sont vides. Avec --ecrire --reprendre, seuls les identifiants manquants sont ajoutés : aucune ligne
+existante n'est modifiée, et les rôles ne vont qu'aux comptes créés pendant l'exécution.
+
+La source est la connexion « source », lue dans REPRISE_SOURCE_URL (.env, jamais commité), par une
+transaction READ ONLY : l'outil n'écrit rien dans la source. Elle doit être LOCALE (127.0.0.1,
+localhost, ::1 ou socket). Restaurer d'abord une sauvegarde dans une base locale, puis lancer l'outil
+dessus. --source-distante lève ce refus : à NE PAS utiliser, une base en ligne ne se touche pas.
+
+Ce qui est repris
+  Comptes : même identifiant, adresse en minuscules, date de confirmation, nom d'affichage
+    (« Sans nom » à défaut), hash bcrypt de GoTrue ($2a$/$2b$ converti en $2y$ : même algorithme).
+  Relais actifs : rôle « relais ». Administrateurs : rôle « administrateur ».
+  Établissements et sites cités par un mandat repris, avec les colonnes minimales de Laravel.
+  Mandats : responsable devient directeur, tient_la_page devient gestionnaire_de_page ; statut et dates
+    copiés ; granted_by vide. Un mandat incohérent n'est pas forcé : compté et signalé par identifiant.
+
+Ce qui n'est PAS repris
+  Comptes supprimés, bannis, anonymes, sans adresse, sans mot de passe (connexion Google seulement :
+    ils créeront un mot de passe avec « Mot de passe oublié ») ou au hash illisible.
+  Relais en attente ou suspendus (comptés, sans rôle).
+  Le TOTP de Supabase : les administrateurs réactivent leur double vérification dans Laravel
+    (two_factor_* reste nul). Prévenir chaque administrateur avant la bascule.
+  Les invitations en attente (à renvoyer), les historiques et journaux de l'ancien système (à garder
+    dans la sauvegarde), les sessions, les identités Google, tout le reste du catalogue.
+
+Deux comptes dont l'adresse devient identique en minuscules arrêtent tout, avec un rapport par identifiant.
+Aucun e-mail ni notification n'est envoyé aux personnes reprises.
+AIDE)]
+class RepriseSupabase extends Command
+{
+    public function handle(ReprendreDepuisSupabase $reprise): int
+    {
+        $ecrire = (bool) $this->option('ecrire');
+        $reprendre = (bool) $this->option('reprendre');
+
+        $this->components->info($ecrire
+            ? 'REPRISE RÉELLE : une seule transaction, tout ou rien.'
+            : 'ESSAI À BLANC : tout est lu et écrit, puis annulé. Rien ne reste dans la base.');
+
+        try {
+            $rapport = $reprise->handle(
+                $ecrire,
+                $reprendre,
+                (bool) $this->option('source-distante'),
+                fn (string $etape) => $this->line("  … $etape"),
+            );
+        } catch (RepriseImpossible $refus) {
+            $this->components->error($refus->getMessage());
+
+            return self::FAILURE;
+        }
+
+        foreach ($rapport->lignes($this->output->isVerbose()) as $ligne) {
+            $this->line($ligne);
+        }
+
+        $this->newLine();
+        $this->components->info($ecrire ? 'Reprise terminée et enregistrée.' : 'Essai terminé : rien n’a été écrit. Relancer avec --ecrire pour reprendre pour de vrai.');
+
+        return self::SUCCESS;
+    }
+}

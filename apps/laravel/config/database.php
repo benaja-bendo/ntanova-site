@@ -99,6 +99,23 @@ return [
             'sslmode' => env('DB_SSLMODE', 'prefer'),
         ],
 
+        // L'ancienne base Supabase, lue seulement par `php artisan reprise:supabase`. Aucune valeur par défaut :
+        // sans REPRISE_SOURCE_URL, la commande refuse de partir.
+        'source' => [
+            'driver' => 'pgsql',
+            'url' => env('REPRISE_SOURCE_URL'),
+            'host' => null,
+            'port' => null,
+            'database' => null,
+            'username' => null,
+            'password' => null,
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => 'public',
+            'sslmode' => 'prefer',
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),

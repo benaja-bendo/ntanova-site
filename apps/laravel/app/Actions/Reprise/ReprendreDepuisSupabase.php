@@ -1,0 +1,111 @@
+<?php
+
+namespace App\Actions\Reprise;
+
+use App\Exceptions\RepriseImpossible;
+use Closure;
+use Illuminate\Database\Connection;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Throwable;
+
+/**
+ * Reprend les comptes, les rôles et les mandats d'une copie locale de la base Supabase.
+ * Sans $ecrire, tout est lu, écrit puis annulé (essai à blanc) : la base cible n'est jamais changée.
+ * Avec $ecrire, tout est écrit dans une seule transaction, ou rien.
+ */
+class ReprendreDepuisSupabase
+{
+    /** Les tables que la reprise remplit : elles doivent être vides, sauf avec $reprendre. */
+    public const TABLES_CIBLES = ['users', 'model_has_roles', 'institutions', 'campuses', 'school_memberships'];
+
+    public function __construct(
+        private SourceSupabase $source,
+        private AnalyserLaSource $analyse,
+        private EcrireLaReprise $ecriture,
+    ) {}
+
+    /**
+     * @param  Closure(string): void  $progres
+     *
+     * @throws RepriseImpossible
+     */
+    public function handle(bool $ecrire, bool $reprendre, bool $sourceDistante, Closure $progres): RapportDeReprise
+    {
+        $this->source->verifier($sourceDistante);
+
+        if (! $reprendre) {
+            $this->exigerDesCiblesVides();
+        }
+
+        $rapport = new RapportDeReprise;
+
+        try {
+            $this->source->lire(function (Connection $source) use ($rapport, $ecrire, $reprendre, $progres): void {
+                $plan = $this->analyse->handle($source, $rapport, $progres);
+
+                $this->ecrireOuEssayer($source, $plan, $rapport, $ecrire, $reprendre, $progres);
+            });
+        } catch (RepriseImpossible $arret) {
+            throw $arret;
+        } catch (QueryException $erreur) {
+            // Le message d'une erreur SQL peut citer la valeur fautive, donc une adresse : on n'en garde que le code.
+            throw RepriseImpossible::ecritureRefusee($erreur::class, $this->sqlstate($erreur));
+        }
+
+        return $rapport;
+    }
+
+    /**
+     * @param  Closure(string): void  $progres
+     */
+    private function ecrireOuEssayer(Connection $source, PlanDeReprise $plan, RapportDeReprise $rapport, bool $ecrire, bool $reprendre, Closure $progres): void
+    {
+        DB::beginTransaction();
+
+        try {
+            $this->ecriture->handle($source, $plan, $rapport, $reprendre, $progres);
+
+            if ($ecrire) {
+                $this->journaliser($rapport, $reprendre);
+            }
+        } catch (Throwable $erreur) {
+            DB::rollBack();
+
+            throw $erreur;
+        }
+
+        $ecrire ? DB::commit() : DB::rollBack();
+    }
+
+    /**
+     * Une seule entrée de journal, avec des nombres : jamais de nom, d'adresse ni d'identifiant de compte.
+     */
+    private function journaliser(RapportDeReprise $rapport, bool $reprendre): void
+    {
+        activity('reprise')
+            ->causedByAnonymous()
+            ->event('reprise_supabase')
+            ->withProperties(['par' => 'console', 'reprendre' => $reprendre, 'nombres' => $rapport->nombres()])
+            ->log('reprise depuis Supabase');
+    }
+
+    /**
+     * @throws RepriseImpossible
+     */
+    private function exigerDesCiblesVides(): void
+    {
+        $nonVides = array_values(array_filter(self::TABLES_CIBLES, fn (string $table): bool => DB::table($table)->exists()));
+
+        if ($nonVides !== []) {
+            throw RepriseImpossible::ciblesNonVides($nonVides);
+        }
+    }
+
+    private function sqlstate(QueryException $erreur): ?string
+    {
+        $code = $erreur->getPrevious()?->getCode() ?? $erreur->getCode();
+
+        return is_string($code) && $code !== '' && $code !== '0' ? $code : null;
+    }
+}
