@@ -2,7 +2,6 @@
 
 namespace App\Actions\Ecoles;
 
-use App\Enums\Role;
 use App\Models\SchoolReport;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -51,7 +50,7 @@ class RecevoirSignalement
             $auteur = User::query()->sharedLock()->findOrFail($auteur->id);
             abort_unless($auteur->hasVerifiedEmail(), 403);
             abort_if($origine === 'administration' && ! $auteur->peutEnInterne('decider'), 403);
-            abort_if($origine === 'relais' && ! $auteur->roles()->where('name', Role::Relais->value)->exists(), 403);
+            abort_if($origine === 'relais' && ! $auteur->estRelais(), 403);
             DB::select('select pg_advisory_xact_lock(hashtextextended(?,0))', [strtolower($champs['envoi'])]);
             $precedent = SchoolReport::query()->where('request_id', $champs['envoi'])->first();
             if ($precedent) {

@@ -49,6 +49,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->hasMany(SchoolMembership::class);
     }
 
+    public function estRelais(): bool
+    {
+        return $this->roles()->where('guard_name', 'web')->where('name', Role::Relais->value)->exists();
+    }
+
     public function authVersion(): string
     {
         return hash_hmac('sha256', implode('|', [$this->id, $this->getAuthPassword(), $this->two_factor_secret, $this->backup_two_factor_secret]), config('app.key'));

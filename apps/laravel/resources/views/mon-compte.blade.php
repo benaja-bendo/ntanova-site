@@ -26,6 +26,9 @@
     <p><a href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
     <p><a href="{{ route('representation.index') }}">Représenter une école</a></p>
     <p><a href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
+    @unless ($relais)
+        <p><a href="{{ route('candidature.index') }}">Devenir relais ou suivre ma candidature</a></p>
+    @endunless
     @if ($administration || $relais)
         <h2>Mes espaces NTanova</h2>
         @if ($administration)<a class="choix" href="{{ route('admin') }}">Administration</a>@endif

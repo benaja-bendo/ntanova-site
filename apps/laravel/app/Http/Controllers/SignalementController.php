@@ -32,8 +32,8 @@ class SignalementController extends Controller
     public function reagir(Request $request, string $id, ExaminerSignalement $action): RedirectResponse
     {
         $champs = $request->validate(['geste' => 'required|in:retirer,repondre', 'revision' => 'required|integer|min:1', 'message' => 'required_if:geste,repondre|nullable|string|max:500']);
-        $action->handle($request->user(), $id, $champs, false);
+        $item = $action->handle($request->user(), $id, $champs, false);
 
-        return redirect()->route('signalements.index')->with('status', 'Réponse enregistrée.');
+        return redirect()->route($item->origin === 'relais' ? 'relais' : 'signalements.index')->with('status', 'Réponse enregistrée.');
     }
 }

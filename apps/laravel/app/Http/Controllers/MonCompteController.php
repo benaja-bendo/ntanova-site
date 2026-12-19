@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Enums\Role;
 use App\Models\Institution;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolOwnership;
@@ -23,7 +22,7 @@ class MonCompteController extends Controller
             'titresEnAttente' => SchoolOwnership::query()->where('user_id', $compte->id)->whereNull('accepted_at')->whereNull('revoked_at')
                 ->whereHas('institution')->with(['institution', 'campus'])->get(),
             'administration' => $compte->peutEnInterne('entrer'),
-            'relais' => $compte->hasRole(Role::Relais),
+            'relais' => $compte->estRelais(),
             'invitations' => $compte->hasVerifiedEmail()
                 ? SchoolInvitation::query()->encoreOffertes()->addressedTo($compte->email, $compte->id)
                     ->with(['institution', 'campus', 'fonction'])->orderBy('expires_at')->get()

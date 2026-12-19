@@ -26,6 +26,7 @@ class ExaminerSignalement
                     abort_if($item->author_id === $acteur->id && $item->origin !== 'administration', 403);
                 } else {
                     abort_unless($item->author_id === $acteur->id, 404);
+                    abort_if($item->origin === 'relais' && ! $acteur->estRelais(), 403);
                 }
                 abort_unless(in_array($item->status, ['soumis', 'precision', 'examen'], true) && $item->revision === (int) $champs['revision'], 409);
 

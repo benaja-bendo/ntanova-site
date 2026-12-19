@@ -91,10 +91,6 @@ Route::middleware(['auth', 'verified', ChoisirMandat::class])->prefix('mon-ecole
     Route::post('/{invitation}/renvoyer', [InvitationEcoleController::class, 'renvoyer'])->whereUuid('invitation')->name('renvoyer');
 });
 
-Route::view('/relais', 'relais')
-    ->middleware(['auth', 'verified', 'role:relais'])
-    ->name('relais');
-
 require __DIR__.'/signalements.php';
 
 require __DIR__.'/representation.php';
@@ -104,3 +100,5 @@ require __DIR__.'/gouvernance.php';
 require __DIR__.'/fonctions.php';
 
 require __DIR__.'/equipe.php';
+
+require __DIR__.'/relais.php';
