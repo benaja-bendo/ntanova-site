@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Publication;
+use App\Enums\RoleEcole;
 use App\Policies\CampusPolicy;
 use Database\Factories\CampusFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -59,6 +60,33 @@ class Campus extends Model
     {
         $query->whereNull($this->qualifyColumn('deleted_at'))
             ->where($this->qualifyColumn('publication'), '!=', Publication::Retiree->value);
+    }
+
+    /**
+     * Les sites que ce compte peut voir (comme CampusPolicy::view) : sites actifs d'un établissement
+     * non supprimé, couverts par un mandat actif de site, ou de direction de tout l'établissement.
+     * Une seule requête, le mandat est un sous-select.
+     *
+     * @param  Builder<Campus>  $query
+     */
+    #[Scope]
+    protected function visiblesPar(Builder $query, User $user): void
+    {
+        $query->active()
+            ->whereHas('institution')
+            ->whereExists(
+                SchoolMembership::query()
+                    ->open()
+                    ->where('user_id', $user->getKey())
+                    ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('institution_id'))
+                    ->where(function (Builder $mandat) use ($query): void {
+                        $mandat->whereColumn('school_memberships.campus_id', $query->qualifyColumn('id'))
+                            ->orWhere(function (Builder $etablissement): void {
+                                $etablissement->whereNull('school_memberships.campus_id')
+                                    ->where('school_memberships.role', RoleEcole::Directeur->value);
+                            });
+                    })
+            );
     }
 
     public function isActive(): bool
