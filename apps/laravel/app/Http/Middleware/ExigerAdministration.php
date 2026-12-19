@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Enums\Role;
+use App\Models\User;
+use Closure;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Symfony\Component\HttpFoundation\Response;
+
+class ExigerAdministration
+{
+    /** Clé de session : compte et heure du dernier second facteur réussi. */
+    public const CLE_SESSION = 'second_facteur_verifie';
+
+    /**
+     * Le rôle est relu à chaque requête ; le second facteur doit avoir été prouvé
+     * dans la session courante, quelle que soit la façon dont la personne s’est connectée.
+     */
+    public function handle(Request $request, Closure $next): Response
+    {
+        $compte = $request->user();
+
+        if (! $compte instanceof User || ! $compte->hasRole(Role::Administrateur)) {
+            abort(403);
+        }
+
+        if (! $compte->hasEnabledTwoFactorAuthentication()) {
+            return redirect()->route('mon-compte')
+                ->with('status', 'L’administration exige la double vérification : activez-la ici, puis revenez.');
+        }
+
+        if (! $this->secondFacteurProuve($request, $compte)) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            if ($request->isMethod('GET')) {
+                $request->session()->put('url.intended', $request->fullUrl());
+            }
+
+            return redirect()->route('login')
+                ->with('status', 'Pour entrer dans l’administration, reconnectez-vous et saisissez le code de la double vérification.');
+        }
+
+        return $next($request);
+    }
+
+    private function secondFacteurProuve(Request $request, User $compte): bool
+    {
+        $preuve = $request->session()->get(self::CLE_SESSION);
+
+        return is_array($preuve) && ($preuve['compte'] ?? null) === $compte->getAuthIdentifier();
+    }
+}
