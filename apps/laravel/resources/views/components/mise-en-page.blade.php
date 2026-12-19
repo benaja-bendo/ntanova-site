@@ -7,6 +7,10 @@
         <meta name="robots" content="noindex">
         <title>{{ $titre }} · NTanova</title>
         @vite('resources/css/app.css')
+        @if (auth()->check() && ! $public && config('espaces.hotes'))
+            <meta name="csrf-token" content="{{ csrf_token() }}">
+            @vite('resources/js/app.js')
+        @endif
         @if (request()->routeIs('annuaire.fiche'))
             @vite('resources/js/partage.js')
         @endif
@@ -27,6 +31,12 @@
                     <form method="POST" action="{{ route('logout') }}">@csrf<button class="secondaire mt-0 mr-0">Se déconnecter</button></form>
                 @else
                     <a href="{{ route('mon-compte') }}">Mon compte</a>
+                    @if (auth()->check() && config('espaces.hotes') && request()->getHost() !== config('espaces.hotes.site'))
+                        <form class="sortie" method="post" action="{{ route(request()->getHost() === config('espaces.hotes.ecole') ? 'ecole.deconnexion' : 'relais.deconnexion') }}">
+                            @csrf
+                            <button type="submit" title="Fermer les trois espaces de ce navigateur">Se déconnecter</button>
+                        </form>
+                    @endif
                 @endif
             </nav>
         </header>

@@ -51,6 +51,8 @@ class ExigerAdministration
         $preuve = $request->session()->get(self::CLE_SESSION);
 
         return is_array($preuve) && ($preuve['compte'] ?? null) === $compte->getAuthIdentifier()
-            && ($preuve['version'] ?? null) === $compte->authVersion();
+            && ($preuve['version'] ?? null) === $compte->authVersion()
+            && is_int($preuve['a'] ?? null) && $preuve['a'] <= now()->timestamp
+            && $preuve['a'] > now()->subMinutes(config('session.lifetime'))->timestamp;
     }
 }

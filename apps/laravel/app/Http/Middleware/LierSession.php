@@ -44,6 +44,9 @@ final class LierSession
             return $this->echange->commencer($requete, $espace);
         }
 
+        if ($requete->isMethod('HEAD') && $requete->headers->has('X-CSRF-TOKEN')) {
+            abort_unless(hash_equals($session->token(), (string) $requete->header('X-CSRF-TOKEN')), 419);
+        }
         $ancienneVersion = $compte?->authVersion();
         $reponse = $suite($requete);
         if ($espace === 'site' && $compte && $ancienneVersion !== $compte->authVersion() && $requete->user()?->is($compte)) {

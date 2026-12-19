@@ -26,6 +26,8 @@ class AccordController extends Controller
 
     public function traiter(Request $request, string $id, AccordDePublication $action): RedirectResponse
     {
+        $permission = in_array($request->input('geste'), ['publier', 'retirer'], true) ? 'publier' : 'decider';
+        abort_unless($request->user()->peutEnInterne($permission), 403);
         $champs = $request->validate(['revision' => 'required|integer|min:1', 'geste' => 'required|in:verifier,publier,refuser,retirer',
             'motif' => 'required_if:geste,refuser,retirer|nullable|string|max:300']);
         $action->traiter($request->user(), $id, $champs['geste'], $request->integer('revision'), $champs['motif'] ?? null);

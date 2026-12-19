@@ -107,7 +107,7 @@ function codeActuel(User $user): string
 /** @return array<string, array{compte: mixed, a: int}> */
 function preuveDeSecondFacteur(User $user): array
 {
-    return [ExigerAdministration::CLE_SESSION => ['compte' => $user->getKey(), 'a' => time(), 'version' => $user->authVersion()]];
+    return [ExigerAdministration::CLE_SESSION => ['compte' => $user->getKey(), 'a' => now()->timestamp, 'version' => $user->authVersion()]];
 }
 
 /** Fonction interne active et second facteur, sur un compte fictif. */

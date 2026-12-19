@@ -22,6 +22,10 @@
     }
     .annuaire main, .annuaire .entete nav { max-width: 66rem; }
     .annuaire .entete nav { gap: .75rem; }
+    .entete nav:has(.sortie) { gap: .25rem .65rem; }
+    .entete nav:has(.sortie) a:not(.marque), .sortie button { font-size: .9rem; }
+    .sortie button { padding: .5rem 0; margin: 0; color: inherit; background: transparent; text-decoration: underline; text-underline-offset: .18em; }
+    .sortie button:focus-visible { outline-color: var(--focus-sur-marque); }
     .annuaire .marque { margin-inline-end: auto; }
     .annuaire .entete a:not(.marque) { font-size: .95rem; }
     .annuaire .entete .porte-ecole { color: var(--accent); }

@@ -93,6 +93,9 @@
     </div>
     <p><a class="lien-compte" href="{{ route('aide.index') }}">Besoin d’aide ou de fermer mon compte</a></p>
     <h2 id="securite">Double vérification</h2>
+    @if (config('espaces.hotes'))
+        <p>La déconnexion ferme le site, l’école et l’espace relais dans ce navigateur. Les autres appareils restent connectés.</p>
+    @endif
 
     @if (! $personne->password)
         <p>Pour configurer la double vérification, il faut d’abord un mot de passe : déconnectez-vous, puis choisissez « Mot de passe oublié ? » sur la page de connexion.</p>
@@ -109,7 +112,7 @@
             <button type="submit">Activer la double vérification</button>
         </form>
     @elseif ($actif)
-        <p>La double vérification est active.</p>
+        @if (session('status') !== 'two-factor-authentication-confirmed')<p>La double vérification est active.</p>@endif
         <h3>Appareil de secours</h3>
         <p>Pour changer d’appareil, reconnectez-vous avec celui que vous gardez puis confirmez votre mot de passe dans les dix minutes.</p>
         @if ($personne->backup_two_factor_secret)

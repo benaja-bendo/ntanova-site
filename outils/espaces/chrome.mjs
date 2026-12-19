@@ -9,7 +9,11 @@ export const bureau = { width: 1280, height: 856 };
 export const adresse = (alias) => (alias.includes('@') ? alias : alias + '@exemple.test');
 
 export async function dansChrome(scenario) {
-  const navigateur = await chromium.launch({ channel: 'chrome', args: optionsChrome() });
+  const navigateur = await chromium.launch({
+    channel: 'chrome',
+    args: optionsChrome(),
+    ignoreDefaultArgs: ['--disable-back-forward-cache'],
+  });
   const incidents = new Set();
   try {
     async function profil(viewport = tel, options = {}) {

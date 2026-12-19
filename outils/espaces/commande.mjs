@@ -117,6 +117,14 @@ switch (process.argv[2]) {
   case 'arreter':
     await arreter();
     break;
+  case 'code':
+    if (!baseActive()) throw new Error('Démarrez la démonstration locale.');
+    console.log(
+      'Compte fictif admin · ' +
+        (await import('./admin.mjs')).code() +
+        ' · code renouvelé toutes les 30 secondes',
+    );
+    break;
   case 'etat':
     if (!(await sante())) {
       console.error('Instance arrêtée ou incomplète.');
@@ -125,7 +133,7 @@ switch (process.argv[2]) {
     break;
   default:
     console.error(
-      'Utilisation : outils/espaces/ntanova initialiser | demarrer | ouvrir | etat | arreter',
+      'Utilisation : outils/espaces/ntanova initialiser | demarrer | ouvrir | code | etat | arreter',
     );
     process.exitCode = 2;
 }
