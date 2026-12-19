@@ -100,6 +100,12 @@ class RapportDeReprise
             }
         }
 
+        if (isset($this->anomalies['compte en attente de preuve de connexion'])) {
+            $lignes[] = '';
+            $lignes[] = 'Comptes en attente de preuve : régler la preuve dans la source avant --ecrire.';
+            $lignes[] = 'Après écriture, --reprendre ne les ajoute pas : il faut repartir d’une cible vierge.';
+        }
+
         return $lignes;
     }
 
@@ -130,7 +136,7 @@ class RapportDeReprise
                 'relais.lus' => 'relais lus',
                 'roles.relais' => 'rôle « relais » attribué (relais actifs)',
                 'relais.en_attente' => 'relais en attente : sans rôle',
-                'relais.suspendus' => 'relais suspendus : sans rôle',
+                'relais.suspendus' => 'relais suspendus : sans rôle, suspension gardée',
                 'relais.compte_non_repris' => 'relais dont le compte n’est pas repris',
                 'admins.lus' => 'administrateurs lus',
                 'roles.administrateur' => 'rôle « administrateur » attribué',
@@ -139,12 +145,14 @@ class RapportDeReprise
             'Établissements et sites' => [
                 'etablissements.repris' => 'établissements repris',
                 'sites.repris' => 'sites repris',
+                'sites.prets_en_brouillon' => '  dont prêts à la source, repris en brouillon',
             ],
             'Mandats' => [
                 'mandats.lus' => 'lus dans la source',
                 'mandats.responsable' => 'responsable → responsable de page, sans direction',
                 'mandats.tient_la_page' => 'tient la page → gestionnaire de page',
                 'mandats.telephone' => 'mandats avec autorisation du téléphone',
+                'mandats.frais_non_repris' => 'droit sur les frais à la source, non repris',
                 'mandats.repris' => 'repris',
                 'mandats.actif' => '  dont actifs',
                 'mandats.suspendu' => '  dont suspendus',

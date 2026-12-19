@@ -1,12 +1,15 @@
 <?php
 
 use App\Actions\Reprise\ReprendreDepuisSupabase;
+use App\Enums\PermissionEcole;
 use App\Enums\RoleEcole;
 use App\Enums\StatutMandat;
 use App\Models\Campus;
 use App\Models\Institution;
 use App\Models\SchoolMembership;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Tests\Fixtures\SourceSupabaseDeTest as Source;
 
@@ -166,4 +169,69 @@ test('un établissement cité seulement par un mandat refusé n\'est pas repris'
     expect(Institution::query()->count())->toBe(0)
         ->and(SchoolMembership::query()->count())->toBe(0)
         ->and($rapport['ignore.mandat.compte_non_repris'])->toBe(1);
+});
+
+test('le responsable repris garde ses gestes de page sans en gagner aucun, et la perte du droit sur les frais est signalée', function () {
+    $source = DB::connection('source');
+    $etablissement = Source::etablissement($source);
+    $site = Source::site($source, $etablissement, ['publication' => 'publiee']);
+    $mandat = fn (?string $lieu, string $role = 'responsable', string $statut = 'actif', array $surcharge = []): string => Source::mandat($source, Source::compte($source), $etablissement, $lieu, $role, $statut, $surcharge);
+    $deLEcole = $mandat(null);
+    $duSite = $mandat($site);
+    $suspendu = $mandat($site, statut: 'suspendu');
+    $delegue = $mandat($site, 'tient_la_page', surcharge: ['can_authorize_fees' => true]);
+    $mandat($site, 'tient_la_page');
+    $mandat($site, statut: 'retire');
+
+    $rapport = app(ReprendreDepuisSupabase::class)->handle(true, false, false, fn () => null);
+
+    // Sans les essais scolaires ouverts, les gestes de dossier seraient refusés pour une autre raison.
+    activerEssaiScolaire('archives', 'professeur', 'famille');
+    $gestes = function (string $id): array {
+        $repris = SchoolMembership::query()->findOrFail($id);
+
+        return array_values(array_filter(PermissionEcole::cases(), fn (PermissionEcole $geste) => $geste !== PermissionEcole::ProposerCommun
+            && SchoolMembership::query()->autorise($repris->user, $geste, $repris)->exists()));
+    };
+    $commun = fn (string $id): bool => Gate::forUser(SchoolMembership::query()->findOrFail($id)->user)->allows('propose', Institution::findOrFail($etablissement));
+    $attendus = [PermissionEcole::ConsulterPage, PermissionEcole::ProposerSite, PermissionEcole::AutoriserTelephone];
+
+    expect($gestes($deLEcole))->toBe($attendus)
+        ->and($gestes($duSite))->toBe($attendus)
+        ->and($commun($deLEcole))->toBeTrue()
+        ->and($commun($duSite))->toBeFalse()
+        ->and($rapport->nombres()['mandats.frais_non_repris'])->toBe(4)
+        ->and($rapport->anomalies()['droit sur les frais non repris (réservé à la direction)'])->toEqualCanonicalizing([$deLEcole, $duSite, $suspendu, $delegue]);
+});
+
+test('une copie d\'avant le droit sur les frais se reprend toujours', function () {
+    $ids = sourceAvecMandats();
+    DB::connection('source')->unprepared('alter table public.school_memberships drop column can_authorize_fees; alter table public.campuses drop column trashed_at');
+
+    $rapport = app(ReprendreDepuisSupabase::class)->handle(true, false, false, fn () => null);
+
+    // Seul le responsable avait ce droit : la délégation n'existait pas encore.
+    expect($rapport->anomalies()['droit sur les frais non repris (réservé à la direction)'])->toBe([$ids['mandats']['directeur']]);
+});
+
+test('un site à la corbeille y reste, et un site prêt mais pas encore publié garde son mandat', function () {
+    $source = DB::connection('source');
+    $etablissement = Source::etablissement($source);
+    $corbeille = Source::site($source, $etablissement, ['publication' => 'retiree', 'retired_at' => '2026-06-01 00:00:00+00', 'trashed_at' => '2026-06-02 00:00:00+00']);
+    $pret = Source::site($source, $etablissement, ['publication' => 'prete']);
+    $compte = Source::compte($source);
+    $surCorbeille = Source::mandat($source, $compte, $etablissement, $corbeille, 'tient_la_page');
+    $surPret = Source::mandat($source, $compte, $etablissement, $pret, 'tient_la_page');
+
+    $rapport = app(ReprendreDepuisSupabase::class)->handle(true, false, false, fn () => null);
+    $personne = User::findOrFail($compte);
+    $efface = Campus::query()->withTrashed()->findOrFail($corbeille);
+
+    expect($efface->deleted_at?->toDateTimeString())->toBe('2026-06-02 00:00:00')
+        ->and($personne->can('propose', $efface))->toBeFalse()
+        ->and(Campus::query()->findOrFail($pret)->publication->value)->toBe('brouillon')
+        ->and($personne->can('propose', Campus::query()->findOrFail($pret)))->toBeTrue()
+        ->and(SchoolMembership::query()->pluck('id')->all())->toEqualCanonicalizing([$surCorbeille, $surPret])
+        ->and($rapport->anomalies()['site à la corbeille à la source, repris à la corbeille'])->toBe([$corbeille])
+        ->and($rapport->nombres()['sites.prets_en_brouillon'])->toBe(1);
 });

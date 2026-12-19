@@ -2,6 +2,7 @@
 
 use App\Actions\Reprise\ReprendreDepuisSupabase;
 use App\Enums\Role;
+use App\Models\RelayApplication;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -177,4 +178,21 @@ test('plus de comptes que la taille d\'un lot sont tous repris', function () {
     expect($code)->toBe(0)
         ->and(User::query()->count())->toBe(1201)
         ->and($sortie)->toContain('comptes écrits : 1201');
+});
+
+test('un relais suspendu le reste après la reprise : se porter candidat à nouveau ne lève pas la suspension', function () {
+    $id = Source::compte(DB::connection('source'));
+    Source::relais(DB::connection('source'), $id, 'suspendu');
+    lancerLaReprise(['--ecrire' => true]);
+    $personne = User::findOrFail($id);
+
+    $this->actingAs($personne)->post(route('candidature.demander'), ['accord' => '1'])->assertConflict();
+    $this->get(route('candidature.index'))->assertOk()->assertSee('Accès suspendu');
+    expect($personne->estRelais())->toBeFalse();
+
+    $agent = agentInterne();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
+        ->post(route('admin.relais.traiter', RelayApplication::sole()), ['geste' => 'retablir', 'revision' => 1])
+        ->assertSessionHasNoErrors();
+    expect($personne->estRelais())->toBeTrue();
 });

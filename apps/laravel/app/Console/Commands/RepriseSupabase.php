@@ -30,14 +30,18 @@ Ce qui est repris
   Comptes : même identifiant, adresse en minuscules, date de confirmation, nom d'affichage
     (« Sans nom » à défaut), hash bcrypt de GoTrue ($2a$/$2b$ converti en $2y$ : même algorithme).
   Relais actifs : rôle « relais ». Administrateurs : rôle « administrateur ».
-  Établissements et sites cités par un mandat repris, avec les colonnes minimales de Laravel.
+  Établissements et sites cités par un mandat repris, avec les colonnes minimales de Laravel. Un site
+    « prêt » est repris en brouillon ; un site à la corbeille reste à la corbeille.
+  Relais suspendus : la suspension, sans le rôle. L'administration peut rétablir.
   Mandats : responsable devient responsable_de_page, tient_la_page devient gestionnaire_de_page ; statut et dates
     copiés avec le droit de confirmer un téléphone. Aucun droit de direction. granted_by vide. Un mandat incohérent n'est pas forcé : compté et signalé par identifiant.
+  Le droit sur les frais (responsable, ou « tient la page » délégué) n'est PAS repris : il revient à la
+    direction. Chaque mandat concerné est signalé.
 
 Ce qui n'est PAS repris
   Comptes supprimés, bannis, anonymes, sans adresse, sans moyen de connexion vérifié
     (à rapprocher auprès du fournisseur avant toute reprise) ou au hash illisible.
-  Relais en attente ou suspendus (comptés, sans rôle).
+  Relais en attente (comptés, sans rôle : ils se portent à nouveau candidats).
   Le TOTP de Supabase : les administrateurs réactivent leur double vérification dans Laravel
     (two_factor_* reste nul). Prévenir chaque administrateur avant la bascule.
   Les invitations en attente (à renvoyer), les historiques et journaux de l'ancien système (à garder

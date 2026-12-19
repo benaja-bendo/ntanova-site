@@ -361,7 +361,7 @@ test('une adresse commune, un sujet incohérent ou une confirmation manquante la
 
     expect($code)->toBe(0);
     $this->assertDatabaseCount('users', 0);
-    expect($sortie)->toContain('Google en attente', $id)->not->toContain('@', 'sujet-fictif');
+    expect($sortie)->toContain('Google en attente', $id, 'avant --ecrire')->not->toContain('@', 'sujet-fictif');
 })->with([
     'autre sujet' => [['sub' => 'second']],
     'autre adresse' => [['email' => 'autre@example.test']],

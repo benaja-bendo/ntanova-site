@@ -232,8 +232,9 @@ final class SourceSupabaseDeTest
             id uuid primary key default gen_random_uuid(),
             institution_id uuid not null references public.institutions (id),
             label text check (length(btrim(label)) between 1 and 120),
-            publication text not null default 'brouillon' check (publication in ('brouillon', 'publiee', 'retiree')),
+            publication text not null default 'brouillon' check (publication in ('brouillon', 'prete', 'publiee', 'retiree')),
             retired_at timestamptz,
+            trashed_at timestamptz,
             created_at timestamptz not null default now(),
             updated_at timestamptz not null default now()
         );
@@ -248,6 +249,7 @@ final class SourceSupabaseDeTest
             institution_name text not null,
             campus_name text,
             can_authorize_public_phone boolean not null default false,
+            can_authorize_fees boolean not null default false,
             invitation_id uuid,
             reopened_from uuid,
             granted_at timestamptz not null default now(),

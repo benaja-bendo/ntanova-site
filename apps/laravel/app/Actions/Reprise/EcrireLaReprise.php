@@ -8,6 +8,7 @@ use App\Models\User;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role as RoleModel;
 
 /**
@@ -25,6 +26,7 @@ class EcrireLaReprise
     {
         $nouveaux = $this->comptes($source, $plan, $rapport, $reprendre, $progres);
         $this->roles($plan, $nouveaux, $rapport);
+        $this->suspensions($plan, $nouveaux);
 
         $this->inserer('institutions', $plan->etablissements, $rapport, 'etablissements.repris', $reprendre);
         $this->inserer('campuses', $plan->sites, $rapport, 'sites.repris', $reprendre);
@@ -136,6 +138,24 @@ class EcrireLaReprise
             }
 
             $rapport->compter($cle, count($lignes));
+        }
+    }
+
+    /**
+     * Sans cette ligne, un relais suspendu pourrait se porter candidat comme un nouveau venu. L'identifiant est
+     * ordonné dans le temps, comme ceux des candidatures : la plus récente fait foi.
+     *
+     * @param  array<string, true>  $nouveaux
+     */
+    private function suspensions(PlanDeReprise $plan, array $nouveaux): void
+    {
+        $lignes = array_map(
+            fn (string $id): array => ['id' => (string) Str::uuid7(), 'user_id' => $id, 'status' => 'suspendue', 'created_at' => now(), 'updated_at' => now()],
+            array_values(array_filter($plan->relaisSuspendus, fn (string $id): bool => isset($nouveaux[$id]))),
+        );
+
+        foreach (array_chunk($lignes, AnalyserLaSource::LOT) as $lot) {
+            DB::table('relay_applications')->insert($lot);
         }
     }
 

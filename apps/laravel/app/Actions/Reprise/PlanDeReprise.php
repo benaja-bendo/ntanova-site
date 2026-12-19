@@ -17,6 +17,7 @@ class PlanDeReprise
      * @param  list<array<string, mixed>>  $sites
      * @param  list<array<string, mixed>>  $mandats
      * @param  list<int>  $numerosReserves
+     * @param  list<string>  $relaisSuspendus  Comptes repris dont la suspension de relais est gardée.
      */
     public function __construct(
         public readonly array $comptes,
@@ -26,5 +27,6 @@ class PlanDeReprise
         public readonly array $sites,
         public readonly array $mandats,
         public readonly array $numerosReserves = [],
+        public readonly array $relaisSuspendus = [],
     ) {}
 }
