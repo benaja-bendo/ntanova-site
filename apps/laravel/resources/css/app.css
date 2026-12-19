@@ -35,7 +35,7 @@
     li + li { border-top: 1px solid var(--trait); margin-top: 1rem; padding-top: 1rem; }
     a { color: var(--marque); text-decoration: underline; text-underline-offset: .18em; font-weight: 700; }
     nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; }
-    nav a, summary { display: inline-flex; min-height: 2.75rem; align-items: center; }
+    nav a, .lien-compte, summary { display: inline-flex; min-height: 2.75rem; align-items: center; }
     summary { font-weight: 700; color: var(--marque); cursor: pointer; text-decoration: underline; }
     fieldset { min-inline-size: 0; }
     legend, select, button { max-inline-size: 100%; }

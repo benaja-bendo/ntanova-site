@@ -23,23 +23,26 @@
     @empty
         <p>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</p>
     @endforelse
+    @if ($fonctionSuspendue)
+        <p>Une ou plusieurs de vos fonctions sont suspendues. Consultez le détail dans « Mes accès et mes départs ».</p>
+    @endif
+    <p><a class="lien-compte" href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
     @if (\App\Support\ServicesScolaires::actif())
-        <p><a href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
+        <p><a class="lien-compte" href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
     @endif
     @if (\App\Support\ServicesScolaires::actif('professeur'))
-        <p><a href="{{ route('enseignement.index') }}">Mes affectations de professeur</a></p>
+        <p><a class="lien-compte" href="{{ route('enseignement.index') }}">Mes affectations de professeur</a></p>
     @endif
     @if (\App\Support\ServicesScolaires::actif('archives'))
-        <p><a href="{{ route('archives.suivi') }}">Corrections de mes archives</a></p>
+        <p><a class="lien-compte" href="{{ route('archives.suivi') }}">Corrections de mes archives</a></p>
     @endif
     @if (\App\Support\ServicesScolaires::actif('famille'))
-        <p><a href="{{ route('famille.demandes') }}">Suivre un enfant et mes demandes de représentant</a></p>
+        <p><a class="lien-compte" href="{{ route('famille.demandes') }}">Suivre un enfant et mes demandes de représentant</a></p>
     @endif
-    <p><a href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
-    <p><a href="{{ route('representation.index') }}">Représenter une école</a></p>
-    <p><a href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
+    <p><a class="lien-compte" href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
+    <p><a class="lien-compte" href="{{ route('representation.index') }}">Représenter une école</a></p>
     @unless ($relais)
-        <p><a href="{{ route('candidature.index') }}">Devenir relais ou suivre ma candidature</a></p>
+        <p><a class="lien-compte" href="{{ route('candidature.index') }}">Devenir relais ou suivre ma candidature</a></p>
     @endunless
     @if ($administration || $relais)
         <h2>Mes espaces NTanova</h2>
@@ -74,7 +77,7 @@
         <p>Aucune invitation en attente.</p>
     @endforelse
 
-    <p><a href="{{ route('aide.index') }}">Besoin d’aide ou de fermer mon compte</a></p>
+    <p><a class="lien-compte" href="{{ route('aide.index') }}">Besoin d’aide ou de fermer mon compte</a></p>
     <h2>Double vérification</h2>
 
     @if (! $personne->password)

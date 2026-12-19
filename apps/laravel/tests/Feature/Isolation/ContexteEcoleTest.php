@@ -70,3 +70,14 @@ test('chaque écran nomme l’école du rôle utilisé, et un mandat arrêté s�
     }
     $this->get(route('ecole.espace', $tiers))->assertNotFound()->assertDontSee('Cette autorisation');
 })->with(['suspendu', 'retire']);
+
+test('Mon compte explique une suspension en cours sans ouvrir la fonction ni informer un autre compte', function () {
+    $mandat = SchoolMembership::factory()->suspendu()->create();
+    $message = 'Une ou plusieurs de vos fonctions sont suspendues.';
+    $this->actingAs($mandat->user)->get(route('mon-compte'))->assertOk()
+        ->assertSee($message)->assertSee(route('acces.index'))
+        ->assertDontSee(route('ecole.choisir', $mandat->institution));
+    $this->actingAs(User::factory()->create())->get(route('mon-compte'))->assertDontSee($message);
+    $mandat->forceFill(['ends_at' => now()->subMinute()])->save();
+    $this->actingAs($mandat->user)->get(route('mon-compte'))->assertDontSee($message);
+});
