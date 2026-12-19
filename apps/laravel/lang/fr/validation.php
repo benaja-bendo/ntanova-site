@@ -18,5 +18,12 @@ return [
         'name' => 'nom',
         'password' => 'mot de passe',
         'recovery_code' => 'code de secours',
+        'institution_id' => 'établissement',
+        'campus_id' => 'site',
+        'role' => 'rôle',
+        'verification_channel' => 'canal de vérification',
+        'verified_on' => 'date de vérification',
+        'verification_note' => 'note de vérification',
+        'motif' => 'motif',
     ],
 ];

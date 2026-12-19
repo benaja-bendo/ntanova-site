@@ -10,6 +10,27 @@
         {{ $personne->email }}
     </p>
 
+    <h2>Invitations reçues</h2>
+    <x-erreur champ="invitation" />
+    @forelse ($invitations as $invitation)
+        @if ($loop->first)<ul>@endif
+        <li>
+            {{ $invitation->institution->name }}@if ($invitation->campus) · {{ $invitation->campus->displayName() }}@endif<br>
+            Rôle : {{ $invitation->role->libelle() }}, jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}
+            <form method="POST" action="{{ route('mon-compte.invitations.accepter', $invitation) }}">
+                @csrf
+                <button type="submit">Accepter</button>
+            </form>
+            <form method="POST" action="{{ route('mon-compte.invitations.refuser', $invitation) }}">
+                @csrf
+                <button type="submit">Refuser</button>
+            </form>
+        </li>
+        @if ($loop->last)</ul>@endif
+    @empty
+        <p>Aucune invitation en attente.</p>
+    @endforelse
+
     <h2>Double vérification</h2>
 
     @if ($enAttente)
