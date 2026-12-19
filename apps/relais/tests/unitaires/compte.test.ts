@@ -22,9 +22,12 @@ describe('à qui appartient une fiche', () => {
     expect(appartientAuCompte(fiche({ compteId: 'alice' }), 'bastien')).toBe(false);
   });
 
-  it('une fiche d’avant la mise à jour, sans compte, est à celui qui se connecte', () => {
-    expect(appartientAuCompte(fiche({ compteId: null }), 'alice')).toBe(true);
-    expect(appartientAuCompte(fiche(), 'alice')).toBe(true);
+  it('une fiche ancienne sans auteur reste sur le téléphone, sans être attribuée au prochain compte', () => {
+    expect(appartientAuCompte(fiche({ compteId: null }), 'alice')).toBe(false);
+    expect(appartientAuCompte(fiche(), 'alice')).toBe(false);
+    expect(appartientAuCompte(fiche(), null)).toBe(false);
+    expect(appartientAuCompte(fiche({ compteId: '' }), '')).toBe(false);
+    expect(duBrouillon([fiche({ etat: 'brouillon' })], 'alice')).toBeUndefined();
   });
 
   it('quand on ne sait pas encore qui est connecté, une fiche d’un compte n’est à personne', () => {

@@ -15,9 +15,10 @@ export function useFicheEnCours(): [FicheLocale | null, Modifier] {
       let enCours = await brouillonDuCompte();
       if (!enCours) {
         const profil = await lireMemoire('profil');
+        if (!profil?.id || profil.statut !== 'actif') return;
         enCours = {
           ...nouvelleFiche(crypto.randomUUID(), new Date().toISOString(), profil?.lotId ?? null),
-          compteId: profil?.id ?? null,
+          compteId: profil.id,
         };
         await base.fiches.put(enCours);
       }

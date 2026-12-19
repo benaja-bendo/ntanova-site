@@ -19,6 +19,7 @@ export async function actualiser(api: Api): Promise<ResultatEnvoi> {
   const { relais } = api;
   try {
     const profil = await relais.monProfil();
+    if ((await api.session.utilisateur())?.id !== profil.id) return 'reconnecter';
     await garder('profil', profil);
     if (profil.statut === 'actif') {
       const [lot, ecoles, releves, aCompleter, zones, pays, paie] = await Promise.all([
@@ -45,6 +46,7 @@ export async function actualiser(api: Api): Promise<ResultatEnvoi> {
           return null;
         }),
       ]);
+      if ((await api.session.utilisateur())?.id !== profil.id) return 'reconnecter';
       await Promise.all([
         garder('lot', lot),
         garder('ecoles', ecoles),

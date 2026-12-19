@@ -10,7 +10,7 @@ import {
   type ContactSaisi,
 } from '@/domain/fiche';
 import type { EcoleACompleter, ReleveRecu } from '@/domain/types';
-import { duBrouillon } from '@/domain/compte';
+import { appartientAuCompte, duBrouillon } from '@/domain/compte';
 import { base, compteConnecte, lireMemoire } from '@/db/base-locale';
 import { aller } from '@/lib/navigation';
 import { estEnVol } from '@/services/file-envoi';
@@ -20,9 +20,10 @@ export type IssueDeLAction = 'ok' | 'en_cours' | 'partie' | 'brouillon_existant'
 
 /** Remet une fiche refusée dans la file, telle quelle. */
 export async function reessayer(id: string): Promise<IssueDeLAction> {
-  return base.transaction('rw', base.fiches, async (): Promise<IssueDeLAction> => {
+  return base.transaction('rw', base.fiches, base.memoire, async (): Promise<IssueDeLAction> => {
     const fiche = await base.fiches.get(id);
-    if (fiche?.etat !== 'refusee') return 'partie';
+    if (!fiche || !appartientAuCompte(fiche, await compteConnecte())) return 'partie';
+    if (fiche.etat !== 'refusee') return 'partie';
     await base.fiches.update(id, pourReessayer());
     return 'ok';
   });
@@ -36,13 +37,19 @@ export async function reessayer(id: string): Promise<IssueDeLAction> {
 export async function modifierLaFiche(id: string): Promise<IssueDeLAction> {
   const autre = await brouillonDuCompte();
   if (autre && autre.id !== id) return 'brouillon_existant';
-  const issue = await base.transaction('rw', base.fiches, async (): Promise<IssueDeLAction> => {
-    const fiche = await base.fiches.get(id);
-    if (!fiche || !peutEtreModifiee(fiche)) return 'partie';
-    if (estEnVol(id)) return 'en_cours';
-    await base.fiches.update(id, pourModifier());
-    return 'ok';
-  });
+  const issue = await base.transaction(
+    'rw',
+    base.fiches,
+    base.memoire,
+    async (): Promise<IssueDeLAction> => {
+      const fiche = await base.fiches.get(id);
+      if (!fiche || !appartientAuCompte(fiche, await compteConnecte())) return 'partie';
+      if (!peutEtreModifiee(fiche)) return 'partie';
+      if (estEnVol(id)) return 'en_cours';
+      await base.fiches.update(id, pourModifier());
+      return 'ok';
+    },
+  );
   if (issue !== 'ok') return issue;
   aller('ajouter/1');
   return 'ok';
@@ -53,9 +60,9 @@ export async function modifierLaFiche(id: string): Promise<IssueDeLAction> {
  * Si NTanova a déjà le relevé, seule la copie du téléphone (photos et contact qui attendaient) disparaît.
  */
 export async function retirerDuTelephone(id: string): Promise<IssueDeLAction> {
-  return base.transaction('rw', base.fiches, async (): Promise<IssueDeLAction> => {
+  return base.transaction('rw', base.fiches, base.memoire, async (): Promise<IssueDeLAction> => {
     const fiche = await base.fiches.get(id);
-    if (!fiche) return 'partie';
+    if (!fiche || !appartientAuCompte(fiche, await compteConnecte())) return 'partie';
     if (estEnVol(id)) return 'en_cours';
     // Une fiche en file dont le relevé est parti est en cours d'envoi : on la laisse finir.
     if (fiche.etat === 'a_envoyer' && fiche.envoyes.releve) return 'partie';
@@ -81,7 +88,7 @@ export async function brouillonDuCompte() {
  */
 export async function ajouterLeContact(recu: ReleveRecu, contact: ContactSaisi): Promise<void> {
   const compte = await compteConnecte();
-  await base.transaction('rw', base.fiches, async () => {
+  await base.transaction('rw', base.fiches, base.memoire, async () => {
     const locale =
       (await base.fiches.get(recu.id)) ??
       ({
@@ -91,6 +98,7 @@ export async function ajouterLeContact(recu: ReleveRecu, contact: ContactSaisi):
         envoyes: { releve: true, photo: true, contact: true },
         etat: 'envoyee',
       } as const);
+    if (!appartientAuCompte(locale, compte) || (await compteConnecte()) !== compte) return;
     await base.fiches.put({
       ...locale,
       direction: 'vue',

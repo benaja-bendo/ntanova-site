@@ -83,6 +83,10 @@ export function envoyerTout(api: Api): Promise<ResultatEnvoi> {
 async function envoyerUneFiche(api: Api, fiche: FicheLocale): Promise<boolean> {
   const { relais } = api;
   const envoyes = { ...fiche.envoyes };
+  const confirmerAuteur = async () => {
+    const actuel = (await api.session.utilisateur())?.id ?? null;
+    if (!appartientAuCompte(fiche, actuel)) throw new ErreurSession('Le compte a changé.');
+  };
 
   // Ce qui empêche les photos de partir : une enseigne exigée qui n'est plus nulle part (ni partie, ni dans le
   // téléphone), ou qui ne se relit plus. La fiche ne se termine pas « Envoyée » en silence : elle sort de la file avec
@@ -117,15 +121,20 @@ async function envoyerUneFiche(api: Api, fiche: FicheLocale): Promise<boolean> {
     if (geste === 'refus') {
       if (blocage) throw blocage;
     } else if (geste === 'releve') {
+      await confirmerAuteur();
       await relais.envoyerReleve(versReleve(fiche));
       envoyes.releve = true;
       await base.fiches.update(fiche.id, { envoyes: { ...envoyes } });
     } else if (geste === 'contact') {
       const contact = versContact(fiche);
-      if (contact) await relais.envoyerContact(contact);
+      if (contact) {
+        await confirmerAuteur();
+        await relais.envoyerContact(contact);
+      }
       // Les personnes en plus, une à une : chacune s'efface du téléphone dès que la base l'a reçue, et celle qui n'est pas
       // arrivée repart seule au prochain essai (sans doublon : son identifiant est le sien).
       for (const autre of versAutresPersonnes(fiche)) {
+        await confirmerAuteur();
         await relais.envoyerContact(autre);
         await base.fiches.update(fiche.id, (f) => {
           f.autresPersonnes = (f.autresPersonnes ?? []).filter((p) => p.id !== autre.contactId);
@@ -135,6 +144,7 @@ async function envoyerUneFiche(api: Api, fiche: FicheLocale): Promise<boolean> {
       await base.fiches.update(fiche.id, { envoyes: { ...envoyes }, contact: null });
     } else {
       for (const photo of pretes) {
+        await confirmerAuteur();
         await relais.envoyerPhoto(fiche.id, photo);
         // Reçue : le fichier s'efface du téléphone, la ligne reste (une photo ne repart jamais deux fois).
         await base.fiches.update(fiche.id, (f) => {
@@ -178,8 +188,29 @@ async function envoyer(api: Api): Promise<ResultatEnvoi> {
     return etat;
   }
 
-  // v2 (13/11) : les « Je n'ai pas pu » d'abord ; un geste fait hors ligne part dès que le réseau revient.
-  const pasPu = await envoyerLesPasPu(api);
+  // Le profil en mémoire permet de travailler hors ligne. Relire le rôle avant de reprendre les envois.
+  const compte = (await api.session.utilisateur())?.id ?? null;
+  if (!compte) return 'reconnecter';
+  if (
+    (await base.fiches.where('etat').equals('a_envoyer').count()) ||
+    (await lireMemoire('missionsPasPu'))?.length
+  ) {
+    try {
+      const profil = await api.relais.monProfil();
+      if (profil.id !== compte || (await api.session.utilisateur())?.id !== compte)
+        return 'reconnecter';
+      if (profil.statut !== 'actif') {
+        await garder('profil', profil);
+        return 'pret';
+      }
+    } catch (erreur) {
+      if (erreur instanceof ErreurSession) return 'reconnecter';
+      if (erreur instanceof ErreurReseau) return 'hors_ligne';
+      return 'erreur';
+    }
+  }
+  // Traiter les missions du compte courant avant les fiches.
+  const pasPu = await envoyerLesPasPu(api, compte);
   if (pasPu !== 'pret') {
     dernierBilan = {
       le: new Date().toISOString(),
@@ -192,8 +223,6 @@ async function envoyer(api: Api): Promise<ResultatEnvoi> {
   }
 
   // Seulement les fiches de ce compte : celles d'un autre relais, qui s'est servi du téléphone, attendent son retour.
-  // Une fiche d'avant la mise à jour, sans compte, devient celle de ce compte au moment de partir.
-  const compte = (await api.session.utilisateur())?.id ?? null;
   const fiches = (await base.fiches.where('etat').equals('a_envoyer').sortBy('creeeLe')).filter(
     (f) => appartientAuCompte(f, compte),
   );
@@ -208,8 +237,6 @@ async function envoyer(api: Api): Promise<ResultatEnvoi> {
       // précédentes partaient (la liste ci-dessus date d'avant). Le contenu qui part est toujours le dernier.
       const fiche = await base.fiches.get(attendue.id);
       if (fiche?.etat !== 'a_envoyer' || !appartientAuCompte(fiche, compte)) continue;
-      if (fiche.compteId == null && compte)
-        await base.fiches.update(fiche.id, { compteId: compte });
       await base.fiches.update(fiche.id, { dernierEssai: new Date().toISOString() });
       if (await envoyerUneFiche(api, fiche)) envoyees += 1;
     } catch (erreur) {
@@ -304,10 +331,15 @@ async function envoyer(api: Api): Promise<ResultatEnvoi> {
  * répond P0002) sort de la file, comme une mission bien reçue ; un refus d'un autre genre aussi, après avoir été écrit dans
  * le journal (il ne passerait jamais). Hors ligne, rien n'est perdu : la file attend.
  */
-async function envoyerLesPasPu(api: Api): Promise<ResultatEnvoi> {
+async function envoyerLesPasPu(api: Api, compte: string): Promise<ResultatEnvoi> {
   const file = (await lireMemoire('missionsPasPu')) ?? [];
   for (const m of file) {
     try {
+      if (
+        (await lireMemoire('profil'))?.id !== compte ||
+        (await api.session.utilisateur())?.id !== compte
+      )
+        return 'reconnecter';
       await api.relais.missionPasPu(m.missionId, m.motif, m.note);
     } catch (erreur) {
       if (erreur instanceof ErreurSession) return 'reconnecter';

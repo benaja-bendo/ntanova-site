@@ -285,3 +285,65 @@ test('retirer une copie dont NTanova a reçu le relevé conserve la fiche du ser
   expect(await fichesDuTelephone(page)).toBe(0);
   expect((await serveur(page)).noms).toEqual(['[École 1]']);
 });
+
+test('un autre relais et une fiche sans auteur restent invisibles et en attente sur un téléphone partagé', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(60_000);
+  await ouvrirLEspace(page, context);
+  await context.setOffline(true);
+  await ajouterUneEcole(page, 1);
+  await expect(page.getByText(/1 fiche attend le réseau/)).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise<void>((ok, non) => {
+        const ouverture = indexedDB.open('ntanova-relais');
+        ouverture.onerror = () => non(ouverture.error);
+        ouverture.onsuccess = () => {
+          const tx = ouverture.result.transaction('fiches', 'readwrite');
+          const table = tx.objectStore('fiches');
+          const lecture = table.getAll();
+          lecture.onsuccess = () => {
+            const modele = lecture.result[0];
+            table.put({ ...modele, compteId: 'autre-relais', nomEnseigne: 'Autre personne' });
+            table.put({
+              ...modele,
+              id: crypto.randomUUID(),
+              compteId: null,
+              nomEnseigne: 'Ancien relevé',
+            });
+            table.put({ ...modele, id: crypto.randomUUID(), nomEnseigne: 'Mon relevé' });
+          };
+          tx.oncomplete = () => ok();
+          tx.onabort = () => non(tx.error);
+        };
+      }),
+  );
+  await page.reload();
+  await expect(page.getByText(/1 fiche attend le réseau/)).toBeVisible();
+  await context.setOffline(false);
+  await expect.poll(async () => (await serveur(page)).noms).toEqual(['Mon relevé']);
+  await expect(page.getByText('Tout est envoyé', { exact: true })).toBeVisible();
+  expect(await fichesDuTelephone(page)).toBe(3);
+  expect((await serveur(page)).noms).toEqual(['Mon relevé']);
+});
+
+test('une suspension entre la collecte hors ligne et le retour du réseau garde le relevé sur place', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(60_000);
+  await ouvrirLEspace(page, context);
+  await context.setOffline(true);
+  await ajouterUneEcole(page, 1);
+  await expect(page.getByText(/1 fiche attend le réseau/)).toBeVisible();
+  await regler(page, 'ntanova-faux-statut', 'suspendu');
+  await context.setOffline(false);
+  await expect(page.getByText('Compte suspendu')).toBeVisible();
+  expect((await serveur(page)).noms).toEqual([]);
+  expect(await fichesDuTelephone(page)).toBe(1);
+  await regler(page, 'ntanova-faux-statut', 'actif');
+  await page.reload();
+  await expect.poll(async () => (await serveur(page)).noms).toEqual(['[École 1]']);
+});

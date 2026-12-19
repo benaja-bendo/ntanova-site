@@ -5,16 +5,12 @@
  */
 import type { FicheLocale } from '@/domain/fiche';
 
-/**
- * À qui est cette fiche : au compte qui l'a commencée. Une fiche d'avant la mise à jour n'a pas de compte : elle est à
- * celui qui se connecte (c'était le comportement d'avant). Quand on ne sait pas encore qui est connecté, une fiche
- * d'un compte n'est à personne.
- */
+/** Une fiche sans auteur identifié reste en attente sur l’appareil, sans attribution automatique. */
 export function appartientAuCompte(
   fiche: Pick<FicheLocale, 'compteId'>,
   compteId: string | null,
 ): boolean {
-  return fiche.compteId == null || fiche.compteId === compteId;
+  return Boolean(compteId) && fiche.compteId === compteId;
 }
 
 /** Le brouillon d'un compte : le plus récent des siens, jamais celui d'un autre. Le téléphone en garde un par compte. */

@@ -111,7 +111,7 @@ export interface FicheLocale {
   lotId: string | null;
   /**
    * Le compte du relais qui l'a commencée. Un téléphone peut servir à deux relais : ses fiches non envoyées ne sont ni
-   * vues ni envoyées sous un autre compte. Absent des fiches d'avant, qui sont à celui qui se connecte.
+   * vues ni envoyées sous un autre compte. Les anciennes fiches sans auteur restent à identifier.
    */
   compteId?: string | null;
   /**

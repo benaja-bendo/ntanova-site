@@ -1,6 +1,7 @@
 /** Les pièces communes aux étapes d'une fiche : le pied fixe, « Suivant » et « Abandonner ». */
 import { type FicheLocale } from '@/domain/fiche';
-import { base } from '@/db/base-locale';
+import { appartientAuCompte } from '@/domain/compte';
+import { base, compteConnecte } from '@/db/base-locale';
 import { aller } from '@/lib/navigation';
 import { Button } from '@/components/ui/button';
 import { PiedFixe } from '@/components/relais/cadre';
@@ -17,7 +18,11 @@ export function PiedEtape({ children }: { children: React.ReactNode }) {
  */
 export function BoutonAbandonner({ fiche }: { fiche: FicheLocale }) {
   const abandonner = async () => {
-    await base.fiches.delete(fiche.id);
+    await base.transaction('rw', base.fiches, base.memoire, async () => {
+      const actuelle = await base.fiches.get(fiche.id);
+      if (actuelle?.etat === 'brouillon' && appartientAuCompte(actuelle, await compteConnecte()))
+        await base.fiches.delete(fiche.id);
+    });
     aller('missions', true);
   };
   return (

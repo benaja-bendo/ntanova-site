@@ -108,22 +108,12 @@ base
       }),
   );
 
-// Version 4 : chaque fiche est liée au compte qui l'a commencée (un téléphone peut servir à deux relais). Les fiches
-// d'avant prennent le compte gardé dans le téléphone, s'il y en a un ; sinon elles sont à celui qui se connecte. Le
-// brouillon se retrouve d'après la fiche (« brouillon » et son compte) : l'ancien repère n'a plus d'objet.
+// Lors du passage à la version 4, le dernier profil en mémoire ne prouve pas l'auteur d'une ancienne fiche.
+// Conserver les lignes sans auteur et supprimer seulement le repère remplacé par la recherche par compte.
 base
   .version(4)
   .stores({ fiches: 'id, etat, creeeLe, type' })
   .upgrade(async (tx) => {
-    const profil = (await tx.table('memoire').get('profil')) as
-      { valeur?: { id?: string } } | undefined;
-    const compte = profil?.valeur?.id ?? null;
-    await tx
-      .table('fiches')
-      .toCollection()
-      .modify((fiche: Record<string, unknown>) => {
-        fiche.compteId ??= compte;
-      });
     await tx.table('memoire').delete('brouillon');
   });
 
