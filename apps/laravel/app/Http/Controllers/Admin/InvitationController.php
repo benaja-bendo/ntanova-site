@@ -23,7 +23,7 @@ class InvitationController extends Controller
     public function index(): View
     {
         return view('admin.invitations', [
-            'etablissements' => Institution::query()->with(['campuses' => fn ($sites) => $sites->active()->orderBy('label')])->orderBy('name')->get(),
+            'etablissements' => Institution::query()->with(['campuses' => fn ($sites) => $sites->ouvert()->orderBy('label')])->orderBy('name')->get(),
             'invitations' => SchoolInvitation::query()->with(['institution', 'campus'])->latest()->limit(100)->get(),
             'roles' => [RoleEcole::Directeur, RoleEcole::GestionnaireDePage],
             'canaux' => CanalVerification::cases(),

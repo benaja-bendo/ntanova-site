@@ -6,6 +6,7 @@ use App\Actions\Invitations\AccepterInvitation;
 use App\Actions\Invitations\RefuserInvitation;
 use App\Exceptions\InvitationImpossible;
 use App\Exceptions\MandatImpossible;
+use App\Models\SchoolMembership;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -24,7 +25,7 @@ class InvitationRecueController extends Controller
         if ($mandat->starts_at?->isFuture() && ! $mandat->revoked_at) {
             return redirect()->route('mon-compte')->with('status', 'Invitation acceptée. Votre accès commencera à la date prévue.');
         }
-        $actif = $request->user()->schoolMemberships()->open()->whereKey($mandat->id)->exists();
+        $actif = SchoolMembership::query()->disponibles($request->user())->whereKey($mandat->id)->exists();
 
         return redirect()->route('mon-compte')->with('status', $actif
             ? 'Invitation acceptée. Retrouvez vos accès dans Mon compte.'

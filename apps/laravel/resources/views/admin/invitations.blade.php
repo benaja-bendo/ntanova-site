@@ -25,7 +25,7 @@
             @foreach ($etablissements as $etablissement)
                 <optgroup label="{{ $etablissement->name }}">
                     @foreach ($etablissement->campuses as $site)
-                        <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->displayName() }}</option>
+                        <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->displayName() }}@if ($site->publication === \App\Enums\Publication::Retiree) · fiche retirée (direction seulement)@endif</option>
                     @endforeach
                 </optgroup>
             @endforeach

@@ -112,3 +112,21 @@ test('la vérification locale refuse un hôte externe et perd devant un retrait 
     $this->artisan('pages:constater')->assertFailed();
     expect($item->refresh()->status)->toBe('remplacee');
 });
+
+test('une version acceptée attend tant que l’espace privé du site est suspendu', function () {
+    $site = Campus::factory()->publiee()->create(['public_slug' => 'test', 'public_number' => 615932, 'shifts' => ['matin']]);
+    $droit = SchoolMembership::factory()->gestionnaire($site)->create();
+    $item = PageProposal::factory()->create(['membership_id' => $droit->id, 'shifts' => ['soir'], 'status' => 'acceptee',
+        'decided_by' => User::factory()->create()->id, 'decided_at' => now()]);
+    $agent = agentInterne('publication');
+    $site->forceFill(['private_status' => 'suspendu'])->save();
+
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('admin.publication.index'))->assertOk()
+        ->assertSee('Espace de l’école suspendu')->assertDontSee('Publier les horaires');
+    $this->post(route('admin.publication.publier', $item), ['revision' => 1])->assertConflict();
+    expect($site->refresh()->shifts)->toBe(['matin'])->and($item->refresh()->status)->toBe('acceptee');
+
+    $site->forceFill(['private_status' => 'ouvert'])->save();
+    $this->post(route('admin.publication.publier', $item), ['revision' => 1])->assertRedirect();
+    expect($site->refresh()->shifts)->toBe(['soir']);
+});

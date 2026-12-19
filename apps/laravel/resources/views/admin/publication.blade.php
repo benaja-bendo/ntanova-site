@@ -5,7 +5,9 @@
             <h3>{{ $p->campus->institution->name }} · {{ $p->campus->displayName() }}</h3>
             <p>{{ $p::libelle($p->shifts) }}</p>
             <p>{{ $p::ETATS[$p->status] }}</p>
-            @if ($p->status === 'acceptee')
+            @if ($p->status === 'acceptee' && $p->campus->private_status !== 'ouvert')
+                <p>Espace de l’école suspendu : la publication attend sa réouverture.</p>
+            @elseif ($p->status === 'acceptee')
                 <form method="post" action="{{ route('admin.publication.publier', $p) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $p->revision }}">

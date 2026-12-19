@@ -409,3 +409,30 @@ it('réserve la gestion de l’équipe à sa direction, même si une invitation 
     expect($invitation->fresh()->status)->toBe(StatutInvitation::Annulee)
         ->and($cible->schoolMemberships()->exists())->toBeFalse();
 });
+
+it('ne promet pas un accès actif au rejeu quand le site est suspendu ou l’école supprimée', function (string $cas) {
+    ['a' => $ecole, 'a1' => $site, 'directeurA' => $directeur] = deuxEcoles();
+    $invitation = SchoolInvitation::factory()->gestionnaire($site)->parUnDirecteur($directeur)->create();
+    $compte = User::factory()->create(['email' => $invitation->email]);
+    $url = route('mon-compte.invitations.accepter', $invitation);
+    $this->actingAs($compte)->post($url)->assertRedirect(route('mon-compte'));
+    $cas === 'site' ? $site->forceFill(['private_status' => 'suspendu'])->save() : $ecole->delete();
+
+    $this->post($url)->assertSessionHas('status', 'Cette invitation a déjà été acceptée. Cet accès est inactif.');
+    expect($compte->schoolMemberships()->count())->toBe(1);
+})->with(['site', 'école']);
+
+it('invite la direction d’un site dont la fiche est retirée, jamais un gestionnaire de page', function () {
+    Notification::fake();
+    ['a' => $ecole, 'a1' => $site] = deuxEcoles();
+    $site->update(['publication' => 'retiree', 'retired_at' => now()]);
+    $champs = ['email' => 'direction@example.test', 'institution_id' => $ecole->id, 'campus_id' => $site->id,
+        'verification_channel' => 'appel', 'verified_on' => today()->toDateString(), 'verification_note' => 'Appel fictif'];
+    SchoolMembership::query()->where('institution_id', $ecole->id)->delete();
+
+    parAdministrateur()->get('/admin/invitations')->assertOk()->assertSee('Palmiers Centre');
+    $this->post('/admin/invitations', ['role' => 'gestionnaire_de_page'] + $champs)->assertSessionHasErrors('campus_id');
+    $this->assertDatabaseCount('school_invitations', 0);
+    $this->post('/admin/invitations', ['role' => 'directeur'] + $champs)->assertSessionHasNoErrors();
+    expect(SchoolInvitation::sole()->campus_id)->toBe($site->id);
+});

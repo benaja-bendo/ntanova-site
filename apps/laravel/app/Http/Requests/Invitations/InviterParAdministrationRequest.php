@@ -41,8 +41,9 @@ class InviterParAdministrationRequest extends FormRequest
                 Rule::exists('campuses', 'id')
                     ->whereNull('deleted_at')
                     ->where('private_status', 'ouvert')
-                    ->whereNot('publication', 'retiree')
-                    ->where('institution_id', $this->input('institution_id')),
+                    ->where('institution_id', $this->input('institution_id'))
+                    // Le retrait d'une fiche ferme la gestion de sa page, pas la nomination de sa direction.
+                    ->when($this->input('role') === RoleEcole::GestionnaireDePage->value, fn ($rule) => $rule->whereNot('publication', 'retiree')),
             ],
             'verification_channel' => ['required', Rule::enum(CanalVerification::class)
                 ->when($this->input('role') === RoleEcole::GestionnaireDePage->value, fn ($rule) => $rule->only([CanalVerification::Appel, CanalVerification::SurPlace]))],

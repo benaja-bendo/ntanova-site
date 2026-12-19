@@ -25,6 +25,8 @@ class PublierHoraires
                 && $site->shifts === $proposition->shifts && $site->publication === Publication::Publiee) {
                 return;
             }
+            // Comme la relecture et les accords : rien de neuf ne part d'un espace suspendu.
+            abort_unless($site->private_status === 'ouvert', 409);
             abort_unless($proposition->status === 'acceptee' && $proposition->decided_by && $proposition->decided_at
                 && $proposition->base_version === $site->page_version && $revision === $proposition->revision, 409);
 
