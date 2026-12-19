@@ -29,6 +29,14 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Fortify::loginView('auth.connexion');
+        Fortify::registerView('auth.inscription');
+        Fortify::requestPasswordResetLinkView('auth.mot-de-passe-oublie');
+        Fortify::resetPasswordView('auth.reinitialisation');
+        Fortify::verifyEmailView('auth.verification');
+        Fortify::twoFactorChallengeView('auth.defi-deux-facteurs');
+        Fortify::confirmPasswordView('auth.confirmation-mot-de-passe');
+
         Fortify::createUsersUsing(CreateNewUser::class);
         Fortify::updateUserProfileInformationUsing(UpdateUserProfileInformation::class);
         Fortify::updateUserPasswordsUsing(UpdateUserPassword::class);

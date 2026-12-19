@@ -1,0 +1,18 @@
+<x-mise-en-page titre="Double vérification">
+    <form method="POST" action="{{ route('two-factor.login.store') }}">
+        @csrf
+        <label for="code">Code de l’application d’authentification</label>
+        <input id="code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" autofocus>
+        <x-erreur champ="code" />
+        <button type="submit">Valider</button>
+    </form>
+
+    <p>Vous n’avez plus votre téléphone ? Utilisez un code de secours.</p>
+    <form method="POST" action="{{ route('two-factor.login.store') }}">
+        @csrf
+        <label for="recovery_code">Code de secours</label>
+        <input id="recovery_code" type="text" name="recovery_code" autocomplete="off">
+        <x-erreur champ="recovery_code" />
+        <button type="submit">Valider avec le code de secours</button>
+    </form>
+</x-mise-en-page>
