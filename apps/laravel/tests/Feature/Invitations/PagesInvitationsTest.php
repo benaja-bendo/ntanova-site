@@ -153,6 +153,17 @@ it('annule et renvoie depuis l\'administration, motif exigé', function () {
     parAdministrateur()->post(route('admin.invitations.annuler', '00000000-0000-4000-8000-000000000000'), ['motif' => 'Inconnue'])->assertNotFound();
 });
 
+it('n\'écrit qu\'une fois le refus d\'une invitation', function () {
+    ['a' => $a, 'a1' => $a1] = deuxEcoles();
+
+    $page = parAdministrateur()->from('/admin/invitations')->followingRedirects()->post('/admin/invitations', [
+        'email' => 'nouveau@example.test', 'institution_id' => $a->id, 'campus_id' => $a1->id, 'role' => 'gestionnaire_de_page',
+        'verification_channel' => 'appel', 'verified_on' => today()->toDateString(), 'verification_note' => 'Contact indépendant',
+    ])->assertOk();
+
+    expect(substr_count($page->getContent(), 'role="alert"'))->toBe(1);
+});
+
 // --- /mon-ecole/invitations
 
 it('réserve /mon-ecole/invitations aux directeurs confirmés', function () {

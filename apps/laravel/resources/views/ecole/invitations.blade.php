@@ -1,8 +1,6 @@
 <x-mise-en-page titre="Inviter un gestionnaire de page">
     <x-contexte :mandat="$mandat"/>
 
-    <x-erreur champ="invitation" />
-
     <h2>Inviter</h2>
     <p>Un gestionnaire de page propose des corrections de la page d’un site. Il ne peut inviter personne.</p>
     <form method="POST" action="{{ route('ecole.invitations.store', ['mandat' => $mandat->id]) }}">

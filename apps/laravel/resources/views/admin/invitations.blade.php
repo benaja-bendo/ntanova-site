@@ -1,8 +1,6 @@
 <x-mise-en-page titre="Invitations d’école">
     <p><a href="{{ route('admin') }}">Administration</a></p>
 
-    <x-erreur champ="invitation" />
-
     <h2>Inviter</h2>
     <p>Vérifiez d’abord la désignation auprès de l’école. Quand une direction existe, elle seule invite son équipe. En son absence, vérifiez le premier gestionnaire par appel indépendant ou sur place. Ne joignez aucun justificatif.</p>
     <form method="POST" action="{{ route('admin.invitations.store') }}">
