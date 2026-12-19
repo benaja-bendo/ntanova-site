@@ -135,13 +135,21 @@ describe('la phrase de l’écran de connexion sur les fiches restées dans le t
 
   it('accorde au singulier', () => {
     expect(phraseFichesEnAttente(1)).toBe(
-      '1 fiche de ce téléphone attend d’être envoyée. Elle part quand le relais qui l’a commencée se connecte.',
+      '1 fiche reste sur ce téléphone. Connectez-vous avec le compte utilisé pour le relevé pour vérifier son état.',
     );
   });
 
   it('accorde au pluriel', () => {
     expect(phraseFichesEnAttente(3)).toBe(
-      '3 fiches de ce téléphone attendent d’être envoyées. Elles partent quand le relais qui les a commencées se connecte.',
+      '3 fiches restent sur ce téléphone. Connectez-vous avec le compte utilisé pour le relevé pour vérifier son état.',
+    );
+  });
+
+  it('ne promet aucun envoi pour les fiches sans auteur, même sur un téléphone partagé', () => {
+    expect(phraseFichesEnAttente(1, 1)).not.toContain('Connectez-vous');
+    expect(phraseFichesEnAttente(2, 1)).toContain('Connectez-vous');
+    expect(phraseFichesEnAttente(2, 1)).toContain(
+      'sans auteur identifié ne peuvent pas être envoyées',
     );
   });
 });

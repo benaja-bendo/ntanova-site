@@ -27,11 +27,17 @@ export function BoutonGoogle() {
 export function Connexion() {
   // Des fiches peuvent être restées dans le téléphone (on s'est déconnecté, ou un autre relais s'en est servi) : on le
   // dit, pour que personne ne les croie perdues. Celles de tous les comptes comptent ici.
-  const restantes = useRequete(
-    () => base.fiches.where('etat').anyOf('brouillon', 'a_envoyer', 'refusee').count(),
-    [],
-  );
-  const fichesEnAttente = phraseFichesEnAttente(restantes ?? 0);
+  const restantes = useRequete(async () => {
+    const fiches = base.fiches.where('etat').anyOf('brouillon', 'a_envoyer', 'refusee');
+    let nombre = 0;
+    let sansAuteur = 0;
+    await fiches.each((fiche) => {
+      nombre++;
+      if (!fiche.compteId) sansAuteur++;
+    });
+    return { nombre, sansAuteur };
+  }, []);
+  const fichesEnAttente = phraseFichesEnAttente(restantes?.nombre ?? 0, restantes?.sansAuteur ?? 0);
   return (
     <div className="ecran">
       <main className="flex flex-1 flex-col justify-center gap-5 px-6 py-10 [&_h1]:m-0 [&_h1]:font-serif [&_h1]:text-[28px] [&_h1]:leading-tight [&_p]:m-0">

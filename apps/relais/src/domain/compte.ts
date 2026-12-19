@@ -73,11 +73,19 @@ export function avertissementDeDeconnexion(reste: ResteSurLeTelephone, enLigne: 
  * Ce que dit l'écran de connexion des fiches restées dans le téléphone (de n'importe quel compte), pour que personne
  * ne les croie perdues : null quand il n'y en a aucune.
  */
-export function phraseFichesEnAttente(nombre: number): string | null {
+export function phraseFichesEnAttente(nombre: number, sansAuteur = 0): string | null {
   if (nombre <= 0) return null;
-  return nombre === 1
-    ? '1 fiche de ce téléphone attend d’être envoyée. Elle part quand le relais qui l’a commencée se connecte.'
-    : `${nombre} fiches de ce téléphone attendent d’être envoyées. Elles partent quand le relais qui les a commencées se connecte.`;
+  const bilan =
+    nombre === 1 ? '1 fiche reste sur ce téléphone.' : `${nombre} fiches restent sur ce téléphone.`;
+  const suite =
+    nombre > sansAuteur
+      ? ' Connectez-vous avec le compte utilisé pour le relevé pour vérifier son état.'
+      : '';
+  const alerte =
+    sansAuteur > 0
+      ? ' Les fiches sans auteur identifié ne peuvent pas être envoyées. Contactez NTanova.'
+      : '';
+  return bilan + suite + alerte;
 }
 
 /**
