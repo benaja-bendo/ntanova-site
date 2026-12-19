@@ -270,6 +270,8 @@ it('montre à une personne ses seules invitations en attente et valables, sur un
         ->assertSee('Invitations reçues')
         ->assertSee('Palmiers Centre')
         ->assertSee('Gestionnaire de page')
+        ->assertSee('Vous pouvez répondre jusqu’au')
+        ->assertDontSee('Gestionnaire de page, jusqu’au')
         ->assertSee('Accepter')
         ->assertSee('Refuser')
         ->assertDontSee('Flamboyants Sud')

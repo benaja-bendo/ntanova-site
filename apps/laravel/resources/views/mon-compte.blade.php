@@ -52,7 +52,8 @@
         @if ($loop->first)<ul>@endif
         <li>
             {{ $invitation->institution->name }}@if ($invitation->campus) · {{ $invitation->campus->displayName() }}@endif<br>
-            Rôle : {{ $invitation->libelle() }}, jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}
+            Rôle : {{ $invitation->libelle() }}<br>
+            Vous pouvez répondre jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}.
             <x-dates-mandat :debut="$invitation->access_starts_at ?? $invitation->takes_office_at" :fin="$invitation->access_ends_at"/>
             @if ($invitation->fonction)
                 @foreach ($invitation->fonction->permissions as $permission)
