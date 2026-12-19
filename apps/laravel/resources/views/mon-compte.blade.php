@@ -5,11 +5,18 @@
     $montrerCodes = $enAttente || in_array(session('status'), ['two-factor-authentication-confirmed', 'recovery-codes-generated'], true);
 @endphp
 <x-mise-en-page titre="Mon compte">
-    <p>
-        {{ $personne->name }}<br>
-        {{ $personne->email }}
-    </p>
+    <div class="identite-compte">
+        <p><strong>{{ $personne->name }}</strong><br>{{ $personne->email }}</p>
+        <a class="lien-compte" href="{{ route('annuaire') }}/">Voir l’annuaire</a>
+    </div>
+    <nav class="sections-compte" aria-label="Dans mon compte">
+        <a href="#espaces">Mes espaces</a>
+        <a href="#invitations">Invitations @if($invitations->count())({{ $invitations->count() }})@endif</a>
+        <a href="#demandes">Demandes</a>
+        <a href="#securite">Sécurité</a>
+    </nav>
 
+    <section id="espaces">
     <h2>Mes établissements</h2>
     @foreach ($titresEnAttente as $titre)
         <form class="dossier" method="post" action="{{ route('promoteur.accepter',$titre) }}">
@@ -19,7 +26,10 @@
         </form>
     @endforeach
     @forelse ($ecoles as $ecole)
-        <a class="choix" href="{{ route('ecole.choisir', $ecole) }}"><strong>{{ $ecole->name }}</strong><span>Choisir une fonction</span></a>
+        <a class="choix" href="{{ route('ecole.choisir', $ecole) }}"><strong>{{ $ecole->name }}</strong><span>Accéder à mon école</span></a>
+        @foreach($ecole->campuses as $site)
+            <a class="lien-compte" href="{{ $site->adressePublique() }}/">Voir la page publique · {{ $site->label ?: $site->city }} (nº {{ $site->public_number }})</a>
+        @endforeach
     @empty
         <p>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</p>
     @endforelse
@@ -27,29 +37,13 @@
         <p>Une ou plusieurs de vos fonctions sont suspendues. Consultez le détail dans « Mes accès et mes départs ».</p>
     @endif
     <p><a class="lien-compte" href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
-    @if (\App\Support\ServicesScolaires::actif())
-        <p><a class="lien-compte" href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
-    @endif
-    @if (\App\Support\ServicesScolaires::actif('professeur'))
-        <p><a class="lien-compte" href="{{ route('enseignement.index') }}">Mes affectations de professeur</a></p>
-    @endif
-    @if (\App\Support\ServicesScolaires::actif('archives'))
-        <p><a class="lien-compte" href="{{ route('archives.suivi') }}">Corrections de mes archives</a></p>
-    @endif
-    @if (\App\Support\ServicesScolaires::actif('famille'))
-        <p><a class="lien-compte" href="{{ route('famille.demandes') }}">Suivre un enfant et mes demandes de représentant</a></p>
-    @endif
-    <p><a class="lien-compte" href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
-    <p><a class="lien-compte" href="{{ route('representation.index') }}">Représenter une école</a></p>
-    @unless ($relais)
-        <p><a class="lien-compte" href="{{ route('candidature.index') }}">Devenir relais ou suivre ma candidature</a></p>
-    @endunless
     @if ($administration || $relais)
         <h2>Mes espaces NTanova</h2>
         @if ($administration)<a class="choix" href="{{ route('admin') }}">Administration</a>@endif
         @if ($relais)<a class="choix" href="{{ route('relais') }}">Espace relais</a>@endif
     @endif
-    <h2>Invitations reçues</h2>
+    </section>
+    <h2 id="invitations">Invitations reçues</h2>
     <x-erreur champ="invitation" />
     @forelse ($invitations as $invitation)
         @if ($loop->first)<ul>@endif
@@ -77,8 +71,28 @@
         <p>Aucune invitation en attente.</p>
     @endforelse
 
+    <h2 id="demandes">Mes demandes</h2>
+    <div class="demarches">
+    @if (\App\Support\ServicesScolaires::actif())
+        <p><a class="lien-compte" href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
+    @endif
+    @if (\App\Support\ServicesScolaires::actif('professeur'))
+        <p><a class="lien-compte" href="{{ route('enseignement.index') }}">Mes affectations de professeur</a></p>
+    @endif
+    @if (\App\Support\ServicesScolaires::actif('archives'))
+        <p><a class="lien-compte" href="{{ route('archives.suivi') }}">Corrections de mes archives</a></p>
+    @endif
+    @if (\App\Support\ServicesScolaires::actif('famille'))
+        <p><a class="lien-compte" href="{{ route('famille.demandes') }}">Suivre un enfant et mes demandes de représentant</a></p>
+    @endif
+    <p><a class="lien-compte" href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
+    <p><a class="lien-compte" href="{{ route('representation.index') }}">Représenter une école</a></p>
+    @unless ($relais)
+        <p><a class="lien-compte" href="{{ route('candidature.index') }}">Devenir relais ou suivre ma candidature</a></p>
+    @endunless
+    </div>
     <p><a class="lien-compte" href="{{ route('aide.index') }}">Besoin d’aide ou de fermer mon compte</a></p>
-    <h2>Double vérification</h2>
+    <h2 id="securite">Double vérification</h2>
 
     @if (! $personne->password)
         <p>Pour configurer la double vérification, il faut d’abord un mot de passe : déconnectez-vous, puis choisissez « Mot de passe oublié ? » sur la page de connexion.</p>

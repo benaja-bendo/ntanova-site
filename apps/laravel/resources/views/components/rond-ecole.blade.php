@@ -1,0 +1,6 @@
+{{-- École sans logo ni cycle connu. Tracés Tabler school (MIT) du registre ecoleToque. --}}
+<span aria-hidden="true" class="rond-ecole">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M22 9l-10 -4l-10 4l10 4l10 -4v6"/><path d="M6 10.6v5.4a6 3 0 0 0 12 0v-5.4"/>
+    </svg>
+</span>

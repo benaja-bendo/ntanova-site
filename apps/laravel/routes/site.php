@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\PublicationController;
 use App\Http\Controllers\Admin\RelectureController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\TableauController;
+use App\Http\Controllers\AnciennesEntreesController;
 use App\Http\Controllers\AnnuaireController;
 use App\Http\Controllers\AppareilSecoursController;
 use App\Http\Controllers\ConnexionGoogleController;
@@ -14,6 +15,9 @@ use App\Http\Controllers\MonCompteController;
 use Illuminate\Support\Facades\Route;
 
 if (config('espaces.hotes')) {
+    Route::get('/mon-ecole', [AnciennesEntreesController::class, 'ecole']);
+    Route::get('/relais', [AnciennesEntreesController::class, 'relais']);
+    Route::get('/compte', [AnciennesEntreesController::class, 'compte']);
     Route::get('/acces/{espace}', AccesEspaceController::class)->whereIn('espace', ['ecole', 'relais'])
         ->middleware(['auth', 'verified'])->name('acces.espace');
 }
@@ -38,6 +42,7 @@ Route::controller(AnnuaireController::class)->group(function () {
     Route::get('/ecoles', 'index')->name('annuaire');
     Route::get('/ecoles/{numero}', 'lienCourt')->where('numero', '[1-9][0-9]{5}')->name('annuaire.numero');
     Route::get('/ecoles/{slug}-{numero}', 'fiche')->where(['slug' => '[a-z0-9-]+', 'numero' => '[1-9][0-9]{5}'])->name('annuaire.fiche');
+    Route::get('/ecoles/{chemin}', 'ancienneAdresse')->where('chemin', '(?:congo|tie-tie|ngoyo)/[a-z0-9/-]+')->name('annuaire.ancienne');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {

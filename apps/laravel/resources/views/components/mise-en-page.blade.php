@@ -7,13 +7,22 @@
         <meta name="robots" content="noindex">
         <title>{{ $titre }} · NTanova</title>
         @vite('resources/css/app.css')
+        @if (request()->routeIs('annuaire.fiche'))
+            @vite('resources/js/partage.js')
+        @endif
     </head>
-    <body>
+    <body @class(['annuaire'=>$public,'personnel'=>request()->routeIs('mon-compte')])>
+        <a class="evitement" href="#contenu">Aller au contenu</a>
         <header class="entete">
             <nav aria-label="Navigation principale">
                 <a class="marque" href="{{ route('accueil') }}">NTanova<span aria-hidden="true">.</span></a>
-                @if (! auth()->check())
+                @if ($public && config('espaces.hotes'))
+                    <a class="porte-ecole" href="{{ route('ecole.entree') }}">Mon école</a>
+                @endif
+                @if (! auth()->check() && !request()->routeIs('login'))
                     <a href="{{ route('login') }}">Se connecter</a>
+                @elseif (request()->routeIs('login'))
+                    <a href="{{ route('annuaire') }}/">Les écoles</a>
                 @elseif (request()->routeIs('mon-compte'))
                     <form method="POST" action="{{ route('logout') }}">@csrf<button class="secondaire mt-0 mr-0">Se déconnecter</button></form>
                 @else
@@ -21,8 +30,8 @@
                 @endif
             </nav>
         </header>
-        <main>
-            <h1>{{ $titre }}</h1>
+        <main id="contenu">
+            @unless($public)<h1>{{ $titre }}</h1>@endunless
             @if (session('status') && ! $public)
                 <p class="statut" role="status">{{ __(session('status')) }}</p>
             @endif

@@ -6,7 +6,7 @@
         <p>Utilisez votre propre compte. Présentez une demande par enfant et par année. Vous ne pouvez pas inviter quelqu’un d’autre à la place de l’école.</p>
     @endif
     <p>Cette démarche concerne une inscription existante. Elle ne vaut pas admission. L’établissement vérifie chaque demande avant de donner un accès.</p>
-    <details>
+    <details @if($selection || $errors->any()) open @endif>
         <summary>Demander le rattachement</summary>
         <form method="post" action="{{ route($prefixe.'.demander') }}">
             @csrf
@@ -14,7 +14,7 @@
                 <select name="site" required>
                     <option value="">Choisir</option>
                     @foreach ($sites as $site)
-                        <option value="{{ $site->id }}" @selected(old('site')===$site->id)>{{ $site->institution->name }} · {{ $site->displayName() }} · nº {{ $site->public_number }}</option>
+                        <option value="{{ $site->id }}" @selected(old('site',$selection)===$site->id)>{{ $site->institution->name }} · {{ $site->displayName() }} {{ $site->city }} · nº {{ $site->public_number }}</option>
                     @endforeach
                 </select>
             </label>

@@ -22,6 +22,8 @@ class MonCompteController extends Controller
             'ecoles' => Institution::query()
                 ->where(fn ($q) => $q->whereHas('memberships', fn ($query) => $query->disponibles($compte))
                     ->orWhereIn('id', $ecolesScolaires)->orWhereHas('titres', fn ($t) => $t->enExercice()->where('user_id', $compte->id)))
+                ->with(['campuses' => fn ($q) => $q->publiques()->orderBy('public_number')
+                    ->select('institution_id', 'label', 'public_number', 'public_slug', 'city')])
                 ->orderBy('name')->orderBy('id')->get(),
             'titresEnAttente' => SchoolOwnership::query()->where('user_id', $compte->id)->whereNull('accepted_at')->whereNull('revoked_at')
                 ->whereHas('institution')->with(['institution', 'campus'])->get(),

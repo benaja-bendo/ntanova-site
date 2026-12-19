@@ -18,9 +18,15 @@ class ScolariteController extends Controller
     {
         $role = $this->role($request);
 
+        $sites = Campus::query()->publiques()->ouvert()->with('institution')->orderBy('public_number')->get();
+        $choix = $request->validate(['numero' => 'nullable|digits:6']);
+        $selection = isset($choix['numero']) ? $sites->firstWhere('public_number', (int) $choix['numero']) : null;
+        abort_if(isset($choix['numero']) && ! $selection, 404);
+
         return view('scolarite.demandes', [
+            'selection' => $selection?->id,
             'role' => $role,
-            'sites' => Campus::query()->publiques()->ouvert()->with('institution')->orderBy('public_number')->get(),
+            'sites' => $sites,
             'liens' => AcademicLink::query()->where('user_id', $request->user()->id)->where('kind', $role)
                 ->whereHas('campus.institution')->with(['campus.institution', 'inscription.groupe', 'autorisationFamiliale', 'mandat' => fn ($q) => $q->open()])->orderByDesc('id')->paginate(10),
         ]);

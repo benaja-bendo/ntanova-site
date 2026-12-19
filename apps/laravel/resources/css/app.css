@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '../../../../src/ui/jetons.css';
+@import './espaces.css';
 
 /* Le site est en thème clair seulement : les classes « dark: » de la pagination du cadre ne suivent pas l'appareil. */
 @custom-variant dark (&:where(.sombre, .sombre *));
