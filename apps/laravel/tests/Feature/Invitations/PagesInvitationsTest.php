@@ -352,3 +352,20 @@ it('montre dans Mon compte le refus d\'une invitation échue, et la passe à exp
 
     expect($invitation->fresh()->status)->toBe(StatutInvitation::Expiree);
 });
+
+it('n\'écrit une date limite et des gestes que pour une invitation encore en attente', function () {
+    ['a1' => $a1] = deuxEcoles();
+    $annulee = SchoolInvitation::factory()->gestionnaire($a1)->annulee()->create();
+    $enAttente = SchoolInvitation::factory()->gestionnaire($a1)->create();
+    $echue = SchoolInvitation::factory()->gestionnaire($a1)->echue()->create();
+
+    foreach ([$annulee, $echue] as $close) {
+        $this->blade('<x-invitation :invitation="$invitation" annuler="/a" renvoyer="/r" />', ['invitation' => $close->load(['institution', 'campus'])])
+            ->assertDontSee('jusqu’au')
+            ->assertDontSee('Annuler l’invitation');
+    }
+
+    $this->blade('<x-invitation :invitation="$invitation" annuler="/a" renvoyer="/r" />', ['invitation' => $enAttente->load(['institution', 'campus'])])
+        ->assertSee('En attente, jusqu’au')
+        ->assertSee('Annuler l’invitation');
+});

@@ -10,7 +10,7 @@
             main { max-width: 28rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
             h1 { font-size: 1.5rem; }
             label { display: block; margin-top: 1rem; font-weight: 600; }
-            input[type=text], input[type=email], input[type=password] { width: 100%; box-sizing: border-box; min-height: 2.75rem; padding: .5rem; font: inherit; }
+            input[type=text], input[type=email], input[type=password], input[type=date], select { width: 100%; box-sizing: border-box; min-height: 2.75rem; padding: .5rem; font: inherit; }
             button { min-height: 2.75rem; padding: .5rem 1rem; margin-top: 1rem; font: inherit; cursor: pointer; }
             .erreur { color: #9b1c1c; margin: .25rem 0 0; }
             .statut { background: #e6f4ea; padding: .75rem; }
