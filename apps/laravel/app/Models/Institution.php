@@ -53,7 +53,7 @@ class Institution extends Model
                 ->open()
                 ->where('user_id', $user->getKey())
                 ->whereNull('campus_id')
-                ->where('role', RoleEcole::Directeur->value)
+                ->whereIn('role', [RoleEcole::Directeur, RoleEcole::ResponsableDePage])
                 ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('id'))
         );
     }

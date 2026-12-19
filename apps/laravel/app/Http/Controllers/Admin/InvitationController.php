@@ -25,7 +25,7 @@ class InvitationController extends Controller
         return view('admin.invitations', [
             'etablissements' => Institution::query()->with(['campuses' => fn ($sites) => $sites->active()->orderBy('label')])->orderBy('name')->get(),
             'invitations' => SchoolInvitation::query()->with(['institution', 'campus'])->latest()->limit(100)->get(),
-            'roles' => RoleEcole::cases(),
+            'roles' => [RoleEcole::Directeur, RoleEcole::GestionnaireDePage],
             'canaux' => CanalVerification::cases(),
         ]);
     }

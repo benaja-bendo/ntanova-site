@@ -46,7 +46,7 @@ test('les mandats sont repris avec leurs rôles, leurs statuts et leurs dates, s
     $rapport = app(ReprendreDepuisSupabase::class)->handle(true, false, false, fn () => null)->nombres();
 
     $directeur = SchoolMembership::query()->findOrFail($jeu['mandats']['directeur']);
-    expect($directeur->role)->toBe(RoleEcole::Directeur)
+    expect($directeur->role)->toBe(RoleEcole::ResponsableDePage)
         ->and($directeur->status)->toBe(StatutMandat::Actif)
         ->and($directeur->user_id)->toBe($jeu['directeur'])
         ->and($directeur->institution_id)->toBe($jeu['etablissement'])

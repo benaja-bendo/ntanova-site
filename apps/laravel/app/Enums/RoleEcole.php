@@ -7,12 +7,14 @@ namespace App\Enums;
  */
 enum RoleEcole: string
 {
+    case ResponsableDePage = 'responsable_de_page';
     case Directeur = 'directeur';
     case GestionnaireDePage = 'gestionnaire_de_page';
 
     public function libelle(): string
     {
         return match ($this) {
+            self::ResponsableDePage => 'Responsable de page',
             self::Directeur => 'Directeur',
             self::GestionnaireDePage => 'Gestionnaire de page',
         };

@@ -6,7 +6,7 @@ use App\Models\Institution;
 use App\Models\User;
 
 /**
- * Les droits sur un établissement lui-même (rubriques communes) : seul un directeur
+ * Les droits sur un établissement lui-même (rubriques communes) : un directeur ou un responsable de page
  * de tout l'établissement les a. Les mandats sont relus en base à chaque appel et
  * le rôle Spatie « administrateur » ne donne ici aucun droit.
  */
@@ -17,7 +17,7 @@ class InstitutionPolicy
      */
     public function view(User $user, Institution $institution): bool
     {
-        return $this->directsInstitution($user, $institution);
+        return $this->coversInstitution($user, $institution);
     }
 
     /**
@@ -25,18 +25,11 @@ class InstitutionPolicy
      */
     public function propose(User $user, Institution $institution): bool
     {
-        return $this->directsInstitution($user, $institution);
+        return $this->coversInstitution($user, $institution);
     }
 
-    private function directsInstitution(User $user, Institution $institution): bool
+    private function coversInstitution(User $user, Institution $institution): bool
     {
-        if (! Institution::query()->whereKey($institution->getKey())->exists()) {
-            return false;
-        }
-
-        return $user->schoolMemberships()
-            ->open()
-            ->directingInstitution($institution)
-            ->exists();
+        return Institution::query()->visiblesPar($user)->whereKey($institution->getKey())->exists();
     }
 }

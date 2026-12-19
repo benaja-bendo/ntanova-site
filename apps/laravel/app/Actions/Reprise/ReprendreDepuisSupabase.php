@@ -20,6 +20,7 @@ class ReprendreDepuisSupabase
     public const TABLES_CIBLES = ['users', 'model_has_roles', 'institutions', 'campuses', 'school_memberships'];
 
     public function __construct(
+        private VerifierInstantane $instantane,
         private SourceSupabase $source,
         private AnalyserLaSource $analyse,
         private EcrireLaReprise $ecriture,
@@ -64,6 +65,7 @@ class ReprendreDepuisSupabase
         DB::beginTransaction();
 
         try {
+            $this->instantane->handle($source, $plan, $reprendre);
             $this->ecriture->handle($source, $plan, $rapport, $reprendre, $progres);
 
             if ($ecrire) {

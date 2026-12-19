@@ -38,6 +38,7 @@ class SchoolMembership extends Model
     protected function casts(): array
     {
         return [
+            'can_authorize_public_phone' => 'boolean',
             'role' => RoleEcole::class,
             'status' => StatutMandat::class,
             'granted_at' => 'datetime',
@@ -102,7 +103,7 @@ class SchoolMembership extends Model
                 $query->where($this->qualifyColumn('campus_id'), $campus->getKey())
                     ->orWhere(function (Builder $query): void {
                         $query->whereNull($this->qualifyColumn('campus_id'))
-                            ->where($this->qualifyColumn('role'), RoleEcole::Directeur->value);
+                            ->whereIn($this->qualifyColumn('role'), [RoleEcole::Directeur, RoleEcole::ResponsableDePage]);
                     });
             });
     }

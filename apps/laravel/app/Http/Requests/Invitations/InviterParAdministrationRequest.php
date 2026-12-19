@@ -35,7 +35,7 @@ class InviterParAdministrationRequest extends FormRequest
 
         return [
             'email' => ['required', 'string', 'email', 'max:254'],
-            'role' => ['required', Rule::enum(RoleEcole::class)],
+            'role' => ['required', Rule::enum(RoleEcole::class)->only([RoleEcole::Directeur, RoleEcole::GestionnaireDePage])],
             'institution_id' => ['required', 'uuid', Rule::exists('institutions', 'id')->whereNull('deleted_at')],
             'campus_id' => [
                 Rule::requiredIf($this->input('role') === RoleEcole::GestionnaireDePage->value),

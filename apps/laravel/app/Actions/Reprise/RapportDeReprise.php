@@ -121,6 +121,7 @@ class RapportDeReprise
         return [
             'Comptes' => [
                 'comptes.lus' => 'lus dans la source',
+                'comptes.google' => 'dont identité Google vérifiée',
                 'comptes.repris' => 'repris',
                 'comptes.deja_presents' => 'déjà présents dans la cible (laissés tels quels)',
                 'comptes.non_confirmes' => 'repris sans adresse confirmée',
@@ -141,6 +142,9 @@ class RapportDeReprise
             ],
             'Mandats' => [
                 'mandats.lus' => 'lus dans la source',
+                'mandats.responsable' => 'responsable → responsable de page, sans direction',
+                'mandats.tient_la_page' => 'tient la page → gestionnaire de page',
+                'mandats.telephone' => 'mandats avec autorisation du téléphone',
                 'mandats.repris' => 'repris',
                 'mandats.actif' => '  dont actifs',
                 'mandats.suspendu' => '  dont suspendus',

@@ -61,6 +61,7 @@ class EcrireLaReprise
                         'name' => CompteSupabase::nom($ligne),
                         'email' => CompteSupabase::adresse($ligne),
                         'email_verified_at' => CompteSupabase::horodatage($ligne->email_confirmed_at),
+                        'google_subject' => $ligne->google_subject,
                         'password' => CompteSupabase::motDePasse($ligne),
                         'created_at' => CompteSupabase::horodatage($ligne->created_at),
                         'updated_at' => CompteSupabase::horodatage($ligne->created_at),

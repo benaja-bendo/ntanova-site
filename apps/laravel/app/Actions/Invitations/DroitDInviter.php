@@ -19,7 +19,7 @@ class DroitDInviter
     {
         $invitant = User::query()->find($invitantId);
 
-        if ($invitant === null) {
+        if ($invitant === null || ! in_array($role, [RoleEcole::Directeur, RoleEcole::GestionnaireDePage], true)) {
             return false;
         }
 

@@ -52,7 +52,7 @@ final class SourceSupabaseDeTest
     {
         $parties = [];
 
-        foreach (['auth.users', 'public.profiles', 'public.relais', 'prive.admins', 'public.institutions', 'public.campuses', 'public.school_memberships'] as $table) {
+        foreach (['auth.users', 'auth.identities', 'public.profiles', 'public.relais', 'prive.admins', 'public.institutions', 'public.campuses', 'public.school_memberships'] as $table) {
             $parties[] = $table.'='.$source->scalar("select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') from $table t");
         }
 
@@ -188,6 +188,14 @@ final class SourceSupabaseDeTest
         );
         create unique index users_email_partial_key on auth.users (email) where is_sso_user = false;
 
+        create table auth.identities (
+            id uuid primary key default gen_random_uuid(),
+            provider_id text not null,
+            user_id uuid not null references auth.users(id),
+            provider text not null,
+            identity_data jsonb not null
+        );
+
         create table public.profiles (
             id uuid primary key,
             display_name text not null default '',
@@ -234,6 +242,7 @@ final class SourceSupabaseDeTest
             status text not null default 'actif' check (status in ('actif', 'suspendu', 'retire')),
             institution_name text not null,
             campus_name text,
+            can_authorize_public_phone boolean not null default false,
             invitation_id uuid,
             reopened_from uuid,
             granted_at timestamptz not null default now(),

@@ -23,6 +23,7 @@ class CompteSupabase
             (bool) $ligne->is_anonymous => 'anonyme',
             self::adresse($ligne) === null => 'sans_email',
             $ligne->banned_until !== null && Carbon::parse($ligne->banned_until)->greaterThan($maintenant) => 'banni',
+            blank($ligne->encrypted_password) && $ligne->google_subject !== null => null,
             blank($ligne->encrypted_password) => 'sans_mot_de_passe',
             self::motDePasse($ligne) === null => 'mot_de_passe_inconnu',
             default => null,

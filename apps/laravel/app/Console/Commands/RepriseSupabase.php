@@ -31,18 +31,20 @@ Ce qui est repris
     (« Sans nom » à défaut), hash bcrypt de GoTrue ($2a$/$2b$ converti en $2y$ : même algorithme).
   Relais actifs : rôle « relais ». Administrateurs : rôle « administrateur ».
   Établissements et sites cités par un mandat repris, avec les colonnes minimales de Laravel.
-  Mandats : responsable devient directeur, tient_la_page devient gestionnaire_de_page ; statut et dates
-    copiés ; granted_by vide. Un mandat incohérent n'est pas forcé : compté et signalé par identifiant.
+  Mandats : responsable devient responsable_de_page, tient_la_page devient gestionnaire_de_page ; statut et dates
+    copiés avec le droit de confirmer un téléphone. Aucun droit de direction. granted_by vide. Un mandat incohérent n'est pas forcé : compté et signalé par identifiant.
 
 Ce qui n'est PAS repris
-  Comptes supprimés, bannis, anonymes, sans adresse, sans mot de passe (connexion Google seulement :
-    ils créeront un mot de passe avec « Mot de passe oublié ») ou au hash illisible.
+  Comptes supprimés, bannis, anonymes, sans adresse, sans moyen de connexion vérifié
+    (à rapprocher auprès du fournisseur avant toute reprise) ou au hash illisible.
   Relais en attente ou suspendus (comptés, sans rôle).
   Le TOTP de Supabase : les administrateurs réactivent leur double vérification dans Laravel
     (two_factor_* reste nul). Prévenir chaque administrateur avant la bascule.
   Les invitations en attente (à renvoyer), les historiques et journaux de l'ancien système (à garder
-    dans la sauvegarde), les sessions, les identités Google, tout le reste du catalogue.
+    dans la sauvegarde), les sessions, tout le reste du catalogue.
 
+Une identité Google unique, vérifiée et cohérente conserve le sujet stable et son UUID, même sans mot de passe.
+Une source qui change après la reprise exige une nouvelle cible vierge. --reprendre ne synchronise aucun retrait.
 Deux comptes dont l'adresse devient identique en minuscules arrêtent tout, avec un rapport par identifiant.
 Aucun e-mail ni notification n'est envoyé aux personnes reprises.
 AIDE)]

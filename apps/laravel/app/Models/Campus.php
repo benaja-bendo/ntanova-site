@@ -83,7 +83,7 @@ class Campus extends Model
                         $mandat->whereColumn('school_memberships.campus_id', $query->qualifyColumn('id'))
                             ->orWhere(function (Builder $etablissement): void {
                                 $etablissement->whereNull('school_memberships.campus_id')
-                                    ->where('school_memberships.role', RoleEcole::Directeur->value);
+                                    ->whereIn('school_memberships.role', [RoleEcole::Directeur, RoleEcole::ResponsableDePage]);
                             });
                     })
             );

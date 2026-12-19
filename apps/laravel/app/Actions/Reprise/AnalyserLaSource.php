@@ -22,7 +22,7 @@ class AnalyserLaSource
     public const LOT = 500;
 
     private const ROLES_ECOLE = [
-        'responsable' => RoleEcole::Directeur,
+        'responsable' => RoleEcole::ResponsableDePage,
         'tient_la_page' => RoleEcole::GestionnaireDePage,
     ];
 
@@ -55,9 +55,19 @@ class AnalyserLaSource
      */
     public static function requeteComptes(Connection $source): Builder
     {
+        $google = $source->table('auth.identities')
+            ->where('provider', 'google')->groupBy('user_id')
+            ->selectRaw("user_id, count(*) as total, min(provider_id) as sujet,
+                min(identity_data->>'sub') as sub, min(identity_data->>'email') as email,
+                bool_and(identity_data->'email_verified' = 'true'::jsonb) as verifie");
+
         return $source->table('auth.users as u')
+            ->leftJoinSub($google, 'g', 'g.user_id', '=', 'u.id')
+            ->selectRaw('case when g.total = 1 and g.verifie and g.sujet = g.sub and length(trim(g.sujet)) between 1 and 255
+                and lower(trim(g.email)) = lower(trim(u.email)) and u.email_confirmed_at is not null then g.sujet end as google_subject,
+                g.total as google_identities')
             ->leftJoin('public.profiles as p', 'p.id', '=', 'u.id')
-            ->select('u.id', 'u.email', 'u.encrypted_password', 'u.email_confirmed_at', 'u.created_at', 'u.banned_until', 'u.deleted_at', 'u.is_anonymous', 'p.display_name');
+            ->addSelect('u.id', 'u.email', 'u.encrypted_password', 'u.email_confirmed_at', 'u.created_at', 'u.banned_until', 'u.deleted_at', 'u.is_anonymous', 'p.display_name');
     }
 
     /**
@@ -74,10 +84,16 @@ class AnalyserLaSource
         self::requeteComptes($source)->chunkById(self::LOT, function ($lot) use (&$repris, &$proprietaires, &$collisions, $rapport, $maintenant, $progres): void {
             foreach ($lot as $ligne) {
                 $rapport->compter('comptes.lus');
+                if ($ligne->google_identities !== null && $ligne->google_subject === null) {
+                    $rapport->signaler('Google en attente de vérification auprès du fournisseur', $ligne->id);
+                }
                 $motif = CompteSupabase::motifDeRefus($ligne, $maintenant);
 
                 if ($motif !== null) {
                     $rapport->compter("ignore.compte.$motif");
+                    if ($motif === 'sans_mot_de_passe') {
+                        $rapport->signaler('compte en attente de preuve de connexion', $ligne->id);
+                    }
 
                     continue;
                 }
@@ -92,6 +108,9 @@ class AnalyserLaSource
                 }
 
                 $proprietaires[$adresse] = $ligne->id;
+                if ($ligne->google_subject !== null) {
+                    $rapport->compter('comptes.google');
+                }
                 $repris[$ligne->id] = true;
             }
 
@@ -180,7 +199,7 @@ class AnalyserLaSource
         $candidats = [];
 
         $source->table('public.school_memberships')
-            ->select('id', 'account_id', 'institution_id', 'campus_id', 'role', 'status', 'granted_at', 'status_changed_at', 'revoked_at')
+            ->select('id', 'account_id', 'institution_id', 'campus_id', 'role', 'status', 'can_authorize_public_phone', 'granted_at', 'status_changed_at', 'revoked_at')
             ->chunkById(self::LOT, function ($lot) use (&$candidats, $rapport, $comptes): void {
                 foreach ($lot as $ligne) {
                     $rapport->compter('mandats.lus');
@@ -230,7 +249,13 @@ class AnalyserLaSource
             if ($ligne->campus_id !== null) {
                 $sitesRepris[$ligne->campus_id] = $sites[$ligne->campus_id];
             }
+            $telephone = $ligne->role === 'responsable' || $ligne->can_authorize_public_phone;
+            $rapport->compter('mandats.'.$ligne->role);
+            if ($telephone) {
+                $rapport->compter('mandats.telephone');
+            }
             $mandats[] = [
+                'can_authorize_public_phone' => $telephone,
                 'id' => $ligne->id,
                 'user_id' => $ligne->account_id,
                 'institution_id' => $ligne->institution_id,

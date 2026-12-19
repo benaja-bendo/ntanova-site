@@ -1,9 +1,11 @@
 <?php
 
 use App\Actions\Reprise\SourceSupabase;
+use App\Enums\RoleEcole;
 use App\Exceptions\RepriseImpossible;
 use App\Models\Campus;
 use App\Models\Institution;
+use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -122,19 +124,18 @@ test('--ecrire refuse de partir si une table cible n\'est pas vide, essai à bla
     }
 });
 
-test('--reprendre n\'ajoute que les identifiants manquants et ne modifie aucune ligne existante', function () {
+test('--reprendre refuse de transférer des mandats sur un UUID préexistant sans preuve de reprise', function () {
     $ids = sourceComplete();
     $existant = User::factory()->create(['id' => $ids['directeur'], 'name' => 'Nom de la cible', 'email' => 'cible@exemple.test']);
     $avant = DB::table('users')->where('id', $existant->id)->first();
 
     [$code] = lancerLaReprise(['--ecrire' => true, '--reprendre' => true]);
 
-    expect($code)->toBe(0)
+    expect($code)->toBe(1)
         ->and(DB::table('users')->where('id', $existant->id)->first())->toEqual($avant)
-        ->and(User::query()->count())->toBe(4)
-        // Le rôle n'est donné qu'aux comptes créés par cette exécution.
-        ->and(User::role('relais')->pluck('id')->all())->toBe([$ids['relais']])
-        ->and(SchoolMembership::query()->count())->toBe(2);
+        ->and(User::query()->count())->toBe(1)
+        ->and(DB::table('model_has_roles')->count())->toBe(0)
+        ->and(SchoolMembership::query()->count())->toBe(0);
 });
 
 test('rejouer --ecrire --reprendre ne crée aucun doublon et n\'écrit plus rien', function () {
@@ -290,3 +291,80 @@ test('aucune notification ni aucun e-mail ne part vers les personnes reprises', 
     Notification::assertNothingSent();
     Mail::assertNothingSent();
 });
+
+test('une nouvelle copie avec un retrait interrompt la reprise avant toute écriture', function () {
+    $ids = sourceComplete();
+    lancerLaReprise(['--ecrire' => true]);
+    $avant = etatDeLaCible();
+    $source = DB::connection('source');
+    $source->table('public.school_memberships')->where('account_id', $ids['directeur'])
+        ->update(['status' => 'retire', 'revoked_at' => now()]);
+    Source::compte($source);
+
+    [$code, $sortie] = lancerLaReprise(['--reprendre' => true, '--ecrire' => true]);
+
+    expect($code)->toBe(1);
+    expect($sortie)->toContain('source a changé')->not->toContain('@');
+    expect(etatDeLaCible())->toBe($avant);
+});
+
+test('la preuve Google vérifiée conserve le même compte mixte et ses mandats sans lui donner la direction', function () {
+    $source = DB::connection('source');
+    $id = Source::compte($source, ['encrypted_password' => null, 'email' => 'mixte@example.test']);
+    Source::administrateur($source, $id);
+    Source::relais($source, $id);
+    $source->table('auth.identities')->insert([
+        'provider_id' => 'sujet-fictif',
+        'user_id' => $id,
+        'provider' => 'google',
+        'identity_data' => json_encode(['sub' => 'sujet-fictif', 'email' => 'mixte@example.test', 'email_verified' => true]),
+    ]);
+    $ecole = Source::etablissement($source);
+    $site = Source::site($source, $ecole);
+    Source::mandat($source, $id, $ecole);
+    Source::mandat($source, $id, $ecole, $site, 'tient_la_page', 'actif', ['can_authorize_public_phone' => true]);
+    $avant = Source::instantane($source);
+
+    [$code, $sortie] = lancerLaReprise(['--ecrire' => true]);
+
+    expect($code)->toBe(0);
+    $user = User::findOrFail($id);
+    expect($user->password)->toBeNull();
+    expect($user->google_subject)->toBe('sujet-fictif');
+    expect($user->hasAllRoles(['administrateur', 'relais']))->toBeTrue();
+    expect($user->can('propose', Campus::findOrFail($site)))->toBeTrue();
+    expect($user->can('create', [SchoolInvitation::class, RoleEcole::GestionnaireDePage, Campus::findOrFail($site)]))->toBeFalse();
+    expect($user->schoolMemberships()->where('can_authorize_public_phone', true)->count())->toBe(2);
+    expect($sortie)->not->toContain('mixte@', 'sujet-fictif');
+    expect(Source::instantane($source))->toBe($avant);
+});
+
+test('le responsable historique ne nomme personne, même pour son établissement', function () {
+    $ids = sourceComplete();
+    lancerLaReprise(['--ecrire' => true]);
+    $user = User::findOrFail($ids['directeur']);
+    $site = Campus::sole();
+    expect($user->can('propose', $site->institution))->toBeTrue();
+    expect($user->can('create', [SchoolInvitation::class, RoleEcole::GestionnaireDePage, $site]))->toBeFalse();
+});
+
+test('une adresse commune, un sujet incohérent ou une confirmation manquante laissent le compte Google en attente', function (array $modifications) {
+    $source = DB::connection('source');
+    $id = Source::compte($source, ['encrypted_password' => null, 'email' => 'contact@example.test']);
+    $source->table('auth.identities')->insert([
+        'provider_id' => 'sujet-fictif',
+        'user_id' => $id,
+        'provider' => 'google',
+        'identity_data' => json_encode([...['sub' => 'sujet-fictif', 'email' => 'contact@example.test', 'email_verified' => true], ...$modifications]),
+    ]);
+    [$code, $sortie] = lancerLaReprise(['--ecrire' => true]);
+
+    expect($code)->toBe(0);
+    $this->assertDatabaseCount('users', 0);
+    expect($sortie)->toContain('Google en attente', $id)->not->toContain('@', 'sujet-fictif');
+})->with([
+    'autre sujet' => [['sub' => 'second']],
+    'autre adresse' => [['email' => 'autre@example.test']],
+    'non vérifié' => [['email_verified' => false]],
+    'mauvais type' => [['email_verified' => 'true']],
+]);
