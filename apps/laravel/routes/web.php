@@ -104,3 +104,5 @@ require __DIR__.'/equipe.php';
 require __DIR__.'/relais.php';
 
 require __DIR__.'/accords.php';
+
+require __DIR__.'/assistance.php';

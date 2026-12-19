@@ -8,4 +8,5 @@
         @csrf
         <button type="submit">Se déconnecter</button>
     </form>
+    <p><a href="{{ route('aide.index') }}">Je n’arrive pas à confirmer mon compte</a></p>
 </x-mise-en-page>

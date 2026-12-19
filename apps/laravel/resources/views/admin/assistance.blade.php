@@ -1,0 +1,23 @@
+<x-mise-en-page titre="Difficultés d’accès">
+    @if ($direction)<x-contexte :mandat="$direction"/>@else<a href="{{ route('admin') }}">Administration</a>@endif
+    <p>{{ \App\Models\AccessCase::FILES[$file] }}</p>
+    @forelse ($demandes as $cas)
+        <article class="dossier">
+            <h2>{{ \App\Models\AccessCase::MOTIFS[$cas->topic] }}</h2>
+            <p>Demandé le {{ $cas->created_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}</p>
+            @if ($direction)
+                <p>{{ $cas->user->name }} · {{ $cas->campus->displayName() }}</p>
+                <form method="post" action="{{ route('aide.direction.repondre',[$direction,$cas]) }}">
+                    @csrf
+                    <input type="hidden" name="revision" value="{{ $cas->revision }}">
+                    <x-reponse-aide :cas="$cas"/>
+                </form>
+            @else
+                <a class="choix" href="{{ route('aide.'.$file.'.consulter',$cas) }}">Examiner la demande</a>
+            @endif
+        </article>
+    @empty
+        <p>Aucune difficulté en attente.</p>
+    @endforelse
+    {{ $demandes->links() }}
+</x-mise-en-page>

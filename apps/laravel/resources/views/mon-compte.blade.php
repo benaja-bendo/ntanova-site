@@ -61,6 +61,7 @@
         <p>Aucune invitation en attente.</p>
     @endforelse
 
+    <p><a href="{{ route('aide.index') }}">Besoin d’aide ou de fermer mon compte</a></p>
     <h2>Double vérification</h2>
 
     @if (! $personne->password)

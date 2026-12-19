@@ -1,0 +1,60 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Actions\Assistance\ExpliquerAcces;
+use App\Actions\Assistance\SuivreDifficulte;
+use App\Enums\RoleEcole;
+use App\Http\Controllers\Controller;
+use App\Models\AccessCase;
+use App\Models\SchoolMembership;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+
+class AssistanceController extends Controller
+{
+    public function index(Request $request, ?string $mandat = null): View
+    {
+        $acteur = $request->user();
+        $direction = $mandat ? SchoolMembership::query()->disponibles($acteur)->where('role', RoleEcole::Directeur)->findOrFail($mandat) : null;
+        $file = $direction ? 'direction' : $this->file($request);
+        $demandes = AccessCase::query()->where('queue', $file)->whereIn('status', AccessCase::OUVERTES)
+            ->where('user_id', '!=', $acteur->id)->when($direction, fn ($q) => $q->pourDirection($direction))
+            ->orderBy('id')->paginate(20);
+
+        return view('admin.assistance', compact('demandes', 'file', 'direction'));
+    }
+
+    public function consulter(Request $request, string $id, ExpliquerAcces $aide): View
+    {
+        $file = $this->file($request);
+        $cas = AccessCase::query()->where('queue', $file)->whereIn('status', AccessCase::OUVERTES)
+            ->where('user_id', '!=', $request->user()->id)->findOrFail($id);
+        $cas->tracer($request->user(), 'consulter');
+
+        return view('admin.diagnostic', ['cas' => $cas, 'file' => $file, 'messages' => $aide->diagnostic($cas)]);
+    }
+
+    public function traiter(Request $request, SuivreDifficulte $action, string $id): RedirectResponse
+    {
+        $file = $this->file($request);
+        $champs = $request->validate(['geste' => 'required|in:acces,direction,repondre', 'revision' => 'required|integer|min:1', 'reponse' => 'nullable|string|max:50']);
+        $action->agir($request->user(), $id, $champs, $file);
+
+        return to_route('aide.'.$file.'.index')->with('status', 'Demande mise à jour.');
+    }
+
+    public function repondre(Request $request, SuivreDifficulte $action, string $mandat, string $id): RedirectResponse
+    {
+        $champs = $request->validate(['revision' => 'required|integer|min:1', 'reponse' => 'required|string|max:50']);
+        $action->agir($request->user(), $id, [...$champs, 'geste' => 'repondre'], 'direction', $mandat);
+
+        return to_route('aide.direction.index', $mandat)->with('status', 'Réponse enregistrée.');
+    }
+
+    private function file(Request $request): string
+    {
+        return $request->routeIs('aide.assistance.*') ? 'assistance' : 'acces';
+    }
+}

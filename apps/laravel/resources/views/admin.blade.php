@@ -12,7 +12,11 @@
         @if ($decision || $publication)
             <p><a href="{{ route('admin.accords') }}">Accords de publication</a></p>
         @endif
+        @if ($assistance)
+            <p><a href="{{ route('aide.assistance.index') }}">Assistance aux comptes</a></p>
+        @endif
         @if ($acces)
+            <p><a href="{{ route('aide.acces.index') }}">Difficultés transmises par l’assistance</a></p>
             <p><a href="{{ route('admin.relais') }}">Candidatures des relais</a></p>
             <p><a href="{{ route('admin.gouvernance.index') }}">Directions et promoteurs</a></p>
             <p><a href="{{ route('admin.representation.index') }}">Vérifier la représentation</a></p>

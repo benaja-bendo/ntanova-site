@@ -34,6 +34,8 @@
     nav { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: center; }
     nav a, summary { display: inline-flex; min-height: 2.75rem; align-items: center; }
     summary { font-weight: 700; color: var(--marque); cursor: pointer; text-decoration: underline; }
+    fieldset { min-inline-size: 0; }
+    legend, select, button { max-inline-size: 100%; }
     label, legend, dt { display: block; font-weight: 700; margin: .85rem 0 .25rem; }
     select, textarea, input:not([type=hidden],[type=checkbox],[type=radio]) {
         display: block; inline-size: 100%; min-height: 2.875rem; padding: .6rem .75rem;
