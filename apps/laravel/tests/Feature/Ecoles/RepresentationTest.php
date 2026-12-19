@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Invitations\InviterDansUneEcole;
+use App\Enums\CanalVerification;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\Institution;
@@ -79,7 +80,7 @@ test('une adresse réutilisée ne donne pas accès à une invitation du précéd
     $titulaire = User::factory()->create();
     $email = $titulaire->email;
     $site = Campus::factory()->create();
-    $invitation = app(InviterDansUneEcole::class)->handle(compteAdministrateur(), $email, RoleEcole::GestionnaireDePage, $site->institution, $site);
+    $invitation = app(InviterDansUneEcole::class)->handle(compteAdministrateur(), $email, RoleEcole::GestionnaireDePage, $site->institution, $site, CanalVerification::Appel, today(), 'Contact indépendant.');
     $titulaire->update(['email' => 'ancienne@exemple.test']);
     $nouveau = User::factory()->create(['email' => $email]);
     $this->actingAs($nouveau)->get(route('mon-compte'))->assertDontSee($invitation->id);
@@ -93,7 +94,7 @@ test('la démarche se retire, et une invitation arrivée entretemps ne crée auc
     $agent = agentInterne('gestionnaire_acces');
     $site = $demande->campus;
     $personne = $demande->user;
-    app(InviterDansUneEcole::class)->handle($agent, $personne->email, RoleEcole::GestionnaireDePage, $site->institution, $site);
+    app(InviterDansUneEcole::class)->handle($agent, $personne->email, RoleEcole::GestionnaireDePage, $site->institution, $site, CanalVerification::Appel, today(), 'Contact indépendant.');
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post(route('admin.representation.decider', $demande), verificationDirection())->assertSessionHasErrors('canal');
     $this->post(route('representation.reagir', $demande), ['geste' => 'retirer', 'revision' => 1])->assertNotFound();
     $this->actingAs($personne)->post(route('representation.reagir', $demande), ['geste' => 'retirer', 'revision' => 1])->assertSessionHasNoErrors();

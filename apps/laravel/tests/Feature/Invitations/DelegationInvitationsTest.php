@@ -68,7 +68,7 @@ it('refuse à l\'Action ce que la délégation refuse, et ouvre à l\'administra
     $jeu = JeuEcoles::creer();
     $invitant = $compte === 'nouvel administrateur' ? compteAdministrateur() : $jeu->comptes[$compte];
     $lieu = $jeu->sites[$site];
-    $verification = $role === RoleEcole::Directeur ? [CanalVerification::Appel, '2026-12-01', 'Appel au secrétariat.'] : [];
+    $verification = ($role === RoleEcole::Directeur || $compte === 'nouvel administrateur') ? [CanalVerification::Appel, '2026-12-01', 'Appel au secrétariat.'] : [];
 
     $inviter = fn () => app(InviterDansUneEcole::class)->handle($invitant, 'nouvelle@example.test', $role, $lieu->institution, $lieu, ...$verification);
 
@@ -80,7 +80,8 @@ it('refuse à l\'Action ce que la délégation refuse, et ouvre à l\'administra
             ->and(SchoolInvitation::query()->count())->toBe(0);
     }
 })->with([
-    'administrateur : un gestionnaire' => ['nouvel administrateur', RoleEcole::GestionnaireDePage, 'B2', true],
+    'administrateur sans direction en place' => ['nouvel administrateur', RoleEcole::GestionnaireDePage, 'C1', true],
+    'administrateur avec une direction en place' => ['nouvel administrateur', RoleEcole::GestionnaireDePage, 'B2', false],
     'administrateur : un directeur de site' => ['nouvel administrateur', RoleEcole::Directeur, 'C1', true],
     'directeur d\'établissement : un gestionnaire de son établissement' => ['directeur de A', RoleEcole::GestionnaireDePage, 'A2', true],
     'directeur d\'établissement : un gestionnaire d\'un autre établissement' => ['directeur de A', RoleEcole::GestionnaireDePage, 'B1', false],

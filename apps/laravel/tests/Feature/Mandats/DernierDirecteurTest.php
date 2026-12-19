@@ -3,6 +3,7 @@
 use App\Actions\Invitations\AccepterInvitation;
 use App\Actions\Invitations\InviterDansUneEcole;
 use App\Actions\Mandats\RetirerMandat;
+use App\Enums\CanalVerification;
 use App\Enums\RoleEcole;
 use App\Enums\StatutInvitation;
 use App\Enums\StatutMandat;
@@ -54,7 +55,7 @@ it('comportement actuel, à décider : l\'administration peut toujours inviter d
     $administrateur = compteAdministrateur();
     app(RetirerMandat::class)->handle($mandat, 'Départ de la direction.', $administrateur);
 
-    $invitation = app(InviterDansUneEcole::class)->handle($administrateur, 'nouvelle.direction@exemple.test', RoleEcole::GestionnaireDePage, $site->institution, $site);
+    $invitation = app(InviterDansUneEcole::class)->handle($administrateur, 'nouvelle.direction@exemple.test', RoleEcole::GestionnaireDePage, $site->institution, $site, CanalVerification::Appel, today(), 'Contact indépendant.');
 
     expect($invitation->status)->toBe(StatutInvitation::EnAttente);
 });

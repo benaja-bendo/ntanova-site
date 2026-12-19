@@ -3,8 +3,11 @@
 namespace App\Actions\Mandats;
 
 use App\Actions\Gouvernance\FinDeDirection;
+use App\Actions\Invitations\ClotureInvitation;
+use App\Enums\RoleEcole;
 use App\Enums\StatutMandat;
 use App\Exceptions\MandatImpossible;
+use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +19,7 @@ use Illuminate\Support\Str;
  */
 abstract class ChangeStatutMandat
 {
-    public function __construct(protected JournaliseMandat $journal, private FinDeDirection $direction) {}
+    public function __construct(protected JournaliseMandat $journal, private FinDeDirection $direction, private ClotureInvitation $cloture) {}
 
     /**
      * Statut obtenu par le geste.
@@ -59,6 +62,17 @@ abstract class ChangeStatutMandat
                 $this->journal->handle($this->geste(), $verrouille, $ancien, $auteur, $motif);
                 if ($this->cible() === StatutMandat::Retire) {
                     $this->direction->handle($verrouille, $auteur);
+                    if ($verrouille->role !== RoleEcole::Directeur && (! $verrouille->ends_at || $verrouille->ends_at->isFuture())) {
+                        $doublons = SchoolInvitation::query()->pending()
+                            ->where('institution_id', $verrouille->institution_id)->where('campus_id', $verrouille->campus_id)
+                            ->where('role', $verrouille->role)->where('school_function_id', $verrouille->school_function_id)
+                            ->where(fn ($q) => $q->where('recipient_id', $verrouille->user_id)
+                                ->orWhere(fn ($q) => $q->whereNull('recipient_id')->addressedTo($verrouille->user->email)))
+                            ->orderBy('id')->lockForUpdate()->get();
+                        foreach ($doublons as $doublon) {
+                            $this->cloture->annuler($doublon, $auteur, 'Fin de cette attribution.');
+                        }
+                    }
                 }
             }
 

@@ -106,6 +106,19 @@ test('une délégation privée autorisée reste accessible sans vitrine', functi
     $this->actingAs($agent)->get(route('mon-compte'))->assertSee($invitation->id);
     $this->post(route('mon-compte.invitations.accepter', $invitation))->assertSessionHasNoErrors();
     $droit = $agent->schoolMemberships()->sole();
-    $this->get(route('ecole.espace',$droit))->assertOk();
-    $this->get(route('horaires.fiche',[$droit, $site]))->assertNotFound();
+    $this->get(route('ecole.espace', $droit))->assertOk();
+    $this->get(route('horaires.fiche', [$droit, $site]))->assertNotFound();
+});
+
+test('un retrait rend caduque une seconde invitation pour le même poste, sans fermer les autres fonctions', function () {
+    ['site' => $site,'direction' => $direction,'agent' => $agent,'champs' => $champs] = exempleEquipe();
+    $deleguer = app(DeleguerFonction::class);
+    $premiere = $deleguer->handle($direction->user, $direction->id, $champs);
+    $acces = app(AccepterInvitation::class)->handle($premiere->id, $agent);
+    $doublon = $deleguer->handle($direction->user, $direction->id, $champs);
+    $autre = SchoolFunction::factory()->create(['institution_id' => $site->institution_id, 'name' => 'Autre rôle']);
+    $autrePoste = $deleguer->handle($direction->user, $direction->id, [...$champs, 'fonction' => $autre->id]);
+    app(RetirerMandat::class)->handle($acces, 'Fin de mission', $direction->user);
+    expect(fn () => app(AccepterInvitation::class)->handle($doublon->id, $agent))->toThrow(InvitationImpossible::class);
+    expect(app(AccepterInvitation::class)->handle($autrePoste->id, $agent)->school_function_id)->toBe($autre->id);
 });

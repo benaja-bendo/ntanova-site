@@ -129,6 +129,17 @@ class InviterDansUneEcole
             throw InvitationImpossible::lieuInactif();
         }
 
+        if ($interne && $role === RoleEcole::GestionnaireDePage) {
+            if (! in_array($canal, [CanalVerification::Appel, CanalVerification::SurPlace], true)
+                || ! $verifieLe || $verifieLe > today()->toDateString() || blank($note)) {
+                throw InvitationImpossible::verificationManquante();
+            }
+            // La prise de fonction d'une direction obtient le verrou exclusif sur l'établissement.
+            if (! $this->droit->handle($invitant->id, $role, $site, null, true)) {
+                throw InvitationImpossible::nonAutorisee();
+            }
+        }
+
         if (($role === RoleEcole::Personnel) !== ($fonction !== null)) {
             throw InvitationImpossible::nonAutorisee();
         }

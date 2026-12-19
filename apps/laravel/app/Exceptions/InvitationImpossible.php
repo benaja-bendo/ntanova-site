@@ -26,7 +26,7 @@ class InvitationImpossible extends DomainException
 
     public static function verificationManquante(): self
     {
-        return new self('Un directeur ne s’invite qu’après vérification auprès de l’école : canal, date et note sont obligatoires.');
+        return new self('Indiquez le canal, la date et une note sur la vérification auprès de l’école.');
     }
 
     public static function gestionnaireSansSite(): self

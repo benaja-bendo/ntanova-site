@@ -123,12 +123,13 @@ it('refuse depuis l\'administration un directeur sans vérification, un gestionn
 
 it('ne trahit pas l\'existence d\'un compte : même réponse pour une adresse connue et inconnue', function () {
     Notification::fake();
-    ['a1' => $a1, 'a' => $a] = deuxEcoles();
+    $a1 = Campus::factory()->publiee()->create();
+    $a = $a1->institution;
     User::factory()->create(['email' => 'connu@example.test']);
     $reponses = [];
 
     foreach (['connu@example.test', 'inconnu@example.test'] as $adresse) {
-        $reponse = parAdministrateur()->post('/admin/invitations', ['email' => $adresse, 'institution_id' => $a->id, 'campus_id' => $a1->id, 'role' => 'gestionnaire_de_page']);
+        $reponse = parAdministrateur()->post('/admin/invitations', ['email' => $adresse, 'institution_id' => $a->id, 'campus_id' => $a1->id, 'role' => 'gestionnaire_de_page', 'verification_channel' => 'appel', 'verified_on' => today()->toDateString(), 'verification_note' => 'Contact indépendant']);
         $reponses[] = [$reponse->status(), session('status'), session()->get('errors')?->all()];
     }
 
@@ -283,8 +284,8 @@ it('dit « aucune invitation » à une personne sans invitation, et renvoie un c
 });
 
 it('accepte une invitation depuis Mon compte : le mandat s\'ouvre et la liste se vide', function () {
-    ['a1' => $a1] = deuxEcoles();
-    $invitation = SchoolInvitation::factory()->gestionnaire($a1)->parUnDirecteur(compteAdministrateur())->create();
+    ['a1' => $a1,'directeurA' => $directeur] = deuxEcoles();
+    $invitation = SchoolInvitation::factory()->gestionnaire($a1)->parUnDirecteur($directeur)->create();
     $compte = User::factory()->create(['email' => $invitation->email]);
 
     $this->actingAs($compte)->post(route('mon-compte.invitations.accepter', $invitation))
@@ -370,8 +371,8 @@ it('n\'écrit une date limite et des gestes que pour une invitation encore en at
 });
 
 it('ne promet pas un accès actif au rejeu d’une invitation après la fin du mandat', function (string $etat) {
-    ['a1' => $site] = deuxEcoles();
-    $invitation = SchoolInvitation::factory()->gestionnaire($site)->parUnDirecteur(compteAdministrateur())->create();
+    ['a1' => $site,'directeurA' => $directeur] = deuxEcoles();
+    $invitation = SchoolInvitation::factory()->gestionnaire($site)->parUnDirecteur($directeur)->create();
     $compte = User::factory()->create(['email' => $invitation->email]);
     $url = route('mon-compte.invitations.accepter', $invitation);
     $this->actingAs($compte)->post($url)->assertRedirect(route('mon-compte'));
@@ -391,4 +392,20 @@ it('interdit à la personne qui vérifie une direction de se nommer elle-même',
         'verified_on' => now()->toDateString(), 'verification_channel' => 'ecrit', 'verification_note' => 'Preuve fictive',
     ])->assertSessionHasErrors('invitation');
     $this->assertDatabaseCount('school_invitations', 0);
+});
+
+it('réserve la gestion de l’équipe à sa direction, même si une invitation NTanova précède sa prise de fonction', function () {
+    Notification::fake();
+    $site = Campus::factory()->publiee()->create();
+    $cible = User::factory()->create();
+    $donnees = ['email' => $cible->email, 'institution_id' => $site->institution_id, 'campus_id' => $site->id, 'role' => 'gestionnaire_de_page'];
+    parAdministrateur()->post('/admin/invitations', $donnees)->assertSessionHasErrors(['verification_channel', 'verified_on', 'verification_note']);
+    $donnees += ['verification_channel' => 'appel', 'verified_on' => today()->toDateString(), 'verification_note' => 'Appel indépendant.'];
+    parAdministrateur()->post('/admin/invitations', $donnees)->assertSessionHasNoErrors();
+    $invitation = SchoolInvitation::sole();
+    SchoolMembership::factory()->directeurEtablissement($site->institution)->create();
+    parAdministrateur()->post('/admin/invitations', [...$donnees, 'email' => 'autre@example.test'])->assertSessionHasErrors('invitation');
+    $this->actingAs($cible)->post(route('mon-compte.invitations.accepter', $invitation))->assertSessionHasErrors();
+    expect($invitation->fresh()->status)->toBe(StatutInvitation::Annulee)
+        ->and($cible->schoolMemberships()->exists())->toBeFalse();
 });

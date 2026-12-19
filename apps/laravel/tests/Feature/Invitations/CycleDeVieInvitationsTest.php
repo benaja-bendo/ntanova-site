@@ -33,7 +33,7 @@ function ecoleEtAdministrateur(): array
 
 function inviterGestionnaire(User $invitant, Campus $site, string $email = 'Marie@Example.test'): SchoolInvitation
 {
-    return app(InviterDansUneEcole::class)->handle($invitant, $email, RoleEcole::GestionnaireDePage, $site->institution, $site);
+    return app(InviterDansUneEcole::class)->handle($invitant, $email, RoleEcole::GestionnaireDePage, $site->institution, $site, CanalVerification::Appel, today(), 'Contact indépendant.');
 }
 
 it('crée l\'invitation en attente, adresse en minuscules, valable quatorze jours', function () {

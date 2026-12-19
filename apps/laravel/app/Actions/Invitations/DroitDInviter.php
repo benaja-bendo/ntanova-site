@@ -35,7 +35,9 @@ class DroitDInviter
         }
 
         if ($administration !== false && $invitant->peutEnInterne('acces')) {
-            return true;
+            return $site && ! SchoolMembership::query()->covering($site)
+                ->where('role', RoleEcole::Directeur)->whereNull('revoked_at')
+                ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))->exists();
         }
 
         return $administration !== true && Gate::forUser($invitant)->allows('create', [SchoolInvitation::class, $role, $site]);

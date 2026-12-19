@@ -14,6 +14,7 @@ use App\Actions\Mandats\RetablirMandat;
 use App\Actions\Mandats\RetirerMandat;
 use App\Actions\Mandats\SuspendreMandat;
 use App\Actions\Pages\ProposerHoraires;
+use App\Enums\CanalVerification;
 use App\Enums\Publication;
 use App\Enums\Role;
 use App\Enums\RoleEcole;
@@ -48,6 +49,7 @@ class ActeurConcurrent
                 RoleEcole::GestionnaireDePage,
                 Institution::findOrFail($a['institution']),
                 Campus::findOrFail($a['site']),
+                CanalVerification::Appel, today(), 'Contact indépendant.',
             )->getKey()],
             'nomination' => ['id' => app(NommerDirection::class)->handle(User::findOrFail($a['acteur']), Institution::findOrFail($a['ecole']), [
                 'sortant' => $a['sortant'], 'email' => $a['email'], 'canal' => 'appel', 'confirmation' => 1, 'date' => today()->toDateString(), 'note' => 'Appel fictif',

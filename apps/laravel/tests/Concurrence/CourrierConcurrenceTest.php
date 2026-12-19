@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Invitations\InviterDansUneEcole;
+use App\Enums\CanalVerification;
 use App\Enums\RoleEcole;
 use App\Exceptions\InvitationImpossible;
 use App\Models\Campus;
@@ -28,7 +29,7 @@ it('ne met aucun courrier en file quand la création de l\'invitation échoue', 
     $invitant = compteAdministrateur();
     $site = Campus::factory()->retiree()->create();
 
-    expect(fn () => app(InviterDansUneEcole::class)->handle($invitant, 'directrice@exemple.test', RoleEcole::GestionnaireDePage, $site->institution, $site))
+    expect(fn () => app(InviterDansUneEcole::class)->handle($invitant, 'directrice@exemple.test', RoleEcole::GestionnaireDePage, $site->institution, $site, CanalVerification::Appel, today(), 'Contact indépendant.'))
         ->toThrow(InvitationImpossible::class);
 
     expect(courriersEnFile())->toBe(0)
@@ -40,7 +41,7 @@ it('ne met aucun courrier en file quand la transaction qui entoure la création 
     $site = Campus::factory()->publiee()->create();
 
     DB::beginTransaction();
-    $invitation = app(InviterDansUneEcole::class)->handle($invitant, 'directrice@exemple.test', RoleEcole::GestionnaireDePage, $site->institution, $site);
+    $invitation = app(InviterDansUneEcole::class)->handle($invitant, 'directrice@exemple.test', RoleEcole::GestionnaireDePage, $site->institution, $site, CanalVerification::Appel, today(), 'Contact indépendant.');
 
     expect(SchoolInvitation::query()->whereKey($invitation->id)->exists())->toBeTrue()
         ->and(courriersEnFile())->toBe(0, 'Le courrier ne doit pas partir avant la validation.');
@@ -56,7 +57,7 @@ it('met le courrier en file seulement après la validation de la transaction qui
     $site = Campus::factory()->publiee()->create();
 
     DB::beginTransaction();
-    app(InviterDansUneEcole::class)->handle($invitant, 'directrice@exemple.test', RoleEcole::GestionnaireDePage, $site->institution, $site);
+    app(InviterDansUneEcole::class)->handle($invitant, 'directrice@exemple.test', RoleEcole::GestionnaireDePage, $site->institution, $site, CanalVerification::Appel, today(), 'Contact indépendant.');
 
     expect(courriersEnFile())->toBe(0);
 

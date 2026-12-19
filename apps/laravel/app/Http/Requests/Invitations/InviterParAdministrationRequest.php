@@ -30,8 +30,6 @@ class InviterParAdministrationRequest extends FormRequest
      */
     public function rules(): array
     {
-        $directeur = $this->input('role') === RoleEcole::Directeur->value;
-
         return [
             'email' => ['required', 'string', 'email', 'max:254'],
             'role' => ['required', Rule::enum(RoleEcole::class)->only([RoleEcole::Directeur, RoleEcole::GestionnaireDePage])],
@@ -46,9 +44,10 @@ class InviterParAdministrationRequest extends FormRequest
                     ->whereNot('publication', 'retiree')
                     ->where('institution_id', $this->input('institution_id')),
             ],
-            'verification_channel' => [Rule::requiredIf($directeur), 'nullable', Rule::enum(CanalVerification::class)],
-            'verified_on' => [Rule::requiredIf($directeur), 'nullable', 'date', 'before_or_equal:today', 'required_with:verification_channel'],
-            'verification_note' => [Rule::requiredIf($directeur), 'nullable', 'string', 'max:300'],
+            'verification_channel' => ['required', Rule::enum(CanalVerification::class)
+                ->when($this->input('role') === RoleEcole::GestionnaireDePage->value, fn ($rule) => $rule->only([CanalVerification::Appel, CanalVerification::SurPlace]))],
+            'verified_on' => ['required', 'date', 'before_or_equal:today', 'required_with:verification_channel'],
+            'verification_note' => ['required', 'string', 'max:300'],
         ];
     }
 }
