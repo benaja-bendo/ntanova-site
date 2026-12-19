@@ -3,14 +3,17 @@
 namespace App\Models;
 
 use App\Enums\Publication;
+use App\Policies\CampusPolicy;
 use Database\Factories\CampusFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 
@@ -19,6 +22,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $retired_at
  */
 #[Fillable(['institution_id', 'label', 'publication', 'retired_at'])]
+#[UsePolicy(CampusPolicy::class)]
 class Campus extends Model
 {
     /** @use HasFactory<CampusFactory> */
@@ -60,5 +64,13 @@ class Campus extends Model
     public function isActive(): bool
     {
         return ! $this->trashed() && $this->publication !== Publication::Retiree;
+    }
+
+    /**
+     * @return HasMany<SchoolMembership, $this>
+     */
+    public function memberships(): HasMany
+    {
+        return $this->hasMany(SchoolMembership::class);
     }
 }

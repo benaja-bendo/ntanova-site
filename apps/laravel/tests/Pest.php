@@ -1,6 +1,8 @@
 <?php
 
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /*
@@ -47,4 +49,13 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/**
+ * Exécute un geste que la base doit refuser, dans un point de sauvegarde :
+ * la transaction du test reste utilisable pour la suite.
+ */
+function refuseParLaBase(Closure $geste): void
+{
+    expect(fn () => DB::transaction($geste))->toThrow(QueryException::class);
 }
