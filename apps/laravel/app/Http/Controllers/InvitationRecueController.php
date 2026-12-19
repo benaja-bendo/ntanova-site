@@ -14,14 +14,18 @@ class InvitationRecueController extends Controller
     public function accepter(Request $request, string $invitation, AccepterInvitation $accepter): RedirectResponse
     {
         try {
-            $accepter->handle($invitation, $request->user());
+            $mandat = $accepter->handle($invitation, $request->user());
         } catch (InvitationImpossible $refus) {
             return $this->refus($refus);
         } catch (MandatImpossible $refus) {
             return back()->withErrors(['invitation' => $refus->getMessage()]);
         }
 
-        return redirect()->route('mon-compte')->with('status', 'Invitation acceptée : votre accès à l’école est ouvert.');
+        $actif = $request->user()->schoolMemberships()->open()->whereKey($mandat->id)->exists();
+
+        return redirect()->route('mon-compte')->with('status', $actif
+            ? 'Invitation acceptée. Retrouvez vos accès dans Mon compte.'
+            : 'Cette invitation a déjà été acceptée. Cet accès est inactif.');
     }
 
     public function refuser(Request $request, string $invitation, RefuserInvitation $refuser): RedirectResponse

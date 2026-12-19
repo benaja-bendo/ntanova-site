@@ -2,34 +2,20 @@
 
 namespace App\Policies;
 
+use App\Enums\PermissionEcole;
 use App\Models\Institution;
+use App\Models\SchoolMembership;
 use App\Models\User;
 
-/**
- * Les droits sur un établissement lui-même (rubriques communes) : un directeur ou un responsable de page
- * de tout l'établissement les a. Les mandats sont relus en base à chaque appel et
- * le rôle Spatie « administrateur » ne donne ici aucun droit.
- */
 class InstitutionPolicy
 {
-    /**
-     * Voir la fiche et ses rubriques privées.
-     */
-    public function view(User $user, Institution $institution): bool
+    public function view(User $user, Institution $institution, ?SchoolMembership $mandat = null): bool
     {
-        return $this->coversInstitution($user, $institution);
+        return Institution::query()->visiblesPar($user, $mandat)->whereKey($institution->getKey())->exists();
     }
 
-    /**
-     * Proposer une correction de page.
-     */
-    public function propose(User $user, Institution $institution): bool
+    public function propose(User $user, Institution $institution, ?SchoolMembership $mandat = null): bool
     {
-        return $this->coversInstitution($user, $institution);
-    }
-
-    private function coversInstitution(User $user, Institution $institution): bool
-    {
-        return Institution::query()->visiblesPar($user)->whereKey($institution->getKey())->exists();
+        return Institution::query()->visiblesPar($user, $mandat, PermissionEcole::ProposerCommun)->whereKey($institution->getKey())->exists();
     }
 }

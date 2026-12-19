@@ -368,3 +368,17 @@ it('n\'écrit une date limite et des gestes que pour une invitation encore en at
         ->assertSee('En attente, jusqu’au')
         ->assertSee('Annuler l’invitation');
 });
+
+it('ne promet pas un accès actif au rejeu d’une invitation après la fin du mandat', function (string $etat) {
+    ['a1' => $site] = deuxEcoles();
+    $invitation = SchoolInvitation::factory()->gestionnaire($site)->parUnDirecteur(compteAdministrateur())->create();
+    $compte = User::factory()->create(['email' => $invitation->email]);
+    $url = route('mon-compte.invitations.accepter', $invitation);
+    $this->actingAs($compte)->post($url)->assertRedirect(route('mon-compte'));
+    $mandat = $compte->schoolMemberships()->sole();
+    $mandat->update(['status' => $etat, 'revoked_at' => $etat === 'retire' ? now() : null]);
+
+    $this->post($url)->assertSessionHas('status', 'Cette invitation a déjà été acceptée. Cet accès est inactif.');
+    expect($mandat->refresh()->status->value)->toBe($etat);
+    expect($compte->schoolMemberships()->count())->toBe(1);
+})->with(['suspendu', 'retire']);

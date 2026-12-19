@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PermissionEcole;
 use App\Enums\RoleEcole;
 use App\Enums\StatutMandat;
 use Database\Factories\SchoolMembershipFactory;
@@ -90,6 +91,17 @@ class SchoolMembership extends Model
         $query->where($this->qualifyColumn('status'), StatutMandat::Actif->value);
     }
 
+    /** @param Builder<SchoolMembership> $query */
+    #[Scope]
+    protected function autorise(Builder $query, User $compte, PermissionEcole $geste, ?self $mandat = null): void
+    {
+        $query->open()->where($this->qualifyColumn('user_id'), $compte->getKey())
+            ->whereIn($this->qualifyColumn('role'), $geste->roles());
+        if ($mandat !== null) {
+            $query->whereKey($mandat->getKey());
+        }
+    }
+
     /**
      * Les mandats qui couvrent ce site : celui du site, ou celui d'un directeur de tout l'établissement.
      *
@@ -101,10 +113,7 @@ class SchoolMembership extends Model
         $query->where($this->qualifyColumn('institution_id'), $campus->institution_id)
             ->where(function (Builder $query) use ($campus): void {
                 $query->where($this->qualifyColumn('campus_id'), $campus->getKey())
-                    ->orWhere(function (Builder $query): void {
-                        $query->whereNull($this->qualifyColumn('campus_id'))
-                            ->whereIn($this->qualifyColumn('role'), [RoleEcole::Directeur, RoleEcole::ResponsableDePage]);
-                    });
+                    ->orWhereNull($this->qualifyColumn('campus_id'));
             });
     }
 

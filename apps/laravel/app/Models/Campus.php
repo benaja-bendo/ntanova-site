@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\PermissionEcole;
 use App\Enums\Publication;
-use App\Enums\RoleEcole;
 use App\Policies\CampusPolicy;
 use Database\Factories\CampusFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -81,20 +81,16 @@ class Campus extends Model
      * @param  Builder<Campus>  $query
      */
     #[Scope]
-    protected function visiblesPar(Builder $query, User $user): void
+    protected function visiblesPar(Builder $query, User $user, ?SchoolMembership $mandat = null, PermissionEcole $geste = PermissionEcole::ConsulterPage): void
     {
         $query->active()
             ->whereExists(
                 SchoolMembership::query()
-                    ->open()
-                    ->where('user_id', $user->getKey())
+                    ->autorise($user, $geste, $mandat)
                     ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('institution_id'))
                     ->where(function (Builder $mandat) use ($query): void {
                         $mandat->whereColumn('school_memberships.campus_id', $query->qualifyColumn('id'))
-                            ->orWhere(function (Builder $etablissement): void {
-                                $etablissement->whereNull('school_memberships.campus_id')
-                                    ->whereIn('school_memberships.role', [RoleEcole::Directeur, RoleEcole::ResponsableDePage]);
-                            });
+                            ->orWhereNull('school_memberships.campus_id');
                     })
             );
     }
@@ -107,20 +103,9 @@ class Campus extends Model
      * @param  Builder<Campus>  $query
      */
     #[Scope]
-    protected function directedBy(Builder $query, User $user): void
+    protected function directedBy(Builder $query, User $user, ?SchoolMembership $mandat = null): void
     {
-        $query->active()
-            ->whereExists(
-                SchoolMembership::query()
-                    ->open()
-                    ->where('user_id', $user->getKey())
-                    ->where('role', RoleEcole::Directeur->value)
-                    ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('institution_id'))
-                    ->where(function (Builder $mandat) use ($query): void {
-                        $mandat->whereNull('school_memberships.campus_id')
-                            ->orWhereColumn('school_memberships.campus_id', $query->qualifyColumn('id'));
-                    })
-            );
+        $query->visiblesPar($user, $mandat, PermissionEcole::InviterGestionnaire);
     }
 
     /**

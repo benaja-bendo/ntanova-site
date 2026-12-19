@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Enums\RoleEcole;
+use App\Enums\PermissionEcole;
 use App\Policies\InstitutionPolicy;
 use Database\Factories\InstitutionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -46,14 +46,12 @@ class Institution extends Model
      * @param  Builder<Institution>  $query
      */
     #[Scope]
-    protected function visiblesPar(Builder $query, User $user): void
+    protected function visiblesPar(Builder $query, User $user, ?SchoolMembership $mandat = null, PermissionEcole $geste = PermissionEcole::ConsulterPage): void
     {
         $query->whereExists(
             SchoolMembership::query()
-                ->open()
-                ->where('user_id', $user->getKey())
+                ->autorise($user, $geste, $mandat)
                 ->whereNull('campus_id')
-                ->whereIn('role', [RoleEcole::Directeur, RoleEcole::ResponsableDePage])
                 ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('id'))
         );
     }

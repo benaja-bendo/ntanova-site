@@ -8,6 +8,7 @@ namespace App\Enums;
 enum RoleEcole: string
 {
     case ResponsableDePage = 'responsable_de_page';
+    case Personnel = 'personnel';
     case Directeur = 'directeur';
     case GestionnaireDePage = 'gestionnaire_de_page';
 
@@ -15,6 +16,7 @@ enum RoleEcole: string
     {
         return match ($this) {
             self::ResponsableDePage => 'Responsable de page',
+            self::Personnel => 'Personnel',
             self::Directeur => 'Directeur',
             self::GestionnaireDePage => 'Gestionnaire de page',
         };

@@ -163,3 +163,14 @@ it('un retrait de mandat retire aussi le droit d’entrer', function () {
     ['user' => $user, 'site' => $site] = ecoleEtMandat('gestionnaire retiré');
     expect($user->can('entrer', $site))->toBeFalse();
 });
+
+it('un lien de personnel ne donne aucun droit de vitrine, même en présence d’un autre rôle', function () {
+    ['user' => $user, 'site' => $site] = ecoleEtMandat('gestionnaire');
+    $mandat = SchoolMembership::factory()->gestionnaire($site)->for($user)->create(['role' => 'personnel']);
+    expect($user->can('entrer', [$site, $mandat]))->toBeTrue();
+    expect($user->can('view', [$site, $mandat]))->toBeFalse();
+    expect($user->can('propose', [$site, $mandat]))->toBeFalse();
+    expect(Campus::visiblesPar($user, $mandat)->exists())->toBeFalse();
+    expect($user->can('propose', [$site, $user->schoolMemberships()->where('role', 'gestionnaire_de_page')->sole()]))->toBeTrue();
+    expect(User::factory()->create()->can('entrer', [$site, $mandat]))->toBeFalse();
+});
