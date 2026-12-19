@@ -8,6 +8,26 @@ if (preuve) {
         racine.style.visibility = 'hidden';
     };
     const reouvrir = () => location.replace(location.pathname + location.search);
+    // Masquer le dossier sans le détruire : une saisie en cours survit à une coupure.
+    let retablir;
+    const suspendre = () => {
+        if (retablir) return;
+        const dossier = [...document.body.children].map((element) => [element, element.style.display]);
+        dossier.forEach(([element]) => (element.style.display = 'none'));
+        const message = document.createElement('p');
+        message.textContent = 'Rétablissez la connexion pour vérifier votre accès.';
+        const bouton = document.createElement('button');
+        bouton.textContent = 'Réessayer';
+        bouton.addEventListener('click', () => verifier());
+        const zone = document.createElement('main');
+        zone.append(message, bouton);
+        document.body.append(zone);
+        retablir = () => {
+            zone.remove();
+            dossier.forEach(([element, affichage]) => (element.style.display = affichage));
+            retablir = undefined;
+        };
+    };
     const verifier = async () => {
         controle?.abort();
         const courant = new AbortController();
@@ -18,20 +38,15 @@ if (preuve) {
                 headers: { Accept: 'application/json', 'X-CSRF-TOKEN': preuve },
             });
             if (courant.signal.aborted || document.hidden) return;
-            if (!reponse.ok) return reouvrir();
-            racine.style.visibility = '';
+            // Une panne du service ne dit rien des droits. Un refus ou une redirection recharge la page.
+            if (reponse.status >= 500) suspendre();
+            else if (!reponse.ok) return reouvrir();
+            else retablir?.();
         } catch {
             if (courant.signal.aborted || document.hidden) return;
-            const message = document.createElement('p');
-            message.textContent = 'Rétablissez la connexion pour vérifier votre accès.';
-            const bouton = document.createElement('button');
-            bouton.textContent = 'Réessayer';
-            bouton.addEventListener('click', reouvrir);
-            const zone = document.createElement('main');
-            zone.append(message, bouton);
-            document.body.replaceChildren(zone);
-            racine.style.visibility = '';
+            suspendre();
         }
+        racine.style.visibility = '';
     };
     window.addEventListener('pagehide', masquer);
     window.addEventListener('pageshow', (e) => {

@@ -164,11 +164,45 @@ async function retrait(profil) {
       ' · gestion de l’équipe toujours ouverte.',
   );
 }
+// Au retour sur une page privée sans réseau, le dossier est masqué sans perdre la saisie en cours.
+export async function verifierSaisieGardee(profil) {
+  const p = await ouvrir(profil, 'alex');
+  await lieu(p, 'Pirogues').click();
+  await lien(p, 'Inviter un gestionnaire de page').click();
+  await p.locator('#email').fill('saisie.gardee@exemple.test');
+  const visibilite = (masquee) =>
+    p.evaluate((cache) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => cache });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, masquee);
+  await p.context().setOffline(true);
+  await visibilite(true);
+  await visibilite(false);
+  await p.getByText('Rétablissez la connexion pour vérifier votre accès.').waitFor();
+  assert.equal(await p.locator('#email').isVisible(), false);
+  await p.context().setOffline(false);
+  await p.getByRole('button', { name: 'Réessayer' }).click();
+  await p.locator('#email').waitFor();
+  assert.equal(await p.locator('#email').inputValue(), 'saisie.gardee@exemple.test');
+  const panne = (route) =>
+    route.request().method() === 'HEAD' ? route.fulfill({ status: 503 }) : route.continue();
+  await p.route(ecole + '/**', panne);
+  await visibilite(true);
+  await visibilite(false);
+  await p.getByRole('button', { name: 'Réessayer' }).waitFor();
+  assert.equal(await p.locator('#email').isVisible(), false);
+  await p.unroute(ecole + '/**', panne);
+  await p.getByRole('button', { name: 'Réessayer' }).click();
+  await p.locator('#email').waitFor();
+  assert.equal(await p.locator('#email').inputValue(), 'saisie.gardee@exemple.test');
+  console.log('C · retour sans réseau · dossier masqué, saisie retrouvée après vérification.');
+}
 export async function verifierEcoles() {
   await dansChrome(async (profil) => {
     await verifierFonctions(profil);
     await verifierScolarite(profil);
     await verifierOnglets(profil);
+    await verifierSaisieGardee(profil);
     await retrait(profil);
   });
 }
