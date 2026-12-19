@@ -6,6 +6,7 @@
     ".publication",
     "node_modules",
     "apps/laravel",
+    "apps/relais",
     "playwright-report",
     "test-results",
     "outils/guide-relais/recapture"

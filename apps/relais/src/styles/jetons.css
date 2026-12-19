@@ -1,0 +1,301 @@
+/*
+ * Les jetons du système de design de NTanova.
+ * C'est le SEUL fichier où une couleur s'écrit en valeur : partout ailleurs,
+ * on utilise ces variables (contrôlé par `pnpm couleurs`).
+ * Thème clair d'abord : on lit l'écran dehors, en plein soleil.
+ */
+
+:root {
+  /* 1. Couleurs de base, celles des cartes terrain */
+  --vert-profond: #084337;
+  --vert: #0b5d4a;
+  --creme: #f9f4ec;
+  --jaune: #f2b738;
+  --rouge: #e2543c;
+  --encre: #14231f;
+  --blanc: #ffffff;
+
+  /* Neutres tirés de l'encre (contraste mesuré sur la crème) */
+  --encre-75: #4d5752; /* 6,9:1 : texte secondaire */
+  --encre-50: #868c86; /* 3,1:1 : bords des champs, jamais du texte */
+  --encre-10: #e2dfd8; /* filets décoratifs */
+
+  /* Teintes pâles des états, et un rouge lisible pour le texte (5,5:1) */
+  --vert-pale: #dae7e4;
+  --jaune-pale: #fcedcd;
+  --jaune-texte: #8a5a00; /* le mot « Bonus » sur blanc : 6,1:1 */
+  --rouge-pale: #f9ddd8;
+  --rouge-texte: #a44533;
+
+  /* Une crème plus foncée : la bande de fond d'une section, sur grand écran (texte courant 6,2:1) */
+  --creme-fonce: #f1e9db;
+  /*
+   * La direction artistique du 03/11 (ticket #100) : des neutres froids pour l'autorité, une seule couleur
+   * forte par écran. La crème reste la couleur du texte sur le vert de la marque.
+   */
+  --gris-fond: #f7f8f6; /* le fond des pages : encre 15,3:1, encre-75 7,0:1, vert 7,4:1 */
+  --gris-bande: #eef1ee; /* la bande d'une section : encre-75 6,6:1, vert 6,9:1 */
+  --gris-filet: #e3e6e3; /* filets décoratifs */
+  /*
+   * Le système de design v2 (arbitrage du fondateur du 12/11/2026) : la pierre, plus chaude, remplace les gris du 03/11
+   * pour le fond des écrans. Le fond de la carte interactive (--gris-terre, --fond-de-carte-…) ne change pas.
+   */
+  --pierre: #f8f6f2; /* fond des écrans : encre 15,1:1, encre-75 6,9:1, vert 7,3:1, rouge-texte 5,6:1 */
+  --pierre-bande: #efece6; /* bande d'une section, badge neutre : encre-75 6,4:1 */
+  --pierre-filet: #e6e2da; /* filet décoratif */
+  --pierre-couverture: #d9cdb5; /* une école sans photo (version 44) : encre 10,4:1, encre-75 4,8:1, jamais du blanc dessus */
+  /* Les preuves d'une fiche */
+  --bleu-ardoise: #2f5d8a; /* « déclaré par l'école » : 6,5:1 sur le fond, 6,9:1 sur blanc */
+  --gris-vide: #6b716c; /* « pas encore relevé », en texte : 4,7:1 sur le fond, 5,0:1 sur blanc */
+  /* Les cycles, sur les marqueurs (lettre blanche dessus) ; jamais le vert, qui dit la preuve */
+  --ambre: #b45309; /* M, crèche et maternelle : 5,0:1 */
+  --bleu-primaire: #1d6fa5; /* P : 5,4:1 */
+  --violet: #7c3aed; /* C, collège : 5,7:1 */
+  --framboise: #be185d; /* L, lycée : 6,0:1 */
+  --ardoise: #475569; /* T, technique et professionnel : 7,6:1 */
+  --indigo: #1e3a8a; /* S, supérieur et autre formation : 10,4:1 */
+  /* Le fond de la carte interactive : clair et désaturé, pour que seules les écoles et les zones aient de la couleur */
+  --gris-terre: #f2f3f0; /* la terre */
+  --vert-parc: #e5eae1; /* parcs, forêts, prairies : un souffle de vert */
+  --bleu-eau: #cfe3ea; /* l'eau */
+  --bleu-eau-texte: #3f6272; /* les noms sur l'eau : 4,9:1 */
+  --gris-nom: #646a65; /* les noms de rues et de quartiers : 5,0:1 sur la terre, 4,5:1 sur un parc (le gris-vide, 4,1:1) */
+  --gris-grande-route: #cdd2cd; /* le bord des grandes routes */
+
+  /* La carte détourée : les couleurs du canevas « Site NTanova », un plateau de jeu vu d'en haut */
+  --sable: #efe2bf; /* la terre de l'arrondissement qu'on regarde */
+  --sable-ombre: #d8c393; /* son épaisseur, décalée vers le bas */
+  --sable-pale: #efe7d6; /* les arrondissements voisins */
+  --sable-pale-trait: #e2d6bd;
+  --sable-ville: #f3e9d2; /* sur la carte de la ville, pas encore relevé */
+  --blanc-casse: #fffaf0; /* les rues */
+  --ocre: #d6b25e; /* le bord des grandes avenues */
+  --jaune-avenue: #f6d27d;
+
+  /* 2. Rôles : les composants n'utilisent que ceux-ci */
+  --fond: var(--pierre);
+  --fond-releve: var(--blanc);
+  --fond-bande: var(--pierre-bande);
+  --couverture-vide: var(--pierre-couverture); /* couverture et vignette d'une école sans photo */
+  --texte: var(--encre);
+  --texte-doux: var(--encre-75);
+  --trait: var(--pierre-filet); /* décoratif : il ne porte aucun sens */
+  --trait-fort: var(--encre-75); /* le bord qui porte du sens (champ, case) : 7,5:1 sur blanc */
+  --marque: var(--vert);
+  --marque-appuyee: var(--vert-profond);
+  --texte-sur-marque: var(--creme);
+  --accent: var(--jaune);
+  --focus: var(--vert-profond);
+  --focus-sur-marque: var(--jaune); /* 6,2:1 sur le vert profond */
+  --erreur: var(--rouge-texte);
+  /*
+   * Lot A « Mouvement natif » (26/11/2026, ticket 230) : l'en-tête public et la barre du navigateur (`theme-color`, lue à la
+   * construction), le fond d'une carte ou d'une pastille sous le doigt, la section atteinte par une ancre qui s'éclaire un
+   * instant (sur une bande vert profond, elle s'éclaircit en vert).
+   */
+  --fond-entete: var(--marque-appuyee);
+  --fond-appui: var(--vert-pale); /* encre 12,8:1, encre-75 5,9:1, vert 6,2:1 */
+  --repere-arrivee: var(--jaune-pale); /* encre 14,1:1, encre-75 6,5:1 */
+  --repere-arrivee-sur-marque: var(--vert); /* crème 7,2:1, vert pâle 6,2:1 */
+  /* Retours du 26/11 : sous une entrée de l'en-tête, le survol annonce en pâle le trait que l'entrée courante porte en jaune. */
+  --survol-sur-marque: var(--vert-pale);
+
+  /* Les statuts doux (v2) : des alias, aucune valeur nouvelle. Vert, jaune, rouge gardent le même sens partout. */
+  --statut-succes-fond: var(--vert-pale);
+  --statut-succes-texte: var(--vert-profond); /* 8,9:1 */
+  --statut-attention-fond: var(--jaune-pale);
+  --statut-attention-texte: var(--encre); /* 14,1:1 */
+  --statut-danger-fond: var(--rouge-pale);
+  --statut-danger-texte: var(--rouge-texte); /* 4,7:1 */
+  --statut-neutre-fond: var(--pierre-bande);
+  --statut-neutre-texte: var(--encre-75); /* 6,4:1 */
+
+  /*
+   * Les preuves d'une fiche publique (ticket #99) : confirmée par la direction, vue sur place par un
+   * relais, déclarée par l'école, pas encore relevée. Deux preuves ne se fusionnent jamais.
+   */
+  --preuve-direction: var(--vert);
+  --preuve-direction-texte: var(--creme);
+  --preuve-terrain: var(--vert);
+  --preuve-ecole: var(--bleu-ardoise);
+  --preuve-vide: var(--gris-vide);
+  --preuve-vide-trait: var(--encre-50);
+  /* La couverture dessinée d'une fiche (ticket 148) : les rayures et la grande lettre, en blanc translucide sur la couleur du cycle */
+  --couverture-rayure: rgb(255 255 255 / 7%);
+  --couverture-lettre: rgb(255 255 255 / 14%);
+  /* Les cycles : la couleur et la lettre du cycle le plus élevé d'une école, sur son marqueur */
+  --cycle-lettre: var(--blanc);
+  --cycle-maternelle: var(--ambre);
+  --cycle-primaire: var(--bleu-primaire);
+  --cycle-college: var(--violet);
+  --cycle-lycee: var(--framboise);
+  --cycle-technique: var(--ardoise);
+  --cycle-superieur: var(--indigo);
+  /* Les états d'une fiche ou d'un envoi */
+  --etat-verifiee-fond: var(--vert);
+  --etat-verifiee-texte: var(--creme);
+  --etat-relevee-fond: var(--blanc);
+  --etat-relevee-texte: var(--encre);
+  --etat-relevee-trait: var(--encre);
+  --etat-attente-fond: var(--jaune-pale);
+  --etat-attente-texte: var(--encre);
+  --etat-a-corriger-fond: var(--jaune);
+  --etat-a-corriger-texte: var(--encre);
+  --etat-refusee-fond: var(--rouge-pale);
+  --etat-refusee-texte: var(--rouge-texte);
+  --etat-telephone-fond: var(--encre-10);
+  --etat-telephone-texte: var(--encre);
+  --etat-envoye-fond: var(--vert-pale);
+  --etat-envoye-texte: var(--vert-profond);
+
+  /*
+   * La carte détourée (src/ui/Carte.astro). Changer ici le style de toute la carte : terre, rues,
+   * maisons, drapeaux, pastilles. Chaque cadrage (ville, arrondissement, coin, fiche) les reprend.
+   */
+  --carte-fond: var(--fond);
+  --carte-terre: var(--sable);
+  --carte-terre-ombre: var(--sable-ombre);
+  --carte-voisin: var(--sable-pale);
+  --carte-voisin-trait: var(--sable-pale-trait);
+  --carte-pas-encore: var(--sable-ville);
+  --carte-releve-en-cours: var(--vert-pale);
+  --carte-limite: var(--blanc-casse);
+  --carte-contour: var(--vert);
+  --carte-rue: var(--blanc-casse);
+  --carte-avenue: var(--jaune-avenue);
+  --carte-avenue-bord: var(--ocre);
+  --carte-trait: var(--encre); /* le contour des maisons et des pastilles */
+  --carte-toit: var(--vert);
+  --carte-mur: var(--blanc);
+  --carte-porte: var(--jaune);
+  --carte-drapeau-verifiee: var(--vert);
+  --carte-drapeau-relevee: var(--blanc);
+  --carte-pastille: var(--blanc);
+  --carte-halo: var(--jaune);
+  --carte-nom: var(--encre);
+  --carte-nom-doux: var(--encre-75);
+  --carte-nom-actif: var(--vert-profond);
+  --carte-repere: var(--rouge);
+
+  /* Lot 4 bis (16/11) : le voile sous la feuille « Filtres » et le point bleu de la position dans la vue Carte. */
+  --voile: rgb(18 26 23 / 0.45);
+  --position: var(--bleu-primaire);
+  --position-halo: color-mix(in srgb, var(--bleu-primaire) 18%, transparent);
+  /*
+   * La carte de position (src/app/commun/CartePosition.tsx) : des tuiles d'OpenStreetMap, un repère et le cercle de la
+   * précision. Le fond se voit tant que les tuiles ne sont pas là, ou sans réseau.
+   */
+  --carte-position-fond: var(--sable);
+  --carte-position-repere: var(--rouge);
+  --carte-position-contour: var(--blanc);
+  --carte-position-precision: var(--vert);
+
+  /*
+   * Le fond de la carte interactive (src/modele/carte/style.ts, ticket #114) : les tuiles d'OpenStreetMap repeintes à
+   * ces seules couleurs. Le style est écrit à la construction : changer un jeton ici change le fond de toute la carte.
+   */
+  --fond-de-carte-terre: var(--gris-terre);
+  --fond-de-carte-parc: var(--vert-parc);
+  --fond-de-carte-eau: var(--bleu-eau);
+  --fond-de-carte-route: var(--blanc);
+  --fond-de-carte-route-bord: var(--gris-filet);
+  --fond-de-carte-grande-route-bord: var(--gris-grande-route);
+  --fond-de-carte-limite: var(--encre-50);
+  --fond-de-carte-nom: var(--gris-nom);
+  --fond-de-carte-nom-fort: var(--encre-75);
+  --fond-de-carte-nom-eau: var(--bleu-eau-texte);
+  --fond-de-carte-halo: var(--blanc);
+
+  /*
+   * Les couches de NTanova sur la carte interactive (src/modele/carte/couches.ts, ticket #103) : les zones, les groupes
+   * d'écoles, les marqueurs. Les cycles et les preuves gardent leurs jetons (--cycle-…, --preuve-…).
+   */
+  --carte-zone-actif: var(--vert); /* « relevé en cours » : contour net, remplissage léger */
+  --carte-zone-programme: var(--encre-50); /* « déploiement programmé » : tirets et hachures */
+  --carte-zone-nom: var(--encre);
+  --carte-zone-nom-doux: var(--encre-75);
+  --carte-zone-halo: var(--blanc);
+  --carte-groupe: var(--vert);
+  --carte-groupe-texte: var(--blanc);
+  --carte-groupe-anneau: var(--blanc);
+  --carte-ecusson: var(--vert); /* la coche d'une école confirmée par sa direction */
+  --carte-ecusson-fond: var(--blanc);
+  --carte-epingle-contour: var(--blanc);
+  --carte-epingle-neutre: var(--gris-vide); /* une école dont aucun niveau n'est noté */
+  --carte-selection-halo: var(--jaune); /* le halo sous l'école choisie */
+
+  /*
+   * La page carte (ticket 103, refonte du 05/11) : ce qui flotte au-dessus de la carte (commandes, puces, panneau, tiroir)
+   * se détache du fond par une ombre, jamais par un cadre de plus.
+   */
+  --ombre-flottante: 0 1px 2px rgb(20 35 31 / 14%), 0 4px 14px rgb(20 35 31 / 14%);
+  --ombre-panneau: 6px 0 20px rgb(20 35 31 / 10%);
+  --ombre-tiroir: 0 -6px 24px rgb(20 35 31 / 18%);
+  /* L'administration v2 (13/11) : la barre de décision collée en bas, la feuille « Plus », le filet du compte sur la barre sombre. */
+  --ombre-barre-basse: 0 -4px 12px rgb(20 35 31 / 8%);
+  --ombre-feuille: 0 -6px 24px rgb(20 35 31 / 20%);
+  --filet-sur-sombre: rgb(249 244 236 / 25%);
+
+  /* 3. Typographie : échelle pour un écran de 360 px, texte courant à 16 px */
+  /* v2 (12/11) : Source Serif 4 700 pour les titres et les noms d'écoles (jamais sous 16 px, jamais sur un bouton) ; */
+  /* Nunito Sans 700 pour l'interface (boutons, libellés, onglets, badges, navigation), 400 et 700 pour le texte. */
+  --police-titre: 'Source Serif 4', Georgia, serif;
+  --police-interface: 'Nunito Sans', system-ui, sans-serif;
+  --police-texte: 'Nunito Sans', system-ui, sans-serif;
+  --taille-mention: 0.75rem; /* 12 px */
+  --taille-secondaire: 0.875rem; /* 14 px */
+  --taille-courante: 1rem; /* 16 px */
+  --taille-intertitre: 1.125rem; /* 18 px */
+  --taille-titre-fiche: 1.375rem; /* 22 px */
+  --taille-titre-page: 1.75rem; /* 28 px */
+  --interligne: 1.5;
+  --interligne-titre: 1.2;
+
+  /* Sur grand écran (à partir de 48 rem), les titres des pages publiques montent avec la largeur ; */
+  /* en dessous, les tailles ci-dessus ne changent pas. L'accueil (lot 3) prend les tailles de ses planches (30 et 46 px). */
+  --taille-titre-public: clamp(1.75rem, 1.2rem + 1.5vw, 2.5rem); /* 31 px à 768, 38 px à 1 280 */
+  --taille-titre-section: clamp(1.375rem, 1rem + 1.2vw, 1.875rem); /* 22 à 30 px */
+  --taille-chapeau: clamp(1rem, 0.9rem + 0.45vw, 1.125rem); /* 16 à 18 px */
+  /* L'accueil illustré (refonte publique, lot 1, 24/11/2026) : ses seuls grands titres. L'administration garde son échelle. */
+  --taille-titre-accueil: clamp(2.25rem, 1.45rem + 3.4vw, 4rem); /* 36 px à 375, 64 px à 1 440 */
+  --taille-chapeau-accueil: clamp(1.0625rem, 0.95rem + 0.5vw, 1.375rem); /* 17 à 22 px */
+  --taille-section-accueil: clamp(1.625rem, 1.2rem + 1.9vw, 2.5rem); /* 26 à 40 px */
+
+  /* Espacements, sur une base de 4 */
+  --espace-1: 0.25rem; /* 4 */
+  --espace-2: 0.5rem; /* 8 */
+  --espace-3: 0.75rem; /* 12 */
+  --espace-4: 1rem; /* 16 */
+  --espace-5: 1.5rem; /* 24 */
+  --espace-6: 2rem; /* 32 */
+  --espace-7: 3rem; /* 48 */
+
+  /* Rayons (v2) : la forme dit la fonction. Rectangle on agit, pilule ça qualifie, carte ça contient. */
+  --rayon-xs: 4px;
+  --rayon-s: 8px; /* boutons, champs, choix d'un formulaire */
+  --rayon-m: 12px; /* cartes, bandeaux, bulles, fenêtres */
+  --rayon-l: 16px; /* tiroirs, photos */
+  --rayon-pilule: 999px; /* badges d'état et puces de filtre seulement */
+
+  /* Cibles à toucher */
+  --cible-min: 44px;
+  --cible-principale: 48px;
+  --hauteur-champ: 52px;
+  --hauteur-pastille: 32px;
+  --ecart-cibles: 8px;
+  --cible-dense: 36px; /* administration, à la souris ; 44 px dès que le pointeur est un doigt */
+  --duree: 120ms;
+
+  /* Mise en page : une ligne de texte ne dépasse jamais 36 rem ; une page publique, 75 rem (planche ordinateur) */
+  --largeur-texte: 36rem;
+  --largeur-page: 75rem;
+  --epaisseur-focus: 3px;
+}
+
+/* Sur une surface verte, le focus passe au jaune (v2), et la section atteinte s'éclaircit en vert (lot A, 26/11). */
+.admin-cote,
+.bandeau-prive,
+.sur-marque {
+  --focus: var(--focus-sur-marque);
+  --repere-arrivee: var(--repere-arrivee-sur-marque);
+}

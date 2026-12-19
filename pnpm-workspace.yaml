@@ -1,8 +1,9 @@
-# Réglages de pnpm. Deux paquets : le site Astro (racine) et les fichiers CSS et JS de Laravel (apps/laravel),
+# Réglages de pnpm. Trois paquets : le site Astro (racine), les fichiers CSS et JS de Laravel (apps/laravel) et l'application des relais (apps/relais),
 # avec un seul verrou pour les deux.
 packages:
   - '.'
   - 'apps/laravel'
+  - 'apps/relais'
 
 # Une version publiée depuis moins de 24 h n'est pas installée :
 # laisse le temps de repérer un paquet piégé.
@@ -20,6 +21,10 @@ onlyBuiltDependencies:
 # À retirer quand ils l'auront adoptée (`pnpm why minimatch` ne doit plus rien devoir à ceci).
 overrides:
   'minimatch@^10': ^11.0.3
+  # Exception limitée à Workbox (apps/relais, outil de construction : ses motifs sont des constantes du dépôt, jamais une
+  # entrée extérieure) : `glob@11` ne trouve plus aucun fichier avec minimatch 11, et le service worker du relais n'aurait
+  # alors rien à garder hors ligne. À retirer quand `glob` acceptera minimatch 11.
+  'glob@11>minimatch': ^10.2.3
 
   # Ticket 311 (rendu à la demande, essai) : le greffon Cloudflare de Vite est tenu à la version qui accepte le Wrangler du
   # dépôt (4.156), pour ne pas changer l'outil de mise en ligne. À retirer avec la prochaine montée de Wrangler.

@@ -1,0 +1,25 @@
+/*
+ * L'espace relais (v2, 13/11) : seulement le cadre d'un écran de téléphone, lu dehors. Tout le reste est dessiné en
+ * Tailwind sur les jetons (src/ui/shadcn/theme.css) ; les règles de la v1 sont parties avec la refonte.
+ */
+
+.ecran {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 40rem;
+  min-height: 100dvh;
+  margin-inline: auto;
+  background: var(--fond);
+}
+
+/* Sur ordinateur, l'application garde la largeur d'un téléphone, bordée d'un filet. */
+@media (min-width: 48rem) {
+  .ecran {
+    border-inline: 1px solid var(--trait);
+  }
+}
+
+.ecran[aria-busy='true'] {
+  justify-content: center;
+}

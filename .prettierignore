@@ -17,3 +17,4 @@ outils/guide-relais/export.css
 outils/guide-relais/recapture/
 # Le sous-projet Composer est vérifié par Pint.
 /apps/laravel/
+/apps/relais/

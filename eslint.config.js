@@ -64,6 +64,7 @@ export default defineConfig(
     '.astro/',
     '.wrangler/',
     'node_modules/',
+    'apps/relais/',
     'apps/laravel/vendor/',
     'apps/laravel/storage/',
     'apps/laravel/public/build/',
