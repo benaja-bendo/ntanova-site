@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class AutoriserArchive
 {
-    public function __construct(private PerimetreScolaire $perimetre) {}
+    public function __construct(private PerimetreScolaire $perimetre, private LienFamilial $famille) {}
 
     public function accorder(User $acteur, string $mandatId, string $siteId, string $idLien, string $idDocument, string $echeance): ArchiveGrant
     {
@@ -23,7 +23,7 @@ class AutoriserArchive
         return DB::transaction(function () use ($acteur, $mandatId, $siteId, $idLien, $idDocument, $echeance): ArchiveGrant {
             [$mandat] = $this->perimetre->exiger($acteur, $mandatId, $siteId, PermissionEcole::GererArchives);
             $lien = AcademicLink::query()->anciens()->where('campus_id', $siteId)->lockForUpdate()->findOrFail($idLien);
-            abort_if($lien->user_id === $acteur->id, 403);
+            $this->famille->verifierIndependance($acteur, $lien->inscription);
             $compte = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($lien->user_id);
             $document = AcademicDocument::query()->valides()->where('enrollment_id', $lien->enrollment_id)->lockForUpdate()->findOrFail($idDocument);
             abort_if($document->approved_by === $compte->id, 403);
@@ -56,7 +56,7 @@ class AutoriserArchive
             $this->perimetre->exiger($acteur, $mandatId, $siteId, PermissionEcole::GererArchives);
             $acces = ArchiveGrant::query()->whereHas('inscription', fn ($i) => $i->where('campus_id', $siteId))->whereNull('revoked_at')
                 ->lockForUpdate()->findOrFail($id);
-            abort_if($acces->user_id === $acteur->id,403);
+            $this->famille->verifierIndependance($acteur, $acces->inscription);
             $acces->retirer($acteur);
         }, 3);
     }

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Gouvernance;
 
+use App\Actions\Scolarite\CloreInvitationsScolaires;
 use App\Enums\RoleEcole;
 use App\Exceptions\InvitationImpossible;
 use App\Models\Campus;
@@ -15,6 +16,8 @@ use App\Models\User;
 /** Le verrou de l'établissement sérialise vérifications, litiges et nominations. */
 class AutoriteDirection
 {
+    public function __construct(private CloreInvitationsScolaires $scolarite) {}
+
     /** @param array<string,mixed> $choix */
     public function preparer(SchoolInvitation $invitation, array $choix): void
     {
@@ -50,6 +53,7 @@ class AutoriteDirection
             // Ses invitations en attente expirent avec son mandat : aucun retrait ne viendra les annuler à cette heure.
             SchoolInvitation::query()->pending()->where('inviter_membership_id', $sortant->id)
                 ->where('expires_at', '>', $invitation->takes_office_at)->update(['expires_at' => $invitation->takes_office_at]);
+            $this->scolarite->bornerAuDepart($sortant, $invitation->takes_office_at);
         }
     }
 

@@ -32,7 +32,7 @@ class AffecterProfesseur
             $groupe = AcademicGroup::query()->where('campus_id', $siteId)->lockForUpdate()->findOrFail($champs['groupe']);
             $debut = DatesScolaires::aMinuit($champs['debut']);
             $fin = DatesScolaires::aMinuit($champs['fin']);
-            $limite = DatesScolaires::limiteInvitation($champs['repondre_avant'], $fin);
+            $limite = DatesScolaires::limiteInvitation($champs['repondre_avant'], $fin, $mandat->ends_at);
             $matiere = Str::squish($champs['matiere']);
             $droits = array_values(array_intersect(array_keys(TeachingAssignment::DROITS), $champs['droits']));
             if ($debut->gte($fin) || $matiere === '' || ! $droits || count($droits) !== count($champs['droits'])) {
@@ -95,8 +95,8 @@ class AffecterProfesseur
         }, 3);
     }
 
-    private function verifier(TeachingAssignment $cours,int $revision): void
+    private function verifier(TeachingAssignment $cours, int $revision): void
     {
-        abort_if($cours->revision !== $revision || $cours->revoked_at !== null || ! $cours->ends_at->isFuture(),409);
+        abort_if($cours->revision !== $revision || $cours->revoked_at !== null || ! $cours->ends_at->isFuture(), 409);
     }
 }

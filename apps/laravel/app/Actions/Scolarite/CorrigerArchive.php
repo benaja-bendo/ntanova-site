@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 
 class CorrigerArchive
 {
-    public function __construct(private PerimetreScolaire $perimetre) {}
+    public function __construct(private PerimetreScolaire $perimetre, private LienFamilial $famille) {}
 
     public function demander(User $compte, string $id, string $motif): ArchiveCorrection
     {
@@ -44,7 +44,7 @@ class CorrigerArchive
                 ->lockForUpdate()->findOrFail($id);
             abort_if($demande->decided_at !== null, 409);
             $acces = ArchiveGrant::query()->lockForUpdate()->findOrFail($demande->archive_grant_id);
-            abort_if($acces->user_id === $acteur->id, 403);
+            $this->famille->verifierIndependance($acteur, $acces->inscription);
             abort_unless(isset(ArchiveCorrection::REPONSES[$decision]), 422);
             if ($decision === 'remplace') {
                 $nouveau = ArchiveGrant::query()->valides()->where('user_id', $acces->user_id)
@@ -59,7 +59,7 @@ class CorrigerArchive
             $demande->decided_by = $acteur->id;
             $demande->decided_at = now();
             $demande->save();
-            $demande->tracer($acteur,'repondre_correction_archive',$mandat->id);
+            $demande->tracer($acteur, 'repondre_correction_archive', $mandat->id);
         }, 3);
     }
 }

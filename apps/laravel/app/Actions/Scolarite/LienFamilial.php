@@ -20,6 +20,28 @@ class LienFamilial
             ->whereHas('inscription', fn ($i) => $i->where('student_record_id', $inscription->student_record_id))->exists(), 403);
     }
 
+    /** @return list<string> */
+    private function enPause(AcademicLink $lien): array
+    {
+        return array_values(array_diff($lien->autorisationFamiliale()->first()->permissions ?? [], array_keys(FamilyAuthorization::disponibles())));
+    }
+
+    /** Un second envoi identique ne change rien ; un autre périmètre ne passe pas pour enregistré.
+     * @param  array<string,mixed>  $champs
+     */
+    public function exigerMemePerimetre(AcademicLink $lien, array $champs): void
+    {
+        $actuelle = $lien->autorisationFamiliale()->firstOrFail();
+        $liste = fn (array $valeurs): array => collect($valeurs)->sort()->values()->all();
+        if ($liste(array_diff($actuelle->permissions, $this->enPause($lien))) !== $liste($champs['droits'])
+            || $liste($actuelle->documents()->pluck('academic_documents.id')->all()) !== $liste($champs['documents'] ?? [])
+            || ! $actuelle->starts_at->eq(DatesScolaires::aMinuit($champs['debut']))
+            || ! $actuelle->ends_at->eq(DatesScolaires::aMinuit($champs['fin']))
+            || ! $actuelle->review_at->eq(DatesScolaires::aMinuit($champs['reexamen']))) {
+            throw ValidationException::withMessages(['droits' => 'Ce représentant a déjà un lien ou une invitation pour cette inscription. Rien n’a été modifié : réexaminez ou retirez ce lien dans les demandes.']);
+        }
+    }
+
     /** Le lien et l'inscription sont verrouillés par InstruireRattachement.
      * @param  array<string,mixed>  $champs
      */
@@ -48,11 +70,13 @@ class LienFamilial
         $autorisables = AcademicDocument::query()->valides()->where('enrollment_id', $inscription->id)->whereKey($documents)
             ->where('approved_by', '!=', $lien->user_id)->orderBy('id')->sharedLock()->get();
         abort_unless($autorisables->count() === count($documents), 404);
+        // Le formulaire ne montre pas les droits d'un essai en pause : une nouvelle vérification du même lien les garde.
+        $enPause = $lien->accepted_at ? $this->enPause($lien) : [];
         $lien->autorisationFamiliale()->update(['superseded_at' => now()]);
         $decision = new FamilyAuthorization;
         $decision->forceFill(['academic_link_id' => $lien->id, 'enrollment_id' => $inscription->id, 'user_id' => $lien->user_id,
             'membership_id' => $lien->membership_id, 'verified_by' => $lien->verified_by, 'method' => $lien->method,
-            'permissions' => $droits, 'starts_at' => $debut, 'review_at' => $controle, 'ends_at' => $fin])->save();
+            'permissions' => [...$droits, ...$enPause], 'starts_at' => $debut, 'review_at' => $controle, 'ends_at' => $fin])->save();
         if ($documents) {
             $decision->documents()->attach($documents, ['enrollment_id' => $inscription->id]);
         }

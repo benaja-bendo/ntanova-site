@@ -41,3 +41,24 @@ test('deux validations simultanées d’une correction ne remplacent la note qu�
         ->and($resultat->fresh()->score)->toBe('15')
         ->and(Activity::query()->where('event', 'resultat_accepter')->sole()->causer_id)->toBe($demande->fresh()->reviewer_id);
 });
+
+test('deux comptes ne prennent pas en même temps le même dossier, et une clôture simultanée ne laisse aucun accès ouvert', function (string $second) {
+    $site = Campus::factory()->publiee()->create(['label' => 'Centre', 'public_number' => 615932, 'public_slug' => 'les-palmiers']);
+    $inscription = Enrollment::factory()->for(AcademicGroup::factory()->for($site), 'groupe')->create();
+    $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $gestes = User::factory()->count(2)->create()->map(fn (User $personne) => ['traiter-lien', [
+        'lien' => AcademicLink::factory()->for($personne)->for($site)->create(['reference' => $inscription->dossier->reference])->id,
+        'acteur' => $direction->user_id, 'mandat' => $direction->id, 'site' => $site->id, 'inscription' => $inscription->id,
+        'geste' => 'accepter', 'revision' => 1, 'methode' => 'dossier_appel', 'verification' => 1]])->all();
+    if ($second === 'clore') {
+        $gestes[1] = ['clore-inscription', ['acteur' => $direction->user_id, 'mandat' => $direction->id, 'site' => $site->id, 'inscription' => $inscription->id]];
+    }
+    $reponses = $this->jouerEnSimultane($gestes);
+    if ($second === 'clore') {
+        expect($reponses[1]['ok'])->toBeTrue()->and($inscription->fresh()->closed_at)->not->toBeNull()
+            ->and(AcademicLink::query()->where('enrollment_id', $inscription->id)->whereIn('status', ['actif', 'invitation'])->count())->toBe(0);
+    } else {
+        expect(array_filter(array_column($reponses, 'ok')))->toHaveCount(1)
+            ->and(AcademicLink::query()->where('status', 'actif')->count())->toBe(1);
+    }
+})->with(['accepter', 'clore']);

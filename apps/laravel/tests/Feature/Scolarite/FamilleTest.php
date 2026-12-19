@@ -3,8 +3,11 @@
 use App\Actions\Scolarite\InstruireRattachement;
 use App\Enums\RoleEcole;
 use App\Models\AcademicDocument;
+use App\Models\AcademicGroup;
 use App\Models\AcademicLink;
 use App\Models\AcademicResult;
+use App\Models\ArchiveCorrection;
+use App\Models\ArchiveGrant;
 use App\Models\AttendanceRecord;
 use App\Models\Campus;
 use App\Models\Enrollment;
@@ -156,6 +159,11 @@ test('deux représentants ont chacun leur compte, seule l’école invite et cha
     $this->post($url, [...$champs, 'email' => $dir->user->email])->assertForbidden();
     $this->post($url, $champs)->assertRedirect()->assertSessionHasNoErrors();
     $invite = AcademicLink::where('user_id', $second->id)->sole();
+    // Un double envoi ne change rien ; un autre périmètre ne passe pas pour enregistré.
+    $this->post($url, $champs)->assertSessionHasNoErrors();
+    $this->post($url, [...$champs, 'droits' => ['presences'], 'documents' => []])->assertSessionHasErrors('droits');
+    $this->post(route('famille.inviter', [$dir, $site, $annee]), [...$champs, 'email' => $premier->email])->assertSessionHasErrors('droits');
+    expect(FamilyAuthorization::count())->toBe(2)->and($invite->fresh()->revision)->toBe(1);
     $lecture = route('famille.avis', [$invite, 'documents', $doc]);
     $noteUrl = route('famille.avis', [$candidat, 'resultats', $note]);
     $this->actingAs($second)->get($lecture)->assertNotFound();
@@ -221,8 +229,59 @@ test('les résultats non communiqués, le groupe suivant et les autres années s
     $this->actingAs($parent)->get(route('famille.enfant', $lien))->assertSee('Aucune information disponible')->assertDontSee($inscription->dossier->alias);
     $this->get(route('famille.avis', [$lien, 'resultats', $note]))->assertNotFound();
     $this->get(route('famille.avis', [$lien, 'resultats', $autre]))->assertNotFound();
-    $this->actingAs($dir->user)->post(route('scolarite.clore',[$dir, $site, $annee]),['confirmation' => 1])->assertSessionHasNoErrors();
-    $this->actingAs($parent)->get(route('famille.enfant',$lien))->assertNotFound();
-    $this->get(route('ecole.choisir',$site->institution))->assertNotFound();
+    $this->actingAs($dir->user)->post(route('scolarite.clore', [$dir, $site, $annee]), ['confirmation' => 1])->assertSessionHasNoErrors();
+    $this->actingAs($parent)->get(route('famille.enfant', $lien))->assertNotFound();
+    $this->get(route('ecole.choisir', $site->institution))->assertNotFound();
     expect($lien->fresh()->status)->toBe('termine');
+});
+
+test('une nouvelle vérification pendant la pause d’un essai le dit et ne retire pas les droits que le formulaire ne montre pas', function () {
+    activerEssaiScolaire('professeur', 'famille');
+    ['direction' => $dir, 'site' => $site, 'inscription' => $annee, 'doc' => $doc, 'note' => $note] = situationFamille();
+    $parent = User::factory()->create();
+    $lien = demanderFamille($parent, $annee);
+    $decision = route('famille.traiter', [$dir, $site, $lien]);
+    $champs = autorisationFamille($annee, ['droits' => ['documents', 'resultats', 'presences'], 'documents' => [$doc->id]]);
+    $this->actingAs($dir->user)->post($decision, $champs)->assertSessionHasNoErrors();
+    $this->get(route('scolarite.gestion', [$dir, $site]))->assertDontSee('essai aujourd’hui en pause');
+    config(['scolarite.professeur' => false]);
+    $this->get(route('scolarite.gestion', [$dir, $site]))->assertSee('essai aujourd’hui en pause');
+    $this->post($decision, [...$champs, 'revision' => 2, 'droits' => ['documents']])->assertSessionHasNoErrors();
+    activerEssaiScolaire('professeur');
+    expect(FamilyAuthorization::whereNull('superseded_at')->sole()->permissions)->toEqualCanonicalizing(['documents', 'resultats', 'presences']);
+    $this->actingAs($parent)->get(route('famille.avis', [$lien, 'resultats', $note]))->assertOk();
+});
+
+test('le conflit suit la personne : un représentant de l’enfant ne décide rien sur son dossier, même avec un titre de direction', function () {
+    activerEssaiScolaire('archives', 'famille');
+    ['direction' => $dir, 'site' => $site, 'inscription' => $annee, 'lien' => $lienEleve, 'etudiant' => $eleve] = inscriptionFictive();
+    $tiers = SchoolMembership::factory()->directeurEtablissement($site->institution)->create();
+    AcademicLink::factory()->for($dir->user)->verifie($annee, $tiers)->create(['kind' => 'famille']);
+    $doc = AcademicDocument::factory()->for($annee, 'inscription')->create();
+    $annee->forceFill(['closed_at' => now()])->save();
+    $lienEleve->retirer(null, 'termine');
+    $suivante = Enrollment::factory()->for(AcademicGroup::factory()->for($site)->create(['label' => 'Groupe B']), 'groupe')
+        ->create(['student_record_id' => $annee->student_record_id]);
+    $docSuivant = AcademicDocument::factory()->for($suivante, 'inscription')->create();
+    $demande = demanderFamille(User::factory()->create(), $suivante);
+    $specimen = ['titre' => 'Spécimen', 'texte' => 'Contenu fictif', 'fictif' => 1];
+    $accorder = route('archives.accorder', [$dir, $site, $lienEleve, $doc]);
+
+    $this->actingAs($dir->user)->post(route('famille.traiter', [$dir, $site, $demande]), ['geste' => 'refuser', 'message' => 'Refus', 'revision' => 1])->assertForbidden();
+    $this->post(route('scolarite.valider', [$dir, $site, $suivante]), $specimen)->assertForbidden();
+    $this->post(route('scolarite.retirerDocument', [$dir, $site, $docSuivant]))->assertForbidden();
+    $this->post(route('scolarite.clore', [$dir, $site, $suivante]), ['confirmation' => 1])->assertForbidden();
+    $this->post($accorder, ['confirmation' => 1, 'fin' => now()->addWeek()->toDateString()])->assertForbidden();
+
+    $this->actingAs($tiers->user)->post(route('archives.accorder', [$tiers, $site, $lienEleve, $doc]), ['confirmation' => 1, 'fin' => now()->addWeek()->toDateString()])->assertSessionHasNoErrors();
+    $acces = ArchiveGrant::sole();
+    $this->actingAs($eleve)->post(route('archives.demander', $acces), ['motif' => 'Vérification fictive'])->assertSessionHasNoErrors();
+    $correction = ArchiveCorrection::sole();
+    $this->actingAs($dir->user)->post(route('archives.repondre', [$dir, $site, $correction]), ['confirmation' => 1, 'decision' => 'maintenu'])->assertForbidden();
+    $this->post(route('archives.retirer', [$dir, $site, $acces]), ['confirmation' => 1])->assertForbidden();
+
+    $this->actingAs($tiers->user)->post(route('archives.repondre', [$tiers, $site, $correction]), ['confirmation' => 1, 'decision' => 'maintenu'])->assertSessionHasNoErrors();
+    $this->post(route('famille.traiter', [$tiers, $site, $demande]), ['geste' => 'refuser', 'message' => 'Refus', 'revision' => 1])->assertSessionHasNoErrors();
+    $this->post(route('scolarite.valider', [$tiers, $site, $suivante]), $specimen)->assertSessionHasNoErrors();
+    expect($suivante->fresh()->closed_at)->toBeNull()->and($docSuivant->fresh()->withdrawn_at)->toBeNull()->and($acces->fresh()->revoked_at)->toBeNull();
 });

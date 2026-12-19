@@ -1,13 +1,17 @@
 <?php
 
+use App\Actions\Gouvernance\NommerDirection;
 use App\Actions\Mandats\QuitterEcole;
 use App\Actions\Mandats\RetirerMandat;
+use App\Actions\Mandats\SuspendreMandat;
 use App\Actions\Pages\ChangerPublication;
+use App\Actions\Scolarite\AffecterProfesseur;
 use App\Actions\Scolarite\InstruireRattachement;
 use App\Enums\RoleEcole;
 use App\Models\AcademicDocument;
 use App\Models\AcademicGroup;
 use App\Models\AcademicLink;
+use App\Models\ArchiveCorrection;
 use App\Models\ArchiveGrant;
 use App\Models\Campus;
 use App\Models\Enrollment;
@@ -18,6 +22,7 @@ use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Support\ServicesScolaires;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Spatie\Activitylog\Models\Activity;
 
 function nouvelleInscription(array $remplacer = []): array
@@ -39,6 +44,13 @@ test('la scolarité est fermée par défaut même avec un lien, et ne peut pas �
     $this->get(route('scolarite.etudiant', $lien))->assertNotFound();
     $this->actingAs($direction->user)->get(route('ecole.espace', $direction))->assertDontSee('Dossiers et inscriptions');
     $this->post(route('scolarite.inscrire', [$direction, $site]), nouvelleInscription())->assertNotFound();
+    foreach (['off', 'no', '0', '1', 'on', 'yes'] as $valeur) {
+        foreach (['fictif', 'etudiant'] as $drapeau) {
+            activerEssaiScolaire();
+            config(['scolarite.'.$drapeau => $valeur]);
+            expect(ServicesScolaires::actif())->toBeFalse();
+        }
+    }
     activerEssaiScolaire();
     expect(ServicesScolaires::actif())->toBeTrue();
     app()->instance('env', 'production');
@@ -285,4 +297,107 @@ test('le départ ferme les quatre sortes d’accès scolaires, ne détaille que 
     $this->get(route('enseignement.cours', $cours))->assertNotFound();
     $this->get(route('archives.document', $archive))->assertNotFound();
     $this->get(route('mon-compte'))->assertDontSee($site->institution->name);
+});
+
+test('une invitation scolaire ne dépasse pas le départ daté de la direction qui l’envoie, avant comme après la date posée', function () {
+    Notification::fake();
+    activerEssaiScolaire('professeur');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $premiere] = inscriptionFictive();
+    [$annee, $suivante] = Enrollment::factory()->count(2)->for($premiere->groupe, 'groupe')->create();
+    [$eleve, $second, $professeur] = User::factory()->count(3)->create();
+    $inviter = fn (User $personne, Enrollment $inscription) => app(InstruireRattachement::class)->inviter($dir->user, $dir->id, $site->id, $inscription->id,
+        ['email' => $personne->email, 'repondre_avant' => now()->addDays(10)->toDateString(), ...verifierLien($inscription)]);
+    $proposer = fn (string $matiere) => app(AffecterProfesseur::class)->proposer($dir->user, $dir->id, $site->id, [
+        'groupe' => $premiere->academic_group_id, 'email' => $professeur->email, 'matiere' => $matiere, 'droits' => ['appel'],
+        'repondre_avant' => now()->addDays(10)->toDateString(), 'debut' => now()->toDateString(), 'fin' => now()->addMonth()->toDateString()]);
+    $avant = [$inviter($eleve, $annee), $proposer('Littérature')];
+    $depart = now('Africa/Brazzaville')->addDays(2)->startOfMinute();
+    app(NommerDirection::class)->handle(agentInterne(), $site->institution, ['email' => User::factory()->create()->email, 'site' => $site->id,
+        'sortant' => $dir->id, 'effet' => $depart->format('Y-m-d\TH:i'), 'canal' => 'ecrit', 'date' => today()->toDateString(), 'note' => 'Décision fictive', 'confirmation' => 1]);
+    $apres = [$inviter($second, $suivante), $proposer('Histoire')];
+    foreach ([...$avant, ...$apres] as $invitation) {
+        expect($invitation->fresh()->invitation_expires_at->eq($depart))->toBeTrue();
+    }
+    $this->travelTo($depart->copy()->utc());
+    $this->actingAs($eleve)->get(route('scolarite.demandes'))->assertSee('Invitation échue')->assertDontSee('Accepter le rattachement');
+    $this->post(route('scolarite.repondre', $avant[0]), ['geste' => 'accepter', 'revision' => 1])->assertConflict();
+    $this->actingAs($professeur)->post(route('enseignement.repondre', $avant[1]), ['geste' => 'accepter', 'revision' => 1])->assertConflict();
+});
+
+test('une invitation dont l’auteur ne peut plus agir n’ouvre rien et se refait au nom de la direction qui invite de nouveau', function () {
+    activerEssaiScolaire('professeur');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $premiere] = inscriptionFictive();
+    $annee = Enrollment::factory()->for($premiere->groupe, 'groupe')->create();
+    $cours = TeachingAssignment::factory()->for($premiere->groupe, 'groupe')->for($dir, 'mandat')->create(['accepted_at' => null]);
+    $generale = SchoolMembership::factory()->directeurEtablissement($site->institution)->create();
+    $eleve = User::factory()->create();
+    $champs = ['email' => $eleve->email, 'repondre_avant' => now()->addDays(10)->toDateString(), ...verifierLien($annee)];
+    $this->actingAs($dir->user)->post(route('scolarite.inviter', [$dir, $site, $annee]), $champs)->assertSessionHasNoErrors();
+    $lien = AcademicLink::where('user_id', $eleve->id)->sole();
+    app(SuspendreMandat::class)->handle($dir, 'Suspension fictive', $generale->user);
+    $this->actingAs($eleve)->post(route('scolarite.repondre', $lien), ['geste' => 'accepter', 'revision' => 1])->assertNotFound();
+    $this->actingAs($cours->user)->post(route('enseignement.repondre', $cours), ['geste' => 'accepter', 'revision' => 1])->assertNotFound();
+    $this->actingAs($generale->user)->post(route('scolarite.inviter', [$generale, $site, $annee]), $champs)->assertSessionHasNoErrors();
+    expect($lien->fresh()->membership_id)->toBe($generale->id)->and($lien->fresh()->revision)->toBe(2);
+    $this->actingAs($eleve)->post(route('scolarite.repondre', $lien), ['geste' => 'accepter', 'revision' => 2])->assertSessionHasNoErrors();
+    $this->get(route('scolarite.etudiant', $lien))->assertOk();
+});
+
+test('après la fin d’une inscription, rendre son accès garde les archives possibles et une autre inscription de l’année reste ouvrable', function () {
+    activerEssaiScolaire('archives');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $annee, 'etudiant' => $eleve, 'lien' => $lien] = inscriptionFictive();
+    ['inscription' => $autre, 'etudiant' => $camarade, 'lien' => $lienCamarade] = inscriptionFictive($site, null, $dir, $annee->groupe);
+    $document = AcademicDocument::factory()->for($annee, 'inscription')->create();
+    foreach ([$annee, $autre] as $inscription) {
+        $inscription->forceFill(['ends_at' => now()->subMinute()])->save();
+    }
+    $this->actingAs($eleve)->post(route('scolarite.repondre', $lien), ['geste' => 'retirer', 'revision' => 1])->assertSessionHasNoErrors();
+    $this->actingAs($dir->user)->post(route('archives.accorder', [$dir, $site, $lien, $document]), ['confirmation' => 1, 'fin' => now()->addWeek()->toDateString()])
+        ->assertSessionHasNoErrors();
+    $this->actingAs($eleve)->get(route('archives.document', ArchiveGrant::sole()))->assertOk();
+
+    // Changement de groupe en cours d’année : la première inscription est échue sans avoir été close à la main.
+    $nouvelle = Enrollment::factory()->for(AcademicGroup::factory()->for($site)->create(['label' => 'Groupe B']), 'groupe')
+        ->create(['student_record_id' => $autre->student_record_id]);
+    $this->actingAs($dir->user)->post(route('scolarite.inviter', [$dir, $site, $nouvelle]),
+        ['email' => $camarade->email, 'repondre_avant' => now()->addDays(3)->toDateString(), ...verifierLien($nouvelle)])->assertSessionHasNoErrors();
+    expect($lienCamarade->fresh()->status)->toBe('termine')
+        ->and(AcademicLink::where('user_id', $camarade->id)->where('status', 'invitation')->sole()->enrollment_id)->toBe($nouvelle->id);
+});
+
+test('la direction d’une autre école n’atteint aucun dossier, cours ni archive, par son site comme par le leur', function () {
+    activerEssaiScolaire('professeur', 'archives', 'famille');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $annee, 'lien' => $lien] = inscriptionFictive();
+    ['site' => $ailleurs, 'direction' => $autre] = inscriptionFictive(Campus::factory()->create());
+    $document = AcademicDocument::factory()->for($annee, 'inscription')->create();
+    $cours = TeachingAssignment::factory()->for($annee->groupe, 'groupe')->for($dir, 'mandat')->create();
+    $famille = AcademicLink::factory()->verifie($annee, $dir)->create(['kind' => 'famille']);
+    $accord = ArchiveGrant::factory()->create();
+    $correction = ArchiveCorrection::factory()->for($accord, 'autorisation')->create();
+    $champs = ['confirmation' => 1, 'revision' => 1, 'geste' => 'retirer', 'decision' => 'maintenu', 'fin' => now()->addWeek()->toDateString(),
+        'titre' => 'Intrusion', 'texte' => 'Intrusion', 'fictif' => 1, 'groupe' => $annee->academic_group_id, 'email' => User::factory()->create()->email,
+        'matiere' => 'Histoire', 'droits' => ['appel'], 'debut' => now()->toDateString(), 'repondre_avant' => now()->addDays(2)->toDateString(),
+        'methode' => 'dossier_appel', 'verification' => 1];
+    $this->actingAs($autre->user);
+    foreach ([[$autre, $ailleurs], [$autre, $site]] as [$mandat, $lieu]) {
+        foreach ([
+            ['scolarite.clore', $annee], ['scolarite.valider', $annee], ['scolarite.retirerDocument', $document], ['scolarite.traiter', $lien],
+            ['famille.traiter', $famille], ['archives.retirer', $accord], ['archives.repondre', $correction], ['enseignement.retirer', $cours],
+        ] as [$route, $objet]) {
+            $this->post(route($route, [$mandat, $lieu, $objet]), $champs)->assertNotFound();
+        }
+        $this->post(route('scolarite.inviter', [$mandat, $lieu, $annee]), $champs)->assertNotFound();
+        $this->post(route('archives.accorder', [$mandat, $lieu, $lien, $document]), $champs)->assertNotFound();
+        $this->post(route('enseignement.inviter', [$mandat, $lieu]), [...$champs, 'fin' => now()->addMonth()->toDateString()])->assertNotFound();
+    }
+    $this->get(route('scolarite.gestion', [$autre, $site]))->assertNotFound();
+    $this->get(route('scolarite.gestion', [$autre, $ailleurs]))->assertOk()->assertDontSee($annee->dossier->reference);
+    $this->get(route('archives.gestion', [$autre, $ailleurs]))->assertOk()->assertDontSee($accord->lien->user->email);
+    $this->get(route('enseignement.equipe', [$autre, $ailleurs]))->assertOk()->assertDontSee($cours->user->email);
+    $this->get(route('enseignement.cours', $cours))->assertNotFound();
+    $this->get(route('scolarite.document', [$lien, $document]))->assertNotFound();
+    $this->get(route('famille.enfant', $famille))->assertNotFound();
+    $this->get(route('archives.document', $accord))->assertNotFound();
+    expect($annee->fresh()->closed_at)->toBeNull()->and($lien->fresh()->status)->toBe('actif')->and($cours->fresh()->revoked_at)->toBeNull()
+        ->and($accord->fresh()->revoked_at)->toBeNull()->and($correction->fresh()->decided_at)->toBeNull();
 });

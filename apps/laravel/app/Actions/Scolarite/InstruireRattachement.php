@@ -47,7 +47,8 @@ class InstruireRattachement
             $item = AcademicLink::query()->where('user_id', $compte->id)->where('kind', $role)->lockForUpdate()->findOrFail($id);
             $this->controlerVersion($item, $champs);
             if ($champs['geste'] === 'retirer') {
-                $item->retirer($compte);
+                // Après la fin de l'inscription, il n'y a plus d'accès courant à rendre : les archives restent possibles.
+                $item->retirer($compte, $item->accepted_at && $item->inscription->terminee() ? 'termine' : 'retire');
 
                 return;
             }
@@ -92,10 +93,18 @@ class InstruireRattachement
             $inscription = Enrollment::query()->where('campus_id', $siteId)->lockForUpdate()->findOrFail($id);
             abort_if($inscription->terminee(), 409);
             $item = $this->dossier($compte, $site, $inscription->school_year, $inscription->dossier->reference, $role);
-            if ($item->exists && $item->enrollment_id === $id && in_array($item->status, ['actif', 'invitation'], true)) {
+            $ouvert = $item->exists && $item->enrollment_id === $id && in_array($item->status, ['actif', 'invitation'], true);
+            // Une invitation dont l'auteur ne peut plus agir n'est plus acceptable : elle se refait au nom de la personne qui invite.
+            $orpheline = $ouvert && $item->status === 'invitation'
+                && ! SchoolMembership::query()->autorise($item->mandat->user, PermissionEcole::DeciderLien, $item->mandat)->covering($site)->exists();
+            if ($ouvert && ! $orpheline) {
+                if ($role === 'famille') {
+                    $this->famille->exigerMemePerimetre($item, $champs);
+                }
+
                 return $item;
             }
-            abort_if($item->exists && ! in_array($item->status, ['demande', 'precision'], true), 409);
+            abort_if($item->exists && ! $orpheline && ! in_array($item->status, ['demande', 'precision'], true), 409);
             $this->lier($acteur, $mandat, $item, $inscription, $champs, true);
 
             return $item;
@@ -107,12 +116,15 @@ class InstruireRattachement
     {
         $this->verifierService($role);
         DB::transaction(function () use ($acteur, $mandatId, $siteId, $id, $champs, $role): void {
-            [$mandat] = $this->perimetre->exiger($acteur, $mandatId, $siteId, PermissionEcole::DeciderLien);
+            [$mandat,$site] = $this->perimetre->exiger($acteur, $mandatId, $siteId, PermissionEcole::DeciderLien);
             $item = AcademicLink::query()->where('campus_id', $siteId)->where('kind', $role)->lockForUpdate()->findOrFail($id);
             abort_if($item->user_id === $acteur->id, 403);
             $this->controlerVersion($item, $champs);
-            if ($item->enrollment_id) {
-                $this->famille->verifierIndependance($acteur, $item->inscription);
+            // Une demande pas encore rattachée vise déjà un dossier par sa référence.
+            $concernee = $item->inscription ?? Enrollment::query()->where('institution_id', $site->institution_id)
+                ->whereHas('dossier', fn (Builder $q) => $q->where('reference', $item->reference))->first();
+            if ($concernee) {
+                $this->famille->verifierIndependance($acteur, $concernee);
             }
             if ($role === 'famille' && $champs['geste'] === 'suspendre') {
                 abort_unless($item->status === 'actif', 409);
@@ -159,6 +171,8 @@ class InstruireRattachement
         $existant = AcademicLink::query()->where($cles)->whereIn('status', AcademicLink::OUVERTS)->lockForUpdate()->first();
         if ($existant?->invitationEchue()) {
             $existant->retirer(null);
+        } elseif ($existant?->status === 'actif' && $existant->inscription->terminee()) {
+            $existant->retirer(null, 'termine');
         } elseif ($existant) {
             return $existant;
         }
@@ -211,7 +225,7 @@ class InstruireRattachement
         $item->method = $champs['methode'];
         $item->verified_at = now();
         $item->enrollment_id = $inscription->id;
-        $item->invitation_expires_at = $invitation ? DatesScolaires::limiteInvitation($champs['repondre_avant'], $inscription->ends_at) : null;
+        $item->invitation_expires_at = $invitation ? DatesScolaires::limiteInvitation($champs['repondre_avant'], $inscription->ends_at, $mandat->ends_at) : null;
         $item->status = $invitation ? 'invitation' : 'actif';
         $item->accepted_at = $invitation ? null : ($item->accepted_at ?? now());
         if ($item->exists) {

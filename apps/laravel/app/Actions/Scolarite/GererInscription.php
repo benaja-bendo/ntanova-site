@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 class GererInscription
 {
-    public function __construct(private PerimetreScolaire $perimetre) {}
+    public function __construct(private PerimetreScolaire $perimetre, private LienFamilial $famille) {}
 
     public static function verifierAnnee(string $annee): void
     {
@@ -76,7 +76,7 @@ class GererInscription
             $inscription = Enrollment::query()->where('campus_id', $siteId)->lockForUpdate()->findOrFail($id);
             abort_if($inscription->terminee(), 409);
             $liens = AcademicLink::query()->where('enrollment_id', $id)->whereIn('status', AcademicLink::OUVERTS)->orderBy('id')->lockForUpdate()->get();
-            abort_if($liens->contains('user_id', $acteur->id), 403);
+            $this->famille->verifierIndependance($acteur, $inscription);
             $inscription->closed_at = now();
             $inscription->save();
             foreach ($liens as $lien) {
@@ -92,7 +92,7 @@ class GererInscription
         return DB::transaction(function () use ($acteur, $mandatId, $siteId, $id, $titre, $texte): AcademicDocument {
             [$mandat] = $this->perimetre->exiger($acteur, $mandatId, $siteId, PermissionEcole::GererDocuments);
             $inscription = Enrollment::query()->where('campus_id', $siteId)->sharedLock()->findOrFail($id);
-            abort_if(AcademicLink::query()->where('enrollment_id', $id)->where('user_id', $acteur->id)->whereNotNull('verified_at')->exists(), 403);
+            $this->famille->verifierIndependance($acteur, $inscription);
             $document = new AcademicDocument;
             $document->forceFill(['enrollment_id' => $inscription->id, 'title' => $titre, 'body' => $texte, 'approved_by' => $acteur->id, 'approved_at' => now()])->save();
             activity('scolarite')->performedOn($document)->causedBy($acteur)->event('valider')
@@ -107,6 +107,7 @@ class GererInscription
         DB::transaction(function () use ($acteur, $mandatId, $siteId, $id): void {
             [$mandat] = $this->perimetre->exiger($acteur, $mandatId, $siteId, PermissionEcole::GererDocuments);
             $document = AcademicDocument::query()->valides()->whereHas('inscription', fn ($q) => $q->where('campus_id', $siteId))->lockForUpdate()->findOrFail($id);
+            $this->famille->verifierIndependance($acteur, $document->inscription);
             $autorisations = ArchiveGrant::query()->where('academic_document_id', $document->id)->whereNull('revoked_at')
                 ->where('expires_at', '>', now())->orderBy('id')->lockForUpdate()->get();
             foreach ($autorisations as $autorisation) {

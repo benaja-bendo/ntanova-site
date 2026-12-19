@@ -8,6 +8,9 @@
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <input type="hidden" name="inscription" value="{{ $inscription->id }}">
+                @if ($revoir && array_diff($item->autorisationFamiliale->permissions ?? [], array_keys(\App\Models\FamilyAuthorization::disponibles())))
+                    <p>Des informations accordées auparavant relèvent d’un essai aujourd’hui en pause. Cette vérification les garde. Pour les retirer, retirez le lien.</p>
+                @endif
                 @include('famille.verification')
                 <button name="geste" value="accepter">Confirmer le lien familial</button>
             </form>
