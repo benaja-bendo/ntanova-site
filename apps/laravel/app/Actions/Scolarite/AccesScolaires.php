@@ -3,6 +3,7 @@
 namespace App\Actions\Scolarite;
 
 use App\Models\AcademicLink;
+use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Support\ServicesScolaires;
 use Illuminate\Support\Collection;
@@ -31,19 +32,37 @@ class AccesScolaires
             }
         }
 
+        if (ServicesScolaires::actif('professeur')) {
+            $cours = TeachingAssignment::query()->where('user_id', $compte->id)
+                ->when($historique, fn ($q) => $q->whereNull('revoked_at')->where('ends_at', '>', now()), fn ($q) => $q->enCours())
+                ->whereHas('groupe.campus', fn ($s) => $s->whereHas('institution')->when($ecole, fn ($q) => $q->where('institution_id', $ecole)))
+                ->with('groupe.campus')->orderBy('id')->get();
+            foreach ($cours as $coursActif) {
+                $groupe = $coursActif->groupe;
+                $choix->push(['ecole' => $groupe->campus->institution_id, 'nom' => 'Professeur',
+                    'detail' => $groupe->campus->displayName().' · '.$coursActif->subject.' · '.$groupe->libelle(),
+                    'url' => $historique ? route('enseignement.index') : route('enseignement.cours', $coursActif)]);
+            }
+        }
+
         return $choix;
     }
 
-    /** @return Collection<int,AcademicLink> */
+    /** @return Collection<int,AcademicLink|TeachingAssignment> */
     public function aRetirer(User $compte, string $ecole): Collection
     {
         if (! ServicesScolaires::actif()) {
             return collect();
         }
 
-        return AcademicLink::query()->where('user_id', $compte->id)->whereIn('status', AcademicLink::OUVERTS)
+        $liens = AcademicLink::query()->where('user_id', $compte->id)->whereIn('status', AcademicLink::OUVERTS)
             ->whereHas('campus', fn ($q) => $q->withTrashed()->where('institution_id', $ecole))
             ->orderBy('id')->lockForUpdate()->get();
+        $cours = TeachingAssignment::query()->where('user_id', $compte->id)->whereNull('revoked_at')->where('ends_at', '>', now())
+            ->whereHas('groupe.campus', fn ($q) => $q->withTrashed()->where('institution_id', $ecole))
+            ->orderBy('id')->lockForUpdate()->get();
+
+        return $liens->toBase()->concat($cours);
     }
 
     /** @param Collection<int,mixed> $liens */

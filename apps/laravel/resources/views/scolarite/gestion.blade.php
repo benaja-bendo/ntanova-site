@@ -2,6 +2,9 @@
     <x-contexte :mandat="$mandat"/>
     <h2>{{ $site->displayName() }}</h2>
     <x-essai-scolaire/>
+    @if ($affecter)
+        <p><a href="{{ route('enseignement.equipe',[$mandat,$site]) }}">Affectations des professeurs</a></p>
+    @endif
     @if ($preparer)
         <details>
             <summary>Préparer une inscription</summary>

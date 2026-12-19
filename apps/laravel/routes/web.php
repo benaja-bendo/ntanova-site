@@ -108,3 +108,5 @@ require __DIR__.'/accords.php';
 require __DIR__.'/assistance.php';
 
 require __DIR__.'/scolarite.php';
+
+require __DIR__.'/enseignement.php';

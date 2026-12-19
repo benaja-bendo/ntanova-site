@@ -26,6 +26,9 @@
     @if (\App\Support\ServicesScolaires::actif())
         <p><a href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
     @endif
+    @if (\App\Support\ServicesScolaires::actif('professeur'))
+        <p><a href="{{ route('enseignement.index') }}">Mes affectations de professeur</a></p>
+    @endif
     <p><a href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
     <p><a href="{{ route('representation.index') }}">Représenter une école</a></p>
     <p><a href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>

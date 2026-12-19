@@ -7,6 +7,7 @@ enum PermissionEcole: string
     case ConsulterPage = 'page.consulter';
     case ProposerSite = 'page.proposer';
     case ProposerCommun = 'etablissement.proposer';
+    case AffecterProfesseur = 'enseignement.affecter';
     case PreparerDossier = 'dossier.preparer';
     case DeciderLien = 'dossier.decider';
     case GererDocuments = 'dossier.documents';
@@ -20,7 +21,7 @@ enum PermissionEcole: string
         return match ($this) {
             self::ConsulterPage, self::ProposerSite => [RoleEcole::Directeur, RoleEcole::ResponsableDePage, RoleEcole::GestionnaireDePage],
             self::ProposerCommun => [RoleEcole::Directeur, RoleEcole::ResponsableDePage],
-            self::PreparerDossier,self::DeciderLien,self::GererDocuments,
+            self::AffecterProfesseur,self::PreparerDossier,self::DeciderLien,self::GererDocuments,
             self::AutoriserFrais, self::AutoriserTelephone, self::InviterGestionnaire => [RoleEcole::Directeur],
         };
     }

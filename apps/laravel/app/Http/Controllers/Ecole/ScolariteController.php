@@ -44,7 +44,8 @@ class ScolariteController extends Controller
             ->when($documents, fn ($q) => $q->with(['documents' => fn ($q) => $q->valides()]))
             ->orderByDesc('id')->paginate(10, ['*'], 'inscriptions')->withQueryString();
 
-        return view('scolarite.gestion', ['mandat' => $choix, 'site' => $lieu, ...compact('preparer', 'decider', 'documents', 'demandes', 'liste')]);
+        return view('scolarite.gestion', ['mandat' => $choix, 'site' => $lieu,
+            'affecter' => SchoolMembership::query()->autorise($compte, PermissionEcole::AffecterProfesseur, $choix)->exists(), ...compact('preparer', 'decider', 'documents', 'demandes', 'liste')]);
     }
 
     public function inscrire(InscriptionScolaireRequest $request, string $mandat, string $site, GererInscription $action): RedirectResponse

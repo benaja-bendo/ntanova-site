@@ -7,7 +7,19 @@
         @endforeach
     </ul>
     @if ($liens->count())
-        <p>{{ $liens->count() }} lien(s) ou demande(s) scolaires seront fermés. Le départ ne radie personne et ne supprime aucun document.</p>
+        <h2>Accès scolaires qui vont prendre fin</h2>
+        <ul>
+            @foreach ($liens as $lien)
+                <li>
+                    @if ($lien instanceof \App\Models\TeachingAssignment)
+                        Professeur · {{ $lien->subject }} · {{ $lien->groupe->campus?->displayName() }} · {{ $lien->groupe->libelle() }}
+                    @else
+                        {{ $lien->kind==='etudiant'?'Étudiant':'Représentant' }} · {{ $lien->campus?->displayName() }} · {{ $lien->school_year }} · {{ $lien->reference }}
+                    @endif
+                </li>
+            @endforeach
+        </ul>
+        <p>Le départ ne radie personne et ne supprime aucun document.</p>
     @endif
     @if ($directeur)
         <p class="attention">Vous quittez la direction. Le poste pourra rester vacant. Prévenez le promoteur ou NTanova pour préparer la passation. Les délégations acceptées continueront jusqu’à leur échéance ou leur retrait.</p>

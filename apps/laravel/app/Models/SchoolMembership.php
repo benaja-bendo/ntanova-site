@@ -181,7 +181,8 @@ class SchoolMembership extends Model
     #[Scope]
     protected function autorise(Builder $query, User $compte, PermissionEcole $geste, ?self $mandat = null): void
     {
-        if (str_starts_with($geste->value, 'dossier.') && ! ServicesScolaires::actif()) {
+        if ((str_starts_with($geste->value, 'dossier.') && ! ServicesScolaires::actif()) ||
+            ($geste === PermissionEcole::AffecterProfesseur && ! ServicesScolaires::actif('professeur'))) {
             $query->whereRaw('false');
 
             return;
