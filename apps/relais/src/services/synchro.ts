@@ -73,5 +73,5 @@ export async function synchroniser(api: Api): Promise<ResultatEnvoi> {
   const envoi = await envoyerTout(api);
   if (envoi === 'hors_ligne' || envoi === 'reconnecter') return envoi;
   const lecture = await actualiser(api);
-  return envoi === 'erreur' ? 'erreur' : lecture;
+  return lecture === 'reconnecter' || envoi !== 'erreur' ? lecture : 'erreur';
 }

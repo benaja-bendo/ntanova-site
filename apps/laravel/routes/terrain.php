@@ -4,10 +4,10 @@ use App\Http\Controllers\Relais\CollecteController;
 use App\Http\Middleware\ExigerCollecte;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('/api/v1')->name('terrain.')->middleware(['auth', 'verified', 'throttle:240,1'])->controller(CollecteController::class)->group(function () {
-    Route::get('/auth/etat', 'session')->name('session');
-    Route::post('/auth/deconnexion', 'quitter')->name('quitter');
-    Route::middleware(ExigerCollecte::class)->group(function () {
+Route::prefix('/api/v1')->name('terrain.')->middleware(['auth', 'verified'])->controller(CollecteController::class)->group(function () {
+    Route::get('/auth/etat', 'session')->middleware('throttle:30,1,etat-collecte')->name('session');
+    Route::post('/auth/deconnexion', 'quitter')->middleware('throttle:30,1,sortie-collecte')->name('quitter');
+    Route::middleware([ExigerCollecte::class, 'throttle:240,1,collecte'])->group(function () {
         Route::get('/moi', 'profil')->name('profil');
         Route::get('/moi/lieux-connus', 'lieux')->name('lieux');
         Route::get('/moi/ecoles-du-pays', 'ecoles')->name('ecoles');

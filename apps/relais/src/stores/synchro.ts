@@ -35,7 +35,17 @@ export const useSynchro = create<EtatSynchro>()((set, get) => ({
     const api = useSession.getState().api;
     if (!api) return;
     synchroniserTout(api)
-      .then((resultat) => set({ envoi: resultat, bilan: bilanDuDernierEnvoi() }))
+      .then((resultat) => {
+        if (api.nom === 'laravel') {
+          const { utilisateur, surDeconnexion } = useSession.getState();
+          if (!utilisateur) return;
+          if (resultat === 'reconnecter') {
+            surDeconnexion();
+            return;
+          }
+        }
+        set({ envoi: resultat, bilan: bilanDuDernierEnvoi() });
+      })
       .catch((e: unknown) => {
         set({ envoi: 'erreur' });
         void journaliser('synchro', 'inattendue', e);

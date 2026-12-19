@@ -70,6 +70,14 @@ function repondre(alias) {
           ? 'public, max-age=31536000, immutable'
           : 'no-cache',
       });
+      // Seule la coque publique de secours autorise la reprise locale si la connexion est indisponible.
+      if (chemin === '/index.html')
+        return res.end(
+          readFileSync(ressource, 'utf8').replace(
+            '<head>',
+            '<head><meta name="hors-ligne" content="1">',
+          ),
+        );
       return res.end(readFileSync(ressource));
     }
     if (chemin.startsWith('/build/') || chemin === '/favicon.ico') {

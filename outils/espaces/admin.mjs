@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
-import { executer, environnement, outils, laravel, lire } from './environnement.mjs';
+import { executer, environnement, outils, laravel, lire, fichier } from './environnement.mjs';
 import { entree, site, largeur } from './chrome.mjs';
 import { sql } from './verifier-catalogue.mjs';
 
@@ -57,13 +58,31 @@ export async function administrer(p, { defi = false } = {}) {
     await bouton(p, 'Valider').click();
     await p.locator('[role=alert]').first().waitFor();
   }
-  // Fortify refuse de réutiliser un code de 30 secondes déjà présenté.
-  for (let essai = 0; essai < 2; essai++) {
-    const valeur = code();
-    await p.locator('#code').fill(valeur);
+  // Les scénarios successifs respectent la fenêtre Fortify sans conserver de code.
+  const instant = fichier('dernier-defi');
+  for (let essai = 0; essai < 3; essai++) {
+    if (
+      existsSync(instant) &&
+      Number(readFileSync(instant, 'utf8')) === Math.floor(Date.now() / 30000)
+    ) {
+      await attendre(30500 - (Date.now() % 30000));
+    }
+    const formulaire = p.url();
+    writeFileSync(instant, String(Math.floor(Date.now() / 30000)));
+    await p.locator('#code').fill(code());
+    const reponse = p.waitForResponse(
+      (r) => r.request().method() === 'POST' && r.url() === formulaire,
+    );
     await bouton(p, 'Valider').click();
+    const rep = await reponse;
+    if (rep.status() === 429) {
+      const secondes = Number(rep.headers()['retry-after']);
+      assert.ok(secondes > 0 && secondes <= 60, 'Délai Fortify manquant');
+      await attendre(secondes * 1000 + 500);
+      await p.goto(formulaire);
+      continue;
+    }
     if (!(await p.locator('#code').count())) break;
-    if (essai === 0) await attendre(30400 - (Date.now() % 30000));
   }
   await p.waitForURL(site + '/admin');
   await p.getByRole('heading', { name: 'Administration', exact: true }).waitFor();

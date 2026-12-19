@@ -225,3 +225,36 @@ describe('la liaison hors ligne', () => {
     expect(await lireLiaison()).toBeUndefined();
   });
 });
+
+describe('course entre onglets', () => {
+  it('un ancien onglet ne ferme pas la liaison suivante', async () => {
+    const { session } = creerApiLaravel();
+    const { ouvrirLiaison } = await import('@/api/laravel/liaison');
+    await ouvrirLiaison('u2', 'autre', await lireLiaison());
+    await session.deconnecter();
+    expect(await lireLiaison()).toMatchObject({ etat: 'ouverte', id: 'u2' });
+    expect(await session.utilisateur()).toBeNull();
+  });
+  it('une lecture en retard ne réintroduit pas une liaison verrouillée', async () => {
+    const { session } = creerApiLaravel();
+    let livrer!: (rep: Response) => void;
+    const reponse = new Promise<Response>((resoudre) => {
+      livrer = resoudre;
+    });
+    const lecture = vi.fn(() => reponse);
+    vi.stubGlobal('fetch', lecture);
+    const demarrage = session.ouvrir?.();
+    await vi.waitFor(() => expect(lecture).toHaveBeenCalledOnce());
+    await session.deconnecter();
+    livrer(json(moi));
+    expect(await demarrage).toBeNull();
+    expect(await lireLiaison()).toMatchObject({ etat: 'fermeture' });
+  });
+  it('une erreur de formulaire à la fermeture maintient la demande de révocation', async () => {
+    const { session } = creerApiLaravel();
+    await session.deconnecter();
+    simuler([json(moi), json({}, 419)]);
+    expect(await session.resoudreFermeture?.()).toBe(false);
+    expect((await lireLiaison())?.etat).toBe('fermeture');
+  });
+});

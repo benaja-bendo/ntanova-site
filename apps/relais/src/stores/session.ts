@@ -8,7 +8,7 @@
  */
 import { create } from 'zustand';
 import { obtenirApi, type Api } from '@/api';
-import { lireMemoire, oublierLeCompteDAvant } from '@/db/base-locale';
+import { isolerMemoire, lireMemoire, oublierLeCompteDAvant } from '@/db/base-locale';
 import { journaliser } from '@/db/journal';
 import type { Utilisateur } from '@/domain/types';
 import { aller } from '@/lib/navigation';
@@ -40,7 +40,8 @@ export const useSession = create<EtatSession>()((set, get) => ({
       const api = await obtenirApi();
       set({ api });
       const compte = await (api.session.ouvrir?.() ?? api.session.utilisateur());
-      await preparerMemoire(compte);
+      if (api.nom === 'laravel') isolerMemoire(compte?.id ?? null);
+      else await preparerMemoire(compte);
       set({ utilisateur: compte });
     } catch (e) {
       set({ utilisateur: null });
@@ -60,6 +61,7 @@ export const useSession = create<EtatSession>()((set, get) => ({
   },
 
   surDeconnexion: () => {
+    if (get().api?.nom === 'laravel') isolerMemoire(null);
     aller('missions');
     useSynchro.getState().reinitialiser();
     set({ utilisateur: null });

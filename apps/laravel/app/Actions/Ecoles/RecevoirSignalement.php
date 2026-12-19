@@ -39,6 +39,9 @@ class RecevoirSignalement
             'programme' => 'nullable|string|max:500', 'programmesVus' => 'nullable|string|max:1000', 'programmesEnPhoto' => 'boolean',
             'formationsVues' => 'array|max:100', 'numeroEnseigne' => 'nullable|string|max:40', 'direction' => 'nullable|string|max:40',
             'repasser' => 'nullable|string|max:200', 'vusSurPlace' => 'array|max:100', 'cloture' => 'nullable|string|max:40',
+        ], [
+            'position.latitude.between' => 'La latitude est hors limites. Reprenez la position de l’école.',
+            'position.longitude.between' => 'La longitude est hors limites. Reprenez la position de l’école.',
         ])->validate();
 
         return $this->enregistrer($acteur, ['nom' => $champs['nomEnseigne'], 'type' => $champs['typeEcole'], 'envoi' => $champs['id']], 'relais', $champs);

@@ -64,7 +64,9 @@ export function UneFiche({ releveId }: { releveId: string }) {
           sousTitre={
             locale
               ? locale.etat === 'refusee'
-                ? 'Refusée par la base'
+                ? collecteLocale
+                  ? 'Envoi refusé'
+                  : 'Refusée par la base'
                 : 'Sur le téléphone'
               : undefined
           }
@@ -74,12 +76,21 @@ export function UneFiche({ releveId }: { releveId: string }) {
         <main className="flex flex-1 flex-col gap-3.5 px-4 py-3.5">
           {locale ? (
             <>
-              <Bande ton="neutre" icone={<IconeTelephone />}>
-                <p>
-                  <b>NTanova ne l’a pas encore reçue.</b> Elle part dès que le téléphone
-                  capte&nbsp;; son détail s’affiche ensuite ici.
-                </p>
-              </Bande>
+              {(!collecteLocale || locale.etat !== 'refusee') && (
+                <Bande ton="neutre" icone={<IconeTelephone />}>
+                  {collecteLocale ? (
+                    <p>
+                      La réception reste à confirmer. Laissez cette fiche sur le téléphone et
+                      rouvrez la collecte en ligne pour reprendre l’envoi.
+                    </p>
+                  ) : (
+                    <p>
+                      <b>NTanova ne l’a pas encore reçue.</b> Elle part dès que le téléphone
+                      capte&nbsp;; son détail s’affiche ensuite ici.
+                    </p>
+                  )}
+                </Bande>
+              )}
               <GestesDeLaFiche id={locale.id} />
             </>
           ) : (

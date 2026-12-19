@@ -120,3 +120,12 @@ test('le relais peut remettre le contact après une absence mais pas après un r
     $this->assertDatabaseCount('school_report_contacts', 1);
     $this->getJson('/api/v1/moi/releves')->assertDontSee('242061234562');
 });
+
+test('la synchronisation de la collecte ne consomme pas la limite du compte ou de l’école', function () {
+    Route::middleware(['web', 'auth', 'throttle:2,1'])->get('/autre-espace-temoin', fn () => response()->noContent());
+    $this->getJson('/api/v1/moi')->assertOk();
+    $this->getJson('/api/v1/moi/releves')->assertOk();
+    $this->get('/autre-espace-temoin')->assertNoContent();
+    $this->get('/autre-espace-temoin')->assertNoContent();
+    $this->get('/autre-espace-temoin')->assertTooManyRequests();
+});

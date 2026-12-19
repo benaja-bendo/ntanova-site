@@ -4,11 +4,7 @@ import { expect } from '@playwright/test';
 import { fichier } from './environnement.mjs';
 import { entree, relais, site, largeur, tel } from './chrome.mjs';
 import { sql } from './verifier-catalogue.mjs';
-import {
-  attendreLaLecture,
-  envoyerSansBonus,
-  ligneDeFiche,
-} from '../../apps/relais/tests/parcours/aides.ts';
+import { envoyerSansBonus, ligneDeFiche } from '../../apps/relais/tests/parcours/aides.ts';
 
 export const empreinte = (octets) => createHash('sha256').update(octets).digest('hex');
 export const bouton = (p, name) => p.getByRole('button', { name, exact: true });
@@ -22,7 +18,23 @@ export const aliasUnique = () => randomUUID().slice(0, 6);
 
 export async function pret(p) {
   await bouton(p, 'Ajouter une école').waitFor();
-  await attendreLaLecture(p);
+  await p.waitForFunction(async () => {
+    const db = await new Promise((ok, ko) => {
+      const a = indexedDB.open('ntanova-relais');
+      a.onsuccess = () => ok(a.result);
+      a.onerror = () => ko(a.error);
+    });
+    try {
+      const cles = await new Promise((ok, ko) => {
+        const q = db.transaction('memoire').objectStore('memoire').getAllKeys();
+        q.onsuccess = () => ok(q.result);
+        q.onerror = () => ko(q.error);
+      });
+      return cles.some((c) => c.endsWith(':ecoles'));
+    } finally {
+      db.close();
+    }
+  });
   await p.waitForFunction(() => navigator.serviceWorker.controller !== null);
   await largeur(p);
   assert.equal(await p.getByRole('link', { name: 'Ma paie' }).count(), 0);

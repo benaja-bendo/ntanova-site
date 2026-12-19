@@ -38,7 +38,10 @@ import { missionsDeLAccueil, semaineDuRelais } from '@/domain/accueil-relais';
  * envoyé » ; `cacher` ne dit que ce qui attend ou a échoué (en tête de l'accueil) ; `seul` ne dit que « Tout est envoyé »,
  * quand c'est vrai (en bas de l'accueil, comme sur la planche).
  */
-export function EtatEnvoi({ calme = 'montrer' }: { calme?: 'montrer' | 'cacher' | 'seul' } = {}) {
+export function EtatEnvoi({
+  calme = 'montrer',
+  dansListe = false,
+}: { calme?: 'montrer' | 'cacher' | 'seul'; dansListe?: boolean } = {}) {
   const { envoi, bilan, synchroniser } = useRelais();
   const enLigne = useEnLigne();
   // Tant que le téléphone n'a pas compté les fiches en attente, on ne dit rien :
@@ -78,14 +81,26 @@ export function EtatEnvoi({ calme = 'montrer' }: { calme?: 'montrer' | 'cacher' 
             {refusees} fiche{refusees > 1 ? 's' : ''} n'{refusees > 1 ? 'ont' : 'a'} pas pu être
             envoyée{refusees > 1 ? 's' : ''}.
           </b>{' '}
-          La raison est dans «&nbsp;Mes fiches&nbsp;».
+          {collecteLocale && dansListe ? (
+            'Ouvrez la fiche refusée pour la corriger.'
+          ) : (
+            <>La raison est dans «&nbsp;Mes fiches&nbsp;».</>
+          )}
         </p>
       </Bande>
     ) : null;
   if (enAttente > 0) {
     const pluriel = enAttente > 1;
     // Ce que le dernier essai a fait, dit au relais : fiches parties, ou ce qui n'a pas pu partir (ticket #74).
-    const phrase = bilan ? phraseDuBilan(bilan, heure(bilan.le)) : null;
+    const phrase =
+      collecteLocale && bilan?.echecs.length
+        ? {
+            ton: 'echec',
+            texte: 'La connexion a été interrompue. La collecte réessaiera dans quelques minutes.',
+          }
+        : bilan
+          ? phraseDuBilan(bilan, heure(bilan.le))
+          : null;
     const enCoursDEnvoi = envoi === 'en_cours';
     return (
       <>
@@ -110,15 +125,22 @@ export function EtatEnvoi({ calme = 'montrer' }: { calme?: 'montrer' | 'cacher' 
           <p>
             <b>
               {enAttente} fiche{pluriel ? 's' : ''} attend{pluriel ? 'ent' : ''}{' '}
-              {enLigne ? "d'être envoyée" + (pluriel ? 's' : '') : 'le réseau'}.
+              {enLigne
+                ? collecteLocale && bilan?.echecs.length
+                  ? 'une confirmation'
+                  : "d'être envoyée" + (pluriel ? 's' : '')
+                : 'le réseau'}
+              .
             </b>{' '}
-            {enLigne
-              ? envoi === 'erreur' && !phrase
-                ? 'Un envoi a échoué ; il sera repris.'
-                : ''
-              : pluriel
-                ? 'Elles partiront seules dès que le téléphone capte.'
-                : 'Elle partira seule dès que le téléphone capte.'}
+            {collecteLocale && !enLigne
+              ? 'Gardez la collecte ouverte ou rouvrez-la quand le réseau revient.'
+              : enLigne
+                ? envoi === 'erreur' && !phrase
+                  ? 'Un envoi a échoué ; il sera repris.'
+                  : ''
+                : pluriel
+                  ? 'Elles partiront seules dès que le téléphone capte.'
+                  : 'Elle partira seule dès que le téléphone capte.'}
           </p>
           {enLigne && enCoursDEnvoi && (
             <p role="status" className="flex items-center gap-2">

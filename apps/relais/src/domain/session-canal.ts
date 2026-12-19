@@ -1,8 +1,8 @@
 /**
  * Canal entre onglets pour la session unique de l'appareil (`BroadcastChannel`).
  *
- * Tous les espaces (`/mon-compte/`, `/mon-ecole/`, `/admin/`, `/relais/`) et l'en-tête du site public partagent
- * la même session sur l'appareil (`ntanova-session`). Ce canal prévient immédiatement les autres onglets quand :
+ * Ce canal prévient les autres onglets de même origine. Sur les hôtes séparés,
+ * les départs depuis l’école ou le site sont vérifiés auprès du serveur.
  * - la personne se déconnecte (`fin`) : tous les onglets ouverts se ferment aussitôt, même hors ligne ;
  * - un compte se connecte (`connexion`) : les onglets ouverts sur un autre compte se vident sans mêler deux identités.
  */

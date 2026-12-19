@@ -8,13 +8,23 @@ export type Liaison =
 const db = new Dexie('ntanova-relais-connexion') as Dexie & { liaison: Table<Liaison, string> };
 db.version(1).stores({ liaison: 'cle' });
 export const lireLiaison = () => db.liaison.get('courante');
-export const ouvrirLiaison = (id: string, reference: string) =>
-  db.liaison.put({ cle: 'courante', etat: 'ouverte', id, reference });
+// Une réponse ancienne ne remplace ni un verrou, ni la connexion gagnante d'un autre onglet.
+export function ouvrirLiaison(id: string, reference: string, avant: Liaison | undefined) {
+  return db.transaction('rw', db.liaison, async () => {
+    const courante = await lireLiaison();
+    if (courante?.etat === 'fermeture') return false;
+    if (courante?.reference === reference) return courante.id === id;
+    if (courante?.reference !== avant?.reference) return false;
+    await db.liaison.put({ cle: 'courante', etat: 'ouverte', id, reference });
+    return true;
+  });
+}
 export function verrouiller(reference: string, attendreServeur: boolean) {
   return db.transaction('rw', db.liaison, async () => {
     const actif = await lireLiaison();
-    if (actif?.reference !== reference) return;
+    if (actif?.reference !== reference) return false;
     if (attendreServeur) await db.liaison.put({ cle: 'courante', etat: 'fermeture', reference });
     else await db.liaison.delete('courante');
+    return true;
   });
 }

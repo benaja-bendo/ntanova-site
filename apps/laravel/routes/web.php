@@ -11,12 +11,12 @@ Route::group(array_filter(['domain' => config('espaces.hotes.ecole')]), __DIR__.
 
 if (config('espaces.hotes')) {
     Route::domain(config('espaces.hotes.site'))->get('/connexion/autoriser', [ConnexionEspaceController::class, 'autoriser'])
-        ->middleware(['auth', 'verified', 'throttle:90,1'])->name('connexion.autoriser');
+        ->middleware(['auth', 'verified', 'throttle:90,1,connexion-espaces'])->name('connexion.autoriser');
     foreach (['ecole', 'relais'] as $espace) {
         Route::domain(config('espaces.hotes.'.$espace))->post('/deconnexion', DeconnexionEspaceController::class)
             ->middleware('auth')->name($espace.'.deconnexion');
         Route::domain(config('espaces.hotes.'.$espace))->get('/connexion/retour', [ConnexionEspaceController::class, 'retour'])
-            ->middleware('throttle:90,1')->name($espace.'.retour');
+            ->middleware('throttle:90,1,connexion-espaces')->name($espace.'.retour');
     }
     Route::domain(config('espaces.hotes.ecole'))->group(function () {
         Route::get('/', [EspaceController::class, 'entree'])->middleware(['auth', 'verified'])->name('ecole.entree');

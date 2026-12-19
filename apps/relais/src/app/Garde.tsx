@@ -31,7 +31,7 @@ export function Garde() {
   const envoi = useSynchro((s) => s.envoi);
   const premiereLecture = useSynchro((s) => s.premiereLecture);
   const nouvelleVersion = useMiseAJour((e) => e.disponible);
-  const profilGarde = useRequete(() => lireMemoire('profil'));
+  const profilGarde = useRequete(() => lireMemoire('profil'), [utilisateur?.id]);
   const profil = profilGarde?.id === utilisateur?.id ? profilGarde : undefined;
   const memoireLue = useRequete(async () => (await base.memoire.count()) >= 0);
 

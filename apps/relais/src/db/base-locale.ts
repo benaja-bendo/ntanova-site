@@ -55,7 +55,7 @@ export interface Memoire {
 }
 
 interface LigneMemoire {
-  cle: keyof Memoire;
+  cle: string;
   valeur: unknown;
 }
 
@@ -117,19 +117,30 @@ base
     await tx.table('memoire').delete('brouillon');
   });
 
+// Le préfixe reste propre à cet onglet. Une réponse arrivée tard ne peut donc pas
+// remplacer la lecture faite par un collègue dans un autre onglet.
+let titulaire: string | null | undefined;
+export function isolerMemoire(id: string | null) {
+  titulaire = id;
+}
+function adresse(cle: keyof Memoire) {
+  return titulaire === undefined ? cle : String(titulaire) + ':' + cle;
+}
 export async function lireMemoire<K extends keyof Memoire>(
   cle: K,
 ): Promise<Memoire[K] | undefined> {
-  const ligne = await base.memoire.get(cle);
+  if (titulaire === null) return undefined;
+  const ligne = await base.memoire.get(adresse(cle));
   return ligne?.valeur as Memoire[K] | undefined;
 }
 
 export async function garder<K extends keyof Memoire>(cle: K, valeur: Memoire[K]): Promise<void> {
-  await base.memoire.put({ cle, valeur });
+  if (titulaire === null) return;
+  await base.memoire.put({ cle: adresse(cle), valeur });
 }
 
 export async function oublier(cle: keyof Memoire): Promise<void> {
-  await base.memoire.delete(cle);
+  if (titulaire !== null) await base.memoire.delete(adresse(cle));
 }
 
 /**
@@ -145,7 +156,7 @@ export async function compteConnecte(): Promise<string | null> {
  * nom du nouveau (voir `appartientAuCompte`).
  */
 export async function oublierLeCompteDAvant(): Promise<void> {
-  await base.memoire.clear();
+  if (titulaire === undefined) await base.memoire.clear();
 }
 
 /** Une requête sur la base du téléphone, relancée à chaque changement. */

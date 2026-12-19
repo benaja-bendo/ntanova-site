@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { setTimeout as attendre } from 'node:timers/promises';
 import { chromium } from '@playwright/test';
 import { optionsChrome, lire } from './environnement.mjs';
 import { site, ecole, relais } from './verifier-hotes.mjs';
@@ -40,7 +41,7 @@ export async function dansChrome(scenario) {
   }
 }
 
-export async function remplirConnexion(page, alias, motDePasse = lire('acces')) {
+export async function remplirConnexion(page, alias, motDePasse = lire('acces'), reprise = true) {
   await page.locator('#email').fill(adresse(alias));
   await page.locator('#password').fill(motDePasse);
   const tentative = page.waitForResponse(
@@ -49,10 +50,15 @@ export async function remplirConnexion(page, alias, motDePasse = lire('acces')) 
   await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
   const rep = await tentative;
   if (rep.status() === 429) {
-    throw new Error(
-      'Trop de tentatives de connexion dans ce profil fictif. Délai demandé en secondes ' +
-        rep.headers()['retry-after'],
+    const delai = Number(rep.headers()['retry-after']);
+    assert.ok(
+      reprise && delai >= 0 && delai <= 60,
+      'Limite de connexion atteinte ou délai incohérent',
     );
+    console.log('Limite Fortify · attente de ' + delai + ' secondes demandée par le serveur.');
+    await attendre(delai * 1000 + 700);
+    await page.goto(site + '/login');
+    await remplirConnexion(page, alias, motDePasse, false);
   }
 }
 
