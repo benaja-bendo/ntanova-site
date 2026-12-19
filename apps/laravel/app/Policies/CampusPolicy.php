@@ -29,18 +29,20 @@ class CampusPolicy
         return $this->covers($user, $campus);
     }
 
+    /**
+     * Le site est relu en base : un modèle dont l'établissement aurait été falsifié ne change rien.
+     */
     private function covers(User $user, Campus $campus): bool
     {
-        $isActive = Campus::query()->active()->whereKey($campus->getKey())->exists()
-            && Institution::query()->whereKey($campus->institution_id)->exists();
+        $reel = Campus::query()->active()->whereKey($campus->getKey())->first();
 
-        if (! $isActive) {
+        if ($reel === null || ! Institution::query()->whereKey($reel->institution_id)->exists()) {
             return false;
         }
 
         return $user->schoolMemberships()
             ->open()
-            ->covering($campus)
+            ->covering($reel)
             ->exists();
     }
 }
