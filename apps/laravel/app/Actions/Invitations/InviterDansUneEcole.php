@@ -143,6 +143,8 @@ class InviterDansUneEcole
             'verification_note' => $note,
             'expires_at' => now()->addDays(SchoolInvitation::VALIDITE_EN_JOURS),
         ]);
+        // Une adresse déjà connue ne transfère pas ses invitations si elle change de titulaire.
+        $invitation->recipient_id = User::query()->whereRaw('lower(email) = ?', [$email])->value('id');
         $invitation->save();
 
         $this->journal->handle('cree', $invitation, $invitant, null);

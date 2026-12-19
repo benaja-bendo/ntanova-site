@@ -1,0 +1,52 @@
+<x-mise-en-page titre="Représenter une école">
+    @if ($site)
+        <h2>{{ $site->institution->name }}</h2>
+        <p>{{ $site->displayName() }} · {{ $site->city }} {{ $site->district }}</p>
+        <form class="dossier" method="post" action="{{ route('representation.envoyer') }}">
+            @csrf
+            @if ($declaration)
+                <input type="hidden" name="signalement" value="{{ $declaration->id }}">
+            @else
+                <input type="hidden" name="numero" value="{{ $site->public_number }}">
+            @endif
+            <label for="role">Quelle fonction exercez-vous sur ce site ?</label>
+            <select id="role" name="role">
+                <option value="gestionnaire_de_page">Je tiens la page de l’école</option>
+                <option value="directeur" @selected(old('role')==='directeur')>Je dirige ce site</option>
+            </select>
+            <p>La gestion de page permet de proposer des corrections. Elle ne donne aucun pouvoir sur l’équipe.</p>
+            <label for="message">Précisez votre fonction et la démarche de l’école</label>
+            <p class="indication">N’ajoutez ni pièce d’identité, ni dossier d’élève. NTanova vérifiera votre fonction directement auprès de l’école.</p>
+            <textarea name="message" minlength="8" maxlength="500" required id="message">{{ old('message') }}</textarea>
+            <button>Demander la vérification</button>
+        </form>
+    @else
+        <p>Sur la <a href="{{ route('annuaire') }}">fiche de votre école</a>, choisissez « Je représente cette école ».</p>
+        <p>École absente ? <a href="{{ route('signalements.index') }}">Déclarez-la</a> puis suivez votre signalement. Dès que NTanova identifie le site, vous pourrez demander sa gestion.</p>
+    @endif
+    <h2>Mes demandes</h2>
+    @forelse ($demandes as $item)
+        <article class="dossier">
+            <x-representation :item="$item"/>
+            @if ($item->invitation)
+                <p>Invitation · {{ $item->invitation->effectiveStatus()->libelle() }}</p>
+                @if ($item->invitation->isPending())
+                    <p><a href="{{ route('mon-compte') }}">Accepter ou refuser dans Mon compte</a></p>
+                @endif
+            @elseif (in_array($item->status,$item::OUVERTES,true))
+                <form method="post" action="{{ route('representation.reagir',$item) }}">
+                    @csrf
+                    <input type="hidden" name="revision" value="{{ $item->revision }}">
+                    @if ($item->status === 'precision')
+                        <label>Précision <textarea name="message" maxlength="500"></textarea></label>
+                        <button name="geste" value="repondre">Répondre</button>
+                    @endif
+                    <button name="geste" value="retirer">Retirer ma demande</button>
+                </form>
+            @endif
+        </article>
+    @empty
+        <p>Aucune demande pour le moment.</p>
+    @endforelse
+    {{ $demandes->links() }}
+</x-mise-en-page>

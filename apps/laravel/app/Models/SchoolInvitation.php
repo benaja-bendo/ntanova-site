@@ -163,8 +163,11 @@ class SchoolInvitation extends Model
      * @param  Builder<SchoolInvitation>  $query
      */
     #[Scope]
-    protected function addressedTo(Builder $query, string $email): void
+    protected function addressedTo(Builder $query, string $email, ?string $destinataire = null): void
     {
+        if ($destinataire !== null) {
+            $query->where(fn (Builder $q) => $q->whereNull('recipient_id')->orWhere('recipient_id', $destinataire));
+        }
         $query->whereRaw('lower('.$this->qualifyColumn('email').') = ?', [Str::lower(trim($email))]);
     }
 

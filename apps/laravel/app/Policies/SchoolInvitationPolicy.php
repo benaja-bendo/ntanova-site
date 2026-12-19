@@ -56,7 +56,7 @@ class SchoolInvitationPolicy
                 $requete->whereIn('id', $this->deLaDirection($user)->select('id'));
 
                 if ($destinataire !== null) {
-                    $requete->orWhere(fn (Builder $adressee) => $adressee->addressedTo($destinataire->email));
+                    $requete->orWhere(fn (Builder $adressee) => $adressee->addressedTo($destinataire->email, $destinataire->id));
                 }
             })
             ->exists();

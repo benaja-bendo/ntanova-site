@@ -6,6 +6,9 @@
             <article class="dossier">
                 <h3>{{ $item->school_name }} · {{ $item->city }}</h3>
                 <p>{{ $item::ETATS[$item->status] }}</p>
+                @if ($item->status === 'rattache' && $item->origin === 'direction')
+                    <p><a href="{{ route('representation.index',['signalement'=>$item->id]) }}">Demander la gestion du site</a></p>
+                @endif
                 @foreach ($item->dialogue as $entree)
                     <p><strong>{{ $entree['action']==='repondre' ? 'Vous' : 'NTanova' }}</strong> · {{ $entree['texte'] }}</p>
                 @endforeach

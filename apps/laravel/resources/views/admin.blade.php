@@ -10,6 +10,7 @@
             <p><a href="{{ route('admin.publication.index') }}">Publication des fiches</a></p>
         @endif
         @if ($acces)
+            <p><a href="{{ route('admin.representation.index') }}">Vérifier la représentation</a></p>
             <p><a href="{{ route('admin.roles') }}">Accès de l’équipe NTanova</a></p>
             <p><a href="{{ route('admin.invitations.index') }}">Invitations des écoles</a></p>
         @endif

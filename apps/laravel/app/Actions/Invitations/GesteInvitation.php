@@ -64,7 +64,7 @@ trait GesteInvitation
 
         $invitation = SchoolInvitation::query()->lockForUpdate()->find($identifiant);
 
-        if ($invitation === null || Str::lower($invitation->email) !== Str::lower($compte->email)) {
+        if ($invitation === null || ($invitation->recipient_id !== null && $invitation->recipient_id !== $compte->id) || Str::lower($invitation->email) !== Str::lower($compte->email)) {
             throw InvitationImpossible::introuvable();
         }
 

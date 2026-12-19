@@ -96,3 +96,5 @@ Route::view('/relais', 'relais')
     ->name('relais');
 
 require __DIR__.'/signalements.php';
+
+require __DIR__.'/representation.php';
