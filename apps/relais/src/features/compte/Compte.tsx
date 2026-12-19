@@ -43,7 +43,7 @@ import { Bande, Ebauche } from '@/components/relais/etats';
 import { aller } from '@/lib/navigation';
 import { useEnLigne } from '@/hooks/useEnLigne';
 import { useRelais } from '@/stores/useRelais';
-import { journaliser } from '@/db/journal';
+import { journaliser, versionApp } from '@/db/journal';
 
 /**
  * « Compte » : qui est connecté, comment écrire à NTanova, et se déconnecter sans rien perdre. La déconnexion ne touche
@@ -117,7 +117,18 @@ export function Compte() {
           <NumeroDePaie />
         )}
 
-        <MonTelephone />
+        {collecteLocale ? (
+          <section className="rounded-lg border border-border bg-card p-3.5">
+            <h2 className="m-0 font-serif text-lg font-bold">Application relais</h2>
+            <p className="mt-1 text-sm">Version {versionApp} · Démonstration locale</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Avant de partir, ouvrez la collecte en ligne. Conservez les données de ce navigateur
+              jusqu’à la confirmation de tous les envois.
+            </p>
+          </section>
+        ) : (
+          <MonTelephone />
+        )}
 
         <section
           aria-labelledby="titre-aide"

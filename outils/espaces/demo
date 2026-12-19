@@ -1,0 +1,7 @@
+#!/bin/bash
+set -euo pipefail
+export NTANOVA_INSTANCE=demonstration
+case "${1:-ouvrir}" in
+  ouvrir|demarrer|arreter|etat|acces|code|reinitialiser) exec "$(dirname "$0")/ntanova" "${1:-ouvrir}" ;;
+  *) echo "Choisir ouvrir, demarrer, arreter, etat, acces, code ou reinitialiser." >&2; exit 2 ;;
+esac

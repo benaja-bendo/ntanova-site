@@ -94,9 +94,12 @@ export const routeur = createHashRouter([
       },
       {
         path: 'premiers-pas',
-        lazy: async () => ({
-          Component: (await import('@/features/compte/PremiersPas')).PremiersPas,
-        }),
+        lazy: async () =>
+          collecteLocale
+            ? { element: <Navigate to="/aide" replace /> }
+            : {
+                Component: (await import('@/features/compte/PremiersPas')).PremiersPas,
+              },
       },
       {
         path: 'aide/:sujet?',

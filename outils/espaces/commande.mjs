@@ -1,10 +1,24 @@
-import { openSync, existsSync, closeSync } from 'node:fs';
+import {
+  openSync,
+  existsSync,
+  closeSync,
+  readFileSync,
+  mkdirSync,
+  unlinkSync,
+  writeFileSync,
+  renameSync,
+  realpathSync,
+  lstatSync,
+} from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
 import https from 'node:https';
 import {
   outils,
+  dossier,
+  espace,
+  laravel,
   version,
   pilote,
   racine,
@@ -22,6 +36,12 @@ import {
   instance,
   systeme,
 } from './environnement.mjs';
+
+for (const chemin of [espace, dossier]) {
+  if (existsSync(chemin) && (realpathSync(chemin) !== chemin || lstatSync(chemin).mode & 0o077)) {
+    throw new Error('Dossier local privé requis.');
+  }
+}
 
 function pid() {
   if (!existsSync(fichier('frontal.pid'))) return null;
@@ -64,14 +84,20 @@ async function sante() {
 }
 async function demarrer() {
   if (!pid()) {
+    if (
+      ['reprise', 'demonstration'].includes(instance) &&
+      !existsSync(fichier('restauration.json'))
+    )
+      throw new Error('Contrôle de la restauration requis.');
     if (version) (await import('./paquet.mjs')).verifierVersion(version);
     if (instance !== 'atelier' && !existsSync(fichier('acces')))
       throw new Error(
         'Données de démonstration absentes. Restaurer ou initialiser avant le démarrage.',
       );
     preparer();
+    if (existsSync(fichier('frontal.pid'))) unlinkSync(fichier('frontal.pid'));
     const journal = openSync(fichier('frontal.log'), 'a');
-    const proc = spawn(process.execPath, [join(pilote, 'frontal.mjs')], {
+    const proc = spawn(process.execPath, [join(pilote, 'frontal.mjs'), instance], {
       cwd: pilote,
       env: { ...systeme, NTANOVA_INSTANCE: instance },
       detached: true,
@@ -126,26 +152,55 @@ switch (process.argv[2]) {
     if (instance === 'atelier') throw new Error('L’atelier ne sert que le code du clone.');
     {
       const { verifierVersion } = await import('./paquet.mjs');
-      const { mkdirSync, writeFileSync, renameSync } = await import('node:fs');
       const { revision } = verifierVersion(process.argv[3]);
       mkdirSync(fichier(), { recursive: true });
       if (existsSync(fichier('pg/PG_VERSION')) && !existsSync(fichier('acces')))
         throw new Error('Installation incomplète.');
-      writeFileSync(fichier('version.tmp'), revision);
+      writeFileSync(fichier('version.tmp'), revision, { flag: 'wx' });
       renameSync(fichier('version.tmp'), fichier('version'));
       console.log('Version choisie · ' + revision.slice(0, 8));
     }
+    break;
+  case 'reinitialiser': {
+    if (instance !== 'demonstration')
+      throw new Error('Seule la démonstration fictive peut être réinitialisée.');
+    const { id } = JSON.parse(readFileSync(join(espace, 'demo.json'), 'utf8'));
+    await arreter();
+    const { remiseAZero } = await import('./copie.mjs');
+    const bilan = remiseAZero(id);
+    console.log(
+      'Jeu fictif restauré et contrôlé · ' +
+        bilan.lignes +
+        ' lignes et ' +
+        bilan.photos +
+        ' photos privées. Ancienne démonstration rangée hors du site.',
+    );
+    executer(process.execPath, [join(outils, 'commande.mjs'), 'demarrer'], {
+      env: { ...systeme, NTANOVA_INSTANCE: instance },
+      stdio: 'inherit',
+    });
+    break;
+  }
+  case 'acces':
+    if (!existsSync(fichier('acces'))) throw new Error('Données de démonstration absentes.');
+    console.log('Mot de passe des comptes fictifs sur ce Mac · ' + lire('acces'));
     break;
   case 'demarrer':
     await demarrer();
     break;
   case 'ouvrir':
     await demarrer();
+    const profil =
+      'profil-chrome-' +
+      new Date(
+        new (await import('node:crypto')).X509Certificate(lire('cert.pem')).validTo,
+      ).getTime();
     spawn(
       chrome,
       [
         ...optionsChrome(),
-        '--user-data-dir=' + fichier('profil-chrome'),
+        '--user-data-dir=' + fichier(profil),
+        '--new-window',
         'https://' + noms[0] + '/',
       ],
       { detached: true, stdio: 'ignore' },
@@ -158,7 +213,10 @@ switch (process.argv[2]) {
     if (!baseActive()) throw new Error('Démarrez la démonstration locale.');
     console.log(
       'Compte fictif admin · ' +
-        (await import('./admin.mjs')).code() +
+        executer('php', [join(outils, 'code.php')], {
+          cwd: laravel,
+          env: { ...environnement(), NTANOVA_JEU: 'fictif' },
+        }).trim() +
         ' · code renouvelé toutes les 30 secondes',
     );
     break;
@@ -166,11 +224,14 @@ switch (process.argv[2]) {
     if (!(await sante())) {
       console.error('Instance arrêtée ou incomplète.');
       process.exitCode = 1;
-    } else console.log('PostgreSQL et trois hôtes disponibles.');
+    } else
+      console.log(
+        'PostgreSQL et trois hôtes disponibles · ' + (version?.slice(0, 8) ?? 'atelier') + '.',
+      );
     break;
   default:
     console.error(
-      'Utilisation : outils/espaces/ntanova initialiser | demarrer | ouvrir | code | etat | arreter',
+      'Utilisation : outils/espaces/ntanova initialiser | version | demarrer | ouvrir | acces | code | etat | arreter | reinitialiser',
     );
     process.exitCode = 2;
 }
