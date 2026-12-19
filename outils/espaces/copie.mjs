@@ -222,6 +222,12 @@ export function restaurer(id) {
     comparerBase(rapport.inventaire, apres);
     const photos = rapprocherOctets();
     assert.deepEqual(photos, rapport.photos);
+    for (const nom of Object.keys(photos)) {
+      assert.ok(
+        readFileSync(join(copie(id), 'prive', nom)).equals(readFileSync(join(prives(), nom))),
+        'Octets différents après restauration',
+      );
+    }
     assert.equal(
       sql('select ' + transitoires.map((t) => '(select count(*) from public.' + t + ')').join('+')),
       '0',

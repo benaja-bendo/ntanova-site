@@ -154,7 +154,7 @@ export async function voirSuivi(p, fiche, capture) {
   assert.ok(!(await p.locator('body').innerText()).includes('paie'));
   await largeur(p);
   if (capture) {
-    await image.scrollIntoViewIfNeeded();
+    await image.evaluate((img) => img.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await p.screenshot({ path: fichier(capture + '.png') });
   }
   return image.getAttribute('src');

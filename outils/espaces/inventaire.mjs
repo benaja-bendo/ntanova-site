@@ -19,7 +19,7 @@ export const transitoires = [
   'password_reset_tokens',
 ];
 export const sql = (q) =>
-  executer('psql', ['-XAt', '--set=ON_ERROR_STOP=1', '-c', q], {
+  executer('psql', ['-XAtq', '--set=ON_ERROR_STOP=1', '-c', q], {
     maxBuffer: 24 * 1024 * 1024,
   }).trim();
 
@@ -91,8 +91,36 @@ export function inventorierBase() {
   const colonnes = sql(
     "select table_name,column_name,udt_name,column_default,is_nullable from information_schema.columns where table_schema='public' order by table_name,ordinal_position",
   );
-  const contraintes = sql(
-    "select relname,conname,pg_get_constraintdef(c.oid) from pg_constraint c join pg_class t on t.oid=c.conrelid where c.connamespace='public'::regnamespace order by relname,conname",
+  // Après pg_restore, PostgreSQL peut exprimer un transtypage de tableau sur ses éléments.
+  // Faire analyser les CHECK et les prédicats des index partiels de la même façon des deux côtés.
+  const contraintes = sql(`
+    begin;
+    set local search_path = pg_catalog, public, pg_temp;
+    do $$
+      declare rel record; regle record;
+      begin
+        for rel in select relname, oid from pg_class where relnamespace='public'::regnamespace and relkind='r' loop
+          execute format('create temporary table %I (like public.%I)',rel.relname,rel.relname);
+          for regle in select conname, pg_get_constraintdef(oid) as def from pg_constraint
+                      where conrelid=rel.oid and contype='c' loop
+            execute format('alter table pg_temp.%I add constraint %I %s',rel.relname,regle.conname,regle.def);
+          end loop;
+          for regle in select t.relname as nom, pg_get_expr(i.indpred,i.indrelid) as def
+                        from pg_index i join pg_class t on t.oid=i.indexrelid
+                        where i.indrelid=rel.oid and i.indpred is not null loop
+            execute format('alter table pg_temp.%I add constraint %I check (%s)',rel.relname,'idx_' || regle.nom,regle.def);
+          end loop;
+        end loop;
+      end $$;
+    select t.relname,c.conname,c.convalidated,pg_get_constraintdef(c.oid) from pg_constraint c
+      join pg_class t on t.oid=c.conrelid
+      where (c.connamespace='public'::regnamespace and c.contype<>'c')
+         or (c.connamespace=pg_my_temp_schema() and c.contype='c')
+      order by t.relname,c.conname;
+    rollback;
+  `);
+  const index = sql(
+    "select indexname,split_part(indexdef, ' WHERE ', 1) from pg_indexes where schemaname='public' order by indexname",
   );
   const sequences = sql(
     "select sequencename from pg_sequences where schemaname='public' order by sequencename",
@@ -107,7 +135,7 @@ export function inventorierBase() {
   return {
     nombre,
     donnees,
-    schema: empreinte([proprietaires, colonnes, contraintes, compteurs].join('\n')),
+    schema: empreinte([proprietaires, colonnes, contraintes, index, compteurs].join('\n')),
   };
 }
 

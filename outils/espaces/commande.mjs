@@ -190,19 +190,16 @@ switch (process.argv[2]) {
     break;
   case 'ouvrir':
     await demarrer();
-    const profil =
-      'profil-chrome-' +
-      new Date(
-        new (await import('node:crypto')).X509Certificate(lire('cert.pem')).validTo,
-      ).getTime();
+    // Un profil encore ouvert ne doit jamais être déplacé par une remise à zéro de la base.
+    const { X509Certificate } = await import('node:crypto');
+    const empreinte = new X509Certificate(lire('cert.pem')).fingerprint256.replaceAll(':', '');
+    const profil = join(espace, 'chrome-' + instance + '-' + empreinte);
+    mkdirSync(profil, { recursive: true });
+    if (realpathSync(profil) !== profil || lstatSync(profil).mode & 0o077)
+      throw new Error('Profil privé requis.');
     spawn(
       chrome,
-      [
-        ...optionsChrome(),
-        '--user-data-dir=' + fichier(profil),
-        '--new-window',
-        'https://' + noms[0] + '/',
-      ],
+      [...optionsChrome(), '--user-data-dir=' + profil, '--new-window', 'https://' + noms[0] + '/'],
       { detached: true, stdio: 'ignore' },
     ).unref();
     break;

@@ -75,7 +75,7 @@ export function inventorier(dossier) {
       }
       assert.ok(info.isFile(), 'Fichier ordinaire requis · ' + relative(dossier, chemin));
       assert.ok(
-        !/^(\.env(?:\.|$)|oauth-.*\.key|cert\.pem|tls\.key|acces|cle)$/.test(nom),
+        !/^(\.env(?:\..*)?|oauth-.*\.key|cert\.pem|tls\.key|acces|cle)$/.test(nom),
         'Configuration privée dans la version',
       );
       if (chemin === join(dossier, 'version.json')) continue;
