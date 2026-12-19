@@ -26,13 +26,22 @@ test('le mot de passe oublié envoie un lien puis permet d’en choisir un nouve
     $this->assertAuthenticatedAs($user);
 });
 
-test('une adresse inconnue ne reçoit rien', function () {
+test('la page répond de la même façon pour une adresse connue, inconnue ou demandée deux fois', function () {
     Notification::fake();
+    $user = User::factory()->create();
 
-    $this->post(route('password.email'), ['email' => 'inconnue@example.test'])
-        ->assertSessionHasErrors('email');
+    $connue = $this->from(route('password.request'))->post(route('password.email'), ['email' => $user->email]);
+    $repetee = $this->from(route('password.request'))->post(route('password.email'), ['email' => $user->email]);
+    $inconnue = $this->from(route('password.request'))->post(route('password.email'), ['email' => 'inconnue@example.test']);
 
-    Notification::assertNothingSent();
+    foreach ([$connue, $repetee, $inconnue] as $reponse) {
+        $reponse->assertRedirect(route('password.request'))
+            ->assertSessionHas('status', __('passwords.sent'))
+            ->assertSessionDoesntHaveErrors();
+    }
+
+    Notification::assertSentToTimes($user, ResetPassword::class, 1);
+    Notification::assertCount(1);
 });
 
 test('un jeton invalide est refusé', function () {
