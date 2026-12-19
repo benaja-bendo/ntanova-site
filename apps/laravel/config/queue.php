@@ -1,7 +1,5 @@
 <?php
 
-declare(strict_types=1);
-
 return [
 
     /*
@@ -64,13 +62,6 @@ return [
             'suffix' => env('SQS_SUFFIX'),
             'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
             'after_commit' => false,
-            'overflow' => [
-                'enabled' => env('SQS_OVERFLOW_ENABLED', false),
-                'store' => env('SQS_OVERFLOW_STORE'),
-                'always' => false,
-                'delete_after_processing' => true,
-                'flush_on_clear' => env('SQS_OVERFLOW_FLUSH_ON_CLEAR', false),
-            ],
         ],
 
         'redis' => [

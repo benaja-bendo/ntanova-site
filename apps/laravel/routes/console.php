@@ -1,6 +1,8 @@
 <?php
 
-declare(strict_types=1);
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Support\Facades\Artisan;
 
-// Commandes Artisan propres à NTanova et tâches planifiées (Schedule::…). Aucune pour l'instant : le premier
-// travail de fond (relance, ménage, publication) s'ajoutera ici, avec son test.
+Artisan::command('inspire', function () {
+    $this->comment(Inspiring::quote());
+})->purpose('Display an inspiring quote');

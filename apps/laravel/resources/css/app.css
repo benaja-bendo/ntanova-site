@@ -1,14 +1,9 @@
-/*
- * Entrée Vite commune aux pages publiques rendues par Laravel : le socle de PagePublique.astro.
- * Les feuilles globales d'Astro (src/ui) restent la seule source tant que les deux sites coexistent : elles sont importées
- * telles quelles, dans l'ordre de PagePublique.astro. Les styles scopés d'un composant Astro sont portés dans une feuille
- * d'ici, importée après elles (Astro leur donne la priorité par un attribut ; ici, l'ordre).
- * Ce qui ne sert qu'à une page est dans sa propre entrée (pages/) : comme Astro, une page ne charge que ses styles.
- */
-@import '@ui-astro/jetons.css';
-@import '@ui-astro/base.css';
-@import '@ui-astro/composants.css';
-@import '@ui-astro/public.css';
-@import './polices.css';
-@import './marque.css';
-@import './page-publique.css';
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+}

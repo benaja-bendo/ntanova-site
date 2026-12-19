@@ -1,8 +1,0 @@
-/* Porté de src/ui/ContactNtanova.astro (styles scopés au composant). */
-.contact-ntanova {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.contact-whatsapp {
-  justify-self: start;
-}

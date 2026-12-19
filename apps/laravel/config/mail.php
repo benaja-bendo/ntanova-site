@@ -1,7 +1,5 @@
 <?php
 
-declare(strict_types=1);
-
 return [
 
     /*
@@ -38,7 +36,6 @@ return [
     */
 
     'mailers' => [
-        'recette' => ['transport' => 'smtp', 'host' => '127.0.0.1', 'port' => 56625, 'timeout' => 2],
 
         'smtp' => [
             'transport' => 'smtp',
@@ -115,30 +112,7 @@ return [
 
     'from' => [
         'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
-        'name' => env('MAIL_FROM_NAME', 'Example'),
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Markdown Mail Settings
-    |--------------------------------------------------------------------------
-    |
-    | If you are using Markdown based email rendering, you may configure your
-    | theme and component paths here, allowing you to customize the design
-    | of the emails. Or, you may simply stick with the Laravel defaults.
-    |
-    */
-
-    'markdown' => [
-        'theme' => env('MAIL_MARKDOWN_THEME', 'default'),
-
-        'paths' => [
-            resource_path('views/vendor/mail'),
-        ],
-
-        'extensions' => [
-            // \League\CommonMark\Extension\Strikethrough\StrikethroughExtension::class,
-        ],
+        'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
 
 ];

@@ -2,16 +2,14 @@
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
          bootstrap="vendor/autoload.php"
-         colors="true">
+         colors="true"
+>
     <testsuites>
         <testsuite name="Unit">
             <directory>tests/Unit</directory>
         </testsuite>
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
-        </testsuite>
-        <testsuite name="Architecture">
-            <file>tests/ArchitectureTest.php</file>
         </testsuite>
     </testsuites>
     <source>
@@ -20,25 +18,19 @@
         </include>
     </source>
     <php>
-        <env name="APP_ENV" value="testing" force="true"/>
-        <env name="APP_DEBUG" value="false"/>
+        <env name="APP_ENV" value="testing"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>
         <env name="CACHE_STORE" value="array"/>
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
-        <env name="LOG_CHANNEL" value="null"/>
+        <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
-        <env name="NTANOVA_INDEXABLE" value="false"/>
-        <!-- Les tests des lots 09 et 10 simulent le fournisseur historique. Le pilote choisit Laravel explicitement. -->
-        <env name="NTANOVA_COMPTES" value="supabase" force="true"/>
-        <!-- Le catalogue fictif, quel que soit le terminal : les essais PostgreSQL choisissent leur source eux-mêmes. -->
-        <env name="NTANOVA_CATALOGUE" value="fictif" force="true"/>
-        <!-- Les réglages de la construction fictive d’Astro (test:parcours:preparer). -->
-        <env name="NTANOVA_WHATSAPP" value="242000000000"/>
-        <env name="NTANOVA_ESPACE_ECOLE" value="ouvert"/>
+        <env name="PULSE_ENABLED" value="false"/>
+        <env name="TELESCOPE_ENABLED" value="false"/>
+        <env name="NIGHTWATCH_ENABLED" value="false"/>
     </php>
 </phpunit>

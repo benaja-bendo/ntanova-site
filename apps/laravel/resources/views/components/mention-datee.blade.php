@@ -1,3 +1,0 @@
-{{-- Une mention datée hors d'une fiche (MentionDatee.astro) : la pastille de la fiche, ses mots, son icône, sa date. --}}
-@props(['mention', 'jour' => null])
-<span class="mention-datee mention-datee-{{ $mention->genre() }}">@if ($mention->icone())<x-icone :nom="$mention->icone()" />@endif<span>{{ $mention->libelle() }}@if ($jour) · <span class="mention-jour">{{ $jour->court() }}</span>@endif</span></span>
