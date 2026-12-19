@@ -159,6 +159,16 @@ class SchoolMembership extends Model
         $query->where('institution_id', $ecole)->where('campus_id', $site)->where('role', RoleEcole::Directeur);
     }
 
+    /** Ni retiré ni échu : suspendu ou à venir, le poste reste pris.
+     * @param  Builder<SchoolMembership>  $query
+     */
+    #[Scope]
+    protected function nonEchus(Builder $query): void
+    {
+        $query->whereNull($this->qualifyColumn('revoked_at'))
+            ->where(fn ($q) => $q->whereNull($this->qualifyColumn('ends_at'))->orWhere($this->qualifyColumn('ends_at'), '>', now()));
+    }
+
     /** Un siège est vacant si un ancien titulaire est parti sans successeur déjà en fonction.
      * @param  Builder<SchoolMembership>  $query
      */

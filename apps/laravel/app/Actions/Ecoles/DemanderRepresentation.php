@@ -28,7 +28,7 @@ class DemanderRepresentation
             $site = $declaration ? $sites->findOrFail($declaration->campus_id) : $sites->publiques()->where('public_number', $champs['numero'])->firstOrFail();
             if (SchoolInvitation::query()->pending()->addressedTo($acteur->email, $acteur->id)->where('role', $role)
                 ->where('institution_id', $site->institution_id)->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))->exists()
-                || SchoolMembership::query()->covering($site)->where('user_id', $acteur->id)->where('role', $role)->whereNull('revoked_at')->exists()) {
+                || SchoolMembership::query()->nonEchus()->covering($site)->where('user_id', $acteur->id)->where('role', $role)->exists()) {
                 throw ValidationException::withMessages(['role' => 'Vérifiez vos invitations ou vos fonctions existantes dans Mon compte.']);
             }
             $demande = RepresentationRequest::query()->ouvertes()->where('campus_id', $site->id)->where('role', $role)->where('user_id', $acteur->id)->first();

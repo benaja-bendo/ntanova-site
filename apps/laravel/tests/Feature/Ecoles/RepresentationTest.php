@@ -100,3 +100,15 @@ test('la démarche se retire, et une invitation arrivée entretemps ne crée auc
     $this->actingAs($personne)->post(route('representation.reagir', $demande), ['geste' => 'retirer', 'revision' => 1])->assertSessionHasNoErrors();
     expect($demande->refresh()->status)->toBe('retiree')->and(SchoolInvitation::count())->toBe(1)->and(SchoolMembership::count())->toBe(0);
 });
+
+test('une direction arrivée à échéance ne bloque pas la reprise de l’école', function () {
+    $site = Campus::factory()->publiee()->create(['public_slug' => 'demo', 'public_number' => 615932]);
+    $ancien = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $ancien->ends_at = now()->subDay();
+    $ancien->save();
+    $agent = agentInterne('gestionnaire_acces');
+    $this->actingAs($ancien->user)->post(route('representation.envoyer'), ['numero' => '615932', 'role' => 'directeur', 'message' => 'Je reprends la direction'])->assertSessionHasNoErrors();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
+        ->post(route('admin.representation.decider', RepresentationRequest::sole()), verificationDirection())->assertSessionHasNoErrors();
+    expect(SchoolInvitation::sole()->recipient_id)->toBe($ancien->user_id);
+});

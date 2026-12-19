@@ -46,6 +46,7 @@ class RenvoyerInvitation
 
             if ($prolonger) {
                 $verrouillee->expires_at = now()->addDays(SchoolInvitation::VALIDITE_EN_JOURS);
+                $verrouillee->bornerAuDepartDeLInvitant();
                 $verrouillee->save();
             }
 

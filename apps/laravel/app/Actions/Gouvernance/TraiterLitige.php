@@ -45,7 +45,10 @@ class TraiterLitige
             $agent = User::query()->sharedLock()->findOrFail($agent->id);
             $ecole = Institution::query()->lockForUpdate()->findOrFail($institution);
             $cas = GovernanceCase::query()->where('institution_id', $ecole->id)->whereNull('closed_at')->lockForUpdate()->findOrFail($id);
-            abort_unless($agent->peutEnInterne('acces') && ! SchoolOwnership::query()->concerne($ecole->id, $cas->campus_id)->where('user_id', $agent->id)->exists(), 403);
+            // Un désaccord sur toute l'école concerne aussi le promoteur d'un seul de ses sites.
+            $titres = SchoolOwnership::query()->where('institution_id', $ecole->id)->whereNull('revoked_at')
+                ->when($cas->campus_id, fn ($q) => $q->where(fn ($portee) => $portee->whereNull('campus_id')->orWhere('campus_id', $cas->campus_id)));
+            abort_unless($agent->peutEnInterne('acces') && ! $titres->where('user_id', $agent->id)->exists(), 403);
             $cas->closed_by = $agent->id;
             $cas->decision = $motif;
             $cas->closed_at = now();

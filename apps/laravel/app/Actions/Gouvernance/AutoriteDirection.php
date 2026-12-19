@@ -47,6 +47,9 @@ class AutoriteDirection
             $sortant->ends_at = $invitation->takes_office_at;
             $sortant->revision++;
             $sortant->save();
+            // Ses invitations en attente expirent avec son mandat : aucun retrait ne viendra les annuler à cette heure.
+            SchoolInvitation::query()->pending()->where('inviter_membership_id', $sortant->id)
+                ->where('expires_at', '>', $invitation->takes_office_at)->update(['expires_at' => $invitation->takes_office_at]);
         }
     }
 

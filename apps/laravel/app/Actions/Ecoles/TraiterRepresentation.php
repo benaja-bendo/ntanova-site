@@ -69,7 +69,7 @@ class TraiterRepresentation
         if (RepresentationRequest::query()->ouvertes()->where('campus_id', $site->id)->where('role', $item->role)->where('id', '!=', $item->id)->exists()) {
             throw ValidationException::withMessages(['canal' => 'Plusieurs personnes revendiquent cette fonction. Examiner les demandes contradictoires avant de décider.']);
         }
-        if (SchoolMembership::query()->covering($site)->where('role', RoleEcole::Directeur)->whereNull('revoked_at')->exists()
+        if (SchoolMembership::query()->nonEchus()->covering($site)->where('role', RoleEcole::Directeur)->exists()
             || SchoolInvitation::query()->pending()->where('institution_id', $site->institution_id)
                 ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))->where('role', $item->role)->exists()) {
             throw ValidationException::withMessages(['canal' => 'Une direction ou une invitation existe déjà. Vérifier la passation ou demander une délégation à l’école.']);

@@ -1,8 +1,10 @@
 <?php
 
 use App\Actions\Gouvernance\NommerDirection;
+use App\Actions\Gouvernance\TraiterLitige;
 use App\Actions\Invitations\AccepterInvitation;
 use App\Actions\Invitations\InviterDansUneEcole;
+use App\Actions\Invitations\RenvoyerInvitation;
 use App\Enums\RoleEcole;
 use App\Enums\StatutInvitation;
 use App\Enums\StatutMandat;
@@ -80,6 +82,35 @@ test('la date programmée ferme le mandat sortant à la seconde prévue, même s
     }
 })->with([true, false]);
 
+test('une passation datée fait expirer à son heure les invitations de la direction sortante', function () {
+    $site = Campus::factory()->create();
+    $sortant = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $titre = SchoolOwnership::factory()->create(['institution_id' => $site->institution_id]);
+    $inviter = fn (string $email) => app(InviterDansUneEcole::class)->handle($sortant->user, $email, RoleEcole::GestionnaireDePage, $site->institution, $site, mandat: $sortant->fresh());
+    $avant = $inviter('avant@exemple.test');
+    $debut = now()->addDays(2)->startOfMinute();
+    app(NommerDirection::class)->handle($titre->user, $site->institution, designation(User::factory()->create(),
+        ['site' => $site->id, 'sortant' => $sortant->id, 'effet' => $debut->copy()->timezone('Africa/Brazzaville')->format('Y-m-d\TH:i')]), $titre);
+    $apres = $inviter('apres@exemple.test');
+    // Même prolongée par l'administration, elle ne dépasse pas la date de départ.
+    app(RenvoyerInvitation::class)->handle($avant, agentInterne('gestionnaire_acces'), prolonger: true);
+    $this->travelTo($debut->copy()->subSecond());
+    expect($avant->refresh()->isPending())->toBeTrue()->and($apres->refresh()->isPending())->toBeTrue();
+    $this->travelTo($debut);
+    expect($avant->refresh()->isPending())->toBeFalse()->and($apres->refresh()->isPending())->toBeFalse();
+});
+
+test('un agent promoteur d’un site ne clôt pas le désaccord qui porte sur toute son école', function () {
+    $agent = agentInterne('gestionnaire_acces');
+    $autre = agentInterne('gestionnaire_acces');
+    $site = Campus::factory()->create();
+    SchoolOwnership::factory()->create(['institution_id' => $site->institution_id, 'campus_id' => $site->id, 'user_id' => $agent->id]);
+    $cas = app(TraiterLitige::class)->ouvrir($autre, $site->institution_id, null, 'Désaccord fictif');
+    $url = route('admin.gouvernance.clore', [$site->institution, $cas]);
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, ['motif' => 'Décision prise'])->assertForbidden();
+    $this->actingAs($autre)->withSession(preuveDeSecondFacteur($autre))->post($url, ['motif' => 'Décision indépendante'])->assertSessionHasNoErrors();
+});
+
 test('un désaccord gèle la passation future déjà acceptée jusqu’à un examen humain', function () {
     $direction = SchoolMembership::factory()->create();
     $titre = SchoolOwnership::factory()->create(['institution_id' => $direction->institution_id]);
@@ -133,8 +164,8 @@ test('l’agent suspend les accès et les rouvre sans toucher à la fiche', func
     $mandat = SchoolMembership::factory()->gestionnaire($site)->create();
     $url = route('admin.gouvernance.espace', [$site->institution, $site]);
     foreach ([['ouvert', 'suspendu', 404], ['suspendu', 'ouvert', 200]] as [$de,$vers,$code]) {
-        $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url,['initial' => $de, 'statut' => $vers, 'motif' => 'Demande documentée'])->assertSessionHasNoErrors();
-        $this->actingAs($mandat->user)->get(route('ecole.espace',$mandat))->assertStatus($code);
+        $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, ['initial' => $de, 'statut' => $vers, 'motif' => 'Demande documentée'])->assertSessionHasNoErrors();
+        $this->actingAs($mandat->user)->get(route('ecole.espace', $mandat))->assertStatus($code);
         $this->get('/ecoles/test-615932/')->assertOk();
     }
 });

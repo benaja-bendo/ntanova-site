@@ -127,6 +127,15 @@ class SchoolInvitation extends Model
         return $this->belongsTo(SchoolMembership::class);
     }
 
+    /** La direction dont le départ est daté ne propose rien au-delà de cette date. */
+    public function bornerAuDepartDeLInvitant(): void
+    {
+        $depart = $this->inviter_membership_id ? SchoolMembership::query()->find($this->inviter_membership_id)?->ends_at : null;
+        if ($depart?->lt($this->expires_at)) {
+            $this->expires_at = $depart;
+        }
+    }
+
     /**
      * Une invitation échue est une invitation expirée, même avant que la commande ne la marque.
      */
