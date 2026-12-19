@@ -195,6 +195,15 @@ export function preparer() {
     executer('createdb', [systeme.PGDATABASE]);
   }
   artisan(['migrate', '--force']);
+  if (!existsSync(fichier('stockage/oauth-private.key')))
+    artisan(['passport:keys', '--length=3072']);
+  artisan(['espaces:clients']);
+  artisan(['espaces:clients'], {
+    APP_URL: 'http://ntanova.localhost:' + ports.alias,
+    ESPACES_SITE: 'ntanova.localhost',
+    ESPACES_ECOLE: 'ecole.ntanova.localhost',
+    ESPACES_RELAIS: 'relais.ntanova.localhost',
+  });
 }
 export function optionsChrome() {
   const cle = new X509Certificate(lire('cert.pem')).publicKey.export({

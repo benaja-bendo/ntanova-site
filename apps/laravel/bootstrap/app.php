@@ -1,13 +1,17 @@
 <?php
 
 use App\Http\Middleware\ExigerAdministration;
+use App\Http\Middleware\ExigerJetonFormulaire;
+use App\Http\Middleware\LierSession;
 use App\Http\Middleware\ProtegerSession;
 use App\Http\Middleware\VerifierHote;
 use App\Http\Responses\ReponseMandatArrete;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
 use Spatie\Permission\Middleware\RoleMiddleware;
 
 $app = Application::configure(basePath: dirname(__DIR__))
@@ -18,7 +22,10 @@ $app = Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->prepend(VerifierHote::class);
-        $middleware->web(append: [ProtegerSession::class]);
+        $middleware->web(append: [LierSession::class, ProtegerSession::class], replace: [
+            PreventRequestForgery::class => ExigerJetonFormulaire::class,
+        ]);
+        $middleware->appendToPriorityList(StartSession::class, LierSession::class);
         $middleware->alias([
             'administration' => ExigerAdministration::class,
             'role' => RoleMiddleware::class,
@@ -33,7 +40,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
 
 // La démonstration isolée ne charge jamais le .env de travail du développeur.
 if (getenv('NTANOVA_ENV_DIR') !== false) {
-    $app->useEnvironmentPath((string) getenv('NTANOVA_ENV_DIR'));
+    $dossier = (string) getenv('NTANOVA_ENV_DIR');
+    $app->useEnvironmentPath($dossier);
+    $app->useStoragePath($dossier.'/stockage');
 }
 
 return $app;

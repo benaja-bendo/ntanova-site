@@ -39,7 +39,17 @@ export async function dansChrome(scenario) {
 export async function remplirConnexion(page, alias, motDePasse = lire('acces')) {
   await page.locator('#email').fill(adresse(alias));
   await page.locator('#password').fill(motDePasse);
+  const tentative = page.waitForResponse(
+    (r) => r.url() === site + '/login' && r.request().method() === 'POST',
+  );
   await page.getByRole('button', { name: 'Se connecter', exact: true }).click();
+  const rep = await tentative;
+  if (rep.status() === 429) {
+    throw new Error(
+      'Trop de tentatives de connexion dans ce profil fictif. Délai demandé en secondes ' +
+        rep.headers()['retry-after'],
+    );
+  }
 }
 
 export async function entree(page, alias, depart = site + '/mon-compte') {

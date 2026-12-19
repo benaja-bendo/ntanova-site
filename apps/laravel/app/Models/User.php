@@ -61,6 +61,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
     public function fermerAutresSessions(bool $toutes = false): void
     {
+        if (config('espaces.hotes')) {
+            DB::table('browser_connections')->where('user_id', $this->id)->whereNull('revoked_at')
+                ->when(! $toutes && session('connexion.id'), fn ($query) => $query->where('id', '!=', session('connexion.id')))
+                ->update(['revoked_at' => now()]);
+        }
         if (config('session.driver') === 'database') {
             DB::table(config('session.table'))->where('user_id', $this->id)
                 ->when(! $toutes, fn ($query) => $query->where('id', '!=', session()->getId()))->delete();
