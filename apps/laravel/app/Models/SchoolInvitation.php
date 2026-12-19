@@ -22,11 +22,15 @@ use Illuminate\Support\Str;
  * Une invitation nominative à un mandat d'école. L'adresse (en minuscules) est la seule
  * qui puisse l'accepter ; aucun jeton n'existe : la personne retrouve l'invitation dans son compte.
  *
+ * @property string|null $school_function_id
+ * @property int|null $function_revision
  * @property RoleEcole $role
  * @property StatutInvitation $status
  * @property CanalVerification|null $verification_channel
  * @property Carbon|null $verified_on
  * @property Carbon $expires_at
+ * @property Carbon|null $access_starts_at
+ * @property Carbon|null $access_ends_at
  * @property Carbon|null $takes_office_at
  * @property Carbon|null $accepted_at
  * @property Carbon|null $cancelled_at
@@ -64,7 +68,7 @@ class SchoolInvitation extends Model
     protected function casts(): array
     {
         return [
-            'from_administration' => 'boolean',
+            'from_administration' => 'boolean', 'access_starts_at' => 'datetime', 'access_ends_at' => 'datetime',
             'role' => RoleEcole::class,
             'status' => StatutInvitation::class,
             'verification_channel' => CanalVerification::class,
@@ -195,8 +199,18 @@ class SchoolInvitation extends Model
             ->where(function (Builder $lieu): void {
                 $lieu->whereNull($this->qualifyColumn('campus_id'))
                     ->orWhereHas('campus', fn (Builder $site) => $site->active())
-                    ->orWhere(fn ($q) => $q->where('role', RoleEcole::Directeur)->whereIn('campus_id', Campus::query()->ouvert()->select('id')));
+                    ->orWhere(fn ($q) => $q->whereIn('role', [RoleEcole::Directeur, RoleEcole::Personnel])->whereIn('campus_id', Campus::query()->ouvert()->select('id')));
             });
+    }
+
+    /** Le droit à inviter peut déjà être échu avant le passage de la commande de maintenance.
+     * @param  Builder<SchoolInvitation>  $query
+     */
+    #[Scope]
+    protected function encoreOffertes(Builder $query): void
+    {
+        $query->pending()->onActivePerimeter()->where(fn ($q) => $q->whereNull('access_ends_at')->orWhere('access_ends_at', '>', now()))
+            ->where(fn ($q) => $q->whereNull('inviter_membership_id')->orWhereIn('inviter_membership_id', SchoolMembership::query()->open()->select('id')));
     }
 
     /**
@@ -209,7 +223,7 @@ class SchoolInvitation extends Model
     #[Scope]
     protected function managedBy(Builder $query, User $user, ?SchoolMembership $actif = null): void
     {
-        $query->where($this->qualifyColumn('role'), RoleEcole::GestionnaireDePage->value)
+        $query->whereIn($this->qualifyColumn('role'), [RoleEcole::GestionnaireDePage, RoleEcole::Personnel])
             ->whereHas('institution', fn (Builder $etablissement) => $etablissement->withoutTrashed())
             ->whereExists(
                 SchoolMembership::query()

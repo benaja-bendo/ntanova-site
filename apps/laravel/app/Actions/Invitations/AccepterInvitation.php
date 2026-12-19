@@ -61,7 +61,7 @@ class AccepterInvitation
             }
 
             $institution = Institution::query()->when($invitation->role === RoleEcole::Directeur, fn ($q) => $q->lockForUpdate(), fn ($q) => $q->sharedLock())->find($invitation->institution_id);
-            $site = $invitation->campus_id === null ? null : Campus::query()->when($invitation->role === RoleEcole::Directeur, fn ($q) => $q->ouvert(), fn ($q) => $q->active())->sharedLock()->find($invitation->campus_id);
+            $site = $invitation->campus_id === null ? null : Campus::query()->when($invitation->role !== RoleEcole::GestionnaireDePage, fn ($q) => $q->ouvert(), fn ($q) => $q->active())->sharedLock()->find($invitation->campus_id);
 
             if ($institution === null || ($invitation->campus_id !== null && ($site === null || $site->institution_id !== $institution->getKey()))) {
                 $this->cloture->annuler($invitation, null, 'Le site ou l’établissement n’est plus disponible.');
@@ -80,13 +80,15 @@ class AccepterInvitation
             } else {
                 $this->verrouillerLesMandatsDeLInvitant($invitation->invited_by);
 
-                if ($invitation->invited_by === $compte->getKey() || ! $this->droit->handle($invitation->invited_by, $invitation->role, $site, $invitation->inviter_membership_id, $invitation->from_administration)) {
+                if ($invitation->invited_by === $compte->getKey()
+                    || ($invitation->role === RoleEcole::Personnel && (! $site || ! $this->droit->delegation($invitation, $site)))
+                    || ! $this->droit->handle($invitation->invited_by, $invitation->role, $site, $invitation->inviter_membership_id, $invitation->from_administration)) {
                     $this->cloture->annuler($invitation, null, 'La personne qui a invité n’a plus le droit de le faire.');
 
                     return InvitationImpossible::invitantSansDroit();
                 }
 
-                $mandat = $this->mandats->handle($compte, $invitation->role, $institution, $site, User::query()->findOrFail($invitation->invited_by));
+                $mandat = $this->mandats->handle($compte, $invitation->role, $institution, $site, User::query()->findOrFail($invitation->invited_by), $invitation);
 
             }
             $invitation->status = StatutInvitation::Acceptee;

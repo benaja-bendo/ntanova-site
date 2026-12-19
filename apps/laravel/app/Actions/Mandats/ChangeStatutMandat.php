@@ -46,10 +46,14 @@ abstract class ChangeStatutMandat
                     throw MandatImpossible::mandatRetire();
                 }
 
+                if ($this->cible() !== StatutMandat::Retire && $verrouille->ends_at && ! $verrouille->ends_at->isFuture()) {
+                    throw new MandatImpossible('Cette attribution est arrivée à échéance.');
+                }
                 $ancien = $verrouille->status;
                 $verrouille->status = $this->cible();
                 $verrouille->status_changed_at = now();
                 $verrouille->revoked_at = $this->cible() === StatutMandat::Retire ? now() : null;
+                $verrouille->revision++;
                 $verrouille->save();
 
                 $this->journal->handle($this->geste(), $verrouille, $ancien, $auteur, $motif);

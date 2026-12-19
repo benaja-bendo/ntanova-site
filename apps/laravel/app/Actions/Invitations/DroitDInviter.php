@@ -4,7 +4,9 @@ namespace App\Actions\Invitations;
 
 use App\Enums\RoleEcole;
 use App\Models\Campus;
+use App\Models\SchoolFunction;
 use App\Models\SchoolInvitation;
+use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Support\Facades\Gate;
 
@@ -18,6 +20,10 @@ class DroitDInviter
     {
         $invitant = User::query()->find($invitantId);
 
+        if ($role === RoleEcole::Personnel) {
+            return $invitant && $mandatId && $site && ! $administration && SchoolMembership::query()->disponibles($invitant)
+                ->where('role', RoleEcole::Directeur)->covering($site)->sharedLock()->find($mandatId) !== null;
+        }
         if ($invitant === null || $role !== RoleEcole::GestionnaireDePage) {
             return false;
         }
@@ -33,5 +39,18 @@ class DroitDInviter
         }
 
         return $administration !== true && Gate::forUser($invitant)->allows('create', [SchoolInvitation::class, $role, $site]);
+    }
+
+    public function delegation(SchoolInvitation $invitation, Campus $site): bool
+    {
+        $direction = SchoolMembership::query()->open()->where('role', RoleEcole::Directeur)->where('user_id', $invitation->invited_by)
+            ->covering($site)->sharedLock()->find($invitation->inviter_membership_id);
+        $fonction = SchoolFunction::query()->pourSite($site)->sharedLock()->find($invitation->school_function_id);
+        $fin = $invitation->access_ends_at;
+
+        return $direction && $fonction && $fonction->revision === $invitation->function_revision
+            && (! $fin || $fin->isFuture())
+            && (! $direction->ends_at || ($fin && $fin->lte($direction->ends_at)))
+            && (! $fin || ! $invitation->access_starts_at || $fin->gt($invitation->access_starts_at));
     }
 }

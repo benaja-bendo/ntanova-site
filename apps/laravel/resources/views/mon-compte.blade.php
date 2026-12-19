@@ -25,6 +25,7 @@
     @endforelse
     <p><a href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
     <p><a href="{{ route('representation.index') }}">Représenter une école</a></p>
+    <p><a href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
     @if ($administration || $relais)
         <h2>Mes espaces NTanova</h2>
         @if ($administration)<a class="choix" href="{{ route('admin') }}">Administration</a>@endif
@@ -37,6 +38,12 @@
         <li>
             {{ $invitation->institution->name }}@if ($invitation->campus) · {{ $invitation->campus->displayName() }}@endif<br>
             Rôle : {{ $invitation->libelle() }}, jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}
+            <x-dates-mandat :debut="$invitation->access_starts_at ?? $invitation->takes_office_at" :fin="$invitation->access_ends_at"/>
+            @if ($invitation->fonction)
+                @foreach ($invitation->fonction->permissions as $permission)
+                    <p>{{ \App\Models\SchoolFunction::DROITS[$permission] }}</p>
+                @endforeach
+            @endif
             <form method="POST" action="{{ route('mon-compte.invitations.accepter', $invitation) }}">
                 @csrf
                 <button type="submit">Accepter</button>

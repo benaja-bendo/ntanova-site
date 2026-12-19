@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Http\Controllers\Ecole;
+
+use App\Actions\Mandats\DeleguerFonction;
+use App\Actions\Mandats\GererEquipe;
+use App\Enums\RoleEcole;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\DeleguerFonctionRequest;
+use App\Models\Campus;
+use App\Models\SchoolFunction;
+use App\Models\SchoolInvitation;
+use App\Models\SchoolMembership;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Spatie\Activitylog\Models\Activity;
+
+class EquipeController extends Controller
+{
+    public function index(Request $request, string $mandat): View
+    {
+        $direction = $this->direction($request, $mandat);
+        $sites = Campus::query()->ouvert()->where('institution_id', $direction->institution_id)
+            ->when($direction->campus_id, fn ($q) => $q->whereKey($direction->campus_id))->orderBy('label')->get();
+        $fonctions = SchoolFunction::query()->where('institution_id', $direction->institution_id)
+            ->where(fn ($q) => $q->whereNull('campus_id')->orWhereIn('campus_id', $sites->modelKeys()))->with('campus')->orderBy('name')->get();
+        $equipe = SchoolMembership::query()->equipe($direction)->with(['user:id,name', 'campus:id,label', 'fonction'])
+            ->orderByRaw('revoked_at is not null')->orderByDesc('status_changed_at')->orderBy('id')->paginate(15);
+        $invitations = SchoolInvitation::query()->managedBy($request->user(), $direction)->encoreOffertes()
+            ->where('role', RoleEcole::Personnel)->with(['fonction', 'campus:id,label', 'institution:id,name'])->latest()->get();
+
+        return view('ecole.equipe', compact('direction', 'sites', 'fonctions', 'equipe', 'invitations'));
+    }
+
+    public function inviter(DeleguerFonctionRequest $request, string $mandat, DeleguerFonction $action): RedirectResponse
+    {
+        $action->handle($request->user(), $mandat, $request->validated());
+
+        return redirect()->route('equipe.index', $mandat)->with('status', 'Invitation enregistrée. La personne devra l’accepter pour entrer.');
+    }
+
+    public function modifier(Request $request, string $mandat, string $membre, GererEquipe $action): RedirectResponse
+    {
+        $champs = $request->validate(['revision' => 'required|integer|min:1', 'geste' => 'required|in:suspendre,retablir,retirer', 'motif' => 'required|string|min:3|max:500']);
+        $action->handle($request->user(), $mandat, $membre, $champs['geste'], (int) $champs['revision'], $champs['motif']);
+
+        return back()->with('status', 'Attribution mise à jour.');
+    }
+
+    public function historique(Request $request, string $mandat, string $membre): View
+    {
+        $direction = $this->direction($request, $mandat);
+        $personne = SchoolMembership::query()->equipe($direction)->with(['user:id,name', 'campus:id,label', 'fonction'])->findOrFail($membre);
+        $journal = Activity::query()->whereIn('log_name', ['mandats', 'equipe'])->where('subject_type', $personne->getMorphClass())
+            ->where('subject_id', $personne->id)->latest('id')->paginate(30);
+
+        return view('ecole.historique', compact('direction', 'personne', 'journal'));
+    }
+
+    private function direction(Request $request, string $id): SchoolMembership
+    {
+        return SchoolMembership::query()->disponibles($request->user())->where('role',RoleEcole::Directeur)->with('campus','institution')->findOrFail($id);
+    }
+}

@@ -43,12 +43,12 @@ class InvitationEcole extends Notification implements ShouldQueue
      */
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return SchoolInvitation::query()->pending()->whereKey($this->invitation->getKey())->exists();
+        return SchoolInvitation::query()->encoreOffertes()->whereKey($this->invitation->getKey())->exists();
     }
 
     public function toMail(object $notifiable): MailMessage
     {
-        $invitation = $this->invitation->loadMissing(['institution', 'campus']);
+        $invitation = $this->invitation->loadMissing(['institution', 'campus', 'fonction']);
         $limite = $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->locale('fr')->translatedFormat('j F Y');
 
         $message = (new MailMessage)

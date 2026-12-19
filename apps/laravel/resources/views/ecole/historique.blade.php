@@ -1,0 +1,15 @@
+<x-mise-en-page titre="Historique de l’attribution">
+    <a href="{{ route('equipe.index',$direction) }}">Équipe</a>
+    <h2>{{ $personne->user->name }}</h2>
+    <p>{{ $personne->libelle() }} · {{ $personne->campus?->displayName() ?? 'Tout l’établissement' }}</p>
+    @forelse ($journal as $entree)
+        <article class="dossier">
+            <h3>{{ ['accorde'=>'Attribution','suspendu'=>'Suspension','retabli'=>'Rétablissement','retire'=>'Retrait','motif_retablissement'=>'Motif du rétablissement'][$entree->event] ?? 'Changement' }}</h3>
+            <p>{{ $entree->created_at->copy()->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }}</p>
+            @if ($entree->properties['motif'] ?? null)<p>{{ $entree->properties['motif'] }}</p>@endif
+        </article>
+    @empty
+        <p>Aucun changement enregistré ici.</p>
+    @endforelse
+    {{ $journal->links() }}
+</x-mise-en-page>

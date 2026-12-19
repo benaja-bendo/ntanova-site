@@ -45,6 +45,7 @@ class AutoriteDirection
         }
         if ($sortant && $invitation->takes_office_at) {
             $sortant->ends_at = $invitation->takes_office_at;
+            $sortant->revision++;
             $sortant->save();
         }
     }

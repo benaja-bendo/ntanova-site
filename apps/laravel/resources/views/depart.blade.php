@@ -1,0 +1,25 @@
+<x-mise-en-page :titre="$seul ? 'Rendre une fonction' : 'Quitter l’établissement'">
+    <h2>{{ $ecole->name }}</h2>
+    <p>Ces accès prendront fin dès votre confirmation, y compris les fonctions suspendues ou à venir.</p>
+    <ul>
+        @foreach ($mandats as $m)
+            <li>{{ $m->libelle() }} · {{ $m->campus?->displayName() ?? 'Tout l’établissement' }} · {{ $m->etatLisible() }}</li>
+        @endforeach
+    </ul>
+    @if ($directeur)
+        <p class="attention">Vous quittez la direction. Le poste pourra rester vacant. Prévenez le promoteur ou NTanova pour préparer la passation. Les délégations acceptées continueront jusqu’à leur échéance ou leur retrait.</p>
+    @endif
+    @if ($titres->count())
+        <p class="attention">Vos accès de promoteur seront fermés. NTanova devra examiner la représentation. Ce geste ne constitue pas une cession de propriété.</p>
+    @endif
+    <p>{{ $envoyees->count() }} invitation(s) envoyées et {{ $invitations->count() }} invitation(s) reçues seront annulées. {{ $demandes->count() }} demande(s) de représentation seront retirées.</p>
+    <p>Votre compte personnel et les autres établissements restent inchangés. Les dossiers conservés par l’établissement subsistent.</p>
+    <form method="post" action="{{ route('acces.quitter',$ecole) }}">
+        @csrf
+        <input type="hidden" name="mandat" value="{{ $seul }}">
+        <input type="hidden" name="preuve" value="{{ $preuve }}">
+        <label><input type="checkbox" name="confirmation" value="1" required> Je comprends qu’un retour demandera une nouvelle autorisation.</label>
+        <button name="geste" value="retirer">{{ $seul ? 'Rendre cette fonction' : 'Quitter cet établissement' }}</button>
+    </form>
+    <p><a href="{{ route('acces.index') }}">Annuler</a></p>
+</x-mise-en-page>

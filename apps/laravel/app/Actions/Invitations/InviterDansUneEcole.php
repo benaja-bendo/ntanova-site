@@ -9,6 +9,7 @@ use App\Enums\StatutInvitation;
 use App\Exceptions\InvitationImpossible;
 use App\Models\Campus;
 use App\Models\Institution;
+use App\Models\SchoolFunction;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
@@ -45,6 +46,9 @@ class InviterDansUneEcole
         ?SchoolMembership $mandat = null,
         ?bool $administration = null,
         array $nomination = [],
+        ?SchoolFunction $fonction = null,
+        ?Carbon $debut = null,
+        ?Carbon $fin = null,
     ): SchoolInvitation {
         $email = Str::lower(trim($email));
         $note = $note === null ? null : trim($note);
@@ -77,7 +81,7 @@ class InviterDansUneEcole
         }
 
         try {
-            $invitation = DB::transaction(fn () => $this->creer($invitant, $email, $role, $institution, $site, $canal, $verifieLe, $note, $mandat, $administration, $nomination), 3);
+            $invitation = DB::transaction(fn () => $this->creer($invitant, $email, $role, $institution, $site, $canal, $verifieLe, $note, $mandat, $administration, $nomination, $fonction, $debut, $fin), 3);
         } catch (UniqueConstraintViolationException) {
             throw InvitationImpossible::dejaEnAttente();
         }
@@ -101,6 +105,9 @@ class InviterDansUneEcole
         ?SchoolMembership $mandat,
         ?bool $administration,
         array $nomination,
+        ?SchoolFunction $fonction,
+        ?Carbon $debut,
+        ?Carbon $fin,
     ): SchoolInvitation {
         $interne = $administration ?? ($mandat === null && $invitant->peutEnInterne('acces'));
         if ($role === RoleEcole::Directeur) {
@@ -118,16 +125,20 @@ class InviterDansUneEcole
             throw InvitationImpossible::lieuInactif();
         }
 
-        if ($site !== null && ! Campus::query()->when($role === RoleEcole::Directeur, fn ($q) => $q->ouvert(), fn ($q) => $q->active())->whereKey($site->getKey())->where('institution_id', $institution->getKey())->sharedLock()->exists()) {
+        if ($site !== null && ! Campus::query()->when($role !== RoleEcole::GestionnaireDePage, fn ($q) => $q->ouvert(), fn ($q) => $q->active())->whereKey($site->getKey())->where('institution_id', $institution->getKey())->sharedLock()->exists()) {
             throw InvitationImpossible::lieuInactif();
         }
 
+        if (($role === RoleEcole::Personnel) !== ($fonction !== null)) {
+            throw InvitationImpossible::nonAutorisee();
+        }
         $identiques = SchoolInvitation::query()
             ->where('status', StatutInvitation::EnAttente->value)
             ->where('email', $email)
             ->where('institution_id', $institution->getKey())
             ->where('campus_id', $site?->getKey())
             ->where('role', $role->value)
+            ->where('school_function_id', $fonction?->id)
             ->lockForUpdate()
             ->get();
 
@@ -157,6 +168,15 @@ class InviterDansUneEcole
         $invitation->recipient_id = User::query()->whereRaw('lower(email) = ?', [$email])->value('id');
         if ($role === RoleEcole::Directeur) {
             $this->autorite->preparer($invitation, $nomination);
+        }
+        if ($fonction) {
+            $invitation->school_function_id = $fonction->id;
+            $invitation->function_revision = $fonction->revision;
+            $invitation->access_starts_at = $debut;
+            $invitation->access_ends_at = $fin;
+            if (! $site || ! $this->droit->delegation($invitation, $site)) {
+                throw new InvitationImpossible('La fonction ou la durée dépasse votre mandat. Vérifiez la portée et l’échéance.');
+            }
         }
         $invitation->save();
 

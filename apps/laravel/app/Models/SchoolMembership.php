@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
  * Un mandat relie un compte, un rôle d'école, un établissement et, selon le rôle, un site.
  * Un site vide désigne tout l'établissement.
  *
+ * @property string|null $school_function_id
  * @property RoleEcole $role
  * @property StatutMandat $status
  * @property Carbon $granted_at
@@ -32,6 +33,29 @@ class SchoolMembership extends Model
 {
     /** @use HasFactory<SchoolMembershipFactory> */
     use HasFactory, HasUuids;
+
+    protected $attributes = ['revision' => 1];
+
+    public function etatLisible(): string
+    {
+        return match (true) {
+            $this->revoked_at !== null => 'Retiré',
+            $this->ends_at && ! $this->ends_at->isFuture() => 'Échu',
+            $this->status === StatutMandat::Suspendu => 'Suspendu',
+            $this->starts_at?->isFuture() => 'À venir',
+            default => 'Actif',
+        };
+    }
+
+    /** @param Builder<SchoolMembership> $query */
+    #[Scope]
+    protected function equipe(Builder $query, self $direction): void
+    {
+        $query->where('institution_id', $direction->institution_id)->where('user_id', '!=', $direction->user_id)
+            ->whereIn('role', [RoleEcole::GestionnaireDePage, RoleEcole::ResponsableDePage, RoleEcole::Personnel])
+            ->when($direction->campus_id, fn ($q) => $q->where('campus_id', $direction->campus_id))
+            ->where(fn ($q) => $q->whereNull('campus_id')->orWhereIn('campus_id', Campus::query()->ouvert()->select('id')));
+    }
 
     /** @return BelongsTo<SchoolFunction,$this> */
     public function fonction(): BelongsTo
