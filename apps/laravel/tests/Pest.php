@@ -4,6 +4,7 @@ use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\Concurrence\ConcurrenceTestCase;
 use Tests\TestCase;
@@ -76,4 +77,17 @@ function compteAdministrateur(): User
     Spatie\Permission\Models\Role::findOrCreate(Role::Administrateur->value, 'web');
 
     return tap(User::factory()->create(), fn (User $compte) => $compte->assignRole(Role::Administrateur));
+}
+
+/**
+ * Lance `reprise:supabase` et rend son code de sortie et son affichage.
+ *
+ * @param  array<string, mixed>  $options
+ * @return array{0: int, 1: string}
+ */
+function lancerLaReprise(array $options = []): array
+{
+    $code = Artisan::call('reprise:supabase', $options);
+
+    return [$code, Artisan::output()];
 }

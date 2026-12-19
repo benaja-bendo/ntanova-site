@@ -1,0 +1,249 @@
+<?php
+
+namespace Tests\Fixtures;
+
+use Illuminate\Database\Connection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use PDO;
+
+/**
+ * La source de test de la reprise : une base séparée `ntanova_source_test` (dans le même PostgreSQL que
+ * les tests), au schéma minimal de Supabase. Ses tables portent les mêmes noms que celles de Laravel
+ * (`institutions`, `campuses`, `school_memberships`) : elles ne peuvent pas cohabiter avec elles.
+ * Toutes les données sont fictives (domaine `exemple.test`).
+ */
+final class SourceSupabaseDeTest
+{
+    public const BASE = 'ntanova_source_test';
+
+    /** Un vrai hash de Go (GoTrue), `$2a$`, du mot de passe « mot-de-passe-fictif ». */
+    public const HASH_2A = '$2a$10$dO1whhXkgsSjuvwktgYWoO7C0201muBvEdtOdhNxcOetzOL4xsCBi';
+
+    public const MOT_DE_PASSE = 'mot-de-passe-fictif';
+
+    /**
+     * Crée la base si besoin, refait le schéma et branche la connexion `source`.
+     */
+    public static function preparer(): Connection
+    {
+        self::creerLaBaseSiBesoin();
+
+        config(['database.connections.source' => [
+            ...config('database.connections.pgsql'),
+            'url' => null,
+            'database' => self::BASE,
+        ]]);
+        DB::purge('source');
+
+        /** @var Connection $source */
+        $source = DB::connection('source');
+
+        // Le schéma est refait à chaque test : un test peut en retirer une contrainte pour fabriquer une donnée incohérente.
+        $source->unprepared(self::SCHEMA);
+
+        return $source;
+    }
+
+    /**
+     * Le contenu de toutes les tables, en un seul condensé : deux condensés égaux, rien n'a changé.
+     */
+    public static function instantane(Connection $source): string
+    {
+        $parties = [];
+
+        foreach (['auth.users', 'public.profiles', 'public.relais', 'prive.admins', 'public.institutions', 'public.campuses', 'public.school_memberships'] as $table) {
+            $parties[] = $table.'='.$source->scalar("select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') from $table t");
+        }
+
+        return implode(';', $parties);
+    }
+
+    /**
+     * @param  array<string, mixed>  $surcharge
+     */
+    public static function compte(Connection $source, array $surcharge = [], ?string $nom = 'Personne Fictive'): string
+    {
+        $id = $surcharge['id'] ?? (string) Str::uuid();
+
+        $source->table('auth.users')->insert([
+            'id' => $id,
+            'email' => Str::before($id, '-').'@exemple.test',
+            'encrypted_password' => self::HASH_2A,
+            'email_confirmed_at' => '2026-03-01 08:00:00+00',
+            'created_at' => '2026-02-01 08:00:00+00',
+            'is_anonymous' => false,
+            ...$surcharge,
+        ]);
+
+        if ($nom !== null) {
+            $source->table('public.profiles')->insert(['id' => $id, 'display_name' => $nom]);
+        }
+
+        return $id;
+    }
+
+    public static function relais(Connection $source, string $compte, string $statut = 'actif'): void
+    {
+        $source->table('public.relais')->insert(['id' => $compte, 'statut' => $statut]);
+    }
+
+    public static function administrateur(Connection $source, string $compte): void
+    {
+        $source->table('prive.admins')->insert(['id' => $compte]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $surcharge
+     */
+    public static function etablissement(Connection $source, array $surcharge = []): string
+    {
+        $id = $surcharge['id'] ?? (string) Str::uuid();
+
+        $source->table('public.institutions')->insert([
+            'id' => $id,
+            'name' => 'Collège Fictif '.Str::before($id, '-'),
+            'kind' => 'privee',
+            ...$surcharge,
+        ]);
+
+        return $id;
+    }
+
+    /**
+     * @param  array<string, mixed>  $surcharge
+     */
+    public static function site(Connection $source, string $etablissement, array $surcharge = []): string
+    {
+        $id = $surcharge['id'] ?? (string) Str::uuid();
+
+        $source->table('public.campuses')->insert([
+            'id' => $id,
+            'institution_id' => $etablissement,
+            'label' => 'Site '.Str::before($id, '-'),
+            ...$surcharge,
+        ]);
+
+        return $id;
+    }
+
+    /**
+     * @param  array<string, mixed>  $surcharge
+     */
+    public static function mandat(Connection $source, string $compte, string $etablissement, ?string $site = null, string $role = 'responsable', string $statut = 'actif', array $surcharge = []): string
+    {
+        $id = $surcharge['id'] ?? (string) Str::uuid();
+        $retire = $statut === 'retire';
+
+        $source->table('public.school_memberships')->insert([
+            'id' => $id,
+            'account_id' => $compte,
+            'institution_id' => $etablissement,
+            'campus_id' => $site,
+            'role' => $role,
+            'status' => $statut,
+            'institution_name' => 'Nom du moment',
+            'campus_name' => $site === null ? null : 'Site du moment',
+            'granted_at' => '2026-04-01 09:00:00+00',
+            'status_changed_at' => '2026-05-01 09:00:00+00',
+            'revoked_at' => $retire ? '2026-05-01 09:00:00+00' : null,
+            ...$surcharge,
+        ]);
+
+        return $id;
+    }
+
+    private static function creerLaBaseSiBesoin(): void
+    {
+        $config = config('database.connections.pgsql');
+        $dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', $config['host'], $config['port'], $config['database']);
+        // Une connexion à part : CREATE DATABASE refuse de tourner dans la transaction du test.
+        $pdo = new PDO($dsn, $config['username'], $config['password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+
+        $existe = $pdo->query("select 1 from pg_database where datname = '".self::BASE."'")->fetchColumn();
+
+        if ($existe === false) {
+            $pdo->exec('create database '.self::BASE.' owner '.$config['username']);
+        }
+    }
+
+    private const SCHEMA = <<<'SQL'
+        drop schema if exists auth cascade;
+        drop schema if exists prive cascade;
+        drop table if exists public.profiles, public.relais, public.school_memberships, public.campuses, public.institutions cascade;
+        create schema auth;
+        create schema prive;
+
+        create table auth.users (
+            id uuid primary key,
+            email varchar(255),
+            encrypted_password varchar(255),
+            email_confirmed_at timestamptz,
+            created_at timestamptz,
+            banned_until timestamptz,
+            deleted_at timestamptz,
+            raw_user_meta_data jsonb,
+            is_anonymous boolean not null default false,
+            is_sso_user boolean not null default false
+        );
+        create unique index users_email_partial_key on auth.users (email) where is_sso_user = false;
+
+        create table public.profiles (
+            id uuid primary key,
+            display_name text not null default '',
+            created_at timestamptz not null default now(),
+            updated_at timestamptz not null default now()
+        );
+
+        create table public.relais (
+            id uuid primary key,
+            google_sub text unique,
+            prenom text not null default '',
+            statut text not null default 'en_attente' check (statut in ('en_attente', 'actif', 'suspendu')),
+            cree_le timestamptz not null default now(),
+            active_le timestamptz,
+            applied_at timestamptz
+        );
+
+        create table prive.admins (id uuid primary key);
+
+        create table public.institutions (
+            id uuid primary key default gen_random_uuid(),
+            name text not null check (length(btrim(name)) between 1 and 200),
+            kind text not null default 'non_indique' check (kind in ('publique', 'privee', 'confessionnelle', 'non_indique')),
+            created_at timestamptz not null default now(),
+            updated_at timestamptz not null default now()
+        );
+
+        create table public.campuses (
+            id uuid primary key default gen_random_uuid(),
+            institution_id uuid not null references public.institutions (id),
+            label text check (length(btrim(label)) between 1 and 120),
+            publication text not null default 'brouillon' check (publication in ('brouillon', 'publiee', 'retiree')),
+            retired_at timestamptz,
+            created_at timestamptz not null default now(),
+            updated_at timestamptz not null default now()
+        );
+
+        create table public.school_memberships (
+            id uuid primary key default gen_random_uuid(),
+            account_id uuid not null references public.profiles (id),
+            institution_id uuid not null,
+            campus_id uuid,
+            role text not null check (role in ('responsable', 'tient_la_page')),
+            status text not null default 'actif' check (status in ('actif', 'suspendu', 'retire')),
+            institution_name text not null,
+            campus_name text,
+            invitation_id uuid,
+            reopened_from uuid,
+            granted_at timestamptz not null default now(),
+            status_changed_at timestamptz not null default now(),
+            revoked_at timestamptz,
+            check (role <> 'tient_la_page' or campus_id is not null),
+            check ((campus_id is null) = (campus_name is null)),
+            check ((status = 'retire') = (revoked_at is not null))
+        );
+        create unique index school_memberships_un_seul_ouvert on public.school_memberships (account_id, institution_id, campus_id, role)
+            nulls not distinct where status in ('actif', 'suspendu');
+        SQL;
+}
