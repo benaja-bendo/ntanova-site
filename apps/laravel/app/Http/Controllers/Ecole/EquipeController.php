@@ -60,6 +60,6 @@ class EquipeController extends Controller
 
     private function direction(Request $request, string $id): SchoolMembership
     {
-        return SchoolMembership::query()->disponibles($request->user())->where('role',RoleEcole::Directeur)->with('campus','institution')->findOrFail($id);
+        return SchoolMembership::query()->disponibles($request->user())->where('role', RoleEcole::Directeur)->with('campus', 'institution')->findOrFail($id);
     }
 }

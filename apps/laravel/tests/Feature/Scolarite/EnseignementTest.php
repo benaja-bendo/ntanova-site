@@ -145,7 +145,7 @@ test('la date limite de réponse et le départ complet sont relus même dans une
     $this->get(route('acces.consequences', $site->institution))->assertOk();
     $actualisee = $action->handle($compte, $site->institution_id, null)['preuve'];
     $this->post(route('acces.quitter', $site->institution), ['confirmation' => 1, 'preuve' => $actualisee])->assertRedirect()->assertSessionHasNoErrors();
-    $this->get(route('enseignement.cours',$nouveau))->assertNotFound();
-    $this->get(route('scolarite.etudiant',$lien))->assertNotFound();
+    $this->get(route('enseignement.cours', $nouveau))->assertNotFound();
+    $this->get(route('scolarite.etudiant', $lien))->assertNotFound();
     expect($annee->fresh()->closed_at)->toBeNull()->and($cours->fresh()->revoked_at)->not->toBeNull();
 });

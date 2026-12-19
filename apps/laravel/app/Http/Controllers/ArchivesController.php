@@ -43,6 +43,6 @@ class ArchivesController extends Controller
         $demandes = ArchiveCorrection::query()->whereHas('autorisation', fn ($a) => $a->where('user_id', $request->user()->id))
             ->with('autorisation.inscription.campus.institution')->orderByDesc('id')->paginate(10);
 
-        return view('archives.suivi',compact('demandes'));
+        return view('archives.suivi', compact('demandes'));
     }
 }

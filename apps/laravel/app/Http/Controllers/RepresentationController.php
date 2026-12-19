@@ -38,6 +38,6 @@ class RepresentationController extends Controller
         $champs = $request->validate(['geste' => 'required|in:retirer,repondre', 'revision' => 'required|integer|min:1', 'message' => 'required_if:geste,repondre|nullable|string|max:500']);
         $action->handle($request->user(), $id, $champs, false);
 
-        return redirect()->route('representation.index')->with('status','Demande mise à jour.');
+        return redirect()->route('representation.index')->with('status', 'Demande mise à jour.');
     }
 }

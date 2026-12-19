@@ -114,8 +114,8 @@ test('la perte du cours empêche de valider une correction ouverte et le refus c
     $this->actingAs($validation->user)->post($decision, resultatFictif('accepter', 2, ['correction' => $demande->id]))->assertConflict();
     $this->actingAs($autre->user)->post($action, resultatFictif('corriger', 2, ['note' => 16, 'motif' => 'Nouvelle vérification']))->assertSessionHasNoErrors();
     expect($demande->fresh()->status)->toBe('caduque');
-    $nouvelle = ResultCorrection::where('status','attente')->sole();
-    $this->actingAs($validation->user)->post($decision,resultatFictif('refuser',3,['correction' => $demande->id]))->assertNotFound();
-    $this->post($decision,['geste' => 'refuser', 'revision' => 3, 'correction' => $nouvelle->id])->assertSessionHasNoErrors();
+    $nouvelle = ResultCorrection::where('status', 'attente')->sole();
+    $this->actingAs($validation->user)->post($decision, resultatFictif('refuser', 3, ['correction' => $demande->id]))->assertNotFound();
+    $this->post($decision, ['geste' => 'refuser', 'revision' => 3, 'correction' => $nouvelle->id])->assertSessionHasNoErrors();
     expect($nouvelle->fresh()->status)->toBe('refusee')->and($resultat->fresh()->score)->toBe('12');
 });

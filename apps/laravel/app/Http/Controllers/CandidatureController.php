@@ -51,6 +51,6 @@ class CandidatureController extends Controller
             ...$request->only(['nomEnseigne', 'typeEcole', 'repere', 'id', 'prisLe']), 'type' => 'releve', 'niveaux' => [],
         ]);
 
-        return to_route('relais')->with('status','Relevé transmis pour examen.');
+        return to_route('relais')->with('status', 'Relevé transmis pour examen.');
     }
 }

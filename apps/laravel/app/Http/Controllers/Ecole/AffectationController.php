@@ -39,6 +39,6 @@ class AffectationController extends Controller
         $champs = $request->validate(['revision' => 'required|integer|min:1', 'confirmation' => 'accepted']);
         $action->retirer($request->user(), $mandat, $site, $cours, (int) $champs['revision']);
 
-        return back()->with('status','Accès à ce cours retiré.');
+        return back()->with('status', 'Accès à ce cours retiré.');
     }
 }

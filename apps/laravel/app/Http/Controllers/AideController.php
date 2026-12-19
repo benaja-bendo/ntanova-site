@@ -39,6 +39,6 @@ class AideController extends Controller
         $champs = $request->validate(['revision' => 'required|integer|min:1']);
         $action->agir($request->user(), $id, [...$champs, 'geste' => 'retirer'], 'auteur');
 
-        return to_route('aide.index')->with('status','Demande retirée.');
+        return to_route('aide.index')->with('status', 'Demande retirée.');
     }
 }

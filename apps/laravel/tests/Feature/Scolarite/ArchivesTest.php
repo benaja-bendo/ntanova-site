@@ -179,6 +179,6 @@ test('un ancien étudiant peut quitter entièrement l’école sans supprimer so
     $this->get(route('acces.consequences', $site->institution))->assertSee($accord->document->title);
     $this->post(route('acces.quitter', $site->institution), ['confirmation' => 1, 'preuve' => $preuve])->assertSessionHasNoErrors();
     $this->get(route('mon-compte'))->assertOk()->assertDontSee($site->institution->name);
-    $this->get(route('archives.document',$accord))->assertNotFound();
+    $this->get(route('archives.document', $accord))->assertNotFound();
     expect(Enrollment::count())->toBe(1)->and(AcademicDocument::count())->toBe(1)->and($accord->fresh()->revoked_at)->not->toBeNull();
 });

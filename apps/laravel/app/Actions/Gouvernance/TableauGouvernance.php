@@ -49,6 +49,6 @@ class TableauGouvernance
             $portees[] = compact('site', 'sortant', 'suivant', 'mode', 'peutNommer', 'vacance', 'attente');
         }
 
-        return compact('ecole', 'titre', 'portees', 'sites') + ($titre ? [] : compact('titres','dossiers'));
+        return compact('ecole', 'titre', 'portees', 'sites') + ($titre ? [] : compact('titres', 'dossiers'));
     }
 }

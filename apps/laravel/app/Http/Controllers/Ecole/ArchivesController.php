@@ -57,8 +57,8 @@ class ArchivesController extends Controller
     {
         $champs = $request->validate(['decision' => ['required', Rule::in(array_keys(ArchiveCorrection::REPONSES))],
             'autorisation' => 'required_if:decision,remplace|nullable|uuid', 'confirmation' => 'accepted']);
-        $action->repondre($request->user(),$mandat,$site,$demande,$champs['decision'],$champs['autorisation'] ?? null);
+        $action->repondre($request->user(), $mandat, $site, $demande, $champs['decision'], $champs['autorisation'] ?? null);
 
-        return back()->with('status','Réponse enregistrée.');
+        return back()->with('status', 'Réponse enregistrée.');
     }
 }
