@@ -9,4 +9,12 @@ enum RoleEcole: string
 {
     case Directeur = 'directeur';
     case GestionnaireDePage = 'gestionnaire_de_page';
+
+    public function libelle(): string
+    {
+        return match ($this) {
+            self::Directeur => 'Directeur',
+            self::GestionnaireDePage => 'Gestionnaire de page',
+        };
+    }
 }
