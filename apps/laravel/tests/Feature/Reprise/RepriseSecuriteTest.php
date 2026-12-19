@@ -66,7 +66,8 @@ test('l\'essai à blanc, par défaut, ne laisse rien dans la cible mais dit ce q
         ->and(DB::transactionLevel())->toBe($niveau)
         ->and(etatDeLaCible())->toBe(['users' => 0, 'roles' => 0, 'institutions' => 0, 'campuses' => 0, 'mandats' => 0, 'journal' => 0])
         ->and($sortie)->toContain('ESSAI À BLANC')->toContain('rien n’a été écrit')
-        ->and($sortie)->toMatch('/repris\s+4/');
+        ->and($sortie)->toMatch('/repris\s+4/')
+        ->and($sortie)->toContain('compte : sans_mot_de_passe');
 });
 
 test('--ecrire reprend tout, et une seule entrée de journal ne porte que des nombres', function () {

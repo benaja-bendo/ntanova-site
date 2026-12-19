@@ -77,7 +77,7 @@ class RapportDeReprise
             $lignes[] = 'Ignorés, par motif';
 
             foreach ($ignores as $cle => $n) {
-                $lignes[] = sprintf('  %-52s %d', $cle, $n);
+                $lignes[] = sprintf('  %-52s %d', str_replace(['ignore.', '.'], ['', ' : '], $cle), $n);
             }
         }
 
