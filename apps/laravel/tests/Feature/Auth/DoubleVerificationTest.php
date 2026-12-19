@@ -107,3 +107,10 @@ test('un appareil déjà confirmé ne peut pas être remplacé par une nouvelle 
         ->post(route('two-factor.enable'), ['force' => true])->assertForbidden();
     expect($user->refresh()->two_factor_secret)->toBe($cle);
 });
+
+test('les routes de connexion et de secours restent uniques et indépendantes des invitations', function () {
+    $itineraires = collect(app('router')->getRoutes()->getRoutes())
+        ->filter(fn ($route) => $route->named('*google.*', '*appareil.*'));
+    expect($itineraires)->toHaveCount(5)
+        ->and($itineraires->contains(fn ($route) => str_contains($route->uri(), 'invitations')))->toBeFalse();
+});
