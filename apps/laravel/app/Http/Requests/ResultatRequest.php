@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class ResultatRequest extends FormRequest
+{
+    /** @return array<string,string> */
+    public function rules(): array
+    {
+        return [
+            'geste' => 'required|in:saisir,publier,corriger,accepter,refuser',
+            'revision' => 'required|integer|min:0',
+            'note' => 'required_if:geste,saisir,corriger|nullable|integer|min:0|max:20',
+            'motif' => 'required_if:geste,corriger|nullable|string|max:300',
+            'correction' => 'required_if:geste,accepter,refuser|nullable|uuid',
+            'confirmation' => 'accepted_if:geste,publier,accepter',
+        ];
+    }
+}

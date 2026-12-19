@@ -71,14 +71,6 @@ class TeachingAssignment extends Model
             ->whereHas('groupe.campus', fn ($site) => $site->ouvert());
     }
 
-    /** @param Builder<TeachingAssignment> $query */
-    #[Scope]
-    protected function enAttente(Builder $query): void
-    {
-        $query->whereNull('accepted_at')->whereNull('revoked_at')->where('invitation_expires_at', '>', now())
-            ->whereHas('mandat', fn ($q) => $q->open());
-    }
-
     public function permet(string $geste): bool
     {
         return isset(self::DROITS[$geste]) && in_array($geste, $this->permissions, true);

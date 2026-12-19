@@ -2,10 +2,15 @@
 
 use App\Models\AcademicGroup;
 use App\Models\AcademicLink;
+use App\Models\AcademicResult;
 use App\Models\Campus;
 use App\Models\Enrollment;
+use App\Models\ResultCorrection;
 use App\Models\SchoolMembership;
+use App\Models\TeachingAssignment;
 use App\Models\User;
+use Spatie\Activitylog\Models\Activity;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 test('invitation scolaire et demande simultanées donnent un seul lien en attente de la personne', function () {
     $site = Campus::factory()->publiee()->create(['label' => 'Centre', 'public_number' => 615932, 'public_slug' => 'les-palmiers']);
@@ -20,4 +25,19 @@ test('invitation scolaire et demande simultanées donnent un seul lien en attent
         ->and($resultats[0]['valeur'])->toBe($resultats[1]['valeur'])
         ->and(AcademicLink::sole()->status)->toBe('invitation')
         ->and(AcademicLink::sole()->accepted_at)->toBeNull();
+});
+
+test('deux validations simultanées d’une correction ne remplacent la note qu’une fois', function () {
+    $resultat = AcademicResult::factory()->publie()->create();
+    $demande = ResultCorrection::factory()->for($resultat, 'resultat')->create();
+    $cours = TeachingAssignment::factory()->for($resultat->auteur->mandat, 'mandat')->for($resultat->inscription->groupe, 'groupe')
+        ->count(2)->create(['permissions' => ['valider']]);
+    $choix = $cours->map(fn ($prof) => ['corriger-note', ['compte' => $prof->user_id, 'cours' => $prof->id, 'inscription' => $resultat->enrollment_id,
+        'geste' => 'accepter', 'revision' => $resultat->revision, 'correction' => $demande->id, 'confirmation' => 1]])->all();
+    $reponses = $this->jouerEnSimultane($choix);
+    expect(array_filter(array_column($reponses, 'ok')))->toHaveCount(1)
+        ->and(array_column($reponses, 'classe'))->toBe([HttpException::class])
+        ->and($resultat->fresh()->revision)->toBe($resultat->revision + 1)
+        ->and($resultat->fresh()->score)->toBe('15')
+        ->and(Activity::query()->where('event', 'resultat_accepter')->sole()->causer_id)->toBe($demande->fresh()->reviewer_id);
 });

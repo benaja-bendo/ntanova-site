@@ -22,6 +22,7 @@
                     </form>
                 @endif
             @endif
+            @include('enseignement.resultat',['resultat'=>$resultats->get($inscription->id)])
         </article>
     @empty
         <p>Aucune inscription à traiter aujourd’hui.</p>

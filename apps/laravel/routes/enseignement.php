@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Ecole\AffectationController;
 use App\Http\Controllers\EnseignementController;
+use App\Http\Controllers\ResultatController;
 use App\Http\Middleware\ExigerEssaiScolaire;
 use Illuminate\Support\Facades\Route;
 
@@ -11,6 +12,7 @@ Route::middleware([ExigerEssaiScolaire::class.':professeur', 'auth', 'verified',
         Route::post('/', 'inviter')->name('inviter');
         Route::post('/{cours}/retirer', 'retirer')->whereUuid('cours')->name('retirer');
     });
+    Route::post('/mon-ecole/cours/{cours}/resultats/{inscription}', ResultatController::class)->whereUuid(['cours', 'inscription'])->name('resultat');
     Route::controller(EnseignementController::class)->group(function () {
         Route::get('/mon-compte/enseignement', 'index')->name('index');
         Route::post('/mon-compte/enseignement/{cours}', 'repondre')->whereUuid('cours')->name('repondre');

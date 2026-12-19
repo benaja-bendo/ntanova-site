@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Models;
+
+use App\Support\ServicesScolaires;
+use Database\Factories\AcademicResultFactory;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+
+#[Hidden(['score'])]
+class AcademicResult extends Model
+{
+    /** @use HasFactory<AcademicResultFactory> */
+    use HasFactory,HasUuids;
+
+    /** @return array<string,string> */
+    protected function casts(): array
+    {
+        return ['score' => 'encrypted', 'published_at' => 'datetime'];
+    }
+
+    /** @return BelongsTo<Enrollment,$this> */
+    public function inscription(): BelongsTo
+    {
+        return $this->belongsTo(Enrollment::class, 'enrollment_id');
+    }
+
+    /** @return BelongsTo<TeachingAssignment,$this> */
+    public function auteur(): BelongsTo
+    {
+        return $this->belongsTo(TeachingAssignment::class, 'author_assignment_id');
+    }
+
+    /** @return BelongsTo<TeachingAssignment,$this> */
+    public function publication(): BelongsTo
+    {
+        return $this->belongsTo(TeachingAssignment::class, 'publisher_assignment_id');
+    }
+
+    protected $attributes = ['revision' => 1];
+
+    /** @return HasOne<ResultCorrection,$this> */
+    public function attente(): HasOne
+    {
+        return $this->hasOne(ResultCorrection::class)->where('status', 'attente');
+    }
+
+    /** @param Builder<AcademicResult> $query */
+    #[Scope]
+    protected function communiques(Builder $query, Enrollment $inscription): void
+    {
+        if (! ServicesScolaires::actif('professeur')) {
+            $query->whereRaw('false');
+
+            return;
+        }
+        $query->where('enrollment_id', $inscription->id)->whereNotNull('published_at')
+            ->where('published_at', '<=', now())->orderBy('subject');
+    }
+
+    public function tracer(User $acteur, TeachingAssignment $cours, string $geste, ?ResultCorrection $correction = null): void
+    {
+        activity('scolarite')->performedOn($this)->causedBy($acteur)->event($geste)
+            ->withProperties(['affectation' => $cours->id, 'revision' => $this->revision, 'correction' => $correction?->id])
+            ->log('Résultat du cours fictif');
+    }
+}

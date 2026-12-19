@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Scolarite\AffecterProfesseur;
 use App\Actions\Scolarite\CadreDuCours;
 use App\Actions\Scolarite\FaireAppel;
+use App\Actions\Scolarite\ResultatsDuCours;
 use App\Models\AttendanceRecord;
 use App\Models\TeachingAssignment;
 use Illuminate\Contracts\View\View;
@@ -29,7 +30,7 @@ class EnseignementController extends Controller
         return to_route('enseignement.index')->with('status', 'Décision enregistrée pour ce cours.');
     }
 
-    public function cours(Request $request, string $cours, CadreDuCours $cadre): View
+    public function cours(Request $request, string $cours, CadreDuCours $cadre, ResultatsDuCours $resultats): View
     {
         $choix = TeachingAssignment::query()->where('user_id', $request->user()->id)->enCours()->with('groupe.campus.institution')->findOrFail($cours);
         $liste = $cadre->liste($choix, $request->user())->with('dossier')->orderBy('id')->paginate(15);
@@ -37,7 +38,7 @@ class EnseignementController extends Controller
         $appels = $choix->permet('appel') ? AttendanceRecord::query()->whereIn('enrollment_id', $liste->pluck('id'))->where('subject', $choix->subject)
             ->where('lesson_on', $jour)->get()->keyBy('enrollment_id') : collect();
 
-        return view('enseignement.cours', ['cours' => $choix, ...compact('liste', 'jour', 'appels')]);
+        return view('enseignement.cours', ['cours' => $choix, 'resultats' => $resultats->pourLeProfesseur($choix, $liste->pluck('id')), ...compact('liste', 'jour', 'appels')]);
     }
 
     public function appel(Request $request, string $cours, string $inscription, FaireAppel $action): RedirectResponse
@@ -45,6 +46,6 @@ class EnseignementController extends Controller
         $champs = $request->validate(['jour' => 'required|date_format:Y-m-d', 'present' => 'required|boolean']);
         $action->handle($request->user(), $cours, $inscription, $champs['jour'], $request->boolean('present'));
 
-        return back()->with('status','Appel enregistré.');
+        return back()->with('status', 'Appel enregistré.');
     }
 }
