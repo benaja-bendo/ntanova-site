@@ -5,6 +5,7 @@ use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Concurrence\ConcurrenceTestCase;
 use Tests\TestCase;
 
 /*
@@ -21,6 +22,11 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
+
+// Concurrence : base dédiée, sans transaction englobante, vraies connexions (voir ConcurrenceTestCase).
+pest()->extend(ConcurrenceTestCase::class)
+    ->group('concurrence')
+    ->in('Concurrence');
 
 /*
 |--------------------------------------------------------------------------

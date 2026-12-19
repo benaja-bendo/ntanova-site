@@ -1,0 +1,76 @@
+<?php
+
+namespace Tests\Concurrence;
+
+use App\Actions\Invitations\AccepterInvitation;
+use App\Actions\Invitations\AnnulerInvitation;
+use App\Actions\Invitations\InviterDansUneEcole;
+use App\Actions\Invitations\RefuserInvitation;
+use App\Actions\Invitations\RenvoyerInvitation;
+use App\Actions\Mandats\AccorderMandat;
+use App\Actions\Mandats\RetablirMandat;
+use App\Actions\Mandats\RetirerMandat;
+use App\Actions\Mandats\SuspendreMandat;
+use App\Enums\Publication;
+use App\Enums\Role;
+use App\Enums\RoleEcole;
+use App\Models\Campus;
+use App\Models\Institution;
+use App\Models\SchoolInvitation;
+use App\Models\SchoolMembership;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+
+/**
+ * Les gestes qu'un acteur (un processus de test) sait jouer. Chaque geste rend des valeurs simples,
+ * sérialisables en JSON ; un refus se lève et le lanceur le range dans le résultat.
+ */
+class ActeurConcurrent
+{
+    /**
+     * @param  array<string, mixed>  $a
+     * @return array<string, mixed>
+     */
+    public function jouer(string $geste, array $a): array
+    {
+        return match ($geste) {
+            'accepter' => $this->mandat(app(AccepterInvitation::class)->handle($a['invitation'], User::findOrFail($a['compte']))),
+            'refuser' => ['invitation' => app(RefuserInvitation::class)->handle($a['invitation'], User::findOrFail($a['compte']))->status->value],
+            'annuler' => ['invitation' => app(AnnulerInvitation::class)->handle(SchoolInvitation::findOrFail($a['invitation']), 'Annulation de test.', User::findOrFail($a['auteur']))->status->value],
+            'renvoyer' => ['invitation' => app(RenvoyerInvitation::class)->handle(SchoolInvitation::findOrFail($a['invitation']), User::findOrFail($a['auteur']))->status->value],
+            'inviter' => ['invitation' => app(InviterDansUneEcole::class)->handle(
+                User::findOrFail($a['invitant']),
+                $a['email'],
+                RoleEcole::GestionnaireDePage,
+                Institution::findOrFail($a['institution']),
+                Campus::findOrFail($a['site']),
+            )->getKey()],
+            'accorder' => $this->mandat(app(AccorderMandat::class)->handle(
+                User::findOrFail($a['compte']),
+                RoleEcole::from($a['role']),
+                Institution::findOrFail($a['institution']),
+                isset($a['site']) ? Campus::findOrFail($a['site']) : null,
+                isset($a['auteur']) ? User::findOrFail($a['auteur']) : null,
+            )),
+            'suspendre' => $this->mandat(app(SuspendreMandat::class)->handle(SchoolMembership::findOrFail($a['mandat']), 'Suspension de test.', User::findOrFail($a['auteur']))),
+            'retirer' => $this->mandat(app(RetirerMandat::class)->handle(SchoolMembership::findOrFail($a['mandat']), 'Retrait de test.', User::findOrFail($a['auteur']))),
+            'retablir' => $this->mandat(app(RetablirMandat::class)->handle(SchoolMembership::findOrFail($a['mandat']), User::findOrFail($a['auteur']))),
+            'retirer-site' => ['site' => Campus::findOrFail($a['site'])->update(['publication' => Publication::Retiree, 'retired_at' => now()])],
+            'supprimer-site' => ['site' => Campus::findOrFail($a['site'])->delete()],
+            'supprimer-etablissement' => ['etablissement' => Institution::findOrFail($a['institution'])->delete()],
+            'changer-etablissement-du-site' => ['lignes' => DB::table('campuses')->where('id', $a['site'])->update(['institution_id' => $a['institution']])],
+            'retirer-role-administrateur' => ['role' => User::findOrFail($a['compte'])->removeRole(Role::Administrateur) !== null],
+            'attribuer-role-administrateur' => ['role' => User::findOrFail($a['compte'])->assignRole(Role::Administrateur) !== null],
+            default => throw new InvalidArgumentException("Geste inconnu : $geste"),
+        };
+    }
+
+    /**
+     * @return array{mandat: string, statut: string}
+     */
+    private function mandat(SchoolMembership $mandat): array
+    {
+        return ['mandat' => $mandat->getKey(), 'statut' => $mandat->status->value];
+    }
+}
