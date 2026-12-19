@@ -94,7 +94,7 @@
         color: var(--fond-releve);
         background: var(--ardoise);
         border-radius: 50%;
-        box-shadow: inset 0 0 0 1px #121f1d26;
+        box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--texte) 15%, transparent);
     }
     .titre-ecole { display: flex; align-items: center; gap: .875rem; margin-bottom: 1rem; }
     .titre-ecole h1, .dossier > h2:first-child { margin: 0; }
