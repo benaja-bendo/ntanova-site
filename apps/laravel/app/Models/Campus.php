@@ -75,6 +75,19 @@ class Campus extends Model
             ->where($this->qualifyColumn('publication'), '!=', Publication::Retiree->value);
     }
 
+    /** @param Builder<Campus> $query */
+    #[Scope]
+    protected function publiques(Builder $query): void
+    {
+        $query->where('publication', Publication::Publiee)
+            ->whereNotNull('public_number')->whereHas('institution');
+    }
+
+    public function adressePublique(): string
+    {
+        return route('annuaire.fiche', [$this->public_slug, $this->public_number]);
+    }
+
     /**
      * Les sites que ce compte peut voir (comme CampusPolicy::view) : sites actifs d'un établissement
      * non supprimé, couverts par un mandat actif de site, ou de direction de tout l'établissement.

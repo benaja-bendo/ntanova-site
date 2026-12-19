@@ -19,7 +19,8 @@ function sourceAvecMandats(): array
 {
     $source = DB::connection('source');
     $etablissement = Source::etablissement($source, ['name' => 'Complexe Fictif Alpha', 'kind' => 'confessionnelle']);
-    $site = Source::site($source, $etablissement, ['label' => 'Site Fictif Nord', 'publication' => 'publiee']);
+    $source->table('campus_public_numbers')->insert([['number' => 562818], ['number' => 610986]]);
+    $site = Source::site($source, $etablissement, ['label' => 'Site Fictif Nord', 'publication' => 'publiee', 'public_number' => 562818, 'slug' => 'fictif', 'shifts' => '{matin,soir}']);
     $autreSite = Source::site($source, $etablissement, ['label' => 'Site Fictif Sud', 'publication' => 'retiree', 'retired_at' => '2026-06-01 00:00:00+00']);
     Source::etablissement($source, ['name' => 'Établissement Sans Mandat']);
 
@@ -90,6 +91,8 @@ test('seuls les établissements et les sites cités par un mandat repris sont re
         ->and($etablissement->kind)->toBe('confessionnelle');
 
     $site = Campus::query()->findOrFail($jeu['site']);
+    $this->get('/ecoles/fictif-562818/')->assertOk()->assertSee('Le matin · Le soir');
+    expect(DB::table('campus_public_numbers')->count())->toBe(2);
     expect($site->label)->toBe('Site Fictif Nord')
         ->and($site->institution_id)->toBe($jeu['etablissement'])
         ->and($site->deleted_at)->toBeNull();

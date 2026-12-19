@@ -1,9 +1,12 @@
 <x-mise-en-page titre="Administration">
     <nav aria-label="Actions autorisées">
-        @if (auth()->user()->peutEnInterne('relire'))
+        @if ($relecture)
             <p><a href="{{ route('admin.relecture') }}">Relire les horaires</a></p>
         @endif
-        @if (auth()->user()->peutEnInterne('acces'))
+        @if ($publication)
+            <p><a href="{{ route('admin.publication.index') }}">Publication des fiches</a></p>
+        @endif
+        @if ($acces)
             <p><a href="{{ route('admin.roles') }}">Accès de l’équipe NTanova</a></p>
             <p><a href="{{ route('admin.invitations.index') }}">Invitations des écoles</a></p>
         @endif

@@ -52,7 +52,7 @@ final class SourceSupabaseDeTest
     {
         $parties = [];
 
-        foreach (['auth.users', 'auth.identities', 'public.profiles', 'public.relais', 'prive.admins', 'public.institutions', 'public.campuses', 'public.school_memberships'] as $table) {
+        foreach (['auth.users', 'auth.identities', 'public.profiles', 'public.relais', 'prive.admins', 'public.institutions', 'public.campuses', 'public.campus_public_numbers', 'public.school_memberships'] as $table) {
             $parties[] = $table.'='.$source->scalar("select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') from $table t");
         }
 
@@ -170,7 +170,7 @@ final class SourceSupabaseDeTest
     private const SCHEMA = <<<'SQL'
         drop schema if exists auth cascade;
         drop schema if exists prive cascade;
-        drop table if exists public.profiles, public.relais, public.school_memberships, public.campuses, public.institutions cascade;
+        drop table if exists public.campus_public_numbers, public.profiles, public.relais, public.school_memberships, public.campuses, public.institutions cascade;
         create schema auth;
         create schema prive;
 
@@ -223,7 +223,12 @@ final class SourceSupabaseDeTest
             updated_at timestamptz not null default now()
         );
 
+        create table public.campus_public_numbers (number integer primary key);
+
         create table public.campuses (
+            public_number integer,
+            slug text,
+            shifts text[] default '{}',
             id uuid primary key default gen_random_uuid(),
             institution_id uuid not null references public.institutions (id),
             label text check (length(btrim(label)) between 1 and 120),

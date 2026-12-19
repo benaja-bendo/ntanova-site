@@ -6,6 +6,7 @@ use App\Enums\Publication;
 use App\Enums\RoleEcole;
 use App\Enums\StatutMandat;
 use App\Exceptions\RepriseImpossible;
+use App\Models\PageProposal;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -38,6 +39,9 @@ class AnalyserLaSource
             $relais = $this->relais($source, $rapport, $comptes);
             $administrateurs = $this->administrateurs($source, $rapport, $comptes);
             [$etablissements, $sites, $mandats] = $this->mandats($source, $rapport, $comptes, $progres);
+            $numeros = $source->scalar("select to_regclass('public.campus_public_numbers')") !== null
+                ? $source->table('public.campus_public_numbers')->orderBy('number')->pluck('number')->all()
+                : [];
         } catch (RepriseImpossible $arret) {
             throw $arret;
         } catch (Throwable $erreur) {
@@ -47,7 +51,7 @@ class AnalyserLaSource
                 : $erreur;
         }
 
-        return new PlanDeReprise($comptes, $relais, $administrateurs, $etablissements, $sites, $mandats);
+        return new PlanDeReprise($comptes, $relais, $administrateurs, $etablissements, $sites, $mandats, $numeros);
     }
 
     /**
@@ -368,7 +372,9 @@ class AnalyserLaSource
         $trouves = [];
 
         foreach (array_chunk($ids, self::LOT) as $lot) {
-            foreach ($source->table('public.campuses')->whereIn('id', $lot)->get(['id', 'institution_id', 'label', 'publication', 'retired_at', 'created_at', 'updated_at']) as $ligne) {
+            foreach ($source->table('public.campuses as c')->whereIn('id', $lot)
+                ->select(['id', 'institution_id', 'label', 'publication', 'retired_at', 'created_at', 'updated_at'])
+                ->selectRaw("to_jsonb(c)->>'public_number' as numero, to_jsonb(c)->>'slug' as slug, coalesce(to_jsonb(c)->>'shifts','[]') as horaires")->get() as $ligne) {
                 $publication = Publication::tryFrom((string) $ligne->publication);
                 $libelleValide = $ligne->label === null || (mb_strlen(trim($ligne->label)) >= 1 && mb_strlen($ligne->label) <= 120);
 
@@ -376,9 +382,17 @@ class AnalyserLaSource
                     continue;
                 }
 
+                $horaires = json_decode($ligne->horaires, true, flags: JSON_THROW_ON_ERROR);
+                if (! is_array($horaires) || ! array_is_list($horaires) || array_diff($horaires, array_keys(PageProposal::HORAIRES)) !== []
+                    || count($horaires) !== count(array_unique($horaires)) || ($ligne->numero !== null && (! preg_match('/^[1-9][0-9]{5}$/D', $ligne->numero) || ! preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/D', $ligne->slug ?? '')))) {
+                    throw new RepriseImpossible('Adresse ou horaires à vérifier avant reprise.');
+                }
                 $trouves[$ligne->id] = [
                     'id' => $ligne->id,
                     'institution_id' => $ligne->institution_id,
+                    'public_number' => $ligne->numero === null ? null : (int) $ligne->numero,
+                    'public_slug' => $ligne->numero === null ? null : $ligne->slug,
+                    'shifts' => $ligne->horaires,
                     'label' => $ligne->label,
                     'publication' => $publication->value,
                     'private_status' => $publication === Publication::Retiree ? 'a_verifier' : 'ouvert',

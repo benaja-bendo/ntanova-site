@@ -16,6 +16,7 @@ class PlanDeReprise
      * @param  list<array<string, mixed>>  $etablissements
      * @param  list<array<string, mixed>>  $sites
      * @param  list<array<string, mixed>>  $mandats
+     * @param  list<int>  $numerosReserves
      */
     public function __construct(
         public readonly array $comptes,
@@ -24,5 +25,6 @@ class PlanDeReprise
         public readonly array $etablissements,
         public readonly array $sites,
         public readonly array $mandats,
+        public readonly array $numerosReserves = [],
     ) {}
 }

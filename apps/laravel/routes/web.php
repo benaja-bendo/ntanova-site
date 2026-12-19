@@ -1,8 +1,11 @@
 <?php
 
 use App\Http\Controllers\Admin\InvitationController as InvitationAdministrationController;
+use App\Http\Controllers\Admin\PublicationController;
 use App\Http\Controllers\Admin\RelectureController;
 use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\TableauController;
+use App\Http\Controllers\AnnuaireController;
 use App\Http\Controllers\AppareilSecoursController;
 use App\Http\Controllers\ConnexionGoogleController;
 use App\Http\Controllers\Ecole\EspaceController;
@@ -25,8 +28,11 @@ Route::middleware(['auth', 'verified', 'password.confirm', 'throttle:5,1'])
         Route::post('perte', 'perte')->name('perte');
     });
 
-Route::get('/', function () {
-    return view('welcome');
+Route::controller(AnnuaireController::class)->group(function () {
+    Route::get('/', 'index');
+    Route::get('/ecoles', 'index')->name('annuaire');
+    Route::get('/ecoles/{numero}', 'lienCourt')->where('numero', '[1-9][0-9]{5}')->name('annuaire.numero');
+    Route::get('/ecoles/{slug}-{numero}', 'fiche')->where(['slug' => '[a-z0-9-]+', 'numero' => '[1-9][0-9]{5}'])->name('annuaire.fiche');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -49,7 +55,15 @@ Route::middleware(['auth', 'verified', 'administration:relire'])->controller(Rel
     Route::post('/admin/relecture/{proposition}', 'agir')->whereUuid('proposition')->name('admin.relecture.agir');
 });
 
-Route::view('/admin', 'admin')
+Route::middleware(['auth', 'verified', 'administration:publier'])->controller(PublicationController::class)
+    ->prefix('/admin/publication')->name('admin.publication.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/{proposition}/publier', 'publier')->whereUuid('proposition')->name('publier');
+        Route::post('/{site}/retirer', 'retirer')->whereUuid('site')->name('retirer');
+        Route::post('/{site}/reprendre', 'reprendre')->whereUuid('site')->name('reprendre');
+    });
+
+Route::get('/admin', TableauController::class)
     ->middleware(['auth', 'verified', 'administration'])
     ->name('admin');
 

@@ -29,6 +29,11 @@ class EcrireLaReprise
         $this->inserer('institutions', $plan->etablissements, $rapport, 'etablissements.repris', $reprendre);
         $this->inserer('campuses', $plan->sites, $rapport, 'sites.repris', $reprendre);
 
+        // Même les numéros des fiches non reprises doivent rester indisponibles.
+        foreach (array_chunk($plan->numerosReserves, AnalyserLaSource::LOT) as $lot) {
+            DB::table('campus_public_numbers')->insertOrIgnore(array_map(fn (int $numero): array => ['number' => $numero], $lot));
+        }
+
         $mandats = $this->inserer('school_memberships', $plan->mandats, $rapport, null, $reprendre);
         $rapport->compter('mandats.deja_presents', count($plan->mandats) - count($mandats));
         $rapport->compter('mandats.repris', count($mandats));

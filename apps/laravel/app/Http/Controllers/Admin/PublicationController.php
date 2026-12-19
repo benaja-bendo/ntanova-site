@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Actions\Pages\ChangerPublication;
+use App\Actions\Pages\PublierHoraires;
+use App\Http\Controllers\Controller;
+use App\Models\Campus;
+use App\Models\PageProposal;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+
+class PublicationController extends Controller
+{
+    public function index(Request $request): View
+    {
+        return view('admin.publication', [
+            'propositions' => PageProposal::query()->with('campus.institution')->whereHas('campus.institution')
+                ->whereIn('status', ['acceptee', 'diffusee', 'echec'])->where('author_id', '!=', $request->user()->id)
+                ->oldest()->orderBy('id')->paginate(10, ['*'], 'envois')->withQueryString(),
+            'sites' => Campus::query()->whereHas('institution')->with('institution')->orderBy('updated_at', 'desc')->orderBy('id')->paginate(15)->withQueryString(),
+        ]);
+    }
+
+    public function publier(Request $request, string $proposition, PublierHoraires $publier): RedirectResponse
+    {
+        $revision = $request->validate(['revision' => 'required|integer|min:1'])['revision'];
+        $publier->handle($request->user(), $proposition, (int) $revision);
+
+        return redirect()->route('admin.publication.index')->with('status', 'Publication enregistrée. Le contrôle de la page est distinct.');
+    }
+
+    public function retirer(Request $request, string $site, ChangerPublication $action): RedirectResponse
+    {
+        return $this->changer($request, $site, $action, true);
+    }
+
+    public function reprendre(Request $request, string $site, ChangerPublication $action): RedirectResponse
+    {
+        return $this->changer($request, $site, $action, false);
+    }
+
+    private function changer(Request $request, string $site, ChangerPublication $action, bool $retirer): RedirectResponse
+    {
+        $champs = $request->validate(['version' => 'required|integer|min:0', 'motif' => 'required|string|max:500']);
+        $action->handle($request->user(), $site, (int) $champs['version'], $champs['motif'], $retirer);
+
+        return redirect()->route('admin.publication.index')->with('status', $retirer ? 'Fiche retirée. Les accès privés sont inchangés.' : 'Brouillon rouvert. Une nouvelle proposition sera nécessaire.');
+    }
+}
