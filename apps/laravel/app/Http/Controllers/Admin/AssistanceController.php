@@ -14,6 +14,8 @@ use Illuminate\Http\Request;
 
 class AssistanceController extends Controller
 {
+    private const SANS_DEMARCHE = 'Choisissez la prochaine démarche avant de répondre.';
+
     public function index(Request $request, ?string $mandat = null): View
     {
         $acteur = $request->user();
@@ -39,7 +41,8 @@ class AssistanceController extends Controller
     public function traiter(Request $request, SuivreDifficulte $action, string $id): RedirectResponse
     {
         $file = $this->file($request);
-        $champs = $request->validate(['geste' => 'required|in:acces,direction,repondre', 'revision' => 'required|integer|min:1', 'reponse' => 'nullable|string|max:50']);
+        $champs = $request->validate(['geste' => 'required|in:acces,direction,repondre', 'revision' => 'required|integer|min:1', 'reponse' => 'required_if:geste,repondre|nullable|string|max:50'],
+            ['reponse.required_if' => self::SANS_DEMARCHE]);
         $action->agir($request->user(), $id, $champs, $file);
 
         return to_route('aide.'.$file.'.index')->with('status', 'Demande mise à jour.');
@@ -47,7 +50,7 @@ class AssistanceController extends Controller
 
     public function repondre(Request $request, SuivreDifficulte $action, string $mandat, string $id): RedirectResponse
     {
-        $champs = $request->validate(['revision' => 'required|integer|min:1', 'reponse' => 'required|string|max:50']);
+        $champs = $request->validate(['revision' => 'required|integer|min:1', 'reponse' => 'required|string|max:50'], ['reponse.required' => self::SANS_DEMARCHE]);
         $action->agir($request->user(), $id, [...$champs, 'geste' => 'repondre'], 'direction', $mandat);
 
         return to_route('aide.direction.index', $mandat)->with('status', 'Réponse enregistrée.');

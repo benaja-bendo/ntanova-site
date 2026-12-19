@@ -146,3 +146,12 @@ test('une fonction sur tout l’établissement sans décideur est distinguée d�
     SchoolMembership::factory()->directeurEtablissement($mandat->institution)->create();
     $this->get($url)->assertDontSee('Aucune direction active');
 });
+
+test('répondre sans choisir de démarche ramène au diagnostic avec la consigne, sans page d’erreur', function () {
+    $item = AccessCase::factory()->create();
+    $agent = agentInterne('assistance');
+    $url = route('aide.assistance.consulter', $item);
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->from($url)->post($url, ['revision' => 1, 'geste' => 'repondre'])
+        ->assertRedirect($url)->assertSessionHasErrors(['reponse' => 'Choisissez la prochaine démarche avant de répondre.']);
+    expect($item->fresh()->status)->toBe('ouverte');
+});
