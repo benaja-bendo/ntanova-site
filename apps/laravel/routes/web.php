@@ -102,3 +102,5 @@ require __DIR__.'/fonctions.php';
 require __DIR__.'/equipe.php';
 
 require __DIR__.'/relais.php';
+
+require __DIR__.'/accords.php';

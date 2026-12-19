@@ -9,6 +9,9 @@
         @if ($publication)
             <p><a href="{{ route('admin.publication.index') }}">Publication des fiches</a></p>
         @endif
+        @if ($decision || $publication)
+            <p><a href="{{ route('admin.accords') }}">Accords de publication</a></p>
+        @endif
         @if ($acces)
             <p><a href="{{ route('admin.relais') }}">Candidatures des relais</a></p>
             <p><a href="{{ route('admin.gouvernance.index') }}">Directions et promoteurs</a></p>

@@ -1,0 +1,39 @@
+<x-mise-en-page :titre="$rubrique->titre()">
+    <x-contexte :mandat="$mandat"/>
+    <h2>{{ $site->displayName() }}</h2>
+    <p>Votre accord concerne uniquement cette rubrique sur ce site. Il prend la date de votre envoi. Un changement demande un nouvel accord.</p>
+    @if (!$attente)
+        <form method="post" action="{{ route('accords.donner',[$mandat,$site,$rubrique]) }}">
+            @csrf
+            <input type="hidden" name="preuve" value="{{ $preuve }}">
+            @if ($rubrique === \App\Enums\RubriquePublique::Telephone)
+                <label>Numéro de l’établissement, avec indicatif
+                    <input type="tel" name="numero" maxlength="32" required value="{{ old('numero') }}" placeholder="+242 …">
+                </label>
+                <p>Pour le Congo, indiquez +242 puis neuf chiffres. Ne donnez aucun numéro privé.</p>
+            @endif
+            <label><input type="checkbox" name="accord" value="1" required> J’autorise NTanova à publier ces informations pour {{ $site->displayName() }} au nom de l’établissement.</label>
+            <button>Donner mon accord</button>
+        </form>
+    @else
+        <p>Une version est en attente. Pour la corriger, retirez-la puis transmettez une nouvelle version.</p>
+    @endif
+    <h2>Suivi des accords</h2>
+    @forelse ($historique as $item)
+        <article class="dossier">
+            <x-version-accord :item="$item"/>
+            @if ($item->answer)<p>{{ $item->answer }}</p>@endif
+            @unless ($item->closed_at)
+                <form method="post" action="{{ route('accords.retirer',[$mandat,$site,$rubrique,$item]) }}">
+                    @csrf
+                    <input type="hidden" name="revision" value="{{ $item->revision }}">
+                    <label><input type="checkbox" name="retrait" required> Je retire cette version, y compris si elle est déjà visible.</label>
+                    <button class="secondaire">Retirer cette version</button>
+                </form>
+            @endunless
+        </article>
+    @empty
+        <p>Aucun accord enregistré.</p>
+    @endforelse
+    {{ $historique->links() }}
+</x-mise-en-page>

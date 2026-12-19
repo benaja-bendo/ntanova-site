@@ -24,6 +24,7 @@ class SchoolFunction extends Model
     ];
 
     public const DROITS = [
+        'telephone.autoriser' => 'Autoriser ou retirer le numéro public du site',
         'page.consulter' => 'Consulter la page et son suivi',
         'page.proposer' => 'Proposer des corrections sur ce site',
     ];

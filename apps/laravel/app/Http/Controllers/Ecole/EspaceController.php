@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecole;
 
+use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\SchoolMembership;
@@ -28,6 +29,7 @@ class EspaceController extends Controller
 
         return view('ecole.espace', [
             'mandat' => $actif,
+            'accords' => collect(RubriquePublique::cases())->map(fn ($section) => ['rubrique' => $section, 'sites' => Campus::query()->visiblesPar($compte, $actif, $section->permission())->orderBy('label')->get()]),
             'sites' => Campus::query()->visiblesPar($compte, $actif)->orderBy('label')->orderBy('id')->get(),
         ]);
     }

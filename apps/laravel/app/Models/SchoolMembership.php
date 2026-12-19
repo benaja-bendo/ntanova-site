@@ -183,6 +183,10 @@ class SchoolMembership extends Model
         $query->open()->where($this->qualifyColumn('user_id'), $compte->getKey())
             ->where(function (Builder $choix) use ($geste): void {
                 $choix->whereIn($this->qualifyColumn('role'), $geste->roles());
+                if ($geste === PermissionEcole::AutoriserTelephone) {
+                    $choix->orWhere(fn ($q) => $q->whereIn($this->qualifyColumn('role'), [RoleEcole::GestionnaireDePage, RoleEcole::ResponsableDePage])
+                        ->where($this->qualifyColumn('can_authorize_public_phone'), true));
+                }
                 if (isset(SchoolFunction::DROITS[$geste->value])) {
                     $choix->orWhere(fn ($q) => $q->where($this->qualifyColumn('role'), RoleEcole::Personnel)
                         ->whereIn($this->qualifyColumn('school_function_id'), SchoolFunction::query()

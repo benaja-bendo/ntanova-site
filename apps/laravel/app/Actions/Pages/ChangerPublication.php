@@ -5,6 +5,7 @@ namespace App\Actions\Pages;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\PageProposal;
+use App\Models\PublicationAgreement;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
@@ -25,6 +26,10 @@ class ChangerPublication
             $site->save();
             PageProposal::query()->where('campus_id', $id)->whereIn('status', [...PageProposal::OUVERTES, 'constatee'])
                 ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
+
+            foreach (PublicationAgreement::query()->where('campus_id', $id)->whereNull('closed_at')->orderBy('id')->lockForUpdate()->get() as $accord) {
+                $accord->clore($acteur, 'retire', 'La fiche a été retirée. Un nouvel accord est nécessaire.');
+            }
 
             $action = $retirer ? 'retirer' : 'rouvrir';
             DB::table('publication_decisions')->insert([

@@ -10,8 +10,19 @@
         <h2>Pages de l’établissement</h2>
         @foreach ($sites as $site)
             <a class="choix" href="{{ route('horaires.fiche', [$mandat, $site]) }}"><strong>{{ $site->displayName() }}</strong><span>Horaires et suivi des propositions</span></a>
+            @if ($mandat->role === \App\Enums\RoleEcole::Directeur && $site->public_number && $site->publication === \App\Enums\Publication::Publiee)
+                <p><a href="{{ route('accords.confirmer',[$mandat,$site]) }}">Confirmer la fiche de {{ $site->displayName() }}</a></p>
+            @endif
         @endforeach
     @else
         <p>Aucune page à gérer avec cette fonction.</p>
     @endif
+    @foreach ($accords as $bloc)
+        @if ($bloc['sites']->isNotEmpty())
+            <h2>{{ $bloc['rubrique']->titre() }}</h2>
+            @foreach ($bloc['sites'] as $site)
+                <a class="choix" href="{{ route('accords.index',[$mandat,$site,$bloc['rubrique']]) }}">{{ $site->displayName() }} · {{ $bloc['rubrique']->titre() }}</a>
+            @endforeach
+        @endif
+    @endforeach
 </x-mise-en-page>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Pages\ConfirmerFiche;
 use App\Models\Campus;
 use App\Models\PageProposal;
 use Illuminate\Contracts\View\View;
@@ -17,12 +18,13 @@ class AnnuaireController extends Controller
         return view('annuaire', ['sites' => $sites]);
     }
 
-    public function fiche(string $slug, string $numero): View
+    public function fiche(string $slug, string $numero, ConfirmerFiche $confirmation): View
     {
         $site = Campus::query()->publiques()->with('institution:id,name')
             ->where('public_number', $numero)->where('public_slug', $slug)->firstOrFail();
 
         return view('fiche', [
+            ...$confirmation->presentation($site),
             'nom' => $site->institution->name,
             'libelle' => $site->label,
             'numero' => $site->public_number,
