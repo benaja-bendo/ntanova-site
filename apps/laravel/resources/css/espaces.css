@@ -90,7 +90,17 @@
         color: var(--fond-releve);
         background: var(--ardoise);
         border-radius: 50%;
+        box-shadow: inset 0 0 0 1px #121f1d26;
     }
+    .titre-ecole { display: flex; align-items: center; gap: .875rem; margin-bottom: 1rem; }
+    .titre-ecole h1, .dossier > h2:first-child { margin: 0; }
+    .titre-ecole .rond-ecole { flex: 0 0 3.5rem; height: 3.5rem; }
+    .choix.choix-ecole { grid-template-columns: 3rem minmax(0,1fr) auto; gap: .75rem; }
+    .choix-ecole .rond-ecole { grid-column: 1; }
+    .choix-ecole strong { display: block; font: 700 1.16rem/1.3 var(--police-titre); }
+    .choix-ecole div span { display: block; margin-top: .35rem; }
+    .choix.choix-ecole::after { grid-area: 1/3; margin: 0; }
+    .identite-personne { margin-bottom: 1.5rem; }
     .rond-ecole svg { width: 65%; }
     .nom-public h3 { font-size: 1.25rem; color: var(--marque-appuyee); }
     .nom-public p, .bas-fiche > span:first-child { margin: .25rem 0 0; font-weight: 400; color: var(--texte-doux); }

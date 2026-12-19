@@ -93,9 +93,9 @@ export function environnement() {
     BOOST_ENABLED: 'false',
     SCOLARITE_FICTIVE: 'true',
     ESSAI_ETUDIANT: 'true',
-    ESSAI_FAMILLE: 'false',
-    ESSAI_ARCHIVES: 'false',
-    ESSAI_PROFESSEUR: 'false',
+    ESSAI_FAMILLE: 'true',
+    ESSAI_ARCHIVES: 'true',
+    ESSAI_PROFESSEUR: 'true',
   };
 }
 

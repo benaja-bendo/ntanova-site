@@ -31,7 +31,7 @@
         @forelse ($sites as $site)
             <article>
                 <a class="ecole-publique" href="{{ $site->adressePublique() }}/">
-                    <x-rond-ecole/>
+                    <x-rond-ecole :ecole="$site->institution"/>
                     <div class="nom-public">
                         <h3>{{ $site->institution->name }}</h3>
                         <p>{{ implode(' · ', array_filter([$site->label, $site->district, $site->city])) }}</p>

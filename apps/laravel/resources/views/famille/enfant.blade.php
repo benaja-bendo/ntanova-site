@@ -1,5 +1,5 @@
-<x-mise-en-page titre="Suivi familial">
-    <p><a href="{{ route('ecole.choisir',$lien->campus->institution) }}">Changer de fonction ou d’enfant</a></p>
+<x-mise-en-page titre="Suivi familial" :ecole="$lien->campus->institution">
+    <x-changer-ecole :ecole="$lien->campus->institution"/>
     <x-essai-scolaire/>
     <p>Représentant · {{ $lien->campus->institution->name }} · {{ $lien->campus->displayName() }}</p>
     <h2>{{ $lien->inscription->dossier->alias }}</h2>

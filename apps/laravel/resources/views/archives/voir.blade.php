@@ -1,5 +1,5 @@
-<x-mise-en-page titre="Mes archives">
-    <p><a href="{{ route('ecole.choisir',$ecole) }}">Changer de fonction</a></p>
+<x-mise-en-page titre="Mes archives" :ecole="$ecole">
+    <x-changer-ecole :ecole="$ecole"/>
     <x-essai-scolaire/>
     <h2>{{ $ecole->name }}</h2>
     <p>Ancien étudiant · Seuls les documents que l’école vous a réservés sont disponibles.</p>

@@ -63,7 +63,8 @@ test('la direction confie un remplacement de deux semaines à un seul groupe, in
     $this->get(route('mon-compte'))->assertDontSee($site->institution->name);
     $this->travelTo(DatesScolaires::aMinuit($champs['debut']));
     $this->get(route('mon-compte'))->assertSee($site->institution->name);
-    $this->get(route('ecole.choisir', $site->institution))->assertSee('Professeur')->assertSee($vue);
+    $this->get(route('ecole.choisir', $site->institution))->assertRedirect($vue);
+    $this->get($vue)->assertSee('Professeur');
     $this->get($vue)->assertOk()->assertSee($annee->dossier->alias)->assertDontSee($annee->dossier->reference)
         ->assertDontSee($autre->dossier->alias)->assertSee('Présent')->assertDontSee('Publier')->assertDontSee('Saisir');
     $this->post(route('enseignement.appel', [$cours, $autre]), pointageFictif())->assertNotFound();

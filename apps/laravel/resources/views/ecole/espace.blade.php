@@ -1,5 +1,5 @@
-<x-mise-en-page :titre="$mandat->institution->name">
-    <x-contexte :mandat="$mandat"/>
+<x-mise-en-page :titre="$mandat->institution->name" :ecole="$mandat->institution">
+    <x-contexte :mandat="$mandat" :nom="false"/>
     @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
         <h2>Équipe</h2>
         <p><a href="{{ route('aide.direction.index',$mandat) }}">Difficultés transmises à la direction</a></p>

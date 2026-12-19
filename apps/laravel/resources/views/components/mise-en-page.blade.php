@@ -1,4 +1,4 @@
-@props(['titre', 'public' => false])
+@props(['titre', 'public' => false, 'ecole'=>null])
 <!DOCTYPE html>
 <html lang="fr">
     <head>
@@ -31,7 +31,13 @@
             </nav>
         </header>
         <main id="contenu">
-            @unless($public)<h1>{{ $titre }}</h1>@endunless
+            @unless($public)
+                @if($ecole)
+                    <header class="titre-ecole"><x-rond-ecole :ecole="$ecole"/><h1>{{ $titre }}</h1></header>
+                @else
+                    <h1>{{ $titre }}</h1>
+                @endif
+            @endunless
             @if (session('status') && ! $public)
                 <p class="statut" role="status">{{ __(session('status')) }}</p>
             @endif

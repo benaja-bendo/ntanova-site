@@ -21,7 +21,7 @@ class AnnuaireController extends Controller
         $recherche = trim($choix['q'] ?? '');
         $ville = $choix['ville'] ?? '';
         $villes = Campus::query()->publiques()->whereNotNull('city')->distinct()->orderBy('city')->pluck('city');
-        $requete = Campus::query()->publiques()->with('institution:id,name')
+        $requete = Campus::query()->publiques()->with('institution:id,name,brand_colour,emblem')
             ->select(['institution_id', 'label', 'public_number', 'public_slug', 'city', 'district', 'neighbourhood'])
             ->when($ville !== '', fn ($q) => $q->where('city', $ville));
 
@@ -43,7 +43,7 @@ class AnnuaireController extends Controller
 
     public function fiche(string $slug, string $numero, ConfirmerFiche $confirmation): View|RedirectResponse
     {
-        $site = Campus::query()->publiques()->with('institution:id,name')
+        $site = Campus::query()->publiques()->with('institution:id,name,brand_colour,emblem')
             ->where('public_number', $numero)->where('public_slug', $slug)->first();
         if (! $site) {
             return $this->ancienneAdresse($slug.'-'.$numero);
@@ -51,7 +51,7 @@ class AnnuaireController extends Controller
 
         return view('fiche', [
             ...$confirmation->presentation($site),
-            'nom' => $site->institution->name,
+            'ecole' => $site->institution, 'nom' => $site->institution->name,
             'libelle' => $site->label,
             'lieu' => implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood])),
             'numero' => $site->public_number,

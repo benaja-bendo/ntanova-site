@@ -64,3 +64,22 @@ export async function largeur(page) {
   ]);
   assert.ok(contenu <= fenetre + 1, 'Débordement sur ' + new URL(page.url()).pathname);
 }
+
+/** Appel effectué dans l’origine de la page, avec le profil et le certificat de Chrome. */
+export async function appel(page, url, form = null) {
+  assert.equal(new URL(url).origin, new URL(page.url()).origin);
+  return page.evaluate(
+    async ({ url, form }) => {
+      const reponse = await fetch(
+        url,
+        form ? { method: 'POST', body: new URLSearchParams(form) } : {},
+      );
+      return {
+        statut: reponse.status,
+        cache: reponse.headers.get('cache-control'),
+        texte: await reponse.text(),
+      };
+    },
+    { url, form },
+  );
+}

@@ -1,5 +1,3 @@
-@props(['mandat'])
-<p class="contexte">{{ $mandat->institution->name }} · <strong>{{ $mandat->libelle() }}</strong> · {{ $mandat->campus?->displayName() ?? 'Tout l’établissement' }}</p>
-<nav aria-label="Changer d’espace">
-    <a href="{{ route('ecole.choisir', $mandat->institution_id) }}">Changer de fonction</a>
-</nav>
+@props(['mandat','nom'=>true])
+<p class="contexte">@if($nom){{ $mandat->institution->name }} · @endif<strong>{{ $mandat->libelle() }}</strong> · {{ $mandat->campus?->displayName() ?? 'Tout l’établissement' }}</p>
+<x-changer-ecole :ecole="$mandat->institution"/>

@@ -2,31 +2,13 @@
 
 // Outil de construction locale. Il n'entre ni dans le serveur HTTP ni dans la livraison.
 use App\Actions\Reprise\ReprendreDepuisSupabase;
-use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\Fixtures\SourceSupabaseDeTest as Source;
 
-if (PHP_SAPI !== 'cli' || getenv('NTANOVA_JEU') !== 'fictif') {
-    exit(1);
-}
-umask(0077);
-$racine = dirname(__DIR__, 2).'/apps/laravel';
-require $racine.'/vendor/autoload.php';
-$app = require $racine.'/bootstrap/app.php';
-$app->make(Kernel::class)->bootstrap();
-
-$dossier = getenv('DB_HOST');
-if (! $app->environment('local') || config('espaces.hotes.site') !== 'ntanova.test'
-    || ! in_array(basename($dossier), ['atelier', 'recette', 'demonstration'], true)
-    || dirname($dossier) !== getenv('HOME').'/.local/share/ntanova-espaces'
-    || realpath($dossier) !== $dossier || config('database.default') !== 'pgsql'
-    || DB::connection()->getConfig('host') !== $dossier || DB::connection()->getConfig('database') !== 'ntanova_fictive'
-    || DB::scalar("select current_database() = 'ntanova_fictive' and current_user = 'espaces' and inet_server_addr() is null and current_setting('data_directory') = ?", [$dossier.'/pg']) !== true) {
-    throw new LogicException('Instance locale dédiée requise.');
-}
+require __DIR__.'/contexte-fictif.php';
 if (DB::table('import_snapshots')->exists() || DB::table('users')->exists()
     || DB::scalar("select exists(select 1 from pg_database where datname='ntanova_source_test')")) {
     throw new LogicException('Jeu déjà chargé ou cible occupée. Aucune réinitialisation implicite.');
@@ -145,3 +127,5 @@ try {
     }
 }
 echo "Source coupée et refus vérifié.\n";
+
+require __DIR__.'/scolarite.php';

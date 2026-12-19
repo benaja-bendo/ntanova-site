@@ -107,7 +107,8 @@ test('un parent, deux enfants et deux écoles, la contestation de l’un laisse 
     $presence = route('famille.avis', [$a, 'presences', $premier['appel']]);
     $note = route('famille.avis', [$b, 'resultats', $second['note']]);
     $this->actingAs($parent)->get(route('mon-compte'))->assertSee($premier['site']->institution->name)->assertSee($second['site']->institution->name)->assertDontSee($premier['doc']->title);
-    $this->get(route('ecole.choisir', $premier['site']->institution))->assertSee($url)->assertSee($premier['inscription']->dossier->alias)->assertDontSee($second['inscription']->dossier->alias);
+    $this->get(route('ecole.choisir', $premier['site']->institution))->assertRedirect($url);
+    $this->get($url)->assertSee($premier['inscription']->dossier->alias)->assertDontSee($second['inscription']->dossier->alias);
     $this->get($url)->assertSee($documentAutorise)->assertSee($presence)->assertSee($premier['doc']->title)
         ->assertDontSee($premier['confidentiel']->title)->assertDontSee($premier['inscription']->groupe->label)
         ->assertDontSee('Un résultat a été communiqué')->assertDontSee($premier['cours']->user->email);

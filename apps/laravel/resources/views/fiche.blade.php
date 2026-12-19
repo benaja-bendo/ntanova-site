@@ -3,7 +3,7 @@
     <div class="details-publics">
         <div>
             <header class="identite-publique">
-                <x-rond-ecole/>
+                <x-rond-ecole :ecole="$ecole"/>
                 <div>
                     <p class="surtitre">Fiche publique · nº {{ $numero }}</p>
                     <h1>{{ $nom }}</h1>

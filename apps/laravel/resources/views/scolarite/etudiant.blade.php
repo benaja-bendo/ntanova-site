@@ -1,5 +1,5 @@
-<x-mise-en-page titre="Mon inscription">
-    <p><a href="{{ route('ecole.choisir',$lien->campus->institution) }}">Changer de fonction</a></p>
+<x-mise-en-page titre="Mon inscription" :ecole="$lien->campus->institution">
+    <x-changer-ecole :ecole="$lien->campus->institution"/>
     <x-essai-scolaire/>
     <p>Étudiant · {{ $lien->campus->institution->name }} · {{ $lien->campus->displayName() }}</p>
     <h2>{{ $lien->inscription->dossier->alias }}</h2>

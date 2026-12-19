@@ -1,5 +1,5 @@
-<x-mise-en-page :titre="$cours->subject">
-    <p><a href="{{ route('ecole.choisir',$cours->groupe->campus->institution) }}">Changer de fonction</a></p>
+<x-mise-en-page :titre="$cours->subject" :ecole="$cours->groupe->campus->institution">
+    <x-changer-ecole :ecole="$cours->groupe->campus->institution"/>
     <x-essai-scolaire/>
     <p>Professeur · {{ $cours->groupe->campus->institution->name }} · {{ $cours->groupe->campus->displayName() }}</p>
     @include('enseignement.detail')

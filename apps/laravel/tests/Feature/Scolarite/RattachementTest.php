@@ -98,8 +98,8 @@ test('deux homonymes, un dossier sans compte et un lien vérifié par année san
     $document = AcademicDocument::sole();
     $autreDoc = AcademicDocument::factory()->for($autre, 'inscription')->create(['title' => 'Document 002']);
     $this->actingAs($alice)->get(route('mon-compte'))->assertSee($site->institution->name);
-    $this->get(route('ecole.choisir', $site->institution))->assertSee('Étudiant')->assertDontSee('Directeur');
-    $this->get($espace)->assertSee('Attestation 001')->assertDontSee('Document 002')->assertDontSee($alex->email);
+    $this->get(route('ecole.choisir', $site->institution))->assertRedirect($espace);
+    $this->get($espace)->assertSee('Étudiant')->assertDontSee('Directeur')->assertSee('Attestation 001')->assertDontSee('Document 002')->assertDontSee($alex->email);
     $telecharger = route('scolarite.document', [$lien, $document]);
     $this->get($telecharger)->assertDownload('document-fictif.txt')->assertSee('Contenu confidentiel 001');
     $this->get(route('scolarite.document', [$lien, $autreDoc]))->assertNotFound();

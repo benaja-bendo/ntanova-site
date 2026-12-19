@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Ecole;
 
-use App\Actions\Scolarite\AccesScolaires;
+use App\Actions\Ecoles\AccesEcoles;
 use App\Actions\Scolarite\PerimetreScolaire;
 use App\Enums\PermissionEcole;
 use App\Enums\RubriquePublique;
@@ -10,21 +10,34 @@ use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\Institution;
 use App\Models\SchoolMembership;
-use App\Models\SchoolOwnership;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class EspaceController extends Controller
 {
-    public function choisir(Request $request, string $ecole, AccesScolaires $scolarite): View
+    public function entree(Request $request, AccesEcoles $acces): View|RedirectResponse
     {
-        $mandats = SchoolMembership::query()->disponibles($request->user())->where('institution_id', $ecole)
-            ->with(['campus', 'institution', 'fonction'])->orderBy('role')->orderBy('id')->get();
-        $titres = SchoolOwnership::query()->enExercice()->where('user_id', $request->user()->id)->where('institution_id', $ecole)->with(['campus', 'institution'])->get();
-        $contextes = $scolarite->contextes($request->user(), $ecole);
-        abort_if($mandats->isEmpty() && $titres->isEmpty() && $contextes->isEmpty(), 404);
+        $fonctions = $acces->fonctions($request->user());
+        if ($fonctions->count() === 1) {
+            $uniques = $fonctions->first();
 
-        return view('ecole.choisir', ['mandats' => $mandats, 'titres' => $titres, 'contextes' => $contextes, 'ecole' => Institution::findOrFail($ecole)]);
+            return $uniques->count() === 1 ? redirect()->to($uniques->first()['url']) : to_route('ecole.choisir', $fonctions->keys()->first());
+        }
+
+        return view('ecole.entree', ['ecoles' => $acces->etablissements($fonctions), 'fonctions' => $fonctions]);
+    }
+
+    public function choisir(Request $request, string $ecole, AccesEcoles $acces): View|RedirectResponse
+    {
+        $groupes = $acces->fonctions($request->user());
+        $fonctions = $groupes->get($ecole);
+        abort_if($fonctions === null, 404);
+        if ($fonctions->count() === 1) {
+            return redirect()->to($fonctions->first()['url']);
+        }
+
+        return view('ecole.choisir', ['fonctions' => $fonctions, 'ecole' => Institution::findOrFail($ecole), 'plusieursEcoles' => $groupes->count() > 1]);
     }
 
     public function espace(Request $request, string $mandat, PerimetreScolaire $perimetre): View

@@ -45,7 +45,8 @@ test('la clôture termine l’espace étudiant courant, le cours et l’autre é
     $this->actingAs($eleve)->get($ancien)->assertNotFound();
     $this->get(route('scolarite.etudiant', $lien))->assertNotFound();
     $this->get($archives)->assertNotFound();
-    $this->get($choix)->assertSee('Professeur')->assertDontSee('Ancien étudiant');
+    $this->get($choix)->assertRedirect(route('enseignement.cours', $cours));
+    $this->get(route('enseignement.cours', $cours))->assertSee('Professeur')->assertDontSee('Ancien étudiant');
     $this->get(route('enseignement.cours', $cours))->assertOk();
     $this->get(route('scolarite.etudiant', $autre['lien']))->assertOk();
     $this->actingAs($dir->user)->get(route('ecole.espace', $dir))->assertSee($gestion);
