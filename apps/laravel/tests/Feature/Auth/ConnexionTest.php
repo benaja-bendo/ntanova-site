@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Campus;
 use App\Models\User;
 
 test('la connexion réussie mène à Mon compte', function () {
@@ -43,4 +44,19 @@ test('la déconnexion ferme la session', function () {
         ->assertRedirect();
 
     $this->assertGuest();
+});
+
+test('l’en-tête des pages publiques propose Mon compte une fois connecté, Se connecter sinon', function () {
+    Campus::factory()->publiee()->create(['public_number' => 615932, 'public_slug' => 'les-palmiers']);
+    $pages = ['/', '/ecoles/', '/ecoles/les-palmiers-615932/'];
+
+    foreach ($pages as $page) {
+        $this->get($page)->assertOk()->assertSee('Se connecter')->assertDontSee('Mon compte');
+    }
+
+    $this->actingAs(User::factory()->create());
+
+    foreach ($pages as $page) {
+        $this->get($page)->assertOk()->assertSee('Mon compte')->assertDontSee('Se connecter');
+    }
 });

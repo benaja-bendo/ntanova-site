@@ -12,7 +12,7 @@
         <header class="entete">
             <nav aria-label="Navigation principale">
                 <a class="marque" href="{{ url('/') }}">NTanova<span aria-hidden="true">.</span></a>
-                @if ($public || ! auth()->check())
+                @if (! auth()->check())
                     <a href="{{ route('login') }}">Se connecter</a>
                 @elseif (request()->routeIs('mon-compte'))
                     <form method="POST" action="{{ route('logout') }}">@csrf<button class="secondaire mt-0 mr-0">Se déconnecter</button></form>
