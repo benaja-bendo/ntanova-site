@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 
-#[Signature('role:retirer {email : Adresse du compte} {role : administrateur ou relais}')]
+#[Signature('role:retirer {email : Adresse du compte} {role : fonction NTanova ou relais}')]
 #[Description('Retire un rôle global à un compte')]
 class RetirerRole extends ModifieRole
 {

@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 
-#[Signature('role:attribuer {email : Adresse du compte} {role : administrateur ou relais}')]
+#[Signature('role:attribuer {email : Adresse du compte} {role : fonction NTanova ou relais}')]
 #[Description('Attribue un rôle global à un compte (premier administrateur, dépannage)')]
 class AttribuerRole extends ModifieRole
 {

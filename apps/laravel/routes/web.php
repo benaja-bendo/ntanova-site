@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\InvitationController as InvitationAdministrationController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\AppareilSecoursController;
 use App\Http\Controllers\ConnexionGoogleController;
 use App\Http\Controllers\Ecole\InvitationController as InvitationEcoleController;
@@ -38,7 +39,12 @@ Route::view('/admin', 'admin')
     ->middleware(['auth', 'verified', 'administration'])
     ->name('admin');
 
-Route::middleware(['auth', 'verified', 'administration'])->prefix('admin/invitations')->name('admin.invitations.')->group(function () {
+Route::middleware(['auth', 'verified', 'administration:acces'])->group(function () {
+    Route::get('/admin/fonctions', [RoleController::class, 'index'])->name('admin.roles');
+    Route::post('/admin/fonctions', [RoleController::class, 'modifier'])->middleware('throttle:30,1')->name('admin.roles.modifier');
+});
+
+Route::middleware(['auth', 'verified', 'administration:acces'])->prefix('admin/invitations')->name('admin.invitations.')->group(function () {
     Route::middleware(['guest', 'throttle:10,1'])->group(function () {
         Route::get('/connexion/google', [ConnexionGoogleController::class, 'depart'])->name('google.depart');
         Route::get('/connexion/google/retour', [ConnexionGoogleController::class, 'retour'])->name('google.retour');

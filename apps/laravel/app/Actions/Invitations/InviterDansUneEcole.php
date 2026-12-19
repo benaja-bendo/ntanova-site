@@ -61,7 +61,7 @@ class InviterDansUneEcole
             throw InvitationImpossible::verificationManquante();
         }
 
-        if (! $this->droit->handle($invitant->getKey(), $role, $site)) {
+        if (Str::lower($invitant->email) === $email || ! $this->droit->handle($invitant->getKey(), $role, $site)) {
             throw InvitationImpossible::nonAutorisee();
         }
 

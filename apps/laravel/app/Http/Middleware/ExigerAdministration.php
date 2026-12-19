@@ -2,7 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Enums\Role;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
@@ -18,11 +17,11 @@ class ExigerAdministration
      * Le rôle est relu à chaque requête ; le second facteur doit avoir été prouvé
      * dans la session courante, quelle que soit la façon dont la personne s’est connectée.
      */
-    public function handle(Request $request, Closure $next): Response
+    public function handle(Request $request, Closure $next, string $geste = 'entrer'): Response
     {
         $compte = $request->user();
 
-        if (! $compte instanceof User || ! $compte->hasRole(Role::Administrateur)) {
+        if (! $compte instanceof User || ! $compte->peutEnInterne('entrer') || ! $compte->peutEnInterne($geste)) {
             abort(403);
         }
 

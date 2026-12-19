@@ -3,7 +3,6 @@
 namespace App\Http\Requests\Invitations;
 
 use App\Enums\CanalVerification;
-use App\Enums\Role;
 use App\Enums\RoleEcole;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -14,7 +13,7 @@ class InviterParAdministrationRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->hasRole(Role::Administrateur) === true;
+        return $this->user()?->peutEnInterne('acces') === true;
     }
 
     protected function prepareForValidation(): void

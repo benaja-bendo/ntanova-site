@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\PermissionInterne;
+use App\Enums\Role;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -59,5 +61,21 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 ->when(! $toutes, fn ($query) => $query->where('id', '!=', session()->getId()))->delete();
         }
         $this->forceFill(['remember_token' => null])->save();
+    }
+
+    /** Les attributions sont relues à chaque contrôle, sans réutiliser une relation déjà chargée. */
+    public function peutEnInterne(string $geste): bool
+    {
+        $permission = PermissionInterne::tryFrom($geste);
+        if (! $permission) {
+            return false;
+        }
+        $admis = array_filter(Role::cases(), fn ($role) => in_array($permission, $role->permissions(), true));
+
+        return $this->roles()->where('guard_name', 'web')->whereIn('name', array_column($admis, 'value'))
+            ->where(function ($query) use ($geste): void {
+                $query->where('name', 'administrateur')
+                    ->orWhereHas('permissions', fn ($droits) => $droits->where('name', 'interne.'.$geste)->where('guard_name', 'web'));
+            })->exists();
     }
 }

@@ -2,7 +2,6 @@
 
 namespace App\Actions\Invitations;
 
-use App\Enums\Role;
 use App\Enums\StatutInvitation;
 use App\Exceptions\InvitationImpossible;
 use App\Models\SchoolInvitation;
@@ -23,7 +22,7 @@ class RenvoyerInvitation
      */
     public function handle(SchoolInvitation $invitation, User $auteur, bool $prolonger = false): SchoolInvitation
     {
-        if ($prolonger && ! $auteur->hasRole(Role::Administrateur)) {
+        if ($prolonger && ! $auteur->peutEnInterne('acces')) {
             throw InvitationImpossible::nonAutorisee();
         }
 

@@ -382,3 +382,13 @@ it('ne promet pas un accès actif au rejeu d’une invitation après la fin du m
     expect($mandat->refresh()->status->value)->toBe($etat);
     expect($compte->schoolMemberships()->count())->toBe(1);
 })->with(['suspendu', 'retire']);
+
+it('interdit à la personne qui vérifie une direction de se nommer elle-même', function () {
+    ['a' => $ecole] = deuxEcoles();
+    $admin = enAdministrateur();
+    $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))->post(route('admin.invitations.store'), [
+        'email' => strtoupper($admin->email), 'institution_id' => $ecole->id, 'role' => 'directeur',
+        'verified_on' => now()->toDateString(), 'verification_channel' => 'ecrit', 'verification_note' => 'Preuve fictive',
+    ])->assertSessionHasErrors('invitation');
+    $this->assertDatabaseCount('school_invitations', 0);
+});

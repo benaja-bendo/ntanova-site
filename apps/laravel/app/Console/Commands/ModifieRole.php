@@ -5,8 +5,8 @@ namespace App\Console\Commands;
 use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Spatie\Permission\Models\Role as RoleModel;
 
 abstract class ModifieRole extends Command
 {
@@ -31,14 +31,22 @@ abstract class ModifieRole extends Command
             return self::FAILURE;
         }
 
-        RoleModel::findOrCreate($role->value, 'web');
-
-        if ($this->appliquer($compte, $role)) {
+        $change = DB::transaction(function () use ($compte, $role): bool {
+            $compte = User::query()->lockForUpdate()->findOrFail($compte->id);
+            $role->preparer();
+            if (! $this->appliquer($compte, $role)) {
+                return false;
+            }
             activity('roles')
                 ->causedByAnonymous()
                 ->performedOn($compte)
                 ->withProperties(['par' => 'console', 'role' => $role->value, 'geste' => $this->geste()])
                 ->log($this->journal());
+
+            return true;
+        });
+
+        if ($change) {
             $this->info($this->succes());
         } else {
             $this->info($this->dejaFait());

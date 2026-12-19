@@ -7,12 +7,12 @@ use Database\Seeders\RoleSeeder;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Permission\Models\Role as RoleModel;
 
-test('le seeder crée les deux rôles globaux sans doublon', function () {
+test('le seeder crée les rôles globaux sans doublon', function () {
     $this->seed(RoleSeeder::class);
     $this->seed(DatabaseSeeder::class);
 
     expect(RoleModel::query()->orderBy('name')->pluck('guard_name', 'name')->all())
-        ->toBe(['administrateur' => 'web', 'relais' => 'web']);
+        ->toBe(array_fill_keys(['administrateur', 'assistance', 'decideur', 'gestionnaire_acces', 'publication', 'relais', 'relecteur'], 'web'));
 });
 
 test('un compte n’a aucun rôle à l’inscription', function () {
@@ -85,4 +85,50 @@ test('le journal ne contient ni adresse ni secret', function () {
     expect($contenu)->not->toContain($user->email)
         ->and($contenu)->not->toContain('password')
         ->and($contenu)->not->toContain('two_factor');
+});
+
+test('les fonctions internes ouvrent uniquement les gestes attendus avec second facteur', function (string $nom, array $droits) {
+    $this->seed(RoleSeeder::class);
+    $user = User::factory()->withTwoFactor()->create();
+    $user->assignRole($nom);
+    $this->actingAs($user)->get('/admin')->assertRedirect(route('login'));
+    $this->actingAs($user)->withSession(preuveDeSecondFacteur($user))->get('/admin')->assertOk();
+    foreach (['relire', 'decider', 'publier', 'acces', 'assister'] as $geste) {
+        expect($user->peutEnInterne($geste))->toBe(in_array($geste, $droits, true));
+    }
+    $reponse = $this->get(route('admin.invitations.index'));
+    if (in_array('acces', $droits, true)) {
+        $reponse->assertOk();
+    } else {
+        $reponse->assertForbidden();
+        $this->post(route('admin.invitations.store'))->assertForbidden();
+    }
+    $this->assertDatabaseCount('school_memberships', 0);
+    User::findOrFail($user->id)->removeRole($nom);
+    $this->get('/admin')->assertForbidden();
+})->with([
+    ['relecteur', ['relire']],
+    ['decideur', ['relire', 'decider']],
+    ['publication', ['publier']],
+    ['gestionnaire_acces', ['acces']],
+    ['assistance', ['assister']],
+]);
+
+test('une délégation interne se journalise une seule fois sans auto-attribution ni création de super-administrateur', function () {
+    $this->seed(RoleSeeder::class);
+    $admin = User::factory()->withTwoFactor()->create();
+    $admin->assignRole('gestionnaire_acces');
+    $autre = User::factory()->create();
+    $url = route('admin.roles.modifier');
+    $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin));
+    $champs = ['role' => 'relecteur', 'email' => $autre->email, 'geste' => 'attribuer'];
+    $this->post($url, ['email' => $admin->email] + $champs)->assertForbidden();
+    $this->post($url, ['role' => 'administrateur'] + $champs)->assertSessionHasErrors('role');
+    $this->post($url, $champs)->assertRedirect(route('admin.roles'));
+    $this->post($url, $champs)->assertRedirect(route('admin.roles'));
+    expect($autre->peutEnInterne('relire'))->toBeTrue();
+    expect(Activity::sole()->causer_id)->toBe($admin->id);
+    $this->post($url, ['geste' => 'retirer'] + $champs)->assertRedirect(route('admin.roles'));
+    expect($autre->peutEnInterne('relire'))->toBeFalse();
+    $this->assertDatabaseCount('activity_log', 2);
 });

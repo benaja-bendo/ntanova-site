@@ -2,7 +2,6 @@
 
 namespace App\Actions\Invitations;
 
-use App\Enums\Role;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\SchoolInvitation;
@@ -23,7 +22,7 @@ class DroitDInviter
             return false;
         }
 
-        return $invitant->hasRole(Role::Administrateur)
+        return $invitant->peutEnInterne('acces')
             || Gate::forUser($invitant)->allows('create', [SchoolInvitation::class, $role, $site]);
     }
 }
