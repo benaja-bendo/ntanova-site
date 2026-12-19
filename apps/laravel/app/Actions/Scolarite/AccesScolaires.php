@@ -3,6 +3,7 @@
 namespace App\Actions\Scolarite;
 
 use App\Models\AcademicLink;
+use App\Models\ArchiveGrant;
 use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Support\ServicesScolaires;
@@ -45,10 +46,17 @@ class AccesScolaires
             }
         }
 
+        if (ServicesScolaires::actif('archives')) {
+            $anciennes = ArchiveGrant::query()->accessibles($compte)->whereHas('inscription', fn ($q) => $q->when($ecole, fn ($q) => $q->where('institution_id', $ecole)))->with('inscription')->get();
+            foreach ($anciennes->groupBy('inscription.institution_id') as $id => $archives) {
+                $choix->push(['ecole' => $id, 'nom' => 'Ancien étudiant', 'detail' => 'Mes archives', 'url' => route('archives.voir', $id)]);
+            }
+        }
+
         return $choix;
     }
 
-    /** @return Collection<int,AcademicLink|TeachingAssignment> */
+    /** @return Collection<int,AcademicLink|TeachingAssignment|ArchiveGrant> */
     public function aRetirer(User $compte, string $ecole): Collection
     {
         if (! ServicesScolaires::actif()) {
@@ -62,7 +70,10 @@ class AccesScolaires
             ->whereHas('groupe.campus', fn ($q) => $q->withTrashed()->where('institution_id', $ecole))
             ->orderBy('id')->lockForUpdate()->get();
 
-        return $liens->toBase()->concat($cours);
+        $archives = ArchiveGrant::query()->where('user_id', $compte->id)->whereNull('revoked_at')->where('expires_at', '>', now())
+            ->whereHas('inscription', fn ($q) => $q->where('institution_id', $ecole))->orderBy('id')->lockForUpdate()->get();
+
+        return $liens->toBase()->concat($cours)->concat($archives);
     }
 
     /** @param Collection<int,mixed> $liens */

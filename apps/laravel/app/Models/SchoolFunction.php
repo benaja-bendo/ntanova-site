@@ -27,6 +27,7 @@ class SchoolFunction extends Model
     public const DROITS = [
         'dossier.preparer' => 'Préparer une inscription sur ce site',
         'dossier.decider' => 'Vérifier et retirer les liens avec une inscription',
+        'dossier.archives' => 'Autoriser une archive et examiner les demandes de correction',
         'dossier.documents' => 'Valider et retirer des documents sur ce site',
         'telephone.autoriser' => 'Autoriser ou retirer le numéro public du site',
         'page.consulter' => 'Consulter la page et son suivi',
@@ -36,7 +37,7 @@ class SchoolFunction extends Model
     /** @return array<string,string> */
     public static function disponibles(): array
     {
-        return array_filter(self::DROITS, fn ($cle) => ! str_starts_with($cle, 'dossier.') || ServicesScolaires::actif(), ARRAY_FILTER_USE_KEY);
+        return array_filter(self::DROITS, fn ($cle) => ! str_starts_with($cle, 'dossier.') || ServicesScolaires::actif($cle === 'dossier.archives' ? 'archives' : 'etudiant'), ARRAY_FILTER_USE_KEY);
     }
 
     protected $attributes = ['revision' => 1];

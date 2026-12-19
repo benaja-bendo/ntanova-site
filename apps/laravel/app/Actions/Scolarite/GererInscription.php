@@ -6,6 +6,7 @@ use App\Enums\PermissionEcole;
 use App\Models\AcademicDocument;
 use App\Models\AcademicGroup;
 use App\Models\AcademicLink;
+use App\Models\ArchiveGrant;
 use App\Models\Enrollment;
 use App\Models\Institution;
 use App\Models\StudentRecord;
@@ -106,6 +107,11 @@ class GererInscription
         DB::transaction(function () use ($acteur, $mandatId, $siteId, $id): void {
             [$mandat] = $this->perimetre->exiger($acteur, $mandatId, $siteId, PermissionEcole::GererDocuments);
             $document = AcademicDocument::query()->valides()->whereHas('inscription', fn ($q) => $q->where('campus_id', $siteId))->lockForUpdate()->findOrFail($id);
+            $autorisations = ArchiveGrant::query()->where('academic_document_id', $document->id)->whereNull('revoked_at')
+                ->where('expires_at', '>', now())->orderBy('id')->lockForUpdate()->get();
+            foreach ($autorisations as $autorisation) {
+                $autorisation->retirer($acteur);
+            }
             $document->withdrawn_at = now();
             $document->save();
             activity('scolarite')->performedOn($document)->causedBy($acteur)->event('retirer_document')

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Ecole;
 
 use App\Actions\Scolarite\AccesScolaires;
 use App\Actions\Scolarite\PerimetreScolaire;
+use App\Enums\PermissionEcole;
 use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
@@ -33,6 +34,7 @@ class EspaceController extends Controller
 
         return view('ecole.espace', [
             'mandat' => $actif, 'sitesScolaires' => $perimetre->sites($compte, $actif),
+            'sitesArchives' => Campus::query()->visiblesPar($compte, $actif, PermissionEcole::GererArchives)->orderBy('label')->get(),
             'accords' => collect(RubriquePublique::cases())->map(fn ($section) => ['rubrique' => $section, 'sites' => Campus::query()->visiblesPar($compte, $actif, $section->permission())->orderBy('label')->get()]),
             'sites' => Campus::query()->visiblesPar($compte, $actif)->orderBy('label')->orderBy('id')->get(),
         ]);

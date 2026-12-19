@@ -83,6 +83,15 @@ class AcademicLink extends Model
             ->whereHas('inscription', fn ($inscription) => $inscription->enCours());
     }
 
+    /** @param Builder<AcademicLink> $query */
+    #[Scope]
+    protected function anciens(Builder $query): void
+    {
+        $query->where('kind', 'etudiant')->whereNotNull('accepted_at')->whereNotNull('verified_at')
+            ->whereIn('status', ['termine', 'actif'])->whereHas('inscription', fn ($i) => $i->terminees())
+            ->whereHas('campus', fn ($site) => $site->ouvert());
+    }
+
     public function invitationEchue(): bool
     {
         return $this->status === 'invitation' && ! $this->invitation_expires_at?->isFuture();

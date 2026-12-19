@@ -11,7 +11,9 @@
         <ul>
             @foreach ($liens as $lien)
                 <li>
-                    @if ($lien instanceof \App\Models\TeachingAssignment)
+                    @if ($lien instanceof \App\Models\ArchiveGrant)
+                        Archive · {{ $lien->document->title }} · {{ $lien->inscription->school_year }}
+                    @elseif ($lien instanceof \App\Models\TeachingAssignment)
                         Professeur · {{ $lien->subject }} · {{ $lien->groupe->campus?->displayName() }} · {{ $lien->groupe->libelle() }}
                     @else
                         {{ $lien->kind==='etudiant'?'Étudiant':'Représentant' }} · {{ $lien->campus?->displayName() }} · {{ $lien->school_year }} · {{ $lien->reference }}

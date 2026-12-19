@@ -10,6 +10,9 @@
     @foreach ($sitesScolaires as $site)
         <a class="choix" href="{{ route('scolarite.gestion',[$mandat,$site]) }}"><strong>Dossiers et inscriptions</strong><span>{{ $site->displayName() }} · Essai fictif</span></a>
     @endforeach
+    @foreach ($sitesArchives as $site)
+        <a class="choix" href="{{ route('archives.gestion',[$mandat,$site]) }}"><strong>Accès aux archives</strong><span>{{ $site->displayName() }} · Essai fictif</span></a>
+    @endforeach
     @if ($sites->isNotEmpty())
         <h2>Pages de l’établissement</h2>
         @foreach ($sites as $site)
