@@ -44,6 +44,7 @@ class InvitationController extends Controller
                 isset($donnees['verification_channel']) ? CanalVerification::from($donnees['verification_channel']) : null,
                 $donnees['verified_on'] ?? null,
                 $donnees['verification_note'] ?? null,
+                administration: true,
             );
         } catch (InvitationImpossible $refus) {
             return back()->withInput()->withErrors(['invitation' => $refus->getMessage()]);

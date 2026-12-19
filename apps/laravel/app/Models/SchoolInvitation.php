@@ -33,7 +33,7 @@ use Illuminate\Support\Str;
 #[Fillable([
     'email', 'role', 'institution_id', 'campus_id', 'status', 'invited_by', 'verification_channel',
     'verified_on', 'verification_note', 'expires_at', 'accepted_at', 'accepted_by', 'membership_id',
-    'cancelled_at', 'cancelled_by',
+    'cancelled_at', 'cancelled_by', 'inviter_membership_id', 'from_administration',
 ])]
 #[UsePolicy(SchoolInvitationPolicy::class)]
 class SchoolInvitation extends Model
@@ -52,6 +52,7 @@ class SchoolInvitation extends Model
     protected function casts(): array
     {
         return [
+            'from_administration' => 'boolean',
             'role' => RoleEcole::class,
             'status' => StatutInvitation::class,
             'verification_channel' => CanalVerification::class,
@@ -190,7 +191,7 @@ class SchoolInvitation extends Model
      * @param  Builder<SchoolInvitation>  $query
      */
     #[Scope]
-    protected function managedBy(Builder $query, User $user): void
+    protected function managedBy(Builder $query, User $user, ?SchoolMembership $actif = null): void
     {
         $query->where($this->qualifyColumn('role'), RoleEcole::GestionnaireDePage->value)
             ->whereHas('institution', fn (Builder $etablissement) => $etablissement->withoutTrashed())
@@ -199,6 +200,7 @@ class SchoolInvitation extends Model
                     ->open()
                     ->where('user_id', $user->getKey())
                     ->where('role', RoleEcole::Directeur->value)
+                    ->when($actif, fn ($query) => $query->whereKey($actif->id))
                     ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('institution_id'))
                     ->where(function (Builder $mandat) use ($query): void {
                         $mandat->whereNull('school_memberships.campus_id')

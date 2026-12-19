@@ -4,10 +4,11 @@ use App\Http\Controllers\Admin\InvitationController as InvitationAdministrationC
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\AppareilSecoursController;
 use App\Http\Controllers\ConnexionGoogleController;
+use App\Http\Controllers\Ecole\EspaceController;
 use App\Http\Controllers\Ecole\InvitationController as InvitationEcoleController;
 use App\Http\Controllers\InvitationRecueController;
 use App\Http\Controllers\MonCompteController;
-use App\Models\SchoolInvitation;
+use App\Http\Middleware\ChoisirMandat;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['guest', 'throttle:10,1'])->group(function () {
@@ -63,7 +64,12 @@ Route::middleware(['auth', 'verified', 'administration:acces'])->prefix('admin/i
     Route::post('/{invitation}/renvoyer', [InvitationAdministrationController::class, 'renvoyer'])->whereUuid('invitation')->name('renvoyer');
 });
 
-Route::middleware(['auth', 'verified', 'can:viewAny,'.SchoolInvitation::class])->prefix('mon-ecole/invitations')->name('ecole.invitations.')->group(function () {
+Route::middleware(['auth', 'verified'])->controller(EspaceController::class)->group(function () {
+    Route::get('/mon-compte/ecoles/{ecole}', 'choisir')->whereUuid('ecole')->name('ecole.choisir');
+    Route::get('/mon-ecole/mandats/{mandat}', 'espace')->whereUuid('mandat')->name('ecole.espace');
+});
+
+Route::middleware(['auth', 'verified', ChoisirMandat::class])->prefix('mon-ecole/invitations')->name('ecole.invitations.')->group(function () {
     Route::middleware(['guest', 'throttle:10,1'])->group(function () {
         Route::get('/connexion/google', [ConnexionGoogleController::class, 'depart'])->name('google.depart');
         Route::get('/connexion/google/retour', [ConnexionGoogleController::class, 'retour'])->name('google.retour');

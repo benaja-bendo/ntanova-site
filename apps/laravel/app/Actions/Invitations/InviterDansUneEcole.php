@@ -9,6 +9,7 @@ use App\Exceptions\InvitationImpossible;
 use App\Models\Campus;
 use App\Models\Institution;
 use App\Models\SchoolInvitation;
+use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Notifications\InvitationEcole;
 use DateTimeInterface;
@@ -40,6 +41,8 @@ class InviterDansUneEcole
         ?CanalVerification $canal = null,
         DateTimeInterface|string|null $verifieLe = null,
         ?string $note = null,
+        ?SchoolMembership $mandat = null,
+        ?bool $administration = null,
     ): SchoolInvitation {
         $email = Str::lower(trim($email));
         $note = $note === null ? null : trim($note);
@@ -61,7 +64,7 @@ class InviterDansUneEcole
             throw InvitationImpossible::verificationManquante();
         }
 
-        if (Str::lower($invitant->email) === $email || ! $this->droit->handle($invitant->getKey(), $role, $site)) {
+        if (Str::lower($invitant->email) === $email || ! $this->droit->handle($invitant->getKey(), $role, $site, $mandat?->id, $administration)) {
             throw InvitationImpossible::nonAutorisee();
         }
 
@@ -72,7 +75,7 @@ class InviterDansUneEcole
         }
 
         try {
-            $invitation = DB::transaction(fn () => $this->creer($invitant, $email, $role, $institution, $site, $canal, $verifieLe, $note));
+            $invitation = DB::transaction(fn () => $this->creer($invitant, $email, $role, $institution, $site, $canal, $verifieLe, $note, $mandat, $administration));
         } catch (UniqueConstraintViolationException) {
             throw InvitationImpossible::dejaEnAttente();
         }
@@ -93,7 +96,14 @@ class InviterDansUneEcole
         ?CanalVerification $canal,
         ?string $verifieLe,
         ?string $note,
+        ?SchoolMembership $mandat,
+        ?bool $administration,
     ): SchoolInvitation {
+        $interne = $administration ?? ($mandat === null && $invitant->peutEnInterne('acces'));
+        if (! $this->droit->handle($invitant->getKey(), $role, $site, $mandat?->id, $interne)) {
+            throw InvitationImpossible::nonAutorisee();
+        }
+
         if (! Institution::query()->whereKey($institution->getKey())->sharedLock()->exists()) {
             throw InvitationImpossible::lieuInactif();
         }
@@ -125,6 +135,8 @@ class InviterDansUneEcole
             'institution_id' => $institution->getKey(),
             'campus_id' => $site?->getKey(),
             'status' => StatutInvitation::EnAttente,
+            'from_administration' => $interne,
+            'inviter_membership_id' => $mandat?->id,
             'invited_by' => $invitant->getKey(),
             'verification_channel' => $canal,
             'verified_on' => $verifieLe,

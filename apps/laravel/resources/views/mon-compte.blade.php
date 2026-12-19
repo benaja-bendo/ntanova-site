@@ -10,6 +10,17 @@
         {{ $personne->email }}
     </p>
 
+    <h2>Mes établissements</h2>
+    @forelse ($ecoles as $ecole)
+        <a class="choix" href="{{ route('ecole.choisir', $ecole) }}"><strong>{{ $ecole->name }}</strong><span>Choisir une fonction</span></a>
+    @empty
+        <p>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</p>
+    @endforelse
+    @if ($administration || $relais)
+        <h2>Mes espaces NTanova</h2>
+        @if ($administration)<a class="choix" href="{{ route('admin') }}">Administration</a>@endif
+        @if ($relais)<a class="choix" href="{{ route('relais') }}">Espace relais</a>@endif
+    @endif
     <h2>Invitations reçues</h2>
     <x-erreur champ="invitation" />
     @forelse ($invitations as $invitation)
@@ -101,8 +112,4 @@
         </form>
     @endif
 
-    <form method="POST" action="{{ route('logout') }}">
-        @csrf
-        <button type="submit">Se déconnecter</button>
-    </form>
 </x-mise-en-page>

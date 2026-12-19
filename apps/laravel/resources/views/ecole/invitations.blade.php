@@ -1,11 +1,11 @@
 <x-mise-en-page titre="Inviter un gestionnaire de page">
-    <p><a href="{{ route('mon-compte') }}">Mon compte</a></p>
+    <x-contexte :mandat="$mandat"/>
 
     <x-erreur champ="invitation" />
 
     <h2>Inviter</h2>
     <p>Un gestionnaire de page propose des corrections de la page d’un site. Il ne peut inviter personne.</p>
-    <form method="POST" action="{{ route('ecole.invitations.store') }}">
+    <form method="POST" action="{{ route('ecole.invitations.store', ['mandat' => $mandat->id]) }}">
         @csrf
         <label for="email">Adresse e-mail de la personne</label>
         <input id="email" type="email" name="email" value="{{ old('email') }}" required maxlength="254">
@@ -26,8 +26,8 @@
     @forelse ($invitations as $invitation)
         @if ($loop->first)<ul>@endif
         <x-invitation :invitation="$invitation"
-            :annuler="route('ecole.invitations.annuler', $invitation)"
-            :renvoyer="route('ecole.invitations.renvoyer', $invitation)" />
+            :annuler="route('ecole.invitations.annuler', [$invitation, 'mandat' => $mandat->id])"
+            :renvoyer="route('ecole.invitations.renvoyer', [$invitation, 'mandat' => $mandat->id])" />
         @if ($loop->last)</ul>@endif
     @empty
         <p>Aucune invitation.</p>

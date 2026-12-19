@@ -68,7 +68,7 @@ class AccepterInvitation
 
             $this->verrouillerLesMandatsDeLInvitant($invitation->invited_by);
 
-            if ($invitation->invited_by === $compte->getKey() || ! $this->droit->handle($invitation->invited_by, $invitation->role, $site)) {
+            if ($invitation->invited_by === $compte->getKey() || ! $this->droit->handle($invitation->invited_by, $invitation->role, $site, $invitation->inviter_membership_id, $invitation->from_administration)) {
                 $this->cloture->annuler($invitation, null, 'La personne qui a invité n’a plus le droit de le faire.');
 
                 return InvitationImpossible::invitantSansDroit();

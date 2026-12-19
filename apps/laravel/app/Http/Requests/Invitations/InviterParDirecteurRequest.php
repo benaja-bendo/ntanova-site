@@ -23,7 +23,7 @@ class InviterParDirecteurRequest extends FormRequest
             return true;
         }
 
-        return $this->user()?->can('create', [SchoolInvitation::class, RoleEcole::GestionnaireDePage, Campus::query()->find($identifiant)]) === true;
+        return $this->user()?->can('create', [SchoolInvitation::class, RoleEcole::GestionnaireDePage, Campus::query()->find($identifiant), $this->attributes->get('mandat')]) === true;
     }
 
     protected function prepareForValidation(): void

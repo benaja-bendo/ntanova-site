@@ -80,6 +80,17 @@ class SchoolMembership extends Model
         return $this->belongsTo(User::class, 'granted_by');
     }
 
+    /** @param Builder<SchoolMembership> $query */
+    #[Scope]
+    protected function disponibles(Builder $query, User $compte): void
+    {
+        $query->open()->where('user_id', $compte->getKey())
+            ->whereHas('institution', fn (Builder $ecole) => $ecole->withoutTrashed())
+            ->where(function (Builder $lieu): void {
+                $lieu->whereNull('campus_id')->orWhereHas('campus', fn (Builder $site) => $site->ouvert());
+            });
+    }
+
     /**
      * Seul un mandat actif donne des droits : un mandat suspendu ou retiré n'en donne aucun.
      *

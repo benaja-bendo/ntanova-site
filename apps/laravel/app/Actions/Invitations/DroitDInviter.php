@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class DroitDInviter
 {
-    public function handle(string $invitantId, RoleEcole $role, ?Campus $site): bool
+    public function handle(string $invitantId, RoleEcole $role, ?Campus $site, ?string $mandatId = null, ?bool $administration = null): bool
     {
         $invitant = User::query()->find($invitantId);
 
@@ -22,7 +22,16 @@ class DroitDInviter
             return false;
         }
 
-        return $invitant->peutEnInterne('acces')
-            || Gate::forUser($invitant)->allows('create', [SchoolInvitation::class, $role, $site]);
+        if ($mandatId !== null) {
+            $mandat = $invitant->schoolMemberships()->open()->sharedLock()->find($mandatId);
+
+            return $mandat !== null && Gate::forUser($invitant)->allows('create', [SchoolInvitation::class, $role, $site, $mandat]);
+        }
+
+        if ($administration !== false && $invitant->peutEnInterne('acces')) {
+            return true;
+        }
+
+        return $administration !== true && Gate::forUser($invitant)->allows('create', [SchoolInvitation::class, $role, $site]);
     }
 }

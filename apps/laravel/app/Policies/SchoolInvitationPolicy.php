@@ -34,13 +34,13 @@ class SchoolInvitationPolicy
      * Inviter ce rôle sur ce site : un directeur invite seulement un gestionnaire de page,
      * sur un site actif de son périmètre. Un directeur ne se délègue jamais.
      */
-    public function create(User $user, RoleEcole $role, ?Campus $site): bool
+    public function create(User $user, RoleEcole $role, ?Campus $site, ?SchoolMembership $mandat = null): bool
     {
         if ($role !== RoleEcole::GestionnaireDePage || $site === null) {
             return false;
         }
 
-        return Campus::query()->directedBy($user)->whereKey($site->getKey())->exists();
+        return Campus::query()->directedBy($user, $mandat)->whereKey($site->getKey())->exists();
     }
 
     /**

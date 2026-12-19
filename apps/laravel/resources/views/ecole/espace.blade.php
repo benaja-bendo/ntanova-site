@@ -1,0 +1,15 @@
+<x-mise-en-page :titre="$mandat->institution->name">
+    <x-contexte :mandat="$mandat"/>
+    @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
+        <h2>Équipe</h2>
+        <a class="choix" href="{{ route('ecole.invitations.index', ['mandat' => $mandat->id]) }}">Inviter un gestionnaire de page</a>
+    @endif
+    @if ($sites->isNotEmpty())
+        <h2>Pages de l’établissement</h2>
+        @foreach ($sites as $site)
+            <p>{{ $site->displayName() }}</p>
+        @endforeach
+    @else
+        <p>Aucune page à gérer avec cette fonction.</p>
+    @endif
+</x-mise-en-page>

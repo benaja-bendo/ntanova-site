@@ -25,8 +25,9 @@ class InvitationController extends Controller
         $directeur = $request->user();
 
         return view('ecole.invitations', [
-            'sites' => Campus::query()->directedBy($directeur)->with('institution')->get()->sortBy(fn (Campus $site) => $site->institution->name.' '.$site->displayName()),
-            'invitations' => SchoolInvitation::query()->managedBy($directeur)->with(['institution', 'campus'])->latest()->limit(100)->get(),
+            'mandat' => $request->attributes->get('mandat'),
+            'sites' => Campus::query()->directedBy($directeur, $request->attributes->get('mandat'))->with('institution')->get()->sortBy(fn (Campus $site) => $site->institution->name.' '.$site->displayName()),
+            'invitations' => SchoolInvitation::query()->managedBy($directeur, $request->attributes->get('mandat'))->with(['institution', 'campus'])->latest()->limit(100)->get(),
         ]);
     }
 
@@ -35,12 +36,12 @@ class InvitationController extends Controller
         $site = Campus::query()->with('institution')->findOrFail($request->validated('campus_id'));
 
         try {
-            $inviter->handle($request->user(), $request->validated('email'), RoleEcole::GestionnaireDePage, $site->institution, $site);
+            $inviter->handle($request->user(), $request->validated('email'), RoleEcole::GestionnaireDePage, $site->institution, $site, mandat: $request->attributes->get('mandat'));
         } catch (InvitationImpossible $refus) {
             return back()->withInput()->withErrors(['invitation' => $refus->getMessage()]);
         }
 
-        return redirect()->route('ecole.invitations.index')->with('status', 'Invitation créée : le courrier part à l’adresse indiquée.');
+        return redirect()->route('ecole.invitations.index', $request->query->has('mandat') ? ['mandat' => $request->query('mandat')] : [])->with('status', 'Invitation créée : le courrier part à l’adresse indiquée.');
     }
 
     public function annuler(AnnulerInvitationRequest $request, string $invitation, AnnulerInvitation $annuler): RedirectResponse
@@ -53,7 +54,7 @@ class InvitationController extends Controller
             return back()->withErrors(['invitation' => $refus->getMessage()]);
         }
 
-        return redirect()->route('ecole.invitations.index')->with('status', 'Invitation annulée.');
+        return redirect()->route('ecole.invitations.index', $request->query->has('mandat') ? ['mandat' => $request->query('mandat')] : [])->with('status', 'Invitation annulée.');
     }
 
     public function renvoyer(RenvoyerInvitationRequest $request, string $invitation, RenvoyerInvitation $renvoyer): RedirectResponse
@@ -66,7 +67,7 @@ class InvitationController extends Controller
             return back()->withErrors(['invitation' => $refus->getMessage()]);
         }
 
-        return redirect()->route('ecole.invitations.index')->with('status', 'Courrier renvoyé.');
+        return redirect()->route('ecole.invitations.index', $request->query->has('mandat') ? ['mandat' => $request->query('mandat')] : [])->with('status', 'Courrier renvoyé.');
     }
 
     /**
@@ -74,7 +75,7 @@ class InvitationController extends Controller
      */
     private function invitationDuPerimetre(Request $request, string $geste, string $identifiant): SchoolInvitation
     {
-        $invitation = SchoolInvitation::query()->find($identifiant);
+        $invitation = SchoolInvitation::query()->managedBy($request->user(), $request->attributes->get('mandat'))->find($identifiant);
 
         abort_if($invitation === null || Gate::forUser($request->user())->denies($geste, $invitation), 404);
 
