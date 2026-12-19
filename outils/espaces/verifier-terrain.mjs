@@ -28,7 +28,10 @@ export async function verifierTerrain() {
     const gestion = await (await profil(bureau)).newPage();
     const avant = bilan();
     for (const taille of [tel, bureau]) {
-      const c = await collecter(profil, taille);
+      const aDistance = taille === bureau;
+      const c = aDistance
+        ? await profil(taille, { permissions: [] })
+        : await collecter(profil, taille);
       const p = await c.newPage();
       const incidents = [],
         ecritures = [];
@@ -43,7 +46,10 @@ export async function verifierTerrain() {
             r.status(),
           ]);
       });
-      const temoin = ecoleTemoin('École des Cerfs-volants · ' + aliasUnique(), 1);
+      const temoin = {
+        ...ecoleTemoin('École des Cerfs-volants · ' + aliasUnique(), 1),
+        ...(aDistance ? { aDistance, latitude: -4.79105, longitude: 11.925 } : {}),
+      };
       const photo = await exemplePhoto(c, temoin.nom);
       await entrer(p);
       await p.screenshot({ path: fichier('p08-accueil-' + taille.width + '.png') });
@@ -94,7 +100,9 @@ export async function verifierTerrain() {
       console.log(
         'F · ' +
           taille.width +
-          ' px · position, contact sous double vérification, photo identique en suivi et administration. Autre relais refusé. Catalogue inchangé.',
+          ' px · position ' +
+          (aDistance ? 'fictive saisie sans géolocalisation' : 'mesurée par le GPS simulé') +
+          ', contact sous double vérification, photo identique en suivi et administration. Autre relais refusé. Catalogue inchangé.',
       );
     }
   });

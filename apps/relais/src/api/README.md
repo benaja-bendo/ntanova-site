@@ -25,7 +25,7 @@ faux/             serveur fictif en mémoire, pour travailler et tester
 
 ## Le contrat du pilote Laravel
 
-La construction par `node outils/espaces/construire-relais.mjs` à la racine lie directement `@/api` au pilote Laravel. Aucun fichier de configuration utilisateur ni autre pilote ne participe à cette construction. L’API répond sous `/api/v1` sur l’origine de la collecte. La connexion passe par le compte personnel du site. La session du navigateur utilise un cookie propre à l’hôte, inaccessible à JavaScript. Le client conserve en mémoire la preuve CSRF. Les écritures de collecte précisent l’auteur attendu dans `X-Relais-Auteur`.
+La construction par `node outils/espaces/construire-relais.mjs` à la racine lie directement `@/api` au pilote Laravel. Sa sortie `dist-laravel` reste distincte du dossier `dist` utilisé par les tests sur faux serveur. Aucun fichier de configuration utilisateur ni autre pilote ne participe à cette construction. L’API répond sous `/api/v1` sur l’origine de la collecte. La connexion passe par le compte personnel du site. La session du navigateur utilise un cookie propre à l’hôte, inaccessible à JavaScript. Le client conserve en mémoire la preuve CSRF. Les écritures de collecte précisent l’auteur attendu dans `X-Relais-Auteur`.
 
 | Opération                                          | Réponse utile                                                                                                      |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |

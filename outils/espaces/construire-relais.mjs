@@ -1,10 +1,12 @@
 import { join } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
-import { executer, racine, relaisPublic, systeme } from './environnement.mjs';
+import { executer, racine, relaisPublic, systeme, instance } from './environnement.mjs';
 
 const cwd = join(racine, 'apps/relais');
+if (instance !== 'atelier' || relaisPublic !== join(cwd, 'dist-laravel'))
+  throw new Error('Construction réservée à l’atelier local.');
 const version = executer('git', ['rev-parse', '--short', 'HEAD'], { cwd: racine }).trim();
-executer('pnpm', ['build'], {
+executer('pnpm', ['build', '--outDir', 'dist-laravel'], {
   cwd,
   env: {
     ...systeme,

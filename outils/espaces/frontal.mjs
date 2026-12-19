@@ -7,6 +7,7 @@ import { join, extname } from 'node:path';
 import { readFileSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import {
   outils,
+  instance,
   version,
   artisan,
   laravel,
@@ -45,6 +46,8 @@ const securite = {
   'x-content-type-options': 'nosniff',
   'x-robots-tag': 'noindex, nofollow',
   'x-ntanova-version': version ?? 'atelier',
+  // Le profil interactif ne doit jamais relever la position réelle du Mac.
+  ...(instance === 'demonstration' ? { 'permissions-policy': 'geolocation=()' } : {}),
   'cache-control': 'private, no-store',
 };
 function repondre(alias) {

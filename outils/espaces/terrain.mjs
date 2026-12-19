@@ -75,7 +75,7 @@ export const ecoleTemoin = (nom, n = 1) => ({
 });
 export async function saisir(p, temoin, image, { confirmation = true, capture } = {}) {
   const { nom, n, latitude, longitude, repere } = temoin;
-  await p.context().setGeolocation({ latitude, longitude, accuracy: 7 });
+  if (!temoin.aDistance) await p.context().setGeolocation({ latitude, longitude, accuracy: 7 });
   await bouton(p, 'Ajouter une école').click();
   await p.getByRole('heading', { name: 'Photo et lieu' }).waitFor();
   await p
@@ -83,7 +83,15 @@ export async function saisir(p, temoin, image, { confirmation = true, capture } 
     .first()
     .setInputFiles({ name: 'enseigne.jpg', mimeType: 'image/jpeg', buffer: image });
   await p.getByAltText("La photo de l'enseigne").waitFor();
-  await p.getByText('Position prise').waitFor();
+  if (temoin.aDistance) {
+    await p.getByText(/gardez la localisation désactivée/).waitFor();
+    assert.doesNotMatch(await p.locator('body').innerText(), /Réglages Système/);
+    await bouton(p, 'Je ne suis pas devant l’école').click();
+    await p.getByLabel('Position fictive de l’école').fill(latitude + ', ' + longitude);
+    await p.getByText('Position saisie à distance', { exact: true }).first().waitFor();
+  } else {
+    await p.getByText('Position prise').waitFor();
+  }
   if (capture) {
     await p.evaluate(() => scrollTo(0, 0));
     await p.screenshot({ path: fichier(capture + '.png') });
@@ -121,7 +129,7 @@ export async function lireReleve(p, temoin) {
   const [recu] = trouves;
   assert.ok(Math.abs(recu.position.latitude - latitude) < 0.000001);
   assert.ok(Math.abs(recu.position.longitude - longitude) < 0.000001);
-  assert.equal(recu.precisionM, 7);
+  assert.equal(recu.precisionM, temoin.aDistance ? null : 7);
   assert.deepEqual(recu.niveaux, ['primaire']);
   assert.equal(recu.repere, repere);
   assert.equal(recu.statut, 'a_valider');

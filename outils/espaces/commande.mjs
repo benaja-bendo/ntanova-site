@@ -188,7 +188,7 @@ switch (process.argv[2]) {
   case 'demarrer':
     await demarrer();
     break;
-  case 'ouvrir':
+  case 'ouvrir': {
     await demarrer();
     // Un profil encore ouvert ne doit jamais être déplacé par une remise à zéro de la base.
     const { X509Certificate } = await import('node:crypto');
@@ -203,6 +203,7 @@ switch (process.argv[2]) {
       { detached: true, stdio: 'ignore' },
     ).unref();
     break;
+  }
   case 'arreter':
     await arreter();
     break;

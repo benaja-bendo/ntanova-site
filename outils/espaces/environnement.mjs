@@ -18,7 +18,8 @@ if (version !== null && !/^[a-f0-9]{40}$/.test(version))
   throw new Error('Révision locale illisible.');
 const serveur = version ? join(espace, 'versions', version) : racine;
 export const pilote = join(serveur, 'outils/espaces');
-export const relaisPublic = join(serveur, 'apps/relais/dist');
+// Le serveur de développement ne sert jamais le dist réécrit par les parcours sur faux pilote.
+export const relaisPublic = join(serveur, 'apps/relais', version ? 'dist' : 'dist-laravel');
 export const laravel = join(serveur, 'apps/laravel');
 export const noms = ['ntanova.test', 'ecole.ntanova.test', 'relais.ntanova.test'];
 export const ports = { https: 18443, alias: 18081, php: 18082, smtp: 18525 };

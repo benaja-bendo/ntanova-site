@@ -20,7 +20,16 @@ const REACT = {
 };
 
 export default tseslint.config(
-  { ignores: ['dist/', 'dev-dist/', 'node_modules/', 'playwright-report/', 'test-results/'] },
+  {
+    ignores: [
+      'dist/',
+      'dist-laravel/',
+      'dev-dist/',
+      'node_modules/',
+      'playwright-report/',
+      'test-results/',
+    ],
+  },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

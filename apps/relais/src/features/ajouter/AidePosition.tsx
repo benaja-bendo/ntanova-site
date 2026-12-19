@@ -39,6 +39,14 @@ export function AidePosition({
       );
     }
   };
+  if (collecteLocale) {
+    return (
+      <p className="rounded-lg border border-border bg-card p-3 text-sm" role="status">
+        Pour cet essai, gardez la localisation désactivée. Choisissez « Je ne suis pas devant
+        l’école » et saisissez les coordonnées fictives <strong>-4.79105, 11.92500</strong>.
+      </p>
+    );
+  }
   return (
     <section
       className="flex flex-col gap-2.5 rounded-md bg-danger px-3 py-2.5 text-sm text-danger-foreground [&_p]:m-0"
@@ -62,16 +70,14 @@ export function AidePosition({
           Reprendre la position
         </button>
         <div className="flex flex-wrap gap-2">
-          {!collecteLocale && (
-            <a
-              className={classeBouton({ variant: 'outline', size: 'sm' })}
-              href={LIEN_CONTACT_POSITION}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Écrire à NTanova
-            </a>
-          )}
+          <a
+            className={classeBouton({ variant: 'outline', size: 'sm' })}
+            href={LIEN_CONTACT_POSITION}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Écrire à NTanova
+          </a>
           <button
             type="button"
             className={classeBouton({ variant: 'outline', size: 'sm' })}

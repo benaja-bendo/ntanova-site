@@ -1,8 +1,8 @@
 # @ntanova/relais
 
 L'application des relais NTanova : une PWA React (Vite, TypeScript) qui relève les écoles sur le terrain, **même sans réseau**.
-Elle reprend à l'identique l'espace relais du site Astro (`src/app/relais` à la racine du dépôt), mais vit seule : sa propre
-construction, son propre service worker, sa propre adresse.
+Issue de l’espace relais d’Astro, elle possède sa propre construction, son service worker et son adresse.
+Dans le pilote Laravel, le compte personnel ouvre la collecte. Les missions et la paie restent hors de cet essai.
 
 ## Lancer
 
