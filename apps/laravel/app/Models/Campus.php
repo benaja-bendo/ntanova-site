@@ -98,7 +98,7 @@ class Campus extends Model
     #[Scope]
     protected function visiblesPar(Builder $query, User $user, ?SchoolMembership $mandat = null, PermissionEcole $geste = PermissionEcole::ConsulterPage): void
     {
-        $query->active()
+        $query->when(str_starts_with($geste->value, 'dossier.'), fn ($q) => $q->ouvert(), fn ($q) => $q->active())
             ->whereExists(
                 SchoolMembership::query()
                     ->autorise($user, $geste, $mandat)

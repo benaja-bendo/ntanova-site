@@ -7,6 +7,9 @@
         <a class="choix" href="{{ route('fonctions.index', $mandat) }}">Adapter les fonctions</a>
         <a class="choix" href="{{ route('ecole.invitations.index', ['mandat' => $mandat->id]) }}">Inviter un gestionnaire de page</a>
     @endif
+    @foreach ($sitesScolaires as $site)
+        <a class="choix" href="{{ route('scolarite.gestion',[$mandat,$site]) }}"><strong>Dossiers et inscriptions</strong><span>{{ $site->displayName() }} · Essai fictif</span></a>
+    @endforeach
     @if ($sites->isNotEmpty())
         <h2>Pages de l’établissement</h2>
         @foreach ($sites as $site)

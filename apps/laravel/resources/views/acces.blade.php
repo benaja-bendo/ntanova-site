@@ -13,7 +13,10 @@
             </article>
         @endforeach
         @if ($ecole->titres->isNotEmpty())<p>Fonction de promoteur déclarée</p>@endif
-        @if ($ecole->titres->isNotEmpty() || $ecole->memberships->whereNull('revoked_at')->isNotEmpty())
+        @foreach ($contextes->get($ecole->id,[]) as $contexte)
+            <p><a href="{{ $contexte['url'] }}">{{ $contexte['nom'] }} · {{ $contexte['detail'] }}</a></p>
+        @endforeach
+        @if ($contextes->has($ecole->id) || $ecole->titres->isNotEmpty() || $ecole->memberships->whereNull('revoked_at')->isNotEmpty())
             <p><a href="{{ route('acces.consequences',$ecole) }}">Examiner les conséquences d’un départ de cette école</a></p>
         @endif
     @empty

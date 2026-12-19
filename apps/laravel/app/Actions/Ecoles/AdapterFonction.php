@@ -37,7 +37,7 @@ class AdapterFonction
                 $fonction->institution_id = $direction->institution_id;
             }
             $droits = $champs['droits'] ?? [];
-            if (! isset(SchoolFunction::MODELES[$fonction->template]) || array_diff($droits, array_keys(SchoolFunction::DROITS))
+            if (! isset(SchoolFunction::MODELES[$fonction->template]) || array_diff($droits, array_keys(SchoolFunction::disponibles()))
                 || (in_array('page.proposer', $droits, true) && ! in_array('page.consulter', $droits, true))) {
                 throw ValidationException::withMessages(['droits' => 'Vérifiez les droits. Proposer une correction exige aussi la consultation de la page.']);
             }

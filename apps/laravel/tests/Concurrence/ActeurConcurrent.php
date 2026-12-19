@@ -14,6 +14,7 @@ use App\Actions\Mandats\RetablirMandat;
 use App\Actions\Mandats\RetirerMandat;
 use App\Actions\Mandats\SuspendreMandat;
 use App\Actions\Pages\ProposerHoraires;
+use App\Actions\Scolarite\InstruireRattachement;
 use App\Enums\CanalVerification;
 use App\Enums\Publication;
 use App\Enums\Role;
@@ -38,7 +39,13 @@ class ActeurConcurrent
      */
     public function jouer(string $geste, array $a): array
     {
+        if (in_array($geste, ['demander-lien', 'inviter-lien'], true)) {
+            config(['scolarite.fictif' => true, 'scolarite.etudiant' => true]);
+        }
+
         return match ($geste) {
+            'demander-lien' => ['id' => app(InstruireRattachement::class)->demander(User::findOrFail($a['compte']), $a)->id],
+            'inviter-lien' => ['id' => app(InstruireRattachement::class)->inviter(User::findOrFail($a['acteur']), $a['mandat'], $a['site'], $a['inscription'], $a)->id],
             'accepter' => $this->mandat(app(AccepterInvitation::class)->handle($a['invitation'], User::findOrFail($a['compte']))),
             'refuser' => ['invitation' => app(RefuserInvitation::class)->handle($a['invitation'], User::findOrFail($a['compte']))->status->value],
             'annuler' => ['invitation' => app(AnnulerInvitation::class)->handle(SchoolInvitation::findOrFail($a['invitation']), 'Annulation de test.', User::findOrFail($a['auteur']))->status->value],

@@ -38,7 +38,7 @@
         @endif
         <fieldset>
             <legend>Gestes autorisés</legend>
-            @foreach (\App\Models\SchoolFunction::DROITS as $cle=>$texte)
+            @foreach (\App\Models\SchoolFunction::disponibles() as $cle=>$texte)
                 <label><input type="checkbox" name="droits[]" value="{{ $cle }}" @checked(in_array($cle,old('droits',$droits),true))> {{ $texte }}</label>
             @endforeach
         </fieldset>

@@ -2,6 +2,11 @@
 
 use App\Enums\Role;
 use App\Http\Middleware\ExigerAdministration;
+use App\Models\AcademicGroup;
+use App\Models\AcademicLink;
+use App\Models\Campus;
+use App\Models\Enrollment;
+use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -111,4 +116,25 @@ function agentInterne(string $role = 'administrateur'): User
     Role::from($role)->preparer();
 
     return tap(User::factory()->withTwoFactor()->create(), fn (User $user) => $user->assignRole($role));
+}
+
+function activerEssaiScolaire(string ...$services): void
+{
+    config(['scolarite.fictif' => true, 'scolarite.etudiant' => true]);
+    foreach ($services as $service) {
+        config(['scolarite.'.$service => true]);
+    }
+}
+
+/** @return array{site:Campus,direction:SchoolMembership,inscription:Enrollment,etudiant:User,lien:AcademicLink} */
+function inscriptionFictive(?Campus $lieu = null, ?User $personne = null, ?SchoolMembership $dir = null, ?AcademicGroup $groupe = null): array
+{
+    $site = $lieu ?? Campus::factory()->publiee()->create(['label' => 'Centre', 'public_number' => 615932, 'public_slug' => 'les-palmiers']);
+    $direction = $dir ?? SchoolMembership::factory()->directeurDuSite($site)->create();
+    $groupe ??= AcademicGroup::factory()->for($site)->create();
+    $inscription = Enrollment::factory()->for($groupe, 'groupe')->create();
+    $etudiant = $personne ?? User::factory()->create();
+    $lien = AcademicLink::factory()->for($etudiant)->verifie($inscription, $direction)->create();
+
+    return compact('site', 'direction', 'inscription', 'etudiant', 'lien');
 }

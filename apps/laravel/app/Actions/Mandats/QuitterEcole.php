@@ -4,6 +4,7 @@ namespace App\Actions\Mandats;
 
 use App\Actions\Gouvernance\PasserDirection;
 use App\Actions\Invitations\ClotureInvitation;
+use App\Actions\Scolarite\AccesScolaires;
 use App\Enums\RoleEcole;
 use App\Models\GovernanceCase;
 use App\Models\Institution;
@@ -15,7 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class QuitterEcole
 {
-    public function __construct(private RetirerMandat $retirer, private ClotureInvitation $cloture, private PasserDirection $direction) {}
+    public function __construct(private RetirerMandat $retirer, private ClotureInvitation $cloture, private PasserDirection $direction, private AccesScolaires $scolarite) {}
 
     /** @return array<string,mixed> */
     public function handle(User $personne, string $ecoleId, ?string $seul, ?string $confirmation = null): array
@@ -36,15 +37,17 @@ class QuitterEcole
             $envoyees = SchoolInvitation::query()->pending()->whereIn('inviter_membership_id', $mandats->modelKeys())->orderBy('id')->lockForUpdate()->get();
             $demandes = $seul ? collect() : RepresentationRequest::query()->ouvertes()->where('user_id', $compte->id)
                 ->whereHas('campus', fn ($q) => $q->where('institution_id', $ecoleId))->orderBy('id')->lockForUpdate()->get();
-            abort_if($mandats->isEmpty() && $titres->isEmpty() && $invitations->isEmpty() && $demandes->isEmpty(), 404);
+            $liens = $seul ? collect() : $this->scolarite->aRetirer($compte, $ecoleId);
+            abort_if($liens->isEmpty() && $mandats->isEmpty() && $titres->isEmpty() && $invitations->isEmpty() && $demandes->isEmpty(), 404);
             $preuve = hash_hmac('sha256', json_encode([$compte->id, $ecoleId, $seul, $mandats->pluck('revision', 'id'), $titres->pluck('id'),
-                $invitations->modelKeys(), $envoyees->modelKeys(), $demandes->pluck('revision', 'id')], JSON_THROW_ON_ERROR), config('app.key'));
+                $invitations->modelKeys(), $envoyees->modelKeys(), $demandes->pluck('revision', 'id'), $liens->map(fn ($l) => [$l->getTable(), $l->id, $l->revision])], JSON_THROW_ON_ERROR), config('app.key'));
             if ($confirmation === null) {
                 $directeur = $mandats->contains(fn ($m) => $m->role === RoleEcole::Directeur);
 
-                return compact('ecole', 'seul', 'mandats', 'titres', 'invitations', 'envoyees', 'demandes', 'preuve', 'directeur');
+                return compact('ecole', 'seul', 'mandats', 'titres', 'invitations', 'envoyees', 'demandes', 'preuve', 'directeur', 'liens');
             }
             abort_unless(hash_equals($preuve, $confirmation), 409);
+            $this->scolarite->fermer($compte, $liens);
             foreach ($invitations as $invitation) {
                 $this->cloture->annuler($invitation, $compte, 'Départ de la personne invitée.', 'refuse');
             }

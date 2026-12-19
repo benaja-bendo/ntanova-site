@@ -4,7 +4,7 @@
     @if ($fonction->exists && $fonction->name !== $nom)
         <p>Nom précédent · {{ $fonction->name }}</p>
     @endif
-    @foreach ($fonction::DROITS as $cle=>$texte)
+    @foreach ($fonction::disponibles() as $cle=>$texte)
         <p><strong>{{ in_array($cle,$droits,true) ? (in_array($cle,$actuels,true) ? 'Conservé' : 'Ajouté') : (in_array($cle,$actuels,true) ? 'Retiré' : 'Non accordé') }}</strong> · {{ $texte }}</p>
     @endforeach
     <h2>Personnes concernées</h2>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Scolarite\AccesScolaires;
 use App\Models\Institution;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolOwnership;
@@ -10,14 +11,16 @@ use Illuminate\Http\Request;
 
 class MonCompteController extends Controller
 {
-    public function show(Request $request): View
+    public function show(Request $request, AccesScolaires $scolarite): View
     {
         $compte = $request->user();
+
+        $ecolesScolaires = $scolarite->contextes($compte)->pluck('ecole');
 
         return view('mon-compte', [
             'ecoles' => Institution::query()
                 ->where(fn ($q) => $q->whereHas('memberships', fn ($query) => $query->disponibles($compte))
-                    ->orWhereHas('titres', fn ($t) => $t->enExercice()->where('user_id', $compte->id)))
+                    ->orWhereIn('id', $ecolesScolaires)->orWhereHas('titres', fn ($t) => $t->enExercice()->where('user_id', $compte->id)))
                 ->orderBy('name')->orderBy('id')->get(),
             'titresEnAttente' => SchoolOwnership::query()->where('user_id', $compte->id)->whereNull('accepted_at')->whereNull('revoked_at')
                 ->whereHas('institution')->with(['institution', 'campus'])->get(),

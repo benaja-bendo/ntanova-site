@@ -23,6 +23,9 @@
     @empty
         <p>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</p>
     @endforelse
+    @if (\App\Support\ServicesScolaires::actif())
+        <p><a href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
+    @endif
     <p><a href="{{ route('signalements.index') }}">Signaler une école absente</a></p>
     <p><a href="{{ route('representation.index') }}">Représenter une école</a></p>
     <p><a href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>

@@ -6,6 +6,9 @@
             <li>{{ $m->libelle() }} · {{ $m->campus?->displayName() ?? 'Tout l’établissement' }} · {{ $m->etatLisible() }}</li>
         @endforeach
     </ul>
+    @if ($liens->count())
+        <p>{{ $liens->count() }} lien(s) ou demande(s) scolaires seront fermés. Le départ ne radie personne et ne supprime aucun document.</p>
+    @endif
     @if ($directeur)
         <p class="attention">Vous quittez la direction. Le poste pourra rester vacant. Prévenez le promoteur ou NTanova pour préparer la passation. Les délégations acceptées continueront jusqu’à leur échéance ou leur retrait.</p>
     @endif

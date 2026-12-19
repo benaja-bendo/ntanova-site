@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\PermissionEcole;
 use App\Enums\RoleEcole;
 use App\Enums\StatutMandat;
+use App\Support\ServicesScolaires;
 use Database\Factories\SchoolMembershipFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -180,6 +181,11 @@ class SchoolMembership extends Model
     #[Scope]
     protected function autorise(Builder $query, User $compte, PermissionEcole $geste, ?self $mandat = null): void
     {
+        if (str_starts_with($geste->value, 'dossier.') && ! ServicesScolaires::actif()) {
+            $query->whereRaw('false');
+
+            return;
+        }
         $query->open()->where($this->qualifyColumn('user_id'), $compte->getKey())
             ->where(function (Builder $choix) use ($geste): void {
                 $choix->whereIn($this->qualifyColumn('role'), $geste->roles());

@@ -1,0 +1,63 @@
+@php($famille=$role==='famille')
+@php($prefixe=$famille?'famille':'scolarite')
+<x-mise-en-page :titre="$famille ? 'Suivre un enfant' : 'Rejoindre une école'">
+    <x-essai-scolaire/>
+    <p>Cette démarche concerne une inscription existante. Elle ne vaut pas admission. L’établissement vérifie chaque demande avant de donner un accès.</p>
+    <details>
+        <summary>Demander le rattachement</summary>
+        <form method="post" action="{{ route($prefixe.'.demander') }}">
+            @csrf
+            <label>Établissement et site
+                <select name="site" required>
+                    <option value="">Choisir</option>
+                    @foreach ($sites as $site)
+                        <option value="{{ $site->id }}" @selected(old('site')===$site->id)>{{ $site->institution->name }} · {{ $site->displayName() }} · nº {{ $site->public_number }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label>Référence fournie par l’école
+                <input name="reference" maxlength="40" value="{{ old('reference') }}" required>
+            </label>
+            <label>Année scolaire
+                <input name="annee" placeholder="2026-2027" maxlength="9" value="{{ old('annee') }}" required>
+            </label>
+            <label><input type="checkbox" name="fictif" value="1" required> Cette demande concerne un dossier fictif.</label>
+            <button>Envoyer la demande</button>
+        </form>
+    </details>
+    <h2>Mes demandes et invitations</h2>
+    @forelse ($liens as $item)
+        <article class="dossier">
+            <h3>{{ $item->campus->institution->name }}</h3>
+            <p>{{ $item->campus->displayName() }} · {{ $item->school_year }} · {{ $item->reference }}</p>
+            <p>{{ $item->inscription?->terminee() ? 'Inscription terminée' : ($item->invitationEchue() ? 'Invitation échue' : \App\Models\AcademicLink::ETATS[$item->status]) }}</p>
+            @if ($item->status==='invitation')
+                <p>Invitation de l’école · {{ $item->mandat?->libelle() ?? 'Mandat à vérifier' }}. Réponse avant le {{ $item->invitation_expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}. Fin de l’inscription le {{ $item->inscription->ends_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}.</p>
+            @endif
+            @foreach ($item->dialogue as $message)
+                <p><strong>{{ $message['auteur'] }}</strong> · {{ $message['texte'] }}</p>
+            @endforeach
+            @if ($item->status==='actif' && $item->inscription && ! $item->inscription->terminee())
+                <p>À la date de début, choisissez l’établissement puis la fonction dans <a href="{{ route('mon-compte') }}">Mon compte</a>.</p>
+            @endif
+            @if (in_array($item->status,\App\Models\AcademicLink::OUVERTS,true))
+                <form method="post" action="{{ route($prefixe.'.repondre',$item) }}">
+                    @csrf
+                    <input type="hidden" name="revision" value="{{ $item->revision }}">
+                    @if ($item->status==='precision')
+                        <label>Précision demandée, sans pièce d’identité <textarea name="message" maxlength="300"></textarea></label>
+                        <button name="geste" value="repondre">Répondre à l’école</button>
+                    @elseif ($item->status==='invitation' && !$item->invitationEchue() && ! $item->inscription->terminee() && !$item->mandat)
+                        <p>Cette invitation doit être réexaminée par l’école.</p>
+                    @elseif ($item->status==='invitation' && !$item->invitationEchue() && ! $item->inscription->terminee())
+                        <button name="geste" value="accepter">Accepter le rattachement</button>
+                    @endif
+                    <button class="secondaire" name="geste" value="retirer">{{ match($item->status){'actif','suspendu'=>'Rendre cet accès','invitation'=>'Refuser l’invitation', default=>'Retirer ma demande'} }}</button>
+                </form>
+            @endif
+        </article>
+    @empty
+        <p>Vous n’avez aucune demande en cours.</p>
+    @endforelse
+    {{ $liens->links() }}
+</x-mise-en-page>

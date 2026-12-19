@@ -4,6 +4,7 @@ namespace App\Actions\Mandats;
 
 use App\Actions\Gouvernance\FinDeDirection;
 use App\Actions\Invitations\ClotureInvitation;
+use App\Actions\Scolarite\CloreInvitationsScolaires;
 use App\Enums\RoleEcole;
 use App\Enums\StatutMandat;
 use App\Exceptions\MandatImpossible;
@@ -19,7 +20,7 @@ use Illuminate\Support\Str;
  */
 abstract class ChangeStatutMandat
 {
-    public function __construct(protected JournaliseMandat $journal, private FinDeDirection $direction, private ClotureInvitation $cloture) {}
+    public function __construct(protected JournaliseMandat $journal, private FinDeDirection $direction, private ClotureInvitation $cloture, private CloreInvitationsScolaires $scolarite) {}
 
     /**
      * Statut obtenu par le geste.
@@ -62,6 +63,7 @@ abstract class ChangeStatutMandat
                 $this->journal->handle($this->geste(), $verrouille, $ancien, $auteur, $motif);
                 if ($this->cible() === StatutMandat::Retire) {
                     $this->direction->handle($verrouille, $auteur);
+                    $this->scolarite->handle($verrouille, $auteur);
                     if ($verrouille->role !== RoleEcole::Directeur && (! $verrouille->ends_at || $verrouille->ends_at->isFuture())) {
                         $doublons = SchoolInvitation::query()->pending()
                             ->where('institution_id', $verrouille->institution_id)->where('campus_id', $verrouille->campus_id)
