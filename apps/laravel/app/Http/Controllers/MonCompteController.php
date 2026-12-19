@@ -26,7 +26,7 @@ class MonCompteController extends Controller
             'relais' => $compte->hasRole(Role::Relais),
             'invitations' => $compte->hasVerifiedEmail()
                 ? SchoolInvitation::query()->pending()->addressedTo($compte->email, $compte->id)->onActivePerimeter()
-                    ->with(['institution', 'campus'])->orderBy('expires_at')->get()
+                    ->with(['institution', 'campus', 'fonction'])->orderBy('expires_at')->get()
                 : collect(),
         ]);
     }

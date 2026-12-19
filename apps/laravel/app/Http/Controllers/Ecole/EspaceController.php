@@ -14,7 +14,7 @@ class EspaceController extends Controller
     public function choisir(Request $request, string $ecole): View
     {
         $mandats = SchoolMembership::query()->disponibles($request->user())->where('institution_id', $ecole)
-            ->with(['campus', 'institution'])->orderBy('role')->orderBy('id')->get();
+            ->with(['campus', 'institution', 'fonction'])->orderBy('role')->orderBy('id')->get();
         $titres = SchoolOwnership::query()->enExercice()->where('user_id', $request->user()->id)->where('institution_id', $ecole)->with(['campus', 'institution'])->get();
         abort_if($mandats->isEmpty() && $titres->isEmpty(), 404);
 
@@ -24,7 +24,7 @@ class EspaceController extends Controller
     public function espace(Request $request, string $mandat): View
     {
         $compte = $request->user();
-        $actif = SchoolMembership::query()->disponibles($compte)->with(['campus', 'institution'])->findOrFail($mandat);
+        $actif = SchoolMembership::query()->disponibles($compte)->with(['campus', 'institution', 'fonction'])->findOrFail($mandat);
 
         return view('ecole.espace', [
             'mandat' => $actif,

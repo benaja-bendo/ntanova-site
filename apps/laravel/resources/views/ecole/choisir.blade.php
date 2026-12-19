@@ -9,7 +9,7 @@
     @endforeach
     @foreach ($mandats as $mandat)
         <a class="choix" href="{{ route('ecole.espace', $mandat) }}">
-            <strong>{{ $mandat->role->libelle() }}</strong>
+            <strong>{{ $mandat->libelle() }}</strong>
             <span>{{ $mandat->campus?->displayName() ?? 'Tout l’établissement' }}</span>
         </a>
     @endforeach

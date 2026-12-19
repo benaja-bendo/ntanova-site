@@ -55,7 +55,7 @@ class InvitationEcole extends Notification implements ShouldQueue
             ->subject('Invitation à rejoindre une école sur NTanova')
             ->greeting('Bonjour,')
             ->line('NTanova vous invite à rejoindre l’école « '.$invitation->institution->name.' ».')
-            ->line('Rôle : '.$invitation->role->libelle().'.');
+            ->line('Rôle : '.$invitation->libelle().'.');
 
         if ($invitation->campus !== null) {
             $message->line('Site : '.$invitation->campus->displayName().'.');

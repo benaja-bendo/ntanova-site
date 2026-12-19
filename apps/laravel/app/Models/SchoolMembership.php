@@ -33,6 +33,17 @@ class SchoolMembership extends Model
     /** @use HasFactory<SchoolMembershipFactory> */
     use HasFactory, HasUuids;
 
+    /** @return BelongsTo<SchoolFunction,$this> */
+    public function fonction(): BelongsTo
+    {
+        return $this->belongsTo(SchoolFunction::class, 'school_function_id');
+    }
+
+    public function libelle(): string
+    {
+        return $this->fonction->name ?? $this->role->libelle();
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -146,7 +157,16 @@ class SchoolMembership extends Model
     protected function autorise(Builder $query, User $compte, PermissionEcole $geste, ?self $mandat = null): void
     {
         $query->open()->where($this->qualifyColumn('user_id'), $compte->getKey())
-            ->whereIn($this->qualifyColumn('role'), $geste->roles());
+            ->where(function (Builder $choix) use ($geste): void {
+                $choix->whereIn($this->qualifyColumn('role'), $geste->roles());
+                if (isset(SchoolFunction::DROITS[$geste->value])) {
+                    $choix->orWhere(fn ($q) => $q->where($this->qualifyColumn('role'), RoleEcole::Personnel)
+                        ->whereIn($this->qualifyColumn('school_function_id'), SchoolFunction::query()
+                            ->whereColumn('school_functions.institution_id', $this->qualifyColumn('institution_id'))
+                            ->where(fn ($lieu) => $lieu->whereNull('school_functions.campus_id')->orWhereColumn('school_functions.campus_id', $this->qualifyColumn('campus_id')))
+                            ->whereJsonContains('permissions', $geste->value)->select('school_functions.id')));
+                }
+            });
         if ($mandat !== null) {
             $query->whereKey($mandat->getKey());
         }

@@ -1,0 +1,31 @@
+<x-mise-en-page titre="Vérifier les changements">
+    <x-contexte :mandat="$direction"/>
+    <h2>{{ $nom }} · {{ $site?->displayName() ?? 'Tous les sites' }}</h2>
+    @if ($fonction->exists && $fonction->name !== $nom)
+        <p>Nom précédent · {{ $fonction->name }}</p>
+    @endif
+    @foreach ($fonction::DROITS as $cle=>$texte)
+        <p><strong>{{ in_array($cle,$droits,true) ? (in_array($cle,$actuels,true) ? 'Conservé' : 'Ajouté') : (in_array($cle,$actuels,true) ? 'Retiré' : 'Non accordé') }}</strong> · {{ $texte }}</p>
+    @endforeach
+    <h2>Personnes concernées</h2>
+    @forelse ($personnes as $attribution)
+        <p>{{ $attribution->user->name }} · {{ $attribution->campus->displayName() }} @if($attribution->status->value === 'suspendu') (suspendu) @endif</p>
+    @empty
+        <p>Personne n’a encore cette fonction.</p>
+    @endforelse
+    @if ($attentes->count())
+        <p class="attention">{{ $attentes->count() }} invitation(s) en attente seront annulées. Il faudra proposer les nouvelles conditions.</p>
+    @endif
+    <form method="post" action="{{ route('fonctions.adapter',$direction) }}">
+        @csrf
+        <input type="hidden" name="fonction" value="{{ $fonction->id }}">
+        <input type="hidden" name="site" value="{{ $site?->id }}">
+        <input type="hidden" name="modele" value="{{ $fonction->template }}">
+        <input type="hidden" name="revision" value="{{ $fonction->exists ? $fonction->revision : 0 }}">
+        <input type="hidden" name="nom" value="{{ $nom }}">
+        @foreach ($droits as $cle)<input type="hidden" name="droits[]" value="{{ $cle }}">@endforeach
+        <input type="hidden" name="preuve" value="{{ $preuve }}">
+        <button name="geste" value="confirmer">Confirmer cette version</button>
+    </form>
+    <p><a href="{{ route('fonctions.index',[$direction,'fonction'=>$fonction->id,'modele'=>$fonction->template]) }}">Annuler et revenir aux fonctions</a></p>
+</x-mise-en-page>

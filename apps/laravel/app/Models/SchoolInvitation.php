@@ -45,6 +45,17 @@ class SchoolInvitation extends Model
     /** Durée de validité d'une invitation, en jours. */
     public const VALIDITE_EN_JOURS = 14;
 
+    /** @return BelongsTo<SchoolFunction,$this> */
+    public function fonction(): BelongsTo
+    {
+        return $this->belongsTo(SchoolFunction::class, 'school_function_id');
+    }
+
+    public function libelle(): string
+    {
+        return $this->fonction->name ?? $this->role->libelle();
+    }
+
     /**
      * Get the attributes that should be cast.
      *

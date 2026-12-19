@@ -2,6 +2,7 @@
     <x-contexte :mandat="$mandat"/>
     @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
         <h2>Équipe</h2>
+        <a class="choix" href="{{ route('fonctions.index', $mandat) }}">Adapter les fonctions</a>
         <a class="choix" href="{{ route('ecole.invitations.index', ['mandat' => $mandat->id]) }}">Inviter un gestionnaire de page</a>
     @endif
     @if ($sites->isNotEmpty())

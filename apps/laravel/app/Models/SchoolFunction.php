@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Models;
+
+use Database\Factories\SchoolFunctionFactory;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/** @property list<string> $permissions */
+class SchoolFunction extends Model
+{
+    /** @use HasFactory<SchoolFunctionFactory> */
+    use HasFactory, HasUuids;
+
+    public const MODELES = [
+        'lecture' => ['nom' => 'Lecture de la page', 'permissions' => ['page.consulter']],
+        'page' => ['nom' => 'Gestion de la page', 'permissions' => ['page.consulter', 'page.proposer']],
+        'secretariat' => ['nom' => 'Secrétariat', 'permissions' => []],
+    ];
+
+    public const DROITS = [
+        'page.consulter' => 'Consulter la page et son suivi',
+        'page.proposer' => 'Proposer des corrections sur ce site',
+    ];
+
+    protected $attributes = ['revision' => 1];
+
+    /** @return array<string,string> */
+    protected function casts(): array
+    {
+        return ['permissions' => 'array'];
+    }
+
+    /** @return BelongsTo<Campus,$this> */
+    public function campus(): BelongsTo
+    {
+        return $this->belongsTo(Campus::class)->withTrashed();
+    }
+
+    /** @return HasMany<SchoolMembership,$this> */
+    public function mandats(): HasMany
+    {
+        return $this->hasMany(SchoolMembership::class);
+    }
+
+    /** @param Builder<SchoolFunction> $query */
+    #[Scope]
+    protected function modifiables(Builder $query, SchoolMembership $direction): void
+    {
+        $query->where('institution_id', $direction->institution_id)
+            ->when($direction->campus_id, fn ($q) => $q->where('campus_id', $direction->campus_id))
+            ->where(fn ($q) => $q->whereNull('campus_id')->orWhereIn('campus_id', Campus::query()->ouvert()->select('id')));
+    }
+
+    /** @param Builder<SchoolFunction> $query */
+    #[Scope]
+    protected function pourSite(Builder $query, Campus $site): void
+    {
+        $query->where('institution_id', $site->institution_id)
+            ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id));
+    }
+}

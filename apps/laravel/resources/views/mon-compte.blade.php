@@ -36,7 +36,7 @@
         @if ($loop->first)<ul>@endif
         <li>
             {{ $invitation->institution->name }}@if ($invitation->campus) · {{ $invitation->campus->displayName() }}@endif<br>
-            Rôle : {{ $invitation->role->libelle() }}, jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}
+            Rôle : {{ $invitation->libelle() }}, jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}
             <form method="POST" action="{{ route('mon-compte.invitations.accepter', $invitation) }}">
                 @csrf
                 <button type="submit">Accepter</button>
