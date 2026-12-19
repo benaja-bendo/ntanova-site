@@ -89,6 +89,39 @@ class Campus extends Model
             );
     }
 
+    /**
+     * Les sites sur lesquels ce compte peut inviter un gestionnaire de page : sites actifs d'un
+     * établissement non supprimé, couverts par un mandat actif de directeur (de tout l'établissement ou du site).
+     * Une seule requête, le mandat est un sous-select.
+     *
+     * @param  Builder<Campus>  $query
+     */
+    #[Scope]
+    protected function directedBy(Builder $query, User $user): void
+    {
+        $query->active()
+            ->whereHas('institution')
+            ->whereExists(
+                SchoolMembership::query()
+                    ->open()
+                    ->where('user_id', $user->getKey())
+                    ->where('role', RoleEcole::Directeur->value)
+                    ->whereColumn('school_memberships.institution_id', $query->qualifyColumn('institution_id'))
+                    ->where(function (Builder $mandat) use ($query): void {
+                        $mandat->whereNull('school_memberships.campus_id')
+                            ->orWhereColumn('school_memberships.campus_id', $query->qualifyColumn('id'));
+                    })
+            );
+    }
+
+    /**
+     * Le nom à afficher : le libellé du site, sinon un nom neutre (jamais l'identifiant).
+     */
+    public function displayName(): string
+    {
+        return $this->label ?? 'Site sans nom';
+    }
+
     public function isActive(): bool
     {
         return ! $this->trashed() && $this->publication !== Publication::Retiree;
