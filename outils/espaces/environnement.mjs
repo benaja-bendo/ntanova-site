@@ -1,0 +1,211 @@
+import { execFileSync } from 'node:child_process';
+import { homedir } from 'node:os';
+import { randomBytes, X509Certificate, createHash } from 'node:crypto';
+import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync } from 'node:fs';
+
+process.umask(0o077);
+export const outils = import.meta.dirname;
+export const racine = resolve(outils, '../..');
+export const espace = join(homedir(), '.local/share/ntanova-espaces');
+export const instance = process.env.NTANOVA_INSTANCE || 'atelier';
+if (!['atelier', 'recette', 'demonstration', 'reprise'].includes(instance))
+  throw new Error('Instance inconnue.');
+export const dossier = join(espace, instance);
+export const laravel = join(racine, 'apps/laravel');
+export const noms = ['ntanova.test', 'ecole.ntanova.test', 'relais.ntanova.test'];
+export const ports = { https: 18443, alias: 18081, php: 18082 };
+export const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+export const fichier = (...noms) => join(dossier, ...noms);
+export const lire = (...noms) => readFileSync(fichier(...noms), 'utf8').trim();
+export const systeme = {
+  HOME: homedir(),
+  PATH: process.env.PATH,
+  LANG: 'en_US.UTF-8',
+  TZ: 'UTC',
+  PGHOST: dossier,
+  PGPORT: '56317',
+  PGUSER: 'espaces',
+  PGDATABASE: 'ntanova_fictive',
+};
+export function executer(programme, args, options = {}) {
+  return execFileSync(programme, args, {
+    cwd: dossier,
+    env: systeme,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...options,
+  });
+}
+
+export function environnement() {
+  const storage = fichier('stockage');
+  return {
+    ...systeme,
+    APP_NAME: 'NTanova',
+    APP_ENV: 'local',
+    APP_DEBUG: 'false',
+    APP_URL: 'https://' + noms[0],
+    APP_KEY: 'base64:' + lire('cle'),
+    APP_LOCALE: 'fr',
+    ESPACES_SITE: noms[0],
+    ESPACES_ECOLE: noms[1],
+    ESPACES_RELAIS: noms[2],
+    DB_CONNECTION: 'pgsql',
+    DB_HOST: dossier,
+    DB_PORT: systeme.PGPORT,
+    DB_USERNAME: systeme.PGUSER,
+    DB_PASSWORD: '',
+    DB_DATABASE: systeme.PGDATABASE,
+    DB_URL: '',
+    DB_SSLMODE: 'disable',
+    REPRISE_SOURCE_URL: '',
+    QUEUE_CONNECTION: 'sync',
+    MAIL_MAILER: 'array',
+    MAIL_FROM_ADDRESS: 'courrier@ntanova.test',
+    MAIL_FROM_NAME: 'NTanova',
+    LOG_CHANNEL: 'single',
+    LOG_LEVEL: 'error',
+    BROADCAST_CONNECTION: 'null',
+    SESSION_DRIVER: 'database',
+    SESSION_ENCRYPT: 'true',
+    SESSION_DOMAIN: 'null',
+    SESSION_SECURE_COOKIE: 'true',
+    SESSION_COOKIE: '__Host-ntanova-site',
+    SESSION_HTTP_ONLY: 'true',
+    CACHE_STORE: 'database',
+    GOOGLE_LOGIN_ENABLED: 'false',
+    GOOGLE_CLIENT_ID: '',
+    GOOGLE_CLIENT_SECRET: '',
+    FILESYSTEM_DISK: 'local',
+    LARAVEL_STORAGE_PATH: storage,
+    VIEW_COMPILED_PATH: join(storage, 'framework/views'),
+    APP_CONFIG_CACHE: fichier('config.php'),
+    APP_ROUTES_CACHE: fichier('routes.php'),
+    APP_EVENTS_CACHE: fichier('events.php'),
+    ASSET_URL: '',
+    BOOST_ENABLED: 'false',
+    SCOLARITE_FICTIVE: 'false',
+    ESSAI_ETUDIANT: 'false',
+    ESSAI_FAMILLE: 'false',
+    ESSAI_ARCHIVES: 'false',
+    ESSAI_PROFESSEUR: 'false',
+  };
+}
+
+export function artisan(args, env = {}) {
+  return executer('php', ['artisan', ...args, '--no-interaction'], {
+    cwd: laravel,
+    env: { ...environnement(), ...env },
+  });
+}
+
+export function baseActive() {
+  if (!existsSync(fichier('pg/postmaster.pid'))) return false;
+  try {
+    executer('pg_ctl', ['-D', fichier('pg'), 'status']);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function preparer() {
+  mkdirSync(dossier, { recursive: true });
+  if (lstatSync(dossier).isSymbolicLink() || lstatSync(dossier).mode & 0o077)
+    throw new Error('Répertoire de démonstration non privé.');
+  if (!executer('pg_ctl', ['--version']).includes(' 17.')) throw new Error('PostgreSQL 17 requis.');
+  for (const sous of [
+    'app/private',
+    'logs',
+    'framework/cache/data',
+    'framework/sessions',
+    'framework/views',
+  ]) {
+    mkdirSync(fichier('stockage', sous), { recursive: true });
+  }
+  if (!existsSync(fichier('cle')))
+    writeFileSync(fichier('cle'), randomBytes(32).toString('base64'), { flag: 'wx' });
+  if (
+    !existsSync(fichier('cert.pem')) ||
+    Date.parse(new X509Certificate(lire('cert.pem')).validTo) < Date.now() + 86_400_000
+  ) {
+    const openssl = existsSync('/opt/homebrew/bin/openssl')
+      ? '/opt/homebrew/bin/openssl'
+      : 'openssl';
+    executer(openssl, [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '60',
+      '-keyout',
+      'tls.key',
+      '-out',
+      'cert.pem',
+      '-subj',
+      '/CN=ntanova.test',
+      '-addext',
+      'subjectAltName=' + noms.map((h) => 'DNS:' + h).join(','),
+      '-addext',
+      'basicConstraints=critical,CA:FALSE',
+      '-addext',
+      'extendedKeyUsage=serverAuth',
+    ]);
+  }
+  if (!existsSync(fichier('pg/PG_VERSION'))) {
+    executer('initdb', [
+      '--locale=C',
+      '--encoding=UTF8',
+      '-D',
+      fichier('pg'),
+      '-U',
+      systeme.PGUSER,
+      '--auth-host=reject',
+      '--auth-local=trust',
+    ]);
+    writeFileSync(
+      fichier('pg/postgresql.auto.conf'),
+      "listen_addresses = ''\nunix_socket_directories = '" +
+        dossier.replaceAll("'", "''") +
+        "'\nport = " +
+        systeme.PGPORT +
+        '\n',
+    );
+  }
+  if (!baseActive())
+    executer('pg_ctl', ['-D', fichier('pg'), '-l', fichier('postgres.log'), '-w', 'start']);
+  if (
+    executer('psql', [
+      '-XAt',
+      '-d',
+      'postgres',
+      '-c',
+      "select 1 from pg_database where datname='ntanova_fictive'",
+    ]).trim() !== '1'
+  ) {
+    executer('createdb', [systeme.PGDATABASE]);
+  }
+  artisan(['migrate', '--force']);
+}
+export function optionsChrome() {
+  const cle = new X509Certificate(lire('cert.pem')).publicKey.export({
+    format: 'der',
+    type: 'spki',
+  });
+  const empreinte = createHash('sha256').update(cle).digest('base64');
+  return [
+    '--host-resolver-rules=' +
+      noms.map((h) => 'MAP ' + h + ':443 127.0.0.1:' + ports.https).join(', ') +
+      ', MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1',
+    '--ignore-certificate-errors-spki-list=' + empreinte,
+    '--no-proxy-server',
+    '--no-first-run',
+    '--disable-sync',
+    '--no-default-browser-check',
+    '--disable-background-networking',
+    '--disable-default-apps',
+  ];
+}

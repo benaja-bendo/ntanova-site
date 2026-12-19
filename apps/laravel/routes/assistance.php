@@ -17,7 +17,7 @@ foreach (['assistance' => 'assister', 'acces' => 'acces'] as $file => $permissio
             Route::post('/{id}', 'traiter')->whereUuid('id')->name('traiter');
         });
 }
-Route::middleware(['auth', 'verified', 'throttle:60,1'])->controller(AssistanceController::class)
+Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:60,1'])->controller(AssistanceController::class)
     ->prefix('/mon-ecole/mandats/{mandat}/aide')->whereUuid('mandat')->name('aide.direction.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/{id}', 'repondre')->whereUuid('id')->name('repondre');

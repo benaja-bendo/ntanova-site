@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")/../.."
+# Les deux programmes restent locaux. Pas de modification du profil de connexion du Mac.
+for chemin in "$HOME"/.nvm/versions/node/v24.*/bin; do
+  if [[ -x "$chemin/node" ]]; then export PATH="$chemin:$PATH"; fi
+done
+export PATH="/opt/homebrew/opt/postgresql@17/bin:$PATH"
+exec node outils/espaces/commande.mjs "$@"

@@ -11,7 +11,7 @@
     <body>
         <header class="entete">
             <nav aria-label="Navigation principale">
-                <a class="marque" href="{{ url('/') }}">NTanova<span aria-hidden="true">.</span></a>
+                <a class="marque" href="{{ route('accueil') }}">NTanova<span aria-hidden="true">.</span></a>
                 @if (! auth()->check())
                     <a href="{{ route('login') }}">Se connecter</a>
                 @elseif (request()->routeIs('mon-compte'))

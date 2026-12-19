@@ -23,14 +23,14 @@
     <body>
         <header class="entete">
             <nav aria-label="Navigation principale">
-                <a class="marque" href="{{ url('/') }}">NTanova<span aria-hidden="true">.</span></a>
-                <a href="{{ url('/mon-compte') }}">Mon compte</a>
+                <a class="marque" href="{{ route('accueil') }}">NTanova<span aria-hidden="true">.</span></a>
+                <a href="{{ route('mon-compte') }}">Mon compte</a>
             </nav>
         </header>
         <main>
             <h1>{{ $titre }}</h1>
             <p>{{ $explication }}</p>
-            <p><a href="{{ url('/ecoles') }}/">Voir les écoles</a></p>
+            <p><a href="{{ route('annuaire') }}/">Voir les écoles</a></p>
         </main>
     </body>
 </html>

@@ -17,7 +17,7 @@ Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])
             Route::post('/prive/{site}', 'espace')->whereUuid('site')->name('espace');
         });
     });
-Route::middleware(['auth', 'verified', 'throttle:30,1'])->prefix('/mon-ecole/promoteur/{titre}')->whereUuid('titre')
+Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:30,1'])->prefix('/mon-ecole/promoteur/{titre}')->whereUuid('titre')
     ->controller(PromoteurController::class)->name('promoteur.')->group(function () {
         Route::post('/accepter', 'accepter')->name('accepter');
         Route::get('/', 'voir')->name('voir');

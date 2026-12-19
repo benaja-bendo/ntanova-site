@@ -1,0 +1,17 @@
+<?php
+
+$hotes = array_filter([
+    'site' => env('ESPACES_SITE'),
+    'ecole' => env('ESPACES_ECOLE'),
+    'relais' => env('ESPACES_RELAIS'),
+]);
+
+if ($hotes !== [] && (count(array_unique($hotes)) !== 3
+    || $hotes['site'] !== parse_url(config('app.url'), PHP_URL_HOST)
+    || array_filter($hotes, fn ($hote) => ! filter_var($hote, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)))) {
+    throw new LogicException('Les trois hôtes doivent être distincts et le site doit correspondre à APP_URL.');
+}
+
+return [
+    'hotes' => $hotes,
+];

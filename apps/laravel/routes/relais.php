@@ -8,8 +8,10 @@ Route::middleware(['auth', 'verified', 'throttle:60,1'])->controller(Candidature
     Route::get('/mon-compte/candidature', 'index')->name('candidature.index');
     Route::post('/mon-compte/candidature', 'demander')->name('candidature.demander');
     Route::post('/mon-compte/candidature/{demande}/retirer', 'retirer')->whereUuid('demande')->name('candidature.retirer');
-    Route::get('/relais', 'espace')->name('relais');
-    Route::post('/relais', 'relever')->name('relais.relever');
+    if (! config('espaces.hotes')) {
+        Route::get('/relais', 'espace')->name('relais');
+        Route::post('/relais', 'relever')->name('relais.relever');
+    }
 });
 Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])->controller(RelaisController::class)->group(function () {
     Route::post('/admin/relais/comptes/{compte}/suspendre', 'suspendre')->whereUuid('compte')->name('admin.relais.suspendre');

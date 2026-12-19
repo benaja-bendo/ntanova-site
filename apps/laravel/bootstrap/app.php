@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\ExigerAdministration;
 use App\Http\Middleware\ProtegerSession;
+use App\Http\Middleware\VerifierHote;
 use App\Http\Responses\ReponseMandatArrete;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(VerifierHote::class);
         $middleware->web(append: [ProtegerSession::class]);
         $middleware->alias([
             'administration' => ExigerAdministration::class,

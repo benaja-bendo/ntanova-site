@@ -4,7 +4,7 @@ use App\Http\Controllers\DepartController;
 use App\Http\Controllers\Ecole\EquipeController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified', 'throttle:60,1'])->controller(EquipeController::class)
+Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:60,1'])->controller(EquipeController::class)
     ->prefix('/mon-ecole/mandats/{mandat}/equipe')->whereUuid('mandat')->name('equipe.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/inviter', 'inviter')->name('inviter');

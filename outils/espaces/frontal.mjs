@@ -1,0 +1,130 @@
+import http from 'node:http';
+import https from 'node:https';
+import { randomBytes } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { join, extname } from 'node:path';
+import { readFileSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
+import { outils, laravel, noms, lire, fichier, ports, environnement } from './environnement.mjs';
+
+const cle = randomBytes(32).toString('base64url');
+const php = spawn(
+  'php',
+  ['-d', 'display_errors=0', '-S', '127.0.0.1:' + ports.php, join(outils, 'routeur.php')],
+  {
+    cwd: laravel,
+    env: { ...environnement(), NTANOVA_FRONTAL: cle },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  },
+);
+const types = {
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.woff2': 'font/woff2',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+};
+const securite = {
+  'content-security-policy':
+    "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'",
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+  'x-robots-tag': 'noindex, nofollow',
+  'cache-control': 'private, no-store',
+};
+function repondre(alias) {
+  const entrees = alias ? noms.map((h) => h.replace('.test', '.localhost:') + ports.alias) : noms;
+  return (req, res) => {
+    const erreur = (code) => {
+      if (!res.headersSent) res.writeHead(code, securite);
+      res.end();
+    };
+    const hote = req.headers.host;
+    if (!entrees.includes(hote) || (!alias && req.socket.servername !== hote)) return erreur(421);
+    if (!/^\/(?![\\/])/.test(req.url)) return erreur(400);
+    const chemin = req.url.split('?')[0];
+    if (chemin.startsWith('/build/') || chemin === '/favicon.ico') {
+      if (
+        !['GET', 'HEAD'].includes(req.method) ||
+        !/^\/(?:build\/assets\/[\w.-]+|favicon\.ico)$/.test(chemin)
+      )
+        return erreur(404);
+      const type = types[extname(chemin)],
+        fichierPublic = join(laravel, 'public', chemin);
+      if (!type || !existsSync(fichierPublic)) return erreur(404);
+      res.writeHead(200, {
+        ...securite,
+        'content-type': type,
+        'cache-control': 'public, max-age=3600',
+      });
+      return res.end(readFileSync(fichierPublic));
+    }
+    const entetes = Object.fromEntries(
+      Object.entries(req.headers).filter(
+        ([cle]) =>
+          !/^(:|forwarded|x-forwarded|x-ntanova-|connection|proxy-|upgrade|keep-alive)/i.test(cle),
+      ),
+    );
+    entetes['x-ntanova-frontal'] = cle;
+    entetes['x-ntanova-alias'] = alias ? '1' : '0';
+    const dest = http.request(
+      {
+        host: '127.0.0.1',
+        port: ports.php,
+        method: req.method,
+        path: req.url,
+        headers: entetes,
+        timeout: 30_000,
+      },
+      (retour) => {
+        const h = { ...retour.headers, ...securite };
+        if (h.location) {
+          try {
+            const url = new URL(h.location, (alias ? 'http://' : 'https://') + hote);
+            if (
+              !entrees.includes(url.host) ||
+              url.protocol !== (alias ? 'http:' : 'https:') ||
+              url.username ||
+              url.password
+            )
+              return erreur(502);
+          } catch {
+            return erreur(502);
+          }
+        }
+        res.writeHead(retour.statusCode, h);
+        retour.pipe(res);
+      },
+    );
+    dest.on('timeout', () => dest.destroy());
+    dest.on('error', () => erreur(502));
+    req.pipe(dest);
+  };
+}
+const serveurs = [
+  https.createServer({ key: lire('tls.key'), cert: lire('cert.pem') }, repondre(false)),
+  http.createServer(repondre(true)),
+];
+let arret = false;
+function terminer(code) {
+  if (arret) return;
+  arret = true;
+  for (const serveur of serveurs) {
+    serveur.close();
+    serveur.closeAllConnections();
+  }
+  php.kill();
+  if (existsSync(fichier('frontal.pid')) && lire('frontal.pid') === String(process.pid))
+    unlinkSync(fichier('frontal.pid'));
+  process.exitCode = code;
+}
+php.on('exit', () => terminer(1));
+process.on('SIGTERM', () => terminer(0));
+process.on('SIGINT', () => terminer(0));
+for (const [i, s] of serveurs.entries()) {
+  s.on('error', (e) => {
+    console.error(e.message);
+    terminer(1);
+  });
+  s.listen([ports.https, ports.alias][i], '127.0.0.1');
+}
+writeFileSync(fichier('frontal.pid'), String(process.pid));

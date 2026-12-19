@@ -1,0 +1,27 @@
+<?php
+
+use App\Http\Controllers\Ecole\EspaceController;
+use App\Http\Controllers\Ecole\HorairesController;
+use App\Http\Controllers\Ecole\InvitationController as InvitationEcoleController;
+use App\Http\Middleware\ChoisirMandat;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware(['auth', 'verified', 'throttle:60,1'])->controller(HorairesController::class)
+    ->prefix('/mon-ecole/mandats/{mandat}/sites/{site}/horaires')->whereUuid(['mandat', 'site'])->group(function () {
+        Route::match(['get', 'post'], '/', 'fiche')->name('horaires.fiche');
+        Route::post('/{proposition}', 'reagir')->whereUuid('proposition')->name('horaires.reagir');
+    });
+
+Route::middleware(['auth', 'verified'])->controller(EspaceController::class)->group(function () {
+    Route::get('/mon-compte/ecoles/{ecole}', 'choisir')->whereUuid('ecole')->name('ecole.choisir');
+    Route::get('/mon-ecole/mandats/{mandat}', 'espace')->whereUuid('mandat')->name('ecole.espace');
+});
+
+Route::middleware(['auth', 'verified', ChoisirMandat::class])->prefix('mon-ecole/invitations')->name('ecole.invitations.')->group(function () {
+    Route::get('/', [InvitationEcoleController::class, 'index'])->name('index');
+    Route::post('/', [InvitationEcoleController::class, 'store'])->name('store');
+    Route::post('/{invitation}/annuler', [InvitationEcoleController::class, 'annuler'])->whereUuid('invitation')->name('annuler');
+    Route::post('/{invitation}/renvoyer', [InvitationEcoleController::class, 'renvoyer'])->whereUuid('invitation')->name('renvoyer');
+});
+
+require __DIR__.'/fonctions.php';
