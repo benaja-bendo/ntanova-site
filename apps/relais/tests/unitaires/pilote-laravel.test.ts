@@ -195,6 +195,14 @@ describe('la liaison hors ligne', () => {
     expect(await session.etat()).toBe('reconnecter');
     expect(await session.utilisateur()).toBeNull();
   });
+  it('une panne du service ne verrouille pas la collecte et ne laisse rien partir', async () => {
+    const { session } = creerApiLaravel();
+    simuler([json({ message: 'maintenance' }, 503), new Response('<html>Portail</html>')]);
+    expect(await session.etat()).toBe('hors_ligne');
+    expect(await session.etat()).toBe('hors_ligne');
+    expect((await session.utilisateur())?.id).toBe('u1');
+    expect(await lireLiaison()).toMatchObject({ etat: 'ouverte' });
+  });
   it('verrouille immédiatement, puis confirme la fermeture de cette session au retour', async () => {
     const { session } = creerApiLaravel();
     vi.stubGlobal('navigator', { onLine: false });

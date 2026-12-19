@@ -1,5 +1,5 @@
 import type { PortSession } from '@/api/contrats';
-import { ErreurReseau, ErreurSession } from '@/domain/erreurs';
+import { ErreurRejet, ErreurReseau, ErreurSession } from '@/domain/erreurs';
 import { diffuserSession } from '@/domain/session-canal';
 import type { Profil, Utilisateur } from '@/domain/types';
 import { appeler, autoriser, type Preuve } from './client';
@@ -167,8 +167,9 @@ export const sessionLaravel: PortSession = {
         if (await verrouiller(liaison.reference, false)) diffuserSession({ type: 'fin' });
         return 'reconnecter';
       }
-      if (e instanceof ErreurReseau) return 'hors_ligne';
-      throw e;
+      if (e instanceof ErreurRejet) throw e;
+      // Une panne ou un portail du réseau ne retire aucun droit : la saisie reste ouverte, rien ne part.
+      return 'hors_ligne';
     }
   },
 };
