@@ -3,6 +3,7 @@
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as Identite;
 use Tests\Fixtures\SourceSupabaseDeTest as Source;
@@ -67,4 +68,31 @@ test('Google demande aussi la double vérification', function () {
     $this->assertGuest();
     $this->post(route('two-factor.login.store'), ['code' => codeActuel($user)])->assertRedirect(route('mon-compte'));
     $this->assertAuthenticatedAs($user);
+});
+
+test('seul un oui franc ouvre la connexion Google', function (string $valeur, bool $ouverte) {
+    $avant = $_SERVER['GOOGLE_LOGIN_ENABLED'] ?? null;
+    $_SERVER['GOOGLE_LOGIN_ENABLED'] = $valeur;
+
+    try {
+        expect((require config_path('services.php'))['google']['enabled'])->toBe($ouverte);
+    } finally {
+        if ($avant === null) {
+            unset($_SERVER['GOOGLE_LOGIN_ENABLED']);
+        } else {
+            $_SERVER['GOOGLE_LOGIN_ENABLED'] = $avant;
+        }
+    }
+})->with([
+    ['true', true], ['1', true], ['on', true],
+    ['false', false], ['0', false], ['off', false], ['no', false], ['non', false], ['', false],
+]);
+
+test('un compte sans mot de passe apprend comment en choisir un, sans qu’un courrier lui soit promis', function () {
+    Notification::fake();
+    $user = User::factory()->create(['password' => null, 'google_subject' => 'connu']);
+
+    $this->actingAs($user)->get(route('mon-compte'))->assertOk()
+        ->assertSee('déconnectez-vous')->assertSee('Mot de passe oublié')->assertDontSee('lien de récupération envoyé');
+    Notification::assertNothingSent();
 });

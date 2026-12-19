@@ -77,7 +77,7 @@
     <h2>Double vérification</h2>
 
     @if (! $personne->password)
-        <p>Pour configurer la double vérification, créez un mot de passe via le lien de récupération envoyé à votre adresse confirmée.</p>
+        <p>Pour configurer la double vérification, il faut d’abord un mot de passe : déconnectez-vous, puis choisissez « Mot de passe oublié ? » sur la page de connexion.</p>
     @endif
     @if ($enAttente)
         <p>Scannez ce code avec une application d’authentification, puis saisissez le code qu’elle affiche.</p>
