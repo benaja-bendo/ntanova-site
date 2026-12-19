@@ -66,6 +66,8 @@ class AccepterInvitation
                 return InvitationImpossible::lieuInactif();
             }
 
+            $this->verrouillerLesMandatsDeLInvitant($invitation->invited_by);
+
             if (! $this->droit->handle($invitation->invited_by, $invitation->role, $site)) {
                 $this->cloture->annuler($invitation, null, 'La personne qui a invité n’a plus le droit de le faire.');
 
@@ -84,5 +86,15 @@ class AccepterInvitation
 
             return $mandat;
         });
+    }
+
+    /**
+     * Les mandats ouverts de l'invitant sont verrouillés en lecture avant de juger son droit : un retrait ou une
+     * suspension en cours se termine d'abord (le mandat n'est alors plus ouvert), et aucun ne se glisse entre
+     * le jugement et l'ouverture du mandat. Ordre des verrous de l'acceptation : invitation, lieu, mandats de l'invitant, puis compte bénéficiaire.
+     */
+    private function verrouillerLesMandatsDeLInvitant(string $invitantId): void
+    {
+        SchoolMembership::query()->open()->where('user_id', $invitantId)->sharedLock()->get();
     }
 }
