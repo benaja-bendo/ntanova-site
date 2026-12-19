@@ -7,6 +7,8 @@ import { join, extname } from 'node:path';
 import { readFileSync, existsSync, unlinkSync, writeFileSync } from 'node:fs';
 import {
   outils,
+  version,
+  artisan,
   laravel,
   relaisPublic,
   noms,
@@ -42,6 +44,7 @@ const securite = {
   'referrer-policy': 'no-referrer',
   'x-content-type-options': 'nosniff',
   'x-robots-tag': 'noindex, nofollow',
+  'x-ntanova-version': version ?? 'atelier',
   'cache-control': 'private, no-store',
 };
 function repondre(alias) {
@@ -148,10 +151,29 @@ const serveurs = [
   https.createServer({ key: lire('tls.key'), cert: lire('cert.pem') }, repondre(false)),
   http.createServer(repondre(true)),
 ];
+// Une seule horloge, sur le frontal qui détient le port HTTPS. La file Laravel est synchrone.
+let horloge;
 let arret = false;
+function relever() {
+  if (arret) return;
+  const minute = String(Math.floor(Date.now() / 60000));
+  if (!existsSync(fichier('derniere-minute')) || lire('derniere-minute') !== minute) {
+    writeFileSync(fichier('derniere-minute'), minute);
+    try {
+      artisan(['schedule:run', '--quiet']);
+    } catch {
+      console.error('Échec des tâches planifiées locales.');
+      terminer(1);
+      return;
+    }
+  }
+  horloge = setTimeout(relever, 60100 - (Date.now() % 60000));
+}
+serveurs[0].once('listening', relever);
 function terminer(code) {
   if (arret) return;
   arret = true;
+  clearTimeout(horloge);
   for (const serveur of serveurs) {
     serveur.close();
     serveur.closeAllConnections();
@@ -166,7 +188,9 @@ const smtp = ouvrirCourrier((e) => {
   console.error(e.message);
   terminer(1);
 });
-php.on('exit', () => terminer(1));
+php.on('exit', () => {
+  if (!arret) terminer(1);
+});
 process.on('SIGTERM', () => terminer(0));
 process.on('SIGINT', () => terminer(0));
 for (const [i, s] of serveurs.entries()) {

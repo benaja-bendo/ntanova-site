@@ -12,8 +12,14 @@ export const instance = process.env.NTANOVA_INSTANCE || 'atelier';
 if (!['atelier', 'recette', 'demonstration', 'reprise'].includes(instance))
   throw new Error('Instance inconnue.');
 export const dossier = join(espace, instance);
-export const relaisPublic = join(racine, 'apps/relais/dist');
-export const laravel = join(racine, 'apps/laravel');
+const temoin = join(dossier, 'version');
+export const version = existsSync(temoin) ? readFileSync(temoin, 'utf8').trim() : null;
+if (version !== null && !/^[a-f0-9]{40}$/.test(version))
+  throw new Error('Révision locale illisible.');
+const serveur = version ? join(espace, 'versions', version) : racine;
+export const pilote = join(serveur, 'outils/espaces');
+export const relaisPublic = join(serveur, 'apps/relais/dist');
+export const laravel = join(serveur, 'apps/laravel');
 export const noms = ['ntanova.test', 'ecole.ntanova.test', 'relais.ntanova.test'];
 export const ports = { https: 18443, alias: 18081, php: 18082, smtp: 18525 };
 export const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -41,6 +47,7 @@ export function executer(programme, args, options = {}) {
 
 export function environnement() {
   const storage = fichier('stockage');
+  const moteur = fichier('moteur', version ?? 'atelier');
   return {
     ...systeme,
     APP_NAME: 'NTanova',
@@ -88,9 +95,11 @@ export function environnement() {
     LARAVEL_STORAGE_PATH: storage,
     RELAIS_PUBLIC_PATH: relaisPublic,
     VIEW_COMPILED_PATH: join(storage, 'framework/views'),
-    APP_CONFIG_CACHE: fichier('config.php'),
-    APP_ROUTES_CACHE: fichier('routes.php'),
-    APP_EVENTS_CACHE: fichier('events.php'),
+    APP_CONFIG_CACHE: join(moteur, 'config.php'),
+    APP_ROUTES_CACHE: join(moteur, 'routes.php'),
+    APP_EVENTS_CACHE: join(moteur, 'events.php'),
+    APP_PACKAGES_CACHE: join(moteur, 'packages.php'),
+    APP_SERVICES_CACHE: join(moteur, 'services.php'),
     ASSET_URL: '',
     BOOST_ENABLED: 'false',
     SCOLARITE_FICTIVE: 'true',
@@ -118,11 +127,14 @@ export function baseActive() {
   }
 }
 
-export function preparer() {
+export function preparerBase() {
   mkdirSync(dossier, { recursive: true });
+  if (lstatSync(espace).isSymbolicLink() || lstatSync(espace).mode & 0o077)
+    throw new Error('Racine de démonstration non privée.');
   if (lstatSync(dossier).isSymbolicLink() || lstatSync(dossier).mode & 0o077)
     throw new Error('Répertoire de démonstration non privé.');
   if (!executer('pg_ctl', ['--version']).includes(' 17.')) throw new Error('PostgreSQL 17 requis.');
+  mkdirSync(fichier('moteur', version ?? 'atelier'), { recursive: true });
   for (const sous of [
     'app/private',
     'logs',
@@ -196,6 +208,13 @@ export function preparer() {
   ) {
     executer('createdb', [systeme.PGDATABASE]);
   }
+}
+export function arreterBase() {
+  if (baseActive()) executer('pg_ctl', ['-D', fichier('pg'), '-m', 'fast', '-w', 'stop']);
+}
+
+export function preparer() {
+  preparerBase();
   artisan(['migrate', '--force']);
   if (!existsSync(fichier('stockage/oauth-private.key')))
     artisan(['passport:keys', '--length=3072']);

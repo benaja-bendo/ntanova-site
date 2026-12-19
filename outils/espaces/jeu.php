@@ -20,7 +20,7 @@ $source = Source::preparer();
 $comptes = [];
 foreach ([
     'alex' => 'Alex Atelier', 'admin' => 'Camille Administration', 'page' => 'Morgan Page',
-    'relais' => 'Lou Terrain', 'visite' => 'Noa Visite', 'prof' => 'Sacha Professeur',
+    'relais' => 'Lou Terrain', 'temporaire'=>'Robin Exemple', 'visite' => 'Noa Visite', 'prof' => 'Sacha Professeur',
     'famille' => 'Claude Parent', 'eleve' => 'Eli Élève', 'ancien' => 'Ariel Ancien',
     'direction' => 'Ange Direction', 'collegue' => 'Ari Collègue', 'suspendu' => 'Sam Suspendu',
     'depart' => 'Jo Départ', 'seconde' => 'Charlie Atelier', 'google' => 'Alix Simulation',
@@ -34,6 +34,7 @@ $source->table('auth.identities')->insert([
 Source::administrateur($source, $comptes['admin']);
 Source::relais($source, $comptes['alex']);
 Source::relais($source, $comptes['relais']);
+Source::relais($source,$comptes['temporaire']);
 Source::relais($source, $comptes['suspendu'], 'suspendu');
 
 $lieux = [];
