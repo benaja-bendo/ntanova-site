@@ -19,7 +19,7 @@ class AssistanceController extends Controller
         $acteur = $request->user();
         $direction = $mandat ? SchoolMembership::query()->disponibles($acteur)->where('role', RoleEcole::Directeur)->findOrFail($mandat) : null;
         $file = $direction ? 'direction' : $this->file($request);
-        $demandes = AccessCase::query()->where('queue', $file)->whereIn('status', AccessCase::OUVERTES)
+        $demandes = AccessCase::query()->dansLaFile($file)->whereIn('status', AccessCase::OUVERTES)
             ->where('user_id', '!=', $acteur->id)->when($direction, fn ($q) => $q->pourDirection($direction))
             ->orderBy('id')->paginate(20);
 
@@ -29,7 +29,7 @@ class AssistanceController extends Controller
     public function consulter(Request $request, string $id, ExpliquerAcces $aide): View
     {
         $file = $this->file($request);
-        $cas = AccessCase::query()->where('queue', $file)->whereIn('status', AccessCase::OUVERTES)
+        $cas = AccessCase::query()->dansLaFile($file)->whereIn('status', AccessCase::OUVERTES)
             ->where('user_id', '!=', $request->user()->id)->findOrFail($id);
         $cas->tracer($request->user(), 'consulter');
 

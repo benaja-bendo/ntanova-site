@@ -62,7 +62,7 @@ class SuivreDifficulte
             if ($file === 'auteur') {
                 abort_unless($personne->id === $cas->user_id && $geste === 'retirer', 404);
             } else {
-                abort_unless($cas->queue === $file && $cas->user_id !== $personne->id, 404);
+                abort_unless(AccessCase::query()->dansLaFile($file)->whereKey($id)->exists() && $cas->user_id !== $personne->id, 404);
                 if ($file === 'direction') {
                     $mandat = SchoolMembership::query()->disponibles($personne)->where('role', RoleEcole::Directeur)->sharedLock()->findOrFail($direction);
                     abort_unless(AccessCase::query()->pourDirection($mandat)->whereKey($id)->exists(), 404);
@@ -83,6 +83,7 @@ class SuivreDifficulte
                 $cas->status = 'transmise';
             } elseif ($geste === 'repondre' && isset($cas->reponses()[$champs['reponse'] ?? ''])) {
                 $cas->answer = $champs['reponse'];
+                $cas->queue = $file;
                 $cas->status = 'repondue';
             } else {
                 abort(409);

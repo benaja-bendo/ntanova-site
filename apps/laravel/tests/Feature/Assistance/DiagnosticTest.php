@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RoleEcole;
 use App\Models\AccessCase;
 use App\Models\Campus;
 use App\Models\SchoolInvitation;
@@ -108,6 +109,40 @@ test('demander une fermeture ne vaut ni transfert de compte ni départ et peut �
     $url = route('aide.retirer', $item);
     $this->actingAs(User::factory()->create())->post($url, ['revision' => 1])->assertNotFound();
     $this->actingAs($mandat->user)->post($url, ['revision' => 1])->assertRedirect();
-    $this->get(route('ecole.espace',$mandat))->assertOk();
+    $this->get(route('ecole.espace', $mandat))->assertOk();
     expect($item->refresh()->status)->toBe('retiree');
+});
+
+test('une demande transmise revient à l’assistance quand plus aucune direction ne peut répondre', function (string $rupture) {
+    $site = Campus::factory()->publiee()->create(['public_number' => 615932, 'public_slug' => 'ecole']);
+    $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $compte = SchoolMembership::factory()->gestionnaire($site)->create()->user;
+    $this->actingAs($compte)->post(route('aide.ouvrir'), ['motif' => 'acces', 'numero' => 615932, 'accord' => 1])->assertSessionHasNoErrors();
+    $item = AccessCase::sole();
+    $agent = agentInterne('assistance');
+    $url = route('aide.assistance.consulter', $item);
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, ['revision' => 1, 'geste' => 'direction'])->assertRedirect();
+    $this->get(route('aide.assistance.index'))->assertDontSee($url);
+    $this->get($url)->assertNotFound();
+    $this->post($url, ['revision' => 2, 'geste' => 'repondre', 'reponse' => 'vacance'])->assertNotFound();
+
+    $rupture === 'direction retirée'
+        ? $direction->forceFill(['status' => 'retire', 'revoked_at' => now()])->save()
+        : $site->forceFill(['private_status' => 'suspendu'])->save();
+
+    $this->get(route('aide.assistance.index'))->assertSee($url);
+    $this->get($url)->assertOk();
+    $this->post($url, ['revision' => 2, 'geste' => 'repondre', 'reponse' => 'vacance'])->assertSessionHasNoErrors()->assertRedirect();
+    $this->actingAs($compte)->get(route('aide.index'))->assertSee('Réponse disponible · Assistance NTanova');
+})->with(['direction retirée', 'espace suspendu']);
+
+test('une fonction sur tout l’établissement sans décideur est distinguée d’une fonction simplement active', function () {
+    $mandat = SchoolMembership::factory()->create(['role' => RoleEcole::ResponsableDePage, 'campus_id' => null]);
+    $this->actingAs($mandat->user)->post(route('aide.ouvrir'), ['motif' => 'acces', 'mandat' => $mandat->id, 'accord' => 1])->assertSessionHasNoErrors();
+    $agent = agentInterne('assistance');
+    $url = route('aide.assistance.consulter', AccessCase::sole());
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get($url)
+        ->assertSee('Fonction · Actif')->assertSee('Aucune direction active ne couvre tout l’établissement');
+    SchoolMembership::factory()->directeurEtablissement($mandat->institution)->create();
+    $this->get($url)->assertDontSee('Aucune direction active');
 });

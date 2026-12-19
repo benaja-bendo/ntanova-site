@@ -52,6 +52,15 @@ class ExpliquerAcces
             $messages[] = 'Aucune direction active ne couvre ce site.';
         }
 
+        // Une fonction ou une invitation sur tout l’établissement n’a pas de site à examiner.
+        $lien = $mandat?->user_id === $personne->id ? $mandat : null;
+        $lien ??= $invitation && strcasecmp($invitation->email, $personne->email) === 0
+            && (! $invitation->recipient_id || $invitation->recipient_id === $personne->id) ? $invitation : null;
+        if (! $site && $lien && ! $lien->campus_id && ! SchoolMembership::query()->where('institution_id', $lien->institution_id)
+            ->whereNull('campus_id')->where('role', RoleEcole::Directeur)->open()->exists()) {
+            $messages[] = 'Aucune direction active ne couvre tout l’établissement.';
+        }
+
         return $messages ?: ['Demander à la direction de vérifier le périmètre et le rattachement.'];
     }
 

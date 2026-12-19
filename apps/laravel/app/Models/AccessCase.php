@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\RoleEcole;
 use Database\Factories\AccessCaseFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -69,6 +70,24 @@ class AccessCase extends Model
         $query->where('queue', 'direction')->where('user_id', '!=', $direction->user_id)
             ->whereIn('campus_id', Campus::query()->ouvert()->where('institution_id', $direction->institution_id)
                 ->when($direction->campus_id, fn ($q) => $q->whereKey($direction->campus_id))->select('id'));
+    }
+
+    /** La file d’un agent. L’assistance reprend les demandes transmises à une direction qui ne peut plus répondre.
+     * @param  Builder<AccessCase>  $query
+     */
+    #[Scope]
+    protected function dansLaFile(Builder $query, string $file): void
+    {
+        $query->where(function (Builder $q) use ($file): void {
+            $q->where('queue', $file);
+            if ($file === 'assistance') {
+                $q->orWhere(fn (Builder $r) => $r->where('queue', 'direction')->whereDoesntHave('campus', fn (Builder $site) => $site
+                    ->ouvert()->whereExists(SchoolMembership::query()->open()->where('role', RoleEcole::Directeur)
+                    ->whereColumn('school_memberships.institution_id', 'campuses.institution_id')
+                    ->where(fn ($lieu) => $lieu->whereNull('school_memberships.campus_id')->orWhereColumn('school_memberships.campus_id', 'campuses.id'))
+                    ->whereColumn('school_memberships.user_id', '!=', 'access_cases.user_id'))));
+            }
+        });
     }
 
     /** @return array<string,string> */
