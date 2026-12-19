@@ -11,7 +11,8 @@ import {
 import { REPERES_RAPIDES, basculerRepere, repereCoche, repereManquant } from '@/domain/repere';
 import { plusProche, PRECISION_SUFFISANTE_M, type Point } from '@/domain/geo';
 import { ecrirePosition, lirePositionRelais } from '@/domain/coordonnees';
-import { base, lireMemoire } from '@/db/base-locale';
+import { appartientAuCompte } from '@/domain/compte';
+import { base, compteConnecte, lireMemoire } from '@/db/base-locale';
 import { aller } from '@/lib/navigation';
 import { EnteteEtape } from '@/components/relais/composants';
 import { Button } from '@/components/ui/button';
@@ -68,7 +69,10 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
     // La fiche qu'on corrige n'est pas un doublon d'elle-même : ni son relevé du téléphone, ni sa ligne du cache.
     const corrigee = fiche.corrigeReleveId;
     const ecoles = ((await lireMemoire('ecoles')) ?? []).filter((e) => e.id !== corrigee);
+    // Ses seules fiches : sur un téléphone partagé, celles d'un autre relais ne se nomment pas.
+    const compte = await compteConnecte();
     const autres = (await base.fiches.toArray())
+      .filter((f) => appartientAuCompte(f, compte))
       .filter((f) => f.id !== fiche.id && f.id !== corrigee && f.position && f.type === 'releve')
       .map((f) => ({
         ...(f.position as Point),

@@ -347,3 +347,36 @@ test('une suspension entre la collecte hors ligne et le retour du réseau garde 
   await page.reload();
   await expect.poll(async () => (await serveur(page)).noms).toEqual(['[École 1]']);
 });
+
+test('sur un téléphone partagé, la question du doublon ne nomme jamais la fiche d’un autre relais', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(60_000);
+  await ouvrirLEspace(page, context);
+  await context.setOffline(true);
+  await ajouterUneEcole(page, 1);
+  await expect(page.getByText(/1 fiche attend le réseau/)).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise<void>((ok, non) => {
+        const ouverture = indexedDB.open('ntanova-relais');
+        ouverture.onerror = () => non(ouverture.error);
+        ouverture.onsuccess = () => {
+          const tx = ouverture.result.transaction('fiches', 'readwrite');
+          const table = tx.objectStore('fiches');
+          const lecture = table.getAll();
+          lecture.onsuccess = () =>
+            table.put({
+              ...lecture.result[0],
+              compteId: 'autre-relais',
+              nomEnseigne: 'Autre personne',
+            });
+          tx.oncomplete = () => ok();
+          tx.onabort = () => non(tx.error);
+        };
+      }),
+  );
+  await prendrePhotoEtPosition(page);
+  await expect(page.getByText('Autre personne')).toHaveCount(0);
+});
