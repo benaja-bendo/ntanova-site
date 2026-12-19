@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Exceptions;
+
+use DomainException;
+
+/**
+ * Un geste sur une invitation est refusé ; le message est en français et sans donnée personnelle.
+ */
+class InvitationImpossible extends DomainException
+{
+    public static function nonAutorisee(): self
+    {
+        return new self('Vous n’avez pas le droit d’inviter cette personne avec ce rôle sur ce site.');
+    }
+
+    public static function trop(): self
+    {
+        return new self('Trop d’invitations ont été envoyées depuis une heure : réessayez plus tard.');
+    }
+
+    public static function dejaEnAttente(): self
+    {
+        return new self('Une invitation est déjà en attente pour cette adresse, ce site et ce rôle.');
+    }
+
+    public static function verificationManquante(): self
+    {
+        return new self('Un directeur ne s’invite qu’après vérification auprès de l’école : canal, date et note sont obligatoires.');
+    }
+
+    public static function gestionnaireSansSite(): self
+    {
+        return new self('Un gestionnaire de page est toujours rattaché à un site.');
+    }
+
+    public static function lieuInactif(): self
+    {
+        return new self('L’établissement ou le site est supprimé ou retiré : on ne peut plus y inviter ni y accepter d’invitation.');
+    }
+
+    public static function siteHorsEtablissement(): self
+    {
+        return new self('Ce site n’appartient pas à cet établissement.');
+    }
+
+    public static function motifManquant(): self
+    {
+        return new self('Un motif de 3 à 500 caractères est obligatoire.');
+    }
+
+    public static function adresseNonConfirmee(): self
+    {
+        return new self('Confirmez d’abord l’adresse de votre compte : une invitation ne s’accepte qu’avec une adresse confirmée.');
+    }
+
+    /**
+     * Inconnue ou destinée à une autre adresse : la même réponse, 404, dans les deux cas.
+     */
+    public static function introuvable(): self
+    {
+        return new self('Cette invitation est introuvable.', 404);
+    }
+
+    public function estIntrouvable(): bool
+    {
+        return $this->getCode() === 404;
+    }
+
+    public static function expiree(): self
+    {
+        return new self('Cette invitation a expiré.');
+    }
+
+    public static function annulee(): self
+    {
+        return new self('Cette invitation a été annulée.');
+    }
+
+    public static function dejaAcceptee(): self
+    {
+        return new self('Cette invitation a déjà été acceptée.');
+    }
+
+    public static function invitantSansDroit(): self
+    {
+        return new self('La personne qui vous a invité n’a plus le droit de le faire : l’invitation est annulée.');
+    }
+
+    public static function pasEnAttente(): self
+    {
+        return new self('Cette invitation n’est plus en attente.');
+    }
+}

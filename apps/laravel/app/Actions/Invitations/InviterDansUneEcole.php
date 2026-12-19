@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Actions\Invitations;
+
+use App\Enums\CanalVerification;
+use App\Enums\RoleEcole;
+use App\Enums\StatutInvitation;
+use App\Exceptions\InvitationImpossible;
+use App\Models\Campus;
+use App\Models\Institution;
+use App\Models\SchoolInvitation;
+use App\Models\User;
+use App\Notifications\InvitationEcole;
+use DateTimeInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+
+class InviterDansUneEcole
+{
+    /** Invitations créées par heure et par invitant. */
+    public const LIMITE_PAR_HEURE = 20;
+
+    public function __construct(private DroitDInviter $droit, private ClotureInvitation $cloture, private JournaliseInvitation $journal) {}
+
+    /**
+     * Crée l'invitation nominative et envoie le courrier. Ne dit jamais si l'adresse a déjà un compte.
+     * Un directeur ne s'invite qu'avec sa vérification auprès de l'école (canal, date, note).
+     *
+     * @throws InvitationImpossible
+     */
+    public function handle(
+        User $invitant,
+        string $email,
+        RoleEcole $role,
+        Institution $institution,
+        ?Campus $site = null,
+        ?CanalVerification $canal = null,
+        DateTimeInterface|string|null $verifieLe = null,
+        ?string $note = null,
+    ): SchoolInvitation {
+        $email = Str::lower(trim($email));
+        $note = $note === null ? null : trim($note);
+        $verifieLe = $verifieLe === null ? null : Carbon::parse($verifieLe)->toDateString();
+
+        if ($role === RoleEcole::GestionnaireDePage && $site === null) {
+            throw InvitationImpossible::gestionnaireSansSite();
+        }
+
+        if ($site !== null && $site->institution_id !== $institution->getKey()) {
+            throw InvitationImpossible::siteHorsEtablissement();
+        }
+
+        if ($note !== null && Str::length($note) > 300) {
+            throw InvitationImpossible::verificationManquante();
+        }
+
+        if ($role === RoleEcole::Directeur && ($canal === null || $verifieLe === null || $note === null || $note === '')) {
+            throw InvitationImpossible::verificationManquante();
+        }
+
+        if (! $this->droit->handle($invitant->getKey(), $role, $site)) {
+            throw InvitationImpossible::nonAutorisee();
+        }
+
+        $cle = 'invitations:'.$invitant->getKey();
+
+        if (RateLimiter::tooManyAttempts($cle, self::LIMITE_PAR_HEURE)) {
+            throw InvitationImpossible::trop();
+        }
+
+        try {
+            $invitation = DB::transaction(fn () => $this->creer($invitant, $email, $role, $institution, $site, $canal, $verifieLe, $note));
+        } catch (UniqueConstraintViolationException) {
+            throw InvitationImpossible::dejaEnAttente();
+        }
+
+        RateLimiter::hit($cle, 3600);
+
+        InvitationEcole::envoyer($invitation);
+
+        return $invitation;
+    }
+
+    private function creer(
+        User $invitant,
+        string $email,
+        RoleEcole $role,
+        Institution $institution,
+        ?Campus $site,
+        ?CanalVerification $canal,
+        ?string $verifieLe,
+        ?string $note,
+    ): SchoolInvitation {
+        if (! Institution::query()->whereKey($institution->getKey())->sharedLock()->exists()) {
+            throw InvitationImpossible::lieuInactif();
+        }
+
+        if ($site !== null && ! Campus::query()->active()->whereKey($site->getKey())->where('institution_id', $institution->getKey())->sharedLock()->exists()) {
+            throw InvitationImpossible::lieuInactif();
+        }
+
+        $identiques = SchoolInvitation::query()
+            ->where('status', StatutInvitation::EnAttente->value)
+            ->where('email', $email)
+            ->where('institution_id', $institution->getKey())
+            ->where('campus_id', $site?->getKey())
+            ->where('role', $role->value)
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($identiques as $existante) {
+            if (! $existante->isExpired()) {
+                throw InvitationImpossible::dejaEnAttente();
+            }
+
+            $this->cloture->expirer($existante);
+        }
+
+        $invitation = new SchoolInvitation([
+            'email' => $email,
+            'role' => $role,
+            'institution_id' => $institution->getKey(),
+            'campus_id' => $site?->getKey(),
+            'status' => StatutInvitation::EnAttente,
+            'invited_by' => $invitant->getKey(),
+            'verification_channel' => $canal,
+            'verified_on' => $verifieLe,
+            'verification_note' => $note,
+            'expires_at' => now()->addDays(SchoolInvitation::VALIDITE_EN_JOURS),
+        ]);
+        $invitation->save();
+
+        $this->journal->handle('cree', $invitation, $invitant, null);
+
+        return $invitation;
+    }
+}

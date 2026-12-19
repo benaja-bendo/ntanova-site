@@ -1,0 +1,70 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Models\SchoolInvitation;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\Notification as Notifications;
+
+/**
+ * Le courrier d'une invitation d'école. Il ne porte ni jeton ni lien d'acceptation : il nomme l'établissement,
+ * le site, le rôle et la date limite, puis renvoie vers « Mon compte », où la personne connectée voit ses invitations.
+ */
+class InvitationEcole extends Notification implements ShouldQueue
+{
+    use Queueable;
+
+    public function __construct(public SchoolInvitation $invitation)
+    {
+        $this->afterCommit();
+    }
+
+    /**
+     * Envoie le courrier à l'adresse invitée, sans compte à créer ni à trouver.
+     */
+    public static function envoyer(SchoolInvitation $invitation): void
+    {
+        Notifications::route('mail', $invitation->email)->notify(new self($invitation));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function via(object $notifiable): array
+    {
+        return ['mail'];
+    }
+
+    /**
+     * Une invitation annulée, acceptée ou échue avant l'envoi ne part plus.
+     */
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return SchoolInvitation::query()->pending()->whereKey($this->invitation->getKey())->exists();
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $invitation = $this->invitation->loadMissing(['institution', 'campus']);
+        $limite = $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->locale('fr')->translatedFormat('j F Y');
+
+        $message = (new MailMessage)
+            ->subject('Invitation à rejoindre une école sur NTanova')
+            ->greeting('Bonjour,')
+            ->line('NTanova vous invite à rejoindre l’école « '.$invitation->institution->name.' ».')
+            ->line('Rôle : '.$invitation->role->libelle().'.');
+
+        if ($invitation->campus !== null) {
+            $message->line('Site : '.$invitation->campus->displayName().'.');
+        }
+
+        return $message
+            ->line('L’invitation est valable jusqu’au '.$limite.'.')
+            ->line('Connectez-vous ou créez un compte avec cette adresse, confirmez-la, puis ouvrez « Mon compte » : l’invitation s’y trouve.')
+            ->action('Ouvrir mon compte', route('mon-compte'))
+            ->line('Si vous ne connaissez pas cette école, ignorez ce message : sans votre accord, rien ne change.');
+    }
+}
