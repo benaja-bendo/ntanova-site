@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\Role;
+use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -58,4 +60,14 @@ function something()
 function refuseParLaBase(Closure $geste): void
 {
     expect(fn () => DB::transaction($geste))->toThrow(QueryException::class);
+}
+
+/**
+ * Un compte confirmé qui porte le rôle global « administrateur » (le second facteur ne compte que pour les routes).
+ */
+function compteAdministrateur(): User
+{
+    Spatie\Permission\Models\Role::findOrCreate(Role::Administrateur->value, 'web');
+
+    return tap(User::factory()->create(), fn (User $compte) => $compte->assignRole(Role::Administrateur));
 }
