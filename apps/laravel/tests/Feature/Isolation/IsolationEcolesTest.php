@@ -21,7 +21,7 @@ dataset('matrice d\'isolation', [
     'directeur de A' => ['directeur de A', ['A'], ['A1', 'A2']],
     'directeur du seul site A1' => ['directeur de A1', [], ['A1']],
     'gestionnaire de A1' => ['gestionnaire de A1', [], ['A1']],
-    'directeur de B' => ['directeur de B', ['B'], ['B1', 'B2']],
+    'directeur des deux sites de B' => ['directeur de B', [], ['B1', 'B2']],
     'compte mixte : gestionnaire de A1 et directeur de B' => ['mixte gestionnaire A1 et directeur B', ['B'], ['A1', 'B1', 'B2']],
     'directeur de A suspendu' => ['directeur de A suspendu', [], []],
     'directeur de A retiré' => ['directeur de A retiré', [], []],

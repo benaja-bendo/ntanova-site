@@ -30,8 +30,8 @@ function deuxEcoles(): array
     $b1 = Campus::factory()->publiee()->for($b)->create(['label' => 'Flamboyants Sud']);
     $directeurA = User::factory()->create();
     $directeurB = User::factory()->create();
-    app(AccorderMandat::class)->handle($directeurA, RoleEcole::Directeur, $a);
-    app(AccorderMandat::class)->handle($directeurB, RoleEcole::Directeur, $b);
+    SchoolMembership::factory()->directeurEtablissement($a)->for($directeurA)->create();
+    SchoolMembership::factory()->directeurEtablissement($b)->for($directeurB)->create();
 
     return compact('a', 'a1', 'a2', 'b', 'b1', 'directeurA', 'directeurB');
 }
@@ -80,7 +80,7 @@ it('montre à l\'administrateur le formulaire, les sites de chaque école et les
 
 it('invite un directeur depuis l\'administration, avec sa vérification', function () {
     Notification::fake();
-    ['a' => $a] = deuxEcoles();
+    $a = Institution::factory()->create();
 
     parAdministrateur()->post('/admin/invitations', [
         'email' => '  Directrice@Example.TEST ',

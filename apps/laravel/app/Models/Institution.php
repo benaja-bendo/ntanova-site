@@ -38,6 +38,12 @@ class Institution extends Model
         return $this->hasMany(SchoolMembership::class);
     }
 
+    /** @return HasMany<SchoolOwnership,$this> */
+    public function titres(): HasMany
+    {
+        return $this->hasMany(SchoolOwnership::class);
+    }
+
     /**
      * Les établissements que ce compte peut voir (comme InstitutionPolicy::view) : ceux dont il dirige
      * tout l'établissement avec un mandat actif. Un établissement supprimé est exclu par la corbeille.

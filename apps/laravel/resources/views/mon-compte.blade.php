@@ -11,6 +11,13 @@
     </p>
 
     <h2>Mes établissements</h2>
+    @foreach ($titresEnAttente as $titre)
+        <form class="dossier" method="post" action="{{ route('promoteur.accepter',$titre) }}">
+            @csrf
+            <p>NTanova a vérifié votre qualité de promoteur de {{ $titre->institution->name }} · {{ $titre->campus?->displayName() ?? 'Tout l’établissement' }}.</p>
+            <button>Confirmer ma fonction de promoteur</button>
+        </form>
+    @endforeach
     @forelse ($ecoles as $ecole)
         <a class="choix" href="{{ route('ecole.choisir', $ecole) }}"><strong>{{ $ecole->name }}</strong><span>Choisir une fonction</span></a>
     @empty

@@ -27,6 +27,7 @@ use Illuminate\Support\Str;
  * @property CanalVerification|null $verification_channel
  * @property Carbon|null $verified_on
  * @property Carbon $expires_at
+ * @property Carbon|null $takes_office_at
  * @property Carbon|null $accepted_at
  * @property Carbon|null $cancelled_at
  */
@@ -58,7 +59,7 @@ class SchoolInvitation extends Model
             'verification_channel' => CanalVerification::class,
             'verified_on' => 'date',
             'expires_at' => 'datetime',
-            'accepted_at' => 'datetime',
+            'accepted_at' => 'datetime', 'takes_office_at' => 'datetime', 'succession_cancelled_at' => 'datetime',
             'cancelled_at' => 'datetime',
         ];
     }
@@ -182,7 +183,8 @@ class SchoolInvitation extends Model
         $query->whereHas('institution', fn (Builder $etablissement) => $etablissement->withoutTrashed())
             ->where(function (Builder $lieu): void {
                 $lieu->whereNull($this->qualifyColumn('campus_id'))
-                    ->orWhereHas('campus', fn (Builder $site) => $site->active());
+                    ->orWhereHas('campus', fn (Builder $site) => $site->active())
+                    ->orWhere(fn ($q) => $q->where('role', RoleEcole::Directeur)->whereIn('campus_id', Campus::query()->ouvert()->select('id')));
             });
     }
 

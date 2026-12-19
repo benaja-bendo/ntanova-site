@@ -186,7 +186,7 @@ it('laisse l\'invitation en attente quand un mandat identique existe mais est su
 it('annule l\'invitation quand l\'invitant a perdu son droit', function (string $perte) {
     ['invitation' => $invitation, 'compte' => $compte, 'site' => $site] = invitationEtCompte();
     $invitant = User::factory()->create();
-    $mandatDirecteur = app(AccorderMandat::class)->handle($invitant, RoleEcole::Directeur, $site->institution);
+    $mandatDirecteur = SchoolMembership::factory()->directeurEtablissement($site->institution)->for($invitant)->create();
     $invitation->update(['invited_by' => $invitant->id]);
 
     match ($perte) {

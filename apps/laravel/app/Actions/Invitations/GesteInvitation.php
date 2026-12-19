@@ -25,7 +25,7 @@ trait GesteInvitation
      */
     protected function enTransaction(Closure $geste): mixed
     {
-        $resultat = DB::transaction($geste);
+        $resultat = DB::transaction($geste, 3);
 
         if ($resultat instanceof InvitationImpossible) {
             throw $resultat;

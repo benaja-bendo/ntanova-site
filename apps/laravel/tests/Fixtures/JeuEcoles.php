@@ -115,10 +115,12 @@ final class JeuEcoles
         $this->mandat('directeur de A')->directeurEtablissement()->for($this->etablissements['A'])->create();
         $this->mandat('directeur de A1')->directeurDuSite($this->sites['A1'])->create();
         $this->mandat('gestionnaire de A1')->gestionnaire($this->sites['A1'])->create();
-        $this->mandat('directeur de B')->directeurEtablissement()->for($this->etablissements['B'])->create();
+        // La direction générale de B appartient au compte mixte. Ce compte dirige ses deux sites.
+        $this->mandat('directeur de B')->directeurDuSite($this->sites['B1'])->create();
+        $this->mandat('directeur de B')->directeurDuSite($this->sites['B2'])->create();
         $this->mandat('mixte gestionnaire A1 et directeur B')->gestionnaire($this->sites['A1'])->create();
         $this->mandat('mixte gestionnaire A1 et directeur B')->directeurEtablissement()->for($this->etablissements['B'])->create();
-        $this->mandat('directeur de A suspendu')->directeurEtablissement()->for($this->etablissements['A'])->suspendu()->create();
+        $this->mandat('directeur de A suspendu')->directeurDuSite($this->sites['A2'])->suspendu()->create();
         $this->mandat('directeur de A retiré')->directeurEtablissement()->for($this->etablissements['A'])->retire()->create();
         $this->mandat('administrateur et gestionnaire de B1')->gestionnaire($this->sites['B1'])->create();
         $this->mandat('directeur de D supprimé')->directeurEtablissement()->for($this->etablissements['D'])->create();

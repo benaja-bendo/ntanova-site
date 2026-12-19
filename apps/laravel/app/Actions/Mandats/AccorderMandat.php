@@ -48,6 +48,10 @@ class AccorderMandat
                 throw MandatImpossible::siteInactif();
             }
 
+            if ($role === RoleEcole::Directeur) {
+                throw new MandatImpossible('Une direction exige une nomination vérifiée et une invitation acceptée.');
+            }
+
             $existant = SchoolMembership::query()
                 ->where('user_id', $beneficiaire->getKey())
                 ->where('institution_id', $institution->getKey())

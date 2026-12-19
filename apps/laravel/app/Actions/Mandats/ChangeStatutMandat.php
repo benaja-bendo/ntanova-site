@@ -2,6 +2,7 @@
 
 namespace App\Actions\Mandats;
 
+use App\Actions\Gouvernance\FinDeDirection;
 use App\Enums\StatutMandat;
 use App\Exceptions\MandatImpossible;
 use App\Models\SchoolMembership;
@@ -15,7 +16,7 @@ use Illuminate\Support\Str;
  */
 abstract class ChangeStatutMandat
 {
-    public function __construct(protected JournaliseMandat $journal) {}
+    public function __construct(protected JournaliseMandat $journal, private FinDeDirection $direction) {}
 
     /**
      * Statut obtenu par le geste.
@@ -52,12 +53,15 @@ abstract class ChangeStatutMandat
                 $verrouille->save();
 
                 $this->journal->handle($this->geste(), $verrouille, $ancien, $auteur, $motif);
+                if ($this->cible() === StatutMandat::Retire) {
+                    $this->direction->handle($verrouille, $auteur);
+                }
             }
 
             $mandat->setRawAttributes($verrouille->getAttributes(), true);
 
             return $mandat;
-        });
+        }, 3);
     }
 
     /**

@@ -21,6 +21,9 @@ class InvitationRecueController extends Controller
             return back()->withErrors(['invitation' => $refus->getMessage()]);
         }
 
+        if ($mandat->starts_at?->isFuture() && ! $mandat->revoked_at) {
+            return redirect()->route('mon-compte')->with('status', 'Invitation acceptée. Votre accès commencera à la date prévue.');
+        }
         $actif = $request->user()->schoolMemberships()->open()->whereKey($mandat->id)->exists();
 
         return redirect()->route('mon-compte')->with('status', $actif

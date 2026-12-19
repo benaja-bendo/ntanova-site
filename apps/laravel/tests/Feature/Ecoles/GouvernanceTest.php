@@ -1,0 +1,140 @@
+<?php
+
+use App\Actions\Gouvernance\NommerDirection;
+use App\Actions\Invitations\AccepterInvitation;
+use App\Actions\Invitations\InviterDansUneEcole;
+use App\Enums\RoleEcole;
+use App\Enums\StatutInvitation;
+use App\Enums\StatutMandat;
+use App\Exceptions\InvitationImpossible;
+use App\Models\Campus;
+use App\Models\GovernanceCase;
+use App\Models\Institution;
+use App\Models\SchoolInvitation;
+use App\Models\SchoolMembership;
+use App\Models\SchoolOwnership;
+use App\Models\User;
+use Illuminate\Support\Facades\Notification;
+
+beforeEach(fn () => Notification::fake());
+
+function designation(User $personne, array $options = []): array
+{
+    return ['email' => $personne->email, 'note' => 'Décision fictive vérifiée', 'date' => today()->toDateString(), 'canal' => 'ecrit', 'confirmation' => '1', ...$options];
+}
+
+test('la qualité vérifiée et confirmée permet la passation générale sans déplacer un campus ni les autres mandats', function () {
+    $agent = agentInterne('gestionnaire_acces');
+    $proprietaire = User::factory()->create();
+    $entrant = User::factory()->create();
+    $site = Campus::factory()->create();
+    $ecole = $site->institution;
+    $sortant = SchoolMembership::factory()->directeurEtablissement($ecole)->for($proprietaire)->create();
+    $local = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $autre = SchoolMembership::factory()->gestionnaire($site)->for($proprietaire)->create();
+    $attente = app(InviterDansUneEcole::class)->handle($proprietaire, 'attente@exemple.test', RoleEcole::GestionnaireDePage, $ecole, $site, mandat: $sortant);
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('admin.gouvernance.index'))->assertOk();
+    $this->get(route('admin.gouvernance.voir', $ecole))->assertOk()->assertSee('Préparer la passation');
+    $this->post(route('admin.gouvernance.verifier', $ecole), designation($agent))->assertSessionHasErrors('email');
+    $this->post(route('admin.gouvernance.verifier', $ecole), designation($proprietaire))->assertSessionHasNoErrors();
+    $titre = SchoolOwnership::sole();
+    $champs = designation($entrant, ['sortant' => $sortant->id]);
+    $this->actingAs($proprietaire)->get(route('promoteur.voir', $titre))->assertNotFound();
+    $this->post(route('promoteur.accepter', $titre))->assertRedirect();
+    $this->get(route('ecole.choisir', $ecole))->assertOk()->assertSee('Promoteur')->assertSee('Directeur');
+    $this->get(route('promoteur.voir', $titre))->assertOk()->assertDontSee('Décision fictive');
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post(route('admin.gouvernance.nommer', $ecole), $champs)->assertSessionHasErrors('nomination');
+    $this->post('/admin/invitations', ['role' => 'directeur', 'email' => $entrant->email, 'institution_id' => $ecole->id,
+        'verification_channel' => 'appel', 'verified_on' => today()->toDateString(), 'verification_note' => 'Contact indépendant'])->assertSessionHasErrors('invitation');
+    $this->actingAs($proprietaire)->post(route('promoteur.nommer', $titre), $champs)->assertSessionHasNoErrors();
+    expect($sortant->refresh()->revoked_at)->toBeNull();
+    $invitation = SchoolInvitation::where('role', 'directeur')->sole();
+    $this->actingAs($entrant)->post(route('mon-compte.invitations.accepter', $invitation))->assertSessionHasNoErrors();
+    expect($sortant->refresh()->status)->toBe(StatutMandat::Retire)->and($attente->refresh()->status)->toBe(StatutInvitation::Annulee)
+        ->and($titre->refresh()->revoked_at)->toBeNull()->and($local->refresh()->revoked_at)->toBeNull()
+        ->and(SchoolMembership::query()->direction($ecole->id, null)->open()->sole()->user_id)->toBe($entrant->id);
+    $this->actingAs($proprietaire)->get(route('ecole.espace', $sortant))->assertNotFound();
+    $this->get(route('ecole.espace', $autre))->assertOk();
+    $this->get(route('promoteur.voir', $titre))->assertOk();
+});
+
+test('la date programmée ferme le mandat sortant à la seconde prévue, même sans successeur', function (bool $accepte) {
+    $sortant = SchoolMembership::factory()->create();
+    $entrant = User::factory()->create();
+    $titre = SchoolOwnership::factory()->create(['institution_id' => $sortant->institution_id]);
+    $debut = now()->addDays(2)->startOfMinute();
+    $champs = designation($entrant, ['sortant' => $sortant->id, 'effet' => $debut->copy()->timezone('Africa/Brazzaville')->format('Y-m-d\TH:i')]);
+    $invitation = app(NommerDirection::class)->handle($titre->user, $sortant->institution, $champs, $titre);
+    if ($accepte) {
+        $mandat = app(AccepterInvitation::class)->handle($invitation->id, $entrant);
+        $this->actingAs($entrant)->get(route('ecole.espace', $mandat))->assertNotFound();
+    }
+    $this->travelTo($debut->copy()->subSecond());
+    $this->actingAs($sortant->user)->get(route('ecole.espace', $sortant))->assertOk();
+    $this->travelTo($debut);
+    $this->get(route('ecole.espace', $sortant))->assertNotFound();
+    $this->actingAs($titre->user)->get(route('promoteur.voir', $titre))->assertOk()->assertSee($accepte ? $entrant->name : 'Direction vacante');
+    expect(SchoolMembership::query()->vacances()->exists())->toBe(! $accepte);
+    if ($accepte) {
+        $this->actingAs($entrant)->get(route('ecole.espace', $mandat))->assertOk();
+    }
+})->with([true, false]);
+
+test('un désaccord gèle la passation future déjà acceptée jusqu’à un examen humain', function () {
+    $direction = SchoolMembership::factory()->create();
+    $titre = SchoolOwnership::factory()->create(['institution_id' => $direction->institution_id]);
+    $entrant = User::factory()->create();
+    $agent = agentInterne();
+    $champs = designation($entrant, ['sortant' => $direction->id, 'effet' => now()->addDays(2)->format('Y-m-d\TH:i')]);
+    $invitation = app(NommerDirection::class)->handle($titre->user, $direction->institution, $champs, $titre);
+    $mandat = app(AccepterInvitation::class)->handle($invitation->id, $entrant);
+    $this->actingAs($titre->user)->post(route('promoteur.ouvrir', $titre), ['motif' => 'Désaccord sur la nomination'])->assertSessionHasNoErrors();
+    $cas = GovernanceCase::sole();
+    $this->post(route('promoteur.nommer', $titre), $champs)->assertSessionHasErrors('nomination');
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post(route('admin.gouvernance.clore', [$direction->institution, $cas]), ['motif' => 'Décision indépendante'])->assertSessionHasNoErrors();
+    $this->travel(3)->days();
+    expect($direction->refresh()->ends_at)->toBeNull()->and($mandat->refresh()->status)->toBe(StatutMandat::Retire)
+        ->and(SchoolMembership::query()->open()->sole()->id)->toBe($direction->id);
+});
+
+test('pour une autorité publique ou plusieurs promoteurs la preuve d’accord est obligatoire', function (string $mode) {
+    $ecole = Institution::factory()->create(['kind' => $mode === 'public' ? 'publique' : 'privee']);
+    if ($mode === 'collectif') {
+        SchoolOwnership::factory()->count(2)->create(['institution_id' => $ecole->id]);
+    }
+    $agent = agentInterne('gestionnaire_acces');
+    $entrant = User::factory()->create();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    $url = route('admin.gouvernance.nommer', $ecole);
+    $this->post($url, designation($entrant))->assertSessionHasErrors('nomination');
+    $this->post($url, designation($entrant, ['accord' => $mode]))->assertSessionHasNoErrors();
+    expect(SchoolInvitation::sole()->authority)->toBe($mode);
+    $this->actingAs($entrant)->post(route('mon-compte.invitations.accepter', SchoolInvitation::sole()))->assertSessionHasNoErrors();
+    expect(SchoolMembership::sole()->role)->toBe(RoleEcole::Directeur);
+})->with(['public', 'collectif']);
+
+test('une fin de titre annule une nomination en attente, sans pouvoir nommer sur le site voisin', function () {
+    $site = Campus::factory()->create();
+    $autre = Campus::factory()->for($site->institution)->create();
+    $titre = SchoolOwnership::factory()->create(['institution_id' => $site->institution_id, 'campus_id' => $site->id]);
+    $entrant = User::factory()->create();
+    $agent = agentInterne();
+    $url = route('promoteur.nommer', $titre);
+    $this->actingAs($titre->user)->post($url, designation($entrant, ['site' => $autre->id]))->assertSessionHasErrors('nomination');
+    $this->post($url, designation($entrant, ['site' => $site->id]))->assertSessionHasNoErrors();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post(route('admin.gouvernance.terminer', [$site->institution, $titre]), ['motif' => 'Cession examinée'])->assertSessionHasNoErrors();
+    expect(fn () => app(AccepterInvitation::class)->handle(SchoolInvitation::sole()->id, $entrant))->toThrow(InvitationImpossible::class);
+    expect(SchoolMembership::count())->toBe(0);
+});
+
+test('l’agent suspend les accès et les rouvre sans toucher à la fiche', function () {
+    $site = Campus::factory()->publiee()->create(['public_slug' => 'test', 'public_number' => 615932]);
+    $agent = agentInterne('gestionnaire_acces');
+    $mandat = SchoolMembership::factory()->gestionnaire($site)->create();
+    $url = route('admin.gouvernance.espace', [$site->institution, $site]);
+    foreach ([['ouvert', 'suspendu', 404], ['suspendu', 'ouvert', 200]] as [$de,$vers,$code]) {
+        $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url,['initial' => $de, 'statut' => $vers, 'motif' => 'Demande documentée'])->assertSessionHasNoErrors();
+        $this->actingAs($mandat->user)->get(route('ecole.espace',$mandat))->assertStatus($code);
+        $this->get('/ecoles/test-615932/')->assertOk();
+    }
+});

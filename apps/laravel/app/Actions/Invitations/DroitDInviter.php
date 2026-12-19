@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Cette personne peut-elle, maintenant, inviter ce rôle sur ce site ? Le compte et ses mandats sont relus en base.
- * Un administrateur invite les deux rôles ; un directeur seulement des gestionnaires de page dans son périmètre.
+ * Le contrôle des nominations est confié à AutoriteDirection, y compris à l’acceptation.
  */
 class DroitDInviter
 {
@@ -18,7 +18,7 @@ class DroitDInviter
     {
         $invitant = User::query()->find($invitantId);
 
-        if ($invitant === null || ! in_array($role, [RoleEcole::Directeur, RoleEcole::GestionnaireDePage], true)) {
+        if ($invitant === null || $role !== RoleEcole::GestionnaireDePage) {
             return false;
         }
 

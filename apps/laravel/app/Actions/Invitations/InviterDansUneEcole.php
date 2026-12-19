@@ -2,6 +2,7 @@
 
 namespace App\Actions\Invitations;
 
+use App\Actions\Gouvernance\AutoriteDirection;
 use App\Enums\CanalVerification;
 use App\Enums\RoleEcole;
 use App\Enums\StatutInvitation;
@@ -24,7 +25,7 @@ class InviterDansUneEcole
     /** Invitations créées par heure et par invitant. */
     public const LIMITE_PAR_HEURE = 20;
 
-    public function __construct(private DroitDInviter $droit, private ClotureInvitation $cloture, private JournaliseInvitation $journal) {}
+    public function __construct(private DroitDInviter $droit, private ClotureInvitation $cloture, private JournaliseInvitation $journal, private AutoriteDirection $autorite) {}
 
     /**
      * Crée l'invitation nominative et envoie le courrier. Ne dit jamais si l'adresse a déjà un compte.
@@ -43,6 +44,7 @@ class InviterDansUneEcole
         ?string $note = null,
         ?SchoolMembership $mandat = null,
         ?bool $administration = null,
+        array $nomination = [],
     ): SchoolInvitation {
         $email = Str::lower(trim($email));
         $note = $note === null ? null : trim($note);
@@ -64,7 +66,7 @@ class InviterDansUneEcole
             throw InvitationImpossible::verificationManquante();
         }
 
-        if (Str::lower($invitant->email) === $email || ! $this->droit->handle($invitant->getKey(), $role, $site, $mandat?->id, $administration)) {
+        if (Str::lower($invitant->email) === $email || ($role !== RoleEcole::Directeur && ! $this->droit->handle($invitant->getKey(), $role, $site, $mandat?->id, $administration))) {
             throw InvitationImpossible::nonAutorisee();
         }
 
@@ -75,7 +77,7 @@ class InviterDansUneEcole
         }
 
         try {
-            $invitation = DB::transaction(fn () => $this->creer($invitant, $email, $role, $institution, $site, $canal, $verifieLe, $note, $mandat, $administration));
+            $invitation = DB::transaction(fn () => $this->creer($invitant, $email, $role, $institution, $site, $canal, $verifieLe, $note, $mandat, $administration, $nomination), 3);
         } catch (UniqueConstraintViolationException) {
             throw InvitationImpossible::dejaEnAttente();
         }
@@ -98,9 +100,17 @@ class InviterDansUneEcole
         ?string $note,
         ?SchoolMembership $mandat,
         ?bool $administration,
+        array $nomination,
     ): SchoolInvitation {
         $interne = $administration ?? ($mandat === null && $invitant->peutEnInterne('acces'));
-        if (! $this->droit->handle($invitant->getKey(), $role, $site, $mandat?->id, $interne)) {
+        if ($role === RoleEcole::Directeur) {
+            if ($mandat || ($interne === isset($nomination['titre']))) {
+                throw InvitationImpossible::nonAutorisee();
+            }
+            if (! Institution::query()->lockForUpdate()->find($institution->id)) {
+                throw InvitationImpossible::lieuInactif();
+            }
+        } elseif (! $this->droit->handle($invitant->getKey(), $role, $site, $mandat?->id, $interne)) {
             throw InvitationImpossible::nonAutorisee();
         }
 
@@ -108,7 +118,7 @@ class InviterDansUneEcole
             throw InvitationImpossible::lieuInactif();
         }
 
-        if ($site !== null && ! Campus::query()->active()->whereKey($site->getKey())->where('institution_id', $institution->getKey())->sharedLock()->exists()) {
+        if ($site !== null && ! Campus::query()->when($role === RoleEcole::Directeur, fn ($q) => $q->ouvert(), fn ($q) => $q->active())->whereKey($site->getKey())->where('institution_id', $institution->getKey())->sharedLock()->exists()) {
             throw InvitationImpossible::lieuInactif();
         }
 
@@ -145,6 +155,9 @@ class InviterDansUneEcole
         ]);
         // Une adresse déjà connue ne transfère pas ses invitations si elle change de titulaire.
         $invitation->recipient_id = User::query()->whereRaw('lower(email) = ?', [$email])->value('id');
+        if ($role === RoleEcole::Directeur) {
+            $this->autorite->preparer($invitation, $nomination);
+        }
         $invitation->save();
 
         $this->journal->handle('cree', $invitation, $invitant, null);

@@ -2,7 +2,9 @@
 
 namespace App\Actions\Invitations;
 
+use App\Actions\Gouvernance\PasserDirection;
 use App\Actions\Mandats\AccorderMandat;
+use App\Enums\RoleEcole;
 use App\Enums\StatutInvitation;
 use App\Exceptions\InvitationImpossible;
 use App\Exceptions\MandatImpossible;
@@ -20,6 +22,7 @@ class AccepterInvitation
         private JournaliseInvitation $journal,
         private DroitDInviter $droit,
         private AccorderMandat $mandats,
+        private PasserDirection $direction,
     ) {}
 
     /**
@@ -57,8 +60,8 @@ class AccepterInvitation
                 return SchoolMembership::query()->findOrFail($invitation->membership_id);
             }
 
-            $institution = Institution::query()->sharedLock()->find($invitation->institution_id);
-            $site = $invitation->campus_id === null ? null : Campus::query()->active()->sharedLock()->find($invitation->campus_id);
+            $institution = Institution::query()->when($invitation->role === RoleEcole::Directeur, fn ($q) => $q->lockForUpdate(), fn ($q) => $q->sharedLock())->find($invitation->institution_id);
+            $site = $invitation->campus_id === null ? null : Campus::query()->when($invitation->role === RoleEcole::Directeur, fn ($q) => $q->ouvert(), fn ($q) => $q->active())->sharedLock()->find($invitation->campus_id);
 
             if ($institution === null || ($invitation->campus_id !== null && ($site === null || $site->institution_id !== $institution->getKey()))) {
                 $this->cloture->annuler($invitation, null, 'Le site ou l’établissement n’est plus disponible.');
@@ -66,16 +69,26 @@ class AccepterInvitation
                 return InvitationImpossible::lieuInactif();
             }
 
-            $this->verrouillerLesMandatsDeLInvitant($invitation->invited_by);
+            if ($invitation->role === RoleEcole::Directeur) {
+                try {
+                    $mandat = $this->direction->accepter($invitation, $compte);
+                } catch (InvitationImpossible $refus) {
+                    $this->cloture->annuler($invitation, null, 'La désignation n’est plus valable.');
 
-            if ($invitation->invited_by === $compte->getKey() || ! $this->droit->handle($invitation->invited_by, $invitation->role, $site, $invitation->inviter_membership_id, $invitation->from_administration)) {
-                $this->cloture->annuler($invitation, null, 'La personne qui a invité n’a plus le droit de le faire.');
+                    return $refus;
+                }
+            } else {
+                $this->verrouillerLesMandatsDeLInvitant($invitation->invited_by);
 
-                return InvitationImpossible::invitantSansDroit();
+                if ($invitation->invited_by === $compte->getKey() || ! $this->droit->handle($invitation->invited_by, $invitation->role, $site, $invitation->inviter_membership_id, $invitation->from_administration)) {
+                    $this->cloture->annuler($invitation, null, 'La personne qui a invité n’a plus le droit de le faire.');
+
+                    return InvitationImpossible::invitantSansDroit();
+                }
+
+                $mandat = $this->mandats->handle($compte, $invitation->role, $institution, $site, User::query()->findOrFail($invitation->invited_by));
+
             }
-
-            $mandat = $this->mandats->handle($compte, $invitation->role, $institution, $site, User::query()->findOrFail($invitation->invited_by));
-
             $invitation->status = StatutInvitation::Acceptee;
             $invitation->accepted_at = now();
             $invitation->accepted_by = $compte->getKey();

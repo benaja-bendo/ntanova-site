@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Actions\Gouvernance;
+
+use App\Models\Campus;
+use App\Models\GovernanceCase;
+use App\Models\Institution;
+use App\Models\SchoolOwnership;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+class TraiterLitige
+{
+    public function __construct(private PasserDirection $direction) {}
+
+    public function ouvrir(User $acteur, string $institution, ?string $site, string $motif, ?string $titre = null): GovernanceCase
+    {
+        return DB::transaction(function () use ($acteur, $institution, $site, $motif, $titre): GovernanceCase {
+            $acteur = User::query()->sharedLock()->findOrFail($acteur->id);
+            $ecole = Institution::query()->lockForUpdate()->findOrFail($institution);
+            if ($site) {
+                Campus::query()->where('institution_id', $ecole->id)->lockForUpdate()->findOrFail($site);
+            }
+            abort_unless($titre ? SchoolOwnership::query()->enExercice()->concerne($ecole->id, $site)->where('user_id', $acteur->id)->whereKey($titre)->exists() : $acteur->peutEnInterne('acces'), 403);
+            $ouvert = GovernanceCase::query()->where('institution_id', $ecole->id)->where('campus_id', $site)->whereNull('closed_at')->first();
+            if ($ouvert) {
+                return $ouvert;
+            }
+            $cas = new GovernanceCase;
+            $cas->institution_id = $ecole->id;
+            $cas->campus_id = $site;
+            $cas->opened_by = $acteur->id;
+            $cas->reason = $motif;
+            $cas->save();
+            $this->direction->geler($ecole->id, $site, $acteur);
+            activity('gouvernance')->performedOn($cas)->causedBy($acteur)->event('litige')->log('Nomination gelée');
+
+            return $cas;
+        }, 3);
+    }
+
+    public function clore(User $agent, string $institution, string $id, string $motif): void
+    {
+        DB::transaction(function () use ($agent, $institution, $id, $motif): void {
+            $agent = User::query()->sharedLock()->findOrFail($agent->id);
+            $ecole = Institution::query()->lockForUpdate()->findOrFail($institution);
+            $cas = GovernanceCase::query()->where('institution_id', $ecole->id)->whereNull('closed_at')->lockForUpdate()->findOrFail($id);
+            abort_unless($agent->peutEnInterne('acces') && ! SchoolOwnership::query()->concerne($ecole->id, $cas->campus_id)->where('user_id', $agent->id)->exists(), 403);
+            $cas->closed_by = $agent->id;
+            $cas->decision = $motif;
+            $cas->closed_at = now();
+            $cas->save();
+            activity('gouvernance')->performedOn($cas)->causedBy($agent)->event('resolution')->log('Examen du litige terminé');
+        }, 3);
+    }
+}

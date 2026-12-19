@@ -23,6 +23,8 @@ use Illuminate\Support\Carbon;
  * @property StatutMandat $status
  * @property Carbon $granted_at
  * @property Carbon $status_changed_at
+ * @property Carbon|null $starts_at
+ * @property Carbon|null $ends_at
  * @property Carbon|null $revoked_at
  */
 #[Fillable(['user_id', 'institution_id', 'campus_id', 'role', 'status', 'granted_by', 'granted_at', 'status_changed_at', 'revoked_at'])]
@@ -44,7 +46,7 @@ class SchoolMembership extends Model
             'status' => StatutMandat::class,
             'granted_at' => 'datetime',
             'status_changed_at' => 'datetime',
-            'revoked_at' => 'datetime',
+            'revoked_at' => 'datetime', 'starts_at' => 'datetime', 'ends_at' => 'datetime',
         ];
     }
 
@@ -99,7 +101,44 @@ class SchoolMembership extends Model
     #[Scope]
     protected function open(Builder $query): void
     {
-        $query->where($this->qualifyColumn('status'), StatutMandat::Actif->value);
+        $query->enCours()->where($this->qualifyColumn('status'), StatutMandat::Actif->value);
+    }
+
+    /** @param Builder<SchoolMembership> $query */
+    #[Scope]
+    protected function enCours(Builder $query): void
+    {
+        $debut = $this->qualifyColumn('starts_at');
+        $fin = $this->qualifyColumn('ends_at');
+        $instant = now();
+        $query->whereNull($this->qualifyColumn('revoked_at'))
+            ->where(fn ($q) => $q->whereNull($debut)->orWhere($debut, '<=', $instant))
+            ->where(fn ($q) => $q->whereNull($fin)->orWhere($fin, '>', $instant));
+    }
+
+    /** @param Builder<SchoolMembership> $query */
+    #[Scope]
+    protected function direction(Builder $query, string $ecole, ?string $site): void
+    {
+        $query->where('institution_id', $ecole)->where('campus_id', $site)->where('role', RoleEcole::Directeur);
+    }
+
+    /** Un siège est vacant si un ancien titulaire est parti sans successeur déjà en fonction.
+     * @param  Builder<SchoolMembership>  $query
+     */
+    #[Scope]
+    protected function vacances(Builder $query): void
+    {
+        $query->where('role', RoleEcole::Directeur)->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($q) => $q->whereNotNull('revoked_at')->orWhere('ends_at', '<=', now()))
+            ->whereNotExists(function ($q): void {
+                $q->selectRaw('1')->from('school_memberships as actuel')
+                    ->whereColumn('actuel.institution_id', 'school_memberships.institution_id')
+                    ->whereRaw('actuel.campus_id is not distinct from school_memberships.campus_id')
+                    ->where('actuel.role', RoleEcole::Directeur)->whereNull('actuel.revoked_at')
+                    ->where(fn ($r) => $r->whereNull('actuel.starts_at')->orWhere('actuel.starts_at', '<=', now()))
+                    ->where(fn ($r) => $r->whereNull('actuel.ends_at')->orWhere('actuel.ends_at', '>', now()));
+            });
     }
 
     /** @param Builder<SchoolMembership> $query */

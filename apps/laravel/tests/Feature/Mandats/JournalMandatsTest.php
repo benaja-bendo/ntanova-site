@@ -45,7 +45,7 @@ it('journalise chaque geste avec son auteur, son sujet et ses propriétés, sans
 });
 
 it('journalise « console » quand aucun compte n\'agit', function () {
-    $mandat = app(AccorderMandat::class)->handle(User::factory()->create(), RoleEcole::Directeur, SchoolMembership::factory()->create()->institution);
+    $mandat = app(AccorderMandat::class)->handle(User::factory()->create(), RoleEcole::ResponsableDePage, SchoolMembership::factory()->create()->institution);
 
     $entree = Activity::query()->where('log_name', 'mandats')->sole();
 

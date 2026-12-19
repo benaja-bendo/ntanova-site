@@ -81,7 +81,7 @@ it('refuse à l\'Action ce que la délégation refuse, et ouvre à l\'administra
     }
 })->with([
     'administrateur : un gestionnaire' => ['nouvel administrateur', RoleEcole::GestionnaireDePage, 'B2', true],
-    'administrateur : un directeur de site' => ['nouvel administrateur', RoleEcole::Directeur, 'B2', true],
+    'administrateur : un directeur de site' => ['nouvel administrateur', RoleEcole::Directeur, 'C1', true],
     'directeur d\'établissement : un gestionnaire de son établissement' => ['directeur de A', RoleEcole::GestionnaireDePage, 'A2', true],
     'directeur d\'établissement : un gestionnaire d\'un autre établissement' => ['directeur de A', RoleEcole::GestionnaireDePage, 'B1', false],
     'directeur d\'établissement : un directeur (escalade)' => ['directeur de A', RoleEcole::Directeur, 'A1', false],

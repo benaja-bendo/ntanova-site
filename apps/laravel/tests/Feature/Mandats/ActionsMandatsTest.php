@@ -33,21 +33,21 @@ it('accorde un mandat actif, daté, avec son auteur', function () {
         ->and($compte->can('propose', $site))->toBeTrue();
 });
 
-it('accorde un directeur sur tout l\'établissement quand le site est vide', function () {
+it('refuse un octroi direct de direction, y compris depuis la console', function () {
     $institution = Institution::factory()->create();
-
-    $mandat = accorder(User::factory()->create(), RoleEcole::Directeur, $institution);
-
-    expect($mandat->campus_id)->toBeNull()
-        ->and($mandat->granted_by)->toBeNull();
+    foreach ([null, compteAdministrateur()] as $auteur) {
+        expect(fn () => accorder(User::factory()->create(), RoleEcole::Directeur, $institution, null, $auteur))
+            ->toThrow(MandatImpossible::class, 'nomination');
+    }
+    expect(SchoolMembership::count())->toBe(0);
 });
 
 it('rejoue un octroi sans doublon ni nouvelle entrée de journal', function () {
     $compte = User::factory()->create();
     $institution = Institution::factory()->create();
 
-    $premier = accorder($compte, RoleEcole::Directeur, $institution);
-    $second = accorder($compte, RoleEcole::Directeur, $institution);
+    $premier = accorder($compte, RoleEcole::ResponsableDePage, $institution);
+    $second = accorder($compte, RoleEcole::ResponsableDePage, $institution);
 
     expect($second->is($premier))->toBeTrue()
         ->and(SchoolMembership::query()->count())->toBe(1)
@@ -57,15 +57,15 @@ it('rejoue un octroi sans doublon ni nouvelle entrée de journal', function () {
 it('refuse de rejouer un octroi quand le mandat existe mais qu\'il est suspendu, puis le rouvre après un retrait', function () {
     $compte = User::factory()->create();
     $institution = Institution::factory()->create();
-    $mandat = accorder($compte, RoleEcole::Directeur, $institution);
+    $mandat = accorder($compte, RoleEcole::ResponsableDePage, $institution);
     app(SuspendreMandat::class)->handle($mandat, 'Vérification en cours');
 
-    expect(fn () => accorder($compte, RoleEcole::Directeur, $institution))
+    expect(fn () => accorder($compte, RoleEcole::ResponsableDePage, $institution))
         ->toThrow(MandatImpossible::class, 'suspendu');
 
     app(RetirerMandat::class)->handle($mandat, 'Fin de mission');
 
-    expect(accorder($compte, RoleEcole::Directeur, $institution)->is($mandat))->toBeFalse()
+    expect(accorder($compte, RoleEcole::ResponsableDePage, $institution)->is($mandat))->toBeFalse()
         ->and(SchoolMembership::query()->count())->toBe(2);
 });
 

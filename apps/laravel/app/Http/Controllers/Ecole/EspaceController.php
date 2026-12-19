@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Ecole;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\SchoolMembership;
+use App\Models\SchoolOwnership;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
@@ -14,9 +15,10 @@ class EspaceController extends Controller
     {
         $mandats = SchoolMembership::query()->disponibles($request->user())->where('institution_id', $ecole)
             ->with(['campus', 'institution'])->orderBy('role')->orderBy('id')->get();
-        abort_if($mandats->isEmpty(), 404);
+        $titres = SchoolOwnership::query()->enExercice()->where('user_id', $request->user()->id)->where('institution_id', $ecole)->with(['campus', 'institution'])->get();
+        abort_if($mandats->isEmpty() && $titres->isEmpty(), 404);
 
-        return view('ecole.choisir', ['mandats' => $mandats, 'ecole' => $mandats->first()->institution]);
+        return view('ecole.choisir', ['mandats' => $mandats, 'titres' => $titres, 'ecole' => $mandats->isNotEmpty() ? $mandats->first()->institution : $titres->first()->institution]);
     }
 
     public function espace(Request $request, string $mandat): View
