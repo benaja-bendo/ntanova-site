@@ -9,13 +9,13 @@ test('un compte créé n’a aucun rôle et reçoit la confirmation de son adres
     Notification::fake();
 
     $this->post(route('register.store'), [
-        'name' => 'Marie Okemba',
-        'email' => 'marie@example.test',
+        'name' => 'Personne Fictive',
+        'email' => 'personne.fictive@example.test',
         'password' => 'un-mot-de-passe-solide',
         'password_confirmation' => 'un-mot-de-passe-solide',
     ])->assertRedirect(route('mon-compte'));
 
-    $user = User::where('email', 'marie@example.test')->firstOrFail();
+    $user = User::where('email', 'personne.fictive@example.test')->firstOrFail();
 
     expect($user->roles)->toBeEmpty()
         ->and($user->hasVerifiedEmail())->toBeFalse();
@@ -24,11 +24,11 @@ test('un compte créé n’a aucun rôle et reçoit la confirmation de son adres
 });
 
 test('l’inscription refuse une adresse déjà utilisée', function () {
-    User::factory()->create(['email' => 'marie@example.test']);
+    User::factory()->create(['email' => 'personne.fictive@example.test']);
 
     $this->post(route('register.store'), [
         'name' => 'Autre',
-        'email' => 'marie@example.test',
+        'email' => 'personne.fictive@example.test',
         'password' => 'un-mot-de-passe-solide',
         'password_confirmation' => 'un-mot-de-passe-solide',
     ])->assertSessionHasErrors('email');

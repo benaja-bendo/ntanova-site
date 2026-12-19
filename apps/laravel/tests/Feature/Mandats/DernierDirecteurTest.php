@@ -14,8 +14,8 @@ use App\Models\SchoolMembership;
 use App\Models\User;
 
 /**
- * Question ouverte côté fondateur : que faire quand on retire le dernier directeur d'une école ?
- * Ces tests ne tranchent pas : ils fixent ce que le code fait aujourd'hui, pour qu'un changement soit voulu.
+ * Le retrait du dernier directeur d'une école n'est pas refusé : l'école reste sans directeur, les gestionnaires de page
+ * gardent leur mandat, une invitation faite par la direction retirée n'ouvre plus rien et l'administration peut inviter.
  */
 function ecoleAvecUnSeulDirecteur(): array
 {
@@ -27,7 +27,7 @@ function ecoleAvecUnSeulDirecteur(): array
     return compact('site', 'directeur', 'mandat', 'gestionnaire');
 }
 
-it('comportement actuel, à décider : le retrait du dernier directeur d\'une école n\'est pas refusé et laisse l\'école sans directeur', function () {
+it('le retrait du dernier directeur d\'une école n\'est pas refusé et laisse l\'école sans directeur', function () {
     ['site' => $site, 'mandat' => $mandat, 'gestionnaire' => $gestionnaire] = ecoleAvecUnSeulDirecteur();
 
     $retire = app(RetirerMandat::class)->handle($mandat, 'Départ de la direction.', compteAdministrateur());
@@ -37,7 +37,7 @@ it('comportement actuel, à décider : le retrait du dernier directeur d\'une é
         ->and($gestionnaire->fresh()->status)->toBe(StatutMandat::Actif, 'Les gestionnaires de page gardent leur mandat.');
 });
 
-it('comportement actuel, à décider : les invitations en attente du dernier directeur retiré sont refusées et annulées à l\'acceptation', function () {
+it('les invitations en attente du dernier directeur retiré sont refusées et annulées à l\'acceptation', function () {
     ['site' => $site, 'directeur' => $directeur, 'mandat' => $mandat] = ecoleAvecUnSeulDirecteur();
     $invitation = SchoolInvitation::factory()->gestionnaire($site)->parUnDirecteur($directeur)->create();
     $compte = User::factory()->create(['email' => $invitation->email]);
@@ -50,7 +50,7 @@ it('comportement actuel, à décider : les invitations en attente du dernier dir
         ->and(SchoolMembership::query()->where('user_id', $compte->id)->exists())->toBeFalse();
 });
 
-it('comportement actuel, à décider : l\'administration peut toujours inviter dans une école sans directeur', function () {
+it('l\'administration peut toujours inviter dans une école sans directeur', function () {
     ['site' => $site, 'mandat' => $mandat] = ecoleAvecUnSeulDirecteur();
     $administrateur = compteAdministrateur();
     app(RetirerMandat::class)->handle($mandat, 'Départ de la direction.', $administrateur);

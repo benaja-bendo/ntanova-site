@@ -13,12 +13,12 @@ test('un compte non confirmé est renvoyé à l’avis de confirmation', functio
 });
 
 test('un compte confirmé voit son nom et son adresse', function () {
-    $user = User::factory()->create(['name' => 'Marie Okemba', 'email' => 'marie@example.test']);
+    $user = User::factory()->create(['name' => 'Personne Fictive', 'email' => 'personne.fictive@example.test']);
 
     $this->actingAs($user)
         ->get(route('mon-compte'))
         ->assertOk()
-        ->assertSee('Marie Okemba')
-        ->assertSee('marie@example.test')
+        ->assertSee('Personne Fictive')
+        ->assertSee('personne.fictive@example.test')
         ->assertSee('Se déconnecter');
 });
