@@ -65,7 +65,9 @@ test('un nouveau bénéficiaire impose une nouvelle lecture et un titre ne dél�
     foreach (['page.inviter', 'interne.publier', 'frais.accord', 'direction.nommer', 'promoteur'] as $droit) {
         $this->post($url, [...$champs, 'droits' => [$droit]])->assertSessionHasErrors('droits.0');
     }
-    $this->post($url, [...$champs, 'nom' => 'Directrice'])->assertSessionHasErrors('nom');
+    foreach (['Directrice', 'Directeurs adjoints', 'Administrateurs', 'Promotrices'] as $titre) {
+        $this->post($url, [...$champs, 'nom' => $titre])->assertSessionHasErrors('nom');
+    }
     $this->post($url, [...$champs, 'site' => null])->assertForbidden();
     $this->post($url, [...$champs, 'droits' => ['page.proposer']])->assertSessionHasErrors('droits');
     $preuve = $this->post($url, $champs)->viewData('preuve');
@@ -77,5 +79,42 @@ test('un nouveau bénéficiaire impose une nouvelle lecture et un titre ne dél�
     refuseParLaBase(fn () => fonctionAttribuee(Campus::factory()->create(), $fonction));
     refuseParLaBase(fn () => fonctionAttribuee($site, $fonction, $agent->user));
     $agent->update(['status' => 'suspendu']);
-    refuseParLaBase(fn () => fonctionAttribuee($site,$fonction,$agent->user));
+    refuseParLaBase(fn () => fonctionAttribuee($site, $fonction, $agent->user));
+});
+
+test('adapter une fonction pendant la pause des essais garde les droits que le formulaire ne montre pas', function () {
+    $site = Campus::factory()->create();
+    $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $fonction = SchoolFunction::factory()->create(['institution_id' => $site->institution_id, 'campus_id' => $site->id,
+        'permissions' => ['dossier.preparer', 'page.consulter']]);
+    $url = route('fonctions.index', $direction);
+    $champs = variante($direction, $fonction);
+    $this->actingAs($direction->user)->get(route('fonctions.index', [$direction, 'fonction' => $fonction->id]))->assertSee('essais aujourd’hui en pause');
+    $apercu = $this->post($url, $champs)->assertOk()->assertSee('essais aujourd’hui en pause')->assertDontSee('value="dossier.preparer"', false);
+    $this->post($url, [...$champs, 'geste' => 'confirmer', 'preuve' => $apercu->viewData('preuve')])->assertSessionHasNoErrors();
+    expect($fonction->refresh()->permissions)->toBe(['dossier.preparer', 'page.consulter', 'page.proposer']);
+});
+
+test('tous les droits délégables réunis n’ouvrent ni l’équipe, ni les fonctions, ni une autre école', function () {
+    activerEssaiScolaire('archives');
+    $site = Campus::factory()->create();
+    $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $fonction = SchoolFunction::factory()->create(['institution_id' => $site->institution_id, 'permissions' => array_keys(SchoolFunction::DROITS)]);
+    $agent = fonctionAttribuee($site, $fonction);
+    foreach (['page.inviter', 'frais.autoriser', 'etablissement.proposer', 'enseignement.affecter'] as $reserve) {
+        refuseParLaBase(fn () => SchoolFunction::factory()->create(['permissions' => [$reserve]]));
+    }
+    $this->actingAs($agent->user)->get(route('equipe.index', $agent))->assertNotFound();
+    $this->get(route('fonctions.index', $agent))->assertNotFound();
+    $this->get(route('ecole.invitations.index', ['mandat' => $agent->id]))->assertForbidden();
+    $this->post(route('equipe.inviter', $agent), ['email' => 'autre@exemple.test', 'site' => $site->id, 'fonction' => $fonction->id, 'version' => 1])->assertNotFound();
+
+    // Une direction de site n'adapte pas la fonction commune, et aucune direction ne touche celle d'une autre école.
+    $ailleurs = SchoolFunction::factory()->create(['name' => $fonction->name]);
+    $this->actingAs($direction->user);
+    foreach ([$fonction, $ailleurs] as $cible) {
+        $this->post(route('fonctions.adapter', $direction), variante($direction, $cible))->assertNotFound();
+    }
+    $this->post(route('equipe.inviter', $direction), ['email' => 'autre@exemple.test', 'site' => $site->id, 'fonction' => $ailleurs->id, 'version' => 1])->assertNotFound();
+    $this->assertDatabaseCount('school_invitations', 0);
 });

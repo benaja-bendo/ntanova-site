@@ -42,6 +42,9 @@
                 <label><input type="checkbox" name="droits[]" value="{{ $cle }}" @checked(in_array($cle,old('droits',$droits),true))> {{ $texte }}</label>
             @endforeach
         </fieldset>
+        @if (array_diff($fonction->permissions ?? [], array_keys(\App\Models\SchoolFunction::disponibles())))
+            <p>Des droits liés à des essais aujourd’hui en pause restent sur cette fonction. Ils ne sont pas détaillés ici.</p>
+        @endif
         <p>Les rôles, la gestion d’équipe et l’accord sur les frais restent réservés à la direction.</p>
         <button name="geste" value="apercu">Vérifier les changements</button>
     </form>

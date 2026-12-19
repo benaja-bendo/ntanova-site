@@ -42,11 +42,14 @@ class AdapterFonction
                 throw ValidationException::withMessages(['droits' => 'Vérifiez les droits. Proposer une correction exige aussi la consultation de la page.']);
             }
             $nom = Str::squish($champs['nom']);
-            if (! Str::slug($nom) || preg_match('/\b(direct(eur|rice|ion)|promot(eur|rice)|admin(istrat(eur|rice|ion))?|ntanova|proprietaire)\b/u', Str::slug($nom))) {
+            if (! Str::slug($nom) || preg_match('/\b(direct(eur|rice|ion)|promot(eur|rice)|admin(istrat(eur|rice|ion))?|ntanova|proprietaire)s?\b/u', Str::slug($nom))) {
                 throw ValidationException::withMessages(['nom' => 'Choisissez un nom de fonction sans titre de direction, de promoteur ou d’administration.']);
             }
-            sort($droits);
             $actuels = $fonction->permissions ?? [];
+            // Le formulaire ne montre pas les droits d’un essai en pause : la fonction les garde.
+            $enPause = array_values(array_diff($actuels, array_keys(SchoolFunction::disponibles())));
+            $droits = [...$droits, ...$enPause];
+            sort($droits);
             $personnes = $fonction->exists ? $fonction->mandats()->whereNull('revoked_at')->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))
                 ->with(['user:id,name', 'campus:id,label'])->orderBy('id')->sharedLock()->get() : collect();
             $attentes = $fonction->exists ? SchoolInvitation::query()->where('school_function_id', $fonction->id)->pending()->orderBy('id')->lockForUpdate()->get() : collect();
@@ -54,7 +57,7 @@ class AdapterFonction
             $preuve = hash_hmac('sha256', json_encode([$direction->id, $acteur->id, $fonction->id, $siteId, $fonction->template, (int) $champs['revision'], $nom, $droits,
                 $personnes->pluck('id'), $attentes->pluck('id')], JSON_THROW_ON_ERROR), config('app.key'));
             if ($champs['geste'] === 'apercu') {
-                return compact('fonction', 'nom', 'droits', 'actuels', 'personnes', 'attentes', 'preuve', 'site', 'direction');
+                return compact('fonction', 'nom', 'droits', 'actuels', 'enPause', 'personnes', 'attentes', 'preuve', 'site', 'direction');
             }
             abort_unless($champs['geste'] === 'confirmer' && hash_equals($preuve, $champs['preuve'] ?? ''), 409);
             if ($fonction->exists) {

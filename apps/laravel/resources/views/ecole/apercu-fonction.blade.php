@@ -7,6 +7,9 @@
     @foreach ($fonction::disponibles() as $cle=>$texte)
         <p><strong>{{ in_array($cle,$droits,true) ? (in_array($cle,$actuels,true) ? 'Conservé' : 'Ajouté') : (in_array($cle,$actuels,true) ? 'Retiré' : 'Non accordé') }}</strong> · {{ $texte }}</p>
     @endforeach
+    @if ($enPause)
+        <p>Des droits liés à des essais aujourd’hui en pause restent sur cette fonction. Ils ne sont pas détaillés ici.</p>
+    @endif
     <h2>Personnes concernées</h2>
     @forelse ($personnes as $attribution)
         <p>{{ $attribution->user->name }} · {{ $attribution->campus->displayName() }} @if($attribution->status->value === 'suspendu') (suspendu) @endif</p>
@@ -23,7 +26,7 @@
         <input type="hidden" name="modele" value="{{ $fonction->template }}">
         <input type="hidden" name="revision" value="{{ $fonction->exists ? $fonction->revision : 0 }}">
         <input type="hidden" name="nom" value="{{ $nom }}">
-        @foreach ($droits as $cle)<input type="hidden" name="droits[]" value="{{ $cle }}">@endforeach
+        @foreach (array_diff($droits, $enPause) as $cle)<input type="hidden" name="droits[]" value="{{ $cle }}">@endforeach
         <input type="hidden" name="preuve" value="{{ $preuve }}">
         <button name="geste" value="confirmer">Confirmer cette version</button>
     </form>
