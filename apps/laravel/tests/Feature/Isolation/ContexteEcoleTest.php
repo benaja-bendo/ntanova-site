@@ -54,3 +54,19 @@ test('la page de choix ne donne aucune indication sur une école inaccessible', 
         ->assertSee('Aucun accès actif')->assertDontSee('Administration')->assertDontSee($inconnu->institution->name);
     $this->get(route('ecole.choisir', $inconnu->institution))->assertNotFound();
 });
+
+test('chaque écran nomme l’école du rôle utilisé, et un mandat arrêté s’explique sans rien rouvrir', function (string $etat) {
+    $site = Campus::factory()->publiee()->create(['label' => 'Site Centre']);
+    $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $tiers = SchoolMembership::factory()->create();
+
+    $this->actingAs($mandat->user)->get(route('equipe.index', $mandat))->assertOk()
+        ->assertSeeInOrder(['class="contexte"', e($site->institution->name), 'Directeur', 'Site Centre'], false);
+
+    $mandat->update(['status' => $etat, 'revoked_at' => $etat === 'retire' ? now() : null]);
+    foreach ([route('ecole.espace', $mandat), route('horaires.fiche', [$mandat, $site]), route('ecole.invitations.index', ['mandat' => $mandat->id])] as $url) {
+        $this->get($url)->assertNotFound()->assertSee($etat === 'retire' ? 'Cette autorisation a pris fin' : 'Cette autorisation est suspendue')
+            ->assertDontSee($site->institution->name);
+    }
+    $this->get(route('ecole.espace', $tiers))->assertNotFound()->assertDontSee('Cette autorisation');
+})->with(['suspendu', 'retire']);
