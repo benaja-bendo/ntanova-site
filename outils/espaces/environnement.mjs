@@ -14,7 +14,7 @@ if (!['atelier', 'recette', 'demonstration', 'reprise'].includes(instance))
 export const dossier = join(espace, instance);
 export const laravel = join(racine, 'apps/laravel');
 export const noms = ['ntanova.test', 'ecole.ntanova.test', 'relais.ntanova.test'];
-export const ports = { https: 18443, alias: 18081, php: 18082 };
+export const ports = { https: 18443, alias: 18081, php: 18082, smtp: 18525 };
 export const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const fichier = (...noms) => join(dossier, ...noms);
 export const lire = (...noms) => readFileSync(fichier(...noms), 'utf8').trim();
@@ -62,7 +62,12 @@ export function environnement() {
     DB_SSLMODE: 'disable',
     REPRISE_SOURCE_URL: '',
     QUEUE_CONNECTION: 'sync',
-    MAIL_MAILER: 'array',
+    NTANOVA_SIMULATION: 'fictive',
+    MAIL_MAILER: 'smtp',
+    MAIL_HOST: '127.0.0.1',
+    MAIL_PORT: String(ports.smtp),
+    MAIL_SCHEME: 'smtp',
+    MAIL_EHLO_DOMAIN: 'ntanova.test',
     MAIL_FROM_ADDRESS: 'courrier@ntanova.test',
     MAIL_FROM_NAME: 'NTanova',
     LOG_CHANNEL: 'single',

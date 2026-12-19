@@ -4,7 +4,7 @@
         <input type="hidden" name="token" value="{{ $request->route('token') }}">
 
         <label for="email">Adresse e-mail</label>
-        <input id="email" type="email" name="email" value="{{ old('email', $request->email) }}" required autocomplete="username">
+        <input id="email" type="email" name="email" value="{{ old('email') }}" required autocomplete="username">
         <x-erreur champ="email" />
 
         <label for="password">Nouveau mot de passe</label>

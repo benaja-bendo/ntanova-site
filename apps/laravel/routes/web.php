@@ -7,9 +7,9 @@ Route::group(array_filter(['domain' => config('espaces.hotes.ecole')]), __DIR__.
 
 if (config('espaces.hotes')) {
     Route::domain(config('espaces.hotes.ecole'))->group(function () {
-        Route::view('/', 'espaces.entree', ['titre' => 'Mon école'])->name('ecole.entree');
+        Route::view('/', 'espaces.entree', ['titre' => 'Mon école', 'espace' => 'ecole'])->name('ecole.entree');
     });
     Route::domain(config('espaces.hotes.relais'))->group(function () {
-        Route::view('/', 'espaces.entree', ['titre' => 'Espace relais'])->name('relais');
+        Route::view('/', 'espaces.entree', ['titre' => 'Espace relais', 'espace' => 'relais'])->name('relais');
     });
 }

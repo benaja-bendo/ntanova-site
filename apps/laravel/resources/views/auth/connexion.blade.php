@@ -9,11 +9,15 @@
         <input id="password" type="password" name="password" required autocomplete="current-password">
         <x-erreur champ="password" />
 
-        <label><input type="checkbox" name="remember" value="1"> Rester connecté</label>
+        @unless(config('espaces.hotes'))
+            <label><input type="checkbox" name="remember" value="1"> Rester connecté</label>
+        @endunless
 
         <button type="submit">Se connecter</button>
     </form>
-    @if (config('services.google.enabled'))
+    @if (config('espaces.simulation'))
+        <p><a class="lien-compte" href="{{ route('google.depart') }}">Simuler la connexion Google</a></p>
+    @elseif (config('services.google.enabled'))
         <p><a href="{{ route('google.depart') }}">Continuer avec Google</a></p>
     @endif
     <nav>

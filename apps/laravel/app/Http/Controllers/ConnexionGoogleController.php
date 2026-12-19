@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Fortify\GoogleLocal;
 use App\Models\User;
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
+use Laravel\Socialite\Contracts\Provider;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\InvalidStateException;
 use Laravel\Socialite\Two\User as Identite;
@@ -15,19 +17,26 @@ use Symfony\Component\HttpFoundation\RedirectResponse;
 
 class ConnexionGoogleController extends Controller
 {
-    public function depart(): RedirectResponse
+    private function fournisseur(): Provider
     {
+        if (config('espaces.simulation')) {
+            return app(GoogleLocal::class);
+        }
         abort_unless(config('services.google.enabled'), 404);
 
-        return Socialite::driver('google')->redirect();
+        return Socialite::driver('google');
+    }
+
+    public function depart(): RedirectResponse
+    {
+
+        return $this->fournisseur()->redirect();
     }
 
     public function retour(Request $request): RedirectResponse
     {
-        abort_unless(config('services.google.enabled'), 404);
-
         try {
-            $identite = Socialite::driver('google')->user();
+            $identite = $this->fournisseur()->user();
         } catch (InvalidStateException|GuzzleException) {
             return $this->refus();
         }

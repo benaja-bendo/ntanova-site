@@ -29,6 +29,7 @@ class CreateNewUser implements CreatesNewUsers
                 'string',
                 'email',
                 'max:255',
+                Rule::when(config('espaces.simulation'), ['ends_with:@exemple.test,@example.test']),
                 Rule::unique(User::class),
             ],
             'password' => $this->passwordRules(),

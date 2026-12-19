@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { ouvrirCourrier } from './courrier.mjs';
 import https from 'node:https';
 import { randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -77,6 +78,12 @@ function repondre(alias) {
       },
       (retour) => {
         const h = { ...retour.headers, ...securite };
+        const destinations = entrees.map((nom) => (alias ? 'http://' : 'https://') + nom).join(' ');
+        h['content-security-policy'] = h['content-security-policy'].replace(
+          "form-action 'self'",
+          'form-action ' + destinations,
+        );
+        h['referrer-policy'] = 'same-origin';
         if (h.location) {
           try {
             const url = new URL(h.location, (alias ? 'http://' : 'https://') + hote);
@@ -112,11 +119,16 @@ function terminer(code) {
     serveur.close();
     serveur.closeAllConnections();
   }
+  smtp.close();
   php.kill();
   if (existsSync(fichier('frontal.pid')) && lire('frontal.pid') === String(process.pid))
     unlinkSync(fichier('frontal.pid'));
   process.exitCode = code;
 }
+const smtp = ouvrirCourrier((e) => {
+  console.error(e.message);
+  terminer(1);
+});
 php.on('exit', () => terminer(1));
 process.on('SIGTERM', () => terminer(0));
 process.on('SIGINT', () => terminer(0));

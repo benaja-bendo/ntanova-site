@@ -9,4 +9,7 @@
         <button type="submit">Envoyer le lien</button>
     </form>
     <nav><a href="{{ route('login') }}">Retour à la connexion</a></nav>
+    @if (config('espaces.simulation'))
+        <p><a class="choix" target="_blank" rel="noopener" href="{{ route('simulation.courrier') }}">Ouvrir le courrier local <span>Simulation sur ce Mac, dans un nouvel onglet</span></a></p>
+    @endif
 </x-mise-en-page>

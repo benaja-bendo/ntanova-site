@@ -2,15 +2,21 @@
 
 namespace App\Providers;
 
+use App\Actions\Fortify\CourrierLocal;
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Actions\Fortify\UpdateUserProfileInformation;
 use App\Http\Middleware\ExigerAdministration;
 use App\Http\Requests\DefiDeuxAppareils;
+use App\Http\Requests\VerifierAdresse;
 use App\Http\Responses\ReponseLienReinitialisationUniforme;
+use App\Models\User;
+use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -20,6 +26,7 @@ use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Laravel\Fortify\Fortify;
 use Laravel\Fortify\Http\Requests\TwoFactorLoginRequest;
+use Laravel\Fortify\Http\Requests\VerifyEmailRequest;
 use Laravel\Fortify\LoginRateLimiter;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -29,6 +36,7 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->bind(VerifyEmailRequest::class, VerifierAdresse::class);
         $this->app->bind(TwoFactorLoginRequest::class, DefiDeuxAppareils::class);
         $this->app->bind(FailedPasswordResetLinkRequestResponse::class, ReponseLienReinitialisationUniforme::class);
     }
@@ -46,6 +54,12 @@ class FortifyServiceProvider extends ServiceProvider
             $event->user->fermerAutresSessions();
             session()->forget(['appareil', ExigerAdministration::CLE_SESSION]);
         });
+
+        VerifyEmail::createUrlUsing(VerifierAdresse::lien(...));
+        ResetPassword::createUrlUsing(fn (User $compte, string $token): string => route('password.reset', ['token' => $token]));
+        if (config('espaces.simulation')) {
+            Event::listen(MessageSent::class, CourrierLocal::class);
+        }
 
         Fortify::loginView('auth.connexion');
         Fortify::registerView('auth.inscription');

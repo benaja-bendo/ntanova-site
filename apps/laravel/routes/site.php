@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccesEspaceController;
 use App\Http\Controllers\Admin\InvitationController as InvitationAdministrationController;
 use App\Http\Controllers\Admin\PublicationController;
 use App\Http\Controllers\Admin\RelectureController;
@@ -11,6 +12,14 @@ use App\Http\Controllers\ConnexionGoogleController;
 use App\Http\Controllers\InvitationRecueController;
 use App\Http\Controllers\MonCompteController;
 use Illuminate\Support\Facades\Route;
+
+if (config('espaces.hotes')) {
+    Route::get('/acces/{espace}', AccesEspaceController::class)->whereIn('espace', ['ecole', 'relais'])
+        ->middleware(['auth', 'verified'])->name('acces.espace');
+}
+if (config('espaces.simulation')) {
+    Route::view('/simulation/courrier', 'espaces.courrier')->name('simulation.courrier');
+}
 
 Route::middleware(['guest', 'throttle:10,1'])->group(function () {
     Route::get('/connexion/google', [ConnexionGoogleController::class, 'depart'])->name('google.depart');

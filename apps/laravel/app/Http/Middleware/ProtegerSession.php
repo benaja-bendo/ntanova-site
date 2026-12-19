@@ -12,6 +12,12 @@ class ProtegerSession
 {
     public function handle(Request $request, Closure $next): Response
     {
+        if (config('espaces.hotes') && $request->routeIs('register.store', 'login.store')) {
+            $request->merge(['remember' => false]);
+        }
+        if ($request->routeIs('verification.verify', 'password.update', 'password.email')) {
+            $request->session()->forget('demonstration.courrier');
+        }
         abort_if($request->routeIs('two-factor.enable') && $request->boolean('force'), 403);
         if ($request->routeIs('two-factor.login.store') && $id = $request->session()->get('login.id')) {
             $response = DB::transaction(function () use ($request, $next, $id): Response {
