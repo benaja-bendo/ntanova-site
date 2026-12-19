@@ -14,6 +14,7 @@ class DonnerAccordRequest extends FormRequest
         abort_unless($section instanceof RubriquePublique, 404);
 
         return ['accord' => 'accepted', 'preuve' => 'required|string|size:64', ...match ($section) {
+            RubriquePublique::Frais => ['tarifs' => 'required|array|list|min:1|max:60'],
             RubriquePublique::Telephone => ['numero' => 'required|string|max:32'],
         }];
     }

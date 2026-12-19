@@ -24,6 +24,7 @@ class AccordController extends Controller
         $historique = PublicationAgreement::query()->where('campus_id', $site)->where('section', $rubrique)->orderByDesc('edition');
 
         return view('ecole.accord', ['mandat' => $choix, 'site' => $lieu, 'rubrique' => $rubrique, 'preuve' => $accord->preuve($lieu, $choix, $rubrique),
+            'nombre' => max(1, min(60, $request->integer('lignes', 1))),
             'attente' => (clone $historique)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists(),
             'historique' => $historique->paginate(10)]);
     }

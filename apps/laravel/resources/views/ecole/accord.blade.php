@@ -3,6 +3,16 @@
     <h2>{{ $site->displayName() }}</h2>
     <p>Votre accord concerne uniquement cette rubrique sur ce site. Il prend la date de votre envoi. Un changement demande un nouvel accord.</p>
     @if (!$attente)
+        @if ($rubrique === \App\Enums\RubriquePublique::Frais)
+            <p>La nouvelle grille remplacera l’ensemble des tarifs de ce site après vérification et publication. Préparez une ligne par tarif. Les montants sont en FCFA, sans séparateurs.</p>
+            <form method="get">
+                <label>Nombre de lignes
+                    <input type="number" name="lignes" min="1" max="60" required value="{{ $nombre }}">
+                </label>
+                <button class="secondaire">Préparer une grille vide</button>
+            </form>
+            <p>Choisissez ce nombre avant de saisir les montants. Ne mentionnez aucune personne dans les champs publics.</p>
+        @endif
         <form method="post" action="{{ route('accords.donner',[$mandat,$site,$rubrique]) }}">
             @csrf
             <input type="hidden" name="preuve" value="{{ $preuve }}">
@@ -11,6 +21,10 @@
                     <input type="tel" name="numero" maxlength="32" required value="{{ old('numero') }}" placeholder="+242 …">
                 </label>
                 <p>Pour le Congo, indiquez +242 puis neuf chiffres. Ne donnez aucun numéro privé.</p>
+            @else
+                @for ($i=0;$i<$nombre;$i++)
+                    <x-tarif :index="$i"/>
+                @endfor
             @endif
             <label><input type="checkbox" name="accord" value="1" required> J’autorise NTanova à publier ces informations pour {{ $site->displayName() }} au nom de l’établissement.</label>
             <button>Donner mon accord</button>

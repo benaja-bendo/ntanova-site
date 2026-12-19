@@ -23,8 +23,10 @@ class ConfirmerFiche
                 $rubriques[$item->section->value] = ['edition' => $item->edition, 'lignes' => $lignes];
             }
         }
+        // Même si le contenu redevient identique, la direction doit confirmer la nouvelle édition.
+        $publications = PublicationAgreement::query()->where('campus_id', $site->id)->whereNotNull('published_at')->count();
         $empreinte = hash('sha256', json_encode([$site->id, $site->institution_id, $site->institution->name, $site->label,
-            $site->public_number, $site->page_version, $site->shifts, $rubriques], JSON_THROW_ON_ERROR));
+            $site->public_number, $site->page_version, $site->shifts, $rubriques, $publications], JSON_THROW_ON_ERROR));
         $confirmation = PageConfirmation::query()->where('campus_id', $site->id)->where('fingerprint', $empreinte)
             ->first()?->confirmed_at->timezone('Africa/Brazzaville')->translatedFormat('j F Y');
 

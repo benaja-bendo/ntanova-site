@@ -2,15 +2,18 @@
 
 namespace App\Enums;
 
+use App\Actions\Pages\FraisPublics;
 use Illuminate\Support\Facades\Validator;
 
 enum RubriquePublique: string
 {
+    case Frais = 'frais';
     case Telephone = 'telephone';
 
     public function titre(): string
     {
         return match ($this) {
+            self::Frais => 'Frais de scolarité',
             self::Telephone => 'Téléphone public',
         };
     }
@@ -18,6 +21,7 @@ enum RubriquePublique: string
     public function permission(): PermissionEcole
     {
         return match ($this) {
+            self::Frais => PermissionEcole::AutoriserFrais,
             self::Telephone => PermissionEcole::AutoriserTelephone,
         };
     }
@@ -30,6 +34,7 @@ enum RubriquePublique: string
         Validator::make($champs, ['accord' => 'accepted', 'preuve' => 'required|string|size:64'])->validate();
 
         return match ($this) {
+            self::Frais => FraisPublics::valider($champs),
             self::Telephone => Validator::make(['numero' => is_string($champs['numero'] ?? null) ? preg_replace('/[ .-]/', '', preg_replace('/^\+/', '', trim($champs['numero']))) : null],
                 ['numero' => ['required', 'string', 'regex:/^(?:242[0-9]{9}|(?!242)[1-9][0-9]{7,14})$/D']],
                 ['numero.regex' => 'Vérifiez le numéro. Pour le Congo, saisissez +242 puis neuf chiffres.'])->validate(),
@@ -42,6 +47,7 @@ enum RubriquePublique: string
     public function lignes(array $contenu): array
     {
         return match ($this) {
+            self::Frais => array_map(FraisPublics::texte(...), $contenu['tarifs']),
             self::Telephone => ['+'.$contenu['numero']],
         };
     }
