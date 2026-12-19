@@ -20,7 +20,7 @@
             <p><a href="{{ route('acces.consequences',$ecole) }}">Examiner les conséquences d’un départ de cette école</a></p>
         @endif
     @empty
-        <p>Vous n’avez encore aucun accès scolaire.</p>
+        <p>{{ $enPause ? 'Vos accès scolaires sont liés à des essais aujourd’hui en pause. Ils ne sont pas détaillés ici.' : 'Vous n’avez encore aucun accès scolaire.' }}</p>
     @endforelse
     {{ $ecoles->links() }}
 </x-mise-en-page>

@@ -401,3 +401,12 @@ test('la direction d’une autre école n’atteint aucun dossier, cours ni arch
     expect($annee->fresh()->closed_at)->toBeNull()->and($lien->fresh()->status)->toBe('actif')->and($cours->fresh()->revoked_at)->toBeNull()
         ->and($accord->fresh()->revoked_at)->toBeNull()->and($correction->fresh()->decided_at)->toBeNull();
 });
+
+test('la liste des accès ne dit pas « aucun accès » à une personne dont les seuls accès sont en pause', function () {
+    activerEssaiScolaire();
+    ['etudiant' => $personne] = inscriptionFictive();
+    $this->actingAs($personne);
+    config(['scolarite.fictif' => false]);
+    $this->get(route('acces.index'))->assertOk()->assertSee('essais aujourd’hui en pause')->assertDontSee('encore aucun accès scolaire');
+    $this->actingAs(User::factory()->create())->get(route('acces.index'))->assertSee('encore aucun accès scolaire')->assertDontSee('en pause');
+});

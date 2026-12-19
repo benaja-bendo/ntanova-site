@@ -20,7 +20,9 @@ class DepartController extends Controller
             ->with(['memberships' => fn ($m) => $m->where('user_id', $compte->id)->with(['campus', 'fonction'])->latest(),
                 'titres' => fn ($t) => $t->where('user_id', $compte->id)->whereNull('revoked_at')])->orderBy('name')->orderBy('id')->paginate(15);
 
-        return view('acces', compact('ecoles', 'contextes'));
+        $enPause = $ecoles->isEmpty() && $scolarite->enPause($compte);
+
+        return view('acces', compact('ecoles', 'contextes', 'enPause'));
     }
 
     public function consequences(Request $request, string $ecole, QuitterEcole $action): View

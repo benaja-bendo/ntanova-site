@@ -92,6 +92,16 @@ class AccesScolaires
         }))->values();
     }
 
+    /** Des accès restent ouverts, liés à un essai en pause : la liste ne doit pas dire qu'il n'y en a aucun. */
+    public function enPause(User $compte): bool
+    {
+        $ouverts = AcademicLink::query()->where('user_id', $compte->id)->whereIn('status', AcademicLink::OUVERTS)->get()->toBase()
+            ->concat(TeachingAssignment::query()->where('user_id', $compte->id)->whereNull('revoked_at')->where('ends_at', '>', now())->get())
+            ->concat(ArchiveGrant::query()->where('user_id', $compte->id)->whereNull('revoked_at')->where('expires_at', '>', now())->get());
+
+        return $ouverts->count() > $this->visibles($ouverts)->count();
+    }
+
     /** @param Collection<int,mixed> $liens */
     public function fermer(User $compte, Collection $liens): void
     {
