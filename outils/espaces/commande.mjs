@@ -5,6 +5,8 @@ import { setTimeout as attendre } from 'node:timers/promises';
 import https from 'node:https';
 import {
   outils,
+  environnement,
+  laravel,
   chrome,
   optionsChrome,
   preparer,
@@ -88,6 +90,15 @@ async function arreter() {
   console.log('Arrêt local · ' + instance);
 }
 switch (process.argv[2]) {
+  case 'initialiser':
+    preparer();
+    console.log(
+      executer('php', [join(outils, 'jeu.php')], {
+        cwd: laravel,
+        env: { ...environnement(), NTANOVA_JEU: 'fictif' },
+      }),
+    );
+    break;
   case 'demarrer':
     await demarrer();
     break;
@@ -113,6 +124,8 @@ switch (process.argv[2]) {
     } else console.log('PostgreSQL et trois hôtes disponibles.');
     break;
   default:
-    console.error('Utilisation : outils/espaces/ntanova demarrer | ouvrir | etat | arreter');
+    console.error(
+      'Utilisation : outils/espaces/ntanova initialiser | demarrer | ouvrir | etat | arreter',
+    );
     process.exitCode = 2;
 }

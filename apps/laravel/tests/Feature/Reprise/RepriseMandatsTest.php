@@ -79,14 +79,15 @@ test('les mandats sont repris avec leurs rôles, leurs statuts et leurs dates, s
     ]);
 });
 
-test('seuls les établissements et les sites cités par un mandat repris sont repris, avec leurs colonnes minimales', function () {
+test('le catalogue reprend aussi l’établissement sans mandat', function () {
     $jeu = sourceAvecMandats();
 
     $rapport = app(ReprendreDepuisSupabase::class)->handle(true, false, false, fn () => null)->nombres();
 
-    expect(Institution::query()->count())->toBe(1)
+    expect(Institution::query()->count())->toBe(2)
+        ->and(Institution::query()->where('name', 'Établissement Sans Mandat')->exists())->toBeTrue()
         ->and(Campus::query()->count())->toBe(2)
-        ->and($rapport)->toMatchArray(['etablissements.repris' => 1, 'sites.repris' => 2]);
+        ->and($rapport)->toMatchArray(['etablissements.repris' => 2, 'sites.repris' => 2]);
 
     $etablissement = Institution::query()->findOrFail($jeu['etablissement']);
     expect(Campus::where('publication', 'retiree')->sole()->private_status)->toBe('a_verifier');
@@ -131,9 +132,10 @@ test('un mandat qui ne se tient pas n\'est pas forcé : compté par motif et sig
 
     $rapport = app(ReprendreDepuisSupabase::class)->handle(true, false, false, fn () => null);
 
-    // Deux mandats ouverts identiques : le premier par identifiant est repris, l'autre est signalé (lequel dépend des identifiants).
+    // Deux mandats ouverts identiques ne donnent aucun droit avant arbitrage.
     $repris = SchoolMembership::query()->pluck('id')->all();
-    expect($repris)->toHaveCount(1)->and($repris[0])->toBeIn([$bon, $refus['doublon_ouvert']]);
+    expect($repris)->toBeEmpty();
+    expect(DB::table('import_exceptions')->where('family', 'mandats')->count())->toBe(2);
 
     $anomalies = $rapport->anomalies();
     $comptes = $rapport->nombres();
@@ -144,21 +146,21 @@ test('un mandat qui ne se tient pas n\'est pas forcé : compté par motif et sig
         ->and($comptes['ignore.mandat.site_absent_ou_non_reprenable'])->toBe(1)
         ->and($comptes['ignore.mandat.gestionnaire_sans_site'])->toBe(1)
         ->and($comptes['ignore.mandat.retrait_incoherent'])->toBe(1)
-        ->and($comptes['ignore.mandat.doublon_ouvert'])->toBe(1)
+        ->and($comptes['ignore.mandat.doublon_ouvert'])->toBe(2)
         ->and($comptes['mandats.lus'])->toBe(9)
-        ->and($comptes['mandats.repris'])->toBe(1);
+        ->and($comptes['mandats.repris'])->toBe(0);
 
     expect($anomalies['mandats non repris : compte_non_repris'])->toContain($refus['compte_non_repris'], $refus['compte_supprime'])
         ->and([...$repris, ...$anomalies['mandats non repris : doublon_ouvert']])->toEqualCanonicalizing([$bon, $refus['doublon_ouvert']])
         ->and($anomalies['mandats non repris : gestionnaire_sans_site'])->toBe([$refus['gestionnaire_sans_site']])
         ->and($anomalies['mandats non repris : retrait_incoherent'])->toBe([$refus['retrait_incoherent']]);
 
-    // Rien de ce que ces mandats citaient seul n'est repris : ni l'établissement fantôme, ni le site d'un autre établissement.
-    expect(Institution::query()->pluck('id')->all())->toBe([$etablissement])
-        ->and(Campus::query()->count())->toBe(0);
+    // Seuls le fantôme et le site incohérent restent absents. Aucune attribution au mauvais site.
+    expect(Institution::query()->pluck('id')->all())->toEqualCanonicalizing([$etablissement, $autreEtablissement])
+        ->and(Campus::query()->pluck('id')->all())->toEqualCanonicalizing([$siteBon, $siteAutre]);
 });
 
-test('un établissement cité seulement par un mandat refusé n\'est pas repris', function () {
+test('le rejet du mandat ne fait pas perdre l’établissement', function () {
     $source = DB::connection('source');
     $etablissement = Source::etablissement($source);
     $google = Source::compte($source, ['email' => 'seul@exemple.test', 'encrypted_password' => ''], 'Seul Fictif');
@@ -166,7 +168,7 @@ test('un établissement cité seulement par un mandat refusé n\'est pas repris'
 
     $rapport = app(ReprendreDepuisSupabase::class)->handle(true, false, false, fn () => null)->nombres();
 
-    expect(Institution::query()->count())->toBe(0)
+    expect(Institution::query()->sole()->id)->toBe($etablissement)
         ->and(SchoolMembership::query()->count())->toBe(0)
         ->and($rapport['ignore.mandat.compte_non_repris'])->toBe(1);
 });

@@ -1,0 +1,93 @@
+<?php
+
+use App\Actions\Reprise\ReprendreDepuisSupabase;
+use App\Exceptions\RepriseImpossible;
+use App\Models\Campus;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Fixtures\SourceSupabaseDeTest as Source;
+
+beforeEach(fn () => Source::preparer());
+
+test('homonymes, second site, position et relevé survivent à deux passages sans ouvrir de mandat', function () {
+    $source = DB::connection('source');
+    $parent = null;
+    foreach (['country', 'department', 'city', 'arrondissement', 'quarter'] as $niveau => $genre) {
+        $division = (string) Str::uuid();
+        $source->table('geo_divisions')->insert([
+            'id' => $division, 'parent_id' => $parent, 'level' => $niveau, 'name' => 'Zone '.$niveau,
+            'country_code' => 'CG', 'kind' => $genre, 'path' => 'cg.zone_'.$niveau, 'slug' => 'zone-'.$niveau,
+        ]);
+        $parent = $division;
+    }
+    $relais = Source::compte($source);
+    Source::relais($source, $relais, 'suspendu');
+    $a = Source::etablissement($source, ['name' => 'Collège Témoin']);
+    $b = Source::etablissement($source, ['name' => 'Collège Témoin']);
+    $second = null;
+    foreach ([610001 => $a, 610002 => $a, 610003 => $b] as $numero => $ecole) {
+        $source->table('campus_public_numbers')->insert(['number' => $numero]);
+        $id = Source::site($source, $ecole, [
+            'publication' => 'publiee', 'public_number' => $numero, 'slug' => 'temoin',
+            'division_id' => $division, 'position' => '(11.88944,-4.8812)', 'position_source' => 'relais',
+            'neighbourhood' => 'Jardins fictifs', 'origin' => 'field', 'landmark' => 'Place des essais',
+            'surveyed_at' => '2026-10-10 12:00:00+00',
+        ]);
+        if ($numero === 610002) {
+            $second = $id;
+        }
+        $source->table('public_campus_address_resolutions')->insert([
+            'address_path' => $numero === 610002 ? 'cg/zone/second' : 'cg/zone/temoin',
+            'kind' => 'geographique', 'lookup_slug' => 'temoin', 'target_number' => $numero, 'target_slug' => 'temoin',
+        ]);
+    }
+
+    $releve = (string) Str::uuid();
+    $source->table('field_submissions')->insert([
+        'id' => $releve, 'relay_id' => $relais, 'campus_id' => $second, 'status' => 'accepte',
+        'position' => '(11.88945,-4.8813)', 'accuracy_m' => 6.5, 'sign_name' => 'Autre nom observé',
+        'levels' => '{primaire}', 'taken_at' => '2026-10-10 12:00:00+00',
+    ]);
+    $avant = Source::instantane($source);
+    $action = app(ReprendreDepuisSupabase::class);
+    $action->handle(true, false, false, fn () => null);
+    $bilan = $action->handle(true, true, false, fn () => null)->bilan();
+    expect(Source::instantane($source))->toBe($avant)
+        ->and($bilan['adresses'])->toMatchArray(['lus' => 3, 'deja_presents' => 1, 'a_part' => 2])
+        ->and($bilan['sites'])->toMatchArray(['lus' => 3, 'repris' => 0, 'deja_presents' => 3, 'non_resolus' => 0])
+        ->and(DB::table('campus_aliases')->sole()->campus_id)->toBe($second)
+        ->and(DB::table('import_exceptions')->where('family', 'adresses')->count())->toBe(2)
+        ->and(DB::table('school_memberships')->count())->toBe(0);
+    $this->assertDatabaseCount('institutions', 2);
+    $this->assertDatabaseHas('campuses', [
+        'id' => $second, 'institution_id' => $a, 'division_id' => $division, 'longitude' => 11.88944,
+        'latitude' => -4.8812, 'city' => 'Zone 2', 'district' => 'Zone 3', 'position_source' => 'relais',
+        'origin' => 'field', 'neighbourhood' => 'Jardins fictifs', 'landmark' => 'Place des essais',
+    ]);
+    $this->assertDatabaseHas('field_submissions', [
+        'id' => $releve, 'relay_id' => $relais, 'campus_id' => $second, 'status' => 'accepte',
+        'sign_name' => 'Autre nom observé', 'longitude' => 11.88945, 'latitude' => -4.8813, 'accuracy_m' => 6.5,
+    ]);
+    expect(DB::table('field_submissions')->value('payload->levels'))->toBe('["primaire"]');
+});
+
+test('la comparaison détecte une altération ou une ligne en trop avant validation', function (string $effet) {
+    $source = DB::connection('source');
+    Source::site($source, Source::etablissement($source));
+    DB::unprepared("create function simuler_ecart() returns trigger language plpgsql as $$ begin $effet return new; end $$;
+        create trigger ecart before insert on campuses for each row execute function simuler_ecart()");
+    expect(fn () => app(ReprendreDepuisSupabase::class)->handle(true, false, false, fn () => null))
+        ->toThrow(RepriseImpossible::class, 'Écart');
+    expect(Campus::query()->count())->toBe(0);
+    $this->assertDatabaseCount('import_snapshots', 0);
+})->with(["new.label := 'Écart';", "insert into institutions (id, name) values (gen_random_uuid(), 'Intrus');"]);
+
+test('un rejeu ne rétablit jamais un mandat retiré de la cible', function () {
+    $source = DB::connection('source');
+    $id = Source::mandat($source, Source::compte($source), Source::etablissement($source));
+    $action = app(ReprendreDepuisSupabase::class);
+    $action->handle(true, false, false, fn () => null);
+    DB::table('school_memberships')->where('id', $id)->delete();
+    expect(fn () => $action->handle(true, true, false, fn () => null))->toThrow(RepriseImpossible::class, 'Écart');
+    $this->assertDatabaseCount('school_memberships', 0);
+});

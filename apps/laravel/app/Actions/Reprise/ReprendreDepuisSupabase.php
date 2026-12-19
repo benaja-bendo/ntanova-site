@@ -17,13 +17,14 @@ use Throwable;
 class ReprendreDepuisSupabase
 {
     /** Les tables que la reprise remplit : elles doivent être vides, sauf avec $reprendre. */
-    public const TABLES_CIBLES = ['users', 'model_has_roles', 'institutions', 'campuses', 'school_memberships'];
+    public const TABLES_CIBLES = ['users', 'model_has_roles', 'institutions', 'campuses', 'school_memberships', 'field_submissions', 'campus_aliases', 'geo_divisions', 'import_exceptions', 'campus_public_numbers', 'relay_applications'];
 
     public function __construct(
         private VerifierInstantane $instantane,
         private SourceSupabase $source,
         private AnalyserLaSource $analyse,
         private EcrireLaReprise $ecriture,
+        private RapprocherLaReprise $rapprochement,
     ) {}
 
     /**
@@ -65,9 +66,13 @@ class ReprendreDepuisSupabase
         DB::beginTransaction();
 
         try {
-            $this->instantane->handle($source, $plan, $reprendre);
+            $dejaImporte = $this->instantane->handle($source, $plan, $reprendre);
+            if ($dejaImporte) {
+                $this->rapprochement->handle($source, $plan);
+            }
             $this->ecriture->handle($source, $plan, $rapport, $reprendre, $progres);
 
+            $this->rapprochement->handle($source, $plan);
             if ($ecrire) {
                 $this->journaliser($rapport, $reprendre);
             }

@@ -36,6 +36,22 @@ class RapportDeReprise
         return $this->nombres;
     }
 
+    /** @return array<string,array<string,int>> */
+    public function bilan(): array
+    {
+        $bilan = [];
+        foreach (['divisions', 'etablissements', 'sites', 'numeros', 'adresses', 'comptes', 'relais', 'admins', 'mandats', 'releves'] as $famille) {
+            $ligne = [];
+            foreach (['lus', 'repris', 'deja_presents', 'a_part'] as $cle) {
+                $ligne[$cle] = $this->nombre($famille.'.'.$cle);
+            }
+            $ligne['non_resolus'] = $ligne['lus'] - $ligne['repris'] - $ligne['deja_presents'] - $ligne['a_part'];
+            $bilan[$famille] = $ligne;
+        }
+
+        return $bilan;
+    }
+
     /** Signale un identifiant (compte, relais, mandat…) sous un libellé de motif. */
     public function signaler(string $motif, string $identifiant): void
     {
@@ -68,6 +84,12 @@ class RapportDeReprise
             foreach ($cles as $cle => $libelle) {
                 $lignes[] = sprintf('  %-52s %d', $libelle, $this->nombre($cle));
             }
+        }
+
+        $lignes[] = '';
+        $lignes[] = 'Famille | lus | repris | déjà présents | à part | non résolus';
+        foreach ($this->bilan() as $famille => $ligne) {
+            $lignes[] = $famille.' | '.implode(' | ', $ligne);
         }
 
         $ignores = $this->ignoresParMotif();

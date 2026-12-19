@@ -44,6 +44,7 @@ export function environnement() {
     ...systeme,
     APP_NAME: 'NTanova',
     APP_ENV: 'local',
+    NTANOVA_ENV_DIR: dossier,
     APP_DEBUG: 'false',
     APP_URL: 'https://' + noms[0],
     APP_KEY: 'base64:' + lire('cle'),

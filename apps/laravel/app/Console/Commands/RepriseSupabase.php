@@ -9,16 +9,16 @@ use Illuminate\Console\Attributes\Help;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('reprise:supabase {--ecrire : Fait la reprise pour de vrai, en une seule transaction} {--reprendre : Avec --ecrire, n\'ajoute que les identifiants manquants} {--source-distante : Autorise une source non locale (déconseillé)}')]
-#[Description('Reprend comptes, rôles et mandats d\'une copie locale de la base Supabase (essai à blanc par défaut)')]
+#[Signature('reprise:supabase {--ecrire : Fait la reprise pour de vrai, en une seule transaction} {--reprendre : Avec --ecrire, vérifie et rejoue le même instantané} {--source-distante : Autorise une source non locale (déconseillé)}')]
+#[Description('Reprend catalogue, relevés, comptes, rôles et mandats d\'une copie locale de la base Supabase (essai à blanc par défaut)')]
 #[Help(<<<'AIDE'
-Reprend dans Laravel les comptes, les rôles et les droits d'école de l'ancienne base Supabase.
+Reprend dans Laravel le catalogue, les relevés, les comptes, les rôles et les droits d'école de l'ancienne base Supabase.
 
 Par défaut, c'est un ESSAI À BLANC : tout est lu et écrit dans une transaction, puis la transaction est
 annulée. Le rapport ne donne que des nombres et des identifiants, jamais une adresse e-mail ni un nom.
 Avec --ecrire, la reprise est faite pour de vrai, en une seule transaction (tout ou rien), après avoir
-vérifié que les tables cibles (users, model_has_roles, institutions, campuses, school_memberships)
-sont vides. Avec --ecrire --reprendre, seuls les identifiants manquants sont ajoutés : aucune ligne
+vérifié que les tables cibles
+sont vides. Avec --ecrire --reprendre, le même instantané est rapproché avant et après le rejeu. Aucune ligne
 existante n'est modifiée, et les rôles ne vont qu'aux comptes créés pendant l'exécution.
 
 La source est la connexion « source », lue dans REPRISE_SOURCE_URL (.env, jamais commité), par une
@@ -30,7 +30,8 @@ Ce qui est repris
   Comptes : même identifiant, adresse en minuscules, date de confirmation, nom d'affichage
     (« Sans nom » à défaut), hash bcrypt de GoTrue ($2a$/$2b$ converti en $2y$ : même algorithme).
   Relais actifs : rôle « relais ». Administrateurs : rôle « administrateur ».
-  Établissements et sites cités par un mandat repris, avec les colonnes minimales de Laravel. Un site
+  Établissements et sites même sans mandat, lieux, numéros et anciennes adresses univoques.
+  Relevés rattachables, séparés du catalogue. Les références ambiguës restent isolées. Un site
     « prêt » est repris en brouillon ; un site à la corbeille reste à la corbeille.
   Relais suspendus : la suspension, sans le rôle. L'administration peut rétablir.
   Mandats : responsable devient responsable_de_page, tient_la_page devient gestionnaire_de_page ; statut et dates

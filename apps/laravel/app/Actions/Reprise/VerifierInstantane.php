@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 /** Un rejeu est réservé au même instantané. Une autre copie demande une nouvelle cible. */
 class VerifierInstantane
 {
-    public function handle(Connection $source, PlanDeReprise $plan, bool $reprendre): void
+    public function handle(Connection $source, PlanDeReprise $plan, bool $reprendre): bool
     {
         DB::statement('lock table import_snapshots in exclusive mode');
         $precedent = DB::table('import_snapshots')->where('source', 'supabase')->value('fingerprint');
@@ -25,7 +25,7 @@ class VerifierInstantane
                 throw new RepriseImpossible('La source a changé ou la reprise a déjà eu lieu. Suspendre la bascule, vérifier les retraits et recommencer sur une cible vierge.');
             }
 
-            return;
+            return true;
         }
 
         if ($reprendre) {
@@ -34,12 +34,14 @@ class VerifierInstantane
                     throw new RepriseImpossible('Compte déjà présent sans preuve de reprise. Vérifier les identités sur une cible vierge.');
                 }
             }
-            foreach (['institutions', 'campuses', 'school_memberships'] as $table) {
+            foreach (array_diff(ReprendreDepuisSupabase::TABLES_CIBLES, ['users', 'model_has_roles']) as $table) {
                 if (DB::table($table)->exists()) {
                     throw new RepriseImpossible('Données d’école présentes sans preuve de reprise. Utiliser une cible vierge.');
                 }
             }
         }
         DB::table('import_snapshots')->insert(['source' => 'supabase', 'fingerprint' => $actuel]);
+
+        return false;
     }
 }

@@ -52,7 +52,7 @@ final class SourceSupabaseDeTest
     {
         $parties = [];
 
-        foreach (['auth.users', 'auth.identities', 'public.profiles', 'public.relais', 'prive.admins', 'public.institutions', 'public.campuses', 'public.campus_public_numbers', 'public.school_memberships'] as $table) {
+        foreach (['public.geo_divisions', 'public.field_submissions', 'public.public_campus_address_resolutions', 'auth.users', 'auth.identities', 'public.profiles', 'public.relais', 'prive.admins', 'public.institutions', 'public.campuses', 'public.campus_public_numbers', 'public.school_memberships'] as $table) {
             $parties[] = $table.'='.$source->scalar("select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') from $table t");
         }
 
@@ -170,7 +170,7 @@ final class SourceSupabaseDeTest
     private const SCHEMA = <<<'SQL'
         drop schema if exists auth cascade;
         drop schema if exists prive cascade;
-        drop table if exists public.campus_public_numbers, public.profiles, public.relais, public.school_memberships, public.campuses, public.institutions cascade;
+        drop table if exists public.geo_divisions, public.field_submissions, public.public_campus_address_resolutions, public.campus_public_numbers, public.profiles, public.relais, public.school_memberships, public.campuses, public.institutions cascade;
         create schema auth;
         create schema prive;
 
@@ -225,7 +225,31 @@ final class SourceSupabaseDeTest
 
         create table public.campus_public_numbers (number integer primary key);
 
+        create table public.geo_divisions (
+            id uuid primary key, parent_id uuid references public.geo_divisions(id), level smallint not null,
+            kind text not null, name text not null, country_code text not null, slug text not null, path text not null
+        );
+        -- Projection de la vue. Deux lignes concurrentes permettent de vérifier une copie incohérente.
+        create table public.public_campus_address_resolutions (
+            address_path text not null, kind text not null, lookup_slug text not null,
+            target_number integer not null, target_slug text not null
+        );
+        -- Les points WGS84 utilisent ici le type natif PostgreSQL au lieu de PostGIS.
+        create table public.field_submissions (
+            id uuid primary key, relay_id uuid not null, campus_id uuid, kind text default 'releve',
+            position point, accuracy_m real, taken_at timestamptz not null, received_at timestamptz not null default now(),
+            sign_name text not null, school_kind text not null default 'non_indique', levels text[] default '{}',
+            status text not null default 'a_valider', message_to_relay text
+        );
+
         create table public.campuses (
+            division_id uuid references public.geo_divisions(id),
+            position point,
+            position_source text,
+            origin text default 'admin',
+            neighbourhood text,
+            landmark text,
+            surveyed_at timestamptz,
             public_number integer,
             slug text,
             shifts text[] default '{}',

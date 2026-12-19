@@ -10,6 +10,21 @@ use Illuminate\Support\Str;
  */
 class CompteSupabase
 {
+    /** @return array<string,mixed> */
+    public static function destination(object $ligne): array
+    {
+        return [
+            'id' => $ligne->id,
+            'name' => self::nom($ligne),
+            'email' => self::adresse($ligne),
+            'email_verified_at' => self::horodatage($ligne->email_confirmed_at),
+            'google_subject' => $ligne->google_subject,
+            'password' => self::motDePasse($ligne),
+            'created_at' => self::horodatage($ligne->created_at),
+            'updated_at' => self::horodatage($ligne->created_at),
+        ];
+    }
+
     public const NOM_PAR_DEFAUT = 'Sans nom';
 
     /**

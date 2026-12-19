@@ -2,11 +2,9 @@
 
 namespace App\Actions\Reprise;
 
-use App\Enums\Publication;
 use App\Enums\RoleEcole;
 use App\Enums\StatutMandat;
 use App\Exceptions\RepriseImpossible;
-use App\Models\PageProposal;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
@@ -20,6 +18,8 @@ use Throwable;
  */
 class AnalyserLaSource
 {
+    public function __construct(private LireCatalogue $catalogue, private LireReleves $releves) {}
+
     public const LOT = 500;
 
     private const ROLES_ECOLE = [
@@ -35,13 +35,12 @@ class AnalyserLaSource
     public function handle(Connection $source, RapportDeReprise $rapport, Closure $progres): PlanDeReprise
     {
         try {
+            $catalogue = $this->catalogue->handle($source, $rapport);
             $comptes = $this->comptes($source, $rapport, $progres);
             [$relais, $suspendus] = $this->relais($source, $rapport, $comptes);
             $administrateurs = $this->administrateurs($source, $rapport, $comptes);
-            [$etablissements, $sites, $mandats] = $this->mandats($source, $rapport, $comptes, $progres);
-            $numeros = $source->scalar("select to_regclass('public.campus_public_numbers')") !== null
-                ? $source->table('public.campus_public_numbers')->orderBy('number')->pluck('number')->all()
-                : [];
+            [$mandats,$conflits] = $this->mandats($source, $rapport, $comptes, $catalogue, $progres);
+            [$releves, $ecarts] = $this->releves->handle($source, $rapport, $catalogue, $comptes);
         } catch (RepriseImpossible $arret) {
             throw $arret;
         } catch (Throwable $erreur) {
@@ -51,7 +50,7 @@ class AnalyserLaSource
                 : $erreur;
         }
 
-        return new PlanDeReprise($comptes, $relais, $administrateurs, $etablissements, $sites, $mandats, $numeros, $suspendus);
+        return new PlanDeReprise($comptes, $relais, $administrateurs, $catalogue, $mandats, $suspendus, $releves, [...$catalogue->ecarts, ...$ecarts, ...$conflits]);
     }
 
     /**
@@ -200,9 +199,9 @@ class AnalyserLaSource
      *
      * @param  array<string, true>  $comptes
      * @param  Closure(string): void  $progres
-     * @return array{0: list<array<string, mixed>>, 1: list<array<string, mixed>>, 2: list<array<string, mixed>>}
+     * @return array{list<array<string,mixed>>,list<array<string,mixed>>}
      */
-    private function mandats(Connection $source, RapportDeReprise $rapport, array $comptes, Closure $progres): array
+    private function mandats(Connection $source, RapportDeReprise $rapport, array $comptes, CatalogueLu $catalogue, Closure $progres): array
     {
         $candidats = [];
 
@@ -227,22 +226,22 @@ class AnalyserLaSource
 
         $progres('mandats lus : '.$rapport->nombre('mandats.lus'));
 
-        $etablissements = $this->etablissementsCites($source, array_values(array_unique(array_column($candidats, 'institution_id'))));
-        $prets = [];
-        $sites = $this->sitesCites($source, array_values(array_unique(array_filter(array_column($candidats, 'campus_id')))), $prets);
-
         $mandats = [];
-        $ouverts = [];
-        $etablissementsRepris = [];
-        $sitesRepris = [];
+        $conflits = [];
+        $cle = fn (object $ligne): string => implode('|', [$ligne->account_id, $ligne->institution_id, $ligne->campus_id ?? '-', $ligne->role]);
+        $ouverts = array_count_values(array_map($cle, array_filter($candidats, fn (object $ligne): bool => $ligne->status !== StatutMandat::Retire->value)));
 
         foreach ($candidats as $ligne) {
-            $motif = $this->motifDeRefusSelonLeCatalogue($ligne, $etablissements, $sites);
+            $motif = $this->motifDeRefusSelonLeCatalogue($ligne, $catalogue->etablissements, $catalogue->sites);
             $statut = StatutMandat::from($ligne->status);
-            $cleOuverte = implode('|', [$ligne->account_id, $ligne->institution_id, $ligne->campus_id ?? '-', $ligne->role]);
 
-            if ($motif === null && $statut !== StatutMandat::Retire && isset($ouverts[$cleOuverte])) {
+            if ($motif === null && $statut !== StatutMandat::Retire && $ouverts[$cle($ligne)] > 1) {
                 $motif = 'doublon_ouvert';
+                $rapport->compter('mandats.a_part');
+                $conflits[] = [
+                    'id' => hash('sha256', 'mandat:'.$ligne->id), 'family' => 'mandats',
+                    'source_table' => 'public.school_memberships', 'reason' => $motif, 'source_record' => json_encode($ligne, JSON_THROW_ON_ERROR),
+                ];
             }
 
             if ($motif !== null) {
@@ -251,15 +250,6 @@ class AnalyserLaSource
                 continue;
             }
 
-            if ($statut !== StatutMandat::Retire) {
-                $ouverts[$cleOuverte] = true;
-            }
-
-            $etablissementsRepris[$ligne->institution_id] = $etablissements[$ligne->institution_id];
-
-            if ($ligne->campus_id !== null) {
-                $sitesRepris[$ligne->campus_id] = $sites[$ligne->campus_id];
-            }
             $telephone = $ligne->role === 'responsable' || $ligne->can_authorize_public_phone;
             $rapport->compter('mandats.'.$ligne->role);
             // La cible réserve les frais à la direction : le droit n'est pas repris, et l'écart se lit mandat par mandat.
@@ -287,17 +277,7 @@ class AnalyserLaSource
             ];
         }
 
-        $rapport->compter('sites.prets_en_brouillon', count(array_intersect_key($prets, $sitesRepris)));
-
-        foreach ($sitesRepris as $site) {
-            if ($site['deleted_at'] !== null) {
-                $rapport->signaler('site à la corbeille à la source, repris à la corbeille', $site['id']);
-            } elseif ($site['private_status'] === 'a_verifier') {
-                $rapport->signaler('site retiré à qualifier avant ouverture privée', $site['id']);
-            }
-        }
-
-        return [array_values($etablissementsRepris), array_values($sitesRepris), $mandats];
+        return [$mandats, $conflits];
     }
 
     /**
@@ -344,89 +324,5 @@ class AnalyserLaSource
     {
         $rapport->compter("ignore.mandat.$motif");
         $rapport->signaler("mandats non repris : $motif", $id);
-    }
-
-    /**
-     * Les établissements cités qui respectent les contraintes de la cible, par identifiant.
-     *
-     * @param  list<string>  $ids
-     * @return array<string, array<string, mixed>>
-     */
-    private function etablissementsCites(Connection $source, array $ids): array
-    {
-        $trouves = [];
-
-        foreach (array_chunk($ids, self::LOT) as $lot) {
-            foreach ($source->table('public.institutions')->whereIn('id', $lot)->get(['id', 'name', 'kind', 'created_at', 'updated_at']) as $ligne) {
-                $nom = trim((string) $ligne->name);
-
-                if (mb_strlen($nom) < 1 || mb_strlen($nom) > 200) {
-                    continue;
-                }
-
-                $trouves[$ligne->id] = [
-                    'id' => $ligne->id,
-                    'name' => $ligne->name,
-                    'kind' => $ligne->kind ?? 'non_indique',
-                    'created_at' => CompteSupabase::horodatage($ligne->created_at),
-                    'updated_at' => CompteSupabase::horodatage($ligne->updated_at),
-                ];
-            }
-        }
-
-        return $trouves;
-    }
-
-    /**
-     * Les sites cités qui respectent les contraintes de la cible, par identifiant.
-     *
-     * La cible n'a pas l'état « prête » : un tel site, pas encore publié, est repris en brouillon.
-     *
-     * @param  list<string>  $ids
-     * @param  array<array-key, true>  $prets  Reçoit les sites « prêts » à la source.
-     * @return array<string, array<string, mixed>>
-     */
-    private function sitesCites(Connection $source, array $ids, array &$prets): array
-    {
-        $trouves = [];
-
-        foreach (array_chunk($ids, self::LOT) as $lot) {
-            foreach ($source->table('public.campuses as c')->whereIn('id', $lot)
-                ->select(['id', 'institution_id', 'label', 'publication', 'retired_at', 'created_at', 'updated_at'])
-                ->selectRaw("to_jsonb(c)->>'trashed_at' as corbeille")
-                ->selectRaw("to_jsonb(c)->>'public_number' as numero, to_jsonb(c)->>'slug' as slug, coalesce(to_jsonb(c)->>'shifts','[]') as horaires")->get() as $ligne) {
-                $publication = $ligne->publication === 'prete' ? Publication::Brouillon : Publication::tryFrom((string) $ligne->publication);
-                $libelleValide = $ligne->label === null || (mb_strlen(trim($ligne->label)) >= 1 && mb_strlen($ligne->label) <= 120);
-
-                if ($publication === null || ! $libelleValide || ($publication === Publication::Retiree && $ligne->retired_at === null)) {
-                    continue;
-                }
-
-                $horaires = json_decode($ligne->horaires, true, flags: JSON_THROW_ON_ERROR);
-                if (! is_array($horaires) || ! array_is_list($horaires) || array_diff($horaires, array_keys(PageProposal::HORAIRES)) !== []
-                    || count($horaires) !== count(array_unique($horaires)) || ($ligne->numero !== null && (! preg_match('/^[1-9][0-9]{5}$/D', $ligne->numero) || ! preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/D', $ligne->slug ?? '')))) {
-                    throw new RepriseImpossible('Adresse ou horaires à vérifier avant reprise.');
-                }
-                if ($ligne->publication === 'prete') {
-                    $prets[$ligne->id] = true;
-                }
-                $trouves[$ligne->id] = [
-                    'id' => $ligne->id,
-                    'institution_id' => $ligne->institution_id,
-                    'public_number' => $ligne->numero === null ? null : (int) $ligne->numero,
-                    'public_slug' => $ligne->numero === null ? null : $ligne->slug,
-                    'shifts' => $ligne->horaires,
-                    'label' => $ligne->label,
-                    'publication' => $publication->value,
-                    'private_status' => $publication === Publication::Retiree ? 'a_verifier' : 'ouvert',
-                    'retired_at' => CompteSupabase::horodatage($ligne->retired_at),
-                    'deleted_at' => CompteSupabase::horodatage($ligne->corbeille),
-                    'created_at' => CompteSupabase::horodatage($ligne->created_at),
-                    'updated_at' => CompteSupabase::horodatage($ligne->updated_at),
-                ];
-            }
-        }
-
-        return $trouves;
     }
 }

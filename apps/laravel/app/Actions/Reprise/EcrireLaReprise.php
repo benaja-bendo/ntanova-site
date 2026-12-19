@@ -24,17 +24,34 @@ class EcrireLaReprise
      */
     public function handle(Connection $source, PlanDeReprise $plan, RapportDeReprise $rapport, bool $reprendre, Closure $progres): void
     {
+        $catalogue = $plan->catalogue;
+        $reservations = DB::table('campus_public_numbers')->count();
+        $this->inserer('geo_divisions', array_values($catalogue->divisions), $rapport, 'divisions', $reprendre);
+        $this->inserer('institutions', array_values($catalogue->etablissements), $rapport, 'etablissements', $reprendre);
+        $this->inserer('campuses', array_values($catalogue->sites), $rapport, 'sites', $reprendre);
+        $this->inserer('campus_aliases', $catalogue->adresses, $rapport, 'adresses', $reprendre);
+        $this->inserer('import_exceptions', $plan->ecarts, $rapport, null, $reprendre);
+
+        // Le déclencheur des sites réserve déjà leurs numéros. Ajouter aussi les anciennes réservations.
+        foreach (array_chunk($catalogue->numeros, AnalyserLaSource::LOT) as $lot) {
+            DB::table('campus_public_numbers')->insertOrIgnore(array_map(fn (int $numero): array => ['number' => $numero], $lot));
+        }
+        $rapport->compter('numeros.deja_presents', $reservations);
+        $rapport->compter('numeros.repris', count($catalogue->numeros) - $reservations);
+
         $nouveaux = $this->comptes($source, $plan, $rapport, $reprendre, $progres);
         $this->roles($plan, $nouveaux, $rapport);
         $this->suspensions($plan, $nouveaux);
-
-        $this->inserer('institutions', $plan->etablissements, $rapport, 'etablissements.repris', $reprendre);
-        $this->inserer('campuses', $plan->sites, $rapport, 'sites.repris', $reprendre);
-
-        // Même les numéros des fiches non reprises doivent rester indisponibles.
-        foreach (array_chunk($plan->numerosReserves, AnalyserLaSource::LOT) as $lot) {
-            DB::table('campus_public_numbers')->insertOrIgnore(array_map(fn (int $numero): array => ['number' => $numero], $lot));
+        $droits = [
+            'relais' => $plan->relaisActifs + array_fill_keys($plan->relaisSuspendus, true),
+            'admins' => $plan->administrateurs,
+        ];
+        foreach ($droits as $famille => $titulaires) {
+            $repris = count(array_intersect_key($nouveaux, $titulaires));
+            $rapport->compter($famille.'.repris', $repris);
+            $rapport->compter($famille.'.deja_presents', count($titulaires) - $repris);
         }
+        $this->inserer('field_submissions', $plan->releves, $rapport, 'releves', $reprendre);
 
         $mandats = $this->inserer('school_memberships', $plan->mandats, $rapport, null, $reprendre);
         $rapport->compter('mandats.deja_presents', count($plan->mandats) - count($mandats));
@@ -63,16 +80,7 @@ class EcrireLaReprise
 
             foreach ($lot as $ligne) {
                 if (isset($plan->comptes[$ligne->id])) {
-                    $lignes[$ligne->id] = [
-                        'id' => $ligne->id,
-                        'name' => CompteSupabase::nom($ligne),
-                        'email' => CompteSupabase::adresse($ligne),
-                        'email_verified_at' => CompteSupabase::horodatage($ligne->email_confirmed_at),
-                        'google_subject' => $ligne->google_subject,
-                        'password' => CompteSupabase::motDePasse($ligne),
-                        'created_at' => CompteSupabase::horodatage($ligne->created_at),
-                        'updated_at' => CompteSupabase::horodatage($ligne->created_at),
-                    ];
+                    $lignes[$ligne->id] = CompteSupabase::destination($ligne);
                 }
             }
 
@@ -182,7 +190,8 @@ class EcrireLaReprise
         }
 
         if ($compteur !== null) {
-            $rapport->compter($compteur, count($ecrites));
+            $rapport->compter($compteur.'.repris', count($ecrites));
+            $rapport->compter($compteur.'.deja_presents', count($lignes) - count($ecrites));
         }
 
         return $ecrites;
