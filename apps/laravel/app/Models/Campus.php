@@ -29,6 +29,8 @@ class Campus extends Model
     /** @use HasFactory<CampusFactory> */
     use HasFactory, HasUuids, SoftDeletes;
 
+    protected $attributes = ['private_status' => 'ouvert'];
+
     /**
      * Get the attributes that should be cast.
      *
@@ -50,15 +52,24 @@ class Campus extends Model
         return $this->belongsTo(Institution::class);
     }
 
+    /** @param Builder<Campus> $query */
+    #[Scope]
+    protected function ouvert(Builder $query): void
+    {
+        $query->whereNull($this->qualifyColumn('deleted_at'))
+            ->where($this->qualifyColumn('private_status'), 'ouvert')
+            ->whereHas('institution');
+    }
+
     /**
-     * Un site actif n'est ni dans la corbeille ni retiré (un brouillon est actif).
+     * Pour les gestes de vitrine uniquement. Un site actif n'est ni dans la corbeille ni retiré (un brouillon est actif).
      *
      * @param  Builder<Campus>  $query
      */
     #[Scope]
     protected function active(Builder $query): void
     {
-        $query->whereNull($this->qualifyColumn('deleted_at'))
+        $query->ouvert()
             ->where($this->qualifyColumn('publication'), '!=', Publication::Retiree->value);
     }
 
@@ -73,7 +84,6 @@ class Campus extends Model
     protected function visiblesPar(Builder $query, User $user): void
     {
         $query->active()
-            ->whereHas('institution')
             ->whereExists(
                 SchoolMembership::query()
                     ->open()
@@ -100,7 +110,6 @@ class Campus extends Model
     protected function directedBy(Builder $query, User $user): void
     {
         $query->active()
-            ->whereHas('institution')
             ->whereExists(
                 SchoolMembership::query()
                     ->open()
@@ -124,7 +133,7 @@ class Campus extends Model
 
     public function isActive(): bool
     {
-        return ! $this->trashed() && $this->publication !== Publication::Retiree;
+        return ! $this->trashed() && $this->publication !== Publication::Retiree && $this->private_status === 'ouvert' && $this->institution()->exists();
     }
 
     /**

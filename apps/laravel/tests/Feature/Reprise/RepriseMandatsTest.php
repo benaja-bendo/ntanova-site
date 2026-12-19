@@ -85,6 +85,7 @@ test('seuls les établissements et les sites cités par un mandat repris sont re
         ->and($rapport)->toMatchArray(['etablissements.repris' => 1, 'sites.repris' => 2]);
 
     $etablissement = Institution::query()->findOrFail($jeu['etablissement']);
+    expect(Campus::where('publication', 'retiree')->sole()->private_status)->toBe('a_verifier');
     expect($etablissement->name)->toBe('Complexe Fictif Alpha')
         ->and($etablissement->kind)->toBe('confessionnelle');
 

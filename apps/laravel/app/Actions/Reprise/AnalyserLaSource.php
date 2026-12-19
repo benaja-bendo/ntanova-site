@@ -271,6 +271,12 @@ class AnalyserLaSource
             ];
         }
 
+        foreach ($sitesRepris as $site) {
+            if ($site['private_status'] === 'a_verifier') {
+                $rapport->signaler('site retiré à qualifier avant ouverture privée', $site['id']);
+            }
+        }
+
         return [array_values($etablissementsRepris), array_values($sitesRepris), $mandats];
     }
 
@@ -375,6 +381,7 @@ class AnalyserLaSource
                     'institution_id' => $ligne->institution_id,
                     'label' => $ligne->label,
                     'publication' => $publication->value,
+                    'private_status' => $publication === Publication::Retiree ? 'a_verifier' : 'ouvert',
                     'retired_at' => CompteSupabase::horodatage($ligne->retired_at),
                     'created_at' => CompteSupabase::horodatage($ligne->created_at),
                     'updated_at' => CompteSupabase::horodatage($ligne->updated_at),

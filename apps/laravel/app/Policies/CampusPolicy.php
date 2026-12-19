@@ -13,6 +13,13 @@ use App\Models\User;
  */
 class CampusPolicy
 {
+    public function entrer(User $user, Campus $campus): bool
+    {
+        $reel = Campus::query()->ouvert()->find($campus->getKey());
+
+        return $reel !== null && $user->schoolMemberships()->open()->covering($reel)->exists();
+    }
+
     /**
      * Voir la fiche et ses rubriques privées.
      */

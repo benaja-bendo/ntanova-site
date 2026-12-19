@@ -142,3 +142,24 @@ it('enregistre une seule Policy par modèle, sans passe-droit global', function 
         ->and(method_exists(CampusPolicy::class, 'before'))->toBeFalse()
         ->and(method_exists(InstitutionPolicy::class, 'before'))->toBeFalse();
 });
+
+it('distingue la vie interne du site et sa publication', function (string $etat) {
+    ['user' => $user, 'site' => $site, 'voisin' => $voisin] = ecoleEtMandat('directeur établissement');
+    $site->update(['publication' => $etat, 'retired_at' => $etat === 'retiree' ? now() : null]);
+    expect($user->can('entrer', $site))->toBeTrue();
+    expect($user->can('propose', $site))->toBe($etat !== 'retiree');
+
+    $site->forceFill(['private_status' => 'suspendu'])->save();
+    expect($user->can('entrer', $site))->toBeFalse();
+    expect($user->can('propose', $site))->toBeFalse();
+    expect($site->fresh()->publication->value)->toBe($etat);
+    expect($user->can('entrer', $voisin))->toBeTrue();
+    expect(Campus::directedBy($user)->pluck('id')->all())->toBe([$voisin->id]);
+    $voisin->delete();
+    expect($user->can('entrer', $voisin))->toBeFalse();
+})->with(['brouillon', 'publiee', 'retiree']);
+
+it('un retrait de mandat retire aussi le droit d’entrer', function () {
+    ['user' => $user, 'site' => $site] = ecoleEtMandat('gestionnaire retiré');
+    expect($user->can('entrer', $site))->toBeFalse();
+});

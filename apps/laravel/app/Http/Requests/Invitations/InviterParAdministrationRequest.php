@@ -43,6 +43,7 @@ class InviterParAdministrationRequest extends FormRequest
                 'uuid',
                 Rule::exists('campuses', 'id')
                     ->whereNull('deleted_at')
+                    ->where('private_status', 'ouvert')
                     ->whereNot('publication', 'retiree')
                     ->where('institution_id', $this->input('institution_id')),
             ],
