@@ -8,11 +8,13 @@ use App\Enums\RoleEcole;
 use App\Models\AcademicDocument;
 use App\Models\AcademicGroup;
 use App\Models\AcademicLink;
+use App\Models\ArchiveGrant;
 use App\Models\Campus;
 use App\Models\Enrollment;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\StudentRecord;
+use App\Models\TeachingAssignment;
 use App\Models\User;
 use App\Support\ServicesScolaires;
 use Illuminate\Support\Facades\DB;
@@ -230,4 +232,57 @@ test('la date limite de réponse est distincte de la fin de scolarité et une in
     $this->post(route('scolarite.repondre', $lien), ['geste' => 'accepter', 'revision' => 1])->assertConflict();
     $this->post(route('scolarite.demander'), ['site' => $site->id, 'annee' => $annee->school_year, 'reference' => $annee->dossier->reference, 'fictif' => '1'])->assertSessionHasNoErrors();
     expect($lien->fresh()->status)->toBe('retire')->and(AcademicLink::where('user_id', $eleve->id)->where('status', 'demande')->count())->toBe(1);
+});
+
+test('un départ complet pendant la pause des essais ne laisse aucun accès réapparaître à leur réactivation', function () {
+    activerEssaiScolaire();
+    ['site' => $site, 'etudiant' => $personne, 'lien' => $lien] = inscriptionFictive();
+    SchoolMembership::factory()->gestionnaire($site)->for($personne)->create();
+    config(['scolarite.fictif' => false]);
+    $preuve = app(QuitterEcole::class)->handle($personne, $site->institution_id, null)['preuve'];
+    $this->actingAs($personne)->get(route('acces.consequences', $site->institution))->assertDontSee($lien->reference);
+    $this->post(route('acces.quitter', $site->institution), ['confirmation' => 1, 'preuve' => $preuve])->assertRedirect()->assertSessionHasNoErrors();
+    activerEssaiScolaire();
+    $this->get(route('scolarite.etudiant', $lien))->assertNotFound();
+    $this->get(route('mon-compte'))->assertDontSee($site->institution->name);
+});
+
+test('le départ ferme les quatre sortes d’accès scolaires, ne détaille que les essais ouverts et sa preuve couvre aussi ceux en pause', function () {
+    activerEssaiScolaire('professeur', 'archives', 'famille');
+    ['site' => $site, 'direction' => $direction, 'inscription' => $inscription, 'etudiant' => $personne, 'lien' => $lien] = inscriptionFictive();
+    SchoolMembership::factory()->gestionnaire($site)->for($personne)->create();
+    $groupe = $inscription->groupe;
+    $cours = TeachingAssignment::factory()->for($groupe, 'groupe')->for($direction, 'mandat')->for($personne)->create(['subject' => 'Écriture secrète']);
+    $ancien = AcademicLink::factory()->for($personne)->verifie(Enrollment::factory()->for($groupe, 'groupe')->create(['closed_at' => now()]), $direction)
+        ->create(['status' => 'termine', 'revoked_at' => now()]);
+    $archive = ArchiveGrant::factory()->create(['academic_link_id' => $ancien->id]);
+    $famille = AcademicLink::factory()->for($personne)->verifie(Enrollment::factory()->for($groupe, 'groupe')->create(), $direction)->create(['kind' => 'famille']);
+    $details = [$lien->reference, $cours->subject, $archive->document->title, $famille->reference];
+    $consequences = route('acces.consequences', $site->institution);
+    $quitter = route('acces.quitter', $site->institution);
+    $this->actingAs($personne);
+
+    config(['scolarite.fictif' => false]);
+    $page = $this->get($consequences)->assertOk()->assertDontSee($details)->assertSee('Ils ne sont pas détaillés ici');
+    $preuve = $page->viewData('preuve');
+    config(['scolarite.fictif' => true, 'scolarite.professeur' => false, 'scolarite.archives' => false, 'scolarite.famille' => false]);
+    $this->get($consequences)->assertSee($lien->reference)->assertDontSee(array_slice($details, 1))->assertSee('Ils ne sont pas détaillés ici');
+    activerEssaiScolaire('professeur', 'archives', 'famille');
+    $this->get($consequences)->assertSee($details)->assertDontSee('Ils ne sont pas détaillés ici');
+    expect($this->get($consequences)->viewData('preuve'))->toBe($preuve);
+
+    config(['scolarite.fictif' => false]);
+    $nouveau = TeachingAssignment::factory()->for($groupe, 'groupe')->for($direction, 'mandat')->for($personne)->create(['subject' => 'Histoire']);
+    $this->post($quitter, ['confirmation' => 1, 'preuve' => $preuve])->assertConflict();
+    expect($nouveau->fresh()->revoked_at)->toBeNull()->and($lien->fresh()->status)->toBe('actif');
+    $preuve = $this->get($consequences)->viewData('preuve');
+    $this->post($quitter, ['confirmation' => 1, 'preuve' => $preuve])->assertRedirect()->assertSessionHasNoErrors();
+
+    activerEssaiScolaire('professeur', 'archives', 'famille');
+    expect($lien->fresh()->status)->toBe('retire')->and($famille->fresh()->status)->toBe('retire')
+        ->and($cours->fresh()->revoked_at)->not->toBeNull()->and($nouveau->fresh()->revoked_at)->not->toBeNull()->and($archive->fresh()->revoked_at)->not->toBeNull();
+    $this->get(route('scolarite.etudiant', $lien))->assertNotFound();
+    $this->get(route('enseignement.cours', $cours))->assertNotFound();
+    $this->get(route('archives.document', $archive))->assertNotFound();
+    $this->get(route('mon-compte'))->assertDontSee($site->institution->name);
 });

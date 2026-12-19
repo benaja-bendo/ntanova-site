@@ -43,8 +43,10 @@ class QuitterEcole
                 $invitations->modelKeys(), $envoyees->modelKeys(), $demandes->pluck('revision', 'id'), $liens->map(fn ($l) => [$l->getTable(), $l->id, $l->revision])], JSON_THROW_ON_ERROR), config('app.key'));
             if ($confirmation === null) {
                 $directeur = $mandats->contains(fn ($m) => $m->role === RoleEcole::Directeur);
+                $visibles = $this->scolarite->visibles($liens);
 
-                return compact('ecole', 'seul', 'mandats', 'titres', 'invitations', 'envoyees', 'demandes', 'preuve', 'directeur', 'liens');
+                return [...compact('ecole', 'seul', 'mandats', 'titres', 'invitations', 'envoyees', 'demandes', 'preuve', 'directeur'),
+                    'liens' => $visibles, 'accesEnPause' => $visibles->count() < $liens->count()];
             }
             abort_unless(hash_equals($preuve, $confirmation), 409);
             $this->scolarite->fermer($compte, $liens);

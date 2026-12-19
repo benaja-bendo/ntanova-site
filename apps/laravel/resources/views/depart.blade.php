@@ -6,21 +6,26 @@
             <li>{{ $m->libelle() }} · {{ $m->campus?->displayName() ?? 'Tout l’établissement' }} · {{ $m->etatLisible() }}</li>
         @endforeach
     </ul>
-    @if ($liens->count())
+    @if ($liens->count() || $accesEnPause)
         <h2>Accès scolaires qui vont prendre fin</h2>
-        <ul>
-            @foreach ($liens as $lien)
-                <li>
-                    @if ($lien instanceof \App\Models\ArchiveGrant)
-                        Archive · {{ $lien->document->title }} · {{ $lien->inscription->school_year }}
-                    @elseif ($lien instanceof \App\Models\TeachingAssignment)
-                        Professeur · {{ $lien->subject }} · {{ $lien->groupe->campus?->displayName() }} · {{ $lien->groupe->libelle() }}
-                    @else
-                        {{ $lien->kind==='etudiant'?'Étudiant':'Représentant' }} · {{ $lien->campus?->displayName() }} · {{ $lien->school_year }} · {{ $lien->reference }}
-                    @endif
-                </li>
-            @endforeach
-        </ul>
+        @if ($liens->count())
+            <ul>
+                @foreach ($liens as $lien)
+                    <li>
+                        @if ($lien instanceof \App\Models\ArchiveGrant)
+                            Archive · {{ $lien->document->title }} · {{ $lien->inscription->school_year }}
+                        @elseif ($lien instanceof \App\Models\TeachingAssignment)
+                            Professeur · {{ $lien->subject }} · {{ $lien->groupe->campus?->displayName() }} · {{ $lien->groupe->libelle() }}
+                        @else
+                            {{ $lien->kind==='etudiant'?'Étudiant':'Représentant' }} · {{ $lien->campus?->displayName() }} · {{ $lien->school_year }} · {{ $lien->reference }}
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+        @endif
+        @if ($accesEnPause)
+            <p>Des accès scolaires, liés à des essais aujourd’hui en pause, prendront aussi fin. Ils ne sont pas détaillés ici.</p>
+        @endif
         <p>Le départ ne radie personne et ne supprime aucun document.</p>
     @endif
     @if ($directeur)

@@ -56,13 +56,14 @@ class AccesScolaires
         return $choix;
     }
 
-    /** @return Collection<int,AcademicLink|TeachingAssignment|ArchiveGrant> */
+    /**
+     * Tout ce qu'un départ complet ferme, quel que soit l'état des essais : un accès que la pause masque est fermé aussi,
+     * sinon il reparaîtrait à leur réactivation.
+     *
+     * @return Collection<int,AcademicLink|TeachingAssignment|ArchiveGrant>
+     */
     public function aRetirer(User $compte, string $ecole): Collection
     {
-        if (! ServicesScolaires::actif()) {
-            return collect();
-        }
-
         $liens = AcademicLink::query()->where('user_id', $compte->id)->whereIn('status', AcademicLink::OUVERTS)
             ->whereHas('campus', fn ($q) => $q->withTrashed()->where('institution_id', $ecole))
             ->orderBy('id')->lockForUpdate()->get();
@@ -74,6 +75,21 @@ class AccesScolaires
             ->whereHas('inscription', fn ($q) => $q->where('institution_id', $ecole))->orderBy('id')->lockForUpdate()->get();
 
         return $liens->toBase()->concat($cours)->concat($archives);
+    }
+
+    /**
+     * Ce que l'écran du départ peut détailler : un accès dont le service est en pause se ferme sans s'afficher.
+     *
+     * @param  Collection<int,AcademicLink|TeachingAssignment|ArchiveGrant>  $liens
+     * @return Collection<int,AcademicLink|TeachingAssignment|ArchiveGrant>
+     */
+    public function visibles(Collection $liens): Collection
+    {
+        return $liens->filter(fn (AcademicLink|TeachingAssignment|ArchiveGrant $lien): bool => ServicesScolaires::actif(match (true) {
+            $lien instanceof TeachingAssignment => 'professeur',
+            $lien instanceof ArchiveGrant => 'archives',
+            default => $lien->kind === 'famille' ? 'famille' : 'etudiant',
+        }))->values();
     }
 
     /** @param Collection<int,mixed> $liens */
