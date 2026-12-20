@@ -1,0 +1,132 @@
+{
+  "description": "Jeu fictif U00a : aucune école réelle. Lu par les reproductions Astro (tests/defauts) et par les tests Pest de la cible Laravel. Les attentes comparent des identifiants (« cle »), jamais des totaux de production.",
+  "sites": [
+    {
+      "cle": "tourterelles",
+      "numero": "700001",
+      "slug": "ecole-les-tourterelles",
+      "etablissement": "[École Les Tourterelles]",
+      "site": null,
+      "ville": "Pointe-Noire",
+      "arrondissement": "Tié-Tié",
+      "repere": null,
+      "cycles": ["primaire"],
+      "formations": []
+    },
+    {
+      "cle": "palmiers-tie-tie",
+      "numero": "700002",
+      "slug": "complexe-les-palmiers",
+      "etablissement": "[Complexe Les Palmiers]",
+      "site": "Tié-Tié",
+      "ville": "Pointe-Noire",
+      "arrondissement": "Tié-Tié",
+      "repere": null,
+      "cycles": ["primaire", "college"],
+      "formations": []
+    },
+    {
+      "cle": "cocotiers",
+      "numero": "700003",
+      "slug": "college-les-cocotiers",
+      "etablissement": "[Collège Les Cocotiers]",
+      "site": null,
+      "ville": "Pointe-Noire",
+      "arrondissement": "Tié-Tié",
+      "repere": "En face du marché fictif",
+      "cycles": ["college"],
+      "formations": []
+    },
+    {
+      "cle": "palmiers-ouenze",
+      "numero": "700004",
+      "slug": "complexe-les-palmiers-ouenze",
+      "etablissement": "[Complexe Les Palmiers]",
+      "site": "Ouenzé",
+      "ville": "Brazzaville",
+      "arrondissement": "Ouenzé",
+      "repere": null,
+      "cycles": ["primaire", "autre_formation"],
+      "formations": [
+        {
+          "cycle": "autre_formation",
+          "titre": "Anglais, groupe d’adultes",
+          "diplome": null,
+          "rythmes": ["soir"]
+        }
+      ]
+    },
+    {
+      "cle": "flamboyants",
+      "numero": "700005",
+      "slug": "centre-les-flamboyants",
+      "etablissement": "[Centre Les Flamboyants]",
+      "site": null,
+      "ville": "Pointe-Noire",
+      "arrondissement": "Lumumba",
+      "repere": null,
+      "cycles": ["autre_formation"],
+      "formations": [
+        {
+          "cycle": "autre_formation",
+          "titre": "Anglais pour adultes",
+          "diplome": null,
+          "rythmes": ["soir"]
+        }
+      ]
+    },
+    {
+      "cle": "manguiers",
+      "numero": "700006",
+      "slug": "centre-les-manguiers",
+      "etablissement": "[Centre Les Manguiers]",
+      "site": null,
+      "ville": "Pointe-Noire",
+      "arrondissement": "Loandjili",
+      "repere": "Derrière le stade fictif, à côté du puits",
+      "cycles": ["autre_formation"],
+      "formations": [
+        {
+          "cycle": "autre_formation",
+          "titre": "Anglais débutants",
+          "diplome": null,
+          "rythmes": ["jour"]
+        },
+        {
+          "cycle": "autre_formation",
+          "titre": "Informatique bureautique",
+          "diplome": null,
+          "rythmes": ["soir"]
+        }
+      ]
+    },
+    {
+      "cle": "acacias",
+      "numero": "700007",
+      "slug": "institut-les-acacias",
+      "etablissement": "[Institut Les Acacias]",
+      "site": null,
+      "ville": "Pointe-Noire",
+      "arrondissement": "Lumumba",
+      "repere": null,
+      "cycles": ["superieur"],
+      "formations": [
+        {
+          "cycle": "superieur",
+          "titre": "Licence de gestion bilingue français-anglais",
+          "diplome": "licence",
+          "rythmes": ["jour"]
+        }
+      ]
+    }
+  ],
+  "attendus": {
+    "primaire": ["palmiers-ouenze", "palmiers-tie-tie", "tourterelles"],
+    "primaire_a_tie_tie": ["palmiers-tie-tie", "tourterelles"],
+    "cours_d_anglais": ["flamboyants", "manguiers", "palmiers-ouenze"],
+    "cours_d_anglais_autres_resultats": ["acacias"],
+    "cours_d_anglais_a_ouenze": ["palmiers-ouenze"],
+    "anglais_le_soir": ["flamboyants", "palmiers-ouenze"],
+    "cours_du_soir": ["flamboyants", "manguiers", "palmiers-ouenze"]
+  }
+}
