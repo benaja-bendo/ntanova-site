@@ -57,6 +57,9 @@ async function depuisLaFiche(profil, taille) {
   assert.equal(motsDePasse, 1);
   await bouton(perso, 'Se déconnecter').click();
   await perso.waitForURL(site + '/');
+  // Le verrou local ramène le routeur sur l’accueil avant le rechargement.
+  await verrou(p).waitFor();
+  await p.waitForURL(relais + '/#/missions');
   assert.equal(
     await p.evaluate(
       async () => (await fetch('/api/v1/moi', { headers: { Accept: 'application/json' } })).status,
@@ -66,7 +69,7 @@ async function depuisLaFiche(profil, taille) {
   await p.reload();
   // Chrome conserve la section React dans le fragment local lors de la redirection.
   await p.waitForURL((url) => url.origin === site && url.pathname === '/login' && !url.search);
-  assert.ok(['', '#/compte'].includes(new URL(p.url()).hash));
+  assert.ok(['', '#/missions'].includes(new URL(p.url()).hash), p.url());
   await p.getByRole('heading', { name: 'Connexion', exact: true }).waitFor();
   assert.doesNotMatch(await p.locator('body').innerText(), /Alex Atelier|Pirogues/);
   await perso.goto(prive);
