@@ -47,6 +47,7 @@ test('le contact chiffré est confirmé sans remonter dans le suivi', function (
     $this->postJson('/api/v1/contacts', ['accord' => false] + $contact)->assertUnprocessable();
     $this->postJson('/api/v1/contacts', $contact)->assertCreated();
     $this->postJson('/api/v1/contacts', $contact)->assertOk()->assertJsonPath('reponse', 'deja_recu');
+    $this->postJson('/api/v1/contacts', array_reverse($contact, true))->assertOk()->assertJsonPath('reponse', 'deja_recu');
     $this->postJson('/api/v1/contacts', ['nom' => 'Autre nom'] + $contact)->assertConflict();
     $this->assertDatabaseCount('school_report_contacts', 1);
     expect(DB::table('school_report_contacts')->sole()->details)->not->toContain('Contact imaginaire');
@@ -143,4 +144,20 @@ test('la correction d’un relevé repris de l’ancienne base est reçue pour s
     $this->actingAs($this->auteur)->withHeader('X-Relais-Auteur', $this->auteur->id)->postJson('/api/v1/releves', $correction)->assertCreated();
     expect(SchoolReport::sole()->evidence['corrigeReleveId'])->toBe($ancien)
         ->and(DB::table('field_submissions')->value('status'))->toBe('a_corriger');
+    $decideur = agentInterne('decideur');
+    $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))
+        ->get(route('admin.signalements.examiner', SchoolReport::sole()))->assertOk()->assertSee('Enseigne reprise');
+});
+
+test('la correction et son relevé initial sont consultables ensemble sans accepter l’école', function () {
+    $this->postJson('/api/v1/releves', $this->fiche)->assertCreated();
+    $initial = SchoolReport::sole();
+    $correction = ['id' => (string) Str::uuid(), 'type' => 'correction', 'corrigeReleveId' => $this->fiche['id'], 'nomEnseigne' => 'Enseigne précisée'] + $this->fiche;
+    $this->postJson('/api/v1/releves', $correction)->assertCreated();
+    $nouveau = SchoolReport::where('request_id', $correction['id'])->sole();
+    $agent = agentInterne('decideur');
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
+        ->get(route('admin.signalements.examiner', $nouveau))->assertOk()
+        ->assertSee(route('admin.signalements.examiner', $initial))->assertSee('Institut témoin');
+    $this->assertDatabaseCount('campuses', 0);
 });

@@ -11,6 +11,7 @@ import {
 import { refusEstPerime } from '@/domain/renvoyees';
 import type { FicheLocale } from '@/domain/fiche';
 import type { ReleveRecu } from '@/domain/types';
+import { correctionsConnues } from '@/domain/taches';
 import { libelleFonctionCourt, libelleMotif, libelleStatutReleve } from '@/domain/libelles';
 import {
   modifierLaFiche,
@@ -143,7 +144,7 @@ function depuisTelephone(f: FicheLocale): Ligne {
 /** Une fiche que NTanova a reçue ; `local` est sa copie dans le téléphone, tant qu'elle y reste (photo ou contact). */
 function depuisServeur(
   r: ReleveRecu,
-  corrigees: Set<string>,
+  corrigees: ReadonlyMap<string, string>,
   local: FicheLocale | undefined,
 ): Ligne {
   const contact = r.contactConfirmeLe
@@ -163,7 +164,8 @@ function depuisServeur(
         : r.direction === 'vue'
           ? { libelle: 'En attente', classe: 'etat-attente' }
           : null;
-  const aCorriger = r.statut === 'a_corriger' && !corrigees.has(r.id);
+  const correction = r.statut === 'a_corriger' && corrigees.get(r.id);
+  const aCorriger = r.statut === 'a_corriger' && !correction;
   // La photo ou le contact refusés : NTanova a la fiche, mais le relais doit voir ce qui n'est pas arrivé.
   const gestesDuTelephone = gestesDe(local?.etat === 'envoyee' ? undefined : local);
   // NTanova a décidé de cette fiche : le refus gardé dans le téléphone (« la photo n'est plus lisible, prévenez NTanova »)
@@ -175,10 +177,9 @@ function depuisServeur(
     id: r.id,
     nom: r.nomEnseigne,
     date: r.prisLe,
-    fiche:
-      r.statut === 'a_corriger' && corrigees.has(r.id)
-        ? { libelle: 'Correction envoyée', classe: 'etat-envoye' }
-        : { libelle: libelleStatutReleve[r.statut], classe: classeStatut[r.statut] },
+    fiche: correction
+      ? { libelle: correction, classe: 'etat-envoye' }
+      : { libelle: libelleStatutReleve[r.statut], classe: classeStatut[r.statut] },
     contact,
     message:
       r.statut === 'a_corriger' || r.statut === 'refuse'
@@ -313,7 +314,7 @@ export function MesFiches() {
 
   const idsRecus = new Set(recus.map((r) => r.id));
   const localesParId = new Map(locales.map((f) => [f.id, f]));
-  const corrigees = new Set(locales.map((f) => f.corrigeReleveId).filter((id) => id !== null));
+  const corrigees = correctionsConnues(recus, locales);
   const lignes = [
     ...locales.filter((f) => !idsRecus.has(f.id)).map(depuisTelephone),
     ...recus.map((r) => depuisServeur(r, corrigees, localesParId.get(r.id))),
@@ -462,7 +463,7 @@ export function GestesDeLaFiche({ id }: { id: string }) {
   const { locales, recus } = lu;
   const locale = locales.find((f) => f.id === id);
   const recu = recus.find((r) => r.id === id);
-  const corrigees = new Set(locales.map((f) => f.corrigeReleveId).filter((x) => x !== null));
+  const corrigees = correctionsConnues(recus, locales);
   const l = recu ? depuisServeur(recu, corrigees, locale) : locale ? depuisTelephone(locale) : null;
   if (!l) return null;
 

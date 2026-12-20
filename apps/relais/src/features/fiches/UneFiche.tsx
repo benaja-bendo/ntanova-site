@@ -10,6 +10,7 @@ import { collecteLocale } from '@/config/env';
  */
 import { useRelais } from '@/stores/useRelais';
 import { appartientAuCompte } from '@/domain/compte';
+import { correctionsConnues } from '@/domain/taches';
 import {
   ceQuiManqueEncore,
   ceQuiVientDuReleve,
@@ -115,7 +116,7 @@ export function UneFiche({ releveId }: { releveId: string }) {
   const manques = recu.statut === 'refuse' ? [] : ceQuiManqueEncore(recu);
   const sesPaies = paie ? paieDeLaFiche(paie, recu.id) : null;
   // Une correction partie du téléphone : la fiche reste « à corriger » chez NTanova jusqu'à sa décision.
-  const corrigee = locales.some((f) => f.corrigeReleveId === recu.id);
+  const corrigee = correctionsConnues(recus, locales).get(recu.id);
   const enLigne = recu.statut === 'accepte' && recu.pageEnLigne != null;
   const paieTexte = phraseDeLaPaie(recu.statut, sesPaies, paie === null);
 
@@ -167,7 +168,7 @@ export function UneFiche({ releveId }: { releveId: string }) {
         )}
         {recu.statut === 'a_corriger' && corrigee && (
           <Badge variant="neutre" className="self-start">
-            Correction envoyée
+            {corrigee}
           </Badge>
         )}
         {!(recu.statut === 'a_corriger' && corrigee) && <GestesDeLaFiche id={recu.id} />}

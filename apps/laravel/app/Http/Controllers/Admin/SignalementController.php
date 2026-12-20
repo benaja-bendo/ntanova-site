@@ -11,6 +11,7 @@ use App\Models\SchoolReport;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -35,8 +36,18 @@ class SignalementController extends Controller
     {
         $item = SchoolReport::query()->findOrFail($id);
         abort_if($item->author_id === $request->user()->id && $item->origin !== 'administration', 403);
+        $original = $enseigneReprise = null;
         if ($item->origin === 'relais') {
             $item->load('photos');
+            $reference = $item->evidence['corrigeReleveId'] ?? null;
+            if (($item->evidence['type'] ?? null) === 'correction' && Str::isUuid($reference)) {
+                $original = SchoolReport::query()->where('origin', 'relais')->where('author_id', $item->author_id)
+                    ->where('request_id', $reference)->first(['id', 'school_name', 'status']);
+                if (! $original) {
+                    $enseigneReprise = DB::table('field_submissions')->where('relay_id', $item->author_id)
+                        ->where('id', $reference)->value('sign_name');
+                }
+            }
             if ($request->user()->roles()->where('name', 'administrateur')->where('guard_name', 'web')->exists()) {
                 $item->load('contacts');
             }
@@ -53,7 +64,7 @@ class SignalementController extends Controller
                 }
             })->orderBy('name')->orderBy('id')->paginate(15)->withQueryString();
 
-        return view('admin.signalement', compact('item', 'ecoles', 'recherche'));
+        return view('admin.signalement', compact('item', 'ecoles', 'recherche', 'original', 'enseigneReprise'));
     }
 
     public function decider(Request $request, string $id, ExaminerSignalement $action): RedirectResponse

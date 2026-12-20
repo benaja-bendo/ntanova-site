@@ -6,6 +6,7 @@
 import type { EcoleACompleter, ReleveRecu } from '@/domain/types';
 import { libelleMotif } from '@/domain/libelles';
 import type { Valeur } from '@/domain/listes';
+import { correctionsConnues } from '@/domain/taches';
 
 export type GenreDeMission = 'a_corriger' | 'mission';
 
@@ -42,8 +43,9 @@ export function missionsDeLAccueil(
   dejaCorrigees: ReadonlySet<string>,
   aujourdHui: string,
 ): MissionDeLAccueil[] {
+  const recues = correctionsConnues(releves);
   const corriger: MissionDeLAccueil[] = releves
-    .filter((r) => r.statut === 'a_corriger' && !dejaCorrigees.has(r.id))
+    .filter((r) => r.statut === 'a_corriger' && !dejaCorrigees.has(r.id) && !recues.has(r.id))
     .map((r) => ({
       genre: 'a_corriger',
       id: r.id,

@@ -3,6 +3,14 @@
 @php($preuve=$item->evidence)
 <section class="dossier">
     <h2>Observation de terrain</h2>
+    @if ($original)
+        <p>Cette correction concerne
+            <a href="{{ route('admin.signalements.examiner', $original) }}">{{ $original->school_name }}</a>
+            · {{ $original::ETATS[$original->status] }}.
+        </p>
+    @elseif ($enseigneReprise)
+        <p>Relevé d’origine repris de l’ancien système · {{ $enseigneReprise }}</p>
+    @endif
     <p>Relevé du {{ \Illuminate\Support\Carbon::parse($preuve['prisLe'])->timezone('Africa/Brazzaville')->translatedFormat('j F Y à H:i') }} · {{ ['releve'=>'Relevé initial','correction'=>'Correction','contre_visite'=>'Nouvelle visite'][$preuve['type']] ?? 'Relevé' }}</p>
     @if (isset($preuve['position']))
         <p>Position relevée · {{ $preuve['position']['latitude'] }}, {{ $preuve['position']['longitude'] }}

@@ -17,6 +17,17 @@ const ecole = (e: Partial<EcoleACompleter>): EcoleACompleter =>
   ({ id: 'c', nom: '[Collège]', genre: 'locate', ...e }) as EcoleACompleter;
 
 describe('l’accueil du relais', () => {
+  it('ne redemande pas sur un autre appareil une correction déjà reçue', () => {
+    const origine = releve({ id: 'initial', statut: 'a_corriger' });
+    const correction = releve({
+      id: 'suite',
+      type: 'correction',
+      corrigeReleveId: 'initial',
+      statut: 'a_corriger',
+    });
+    const missions = missionsDeLAccueil([origine, correction], [], new Set(), '2026-12-20');
+    expect(missions.map((m) => m.id)).toEqual(['suite']);
+  });
   it('les fiches à corriger d’abord, puis les missions, la plus pressée d’abord', () => {
     const m = missionsDeLAccueil(
       [

@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { listes } from '@/domain/listes';
 import type { EcoleACompleter, ReleveRecu } from '@/domain/types';
-import { tachesDeLaCorrection, tachesDeLaMission } from '@/domain/taches';
+import { correctionsConnues, tachesDeLaCorrection, tachesDeLaMission } from '@/domain/taches';
+
+it('distingue la correction en attente sur le téléphone de celle qui a été reçue ailleurs', () => {
+  const recue = recu({ type: 'correction', corrigeReleveId: 'original' });
+  expect(correctionsConnues([recue]).get('original')).toBe('Correction envoyée');
+  for (const etat of ['a_envoyer', 'refusee'] as const) {
+    const locale = { etat, corrigeReleveId: 'original' };
+    expect(correctionsConnues([recue], [locale]).get('original')).toBe(
+      'Correction sur ce téléphone',
+    );
+  }
+});
 
 // Ce que NTanova attend du relais sur une école qu'elle lui confie, ou pour une fiche qu'elle lui renvoie
 // (ticket #55, PR 4). Le relais ne redonne que ce qui manque : une photo que NTanova a déjà n'est pas à reprendre

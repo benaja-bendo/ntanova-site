@@ -10,6 +10,27 @@
 import { libelleMotif } from '@/domain/libelles';
 import type { Valeur } from '@/domain/listes';
 import type { EcoleACompleter, ReleveRecu } from '@/domain/types';
+import type { FicheLocale } from '@/domain/fiche';
+
+/** Une correction reçue sur un autre appareil compte aussi. Une pièce encore en file reste à envoyer. */
+export function correctionsConnues(
+  recus: readonly ReleveRecu[],
+  locales: readonly Pick<FicheLocale, 'corrigeReleveId' | 'etat'>[] = [],
+) {
+  const etats = new Map<string, string>();
+  for (const recu of recus) {
+    if (recu.type === 'correction' && recu.corrigeReleveId)
+      etats.set(recu.corrigeReleveId, 'Correction envoyée');
+  }
+  for (const fiche of locales) {
+    if (!fiche.corrigeReleveId || fiche.etat === 'brouillon') continue;
+    etats.set(
+      fiche.corrigeReleveId,
+      fiche.etat === 'envoyee' ? 'Correction envoyée' : 'Correction sur ce téléphone',
+    );
+  }
+  return etats;
+}
 
 export interface Taches {
   /** La photo de l'enseigne est à prendre. Sinon NTanova l'a déjà : la reprendre est facultatif. */
