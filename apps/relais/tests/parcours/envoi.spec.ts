@@ -286,13 +286,37 @@ test('retirer une copie dont NTanova a reçu le relevé conserve la fiche du ser
   expect((await serveur(page)).noms).toEqual(['[École 1]']);
 });
 
+test.describe('première installation incomplète', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('avertit avant une coupure et permet de saisir dès que le réseau revient', async ({
+    page,
+    context,
+  }) => {
+    await ouvrirLEspace(page, context);
+    await expect(page.getByText(/Le mode hors ligne n’est pas encore prêt/)).toBeVisible();
+    const ajouter = page.getByRole('button', { name: 'Ajouter une école' });
+    await expect(ajouter).toBeEnabled();
+    await context.setOffline(true);
+    await expect(ajouter).toBeDisabled();
+    await context.setOffline(false);
+    await ajouter.click();
+    await expect(page.getByRole('heading', { name: 'Photo et lieu' })).toBeVisible();
+  });
+});
+
+async function ouvrirPuisCouper(page: Page, context: BrowserContext) {
+  await ouvrirLEspace(page, context);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  await context.setOffline(true);
+}
+
 test('un autre relais et une fiche sans auteur restent invisibles et en attente sur un téléphone partagé', async ({
   page,
   context,
 }) => {
   test.setTimeout(60_000);
-  await ouvrirLEspace(page, context);
-  await context.setOffline(true);
+  await ouvrirPuisCouper(page, context);
   await ajouterUneEcole(page, 1);
   await expect(page.getByText(/1 fiche attend le réseau/)).toBeVisible();
   await page.evaluate(
@@ -334,8 +358,7 @@ test('une suspension entre la collecte hors ligne et le retour du réseau garde 
   context,
 }) => {
   test.setTimeout(60_000);
-  await ouvrirLEspace(page, context);
-  await context.setOffline(true);
+  await ouvrirPuisCouper(page, context);
   await ajouterUneEcole(page, 1);
   await expect(page.getByText(/1 fiche attend le réseau/)).toBeVisible();
   await regler(page, 'ntanova-faux-statut', 'suspendu');
@@ -353,8 +376,7 @@ test('sur un téléphone partagé, la question du doublon ne nomme jamais la fic
   context,
 }) => {
   test.setTimeout(60_000);
-  await ouvrirLEspace(page, context);
-  await context.setOffline(true);
+  await ouvrirPuisCouper(page, context);
   await ajouterUneEcole(page, 1);
   await expect(page.getByText(/1 fiche attend le réseau/)).toBeVisible();
   await page.evaluate(

@@ -8,7 +8,7 @@ import { base, compteConnecte, garder, lireMemoire } from '@/db/base-locale';
 import { useRequete } from '@/hooks/useRequete';
 import { jourDuCongo } from '@/domain/date-declaration';
 import { aller } from '@/lib/navigation';
-import { useEnLigne } from '@/hooks/useEnLigne';
+import { useApplicationInstallee, useEnLigne } from '@/hooks/useEnLigne';
 import { useRelais } from '@/stores/useRelais';
 import { heure } from '@/components/relais/composants';
 import { cn } from '@/lib/utils';
@@ -172,6 +172,8 @@ export function EtatEnvoi({
  * 13/11 : on relève partout au Congo-Brazzaville) ; seul le lot d'entraînement se dit encore.
  */
 export function Accueil() {
+  const enLigne = useEnLigne();
+  const installee = useApplicationInstallee();
   const profil = useRequete(() => lireMemoire('profil'));
   const lot = useRequete(() => lireMemoire('lot'));
   // La semaine se compte au moment de la lecture (l'heure ne se lit pas pendant le rendu).
@@ -238,7 +240,22 @@ export function Accueil() {
           </Bande>
         )}
 
-        <Button size="hero" className="w-full" onClick={() => aller('ajouter/1')}>
+        {!installee && (
+          <Bande ton="attention" role="status" icone={<IconeAlerte />}>
+            <p>
+              Le mode hors ligne n’est pas encore prêt.{' '}
+              {enLigne
+                ? 'Gardez le réseau jusqu’à la disparition de ce message.'
+                : 'Retrouvez du réseau pour ouvrir le formulaire.'}
+            </p>
+          </Bande>
+        )}
+        <Button
+          size="hero"
+          className="w-full"
+          disabled={!installee && !enLigne}
+          onClick={() => aller('ajouter/1')}
+        >
           <IconeAjouter className="size-6" />
           {brouillon ? 'Reprendre la fiche en cours' : 'Ajouter une école'}
         </Button>
