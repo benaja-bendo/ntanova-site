@@ -50,6 +50,26 @@ async function quitter(c, origine) {
   await autre.close();
 }
 
+async function sortieCollecteFermee(profil, taille) {
+  const c = await collecter(profil, taille);
+  const p = await c.newPage();
+  await entrer(p, 'relais');
+  await p.close();
+  await quitter(c, site);
+  await c.setOffline(true);
+  const retour = await c.newPage();
+  await retour.goto(relais + '/');
+  await verrou(retour).or(bouton(retour, 'Ajouter une école')).waitFor();
+  assert.ok(
+    await verrou(retour).isVisible(),
+    'La collecte fermée a rouvert hors ligne après déconnexion du site.',
+  );
+  await c.close();
+  console.log(
+    'F · collecte fermée avant la déconnexion du site, réouverture hors ligne verrouillée.',
+  );
+}
+
 async function sortieEcole(profil, taille) {
   const { c, p, retour, fiche, temoin, ecritures } = await ouvrirHorsReseau(
     profil,
@@ -57,7 +77,13 @@ async function sortieEcole(profil, taille) {
     'alex',
     'École du baobab',
   );
-  await quitter(c, ecole);
+  // Isoler le stockage hors ligne de l'avis envoyé au navigateur qui se déconnecte.
+  // Les deux contextes utilisent la même connexion serveur, avec le seul cookie du site.
+  const enLigne = await profil(taille, {
+    storageState: { cookies: await c.cookies(site), origins: [] },
+  });
+  await quitter(enLigne, ecole);
+  await enLigne.close();
   assert.equal(await p.evaluate(() => navigator.onLine), false);
   const lecture = p.waitForResponse((r) => r.url() === relais + '/api/v1/moi');
   await retour();
@@ -75,6 +101,26 @@ async function sortieEcole(profil, taille) {
   await c.close();
   console.log(
     'F · déconnexion depuis École pendant la coupure propre à Relais. 401 au retour, zéro envoi, reprise par le seul auteur.',
+  );
+}
+
+async function sortieMemeNavigateur(profil, taille) {
+  const { c, p, retour, fiche, ecritures } = await ouvrirHorsReseau(
+    profil,
+    taille,
+    'alex',
+    'Groupe des Manguiers',
+  );
+  await quitter(c, ecole);
+  await verrou(p).waitFor();
+  await retour();
+  await lien(p, 'Se connecter').waitFor();
+  assert.deepEqual(ecritures, []);
+  assert.equal(nombreRecu([fiche.id]), 0);
+  assert.deepEqual(await surTelephone(p), [fiche]);
+  await c.close();
+  console.log(
+    'F · déconnexion depuis École dans le même navigateur, collecte verrouillée même hors ligne, photo et contact gardés.',
   );
 }
 
@@ -156,7 +202,13 @@ async function suspendre(profil, taille) {
 
 export async function verifierPartage(taille = tel, essai) {
   await dansChrome(async (profil) => {
-    for (const action of [sortieEcole, confirmationAncienne, suspendre])
+    for (const action of [
+      sortieEcole,
+      confirmationAncienne,
+      suspendre,
+      sortieCollecteFermee,
+      sortieMemeNavigateur,
+    ])
       if (!essai || action.name === essai) await action(profil, taille);
   });
 }

@@ -3,7 +3,7 @@ import { ErreurRejet, ErreurReseau, ErreurSession } from '@/domain/erreurs';
 import { diffuserSession } from '@/domain/session-canal';
 import type { Profil, Utilisateur } from '@/domain/types';
 import { appeler, autoriser, type Preuve } from './client';
-import { lireLiaison, ouvrirLiaison, verrouiller } from './liaison';
+import { fermerSiOuverte, lireLiaison, ouvrirLiaison, verrouiller } from './liaison';
 
 type Etat = Profil & Preuve & { compte: string; site: string };
 // L’onglet reste lié à la connexion avec laquelle sa page a été ouverte.
@@ -20,7 +20,7 @@ const utilisateur = (id: string): Utilisateur => ({ id, email: null });
 async function profil(): Promise<Etat> {
   const { donnees } = await appeler<Etat>('moi', { delaiMs: 12000 });
   if (!donnees?.id || !donnees.csrf || !donnees.reference || donnees.statut !== 'actif') {
-    throw new Error('Le service de collecte Laravel est indisponible.');
+    throw new Error('Le service de collecte est indisponible.');
   }
   return donnees;
 }
@@ -102,15 +102,15 @@ async function ouvrir() {
     }
     utiliser(null);
     if (e instanceof ErreurSession) {
-      if (ancien) await verrouiller(ancien.reference, false);
+      if (ancien) await fermerSiOuverte(ancien.reference);
       erreur = e.message;
-    } else
-      erreur = 'Le service de collecte Laravel est indisponible. Vérifiez le réseau et réessayez.';
+    } else erreur = 'Le service de collecte est indisponible. Vérifiez le réseau et réessayez.';
     return null;
   }
 }
 let ouverture: Promise<Utilisateur | null> | undefined;
 export const sessionLaravel: PortSession = {
+  fermerSiOuverte,
   adresses,
   resoudreFermeture,
   motifDeFermeture,
@@ -164,7 +164,7 @@ export const sessionLaravel: PortSession = {
       if (e instanceof ErreurSession) {
         utiliser(null);
         erreur = e.message;
-        if (await verrouiller(liaison.reference, false)) diffuserSession({ type: 'fin' });
+        await fermerSiOuverte(liaison.reference);
         return 'reconnecter';
       }
       if (e instanceof ErreurRejet) throw e;

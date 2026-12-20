@@ -22,6 +22,9 @@ if (config('espaces.hotes')) {
         Route::get('/', [EspaceController::class, 'entree'])->middleware(['auth', 'verified'])->name('ecole.entree');
     });
     Route::domain(config('espaces.hotes.relais'))->group(function () {
+        // Aucune ouverture de session ici, même si un autre compte s'est connecté entre-temps.
+        Route::get('/fermeture/{avis}', [ApplicationController::class, 'verrouiller'])
+            ->whereUuid('avis')->withoutMiddleware('web')->name('relais.verrou');
         Route::middleware(['auth', 'verified', 'role:relais'])->group(function () {
             Route::get('/', ApplicationController::class)->name('relais');
             Route::get('/{parcours}', ApplicationController::class)

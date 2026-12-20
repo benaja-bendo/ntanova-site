@@ -232,13 +232,40 @@ describe('la liaison hors ligne', () => {
     expect(await creerApiLaravel().session.etat()).toBe('reconnecter');
     expect(await lireLiaison()).toBeUndefined();
   });
+  it('un refus entre la vérification et le dépôt empêche aussi la réouverture hors ligne', async () => {
+    const { session, relais } = creerApiLaravel();
+    simuler([json(moi), json({}, 401)]);
+    expect(await session.etat()).toBe('pret');
+    await expect(relais.envoyerReleve(releve, 'u1')).rejects.toBeInstanceOf(ErreurSession);
+    vi.stubGlobal('navigator', { onLine: false });
+    expect(await session.ouvrir?.()).toBeNull();
+  });
 });
 
 describe('course entre onglets', () => {
+  it('un refus tardif de lecture ne supprime pas la révocation en attente', async () => {
+    const { session } = creerApiLaravel();
+    let refuser!: (rep: Response) => void;
+    const lecture = vi.fn(
+      () =>
+        new Promise<Response>((ok) => {
+          refuser = ok;
+        }),
+    );
+    vi.stubGlobal('fetch', lecture);
+    const attente = session.etat();
+    await vi.waitFor(() => expect(lecture).toHaveBeenCalledOnce());
+    await session.deconnecter();
+    refuser(json({}, 419));
+    expect(await attente).toBe('reconnecter');
+    expect(await lireLiaison()).toMatchObject({ etat: 'fermeture', reference: 'navigation' });
+  });
   it('un ancien onglet ne ferme pas la liaison suivante', async () => {
     const { session } = creerApiLaravel();
     const { ouvrirLiaison } = await import('@/api/laravel/liaison');
     await ouvrirLiaison('u2', 'autre', await lireLiaison());
+    await session.fermerSiOuverte?.(moi.reference);
+    expect(await lireLiaison()).toMatchObject({ etat: 'ouverte', id: 'u2' });
     await session.deconnecter();
     expect(await lireLiaison()).toMatchObject({ etat: 'ouverte', id: 'u2' });
     expect(await session.utilisateur()).toBeNull();

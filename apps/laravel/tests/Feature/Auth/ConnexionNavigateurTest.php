@@ -32,6 +32,24 @@ test('la connexion centrale est bornée, propre au navigateur et liée aux preuv
     expect($service->valide($compte, $nouvelle))->toBeFalse();
 });
 
+test('seule une collecte ouverte reçoit un avis temporaire lié à sa propre connexion', function () {
+    $compte = User::factory()->create();
+    $service = app(ConnexionNavigateur::class);
+    $connexion = $service->ouvrir($compte);
+    $voisine = $service->ouvrir($compte);
+    $requete = Request::create('https://relais.ntanova.test/');
+    $requete->setLaravelSession(app('session.store'));
+    $service->lier($requete, $connexion);
+    $service->fermer($connexion);
+    $avis = $service->avisDeFermeture($connexion);
+    expect($avis)->toBeString()->not->toBe($connexion)
+        ->and($service->referenceFermee($avis))->toBe(ConnexionNavigateur::referenceCollecte($connexion))
+        ->and($service->avisDeFermeture($voisine))->toBeNull()
+        ->and($service->valide($compte, $voisine))->toBeTrue();
+    $this->travel(3)->minutes();
+    expect($service->referenceFermee($avis))->toBeNull();
+});
+
 test('les routes génériques de jetons, de consentement et de clients OAuth sont absentes', function () {
     foreach (['/oauth/authorize', '/oauth/token', '/oauth/clients', '/oauth/personal-access-tokens'] as $path) {
         $this->get('https://ntanova.test'.$path)->assertNotFound();

@@ -91,7 +91,7 @@ async function indisponibilite(profil) {
   });
   await entree(p, 'relais', relais + '/');
   await verrou(p).waitFor();
-  await p.getByText(/service de collecte Laravel est indisponible/).waitFor();
+  await p.getByText(/service de collecte est indisponible/).waitFor();
   assert.ok(interruptions);
   assert.equal(await bouton(p, 'Ajouter une école').count(), 0);
   await capture(p, 'p11-indisponible');

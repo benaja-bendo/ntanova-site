@@ -49,6 +49,13 @@ final class LierSession
         }
         $ancienneVersion = $compte?->authVersion();
         $reponse = $suite($requete);
+        if ($id && $requete->routeIs('logout', 'ecole.deconnexion', 'relais.deconnexion')
+            && $reponse->isRedirection() && ! $requete->user()) {
+            $avis = $this->connexions->avisDeFermeture($id);
+            if ($avis) {
+                return redirect()->route('relais.verrou', ['avis' => $avis], 303);
+            }
+        }
         if ($espace === 'site' && $compte && $ancienneVersion !== $compte->authVersion() && $requete->user()?->is($compte)) {
             $this->connexions->actualiser($id, $compte, $ancienneVersion);
         }

@@ -33,6 +33,7 @@ export type EtatSession = 'pret' | 'hors_ligne' | 'reconnecter';
 export interface PortSession {
   /** Ouvre la session avec le serveur du compte personnel, ou reprend la liaison locale sans réseau. */
   ouvrir?(): Promise<Utilisateur | null>;
+  fermerSiOuverte?(reference: string): Promise<void>;
   resoudreFermeture?(): Promise<boolean>;
   motifDeFermeture?(): string | null;
   adresses?(): { compte: string; site: string };

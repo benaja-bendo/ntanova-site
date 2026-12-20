@@ -1,4 +1,5 @@
 import { ErreurRejet, ErreurReseau, ErreurSession } from '@/domain/erreurs';
+import { fermerSiOuverte } from './liaison';
 
 export interface Preuve {
   csrf: string;
@@ -75,16 +76,25 @@ export async function appeler<T>(
     clearTimeout(minuterie);
   }
   const statut = reponse.status;
-  if (statut === 401 || statut === 419)
+  async function interrompreSession() {
+    if (!preuve || options.fermeture) return;
+    if (autorisation?.reference === preuve.reference) autoriser(null);
+    await fermerSiOuverte(preuve.reference);
+  }
+  if (statut === 401 || statut === 419) {
+    await interrompreSession();
     throw new ErreurSession('Reconnectez-vous au compte de cette fiche.');
+  }
   if (statut !== 204 && !reponse.headers.get('content-type')?.includes('application/json')) {
-    throw new Error('Le service de collecte Laravel est indisponible.');
+    throw new Error('Le service de collecte est indisponible.');
   }
   const donnees: unknown = texte ? JSON.parse(texte) : null;
   if (reponse.ok) return { statut, donnees: donnees as T };
   const erreur = donnees as { message?: string; code?: string } | null;
-  if (statut === 403 && erreur?.code === 'acces_inactif')
+  if (statut === 403 && erreur?.code === 'acces_inactif') {
+    await interrompreSession();
     throw new ErreurSession('Accès relais suspendu.');
+  }
   if ([403, 404, 409, 413, 422].includes(statut)) {
     const message =
       statut === 409

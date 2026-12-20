@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { diffuserSession } from '@/domain/session-canal';
 
 /** Ni mot de passe, ni jeton de session, ni adresse personnelle. Seul l'auteur peut retrouver ses brouillons. */
 export type Liaison =
@@ -27,4 +28,15 @@ export function verrouiller(reference: string, attendreServeur: boolean) {
     else await db.liaison.delete('courante');
     return true;
   });
+}
+
+/** Une réponse à une ancienne requête ne confirme jamais une déconnexion différée. */
+export async function fermerSiOuverte(reference: string) {
+  const fermee = await db.transaction('rw', db.liaison, async () => {
+    const active = await lireLiaison();
+    if (active?.etat !== 'ouverte' || active.reference !== reference) return false;
+    await db.liaison.delete('courante');
+    return true;
+  });
+  if (fermee) diffuserSession({ type: 'fin' });
 }

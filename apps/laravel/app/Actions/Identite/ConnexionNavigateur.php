@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -32,6 +33,32 @@ final class ConnexionNavigateur
     public function lier(Request $requete, string $connexion): void
     {
         $requete->session()->put('connexion', ['id' => $connexion, 'hote' => $requete->getHost()]);
+        if ($requete->getHost() === config('espaces.hotes.relais')) {
+            Cache::put('collecte-ouverte:'.$connexion, true, now()->addMinutes(config('session.lifetime')));
+        }
+    }
+
+    public static function referenceCollecte(string $connexion): string
+    {
+        return hash('sha256', 'fermeture:'.$connexion);
+    }
+
+    /** L'avis ne donne aucun accès. Ni la session ni sa référence ne figurent dans l'adresse. */
+    public function avisDeFermeture(string $connexion): ?string
+    {
+        if (! Cache::pull('collecte-ouverte:'.$connexion)) {
+            return null;
+        }
+
+        $avis = (string) Str::uuid();
+        Cache::put('collecte-fermee:'.$avis, self::referenceCollecte($connexion), now()->addMinutes(2));
+
+        return $avis;
+    }
+
+    public function referenceFermee(string $avis): ?string
+    {
+        return Cache::get('collecte-fermee:'.$avis);
     }
 
     public function ouvrir(User $compte): string

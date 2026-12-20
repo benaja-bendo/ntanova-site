@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Relais;
 
 use App\Actions\Ecoles\RecevoirSignalement;
+use App\Actions\Identite\ConnexionNavigateur;
 use App\Actions\Relais\EnregistrerPieces;
 use App\Actions\Relais\SuiviReleves;
 use App\Http\Controllers\Controller;
@@ -39,7 +40,7 @@ final class CollecteController extends Controller
     private function etat(Request $request): array
     {
         // La référence publique ne permet ni de s'authentifier ni de révoquer sans cookie et CSRF.
-        return ['csrf' => $request->session()->token(), 'reference' => hash('sha256', 'fermeture:'.$request->session()->get('connexion.id'))];
+        return ['csrf' => $request->session()->token(), 'reference' => ConnexionNavigateur::referenceCollecte((string) $request->session()->get('connexion.id'))];
     }
 
     public function profil(Request $request): JsonResponse
