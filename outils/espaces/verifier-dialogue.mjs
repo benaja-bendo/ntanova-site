@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { instance, lire, version } from './environnement.mjs';
+import { dansChrome, entree, site, ecole, bureau, tel, largeur } from './chrome.mjs';
+
+assert.equal(instance, 'reprise');
+assert.equal(JSON.parse(lire('restauration.json')).version, version);
+await dansChrome(async (profil) => {
+  const visite = await (await profil(tel)).newPage();
+  const direction = await (await profil(bureau)).newPage();
+  await entree(visite, 'visite');
+  await visite.goto(site + '/ecoles/700001/');
+  await visite.getByRole('link', { name: 'Écrire à la direction' }).first().click();
+  await visite.locator('#question').fill('Peut-on commencer en janvier le soir ?');
+  await visite.locator('[name=accord]').check();
+  await largeur(visite);
+  await visite.getByRole('button', { name: 'Envoyer à la direction' }).click();
+  await entree(direction, 'centre', ecole + '/');
+  await direction.locator('a[href$="/messages"]').first().click();
+  await direction.locator('a.choix').filter({ hasText: 'À traiter' }).first().click();
+  assert.match(await direction.locator('main').innerText(), /commencer en janvier/);
+  assert.doesNotMatch(await direction.content(), /visite@exemple.test|Visite fictive/i);
+  await direction.locator('#reponse').fill('La session du soir commence en février.');
+  await direction.getByRole('button', { name: 'Envoyer la réponse' }).click();
+  await visite.goto(site + '/mon-compte/messages');
+  await visite.locator('a.choix[href*="/messages/"]').first().click();
+  assert.match(await visite.locator('main').innerText(), /commence en février/);
+  assert.doesNotMatch(await visite.content(), /centre@exemple.test/i);
+  await largeur(visite);
+  console.log('Question téléphone, réponse direction et lecture dans le compte vérifiées.');
+});
