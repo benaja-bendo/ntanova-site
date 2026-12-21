@@ -12,6 +12,7 @@ use App\Models\Campus;
 use App\Models\Institution;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
+use App\Support\AdressesEcole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,9 +51,12 @@ class EspaceController extends Controller
         return $this->vueEspace($request, $actif, $perimetre);
     }
 
-    public function espace(Request $request, string $mandat, PerimetreScolaire $perimetre): View
+    public function espace(Request $request, string $mandat, PerimetreScolaire $perimetre): View|RedirectResponse
     {
         $actif = SchoolMembership::query()->disponibles($request->user())->with(['campus', 'institution', 'fonction'])->findOrFail($mandat);
+        if (AdressesEcole::siteReference($actif) !== null) {
+            return redirect()->to(AdressesEcole::espace($actif));
+        }
 
         return $this->vueEspace($request, $actif, $perimetre);
     }
@@ -68,9 +72,9 @@ class EspaceController extends Controller
             'peutQuestions' => $peutQuestions,
             'questions' => $peutQuestions
                 ? SchoolEnquiry::query()->pourDirection($actif)->whereNull('closed_at')->whereNull('answered_at')->count() : 0,
-            'sitesArchives' => Campus::query()->visiblesPar($compte, $actif, PermissionEcole::GererArchives)->orderBy('label')->get(),
-            'accords' => collect(RubriquePublique::cases())->map(fn ($section) => ['rubrique' => $section, 'sites' => Campus::query()->visiblesPar($compte, $actif, $section->permission())->orderBy('label')->get()]),
-            'sites' => Campus::query()->visiblesPar($compte, $actif)->orderBy('label')->orderBy('id')->get(),
+            'sitesArchives' => Campus::query()->visiblesPar($compte, $actif, PermissionEcole::GererArchives)->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->get(),
+            'accords' => collect(RubriquePublique::cases())->map(fn ($section) => ['rubrique' => $section, 'sites' => Campus::query()->visiblesPar($compte, $actif, $section->permission())->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->get()]),
+            'sites' => Campus::query()->visiblesPar($compte, $actif)->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->orderBy('id')->get(),
         ]);
     }
 }

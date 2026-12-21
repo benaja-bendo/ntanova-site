@@ -48,8 +48,8 @@
         @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
             <a class="choix" href="{{ AdressesEcole::equipe($mandat) }}"><strong>Mon équipe</strong><span>Membres actifs et accès</span></a>
             <a class="choix" href="{{ AdressesEcole::fonctions($mandat) }}"><strong>Adapter les fonctions</strong><span>Permissions par rôle dans votre établissement</span></a>
-            <a class="choix" href="{{ route('ecole.invitations.index', ['mandat' => $mandat->id]) }}"><strong>Inviter un gestionnaire de page</strong><span>Délégation nominative datée</span></a>
-            <p><a href="{{ route('aide.direction.index', $mandat) }}">Difficultés transmises à la direction</a></p>
+            <a class="choix" href="{{ AdressesEcole::invitations($mandat) }}"><strong>Inviter un gestionnaire de page</strong><span>Délégation nominative datée</span></a>
+            <p><a href="{{ AdressesEcole::difficultes($mandat) }}">Difficultés transmises à la direction</a></p>
         @endif
     @endif
 

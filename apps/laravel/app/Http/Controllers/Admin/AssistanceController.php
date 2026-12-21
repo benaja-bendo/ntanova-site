@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Assistance\ExpliquerAcces;
 use App\Actions\Assistance\SuivreDifficulte;
+use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Enums\RoleEcole;
 use App\Http\Controllers\Controller;
 use App\Models\AccessCase;
 use App\Models\SchoolMembership;
+use App\Support\AdressesEcole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,10 +18,16 @@ class AssistanceController extends Controller
 {
     private const SANS_DEMARCHE = 'Choisissez la prochaine démarche avant de répondre.';
 
-    public function index(Request $request, ?string $mandat = null): View
+    public function __construct(private ResoudreMandatSite $resolution) {}
+
+    public function index(Request $request): View|RedirectResponse
     {
         $acteur = $request->user();
-        $direction = $mandat ? SchoolMembership::query()->disponibles($acteur)->where('role', RoleEcole::Directeur)->findOrFail($mandat) : null;
+        $direction = $this->direction($request);
+        if ($direction && $request->route('numero') === null && AdressesEcole::siteReference($direction) !== null) {
+            return redirect()->to(AdressesEcole::difficultes($direction));
+        }
+
         $file = $direction ? 'direction' : $this->file($request);
         $demandes = AccessCase::query()->dansLaFile($file)->whereIn('status', AccessCase::OUVERTES)
             ->where('user_id', '!=', $acteur->id)->when($direction, fn ($q) => $q->pourDirection($direction))
@@ -48,12 +56,41 @@ class AssistanceController extends Controller
         return to_route('aide.'.$file.'.index')->with('status', 'Demande mise à jour.');
     }
 
-    public function repondre(Request $request, SuivreDifficulte $action, string $mandat, string $id): RedirectResponse
+    public function repondre(Request $request, SuivreDifficulte $action): RedirectResponse
     {
+        $direction = $this->direction($request);
+        abort_if($direction === null, 404);
+        $id = (string) $request->route('id');
         $champs = $request->validate(['revision' => 'required|integer|min:1', 'reponse' => 'required|string|max:50'], ['reponse.required' => self::SANS_DEMARCHE]);
-        $action->agir($request->user(), $id, [...$champs, 'geste' => 'repondre'], 'direction', $mandat);
+        $action->agir($request->user(), $id, [...$champs, 'geste' => 'repondre'], 'direction', $direction->id);
 
-        return to_route('aide.direction.index', $mandat)->with('status', 'Réponse enregistrée.');
+        return redirect()->to(AdressesEcole::difficultes($direction))->with('status', 'Réponse enregistrée.');
+    }
+
+    private function direction(Request $request): ?SchoolMembership
+    {
+        $numero = $request->route('numero');
+        if (is_string($numero)) {
+            $mandatSouhaite = $request->query('mandat');
+            [, $direction] = $this->resolution->pourDirection(
+                $request->user(),
+                $numero,
+                is_string($mandatSouhaite) ? $mandatSouhaite : null,
+                false,
+            );
+
+            return $direction;
+        }
+
+        $mandat = $request->route('mandat');
+        if (! is_string($mandat)) {
+            return null;
+        }
+
+        return SchoolMembership::query()->disponibles($request->user())
+            ->where('role', RoleEcole::Directeur)
+            ->with(['institution', 'campus'])
+            ->findOrFail($mandat);
     }
 
     private function file(Request $request): string

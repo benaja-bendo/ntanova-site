@@ -27,6 +27,8 @@ beforeEach(function () {
 test('Ma page rassemble les 12 rubriques et offre l’aperçu famille depuis l’espace école et le mode assisté', function () {
     $this->actingAs($this->mandat->user);
     $this->get(route('ecole.espace', $this->mandat))
+        ->assertRedirect(route('ecole.page.espace', $this->site->public_number));
+    $this->get(route('ecole.page.espace', $this->site->public_number))
         ->assertOk()
         ->assertSee(route('ecole.page.hub', $this->site->public_number));
 

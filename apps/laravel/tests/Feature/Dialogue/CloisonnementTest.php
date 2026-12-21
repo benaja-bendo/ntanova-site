@@ -12,8 +12,8 @@ beforeEach(function () {
     $this->direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
     $this->auteur = User::factory()->create();
     $this->message = SchoolEnquiry::factory()->pourSite($this->site)->create(['user_id' => $this->auteur->id]);
-    $this->lire = route('ecole.dialogue.lire', [$this->direction, $this->message]);
-    $this->repondre = route('ecole.dialogue.repondre', [$this->direction, $this->message]);
+    $this->lire = route('ecole.page.questions.lire', [$this->site->public_number, $this->message]);
+    $this->repondre = route('ecole.page.questions.repondre', [$this->site->public_number, $this->message]);
 });
 
 test('la référence seule ne permet ni la lecture ni le retrait même en administration', function () {
@@ -31,7 +31,7 @@ test('les messages suivent le mandat choisi et restent cloisonnés entre les sit
     $page = SchoolMembership::factory()->gestionnaire($this->site)->for($directionNord->user)->create();
     $tiers = SchoolMembership::factory()->directeurEtablissement()->for($directionNord->user)->create();
     $this->actingAs($directionNord->user);
-    $this->get(route('ecole.espace', $page))->assertOk()->assertDontSee('Questions reçues');
+    $this->get(route('ecole.page.espace', $this->site->public_number))->assertOk()->assertDontSee('Questions reçues');
     $this->get(route('ecole.dialogue.index', $page))->assertNotFound();
     $this->get(route('ecole.dialogue.index', $directionNord))->assertOk()->assertDontSee($this->message->id);
     foreach ([$this->direction, $page, $directionNord, $tiers] as $mandat) {
@@ -39,14 +39,14 @@ test('les messages suivent le mandat choisi et restent cloisonnés entre les sit
         $this->post(route('ecole.dialogue.repondre', [$mandat, $this->message]), ['reponse' => 'Non'])->assertNotFound();
     }
     $directionGenerale = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->for($directionNord->user)->create();
-    $this->get(route('ecole.dialogue.lire', [$directionGenerale, $this->message]))->assertOk()->assertSeeText($this->message->question);
+    $this->get(route('ecole.page.questions.lire', [$this->site->public_number, $this->message, 'mandat' => $directionGenerale->id]))->assertOk()->assertSeeText($this->message->question);
     $this->get(route('ecole.dialogue.lire', [$directionNord, $this->message]))->assertNotFound();
     expect($this->message->fresh()->answered_at)->toBeNull();
 });
 
 test('un nouveau directeur ne répond jamais à sa propre question', function () {
     $mandat = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->for($this->auteur)->create();
-    $this->actingAs($this->auteur)->get(route('ecole.dialogue.index', $mandat))->assertOk()->assertDontSee($this->message->id);
+    $this->actingAs($this->auteur)->get(route('ecole.page.questions.index', $this->site->public_number))->assertOk()->assertDontSee($this->message->id);
     $this->post(route('ecole.dialogue.repondre', [$mandat, $this->message]), ['reponse' => 'Non'])->assertNotFound();
     $this->get(route('dialogue.lire', $this->message))->assertOk();
 });
@@ -96,7 +96,7 @@ test('retirer une question la rend inaccessible à la direction et conserve le f
     $this->get(route('dialogue.index'))->assertSeeText('Question retirée');
     $this->get(route('dialogue.lire', $this->message))->assertOk()->assertSeeText($this->message->question)
         ->assertSeeText('Cet échange reste dans votre compte.')->assertDontSee($retrait);
-    $this->actingAs($this->direction->user)->get(route('ecole.dialogue.index', $this->direction))->assertDontSee($this->message->id);
+    $this->actingAs($this->direction->user)->get(route('ecole.page.questions.index', $this->site->public_number))->assertDontSee($this->message->id);
     $this->get($this->lire)->assertNotFound();
     $this->post($this->repondre, ['reponse' => 'Le samedi'])->assertNotFound();
     expect($this->message->fresh()->answer)->toBe($avecReponse ? 'Le jeudi' : null);

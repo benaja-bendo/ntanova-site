@@ -44,7 +44,7 @@
                             @endif
                             <p>Demandez à l’établissement les classes ouvertes et les conditions d’entrée.</p>
                         @endif
-                        <a class="lien-icone" href="{{ $canonique }}">Voir toute la page</a>
+                        <a class="lien-icone" href="{{ $cheminPage }}">Voir toute la page</a>
                     </div>
                 @endif
                 @if($classe && isset($classes[$choix['classe'] ?? '']) && isset($rubriques['frais']))

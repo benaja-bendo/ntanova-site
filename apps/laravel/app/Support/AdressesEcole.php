@@ -3,12 +3,14 @@
 namespace App\Support;
 
 use App\Enums\RubriquePublique;
+use App\Models\AccessCase;
 use App\Models\Campus;
 use App\Models\CampusProgram;
 use App\Models\CampusSectionProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Models\SchoolEnquiry;
+use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 
 /**
@@ -23,9 +25,49 @@ final class AdressesEcole
         return config('espaces.hotes.ecole') ? '' : '/mon-ecole';
     }
 
-    public static function espace(SchoolMembership $mandat): string
+    /**
+     * Site de référence (numéro public 6 chiffres) pour construire les adresses lisibles d'un mandat.
+     * Pour un directeur d'établissement (campus_id nul), suit le numéro de la requête courante
+     * s'il appartient à l'établissement, sinon le premier site publié par numéro public croissant.
+     */
+    public static function siteReference(SchoolMembership $mandat, ?Campus $contexte = null): ?Campus
     {
+        if ($contexte && $contexte->public_number) {
+            return $contexte;
+        }
+
         $site = $mandat->campus;
+        if ($site && $site->public_number) {
+            return $site;
+        }
+
+        if ($mandat->campus_id !== null) {
+            return null;
+        }
+
+        $numeroRoute = request()->route('numero');
+        if (is_string($numeroRoute) && preg_match('/^[1-9][0-9]{5}$/', $numeroRoute) === 1) {
+            $courant = Campus::query()->ouvert()
+                ->where('institution_id', $mandat->institution_id)
+                ->where('public_number', $numeroRoute)
+                ->first();
+            if ($courant) {
+                return $courant;
+            }
+        }
+
+        return Campus::query()->ouvert()
+            ->where('institution_id', $mandat->institution_id)
+            ->whereNotNull('public_number')
+            ->orderByRaw("case publication when 'publiee' then 0 else 1 end")
+            ->orderBy('public_number')
+            ->orderBy('id')
+            ->first();
+    }
+
+    public static function espace(SchoolMembership $mandat, ?Campus $contexte = null): string
+    {
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.espace', self::parametresSite($site, $mandat));
         }
@@ -235,9 +277,9 @@ final class AdressesEcole
         return route('accords.retirer', [$mandat, $site, $rubrique, $item]);
     }
 
-    public static function questions(SchoolMembership $mandat): string
+    public static function questions(SchoolMembership $mandat, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.questions.index', self::parametresSite($site, $mandat));
         }
@@ -245,9 +287,9 @@ final class AdressesEcole
         return route('ecole.dialogue.index', $mandat);
     }
 
-    public static function question(SchoolMembership $mandat, SchoolEnquiry $message): string
+    public static function question(SchoolMembership $mandat, SchoolEnquiry $message, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.questions.lire', self::parametresSite($site, $mandat, ['id' => $message->id]));
         }
@@ -255,9 +297,9 @@ final class AdressesEcole
         return route('ecole.dialogue.lire', [$mandat, $message]);
     }
 
-    public static function questionRepondre(SchoolMembership $mandat, SchoolEnquiry $message): string
+    public static function questionRepondre(SchoolMembership $mandat, SchoolEnquiry $message, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.questions.repondre', self::parametresSite($site, $mandat, ['id' => $message->id]));
         }
@@ -265,9 +307,9 @@ final class AdressesEcole
         return route('ecole.dialogue.repondre', [$mandat, $message]);
     }
 
-    public static function questionClore(SchoolMembership $mandat, SchoolEnquiry $message): string
+    public static function questionClore(SchoolMembership $mandat, SchoolEnquiry $message, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.questions.clore', self::parametresSite($site, $mandat, ['id' => $message->id]));
         }
@@ -275,9 +317,9 @@ final class AdressesEcole
         return route('ecole.dialogue.clore', [$mandat, $message]);
     }
 
-    public static function questionSignaler(SchoolMembership $mandat, SchoolEnquiry $message): string
+    public static function questionSignaler(SchoolMembership $mandat, SchoolEnquiry $message, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.questions.signaler', self::parametresSite($site, $mandat, ['id' => $message->id]));
         }
@@ -285,9 +327,9 @@ final class AdressesEcole
         return route('ecole.dialogue.signaler', [$mandat, $message]);
     }
 
-    public static function equipe(SchoolMembership $mandat): string
+    public static function equipe(SchoolMembership $mandat, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.equipe.index', self::parametresSite($site, $mandat));
         }
@@ -295,9 +337,9 @@ final class AdressesEcole
         return route('equipe.index', $mandat);
     }
 
-    public static function equipeInviter(SchoolMembership $mandat): string
+    public static function equipeInviter(SchoolMembership $mandat, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.equipe.inviter', self::parametresSite($site, $mandat));
         }
@@ -305,9 +347,9 @@ final class AdressesEcole
         return route('equipe.inviter', $mandat);
     }
 
-    public static function equipeModifier(SchoolMembership $mandat, SchoolMembership $membre): string
+    public static function equipeModifier(SchoolMembership $mandat, SchoolMembership $membre, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.equipe.modifier', self::parametresSite($site, $mandat, ['membre' => $membre->id]));
         }
@@ -315,9 +357,9 @@ final class AdressesEcole
         return route('equipe.modifier', [$mandat, $membre]);
     }
 
-    public static function equipeQuestions(SchoolMembership $mandat, SchoolMembership $membre): string
+    public static function equipeQuestions(SchoolMembership $mandat, SchoolMembership $membre, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.equipe.questions', self::parametresSite($site, $mandat, ['membre' => $membre->id]));
         }
@@ -325,9 +367,9 @@ final class AdressesEcole
         return route('equipe.questions', [$mandat, $membre]);
     }
 
-    public static function equipeHistorique(SchoolMembership $mandat, SchoolMembership $membre): string
+    public static function equipeHistorique(SchoolMembership $mandat, SchoolMembership $membre, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.equipe.historique', self::parametresSite($site, $mandat, ['membre' => $membre->id]));
         }
@@ -336,9 +378,9 @@ final class AdressesEcole
     }
 
     /** @param array<string,mixed> $extra */
-    public static function fonctions(SchoolMembership $mandat, array $extra = []): string
+    public static function fonctions(SchoolMembership $mandat, array $extra = [], ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.fonctions.index', self::parametresSite($site, $mandat, $extra));
         }
@@ -346,14 +388,74 @@ final class AdressesEcole
         return route('fonctions.index', ['mandat' => $mandat->id] + $extra);
     }
 
-    public static function fonctionsAdapter(SchoolMembership $mandat): string
+    public static function fonctionsAdapter(SchoolMembership $mandat, ?Campus $contexte = null): string
     {
-        $site = $mandat->campus;
+        $site = self::siteReference($mandat, $contexte);
         if ($site && $site->public_number) {
             return route('ecole.page.fonctions.adapter', self::parametresSite($site, $mandat));
         }
 
         return route('fonctions.adapter', $mandat);
+    }
+
+    public static function invitations(SchoolMembership $mandat, ?Campus $contexte = null): string
+    {
+        $site = self::siteReference($mandat, $contexte);
+        if ($site && $site->public_number) {
+            return route('ecole.page.invitations.index', self::parametresSite($site, $mandat));
+        }
+
+        return route('ecole.invitations.index', ['mandat' => $mandat->id]);
+    }
+
+    public static function invitationsStore(SchoolMembership $mandat, ?Campus $contexte = null): string
+    {
+        $site = self::siteReference($mandat, $contexte);
+        if ($site && $site->public_number) {
+            return route('ecole.page.invitations.store', self::parametresSite($site, $mandat));
+        }
+
+        return route('ecole.invitations.store', ['mandat' => $mandat->id]);
+    }
+
+    public static function invitationsAnnuler(SchoolMembership $mandat, SchoolInvitation $invitation, ?Campus $contexte = null): string
+    {
+        $site = self::siteReference($mandat, $contexte);
+        if ($site && $site->public_number) {
+            return route('ecole.page.invitations.annuler', self::parametresSite($site, $mandat, ['invitation' => $invitation->id]));
+        }
+
+        return route('ecole.invitations.annuler', [$invitation, 'mandat' => $mandat->id]);
+    }
+
+    public static function invitationsRenvoyer(SchoolMembership $mandat, SchoolInvitation $invitation, ?Campus $contexte = null): string
+    {
+        $site = self::siteReference($mandat, $contexte);
+        if ($site && $site->public_number) {
+            return route('ecole.page.invitations.renvoyer', self::parametresSite($site, $mandat, ['invitation' => $invitation->id]));
+        }
+
+        return route('ecole.invitations.renvoyer', [$invitation, 'mandat' => $mandat->id]);
+    }
+
+    public static function difficultes(SchoolMembership $mandat, ?Campus $contexte = null): string
+    {
+        $site = self::siteReference($mandat, $contexte);
+        if ($site && $site->public_number) {
+            return route('ecole.page.difficultes.index', self::parametresSite($site, $mandat));
+        }
+
+        return route('aide.direction.index', $mandat);
+    }
+
+    public static function difficultesRepondre(SchoolMembership $mandat, AccessCase $cas, ?Campus $contexte = null): string
+    {
+        $site = self::siteReference($mandat, $contexte);
+        if ($site && $site->public_number) {
+            return route('ecole.page.difficultes.repondre', self::parametresSite($site, $mandat, ['id' => $cas->id]));
+        }
+
+        return route('aide.direction.repondre', [$mandat, $cas]);
     }
 
     /**

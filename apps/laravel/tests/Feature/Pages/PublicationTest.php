@@ -59,7 +59,7 @@ test('seule la dernière version approuvée est servie puis constatée, un retra
     $this->post($publier, ['revision' => 2])->assertConflict();
     expect($site->refresh()->private_status)->toBe('ouvert');
     expect($auteur->can('entrer', [$site, $mandat]))->toBeTrue();
-    $this->actingAs($auteur)->get(route('ecole.espace', $mandat))->assertOk();
+    $this->actingAs($auteur)->get(route('ecole.page.espace', $site->public_number))->assertOk();
     expect($temoin->refresh()->shifts)->toBe(['soir']);
 });
 

@@ -48,7 +48,7 @@ test('la confirmation de la fiche ne remplace ni l’accord ni la vérification 
     $this->assertDatabaseCount('publication_agreements', 0);
     $this->get($public)->assertSee('Page confirmée')->assertDontSee('Téléphone public');
     $url = route('ecole.page.accords.index', [$site->public_number, 'telephone']);
-    $this->get(route('ecole.espace', $direction))->assertSee($url);
+    $this->get(route('ecole.page.espace', $site->public_number))->assertSee($url);
     $champs = consentementTelephone($site, $direction);
     $this->get($url)->assertOk()->assertSee($champs['preuve']);
     $this->post($url, [...$champs, 'accord' => '0'])->assertSessionHasErrors('accord');

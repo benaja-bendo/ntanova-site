@@ -40,7 +40,7 @@
         @foreach ($invitations as $invitation)
             <p>{{ $invitation->email }} · {{ $invitation->libelle() }} · {{ $invitation->campus->displayName() }}</p>
         @endforeach
-        <p><a href="{{ route('ecole.invitations.index',['mandat'=>$direction->id]) }}">Renvoyer ou annuler une invitation</a></p>
+        <p><a href="{{ AdressesEcole::invitations($direction) }}">Renvoyer ou annuler une invitation</a></p>
     @endif
     <h2>Attributions</h2>
     @forelse ($equipe as $membre)

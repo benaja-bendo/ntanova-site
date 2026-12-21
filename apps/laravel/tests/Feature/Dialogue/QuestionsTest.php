@@ -39,10 +39,10 @@ test('la question voyage sans coordonnées et la réponse arrive dans le compte'
         ->and($message->answer)->toBeNull();
     $this->get(route('mon-compte'))->assertSee(route('dialogue.index'));
     $this->get(route('dialogue.index'))->assertSee(route('dialogue.lire', $message))->assertDontSee($contenu['question']);
-    $this->actingAs($direction->user)->get(route('ecole.espace', $direction))->assertSee(route('ecole.page.questions.index', $site->public_number));
+    $this->actingAs($direction->user)->get(route('ecole.page.espace', $site->public_number))->assertSee(route('ecole.page.questions.index', $site->public_number));
     $this->get(route('ecole.page.questions.index', $site->public_number))->assertOk()
         ->assertSee(route('ecole.page.questions.lire', [$site->public_number, $message]))->assertDontSee($contenu['question']);
-    $this->get(route('ecole.dialogue.lire', [$direction, $message]))->assertOk()
+    $this->get(route('ecole.page.questions.lire', [$site->public_number, $message]))->assertOk()
         ->assertSeeText($contenu['question'])->assertDontSee('<script>test</script>', false)
         ->assertDontSee($personne->name)->assertDontSee($personne->email)->assertDontSee($personne->id)
         ->assertDontSee('ne-pas-copier@example.test');

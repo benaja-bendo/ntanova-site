@@ -21,7 +21,7 @@ class FonctionsController extends Controller
 {
     public function __construct(private ResoudreMandatSite $resolution) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $direction = $this->direction($request);
         $choix = $request->validate(['modele' => ['nullable', Rule::in(array_keys(SchoolFunction::MODELES))], 'fonction' => 'nullable|uuid', 'version' => 'nullable|integer|min:1']);
@@ -32,6 +32,9 @@ class FonctionsController extends Controller
         $versions = $fonction ? DB::table('school_function_versions')->where('school_function_id', $fonction->id)->orderByDesc('revision')->get() : collect();
         $ancienne = isset($choix['version']) ? $versions->firstWhere('revision', (int) $choix['version']) : null;
         abort_if(isset($choix['version']) && ! $ancienne, 404);
+        if ($request->route('numero') === null && AdressesEcole::siteReference($direction) !== null) {
+            return redirect()->to(AdressesEcole::fonctions($direction, array_filter($choix, fn (mixed $v): bool => $v !== null)));
+        }
         $nom = $ancienne->name ?? $fonction->name ?? SchoolFunction::MODELES[$modele]['nom'];
         $droits = $ancienne ? json_decode($ancienne->permissions, true, flags: JSON_THROW_ON_ERROR) : ($fonction->permissions ?? SchoolFunction::MODELES[$modele]['permissions']);
         $sites = Campus::query()->ouvert()->where('institution_id', $direction->institution_id)

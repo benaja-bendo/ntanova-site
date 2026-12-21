@@ -19,6 +19,15 @@ Route::middleware(['auth', 'verified'])->controller(EspaceController::class)->gr
     Route::get('/mon-ecole/mandats/{mandat}', 'espace')->whereUuid('mandat')->name('ecole.espace');
 });
 
+Route::middleware(['auth', 'verified', ChoisirMandat::class])
+    ->prefix(AdressesEcole::prefixe().'/{numero}/invitations')->where(['numero' => '[1-9][0-9]{5}'])
+    ->name('ecole.page.invitations.')->group(function () {
+        Route::get('/', [InvitationEcoleController::class, 'index'])->name('index');
+        Route::post('/', [InvitationEcoleController::class, 'store'])->name('store');
+        Route::post('/{invitation}/annuler', [InvitationEcoleController::class, 'annuler'])->whereUuid('invitation')->name('annuler');
+        Route::post('/{invitation}/renvoyer', [InvitationEcoleController::class, 'renvoyer'])->whereUuid('invitation')->name('renvoyer');
+    });
+
 Route::middleware(['auth', 'verified', ChoisirMandat::class])->prefix('mon-ecole/invitations')->name('ecole.invitations.')->group(function () {
     Route::get('/', [InvitationEcoleController::class, 'index'])->name('index');
     Route::post('/', [InvitationEcoleController::class, 'store'])->name('store');

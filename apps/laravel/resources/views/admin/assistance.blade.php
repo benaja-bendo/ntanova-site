@@ -1,5 +1,11 @@
+@use('App\Support\AdressesEcole')
 <x-mise-en-page titre="Difficultés d’accès">
-    @if ($direction)<x-contexte :mandat="$direction"/>@else<a href="{{ route('admin') }}">Administration</a>@endif
+    @if ($direction)
+        <x-contexte :mandat="$direction"/>
+        <p><a class="lien-compte" href="{{ AdressesEcole::espace($direction) }}">Retour à mon espace école</a></p>
+    @else
+        <a href="{{ route('admin') }}">Administration</a>
+    @endif
     <p>{{ \App\Models\AccessCase::FILES[$file] }}</p>
     @forelse ($demandes as $cas)
         <article class="dossier">
@@ -7,7 +13,7 @@
             <p>Demandé le {{ $cas->created_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}</p>
             @if ($direction)
                 <p>{{ $cas->user->name }} · {{ $cas->campus->displayName() }}</p>
-                <form method="post" action="{{ route('aide.direction.repondre',[$direction,$cas]) }}">
+                <form method="post" action="{{ AdressesEcole::difficultesRepondre($direction, $cas) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $cas->revision }}">
                     <x-reponse-aide :cas="$cas"/>

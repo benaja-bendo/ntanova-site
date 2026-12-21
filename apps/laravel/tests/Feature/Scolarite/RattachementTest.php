@@ -63,7 +63,7 @@ test('deux homonymes, un dossier sans compte et un lien vérifié par année san
     $site = Campus::factory()->publiee()->create(['label' => 'Centre', 'public_number' => 615932, 'public_slug' => 'les-palmiers']);
     $dir = SchoolMembership::factory()->directeurDuSite($site)->create();
     $gestion = route('scolarite.gestion', [$dir, $site]);
-    $this->actingAs($dir->user)->get(route('ecole.espace', $dir))->assertSee($gestion);
+    $this->actingAs($dir->user)->get(route('ecole.page.espace', $site->public_number))->assertSee($gestion);
     $this->get($gestion)->assertOk()->assertSee('Préparer une inscription');
     $champs = nouvelleInscription();
     $this->post($gestion, $champs)->assertSessionHasNoErrors();

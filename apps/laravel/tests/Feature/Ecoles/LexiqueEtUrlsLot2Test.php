@@ -5,6 +5,7 @@ use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\Campus;
 use App\Models\CampusProgram;
 use App\Models\CampusSectionProposal;
+use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\AdressesEcole;
@@ -146,6 +147,74 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
         'label' => 'Site Modifié',
         'name' => 'Tentative Nom Commun',
     ])->assertForbidden();
+    // Multi-sites + direction d'établissement (campus_id nul) :
+    // 1. Le tableau de bord trie par public_number (710001 avant 710002),
+    // 2. Tous les liens (questions, equipe, fonctions, invitations, difficultes, retour espace) utilisent /mon-ecole/710001/...,
+    // 3. Toutes les anciennes URL /mon-ecole/mandats/<uuid>/... redirigent en 302 (aucun doublon 200).
+    $siteCentre = Campus::factory()->publiee()->create([
+        'public_number' => 710011,
+        'public_slug' => 'flamboyants-centre',
+        'label' => 'Campus Centre',
+    ]);
+    $siteAnnexe = Campus::factory()->for($siteCentre->institution)->publiee()->create([
+        'public_number' => 710012,
+        'public_slug' => 'flamboyants-annexe',
+        'label' => 'Annexe Ngoyo',
+    ]);
+    $directeurGeneral = SchoolMembership::factory()->directeurEtablissement($siteCentre->institution)->create();
+    $this->actingAs($directeurGeneral->user);
+
+    $this->get('/mon-ecole/710011')
+        ->assertOk()
+        ->assertSeeInOrder(['Campus Centre', 'Annexe Ngoyo'])
+        ->assertSee('/mon-ecole/710011/questions', false)
+        ->assertSee('/mon-ecole/710011/equipe', false)
+        ->assertSee('/mon-ecole/710011/fonctions', false)
+        ->assertSee('/mon-ecole/710011/invitations', false)
+        ->assertSee('/mon-ecole/710011/difficultes', false)
+        ->assertDontSee('/mon-ecole/mandats/', false);
+
+    $this->get('/mon-ecole/710011/ma-page')
+        ->assertOk()
+        ->assertSee('href="'.url('/mon-ecole/710011').'"', false)
+        ->assertDontSee('/mon-ecole/mandats/', false);
+
+    foreach ([
+        route('ecole.espace', $directeurGeneral) => url('/mon-ecole/710011'),
+        route('ecole.dialogue.index', $directeurGeneral) => url('/mon-ecole/710011/questions'),
+        route('equipe.index', $directeurGeneral) => url('/mon-ecole/710011/equipe'),
+        route('fonctions.index', $directeurGeneral) => url('/mon-ecole/710011/fonctions'),
+        route('ecole.invitations.index', ['mandat' => $directeurGeneral->id]) => url('/mon-ecole/710011/invitations'),
+        route('aide.direction.index', $directeurGeneral) => url('/mon-ecole/710011/difficultes'),
+    ] as $ancien => $cible) {
+        $this->get($ancien)->assertRedirect($cible);
+    }
+
+    // Les liens de classes et formations sur la page publique sont relatifs (ne figent jamais l'hôte APP_URL)
+    config(['app.url' => 'http://192.168.0.78:18095']);
+    $siteCentre->cycles()->create(['cycle' => 'primaire']);
+    CampusProgram::factory()->for($siteCentre)->create([
+        'cycle' => 'primaire',
+        'title' => 'Anglais professionnel du soir',
+        'public_code' => 'anglais-soir',
+    ]);
+    $this->get('/ecoles/flamboyants-centre-710011/')
+        ->assertOk()
+        ->assertSee('href="/ecoles/flamboyants-centre-710011/?classe=primaire"', false)
+        ->assertSee('href="/ecoles/flamboyants-centre-710011/?formation=anglais-soir"', false)
+        ->assertDontSee('href="http://192.168.0.78:18095/ecoles/flamboyants-centre-710011/?', false);
+
+    // Badge « 1 réponse » sur /mon-compte : présent si échange ouvert avec réponse, absent dès que l'échange est clos
+    $visiteur = User::factory()->create();
+    $echange = SchoolEnquiry::factory()->pourSite($siteCentre)->create([
+        'user_id' => $visiteur->id,
+        'answered_at' => now(),
+        'answer' => 'Réponse de la direction.',
+        'answer_membership_id' => $directeurGeneral->id,
+    ]);
+    $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertSeeText('1 réponse');
+    $echange->forceFill(['closed_at' => now(), 'closed_by' => $visiteur->id])->save();
+    $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertDontSeeText('1 réponse');
 });
 
 test('multi-hôtes (ecole.ntanova.test) : chemins /{numero}/ma-page/{slug}, isolation d’hôte et compatibilité UUID', function () {

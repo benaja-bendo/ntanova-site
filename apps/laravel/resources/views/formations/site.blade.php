@@ -59,6 +59,6 @@
     @endforelse
     {{ $propositions->fragment('suivi')->links() }}
     @if ($mandat)
-        <a class="lien-compte" href="{{ AdressesEcole::espace($mandat) }}">Mon espace école</a>
+        <a class="lien-compte" href="{{ AdressesEcole::espace($mandat, $site) }}">Mon espace école</a>
     @endif
 </x-mise-en-page>

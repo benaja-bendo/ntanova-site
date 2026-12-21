@@ -4,7 +4,7 @@
     @if($cycles)
         <ul class="cycles">
             @foreach($cycles as $valeur => $libelle)
-                <li><a href="{{ $canonique }}?classe={{ $valeur }}" @if($classe===$libelle) aria-current="true" @endif>{{ $libelle }}</a></li>
+                <li><a href="{{ $cheminPage }}?classe={{ $valeur }}" @if($classe===$libelle) aria-current="true" @endif>{{ $libelle }}</a></li>
             @endforeach
         </ul>
     @endif
@@ -12,7 +12,7 @@
         <h3>Classes mentionnées sur cette page</h3>
         <ul class="cycles">
             @foreach($classes as $code=>$nomClasse)
-                <li><a href="{{ $canonique }}?classe={{ $code }}" @if(($choix['classe'] ?? '')===$code) aria-current="true" @endif>{{ $nomClasse }}</a></li>
+                <li><a href="{{ $cheminPage }}?classe={{ $code }}" @if(($choix['classe'] ?? '')===$code) aria-current="true" @endif>{{ $nomClasse }}</a></li>
             @endforeach
         </ul>
     @endif

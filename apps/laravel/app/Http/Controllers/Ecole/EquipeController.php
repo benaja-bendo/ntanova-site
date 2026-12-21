@@ -22,9 +22,13 @@ class EquipeController extends Controller
 {
     public function __construct(private ResoudreMandatSite $resolution) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $direction = $this->direction($request);
+        if ($request->route('numero') === null && AdressesEcole::siteReference($direction) !== null) {
+            return redirect()->to(AdressesEcole::equipe($direction));
+        }
+
         $sites = Campus::query()->ouvert()->where('institution_id', $direction->institution_id)
             ->when($direction->campus_id, fn ($q) => $q->whereKey($direction->campus_id))->orderBy('label')->get();
         $fonctions = SchoolFunction::query()->where('institution_id', $direction->institution_id)
@@ -73,11 +77,15 @@ class EquipeController extends Controller
             : 'La délégation de réponse aux questions a été retirée.');
     }
 
-    public function historique(Request $request): View
+    public function historique(Request $request): View|RedirectResponse
     {
         $membre = (string) $request->route('membre');
         $direction = $this->direction($request);
         $personne = SchoolMembership::query()->equipe($direction)->with(['user:id,name', 'campus:id,label', 'fonction'])->findOrFail($membre);
+        if ($request->route('numero') === null && AdressesEcole::siteReference($direction) !== null) {
+            return redirect()->to(AdressesEcole::equipeHistorique($direction, $personne));
+        }
+
         $journal = Activity::query()->whereIn('log_name', ['mandats', 'equipe'])->where('subject_type', $personne->getMorphClass())
             ->where('subject_id', $personne->id)->latest('id')->paginate(30);
 

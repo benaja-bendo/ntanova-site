@@ -1,7 +1,7 @@
 @use('App\Support\Enseignement')
 @php
     $code = $formation->public_code;
-    $lien = $canonique.'?formation='.$code;
+    $lien = $cheminPage.'?formation='.$code;
     $descriptif = Enseignement::details($formation);
     $seances = $selectionnee && $groupe ? collect([$groupe]) : $sessions[$code];
 @endphp

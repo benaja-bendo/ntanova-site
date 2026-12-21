@@ -22,7 +22,8 @@ final readonly class PresenterSite
         $nom = $ecole->name;
         $lieu = implode(' · ', array_unique(array_filter([$site->neighbourhood, $site->district, $site->city])));
         $titre = implode(' — ', array_unique(array_filter([$nom, $site->label, $site->city])));
-        $canonique = AdressesPubliques::absolue(route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/');
+        $cheminPage = route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';
+        $canonique = AdressesPubliques::absolue($cheminPage);
         $public = $this->confirmation->presentation($site);
         $offres = $this->offres->handle($site, $choix, $public['classesAccord']);
         $mediasMasques = CampusSectionProposal::query()->aSuivre()
@@ -71,7 +72,7 @@ final readonly class PresenterSite
         $description = Str::limit($titre.'. '.($resume ? $resume.'. ' : '').($site->landmark ?: 'Consultez les renseignements sur ce site et préparez vos questions.'), 161);
 
         return [
-            ...$public, ...$offres, ...compact('resume', 'joignable', 'logo', 'couverture', 'galerie', 'whatsapp', 'sourceTelephone', 'site', 'ecole', 'nom', 'lieu', 'titre', 'description', 'canonique', 'autres', 'donnees',
+            ...$public, ...$offres, ...compact('resume', 'joignable', 'logo', 'couverture', 'galerie', 'whatsapp', 'sourceTelephone', 'site', 'ecole', 'nom', 'lieu', 'titre', 'description', 'canonique', 'cheminPage', 'autres', 'donnees',
                 'telephone', 'position', 'terrain', 'origine', 'court', 'choix'),
             'type' => Enseignement::TYPES[$ecole->kind] ?? null,
             'numero' => $site->public_number,

@@ -47,7 +47,7 @@ test('le contexte de formation est transmis depuis la page et la boucle Ma page 
 
     // Côté école : formation affichée + lien direct vers Formations sur Ma page
     $this->actingAs($direction->user)
-        ->get(route('ecole.dialogue.lire', [$direction, $message]))
+        ->get(route('ecole.page.questions.lire', [$site->public_number, $message]))
         ->assertOk()
         ->assertSeeText('Anglais intensif soir')
         ->assertSee(route('ecole.page.formations', $site->public_number));
@@ -73,8 +73,8 @@ test('la direction peut deleguer les questions au secretariat ou a un gestionnai
 
     // Le gestionnaire voit désormais la boîte et peut répondre
     $this->actingAs($gestionnaire->user)
-        ->get(route('ecole.espace', $gestionnaire))->assertOk()->assertSeeText('Questions reçues');
-    $this->get(route('ecole.dialogue.lire', [$gestionnaire, $message]))->assertOk();
+        ->get(route('ecole.page.espace', $site->public_number))->assertOk()->assertSeeText('Questions reçues');
+    $this->get(route('ecole.page.questions.lire', [$site->public_number, $message]))->assertOk();
     $this->post(route('ecole.dialogue.repondre', [$gestionnaire, $message]), ['reponse' => 'Les cours sont du lundi au jeudi.'])->assertRedirect();
     expect($message->refresh()->answered_at)->not->toBeNull();
 
@@ -92,7 +92,7 @@ test('la direction peut deleguer les questions au secretariat ou a un gestionnai
         'school_function_id' => $fonction->id,
     ]);
     expect(app(DirectionJoignable::class)->handle($site, $direction->user))->toBeTrue();
-    $this->actingAs($secretaire->user)->get(route('ecole.dialogue.lire', [$secretaire, $message]))->assertOk();
+    $this->actingAs($secretaire->user)->get(route('ecole.page.questions.lire', [$site->public_number, $message]))->assertOk();
 
     // Retrait de la délégation au gestionnaire : accès immédiatement coupé
     $this->actingAs($direction->user)

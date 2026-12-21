@@ -84,7 +84,7 @@ test('ni le titre de directeur, ni un autre groupe, ni un autre cours ne permett
     $nord = inscriptionFictive(Campus::factory()->for($site->institution)->create(['label' => 'Nord']));
     $groupe = coursFictif($nord['inscription'], $nord['direction'], $droits);
     $url = fn (TeachingAssignment $cours) => route('enseignement.resultat', [$cours, $annee]);
-    $this->actingAs($eleve)->get(route('ecole.espace', $direction))->assertOk();
+    $this->actingAs($eleve)->get(route('ecole.page.espace', $site->public_number))->assertOk();
     $this->post($url($moi), resultatFictif('saisir', 0, ['note' => 20]))->assertNotFound();
     $this->get(route('enseignement.cours', $moi))->assertDontSee($annee->dossier->alias);
     $this->actingAs($groupe->user)->post($url($groupe), resultatFictif('saisir', 0, ['note' => 20]))->assertNotFound();

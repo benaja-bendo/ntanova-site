@@ -179,7 +179,7 @@ test('l’agent suspend les accès et les rouvre sans toucher à la fiche', func
     $url = route('admin.gouvernance.espace', [$site->institution, $site]);
     foreach ([['ouvert', 'suspendu', 404], ['suspendu', 'ouvert', 200]] as [$de,$vers,$code]) {
         $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, ['initial' => $de, 'statut' => $vers, 'motif' => 'Demande documentée'])->assertSessionHasNoErrors();
-        $this->actingAs($mandat->user)->get(route('ecole.espace', $mandat))->assertStatus($code);
+        $this->actingAs($mandat->user)->get(route('ecole.page.espace', $site->public_number))->assertStatus($code);
         $this->get('/ecoles/test-615932/')->assertOk();
     }
 });

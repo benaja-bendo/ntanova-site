@@ -70,7 +70,7 @@ final class ResoudreMandatSite
     {
         $requete = $publieUniquement
             ? Campus::query()->publiques()->ouvert()
-            : Campus::query()->active();
+            : Campus::query()->ouvert();
 
         return $requete->with('institution')->where('public_number', $numero)->firstOrFail();
     }

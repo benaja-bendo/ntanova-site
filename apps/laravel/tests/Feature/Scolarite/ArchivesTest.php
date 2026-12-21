@@ -49,7 +49,7 @@ test('la clôture termine l’espace étudiant courant, le cours et l’autre é
     $this->get(route('enseignement.cours', $cours))->assertSee('Professeur')->assertDontSee('Ancien étudiant');
     $this->get(route('enseignement.cours', $cours))->assertOk();
     $this->get(route('scolarite.etudiant', $autre['lien']))->assertOk();
-    $this->actingAs($dir->user)->get(route('ecole.espace', $dir))->assertSee($gestion);
+    $this->actingAs($dir->user)->get(route('ecole.page.espace', $site->public_number))->assertSee($gestion);
     $this->get($gestion)->assertSee($eleve->email)->assertSee($doc->title)->assertDontSee($doc->body);
     $this->post($pret, ['confirmation' => 1])->assertSessionHasErrors('fin');
     $this->post($pret, autorisationFictive(0))->assertSessionHasErrors('fin');

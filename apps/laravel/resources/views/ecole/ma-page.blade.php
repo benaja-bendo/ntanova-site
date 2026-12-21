@@ -95,6 +95,6 @@
     @endif
 
     @if ($mandat)
-        <p><a class="lien-compte" href="{{ AdressesEcole::espace($mandat) }}">Retour à mon espace école</a></p>
+        <p><a class="lien-compte" href="{{ AdressesEcole::espace($mandat, $site) }}">Retour à mon espace école</a></p>
     @endif
 </x-mise-en-page>

@@ -125,7 +125,7 @@ test('une direction peut enseigner sur invitation d’une autre direction compé
     expect($attente->fresh()->revoked_at)->not->toBeNull()->and($cours->fresh()->revoked_at)->toBeNull();
     $this->post(route('enseignement.repondre', $cours), ['geste' => 'retirer', 'confirmation' => 1, 'revision' => 2])->assertSessionHasNoErrors();
     $this->get(route('enseignement.cours', $cours))->assertNotFound();
-    $this->get(route('ecole.espace', $dir))->assertOk();
+    $this->get(route('ecole.page.espace', $site->public_number))->assertOk();
 });
 
 test('la date limite de réponse et le départ complet sont relus même dans une session existante', function () {

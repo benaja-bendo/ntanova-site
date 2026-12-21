@@ -33,7 +33,7 @@ beforeEach(function () {
 });
 
 test('la direction prévisualise une proposition liée à son site, sans publication immédiate', function () {
-    $this->get(route('ecole.espace', $this->mandat))->assertOk()->assertSee($this->accueil);
+    $this->get(route('ecole.page.espace', $this->site->public_number))->assertOk()->assertSee($this->accueil);
     $this->get($this->accueil)->assertOk()->assertSeeText('Anglais')->assertSee($this->url);
     $initiale = preuveDeFormation($this->get($this->url));
     $this->post($this->url, ['geste' => 'envoyer', 'preuve' => $initiale, 'accord' => 1])->assertConflict();

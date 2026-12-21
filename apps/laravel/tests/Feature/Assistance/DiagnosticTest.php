@@ -90,7 +90,9 @@ test('la personne choisit le mauvais site, seule sa direction peut répondre et 
     $champs = ['revision' => 2, 'reponse' => 'ecole'];
     $this->actingAs($autre->user)->get(route('aide.direction.index', $autre))->assertDontSee($compte->name);
     $this->post(route('aide.direction.repondre', [$autre, $item]), $champs)->assertNotFound();
-    $this->actingAs($direction->user)->get(route('aide.direction.index', $direction))->assertSee($compte->name)->assertDontSee('Centre confidentiel')->assertDontSee($poste->id);
+    $this->actingAs($direction->user)->get(route('aide.direction.index', $direction))
+        ->assertRedirect(route('ecole.page.difficultes.index', $site->public_number));
+    $this->get(route('ecole.page.difficultes.index', $site->public_number))->assertSee($compte->name)->assertDontSee('Centre confidentiel')->assertDontSee($poste->id);
     $this->post(route('aide.direction.repondre', [$direction, $item]), $champs)->assertRedirect();
     expect($compte->schoolMemberships()->count())->toBe(1);
 });

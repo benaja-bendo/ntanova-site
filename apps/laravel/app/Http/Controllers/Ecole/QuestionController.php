@@ -21,9 +21,13 @@ class QuestionController extends Controller
 {
     public function __construct(private ResoudreMandatSite $resolution) {}
 
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $habilite = $this->habilite($request);
+        if ($request->route('numero') === null && AdressesEcole::siteReference($habilite) !== null) {
+            return redirect()->to(AdressesEcole::questions($habilite));
+        }
+
         $messages = SchoolEnquiry::query()->pourDirection($habilite)
             ->with('messages:id,enquiry_id,sender_side,created_at')
             ->select(['id', 'destination', 'topic', 'context_label', 'consented_at', 'answered_at', 'closed_at', 'abuse_reported_at'])
@@ -34,11 +38,14 @@ class QuestionController extends Controller
         return view('dialogue.direction', ['mandat' => $habilite, 'messages' => $messages]);
     }
 
-    public function lire(Request $request): View
+    public function lire(Request $request): View|RedirectResponse
     {
         $id = (string) $request->route('id');
         $habilite = $this->habilite($request);
         $message = SchoolEnquiry::query()->pourDirection($habilite)->with(['messages', 'campus'])->findOrFail($id);
+        if ($request->route('numero') === null && AdressesEcole::siteReference($habilite) !== null) {
+            return redirect()->to(AdressesEcole::question($habilite, $message));
+        }
 
         return view('dialogue.question', [
             'mandat' => $habilite,

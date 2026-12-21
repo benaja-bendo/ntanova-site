@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Enums\RoleEcole;
 use App\Models\SchoolMembership;
 use Closure;
@@ -11,8 +12,24 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ChoisirMandat
 {
+    public function __construct(private ResoudreMandatSite $resolution) {}
+
     public function handle(Request $request, Closure $next): Response
     {
+        $numero = $request->route('numero');
+        if (is_string($numero)) {
+            $mandatSouhaite = $request->query('mandat');
+            [, $mandat] = $this->resolution->pourDirection(
+                $request->user(),
+                $numero,
+                is_string($mandatSouhaite) ? $mandatSouhaite : null,
+                false,
+            );
+            $request->attributes->set('mandat', $mandat);
+
+            return $next($request);
+        }
+
         $disponibles = SchoolMembership::query()->disponibles($request->user());
         if ($request->query->has('mandat')) {
             $id = $request->query('mandat');
