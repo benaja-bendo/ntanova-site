@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Ecole;
 use App\Actions\Ecoles\AccesEcoles;
 use App\Actions\Scolarite\PerimetreScolaire;
 use App\Enums\PermissionEcole;
-use App\Enums\RoleEcole;
 use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
@@ -47,11 +46,14 @@ class EspaceController extends Controller
         $compte = $request->user();
         $actif = SchoolMembership::query()->disponibles($compte)->with(['campus', 'institution', 'fonction'])->findOrFail($mandat);
 
+        $peutQuestions = SchoolMembership::query()->autorise($compte, PermissionEcole::RepondreQuestions, $actif)->exists();
+
         return view('ecole.espace', [
             'mandat' => $actif, 'sitesScolaires' => $perimetre->sites($compte, $actif),
             'sitesFormations' => Campus::query()->publiques()->visiblesPar($compte, $actif, PermissionEcole::ProposerSite)->pluck('id'),
-            'questions' => $actif->role === RoleEcole::Directeur
-                ? SchoolEnquiry::query()->pourDirection($actif)->whereNull('answered_at')->count() : 0,
+            'peutQuestions' => $peutQuestions,
+            'questions' => $peutQuestions
+                ? SchoolEnquiry::query()->pourDirection($actif)->whereNull('closed_at')->whereNull('answered_at')->count() : 0,
             'sitesArchives' => Campus::query()->visiblesPar($compte, $actif, PermissionEcole::GererArchives)->orderBy('label')->get(),
             'accords' => collect(RubriquePublique::cases())->map(fn ($section) => ['rubrique' => $section, 'sites' => Campus::query()->visiblesPar($compte, $actif, $section->permission())->orderBy('label')->get()]),
             'sites' => Campus::query()->visiblesPar($compte, $actif)->orderBy('label')->orderBy('id')->get(),

@@ -49,6 +49,16 @@
             <p><strong>{{ $membre->etatLisible() }}</strong></p>
             <x-dates-mandat :debut="$membre->starts_at" :fin="$membre->ends_at"/>
             <p><a href="{{ route('equipe.historique',[$direction,$membre]) }}">Historique de cette attribution</a></p>
+            @if (!$membre->revoked_at && in_array($membre->role, [\App\Enums\RoleEcole::GestionnaireDePage, \App\Enums\RoleEcole::ResponsableDePage], true))
+                <form method="post" action="{{ route('equipe.questions', [$direction, $membre]) }}">
+                    @csrf
+                    <input type="hidden" name="autoriser" value="{{ $membre->can_answer_enquiries ? '0' : '1' }}">
+                    <p class="indication">
+                        Questions des visiteurs : <strong>{{ $membre->can_answer_enquiries ? 'Autorisé à répondre' : 'Non autorisé' }}</strong>
+                        · <button type="submit" class="action-secondaire">{{ $membre->can_answer_enquiries ? 'Retirer ce droit' : 'Autoriser à répondre' }}</button>
+                    </p>
+                </form>
+            @endif
             @if (!$membre->revoked_at && (!$membre->ends_at || $membre->ends_at->isFuture()))
                 <details>
                     <summary>Modifier l’accès</summary>

@@ -1,6 +1,9 @@
 <x-mise-en-page titre="Écrire à la direction">
     <p class="contexte"><strong>{{ \App\Models\SchoolEnquiry::destination($site) }}</strong></p>
-    <p>NTanova ne joint ni votre nom ni vos coordonnées. Si la direction répond, vous retrouverez sa réponse dans <a href="{{ route('dialogue.index') }}">vos messages</a>.</p>
+    @if (! empty($programme))
+        <p class="contexte">À propos de la formation : <strong>{{ $programme->title }}</strong></p>
+    @endif
+    <p>NTanova ne joint ni votre nom ni vos coordonnées. Aucun délai de réponse n’est garanti : si l’établissement répond, vous serez prévenu par courriel (sans contenu sensible) et retrouverez sa réponse dans <a href="{{ route('dialogue.index') }}">vos messages</a>.</p>
 
     <form method="post" action="{{ route('dialogue.envoyer', $site->public_number) }}" class="dossier" autocomplete="off">
         @csrf
@@ -27,12 +30,12 @@
 
         <label><input type="checkbox" name="accord" value="1" required
             @if(isset($erreurs) && $erreurs->has('accord')) aria-invalid="true" aria-describedby="erreur-accord" @endif>
-            J’accepte de transmettre ma question à la direction de ce site.
+            J’accepte de transmettre ma question à l’établissement concerné.
         </label>
         @if (isset($erreurs) && $erreurs->has('accord'))
             <p id="erreur-accord" class="erreur" role="alert">{{ $erreurs->first('accord') }}</p>
         @endif
-        <button type="submit">Envoyer à la direction</button>
+        <button type="submit">Envoyer la question</button>
     </form>
     <a class="lien-compte" href="{{ $site->adressePublique() }}/">Revenir à la page de l’établissement</a>
 </x-mise-en-page>

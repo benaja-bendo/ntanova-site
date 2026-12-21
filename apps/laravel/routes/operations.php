@@ -28,5 +28,7 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
 });
 
 Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])
-    ->get('/admin/utilisateurs', [UtilisateursController::class, 'index'])
-    ->name('admin.utilisateurs.index');
+    ->prefix('/admin/utilisateurs')->name('admin.utilisateurs.')->controller(UtilisateursController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/{compte}/dialogue', 'basculerDialogue')->whereUuid('compte')->name('dialogue');
+    });

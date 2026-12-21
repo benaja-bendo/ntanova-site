@@ -9,6 +9,7 @@ Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 't
         Route::get('/', 'index')->name('index');
         Route::post('/inviter', 'inviter')->name('inviter');
         Route::post('/{membre}', 'modifier')->whereUuid('membre')->name('modifier');
+        Route::post('/{membre}/questions', 'questions')->whereUuid('membre')->name('questions');
         Route::get('/{membre}/historique', 'historique')->whereUuid('membre')->name('historique');
     });
 

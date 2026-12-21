@@ -13,12 +13,18 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use Spatie\Permission\Traits\HasRoles;
 
+/**
+ * @property Carbon|null $dialogue_blocked_at
+ * @property string|null $dialogue_blocked_reason
+ * @property string|null $dialogue_blocked_by
+ */
 #[Fillable(['name', 'email', 'password'])]
 #[Hidden(['backup_two_factor_secret', 'google_subject', 'password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
@@ -35,6 +41,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     {
         return [
             'email_verified_at' => 'datetime',
+            'dialogue_blocked_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -47,6 +54,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     public function schoolMemberships(): HasMany
     {
         return $this->hasMany(SchoolMembership::class);
+    }
+
+    public function estBloqueDialogue(): bool
+    {
+        return $this->dialogue_blocked_at !== null;
     }
 
     public function estRelais(): bool

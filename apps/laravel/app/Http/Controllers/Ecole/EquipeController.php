@@ -48,6 +48,23 @@ class EquipeController extends Controller
         return back()->with('status', 'Attribution mise à jour.');
     }
 
+    public function questions(Request $request, string $mandat, string $membre): RedirectResponse
+    {
+        $direction = $this->direction($request, $mandat);
+        $personne = SchoolMembership::query()->equipe($direction)
+            ->whereIn('role', [RoleEcole::GestionnaireDePage, RoleEcole::ResponsableDePage])
+            ->whereNull('revoked_at')->findOrFail($membre);
+        $autoriser = (bool) $request->boolean('autoriser');
+        $personne->forceFill(['can_answer_enquiries' => $autoriser])->save();
+
+        activity('equipe')->causedBy($request->user())->performedOn($personne)->event('delegation_questions')
+            ->withProperties(['can_answer_enquiries' => $autoriser])->log($autoriser ? 'Délégation des questions visiteurs accordée' : 'Délégation des questions visiteurs retirée');
+
+        return back()->with('status', $autoriser
+            ? 'Ce membre peut désormais lire et répondre aux questions des visiteurs.'
+            : 'La délégation de réponse aux questions a été retirée.');
+    }
+
     public function historique(Request $request, string $mandat, string $membre): View
     {
         $direction = $this->direction($request, $mandat);

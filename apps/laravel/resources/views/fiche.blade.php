@@ -67,7 +67,7 @@
                     </div>
                 @endif
                 <div class="actions">
-                    @if($joignable)<a class="bouton {{ $telephone ? 'secondaire' : '' }}" href="{{ route('dialogue.ecrire', $numero) }}">Écrire à la direction</a>@endif
+                    @if($joignable)<a class="bouton {{ $telephone ? 'secondaire' : '' }}" href="{{ route('dialogue.ecrire', $detail ? [$numero, 'formation' => $detail->id, 'sujet' => 'formation'] : $numero) }}">Écrire à la direction</a>@endif
                     @if($whatsapp)<a class="bouton secondaire" rel="noreferrer" href="{{ $whatsapp }}">WhatsApp</a>@endif
                     @if($position || $site->landmark)<a class="bouton secondaire" href="#lieu"><x-public.icone nom="lieu"/>Voir le repère</a>@endif
                     @foreach(['website_url'=>'Site web', 'facebook_url'=>'Facebook'] as $champ=>$libelle)

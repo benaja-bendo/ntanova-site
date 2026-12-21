@@ -4,6 +4,7 @@ use App\Models\Campus;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Notifications\AlerteDialogueEcole;
 use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -57,5 +58,16 @@ test('la question voyage sans coordonnées et la réponse arrive dans le compte'
     expect($brut)->not->toContain('Quels jours', 'mardi', 'ne-pas-copier@example.test');
     expect($message->toArray())->not->toHaveKeys(['question', 'answer', 'user_id', 'answer_membership_id']);
     Mail::assertNothingSent();
-    Notification::assertNothingSent();
+    Notification::assertSentTo($direction->user, AlerteDialogueEcole::class, function ($notif) use ($personne): bool {
+        $mail = $notif->toMail($personne);
+        $texte = implode(' ', $mail->introLines);
+
+        return ! str_contains($texte, 'Quels jours') && ! str_contains($texte, $personne->email);
+    });
+    Notification::assertSentTo($personne, AlerteDialogueEcole::class, function ($notif) use ($direction, $personne): bool {
+        $mail = $notif->toMail($personne);
+        $texte = implode(' ', $mail->introLines);
+
+        return ! str_contains($texte, 'mardi') && ! str_contains($texte, $direction->user->email);
+    });
 });

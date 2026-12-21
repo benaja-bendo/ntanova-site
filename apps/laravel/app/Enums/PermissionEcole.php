@@ -15,6 +15,7 @@ enum PermissionEcole: string
     case AutoriserFrais = 'frais.autoriser';
     case AutoriserTelephone = 'telephone.autoriser';
     case InviterGestionnaire = 'page.inviter';
+    case RepondreQuestions = 'questions.repondre';
 
     /** @return list<RoleEcole> */
     public function roles(): array
@@ -23,7 +24,7 @@ enum PermissionEcole: string
             self::ConsulterPage, self::ProposerSite => [RoleEcole::Directeur, RoleEcole::ResponsableDePage, RoleEcole::GestionnaireDePage],
             self::ProposerCommun => [RoleEcole::Directeur, RoleEcole::ResponsableDePage],
             self::AffecterProfesseur,self::PreparerDossier,self::DeciderLien,self::GererDocuments,self::GererArchives,
-            self::AutoriserFrais, self::AutoriserTelephone, self::InviterGestionnaire => [RoleEcole::Directeur],
+            self::AutoriserFrais, self::AutoriserTelephone, self::InviterGestionnaire, self::RepondreQuestions => [RoleEcole::Directeur],
         };
     }
 }

@@ -78,6 +78,7 @@ class SchoolMembership extends Model
     {
         return [
             'can_authorize_public_phone' => 'boolean',
+            'can_answer_enquiries' => 'boolean',
             'role' => RoleEcole::class,
             'status' => StatutMandat::class,
             'granted_at' => 'datetime',
@@ -204,6 +205,10 @@ class SchoolMembership extends Model
                 if ($geste === PermissionEcole::AutoriserTelephone) {
                     $choix->orWhere(fn ($q) => $q->whereIn($this->qualifyColumn('role'), [RoleEcole::GestionnaireDePage, RoleEcole::ResponsableDePage])
                         ->where($this->qualifyColumn('can_authorize_public_phone'), true));
+                }
+                if ($geste === PermissionEcole::RepondreQuestions) {
+                    $choix->orWhere(fn ($q) => $q->whereIn($this->qualifyColumn('role'), [RoleEcole::GestionnaireDePage, RoleEcole::ResponsableDePage])
+                        ->where($this->qualifyColumn('can_answer_enquiries'), true));
                 }
                 if (isset(SchoolFunction::DROITS[$geste->value])) {
                     $choix->orWhere(fn ($q) => $q->where($this->qualifyColumn('role'), RoleEcole::Personnel)

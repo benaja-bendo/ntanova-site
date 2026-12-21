@@ -1,10 +1,20 @@
 @props(['message', 'mandat' => null])
 <a class="choix" href="{{ $mandat ? route('ecole.dialogue.lire', [$mandat, $message]) : route('dialogue.lire', $message) }}">
-    <strong>{{ \App\Models\SchoolEnquiry::SUJETS[$message->topic] }}</strong>
+    <strong>{{ \App\Models\SchoolEnquiry::SUJETS[$message->topic] }}@if ($message->context_label) · {{ $message->context_label }}@endif</strong>
     <span>{{ $message->destination }}</span>
     <span>
         @if ($mandat)
-            {{ $message->answered_at ? 'Réponse envoyée' : 'À traiter' }}
+            @if ($message->abuse_reported_at)
+                Clos (abus signalé)
+            @elseif ($message->closed_at)
+                Échange clos
+            @elseif (! $message->answered_at)
+                À traiter
+            @elseif ($message->dernierCote() === 'visiteur')
+                Précision à traiter
+            @else
+                Réponse envoyée
+            @endif
         @else
             {{ $message->etat() }}
         @endif

@@ -36,16 +36,20 @@
         <p>Aucune page à gérer avec cette fonction.</p>
     @endif
 
-    @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
+    @if (($peutQuestions ?? false) || $mandat->role === \App\Enums\RoleEcole::Directeur)
         <h2>Échanges et équipe</h2>
-        <a class="choix" href="{{ route('ecole.dialogue.index', $mandat) }}">
-            <strong>Questions des visiteurs</strong>
-            <span>{{ $questions ? $questions.' à traiter' : 'Aucune question en attente' }}</span>
-        </a>
-        <a class="choix" href="{{ route('equipe.index', $mandat) }}"><strong>Gérer l’équipe</strong><span>Mandats actifs et révocations</span></a>
-        <a class="choix" href="{{ route('fonctions.index', $mandat) }}"><strong>Adapter les fonctions</strong><span>Permissions par rôle dans votre établissement</span></a>
-        <a class="choix" href="{{ route('ecole.invitations.index', ['mandat' => $mandat->id]) }}"><strong>Inviter un gestionnaire de page</strong><span>Délégation nominative datée</span></a>
-        <p><a href="{{ route('aide.direction.index', $mandat) }}">Difficultés transmises à la direction</a></p>
+        @if ($peutQuestions ?? false)
+            <a class="choix" href="{{ route('ecole.dialogue.index', $mandat) }}">
+                <strong>Questions des visiteurs</strong>
+                <span>{{ $questions ? $questions.' à traiter' : 'Aucune question en attente' }}</span>
+            </a>
+        @endif
+        @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
+            <a class="choix" href="{{ route('equipe.index', $mandat) }}"><strong>Gérer l’équipe</strong><span>Mandats actifs et révocations</span></a>
+            <a class="choix" href="{{ route('fonctions.index', $mandat) }}"><strong>Adapter les fonctions</strong><span>Permissions par rôle dans votre établissement</span></a>
+            <a class="choix" href="{{ route('ecole.invitations.index', ['mandat' => $mandat->id]) }}"><strong>Inviter un gestionnaire de page</strong><span>Délégation nominative datée</span></a>
+            <p><a href="{{ route('aide.direction.index', $mandat) }}">Difficultés transmises à la direction</a></p>
+        @endif
     @endif
 
     @if ($sitesScolaires->isNotEmpty() || $sitesArchives->isNotEmpty())
