@@ -355,18 +355,18 @@
         .pays { display: none; }
         .pied .cadre { align-items: start; flex-direction: column; gap: .5rem; }
     }
-    @media (max-width: 66rem) {
-        :where(.bandeau-etendu) nav { min-height: 4rem; gap: 1.25rem; }
-        :where(.bandeau-etendu) .portails, :where(.bandeau-etendu) .bandeau-actions > .bandeau-sortie { display: none; }
-        :where(.bandeau-etendu) .bandeau-actions { margin-left: auto; }
-        :where(.bandeau-etendu) .compte { min-height: 2.75rem; }
-        :where(.bandeau-etendu) .menu { display: block; }
-        :where(.bandeau-etendu) .menu > div {
+    @media (max-width: 68.75rem) {
+        .bandeau-etendu nav { min-height: 4rem; gap: 1.25rem; }
+        .bandeau-etendu .portails, .bandeau-etendu .bandeau-actions > .bandeau-sortie { display: none; }
+        .bandeau-etendu .bandeau-actions { margin-left: auto; }
+        .bandeau-etendu .compte { min-height: 2.75rem; }
+        .bandeau-etendu .menu { display: block; }
+        .bandeau-etendu .menu > div {
             position: absolute; z-index: 30; right: 0; top: 100%; background: var(--fond-entete);
             width: min(22rem, 100%); padding: .5rem 1rem 1rem; display: grid;
             border-radius: 0 0 var(--rayon-m) var(--rayon-m); box-shadow: 0 10px 24px color-mix(in srgb, var(--texte) 15%, transparent);
         }
-        :where(.bandeau-etendu) .menu [aria-current] { color: var(--accent); }
+        .bandeau-etendu .menu [aria-current] { color: var(--accent); }
     }
     @media (max-width: 54rem) {
         .bandeau nav { min-height: 4rem; gap: 1.25rem; }
