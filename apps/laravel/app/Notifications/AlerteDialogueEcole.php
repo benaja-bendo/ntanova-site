@@ -16,6 +16,10 @@ class AlerteDialogueEcole extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    public int $tries = 4;
+
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(
         public string $enquiryId,
         public string $destinataireType,
@@ -23,6 +27,12 @@ class AlerteDialogueEcole extends Notification implements ShouldQueue
         public string $sujetLibelle,
     ) {
         $this->afterCommit();
+    }
+
+    /** @return list<int> */
+    public function backoff(): array
+    {
+        return [60, 300, 1800];
     }
 
     /** @return list<string> */

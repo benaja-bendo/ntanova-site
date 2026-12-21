@@ -17,9 +17,19 @@ class InvitationEcole extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    public int $tries = 4;
+
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(public SchoolInvitation $invitation)
     {
         $this->afterCommit();
+    }
+
+    /** @return list<int> */
+    public function backoff(): array
+    {
+        return [60, 300, 1800];
     }
 
     /**

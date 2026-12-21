@@ -10,4 +10,5 @@ Artisan::command('inspire', function () {
 
 Schedule::command('invitations:expirer')->daily()->withoutOverlapping();
 Schedule::command('messages:purger')->daily()->withoutOverlapping();
+Schedule::command('donnees:purger')->daily()->withoutOverlapping();
 Schedule::command('messages:alerter')->everyFiveMinutes()->withoutOverlapping();

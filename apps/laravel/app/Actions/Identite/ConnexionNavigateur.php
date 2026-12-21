@@ -2,11 +2,15 @@
 
 namespace App\Actions\Identite;
 
+use App\Http\Middleware\ExigerAdministration;
 use App\Models\User;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -15,12 +19,29 @@ final class ConnexionNavigateur
 {
     public function identifier(Login $evenement): void
     {
-        if (! config('espaces.hotes') || request()->getHost() !== config('espaces.hotes.site')
-            || $evenement->guard !== 'web' || ! $evenement->user instanceof User) {
+        if ($evenement->guard !== 'web' || ! $evenement->user instanceof User) {
             return;
         }
+
+        $compte = $evenement->user;
+        $estInterne = $compte->peutEnInterne('entrer');
+
+        if ($estInterne) {
+            if ($evenement->remember) {
+                Cookie::unqueue(Auth::guard('web')->getRecallerName());
+            }
+            if ($compte->getRememberToken() !== null) {
+                $compte->forceFill(['remember_token' => null])->save();
+            }
+        }
+
+        if (! config('espaces.hotes') || request()->getHost() !== config('espaces.hotes.site')) {
+            return;
+        }
+
+        $resterConnecte = $evenement->remember && ! $estInterne;
         $this->fermer(session('connexion.id'));
-        $this->lier(request(), $this->ouvrir($evenement->user));
+        $this->lier(request(), $this->ouvrir($compte, $resterConnecte));
     }
 
     public function quitter(Logout $evenement): void
@@ -34,7 +55,9 @@ final class ConnexionNavigateur
     {
         $requete->session()->put('connexion', ['id' => $connexion, 'hote' => $requete->getHost()]);
         if ($requete->getHost() === config('espaces.hotes.relais')) {
-            Cache::put('collecte-ouverte:'.$connexion, true, now()->addMinutes(config('session.lifetime')));
+            $echeance = DB::table('browser_connections')->where('id', $connexion)->value('expires_at');
+            $jusquA = is_string($echeance) ? Carbon::parse($echeance) : now()->addMinutes(config('session.lifetime'));
+            Cache::put('collecte-ouverte:'.$connexion, true, $jusquA);
         }
     }
 
@@ -61,18 +84,32 @@ final class ConnexionNavigateur
         return Cache::get('collecte-fermee:'.$avis);
     }
 
-    public function ouvrir(User $compte): string
+    public function ouvrir(User $compte, bool $resterConnecte = false): string
     {
         $id = (string) Str::uuid();
         DB::table('browser_connections')->insert([
             'id' => $id,
             'user_id' => $compte->getKey(),
             'auth_version' => $compte->authVersion(),
-            'expires_at' => now()->addMinutes(config('session.lifetime')),
+            'expires_at' => now()->addMinutes($this->dureeMinutes($compte, $resterConnecte)),
             'created_at' => now(),
         ]);
 
         return $id;
+    }
+
+    private function dureeMinutes(User $compte, bool $resterConnecte): int
+    {
+        $courte = max(1, (int) config('session.lifetime', 120));
+        if ($compte->peutEnInterne('entrer')) {
+            return min($courte, ExigerAdministration::dureeMinutes());
+        }
+
+        if ($resterConnecte) {
+            return max($courte, (int) config('espaces.duree_session_longue', 43200));
+        }
+
+        return $courte;
     }
 
     public function valide(User $compte, ?string $id): bool

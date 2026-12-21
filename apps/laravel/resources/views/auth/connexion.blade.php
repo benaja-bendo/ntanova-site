@@ -12,9 +12,8 @@
         <input id="password" type="password" name="password" required autocomplete="current-password">
         <x-erreur champ="password" />
 
-        @unless(config('espaces.hotes'))
-            <label><input type="checkbox" name="remember" value="1"> Rester connecté</label>
-        @endunless
+        <label><input type="checkbox" name="remember" value="1" @checked(old('remember'))> Rester connecté (30&nbsp;jours)</label>
+        <p class="indication">Option réservée aux visiteurs, écoles et relais (évitez-la sur un appareil partagé). L’administration reste limitée à 2&nbsp;heures avec double vérification.</p>
 
         <button type="submit">Se connecter</button>
     </form>

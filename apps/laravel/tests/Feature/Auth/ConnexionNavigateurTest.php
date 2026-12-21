@@ -57,15 +57,17 @@ test('les routes génériques de jetons, de consentement et de clients OAuth son
     }
 });
 
-test('le login crée une seule connexion serveur sans cookie persistant et la déconnexion la révoque', function () {
+test('le login crée une seule connexion serveur (30 jours avec Rester connecté) et la déconnexion la révoque', function () {
     $compte = User::factory()->create();
     $this->post('https://ntanova.test/login', [
         'email' => $compte->email, 'password' => 'password', 'remember' => '1',
     ])->assertRedirect()->assertSessionHas('connexion.id');
     $connexion = DB::table('browser_connections')->sole();
-    expect($connexion->user_id)->toBe($compte->id);
+    expect($connexion->user_id)->toBe($compte->id)
+        ->and(now()->diffInDays($connexion->expires_at))->toBeGreaterThanOrEqual(29);
     $this->post('https://ntanova.test/logout')->assertRedirect();
-    expect(DB::table('browser_connections')->sole()->revoked_at)->not->toBeNull();
+    expect(DB::table('browser_connections')->sole()->revoked_at)->not->toBeNull()
+        ->and($compte->fresh()->remember_token)->not->toBeNull();
 });
 
 test('les demandes de connexion expirées ne s’accumulent pas', function () {

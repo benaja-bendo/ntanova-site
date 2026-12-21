@@ -24,8 +24,8 @@ final class LierSession
         $espace = array_search($requete->getHost(), $hotes, true);
         abort_unless(is_string($espace), 421);
         $session = $requete->session();
-        $id = $session->get('connexion.id');
         $compte = $requete->user();
+        $id = $session->get('connexion.id');
         if (($compte || $id) && (! $compte || $requete->getHost() !== $session->get('connexion.hote')
             || ! $this->connexions->valide($compte, $id))) {
             Auth::logoutCurrentDevice();

@@ -17,6 +17,8 @@ return [
     'relais' => env('RELAIS_PUBLIC_PATH'),
     'disque' => env('RELAIS_PRIVATE_DISK', 'local'),
     'tuiles_url' => env('CARTE_TUILES_URL'),
+    'duree_session_longue' => (int) env('AUTH_REMEMBER_LIFETIME', 43200),
+    'duree_admin' => (int) env('ADMIN_SESSION_LIFETIME', 120),
     'simulation' => env('NTANOVA_SIMULATION') === 'fictive' && config('app.env') === 'local'
         && in_array($hotes['site'] ?? null, ['ntanova.test', 'ntanova.localhost'], true),
 ];

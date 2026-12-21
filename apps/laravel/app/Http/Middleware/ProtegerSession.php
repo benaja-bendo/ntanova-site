@@ -12,7 +12,7 @@ class ProtegerSession
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (config('espaces.hotes') && $request->routeIs('register.store', 'login.store')) {
+        if (config('espaces.hotes') && $request->routeIs('register.store')) {
             $request->merge(['remember' => false]);
         }
         if ($request->routeIs('verification.verify', 'password.update', 'password.email')) {

@@ -13,6 +13,14 @@ class ExigerAdministration
     /** Clé de session : compte et heure du dernier second facteur réussi. */
     public const CLE_SESSION = 'second_facteur_verifie';
 
+    /** Durée stricte maximale d’une session d’administration (2 heures), indépendante de la session longue. */
+    public const DUREE_MAX_MINUTES = 120;
+
+    public static function dureeMinutes(): int
+    {
+        return min(max(1, (int) config('espaces.duree_admin', self::DUREE_MAX_MINUTES)), self::DUREE_MAX_MINUTES);
+    }
+
     /**
      * Le rôle est relu à chaque requête ; le second facteur doit avoir été prouvé
      * dans la session courante, quelle que soit la façon dont la personne s’est connectée.
@@ -48,11 +56,15 @@ class ExigerAdministration
 
     private function secondFacteurProuve(Request $request, User $compte): bool
     {
+        if (Auth::viaRemember()) {
+            return false;
+        }
+
         $preuve = $request->session()->get(self::CLE_SESSION);
 
         return is_array($preuve) && ($preuve['compte'] ?? null) === $compte->getAuthIdentifier()
             && ($preuve['version'] ?? null) === $compte->authVersion()
             && is_int($preuve['a'] ?? null) && $preuve['a'] <= now()->timestamp
-            && $preuve['a'] > now()->subMinutes(config('session.lifetime'))->timestamp;
+            && $preuve['a'] > now()->subMinutes(self::dureeMinutes())->timestamp;
     }
 }

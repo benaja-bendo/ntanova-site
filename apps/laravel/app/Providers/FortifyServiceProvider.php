@@ -47,7 +47,11 @@ class FortifyServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(TwoFactorAuthenticationChallenged::class, function ($event): void {
-            session()->put(['login.expiration' => now()->addMinutes(5)->timestamp, 'login.version' => $event->user->authVersion()]);
+            $donnees = ['login.expiration' => now()->addMinutes(5)->timestamp, 'login.version' => $event->user->authVersion()];
+            if ($event->user instanceof User && $event->user->peutEnInterne('entrer')) {
+                $donnees['login.remember'] = false;
+            }
+            session()->put($donnees);
         });
         Event::listen(TwoFactorAuthenticationDisabled::class, function ($event): void {
             $event->user->forceFill(['backup_two_factor_secret' => null])->save();
