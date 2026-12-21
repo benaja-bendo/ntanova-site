@@ -21,7 +21,7 @@ it('donne dès l’accueil les deux entrées de recherche et les lieux publiés,
         ->assertSee('href="/ecoles/pointe-noire/"', false)->assertSee('point-ville')
         ->assertDontSee('maplibre')->assertDontSee('pmtiles')->assertDontSee('carte/')->assertDontSee('tuiles.');
     expect($page->headers->getCookies())->toBeEmpty()
-        ->and(DB::getQueryLog())->toHaveCount(2);
+        ->and(DB::getQueryLog())->toHaveCount(3);
     $this->get('/villes/')->assertOk()->assertSee('/ecoles/brazzaville/ouenze/');
     $this->get('/ecoles/brazzaville/ouenze/')->assertOk()->assertSee('700004')->assertDontSee('700002');
     $site->forceFill(['publication' => Publication::Retiree, 'retired_at' => now()])->save();

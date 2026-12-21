@@ -2,7 +2,14 @@
 
 use App\Http\Controllers\Admin\MessagesController;
 use App\Http\Controllers\Editorial\ContributionsController;
+use App\Http\Middleware\ReponsePublique;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/contribuer/fiche/{numero}.json', [ContributionsController::class, 'fiche'])
+    ->where('numero', '[1-9][0-9]{5}')
+    ->withoutMiddleware('web')
+    ->middleware(ReponsePublique::class)
+    ->name('contribuer.fiche');
 
 Route::controller(ContributionsController::class)->group(function () {
     Route::get('/contact', 'contact')->name('contact');
@@ -10,7 +17,6 @@ Route::controller(ContributionsController::class)->group(function () {
     Route::get('/contact/liaison', 'contact')->name('contact.liaison');
     Route::post('/contact', 'envoyer')->name('contact.envoyer');
     Route::get('/contribuer', 'contribuer')->name('contribuer');
-    Route::get('/contribuer/fiche/{numero}.json', 'fiche')->where('numero', '[1-9][0-9]{5}')->name('contribuer.fiche');
     Route::post('/contribuer', 'envoyer')->name('contribuer.envoyer');
 });
 

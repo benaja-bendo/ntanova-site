@@ -7,9 +7,14 @@ use App\Http\Controllers\CarteController;
 use App\Http\Controllers\FicheController;
 use App\Http\Controllers\LieuController;
 use App\Http\Controllers\MediaPublicController;
+use App\Http\Controllers\MesureTraficController;
 use App\Http\Controllers\PartageController;
 use App\Http\Controllers\ReferencementController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/mesure', MesureTraficController::class)
+    ->middleware('throttle:60,1,mesure-trafic')
+    ->name('mesure');
 
 Route::controller(ReferencementController::class)->group(function () {
     Route::get('/robots.txt', 'robots');

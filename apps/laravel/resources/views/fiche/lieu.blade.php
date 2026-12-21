@@ -10,7 +10,7 @@
             @if(!$terrain)<p class="note">Confirmez l’entrée avant de partir.</p>@endif
             <a class="bouton secondaire" href="/ecoles/?vue=carte&amp;ecole={{ $numero }}"><x-public.icone nom="carte"/>Voir sur la carte</a>
             @if($terrain)
-                <a class="lien-icone" rel="noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ $site->latitude }},{{ $site->longitude }}">Itinéraire sur Google Maps</a>
+                <a class="lien-icone" rel="noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination={{ $site->latitude }},{{ $site->longitude }}" data-mesure-contact>Itinéraire sur Google Maps</a>
             @endif
         @endif
     </section>

@@ -1,5 +1,20 @@
 const champ = document.querySelector('#lien-partage');
 const nom = document.querySelector('h1').textContent.trim();
+const numeroFiche = document.querySelector('[data-fiche]')?.dataset.fiche;
+
+function mesurer(evenement) {
+    if (!numeroFiche) return;
+    const corps = new URLSearchParams({ evenement, numero: numeroFiche });
+    if (window.fetch) {
+        fetch('/mesure', { method: 'POST', body: corps, keepalive: true, credentials: 'omit' }).catch(() => {});
+    } else if (navigator.sendBeacon) {
+        navigator.sendBeacon('/mesure', corps);
+    }
+}
+
+for (const lien of document.querySelectorAll('[data-mesure-contact]')) {
+    lien.addEventListener('click', () => mesurer('clic_contact'));
+}
 
 for (const bouton of document.querySelectorAll('[data-copier]')) {
     const source = document.getElementById(bouton.dataset.copier);
@@ -11,6 +26,7 @@ for (const bouton of document.querySelectorAll('[data-copier]')) {
             const texte = source.value || [...source.children].map((li) => '• ' + li.innerText).join('\n');
             await navigator.clipboard.writeText(texte);
             message.textContent = source === champ ? 'Lien copié.' : 'Questions copiées.';
+            if (source === champ) mesurer('partage_fiche');
         } catch {
             if (source.select) source.select();
             else window.getSelection()?.selectAllChildren(source);
@@ -30,6 +46,7 @@ if (partager && navigator.share) {
                 text: [nom, selection, 'Consulté le ' + date].filter(Boolean).join(' · '),
                 url: champ.value,
             });
+            mesurer('partage_fiche');
         } catch (error) {
             if (error.name !== 'AbortError') {
                 champ.select();

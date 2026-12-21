@@ -1,0 +1,132 @@
+<?php
+
+use App\Enums\MesureTrafic;
+use App\Models\Campus;
+use App\Models\Institution;
+use App\Models\User;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+it('compte les visites publiques côté serveur sans cookie, sans doublon de redirection et sans compter les robots', function () {
+    $ecole = Institution::factory()->create(['name' => 'Lycée des Savanes']);
+    $site = Campus::factory()->for($ecole)->publiee()->create([
+        'public_number' => 715001,
+        'public_slug' => 'lycee-des-savanes',
+        'city' => 'Pointe-Noire',
+    ]);
+
+    $this->get('/')->assertOk()->assertHeaderMissing('Set-Cookie');
+    $this->get('/')->assertOk();
+    $this->get('/ecoles/')->assertOk()->assertHeaderMissing('Set-Cookie');
+    $this->get('/ecoles/?q=anglais')->assertOk()->assertHeaderMissing('Set-Cookie');
+    $this->get('/ecoles/?vue=carte')->assertOk()->assertHeaderMissing('Set-Cookie');
+    $this->get($site->adressePublique().'/')->assertOk()->assertHeaderMissing('Set-Cookie');
+    $this->get('/villes/')->assertOk();
+    $this->get('/orienter/')->assertOk();
+    $this->get('/pour-les-ecoles/')->assertOk();
+    $this->get('/methode/')->assertOk();
+
+    // Robots, préchargements, HEAD et 404 ne sont jamais comptés.
+    $this->withHeader('User-Agent', 'Googlebot/2.1 (+http://www.google.com/bot.html)')->get($site->adressePublique().'/')->assertOk();
+    $this->withHeader('User-Agent', 'WhatsApp/2.23.20 A')->get($site->adressePublique().'/')->assertOk();
+    $this->withHeader('Sec-Purpose', 'prefetch')->get($site->adressePublique().'/')->assertOk();
+    $this->head($site->adressePublique().'/')->assertOk();
+    $this->get('/ecoles/inconnue-999999/')->assertNotFound();
+
+    // Une redirection 301 pour barre finale manquante ne compte pas de visite.
+    config(['annuaire.barre_finale_en_test' => true]);
+    $redirection = app(Kernel::class)->handle(Request::create('/ecoles/lycee-des-savanes-715001', 'GET'));
+    expect($redirection->getStatusCode())->toBe(301);
+
+    $jour = now('Africa/Brazzaville')->toDateString();
+    $lignes = DB::table('public_traffic_daily')->where('day', $jour)->get()->keyBy('event_type');
+
+    expect((int) $lignes[MesureTrafic::VisiteAccueil->value]->hits)->toBe(2)
+        ->and((int) $lignes[MesureTrafic::VisiteAnnuaire->value]->hits)->toBe(1)
+        ->and((int) $lignes[MesureTrafic::Recherche->value]->hits)->toBe(1)
+        ->and((int) $lignes[MesureTrafic::VisiteCarte->value]->hits)->toBe(1)
+        ->and((int) $lignes[MesureTrafic::VisiteFiche->value]->hits)->toBe(1)
+        ->and($lignes[MesureTrafic::VisiteFiche->value]->campus_id)->toBe($site->id)
+        ->and((int) $lignes[MesureTrafic::VisiteLieu->value]->hits)->toBe(1)
+        ->and((int) $lignes[MesureTrafic::VisiteOrienter->value]->hits)->toBe(1)
+        ->and((int) $lignes[MesureTrafic::VisitePourEcoles->value]->hits)->toBe(1)
+        ->and((int) $lignes[MesureTrafic::VisiteEditoriale->value]->hits)->toBe(1);
+});
+
+it('enregistre les partages et clics contact sans cookie uniquement pour les pages publiées', function () {
+    $publie = Campus::factory()->publiee()->create(['public_number' => 715010, 'public_slug' => 'centre-nord']);
+    $brouillon = Campus::factory()->brouillon()->create(['public_number' => 715011, 'public_slug' => 'secret']);
+
+    $this->post('/mesure', ['evenement' => 'partage_fiche', 'numero' => '715010'])
+        ->assertNoContent()
+        ->assertHeaderMissing('Set-Cookie');
+    $this->post('/mesure', ['evenement' => 'clic_contact', 'numero' => '715010'])
+        ->assertNoContent()
+        ->assertHeaderMissing('Set-Cookie');
+    $this->post('/mesure', ['evenement' => 'clic_contact', 'numero' => '715010'])
+        ->assertNoContent();
+
+    // Un site brouillon ou inconnu répond 204 sans rien enregistrer ni révéler son existence.
+    $this->post('/mesure', ['evenement' => 'partage_fiche', 'numero' => '715011'])->assertNoContent();
+    $this->post('/mesure', ['evenement' => 'partage_fiche', 'numero' => '999999'])->assertNoContent();
+
+    // Un robot sur /mesure n'est pas compté.
+    $this->withHeader('User-Agent', 'curl/8.7.1')
+        ->post('/mesure', ['evenement' => 'partage_fiche', 'numero' => '715010'])
+        ->assertNoContent();
+
+    // Un événement ou numéro invalide est refusé.
+    $this->post('/mesure', ['evenement' => 'visite_accueil', 'numero' => '715010'])->assertStatus(400);
+    $this->post('/mesure', ['evenement' => 'partage_fiche', 'numero' => 'abc'])->assertStatus(400);
+
+    $this->assertDatabaseHas('public_traffic_daily', [
+        'event_type' => MesureTrafic::PartageFiche->value,
+        'campus_id' => $publie->id,
+        'hits' => 1,
+    ]);
+    $this->assertDatabaseHas('public_traffic_daily', [
+        'event_type' => MesureTrafic::ClicContact->value,
+        'campus_id' => $publie->id,
+        'hits' => 2,
+    ]);
+    $this->assertDatabaseMissing('public_traffic_daily', [
+        'campus_id' => $brouillon->id,
+    ]);
+});
+
+it('réserve le tableau de trafic à l’administration en 2FA et affiche les totaux de la période', function () {
+    $ecole = Institution::factory()->create(['name' => 'Institut Océan']);
+    $site = Campus::factory()->for($ecole)->publiee()->create([
+        'public_number' => 715020,
+        'public_slug' => 'institut-ocean',
+        'city' => 'Pointe-Noire',
+    ]);
+
+    // Visite, recherche, partage et clic contact enregistrés.
+    $this->get($site->adressePublique().'/')->assertOk();
+    $this->get('/ecoles/?q=informatique')->assertOk();
+    $this->post('/mesure', ['evenement' => 'partage_fiche', 'numero' => '715020'])->assertNoContent();
+    $this->post('/mesure', ['evenement' => 'clic_contact', 'numero' => '715020'])->assertNoContent();
+
+    // Refus pour un compte simple.
+    $visiteur = User::factory()->create();
+    $this->actingAs($visiteur)->get(route('admin.trafic.index'))->assertForbidden();
+
+    // Accès autorisé pour un administrateur avec 2FA.
+    $admin = agentInterne('administrateur');
+    $this->actingAs($admin)
+        ->withSession(preuveDeSecondFacteur($admin))
+        ->get(route('admin.trafic.index', ['periode' => 90]))
+        ->assertOk()
+        ->assertSeeText('Trafic public (sans cookie)')
+        ->assertSeeText('Synthèse sur 90 jours')
+        ->assertSeeText('Institut Océan')
+        ->assertSee('/ecoles/institut-ocean-715020/');
+
+    // La page confidentialité explique le comptage serveur sans cookie.
+    $this->get('/confidentialite/')
+        ->assertOk()
+        ->assertSeeText('compteurs quotidiens agrégés côté serveur')
+        ->assertSeeText('sans cookie');
+});

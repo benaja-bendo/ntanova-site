@@ -46,6 +46,7 @@
         <section class="ed-section" id="visiteurs">
             <h2>Quand vous consultez l’annuaire</h2>
             <p>Vous pouvez lire les fiches et les pages d’orientation sans compte. Votre navigateur transmet au serveur votre adresse IP, les pages demandées et les recherches que vous lancez. Ne saisissez aucune information privée dans la recherche.</p>
+            <p>Pour mesurer l’utilité de l’annuaire sans suivi individuel, NTanova tient uniquement des compteurs quotidiens agrégés côté serveur (visites de pages, recherches, partages et clics de contact), sans cookie, sans adresse IP enregistrée et sans conserver le texte des recherches.</p>
             <p>Vos réponses aux six activités d’orientation restent dans la page. Si vous ouvrez une liste proposée, le serveur reçoit le filtre choisi comme pour toute autre recherche.</p>
             <p>La recherche autour de votre position nécessite votre autorisation. Les demandes de fond de carte correspondent à la zone consultée. Le lien d’une fiche indique le site de l’école. Pour revenir à vos résultats, l’onglet mémorise la dernière recherche consultée et le numéro de fiche. Ce raccourci est valable quinze minutes. Fermez l’onglet sur un appareil partagé.</p>
             <h3>Quand vous nous écrivez</h3>

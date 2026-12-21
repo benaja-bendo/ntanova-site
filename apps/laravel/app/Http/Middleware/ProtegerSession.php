@@ -36,8 +36,26 @@ class ProtegerSession
             $response = $next($request);
         }
 
+        if ($request->routeIs('contact', 'contact.fiche', 'contact.liaison', 'contribuer')) {
+            $response = ReponsePublique::ajouterBarreFinaleSiNecessaire($request, $response);
+        }
+
         $response->headers->set('Cache-Control', 'no-store, private');
         $response->headers->set('Referrer-Policy', 'same-origin');
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        $response->headers->set('X-Frame-Options', 'DENY');
+        $response->headers->set(
+            'Permissions-Policy',
+            $request->routeIs('relais', 'relais.*')
+                ? 'microphone=(), camera=(self), geolocation=(self)'
+                : 'microphone=(), camera=(), geolocation=()',
+        );
+        if (! $response->headers->has('Content-Security-Policy')) {
+            $response->headers->set(
+                'Content-Security-Policy',
+                "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:",
+            );
+        }
 
         return $response;
     }

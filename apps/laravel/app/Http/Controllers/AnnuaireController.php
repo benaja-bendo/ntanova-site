@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Recherche\ChercherSites;
 use App\Actions\Recherche\Criteres;
+use App\Enums\MesureTrafic;
 use App\Support\AdressesPubliques;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
@@ -27,6 +28,10 @@ final class AnnuaireController extends Controller
         $canonique = AdressesPubliques::absolue('ecoles/'.($indexable && $page > 1 ? '?page='.$page : ''));
         $titre = 'Écoles et formations au Congo-Brazzaville'.($page > 1 ? ' · Page '.$page : '');
         $description = 'Trouvez les établissements par ville, quartier, formation ou niveau. Consultez leurs cours, les frais publiés et les repères avant de vous déplacer.';
+        $mesure = $criteres->carte()
+            ? MesureTrafic::VisiteCarte
+            : (Arr::except($criteres->valeurs, ['page']) !== [] ? MesureTrafic::Recherche : MesureTrafic::VisiteAnnuaire);
+        $request->attributes->set('mesure_trafic', [$mesure, null]);
 
         return view('annuaire', compact('sites', 'filtres', 'autres', 'propositions', 'criteres', 'canonique', 'indexable', 'titre', 'description'));
     }

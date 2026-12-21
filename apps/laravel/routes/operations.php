@@ -3,8 +3,13 @@
 use App\Http\Controllers\Admin\CatalogueController;
 use App\Http\Controllers\Admin\MissionsController;
 use App\Http\Controllers\Admin\PaieRelaisController;
+use App\Http\Controllers\Admin\TraficController;
 use App\Http\Controllers\Admin\UtilisateursController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/admin/trafic', TraficController::class)
+    ->middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
+    ->name('admin.trafic.index');
 
 Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'])->group(function () {
     Route::prefix('/admin/missions')->name('admin.missions.')->controller(MissionsController::class)->group(function () {

@@ -34,6 +34,7 @@
             <p><a href="{{ route('admin.utilisateurs.index') }}">Comptes et utilisateurs</a></p>
             <p><a href="{{ route('admin.invitations.index') }}">Invitations des écoles</a></p>
         @endif
+        <p><a href="{{ route('admin.trafic.index') }}">Trafic public (sans cookie)</a></p>
         <p><a href="{{ route('mon-compte') }}">Mon compte</a></p>
     </nav>
 </x-mise-en-page>

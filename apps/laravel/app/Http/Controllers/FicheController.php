@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Pages\PresenterSite;
+use App\Enums\MesureTrafic;
 use App\Models\Campus;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -18,6 +19,8 @@ final class FicheController extends Controller
         if (! $site) {
             return $this->ancienneAdresse($request, $slug.'-'.$numero);
         }
+
+        $request->attributes->set('mesure_trafic', [MesureTrafic::VisiteFiche, $site->id]);
 
         return view('fiche', $presentation->handle($site, $this->selection($request)));
     }

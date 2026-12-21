@@ -55,7 +55,7 @@
                 @endif
                 @if($telephone)
                     <div class="telephone">
-                        <a class="bouton" href="tel:{{ $telephone }}"><x-public.icone nom="telephone"/>Appeler</a>
+                        <a class="bouton" href="tel:{{ $telephone }}" data-mesure-contact><x-public.icone nom="telephone"/>Appeler</a>
                         <div>
                             @if(isset($rubriques['telephone']))
                                 <x-public.accord section="telephone" :numero="$numero" :rubrique="$rubriques['telephone']"/>
@@ -67,12 +67,12 @@
                     </div>
                 @endif
                 <div class="actions">
-                    @if($joignable)<a class="bouton {{ $telephone ? 'secondaire' : '' }}" href="{{ route('dialogue.ecrire', $detail ? [$numero, 'formation' => $detail->id, 'sujet' => 'formation'] : $numero) }}">Poser une question à l’école</a>@endif
-                    @if($whatsapp)<a class="bouton secondaire" rel="noreferrer" href="{{ $whatsapp }}">WhatsApp</a>@endif
+                    @if($joignable)<a class="bouton {{ $telephone ? 'secondaire' : '' }}" href="{{ route('dialogue.ecrire', $detail ? [$numero, 'formation' => $detail->id, 'sujet' => 'formation'] : $numero) }}" data-mesure-contact>Poser une question à l’école</a>@endif
+                    @if($whatsapp)<a class="bouton secondaire" rel="noreferrer" href="{{ $whatsapp }}" data-mesure-contact>WhatsApp</a>@endif
                     @if($position || $site->landmark)<a class="bouton secondaire" href="#lieu"><x-public.icone nom="lieu"/>Voir le repère</a>@endif
                     @foreach(['website_url'=>'Site web', 'facebook_url'=>'Facebook'] as $champ=>$libelle)
                         @if(($champ!=='facebook_url' || $ecole->facebook_public) && filter_var($ecole->$champ,FILTER_VALIDATE_URL) && Str::startsWith($ecole->$champ, ['https://','http://']))
-                            <a class="bouton secondaire" href="{{ $ecole->$champ }}" rel="noreferrer">{{ $libelle }}</a>
+                            <a class="bouton secondaire" href="{{ $ecole->$champ }}" rel="noreferrer" data-mesure-contact>{{ $libelle }}</a>
                         @endif
                     @endforeach
                     <details class="partage">
