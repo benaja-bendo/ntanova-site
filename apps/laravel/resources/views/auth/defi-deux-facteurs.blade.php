@@ -17,4 +17,6 @@
         <x-erreur champ="recovery_code" />
         <button type="submit">Valider avec le code de secours</button>
     </form>
+
+    <p><a class="lien-compte" href="{{ route('login') }}">Utiliser un autre compte</a></p>
 </x-mise-en-page>

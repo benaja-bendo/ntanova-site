@@ -2,10 +2,16 @@
 <x-mise-en-page :titre="\App\Models\SchoolEnquiry::SUJETS[$message->topic]" :ecole="$mandat->institution ?? null">
     @isset ($mandat)
         <x-contexte :mandat="$mandat"/>
+        <a class="lien-compte" href="{{ AdressesEcole::questions($mandat) }}">Questions reçues</a>
+    @else
+        <nav class="fil-ariane" aria-label="Fil d’Ariane">
+            <a href="{{ route('mon-compte') }}">Mon compte</a>
+            <span aria-hidden="true">›</span>
+            <a href="{{ route('dialogue.index') }}">Mes messages aux écoles</a>
+            <span aria-hidden="true">›</span>
+            <span aria-current="page">{{ \App\Models\SchoolEnquiry::SUJETS[$message->topic] }}</span>
+        </nav>
     @endisset
-    <a class="lien-compte" href="{{ isset($mandat) ? AdressesEcole::questions($mandat) : route('dialogue.index') }}">
-        {{ isset($mandat) ? 'Questions reçues' : 'Mes messages aux écoles' }}
-    </a>
     <p><strong>{{ $message->destination }}</strong></p>
     @if ($message->context_label)
         <p class="indication">Formation concernée : <strong>{{ $message->context_label }}</strong></p>

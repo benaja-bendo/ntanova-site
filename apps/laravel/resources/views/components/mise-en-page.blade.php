@@ -1,47 +1,16 @@
 @props(['titre', 'public' => false, 'ecole' => null])
 @php
-    $hote = request()->getHost();
+    $nav = \App\Support\NavigationEspaces::pour(request(), $ecole, (bool) $public);
     $hotes = config('espaces.hotes');
-    $estAdmin = request()->routeIs('admin', 'admin.*', 'aide.assistance.*', 'aide.acces.*');
-    $estEcole = $ecole !== null
-        || (is_array($hotes) && ($hotes['ecole'] ?? null) === $hote)
-        || request()->routeIs('ecole.*', 'equipe.*', 'fonctions.*', 'accords.*', 'horaires.*', 'aide.direction.*', 'promoteur.*');
-    $estRelais = (is_array($hotes) && ($hotes['relais'] ?? null) === $hote)
-        || request()->routeIs('relais', 'relais.*');
-    $accueil = route('accueil');
-    $siteRacine = rtrim($accueil, '/');
-
-    if ($estAdmin) {
-        $navigation = [
-            [route('admin'), 'Administration', true],
-            [$siteRacine.'/ecoles/', 'Écoles et formations', false],
-        ];
-    } elseif ($estEcole) {
-        $navigation = [
-            [$siteRacine.'/ecoles/', 'Écoles et formations', false],
-            [$hotes ? route('ecole.entree') : route('mon-compte'), 'Espace école', true],
-            [$siteRacine.'/pour-les-ecoles/', 'Pour les écoles', false],
-        ];
-    } elseif ($estRelais) {
-        $navigation = [
-            [route('relais'), 'Espace relais', true],
-            [$siteRacine.'/ecoles/', 'Écoles et formations', false],
-        ];
-    } else {
-        $navigation = [
-            [$siteRacine.'/ecoles/', 'Écoles et formations', false],
-            [$siteRacine.'/orienter/', 'S’orienter', false],
-            [$siteRacine.'/pour-les-ecoles/', 'Pour les écoles', false],
-        ];
-    }
-
-    $horsHotePublic = auth()->check() && $hotes && $hote !== ($hotes['site'] ?? null);
-    $afficherDeconnexion = auth()->check() && (request()->routeIs('mon-compte') || $horsHotePublic);
-    $actionDeconnexion = $afficherDeconnexion
-        ? ($horsHotePublic
-            ? route($hote === ($hotes['ecole'] ?? null) ? 'ecole.deconnexion' : 'relais.deconnexion')
-            : route('logout'))
-        : null;
+    $accueil = $nav['accueil'];
+    $siteRacine = $nav['siteRacine'];
+    $navigation = $nav['navigation'];
+    $compteCourant = $nav['compteCourant'];
+    $afficherDeconnexion = $nav['afficherDeconnexion'];
+    $actionDeconnexion = $nav['actionDeconnexion'];
+    $horsHotePublic = $nav['horsHotePublic'];
+    $afficherPays = $nav['afficherPays'];
+    $etendu = $nav['etendu'];
 @endphp
 <!DOCTYPE html>
 <html lang="fr">
@@ -61,20 +30,20 @@
     </head>
     <body @class(['annuaire' => $public, 'personnel' => request()->routeIs('mon-compte')])>
         <a class="evitement" href="#contenu">Aller au contenu</a>
-        <header class="bandeau">
+        <header @class(['bandeau', 'bandeau-etendu' => $etendu])>
             <nav class="cadre" aria-label="Navigation principale">
                 <a class="marque" href="{{ $accueil }}" aria-label="NTanova, accueil"><x-public.marque/>NTanova</a>
                 <div class="portails">
-                    @foreach ($navigation as [$url, $libelle, $actif])
-                        <a href="{{ $url }}" @if ($actif) aria-current="page" @endif>{{ $libelle }}</a>
+                    @foreach ($navigation as $lien)
+                        <a href="{{ $lien['url'] }}" @if ($lien['courant']) aria-current="{{ $lien['courant'] }}" @endif>{{ $lien['libelle'] }}</a>
                     @endforeach
                 </div>
-                @if (! $estAdmin && ! $estEcole && ! $estRelais)
+                @if ($afficherPays)
                     <span class="pays">Congo-Brazzaville</span>
                 @endif
                 <div class="bandeau-actions">
                     @if (auth()->check())
-                        <a class="compte" href="{{ route('mon-compte') }}" @if (request()->routeIs('mon-compte')) aria-current="page" @endif>
+                        <a class="compte" href="{{ route('mon-compte') }}" @if ($compteCourant) aria-current="{{ $compteCourant }}" @endif>
                             <x-public.icone nom="compte"/>Mon compte
                         </a>
                         @if ($afficherDeconnexion)
@@ -83,6 +52,8 @@
                                 <button type="submit" @if ($horsHotePublic) title="Fermer les trois espaces de ce navigateur" @endif>Se déconnecter</button>
                             </form>
                         @endif
+                    @elseif (request()->routeIs('two-factor.login'))
+                        {{-- Identifiant déjà vérifié : ne pas afficher « Se connecter » dans le bandeau. --}}
                     @elseif (request()->routeIs('login') && \Illuminate\Support\Facades\Route::has('register'))
                         <a class="compte" href="{{ route('register') }}"><x-public.icone nom="compte"/>Créer un compte</a>
                     @elseif (! request()->routeIs('login'))
@@ -92,11 +63,10 @@
                 <details class="menu">
                     <summary><x-public.icone nom="menu"/>Menu</summary>
                     <div>
-                        @foreach ($navigation as [$url, $libelle, $actif])
-                            <a href="{{ $url }}" @if ($actif) aria-current="page" @endif>{{ $libelle }}</a>
+                        @foreach ($navigation as $lien)
+                            <a href="{{ $lien['url'] }}" @if ($lien['courant']) aria-current="{{ $lien['courant'] }}" @endif>{{ $lien['libelle'] }}</a>
                         @endforeach
                         <a href="{{ $siteRacine }}/villes/">Villes et quartiers</a>
-                        <a href="{{ $hotes ? route('ecole.entree') : route('mon-compte') }}">Espace école</a>
                         <a href="{{ $siteRacine }}/contact/">Contacter NTanova</a>
                         @if ($afficherDeconnexion)
                             <form class="bandeau-sortie" method="POST" action="{{ $actionDeconnexion }}">

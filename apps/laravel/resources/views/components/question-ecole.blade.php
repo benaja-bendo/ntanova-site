@@ -1,23 +1,44 @@
 @props(['message', 'mandat' => null])
-<a class="choix" href="{{ $mandat ? \App\Support\AdressesEcole::question($mandat, $message) : route('dialogue.lire', $message) }}">
-    <strong>{{ \App\Models\SchoolEnquiry::SUJETS[$message->topic] }}@if ($message->context_label) · {{ $message->context_label }}@endif</strong>
-    <span>{{ $message->destination }}</span>
-    <span>
-        @if ($mandat)
-            @if ($message->abuse_reported_at)
-                Clos (abus signalé)
-            @elseif ($message->closed_at)
-                Échange clos
-            @elseif (! $message->answered_at)
-                À traiter
-            @elseif ($message->dernierCote() === 'visiteur')
-                Précision à traiter
-            @else
-                Réponse envoyée
+@php
+    if ($mandat) {
+        [$libelleEtat, $classePastille] = match (true) {
+            $message->abuse_reported_at !== null => ['Clos · abus signalé', 'pastille-urgent'],
+            $message->closed_at !== null => ['Clos', 'pastille-incomplet'],
+            $message->answered_at === null => ['À traiter', 'pastille-attente'],
+            $message->dernierCote() === 'visiteur' => ['Précision à traiter', 'pastille-attente'],
+            default => ['Réponse envoyée', 'pastille-publie'],
+        };
+    } else {
+        [$libelleEtat, $classePastille] = match (true) {
+            $message->withdrawn_at !== null => ['Question retirée', 'pastille-incomplet'],
+            $message->abuse_reported_at !== null => ['Clos · signalé', 'pastille-urgent'],
+            $message->closed_at !== null => ['Clos', 'pastille-incomplet'],
+            $message->answered_at === null => ['En attente de réponse', 'pastille-attente'],
+            $message->dernierCote() === 'visiteur' => ['Précision en attente', 'pastille-attente'],
+            default => ['Réponse reçue', 'pastille-publie'],
+        };
+    }
+
+    $estClos = $message->estClos();
+    $nbEchanges = 1 + ($message->answered_at ? 1 : 0) + $message->nombreSuivis();
+    $dateEnvoi = $message->consented_at->copy()->timezone('Africa/Brazzaville');
+    $dernierSuivi = $message->relationLoaded('messages') ? $message->messages->last()?->created_at : null;
+    $dateDernier = $dernierSuivi ?? $message->answered_at ?? $message->consented_at;
+    $dateDernierLocale = $dateDernier->copy()->timezone('Africa/Brazzaville');
+@endphp
+<a @class(['choix', 'choix-fil', 'choix-fil-clos' => $estClos]) href="{{ $mandat ? \App\Support\AdressesEcole::question($mandat, $message) : route('dialogue.lire', $message) }}">
+    <span class="choix-fil-haut">
+        <strong>{{ \App\Models\SchoolEnquiry::SUJETS[$message->topic] }}@if ($message->context_label) · {{ $message->context_label }}@endif</strong>
+        <span class="pastille-etat {{ $classePastille }}">{{ $libelleEtat }}</span>
+    </span>
+    <span class="choix-fil-lieu">{{ $message->destination }}</span>
+    <span class="choix-fil-meta">
+        Envoyé le <time datetime="{{ $message->consented_at->toAtomString() }}">{{ $dateEnvoi->translatedFormat('j F Y à H\hi') }}</time>
+        @if ($nbEchanges > 1)
+            · {{ $nbEchanges }} messages
+            @if (! $dateDernierLocale->equalTo($dateEnvoi))
+                · dernier {{ $dateDernierLocale->isSameDay($dateEnvoi) ? 'à '.$dateDernierLocale->translatedFormat('H\hi') : 'le '.$dateDernierLocale->translatedFormat('j F Y à H\hi') }}
             @endif
-        @else
-            {{ $message->etat() }}
         @endif
-        · <time datetime="{{ $message->consented_at->toAtomString() }}">{{ $message->consented_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y · H:i') }}</time>
     </span>
 </a>

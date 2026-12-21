@@ -18,8 +18,10 @@
     .barre-rouge { fill: var(--rouge); }
     .bandeau nav, .portails, .pied .cadre, .pied nav { display: flex; align-items: center; }
     .bandeau nav { flex-wrap: nowrap; min-height: 4.5rem; column-gap: clamp(1rem, 3.1vw, 3.4rem); row-gap: 0; position: relative; }
+    .bandeau-etendu nav { column-gap: clamp(.9rem, 2.1vw, 2.25rem); }
     .portails { gap: clamp(1rem, 2vw, 2rem); margin-right: auto; }
-    .portails a, .bandeau .compte { min-height: 4.5rem; box-shadow: inset 0 -3px transparent; }
+    .bandeau-etendu .portails { gap: clamp(.85rem, 1.5vw, 1.5rem); }
+    .portails a, .bandeau .compte { min-height: 4.5rem; box-shadow: inset 0 -3px transparent; white-space: nowrap; }
     .portails [aria-current], .bandeau .compte[aria-current] { box-shadow: inset 0 -3px var(--accent); }
     .portails a:focus-visible, .bandeau .compte:focus-visible { outline-offset: -3px; }
     .pays { font-size: .9rem; white-space: nowrap; }
@@ -255,6 +257,34 @@
     .pastille-incomplet { background: var(--pierre-bande); color: var(--encre-75); }
     .pastille-attente { background: var(--jaune-pale); color: var(--encre); }
     .pastille-urgent { background: var(--rouge-pale); color: var(--rouge-texte); }
+    .fil-ariane {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .15rem .45rem;
+        margin-block: 0 .85rem;
+        font-size: .92rem;
+        color: var(--texte-doux);
+    }
+    .fil-ariane a { min-height: 2.75rem; font-weight: 700; }
+    .choix-fil { gap: .3rem .75rem; }
+    .choix-fil::after { grid-row: 1 / 4; }
+    .choix-fil-haut {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: .35rem .65rem;
+    }
+    .choix-fil-haut strong { font: 700 1.05rem/1.3 var(--police-titre); color: var(--marque-appuyee); }
+    .choix-fil-clos { background: var(--fond); }
+    .choix-fil-clos .choix-fil-haut strong { color: var(--texte-doux); }
+    .choix-fil .pastille-etat { font-weight: 700; font-size: .78rem; }
+    .choix-fil .pastille-publie { color: var(--vert-profond); }
+    .choix-fil .pastille-incomplet { color: var(--encre-75); }
+    .choix-fil .pastille-attente { color: var(--encre); }
+    .choix-fil .pastille-urgent { color: var(--rouge-texte); }
+    .choix-fil-meta { font-size: .88rem; }
     .bloc-urgent {
         background: var(--fond-releve);
         border: 1px solid var(--erreur);
@@ -324,6 +354,19 @@
     @media (max-width: 67rem) {
         .pays { display: none; }
         .pied .cadre { align-items: start; flex-direction: column; gap: .5rem; }
+    }
+    @media (max-width: 66rem) {
+        :where(.bandeau-etendu) nav { min-height: 4rem; gap: 1.25rem; }
+        :where(.bandeau-etendu) .portails, :where(.bandeau-etendu) .bandeau-actions > .bandeau-sortie { display: none; }
+        :where(.bandeau-etendu) .bandeau-actions { margin-left: auto; }
+        :where(.bandeau-etendu) .compte { min-height: 2.75rem; }
+        :where(.bandeau-etendu) .menu { display: block; }
+        :where(.bandeau-etendu) .menu > div {
+            position: absolute; z-index: 30; right: 0; top: 100%; background: var(--fond-entete);
+            width: min(22rem, 100%); padding: .5rem 1rem 1rem; display: grid;
+            border-radius: 0 0 var(--rayon-m) var(--rayon-m); box-shadow: 0 10px 24px color-mix(in srgb, var(--texte) 15%, transparent);
+        }
+        :where(.bandeau-etendu) .menu [aria-current] { color: var(--accent); }
     }
     @media (max-width: 54rem) {
         .bandeau nav { min-height: 4rem; gap: 1.25rem; }
