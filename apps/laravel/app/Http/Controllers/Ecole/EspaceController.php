@@ -71,7 +71,7 @@ class EspaceController extends Controller
             'sitesFormations' => Campus::query()->publiques()->visiblesPar($compte, $actif, PermissionEcole::ProposerSite)->pluck('id'),
             'peutQuestions' => $peutQuestions,
             'questions' => $peutQuestions
-                ? SchoolEnquiry::query()->pourDirection($actif)->whereNull('closed_at')->whereNull('answered_at')->count() : 0,
+                ? SchoolEnquiry::query()->pourDirection($actif)->aTraiterParEcole()->count() : 0,
             'sitesArchives' => Campus::query()->visiblesPar($compte, $actif, PermissionEcole::GererArchives)->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->get(),
             'accords' => collect(RubriquePublique::cases())->map(fn ($section) => ['rubrique' => $section, 'sites' => Campus::query()->visiblesPar($compte, $actif, $section->permission())->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->get()]),
             'sites' => Campus::query()->visiblesPar($compte, $actif)->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->orderBy('id')->get(),

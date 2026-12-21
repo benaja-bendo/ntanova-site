@@ -131,6 +131,42 @@ class SchoolEnquiry extends Model
                     ->orWhereColumn('school_memberships.campus_id', 'school_enquiries.campus_id')));
     }
 
+    /**
+     * Échanges ouverts dont la dernière intervention vient de l'établissement
+     * (réponse initiale ou complément après une précision du visiteur).
+     *
+     * @param  Builder<SchoolEnquiry>  $query
+     */
+    #[Scope]
+    protected function avecReponseEnAttente(Builder $query): void
+    {
+        $query->whereNotNull('answered_at')
+            ->whereNull('withdrawn_at')
+            ->whereNull('closed_at')
+            ->whereRaw(
+                "coalesce((select sender_side from school_enquiry_messages where enquiry_id = school_enquiries.id order by created_at desc, id desc limit 1), 'ecole') = 'ecole'"
+            );
+    }
+
+    /**
+     * Échanges ouverts dont la dernière intervention vient du visiteur
+     * (question initiale sans réponse ou précision en attente de réponse).
+     *
+     * @param  Builder<SchoolEnquiry>  $query
+     */
+    #[Scope]
+    protected function aTraiterParEcole(Builder $query): void
+    {
+        $query->whereNull('withdrawn_at')
+            ->whereNull('closed_at')
+            ->where(function (Builder $q): void {
+                $q->whereNull('answered_at')
+                    ->orWhereRaw(
+                        "(select sender_side from school_enquiry_messages where enquiry_id = school_enquiries.id order by created_at desc, id desc limit 1) = 'visiteur'"
+                    );
+            });
+    }
+
     public function estClos(): bool
     {
         return $this->closed_at !== null || $this->withdrawn_at !== null;

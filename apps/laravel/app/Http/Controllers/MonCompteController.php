@@ -22,7 +22,7 @@ class MonCompteController extends Controller
                 ->whereHas('institution')->with(['institution', 'campus'])->get(),
             'fonctionSuspendue' => $compte->schoolMemberships()->enCours()
                 ->where('status', StatutMandat::Suspendu)->whereHas('institution', fn ($q) => $q->withoutTrashed())->exists(),
-            'reponses' => SchoolEnquiry::query()->parAuteur($compte)->whereNotNull('answered_at')->whereNull('withdrawn_at')->whereNull('closed_at')->count(),
+            'reponses' => SchoolEnquiry::query()->parAuteur($compte)->avecReponseEnAttente()->count(),
             'administration' => $compte->peutEnInterne('entrer'),
             'relais' => $compte->estRelais(),
             'invitations' => $compte->hasVerifiedEmail()

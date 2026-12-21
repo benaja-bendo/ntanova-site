@@ -204,17 +204,40 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
         ->assertSee('href="/ecoles/flamboyants-centre-710011/?formation=anglais-soir"', false)
         ->assertDontSee('href="http://192.168.0.78:18095/ecoles/flamboyants-centre-710011/?', false);
 
-    // Badge « 1 réponse » sur /mon-compte : présent si échange ouvert avec réponse, absent dès que l'échange est clos
+    // Badges visiteur (/mon-compte) et école (/mon-ecole/{numero}) selon le dernier intervenant du fil
     $visiteur = User::factory()->create();
     $echange = SchoolEnquiry::factory()->pourSite($siteCentre)->create([
         'user_id' => $visiteur->id,
-        'answered_at' => now(),
-        'answer' => 'Réponse de la direction.',
-        'answer_membership_id' => $directeurGeneral->id,
     ]);
-    $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertSeeText('1 réponse');
-    $echange->forceFill(['closed_at' => now(), 'closed_by' => $visiteur->id])->save();
+    // 1. Question initiale sans réponse : 0 côté visiteur, 1 à traiter côté école
     $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertDontSeeText('1 réponse');
+    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('1 à traiter');
+
+    // 2. Première réponse de l'école : 1 réponse côté visiteur, 0 à traiter côté école
+    $this->actingAs($directeurGeneral->user)
+        ->post('/mon-ecole/710011/questions/'.$echange->id.'/repondre', ['reponse' => 'Réponse de la direction.'])
+        ->assertRedirect();
+    $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertSeeText('1 réponse');
+    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Aucune question en attente');
+
+    // 3. Précision du visiteur : le badge disparaît côté visiteur et revient à « 1 à traiter » côté école
+    $this->actingAs($visiteur)
+        ->post(route('dialogue.suivre', $echange), ['precision' => 'Pouvez-vous préciser les horaires ?'])
+        ->assertRedirect();
+    $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertDontSeeText('1 réponse');
+    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('1 à traiter');
+
+    // 4. Complément de réponse de l'école : « 1 réponse » revient côté visiteur, 0 côté école
+    $this->actingAs($directeurGeneral->user)
+        ->post('/mon-ecole/710011/questions/'.$echange->id.'/repondre', ['reponse' => 'De 18 h à 20 h.'])
+        ->assertRedirect();
+    $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertSeeText('1 réponse');
+    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Aucune question en attente');
+
+    // 5. Échange clos : aucun badge des deux côtés
+    $this->actingAs($visiteur)->post(route('dialogue.clore', $echange))->assertRedirect();
+    $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertDontSeeText('1 réponse');
+    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Aucune question en attente');
 });
 
 test('multi-hôtes (ecole.ntanova.test) : chemins /{numero}/ma-page/{slug}, isolation d’hôte et compatibilité UUID', function () {
