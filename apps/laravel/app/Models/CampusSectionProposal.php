@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * @property array<string,mixed> $payload
+ * @property array<string,mixed>|null $evidence
+ * @property list<array{geste:string,texte:string}>|null $dialogue
+ * @property Carbon|null $decided_at
+ * @property Carbon|null $published_at
+ */
+#[Hidden(['payload', 'evidence', 'dialogue', 'author_id', 'confirmed_by', 'membership_id'])]
+class CampusSectionProposal extends Model
+{
+    use HasUuids;
+
+    public const RUBRIQUES = [
+        'photos' => 'Photos et logo',
+        'admissions' => 'Admissions',
+        'agrements' => 'Références administratives',
+        'actualites' => 'Actualités',
+    ];
+
+    public const OPERATIONS = [
+        'enregistrer' => 'Ajouter ou mettre à jour',
+        'retirer' => 'Retirer de la page publique',
+    ];
+
+    public const ETATS = [
+        'envoyee' => 'En attente de relecture',
+        'precision' => 'Précision demandée',
+        'acceptee' => 'Acceptée, en attente de mise en ligne',
+        'refusee' => 'Refusée',
+        'retiree' => 'Proposition retirée',
+        'diffusee' => 'Publiée sur la page publique',
+        'remplacee' => 'Version remplacée ou retirée',
+    ];
+
+    public const EN_COURS = ['envoyee', 'precision', 'acceptee'];
+
+    protected $attributes = ['revision' => 1];
+
+    /** @return array<string,string> */
+    protected function casts(): array
+    {
+        return [
+            'payload' => 'encrypted:array',
+            'evidence' => 'encrypted:array',
+            'dialogue' => 'encrypted:array',
+            'decided_at' => 'datetime',
+            'published_at' => 'datetime',
+        ];
+    }
+
+    /** @return BelongsTo<Campus,$this> */
+    public function campus(): BelongsTo
+    {
+        return $this->belongsTo(Campus::class);
+    }
+
+    /** @param Builder<CampusSectionProposal> $query */
+    #[Scope]
+    protected function aSuivre(Builder $query): void
+    {
+        $query->whereIn('status', self::EN_COURS);
+    }
+
+    public static function retirerSite(Campus $site): void
+    {
+        self::query()->where('campus_id', $site->id)
+            ->whereIn('status', [...self::EN_COURS, 'diffusee'])
+            ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
+    }
+
+    public function participe(User $acteur): bool
+    {
+        return in_array($acteur->id, [$this->author_id, $this->confirmed_by], true);
+    }
+
+    public function tracer(?User $acteur, string $geste): void
+    {
+        $trace = activity('rubriques')->performedOn($this)->event($geste);
+        $acteur ? $trace->causedBy($acteur) : $trace->causedByAnonymous();
+        $trace->withProperties([
+            'site' => $this->campus_id,
+            'rubrique' => $this->section,
+            'operation' => $this->operation,
+            'version' => $this->base_version,
+            'revision' => $this->revision,
+            'etat' => $this->status,
+            'mandat' => $this->membership_id,
+        ])->log('Suivi des rubriques de la page');
+    }
+}

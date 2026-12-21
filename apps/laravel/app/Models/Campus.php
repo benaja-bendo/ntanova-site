@@ -21,6 +21,9 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property list<string> $shifts
+ * @property list<array<string,mixed>>|null $admissions
+ * @property list<array<string,mixed>>|null $accreditations
+ * @property list<array<string,mixed>>|null $posts
  * @property Publication $publication
  * @property Carbon|null $surveyed_at
  * @property Carbon|null $retired_at

@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Actions\Rubriques;
+
+use App\Enums\PermissionEcole;
+use App\Models\Campus;
+use App\Models\CampusSectionProposal;
+use App\Models\SchoolFunction;
+use App\Models\SchoolMembership;
+use App\Models\User;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+
+final class ProposerRubrique
+{
+    public function __construct(private ContenuRubrique $contenu) {}
+
+    /** @return array{0:Campus,1:?SchoolMembership} */
+    public function site(User $acteur, string $siteId, ?string $mandatId = null, bool $verrou = false): array
+    {
+        if ($mandatId === null) {
+            abort_unless($acteur->peutEnInterne('relire'), 403);
+            $requete = Campus::query()->publiques()->ouvert()->with('institution');
+            if ($verrou) {
+                $requete->lockForUpdate();
+            }
+
+            return [$requete->findOrFail($siteId), null];
+        }
+
+        $requeteMandat = SchoolMembership::query()->disponibles($acteur)->with('fonction');
+        if ($verrou) {
+            $requeteMandat->sharedLock();
+        }
+        $mandat = $requeteMandat->findOrFail($mandatId);
+        $requeteSite = Campus::query()->publiques()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerSite)->with('institution');
+        if ($verrou) {
+            $requeteSite->lockForUpdate();
+        }
+
+        return [$requeteSite->findOrFail($siteId), $mandat];
+    }
+
+    public function verifierCommun(User $acteur, Campus $site, ?SchoolMembership $mandat): void
+    {
+        if ($mandat === null) {
+            return;
+        }
+        $autorise = Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerCommun)->whereKey($site->id)->exists();
+        abort_unless($autorise, 403);
+    }
+
+    /** @param array<string,mixed> $champs */
+    public function enregistrer(User $acteur, string $siteId, string $rubrique, ?string $mandatId, array $champs, ?UploadedFile $fichier = null): CampusSectionProposal
+    {
+        abort_unless(array_key_exists($rubrique, CampusSectionProposal::RUBRIQUES), 404);
+
+        return DB::transaction(function () use ($acteur, $siteId, $rubrique, $mandatId, $champs, $fichier): CampusSectionProposal {
+            $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
+            [$site, $mandat] = $this->site($agent, $siteId, $mandatId, true);
+            if ($rubrique === 'photos' && ($champs['kind'] ?? null) === 'logo') {
+                $this->verifierCommun($agent, $site, $mandat);
+            }
+            $valide = $this->contenu->validerEnregistrement($site, $rubrique, $champs, $mandat !== null, $fichier);
+
+            return $this->creer($agent, $site, $mandat, $rubrique, 'enregistrer', $valide['target_key'], $valide['payload'], $valide['evidence']);
+        }, 3);
+    }
+
+    public function retirer(User $acteur, string $siteId, string $rubrique, string $cible, ?string $mandatId): CampusSectionProposal
+    {
+        abort_unless(array_key_exists($rubrique, CampusSectionProposal::RUBRIQUES), 404);
+
+        return DB::transaction(function () use ($acteur, $siteId, $rubrique, $cible, $mandatId): CampusSectionProposal {
+            $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
+            [$site, $mandat] = $this->site($agent, $siteId, $mandatId, true);
+            $valide = $this->contenu->validerRetrait($site, $rubrique, $cible);
+            if ($rubrique === 'photos' && ($valide['kind'] ?? null) === 'logo') {
+                $this->verifierCommun($agent, $site, $mandat);
+            }
+
+            return $this->creer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null);
+        }, 3);
+    }
+
+    /**
+     * @param  array<string,mixed>  $payload
+     * @param  array<string,mixed>|null  $evidence
+     */
+    private function creer(User $agent, Campus $site, ?SchoolMembership $mandat, string $rubrique, string $operation, ?string $cible, array $payload, ?array $evidence): CampusSectionProposal
+    {
+        $fonction = $mandat?->school_function_id ? SchoolFunction::query()->sharedLock()->findOrFail($mandat->school_function_id) : null;
+        $item = new CampusSectionProposal;
+        $item->campus_id = $site->id;
+        $item->institution_id = $site->institution_id;
+        $item->section = $rubrique;
+        $item->operation = $operation;
+        $item->target_key = $cible;
+        $item->base_version = $site->page_version;
+        $item->status = 'envoyee';
+        $item->author_id = $agent->id;
+        $item->confirmed_by = $mandat ? $agent->id : null;
+        $item->membership_id = $mandat?->id;
+        $item->membership_revision = $mandat?->revision;
+        $item->function_revision = $fonction?->revision;
+        $item->payload = $payload;
+        $item->evidence = $evidence;
+        $item->save();
+        $item->tracer($agent, 'envoyer');
+
+        return $item;
+    }
+}

@@ -1,0 +1,91 @@
+@use('App\Actions\Rubriques\ContenuRubrique')
+@use('App\Models\CampusSectionProposal')
+@php
+    $acteur = auth()->user();
+    $action = $mandat ? route('ecole.rubriques.agir', [$mandat, $site, $item]) : route('admin.rubriques.agir', [$site, $item]);
+    $apercuUrl = $mandat ? route('ecole.rubriques.apercu', [$mandat, $site, $item]) : route('admin.rubriques.apercu', [$site, $item]);
+    $participe = $item->participe($acteur);
+@endphp
+<article class="dossier">
+    <p>
+        <strong>{{ CampusSectionProposal::RUBRIQUES[$item->section] ?? $item->section }}</strong>
+        · {{ ContenuRubrique::resume($item) }}
+        · <span>{{ CampusSectionProposal::ETATS[$item->status] ?? $item->status }}</span>
+    </p>
+    @if ($item->section === 'photos' && $item->operation === 'enregistrer' && in_array($item->status, CampusSectionProposal::EN_COURS, true))
+        <p><img src="{{ $apercuUrl }}" alt="Aperçu en attente de modération" width="220"></p>
+    @endif
+    @foreach ($item->dialogue ?? [] as $echange)
+        <p><em>{{ $echange['geste'] }}</em> : {{ $echange['texte'] }}</p>
+    @endforeach
+
+    @if ($mandat)
+        @if ($item->status === 'precision')
+            <form method="post" action="{{ $action }}">
+                @csrf
+                <input type="hidden" name="geste" value="repondre">
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <label>Réponse à NTanova <textarea name="message" required maxlength="500"></textarea></label>
+                <label><input type="checkbox" name="confirmation" value="1" required> Je confirme cette proposition au nom de l’établissement.</label>
+                <button type="submit">Répondre</button>
+            </form>
+        @endif
+        @if ($participe && in_array($item->status, CampusSectionProposal::EN_COURS, true))
+            <form method="post" action="{{ $action }}">
+                @csrf
+                <input type="hidden" name="geste" value="annuler">
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <button type="submit">Retirer cette proposition</button>
+            </form>
+        @endif
+    @else
+        @if ($relecture && ! $participe && in_array($item->status, ['envoyee', 'acceptee'], true))
+            <form method="post" action="{{ $action }}">
+                @csrf
+                <input type="hidden" name="geste" value="preciser">
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <label>Précision demandée <input type="text" name="message" required maxlength="500"></label>
+                <button type="submit">Demander une précision</button>
+            </form>
+        @endif
+        @if ($relecture && ! $item->membership_id && $item->author_id === $acteur->id && $item->status === 'precision')
+            <form method="post" action="{{ $action }}">
+                @csrf
+                <input type="hidden" name="geste" value="repondre">
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <label>Réponse <input type="text" name="message" required maxlength="500"></label>
+                <button type="submit">Répondre</button>
+            </form>
+        @endif
+        @if ($relecture && ! $item->membership_id && $item->author_id === $acteur->id && in_array($item->status, CampusSectionProposal::EN_COURS, true))
+            <form method="post" action="{{ $action }}">
+                @csrf
+                <input type="hidden" name="geste" value="annuler">
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <button type="submit">Annuler</button>
+            </form>
+        @endif
+        @if ($decision && ! $participe && $item->status === 'envoyee')
+            <form method="post" action="{{ $action }}">
+                @csrf
+                <input type="hidden" name="geste" value="approuver">
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <button type="submit">Approuver</button>
+            </form>
+            <form method="post" action="{{ $action }}">
+                @csrf
+                <input type="hidden" name="geste" value="refuser">
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <label>Motif du refus <input type="text" name="message" required maxlength="500"></label>
+                <button type="submit">Refuser</button>
+            </form>
+        @endif
+        @if ($publication && ! $participe && $item->status === 'acceptee')
+            <form method="post" action="{{ route('admin.rubriques.publier', [$site, $item]) }}">
+                @csrf
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <button type="submit">Publier sur la page publique</button>
+            </form>
+        @endif
+    @endif
+</article>

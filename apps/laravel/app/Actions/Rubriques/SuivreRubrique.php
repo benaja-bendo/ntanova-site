@@ -1,0 +1,142 @@
+<?php
+
+namespace App\Actions\Rubriques;
+
+use App\Enums\PermissionEcole;
+use App\Models\Campus;
+use App\Models\CampusSectionProposal;
+use App\Models\SchoolFunction;
+use App\Models\SchoolMembership;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+
+final class SuivreRubrique
+{
+    public function __construct(private ProposerRubrique $proposer, private ContenuRubrique $contenu) {}
+
+    /** @param array<string,mixed> $champs */
+    public function agir(User $acteur, string $siteId, string $id, ?string $mandatId, array $champs): void
+    {
+        $base = Validator::make($champs, [
+            'geste' => 'required|in:preciser,repondre,approuver,refuser,annuler',
+            'revision' => 'required|integer|min:1',
+        ])->validate();
+
+        DB::transaction(function () use ($acteur, $siteId, $id, $mandatId, $champs, $base): void {
+            $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
+            [$site, $mandat] = $this->proposer->site($agent, $siteId, $mandatId, true);
+            $item = CampusSectionProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($id);
+            $geste = $base['geste'];
+            $this->autoriser($item, $agent, $mandat, $geste);
+            abort_unless($item->revision === (int) $base['revision'], 409);
+
+            if ($geste === 'annuler') {
+                abort_unless(in_array($item->status, CampusSectionProposal::EN_COURS, true), 409);
+                $item->status = 'retiree';
+                $this->contenu->nettoyerFichiersTemporaires($item);
+            } else {
+                abort_unless($item->base_version === $site->page_version, 409);
+                $this->decider($item, $agent, $mandat, $geste, $champs);
+            }
+
+            $item->revision++;
+            $item->save();
+            $item->tracer($agent, $geste);
+        }, 3);
+    }
+
+    private function autoriser(CampusSectionProposal $item, User $acteur, ?SchoolMembership $mandat, string $geste): void
+    {
+        if ($mandat) {
+            abort_unless($item->membership_id !== null, 404);
+            abort_unless($geste === 'repondre' || ($geste === 'annuler' && $item->participe($acteur)), 403);
+
+            return;
+        }
+
+        abort_unless(match ($geste) {
+            'repondre', 'annuler' => ! $item->membership_id && $item->author_id === $acteur->id,
+            'preciser' => ! $item->participe($acteur),
+            'approuver', 'refuser' => ! $item->participe($acteur) && $acteur->peutEnInterne('decider'),
+            default => false,
+        }, 403);
+    }
+
+    /** @param array<string,mixed> $champs */
+    private function decider(CampusSectionProposal $item, User $agent, ?SchoolMembership $mandat, string $geste, array $champs): void
+    {
+        $etat = match (true) {
+            $geste === 'preciser' && in_array($item->status, ['envoyee', 'acceptee'], true) => 'precision',
+            $geste === 'repondre' && $item->status === 'precision' => 'envoyee',
+            $geste === 'refuser' && $item->status === 'envoyee' => 'refusee',
+            $geste === 'approuver' && $item->status === 'envoyee' => 'acceptee',
+            default => abort(409),
+        };
+
+        if ($geste !== 'approuver') {
+            $donnees = Validator::make($champs, ['message' => 'required|string|max:500'], [
+                'message.required' => 'Précisez le motif ou la réponse à transmettre.',
+            ])->validate();
+            $item->dialogue = [...($item->dialogue ?? []), ['geste' => $geste, 'texte' => $donnees['message']]];
+        }
+
+        if ($geste === 'repondre' && $mandat) {
+            Validator::make($champs, ['confirmation' => 'accepted'], [
+                'confirmation.accepted' => 'Confirmez la proposition au nom de votre établissement.',
+            ])->validate();
+            $item->confirmed_by = $agent->id;
+            $item->membership_id = $mandat->id;
+            $item->membership_revision = $mandat->revision;
+            $item->function_revision = $mandat->fonction?->revision;
+        }
+
+        if ($geste === 'approuver') {
+            $this->origineActive($item);
+        }
+
+        if ($geste === 'refuser') {
+            $this->contenu->nettoyerFichiersTemporaires($item);
+        }
+
+        if (in_array($geste, ['approuver', 'refuser'], true)) {
+            $item->decided_by = $agent->id;
+            $item->decided_at = now();
+        } elseif ($geste === 'preciser') {
+            $item->decided_by = null;
+            $item->decided_at = null;
+        }
+
+        $item->status = $etat;
+    }
+
+    public function origineActive(CampusSectionProposal $item): void
+    {
+        $auteur = User::query()->whereNotNull('email_verified_at')->sharedLock()->find($item->confirmed_by ?? $item->author_id);
+        abort_unless($auteur !== null, 409);
+        if (! $item->membership_id) {
+            abort_unless($auteur->peutEnInterne('relire'), 409);
+
+            return;
+        }
+
+        $actif = SchoolMembership::query()->disponibles($auteur)->sharedLock()->find($item->membership_id);
+        if ($actif?->school_function_id) {
+            $actif->setRelation('fonction', SchoolFunction::query()->sharedLock()->findOrFail($actif->school_function_id));
+        }
+
+        $permission = ($item->section === 'photos' && ($item->payload['apres']['kind'] ?? $item->payload['kind'] ?? null) === 'logo')
+            ? PermissionEcole::ProposerCommun
+            : PermissionEcole::ProposerSite;
+
+        $autorise = $actif !== null
+            && Campus::query()->visiblesPar($auteur, $actif, $permission)->whereKey($item->campus_id)->exists();
+
+        if (! $actif || $actif->revision !== $item->membership_revision || $actif->fonction?->revision !== $item->function_revision || ! $autorise) {
+            throw ValidationException::withMessages([
+                'mandat' => 'L’autorisation a changé. Demandez à l’équipe en fonction de confirmer la proposition.',
+            ]);
+        }
+    }
+}

@@ -2,6 +2,7 @@
     <nav aria-label="Actions autorisées">
         @if ($relecture || $publication)
             <p><a href="{{ route('admin.formations.index') }}">Formations et groupes de cours</a></p>
+            <p><a href="{{ route('admin.rubriques.index') }}">Photos, admissions, agréments et actualités</a></p>
         @endif
         @if (auth()->user()->hasRole('administrateur') && Route::has('admin.messages.index'))
             <p><a href="{{ route('admin.messages.index') }}">Messages reçus</a></p>

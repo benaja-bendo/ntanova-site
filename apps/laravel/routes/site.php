@@ -104,3 +104,5 @@ require __DIR__.'/famille.php';
 require __DIR__.'/dialogue.php';
 
 require __DIR__.'/formations.php';
+
+require __DIR__.'/rubriques.php';

@@ -23,6 +23,7 @@
             <a class="choix" href="{{ route('horaires.fiche', [$mandat, $site]) }}"><strong>{{ $site->displayName() }}</strong><span>Horaires et suivi des propositions</span></a>
             @if ($site->public_number && $site->publication === \App\Enums\Publication::Publiee && $sitesFormations->contains($site->id))
                 <a class="choix" href="{{ route('ecole.formations.site',[$mandat,$site]) }}"><strong>Formations et groupes de cours</strong><span>{{ $site->label ?: $site->city }} · nº {{ $site->public_number }}</span></a>
+                <a class="choix" href="{{ route('ecole.rubriques.site',[$mandat,$site,'photos']) }}"><strong>Photos, admissions, agréments et actualités</strong><span>{{ $site->label ?: $site->city }} · nº {{ $site->public_number }}</span></a>
             @endif
             @if ($mandat->role === \App\Enums\RoleEcole::Directeur && $site->public_number && $site->publication === \App\Enums\Publication::Publiee)
                 <p><a href="{{ route('accords.confirmer',[$mandat,$site]) }}">Confirmer la fiche de {{ $site->displayName() }}</a></p>
