@@ -9,7 +9,7 @@ use Illuminate\Console\Attributes\Help;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('reprise:supabase {--ecrire : Fait la reprise pour de vrai, en une seule transaction} {--reprendre : Avec --ecrire, vérifie et rejoue le même instantané} {--source-distante : Autorise une source non locale (déconseillé)}')]
+#[Signature('reprise:supabase {--ecrire : Fait la reprise pour de vrai, en une seule transaction} {--reprendre : Avec --ecrire, vérifie et rejoue le même instantané} {--medias= : Chemin absolu de la copie locale du bucket releves} {--source-distante : Autorise une source non locale (déconseillé)}')]
 #[Description('Reprend catalogue, relevés, comptes, rôles et mandats d\'une copie locale de la base Supabase (essai à blanc par défaut)')]
 #[Help(<<<'AIDE'
 Reprend dans Laravel le catalogue, les relevés, les comptes, les rôles et les droits d'école de l'ancienne base Supabase.
@@ -31,6 +31,11 @@ Ce qui est repris
     (« Sans nom » à défaut), hash bcrypt de GoTrue ($2a$/$2b$ converti en $2y$ : même algorithme).
   Relais actifs : rôle « relais ». Administrateurs : rôle « administrateur ».
   Établissements et sites même sans mandat, lieux, numéros et anciennes adresses univoques.
+  Cycles, formations, rubriques publiques, téléphone et tarifs confirmés dans la source.
+  Images autorisées des sites publiés. Si la copie en contient, préciser --medias=/chemin/vers/releves
+    dès l'essai à blanc. Les images et leurs aperçus WebP vont sur le disque local privé avec --ecrire.
+    Un rejeu compare les empreintes des fichiers présents et refuse toute différence.
+  Formulaires historiques du public et suivi, chiffrés dans la destination.
   Relevés rattachables, séparés du catalogue. Les références ambiguës restent isolées. Un site
     « prêt » est repris en brouillon ; un site à la corbeille reste à la corbeille.
   Relais suspendus : la suspension, sans le rôle. L'administration peut rétablir.
@@ -46,7 +51,7 @@ Ce qui n'est PAS repris
   Le TOTP de Supabase : les administrateurs réactivent leur double vérification dans Laravel
     (two_factor_* reste nul). Prévenir chaque administrateur avant la bascule.
   Les invitations en attente (à renvoyer), les historiques et journaux de l'ancien système (à garder
-    dans la sauvegarde), les sessions, tout le reste du catalogue.
+    dans la sauvegarde), les sessions, les brouillons de vitrine et les photos de travail.
 
 Une identité Google unique, vérifiée et cohérente conserve le sujet stable et son UUID, même sans mot de passe.
 Une source qui change après la reprise exige une nouvelle cible vierge. --reprendre ne synchronise aucun retrait.
@@ -70,6 +75,7 @@ class RepriseSupabase extends Command
                 $reprendre,
                 (bool) $this->option('source-distante'),
                 fn (string $etape) => $this->line("  … $etape"),
+                $this->option('medias'),
             );
         } catch (RepriseImpossible $refus) {
             $this->components->error($refus->getMessage());

@@ -17,7 +17,9 @@ use Throwable;
 class ReprendreDepuisSupabase
 {
     /** Les tables que la reprise remplit : elles doivent être vides, sauf avec $reprendre. */
-    public const TABLES_CIBLES = ['users', 'model_has_roles', 'institutions', 'campuses', 'school_memberships', 'field_submissions', 'campus_aliases', 'geo_divisions', 'import_exceptions', 'campus_public_numbers', 'relay_applications'];
+    public const TABLES_CIBLES = ['users', 'model_has_roles', 'model_has_permissions', 'institutions', 'campuses', 'school_memberships', 'school_invitations',
+        'field_submissions', 'campus_aliases', 'geo_divisions', 'import_exceptions', 'campus_public_numbers',
+        'relay_applications', 'public_requests', 'education_domains', 'campus_cycles', 'campus_programs', 'campus_fees', 'campus_media'];
 
     public function __construct(
         private VerifierInstantane $instantane,
@@ -32,7 +34,7 @@ class ReprendreDepuisSupabase
      *
      * @throws RepriseImpossible
      */
-    public function handle(bool $ecrire, bool $reprendre, bool $sourceDistante, Closure $progres): RapportDeReprise
+    public function handle(bool $ecrire, bool $reprendre, bool $sourceDistante, Closure $progres, ?string $medias = null): RapportDeReprise
     {
         $this->source->verifier($sourceDistante);
 
@@ -41,12 +43,13 @@ class ReprendreDepuisSupabase
         }
 
         $rapport = new RapportDeReprise;
+        $copies = new CopierImages($medias, $ecrire);
 
         try {
-            $this->source->lire(function (Connection $source) use ($rapport, $ecrire, $reprendre, $progres): void {
-                $plan = $this->analyse->handle($source, $rapport, $progres);
+            $this->source->lire(function (Connection $source) use ($rapport, $ecrire, $reprendre, $progres, $copies): void {
+                $plan = $this->analyse->handle($source, $rapport, $progres, $copies);
 
-                $this->ecrireOuEssayer($source, $plan, $rapport, $ecrire, $reprendre, $progres);
+                $this->ecrireOuEssayer($source, $plan, $rapport, $ecrire, $reprendre, $progres, $copies);
             });
         } catch (RepriseImpossible $arret) {
             throw $arret;
@@ -61,8 +64,9 @@ class ReprendreDepuisSupabase
     /**
      * @param  Closure(string): void  $progres
      */
-    private function ecrireOuEssayer(Connection $source, PlanDeReprise $plan, RapportDeReprise $rapport, bool $ecrire, bool $reprendre, Closure $progres): void
+    private function ecrireOuEssayer(Connection $source, PlanDeReprise $plan, RapportDeReprise $rapport, bool $ecrire, bool $reprendre, Closure $progres, CopierImages $copies): void
     {
+        $niveau = DB::transactionLevel();
         DB::beginTransaction();
 
         try {
@@ -73,16 +77,27 @@ class ReprendreDepuisSupabase
             $this->ecriture->handle($source, $plan, $rapport, $reprendre, $progres);
 
             $this->rapprochement->handle($source, $plan);
+            $rendus = $copies->installer($dejaImporte);
+            $attendu = count($plan->catalogue->tables['campus_media']) * 2;
+            if ($rendus !== $attendu) {
+                throw new RepriseImpossible('Le nombre de fichiers ne correspond pas au nombre de médias.');
+            }
+            $rapport->compter('fichiers.lus', $attendu);
+            $rapport->compter('fichiers.'.($dejaImporte ? 'deja_presents' : 'repris'), $rendus);
             if ($ecrire) {
                 $this->journaliser($rapport, $reprendre);
+                DB::commit();
+            } else {
+                DB::rollBack();
             }
         } catch (Throwable $erreur) {
-            DB::rollBack();
+            $copies->annuler();
+            if (DB::transactionLevel() > $niveau) {
+                DB::rollBack();
+            }
 
             throw $erreur;
         }
-
-        $ecrire ? DB::commit() : DB::rollBack();
     }
 
     /**

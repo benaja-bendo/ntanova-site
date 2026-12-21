@@ -21,9 +21,21 @@ final class RapprocherLaReprise
         $this->verifier('institutions', array_values($catalogue->etablissements));
         $this->verifier('campuses', array_values($catalogue->sites));
         $this->verifier('campus_aliases', $catalogue->adresses);
+        foreach (array_keys(CatalogueLu::FAMILLES) as $table) {
+            $this->verifier($table, $catalogue->tables[$table]);
+        }
         $this->verifier('import_exceptions', $plan->ecarts);
         $this->verifier('field_submissions', $plan->releves);
         $this->verifier('school_memberships', $plan->mandats);
+        $this->effectif('public_requests', count($plan->messages));
+        foreach (array_chunk($plan->messages, AnalyserLaSource::LOT) as $lot) {
+            $messages = DB::table('public_requests')->whereIn('id', array_column($lot, 'id'))->get()->keyBy('id');
+            foreach ($lot as $ligne) {
+                if (! $messages->has($ligne['id']) || ! LireMessages::verifier($ligne, $messages[$ligne['id']])) {
+                    throw new RepriseImpossible('Écart de contenu dans public_requests.');
+                }
+            }
+        }
 
         if (DB::table('campus_public_numbers')->orderBy('number')->pluck('number')->all() !== $catalogue->numeros) {
             throw new RepriseImpossible('Écart sur les numéros réservés.');
@@ -40,6 +52,8 @@ final class RapprocherLaReprise
         }, 'u.id', 'id');
 
         $this->effectif('model_has_roles', count($plan->relaisActifs) + count($plan->administrateurs));
+        $this->effectif('model_has_permissions', 0);
+        $this->effectif('school_invitations', 0);
         foreach ([Role::Relais->value => $plan->relaisActifs, Role::Administrateur->value => $plan->administrateurs] as $role => $comptes) {
             $titulaires = DB::table('model_has_roles')->join('roles', 'roles.id', '=', 'role_id')
                 ->where('model_type', (new User)->getMorphClass())->where('guard_name', 'web')
@@ -80,7 +94,8 @@ final class RapprocherLaReprise
         // Les champs comparés sont ceux du plan normalisé, jamais des noms fournis par l'opérateur.
         $champs = implode(', ', array_map(fn (string $nom): string => '"'.$nom.'"', array_keys($lignes[0])));
         foreach ($lignes as &$ligne) {
-            foreach (['payload', 'source_record', 'shifts'] as $json) {
+            foreach (['payload', 'source_record', 'shifts', 'teaching_languages', 'facts', 'contact_deadlines',
+                'admissions', 'accreditations', 'posts', 'openings', 'class_sizes', 'schedules', 'sessions'] as $json) {
                 if (isset($ligne[$json])) {
                     $ligne[$json] = json_decode($ligne[$json], flags: JSON_THROW_ON_ERROR);
                 }

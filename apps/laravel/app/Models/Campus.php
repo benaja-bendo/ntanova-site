@@ -7,6 +7,7 @@ use App\Enums\Publication;
 use App\Policies\CampusPolicy;
 use Database\Factories\CampusFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Attributes\UsePolicy;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,9 +22,12 @@ use Illuminate\Support\Carbon;
 /**
  * @property list<string> $shifts
  * @property Publication $publication
+ * @property Carbon|null $surveyed_at
  * @property Carbon|null $retired_at
  */
 #[Fillable(['institution_id', 'label', 'publication', 'retired_at'])]
+#[Hidden(['astro_verification_state', 'astro_verified_on', 'astro_verified_role', 'astro_school_declared_on', 'astro_public_phone_agreed_on',
+    'public_phone', 'signboard_phone', 'public_phone_agreed_on', 'statement_body', 'contact_deadlines', 'openings', 'class_sizes'])]
 #[UsePolicy(CampusPolicy::class)]
 class Campus extends Model
 {
@@ -41,6 +45,18 @@ class Campus extends Model
     {
         return [
             'shifts' => 'array',
+            'teaching_languages' => 'array',
+            'facts' => 'array',
+            'contact_deadlines' => 'array',
+            'admissions' => 'array',
+            'accreditations' => 'array',
+            'posts' => 'array',
+            'openings' => 'array',
+            'class_sizes' => 'array',
+            'show_openings_public' => 'boolean',
+            'show_class_sizes_public' => 'boolean',
+            'located_at' => 'datetime',
+            'surveyed_at' => 'datetime',
             'publication' => Publication::class,
             'retired_at' => 'datetime',
         ];
@@ -52,6 +68,30 @@ class Campus extends Model
     public function institution(): BelongsTo
     {
         return $this->belongsTo(Institution::class);
+    }
+
+    /** @return HasMany<CampusCycle, $this> */
+    public function cycles(): HasMany
+    {
+        return $this->hasMany(CampusCycle::class);
+    }
+
+    /** @return HasMany<CampusProgram, $this> */
+    public function programs(): HasMany
+    {
+        return $this->hasMany(CampusProgram::class);
+    }
+
+    /** @return HasMany<CampusFee, $this> */
+    public function fees(): HasMany
+    {
+        return $this->hasMany(CampusFee::class);
+    }
+
+    /** @return HasMany<CampusMedia, $this> */
+    public function media(): HasMany
+    {
+        return $this->hasMany(CampusMedia::class);
     }
 
     /** @param Builder<Campus> $query */

@@ -28,8 +28,12 @@ class EcrireLaReprise
         $reservations = DB::table('campus_public_numbers')->count();
         $this->inserer('geo_divisions', array_values($catalogue->divisions), $rapport, 'divisions', $reprendre);
         $this->inserer('institutions', array_values($catalogue->etablissements), $rapport, 'etablissements', $reprendre);
-        $this->inserer('campuses', array_values($catalogue->sites), $rapport, 'sites', $reprendre);
+        $sitesEcrits = $this->inserer('campuses', array_values($catalogue->sites), $rapport, 'sites', $reprendre);
+        $this->compterRubriques($catalogue, $sitesEcrits, $rapport);
         $this->inserer('campus_aliases', $catalogue->adresses, $rapport, 'adresses', $reprendre);
+        foreach (CatalogueLu::FAMILLES as $table => $famille) {
+            $this->inserer($table, $catalogue->tables[$table], $rapport, $famille, $reprendre);
+        }
         $this->inserer('import_exceptions', $plan->ecarts, $rapport, null, $reprendre);
 
         // Le déclencheur des sites réserve déjà leurs numéros. Ajouter aussi les anciennes réservations.
@@ -52,6 +56,9 @@ class EcrireLaReprise
             $rapport->compter($famille.'.deja_presents', count($titulaires) - $repris);
         }
         $this->inserer('field_submissions', $plan->releves, $rapport, 'releves', $reprendre);
+        foreach (array_chunk($plan->messages, AnalyserLaSource::LOT) as $lot) {
+            $this->inserer('public_requests', array_map(LireMessages::destination(...), $lot), $rapport, 'messages', $reprendre);
+        }
 
         $mandats = $this->inserer('school_memberships', $plan->mandats, $rapport, null, $reprendre);
         $rapport->compter('mandats.deja_presents', count($plan->mandats) - count($mandats));
@@ -62,6 +69,27 @@ class EcrireLaReprise
         }
 
         $progres('mandats écrits : '.count($mandats));
+    }
+
+    /**
+     * Les rubriques font corps avec la ligne du site. Compter ce qui est réellement dans le plan
+     * comparé à PostgreSQL, indépendamment du comptage à la lecture des vues.
+     *
+     * @param  list<array<string,mixed>>  $sitesEcrits
+     */
+    private function compterRubriques(CatalogueLu $catalogue, array $sitesEcrits, RapportDeReprise $rapport): void
+    {
+        $ecrits = array_fill_keys(array_column($sitesEcrits, 'id'), true);
+        foreach ($catalogue->sites as $id => $site) {
+            $etat = isset($ecrits[$id]) ? 'repris' : 'deja_presents';
+            foreach (LireVitrine::FAMILLES as $champ => $famille) {
+                $nombre = match ($champ) {
+                    'public_phone', 'signboard_phone', 'statement_body' => (int) ($site[$champ] !== null),
+                    default => count(json_decode($site[$champ], flags: JSON_THROW_ON_ERROR)),
+                };
+                $rapport->compter($famille.'.'.$etat, $nombre);
+            }
+        }
     }
 
     /**

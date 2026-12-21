@@ -18,11 +18,14 @@ use Throwable;
  */
 class AnalyserLaSource
 {
-    public function __construct(private LireCatalogue $catalogue, private LireReleves $releves) {}
+    public function __construct(
+        private LireCatalogue $catalogue, private LireReleves $releves, private LireMessages $messages,
+        private InventorierLeSolde $inventaire,
+    ) {}
 
     public const LOT = 500;
 
-    private const ROLES_ECOLE = [
+    public const ROLES_ECOLE = [
         'responsable' => RoleEcole::ResponsableDePage,
         'tient_la_page' => RoleEcole::GestionnaireDePage,
     ];
@@ -32,15 +35,17 @@ class AnalyserLaSource
      *
      * @throws RepriseImpossible
      */
-    public function handle(Connection $source, RapportDeReprise $rapport, Closure $progres): PlanDeReprise
+    public function handle(Connection $source, RapportDeReprise $rapport, Closure $progres, CopierImages $copies): PlanDeReprise
     {
         try {
-            $catalogue = $this->catalogue->handle($source, $rapport);
+            $catalogue = $this->catalogue->handle($source, $rapport, $copies);
             $comptes = $this->comptes($source, $rapport, $progres);
             [$relais, $suspendus] = $this->relais($source, $rapport, $comptes);
             $administrateurs = $this->administrateurs($source, $rapport, $comptes);
             [$mandats,$conflits] = $this->mandats($source, $rapport, $comptes, $catalogue, $progres);
             [$releves, $ecarts] = $this->releves->handle($source, $rapport, $catalogue, $comptes);
+            $messages = $this->messages->handle($source, $rapport, $catalogue->sites);
+            $this->inventaire->handle($source, $rapport, $mandats);
         } catch (RepriseImpossible $arret) {
             throw $arret;
         } catch (Throwable $erreur) {
@@ -50,7 +55,7 @@ class AnalyserLaSource
                 : $erreur;
         }
 
-        return new PlanDeReprise($comptes, $relais, $administrateurs, $catalogue, $mandats, $suspendus, $releves, [...$catalogue->ecarts, ...$ecarts, ...$conflits]);
+        return new PlanDeReprise($comptes, $relais, $administrateurs, $catalogue, $mandats, $suspendus, $releves, [...$catalogue->ecarts, ...$ecarts, ...$conflits], $messages);
     }
 
     /**

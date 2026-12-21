@@ -40,7 +40,8 @@ class RapportDeReprise
     public function bilan(): array
     {
         $bilan = [];
-        foreach (['divisions', 'etablissements', 'sites', 'numeros', 'adresses', 'comptes', 'relais', 'admins', 'mandats', 'releves'] as $famille) {
+        foreach (['divisions', 'etablissements', 'sites', 'numeros', 'adresses', ...array_values(CatalogueLu::FAMILLES),
+            ...array_values(LireVitrine::FAMILLES), 'fichiers', 'comptes', 'relais', 'admins', 'mandats', 'releves', 'messages'] as $famille) {
             $ligne = [];
             foreach (['lus', 'repris', 'deja_presents', 'a_part'] as $cle) {
                 $ligne[$cle] = $this->nombre($famille.'.'.$cle);
@@ -90,6 +91,25 @@ class RapportDeReprise
         $lignes[] = 'Famille | lus | repris | déjà présents | à part | non résolus';
         foreach ($this->bilan() as $famille => $ligne) {
             $lignes[] = $famille.' | '.implode(' | ', $ligne);
+        }
+
+        $lignes[] = '';
+        $lignes[] = 'Inventaire complémentaire de la source, sans transfert ni réactivation';
+        $indisponibles = [];
+        foreach (InventorierLeSolde::SOURCES as $cle => [$table, $libelle]) {
+            if ($this->nombre('indisponible.'.$cle)) {
+                $indisponibles[$table] = true;
+
+                continue;
+            }
+            $lignes[] = sprintf('  %-52s %d', $libelle, $this->nombre('inventaire.'.$cle));
+            if ($cle === 'invitations') {
+                $lignes[] = '    acceptées rapprochées : '.$this->nombre('invitations.rapprochees');
+                $lignes[] = '    acceptées sans mandat repris : '.$this->nombre('invitations.sans_mandat');
+            }
+        }
+        if ($indisponibles !== []) {
+            $lignes[] = 'Non mesuré, tables absentes ou invisibles : '.implode(', ', array_keys($indisponibles)).'.';
         }
 
         $ignores = $this->ignoresParMotif();

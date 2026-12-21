@@ -41,6 +41,8 @@ final class SourceSupabaseDeTest
 
         // Le schéma est refait à chaque test : un test peut en retirer une contrainte pour fabriquer une donnée incohérente.
         $source->unprepared(self::SCHEMA);
+        $source->unprepared(CatalogueSupabaseDeTest::SCHEMA);
+        $source->unprepared(MessagesSupabaseDeTest::SCHEMA);
 
         return $source;
     }
@@ -52,7 +54,9 @@ final class SourceSupabaseDeTest
     {
         $parties = [];
 
-        foreach (['public.geo_divisions', 'public.field_submissions', 'public.public_campus_address_resolutions', 'auth.users', 'auth.identities', 'public.profiles', 'public.relais', 'prive.admins', 'public.institutions', 'public.campuses', 'public.campus_public_numbers', 'public.school_memberships'] as $table) {
+        foreach (['public.geo_divisions', 'public.field_submissions', 'public.public_campus_address_resolutions', 'auth.users', 'auth.identities', 'public.profiles', 'public.relais', 'prive.admins', 'public.institutions', 'public.campuses', 'public.campus_public_numbers', 'public.school_memberships',
+            'prive.public_requests', 'prive.public_request_versions', 'prive.public_request_events', 'prive.public_request_notices', 'prive.public_request_removals',
+            ...CatalogueSupabaseDeTest::TABLES] as $table) {
             $parties[] = $table.'='.$source->scalar("select coalesce(md5(string_agg(t::text, '|' order by t::text)), '') from $table t");
         }
 
@@ -250,6 +254,8 @@ final class SourceSupabaseDeTest
             neighbourhood text,
             landmark text,
             surveyed_at timestamptz,
+            verification_state text default 'relevee', verified_on date, verified_role text,
+            school_declared_on date, public_phone_agreed_on date,
             public_number integer,
             slug text,
             shifts text[] default '{}',

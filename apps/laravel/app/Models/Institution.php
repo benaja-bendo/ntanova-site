@@ -30,6 +30,12 @@ class Institution extends Model
         return $this->hasMany(Campus::class);
     }
 
+    /** @return HasMany<CampusMedia, $this> */
+    public function media(): HasMany
+    {
+        return $this->hasMany(CampusMedia::class);
+    }
+
     /**
      * @return HasMany<SchoolMembership, $this>
      */

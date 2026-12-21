@@ -16,6 +16,7 @@ class PlanDeReprise
      * @param  list<array<string, mixed>>  $releves
      * @param  list<array<string, mixed>>  $ecarts
      * @param  list<array<string, mixed>>  $mandats
+     * @param  list<array<string, mixed>>  $messages
      * @param  list<string>  $relaisSuspendus  Comptes repris dont la suspension de relais est gardée.
      */
     public function __construct(
@@ -27,5 +28,6 @@ class PlanDeReprise
         public readonly array $relaisSuspendus,
         public readonly array $releves,
         public readonly array $ecarts,
+        public readonly array $messages,
     ) {}
 }

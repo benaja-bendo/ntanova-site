@@ -4,13 +4,14 @@ namespace App\Actions\Reprise;
 
 use App\Enums\Publication;
 use App\Exceptions\RepriseImpossible;
-use App\Models\PageProposal;
 use Illuminate\Database\Connection;
 
 /** Un identifiant de catalogue n'implique aucun droit d'accès. */
 final class LireCatalogue
 {
-    public function handle(Connection $source, RapportDeReprise $rapport): CatalogueLu
+    public function __construct(private LireEnseignement $enseignement, private LireVitrine $vitrine, private LireImages $images) {}
+
+    public function handle(Connection $source, RapportDeReprise $rapport, CopierImages $copies): CatalogueLu
     {
         $divisions = $this->divisions($source);
         $etablissements = $this->etablissements($source, $rapport);
@@ -21,8 +22,11 @@ final class LireCatalogue
         $rapport->compter('numeros.lus', count($numeros));
         $rapport->compter('divisions.lus', count($divisions));
         [$adresses, $ecarts] = $this->adresses($source, $rapport, $sites);
+        $tables = $this->enseignement->handle($source, $rapport, $sites, $ecarts);
+        [$tables['campus_media'], $codes] = $this->images->handle($source, $rapport, $sites, $copies);
+        $this->vitrine->handle($source, $rapport, $sites, $tables['campus_programs'], $codes);
 
-        return new CatalogueLu($divisions, $etablissements, $sites, $numeros, $adresses, $ecarts);
+        return new CatalogueLu($divisions, $etablissements, $sites, $numeros, $adresses, $ecarts, $tables);
     }
 
     /** @return array<string,array<string,mixed>> */
@@ -45,7 +49,8 @@ final class LireCatalogue
     private function etablissements(Connection $source, RapportDeReprise $rapport): array
     {
         $etablissements = [];
-        foreach ($source->table('public.institutions')->select('id', 'name', 'kind', 'created_at', 'updated_at')
+        foreach ($source->table('public.institutions')->select('id', 'name', 'kind', 'created_at', 'updated_at',
+            'acronym', 'founded_year', 'website_url', 'facebook_public')->selectRaw('case when facebook_public then facebook_url end as facebook_url')
             ->lazyById(AnalyserLaSource::LOT) as $ligne) {
             $rapport->compter('etablissements.lus');
             if (trim((string) $ligne->name) === '' || mb_strlen($ligne->name) > 200) {
@@ -58,6 +63,11 @@ final class LireCatalogue
                 'id' => $ligne->id,
                 'name' => $ligne->name,
                 'kind' => $ligne->kind ?? 'non_indique',
+                'acronym' => $ligne->acronym,
+                'founded_year' => $ligne->founded_year,
+                'website_url' => LireVitrine::lien($ligne->website_url),
+                'facebook_public' => (bool) $ligne->facebook_public,
+                'facebook_url' => LireVitrine::lien($ligne->facebook_url),
                 'created_at' => CompteSupabase::horodatage($ligne->created_at),
                 'updated_at' => CompteSupabase::horodatage($ligne->updated_at),
             ];
@@ -76,8 +86,8 @@ final class LireCatalogue
         $sites = [];
         $lignes = $source->table('public.campuses as c')
             ->select('id', 'institution_id', 'label', 'publication', 'retired_at', 'created_at', 'updated_at',
-                'division_id', 'origin', 'neighbourhood', 'landmark', 'surveyed_at', 'public_number', 'slug')
-            ->selectRaw("to_jsonb(c)->>'trashed_at' as corbeille, to_jsonb(c)->>'position_source' as position_source, coalesce(to_jsonb(c.shifts)::text,'[]') as horaires")
+                'division_id', 'origin', 'neighbourhood', 'landmark', 'surveyed_at', 'public_number', 'slug', 'verification_state', 'verified_on', 'verified_role', 'school_declared_on', 'public_phone_agreed_on')
+            ->selectRaw("to_jsonb(c)->>'trashed_at' as corbeille, to_jsonb(c)->>'position_source' as position_source")
             ->selectRaw(self::coordonnees($source, 'campuses'));
 
         foreach ($lignes->lazyById(AnalyserLaSource::LOT) as $ligne) {
@@ -91,10 +101,8 @@ final class LireCatalogue
                 continue;
             }
 
-            $horaires = json_decode($ligne->horaires, true, flags: JSON_THROW_ON_ERROR);
-            if (! is_array($horaires) || ! array_is_list($horaires) || array_diff($horaires, array_keys(PageProposal::HORAIRES)) !== []
-                || count($horaires) !== count(array_unique($horaires)) || ($ligne->public_number !== null && (! preg_match('/^[1-9][0-9]{5}$/D', (string) $ligne->public_number) || ! preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/D', $ligne->slug ?? '')))) {
-                throw new RepriseImpossible('Adresse ou horaires à vérifier avant reprise.');
+            if ($ligne->public_number !== null && (! preg_match('/^[1-9][0-9]{5}$/D', (string) $ligne->public_number) || ! preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/D', $ligne->slug ?? ''))) {
+                throw new RepriseImpossible('Adresse à vérifier avant reprise.');
             }
 
             if ($ligne->publication === 'prete') {
@@ -115,7 +123,6 @@ final class LireCatalogue
                 'institution_id' => $ligne->institution_id,
                 'public_number' => $ligne->public_number,
                 'public_slug' => $ligne->public_number === null ? null : $ligne->slug,
-                'shifts' => $ligne->horaires,
                 'label' => $ligne->label,
                 'publication' => $publication->value,
                 'private_status' => $publication === Publication::Retiree ? 'a_verifier' : 'ouvert',
@@ -133,6 +140,12 @@ final class LireCatalogue
                 'origin' => $ligne->origin,
                 'position_source' => $ligne->position_source,
                 'source_publication' => $ligne->publication,
+                // Historique Astro uniquement. La confirmation Laravel porte sur une édition précise.
+                'astro_verification_state' => $ligne->verification_state,
+                'astro_verified_on' => $ligne->verified_on,
+                'astro_verified_role' => $ligne->verified_role,
+                'astro_school_declared_on' => $ligne->school_declared_on,
+                'astro_public_phone_agreed_on' => $ligne->public_phone_agreed_on,
                 'surveyed_at' => CompteSupabase::horodatage($ligne->surveyed_at),
             ];
         }
@@ -163,23 +176,28 @@ final class LireCatalogue
     {
         $adresses = $ecarts = [];
         $parNumero = array_column($sites, null, 'public_number');
-        $lignes = $source->table('public.public_campus_address_resolutions')
+        $resolutions = $source->table('public.public_campus_address_resolutions')
             ->select('address_path', 'kind', 'lookup_slug', 'target_number', 'target_slug')
+            ->selectRaw('false as fusion')
+            ->unionAll($source->table('public.public_campus_redirects')
+                ->selectRaw("from_number::text, 'numerotee'::text, from_slug, to_number, to_slug, true"));
+        $lignes = $source->query()->fromSub($resolutions, 'liens')->select('liens.*')
             ->selectRaw('count(*) over (partition by address_path) as total')
-            ->orderBy('address_path')->orderBy('target_number')->orderBy('target_slug')->orderBy('kind')->orderBy('lookup_slug');
+            ->orderBy('address_path')->orderBy('target_number')->orderBy('target_slug')->orderBy('kind')->orderBy('lookup_slug')->orderBy('fusion');
 
         foreach ($lignes->lazy(AnalyserLaSource::LOT) as $index => $ligne) {
             $rapport->compter('adresses.lus');
             $site = $parNumero[$ligne->target_number] ?? null;
-            if ($ligne->total !== 1 || $site === null || $site['public_slug'] !== $ligne->target_slug
-                || $site['publication'] !== 'publiee' || $site['deleted_at'] !== null
+            $depart = $parNumero[$ligne->address_path] ?? null;
+            if ($ligne->total !== 1 || ! CatalogueLu::publie($site) || $site['public_slug'] !== $ligne->target_slug
+                || ($ligne->fusion && ($depart === null || $depart['publication'] !== 'retiree' || $depart['public_slug'] !== $ligne->lookup_slug))
                 || ! in_array($ligne->kind, ['numerotee', 'geographique'], true)
-                || ! preg_match('~^[a-z0-9-]+(?:/[a-z0-9-]+)*$~D', $ligne->address_path)) {
+                || ! preg_match('~^[a-z0-9-]+(?:/[a-z0-9-]+)*$~D', $ligne->address_path ?? '')) {
                 $rapport->compter('adresses.a_part');
                 $ecarts[] = [
                     'id' => hash('sha256', $index.json_encode($ligne, JSON_THROW_ON_ERROR)),
                     'family' => 'adresses', 'reason' => $ligne->total > 1 ? 'ambiguite' : 'cible_incoherente',
-                    'source_table' => 'public.public_campus_address_resolutions',
+                    'source_table' => $ligne->fusion ? 'public.public_campus_redirects' : 'public.public_campus_address_resolutions',
                     'source_record' => json_encode($ligne, JSON_THROW_ON_ERROR),
                 ];
 

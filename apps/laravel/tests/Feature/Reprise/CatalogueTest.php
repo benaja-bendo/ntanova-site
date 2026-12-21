@@ -91,3 +91,27 @@ test('un rejeu ne rétablit jamais un mandat retiré de la cible', function () {
     expect(fn () => $action->handle(true, true, false, fn () => null))->toThrow(RepriseImpossible::class, 'Écart');
     $this->assertDatabaseCount('school_memberships', 0);
 });
+
+test('les accords Astro restent distincts par site et ne confirment pas une édition Laravel', function () {
+    $source = DB::connection('source');
+    $ecole = Source::etablissement($source);
+    $direction = Source::site($source, $ecole, [
+        'verification_state' => 'verifiee', 'verified_on' => '2026-10-10', 'verified_role' => 'directeur',
+    ]);
+    $declaration = Source::site($source, $ecole, [
+        'origin' => 'school', 'school_declared_on' => '2026-10-11', 'public_phone_agreed_on' => '2026-10-12',
+    ]);
+    foreach ([false, true] as $reprise) {
+        app(ReprendreDepuisSupabase::class)->handle(true, $reprise, false, fn () => null);
+    }
+    $this->assertDatabaseHas('campuses', [
+        'id' => $direction, 'astro_verification_state' => 'verifiee', 'astro_verified_on' => '2026-10-10',
+        'astro_verified_role' => 'directeur', 'astro_school_declared_on' => null,
+    ]);
+    $this->assertDatabaseHas('campuses', [
+        'id' => $declaration, 'astro_verification_state' => 'relevee', 'astro_verified_on' => null,
+        'astro_school_declared_on' => '2026-10-11', 'astro_public_phone_agreed_on' => '2026-10-12',
+    ]);
+    $this->assertDatabaseCount('page_confirmations', 0);
+    expect(Campus::findOrFail($direction)->toArray())->not->toHaveKey('astro_verified_role');
+});
