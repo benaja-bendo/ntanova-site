@@ -172,7 +172,7 @@ final class MaPageController extends Controller
                 [
                     'cle' => 'mot_direction',
                     'titre' => 'Mot de la direction',
-                    'resume' => filled($site->statement_body) ? 'Publié (déclaré le '.$site->statement_stated_on.')' : 'Aucun mot publié',
+                    'resume' => filled($site->statement_body) ? 'Publié (déclaré le '.Enseignement::date($site->statement_stated_on).')' : 'Aucun mot publié',
                     'url' => $lienRubrique('mot_direction'),
                     'statut' => $statut(filled($site->statement_body), $enCours->get('mot_direction')?->count() ?? 0),
                 ],

@@ -257,9 +257,11 @@ test('retrait urgent passe en tête de file et retire le numéro public ou la ph
             'statement_stated_on' => 'Le champ date de déclaration est obligatoire.',
         ]);
 
-    // Même quand un mot est déjà publié, la date du formulaire reste vide pour éviter de valider une ancienne date
-    $this->site->update(['statement_body' => 'Ancien mot', 'statement_stated_on' => '2026-12-10']);
+    // Même quand un mot est déjà publié, la date du formulaire reste vide et le rappel est au format français
+    $this->site->forceFill(['statement_body' => 'Ancien mot', 'statement_stated_on' => '2026-12-10'])->save();
     $this->get(route('ecole.rubriques.site', [$this->mandat, $this->site, 'mot_direction']))
         ->assertOk()
-        ->assertSee('name="statement_stated_on" value=""', false);
+        ->assertSee('name="statement_stated_on" value=""', false)
+        ->assertSeeText('10 décembre 2026')
+        ->assertDontSeeText('2026-12-10');
 });

@@ -80,7 +80,7 @@
         @if (filled($site->statement_body))
             <article class="dossier">
                 <blockquote>{{ $site->statement_body }}</blockquote>
-                <p class="indication">Déclaré le {{ $site->statement_stated_on }}</p>
+                <p class="indication">Déclaré le {{ Enseignement::date($site->statement_stated_on) }}</p>
                 <form method="post" action="{{ route($routeRetirer, [...$prefixe, 'mot_direction']) }}">
                     @csrf
                     <input type="hidden" name="cible" value="mot">
@@ -121,7 +121,7 @@
                 <h3 class="mt-0">{{ $dossier['school_year'] ?? '' }}</h3>
                 @if (!empty($dossier['where_to_apply']))<p>{{ $dossier['where_to_apply'] }}</p>@endif
                 @if ($dossier['on_site_only'] ?? false)<p>Dépôt sur place uniquement.</p>@endif
-                <p>Déclarée le {{ $dossier['declared_on'] ?? '' }}</p>
+                <p>Déclarée le {{ Enseignement::date($dossier['declared_on'] ?? null) }}</p>
                 <form method="post" action="{{ route($routeRetirer, [...$prefixe, 'admissions']) }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ $dossier['school_year'] ?? '' }}">
@@ -135,7 +135,7 @@
         @forelse ($site->accreditations ?? [] as $acte)
             <article class="dossier">
                 <p><strong>{{ ($acte['custom_kind'] ?? null) ?: (ContenuRubrique::GENRES_AGREMENT[$acte['kind'] ?? ''] ?? 'Référence') }}</strong> · {{ $acte['reference'] ?? '' }}</p>
-                <p>{{ $acte['source_label'] ?? '' }}@if (!empty($acte['issued_on'])) · {{ $acte['issued_on'] }}@endif</p>
+                <p>{{ $acte['source_label'] ?? '' }}@if (!empty($acte['issued_on'])) · {{ Enseignement::date($acte['issued_on']) }}@endif</p>
                 <form method="post" action="{{ route($routeRetirer, [...$prefixe, 'agrements']) }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ ContenuRubrique::cleAgrement($acte) }}">
@@ -150,7 +150,7 @@
             <article class="dossier">
                 <h3 class="mt-0">{{ $article['title'] ?? '' }}</h3>
                 <p>{{ $article['body'] ?? '' }}</p>
-                <p>Publiée le {{ $article['published_on'] ?? '' }}</p>
+                <p>Publiée le {{ Enseignement::date($article['published_on'] ?? null) }}</p>
                 <form method="post" action="{{ route($routeRetirer, [...$prefixe, 'actualites']) }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ ContenuRubrique::cleActualite($article) }}">
@@ -331,7 +331,7 @@
             <label for="mot-date">Date de déclaration (obligatoire)</label>
             <span class="champ-aide">
                 Date à laquelle la direction formule ce texte (affichée sur la fiche publique).
-                @if ($site->statement_stated_on) Texte actuellement publié : déclaré le {{ $site->statement_stated_on }}. @endif
+                @if ($site->statement_stated_on) Texte actuellement publié : déclaré le {{ Enseignement::date($site->statement_stated_on) }}. @endif
             </span>
             <input id="mot-date" type="date" name="statement_stated_on" value="{{ old('statement_stated_on', '') }}" max="{{ $jour }}" required>
             <button type="submit">Envoyer en relecture</button>
