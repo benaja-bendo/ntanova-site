@@ -13,7 +13,7 @@ final class CompterTrafic
 
     public function enregistrerVisite(Request $request, MesureTrafic $evenement, ?string $campusId = null): void
     {
-        if (! $request->isMethod('GET') || self::estAutomate($request) || self::estPrechargement($request)) {
+        if (! $request->isMethod('GET') || self::estAutomate($request) || self::estPrechargement($request) || ! self::estNavigationDocument($request)) {
             return;
         }
         if ($evenement->exigeSite() && $campusId === null) {
@@ -52,6 +52,20 @@ final class CompterTrafic
         }
 
         return false;
+    }
+
+    private static function estNavigationDocument(Request $request): bool
+    {
+        $destination = strtolower((string) $request->headers->get('Sec-Fetch-Dest', ''));
+        if ($destination !== '' && $destination !== 'document') {
+            return false;
+        }
+        $mode = strtolower((string) $request->headers->get('Sec-Fetch-Mode', ''));
+        if ($mode !== '' && $mode !== 'navigate') {
+            return false;
+        }
+
+        return true;
     }
 
     private function incrementer(MesureTrafic $evenement, ?string $campusId): void

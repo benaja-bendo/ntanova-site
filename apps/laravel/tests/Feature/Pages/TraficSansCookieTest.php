@@ -27,12 +27,20 @@ it('compte les visites publiques côté serveur sans cookie, sans doublon de red
     $this->get('/pour-les-ecoles/')->assertOk();
     $this->get('/methode/')->assertOk();
 
-    // Robots, préchargements, HEAD et 404 ne sont jamais comptés.
-    $this->withHeader('User-Agent', 'Googlebot/2.1 (+http://www.google.com/bot.html)')->get($site->adressePublique().'/')->assertOk();
-    $this->withHeader('User-Agent', 'WhatsApp/2.23.20 A')->get($site->adressePublique().'/')->assertOk();
-    $this->withHeader('Sec-Purpose', 'prefetch')->get($site->adressePublique().'/')->assertOk();
-    $this->head($site->adressePublique().'/')->assertOk();
-    $this->get('/ecoles/inconnue-999999/')->assertNotFound();
+    // Robots, préchargements, requêtes fetch()/XHR, HEAD et 404 ne sont jamais comptés.
+    $this->flushHeaders()->withHeader('User-Agent', 'Googlebot/2.1 (+http://www.google.com/bot.html)')->get($site->adressePublique().'/')->assertOk();
+    $this->flushHeaders()->withHeader('User-Agent', 'WhatsApp/2.23.20 A')->get($site->adressePublique().'/')->assertOk();
+    $this->flushHeaders()->withHeader('Sec-Purpose', 'prefetch')->get($site->adressePublique().'/')->assertOk();
+    $this->flushHeaders()->withHeaders(['Sec-Fetch-Mode' => 'cors', 'Sec-Fetch-Dest' => 'empty'])->get($site->adressePublique().'/')->assertOk();
+    $this->flushHeaders()->withHeaders(['Sec-Fetch-Mode' => 'same-origin', 'Sec-Fetch-Dest' => 'empty'])->get('/ecoles/')->assertOk();
+    $this->flushHeaders()->head($site->adressePublique().'/')->assertOk();
+    $this->flushHeaders()->get('/ecoles/inconnue-999999/')->assertNotFound();
+
+    // Une vraie navigation navigateur (Sec-Fetch-Mode: navigate + Sec-Fetch-Dest: document) est bien comptée.
+    $this->flushHeaders()
+        ->withHeaders(['Sec-Fetch-Mode' => 'navigate', 'Sec-Fetch-Dest' => 'document'])
+        ->get('/a-propos/')
+        ->assertOk();
 
     // Une redirection 301 pour barre finale manquante ne compte pas de visite.
     config(['annuaire.barre_finale_en_test' => true]);
@@ -51,7 +59,7 @@ it('compte les visites publiques côté serveur sans cookie, sans doublon de red
         ->and((int) $lignes[MesureTrafic::VisiteLieu->value]->hits)->toBe(1)
         ->and((int) $lignes[MesureTrafic::VisiteOrienter->value]->hits)->toBe(1)
         ->and((int) $lignes[MesureTrafic::VisitePourEcoles->value]->hits)->toBe(1)
-        ->and((int) $lignes[MesureTrafic::VisiteEditoriale->value]->hits)->toBe(1);
+        ->and((int) $lignes[MesureTrafic::VisiteEditoriale->value]->hits)->toBe(2);
 });
 
 it('enregistre les partages et clics contact sans cookie uniquement pour les pages publiées', function () {
@@ -109,12 +117,14 @@ it('réserve le tableau de trafic à l’administration en 2FA et affiche les to
     $this->post('/mesure', ['evenement' => 'partage_fiche', 'numero' => '715020'])->assertNoContent();
     $this->post('/mesure', ['evenement' => 'clic_contact', 'numero' => '715020'])->assertNoContent();
 
-    // Refus pour un compte simple.
+    // Refus anonyme, compte simple, et admin sans preuve 2FA en session.
+    $this->get(route('admin.trafic.index'))->assertRedirect(route('login'));
     $visiteur = User::factory()->create();
     $this->actingAs($visiteur)->get(route('admin.trafic.index'))->assertForbidden();
+    $admin = agentInterne('administrateur');
+    $this->actingAs($admin)->get(route('admin.trafic.index'))->assertRedirect(route('login'));
 
     // Accès autorisé pour un administrateur avec 2FA.
-    $admin = agentInterne('administrateur');
     $this->actingAs($admin)
         ->withSession(preuveDeSecondFacteur($admin))
         ->get(route('admin.trafic.index', ['periode' => 90]))
