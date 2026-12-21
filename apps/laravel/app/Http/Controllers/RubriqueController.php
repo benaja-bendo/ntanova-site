@@ -67,7 +67,7 @@ final class RubriqueController extends Controller
                 $request->file('fichier'),
             );
         } catch (ValidationException $erreur) {
-            return redirect($retour)->withErrors($erreur->validator);
+            return redirect($retour)->withInput($request->except('fichier'))->withErrors($erreur->validator);
         }
 
         return redirect($retour)->with('status', 'Proposition envoyée en relecture. La page publique reste inchangée avant validation.');

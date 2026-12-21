@@ -249,9 +249,17 @@ test('retrait urgent passe en tête de file et retire le numéro public ou la ph
 
     expect($media->refresh()->retired_at)->not->toBeNull();
 
-    // Mot de la direction sans date est strictement refusé
+    // Mot de la direction sans date est strictement refusé avec un libellé français (pas "statement stated on")
     $this->actingAs($this->mandat->user)
         ->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'mot_direction']), [
             'statement_body' => 'Sans date',
-        ])->assertSessionHasErrors('statement_stated_on');
+        ])->assertSessionHasErrors([
+            'statement_stated_on' => 'Le champ date de déclaration est obligatoire.',
+        ]);
+
+    // Même quand un mot est déjà publié, la date du formulaire reste vide pour éviter de valider une ancienne date
+    $this->site->update(['statement_body' => 'Ancien mot', 'statement_stated_on' => '2026-12-10']);
+    $this->get(route('ecole.rubriques.site', [$this->mandat, $this->site, 'mot_direction']))
+        ->assertOk()
+        ->assertSee('name="statement_stated_on" value=""', false);
 });

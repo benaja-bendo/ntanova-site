@@ -327,10 +327,13 @@
         <form method="post" action="{{ route($routeEnregistrer, [...$prefixe, 'mot_direction']) }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <label for="mot-corps">Mot de la direction (600 caractères max)</label>
-            <textarea id="mot-corps" name="statement_body" rows="5" maxlength="600" required>{{ $site->statement_body }}</textarea>
+            <textarea id="mot-corps" name="statement_body" rows="5" maxlength="600" required>{{ old('statement_body', $site->statement_body) }}</textarea>
             <label for="mot-date">Date de déclaration (obligatoire)</label>
-            <span class="champ-aide">Date à laquelle la direction formule ce texte (affichée sur la fiche publique).</span>
-            <input id="mot-date" type="date" name="statement_stated_on" value="{{ $site->statement_stated_on ?? '' }}" max="{{ $jour }}" required>
+            <span class="champ-aide">
+                Date à laquelle la direction formule ce texte (affichée sur la fiche publique).
+                @if ($site->statement_stated_on) Texte actuellement publié : déclaré le {{ $site->statement_stated_on }}. @endif
+            </span>
+            <input id="mot-date" type="date" name="statement_stated_on" value="{{ old('statement_stated_on', '') }}" max="{{ $jour }}" required>
             <button type="submit">Envoyer en relecture</button>
         </form>
     @elseif ($rubrique === 'photos')
