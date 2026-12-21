@@ -2,6 +2,7 @@
 
 namespace App\Actions\Ecoles;
 
+use App\Actions\Relais\GererPaieRelais;
 use App\Models\Campus;
 use App\Models\Institution;
 use App\Models\SchoolReport;
@@ -42,6 +43,18 @@ class ExaminerSignalement
                 $item->status = $suivant;
                 if ($suivant === 'rattache') {
                     $item->campus_id = $this->identifier($champs)->id;
+                    if ($item->origin === 'relais' && ($item->evidence['type'] ?? null) !== 'correction' && ! empty($champs['crediter_relais'])) {
+                        $montant = isset($champs['montant_relais']) && (int) $champs['montant_relais'] > 0 ? (int) $champs['montant_relais'] : 500;
+                        app(GererPaieRelais::class)->enregistrerGainInterne(
+                            $acteur,
+                            $item->author_id,
+                            'releve',
+                            $item->id,
+                            $montant,
+                            now('Africa/Brazzaville')->toDateString(),
+                            'Relevé accepté : '.$item->school_name,
+                        );
+                    }
                 }
                 $item->dialogue = [...$item->dialogue, ['action' => $geste, 'texte' => $champs['message'] ?? '', 'le' => now()->toIso8601String()]];
                 $item->revision++;

@@ -76,6 +76,7 @@ class SignalementController extends Controller
             'ville' => 'required_if:geste,ajouter,creer|nullable|string|max:120', 'quartier' => 'nullable|string|max:120',
             'libelle' => 'nullable|string|max:120', 'site' => 'required_if:geste,rattacher|nullable|uuid', 'ecole' => 'required_if:geste,ajouter|nullable|uuid',
             'compare' => 'required_if:geste,creer,ajouter,rattacher|sometimes|accepted', 'portee' => 'sometimes|accepted',
+            'crediter_relais' => 'sometimes|boolean', 'montant_relais' => 'sometimes|nullable|integer|min:1|max:1000000',
         ]);
         $action->handle($request->user(), $id, $champs, true);
 

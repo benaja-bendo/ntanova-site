@@ -106,3 +106,5 @@ require __DIR__.'/dialogue.php';
 require __DIR__.'/formations.php';
 
 require __DIR__.'/rubriques.php';
+
+require __DIR__.'/operations.php';

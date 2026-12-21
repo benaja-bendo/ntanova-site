@@ -11,7 +11,10 @@
             <p><a href="{{ route('admin.relecture') }}">Relire les horaires</a></p>
         @endif
         @if ($decision)
-            <p><a href="{{ route('admin.signalements.index') }}">Identifier les écoles</a></p>
+            <p><a href="{{ route('admin.signalements.index') }}">Identifier les écoles (file terrain)</a></p>
+            <p><a href="{{ route('admin.catalogue.index') }}">Catalogue des écoles et création</a></p>
+            <p><a href="{{ route('admin.missions.index') }}">Missions des relais</a></p>
+            <p><a href="{{ route('admin.paie.index') }}">Paie et soldes des relais</a></p>
         @endif
         @if ($publication)
             <p><a href="{{ route('admin.publication.index') }}">Publication des fiches</a></p>
@@ -28,6 +31,7 @@
             <p><a href="{{ route('admin.gouvernance.index') }}">Directions et promoteurs</a></p>
             <p><a href="{{ route('admin.representation.index') }}">Vérifier la représentation</a></p>
             <p><a href="{{ route('admin.roles') }}">Accès de l’équipe NTanova</a></p>
+            <p><a href="{{ route('admin.utilisateurs.index') }}">Comptes et utilisateurs</a></p>
             <p><a href="{{ route('admin.invitations.index') }}">Invitations des écoles</a></p>
         @endif
         <p><a href="{{ route('mon-compte') }}">Mon compte</a></p>
