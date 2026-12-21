@@ -6,16 +6,11 @@ use Tests\Fixtures\JeuRecherche;
 /*
  * U00a : les quatre défauts de la recherche publique constatés sur le site Astro le 20/12/2026, et ce que Laravel doit faire.
  *
- * Les tests sans `skip` décrivent ce que Laravel fait déjà. Les autres disent la cible et attendent le lot U04a (cycles et
- * formations repris en U02b). Pour les lancer quand même : `CIBLE_U04A=1 php artisan test --filter=DefautsRecherche`.
- *
  * Repères attendus de la page, au-delà de l'existant : un résultat proche mais différent (la licence bilingue) se range dans
  * un élément `[data-autres-resultats]` ; une proposition qui retire un mot est un lien qui nomme ce mot.
  */
 
 const U00A_MOTS_VIDES = ['de', 'du', 'des', 'd', 'la', 'le', 'les', 'l', 'a', 'au', 'aux', 'en', 'et'];
-
-$enAttente = ! getenv('CIBLE_U04A');
 
 beforeEach(function () {
     $this->jeu = JeuRecherche::creer();
@@ -84,7 +79,7 @@ test('défaut 1 : le mot « primaire » et le niveau Primaire trouvent les même
     expect(u00aSites(u00aPage(['q' => 'primaire', 'ou' => 'Tié-Tié'])))->toBe($attendus)
         ->and(u00aSites(u00aPage(['niveau' => 'P', 'ou' => 'Tié-Tié'])))->toBe($attendus)
         ->and(u00aSites(u00aPage(['q' => 'primaire'])))->toBe($this->jeu->attendus['primaire']);
-})->skip($enAttente, 'U04a (cycles repris en U02b) : Laravel ne lit ni les cycles, ni `ou`, ni `niveau`.');
+});
 
 test('défaut 2 : le champ reprend la requête de l’adresse', function () {
     expect(u00aChamp(u00aPage(['q' => 'anglais soir'])))->toBe('anglais soir');
@@ -102,7 +97,7 @@ test('défaut 2 : une proposition nomme le mot retiré, et la suivre accorde l�
     $suite = HTMLDocument::createFromString($this->get($proposition['href'])->assertOk()->getContent(), LIBXML_NOERROR);
     expect(u00aChamp($suite))->toBe('anglais')
         ->and(u00aSites($suite))->toBe($this->jeu->attendus['cours_d_anglais']);
-})->skip($enAttente, 'U04a (formations reprises en U02b) : Laravel ne propose rien sur un résultat vide.');
+});
 
 test('défaut 2 : « anglais soir » lie la matière et le moment à la même formation', function () {
     // Les Manguiers ont de l'anglais le jour et un autre cours le soir : ils ne répondent pas.
@@ -110,7 +105,7 @@ test('défaut 2 : « anglais soir » lie la matière et le moment à la même fo
 
     expect(u00aSites($page))->toBe($this->jeu->attendus['anglais_le_soir'])
         ->and(u00aChamp($page))->toBe('anglais soir');
-})->skip($enAttente, 'U04a (formations et rythmes repris en U02b) : Laravel ne lit aucune formation.');
+});
 
 test('défaut 3 : « cours du soir » est lu comme un moment, sans proposition tirée d’un mot vide', function () {
     expect(u00aSites(u00aPage(['q' => 'cours du soir'])))->toBe($this->jeu->attendus['cours_du_soir']);
@@ -120,7 +115,7 @@ test('défaut 3 : « cours du soir » est lu comme un moment, sans proposition t
     foreach (u00aPropositions($vide) as $proposition) {
         expect(array_diff(explode(' ', $proposition['q']), U00A_MOTS_VIDES))->not->toBeEmpty();
     }
-})->skip($enAttente, 'U04a (formations et rythmes repris en U02b) : Laravel ne reconnaît pas « cours du soir ».');
+});
 
 test('défaut 4 : sans JavaScript, la première réponse respecte une recherche par nom', function () {
     $page = u00aPage(['q' => 'tourterelles']);
@@ -135,9 +130,9 @@ test('défaut 4 : la première réponse à « anglais » annonce les cours d’a
     expect(u00aSites($page))->toBe($this->jeu->attendus['cours_d_anglais'])
         ->and(u00aSites($page, autres: true))->toBe($this->jeu->attendus['cours_d_anglais_autres_resultats'])
         ->and(trim($page->querySelector('.resultats h2')->textContent))->toStartWith('3 ');
-})->skip($enAttente, 'U04a (formations reprises en U02b) : Laravel ne cherche que les noms et les lieux.');
+});
 
 test('les contraintes ne passent pas d’un site à son homonyme', function () {
     expect(u00aSites(u00aPage(['q' => 'anglais', 'ou' => 'Ouenzé'])))->toBe($this->jeu->attendus['cours_d_anglais_a_ouenze'])
         ->and(u00aSites(u00aPage(['q' => 'anglais', 'ou' => 'Tié-Tié'])))->toBe([]);
-})->skip($enAttente, 'U04a (formations reprises en U02b) : Laravel ne lit ni les formations ni `ou`.');
+});

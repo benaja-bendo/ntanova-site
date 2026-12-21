@@ -7,11 +7,11 @@ use App\Http\Controllers\Admin\RelectureController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\TableauController;
 use App\Http\Controllers\AnciennesEntreesController;
-use App\Http\Controllers\AnnuaireController;
 use App\Http\Controllers\AppareilSecoursController;
 use App\Http\Controllers\ConnexionGoogleController;
 use App\Http\Controllers\InvitationRecueController;
 use App\Http\Controllers\MonCompteController;
+use App\Http\Middleware\ReponsePublique;
 use Illuminate\Support\Facades\Route;
 
 if (config('espaces.hotes')) {
@@ -37,13 +37,9 @@ Route::middleware(['auth', 'verified', 'password.confirm', 'throttle:5,1'])
         Route::post('perte', 'perte')->name('perte');
     });
 
-Route::controller(AnnuaireController::class)->group(function () {
-    Route::get('/', 'index')->name('accueil');
-    Route::get('/ecoles', 'index')->name('annuaire');
-    Route::get('/ecoles/{numero}', 'lienCourt')->where('numero', '[1-9][0-9]{5}')->name('annuaire.numero');
-    Route::get('/ecoles/{slug}-{numero}', 'fiche')->where(['slug' => '[a-z0-9-]+', 'numero' => '[1-9][0-9]{5}'])->name('annuaire.fiche');
-    Route::get('/ecoles/{chemin}', 'ancienneAdresse')->where('chemin', '(?:congo|tie-tie|ngoyo)/[a-z0-9/-]+')->name('annuaire.ancienne');
-});
+Route::withoutMiddleware('web')->middleware(ReponsePublique::class)->group(__DIR__.'/public.php');
+
+require __DIR__.'/contributions.php';
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/mon-compte', [MonCompteController::class, 'show'])->name('mon-compte');
@@ -104,3 +100,7 @@ require __DIR__.'/enseignement.php';
 require __DIR__.'/archives.php';
 
 require __DIR__.'/famille.php';
+
+require __DIR__.'/dialogue.php';
+
+require __DIR__.'/formations.php';

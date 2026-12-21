@@ -73,6 +73,7 @@
 
     <h2 id="demandes">Mes demandes</h2>
     <div class="demarches">
+        <p><a class="lien-compte" href="{{ route('dialogue.index') }}">Mes messages aux écoles @if ($reponses) · {{ $reponses }} {{ $reponses === 1 ? 'réponse' : 'réponses' }} @endif</a></p>
     @if (\App\Support\ServicesScolaires::actif())
         <p><a class="lien-compte" href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
     @endif

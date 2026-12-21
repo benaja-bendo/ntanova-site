@@ -1,0 +1,22 @@
+@props(['nom'])
+{{-- Tracés en contour, d’après les pictogrammes Lucide (ISC) et Tabler (MIT). --}}
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+    stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" focusable="false">
+    @switch($nom)
+        @case('compte') <circle cx="12" cy="8" r="4"/><path d="M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2"/> @break
+        @case('menu') <path d="M3 5h18M3 12h18M3 19h18"/> @break
+        @case('lieu') <path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/> @break
+        @case('carte') <path d="m3 5 6-3 6 3 6-3v17l-6 3-6-3-6 3zM9 2v17m6-14v17"/> @break
+        @case('liste') <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/> @break
+        @case('recherche') <circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/> @break
+        @case('fleche') <path d="M4 12h16m-7-7 7 7-7 7"/> @break
+        @case('retour') <path d="M20 12H4m7-7-7 7 7 7"/> @break
+        @case('partager') <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/> @break
+        @case('telephone') <path d="M22 17v3a2 2 0 0 1-2.2 2C10 21 3 14 2 4.2A2 2 0 0 1 4 2h3a2 2 0 0 1 2 1.7l.7 3a2 2 0 0 1-.5 2l-1.6 1.6a16 16 0 0 0 6.1 6.1l1.6-1.6a2 2 0 0 1 2-.5l3 .7a2 2 0 0 1 1.7 2Z"/> @break
+        @case('horloge') <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/> @break
+        @case('ecole') <path d="m2 9 10-5 10 5-10 5L2 9zm4 2v6q6 5 12 0v-6m4-2v7"/> @break
+        @case('filtre') <path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/> @break
+        @case('coche') <path d="m5 12 5 5 9-10"/> @break
+        @case('fermer') <path d="m6 6 12 12M6 18 18 6"/> @break
+    @endswitch
+</svg>

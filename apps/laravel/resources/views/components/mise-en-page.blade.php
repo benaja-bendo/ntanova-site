@@ -11,9 +11,6 @@
             <meta name="csrf-token" content="{{ csrf_token() }}">
             @vite('resources/js/app.js')
         @endif
-        @if (request()->routeIs('annuaire.fiche'))
-            @vite('resources/js/partage.js')
-        @endif
     </head>
     <body @class(['annuaire'=>$public,'personnel'=>request()->routeIs('mon-compte')])>
         <a class="evitement" href="#contenu">Aller au contenu</a>

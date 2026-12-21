@@ -172,6 +172,19 @@ export function rapprocherOctets(repertoire = fichier('stockage/app/private')) {
     assert.ok(auteur && rapport && !Object.hasOwn(connus, chemin));
     connus[chemin] = { id, auteur, rapport, sha256, octets: Number(taille) };
   }
+  // Les dérivés publics ont leur propre empreinte et restent sur le disque privé.
+  if (sql("select to_regclass('public.campus_media') is not null") === 't') {
+    const medias = sql(
+      "select storage_path,id,sha256 from campus_media union all select thumb_path,id,thumb_sha256 from campus_media where thumb_path is not null",
+    );
+    for (const ligne of medias.split('\n').filter(Boolean)) {
+      const [chemin,id,sha256] = ligne.split('|');
+      if (!Object.hasOwn(fichiers, chemin)) throw new Error('Photo manquante · ' + id);
+      assert.equal(fichiers[chemin].sha256,sha256,'Média altéré · ' + id);
+      assert.ok(!Object.hasOwn(connus, chemin), 'Référence de média en double');
+      connus[chemin] = { id, sha256, octets:fichiers[chemin].octets };
+    }
+  }
   assert.deepEqual(
     Object.keys(fichiers).sort(),
     Object.keys(connus).sort(),

@@ -26,11 +26,13 @@ async function mesurer(p, nom) {
 }
 async function visite(p) {
   await p.goto(site + '/');
-  const liste = await mesurer(p, 'liste');
-  await p.getByText('Démonstration locale.', { exact: false }).first().waitFor();
+  await mesurer(p, 'accueil');
+  await p.getByText('Démonstration locale', { exact: false }).first().waitFor();
   await p.locator('#q').fill('ecole pirogues');
-  await bouton(p, 'Rechercher').click();
+  await bouton(p, 'Chercher').click();
+  const liste = await mesurer(p, 'liste');
   assert.equal(await p.locator('article').count(), 3);
+  await p.locator('details.filtres summary').click();
   await p.locator('#ville').selectOption({ label: 'Brazzaville' });
   await bouton(p, 'Rechercher').click();
   assert.equal(await p.locator('article').count(), 2);
@@ -131,6 +133,7 @@ export async function verifierPublic() {
       }),
     );
     await p.goto(court);
+    await p.locator('details.partage summary').click();
     await bouton(p, 'Copier le lien').click();
     await p.getByText('Lien copié.').waitFor();
     assert.equal(await p.locator('body').getAttribute('data-copie'), court);

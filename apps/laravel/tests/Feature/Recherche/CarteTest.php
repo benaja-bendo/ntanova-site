@@ -1,0 +1,32 @@
+<?php
+
+use App\Enums\Publication;
+use App\Models\Campus;
+use Tests\Fixtures\JeuRecherche;
+
+it('sépare les sites sans position et retire simultanément une page de la liste et de la carte', function () {
+    JeuRecherche::creer();
+    $site = Campus::where('public_number', 700004)->firstOrFail();
+    $site->forceFill(['latitude' => -4.25, 'longitude' => 15.28, 'position_source' => 'ecole', 'signboard_phone' => '242060000000'])->save();
+    $reponse = $this->get('/carte/ecoles.geojson?ville=Brazzaville')->assertOk()->assertHeader('X-Robots-Tag', 'noindex')
+        ->assertJsonPath('features.0.geometry.coordinates', [15.28, -4.25])
+        ->assertJsonPath('features.0.properties.approximatif', true)
+        ->assertDontSee($site->id)->assertDontSee('242060000000');
+    expect($reponse->json('total'))->toBe(1 + count($reponse->json('horsCarte')));
+    $this->get('/recherche.json')->assertOk()->assertSee('700004')->assertDontSee('242060000000');
+    $this->get('/carte/ecoles.geojson?cadre=10,-5,12,-4')->assertOk()->assertJsonPath('total', 0);
+    $this->get('/carte/ecoles.geojson?cadre=10,-5,12,NaN')->assertBadRequest();
+    $site->forceFill(['publication' => Publication::Retiree, 'retired_at' => now()])->save();
+    foreach (['/carte/ecoles.geojson', '/recherche.json', '/ecoles/?vue=carte'] as $url) {
+        $this->get($url)->assertOk()->assertDontSee('700004');
+    }
+});
+
+it('ne limite pas les positions à la première page et ne transmet pas les coordonnées du lecteur', function () {
+    Campus::factory()->publiee()->count(15)->sequence(fn ($s) => ['public_number' => 732000 + $s->index, 'public_slug' => 'ecole'])->create(['latitude' => -4.25, 'longitude' => 15.28, 'position_source' => 'ecole']);
+    $this->get('/carte/ecoles.geojson?page=2')->assertOk()->assertJsonCount(15, 'features');
+    $this->get('/ecoles/?vue=carte&rayon=3000&lat=18.000001&lon=3.000001')->assertOk()
+        ->assertSee('data-exploration')->assertSee('data-liste')->assertDontSee('18.000001')->assertDontSee('3.000001');
+    $this->get('/ecoles/')->assertDontSee('data-exploration');
+    $this->get('/carte/autre.json')->assertNotFound();
+});

@@ -1,0 +1,130 @@
+@import 'tailwindcss' source(none);
+@import '../../../../src/ui/jetons.css';
+@import './polices.css';
+
+@layer base {
+    html { color-scheme: light; scroll-padding-block-start: 4.5rem; }
+    body { font: 1rem/1.5 var(--police-texte); background: var(--fond); color: var(--texte); overflow-wrap: anywhere; min-height: 100dvh; display: flex; flex-direction: column; }
+    main { flex-grow: 1; }
+    h1, h2, h3, h4 { font-family: var(--police-titre); font-weight: 700; line-height: 1.16; text-wrap: balance; }
+    h1 { font-size: clamp(1.75rem, 1.25rem + 1.1vw, 2.4rem); }
+    h2 { font-size: clamp(1.35rem, 1rem + .65vw, 1.65rem); }
+    h3 { font-size: 1.15rem; }
+    a { font-weight: 700; color: var(--marque); text-decoration: underline; text-underline-offset: .2em; }
+    strong, b { font-weight: 700; }
+    summary, button { cursor: pointer; font-weight: 700; min-height: 2.75rem; }
+    summary { align-content: center; color: var(--marque); }
+    [hidden] { display: none !important; }
+    fieldset { min-width: 0; }
+    select, input:not([type=hidden],[type=radio],[type=checkbox],[type=range]), textarea {
+        color: var(--texte); background: var(--fond-releve); border: 1px solid var(--trait-fort);
+        border-radius: var(--rayon-s); padding: .65rem .8rem; width: 100%; min-width: 0; min-height: 2.875rem;
+    }
+    input::placeholder, textarea::placeholder { color: var(--texte-doux); opacity: .9; }
+    input:is([type=checkbox],[type=radio]) { width: 1.2rem; height: 1.2rem; accent-color: var(--marque); }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    main:focus { outline: none; }
+    a:active, button:active, summary:active { transform: translateY(1px); }
+    svg { flex: none; }
+    :disabled { opacity: .65; cursor: not-allowed; }
+    @media (prefers-reduced-motion: no-preference) {
+        a, button, summary { transition: color .12s, background-color .12s, border-color .12s, box-shadow .12s; }
+    }
+    @media (hover: hover) {
+        a:hover { color: var(--marque-appuyee); text-decoration-thickness: .14em; }
+    }
+}
+@layer components {
+    .cadre { width: min(100% - clamp(2rem, 8vw, 7rem), 72rem); margin-inline: auto; }
+    .note, .doux { color: var(--texte-doux); }
+    .note { font-size: .9rem; }
+    .etiquette { font-size: .86rem; font-weight: 700; }
+    .hors-ecran, .evitement:not(:focus) {
+        position: absolute; clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px;
+    }
+    .evitement:focus { position: fixed; top: .5rem; left: .5rem; background: var(--fond-releve); z-index: 99; padding: 1rem; }
+    .bouton, .lien-icone { display: inline-flex; gap: .55rem; min-height: 2.75rem; align-items: center; justify-content: center; font-weight: 700; line-height: 1.28; }
+    .bouton {
+        background: var(--marque); color: var(--texte-sur-marque); padding: .7rem 1rem; text-decoration: none;
+        border: 1.5px solid transparent; border-radius: var(--rayon-s); text-align: center;
+    }
+    .bouton.secondaire { background: transparent; color: var(--marque); border-color: currentColor; }
+    .bouton.accent { background: var(--accent); color: var(--texte); }
+    .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+    .panneau { padding: clamp(1rem, 2vw, 1.5rem); background: var(--fond-releve); border: 1px solid var(--trait); border-radius: var(--rayon-m); }
+    .alerte { padding: .75rem 1rem; border-radius: var(--rayon-s); background: var(--jaune-pale); color: var(--texte); }
+    .chemin { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .45rem; font-size: .9rem; margin-block: .4rem; }
+    .chemin a { min-height: 2.75rem; display: inline-flex; align-items: center; }
+    .chemin a + a::before { content: '›'; padding-right: .45rem; color: var(--texte-doux); }
+    .bandeau, .pied { color: var(--texte-sur-marque); background: var(--fond-entete); --focus: var(--focus-sur-marque); }
+    .bandeau a, .pied a, .menu summary { color: inherit; text-decoration: none; display: inline-flex; gap: .5rem; align-items: center; min-height: 2.75rem; }
+    .marque { font: 700 1.55rem/1 var(--police-titre); letter-spacing: -.025em; }
+    .symbole path { stroke: var(--encre); stroke-width: 3.2; stroke-linejoin: round; }
+    .barre-creme { fill: var(--creme); }
+    .barre-jaune { fill: var(--jaune); }
+    .barre-rouge { fill: var(--rouge); }
+    .bandeau nav, .portails, .pied .cadre, .pied nav { display: flex; align-items: center; }
+    .bandeau nav { min-height: 4.5rem; column-gap: clamp(1rem, 3.1vw, 3.4rem); position: relative; }
+    .portails { gap: clamp(1rem, 2vw, 2rem); margin-right: auto; }
+    .portails a { min-height: 4.5rem; box-shadow: inset 0 -3px transparent; }
+    .portails [aria-current] { box-shadow: inset 0 -3px var(--accent); }
+    .portails a:focus-visible { outline-offset: -3px; }
+    .pays { font-size: .9rem; }
+    .compte { white-space: nowrap; }
+    .menu { display: none; }
+    .menu summary { list-style: none; }
+    .menu summary::-webkit-details-marker { display: none; }
+    .simulation { background: var(--jaune-pale); color: var(--texte); font-size: .8rem; padding: .3rem .9rem; text-align: center; }
+    .pied .cadre { padding-block: 1.15rem; gap: 1.5rem; justify-content: space-between; }
+    .pied nav { flex-wrap: wrap; gap: 0 1.25rem; font-size: .9rem; }
+    .pied .marque { font-size: 1.25rem; }
+    .pied .symbole { width: 1.5rem; }
+    .rond-ecole { flex: none; display: grid; width: var(--diametre, 3rem); aspect-ratio: 1; border-radius: 50%; align-content: center; justify-items: center; overflow: hidden; }
+    .rond-ecole svg { width: 56%; }
+    @media (hover: hover) {
+        .bouton:hover { background: var(--marque-appuyee); color: var(--texte-sur-marque); }
+        .bouton.secondaire:hover { background: var(--vert-pale); color: var(--marque-appuyee); }
+        .bouton.accent:hover { background: var(--jaune-pale); color: var(--texte); }
+        .portails a:not([aria-current]):hover { box-shadow: inset 0 -3px var(--vert-pale); }
+        .pied a:hover, .bandeau .compte:hover { text-decoration: underline; }
+    }
+    @media (max-width: 67rem) {
+        .pays { display: none; }
+        .pied .cadre { align-items: start; flex-direction: column; gap: .5rem; }
+    }
+    @media (max-width: 54rem) {
+        .bandeau nav { min-height: 4rem; gap: 1.25rem; }
+        .portails { display: none; }
+        .compte { margin-left: auto; }
+        .menu { display: block; }
+        .menu > div {
+            position: absolute; z-index: 30; right: 0; top: 100%; background: var(--fond-entete);
+            width: min(22rem, 100%); padding: .5rem 1rem 1rem; display: grid;
+            border-radius: 0 0 var(--rayon-m) var(--rayon-m); box-shadow: 0 10px 24px color-mix(in srgb, var(--texte) 15%, transparent);
+        }
+        .menu [aria-current] { color: var(--accent); }
+    }
+    @media (max-width: 32rem) {
+        .bandeau nav { font-size: .9rem; gap: .95rem; }
+        .marque { font-size: 1.25rem; }
+        .symbole { width: 1.5rem; }
+        .compte svg { display: none; }
+        .pied nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+    }
+    @media (max-width: 22rem) {
+        .menu svg { display: none; }
+        .bandeau nav { gap: .6rem; }
+        .marque { font-size: 1.1rem; }
+    }
+}
+
+.rond-ecole { background: var(--ardoise); color: var(--cycle-lettre); }
+.rond-ecole[data-niveau="M"] { background: var(--cycle-maternelle); }
+.rond-ecole[data-niveau="P"] { background: var(--cycle-primaire); }
+.rond-ecole[data-niveau="C"] { background: var(--cycle-college); }
+.rond-ecole[data-niveau="L"] { background: var(--cycle-lycee); }
+.rond-ecole[data-niveau="S"] { background: var(--cycle-superieur); }
+.rond-ecole[data-niveau="sigle"] { background: var(--marque-appuyee); }
+.rond-ecole b { font-size: .65rem; line-height: 1.2; }
+.rond-ecole.avec-logo { background: var(--fond-releve); align-content: stretch; }
+.rond-ecole img { object-fit: contain; width: 100%; height: 100%; }

@@ -1,0 +1,85 @@
+.accueil-intro { color: var(--creme); background: var(--fond-entete); --focus: var(--focus-sur-marque); }
+.ouverture { display: grid; align-items: center; grid-template-columns: minmax(0, 1.24fr) minmax(0,1fr); gap: 1.8rem; }
+.promesse { padding-block: clamp(2.5rem,4vw,4rem) 2rem; }
+.promesse h1 { font-size: clamp(2.5rem,4.2vw,3.8rem); line-height: 1.08; letter-spacing: -.025em; max-width: 22ch; text-wrap: pretty; }
+.promesse em { color: var(--accent); font-style: normal; white-space: nowrap; }
+.promesse p { font-size: clamp(1.05rem,1.5vw,1.25rem); max-width: 36ch; margin-block: 1rem 1.75rem; line-height: 1.4; }
+.promesse .champs-annuaire { grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); max-width: 35rem; gap: .9rem; }
+.promesse .champ-icone input { border-color: transparent; }
+.promesse .secondaire { color: var(--creme); }
+.idees { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; font-size: .94rem; margin-top: .75rem; }
+.idees a { color: var(--creme); display: inline-flex; align-items: center; min-height: 2.75rem; }
+.idees span { color: var(--vert-pale); }
+.dessin-congo { position: relative; margin-inline: auto; width: min(96%,28rem); aspect-ratio: 455 / 510; color: var(--creme); }
+.dessin-congo > svg { width: 100%; height: auto; color: #71ac97; }
+.famille { position: absolute; width: 43%; height: auto; right: 0; bottom: 1%; pointer-events: none; }
+.point-ville { position: absolute; z-index: 1; display: flex; gap: .55rem; min-height: 2.75rem; justify-content: center; align-items: center; color: inherit; transform: translate(-.5rem,-50%); text-decoration: none; }
+.point-ville.a-gauche { transform: translate(calc(-100% + .5rem),-50%); flex-direction: row-reverse; }
+.point-ville.en-bas { flex-direction: column; transform: translate(-50%,-.5rem); gap: .45rem; }
+.point-ville span { font-size: clamp(.85rem,1.25vw,1.05rem); padding: .2rem .4rem; border-radius: .3rem; background: var(--fond-entete); }
+.point-ville::before { content: ''; width: 1rem; height: 1rem; flex: none; border-radius: 50%; border: 2px solid var(--fond-entete); box-shadow: 0 0 0 .4rem #f2b73836; background: var(--accent); }
+.suite-accueil { padding-top: clamp(1.75rem,4vw,3rem); }
+.suite-accueil h2 { font-size: clamp(1.5rem,2.25vw,1.95rem); }
+.villes-accueil .actions { justify-content: space-between; gap: .25rem .75rem; }
+.villes-dessinees { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(19rem,100%),1fr)); gap: 1.25rem; margin-block: 1rem clamp(2.5rem,5vw,4rem); }
+.ville-dessinee { display: flex; position: relative; gap: .5rem; justify-content: space-between; align-items: center; background: var(--jaune-pale); padding-left: 1.25rem; min-height: 8.75rem; border-radius: var(--rayon-m); overflow: hidden; color: var(--texte); text-decoration: none; }
+.ville-dessinee > div { z-index: 1; }
+.ville-dessinee :is(h2,h3) { font-size: clamp(1.2rem,1.65vw,1.45rem); }
+.ville-dessinee span { font-weight: 400; display: block; margin-block: .25rem .6rem; }
+.ville-dessinee svg { color: var(--marque-appuyee); }
+.ville-dessinee img { width: 56%; max-width: 15rem; margin-left: -1.7rem; flex-shrink: 0; align-self: flex-end; height: auto; }
+.ville-dessinee[data-ville=pointe-noire] { background: var(--vert-pale); }
+.autres-entrees { display: grid; grid-template-columns: 1fr 1fr; gap: 1.8rem; }
+.autres-entrees article { display: flex; align-items: center; gap: 1.25rem; border-top: 1px solid var(--trait); padding-top: 1.75rem; }
+.autres-entrees h2 { font-size: 1.5rem; }
+.autres-entrees p { margin-block: .65rem .25rem; }
+.autres-entrees img { width: 30%; height: auto; }
+.completer { padding-block: 1rem; margin-block: 2rem 1rem; border-top: 1px solid var(--trait); }
+.repertoire { padding-block: .5rem 2.5rem; }
+.repertoire h1 { margin-block: .5rem 1rem; }
+.repertoire .villes-dessinees { margin-top: 2rem; }
+.repertoire .villes-dessinees > section { background: transparent; }
+.repertoire li a { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--trait); min-height: 3.25rem; }
+@media (hover: hover) {
+    .promesse .secondaire:hover { background: var(--creme); color: var(--fond-entete); }
+    .point-ville:hover, .idees a:hover { color: var(--accent); text-decoration: underline; }
+    .ville-dessinee:hover h3 { text-decoration: underline; }
+}
+@media (max-width: 64rem) {
+    .ouverture { grid-template-columns: minmax(0,1.45fr) minmax(0,1fr); gap: 1rem; }
+    .famille { bottom: 14%; right: 2%; }
+    .autres-entrees img { width: 24%; }
+}
+@media (max-width: 51rem) {
+    .ouverture { display: grid; grid-template-columns: minmax(0,1fr) 24%; gap: 0 .75rem; padding-block: 2rem 1rem; }
+    .promesse { display: contents; }
+    .promesse form, .promesse nav { grid-column: 1 / -1; }
+    .promesse h1 { max-width: 100%; font-size: clamp(1.9rem,5.9vw,2.55rem); }
+    .promesse p { margin-bottom: 1.35rem; }
+    .dessin-congo { grid-row: 1 / 3; grid-column: 2; width: 100%; aspect-ratio: 252 / 300; align-self: center; }
+    .dessin-congo > svg, .point-ville { display: none; }
+    .famille { width: 100%; bottom: 0; }
+    .autres-entrees { grid-template-columns: 1fr; }
+    .autres-entrees img { max-width: 8rem; }
+    .villes-dessinees { gap: .85rem; }
+}
+@media (max-width: 36rem) {
+    .promesse h1 { font-size: clamp(1.58rem,7.8vw,2.55rem); max-width: 100%; grid-column: 1 / -1; }
+    .promesse em { display: block; }
+    .promesse p { font-size: 1rem; margin-block: .8rem 1.25rem; max-width: 100%; }
+    .dessin-congo { grid-row: 2; margin-bottom: .6rem; }
+    .promesse .champs-annuaire { gap: .7rem; grid-template-columns: minmax(0,.94fr) minmax(0,1.06fr); }
+    .promesse .champs-annuaire label { grid-column: 1 / -1; }
+    .promesse .bouton { padding-inline: .5rem; font-size: .96rem; }
+    .idees { gap: 0 1.1rem; font-size: .9rem; margin-top: .4rem; }
+    .idees span { display: none; }
+    .ville-dessinee { min-height: 7rem; }
+    .autres-entrees article { align-items: start; gap: .85rem; }
+    .autres-entrees h2 { font-size: 1.3rem; }
+    .completer { gap: 0; }
+}
+@media (max-width: 22rem) {
+    .promesse .bouton svg { display: none; }
+    .promesse p { max-width: none; grid-column: 1 / -1; }
+    .dessin-congo { display: none; }
+}

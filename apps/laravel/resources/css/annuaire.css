@@ -1,0 +1,60 @@
+.champs-annuaire { display: grid; gap: .9rem; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto; align-items: end; }
+.champs-annuaire label, .filtres label { display: grid; gap: .3rem; font-size: .94rem; font-weight: 700; min-width: 0; }
+.champ-icone { position: relative; }
+.champ-icone svg { position: absolute; top: 50%; left: .85rem; transform: translateY(-50%); color: var(--marque); pointer-events: none; }
+.champ-icone input[type=search] { padding-left: 2.7rem; }
+.champs-annuaire input, .filtres select { font-size: 1rem; font-weight: 400; }
+.champs-annuaire .bouton { min-height: 3rem; }
+.annuaire { padding-block: clamp(1.25rem, 3vw, 2.5rem) 2rem; }
+.modifier-carte > summary { min-height: 2.75rem; color: var(--marque); overflow-wrap: anywhere; }
+.modifier-carte > summary:focus-visible { outline: 3px solid currentColor; }
+.annuaire h1 { margin-bottom: 1.25rem; }
+.filtres { margin-block: .6rem; }
+.filtres summary { width: fit-content; }
+.filtres summary svg { display: inline-block; vertical-align: middle; margin-right: .4rem; }
+.filtres-liste { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(min(100%,14rem),1fr)); align-items: end; padding-block: .25rem 1rem; }
+.filtres-actifs { margin-bottom: .85rem; gap: .45rem; }
+.filtres-actifs a { font-size: .94rem; padding: .3rem .85rem; background: var(--vert-pale); border-radius: 2rem; text-decoration: none; }
+.filtres-actifs svg { width: 1rem; }
+.resultats { border-top: 1px solid var(--trait); padding-block: 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.resultats .bascule { margin-left: auto; }
+.resultats h2 { font-size: clamp(1.3rem, 1.5vw, 1.6rem); }
+.annuaire > :is(.alerte, .lien-icone, .note) { margin-bottom: .75rem; }
+.grille-annuaire { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20.25rem), 1fr)); }
+.resultat { padding: 1.15rem; display: flex; flex-direction: column; gap: .85rem; min-width: 0; }
+.nom-public { display: flex; align-items: flex-start; gap: .9rem; text-decoration: none; }
+.nom-public h3 { font-size: 1.25rem; text-wrap: pretty; }
+.nom-public p { color: var(--texte-doux); font-size: .94rem; font-weight: 400; line-height: 1.4; margin-top: .35rem; }
+.cours-public, .cycles-publics { background: var(--vert-pale); color: var(--marque-appuyee); font-size: .94rem; padding: .5rem .75rem; border-radius: var(--rayon-s); }
+.cours-public { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 2.75rem; }
+.bas-resultat { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: .2rem .75rem; flex-wrap: wrap; margin-bottom: -.55rem; }
+.bas-resultat a, .pagination a, .suite a { display: inline-flex; gap: .4rem; align-items: center; min-height: 2.75rem; }
+.bas-resultat a, .bas-resultat .note { font-size: .9rem; }
+.resultat:target, .resultat:focus-within { outline: 2px solid var(--marque); }
+.aucun { grid-column: 1/-1; }
+.aucun p, [data-autres-resultats] > p { margin-block: .65rem 1rem; }
+.pagination { justify-content: center; padding-top: 1rem; }
+.suite, [data-autres-resultats] { margin-top: 1.6rem; padding-top: 1rem; border-top: 1px solid var(--trait); gap: .4rem 1.8rem; }
+@media (hover: hover) {
+    .nom-public:hover h3 { text-decoration: underline; }
+    .resultat:hover { border-color: var(--trait-fort); }
+}
+@media (max-width: 44rem) {
+    .champs-annuaire { grid-template-columns: 1fr; gap: .7rem; }
+    .annuaire h1 { margin-bottom: .9rem; }
+    .resultats { gap: .4rem; }
+    .resultats > a:not(.bascule) { order: 2; width: 100%; padding-block: .5rem; }
+    .resultats .bouton { font-size: .94rem; padding: .55rem .75rem; }
+    .resultat { padding: 1rem; gap: .7rem; }
+    .nom-public { gap: .75rem; }
+    .suite { flex-direction: column; align-items: flex-start; }
+}
+@media (scripting: enabled) {
+    .cadre-carte { min-height:clamp(20rem,55vh,37rem); background:var(--vert-pale); border-radius:var(--rayon-s); }
+    [data-exploration] [data-info] { min-height: 1.5em; }
+}
+[data-exploration] { margin-bottom: 1.4rem; display:grid; gap:.75rem; }
+[data-exploration] p:empty, [data-exploration] div:empty { display:none; }
+[data-exploration] [data-fond]:not([hidden]) { display:block; height:clamp(20rem,55vh,37rem); border-radius:var(--rayon-s); border:1px solid var(--trait); }
+[data-fond] .maplibregl-ctrl-group button { width:44px; height:44px; }
+[data-fond] .maplibregl-ctrl-group button span { background-color: white; }

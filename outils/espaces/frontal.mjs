@@ -1,4 +1,6 @@
 import http from 'node:http';
+import { createGzip } from 'node:zlib';
+import { createReadStream } from 'node:fs';
 import { ouvrirCourrier } from './courrier.mjs';
 import https from 'node:https';
 import { randomBytes } from 'node:crypto';
@@ -31,7 +33,10 @@ const php = spawn(
 );
 const types = {
   '.js': 'text/javascript',
+  '.mjs': 'text/javascript',
   '.css': 'text/css',
+  '.webp': 'image/webp',
+  '.pbf': 'application/x-protobuf',
   '.woff2': 'font/woff2',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
@@ -61,6 +66,19 @@ function repondre(alias) {
     if (!entrees.includes(hote) || (!alias && req.socket.servername !== hote)) return erreur(421);
     if (!/^\/(?![\\/])/.test(req.url)) return erreur(400);
     const chemin = req.url.split('?')[0];
+    if (
+      hote === entrees[0] &&
+      /^\/(?:guide-relais\/captures\/[\w-]+\.webp|dessins\/[\w-]+\.svg|polices\/carte\/NotoSans-Regular\/[0-9-]+\.pbf|polices\/[\w-]+\.woff2|(?:favicon-48|apple-touch-icon)\.png|(?:icone|favicon)\.svg)$/.test(chemin)
+    ) {
+      const fichierPublic = join(laravel, 'public', chemin);
+      if (!['GET', 'HEAD'].includes(req.method) || !existsSync(fichierPublic)) return erreur(404);
+      res.writeHead(200, {
+        ...securite,
+        'content-type': types[extname(chemin)],
+        'cache-control': 'public, max-age=3600',
+      });
+      return res.end(readFileSync(fichierPublic));
+    }
     if (
       /^\/(?:assets\/[\w.-]+\.(?:css|js|woff2)|polices\/[\w-]+\.woff2|icones\/icone-(?:192|512)\.png|index\.html|sw\.js|registerSW\.js|manifest\.webmanifest|apple-touch-icon\.png|favicon\.svg|workbox-[\w-]+\.js)$/.test(
         chemin,
@@ -95,11 +113,15 @@ function repondre(alias) {
       const type = types[extname(chemin)],
         fichierPublic = join(laravel, 'public', chemin);
       if (!type || !existsSync(fichierPublic)) return erreur(404);
+      const gzip = /^text\//.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
       res.writeHead(200, {
         ...securite,
         'content-type': type,
+        vary: 'Accept-Encoding',
+        ...(gzip ? { 'content-encoding': 'gzip' } : {}),
         'cache-control': 'public, max-age=3600',
       });
+      if (gzip) return createReadStream(fichierPublic).pipe(createGzip()).pipe(res);
       return res.end(readFileSync(fichierPublic));
     }
     const entetes = Object.fromEntries(
@@ -126,7 +148,7 @@ function repondre(alias) {
           "form-action 'self'",
           'form-action ' + destinations,
         );
-        h['referrer-policy'] = 'same-origin';
+        h['referrer-policy'] = retour.headers['referrer-policy'] ?? 'same-origin';
         if (h.location) {
           try {
             const url = new URL(h.location, (alias ? 'http://' : 'https://') + hote);

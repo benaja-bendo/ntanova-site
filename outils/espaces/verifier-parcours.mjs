@@ -26,7 +26,7 @@ async function depuisLaFiche(profil, taille) {
     await capture(p, 'p11-' + nom + '-' + taille.width);
   };
   await p.goto(site + '/ecoles/458201/');
-  await lien(p, 'Se connecter').click();
+  await lien(p, 'Mon compte').click();
   await remplirConnexion(p, 'alex');
   await p.waitForURL(site + '/mon-compte');
   await etape('compte');

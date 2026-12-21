@@ -1,0 +1,73 @@
+<?php
+
+namespace App\Support;
+
+use App\Actions\Pages\FraisPublics;
+use App\Models\CampusProgram;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+
+final class Enseignement
+{
+    public const CYCLES = FraisPublics::CYCLES;
+
+    public const NIVEAUX = ['M' => ['creche', 'maternelle'], 'P' => ['primaire'], 'C' => ['college'], 'L' => ['lycee'], 'T' => ['technique'], 'S' => ['superieur', 'autre_formation']];
+
+    public const TYPES = ['privee' => 'Privé', 'publique' => 'Public', 'confessionnelle' => 'Confessionnel', 'communautaire' => 'Communautaire', 'autre' => 'Autre statut'];
+
+    public const DIPLOMES = [
+        'cepe' => 'CEPE', 'bepc' => 'BEPC', 'bac' => 'Baccalauréat', 'bt' => 'BT', 'bts' => 'BTS', 'licence' => 'Licence',
+        'master' => 'Master', 'doctorat' => 'Doctorat', 'cap' => 'CAP', 'certificat' => 'Certificat', 'autre' => 'Autre diplôme',
+        'ingenieur' => 'Diplôme d’ingénieur', 'bachelor' => 'Bachelor', 'dut' => 'DUT', 'cqp' => 'CQP',
+    ];
+
+    public const RYTHMES = ['jour' => 'En journée', 'soir' => 'Le soir', 'weekend' => 'Le week-end', 'matin' => 'Le matin', 'apres_midi' => 'L’après-midi'];
+
+    public const SELECTION = ['dossier' => 'Sur dossier', 'entretien' => 'Entretien', 'dossier_entretien' => 'Dossier et entretien', 'concours' => 'Sur concours', 'autre' => 'Autre sélection'];
+
+    public const JOURS = [1 => 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+
+    public static function date(CarbonInterface|string|null $jour): ?string
+    {
+        return $jour ? Carbon::parse($jour)->timezone('Africa/Brazzaville')->translatedFormat('j F Y') : null;
+    }
+
+    /** @param list<string> $cycles */
+    public static function niveau(array $cycles): string
+    {
+        $niveau = '';
+        foreach (self::NIVEAUX as $code => $liste) {
+            if (array_intersect($cycles, $liste)) {
+                $niveau = $code;
+            }
+        }
+
+        return $niveau;
+    }
+
+    public static function duree(CampusProgram $formation): ?string
+    {
+        if (! $formation->duration) {
+            return null;
+        }
+        $nombre = rtrim(rtrim(number_format((float) $formation->duration, 2, ',', ' '), '0'), ',');
+
+        return $nombre.' '.($formation->duration_unit === 'mois' ? 'mois' : ($formation->duration >= 2 ? 'ans' : 'an'));
+    }
+
+    /** @return list<string> */
+    public static function details(CampusProgram $formation): array
+    {
+        $titre = Str::lower($formation->title);
+        $diplome = self::DIPLOMES[$formation->diploma] ?? null;
+        $serie = $formation->track ? 'Série '.Str::upper($formation->track) : null;
+
+        return array_values(array_filter([
+            $diplome && ! str_contains($titre, Str::lower($diplome)) ? $diplome : null,
+            $serie && ! str_contains($titre, Str::lower($serie)) ? $serie : null,
+            self::duree($formation),
+            ...array_intersect_key(self::RYTHMES, array_flip($formation->schedules ?? [])),
+        ]));
+    }
+}

@@ -1,14 +1,37 @@
 import { defineConfig } from 'vite';
+import { styleDuFond } from '../../src/modele/carte/style.ts';
+import { cpSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import laravel from 'laravel-vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/js/app.js', 'resources/js/partage.js'],
+            input: [
+                ...readdirSync('resources/css').filter((name) => name.endsWith('.css') && !['espaces.css','polices.css'].includes(name)).map((name) => 'resources/css/' + name),
+                ...readdirSync('resources/js').filter((name) => name.endsWith('.js')).map((name) => 'resources/js/' + name),
+            ],
             refresh: true,
         }),
         tailwindcss(),
+        {
+            name: 'ressources-communes',
+            apply: 'build',
+            closeBundle() {
+                cpSync('../../src/partage/polices', 'resources/polices', { recursive: true });
+                const lire = (nom) => readFileSync('../../src/' + nom, 'utf8');
+                const style = styleDuFond(lire('ui/jetons.css'), { adresseDesTuiles: '/carte/congo.pmtiles' });
+                writeFileSync('public/build/style.json', JSON.stringify(style));
+                const { arrondissements } = JSON.parse(lire('modele/carte/pointe-noire.json'));
+                const features = arrondissements.map(({ nom, contour }) => ({
+                    type: 'Feature', properties: { nom }, geometry: { type: 'MultiPolygon', coordinates: contour },
+                }));
+                writeFileSync('public/build/zones.geojson', JSON.stringify({ type: 'FeatureCollection', features }));
+                for (const nom of ['dessins', 'polices', 'guide-relais', 'favicon.svg', 'favicon-48.png', 'apple-touch-icon.png', 'icone.svg']) {
+                    cpSync('../../public/' + nom, 'public/' + nom, { recursive: true });
+                }
+            },
+        },
     ],
     server: {
         watch: {

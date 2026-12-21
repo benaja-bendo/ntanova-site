@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\Recherche\ChercherSites;
+use App\Actions\Recherche\Criteres;
+use App\Actions\Recherche\ResultatPublic;
+use App\Models\Campus;
+use App\Models\CampusProgram;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+final class CarteController extends Controller
+{
+    public const TUILES = 'annuaire/congo.pmtiles';
+
+    public function ecoles(Request $request, ChercherSites $recherche): JsonResponse
+    {
+        $criteres = Criteres::depuis($request);
+        $points = $recherche->requete($criteres)->get()->map(fn (Campus $site, int $index) => ResultatPublic::point($site, $criteres, $index));
+        [$situes,$autres] = $points->partition(fn ($point) => $point['geometry'] !== null);
+
+        return response()->json(['type' => 'FeatureCollection', 'features' => $situes->values(), 'total' => $points->count(),
+            'horsCarte' => $autres->pluck('properties')->values()], 200, ['X-Robots-Tag' => 'noindex']);
+    }
+
+    public function index(Request $request, ChercherSites $recherche): JsonResponse
+    {
+        $sites = $recherche->requete(Criteres::depuis($request))->with(['programs' => fn ($q) => $q->actifs()])->get();
+
+        return response()->json($sites->toBase()->map(fn (Campus $site): array => [
+            'i' => $site->public_number, 'n' => $site->institution->name, 'e' => $site->label, 'u' => $site->adressePublique().'/',
+            'd' => implode(' › ', array_filter(['Congo', $site->city, $site->district])),
+            'z' => implode('/', array_map(fn ($nom) => Str::slug($nom), array_filter(['congo', $site->city, $site->district]))),
+            'q' => $site->neighbourhood, 'r' => $site->landmark, 'c' => $site->cycles->pluck('cycle'),
+            'f' => $site->programs->map(fn (CampusProgram $programme) => ['c' => $programme->cycle, 't' => $programme->title,
+                's' => $programme->track, 'd' => $programme->diploma, 'm' => $programme->domain, 'y' => $programme->schedules]),
+            'la' => $site->latitude, 'lo' => $site->longitude, 'o' => (int) (bool) $site->surveyed_at, 'k' => $site->getAttribute('statut'),
+            't' => $site->surveyed_at?->toDateString(),
+        ]), 200, ['X-Robots-Tag' => 'noindex']);
+    }
+
+    public function fond(string $fichier): BinaryFileResponse
+    {
+        $chemin = match ($fichier) {
+            'congo.pmtiles' => Storage::disk('local')->path(self::TUILES),
+            'style.json','zones.geojson' => public_path('build/'.$fichier),
+            default => abort(404),
+        };
+        abort_unless(is_file($chemin), 404);
+
+        return response()->file($chemin, ['Content-Type' => $fichier === 'congo.pmtiles' ? 'application/octet-stream' : 'application/json', 'X-Robots-Tag' => 'noindex']);
+    }
+}

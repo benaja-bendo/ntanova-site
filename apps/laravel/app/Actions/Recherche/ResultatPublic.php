@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Actions\Recherche;
+
+use App\Models\Campus;
+use App\Support\Enseignement;
+use Illuminate\Support\Str;
+
+/** Projection explicite, commune à la liste et à la carte. */
+final class ResultatPublic
+{
+    /** @return array<string,mixed> */
+    public static function presenter(Campus $site, Criteres $criteres): array
+    {
+        $url = $site->adressePublique().'/';
+        $localite = implode(' · ', array_unique(array_filter([$site->label, $site->neighbourhood, $site->district, $site->city])));
+        $cycles = array_intersect_key(Enseignement::CYCLES, array_flip($site->cycles->pluck('cycle')->all()));
+        $correspondances = array_intersect_key($cycles, array_flip($criteres->cycles()));
+        $cyclePrecis = count($correspondances) === 1 ? array_key_first($correspondances) : null;
+        $lien = $url;
+        if ($criteres->texte->classe) {
+            $lien .= '?classe=primaire-'.$criteres->texte->classe;
+        } elseif ($site->getAttribute('cours')) {
+            $lien .= '?formation='.$site->getAttribute('code_cours').($site->getAttribute('groupe') ? '&groupe='.$site->getAttribute('groupe') : '');
+        } elseif ($cyclePrecis) {
+            $lien .= '?classe='.$cyclePrecis;
+        }
+
+        return compact('url', 'localite', 'cycles', 'cyclePrecis', 'lien');
+    }
+
+    /** @return array<string,mixed> */
+    public static function point(Campus $site, Criteres $criteres, int $index): array
+    {
+        $resume = self::presenter($site, $criteres);
+        $terrain = $site->position_source === 'relais';
+        $cycles = array_keys($resume['cycles']);
+        $lettres = array_keys(array_filter(Enseignement::NIVEAUX, fn ($liste) => (bool) array_intersect($cycles, $liste)));
+
+        return [
+            'type' => 'Feature', 'id' => $site->public_number,
+            'geometry' => $site->latitude === null || $site->longitude === null ? null : [
+                'type' => 'Point', 'coordinates' => [(float) $site->longitude, (float) $site->latitude],
+            ],
+            'properties' => [
+                'id' => $site->public_number, 'nom' => $site->institution->name, 'lieu' => $resume['localite'],
+                'localite' => $site->city, 'ville' => Str::slug($site->city ?? ''), 'lien' => $resume['lien'], 'repere' => $site->landmark,
+                'niveaux' => array_values($resume['cycles']), 'lettre' => Enseignement::niveau($cycles),
+                'lettres' => $lettres, 'type' => $site->getAttribute('statut'), 'cours' => $site->getAttribute('cours'), 'groupe' => $site->getAttribute('nom_groupe'),
+                'approximatif' => ! $terrain, 'passage' => $site->surveyed_at?->toDateString(),
+                'preuve' => $site->surveyed_at ? 'terrain' : 'ajoutee',
+                'preuveTexte' => $terrain ? 'Position relevée sur place' : 'Repère approximatif · Entrée à confirmer',
+                'page' => intdiv($index, 12) + 1,
+            ],
+        ];
+    }
+}

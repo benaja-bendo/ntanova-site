@@ -7,9 +7,6 @@ use App\Models\Institution;
 
 /**
  * Le jeu fictif U00a de la recherche publique (`recherche/jeu-u00a.json`), semé dans la base Laravel.
- *
- * Les cycles et les formations du jeu ne sont pas semés : Laravel n'a pas encore de table pour eux. U02b les ajoute ici
- * en même temps que leurs tables ; tant qu'ils manquent, les attentes qui en dépendent échouent quand on les active.
  */
 final class JeuRecherche
 {
@@ -25,7 +22,7 @@ final class JeuRecherche
         $etablissements = [];
         foreach ($jeu['sites'] as $site) {
             $etablissements[$site['etablissement']] ??= Institution::factory()->create(['name' => $site['etablissement']]);
-            Campus::factory()->publiee()->create([
+            $campus = Campus::factory()->publiee()->create([
                 'institution_id' => $etablissements[$site['etablissement']]->id,
                 'label' => $site['site'],
                 'city' => $site['ville'],
@@ -34,6 +31,16 @@ final class JeuRecherche
                 'public_number' => $site['numero'],
                 'public_slug' => $site['slug'],
             ]);
+            foreach ($site['cycles'] as $cycle) {
+                $campus->cycles()->create(['cycle' => $cycle]);
+            }
+            foreach ($site['formations'] as $index => $formation) {
+                $campus->programs()->create([
+                    'cycle' => $formation['cycle'], 'title' => $formation['titre'],
+                    'public_code' => 'cours-'.$site['numero'].'-'.($index + 1),
+                    'diploma' => $formation['diplome'], 'schedules' => $formation['rythmes'],
+                ]);
+            }
         }
 
         return new self(array_column($jeu['sites'], null, 'cle'), $jeu['attendus']);

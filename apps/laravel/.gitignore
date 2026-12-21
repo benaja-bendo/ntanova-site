@@ -25,3 +25,14 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Ressources communes recopiées au build Vite
+/public/dessins/
+/public/polices/
+/public/favicon.svg
+/public/favicon-48.png
+/public/icone.svg
+/public/apple-touch-icon.png
+
+/resources/polices/
+/public/guide-relais/

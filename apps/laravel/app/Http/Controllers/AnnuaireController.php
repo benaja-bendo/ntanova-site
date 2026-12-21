@@ -2,78 +2,32 @@
 
 namespace App\Http\Controllers;
 
-use App\Actions\Pages\ConfirmerFiche;
-use App\Models\Campus;
-use App\Models\PageProposal;
+use App\Actions\Recherche\ChercherSites;
+use App\Actions\Recherche\Criteres;
+use App\Support\AdressesPubliques;
 use Illuminate\Contracts\View\View;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
+use Illuminate\Support\Arr;
 
-class AnnuaireController extends Controller
+final class AnnuaireController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, ChercherSites $recherche): View
     {
-        $validation = Validator::make($request->query(), ['q' => 'nullable|string|max:100', 'ville' => 'nullable|string|max:120']);
-        abort_if($validation->fails(), 400);
-        $choix = $validation->validated();
-        $recherche = trim($choix['q'] ?? '');
-        $ville = $choix['ville'] ?? '';
-        $villes = Campus::query()->publiques()->whereNotNull('city')->distinct()->orderBy('city')->pluck('city');
-        $requete = Campus::query()->publiques()->with('institution:id,name,brand_colour,emblem')
-            ->select(['institution_id', 'label', 'public_number', 'public_slug', 'city', 'district', 'neighbourhood'])
-            ->when($ville !== '', fn ($q) => $q->where('city', $ville));
-
-        if ($recherche !== '') {
-            // Les recherches usuelles tiennent aussi sur un PostgreSQL sans extension unaccent.
-            $texte = "concat_ws(' ', (select name from institutions where id=campuses.institution_id),
-                label, city, district, neighbourhood, public_number)";
-            $normalise = "lower(translate($texte, 'ÀÂÄÁÇÉÊÈËÎÏÔÖÙÛÜŸàâäáçéêèëîïôöùûüÿ-', 'aaaaceeeeiioouuuyaaaaceeeeiioouuuy '))";
-            foreach (explode(' ', Str::squish(Str::lower(Str::ascii(str_replace('-', ' ', $recherche))))) as $mot) {
-                if ($mot !== '') {
-                    $requete->whereRaw("strpos($normalise, ?) > 0", [$mot]);
-                }
-            }
+        $criteres = Criteres::depuis($request);
+        $sites = $recherche->requete($criteres)->paginate(12)->withPath(route('annuaire').'/')->appends($criteres->valeurs);
+        abort_if($sites->currentPage() > $sites->lastPage(), 404);
+        $filtres = $recherche->filtres();
+        $autres = collect();
+        if ($sites->onFirstPage() && $criteres->texte->langues() && ! in_array('bilingue', $criteres->texte->mots, true)) {
+            $autres = $recherche->requete($criteres, true)->whereNotIn('campuses.id', $sites->getCollection()->modelKeys())->limit(4)->get();
         }
-        $sites = $requete->orderBy('public_number')->paginate(24)->appends($choix);
+        $propositions = $sites->total() ? [] : $recherche->propositions($criteres);
+        $indexable = ! Arr::except($criteres->valeurs, ['page']);
+        $page = $sites->currentPage();
+        $canonique = AdressesPubliques::absolue('ecoles/'.($indexable && $page > 1 ? '?page='.$page : ''));
+        $titre = 'Écoles et formations au Congo-Brazzaville'.($page > 1 ? ' · Page '.$page : '');
+        $description = 'Trouvez les établissements par ville, quartier, formation ou niveau. Consultez leurs cours, les frais publiés et les repères avant de vous déplacer.';
 
-        return view('annuaire', compact('sites', 'villes', 'ville', 'recherche'));
-    }
-
-    public function fiche(string $slug, string $numero, ConfirmerFiche $confirmation): View|RedirectResponse
-    {
-        $site = Campus::query()->publiques()->with('institution:id,name,brand_colour,emblem')
-            ->where('public_number', $numero)->where('public_slug', $slug)->first();
-        if (! $site) {
-            return $this->ancienneAdresse($slug.'-'.$numero);
-        }
-
-        return view('fiche', [
-            ...$confirmation->presentation($site),
-            'ecole' => $site->institution, 'nom' => $site->institution->name,
-            'libelle' => $site->label,
-            'lieu' => implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood])),
-            'numero' => $site->public_number,
-            'version' => $site->page_version,
-            'horaires' => implode(' ', $site->shifts),
-            'texte' => PageProposal::libelle($site->shifts),
-        ]);
-    }
-
-    public function lienCourt(string $numero): RedirectResponse
-    {
-        $site = Campus::query()->publiques()->where('public_number', $numero)->firstOrFail();
-
-        return redirect()->to($site->adressePublique().'/');
-    }
-
-    public function ancienneAdresse(string $chemin): RedirectResponse
-    {
-        $site = Campus::query()->publiques()
-            ->whereIn('id', fn ($query) => $query->from('campus_aliases')
-                ->select('campus_id')->where('address_path', $chemin))->firstOrFail();
-
-        return redirect()->to($site->adressePublique().'/');
+        return view('annuaire', compact('sites', 'filtres', 'autres', 'propositions', 'criteres', 'canonique', 'indexable', 'titre', 'description'));
     }
 }

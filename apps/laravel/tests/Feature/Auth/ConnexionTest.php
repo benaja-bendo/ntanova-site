@@ -46,17 +46,20 @@ test('la déconnexion ferme la session', function () {
     $this->assertGuest();
 });
 
-test('l’en-tête des pages publiques propose Mon compte une fois connecté, Se connecter sinon', function () {
+test('l’en-tête public reste anonyme et Mon compte oriente vers la connexion au besoin', function () {
     Campus::factory()->publiee()->create(['public_number' => 615932, 'public_slug' => 'les-palmiers']);
     $pages = ['/', '/ecoles/', '/ecoles/les-palmiers-615932/'];
 
     foreach ($pages as $page) {
-        $this->get($page)->assertOk()->assertSee('Se connecter')->assertDontSee('Mon compte');
+        $html[$page] = $this->get($page)->assertOk()->assertHeaderMissing('Set-Cookie')
+            ->assertSee('Mon compte')->assertSee(route('mon-compte'))->getContent();
     }
+    $this->get(route('mon-compte'))->assertRedirect(route('login'));
 
     $this->actingAs(User::factory()->create());
 
     foreach ($pages as $page) {
-        $this->get($page)->assertOk()->assertSee('Mon compte')->assertDontSee('Se connecter');
+        $this->get($page)->assertOk()->assertHeaderMissing('Set-Cookie')->assertContent($html[$page]);
     }
+    $this->get(route('mon-compte'))->assertOk();
 });

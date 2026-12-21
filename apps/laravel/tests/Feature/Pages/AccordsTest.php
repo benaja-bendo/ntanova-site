@@ -148,3 +148,17 @@ test('le retrait pendant la lecture anonyme prime, la réouverture ne republie a
     expect(PublicationAgreement::query()->affiches()->count())->toBe(0);
     deciderAccord($publication, $item, 'publier', 2)->assertConflict();
 });
+
+it('retire le contact à la fin de la journée autorisée sans retirer le numéro relevé sur l’enseigne', function () {
+    $this->travelTo(now('Africa/Brazzaville')->setTime(20, 0));
+    ['site' => $site,'direction' => $mandat,'decideur' => $decideur,'publication' => $publication,'public' => $url] = exempleAccord();
+    $site->forceFill(['signboard_phone' => '242000000111', 'surveyed_at' => now()])->save();
+    $champs = consentementTelephone($site, $mandat) + ['fin' => now('Africa/Brazzaville')->toDateString()];
+    $this->actingAs($mandat->user)->post(route('accords.donner', [$mandat, $site, 'telephone']), $champs)->assertRedirect();
+    $item = PublicationAgreement::sole();
+    deciderAccord($decideur, $item, 'verifier', 1)->assertRedirect();
+    deciderAccord($publication, $item, 'publier', 2)->assertRedirect();
+    $this->get($url)->assertOk()->assertSee('tel:+242000000000')->assertDontSee('tel:+242000000111');
+    $this->travel(4)->hours();
+    $this->get($url)->assertOk()->assertDontSee('242000000000')->assertSee('tel:+242000000111')->assertSeeText('Numéro relevé sur l’enseigne');
+});
