@@ -1,0 +1,209 @@
+<?php
+
+namespace App\Actions\Formations;
+
+use App\Models\Campus;
+use App\Models\CampusFee;
+use App\Models\CampusProgram;
+use App\Support\Enseignement;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/** Construit la version à relire sans jamais accepter de numéro de site, de tarif ou de code public saisi. */
+final class ContenuFormation
+{
+    private const CHAMPS = ['cycle', 'title', 'diploma', 'track', 'domain', 'domain_name', 'duration', 'duration_unit',
+        'schedules', 'sessions', 'admission_level', 'selection', 'diploma_issuer', 'details_declared_on', 'public_code'];
+
+    public static function jour(): string
+    {
+        return now('Africa/Brazzaville')->toDateString();
+    }
+
+    /** @return array<string,string> */
+    public static function domaines(?CampusProgram $formation): array
+    {
+        $domaines = DB::table('education_domains')->orderBy('name')->pluck('name', 'slug')->all();
+        if ($formation?->domain && $formation->domain_name) {
+            $domaines[$formation->domain] ??= $formation->domain_name;
+        }
+
+        return $domaines;
+    }
+
+    /** @return array<string,mixed>|null */
+    public static function groupe(?CampusProgram $formation, ?string $code): ?array
+    {
+        if ($code === null) {
+            return null;
+        }
+        $groupe = collect($formation?->sessions)->first(fn ($g) => $g['code'] === $code);
+        abort_unless($groupe !== null, 404);
+
+        return $groupe;
+    }
+
+    /** @return array<string,mixed> */
+    public static function edition(?CampusProgram $formation): array
+    {
+        if (! $formation) {
+            return [];
+        }
+
+        return collect(self::CHAMPS)->mapWithKeys(fn (string $champ) => [$champ => $formation->getAttribute($champ)])->all();
+    }
+
+    /** @param array<string,mixed> $champs
+     * @return array<string,mixed>
+     */
+    public function preparer(Campus $site, string $operation, ?CampusProgram $formation, ?string $code, array $champs): array
+    {
+        $source = Validator::make($champs, [
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.self::jour()],
+            'revoir' => ['nullable', 'date_format:Y-m-d', 'after:'.self::jour()],
+            'prix' => 'prohibited', 'application_fee_xaf' => 'prohibited', 'public_code' => 'prohibited',
+        ], [
+            'date.required' => 'Indiquez la date à laquelle l’établissement a donné ce renseignement.',
+            'date.before_or_equal' => 'La date du renseignement ne peut pas être dans le futur.',
+            'revoir.after' => 'Choisissez une date de suivi après aujourd’hui.',
+        ])->validate();
+
+        $avant = self::edition($formation);
+        $apres = $avant;
+        $motif = null;
+        $groupe = self::groupe($formation, $code);
+        if (in_array($operation, ['retirer', 'retirer_groupe'], true)) {
+            $motif = Validator::make($champs, ['motif' => 'required|string|max:400'], ['motif.required' => 'Expliquez ce qui doit être retiré.'])->validate()['motif'];
+            if ($groupe) {
+                $apres['sessions'] = array_values(array_filter($avant['sessions'], fn ($g) => $g['code'] !== $code));
+            } else {
+                $apres = [];
+            }
+        } elseif (in_array($operation, ['creer', 'corriger'], true)) {
+            $apres = $this->formation($site, $formation, $champs);
+            if ($avant && Arr::except($avant, 'details_declared_on') === Arr::except($apres, 'details_declared_on')) {
+                throw ValidationException::withMessages(['titre' => 'Ces renseignements figurent déjà sur la page.']);
+            }
+        } else {
+            $nouveau = $this->session($champs, $code);
+            if ($groupe) {
+                $apres['sessions'] = array_map(fn ($g) => $g['code'] === $code ? $nouveau : $g, $avant['sessions']);
+            } else {
+                $apres['sessions'][] = $nouveau;
+            }
+        }
+
+        return ['avant' => $avant, 'apres' => $apres, 'motif' => $motif, 'date' => $source['date'], 'revoir' => $source['revoir'] ?? null];
+    }
+
+    /** @param array<string,mixed> $champs
+     * @return array<string,mixed>
+     */
+    private function formation(Campus $site, ?CampusProgram $formation, array $champs): array
+    {
+        $domaines = self::domaines($formation);
+        $cycles = $site->cycles()->actifs()->pluck('cycle')->all();
+        $champs = Validator::make($champs, [
+            'cycle' => ['required', Rule::in($cycles)],
+            'titre' => 'required|string|max:160',
+            'diplome' => ['nullable', Rule::in(array_keys(Enseignement::DIPLOMES))],
+            'serie' => 'nullable|string|max:20',
+            'domaine' => ['nullable', Rule::in(array_keys($domaines))],
+            'duree' => ['nullable', 'required_with:unite', 'numeric', 'decimal:0,2', 'between:0.01,9999.99'],
+            'unite' => 'nullable|required_with:duree|in:mois,annee',
+            'rythmes' => 'nullable|array|list|max:5',
+            'rythmes.*' => ['string', 'distinct:strict', Rule::in(array_keys(Enseignement::RYTHMES))],
+            'admission' => 'nullable|string|max:80',
+            'selection' => ['nullable', Rule::in(array_keys(Enseignement::SELECTION))],
+            'emetteur' => 'nullable|string|max:120',
+            'date' => 'required|string',
+        ], [
+            'cycle.in' => 'Choisissez un niveau proposé sur ce site.',
+            'titre.required' => 'Indiquez le nom de la formation.',
+            'duree.required_with' => 'Indiquez le nombre de mois ou d’années.',
+            'unite.required_with' => 'Choisissez les mois ou les années.',
+        ])->validate();
+        $apres = [
+            'cycle' => $champs['cycle'], 'title' => Str::squish($champs['titre']), 'diploma' => $champs['diplome'] ?? null,
+            'track' => $champs['serie'] ?? null, 'domain' => $champs['domaine'] ?? null, 'domain_name' => $domaines[$champs['domaine'] ?? ''] ?? null,
+            'duration' => isset($champs['duree']) ? (float) $champs['duree'] : null, 'duration_unit' => $champs['unite'] ?? null,
+            'schedules' => array_values(array_intersect(array_keys(Enseignement::RYTHMES), $champs['rythmes'] ?? [])),
+            'sessions' => $formation->sessions ?? [], 'admission_level' => $champs['admission'] ?? null, 'selection' => $champs['selection'] ?? null,
+            'diploma_issuer' => $champs['emetteur'] ?? null,
+            'details_declared_on' => $formation?->application_fee_xaf !== null ? $formation->details_declared_on : $champs['date'],
+            'public_code' => $formation->public_code ?? Str::lower(Str::random(16)),
+        ];
+        if ($formation) {
+            $this->verifierFrais($formation, $apres);
+        }
+
+        return $apres;
+    }
+
+    /** Une ancienne grille conserve sa référence au cycle, même après son retrait.
+     * @param  array<string,mixed>  $apres
+     */
+    public function verifierFrais(CampusProgram $formation, array $apres): void
+    {
+        $frais = CampusFee::query()->where('program_id', $formation->id);
+        $sensibles = ['cycle', 'title', 'duration', 'duration_unit', 'diploma', 'track', 'admission_level', 'selection', 'diploma_issuer'];
+        if (isset($apres['duration'])) {
+            $apres['duration'] = (float) $apres['duration'];
+        }
+        $modifie = Arr::only(self::edition($formation), $sensibles) !== Arr::only($apres, $sensibles);
+        if (($formation->cycle !== $apres['cycle'] && $frais->exists())
+            || ($modifie && ($formation->application_fee_xaf !== null || $frais->whereNull('retired_at')->exists()))) {
+            throw ValidationException::withMessages(['titre' => 'Cette formation a un tarif lié. Retirez-la puis proposez la nouvelle formation et faites confirmer ses frais.']);
+        }
+    }
+
+    /** @param array<string,mixed> $champs
+     * @return array<string,mixed>
+     */
+    private function session(array $champs, ?string $code): array
+    {
+        $donnees = Validator::make($champs, [
+            'groupe' => 'required|string|max:100', 'etat' => 'required|in:inconnu,complet',
+            'debut' => 'nullable|date_format:Y-m-d', 'fin' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.self::jour()],
+            'seances' => 'nullable|array|list|max:21',
+            'seances.*' => 'array:jour,debut,fin',
+            'seances.*.jour' => 'nullable|integer|between:1,7',
+            'seances.*.debut' => 'nullable|date_format:H:i', 'seances.*.fin' => 'nullable|date_format:H:i',
+            'date' => 'required|string',
+        ], [
+            'groupe.required' => 'Donnez un nom au groupe.',
+            'fin.after_or_equal' => 'Pour une période déjà terminée, retirez le groupe.',
+            'seances.*.jour.between' => 'Choisissez un jour de la semaine.',
+        ])->validate();
+        if (isset($donnees['debut'],$donnees['fin']) && $donnees['debut'] > $donnees['fin']) {
+            throw ValidationException::withMessages(['fin' => 'La fin du groupe doit suivre sa date de début.']);
+        }
+        $creneaux = [];
+        foreach ($donnees['seances'] ?? [] as $i => $ligne) {
+            if (! array_filter($ligne, fn ($v) => filled($v))) {
+                continue;
+            }
+            if (! isset($ligne['jour'],$ligne['debut'],$ligne['fin']) || $ligne['fin'] <= $ligne['debut']) {
+                throw ValidationException::withMessages(["seances.$i" => 'Séance '.($i + 1).' · précisez le jour, l’heure de début et une heure de fin plus tardive.']);
+            }
+            $jour = (int) $ligne['jour'];
+            foreach ($creneaux as $precedent) {
+                if ($precedent['day'] === $jour && $ligne['debut'] < $precedent['end'] && $ligne['fin'] > $precedent['start']) {
+                    throw ValidationException::withMessages(["seances.$i" => 'Deux séances se chevauchent le même jour.']);
+                }
+            }
+            $creneaux[] = ['day' => $jour, 'start' => $ligne['debut'], 'end' => $ligne['fin']];
+        }
+        usort($creneaux, fn ($a, $b) => [$a['day'], $a['start']] <=> [$b['day'], $b['start']]);
+
+        return [
+            'code' => $code ?? Str::lower(Str::random(16)), 'title' => Str::squish($donnees['groupe']),
+            'starts_on' => $donnees['debut'] ?? null, 'ends_on' => $donnees['fin'] ?? null, 'slots' => $creneaux,
+            'checked_on' => $donnees['date'], 'full' => $donnees['etat'] === 'complet',
+        ];
+    }
+}

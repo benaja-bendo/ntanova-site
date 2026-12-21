@@ -13,7 +13,7 @@ class DonnerAccordRequest extends FormRequest
         $section = $this->route('rubrique');
         abort_unless($section instanceof RubriquePublique, 404);
 
-        return ['accord' => 'accepted', 'preuve' => 'required|string|size:64', ...match ($section) {
+        return ['fin' => 'nullable|date_format:Y-m-d|after_or_equal:'.now('Africa/Brazzaville')->toDateString(), 'accord' => 'accepted', 'preuve' => 'required|string|size:64', ...match ($section) {
             RubriquePublique::Frais => ['tarifs' => 'required|array|list|min:1|max:60'],
             RubriquePublique::Telephone => ['numero' => 'required|string|max:32'],
         }];

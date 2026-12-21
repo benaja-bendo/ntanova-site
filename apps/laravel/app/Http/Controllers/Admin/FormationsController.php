@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Actions\Formations\PublierFormation;
+use App\Http\Controllers\Controller;
+use App\Models\Campus;
+use App\Models\ProgramProposal;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+
+final class FormationsController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $acteur = $request->user();
+        $relecture = $acteur->peutEnInterne('relire');
+        $publication = $acteur->peutEnInterne('publier');
+        abort_unless($relecture || $publication, 403);
+        $recherche = $request->validate(['recherche' => 'nullable|string|max:100'])['recherche'] ?? '';
+        $sites = $relecture ? Campus::query()->publiques()->ouvert()->with('institution:id,name')
+            ->when($recherche !== '', fn ($q) => $q->where(fn ($choix) => $choix
+                ->whereRaw('public_number::text = ?', [$recherche])
+                ->orWhereHas('institution', fn ($ecole) => $ecole->where('name', 'ilike', '%'.$recherche.'%'))))
+            ->orderBy('public_number')->paginate(10, ['*'], 'ecoles')->appends(['recherche' => $recherche]) : null;
+        $propositions = ProgramProposal::query()->aSuivre()->with(['campus.institution', 'formation'])
+            ->whereHas('campus', fn ($q) => $q->publiques()->ouvert())
+            ->when(! $relecture, fn ($q) => $q->whereIn('status', ['acceptee', ...ProgramProposal::A_VERIFIER]))
+            ->orderByRaw("case when status = 'acceptee' then 0 when status = 'envoyee' then 1 else 2 end")
+            ->orderBy('follow_up_on')->orderBy('id')->paginate(12)->appends(['recherche' => $recherche]);
+
+        return view('formations.admin', compact('sites', 'recherche', 'propositions', 'relecture', 'publication') + [
+            'decision' => $acteur->peutEnInterne('decider'), 'mandat' => null,
+        ]);
+    }
+
+    public function publier(Request $request, string $site, string $proposition, PublierFormation $publier): RedirectResponse
+    {
+        $champs = $request->validate(['revision' => 'required|integer|min:1']);
+        $publier->handle($request->user(), $site, $proposition, (int) $champs['revision']);
+
+        return to_route('admin.formations.index')->with('status', 'Mise en ligne enregistrée. Le contrôle de la page publique reste à faire.');
+    }
+}

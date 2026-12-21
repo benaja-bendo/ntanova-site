@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Ecoles\AccesEcoles;
 use App\Enums\StatutMandat;
+use App\Models\SchoolEnquiry;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolOwnership;
 use Illuminate\Contracts\View\View;
@@ -21,6 +22,7 @@ class MonCompteController extends Controller
                 ->whereHas('institution')->with(['institution', 'campus'])->get(),
             'fonctionSuspendue' => $compte->schoolMemberships()->enCours()
                 ->where('status', StatutMandat::Suspendu)->whereHas('institution', fn ($q) => $q->withoutTrashed())->exists(),
+            'reponses' => SchoolEnquiry::query()->parAuteur($compte)->whereNotNull('answered_at')->whereNull('withdrawn_at')->count(),
             'administration' => $compte->peutEnInterne('entrer'),
             'relais' => $compte->estRelais(),
             'invitations' => $compte->hasVerifiedEmail()

@@ -10,7 +10,7 @@
     <p><a href="{{ $site->adressePublique() }}/">Consulter la fiche publique</a></p>
     @if ($confirmation)<p>Fiche confirmée le {{ $confirmation }}.</p>
     @else
-        <p>Cette confirmation concerne uniquement les informations ci-dessus. Chaque numéro ou tarif exige son propre accord.</p>
+        <p>Consultez la fiche publique avant de confirmer l’ensemble de son contenu. Chaque numéro ou tarif exige son propre accord.</p>
         <form method="post">
             @csrf
             <input type="hidden" name="preuve" value="{{ $empreinte }}">

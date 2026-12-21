@@ -1,5 +1,11 @@
 <x-mise-en-page titre="Administration">
     <nav aria-label="Actions autorisées">
+        @if ($relecture || $publication)
+            <p><a href="{{ route('admin.formations.index') }}">Formations et groupes de cours</a></p>
+        @endif
+        @if (auth()->user()->hasRole('administrateur') && Route::has('admin.messages.index'))
+            <p><a href="{{ route('admin.messages.index') }}">Messages reçus</a></p>
+        @endif
         @if ($relecture)
             <p><a href="{{ route('admin.relecture') }}">Relire les horaires</a></p>
         @endif

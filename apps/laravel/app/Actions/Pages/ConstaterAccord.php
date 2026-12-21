@@ -16,7 +16,7 @@ class ConstaterAccord
     public function handle(PublicationAgreement $accord, string $origine): bool
     {
         $site = Campus::query()->publiques()->find($accord->campus_id);
-        if (! $site || ! $accord->intact()) {
+        if (! $site || ! $accord->intact() || $accord->expire()) {
             return false;
         }
         $url = $origine.route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';
@@ -32,7 +32,7 @@ class ConstaterAccord
             $item = PublicationAgreement::query()->lockForUpdate()->findOrFail($accord->id);
             if (! $actuel || $actuel->public_number !== $site->public_number || $actuel->public_slug !== $site->public_slug ||
                 ! in_array($item->status, ['diffuse', 'echec'], true) || $item->revision !== $accord->revision ||
-                $item->fingerprint !== $accord->fingerprint || ! $item->intact()) {
+                $item->fingerprint !== $accord->fingerprint || ! $item->intact() || $item->expire()) {
                 return false;
             }
             $item->observed_at = $conforme ? now() : null;

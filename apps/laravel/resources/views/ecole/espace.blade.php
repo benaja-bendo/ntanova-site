@@ -1,6 +1,10 @@
 <x-mise-en-page :titre="$mandat->institution->name" :ecole="$mandat->institution">
     <x-contexte :mandat="$mandat" :nom="false"/>
     @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
+        <a class="choix" href="{{ route('ecole.dialogue.index', $mandat) }}">
+            <strong>Questions des visiteurs</strong>
+            <span>{{ $questions ? $questions.' à traiter' : 'Aucune question en attente' }}</span>
+        </a>
         <h2>Équipe</h2>
         <p><a href="{{ route('aide.direction.index',$mandat) }}">Difficultés transmises à la direction</a></p>
         <a class="choix" href="{{ route('equipe.index',$mandat) }}">Gérer l’équipe</a>
@@ -17,6 +21,9 @@
         <h2>Pages de l’établissement</h2>
         @foreach ($sites as $site)
             <a class="choix" href="{{ route('horaires.fiche', [$mandat, $site]) }}"><strong>{{ $site->displayName() }}</strong><span>Horaires et suivi des propositions</span></a>
+            @if ($site->public_number && $site->publication === \App\Enums\Publication::Publiee && $sitesFormations->contains($site->id))
+                <a class="choix" href="{{ route('ecole.formations.site',[$mandat,$site]) }}"><strong>Formations et groupes de cours</strong><span>{{ $site->label ?: $site->city }} · nº {{ $site->public_number }}</span></a>
+            @endif
             @if ($mandat->role === \App\Enums\RoleEcole::Directeur && $site->public_number && $site->publication === \App\Enums\Publication::Publiee)
                 <p><a href="{{ route('accords.confirmer',[$mandat,$site]) }}">Confirmer la fiche de {{ $site->displayName() }}</a></p>
             @endif

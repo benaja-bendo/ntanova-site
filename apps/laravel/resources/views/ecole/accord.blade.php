@@ -26,7 +26,12 @@
                     <x-tarif :index="$i"/>
                 @endfor
             @endif
-            <label><input type="checkbox" name="accord" value="1" required> J’autorise NTanova à publier ces informations pour {{ $site->displayName() }} au nom de l’établissement.</label>
+            <label for="fin">Dernier jour de publication autorisé, si votre accord est limité dans le temps</label>
+            <input id="fin" name="fin" type="date" min="{{ now('Africa/Brazzaville')->toDateString() }}">
+            @if($rubrique->value==='telephone' && $site->signboard_phone)
+                <p>Un numéro relevé sur l’enseigne peut rester affiché avec sa provenance. Pour signaler son retrait, contactez NTanova.</p>
+            @endif
+            <label><input type="checkbox" name="accord"  value="1" required> J’autorise NTanova à publier ces informations pour {{ $site->displayName() }} au nom de l’établissement.</label>
             <button>Donner mon accord</button>
         </form>
     @else

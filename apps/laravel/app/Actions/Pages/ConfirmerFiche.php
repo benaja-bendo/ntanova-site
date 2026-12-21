@@ -13,24 +13,39 @@ use Illuminate\Support\Facades\DB;
 class ConfirmerFiche
 {
     /** La fiche ne reçoit que les valeurs destinées aux familles.
-     * @return array{rubriques:array<string,array{edition:int,lignes:list<string>}>,confirmation:?string,empreinte:string}
+     * @return array{classesAccord:array<string,string>,rubriques:array<string,array{edition:int,lignes:list<string>,date:string}>,confirmation:?string,empreinte:string}
      */
     public function presentation(Campus $site): array
     {
+        // Une création Eloquent ne recharge pas les valeurs par défaut de PostgreSQL.
+        if ($site->wasRecentlyCreated) {
+            $site = Campus::query()->findOrFail($site->id);
+        }
         $rubriques = [];
+        $classesAccord = [];
         foreach (PublicationAgreement::query()->affiches()->where('campus_id', $site->id)->orderBy('section')->get() as $item) {
+            if ($item->expire()) {
+                continue;
+            }
             if ($lignes = $item->lignes()) {
-                $rubriques[$item->section->value] = ['edition' => $item->edition, 'lignes' => $lignes];
+                foreach ($item->payload['tarifs'] ?? [] as $tarif) {
+                    $label = $tarif['classe'] ?? '';
+                    $code = strtolower(str_replace(' ', '', $label));
+                    if ($tarif['cycle'] === 'primaire' && preg_match('/^(cp|ce|cm)[12]$/D', $code)) {
+                        $classesAccord['primaire-'.$code] = $label;
+                    }
+                }
+                $rubriques[$item->section->value] = ['edition' => $item->edition, 'lignes' => $lignes, 'date' => $item->agreed_at->timezone('Africa/Brazzaville')->toDateString()];
             }
         }
         // Même si le contenu redevient identique, la direction doit confirmer la nouvelle édition.
         $publications = PublicationAgreement::query()->where('campus_id', $site->id)->whereNotNull('published_at')->count();
         $empreinte = hash('sha256', json_encode([$site->id, $site->institution_id, $site->institution->name, $site->label,
-            $site->public_number, $site->page_version, $site->shifts, $rubriques, $publications], JSON_THROW_ON_ERROR));
+            $site->public_number, $site->page_version, $site->shifts, $rubriques, $publications, RenseignementsPublics::contenu($site)], JSON_THROW_ON_ERROR));
         $confirmation = PageConfirmation::query()->where('campus_id', $site->id)->where('fingerprint', $empreinte)
             ->first()?->confirmed_at->timezone('Africa/Brazzaville')->translatedFormat('j F Y');
 
-        return compact('rubriques', 'confirmation', 'empreinte');
+        return compact('rubriques', 'confirmation', 'empreinte', 'classesAccord');
     }
 
     public function handle(User $acteur, string $id, string $campus, string $preuve): void

@@ -9,6 +9,7 @@ use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class AccordDePublication
@@ -29,6 +30,9 @@ class AccordDePublication
             $site = Campus::query()->active()->lockForUpdate()->findOrFail($siteId);
             $mandat = $this->autoriser($auteur, $mandatId, $site, $section);
             $contenu = $section->valider($champs);
+            if (filled($champs['fin'] ?? null)) {
+                $contenu += Validator::make($champs, ['fin' => 'required|date_format:Y-m-d|after_or_equal:'.now('Africa/Brazzaville')->toDateString()])->validate();
+            }
             abort_unless(hash_equals($this->preuve($site, $mandat, $section), $champs['preuve'] ?? ''), 409);
             $versions = PublicationAgreement::query()->where('campus_id', $siteId)->where('section', $section);
             if ((clone $versions)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists()) {
@@ -76,7 +80,7 @@ class AccordDePublication
                 return;
             }
 
-            abort_unless($site->isActive() && $item->intact(), 409);
+            abort_unless($site->isActive() && $item->intact() && ! $item->expire(), 409);
             $auteur = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($item->author_id);
             $mandat = $this->autoriser($auteur, $item->membership_id, $site, $item->section);
             abort_unless($mandat->revision === $item->membership_revision && $mandat->fonction?->revision === $item->function_revision, 409);
@@ -90,6 +94,12 @@ class AccordDePublication
                 $ancien = PublicationAgreement::query()->where('campus_id', $siteId)->where('section', $item->section)
                     ->affiches()->lockForUpdate()->first();
                 $ancien?->clore($agent, 'remplace');
+                // Ne jamais revenir à une grille ou à un accord importé après le retrait de sa nouvelle édition.
+                if ($item->section === RubriquePublique::Frais) {
+                    $site->fees()->whereNull('retired_at')->update(['retired_at' => now()]);
+                } else {
+                    $site->forceFill(['public_phone' => null, 'public_phone_agreed_on' => null])->save();
+                }
                 $item->published_by = $agent->id;
                 $item->published_at = now();
                 $item->status = 'diffuse';

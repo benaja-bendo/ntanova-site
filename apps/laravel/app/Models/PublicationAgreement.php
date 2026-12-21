@@ -69,6 +69,12 @@ class PublicationAgreement extends Model
             $this->source, $this->agreed_at->getTimestamp(), $this->payload], JSON_THROW_ON_ERROR), config('app.key'));
     }
 
+    /** Le dernier jour autorisé reste compris. Une ancienne édition sans date ne reçoit pas de durée arbitraire. */
+    public function expire(): bool
+    {
+        return isset($this->payload['fin']) && $this->payload['fin'] < now('Africa/Brazzaville')->toDateString();
+    }
+
     public function intact(): bool
     {
         return hash_equals($this->fingerprint, $this->empreinte());

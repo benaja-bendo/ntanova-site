@@ -1,0 +1,32 @@
+<?php
+
+use App\Http\Controllers\Admin\FormationsController;
+use App\Http\Controllers\FormationController;
+use App\Models\ProgramProposal;
+use Illuminate\Support\Facades\Route;
+
+$cible = '/preparer/{operation}/{formation?}/{groupe?}';
+$contraintes = ['operation' => implode('|', array_keys(ProgramProposal::OPERATIONS)), 'groupe' => '[a-z0-9_-]{1,80}'];
+
+Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-formations'])
+    ->prefix('/admin/formations')->name('admin.formations.')->group(function () use ($cible, $contraintes) {
+        Route::get('/', [FormationsController::class, 'index'])->name('index');
+        Route::prefix('/sites/{site}')->whereUuid('site')->group(function () use ($cible, $contraintes) {
+            Route::middleware('administration:relire')->controller(FormationController::class)->group(function () use ($cible, $contraintes) {
+                Route::get('/', 'site')->name('site');
+                Route::match(['get', 'post'], $cible, 'preparer')->whereUuid('formation')->where($contraintes)->name('preparer');
+                Route::match(['get', 'post'], '/demandes/{demande}', 'preparer')->whereUuid('demande')->name('completer');
+                Route::post('/suivi/{proposition}', 'agir')->whereUuid('proposition')->name('agir');
+            });
+            Route::post('/publication/{proposition}', [FormationsController::class, 'publier'])
+                ->middleware('administration:publier')->whereUuid('proposition')->name('publier');
+        });
+    });
+
+Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:90,1,ecole-formations'])
+    ->prefix('/mon-ecole/mandats/{mandat}/sites/{site}/formations')->whereUuid(['mandat', 'site'])
+    ->controller(FormationController::class)->name('ecole.formations.')->group(function () use ($cible, $contraintes) {
+        Route::get('/', 'site')->name('site');
+        Route::match(['get', 'post'], $cible, 'preparer')->whereUuid('formation')->where($contraintes)->name('preparer');
+        Route::post('/suivi/{proposition}', 'agir')->whereUuid('proposition')->name('agir');
+    });

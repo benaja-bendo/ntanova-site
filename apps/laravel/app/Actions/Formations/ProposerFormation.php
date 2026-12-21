@@ -1,0 +1,208 @@
+<?php
+
+namespace App\Actions\Formations;
+
+use App\Models\Campus;
+use App\Models\CampusProgram;
+use App\Models\ProgramProposal;
+use App\Models\SchoolFunction;
+use App\Models\SchoolMembership;
+use App\Models\User;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+final class ProposerFormation
+{
+    public function __construct(private ContenuFormation $contenu) {}
+
+    /** @return array{Campus,?SchoolMembership} */
+    public function site(User $acteur, string $siteId, ?string $mandatId, bool $verrou = false): array
+    {
+        $site = Campus::query()->publiques()->ouvert()->with('institution')
+            ->when($verrou, fn ($q) => $q->lockForUpdate())->findOrFail($siteId);
+        if (! $mandatId) {
+            abort_unless($acteur->peutEnInterne('relire'), 403);
+
+            return [$site, null];
+        }
+        $mandat = SchoolMembership::query()->disponibles($acteur)->covering($site)->with(['institution', 'campus'])
+            ->when($verrou, fn ($q) => $q->sharedLock())->findOrFail($mandatId);
+        if ($mandat->school_function_id) {
+            $mandat->setRelation('fonction', SchoolFunction::query()->when($verrou, fn ($q) => $q->sharedLock())->findOrFail($mandat->school_function_id));
+        }
+        abort_unless($acteur->can('propose', [$site, $mandat]), 404);
+
+        return [$site, $mandat];
+    }
+
+    /** @return array<string,mixed> */
+    public function ouvrir(User $acteur, Campus $site, ?SchoolMembership $mandat, string $operation, ?string $programme, ?string $groupe, ?ProgramProposal $demande): array
+    {
+        abort_unless(isset(ProgramProposal::OPERATIONS[$operation]) && ($operation === 'creer') === ($programme === null)
+            && in_array($operation, ['modifier_groupe', 'retirer_groupe'], true) === ($groupe !== null), 404);
+        if ($demande) {
+            abort_unless(! $mandat && $demande->status === 'recue' && $demande->author_id === $acteur->id
+                && $demande->campus_id === $site->id && $demande->base_version === $site->page_version, 409);
+        }
+        $formation = $programme ? CampusProgram::query()->actifs()->where('campus_id', $site->id)->findOrFail($programme) : null;
+        $session = ContenuFormation::groupe($formation, $groupe);
+        $contexte = [
+            'auteur' => $acteur->id, 'site' => $site->id, 'version' => $site->page_version,
+            'mandat' => $mandat?->id, 'revision_mandat' => $mandat?->revision, 'fonction' => $mandat?->fonction?->revision,
+            'operation' => $operation, 'formation' => $programme, 'revision' => $formation?->revision, 'groupe' => $groupe,
+            'demande' => $demande?->id, 'suivi' => $demande?->revision,
+        ];
+        if ($demande) {
+            abort_unless($demande->base_revision === $formation?->revision, 409);
+        }
+
+        return compact('site', 'mandat', 'operation', 'formation', 'session', 'contexte', 'demande');
+    }
+
+    /** @param array<string,mixed> $dossier */
+    public function formulaire(array $dossier): string
+    {
+        return $this->sceller(['usage' => 'formulaire', 'envoi' => (string) Str::uuid(), 'contexte' => $dossier['contexte']]);
+    }
+
+    /** @param array<string,mixed> $dossier
+     * @param  array<string,mixed>  $champs
+     * @return array{contenu:array<string,mixed>,preuve:string}
+     *
+     * @throws ValidationException
+     */
+    public function apercu(array $dossier, array $champs): array
+    {
+        $formulaire = $this->verifier($dossier, $champs['preuve'] ?? null, 'formulaire');
+        $contenu = $this->contenu->preparer($dossier['site'], $dossier['operation'], $dossier['formation'], $dossier['contexte']['groupe'], $champs);
+        if ($dossier['demande'] && $contenu['date'] !== $dossier['demande']->evidence['recu']) {
+            throw ValidationException::withMessages(['date' => 'La date doit correspondre à la réponse de l’établissement.']);
+        }
+        $preuve = $this->sceller(['usage' => 'apercu', 'contenu' => $contenu] + $formulaire);
+
+        return compact('contenu', 'preuve');
+    }
+
+    /** @param array<string,mixed> $dossier
+     * @param  array<string,mixed>  $champs
+     *
+     * @throws ValidationException
+     */
+    public function demander(User $acteur, array $dossier, array $champs): ProgramProposal
+    {
+        abort_if($dossier['mandat'] || $dossier['demande'], 403);
+        $formulaire = $this->verifier($dossier, $champs['preuve'] ?? null, 'formulaire');
+        $donnees = Validator::make($champs, [
+            'manque' => ['required', Rule::in(array_keys(ProgramProposal::MANQUES))],
+            'origine' => 'required|in:relecture,ecole,signalement',
+            'question' => 'required|string|max:400',
+            'suivi' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.ContenuFormation::jour()],
+        ])->validate();
+
+        return DB::transaction(function () use ($acteur, $dossier, $formulaire, $donnees): ProgramProposal {
+            $cible = $this->verrouiller($acteur, $dossier['contexte']);
+            $question = ['origine' => $donnees['origine'], 'question' => $donnees['question']];
+            $existant = ProgramProposal::query()->where('request_id', $formulaire['envoi'])->first();
+            if ($existant) {
+                abort_unless($existant->author_id === $acteur->id && $existant->evidence === $question, 409);
+
+                return $existant;
+            }
+            $doublon = ProgramProposal::query()->where('campus_id', $cible['site']->id)
+                ->where('program_id', $cible['formation']?->id)->where('session_code', $cible['contexte']['groupe'])
+                ->where('missing', $donnees['manque'])->whereIn('status', [...ProgramProposal::EN_PREPARATION, ...ProgramProposal::EN_COURS])
+                ->lockForUpdate()->first();
+            if ($doublon && $doublon->base_version === $cible['site']->page_version) {
+                throw ValidationException::withMessages(['manque' => 'Une demande est déjà en cours pour ce renseignement. Retrouvez-la dans le suivi.']);
+            }
+            $doublon?->forceFill(['status' => 'remplacee', 'revision' => $doublon->revision + 1])->save();
+            $demande = $this->initialiser($formulaire, $cible);
+            $demande->forceFill(['missing' => $donnees['manque'], 'evidence' => $question, 'follow_up_on' => $donnees['suivi'], 'status' => 'preparee'])->save();
+            $demande->tracer($acteur, 'preparer');
+
+            return $demande;
+        }, 3);
+    }
+
+    /** Le seul texte sauvegardé provient de la prévisualisation scellée, avec ses propres versions.
+     * @param  array<string,mixed>  $dossier
+     */
+    public function envoyer(User $acteur, array $dossier, string $preuve): ProgramProposal
+    {
+        $formulaire = $this->verifier($dossier, $preuve, 'apercu');
+        $contenu = $formulaire['contenu'];
+
+        return DB::transaction(function () use ($acteur, $dossier, $formulaire, $contenu): ProgramProposal {
+            $cible = $this->verrouiller($acteur, $dossier['contexte']);
+            abort_unless($cible['mandat'] || $cible['demande'], 403);
+            $existant = ProgramProposal::query()->where('request_id', $formulaire['envoi'])->first();
+            if ($existant) {
+                abort_unless($existant->author_id === $acteur->id && $existant->payload == $contenu, 409);
+
+                return $existant;
+            }
+            $proposition = $cible['demande'] ?? $this->initialiser($formulaire, $cible);
+            if ($cible['demande']) {
+                $proposition->revision++;
+            }
+            $proposition->forceFill(['payload' => $contenu, 'proposed_at' => now(), 'status' => 'envoyee', 'follow_up_on' => $contenu['revoir']])->save();
+            $proposition->tracer($acteur, 'envoyer');
+
+            return $proposition;
+        }, 3);
+    }
+
+    /** @param array<string,mixed> $contexte
+     * @return array<string,mixed> */
+    private function verrouiller(User $acteur, array $contexte): array
+    {
+        $auteur = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
+        [$site,$mandat] = $this->site($auteur, $contexte['site'], $contexte['mandat'], true);
+        $demande = $contexte['demande'] ? ProgramProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($contexte['demande']) : null;
+        $cible = $this->ouvrir($auteur, $site, $mandat, $contexte['operation'], $contexte['formation'], $contexte['groupe'], $demande);
+        abort_unless($cible['contexte'] === $contexte, 409);
+
+        return $cible;
+    }
+
+    /** @param array<string,mixed> $formulaire
+     * @param array<string,mixed> $cible */
+    private function initialiser(array $formulaire, array $cible): ProgramProposal
+    {
+        $c = $cible['contexte'];
+
+        return (new ProgramProposal)->forceFill([
+            'request_id' => $formulaire['envoi'], 'campus_id' => $c['site'], 'institution_id' => $cible['site']->institution_id,
+            'operation' => $c['operation'], 'program_id' => $c['formation'], 'session_code' => $c['groupe'],
+            'author_id' => $c['auteur'], 'confirmed_by' => $c['mandat'] ? $c['auteur'] : null,
+            'membership_id' => $c['mandat'], 'membership_revision' => $c['revision_mandat'], 'function_revision' => $c['fonction'],
+            'base_version' => $c['version'], 'base_revision' => $c['revision'],
+        ]);
+    }
+
+    /** @param array<string,mixed> $donnees */
+    private function sceller(array $donnees): string
+    {
+        return Crypt::encryptString(json_encode($donnees, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION));
+    }
+
+    /** @param array<string,mixed> $dossier
+     * @return array<string,mixed> */
+    private function verifier(array $dossier, mixed $preuve, string $usage): array
+    {
+        abort_unless(is_string($preuve) && strlen($preuve) <= 500000, 409);
+        try {
+            $valeurs = json_decode(Crypt::decryptString($preuve), true, flags: JSON_THROW_ON_ERROR);
+        } catch (DecryptException|\JsonException) {
+            abort(409);
+        }
+        abort_unless(($valeurs['usage'] ?? null) === $usage && $valeurs['contexte'] === $dossier['contexte'], 409);
+
+        return $valeurs;
+    }
+}

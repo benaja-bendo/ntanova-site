@@ -2,6 +2,7 @@
 
 namespace Tests\Concurrence;
 
+use App\Actions\Dialogue\TraiterQuestion;
 use App\Actions\Ecoles\AdapterFonction;
 use App\Actions\Ecoles\ExaminerSignalement;
 use App\Actions\Gouvernance\NommerDirection;
@@ -47,6 +48,9 @@ class ActeurConcurrent
         }
 
         return match ($geste) {
+            'question' => ['id' => app(TraiterQuestion::class)->envoyer(User::findOrFail($a['compte']), $a['numero'], $a['envoi'], 'frais', 'Quels sont vos tarifs ?')->id],
+            'reponse' => ['fait' => app(TraiterQuestion::class)->repondre(User::findOrFail($a['compte']), $a['mandat'], $a['message'], $a['texte'])],
+            'retrait-question' => ['fait' => app(TraiterQuestion::class)->retirer(User::findOrFail($a['compte']), $a['message'])],
             'corriger-note' => ['id' => app(TraiterResultat::class)->handle(User::findOrFail($a['compte']), $a['cours'], $a['inscription'], $a)->id],
             'traiter-lien' => ['fait' => app(InstruireRattachement::class)->traiter(User::findOrFail($a['acteur']), $a['mandat'], $a['site'], $a['lien'], $a)],
             'clore-inscription' => ['fait' => app(GererInscription::class)->clore(User::findOrFail($a['acteur']), $a['mandat'], $a['site'], $a['inscription'])],

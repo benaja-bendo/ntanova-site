@@ -5,6 +5,7 @@ namespace App\Actions\Pages;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\PageProposal;
+use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,23 @@ class ChangerPublication
             abort_if(blank($motif), 422);
             $site->publication = $retirer ? Publication::Retiree : Publication::Brouillon;
             $site->retired_at = $retirer ? now() : null;
+            $archive = null;
+            if ($retirer) {
+                ProgramProposal::retirerSite($site);
+                foreach ([$site->programs(), $site->cycles(), $site->fees(), $site->media()] as $rubrique) {
+                    $rubrique->whereNull('retired_at')->update(['retired_at' => now()]);
+                }
+                $effacer = ['public_phone' => null, 'public_phone_agreed_on' => null, 'signboard_phone' => null,
+                    'curriculum_note' => null, 'statement_body' => null, 'statement_stated_on' => null, 'facts' => [],
+                    'teaching_languages' => [], 'contact_deadlines' => [], 'posts' => [], 'openings' => [],
+                    'admissions' => [], 'accreditations' => [], 'class_sizes' => [],
+                    'show_class_sizes_public' => false, 'show_openings_public' => false,
+                    'languages_source' => null, 'languages_declared_on' => null, 'shifts_source' => null, 'shifts_declared_on' => null,
+                    'latitude' => null, 'longitude' => null, 'position_source' => null, 'located_at' => null, 'surveyed_at' => null, 'landmark' => null,
+                ];
+                $archive = encrypt($site->only([...array_keys($effacer), 'shifts']));
+                $site->forceFill($effacer);
+            }
             $site->shifts = [];
             $site->page_version++;
             $site->save();
@@ -33,7 +51,7 @@ class ChangerPublication
 
             $action = $retirer ? 'retirer' : 'rouvrir';
             DB::table('publication_decisions')->insert([
-                'campus_id' => $id, 'actor_id' => $acteur->id, 'action' => $action, 'reason' => encrypt($motif), 'version' => $site->page_version, 'created_at' => now(),
+                'campus_id' => $id, 'actor_id' => $acteur->id, 'action' => $action, 'reason' => encrypt($motif), 'private_snapshot' => $archive, 'version' => $site->page_version, 'created_at' => now(),
             ]);
             activity('page')->performedOn($site)->causedBy($acteur)->event($action)->withProperties(['version' => $site->page_version])->log('Visibilité de la fiche');
         });

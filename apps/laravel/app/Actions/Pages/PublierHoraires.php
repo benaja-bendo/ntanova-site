@@ -42,6 +42,8 @@ class PublierHoraires
             }
             PageProposal::query()->where('campus_id', $site->id)->where('status', 'constatee')
                 ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
+            $site->shifts_source = 'ecole';
+            $site->shifts_declared_on = $proposition->created_at?->timezone('Africa/Brazzaville')->toDateString();
             $site->shifts = PageProposal::normaliser($proposition->shifts);
             $site->page_version++;
             $site->publication = Publication::Publiee;
