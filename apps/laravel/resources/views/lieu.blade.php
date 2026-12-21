@@ -15,7 +15,7 @@
         @endif
         @if($sites->total())
             <div class="resultats">
-                <h2 id="resultats">{{ $sites->total() }} {{ $sites->total()>1 ? 'fiches' : 'fiche' }}</h2>
+                <h2 id="resultats">{{ $sites->total() }} {{ $sites->total()>1 ? 'pages' : 'page' }}</h2>
                 <a class="lien-icone" href="{{ $criteres->lien() }}"><x-public.icone nom="filtre"/>Filtrer</a>
                 @if($lieu['situes'])<a class="bouton secondaire bascule" href="{{ $criteres->lien(['vue'=>'carte']) }}"><x-public.icone nom="carte"/>Voir la carte</a>@endif
             </div>
@@ -25,7 +25,7 @@
             {{ $sites->links('annuaire.pagination') }}
         @else
             <section class="panneau aucun">
-                <h2>Aucune fiche publiée ici pour le moment</h2>
+                <h2>Aucune page publiée ici pour le moment</h2>
                 <p>Des établissements peuvent encore manquer dans l’annuaire.</p>
                 <div class="actions">
                     @foreach(array_slice($villes,0,4) as $ville)<a class="lien-icone" href="{{ $ville['lien'] }}">{{ $ville['nom'] }}</a>@endforeach

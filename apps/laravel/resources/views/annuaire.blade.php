@@ -91,7 +91,7 @@
                 @include('annuaire.resultat')
             @empty
                 <section class="aucun panneau">
-                    <h2>Aucune fiche ne correspond à cette recherche.</h2>
+                    <h2>Aucune page ne correspond à cette recherche.</h2>
                     <p>Un établissement peut manquer dans l’annuaire. Essayez un autre nom ou élargissez la zone.</p>
                     <div class="actions">
                         @foreach($propositions as $mot=>$lien)

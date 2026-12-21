@@ -24,16 +24,16 @@
     @endif
     @if ($apercu)
         <section class="dossier">
-            <h2 class="mt-0">Vérifiez votre proposition</h2>
+            <h2 class="mt-0">{{ $mandat ? 'Vérifiez votre demande' : 'Vérifiez votre proposition' }}</h2>
             @include('formations.resume',['contenu'=>$apercu['contenu']])
-            <p>NTanova relira cette proposition. Elle ne modifie pas encore la page publique.</p>
+            <p>{{ $mandat ? 'NTanova vérifiera cette demande. Elle ne modifie pas encore la page publique.' : 'NTanova relira cette proposition. Elle ne modifie pas encore la page publique.' }}</p>
             <form method="post" action="{{ $action }}">
                 @csrf
                 <input type="hidden" name="preuve" value="{{ $apercu['preuve'] }}">
                 <label><input type="checkbox" name="accord" value="1" required>
                     {{ $mandat ? 'Je confirme ces renseignements pour cette page.' : 'L’établissement a autorisé cette modification de sa page.' }}
                 </label>
-                <button name="geste" value="envoyer">Envoyer en relecture</button>
+                <button name="geste" value="envoyer">{{ $mandat ? 'Envoyer pour vérification' : 'Envoyer en relecture' }}</button>
             </form>
             <p><a href="#modifier">Modifier ma saisie</a></p>
         </section>

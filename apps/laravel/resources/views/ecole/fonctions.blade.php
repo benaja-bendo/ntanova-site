@@ -1,10 +1,11 @@
+@use('App\Support\AdressesEcole')
 <x-mise-en-page titre="Fonctions de l’équipe">
     <x-contexte :mandat="$direction"/>
-    <p><a href="{{ route('ecole.espace',$direction) }}">Revenir à l’espace de direction</a></p>
+    <p><a href="{{ AdressesEcole::espace($direction) }}">Revenir à l’espace de direction</a></p>
     @if ($fonctions->count())
         <h2>Fonctions existantes</h2>
         @foreach ($fonctions as $f)
-            <a class="choix" href="{{ route('fonctions.index',[$direction,'fonction'=>$f->id]) }}">
+            <a class="choix" href="{{ AdressesEcole::fonctions($direction, ['fonction' => $f->id]) }}">
                 <strong>{{ $f->name }}</strong>
                 <span>{{ $f->campus?->displayName() ?? 'Tous les sites' }} · version {{ $f->revision }}</span>
             </a>
@@ -13,10 +14,10 @@
     <h2>Créer à partir d’un modèle</h2>
     <nav aria-label="Modèles de départ">
         @foreach (\App\Models\SchoolFunction::MODELES as $code=>$base)
-            <a href="{{ route('fonctions.index',[$direction,'modele'=>$code]) }}">{{ $base['nom'] }}</a>
+            <a href="{{ AdressesEcole::fonctions($direction, ['modele' => $code]) }}">{{ $base['nom'] }}</a>
         @endforeach
     </nav>
-    <form method="post" class="dossier" action="{{ route('fonctions.adapter',$direction) }}">
+    <form method="post" class="dossier" action="{{ AdressesEcole::fonctionsAdapter($direction) }}">
         @csrf
         <h2>{{ $fonction ? 'Modifier la version '.$fonction->revision : 'Nouvelle fonction' }}</h2>
         @if ($ancienne)<p class="attention">Vous reprenez la version {{ $ancienne->revision }}. Les autres versions seront conservées.</p>@endif
@@ -51,7 +52,7 @@
     @if ($versions->count()>1)
         <h2>Reprendre une version précédente</h2>
         @foreach ($versions->skip(1) as $v)
-            <p><a href="{{ route('fonctions.index',[$direction,'fonction'=>$fonction->id,'version'=>$v->revision]) }}">{{ $v->name }} · version {{ $v->revision }}</a></p>
+            <p><a href="{{ AdressesEcole::fonctions($direction, ['fonction' => $fonction->id, 'version' => $v->revision]) }}">{{ $v->name }} · version {{ $v->revision }}</a></p>
         @endforeach
     @endif
 </x-mise-en-page>

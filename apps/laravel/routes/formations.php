@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\FormationsController;
 use App\Http\Controllers\FormationController;
 use App\Models\ProgramProposal;
+use App\Support\AdressesEcole;
 use Illuminate\Support\Facades\Route;
 
 $cible = '/preparer/{operation}/{formation?}/{groupe?}';
@@ -21,6 +22,14 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-fo
             Route::post('/publication/{proposition}', [FormationsController::class, 'publier'])
                 ->middleware('administration:publier')->whereUuid('proposition')->name('publier');
         });
+    });
+
+Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:90,1,ecole-formations'])
+    ->prefix(AdressesEcole::prefixe().'/{numero}/ma-page/formations')->where(['numero' => '[1-9][0-9]{5}'])
+    ->controller(FormationController::class)->group(function () use ($cible, $contraintes) {
+        Route::get('/', 'site')->name('ecole.page.formations');
+        Route::match(['get', 'post'], $cible, 'preparer')->whereUuid('formation')->where($contraintes)->name('ecole.page.formations.preparer');
+        Route::post('/suivi/{proposition}', 'agir')->whereUuid('proposition')->name('ecole.page.formations.agir');
     });
 
 Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:90,1,ecole-formations'])

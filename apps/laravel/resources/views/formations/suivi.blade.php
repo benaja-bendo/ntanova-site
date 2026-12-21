@@ -1,4 +1,5 @@
 @use('App\Models\ProgramProposal')
+@use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 @use('App\Actions\Formations\ContenuFormation')
 @php
@@ -9,14 +10,14 @@
     $propose = ($mandat && $item->membership_id) || ($interne && $auteur && !$item->membership_id);
     $autre = !$item->participe($acteur);
     $modifie = $site->page_version !== $item->base_version && in_array($etat,[...ProgramProposal::EN_PREPARATION,...ProgramProposal::EN_COURS],true);
-    $action = $mandat ? route('ecole.formations.agir',[$mandat,$site,$item]) : route('admin.formations.agir',[$site,$item]);
+    $action = AdressesEcole::formationsAgir($site, $item, $mandat);
 @endphp
 <article class="dossier" id="demande-{{ $item->id }}">
     <h3 class="mt-0">{{ ProgramProposal::OPERATIONS[$item->operation] }}</h3>
     @if ($interne)
         <p><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
     @endif
-    <p class="{{ $modifie ? 'attention' : 'contexte' }}">{{ $modifie ? 'La fiche a changé. Vérifiez la version actuelle et préparez une nouvelle proposition.' : ProgramProposal::ETATS[$etat] }}</p>
+    <p class="{{ $modifie ? 'attention' : 'contexte' }}">{{ $modifie ? 'La page a changé. Vérifiez la version actuelle et préparez une nouvelle demande.' : ($mandat && $etat === 'envoyee' ? 'En cours de vérification' : ProgramProposal::ETATS[$etat]) }}</p>
     @if ($item->payload)
         @include('formations.resume',['contenu'=>$item->payload,'afficherMotif'=>$interne || $item->membership_id])
         <p class="indication">{{ $item->membership_id ? 'Proposée par l’établissement' : 'Préparée avec NTanova' }}</p>
@@ -80,7 +81,7 @@
             <input type="hidden" name="revision" value="{{ $item->revision }}">
             <label>Précision privée pour NTanova<textarea name="message" rows="3" maxlength="500" required></textarea></label>
             @if ($mandat)
-                <label><input required name="confirmation" type="checkbox" value="1"> Je confirme la proposition au nom de l’établissement.</label>
+                <label><input required name="confirmation" type="checkbox" value="1"> Je confirme cette demande au nom de l’établissement.</label>
             @endif
             <button name="geste" value="repondre">Répondre et confirmer</button>
         </form>
@@ -110,12 +111,12 @@
             <form method="post" action="{{ $action }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <button name="geste" value="annuler" class="secondaire">Confirmer le retrait de ma proposition</button>
+                <button name="geste" value="annuler" class="secondaire">{{ $mandat ? 'Confirmer le retrait de ma demande' : 'Confirmer le retrait de ma proposition' }}</button>
             </form>
         </details>
     @endif
     @if ($etat === 'refusee' || $modifie)
-        <p><a href="{{ $mandat ? route('ecole.formations.site',[$mandat,$site]) : ($relecture ? route('admin.formations.site',$site) : $site->adressePublique().'/') }}">Revoir le catalogue de ce site</a></p>
+        <p><a href="{{ $mandat ? AdressesEcole::formations($site, $mandat) : ($relecture ? route('admin.formations.site',$site) : $site->adressePublique().'/') }}">Revoir le catalogue de ce site</a></p>
     @endif
     @if (in_array($etat,[...ProgramProposal::A_VERIFIER,'constatee'],true))
         <p><a href="{{ $site->adressePublique() }}/?formation={{ $item->formation->public_code }}">Vérifier le lien public</a></p>

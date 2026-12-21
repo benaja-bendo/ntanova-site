@@ -31,7 +31,7 @@ it('présente le repère avant un trajet incertain et ne fabrique ni visite ni t
         ->assertSeeText($ecole->name)->assertDontSee('<script>alert(', false)
         ->assertSeeText('Face au marché fictif')->assertSeeInOrder(['Entrée à confirmer', 'Voir le repère'])
         ->assertDontSee('Horaires non renseignés')->assertDontSee('FCFA')->assertDontSee('tel:', false)
-        ->assertDontSee('Fiche confirmée')->getContent();
+        ->assertDontSee('Page confirmée')->getContent();
     $doc = HTMLDocument::createFromString($html, LIBXML_NOERROR);
     expect($doc->querySelectorAll('h1'))->toHaveCount(1);
     $donnees = json_decode($doc->querySelector('script[type="application/ld+json"]')->textContent, true, flags: JSON_THROW_ON_ERROR);

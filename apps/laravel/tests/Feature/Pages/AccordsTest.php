@@ -41,13 +41,13 @@ function deciderAccord(User $acteur, PublicationAgreement $item, string $geste, 
 test('la confirmation de la fiche ne remplace ni l’accord ni la vérification et cesse si le contenu change', function () {
     ['site' => $site,'direction' => $direction,'decideur' => $decideur,'publication' => $publication,'public' => $public] = exempleAccord();
     $this->freezeSecond();
-    $info = route('accords.confirmer', [$direction, $site]);
+    $info = route('ecole.page.confirmer', $site->public_number);
     $preuve = app(ConfirmerFiche::class)->presentation($site)['empreinte'];
     $this->actingAs($direction->user)->get($info)->assertOk()->assertSee($preuve);
     $this->post($info, ['confirmation' => '1', 'preuve' => $preuve])->assertRedirect();
     $this->assertDatabaseCount('publication_agreements', 0);
-    $this->get($public)->assertSee('Fiche confirmée')->assertDontSee('Téléphone public');
-    $url = route('accords.index', [$direction, $site, 'telephone']);
+    $this->get($public)->assertSee('Page confirmée')->assertDontSee('Téléphone public');
+    $url = route('ecole.page.accords.index', [$site->public_number, 'telephone']);
     $this->get(route('ecole.espace', $direction))->assertSee($url);
     $champs = consentementTelephone($site, $direction);
     $this->get($url)->assertOk()->assertSee($champs['preuve']);
@@ -66,7 +66,7 @@ test('la confirmation de la fiche ne remplace ni l’accord ni la vérification 
     $this->get($public)->assertDontSee('242000000000');
     deciderAccord($decideur, $item, 'publier', 2)->assertForbidden();
     deciderAccord($publication, $item, 'publier', 2)->assertRedirect();
-    $html = $this->get($public)->assertSee('+242000000000')->assertDontSee('Fiche confirmée')
+    $html = $this->get($public)->assertSee('+242000000000')->assertDontSee('Page confirmée')
         ->assertDontSee($direction->user->email)->assertDontSee($item->id)->assertDontSee($direction->id)->getContent();
     $this->actingAs($direction->user)->post($info, ['confirmation' => '1', 'preuve' => $preuve])->assertConflict();
     expect(PageConfirmation::count())->toBe(1);
@@ -109,7 +109,9 @@ test('la délégation téléphonique vaut pour cette fonction, cette école et c
     $this->actingAs($direction->user)->post(route('accords.retirer', [$direction, $site, 'telephone', $item]), ['revision' => 2, 'retrait' => 1])->assertRedirect();
     deciderAccord($publication, $item, 'publier', 2)->assertConflict();
     $page->forceFill(['can_authorize_public_phone' => true])->save();
-    $this->actingAs($personne)->get(route('accords.index', [$page, $site, 'telephone']))->assertOk();
+    $this->actingAs($personne)->get(route('accords.index', [$page, $site, 'telephone']))
+        ->assertRedirect(route('ecole.page.accords.index', [$site->public_number, 'telephone', 'mandat' => $page->id]));
+    $this->actingAs($personne)->get(route('ecole.page.accords.index', [$site->public_number, 'telephone', 'mandat' => $page->id]))->assertOk();
 });
 
 test('le changement de contenu après accord, le cumul des rôles et la suspension bloquent la publication', function () {

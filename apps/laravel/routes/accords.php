@@ -2,7 +2,16 @@
 
 use App\Http\Controllers\Admin\AccordController as AccordInterne;
 use App\Http\Controllers\Ecole\AccordController;
+use App\Support\AdressesEcole;
 use Illuminate\Support\Facades\Route;
+
+Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:50,1'])->controller(AccordController::class)
+    ->prefix(AdressesEcole::prefixe().'/{numero}/ma-page')->where(['numero' => '[1-9][0-9]{5}'])->group(function () {
+        Route::match(['get', 'post'], '/confirmer', 'fiche')->name('ecole.page.confirmer');
+        Route::get('/accords/{rubrique}', 'index')->name('ecole.page.accords.index');
+        Route::post('/accords/{rubrique}', 'donner')->name('ecole.page.accords.donner');
+        Route::post('/accords/{rubrique}/{id}/retirer', 'retirer')->whereUuid('id')->name('ecole.page.accords.retirer');
+    });
 
 Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:50,1'])->controller(AccordController::class)
     ->prefix('/mon-ecole/mandats/{mandat}/sites/{site}')->whereUuid(['mandat', 'site'])->name('accords.')->group(function () {

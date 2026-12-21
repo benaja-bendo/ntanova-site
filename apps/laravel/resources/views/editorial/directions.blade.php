@@ -1,5 +1,5 @@
-<x-public.page titre="Pour les écoles du Congo-Brazzaville | Présenter et corriger sa fiche"
-    description="Retrouvez la fiche de votre établissement, signalez un changement, proposez une école et accédez à votre espace de direction sur NTanova."
+<x-public.page titre="Pour les écoles du Congo-Brazzaville | Présenter et corriger sa page"
+    description="Retrouvez la page de votre établissement, signalez un changement, proposez une école et accédez à votre espace de direction sur NTanova."
     rubrique="directions" :assets="['resources/css/editorial.css']">
     <div class="ed-page">
         <header class="cadre ed-entree">
@@ -7,15 +7,15 @@
                 <p class="ed-kicker">Pour les écoles et les centres de formation</p>
                 <h1 id="titre-ecoles">Que voit-on de votre école&nbsp;?</h1>
                 <p>Vérifiez l’adresse, les niveaux et les frais que consultent les familles. Commencez par retrouver votre site.</p>
-                <form action="{{ route('annuaire') }}/" method="get" role="search" aria-label="Retrouver la fiche de mon école" class="ed-recherche">
-                    <label for="ecoles-q">Nom de l’établissement ou numéro de fiche</label>
+                <form action="{{ route('annuaire') }}/" method="get" role="search" aria-label="Retrouver la page de mon école" class="ed-recherche">
+                    <label for="ecoles-q">Nom de l’établissement ou numéro de page</label>
                     <div>
                         <input id="ecoles-q" type="search" name="q" maxlength="100" required pattern=".*\S.*" autocomplete="off" enterkeyhint="search">
                         <button class="bouton" type="submit">Rechercher</button>
                     </div>
                 </form>
                 <div class="actions">
-                    <a class="lien-icone" href="/demo/fiche-ecole/">Voir un exemple de fiche</a>
+                    <a class="lien-icone" href="/demo/fiche-ecole/">Voir un exemple de page</a>
                     <a href="#referencer">Mon école est absente</a>
                     <a href="{{ route('contact.liaison') }}/">J’ai un code de liaison</a>
                 </div>
@@ -30,7 +30,7 @@
                     <article class="panneau">
                         <h3>Corriger la page publique</h3>
                         <p>Un nouveau repère, un tarif, un numéro qui change&nbsp;? Précisez le site concerné.</p>
-                        <a class="lien-icone" href="#e-fiche">Mettre la fiche à jour</a>
+                        <a class="lien-icone" href="#e-fiche">Mettre la page à jour</a>
                     </article>
                     <article class="panneau">
                         <h3>Accéder à mon espace</h3>
@@ -47,17 +47,17 @@
         </div>
 
         <section class="cadre ed-section" id="e-fiche" aria-labelledby="titre-fiche">
-            <h2 id="titre-fiche">Présenter et corriger sa fiche</h2>
+            <h2 id="titre-fiche">Présenter et corriger sa page</h2>
             <div class="ed-duo">
                 <div>
                     <ol class="ed-liste">
-                        <li><b>Vérifiez le bon site.</b> Si votre établissement a plusieurs adresses, chacune peut avoir sa fiche et ses propres formations.</li>
-                        <li><b>Signalez ce qui change.</b> Indiquez la rubrique, la correction et sa date. Vous pouvez nous écrire sans compte.</li>
+                        <li><b>Vérifiez le bon site.</b> Si votre établissement a plusieurs adresses, chacune peut avoir sa page et ses propres formations.</li>
+                        <li><b>Signalez ce qui change.</b> Indiquez l’information concernée, la correction et sa date. Vous pouvez nous écrire sans compte.</li>
                         <li><b>Relisez la page publiée.</b> NTanova examine votre demande et vérifie les accords nécessaires avant publication. Contrôlez ensuite ce que voient les familles.</li>
                     </ol>
                     <div class="actions">
                         <a class="bouton" href="{{ route('contribuer') }}/?type=erreur&amp;depuis=pour-les-ecoles">Signaler une erreur</a>
-                        <a class="lien-icone" href="{{ route('contact') }}/?sujet=ecole&amp;motif=completer&amp;depuis=pour-les-ecoles">Compléter ma fiche</a>
+                        <a class="lien-icone" href="{{ route('contact') }}/?sujet=ecole&amp;motif=completer&amp;depuis=pour-les-ecoles">Compléter ma page</a>
                     </div>
                 </div>
                 <aside class="panneau" id="referencer">
@@ -68,10 +68,10 @@
             </div>
 
             <h3 id="titre-change">Ce que votre accord change</h3>
-            <p>Une fiche peut déjà indiquer ce qui est visible depuis la rue, y compris le numéro de l’enseigne. Pour ajouter un autre contact, un tarif ou un mot de la direction, NTanova vérifie qui parle au nom de l’école et note l’accord daté pour la rubrique concernée.</p>
-            <p>Un message permet d’engager la démarche. Il ne vaut ni accord de publication ni confirmation de la fiche. Une ligne modifiée demande un nouvel accord.</p>
+            <p>Une page peut déjà indiquer ce qui est visible depuis la rue, y compris le numéro de l’enseigne. Pour ajouter un autre contact, un tarif ou un mot de la direction, NTanova vérifie qui parle au nom de l’école et note l’accord daté pour l’information concernée.</p>
+            <p>Un message permet d’engager la démarche. Il ne vaut ni accord de publication ni confirmation de la page. Une ligne modifiée demande un nouvel accord.</p>
             <ul class="ed-raccourcis">
-                @foreach(['confirmer' => 'Confirmer ma fiche', 'frais' => 'Indiquer mes frais', 'photos' => 'Proposer des photos', 'mot' => 'Ajouter un mot de la direction'] as $motif => $titre)
+                @foreach(['confirmer' => 'Confirmer ma page', 'frais' => 'Indiquer mes frais', 'photos' => 'Proposer des photos', 'mot' => 'Ajouter un mot de la direction'] as $motif => $titre)
                     <li><a href="{{ route('contact') }}/?sujet=ecole&amp;motif={{ $motif }}&amp;depuis=pour-les-ecoles">{{ $titre }}</a></li>
                 @endforeach
             </ul>
@@ -80,7 +80,7 @@
         <div class="ed-bande" id="e-com">
             <section class="cadre ed-section" aria-labelledby="titre-com">
                 <h2 id="titre-com">Préparer une réponse à partager</h2>
-                <p>Une information précise sur la page peut éviter plusieurs appels. Après publication, partagez le lien de la fiche ou celui de la formation concernée.</p>
+                <p>Une information précise sur la page peut éviter plusieurs appels. Après publication, partagez le lien de la page ou celui de la formation concernée.</p>
                 <div class="ed-duo ed-exemple">
                     <article class="panneau">
                         <p class="ed-kicker">Exemple fictif, avant</p>
@@ -125,7 +125,7 @@
             <p id="titre-regles">Un tarif publié renseigne sur le prix d’une formation. Seules les personnes autorisées ont accès au dossier privé. L’école garde la main sur les admissions, encaisse elle-même les versements et délivre ses reçus.</p>
             <h3 id="titre-conditions">Avant un essai, tout est écrit</h3>
             <p id="titre-avant">Avant tout engagement, il faut préciser ensemble le service, les personnes autorisées, la durée de l’essai, le prix éventuel et les modalités d’arrêt et de récupération des données.</p>
-            <p id="titre-limites">Une école peut conserver sa fiche publique indépendamment des outils qu’elle choisit. Une prestation ne donne aucune priorité dans les résultats.</p>
+            <p id="titre-limites">Une école peut conserver sa page publique indépendamment des outils qu’elle choisit. Une prestation ne donne aucune priorité dans les résultats.</p>
             <div class="actions">
                 <a class="bouton" href="{{ route('contact') }}/?sujet=outils&amp;motif=raconter&amp;depuis=pour-les-ecoles">Décrire un besoin à NTanova</a>
                 <span class="note">Évitez les noms d’élèves et les documents réels.</span>
@@ -135,8 +135,8 @@
         <section class="cadre ed-section ed-article" aria-labelledby="titre-questions">
             <h2 id="titre-questions">Questions des directions</h2>
             <details>
-                <summary>Qui peut répondre aux questions envoyées depuis notre fiche&nbsp;?</summary>
-                <p>Si le bouton «&nbsp;Écrire à la direction&nbsp;» est proposé, une direction habilitée pour le site reçoit la demande dans son espace. Sa réponse revient dans le compte de l’auteur. Aucune coordonnée du compte n’est jointe automatiquement.</p>
+                <summary>Qui peut répondre aux questions envoyées depuis notre page&nbsp;?</summary>
+                <p>Si le bouton «&nbsp;Poser une question à l’école&nbsp;» est proposé, une direction habilitée pour le site reçoit la demande dans son espace. Sa réponse revient dans le compte de l’auteur. Aucune coordonnée du compte n’est jointe automatiquement.</p>
             </details>
             <details>
                 <summary>Une inscription au site donne-t-elle accès à mon école&nbsp;?</summary>
@@ -144,7 +144,7 @@
             </details>
             <details>
                 <summary>Comment retirer une photo ou un numéro&nbsp;?</summary>
-                <p><a href="{{ route('contribuer') }}/?type=retrait&amp;depuis=pour-les-ecoles">Demandez le retrait</a> en indiquant la fiche et ce qu’il faut retirer. NTanova vous recontacte pour vérifier la demande.</p>
+                <p><a href="{{ route('contribuer') }}/?type=retrait&amp;depuis=pour-les-ecoles">Demandez le retrait</a> en indiquant la page et ce qu’il faut retirer. NTanova vous recontacte pour vérifier la demande.</p>
             </details>
             <details>
                 <summary>Quelles photos pouvons-nous proposer&nbsp;?</summary>

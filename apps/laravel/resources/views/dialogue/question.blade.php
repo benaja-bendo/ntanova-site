@@ -1,9 +1,10 @@
+@use('App\Support\AdressesEcole')
 <x-mise-en-page :titre="\App\Models\SchoolEnquiry::SUJETS[$message->topic]" :ecole="$mandat->institution ?? null">
     @isset ($mandat)
         <x-contexte :mandat="$mandat"/>
     @endisset
-    <a class="lien-compte" href="{{ isset($mandat) ? route('ecole.dialogue.index', $mandat) : route('dialogue.index') }}">
-        {{ isset($mandat) ? 'Questions des visiteurs' : 'Mes messages aux écoles' }}
+    <a class="lien-compte" href="{{ isset($mandat) ? AdressesEcole::questions($mandat) : route('dialogue.index') }}">
+        {{ isset($mandat) ? 'Questions reçues' : 'Mes messages aux écoles' }}
     </a>
     <p><strong>{{ $message->destination }}</strong></p>
     @if ($message->context_label)
@@ -51,7 +52,7 @@
         @elseif ($message->closed_at)
             <p class="indication">Échange clos le {{ $message->closed_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}.</p>
         @elseif ($message->peutRepondreEcole())
-            <form method="post" action="{{ route('ecole.dialogue.repondre', [$mandat, $message]) }}" autocomplete="off">
+            <form method="post" action="{{ AdressesEcole::questionRepondre($mandat, $message) }}" autocomplete="off">
                 @csrf
                 <label for="reponse">{{ $message->answered_at ? 'Votre complément de réponse' : 'Votre réponse' }}</label>
                 <p id="aide-reponse" class="indication">1 200 caractères maximum. Ne donnez pas de coordonnées privées.</p>
@@ -73,7 +74,7 @@
 
         @if (! $message->estClos())
             <div class="ma-page-barre">
-                <form method="post" action="{{ route('ecole.dialogue.clore', [$mandat, $message]) }}">
+                <form method="post" action="{{ AdressesEcole::questionClore($mandat, $message) }}">
                     @csrf
                     <button type="submit" class="action-secondaire">Marquer l’échange comme clos</button>
                 </form>
@@ -81,7 +82,7 @@
             <details>
                 <summary>Signaler un abus et clore cet échange</summary>
                 <p>Utilisez cette option uniquement en cas de message abusif, insultant ou hors sujet. L’échange sera immédiatement clos et signalé à NTanova pour blocage éventuel du compte.</p>
-                <form method="post" action="{{ route('ecole.dialogue.signaler', [$mandat, $message]) }}">
+                <form method="post" action="{{ AdressesEcole::questionSignaler($mandat, $message) }}">
                     @csrf
                     <label for="motif-abus">Motif du signalement (obligatoire)</label>
                     <textarea id="motif-abus" name="motif" rows="3" minlength="3" maxlength="240" required></textarea>

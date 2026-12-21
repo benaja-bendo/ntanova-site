@@ -24,8 +24,8 @@ test('la direction approuve une grille complète datée, une ancienne réponse n
     $public = '/ecoles/les-palmiers-615932/';
     $confirmation = app(ConfirmerFiche::class);
     $confirmation->handle($mandat->user, $mandat->id, $site->id, $confirmation->presentation($site)['empreinte']);
-    $this->get($public)->assertSee('Fiche confirmée');
-    $url = route('accords.index', [$mandat, $site, 'frais']);
+    $this->get($public)->assertSee('Page confirmée');
+    $url = route('ecole.page.accords.index', [$site->public_number, 'frais']);
     $action = app(AccordDePublication::class);
     $this->actingAs($mandat->user)->get($url.'?lignes=2')->assertOk()->assertSee('Tarif 2')->assertSee('tarifs[1][cantine]');
     $champs = ['accord' => 1, 'preuve' => $action->preuve($site, $mandat, RubriquePublique::Frais),
@@ -57,7 +57,7 @@ test('la direction approuve une grille complète datée, une ancienne réponse n
     $this->artisan('pages:constater')->assertSuccessful();
     expect($nouvelle->refresh()->status)->toBe('constate');
     $this->post(route('accords.retirer', [$mandat, $site, 'frais', $nouvelle]), ['retrait' => 1, 'revision' => $nouvelle->revision])->assertRedirect();
-    $this->get($public)->assertDontSee('Frais de scolarité')->assertDontSee('Hors transport')->assertDontSee('Fiche confirmée');
+    $this->get($public)->assertDontSee('Frais de scolarité')->assertDontSee('Hors transport')->assertDontSee('Page confirmée');
     expect(PublicationAgreement::query()->affiches()->count())->toBe(0);
     $this->assertDatabaseCount('publication_agreements', 2);
 });

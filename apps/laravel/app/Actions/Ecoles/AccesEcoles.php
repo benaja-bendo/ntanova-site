@@ -8,6 +8,7 @@ use App\Models\Institution;
 use App\Models\SchoolMembership;
 use App\Models\SchoolOwnership;
 use App\Models\User;
+use App\Support\AdressesEcole;
 use Illuminate\Support\Collection;
 
 /** Menu calculé à la demande. Chaque destination contrôle elle-même le droit et l'objet. */
@@ -25,7 +26,7 @@ final class AccesEcoles
         }
         $mandats = SchoolMembership::query()->disponibles($compte)->with(['campus', 'fonction'])->orderBy('role')->orderBy('id')->get();
         foreach ($mandats as $mandat) {
-            $choix->push(['ecole' => $mandat->institution_id, 'nom' => $mandat->libelle(), 'detail' => $this->lieu($mandat->campus), 'url' => route('ecole.espace', $mandat)]);
+            $choix->push(['ecole' => $mandat->institution_id, 'nom' => $mandat->libelle(), 'detail' => $this->lieu($mandat->campus), 'url' => AdressesEcole::espace($mandat)]);
         }
 
         return $choix->groupBy('ecole');

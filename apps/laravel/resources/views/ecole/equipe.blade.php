@@ -1,6 +1,7 @@
-<x-mise-en-page titre="Gérer l’équipe">
+@use('App\Support\AdressesEcole')
+<x-mise-en-page titre="Mon équipe">
     <x-contexte :mandat="$direction"/>
-    <nav><a href="{{ route('ecole.espace',$direction) }}">Espace de direction</a><a href="{{ route('fonctions.index',$direction) }}">Adapter les fonctions</a></nav>
+    <nav><a href="{{ AdressesEcole::espace($direction) }}">Espace de direction</a><a href="{{ AdressesEcole::fonctions($direction) }}">Adapter les fonctions</a></nav>
     <h2>Inviter une personne</h2>
     <p>L’invitation expire après {{ \App\Models\SchoolInvitation::VALIDITE_EN_JOURS }} jours. La mission peut commencer plus tard.</p>
     @forelse ($fonctions as $fonction)
@@ -11,7 +12,7 @@
             @empty
                 <p>Cette fonction ne donne encore aucun droit.</p>
             @endforelse
-            <form method="post" action="{{ route('equipe.inviter',$direction) }}">
+            <form method="post" action="{{ AdressesEcole::equipeInviter($direction) }}">
                 @csrf
                 <input type="hidden" name="fonction" value="{{ $fonction->id }}">
                 <input type="hidden" name="version" value="{{ $fonction->revision }}">
@@ -48,13 +49,13 @@
             <p>{{ $membre->libelle() }} · {{ $membre->campus?->displayName() ?? 'Tout l’établissement' }}</p>
             <p><strong>{{ $membre->etatLisible() }}</strong></p>
             <x-dates-mandat :debut="$membre->starts_at" :fin="$membre->ends_at"/>
-            <p><a href="{{ route('equipe.historique',[$direction,$membre]) }}">Historique de cette attribution</a></p>
+            <p><a href="{{ AdressesEcole::equipeHistorique($direction, $membre) }}">Historique de cet accès</a></p>
             @if (!$membre->revoked_at && in_array($membre->role, [\App\Enums\RoleEcole::GestionnaireDePage, \App\Enums\RoleEcole::ResponsableDePage], true))
-                <form method="post" action="{{ route('equipe.questions', [$direction, $membre]) }}">
+                <form method="post" action="{{ AdressesEcole::equipeQuestions($direction, $membre) }}">
                     @csrf
                     <input type="hidden" name="autoriser" value="{{ $membre->can_answer_enquiries ? '0' : '1' }}">
                     <p class="indication">
-                        Questions des visiteurs : <strong>{{ $membre->can_answer_enquiries ? 'Autorisé à répondre' : 'Non autorisé' }}</strong>
+                        Questions reçues : <strong>{{ $membre->can_answer_enquiries ? 'Autorisé à répondre' : 'Non autorisé' }}</strong>
                         · <button type="submit" class="action-secondaire">{{ $membre->can_answer_enquiries ? 'Retirer ce droit' : 'Autoriser à répondre' }}</button>
                     </p>
                 </form>
@@ -62,7 +63,7 @@
             @if (!$membre->revoked_at && (!$membre->ends_at || $membre->ends_at->isFuture()))
                 <details>
                     <summary>Modifier l’accès</summary>
-                    <form method="post" action="{{ route('equipe.modifier',[$direction,$membre]) }}">
+                    <form method="post" action="{{ AdressesEcole::equipeModifier($direction, $membre) }}">
                         @csrf
                         <input type="hidden" name="revision" value="{{ $membre->revision }}">
                         <label>Motif privé <textarea name="motif" minlength="3" maxlength="500" required></textarea></label>

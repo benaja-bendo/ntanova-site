@@ -41,7 +41,7 @@
                         @endforeach
                     </select>
                 </label>
-                <label>Numéro de la fiche du site que vous cherchez
+                <label>Numéro de la page du site que vous cherchez
                     <input type="text" name="numero" inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" value="{{ old('numero') }}">
                 </label>
             </fieldset>

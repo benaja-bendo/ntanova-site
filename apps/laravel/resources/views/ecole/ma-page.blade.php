@@ -1,8 +1,9 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
+@use('App\Support\AdressesEcole')
 @php
-    $apercuUrl = $mandat ? route('ecole.ma-page.apercu', [$mandat, $site]) : route('admin.rubriques.apercu-famille', $site);
-    $urgentUrl = $mandat ? route('ecole.ma-page.retrait-urgent', [$mandat, $site]) : route('admin.rubriques.retrait-urgent', $site);
+    $apercuUrl = AdressesEcole::apercuFamille($site, $mandat);
+    $urgentUrl = AdressesEcole::retraitUrgent($site, $mandat);
 @endphp
 <x-mise-en-page :titre="'Ma page · '.$site->displayName()" :ecole="$site->institution">
     @if ($mandat)
@@ -12,19 +13,19 @@
         <p class="contexte"><strong>Mode préparation assistée NTanova</strong> · {{ $site->institution->name }} · {{ $site->displayName() }} · nº {{ $site->public_number }}</p>
     @endif
 
-    <p class="indication">Chaque modification proposée ici passe en relecture NTanova avant de paraître sur la page publique.</p>
+    <p class="indication">Chaque modification envoyée ici passe en vérification chez NTanova avant de paraître sur la page publique.</p>
 
     <div class="ma-page-barre">
         <a class="action" href="{{ $apercuUrl }}">Aperçu famille</a>
         <a class="action-secondaire" href="{{ $site->adressePublique() }}/">Voir la page publique</a>
         @if ($peutConfirmer)
-            <a class="action-secondaire" href="{{ route('accords.confirmer', [$mandat, $site]) }}">Confirmer la fiche</a>
+            <a class="action-secondaire" href="{{ AdressesEcole::confirmer($site, $mandat) }}">Confirmer la page</a>
         @endif
     </div>
 
     @if ($propositionsEnCours->isNotEmpty())
-        <section class="dossier" aria-label="Propositions en attente">
-            <h2 class="mt-0">En cours de relecture ({{ $propositionsEnCours->count() }})</h2>
+        <section class="dossier" aria-label="En cours de vérification">
+            <h2 class="mt-0">En cours de vérification ({{ $propositionsEnCours->count() }})</h2>
             <ul>
                 @foreach ($propositionsEnCours as $item)
                     <li>
@@ -94,6 +95,6 @@
     @endif
 
     @if ($mandat)
-        <p><a class="lien-compte" href="{{ route('ecole.espace', $mandat) }}">Retour à mon espace école</a></p>
+        <p><a class="lien-compte" href="{{ AdressesEcole::espace($mandat) }}">Retour à mon espace école</a></p>
     @endif
 </x-mise-en-page>

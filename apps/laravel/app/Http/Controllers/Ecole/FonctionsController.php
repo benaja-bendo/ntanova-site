@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Ecole;
 
 use App\Actions\Ecoles\AdapterFonction;
+use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Enums\RoleEcole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AdapterFonctionRequest;
 use App\Models\Campus;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
+use App\Support\AdressesEcole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,10 +19,11 @@ use Illuminate\Validation\Rule;
 
 class FonctionsController extends Controller
 {
-    public function index(Request $request, string $mandat): View
+    public function __construct(private ResoudreMandatSite $resolution) {}
+
+    public function index(Request $request): View
     {
-        $direction = SchoolMembership::query()->disponibles($request->user())->where('role', RoleEcole::Directeur)
-            ->with(['institution', 'campus'])->findOrFail($mandat);
+        $direction = $this->direction($request);
         $choix = $request->validate(['modele' => ['nullable', Rule::in(array_keys(SchoolFunction::MODELES))], 'fonction' => 'nullable|uuid', 'version' => 'nullable|integer|min:1']);
         $liste = SchoolFunction::query()->modifiables($direction);
         $fonctions = (clone $liste)->with('campus')->orderBy('name')->orderBy('id')->get();
@@ -37,13 +40,34 @@ class FonctionsController extends Controller
         return view('ecole.fonctions', compact('direction', 'fonctions', 'fonction', 'modele', 'versions', 'ancienne', 'nom', 'droits', 'sites'));
     }
 
-    public function adapter(AdapterFonctionRequest $request, string $mandat, AdapterFonction $action): View|RedirectResponse
+    public function adapter(AdapterFonctionRequest $request, AdapterFonction $action): View|RedirectResponse
     {
-        $resultat = $action->handle($request->user(), $mandat, $request->validated());
+        $direction = $this->direction($request);
+        $resultat = $action->handle($request->user(), $direction->id, $request->validated());
         if ($request->validated('geste') === 'apercu') {
             return view('ecole.apercu-fonction', $resultat);
         }
 
-        return redirect()->route('fonctions.index', [$mandat, 'fonction' => $resultat['fonction']])->with('status', 'Fonction enregistrée. Les accès concernés suivent la nouvelle version.');
+        return redirect()->to(AdressesEcole::fonctions($direction, ['fonction' => $resultat['fonction']]))
+            ->with('status', 'Fonction enregistrée. Les accès concernés suivent la nouvelle version.');
+    }
+
+    private function direction(Request $request): SchoolMembership
+    {
+        $numero = $request->route('numero');
+        if (is_string($numero)) {
+            $mandatSouhaite = $request->query('mandat');
+            [, $direction] = $this->resolution->pourDirection(
+                $request->user(),
+                $numero,
+                is_string($mandatSouhaite) ? $mandatSouhaite : null,
+                false,
+            );
+
+            return $direction;
+        }
+
+        return SchoolMembership::query()->disponibles($request->user())->where('role', RoleEcole::Directeur)
+            ->with(['institution', 'campus'])->findOrFail((string) $request->route('mandat'));
     }
 }

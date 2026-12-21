@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Ecole;
 
 use App\Actions\Ecoles\AccesEcoles;
+use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Scolarite\PerimetreScolaire;
 use App\Enums\PermissionEcole;
 use App\Enums\RubriquePublique;
@@ -41,11 +42,24 @@ class EspaceController extends Controller
         return view('ecole.choisir', ['fonctions' => $fonctions, 'ecole' => Institution::findOrFail($ecole), 'plusieursEcoles' => $groupes->count() > 1]);
     }
 
+    public function espaceSite(Request $request, string $numero, ResoudreMandatSite $resolution, PerimetreScolaire $perimetre): View
+    {
+        $mandatSouhaite = $request->query('mandat');
+        [, $actif] = $resolution->pourEspace($request->user(), $numero, is_string($mandatSouhaite) ? $mandatSouhaite : null);
+
+        return $this->vueEspace($request, $actif, $perimetre);
+    }
+
     public function espace(Request $request, string $mandat, PerimetreScolaire $perimetre): View
     {
-        $compte = $request->user();
-        $actif = SchoolMembership::query()->disponibles($compte)->with(['campus', 'institution', 'fonction'])->findOrFail($mandat);
+        $actif = SchoolMembership::query()->disponibles($request->user())->with(['campus', 'institution', 'fonction'])->findOrFail($mandat);
 
+        return $this->vueEspace($request, $actif, $perimetre);
+    }
+
+    private function vueEspace(Request $request, SchoolMembership $actif, PerimetreScolaire $perimetre): View
+    {
+        $compte = $request->user();
         $peutQuestions = SchoolMembership::query()->autorise($compte, PermissionEcole::RepondreQuestions, $actif)->exists();
 
         return view('ecole.espace', [

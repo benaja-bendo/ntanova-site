@@ -9,6 +9,6 @@
 <h1>{{ $site->institution->name }}</h1>
 <p>{{ implode(' · ',array_filter([$site->label,$site->district,$site->city])) }}</p>
 <p>Retrouvez notre école en scannant ce code</p>
-<img src="/partage/qr/{{ $site->public_number }}.svg" alt="Code QR vers la fiche de l’établissement">
+<img src="/partage/qr/{{ $site->public_number }}.svg" alt="Code QR vers la page de l’établissement">
 <p><a href="{{ $lien }}">{{ $lien }}</a></p>
 </main></body></html>

@@ -1,5 +1,5 @@
 @props(['message', 'mandat' => null])
-<a class="choix" href="{{ $mandat ? route('ecole.dialogue.lire', [$mandat, $message]) : route('dialogue.lire', $message) }}">
+<a class="choix" href="{{ $mandat ? \App\Support\AdressesEcole::question($mandat, $message) : route('dialogue.lire', $message) }}">
     <strong>{{ \App\Models\SchoolEnquiry::SUJETS[$message->topic] }}@if ($message->context_label) · {{ $message->context_label }}@endif</strong>
     <span>{{ $message->destination }}</span>
     <span>

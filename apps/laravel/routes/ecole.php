@@ -4,6 +4,7 @@ use App\Http\Controllers\Ecole\EspaceController;
 use App\Http\Controllers\Ecole\HorairesController;
 use App\Http\Controllers\Ecole\InvitationController as InvitationEcoleController;
 use App\Http\Middleware\ChoisirMandat;
+use App\Support\AdressesEcole;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'verified', 'throttle:60,1'])->controller(HorairesController::class)
@@ -14,6 +15,7 @@ Route::middleware(['auth', 'verified', 'throttle:60,1'])->controller(HorairesCon
 
 Route::middleware(['auth', 'verified'])->controller(EspaceController::class)->group(function () {
     Route::get('/mon-compte/ecoles/{ecole}', 'choisir')->whereUuid('ecole')->name('ecole.choisir');
+    Route::get(AdressesEcole::prefixe().'/{numero}', 'espaceSite')->where('numero', '[1-9][0-9]{5}')->name('ecole.page.espace');
     Route::get('/mon-ecole/mandats/{mandat}', 'espace')->whereUuid('mandat')->name('ecole.espace');
 });
 

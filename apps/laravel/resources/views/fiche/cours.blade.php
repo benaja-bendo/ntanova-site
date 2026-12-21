@@ -9,7 +9,7 @@
         </ul>
     @endif
     @if($classes)
-        <h3>Classes mentionnées sur cette fiche</h3>
+        <h3>Classes mentionnées sur cette page</h3>
         <ul class="cycles">
             @foreach($classes as $code=>$nomClasse)
                 <li><a href="{{ $canonique }}?classe={{ $code }}" @if(($choix['classe'] ?? '')===$code) aria-current="true" @endif>{{ $nomClasse }}</a></li>

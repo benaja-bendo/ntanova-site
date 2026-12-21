@@ -38,6 +38,19 @@ class CampusSectionProposal extends Model
         'actualites' => 'Actualités',
     ];
 
+    public const SLUGS = [
+        'identite' => 'identite-et-liens',
+        'localisation' => 'localisation-et-repere',
+        'enseignement' => 'cycles-langues-horaires',
+        'equipements' => 'equipements',
+        'places_effectifs' => 'places-et-effectifs',
+        'mot_direction' => 'mot-de-la-direction',
+        'photos' => 'photos-et-logo',
+        'admissions' => 'admissions',
+        'agrements' => 'references-administratives',
+        'actualites' => 'actualites',
+    ];
+
     public const TOUTES_RUBRIQUES = self::RUBRIQUES + [
         'telephone' => 'Téléphone public',
     ];
@@ -48,14 +61,35 @@ class CampusSectionProposal extends Model
     ];
 
     public const ETATS = [
-        'envoyee' => 'En attente de relecture',
+        'envoyee' => 'En cours de vérification',
         'precision' => 'Précision demandée',
         'acceptee' => 'Acceptée, en attente de mise en ligne',
         'refusee' => 'Refusée',
-        'retiree' => 'Proposition retirée',
+        'retiree' => 'Demande retirée',
         'diffusee' => 'Publiée sur la page publique',
         'remplacee' => 'Version remplacée ou retirée',
     ];
+
+    public static function slugPour(string $rubrique): string
+    {
+        return self::SLUGS[$rubrique] ?? $rubrique;
+    }
+
+    public static function depuisSlug(string $slug): ?string
+    {
+        if (array_key_exists($slug, self::RUBRIQUES)) {
+            return $slug;
+        }
+
+        $cle = array_search($slug, self::SLUGS, true);
+
+        return is_string($cle) ? $cle : null;
+    }
+
+    public static function patternSlugs(): string
+    {
+        return implode('|', array_values(array_unique([...array_keys(self::RUBRIQUES), ...array_values(self::SLUGS)])));
+    }
 
     public const EN_COURS = ['envoyee', 'precision', 'acceptee'];
 

@@ -37,5 +37,5 @@ it('ne maintient pas la confirmation de la direction ni son affiche après un ch
     $this->get('/partage/affiche/732413/')->assertOk()->assertSee('/partage/qr/732413.svg');
     $site->programs()->create(['cycle' => 'primaire', 'title' => 'Initiation']);
     $this->get('/partage/affiche/732413/')->assertNotFound();
-    $this->get($site->adressePublique())->assertOk()->assertSeeText('Initiation')->assertDontSeeText('Fiche confirmée');
+    $this->get($site->adressePublique())->assertOk()->assertSeeText('Initiation')->assertDontSeeText('Page confirmée');
 });

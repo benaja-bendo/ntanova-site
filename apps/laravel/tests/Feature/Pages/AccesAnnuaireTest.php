@@ -15,7 +15,7 @@ test('le numéro et les alias vérifiés mènent uniquement à la fiche actuelle
     }
     $this->get('/ecoles/autre-423456/')->assertNotFound();
     $this->get('/ecoles/423456/')->assertRedirect($courant);
-    $this->get($courant)->assertOk()->assertSee('Partager la fiche')->assertSee('Accéder à mon école')
+    $this->get($courant)->assertOk()->assertSee('Partager la page')->assertSee('Accéder à mon école')
         ->assertSee(route('annuaire.numero', 423456).'/')->assertDontSee($site->id)->assertDontSee($site->institution_id);
     $site->update(['publication' => 'retiree', 'retired_at' => now()]);
     foreach (array_keys($adresses) as $chemin) {
@@ -35,7 +35,7 @@ test('la recherche distingue les homonymes, respecte la sélection et exclut le 
     $this->get('/ecoles/?q=Pirogues&ville=Brazzaville')->assertSee('Témoin 0')->assertDontSee('Témoin 1');
     $this->get('/ecoles/?q=412346')->assertDontSee('Témoin 0')->assertSee('Témoin 1');
     $this->get('/ecoles/?q[]=pirogues')->assertBadRequest();
-    $this->get('/ecoles/?q=absent')->assertSee('Aucune fiche');
+    $this->get('/ecoles/?q=absent')->assertSee('Aucune page');
 });
 
 test('la demande de rattachement ne préremplit que le site public demandé', function () {

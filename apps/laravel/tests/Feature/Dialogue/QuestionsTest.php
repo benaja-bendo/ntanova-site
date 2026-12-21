@@ -21,7 +21,7 @@ test('la question voyage sans coordonnées et la réponse arrive dans le compte'
     $this->get($ecrire)->assertRedirect(route('login'));
     $this->actingAs(User::factory()->unverified()->create())->get($ecrire)->assertRedirect(route('verification.notice'));
     $html = $this->actingAs($personne)->get($ecrire)->assertOk()->assertSeeText('Site Centre')
-        ->assertSeeText('Écrire à la direction')->assertDontSee($direction->user->email)->getContent();
+        ->assertSeeText('Poser une question à l’école')->assertDontSee($direction->user->email)->getContent();
     $doc = HTMLDocument::createFromString($html, LIBXML_NOERROR);
     expect($doc->querySelector('input[name="accord"]')->hasAttribute('checked'))->toBeFalse();
     $contenu = [
@@ -39,9 +39,9 @@ test('la question voyage sans coordonnées et la réponse arrive dans le compte'
         ->and($message->answer)->toBeNull();
     $this->get(route('mon-compte'))->assertSee(route('dialogue.index'));
     $this->get(route('dialogue.index'))->assertSee(route('dialogue.lire', $message))->assertDontSee($contenu['question']);
-    $this->actingAs($direction->user)->get(route('ecole.espace', $direction))->assertSee(route('ecole.dialogue.index', $direction));
-    $this->get(route('ecole.dialogue.index', $direction))->assertOk()
-        ->assertSee(route('ecole.dialogue.lire', [$direction, $message]))->assertDontSee($contenu['question']);
+    $this->actingAs($direction->user)->get(route('ecole.espace', $direction))->assertSee(route('ecole.page.questions.index', $site->public_number));
+    $this->get(route('ecole.page.questions.index', $site->public_number))->assertOk()
+        ->assertSee(route('ecole.page.questions.lire', [$site->public_number, $message]))->assertDontSee($contenu['question']);
     $this->get(route('ecole.dialogue.lire', [$direction, $message]))->assertOk()
         ->assertSeeText($contenu['question'])->assertDontSee('<script>test</script>', false)
         ->assertDontSee($personne->name)->assertDontSee($personne->email)->assertDontSee($personne->id)

@@ -39,7 +39,7 @@ it('conserve le slug officiel du quartier et différencie un secteur sans fiche 
             'slug' => $slug, 'path' => $chemin, 'kind' => 'localite', 'country_code' => 'CG']);
     }
     $url = '/ecoles/ouesso/secteur-un/le-port/';
-    $this->get($url)->assertOk()->assertSee('Aucune fiche publiée ici')->assertSee('noindex')->assertSee('Brazzaville');
+    $this->get($url)->assertOk()->assertSee('Aucune page publiée ici')->assertSee('noindex')->assertSee('Brazzaville');
     $this->get('/ecoles/ouesso/secteur-un/absent/')->assertNotFound();
     Campus::factory()->publiee()->create(['city' => 'Ouesso', 'district' => 'Secteur un', 'public_slug' => 'unique', 'public_number' => 710002, 'division_id' => $parent->id]);
     $this->get('/ecoles/ouesso/')->assertOk()->assertSee('Secteur un')->assertSee('710002');

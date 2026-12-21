@@ -50,7 +50,7 @@ test('le contexte de formation est transmis depuis la page et la boucle Ma page 
         ->get(route('ecole.dialogue.lire', [$direction, $message]))
         ->assertOk()
         ->assertSeeText('Anglais intensif soir')
-        ->assertSee(route('ecole.formations.site', [$direction, $site]));
+        ->assertSee(route('ecole.page.formations', $site->public_number));
 });
 
 test('la direction peut deleguer les questions au secretariat ou a un gestionnaire de page', function () {
@@ -73,7 +73,7 @@ test('la direction peut deleguer les questions au secretariat ou a un gestionnai
 
     // Le gestionnaire voit désormais la boîte et peut répondre
     $this->actingAs($gestionnaire->user)
-        ->get(route('ecole.espace', $gestionnaire))->assertOk()->assertSeeText('Questions des visiteurs');
+        ->get(route('ecole.espace', $gestionnaire))->assertOk()->assertSeeText('Questions reçues');
     $this->get(route('ecole.dialogue.lire', [$gestionnaire, $message]))->assertOk();
     $this->post(route('ecole.dialogue.repondre', [$gestionnaire, $message]), ['reponse' => 'Les cours sont du lundi au jeudi.'])->assertRedirect();
     expect($message->refresh()->answered_at)->not->toBeNull();

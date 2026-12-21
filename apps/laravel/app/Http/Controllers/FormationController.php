@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Formations\ContenuFormation;
 use App\Actions\Formations\ProposerFormation;
 use App\Actions\Formations\SuivreFormation;
+use App\Enums\PermissionEcole;
+use App\Models\Campus;
 use App\Models\ProgramProposal;
+use App\Models\SchoolMembership;
+use App\Support\AdressesEcole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,12 +20,15 @@ use Illuminate\Validation\ValidationException;
 
 final class FormationController extends Controller
 {
-    public function __construct(private ProposerFormation $proposer) {}
+    public function __construct(private ProposerFormation $proposer, private ResoudreMandatSite $resolution) {}
 
-    public function site(Request $request): View
+    public function site(Request $request): View|RedirectResponse
     {
         $acteur = $request->user();
-        [$site,$mandat] = $this->proposer->site($acteur, $request->route('site'), $request->route('mandat'));
+        [$site, $mandat, $ancienneUrl] = $this->resoudre($request);
+        if ($ancienneUrl && $mandat !== null && $site->public_number) {
+            return redirect()->to(AdressesEcole::formations($site, $mandat));
+        }
         $formations = $site->programs()->actifs()->orderBy('title')->orderBy('id')->paginate(15, ['*'], 'catalogue');
         $propositions = ProgramProposal::query()->where('campus_id', $site->id)
             ->when($mandat, fn ($q) => $q->whereNotNull('proposed_at'))
@@ -36,13 +44,13 @@ final class FormationController extends Controller
     public function preparer(Request $request): View|Response|RedirectResponse
     {
         $acteur = $request->user();
-        [$site,$mandat] = $this->proposer->site($acteur, $request->route('site'), $request->route('mandat'));
+        [$site, $mandat] = $this->resoudre($request);
         $demande = $request->route('demande') ? ProgramProposal::query()->where('campus_id', $site->id)
             ->whereNull('membership_id')->where('author_id', $acteur->id)->findOrFail($request->route('demande')) : null;
         $dossier = $this->proposer->ouvrir($acteur, $site, $mandat,
             $demande->operation ?? $request->route('operation'), $demande->program_id ?? $request->route('formation'),
             $demande->session_code ?? $request->route('groupe'), $demande);
-        $retour = $mandat ? route('ecole.formations.site', [$mandat, $site]) : route('admin.formations.site', $site);
+        $retour = AdressesEcole::formations($site, $mandat);
         $manque = ! $mandat && ! $demande;
         $champs = $request->post();
         $mode = $request->isMethod('post') ? $request->post('geste') : null;
@@ -56,10 +64,12 @@ final class FormationController extends Controller
                 return redirect($retour)->with('status', 'Question préparée. Contactez l’établissement, puis renseignez ce que vous avez fait.');
             }
             if (! $manque && $mode === 'envoyer') {
-                Validator::make($champs, ['accord' => 'accepted'], ['accord.accepted' => 'Confirmez votre accord pour transmettre la proposition.'])->validate();
+                Validator::make($champs, ['accord' => 'accepted'], ['accord.accepted' => 'Confirmez votre accord pour transmettre la demande.'])->validate();
                 $this->proposer->envoyer($acteur, $dossier, $preuve);
 
-                return redirect($retour)->with('status', 'Proposition envoyée en relecture. La page publique reste inchangée pour le moment.');
+                return redirect($retour)->with('status', $mandat
+                    ? 'Demande envoyée pour vérification. La page publique reste inchangée pour le moment.'
+                    : 'Proposition envoyée en relecture. La page publique reste inchangée pour le moment.');
             }
             if (! $manque && $mode === 'apercu') {
                 $apercu = $this->proposer->apercu($dossier, $champs);
@@ -73,7 +83,7 @@ final class FormationController extends Controller
             }
         }
         $donnees = $dossier + compact('retour', 'manque', 'preuve', 'apercu', 'erreurs', 'mode') + [
-            'saisie' => $this->saisie($champs), 'jour' => ContenuFormation::jour(), 'action' => $request->url(),
+            'saisie' => $this->saisie($champs), 'jour' => ContenuFormation::jour(), 'action' => $request->fullUrl(),
             'cycles' => $site->cycles()->actifs()->pluck('cycle')->all(),
             'domaines' => ContenuFormation::domaines($dossier['formation']),
         ];
@@ -83,16 +93,37 @@ final class FormationController extends Controller
 
     public function agir(Request $request, SuivreFormation $suivi): RedirectResponse
     {
-        $site = $request->route('site');
-        $mandat = $request->route('mandat');
+        [$site, $mandat] = $this->resoudre($request);
         try {
-            $suivi->agir($request->user(), $site, $request->route('proposition'), $mandat, $request->post());
+            $suivi->agir($request->user(), $site->id, (string) $request->route('proposition'), $mandat?->id, $request->post());
         } catch (ValidationException $erreur) {
             return back()->withErrors($erreur->validator);
         }
-        $retour = $mandat ? route('ecole.formations.site', [$mandat, $site]) : route('admin.formations.site', $site);
 
-        return redirect($retour)->with('status', 'Suivi mis à jour.');
+        return redirect(AdressesEcole::formations($site, $mandat))->with('status', 'Suivi mis à jour.');
+    }
+
+    /** @return array{0:Campus,1:?SchoolMembership,2:bool} */
+    private function resoudre(Request $request): array
+    {
+        $numero = $request->route('numero');
+        if (is_string($numero)) {
+            $mandatSouhaite = $request->query('mandat');
+            [$site, $mandat] = $this->resolution->pourPermission(
+                $request->user(),
+                $numero,
+                PermissionEcole::ProposerSite,
+                is_string($mandatSouhaite) ? $mandatSouhaite : null,
+            );
+            [$site, $mandat] = $this->proposer->site($request->user(), $site->id, $mandat->id);
+
+            return [$site, $mandat, false];
+        }
+
+        $mandatId = $request->route('mandat') ? (string) $request->route('mandat') : null;
+        [$site, $mandat] = $this->proposer->site($request->user(), (string) $request->route('site'), $mandatId);
+
+        return [$site, $mandat, $mandat !== null];
     }
 
     /** @param array<string,mixed> $champs

@@ -1,4 +1,4 @@
-<x-mise-en-page titre="Écrire à la direction">
+<x-mise-en-page titre="Poser une question à l’école">
     <p class="contexte"><strong>{{ \App\Models\SchoolEnquiry::destination($site) }}</strong></p>
     @if (! empty($programme))
         <p class="contexte">À propos de la formation : <strong>{{ $programme->title }}</strong></p>

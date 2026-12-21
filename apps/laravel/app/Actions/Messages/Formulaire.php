@@ -29,7 +29,7 @@ final class Formulaire
         'completer' => ['Compléter cette fiche', 'Précisez ce que vous souhaitez ajouter ou confirmer.', 'ecole'],
         'maj' => ['Mettre à jour cette fiche', 'Indiquez le site et ce qui a changé.', 'ecole'],
         'prospectus' => ['Proposer un prospectus', 'Indiquez l’école et demandez comment nous transmettre son prospectus.', 'ecole'],
-        'confirmer' => ['Confirmer la fiche de mon école', 'Donnez le nom de l’école, la localité et votre fonction. Une personne de NTanova vérifiera ensuite avec vous.', 'ecole'],
+        'confirmer' => ['Confirmer la page de mon école', 'Donnez le nom de l’école, la localité et votre fonction. Une personne de NTanova vérifiera ensuite avec vous.', 'ecole'],
         'frais' => ['Confirmer les frais de mon école', 'Indiquez l’école, les montants par cycle et la période. La publication demande un accord daté.', 'ecole'],
         'photos' => ['Proposer des photos ou un contact', 'Précisez l’école et le type de photos. Nous conviendrons avec vous de leur transmission.', 'ecole'],
         'mot' => ['Proposer un mot de la direction', 'Indiquez l’école, votre fonction et le texte souhaité.', 'ecole'],

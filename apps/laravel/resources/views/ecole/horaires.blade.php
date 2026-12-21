@@ -1,6 +1,7 @@
 @use('App\Models\PageProposal')
+@use('App\Support\AdressesEcole')
 <x-mise-en-page :titre="'Horaires · '.$site->displayName()">
-    <a href="{{ route('ecole.espace', $mandat) }}">{{ $mandat->institution->name }}</a>
+    <a href="{{ AdressesEcole::espace($mandat) }}">{{ $mandat->institution->name }}</a>
     <x-contexte :mandat="$mandat" />
     <h2>Horaires enregistrés</h2>
     <p>{{ PageProposal::libelle($site->shifts) }}</p>
@@ -8,7 +9,7 @@
         @if ($apercu)
             <h2>Aperçu pour les familles</h2>
             <p class="dossier">{{ PageProposal::libelle($apercu) }}</p>
-            <p>L’équipe NTanova relira cette proposition avant publication.</p>
+            <p>L’équipe NTanova vérifiera cette demande avant publication.</p>
             <form method="POST" action="{{ route('horaires.fiche', [$mandat, $site]) }}">@csrf
                 @foreach ($apercu as $valeur)<input type="hidden" name="horaires[]" value="{{ $valeur }}">@endforeach
                 <input type="hidden" name="version" value="{{ $site->page_version }}">
@@ -30,7 +31,7 @@
             </form>
         @endif
     @endif
-    <h2>Suivi des propositions</h2>
+    <h2>En cours de vérification et suivi</h2>
     @forelse ($historique as $item)
         <article class="dossier">
             <x-proposition :item="$item"/>
@@ -43,12 +44,12 @@
                         <button name="geste" value="repondre">Répondre</button>
                     @endif
                     @if ($item->author_id === auth()->id())
-                        <button name="geste" value="retirer">Retirer ma proposition</button>
+                        <button name="geste" value="retirer">Retirer ma demande</button>
                     @endif
                 </form>
             @endif
         </article>
     @empty
-        <p>Aucune proposition pour ce site.</p>
+        <p>Aucune demande pour ce site.</p>
     @endforelse
 </x-mise-en-page>

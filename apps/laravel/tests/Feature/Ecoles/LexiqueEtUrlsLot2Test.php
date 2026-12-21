@@ -1,0 +1,232 @@
+<?php
+
+use App\Actions\Identite\ConnexionNavigateur;
+use App\Actions\Rubriques\ContenuRubrique;
+use App\Models\Campus;
+use App\Models\CampusProgram;
+use App\Models\CampusSectionProposal;
+use App\Models\SchoolMembership;
+use App\Models\User;
+use App\Support\AdressesEcole;
+use Illuminate\Http\Request;
+use Illuminate\Routing\RouteCollection;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
+
+test('public : /ecoles/{numero}/poser-une-question redirige vers la connexion puis revient avec le contexte et garde la compatibilité', function () {
+    $site = Campus::factory()->publiee()->create([
+        'public_number' => 710001,
+        'public_slug' => 'lycee-test',
+        'label' => 'Site Centre',
+    ]);
+    $site->cycles()->create(['cycle' => 'autre_formation']);
+    $programme = CampusProgram::factory()->for($site)->create([
+        'cycle' => 'autre_formation',
+        'title' => 'Informatique bureautique',
+        'public_code' => 'info-bureautique',
+    ]);
+    SchoolMembership::factory()->directeurDuSite($site)->create();
+    $visiteur = User::factory()->create();
+
+    // La page publique affiche le vocabulaire unifié et le nouveau lien
+    $this->get($site->adressePublique().'/?formation=info-bureautique')
+        ->assertOk()
+        ->assertHeaderMissing('Set-Cookie')
+        ->assertSeeText('Poser une question à l’école')
+        ->assertDontSeeText('Écrire à la direction')
+        ->assertSee('Partager la page')
+        ->assertDontSee('Partager la fiche')
+        ->assertSee('/ecoles/710001/poser-une-question?formation='.$programme->id.'&amp;sujet=formation', false);
+
+    // L'ancienne URL /mon-compte/messages/ecrire/{numero} redirige en conservant le contexte
+    $this->get('/mon-compte/messages/ecrire/710001?formation='.$programme->id.'&sujet=formation')
+        ->assertRedirect(route('dialogue.ecrire', ['numero' => '710001', 'formation' => $programme->id, 'sujet' => 'formation']));
+
+    // Sans connexion : redirige vers /login puis revient après connexion avec ?formation=&sujet=
+    $urlCible = route('dialogue.ecrire', ['numero' => '710001', 'formation' => $programme->id, 'sujet' => 'formation']);
+    $this->get($urlCible)->assertRedirect(route('login'));
+
+    $this->post('/login', [
+        'email' => $visiteur->email,
+        'password' => 'password',
+    ])->assertRedirect($urlCible);
+
+    $this->get($urlCible)
+        ->assertOk()
+        ->assertSeeText('Poser une question à l’école')
+        ->assertSeeText('Informatique bureautique')
+        ->assertSee('value="formation" selected', false);
+});
+
+test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du mandat actif et redirection des anciennes URL UUID', function () {
+    $site = Campus::factory()->publiee()->create([
+        'public_number' => 710002,
+        'public_slug' => 'groupe-scolaire-alpha',
+        'label' => 'Campus Principal',
+    ]);
+    $site->cycles()->create(['cycle' => 'primaire']);
+    $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $tiers = User::factory()->create();
+
+    // Un tiers ne peut accéder ni aux nouvelles ni aux anciennes URL
+    $this->actingAs($tiers);
+    $this->get('/mon-ecole/710002/ma-page')->assertNotFound()->assertDontSee($site->institution->name);
+    $this->get('/mon-ecole/710002/ma-page/mot-de-la-direction')->assertNotFound()->assertDontSee($site->institution->name);
+    $this->get(route('ecole.rubriques.site', [$direction, $site, 'mot_direction']))->assertNotFound()->assertDontSee($site->institution->name);
+
+    // Accès direction : URL lisibles et vocabulaire unifié sans jargon BDD
+    $this->actingAs($direction->user);
+    $this->get('/mon-ecole/710002')
+        ->assertOk()
+        ->assertSeeText('Ma page')
+        ->assertSeeText('Confirmer la page')
+        ->assertSeeText('Questions reçues')
+        ->assertSeeText('Mon équipe')
+        ->assertDontSeeText('Confirmer la fiche')
+        ->assertDontSeeText('Questions des visiteurs')
+        ->assertDontSeeText('Mandats actifs')
+        ->assertSee('/mon-ecole/710002/ma-page', false)
+        ->assertSee('/mon-ecole/710002/questions', false)
+        ->assertSee('/mon-ecole/710002/equipe', false);
+
+    $hub = $this->get('/mon-ecole/710002/ma-page')
+        ->assertOk()
+        ->assertSeeText('Confirmer la page')
+        ->assertDontSeeText('Confirmer la fiche');
+
+    foreach (CampusSectionProposal::SLUGS as $cle => $slug) {
+        $hub->assertSee('/mon-ecole/710002/ma-page/'.$slug, false);
+        $this->get('/mon-ecole/710002/ma-page/'.$slug)
+            ->assertOk()
+            ->assertSeeText('En cours de vérification')
+            ->assertDontSeeText('Suivi des propositions')
+            ->assertDontSeeText('fiche publique');
+    }
+
+    // Dépôt direct via l'URL lisible en tirets
+    $this->post('/mon-ecole/710002/ma-page/mot-de-la-direction/enregistrer', [
+        'statement_body' => 'Bienvenue pour la rentrée.',
+        'statement_stated_on' => ContenuRubrique::jour(),
+    ])->assertRedirect(url('/mon-ecole/710002/ma-page/mot-de-la-direction'));
+
+    $this->get('/mon-ecole/710002/ma-page')
+        ->assertOk()
+        ->assertSeeText('En cours de vérification (1)')
+        ->assertSeeText('1 en vérification');
+
+    // Ancien slug en underscore sur la nouvelle URL -> 301 vers le slug en tirets
+    $this->get('/mon-ecole/710002/ma-page/mot_direction')
+        ->assertMovedPermanently()
+        ->assertRedirect(url('/mon-ecole/710002/ma-page/mot-de-la-direction'));
+
+    // Anciennes URL UUID -> redirections propres vers les nouvelles URL lisibles
+    $this->get(route('ecole.ma-page', [$direction, $site]))
+        ->assertRedirect(url('/mon-ecole/710002/ma-page'));
+    $this->get(route('ecole.ma-page.apercu', [$direction, $site]))
+        ->assertRedirect(url('/mon-ecole/710002/ma-page/apercu'));
+    $this->get(route('ecole.rubriques.site', [$direction, $site, 'places_effectifs']))
+        ->assertRedirect(url('/mon-ecole/710002/ma-page/places-et-effectifs'));
+    $this->get(route('ecole.rubriques.site', [$direction, $site, 'enseignement']))
+        ->assertRedirect(url('/mon-ecole/710002/ma-page/cycles-langues-horaires'));
+    $this->get(route('ecole.rubriques.site', [$direction, $site, 'agrements']))
+        ->assertRedirect(url('/mon-ecole/710002/ma-page/references-administratives'));
+    $this->get(route('ecole.formations.site', [$direction, $site]))
+        ->assertRedirect(url('/mon-ecole/710002/ma-page/formations'));
+    $this->get(route('accords.confirmer', [$direction, $site]))
+        ->assertRedirect(url('/mon-ecole/710002/ma-page/confirmer'));
+    $this->get(route('accords.index', [$direction, $site, 'telephone']))
+        ->assertRedirect(url('/mon-ecole/710002/ma-page/accords/telephone'));
+
+    // Double mandat sur le même site : isolation conservée via ?mandat=
+    $gestionnaire = SchoolMembership::factory()->gestionnaire($site)->for($direction->user)->create();
+    $this->get('/mon-ecole/710002/ma-page?mandat='.$gestionnaire->id)
+        ->assertOk()
+        ->assertDontSeeText('Confirmer la page');
+    $this->post('/mon-ecole/710002/ma-page/identite-et-liens/enregistrer?mandat='.$gestionnaire->id, [
+        'label' => 'Site Modifié',
+        'name' => 'Tentative Nom Commun',
+    ])->assertForbidden();
+});
+
+test('multi-hôtes (ecole.ntanova.test) : chemins /{numero}/ma-page/{slug}, isolation d’hôte et compatibilité UUID', function () {
+    $routesInitiales = app('router')->getRoutes();
+    $configInitiale = [
+        'app.url' => config('app.url'),
+        'espaces.hotes' => config('espaces.hotes'),
+    ];
+
+    try {
+        config([
+            'app.url' => 'https://ntanova.test',
+            'espaces.hotes' => [
+                'site' => 'ntanova.test',
+                'ecole' => 'ecole.ntanova.test',
+                'relais' => 'relais.ntanova.test',
+            ],
+        ]);
+        URL::forceScheme('https');
+        URL::forceRootUrl('https://ntanova.test');
+        app('url')->setRequest(Request::create('https://ecole.ntanova.test/'));
+
+        // Recharge les routes comme au démarrage avec ESPACES_ECOLE=ecole.ntanova.test
+        $collection = new RouteCollection;
+        app('router')->setRoutes($collection);
+        Route::middleware('web')->group(base_path('routes/web.php'));
+        Route::middleware('web')->domain('ntanova.test')->get('/login', fn () => 'login')->name('login');
+        $collection->refreshNameLookups();
+        $collection->refreshActionLookups();
+
+        $site = Campus::factory()->publiee()->create([
+            'public_number' => 710003,
+            'public_slug' => 'ecole-sous-domaine',
+            'label' => 'Site Sud',
+        ]);
+        $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
+        $connexion = app(ConnexionNavigateur::class)->ouvrir($direction->user);
+
+        expect(AdressesEcole::prefixe())->toBe('')
+            ->and(AdressesEcole::maPage($site, $direction))->toBe('https://ecole.ntanova.test/710003/ma-page')
+            ->and(AdressesEcole::rubrique($site, 'mot_direction', $direction))->toBe('https://ecole.ntanova.test/710003/ma-page/mot-de-la-direction')
+            ->and(AdressesEcole::rubrique($site, 'places_effectifs', $direction))->toBe('https://ecole.ntanova.test/710003/ma-page/places-et-effectifs')
+            ->and(AdressesEcole::rubrique($site, 'enseignement', $direction))->toBe('https://ecole.ntanova.test/710003/ma-page/cycles-langues-horaires')
+            ->and(AdressesEcole::rubrique($site, 'agrements', $direction))->toBe('https://ecole.ntanova.test/710003/ma-page/references-administratives');
+
+        // Sur ecole.ntanova.test : toutes les URL lisibles sans /mon-ecole fonctionnent
+        $sessionEcole = ['connexion.id' => $connexion, 'connexion.hote' => 'ecole.ntanova.test'];
+        $this->actingAs($direction->user)->withSession($sessionEcole);
+
+        $this->get('https://ecole.ntanova.test/710003/ma-page')
+            ->assertOk()
+            ->assertSee('https://ecole.ntanova.test/710003/ma-page/mot-de-la-direction', false)
+            ->assertDontSee('/mon-ecole/710003/', false);
+
+        foreach (['mot-de-la-direction', 'places-et-effectifs', 'cycles-langues-horaires', 'references-administratives'] as $slug) {
+            $this->get('https://ecole.ntanova.test/710003/ma-page/'.$slug)->assertOk();
+        }
+        $this->get('https://ecole.ntanova.test/710003/questions')->assertOk()->assertSeeText('Questions reçues');
+        $this->get('https://ecole.ntanova.test/710003/equipe')->assertOk()->assertSeeText('Mon équipe');
+
+        // Compatibilité des anciennes URL UUID sur ecole.ntanova.test
+        $this->get('https://ecole.ntanova.test/mon-ecole/mandats/'.$direction->id.'/sites/'.$site->id.'/rubriques/mot_direction')
+            ->assertRedirect('https://ecole.ntanova.test/710003/ma-page/mot-de-la-direction');
+
+        // Sur le site public ntanova.test : /{numero}/ma-page n'existe pas (404), mais /ecoles/{numero}/poser-une-question existe
+        $sessionSite = ['connexion.id' => $connexion, 'connexion.hote' => 'ntanova.test'];
+        $this->actingAs($direction->user)->withSession($sessionSite);
+        $this->get('https://ntanova.test/710003/ma-page')->assertNotFound();
+
+        $visiteur = User::factory()->create();
+        $connexionVisiteur = app(ConnexionNavigateur::class)->ouvrir($visiteur);
+        $this->actingAs($visiteur)->withSession(['connexion.id' => $connexionVisiteur, 'connexion.hote' => 'ntanova.test']);
+        $this->get('https://ntanova.test/ecoles/710003/poser-une-question')
+            ->assertOk()
+            ->assertSeeText('Poser une question à l’école');
+    } finally {
+        URL::forceScheme(null);
+        URL::forceRootUrl(null);
+        config($configInitiale);
+        app('router')->setRoutes($routesInitiales);
+        $routesInitiales->refreshNameLookups();
+        $routesInitiales->refreshActionLookups();
+    }
+});

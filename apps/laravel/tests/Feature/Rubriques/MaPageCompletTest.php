@@ -28,9 +28,12 @@ test('Ma page rassemble les 12 rubriques et offre l’aperçu famille depuis l�
     $this->actingAs($this->mandat->user);
     $this->get(route('ecole.espace', $this->mandat))
         ->assertOk()
-        ->assertSee(route('ecole.ma-page', [$this->mandat, $this->site]));
+        ->assertSee(route('ecole.page.hub', $this->site->public_number));
 
     $this->get(route('ecole.ma-page', [$this->mandat, $this->site]))
+        ->assertRedirect(route('ecole.page.hub', $this->site->public_number));
+
+    $this->get(route('ecole.page.hub', $this->site->public_number))
         ->assertOk()
         ->assertSeeText('Identité et liens')
         ->assertSeeText('Localisation et repère')
@@ -40,7 +43,7 @@ test('Ma page rassemble les 12 rubriques et offre l’aperçu famille depuis l�
         ->assertSeeText('Mot de la direction')
         ->assertSeeText('Aperçu famille');
 
-    $this->get(route('ecole.ma-page.apercu', [$this->mandat, $this->site]))
+    $this->get(route('ecole.page.apercu', $this->site->public_number))
         ->assertOk()
         ->assertSeeText('Aperçu famille')
         ->assertSeeText($this->site->institution->name);
@@ -207,7 +210,7 @@ test('retrait urgent passe en tête de file et retire le numéro public ou la ph
         'rubrique' => 'telephone',
         'cible' => '242061112233',
         'motif' => 'Ancien numéro réattribué à un particulier',
-    ])->assertRedirect(route('ecole.ma-page', [$this->mandat, $this->site]));
+    ])->assertRedirect(route('ecole.page.hub', $this->site->public_number));
 
     $urgent = CampusSectionProposal::query()->where('urgent', true)->sole();
     expect($urgent->section)->toBe('telephone')->and($urgent->urgent_reason)->toContain('particulier');
@@ -260,6 +263,8 @@ test('retrait urgent passe en tête de file et retire le numéro public ou la ph
     // Même quand un mot est déjà publié, la date du formulaire reste vide et le rappel est au format français
     $this->site->forceFill(['statement_body' => 'Ancien mot', 'statement_stated_on' => '2026-12-10'])->save();
     $this->get(route('ecole.rubriques.site', [$this->mandat, $this->site, 'mot_direction']))
+        ->assertRedirect(route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']));
+    $this->get(route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']))
         ->assertOk()
         ->assertSee('name="statement_stated_on" value=""', false)
         ->assertSeeText('10 décembre 2026')

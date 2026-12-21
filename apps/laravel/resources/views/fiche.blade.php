@@ -20,7 +20,7 @@
                         <div class="preuves">
                             @if($site->surveyed_at)<span>Vu sur place le {{ Enseignement::date($site->surveyed_at) }}</span>@endif
                             @if($site->origin==='school')<span>Déclaré par l’établissement</span>@endif
-                            @if($confirmation)<span>Fiche confirmée par la direction le {{ $confirmation }}.</span>@endif
+                            @if($confirmation)<span>Page confirmée par la direction le {{ $confirmation }}.</span>@endif
                             @if(!$site->surveyed_at && $site->origin!=='school' && !$confirmation)<span>Ajouté par NTanova, sans visite sur place</span>@endif
                         </div>
                     </div>
@@ -67,7 +67,7 @@
                     </div>
                 @endif
                 <div class="actions">
-                    @if($joignable)<a class="bouton {{ $telephone ? 'secondaire' : '' }}" href="{{ route('dialogue.ecrire', $detail ? [$numero, 'formation' => $detail->id, 'sujet' => 'formation'] : $numero) }}">Écrire à la direction</a>@endif
+                    @if($joignable)<a class="bouton {{ $telephone ? 'secondaire' : '' }}" href="{{ route('dialogue.ecrire', $detail ? [$numero, 'formation' => $detail->id, 'sujet' => 'formation'] : $numero) }}">Poser une question à l’école</a>@endif
                     @if($whatsapp)<a class="bouton secondaire" rel="noreferrer" href="{{ $whatsapp }}">WhatsApp</a>@endif
                     @if($position || $site->landmark)<a class="bouton secondaire" href="#lieu"><x-public.icone nom="lieu"/>Voir le repère</a>@endif
                     @foreach(['website_url'=>'Site web', 'facebook_url'=>'Facebook'] as $champ=>$libelle)
@@ -76,7 +76,7 @@
                         @endif
                     @endforeach
                     <details class="partage">
-                        <summary class="bouton secondaire" aria-label="Partager la fiche"><x-public.icone nom="partager"/>Partager</summary>
+                        <summary class="bouton secondaire" aria-label="Partager la page"><x-public.icone nom="partager"/>Partager</summary>
                         <div class="panneau">
                             <label for="lien-partage">{{ $selection ? 'Lien vers votre sélection' : 'Lien court, accessible sans compte' }}</label>
                             <input id="lien-partage" readonly value="{{ $court }}">
@@ -98,7 +98,7 @@
             @endif
         </header>
         @php($avecFrais = isset($rubriques['frais']) || $frais->isNotEmpty())
-        <nav class="sections" aria-label="Rubriques de l’établissement">
+        <nav class="sections" aria-label="Sections de la page">
             <a href="#cours">{{ $formations->isNotEmpty() ? 'Les formations' : 'Les niveaux' }}</a>
             @if($avecFrais)<a href="#frais">Les frais</a>@endif
             @if($inscriptions->isNotEmpty() || $echeance)<a href="#inscriptions">Inscriptions</a>@endif

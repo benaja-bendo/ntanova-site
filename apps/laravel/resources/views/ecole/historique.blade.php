@@ -1,5 +1,6 @@
-<x-mise-en-page titre="Historique de l’attribution">
-    <a href="{{ route('equipe.index',$direction) }}">Équipe</a>
+@use('App\Support\AdressesEcole')
+<x-mise-en-page titre="Historique de l’accès">
+    <a href="{{ AdressesEcole::equipe($direction) }}">Mon équipe</a>
     <h2>{{ $personne->user->name }}</h2>
     <p>{{ $personne->libelle() }} · {{ $personne->campus?->displayName() ?? 'Tout l’établissement' }}</p>
     @forelse ($journal as $entree)

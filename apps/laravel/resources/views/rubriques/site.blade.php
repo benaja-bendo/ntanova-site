@@ -1,14 +1,14 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Models\PageProposal')
+@use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 @php
-    $titre = CampusSectionProposal::RUBRIQUES[$rubrique] ?? 'Rubrique';
-    $routeSite = $mandat ? 'ecole.rubriques.site' : 'admin.rubriques.site';
-    $routeEnregistrer = $mandat ? 'ecole.rubriques.enregistrer' : 'admin.rubriques.enregistrer';
-    $routeRetirer = $mandat ? 'ecole.rubriques.retirer' : 'admin.rubriques.retirer';
-    $routeMaPage = $mandat ? route('ecole.ma-page', [$mandat, $site]) : route('admin.rubriques.ma-page', $site);
-    $prefixe = $mandat ? [$mandat, $site] : [$site];
+    $titre = CampusSectionProposal::RUBRIQUES[$rubrique] ?? 'Information';
+    $routeMaPage = AdressesEcole::maPage($site, $mandat);
+    $lienEnregistrer = fn (string $cle): string => AdressesEcole::rubriqueEnregistrer($site, $cle, $mandat);
+    $lienRetirer = fn (string $cle): string => AdressesEcole::rubriqueRetirer($site, $cle, $mandat);
+    $boutonEnvoi = $mandat ? 'Envoyer pour vérification' : 'Envoyer en relecture';
     $ecole = $site->institution;
     $cyclesActifs = $site->cycles->pluck('cycle')->all();
     $languesActives = $site->teaching_languages ?? [];
@@ -25,15 +25,15 @@
     <p>
         <a href="{{ $routeMaPage }}">← Retour à Ma page</a> ·
         <a href="{{ $site->adressePublique() }}/">Voir la page publique</a> ·
-        <a href="#suivi">Suivi des propositions</a>
+        <a href="#suivi">{{ $mandat ? 'En cours de vérification' : 'Suivi des propositions' }}</a>
     </p>
 
-    <nav aria-label="Toutes les rubriques de ce site">
+    <nav aria-label="{{ $mandat ? 'Autres informations de Ma page' : 'Toutes les rubriques de ce site' }}">
         @foreach (CampusSectionProposal::RUBRIQUES as $cle => $libelle)
             @if ($cle === $rubrique)
                 <strong>{{ $libelle }}</strong>
             @else
-                <a href="{{ route($routeSite, [...$prefixe, $cle]) }}">{{ $libelle }}</a>
+                <a href="{{ AdressesEcole::rubrique($site, $cle, $mandat) }}">{{ $libelle }}</a>
             @endif
             @unless($loop->last) · @endunless
         @endforeach
@@ -81,7 +81,7 @@
             <article class="dossier">
                 <blockquote>{{ $site->statement_body }}</blockquote>
                 <p class="indication">Déclaré le {{ Enseignement::date($site->statement_stated_on) }}</p>
-                <form method="post" action="{{ route($routeRetirer, [...$prefixe, 'mot_direction']) }}">
+                <form method="post" action="{{ $lienRetirer('mot_direction') }}">
                     @csrf
                     <input type="hidden" name="cible" value="mot">
                     <button type="submit" value="retirer">Demander le retrait</button>
@@ -105,7 +105,7 @@
                     <p><img src="{{ route('annuaire.media', [$site->public_number, $media->public_code, 'apercu']) }}" alt="{{ $media->alt_text ?: ($media->caption ?: 'Photo') }}" width="220"></p>
                 @endif
                 @if (! $estMasquee && ($media->kind !== 'logo' || $peutLogo))
-                    <form method="post" action="{{ route($routeRetirer, [...$prefixe, 'photos']) }}">
+                    <form method="post" action="{{ $lienRetirer('photos') }}">
                         @csrf
                         <input type="hidden" name="cible" value="{{ $media->id }}">
                         <button type="submit" value="retirer">Demander le retrait</button>
@@ -122,7 +122,7 @@
                 @if (!empty($dossier['where_to_apply']))<p>{{ $dossier['where_to_apply'] }}</p>@endif
                 @if ($dossier['on_site_only'] ?? false)<p>Dépôt sur place uniquement.</p>@endif
                 <p>Déclarée le {{ Enseignement::date($dossier['declared_on'] ?? null) }}</p>
-                <form method="post" action="{{ route($routeRetirer, [...$prefixe, 'admissions']) }}">
+                <form method="post" action="{{ $lienRetirer('admissions') }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ $dossier['school_year'] ?? '' }}">
                     <button type="submit" value="retirer">Demander le retrait</button>
@@ -136,7 +136,7 @@
             <article class="dossier">
                 <p><strong>{{ ($acte['custom_kind'] ?? null) ?: (ContenuRubrique::GENRES_AGREMENT[$acte['kind'] ?? ''] ?? 'Référence') }}</strong> · {{ $acte['reference'] ?? '' }}</p>
                 <p>{{ $acte['source_label'] ?? '' }}@if (!empty($acte['issued_on'])) · {{ Enseignement::date($acte['issued_on']) }}@endif</p>
-                <form method="post" action="{{ route($routeRetirer, [...$prefixe, 'agrements']) }}">
+                <form method="post" action="{{ $lienRetirer('agrements') }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ ContenuRubrique::cleAgrement($acte) }}">
                     <button type="submit" value="retirer">Demander le retrait</button>
@@ -151,7 +151,7 @@
                 <h3 class="mt-0">{{ $article['title'] ?? '' }}</h3>
                 <p>{{ $article['body'] ?? '' }}</p>
                 <p>Publiée le {{ Enseignement::date($article['published_on'] ?? null) }}</p>
-                <form method="post" action="{{ route($routeRetirer, [...$prefixe, 'actualites']) }}">
+                <form method="post" action="{{ $lienRetirer('actualites') }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ ContenuRubrique::cleActualite($article) }}">
                     <button type="submit" value="retirer">Demander le retrait</button>
@@ -162,9 +162,9 @@
         @endforelse
     @endif
 
-    <h2 id="formulaire-rubrique">Proposer un ajout ou une mise à jour</h2>
+    <h2 id="formulaire-rubrique">{{ $mandat ? 'Ajouter ou mettre à jour' : 'Proposer un ajout ou une mise à jour' }}</h2>
     @if ($rubrique === 'identite')
-        <form method="post" action="{{ route($routeEnregistrer, [...$prefixe, 'identite']) }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('identite') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <label for="id-label">Libellé de ce site (ex. Campus Centre)</label>
             <input id="id-label" type="text" name="label" maxlength="120" value="{{ $site->label }}">
@@ -190,10 +190,10 @@
                     <label><input type="checkbox" name="facebook_public" value="1" @checked($ecole->facebook_public)> Afficher le lien Facebook sur la page publique</label>
                 </fieldset>
             @endif
-            <button type="submit">Envoyer en relecture</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'localisation')
-        <form method="post" action="{{ route($routeEnregistrer, [...$prefixe, 'localisation']) }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('localisation') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <label for="loc-city">Ville</label>
             <input id="loc-city" type="text" name="city" maxlength="120" required value="{{ $site->city }}">
@@ -211,10 +211,10 @@
                 <label for="loc-lon">Longitude (10 à 20)</label>
                 <input id="loc-lon" type="text" inputmode="decimal" name="longitude" value="{{ $site->longitude }}">
             </fieldset>
-            <button type="submit">Envoyer en relecture</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'enseignement')
-        <form method="post" action="{{ route($routeEnregistrer, [...$prefixe, 'enseignement']) }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('enseignement') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <fieldset>
                 <legend>Cycles et niveaux enseignés sur ce site</legend>
@@ -244,10 +244,10 @@
             <textarea id="ens-note" name="curriculum_note" rows="3" maxlength="300">{{ $site->curriculum_note }}</textarea>
             <label for="ens-date">Date de déclaration</label>
             <input id="ens-date" type="date" name="declared_on" value="{{ $jour }}" max="{{ $jour }}" required>
-            <button type="submit">Envoyer en relecture</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'equipements')
-        <form method="post" action="{{ route($routeEnregistrer, [...$prefixe, 'equipements']) }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('equipements') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             @foreach (ContenuRubrique::EQUIPEMENTS as $cle => $libelle)
                 @php($actuel = $faitsParCle->get($cle))
@@ -266,10 +266,10 @@
             @endforeach
             <label for="eq-date">Date de déclaration</label>
             <input id="eq-date" type="date" name="observed_on" value="{{ $jour }}" max="{{ $jour }}" required>
-            <button type="submit">Envoyer en relecture</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'places_effectifs')
-        <form method="post" action="{{ route($routeEnregistrer, [...$prefixe, 'places_effectifs']) }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('places_effectifs') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <fieldset>
                 <legend>Disponibilité des places</legend>
@@ -321,23 +321,23 @@
                     <input type="hidden" name="class_sizes[0][said_on]" value="{{ $jour }}">
                 @endif
             </fieldset>
-            <button type="submit">Envoyer en relecture</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'mot_direction')
-        <form method="post" action="{{ route($routeEnregistrer, [...$prefixe, 'mot_direction']) }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('mot_direction') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <label for="mot-corps">Mot de la direction (600 caractères max)</label>
             <textarea id="mot-corps" name="statement_body" rows="5" maxlength="600" required>{{ old('statement_body', $site->statement_body) }}</textarea>
             <label for="mot-date">Date de déclaration (obligatoire)</label>
             <span class="champ-aide">
-                Date à laquelle la direction formule ce texte (affichée sur la fiche publique).
+                Date à laquelle la direction formule ce texte (affichée sur la page publique).
                 @if ($site->statement_stated_on) Texte actuellement publié : déclaré le {{ Enseignement::date($site->statement_stated_on) }}. @endif
             </span>
             <input id="mot-date" type="date" name="statement_stated_on" value="{{ old('statement_stated_on', '') }}" max="{{ $jour }}" required>
-            <button type="submit">Envoyer en relecture</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'photos')
-        <form method="post" enctype="multipart/form-data" action="{{ route($routeEnregistrer, [...$prefixe, 'photos']) }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" enctype="multipart/form-data" action="{{ $lienEnregistrer('photos') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <label for="ph-kind">Emplacement</label>
             <select id="ph-kind" name="kind" required>
@@ -365,10 +365,10 @@
                 <input type="checkbox" name="controle_personnes" value="1" required>
                 Sans enfant ni personne reconnaissable, et autorisée à la publication.
             </label>
-            <button type="submit">Envoyer en relecture</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'admissions')
-        <form method="post" action="{{ route($routeEnregistrer, [...$prefixe, 'admissions']) }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('admissions') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <label for="adm-year">Année scolaire (ex. 2026-2027)</label>
             <input id="adm-year" type="text" name="school_year" required maxlength="30" placeholder="2026-2027">
@@ -387,10 +387,10 @@
             </fieldset>
             <label for="adm-date">Date de déclaration par l’école</label>
             <input id="adm-date" type="date" name="declared_on" value="{{ $jour }}" max="{{ $jour }}" required>
-            <button type="submit">Envoyer en relecture</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'agrements')
-        <form method="post" action="{{ route($routeEnregistrer, [...$prefixe, 'agrements']) }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('agrements') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <label for="agr-prog">Portée</label>
             <select id="agr-prog" name="program_id">
@@ -421,10 +421,10 @@
             <input id="agr-src" type="text" name="source_label" required maxlength="160">
             <label for="agr-url">Lien officiel https:// (facultatif)</label>
             <input id="agr-url" type="url" name="source_url" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="300">
-            <button type="submit">Envoyer en relecture</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'actualites')
-        <form method="post" action="{{ route($routeEnregistrer, [...$prefixe, 'actualites']) }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('actualites') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <label for="act-kind">Genre</label>
             <select id="act-kind" name="kind" required>
@@ -476,15 +476,15 @@
                     </label>
                 </fieldset>
             @endif
-            <button type="submit">Envoyer en relecture</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @endif
 
-    <h2 id="suivi">Suivi des propositions</h2>
+    <h2 id="suivi">{{ $mandat ? 'En cours de vérification et suivi' : 'Suivi des propositions' }}</h2>
     @forelse ($propositions as $item)
         @include('rubriques.suivi', ['item' => $item, 'site' => $site])
     @empty
-        <p>Aucune proposition pour le moment.</p>
+        <p>{{ $mandat ? 'Aucune demande en cours pour le moment.' : 'Aucune proposition pour le moment.' }}</p>
     @endforelse
     {{ $propositions->fragment('suivi')->links() }}
 </x-mise-en-page>

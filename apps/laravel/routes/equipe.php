@@ -2,7 +2,17 @@
 
 use App\Http\Controllers\DepartController;
 use App\Http\Controllers\Ecole\EquipeController;
+use App\Support\AdressesEcole;
 use Illuminate\Support\Facades\Route;
+
+Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:60,1'])->controller(EquipeController::class)
+    ->prefix(AdressesEcole::prefixe().'/{numero}/equipe')->where(['numero' => '[1-9][0-9]{5}'])->name('ecole.page.equipe.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/inviter', 'inviter')->name('inviter');
+        Route::post('/{membre}', 'modifier')->whereUuid('membre')->name('modifier');
+        Route::post('/{membre}/questions', 'questions')->whereUuid('membre')->name('questions');
+        Route::get('/{membre}/historique', 'historique')->whereUuid('membre')->name('historique');
+    });
 
 Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:60,1'])->controller(EquipeController::class)
     ->prefix('/mon-ecole/mandats/{mandat}/equipe')->whereUuid('mandat')->name('equipe.')->group(function () {

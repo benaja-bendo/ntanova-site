@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\TableauController;
 use App\Http\Controllers\AnciennesEntreesController;
 use App\Http\Controllers\AppareilSecoursController;
 use App\Http\Controllers\ConnexionGoogleController;
+use App\Http\Controllers\DialogueController;
 use App\Http\Controllers\InvitationRecueController;
 use App\Http\Controllers\MonCompteController;
 use App\Http\Middleware\ReponsePublique;
@@ -35,6 +36,13 @@ Route::middleware(['auth', 'verified', 'password.confirm', 'throttle:5,1'])
         Route::post('preparer', 'preparer')->name('preparer');
         Route::post('confirmer', 'confirmer')->name('confirmer');
         Route::post('perte', 'perte')->name('perte');
+    });
+
+Route::middleware(['auth', 'verified'])->controller(DialogueController::class)
+    ->where(['numero' => '[1-9][0-9]{5}'])->group(function () {
+        Route::get('/ecoles/{numero}/poser-une-question', 'ecrire')->name('dialogue.ecrire');
+        Route::post('/ecoles/{numero}/poser-une-question', 'envoyer')
+            ->middleware('throttle:5,1,questions-ecole')->name('dialogue.envoyer');
     });
 
 Route::withoutMiddleware('web')->middleware(ReponsePublique::class)->group(__DIR__.'/public.php');

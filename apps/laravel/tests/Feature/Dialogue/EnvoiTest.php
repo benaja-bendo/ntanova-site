@@ -21,10 +21,10 @@ beforeEach(function () {
 test('la fiche publique ne présente que la porte d’entrée quand une direction peut lire', function () {
     $url = $this->site->adressePublique().'/';
     $this->get($url)->assertOk()->assertHeaderMissing('Set-Cookie')->assertSee($this->envoyer)
-        ->assertSeeText('Écrire à la direction')->assertDontSee($this->direction->id)
+        ->assertSeeText('Poser une question à l’école')->assertDontSee($this->direction->id)
         ->assertDontSee($this->direction->user->email);
     $this->direction->update(['status' => 'suspendu']);
-    $this->get($url)->assertOk()->assertDontSee($this->envoyer)->assertDontSee('Écrire à la direction');
+    $this->get($url)->assertOk()->assertDontSee($this->envoyer)->assertDontSee('Poser une question à l’école');
 });
 
 test('ni la destination ni l’auteur ne changent après ouverture, même si le formulaire est incomplet', function (bool $incomplet) {

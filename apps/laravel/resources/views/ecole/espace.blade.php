@@ -1,8 +1,9 @@
+@use('App\Support\AdressesEcole')
 <x-mise-en-page :titre="$mandat->institution->name" :ecole="$mandat->institution">
     <x-contexte :mandat="$mandat" :nom="false"/>
 
     @if ($sites->isNotEmpty())
-        <h2>Ma page publique</h2>
+        <h2>Ma page</h2>
         <p class="indication">Toutes les informations affichées aux familles se mettent à jour ici, site par site.</p>
         @foreach ($sites as $site)
             <article class="carte-ecole-hub">
@@ -12,22 +13,22 @@
                 @endif
                 @if ($site->public_number && $site->publication === \App\Enums\Publication::Publiee && $sitesFormations->contains($site->id))
                     <div class="ma-page-barre">
-                        <a class="action" href="{{ route('ecole.ma-page', [$mandat, $site]) }}" aria-label="Gérer ma page · {{ $site->displayName() }}">Gérer ma page</a>
-                        <a class="action-secondaire" href="{{ route('ecole.ma-page.apercu', [$mandat, $site]) }}" aria-label="Aperçu famille · {{ $site->displayName() }}">Aperçu famille</a>
+                        <a class="action" href="{{ AdressesEcole::maPage($site, $mandat) }}" aria-label="Gérer ma page · {{ $site->displayName() }}">Gérer ma page</a>
+                        <a class="action-secondaire" href="{{ AdressesEcole::apercuFamille($site, $mandat) }}" aria-label="Aperçu famille · {{ $site->displayName() }}">Aperçu famille</a>
                         @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
-                            <a class="action-secondaire" href="{{ route('accords.confirmer', [$mandat, $site]) }}">Confirmer la fiche</a>
+                            <a class="action-secondaire" href="{{ AdressesEcole::confirmer($site, $mandat) }}">Confirmer la page</a>
                         @endif
                     </div>
                     <p class="indication">
                         Accès directs :
-                        <a href="{{ route('ecole.formations.site', [$mandat, $site]) }}">Formations</a> ·
-                        <a href="{{ route('ecole.rubriques.site', [$mandat, $site, 'photos']) }}">Photos</a> ·
-                        <a href="{{ route('ecole.rubriques.site', [$mandat, $site, 'admissions']) }}">Admissions</a>
+                        <a href="{{ AdressesEcole::formations($site, $mandat) }}">Formations</a> ·
+                        <a href="{{ AdressesEcole::rubrique($site, 'photos', $mandat) }}">Photos</a> ·
+                        <a href="{{ AdressesEcole::rubrique($site, 'admissions', $mandat) }}">Admissions</a>
                     </p>
                 @else
                     <a class="choix" href="{{ route('horaires.fiche', [$mandat, $site]) }}">
                         <strong>{{ $site->displayName() }}</strong>
-                        <span>Horaires et suivi des propositions</span>
+                        <span>Horaires et suivi des demandes</span>
                     </a>
                 @endif
             </article>
@@ -39,14 +40,14 @@
     @if (($peutQuestions ?? false) || $mandat->role === \App\Enums\RoleEcole::Directeur)
         <h2>Échanges et équipe</h2>
         @if ($peutQuestions ?? false)
-            <a class="choix" href="{{ route('ecole.dialogue.index', $mandat) }}">
-                <strong>Questions des visiteurs</strong>
+            <a class="choix" href="{{ AdressesEcole::questions($mandat) }}">
+                <strong>Questions reçues</strong>
                 <span>{{ $questions ? $questions.' à traiter' : 'Aucune question en attente' }}</span>
             </a>
         @endif
         @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
-            <a class="choix" href="{{ route('equipe.index', $mandat) }}"><strong>Gérer l’équipe</strong><span>Mandats actifs et révocations</span></a>
-            <a class="choix" href="{{ route('fonctions.index', $mandat) }}"><strong>Adapter les fonctions</strong><span>Permissions par rôle dans votre établissement</span></a>
+            <a class="choix" href="{{ AdressesEcole::equipe($mandat) }}"><strong>Mon équipe</strong><span>Membres actifs et accès</span></a>
+            <a class="choix" href="{{ AdressesEcole::fonctions($mandat) }}"><strong>Adapter les fonctions</strong><span>Permissions par rôle dans votre établissement</span></a>
             <a class="choix" href="{{ route('ecole.invitations.index', ['mandat' => $mandat->id]) }}"><strong>Inviter un gestionnaire de page</strong><span>Délégation nominative datée</span></a>
             <p><a href="{{ route('aide.direction.index', $mandat) }}">Difficultés transmises à la direction</a></p>
         @endif
@@ -66,7 +67,7 @@
         @if ($bloc['sites']->isNotEmpty())
             <h2>{{ $bloc['rubrique']->titre() }}</h2>
             @foreach ($bloc['sites'] as $site)
-                <a class="choix" href="{{ route('accords.index', [$mandat, $site, $bloc['rubrique']]) }}">{{ $site->displayName() }} · {{ $bloc['rubrique']->titre() }}</a>
+                <a class="choix" href="{{ AdressesEcole::accords($site, $bloc['rubrique'], $mandat) }}">{{ $site->displayName() }} · {{ $bloc['rubrique']->titre() }}</a>
             @endforeach
         @endif
     @endforeach

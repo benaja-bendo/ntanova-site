@@ -33,7 +33,7 @@ test('cycle complet photo : proposition, aperçu privé, précision, approbation
     $this->actingAs($this->mandat->user);
     $this->get(route('ecole.espace', $this->mandat))
         ->assertOk()
-        ->assertSee(route('ecole.rubriques.site', [$this->mandat, $this->site, 'photos']));
+        ->assertSee(route('ecole.page.rubrique', [$this->site->public_number, 'photos-et-logo']));
 
     $this->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']), [
         'kind' => 'cover',
@@ -43,7 +43,7 @@ test('cycle complet photo : proposition, aperçu privé, précision, approbation
         'source' => 'Téléphone du secrétariat',
         'controle_personnes' => '1',
         'fichier' => creerImageTest(),
-    ])->assertRedirect(route('ecole.rubriques.site', [$this->mandat, $this->site, 'photos']));
+    ])->assertRedirect(route('ecole.page.rubrique', [$this->site->public_number, 'photos-et-logo']));
 
     $item = CampusSectionProposal::sole();
     expect($item->section)->toBe('photos')

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecole;
 
+use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Pages\PresenterSite;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Enums\PermissionEcole;
@@ -13,6 +14,8 @@ use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
+use App\Models\SchoolMembership;
+use App\Support\AdressesEcole;
 use App\Support\Enseignement;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -21,16 +24,15 @@ use Illuminate\Validation\ValidationException;
 
 final class MaPageController extends Controller
 {
-    public function __construct(private ProposerRubrique $proposer) {}
+    public function __construct(private ProposerRubrique $proposer, private ResoudreMandatSite $resolution) {}
 
-    public function hub(Request $request): View
+    public function hub(Request $request): View|RedirectResponse
     {
         $acteur = $request->user();
-        [$site, $mandat] = $this->proposer->site(
-            $acteur,
-            (string) $request->route('site'),
-            $request->route('mandat') ? (string) $request->route('mandat') : null,
-        );
+        [$site, $mandat, $ancienneUrl] = $this->resoudre($request);
+        if ($ancienneUrl && $mandat !== null && $site->public_number) {
+            return redirect()->to(AdressesEcole::maPage($site, $mandat));
+        }
         $site->loadMissing([
             'cycles' => fn ($q) => $q->actifs()->orderBy('cycle'),
             'programs' => fn ($q) => $q->actifs()->orderBy('title'),
@@ -58,16 +60,12 @@ final class MaPageController extends Controller
         $peutFrais = $mandat !== null
             && Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::AutoriserFrais)->whereKey($site->id)->exists();
 
-        $lienRubrique = fn (string $cle): string => $mandat
-            ? route('ecole.rubriques.site', [$mandat, $site, $cle])
-            : route('admin.rubriques.site', [$site, $cle]);
-        $lienFormations = $mandat
-            ? route('ecole.formations.site', [$mandat, $site])
-            : route('admin.formations.site', $site);
+        $lienRubrique = fn (string $cle): string => AdressesEcole::rubrique($site, $cle, $mandat);
+        $lienFormations = AdressesEcole::formations($site, $mandat);
 
         $statut = function (bool $rempli, int $attente): array {
             if ($attente > 0) {
-                return ['classe' => 'attente', 'libelle' => $attente.' en relecture'];
+                return ['classe' => 'attente', 'libelle' => $attente.' en vérification'];
             }
 
             return $rempli
@@ -136,14 +134,14 @@ final class MaPageController extends Controller
                     'cle' => 'telephone',
                     'titre' => 'Téléphone public',
                     'resume' => $telActif ? 'Numéro autorisé à la publication' : ($site->signboard_phone ? 'Enseigne relevée uniquement' : 'Aucun numéro public'),
-                    'url' => route('accords.index', [$mandat, $site, RubriquePublique::Telephone]),
+                    'url' => AdressesEcole::accords($site, RubriquePublique::Telephone, $mandat),
                     'statut' => $statut($telActif, ($accordsEnCours->get('telephone')?->count() ?? 0) + ($enCours->get('telephone')?->count() ?? 0)),
                 ] : null,
                 $peutFrais ? [
                     'cle' => 'frais',
                     'titre' => 'Frais de scolarité',
                     'resume' => $fraisActif ? 'Tarifs autorisés publiés' : 'Aucun tarif publié',
-                    'url' => route('accords.index', [$mandat, $site, RubriquePublique::Frais]),
+                    'url' => AdressesEcole::accords($site, RubriquePublique::Frais, $mandat),
                     'statut' => $statut($fraisActif, $accordsEnCours->get('frais')?->count() ?? 0),
                 ] : null,
                 [
@@ -200,14 +198,12 @@ final class MaPageController extends Controller
         ]);
     }
 
-    public function apercu(Request $request, PresenterSite $presenter): View
+    public function apercu(Request $request, PresenterSite $presenter): View|RedirectResponse
     {
-        $acteur = $request->user();
-        [$site, $mandat] = $this->proposer->site(
-            $acteur,
-            (string) $request->route('site'),
-            $request->route('mandat') ? (string) $request->route('mandat') : null,
-        );
+        [$site, $mandat, $ancienneUrl] = $this->resoudre($request);
+        if ($ancienneUrl && $mandat !== null && $site->public_number) {
+            return redirect()->to(AdressesEcole::apercuFamille($site, $mandat));
+        }
         $presentation = $presenter->handle($site, []);
         $enAttente = CampusSectionProposal::query()->where('campus_id', $site->id)->aSuivre()
             ->when($mandat, fn ($q) => $q->whereNotNull('membership_id'))
@@ -216,15 +212,14 @@ final class MaPageController extends Controller
         return view('ecole.apercu-famille', $presentation + [
             'mandat' => $mandat,
             'enAttente' => $enAttente,
-            'retourMaPage' => $mandat ? route('ecole.ma-page', [$mandat, $site]) : route('admin.rubriques.ma-page', $site),
+            'retourMaPage' => AdressesEcole::maPage($site, $mandat),
         ]);
     }
 
     public function retraitUrgent(Request $request): RedirectResponse
     {
-        $siteId = (string) $request->route('site');
-        $mandatId = $request->route('mandat') ? (string) $request->route('mandat') : null;
-        $retour = $mandatId ? route('ecole.ma-page', [$mandatId, $siteId]) : route('admin.rubriques.ma-page', $siteId);
+        [$site, $mandat] = $this->resoudre($request);
+        $retour = AdressesEcole::maPage($site, $mandat);
 
         $champs = $request->validate([
             'rubrique' => 'required|in:photos,telephone',
@@ -235,16 +230,38 @@ final class MaPageController extends Controller
         try {
             $this->proposer->retirerEnUrgence(
                 $request->user(),
-                $siteId,
+                $site->id,
                 $champs['rubrique'],
                 $champs['cible'],
                 $champs['motif'],
-                $mandatId,
+                $mandat?->id,
             );
         } catch (ValidationException $erreur) {
             return redirect($retour)->withErrors($erreur->validator);
         }
 
         return redirect($retour)->with('status', 'Demande de retrait urgent transmise en priorité à NTanova.');
+    }
+
+    /** @return array{0:Campus,1:?SchoolMembership,2:bool} */
+    private function resoudre(Request $request): array
+    {
+        $numero = $request->route('numero');
+        if (is_string($numero)) {
+            $mandatSouhaite = $request->query('mandat');
+            [$site, $mandat] = $this->resolution->pourPermission(
+                $request->user(),
+                $numero,
+                PermissionEcole::ProposerSite,
+                is_string($mandatSouhaite) ? $mandatSouhaite : null,
+            );
+
+            return [$site, $mandat, false];
+        }
+
+        $mandatId = $request->route('mandat') ? (string) $request->route('mandat') : null;
+        [$site, $mandat] = $this->proposer->site($request->user(), (string) $request->route('site'), $mandatId);
+
+        return [$site, $mandat, $mandat !== null];
     }
 }

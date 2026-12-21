@@ -1,5 +1,5 @@
 <x-public.page titre="Villes et quartiers du Congo-Brazzaville" rubrique="ecoles"
-    description="Parcourez les fiches par ville, arrondissement et quartier en République du Congo. Retrouvez les écoles et formations déjà présentes dans l’annuaire."
+    description="Parcourez les pages d’écoles par ville, arrondissement et quartier en République du Congo. Retrouvez les écoles et formations déjà présentes dans l’annuaire."
     :assets="['resources/css/accueil.css']">
     <div class="cadre repertoire">
         <nav class="chemin" aria-label="Fil d’Ariane"><a href="/">Accueil</a><a href="/ecoles/">Écoles et formations</a></nav>
@@ -18,7 +18,7 @@
                     </ul>
                 </section>
             @empty
-                <p>Il n’y a pas encore de fiche avec une ville dans l’annuaire.</p>
+                <p>Il n’y a pas encore de page avec une ville dans l’annuaire.</p>
             @endforelse
         </div>
         <p>Votre localité manque ? <a href="/contribuer/?type=manque">Signalez un établissement à NTanova.</a></p>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecole;
 
+use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\ConfirmerFiche;
 use App\Enums\RoleEcole;
@@ -11,17 +12,26 @@ use App\Http\Requests\DonnerAccordRequest;
 use App\Models\Campus;
 use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
+use App\Support\AdressesEcole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class AccordController extends Controller
 {
-    public function index(Request $request, string $mandat, string $site, RubriquePublique $rubrique, AccordDePublication $accord): View
+    public function __construct(private ResoudreMandatSite $resolution) {}
+
+    public function index(Request $request, AccordDePublication $accord): View|RedirectResponse
     {
-        $choix = SchoolMembership::query()->disponibles($request->user())->findOrFail($mandat);
-        $lieu = Campus::query()->visiblesPar($request->user(), $choix, $rubrique->permission())->findOrFail($site);
-        $historique = PublicationAgreement::query()->where('campus_id', $site)->where('section', $rubrique)->orderByDesc('edition');
+        $rubrique = $this->rubrique($request);
+        [$lieu, $choix, $ancienneUrl] = $this->resoudreAccord($request, $rubrique);
+        if ($ancienneUrl && $lieu->public_number) {
+            $extra = is_scalar($request->query('lignes')) ? ['lignes' => $request->query('lignes')] : [];
+
+            return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix, $extra));
+        }
+
+        $historique = PublicationAgreement::query()->where('campus_id', $lieu->id)->where('section', $rubrique)->orderByDesc('edition');
 
         return view('ecole.accord', ['mandat' => $choix, 'site' => $lieu, 'rubrique' => $rubrique, 'preuve' => $accord->preuve($lieu, $choix, $rubrique),
             'nombre' => max(1, min(60, $request->integer('lignes', 1))),
@@ -29,32 +39,100 @@ class AccordController extends Controller
             'historique' => $historique->paginate(10)]);
     }
 
-    public function donner(DonnerAccordRequest $request, string $mandat, string $site, RubriquePublique $rubrique, AccordDePublication $accord): RedirectResponse
+    public function donner(DonnerAccordRequest $request, AccordDePublication $accord): RedirectResponse
     {
-        $accord->donner($request->user(), $mandat, $site, $rubrique, $request->validated());
+        $rubrique = $this->rubrique($request);
+        [$lieu, $choix] = $this->resoudreAccord($request, $rubrique);
+        $accord->donner($request->user(), $choix->id, $lieu->id, $rubrique, $request->validated());
 
-        return to_route('accords.index', [$mandat, $site, $rubrique])->with('status', 'Accord daté enregistré. NTanova doit encore vérifier puis publier cette version.');
+        return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))
+            ->with('status', 'Accord daté enregistré. NTanova doit encore vérifier puis publier cette version.');
     }
 
-    public function retirer(Request $request, string $mandat, string $site, RubriquePublique $rubrique, string $id, AccordDePublication $accord): RedirectResponse
+    public function retirer(Request $request, AccordDePublication $accord): RedirectResponse
     {
+        $rubrique = $this->rubrique($request);
+        $id = (string) $request->route('id');
+        [$lieu, $choix] = $this->resoudreAccord($request, $rubrique);
         $request->validate(['revision' => 'required|integer|min:1', 'retrait' => 'accepted']);
-        $accord->retirer($request->user(), $mandat, $site, $rubrique, $id, $request->integer('revision'));
+        $accord->retirer($request->user(), $choix->id, $lieu->id, $rubrique, $id, $request->integer('revision'));
 
-        return to_route('accords.index', [$mandat, $site, $rubrique])->with('status', 'Accord retiré pour cette version.');
+        return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))
+            ->with('status', 'Accord retiré pour cette version.');
     }
 
-    public function fiche(Request $request, string $mandat, string $site, ConfirmerFiche $confirmation): View|RedirectResponse
+    private function rubrique(Request $request): RubriquePublique
     {
+        $valeur = $request->route('rubrique');
+        if ($valeur instanceof RubriquePublique) {
+            return $valeur;
+        }
+        $rubrique = is_string($valeur) ? RubriquePublique::tryFrom($valeur) : null;
+        abort_if($rubrique === null, 404);
+
+        return $rubrique;
+    }
+
+    public function fiche(Request $request, ConfirmerFiche $confirmation): View|RedirectResponse
+    {
+        [$lieu, $direction, $ancienneUrl] = $this->resoudreConfirmation($request);
         if ($request->isMethod('post')) {
             $champs = $request->validate(['confirmation' => 'accepted', 'preuve' => 'required|string|size:64']);
-            $confirmation->handle($request->user(), $mandat, $site, $champs['preuve']);
+            $confirmation->handle($request->user(), $direction->id, $lieu->id, $champs['preuve']);
 
-            return to_route('accords.confirmer', [$mandat, $site])->with('status', 'La direction a confirmé cette version de la fiche.');
+            return redirect()->to(AdressesEcole::confirmer($lieu, $direction))
+                ->with('status', 'La direction a confirmé cette version de la page.');
         }
-        $lieu = Campus::query()->ouvert()->publiques()->findOrFail($site);
-        $direction = SchoolMembership::query()->disponibles($request->user())->where('role', RoleEcole::Directeur)->covering($lieu)->findOrFail($mandat);
+
+        if ($ancienneUrl && $lieu->public_number) {
+            return redirect()->to(AdressesEcole::confirmer($lieu, $direction));
+        }
 
         return view('ecole.confirmation', ['mandat' => $direction, 'site' => $lieu, ...$confirmation->presentation($lieu)]);
+    }
+
+    /** @return array{0:Campus,1:SchoolMembership,2:bool} */
+    private function resoudreAccord(Request $request, RubriquePublique $rubrique): array
+    {
+        $numero = $request->route('numero');
+        if (is_string($numero)) {
+            $mandatSouhaite = $request->query('mandat');
+            [$lieu, $choix] = $this->resolution->pourPermission(
+                $request->user(),
+                $numero,
+                $rubrique->permission(),
+                is_string($mandatSouhaite) ? $mandatSouhaite : null,
+                false,
+            );
+
+            return [$lieu, $choix, false];
+        }
+
+        $choix = SchoolMembership::query()->disponibles($request->user())->findOrFail((string) $request->route('mandat'));
+        $lieu = Campus::query()->visiblesPar($request->user(), $choix, $rubrique->permission())->findOrFail((string) $request->route('site'));
+
+        return [$lieu, $choix, true];
+    }
+
+    /** @return array{0:Campus,1:SchoolMembership,2:bool} */
+    private function resoudreConfirmation(Request $request): array
+    {
+        $numero = $request->route('numero');
+        if (is_string($numero)) {
+            $mandatSouhaite = $request->query('mandat');
+            [$lieu, $direction] = $this->resolution->pourDirection(
+                $request->user(),
+                $numero,
+                is_string($mandatSouhaite) ? $mandatSouhaite : null,
+            );
+
+            return [$lieu, $direction, false];
+        }
+
+        $lieu = Campus::query()->ouvert()->publiques()->findOrFail((string) $request->route('site'));
+        $direction = SchoolMembership::query()->disponibles($request->user())->where('role', RoleEcole::Directeur)
+            ->covering($lieu)->findOrFail((string) $request->route('mandat'));
+
+        return [$lieu, $direction, true];
     }
 }

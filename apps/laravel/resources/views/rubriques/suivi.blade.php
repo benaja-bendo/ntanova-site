@@ -1,9 +1,10 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
+@use('App\Support\AdressesEcole')
 @php
     $acteur = auth()->user();
-    $action = $mandat ? route('ecole.rubriques.agir', [$mandat, $site, $item]) : route('admin.rubriques.agir', [$site, $item]);
-    $apercuUrl = $mandat ? route('ecole.rubriques.apercu', [$mandat, $site, $item]) : route('admin.rubriques.apercu', [$site, $item]);
+    $action = AdressesEcole::rubriqueAgir($site, $item, $mandat);
+    $apercuUrl = AdressesEcole::rubriqueApercu($site, $item, $mandat);
     $participe = $item->participe($acteur);
     $depuisFile = (bool) ($depuisFile ?? false);
 @endphp
@@ -41,7 +42,7 @@
                 <input type="hidden" name="geste" value="repondre">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <label>Réponse à NTanova <textarea name="message" required maxlength="500"></textarea></label>
-                <label><input type="checkbox" name="confirmation" value="1" required> Je confirme cette proposition au nom de l’établissement.</label>
+                <label><input type="checkbox" name="confirmation" value="1" required> Je confirme cette demande au nom de l’établissement.</label>
                 <button type="submit">Répondre</button>
             </form>
         @endif
@@ -50,7 +51,7 @@
                 @csrf
                 <input type="hidden" name="geste" value="annuler">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <button type="submit" value="retirer">Retirer cette proposition</button>
+                <button type="submit" value="retirer">Retirer cette demande</button>
             </form>
         @endif
     @else

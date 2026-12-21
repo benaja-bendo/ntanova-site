@@ -23,8 +23,8 @@ beforeEach(function () {
     CampusCycle::factory()->for($this->site)->create();
     $this->formation = CampusProgram::factory()->for($this->site)->create(['title' => 'Anglais', 'public_code' => 'anglais']);
     $this->mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();
-    $this->accueil = route('ecole.formations.site', [$this->mandat, $this->site]);
-    $this->url = route('ecole.formations.preparer', [$this->mandat, $this->site, 'creer']);
+    $this->accueil = route('ecole.page.formations', $this->site->public_number);
+    $this->url = route('ecole.page.formations.preparer', [$this->site->public_number, 'creer']);
     $this->champs = [
         'geste' => 'apercu', 'cycle' => 'autre_formation', 'titre' => 'Portugais', 'date' => ContenuFormation::jour(),
         'duree' => '4', 'unite' => 'mois', 'rythmes' => ['soir'],
@@ -42,7 +42,7 @@ test('la direction prévisualise une proposition liée à son site, sans publica
     $envoi = ['preuve' => preuveDeFormation($apercu), 'geste' => 'envoyer', 'accord' => 1, 'titre' => 'Substitution'];
     $this->post($this->url, $envoi)->assertRedirect($this->accueil);
     $this->post($this->url, $envoi)->assertRedirect($this->accueil);
-    $this->get($this->accueil)->assertOk()->assertSeeText('En attente de relecture')->assertDontSee('Substitution');
+    $this->get($this->accueil)->assertOk()->assertSeeText('En cours de vérification')->assertDontSee('Substitution');
     $proposition = ProgramProposal::sole();
     expect($proposition->status)->toBe('envoyee')->and($proposition->payload['apres']['title'])->toBe('Portugais')
         ->and($proposition->membership_id)->toBe($this->mandat->id)->and($proposition->base_version)->toBe(0);

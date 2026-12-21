@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
+use App\Models\SchoolMembership;
+use App\Support\AdressesEcole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,13 +20,15 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class RubriqueController extends Controller
 {
-    public function __construct(private ProposerRubrique $proposer) {}
+    public function __construct(private ProposerRubrique $proposer, private ResoudreMandatSite $resolution) {}
 
-    public function site(Request $request): View
+    public function site(Request $request): View|RedirectResponse
     {
-        $rubrique = (string) $request->route('rubrique');
         $acteur = $request->user();
-        [$site, $mandat] = $this->proposer->site($acteur, (string) $request->route('site'), $request->route('mandat') ? (string) $request->route('mandat') : null);
+        [$site, $mandat, $rubrique, $redirectionSlug, $ancienneUrl] = $this->resoudreAvecRubrique($request);
+        if ($mandat !== null && $site->public_number && ($ancienneUrl || $redirectionSlug)) {
+            return redirect()->to(AdressesEcole::rubrique($site, $rubrique, $mandat), $redirectionSlug ? 301 : 302);
+        }
         $site->loadMissing([
             'cycles' => fn ($q) => $q->actifs()->orderBy('cycle'),
             'programs' => fn ($q) => $q->actifs()->orderBy('title'),
@@ -53,16 +58,14 @@ final class RubriqueController extends Controller
 
     public function enregistrer(Request $request): RedirectResponse
     {
-        $rubrique = (string) $request->route('rubrique');
-        $siteId = (string) $request->route('site');
-        $mandatId = $request->route('mandat') ? (string) $request->route('mandat') : null;
-        $retour = $this->retour($siteId, $mandatId, $rubrique);
+        [$site, $mandat, $rubrique] = $this->resoudreAvecRubrique($request);
+        $retour = AdressesEcole::rubrique($site, $rubrique, $mandat);
         try {
             $this->proposer->enregistrer(
                 $request->user(),
-                $siteId,
+                $site->id,
                 $rubrique,
-                $mandatId,
+                $mandat?->id,
                 $request->post(),
                 $request->file('fichier'),
             );
@@ -70,52 +73,66 @@ final class RubriqueController extends Controller
             return redirect($retour)->withInput($request->except('fichier'))->withErrors($erreur->validator);
         }
 
-        return redirect($retour)->with('status', 'Proposition envoyée en relecture. La page publique reste inchangée avant validation.');
+        $message = $mandat
+            ? 'Demande envoyée pour vérification. La page publique reste inchangée avant validation.'
+            : 'Proposition envoyée en relecture. La page publique reste inchangée avant validation.';
+
+        return redirect($retour)->with('status', $message);
     }
 
     public function retirer(Request $request): RedirectResponse
     {
-        $rubrique = (string) $request->route('rubrique');
-        $siteId = (string) $request->route('site');
-        $mandatId = $request->route('mandat') ? (string) $request->route('mandat') : null;
-        $retour = $this->retour($siteId, $mandatId, $rubrique);
+        [$site, $mandat, $rubrique] = $this->resoudreAvecRubrique($request);
+        $retour = AdressesEcole::rubrique($site, $rubrique, $mandat);
         $cible = $request->validate(['cible' => 'required|string|max:120'])['cible'];
-        $this->proposer->retirer($request->user(), $siteId, $rubrique, $cible, $mandatId);
+        $this->proposer->retirer($request->user(), $site->id, $rubrique, $cible, $mandat?->id);
 
-        return redirect($retour)->with('status', 'Demande de retrait envoyée en relecture.');
+        return redirect($retour)->with('status', $mandat
+            ? 'Demande de retrait envoyée pour vérification.'
+            : 'Demande de retrait envoyée en relecture.');
     }
 
     public function agir(Request $request, SuivreRubrique $suivi): RedirectResponse
     {
-        $siteId = (string) $request->route('site');
-        $mandatId = $request->route('mandat') ? (string) $request->route('mandat') : null;
+        [$site, $mandat] = $this->resoudreSite($request);
         $propositionId = (string) $request->route('proposition');
         try {
-            $suivi->agir($request->user(), $siteId, $propositionId, $mandatId, $request->post());
+            $suivi->agir($request->user(), $site->id, $propositionId, $mandat?->id, $request->post());
         } catch (ValidationException $erreur) {
             return back()->withErrors($erreur->validator);
         }
 
-        if ($mandatId === null && $request->post('retour') === 'index') {
+        if ($mandat === null && $request->post('retour') === 'index') {
             return to_route('admin.rubriques.index')->with('status', 'Suivi mis à jour.');
         }
 
         $rubrique = CampusSectionProposal::query()->whereKey($propositionId)->value('section');
 
-        return redirect($this->retour($siteId, $mandatId, is_string($rubrique) ? $rubrique : 'photos'))->with('status', 'Suivi mis à jour.');
+        return redirect(AdressesEcole::rubrique($site, is_string($rubrique) ? $rubrique : 'photos', $mandat))->with('status', 'Suivi mis à jour.');
     }
 
     public function apercu(Request $request): BinaryFileResponse
     {
         $acteur = $request->user();
-        $siteId = (string) $request->route('site');
-        $mandatId = $request->route('mandat') ? (string) $request->route('mandat') : null;
-        if ($mandatId === null) {
-            abort_unless($acteur->peutEnInterne('relire') || $acteur->peutEnInterne('publier'), 403);
-            $site = Campus::query()->publiques()->ouvert()->findOrFail($siteId);
-            $mandat = null;
+        $numero = $request->route('numero');
+        if (is_string($numero)) {
+            $mandatSouhaite = $request->query('mandat');
+            [$site, $mandat] = $this->resolution->pourPermission(
+                $acteur,
+                $numero,
+                PermissionEcole::ProposerSite,
+                is_string($mandatSouhaite) ? $mandatSouhaite : null,
+            );
         } else {
-            [$site, $mandat] = $this->proposer->site($acteur, $siteId, $mandatId);
+            $siteId = (string) $request->route('site');
+            $mandatId = $request->route('mandat') ? (string) $request->route('mandat') : null;
+            if ($mandatId === null) {
+                abort_unless($acteur->peutEnInterne('relire') || $acteur->peutEnInterne('publier'), 403);
+                $site = Campus::query()->publiques()->ouvert()->findOrFail($siteId);
+                $mandat = null;
+            } else {
+                [$site, $mandat] = $this->proposer->site($acteur, $siteId, $mandatId);
+            }
         }
 
         $item = CampusSectionProposal::query()
@@ -139,10 +156,51 @@ final class RubriqueController extends Controller
         return response()->file($chemin, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, no-store']);
     }
 
-    private function retour(string $siteId, ?string $mandatId, string $rubrique): string
+    /** @return array{0:Campus,1:?SchoolMembership,2:string,3:bool,4:bool} */
+    private function resoudreAvecRubrique(Request $request): array
     {
-        return $mandatId
-            ? route('ecole.rubriques.site', [$mandatId, $siteId, $rubrique])
-            : route('admin.rubriques.site', [$siteId, $rubrique]);
+        $numero = $request->route('numero');
+        if (is_string($numero)) {
+            $slug = (string) $request->route('slug');
+            $rubrique = CampusSectionProposal::depuisSlug($slug);
+            abort_if($rubrique === null, 404);
+            $mandatSouhaite = $request->query('mandat');
+            [$site, $mandat] = $this->resolution->pourPermission(
+                $request->user(),
+                $numero,
+                PermissionEcole::ProposerSite,
+                is_string($mandatSouhaite) ? $mandatSouhaite : null,
+            );
+
+            return [$site, $mandat, $rubrique, $slug !== CampusSectionProposal::slugPour($rubrique), false];
+        }
+
+        $rubrique = (string) $request->route('rubrique');
+        $mandatId = $request->route('mandat') ? (string) $request->route('mandat') : null;
+        [$site, $mandat] = $this->proposer->site($request->user(), (string) $request->route('site'), $mandatId);
+
+        return [$site, $mandat, $rubrique, false, $mandat !== null];
+    }
+
+    /** @return array{0:Campus,1:?SchoolMembership} */
+    private function resoudreSite(Request $request): array
+    {
+        $numero = $request->route('numero');
+        if (is_string($numero)) {
+            $mandatSouhaite = $request->query('mandat');
+
+            return $this->resolution->pourPermission(
+                $request->user(),
+                $numero,
+                PermissionEcole::ProposerSite,
+                is_string($mandatSouhaite) ? $mandatSouhaite : null,
+            );
+        }
+
+        return $this->proposer->site(
+            $request->user(),
+            (string) $request->route('site'),
+            $request->route('mandat') ? (string) $request->route('mandat') : null,
+        );
     }
 }

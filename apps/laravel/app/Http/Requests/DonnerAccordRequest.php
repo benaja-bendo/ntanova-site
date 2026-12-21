@@ -10,7 +10,10 @@ class DonnerAccordRequest extends FormRequest
     /** @return array<string,string> */
     public function rules(): array
     {
-        $section = $this->route('rubrique');
+        $brut = $this->route('rubrique');
+        $section = $brut instanceof RubriquePublique
+            ? $brut
+            : (is_string($brut) ? RubriquePublique::tryFrom($brut) : null);
         abort_unless($section instanceof RubriquePublique, 404);
 
         return ['fin' => 'nullable|date_format:Y-m-d|after_or_equal:'.now('Africa/Brazzaville')->toDateString(), 'accord' => 'accepted', 'preuve' => 'required|string|size:64', ...match ($section) {

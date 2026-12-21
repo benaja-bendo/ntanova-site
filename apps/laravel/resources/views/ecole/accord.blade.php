@@ -1,7 +1,8 @@
+@use('App\Support\AdressesEcole')
 <x-mise-en-page :titre="$rubrique->titre()">
     <x-contexte :mandat="$mandat"/>
     <h2>{{ $site->displayName() }}</h2>
-    <p>Votre accord concerne uniquement cette rubrique sur ce site. Il prend la date de votre envoi. Un changement demande un nouvel accord.</p>
+    <p>Votre accord concerne uniquement cette information sur ce site. Il prend la date de votre envoi. Un changement demande un nouvel accord.</p>
     @if (!$attente)
         @if ($rubrique === \App\Enums\RubriquePublique::Frais)
             <p>La nouvelle grille remplacera l’ensemble des tarifs de ce site après vérification et publication. Préparez une ligne par tarif. Les montants sont en FCFA, sans séparateurs.</p>
@@ -13,7 +14,7 @@
             </form>
             <p>Choisissez ce nombre avant de saisir les montants. Ne mentionnez aucune personne dans les champs publics.</p>
         @endif
-        <form method="post" action="{{ route('accords.donner',[$mandat,$site,$rubrique]) }}">
+        <form method="post" action="{{ AdressesEcole::accordsDonner($site, $rubrique, $mandat) }}">
             @csrf
             <input type="hidden" name="preuve" value="{{ $preuve }}">
             @if ($rubrique === \App\Enums\RubriquePublique::Telephone)
@@ -43,7 +44,7 @@
             <x-version-accord :item="$item"/>
             @if ($item->answer)<p>{{ $item->answer }}</p>@endif
             @unless ($item->closed_at)
-                <form method="post" action="{{ route('accords.retirer',[$mandat,$site,$rubrique,$item]) }}">
+                <form method="post" action="{{ AdressesEcole::accordsRetirer($site, $rubrique, $item, $mandat) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $item->revision }}">
                     <label><input type="checkbox" name="retrait" required> Je retire cette version, y compris si elle est déjà visible.</label>

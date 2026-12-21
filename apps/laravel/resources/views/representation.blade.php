@@ -21,7 +21,7 @@
             <button>Demander la vérification</button>
         </form>
     @else
-        <p>Sur la <a href="{{ route('annuaire') }}">fiche de votre école</a>, choisissez « Je représente cette école ».</p>
+        <p>Sur la <a href="{{ route('annuaire') }}">page de votre école</a>, choisissez « Je représente cette école ».</p>
         <p>École absente ? <a href="{{ route('signalements.index') }}">Déclarez-la</a> puis suivez votre signalement. Dès que NTanova identifie le site, vous pourrez demander sa gestion.</p>
     @endif
     <h2>Mes demandes</h2>

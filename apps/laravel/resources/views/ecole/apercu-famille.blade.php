@@ -12,7 +12,7 @@
 
     @if ($enAttente->isNotEmpty())
         <section class="dossier" aria-label="Modifications non encore visibles">
-            <h2 class="mt-0">En attente de validation NTanova (pas encore visibles des familles)</h2>
+            <h2 class="mt-0">En cours de vérification NTanova (pas encore visibles des familles)</h2>
             <ul>
                 @foreach ($enAttente as $item)
                     <li>
