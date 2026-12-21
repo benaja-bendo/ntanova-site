@@ -62,11 +62,18 @@ final class CarteController extends Controller
         };
         abort_unless(is_file($chemin), 404);
 
-        return response()->file($chemin, [
+        $reponse = response()->file($chemin, [
             'Content-Type' => $fichier === 'congo.pmtiles' ? 'application/octet-stream' : 'application/json',
             'Accept-Ranges' => 'bytes',
             'Cache-Control' => $fichier === 'congo.pmtiles' ? 'public, max-age=86400' : 'public, max-age=3600',
             'X-Robots-Tag' => 'noindex',
         ]);
+        $taille = filesize($chemin);
+        $modifie = filemtime($chemin);
+        if ($taille !== false && $modifie !== false) {
+            $reponse->setEtag(sprintf('%x-%x', $taille, $modifie));
+        }
+
+        return $reponse;
     }
 }

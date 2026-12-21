@@ -123,7 +123,7 @@ async function explorer(bloc) {
     if (!el('fond')) return;
     try {
         const { dessiner } = await import('./carte/fond.js');
-        carte = await dessiner(el, bloc.dataset.ecole, resume);
+        carte = await dessiner(el, bloc.dataset.ecole, resume, selection);
         carte.actualiser(selection, personnel);
     } catch {
         el('fond').parentElement.hidden = true;

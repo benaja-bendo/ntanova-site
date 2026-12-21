@@ -38,15 +38,30 @@ it('sert le fond PMTiles en requêtes partielles (HTTP 206) et active les tuiles
     Campus::factory()->publiee()->create(['public_number' => 732999, 'public_slug' => 'ecole-carte', 'latitude' => -4.25, 'longitude' => 15.28]);
 
     $this->get('/carte/congo.pmtiles')->assertNotFound();
-    $this->get('/ecoles/?vue=carte')->assertOk()->assertSee('data-rues="0"', false);
+    $this->get('/ecoles/?vue=carte')->assertOk()
+        ->assertSee('data-rues="0"', false)
+        ->assertSee('© les contributeurs d’OpenStreetMap', false);
 
     Storage::disk('local')->put(CarteController::TUILES, str_repeat('PMTilesData12345', 16));
-    $this->get('/ecoles/?vue=carte')->assertOk()->assertSee('data-rues="1"', false)->assertSee('data-tuiles="/carte/congo.pmtiles"', false);
+    $pageLocale = $this->get('/ecoles/?vue=carte')->assertOk()
+        ->assertSee('data-rues="1"', false)
+        ->assertSee('data-tuiles="/carte/congo.pmtiles"', false);
+    expect($pageLocale->headers->get('Content-Security-Policy'))->toContain("connect-src 'self';")
+        ->and($pageLocale->headers->get('Cache-Control'))->toContain('no-store');
 
     $partiel = $this->withHeaders(['Range' => 'bytes=0-63'])->get('/carte/congo.pmtiles');
-    $partiel->assertStatus(206)->assertHeader('Accept-Ranges', 'bytes')->assertHeader('Content-Range', 'bytes 0-63/256');
-    expect(strlen($partiel->streamedContent()))->toBe(64);
+    $partiel->assertStatus(206)
+        ->assertHeader('Accept-Ranges', 'bytes')
+        ->assertHeader('Content-Range', 'bytes 0-63/256')
+        ->assertHeader('X-Robots-Tag', 'noindex');
+    expect($partiel->headers->get('ETag'))->not->toBeNull()
+        ->and($partiel->headers->get('Cache-Control'))->toContain('public')
+        ->and($partiel->headers->get('Cache-Control'))->toContain('max-age=86400')
+        ->and(strlen($partiel->streamedContent()))->toBe(64);
 
     config(['espaces.tuiles_url' => 'https://tuiles.ntanova.com/congo.pmtiles']);
-    $this->get('/ecoles/?vue=carte')->assertOk()->assertSee('data-tuiles="https://tuiles.ntanova.com/congo.pmtiles"', false);
+    $pageExterne = $this->get('/ecoles/?vue=carte')->assertOk()
+        ->assertSee('data-tuiles="https://tuiles.ntanova.com/congo.pmtiles"', false);
+    expect($pageExterne->headers->get('Content-Security-Policy'))
+        ->toContain("connect-src 'self' https://tuiles.ntanova.com;");
 });
