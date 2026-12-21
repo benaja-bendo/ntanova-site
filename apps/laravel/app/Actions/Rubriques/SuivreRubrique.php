@@ -126,9 +126,9 @@ final class SuivreRubrique
             $actif->setRelation('fonction', SchoolFunction::query()->sharedLock()->findOrFail($actif->school_function_id));
         }
 
-        $permission = ($item->section === 'photos' && ($item->payload['apres']['kind'] ?? $item->payload['kind'] ?? null) === 'logo')
-            ? PermissionEcole::ProposerCommun
-            : PermissionEcole::ProposerSite;
+        $toucheCommun = ($item->section === 'photos' && ($item->payload['apres']['kind'] ?? $item->payload['kind'] ?? null) === 'logo')
+            || ($item->section === 'identite' && (bool) ($item->payload['touche_commun'] ?? false));
+        $permission = $toucheCommun ? PermissionEcole::ProposerCommun : PermissionEcole::ProposerSite;
 
         $autorise = $actif !== null
             && Campus::query()->visiblesPar($auteur, $actif, $permission)->whereKey($item->campus_id)->exists();

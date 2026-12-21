@@ -8,10 +8,14 @@
 @endphp
 <article class="dossier">
     <p>
-        <strong>{{ CampusSectionProposal::RUBRIQUES[$item->section] ?? $item->section }}</strong>
+        @if ($item->urgent)<span class="pastille-etat pastille-urgent">Prioritaire · Retrait urgent</span>@endif
+        <strong>{{ CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section }}</strong>
         · {{ ContenuRubrique::resume($item) }}
-        · <span>{{ CampusSectionProposal::ETATS[$item->status] ?? $item->status }}</span>
+        · <span class="pastille-etat {{ $item->status === 'diffusee' ? 'pastille-publie' : ($item->status === 'refusee' ? 'pastille-urgent' : 'pastille-attente') }}">{{ CampusSectionProposal::ETATS[$item->status] ?? $item->status }}</span>
     </p>
+    @if ($item->urgent && filled($item->urgent_reason))
+        <p><strong>Motif d’urgence :</strong> {{ $item->urgent_reason }}</p>
+    @endif
     @if ($item->section === 'photos' && $item->operation === 'enregistrer' && in_array($item->status, CampusSectionProposal::EN_COURS, true))
         <p><img src="{{ $apercuUrl }}" alt="Aperçu en attente de modération" width="220"></p>
     @endif

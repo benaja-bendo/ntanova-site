@@ -21,10 +21,17 @@ use Illuminate\Support\Carbon;
 
 /**
  * @property list<string> $shifts
+ * @property list<string>|null $teaching_languages
+ * @property list<array<string,mixed>>|null $facts
  * @property list<array<string,mixed>>|null $admissions
  * @property list<array<string,mixed>>|null $accreditations
  * @property list<array<string,mixed>>|null $posts
+ * @property list<array<string,mixed>>|null $openings
+ * @property list<array<string,mixed>>|null $class_sizes
+ * @property bool $show_openings_public
+ * @property bool $show_class_sizes_public
  * @property Publication $publication
+ * @property Carbon|null $located_at
  * @property Carbon|null $surveyed_at
  * @property Carbon|null $retired_at
  */

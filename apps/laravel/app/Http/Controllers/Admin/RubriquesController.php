@@ -21,7 +21,7 @@ final class RubriquesController extends Controller
 
         $champs = $request->validate([
             'recherche' => 'nullable|string|max:100',
-            'rubrique' => 'nullable|in:'.implode(',', array_keys(CampusSectionProposal::RUBRIQUES)),
+            'rubrique' => 'nullable|in:'.implode(',', array_keys(CampusSectionProposal::TOUTES_RUBRIQUES)),
         ]);
         $recherche = $champs['recherche'] ?? '';
         $rubrique = $champs['rubrique'] ?? '';
@@ -36,6 +36,7 @@ final class RubriquesController extends Controller
             ->whereHas('campus', fn ($q) => $q->publiques()->ouvert())
             ->when($rubrique !== '', fn ($q) => $q->where('section', $rubrique))
             ->when(! $relecture, fn ($q) => $q->where('status', 'acceptee'))
+            ->orderByDesc('urgent')
             ->orderByRaw("case when status = 'acceptee' then 0 when status = 'envoyee' then 1 else 2 end")
             ->orderBy('id')->paginate(12)->appends(['recherche' => $recherche, 'rubrique' => $rubrique]);
 

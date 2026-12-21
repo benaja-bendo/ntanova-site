@@ -4,10 +4,16 @@ namespace App\Actions\Rubriques;
 
 use App\Actions\Reprise\GenererWebp;
 use App\Actions\Reprise\LireVitrine;
+use App\Enums\RubriquePublique;
 use App\Exceptions\RepriseImpossible;
 use App\Models\Campus;
+use App\Models\CampusCycle;
 use App\Models\CampusMedia;
 use App\Models\CampusSectionProposal;
+use App\Models\PageProposal;
+use App\Models\PublicationAgreement;
+use App\Models\User;
+use App\Support\Enseignement;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -30,6 +36,51 @@ final class ContenuRubrique
         'bibliotheque' => 'Bibliothèque',
         'sport' => 'Sport',
         'autre' => 'Autre vue',
+    ];
+
+    public const LANGUES = [
+        'fr' => 'Français',
+        'en' => 'Anglais',
+        'es' => 'Espagnol',
+        'de' => 'Allemand',
+        'ar' => 'Arabe',
+        'zh' => 'Chinois',
+        'pt' => 'Portugais',
+        'ln' => 'Lingala',
+        'kg' => 'Kituba',
+    ];
+
+    public const EQUIPEMENTS = [
+        'electricite' => 'Électricité',
+        'eau' => 'Eau',
+        'cantine' => 'Cantine',
+        'transport' => 'Transport scolaire',
+        'bibliotheque' => 'Bibliothèque',
+        'informatique' => 'Salle informatique',
+        'terrain_sport' => 'Terrain de sport',
+        'cloture' => 'Clôture',
+        'toilettes' => 'Toilettes',
+    ];
+
+    public const ETATS_EQUIPEMENT = [
+        'present' => 'Présent',
+        'absent' => 'Absent',
+        'non_precise' => 'Non précisé',
+    ];
+
+    public const ETATS_PLACES = [
+        'disponibles' => 'Places disponibles',
+        'peu' => 'Peu de places',
+        'complet' => 'Complet',
+        'autre' => 'Situation particulière',
+    ];
+
+    public const TRANCHES_EFFECTIFS = [
+        'moins_de_20' => 'Moins de 20 élèves',
+        '20_a_34' => '20 à 34 élèves',
+        '35_a_49' => '35 à 49 élèves',
+        '50_et_plus' => '50 élèves ou plus',
+        'autre' => 'Effectif à préciser',
     ];
 
     public const ETAPES_ADMISSION = [
@@ -114,11 +165,17 @@ final class ContenuRubrique
 
     /**
      * @param  array<string,mixed>  $champs
-     * @return array{payload:array<string,mixed>,evidence:array<string,mixed>|null,target_key:?string,kind?:string}
+     * @return array{payload:array<string,mixed>,evidence:array<string,mixed>|null,target_key:?string,kind?:string,touche_commun?:bool}
      */
     public function validerEnregistrement(Campus $site, string $rubrique, array $champs, bool $parEcole, ?UploadedFile $fichier = null): array
     {
         return match ($rubrique) {
+            'identite' => $this->validerIdentite($site, $champs),
+            'localisation' => $this->validerLocalisation($champs),
+            'enseignement' => $this->validerEnseignement($site, $champs),
+            'equipements' => $this->validerEquipements($champs),
+            'places_effectifs' => $this->validerPlacesEffectifs($site, $champs),
+            'mot_direction' => $this->validerMotDirection($champs),
             'photos' => $this->validerPhoto($site, $champs, $fichier),
             'admissions' => $this->validerAdmission($champs),
             'agrements' => $this->validerAgrement($site, $champs),
@@ -128,7 +185,7 @@ final class ContenuRubrique
     }
 
     /**
-     * @return array{payload:array<string,mixed>,target_key:string,kind?:string}
+     * @return array{payload:array<string,mixed>,target_key:string,kind?:string,touche_commun?:bool}
      */
     public function validerRetrait(Campus $site, string $rubrique, string $cible): array
     {
@@ -138,6 +195,7 @@ final class ContenuRubrique
             return [
                 'target_key' => $media->id,
                 'kind' => $media->kind,
+                'touche_commun' => $media->kind === 'logo',
                 'payload' => [
                     'media_id' => $media->id,
                     'kind' => $media->kind,
@@ -145,6 +203,27 @@ final class ContenuRubrique
                     'caption' => $media->caption,
                     'subject' => $media->subject,
                 ],
+            ];
+        }
+
+        if ($rubrique === 'telephone') {
+            $accord = PublicationAgreement::query()->where('campus_id', $site->id)
+                ->where('section', RubriquePublique::Telephone)->affiches()->latest('agreed_at')->first();
+            $numero = $accord?->payload['numero'] ?? $site->public_phone;
+            abort_unless(filled($numero), 404);
+
+            return [
+                'target_key' => (string) $numero,
+                'payload' => ['numero' => (string) $numero],
+            ];
+        }
+
+        if ($rubrique === 'mot_direction') {
+            abort_unless(filled($site->statement_body), 404);
+
+            return [
+                'target_key' => 'mot',
+                'payload' => ['avant' => ['statement_body' => $site->statement_body, 'statement_stated_on' => $site->statement_stated_on]],
             ];
         }
 
@@ -173,7 +252,316 @@ final class ContenuRubrique
     }
 
     /** @param array<string,mixed> $champs
-     * @return array{payload:array<string,mixed>,evidence:array<string,mixed>|null,target_key:?string,kind:string}
+     * @return array{payload:array<string,mixed>,evidence:null,target_key:string,touche_commun:bool}
+     */
+    private function validerIdentite(Campus $site, array $champs): array
+    {
+        $ecole = $site->institution;
+        $anneeMax = (int) now('Africa/Brazzaville')->year;
+        $donnees = Validator::make($champs, [
+            'label' => ['nullable', 'string', 'max:120'],
+            'name' => ['nullable', 'string', 'max:160'],
+            'acronym' => ['nullable', 'string', 'max:24'],
+            'kind' => ['nullable', 'in:'.implode(',', array_keys(Enseignement::TYPES))],
+            'founded_year' => ['nullable', 'integer', 'min:1850', 'max:'.$anneeMax],
+            'website_url' => ['nullable', 'string', 'max:300'],
+            'facebook_url' => ['nullable', 'string', 'max:300'],
+            'facebook_public' => ['nullable', 'boolean'],
+        ])->validate();
+
+        $siteLabel = array_key_exists('label', $champs) ? self::textePropre($donnees['label'] ?? null) : $site->label;
+
+        $commun = [
+            'name' => array_key_exists('name', $champs) ? (self::textePropre($donnees['name'] ?? null) ?? $ecole->name) : $ecole->name,
+            'acronym' => array_key_exists('acronym', $champs) ? self::textePropre($donnees['acronym'] ?? null) : $ecole->acronym,
+            'kind' => array_key_exists('kind', $champs) && filled($donnees['kind'] ?? null) ? $donnees['kind'] : $ecole->kind,
+            'founded_year' => array_key_exists('founded_year', $champs)
+                ? (filled($donnees['founded_year'] ?? null) ? (int) $donnees['founded_year'] : null)
+                : $ecole->founded_year,
+            'website_url' => array_key_exists('website_url', $champs) ? self::urlWeb($donnees['website_url'] ?? null, 'website_url') : $ecole->website_url,
+            'facebook_url' => array_key_exists('facebook_url', $champs) ? self::urlHttps($donnees['facebook_url'] ?? null, 'facebook_url') : $ecole->facebook_url,
+            'facebook_public' => array_key_exists('facebook_public', $champs) ? (bool) $donnees['facebook_public'] : (bool) $ecole->facebook_public,
+        ];
+
+        $avantCommun = [
+            'name' => $ecole->name,
+            'acronym' => $ecole->acronym,
+            'kind' => $ecole->kind,
+            'founded_year' => $ecole->founded_year,
+            'website_url' => $ecole->website_url,
+            'facebook_url' => $ecole->facebook_url,
+            'facebook_public' => (bool) $ecole->facebook_public,
+        ];
+
+        $toucheCommun = $commun !== $avantCommun;
+
+        return [
+            'target_key' => 'identite',
+            'touche_commun' => $toucheCommun,
+            'payload' => [
+                'apres' => ['label' => $siteLabel] + $commun,
+                'touche_commun' => $toucheCommun,
+            ],
+            'evidence' => null,
+        ];
+    }
+
+    /** @param array<string,mixed> $champs
+     * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
+     */
+    private function validerLocalisation(array $champs): array
+    {
+        $donnees = Validator::make($champs, [
+            'city' => ['required', 'string', 'max:120'],
+            'district' => ['nullable', 'string', 'max:120'],
+            'neighbourhood' => ['nullable', 'string', 'max:120'],
+            'landmark' => ['nullable', 'string', 'max:250'],
+            'latitude' => ['nullable', 'numeric', 'between:-6,5'],
+            'longitude' => ['nullable', 'numeric', 'between:10,20'],
+        ], [
+            'latitude.between' => 'La latitude doit se situer en République du Congo (-6 à 5).',
+            'longitude.between' => 'La longitude doit se situer en République du Congo (10 à 20).',
+        ])->validate();
+
+        $lat = isset($donnees['latitude']) && $donnees['latitude'] !== '' ? round((float) $donnees['latitude'], 6) : null;
+        $lon = isset($donnees['longitude']) && $donnees['longitude'] !== '' ? round((float) $donnees['longitude'], 6) : null;
+        if (($lat === null) !== ($lon === null)) {
+            throw ValidationException::withMessages(['latitude' => 'Renseignez à la fois la latitude et la longitude, ou laissez les deux vides.']);
+        }
+
+        return [
+            'target_key' => 'localisation',
+            'payload' => [
+                'apres' => [
+                    'city' => trim($donnees['city']),
+                    'district' => self::textePropre($donnees['district'] ?? null),
+                    'neighbourhood' => self::textePropre($donnees['neighbourhood'] ?? null),
+                    'landmark' => self::textePropre($donnees['landmark'] ?? null),
+                    'latitude' => $lat,
+                    'longitude' => $lon,
+                ],
+            ],
+            'evidence' => null,
+        ];
+    }
+
+    /** @param array<string,mixed> $champs
+     * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
+     */
+    private function validerEnseignement(Campus $site, array $champs): array
+    {
+        $jour = self::jour();
+        $donnees = Validator::make($champs, [
+            'cycles' => ['required', 'array', 'min:1'],
+            'cycles.*' => ['required', 'string', 'in:'.implode(',', array_keys(Enseignement::CYCLES))],
+            'teaching_languages' => ['nullable', 'array'],
+            'teaching_languages.*' => ['string', 'in:'.implode(',', array_keys(self::LANGUES))],
+            'shifts' => ['nullable', 'array'],
+            'shifts.*' => ['string', 'in:'.implode(',', array_keys(PageProposal::HORAIRES))],
+            'curriculum_note' => ['nullable', 'string', 'max:300'],
+            'declared_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
+        ], [
+            'cycles.required' => 'Choisissez au moins un cycle ou niveau d’enseignement.',
+            'declared_on.before_or_equal' => 'La date de déclaration ne peut pas être dans le futur.',
+        ])->validate();
+
+        $cycles = array_values(array_unique($donnees['cycles']));
+        $retires = array_diff($site->cycles()->actifs()->pluck('cycle')->all(), $cycles);
+        if ($retires !== []) {
+            $bloques = $site->programs()->actifs()->whereIn('cycle', $retires)->exists()
+                || $site->fees()->actifs()->whereIn('cycle', $retires)->exists();
+            if ($bloques) {
+                throw ValidationException::withMessages([
+                    'cycles' => 'Retirez d’abord les formations ou tarifs rattachés aux cycles que vous souhaitez décocher.',
+                ]);
+            }
+        }
+
+        $langues = array_values(array_unique($donnees['teaching_languages'] ?? []));
+        $horaires = array_values(array_unique($donnees['shifts'] ?? []));
+
+        return [
+            'target_key' => 'enseignement',
+            'payload' => [
+                'apres' => [
+                    'cycles' => $cycles,
+                    'teaching_languages' => $langues,
+                    'shifts' => $horaires,
+                    'curriculum_note' => self::textePropre($donnees['curriculum_note'] ?? null),
+                    'declared_on' => $donnees['declared_on'],
+                ],
+            ],
+            'evidence' => null,
+        ];
+    }
+
+    /** @param array<string,mixed> $champs
+     * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
+     */
+    private function validerEquipements(array $champs): array
+    {
+        $jour = self::jour();
+        $donnees = Validator::make($champs, [
+            'observed_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
+            'equipements' => ['required', 'array'],
+        ], [
+            'observed_on.before_or_equal' => 'La date de déclaration ne peut pas être dans le futur.',
+        ])->validate();
+
+        $faits = [];
+        foreach (self::EQUIPEMENTS as $cle => $libelle) {
+            $ligne = is_array($donnees['equipements'][$cle] ?? null) ? $donnees['equipements'][$cle] : null;
+            if (! $ligne || empty($ligne['value'])) {
+                continue;
+            }
+            $valeur = (string) $ligne['value'];
+            if (! array_key_exists($valeur, self::ETATS_EQUIPEMENT)) {
+                throw ValidationException::withMessages(['equipements' => 'État d’équipement invalide pour « '.$libelle.' ».']);
+            }
+            $note = self::textePropre($ligne['note'] ?? null);
+            if ($note !== null && mb_strlen($note) > 120) {
+                throw ValidationException::withMessages(['equipements' => 'La précision pour « '.$libelle.' » doit rester sous 120 caractères.']);
+            }
+            $faits[] = [
+                'key' => $cle,
+                'label' => $libelle,
+                'value' => $valeur,
+                'source' => 'ecole',
+                'observed_on' => $donnees['observed_on'],
+                'note' => $note,
+            ];
+        }
+
+        if ($faits === []) {
+            throw ValidationException::withMessages(['equipements' => 'Renseignez au moins un équipement avant d’envoyer.']);
+        }
+
+        return [
+            'target_key' => 'equipements',
+            'payload' => ['apres' => ['facts' => $faits, 'observed_on' => $donnees['observed_on']]],
+            'evidence' => null,
+        ];
+    }
+
+    /** @param array<string,mixed> $champs
+     * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
+     */
+    private function validerPlacesEffectifs(Campus $site, array $champs): array
+    {
+        $jour = self::jour();
+        $cyclesActifs = $site->cycles()->actifs()->pluck('cycle')->all();
+        $donnees = Validator::make($champs, [
+            'show_openings_public' => ['nullable', 'boolean'],
+            'show_class_sizes_public' => ['nullable', 'boolean'],
+            'openings' => ['nullable', 'array', 'max:20'],
+            'class_sizes' => ['nullable', 'array', 'max:20'],
+        ])->validate();
+
+        $places = [];
+        foreach ($donnees['openings'] ?? [] as $ligne) {
+            if (! is_array($ligne)) {
+                continue;
+            }
+            $cycle = self::textePropre($ligne['cycle'] ?? null);
+            $etat = self::textePropre($ligne['state'] ?? null);
+            if ($cycle === null && $etat === null) {
+                continue;
+            }
+            if ($cycle === null || ! in_array($cycle, $cyclesActifs, true)) {
+                throw ValidationException::withMessages(['openings' => 'Chaque ligne de places doit porter sur un cycle actif de ce site.']);
+            }
+            if ($etat === null || ! array_key_exists($etat, self::ETATS_PLACES)) {
+                throw ValidationException::withMessages(['openings' => 'Choisissez un état de disponibilité valide.']);
+            }
+            $ditLe = self::textePropre($ligne['said_on'] ?? null) ?? $jour;
+            $expireLe = self::textePropre($ligne['expires_on'] ?? null);
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $ditLe) || $ditLe > $jour) {
+                throw ValidationException::withMessages(['openings' => 'La date d’annonce des places ne peut pas être dans le futur.']);
+            }
+            if ($expireLe === null || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $expireLe) || $expireLe < $ditLe) {
+                throw ValidationException::withMessages(['openings' => 'Indiquez une date de validité égale ou postérieure à la date d’annonce.']);
+            }
+            $places[] = [
+                'cycle' => $cycle,
+                'level_label' => self::textePropre($ligne['level_label'] ?? null),
+                'state' => $etat,
+                'detail' => self::textePropre($ligne['detail'] ?? null),
+                'said_on' => $ditLe,
+                'expires_on' => $expireLe,
+            ];
+        }
+
+        $effectifs = [];
+        foreach ($donnees['class_sizes'] ?? [] as $ligne) {
+            if (! is_array($ligne)) {
+                continue;
+            }
+            $cycle = self::textePropre($ligne['cycle'] ?? null);
+            $tranche = self::textePropre($ligne['band'] ?? null);
+            if ($cycle === null && $tranche === null) {
+                continue;
+            }
+            if ($cycle === null || ! in_array($cycle, $cyclesActifs, true)) {
+                throw ValidationException::withMessages(['class_sizes' => 'Chaque ligne d’effectif doit porter sur un cycle actif de ce site.']);
+            }
+            if ($tranche === null || ! array_key_exists($tranche, self::TRANCHES_EFFECTIFS)) {
+                throw ValidationException::withMessages(['class_sizes' => 'Choisissez une tranche d’effectif valide.']);
+            }
+            $ditLe = self::textePropre($ligne['said_on'] ?? null) ?? $jour;
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $ditLe) || $ditLe > $jour) {
+                throw ValidationException::withMessages(['class_sizes' => 'La date d’annonce des effectifs ne peut pas être dans le futur.']);
+            }
+            $effectifs[] = [
+                'cycle' => $cycle,
+                'level_label' => self::textePropre($ligne['level_label'] ?? null),
+                'band' => $tranche,
+                'detail' => self::textePropre($ligne['detail'] ?? null),
+                'said_on' => $ditLe,
+            ];
+        }
+
+        return [
+            'target_key' => 'places_effectifs',
+            'payload' => [
+                'apres' => [
+                    'show_openings_public' => (bool) ($donnees['show_openings_public'] ?? false),
+                    'show_class_sizes_public' => (bool) ($donnees['show_class_sizes_public'] ?? false),
+                    'openings' => $places,
+                    'class_sizes' => $effectifs,
+                ],
+            ],
+            'evidence' => null,
+        ];
+    }
+
+    /** @param array<string,mixed> $champs
+     * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
+     */
+    private function validerMotDirection(array $champs): array
+    {
+        $jour = self::jour();
+        $donnees = Validator::make($champs, [
+            'statement_body' => ['required', 'string', 'max:600'],
+            'statement_stated_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
+        ], [
+            'statement_body.required' => 'Rédigez le mot de la direction (600 caractères au plus).',
+            'statement_stated_on.before_or_equal' => 'La date de déclaration ne peut pas être dans le futur.',
+        ])->validate();
+
+        return [
+            'target_key' => 'mot',
+            'payload' => [
+                'apres' => [
+                    'statement_body' => trim($donnees['statement_body']),
+                    'statement_stated_on' => $donnees['statement_stated_on'],
+                ],
+            ],
+            'evidence' => null,
+        ];
+    }
+
+    /** @param array<string,mixed> $champs
+     * @return array{payload:array<string,mixed>,evidence:array<string,mixed>|null,target_key:?string,kind:string,touche_commun:bool}
      */
     private function validerPhoto(Campus $site, array $champs, ?UploadedFile $fichier): array
     {
@@ -220,6 +608,7 @@ final class ContenuRubrique
 
         return [
             'kind' => $kind,
+            'touche_commun' => $kind === 'logo',
             'target_key' => null,
             'payload' => [
                 'apres' => [
@@ -245,7 +634,7 @@ final class ContenuRubrique
     }
 
     /** @param array<string,mixed> $champs
-     * @return array{payload:array<string,mixed>,evidence:array<string,mixed>|null,target_key:string}
+     * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
      */
     private function validerAdmission(array $champs): array
     {
@@ -337,7 +726,7 @@ final class ContenuRubrique
     }
 
     /** @param array<string,mixed> $champs
-     * @return array{payload:array<string,mixed>,evidence:array<string,mixed>|null,target_key:?string}
+     * @return array{payload:array<string,mixed>,evidence:array<string,mixed>,target_key:string}
      */
     private function validerAgrement(Campus $site, array $champs): array
     {
@@ -371,11 +760,7 @@ final class ContenuRubrique
             throw ValidationException::withMessages(['issued_on' => 'Indiquez la date du document vu.']);
         }
 
-        $urlBrute = self::textePropre($donnees['source_url'] ?? null);
-        $url = $urlBrute !== null ? LireVitrine::lien($urlBrute) : null;
-        if ($urlBrute !== null && $url === null) {
-            throw ValidationException::withMessages(['source_url' => 'L’adresse source doit commencer par https:// et rester valide.']);
-        }
+        $url = self::urlHttps($donnees['source_url'] ?? null, 'source_url');
 
         $apres = [
             'program_id' => $programId,
@@ -401,7 +786,7 @@ final class ContenuRubrique
     }
 
     /** @param array<string,mixed> $champs
-     * @return array{payload:array<string,mixed>,evidence:array<string,mixed>,target_key:?string}
+     * @return array{payload:array<string,mixed>,evidence:array<string,mixed>,target_key:string}
      */
     private function validerActualite(Campus $site, array $champs, bool $parEcole): array
     {
@@ -462,10 +847,17 @@ final class ContenuRubrique
         ];
     }
 
-    public function appliquer(CampusSectionProposal $item, Campus $site): void
+    public function appliquer(CampusSectionProposal $item, Campus $site, User $acteur): void
     {
         match ($item->section) {
+            'identite' => $this->appliquerIdentite($item, $site),
+            'localisation' => $this->appliquerLocalisation($item, $site),
+            'enseignement' => $this->appliquerEnseignement($item, $site),
+            'equipements' => $this->appliquerEquipements($item, $site),
+            'places_effectifs' => $this->appliquerPlacesEffectifs($item, $site),
+            'mot_direction' => $this->appliquerMotDirection($item, $site),
             'photos' => $this->appliquerPhoto($item, $site),
+            'telephone' => $this->appliquerRetraitTelephone($site, $acteur),
             'admissions' => $this->appliquerAdmission($item, $site),
             'agrements' => $this->appliquerAgrement($item, $site),
             'actualites' => $this->appliquerActualite($item, $site),
@@ -494,31 +886,149 @@ final class ContenuRubrique
     public static function resume(CampusSectionProposal $item): string
     {
         $apres = $item->payload['apres'] ?? null;
-        if ($item->section === 'photos') {
-            if ($item->operation === 'retirer') {
-                $genre = self::GENRES_MEDIA[$item->payload['kind'] ?? ''] ?? ($item->payload['kind'] === 'signboard' ? 'Enseigne' : 'Photo');
+        $prefixe = $item->urgent ? '[URGENT] ' : '';
 
-                return 'Retirer : '.$genre.(! empty($item->payload['caption']) ? ' — '.$item->payload['caption'] : '');
+        return $prefixe.match ($item->section) {
+            'identite' => 'Identité : '.($apres['name'] ?? '').(! empty($apres['label']) ? ' — '.$apres['label'] : ''),
+            'localisation' => 'Localisation : '.implode(' · ', array_filter([$apres['city'] ?? null, $apres['district'] ?? null, $apres['neighbourhood'] ?? null])),
+            'enseignement' => 'Enseignement : '.implode(', ', array_map(fn (string $c): string => Enseignement::CYCLES[$c] ?? $c, $apres['cycles'] ?? [])),
+            'equipements' => 'Équipements : '.count($apres['facts'] ?? []).' élément(s) déclaré(s)',
+            'places_effectifs' => 'Places & effectifs : '.count($apres['openings'] ?? []).' place(s), '.count($apres['class_sizes'] ?? []).' effectif(s)',
+            'mot_direction' => $item->operation === 'retirer' ? 'Retirer le mot de la direction' : 'Mot de la direction : '.Str::limit((string) ($apres['statement_body'] ?? ''), 60),
+            'telephone' => 'Retirer le numéro public +'.($item->payload['numero'] ?? ''),
+            'photos' => $item->operation === 'retirer'
+                ? 'Retirer : '.(self::GENRES_MEDIA[$item->payload['kind'] ?? ''] ?? ($item->payload['kind'] === 'signboard' ? 'Enseigne' : 'Photo'))
+                    .(! empty($item->payload['caption']) ? ' — '.$item->payload['caption'] : '')
+                : (self::GENRES_MEDIA[$apres['kind'] ?? ''] ?? 'Photo').(! empty($apres['caption']) ? ' — '.$apres['caption'] : ''),
+            'admissions' => ($item->operation === 'retirer' ? 'Retirer l’admission ' : 'Admission ').($item->target_key ?? ($apres['school_year'] ?? '')),
+            'agrements' => (function () use ($item, $apres): string {
+                $source = $item->operation === 'retirer' ? ($item->payload['avant'] ?? []) : ($apres ?? []);
+                $type = ($source['custom_kind'] ?? null) ?: (self::GENRES_AGREMENT[$source['kind'] ?? ''] ?? 'Référence');
+
+                return ($item->operation === 'retirer' ? 'Retirer : ' : '').$type.' · '.($source['reference'] ?? '');
+            })(),
+            'actualites' => (function () use ($item, $apres): string {
+                $source = $item->operation === 'retirer' ? ($item->payload['avant'] ?? []) : ($apres ?? []);
+
+                return ($item->operation === 'retirer' ? 'Retirer : ' : '').($source['title'] ?? 'Actualité');
+            })(),
+            default => CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section,
+        };
+    }
+
+    private function appliquerIdentite(CampusSectionProposal $item, Campus $site): void
+    {
+        $apres = $item->payload['apres'];
+        $site->label = $apres['label'] ?? null;
+        if ($item->payload['touche_commun'] ?? false) {
+            $ecole = $site->institution()->lockForUpdate()->firstOrFail();
+            $ecole->name = $apres['name'];
+            $ecole->acronym = $apres['acronym'];
+            $ecole->kind = $apres['kind'];
+            $ecole->founded_year = $apres['founded_year'];
+            $ecole->website_url = $apres['website_url'];
+            $ecole->facebook_url = $apres['facebook_url'];
+            $ecole->facebook_public = (bool) $apres['facebook_public'];
+            $ecole->save();
+        }
+    }
+
+    private function appliquerLocalisation(CampusSectionProposal $item, Campus $site): void
+    {
+        $apres = $item->payload['apres'];
+        $site->city = $apres['city'];
+        $site->district = $apres['district'];
+        $site->neighbourhood = $apres['neighbourhood'];
+        $site->landmark = $apres['landmark'];
+        $coordsChangees = $site->latitude != $apres['latitude'] || $site->longitude != $apres['longitude'];
+        $site->latitude = $apres['latitude'];
+        $site->longitude = $apres['longitude'];
+        if ($coordsChangees) {
+            $site->position_source = $apres['latitude'] !== null ? ($item->membership_id ? 'ecole' : 'administration') : null;
+            $site->located_at = $apres['latitude'] !== null ? now() : null;
+        }
+    }
+
+    private function appliquerEnseignement(CampusSectionProposal $item, Campus $site): void
+    {
+        $apres = $item->payload['apres'];
+        $voulus = $apres['cycles'];
+        $actuels = CampusCycle::query()->where('campus_id', $site->id)->lockForUpdate()->get()->keyBy('cycle');
+
+        foreach ($actuels as $cycle => $ligne) {
+            if (! in_array($cycle, $voulus, true) && $ligne->retired_at === null) {
+                if ($site->programs()->actifs()->where('cycle', $cycle)->exists() || $site->fees()->actifs()->where('cycle', $cycle)->exists()) {
+                    throw ValidationException::withMessages(['cycles' => 'Un cycle retiré porte encore des formations ou tarifs actifs.']);
+                }
+                $ligne->retired_at = now();
+                $ligne->save();
             }
-
-            return (self::GENRES_MEDIA[$apres['kind'] ?? ''] ?? 'Photo').(! empty($apres['caption']) ? ' — '.$apres['caption'] : '');
         }
-        if ($item->section === 'admissions') {
-            return ($item->operation === 'retirer' ? 'Retirer l’admission ' : 'Admission ').($item->target_key ?? ($apres['school_year'] ?? ''));
-        }
-        if ($item->section === 'agrements') {
-            $source = $item->operation === 'retirer' ? ($item->payload['avant'] ?? []) : ($apres ?? []);
-            $type = ($source['custom_kind'] ?? null) ?: (self::GENRES_AGREMENT[$source['kind'] ?? ''] ?? 'Référence');
-
-            return ($item->operation === 'retirer' ? 'Retirer : ' : '').$type.' · '.($source['reference'] ?? '');
-        }
-        if ($item->section === 'actualites') {
-            $source = $item->operation === 'retirer' ? ($item->payload['avant'] ?? []) : ($apres ?? []);
-
-            return ($item->operation === 'retirer' ? 'Retirer : ' : '').($source['title'] ?? 'Actualité');
+        foreach ($voulus as $cycle) {
+            $ligne = $actuels->get($cycle);
+            if ($ligne) {
+                if ($ligne->retired_at !== null) {
+                    $ligne->retired_at = null;
+                    $ligne->save();
+                }
+            } else {
+                $nouveau = new CampusCycle;
+                $nouveau->campus_id = $site->id;
+                $nouveau->cycle = $cycle;
+                $nouveau->save();
+            }
         }
 
-        return CampusSectionProposal::RUBRIQUES[$item->section] ?? $item->section;
+        $source = $item->membership_id ? 'ecole' : 'administration';
+        $site->teaching_languages = $apres['teaching_languages'];
+        $site->languages_source = $apres['teaching_languages'] !== [] ? $source : null;
+        $site->languages_declared_on = $apres['teaching_languages'] !== [] ? $apres['declared_on'] : null;
+        $site->shifts = $apres['shifts'];
+        $site->shifts_source = $apres['shifts'] !== [] ? $source : null;
+        $site->shifts_declared_on = $apres['shifts'] !== [] ? $apres['declared_on'] : null;
+        $site->curriculum_note = $apres['curriculum_note'];
+    }
+
+    private function appliquerEquipements(CampusSectionProposal $item, Campus $site): void
+    {
+        $nouveaux = collect($item->payload['apres']['facts'] ?? []);
+        $clesRemplacees = $nouveaux->pluck('key')->all();
+        $conserves = collect($site->facts ?? [])->reject(
+            fn (array $f): bool => ($f['source'] ?? '') === 'ecole' || in_array($f['key'] ?? '', $clesRemplacees, true),
+        );
+        $site->facts = $conserves->concat($nouveaux)->values()->all();
+    }
+
+    private function appliquerPlacesEffectifs(CampusSectionProposal $item, Campus $site): void
+    {
+        $apres = $item->payload['apres'];
+        $site->show_openings_public = (bool) $apres['show_openings_public'];
+        $site->show_class_sizes_public = (bool) $apres['show_class_sizes_public'];
+        $site->openings = $apres['openings'];
+        $site->class_sizes = $apres['class_sizes'];
+    }
+
+    private function appliquerMotDirection(CampusSectionProposal $item, Campus $site): void
+    {
+        if ($item->operation === 'retirer') {
+            $site->statement_body = null;
+            $site->statement_stated_on = null;
+
+            return;
+        }
+        $apres = $item->payload['apres'];
+        $site->statement_body = $apres['statement_body'];
+        $site->statement_stated_on = $apres['statement_stated_on'];
+    }
+
+    private function appliquerRetraitTelephone(Campus $site, User $acteur): void
+    {
+        $site->public_phone = null;
+        $site->public_phone_agreed_on = null;
+        foreach (PublicationAgreement::query()->where('campus_id', $site->id)
+            ->where('section', RubriquePublique::Telephone)->whereNull('closed_at')->lockForUpdate()->get() as $accord) {
+            $accord->clore($acteur, 'retire', 'Retrait urgent appliqué.');
+        }
     }
 
     private function appliquerPhoto(CampusSectionProposal $item, Campus $site): void
@@ -652,6 +1162,34 @@ final class ContenuRubrique
             ->sortByDesc(fn (array $p): string => (string) ($p['published_on'] ?? ''))
             ->values()
             ->all();
+    }
+
+    private static function urlWeb(mixed $valeur, string $champ): ?string
+    {
+        $propre = self::textePropre($valeur);
+        if ($propre === null) {
+            return null;
+        }
+        if (! filter_var($propre, FILTER_VALIDATE_URL) || ! Str::startsWith($propre, ['https://', 'http://'])
+            || parse_url($propre, PHP_URL_USER) !== null || parse_url($propre, PHP_URL_PASS) !== null) {
+            throw ValidationException::withMessages([$champ => 'Indiquez une adresse web valide (https://…).']);
+        }
+
+        return $propre;
+    }
+
+    private static function urlHttps(mixed $valeur, string $champ): ?string
+    {
+        $propre = self::textePropre($valeur);
+        if ($propre === null) {
+            return null;
+        }
+        $valide = LireVitrine::lien($propre);
+        if ($valide === null) {
+            throw ValidationException::withMessages([$champ => 'L’adresse doit commencer par https:// et rester valide.']);
+        }
+
+        return $valide;
     }
 
     private static function textePropre(mixed $valeur): ?string

@@ -25,6 +25,7 @@ final class RubriqueController extends Controller
         $acteur = $request->user();
         [$site, $mandat] = $this->proposer->site($acteur, (string) $request->route('site'), $request->route('mandat') ? (string) $request->route('mandat') : null);
         $site->loadMissing([
+            'cycles' => fn ($q) => $q->actifs()->orderBy('cycle'),
             'programs' => fn ($q) => $q->actifs()->orderBy('title'),
             'media' => fn ($q) => $q->actifs()->orderBy('sort_order')->orderBy('id'),
             'institution.media' => fn ($q) => $q->actifs()->orderBy('id'),

@@ -15,7 +15,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-#[Fillable(['name', 'kind'])]
+/**
+ * @property string|null $acronym
+ * @property int|null $founded_year
+ * @property string|null $website_url
+ * @property string|null $facebook_url
+ * @property bool $facebook_public
+ */
+#[Fillable(['name', 'kind', 'acronym', 'founded_year', 'website_url', 'facebook_url', 'facebook_public'])]
 #[UsePolicy(InstitutionPolicy::class)]
 class Institution extends Model
 {

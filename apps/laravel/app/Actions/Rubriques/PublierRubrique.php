@@ -37,7 +37,7 @@ final class PublierRubrique
                 throw ValidationException::withMessages(['version' => 'Une modification des horaires du site est en cours. Terminez son traitement avant de modifier cette page.']);
             }
 
-            $this->contenu->appliquer($item, $site);
+            $this->contenu->appliquer($item, $site, $agent);
             $site->page_version++;
             $site->save();
 

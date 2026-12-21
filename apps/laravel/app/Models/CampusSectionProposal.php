@@ -15,19 +15,31 @@ use Illuminate\Support\Facades\DB;
  * @property array<string,mixed> $payload
  * @property array<string,mixed>|null $evidence
  * @property list<array{geste:string,texte:string}>|null $dialogue
+ * @property bool $urgent
+ * @property string|null $urgent_reason
  * @property Carbon|null $decided_at
  * @property Carbon|null $published_at
  */
-#[Hidden(['payload', 'evidence', 'dialogue', 'author_id', 'confirmed_by', 'membership_id'])]
+#[Hidden(['payload', 'evidence', 'dialogue', 'urgent_reason', 'author_id', 'confirmed_by', 'membership_id'])]
 class CampusSectionProposal extends Model
 {
     use HasUuids;
 
     public const RUBRIQUES = [
+        'identite' => 'Identité et liens',
+        'localisation' => 'Localisation et repère',
+        'enseignement' => 'Cycles, langues et horaires',
+        'equipements' => 'Équipements sur place',
+        'places_effectifs' => 'Places et effectifs',
+        'mot_direction' => 'Mot de la direction',
         'photos' => 'Photos et logo',
         'admissions' => 'Admissions',
         'agrements' => 'Références administratives',
         'actualites' => 'Actualités',
+    ];
+
+    public const TOUTES_RUBRIQUES = self::RUBRIQUES + [
+        'telephone' => 'Téléphone public',
     ];
 
     public const OPERATIONS = [
@@ -47,7 +59,7 @@ class CampusSectionProposal extends Model
 
     public const EN_COURS = ['envoyee', 'precision', 'acceptee'];
 
-    protected $attributes = ['revision' => 1];
+    protected $attributes = ['revision' => 1, 'urgent' => false];
 
     /** @return array<string,string> */
     protected function casts(): array
@@ -56,6 +68,8 @@ class CampusSectionProposal extends Model
             'payload' => 'encrypted:array',
             'evidence' => 'encrypted:array',
             'dialogue' => 'encrypted:array',
+            'urgent' => 'boolean',
+            'urgent_reason' => 'encrypted',
             'decided_at' => 'datetime',
             'published_at' => 'datetime',
         ];
@@ -94,6 +108,7 @@ class CampusSectionProposal extends Model
             'site' => $this->campus_id,
             'rubrique' => $this->section,
             'operation' => $this->operation,
+            'urgent' => $this->urgent,
             'version' => $this->base_version,
             'revision' => $this->revision,
             'etat' => $this->status,

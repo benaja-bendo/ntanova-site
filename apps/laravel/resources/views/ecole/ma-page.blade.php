@@ -1,0 +1,99 @@
+@use('App\Actions\Rubriques\ContenuRubrique')
+@use('App\Models\CampusSectionProposal')
+@php
+    $apercuUrl = $mandat ? route('ecole.ma-page.apercu', [$mandat, $site]) : route('admin.rubriques.apercu-famille', $site);
+    $urgentUrl = $mandat ? route('ecole.ma-page.retrait-urgent', [$mandat, $site]) : route('admin.rubriques.retrait-urgent', $site);
+@endphp
+<x-mise-en-page :titre="'Ma page · '.$site->displayName()" :ecole="$site->institution">
+    @if ($mandat)
+        <x-contexte :mandat="$mandat"/>
+    @else
+        <p><a class="lien-compte" href="{{ route('admin.rubriques.index') }}">Toutes les rubriques (administration)</a></p>
+        <p class="contexte"><strong>Mode préparation assistée NTanova</strong> · {{ $site->institution->name }} · {{ $site->displayName() }} · nº {{ $site->public_number }}</p>
+    @endif
+
+    <p class="indication">Chaque modification proposée ici passe en relecture NTanova avant de paraître sur la page publique.</p>
+
+    <div class="ma-page-barre">
+        <a class="action" href="{{ $apercuUrl }}">Aperçu famille</a>
+        <a class="action-secondaire" href="{{ $site->adressePublique() }}/">Voir la page publique</a>
+        @if ($peutConfirmer)
+            <a class="action-secondaire" href="{{ route('accords.confirmer', [$mandat, $site]) }}">Confirmer la fiche</a>
+        @endif
+    </div>
+
+    @if ($propositionsEnCours->isNotEmpty())
+        <section class="dossier" aria-label="Propositions en attente">
+            <h2 class="mt-0">En cours de relecture ({{ $propositionsEnCours->count() }})</h2>
+            <ul>
+                @foreach ($propositionsEnCours as $item)
+                    <li>
+                        @if ($item->urgent)<span class="pastille-etat pastille-urgent">Prioritaire · Urgent</span>@endif
+                        <strong>{{ CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section }}</strong>
+                        · {{ ContenuRubrique::resume($item) }}
+                        — <span class="pastille-etat pastille-attente">{{ CampusSectionProposal::ETATS[$item->status] ?? $item->status }}</span>
+                    </li>
+                @endforeach
+            </ul>
+        </section>
+    @endif
+
+    @foreach ($groupes as $titreGroupe => $cartes)
+        <section aria-labelledby="groupe-{{ Str::slug($titreGroupe) }}">
+            <h2 id="groupe-{{ Str::slug($titreGroupe) }}">{{ $titreGroupe }}</h2>
+            <div class="ma-page-grille">
+                @foreach ($cartes as $carte)
+                    <a class="carte-rubrique" href="{{ $carte['url'] }}">
+                        <div class="carte-rubrique-haut">
+                            <strong>{{ $carte['titre'] }}</strong>
+                            <span class="pastille-etat pastille-{{ $carte['statut']['classe'] }}">{{ $carte['statut']['libelle'] }}</span>
+                        </div>
+                        <p>{{ $carte['resume'] }}</p>
+                    </a>
+                @endforeach
+            </div>
+        </section>
+    @endforeach
+
+    @if ($mediasRetirables->isNotEmpty() || filled($telephoneRetirable))
+        <section class="bloc-urgent" aria-labelledby="titre-retrait-urgent">
+            <h2 id="titre-retrait-urgent">Demander un retrait urgent</h2>
+            <p class="indication">Passe en tête de file chez NTanova (ex. visage visible sur une photo, ancien numéro réattribué).</p>
+
+            @if ($mediasRetirables->isNotEmpty())
+                <form method="post" action="{{ $urgentUrl }}" aria-label="Retrait urgent d’une photo">
+                    @csrf
+                    <input type="hidden" name="rubrique" value="photos">
+                    <label for="urgent-photo-cible">Photo concernée</label>
+                    <select id="urgent-photo-cible" name="cible" required>
+                        @foreach ($mediasRetirables as $media)
+                            <option value="{{ $media->id }}">
+                                {{ ContenuRubrique::GENRES_MEDIA[$media->kind] ?? ($media->kind === 'signboard' ? 'Enseigne' : $media->kind) }}
+                                @if ($media->caption) — {{ $media->caption }}@endif
+                            </option>
+                        @endforeach
+                    </select>
+                    <label for="urgent-photo-motif">Pourquoi retirer cette photo en urgence ?</label>
+                    <textarea id="urgent-photo-motif" name="motif" rows="2" minlength="3" maxlength="500" required></textarea>
+                    <button type="submit" value="retirer">Envoyer le retrait urgent</button>
+                </form>
+            @endif
+
+            @if (filled($telephoneRetirable))
+                <form method="post" action="{{ $urgentUrl }}" aria-label="Retrait urgent du numéro public">
+                    @csrf
+                    <input type="hidden" name="rubrique" value="telephone">
+                    <input type="hidden" name="cible" value="{{ $telephoneRetirable }}">
+                    <p><strong>Numéro public actuel :</strong> +{{ $telephoneRetirable }}</p>
+                    <label for="urgent-tel-motif">Pourquoi retirer ce numéro en urgence ?</label>
+                    <textarea id="urgent-tel-motif" name="motif" rows="2" minlength="3" maxlength="500" required></textarea>
+                    <button type="submit" value="retirer">Retirer le numéro en urgence</button>
+                </form>
+            @endif
+        </section>
+    @endif
+
+    @if ($mandat)
+        <p><a class="lien-compte" href="{{ route('ecole.espace', $mandat) }}">Retour à mon espace école</a></p>
+    @endif
+</x-mise-en-page>

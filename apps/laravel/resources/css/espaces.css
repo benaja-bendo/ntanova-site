@@ -134,6 +134,119 @@
     .personnel .demarches { padding-block: .35rem; }
     .demarches p + p { border-top: 1px solid var(--trait); }
     .demarches a { width: 100%; padding-block: .45rem; }
+
+    /* Espace école · Ma page unifiée (v2) */
+    .ma-page-barre {
+        display: flex;
+        flex-wrap: wrap;
+        gap: .625rem;
+        align-items: center;
+        margin-block: 1rem 1.25rem;
+    }
+    .ma-page-barre .action { margin: 0; }
+    .action-secondaire {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 2.875rem;
+        border-radius: var(--rayon-s);
+        padding: .65rem 1rem;
+        background: var(--fond-releve);
+        border: 1px solid var(--marque);
+        color: var(--marque);
+        line-height: 1.35;
+        text-decoration: none;
+        font-weight: 700;
+    }
+    .ma-page-grille {
+        display: grid;
+        gap: .75rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 18.5rem), 1fr));
+        margin-block: .75rem 1.5rem;
+    }
+    .carte-rubrique {
+        display: flex;
+        flex-direction: column;
+        gap: .5rem;
+        background: var(--fond-releve);
+        border: 1px solid var(--trait);
+        border-radius: var(--rayon-m);
+        padding: 1rem;
+        text-decoration: none;
+        color: var(--texte);
+    }
+    .carte-rubrique-haut {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: .5rem;
+    }
+    .carte-rubrique strong {
+        font: 700 1.05rem/1.3 var(--police-titre);
+        color: var(--marque-appuyee);
+    }
+    .carte-rubrique p {
+        margin: 0;
+        font-size: .92rem;
+        font-weight: 400;
+        color: var(--texte-doux);
+    }
+    .pastille-etat {
+        display: inline-flex;
+        align-items: center;
+        white-space: nowrap;
+        border-radius: 999px;
+        padding: .2rem .65rem;
+        font: 700 .78rem/1.3 var(--police-interface);
+    }
+    .pastille-publie { background: var(--vert-pale); color: var(--vert-profond); }
+    .pastille-incomplet { background: var(--pierre-bande); color: var(--encre-75); }
+    .pastille-attente { background: var(--jaune-pale); color: var(--encre); }
+    .pastille-urgent { background: var(--rouge-pale); color: var(--rouge-texte); }
+    .bloc-urgent {
+        background: var(--fond-releve);
+        border: 1px solid var(--erreur);
+        border-radius: var(--rayon-m);
+        padding: 1rem;
+        margin-block: 1.5rem;
+    }
+    .bloc-urgent h2 { margin-top: 0; color: var(--erreur); font-size: 1.2rem; }
+    .apercu-bandeau {
+        background: var(--jaune-pale);
+        color: var(--encre);
+        border: 1px solid var(--trait-fort);
+        border-radius: var(--rayon-m);
+        padding: 1rem;
+        margin-block-end: 1.25rem;
+    }
+    .champ-aide {
+        display: block;
+        font-size: .88rem;
+        font-weight: 400;
+        color: var(--texte-doux);
+        margin-block: .2rem .4rem;
+    }
+    .cases-grille {
+        display: grid;
+        gap: .35rem .75rem;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
+    }
+    .carte-ecole-hub {
+        background: var(--fond-releve);
+        border: 1px solid var(--trait);
+        border-radius: var(--rayon-m);
+        padding: 1.1rem;
+        margin-block: .85rem;
+    }
+    .carte-ecole-hub h3 { margin-top: 0; }
+    input:user-invalid, select:user-invalid, textarea:user-invalid {
+        border-color: var(--erreur);
+    }
+    @media (pointer: coarse) {
+        select, textarea, input:not([type=hidden],[type=checkbox],[type=radio]), button, .action, .action-secondaire {
+            min-height: 3.25rem;
+        }
+    }
     @media (min-width: 45rem) {
         .annuaire .entete nav { gap: 1.75rem; }
         .annuaire main { padding-top: 1.75rem; }

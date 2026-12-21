@@ -10,6 +10,7 @@ use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
 final class ProposerRubrique
 {
@@ -62,6 +63,9 @@ final class ProposerRubrique
                 $this->verifierCommun($agent, $site, $mandat);
             }
             $valide = $this->contenu->validerEnregistrement($site, $rubrique, $champs, $mandat !== null, $fichier);
+            if ($valide['touche_commun'] ?? false) {
+                $this->verifierCommun($agent, $site, $mandat);
+            }
 
             return $this->creer($agent, $site, $mandat, $rubrique, 'enregistrer', $valide['target_key'], $valide['payload'], $valide['evidence']);
         }, 3);
@@ -75,7 +79,7 @@ final class ProposerRubrique
             $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
             [$site, $mandat] = $this->site($agent, $siteId, $mandatId, true);
             $valide = $this->contenu->validerRetrait($site, $rubrique, $cible);
-            if ($rubrique === 'photos' && ($valide['kind'] ?? null) === 'logo') {
+            if ($valide['touche_commun'] ?? false) {
                 $this->verifierCommun($agent, $site, $mandat);
             }
 
@@ -83,12 +87,44 @@ final class ProposerRubrique
         }, 3);
     }
 
+    public function retirerEnUrgence(User $acteur, string $siteId, string $rubrique, string $cible, string $motif, ?string $mandatId): CampusSectionProposal
+    {
+        abort_unless(in_array($rubrique, ['photos', 'telephone'], true), 404);
+        $valideMotif = Validator::make(['motif' => trim($motif)], [
+            'motif' => ['required', 'string', 'min:3', 'max:500'],
+        ], [
+            'motif.required' => 'Précisez la raison du retrait urgent (3 à 500 caractères).',
+            'motif.min' => 'Précisez la raison du retrait urgent (3 caractères au moins).',
+        ])->validate()['motif'];
+
+        return DB::transaction(function () use ($acteur, $siteId, $rubrique, $cible, $valideMotif, $mandatId): CampusSectionProposal {
+            $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
+            [$site, $mandat] = $this->site($agent, $siteId, $mandatId, true);
+            $valide = $this->contenu->validerRetrait($site, $rubrique, $cible);
+            if ($valide['touche_commun'] ?? false) {
+                $this->verifierCommun($agent, $site, $mandat);
+            }
+
+            return $this->creer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null, true, $valideMotif);
+        }, 3);
+    }
+
     /**
      * @param  array<string,mixed>  $payload
      * @param  array<string,mixed>|null  $evidence
      */
-    private function creer(User $agent, Campus $site, ?SchoolMembership $mandat, string $rubrique, string $operation, ?string $cible, array $payload, ?array $evidence): CampusSectionProposal
-    {
+    private function creer(
+        User $agent,
+        Campus $site,
+        ?SchoolMembership $mandat,
+        string $rubrique,
+        string $operation,
+        ?string $cible,
+        array $payload,
+        ?array $evidence,
+        bool $urgent = false,
+        ?string $motifUrgent = null,
+    ): CampusSectionProposal {
         $fonction = $mandat?->school_function_id ? SchoolFunction::query()->sharedLock()->findOrFail($mandat->school_function_id) : null;
         $item = new CampusSectionProposal;
         $item->campus_id = $site->id;
@@ -98,6 +134,8 @@ final class ProposerRubrique
         $item->target_key = $cible;
         $item->base_version = $site->page_version;
         $item->status = 'envoyee';
+        $item->urgent = $urgent;
+        $item->urgent_reason = $motifUrgent;
         $item->author_id = $agent->id;
         $item->confirmed_by = $mandat ? $agent->id : null;
         $item->membership_id = $mandat?->id;
@@ -106,7 +144,7 @@ final class ProposerRubrique
         $item->payload = $payload;
         $item->evidence = $evidence;
         $item->save();
-        $item->tracer($agent, 'envoyer');
+        $item->tracer($agent, $urgent ? 'retrait_urgent' : 'envoyer');
 
         return $item;
     }
