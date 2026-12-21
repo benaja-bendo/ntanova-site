@@ -58,7 +58,8 @@ async function explorer(bloc) {
     function afficher(resultats, actif) {
         selection = resultats;
         personnel = actif;
-        carte?.actualiser(selection, actif);
+        const pos = actif && dernierePosition ? [dernierePosition.longitude, dernierePosition.latitude] : null;
+        carte?.actualiser(selection, actif, pos);
         if (el('fond')) info.textContent = actif ? selection.length + ' sur la carte · distances à vol d’oiseau.' : bilan;
         liste.hidden = actif;
         if (attente) attente.hidden = actif;
@@ -124,7 +125,8 @@ async function explorer(bloc) {
     try {
         const { dessiner } = await import('./carte/fond.js');
         carte = await dessiner(el, bloc.dataset.ecole, resume, selection);
-        carte.actualiser(selection, personnel);
+        const pos = personnel && dernierePosition ? [dernierePosition.longitude, dernierePosition.latitude] : null;
+        carte.actualiser(selection, personnel, pos);
     } catch {
         el('fond').parentElement.hidden = true;
         info.textContent = 'Carte indisponible sur cet appareil. Consultez la liste ci-dessous.';
@@ -156,7 +158,8 @@ function resume({ properties: p, distance }) {
     }
     if (distance !== undefined) {
         const km = document.createElement('strong');
-        km.textContent = distance < 1000 ? Math.round(distance) + ' m' : (distance / 1000).toLocaleString('fr', { maximumFractionDigits: 1 }) + ' km';
+        const valeur = distance < 1000 ? Math.round(distance) + ' m' : (distance / 1000).toLocaleString('fr', { maximumFractionDigits: 1 }) + ' km';
+        km.textContent = valeur + ' à vol d’oiseau';
         carte.prepend(km);
     }
     return carte;

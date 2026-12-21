@@ -55,6 +55,7 @@
 }
 [data-exploration] { margin-bottom: 1.4rem; display:grid; gap:.75rem; }
 [data-exploration] p:empty, [data-exploration] div:empty { display:none; }
+[data-exploration] [data-apercu] .resultat { min-height: 7.5rem; justify-content: flex-start; }
 [data-exploration] [data-fond]:not([hidden]) { display:block; height:clamp(20rem,55vh,37rem); border-radius:var(--rayon-s); border:1px solid var(--trait); }
 [data-fond] .maplibregl-ctrl-group button { width:44px; height:44px; }
 [data-fond] .maplibregl-ctrl-group button span { background-color: white; }

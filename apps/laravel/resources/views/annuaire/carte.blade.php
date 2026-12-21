@@ -7,7 +7,6 @@
     @if($carte)
         <div class="cadre-carte"><div data-fond data-rues="{{ $tuiles ? 1 : 0 }}" data-tuiles="{{ $tuiles ?? '' }}" hidden></div></div>
         <p class="note">Vert · relevé sur place. Ocre · entrée à confirmer. Jaune · plusieurs sites. <a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© les contributeurs d’OpenStreetMap</a></p>
-        <div data-apercu aria-live="polite"></div>
         <div class="actions">
             <a class="bouton secondaire" data-zone href="{{ $criteres->lien(['cadre'=>null,'ecole'=>null]) }}" hidden>Chercher dans cette zone</a>
             <button type="button" class="bouton secondaire" data-recentrer hidden>Recentrer</button>
@@ -16,6 +15,7 @@
             <summary data-hors-carte-titre>Sites sans position sur la carte</summary>
             <ul data-hors-carte-liste></ul>
         </details>
+        <div data-apercu aria-live="polite"></div>
     @endif
     <div class="actions" data-localisation hidden>
         <button type="button" class="bouton" data-gps>Utiliser ma position</button>

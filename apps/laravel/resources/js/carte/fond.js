@@ -26,6 +26,24 @@ async function fond(tuiles) {
     return style;
 }
 
+function lireHash(hash = location.hash) {
+    const m = /^#([\d.]+)\/(-?[\d.]+)\/(-?[\d.]+)$/.exec(hash);
+    if (!m) return null;
+    const [zoom, lat, lon] = m.slice(1).map(Number);
+    if (![zoom, lat, lon].every(Number.isFinite)) return null;
+    if (zoom < ZOOM_MIN_DE_LA_CARTE || zoom > ZOOM_MAX_DE_LA_CARTE || lat < -6 || lat > 5 || lon < 10 || lon > 20) return null;
+    return { zoom, lat, lon };
+}
+
+function formaterHash(zoom, lat, lon) {
+    return '#' + Number(zoom.toFixed(2)) + '/' + Number(lat.toFixed(5)) + '/' + Number(lon.toFixed(5));
+}
+
+function dansPays(lon, lat) {
+    const [ouest, sud, est, nord] = BOITE_DU_PAYS;
+    return lon >= ouest && lon <= est && lat >= sud && lat <= nord;
+}
+
 export async function dessiner(el, numero, resume, initiaux = []) {
     const cible = el('fond');
     const tuiles = cible.dataset.tuiles || (cible.dataset.rues === '1' ? '/carte/congo.pmtiles' : '');
@@ -37,16 +55,21 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     cible.hidden = false;
     const boite = boiteQuiTient(cible.clientWidth, cible.clientHeight, BOITE_DU_PAYS);
     const choisiInitial = initiaux.find(p => String(p.id) === numero || (numero && numero.endsWith('-' + p.id)));
-    const [zHash, latHash, lonHash] = location.hash.slice(1).split('/').map(Number);
-    const hashValide = zHash >= ZOOM_MIN_DE_LA_CARTE && zHash <= ZOOM_MAX_DE_LA_CARTE && latHash >= -6 && latHash <= 5 && lonHash >= 10 && lonHash <= 20;
+    const hashInitial = lireHash();
     let vueInitiale = { center: [15, -1], zoom: ZOOM_MIN_DE_LA_CARTE, maxZoom: ZOOM_MAX_DE_LA_CARTE };
     if (choisiInitial) {
         const [lon, lat] = choisiInitial.geometry.coordinates;
         const max = plafondZoom(lon, lat);
         vueInitiale = { center: [lon, lat], zoom: Math.min(15, max), maxZoom: max };
-    } else if (hashValide) {
-        const max = plafondZoom(lonHash, latHash);
-        vueInitiale = { center: [lonHash, latHash], zoom: Math.max(ZOOM_MIN_DE_LA_CARTE, Math.min(zHash, max)), maxZoom: max };
+    } else if (hashInitial) {
+        const max = plafondZoom(hashInitial.lon, hashInitial.lat);
+        const z = Math.max(ZOOM_MIN_DE_LA_CARTE, Math.min(hashInitial.zoom, max));
+        vueInitiale = { center: [hashInitial.lon, hashInitial.lat], zoom: z, maxZoom: max };
+        if (Math.abs(z - hashInitial.zoom) > 0.01) {
+            const url = new URL(location.href);
+            url.hash = formaterHash(z, hashInitial.lat, hashInitial.lon);
+            history.replaceState(null, '', url);
+        }
     } else if (initiaux.length) {
         const cadre = initiaux.reduce((b, p) => b.extend(p.geometry.coordinates), new LngLatBounds());
         const centre = cadre.getCenter();
@@ -99,8 +122,29 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     const nom = etiquette(['step',['zoom'],['get','localite'],9,['get','nom']],13);
     Object.assign(nom.layout,{'text-anchor':'top','text-offset':[0,1.3],'text-max-width':16});
     carte.addLayer({id:'nom',type:'symbol',source:'sites',filter:['!',groupe],...nom});
+
+    // Repère local du lecteur (uniquement en mémoire après « Utiliser ma position », effacé sur demande).
+    carte.addSource('position-lecteur', { type: 'geojson', data: collection([]) });
+    carte.addLayer({
+        id: 'position-lecteur-halo', type: 'circle', source: 'position-lecteur',
+        paint: { 'circle-radius': 17, 'circle-color': '#1d6fd6', 'circle-opacity': 0.2 },
+    });
+    carte.addLayer({
+        id: 'position-lecteur-point', type: 'circle', source: 'position-lecteur',
+        paint: { 'circle-radius': 7, 'circle-color': '#1d6fd6', 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' },
+    });
+    carte.addLayer({
+        id: 'position-lecteur-nom', type: 'symbol', source: 'position-lecteur',
+        layout: {
+            'text-field': 'Vous êtes ici', 'text-size': 12, 'text-font': ['NotoSans-Regular'],
+            'text-anchor': 'bottom', 'text-offset': [0, -1.1], 'text-allow-overlap': true,
+        },
+        paint: { 'text-color': '#144a96', 'text-halo-color': '#ffffff', 'text-halo-width': 2 },
+    });
+
     let points = [];
     let prive = false;
+    let positionLecteur = null;
     const zone=el('zone');
     const apercu=el('apercu');
     const choisir = (...sites) => {
@@ -109,6 +153,16 @@ export async function dessiner(el, numero, resume, initiaux = []) {
             const url = new URL(location.href);
             url.searchParams.set('ecole',sites[0].id);
             history.replaceState(null,'',url);
+        }
+    };
+    const synchroniserHash = () => {
+        if (prive || !lireHash()) return;
+        const { lng, lat } = carte.getCenter();
+        const cibleHash = formaterHash(carte.getZoom(), lat, lng);
+        if (location.hash !== cibleHash) {
+            const url = new URL(location.href);
+            url.hash = cibleHash;
+            history.replaceState(null, '', url);
         }
     };
     const bornerZoom = () => {
@@ -124,16 +178,46 @@ export async function dessiner(el, numero, resume, initiaux = []) {
             carte.setMaxZoom(max);
         }
     };
+    const appliquerHash = () => {
+        if (prive) return false;
+        const vue = lireHash();
+        if (!vue) return false;
+        const max = plafondZoom(vue.lon, vue.lat);
+        const z = Math.max(ZOOM_MIN_DE_LA_CARTE, Math.min(vue.zoom, max));
+        carte.setMaxZoom(max);
+        carte.jumpTo({ center: [vue.lon, vue.lat], zoom: z });
+        if (Math.abs(z - vue.zoom) > 0.01) {
+            const url = new URL(location.href);
+            url.hash = formaterHash(z, vue.lat, vue.lon);
+            history.replaceState(null, '', url);
+        }
+        return true;
+    };
     const recentrer = () => {
+        if (prive && positionLecteur && dansPays(positionLecteur[0], positionLecteur[1])) {
+            const cadre = new LngLatBounds().extend(positionLecteur);
+            const proches = points.slice(0, 5);
+            for (const p of proches) cadre.extend(p.geometry.coordinates);
+            const centre = cadre.getCenter();
+            const max = plafondZoom(centre.lng, centre.lat);
+            carte.setMaxZoom(max);
+            if (!proches.length) {
+                carte.jumpTo({ center: positionLecteur, zoom: Math.min(14, max) });
+            } else {
+                carte.fitBounds(cadre, { padding: marges, maxZoom: Math.min(14, max), duration: 0 });
+            }
+            return;
+        }
         if (!points.length) return;
         const cadre = points.reduce((b,p)=>b.extend(p.geometry.coordinates),new LngLatBounds());
         const centre = cadre.getCenter();
         const max = plafondZoom(centre.lng, centre.lat);
         carte.setMaxZoom(max);
-        carte.fitBounds(cadre,{padding:{top:55,right:76,bottom:70,left:76},maxZoom:Math.min(ZOOM_MAX_DU_CADRE_PAR_DEFAUT, max),duration:0});
+        carte.fitBounds(cadre,{padding:marges,maxZoom:Math.min(ZOOM_MAX_DU_CADRE_PAR_DEFAUT, max),duration:0});
     };
     el('recentrer').hidden=false;
     el('recentrer').onclick=recentrer;
+    window.addEventListener('hashchange', () => { appliquerHash(); });
     carte.on('mouseenter','cercles',()=>{carte.getCanvas().style.cursor='pointer';});
     carte.on('mouseleave','cercles',()=>{carte.getCanvas().style.cursor='';});
     carte.on('click','cercles',async ({features})=>{
@@ -151,30 +235,32 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     });
     carte.on('moveend',()=>{
         bornerZoom();
+        synchroniserHash();
         if (prive) return;
         const url=new URL(zone.href);
         url.searchParams.set('cadre',carte.getBounds().toArray().flat().map((n,i)=>Math.min(i%2?90:180,Math.max(i%2?-90:-180,n)).toFixed(5)).join(','));
         zone.href=url;
         zone.hidden=false;
     });
-    return {actualiser(sites, personnel) {
+    return {actualiser(sites, personnel, position = null) {
         prive=personnel;
+        positionLecteur = personnel && Array.isArray(position) ? position : null;
         zone.hidden=true;
         points=sites;
         carte.getSource('sites').setData(collection(points));
+        carte.getSource('position-lecteur').setData(collection(
+            positionLecteur ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: positionLecteur } }] : [],
+        ));
         apercu.replaceChildren();
-        const choisi = !prive && points.find(p=>String(p.id)===numero || numero.endsWith('-'+p.id));
-        const [zoom,lat,lon]=location.hash.slice(1).split('/').map(Number);
+        const choisi = !prive && points.find(p=>String(p.id)===numero || (numero && numero.endsWith('-'+p.id)));
         if (choisi) {
             const [lonChoisi, latChoisi] = choisi.geometry.coordinates;
             const max = plafondZoom(lonChoisi, latChoisi);
             carte.setMaxZoom(max);
             carte.jumpTo({center:choisi.geometry.coordinates,zoom:Math.min(15, max)});
             choisir(choisi);
-        } else if (!prive && zoom>=ZOOM_MIN_DE_LA_CARTE && zoom<=ZOOM_MAX_DE_LA_CARTE && lat>=-6 && lat<=5 && lon>=10 && lon<=20) {
-            const max = plafondZoom(lon, lat);
-            carte.setMaxZoom(max);
-            carte.jumpTo({center:[lon,lat],zoom:Math.min(zoom, max)});
+        } else if (appliquerHash()) {
+            // Déjà recadré sur le hash valide (et resynchronisé si plafonné).
         } else {
             recentrer();
             if (numero && !prive) apercu.textContent='Ce site n’est pas situé sur cette carte.';

@@ -54,10 +54,19 @@ it('sert le fond PMTiles en requêtes partielles (HTTP 206) et active les tuiles
         ->assertHeader('Accept-Ranges', 'bytes')
         ->assertHeader('Content-Range', 'bytes 0-63/256')
         ->assertHeader('X-Robots-Tag', 'noindex');
-    expect($partiel->headers->get('ETag'))->not->toBeNull()
+    $etag = $partiel->headers->get('ETag');
+    expect($etag)->not->toBeNull()
         ->and($partiel->headers->get('Cache-Control'))->toContain('public')
         ->and($partiel->headers->get('Cache-Control'))->toContain('max-age=86400')
         ->and(strlen($partiel->streamedContent()))->toBe(64);
+
+    $this->withHeaders(['Range' => 'bytes=0-63', 'If-None-Match' => (string) $etag])
+        ->get('/carte/congo.pmtiles')
+        ->assertStatus(304);
+
+    $this->withHeaders(['Range' => 'bytes=0-63', 'If-None-Match' => '"obsolete"'])
+        ->get('/carte/congo.pmtiles')
+        ->assertStatus(206);
 
     config(['espaces.tuiles_url' => 'https://tuiles.ntanova.com/congo.pmtiles']);
     $pageExterne = $this->get('/ecoles/?vue=carte')->assertOk()

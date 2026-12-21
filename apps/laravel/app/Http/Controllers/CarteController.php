@@ -53,7 +53,7 @@ final class CarteController extends Controller
         ]), 200, ['X-Robots-Tag' => 'noindex']);
     }
 
-    public function fond(string $fichier): BinaryFileResponse
+    public function fond(Request $request, string $fichier): BinaryFileResponse
     {
         $chemin = match ($fichier) {
             'congo.pmtiles' => Storage::disk('local')->path(self::TUILES),
@@ -72,6 +72,7 @@ final class CarteController extends Controller
         $modifie = filemtime($chemin);
         if ($taille !== false && $modifie !== false) {
             $reponse->setEtag(sprintf('%x-%x', $taille, $modifie));
+            $reponse->isNotModified($request);
         }
 
         return $reponse;
