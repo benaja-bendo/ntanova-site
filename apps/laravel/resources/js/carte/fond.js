@@ -3,8 +3,8 @@ import travailleur from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { setWorkerUrl, Map, NavigationControl, ScaleControl, LngLatBounds, addProtocol } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
-async function fond(rues) {
-    if (!rues) return {
+async function fond(tuiles) {
+    if (!tuiles) return {
         version: 8, sources: {}, glyphs: location.origin + '/polices/carte/{fontstack}/{range}.pbf',
         layers: [{id:'papier', type:'background', paint:{'background-color':'#f1efe3'}}],
     };
@@ -12,16 +12,18 @@ async function fond(rues) {
         import('pmtiles'), fetch('/carte/style.json').then(r=>r.json()),
     ]);
     addProtocol('pmtiles', new Protocol().tile);
-    style.sources.fond.url = 'pmtiles://' + location.origin + '/carte/congo.pmtiles';
+    const cibleTuiles = /^https:\/\//.test(tuiles) ? tuiles : location.origin + tuiles;
+    style.sources.fond.url = 'pmtiles://' + cibleTuiles;
     style.glyphs = location.origin + style.glyphs;
     return style;
 }
 
 export async function dessiner(el, numero, resume) {
     const cible = el('fond');
-    const rues = cible.dataset.rues === '1';
+    const tuiles = cible.dataset.tuiles || (cible.dataset.rues === '1' ? '/carte/congo.pmtiles' : '');
+    const rues = Boolean(tuiles);
     setWorkerUrl(travailleur);
-    const style = await fond(rues);
+    const style = await fond(tuiles);
     cible.hidden = false;
     const carte = new Map({
         container: cible, style, center: [15,-1], zoom: 4, minZoom: 3, maxZoom: 17,

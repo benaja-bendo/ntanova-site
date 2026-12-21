@@ -17,6 +17,16 @@ final class CarteController extends Controller
 {
     public const TUILES = 'annuaire/congo.pmtiles';
 
+    public static function urlTuiles(): ?string
+    {
+        $externe = config('espaces.tuiles_url');
+        if (is_string($externe) && $externe !== '' && filter_var($externe, FILTER_VALIDATE_URL) && str_starts_with($externe, 'https://')) {
+            return $externe;
+        }
+
+        return Storage::disk('local')->exists(self::TUILES) ? '/carte/congo.pmtiles' : null;
+    }
+
     public function ecoles(Request $request, ChercherSites $recherche): JsonResponse
     {
         $criteres = Criteres::depuis($request);
@@ -52,6 +62,11 @@ final class CarteController extends Controller
         };
         abort_unless(is_file($chemin), 404);
 
-        return response()->file($chemin, ['Content-Type' => $fichier === 'congo.pmtiles' ? 'application/octet-stream' : 'application/json', 'X-Robots-Tag' => 'noindex']);
+        return response()->file($chemin, [
+            'Content-Type' => $fichier === 'congo.pmtiles' ? 'application/octet-stream' : 'application/json',
+            'Accept-Ranges' => 'bytes',
+            'Cache-Control' => $fichier === 'congo.pmtiles' ? 'public, max-age=86400' : 'public, max-age=3600',
+            'X-Robots-Tag' => 'noindex',
+        ]);
     }
 }

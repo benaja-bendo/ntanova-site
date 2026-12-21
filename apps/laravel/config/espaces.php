@@ -16,6 +16,7 @@ return [
     'hotes' => $hotes,
     'relais' => env('RELAIS_PUBLIC_PATH'),
     'disque' => env('RELAIS_PRIVATE_DISK', 'local'),
+    'tuiles_url' => env('CARTE_TUILES_URL'),
     'simulation' => env('NTANOVA_SIMULATION') === 'fictive' && config('app.env') === 'local'
         && in_array($hotes['site'] ?? null, ['ntanova.test', 'ntanova.localhost'], true),
 ];

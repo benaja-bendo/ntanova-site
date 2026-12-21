@@ -1,7 +1,9 @@
 <?php
 
 use App\Enums\Publication;
+use App\Http\Controllers\CarteController;
 use App\Models\Campus;
+use Illuminate\Support\Facades\Storage;
 use Tests\Fixtures\JeuRecherche;
 
 it('sépare les sites sans position et retire simultanément une page de la liste et de la carte', function () {
@@ -29,4 +31,22 @@ it('ne limite pas les positions à la première page et ne transmet pas les coor
         ->assertSee('data-exploration')->assertSee('data-liste')->assertDontSee('18.000001')->assertDontSee('3.000001');
     $this->get('/ecoles/')->assertDontSee('data-exploration');
     $this->get('/carte/autre.json')->assertNotFound();
+});
+
+it('sert le fond PMTiles en requêtes partielles (HTTP 206) et active les tuiles locales ou R2', function () {
+    Storage::fake('local');
+    Campus::factory()->publiee()->create(['public_number' => 732999, 'public_slug' => 'ecole-carte', 'latitude' => -4.25, 'longitude' => 15.28]);
+
+    $this->get('/carte/congo.pmtiles')->assertNotFound();
+    $this->get('/ecoles/?vue=carte')->assertOk()->assertSee('data-rues="0"', false);
+
+    Storage::disk('local')->put(CarteController::TUILES, str_repeat('PMTilesData12345', 16));
+    $this->get('/ecoles/?vue=carte')->assertOk()->assertSee('data-rues="1"', false)->assertSee('data-tuiles="/carte/congo.pmtiles"', false);
+
+    $partiel = $this->withHeaders(['Range' => 'bytes=0-63'])->get('/carte/congo.pmtiles');
+    $partiel->assertStatus(206)->assertHeader('Accept-Ranges', 'bytes')->assertHeader('Content-Range', 'bytes 0-63/256');
+    expect(strlen($partiel->streamedContent()))->toBe(64);
+
+    config(['espaces.tuiles_url' => 'https://tuiles.ntanova.com/congo.pmtiles']);
+    $this->get('/ecoles/?vue=carte')->assertOk()->assertSee('data-tuiles="https://tuiles.ntanova.com/congo.pmtiles"', false);
 });
