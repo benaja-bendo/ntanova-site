@@ -4,6 +4,7 @@ namespace App\Actions\Pages;
 
 use App\Actions\Dialogue\DirectionJoignable;
 use App\Models\Campus;
+use App\Models\CampusSectionProposal;
 use App\Support\AdressesPubliques;
 use App\Support\Enseignement;
 use Illuminate\Support\Str;
@@ -24,11 +25,22 @@ final readonly class PresenterSite
         $canonique = AdressesPubliques::absolue(route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/');
         $public = $this->confirmation->presentation($site);
         $offres = $this->offres->handle($site, $choix, $public['classesAccord']);
-        $logo = $ecole->media->firstWhere('kind', 'logo');
-        $couverture = $site->media->firstWhere('kind', 'cover') ?? $site->media->firstWhere('kind', 'signboard');
-        $galerie = $site->media->where('kind', 'gallery');
-        $accord = $public['rubriques']['telephone'] ?? null;
-        $autorise = $accord['lignes'][0] ?? ($site->public_phone_agreed_on && $site->public_phone ? '+'.$site->public_phone : null);
+        $mediasMasques = CampusSectionProposal::query()->aSuivre()
+            ->where('institution_id', $site->institution_id)->where('section', 'photos')
+            ->where('urgent', true)->pluck('target_key')->all();
+        $telMasque = CampusSectionProposal::query()->aSuivre()
+            ->where('campus_id', $site->id)->where('section', 'telephone')
+            ->where('urgent', true)->exists();
+
+        $logo = $ecole->media->reject(fn ($m) => in_array($m->id, $mediasMasques, true))->firstWhere('kind', 'logo');
+        $mediasVisibles = $site->media->reject(fn ($m) => in_array($m->id, $mediasMasques, true));
+        $couverture = $mediasVisibles->firstWhere('kind', 'cover') ?? $mediasVisibles->firstWhere('kind', 'signboard');
+        $galerie = $mediasVisibles->where('kind', 'gallery');
+        $accord = $telMasque ? null : ($public['rubriques']['telephone'] ?? null);
+        $autorise = $telMasque ? null : ($accord['lignes'][0] ?? ($site->public_phone_agreed_on && $site->public_phone ? '+'.$site->public_phone : null));
+        if ($telMasque) {
+            unset($public['rubriques']['telephone']);
+        }
         $telephone = $autorise ?? ($site->signboard_phone ? '+'.$site->signboard_phone : null);
         $sourceTelephone = $autorise
             ? 'Publication autorisée le '.Enseignement::date($accord['date'] ?? $site->public_phone_agreed_on).'.'

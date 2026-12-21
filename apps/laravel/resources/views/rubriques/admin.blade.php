@@ -18,7 +18,7 @@
 
     <h2>Propositions à suivre (urgences en tête)</h2>
     @forelse ($propositions as $item)
-        @include('rubriques.suivi', ['item' => $item, 'site' => $item->campus])
+        @include('rubriques.suivi', ['item' => $item, 'site' => $item->campus, 'depuisFile' => true])
     @empty
         <p>Aucune proposition en cours.</p>
     @endforelse

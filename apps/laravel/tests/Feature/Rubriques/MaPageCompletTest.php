@@ -212,28 +212,46 @@ test('retrait urgent passe en tête de file et retire le numéro public ou la ph
     $urgent = CampusSectionProposal::query()->where('urgent', true)->sole();
     expect($urgent->section)->toBe('telephone')->and($urgent->urgent_reason)->toContain('particulier');
 
-    // En admin, le retrait urgent apparaît en tête de file
+    // En admin, le retrait urgent apparaît en tête de file avec le nom de l'école et du site
     $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur));
-    $html = $this->get(route('admin.rubriques.index'))->assertOk()->getContent();
+    $html = $this->get(route('admin.rubriques.index'))->assertOk()
+        ->assertSeeText($this->site->institution->name)
+        ->assertSeeText($this->site->label)
+        ->getContent();
     expect(strpos($html, 'Prioritaire · Retrait urgent'))->toBeLessThan(strpos($html, 'Texte ordinaire'));
 
-    $this->post(route('admin.rubriques.agir', [$this->site, $urgent]), ['geste' => 'approuver', 'revision' => 1])->assertRedirect();
+    // Masquage immédiat en public dès le dépôt du retrait urgent (avant même approbation)
+    $this->get($this->site->adressePublique().'/')->assertOk()->assertDontSeeText('06 111 22 33');
+
+    // Depuis la file globale (retour=index), l'approbation ramène directement sur la file admin
+    $this->post(route('admin.rubriques.agir', [$this->site, $urgent]), ['geste' => 'approuver', 'revision' => 1, 'retour' => 'index'])
+        ->assertRedirect(route('admin.rubriques.index'));
     $this->actingAs($publier)->withSession(preuveDeSecondFacteur($publier))
         ->post(route('admin.rubriques.publier', [$this->site, $urgent]), ['revision' => 2])->assertRedirect();
 
     expect($this->site->refresh()->public_phone)->toBeNull()
         ->and($accordTel->refresh()->status)->toBe('retire');
 
-    // Retrait urgent photo également possible
+    // Retrait urgent photo : immédiatement masquée en public (404), puis réaffichée si refusé ou retirée si publié
     $this->actingAs($this->mandat->user)
         ->post(route('ecole.ma-page.retrait-urgent', [$this->mandat, $this->site]), [
             'rubrique' => 'photos', 'cible' => $media->id, 'motif' => 'Enfant reconnaissable',
         ])->assertRedirect();
     $urgentPhoto = CampusSectionProposal::query()->where('section', 'photos')->where('urgent', true)->sole();
+    $this->get(route('annuaire.media', [$this->site->public_number, $media->public_code, 'apercu']))->assertNotFound();
+    $this->get($this->site->adressePublique().'/')->assertOk()->assertDontSeeText('Cour');
+
     $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))
-        ->post(route('admin.rubriques.agir', [$this->site, $urgentPhoto]), ['geste' => 'approuver', 'revision' => 1])->assertRedirect();
+        ->post(route('admin.rubriques.agir', [$this->site, $urgentPhoto]), ['geste' => 'approuver', 'revision' => 1, 'retour' => 'index'])
+        ->assertRedirect(route('admin.rubriques.index'));
     $this->actingAs($publier)->withSession(preuveDeSecondFacteur($publier))
         ->post(route('admin.rubriques.publier', [$this->site, $urgentPhoto]), ['revision' => 2])->assertRedirect();
 
     expect($media->refresh()->retired_at)->not->toBeNull();
+
+    // Mot de la direction sans date est strictement refusé
+    $this->actingAs($this->mandat->user)
+        ->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'mot_direction']), [
+            'statement_body' => 'Sans date',
+        ])->assertSessionHasErrors('statement_stated_on');
 });

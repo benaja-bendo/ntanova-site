@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Campus;
 use App\Models\CampusMedia;
+use App\Models\CampusSectionProposal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -14,6 +15,7 @@ final class MediaPublicController extends Controller
     public function ancienne(string $id, ?string $format = null): RedirectResponse
     {
         $media = CampusMedia::query()->actifs()->whereKey($id)->where('public_code', 'm-'.substr(hash('sha256', 'image:'.$id), 0, 20))->firstOrFail();
+        abort_if(CampusSectionProposal::query()->aSuivre()->where('section', 'photos')->where('urgent', true)->where('target_key', $media->id)->exists(), 404);
         $formats = match ($media->kind) {
             'signboard' => [null, 'carree', 'large'],
             'cover' => ['couverture', 'vignette', 'carree'],
@@ -37,6 +39,10 @@ final class MediaPublicController extends Controller
         $media = CampusMedia::query()->actifs()->where('public_code', $code)
             ->where(fn ($q) => $q->where('campus_id', $site->id)->orWhere('institution_id', $site->institution_id))
             ->firstOrFail();
+        $masqueUrgent = CampusSectionProposal::query()->aSuivre()
+            ->where('institution_id', $site->institution_id)->where('section', 'photos')
+            ->where('urgent', true)->where('target_key', $media->id)->exists();
+        abort_if($masqueUrgent, 404);
         $petit = $taille === 'apercu' && $media->thumb_path;
         $disque = Storage::disk('local');
         $cle = $petit ? $media->thumb_path : $media->storage_path;

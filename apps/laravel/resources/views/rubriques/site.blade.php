@@ -95,10 +95,16 @@
             $medias = $ecole->media->concat($site->media);
         @endphp
         @forelse ($medias as $media)
+            @php($estMasquee = in_array($media->id, $mediasMasques ?? [], true))
             <article class="dossier">
-                <p><strong>{{ ContenuRubrique::GENRES_MEDIA[$media->kind] ?? ($media->kind === 'signboard' ? 'Photo d’enseigne' : $media->kind) }}</strong>@if ($media->caption) · {{ $media->caption }}@endif</p>
-                <p><img src="{{ route('annuaire.media', [$site->public_number, $media->public_code, 'apercu']) }}" alt="{{ $media->alt_text ?: ($media->caption ?: 'Photo') }}" width="220"></p>
-                @if ($media->kind !== 'logo' || $peutLogo)
+                <p>
+                    <strong>{{ ContenuRubrique::GENRES_MEDIA[$media->kind] ?? ($media->kind === 'signboard' ? 'Photo d’enseigne' : $media->kind) }}</strong>@if ($media->caption) · {{ $media->caption }}@endif
+                    @if ($estMasquee)<span class="pastille-etat pastille-urgent">Masquée en public · Retrait urgent en relecture</span>@endif
+                </p>
+                @if (! $estMasquee)
+                    <p><img src="{{ route('annuaire.media', [$site->public_number, $media->public_code, 'apercu']) }}" alt="{{ $media->alt_text ?: ($media->caption ?: 'Photo') }}" width="220"></p>
+                @endif
+                @if (! $estMasquee && ($media->kind !== 'logo' || $peutLogo))
                     <form method="post" action="{{ route($routeRetirer, [...$prefixe, 'photos']) }}">
                         @csrf
                         <input type="hidden" name="cible" value="{{ $media->id }}">
@@ -322,8 +328,9 @@
             @csrf
             <label for="mot-corps">Mot de la direction (600 caractères max)</label>
             <textarea id="mot-corps" name="statement_body" rows="5" maxlength="600" required>{{ $site->statement_body }}</textarea>
-            <label for="mot-date">Date de déclaration</label>
-            <input id="mot-date" type="date" name="statement_stated_on" value="{{ $jour }}" max="{{ $jour }}" required>
+            <label for="mot-date">Date de déclaration (obligatoire)</label>
+            <span class="champ-aide">Date à laquelle la direction formule ce texte (affichée sur la fiche publique).</span>
+            <input id="mot-date" type="date" name="statement_stated_on" value="{{ $site->statement_stated_on ?? '' }}" max="{{ $jour }}" required>
             <button type="submit">Envoyer en relecture</button>
         </form>
     @elseif ($rubrique === 'photos')

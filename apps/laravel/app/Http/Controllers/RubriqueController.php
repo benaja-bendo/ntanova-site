@@ -39,7 +39,11 @@ final class RubriqueController extends Controller
         $peutLogo = $mandat === null
             || Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerCommun)->whereKey($site->id)->exists();
 
-        return view('rubriques.site', compact('site', 'mandat', 'rubrique', 'propositions', 'peutLogo') + [
+        $mediasMasques = CampusSectionProposal::query()->aSuivre()
+            ->where('campus_id', $site->id)->where('section', 'photos')->where('urgent', true)
+            ->pluck('target_key')->all();
+
+        return view('rubriques.site', compact('site', 'mandat', 'rubrique', 'propositions', 'peutLogo', 'mediasMasques') + [
             'relecture' => ! $mandat,
             'decision' => ! $mandat && $acteur->peutEnInterne('decider'),
             'publication' => ! $mandat && $acteur->peutEnInterne('publier'),
@@ -90,6 +94,10 @@ final class RubriqueController extends Controller
             $suivi->agir($request->user(), $siteId, $propositionId, $mandatId, $request->post());
         } catch (ValidationException $erreur) {
             return back()->withErrors($erreur->validator);
+        }
+
+        if ($mandatId === null && $request->post('retour') === 'index') {
+            return to_route('admin.rubriques.index')->with('status', 'Suivi mis à jour.');
         }
 
         $rubrique = CampusSectionProposal::query()->whereKey($propositionId)->value('section');

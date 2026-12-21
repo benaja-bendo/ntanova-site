@@ -5,8 +5,19 @@
     $action = $mandat ? route('ecole.rubriques.agir', [$mandat, $site, $item]) : route('admin.rubriques.agir', [$site, $item]);
     $apercuUrl = $mandat ? route('ecole.rubriques.apercu', [$mandat, $site, $item]) : route('admin.rubriques.apercu', [$site, $item]);
     $participe = $item->participe($acteur);
+    $depuisFile = (bool) ($depuisFile ?? false);
 @endphp
 <article class="dossier">
+    @if (! $mandat && $depuisFile)
+        <p class="indication mt-0">
+            <strong>{{ $site->institution->name }}</strong>
+            @if ($site->label) · {{ $site->label }}@endif
+            @if ($site->public_number) · nº {{ $site->public_number }}@endif
+            @if (array_key_exists($item->section, CampusSectionProposal::RUBRIQUES))
+                · <a href="{{ route('admin.rubriques.site', [$site, $item->section]) }}">Voir la rubrique</a>
+            @endif
+        </p>
+    @endif
     <p>
         @if ($item->urgent)<span class="pastille-etat pastille-urgent">Prioritaire · Retrait urgent</span>@endif
         <strong>{{ CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section }}</strong>
@@ -39,22 +50,24 @@
                 @csrf
                 <input type="hidden" name="geste" value="annuler">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <button type="submit">Retirer cette proposition</button>
+                <button type="submit" value="retirer">Retirer cette proposition</button>
             </form>
         @endif
     @else
         @if ($relecture && ! $participe && in_array($item->status, ['envoyee', 'acceptee'], true))
             <form method="post" action="{{ $action }}">
                 @csrf
+                @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
                 <input type="hidden" name="geste" value="preciser">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <label>Précision demandée <input type="text" name="message" required maxlength="500"></label>
-                <button type="submit">Demander une précision</button>
+                <button type="submit" class="secondaire">Demander une précision</button>
             </form>
         @endif
         @if ($relecture && ! $item->membership_id && $item->author_id === $acteur->id && $item->status === 'precision')
             <form method="post" action="{{ $action }}">
                 @csrf
+                @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
                 <input type="hidden" name="geste" value="repondre">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <label>Réponse <input type="text" name="message" required maxlength="500"></label>
@@ -64,24 +77,27 @@
         @if ($relecture && ! $item->membership_id && $item->author_id === $acteur->id && in_array($item->status, CampusSectionProposal::EN_COURS, true))
             <form method="post" action="{{ $action }}">
                 @csrf
+                @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
                 <input type="hidden" name="geste" value="annuler">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <button type="submit">Annuler</button>
+                <button type="submit" value="retirer">Annuler</button>
             </form>
         @endif
         @if ($decision && ! $participe && $item->status === 'envoyee')
             <form method="post" action="{{ $action }}">
                 @csrf
+                @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
                 <input type="hidden" name="geste" value="approuver">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <button type="submit">Approuver</button>
             </form>
             <form method="post" action="{{ $action }}">
                 @csrf
+                @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
                 <input type="hidden" name="geste" value="refuser">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <label>Motif du refus <input type="text" name="message" required maxlength="500"></label>
-                <button type="submit">Refuser</button>
+                <button type="submit" value="refuser">Refuser</button>
             </form>
         @endif
         @if ($publication && ! $participe && $item->status === 'acceptee')

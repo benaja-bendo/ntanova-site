@@ -7,10 +7,13 @@
         @foreach ($sites as $site)
             <article class="carte-ecole-hub">
                 <h3>{{ $site->displayName() }} @if ($site->public_number)<span class="pastille-etat pastille-publie">nº {{ $site->public_number }}</span>@endif</h3>
+                @if ($site->city || $site->district)
+                    <p class="indication mt-0">{{ implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood])) }}</p>
+                @endif
                 @if ($site->public_number && $site->publication === \App\Enums\Publication::Publiee && $sitesFormations->contains($site->id))
                     <div class="ma-page-barre">
-                        <a class="action" href="{{ route('ecole.ma-page', [$mandat, $site]) }}">Gérer ma page</a>
-                        <a class="action-secondaire" href="{{ route('ecole.ma-page.apercu', [$mandat, $site]) }}">Aperçu famille</a>
+                        <a class="action" href="{{ route('ecole.ma-page', [$mandat, $site]) }}" aria-label="Gérer ma page · {{ $site->displayName() }}">Gérer ma page</a>
+                        <a class="action-secondaire" href="{{ route('ecole.ma-page.apercu', [$mandat, $site]) }}" aria-label="Aperçu famille · {{ $site->displayName() }}">Aperçu famille</a>
                         @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
                             <a class="action-secondaire" href="{{ route('accords.confirmer', [$mandat, $site]) }}">Confirmer la fiche</a>
                         @endif
@@ -18,7 +21,6 @@
                     <p class="indication">
                         Accès directs :
                         <a href="{{ route('ecole.formations.site', [$mandat, $site]) }}">Formations</a> ·
-                        <a href="{{ route('horaires.fiche', [$mandat, $site]) }}">Horaires</a> ·
                         <a href="{{ route('ecole.rubriques.site', [$mandat, $site, 'photos']) }}">Photos</a> ·
                         <a href="{{ route('ecole.rubriques.site', [$mandat, $site, 'admissions']) }}">Admissions</a>
                     </p>
