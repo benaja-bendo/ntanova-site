@@ -57,8 +57,8 @@
         <section class="ed-section" id="compte-et-ecoles">
             <h2>Votre compte et l’espace école</h2>
             <p>Votre adresse de connexion, votre identifiant et votre nom d’affichage servent à vous reconnaître et à vérifier vos accès. Le compte reste privé pendant son utilisation. Vous pouvez demander son effacement. Ouvrir un compte n’accorde aucun droit sur une école.</p>
-            <p>Quand vous écrivez à une direction, les personnes habilitées pour le site lisent votre question dans leur espace et répondent dans votre compte. Le site ne joint automatiquement ni votre nom ni vos coordonnées. Les informations que vous écrivez dans le texte sont visibles par la direction. Vous pouvez retirer la question de sa boîte de réception depuis votre compte. Les échanges clos ou retirés sont effacés automatiquement douze mois après leur clôture ou leur retrait.</p>
-            <p>Vous pouvez choisir l’option «&nbsp;Rester connecté&nbsp;» pendant trente jours pour les comptes visiteurs, écoles et relais. L’administration reste limitée à deux heures avec double vérification. Sur un téléphone partagé, déconnectez-vous de chaque espace privé avant de partir.</p>
+            <p>Quand vous écrivez à une direction, les personnes habilitées pour le site lisent votre question dans leur espace et répondent dans votre compte. Le site ne joint automatiquement ni votre nom ni vos coordonnées. Les informations que vous écrivez dans le texte sont visibles par la direction. Vous pouvez retirer la question de sa boîte de réception depuis votre compte. Les échanges clos ou retirés sont effacés automatiquement 12&nbsp;mois après leur clôture ou leur retrait.</p>
+            <p>Vous pouvez choisir l’option «&nbsp;Rester connecté&nbsp;» pendant 30&nbsp;jours pour les comptes visiteurs, écoles et relais. L’administration reste limitée à 2&nbsp;heures avec double vérification. Sur un téléphone partagé, déconnectez-vous de chaque espace privé avant de partir.</p>
         </section>
 
         <section class="ed-section" id="relais">
