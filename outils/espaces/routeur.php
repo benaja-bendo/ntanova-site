@@ -10,8 +10,9 @@ unset($_SERVER['HTTP_X_NTANOVA_FRONTAL']);
 
 $alias = $_SERVER['HTTP_X_NTANOVA_ALIAS'] === '1';
 unset($_SERVER['HTTP_X_NTANOVA_ALIAS']);
+$portAlias = getenv('NTANOVA_PORT_ALIAS') ?: '18081';
 $_SERVER['HTTPS'] = $alias ? 'off' : 'on';
-$_SERVER['SERVER_PORT'] = $alias ? '18081' : '443';
+$_SERVER['SERVER_PORT'] = $alias ? $portAlias : '443';
 $site = $alias ? 'ntanova.localhost' : 'ntanova.test';
 $hotes = ['site' => $site, 'ecole' => 'ecole.'.$site, 'relais' => 'relais.'.$site];
 $espace = array_search(explode(':', $_SERVER['HTTP_HOST'])[0], $hotes, true);
@@ -22,7 +23,7 @@ if ($espace === false) {
 foreach ($hotes as $nom => $hote) {
     $_SERVER['ESPACES_'.strtoupper($nom)] = $hote;
 }
-$_SERVER['APP_URL'] = $alias ? 'http://ntanova.localhost:18081' : 'https://ntanova.test';
+$_SERVER['APP_URL'] = $alias ? 'http://ntanova.localhost:'.$portAlias : 'https://ntanova.test';
 $_SERVER['SESSION_COOKIE'] = ($alias ? 'local-' : '__Host-').'ntanova-'.$espace;
 $_SERVER['SESSION_SECURE_COOKIE'] = $alias ? 'false' : 'true';
 $_SERVER['SCRIPT_NAME'] = '/index.php';

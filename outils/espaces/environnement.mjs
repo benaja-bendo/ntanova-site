@@ -7,7 +7,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, lstatSync } from 'n
 process.umask(0o077);
 export const outils = import.meta.dirname;
 export const racine = resolve(outils, '../..');
-export const espace = join(homedir(), '.local/share/ntanova-espaces');
+const portEnv = (nom, defaut) => {
+  const brut = process.env[nom];
+  if (!brut) return defaut;
+  const n = Number(brut);
+  if (!Number.isInteger(n) || n < 1024 || n > 65535) throw new Error('Port invalide : ' + nom);
+  return n;
+};
+export const espace = process.env.NTANOVA_ESPACE ? resolve(process.env.NTANOVA_ESPACE) : join(homedir(), '.local/share/ntanova-espaces');
 export const instance = process.env.NTANOVA_INSTANCE || 'atelier';
 if (!['atelier', 'recette', 'demonstration', 'reprise'].includes(instance))
   throw new Error('Instance inconnue.');
@@ -22,17 +29,28 @@ export const pilote = join(serveur, 'outils/espaces');
 export const relaisPublic = join(serveur, 'apps/relais', version ? 'dist' : 'dist-laravel');
 export const laravel = join(serveur, 'apps/laravel');
 export const noms = ['ntanova.test', 'ecole.ntanova.test', 'relais.ntanova.test'];
-export const ports = { https: 18443, alias: 18081, php: 18082, smtp: 18525 };
+export const ports = {
+  https: portEnv('NTANOVA_PORT_HTTPS', 18443),
+  alias: portEnv('NTANOVA_PORT_ALIAS', 18081),
+  php: portEnv('NTANOVA_PORT_PHP', 18082),
+  smtp: portEnv('NTANOVA_PORT_SMTP', 18525),
+};
 export const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 export const fichier = (...noms) => join(dossier, ...noms);
 export const lire = (...noms) => readFileSync(fichier(...noms), 'utf8').trim();
+const surcharges = Object.fromEntries(
+  ['NTANOVA_ESPACE', 'NTANOVA_PORT_HTTPS', 'NTANOVA_PORT_ALIAS', 'NTANOVA_PORT_PHP', 'NTANOVA_PORT_SMTP', 'NTANOVA_PGPORT', 'NTANOVA_SANS_BROTLI']
+    .filter((k) => process.env[k] !== undefined)
+    .map((k) => [k, process.env[k]]),
+);
 export const systeme = {
   HOME: homedir(),
   PATH: process.env.PATH,
   LANG: 'en_US.UTF-8',
   TZ: 'UTC',
+  ...surcharges,
   PGHOST: dossier,
-  PGPORT: '56317',
+  PGPORT: String(portEnv('NTANOVA_PGPORT', 56317)),
   PGUSER: 'espaces',
   PGDATABASE: 'ntanova_fictive',
 };

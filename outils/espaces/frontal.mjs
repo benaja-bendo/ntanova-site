@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { createGzip } from 'node:zlib';
+import { constants as zlibConstants, createBrotliCompress, createGzip } from 'node:zlib';
 import { createReadStream } from 'node:fs';
 import { ouvrirCourrier } from './courrier.mjs';
 import https from 'node:https';
@@ -55,6 +55,25 @@ const securite = {
   ...(instance === 'demonstration' ? { 'permissions-policy': 'geolocation=()' } : {}),
   'cache-control': 'private, no-store',
 };
+const compressible = /^(?:text\/(?:html|css|javascript|plain)|application\/(?:json|geo\+json|x-protobuf|javascript)|image\/svg\+xml)\b/i;
+const autoriserBrotli = process.env.NTANOVA_SANS_BROTLI !== '1';
+function encodage(req, type) {
+  if (req.method !== 'GET' || !type || !compressible.test(type)) return null;
+  const accept = req.headers['accept-encoding'] ?? '';
+  if (autoriserBrotli && /\bbr\b/i.test(accept)) return 'br';
+  if (/\bgzip\b/i.test(accept)) return 'gzip';
+  return null;
+}
+function compresseur(mode) {
+  return mode === 'br'
+    ? createBrotliCompress({ params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } })
+    : createGzip({ level: 6 });
+}
+function ajouterVary(existant) {
+  if (!existant) return 'Accept-Encoding';
+  return /\baccept-encoding\b/i.test(String(existant)) ? existant : `${existant}, Accept-Encoding`;
+}
+
 function repondre(alias) {
   const entrees = alias ? noms.map((h) => h.replace('.test', '.localhost:') + ports.alias) : noms;
   return (req, res) => {
@@ -72,11 +91,16 @@ function repondre(alias) {
     ) {
       const fichierPublic = join(laravel, 'public', chemin);
       if (!['GET', 'HEAD'].includes(req.method) || !existsSync(fichierPublic)) return erreur(404);
+      const type = types[extname(chemin)];
+      const mode = encodage(req, type);
       res.writeHead(200, {
         ...securite,
-        'content-type': types[extname(chemin)],
+        'content-type': type,
+        vary: 'Accept-Encoding',
+        ...(mode ? { 'content-encoding': mode } : {}),
         'cache-control': 'public, max-age=3600',
       });
+      if (mode) return createReadStream(fichierPublic).pipe(compresseur(mode)).pipe(res);
       return res.end(readFileSync(fichierPublic));
     }
     if (
@@ -113,15 +137,15 @@ function repondre(alias) {
       const type = types[extname(chemin)],
         fichierPublic = join(laravel, 'public', chemin);
       if (!type || !existsSync(fichierPublic)) return erreur(404);
-      const gzip = /^text\//.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
+      const mode = encodage(req, type);
       res.writeHead(200, {
         ...securite,
         'content-type': type,
         vary: 'Accept-Encoding',
-        ...(gzip ? { 'content-encoding': 'gzip' } : {}),
+        ...(mode ? { 'content-encoding': mode } : {}),
         'cache-control': 'public, max-age=3600',
       });
-      if (gzip) return createReadStream(fichierPublic).pipe(createGzip()).pipe(res);
+      if (mode) return createReadStream(fichierPublic).pipe(compresseur(mode)).pipe(res);
       return res.end(readFileSync(fichierPublic));
     }
     const entetes = Object.fromEntries(
@@ -163,7 +187,19 @@ function repondre(alias) {
             return erreur(502);
           }
         }
+        const mode =
+          retour.statusCode === 200 &&
+          !h['content-encoding'] &&
+          !h['content-range']
+            ? encodage(req, h['content-type'])
+            : null;
+        if (mode) {
+          delete h['content-length'];
+          h['content-encoding'] = mode;
+          h.vary = ajouterVary(h.vary);
+        }
         res.writeHead(retour.statusCode, h);
+        if (mode) return retour.pipe(compresseur(mode)).pipe(res);
         retour.pipe(res);
       },
     );
