@@ -30,8 +30,9 @@ final class PublierFormation
             abort_unless($item->status === 'acceptee' && $item->decided_by && $item->decided_at && $item->revision === $revision
                 && $site->page_version === $item->base_version, 409);
             $this->suivi->origineActive($item);
-            if (PageProposal::query()->ouvertes()->where('campus_id', $site->id)->exists()) {
-                throw ValidationException::withMessages(['version' => 'Une modification des horaires du site est en cours. Terminez son traitement avant de modifier cette page.']);
+            if (PageProposal::query()->where('campus_id', $site->id)
+                ->whereIn('status', ['envoyee', 'precision', 'acceptee'])->exists()) {
+                throw ValidationException::withMessages(['version' => 'Une modification des horaires du site est en attente de décision. Terminez son traitement avant de modifier cette page.']);
             }
             $formation = $this->appliquer($item, $site);
             ProgramProposal::query()->where('program_id', $formation->id)->whereKeyNot($item->id)

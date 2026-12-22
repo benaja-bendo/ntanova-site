@@ -127,11 +127,18 @@ final class SuivreRubrique
         }
 
         $toucheCommun = ($item->section === 'photos' && ($item->payload['apres']['kind'] ?? $item->payload['kind'] ?? null) === 'logo')
-            || ($item->section === 'identite' && (bool) ($item->payload['touche_commun'] ?? false));
+            || ($item->section === 'identite' && (bool) ($item->payload['touche_commun'] ?? false))
+            || $item->section === 'mot_direction';
         $permission = $toucheCommun ? PermissionEcole::ProposerCommun : PermissionEcole::ProposerSite;
 
         $autorise = $actif !== null
             && Campus::query()->visiblesPar($auteur, $actif, $permission)->whereKey($item->campus_id)->exists();
+        if ($autorise && $toucheCommun && $actif->campus_id !== null) {
+            $autorise = ! Campus::query()->active()
+                ->where('institution_id', $item->institution_id)
+                ->whereKeyNot($item->campus_id)
+                ->exists();
+        }
 
         if (! $actif || $actif->revision !== $item->membership_revision || $actif->fonction?->revision !== $item->function_revision || ! $autorise) {
             throw ValidationException::withMessages([

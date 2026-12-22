@@ -4,11 +4,19 @@ namespace App\Http\Controllers;
 
 use App\Actions\Ecoles\AccesEcoles;
 use App\Enums\StatutMandat;
+use App\Models\AccessCase;
+use App\Models\RelayApplication;
+use App\Models\RepresentationRequest;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolOwnership;
+use App\Models\SchoolReport;
+use App\Models\User;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 class MonCompteController extends Controller
 {
@@ -23,12 +31,100 @@ class MonCompteController extends Controller
             'fonctionSuspendue' => $compte->schoolMemberships()->enCours()
                 ->where('status', StatutMandat::Suspendu)->whereHas('institution', fn ($q) => $q->withoutTrashed())->exists(),
             'reponses' => SchoolEnquiry::query()->parAuteur($compte)->avecReponseEnAttente()->count(),
+            'nonLus' => SchoolEnquiry::query()->parAuteur($compte)->nonLusPourVisiteur()->count(),
             'administration' => $compte->peutEnInterne('entrer'),
             'relais' => $compte->estRelais(),
             'invitations' => $compte->hasVerifiedEmail()
                 ? SchoolInvitation::query()->encoreOffertes()->addressedTo($compte->email, $compte->id)
                     ->with(['institution', 'campus', 'fonction'])->orderBy('expires_at')->get()
                 : collect(),
+            'demarches' => $this->demarchesDuCompte($compte),
         ]);
+    }
+
+    public function fermerAutresSessions(Request $request): RedirectResponse
+    {
+        $compte = $request->user();
+        if ($compte->password !== null) {
+            $champs = $request->validate([
+                'mot_de_passe_sessions' => 'required|string',
+            ], [
+                'mot_de_passe_sessions.required' => 'Saisissez votre mot de passe actuel pour fermer vos autres sessions.',
+            ]);
+            if (! Hash::check($champs['mot_de_passe_sessions'], $compte->password)) {
+                throw ValidationException::withMessages([
+                    'mot_de_passe_sessions' => 'Le mot de passe indiqué ne correspond pas à votre compte.',
+                ]);
+            }
+        }
+
+        $compte->fermerAutresSessions(false);
+        activity('compte')->causedBy($compte)->event('autres_sessions_fermees')
+            ->log('Fermeture des autres sessions par l’utilisateur');
+
+        return to_route('mon-compte')->with('status', 'Vos autres sessions ont été fermées. Cet appareil reste connecté.');
+    }
+
+    /**
+     * Synthèse des démarches actives et passées autorisées pour ce seul compte (jamais celles d'un tiers).
+     *
+     * @return list<array{type:string,objet:string,etat:string,suite:string,date:string,lien:string}>
+     */
+    private function demarchesDuCompte(User $compte): array
+    {
+        $lignes = [];
+
+        foreach (RepresentationRequest::query()->where('user_id', $compte->id)->with('campus.institution')->latest('updated_at')->limit(10)->get() as $rep) {
+            $nom = $rep->campus ? $rep->campus->institution->name : 'Établissement';
+            $lignes[] = [
+                'type' => 'Représentation d’école',
+                'objet' => $nom.($rep->campus?->label ? ' · '.$rep->campus->label : ''),
+                'etat' => RepresentationRequest::ETATS[$rep->status] ?? $rep->status,
+                'suite' => match ($rep->status) {
+                    'precision' => 'Précision attendue de votre part.',
+                    'envoyee' => 'En cours d’examen par NTanova.',
+                    'acceptee' => 'Acceptée : consultez vos invitations.',
+                    'refusee' => 'Refusée : ouvrez la démarche pour lire le motif.',
+                    default => 'Démarche clôturée.',
+                },
+                'date' => $rep->updated_at?->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') ?? '',
+                'lien' => route('representation.index'),
+            ];
+        }
+
+        foreach (RelayApplication::query()->where('user_id', $compte->id)->latest('updated_at')->limit(5)->get() as $cand) {
+            $lignes[] = [
+                'type' => 'Candidature relais',
+                'objet' => 'Congo-Brazzaville',
+                'etat' => RelayApplication::ETATS[$cand->status] ?? $cand->status,
+                'suite' => $cand->status === 'precision' ? 'Précision demandée par NTanova.' : 'Suivre l’état de ma candidature.',
+                'date' => $cand->updated_at?->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') ?? '',
+                'lien' => route('candidature.index'),
+            ];
+        }
+
+        foreach (SchoolReport::query()->where('author_id', $compte->id)->where('origin', '!=', 'relais')->latest('updated_at')->limit(8)->get() as $sig) {
+            $lignes[] = [
+                'type' => 'Signalement d’école',
+                'objet' => $sig->school_name,
+                'etat' => SchoolReport::ETATS[$sig->status] ?? $sig->status,
+                'suite' => $sig->status === 'precision' ? 'Précision attendue.' : 'Consulter le suivi.',
+                'date' => $sig->updated_at?->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') ?? '',
+                'lien' => route('signalements.index'),
+            ];
+        }
+
+        foreach (AccessCase::query()->where('user_id', $compte->id)->latest('updated_at')->limit(8)->get() as $cas) {
+            $lignes[] = [
+                'type' => 'Aide ou fermeture',
+                'objet' => AccessCase::MOTIFS[$cas->topic] ?? $cas->topic,
+                'etat' => AccessCase::ETATS[$cas->status] ?? $cas->status,
+                'suite' => $cas->status === 'repondue' ? 'Réponse disponible dans votre espace d’aide.' : 'Suivre ou retirer la demande.',
+                'date' => $cas->updated_at?->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') ?? '',
+                'lien' => route('aide.index'),
+            ];
+        }
+
+        return $lignes;
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
@@ -9,10 +10,11 @@ use App\Models\CampusSectionProposal;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 final class RubriquesController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, VerifierRepresentationSite $representation): View
     {
         $acteur = $request->user();
         $relecture = $acteur->peutEnInterne('relire');
@@ -22,26 +24,48 @@ final class RubriquesController extends Controller
         $champs = $request->validate([
             'recherche' => 'nullable|string|max:100',
             'rubrique' => 'nullable|in:'.implode(',', array_keys(CampusSectionProposal::TOUTES_RUBRIQUES)),
+            'urgent' => 'nullable|boolean',
+            'statut' => 'nullable|in:en_cours,a_verifier,tous',
         ]);
         $recherche = $champs['recherche'] ?? '';
         $rubrique = $champs['rubrique'] ?? '';
+        $urgentSeulement = (bool) ($champs['urgent'] ?? false);
+        $statutFiltre = $champs['statut'] ?? ($urgentSeulement ? 'tous' : 'en_cours');
 
-        $sites = $relecture ? Campus::query()->publiques()->ouvert()->with('institution:id,name')
+        $paramsFiltres = array_filter([
+            'recherche' => $recherche !== '' ? $recherche : null,
+            'rubrique' => $rubrique !== '' ? $rubrique : null,
+            'urgent' => $urgentSeulement ? 1 : null,
+            'statut' => $statutFiltre !== ($urgentSeulement ? 'tous' : 'en_cours') ? $statutFiltre : null,
+        ], fn (mixed $v): bool => $v !== null);
+
+        $sites = $relecture ? Campus::query()->active()->with('institution:id,name')
             ->when($recherche !== '', fn ($q) => $q->where(fn ($choix) => $choix
                 ->whereRaw('public_number::text = ?', [$recherche])
                 ->orWhereHas('institution', fn ($ecole) => $ecole->where('name', 'ilike', '%'.$recherche.'%'))))
-            ->orderBy('public_number')->paginate(10, ['*'], 'ecoles')->appends(['recherche' => $recherche, 'rubrique' => $rubrique]) : null;
+            ->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('id')
+            ->paginate(10, ['*'], 'ecoles')->appends($paramsFiltres) : null;
 
-        $propositions = CampusSectionProposal::query()->aSuivre()->with('campus.institution')
-            ->whereHas('campus', fn ($q) => $q->publiques()->ouvert())
+        $statutsEnCours = $relecture ? CampusSectionProposal::EN_COURS : ['acceptee'];
+        $statutsAdmis = match ($statutFiltre) {
+            'a_verifier' => CampusSectionProposal::A_VERIFIER,
+            'tous' => [...$statutsEnCours, ...CampusSectionProposal::A_VERIFIER],
+            default => $statutsEnCours,
+        };
+
+        $propositions = CampusSectionProposal::query()
+            ->whereIn('status', $statutsAdmis)
+            ->with('campus.institution')
+            ->whereHas('campus', fn ($q) => $q->active())
             ->when($rubrique !== '', fn ($q) => $q->where('section', $rubrique))
-            ->when(! $relecture, fn ($q) => $q->where('status', 'acceptee'))
+            ->when($urgentSeulement, fn ($q) => $q->where('urgent', true))
             ->orderByDesc('urgent')
-            ->orderByRaw("case when status = 'acceptee' then 0 when status = 'envoyee' then 1 else 2 end")
-            ->orderBy('id')->paginate(12)->appends(['recherche' => $recherche, 'rubrique' => $rubrique]);
+            ->orderByRaw("case when status = 'acceptee' then 0 when status = 'envoyee' then 1 when status = 'echec' then 2 when status = 'diffusee' then 3 else 4 end")
+            ->orderBy('id')->paginate(12)->appends($paramsFiltres);
 
-        return view('rubriques.admin', compact('sites', 'recherche', 'rubrique', 'propositions', 'relecture', 'publication') + [
+        return view('rubriques.admin', compact('sites', 'recherche', 'rubrique', 'urgentSeulement', 'statutFiltre', 'propositions', 'relecture', 'publication', 'representation') + [
             'decision' => $acteur->peutEnInterne('decider'),
+            'peutPublierFondateur' => $acteur->peutEnInterne('publier_sans_compte'),
             'mandat' => null,
         ]);
     }
@@ -52,5 +76,24 @@ final class RubriquesController extends Controller
         $publier->handle($request->user(), $site, $proposition, (int) $champs['revision']);
 
         return to_route('admin.rubriques.index')->with('status', 'Mise en ligne enregistrée sur la page publique.');
+    }
+
+    public function publierFondateur(Request $request, string $site, string $proposition, PublierRubrique $publier): RedirectResponse
+    {
+        $champs = $request->validate([
+            'revision' => ['required', 'integer', 'min:1'],
+            'motif' => ['required', 'string', 'min:3', 'max:500'],
+            'confirmer' => ['accepted'],
+        ], [
+            'confirmer.accepted' => 'Confirmez la décision de publier cette correction (geste 2/2).',
+        ]);
+
+        try {
+            $publier->publierParFondateur($request->user(), $site, $proposition, (int) $champs['revision'], $champs['motif']);
+        } catch (ValidationException $erreur) {
+            return back()->withErrors($erreur->validator);
+        }
+
+        return back()->with('status', 'Correction publiée par voie fondateur (D1). Le constat sur la page publique reste distinct.');
     }
 }

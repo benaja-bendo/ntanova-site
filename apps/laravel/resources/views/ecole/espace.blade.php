@@ -11,6 +11,14 @@
                 @if ($site->city || $site->district)
                     <p class="indication mt-0">{{ implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood])) }}</p>
                 @endif
+                @if (($precisionsParSite[$site->id] ?? 0) > 0 || ($suivisParSite[$site->id] ?? 0) > 0)
+                    <p class="indication">
+                        @if (($precisionsParSite[$site->id] ?? 0) > 0)
+                            <strong>{{ $precisionsParSite[$site->id] }} précision(s) attendue(s) de votre école</strong> ·
+                        @endif
+                        {{ $suivisParSite[$site->id] ?? 0 }} modification(s) ou accord(s) en cours de suivi
+                    </p>
+                @endif
                 @if ($site->public_number && $site->publication === \App\Enums\Publication::Publiee && $sitesFormations->contains($site->id))
                     <div class="ma-page-barre">
                         <a class="action" href="{{ AdressesEcole::maPage($site, $mandat) }}" aria-label="Gérer ma page · {{ $site->displayName() }}">Gérer ma page</a>
@@ -42,14 +50,14 @@
         @if ($peutQuestions ?? false)
             <a class="choix" href="{{ AdressesEcole::questions($mandat) }}">
                 <strong>Questions reçues</strong>
-                <span>{{ $questions ? $questions.' à traiter' : 'Aucune question en attente' }}</span>
+                <span>{{ $questions ? $questions.' à traiter' : 'Aucune question en attente' }}@if (($questionsNonLues ?? 0) > 0) · {{ $questionsNonLues }} non {{ $questionsNonLues === 1 ? 'lue' : 'lues' }}@endif</span>
             </a>
         @endif
         @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
             <a class="choix" href="{{ AdressesEcole::equipe($mandat) }}"><strong>Mon équipe</strong><span>Membres actifs et accès</span></a>
             <a class="choix" href="{{ AdressesEcole::fonctions($mandat) }}"><strong>Adapter les fonctions</strong><span>Permissions par rôle dans votre établissement</span></a>
             <a class="choix" href="{{ AdressesEcole::invitations($mandat) }}"><strong>Inviter un gestionnaire de page</strong><span>Délégation nominative datée</span></a>
-            <p><a href="{{ AdressesEcole::difficultes($mandat) }}">Difficultés transmises à la direction</a></p>
+            <p><a href="{{ AdressesEcole::difficultes($mandat) }}">Difficultés transmises à la direction @if (($difficultesDirection ?? 0) > 0)({{ $difficultesDirection }})@endif</a></p>
         @endif
     @endif
 

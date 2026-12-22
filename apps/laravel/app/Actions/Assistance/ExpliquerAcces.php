@@ -67,15 +67,39 @@ class ExpliquerAcces
     /** @return list<string> */
     public function impacts(User $personne): array
     {
-        $mandats = $personne->schoolMemberships()->whereNull('revoked_at')
-            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))->count();
+        $mandatsActifs = $personne->schoolMemberships()->whereNull('revoked_at')
+            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))->get();
+        $mandats = $mandatsActifs->count();
         $titres = SchoolOwnership::query()->where('user_id', $personne->id)->whereNull('revoked_at')->count();
 
-        return [
+        $vacancesAnticipees = 0;
+        foreach ($mandatsActifs->where('role', RoleEcole::Directeur) as $direction) {
+            $autreDirecteur = SchoolMembership::query()
+                ->where('institution_id', $direction->institution_id)
+                ->where('role', RoleEcole::Directeur)
+                ->open()
+                ->where('user_id', '!=', $personne->id)
+                ->when(
+                    $direction->campus_id === null,
+                    fn ($q) => $q->whereNull('campus_id'),
+                    fn ($q) => $q->where(fn ($p) => $p->whereNull('campus_id')->orWhere('campus_id', $direction->campus_id)),
+                )
+                ->exists();
+            if (! $autreDirecteur) {
+                $vacancesAnticipees++;
+            }
+        }
+
+        $lignes = [
             $mandats.' fonction(s) d’école à examiner et '.$titres.' responsabilité(s) de promoteur à vérifier.',
-            $personne->estRelais() ? 'Relevés du téléphone à vérifier avant tout départ du relais.' : 'Aucun accès relais actif.',
-            $personne->peutEnInterne('entrer') ? 'Accès interne à transmettre à un autre responsable.' : 'Aucune fonction interne active.',
-            'La demande laisse le compte et les dossiers en place. La conservation et l’effacement exigent une décision distincte.',
         ];
+        if ($vacancesAnticipees > 0) {
+            $lignes[] = 'Vacance de direction anticipée sur '.$vacancesAnticipees.' périmètre(s) : cette personne est la seule direction active. Aucune radiation d’élève ni suppression d’école ne se produit.';
+        }
+        $lignes[] = $personne->estRelais() ? 'Relevés du téléphone à vérifier avant tout départ du relais.' : 'Aucun accès relais actif.';
+        $lignes[] = $personne->peutEnInterne('entrer') ? 'Accès interne à transmettre à un autre responsable.' : 'Aucune fonction interne active.';
+        $lignes[] = 'La demande laisse le compte et les dossiers en place. La conservation et l’effacement exigent une décision distincte.';
+
+        return $lignes;
     }
 }

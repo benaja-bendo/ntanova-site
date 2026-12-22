@@ -73,7 +73,7 @@
 
     <h2 id="demandes">Mes demandes</h2>
     <div class="demarches">
-        <p><a class="lien-compte" href="{{ route('dialogue.index') }}">Mes messages aux écoles @if ($reponses) · {{ $reponses }} {{ $reponses === 1 ? 'réponse' : 'réponses' }} @endif</a></p>
+        <p><a class="lien-compte" href="{{ route('dialogue.index') }}">Mes messages aux écoles @if ($reponses) · {{ $reponses }} {{ $reponses === 1 ? 'réponse' : 'réponses' }}@endif @if ($nonLus) ({{ $nonLus }} non {{ $nonLus === 1 ? 'lu' : 'lus' }})@endif</a></p>
     @if (\App\Support\ServicesScolaires::actif())
         <p><a class="lien-compte" href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
     @endif
@@ -93,7 +93,35 @@
     @endunless
     </div>
     <p><a class="lien-compte" href="{{ route('aide.index') }}">Besoin d’aide ou de fermer mon compte</a></p>
-    <h2 id="securite">Double vérification</h2>
+
+    @if (! empty($demarches))
+        <h3>Suivi de mes démarches actives et passées</h3>
+        <ul>
+            @foreach ($demarches as $demarche)
+                <li>
+                    <strong>{{ $demarche['type'] }}</strong> · {{ $demarche['objet'] }} —
+                    <em>{{ $demarche['etat'] }}</em> ({{ $demarche['date'] }}).
+                    {{ $demarche['suite'] }}
+                    <a href="{{ $demarche['lien'] }}">Ouvrir</a>
+                </li>
+            @endforeach
+        </ul>
+    @endif
+
+    <h2 id="securite">Double vérification et sessions</h2>
+    <section class="dossier">
+        <h3>Autres appareils connectés</h3>
+        <p>En cas de perte d’appareil ou de connexion sur un ordinateur partagé, fermez toutes vos autres sessions sans quitter cet appareil.</p>
+        <form method="POST" action="{{ route('mon-compte.sessions.fermer') }}">
+            @csrf
+            @if ($personne->password)
+                <label for="mot_de_passe_sessions">Mot de passe actuel</label>
+                <input id="mot_de_passe_sessions" type="password" name="mot_de_passe_sessions" required autocomplete="current-password">
+                <x-erreur champ="mot_de_passe_sessions" />
+            @endif
+            <button type="submit" class="secondaire">Fermer mes autres sessions</button>
+        </form>
+    </section>
     @if (config('espaces.hotes'))
         <p>La déconnexion ferme le site, l’école et l’espace relais dans ce navigateur. Les autres appareils restent connectés.</p>
     @endif

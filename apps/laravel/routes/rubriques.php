@@ -29,6 +29,8 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-ru
             });
             Route::post('/publication/{proposition}', [RubriquesController::class, 'publier'])
                 ->middleware('administration:publier')->whereUuid('proposition')->name('publier');
+            Route::post('/publication-fondateur/{proposition}', [RubriquesController::class, 'publierFondateur'])
+                ->middleware('administration:publier_sans_compte')->whereUuid('proposition')->name('publier-fondateur');
         });
     });
 
@@ -37,6 +39,7 @@ Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 't
     ->prefix(AdressesEcole::prefixe().'/{numero}/ma-page')->where(['numero' => '[1-9][0-9]{5}'])->group(function () use ($slugs) {
         Route::get('/', [MaPageController::class, 'hub'])->name('ecole.page.hub');
         Route::get('/apercu', [MaPageController::class, 'apercu'])->name('ecole.page.apercu');
+        Route::get('/historique', [MaPageController::class, 'historique'])->name('ecole.page.historique');
         Route::post('/retrait-urgent', [MaPageController::class, 'retraitUrgent'])->name('ecole.page.retrait-urgent');
 
         Route::controller(RubriqueController::class)->name('ecole.page.rubrique.')->group(function () use ($slugs) {
@@ -53,6 +56,7 @@ Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 't
     ->prefix('/mon-ecole/mandats/{mandat}/sites/{site}')->whereUuid(['mandat', 'site'])->group(function () use ($rubriques) {
         Route::get('/ma-page', [MaPageController::class, 'hub'])->name('ecole.ma-page');
         Route::get('/ma-page/apercu', [MaPageController::class, 'apercu'])->name('ecole.ma-page.apercu');
+        Route::get('/ma-page/historique', [MaPageController::class, 'historique'])->name('ecole.ma-page.historique');
         Route::post('/ma-page/retrait-urgent', [MaPageController::class, 'retraitUrgent'])->name('ecole.ma-page.retrait-urgent');
 
         Route::prefix('/rubriques')->controller(RubriqueController::class)->name('ecole.rubriques.')->group(function () use ($rubriques) {

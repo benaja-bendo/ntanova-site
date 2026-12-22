@@ -12,7 +12,7 @@ test('le seeder crée les rôles globaux sans doublon', function () {
     $this->seed(DatabaseSeeder::class);
 
     expect(RoleModel::query()->orderBy('name')->pluck('guard_name', 'name')->all())
-        ->toBe(array_fill_keys(['administrateur', 'assistance', 'decideur', 'gestionnaire_acces', 'publication', 'relais', 'relecteur'], 'web'));
+        ->toBe(array_fill_keys(['administrateur', 'assistance', 'decideur', 'fondateur', 'gestionnaire_acces', 'publication', 'relais', 'relecteur'], 'web'));
 });
 
 test('un compte n’a aucun rôle à l’inscription', function () {

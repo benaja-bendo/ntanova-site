@@ -37,7 +37,7 @@ test('public : /ecoles/{numero}/poser-une-question redirige vers la connexion pu
         ->assertDontSeeText('Écrire à la direction')
         ->assertSee('Partager la page')
         ->assertDontSee('Partager la fiche')
-        ->assertSee('/ecoles/710001/poser-une-question?formation='.$programme->id.'&amp;sujet=formation', false);
+        ->assertSee('/ecoles/710001/poser-une-question?formation=info-bureautique&amp;sujet=formation', false);
 
     // L'ancienne URL /mon-compte/messages/ecrire/{numero} redirige en conservant le contexte
     $this->get('/mon-compte/messages/ecrire/710001?formation='.$programme->id.'&sujet=formation')

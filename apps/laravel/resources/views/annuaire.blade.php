@@ -80,7 +80,7 @@
         @endif
         @if($criteres->texte->debut)
             <p class="alerte">Seuls les groupes dont chaque séance commence {{ $criteres->texte->strict?'après':'à partir de' }} {{ str_replace(':',' h ',$criteres->texte->debut) }} sont retenus. Demandez si une place est disponible.</p>
-            <a class="lien-icone" href="{{ $criteres->lien(['q'=>implode(' ',$criteres->texte->termes)]) }}">Voir aussi les cours sans heure précise</a>
+            <a class="lien-icone" href="{{ $criteres->lien(['q'=>implode(' ',$criteres->texte->termes)]) }}">Voir aussi tous les cours de cette recherche (sans limite d’heure)</a>
         @endif
         @if($criteres->valeur('frais'))<p class="note">Le filtre compare le montant mensuel le plus bas indiqué pour chaque site. Consultez la classe, l’année et les frais annexes sur sa page.</p>@endif
         @if(($carte || $gps) && $sites->total())

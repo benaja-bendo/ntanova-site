@@ -108,5 +108,18 @@
                 <button type="submit">Publier sur la page publique</button>
             </form>
         @endif
+        @if (($peutPublierFondateur ?? false) && ($sansRepresentation ?? false)
+            && ! $item->membership_id && $item->author_id === $acteur->id
+            && $item->status === 'envoyee'
+            && $site->publication === \App\Enums\Publication::Publiee
+            && in_array($item->section, \App\Actions\Pages\PublierBrouillon::RUBRIQUES_ADMISSIBLES, true))
+            <form method="post" action="{{ route('admin.rubriques.publier-fondateur', [$site, $item]) }}">
+                @csrf
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <label>Motif de décision (voie D1 fondateur) <input type="text" name="motif" required minlength="3" maxlength="500"></label>
+                <label><input type="checkbox" name="confirmer" value="1" required> Je confirme la décision de publier cette correction exacte (geste 2/2).</label>
+                <button type="submit">Décider et publier (D1 fondateur)</button>
+            </form>
+        @endif
     @endif
 </article>

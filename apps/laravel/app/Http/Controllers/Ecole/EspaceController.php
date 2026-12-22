@@ -6,10 +6,16 @@ use App\Actions\Ecoles\AccesEcoles;
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Scolarite\PerimetreScolaire;
 use App\Enums\PermissionEcole;
+use App\Enums\RoleEcole;
 use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
+use App\Models\AccessCase;
 use App\Models\Campus;
+use App\Models\CampusSectionProposal;
 use App\Models\Institution;
+use App\Models\PageProposal;
+use App\Models\ProgramProposal;
+use App\Models\PublicationAgreement;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
@@ -65,16 +71,48 @@ class EspaceController extends Controller
     {
         $compte = $request->user();
         $peutQuestions = SchoolMembership::query()->autorise($compte, PermissionEcole::RepondreQuestions, $actif)->exists();
+        $sites = Campus::query()->visiblesPar($compte, $actif)->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->orderBy('id')->get();
+        $siteIds = $sites->pluck('id')->all();
+
+        $questionsATraiter = $peutQuestions
+            ? SchoolEnquiry::query()->pourDirection($actif)->aTraiterParEcole()->count()
+            : 0;
+        $questionsNonLues = $peutQuestions
+            ? SchoolEnquiry::query()->pourDirection($actif)->nonLusPourEcole()->count()
+            : 0;
+
+        $precisionsParSite = [];
+        $suivisParSite = [];
+        if ($siteIds !== []) {
+            foreach ($siteIds as $sid) {
+                $precisionsParSite[$sid] = CampusSectionProposal::query()->where('campus_id', $sid)->where('status', 'precision')->count()
+                    + ProgramProposal::query()->where('campus_id', $sid)->where('status', 'precision')->count()
+                    + PageProposal::query()->where('campus_id', $sid)->where('status', 'precision')->count();
+
+                $suivisParSite[$sid] = CampusSectionProposal::query()->where('campus_id', $sid)->whereIn('status', [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER])->count()
+                    + ProgramProposal::query()->where('campus_id', $sid)->whereIn('status', [...ProgramProposal::EN_COURS, ...ProgramProposal::A_VERIFIER])->count()
+                    + PageProposal::query()->where('campus_id', $sid)->whereIn('status', PageProposal::OUVERTES)->count()
+                    + PublicationAgreement::query()->where('campus_id', $sid)->whereIn('status', [...PublicationAgreement::EN_ATTENTE, 'diffuse', 'echec'])->whereNull('closed_at')->count();
+            }
+        }
+
+        $difficultesDirection = $actif->role === RoleEcole::Directeur
+            ? AccessCase::query()->pourDirection($actif)->count()
+            : 0;
 
         return view('ecole.espace', [
-            'mandat' => $actif, 'sitesScolaires' => $perimetre->sites($compte, $actif),
+            'mandat' => $actif,
+            'sitesScolaires' => $perimetre->sites($compte, $actif),
             'sitesFormations' => Campus::query()->publiques()->visiblesPar($compte, $actif, PermissionEcole::ProposerSite)->pluck('id'),
             'peutQuestions' => $peutQuestions,
-            'questions' => $peutQuestions
-                ? SchoolEnquiry::query()->pourDirection($actif)->aTraiterParEcole()->count() : 0,
+            'questions' => $questionsATraiter,
+            'questionsNonLues' => $questionsNonLues,
+            'precisionsParSite' => $precisionsParSite,
+            'suivisParSite' => $suivisParSite,
+            'difficultesDirection' => $difficultesDirection,
             'sitesArchives' => Campus::query()->visiblesPar($compte, $actif, PermissionEcole::GererArchives)->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->get(),
             'accords' => collect(RubriquePublique::cases())->map(fn ($section) => ['rubrique' => $section, 'sites' => Campus::query()->visiblesPar($compte, $actif, $section->permission())->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->get()]),
-            'sites' => Campus::query()->visiblesPar($compte, $actif)->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->orderBy('id')->get(),
+            'sites' => $sites,
         ]);
     }
 }

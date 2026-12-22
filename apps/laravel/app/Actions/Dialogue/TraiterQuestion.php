@@ -4,7 +4,6 @@ namespace App\Actions\Dialogue;
 
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
-use App\Models\CampusProgram;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolEnquiryMessage;
 use App\Models\SchoolMembership;
@@ -15,38 +14,117 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use JsonException;
 
 final class TraiterQuestion
 {
-    public function __construct(private DirectionJoignable $direction) {}
+    public function __construct(
+        private DirectionJoignable $direction,
+        private ResoudreContexteQuestion $contexte,
+    ) {}
 
-    /** Un brouillon ouvert dans un autre onglet ne peut pas changer de compte, de destination ou de formation. */
-    public function preparer(User $auteur, Campus $site, ?string $programId = null): string
+    /**
+     * Un brouillon ouvert dans un autre onglet ne peut pas changer de compte, de destination,
+     * de formation, de groupe ou de classe.
+     *
+     * @param  array<string,mixed>|null  $contexte
+     */
+    public function preparer(User $auteur, Campus $site, ?string $programId = null, ?array $contexte = null): string
     {
-        return Crypt::encryptString(implode('|', ['question', $auteur->id, $site->institution_id, $site->id, $programId ?? '', Str::uuid()]));
+        $donnees = [
+            'v' => 2,
+            'auteur' => $auteur->id,
+            'institution' => $site->institution_id,
+            'campus' => $site->id,
+            'cle' => (string) Str::uuid(),
+            'kind' => $contexte['kind'] ?? ($programId ? 'formation' : 'site'),
+            'program_id' => $contexte['program_id'] ?? $programId,
+            'program_public_code' => $contexte['program_public_code'] ?? null,
+            'group_code' => $contexte['group_code'] ?? null,
+            'class_code' => $contexte['class_code'] ?? null,
+            'snapshot' => $contexte['snapshot'] ?? null,
+        ];
+
+        return Crypt::encryptString(json_encode($donnees, JSON_THROW_ON_ERROR));
     }
 
-    /** @return array{cle:string,program_id:?string} */
+    /**
+     * @return array{
+     *   cle:string,
+     *   kind:string,
+     *   program_id:?string,
+     *   program_public_code:?string,
+     *   group_code:?string,
+     *   class_code:?string,
+     *   snapshot:?array<string,mixed>
+     * }
+     */
     public function verifierEnvoi(User $auteur, Campus $site, string $envoi): array
     {
         try {
-            $contexte = explode('|', Crypt::decryptString($envoi));
+            $clair = Crypt::decryptString($envoi);
         } catch (DecryptException) {
             abort(409);
         }
 
+        if (str_starts_with($clair, '{')) {
+            try {
+                $donnees = json_decode($clair, true, 10, JSON_THROW_ON_ERROR);
+            } catch (JsonException) {
+                abort(409);
+            }
+            abort_unless(
+                is_array($donnees)
+                && ($donnees['v'] ?? null) === 2
+                && ($donnees['auteur'] ?? null) === $auteur->id
+                && ($donnees['institution'] ?? null) === $site->institution_id
+                && ($donnees['campus'] ?? null) === $site->id
+                && is_string($donnees['cle'] ?? null)
+                && Str::isUuid($donnees['cle']),
+                409
+            );
+
+            return [
+                'cle' => $donnees['cle'],
+                'kind' => is_string($donnees['kind'] ?? null) ? $donnees['kind'] : 'site',
+                'program_id' => is_string($donnees['program_id'] ?? null) && Str::isUuid($donnees['program_id']) ? $donnees['program_id'] : null,
+                'program_public_code' => is_string($donnees['program_public_code'] ?? null) ? $donnees['program_public_code'] : null,
+                'group_code' => is_string($donnees['group_code'] ?? null) ? $donnees['group_code'] : null,
+                'class_code' => is_string($donnees['class_code'] ?? null) ? $donnees['class_code'] : null,
+                'snapshot' => is_array($donnees['snapshot'] ?? null) ? $donnees['snapshot'] : null,
+            ];
+        }
+
+        // Compatibilité descendante avec les anciens jetons au format délimité par '|'
+        $contexte = explode('|', $clair);
         $cle = array_pop($contexte);
         if (count($contexte) === 5) {
             $programId = array_pop($contexte);
             abort_unless($contexte === ['question', $auteur->id, $site->institution_id, $site->id] && Str::isUuid($cle), 409);
             abort_unless($programId === '' || Str::isUuid($programId), 409);
 
-            return ['cle' => $cle, 'program_id' => $programId !== '' ? $programId : null];
+            return [
+                'cle' => $cle,
+                'kind' => $programId !== '' ? 'formation' : 'site',
+                'program_id' => $programId !== '' ? $programId : null,
+                'program_public_code' => null,
+                'group_code' => null,
+                'class_code' => null,
+                'snapshot' => null,
+            ];
         }
 
         abort_unless($contexte === ['question', $auteur->id, $site->institution_id, $site->id] && Str::isUuid($cle), 409);
 
-        return ['cle' => $cle, 'program_id' => null];
+        return [
+            'cle' => $cle,
+            'kind' => 'site',
+            'program_id' => null,
+            'program_public_code' => null,
+            'group_code' => null,
+            'class_code' => null,
+            'snapshot' => null,
+        ];
     }
 
     public function envoyer(User $auteur, string $numero, string $envoi, string $sujet, string $question): SchoolEnquiry
@@ -71,17 +149,34 @@ final class TraiterQuestion
                 return $precedent;
             }
 
-            $programme = $jeton['program_id']
-                ? CampusProgram::query()->actifs()->where('campus_id', $site->id)->find($jeton['program_id'])
-                : null;
+            // Revérification stricte du contexte au moment de l'envoi : aucun basculement silencieux si le groupe ou la formation a changé ou disparu.
+            $formationRef = $jeton['program_public_code'] ?? $jeton['program_id'];
+            $verifie = $this->contexte->resoudre($site, $formationRef, $jeton['group_code'], $jeton['class_code'], 409);
+
+            if ($jeton['kind'] === 'groupe' && is_array($jeton['snapshot']) && is_array($verifie['snapshot'])) {
+                $change = ($jeton['snapshot']['horaire'] ?? null) !== ($verifie['snapshot']['horaire'] ?? null)
+                    || ($jeton['snapshot']['statut'] ?? null) !== ($verifie['snapshot']['statut'] ?? null)
+                    || ($jeton['snapshot']['groupe'] ?? null) !== ($verifie['snapshot']['groupe'] ?? null);
+                abort_if($change, 409, 'Les informations de ce groupe ont changé depuis l’ouverture du formulaire. Vérifiez la page avant d’envoyer.');
+            }
 
             $message = new SchoolEnquiry;
             $message->forceFill([
-                'user_id' => $compte->id, 'request_id' => $jeton['cle'], 'institution_id' => $site->institution_id,
-                'campus_id' => $site->id, 'program_id' => $programme?->id,
+                'user_id' => $compte->id,
+                'request_id' => $jeton['cle'],
+                'institution_id' => $site->institution_id,
+                'campus_id' => $site->id,
+                'program_id' => $verifie['program_id'],
                 'destination' => SchoolEnquiry::destination($site),
-                'context_label' => $programme ? mb_substr($programme->title, 0, 160) : null,
-                'consented_at' => now(), 'topic' => $sujet, 'question' => $question,
+                'context_label' => $verifie['label'],
+                'context_kind' => $verifie['kind'],
+                'program_public_code' => $verifie['program_public_code'],
+                'group_code' => $verifie['group_code'],
+                'class_code' => $verifie['class_code'],
+                'context_snapshot' => $verifie['snapshot'],
+                'consented_at' => now(),
+                'topic' => $sujet,
+                'question' => $question,
             ])->save();
 
             $destinataires = $this->direction->destinatairesActifs($site, $compte);
@@ -107,10 +202,12 @@ final class TraiterQuestion
             abort_if($message->estClos(), 409);
             $site = Campus::query()->ouvert()->with('institution:id,name')->sharedLock()->findOrFail($message->campus_id);
 
+            $maintenant = now();
             if ($message->answered_at === null) {
                 $message->answer = $reponse;
                 $message->answer_membership_id = $actif->id;
-                $message->answered_at = now();
+                $message->answered_at = $maintenant;
+                $message->school_read_at = $maintenant;
                 $message->save();
             } elseif ($message->nombreSuivis() === 0 && $message->answer_membership_id === $actif->id && $message->answer === $reponse) {
                 return;
@@ -122,8 +219,10 @@ final class TraiterQuestion
                     'sender_user_id' => $responsable->id,
                     'membership_id' => $actif->id,
                     'body' => $reponse,
-                    'created_at' => now(),
+                    'created_at' => $maintenant,
                 ])->save();
+                $message->school_read_at = $maintenant;
+                $message->save();
                 $message->touch();
             } else {
                 abort(409);
@@ -156,6 +255,7 @@ final class TraiterQuestion
             $destinataires = $this->direction->destinatairesActifs($site, $compte, false);
             abort_if($destinataires->isEmpty(), 404);
 
+            $maintenant = now();
             $suivi = new SchoolEnquiryMessage;
             $suivi->forceFill([
                 'enquiry_id' => $message->id,
@@ -163,8 +263,10 @@ final class TraiterQuestion
                 'sender_user_id' => $compte->id,
                 'membership_id' => null,
                 'body' => $precision,
-                'created_at' => now(),
+                'created_at' => $maintenant,
             ])->save();
+            $message->visitor_read_at = $maintenant;
+            $message->save();
             $message->touch();
 
             Notification::send($destinataires, new AlerteDialogueEcole(

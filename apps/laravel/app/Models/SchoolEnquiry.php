@@ -24,11 +24,18 @@ use Illuminate\Support\Carbon;
  * @property string $destination
  * @property string $topic
  * @property string|null $context_label
+ * @property string|null $context_kind
+ * @property string|null $program_public_code
+ * @property string|null $group_code
+ * @property string|null $class_code
+ * @property array<string,mixed>|null $context_snapshot
  * @property string $question
  * @property string|null $answer
  * @property string|null $answer_membership_id
  * @property Carbon $consented_at
  * @property Carbon|null $answered_at
+ * @property Carbon|null $visitor_read_at
+ * @property Carbon|null $school_read_at
  * @property Carbon|null $withdrawn_at
  * @property Carbon|null $closed_at
  * @property string|null $closed_by
@@ -63,8 +70,10 @@ class SchoolEnquiry extends Model
     {
         return [
             'question' => 'encrypted', 'answer' => 'encrypted',
-            'consented_at' => 'datetime', 'answered_at' => 'datetime', 'withdrawn_at' => 'datetime',
-            'closed_at' => 'datetime', 'abuse_reported_at' => 'datetime',
+            'context_snapshot' => 'array',
+            'consented_at' => 'datetime', 'answered_at' => 'datetime',
+            'visitor_read_at' => 'datetime', 'school_read_at' => 'datetime',
+            'withdrawn_at' => 'datetime', 'closed_at' => 'datetime', 'abuse_reported_at' => 'datetime',
         ];
     }
 
@@ -165,6 +174,58 @@ class SchoolEnquiry extends Model
                         "(select sender_side from school_enquiry_messages where enquiry_id = school_enquiries.id order by created_at desc, id desc limit 1) = 'visiteur'"
                     );
             });
+    }
+
+    /** @param Builder<SchoolEnquiry> $query */
+    #[Scope]
+    protected function nonLusPourEcole(Builder $query): void
+    {
+        $query->whereNull('withdrawn_at')
+            ->where(function (Builder $q): void {
+                $q->whereNull('school_read_at')
+                    ->orWhereRaw(
+                        "coalesce((select max(created_at) from school_enquiry_messages where enquiry_id = school_enquiries.id and sender_side = 'visiteur'), school_enquiries.consented_at) > school_enquiries.school_read_at"
+                    );
+            });
+    }
+
+    /** @param Builder<SchoolEnquiry> $query */
+    #[Scope]
+    protected function nonLusPourVisiteur(Builder $query): void
+    {
+        $query->whereNotNull('answered_at')
+            ->where(function (Builder $q): void {
+                $q->whereNull('visitor_read_at')
+                    ->orWhereRaw(
+                        "coalesce((select max(created_at) from school_enquiry_messages where enquiry_id = school_enquiries.id and sender_side = 'ecole'), school_enquiries.answered_at) > school_enquiries.visitor_read_at"
+                    );
+            });
+    }
+
+    public function estNonLuPourEcole(): bool
+    {
+        if ($this->withdrawn_at !== null) {
+            return false;
+        }
+        $dernierVisiteur = $this->relationLoaded('messages')
+            ? $this->messages->where('sender_side', 'visiteur')->last()?->created_at
+            : $this->messages()->where('sender_side', 'visiteur')->reorder()->latest('created_at')->value('created_at');
+        $dateActivite = $dernierVisiteur ? Carbon::parse($dernierVisiteur) : $this->consented_at;
+
+        return $this->school_read_at === null || $dateActivite->greaterThan($this->school_read_at);
+    }
+
+    public function estNonLuPourVisiteur(): bool
+    {
+        if ($this->answered_at === null) {
+            return false;
+        }
+        $dernierEcole = $this->relationLoaded('messages')
+            ? $this->messages->where('sender_side', 'ecole')->last()?->created_at
+            : $this->messages()->where('sender_side', 'ecole')->reorder()->latest('created_at')->value('created_at');
+        $dateActivite = $dernierEcole ? Carbon::parse($dernierEcole) : $this->answered_at;
+
+        return $this->visitor_read_at === null || $dateActivite->greaterThan($this->visitor_read_at);
     }
 
     public function estClos(): bool

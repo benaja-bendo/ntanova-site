@@ -7,6 +7,7 @@ use Spatie\Permission\Models\Role as RoleModel;
 
 enum Role: string
 {
+    case Fondateur = 'fondateur';
     case Administrateur = 'administrateur';
     case Relais = 'relais';
     case Relecteur = 'relecteur';
@@ -19,7 +20,15 @@ enum Role: string
     public function permissions(): array
     {
         return match ($this) {
-            self::Administrateur => PermissionInterne::cases(),
+            self::Fondateur => PermissionInterne::cases(),
+            self::Administrateur => [
+                PermissionInterne::Entrer,
+                PermissionInterne::Relire,
+                PermissionInterne::Decider,
+                PermissionInterne::Publier,
+                PermissionInterne::Acces,
+                PermissionInterne::Assister,
+            ],
             self::Relais => [],
             self::Relecteur => [PermissionInterne::Entrer, PermissionInterne::Relire],
             self::Decideur => [PermissionInterne::Entrer, PermissionInterne::Relire, PermissionInterne::Decider],

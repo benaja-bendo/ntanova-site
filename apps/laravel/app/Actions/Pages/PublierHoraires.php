@@ -7,10 +7,11 @@ use App\Models\Campus;
 use App\Models\PageProposal;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class PublierHoraires
 {
+    public function __construct(private AttribuerAdressePublique $adresses = new AttribuerAdressePublique) {}
+
     public function handle(User $acteur, string $id, int $revision): void
     {
         DB::transaction(function () use ($acteur, $id, $revision): void {
@@ -30,16 +31,7 @@ class PublierHoraires
             abort_unless($proposition->status === 'acceptee' && $proposition->decided_by && $proposition->decided_at
                 && $proposition->base_version === $site->page_version && $revision === $proposition->revision, 409);
 
-            if (! $site->public_number) {
-                // Une ancienne fiche doit retrouver son adresse de la source.
-                abort_unless($site->publication === Publication::Brouillon, 409);
-                DB::statement('lock table campus_public_numbers in share row exclusive mode');
-                do {
-                    $numero = random_int(100000, 999999);
-                } while (DB::table('campus_public_numbers')->where('number', $numero)->exists());
-                $site->public_number = $numero;
-                $site->public_slug = Str::slug($site->institution->name.' '.$site->label) ?: 'ecole';
-            }
+            $this->adresses->handle($site);
             PageProposal::query()->where('campus_id', $site->id)->where('status', 'constatee')
                 ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
             $site->shifts_source = 'ecole';

@@ -7,7 +7,21 @@
         <span aria-current="page">Nouvelle question</span>
     </nav>
     <p class="contexte"><strong>{{ \App\Models\SchoolEnquiry::destination($site) }}</strong></p>
-    @if (! empty($programme))
+    @if (! empty($contexteSelection['label']))
+        <p class="contexte">
+            @if ($contexteSelection['kind'] === 'groupe')
+                À propos du groupe :
+            @elseif ($contexteSelection['kind'] === 'classe')
+                À propos de la classe ou du cycle :
+            @else
+                À propos de la formation :
+            @endif
+            <strong>{{ $contexteSelection['label'] }}</strong>
+            @if (! empty($contexteSelection['detail']))
+                <br><span class="indication">{{ $contexteSelection['detail'] }}</span>
+            @endif
+        </p>
+    @elseif (! empty($programme))
         <p class="contexte">À propos de la formation : <strong>{{ $programme->title }}</strong></p>
     @endif
     <p>NTanova ne joint ni votre nom ni vos coordonnées. Aucun délai de réponse n’est garanti : si l’établissement répond, vous serez prévenu par courriel (sans contenu sensible) et retrouverez sa réponse dans <a href="{{ route('dialogue.index') }}">vos messages</a>.</p>

@@ -3,27 +3,33 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Dialogue\DirectionJoignable;
+use App\Actions\Dialogue\ResoudreContexteQuestion;
 use App\Actions\Dialogue\TraiterQuestion;
 use App\Models\Campus;
-use App\Models\CampusProgram;
 use App\Models\SchoolEnquiry;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class DialogueController extends Controller
 {
-    public function __construct(private DirectionJoignable $direction, private TraiterQuestion $action) {}
+    public function __construct(
+        private DirectionJoignable $direction,
+        private TraiterQuestion $action,
+        private ResoudreContexteQuestion $contexte,
+    ) {}
 
     public function index(Request $request): View
     {
         $messages = SchoolEnquiry::query()->parAuteur($request->user())
             ->with('messages:id,enquiry_id,sender_side,created_at')
-            ->select(['id', 'destination', 'topic', 'context_label', 'consented_at', 'answered_at', 'withdrawn_at', 'closed_at', 'abuse_reported_at'])
+            ->select([
+                'id', 'destination', 'topic', 'context_label', 'context_kind',
+                'consented_at', 'answered_at', 'visitor_read_at', 'withdrawn_at', 'closed_at', 'abuse_reported_at',
+            ])
             ->orderByDesc('updated_at')->orderByDesc('id')->paginate(15);
 
         return view('dialogue.historique', compact('messages'));
@@ -33,17 +39,24 @@ class DialogueController extends Controller
     {
         abort_if($request->user()->estBloqueDialogue(), 403, 'L’envoi de messages aux établissements est actuellement suspendu sur votre compte.');
         $site = $this->destinataire($request, $numero);
-        $programme = $this->formationSelectionnee($site, $request->query('formation'));
+        $selection = $this->contexte->resoudre(
+            $site,
+            $request->query('formation'),
+            $request->query('groupe'),
+            $request->query('classe'),
+            404,
+        );
         $sujetDemande = $request->query('sujet');
         $sujet = is_string($sujetDemande) && array_key_exists($sujetDemande, SchoolEnquiry::SUJETS)
             ? $sujetDemande
-            : ($programme ? 'formation' : 'autre');
+            : $selection['sujet_defaut'];
 
         return view('dialogue.ecrire', [
             'site' => $site,
-            'programme' => $programme,
+            'programme' => $selection['program'],
+            'contexteSelection' => $selection,
             'sujet' => $sujet,
-            'envoi' => $this->action->preparer($request->user(), $site, $programme?->id),
+            'envoi' => $this->action->preparer($request->user(), $site, $selection['program_id'], $selection),
         ]);
     }
 
@@ -52,7 +65,7 @@ class DialogueController extends Controller
         abort_if($request->user()->estBloqueDialogue(), 403, 'L’envoi de messages aux établissements est actuellement suspendu sur votre compte.');
 
         $validation = Validator::make($request->post(), [
-            'envoi' => 'required|string|max:1024',
+            'envoi' => 'required|string|max:2048',
             'sujet' => ['sometimes', 'string', Rule::in(array_keys(SchoolEnquiry::SUJETS))],
             'question' => 'required|string|max:800',
             'accord' => 'accepted',
@@ -68,12 +81,22 @@ class DialogueController extends Controller
             $site = $this->destinataire($request, $numero);
             abort_if($validation->errors()->has('envoi'), 409);
             $jeton = $this->action->verifierEnvoi($request->user(), $site, $request->post('envoi'));
-            $programme = $this->formationSelectionnee($site, $jeton['program_id']);
+            $selection = $this->contexte->resoudre(
+                $site,
+                $jeton['program_public_code'] ?? $jeton['program_id'],
+                $jeton['group_code'],
+                $jeton['class_code'],
+                409,
+            );
 
             return response()->view('dialogue.ecrire', [
-                'site' => $site, 'programme' => $programme, 'envoi' => $request->post('envoi'),
+                'site' => $site,
+                'programme' => $selection['program'],
+                'contexteSelection' => $selection,
+                'envoi' => $request->post('envoi'),
                 'question' => is_string($request->post('question')) ? $request->post('question') : '',
-                'sujet' => $request->post('sujet'), 'erreurs' => $validation->errors(),
+                'sujet' => $request->post('sujet'),
+                'erreurs' => $validation->errors(),
             ], 422);
         }
 
@@ -85,11 +108,18 @@ class DialogueController extends Controller
 
     public function lire(Request $request, string $id): View
     {
-        $message = SchoolEnquiry::query()->parAuteur($request->user())->with('messages')->findOrFail($id);
+        $message = SchoolEnquiry::query()->parAuteur($request->user())->with(['messages', 'campus'])->findOrFail($id);
+        if ($message->estNonLuPourVisiteur()) {
+            $message->timestamps = false;
+            $message->visitor_read_at = now();
+            $message->save();
+            $message->timestamps = true;
+        }
 
         return view('dialogue.question', [
             'message' => $message,
             'bloqueDialogue' => $request->user()->estBloqueDialogue(),
+            'retourPage' => $this->contexte->verifierRetour($message),
         ]);
     }
 
@@ -105,11 +135,12 @@ class DialogueController extends Controller
         ]);
 
         if ($validation->fails()) {
-            $message = SchoolEnquiry::query()->parAuteur($request->user())->with('messages')->findOrFail($id);
+            $message = SchoolEnquiry::query()->parAuteur($request->user())->with(['messages', 'campus'])->findOrFail($id);
 
             return response()->view('dialogue.question', [
                 'message' => $message,
                 'bloqueDialogue' => false,
+                'retourPage' => $this->contexte->verifierRetour($message),
                 'erreurPrecision' => $validation->errors()->first('precision'),
                 'precision' => is_string($request->post('precision')) ? $request->post('precision') : '',
             ], 422);
@@ -140,14 +171,5 @@ class DialogueController extends Controller
         abort_unless($this->direction->handle($site, $request->user()), 404);
 
         return $site;
-    }
-
-    private function formationSelectionnee(Campus $site, mixed $formationId): ?CampusProgram
-    {
-        if (! is_string($formationId) || ! Str::isUuid($formationId)) {
-            return null;
-        }
-
-        return CampusProgram::query()->actifs()->where('campus_id', $site->id)->find($formationId);
     }
 }

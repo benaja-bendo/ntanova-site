@@ -16,11 +16,15 @@ use Illuminate\Support\Facades\DB;
  * @property array<string,mixed>|null $evidence
  * @property list<array{geste:string,texte:string}>|null $dialogue
  * @property bool $urgent
+ * @property bool $founder_exception
  * @property string|null $urgent_reason
  * @property Carbon|null $decided_at
  * @property Carbon|null $published_at
+ * @property Carbon|null $observed_at
+ * @property int $check_attempts
+ * @property string|null $last_check_error
  */
-#[Hidden(['payload', 'evidence', 'dialogue', 'urgent_reason', 'author_id', 'confirmed_by', 'membership_id'])]
+#[Hidden(['payload', 'evidence', 'dialogue', 'urgent_reason', 'author_id', 'confirmed_by', 'membership_id', 'last_check_error'])]
 class CampusSectionProposal extends Model
 {
     use HasUuids;
@@ -66,9 +70,13 @@ class CampusSectionProposal extends Model
         'acceptee' => 'Acceptée, en attente de mise en ligne',
         'refusee' => 'Refusée',
         'retiree' => 'Demande retirée',
-        'diffusee' => 'Publiée sur la page publique',
+        'diffusee' => 'Diffusée, affichage à vérifier',
+        'echec' => 'Affichage à revoir',
+        'constatee' => 'Visible sur la page publique',
         'remplacee' => 'Version remplacée ou retirée',
     ];
+
+    public const A_VERIFIER = ['diffusee', 'echec'];
 
     public static function slugPour(string $rubrique): string
     {
@@ -93,7 +101,7 @@ class CampusSectionProposal extends Model
 
     public const EN_COURS = ['envoyee', 'precision', 'acceptee'];
 
-    protected $attributes = ['revision' => 1, 'urgent' => false];
+    protected $attributes = ['revision' => 1, 'urgent' => false, 'founder_exception' => false, 'check_attempts' => 0];
 
     /** @return array<string,string> */
     protected function casts(): array
@@ -103,9 +111,13 @@ class CampusSectionProposal extends Model
             'evidence' => 'encrypted:array',
             'dialogue' => 'encrypted:array',
             'urgent' => 'boolean',
+            'founder_exception' => 'boolean',
             'urgent_reason' => 'encrypted',
             'decided_at' => 'datetime',
             'published_at' => 'datetime',
+            'observed_at' => 'datetime',
+            'check_attempts' => 'integer',
+            'last_check_error' => 'encrypted',
         ];
     }
 
@@ -125,7 +137,7 @@ class CampusSectionProposal extends Model
     public static function retirerSite(Campus $site): void
     {
         self::query()->where('campus_id', $site->id)
-            ->whereIn('status', [...self::EN_COURS, 'diffusee'])
+            ->whereIn('status', [...self::EN_COURS, ...self::A_VERIFIER, 'constatee'])
             ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
     }
 

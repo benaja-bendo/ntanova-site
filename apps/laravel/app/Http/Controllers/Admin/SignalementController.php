@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Ecoles\ExaminerSignalement;
 use App\Actions\Ecoles\RecevoirSignalement;
+use App\Actions\Recherche\TexteRecherche;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\NouveauSignalementRequest;
 use App\Models\Institution;
@@ -48,19 +49,23 @@ class SignalementController extends Controller
                         ->where('id', $reference)->value('sign_name');
                 }
             }
-            if ($request->user()->roles()->where('name', 'administrateur')->where('guard_name', 'web')->exists()) {
+            if ($request->user()->roles()->whereIn('name', ['administrateur', 'fondateur'])->where('guard_name', 'web')->exists()) {
                 $item->load('contacts');
             }
         }
         $recherche = $request->validate(['nom' => 'nullable|string|max:200'])['nom'] ?? $item->school_name;
-        $mots = collect(preg_split('/[\s\'’\-]+/u', mb_strtolower($recherche)) ?: [])->filter(fn ($mot) => mb_strlen($mot) > 2)->take(6);
+        $normalise = TexteRecherche::normaliser((string) $recherche);
+        $mots = collect(explode(' ', $normalise))->filter(fn (string $mot): bool => mb_strlen($mot) > 2)->take(6);
         $ecoles = Institution::query()->with(['campuses' => fn ($q) => $q->orderBy('label')])->withCount([
             'memberships as mandats_globaux' => fn ($q) => $q->whereNull('campus_id')->whereNull('revoked_at'),
             'titres as promoteurs_globaux' => fn ($q) => $q->whereNull('campus_id')->whereNull('revoked_at'),
         ])
-            ->where(function ($query) use ($mots, $recherche): void {
-                foreach ($mots->isEmpty() ? [$recherche] : $mots as $mot) {
-                    $query->orWhereRaw('strpos(lower(name), lower(?)) > 0', [$mot]);
+            ->where(function ($query) use ($mots, $normalise): void {
+                $colonne = TexteRecherche::sql('name');
+                foreach ($mots->isEmpty() ? [$normalise] : $mots as $mot) {
+                    if ($mot !== '') {
+                        $query->orWhereRaw("strpos($colonne, ?) > 0", [$mot]);
+                    }
                 }
             })->orderBy('name')->orderBy('id')->paginate(15)->withQueryString();
 

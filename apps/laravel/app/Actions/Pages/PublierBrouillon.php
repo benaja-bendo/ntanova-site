@@ -1,0 +1,425 @@
+<?php
+
+namespace App\Actions\Pages;
+
+use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Rubriques\ContenuRubrique;
+use App\Enums\Publication;
+use App\Models\Campus;
+use App\Models\CampusPublicationProposal;
+use App\Models\CampusSectionProposal;
+use App\Models\SchoolReport;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Préparation (geste 1) puis décision et diffusion initiale (geste 2) d'un brouillon de site.
+ * Respecte la règle D1 (fondateur spécifiquement habilité sur une école sans représentation,
+ * en deux gestes distincts et tracés, sans contourner les accords sensibles ni la représentation).
+ */
+final class PublierBrouillon
+{
+    /** Rubriques ordinaires admissibles lors d'une première publication sans accord scolaire spécifique. */
+    public const RUBRIQUES_ADMISSIBLES = [
+        'identite',
+        'localisation',
+        'enseignement',
+        'equipements',
+        'places_effectifs',
+        'admissions',
+        'agrements',
+    ];
+
+    public function __construct(
+        private AttribuerAdressePublique $adresses,
+        private VerifierRepresentationSite $representation,
+        private ContenuRubrique $contenu,
+    ) {}
+
+    /**
+     * Évalue explicitement le minimum publiable, les éléments ajoutés/inconnus/inéligibles et les sites touchés.
+     *
+     * @param  list<string>|null  $propositionIds  null = toutes les propositions admissibles (aperçu) ; [] = aucune sélectionnée (refus si minimum non atteint).
+     * @return array<string,mixed>
+     */
+    public function diagnostiquer(Campus $site, ?array $propositionIds = null): array
+    {
+        $site->loadMissing([
+            'institution',
+            'cycles' => fn ($q) => $q->actifs(),
+            'programs' => fn ($q) => $q->actifs(),
+            'fees' => fn ($q) => $q->actifs(),
+            'media' => fn ($q) => $q->actifs(),
+        ]);
+
+        $toutesPropositions = CampusSectionProposal::query()
+            ->where('campus_id', $site->id)
+            ->whereNull('membership_id')
+            ->whereIn('status', ['envoyee', 'acceptee'])
+            ->orderBy('created_at')
+            ->get();
+
+        $toutesAdmissibles = $toutesPropositions->filter(
+            fn (CampusSectionProposal $p): bool => $p->operation === 'enregistrer' && in_array($p->section, self::RUBRIQUES_ADMISSIBLES, true)
+        )->values();
+
+        $ecartees = $toutesPropositions->reject(
+            fn (CampusSectionProposal $p): bool => $p->operation === 'enregistrer' && in_array($p->section, self::RUBRIQUES_ADMISSIBLES, true)
+        )->values();
+
+        if ($propositionIds === null) {
+            $admissibles = $toutesAdmissibles;
+            $nonRetenues = collect();
+            $propositionsInvalides = [];
+        } else {
+            $idsAdmissibles = $toutesAdmissibles->pluck('id')->all();
+            $propositionsInvalides = array_values(array_diff($propositionIds, $idsAdmissibles));
+            $admissibles = $toutesAdmissibles
+                ->filter(fn (CampusSectionProposal $p): bool => in_array($p->id, $propositionIds, true))
+                ->values();
+            $nonRetenues = $toutesAdmissibles
+                ->reject(fn (CampusSectionProposal $p): bool => in_array($p->id, $propositionIds, true))
+                ->values();
+        }
+
+        $villeCandidate = $site->city;
+        $repereCandidat = $site->landmark;
+        $cyclesCandidats = $site->cycles->pluck('cycle')->all();
+        $horairesCandidats = $site->shifts ?? [];
+        $noteCandidate = $site->curriculum_note;
+        $ajoutes = [];
+        $toucheCommun = false;
+
+        foreach ($admissibles as $p) {
+            $apres = $p->payload['apres'] ?? [];
+            $ajoutes[] = [
+                'id' => $p->id,
+                'section' => $p->section,
+                'resume' => ContenuRubrique::resume($p),
+                'revision' => $p->revision,
+            ];
+            if ($p->section === 'localisation') {
+                $villeCandidate = $apres['city'] ?? $villeCandidate;
+                $repereCandidat = $apres['landmark'] ?? $repereCandidat;
+            } elseif ($p->section === 'enseignement') {
+                $cyclesCandidats = $apres['cycles'] ?? $cyclesCandidats;
+                $horairesCandidats = $apres['shifts'] ?? $horairesCandidats;
+                $noteCandidate = $apres['curriculum_note'] ?? $noteCandidate;
+            } elseif ($p->section === 'identite' && ($p->payload['touche_commun'] ?? false)) {
+                $toucheCommun = true;
+            }
+        }
+
+        $rapports = SchoolReport::query()
+            ->where('campus_id', $site->id)
+            ->withCount(['photos', 'contacts'])
+            ->orderBy('created_at')
+            ->get();
+
+        $photosPrivees = (int) $rapports->sum('photos_count');
+        $contactsPrives = (int) $rapports->sum('contacts_count');
+
+        $ineligibles = [];
+        if ($photosPrivees > 0) {
+            $ineligibles[] = $photosPrivees.' photo(s) de travail de relevé conservée(s) privée(s) (non publiées).';
+        }
+        if ($contactsPrives > 0) {
+            $ineligibles[] = $contactsPrives.' contact(s) privé(s) de direction conservé(s) hors page publique.';
+        }
+        if (filled($site->public_phone) && ! $site->public_phone_agreed_on) {
+            $ineligibles[] = 'Un numéro public sans date d’accord scolaire reste bloqué et non publié.';
+        }
+        if ($site->fees->isNotEmpty()) {
+            $ineligibles[] = 'Les tarifs ne paraissent pas sans accord daté distinct de la direction.';
+        }
+        foreach ($ecartees as $p) {
+            $ineligibles[] = 'Proposition écartée de la première publication (accord ou contrôle séparé requis) : '.ContenuRubrique::resume($p);
+        }
+
+        $inconnus = [];
+        if ($site->latitude === null && ! $admissibles->contains(fn (CampusSectionProposal $p): bool => $p->section === 'localisation' && ($p->payload['apres']['latitude'] ?? null) !== null)) {
+            $inconnus[] = 'Position GPS absente (le site paraîtra en liste uniquement, sans épingle sur la carte).';
+        }
+        if ($horairesCandidats === []) {
+            $inconnus[] = 'Horaires généraux inconnus (aucun horaire fictif créé).';
+        }
+        if (! $site->public_phone_agreed_on) {
+            $inconnus[] = 'Téléphone public autorisé absent.';
+        }
+        if ($site->media->isEmpty()) {
+            $inconnus[] = 'Aucune photographie publique autorisée.';
+        }
+
+        $aInfoUtile = $cyclesCandidats !== []
+            || $site->programs->isNotEmpty()
+            || $horairesCandidats !== []
+            || filled($noteCandidate)
+            || filled($repereCandidat);
+
+        $criteres = [
+            'identite' => filled($site->institution->name) && array_key_exists((string) $site->institution->kind, SchoolReport::TYPES),
+            'localite' => filled($villeCandidate),
+            'info_utile' => $aInfoUtile,
+            'prive_ouvert' => $site->private_status === 'ouvert',
+        ];
+
+        $sitesTouches = $toucheCommun
+            ? Campus::query()->where('institution_id', $site->institution_id)->get(['id', 'label', 'city', 'publication'])
+            : collect([$site]);
+
+        return [
+            'criteres' => $criteres,
+            'minimum_ok' => ! in_array(false, $criteres, true),
+            'propositions_admissibles' => $admissibles,
+            'propositions_ecartees' => $ecartees,
+            'propositions_invalides' => $propositionsInvalides,
+            'non_retenues' => $nonRetenues->map(fn (CampusSectionProposal $p): array => [
+                'id' => $p->id,
+                'section' => $p->section,
+                'resume' => ContenuRubrique::resume($p),
+                'revision' => $p->revision,
+            ])->values()->all(),
+            'ajoutes' => $ajoutes,
+            'inconnus' => $inconnus,
+            'ineligibles' => $ineligibles,
+            'rapports' => $rapports,
+            'cycles_candidats' => array_values(array_unique($cyclesCandidats)),
+            'ville_candidate' => $villeCandidate,
+            'repere_candidat' => $repereCandidat,
+            'sites_touches' => $sitesTouches->map(fn (Campus $s): array => [
+                'id' => $s->id,
+                'libelle' => $s->displayName(),
+                'ville' => $s->city,
+                'publication' => $s->publication->value,
+            ])->values()->all(),
+            'blocage_representation' => $this->representation->motifBlocage($site),
+        ];
+    }
+
+    /**
+     * Geste 1 (D1 ou circuit à deux personnes) : préparer et enregistrer la version candidate sans rien publier.
+     *
+     * @param  array<string,mixed>  $champs
+     */
+    public function preparer(User $acteur, string $siteId, array $champs): CampusPublicationProposal
+    {
+        $jour = ContenuRubrique::jour();
+        $donnees = Validator::make($champs, [
+            'source_origin' => ['required', Rule::in(array_keys(CampusPublicationProposal::ORIGINES))],
+            'source_label' => ['required', 'string', 'min:3', 'max:200'],
+            'source_reference' => ['nullable', 'string', 'max:500'],
+            'source_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
+            'scope_note' => ['required', 'string', 'min:3', 'max:300'],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+            'propositions' => ['nullable', 'array'],
+            'propositions.*' => ['uuid'],
+        ], [
+            'source_origin.required' => 'Indiquez l’origine de l’information.',
+            'source_label.required' => 'Précisez la source communicable (ex. répertoire documenté, relevé accepté).',
+            'source_date.before_or_equal' => 'La date de source ne peut pas être dans le futur.',
+            'scope_note.required' => 'Indiquez le périmètre vérifié de diffusion.',
+            'reason.required' => 'Indiquez le motif de cette préparation.',
+        ])->validate();
+
+        return DB::transaction(function () use ($acteur, $siteId, $donnees): CampusPublicationProposal {
+            $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
+            abort_unless($agent->peutEnInterne('relire') || $agent->peutEnInterne('publier_sans_compte'), 403);
+
+            $site = Campus::query()->active()->with('institution')->lockForUpdate()->findOrFail($siteId);
+            abort_unless($site->publication === Publication::Brouillon, 409);
+
+            $ids = array_values(array_unique($donnees['propositions'] ?? []));
+            $diagnostic = $this->diagnostiquer($site, $ids);
+
+            if ($diagnostic['propositions_invalides'] !== []) {
+                throw ValidationException::withMessages([
+                    'propositions' => 'Une ou plusieurs rubriques sélectionnées sont introuvables, obsolètes ou inéligibles à la première publication.',
+                ]);
+            }
+
+            if (! $diagnostic['minimum_ok']) {
+                throw ValidationException::withMessages([
+                    'minimum' => 'Le minimum publiable n’est pas atteint : vérifiez le nom, la localité et au moins un renseignement pédagogique ou pratique utile.',
+                ]);
+            }
+
+            // Remplacer toute préparation antérieure ouverte pour éviter de décider une version dépassée.
+            CampusPublicationProposal::query()
+                ->where('campus_id', $site->id)
+                ->ouvertes()
+                ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
+
+            $proposition = new CampusPublicationProposal;
+            $proposition->campus_id = $site->id;
+            $proposition->institution_id = $site->institution_id;
+            $proposition->base_version = $site->page_version;
+            $proposition->revision = 1;
+            $proposition->status = 'preparee';
+            $proposition->founder_exception = false;
+            $proposition->author_id = $agent->id;
+            $proposition->source_origin = $donnees['source_origin'];
+            $proposition->source_label = trim($donnees['source_label']);
+            $proposition->source_reference = filled($donnees['source_reference'] ?? null) ? trim((string) $donnees['source_reference']) : null;
+            $proposition->source_date = $donnees['source_date'] ?? null;
+            $proposition->scope_note = trim($donnees['scope_note']);
+            $proposition->reason = trim($donnees['reason']);
+            $proposition->snapshot = [
+                'nom_etablissement' => $site->institution->name,
+                'criteres' => $diagnostic['criteres'],
+                'cycles_candidats' => $diagnostic['cycles_candidats'],
+                'ville_candidate' => $diagnostic['ville_candidate'],
+                'repere_candidat' => $diagnostic['repere_candidat'],
+                'propositions' => $diagnostic['ajoutes'],
+                'propositions_exclues' => $diagnostic['non_retenues'],
+                'inconnus' => $diagnostic['inconnus'],
+                'ineligibles' => $diagnostic['ineligibles'],
+                'sites_touches' => $diagnostic['sites_touches'],
+                'rapports_lies' => $diagnostic['rapports']->pluck('id')->all(),
+            ];
+            $proposition->save();
+            $proposition->tracer($agent, 'preparer_publication');
+
+            return $proposition;
+        }, 3);
+    }
+
+    /**
+     * Geste 2 : décider explicitement et publier la version préparée exacte.
+     * En mode fondateur (D1), le même fondateur habilité (`publier_sans_compte`) peut exécuter ce second geste
+     * sur une école sans représentation vérifiée ni ambiguë.
+     */
+    public function deciderEtPublier(User $acteur, string $proposalId, int $revision, bool $modeFondateur = false): Campus
+    {
+        return DB::transaction(function () use ($acteur, $proposalId, $revision, $modeFondateur): Campus {
+            $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
+            $proposition = CampusPublicationProposal::query()->lockForUpdate()->findOrFail($proposalId);
+            $site = Campus::query()->whereHas('institution')->with('institution')->lockForUpdate()->findOrFail($proposition->campus_id);
+
+            // Idempotence : un double appui sur le second geste déjà appliqué ne republie pas et garde le même numéro.
+            if (in_array($proposition->status, ['publiee', 'echec', 'constatee'], true)
+                && $proposition->published_by === $agent->id
+                && $proposition->revision - 1 === $revision
+                && $site->publication === Publication::Publiee
+                && $site->public_number !== null) {
+                return $site;
+            }
+
+            abort_unless($site->publication === Publication::Brouillon && $site->private_status === 'ouvert', 409);
+            abort_unless(
+                in_array($proposition->status, ['preparee', 'acceptee'], true)
+                && $proposition->revision === $revision
+                && $proposition->base_version === $site->page_version,
+                409,
+            );
+
+            $memeAuteur = $proposition->author_id === $agent->id;
+            if ($modeFondateur || $memeAuteur) {
+                abort_unless($agent->peutEnInterne('publier_sans_compte'), 403);
+                $blocage = $this->representation->motifBlocage($site);
+                if ($blocage !== null) {
+                    throw ValidationException::withMessages(['representation' => $blocage]);
+                }
+                $proposition->founder_exception = true;
+            } else {
+                abort_unless($agent->peutEnInterne('decider') && $agent->peutEnInterne('publier'), 403);
+                $proposition->founder_exception = false;
+            }
+
+            // Re-vérifier les propositions de rubriques incluses dans le cliché préparé.
+            $incluses = $proposition->snapshot['propositions'] ?? [];
+            foreach ($incluses as $entree) {
+                $rubriqueProp = CampusSectionProposal::query()
+                    ->where('campus_id', $site->id)
+                    ->whereNull('membership_id')
+                    ->lockForUpdate()
+                    ->findOrFail($entree['id']);
+
+                abort_unless(
+                    in_array($rubriqueProp->section, self::RUBRIQUES_ADMISSIBLES, true)
+                    && $rubriqueProp->operation === 'enregistrer'
+                    && in_array($rubriqueProp->status, ['envoyee', 'acceptee'], true)
+                    && $rubriqueProp->revision === (int) $entree['revision']
+                    && $rubriqueProp->base_version === $site->page_version,
+                    409,
+                );
+
+                if ($rubriqueProp->author_id === $agent->id) {
+                    abort_unless($proposition->founder_exception, 403);
+                    $rubriqueProp->founder_exception = true;
+                }
+
+                $this->contenu->appliquer($rubriqueProp, $site, $agent);
+                $rubriqueProp->decided_by ??= $agent->id;
+                $rubriqueProp->decided_at ??= now();
+                $rubriqueProp->published_by = $agent->id;
+                $rubriqueProp->published_at = now();
+                $rubriqueProp->status = 'diffusee';
+                $rubriqueProp->revision++;
+                $rubriqueProp->save();
+                $rubriqueProp->tracer($agent, $proposition->founder_exception ? 'publier_fondateur' : 'publier');
+            }
+
+            // Vérifier de nouveau le minimum publiable après application des rubriques candidates.
+            $site->refresh();
+            $site->loadMissing(['institution', 'cycles' => fn ($q) => $q->actifs(), 'programs' => fn ($q) => $q->actifs()]);
+            $aInfoUtile = $site->cycles->isNotEmpty()
+                || $site->programs->isNotEmpty()
+                || ($site->shifts ?? []) !== []
+                || filled($site->curriculum_note)
+                || filled($site->landmark);
+            abort_unless(filled($site->institution->name) && filled($site->city) && $aInfoUtile, 409);
+
+            // Ne jamais exposer un numéro non autorisé lors d'une première publication.
+            if (filled($site->public_phone) && ! $site->public_phone_agreed_on) {
+                $site->public_phone = null;
+            }
+
+            $this->adresses->handle($site);
+
+            $site->origin ??= $proposition->source_origin === 'relais' ? 'relais' : 'administration';
+            $site->profile_source = $proposition->source_origin;
+            if ($proposition->source_date !== null) {
+                $site->profile_declared_on = $proposition->source_date->toDateString();
+            }
+            $site->publication = Publication::Publiee;
+            $site->page_version++;
+            $site->save();
+
+            $instant = now();
+            $proposition->decided_by = $agent->id;
+            $proposition->decided_at = $instant;
+            $proposition->published_by = $agent->id;
+            $proposition->published_at = $instant;
+            $proposition->status = 'publiee';
+            $proposition->snapshot = array_merge($proposition->snapshot ?? [], [
+                'published_page_version' => $site->page_version,
+                'public_number' => $site->public_number,
+            ]);
+            $proposition->revision++;
+            $proposition->save();
+            $proposition->tracer($agent, $proposition->founder_exception ? 'decider_publication_fondateur' : 'decider_publication');
+
+            DB::table('publication_decisions')->insert([
+                'campus_id' => $site->id,
+                'actor_id' => $agent->id,
+                'action' => $proposition->founder_exception ? 'publier_fondateur' : 'publier_premiere',
+                'reason' => encrypt($proposition->reason),
+                'private_snapshot' => encrypt([
+                    'proposal_id' => $proposition->id,
+                    'source_origin' => $proposition->source_origin,
+                    'source_label' => $proposition->source_label,
+                    'source_date' => $proposition->source_date?->toDateString(),
+                    'scope_note' => $proposition->scope_note,
+                    'public_number' => $site->public_number,
+                ]),
+                'version' => $site->page_version,
+                'created_at' => $instant,
+            ]);
+
+            return $site;
+        }, 3);
+    }
+}

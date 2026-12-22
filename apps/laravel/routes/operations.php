@@ -1,8 +1,10 @@
 <?php
 
 use App\Http\Controllers\Admin\CatalogueController;
+use App\Http\Controllers\Admin\HistoriqueController;
 use App\Http\Controllers\Admin\MissionsController;
 use App\Http\Controllers\Admin\PaieRelaisController;
+use App\Http\Controllers\Admin\PublicationBrouillonController;
 use App\Http\Controllers\Admin\TraficController;
 use App\Http\Controllers\Admin\UtilisateursController;
 use Illuminate\Support\Facades\Route;
@@ -10,6 +12,10 @@ use Illuminate\Support\Facades\Route;
 Route::get('/admin/trafic', TraficController::class)
     ->middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
     ->name('admin.trafic.index');
+
+Route::get('/admin/historique', [HistoriqueController::class, 'index'])
+    ->middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
+    ->name('admin.historique');
 
 Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'])->group(function () {
     Route::prefix('/admin/missions')->name('admin.missions.')->controller(MissionsController::class)->group(function () {
@@ -29,8 +35,18 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
     Route::prefix('/admin/catalogue')->name('admin.catalogue.')->controller(CatalogueController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/', 'creer')->name('creer');
+        Route::get('/sites/{site}', 'site')->whereUuid('site')->name('site');
     });
 });
+
+Route::middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
+    ->prefix('/admin/catalogue/sites/{site}/publier')->whereUuid('site')
+    ->name('admin.catalogue.publier.')->controller(PublicationBrouillonController::class)->group(function () {
+        Route::get('/', 'voir')->middleware('administration:relire')->name('voir');
+        Route::post('/preparer', 'preparer')->middleware('administration:relire')->name('preparer');
+        Route::post('/{proposition}/decider', 'decider')->whereUuid('proposition')->middleware('administration:publier')->name('decider');
+        Route::post('/{proposition}/constater', 'constater')->whereUuid('proposition')->name('constater');
+    });
 
 Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])
     ->prefix('/admin/utilisateurs')->name('admin.utilisateurs.')->controller(UtilisateursController::class)->group(function () {

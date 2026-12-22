@@ -1,29 +1,50 @@
+@use('App\Enums\StatutInvitation')
 <x-mise-en-page titre="Invitations d’école">
     <p><a href="{{ route('admin') }}">Administration</a></p>
 
-    <h2>Inviter</h2>
+    <h2 id="inviter">Inviter</h2>
     <p>Vérifiez d’abord la désignation auprès de l’école. Quand une direction existe, elle seule invite son équipe. En son absence, vérifiez le premier gestionnaire par appel indépendant ou sur place. Ne joignez aucun justificatif.</p>
+
+    <form method="get" action="{{ route('admin.invitations.index') }}#inviter" aria-label="Rechercher un établissement pour inviter">
+        @if ($rechercheInv !== '')<input type="hidden" name="recherche_inv" value="{{ $rechercheInv }}">@endif
+        @if ($statutInv !== '')<input type="hidden" name="statut_inv" value="{{ $statutInv }}">@endif
+        <label for="inv-q-ecole">Rechercher un établissement ou un site ({{ $etablissements->total() }} au total)</label>
+        <input id="inv-q-ecole" type="search" name="recherche_ecole" value="{{ $rechercheEcole }}" placeholder="Nom d’établissement ou ville">
+        <button type="submit" class="secondaire">Filtrer les établissements</button>
+    </form>
+
     <form method="POST" action="{{ route('admin.invitations.store') }}">
         @csrf
         <label for="email">Adresse e-mail de la personne</label>
         <input id="email" type="email" name="email" value="{{ old('email') }}" required maxlength="254">
         <x-erreur champ="email" />
 
-        <label for="institution_id">Établissement</label>
+        <label for="institution_id">Établissement (page {{ $etablissements->currentPage() }}/{{ $etablissements->lastPage() }})</label>
         <select id="institution_id" name="institution_id" required>
+            @if ($ecoleSelectionnee && ! $etablissements->getCollection()->contains('id', $ecoleSelectionnee->id))
+                <option value="{{ $ecoleSelectionnee->id }}" selected>{{ $ecoleSelectionnee->name }} (sélection conservée)</option>
+            @endif
             @foreach ($etablissements as $etablissement)
-                <option value="{{ $etablissement->id }}" @selected(old('institution_id') === $etablissement->id)>{{ $etablissement->name }}</option>
+                <option value="{{ $etablissement->id }}" @selected(($ecoleSelectionnee?->id ?? old('institution_id')) === $etablissement->id)>{{ $etablissement->name }}</option>
             @endforeach
         </select>
+        {{ $etablissements->fragment('inviter')->links() }}
         <x-erreur champ="institution_id" />
 
         <label for="campus_id">Site (vide : tout l’établissement, pour un directeur)</label>
         <select id="campus_id" name="campus_id">
             <option value="">—</option>
+            @if ($ecoleSelectionnee && ! $etablissements->getCollection()->contains('id', $ecoleSelectionnee->id))
+                <optgroup label="{{ $ecoleSelectionnee->name }} (sélection conservée)">
+                    @foreach ($ecoleSelectionnee->campuses as $site)
+                        <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->displayName() }}@if ($site->publication === \App\Enums\Publication::Retiree) · fiche retirée (direction seulement) @elseif ($site->publication === \App\Enums\Publication::Brouillon) · brouillon @endif</option>
+                    @endforeach
+                </optgroup>
+            @endif
             @foreach ($etablissements as $etablissement)
                 <optgroup label="{{ $etablissement->name }}">
                     @foreach ($etablissement->campuses as $site)
-                        <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->displayName() }}@if ($site->publication === \App\Enums\Publication::Retiree) · fiche retirée (direction seulement)@endif</option>
+                        <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->displayName() }}@if ($site->publication === \App\Enums\Publication::Retiree) · fiche retirée (direction seulement) @elseif ($site->publication === \App\Enums\Publication::Brouillon) · brouillon @endif</option>
                     @endforeach
                 </optgroup>
             @endforeach
@@ -58,7 +79,20 @@
         <button type="submit">Envoyer l’invitation</button>
     </form>
 
-    <h2>Invitations</h2>
+    <h2 id="liste-invitations">Invitations ({{ $invitations->total() }})</h2>
+    <form method="get" action="{{ route('admin.invitations.index') }}#liste-invitations" aria-label="Filtrer les invitations">
+        <label for="inv-q">Adresse ou établissement</label>
+        <input id="inv-q" type="search" name="recherche_inv" value="{{ $rechercheInv }}">
+        <label for="inv-statut">État</label>
+        <select id="inv-statut" name="statut_inv">
+            <option value="">Tous les états</option>
+            @foreach (StatutInvitation::cases() as $etat)
+                <option value="{{ $etat->value }}" @selected($statutInv === $etat->value)>{{ $etat->value }}</option>
+            @endforeach
+        </select>
+        <button type="submit" class="secondaire">Filtrer</button>
+    </form>
+
     @forelse ($invitations as $invitation)
         @if ($loop->first)<ul>@endif
         <x-invitation :invitation="$invitation" :admin="true"
@@ -68,4 +102,5 @@
     @empty
         <p>Aucune invitation.</p>
     @endforelse
+    {{ $invitations->fragment('liste-invitations')->links() }}
 </x-mise-en-page>

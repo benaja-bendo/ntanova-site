@@ -96,7 +96,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 
         return $this->roles()->where('guard_name', 'web')->whereIn('name', array_column($admis, 'value'))
             ->where(function ($query) use ($geste): void {
-                $query->where('name', 'administrateur')
+                $query->whereIn('name', [Role::Administrateur->value, Role::Fondateur->value])
                     ->orWhereHas('permissions', fn ($droits) => $droits->where('name', 'interne.'.$geste)->where('guard_name', 'web'));
             })->exists();
     }

@@ -73,7 +73,7 @@
                                 @if($groupe['lien'])
                                     <p class="ed-kicker">{{ $groupe['compte'] }} <span aria-hidden="true">→</span></p>
                                 @else
-                                    <p class="note">Aucune formation publiée pour le moment.</p>
+                                    <p class="note">Aucune formation publiée pour le moment. <a href="{{ route('annuaire') }}/">Parcourir tout l’annuaire</a> · <a href="/contribuer/?type=manque">Signaler une école</a></p>
                                 @endif
                             </div>
                         </li>

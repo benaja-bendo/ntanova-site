@@ -23,7 +23,7 @@
                 <section class="dossier">
                     <h3>{{ $ecole->name }}</h3>
                     @foreach ($ecole->campuses as $site)
-                        <label><input type="radio" name="site" value="{{ $site->id }}"> {{ $site->displayName() }} · {{ $site->city ?? 'Ville à vérifier' }} {{ $site->district }} @if($site->public_number) · nº {{ $site->public_number }} @endif</label>
+                        <label><input type="radio" name="site" value="{{ $site->id }}"> {{ $site->displayName() }} · {{ $site->city ?? 'Ville à vérifier' }} {{ $site->district }} @if($site->public_number) · nº {{ $site->public_number }} @endif · [{{ $site->publication->value }}]</label>
                     @endforeach
                     <label><input type="radio" name="ecole" value="{{ $ecole->id }}"> Autre site de cet établissement</label>
                     <p>{{ $ecole->mandats_globaux }} mandat(s) et {{ $ecole->promoteurs_globaux }} titre(s) de promoteur couvrent toute l’école.</p>

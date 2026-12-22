@@ -20,6 +20,7 @@
     }
 
     $estClos = $message->estClos();
+    $nonLu = $mandat ? $message->estNonLuPourEcole() : $message->estNonLuPourVisiteur();
     $nbEchanges = 1 + ($message->answered_at ? 1 : 0) + $message->nombreSuivis();
     $dateEnvoi = $message->consented_at->copy()->timezone('Africa/Brazzaville');
     $dernierSuivi = $message->relationLoaded('messages') ? $message->messages->last()?->created_at : null;
@@ -29,7 +30,12 @@
 <a @class(['choix', 'choix-fil', 'choix-fil-clos' => $estClos]) href="{{ $mandat ? \App\Support\AdressesEcole::question($mandat, $message) : route('dialogue.lire', $message) }}">
     <span class="choix-fil-haut">
         <strong>{{ \App\Models\SchoolEnquiry::SUJETS[$message->topic] }}@if ($message->context_label) · {{ $message->context_label }}@endif</strong>
-        <span class="pastille-etat {{ $classePastille }}">{{ $libelleEtat }}</span>
+        <span>
+            @if ($nonLu)
+                <span class="pastille-etat pastille-urgent">Non lu</span>
+            @endif
+            <span class="pastille-etat {{ $classePastille }}">{{ $libelleEtat }}</span>
+        </span>
     </span>
     <span class="choix-fil-lieu">{{ $message->destination }}</span>
     <span class="choix-fil-meta">

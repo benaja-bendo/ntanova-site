@@ -9,30 +9,47 @@
     @if ($mandat)
         <x-contexte :mandat="$mandat"/>
     @else
-        <p><a class="lien-compte" href="{{ route('admin.rubriques.index') }}">Toutes les rubriques (administration)</a></p>
-        <p class="contexte"><strong>Mode préparation assistée NTanova</strong> · {{ $site->institution->name }} · {{ $site->displayName() }} · nº {{ $site->public_number }}</p>
+        <p><a class="lien-compte" href="{{ route('admin.catalogue.index') }}">Catalogue</a> · <a href="{{ route('admin.rubriques.index') }}">Toutes les rubriques (administration)</a></p>
+        <p class="contexte">
+            <strong>Mode préparation assistée NTanova</strong> (préparer ou aider sur cette page, sous identité NTanova, sans mandat école)
+            · {{ $site->institution->name }} · {{ $site->displayName() }}
+            @if ($site->public_number) · nº {{ $site->public_number }} @else · Brouillon (non publié) @endif
+        </p>
     @endif
 
     <p class="indication">Chaque modification envoyée ici passe en vérification chez NTanova avant de paraître sur la page publique.</p>
 
     <div class="ma-page-barre">
-        <a class="action" href="{{ $apercuUrl }}">Aperçu famille</a>
-        <a class="action-secondaire" href="{{ $site->adressePublique() }}/">Voir la page publique</a>
+        @if ($estPubliee)
+            <a class="action" href="{{ $apercuUrl }}">Aperçu famille</a>
+            <a class="action-secondaire" href="{{ $site->adressePublique() }}/">Voir la page publique</a>
+        @else
+            <a class="action" href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</a>
+        @endif
+        @if ($mandat && $site->public_number)
+            <a class="action-secondaire" href="{{ route('ecole.page.historique', $site->public_number) }}">Historique des modifications</a>
+        @elseif (! $mandat)
+            <a class="action-secondaire" href="{{ route('admin.historique', ['site' => $site->id]) }}">Historique des modifications</a>
+        @endif
         @if ($peutConfirmer)
             <a class="action-secondaire" href="{{ AdressesEcole::confirmer($site, $mandat) }}">Confirmer la page</a>
         @endif
     </div>
 
-    @if ($propositionsEnCours->isNotEmpty())
+    @if (! empty($suivisUnifies))
         <section class="dossier" aria-label="En cours de vérification">
-            <h2 class="mt-0">En cours de vérification ({{ $propositionsEnCours->count() }})</h2>
+            <h2 class="mt-0">En cours de vérification ({{ count($suivisUnifies) }})</h2>
             <ul>
-                @foreach ($propositionsEnCours as $item)
+                @foreach ($suivisUnifies as $suivi)
                     <li>
-                        @if ($item->urgent)<span class="pastille-etat pastille-urgent">Prioritaire · Urgent</span>@endif
-                        <strong>{{ CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section }}</strong>
-                        · {{ ContenuRubrique::resume($item) }}
-                        — <span class="pastille-etat pastille-attente">{{ CampusSectionProposal::ETATS[$item->status] ?? $item->status }}</span>
+                        @if ($suivi['urgent'])<span class="pastille-etat pastille-urgent">Prioritaire · Urgent</span>@endif
+                        <strong>{{ $suivi['titre'] }}</strong>
+                        · {{ $suivi['resume'] }}
+                        — <span class="pastille-etat pastille-attente">{{ $suivi['etat'] }}</span>
+                        · <a href="{{ $suivi['url'] }}">Ouvrir le suivi</a>
+                        @if ($suivi['apercu_url'])
+                            · <a href="{{ $suivi['apercu_url'] }}">Prévisualiser cette modification</a>
+                        @endif
                     </li>
                 @endforeach
             </ul>

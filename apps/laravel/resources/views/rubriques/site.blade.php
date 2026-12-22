@@ -14,6 +14,10 @@
     $languesActives = $site->teaching_languages ?? [];
     $horairesActifs = $site->shifts ?? [];
     $faitsParCle = collect($site->facts ?? [])->keyBy('key');
+    $autresSitesCommuns = \App\Models\Campus::query()->active()
+        ->where('institution_id', $site->institution_id)
+        ->whereKeyNot($site->id)
+        ->get(['label', 'city', 'public_number']);
 @endphp
 <x-mise-en-page :titre="$titre" :ecole="$site->institution">
     @if ($mandat)
@@ -21,10 +25,14 @@
     @else
         <p><a class="lien-compte" href="{{ route('admin.rubriques.index') }}">Toutes les rubriques</a></p>
     @endif
-    <p class="contexte"><strong>{{ $ecole->name }}</strong>@if ($site->label) · {{ $site->label }}@endif · nº {{ $site->public_number }}</p>
+    <p class="contexte"><strong>{{ $ecole->name }}</strong>@if ($site->label) · {{ $site->label }}@endif @if ($site->public_number) · nº {{ $site->public_number }} @else · Brouillon (non publié) @endif</p>
     <p>
         <a href="{{ $routeMaPage }}">← Retour à Ma page</a> ·
-        <a href="{{ $site->adressePublique() }}/">Voir la page publique</a> ·
+        @if ($site->publication === \App\Enums\Publication::Publiee && $site->public_number)
+            <a href="{{ $site->adressePublique() }}/">Voir la page publique</a> ·
+        @elseif (! $mandat)
+            <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</a> ·
+        @endif
         <a href="#suivi">{{ $mandat ? 'En cours de vérification' : 'Suivi des propositions' }}</a>
     </p>
 
@@ -171,6 +179,9 @@
             @if ($peutLogo)
                 <fieldset>
                     <legend>Informations communes à tout l’établissement</legend>
+                    @if ($autresSitesCommuns->isNotEmpty())
+                        <p class="indication"><strong>Sites également affectés :</strong> {{ $autresSitesCommuns->map(fn ($s) => $s->displayName().' ('.$s->city.')')->implode(', ') }}.</p>
+                    @endif
                     <label for="id-name">Nom officiel</label>
                     <input id="id-name" type="text" name="name" maxlength="160" value="{{ $ecole->name }}" required>
                     <label for="id-acronym">Sigle (facultatif)</label>
@@ -210,6 +221,14 @@
                 <input id="loc-lat" type="text" inputmode="decimal" name="latitude" value="{{ $site->latitude }}">
                 <label for="loc-lon">Longitude (10 à 20)</label>
                 <input id="loc-lon" type="text" inputmode="decimal" name="longitude" value="{{ $site->longitude }}">
+                @if (! $mandat)
+                    <label for="loc-source">Origine de la position</label>
+                    <select id="loc-source" name="position_source">
+                        @foreach (ContenuRubrique::SOURCES_POSITION as $clePos => $libPos)
+                            <option value="{{ $clePos }}" @selected(($site->position_source ?? 'carte_en_ligne') === $clePos)>{{ $libPos }}</option>
+                        @endforeach
+                    </select>
+                @endif
             </fieldset>
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
@@ -324,6 +343,9 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'mot_direction')
+        @if ($autresSitesCommuns->isNotEmpty())
+            <p class="indication"><strong>Portée commune :</strong> cette modification concerne aussi {{ $autresSitesCommuns->map(fn ($s) => $s->displayName().' ('.$s->city.')')->implode(', ') }}.</p>
+        @endif
         <form method="post" action="{{ $lienEnregistrer('mot_direction') }}" aria-labelledby="formulaire-rubrique">
             @csrf
             <label for="mot-corps">Mot de la direction (600 caractères max)</label>
@@ -472,7 +494,7 @@
                         </select>
                     </label>
                     <label>Date d’accord
-                        <input type="date" name="accord_le" value="{{ $jour }}" max="{{ $jour }}" required>
+                        <input type="date" name="accord_le" value="{{ old('accord_le', '') }}" max="{{ $jour }}" required>
                     </label>
                 </fieldset>
             @endif

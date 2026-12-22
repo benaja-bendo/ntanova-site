@@ -51,6 +51,8 @@ require __DIR__.'/contributions.php';
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/mon-compte', [MonCompteController::class, 'show'])->name('mon-compte');
+    Route::post('/mon-compte/sessions/autres', [MonCompteController::class, 'fermerAutresSessions'])
+        ->middleware('throttle:10,1')->name('mon-compte.sessions.fermer');
 
     Route::post('/mon-compte/invitations/{invitation}/accepter', [InvitationRecueController::class, 'accepter'])
         ->whereUuid('invitation')->name('mon-compte.invitations.accepter');

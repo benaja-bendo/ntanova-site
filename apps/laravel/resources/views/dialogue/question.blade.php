@@ -14,7 +14,27 @@
     @endisset
     <p><strong>{{ $message->destination }}</strong></p>
     @if ($message->context_label)
-        <p class="indication">Formation concernée : <strong>{{ $message->context_label }}</strong></p>
+        <p class="indication">
+            @if ($message->context_kind === 'groupe')
+                Groupe concerné (au moment de la question) :
+            @elseif ($message->context_kind === 'classe')
+                Classe ou cycle concerné :
+            @else
+                Formation concernée :
+            @endif
+            <strong>{{ $message->context_label }}</strong>
+            @if (! empty($message->context_snapshot['horaire']))
+                · {{ $message->context_snapshot['horaire'] }}
+            @endif
+        </p>
+    @endif
+    @if (! empty($retourPage))
+        @if (! empty($retourPage['alerte']))
+            <p class="alerte" role="status">{{ $retourPage['alerte'] }}</p>
+        @endif
+        @if (! empty($retourPage['url']))
+            <p><a class="lien-compte" href="{{ $retourPage['url'] }}">{{ $retourPage['libelle_lien'] }}</a></p>
+        @endif
     @endif
 
     <article class="dossier">

@@ -7,6 +7,7 @@ use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Support\AdressesPubliques;
 use App\Support\Enseignement;
+use App\Support\TelephoneCongo;
 use Illuminate\Support\Str;
 
 final readonly class PresenterSite
@@ -22,27 +23,64 @@ final readonly class PresenterSite
         $nom = $ecole->name;
         $lieu = implode(' · ', array_unique(array_filter([$site->neighbourhood, $site->district, $site->city])));
         $titre = implode(' — ', array_unique(array_filter([$nom, $site->label, $site->city])));
-        $cheminPage = route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';
+        $cheminPage = $site->public_number && $site->public_slug
+            ? route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/'
+            : '/ecoles/';
         $canonique = AdressesPubliques::absolue($cheminPage);
         $public = $this->confirmation->presentation($site);
         $offres = $this->offres->handle($site, $choix, $public['classesAccord']);
         $mediasMasques = CampusSectionProposal::query()->aSuivre()
             ->where('institution_id', $site->institution_id)->where('section', 'photos')
             ->where('urgent', true)->pluck('target_key')->all();
-        $telMasque = CampusSectionProposal::query()->aSuivre()
+        $telsUrgents = CampusSectionProposal::query()->aSuivre()
             ->where('campus_id', $site->id)->where('section', 'telephone')
-            ->where('urgent', true)->exists();
+            ->where('urgent', true)->pluck('target_key')
+            ->map(fn (?string $v): ?string => TelephoneCongo::normaliser($v))
+            ->filter()->unique()->values()->all();
+
+        $estTelBloque = fn (?string $valeur): bool => ($norm = TelephoneCongo::normaliser($valeur)) !== null
+            && in_array($norm, $telsUrgents, true);
 
         $logo = $ecole->media->reject(fn ($m) => in_array($m->id, $mediasMasques, true))->firstWhere('kind', 'logo');
         $mediasVisibles = $site->media->reject(fn ($m) => in_array($m->id, $mediasMasques, true));
+        $codesVisibles = $mediasVisibles->pluck('public_code')->all();
         $couverture = $mediasVisibles->firstWhere('kind', 'cover') ?? $mediasVisibles->firstWhere('kind', 'signboard');
         $galerie = $mediasVisibles->where('kind', 'gallery');
-        $accord = $telMasque ? null : ($public['rubriques']['telephone'] ?? null);
-        $autorise = $telMasque ? null : ($accord['lignes'][0] ?? ($site->public_phone_agreed_on && $site->public_phone ? '+'.$site->public_phone : null));
-        if ($telMasque) {
-            unset($public['rubriques']['telephone']);
+
+        // Retirer aussi tout média urgent/retiré des liens attachés aux actualités
+        if (isset($offres['actualites'])) {
+            $offres['actualites'] = $offres['actualites']->map(function (array $article) use ($codesVisibles): array {
+                if (! empty($article['media_code']) && ! in_array($article['media_code'], $codesVisibles, true)) {
+                    $article['media_code'] = null;
+                    $article['media_caption'] = null;
+                }
+
+                return $article;
+            });
         }
-        $telephone = $autorise ?? ($site->signboard_phone ? '+'.$site->signboard_phone : null);
+
+        // D3 : une urgence téléphonique masque immédiatement la même valeur normalisée sur toutes les sources du site
+        // (accord, public_phone ET signboard_phone), sans masquer un autre numéro légitime ni étendre à d'autres sites.
+        // Pour une fin ordinaire d'accord, A3 conserve le repli sur l'enseigne avec sa provenance et sans WhatsApp.
+        $accordBrut = $public['rubriques']['telephone'] ?? null;
+        $numAccord = $accordBrut['lignes'][0] ?? null;
+        if ($numAccord !== null && $estTelBloque($numAccord)) {
+            $accord = null;
+            unset($public['rubriques']['telephone']);
+        } else {
+            $accord = $accordBrut;
+        }
+
+        $publicPhoneAutorise = ($site->public_phone_agreed_on && $site->public_phone && ! $estTelBloque($site->public_phone))
+            ? '+'.$site->public_phone
+            : null;
+        $autorise = $accord['lignes'][0] ?? $publicPhoneAutorise;
+
+        $enseigne = ($site->signboard_phone && ! $estTelBloque($site->signboard_phone))
+            ? '+'.$site->signboard_phone
+            : null;
+
+        $telephone = $autorise ?? $enseigne;
         $sourceTelephone = $autorise
             ? 'Publication autorisée le '.Enseignement::date($accord['date'] ?? $site->public_phone_agreed_on).'.'
             : ($site->surveyed_at ? 'Numéro relevé sur l’enseigne, à confirmer.' : 'Numéro non confirmé par l’établissement · Source indiquée, enseigne.');
@@ -66,7 +104,9 @@ final readonly class PresenterSite
             'geo' => $terrain ? ['@type' => 'GeoCoordinates', 'latitude' => $site->latitude, 'longitude' => $site->longitude] : null,
             'telephone' => $autorise,
         ]);
-        $court = route('annuaire.numero', $site->public_number).'/'.($offres['selection'] ? '?'.$offres['selection'] : '');
+        $court = $site->public_number
+            ? route('annuaire.numero', $site->public_number).'/'.($offres['selection'] ? '?'.$offres['selection'] : '')
+            : '';
         $intitules = implode(', ', $offres['formations']->take(3)->pluck('title')->all()) ?: implode(', ', $offres['cycles']);
         $resume = $site->curriculum_note ?: $intitules;
         $description = Str::limit($titre.'. '.($resume ? $resume.'. ' : '').($site->landmark ?: 'Consultez les renseignements sur ce site et préparez vos questions.'), 161);

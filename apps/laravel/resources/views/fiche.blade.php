@@ -42,7 +42,11 @@
                                     @endif
                                 @endforeach
                             @endif
-                            <p>Demandez à l’établissement les classes ouvertes et les conditions d’entrée.</p>
+                            @if(isset($classes[$choix['classe']]))
+                                <p>Confirmez auprès de l’établissement que cette classe est ouverte cette année ainsi que les conditions d’inscription.</p>
+                            @else
+                                <p>Demandez à l’établissement les classes ouvertes et les conditions d’entrée.</p>
+                            @endif
                         @endif
                         <a class="lien-icone" href="{{ $cheminPage }}">Voir toute la page</a>
                     </div>
@@ -67,7 +71,22 @@
                     </div>
                 @endif
                 <div class="actions">
-                    @if($joignable)<a class="bouton {{ $telephone ? 'secondaire' : '' }}" href="{{ route('dialogue.ecrire', $detail ? [$numero, 'formation' => $detail->id, 'sujet' => 'formation'] : $numero) }}" data-mesure-contact>Poser une question à l’école</a>@endif
+                    @if($joignable)
+                        @php
+                            $paramsQuestion = [$numero];
+                            if ($detail) {
+                                $paramsQuestion['formation'] = $detail->public_code;
+                                if (! empty($choix['groupe'])) {
+                                    $paramsQuestion['groupe'] = $choix['groupe'];
+                                }
+                                $paramsQuestion['sujet'] = 'formation';
+                            } elseif ($classe && ! empty($choix['classe'])) {
+                                $paramsQuestion['classe'] = $choix['classe'];
+                                $paramsQuestion['sujet'] = 'inscription';
+                            }
+                        @endphp
+                        <a class="bouton {{ $telephone ? 'secondaire' : '' }}" href="{{ route('dialogue.ecrire', $paramsQuestion) }}" data-mesure-contact>Poser une question à l’école</a>
+                    @endif
                     @if($whatsapp)<a class="bouton secondaire" rel="noreferrer" href="{{ $whatsapp }}" data-mesure-contact>WhatsApp</a>@endif
                     @if($position || $site->landmark)<a class="bouton secondaire" href="#lieu"><x-public.icone nom="lieu"/>Voir le repère</a>@endif
                     @foreach(['website_url'=>'Site web', 'facebook_url'=>'Facebook'] as $champ=>$libelle)

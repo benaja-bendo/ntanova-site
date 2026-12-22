@@ -23,10 +23,11 @@ test('le contexte de formation est transmis depuis la page et la boucle Ma page 
     $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
     $visiteur = User::factory()->create();
 
-    // Depuis la fiche publique avec une formation sélectionnée, le lien transmet le contexte
+    // Depuis la fiche publique avec une formation sélectionnée, le lien transmet le code public (pas l'UUID interne)
     $this->get($site->adressePublique().'/?formation=anglais-soir')
         ->assertOk()
-        ->assertSee('formation='.$programme->id, false);
+        ->assertSee('formation=anglais-soir', false)
+        ->assertDontSee($programme->id, false);
 
     $html = $this->actingAs($visiteur)
         ->get(route('dialogue.ecrire', [$site->public_number, 'formation' => $programme->id, 'sujet' => 'formation']))

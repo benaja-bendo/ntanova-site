@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Ecoles\ResoudreMandatSite;
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
@@ -20,7 +21,11 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class RubriqueController extends Controller
 {
-    public function __construct(private ProposerRubrique $proposer, private ResoudreMandatSite $resolution) {}
+    public function __construct(
+        private ProposerRubrique $proposer,
+        private ResoudreMandatSite $resolution,
+        private VerifierRepresentationSite $representation = new VerifierRepresentationSite,
+    ) {}
 
     public function site(Request $request): View|RedirectResponse
     {
@@ -52,6 +57,8 @@ final class RubriqueController extends Controller
             'relecture' => ! $mandat,
             'decision' => ! $mandat && $acteur->peutEnInterne('decider'),
             'publication' => ! $mandat && $acteur->peutEnInterne('publier'),
+            'peutPublierFondateur' => ! $mandat && $acteur->peutEnInterne('publier_sans_compte'),
+            'sansRepresentation' => ! $mandat && $this->representation->estSansRepresentation($site),
             'jour' => ContenuRubrique::jour(),
         ]);
     }
@@ -128,7 +135,7 @@ final class RubriqueController extends Controller
             $mandatId = $request->route('mandat') ? (string) $request->route('mandat') : null;
             if ($mandatId === null) {
                 abort_unless($acteur->peutEnInterne('relire') || $acteur->peutEnInterne('publier'), 403);
-                $site = Campus::query()->publiques()->ouvert()->findOrFail($siteId);
+                $site = Campus::query()->active()->findOrFail($siteId);
                 $mandat = null;
             } else {
                 [$site, $mandat] = $this->proposer->site($acteur, $siteId, $mandatId);

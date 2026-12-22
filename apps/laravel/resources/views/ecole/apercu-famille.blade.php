@@ -1,40 +1,66 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Support\Enseignement')
-<x-mise-en-page :titre="'Aperçu famille · '.$nom" :ecole="$ecole">
+<x-mise-en-page :titre="($candidat ? 'Prévisualisation de modification' : 'Aperçu famille').' · '.$nom" :ecole="$ecole">
     <div class="apercu-bandeau" role="region" aria-label="Bandeau d’aperçu">
-        <p class="mt-0"><strong>Aperçu famille</strong> — Voici exactement les renseignements publiés visibles sans compte sur la page nº {{ $numero }}.</p>
+        @if ($candidat)
+            <p class="mt-0">
+                <strong>Prévisualisation de votre modification (brouillon privé, non partageable)</strong> —
+                Simulation de « {{ ContenuRubrique::resume($candidat) }} » avant diffusion. La page publique reste inchangée tant que NTanova n’a pas validé et publié.
+            </p>
+        @else
+            <p class="mt-0">
+                <strong>Aperçu famille</strong> — Rendu fidèle de la page publique (nº {{ $numero ?: 'brouillon' }}, révision v{{ $site->page_version }}), incluant les formations, groupes, créneaux, états complets et frais publiés.
+            </p>
+        @endif
         <p class="mb-0">
             <a class="action" href="{{ $retourMaPage }}">Revenir à Ma page</a>
-            <a class="action-secondaire" href="{{ $site->adressePublique() }}/">Ouvrir l’adresse publique</a>
+            @if ($estPubliee)
+                <a class="action-secondaire" href="{{ $site->adressePublique() }}/">Voir la page publique</a>
+            @endif
         </p>
     </div>
 
-    @if ($enAttente->isNotEmpty())
-        <section class="dossier" aria-label="Modifications non encore visibles">
-            <h2 class="mt-0">En cours de vérification NTanova (pas encore visibles des familles)</h2>
+    @if (! empty($suivisUnifies))
+        <section class="dossier" aria-label="Modifications non encore constatées en public">
+            <h2 class="mt-0">En cours de vérification ou de constat ({{ count($suivisUnifies) }})</h2>
             <ul>
-                @foreach ($enAttente as $item)
+                @foreach ($suivisUnifies as $suivi)
                     <li>
-                        @if ($item->urgent)<span class="pastille-etat pastille-urgent">Urgent</span>@endif
-                        <strong>{{ CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section }}</strong> :
-                        {{ ContenuRubrique::resume($item) }}
-                        ({{ CampusSectionProposal::ETATS[$item->status] ?? $item->status }})
+                        @if ($suivi['urgent'])<span class="pastille-etat pastille-urgent">Urgent</span>@endif
+                        <strong>{{ $suivi['titre'] }}</strong> : {{ $suivi['resume'] }}
+                        — <span class="pastille-etat pastille-attente">{{ $suivi['etat'] }}</span>
+                        <a href="{{ $suivi['url'] }}">Voir le suivi</a>
                     </li>
                 @endforeach
             </ul>
         </section>
     @endif
 
-    <article class="dossier">
+    <article class="dossier fiche" data-apercu="1" data-version-page="{{ $site->page_version }}">
         <header>
             <h2 class="mt-0">{{ $nom }}</h2>
             @if ($site->label && $site->label !== $nom)<p><strong>{{ $site->label }}</strong></p>@endif
             <p class="indication">{{ implode(' · ', array_filter([$lieu, $type])) }}</p>
             @if ($resume)<p>{{ $resume }}</p>@endif
+            <p class="indication">
+                @if ($site->surveyed_at) Vu sur place le {{ Enseignement::date($site->surveyed_at) }} · @endif
+                @if ($confirmation) Page confirmée par la direction le {{ $confirmation }}. @else Page non encore confirmée par la direction. @endif
+            </p>
         </header>
 
-        @if ($couverture)
+        @if ($detail || $classe)
+            <div class="choix-recu">
+                <p class="etiquette">Sélection prévisualisée</p>
+                @if ($detail)
+                    @include('fiche.formation', ['formation' => $detail, 'selectionnee' => true])
+                @else
+                    <h3>{{ $classe }}</h3>
+                @endif
+            </div>
+        @endif
+
+        @if ($couverture && $estPubliee)
             <p><img src="{{ route('annuaire.media', [$numero, $couverture->public_code, 'apercu']) }}" alt="{{ $couverture->alt_text ?: $nom }}" width="360"></p>
         @endif
 
@@ -44,60 +70,10 @@
             <p class="indication">Aucun numéro public affiché.</p>
         @endif
 
-        @if ($formations->isNotEmpty())
-            <h3>Formations ({{ $formations->count() }})</h3>
-            <ul>
-                @foreach ($formations as $formation)
-                    <li><strong>{{ $formation->title }}</strong> · {{ implode(' · ', [Enseignement::CYCLES[$formation->cycle] ?? $formation->cycle, ...Enseignement::details($formation)]) }}</li>
-                @endforeach
-            </ul>
-        @elseif ($cycles)
-            <h3>Niveaux enseignés</h3>
-            <p>{{ implode(' · ', $cycles) }}</p>
-        @endif
-
-        @if ($mot)
-            <h3>Le mot de la direction</h3>
-            <blockquote>{{ $mot }}</blockquote>
-        @endif
-
-        @if ($inscriptions->isNotEmpty())
-            <h3>Admissions</h3>
-            @foreach ($inscriptions as $dossier)
-                <p><strong>{{ $dossier['school_year'] }}</strong> @if (!empty($dossier['where_to_apply'])) · {{ $dossier['where_to_apply'] }}@endif</p>
-            @endforeach
-        @endif
-
-        @if ($equipements)
-            <h3>Sur place</h3>
-            <p>{{ collect($equipements)->map(fn (array $f): string => $f['nom'].' ('.$f['etat'].')')->implode(' · ') }}</p>
-        @endif
-
-        @if ($agrements->isNotEmpty())
-            <h3>Références administratives</h3>
-            <ul>
-                @foreach ($agrements as $acte)
-                    <li>{{ ($acte['custom_kind'] ?? null) ?: (ContenuRubrique::GENRES_AGREMENT[$acte['kind'] ?? ''] ?? 'Référence') }} · {{ $acte['reference'] ?? '' }}</li>
-                @endforeach
-            </ul>
-        @endif
-
-        @if ($actualites->isNotEmpty())
-            <h3>Actualités</h3>
-            <ul>
-                @foreach ($actualites as $article)
-                    <li><strong>{{ $article['title'] }}</strong> — {{ $article['body'] }}</li>
-                @endforeach
-            </ul>
-        @endif
-
-        @if ($galerie->isNotEmpty())
-            <h3>Galerie ({{ $galerie->count() }} photo(s))</h3>
-            <p>
-                @foreach ($galerie as $photo)
-                    <img src="{{ route('annuaire.media', [$numero, $photo->public_code, 'apercu']) }}" alt="{{ $photo->alt_text ?: ($photo->caption ?: $nom) }}" width="160">
-                @endforeach
-            </p>
-        @endif
+        @php($avecFrais = isset($rubriques['frais']) || $frais->isNotEmpty())
+        @include('fiche.cours')
+        @include('fiche.renseignements')
+        @include('fiche.complements')
+        @include('fiche.lieu')
     </article>
 </x-mise-en-page>

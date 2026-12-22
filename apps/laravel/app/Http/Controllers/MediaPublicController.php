@@ -52,6 +52,13 @@ final class MediaPublicController extends Controller
         abort_unless($empreinte && hash_equals($empreinte, hash_file('sha256', $chemin))
             && mime_content_type($chemin) === 'image/webp', 404);
 
-        return response()->file($chemin, ['Content-Type' => 'image/webp']);
+        $reponse = response()->file($chemin, [
+            'Content-Type' => 'image/webp',
+            'Cache-Control' => 'public, max-age=300, must-revalidate',
+        ]);
+        $reponse->setEtag($empreinte);
+        $reponse->isNotModified(request());
+
+        return $reponse;
     }
 }

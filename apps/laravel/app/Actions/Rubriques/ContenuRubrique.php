@@ -14,6 +14,7 @@ use App\Models\PageProposal;
 use App\Models\PublicationAgreement;
 use App\Models\User;
 use App\Support\Enseignement;
+use App\Support\TelephoneCongo;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -171,7 +172,7 @@ final class ContenuRubrique
     {
         return match ($rubrique) {
             'identite' => $this->validerIdentite($site, $champs),
-            'localisation' => $this->validerLocalisation($champs),
+            'localisation' => $this->validerLocalisation($champs, $parEcole),
             'enseignement' => $this->validerEnseignement($site, $champs),
             'equipements' => $this->validerEquipements($champs),
             'places_effectifs' => $this->validerPlacesEffectifs($site, $champs),
@@ -209,12 +210,33 @@ final class ContenuRubrique
         if ($rubrique === 'telephone') {
             $accord = PublicationAgreement::query()->where('campus_id', $site->id)
                 ->where('section', RubriquePublique::Telephone)->affiches()->latest('agreed_at')->first();
-            $numero = $accord?->payload['numero'] ?? $site->public_phone;
-            abort_unless(filled($numero), 404);
+            $candidats = array_values(array_filter(array_unique([
+                TelephoneCongo::normaliser($accord?->payload['numero'] ?? null),
+                TelephoneCongo::normaliser($site->public_phone),
+                TelephoneCongo::normaliser($site->signboard_phone),
+            ])));
+
+            $cibleNorm = TelephoneCongo::normaliser($cible);
+            if ($cibleNorm === null || ! in_array($cibleNorm, $candidats, true)) {
+                throw ValidationException::withMessages([
+                    'cible' => 'Précisez exactement le numéro actuellement affiché sur ce site (format +242 ou local à 9 chiffres).',
+                ]);
+            }
+
+            $mentionsTexte = [];
+            foreach (['landmark' => $site->landmark, 'curriculum_note' => $site->curriculum_note, 'statement_body' => $site->statement_body] as $champ => $val) {
+                if (TelephoneCongo::detecterDansTexte($val, $cibleNorm)) {
+                    $mentionsTexte[] = $champ;
+                }
+            }
 
             return [
-                'target_key' => (string) $numero,
-                'payload' => ['numero' => (string) $numero],
+                'target_key' => $cibleNorm,
+                'payload' => [
+                    'numero' => $cibleNorm,
+                    'inclut_enseigne' => TelephoneCongo::memesNumeros($site->signboard_phone, $cibleNorm),
+                    'mentions_texte_libre' => $mentionsTexte,
+                ],
             ];
         }
 
@@ -223,6 +245,7 @@ final class ContenuRubrique
 
             return [
                 'target_key' => 'mot',
+                'touche_commun' => true,
                 'payload' => ['avant' => ['statement_body' => $site->statement_body, 'statement_stated_on' => $site->statement_stated_on]],
             ];
         }
@@ -306,10 +329,16 @@ final class ContenuRubrique
         ];
     }
 
+    public const SOURCES_POSITION = [
+        'carte_en_ligne' => 'Position prise sur une carte en ligne',
+        'ecole' => 'Position donnée par l’établissement',
+        'relais' => 'Position relevée sur place',
+    ];
+
     /** @param array<string,mixed> $champs
      * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
      */
-    private function validerLocalisation(array $champs): array
+    private function validerLocalisation(array $champs, bool $parEcole = false): array
     {
         $donnees = Validator::make($champs, [
             'city' => ['required', 'string', 'max:120'],
@@ -318,6 +347,7 @@ final class ContenuRubrique
             'landmark' => ['nullable', 'string', 'max:250'],
             'latitude' => ['nullable', 'numeric', 'between:-6,5'],
             'longitude' => ['nullable', 'numeric', 'between:10,20'],
+            'position_source' => ['nullable', 'in:'.implode(',', array_keys(self::SOURCES_POSITION))],
         ], [
             'latitude.between' => 'La latitude doit se situer en République du Congo (-6 à 5).',
             'longitude.between' => 'La longitude doit se situer en République du Congo (10 à 20).',
@@ -329,6 +359,10 @@ final class ContenuRubrique
             throw ValidationException::withMessages(['latitude' => 'Renseignez à la fois la latitude et la longitude, ou laissez les deux vides.']);
         }
 
+        $sourcePosition = $lat !== null
+            ? ($parEcole ? 'ecole' : ($donnees['position_source'] ?? 'carte_en_ligne'))
+            : null;
+
         return [
             'target_key' => 'localisation',
             'payload' => [
@@ -339,6 +373,7 @@ final class ContenuRubrique
                     'landmark' => self::textePropre($donnees['landmark'] ?? null),
                     'latitude' => $lat,
                     'longitude' => $lon,
+                    'position_source' => $sourcePosition,
                 ],
             ],
             'evidence' => null,
@@ -535,7 +570,7 @@ final class ContenuRubrique
     }
 
     /** @param array<string,mixed> $champs
-     * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
+     * @return array{payload:array<string,mixed>,evidence:null,target_key:string,touche_commun:bool}
      */
     private function validerMotDirection(array $champs): array
     {
@@ -550,6 +585,7 @@ final class ContenuRubrique
 
         return [
             'target_key' => 'mot',
+            'touche_commun' => true,
             'payload' => [
                 'apres' => [
                     'statement_body' => trim($donnees['statement_body']),
@@ -857,7 +893,7 @@ final class ContenuRubrique
             'places_effectifs' => $this->appliquerPlacesEffectifs($item, $site),
             'mot_direction' => $this->appliquerMotDirection($item, $site),
             'photos' => $this->appliquerPhoto($item, $site),
-            'telephone' => $this->appliquerRetraitTelephone($site, $acteur),
+            'telephone' => $this->appliquerRetraitTelephone($item, $site, $acteur),
             'admissions' => $this->appliquerAdmission($item, $site),
             'agrements' => $this->appliquerAgrement($item, $site),
             'actualites' => $this->appliquerActualite($item, $site),
@@ -944,8 +980,14 @@ final class ContenuRubrique
         $site->latitude = $apres['latitude'];
         $site->longitude = $apres['longitude'];
         if ($coordsChangees) {
-            $site->position_source = $apres['latitude'] !== null ? ($item->membership_id ? 'ecole' : 'administration') : null;
+            $sourceDemandee = $apres['position_source'] ?? null;
+            $site->position_source = $apres['latitude'] !== null
+                ? ($item->membership_id ? 'ecole' : (in_array($sourceDemandee, array_keys(self::SOURCES_POSITION), true) ? $sourceDemandee : 'carte_en_ligne'))
+                : null;
             $site->located_at = $apres['latitude'] !== null ? now() : null;
+        } elseif ($apres['latitude'] !== null && isset($apres['position_source']) && ! $item->membership_id
+            && in_array($apres['position_source'], array_keys(self::SOURCES_POSITION), true)) {
+            $site->position_source = $apres['position_source'];
         }
     }
 
@@ -1013,21 +1055,45 @@ final class ContenuRubrique
         if ($item->operation === 'retirer') {
             $site->statement_body = null;
             $site->statement_stated_on = null;
+            Campus::query()->active()
+                ->where('institution_id', $site->institution_id)
+                ->whereKeyNot($site->id)
+                ->update(['statement_body' => null, 'statement_stated_on' => null]);
 
             return;
         }
         $apres = $item->payload['apres'];
         $site->statement_body = $apres['statement_body'];
         $site->statement_stated_on = $apres['statement_stated_on'];
+        Campus::query()->active()
+            ->where('institution_id', $site->institution_id)
+            ->whereKeyNot($site->id)
+            ->update([
+                'statement_body' => $apres['statement_body'],
+                'statement_stated_on' => $apres['statement_stated_on'],
+            ]);
     }
 
-    private function appliquerRetraitTelephone(Campus $site, User $acteur): void
+    private function appliquerRetraitTelephone(CampusSectionProposal $item, Campus $site, User $acteur): void
     {
-        $site->public_phone = null;
-        $site->public_phone_agreed_on = null;
+        $cibleNorm = TelephoneCongo::normaliser($item->target_key ?? ($item->payload['numero'] ?? null));
+
+        if ($cibleNorm === null || TelephoneCongo::memesNumeros($site->public_phone, $cibleNorm)) {
+            $site->public_phone = null;
+            $site->public_phone_agreed_on = null;
+        }
+
+        // D3 : un retrait urgent confirmé retire aussi le numéro d'enseigne lorsqu'il porte la même valeur normalisée,
+        // afin qu'il ne réapparaisse jamais en repli une fois le dossier clos.
+        if ($cibleNorm !== null && TelephoneCongo::memesNumeros($site->signboard_phone, $cibleNorm)) {
+            $site->signboard_phone = null;
+        }
+
         foreach (PublicationAgreement::query()->where('campus_id', $site->id)
             ->where('section', RubriquePublique::Telephone)->whereNull('closed_at')->lockForUpdate()->get() as $accord) {
-            $accord->clore($acteur, 'retire', 'Retrait urgent appliqué.');
+            if ($cibleNorm === null || TelephoneCongo::memesNumeros($accord->payload['numero'] ?? null, $cibleNorm)) {
+                $accord->clore($acteur, 'retire', 'Retrait urgent appliqué.');
+            }
         }
     }
 

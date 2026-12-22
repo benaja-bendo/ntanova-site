@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property list<array<string,mixed>>|null $posts
  * @property list<array<string,mixed>>|null $openings
  * @property list<array<string,mixed>>|null $class_sizes
+ * @property list<array<string,mixed>>|null $provenance_notes
  * @property bool $show_openings_public
  * @property bool $show_class_sizes_public
  * @property Publication $publication
@@ -37,7 +38,7 @@ use Illuminate\Support\Carbon;
  */
 #[Fillable(['institution_id', 'label', 'publication', 'retired_at'])]
 #[Hidden(['astro_verification_state', 'astro_verified_on', 'astro_verified_role', 'astro_school_declared_on', 'astro_public_phone_agreed_on',
-    'public_phone', 'signboard_phone', 'public_phone_agreed_on', 'statement_body', 'contact_deadlines', 'openings', 'class_sizes'])]
+    'public_phone', 'signboard_phone', 'public_phone_agreed_on', 'statement_body', 'contact_deadlines', 'openings', 'class_sizes', 'provenance_notes'])]
 #[UsePolicy(CampusPolicy::class)]
 class Campus extends Model
 {
@@ -69,6 +70,7 @@ class Campus extends Model
             'surveyed_at' => 'datetime',
             'publication' => Publication::class,
             'retired_at' => 'datetime',
+            'provenance_notes' => 'encrypted:array',
         ];
     }
 

@@ -23,13 +23,15 @@ final class ProposerFormation
     /** @return array{Campus,?SchoolMembership} */
     public function site(User $acteur, string $siteId, ?string $mandatId, bool $verrou = false): array
     {
-        $site = Campus::query()->publiques()->ouvert()->with('institution')
-            ->when($verrou, fn ($q) => $q->lockForUpdate())->findOrFail($siteId);
         if (! $mandatId) {
-            abort_unless($acteur->peutEnInterne('relire'), 403);
+            abort_unless($acteur->peutEnInterne('relire') || $acteur->peutEnInterne('publier_sans_compte'), 403);
+            $site = Campus::query()->active()->with('institution')
+                ->when($verrou, fn ($q) => $q->lockForUpdate())->findOrFail($siteId);
 
             return [$site, null];
         }
+        $site = Campus::query()->publiques()->ouvert()->with('institution')
+            ->when($verrou, fn ($q) => $q->lockForUpdate())->findOrFail($siteId);
         $mandat = SchoolMembership::query()->disponibles($acteur)->covering($site)->with(['institution', 'campus'])
             ->when($verrou, fn ($q) => $q->sharedLock())->findOrFail($mandatId);
         if ($mandat->school_function_id) {

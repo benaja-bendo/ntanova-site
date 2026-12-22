@@ -20,7 +20,7 @@ Route::controller(ContributionsController::class)->group(function () {
     Route::post('/contribuer', 'envoyer')->name('contribuer.envoyer');
 });
 
-Route::middleware(['auth', 'verified', 'administration', 'role:administrateur'])
+Route::middleware(['auth', 'verified', 'administration', 'role:administrateur|fondateur'])
     ->controller(MessagesController::class)
     ->prefix('/admin/messages')->name('admin.messages.')
     ->group(function () {

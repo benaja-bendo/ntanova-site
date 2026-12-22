@@ -20,8 +20,8 @@ final class ProposerRubrique
     public function site(User $acteur, string $siteId, ?string $mandatId = null, bool $verrou = false): array
     {
         if ($mandatId === null) {
-            abort_unless($acteur->peutEnInterne('relire'), 403);
-            $requete = Campus::query()->publiques()->ouvert()->with('institution');
+            abort_unless($acteur->peutEnInterne('relire') || $acteur->peutEnInterne('publier_sans_compte'), 403);
+            $requete = Campus::query()->active()->with('institution');
             if ($verrou) {
                 $requete->lockForUpdate();
             }
@@ -48,6 +48,13 @@ final class ProposerRubrique
             return;
         }
         $autorise = Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerCommun)->whereKey($site->id)->exists();
+        if ($autorise && $mandat->campus_id !== null) {
+            $autresSites = Campus::query()->active()
+                ->where('institution_id', $site->institution_id)
+                ->whereKeyNot($site->id)
+                ->exists();
+            abort_if($autresSites, 403);
+        }
         abort_unless($autorise, 403);
     }
 
@@ -67,7 +74,21 @@ final class ProposerRubrique
                 $this->verifierCommun($agent, $site, $mandat);
             }
 
-            return $this->creer($agent, $site, $mandat, $rubrique, 'enregistrer', $valide['target_key'], $valide['payload'], $valide['evidence']);
+            $evidence = $valide['evidence'];
+            if ($mandat === null) {
+                $provenance = array_filter([
+                    'source_origin' => is_string($champs['source_origin'] ?? null) && trim($champs['source_origin']) !== '' ? trim($champs['source_origin']) : null,
+                    'source_label' => is_string($champs['source_label'] ?? null) && trim($champs['source_label']) !== '' ? mb_substr(trim($champs['source_label']), 0, 200) : null,
+                    'source_reference' => is_string($champs['source_reference'] ?? null) && trim($champs['source_reference']) !== '' ? mb_substr(trim($champs['source_reference']), 0, 400) : null,
+                    'source_date' => is_string($champs['source_date'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($champs['source_date'])) ? trim($champs['source_date']) : null,
+                    'motif' => is_string($champs['motif'] ?? null) && trim($champs['motif']) !== '' ? mb_substr(trim($champs['motif']), 0, 400) : null,
+                ], fn (mixed $v): bool => $v !== null);
+                if ($provenance !== []) {
+                    $evidence = ($evidence ?? []) + ['provenance' => $provenance];
+                }
+            }
+
+            return $this->creer($agent, $site, $mandat, $rubrique, 'enregistrer', $valide['target_key'], $valide['payload'], $evidence);
         }, 3);
     }
 

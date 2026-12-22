@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecole;
 
+use App\Actions\Dialogue\ResoudreContexteQuestion;
 use App\Actions\Dialogue\TraiterQuestion;
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Enums\PermissionEcole;
@@ -19,7 +20,10 @@ use Illuminate\Support\Facades\Validator;
 
 class QuestionController extends Controller
 {
-    public function __construct(private ResoudreMandatSite $resolution) {}
+    public function __construct(
+        private ResoudreMandatSite $resolution,
+        private ResoudreContexteQuestion $contexte,
+    ) {}
 
     public function index(Request $request): View|RedirectResponse
     {
@@ -30,7 +34,10 @@ class QuestionController extends Controller
 
         $messages = SchoolEnquiry::query()->pourDirection($habilite)
             ->with('messages:id,enquiry_id,sender_side,created_at')
-            ->select(['id', 'destination', 'topic', 'context_label', 'consented_at', 'answered_at', 'closed_at', 'abuse_reported_at'])
+            ->select([
+                'id', 'destination', 'topic', 'context_label', 'context_kind',
+                'consented_at', 'answered_at', 'school_read_at', 'closed_at', 'abuse_reported_at',
+            ])
             ->orderByRaw('closed_at is not null')
             ->orderByRaw('answered_at is not null')
             ->orderByDesc('updated_at')->orderByDesc('id')->paginate(15);
@@ -47,9 +54,17 @@ class QuestionController extends Controller
             return redirect()->to(AdressesEcole::question($habilite, $message));
         }
 
+        if ($message->estNonLuPourEcole()) {
+            $message->timestamps = false;
+            $message->school_read_at = now();
+            $message->save();
+            $message->timestamps = true;
+        }
+
         return view('dialogue.question', [
             'mandat' => $habilite,
             'message' => $message,
+            'retourPage' => $this->contexte->verifierRetour($message),
             'lienMaPage' => $this->lienMiseAJourMaPage($request, $habilite, $message),
         ]);
     }
@@ -68,6 +83,7 @@ class QuestionController extends Controller
             return response()->view('dialogue.question', [
                 'mandat' => $habilite, 'message' => $message, 'erreur' => $validation->errors()->first('reponse'),
                 'reponse' => is_string($request->post('reponse')) ? $request->post('reponse') : '',
+                'retourPage' => $this->contexte->verifierRetour($message),
                 'lienMaPage' => $this->lienMiseAJourMaPage($request, $habilite, $message),
             ], 422);
         }
