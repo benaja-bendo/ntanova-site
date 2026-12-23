@@ -1333,15 +1333,13 @@ final class ContenuRubrique
     {
         $cibleNorm = TelephoneCongo::normaliser($item->target_key ?? ($item->payload['numero'] ?? null));
 
-        if ($cibleNorm === null || TelephoneCongo::memesNumeros($site->public_phone, $cibleNorm)) {
-            $site->public_phone = null;
-            $site->public_phone_agreed_on = null;
-        }
-
         // D3 : un retrait urgent confirmé retire aussi le numéro d'enseigne lorsqu'il porte la même valeur normalisée,
         // afin qu'il ne réapparaisse jamais en repli une fois le dossier clos.
-        if ($cibleNorm !== null && TelephoneCongo::memesNumeros($site->signboard_phone, $cibleNorm)) {
-            $site->signboard_phone = null;
+        if ($cibleNorm !== null) {
+            $site->masquerNumero($cibleNorm);
+        } else {
+            $site->public_phone = null;
+            $site->public_phone_agreed_on = null;
         }
 
         foreach (PublicationAgreement::query()->where('campus_id', $site->id)

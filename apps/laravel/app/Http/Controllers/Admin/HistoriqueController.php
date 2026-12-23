@@ -156,11 +156,18 @@ final class HistoriqueController extends Controller
             $branches[] = $q;
         }
 
-        if (! $urgentSeulement && ($circuit === '' || $circuit === 'accords') && $origine !== 'ntanova') {
+        if (! $urgentSeulement && ($circuit === '' || $circuit === 'accords')) {
             $q = DB::table('publication_agreements')
                 ->selectRaw("'accords'::text as source, id, updated_at");
             $filtrerActif($q, 'publication_agreements');
-            $filtrerStatut($q, $statut, 'accords');
+            if ($statut === 'a_confirmer') {
+                $q->whereIn('id', PublicationAgreement::query()->aConfirmer()->select('id'));
+            } else {
+                $filtrerStatut($q, $statut, 'accords');
+            }
+            if ($origine !== '') {
+                $q->where('source', $origine === 'ntanova' ? PublicationAgreement::NOTE : 'espace_ecole');
+            }
             if ($depuis !== '') {
                 $q->whereDate('created_at', '>=', $depuis);
             }
@@ -286,7 +293,11 @@ final class HistoriqueController extends Controller
                     'date' => $item->updated_at,
                     'circuit' => 'Accord · '.$item->section->titre(),
                     'site' => $item->campus,
-                    'origine' => 'École',
+                    'origine' => match (true) {
+                        ! $item->note() => 'École',
+                        $item->confirmed_at !== null => 'NTanova, confirmé par l’école',
+                        default => 'NTanova',
+                    },
                     'auteur_id' => $item->author_id,
                     'decideur_id' => $item->verified_by,
                     'resume' => implode(' · ', $item->lignes()),
@@ -294,7 +305,10 @@ final class HistoriqueController extends Controller
                     'pastille' => $item->pastille(),
                     'statut_brut' => $item->status,
                     'urgent' => false,
-                    'url_corriger' => ($acteur->peutEnInterne('decider') || $acteur->peutEnInterne('publier')) ? route('admin.accords') : null,
+                    'url_corriger' => match (true) {
+                        $item->note() => $item->campus && $acteur->peutEnInterne('publier') ? route('admin.accords.site', [$item->campus, $item->section]) : null,
+                        default => $acteur->peutEnInterne('decider') || $acteur->peutEnInterne('publier') ? route('admin.accords') : null,
+                    },
                     'url_constater' => null,
                 ];
             }

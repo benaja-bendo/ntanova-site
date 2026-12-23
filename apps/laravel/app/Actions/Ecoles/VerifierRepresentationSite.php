@@ -23,12 +23,7 @@ final class VerifierRepresentationSite
     /** Un accès suspendu ou à venir reste un compte : personne ne décide à la place de cette école. */
     public function aUnCompte(Campus $site): bool
     {
-        return SchoolMembership::query()
-            ->where('institution_id', $site->institution_id)
-            ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))
-            ->whereNull('revoked_at')
-            ->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))
-            ->exists();
+        return SchoolMembership::query()->ouvrentUnCompte()->covering($site)->exists();
     }
 
     /** Ce que NTanova prépare pour cette page passe d'abord par l'école. */

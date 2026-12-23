@@ -10,6 +10,7 @@ Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 't
         Route::match(['get', 'post'], '/confirmer', 'fiche')->name('ecole.page.confirmer');
         Route::get('/accords/{rubrique}', 'index')->name('ecole.page.accords.index');
         Route::post('/accords/{rubrique}', 'donner')->name('ecole.page.accords.donner');
+        Route::post('/accords/{rubrique}/{id}/confirmer', 'confirmer')->whereUuid('id')->name('ecole.page.accords.confirmer');
         Route::post('/accords/{rubrique}/{id}/retirer', 'retirer')->whereUuid('id')->name('ecole.page.accords.retirer');
     });
 
@@ -23,5 +24,7 @@ Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 't
 
 Route::middleware(['auth', 'verified', 'administration', 'throttle:60,1'])->controller(AccordInterne::class)->group(function () {
     Route::get('/admin/accords', 'index')->name('admin.accords');
+    Route::get('/admin/accords/sites/{site}/{rubrique}', 'site')->whereUuid('site')->name('admin.accords.site');
+    Route::post('/admin/accords/sites/{site}/{rubrique}', 'noter')->whereUuid('site')->name('admin.accords.noter');
     Route::post('/admin/accords/{id}', 'traiter')->whereUuid('id')->name('admin.accords.traiter');
 });

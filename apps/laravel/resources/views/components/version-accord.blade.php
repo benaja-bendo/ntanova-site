@@ -1,8 +1,18 @@
 @props(['item', 'ecole' => false])
+@use('App\Actions\Rubriques\ContenuRubrique')
+@use('App\Support\Enseignement')
 <p><strong>{{ $item->section->titre() }} · version {{ $item->edition }}</strong></p>
 @foreach ($item->lignes() as $ligne)
-    <p>{{ $ligne }}</p>
+    <p>{{ $item->section->affichage($ligne) }}</p>
 @endforeach
-<p>Accord donné dans l’espace école le {{ $item->agreed_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y à H\\hi') }}.</p>
-@if(isset($item->payload['fin']))<p>Dernier jour autorisé · {{ App\Support\Enseignement::date($item->payload['fin']) }}</p>@endif
+@if ($item->note())
+    {{-- Le nom de la personne et la preuve notée restent chez NTanova. --}}
+    <p>Accord donné à NTanova le {{ Enseignement::date($item->jour()) }} · {{ ContenuRubrique::FONCTIONS_ACCORD[$item->evidence['fonction'] ?? ''] ?? 'Fonction non précisée' }} · {{ ContenuRubrique::CANAUX_ACCORD[$item->evidence['canal'] ?? ''] ?? 'Moyen non précisé' }}.</p>
+    @if ($item->confirmed_at)
+        <p>Confirmé par l’école le {{ $item->confirmed_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}.</p>
+    @endif
+@else
+    <p>Accord donné dans l’espace école le {{ $item->agreed_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y à H\\hi') }}.</p>
+@endif
+@if(isset($item->payload['fin']))<p>Dernier jour autorisé · {{ Enseignement::date($item->payload['fin']) }}</p>@endif
 <p><span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat($ecole) }}</span></p>

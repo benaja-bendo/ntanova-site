@@ -2,42 +2,148 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\AccordDePublication;
+use App\Actions\Pages\ComparerAccord;
+use App\Actions\Pages\NoterAccord;
+use App\Actions\Recherche\TexteRecherche;
+use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
+use App\Models\Campus;
 use App\Models\PublicationAgreement;
+use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 class AccordController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, NoterAccord $noter): View
     {
         $agent = $request->user();
         $decider = $agent->peutEnInterne('decider');
         $publier = $agent->peutEnInterne('publier');
         abort_unless($decider || $publier, 403);
         $etats = [...($decider ? ['soumis'] : []), ...($publier ? ['verifie', ...PublicationAgreement::EN_LIGNE] : [])];
+        $ecole = trim((string) ($request->validate(['ecole' => 'nullable|string|max:120'])['ecole'] ?? ''));
+        $peutNoter = $agent->peutEnInterne('publier_sans_compte');
 
-        return view('admin.accords', ['accords' => PublicationAgreement::query()->where('author_id', '!=', $agent->id)
-            ->whereIn('status', $etats)->whereHas('campus.institution')->with('campus.institution')
-            ->orderByRaw("case when status='constate' then 1 else 0 end")->orderByDesc('id')->paginate(15)]);
+        return view('admin.accords', [
+            // Ses propres accords donnés par une école attendent une autre personne ; ceux qu'il a notés restent les siens.
+            'accords' => PublicationAgreement::query()->where(fn ($q) => $q->where('author_id', '!=', $agent->id)->orWhere('source', PublicationAgreement::NOTE))
+                ->whereIn('status', $etats)->whereHas('campus.institution')->with('campus.institution')
+                ->orderByRaw("case when status='constate' then 1 else 0 end")->orderByDesc('id')->paginate(15)->withQueryString(),
+            'peutNoter' => $peutNoter,
+            'ecole' => $ecole,
+            'trouvees' => $peutNoter && $ecole !== ''
+                ? $this->chercher($ecole)->map(fn (Campus $site): array => ['site' => $site, 'obstacle' => $noter->obstacle($site)])
+                : null,
+        ]);
+    }
+
+    public function site(Request $request, Campus $site, RubriquePublique $rubrique, NoterAccord $noter, AccordDePublication $accord,
+        ComparerAccord $comparer, VerifierRepresentationSite $representation): View
+    {
+        $agent = $request->user();
+        abort_unless($agent->peutEnInterne('publier'), 403);
+        $site->load(['institution', 'cycles' => fn ($q) => $q->actifs()->orderBy('cycle')]);
+        $versions = PublicationAgreement::query()->where('campus_id', $site->id)->where('section', $rubrique)->orderByDesc('edition');
+        $attente = (clone $versions)->whereIn('status', PublicationAgreement::EN_ATTENTE)->first();
+        $enLigne = (clone $versions)->affiches()->first();
+        $peutNoter = $agent->peutEnInterne('publier_sans_compte');
+        $notee = $attente?->note() ? $attente : null;
+
+        return view('admin.accord-site', [
+            'site' => $site, 'rubrique' => $rubrique, 'peutNoter' => $peutNoter,
+            'obstacle' => $noter->obstacle($site),
+            'aUnCompte' => $representation->aUnCompte($site),
+            'attente' => $attente,
+            'obstaclePublication' => $notee ? $accord->obstacle($notee, $site) : null,
+            'peutPublier' => $notee && ($peutNoter || ($notee->confirmed_at !== null && $notee->author_id !== $agent->id)),
+            'comparaison' => $notee?->intact() ? $comparer->handle($notee, $site) : null,
+            'enLigne' => $enLigne,
+            'enseigneIdentique' => $enLigne?->note() && $rubrique === RubriquePublique::Telephone
+                && TelephoneCongo::memesNumeros($site->signboard_phone, $enLigne->payload['numero']),
+            'anciens' => (clone $versions)->whereNotNull('closed_at')->paginate(10),
+            'preuve' => $noter->preuve($site, $rubrique, $agent),
+            'saisie' => $this->saisie($request, $site, $rubrique, $notee),
+            'grilleEnLigne' => $rubrique === RubriquePublique::Frais && ComparerAccord::grilleEnLigne($site) !== [],
+        ]);
+    }
+
+    public function noter(Request $request, Campus $site, RubriquePublique $rubrique, NoterAccord $noter): RedirectResponse
+    {
+        abort_unless($request->user()->peutEnInterne('publier_sans_compte'), 403);
+        $retour = to_route('admin.accords.site', [$site, $rubrique]);
+        $lignes = $request->input('tarifs');
+        // Sans script, la grille s'agrandit en renvoyant ce qui est déjà écrit.
+        if (in_array($request->input('geste'), ['ajouter', 'enlever'], true) && is_array($lignes)) {
+            $lignes = $request->input('geste') === 'ajouter'
+                ? array_slice([...array_values($lignes), []], 0, 60)
+                : array_slice(array_values($lignes), 0, max(1, count($lignes) - 1));
+
+            return $retour->withInput(['tarifs' => $lignes] + $request->except('_token'))->withFragment('tarif-'.count($lignes));
+        }
+        $noter->noter($request->user(), $site->id, $rubrique, $request->all());
+
+        return $retour->with('status', 'Accord noté. Relisez ce que verront les familles, puis publiez.');
     }
 
     public function traiter(Request $request, string $id, AccordDePublication $action): RedirectResponse
     {
-        $permission = in_array($request->input('geste'), ['publier', 'retirer'], true) ? 'publier' : 'decider';
+        $permission = in_array($request->input('geste'), ['publier', 'retirer', 'annuler'], true) ? 'publier' : 'decider';
         abort_unless($request->user()->peutEnInterne($permission), 403);
-        $champs = $request->validate(['revision' => 'required|integer|min:1', 'geste' => 'required|in:verifier,publier,refuser,retirer',
-            'motif' => 'required_if:geste,refuser,retirer|nullable|string|max:300']);
-        $action->traiter($request->user(), $id, $champs['geste'], $request->integer('revision'), $champs['motif'] ?? null);
+        $champs = $request->validate(['revision' => 'required|integer|min:1', 'geste' => 'required|in:verifier,publier,refuser,retirer,annuler',
+            'motif' => 'required_if:geste,refuser,retirer|nullable|string|max:300', 'partout' => 'nullable|boolean']);
+        $item = PublicationAgreement::query()->findOrFail($id);
+        $action->traiter($request->user(), $id, $champs['geste'], $request->integer('revision'), $champs['motif'] ?? null, $request->boolean('partout'));
 
-        return to_route('admin.accords')->with('status', match ($champs['geste']) {
-            'publier' => 'Version publiée. La page publique se vérifie toute seule dans les cinq minutes.',
+        return ($item->note() ? to_route('admin.accords.site', [$item->campus_id, $item->section]) : to_route('admin.accords'))->with('status', match ($champs['geste']) {
+            'publier' => 'C’est publié. La page publique se vérifie toute seule dans les cinq minutes.',
             'verifier' => 'Accord vérifié. La publication reste à faire.',
-            'retirer' => 'Version retirée de la fiche.',
+            'retirer' => 'Accord retiré. Cette information ne figure plus sur la page.',
             'refuser' => 'Proposition refusée.',
+            'annuler' => 'Accord annulé. Rien n’a paru sur la page.',
             default => abort(422),
         });
+    }
+
+    /** @return Collection<int,Campus> */
+    private function chercher(string $texte): Collection
+    {
+        $terme = TexteRecherche::normaliser($texte);
+
+        return Campus::query()->active()->publiques()->with('institution:id,name')
+            ->where(fn ($q) => $q->whereRaw('public_number::text = ?', [$texte])
+                ->when($terme !== '', fn ($choix) => $choix->orWhereHas('institution', fn ($ecole) => $ecole->whereRaw('strpos('.TexteRecherche::sql('name').', ?) > 0', [$terme]))))
+            ->orderBy('public_number')->limit(10)->get()->toBase();
+    }
+
+    /**
+     * Ce que le formulaire montre d'avance : la saisie refusée, sinon l'accord noté à corriger, sinon la grille en ligne si
+     * elle est demandée. Le numéro déjà en ligne ou peint sur l'enseigne ne se recopie jamais : c'est à l'école de le dire.
+     *
+     * @return array<string,mixed>
+     */
+    private function saisie(Request $request, Campus $site, RubriquePublique $rubrique, ?PublicationAgreement $notee): array
+    {
+        if ($request->old('preuve') !== null) {
+            return $request->old();
+        }
+        if ($notee !== null) {
+            $temoin = $notee->evidence ?? [];
+
+            return $notee->payload + ['accord_le' => $notee->jour(), 'accord_qui' => $temoin['fonction'] ?? null,
+                'accord_canal' => $temoin['canal'] ?? null, 'nom' => $temoin['nom'] ?? null, 'trace' => $temoin['trace'] ?? null];
+        }
+        if ($rubrique === RubriquePublique::Telephone) {
+            return [];
+        }
+        if ($request->query('base') === 'enligne' && ($grille = ComparerAccord::grilleEnLigne($site)) !== []) {
+            return ['tarifs' => $grille];
+        }
+
+        return ['tarifs' => [$site->cycles->count() === 1 ? ['cycle' => $site->cycles->first()->cycle] : []]];
     }
 }

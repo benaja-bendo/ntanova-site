@@ -74,15 +74,21 @@ final class MaPageController extends Controller
         $horairesPublies = PageProposal::query()->where('campus_id', $site->id)
             ->whereIn('status', [...PageProposal::A_VERIFIER, 'constatee'])->get();
 
+        // Un accord noté par NTanova attend l'école dès qu'elle a un compte : il n'est plus à vérifier chez NTanova.
+        $accordsNotes = PublicationAgreement::query()->where('campus_id', $site->id)->aConfirmer()->latest()->get()
+            ->filter(fn (PublicationAgreement $a): bool => $a->attendEcole())->values();
         $accordsEnCours = PublicationAgreement::query()->where('campus_id', $site->id)
+            ->when($mandat, fn ($q) => $q->whereKeyNot($accordsNotes->modelKeys()))
             ->whereIn('status', PublicationAgreement::EN_ATTENTE)->latest()->get()
             ->groupBy(fn (PublicationAgreement $a): string => $a->section->value);
         $accordsAVerifier = PublicationAgreement::query()->where('campus_id', $site->id)
+            ->when($mandat, fn ($q) => $q->whereKeyNot($accordsNotes->modelKeys()))
             ->whereIn('status', ['diffuse', 'echec'])->whereNull('closed_at')->latest()->get()
             ->groupBy(fn (PublicationAgreement $a): string => $a->section->value);
         $accordsActifs = PublicationAgreement::query()->where('campus_id', $site->id)
             ->affiches()->get()->groupBy(fn (PublicationAgreement $a): string => $a->section->value);
 
+        $estPubliee = $site->publication === Publication::Publiee && $site->public_number !== null;
         $peutCommun = $mandat === null
             || Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerCommun)->whereKey($site->id)->exists();
         $peutTelephone = $mandat !== null
@@ -90,9 +96,12 @@ final class MaPageController extends Controller
         $peutFrais = $mandat !== null
             && Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::AutoriserFrais)->whereKey($site->id)->exists();
 
+        // Sans mandat, c'est NTanova : la carte ouvre l'écran où un accord reçu se note, se publie et se retire.
+        $peutNoter = $mandat === null && $estPubliee && $acteur->peutEnInterne('publier');
+        $lienAccord = fn (RubriquePublique $section): string => $mandat ? AdressesEcole::accords($site, $section, $mandat) : route('admin.accords.site', [$site, $section]);
+
         $lienRubrique = fn (string $cle): string => AdressesEcole::rubrique($site, $cle, $mandat);
         $lienFormations = AdressesEcole::formations($site, $mandat);
-        $estPubliee = $site->publication === Publication::Publiee && $site->public_number !== null;
 
         // Une demande publiée dit elle-même si les familles la voient ; celle qui coince passe devant.
         /** @param iterable<int, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement> $publiees */
@@ -173,18 +182,18 @@ final class MaPageController extends Controller
                 ],
             ],
             'Inscriptions et contacts' => array_values(array_filter([
-                $peutTelephone ? [
+                $peutTelephone || $peutNoter ? [
                     'cle' => 'telephone',
                     'titre' => 'Téléphone public',
                     'resume' => $telActif ? 'Numéro autorisé à la publication' : ($site->signboard_phone ? 'Enseigne relevée uniquement' : 'Aucun numéro public'),
-                    'url' => AdressesEcole::accords($site, RubriquePublique::Telephone, $mandat),
+                    'url' => $lienAccord(RubriquePublique::Telephone),
                     'statut' => $statut($telActif, ($accordsEnCours->get('telephone')?->count() ?? 0) + ($enCours->get('telephone')?->count() ?? 0), collect($accordsActifs->get('telephone'))->concat($rubriquesPubliees->get('telephone') ?? [])),
                 ] : null,
-                $peutFrais ? [
+                $peutFrais || $peutNoter ? [
                     'cle' => 'frais',
                     'titre' => 'Frais de scolarité',
                     'resume' => $fraisActif ? 'Tarifs autorisés' : 'Aucun tarif publié',
-                    'url' => AdressesEcole::accords($site, RubriquePublique::Frais, $mandat),
+                    'url' => $lienAccord(RubriquePublique::Frais),
                     'statut' => $statut($fraisActif, $accordsEnCours->get('frais')?->count() ?? 0, $accordsActifs->get('frais') ?? []),
                 ] : null,
                 [
@@ -244,7 +253,9 @@ final class MaPageController extends Controller
         // L'école répond en tête de page à ce que NTanova a préparé. Ce n'est pas une demande que NTanova vérifie.
         $attendEcole = fn (CampusSectionProposal|ProgramProposal $item): bool => $item->status === 'a_confirmer';
         $aConfirmer = $rubriquesOuvertes->toBase()->concat($formationsSuivies)->filter($attendEcole)->values();
-        $cartesAConfirmer = $aConfirmer->map(fn (CampusSectionProposal|ProgramProposal $item): string => $item instanceof ProgramProposal ? 'formations' : $item->section);
+        $cartesAConfirmer = $aConfirmer->map(fn (CampusSectionProposal|ProgramProposal $item): string => $item instanceof ProgramProposal ? 'formations' : $item->section)
+            ->concat($accordsNotes->map(fn (PublicationAgreement $accord): string => $accord->section->value));
+        $peutRepondre = [RubriquePublique::Telephone->value => $peutTelephone, RubriquePublique::Frais->value => $peutFrais];
         foreach ($groupes as $titre => $cartes) {
             foreach ($cartes as $rang => $carte) {
                 if ($cartesAConfirmer->contains($carte['cle'])) {
@@ -280,6 +291,7 @@ final class MaPageController extends Controller
             'telephoneRetirable' => $telephoneRetirable,
             'propositionsEnCours' => $enCours->flatten()->sortByDesc('urgent')->values(),
             'aConfirmer' => $mandat ? $aConfirmer : collect(),
+            'accordsAConfirmer' => $accordsNotes->filter(fn (PublicationAgreement $accord): bool => $peutRepondre[$accord->section->value])->values(),
             'suivisUnifies' => $suivisUnifies,
         ]);
     }
@@ -507,7 +519,11 @@ final class MaPageController extends Controller
                 'etat' => $item->etat($mandat !== null),
                 'pastille' => $item->pastille(),
                 'urgent' => false,
-                'url' => $mandat ? AdressesEcole::accords($site, $item->section, $mandat) : route('admin.accords'),
+                'url' => match (true) {
+                    $mandat !== null => AdressesEcole::accords($site, $item->section, $mandat),
+                    $item->note() => route('admin.accords.site', [$site, $item->section]),
+                    default => route('admin.accords'),
+                },
                 'apercu_url' => null,
             ];
         }

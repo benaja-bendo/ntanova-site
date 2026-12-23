@@ -3,6 +3,7 @@
 namespace App\Enums;
 
 use App\Actions\Pages\FraisPublics;
+use App\Support\TelephoneCongo;
 use Illuminate\Support\Facades\Validator;
 
 enum RubriquePublique: string
@@ -33,6 +34,15 @@ enum RubriquePublique: string
     {
         Validator::make($champs, ['accord' => 'accepted', 'preuve' => 'required|string|size:64'])->validate();
 
+        return $this->contenu($champs);
+    }
+
+    /** Ce qui paraîtra, et rien d'autre.
+     * @param  array<string,mixed>  $champs
+     * @return array<string,mixed>
+     */
+    public function contenu(array $champs): array
+    {
         return match ($this) {
             self::Frais => FraisPublics::valider($champs),
             self::Telephone => Validator::make(['numero' => is_string($champs['numero'] ?? null) ? preg_replace('/[ .-]/', '', preg_replace('/^\+/', '', trim($champs['numero']))) : null],
@@ -50,5 +60,11 @@ enum RubriquePublique: string
             self::Frais => array_map(FraisPublics::texte(...), $contenu['tarifs']),
             self::Telephone => ['+'.$contenu['numero']],
         };
+    }
+
+    /** Une ligne telle qu'elle se lit à l'écran : le numéro s'espace, sa valeur ne change pas. */
+    public function affichage(string $ligne): string
+    {
+        return $this === self::Telephone ? TelephoneCongo::lisible($ligne) ?? $ligne : $ligne;
     }
 }

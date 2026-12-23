@@ -59,6 +59,7 @@ test('chaque page privée, école et administration, répond à la vérification
         'ecole.formations.preparer' => $preparations,
         'ecole.page.accords.index' => [['rubrique' => 'telephone'], ['rubrique' => 'frais']],
         'accords.index' => [['rubrique' => 'telephone'], ['rubrique' => 'frais']],
+        'admin.accords.site' => [['rubrique' => 'telephone'], ['rubrique' => 'frais']],
         'admin.rubriques.site' => array_map(fn ($rubrique) => compact('rubrique'), array_keys(CampusSectionProposal::RUBRIQUES)),
         'ecole.rubriques.site' => array_map(fn ($rubrique) => compact('rubrique'), array_keys(CampusSectionProposal::RUBRIQUES)),
         'ecole.page.rubrique' => array_map(fn ($slug) => compact('slug'), array_values(CampusSectionProposal::SLUGS)),

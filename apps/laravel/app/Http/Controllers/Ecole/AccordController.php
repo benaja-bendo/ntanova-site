@@ -35,6 +35,7 @@ class AccordController extends Controller
 
         return view('ecole.accord', ['mandat' => $choix, 'site' => $lieu, 'rubrique' => $rubrique, 'preuve' => $accord->preuve($lieu, $choix, $rubrique),
             'nombre' => max(1, min(60, $request->integer('lignes', 1))),
+            'aConfirmer' => (clone $historique)->aConfirmer()->get()->filter(fn (PublicationAgreement $item): bool => $item->attendEcole())->values(),
             'attente' => (clone $historique)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists(),
             'historique' => $historique->paginate(10)]);
     }
@@ -47,6 +48,19 @@ class AccordController extends Controller
 
         return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))
             ->with('status', 'Accord daté enregistré. NTanova doit encore vérifier puis publier cette version.');
+    }
+
+    /** L'école fait sien un accord que NTanova avait noté pour elle. */
+    public function confirmer(Request $request, AccordDePublication $accord): RedirectResponse
+    {
+        $rubrique = $this->rubrique($request);
+        $id = (string) $request->route('id');
+        [$lieu, $choix] = $this->resoudreAccord($request, $rubrique);
+        $request->validate(['revision' => 'required|integer|min:1']);
+        $item = $accord->confirmer($request->user(), $choix->id, $lieu->id, $rubrique, $id, $request->integer('revision'));
+
+        return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))
+            ->with('status', $item->published_at ? 'Accord confirmé. Cette information reste sur votre page.' : 'Accord confirmé. NTanova va publier cette information.');
     }
 
     public function retirer(Request $request, AccordDePublication $accord): RedirectResponse

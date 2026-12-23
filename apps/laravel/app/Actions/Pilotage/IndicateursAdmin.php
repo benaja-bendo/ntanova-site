@@ -141,7 +141,8 @@ final class IndicateursAdmin
             $horEchec = PageProposal::query()->where('status', 'echec')->whereHas('campus', fn ($q) => $q->active())->count();
 
             $accVerifier = ($decision || $publication) ? PublicationAgreement::query()->where('status', 'soumis')->whereHas('campus', fn ($q) => $q->active())->count() : 0;
-            $accDiffuser = ($decision || $publication) ? PublicationAgreement::query()->where('status', 'verifie')->whereHas('campus', fn ($q) => $q->active())->count() : 0;
+            $accChezEcole = PublicationAgreement::query()->aConfirmer()->select('id');
+            $accDiffuser = ($decision || $publication) ? PublicationAgreement::query()->where('status', 'verifie')->whereNotIn('id', $accChezEcole)->whereHas('campus', fn ($q) => $q->active())->count() : 0;
             $accConstater = PublicationAgreement::query()->where('status', 'diffuse')->whereHas('campus', fn ($q) => $q->active())->count();
             $accEchec = PublicationAgreement::query()->where('status', 'echec')->whereHas('campus', fn ($q) => $q->active())->count();
 
@@ -171,13 +172,14 @@ final class IndicateursAdmin
             // Rien à faire pour NTanova tant que l'école n'a pas répondu.
             $formChezEcole = ProgramProposal::query()->chezEcole()->whereHas('campus', fn ($q) => $q->active())
                 ->toBase()->selectRaw('status, count(*) as nombre')->groupBy('status')->pluck('nombre', 'status');
+            $accordsChezEcole = PublicationAgreement::query()->aConfirmer()->whereHas('campus', fn ($q) => $q->active())->count();
             $recent = 'depuis '.CampusSectionProposal::JOURS_A_LIRE.' jours (hors total)';
             foreach ([
                 'a_confirmer' => 'Envoyées à l’école, à confirmer (hors total)',
                 'refusee' => 'Refusées par l’école '.$recent,
                 'sans_reponse' => 'Sans réponse de l’école '.$recent,
             ] as $etat => $libelle) {
-                $detailsModifs[] = ['libelle' => $libelle, 'valeur' => $rubParEtat->get($etat, 0) + $formChezEcole->get($etat, 0),
+                $detailsModifs[] = ['libelle' => $libelle, 'valeur' => $rubParEtat->get($etat, 0) + $formChezEcole->get($etat, 0) + ($etat === 'a_confirmer' ? $accordsChezEcole : 0),
                     'lien' => route('admin.historique', ['statut' => $etat, 'origine' => 'ntanova'])];
             }
 

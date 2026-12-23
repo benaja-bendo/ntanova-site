@@ -3,6 +3,15 @@
     <x-contexte :mandat="$mandat"/>
     <h2>{{ $site->displayName() }}</h2>
     <p>Votre accord concerne uniquement cette information sur ce site. Il prend la date de votre envoi. Un changement demande un nouvel accord.</p>
+    @if ($aConfirmer->isNotEmpty())
+        <section id="a-confirmer" aria-labelledby="titre-a-confirmer">
+            <h2 id="titre-a-confirmer">À confirmer</h2>
+            <p>Vous avez donné cet accord à NTanova avant d’avoir un compte.</p>
+            @foreach ($aConfirmer as $item)
+                <x-accord-a-confirmer :item="$item" :site="$site" :mandat="$mandat"/>
+            @endforeach
+        </section>
+    @endif
     @if (!$attente)
         @if ($rubrique === \App\Enums\RubriquePublique::Frais)
             <p>La nouvelle grille remplacera l’ensemble des tarifs de ce site après vérification et publication. Préparez une ligne par tarif. Les montants sont en FCFA, sans séparateurs.</p>
@@ -35,15 +44,15 @@
             <label><input type="checkbox" name="accord"  value="1" required> J’autorise NTanova à publier ces informations pour {{ $site->displayName() }} au nom de l’établissement.</label>
             <button>Donner mon accord</button>
         </form>
-    @else
+    @elseif ($aConfirmer->isEmpty())
         <p>Une version est en attente. Pour la corriger, retirez-la puis transmettez une nouvelle version.</p>
     @endif
     <h2>Suivi des accords</h2>
     @forelse ($historique as $item)
         <article class="dossier">
             <x-version-accord :item="$item" ecole/>
-            @if ($item->answer)<p>{{ $item->answer }}</p>@endif
-            @unless ($item->closed_at)
+            @if ($item->raisonPourEcole())<p>{{ $item->raisonPourEcole() }}</p>@endif
+            @unless ($item->closed_at || $item->attendEcole())
                 <form method="post" action="{{ AdressesEcole::accordsRetirer($site, $rubrique, $item, $mandat) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $item->revision }}">

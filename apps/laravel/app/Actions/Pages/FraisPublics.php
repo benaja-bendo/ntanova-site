@@ -43,15 +43,19 @@ class FraisPublics
         ])->validate();
         $tarifs = [];
         foreach ($donnees['tarifs'] as $i => $ligne) {
-            $erreur = match (true) {
-                ($ligne['mode'] === 'fourchette') !== isset($ligne['maximum']) || (isset($ligne['maximum']) && $ligne['maximum'] <= $ligne['montant']) => 'Indiquez un plafond supérieur au minimum uniquement pour une fourchette.',
-                ($ligne['periode'] === 'autre') !== filled($ligne['detail'] ?? null) => 'Précisez la période uniquement si vous avez choisi une autre période.',
-                isset($ligne['mois']) && $ligne['periode'] !== 'mois' => 'Indiquez le nombre de mois uniquement pour un tarif mensuel.',
-                isset($ligne['cantine']) !== isset($ligne['periode_cantine']) => 'Pour la cantine, donnez à la fois le prix et la période.',
-                default => null,
+            [$champ, $erreur] = match (true) {
+                $ligne['mode'] === 'fourchette' && ! isset($ligne['maximum']) => ['maximum', 'Écrivez le maximum de la fourchette.'],
+                $ligne['mode'] !== 'fourchette' && isset($ligne['maximum']) => ['maximum', 'Laissez ce champ vide : il sert seulement pour une fourchette.'],
+                isset($ligne['maximum']) && $ligne['maximum'] <= $ligne['montant'] => ['maximum', 'Le maximum doit être plus grand que le minimum.'],
+                $ligne['periode'] === 'autre' && blank($ligne['detail'] ?? null) => ['detail', 'Dites quelle est cette autre période.'],
+                $ligne['periode'] !== 'autre' && filled($ligne['detail'] ?? null) => ['detail', 'Laissez ce champ vide : il sert seulement pour une autre période.'],
+                isset($ligne['mois']) && $ligne['periode'] !== 'mois' => ['mois', 'Laissez ce champ vide : il sert seulement pour un tarif mensuel.'],
+                isset($ligne['cantine']) && ! isset($ligne['periode_cantine']) => ['periode_cantine', 'Choisissez la période de la cantine.'],
+                isset($ligne['periode_cantine']) && ! isset($ligne['cantine']) => ['cantine', 'Écrivez le prix de la cantine.'],
+                default => [null, null],
             };
-            if ($erreur) {
-                throw ValidationException::withMessages(["tarifs.$i" => 'Ligne '.($i + 1).'. '.$erreur]);
+            if ($champ !== null) {
+                throw ValidationException::withMessages(["tarifs.$i.$champ" => $erreur]);
             }
             foreach ($ligne as $cle => $valeur) {
                 if (is_string($valeur)) {

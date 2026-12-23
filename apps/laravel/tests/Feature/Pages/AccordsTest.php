@@ -61,7 +61,7 @@ test('la confirmation de la fiche ne remplace ni l’accord ni la vérification 
     $this->get($public)->assertDontSee('242000000000');
     deciderAccord($publication, $item, 'publier', 1)->assertConflict();
     deciderAccord($publication, $item, 'verifier', 1)->assertForbidden();
-    $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))->get(route('admin.accords'))->assertOk()->assertSee('242000000000');
+    $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))->get(route('admin.accords'))->assertOk()->assertSee('+242 00 000 00 00');
     deciderAccord($decideur, $item, 'verifier', 1)->assertRedirect();
     $this->get($public)->assertDontSee('242000000000');
     deciderAccord($decideur, $item, 'publier', 2)->assertForbidden();
@@ -71,7 +71,7 @@ test('la confirmation de la fiche ne remplace ni l’accord ni la vérification 
     $this->actingAs($direction->user)->post($info, ['confirmation' => '1', 'preuve' => $preuve])->assertConflict();
     expect(PageConfirmation::count())->toBe(1);
     $this->assertDatabaseCount('page_proposals', 0);
-    Http::fake(['*' => Http::sequence()->push(str_replace('242000000000', '242000000001', $html))->push(str_replace('data-edition="1"', 'data-edition="0"', $html))->push($html)]);
+    Http::fake(['*' => Http::sequence()->push(str_replace('+242 00 000 00 00', '+242 00 000 00 01', $html))->push(str_replace('data-edition="1"', 'data-edition="0"', $html))->push($html)]);
     config(['app.url' => 'http://localhost']);
     $revision = $item->refresh()->revision;
     foreach ([1, 2] as $essai) {

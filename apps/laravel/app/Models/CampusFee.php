@@ -35,17 +35,25 @@ class CampusFee extends Model
 
     public function texte(): string
     {
-        return FraisPublics::texte([
+        return FraisPublics::texte(['annee' => $this->school_year ?? 'Année à confirmer'] + $this->ligne());
+    }
+
+    /** Ce tarif, écrit comme une ligne de grille.
+     * @return array<string,mixed>
+     */
+    public function ligne(): array
+    {
+        return [
             'mode' => match (true) {
                 $this->maximum === null => 'minimum',
                 $this->maximum === $this->minimum => 'exact',
                 default => 'fourchette',
             },
-            'montant' => $this->minimum, 'maximum' => $this->maximum, 'cycle' => $this->cycle,
-            'classe' => $this->level_label, 'annee' => $this->school_year ?? 'Année à confirmer',
+            'montant' => $this->minimum, 'maximum' => $this->maximum === $this->minimum ? null : $this->maximum, 'cycle' => $this->cycle,
+            'classe' => $this->level_label, 'annee' => $this->school_year,
             'periode' => $this->period, 'detail' => $this->period_detail, 'mois' => $this->billed_months,
             'inscription' => $this->registration, 'reinscription' => $this->re_registration,
             'cantine' => $this->canteen, 'periode_cantine' => $this->canteen_period, 'conditions' => $this->note,
-        ]);
+        ];
     }
 }

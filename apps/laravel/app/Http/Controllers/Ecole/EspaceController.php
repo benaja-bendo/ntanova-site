@@ -87,6 +87,13 @@ class EspaceController extends Controller
             ->flatMap(fn (string $modele) => $modele::query()->whereIn('campus_id', $sitesFormations)->where('status', 'a_confirmer')->pluck('campus_id'))
             ->countBy();
 
+        // Ces accords suivent un autre droit que les rubriques : seule la personne qui peut les donner les confirme.
+        $accordsAConfirmer = collect(RubriquePublique::cases())
+            ->flatMap(fn (RubriquePublique $section) => PublicationAgreement::query()->aConfirmer()->where('section', $section)
+                ->whereIn('campus_id', Campus::query()->publiques()->visiblesPar($compte, $actif, $section->permission())->select('id'))->orderBy('edition')->get())
+            ->filter(fn (PublicationAgreement $accord): bool => $accord->attendEcole())
+            ->unique(fn (PublicationAgreement $accord): string => $accord->campus_id.$accord->section->value)->values();
+
         $precisionsParSite = [];
         $suivisParSite = [];
         if ($siteIds !== []) {
@@ -98,7 +105,8 @@ class EspaceController extends Controller
                 $suivisParSite[$sid] = CampusSectionProposal::query()->pourEcole()->where('campus_id', $sid)->whereIn('status', array_diff([...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER], ['a_confirmer']))->count()
                     + ProgramProposal::query()->pourEcole()->where('campus_id', $sid)->whereIn('status', array_diff([...ProgramProposal::EN_COURS, ...ProgramProposal::A_VERIFIER], ['a_confirmer']))->count()
                     + PageProposal::query()->where('campus_id', $sid)->whereIn('status', PageProposal::OUVERTES)->count()
-                    + PublicationAgreement::query()->where('campus_id', $sid)->whereIn('status', [...PublicationAgreement::EN_ATTENTE, 'diffuse', 'echec'])->whereNull('closed_at')->count();
+                    + PublicationAgreement::query()->where('campus_id', $sid)->whereIn('status', [...PublicationAgreement::EN_ATTENTE, 'diffuse', 'echec'])->whereNull('closed_at')
+                        ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->select('id'))->count();
             }
         }
 
@@ -111,6 +119,7 @@ class EspaceController extends Controller
             'sitesScolaires' => $perimetre->sites($compte, $actif),
             'sitesFormations' => $sitesFormations,
             'aConfirmer' => $aConfirmer,
+            'accordsAConfirmer' => $accordsAConfirmer,
             'peutQuestions' => $peutQuestions,
             'questions' => $questionsATraiter,
             'questionsNonLues' => $questionsNonLues,

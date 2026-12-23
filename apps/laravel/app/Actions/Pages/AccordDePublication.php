@@ -2,9 +2,12 @@
 
 namespace App\Actions\Pages;
 
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Rubriques\ElementRubrique;
+use App\Enums\Publication;
 use App\Enums\RubriquePublique;
 use App\Models\Campus;
+use App\Models\CampusSectionProposal;
 use App\Models\PublicationAgreement;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
@@ -15,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 class AccordDePublication
 {
-    public function __construct(private ElementRubrique $rubriques) {}
+    public function __construct(private ElementRubrique $rubriques, private VerifierRepresentationSite $representation) {}
 
     /** L'édition, la décision de retrait et le lieu sont liés au formulaire présenté à cette personne. */
     public function preuve(Campus $site, SchoolMembership $mandat, RubriquePublique $section): string
@@ -64,15 +67,70 @@ class AccordDePublication
         }, 3);
     }
 
-    public function traiter(User $acteur, string $id, string $geste, int $revision, ?string $motif = null): void
+    /**
+     * L'école fait sien l'accord que NTanova avait noté pour elle : il suit alors son mandat, comme un accord donné ici.
+     *
+     * @throws ValidationException
+     */
+    public function confirmer(User $acteur, string $mandatId, string $siteId, RubriquePublique $section, string $id, int $revision): PublicationAgreement
     {
-        DB::transaction(function () use ($acteur, $id, $geste, $revision, $motif): void {
+        return DB::transaction(function () use ($acteur, $mandatId, $siteId, $section, $id, $revision): PublicationAgreement {
+            $site = Campus::query()->active()->lockForUpdate()->findOrFail($siteId);
+            $mandat = $this->autoriser($acteur, $mandatId, $site, $section);
+            $accord = PublicationAgreement::query()->where('campus_id', $siteId)->where('section', $section)
+                ->where('source', PublicationAgreement::NOTE)->lockForUpdate()->findOrFail($id);
+            // Personne ne confirme au nom de l'école ce qu'il a noté lui-même chez NTanova.
+            abort_if($accord->author_id === $acteur->id, 403);
+            if ($accord->confirmed_at !== null && $accord->membership_id === $mandat->id && $revision === $accord->revision - 1) {
+                return $accord;
+            }
+            if (! $accord->attendEcole() || $accord->revision !== $revision) {
+                ConflitElement::dejaTraitee($accord->etat(true));
+            }
+            abort_unless($accord->intact(), 409);
+            $accord->membership_id = $mandat->id;
+            $accord->membership_revision = $mandat->revision;
+            $accord->function_revision = $mandat->fonction?->revision;
+            $accord->confirmed_at = now();
+            $accord->revision++;
+            $accord->fingerprint = $accord->empreinte();
+            $accord->save();
+            $accord->tracer($acteur, 'confirmer');
+
+            return $accord;
+        }, 3);
+    }
+
+    /** Ce qui empêche encore de publier un accord noté par NTanova ; null quand il peut paraître. */
+    public function obstacle(PublicationAgreement $item, Campus $site): ?string
+    {
+        return match (true) {
+            $site->publication !== Publication::Publiee || $site->public_number === null => NoterAccord::PAGE_ABSENTE,
+            $item->expire() => 'Le dernier jour autorisé par l’école est passé. Demandez-lui un nouvel accord.',
+            $item->confirmed_at === null && ($blocage = $this->representation->motifBlocage($site)) !== null => $blocage,
+            $item->confirmed_at !== null && ! $this->confirmationValable($item, $site) => 'L’accès de la personne qui a confirmé a changé. Retirez cet accord, puis demandez-en un nouveau.',
+            $item->section === RubriquePublique::Telephone && CampusSectionProposal::query()->where('campus_id', $site->id)
+                ->where('section', 'telephone')->where('urgent', true)->whereIn('status', CampusSectionProposal::EN_COURS)
+                ->where('target_key', $item->payload['numero'])->exists() => 'Un retrait urgent de ce numéro est en cours. Terminez-le ou refusez-le d’abord.',
+            default => null,
+        };
+    }
+
+    /** @param bool $partout Le numéro retiré ne revient pas par l'enseigne. */
+    public function traiter(User $acteur, string $id, string $geste, int $revision, ?string $motif = null, bool $partout = false): void
+    {
+        DB::transaction(function () use ($acteur, $id, $geste, $revision, $motif, $partout): void {
             $agent = User::query()->sharedLock()->findOrFail($acteur->id);
-            $publication = in_array($geste, ['publier', 'retirer'], true);
+            $publication = in_array($geste, ['publier', 'retirer', 'annuler'], true);
             abort_unless($agent->peutEnInterne($publication ? 'publier' : 'decider'), 403);
             $siteId = PublicationAgreement::query()->findOrFail($id)->campus_id;
             $site = Campus::query()->whereHas('institution')->lockForUpdate()->findOrFail($siteId);
             $item = PublicationAgreement::query()->where('campus_id', $siteId)->lockForUpdate()->findOrFail($id);
+            if ($item->note()) {
+                $this->traiterNote($agent, $site, $item, $geste, $revision, $motif, $partout);
+
+                return;
+            }
             abort_if($item->author_id === $agent->id, 403);
             abort_if($item->closed_at || $item->revision !== $revision, 409);
 
@@ -92,31 +150,89 @@ class AccordDePublication
                 $item->verified_by = $agent->id;
                 $item->verified_at = now();
                 $item->status = 'verifie';
+                $item->revision++;
+                $item->save();
+                $item->tracer($agent, $geste);
             } elseif ($geste === 'publier' && $item->status === 'verifie' && $item->verified_by &&
                 Campus::query()->publiques()->whereKey($siteId)->exists()) {
-                $ancien = PublicationAgreement::query()->where('campus_id', $siteId)->where('section', $item->section)
-                    ->affiches()->lockForUpdate()->first();
-                $ancien?->clore($agent, 'remplace');
-                // Ne jamais revenir à une grille ou à un accord importé après le retrait de sa nouvelle édition.
-                if ($item->section === RubriquePublique::Frais) {
-                    $site->fees()->whereNull('retired_at')->update(['retired_at' => now()]);
-                } else {
-                    $site->forceFill(['public_phone' => null, 'public_phone_agreed_on' => null])->save();
-                }
-                $item->published_by = $agent->id;
-                $item->published_at = now();
-                $item->status = 'diffuse';
+                $this->mettreEnLigne($item, $site, $agent);
             } else {
                 abort(409);
             }
-            $item->revision++;
-            $item->save();
-            $item->tracer($agent, $geste);
-            if ($item->status === 'diffuse' && $item->section === RubriquePublique::Telephone) {
-                // Un numéro remis en ligne met fin au retrait qui l'avait ôté.
-                $this->rubriques->reviserEnLigne($site, 'telephone');
-            }
         }, 3);
+    }
+
+    /**
+     * Un accord noté par NTanova : le fondateur habilité le publie seul tant que l'école n'a pas de compte, et NTanova peut
+     * toujours le retirer. Un deuxième appui ne refait rien.
+     */
+    private function traiterNote(User $agent, Campus $site, PublicationAgreement $item, string $geste, int $revision, ?string $motif, bool $partout): void
+    {
+        abort_unless(match ($geste) {
+            'retirer' => true,
+            'annuler' => $agent->peutEnInterne('publier_sans_compte'),
+            // Une fois confirmé, c'est l'accord de l'école ; son auteur reste seul s'il en a le droit.
+            'publier' => ($item->confirmed_at !== null && $item->author_id !== $agent->id) || $agent->peutEnInterne('publier_sans_compte'),
+            default => false,
+        }, 403);
+        $dejaFait = $geste === 'publier'
+            ? in_array($item->status, PublicationAgreement::EN_LIGNE, true) && $item->published_by === $agent->id
+            : $item->status === 'retire' && $item->closed_by === $agent->id;
+        if ($dejaFait && $revision === $item->revision - 1) {
+            return;
+        }
+        if ($item->closed_at || $item->revision !== $revision || ($geste !== 'retirer' && $item->status !== 'verifie')) {
+            ConflitElement::dejaTraitee($item->etat());
+        }
+
+        if ($geste === 'publier') {
+            abort_unless($item->intact(), 409);
+            if (($obstacle = $this->obstacle($item, $site)) !== null) {
+                throw ValidationException::withMessages(['demande' => $obstacle]);
+            }
+            $this->mettreEnLigne($item, $site, $agent);
+
+            return;
+        }
+        abort_unless($geste === 'annuler' ? $item->confirmed_at === null : filled($motif), 409);
+        if ($partout && $item->section === RubriquePublique::Telephone) {
+            $site->masquerNumero($item->payload['numero']);
+            $site->page_version++;
+            $site->save();
+        }
+        $item->clore($agent, 'retire', $motif);
+    }
+
+    private function mettreEnLigne(PublicationAgreement $item, Campus $site, User $agent): void
+    {
+        $ancien = PublicationAgreement::query()->where('campus_id', $site->id)->where('section', $item->section)
+            ->affiches()->lockForUpdate()->first();
+        $ancien?->clore($agent, 'remplace');
+        // Ne jamais revenir à une grille ou à un accord importé après le retrait de sa nouvelle édition.
+        if ($item->section === RubriquePublique::Frais) {
+            $site->fees()->whereNull('retired_at')->update(['retired_at' => now()]);
+        } else {
+            $site->forceFill(['public_phone' => null, 'public_phone_agreed_on' => null])->save();
+        }
+        $item->published_by = $agent->id;
+        $item->published_at = now();
+        $item->status = 'diffuse';
+        $item->revision++;
+        $item->save();
+        $item->tracer($agent, 'publier');
+        if ($item->section === RubriquePublique::Telephone) {
+            // Un numéro remis en ligne met fin au retrait qui l'avait ôté.
+            $this->rubriques->reviserEnLigne($site, 'telephone');
+        }
+    }
+
+    /** La personne de l'école qui a confirmé garde son accès et son droit, sans changement depuis. */
+    private function confirmationValable(PublicationAgreement $item, Campus $site): bool
+    {
+        $mandat = SchoolMembership::query()->whereHas('user', fn ($q) => $q->whereNotNull('email_verified_at'))
+            ->open()->covering($site)->permet($item->section->permission())->with('fonction')->sharedLock()->find($item->membership_id);
+
+        return $mandat !== null && $mandat->revision === $item->membership_revision && $mandat->fonction?->revision === $item->function_revision;
     }
 
     private function autoriser(User $acteur, string $id, Campus $site, RubriquePublique $section): SchoolMembership

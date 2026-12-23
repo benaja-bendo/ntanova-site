@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\PermissionEcole;
 use App\Enums\Publication;
 use App\Policies\CampusPolicy;
+use App\Support\TelephoneCongo;
 use Database\Factories\CampusFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -183,6 +184,18 @@ class Campus extends Model
     protected function directedBy(Builder $query, User $user, ?SchoolMembership $mandat = null): void
     {
         $query->visiblesPar($user, $mandat, PermissionEcole::InviterGestionnaire);
+    }
+
+    /** Un numéro retiré ne revient par aucune autre source de la page, enseigne comprise. */
+    public function masquerNumero(string $numero): void
+    {
+        if (TelephoneCongo::memesNumeros($this->public_phone, $numero)) {
+            $this->public_phone = null;
+            $this->public_phone_agreed_on = null;
+        }
+        if (TelephoneCongo::memesNumeros($this->signboard_phone, $numero)) {
+            $this->signboard_phone = null;
+        }
     }
 
     /**

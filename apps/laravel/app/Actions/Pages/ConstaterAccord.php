@@ -53,6 +53,6 @@ final class ConstaterAccord extends VerifierAffichage
             $lignes[] = trim($enfant->textContent);
         }
 
-        return $lignes === $accord->lignes();
+        return $lignes === array_map($accord->section->affichage(...), $accord->lignes());
     }
 }

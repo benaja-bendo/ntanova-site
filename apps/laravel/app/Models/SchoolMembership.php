@@ -205,6 +205,16 @@ class SchoolMembership extends Model
         }
     }
 
+    /** Un accès suspendu ou à venir reste un compte ; un accès retiré ou terminé, non.
+     * @param  Builder<SchoolMembership>  $query
+     */
+    #[Scope]
+    protected function ouvrentUnCompte(Builder $query): void
+    {
+        $query->whereNull($this->qualifyColumn('revoked_at'))
+            ->where(fn ($q) => $q->whereNull($this->qualifyColumn('ends_at'))->orWhere($this->qualifyColumn('ends_at'), '>', now()));
+    }
+
     /** Ceux dont le rôle, une délégation ou la fonction donne ce droit.
      * @param  Builder<SchoolMembership>  $query
      */

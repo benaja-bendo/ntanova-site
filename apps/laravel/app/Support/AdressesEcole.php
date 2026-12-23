@@ -278,6 +278,12 @@ final class AdressesEcole
         return route('accords.retirer', [$mandat, $site, $rubrique, $item]);
     }
 
+    /** Un accord ne se note que pour une page publiée : elle a toujours son numéro. */
+    public static function accordsConfirmer(Campus $site, PublicationAgreement $item, SchoolMembership $mandat): string
+    {
+        return route('ecole.page.accords.confirmer', self::parametresSite($site, $mandat, ['rubrique' => $item->section->value, 'id' => $item->id]));
+    }
+
     public static function questions(SchoolMembership $mandat, ?Campus $contexte = null): string
     {
         $site = self::siteReference($mandat, $contexte);

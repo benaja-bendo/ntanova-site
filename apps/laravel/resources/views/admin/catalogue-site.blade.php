@@ -12,6 +12,10 @@
             · <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Première publication</a>
         @elseif ($site->publication === Publication::Publiee && $site->public_number)
             · <a href="{{ $site->adressePublique() }}/">Page publique</a>
+            @if (auth()->user()->peutEnInterne('publier'))
+                · <a href="{{ route('admin.accords.site', [$site, 'frais']) }}">Accord sur les prix</a>
+                · <a href="{{ route('admin.accords.site', [$site, 'telephone']) }}">Accord sur le numéro</a>
+            @endif
         @endif
     </p>
 

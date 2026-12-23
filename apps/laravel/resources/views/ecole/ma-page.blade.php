@@ -19,11 +19,14 @@
         </p>
     @endif
 
-    @if ($aConfirmer->isNotEmpty())
+    @if ($aConfirmer->isNotEmpty() || $accordsAConfirmer->isNotEmpty())
         <section id="a-confirmer" aria-labelledby="titre-a-confirmer">
-            <h2 id="titre-a-confirmer">À confirmer ({{ $aConfirmer->count() }})</h2>
+            <h2 id="titre-a-confirmer">À confirmer ({{ $aConfirmer->count() + $accordsAConfirmer->count() }})</h2>
             @foreach ($aConfirmer as $item)
                 @include($item instanceof ProgramProposal ? 'formations.suivi' : 'rubriques.suivi', ['relecture' => false, 'decision' => false, 'publication' => false])
+            @endforeach
+            @foreach ($accordsAConfirmer as $item)
+                <x-accord-a-confirmer :item="$item" :site="$site" :mandat="$mandat"/>
             @endforeach
         </section>
     @endif
