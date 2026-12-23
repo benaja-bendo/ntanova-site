@@ -48,7 +48,7 @@
                 <h3>{{ $trouvee->name }}</h3>
                 @foreach ($trouvee->campuses as $lieu)
                     <p>
-                        {{ $lieu->displayName() }} · {{ $lieu->city ?? 'Ville à vérifier' }} {{ $lieu->district }}@if ($lieu->public_number) · nº {{ $lieu->public_number }}@endif · [{{ $lieu->publication->value }}]<br>
+                        {{ $lieu->displayName() }} · {{ $lieu->city ?? 'Ville à vérifier' }} {{ $lieu->district }}@if ($lieu->public_number) · nº {{ $lieu->public_number }}@endif · [{{ $lieu->publication->libelle() }}]<br>
                         <a class="lien-compte" href="{{ route('admin.signalements.examiner', [$item, 'site' => $lieu->id]) }}#decision">C’est cette école : comparer</a>
                     </p>
                 @endforeach
@@ -71,13 +71,16 @@
             @endif
         </section>
 
-        <details class="dossier" @if (in_array(old('geste'), ['preciser', 'examen', 'refuser'], true)) open @endif>
+        @php($reponse = in_array(old('geste'), ['preciser', 'examen', 'refuser'], true))
+        <details class="dossier" @if ($reponse) open @endif>
             <summary>Répondre sans accepter</summary>
             <form method="post" action="{{ route('admin.signalements.decider', $item) }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <label for="reponse">Explication envoyée à la personne</label>
-                <textarea id="reponse" name="message" rows="3" maxlength="500" required>{{ in_array(old('geste'), ['preciser', 'examen', 'refuser'], true) ? old('message') : '' }}</textarea>
+                <textarea id="reponse" name="message" rows="3" maxlength="500" required>{{ $reponse ? old('message') : '' }}</textarea>
+                @if ($reponse)<x-erreur champ="message" viser/>@endif
+
                 <button name="geste" value="preciser">Demander une précision</button>
                 <button class="secondaire" name="geste" value="examen">Signaler un transfert à examiner</button>
                 <button name="geste" value="refuser">Refuser</button>

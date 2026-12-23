@@ -185,9 +185,8 @@ final class RapprocherReleve
             if (! $releve && ! ($fiche && $correction)) {
                 continue;
             }
-            $reprise = $cycles === [] || ($correction && isset($lu['avant']['niveaux']) && in_array($cle, $lu['avant']['niveaux'], true) === $fiche);
-            $lignes[] = ['choix' => $reprise ? 'remplacer' : 'garder', 'geste' => $releve ? 'Ajouter' : 'Retirer']
-                + $this->ligne('niveau_'.$cle, 'enseignement', 'Niveau '.$libelle, $fiche ? 'Indiqué' : null, $releve ? 'Relevé' : 'Retiré par le relais', $fiche && $releve);
+            $lignes[] = $this->ligne('niveau_'.$cle, 'enseignement', 'Niveau '.$libelle, $fiche ? 'Présent' : null, $releve ? 'Présent' : 'Retiré par le relais', $fiche && $releve,
+                in_array($cle, $lu['avant']['niveaux'] ?? [], true), geste: 'Retirer');
         }
 
         return $lignes;

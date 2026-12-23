@@ -20,7 +20,7 @@
         <p>
             <strong>{{ $site->institution->name }}</strong>
             @if ($site->label) · {{ $site->label }}@endif
-            · Statut : <strong>{{ $site->publication->value }}</strong>
+            · Statut : <strong>{{ $site->publication->libelle() }}</strong>
             @if ($site->public_number) · nº {{ $site->public_number }} ({{ $site->public_slug }})@else · <em>aucun numéro public</em>@endif
         </p>
         <p>Lieu : {{ implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood, $site->landmark])) ?: 'Non renseigné' }}</p>

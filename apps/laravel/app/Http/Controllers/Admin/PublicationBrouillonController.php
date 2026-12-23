@@ -10,6 +10,7 @@ use App\Actions\Rubriques\ElementRubrique;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
+use App\Models\CampusSectionProposal;
 use App\Models\ProgramProposal;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -30,10 +31,18 @@ final class PublicationBrouillonController extends Controller
             ->limit(10)
             ->get();
         $rapport = $diagnostic['rapports']->where('origin', 'relais')->last();
+        $preparee = $propositions->first(fn (CampusPublicationProposal $p): bool => in_array($p->status, CampusPublicationProposal::OUVERTES, true));
+        // Les demandes retenues, telles qu'elles étaient : si l'une a changé, ou le brouillon, il faut préparer de nouveau.
+        $retenues = collect($preparee->snapshot['propositions'] ?? [])->map(fn (array $retenue): ?CampusSectionProposal => $diagnostic['propositions_admissibles']
+            ->first(fn (CampusSectionProposal $p): bool => $p->id === $retenue['id'] && $p->revision === (int) $retenue['revision']));
+        $depassee = $preparee && ($preparee->base_version !== $campus->page_version || $retenues->contains(null));
 
         return view('admin.publication-brouillon', [
             'site' => $campus,
-            'fiche' => $element->fiche($campus),
+            'preparee' => $depassee ? null : $preparee,
+            'depassee' => $depassee,
+            'retenues' => $depassee ? collect() : $retenues,
+            'fiche' => $element->fiche($campus, $depassee ? [] : $retenues),
             // La source, la date et le motif viennent du relevé : rien n'est redemandé.
             'releve' => $rapport ? ['reference' => RapprocherReleve::reference($rapport)] + $lire->handle($rapport) : null,
             'formationsAConfirmer' => ProgramProposal::query()->where('campus_id', $campus->id)->whereIn('status', ProgramProposal::EN_PREPARATION)->exists(),
@@ -48,13 +57,13 @@ final class PublicationBrouillonController extends Controller
     public function preparer(Request $request, string $site): RedirectResponse
     {
         try {
-            $proposition = $this->action->preparer($request->user(), $site, $request->post());
+            $this->action->preparer($request->user(), $site, $request->post());
         } catch (ValidationException $erreur) {
             return back()->withInput()->withErrors($erreur->validator);
         }
 
         return to_route('admin.catalogue.publier.voir', $site)
-            ->with('status', 'Version candidate enregistrée (geste 1/2). Rien n’est encore public tant que le second geste n’est pas confirmé (révision '.$proposition->revision.').');
+            ->with('status', 'Publication préparée. Rien n’est encore en ligne : relisez ce que dira la page, puis publiez.');
     }
 
     public function decider(Request $request, string $site, string $proposition): RedirectResponse
@@ -64,7 +73,7 @@ final class PublicationBrouillonController extends Controller
             'confirmer' => ['accepted'],
             'mode_fondateur' => ['nullable', 'boolean'],
         ], [
-            'confirmer.accepted' => 'Confirmez explicitement la décision de publier cette version exacte.',
+            'confirmer.accepted' => 'Cochez la confirmation pour publier cette page.',
         ]);
 
         try {

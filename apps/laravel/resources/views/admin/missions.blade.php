@@ -26,12 +26,12 @@
             <option value="">Exploration de secteur (sans site précis)</option>
             @if ($siteSelectionne && ! $sites->getCollection()->contains('id', $siteSelectionne->id))
                 <option value="{{ $siteSelectionne->id }}" selected>
-                    {{ $siteSelectionne->institution->name }} · {{ $siteSelectionne->displayName() }} [{{ $siteSelectionne->publication->value }}] (sélection conservée)
+                    {{ $siteSelectionne->institution->name }} · {{ $siteSelectionne->displayName() }} [{{ $siteSelectionne->publication->libelle() }}] (sélection conservée)
                 </option>
             @endif
             @foreach ($sites as $site)
                 <option value="{{ $site->id }}" @selected(($siteSelectionne?->id ?? old('campus_id')) === $site->id)>
-                    {{ $site->institution->name }} · {{ $site->displayName() }} · {{ $site->city }}@if ($site->public_number) · nº {{ $site->public_number }}@endif · [{{ $site->publication->value }}]
+                    {{ $site->institution->name }} · {{ $site->displayName() }} · {{ $site->city }}@if ($site->public_number) · nº {{ $site->public_number }}@endif · [{{ $site->publication->libelle() }}]
                 </option>
             @endforeach
         </select>

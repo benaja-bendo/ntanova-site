@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Ecoles\RecevoirSignalement;
+use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Enums\Publication;
 use App\Enums\Role;
@@ -102,6 +103,10 @@ test('depuis un relevé complet, la fiche se crée, se publie et se lit sans rie
     expect($champs)->toMatchArray(['source_origin' => 'relais', 'source_label' => 'Relevé sur place du 22 décembre 2026', 'source_date' => '2026-12-22']);
     $this->post(route('admin.catalogue.publier.preparer', $site), $champs)->assertSessionHasNoErrors();
     $candidat = CampusPublicationProposal::sole();
+    // Avant de publier, tout ce que la page dira se lit au même endroit que le bouton.
+    $aPublier = HTMLDocument::createFromString($this->get(route('admin.catalogue.publier.voir', $site))->getContent(), LIBXML_NOERROR)->querySelector('#publier');
+    expect($aPublier->textContent)->toContain('EPL', 'Maternelle, Primaire', 'Portail vert, en face de la pharmacie du rond-point.', '22 décembre 2026', '-4.8169, 11.8954', 'Électricité')
+        ->and($aPublier->querySelector('form button')->textContent)->toBe('Publier cette page');
     $this->post(route('admin.catalogue.publier.decider', [$site, $candidat]), ['revision' => $candidat->revision, 'confirmer' => '1', 'mode_fondateur' => '1'])
         ->assertSessionHasNoErrors();
 
@@ -138,6 +143,10 @@ test('ce qui est corrigé avant la création est enregistré à la place du rele
         $this->post($url, [$champ => $valeur] + $envoi)->assertSessionHasErrors();
     }
     expect(Campus::count())->toBe(0)->and($releve->refresh()->status)->toBe('soumis');
+    // Après un refus, l'écran s'ouvre sur le champ à corriger et la comparaison déjà faite reste cochée.
+    $refus = HTMLDocument::createFromString($this->from(route('admin.signalements.examiner', $releve))->followingRedirects()->post($url, ['longitude' => ''] + $envoi)->getContent(), LIBXML_NOERROR);
+    expect($refus->querySelector('#fiche-longitude + [autofocus]')?->textContent)->toBe('Renseignez à la fois la latitude et la longitude, ou laissez les deux vides.')
+        ->and($refus->querySelector('#fiche [name="compare"]')->hasAttribute('checked'))->toBeTrue();
 
     $this->post($url, ['latitude' => '-4.8170', 'visite' => '2026-12-21', 'cycles' => ['primaire'], 'equipements' => ['eau', 'cantine'], 'sigle' => '', 'repere' => ' Portail   bleu '] + $envoi)
         ->assertSessionHasNoErrors();
@@ -179,19 +188,22 @@ test('au rattachement, rien ne remplace la fiche sans choix et chaque remplaceme
     $champs = envoiTelQuel($page, '#fiche');
     // Ce que la fiche dit déjà se garde ; ce qu'elle ne dit pas et une visite plus récente se proposent.
     expect($champs)->toMatchArray(['site' => $site->id])->and($champs['choix'])->toEqual([
-        'sigle' => 'remplacer', 'repere' => 'garder', 'visite' => 'remplacer', 'niveau_maternelle' => 'garder',
+        'sigle' => 'remplacer', 'repere' => 'garder', 'visite' => 'remplacer', 'niveau_maternelle' => 'remplacer',
         'equipement_eau' => 'garder', 'equipement_electricite' => 'remplacer', 'equipement_cloture' => 'remplacer',
     ]);
 
     $avant = $this->get($site->adressePublique().'/')->getContent();
-    $champs['choix'] = ['repere' => 'remplacer', 'niveau_maternelle' => 'remplacer', 'equipement_eau' => 'remplacer'] + $champs['choix'];
+    $champs['choix'] = ['repere' => 'remplacer', 'equipement_eau' => 'remplacer'] + $champs['choix'];
     $this->post(route('admin.signalements.decider', $releve), ['geste' => 'rattacher', 'compare' => '1'] + $champs)
         ->assertSessionHasNoErrors()->assertRedirect(route('admin.signalements.index'));
-    $this->get(route('admin.signalements.index'))->assertSeeText('Relire les changements proposés');
+    app(ProposerRubrique::class)->enregistrer($this->agent, Campus::factory()->publiee()->create()->id, 'localisation', null, ['city' => 'Dolisie', 'landmark' => 'Repère d’une autre école']);
+    $suite = HTMLDocument::createFromString($this->get(route('admin.signalements.index'))->assertSeeText('Relevé rattaché')->getContent(), LIBXML_NOERROR)->querySelector('main .action');
+    expect($suite->textContent)->toBe('Relire les changements proposés');
+    $this->get($suite->getAttribute('href'))->assertOk()->assertSeeText('Portail vert, en face de la pharmacie du rond-point.')->assertDontSeeText('Repère d’une autre école');
     expect($releve->refresh()->campus_id)->toBe($site->id)
         ->and($this->get($site->adressePublique().'/')->getContent())->toBe($avant)
         ->and($site->refresh()->landmark)->toBe('Portail bleu, derrière l’église');
-    $demandes = CampusSectionProposal::query()->get()->keyBy('section');
+    $demandes = CampusSectionProposal::query()->where('campus_id', $site->id)->get()->keyBy('section');
     expect($demandes->keys()->all())->toEqualCanonicalizing(['identite', 'localisation', 'enseignement', 'equipements'])
         ->and($demandes->every(fn ($d) => $d->evidence['provenance']['source_label'] === 'Relevé sur place du 22 décembre 2026'))->toBeTrue();
     $this->get(route('admin.rubriques.site', [$site, 'localisation']))->assertOk()

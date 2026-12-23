@@ -18,6 +18,7 @@ use App\Models\SchoolReport;
 use App\Models\SchoolReportContact;
 use App\Models\SchoolReportPhoto;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -557,14 +558,10 @@ it('F01.6 : sélection partielle (0, 1 sur 2, toutes), conservation des cases en
         ->and($candidat->snapshot['propositions_exclues'])->toHaveCount(1)
         ->and($candidat->snapshot['propositions_exclues'][0]['id'])->toBe($propEquipements->id);
 
-    // Le bloc du geste 2 affiche le contenu exact retenu, les rubriques exclues et leurs révisions
-    $this->get(route('admin.catalogue.publier.voir', $site))
-        ->assertOk()
-        ->assertSeeText('Contenu exact retenu dans cette version')
-        ->assertSeeText('Primaire')
-        ->assertSeeText('Rubriques préparées exclues de cette version')
-        ->assertSeeText('Équipements')
-        ->assertSeeText('révision '.$propEnseignement->revision);
+    // Avant de publier, l'écran donne ce que dira la page : la rubrique retenue y est, l'autre est nommée à part.
+    $aPublier = HTMLDocument::createFromString($this->get(route('admin.catalogue.publier.voir', $site))->assertOk()->getContent(), LIBXML_NOERROR)->querySelector('#publier');
+    expect($aPublier->querySelector('dl')->textContent)->toContain('Primaire', 'Près de la gare fictive')->not->toContain('Bibliothèque')
+        ->and($aPublier->textContent)->toContain('Laissé de côté', 'Équipements');
 
     // 4. Décision et publication : seule la rubrique retenue est publiée, la rubrique décochée reste en attente
     $this->post(route('admin.catalogue.publier.decider', [$site, $candidat]), [
@@ -615,6 +612,9 @@ it('F01.7 : modification d’une rubrique retenue ou apparition d’un mandat en
             'confirmer' => '1',
             'mode_fondateur' => '1',
         ])->assertStatus(409);
+
+    // L'écran le dit avant : cette préparation est dépassée, on en refait une.
+    $this->get(route('admin.catalogue.publier.voir', $site))->assertOk()->assertDontSee('id="publier"', false)->assertSee('id="preparer"', false)->assertSeeText('a changé depuis');
 
     // Remise en phase puis apparition d'une demande de représentation -> refus D1
     $prop->forceFill(['revision' => 1])->save();

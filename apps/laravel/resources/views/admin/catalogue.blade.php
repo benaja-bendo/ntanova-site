@@ -25,7 +25,7 @@
                 <strong>{{ $site->institution->name }}</strong>
                 @if ($site->label) · {{ $site->label }}@endif
                 @if ($site->public_number) · nº {{ $site->public_number }}@else · <em>sans numéro public</em>@endif
-                · <span class="pastille-etat {{ $site->publication === Publication::Publiee ? 'pastille-publie' : ($site->publication === Publication::Retiree ? 'pastille-urgent' : 'pastille-incomplet') }}">{{ $site->publication->value }}</span>
+                · <span class="pastille-etat {{ $site->publication === Publication::Publiee ? 'pastille-publie' : ($site->publication === Publication::Retiree ? 'pastille-urgent' : 'pastille-incomplet') }}">{{ $site->publication->libelle() }}</span>
             </p>
             <p class="indication">{{ implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood])) }}</p>
             <p>

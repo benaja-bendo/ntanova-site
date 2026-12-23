@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -39,10 +40,7 @@ final class RubriquesController extends Controller
             'statut' => $statutFiltre !== ($urgentSeulement ? 'tous' : 'en_cours') ? $statutFiltre : null,
         ], fn (mixed $v): bool => $v !== null);
 
-        $sites = $relecture ? Campus::query()->active()->with('institution:id,name')
-            ->when($recherche !== '', fn ($q) => $q->where(fn ($choix) => $choix
-                ->whereRaw('public_number::text = ?', [$recherche])
-                ->orWhereHas('institution', fn ($ecole) => $ecole->where('name', 'ilike', '%'.$recherche.'%'))))
+        $sites = $relecture ? $this->trouver(Campus::query(), $recherche)->with('institution:id,name')
             ->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('id')
             ->paginate(10, ['*'], 'ecoles')->appends($paramsFiltres) : null;
 
@@ -56,7 +54,7 @@ final class RubriquesController extends Controller
         $propositions = CampusSectionProposal::query()
             ->whereIn('status', $statutsAdmis)
             ->with('campus.institution')
-            ->whereHas('campus', fn ($q) => $q->active())
+            ->whereHas('campus', fn (Builder $q) => $this->trouver($q, $recherche))
             ->when($rubrique !== '', fn ($q) => $q->where('section', $rubrique))
             ->when($urgentSeulement, fn ($q) => $q->where('urgent', true))
             ->orderByDesc('urgent')
@@ -68,6 +66,19 @@ final class RubriquesController extends Controller
             'peutPublierFondateur' => $acteur->peutEnInterne('publier_sans_compte'),
             'mandat' => null,
         ]);
+    }
+
+    /**
+     * Les sites actifs dont le nom ou le numéro correspond ; tous sans recherche.
+     *
+     * @param  Builder<Campus>  $sites
+     * @return Builder<Campus>
+     */
+    private function trouver(Builder $sites, string $recherche): Builder
+    {
+        return $sites->active()->when($recherche !== '', fn ($q) => $q->where(fn ($choix) => $choix
+            ->whereRaw('public_number::text = ?', [$recherche])
+            ->orWhereHas('institution', fn ($ecole) => $ecole->where('name', 'ilike', '%'.$recherche.'%'))));
     }
 
     public function publier(Request $request, string $site, string $proposition, PublierRubrique $publier): RedirectResponse
@@ -85,7 +96,7 @@ final class RubriquesController extends Controller
             'motif' => ['required', 'string', 'min:3', 'max:500'],
             'confirmer' => ['accepted'],
         ], [
-            'confirmer.accepted' => 'Confirmez la décision de publier cette correction (geste 2/2).',
+            'confirmer.accepted' => 'Cochez la confirmation pour publier cette correction.',
         ]);
 
         try {
@@ -94,6 +105,6 @@ final class RubriquesController extends Controller
             return back()->withErrors($erreur->validator);
         }
 
-        return back()->with('status', 'Correction publiée par voie fondateur (D1). La page publique se vérifie toute seule dans les cinq minutes.');
+        return back()->with('status', 'Correction publiée. La page publique se vérifie toute seule dans les cinq minutes.');
     }
 }

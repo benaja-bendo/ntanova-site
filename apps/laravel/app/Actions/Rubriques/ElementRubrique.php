@@ -29,6 +29,9 @@ final class ElementRubrique
 
     public const SOURCES = ['ecole' => 'd’après l’établissement', 'administration' => 'd’après NTanova', 'terrain' => 'vu sur place'];
 
+    /** Les rubriques que fiche() écrit en entier. */
+    public const DANS_LA_FICHE = ['identite', 'localisation', 'enseignement', 'equipements'];
+
     /** Ce qui accompagne la valeur pour la montrer, sans jamais opposer deux demandes. */
     private const HORS_CONFLIT = ['position_source', 'dates'];
 
@@ -84,24 +87,44 @@ final class ElementRubrique
         };
     }
 
-    /** Tout ce que dit la fiche aujourd'hui, champ par champ : à lire en entier avant une première publication.
+    /**
+     * Tout ce que dit la fiche, champ par champ, une fois ces demandes publiées : à lire en entier avant une première publication.
+     *
+     * @param  iterable<CampusSectionProposal>  $retenues
      * @return array<string,?string>
      */
-    public function fiche(Campus $site): array
+    public function fiche(Campus $site, iterable $retenues = []): array
     {
         $ecole = $site->institution;
-        $valeurs = ['name' => $ecole->name, 'kind' => $ecole->kind === 'non_indique' ? null : $ecole->kind, 'acronym' => $ecole->acronym]
-            + $site->only(['label', 'city', 'district', 'neighbourhood', 'landmark'])
-            + ['cycles' => $site->cycles()->actifs()->pluck('cycle')->all()] + $site->only(['teaching_languages', 'shifts', 'surveyed_at']);
+        $dit = $ecole->only(['name', 'kind', 'acronym']) + $site->only(['label', 'city', 'district', 'neighbourhood', 'landmark'])
+            + ['cycles' => $site->cycles()->actifs()->pluck('cycle')->all()] + $site->only(['teaching_languages', 'shifts', 'surveyed_at', 'curriculum_note'])
+            + $ecole->only(['founded_year', 'website_url', 'facebook_url', 'facebook_public'])
+            + $site->only(['latitude', 'longitude', 'position_source']) + ['facts' => $site->facts ?? []];
+        foreach ($retenues as $item) {
+            $contenu = $item->payload;
+            $apres = $contenu['apres'] ?? [];
+            $dit = array_replace($dit, array_intersect_key(match ($item->section) {
+                'identite' => ($contenu['touche_commun'] ?? false) ? $apres : Arr::only($apres, 'label'),
+                // Sans origine nouvelle, celle de la position en place reste.
+                'localisation' => Arr::whereNotNull(Arr::only($apres, 'position_source')) + Arr::except($apres, 'position_source'),
+                'equipements' => ['facts' => ContenuRubrique::equipementsApres($dit['facts'], $contenu)],
+                default => $apres,
+            }, $dit));
+        }
+        $dit['kind'] = $dit['kind'] === 'non_indique' ? null : $dit['kind'];
+        $dit['facebook_url'] = $dit['facebook_public'] ? $dit['facebook_url'] : null;
         $textes = [];
-        foreach ($valeurs as $champ => $valeur) {
-            $textes[self::LIBELLES[$champ]] = blank($valeur) ? null : self::texteChamp($champ, $valeur);
+        foreach (Arr::except($dit, ['facebook_public', 'latitude', 'longitude', 'position_source', 'facts']) as $champ => $valeur) {
+            // Rares sur un brouillon : montrés seulement s'ils existent, pour que rien ne paraisse sans avoir été lu.
+            if (filled($valeur) || ! in_array($champ, ['curriculum_note', 'founded_year', 'website_url', 'facebook_url'], true)) {
+                $textes[self::LIBELLES[$champ]] = blank($valeur) ? null : self::texteChamp($champ, $valeur);
+            }
         }
 
         return $textes + [
-            'Position GPS' => $site->latitude === null ? null
-                : $site->latitude.', '.$site->longitude.' · '.(ContenuRubrique::SOURCES_POSITION[$site->position_source ?? ''] ?? 'Origine non précisée'),
-            'Équipements' => blank($site->facts) ? null : $this->texteLignes('equipements', $site->facts),
+            'Position GPS' => $dit['latitude'] === null ? null
+                : $dit['latitude'].', '.$dit['longitude'].' · '.(ContenuRubrique::SOURCES_POSITION[$dit['position_source'] ?? ''] ?? 'Origine non précisée'),
+            'Équipements' => $dit['facts'] === [] ? null : $this->texteLignes('equipements', $dit['facts']),
         ];
     }
 

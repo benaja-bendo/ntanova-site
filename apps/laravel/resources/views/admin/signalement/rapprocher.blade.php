@@ -1,7 +1,7 @@
 @use('App\Enums\Publication')
 <p>
     <strong>{{ $site->institution->name }}</strong>@if ($site->label) · {{ $site->label }}@endif<br>
-    {{ $site->city ?? 'Ville à vérifier' }} {{ $site->district }} · [{{ $site->publication->value }}]
+    {{ $site->city ?? 'Ville à vérifier' }} {{ $site->district }} · [{{ $site->publication->libelle() }}]
     @if ($site->publication === Publication::Publiee && $site->public_number)
         · <a href="{{ $site->adressePublique() }}/">Voir la page publique</a>
     @endif
@@ -11,6 +11,8 @@
     <input type="hidden" name="revision" value="{{ $item->revision }}">
     <input type="hidden" name="geste" value="rattacher">
     <input type="hidden" name="site" value="{{ $site->id }}">
+    <x-erreur champ="version_fiche" viser/>
+    <x-erreur champ="choix" viser/>
     @if ($rapprochement && $rapprochement['lignes'])
         <input type="hidden" name="version_fiche" value="{{ $rapprochement['version'] }}">
         <p>Choisissez ligne par ligne. Chaque changement retenu sera relu avant de paraître : la page ne bouge pas maintenant.</p>
@@ -46,8 +48,11 @@
     @if ($rapprochement && $rapprochement['modifiable'] && $releve['formations'])
         <p class="indication">Les formations vues et absentes de la fiche deviendront une question à poser à l’école, jamais une formation publiée d’office.</p>
     @endif
-    <label><input type="checkbox" name="compare" value="1" required> C’est bien la même école, au même endroit.</label>
+    <label><input type="checkbox" name="compare" value="1" required @checked(old('geste') === 'rattacher' && old('compare') && ! $errors->has('version_fiche'))> C’est bien la même école, au même endroit.</label>
+    <x-erreur champ="compare" viser/>
     <label for="fiche-message">Message envoyé à la personne</label>
     <textarea id="fiche-message" name="message" rows="3" maxlength="500" required>{{ old('geste') === 'rattacher' ? old('message') : 'Merci. NTanova connaît déjà cette école : ces renseignements servent à relire sa fiche.' }}</textarea>
+    @if (old('geste') === 'rattacher')<x-erreur champ="message" viser/>@endif
+
     <button type="submit">Rattacher à cette fiche</button>
 </form>

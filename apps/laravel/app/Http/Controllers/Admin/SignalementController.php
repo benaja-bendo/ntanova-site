@@ -83,11 +83,18 @@ class SignalementController extends Controller
         $suite = match (true) {
             $item->status !== 'rattache' => null,
             $item->campus?->publication === Publication::Brouillon => ['Ouvrir le brouillon de cette école', route('admin.catalogue.publier.voir', $item->campus)],
-            CampusSectionProposal::query()->where('campus_id', $item->campus_id)->whereIn('status', CampusSectionProposal::EN_COURS)->exists() => ['Relire les changements proposés', route('admin.rubriques.index')],
+            CampusSectionProposal::query()->where('campus_id', $item->campus_id)->whereIn('status', CampusSectionProposal::EN_COURS)->exists() => ['Relire les changements proposés', route('admin.rubriques.index', ['recherche' => $item->campus?->public_number])],
             default => null,
         };
+        $fait = match ($request->validated('geste')) {
+            'creer' => 'École créée en brouillon : rien ne paraît encore.',
+            'ajouter' => 'Site ajouté en brouillon : rien ne paraît encore.',
+            'rattacher' => 'Relevé rattaché à cette école.',
+            default => 'Réponse enregistrée.',
+        };
 
-        return redirect()->route('admin.signalements.index')->with('status', 'Décision enregistrée. Aucun mandat créé.')->with('suite', $suite);
+        return redirect()->route('admin.signalements.index')
+            ->with('status', $fait.($item->status === 'rattache' && $item->origin !== 'relais' ? ' Personne n’a reçu d’accès à cette école.' : ''))->with('suite', $suite);
     }
 
     /** @return Builder<Institution> */

@@ -140,9 +140,9 @@
             <form method="post" action="{{ route('admin.rubriques.publier-fondateur', [$site, $item]) }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <label>Motif de décision (voie D1 fondateur) <input type="text" name="motif" required minlength="3" maxlength="500"></label>
-                <label><input type="checkbox" name="confirmer" value="1" required> Je confirme la décision de publier cette correction exacte (geste 2/2).</label>
-                <button type="submit">Décider et publier (D1 fondateur)</button>
+                <label>Pourquoi publier cette correction (gardé en privé) <input type="text" name="motif" required minlength="3" maxlength="500"></label>
+                <label><input type="checkbox" name="confirmer" value="1" required> Je confirme : cette correction part sur la page publique.</label>
+                <button type="submit">Publier cette correction</button>
             </form>
         @endif
     @endif

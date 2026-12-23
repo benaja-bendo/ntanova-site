@@ -1163,13 +1163,24 @@ final class ContenuRubrique
 
     private function appliquerEquipements(CampusSectionProposal $item, Campus $site): void
     {
-        $nouveaux = collect($item->payload['apres']['facts'] ?? []);
-        $clesRemplacees = $nouveaux->pluck('key')->all();
-        $surPlace = self::vuSurPlace($item->payload);
-        $conserves = collect($site->facts ?? [])->reject(
-            fn (array $f): bool => (! $surPlace && ($f['source'] ?? '') === 'ecole') || in_array($f['key'] ?? '', $clesRemplacees, true),
-        );
-        $site->facts = $conserves->concat($nouveaux)->values()->all();
+        $site->facts = self::equipementsApres($site->facts ?? [], $item->payload);
+    }
+
+    /**
+     * Les équipements de la page une fois la demande publiée.
+     *
+     * @param  list<array<string,mixed>>  $actuels
+     * @param  array<string,mixed>  $contenu
+     * @return list<array<string,mixed>>
+     */
+    public static function equipementsApres(array $actuels, array $contenu): array
+    {
+        $nouveaux = $contenu['apres']['facts'] ?? [];
+        $clesRemplacees = array_column($nouveaux, 'key');
+        $surPlace = self::vuSurPlace($contenu);
+
+        return [...array_values(array_filter($actuels,
+            fn (array $f): bool => ($surPlace || ($f['source'] ?? '') !== 'ecole') && ! in_array($f['key'] ?? '', $clesRemplacees, true))), ...$nouveaux];
     }
 
     private function appliquerPlacesEffectifs(CampusSectionProposal $item, Campus $site): void
