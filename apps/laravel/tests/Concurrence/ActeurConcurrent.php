@@ -103,7 +103,8 @@ class ActeurConcurrent
             'retirer-site' => ['site' => Campus::findOrFail($a['site'])->update(['publication' => Publication::Retiree, 'retired_at' => now()])],
             'supprimer-site' => ['site' => Campus::findOrFail($a['site'])->delete()],
             'supprimer-etablissement' => ['etablissement' => Institution::findOrFail($a['institution'])->delete()],
-            'changer-etablissement-du-site' => ['lignes' => DB::table('campuses')->where('id', $a['site'])->update(['institution_id' => $a['institution']])],
+            // PostgreSQL peut arrêter l'un des deux gestes pour lever un interblocage : il se rejoue, comme dans l'application.
+            'changer-etablissement-du-site' => ['lignes' => DB::transaction(fn (): int => DB::table('campuses')->where('id', $a['site'])->update(['institution_id' => $a['institution']]), 3)],
             'retirer-role-administrateur' => ['role' => User::findOrFail($a['compte'])->removeRole(Role::Administrateur) !== null],
             'attribuer-role-administrateur' => ['role' => User::findOrFail($a['compte'])->assignRole(Role::Administrateur) !== null],
             default => throw new InvalidArgumentException("Geste inconnu : $geste"),
