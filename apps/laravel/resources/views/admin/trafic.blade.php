@@ -17,7 +17,7 @@
                 @endif
                 @unless ($loop->last) · @endunless
             @endforeach
-            — du {{ $debut->translatedFormat('j F Y') }} au {{ $fin->translatedFormat('j F Y') }}.
+            — du {{ $debut->isoFormat('Do MMMM YYYY') }} au {{ $fin->isoFormat('Do MMMM YYYY') }}.
         </p>
     </nav>
 
@@ -72,7 +72,7 @@
                 <tbody>
                     @foreach ($parJour as $jour)
                         <tr>
-                            <td>{{ \Illuminate\Support\Carbon::parse($jour->day, 'Africa/Brazzaville')->translatedFormat('j F Y') }}</td>
+                            <td>{{ \Illuminate\Support\Carbon::parse($jour->day, 'Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</td>
                             <td>{{ number_format((int) $jour->visites, 0, ',', ' ') }}</td>
                             <td>{{ number_format((int) $jour->fiches, 0, ',', ' ') }}</td>
                             <td>{{ number_format((int) $jour->recherches, 0, ',', ' ') }}</td>

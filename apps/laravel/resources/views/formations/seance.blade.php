@@ -1,9 +1,9 @@
 @use('App\Support\Enseignement')
-@if(!empty($groupe['starts_on']))
-    <p>Début le {{ Enseignement::date($groupe['starts_on']) }}</p>
+@if ($debut = Enseignement::debutGroupe($groupe))
+    <p>{{ $debut }}</p>
 @endif
 @if(!empty($groupe['ends_on']))
-    <p>Fin le {{ Enseignement::date($groupe['ends_on']) }}</p>
+    <p>{{ $groupe['ends_on'] < now('Africa/Brazzaville')->toDateString() ? 'Terminé le' : 'Fin le' }} {{ Enseignement::date($groupe['ends_on']) }}</p>
 @endif
 @forelse ($groupe['slots'] ?? [] as $creneau)
     <p>{{ Enseignement::JOURS[$creneau['day']] }} de {{ str_replace(':',' h ',$creneau['start']) }} à {{ str_replace(':',' h ',$creneau['end']) }}</p>

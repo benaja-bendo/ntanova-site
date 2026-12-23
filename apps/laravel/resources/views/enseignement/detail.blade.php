@@ -1,7 +1,7 @@
 <p>{{ $cours->groupe->libelle() }}</p>
 <p><strong>{{ $cours->etat() }}</strong></p>
 @if (!$cours->accepted_at && !$cours->revoked_at)
-    <p>Réponse avant le {{ $cours->invitation_expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}.</p>
+    <p>Réponse avant le {{ $cours->invitation_expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}.</p>
 @endif
 <x-dates-mandat :debut="$cours->starts_at" :fin="$cours->ends_at"/>
 <details @if (!$cours->accepted_at) open @endif>

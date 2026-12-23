@@ -87,7 +87,7 @@ class MonCompteController extends Controller
                     'refusee' => 'Refusée : ouvrez la démarche pour lire le motif.',
                     default => 'Démarche clôturée.',
                 },
-                'date' => $rep->updated_at?->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') ?? '',
+                'date' => $rep->updated_at?->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') ?? '',
                 'lien' => route('representation.index'),
             ];
         }
@@ -98,7 +98,7 @@ class MonCompteController extends Controller
                 'objet' => 'Congo-Brazzaville',
                 'etat' => RelayApplication::ETATS[$cand->status] ?? $cand->status,
                 'suite' => $cand->status === 'precision' ? 'Précision demandée par NTanova.' : 'Suivre l’état de ma candidature.',
-                'date' => $cand->updated_at?->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') ?? '',
+                'date' => $cand->updated_at?->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') ?? '',
                 'lien' => route('candidature.index'),
             ];
         }
@@ -109,7 +109,7 @@ class MonCompteController extends Controller
                 'objet' => $sig->school_name,
                 'etat' => SchoolReport::ETATS[$sig->status] ?? $sig->status,
                 'suite' => $sig->status === 'precision' ? 'Précision attendue.' : 'Consulter le suivi.',
-                'date' => $sig->updated_at?->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') ?? '',
+                'date' => $sig->updated_at?->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') ?? '',
                 'lien' => route('signalements.index'),
             ];
         }
@@ -120,7 +120,7 @@ class MonCompteController extends Controller
                 'objet' => AccessCase::MOTIFS[$cas->topic] ?? $cas->topic,
                 'etat' => AccessCase::ETATS[$cas->status] ?? $cas->status,
                 'suite' => $cas->status === 'repondue' ? 'Réponse disponible dans votre espace d’aide.' : 'Suivre ou retirer la demande.',
-                'date' => $cas->updated_at?->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') ?? '',
+                'date' => $cas->updated_at?->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') ?? '',
                 'lien' => route('aide.index'),
             ];
         }

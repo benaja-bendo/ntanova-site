@@ -7,6 +7,6 @@
     @if ($type==='resultats')
         <p>Évaluation fictive · <strong>{{ $element->score }}/20</strong></p>
     @else
-        <p>{{ $element->lesson_on->translatedFormat('j F Y') }} · <strong>{{ $element->present?'Présent':'Absent' }}</strong></p>
+        <p>{{ $element->lesson_on->isoFormat('Do MMMM YYYY') }} · <strong>{{ $element->present?'Présent':'Absent' }}</strong></p>
     @endif
 </x-mise-en-page>

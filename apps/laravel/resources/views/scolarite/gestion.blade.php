@@ -53,7 +53,7 @@
         <article class="dossier">
             <h3>{{ $inscription->dossier->alias }}</h3>
             <p>{{ $inscription->dossier->reference }} · {{ $inscription->groupe->libelle() }}</p>
-            <p>{{ $inscription->terminee() ? 'Inscription terminée' : 'Fin de l’accès le '.$inscription->ends_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}</p>
+            <p>{{ $inscription->terminee() ? 'Inscription terminée' : 'Fin de l’accès le '.$inscription->ends_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</p>
             @if ($decider && !$inscription->terminee())
                 <details>
                     <summary>Inviter l’étudiant</summary>

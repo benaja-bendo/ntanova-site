@@ -40,7 +40,7 @@ class InformationsFamille
         }
         if ($droits->permet('presences')) {
             foreach (AttendanceRecord::query()->where('enrollment_id', $lien->enrollment_id)->orderByDesc('lesson_on')->get(['id', 'lesson_on', 'subject']) as $appel) {
-                $messages[] = $this->message($lien, 'presences', $appel->id, $appel->subject.' · '.$appel->lesson_on->translatedFormat('j F Y'));
+                $messages[] = $this->message($lien, 'presences', $appel->id, $appel->subject.' · '.$appel->lesson_on->isoFormat('Do MMMM YYYY'));
             }
         }
 

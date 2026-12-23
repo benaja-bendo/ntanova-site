@@ -50,7 +50,7 @@
         <li>
             {{ $invitation->institution->name }}@if ($invitation->campus) · {{ $invitation->campus->displayName() }}@endif<br>
             Rôle : {{ $invitation->libelle() }}<br>
-            Vous pouvez répondre jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}.
+            Vous pouvez répondre jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}.
             <x-dates-mandat :debut="$invitation->access_starts_at ?? $invitation->takes_office_at" :fin="$invitation->access_ends_at"/>
             @if ($invitation->fonction)
                 @foreach ($invitation->fonction->permissions as $permission)

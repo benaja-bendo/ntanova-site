@@ -4,7 +4,7 @@
     @forelse ($demandes as $demande)
         <article class="dossier">
             <h2>{{ $demande->autorisation->inscription->campus?->institution?->name ?? 'Ancien établissement' }}</h2>
-            <p>Demande du {{ $demande->created_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y à H:i') }} · réf. {{ substr($demande->id,-8) }}</p>
+            <p>Demande du {{ $demande->created_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [à] HH:mm') }} · réf. {{ substr($demande->id,-8) }}</p>
             <p>{{ $demande->decision ? \App\Models\ArchiveCorrection::REPONSES[$demande->decision] : 'En attente de l’école.' }}</p>
         </article>
     @empty

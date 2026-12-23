@@ -50,7 +50,7 @@
                 <details>
                     <summary>{{ $document->title }} · réf. {{ substr($document->id,-8) }}</summary>
                     @if ($acces=$autorisations->get($document->id))
-                        <p>Accès jusqu’au {{ $acces->expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }} à minuit.</p>
+                        <p>Accès jusqu’au {{ $acces->expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }} à minuit.</p>
                         <form method="post" action="{{ route('archives.retirer',[$mandat,$site,$acces]) }}">
                             @csrf
                             <label><input type="checkbox" name="confirmation" required> Je retire cet accès uniquement.</label>

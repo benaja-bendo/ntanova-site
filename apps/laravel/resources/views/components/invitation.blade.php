@@ -5,7 +5,7 @@
 <li>
     <strong>{{ $invitation->email }}</strong><br>
     {{ $invitation->libelle() }} · {{ $invitation->institution->name }}@if ($invitation->campus) · {{ $invitation->campus->displayName() }}@endif<br>
-    {{ $etat->libelle() }}@if ($etat === \App\Enums\StatutInvitation::EnAttente), jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}@endif
+    {{ $etat->libelle() }}@if ($etat === \App\Enums\StatutInvitation::EnAttente), jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}@endif
 
     @if ($etat === \App\Enums\StatutInvitation::EnAttente)
         <form method="POST" action="{{ $renvoyer }}">

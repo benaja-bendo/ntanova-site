@@ -7,7 +7,7 @@
             <article class="dossier">
                 <p>
                     <strong>{{ $sig->auteur?->name ?? 'Compte' }}</strong> ({{ $sig->auteur?->email }}) ·
-                    <span class="pastille-etat pastille-urgent">Signalé le {{ $sig->abuse_reported_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}</span>
+                    <span class="pastille-etat pastille-urgent">Signalé le {{ $sig->abuse_reported_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</span>
                     @if ($sig->auteur?->dialogue_blocked_at)
                         <span class="pastille-etat pastille-urgent">Messagerie suspendue</span>
                     @endif

@@ -10,7 +10,7 @@
     @forelse ($demandes as $cas)
         <article class="dossier">
             <h2>{{ \App\Models\AccessCase::MOTIFS[$cas->topic] }}</h2>
-            <p>Demandé le {{ $cas->created_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}</p>
+            <p>Demandé le {{ $cas->created_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</p>
             @if ($direction)
                 <p>{{ $cas->user->name }} · {{ $cas->campus->displayName() }}</p>
                 <form method="post" action="{{ AdressesEcole::difficultesRepondre($direction, $cas) }}">

@@ -19,7 +19,7 @@
     @endif
     <dl class="faits-releve">
         @if ($releve['pris_le'])
-            <div><dt>{{ LireReleve::VISITES[$releve['visite_type']] }}</dt><dd>{{ $releve['pris_le']->timezone('Africa/Brazzaville')->translatedFormat('j F Y à H:i') }}</dd></div>
+            <div><dt>{{ LireReleve::VISITES[$releve['visite_type']] }}</dt><dd>{{ $releve['pris_le']->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [à] HH:mm') }}</dd></div>
         @endif
         @if ($releve['visite_type'] === 'correction' && $releve['visite'])
             <div><dt>Visite sur place</dt><dd>{{ Enseignement::date($releve['visite']) }}</dd></div>

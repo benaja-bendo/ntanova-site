@@ -1,4 +1,4 @@
-<p>Inscription du {{ $inscription->starts_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }} au {{ $inscription->ends_at->copy()->timezone('Africa/Brazzaville')->subDay()->translatedFormat('j F Y') }} inclus.</p>
+<p>Inscription du {{ $inscription->starts_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }} au {{ $inscription->ends_at->copy()->timezone('Africa/Brazzaville')->subDay()->isoFormat('Do MMMM YYYY') }} inclus.</p>
 <x-controle-inscription/>
 <label><input type="checkbox" name="representation" required> J’ai vérifié que cette personne peut représenter cet enfant pour cette année.</label>
 <fieldset>

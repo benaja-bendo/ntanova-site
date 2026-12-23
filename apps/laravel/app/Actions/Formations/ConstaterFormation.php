@@ -111,11 +111,9 @@ final class ConstaterFormation extends VerifierAffichage
             || $this->texte($session, 'span', 'Groupe complet') !== ($groupe['full'] ?? false)) {
             return false;
         }
-        if (filled($groupe['starts_on'] ?? null)) {
-            $debut = $groupe['starts_on'] > ContenuFormation::jour() ? 'Début prévu le ' : 'Début le ';
-            if (! $this->texte($session, 'p', $debut.Enseignement::date($groupe['starts_on']))) {
-                return false;
-            }
+        $debut = Enseignement::debutGroupe($groupe);
+        if ($debut !== null && ! $this->texte($session, 'p', $debut)) {
+            return false;
         }
         $creneaux = $groupe['slots'] ?? [];
         foreach ($creneaux as $creneau) {

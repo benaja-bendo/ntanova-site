@@ -83,7 +83,7 @@ dataset('rubriques', function () {
         'admissions' => ['admissions', ['admissions' => [['school_year' => '2026-2027', 'declared_on' => '2026-01-05', 'where_to_apply' => 'Au portail', 'documents' => ['Une photo'], 'steps' => []]]],
             fn () => ['target_key' => '2026-2027', 'school_year' => '2026-2027', 'declared_on' => $jour(), 'where_to_apply' => 'Au secrétariat', 'on_site_only' => 1, 'documents_text' => "Acte de naissance\nDeux photos", 'etapes' => ['dossiers' => ['starts_on' => '2026-08-01', 'ends_on' => '2026-09-15']]],
             fn () => ['target_key' => '2026-2027', 'school_year' => '2026-2027', 'declared_on' => $jour(), 'where_to_apply' => 'Au secrétariat', 'on_site_only' => 1, 'documents_text' => "Acte de naissance\nDeux photos", 'etapes' => ['dossiers' => ['starts_on' => '2026-08-01', 'ends_on' => '2026-09-20']]],
-            ['Au portail', 'Au secrétariat', 'Dépôt sur place uniquement', 'Une photo', 'Acte de naissance', 'Deux photos', 'Dépôt des dossiers', '1 août 2026', '15 septembre 2026']],
+            ['Au portail', 'Au secrétariat', 'Dépôt sur place uniquement', 'Une photo', 'Acte de naissance', 'Deux photos', 'Dépôt des dossiers', '1er août 2026', '15 septembre 2026']],
         'références' => ['agrements', [],
             ['kind' => 'autre', 'custom_kind' => 'Récépissé', 'reference' => 'Nº 44', 'evidence' => 'document_vu', 'issued_on' => '2025-05-12', 'source_label' => 'Ministère', 'source_url' => 'https://exemple.test/44'],
             ['kind' => 'autre', 'custom_kind' => 'Récépissé', 'reference' => 'Nº 44', 'evidence' => 'document_vu', 'issued_on' => '2025-05-12', 'source_label' => 'Ministère', 'source_url' => 'https://exemple.test/45'],

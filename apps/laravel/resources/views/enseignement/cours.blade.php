@@ -10,7 +10,7 @@
             <h3>{{ $inscription->dossier->alias }}</h3>
             <p>Repère du groupe · {{ substr($inscription->id,-8) }}</p>
             @if ($cours->permet('appel'))
-                <p>Appel du {{ now('Africa/Brazzaville')->translatedFormat('j F Y') }}</p>
+                <p>Appel du {{ now('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</p>
                 @if ($appel=$appels->get($inscription->id))
                     <p>{{ $appel->present ? 'Présence enregistrée' : 'Absence enregistrée' }}</p>
                 @else

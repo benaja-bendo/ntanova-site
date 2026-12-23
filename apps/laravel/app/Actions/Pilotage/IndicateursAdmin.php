@@ -294,7 +294,7 @@ final class IndicateursAdmin
         }
 
         return [
-            'calcule_a' => now('Africa/Brazzaville')->translatedFormat('j F Y à H:i').' (heure de Brazzaville)',
+            'calcule_a' => now('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [à] HH:mm').' (heure de Brazzaville)',
             'blocs' => $blocs,
         ];
     }

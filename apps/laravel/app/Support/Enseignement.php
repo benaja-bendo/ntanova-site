@@ -30,7 +30,21 @@ final class Enseignement
 
     public static function date(CarbonInterface|string|null $jour): ?string
     {
-        return $jour ? Carbon::parse($jour)->timezone('Africa/Brazzaville')->translatedFormat('j F Y') : null;
+        return $jour ? Carbon::parse($jour)->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') : null;
+    }
+
+    /**
+     * Ce que lit une famille sur le début d'un groupe, selon le jour de Brazzaville.
+     *
+     * @param  array<string,mixed>  $groupe
+     */
+    public static function debutGroupe(array $groupe): ?string
+    {
+        if (blank($groupe['starts_on'] ?? null)) {
+            return null;
+        }
+
+        return ($groupe['starts_on'] < now('Africa/Brazzaville')->toDateString() ? 'A commencé le ' : 'Commence le ').self::date($groupe['starts_on']);
     }
 
     /** Un nombre et son mot, au singulier jusqu'à un comme en français : « 0 année », « 1 année », « 2 années ». */

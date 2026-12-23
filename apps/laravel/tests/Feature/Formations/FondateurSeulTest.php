@@ -45,7 +45,7 @@ it('ajoute une formation en deux gestes, avec sa source, et la recherche la trou
     $version = $this->site->page_version;
 
     $apercu = ($this->apercevoir)($url, $this->ebenisterie)->assertOk()
-        ->assertSeeTextInOrder(['Ce que verront les familles', 'Ébénisterie', '6 mois · Le soir', 'D’après l’établissement, le '.now()->subDay()->translatedFormat('j F Y')])
+        ->assertSeeTextInOrder(['Ce que verront les familles', 'Ébénisterie', '6 mois · Le soir', 'D’après l’établissement, le '.now()->subDay()->isoFormat('Do MMMM YYYY')])
         ->assertSeeText('Publier sur la page');
     $this->assertDatabaseCount('program_proposals', 0);
     $this->get('/ecoles/?q=ebenisterie+soir')->assertOk()->assertDontSeeText('Atelier des métiers fictif');
@@ -66,7 +66,7 @@ it('ajoute une formation en deux gestes, avec sa source, et la recherche la trou
     $this->get($this->accueil)->assertOk()->assertSeeText('Déclaration d’une école')->assertSeeText('Appel avec le responsable')->assertDontSeeText('Substitution');
     $this->get(route('admin.historique'))->assertOk()->assertSeeText('Fondateur seul');
     $this->get('/ecoles/?q=ebenisterie+soir')->assertOk()->assertSeeText('Atelier des métiers fictif');
-    $this->get($this->site->adressePublique().'/')->assertOk()->assertSeeTextInOrder(['Ébénisterie', '6 mois · Le soir', 'D’après l’établissement, le '.now()->subDay()->translatedFormat('j F Y')])
+    $this->get($this->site->adressePublique().'/')->assertOk()->assertSeeTextInOrder(['Ébénisterie', '6 mois · Le soir', 'D’après l’établissement, le '.now()->subDay()->isoFormat('Do MMMM YYYY')])
         ->assertDontSee('Appel avec')->assertDontSeeText('confirmée');
 
     // Deuxième appui sur le même bouton : rien ne se refait.
@@ -95,10 +95,10 @@ it('publie un groupe et ses heures sans changer l’origine du reste de la forma
     ])->assertOk()->assertSeeTextInOrder(['Menuiserie', 'Adultes du mardi', 'Mardi de 18 h 30 à 20 h 00', 'Vu sur place, le']);
     $this->post($this->publication, ['preuve' => preuveDeFormation($apercu)])->assertSessionHasNoErrors();
 
-    $veille = now()->subDay()->translatedFormat('j F Y');
+    $veille = now()->subDay()->isoFormat('Do MMMM YYYY');
     $page = $this->site->adressePublique().'/';
     $this->get($page)->assertOk()->assertSeeTextInOrder([
-        'Menuiserie', 'D’après l’établissement, le '.now()->subDays(20)->translatedFormat('j F Y'), 'Adultes du mardi', 'Mardi de 18 h 30 à 20 h 00', 'Vu sur place, le '.$veille,
+        'Menuiserie', 'D’après l’établissement, le '.now()->subDays(20)->isoFormat('Do MMMM YYYY'), 'Adultes du mardi', 'Mardi de 18 h 30 à 20 h 00', 'Vu sur place, le '.$veille,
     ]);
 
     // Le contrôle automatique lit la vraie page : « En ligne ».
@@ -133,7 +133,7 @@ it('dit aux familles qui a donné le renseignement', function (string $origine, 
     $apercu = ($this->apercevoir)(($this->adresse)('creer'), ['source_origin' => $origine] + $this->ebenisterie)->assertOk()->assertSeeText($phrase);
     $this->post($this->publication, ['preuve' => preuveDeFormation($apercu)])->assertSessionHasNoErrors();
     $this->get($this->site->adressePublique().'/?formation='.CampusProgram::query()->where('title', 'Ébénisterie')->sole()->public_code)
-        ->assertOk()->assertSeeText($phrase.', le '.now()->subDay()->translatedFormat('j F Y'));
+        ->assertOk()->assertSeeText($phrase.', le '.now()->subDay()->isoFormat('Do MMMM YYYY'));
 })->with([
     'dit par l’école' => ['declaration_ecole', 'D’après l’établissement'], 'vu par un relais' => ['relais', 'Vu sur place'],
     'recherche du fondateur' => ['fondateur', 'D’après NTanova'], 'visiteur' => ['signalement', 'D’après NTanova'], 'institution' => ['institutionnel', 'D’après NTanova'],

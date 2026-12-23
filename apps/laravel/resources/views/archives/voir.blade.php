@@ -7,7 +7,7 @@
         <article class="dossier">
             <h3>{{ $acces->document->title }}</h3>
             <p>{{ $acces->inscription->campus->displayName() }} · {{ $acces->inscription->school_year }}</p>
-            <p>À télécharger avant le {{ $acces->expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}.</p>
+            <p>À télécharger avant le {{ $acces->expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}.</p>
             <a class="choix" href="{{ route('archives.document',$acces) }}">Télécharger ce document</a>
             @if ($acces->attente)
                 <p>Votre demande de correction est en cours.</p>

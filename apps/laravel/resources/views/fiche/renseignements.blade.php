@@ -1,4 +1,4 @@
-@use('App\Actions\Rubriques\ContenuRubrique')
+@use('App\Actions\Pages\RenseignementsPublics')
 @use('App\Support\Enseignement')
 @if($mot)
     <section>
@@ -8,28 +8,25 @@
     </section>
 @endif
 @if($inscriptions->isNotEmpty() || $echeance)
+    @php($calendrier = RenseignementsPublics::calendrier($inscriptions))
     <section id="inscriptions">
         <h2>Préparer l’inscription</h2>
         @if($echeance)
             <p class="alerte"><strong>{{ $echeance['school_year'] }}</strong> · Date limite annoncée pour le {{ Enseignement::date($echeance['deadline']) }}.</p>
             <p class="note">D’après l’établissement, le {{ Enseignement::date($echeance['declared_on']) }}. Vérifiez la disponibilité avant de vous déplacer.</p>
         @endif
-        @foreach($inscriptions as $dossier)
-            <h3>{{ $dossier['school_year'] }}</h3>
-            @if($dossier['on_site_only'] ?? false)<p>Dépôt sur place uniquement.</p>@endif
-            @if(!empty($dossier['where_to_apply']))<p>{{ $dossier['where_to_apply'] }}</p>@endif
-            @if(!empty($dossier['documents']))
-                <strong>Pièces demandées</strong>
-                <ul>@foreach($dossier['documents'] as $piece)<li>{{ $piece }}</li>@endforeach</ul>
-            @endif
-            @foreach($dossier['steps'] ?? [] as $etape)
-                <p>{{ ($etape['label'] ?? null) ?: (ContenuRubrique::ETAPES_ADMISSION[$etape['step'] ?? ''] ?? 'Étape') }}
-                    @if(!empty($etape['starts_on'])) · {{ Enseignement::date($etape['starts_on']) }}@endif
-                    @if(!empty($etape['ends_on'])) au {{ Enseignement::date($etape['ends_on']) }}@endif
-                </p>
-            @endforeach
-            <p class="note">D’après l’établissement, le {{ Enseignement::date($dossier['declared_on']) }}.</p>
+        @if(!$calendrier['utiles'] && !$echeance)<p>Aucune date annoncée pour les prochaines inscriptions.</p>@endif
+        @foreach($calendrier['utiles'] as $dossier)
+            @include('fiche.inscription')
         @endforeach
+        @if($calendrier['precedentes'])
+            <details>
+                <summary>Années précédentes</summary>
+                @foreach($calendrier['precedentes'] as $dossier)
+                    @include('fiche.inscription')
+                @endforeach
+            </details>
+        @endif
     </section>
 @endif
 @if($capacites)

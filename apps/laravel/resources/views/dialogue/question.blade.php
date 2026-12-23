@@ -39,14 +39,14 @@
 
     <article class="dossier">
         <h2 class="mt-0">{{ isset($mandat) ? 'Question du visiteur' : 'Votre question' }}</h2>
-        <p class="indication"><time datetime="{{ $message->consented_at->toAtomString() }}">{{ $message->consented_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y · H:i') }}</time></p>
+        <p class="indication"><time datetime="{{ $message->consented_at->toAtomString() }}">{{ $message->consented_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [·] HH:mm') }}</time></p>
         <p class="whitespace-pre-line">{{ $message->question }}</p>
     </article>
 
     @if ($message->answered_at)
         <article class="dossier">
             <h2 class="mt-0">Réponse de l’établissement</h2>
-            <p class="indication"><time datetime="{{ $message->answered_at->toAtomString() }}">{{ $message->answered_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y · H:i') }}</time></p>
+            <p class="indication"><time datetime="{{ $message->answered_at->toAtomString() }}">{{ $message->answered_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [·] HH:mm') }}</time></p>
             <p class="whitespace-pre-line">{{ $message->answer }}</p>
         </article>
     @endif
@@ -60,7 +60,7 @@
                     {{ isset($mandat) ? 'Précision du visiteur' : 'Votre précision' }}
                 @endif
             </h2>
-            <p class="indication"><time datetime="{{ $suivi->created_at->toAtomString() }}">{{ $suivi->created_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y · H:i') }}</time></p>
+            <p class="indication"><time datetime="{{ $suivi->created_at->toAtomString() }}">{{ $suivi->created_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [·] HH:mm') }}</time></p>
             <p class="whitespace-pre-line">{{ $suivi->body }}</p>
         </article>
     @endforeach
@@ -74,9 +74,9 @@
         @endif
 
         @if ($message->abuse_reported_at)
-            <p class="indication">Abus signalé à NTanova le {{ $message->abuse_reported_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}. Cet échange est clos.</p>
+            <p class="indication">Abus signalé à NTanova le {{ $message->abuse_reported_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}. Cet échange est clos.</p>
         @elseif ($message->closed_at)
-            <p class="indication">Échange clos le {{ $message->closed_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}.</p>
+            <p class="indication">Échange clos le {{ $message->closed_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}.</p>
         @elseif ($message->peutRepondreEcole())
             <form method="post" action="{{ AdressesEcole::questionRepondre($mandat, $message) }}" autocomplete="off">
                 @csrf
@@ -118,9 +118,9 @@
         @endif
     @else
         @if ($message->withdrawn_at)
-            <p>Question retirée le {{ $message->withdrawn_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}. Cet échange reste dans votre compte.</p>
+            <p>Question retirée le {{ $message->withdrawn_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}. Cet échange reste dans votre compte.</p>
         @elseif ($message->closed_at)
-            <p class="indication">Échange clos le {{ $message->closed_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}. Cet échange reste dans votre compte.</p>
+            <p class="indication">Échange clos le {{ $message->closed_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}. Cet échange reste dans votre compte.</p>
         @elseif ($message->peutSuivreVisiteur() && ! ($bloqueDialogue ?? false))
             <form method="post" action="{{ route('dialogue.suivre', $message) }}" class="dossier" autocomplete="off">
                 @csrf

@@ -43,7 +43,7 @@ class ConfirmerFiche
         $empreinte = hash('sha256', json_encode([$site->id, $site->institution_id, $site->institution->name, $site->label,
             $site->public_number, $site->page_version, $site->shifts, $rubriques, $publications, RenseignementsPublics::contenu($site)], JSON_THROW_ON_ERROR));
         $confirmation = PageConfirmation::query()->where('campus_id', $site->id)->where('fingerprint', $empreinte)
-            ->first()?->confirmed_at->timezone('Africa/Brazzaville')->translatedFormat('j F Y');
+            ->first()?->confirmed_at->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY');
 
         return compact('rubriques', 'confirmation', 'empreinte', 'classesAccord');
     }

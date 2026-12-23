@@ -26,8 +26,8 @@
             <div class="seance" data-groupe="{{ $session['code'] }}">
                 @if($sansLien)<strong>{{ $session['title'] }}</strong>@else<a href="{{ $lien }}&amp;groupe={{ $session['code'] }}">{{ $session['title'] }}</a>@endif
                 @if($session['full'] ?? false)<span class="complet">Groupe complet</span>@endif
-                @if(!empty($session['starts_on']))
-                    <p>{{ $session['starts_on'] > now('Africa/Brazzaville')->toDateString() ? 'Début prévu le' : 'Début le' }} {{ Enseignement::date($session['starts_on']) }}</p>
+                @if($debut = Enseignement::debutGroupe($session))
+                    <p>{{ $debut }}</p>
                 @endif
                 @forelse($session['slots'] ?? [] as $creneau)
                     <p>{{ Enseignement::JOURS[$creneau['day']] }} de {{ str_replace(':',' h ',$creneau['start']) }} à {{ str_replace(':',' h ',$creneau['end']) }}</p>

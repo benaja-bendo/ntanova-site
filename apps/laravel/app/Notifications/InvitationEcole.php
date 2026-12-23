@@ -59,7 +59,7 @@ class InvitationEcole extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         $invitation = $this->invitation->loadMissing(['institution', 'campus', 'fonction']);
-        $limite = $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->locale('fr')->translatedFormat('j F Y');
+        $limite = $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->locale('fr')->isoFormat('Do MMMM YYYY');
 
         $message = (new MailMessage)
             ->subject('Invitation à rejoindre une école sur NTanova')

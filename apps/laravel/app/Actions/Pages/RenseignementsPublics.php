@@ -2,8 +2,10 @@
 
 namespace App\Actions\Pages;
 
+use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\Campus;
 use App\Support\Enseignement;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 final class RenseignementsPublics
@@ -89,6 +91,65 @@ final class RenseignementsPublics
         $mot = $visible($site->statement_stated_on) ? $site->statement_body : null;
 
         return compact('echeance', 'inscriptions', 'actualites', 'agrements', 'equipements', 'capacites', 'classes', 'mot');
+    }
+
+    /**
+     * Les dates d'inscription telles qu'elles se lisent aujourd'hui : l'année utile d'abord, les années finies à part.
+     * Hors de lire() : la confirmation de la page ne doit pas tomber parce qu'un jour a passé.
+     *
+     * @param  Collection<int,array<string,mixed>>  $inscriptions
+     * @return array{utiles:list<array<string,mixed>>,precedentes:list<array<string,mixed>>}
+     */
+    public static function calendrier(Collection $inscriptions): array
+    {
+        $jour = now('Africa/Brazzaville')->toDateString();
+        $annees = $inscriptions->map(function (array $dossier) use ($jour): array {
+            $etapes = $dossier['steps'] ?? [];
+            $aVenir = collect($etapes)->contains(fn (array $e): bool => (($e['ends_on'] ?? null) ?: ($e['starts_on'] ?? '')) >= $jour);
+            // L'année scolaire « 2026-2027 » finit avec le mois de juillet 2027 ; l'année « 2026 », avec décembre.
+            preg_match('/^(\d{4})(?:-(\d{4}))?$/D', (string) $dossier['school_year'], $annee);
+            $fin = isset($annee[2]) ? $annee[2].'-07-31' : ($annee[1] ?? '9999').'-12-31';
+            $finie = ! $aVenir && $fin < $jour;
+
+            return ['steps' => array_map(fn (array $e): array => self::etape($e, $jour, $finie), $etapes), 'a_venir' => $aVenir, 'finie' => $finie] + $dossier;
+        });
+        [$precedentes, $utiles] = $annees->partition('finie');
+
+        return [
+            'utiles' => $utiles->sortBy([['a_venir', 'desc'], ['school_year', 'asc']])->values()->all(),
+            'precedentes' => $precedentes->sortByDesc('school_year')->values()->all(),
+        ];
+    }
+
+    /**
+     * @param  array<string,mixed>  $etape
+     * @return array{nom:string,etat:?string,dates:string}
+     */
+    private static function etape(array $etape, string $jour, bool $anneeFinie): array
+    {
+        [$debut, $fin] = [$etape['starts_on'] ?? null, $etape['ends_on'] ?? null];
+        $commencee = filled($debut) && $debut <= $jour;
+        // Un dépôt noté sans date de fin peut durer encore : la page ne l'invente pas.
+        $sansFin = ($etape['step'] ?? null) === 'dossiers' && $commencee && blank($fin) && ! $anneeFinie;
+        $derniere = $fin ?: $debut;
+
+        return [
+            'nom' => ($etape['label'] ?? null) ?: (ContenuRubrique::ETAPES_ADMISSION[$etape['step'] ?? ''] ?? 'Étape'),
+            'etat' => match (true) {
+                $sansFin || blank($derniere) => null,
+                $derniere < $jour => 'Terminé',
+                $commencee => 'En ce moment',
+                filled($debut) => 'À venir',
+                default => null,
+            },
+            'dates' => match (true) {
+                $sansFin => 'depuis le '.Enseignement::date($debut).', fin non précisée',
+                filled($debut) && filled($fin) => 'du '.Enseignement::date($debut).' au '.Enseignement::date($fin),
+                filled($fin) => 'jusqu’au '.Enseignement::date($fin),
+                filled($debut) => 'le '.Enseignement::date($debut),
+                default => '',
+            },
+        ];
     }
 
     /** La confirmation porte sur le contenu affichable et les éditions, jamais sur une note interne. */

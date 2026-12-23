@@ -35,7 +35,7 @@
             <p>{{ $item->campus->displayName() }} · {{ $item->school_year }} · {{ $item->reference }}</p>
             <p>{{ $item->inscription?->terminee() ? 'Inscription terminée' : ($item->invitationEchue() ? 'Invitation échue' : \App\Models\AcademicLink::ETATS[$item->status]) }}</p>
             @if ($item->status==='invitation')
-                <p>Invitation de l’école · {{ $item->mandat?->libelle() ?? 'Mandat à vérifier' }}. Réponse avant le {{ $item->invitation_expires_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}. Fin de l’inscription le {{ $item->inscription->ends_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}.</p>
+                <p>Invitation de l’école · {{ $item->mandat?->libelle() ?? 'Mandat à vérifier' }}. Réponse avant le {{ $item->invitation_expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}. Fin de l’inscription le {{ $item->inscription->ends_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}.</p>
             @endif
             @foreach ($item->dialogue as $message)
                 <p><strong>{{ $message['auteur'] }}</strong> · {{ $message['texte'] }}</p>

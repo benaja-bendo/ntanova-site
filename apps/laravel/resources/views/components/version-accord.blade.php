@@ -9,10 +9,10 @@
     {{-- Le nom de la personne et la preuve notée restent chez NTanova. --}}
     <p>Accord donné à NTanova le {{ Enseignement::date($item->jour()) }} · {{ ContenuRubrique::FONCTIONS_ACCORD[$item->evidence['fonction'] ?? ''] ?? 'Fonction non précisée' }} · {{ ContenuRubrique::CANAUX_ACCORD[$item->evidence['canal'] ?? ''] ?? 'Moyen non précisé' }}.</p>
     @if ($item->confirmed_at)
-        <p>Confirmé par l’école le {{ $item->confirmed_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y') }}.</p>
+        <p>Confirmé par l’école le {{ $item->confirmed_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}.</p>
     @endif
 @else
-    <p>Accord donné dans l’espace école le {{ $item->agreed_at->copy()->timezone('Africa/Brazzaville')->translatedFormat('j F Y à H\\hi') }}.</p>
+    <p>Accord donné dans l’espace école le {{ $item->agreed_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [à] HH[h]mm') }}.</p>
 @endif
 @if(isset($item->payload['fin']))<p>Dernier jour autorisé · {{ Enseignement::date($item->payload['fin']) }}</p>@endif
 <p><span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat($ecole) }}</span></p>

@@ -39,11 +39,11 @@
     </span>
     <span class="choix-fil-lieu">{{ $message->destination }}</span>
     <span class="choix-fil-meta">
-        Envoyé le <time datetime="{{ $message->consented_at->toAtomString() }}">{{ $dateEnvoi->translatedFormat('j F Y à H\hi') }}</time>
+        Envoyé le <time datetime="{{ $message->consented_at->toAtomString() }}">{{ $dateEnvoi->isoFormat('Do MMMM YYYY [à] HH[h]mm') }}</time>
         @if ($nbEchanges > 1)
             · {{ $nbEchanges }} messages
             @if (! $dateDernierLocale->equalTo($dateEnvoi))
-                · dernier {{ $dateDernierLocale->isSameDay($dateEnvoi) ? 'à '.$dateDernierLocale->translatedFormat('H\hi') : 'le '.$dateDernierLocale->translatedFormat('j F Y à H\hi') }}
+                · dernier {{ $dateDernierLocale->isSameDay($dateEnvoi) ? 'à '.$dateDernierLocale->translatedFormat('H\hi') : 'le '.$dateDernierLocale->isoFormat('Do MMMM YYYY [à] HH[h]mm') }}
             @endif
         @endif
     </span>
