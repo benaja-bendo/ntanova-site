@@ -48,7 +48,7 @@
                 <h3>{{ $trouvee->name }}</h3>
                 @foreach ($trouvee->campuses as $lieu)
                     <p>
-                        {{ $lieu->displayName() }} · {{ $lieu->city ?? 'Ville à vérifier' }} {{ $lieu->district }}@if ($lieu->public_number) · nº {{ $lieu->public_number }}@endif · [{{ $lieu->publication->libelle() }}]<br>
+                        {{ $lieu->displayName() }}@if ($lieu->label || ! $lieu->city) · {{ $lieu->city ?? 'Ville à vérifier' }} {{ $lieu->district }}@endif @if ($lieu->public_number) · nº {{ $lieu->public_number }}@endif · [{{ $lieu->publication->libelle() }}]<br>
                         <a class="lien-compte" href="{{ route('admin.signalements.examiner', [$item, 'site' => $lieu->id]) }}#decision">C’est cette école : comparer</a>
                     </p>
                 @endforeach

@@ -6,7 +6,7 @@
     <p>L’invitation expire après {{ \App\Models\SchoolInvitation::VALIDITE_EN_JOURS }} jours. La mission peut commencer plus tard.</p>
     @forelse ($fonctions as $fonction)
         <details class="dossier">
-            <summary>{{ $fonction->name }} · {{ $fonction->campus?->displayName() ?? 'Tous les sites' }}</summary>
+            <summary>{{ $fonction->name }} · {{ $fonction->campus?->displayName($sites) ?? 'Tous les sites' }}</summary>
             @forelse ($fonction->permissions as $permission)
                 <p>{{ $fonction::DROITS[$permission] }}</p>
             @empty
@@ -20,7 +20,7 @@
                     <select name="site" required>
                         @foreach ($sites as $site)
                             @if (!$fonction->campus_id || $site->id === $fonction->campus_id)
-                                <option value="{{ $site->id }}">{{ $site->displayName() }} · {{ $site->city }}</option>
+                                <option value="{{ $site->id }}">{{ $site->nomEtVille($sites) }}</option>
                             @endif
                         @endforeach
                     </select>
@@ -38,7 +38,7 @@
     @if ($invitations->count())
         <h2>Invitations en attente</h2>
         @foreach ($invitations as $invitation)
-            <p>{{ $invitation->email }} · {{ $invitation->libelle() }} · {{ $invitation->campus->displayName() }}</p>
+            <p>{{ $invitation->email }} · {{ $invitation->libelle() }} · {{ $invitation->campus->displayName($sites) }}</p>
         @endforeach
         <p><a href="{{ AdressesEcole::invitations($direction) }}">Renvoyer ou annuler une invitation</a></p>
     @endif
@@ -46,7 +46,7 @@
     @forelse ($equipe as $membre)
         <article class="dossier">
             <h3>{{ $membre->user->name }}</h3>
-            <p>{{ $membre->libelle() }} · {{ $membre->campus?->displayName() ?? 'Tout l’établissement' }}</p>
+            <p>{{ $membre->libelle() }} · {{ $membre->campus?->displayName($sites) ?? 'Tout l’établissement' }}</p>
             <p><strong>{{ $membre->etatLisible() }}</strong></p>
             <x-dates-mandat :debut="$membre->starts_at" :fin="$membre->ends_at"/>
             <p><a href="{{ AdressesEcole::equipeHistorique($direction, $membre) }}">Historique de cet accès</a></p>

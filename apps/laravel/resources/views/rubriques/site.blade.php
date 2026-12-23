@@ -242,7 +242,7 @@
                 <fieldset class="mt-4">
                     <legend>Informations communes à tout l’établissement</legend>
                     @if ($autresSitesCommuns->isNotEmpty())
-                        <p class="indication"><strong>Sites également affectés :</strong> {{ $autresSitesCommuns->map(fn ($s) => $s->displayName().' ('.$s->city.')')->implode(', ') }}.</p>
+                        <p class="indication"><strong>Sites également affectés :</strong> {{ $autresSitesCommuns->map(fn ($s) => $s->nomEtVille($autresSitesCommuns))->implode(' ; ') }}.</p>
                     @endif
                     <label for="id-name">Nom officiel (obligatoire)</label>
                     <input id="id-name" type="text" name="name" maxlength="160" value="{{ $saisi('name', $ecole->name) }}" required>
@@ -479,7 +479,7 @@
         </form>
     @elseif ($rubrique === 'mot_direction')
         @if ($autresSitesCommuns->isNotEmpty())
-            <p class="indication"><strong>Portée commune :</strong> cette modification concerne aussi {{ $autresSitesCommuns->map(fn ($s) => $s->displayName().' ('.$s->city.')')->implode(', ') }}.</p>
+            <p class="indication"><strong>Portée commune :</strong> cette modification concerne aussi {{ $autresSitesCommuns->map(fn ($s) => $s->nomEtVille($autresSitesCommuns))->implode(' ; ') }}.</p>
         @endif
         <form method="post" action="{{ $lienEnregistrer('mot_direction') }}" aria-labelledby="formulaire-rubrique">
             @csrf

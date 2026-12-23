@@ -2,7 +2,7 @@
     <a href="{{ route('admin.gouvernance.index') }}">Directions et promoteurs</a>
     @foreach ($dossiers as $cas)
         <article class="dossier">
-            <h2>Désaccord · {{ $cas->campus_id ? $sites->firstWhere('id',$cas->campus_id)?->displayName() : 'Tout l’établissement' }}</h2>
+            <h2>Désaccord · {{ $cas->campus_id ? $sites->firstWhere('id',$cas->campus_id)?->displayName($sites) : 'Tout l’établissement' }}</h2>
             <p>{{ $cas->reason }}</p>
             <form method="post" action="{{ route('admin.gouvernance.clore',[$ecole,$cas]) }}">
                 @csrf
@@ -15,7 +15,7 @@
         <h2>Promoteurs</h2>
         @foreach ($titres as $t)
             <article class="dossier">
-                <h3>{{ $t->user->name }} · {{ $t->campus_id ? $sites->firstWhere('id',$t->campus_id)?->displayName() : 'Tout l’établissement' }}</h3>
+                <h3>{{ $t->user->name }} · {{ $t->campus_id ? $sites->firstWhere('id',$t->campus_id)?->displayName($sites) : 'Tout l’établissement' }}</h3>
                 <p>{{ $t->accepted_at ? 'Titre en exercice' : 'En attente de confirmation' }}</p>
                 <details>
                     <summary>Examiner ou terminer le titre</summary>
@@ -37,7 +37,7 @@
                     <select name="site">
                         <option value="">Tout l’établissement</option>
                         @foreach ($sites as $site)
-                            <option value="{{ $site->id }}">{{ $site->displayName() }} · {{ $site->city }}</option>
+                            <option value="{{ $site->id }}">{{ $site->nomEtVille($sites) }}</option>
                         @endforeach
                     </select>
                 </label>
@@ -53,7 +53,7 @@
     <p>Ces décisions n’agissent pas sur l’annuaire.</p>
     @foreach ($sites as $site)
         <details>
-            <summary>{{ $site->displayName() }} · {{ ['ouvert'=>'Ouvert','suspendu'=>'Suspendu','a_verifier'=>'À vérifier'][$site->private_status] }}</summary>
+            <summary>{{ $site->displayName($sites) }} · {{ ['ouvert'=>'Ouvert','suspendu'=>'Suspendu','a_verifier'=>'À vérifier'][$site->private_status] }}</summary>
             <form method="post" action="{{ route('admin.gouvernance.espace',[$ecole,$site]) }}">
                 @csrf
                 <input type="hidden" name="initial" value="{{ $site->private_status }}">

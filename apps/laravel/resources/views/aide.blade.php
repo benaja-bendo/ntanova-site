@@ -29,7 +29,7 @@
                     <select name="mandat">
                         <option value="">Aucune fonction sélectionnée</option>
                         @foreach ($mandats as $mandat)
-                            <option value="{{ $mandat->id }}">{{ $mandat->institution->name }} · {{ $mandat->campus?->displayName() ?? 'Tous les sites' }} · {{ $mandat->libelle() }}</option>
+                            <option value="{{ $mandat->id }}">{{ $mandat->institution->name }} · {{ $mandat->campus?->nomEtVille($mandats->pluck('campus')) ?? 'Tous les sites' }} · {{ $mandat->libelle() }}</option>
                         @endforeach
                     </select>
                 </label>
@@ -37,7 +37,7 @@
                     <select name="invitation">
                         <option value="">Aucune invitation sélectionnée</option>
                         @foreach ($invitations as $invitation)
-                            <option value="{{ $invitation->id }}">{{ $invitation->institution->name }} · {{ $invitation->campus?->displayName() ?? 'Tous les sites' }} · {{ $invitation->effectiveStatus()->libelle() }}</option>
+                            <option value="{{ $invitation->id }}">{{ $invitation->institution->name }} · {{ $invitation->campus?->nomEtVille($invitations->pluck('campus')) ?? 'Tous les sites' }} · {{ $invitation->effectiveStatus()->libelle() }}</option>
                         @endforeach
                     </select>
                 </label>

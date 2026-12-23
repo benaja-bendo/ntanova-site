@@ -262,7 +262,7 @@ test('un changement commun nomme les autres sites, et la page n’affiche aucun 
     Campus::factory()->publiee()->for($this->site->institution)->create(['public_slug' => 'nkayi', 'public_number' => 610072, 'label' => null, 'city' => 'Nkayi']);
     $direction = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
     $mot = app(ProposerRubrique::class)->enregistrer($direction->user, $this->site->id, 'mot_direction', $direction->id, ['statement_body' => 'Bienvenue.', 'statement_stated_on' => $this->jour]);
-    expect(($this->lire)($mot))->toContain('Vaut aussi pour : Annexe (Dolisie), Nkayi.');
+    expect(($this->lire)($mot))->toContain('Vaut aussi pour : Annexe (Dolisie) ; Nkayi.');
 
     $this->site->forceFill(['facts' => [['key' => 'eau', 'value' => 'present', 'source' => 'terrain', 'observed_on' => '2026-01-05']]])->save();
     foreach ([route('admin.rubriques.site', [$this->site, 'localisation']), route('admin.catalogue.site', $this->site)] as $adresse) {

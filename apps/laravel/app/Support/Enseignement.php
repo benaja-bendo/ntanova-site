@@ -33,6 +33,12 @@ final class Enseignement
         return $jour ? Carbon::parse($jour)->timezone('Africa/Brazzaville')->translatedFormat('j F Y') : null;
     }
 
+    /** Un nombre et son mot, au singulier jusqu'à un comme en français : « 0 année », « 1 année », « 2 années ». */
+    public static function nombre(int $nombre, string $un, string $plusieurs): string
+    {
+        return $nombre.' '.($nombre < 2 ? $un : $plusieurs);
+    }
+
     /** Qui a donné un renseignement sur une formation, tel que les familles le lisent. */
     public static function provenance(?string $source): string
     {

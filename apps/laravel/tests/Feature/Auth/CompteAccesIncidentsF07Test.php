@@ -102,7 +102,7 @@ it('F07.3 : la seule direction active demande une fermeture : vacance anticipée
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
         ->get(route('aide.assistance.consulter', $cas))
         ->assertOk()
-        ->assertSeeText('Vacance de direction anticipée sur 1 périmètre(s)')
+        ->assertSeeText('Vacance de direction anticipée sur 1 périmètre')
         ->assertSeeText('Aucune radiation d’élève ni suppression d’école ne se produit')
         ->assertDontSee($directeur->user->email)
         ->assertDontSeeText('Complexe F073');

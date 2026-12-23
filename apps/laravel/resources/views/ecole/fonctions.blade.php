@@ -7,7 +7,7 @@
         @foreach ($fonctions as $f)
             <a class="choix" href="{{ AdressesEcole::fonctions($direction, ['fonction' => $f->id]) }}">
                 <strong>{{ $f->name }}</strong>
-                <span>{{ $f->campus?->displayName() ?? 'Tous les sites' }} · version {{ $f->revision }}</span>
+                <span>{{ $f->campus?->displayName($sites) ?? 'Tous les sites' }} · version {{ $f->revision }}</span>
             </a>
         @endforeach
     @endif
@@ -32,7 +32,7 @@
                 <select name="site">
                     <option value="">Tous les sites de l’établissement</option>
                     @foreach ($sites as $site)
-                        <option value="{{ $site->id }}" @selected(old('site')===$site->id)>{{ $site->displayName() }} · {{ $site->city }}</option>
+                        <option value="{{ $site->id }}" @selected(old('site')===$site->id)>{{ $site->nomEtVille($sites) }}</option>
                     @endforeach
                 </select>
             </label>

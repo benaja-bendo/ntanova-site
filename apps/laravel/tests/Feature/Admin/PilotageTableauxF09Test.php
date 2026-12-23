@@ -157,7 +157,7 @@ it('F09.3 : l’espace école sépare questions à traiter, questions non lues e
         ->assertOk()
         ->assertSeeText('1 à traiter')
         ->assertSeeText('1 non lue')
-        ->assertSeeText('1 précision(s) attendue(s) de votre école');
+        ->assertSeeText('1 précision attendue de votre école');
 
     // Après ouverture sans réponse : 1 à traiter reste, mais 0 non lue !
     $this->get(route('ecole.page.questions.lire', [$site->public_number, $question]))->assertOk();

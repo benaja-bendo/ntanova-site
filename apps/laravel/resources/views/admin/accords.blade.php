@@ -12,8 +12,8 @@
             @if ($trouvees)
                 @forelse ($trouvees as ['site' => $site, 'obstacle' => $obstacle])
                     <article>
-                        <h3>{{ $site->institution->name }} · {{ $site->displayName() }}</h3>
-                        <p class="indication">nº {{ $site->public_number }}@if ($site->city) · {{ $site->city }}@endif</p>
+                        <h3>{{ $site->institution->name }} · {{ $site->nomEtVille() }}</h3>
+                        <p class="indication">nº {{ $site->public_number }}</p>
                         @if ($obstacle)
                             <p>{{ $obstacle }}</p>
                         @else

@@ -4,7 +4,7 @@
         <h2>{{ $ecole->name }}</h2>
         @foreach ($ecole->memberships as $m)
             <article class="dossier">
-                <h3>{{ $m->libelle() }} · {{ $m->campus?->displayName() ?? 'Tout l’établissement' }}</h3>
+                <h3>{{ $m->libelle() }} · {{ $m->campus?->nomEtVille($ecole->memberships->pluck('campus')) ?? 'Tout l’établissement' }}</h3>
                 <p>{{ $m->etatLisible() }}</p>
                 <x-dates-mandat :debut="$m->starts_at" :fin="$m->ends_at"/>
                 @if (!$m->revoked_at)

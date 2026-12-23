@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Models\Campus;
 use App\Models\SchoolEnquiry;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
@@ -25,7 +26,7 @@ final class UtilisateursController extends Controller
         $comptes = User::query()
             ->with([
                 'roles:id,name',
-                'schoolMemberships' => fn ($q) => $q->whereNull('revoked_at')->with(['institution:id,name', 'campus:id,label']),
+                'schoolMemberships' => fn ($q) => $q->whereNull('revoked_at')->with(['institution:id,name', 'campus:'.Campus::COLONNES_DU_NOM]),
             ])
             ->addSelect([
                 'abus_dialogue_count' => SchoolEnquiry::query()

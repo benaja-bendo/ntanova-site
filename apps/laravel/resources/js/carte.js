@@ -76,7 +76,7 @@ async function explorer(bloc) {
             .filter((p) => !rayon || p.distance <= rayon)
             .sort((a, b) => a.distance - b.distance);
         afficher(trouves, true);
-        el('distance').textContent = (trouves.length ? trouves.length + ' site(s) classé(s) par distance' : 'Aucun site situé dans ce rayon')
+        el('distance').textContent = (trouves.length ? trouves.length + (trouves.length > 1 ? ' sites classés' : ' site classé') + ' par distance' : 'Aucun site situé dans ce rayon')
             + (rayon ? ' à moins de ' + rayon / 1000 + ' km' : '') + '. Précision de votre position estimée à '
             + Math.round(coords.accuracy) + ' m. Les sites sans position sont exclus.';
         if (blocRayons) {

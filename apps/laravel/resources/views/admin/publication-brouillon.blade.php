@@ -58,7 +58,7 @@
                 <p><strong>Laissé de côté :</strong> {{ implode(' ; ', array_column($preparee->snapshot['propositions_exclues'], 'resume')) }}.</p>
             @endif
             @if (count($preparee->snapshot['sites_touches'] ?? []) > 1)
-                <p class="attention">Le nom et le type de l’établissement changent aussi sur ses autres sites : {{ collect($preparee->snapshot['sites_touches'])->map(fn (array $s): string => $s['libelle'].' ('.$s['ville'].')')->implode(', ') }}.</p>
+                <p class="attention">Le nom et le type de l’établissement changent aussi sur ses autres sites : {{ collect($preparee->snapshot['sites_touches'])->pluck('libelle')->implode(' ; ') }}.</p>
             @endif
             @php($jour = $preparee->source_date ? Enseignement::date($preparee->source_date->toDateString()) : null)
             <p class="indication">Source : {{ $preparee->source_label }}@if ($jour && ! str_contains($preparee->source_label, $jour)), {{ $jour }}@endif<br>{{ $preparee->scope_note }}</p>

@@ -14,7 +14,7 @@
         <label for="campus_id">Site</label>
         <select id="campus_id" name="campus_id" required>
             @foreach ($sites as $site)
-                <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->institution->name }} · {{ $site->displayName() }}</option>
+                <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->institution->name }} · {{ $site->nomEtVille($sites) }}</option>
             @endforeach
         </select>
         <x-erreur champ="campus_id" />

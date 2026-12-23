@@ -7,6 +7,7 @@ use App\Models\AccessCase;
 use App\Models\SchoolMembership;
 use App\Models\SchoolOwnership;
 use App\Models\User;
+use App\Support\Enseignement;
 
 class ExpliquerAcces
 {
@@ -91,10 +92,10 @@ class ExpliquerAcces
         }
 
         $lignes = [
-            $mandats.' fonction(s) d’école à examiner et '.$titres.' responsabilité(s) de promoteur à vérifier.',
+            Enseignement::nombre($mandats, 'fonction d’école', 'fonctions d’école').' à examiner et '.Enseignement::nombre($titres, 'responsabilité de promoteur', 'responsabilités de promoteur').' à vérifier.',
         ];
         if ($vacancesAnticipees > 0) {
-            $lignes[] = 'Vacance de direction anticipée sur '.$vacancesAnticipees.' périmètre(s) : cette personne est la seule direction active. Aucune radiation d’élève ni suppression d’école ne se produit.';
+            $lignes[] = 'Vacance de direction anticipée sur '.Enseignement::nombre($vacancesAnticipees, 'périmètre', 'périmètres').' : cette personne est la seule direction active. Aucune radiation d’élève ni suppression d’école ne se produit.';
         }
         $lignes[] = $personne->estRelais() ? 'Relevés du téléphone à vérifier avant tout départ du relais.' : 'Aucun accès relais actif.';
         $lignes[] = $personne->peutEnInterne('entrer') ? 'Accès interne à transmettre à un autre responsable.' : 'Aucune fonction interne active.';

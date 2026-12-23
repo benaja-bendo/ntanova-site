@@ -153,7 +153,7 @@ final class MaPageController extends Controller
                 [
                     'cle' => 'photos',
                     'titre' => 'Photos et logo',
-                    'resume' => $nbPhotos ? $nbPhotos.' image(s) active(s)' : 'Aucune photo publiée',
+                    'resume' => $nbPhotos ? Enseignement::nombre($nbPhotos, 'image active', 'images actives') : 'Aucune photo publiée',
                     'url' => $lienRubrique('photos'),
                     'statut' => $statut($nbPhotos > 0, $enCours->get('photos')?->count() ?? 0, $rubriquesPubliees->get('photos') ?? []),
                 ],
@@ -169,14 +169,14 @@ final class MaPageController extends Controller
                 [
                     'cle' => 'formations',
                     'titre' => 'Formations et groupes de cours',
-                    'resume' => $site->programs->isNotEmpty() ? $site->programs->count().' formation(s) active(s)' : 'Aucune formation détaillée',
+                    'resume' => $site->programs->isNotEmpty() ? Enseignement::nombre($site->programs->count(), 'formation active', 'formations actives') : 'Aucune formation détaillée',
                     'url' => $lienFormations,
                     'statut' => $statut($site->programs->isNotEmpty(), $formationsEnCours, $formationsPubliees),
                 ],
                 [
                     'cle' => 'places_effectifs',
                     'titre' => 'Places et effectifs',
-                    'resume' => $places + $effectifs > 0 ? $places.' annonce(s) de places · '.$effectifs.' effectif(s)' : 'Non affichés publiquement',
+                    'resume' => $places + $effectifs > 0 ? Enseignement::nombre($places, 'annonce de places', 'annonces de places').' · '.Enseignement::nombre($effectifs, 'effectif', 'effectifs') : 'Non affichés publiquement',
                     'url' => $lienRubrique('places_effectifs'),
                     'statut' => $statut($places + $effectifs > 0, $enCours->get('places_effectifs')?->count() ?? 0, $rubriquesPubliees->get('places_effectifs') ?? []),
                 ],
@@ -199,7 +199,7 @@ final class MaPageController extends Controller
                 [
                     'cle' => 'admissions',
                     'titre' => 'Admissions et calendrier',
-                    'resume' => ! empty($site->admissions) ? count($site->admissions).' année(s) renseignée(s)' : 'Aucun dossier d’admission publié',
+                    'resume' => ! empty($site->admissions) ? Enseignement::nombre(count($site->admissions), 'année renseignée', 'années renseignées') : 'Aucun dossier d’admission publié',
                     'url' => $lienRubrique('admissions'),
                     'statut' => $statut(! empty($site->admissions), $enCours->get('admissions')?->count() ?? 0, $rubriquesPubliees->get('admissions') ?? []),
                 ],
@@ -208,14 +208,14 @@ final class MaPageController extends Controller
                 [
                     'cle' => 'equipements',
                     'titre' => 'Équipements sur place',
-                    'resume' => ! empty($site->facts) ? count($site->facts).' équipement(s) renseigné(s)' : 'Non renseigné',
+                    'resume' => ! empty($site->facts) ? Enseignement::nombre(count($site->facts), 'équipement renseigné', 'équipements renseignés') : 'Non renseigné',
                     'url' => $lienRubrique('equipements'),
                     'statut' => $statut(! empty($site->facts), $enCours->get('equipements')?->count() ?? 0, $rubriquesPubliees->get('equipements') ?? []),
                 ],
                 [
                     'cle' => 'agrements',
                     'titre' => 'Références administratives',
-                    'resume' => ! empty($site->accreditations) ? count($site->accreditations).' référence(s) renseignée(s)' : 'Aucune référence publiée',
+                    'resume' => ! empty($site->accreditations) ? Enseignement::nombre(count($site->accreditations), 'référence renseignée', 'références renseignées') : 'Aucune référence publiée',
                     'url' => $lienRubrique('agrements'),
                     'statut' => $statut(! empty($site->accreditations), $enCours->get('agrements')?->count() ?? 0, $rubriquesPubliees->get('agrements') ?? []),
                 ],
@@ -229,7 +229,7 @@ final class MaPageController extends Controller
                 [
                     'cle' => 'actualites',
                     'titre' => 'Actualités',
-                    'resume' => ! empty($site->posts) ? count($site->posts).' actualité(s) renseignée(s)' : 'Aucune actualité publiée',
+                    'resume' => ! empty($site->posts) ? Enseignement::nombre(count($site->posts), 'actualité renseignée', 'actualités renseignées') : 'Aucune actualité publiée',
                     'url' => $lienRubrique('actualites'),
                     'statut' => $statut(! empty($site->posts), $enCours->get('actualites')?->count() ?? 0, $rubriquesPubliees->get('actualites') ?? []),
                 ],

@@ -51,7 +51,7 @@ class AdapterFonction
             $droits = [...$droits, ...$enPause];
             sort($droits);
             $personnes = $fonction->exists ? $fonction->mandats()->whereNull('revoked_at')->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))
-                ->with(['user:id,name', 'campus:id,label'])->orderBy('id')->sharedLock()->get() : collect();
+                ->with(['user:id,name', 'campus:'.Campus::COLONNES_DU_NOM])->orderBy('id')->sharedLock()->get() : collect();
             $attentes = $fonction->exists ? SchoolInvitation::query()->where('school_function_id', $fonction->id)->pending()->orderBy('id')->lockForUpdate()->get() : collect();
             // Un aperçu ne vaut que pour la même direction, la même version et les mêmes destinataires.
             $preuve = hash_hmac('sha256', json_encode([$direction->id, $acteur->id, $fonction->id, $siteId, $fonction->template, (int) $champs['revision'], $nom, $droits,

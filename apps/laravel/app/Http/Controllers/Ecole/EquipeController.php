@@ -33,10 +33,10 @@ class EquipeController extends Controller
             ->when($direction->campus_id, fn ($q) => $q->whereKey($direction->campus_id))->orderBy('label')->get();
         $fonctions = SchoolFunction::query()->where('institution_id', $direction->institution_id)
             ->where(fn ($q) => $q->whereNull('campus_id')->orWhereIn('campus_id', $sites->modelKeys()))->with('campus')->orderBy('name')->get();
-        $equipe = SchoolMembership::query()->equipe($direction)->with(['user:id,name', 'campus:id,label', 'fonction'])
+        $equipe = SchoolMembership::query()->equipe($direction)->with(['user:id,name', 'campus:'.Campus::COLONNES_DU_NOM, 'fonction'])
             ->orderByRaw('revoked_at is not null')->orderByDesc('status_changed_at')->orderBy('id')->paginate(15);
         $invitations = SchoolInvitation::query()->managedBy($request->user(), $direction)->encoreOffertes()
-            ->where('role', RoleEcole::Personnel)->with(['fonction', 'campus:id,label', 'institution:id,name'])->latest()->get();
+            ->where('role', RoleEcole::Personnel)->with(['fonction', 'campus:'.Campus::COLONNES_DU_NOM, 'institution:id,name'])->latest()->get();
 
         return view('ecole.equipe', compact('direction', 'sites', 'fonctions', 'equipe', 'invitations'));
     }
@@ -81,7 +81,7 @@ class EquipeController extends Controller
     {
         $membre = (string) $request->route('membre');
         $direction = $this->direction($request);
-        $personne = SchoolMembership::query()->equipe($direction)->with(['user:id,name', 'campus:id,label', 'fonction'])->findOrFail($membre);
+        $personne = SchoolMembership::query()->equipe($direction)->with(['user:id,name', 'campus:'.Campus::COLONNES_DU_NOM, 'fonction'])->findOrFail($membre);
         if ($request->route('numero') === null && AdressesEcole::siteReference($direction) !== null) {
             return redirect()->to(AdressesEcole::equipeHistorique($direction, $personne));
         }

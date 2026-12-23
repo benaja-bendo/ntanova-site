@@ -31,7 +31,7 @@
             @endif
             @foreach ($sites as $site)
                 <option value="{{ $site->id }}" @selected(($siteSelectionne?->id ?? old('campus_id')) === $site->id)>
-                    {{ $site->institution->name }} · {{ $site->displayName() }} · {{ $site->city }}@if ($site->public_number) · nº {{ $site->public_number }}@endif · [{{ $site->publication->libelle() }}]
+                    {{ $site->institution->name }} · {{ $site->nomEtVille() }}@if ($site->public_number) · nº {{ $site->public_number }}@endif · [{{ $site->publication->libelle() }}]
                 </option>
             @endforeach
         </select>

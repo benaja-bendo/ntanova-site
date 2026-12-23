@@ -1,9 +1,10 @@
+@use('App\Support\Enseignement')
 <x-mise-en-page :titre="$seul ? 'Rendre une fonction' : 'Quitter l’établissement'">
     <h2>{{ $ecole->name }}</h2>
     <p>Ces accès prendront fin dès votre confirmation, y compris les fonctions suspendues ou à venir.</p>
     <ul>
         @foreach ($mandats as $m)
-            <li>{{ $m->libelle() }} · {{ $m->campus?->displayName() ?? 'Tout l’établissement' }} · {{ $m->etatLisible() }}</li>
+            <li>{{ $m->libelle() }} · {{ $m->campus?->nomEtVille($mandats->pluck('campus')) ?? 'Tout l’établissement' }} · {{ $m->etatLisible() }}</li>
         @endforeach
     </ul>
     @if ($liens->count() || $accesEnPause)
@@ -34,7 +35,7 @@
     @if ($titres->count())
         <p class="attention">Vos accès de promoteur seront fermés. NTanova devra examiner la représentation. Ce geste ne constitue pas une cession de propriété.</p>
     @endif
-    <p>{{ $envoyees->count() }} invitation(s) envoyées et {{ $invitations->count() }} invitation(s) reçues seront annulées. {{ $demandes->count() }} demande(s) de représentation seront retirées.</p>
+    <p>Seront annulées : {{ Enseignement::nombre($envoyees->count(), 'invitation envoyée', 'invitations envoyées') }} et {{ Enseignement::nombre($invitations->count(), 'invitation reçue', 'invitations reçues') }}. {{ Enseignement::nombre($demandes->count(), 'demande de représentation sera retirée', 'demandes de représentation seront retirées') }}.</p>
     <p>Votre compte personnel et les autres établissements restent inchangés. Les dossiers conservés par l’établissement subsistent.</p>
     <form method="post" action="{{ route('acces.quitter',$ecole) }}">
         @csrf

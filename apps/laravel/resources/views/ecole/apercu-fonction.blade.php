@@ -13,12 +13,12 @@
     @endif
     <h2>Personnes concernées</h2>
     @forelse ($personnes as $attribution)
-        <p>{{ $attribution->user->name }} · {{ $attribution->campus->displayName() }} @if($attribution->status->value === 'suspendu') (suspendu) @endif</p>
+        <p>{{ $attribution->user->name }} · {{ $attribution->campus->displayName($personnes->pluck('campus')) }} @if($attribution->status->value === 'suspendu') (suspendu) @endif</p>
     @empty
         <p>Personne n’a encore cette fonction.</p>
     @endforelse
     @if ($attentes->count())
-        <p class="attention">{{ $attentes->count() }} invitation(s) en attente seront annulées. Il faudra proposer les nouvelles conditions.</p>
+        <p class="attention">{{ \App\Support\Enseignement::nombre($attentes->count(), 'invitation en attente sera annulée', 'invitations en attente seront annulées') }}. Il faudra proposer les nouvelles conditions.</p>
     @endif
     <form method="post" action="{{ AdressesEcole::fonctionsAdapter($direction) }}">
         @csrf

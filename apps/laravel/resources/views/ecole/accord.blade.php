@@ -41,7 +41,7 @@
             @if($rubrique->value==='telephone' && $site->signboard_phone)
                 <p>Un numéro relevé sur l’enseigne peut rester affiché avec sa provenance. Pour signaler son retrait, contactez NTanova.</p>
             @endif
-            <label><input type="checkbox" name="accord"  value="1" required> J’autorise NTanova à publier ces informations pour {{ $site->displayName() }} au nom de l’établissement.</label>
+            <label><input type="checkbox" name="accord"  value="1" required> J’autorise NTanova à publier ces informations pour {{ implode(' · ', array_unique(array_filter([$site->institution->name, $site->nomEtVille(), $site->public_number ? 'nº '.$site->public_number : null]))) }}, au nom de l’établissement.</label>
             <button>Donner mon accord</button>
         </form>
     @elseif ($aConfirmer->isEmpty())

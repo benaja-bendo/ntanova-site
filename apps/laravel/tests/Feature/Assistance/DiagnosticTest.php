@@ -25,7 +25,7 @@ test('un compte en attente ne fournit aucun prétexte pour parcourir les invitat
 test('la perte du téléphone du relais donne un diagnostic minimal et une transmission sans modifier le compte', function () {
     $personne = agentInterne('relais');
     $mandat = SchoolMembership::factory()->directeurDuSite(Campus::factory()->create(['label' => 'Lieu privé']))->for($personne)->create();
-    $this->actingAs($personne)->get(route('aide.index'))->assertSee('fonction(s) d’école');
+    $this->actingAs($personne)->get(route('aide.index'))->assertSee('1 fonction d’école à examiner et 0 responsabilité de promoteur à vérifier');
     foreach ([1, 2] as $i) {
         $this->post(route('aide.ouvrir'), ['motif' => 'telephone', 'accord' => 1, 'mandat' => $mandat->id])->assertRedirect();
     }

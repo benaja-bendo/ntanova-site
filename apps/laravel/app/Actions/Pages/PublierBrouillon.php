@@ -173,7 +173,7 @@ final class PublierBrouillon
         ];
 
         $sitesTouches = $toucheCommun
-            ? Campus::query()->where('institution_id', $site->institution_id)->get(['id', 'label', 'city', 'publication'])
+            ? Campus::query()->where('institution_id', $site->institution_id)->get([...explode(',', Campus::COLONNES_DU_NOM), 'publication'])
             : collect([$site]);
 
         return [
@@ -197,7 +197,7 @@ final class PublierBrouillon
             'repere_candidat' => $repereCandidat,
             'sites_touches' => $sitesTouches->map(fn (Campus $s): array => [
                 'id' => $s->id,
-                'libelle' => $s->displayName(),
+                'libelle' => $s->nomEtVille($sitesTouches),
                 'ville' => $s->city,
                 'publication' => $s->publication->value,
             ])->values()->all(),

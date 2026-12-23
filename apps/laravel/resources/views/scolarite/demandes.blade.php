@@ -14,7 +14,7 @@
                 <select name="site" required>
                     <option value="">Choisir</option>
                     @foreach ($sites as $site)
-                        <option value="{{ $site->id }}" @selected(old('site',$selection)===$site->id)>{{ $site->institution->name }} · {{ $site->displayName() }} {{ $site->city }} · nº {{ $site->public_number }}</option>
+                        <option value="{{ $site->id }}" @selected(old('site',$selection)===$site->id)>{{ $site->institution->name }} · {{ $site->nomEtVille() }} · nº {{ $site->public_number }}</option>
                     @endforeach
                 </select>
             </label>

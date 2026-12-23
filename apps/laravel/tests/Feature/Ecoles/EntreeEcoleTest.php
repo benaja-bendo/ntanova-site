@@ -32,7 +32,7 @@ test('le choix entre deux fonctions ne mélange ni les sites ni les droits', fun
     $direction = SchoolMembership::factory()->directeurDuSite($sud)->create();
     $page = SchoolMembership::factory()->gestionnaire($nord)->for($direction->user)->create();
     $this->actingAs($direction->user)->get(route('ecole.choisir', $sud->institution))->assertOk()
-        ->assertSee('En bas · Brazzaville')->assertSee('En haut · Pointe-Noire')->assertDontSee('Changer d’établissement');
+        ->assertSee('En bas (Brazzaville)')->assertSee('En haut (Pointe-Noire)')->assertDontSee('Changer d’établissement');
     $this->get(route('ecole.espace', $page))->assertSee('Changer de fonction')->assertDontSee('En bas')->assertDontSee('Inviter un gestionnaire');
     $this->get(route('ecole.espace', $direction))->assertSee('Inviter un gestionnaire')->assertDontSee('En haut');
 });

@@ -46,6 +46,9 @@ class Campus extends Model
     /** @use HasFactory<CampusFactory> */
     use HasFactory, HasUuids, SoftDeletes;
 
+    /** Ce qu'une lecture partielle doit rapporter pour que displayName() dise vrai. */
+    public const COLONNES_DU_NOM = 'id,institution_id,label,city,district,neighbourhood,public_number';
+
     protected $attributes = ['private_status' => 'ouvert', 'shifts' => '[]', 'page_version' => 0];
 
     /**
@@ -199,11 +202,35 @@ class Campus extends Model
     }
 
     /**
-     * Le nom à afficher : le libellé du site, sinon un nom neutre (jamais l'identifiant).
+     * Le nom à afficher : le libellé, sinon « Quartier, Ville », sinon la ville, sinon le numéro (jamais l'identifiant).
+     * Dans une liste, deux lieux d'une école au même nom se distinguent par leur numéro. Aucune requête.
+     *
+     * @param  iterable<Campus|null>  $parmi  la liste déjà chargée où ce nom paraît
      */
-    public function displayName(): string
+    public function displayName(iterable $parmi = []): string
     {
-        return $this->label ?? 'Site sans nom';
+        $nom = $this->label
+            ?? (implode(', ', array_unique(array_filter([$this->neighbourhood ?? $this->district, $this->city])))
+            ?: ($this->public_number ? 'nº '.$this->public_number : 'lieu à préciser'));
+        foreach ($parmi as $autre) {
+            if ($autre && $autre->id !== $this->id && $autre->institution_id === $this->institution_id && $autre->displayName() === $nom) {
+                return $nom.' · '.($this->public_number ? 'nº '.$this->public_number : 'sans numéro');
+            }
+        }
+
+        return $nom;
+    }
+
+    /**
+     * Le nom et la ville, sans répéter une ville que le nom dit déjà.
+     *
+     * @param  iterable<Campus|null>  $parmi
+     */
+    public function nomEtVille(iterable $parmi = []): string
+    {
+        $nom = $this->displayName($parmi);
+
+        return blank($this->city) || str_contains($nom, $this->city) ? $nom : $nom.' ('.$this->city.')';
     }
 
     public function isActive(): bool

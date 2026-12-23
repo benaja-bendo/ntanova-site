@@ -37,14 +37,14 @@
             @if ($ecoleSelectionnee && ! $etablissements->getCollection()->contains('id', $ecoleSelectionnee->id))
                 <optgroup label="{{ $ecoleSelectionnee->name }} (sélection conservée)">
                     @foreach ($ecoleSelectionnee->campuses as $site)
-                        <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->displayName() }}@if ($site->publication === \App\Enums\Publication::Retiree) · fiche retirée (direction seulement) @elseif ($site->publication === \App\Enums\Publication::Brouillon) · brouillon @endif</option>
+                        <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->nomEtVille($etablissement->campuses) }}@if ($site->publication === \App\Enums\Publication::Retiree) · fiche retirée (direction seulement) @elseif ($site->publication === \App\Enums\Publication::Brouillon) · brouillon @endif</option>
                     @endforeach
                 </optgroup>
             @endif
             @foreach ($etablissements as $etablissement)
                 <optgroup label="{{ $etablissement->name }}">
                     @foreach ($etablissement->campuses as $site)
-                        <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->displayName() }}@if ($site->publication === \App\Enums\Publication::Retiree) · fiche retirée (direction seulement) @elseif ($site->publication === \App\Enums\Publication::Brouillon) · brouillon @endif</option>
+                        <option value="{{ $site->id }}" @selected(old('campus_id') === $site->id)>{{ $site->nomEtVille($etablissement->campuses) }}@if ($site->publication === \App\Enums\Publication::Retiree) · fiche retirée (direction seulement) @elseif ($site->publication === \App\Enums\Publication::Brouillon) · brouillon @endif</option>
                     @endforeach
                 </optgroup>
             @endforeach

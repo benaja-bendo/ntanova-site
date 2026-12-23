@@ -1,7 +1,7 @@
 <x-mise-en-page titre="Représenter une école">
     @if ($site)
         <h2>{{ $site->institution->name }}</h2>
-        <p>{{ $site->displayName() }} · {{ $site->city }} {{ $site->district }}</p>
+        <p>{{ implode(' · ', array_filter([$site->nomEtVille(), $site->label ? $site->district : null])) }}</p>
         <form class="dossier" method="post" action="{{ route('representation.envoyer') }}">
             @csrf
             @if ($declaration)

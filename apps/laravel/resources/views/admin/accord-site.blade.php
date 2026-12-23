@@ -20,8 +20,7 @@
         @endif
     </p>
     <p class="contexte">
-        <strong>{{ $site->institution->name }}</strong> · {{ $site->displayName() }}
-        @if ($site->city) · {{ $site->city }}@endif
+        <strong>{{ $site->institution->name }}</strong> · {{ $site->nomEtVille() }}
         · {{ $site->public_number ? 'nº '.$site->public_number : 'Brouillon (non publié)' }}
     </p>
 

@@ -1,7 +1,7 @@
 @props(['ecole','portees','titre'=>null])
 @foreach ($portees as $p)
     <article class="dossier">
-        <h3>{{ $p['site']?->displayName() ?? 'Direction générale' }} {{ $p['site']?->city }}</h3>
+        <h3>{{ $p['site']?->nomEtVille(collect($portees)->pluck('site')) ?? 'Direction générale' }}</h3>
         @if ($p['sortant'])
             <p>Titulaire · {{ $p['sortant']->user->name }} @if($p['sortant']->status->value === 'suspendu') (mandat suspendu) @endif</p>
             @if ($p['sortant']->ends_at)

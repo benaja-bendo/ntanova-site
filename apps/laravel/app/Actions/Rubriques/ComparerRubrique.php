@@ -409,10 +409,10 @@ final class ComparerRubrique
         }
         if ($ouverte && $this->element->estCommun($item)) {
             $autres = Campus::query()->active()->where('institution_id', $site->institution_id)->whereKeyNot($site->id)
-                ->orderBy('public_number')->get(['label', 'city'])
-                ->map(fn (Campus $autre): string => filled($autre->label) ? $autre->label.' ('.$autre->city.')' : ($autre->city ?? $autre->displayName()))->all();
+                ->orderBy('public_number')->get(explode(',', Campus::COLONNES_DU_NOM));
+            $autres = $autres->map(fn (Campus $autre): string => $autre->nomEtVille($autres))->all();
             if ($autres !== []) {
-                $notes[] = 'Vaut aussi pour : '.implode(', ', $autres).'.';
+                $notes[] = 'Vaut aussi pour : '.implode(' ; ', $autres).'.';
             }
         }
 
