@@ -69,9 +69,9 @@ final class SuivreRubrique
     /** @param array<string,mixed> $champs */
     private function decider(CampusSectionProposal $item, Campus $site, User $agent, ?SchoolMembership $mandat, string $geste, array $champs): void
     {
-        // Seule l'acceptation regarde l'élément en ligne. Une demande dépassée se refuse aussi une fois acceptée,
+        // L'acceptation et la réponse regardent l'élément en ligne. Une demande dépassée se refuse aussi une fois acceptée,
         // ou pendant qu'elle attend une réponse.
-        $conflit = $geste === 'approuver' || ($geste === 'refuser' && in_array($item->status, ['precision', 'acceptee'], true)) ? $this->element->conflit($item, $site) : null;
+        $conflit = in_array($geste, ['approuver', 'repondre'], true) || ($geste === 'refuser' && in_array($item->status, ['precision', 'acceptee'], true)) ? $this->element->conflit($item, $site) : null;
         $etat = match (true) {
             $geste === 'preciser' && in_array($item->status, ['envoyee', 'acceptee'], true) => 'precision',
             $geste === 'repondre' && $item->status === 'precision' => 'envoyee',
@@ -79,6 +79,9 @@ final class SuivreRubrique
             $geste === 'approuver' && $item->status === 'envoyee' => 'acceptee',
             default => abort(409),
         };
+        if ($geste === 'repondre') {
+            $conflit?->bloquer($mandat ? ConflitElement::DEPASSEE : ConflitElement::A_REPRENDRE);
+        }
 
         if ($geste !== 'approuver') {
             $donnees = Validator::make($champs, ['message' => 'required|string|max:500'], [

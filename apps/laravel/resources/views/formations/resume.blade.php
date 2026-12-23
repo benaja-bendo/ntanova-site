@@ -6,12 +6,6 @@
 @endphp
 @if ($vise)
     <p><strong>{{ $vise['formation'] }}</strong></p>
-    @if ($vise['avant'] && $vise['apres'])
-        <details>
-            <summary>Avant la modification · {{ $vise['avant']['title'] }}</summary>
-            @include('formations.seance',['groupe'=>$vise['avant']])
-        </details>
-    @endif
     @if ($vise['apres'])
         <p><strong>{{ $vise['apres']['title'] }}</strong></p>
         @include('formations.seance',['groupe'=>$vise['apres']])

@@ -11,6 +11,11 @@ use Illuminate\Validation\ValidationException;
  */
 final readonly class ConflitElement
 {
+    /** Ce que lit l'école : répondre à une demande dépassée ne mènerait nulle part. */
+    public const DEPASSEE = 'Votre demande est dépassée. Pour garder votre version, envoyez-en une nouvelle.';
+
+    public const A_REPRENDRE = 'Annulez cette demande, puis préparez-en une nouvelle.';
+
     public function __construct(public string $element, public string $actuel) {}
 
     /**

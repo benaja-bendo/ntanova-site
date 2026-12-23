@@ -192,7 +192,7 @@ final class ContenuRubrique
             'mot_direction' => $this->validerMotDirection($champs),
             'photos' => $this->validerPhoto($site, $champs, $fichier),
             'admissions' => $this->validerAdmission($champs),
-            'agrements' => $this->validerAgrement($site, $champs),
+            'agrements' => $this->validerAgrement($site, $champs, $parEcole),
             'actualites' => $this->validerActualite($site, $champs, $parEcole),
             default => abort(404),
         };
@@ -769,9 +769,13 @@ final class ContenuRubrique
     /** @param array<string,mixed> $champs
      * @return array{payload:array<string,mixed>,evidence:array<string,mixed>,target_key:string}
      */
-    private function validerAgrement(Campus $site, array $champs): array
+    private function validerAgrement(Campus $site, array $champs, bool $parEcole): array
     {
         $jour = self::jour();
+        // La preuve dit ce que NTanova a vu : l'école cite sa référence, quoi que dise la requête.
+        if ($parEcole) {
+            $champs['evidence'] = 'dit_ecole';
+        }
         $donnees = Validator::make($champs, [
             'target_key' => ['nullable', 'string', 'max:64'],
             'program_id' => ['nullable', 'uuid'],
@@ -783,6 +787,7 @@ final class ContenuRubrique
             'source_label' => ['required', 'string', 'max:160'],
             'source_url' => ['nullable', 'string', 'max:300'],
         ], [
+            'evidence.required' => 'Précisez si vous avez vu le document.',
             'issued_on.before_or_equal' => 'La date de délivrance ne peut pas être dans le futur.',
         ])->validate();
 
@@ -931,10 +936,10 @@ final class ContenuRubrique
 
         return $prefixe.match ($item->section) {
             'identite' => 'Identité : '.($apres['name'] ?? '').(! empty($apres['label']) ? ' — '.$apres['label'] : ''),
-            'localisation' => 'Localisation : '.implode(' · ', array_filter([$apres['city'] ?? null, $apres['district'] ?? null, $apres['neighbourhood'] ?? null])),
+            'localisation' => 'Localisation : '.implode(' · ', array_filter([$apres['city'] ?? null, $apres['district'] ?? null, $apres['neighbourhood'] ?? null, $apres['landmark'] ?? null])),
             'enseignement' => 'Enseignement : '.implode(', ', array_map(fn (string $c): string => Enseignement::CYCLES[$c] ?? $c, $apres['cycles'] ?? [])),
-            'equipements' => 'Équipements : '.count($apres['facts'] ?? []).' élément(s) déclaré(s)',
-            'places_effectifs' => 'Places & effectifs : '.count($apres['openings'] ?? []).' place(s), '.count($apres['class_sizes'] ?? []).' effectif(s)',
+            'equipements' => 'Équipements : '.self::resumeEquipements($apres['facts'] ?? []),
+            'places_effectifs' => self::resumePlaces($apres['openings'] ?? [], $apres['class_sizes'] ?? []),
             'mot_direction' => $item->operation === 'retirer' ? 'Retirer le mot de la direction' : 'Mot de la direction : '.Str::limit((string) ($apres['statement_body'] ?? ''), 60),
             'telephone' => 'Retirer le numéro public +'.($item->payload['numero'] ?? ''),
             'photos' => $item->operation === 'retirer'
@@ -955,6 +960,39 @@ final class ContenuRubrique
             })(),
             default => CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section,
         };
+    }
+
+    /** @param list<array<string,mixed>> $faits */
+    private static function resumeEquipements(array $faits): string
+    {
+        $noms = array_map(function (array $fait): string {
+            $etat = ElementRubrique::etatEquipement($fait);
+
+            return (($fait['label'] ?? null) ?: (self::EQUIPEMENTS[$fait['key'] ?? ''] ?? 'Équipement'))
+                .($etat === self::ETATS_EQUIPEMENT['present'] ? '' : ' ('.Str::lcfirst($etat).')');
+        }, $faits);
+        $reste = count($noms) - 3;
+
+        return implode(', ', array_slice($noms, 0, 3)).match (true) {
+            $reste > 1 => ' et '.$reste.' autres',
+            $reste === 1 => ' et 1 autre',
+            default => '',
+        };
+    }
+
+    /**
+     * @param  list<array<string,mixed>>  $places
+     * @param  list<array<string,mixed>>  $effectifs
+     */
+    private static function resumePlaces(array $places, array $effectifs): string
+    {
+        $cycles = fn (array $lignes): string => implode(', ', array_unique(array_map(
+            fn (array $ligne): string => Enseignement::CYCLES[$ligne['cycle'] ?? ''] ?? 'Niveau à préciser', $lignes)));
+
+        return implode(' · ', array_filter([
+            $places === [] ? null : 'Places : '.$cycles($places),
+            $effectifs === [] ? null : 'Effectifs : '.$cycles($effectifs),
+        ])) ?: 'Places et effectifs : plus rien d’annoncé';
     }
 
     private function appliquerIdentite(CampusSectionProposal $item, Campus $site): void

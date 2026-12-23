@@ -58,7 +58,7 @@ beforeEach(function () {
     $this->carte = function (ProgramProposal $item): string {
         $this->flushSession();
         $page = $this->actingAs($this->agent)->withSession(preuveDeSecondFacteur($this->agent))->get(route('admin.formations.site', $this->site))->assertOk();
-        $carte = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR)->getElementById('demande-'.$item->id);
+        $carte = HTMLDocument::createFromString(str_replace('<', ' <', $page->getContent()), LIBXML_NOERROR)->getElementById('demande-'.$item->id);
 
         return preg_replace('/\s+/u', ' ', $carte->textContent);
     };
@@ -116,10 +116,17 @@ test('deux demandes sur le même élément s’opposent, sans jamais retirer le 
     $this->actingAs($this->mandat->user)->get(route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']))->assertOk()
         ->assertSeeText('Votre demande est dépassée. Pour garder votre version, envoyez-en une nouvelle.')->assertDontSeeText('NTanova va vous répondre');
 
+    // Répondre à une demande dépassée ne mènerait nulle part : l'école est conduite au formulaire.
     ($this->geste)($second, 'preciser', ['message' => 'Lequel garder ?'])->assertSessionHasNoErrors();
-    $this->actingAs($this->mandat->user)->post(route('ecole.page.rubrique.agir', [$this->site->public_number, $second]), [
+    $rubrique = route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']);
+    $this->actingAs($this->mandat->user)->get($rubrique)->assertOk()->assertSeeText('Lequel garder ?')
+        ->assertSee('href="'.$rubrique.'#formulaire-rubrique"', false)->assertSeeText('Envoyer une nouvelle demande')->assertDontSee('value="repondre"', false);
+    $this->post(route('ecole.page.rubrique.agir', [$this->site->public_number, $second]), [
         'geste' => 'repondre', 'revision' => 2, 'message' => 'Le premier.', 'confirmation' => 1,
-    ])->assertSessionHasNoErrors();
+    ])->assertSessionHasErrors('conflit');
+    expect(session('errors')->first('conflit'))->toStartWith('« Mot de la direction » a changé sur la page depuis cette demande.')
+        ->toEndWith('Votre demande est dépassée. Pour garder votre version, envoyez-en une nouvelle.')
+        ->and($second->fresh()->status)->toBe('precision')->and($second->fresh()->revision)->toBe(2);
     // Déjà acceptée ou en attente d'une réponse, une demande dépassée se refuse directement.
     foreach ([$second, $troisieme, $quatrieme] as $item) {
         ($this->geste)($item, 'refuser', ['message' => 'Déjà remplacé.'])->assertSessionHasNoErrors();
@@ -175,8 +182,8 @@ test('deux groupes d’une même formation passent tous les deux, le même group
 
     // Chaque carte nomme son groupe et ne montre que lui, même après la publication d'un autre.
     foreach ([
-        [$lundi, ['Modifier le groupe « Groupe du lundi »', 'Art oratoire', 'Lundi de 18 h 00'], '/(du jeudi|Jeudi à)/'],
-        [$jeudi, ['Modifier le groupe « Groupe du jeudi »', 'Art oratoire', 'Jeudi de 18 h 00'], '/(du lundi|Lundi à)/'],
+        [$lundi, ['Modifier le groupe « Groupe du lundi »', 'Art oratoire', 'Lundi Aujourd’hui sur la page Non renseigné Proposé 18 h 00 à 19 h 00'], '/(du jeudi|Jeudi)/'],
+        [$jeudi, ['Modifier le groupe « Groupe du jeudi »', 'Art oratoire', 'Jeudi Aujourd’hui sur la page Non renseigné Proposé 18 h 00 à 19 h 00'], '/(du lundi|Lundi)/'],
         [$titre, ['Corriger la formation', 'Prise de parole'], '/(du lundi|du jeudi|Lundi à|Jeudi à)/'],
     ] as [$item, $presents, $absents]) {
         expect(($this->carte)($item))->toContain(...$presents)->not->toMatch($absents);
@@ -199,6 +206,44 @@ test('deux groupes d’une même formation passent tous les deux, le même group
     ($this->geste)($encoreLundi, 'preciser', ['message' => 'Toujours d’accord ?'])->assertSessionHasNoErrors();
     expect(($this->carte)($encoreLundi))->toContain('Refusez cette demande.', 'Refuser avec ce motif')->not->toContain('Demander une précision');
     ($this->geste)($encoreLundi, 'refuser', ['message' => 'Le groupe continue.'])->assertSessionHasNoErrors();
+});
+
+test('une formation ou un groupe se compare champ par champ, une séance en moins comprise', function () {
+    $seance = fn (int $jour, string $debut, string $fin): array => ['jour' => $jour, 'debut' => $debut, 'fin' => $fin];
+    $lundi = $seance(1, '18:00', '19:00');
+    ($this->mettreEnLigne)(($this->offre)('modifier_groupe', ['groupe' => 'Groupe du lundi', 'etat' => 'inconnu', 'fin' => '2027-06-30',
+        'seances' => [$lundi, $seance(2, '18:00', '19:00'), $seance(3, '08:00', '09:00'), $seance(3, '15:00', '16:00')]], 'lundi'));
+    $groupe = ($this->offre)('modifier_groupe', ['groupe' => 'Groupe du lundi', 'etat' => 'complet', 'seances' => [$lundi, $seance(3, '08:00', '09:00')]], 'lundi');
+    $titre = ($this->offre)('corriger', ['titre' => 'Prise de parole', 'cycle' => 'autre_formation', 'rythmes' => ['soir'], 'duree' => '3', 'unite' => 'mois', 'emetteur' => 'Institut']);
+    $retrait = ($this->offre)('retirer_groupe', ['motif' => 'Plus de salle'], 'jeudi');
+    $attendus = [
+        [$groupe, ['Mardi Aujourd’hui sur la page 18 h 00 à 19 h 00 Proposé Ne figurera plus sur la page', 'Mercredi Aujourd’hui sur la page 08 h 00 à 09 h 00 15 h 00 à 16 h 00 Proposé 08 h 00 à 09 h 00',
+            'Date de fin Aujourd’hui sur la page 30 juin 2027 Proposé Ne figurera plus', 'Places Aujourd’hui sur la page À confirmer Proposé Groupe complet'], '/Lundi|Nom du groupe|Date de début|Avant la modification/'],
+        [$titre, ['Nom de la formation Aujourd’hui sur la page Art oratoire Proposé Prise de parole', 'Durée Aujourd’hui sur la page Non renseigné Proposé 3 mois', 'Diplôme délivré par'], '/Niveau proposé|Groupe du|Avant la modification/'],
+        [$retrait, ['Le groupe « Groupe du jeudi » ne figurera plus sur la page.', 'Motif privé Plus de salle'], '/Aujourd’hui sur la page/'],
+    ];
+    foreach ($attendus as [$item, $mots, $absents]) {
+        expect(($this->carte)($item))->toContain(...$mots)->not->toMatch($absents);
+    }
+
+    // L'école lit la même chose, et une demande décidée garde la page d'alors.
+    $ecole = route('ecole.page.formations', $this->site->public_number);
+    $this->actingAs($this->mandat->user)->get($ecole)->assertOk()->assertSeeText('Ne figurera plus sur la page')->assertSeeText('Prise de parole');
+    ($this->geste)($groupe, 'preciser', ['message' => 'Et le mardi ?'])->assertSessionHasNoErrors();
+    ($this->mettreEnLigne)(($this->offre)('modifier_groupe', ['groupe' => 'Lundi seulement', 'etat' => 'inconnu', 'seances' => [$lundi]], 'lundi'));
+    expect(($this->carte)($groupe))->toContain('Nom du groupe Aujourd’hui sur la page Lundi seulement Proposé Groupe du lundi');
+
+    // Dépassée, elle ne se répond plus : le lien ouvre le formulaire du même groupe.
+    $this->flushSession();
+    $formulaire = route('ecole.page.formations.preparer', [$this->site->public_number, 'modifier_groupe', $this->formation, 'lundi']);
+    $this->actingAs($this->mandat->user)->get($ecole)->assertOk()->assertSeeText('Et le mardi ?')
+        ->assertSee('href="'.$formulaire.'"', false)->assertSeeText('Envoyer une nouvelle demande')->assertDontSee('value="repondre"', false);
+    $this->get($formulaire)->assertOk();
+    $this->post(route('ecole.page.formations.agir', [$this->site->public_number, $groupe]), ['geste' => 'repondre', 'revision' => 2, 'message' => 'Oui.', 'confirmation' => 1])->assertSessionHasErrors('conflit');
+    expect(session('errors')->first('conflit'))->toEndWith('Votre demande est dépassée. Pour garder votre version, envoyez-en une nouvelle.')
+        ->and($groupe->fresh()->status)->toBe('precision');
+    ($this->geste)($groupe, 'refuser', ['message' => 'Déjà remplacé.'])->assertSessionHasNoErrors();
+    expect(($this->carte)($groupe))->toContain('Sur la page à l’envoi 18 h 00 à 19 h 00')->not->toContain('Lundi seulement');
 });
 
 test('une question en préparation se reprend après une autre publication', function () {

@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Rubriques\ComparerRubrique;
 use App\Actions\Rubriques\ContenuRubrique;
+use App\Actions\Rubriques\ElementRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\PermissionEcole;
@@ -118,7 +120,7 @@ final class RubriqueController extends Controller
         return redirect(AdressesEcole::rubrique($site, is_string($rubrique) ? $rubrique : 'photos', $mandat))->with('status', 'Suivi mis à jour.');
     }
 
-    public function apercu(Request $request): BinaryFileResponse
+    public function apercu(Request $request, ElementRubrique $element): BinaryFileResponse
     {
         $acteur = $request->user();
         $numero = $request->route('numero');
@@ -142,19 +144,27 @@ final class RubriqueController extends Controller
             }
         }
 
+        $enLigne = $request->query('image') === 'avant';
         $item = CampusSectionProposal::query()
             ->where('campus_id', $site->id)
             ->where('section', 'photos')
-            ->where('operation', 'enregistrer')
+            ->when(! $enLigne, fn ($q) => $q->where('operation', 'enregistrer'))
             ->when($mandat, fn ($q) => $q->whereNotNull('membership_id'))
             ->findOrFail((string) $request->route('proposition'));
 
-        $fichier = $item->payload['fichier'] ?? null;
+        if ($enLigne) {
+            // La photo remplacée ou retirée, tant qu'elle est en ligne. Masquée d'urgence, seule l'équipe qui décide la revoit.
+            $media = $element->photoEnLigne($item, $site);
+            abort_if($media === null || ($mandat && ComparerRubrique::masquee($media)), 404);
+            $fichier = $media->only(['thumb_path', 'storage_path', 'thumb_sha256', 'sha256']);
+        } else {
+            $fichier = $item->payload['fichier'] ?? null;
+        }
         $cle = is_array($fichier) ? ($fichier['thumb_path'] ?? $fichier['storage_path'] ?? null) : null;
         $empreinte = is_array($fichier) ? ($fichier['thumb_sha256'] ?? $fichier['sha256'] ?? null) : null;
         $disque = Storage::disk('local');
         abort_unless(
-            is_string($cle) && is_string($empreinte) && str_starts_with($cle, 'media/propositions/') && $disque->exists($cle),
+            is_string($cle) && is_string($empreinte) && ! str_contains($cle, '..') && ($enLigne || str_starts_with($cle, 'media/propositions/')) && $disque->exists($cle),
             404,
         );
         $chemin = $disque->path($cle);

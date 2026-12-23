@@ -167,18 +167,19 @@ final class AdressesEcole
         return route('ecole.rubriques.agir', [$mandat, $site, $item]);
     }
 
-    public static function rubriqueApercu(Campus $site, CampusSectionProposal $item, ?SchoolMembership $mandat = null): string
+    /** L'image d'une demande : celle qu'elle propose, ou avec « avant » celle qu'elle remplace ou retire. */
+    public static function rubriqueApercu(Campus $site, CampusSectionProposal $item, ?SchoolMembership $mandat = null, ?string $image = null): string
     {
         if ($mandat === null) {
-            return route('admin.rubriques.apercu', [$site, $item]);
+            return route('admin.rubriques.apercu', array_filter([$site, $item, 'image' => $image]));
         }
         if ($site->public_number) {
-            return route('ecole.page.rubrique.apercu', self::parametresSite($site, $mandat, [
-                'proposition' => $item->id,
-            ]));
+            return route('ecole.page.rubrique.apercu', self::parametresSite($site, $mandat, array_filter([
+                'proposition' => $item->id, 'image' => $image,
+            ])));
         }
 
-        return route('ecole.rubriques.apercu', [$mandat, $site, $item]);
+        return route('ecole.rubriques.apercu', array_filter([$mandat, $site, $item, 'image' => $image]));
     }
 
     public static function formations(Campus $site, ?SchoolMembership $mandat = null): string

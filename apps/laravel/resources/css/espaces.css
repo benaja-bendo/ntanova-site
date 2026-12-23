@@ -301,6 +301,25 @@
         padding: 1rem;
         margin-block-end: 1.25rem;
     }
+    /* Comparaison d'une demande : la page aujourd'hui, puis ce qui est proposé */
+    .comparaison { margin-block: 1rem; }
+    .comparaison section + section { margin-top: 1rem; }
+    .comparaison h4 { font: 700 1rem/1.4 var(--police-interface); margin-block: 0 .35rem; }
+    .comparaison :is(dl, dt, dd, dd p, ul) { margin: 0; }
+    .comparaison dt { font-weight: 400; color: var(--texte-doux); }
+    .comparaison dl > div + div { margin-top: .65rem; }
+    .comparaison li + li { border: 0; margin: 0; padding: .25rem 0 0; }
+    .comparaison img { max-width: min(100%, 27.5rem); max-height: 20rem; border-radius: var(--rayon-s); }
+    .comparaison-texte { white-space: pre-line; }
+    .comparaison dl.comparaison-cotes { display: grid; gap: .5rem; }
+    .comparaison dl.comparaison-cotes > div { margin: 0; }
+    .comparaison-cotes > div, .comparaison-propose, .comparaison-retrait {
+        padding: .65rem .85rem;
+        border-inline-start: 3px solid var(--trait-fort);
+        background: var(--fond);
+    }
+    .comparaison .comparaison-propose { border-color: var(--marque); background: var(--fond-appui); }
+    .comparaison .comparaison-retrait { border-color: var(--erreur); }
     .champ-aide {
         display: block;
         font-size: .88rem;
@@ -331,6 +350,7 @@
         .bandeau-sortie button { min-height: 2.75rem; }
     }
     @media (min-width: 45rem) {
+        .comparaison dl.comparaison-cotes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .annuaire .entete nav { gap: 1.75rem; }
         .annuaire main { padding-top: 1.75rem; }
         .introduction { padding-inline: .5rem 2rem; margin-bottom: 0; }

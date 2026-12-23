@@ -79,11 +79,11 @@ test('cycle complet agréments : ajout lié à une formation, validation, public
     $publier = agentInterne('publication');
 
     $this->actingAs($this->mandat->user);
-    // Lien non https refusé, document_vu sans date refusé
+    // Lien non https refusé. La preuve et sa date ne regardent que NTanova : l'école n'est pas arrêtée dessus.
     $this->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'agrements']), [
         'kind' => 'agrement', 'reference' => 'Arrêté 12', 'evidence' => 'document_vu',
         'source_label' => 'Ministère', 'source_url' => 'http://exemple.cg',
-    ])->assertSessionHasErrors(['issued_on']);
+    ])->assertSessionHasErrors('source_url')->assertSessionDoesntHaveErrors(['issued_on', 'evidence']);
 
     $this->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'agrements']), [
         'program_id' => $this->formation->id,

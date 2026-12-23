@@ -1,3 +1,4 @@
+@use('App\Actions\Rubriques\ComparerRubrique')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Actions\Rubriques\ElementRubrique')
 @use('App\Models\CampusSectionProposal')
@@ -5,17 +6,18 @@
 @php
     $acteur = auth()->user();
     $action = AdressesEcole::rubriqueAgir($site, $item, $mandat);
-    $apercuUrl = AdressesEcole::rubriqueApercu($site, $item, $mandat);
     $participe = $item->participe($acteur);
     $depuisFile = (bool) ($depuisFile ?? false);
     $ouverte = in_array($item->status, CampusSectionProposal::EN_COURS, true);
+    $cible = app(ElementRubrique::class)->cible($item);
+    $comparaison = app(ComparerRubrique::class)->handle($item, $site, $mandat);
     $conflit = $ouverte ? app(ElementRubrique::class)->conflit($item, $site) : null;
     // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.
     $peutPreciser = ! $mandat && $relecture && ! $participe && in_array($item->status, ['envoyee', 'acceptee'], true);
     $peutAnnuler = ! $mandat && $relecture && ! $item->membership_id && $item->author_id === $acteur->id && $ouverte;
     $peutRefuser = ! $mandat && $decision && ! $participe && ($item->status === 'envoyee' || $conflit);
 @endphp
-<article class="dossier">
+<article class="dossier" id="demande-{{ $item->id }}">
     @if (! $mandat && $depuisFile)
         <p class="indication mt-0">
             <strong>{{ $site->institution->name }}</strong>
@@ -29,24 +31,34 @@
     <p>
         @if ($item->urgent)<span class="pastille-etat pastille-urgent">Prioritaire · Retrait urgent</span>@endif
         <strong>{{ CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section }}</strong>
-        · {{ ContenuRubrique::resume($item) }}
+        @if ($ouverte)
+            @if ($cible) · {{ $cible }}@endif
+        @else
+            · {{ ContenuRubrique::resume($item) }}
+        @endif
         · <span class="pastille-etat {{ $item->status === 'diffusee' ? 'pastille-publie' : ($item->status === 'refusee' ? 'pastille-urgent' : 'pastille-attente') }}">{{ CampusSectionProposal::ETATS[$item->status] ?? $item->status }}</span>
     </p>
     @if ($conflit)
-        <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"/>
+        <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"
+            :nouvelle="$mandat && array_key_exists($item->section, CampusSectionProposal::RUBRIQUES) ? AdressesEcole::rubrique($site, $item->section, $mandat).'#formulaire-rubrique' : null"/>
     @endif
     @if ($item->urgent && filled($item->urgent_reason))
         <p><strong>Motif d’urgence :</strong> {{ $item->urgent_reason }}</p>
     @endif
-    @if ($item->section === 'photos' && $item->operation === 'enregistrer' && in_array($item->status, CampusSectionProposal::EN_COURS, true))
-        <p><img src="{{ $apercuUrl }}" alt="Aperçu en attente de modération" width="220"></p>
+    @if ($ouverte)
+        <x-comparaison :comparaison="$comparaison"/>
+    @else
+        <details>
+            <summary>Lire cette demande en entier</summary>
+            <x-comparaison :comparaison="$comparaison"/>
+        </details>
     @endif
     @foreach ($item->dialogue ?? [] as $echange)
         <p><strong>{{ ['preciser' => 'Précision demandée', 'repondre' => 'Réponse', 'refuser' => 'Motif du refus'][$echange['geste']] ?? 'Échange' }}</strong><br>{{ $echange['texte'] }}</p>
     @endforeach
 
     @if ($mandat)
-        @if ($item->status === 'precision')
+        @if ($item->status === 'precision' && ! $conflit)
             <form method="post" action="{{ $action }}">
                 @csrf
                 <input type="hidden" name="geste" value="repondre">
@@ -75,7 +87,7 @@
                 <button type="submit" class="secondaire">Demander une précision</button>
             </form>
         @endif
-        @if ($relecture && ! $item->membership_id && $item->author_id === $acteur->id && $item->status === 'precision')
+        @if ($relecture && ! $item->membership_id && $item->author_id === $acteur->id && $item->status === 'precision' && ! $conflit)
             <form method="post" action="{{ $action }}">
                 @csrf
                 @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif

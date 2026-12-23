@@ -3,8 +3,11 @@
 namespace App\Actions\Formations;
 
 use App\Actions\Pages\ConflitElement;
+use App\Models\Campus;
 use App\Models\CampusProgram;
 use App\Models\ProgramProposal;
+use App\Models\SchoolMembership;
+use App\Support\AdressesEcole;
 use App\Support\Enseignement;
 use Illuminate\Support\Arr;
 
@@ -62,6 +65,27 @@ final class ElementFormation
         $contenu['avant'] = $enLigne;
 
         return $contenu;
+    }
+
+    /**
+     * La formation ou le groupe visé tel qu'il est en ligne maintenant ; null s'il n'y figure plus.
+     *
+     * @return array<string,mixed>|null
+     */
+    public static function enLigne(ProgramProposal $item): ?array
+    {
+        $formation = CampusProgram::query()->actifs()->where('campus_id', $item->campus_id)->find($item->program_id);
+        $edition = $formation ? ContenuFormation::edition($formation) : null;
+
+        return $item->session_code === null ? $edition : self::groupe($edition, $item->session_code);
+    }
+
+    /** Où l'école refait une demande dépassée : le même formulaire, ou son catalogue quand l'élément a quitté la page. */
+    public function reprendre(ProgramProposal $item, Campus $site, SchoolMembership $mandat): string
+    {
+        return self::enLigne($item) === null
+            ? AdressesEcole::formations($site, $mandat)
+            : AdressesEcole::formationsPreparer($site, $item->operation, $item->program_id, $item->session_code, $mandat);
     }
 
     /** Le geste demandé, avec le nom du groupe quand il en vise un. */

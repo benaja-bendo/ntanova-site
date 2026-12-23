@@ -2,6 +2,7 @@
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 @use('App\Actions\Formations\ContenuFormation')
+@use('App\Actions\Formations\ComparerFormation')
 @use('App\Actions\Formations\ElementFormation')
 @php
     $acteur = auth()->user();
@@ -12,6 +13,7 @@
     $autre = !$item->participe($acteur);
     $ouverte = in_array($etat,[...ProgramProposal::EN_PREPARATION,...ProgramProposal::EN_COURS],true);
     $conflit = $ouverte ? app(ElementFormation::class)->conflit($item) : null;
+    $comparaison = app(ComparerFormation::class)->handle($item, $site);
     // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.
     $peutAnnuler = $propose && !$autre && $ouverte;
     $peutPreciser = $interne && $autre && $relecture && in_array($etat,['envoyee','acceptee'],true);
@@ -25,10 +27,26 @@
     @endif
     <p class="contexte">{{ $mandat && $etat === 'envoyee' ? 'En cours de vérification' : ProgramProposal::ETATS[$etat] }}</p>
     @if ($conflit)
-        <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"/>
+        <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"
+            :nouvelle="$mandat ? app(ElementFormation::class)->reprendre($item, $site, $mandat) : null"/>
     @endif
     @if ($item->payload)
-        @include('formations.resume',['contenu'=>ElementFormation::apercu($item),'afficherMotif'=>$interne || $item->membership_id])
+        @if ($comparaison)
+            <p><strong>{{ $item->formation->title }}</strong></p>
+            @if ($ouverte)
+                <x-comparaison :comparaison="$comparaison"/>
+            @else
+                <details>
+                    <summary>Lire cette demande en entier</summary>
+                    <x-comparaison :comparaison="$comparaison"/>
+                </details>
+            @endif
+            @if (!$comparaison['dates'])
+                <p class="indication">Renseignement du {{ Enseignement::date($item->payload['date']) }}</p>
+            @endif
+        @else
+            @include('formations.resume',['contenu'=>ElementFormation::apercu($item),'afficherMotif'=>$interne || $item->membership_id])
+        @endif
         <p class="indication">{{ $item->membership_id ? 'Proposée par l’établissement' : 'Préparée avec NTanova' }}</p>
     @elseif ($item->formation)
         <p><strong>{{ $item->formation->title }}</strong></p>
@@ -84,7 +102,7 @@
     @foreach (($interne || $item->membership_id) ? ($item->dialogue ?? []) : [] as $echange)
         <p><strong>{{ ['preciser'=>'Précision demandée','repondre'=>'Réponse','refuser'=>'Motif du refus'][$echange['geste']] }}</strong><br>{{ $echange['texte'] }}</p>
     @endforeach
-    @if ($propose && $etat === 'precision')
+    @if ($propose && $etat === 'precision' && !$conflit)
         <form method="post" action="{{ $action }}" autocomplete="off">
             @csrf
             <input type="hidden" name="revision" value="{{ $item->revision }}">

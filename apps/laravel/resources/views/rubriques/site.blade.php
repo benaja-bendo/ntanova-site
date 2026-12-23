@@ -1,4 +1,5 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
+@use('App\Actions\Rubriques\ElementRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Models\PageProposal')
 @use('App\Support\AdressesEcole')
@@ -61,7 +62,7 @@
             <p><strong>Lieu :</strong> {{ implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood])) ?: 'Non renseigné' }}</p>
             <p><strong>Repère :</strong> {{ $site->landmark ?: 'Aucun repère renseigné' }}</p>
             @if ($site->latitude !== null && $site->longitude !== null)
-                <p><strong>Position GPS :</strong> {{ $site->latitude }}, {{ $site->longitude }} ({{ $site->position_source ?: 'source non précisée' }})</p>
+                <p><strong>Position GPS :</strong> {{ $site->latitude }}, {{ $site->longitude }} ({{ ContenuRubrique::SOURCES_POSITION[$site->position_source] ?? 'Origine non précisée' }})</p>
             @endif
         </article>
     @elseif ($rubrique === 'enseignement')
@@ -74,7 +75,7 @@
     @elseif ($rubrique === 'equipements')
         <article class="dossier">
             @forelse ($site->facts ?? [] as $fait)
-                <p><strong>{{ $fait['label'] ?? (ContenuRubrique::EQUIPEMENTS[$fait['key'] ?? ''] ?? ($fait['key'] ?? '')) }}</strong> : {{ $fait['value'] ?? '' }}@if (!empty($fait['note'])) · {{ $fait['note'] }}@endif ({{ $fait['source'] ?? '' }})</p>
+                <p><strong>{{ $fait['label'] ?? (ContenuRubrique::EQUIPEMENTS[$fait['key'] ?? ''] ?? ($fait['key'] ?? '')) }}</strong> : {{ ElementRubrique::etatEquipement($fait) }}@if (!empty($fait['note'])) · {{ $fait['note'] }}@endif{{ isset(ElementRubrique::SOURCES[$fait['source'] ?? '']) ? ' · '.ElementRubrique::SOURCES[$fait['source']] : '' }}</p>
             @empty
                 <p>Aucun équipement renseigné pour le moment.</p>
             @endforelse
@@ -431,13 +432,16 @@
             <input id="agr-custom" type="text" name="custom_kind" maxlength="80">
             <label for="agr-ref">Référence exacte du document</label>
             <input id="agr-ref" type="text" name="reference" required maxlength="160">
-            <label for="agr-ev">Preuve</label>
-            <select id="agr-ev" name="evidence" required>
-                @foreach (ContenuRubrique::PREUVES_AGREMENT as $cle => $libelle)
-                    <option value="{{ $cle }}">{{ $libelle }}</option>
-                @endforeach
-            </select>
-            <label for="agr-date">Date du document</label>
+            @if (! $mandat)
+                <label for="agr-ev">Preuve</label>
+                <select id="agr-ev" name="evidence" required>
+                    <option value="">Choisir</option>
+                    @foreach (ContenuRubrique::PREUVES_AGREMENT as $cle => $libelle)
+                        <option value="{{ $cle }}">{{ $libelle }}</option>
+                    @endforeach
+                </select>
+            @endif
+            <label for="agr-date">Date du document{{ $mandat ? ' (facultatif)' : '' }}</label>
             <input id="agr-date" type="date" name="issued_on" max="{{ $jour }}">
             <label for="agr-src">Autorité ou source</label>
             <input id="agr-src" type="text" name="source_label" required maxlength="160">
