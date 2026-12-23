@@ -53,7 +53,9 @@ test('la direction approuve une grille complète datée, une ancienne réponse n
     $actuelle = $this->get($public)->assertSee('Transport compris')->getContent();
     config(['app.url' => 'http://localhost']);
     Http::fake(['*' => Http::sequence()->push($html)->push($actuelle)]);
-    $this->artisan('pages:constater')->assertFailed();
+    $this->artisan('pages:constater')->assertSuccessful();
+    expect($nouvelle->refresh()->status)->toBe('diffuse')->and($nouvelle->check_attempts)->toBe(1);
+    $this->travel(5)->minutes();
     $this->artisan('pages:constater')->assertSuccessful();
     expect($nouvelle->refresh()->status)->toBe('constate');
     $this->post(route('accords.retirer', [$mandat, $site, 'frais', $nouvelle]), ['retrait' => 1, 'revision' => $nouvelle->revision])->assertRedirect();

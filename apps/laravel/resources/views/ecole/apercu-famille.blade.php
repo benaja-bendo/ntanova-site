@@ -22,14 +22,14 @@
     </div>
 
     @if (! empty($suivisUnifies))
-        <section class="dossier" aria-label="Modifications non encore constatées en public">
-            <h2 class="mt-0">En cours de vérification ou de constat ({{ count($suivisUnifies) }})</h2>
+        <section class="dossier" aria-label="Modifications pas encore visibles">
+            <h2 class="mt-0">En cours de vérification ({{ count($suivisUnifies) }})</h2>
             <ul>
                 @foreach ($suivisUnifies as $suivi)
                     <li>
                         @if ($suivi['urgent'])<span class="pastille-etat pastille-urgent">Urgent</span>@endif
                         <strong>{{ $suivi['titre'] }}</strong> : {{ $suivi['resume'] }}
-                        — <span class="pastille-etat pastille-attente">{{ $suivi['etat'] }}</span>
+                        — <span class="pastille-etat {{ $suivi['pastille'] }}">{{ $suivi['etat'] }}</span>
                         <a href="{{ $suivi['url'] }}">Voir le suivi</a>
                     </li>
                 @endforeach

@@ -30,7 +30,7 @@ final class SuivreFormation
             $geste = $base['geste'];
             $this->autoriser($item, $agent, $mandat, $geste);
             if ($item->revision !== (int) $base['revision']) {
-                ConflitElement::dejaTraitee(ProgramProposal::ETATS[$item->status]);
+                ConflitElement::dejaTraitee($item->etat($mandat !== null));
             }
             if ($geste === 'annuler') {
                 abort_unless(in_array($item->status, [...ProgramProposal::EN_PREPARATION, ...ProgramProposal::EN_COURS], true), 409);

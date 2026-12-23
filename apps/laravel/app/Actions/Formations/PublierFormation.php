@@ -29,13 +29,15 @@ final class PublierFormation
                 return;
             }
             if ($item->status !== 'acceptee' || ! $item->decided_by || ! $item->decided_at || $item->revision !== $revision) {
-                ConflitElement::dejaTraitee(ProgramProposal::ETATS[$item->status]);
+                ConflitElement::dejaTraitee($item->etat());
             }
             $this->element->conflit($item)?->bloquer();
             $this->suivi->origineActive($item);
             $formation = $this->appliquer($item, $site);
-            ProgramProposal::query()->where('program_id', $formation->id)->whereKeyNot($item->id)
-                ->whereIn('status', [...ProgramProposal::A_VERIFIER, 'constatee'])
+            $enLigne = [...ProgramProposal::A_VERIFIER, 'constatee'];
+            $remplacees = ProgramProposal::query()->where('program_id', $formation->id)->whereKeyNot($item->id)->whereIn('status', $enLigne)->get()
+                ->reject(fn (ProgramProposal $autre): bool => ElementFormation::encoreEnLigne($autre, $formation->fresh()));
+            ProgramProposal::query()->whereKey($remplacees->modelKeys())->whereIn('status', $enLigne)
                 ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
             $site->page_version++;
             $site->save();

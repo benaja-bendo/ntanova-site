@@ -9,8 +9,10 @@ use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Support\Enseignement;
 use App\Support\TelephoneCongo;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /** L'élément de la page qu'une proposition de rubrique remplacerait, et rien d'autre. */
@@ -18,6 +20,12 @@ final class ElementRubrique
 {
     /** Clé de la proposition où dort la valeur en ligne au moment de l'envoi. */
     public const AVANT = 'element_avant';
+
+    /** La valeur que la publication a mise en ligne : elle dit plus tard si la demande a été remplacée. */
+    public const APRES = 'element_apres';
+
+    /** Listes dont chaque entrée se publie pour elle-même. */
+    private const LISTES = ['cycles', 'teaching_languages', 'openings', 'class_sizes'];
 
     public const SOURCES = ['ecole' => 'd’après l’établissement', 'administration' => 'd’après NTanova', 'terrain' => 'vu sur place'];
 
@@ -93,6 +101,82 @@ final class ElementRubrique
         return $this->publieDepuis($item) ? new ConflitElement($this->nom($item), $texte(array_keys($actuel))) : null;
     }
 
+    /** À appeler une fois la page écrite : garde ce que la demande vient de mettre en ligne et passe ce qu'elle remplace. */
+    public function noterPublication(CampusSectionProposal $item, Campus $site): void
+    {
+        $item->payload = [self::APRES => $this->valeur($site->fresh('institution') ?? $site, $item->section, $item->operation, $item->target_key, $item->payload)] + $item->payload;
+        $item->save();
+        $this->reviserEnLigne($site, $item->section, $item->id);
+    }
+
+    /** Les demandes publiées de cette rubrique dont le contenu n'est plus en ligne : elles ne seront plus jamais vérifiées. */
+    public function reviserEnLigne(Campus $site, string $rubrique, ?string $sauf = null): void
+    {
+        $statuts = [...CampusSectionProposal::A_VERIFIER, 'constatee'];
+        CampusSectionProposal::query()->with('campus.institution')->where('institution_id', $site->institution_id)->where('section', $rubrique)
+            ->whereIn('status', $statuts)->when($sauf, fn (Builder $q) => $q->whereKeyNot($sauf))->orderBy('id')->get()
+            ->reject(fn (CampusSectionProposal $item): bool => $item->campus !== null && $this->encoreEnLigne($item, $item->campus))
+            ->each(fn (CampusSectionProposal $item): int => CampusSectionProposal::query()->whereKey($item->id)->whereIn('status', $statuts)
+                ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]));
+    }
+
+    /** Ce que cette demande a changé, et cela seul, est-il toujours en ligne ? Un champ voisin modifié depuis ne compte pas. */
+    public function encoreEnLigne(CampusSectionProposal $item, Campus $site): bool
+    {
+        $contenu = $item->payload;
+        if ($item->section === 'photos' && isset($contenu['media_id'])) {
+            return CampusMedia::query()->actifs()->whereKey($contenu['media_id'])->exists();
+        }
+        if (! isset($contenu[self::APRES])) {
+            // Demande publiée avant que cette valeur soit gardée : une publication plus récente du même élément la remplace.
+            return ! $this->publieApres($item, $item->published_at?->addSecond());
+        }
+        $apres = Arr::except($contenu[self::APRES], self::HORS_CONFLIT);
+        $avant = $contenu[self::AVANT] ?? [];
+        $actuel = $this->valeur($site, $item->section, $item->operation, $item->target_key, $contenu);
+        if ($item->section === 'equipements') {
+            [$apres, $avant] = [$this->equipements($apres['lignes']), $this->equipements($avant['lignes'] ?? [])];
+            $actuel = $this->equipements($site->facts ?? []);
+            // Un équipement retiré de la liste fait aussi partie du changement.
+            $apres += array_fill_keys(array_keys($avant), null);
+        }
+        $changes = array_filter($apres, fn (mixed $valeur, string $champ): bool => ! array_key_exists($champ, $avant) || ! ConflitElement::memes($avant[$champ], $valeur), ARRAY_FILTER_USE_BOTH);
+        foreach ($changes ?: $apres as $champ => $valeur) {
+            $enLigne = $actuel[$champ] ?? null;
+            if (in_array($champ, self::LISTES, true) && isset($avant[$champ])) {
+                // Entrée par entrée : ce qui a été ajouté y est encore, ce qui a été retiré n'est pas revenu.
+                $retirees = $this->absentes($avant[$champ], $valeur);
+                $intact = $this->absentes($this->absentes($valeur, $avant[$champ]), $enLigne) === [] && $this->absentes($retirees, $enLigne) === $retirees;
+            } else {
+                $intact = ConflitElement::memes($valeur, $enLigne);
+            }
+            if (! $intact) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** L'état montré aux familles, équipement par équipement ; redire le même état un autre jour ne change rien.
+     * @param  list<array<string,mixed>>  $lignes
+     * @return array<string,array<string,mixed>>
+     */
+    private function equipements(array $lignes): array
+    {
+        return collect($lignes)->mapWithKeys(fn (array $fait): array => [(string) ($fait['key'] ?? $fait['label'] ?? '') => Arr::only($fait, ['label', 'value', 'note'])])->all();
+    }
+
+    /** Les entrées d'une liste qui manquent dans une autre.
+     * @param  list<mixed>  $liste
+     * @param  list<mixed>  $autre
+     * @return list<mixed>
+     */
+    private function absentes(array $liste, array $autre): array
+    {
+        return array_values(array_filter($liste, fn (mixed $entree): bool => ! array_any($autre, fn (mixed $e): bool => ConflitElement::memes($e, $entree))));
+    }
+
     /**
      * L'établissement est commun à plusieurs sites : son verrou range les publications venues de deux d'entre eux.
      */
@@ -119,10 +203,19 @@ final class ElementRubrique
             return true;
         }
 
+        return $this->publieApres($item, $item->created_at, fn (Builder $q) => $q->where('campus_id', $item->campus_id)->where('base_version', '>=', $item->base_version));
+    }
+
+    /**
+     * Une autre demande publiée a-t-elle touché le même élément depuis cette date ?
+     *
+     * @param  (callable(Builder<CampusSectionProposal>): mixed)|null  $ou
+     */
+    private function publieApres(CampusSectionProposal $item, ?CarbonInterface $depuis, ?callable $ou = null): bool
+    {
         return CampusSectionProposal::query()->where('institution_id', $item->institution_id)->where('section', $item->section)
             ->whereKeyNot($item->id)->whereNotNull('published_at')
-            ->where(fn (Builder $q) => $q->where('published_at', '>=', $item->created_at)
-                ->orWhere(fn (Builder $q) => $q->where('campus_id', $item->campus_id)->where('base_version', '>=', $item->base_version)))
+            ->where(fn (Builder $q) => $q->where('published_at', '>=', $depuis)->when($ou, fn (Builder $q) => $q->orWhere($ou)))
             ->get()
             ->contains(fn (CampusSectionProposal $autre): bool => ($autre->campus_id === $item->campus_id || ($this->estCommun($item) && $this->estCommun($autre)))
                 && match ($item->section) {

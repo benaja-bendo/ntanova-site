@@ -8,7 +8,7 @@
 @endphp
 <p>
     @unless ($ouverte)<strong>{{ PageProposal::libelle($item->shifts) }}</strong><br>@endunless
-    {{ PageProposal::ETATS[$item->status] }} · demande du {{ $item->created_at->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }}
+    <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat($ecole) }}</span> · demande du {{ $item->created_at->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }}
 </p>
 @if ($conflit)
     <x-conflit :conflit="$conflit" :ecole="$ecole" :refuser="$refuser" :preciser="$preciser"/>

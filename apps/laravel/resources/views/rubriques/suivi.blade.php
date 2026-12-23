@@ -34,9 +34,9 @@
         @if ($ouverte)
             @if ($cible) · {{ $cible }}@endif
         @else
-            · {{ ContenuRubrique::resume($item) }}
+            · {{ ContenuRubrique::detail($item) }}
         @endif
-        · <span class="pastille-etat {{ $item->status === 'diffusee' ? 'pastille-publie' : ($item->status === 'refusee' ? 'pastille-urgent' : 'pastille-attente') }}">{{ CampusSectionProposal::ETATS[$item->status] ?? $item->status }}</span>
+        · <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat((bool) $mandat) }}</span>
     </p>
     @if ($conflit)
         <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"

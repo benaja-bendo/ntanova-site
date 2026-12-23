@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Pages\ConstaterPublicationBrouillon;
 use App\Actions\Pages\PublierBrouillon;
-use App\Console\Commands\ConstaterPublications;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -70,7 +69,7 @@ final class PublicationBrouillonController extends Controller
         }
 
         return to_route('admin.catalogue.index')
-            ->with('status', 'Première publication effectuée (nº '.$publie->public_number.'). Le constat sur la page anonyme reste distinct.');
+            ->with('status', 'Première publication effectuée (nº '.$publie->public_number.'). La page publique se vérifie toute seule dans les cinq minutes.');
     }
 
     public function constater(Request $request, string $site, string $proposition, ConstaterPublicationBrouillon $constater): RedirectResponse
@@ -82,20 +81,8 @@ final class PublicationBrouillonController extends Controller
             ->where('campus_id', $site)
             ->findOrFail($proposition);
 
-        $origine = rtrim((string) config('app.url'), '/');
-        if (! ConstaterPublications::origineAutorisee($origine)) {
-            return back()->withErrors([
-                'constat' => 'Le constat immédiat depuis l’interface est limité aux origines locales ou de recette autorisées.',
-            ]);
-        }
+        $constater->handle($item);
 
-        $ok = $constater->handle($item, $origine);
-
-        return back()->with(
-            'status',
-            $ok
-                ? 'Constat public confirmé : la fiche anonyme sert bien la version publiée.'
-                : 'Le constat public a échoué : '.($item->fresh()->last_check_error ?? 'vérifiez la page anonyme et réessayez.')
-        );
+        return back()->with('status', $item->refresh()->etat().'.');
     }
 }

@@ -34,7 +34,7 @@ final class PublierRubrique
                 return;
             }
             if ($item->status !== 'acceptee' || ! $item->decided_by || ! $item->decided_at || $item->revision !== $revision) {
-                ConflitElement::dejaTraitee(CampusSectionProposal::ETATS[$item->status]);
+                ConflitElement::dejaTraitee($item->etat());
             }
 
             $this->element->verrouillerCommun($item, $site);
@@ -49,7 +49,7 @@ final class PublierRubrique
             $item->published_by = $agent->id;
             $item->published_at = now();
             $item->revision++;
-            $item->save();
+            $this->element->noterPublication($item, $site);
             $item->tracer($agent, 'publier');
         }, 3);
     }
@@ -88,7 +88,7 @@ final class PublierRubrique
             );
 
             if ($item->status !== 'envoyee' || $item->revision !== $revision) {
-                ConflitElement::dejaTraitee(CampusSectionProposal::ETATS[$item->status]);
+                ConflitElement::dejaTraitee($item->etat());
             }
 
             $this->element->verrouillerCommun($item, $site);
@@ -111,7 +111,7 @@ final class PublierRubrique
             $item->published_at = $instant;
             $item->status = 'diffusee';
             $item->revision++;
-            $item->save();
+            $this->element->noterPublication($item, $site);
             $item->tracer($agent, 'decider_publication_fondateur');
 
             DB::table('publication_decisions')->insert([

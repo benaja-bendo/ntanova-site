@@ -58,17 +58,21 @@ final class MaPageController extends Controller
             ->when($mandat, fn ($q) => $q->whereNotNull('membership_id'))
             ->orderByDesc('urgent')->latest()->get();
         $enCours = $rubriquesOuvertes->whereIn('status', CampusSectionProposal::EN_COURS)->groupBy('section');
-        $rubriquesAVerifier = $rubriquesOuvertes->whereIn('status', CampusSectionProposal::A_VERIFIER)->groupBy('section');
+        // Ce qui est en ligne se dit pareil, que l'école ou NTanova l'ait demandé.
+        $rubriquesPubliees = CampusSectionProposal::query()->where('campus_id', $site->id)
+            ->whereIn('status', [...CampusSectionProposal::A_VERIFIER, 'constatee'])->get()->toBase()->groupBy('section');
 
         $formationsSuivies = ProgramProposal::query()->where('campus_id', $site->id)->aSuivre()
             ->when($mandat, fn ($q) => $q->whereNotNull('proposed_at'))
             ->latest()->get();
         $formationsEnCours = $formationsSuivies->whereNotIn('status', ProgramProposal::A_VERIFIER)->count();
-        $formationsAVerifier = $formationsSuivies->whereIn('status', ProgramProposal::A_VERIFIER)->count();
+        $formationsPubliees = ProgramProposal::query()->where('campus_id', $site->id)
+            ->whereIn('status', [...ProgramProposal::A_VERIFIER, 'constatee'])->get();
 
         $horairesSuivis = PageProposal::query()->where('campus_id', $site->id)->ouvertes()->latest()->get();
         $horairesEnCours = $horairesSuivis->whereIn('status', PageProposal::EN_COURS)->count();
-        $horairesAVerifier = $horairesSuivis->whereIn('status', PageProposal::A_VERIFIER)->count();
+        $horairesPublies = PageProposal::query()->where('campus_id', $site->id)
+            ->whereIn('status', [...PageProposal::A_VERIFIER, 'constatee'])->get();
 
         $accordsEnCours = PublicationAgreement::query()->where('campus_id', $site->id)
             ->whereIn('status', PublicationAgreement::EN_ATTENTE)->latest()->get()
@@ -90,24 +94,26 @@ final class MaPageController extends Controller
         $lienFormations = AdressesEcole::formations($site, $mandat);
         $estPubliee = $site->publication === Publication::Publiee && $site->public_number !== null;
 
-        // Ne jamais déduire « Publié » d'un simple champ présent en base : distinguer brouillon,
-        // en vérification, diffusion à constater et visible sur la page publique.
-        $statut = function (bool $rempli, int $attente, int $aVerifier = 0) use ($estPubliee): array {
+        // Une demande publiée dit elle-même si les familles la voient ; celle qui coince passe devant.
+        /** @param iterable<int, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement> $publiees */
+        $statut = function (bool $rempli, int $attente, iterable $publiees = []) use ($estPubliee, $mandat): array {
             if ($attente > 0) {
-                return ['classe' => 'attente', 'libelle' => $attente.' en vérification'];
+                return ['classe' => 'pastille-attente', 'libelle' => $attente.' en vérification'];
             }
-            if ($aVerifier > 0) {
-                return ['classe' => 'attente', 'libelle' => $aVerifier.' diffusion à vérifier'];
+            // Un retrait constaté ne décrit pas ce qui reste en ligne dans la rubrique.
+            $derniere = collect($publiees)->reject(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item->estRetrait() && $item->estEnLigne())->sortByDesc(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): array => [
+                $item->attendControle(), $item->check_attempts, $item->observed_at?->getTimestamp(),
+            ])->first();
+            if ($derniere && ($rempli || $derniere->attendControle())) {
+                return ['classe' => $derniere->pastille(), 'libelle' => $derniere->etat($mandat !== null)];
             }
-            if (! $estPubliee) {
-                return $rempli
-                    ? ['classe' => 'incomplet', 'libelle' => 'Brouillon (non publié)']
-                    : ['classe' => 'incomplet', 'libelle' => 'À compléter'];
+            if (! $rempli) {
+                return ['classe' => 'pastille-incomplet', 'libelle' => 'À compléter'];
             }
 
-            return $rempli
-                ? ['classe' => 'publie', 'libelle' => 'Visible sur la page']
-                : ['classe' => 'incomplet', 'libelle' => 'À compléter'];
+            return $estPubliee
+                ? ['classe' => 'pastille-publie', 'libelle' => 'En ligne']
+                : ['classe' => 'pastille-incomplet', 'libelle' => 'Brouillon (non publié)'];
         };
 
         $ecole = $site->institution;
@@ -124,21 +130,21 @@ final class MaPageController extends Controller
                     'titre' => 'Identité et liens',
                     'resume' => implode(' · ', array_filter([$ecole->name, $site->label, $ecole->website_url ? 'Site web' : null])),
                     'url' => $lienRubrique('identite'),
-                    'statut' => $statut(filled($ecole->name), $enCours->get('identite')?->count() ?? 0, $rubriquesAVerifier->get('identite')?->count() ?? 0),
+                    'statut' => $statut(filled($ecole->name), $enCours->get('identite')?->count() ?? 0, $rubriquesPubliees->get('identite') ?? []),
                 ],
                 [
                     'cle' => 'localisation',
                     'titre' => 'Localisation et repère',
                     'resume' => implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood, $site->landmark ? 'Repère renseigné' : null])) ?: 'À préciser',
                     'url' => $lienRubrique('localisation'),
-                    'statut' => $statut(filled($site->city) && (filled($site->landmark) || $site->latitude !== null), $enCours->get('localisation')?->count() ?? 0, $rubriquesAVerifier->get('localisation')?->count() ?? 0),
+                    'statut' => $statut(filled($site->city) && (filled($site->landmark) || $site->latitude !== null), $enCours->get('localisation')?->count() ?? 0, $rubriquesPubliees->get('localisation') ?? []),
                 ],
                 [
                     'cle' => 'photos',
                     'titre' => 'Photos et logo',
                     'resume' => $nbPhotos ? $nbPhotos.' image(s) active(s)' : 'Aucune photo publiée',
                     'url' => $lienRubrique('photos'),
-                    'statut' => $statut($nbPhotos > 0, $enCours->get('photos')?->count() ?? 0, $rubriquesAVerifier->get('photos')?->count() ?? 0),
+                    'statut' => $statut($nbPhotos > 0, $enCours->get('photos')?->count() ?? 0, $rubriquesPubliees->get('photos') ?? []),
                 ],
             ],
             'Offre et pédagogie' => [
@@ -147,14 +153,14 @@ final class MaPageController extends Controller
                     'titre' => 'Cycles, langues et horaires',
                     'resume' => $cycles !== [] ? implode(', ', $cycles) : 'Aucun cycle renseigné',
                     'url' => $lienRubrique('enseignement'),
-                    'statut' => $statut($cycles !== [], ($enCours->get('enseignement')?->count() ?? 0) + $horairesEnCours, ($rubriquesAVerifier->get('enseignement')?->count() ?? 0) + $horairesAVerifier),
+                    'statut' => $statut($cycles !== [], ($enCours->get('enseignement')?->count() ?? 0) + $horairesEnCours, $horairesPublies->toBase()->concat($rubriquesPubliees->get('enseignement') ?? [])),
                 ],
                 [
                     'cle' => 'formations',
                     'titre' => 'Formations et groupes de cours',
                     'resume' => $site->programs->isNotEmpty() ? $site->programs->count().' formation(s) active(s)' : 'Aucune formation détaillée',
                     'url' => $lienFormations,
-                    'statut' => $statut($site->programs->isNotEmpty(), $formationsEnCours, $formationsAVerifier),
+                    'statut' => $statut($site->programs->isNotEmpty(), $formationsEnCours, $formationsPubliees),
                 ],
                 [
                     'cle' => 'places_effectifs',
@@ -163,7 +169,7 @@ final class MaPageController extends Controller
                         ? count($site->openings ?? []).' annonce(s) de places · '.count($site->class_sizes ?? []).' effectif(s)'
                         : 'Non affichés publiquement',
                     'url' => $lienRubrique('places_effectifs'),
-                    'statut' => $statut($site->show_openings_public || $site->show_class_sizes_public, $enCours->get('places_effectifs')?->count() ?? 0, $rubriquesAVerifier->get('places_effectifs')?->count() ?? 0),
+                    'statut' => $statut($site->show_openings_public || $site->show_class_sizes_public, $enCours->get('places_effectifs')?->count() ?? 0, $rubriquesPubliees->get('places_effectifs') ?? []),
                 ],
             ],
             'Inscriptions et contacts' => array_values(array_filter([
@@ -172,21 +178,21 @@ final class MaPageController extends Controller
                     'titre' => 'Téléphone public',
                     'resume' => $telActif ? 'Numéro autorisé à la publication' : ($site->signboard_phone ? 'Enseigne relevée uniquement' : 'Aucun numéro public'),
                     'url' => AdressesEcole::accords($site, RubriquePublique::Telephone, $mandat),
-                    'statut' => $statut($telActif, ($accordsEnCours->get('telephone')?->count() ?? 0) + ($enCours->get('telephone')?->count() ?? 0), ($accordsAVerifier->get('telephone')?->count() ?? 0) + ($rubriquesAVerifier->get('telephone')?->count() ?? 0)),
+                    'statut' => $statut($telActif, ($accordsEnCours->get('telephone')?->count() ?? 0) + ($enCours->get('telephone')?->count() ?? 0), collect($accordsActifs->get('telephone'))->concat($rubriquesPubliees->get('telephone') ?? [])),
                 ] : null,
                 $peutFrais ? [
                     'cle' => 'frais',
                     'titre' => 'Frais de scolarité',
                     'resume' => $fraisActif ? 'Tarifs autorisés' : 'Aucun tarif publié',
                     'url' => AdressesEcole::accords($site, RubriquePublique::Frais, $mandat),
-                    'statut' => $statut($fraisActif, $accordsEnCours->get('frais')?->count() ?? 0, $accordsAVerifier->get('frais')?->count() ?? 0),
+                    'statut' => $statut($fraisActif, $accordsEnCours->get('frais')?->count() ?? 0, $accordsActifs->get('frais') ?? []),
                 ] : null,
                 [
                     'cle' => 'admissions',
                     'titre' => 'Admissions et calendrier',
                     'resume' => ! empty($site->admissions) ? count($site->admissions).' année(s) renseignée(s)' : 'Aucun dossier d’admission publié',
                     'url' => $lienRubrique('admissions'),
-                    'statut' => $statut(! empty($site->admissions), $enCours->get('admissions')?->count() ?? 0, $rubriquesAVerifier->get('admissions')?->count() ?? 0),
+                    'statut' => $statut(! empty($site->admissions), $enCours->get('admissions')?->count() ?? 0, $rubriquesPubliees->get('admissions') ?? []),
                 ],
             ])),
             'Confiance et vie de l’école' => [
@@ -195,28 +201,28 @@ final class MaPageController extends Controller
                     'titre' => 'Équipements sur place',
                     'resume' => ! empty($site->facts) ? count($site->facts).' équipement(s) renseigné(s)' : 'Non renseigné',
                     'url' => $lienRubrique('equipements'),
-                    'statut' => $statut(! empty($site->facts), $enCours->get('equipements')?->count() ?? 0, $rubriquesAVerifier->get('equipements')?->count() ?? 0),
+                    'statut' => $statut(! empty($site->facts), $enCours->get('equipements')?->count() ?? 0, $rubriquesPubliees->get('equipements') ?? []),
                 ],
                 [
                     'cle' => 'agrements',
                     'titre' => 'Références administratives',
                     'resume' => ! empty($site->accreditations) ? count($site->accreditations).' référence(s) renseignée(s)' : 'Aucune référence publiée',
                     'url' => $lienRubrique('agrements'),
-                    'statut' => $statut(! empty($site->accreditations), $enCours->get('agrements')?->count() ?? 0, $rubriquesAVerifier->get('agrements')?->count() ?? 0),
+                    'statut' => $statut(! empty($site->accreditations), $enCours->get('agrements')?->count() ?? 0, $rubriquesPubliees->get('agrements') ?? []),
                 ],
                 [
                     'cle' => 'mot_direction',
                     'titre' => 'Mot de la direction',
                     'resume' => filled($site->statement_body) ? 'Déclaré le '.Enseignement::date($site->statement_stated_on) : 'Aucun mot publié',
                     'url' => $lienRubrique('mot_direction'),
-                    'statut' => $statut(filled($site->statement_body), $enCours->get('mot_direction')?->count() ?? 0, $rubriquesAVerifier->get('mot_direction')?->count() ?? 0),
+                    'statut' => $statut(filled($site->statement_body), $enCours->get('mot_direction')?->count() ?? 0, $rubriquesPubliees->get('mot_direction') ?? []),
                 ],
                 [
                     'cle' => 'actualites',
                     'titre' => 'Actualités',
                     'resume' => ! empty($site->posts) ? count($site->posts).' actualité(s) renseignée(s)' : 'Aucune actualité publiée',
                     'url' => $lienRubrique('actualites'),
-                    'statut' => $statut(! empty($site->posts), $enCours->get('actualites')?->count() ?? 0, $rubriquesAVerifier->get('actualites')?->count() ?? 0),
+                    'statut' => $statut(! empty($site->posts), $enCours->get('actualites')?->count() ?? 0, $rubriquesPubliees->get('actualites') ?? []),
                 ],
             ],
         ];
@@ -333,7 +339,7 @@ final class MaPageController extends Controller
         $rubriques = CampusSectionProposal::query()->where('campus_id', $site->id)
             ->when($mandat, fn ($q) => $q->whereNotNull('membership_id'))
             ->latest('updated_at')->limit(30)->get();
-        $formations = ProgramProposal::query()->where('campus_id', $site->id)
+        $formations = ProgramProposal::query()->with('formation')->where('campus_id', $site->id)
             ->when($mandat, fn ($q) => $q->whereNotNull('proposed_at'))
             ->latest('updated_at')->limit(30)->get();
         $horaires = PageProposal::query()->where('campus_id', $site->id)
@@ -440,8 +446,9 @@ final class MaPageController extends Controller
             $lignes[] = [
                 'circuit' => 'rubrique',
                 'titre' => CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section,
-                'resume' => ContenuRubrique::resume($item),
-                'etat' => CampusSectionProposal::ETATS[$item->status] ?? $item->status,
+                'resume' => ContenuRubrique::detail($item),
+                'etat' => $item->etat($mandat !== null),
+                'pastille' => $item->pastille(),
                 'urgent' => $item->urgent,
                 'url' => $url,
                 'apercu_url' => $item->operation === 'enregistrer' && $site->publication === Publication::Publiee
@@ -453,9 +460,9 @@ final class MaPageController extends Controller
             $lignes[] = [
                 'circuit' => 'formation',
                 'titre' => 'Formations et groupes',
-                'resume' => ElementFormation::intitule($item)
-                    .(isset($item->payload['apres']['title']) ? ' : '.$item->payload['apres']['title'] : ''),
-                'etat' => ProgramProposal::ETATS[$item->status] ?? $item->status,
+                'resume' => ElementFormation::resume($item),
+                'etat' => $item->etat($mandat !== null),
+                'pastille' => $item->pastille(),
                 'urgent' => false,
                 'url' => AdressesEcole::formations($site, $mandat),
                 'apercu_url' => null,
@@ -466,7 +473,8 @@ final class MaPageController extends Controller
                 'circuit' => 'horaires',
                 'titre' => 'Horaires',
                 'resume' => PageProposal::libelle($item->shifts),
-                'etat' => PageProposal::ETATS[$item->status] ?? $item->status,
+                'etat' => $item->etat($mandat !== null),
+                'pastille' => $item->pastille(),
                 'urgent' => false,
                 'url' => match (true) {
                     $mandat !== null => route('horaires.fiche', [$mandat, $site]),
@@ -481,7 +489,8 @@ final class MaPageController extends Controller
                 'circuit' => 'accord',
                 'titre' => $item->section->titre(),
                 'resume' => implode(' · ', $item->lignes()),
-                'etat' => PublicationAgreement::LIBELLES[$item->status] ?? $item->status,
+                'etat' => $item->etat($mandat !== null),
+                'pastille' => $item->pastille(),
                 'urgent' => false,
                 'url' => $mandat ? AdressesEcole::accords($site, $item->section, $mandat) : route('admin.accords'),
                 'apercu_url' => null,

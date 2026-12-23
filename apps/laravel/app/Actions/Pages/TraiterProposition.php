@@ -34,7 +34,7 @@ class TraiterProposition
 
             $etat = $proposition->status;
             if ($proposition->revision !== $revision) {
-                ConflitElement::dejaTraitee(PageProposal::ETATS[$etat]);
+                ConflitElement::dejaTraitee($proposition->etat($acteur->id === $proposition->author_id));
             }
             // Une demande en cours occupe la seule place du site : l'école peut toujours la retirer et NTanova la refuser.
             $enCours = in_array($etat, PageProposal::EN_COURS, true);

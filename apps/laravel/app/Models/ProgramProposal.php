@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SuitAffichage;
 use Database\Factories\ProgramProposalFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -21,13 +22,12 @@ use Illuminate\Support\Facades\DB;
  * @property Carbon|null $proposed_at
  * @property Carbon|null $decided_at
  * @property Carbon|null $published_at
- * @property Carbon|null $observed_at
  */
 #[Hidden(['payload', 'evidence', 'dialogue', 'author_id', 'confirmed_by', 'membership_id', 'request_id'])]
 class ProgramProposal extends Model
 {
     /** @use HasFactory<ProgramProposalFactory> */
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, SuitAffichage;
 
     public const OPERATIONS = [
         'creer' => 'Ajouter une formation', 'corriger' => 'Corriger la formation', 'retirer' => 'Retirer la formation',
@@ -42,9 +42,12 @@ class ProgramProposal extends Model
     public const ETATS = [
         'preparee' => 'Question préparée', 'contactee' => 'Contact effectué', 'recue' => 'Réponse reçue',
         'envoyee' => 'En attente de relecture', 'precision' => 'Précision demandée', 'acceptee' => 'Acceptée, en attente de mise en ligne',
-        'refusee' => 'Refusée', 'retiree' => 'Proposition retirée', 'diffusee' => 'Mise en ligne à vérifier',
-        'echec' => 'Affichage à revoir', 'constatee' => 'Affichage vérifié sur la page publique', 'remplacee' => 'Version remplacée ou retirée',
+        'refusee' => 'Refusée', 'retiree' => 'Proposition retirée', 'diffusee' => 'Pas encore visible',
+        'echec' => 'Toujours pas visible', 'constatee' => 'En ligne', 'remplacee' => 'Version remplacée ou retirée',
     ];
+
+    /** Trois états d'affichage : pas encore visible, toujours pas visible, en ligne. */
+    private const AFFICHAGE = ['diffusee', 'echec', 'constatee'];
 
     public const EN_PREPARATION = ['preparee', 'contactee', 'recue'];
 
@@ -59,7 +62,7 @@ class ProgramProposal extends Model
     {
         return [
             'payload' => 'encrypted:array', 'evidence' => 'encrypted:array', 'dialogue' => 'encrypted:array',
-            'follow_up_on' => 'date', 'proposed_at' => 'datetime', 'decided_at' => 'datetime', 'published_at' => 'datetime', 'observed_at' => 'datetime',
+            'follow_up_on' => 'date', 'proposed_at' => 'datetime', 'decided_at' => 'datetime', 'published_at' => 'datetime',
         ];
     }
 

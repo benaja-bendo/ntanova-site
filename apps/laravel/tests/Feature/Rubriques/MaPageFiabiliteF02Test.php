@@ -24,6 +24,7 @@ use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 it('F02.1 : portée commune sur multisite (ETB-03), statut exact sur brouillon et date d’accord jamais pré-remplie', function () {
@@ -159,19 +160,23 @@ it('F02.2 : aperçu fidèle (Conversation, 18 h 30, Groupe complet, prévisualis
             ->push('<main><article data-fiche="720201" data-version-page="2">Pointe-Noire · Nouveau repère candidat non publié</article></main>', 200),
     ]);
 
-    expect(app(ConstaterRubrique::class)->handle($prop->fresh(), 'http://127.0.0.1:8000'))->toBeFalse();
+    config(['app.url' => 'http://127.0.0.1:8000']);
+    Log::spy();
+    expect(app(ConstaterRubrique::class)->handle($prop->fresh()))->toBeFalse();
     $prop->refresh();
-    expect($prop->status)->toBe('echec')
+    expect($prop->status)->toBe('diffusee')
         ->and($prop->check_attempts)->toBe(1)
-        ->and($prop->last_check_error)->toContain('Ancienne version');
+        ->and($prop->etat())->toStartWith('Pas encore visible, nouvel essai à ');
+    Log::shouldHaveReceived('log')->withArgs(fn (string $niveau, string $message, array $contexte): bool => str_contains($contexte['raison'], 'Ancienne version'));
 
     // Rétablissement de la bonne réponse (v2 avec le nouveau repère) : reprise via pages:constater -> constatee
-    $code = Artisan::call('pages:constater', ['--origine' => 'http://127.0.0.1:8000']);
+    $this->travel(5)->minutes();
+    $code = Artisan::call('pages:constater');
     expect($code)->toBe(0);
     $prop->refresh();
     expect($prop->status)->toBe('constatee')
         ->and($prop->observed_at)->not->toBeNull()
-        ->and($prop->last_check_error)->toBeNull();
+        ->and($prop->etat(true))->toStartWith('En ligne, vérifié à ');
 });
 
 it('F02.3 : une proposition d’horaires en échec ne bloque pas une formation ni une rubrique, les compteurs concordent et un contrôle tardif ne recouvre pas un retrait', function () {
@@ -266,7 +271,7 @@ it('F02.3 : une proposition d’horaires en échec ne bloque pas une formation n
     app(ChangerPublication::class)->handle($publieur, $site->id, $site->page_version, 'Retrait volontaire test', true);
 
     expect($propRubrique->fresh()->status)->toBe('remplacee')
-        ->and(app(ConstaterRubrique::class)->handle($clicheAvantRetrait, 'http://127.0.0.1:8000'))->toBeFalse()
+        ->and(app(ConstaterRubrique::class)->handle($clicheAvantRetrait))->toBeFalse()
         ->and($propRubrique->fresh()->status)->toBe('remplacee');
 });
 
@@ -330,16 +335,17 @@ it('F02.5 : constat anonyme d’une première publication (même sans rubrique s
         ->and($candidat->observed_at)->toBeNull()
         ->and($candidat->check_attempts)->toBe(0);
 
-    // Visible comme en attente de constat dans le tableau de bord et l'historique
+    config(['app.url' => 'http://127.0.0.1:8000']);
+    // Visible comme pas encore vérifiée dans le tableau de bord et l'historique
     $blocsAvant = collect(app(IndicateursAdmin::class)->calculer($fondateur)['blocs'])->keyBy('cle');
-    $detailAttente = collect($blocsAvant['modifications']['details'])->firstWhere('libelle', 'Diffusées, en attente de constat (tous circuits)');
+    $detailAttente = collect($blocsAvant['modifications']['details'])->firstWhere('libelle', 'Publiées, vérification prévue (tous circuits)');
     expect($detailAttente['valeur'])->toBe(1);
 
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))
         ->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'diffusee']))
         ->assertOk()
         ->assertSeeText('Répertoire local Dolisie')
-        ->assertSeeText('Relancer le constat public');
+        ->assertSeeText('Vérifier maintenant');
 
     $url = 'http://127.0.0.1:8000'.route('annuaire.fiche', [$publie->public_slug, $publie->public_number], false).'/';
     Http::fake([
@@ -353,46 +359,47 @@ it('F02.5 : constat anonyme d’une première publication (même sans rubrique s
     ]);
 
     // 1. Échec sur version périmée via pages:constater
-    expect(Artisan::call('pages:constater', ['--origine' => 'http://127.0.0.1:8000']))->toBe(1);
+    $raison = fn (string $attendue) => Log::shouldHaveReceived('log')->withArgs(fn (string $niveau, string $message, array $contexte): bool => str_contains($contexte['raison'], $attendue));
+    Log::spy();
+    expect(Artisan::call('pages:constater'))->toBe(0);
     $candidat->refresh();
-    expect($candidat->status)->toBe('echec')
+    expect($candidat->status)->toBe('publiee')
         ->and($candidat->check_attempts)->toBe(1)
-        ->and($candidat->observed_at)->toBeNull()
-        ->and($candidat->last_check_error)->toContain('Ancienne version');
+        ->and($candidat->observed_at)->toBeNull();
+    $raison('Ancienne version');
 
-    // Visible dans l'historique des échecs avec l'erreur réelle (jamais null)
-    $this->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'echec']))
+    // L'historique dit la phrase et garde le bouton de secours ; la raison reste dans le journal du serveur.
+    $this->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'diffusee']))
         ->assertOk()
-        ->assertSeeText('Ancienne version')
-        ->assertSeeText('Relancer le constat public');
+        ->assertSeeText($candidat->etat())
+        ->assertDontSeeText('Ancienne version')
+        ->assertSeeText('Vérifier maintenant');
 
     // 2. Échec sur fuite de référence privée
-    expect(app(ConstaterPublicationBrouillon::class)->handle($candidat, 'http://127.0.0.1:8000'))->toBeFalse();
+    expect(app(ConstaterPublicationBrouillon::class)->handle($candidat))->toBeFalse();
     $candidat->refresh();
-    expect($candidat->status)->toBe('echec')
-        ->and($candidat->check_attempts)->toBe(2)
-        ->and($candidat->last_check_error)->toContain('Fuite détectée');
+    expect($candidat->status)->toBe('publiee')
+        ->and($candidat->check_attempts)->toBe(2);
+    $raison('Fuite détectée');
 
     // 3. Reprise depuis l'action d'administration (origine locale autorisée) -> constatee
-    config(['app.url' => 'http://127.0.0.1:8000']);
     $this->post(route('admin.catalogue.publier.constater', [$publie, $candidat]))
         ->assertRedirect()
-        ->assertSessionHas('status', 'Constat public confirmé : la fiche anonyme sert bien la version publiée.');
+        ->assertSessionHas('status', $candidat->refresh()->etat().'.');
+    expect($candidat->etat())->toStartWith('En ligne, vérifié à ');
 
-    $candidat->refresh();
     expect($candidat->status)->toBe('constatee')
         ->and($candidat->check_attempts)->toBe(3)
-        ->and($candidat->observed_at)->not->toBeNull()
-        ->and($candidat->last_check_error)->toBeNull();
+        ->and($candidat->observed_at)->not->toBeNull();
 
-    // L'historique affiche la vraie date de constat et le compteur d'attente/échec retombe à 0
+    // L'historique affiche l'heure de la vérification et le compteur d'attente/échec retombe à 0
     $this->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'constatee']))
         ->assertOk()
-        ->assertSeeText('Constaté le');
+        ->assertSeeText($candidat->etat());
 
     $blocsApres = collect(app(IndicateursAdmin::class)->calculer($fondateur)['blocs'])->keyBy('cle');
-    $detailAttenteApres = collect($blocsApres['modifications']['details'])->firstWhere('libelle', 'Diffusées, en attente de constat (tous circuits)');
-    $detailEchecApres = collect($blocsApres['modifications']['details'])->firstWhere('libelle', 'En échec de constat (à reprendre)');
+    $detailAttenteApres = collect($blocsApres['modifications']['details'])->firstWhere('libelle', 'Publiées, vérification prévue (tous circuits)');
+    $detailEchecApres = collect($blocsApres['modifications']['details'])->firstWhere('libelle', 'Toujours pas visibles (tous circuits)');
     expect($detailAttenteApres['valeur'])->toBe(0)
         ->and($detailEchecApres['valeur'])->toBe(0);
 });

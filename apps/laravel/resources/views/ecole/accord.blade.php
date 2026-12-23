@@ -41,7 +41,7 @@
     <h2>Suivi des accords</h2>
     @forelse ($historique as $item)
         <article class="dossier">
-            <x-version-accord :item="$item"/>
+            <x-version-accord :item="$item" ecole/>
             @if ($item->answer)<p>{{ $item->answer }}</p>@endif
             @unless ($item->closed_at)
                 <form method="post" action="{{ AdressesEcole::accordsRetirer($site, $rubrique, $item, $mandat) }}">

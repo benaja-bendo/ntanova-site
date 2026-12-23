@@ -237,6 +237,10 @@ test('deux demandes différentes se distinguent sur « Ma page » sans l’ouvri
     $page = $this->actingAs($this->mandat->user)->get(route('ecole.page.hub', $this->site->public_number))->assertOk();
     foreach (array_keys($attendus) as $mots) {
         expect($resumes->implode(' | '))->toContain($mots);
+    }
+    // La page a déjà nommé la rubrique : elle ne la répète pas.
+    foreach (['Équipements sur place · Eau (absent), Salle informatique', 'et 2 autres', 'et 1 autre', 'Localisation et repère · Brazzaville · Moungali · Portail bleu',
+        'Places et effectifs · Places : Collège, Lycée · Effectifs : Collège', 'Places et effectifs · plus rien d’annoncé'] as $mots) {
         $page->assertSeeText($mots);
     }
 });

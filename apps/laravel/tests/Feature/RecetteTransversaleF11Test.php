@@ -152,7 +152,8 @@ it('F11.2 : invitation direction -> délégation -> proposition -> précision ->
 
     $url = 'http://127.0.0.1:8000'.route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';
     Http::fake([$url => Http::response('<main><article data-fiche="799201" data-version-page="2">Dolisie · En face du rond-point central</article></main>', 200)]);
-    expect(app(ConstaterRubrique::class)->handle($prop->fresh(), 'http://127.0.0.1:8000'))->toBeTrue();
+    config(['app.url' => 'http://127.0.0.1:8000']);
+    expect(app(ConstaterRubrique::class)->handle($prop->fresh()))->toBeTrue();
     expect($prop->fresh()->status)->toBe('constatee');
 
     // Révocation du secrétariat en cours -> nouvelle saisie immédiatement bloquée
@@ -324,8 +325,11 @@ it('F11.6 : non-réapparition après rejeu de tâches, anciens constats, accords
     $url = 'http://127.0.0.1:8000'.route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';
     Http::fake([$url => Http::response('<main><article data-fiche="799601" data-version-page="2">Ancien cache</article></main>', 200)]);
 
-    expect(app(ConstaterPublicationBrouillon::class)->handle($anciennePub->fresh(), 'http://127.0.0.1:8000'))->toBeFalse();
-    Artisan::call('pages:constater', ['--origine' => 'http://127.0.0.1:8000']);
+    config(['app.url' => 'http://127.0.0.1:8000']);
+    expect(app(ConstaterPublicationBrouillon::class)->handle($anciennePub->fresh()))->toBeFalse();
+    Artisan::call('pages:constater');
+    Http::assertNothingSent();
+    expect($anciennePub->fresh()->status)->toBe('remplacee');
 
     $site->refresh();
     expect($site->publication)->toBe(Publication::Retiree)

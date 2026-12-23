@@ -18,6 +18,7 @@ use App\Actions\Mandats\SuspendreMandat;
 use App\Actions\Pages\ProposerHoraires;
 use App\Actions\Pages\PublierHoraires;
 use App\Actions\Pages\TraiterProposition;
+use App\Actions\Rubriques\ConstaterRubrique;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Scolarite\GererInscription;
 use App\Actions\Scolarite\InstruireRattachement;
@@ -27,11 +28,13 @@ use App\Enums\Publication;
 use App\Enums\Role;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
+use App\Models\CampusSectionProposal;
 use App\Models\Institution;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 
 /**
@@ -83,6 +86,7 @@ class ActeurConcurrent
             'publier-horaires' => ['fait' => app(PublierHoraires::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 2) === null],
             'retirer-horaires' => ['fait' => app(TraiterProposition::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 'retirer', 2, null, $a['mandat'], $a['site']) === null],
             'publier-rubrique' => ['fait' => app(PublierRubrique::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['demande'], 2) === null],
+            'controler-rubrique' => ['en_ligne' => $this->controler($a['demande'], $a['page'])],
             'accorder' => $this->mandat(app(AccorderMandat::class)->handle(
                 User::findOrFail($a['compte']),
                 RoleEcole::from($a['role']),
@@ -102,6 +106,20 @@ class ActeurConcurrent
             'attribuer-role-administrateur' => ['role' => User::findOrFail($a['compte'])->assignRole(Role::Administrateur) !== null],
             default => throw new InvalidArgumentException("Geste inconnu : $geste"),
         };
+    }
+
+    /** Contrôle une rubrique en tenant la page déjà lue au rendez-vous 7311, le temps que l'autre geste arrive. */
+    private function controler(string $demande, string $page): bool
+    {
+        config(['app.url' => 'http://127.0.0.1:8120']);
+        Http::fake(function () use ($page) {
+            DB::select('select pg_advisory_lock_shared(7311, 1)');
+            DB::select('select pg_advisory_unlock_shared(7311, 1)');
+
+            return Http::response($page, $page === '' ? 503 : 200);
+        });
+
+        return app(ConstaterRubrique::class)->handle(CampusSectionProposal::findOrFail($demande));
     }
 
     /**

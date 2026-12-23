@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SuitAffichage;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,14 +17,11 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $source_date
  * @property Carbon|null $decided_at
  * @property Carbon|null $published_at
- * @property Carbon|null $observed_at
- * @property int $check_attempts
- * @property string|null $last_check_error
  */
 #[Hidden(['source_reference', 'reason', 'snapshot', 'author_id'])]
 class CampusPublicationProposal extends Model
 {
-    use HasUuids;
+    use HasUuids, SuitAffichage;
 
     public const ORIGINES = [
         'relais' => 'Relevé ou correction de relais',
@@ -36,19 +34,22 @@ class CampusPublicationProposal extends Model
     public const ETATS = [
         'preparee' => 'Version préparée (non publique)',
         'acceptee' => 'Acceptée, en attente de publication',
-        'publiee' => 'Publiée, affichage à vérifier',
-        'echec' => 'Échec de constat (à reprendre)',
-        'constatee' => 'Constatée sur la page publique',
+        'publiee' => 'Pas encore visible',
+        'echec' => 'Toujours pas visible',
+        'constatee' => 'En ligne',
         'refusee' => 'Refusée',
         'retiree' => 'Retirée',
-        'remplacee' => 'Remplacée par une version plus récente',
+        'remplacee' => 'Version remplacée ou retirée',
     ];
+
+    /** Trois états d'affichage : pas encore visible, toujours pas visible, en ligne. */
+    private const AFFICHAGE = ['publiee', 'echec', 'constatee'];
 
     public const OUVERTES = ['preparee', 'acceptee'];
 
     public const A_VERIFIER = ['publiee', 'echec'];
 
-    protected $attributes = ['revision' => 1, 'founder_exception' => false, 'check_attempts' => 0];
+    protected $attributes = ['revision' => 1, 'founder_exception' => false];
 
     /** @return array<string,string> */
     protected function casts(): array
@@ -61,8 +62,6 @@ class CampusPublicationProposal extends Model
             'snapshot' => 'encrypted:array',
             'decided_at' => 'datetime',
             'published_at' => 'datetime',
-            'observed_at' => 'datetime',
-            'check_attempts' => 'integer',
         ];
     }
 

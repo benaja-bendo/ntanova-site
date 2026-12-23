@@ -4,7 +4,7 @@
         <article>
             <h3>{{ $p->campus->institution->name }} · {{ $p->campus->displayName() }}</h3>
             <p>{{ $p::libelle($p->shifts) }}</p>
-            <p>{{ $p::ETATS[$p->status] }}</p>
+            <p><span class="pastille-etat {{ $p->pastille() }}">{{ $p->etat() }}</span></p>
             @if ($p->status === 'acceptee' && $p->campus->private_status !== 'ouvert')
                 <p>Espace de l’école suspendu : la publication attend sa réouverture.</p>
             @elseif ($p->status === 'acceptee' && ($conflit = app(\App\Actions\Pages\ElementHoraires::class)->conflit($p, $p->campus)))

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SuitAffichage;
 use Database\Factories\PageProposalFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 class PageProposal extends Model
 {
     /** @use HasFactory<PageProposalFactory> */
-    use HasFactory, HasUuids;
+    use HasFactory, HasUuids, SuitAffichage;
 
     public const HORAIRES = [
         'matin' => 'Le matin',
@@ -37,11 +38,14 @@ class PageProposal extends Model
         'acceptee' => 'Acceptée, en attente de mise en ligne',
         'refusee' => 'Refusée',
         'retiree' => 'Retirée par l’auteur',
-        'diffusee' => 'En attente de vérification sur la page publique',
-        'echec' => 'Mise en ligne à vérifier',
-        'constatee' => 'Visible sur la page publique',
+        'diffusee' => 'Pas encore visible',
+        'echec' => 'Toujours pas visible',
+        'constatee' => 'En ligne',
         'remplacee' => 'Version remplacée ou retirée',
     ];
+
+    /** Trois états d'affichage : pas encore visible, toujours pas visible, en ligne. */
+    private const AFFICHAGE = ['diffusee', 'echec', 'constatee'];
 
     /** À décider ou à publier : une seule à la fois pour un site. */
     public const EN_COURS = ['envoyee', 'precision', 'acceptee'];
@@ -110,10 +114,11 @@ class PageProposal extends Model
         return implode(' · ', $libelles).(count($choix) === 1 && in_array($choix[0], ['matin', 'apres_midi'], true) ? ' seulement' : '');
     }
 
-    public function tracer(User $acteur, string $geste): void
+    public function tracer(?User $acteur, string $geste): void
     {
-        activity('page')->performedOn($this)->causedBy($acteur)->event($geste)
-            ->withProperties(['site' => $this->campus_id, 'revision' => $this->revision, 'etat' => $this->status])
+        $trace = activity('page')->performedOn($this)->event($geste);
+        $acteur ? $trace->causedBy($acteur) : $trace->causedByAnonymous();
+        $trace->withProperties(['site' => $this->campus_id, 'revision' => $this->revision, 'etat' => $this->status])
             ->log('Suivi de la page');
     }
 }

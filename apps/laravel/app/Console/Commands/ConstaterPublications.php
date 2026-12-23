@@ -12,61 +12,60 @@ use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
+use App\Support\SitePublic;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Throwable;
 
-#[Signature('pages:constater {--origine= : Origine HTTP locale autorisée pour le constat}')]
-#[Description('Vérifier anonymement les horaires, accords, formations et rubriques servis sur l’origine autorisée.')]
+#[Signature('pages:constater')]
+#[Description('Relire la page publique après chaque publication et noter ce que voient les familles.')]
 class ConstaterPublications extends Command
 {
+    /** Le passage suivant arrive cinq minutes après : ce qui reste l'attend, dans l'ordre. */
+    private const MINUTES = 4;
+
     public function handle(
-        ConstaterHoraires $constater,
+        SitePublic $public,
+        ConstaterHoraires $horaires,
         ConstaterAccord $accord,
         ConstaterFormation $formation,
         ConstaterRubrique $rubrique,
         ConstaterPublicationBrouillon $premiere,
     ): int {
-        $origineOption = $this->option('origine');
-        $origine = rtrim(is_string($origineOption) && $origineOption !== '' ? $origineOption : (string) config('app.url'), '/');
-
-        if (! self::origineAutorisee($origine)) {
-            $this->error('Vérification réservée à une origine locale ou de recette autorisée (reçu : '.$origine.').');
+        if ($public->origine() === null) {
+            $this->error('Aucune page relue : APP_URL doit être l’adresse https du site public.');
 
             return self::FAILURE;
         }
 
-        $succes = $echecs = 0;
-        foreach (PageProposal::query()->whereIn('status', ['diffusee', 'echec'])->lazyById(50) as $item) {
-            $constater->handle($item, $origine) ? $succes++ : $echecs++;
-        }
-        foreach (PublicationAgreement::query()->whereIn('status', ['diffuse', 'echec'])->lazyById(50) as $item) {
-            if ($item->expire()) {
-                continue;
+        $fin = now()->addMinutes(self::MINUTES);
+        $enLigne = $autres = 0;
+        foreach ([
+            [PageProposal::query()->aControler(), $horaires],
+            [PublicationAgreement::query()->aControler(), $accord],
+            [ProgramProposal::query()->aControler(), $formation],
+            [CampusSectionProposal::query()->aControler(), $rubrique],
+            [CampusPublicationProposal::query()->aControler(), $premiere],
+        ] as [$demandes, $controle]) {
+            foreach ($demandes->lazyById(50) as $item) {
+                if (now()->greaterThan($fin)) {
+                    break 2;
+                }
+                if ($item instanceof PublicationAgreement && $item->expire()) {
+                    continue;
+                }
+                try {
+                    $controle->handle($item) ? $enLigne++ : $autres++;
+                } catch (Throwable $erreur) {
+                    // Une demande illisible n'empêche jamais de vérifier les autres.
+                    report($erreur);
+                    $autres++;
+                }
             }
-            $accord->handle($item, $origine) ? $succes++ : $echecs++;
         }
-        foreach (ProgramProposal::query()->whereIn('status', ProgramProposal::A_VERIFIER)->lazyById(50) as $item) {
-            $formation->handle($item, $origine) ? $succes++ : $echecs++;
-        }
-        foreach (CampusSectionProposal::query()->whereIn('status', CampusSectionProposal::A_VERIFIER)->lazyById(50) as $item) {
-            $rubrique->handle($item, $origine) ? $succes++ : $echecs++;
-        }
-        foreach (CampusPublicationProposal::query()->whereIn('status', CampusPublicationProposal::A_VERIFIER)->lazyById(50) as $item) {
-            $premiere->handle($item, $origine) ? $succes++ : $echecs++;
-        }
+        $this->info("$enLigne changement(s) en ligne, $autres à relire ou remplacé(s).");
 
-        $this->info("$succes fiche(s) vérifiée(s), $echecs à revoir.");
-
-        return $echecs ? self::FAILURE : self::SUCCESS;
-    }
-
-    public static function origineAutorisee(string $origine): bool
-    {
-        if (! app()->environment(['local', 'testing'])) {
-            return false;
-        }
-
-        return preg_match('#^https?://(127\.0\.0\.1|localhost|[a-z0-9-]+\.localhost|[a-z0-9-]+\.test)(:[0-9]{1,5})?$#iD', $origine) === 1;
+        return self::SUCCESS;
     }
 }

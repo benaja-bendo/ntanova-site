@@ -46,8 +46,12 @@ test('seule la dernière version approuvée est servie puis constatée, un retra
     Http::fake(['http://127.0.0.1:8120'.$url => Http::sequence()
         ->push('Indisponible', 503)->push(str_replace('Toute la journée', 'Le soir', $html))->push($html)]);
     foreach ([1, 2] as $essai) {
-        $this->artisan('pages:constater')->assertFailed();
-        expect($item->refresh()->status)->toBe('echec');
+        // Une panne ne fait plus échouer le passage ; la demande attend son prochain essai, pas avant l'heure dite.
+        $this->artisan('pages:constater')->assertSuccessful();
+        expect($item->refresh()->status)->toBe('diffusee')->and($item->check_attempts)->toBe($essai)->and($item->observed_at)->toBeNull();
+        $this->artisan('pages:constater')->assertSuccessful();
+        Http::assertSentCount($essai);
+        $this->travel(15)->minutes();
     }
     $this->artisan('pages:constater')->assertSuccessful();
     expect($item->refresh()->status)->toBe('constatee');
@@ -109,7 +113,7 @@ test('la vérification locale refuse un hôte externe et perd devant un retrait 
     $this->artisan('pages:constater')->assertFailed();
     Http::assertNothingSent();
     config(['app.url' => 'http://localhost']);
-    $this->artisan('pages:constater')->assertFailed();
+    $this->artisan('pages:constater')->assertSuccessful();
     expect($item->refresh()->status)->toBe('remplacee');
 });
 

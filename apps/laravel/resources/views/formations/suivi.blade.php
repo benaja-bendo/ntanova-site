@@ -25,7 +25,7 @@
     @if ($interne)
         <p><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
     @endif
-    <p class="contexte">{{ $mandat && $etat === 'envoyee' ? 'En cours de vérification' : ProgramProposal::ETATS[$etat] }}</p>
+    <p><span class="pastille-etat {{ $item->pastille() }}">{{ $mandat && $etat === 'envoyee' ? 'En cours de vérification' : $item->etat((bool) $mandat) }}</span></p>
     @if ($conflit)
         <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"
             :nouvelle="$mandat ? app(ElementFormation::class)->reprendre($item, $site, $mandat) : null"/>
@@ -50,9 +50,6 @@
         <p class="indication">{{ $item->membership_id ? 'Proposée par l’établissement' : 'Préparée avec NTanova' }}</p>
     @elseif ($item->formation)
         <p><strong>{{ $item->formation->title }}</strong></p>
-    @endif
-    @if ($item->observed_at)
-        <p>Contrôle du {{ Enseignement::date($item->observed_at) }}</p>
     @endif
     @if ($item->follow_up_on)
         <p>À revoir le {{ Enseignement::date($item->follow_up_on) }}</p>
@@ -150,6 +147,6 @@
         <p><a href="{{ $mandat ? AdressesEcole::formations($site, $mandat) : ($relecture ? route('admin.formations.site',$site) : $site->adressePublique().'/') }}">Revoir le catalogue de ce site</a></p>
     @endif
     @if (in_array($etat,[...ProgramProposal::A_VERIFIER,'constatee'],true))
-        <p><a href="{{ $site->adressePublique() }}/?formation={{ $item->formation->public_code }}">Vérifier le lien public</a></p>
+        <p><a href="{{ $site->adressePublique() }}/?formation={{ $item->formation->public_code }}">Voir sur la page publique</a></p>
     @endif
 </article>

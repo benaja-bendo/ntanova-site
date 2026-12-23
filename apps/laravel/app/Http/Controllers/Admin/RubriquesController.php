@@ -75,7 +75,7 @@ final class RubriquesController extends Controller
         $champs = $request->validate(['revision' => 'required|integer|min:1']);
         $publier->handle($request->user(), $site, $proposition, (int) $champs['revision']);
 
-        return to_route('admin.rubriques.index')->with('status', 'Mise en ligne enregistrée sur la page publique.');
+        return to_route('admin.rubriques.index')->with('status', 'Mise en ligne enregistrée. La page publique se vérifie toute seule dans les cinq minutes.');
     }
 
     public function publierFondateur(Request $request, string $site, string $proposition, PublierRubrique $publier): RedirectResponse
@@ -94,6 +94,6 @@ final class RubriquesController extends Controller
             return back()->withErrors($erreur->validator);
         }
 
-        return back()->with('status', 'Correction publiée par voie fondateur (D1). Le constat sur la page publique reste distinct.');
+        return back()->with('status', 'Correction publiée par voie fondateur (D1). La page publique se vérifie toute seule dans les cinq minutes.');
     }
 }

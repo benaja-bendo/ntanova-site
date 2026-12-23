@@ -80,6 +80,29 @@ final class ElementFormation
         return $item->session_code === null ? $edition : self::groupe($edition, $item->session_code);
     }
 
+    /** Ce que cette demande a changé, et cela seul, est-il toujours en ligne ? Un autre groupe publié depuis ne compte pas. */
+    public static function encoreEnLigne(ProgramProposal $item, ?CampusProgram $formation): bool
+    {
+        if (! $formation || $item->operation === 'retirer') {
+            return $formation?->retired_at !== null;
+        }
+        if ($formation->retired_at !== null) {
+            return false;
+        }
+        $enLigne = ContenuFormation::edition($formation);
+        $apres = $item->payload['apres'];
+        if (! in_array($item->operation, ['creer', 'corriger'], true)) {
+            $groupe = $item->operation === 'ajouter_groupe' ? Arr::last($apres['sessions']) : self::groupe($apres, $item->session_code);
+
+            return $groupe == self::groupe($enLigne, $groupe['code'] ?? $item->session_code);
+        }
+        $avant = $item->payload['avant'] ?? [];
+        $offre = Arr::except($apres, 'sessions');
+        $changes = array_filter($offre, fn (mixed $valeur, string $champ): bool => ! array_key_exists($champ, $avant) || $avant[$champ] != $valeur, ARRAY_FILTER_USE_BOTH);
+
+        return array_all($changes ?: $offre, fn (mixed $valeur, string $champ): bool => ($enLigne[$champ] ?? null) == $valeur);
+    }
+
     /** Où l'école refait une demande dépassée : le même formulaire, ou son catalogue quand l'élément a quitté la page. */
     public function reprendre(ProgramProposal $item, Campus $site, SchoolMembership $mandat): string
     {
@@ -95,6 +118,14 @@ final class ElementFormation
         $nom = $groupe['avant']['title'] ?? $groupe['apres']['title'] ?? null;
 
         return ProgramProposal::OPERATIONS[$item->operation].($nom === null ? '' : ' « '.$nom.' »');
+    }
+
+    /** Le geste et la formation qu'il touche, pour une liste ou un historique. */
+    public static function resume(ProgramProposal $item): string
+    {
+        $formation = $item->payload['apres']['title'] ?? $item->formation?->title;
+
+        return self::intitule($item).($formation === null ? '' : ' : '.$formation);
     }
 
     /**

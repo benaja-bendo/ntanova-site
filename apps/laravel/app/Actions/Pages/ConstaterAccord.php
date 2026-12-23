@@ -7,43 +7,24 @@ use App\Models\PublicationAgreement;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Database\Eloquent\Model;
 
-class ConstaterAccord
+/** @extends VerifierAffichage<PublicationAgreement> */
+final class ConstaterAccord extends VerifierAffichage
 {
-    public function handle(PublicationAgreement $accord, string $origine): bool
+    /** Une nouvelle édition clôt la précédente en paraissant : un accord ouvert est toujours celui de la page. */
+    protected function encoreEnLigne(Model $item, Campus $site): bool
     {
-        $site = Campus::query()->publiques()->find($accord->campus_id);
-        if (! $site || ! $accord->intact() || $accord->expire()) {
-            return false;
-        }
-        $url = $origine.route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';
-        try {
-            $reponse = Http::withoutRedirecting()->timeout(4)->withHeaders(['Cache-Control' => 'no-cache'])->get($url);
-            $conforme = $reponse->ok() && $this->conforme($reponse->body(), $site, $accord);
-        } catch (ConnectionException) {
-            $conforme = false;
-        }
-
-        return DB::transaction(function () use ($accord, $site, $conforme): bool {
-            $actuel = Campus::query()->publiques()->lockForUpdate()->find($site->id);
-            $item = PublicationAgreement::query()->lockForUpdate()->findOrFail($accord->id);
-            if (! $actuel || $actuel->public_number !== $site->public_number || $actuel->public_slug !== $site->public_slug ||
-                ! in_array($item->status, ['diffuse', 'echec'], true) || $item->revision !== $accord->revision ||
-                $item->fingerprint !== $accord->fingerprint || ! $item->intact() || $item->expire()) {
-                return false;
-            }
-            $item->observed_at = $conforme ? now() : null;
-            $item->status = $conforme ? 'constate' : 'echec';
-            $item->revision++;
-            $item->save();
-            $item->tracer(null, $item->status);
-
-            return $conforme;
-        });
+        return $item->closed_at === null;
     }
+
+    protected function defaut(Model $item, Campus $site): ?string
+    {
+        return $this->conforme($this->public->fiche($site), $site, $item) ? null : 'La rubrique servie n’est pas celle de l’accord publié.';
+    }
+
+    /** Seule une personne clôt un accord : le contrôle n'y touche pas. */
+    protected function remplacer(Model $item): void {}
 
     private function conforme(string $html, Campus $site, PublicationAgreement $accord): bool
     {

@@ -32,7 +32,7 @@ final class SuivreRubrique
             $geste = $base['geste'];
             $this->autoriser($item, $agent, $mandat, $geste);
             if ($item->revision !== (int) $base['revision']) {
-                ConflitElement::dejaTraitee(CampusSectionProposal::ETATS[$item->status]);
+                ConflitElement::dejaTraitee($item->etat($mandat !== null));
             }
 
             if ($geste === 'annuler') {

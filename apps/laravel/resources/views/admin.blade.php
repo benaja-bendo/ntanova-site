@@ -27,7 +27,7 @@
         @if ($relecture || $publication)
             <p><a href="{{ route('admin.formations.index') }}">Formations et groupes de cours</a></p>
             <p><a href="{{ route('admin.rubriques.index') }}">Photos, admissions, agréments et actualités</a></p>
-            <p><a href="{{ route('admin.historique') }}">Historique des décisions et constats</a></p>
+            <p><a href="{{ route('admin.historique') }}">Historique des décisions et des mises en ligne</a></p>
         @endif
         @if (auth()->user()->roles()->whereIn('name', ['administrateur', 'fondateur'])->where('guard_name', 'web')->exists() && Route::has('admin.messages.index'))
             <p><a href="{{ route('admin.messages.index') }}">Messages reçus</a></p>

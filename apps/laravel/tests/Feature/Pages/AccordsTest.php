@@ -73,11 +73,16 @@ test('la confirmation de la fiche ne remplace ni l’accord ni la vérification 
     $this->assertDatabaseCount('page_proposals', 0);
     Http::fake(['*' => Http::sequence()->push(str_replace('242000000000', '242000000001', $html))->push(str_replace('data-edition="1"', 'data-edition="0"', $html))->push($html)]);
     config(['app.url' => 'http://localhost']);
-    $this->artisan('pages:constater')->assertFailed();
-    $this->artisan('pages:constater')->assertFailed();
-    expect($item->refresh()->status)->toBe('echec');
+    $revision = $item->refresh()->revision;
+    foreach ([1, 2] as $essai) {
+        $this->artisan('pages:constater')->assertSuccessful();
+        expect($item->refresh()->status)->toBe('diffuse')->and($item->check_attempts)->toBe($essai)->and($item->observed_at)->toBeNull();
+        $this->travel(15)->minutes();
+    }
     $this->artisan('pages:constater')->assertSuccessful();
     expect($item->refresh()->status)->toBe('constate')->and($item->observed_at)->not->toBeNull()
+        // Le formulaire de retrait déjà ouvert à l'école reste valable.
+        ->and($item->revision)->toBe($revision)
         ->and(Activity::where('log_name', 'accords')->get()->toJson())->not->toContain('242000000000');
 });
 
@@ -143,7 +148,7 @@ test('le retrait pendant la lecture anonyme prime, la réouverture ne republie a
 
         return Http::response($html);
     });
-    expect(app(ConstaterAccord::class)->handle($item->refresh(), 'http://localhost'))->toBeFalse()
+    expect(app(ConstaterAccord::class)->handle($item->refresh()))->toBeFalse()
         ->and($item->refresh()->status)->toBe('retire');
     $this->get($public)->assertNotFound();
     app(ChangerPublication::class)->handle($publication, $site->id, $site->refresh()->page_version, 'Ouverture à l’examen', false);

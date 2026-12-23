@@ -98,7 +98,7 @@ export function environnement() {
     MAIL_FROM_ADDRESS: 'courrier@ntanova.test',
     MAIL_FROM_NAME: 'NTanova',
     LOG_CHANNEL: 'single',
-    LOG_LEVEL: 'error',
+    LOG_LEVEL: 'warning',
     BROADCAST_CONNECTION: 'null',
     SESSION_DRIVER: 'database',
     SESSION_ENCRYPT: 'true',

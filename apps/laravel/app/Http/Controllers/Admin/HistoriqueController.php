@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Formations\ElementFormation;
 use App\Actions\Rubriques\ContenuRubrique;
-use App\Console\Commands\ConstaterPublications;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -12,6 +12,7 @@ use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Models\User;
+use App\Support\SitePublic;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ final class HistoriqueController extends Controller
 {
     public const PAR_PAGE = 25;
 
-    public function index(Request $request): View
+    public function index(Request $request, SitePublic $public): View
     {
         $acteur = $request->user();
         abort_unless($acteur->peutEnInterne('relire') || $acteur->peutEnInterne('publier'), 403);
@@ -211,12 +212,11 @@ final class HistoriqueController extends Controller
                     'origine' => $item->membership_id ? 'École' : ($item->founder_exception ? 'Fondateur (D1)' : 'NTanova'),
                     'auteur_id' => $item->author_id,
                     'decideur_id' => $item->decided_by,
-                    'resume' => ContenuRubrique::resume($item),
-                    'statut' => CampusSectionProposal::ETATS[$item->status] ?? $item->status,
+                    'resume' => ContenuRubrique::detail($item),
+                    'statut' => $item->etat(),
+                    'pastille' => $item->pastille(),
                     'statut_brut' => $item->status,
                     'urgent' => (bool) $item->urgent,
-                    'constate_le' => $item->observed_at,
-                    'erreur_constat' => $item->last_check_error,
                     'url_corriger' => $item->campus && array_key_exists($item->section, CampusSectionProposal::RUBRIQUES)
                         ? route('admin.rubriques.site', [$item->campus, $item->section])
                         : null,
@@ -226,7 +226,7 @@ final class HistoriqueController extends Controller
         }
 
         if ($idsParSource->has('formations')) {
-            foreach (ProgramProposal::query()->with('campus.institution')->whereIn('id', $idsParSource['formations'])->get() as $item) {
+            foreach (ProgramProposal::query()->with(['campus.institution', 'formation'])->whereIn('id', $idsParSource['formations'])->get() as $item) {
                 $indexes['formations:'.$item->id] = [
                     'source' => 'formations',
                     'id' => $item->id,
@@ -236,13 +236,11 @@ final class HistoriqueController extends Controller
                     'origine' => $item->membership_id ? 'École' : 'NTanova',
                     'auteur_id' => $item->author_id,
                     'decideur_id' => $item->decided_by,
-                    'resume' => (ProgramProposal::OPERATIONS[$item->operation] ?? $item->operation)
-                        .(isset($item->payload['apres']['title']) ? ' : '.$item->payload['apres']['title'] : ''),
-                    'statut' => ProgramProposal::ETATS[$item->status] ?? $item->status,
+                    'resume' => ElementFormation::resume($item),
+                    'statut' => $item->etat(),
+                    'pastille' => $item->pastille(),
                     'statut_brut' => $item->status,
                     'urgent' => false,
-                    'constate_le' => $item->observed_at,
-                    'erreur_constat' => null,
                     'url_corriger' => $item->campus ? route('admin.formations.site', $item->campus) : null,
                     'url_constater' => null,
                 ];
@@ -261,11 +259,10 @@ final class HistoriqueController extends Controller
                     'auteur_id' => $item->author_id,
                     'decideur_id' => $item->decided_by,
                     'resume' => PageProposal::libelle($item->shifts),
-                    'statut' => PageProposal::ETATS[$item->status] ?? $item->status,
+                    'statut' => $item->etat(),
+                    'pastille' => $item->pastille(),
                     'statut_brut' => $item->status,
                     'urgent' => false,
-                    'constate_le' => $item->status === 'constatee' ? $item->updated_at : null,
-                    'erreur_constat' => null,
                     'url_corriger' => $acteur->peutEnInterne('publier') && ! in_array($item->status, PageProposal::EN_COURS, true) ? route('admin.publication.index') : route('admin.relecture'),
                     'url_constater' => null,
                 ];
@@ -284,11 +281,10 @@ final class HistoriqueController extends Controller
                     'auteur_id' => $item->author_id,
                     'decideur_id' => $item->verified_by,
                     'resume' => implode(' · ', $item->lignes()),
-                    'statut' => PublicationAgreement::LIBELLES[$item->status] ?? $item->status,
+                    'statut' => $item->etat(),
+                    'pastille' => $item->pastille(),
                     'statut_brut' => $item->status,
                     'urgent' => false,
-                    'constate_le' => $item->observed_at,
-                    'erreur_constat' => null,
                     'url_corriger' => ($acteur->peutEnInterne('decider') || $acteur->peutEnInterne('publier')) ? route('admin.accords') : null,
                     'url_constater' => null,
                 ];
@@ -307,15 +303,14 @@ final class HistoriqueController extends Controller
                     'auteur_id' => $item->author_id,
                     'decideur_id' => $item->decided_by,
                     'resume' => $item->source_label.' ('.$item->scope_note.')',
-                    'statut' => CampusPublicationProposal::ETATS[$item->status] ?? $item->status,
+                    'statut' => $item->etat(),
+                    'pastille' => $item->pastille(),
                     'statut_brut' => $item->status,
                     'urgent' => false,
-                    'constate_le' => $item->observed_at,
-                    'erreur_constat' => $item->last_check_error,
                     'url_corriger' => ($item->campus && $acteur->peutEnInterne('relire')) ? route('admin.catalogue.publier.voir', $item->campus) : null,
                     'url_constater' => ($item->campus
-                        && in_array($item->status, CampusPublicationProposal::A_VERIFIER, true)
-                        && ConstaterPublications::origineAutorisee(rtrim((string) config('app.url'), '/')))
+                        && $item->attendControle()
+                        && $public->origine() !== null)
                         ? route('admin.catalogue.publier.constater', [$item->campus, $item])
                         : null,
                 ];

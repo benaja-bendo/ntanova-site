@@ -2,60 +2,37 @@
 
 namespace App\Actions\Formations;
 
+use App\Actions\Pages\VerifierAffichage;
 use App\Models\Campus;
 use App\Models\CampusProgram;
 use App\Models\ProgramProposal;
 use App\Support\Enseignement;
 use Dom\Element;
 use Dom\HTMLDocument;
-use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
-final class ConstaterFormation
+/** @extends VerifierAffichage<ProgramProposal> */
+final class ConstaterFormation extends VerifierAffichage
 {
-    /** Lecture anonyme de la fiche et du lien partagé avant de rouvrir la transaction. */
-    public function handle(ProgramProposal $item, string $origine): bool
+    protected function encoreEnLigne(Model $item, Campus $site): bool
     {
-        $site = Campus::query()->publiques()->find($item->campus_id);
-        $formation = $site?->programs()->find($item->program_id);
-        if (! $site || ! $formation || ! $this->correspond($formation, $item)) {
-            return false;
-        }
-        $url = $origine.route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';
-        $code = $this->codeGroupe($item);
-        $partage = $url.'?'.Arr::query(array_filter(['formation' => $formation->public_code, 'groupe' => $code]));
-        try {
-            $conforme = $this->observer($url, $site, $formation, null, false) && $this->observer($partage, $site, $formation, $code, true);
-        } catch (ConnectionException) {
-            $conforme = false;
-        }
-
-        return DB::transaction(function () use ($item, $site, $conforme): bool {
-            $courant = Campus::query()->publiques()->lockForUpdate()->find($site->id);
-            $proposition = ProgramProposal::query()->lockForUpdate()->findOrFail($item->id);
-            $formation = $courant?->programs()->lockForUpdate()->find($proposition->program_id);
-            if (! $courant || ! $formation || $courant->page_version !== $site->page_version
-                || $proposition->revision !== $item->revision || ! $this->correspond($formation, $proposition)) {
-                return false;
-            }
-            $proposition->status = $conforme ? 'constatee' : 'echec';
-            $proposition->observed_at = $conforme ? now() : null;
-            $proposition->save();
-            $proposition->tracer(null, $proposition->status);
-
-            return $conforme;
-        });
+        return ElementFormation::encoreEnLigne($item, CampusProgram::query()->where('campus_id', $site->id)->find($item->program_id));
     }
 
-    private function correspond(CampusProgram $formation, ProgramProposal $item): bool
+    /** La fiche, puis le lien partagé vers la formation ou le groupe. */
+    protected function defaut(Model $item, Campus $site): ?string
     {
-        return in_array($item->status, ProgramProposal::A_VERIFIER, true)
-            && $formation->revision === ($item->base_revision ?? 0) + 1
-            && ($item->operation === 'retirer' ? $formation->retired_at !== null
-                : $formation->retired_at === null && ContenuFormation::edition($formation) == $item->payload['apres']);
+        $formation = CampusProgram::query()->where('campus_id', $site->id)->findOrFail($item->program_id);
+        $code = $this->codeGroupe($item);
+        $partage = '?'.Arr::query(array_filter(['formation' => $formation->public_code, 'groupe' => $code]));
+
+        return match (false) {
+            $this->observer('', $site, $formation, null, false) => 'La fiche ne montre pas la formation publiée.',
+            $this->observer($partage, $site, $formation, $code, true) => 'Le lien partagé ne montre pas la formation publiée.',
+            default => null,
+        };
     }
 
     private function codeGroupe(ProgramProposal $item): ?string
@@ -69,13 +46,9 @@ final class ConstaterFormation
         return $item->session_code;
     }
 
-    private function observer(string $url, Campus $site, CampusProgram $formation, ?string $code, bool $partage): bool
+    private function observer(string $parametres, Campus $site, CampusProgram $formation, ?string $code, bool $partage): bool
     {
-        $reponse = Http::withoutRedirecting()->timeout(4)->withHeaders(['Cache-Control' => 'no-cache'])->get($url);
-        if (! $reponse->ok() || blank($reponse->body())) {
-            return false;
-        }
-        $document = HTMLDocument::createFromString($reponse->body(), LIBXML_NOERROR, 'UTF-8');
+        $document = HTMLDocument::createFromString($this->public->fiche($site, $parametres), LIBXML_NOERROR, 'UTF-8');
         $fiches = $document->querySelectorAll('main article[data-fiche]');
         $fiche = $fiches->item(0);
         if ($fiches->length !== 1 || ! $fiche || ! $this->visible($fiche)

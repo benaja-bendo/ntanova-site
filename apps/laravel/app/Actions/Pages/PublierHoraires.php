@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pages;
 
+use App\Actions\Rubriques\ElementRubrique;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class PublierHoraires
 {
-    public function __construct(private ElementHoraires $element, private AttribuerAdressePublique $adresses = new AttribuerAdressePublique) {}
+    public function __construct(private ElementHoraires $element, private ElementRubrique $rubriques, private AttribuerAdressePublique $adresses = new AttribuerAdressePublique) {}
 
     public function handle(User $acteur, string $id, int $revision): void
     {
@@ -26,7 +27,7 @@ class PublierHoraires
                 return;
             }
             if ($proposition->status !== 'acceptee' || ! $proposition->decided_by || ! $proposition->decided_at || $revision !== $proposition->revision) {
-                ConflitElement::dejaTraitee(PageProposal::ETATS[$proposition->status]);
+                ConflitElement::dejaTraitee($proposition->etat());
             }
             // Comme la relecture et les accords : rien de neuf ne part d'un espace suspendu, ni sur une fiche retirée.
             abort_unless($site->private_status === 'ouvert' && $site->publication !== Publication::Retiree, 409);
@@ -45,6 +46,8 @@ class PublierHoraires
             $site->page_version++;
             $site->publication = Publication::Publiee;
             $site->save();
+            // NTanova écrit aussi les horaires avec les cycles et les langues.
+            $this->rubriques->reviserEnLigne($site, 'enseignement');
 
             $proposition->status = 'diffusee';
             $proposition->revision++;

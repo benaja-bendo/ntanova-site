@@ -33,7 +33,7 @@ class AccordController extends Controller
         $action->traiter($request->user(), $id, $champs['geste'], $request->integer('revision'), $champs['motif'] ?? null);
 
         return to_route('admin.accords')->with('status', match ($champs['geste']) {
-            'publier' => 'Version diffusée. Le contrôle de l’affichage reste à faire.',
+            'publier' => 'Version publiée. La page publique se vérifie toute seule dans les cinq minutes.',
             'verifier' => 'Accord vérifié. La publication reste à faire.',
             'retirer' => 'Version retirée de la fiche.',
             'refuser' => 'Proposition refusée.',

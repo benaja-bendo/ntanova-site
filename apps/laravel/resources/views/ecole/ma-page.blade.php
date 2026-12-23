@@ -46,7 +46,7 @@
                         @if ($suivi['urgent'])<span class="pastille-etat pastille-urgent">Prioritaire · Urgent</span>@endif
                         <strong>{{ $suivi['titre'] }}</strong>
                         · {{ $suivi['resume'] }}
-                        — <span class="pastille-etat pastille-attente">{{ $suivi['etat'] }}</span>
+                        — <span class="pastille-etat {{ $suivi['pastille'] }}">{{ $suivi['etat'] }}</span>
                         · <a href="{{ $suivi['url'] }}">Ouvrir le suivi</a>
                         @if ($suivi['apercu_url'])
                             · <a href="{{ $suivi['apercu_url'] }}">Prévisualiser cette modification</a>
@@ -65,7 +65,7 @@
                     <a class="carte-rubrique" href="{{ $carte['url'] }}">
                         <div class="carte-rubrique-haut">
                             <strong>{{ $carte['titre'] }}</strong>
-                            <span class="pastille-etat pastille-{{ $carte['statut']['classe'] }}">{{ $carte['statut']['libelle'] }}</span>
+                            <span class="pastille-etat {{ $carte['statut']['classe'] }}">{{ $carte['statut']['libelle'] }}</span>
                         </div>
                         <p>{{ $carte['resume'] }}</p>
                         @isset($carte['refus'])

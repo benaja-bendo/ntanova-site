@@ -28,7 +28,7 @@ class PublicationController extends Controller
         $revision = $request->validate(['revision' => 'required|integer|min:1'])['revision'];
         $publier->handle($request->user(), $proposition, (int) $revision);
 
-        return redirect()->route('admin.publication.index')->with('status', 'Publication enregistrée. Le contrôle de la page est distinct.');
+        return redirect()->route('admin.publication.index')->with('status', 'Publication enregistrée. La page publique se vérifie toute seule dans les cinq minutes.');
     }
 
     public function retirer(Request $request, string $site, ChangerPublication $action): RedirectResponse

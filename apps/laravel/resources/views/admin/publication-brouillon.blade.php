@@ -214,17 +214,13 @@
         <ul>
             @foreach ($propositions as $p)
                 <li>
-                    Révision {{ $p->revision }} · <strong>{{ CampusPublicationProposal::ETATS[$p->status] ?? $p->status }}</strong> ·
+                    Révision {{ $p->revision }} · <span class="pastille-etat {{ $p->pastille() }}">{{ $p->etat() }}</span> ·
                     {{ $p->source_label }}
                     @if ($p->founder_exception) · <em>Voie D1 fondateur</em>@endif
-                    @if ($p->observed_at) · Constatée le {{ $p->observed_at->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}@endif
-                    @if ($p->last_check_error)
-                        <p class="erreur">Dernier échec de constat : {{ $p->last_check_error }}</p>
-                    @endif
-                    @if (in_array($p->status, CampusPublicationProposal::A_VERIFIER, true) && \App\Console\Commands\ConstaterPublications::origineAutorisee(rtrim((string) config('app.url'), '/')))
+                    @if ($p->attendControle() && app(\App\Support\SitePublic::class)->origine())
                         <form method="post" action="{{ route('admin.catalogue.publier.constater', [$site, $p]) }}">
                             @csrf
-                            <button type="submit" class="action-secondaire">Relancer le constat public</button>
+                            <button type="submit" class="action-secondaire">Vérifier maintenant</button>
                         </form>
                     @endif
                 </li>

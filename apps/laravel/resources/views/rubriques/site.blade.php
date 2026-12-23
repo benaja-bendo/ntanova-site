@@ -257,7 +257,7 @@
                     <legend>Horaires</legend>
                     <p>Aujourd’hui : {{ PageProposal::libelle($horairesActifs) }}</p>
                     @if ($horairesEnCours)
-                        <p>Proposés : {{ PageProposal::libelle($horairesEnCours->shifts) }} · {{ PageProposal::ETATS[$horairesEnCours->status] }}</p>
+                        <p>Proposés : {{ PageProposal::libelle($horairesEnCours->shifts) }} · {{ $horairesEnCours->etat((bool) $mandat) }}</p>
                     @endif
                     <p><a class="action-secondaire" href="{{ route('horaires.fiche', [$mandat, $site]) }}">Changer les horaires</a></p>
                 </fieldset>
@@ -522,7 +522,7 @@
         <article class="dossier">
             <p>
                 <strong>Horaires</strong> · {{ PageProposal::libelle($horairesEnCours->shifts) }}
-                · <span class="pastille-etat pastille-attente">{{ PageProposal::ETATS[$horairesEnCours->status] }}</span>
+                · <span class="pastille-etat pastille-attente">{{ $horairesEnCours->etat((bool) $mandat) }}</span>
             </p>
             <p><a href="{{ $mandat ? route('horaires.fiche', [$mandat, $site]) : route('admin.relecture') }}">Ouvrir le suivi</a></p>
         </article>

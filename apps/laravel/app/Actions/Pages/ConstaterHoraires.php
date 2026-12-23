@@ -7,42 +7,19 @@ use App\Models\PageProposal;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Database\Eloquent\Model;
 
-class ConstaterHoraires
+/** @extends VerifierAffichage<PageProposal> */
+final class ConstaterHoraires extends VerifierAffichage
 {
-    public function handle(PageProposal $proposition, string $origine): bool
+    protected function encoreEnLigne(Model $item, Campus $site): bool
     {
-        $site = Campus::query()->publiques()->find($proposition->campus_id);
-        // Une page plus récente convient : seuls comptent les horaires attendus, à la version servie aujourd'hui.
-        if (! $site || $site->page_version <= $proposition->base_version || PageProposal::ranger($site->shifts) !== $proposition->shifts) {
-            return false;
-        }
-        $url = $origine.route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';
-        try {
-            $reponse = Http::withoutRedirecting()->timeout(4)->withHeaders(['Cache-Control' => 'no-cache'])->get($url);
-            $conforme = $reponse->ok() && $this->conforme($reponse->body(), $site);
-        } catch (ConnectionException) {
-            $conforme = false;
-        }
+        return PageProposal::ranger($site->shifts) === $item->shifts;
+    }
 
-        // L'attente HTTP est hors transaction. Un retrait ou une nouvelle version l'emporte.
-        return DB::transaction(function () use ($proposition, $site, $conforme): bool {
-            $aJour = Campus::query()->publiques()->lockForUpdate()->find($site->id);
-            $item = PageProposal::query()->lockForUpdate()->findOrFail($proposition->id);
-            if (! $aJour || $aJour->page_version !== $site->page_version || $aJour->shifts !== $site->shifts
-                || ! in_array($item->status, ['diffusee', 'echec'], true) || $item->revision !== $proposition->revision) {
-                return false;
-            }
-            $item->status = $conforme ? 'constatee' : 'echec';
-            $item->save();
-            activity('page')->performedOn($item)->causedByAnonymous()->event($item->status)
-                ->withProperties(['version' => $site->page_version])->log('Constat de la page');
-
-            return $conforme;
-        });
+    protected function defaut(Model $item, Campus $site): ?string
+    {
+        return $this->conforme($this->public->fiche($site), $site) ? null : 'Les horaires servis ne sont pas ceux qui ont été publiés.';
     }
 
     private function conforme(string $html, Campus $site): bool

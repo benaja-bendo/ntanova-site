@@ -203,7 +203,8 @@ it('F09.4 (non-régression Test 4) : après diffusion d’un retrait urgent, les
     // 4. Après constat anonyme réussi -> le compteur d'urgences retombe à 0
     $url = 'http://127.0.0.1:8000'.route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';
     Http::fake([$url => Http::response('<main><article data-fiche="790401" data-version-page="2">Pointe-Noire sans téléphone</article></main>', 200)]);
-    expect(app(ConstaterRubrique::class)->handle($urgence->fresh(), 'http://127.0.0.1:8000'))->toBeTrue();
+    config(['app.url' => 'http://127.0.0.1:8000']);
+    expect(app(ConstaterRubrique::class)->handle($urgence->fresh()))->toBeTrue();
 
     $apresConstat = collect(app(IndicateursAdmin::class)->calculer($admin)['blocs'])->keyBy('cle');
     expect($apresConstat['urgences']['total'])->toBe(0);

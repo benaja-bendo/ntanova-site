@@ -40,6 +40,6 @@ final class FormationsController extends Controller
         $champs = $request->validate(['revision' => 'required|integer|min:1']);
         $publier->handle($request->user(), $site, $proposition, (int) $champs['revision']);
 
-        return to_route('admin.formations.index')->with('status', 'Mise en ligne enregistrée. Le contrôle de la page publique reste à faire.');
+        return to_route('admin.formations.index')->with('status', 'Mise en ligne enregistrée. La page publique se vérifie toute seule dans les cinq minutes.');
     }
 }

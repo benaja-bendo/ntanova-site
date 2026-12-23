@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\SuitAffichage;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,14 +21,11 @@ use Illuminate\Support\Facades\DB;
  * @property string|null $urgent_reason
  * @property Carbon|null $decided_at
  * @property Carbon|null $published_at
- * @property Carbon|null $observed_at
- * @property int $check_attempts
- * @property string|null $last_check_error
  */
-#[Hidden(['payload', 'evidence', 'dialogue', 'urgent_reason', 'author_id', 'confirmed_by', 'membership_id', 'last_check_error'])]
+#[Hidden(['payload', 'evidence', 'dialogue', 'urgent_reason', 'author_id', 'confirmed_by', 'membership_id'])]
 class CampusSectionProposal extends Model
 {
-    use HasUuids;
+    use HasUuids, SuitAffichage;
 
     public const RUBRIQUES = [
         'identite' => 'Identité et liens',
@@ -70,11 +68,14 @@ class CampusSectionProposal extends Model
         'acceptee' => 'Acceptée, en attente de mise en ligne',
         'refusee' => 'Refusée',
         'retiree' => 'Demande retirée',
-        'diffusee' => 'Diffusée, affichage à vérifier',
-        'echec' => 'Affichage à revoir',
-        'constatee' => 'Visible sur la page publique',
+        'diffusee' => 'Pas encore visible',
+        'echec' => 'Toujours pas visible',
+        'constatee' => 'En ligne',
         'remplacee' => 'Version remplacée ou retirée',
     ];
+
+    /** Trois états d'affichage : pas encore visible, toujours pas visible, en ligne. */
+    private const AFFICHAGE = ['diffusee', 'echec', 'constatee'];
 
     public const A_VERIFIER = ['diffusee', 'echec'];
 
@@ -101,7 +102,7 @@ class CampusSectionProposal extends Model
 
     public const EN_COURS = ['envoyee', 'precision', 'acceptee'];
 
-    protected $attributes = ['revision' => 1, 'urgent' => false, 'founder_exception' => false, 'check_attempts' => 0];
+    protected $attributes = ['revision' => 1, 'urgent' => false, 'founder_exception' => false];
 
     /** @return array<string,string> */
     protected function casts(): array
@@ -115,9 +116,6 @@ class CampusSectionProposal extends Model
             'urgent_reason' => 'encrypted',
             'decided_at' => 'datetime',
             'published_at' => 'datetime',
-            'observed_at' => 'datetime',
-            'check_attempts' => 'integer',
-            'last_check_error' => 'encrypted',
         ];
     }
 

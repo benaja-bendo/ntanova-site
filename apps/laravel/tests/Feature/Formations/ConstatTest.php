@@ -17,7 +17,7 @@ it('vérifie la fiche et le lien partagé et détecte une ancienne page encore s
     $fiche = $this->get($url)->assertOk()->getContent();
     $partage = $this->get($lien)->assertOk()->getContent();
     Http::fake([$url => Http::response($fiche), $lien => Http::response($ancien ? $avant : $partage)]);
-    expect(app(ConstaterFormation::class)->handle($item, url('/')))->toBe(! $ancien);
-    expect($item->refresh()->status)->toBe($ancien ? 'echec' : 'constatee');
+    expect(app(ConstaterFormation::class)->handle($item))->toBe(! $ancien);
+    expect($item->refresh()->status)->toBe($ancien ? 'diffusee' : 'constatee')->and($item->check_attempts)->toBe(1)->and($item->next_check_at === null)->toBe(! $ancien);
     Http::assertSentCount(2);
 })->with([true, false]);

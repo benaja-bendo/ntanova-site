@@ -4,15 +4,16 @@
     @php
         $optionsStatut = [
             '' => 'Tous les états',
-            'a_verifier' => 'À vérifier (diffusées ou en échec)',
-            'diffusee' => 'Diffusées, en attente de constat',
-            'echec' => 'En échec de constat',
-            'constatee' => 'Constatées sur la page publique',
+            'a_verifier' => 'Publiées, à vérifier sur la page (tous les cas)',
+            'diffusee' => 'Publiée, vérification prévue',
+            'echec' => 'Toujours pas visible',
+            'constatee' => 'En ligne ou retrait vérifié',
             'envoyee' => 'Envoyées',
             'precision' => 'Précision attendue',
             'acceptee' => 'Acceptées',
             'refusee' => 'Refusées',
             'retiree' => 'Retirées',
+            'remplacee' => 'Remplacées ou retirées de la page',
         ];
     @endphp
 
@@ -69,7 +70,7 @@
             <p>
                 <strong>{{ $e['circuit'] }}</strong>
                 @if ($e['site']) · {{ $e['site']->institution?->name }} ({{ $e['site']->displayName() }})@endif
-                · <span class="pastille-etat pastille-attente">{{ $e['statut'] }}</span>
+                · <span class="pastille-etat {{ $e['pastille'] }}">{{ $e['statut'] }}</span>
             </p>
             <p>{{ $e['resume'] }}</p>
             <p class="indication">
@@ -77,18 +78,14 @@
                 Auteur : {{ $acteurs->get($e['auteur_id']) ?? 'Inconnu' }}
                 @if ($e['decideur_id']) · Décideur : {{ $acteurs->get($e['decideur_id']) ?? 'Inconnu' }}@endif
                 · Le {{ $e['date']?->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}
-                @if ($e['constate_le']) · Constaté le {{ $e['constate_le']->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}@endif
             </p>
-            @if ($e['erreur_constat'])
-                <p class="erreur">Dernier échec de constat : {{ $e['erreur_constat'] }}</p>
-            @endif
             @if ($e['url_corriger'])
                 <p><a href="{{ $e['url_corriger'] }}">Ouvrir pour corriger ou retirer</a></p>
             @endif
             @if (! empty($e['url_constater']))
                 <form method="post" action="{{ $e['url_constater'] }}">
                     @csrf
-                    <button type="submit" class="action-secondaire">Relancer le constat public</button>
+                    <button type="submit" class="action-secondaire">Vérifier maintenant</button>
                 </form>
             @endif
         </article>

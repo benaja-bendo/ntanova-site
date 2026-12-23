@@ -4,6 +4,7 @@ namespace App\Actions\Pages;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Rubriques\ContenuRubrique;
+use App\Actions\Rubriques\ElementRubrique;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -37,6 +38,7 @@ final class PublierBrouillon
         private AttribuerAdressePublique $adresses,
         private VerifierRepresentationSite $representation,
         private ContenuRubrique $contenu,
+        private ElementRubrique $element,
     ) {}
 
     /**
@@ -352,13 +354,14 @@ final class PublierBrouillon
                 }
 
                 $this->contenu->appliquer($rubriqueProp, $site, $agent);
+                $site->save();
                 $rubriqueProp->decided_by ??= $agent->id;
                 $rubriqueProp->decided_at ??= now();
                 $rubriqueProp->published_by = $agent->id;
                 $rubriqueProp->published_at = now();
                 $rubriqueProp->status = 'diffusee';
                 $rubriqueProp->revision++;
-                $rubriqueProp->save();
+                $this->element->noterPublication($rubriqueProp, $site);
                 $rubriqueProp->tracer($agent, $proposition->founder_exception ? 'publier_fondateur' : 'publier');
             }
 

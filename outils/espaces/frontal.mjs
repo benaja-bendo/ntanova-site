@@ -11,7 +11,6 @@ import {
   outils,
   instance,
   version,
-  artisan,
   laravel,
   relaisPublic,
   noms,
@@ -27,8 +26,11 @@ const php = spawn(
   ['-d', 'display_errors=0', '-S', '127.0.0.1:' + ports.php, join(outils, 'routeur.php')],
   {
     cwd: laravel,
-    env: { ...environnement(), NTANOVA_FRONTAL: cle },
+    // Plusieurs requêtes à la fois : le contrôle d'une page ne fait attendre personne.
+    env: { ...environnement(), NTANOVA_FRONTAL: cle, PHP_CLI_SERVER_WORKERS: '4' },
     stdio: ['ignore', 'ignore', 'inherit'],
+    // Un groupe à lui : l'arrêt emporte aussi ses ouvriers.
+    detached: true,
   },
 );
 const types = {
@@ -214,19 +216,46 @@ const serveurs = [
 ];
 // Une seule horloge, sur le frontal qui détient le port HTTPS. La file Laravel est synchrone.
 let horloge;
+let planificateur = null;
 let arret = false;
+// À côté du serveur, jamais à sa place : le contrôle des publications relit les pages servies ici même.
+function planifier() {
+  if (planificateur) return;
+  const site = 'ntanova.localhost';
+  planificateur = spawn('php', ['artisan', 'schedule:run', '--quiet', '--no-interaction'], {
+    cwd: laravel,
+    env: {
+      ...environnement(),
+      // L'adresse sans certificat, celle que PHP peut relire.
+      APP_URL: 'http://' + site + ':' + ports.alias,
+      ESPACES_SITE: site,
+      ESPACES_ECOLE: 'ecole.' + site,
+      ESPACES_RELAIS: 'relais.' + site,
+    },
+    stdio: ['ignore', 'ignore', 'inherit'],
+    detached: true,
+  });
+  const fini = (code) => {
+    planificateur = null;
+    if (code !== 0 && !arret) console.error('Échec des tâches planifiées locales : nouvel essai à la minute suivante.');
+  };
+  planificateur.once('error', () => fini(1));
+  planificateur.once('exit', fini);
+}
+function arreterGroupe(processus) {
+  if (!processus?.pid) return;
+  try {
+    process.kill(-processus.pid, 'SIGTERM');
+  } catch {
+    // Déjà terminé.
+  }
+}
 function relever() {
   if (arret) return;
   const minute = String(Math.floor(Date.now() / 60000));
   if (!existsSync(fichier('derniere-minute')) || lire('derniere-minute') !== minute) {
     writeFileSync(fichier('derniere-minute'), minute);
-    try {
-      artisan(['schedule:run', '--quiet']);
-    } catch {
-      console.error('Échec des tâches planifiées locales.');
-      terminer(1);
-      return;
-    }
+    planifier();
   }
   horloge = setTimeout(relever, 60100 - (Date.now() % 60000));
 }
@@ -240,7 +269,8 @@ function terminer(code) {
     serveur.closeAllConnections();
   }
   smtp.close();
-  php.kill();
+  arreterGroupe(planificateur);
+  arreterGroupe(php);
   if (existsSync(fichier('frontal.pid')) && lire('frontal.pid') === String(process.pid))
     unlinkSync(fichier('frontal.pid'));
   process.exitCode = code;

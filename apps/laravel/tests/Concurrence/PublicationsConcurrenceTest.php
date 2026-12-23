@@ -4,13 +4,16 @@ use App\Actions\Pages\ProposerHoraires;
 use App\Actions\Pages\TraiterProposition;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
+use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\SchoolMembership;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->site = Campus::factory()->publiee()->create(['public_number' => 523482, 'public_slug' => 'test', 'city' => 'Brazzaville']);
@@ -28,6 +31,14 @@ beforeEach(function () {
         fn (CampusSectionProposal $item, int $i): array => ['publier-rubrique', ['acteur' => $this->publieurs[$i]->id, 'site' => $this->site->id, 'demande' => $item->id]],
         $items, array_keys($items),
     ));
+    // Des contrôles qui ont lu la page et n'ont encore rien écrit ; lever le verrou 7311 les laisse finir.
+    $this->controlesEnLecture = function (CampusSectionProposal $item, string $page, int $nombre): array {
+        DB::select('select pg_advisory_lock(7311, 1)');
+        $acteurs = array_map(fn () => $this->lancerActeur('controler-rubrique', ['demande' => $item->id, 'page' => $page], parBarriere: false), range(1, $nombre));
+        $this->attendre(fn (): bool => (int) DB::scalar("select count(*) from pg_locks where locktype = 'advisory' and classid = 7311 and not granted") >= $nombre, 'contrôles en cours de lecture');
+
+        return $acteurs;
+    };
 });
 
 test('deux agents publient en même temps deux rubriques différentes : les deux passent', function () {
@@ -80,4 +91,29 @@ test('deux agents publient en même temps les mêmes horaires : une seule versio
     $resultats = $this->jouerEnSimultane(array_map(fn ($agent): array => ['publier-horaires', ['acteur' => $agent->id, 'demande' => $item->id]], $this->publieurs));
     expect(array_column($resultats, 'ok'))->toBe([true, true], json_encode($resultats))
         ->and($this->site->fresh()->page_version)->toBe(1)->and($item->fresh()->status)->toBe('diffusee');
+});
+
+test('deux contrôles lisent la page en même temps : un seul essai compte', function (bool $visible) {
+    $mot = ($this->mot)('Bienvenue.');
+    app(PublierRubrique::class)->handle($this->publieurs[0], $this->site->id, $mot->id, 2);
+    $page = $visible ? $this->get('/ecoles/test-523482/')->assertOk()->getContent() : '';
+    $controles = ($this->controlesEnLecture)($mot, $page, 2);
+    DB::select('select pg_advisory_unlock(7311, 1)');
+    expect(array_map(fn ($acteur): array => $this->resultat($acteur), $controles))->each->toMatchArray(['ok' => true, 'valeur' => ['en_ligne' => $visible]])
+        ->and($mot->fresh()->check_attempts)->toBe(1)->and($mot->fresh()->status)->toBe($visible ? 'constatee' : 'diffusee')
+        ->and(Activity::query()->where('subject_id', $mot->id)->where('event', 'constatee')->count())->toBe($visible ? 1 : 0);
+})->with(['page à jour' => true, 'page en panne' => false]);
+
+test('une publication faite pendant un contrôle l’emporte sur la page déjà lue', function () {
+    $premier = ($this->mot)('Premier mot.');
+    app(PublierRubrique::class)->handle($this->publieurs[0], $this->site->id, $premier->id, 2);
+    $page = $this->get('/ecoles/test-523482/')->assertOk()->getContent();
+    $second = ($this->mot)('Second mot.');
+    [$controle] = ($this->controlesEnLecture)($premier, $page, 1);
+    $publication = $this->resultat($this->lancerActeur('publier-rubrique', ['acteur' => $this->publieurs[1]->id, 'site' => $this->site->id, 'demande' => $second->id], parBarriere: false));
+    DB::select('select pg_advisory_unlock(7311, 1)');
+    expect($publication['ok'])->toBeTrue(json_encode($publication))
+        ->and($this->resultat($controle))->toMatchArray(['ok' => true, 'valeur' => ['en_ligne' => false]])
+        ->and($premier->fresh()->status)->toBe('remplacee')->and($premier->fresh()->observed_at)->toBeNull()
+        ->and($second->fresh()->status)->toBe('diffusee')->and($second->fresh()->check_attempts)->toBe(0);
 });

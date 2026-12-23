@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pages;
 
+use App\Actions\Rubriques\ElementRubrique;
 use App\Enums\RubriquePublique;
 use App\Models\Campus;
 use App\Models\PublicationAgreement;
@@ -14,6 +15,8 @@ use Illuminate\Validation\ValidationException;
 
 class AccordDePublication
 {
+    public function __construct(private ElementRubrique $rubriques) {}
+
     /** L'édition, la décision de retrait et le lieu sont liés au formulaire présenté à cette personne. */
     public function preuve(Campus $site, SchoolMembership $mandat, RubriquePublique $section): string
     {
@@ -109,6 +112,10 @@ class AccordDePublication
             $item->revision++;
             $item->save();
             $item->tracer($agent, $geste);
+            if ($item->status === 'diffuse' && $item->section === RubriquePublique::Telephone) {
+                // Un numéro remis en ligne met fin au retrait qui l'avait ôté.
+                $this->rubriques->reviserEnLigne($site, 'telephone');
+            }
         }, 3);
     }
 

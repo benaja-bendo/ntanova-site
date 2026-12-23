@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\RubriquePublique;
+use App\Models\Concerns\SuitAffichage;
 use Database\Factories\PublicationAgreementFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -24,15 +25,20 @@ use Illuminate\Support\Carbon;
 class PublicationAgreement extends Model
 {
     /** @use HasFactory<PublicationAgreementFactory> */
-    use HasFactory,HasUuids;
+    use HasFactory, HasUuids, SuitAffichage {
+        etat as private etatAffichage;
+    }
+
+    /** Trois états d'affichage : pas encore visible, toujours pas visible, en ligne. */
+    private const AFFICHAGE = ['diffuse', 'echec', 'constate'];
 
     public const EN_ATTENTE = ['soumis', 'verifie'];
 
     public const EN_LIGNE = ['diffuse', 'echec', 'constate'];
 
-    public const LIBELLES = [
+    public const ETATS = [
         'soumis' => 'À vérifier par NTanova', 'verifie' => 'Vérifié, en attente de publication',
-        'diffuse' => 'Publié, affichage à vérifier', 'echec' => 'Affichage à revoir', 'constate' => 'Affichage constaté',
+        'diffuse' => 'Pas encore visible', 'echec' => 'Toujours pas visible', 'constate' => 'En ligne',
         'refuse' => 'Refusé', 'retire' => 'Accord retiré', 'remplace' => 'Remplacé',
     ];
 
@@ -42,7 +48,7 @@ class PublicationAgreement extends Model
     protected function casts(): array
     {
         return ['payload' => 'encrypted:array', 'answer' => 'encrypted', 'section' => RubriquePublique::class,
-            'agreed_at' => 'datetime', 'verified_at' => 'datetime', 'published_at' => 'datetime', 'observed_at' => 'datetime', 'closed_at' => 'datetime'];
+            'agreed_at' => 'datetime', 'verified_at' => 'datetime', 'published_at' => 'datetime', 'closed_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Campus,$this> */
@@ -75,6 +81,12 @@ class PublicationAgreement extends Model
     public function expire(): bool
     {
         return isset($this->payload['fin']) && $this->payload['fin'] < now('Africa/Brazzaville')->toDateString();
+    }
+
+    /** Passé son dernier jour, un accord quitte la page : il n'est plus ni « en ligne », ni à vérifier. */
+    public function etat(bool $ecole = false): string
+    {
+        return $this->expire() && ! $this->closed_at ? 'Accord expiré' : $this->etatAffichage($ecole);
     }
 
     public function intact(): bool

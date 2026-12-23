@@ -15,8 +15,8 @@
             <label for="filtre-statut">État</label>
             <select id="filtre-statut" name="statut">
                 <option value="en_cours" @selected(($statutFiltre ?? 'en_cours') === 'en_cours')>En cours (à relire ou diffuser)</option>
-                <option value="a_verifier" @selected(($statutFiltre ?? 'en_cours') === 'a_verifier')>Diffusées à constater ou en échec</option>
-                <option value="tous" @selected(($statutFiltre ?? 'en_cours') === 'tous')>En cours + à constater</option>
+                <option value="a_verifier" @selected(($statutFiltre ?? 'en_cours') === 'a_verifier')>Publiées, à vérifier sur la page</option>
+                <option value="tous" @selected(($statutFiltre ?? 'en_cours') === 'tous')>En cours et à vérifier sur la page</option>
             </select>
             <label>
                 <input type="checkbox" name="urgent" value="1" @checked($urgentSeulement ?? false)>

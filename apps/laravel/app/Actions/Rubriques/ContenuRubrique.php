@@ -51,6 +51,8 @@ final class ContenuRubrique
         'kg' => 'Kituba',
     ];
 
+    private const RIEN_ANNONCE = 'plus rien d’annoncé';
+
     public const EQUIPEMENTS = [
         'electricite' => 'Électricité',
         'eau' => 'Eau',
@@ -933,16 +935,32 @@ final class ContenuRubrique
 
     public static function resume(CampusSectionProposal $item): string
     {
+        $rubrique = $item->operation === 'retirer' ? null : ([
+            'identite' => 'Identité', 'localisation' => 'Localisation', 'enseignement' => 'Enseignement',
+            'equipements' => 'Équipements', 'mot_direction' => 'Mot de la direction',
+        ][$item->section] ?? null);
+
+        $detail = self::detail($item);
+        if ($detail === self::RIEN_ANNONCE) {
+            $rubrique = 'Places et effectifs';
+        }
+
+        return ($rubrique === null ? '' : $rubrique.' : ').$detail;
+    }
+
+    /** Le même résumé sans le nom de la rubrique, pour les écrans qui viennent de le dire. */
+    public static function detail(CampusSectionProposal $item): string
+    {
         $apres = $item->payload['apres'] ?? null;
         $prefixe = $item->urgent ? '[URGENT] ' : '';
 
         return $prefixe.match ($item->section) {
-            'identite' => 'Identité : '.($apres['name'] ?? '').(! empty($apres['label']) ? ' — '.$apres['label'] : ''),
-            'localisation' => 'Localisation : '.implode(' · ', array_filter([$apres['city'] ?? null, $apres['district'] ?? null, $apres['neighbourhood'] ?? null, $apres['landmark'] ?? null])),
-            'enseignement' => 'Enseignement : '.implode(', ', array_map(fn (string $c): string => Enseignement::CYCLES[$c] ?? $c, $apres['cycles'] ?? [])),
-            'equipements' => 'Équipements : '.self::resumeEquipements($apres['facts'] ?? []),
+            'identite' => ($apres['name'] ?? '').(! empty($apres['label']) ? ' — '.$apres['label'] : ''),
+            'localisation' => implode(' · ', array_filter([$apres['city'] ?? null, $apres['district'] ?? null, $apres['neighbourhood'] ?? null, $apres['landmark'] ?? null])),
+            'enseignement' => implode(', ', array_map(fn (string $c): string => Enseignement::CYCLES[$c] ?? $c, $apres['cycles'] ?? [])),
+            'equipements' => self::resumeEquipements($apres['facts'] ?? []),
             'places_effectifs' => self::resumePlaces($apres['openings'] ?? [], $apres['class_sizes'] ?? []),
-            'mot_direction' => $item->operation === 'retirer' ? 'Retirer le mot de la direction' : 'Mot de la direction : '.Str::limit((string) ($apres['statement_body'] ?? ''), 60),
+            'mot_direction' => $item->operation === 'retirer' ? 'Retirer le mot de la direction' : Str::limit((string) ($apres['statement_body'] ?? ''), 60),
             'telephone' => 'Retirer le numéro public +'.($item->payload['numero'] ?? ''),
             'photos' => $item->operation === 'retirer'
                 ? 'Retirer : '.(self::GENRES_MEDIA[$item->payload['kind'] ?? ''] ?? ($item->payload['kind'] === 'signboard' ? 'Enseigne' : 'Photo'))
@@ -994,7 +1012,7 @@ final class ContenuRubrique
         return implode(' · ', array_filter([
             $places === [] ? null : 'Places : '.$cycles($places),
             $effectifs === [] ? null : 'Effectifs : '.$cycles($effectifs),
-        ])) ?: 'Places et effectifs : plus rien d’annoncé';
+        ])) ?: self::RIEN_ANNONCE;
     }
 
     private function appliquerIdentite(CampusSectionProposal $item, Campus $site): void
@@ -1221,6 +1239,7 @@ final class ContenuRubrique
             ? ((int) $site->media()->actifs()->where('kind', 'gallery')->max('sort_order') + 1)
             : 0;
         $media->save();
+        $item->payload = ['media_id' => $id] + $item->payload;
     }
 
     private function appliquerAdmission(CampusSectionProposal $item, Campus $site): void

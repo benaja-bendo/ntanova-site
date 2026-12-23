@@ -1,8 +1,7 @@
+@use('App\Actions\Formations\ElementFormation')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Models\PageProposal')
-@use('App\Models\ProgramProposal')
-@use('App\Models\PublicationAgreement')
 <x-mise-en-page :titre="'Historique de Ma page · '.$site->displayName()" :ecole="$site->institution">
     <p><a class="lien-compte" href="{{ $retourMaPage }}">← Retour à Ma page</a></p>
 
@@ -11,12 +10,11 @@
         <article class="dossier">
             <p>
                 <strong>{{ CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section }}</strong>
-                · {{ ContenuRubrique::resume($item) }}
-                · <span class="pastille-etat pastille-attente">{{ CampusSectionProposal::ETATS[$item->status] ?? $item->status }}</span>
+                · {{ ContenuRubrique::detail($item) }}
+                · <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat(true) }}</span>
             </p>
             <p class="indication">
                 Mis à jour le {{ $item->updated_at?->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}
-                @if ($item->observed_at) · Visible constaté le {{ $item->observed_at->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}@endif
             </p>
         </article>
     @empty
@@ -27,8 +25,8 @@
     @forelse ($formations as $item)
         <article class="dossier">
             <p>
-                <strong>{{ ProgramProposal::OPERATIONS[$item->operation] ?? $item->operation }}</strong>
-                · {{ ProgramProposal::ETATS[$item->status] ?? $item->status }}
+                <strong>{{ ElementFormation::resume($item) }}</strong>
+                · <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat(true) }}</span>
             </p>
         </article>
     @empty
@@ -40,7 +38,7 @@
         <article class="dossier">
             <p>
                 <strong>{{ PageProposal::libelle($item->shifts) }}</strong>
-                · {{ PageProposal::ETATS[$item->status] ?? $item->status }}
+                · <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat(true) }}</span>
             </p>
         </article>
     @empty
@@ -52,7 +50,7 @@
         <article class="dossier">
             <p>
                 <strong>{{ $item->section->titre() }}</strong> · édition {{ $item->edition }}
-                · {{ PublicationAgreement::LIBELLES[$item->status] ?? $item->status }}
+                · <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat(true) }}</span>
             </p>
         </article>
     @empty

@@ -29,7 +29,7 @@ final readonly class ConflitElement
     {
         $changes = array_values(array_filter(
             array_keys($actuel),
-            fn (string $champ): bool => ! array_key_exists($champ, $avant) || self::empreinte($avant[$champ]) !== self::empreinte($actuel[$champ]),
+            fn (string $champ): bool => ! array_key_exists($champ, $avant) || ! self::memes($avant[$champ], $actuel[$champ]),
         ));
 
         return $changes === [] ? null : new self($element, $texte($changes));
@@ -54,6 +54,11 @@ final readonly class ConflitElement
         throw ValidationException::withMessages([
             'demande' => 'Cette demande a déjà été traitée. Son état actuel : '.$etat.'. Rien d’autre n’a été enregistré.',
         ]);
+    }
+
+    public static function memes(mixed $une, mixed $autre): bool
+    {
+        return self::empreinte($une) === self::empreinte($autre);
     }
 
     /** La base réordonne les clés d'un objet JSON : elles ne comptent pas, l'ordre d'une liste oui. */

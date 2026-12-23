@@ -70,14 +70,14 @@ final class IndicateursAdmin
             $blocs[] = [
                 'cle' => 'urgences',
                 'titre' => 'Urgences (retraits immédiats)',
-                'definition' => 'Demandes de retrait urgent actives non closes ; le masquage public est immédiat, le traitement administratif et le constat restent suivis séparément.',
+                'definition' => 'Demandes de retrait urgent actives non closes ; le masquage public est immédiat, la décision et la vérification de la page restent suivies séparément.',
                 'total' => $urgencesEnCours + $urgencesAVerifier,
                 'unite' => 'demande(s)',
                 'lien' => route('admin.rubriques.index', ['urgent' => 1]),
                 'lien_libelle' => 'Ouvrir les retraits urgents',
                 'details' => [
                     ['libelle' => 'En attente de décision ou diffusion', 'valeur' => $urgencesEnCours, 'lien' => route('admin.rubriques.index', ['urgent' => 1, 'statut' => 'en_cours'])],
-                    ['libelle' => 'Diffusées à constater ou en échec', 'valeur' => $urgencesAVerifier, 'lien' => route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1])],
+                    ['libelle' => 'Publiées, à vérifier sur la page', 'valeur' => $urgencesAVerifier, 'lien' => route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1])],
                 ],
             ];
         }
@@ -109,7 +109,7 @@ final class IndicateursAdmin
             $blocs[] = [
                 'cle' => 'sites_non_publies',
                 'titre' => 'Sites non publiés',
-                'definition' => 'Sites en brouillon sans première publication, distincts des fiches volontairement retirées et des diffusions en attente de constat.',
+                'definition' => 'Sites en brouillon sans première publication, distincts des fiches volontairement retirées et des publications à vérifier sur la page.',
                 'total' => $brouillons,
                 'unite' => 'brouillon(s)',
                 'lien' => route('admin.catalogue.index', ['statut' => Publication::Brouillon->value]),
@@ -161,15 +161,15 @@ final class IndicateursAdmin
 
             $totalConstater = $rubConstater + $formConstater + $horConstater + $accConstater + $premConstater;
             $totalEchec = $rubEchec + $formEchec + $horEchec + $accEchec + $premEchec;
-            $detailsModifs[] = ['libelle' => 'Diffusées, en attente de constat (tous circuits)', 'valeur' => $totalConstater, 'lien' => route('admin.historique', ['statut' => 'diffusee'])];
-            $detailsModifs[] = ['libelle' => 'En échec de constat (à reprendre)', 'valeur' => $totalEchec, 'lien' => route('admin.historique', ['statut' => 'echec'])];
+            $detailsModifs[] = ['libelle' => 'Publiées, vérification prévue (tous circuits)', 'valeur' => $totalConstater, 'lien' => route('admin.historique', ['statut' => 'diffusee'])];
+            $detailsModifs[] = ['libelle' => 'Toujours pas visibles (tous circuits)', 'valeur' => $totalEchec, 'lien' => route('admin.historique', ['statut' => 'echec'])];
 
             $totalModifs = array_sum(array_map(static fn (array $d): int => (int) $d['valeur'], $detailsModifs));
 
             $blocs[] = [
                 'cle' => 'modifications',
                 'titre' => 'Modifications et publications de pages',
-                'definition' => 'Somme exacte des éléments ouverts dans votre périmètre (rubriques, formations, horaires, accords et constats de publication), reliée à chaque file dédiée.',
+                'definition' => 'Somme exacte des éléments ouverts dans votre périmètre (rubriques, formations, horaires, accords et vérifications de la page), reliée à chaque file dédiée.',
                 'total' => $totalModifs,
                 'unite' => 'élément(s)',
                 'lien' => route('admin.rubriques.index'),
