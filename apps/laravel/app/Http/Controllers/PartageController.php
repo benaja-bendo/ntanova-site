@@ -44,7 +44,7 @@ final class PartageController extends Controller
     public function affiche(string $numero, ConfirmerFiche $confirmation): Response
     {
         $site = Campus::query()->publiques()->with('institution')->where('public_number', $numero)->firstOrFail();
-        abort_unless($confirmation->presentation($site)['confirmation'] !== null, 404);
+        abort_unless($confirmation->affiche($site) === 'prete', 404);
 
         return response()->view('affiche', ['site' => $site, 'lien' => $this->lien($numero)], 200, ['X-Robots-Tag' => 'noindex']);
     }

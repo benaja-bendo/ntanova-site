@@ -19,6 +19,18 @@
         </p>
     @endif
 
+    @if ($masques)
+        <div class="attention" role="status">
+            @foreach ($masques as $phrase)
+                <p>{{ $phrase }}</p>
+            @endforeach
+            <p>NTanova traite {{ $mandat ? 'votre' : 'la' }} demande de retrait urgent en priorité.</p>
+            @if ($estPubliee)
+                <p><a href="{{ $site->adressePublique() }}/">Vérifier sur la page publique</a></p>
+            @endif
+        </div>
+    @endif
+
     @if ($aConfirmer->isNotEmpty() || $accordsAConfirmer->isNotEmpty())
         <section id="a-confirmer" aria-labelledby="titre-a-confirmer">
             <h2 id="titre-a-confirmer">À confirmer ({{ $aConfirmer->count() + $accordsAConfirmer->count() }})</h2>
@@ -49,6 +61,8 @@
             <a class="action-secondaire" href="{{ AdressesEcole::confirmer($site, $mandat) }}">Confirmer la page</a>
         @endif
     </div>
+
+    <x-affiche-ecole :etat="$affiche" :site="$site"/>
 
     @if (! empty($suivisUnifies))
         <section class="dossier" aria-label="En cours de vérification">

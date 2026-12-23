@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Ecole;
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
+use App\Actions\Pages\ConfirmerFiche;
 use App\Actions\Pages\PresenterSite;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
@@ -14,6 +15,7 @@ use App\Enums\RoleEcole;
 use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
+use App\Models\CampusMedia;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
@@ -21,6 +23,7 @@ use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
 use App\Support\Enseignement;
+use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -89,6 +92,7 @@ final class MaPageController extends Controller
             ->affiches()->get()->groupBy(fn (PublicationAgreement $a): string => $a->section->value);
 
         $estPubliee = $site->publication === Publication::Publiee && $site->public_number !== null;
+        $retraitsUrgents = $this->retraitsUrgents($site);
         $peutCommun = $mandat === null
             || Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerCommun)->whereKey($site->id)->exists();
         $peutTelephone = $mandat !== null
@@ -185,7 +189,11 @@ final class MaPageController extends Controller
                 $peutTelephone || $peutNoter ? [
                     'cle' => 'telephone',
                     'titre' => 'Téléphone public',
-                    'resume' => $telActif ? 'Numéro autorisé à la publication' : ($site->signboard_phone ? 'Enseigne relevée uniquement' : 'Aucun numéro public'),
+                    'resume' => match (true) {
+                        $retraitsUrgents->contains('section', 'telephone') => 'Retrait urgent en cours',
+                        $telActif => 'Numéro autorisé à la publication',
+                        default => $site->signboard_phone ? 'Enseigne relevée uniquement' : 'Aucun numéro public',
+                    },
                     'url' => $lienAccord(RubriquePublique::Telephone),
                     'statut' => $statut($telActif, ($accordsEnCours->get('telephone')?->count() ?? 0) + ($enCours->get('telephone')?->count() ?? 0), collect($accordsActifs->get('telephone'))->concat($rubriquesPubliees->get('telephone') ?? [])),
                 ] : null,
@@ -268,10 +276,11 @@ final class MaPageController extends Controller
             $mandat ? $formationsSuivies->reject($attendEcole) : $formationsSuivies, $horairesSuivis,
             $accordsEnCours->flatten()->concat($accordsAVerifier->flatten()));
 
-        $mediasRetirables = $site->media->concat($peutCommun && $logo ? collect([$logo]) : collect());
-        $telephoneRetirable = $accordsActifs->get('telephone')?->first()?->payload['numero']
-            ?? $site->public_phone
-            ?? $site->signboard_phone;
+        // Ce qu'un retrait urgent masque déjà ne se propose pas à un second retrait.
+        $mediasRetirables = $site->media->concat($peutCommun && $logo ? collect([$logo]) : collect())
+            ->reject(fn (CampusMedia $media): bool => $retraitsUrgents->contains('target_key', $media->id));
+        $telephoneRetirable = collect([$accordsActifs->get('telephone')?->first()?->payload['numero'], $site->public_phone, $site->signboard_phone])
+            ->first(fn (?string $numero): bool => filled($numero) && ! $retraitsUrgents->contains('target_key', TelephoneCongo::normaliser($numero)));
 
         if ($mandat === null) {
             activity('assistance_page')->causedBy($acteur)->performedOn($site)->event('ouvrir_preparation')
@@ -287,6 +296,8 @@ final class MaPageController extends Controller
             'peutPublierFondateur' => $mandat === null && $acteur->peutEnInterne('publier_sans_compte'),
             'blocageRepresentation' => $mandat === null ? $this->representation->motifBlocage($site) : null,
             'peutConfirmer' => $mandat !== null && $mandat->role === RoleEcole::Directeur,
+            'affiche' => app(ConfirmerFiche::class)->affiche($site),
+            'masques' => $this->ditCeQuiEstMasque($site, $retraitsUrgents, $mandat !== null, $estPubliee),
             'mediasRetirables' => $mediasRetirables,
             'telephoneRetirable' => $telephoneRetirable,
             'propositionsEnCours' => $enCours->flatten()->sortByDesc('urgent')->values(),
@@ -410,7 +421,58 @@ final class MaPageController extends Controller
             return redirect($retour)->withErrors($erreur->validator);
         }
 
-        return redirect($retour)->with('status', 'Demande de retrait urgent transmise en priorité à NTanova.');
+        // Pas de message qui passe : « Ma page » dit ce qui est masqué, maintenant et à chaque retour.
+        return redirect($retour);
+    }
+
+    /**
+     * Les retraits urgents qui masquent en ce moment une photo ou un numéro de ce site.
+     *
+     * @return Collection<int, CampusSectionProposal>
+     */
+    private function retraitsUrgents(Campus $site): Collection
+    {
+        return CampusSectionProposal::query()->aSuivre()->where('urgent', true)
+            ->where('institution_id', $site->institution_id)->whereIn('section', ['photos', 'telephone'])
+            ->oldest()->get()->toBase()
+            // Le logo est commun à tous les sites de l'établissement, le reste ne touche que ce site.
+            ->filter(fn (CampusSectionProposal $retrait): bool => $retrait->campus_id === $site->id
+                || ($retrait->section === 'photos' && ($retrait->payload['kind'] ?? null) === 'logo'));
+    }
+
+    /**
+     * Ce qui est vrai maintenant sur la page publique, avec l'heure de Brazzaville.
+     *
+     * @param  Collection<int, CampusSectionProposal>  $retraits
+     * @return list<string>
+     */
+    private function ditCeQuiEstMasque(Campus $site, Collection $retraits, bool $aLEcole, bool $estPubliee): array
+    {
+        if ($retraits->isEmpty()) {
+            return [];
+        }
+        $leNumero = $aLEcole ? 'votre numéro' : 'le numéro de l’école';
+        $phrases = $retraits->map(function (CampusSectionProposal $retrait) use ($site, $leNumero): string {
+            $le = $retrait->created_at->copy()->timezone('Africa/Brazzaville');
+            $heure = $le->format("G\u{A0}\\h\u{A0}i");
+            $depuis = $le->isSameDay(now('Africa/Brazzaville')) ? $heure : 'le '.Enseignement::date($le->toDateString()).' à '.$heure;
+            if ($retrait->section !== 'telephone') {
+                return (($retrait->payload['kind'] ?? null) === 'logo' ? 'Le logo retiré' : 'La photo retirée').' n’est plus visible depuis '.$depuis.'.';
+            }
+            $restes = array_keys(array_filter([
+                'le repère' => $site->landmark, 'la présentation des cours' => $site->curriculum_note, 'le mot de la direction' => $site->statement_body,
+            ], fn (?string $texte): bool => TelephoneCongo::detecterDansTexte($texte, (string) $retrait->target_key)));
+
+            return $restes === []
+                ? Str::ucfirst($leNumero).' n’est plus visible depuis '.$depuis.'.'
+                : 'Depuis '.$depuis.', '.$leNumero.' ne sert plus à vous appeler, mais il reste écrit dans : '.implode(', ', $restes).'.';
+        });
+        // Un autre numéro, celui de l'enseigne par exemple, peut rester sur la page.
+        if ($estPubliee && $retraits->contains('section', 'telephone') && ($autre = app(PresenterSite::class)->handle($site, [])['telephone'])) {
+            $phrases->push('Un autre numéro reste affiché : '.str_replace(' ', "\u{A0}", TelephoneCongo::lisible($autre)).'.');
+        }
+
+        return $phrases->unique()->values()->all();
     }
 
     /**

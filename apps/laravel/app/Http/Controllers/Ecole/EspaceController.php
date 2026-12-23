@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Ecole;
 
 use App\Actions\Ecoles\AccesEcoles;
 use App\Actions\Ecoles\ResoudreMandatSite;
+use App\Actions\Pages\ConfirmerFiche;
 use App\Actions\Scolarite\PerimetreScolaire;
 use App\Enums\PermissionEcole;
 use App\Enums\RoleEcole;
@@ -129,6 +130,7 @@ class EspaceController extends Controller
             'sitesArchives' => Campus::query()->visiblesPar($compte, $actif, PermissionEcole::GererArchives)->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->get(),
             'accords' => collect(RubriquePublique::cases())->map(fn ($section) => ['rubrique' => $section, 'sites' => Campus::query()->visiblesPar($compte, $actif, $section->permission())->orderByRaw('public_number is null')->orderBy('public_number')->orderBy('label')->get()]),
             'sites' => $sites,
+            'affiches' => $sites->mapWithKeys(fn (Campus $site): array => [$site->id => app(ConfirmerFiche::class)->affiche($site)]),
         ]);
     }
 }

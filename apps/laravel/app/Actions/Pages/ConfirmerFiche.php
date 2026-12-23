@@ -48,6 +48,22 @@ class ConfirmerFiche
         return compact('rubriques', 'confirmation', 'empreinte', 'classesAccord');
     }
 
+    /**
+     * L'affiche à imprimer n'existe que pour une page publiée et confirmée par la direction.
+     * « a_confirmer » : il ne manque que la confirmation ; null : rien à proposer.
+     */
+    public function affiche(Campus $site): ?string
+    {
+        if (! Campus::query()->publiques()->whereKey($site->id)->exists()) {
+            return null;
+        }
+        if ($this->presentation($site)['confirmation'] !== null) {
+            return 'prete';
+        }
+
+        return Campus::query()->ouvert()->whereKey($site->id)->exists() ? 'a_confirmer' : null;
+    }
+
     public function handle(User $acteur, string $id, string $campus, string $preuve): void
     {
         DB::transaction(function () use ($acteur, $id, $campus, $preuve): void {

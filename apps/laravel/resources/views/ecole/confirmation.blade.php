@@ -8,7 +8,9 @@
         @foreach ($rubrique['lignes'] as $ligne)<p>{{ $ligne }}</p>@endforeach
     @endforeach
     <p><a href="{{ $site->adressePublique() }}/">Consulter la page publique</a></p>
-    @if ($confirmation)<p>Page confirmée le {{ $confirmation }}.</p>
+    @if ($confirmation)
+        <p>Page confirmée le {{ $confirmation }}.</p>
+        <x-affiche-ecole :etat="$affiche" :site="$site"/>
     @else
         <p>Consultez la page publique avant de confirmer l’ensemble de son contenu. Chaque numéro ou tarif exige son propre accord.</p>
         <form method="post">

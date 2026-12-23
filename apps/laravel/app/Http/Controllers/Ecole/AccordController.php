@@ -102,7 +102,7 @@ class AccordController extends Controller
             return redirect()->to(AdressesEcole::confirmer($lieu, $direction));
         }
 
-        return view('ecole.confirmation', ['mandat' => $direction, 'site' => $lieu, ...$confirmation->presentation($lieu)]);
+        return view('ecole.confirmation', ['mandat' => $direction, 'site' => $lieu, 'affiche' => $confirmation->affiche($lieu), ...$confirmation->presentation($lieu)]);
     }
 
     /** @return array{0:Campus,1:SchoolMembership,2:bool} */

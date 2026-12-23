@@ -1369,6 +1369,10 @@ final class ContenuRubrique
 
         foreach (PublicationAgreement::query()->where('campus_id', $site->id)
             ->where('section', RubriquePublique::Telephone)->whereNull('closed_at')->lockForUpdate()->get() as $accord) {
+            // Un accord redonné depuis la demande, et pas encore en ligne, est le dernier mot de l'école.
+            if ($accord->created_at->gt($item->created_at) && in_array($accord->status, PublicationAgreement::EN_ATTENTE, true)) {
+                continue;
+            }
             if ($cibleNorm === null || TelephoneCongo::memesNumeros($accord->payload['numero'] ?? null, $cibleNorm)) {
                 $accord->clore($acteur, 'retire', 'Retrait urgent appliqué.');
             }

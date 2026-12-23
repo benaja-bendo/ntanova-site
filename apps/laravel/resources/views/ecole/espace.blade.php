@@ -67,6 +67,7 @@
                         <span>Horaires et suivi des demandes</span>
                     </a>
                 @endif
+                <x-affiche-ecole :etat="$affiches[$site->id] ?? null" :site="$site"/>
             </article>
         @endforeach
     @else
