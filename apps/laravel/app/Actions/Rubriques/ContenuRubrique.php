@@ -628,6 +628,10 @@ final class ContenuRubrique
                 }
                 $apres[$champ][] = $ligne;
             }
+            if ($apres[$champ] === []) {
+                // Sans aucune ligne, la case n'a rien à montrer : elle ne change pas la page à elle seule.
+                $apres['show_'.$champ.'_public'] = (bool) $site->{'show_'.$champ.'_public'};
+            }
         }
 
         return ['target_key' => 'places_effectifs', 'payload' => ['apres' => $apres], 'evidence' => null];

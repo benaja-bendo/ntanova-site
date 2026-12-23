@@ -122,6 +122,8 @@ final class MaPageController extends Controller
         $cycles = $site->cycles->pluck('cycle')->map(fn (string $c): string => Enseignement::CYCLES[$c] ?? $c)->all();
         $telActif = $accordsActifs->has('telephone') || (filled($site->public_phone) && $site->public_phone_agreed_on !== null);
         $fraisActif = $accordsActifs->has('frais') || $site->fees->isNotEmpty();
+        $places = $site->show_openings_public ? count($site->openings ?? []) : 0;
+        $effectifs = $site->show_class_sizes_public ? count($site->class_sizes ?? []) : 0;
 
         $groupes = [
             'Identité et lieu' => [
@@ -165,11 +167,9 @@ final class MaPageController extends Controller
                 [
                     'cle' => 'places_effectifs',
                     'titre' => 'Places et effectifs',
-                    'resume' => ($site->show_openings_public || $site->show_class_sizes_public)
-                        ? count($site->openings ?? []).' annonce(s) de places · '.count($site->class_sizes ?? []).' effectif(s)'
-                        : 'Non affichés publiquement',
+                    'resume' => $places + $effectifs > 0 ? $places.' annonce(s) de places · '.$effectifs.' effectif(s)' : 'Non affichés publiquement',
                     'url' => $lienRubrique('places_effectifs'),
-                    'statut' => $statut($site->show_openings_public || $site->show_class_sizes_public, $enCours->get('places_effectifs')?->count() ?? 0, $rubriquesPubliees->get('places_effectifs') ?? []),
+                    'statut' => $statut($places + $effectifs > 0, $enCours->get('places_effectifs')?->count() ?? 0, $rubriquesPubliees->get('places_effectifs') ?? []),
                 ],
             ],
             'Inscriptions et contacts' => array_values(array_filter([

@@ -400,6 +400,13 @@ final class ComparerRubrique
         if ($mentions !== []) {
             $notes[] = 'Ce numéro reste écrit dans : '.implode(', ', $mentions).'.';
         }
+        $caches = array_keys(array_filter(
+            ['les places' => 'openings', 'les effectifs' => 'class_sizes'],
+            fn (string $champ): bool => ($item->payload['apres'][$champ] ?? []) !== [] && ! ($item->payload['apres']['show_'.$champ.'_public'] ?? false),
+        ));
+        if ($caches !== []) {
+            $notes[] = 'Les familles ne verront pas '.implode(', ni ', $caches).' : la case « Afficher » n’est pas cochée.';
+        }
         if ($ouverte && $this->element->estCommun($item)) {
             $autres = Campus::query()->active()->where('institution_id', $site->institution_id)->whereKeyNot($site->id)
                 ->orderBy('public_number')->get(['label', 'city'])

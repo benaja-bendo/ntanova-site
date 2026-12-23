@@ -375,11 +375,13 @@
                 @endphp
                 <fieldset class="mt-4">
                     <legend>{{ $legende }}</legend>
-                    <label><input type="checkbox" name="show_{{ $liste }}_public" value="1" @checked($saisi('show_'.$liste.'_public', $site->{'show_'.$liste.'_public'}))> {{ $montrer }}</label>
+                    {{-- Une première annonce est écrite pour être lue : la case part cochée. --}}
+                    <label><input type="checkbox" name="show_{{ $liste }}_public" value="1" @checked($saisi('show_'.$liste.'_public', ! $site->$liste || $site->{'show_'.$liste.'_public'}))> {{ $montrer }}</label>
                     <x-erreur :champ="$liste" viser/>
                     @if ($cyclesActifs === [])
                         <p class="indication">Renseignez d’abord les cycles de ce site dans « Cycles, langues et horaires ».</p>
                     @else
+                        <p class="champ-aide">Sans cette case, les familles ne voient pas ces lignes.</p>
                         @foreach ($lignes as $rang => $ligne)
                             @php
                                 $nom = $liste.'['.$rang.']';

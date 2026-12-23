@@ -1,3 +1,4 @@
+@use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Support\Enseignement')
 @if($mot)
     <section>
@@ -22,7 +23,7 @@
                 <ul>@foreach($dossier['documents'] as $piece)<li>{{ $piece }}</li>@endforeach</ul>
             @endif
             @foreach($dossier['steps'] ?? [] as $etape)
-                <p>{{ ($etape['label'] ?? null) ?: (['dossiers'=>'Dépôt des dossiers','selection'=>'Sélection','resultats'=>'Résultats','rentree'=>'Rentrée'][$etape['step'] ?? ''] ?? 'Étape') }}
+                <p>{{ ($etape['label'] ?? null) ?: (ContenuRubrique::ETAPES_ADMISSION[$etape['step'] ?? ''] ?? 'Étape') }}
                     @if(!empty($etape['starts_on'])) · {{ Enseignement::date($etape['starts_on']) }}@endif
                     @if(!empty($etape['ends_on'])) au {{ Enseignement::date($etape['ends_on']) }}@endif
                 </p>

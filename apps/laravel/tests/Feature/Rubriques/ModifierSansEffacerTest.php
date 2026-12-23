@@ -157,6 +157,30 @@ test('places et effectifs : chaque ligne affichée se garde, se corrige, se reti
         ->and($this->site->class_sizes)->toEqual($effectifs);
 });
 
+test('une première annonce est faite pour être lue : la décocher se dit avant de décider', function () {
+    $this->site->forceFill(['openings' => [], 'show_openings_public' => false])->save();
+    $saisie = ($this->saisie)(($this->ouvrir)('places_effectifs')->assertSeeText('Sans cette case, les familles ne voient pas ces lignes.'));
+    // La case déjà cochée n'a rien à montrer tant qu'aucune ligne n'est écrite ; des lignes gardées de côté le restent.
+    expect($saisie)->toHaveKey('show_openings_public')->not->toHaveKey('show_class_sizes_public');
+    ($this->envoyer)('places_effectifs', $saisie)->assertSessionHasErrors(['rubrique' => 'Ces renseignements figurent déjà sur la page.']);
+
+    $saisie['openings'][0] = ['cycle' => 'primaire', 'level_label' => 'CE2', 'state' => 'peu', 'detail' => '', 'expires_on' => '2027-06-30'];
+    ($this->envoyer)('places_effectifs', Arr::except($saisie, 'show_openings_public'))->assertSessionHasNoErrors();
+    $cachee = CampusSectionProposal::sole();
+    ($this->ouvrir)('places_effectifs', false)->assertSeeText('Les familles ne verront pas les places, ni les effectifs : la case « Afficher » n’est pas cochée.');
+    $cachee->delete();
+
+    ($this->envoyer)('places_effectifs', $saisie)->assertSessionHasNoErrors();
+    ($this->ouvrir)('places_effectifs', false)->assertSeeText('Les familles ne verront pas les effectifs : la case « Afficher » n’est pas cochée.');
+    ($this->publier)();
+    expect($this->site->show_openings_public)->toBeTrue()->and($this->site->openings)->toHaveCount(1);
+    ($this->entrer)()->get(AdressesEcole::maPage($this->site, $this->mandat))->assertSeeText('1 annonce(s) de places · 0 effectif(s)');
+
+    ($this->envoyer)('places_effectifs', array_replace_recursive(($this->saisie)(($this->ouvrir)('places_effectifs')), ['openings' => [['retirer' => '1']]]))->assertSessionHasNoErrors();
+    ($this->publier)();
+    ($this->entrer)()->get(AdressesEcole::maPage($this->site, $this->mandat))->assertSeeText('Non affichés publiquement');
+});
+
 test('une année d’admission déjà affichée se modifie sans perdre ses pièces ni son calendrier', function () {
     $saisie = ['school_year' => '2026-2027', 'where_to_apply' => 'Au portail', 'declared_on' => $this->jour];
     ($this->envoyer)('admissions', $saisie)->assertRedirect();
