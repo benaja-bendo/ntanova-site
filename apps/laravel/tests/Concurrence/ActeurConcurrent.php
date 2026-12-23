@@ -16,6 +16,8 @@ use App\Actions\Mandats\RetablirMandat;
 use App\Actions\Mandats\RetirerMandat;
 use App\Actions\Mandats\SuspendreMandat;
 use App\Actions\Pages\ProposerHoraires;
+use App\Actions\Pages\PublierHoraires;
+use App\Actions\Pages\TraiterProposition;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Scolarite\GererInscription;
 use App\Actions\Scolarite\InstruireRattachement;
@@ -76,8 +78,10 @@ class ActeurConcurrent
                 'revision' => 1, 'geste' => 'creer', 'message' => 'Vérifié', 'nom' => 'École des Plateaux', 'ville' => 'Ouesso', 'type' => 'privee', 'compare' => 1,
             ], true)->id],
             'horaires' => ['proposition' => app(ProposerHoraires::class)->handle(
-                User::findOrFail($a['auteur']), $a['mandat'], $a['site'], $a['envoi'], 0, ['matin']
+                User::findOrFail($a['auteur']), $a['mandat'], $a['site'], $a['envoi'], 0, $a['horaires'] ?? ['matin']
             )->id],
+            'publier-horaires' => ['fait' => app(PublierHoraires::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 2) === null],
+            'retirer-horaires' => ['fait' => app(TraiterProposition::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 'retirer', 2, null, $a['mandat'], $a['site']) === null],
             'publier-rubrique' => ['fait' => app(PublierRubrique::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['demande'], 2) === null],
             'accorder' => $this->mandat(app(AccorderMandat::class)->handle(
                 User::findOrFail($a['compte']),

@@ -52,13 +52,12 @@ final class ElementRubrique
             'enseignement' => [
                 'cycles' => $site->cycles()->actifs()->orderBy('cycle')->pluck('cycle')->all(),
                 'teaching_languages' => collect($site->teaching_languages ?? [])->sort()->values()->all(),
-                'shifts' => collect($site->shifts)->sort()->values()->all(),
                 'curriculum_note' => $site->curriculum_note,
                 'dates' => array_values(array_filter([
                     ['source' => $site->languages_source, 'date' => $site->languages_declared_on],
-                    ['source' => $site->shifts_source, 'date' => $site->shifts_declared_on],
+                    ...(ContenuRubrique::porteHoraires($contenu) ? [['source' => $site->shifts_source, 'date' => $site->shifts_declared_on]] : []),
                 ], fn (array $d): bool => filled($d['date']))),
-            ],
+            ] + (ContenuRubrique::porteHoraires($contenu) ? ['shifts' => collect($site->shifts)->sort()->values()->all()] : []),
             'equipements' => ['lignes' => array_values(array_filter($site->facts ?? [], fn (array $fait): bool => ($fait['source'] ?? '') === 'ecole'
                 || in_array($fait['key'] ?? '', array_column($apres['facts'] ?? [], 'key'), true)))],
             'places_effectifs' => [
@@ -115,7 +114,7 @@ final class ElementRubrique
         if ($item->section === 'telephone' || ($this->genre($item) === 'gallery' && $item->operation === 'enregistrer')) {
             return false;
         }
-        if ($item->section === 'enseignement' && PageProposal::query()->where('campus_id', $item->campus_id)
+        if ($item->section === 'enseignement' && ContenuRubrique::porteHoraires($item->payload) && PageProposal::query()->where('campus_id', $item->campus_id)
             ->whereIn('status', ['diffusee', 'echec', 'constatee'])->where('base_version', '>=', $item->base_version)->exists()) {
             return true;
         }

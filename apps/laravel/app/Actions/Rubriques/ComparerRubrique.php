@@ -98,7 +98,7 @@ final class ComparerRubrique
         }
         if ($item->section === 'enseignement') {
             $source = $item->membership_id ? 'ecole' : 'administration';
-            $apres['dates'] = $apres['teaching_languages'] || $apres['shifts'] ? [['source' => $source, 'date' => $apres['declared_on']]] : [];
+            $apres['dates'] = $apres['teaching_languages'] || ($apres['shifts'] ?? []) ? [['source' => $source, 'date' => $apres['declared_on']]] : [];
         }
 
         return match ($item->section) {

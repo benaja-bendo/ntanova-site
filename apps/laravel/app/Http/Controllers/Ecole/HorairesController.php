@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Ecole;
 
+use App\Actions\Pages\ElementHoraires;
 use App\Actions\Pages\ProposerHoraires;
 use App\Actions\Pages\TraiterProposition;
 use App\Http\Controllers\Controller;
@@ -16,7 +17,7 @@ use Illuminate\Validation\Rule;
 
 class HorairesController extends Controller
 {
-    public function fiche(Request $request, string $mandat, string $site, ProposerHoraires $proposer): View|RedirectResponse
+    public function fiche(Request $request, string $mandat, string $site, ProposerHoraires $proposer, ElementHoraires $element): View|RedirectResponse
     {
         $compte = $request->user();
         $actif = SchoolMembership::query()->disponibles($compte)->with(['institution', 'campus'])->findOrFail($mandat);
@@ -38,10 +39,14 @@ class HorairesController extends Controller
 
                 return redirect()->route('horaires.fiche', [$mandat, $site])->with('status', 'Votre envoi est enregistré. Retrouvez son état ci-dessous.');
             }
-            abort_unless((int) $champs['version'] === $campus->page_version, 409);
         }
 
+        $enCours = PageProposal::query()->where('campus_id', $campus->id)->whereIn('status', PageProposal::EN_COURS)->first();
+
         return view('ecole.horaires', [
+            'enCours' => $enCours,
+            'peutEnvoyer' => $peutProposer && (! $enCours || $element->conflit($enCours, $campus)),
+            'comparaison' => $apercu ? $element->comparer((new PageProposal)->forceFill(['shifts' => $apercu]), $campus) : null,
             'mandat' => $actif, 'site' => $campus, 'apercu' => $apercu, 'peutProposer' => $peutProposer,
             'envoi' => $apercu ? $champs['envoi'] : Str::uuid(),
             'historique' => PageProposal::where('campus_id', $site)->latest()->orderByDesc('id')->limit(8)->get(),
@@ -53,6 +58,6 @@ class HorairesController extends Controller
         $champs = $request->validate(['geste' => 'required|in:repondre,retirer', 'revision' => 'required|integer|min:1', 'message' => 'nullable|string|max:500']);
         $traiter->handle($request->user(), $proposition, $champs['geste'], (int) $champs['revision'], $champs['message'] ?? null, $mandat, $site);
 
-        return redirect()->route('horaires.fiche', [$mandat, $site])->with('status', 'Réponse enregistrée.');
+        return redirect()->route('horaires.fiche', [$mandat, $site])->with('status', $champs['geste'] === 'retirer' ? 'Votre demande est retirée.' : 'Réponse enregistrée.');
     }
 }

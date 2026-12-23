@@ -15,9 +15,10 @@ class RelectureController extends Controller
     {
         return view('admin.relecture', [
             'propositions' => PageProposal::query()->with('campus.institution')->whereHas('campus', fn ($query) => $query->active())
-                ->whereIn('status', ['envoyee', 'precision'])->where('author_id', '!=', $request->user()->id)
+                ->whereIn('status', PageProposal::EN_COURS)->where('author_id', '!=', $request->user()->id)
                 ->oldest()->orderBy('id')->paginate(15),
             'decision' => $request->user()->peutEnInterne('decider'),
+            'publication' => $request->user()->peutEnInterne('publier'),
         ]);
     }
 

@@ -62,8 +62,8 @@ dataset('rubriques', function () {
             ['city' => 'Brazzaville', 'district' => 'Moungali', 'landmark' => 'Derrière le marché'],
             ['-4.262, 15.262', '-4.3, 15.262', 'Position prise sur une carte en ligne', 'Position donnée par l’établissement']],
         'enseignement' => ['enseignement', ['teaching_languages' => ['fr'], 'languages_source' => 'administration', 'languages_declared_on' => '2026-01-05'],
-            fn () => ['cycles' => ['college', 'lycee'], 'teaching_languages' => ['fr', 'en'], 'shifts' => ['matin'], 'curriculum_note' => 'Séries A et D', 'declared_on' => $jour()],
-            fn () => ['cycles' => ['college', 'lycee'], 'teaching_languages' => ['fr', 'es'], 'shifts' => ['matin'], 'curriculum_note' => 'Séries A et D', 'declared_on' => $jour()],
+            fn () => ['cycles' => ['college', 'lycee'], 'teaching_languages' => ['fr', 'en'], 'curriculum_note' => 'Séries A et D', 'declared_on' => $jour()],
+            fn () => ['cycles' => ['college', 'lycee'], 'teaching_languages' => ['fr', 'es'], 'curriculum_note' => 'Séries A et D', 'declared_on' => $jour()],
             ['Collège, Lycée', 'Français, Anglais', 'Séries A et D', '5 janvier 2026, d’après NTanova', 'd’après l’établissement']],
         'équipements' => ['equipements', ['facts' => [
             ['key' => 'cantine', 'value' => 'oui', 'source' => 'ecole', 'observed_on' => '2026-01-05', 'note' => 'Le midi'],

@@ -12,6 +12,7 @@ use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
+use App\Models\PageProposal;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
 use Illuminate\Contracts\View\View;
@@ -62,6 +63,8 @@ final class RubriqueController extends Controller
             'peutPublierFondateur' => ! $mandat && $acteur->peutEnInterne('publier_sans_compte'),
             'sansRepresentation' => ! $mandat && $this->representation->estSansRepresentation($site),
             'jour' => ContenuRubrique::jour(),
+            'horairesEnCours' => $rubrique === 'enseignement'
+                ? PageProposal::query()->where('campus_id', $site->id)->whereIn('status', PageProposal::EN_COURS)->first() : null,
         ]);
     }
 

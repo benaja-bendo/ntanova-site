@@ -16,7 +16,8 @@ class ConstaterHoraires
     public function handle(PageProposal $proposition, string $origine): bool
     {
         $site = Campus::query()->publiques()->find($proposition->campus_id);
-        if (! $site || $site->page_version !== $proposition->base_version + 1 || $site->shifts !== $proposition->shifts) {
+        // Une page plus récente convient : seuls comptent les horaires attendus, à la version servie aujourd'hui.
+        if (! $site || $site->page_version <= $proposition->base_version || PageProposal::ranger($site->shifts) !== $proposition->shifts) {
             return false;
         }
         $url = $origine.route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';

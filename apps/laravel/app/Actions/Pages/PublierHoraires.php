@@ -4,13 +4,14 @@ namespace App\Actions\Pages;
 
 use App\Enums\Publication;
 use App\Models\Campus;
+use App\Models\CampusPublicationProposal;
 use App\Models\PageProposal;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 class PublierHoraires
 {
-    public function __construct(private AttribuerAdressePublique $adresses = new AttribuerAdressePublique) {}
+    public function __construct(private ElementHoraires $element, private AttribuerAdressePublique $adresses = new AttribuerAdressePublique) {}
 
     public function handle(User $acteur, string $id, int $revision): void
     {
@@ -20,20 +21,24 @@ class PublierHoraires
             $site = Campus::query()->whereHas('institution')->lockForUpdate()->findOrFail(PageProposal::findOrFail($id)->campus_id);
             $proposition = PageProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($id);
             abort_if($acteur->id === $proposition->author_id, 403);
-            abort_if($site->publication === Publication::Retiree, 409);
-            if (in_array($proposition->status, ['diffusee', 'constatee', 'echec'], true)
-                && $proposition->base_version + 1 === $site->page_version && $proposition->revision - 1 === $revision
-                && $site->shifts === $proposition->shifts && $site->publication === Publication::Publiee) {
+            // Double appui : rien à refaire, même si autre chose a paru depuis.
+            if (in_array($proposition->status, [...PageProposal::A_VERIFIER, 'constatee'], true) && $proposition->revision - 1 === $revision) {
                 return;
             }
-            // Comme la relecture et les accords : rien de neuf ne part d'un espace suspendu.
-            abort_unless($site->private_status === 'ouvert', 409);
-            abort_unless($proposition->status === 'acceptee' && $proposition->decided_by && $proposition->decided_at
-                && $proposition->base_version === $site->page_version && $revision === $proposition->revision, 409);
+            if ($proposition->status !== 'acceptee' || ! $proposition->decided_by || ! $proposition->decided_at || $revision !== $proposition->revision) {
+                ConflitElement::dejaTraitee(PageProposal::ETATS[$proposition->status]);
+            }
+            // Comme la relecture et les accords : rien de neuf ne part d'un espace suspendu, ni sur une fiche retirée.
+            abort_unless($site->private_status === 'ouvert' && $site->publication !== Publication::Retiree, 409);
+            $this->element->conflit($proposition, $site)?->bloquer();
 
             $this->adresses->handle($site);
-            PageProposal::query()->where('campus_id', $site->id)->where('status', 'constatee')
-                ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
+            PageProposal::remplacerEnLigne($site);
+            if ($site->publication === Publication::Brouillon) {
+                // La fiche paraît par ses horaires : la première publication préparée n'a plus d'objet.
+                CampusPublicationProposal::query()->where('campus_id', $site->id)->ouvertes()
+                    ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
+            }
             $site->shifts_source = 'ecole';
             $site->shifts_declared_on = $proposition->created_at?->timezone('Africa/Brazzaville')->toDateString();
             $site->shifts = PageProposal::normaliser($proposition->shifts);
@@ -45,6 +50,6 @@ class PublierHoraires
             $proposition->revision++;
             $proposition->save();
             $proposition->tracer($acteur, 'publier');
-        });
+        }, 3);
     }
 }

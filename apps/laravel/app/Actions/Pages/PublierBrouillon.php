@@ -144,7 +144,7 @@ final class PublierBrouillon
             $inconnus[] = 'Position GPS absente (le site paraîtra en liste uniquement, sans épingle sur la carte).';
         }
         if ($horairesCandidats === []) {
-            $inconnus[] = 'Horaires généraux inconnus (aucun horaire fictif créé).';
+            $inconnus[] = 'Horaires inconnus (aucun horaire fictif créé).';
         }
         if (! $site->public_phone_agreed_on) {
             $inconnus[] = 'Téléphone public autorisé absent.';

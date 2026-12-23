@@ -27,12 +27,12 @@ test('seule la dernière version approuvée est servie puis constatée, un retra
     $publier = route('admin.publication.publier', $item);
     $this->get($url)->assertOk()->assertSee('Le matin seulement')->assertDontSee('Toute la journée');
     $this->actingAs($lecteur)->withSession(preuveDeSecondFacteur($lecteur))->post($publier, ['revision' => 1])->assertForbidden();
-    $this->actingAs($publicateur)->withSession(preuveDeSecondFacteur($publicateur))->post($publier, ['revision' => 1])->assertConflict();
+    $this->actingAs($publicateur)->withSession(preuveDeSecondFacteur($publicateur))->post($publier, ['revision' => 1])->assertSessionHasErrors('demande');
     $decideur = User::factory()->withTwoFactor()->create();
     $decideur->assignRole('decideur');
     $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))->post(route('admin.relecture.agir', $item), ['revision' => 1, 'geste' => 'approuver'])->assertRedirect();
     $this->actingAs($auteur)->withSession(preuveDeSecondFacteur($auteur))->post($publier, ['revision' => 2])->assertForbidden();
-    $this->actingAs($publicateur)->withSession(preuveDeSecondFacteur($publicateur))->post($publier, ['revision' => 1])->assertConflict();
+    $this->actingAs($publicateur)->withSession(preuveDeSecondFacteur($publicateur))->post($publier, ['revision' => 1])->assertSessionHasErrors('demande');
     $this->post($publier, ['revision' => 2])->assertRedirect();
     $this->post($publier, ['revision' => 2])->assertRedirect();
     expect(Activity::where('event', 'publier')->count())->toBe(1);
@@ -56,7 +56,7 @@ test('seule la dernière version approuvée est servie puis constatée, un retra
     $this->get($url)->assertNotFound();
     $this->get('/ecoles/615932/')->assertNotFound();
     $this->get('/ecoles/')->assertDontSee('Site Centre');
-    $this->post($publier, ['revision' => 2])->assertConflict();
+    $this->post($publier, ['revision' => 2])->assertSessionHasErrors('demande');
     expect($site->refresh()->private_status)->toBe('ouvert');
     expect($auteur->can('entrer', [$site, $mandat]))->toBeTrue();
     $this->actingAs($auteur)->get(route('ecole.page.espace', $site->public_number))->assertOk();
@@ -84,7 +84,7 @@ test('la reprise exige une nouvelle décision et conserve le numéro réservé',
     $this->post(route('admin.publication.retirer', $site), ['version' => 1, 'motif' => 'Attente de vérification'])->assertRedirect();
     $this->post(route('admin.publication.reprendre', $site), ['version' => 2, 'motif' => 'Reprise sans les anciens horaires'])->assertRedirect();
     $this->get($url)->assertNotFound();
-    $this->post(route('admin.publication.publier', $ancien), ['revision' => 1])->assertConflict();
+    $this->post(route('admin.publication.publier', $ancien), ['revision' => 1])->assertSessionHasErrors('demande');
     $nouveau = $creer(3);
     $this->post(route('admin.publication.publier', $nouveau), ['revision' => 1])->assertRedirect();
     $this->get($url)->assertOk()->assertSee('Le matin seulement');

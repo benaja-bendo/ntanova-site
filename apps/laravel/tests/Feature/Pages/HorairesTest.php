@@ -38,7 +38,7 @@ test('prévisualiser, envoyer, répondre et faire approuver la version exacte sa
     $this->post($avis, ['geste' => 'preciser', 'revision' => 1, 'message' => 'Le soir aussi ?'])->assertRedirect();
     $this->actingAs($mandat->user)->get($url)->assertSee('Le soir aussi ?');
     $this->post(route('horaires.reagir', [$mandat, $site, $proposition]), ['geste' => 'repondre', 'revision' => 2, 'message' => 'Confirmation privée.'])->assertRedirect($url);
-    $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))->post($avis, ['geste' => 'approuver', 'revision' => 1])->assertConflict();
+    $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))->post($avis, ['geste' => 'approuver', 'revision' => 1])->assertSessionHasErrors('demande');
     $this->post($avis, ['geste' => 'approuver', 'revision' => 3])->assertRedirect();
     expect($proposition->refresh()->status)->toBe('acceptee');
     expect($site->refresh()->shifts)->toBe(['matin']);

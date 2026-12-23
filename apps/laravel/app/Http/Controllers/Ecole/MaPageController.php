@@ -67,8 +67,8 @@ final class MaPageController extends Controller
         $formationsAVerifier = $formationsSuivies->whereIn('status', ProgramProposal::A_VERIFIER)->count();
 
         $horairesSuivis = PageProposal::query()->where('campus_id', $site->id)->ouvertes()->latest()->get();
-        $horairesEnCours = $horairesSuivis->whereIn('status', ['envoyee', 'precision', 'acceptee'])->count();
-        $horairesAVerifier = $horairesSuivis->whereIn('status', ['diffusee', 'echec'])->count();
+        $horairesEnCours = $horairesSuivis->whereIn('status', PageProposal::EN_COURS)->count();
+        $horairesAVerifier = $horairesSuivis->whereIn('status', PageProposal::A_VERIFIER)->count();
 
         $accordsEnCours = PublicationAgreement::query()->where('campus_id', $site->id)
             ->whereIn('status', PublicationAgreement::EN_ATTENTE)->latest()->get()
@@ -464,11 +464,15 @@ final class MaPageController extends Controller
         foreach ($horaires as $item) {
             $lignes[] = [
                 'circuit' => 'horaires',
-                'titre' => 'Horaires généraux',
+                'titre' => 'Horaires',
                 'resume' => PageProposal::libelle($item->shifts),
                 'etat' => PageProposal::ETATS[$item->status] ?? $item->status,
                 'urgent' => false,
-                'url' => $mandat ? route('horaires.fiche', [$mandat, $site]) : route('admin.publication.index'),
+                'url' => match (true) {
+                    $mandat !== null => route('horaires.fiche', [$mandat, $site]),
+                    in_array($item->status, PageProposal::EN_COURS, true) => route('admin.relecture'),
+                    default => route('admin.publication.index'),
+                },
                 'apercu_url' => null,
             ];
         }

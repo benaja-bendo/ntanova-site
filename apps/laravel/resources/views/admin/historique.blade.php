@@ -26,7 +26,7 @@
             <option value="">Tous</option>
             <option value="rubriques" @selected($filtres['circuit'] === 'rubriques')>Rubriques Ma page</option>
             <option value="formations" @selected($filtres['circuit'] === 'formations')>Formations & groupes</option>
-            <option value="horaires" @selected($filtres['circuit'] === 'horaires')>Horaires généraux</option>
+            <option value="horaires" @selected($filtres['circuit'] === 'horaires')>Horaires</option>
             <option value="accords" @selected($filtres['circuit'] === 'accords')>Accords (téléphone / frais)</option>
             <option value="premiere" @selected($filtres['circuit'] === 'premiere')>Première publication</option>
         </select>

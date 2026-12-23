@@ -186,7 +186,7 @@ final class ContenuRubrique
         return match ($rubrique) {
             'identite' => $this->validerIdentite($site, $champs),
             'localisation' => $this->validerLocalisation($champs, $parEcole),
-            'enseignement' => $this->validerEnseignement($site, $champs),
+            'enseignement' => $this->validerEnseignement($site, $champs, $parEcole),
             'equipements' => $this->validerEquipements($champs),
             'places_effectifs' => $this->validerPlacesEffectifs($site, $champs),
             'mot_direction' => $this->validerMotDirection($champs),
@@ -388,8 +388,12 @@ final class ContenuRubrique
     /** @param array<string,mixed> $champs
      * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
      */
-    private function validerEnseignement(Campus $site, array $champs): array
+    private function validerEnseignement(Campus $site, array $champs, bool $parEcole): array
     {
+        if ($parEcole) {
+            // L'école a un seul chemin pour ses horaires (ProposerHoraires) : cette demande-ci n'en porte jamais.
+            unset($champs['shifts']);
+        }
         $jour = self::jour();
         $donnees = Validator::make($champs, [
             'cycles' => ['required', 'array', 'min:1'],
@@ -418,7 +422,6 @@ final class ContenuRubrique
         }
 
         $langues = array_values(array_unique($donnees['teaching_languages'] ?? []));
-        $horaires = array_values(array_unique($donnees['shifts'] ?? []));
 
         return [
             'target_key' => 'enseignement',
@@ -426,10 +429,9 @@ final class ContenuRubrique
                 'apres' => [
                     'cycles' => $cycles,
                     'teaching_languages' => $langues,
-                    'shifts' => $horaires,
                     'curriculum_note' => self::textePropre($donnees['curriculum_note'] ?? null),
                     'declared_on' => $donnees['declared_on'],
-                ],
+                ] + ($parEcole ? [] : ['shifts' => array_values(array_unique($donnees['shifts'] ?? []))]),
             ],
             'evidence' => null,
         ];
@@ -1034,6 +1036,14 @@ final class ContenuRubrique
         }
     }
 
+    /** NTanova écrit les horaires avec les cycles et les langues, l'école non, sauf dans ses anciennes demandes.
+     * @param  array<string,mixed>  $contenu
+     */
+    public static function porteHoraires(array $contenu): bool
+    {
+        return array_key_exists('shifts', $contenu['apres'] ?? []);
+    }
+
     private function appliquerEnseignement(CampusSectionProposal $item, Campus $site): void
     {
         $apres = $item->payload['apres'];
@@ -1068,10 +1078,16 @@ final class ContenuRubrique
         $site->teaching_languages = $apres['teaching_languages'];
         $site->languages_source = $apres['teaching_languages'] !== [] ? $source : null;
         $site->languages_declared_on = $apres['teaching_languages'] !== [] ? $apres['declared_on'] : null;
+        $site->curriculum_note = $apres['curriculum_note'];
+        if (! self::porteHoraires($item->payload)) {
+            return;
+        }
+        if (PageProposal::ranger($site->shifts) !== PageProposal::ranger($apres['shifts'])) {
+            PageProposal::remplacerEnLigne($site);
+        }
         $site->shifts = $apres['shifts'];
         $site->shifts_source = $apres['shifts'] !== [] ? $source : null;
         $site->shifts_declared_on = $apres['shifts'] !== [] ? $apres['declared_on'] : null;
-        $site->curriculum_note = $apres['curriculum_note'];
     }
 
     private function appliquerEquipements(CampusSectionProposal $item, Campus $site): void

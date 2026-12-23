@@ -252,14 +252,25 @@
                     @endforeach
                 </div>
             </fieldset>
-            <fieldset>
-                <legend>Rythmes généraux des cours</legend>
-                <div class="cases-grille">
-                    @foreach (PageProposal::HORAIRES as $cle => $libelle)
-                        <label><input type="checkbox" name="shifts[]" value="{{ $cle }}" @checked(in_array($cle, $horairesActifs, true))> {{ $libelle }}</label>
-                    @endforeach
-                </div>
-            </fieldset>
+            @if ($mandat)
+                <fieldset>
+                    <legend>Horaires</legend>
+                    <p>Aujourd’hui : {{ PageProposal::libelle($horairesActifs) }}</p>
+                    @if ($horairesEnCours)
+                        <p>Proposés : {{ PageProposal::libelle($horairesEnCours->shifts) }} · {{ PageProposal::ETATS[$horairesEnCours->status] }}</p>
+                    @endif
+                    <p><a class="action-secondaire" href="{{ route('horaires.fiche', [$mandat, $site]) }}">Changer les horaires</a></p>
+                </fieldset>
+            @else
+                <fieldset>
+                    <legend>Horaires</legend>
+                    <div class="cases-grille">
+                        @foreach (PageProposal::HORAIRES as $cle => $libelle)
+                            <label><input type="checkbox" name="shifts[]" value="{{ $cle }}" @checked(in_array($cle, $horairesActifs, true))> {{ $libelle }}</label>
+                        @endforeach
+                    </div>
+                </fieldset>
+            @endif
             <label for="ens-note">Précision sur le programme (facultative, 300 caractères max)</label>
             <textarea id="ens-note" name="curriculum_note" rows="3" maxlength="300">{{ $site->curriculum_note }}</textarea>
             <label for="ens-date">Date de déclaration</label>
@@ -507,10 +518,20 @@
     @endif
 
     <h2 id="suivi">{{ $mandat ? 'En cours de vérification et suivi' : 'Suivi des propositions' }}</h2>
-    @forelse ($propositions as $item)
+    @if ($horairesEnCours)
+        <article class="dossier">
+            <p>
+                <strong>Horaires</strong> · {{ PageProposal::libelle($horairesEnCours->shifts) }}
+                · <span class="pastille-etat pastille-attente">{{ PageProposal::ETATS[$horairesEnCours->status] }}</span>
+            </p>
+            <p><a href="{{ $mandat ? route('horaires.fiche', [$mandat, $site]) : route('admin.relecture') }}">Ouvrir le suivi</a></p>
+        </article>
+    @endif
+    @foreach ($propositions as $item)
         @include('rubriques.suivi', ['item' => $item, 'site' => $site])
-    @empty
+    @endforeach
+    @if ($propositions->isEmpty() && ! $horairesEnCours)
         <p>{{ $mandat ? 'Aucune demande en cours pour le moment.' : 'Aucune proposition pour le moment.' }}</p>
-    @endforelse
+    @endif
     {{ $propositions->fragment('suivi')->links() }}
 </x-mise-en-page>

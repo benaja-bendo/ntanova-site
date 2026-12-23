@@ -3,12 +3,14 @@
 <x-mise-en-page :titre="'Horaires · '.$site->displayName()">
     <a href="{{ AdressesEcole::espace($mandat) }}">{{ $mandat->institution->name }}</a>
     <x-contexte :mandat="$mandat" />
-    <h2>Horaires enregistrés</h2>
-    <p>{{ PageProposal::libelle($site->shifts) }}</p>
-    @if ($peutProposer && !$historique->whereIn('status', PageProposal::OUVERTES)->count())
+    @unless ($apercu && $peutEnvoyer)
+        <h2>{{ $site->publication === \App\Enums\Publication::Publiee ? 'Aujourd’hui sur la page' : 'Aujourd’hui dans le brouillon' }}</h2>
+        <p>{{ PageProposal::libelle($site->shifts) }}</p>
+    @endunless
+    @if ($peutEnvoyer)
         @if ($apercu)
             <h2>Aperçu pour les familles</h2>
-            <p class="dossier">{{ PageProposal::libelle($apercu) }}</p>
+            <div class="dossier"><x-comparaison :comparaison="$comparaison"/></div>
             <p>L’équipe NTanova vérifiera cette demande avant publication.</p>
             <form method="POST" action="{{ route('horaires.fiche', [$mandat, $site]) }}">@csrf
                 @foreach ($apercu as $valeur)<input type="hidden" name="horaires[]" value="{{ $valeur }}">@endforeach
@@ -20,7 +22,7 @@
         @else
             <form method="POST" action="{{ route('horaires.fiche', [$mandat, $site]) }}">@csrf
                 <fieldset class="dossier">
-                    <legend>Proposer une correction</legend>
+                    <legend>Proposer d’autres horaires</legend>
                     @foreach (PageProposal::HORAIRES as $cle => $libelle)
                         <label><input type="checkbox" name="horaires[]" value="{{ $cle }}" @checked(in_array($cle, $site->shifts, true))> {{ $libelle }}</label>
                     @endforeach
@@ -30,15 +32,20 @@
                 </fieldset>
             </form>
         @endif
+    @elseif ($peutProposer)
+        <p class="indication">{{ $enCours->author_id === auth()->id()
+            ? 'Vos nouveaux horaires attendent. Pour en envoyer d’autres, retirez d’abord la demande ci-dessous.'
+            : 'Une autre personne de votre équipe a envoyé cette demande. Elle peut la retirer ; sinon, attendez la réponse de NTanova.' }}</p>
     @endif
     <h2>En cours de vérification et suivi</h2>
     @forelse ($historique as $item)
         <article class="dossier">
-            <x-proposition :item="$item"/>
-            @if ($peutProposer && in_array($item->status, ['envoyee','precision'], true))
+            @php($conflit = $item->is($enCours) && $peutEnvoyer)
+            <x-proposition :item="$item" :site="$site" ecole/>
+            @if ($peutProposer && $item->is($enCours) && (($item->status === 'precision' && ! $conflit) || $item->author_id === auth()->id()))
                 <form method="POST" action="{{ route('horaires.reagir', [$mandat, $site, $item]) }}">@csrf
                     <input type="hidden" name="revision" value="{{ $item->revision }}">
-                    @if ($item->status === 'precision')
+                    @if ($item->status === 'precision' && ! $conflit)
                         <label for="message">Précision privée pour NTanova</label>
                         <textarea id="message" name="message" maxlength="500"></textarea>
                         <button name="geste" value="repondre">Répondre</button>

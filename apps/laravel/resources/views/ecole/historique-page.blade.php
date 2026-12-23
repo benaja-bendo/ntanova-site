@@ -35,6 +35,18 @@
         <p>Aucune demande sur les formations.</p>
     @endforelse
 
+    <h2>Horaires ({{ $horaires->count() }})</h2>
+    @forelse ($horaires as $item)
+        <article class="dossier">
+            <p>
+                <strong>{{ PageProposal::libelle($item->shifts) }}</strong>
+                · {{ PageProposal::ETATS[$item->status] ?? $item->status }}
+            </p>
+        </article>
+    @empty
+        <p>Aucune demande sur les horaires.</p>
+    @endforelse
+
     <h2>Accords (téléphone et frais) ({{ $accords->count() }})</h2>
     @forelse ($accords as $item)
         <article class="dossier">

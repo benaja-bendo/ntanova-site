@@ -266,7 +266,7 @@ final class HistoriqueController extends Controller
                     'urgent' => false,
                     'constate_le' => $item->status === 'constatee' ? $item->updated_at : null,
                     'erreur_constat' => null,
-                    'url_corriger' => $acteur->peutEnInterne('publier') ? route('admin.publication.index') : route('admin.relecture'),
+                    'url_corriger' => $acteur->peutEnInterne('publier') && ! in_array($item->status, PageProposal::EN_COURS, true) ? route('admin.publication.index') : route('admin.relecture'),
                     'url_constater' => null,
                 ];
             }

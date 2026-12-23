@@ -10,10 +10,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * @property list<string> $shifts
+ * @property list<string>|null $shifts_before Les horaires en ligne au moment de l'envoi.
  * @property list<array{geste: string, texte: string}> $dialogue
  * @property Carbon|null $decided_at
  */
@@ -41,12 +43,18 @@ class PageProposal extends Model
         'remplacee' => 'Version remplacée ou retirée',
     ];
 
-    public const OUVERTES = ['envoyee', 'precision', 'acceptee', 'diffusee', 'echec'];
+    /** À décider ou à publier : une seule à la fois pour un site. */
+    public const EN_COURS = ['envoyee', 'precision', 'acceptee'];
+
+    /** Déjà en ligne : la vérification n'empêche jamais la demande suivante. */
+    public const A_VERIFIER = ['diffusee', 'echec'];
+
+    public const OUVERTES = [...self::EN_COURS, ...self::A_VERIFIER];
 
     /** @return array<string,string> */
     protected function casts(): array
     {
-        return ['shifts' => 'array', 'dialogue' => 'array', 'decided_at' => 'datetime'];
+        return ['shifts' => 'array', 'shifts_before' => 'array', 'dialogue' => 'array', 'decided_at' => 'datetime'];
     }
 
     /** @return BelongsTo<Campus,$this> */
@@ -62,12 +70,28 @@ class PageProposal extends Model
         $query->whereIn('status', self::OUVERTES);
     }
 
+    /** D'autres horaires paraissent : ceux qui étaient en ligne, vérifiés ou non, sont remplacés. */
+    public static function remplacerEnLigne(Campus $site): void
+    {
+        self::query()->where('campus_id', $site->id)->whereIn('status', [...self::A_VERIFIER, 'constatee'])
+            ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
+    }
+
+    /** L'ordre de la liste fermée : deux saisies des mêmes cases sont les mêmes horaires.
+     * @param  list<string>  $choix
+     * @return list<string>
+     */
+    public static function ranger(array $choix): array
+    {
+        return array_values(array_intersect(array_keys(self::HORAIRES), $choix));
+    }
+
     /** @param list<string> $choix
      * @return list<string>
      */
     public static function normaliser(array $choix): array
     {
-        $horaires = array_values(array_intersect(array_keys(self::HORAIRES), $choix));
+        $horaires = self::ranger($choix);
         if ($horaires === [] || count($horaires) !== count($choix)) {
             throw ValidationException::withMessages(['horaires' => 'Choisissez au moins un horaire valide, sans doublon.']);
         }

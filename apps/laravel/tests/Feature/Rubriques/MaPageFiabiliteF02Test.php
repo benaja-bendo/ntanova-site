@@ -243,7 +243,7 @@ it('F02.3 : une proposition d’horaires en échec ne bloque pas une formation n
         ->get(route('ecole.page.hub', $site->public_number))
         ->assertOk()
         ->assertSeeText('En cours de vérification (3)')
-        ->assertSeeText('Horaires généraux')
+        ->assertSeeText('Horaires · Le soir')
         ->assertSeeText('Téléphone public')
         ->assertSeeText('Formations et groupes');
 

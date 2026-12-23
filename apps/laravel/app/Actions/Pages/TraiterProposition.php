@@ -11,6 +11,8 @@ use Illuminate\Validation\ValidationException;
 
 class TraiterProposition
 {
+    public function __construct(private ElementHoraires $element) {}
+
     public function handle(User $acteur, string $id, string $geste, int $revision, ?string $message = null, ?string $mandatId = null, ?string $siteId = null): void
     {
         DB::transaction(function () use ($acteur, $id, $geste, $revision, $message, $mandatId, $siteId): void {
@@ -31,15 +33,23 @@ class TraiterProposition
             }
 
             $etat = $proposition->status;
-            abort_if($proposition->revision !== $revision || $proposition->base_version !== $site->page_version, 409);
+            if ($proposition->revision !== $revision) {
+                ConflitElement::dejaTraitee(PageProposal::ETATS[$etat]);
+            }
+            // Une demande en cours occupe la seule place du site : l'école peut toujours la retirer et NTanova la refuser.
+            $enCours = in_array($etat, PageProposal::EN_COURS, true);
             $suivant = match (true) {
-                $geste === 'retirer' && in_array($etat, ['envoyee', 'precision'], true) => 'retiree',
-                $geste === 'preciser' && $etat === 'envoyee' => 'precision',
+                $geste === 'retirer' && $enCours => 'retiree',
+                $geste === 'preciser' && in_array($etat, ['envoyee', 'acceptee'], true) => 'precision',
                 $geste === 'repondre' && $etat === 'precision' => 'envoyee',
                 $geste === 'approuver' && $etat === 'envoyee' => 'acceptee',
-                $geste === 'refuser' && $etat === 'envoyee' => 'refusee',
+                $geste === 'refuser' && $enCours => 'refusee',
                 default => abort(409),
             };
+            if (in_array($geste, ['approuver', 'repondre'], true)) {
+                $conflit = $this->element->conflit($proposition, $site);
+                $geste === 'approuver' ? $conflit?->bloquer() : $conflit?->bloquer(ConflitElement::DEPASSEE);
+            }
 
             if (in_array($geste, ['preciser', 'repondre', 'refuser'], true)) {
                 if (blank($message) || mb_strlen((string) $message) > 500) {
@@ -50,11 +60,14 @@ class TraiterProposition
             if (in_array($geste, ['refuser', 'approuver'], true)) {
                 $proposition->decided_by = $acteur->id;
                 $proposition->decided_at = now();
+            } elseif ($geste === 'preciser') {
+                $proposition->decided_by = null;
+                $proposition->decided_at = null;
             }
             $proposition->status = $suivant;
             $proposition->revision++;
             $proposition->save();
             $proposition->tracer($acteur, $geste);
-        });
+        }, 3);
     }
 }

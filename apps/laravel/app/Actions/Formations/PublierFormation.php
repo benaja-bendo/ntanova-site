@@ -6,7 +6,6 @@ use App\Actions\Pages\ConflitElement;
 use App\Models\Campus;
 use App\Models\CampusFee;
 use App\Models\CampusProgram;
-use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -34,10 +33,6 @@ final class PublierFormation
             }
             $this->element->conflit($item)?->bloquer();
             $this->suivi->origineActive($item);
-            if (PageProposal::query()->where('campus_id', $site->id)
-                ->whereIn('status', ['envoyee', 'precision', 'acceptee'])->exists()) {
-                throw ValidationException::withMessages(['version' => 'Une modification des horaires du site est en attente de décision. Terminez son traitement avant de modifier cette page.']);
-            }
             $formation = $this->appliquer($item, $site);
             ProgramProposal::query()->where('program_id', $formation->id)->whereKeyNot($item->id)
                 ->whereIn('status', [...ProgramProposal::A_VERIFIER, 'constatee'])

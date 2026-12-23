@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Activity;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
  * Un mandat actif de gestionnaire sur un site, et l'administrateur qui agit.
@@ -181,7 +180,8 @@ it('ne conserve qu’une proposition sur une version malgré deux envois simulta
 
     expect(array_filter(array_column($resultats, 'ok')))->toHaveCount($rejeu ? 2 : 1);
     if (! $rejeu) {
-        expect(array_column($resultats, 'classe'))->toBe([HttpException::class]);
+        expect(array_column($resultats, 'classe'))->toBe([ValidationException::class])
+            ->and(implode(' ', array_column($resultats, 'message')))->toContain('Des horaires attendent déjà une décision.');
     }
     $this->assertDatabaseCount('page_proposals', 1);
     expect(Activity::where('log_name', 'page')->count())->toBe(1);

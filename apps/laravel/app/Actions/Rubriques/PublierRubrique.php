@@ -8,7 +8,6 @@ use App\Actions\Pages\PublierBrouillon;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
-use App\Models\PageProposal;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -41,10 +40,6 @@ final class PublierRubrique
             $this->element->verrouillerCommun($item, $site);
             $this->element->conflit($item, $site)?->bloquer();
             $this->suivi->origineActive($item);
-            if ($item->section === 'enseignement' && PageProposal::query()->where('campus_id', $site->id)
-                ->whereIn('status', ['envoyee', 'precision', 'acceptee'])->exists()) {
-                throw ValidationException::withMessages(['version' => 'Une modification des horaires du site est en attente de décision. Terminez son traitement avant de modifier l’enseignement.']);
-            }
 
             $this->contenu->appliquer($item, $site, $agent);
             $site->page_version++;

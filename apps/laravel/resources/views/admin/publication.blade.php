@@ -7,15 +7,11 @@
             <p>{{ $p::ETATS[$p->status] }}</p>
             @if ($p->status === 'acceptee' && $p->campus->private_status !== 'ouvert')
                 <p>Espace de l’école suspendu : la publication attend sa réouverture.</p>
+            @elseif ($p->status === 'acceptee' && ($conflit = app(\App\Actions\Pages\ElementHoraires::class)->conflit($p, $p->campus)))
+                <x-conflit :conflit="$conflit"/>
+                <p><a class="action-secondaire" href="{{ route('admin.relecture') }}">Ouvrir la relecture</a></p>
             @elseif ($p->status === 'acceptee')
-                <form method="post" action="{{ route('admin.publication.publier', $p) }}">
-                    @csrf
-                    <input type="hidden" name="revision" value="{{ $p->revision }}">
-                    @if (!$p->campus->public_number)
-                        <p>Cette première publication montrera aussi le nom et le site de l’école.</p>
-                    @endif
-                    <button>Publier les horaires</button>
-                </form>
+                <x-publier-horaires :item="$p"/>
             @endif
         </article>
     @empty

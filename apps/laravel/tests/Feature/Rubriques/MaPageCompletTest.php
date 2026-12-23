@@ -125,7 +125,7 @@ test('localisation, enseignement, équipements, places/effectifs et mot de la di
         ->and($this->site->landmark)->toBe('En face du marché central')
         ->and($this->site->position_source)->toBe('ecole');
 
-    // 2. Enseignement (ajout college, langues, horaires ; refus retrait cycle utilisé par une formation)
+    // 2. Enseignement (ajout college, langues ; horaires ignorés, ils ont leur propre chemin ; refus retrait cycle utilisé par une formation)
     CampusProgram::factory()->for($this->site)->create(['cycle' => 'primaire', 'title' => 'Classe CM2']);
     $this->actingAs($this->mandat->user)
         ->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'enseignement']), [
@@ -141,7 +141,8 @@ test('localisation, enseignement, équipements, places/effectifs et mot de la di
     ])->assertRedirect();
     $publierDerniere();
     expect($this->site->cycles()->actifs()->pluck('cycle')->sort()->values()->all())->toBe(['college', 'primaire'])
-        ->and($this->site->refresh()->curriculum_note)->toBe('Programme officiel bilingue');
+        ->and($this->site->refresh()->curriculum_note)->toBe('Programme officiel bilingue')
+        ->and($this->site->shifts)->toBe([]);
 
     // 3. Équipements
     $this->actingAs($this->mandat->user)
