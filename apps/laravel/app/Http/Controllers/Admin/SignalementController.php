@@ -3,21 +3,30 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Ecoles\ExaminerSignalement;
+use App\Actions\Ecoles\LireReleve;
+use App\Actions\Ecoles\RapprocherReleve;
 use App\Actions\Ecoles\RecevoirSignalement;
 use App\Actions\Recherche\TexteRecherche;
+use App\Enums\Publication;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\DecisionSignalementRequest;
 use App\Http\Requests\NouveauSignalementRequest;
+use App\Models\Campus;
+use App\Models\CampusSectionProposal;
 use App\Models\Institution;
 use App\Models\SchoolReport;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 
 class SignalementController extends Controller
 {
+    /** Ces mots sont dans presque tous les noms : seuls, ils rapprocheraient des écoles sans rapport. */
+    private const MOTS_COURANTS = ['ecole', 'ecoles', 'groupe', 'complexe', 'scolaire', 'college', 'lycee', 'institut', 'centre', 'maternelle', 'primaire',
+        'prive', 'privee', 'public', 'publique', 'les', 'des'];
+
     public function index(): View
     {
         return view('admin.signalements', [
@@ -33,58 +42,78 @@ class SignalementController extends Controller
         return redirect()->route('admin.signalements.examiner', $item);
     }
 
-    public function examiner(Request $request, string $id): View
+    public function examiner(Request $request, string $id, LireReleve $lire, RapprocherReleve $rapprocher): View
     {
         $item = SchoolReport::query()->findOrFail($id);
         abort_if($item->author_id === $request->user()->id && $item->origin !== 'administration', 403);
-        $original = $enseigneReprise = null;
-        if ($item->origin === 'relais') {
+        $choix = $request->validate(['nom' => 'nullable|string|max:200', 'site' => 'nullable|uuid', 'ecole' => 'nullable|uuid', 'creer' => 'nullable|boolean']);
+        $releve = $item->origin === 'relais' ? $lire->handle($item) : null;
+        if ($releve) {
             $item->load('photos');
-            $reference = $item->evidence['corrigeReleveId'] ?? null;
-            if (($item->evidence['type'] ?? null) === 'correction' && Str::isUuid($reference)) {
-                $original = SchoolReport::query()->where('origin', 'relais')->where('author_id', $item->author_id)
-                    ->where('request_id', $reference)->first(['id', 'school_name', 'status']);
-                if (! $original) {
-                    $enseigneReprise = DB::table('field_submissions')->where('relay_id', $item->author_id)
-                        ->where('id', $reference)->value('sign_name');
-                }
-            }
             if ($request->user()->roles()->whereIn('name', ['administrateur', 'fondateur'])->where('guard_name', 'web')->exists()) {
                 $item->load('contacts');
             }
         }
-        $recherche = $request->validate(['nom' => 'nullable|string|max:200'])['nom'] ?? $item->school_name;
-        $normalise = TexteRecherche::normaliser((string) $recherche);
-        $mots = collect(explode(' ', $normalise))->filter(fn (string $mot): bool => mb_strlen($mot) > 2)->take(6);
-        $ecoles = Institution::query()->with(['campuses' => fn ($q) => $q->orderBy('label')])->withCount([
-            'memberships as mandats_globaux' => fn ($q) => $q->whereNull('campus_id')->whereNull('revoked_at'),
-            'titres as promoteurs_globaux' => fn ($q) => $q->whereNull('campus_id')->whereNull('revoked_at'),
-        ])
-            ->where(function ($query) use ($mots, $normalise): void {
-                $colonne = TexteRecherche::sql('name');
-                foreach ($mots->isEmpty() ? [$normalise] : $mots as $mot) {
-                    if ($mot !== '') {
-                        $query->orWhereRaw("strpos($colonne, ?) > 0", [$mot]);
-                    }
-                }
-            })->orderBy('name')->orderBy('id')->paginate(15)->withQueryString();
 
-        return view('admin.signalement', compact('item', 'ecoles', 'recherche', 'original', 'enseigneReprise'));
+        // Le relais a pu reconnaître l'école : l'écran s'ouvre alors sur elle, et l'agent garde le choix.
+        $choisi = isset($choix['site']) || isset($choix['ecole']) || ($choix['creer'] ?? false);
+        $siteId = $choisi ? $choix['site'] ?? null : $releve['site_id'] ?? null;
+        $site = $siteId ? Campus::query()->whereHas('institution')->with('institution')->find($siteId) : null;
+        $ecoleId = $choisi ? $choix['ecole'] ?? null : $releve['ecole_id'] ?? null;
+        $ecole = $ecoleId && ! $site ? $this->ecoles()->find($ecoleId) : null;
+        abort_if($choisi && ! ($choix['creer'] ?? false) && ! $site && ! $ecole, 404);
+
+        $recherche = $choix['nom'] ?? $item->school_name;
+
+        return view('admin.signalement', [
+            'item' => $item,
+            'releve' => $releve,
+            'site' => $site,
+            'ecole' => $ecole,
+            'rapprochement' => $releve && $site ? $rapprocher->handle($releve, $site) : null,
+            'proche' => $releve && $releve['position'] ? $lire->plusProche($releve['position'], $item->campus_id) : null,
+            'recherche' => $recherche,
+            'ecoles' => $this->chercher((string) $recherche)->paginate(15)->withQueryString(),
+        ]);
     }
 
-    public function decider(Request $request, string $id, ExaminerSignalement $action): RedirectResponse
+    public function decider(DecisionSignalementRequest $request, string $id, ExaminerSignalement $action): RedirectResponse
     {
-        $champs = $request->validate([
-            'revision' => 'required|integer|min:1', 'geste' => 'required|in:preciser,refuser,examen,creer,ajouter,rattacher',
-            'message' => 'required|string|max:500', 'nom' => 'required_if:geste,creer|nullable|string|max:200',
-            'type' => ['required_if:geste,creer', 'nullable', Rule::in(array_keys(SchoolReport::TYPES))],
-            'ville' => 'required_if:geste,ajouter,creer|nullable|string|max:120', 'quartier' => 'nullable|string|max:120',
-            'libelle' => 'nullable|string|max:120', 'site' => 'required_if:geste,rattacher|nullable|uuid', 'ecole' => 'required_if:geste,ajouter|nullable|uuid',
-            'compare' => 'required_if:geste,creer,ajouter,rattacher|sometimes|accepted', 'portee' => 'sometimes|accepted',
-            'crediter_relais' => 'sometimes|boolean', 'montant_relais' => 'sometimes|nullable|integer|min:1|max:1000000',
-        ]);
-        $action->handle($request->user(), $id, $champs, true);
+        $item = $action->handle($request->user(), $id, $request->validated(), true);
+        $suite = match (true) {
+            $item->status !== 'rattache' => null,
+            $item->campus?->publication === Publication::Brouillon => ['Ouvrir le brouillon de cette école', route('admin.catalogue.publier.voir', $item->campus)],
+            CampusSectionProposal::query()->where('campus_id', $item->campus_id)->whereIn('status', CampusSectionProposal::EN_COURS)->exists() => ['Relire les changements proposés', route('admin.rubriques.index')],
+            default => null,
+        };
 
-        return redirect()->route('admin.signalements.index')->with('status', 'Décision enregistrée. Aucun mandat créé.');
+        return redirect()->route('admin.signalements.index')->with('status', 'Décision enregistrée. Aucun mandat créé.')->with('suite', $suite);
+    }
+
+    /** @return Builder<Institution> */
+    private function ecoles(): Builder
+    {
+        return Institution::query()->with(['campuses' => fn ($q) => $q->orderBy('label')])->withCount([
+            'memberships as mandats_globaux' => fn ($q) => $q->whereNull('campus_id')->whereNull('revoked_at'),
+            'titres as promoteurs_globaux' => fn ($q) => $q->whereNull('campus_id')->whereNull('revoked_at'),
+        ]);
+    }
+
+    /** @return Builder<Institution> */
+    private function chercher(string $nom): Builder
+    {
+        $normalise = TexteRecherche::normaliser($nom);
+        $tous = collect(explode(' ', $normalise))->filter(fn (string $mot): bool => mb_strlen($mot) > 2);
+        $propres = $tous->diff(self::MOTS_COURANTS);
+        $mots = ($propres->isEmpty() ? $tous : $propres)->take(6);
+
+        return $this->ecoles()->where(function (Builder $query) use ($mots, $normalise): void {
+            $colonne = TexteRecherche::sql('name');
+            foreach ($mots->isEmpty() ? [$normalise] : $mots as $mot) {
+                if ($mot !== '') {
+                    $query->orWhereRaw("strpos($colonne, ?) > 0", [$mot]);
+                }
+            }
+        })->orderBy('name')->orderBy('id');
     }
 }

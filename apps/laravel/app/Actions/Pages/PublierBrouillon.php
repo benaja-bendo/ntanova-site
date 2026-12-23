@@ -131,6 +131,9 @@ final class PublierBrouillon
         if ($contactsPrives > 0) {
             $ineligibles[] = $contactsPrives.' contact(s) privé(s) de direction conservé(s) hors page publique.';
         }
+        if (blank($site->signboard_phone) && $rapports->contains(fn (SchoolReport $r): bool => filled($r->evidence['numeroEnseigne'] ?? null))) {
+            $ineligibles[] = 'Le numéro lu sur l’enseigne reste privé tant que l’école n’a pas dit oui.';
+        }
         if (filled($site->public_phone) && ! $site->public_phone_agreed_on) {
             $ineligibles[] = 'Un numéro public sans date d’accord scolaire reste bloqué et non publié.';
         }

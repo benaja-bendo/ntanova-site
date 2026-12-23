@@ -1,0 +1,285 @@
+<?php
+
+namespace App\Actions\Ecoles;
+
+use App\Actions\Recherche\TexteRecherche;
+use App\Actions\Rubriques\ContenuRubrique;
+use App\Actions\Rubriques\ElementRubrique;
+use App\Actions\Rubriques\ProposerRubrique;
+use App\Models\Campus;
+use App\Models\CampusSectionProposal;
+use App\Models\SchoolReport;
+use App\Models\User;
+use App\Support\Enseignement;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * La fiche d'une école à côté d'un relevé, ligne par ligne. Rien n'est remplacé sans choix,
+ * et chaque remplacement devient une demande à relire : la page publique ne change pas ici.
+ *
+ * @phpstan-import-type Releve from LireReleve
+ *
+ * @phpstan-type Ligne array{cle:string,rubrique:string,champ:string,fiche:?string,releve:string,pareil:bool,choix:?string,geste:string,note:?string}
+ */
+final class RapprocherReleve
+{
+    /** En dessous, deux mesures de la même entrée. */
+    private const METRES_PAREILS = 25;
+
+    private const IDENTITE = ['name' => 'nom', 'kind' => 'type', 'acronym' => 'sigle'];
+
+    public function __construct(private ProposerRubrique $proposer) {}
+
+    /**
+     * @param  Releve  $lu
+     * @return array{lignes:list<Ligne>,pareils:list<string>,modifiable:bool,version:string}
+     */
+    public function handle(array $lu, Campus $site): array
+    {
+        $ecole = $site->institution;
+        $avant = $lu['avant'] ?? [];
+        $cycles = $site->cycles()->actifs()->orderBy('cycle')->pluck('cycle')->all();
+        $type = fn (?string $cle): ?string => SchoolReport::TYPES[$cle === 'non_indique' ? '' : $cle ?? ''] ?? null;
+        $lignes = array_filter([
+            $this->texte('nom', 'identite', 'Nom', $ecole->name, $lu['nom'], $avant['nom'] ?? null, 160),
+            $this->texte('type', 'identite', 'Type', $type($ecole->kind), $type($lu['type']), $type($avant['type'] ?? null)),
+            $this->texte('sigle', 'identite', 'Sigle', $ecole->acronym, $lu['sigle'], $avant['sigle'] ?? null, 24),
+            $this->texte('repere', 'localisation', 'Repère', $site->landmark, $lu['repere'], $avant['repere'] ?? null, 250),
+            $this->position($site, $lu),
+            $this->visite($site, $lu),
+            ...$this->niveaux($cycles, $lu),
+            ...$this->equipements($site, $lu),
+        ]);
+        $lignes = $this->respecterEcole($lignes, $lu, $site);
+        $modifiable = $site->isActive();
+
+        return [
+            'modifiable' => $modifiable,
+            'lignes' => $modifiable ? array_values(array_filter($lignes, fn (array $l): bool => ! $l['pareil'])) : [],
+            'pareils' => array_column(array_filter($lignes, fn (array $l): bool => $l['pareil']), 'champ'),
+            // La personne a choisi devant ces valeurs-là : si l'une change entre-temps, elle relit.
+            'version' => hash('sha256', json_encode([
+                $ecole->only(['name', 'kind', 'acronym']), $site->only(['city', 'district', 'neighbourhood', 'landmark', 'latitude', 'longitude', 'position_source', 'facts']),
+                $site->surveyed_at?->toIso8601String(), $cycles,
+            ], JSON_THROW_ON_ERROR)),
+        ];
+    }
+
+    /**
+     * @param  Releve  $lu
+     * @param  array<string,string>  $choix
+     */
+    public function demander(User $acteur, SchoolReport $item, array $lu, Campus $site, array $choix, ?string $version): void
+    {
+        if ($choix === []) {
+            return;
+        }
+        $rapprochement = $this->handle($lu, $site);
+        if ($version !== $rapprochement['version']) {
+            throw ValidationException::withMessages(['version_fiche' => 'La fiche a changé depuis l’affichage : relisez la comparaison.']);
+        }
+        $retenues = [];
+        foreach ($rapprochement['lignes'] as $ligne) {
+            if ($ligne['choix'] !== null && ($choix[$ligne['cle']] ?? null) === 'remplacer') {
+                $retenues[$ligne['rubrique']][] = $ligne['cle'];
+            }
+        }
+        foreach ($retenues as $rubrique => $cles) {
+            $champs = match ($rubrique) {
+                'identite' => array_intersect_key(['name' => $lu['nom'], 'kind' => $lu['type'], 'acronym' => $lu['sigle']], array_intersect(self::IDENTITE, $cles)),
+                'localisation' => $this->lieu($item, $lu, $site, $cles),
+                'enseignement' => $this->cycles($lu, $site, $cles),
+                default => $this->faits($lu, $cles),
+            };
+            $this->proposer->enregistrer($acteur, $site->id, $rubrique, null, $champs + self::provenance($item, $lu), surPlace: true);
+        }
+    }
+
+    /** @param Releve $lu
+     * @return array<string,string>
+     */
+    public static function provenance(SchoolReport $item, array $lu): array
+    {
+        return ['source_origin' => 'relais', 'source_label' => $lu['source'], 'source_reference' => self::reference($item), 'source_date' => $lu['jour']];
+    }
+
+    /** Relie une demande, ou une première publication, au relevé dont elle vient. Jamais publiée. */
+    public static function reference(SchoolReport $item): string
+    {
+        return 'Relevé '.$item->id;
+    }
+
+    /** @return Ligne|null */
+    private function texte(string $cle, string $rubrique, string $champ, ?string $fiche, ?string $releve, ?string $avant, int $max = 255): ?array
+    {
+        if ($releve === null) {
+            return null;
+        }
+        $memes = fn (?string $a, ?string $b): bool => TexteRecherche::normaliser((string) $a) === TexteRecherche::normaliser((string) $b);
+        $ligne = $this->ligne($cle, $rubrique, $champ, $fiche, $releve, $memes($fiche, $releve), $avant !== null && $memes($fiche, $avant));
+
+        return mb_strlen($releve) <= $max ? $ligne
+            : ['choix' => null, 'note' => 'Trop long pour la fiche ('.$max.' caractères au plus) : à reprendre depuis la page de l’école.'] + $ligne;
+    }
+
+    /** @return Ligne */
+    private function ligne(string $cle, string $rubrique, string $champ, ?string $fiche, string $releve, bool $pareil, bool $reprise = false, ?string $note = null, string $geste = 'Remplacer'): array
+    {
+        $vide = blank($fiche);
+
+        return [
+            'cle' => $cle, 'rubrique' => $rubrique, 'champ' => $champ, 'fiche' => $vide ? null : $fiche, 'releve' => $releve, 'pareil' => $pareil,
+            // Sans choix, la fiche garde ce qu'elle dit. Une correction reprend ce que le même relais avait écrit.
+            'choix' => $vide || $reprise ? 'remplacer' : 'garder',
+            'geste' => $vide ? 'Ajouter' : $geste, 'note' => $note,
+        ];
+    }
+
+    /** @param Releve $lu
+     * @return Ligne|null
+     */
+    private function position(Campus $site, array $lu): ?array
+    {
+        if ($lu['position'] === null) {
+            return null;
+        }
+        $fiche = $site->latitude === null || $site->longitude === null ? null : ['latitude' => (float) $site->latitude, 'longitude' => (float) $site->longitude];
+        $metres = $fiche ? LireReleve::metres($fiche, $lu['position']) : null;
+        $avant = $lu['avant']['position'] ?? null;
+
+        return $this->ligne('position', 'localisation', 'Position',
+            $fiche ? implode(', ', $fiche).' · '.(ContenuRubrique::SOURCES_POSITION[$site->position_source ?? ''] ?? 'Origine non précisée') : null,
+            implode(', ', $lu['position']).($lu['precision'] === null ? '' : ' · à '.round($lu['precision']).' m près'),
+            $metres !== null && $metres <= self::METRES_PAREILS,
+            $lu['visite_type'] === 'correction' && $fiche && $avant && LireReleve::metres($fiche, $avant) <= self::METRES_PAREILS,
+            $metres === null ? null : 'À '.LireReleve::distance($metres).' l’une de l’autre.');
+    }
+
+    /** Une visite plus ancienne que celle de la fiche ne se propose pas.
+     * @param  Releve  $lu
+     * @return Ligne|null
+     */
+    private function visite(Campus $site, array $lu): ?array
+    {
+        [$fiche, $releve] = [Enseignement::date($site->surveyed_at), Enseignement::date($lu['visite'])];
+        if ($releve === null || ($fiche !== $releve && $site->surveyed_at?->isAfter($lu['visite']))) {
+            return null;
+        }
+
+        return $this->ligne('visite', 'localisation', 'Visite sur place', $fiche, $releve, $fiche === $releve, true);
+    }
+
+    /**
+     * Un relais n'a pas forcément tout vu : seule une correction peut retirer un niveau.
+     *
+     * @param  list<string>  $cycles
+     * @param  Releve  $lu
+     * @return list<Ligne>
+     */
+    private function niveaux(array $cycles, array $lu): array
+    {
+        $correction = $lu['visite_type'] === 'correction';
+        $lignes = [];
+        foreach ($lu['niveaux'] === [] ? [] : Enseignement::CYCLES as $cle => $libelle) {
+            [$fiche, $releve] = [in_array($cle, $cycles, true), in_array($cle, $lu['niveaux'], true)];
+            if (! $releve && ! ($fiche && $correction)) {
+                continue;
+            }
+            $reprise = $cycles === [] || ($correction && isset($lu['avant']['niveaux']) && in_array($cle, $lu['avant']['niveaux'], true) === $fiche);
+            $lignes[] = ['choix' => $reprise ? 'remplacer' : 'garder', 'geste' => $releve ? 'Ajouter' : 'Retirer']
+                + $this->ligne('niveau_'.$cle, 'enseignement', 'Niveau '.$libelle, $fiche ? 'Indiqué' : null, $releve ? 'Relevé' : 'Retiré par le relais', $fiche && $releve);
+        }
+
+        return $lignes;
+    }
+
+    /** @param Releve $lu
+     * @return list<Ligne>
+     */
+    private function equipements(Campus $site, array $lu): array
+    {
+        $faits = array_column($site->facts ?? [], null, 'key');
+        $lignes = [];
+        foreach ($lu['equipements'] as $cle => $etat) {
+            $fait = $faits[$cle] ?? null;
+            $actuel = $fait ? ElementRubrique::etatEquipement($fait) : null;
+            $releve = ContenuRubrique::ETATS_EQUIPEMENT[$etat];
+            $lignes[] = $this->ligne('equipement_'.$cle, 'equipements', ContenuRubrique::EQUIPEMENTS[$cle],
+                $actuel === ContenuRubrique::ETATS_EQUIPEMENT['non_precise'] ? null : $actuel, $releve, $actuel === $releve,
+                $lu['visite_type'] === 'correction' && isset($lu['avant']['equipements'][$cle]) && ContenuRubrique::ETATS_EQUIPEMENT[$lu['avant']['equipements'][$cle]] === $actuel,
+                $actuel === null || blank($fait['observed_on'] ?? null) ? null
+                    : 'Sur la fiche : '.(ElementRubrique::SOURCES[$fait['source'] ?? ''] ?? 'origine non précisée').', le '.Enseignement::date($fait['observed_on']).'.');
+        }
+
+        return $lignes;
+    }
+
+    /**
+     * Ce que l'école a mis en ligne depuis la visite reste, sauf choix contraire.
+     *
+     * @param  array<int,Ligne>  $lignes
+     * @param  Releve  $lu
+     * @return array<int,Ligne>
+     */
+    private function respecterEcole(array $lignes, array $lu, Campus $site): array
+    {
+        $depuis = $lu['visite'] ?? $lu['pris_le'];
+        $recentes = CampusSectionProposal::query()->whereNotNull('membership_id')->whereNotNull('published_at')
+            ->where('institution_id', $site->institution_id)->where(fn ($q) => $q->where('campus_id', $site->id)->orWhere('section', 'identite'))
+            ->when($depuis, fn ($q) => $q->where('created_at', '>=', $depuis))
+            ->selectRaw('section, max(published_at) as le')->groupBy('section')->pluck('le', 'section');
+
+        return array_map(fn (array $ligne): array => ! isset($recentes[$ligne['rubrique']]) || $ligne['choix'] === null || $ligne['cle'] === 'visite' ? $ligne
+            : ['choix' => 'garder', 'note' => 'L’école a mis cette rubrique à jour elle-même, en ligne depuis le '.Enseignement::date($recentes[$ligne['rubrique']]).'.'] + $ligne, $lignes);
+    }
+
+    /**
+     * @param  Releve  $lu
+     * @param  list<string>  $cles
+     * @return array<string,mixed>
+     */
+    private function lieu(SchoolReport $item, array $lu, Campus $site, array $cles): array
+    {
+        $lieu = $site->only(['city', 'district', 'neighbourhood', 'landmark', 'latitude', 'longitude', 'position_source']);
+        $lieu['city'] ??= $item->city;
+        if (blank($lieu['city'])) {
+            throw ValidationException::withMessages(['choix' => 'La ville de cette fiche n’est pas renseignée : complétez-la avant d’y reporter le repère, la position ou la visite.']);
+        }
+        if (in_array('repere', $cles, true)) {
+            $lieu['landmark'] = $lu['repere'];
+        }
+        if (in_array('position', $cles, true)) {
+            $lieu = [...$lieu, ...$lu['position'], 'position_source' => 'relais', 'located_at' => ($lu['visite'] ?? $lu['pris_le'])?->toIso8601String()];
+        }
+
+        return $lieu + (in_array('visite', $cles, true) ? ['surveyed_at' => $lu['visite']->toIso8601String()] : []);
+    }
+
+    /**
+     * @param  Releve  $lu
+     * @param  list<string>  $cles
+     * @return array<string,mixed>
+     */
+    private function cycles(array $lu, Campus $site, array $cles): array
+    {
+        $voulus = $site->cycles()->actifs()->pluck('cycle')->all();
+        foreach ($cles as $cle) {
+            $cycle = substr($cle, strlen('niveau_'));
+            $voulus = in_array($cycle, $lu['niveaux'], true) ? [...$voulus, $cycle] : array_diff($voulus, [$cycle]);
+        }
+
+        return ['cycles' => array_values(array_intersect(array_keys(Enseignement::CYCLES), $voulus)), 'declared_on' => $lu['jour']];
+    }
+
+    /**
+     * @param  Releve  $lu
+     * @param  list<string>  $cles
+     * @return array<string,mixed>
+     */
+    private function faits(array $lu, array $cles): array
+    {
+        $retenus = array_filter($lu['equipements'], fn (string $cle): bool => in_array('equipement_'.$cle, $cles, true), ARRAY_FILTER_USE_KEY);
+
+        return ['observed_on' => $lu['jour'], 'equipements' => array_map(fn (string $etat): array => ['value' => $etat], $retenus)];
+    }
+}

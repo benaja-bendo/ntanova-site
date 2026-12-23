@@ -1,0 +1,85 @@
+@use('App\Actions\Ecoles\LireReleve')
+@use('App\Actions\Rubriques\ContenuRubrique')
+@use('App\Support\Enseignement')
+@php
+    $geste = $ecole ? 'ajouter' : 'creer';
+    // Après un refus du formulaire, une case décochée reste décochée.
+    $cochees = fn (string $champ, array $relevees): array => old('geste') === $geste ? (array) old($champ, []) : $relevees;
+    $villeProche = $proche && $proche['metres'] <= LireReleve::METRES_VILLE ? $proche['site']->city : null;
+@endphp
+<p class="indication">{{ $releve ? 'Déjà rempli avec le relevé : vérifiez et corrigez avant d’enregistrer.' : 'Vérifiez les renseignements avant d’enregistrer.' }} {{ $ecole ? 'Le site est créé en brouillon' : 'L’école est créée en brouillon' }} : rien ne paraît encore.</p>
+<form id="fiche" method="post" action="{{ route('admin.signalements.decider', $item) }}">
+    @csrf
+    <input type="hidden" name="revision" value="{{ $item->revision }}">
+    <input type="hidden" name="geste" value="{{ $geste }}">
+    @if ($ecole)
+        <input type="hidden" name="ecole" value="{{ $ecole->id }}">
+    @else
+        <label for="fiche-nom">Nom de l’école</label>
+        <input id="fiche-nom" name="nom" maxlength="200" required value="{{ old('nom', $item->school_name) }}">
+        <label for="fiche-type">Type</label>
+        <select id="fiche-type" name="type">
+            @foreach ($item::TYPES as $cle => $libelle)
+                <option value="{{ $cle }}" @selected(old('type', $item->kind) === $cle)>{{ $libelle }}</option>
+            @endforeach
+        </select>
+    @endif
+    @if ($releve)
+        <label for="fiche-sigle">Sigle (facultatif)</label>
+        @if ($ecole)<span class="champ-aide">Commun à tous les sites de l’établissement : un changement sera relu avant de paraître.</span>@endif
+        <input id="fiche-sigle" name="sigle" maxlength="24" value="{{ old('sigle', $ecole?->acronym ?? $releve['sigle']) }}">
+    @endif
+    <label for="fiche-ville">Ville ou localité</label>
+    @if ($villeProche && ! $item->city)<span class="champ-aide">Proposée d’après l’école connue la plus proche : à vérifier.</span>@endif
+    <input id="fiche-ville" name="ville" maxlength="120" required value="{{ old('ville', $item->city ?? $villeProche) }}">
+    <label for="fiche-quartier">Arrondissement (facultatif)</label>
+    @if ($villeProche && $proche['site']->district)<span class="champ-aide">À {{ LireReleve::distance($proche['metres']) }}, {{ $proche['site']->institution->name }} est à {{ $proche['site']->district }}.</span>@endif
+    <input id="fiche-quartier" name="quartier" maxlength="120" value="{{ old('quartier', $item->district) }}">
+    <label for="fiche-libelle">Nom du site (facultatif)</label>
+    <span class="champ-aide">Utile si l’établissement a plusieurs sites, par exemple « Annexe ».</span>
+    <input id="fiche-libelle" name="libelle" maxlength="120" value="{{ old('libelle') }}">
+    @if ($releve)
+        <label for="fiche-repere">Repère</label>
+        <input id="fiche-repere" name="repere" maxlength="250" value="{{ old('repere', $releve['repere']) }}">
+        <fieldset class="mt-4">
+            <legend>Position</legend>
+            <span class="champ-aide">{{ $releve['position'] ? 'Mesurée sur place. Une position modifiée sera notée « prise sur une carte en ligne ».' : 'Non relevée : laissez vide si vous ne la connaissez pas.' }}</span>
+            <label for="fiche-latitude">Latitude</label>
+            <input id="fiche-latitude" name="latitude" inputmode="decimal" value="{{ old('latitude', $releve['position']['latitude'] ?? '') }}">
+            <label for="fiche-longitude">Longitude</label>
+            <input id="fiche-longitude" name="longitude" inputmode="decimal" value="{{ old('longitude', $releve['position']['longitude'] ?? '') }}">
+        </fieldset>
+        <label for="fiche-visite">Date de la visite sur place</label>
+        <span class="champ-aide">La page dira « Vu sur place le… ». Sans date, elle dit « sans visite sur place ».</span>
+        <input id="fiche-visite" type="date" name="visite" max="{{ ContenuRubrique::jour() }}" value="{{ old('visite', $releve['visite']?->timezone('Africa/Brazzaville')->toDateString()) }}">
+        <fieldset class="mt-4">
+            <legend>Niveaux</legend>
+            <div class="cases-grille">
+                @foreach (Enseignement::CYCLES as $cle => $libelle)
+                    <label><input type="checkbox" name="cycles[]" value="{{ $cle }}" @checked(in_array($cle, $cochees('cycles', $releve['niveaux']), true))> {{ $libelle }}</label>
+                @endforeach
+            </div>
+        </fieldset>
+        @if ($releve['equipements'])
+            <fieldset class="mt-4">
+                <legend>Équipements vus sur place</legend>
+                <div class="cases-grille">
+                    @foreach ($releve['equipements'] as $cle => $etat)
+                        <label><input type="checkbox" name="equipements[]" value="{{ $cle }}" @checked(in_array($cle, $cochees('equipements', array_keys($releve['equipements'])), true))> {{ LireReleve::equipement($cle, $etat) }}</label>
+                    @endforeach
+                </div>
+            </fieldset>
+        @endif
+        @if ($releve['formations'])
+            <p class="indication">Les formations vues deviendront une question à poser à l’école, jamais une formation publiée d’office.</p>
+        @endif
+    @endif
+    @if ($ecole && $ecole->mandats_globaux + $ecole->promoteurs_globaux > 0)
+        <p>{{ $ecole->mandats_globaux }} mandat(s) et {{ $ecole->promoteurs_globaux }} titre(s) de promoteur couvrent toute l’école.</p>
+        <label><input type="checkbox" name="portee" value="1" required> J’ai vérifié que les mandats et titres portant sur toute l’école pourront couvrir ce site.</label>
+    @endif
+    <label><input type="checkbox" name="compare" value="1" required> J’ai vérifié que {{ $ecole ? 'ce site' : 'cette école' }} n’est pas déjà sur NTanova.</label>
+    <label for="fiche-message">Message envoyé à la personne</label>
+    <textarea id="fiche-message" name="message" rows="3" maxlength="500" required>{{ old('geste') === $geste ? old('message') : 'Merci. Ces renseignements servent à préparer la fiche de cette école. Elle sera relue avant de paraître.' }}</textarea>
+    <button type="submit">{{ $ecole ? 'Ajouter ce site' : 'Créer l’école' }}</button>
+</form>

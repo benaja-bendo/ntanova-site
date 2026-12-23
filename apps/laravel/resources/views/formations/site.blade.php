@@ -12,7 +12,7 @@
     <p class="contexte"><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
     <p>
         @if ($mandat)<a href="{{ AdressesEcole::maPage($site, $mandat) }}">← Retour à Ma page</a> · @endif
-        <a href="{{ $site->adressePublique() }}/">Voir la page publique</a> ·
+        @if ($site->public_number)<a href="{{ $site->adressePublique() }}/">Voir la page publique</a> · @endif
         <a href="#suivi">{{ $mandat ? 'En cours de vérification' : 'Suivi des propositions' }}</a>
     </p>
     @unless ($mandat)
@@ -43,7 +43,7 @@
             <p><a href="{{ $lienPreparer('ajouter_groupe', $formation) }}">{{ $mandat ? 'Ajouter un groupe' : 'Demander les horaires d’un groupe' }}</a></p>
             <details>
                 <summary>Autres actions</summary>
-                <p><a href="{{ $site->adressePublique() }}/?formation={{ $formation->public_code }}">Ouvrir cette formation sur la page publique</a></p>
+                @if ($site->public_number)<p><a href="{{ $site->adressePublique() }}/?formation={{ $formation->public_code }}">Ouvrir cette formation sur la page publique</a></p>@endif
                 <p><a href="{{ $lienPreparer('retirer', $formation) }}">{{ $mandat ? 'Retirer la formation' : 'Vérifier le retrait de cette formation' }}</a></p>
             </details>
         </article>

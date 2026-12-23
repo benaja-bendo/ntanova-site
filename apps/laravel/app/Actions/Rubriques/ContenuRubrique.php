@@ -182,16 +182,18 @@ final class ContenuRubrique
     }
 
     /**
+     * `$surPlace` : ce qu'un relais a vu. La demande n'écrit que cela, avec la date de sa visite, et ne touche pas au reste de la rubrique.
+     *
      * @param  array<string,mixed>  $champs
      * @return array{payload:array<string,mixed>,evidence:array<string,mixed>|null,target_key:?string,kind?:string,touche_commun?:bool}
      */
-    public function validerEnregistrement(Campus $site, string $rubrique, array $champs, bool $parEcole, ?UploadedFile $fichier = null): array
+    public function validerEnregistrement(Campus $site, string $rubrique, array $champs, bool $parEcole, ?UploadedFile $fichier = null, bool $surPlace = false): array
     {
         return match ($rubrique) {
             'identite' => $this->validerIdentite($site, $champs),
-            'localisation' => $this->validerLocalisation($champs, $parEcole),
-            'enseignement' => $this->validerEnseignement($site, $champs, $parEcole),
-            'equipements' => $this->validerEquipements($champs),
+            'localisation' => $this->validerLocalisation($champs, $parEcole, $surPlace),
+            'enseignement' => $this->validerEnseignement($site, $champs, $parEcole, $surPlace),
+            'equipements' => $this->validerEquipements($champs, $surPlace),
             'places_effectifs' => $this->validerPlacesEffectifs($site, $champs),
             'mot_direction' => $this->validerMotDirection($champs),
             'photos' => $this->validerPhoto($site, $champs, $fichier),
@@ -347,7 +349,7 @@ final class ContenuRubrique
     /** @param array<string,mixed> $champs
      * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
      */
-    private function validerLocalisation(array $champs, bool $parEcole = false): array
+    private function validerLocalisation(array $champs, bool $parEcole = false, bool $surPlace = false): array
     {
         $donnees = Validator::make($champs, [
             'city' => ['required', 'string', 'max:120'],
@@ -358,6 +360,7 @@ final class ContenuRubrique
             'longitude' => ['nullable', 'numeric', 'between:10,20'],
             'position_source' => ['nullable', 'in:'.implode(',', array_keys(self::SOURCES_POSITION))],
         ], [
+            'city.required' => 'Indiquez la ville ou la localité.',
             'latitude.between' => 'La latitude doit se situer en République du Congo (-6 à 5).',
             'longitude.between' => 'La longitude doit se situer en République du Congo (10 à 20).',
         ])->validate();
@@ -369,7 +372,7 @@ final class ContenuRubrique
         }
 
         $sourcePosition = $lat !== null
-            ? ($parEcole ? 'ecole' : ($donnees['position_source'] ?? 'carte_en_ligne'))
+            ? ($parEcole ? 'ecole' : ($donnees['position_source'] ?? ($surPlace ? null : 'carte_en_ligne')))
             : null;
 
         return [
@@ -383,7 +386,7 @@ final class ContenuRubrique
                     'latitude' => $lat,
                     'longitude' => $lon,
                     'position_source' => $sourcePosition,
-                ],
+                ] + ($surPlace ? array_intersect_key($champs, ['located_at' => true, 'surveyed_at' => true]) : []),
             ],
             'evidence' => null,
         ];
@@ -392,7 +395,7 @@ final class ContenuRubrique
     /** @param array<string,mixed> $champs
      * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
      */
-    private function validerEnseignement(Campus $site, array $champs, bool $parEcole): array
+    private function validerEnseignement(Campus $site, array $champs, bool $parEcole, bool $surPlace = false): array
     {
         if ($parEcole) {
             // L'école a un seul chemin pour ses horaires (ProposerHoraires) : cette demande-ci n'en porte jamais.
@@ -425,6 +428,10 @@ final class ContenuRubrique
             }
         }
 
+        if ($surPlace) {
+            return ['target_key' => 'enseignement', 'payload' => ['apres' => ['cycles' => $cycles, 'declared_on' => $donnees['declared_on']]], 'evidence' => null];
+        }
+
         $langues = array_values(array_unique($donnees['teaching_languages'] ?? []));
 
         return [
@@ -444,7 +451,7 @@ final class ContenuRubrique
     /** @param array<string,mixed> $champs
      * @return array{payload:array<string,mixed>,evidence:null,target_key:string}
      */
-    private function validerEquipements(array $champs): array
+    private function validerEquipements(array $champs, bool $surPlace = false): array
     {
         $jour = self::jour();
         $donnees = Validator::make($champs, [
@@ -472,7 +479,7 @@ final class ContenuRubrique
                 'key' => $cle,
                 'label' => $libelle,
                 'value' => $valeur,
-                'source' => 'ecole',
+                'source' => $surPlace ? 'terrain' : 'ecole',
                 'observed_on' => $donnees['observed_on'],
                 'note' => $note,
             ];
@@ -1069,10 +1076,13 @@ final class ContenuRubrique
             $site->position_source = $apres['latitude'] !== null
                 ? ($item->membership_id ? 'ecole' : (in_array($sourceDemandee, array_keys(self::SOURCES_POSITION), true) ? $sourceDemandee : 'carte_en_ligne'))
                 : null;
-            $site->located_at = $apres['latitude'] !== null ? now() : null;
+            $site->located_at = $apres['latitude'] !== null ? ($apres['located_at'] ?? now()) : null;
         } elseif ($apres['latitude'] !== null && isset($apres['position_source']) && ! $item->membership_id
             && in_array($apres['position_source'], array_keys(self::SOURCES_POSITION), true)) {
             $site->position_source = $apres['position_source'];
+        }
+        if (isset($apres['surveyed_at'])) {
+            $site->surveyed_at = $apres['surveyed_at'];
         }
     }
 
@@ -1082,6 +1092,24 @@ final class ContenuRubrique
     public static function porteHoraires(array $contenu): bool
     {
         return array_key_exists('shifts', $contenu['apres'] ?? []);
+    }
+
+    /** Un relais n'a relevé que les niveaux : les langues, la précision et leurs dates restent celles de la fiche.
+     * @param  array<string,mixed>  $contenu
+     */
+    public static function cyclesSeuls(array $contenu): bool
+    {
+        return isset($contenu['apres']['cycles']) && ! array_key_exists('teaching_languages', $contenu['apres']);
+    }
+
+    /** Ce qu'un relais a vu remplace le même équipement, jamais le reste de ce que l'école a déclaré.
+     * @param  array<string,mixed>  $contenu
+     */
+    public static function vuSurPlace(array $contenu): bool
+    {
+        $faits = $contenu['apres']['facts'] ?? [];
+
+        return $faits !== [] && array_all($faits, fn (array $fait): bool => ($fait['source'] ?? '') === 'terrain');
     }
 
     private function appliquerEnseignement(CampusSectionProposal $item, Campus $site): void
@@ -1114,6 +1142,9 @@ final class ContenuRubrique
             }
         }
 
+        if (self::cyclesSeuls($item->payload)) {
+            return;
+        }
         $source = $item->membership_id ? 'ecole' : 'administration';
         $site->teaching_languages = $apres['teaching_languages'];
         $site->languages_source = $apres['teaching_languages'] !== [] ? $source : null;
@@ -1134,8 +1165,9 @@ final class ContenuRubrique
     {
         $nouveaux = collect($item->payload['apres']['facts'] ?? []);
         $clesRemplacees = $nouveaux->pluck('key')->all();
+        $surPlace = self::vuSurPlace($item->payload);
         $conserves = collect($site->facts ?? [])->reject(
-            fn (array $f): bool => ($f['source'] ?? '') === 'ecole' || in_array($f['key'] ?? '', $clesRemplacees, true),
+            fn (array $f): bool => (! $surPlace && ($f['source'] ?? '') === 'ecole') || in_array($f['key'] ?? '', $clesRemplacees, true),
         );
         $site->facts = $conserves->concat($nouveaux)->values()->all();
     }

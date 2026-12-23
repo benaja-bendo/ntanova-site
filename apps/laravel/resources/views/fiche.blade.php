@@ -1,5 +1,6 @@
 @use('App\Support\Enseignement')
 @use('App\Support\AdressesPubliques')
+@use('App\Support\TelephoneCongo')
 <x-public.page :titre="$titre" :description="$description" rubrique="ecoles" :canonique="$canonique"
     :image="AdressesPubliques::absolue('partage/ecoles/'.$site->public_slug.'-'.$numero.'.png')" :donnees="$donnees"  :assets="['resources/css/fiche.css', 'resources/js/partage.js']">
     <article class="cadre fiche" data-fiche="{{ $numero }}" data-version-page="{{ $site->page_version }}">
@@ -64,7 +65,7 @@
                             @if(isset($rubriques['telephone']))
                                 <x-public.accord section="telephone" :numero="$numero" :rubrique="$rubriques['telephone']"/>
                             @else
-                                <strong>{{ preg_replace('/^\+242(\d{2})(\d{3})(\d{2})(\d{2})$/D', '+242 $1 $2 $3 $4', $telephone) }}</strong>
+                                <strong>{{ TelephoneCongo::lisible($telephone) }}</strong>
                             @endif
                             <p class="note">{{ $sourceTelephone }}</p>
                         </div>

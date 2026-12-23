@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Ecoles\LireReleve;
+use App\Actions\Ecoles\RapprocherReleve;
 use App\Actions\Pages\ConstaterPublicationBrouillon;
 use App\Actions\Pages\PublierBrouillon;
+use App\Actions\Rubriques\ElementRubrique;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
+use App\Models\ProgramProposal;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,7 +20,7 @@ final class PublicationBrouillonController extends Controller
 {
     public function __construct(private PublierBrouillon $action) {}
 
-    public function voir(Request $request, string $site): View
+    public function voir(Request $request, string $site, LireReleve $lire, ElementRubrique $element): View
     {
         $campus = Campus::query()->active()->with('institution')->findOrFail($site);
         $diagnostic = $this->action->diagnostiquer($campus);
@@ -25,11 +29,17 @@ final class PublicationBrouillonController extends Controller
             ->orderByDesc('created_at')
             ->limit(10)
             ->get();
+        $rapport = $diagnostic['rapports']->where('origin', 'relais')->last();
 
         return view('admin.publication-brouillon', [
             'site' => $campus,
+            'fiche' => $element->fiche($campus),
+            // La source, la date et le motif viennent du relevé : rien n'est redemandé.
+            'releve' => $rapport ? ['reference' => RapprocherReleve::reference($rapport)] + $lire->handle($rapport) : null,
+            'formationsAConfirmer' => ProgramProposal::query()->where('campus_id', $campus->id)->whereIn('status', ProgramProposal::EN_PREPARATION)->exists(),
             'diagnostic' => $diagnostic,
             'propositions' => $propositions,
+            'peutLireReleves' => $request->user()->peutEnInterne('decider'),
             'peutPublierFondateur' => $request->user()->peutEnInterne('publier_sans_compte'),
             'peutDeciderEtPublier' => $request->user()->peutEnInterne('decider') && $request->user()->peutEnInterne('publier'),
         ]);

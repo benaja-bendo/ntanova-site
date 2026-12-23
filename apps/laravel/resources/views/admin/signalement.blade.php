@@ -1,64 +1,87 @@
+@use('App\Enums\Publication')
+@php
+    $ouvert = in_array($item->status, ['soumis', 'precision', 'examen'], true);
+    $titreDecision = match (true) {
+        $site !== null => 'Comparer avec une fiche existante',
+        $ecole !== null => 'Ajouter un site à '.$ecole->name,
+        $releve !== null => 'Créer l’école depuis ce relevé',
+        default => 'Créer l’école',
+    };
+@endphp
 <x-mise-en-page :titre="$item->school_name">
-    <p><a href="{{ route('admin.signalements.index') }}">Tous les signalements</a></p>
+    <p><a class="lien-compte" href="{{ route('admin.signalements.index') }}">Tous les signalements</a></p>
     <p class="contexte">{{ $item::SOURCES[$item->origin] }} · {{ $item::ETATS[$item->status] }}</p>
-    <p>{{ $item->city ?? 'Localité à préciser' }} {{ $item->district }} · {{ $item::TYPES[$item->kind] }}</p>
-    <p>{{ $item->evidence['precision'] ?? $item->evidence['repere'] ?? '' }}</p>
-    @if ($item->origin === 'relais')
-        @include('admin.observation',['item'=>$item])
+    @if ($ouvert)
+        <p class="ma-page-barre">
+            <a class="action" href="#decision">{{ $titreDecision }}</a>
+            <a class="action-secondaire" href="#deja">Chercher si l’école existe déjà</a>
+        </p>
+    @elseif ($item->campus)
+        <p class="ma-page-barre">
+            @if ($item->campus->publication === Publication::Brouillon)
+                <a class="action" href="{{ route('admin.catalogue.publier.voir', $item->campus) }}">Ouvrir le brouillon</a>
+            @elseif ($item->campus->publication === Publication::Publiee && $item->campus->public_number)
+                <a class="action" href="{{ $item->campus->adressePublique() }}/">Voir la page publique</a>
+            @endif
+        </p>
+    @endif
+
+    @if ($releve)
+        @include('admin.observation')
+    @else
+        <p>{{ $item->city ?? 'Localité à préciser' }} {{ $item->district }} · {{ $item::TYPES[$item->kind] }}</p>
+        <p>{{ $item->evidence['precision'] ?? '' }}</p>
     @endif
     @foreach ($item->dialogue as $entree)
-        <p><strong>{{ $entree['action']==='repondre' ? 'Déclarant' : 'NTanova' }}</strong> · {{ $entree['texte'] }}</p>
+        <p><strong>{{ $entree['action'] === 'repondre' ? 'Déclarant' : 'NTanova' }}</strong> · {{ $entree['texte'] }}</p>
     @endforeach
-    @if (in_array($item->status,['soumis','precision','examen'],true))
-        <h2>Comparer les noms et les lieux</h2>
-        <form method="get">
-            <label for="recherche">Nom ou partie du nom</label>
-            <input id="recherche" name="nom" maxlength="200" value="{{ $recherche }}">
-            <button class="secondaire">Rechercher</button>
-        </form>
-        <form method="post" action="{{ route('admin.signalements.decider',$item) }}">
-            @csrf
-            <input type="hidden" name="revision" value="{{ $item->revision }}">
-            @forelse ($ecoles as $ecole)
-                <section class="dossier">
-                    <h3>{{ $ecole->name }}</h3>
-                    @foreach ($ecole->campuses as $site)
-                        <label><input type="radio" name="site" value="{{ $site->id }}"> {{ $site->displayName() }} · {{ $site->city ?? 'Ville à vérifier' }} {{ $site->district }} @if($site->public_number) · nº {{ $site->public_number }} @endif · [{{ $site->publication->value }}]</label>
-                    @endforeach
-                    <label><input type="radio" name="ecole" value="{{ $ecole->id }}"> Autre site de cet établissement</label>
-                    <p>{{ $ecole->mandats_globaux }} mandat(s) et {{ $ecole->promoteurs_globaux }} titre(s) de promoteur couvrent toute l’école.</p>
-                </section>
+
+    @if ($ouvert)
+        <section class="dossier" id="deja" aria-labelledby="titre-deja">
+            <h2 id="titre-deja" class="mt-0">Déjà sur NTanova ?</h2>
+            <form method="get" action="{{ route('admin.signalements.examiner', $item) }}#deja">
+                <label for="recherche">Nom ou partie du nom</label>
+                <input id="recherche" name="nom" maxlength="200" value="{{ $recherche }}">
+                <button class="secondaire">Rechercher</button>
+            </form>
+            @forelse ($ecoles as $trouvee)
+                <h3>{{ $trouvee->name }}</h3>
+                @foreach ($trouvee->campuses as $lieu)
+                    <p>
+                        {{ $lieu->displayName() }} · {{ $lieu->city ?? 'Ville à vérifier' }} {{ $lieu->district }}@if ($lieu->public_number) · nº {{ $lieu->public_number }}@endif · [{{ $lieu->publication->value }}]<br>
+                        <a class="lien-compte" href="{{ route('admin.signalements.examiner', [$item, 'site' => $lieu->id]) }}#decision">C’est cette école : comparer</a>
+                    </p>
+                @endforeach
+                <p><a class="lien-compte" href="{{ route('admin.signalements.examiner', [$item, 'ecole' => $trouvee->id]) }}#decision">C’est un autre site de cet établissement</a></p>
             @empty
                 <p>Aucun nom trouvé. Essayez un autre mot avant de créer une école.</p>
             @endforelse
-            {{ $ecoles->links() }}
-            <h2>Décider</h2>
-            <label for="message">Explication envoyée à la personne</label>
-            <textarea id="message" name="message" maxlength="500" required>{{ old('message') }}</textarea>
-            <button name="geste" value="preciser">Demander une précision</button>
-            <button name="geste" value="examen">Signaler un transfert à examiner</button>
-            <button name="geste" value="refuser">Refuser</button>
-            <p class="indication">Le rattachement ne déplace ni site, ni compte, ni mandat. La création produit un brouillon.</p>
-            <label><input type="checkbox" name="compare" value="1"> J’ai comparé les sites et les homonymes.</label>
-            @if ($ecoles->count())
-                <button name="geste" value="rattacher">Rattacher au site existant</button>
+            {{ $ecoles->fragment('deja')->links() }}
+        </section>
+
+        <section class="dossier" id="decision" aria-labelledby="titre-decision">
+            <h2 id="titre-decision" class="mt-0">{{ $titreDecision }}</h2>
+            @if ($site || $ecole)
+                <p><a class="lien-compte" href="{{ route('admin.signalements.examiner', [$item, 'creer' => 1]) }}#decision">Créer plutôt une nouvelle école</a></p>
             @endif
-            <h3>Créer un site</h3>
-            <label>Ville ou localité <input name="ville" maxlength="120" value="{{ old('ville',$item->city) }}"></label>
-            <label>Quartier <input name="quartier" maxlength="120" value="{{ old('quartier',$item->district) }}"></label>
-            <label>Libellé du site <input name="libelle" maxlength="120" value="{{ old('libelle') }}"></label>
-            @if ($ecoles->count())
-                <label><input type="checkbox" name="portee" value="1"> J’ai vérifié que les mandats et titres portant sur toute l’école pourront couvrir ce site.</label>
-                <button name="geste" value="ajouter">Ajouter à l’établissement choisi</button>
+            @if ($site)
+                @include('admin.signalement.rapprocher')
+            @else
+                @include('admin.signalement.creer')
             @endif
-            <h3>Créer aussi un établissement</h3>
-            <label>Nom vérifié <input name="nom" maxlength="200" value="{{ old('nom',$item->school_name) }}"></label>
-            <label>Type vérifié <select name="type">
-                @foreach ($item::TYPES as $cle => $libelle)
-                    <option value="{{ $cle }}" @selected(old('type',$item->kind) === $cle)>{{ $libelle }}</option>
-                @endforeach
-            </select></label>
-            <button name="geste" value="creer">Créer l’établissement et son site</button>
-        </form>
+        </section>
+
+        <details class="dossier" @if (in_array(old('geste'), ['preciser', 'examen', 'refuser'], true)) open @endif>
+            <summary>Répondre sans accepter</summary>
+            <form method="post" action="{{ route('admin.signalements.decider', $item) }}">
+                @csrf
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <label for="reponse">Explication envoyée à la personne</label>
+                <textarea id="reponse" name="message" rows="3" maxlength="500" required>{{ in_array(old('geste'), ['preciser', 'examen', 'refuser'], true) ? old('message') : '' }}</textarea>
+                <button name="geste" value="preciser">Demander une précision</button>
+                <button class="secondaire" name="geste" value="examen">Signaler un transfert à examiner</button>
+                <button name="geste" value="refuser">Refuser</button>
+            </form>
+        </details>
     @endif
 </x-mise-en-page>

@@ -47,6 +47,14 @@ final class TelephoneCongo
         return null;
     }
 
+    /** « +242 06 000 00 10 ». Un numéro étranger garde ses chiffres ; un texte qui n'est pas un numéro ne rend rien. */
+    public static function lisible(?string $brut): ?string
+    {
+        $numero = self::normaliser($brut);
+
+        return $numero === null ? null : '+'.preg_replace('/^242(\d{2})(\d{3})(\d{2})(\d{2})$/D', '242 $1 $2 $3 $4', $numero);
+    }
+
     public static function memesNumeros(?string $a, ?string $b): bool
     {
         $na = self::normaliser($a);

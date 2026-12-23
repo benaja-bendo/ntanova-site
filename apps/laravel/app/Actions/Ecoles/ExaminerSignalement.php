@@ -2,18 +2,29 @@
 
 namespace App\Actions\Ecoles;
 
+use App\Actions\Formations\ContenuFormation;
+use App\Actions\Recherche\TexteRecherche;
 use App\Actions\Relais\GererPaieRelais;
+use App\Actions\Rubriques\ContenuRubrique;
+use App\Actions\Rubriques\ProposerRubrique;
 use App\Models\Campus;
+use App\Models\CampusCycle;
 use App\Models\Institution;
+use App\Models\ProgramProposal;
 use App\Models\SchoolReport;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
+/** @phpstan-import-type Releve from LireReleve */
 class ExaminerSignalement
 {
+    public function __construct(private LireReleve $lire, private RapprocherReleve $rapprocher, private ProposerRubrique $proposer) {}
+
     /** @param array<string,mixed> $champs */
     public function handle(User $acteur, string $id, array $champs, bool $interne): SchoolReport
     {
@@ -42,7 +53,7 @@ class ExaminerSignalement
                 };
                 $item->status = $suivant;
                 if ($suivant === 'rattache') {
-                    $item->campus_id = $this->identifier($champs)->id;
+                    $item->campus_id = $this->identifier($acteur, $item, $champs)->id;
                     if ($item->origin === 'relais' && ($item->evidence['type'] ?? null) !== 'correction' && ! empty($champs['crediter_relais'])) {
                         $montant = isset($champs['montant_relais']) && (int) $champs['montant_relais'] > 0 ? (int) $champs['montant_relais'] : 500;
                         app(GererPaieRelais::class)->enregistrerGainInterne(
@@ -73,17 +84,25 @@ class ExaminerSignalement
     }
 
     /** @param array<string,mixed> $champs */
-    private function identifier(array $champs): Campus
+    private function identifier(User $acteur, SchoolReport $item, array $champs): Campus
     {
         if (! ($champs['compare'] ?? false)) {
             throw ValidationException::withMessages(['compare' => 'Comparez les sites avant de décider.']);
         }
+        $lu = $item->origin === 'relais' ? $this->lire->handle($item) : null;
         if ($champs['geste'] === 'rattacher') {
-            return Campus::query()->whereHas('institution')->lockForUpdate()->findOrFail($champs['site']);
+            $site = Campus::query()->whereHas('institution')->with('institution')->lockForUpdate()->findOrFail($champs['site']);
+            if ($lu) {
+                $this->rapprocher->demander($acteur, $item, $lu, $site, $champs['choix'] ?? [], $champs['version_fiche'] ?? null);
+                $this->demanderFormations($acteur, $lu, $site);
+            }
+
+            return $site;
         }
 
+        $sigle = Str::squish($champs['sigle'] ?? '') ?: null;
         $ecole = $champs['geste'] === 'ajouter' ? Institution::query()->lockForUpdate()->findOrFail($champs['ecole'])
-            : Institution::create(['name' => $champs['nom'], 'kind' => $champs['type']]);
+            : Institution::create(['name' => $champs['nom'], 'kind' => $champs['type']] + ($lu ? ['acronym' => $sigle] : []));
         if (($ecole->memberships()->whereNull('campus_id')->whereNull('revoked_at')->exists()
             || $ecole->titres()->whereNull('campus_id')->whereNull('revoked_at')->exists()) && ! ($champs['portee'] ?? false)) {
             throw ValidationException::withMessages(['portee' => 'Vérifiez les droits existants sur tout l’établissement avant l’ajout.']);
@@ -95,8 +114,75 @@ class ExaminerSignalement
         $site->district = $champs['quartier'] ?? null;
         $cle = array_map(fn (?string $v): string => Str::slug($v ?? ''), [$ecole->name, $site->city, $site->district, $site->label]);
         $site->registration_key = hash('sha256', implode('|', $cle));
+        if ($lu) {
+            $this->reporter($site, $lu, $champs);
+        }
         $site->save();
+        if ($lu) {
+            foreach (array_unique($champs['cycles'] ?? []) as $cycle) {
+                $niveau = new CampusCycle;
+                $niveau->forceFill(['campus_id' => $site->id, 'cycle' => $cycle])->save();
+            }
+            if ($sigle !== null && $sigle !== $ecole->acronym) {
+                // Le sigle est commun à tous les sites, dont certains sont peut-être en ligne : il se relit avant d'y paraître.
+                $this->proposer->enregistrer($acteur, $site->id, 'identite', null, ['acronym' => $sigle]
+                    + RapprocherReleve::provenance($item, $lu), surPlace: true);
+            }
+            $this->demanderFormations($acteur, $lu, $site);
+        }
 
         return $site;
+    }
+
+    /**
+     * Le brouillon reçoit ce que la personne a vérifié à l'écran. Le numéro lu sur l'enseigne n'y entre pas :
+     * il reste avec le relevé tant que l'école n'a pas dit oui.
+     *
+     * @param  Releve  $lu
+     * @param  array<string,mixed>  $champs
+     */
+    private function reporter(Campus $site, array $lu, array $champs): void
+    {
+        $site->origin = 'relais';
+        $site->landmark = Str::squish($champs['repere'] ?? '') ?: null;
+        $jour = $champs['visite'] ?? null;
+        if ($jour !== null) {
+            // Le jour vérifié à l'écran ; l'heure exacte seulement si c'est encore celui du relevé.
+            $site->surveyed_at = Carbon::instance($lu['visite']?->timezone('Africa/Brazzaville')->toDateString() === $jour
+                ? $lu['visite'] : CarbonImmutable::parse($jour.' 12:00', 'Africa/Brazzaville')->utc());
+        }
+        if (isset($champs['latitude'], $champs['longitude'])) {
+            $position = array_map(fn (mixed $degres): float => round((float) $degres, 6), [$champs['latitude'], $champs['longitude']]);
+            $intacte = $lu['position'] !== null && $position === [round($lu['position']['latitude'], 6), round($lu['position']['longitude'], 6)];
+            [$site->latitude, $site->longitude] = $position;
+            $site->position_source = $intacte ? 'relais' : 'carte_en_ligne';
+            $site->located_at = $intacte ? ($lu['visite'] ?? $lu['pris_le'] ?? now()) : now();
+        }
+        $faits = [];
+        foreach (array_intersect_key($lu['equipements'], array_flip($champs['equipements'] ?? [])) as $cle => $etat) {
+            $faits[] = ['key' => $cle, 'label' => ContenuRubrique::EQUIPEMENTS[$cle], 'value' => $etat, 'source' => 'terrain', 'observed_on' => $jour ?? $lu['jour'], 'note' => null];
+        }
+        $site->facts = $faits;
+    }
+
+    /** Une formation lue sur un panneau reste à confirmer : une question privée par site, jamais une formation publiée.
+     * @param  Releve  $lu
+     */
+    private function demanderFormations(User $acteur, array $lu, Campus $site): void
+    {
+        $connues = $site->programs()->actifs()->pluck('title')->map(TexteRecherche::normaliser(...))->all();
+        $vues = array_filter($lu['formations'], fn (array $vue): bool => ! in_array(TexteRecherche::normaliser($vue['titre']), $connues, true));
+        if ($vues === [] || ! $site->isActive() || ProgramProposal::query()->where('campus_id', $site->id)->whereNull(['program_id', 'session_code'])
+            ->where('missing', 'offre')->whereIn('status', [...ProgramProposal::EN_PREPARATION, ...ProgramProposal::EN_COURS])->exists()) {
+            return;
+        }
+        $question = new ProgramProposal;
+        $question->forceFill([
+            'request_id' => Str::uuid()->toString(), 'campus_id' => $site->id, 'institution_id' => $site->institution_id, 'operation' => 'creer',
+            'author_id' => $acteur->id, 'base_version' => $site->refresh()->page_version, 'missing' => 'offre', 'status' => 'preparee',
+            'evidence' => ['origine' => 'signalement', 'question' => 'Formations vues sur place, à confirmer avec l’école : '.implode(' ; ', array_column($vues, 'texte')).'.'],
+            'follow_up_on' => ContenuFormation::jour(),
+        ])->save();
+        $question->tracer($acteur, 'preparer');
     }
 }

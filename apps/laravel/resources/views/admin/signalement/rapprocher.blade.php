@@ -1,0 +1,53 @@
+@use('App\Enums\Publication')
+<p>
+    <strong>{{ $site->institution->name }}</strong>@if ($site->label) · {{ $site->label }}@endif<br>
+    {{ $site->city ?? 'Ville à vérifier' }} {{ $site->district }} · [{{ $site->publication->value }}]
+    @if ($site->publication === Publication::Publiee && $site->public_number)
+        · <a href="{{ $site->adressePublique() }}/">Voir la page publique</a>
+    @endif
+</p>
+<form id="fiche" method="post" action="{{ route('admin.signalements.decider', $item) }}">
+    @csrf
+    <input type="hidden" name="revision" value="{{ $item->revision }}">
+    <input type="hidden" name="geste" value="rattacher">
+    <input type="hidden" name="site" value="{{ $site->id }}">
+    @if ($rapprochement && $rapprochement['lignes'])
+        <input type="hidden" name="version_fiche" value="{{ $rapprochement['version'] }}">
+        <p>Choisissez ligne par ligne. Chaque changement retenu sera relu avant de paraître : la page ne bouge pas maintenant.</p>
+        @foreach ($rapprochement['lignes'] as $ligne)
+            @php($retenu = $errors->has('version_fiche') ? $ligne['choix'] : old('choix.'.$ligne['cle'], $ligne['choix']))
+            <fieldset class="rapprochement">
+                <legend>{{ $ligne['champ'] }}</legend>
+                @if ($ligne['choix'] === null)
+                    <p>Fiche actuelle : {{ $ligne['fiche'] ?? 'non renseigné' }}<br>Relevé : {{ $ligne['releve'] }}</p>
+                @else
+                    <div>
+                        <label>
+                            <input type="radio" name="choix[{{ $ligne['cle'] }}]" value="garder" @checked($retenu === 'garder')>
+                            <span><strong>Garder</strong> · fiche actuelle<br>{{ $ligne['fiche'] ?? 'Non renseigné' }}</span>
+                        </label>
+                        <label>
+                            <input type="radio" name="choix[{{ $ligne['cle'] }}]" value="remplacer" @checked($retenu === 'remplacer')>
+                            <span><strong>{{ $ligne['geste'] }}</strong> · relevé<br>{{ $ligne['releve'] }}</span>
+                        </label>
+                    </div>
+                @endif
+                @if ($ligne['note'])<p class="indication">{{ $ligne['note'] }}</p>@endif
+            </fieldset>
+        @endforeach
+    @elseif ($rapprochement && $rapprochement['modifiable'])
+        <p>Tout ce que le relais a relevé figure déjà sur la fiche.</p>
+    @elseif ($rapprochement)
+        <p class="attention">Cette fiche est retirée ou suspendue : le relevé peut y être rattaché, sans rien y changer.</p>
+    @endif
+    @if ($rapprochement && $rapprochement['pareils'])
+        <p class="indication">Déjà pareil : {{ implode(', ', $rapprochement['pareils']) }}.</p>
+    @endif
+    @if ($rapprochement && $rapprochement['modifiable'] && $releve['formations'])
+        <p class="indication">Les formations vues et absentes de la fiche deviendront une question à poser à l’école, jamais une formation publiée d’office.</p>
+    @endif
+    <label><input type="checkbox" name="compare" value="1" required> C’est bien la même école, au même endroit.</label>
+    <label for="fiche-message">Message envoyé à la personne</label>
+    <textarea id="fiche-message" name="message" rows="3" maxlength="500" required>{{ old('geste') === 'rattacher' ? old('message') : 'Merci. NTanova connaît déjà cette école : ces renseignements servent à relire sa fiche.' }}</textarea>
+    <button type="submit">Rattacher à cette fiche</button>
+</form>

@@ -36,7 +36,7 @@ final class ElementRubrique
         'label' => 'Libellé du site', 'name' => 'Nom', 'acronym' => 'Sigle', 'kind' => 'Type', 'founded_year' => 'Année de fondation',
         'website_url' => 'Site web', 'facebook_url' => 'Facebook', 'facebook_public' => 'Facebook affiché',
         'city' => 'Ville', 'district' => 'Arrondissement', 'neighbourhood' => 'Quartier', 'landmark' => 'Repère',
-        'latitude' => 'Latitude', 'longitude' => 'Longitude', 'position_source' => 'Origine de la position',
+        'latitude' => 'Latitude', 'longitude' => 'Longitude', 'position_source' => 'Origine de la position', 'surveyed_at' => 'Visite sur place',
         'cycles' => 'Cycles', 'teaching_languages' => 'Langues', 'shifts' => 'Horaires', 'curriculum_note' => 'Précision',
         'show_openings_public' => 'Places affichées', 'show_class_sizes_public' => 'Effectifs affichés',
         'openings' => 'Places', 'class_sizes' => 'Effectifs', 'statement_body' => 'Mot de la direction', 'statement_stated_on' => 'Déclaré le',
@@ -56,17 +56,17 @@ final class ElementRubrique
             'identite' => ['label' => $site->label] + (($contenu['touche_commun'] ?? false)
                 ? $site->institution->only(['name', 'acronym', 'kind', 'founded_year', 'website_url', 'facebook_url', 'facebook_public'])
                 : []),
-            'localisation' => $site->only(['city', 'district', 'neighbourhood', 'landmark', 'latitude', 'longitude', 'position_source']),
-            'enseignement' => [
-                'cycles' => $site->cycles()->actifs()->orderBy('cycle')->pluck('cycle')->all(),
+            'localisation' => $site->only(['city', 'district', 'neighbourhood', 'landmark', 'latitude', 'longitude', 'position_source'])
+                + (isset($apres['surveyed_at']) ? ['surveyed_at' => $site->surveyed_at?->toIso8601String()] : []),
+            'enseignement' => ['cycles' => $site->cycles()->actifs()->orderBy('cycle')->pluck('cycle')->all()] + (ContenuRubrique::cyclesSeuls($contenu) ? [] : [
                 'teaching_languages' => collect($site->teaching_languages ?? [])->sort()->values()->all(),
                 'curriculum_note' => $site->curriculum_note,
                 'dates' => array_values(array_filter([
                     ['source' => $site->languages_source, 'date' => $site->languages_declared_on],
                     ...(ContenuRubrique::porteHoraires($contenu) ? [['source' => $site->shifts_source, 'date' => $site->shifts_declared_on]] : []),
                 ], fn (array $d): bool => filled($d['date']))),
-            ] + (ContenuRubrique::porteHoraires($contenu) ? ['shifts' => collect($site->shifts)->sort()->values()->all()] : []),
-            'equipements' => ['lignes' => array_values(array_filter($site->facts ?? [], fn (array $fait): bool => ($fait['source'] ?? '') === 'ecole'
+            ]) + (ContenuRubrique::porteHoraires($contenu) ? ['shifts' => collect($site->shifts)->sort()->values()->all()] : []),
+            'equipements' => ['lignes' => array_values(array_filter($site->facts ?? [], fn (array $fait): bool => (! ContenuRubrique::vuSurPlace($contenu) && ($fait['source'] ?? '') === 'ecole')
                 || in_array($fait['key'] ?? '', array_column($apres['facts'] ?? [], 'key'), true)))],
             'places_effectifs' => [
                 'show_openings_public' => (bool) $site->show_openings_public, 'show_class_sizes_public' => (bool) $site->show_class_sizes_public,
@@ -82,6 +82,27 @@ final class ElementRubrique
             'telephone' => ['lignes' => array_values(array_intersect(ContenuRubrique::numerosAffiches($site), [TelephoneCongo::normaliser($cible)]))],
             default => [],
         };
+    }
+
+    /** Tout ce que dit la fiche aujourd'hui, champ par champ : à lire en entier avant une première publication.
+     * @return array<string,?string>
+     */
+    public function fiche(Campus $site): array
+    {
+        $ecole = $site->institution;
+        $valeurs = ['name' => $ecole->name, 'kind' => $ecole->kind === 'non_indique' ? null : $ecole->kind, 'acronym' => $ecole->acronym]
+            + $site->only(['label', 'city', 'district', 'neighbourhood', 'landmark'])
+            + ['cycles' => $site->cycles()->actifs()->pluck('cycle')->all()] + $site->only(['teaching_languages', 'shifts', 'surveyed_at']);
+        $textes = [];
+        foreach ($valeurs as $champ => $valeur) {
+            $textes[self::LIBELLES[$champ]] = blank($valeur) ? null : self::texteChamp($champ, $valeur);
+        }
+
+        return $textes + [
+            'Position GPS' => $site->latitude === null ? null
+                : $site->latitude.', '.$site->longitude.' · '.(ContenuRubrique::SOURCES_POSITION[$site->position_source ?? ''] ?? 'Origine non précisée'),
+            'Équipements' => blank($site->facts) ? null : $this->texteLignes('equipements', $site->facts),
+        ];
     }
 
     public function conflit(CampusSectionProposal $item, Campus $site): ?ConflitElement
@@ -320,7 +341,7 @@ final class ElementRubrique
             in_array($champ, ['openings', 'class_sizes'], true) => implode(' ; ', self::textesPlaces($champ, $valeur)),
             $champ === 'kind' => Enseignement::TYPES[$valeur] ?? 'Autre statut',
             $champ === 'position_source' => ContenuRubrique::SOURCES_POSITION[$valeur] ?? 'Origine non précisée',
-            $champ === 'statement_stated_on' => (string) Enseignement::date($valeur),
+            in_array($champ, ['statement_stated_on', 'surveyed_at'], true) => (string) Enseignement::date($valeur),
             default => (string) $valeur,
         };
     }

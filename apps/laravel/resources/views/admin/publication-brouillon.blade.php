@@ -1,3 +1,4 @@
+@use('App\Actions\Rubriques\ComparerRubrique')
 @use('App\Enums\Publication')
 @use('App\Models\CampusPublicationProposal')
 @use('App\Support\Enseignement')
@@ -20,6 +21,20 @@
 
     @if ($diagnostic['blocage_representation'])
         <p class="erreur" role="alert">{{ $diagnostic['blocage_representation'] }}</p>
+    @endif
+
+    @if ($site->publication === Publication::Brouillon)
+        <section class="dossier" aria-labelledby="titre-fiche">
+            <h2 id="titre-fiche" class="mt-0">Ce que dit le brouillon</h2>
+            <dl class="faits-releve">
+                @foreach ($fiche as $champ => $texte)
+                    <div><dt>{{ $champ }}</dt><dd>@if ($texte === null)<span class="indication">Non renseigné</span>@else{{ $texte }}@endif</dd></div>
+                @endforeach
+            </dl>
+            @if ($formationsAConfirmer)
+                <p><a href="{{ route('admin.formations.site', $site) }}">Formations vues, à confirmer avec l’école</a></p>
+            @endif
+        </section>
     @endif
 
     <section class="dossier" aria-labelledby="titre-minimum">
@@ -54,7 +69,12 @@
             <h3>Sources rattachées à ce site ({{ $diagnostic['rapports']->count() }})</h3>
             <ul>
                 @foreach ($diagnostic['rapports'] as $rapport)
-                    <li>{{ $rapport::SOURCES[$rapport->origin] ?? $rapport->origin }} · {{ $rapport->school_name }} ({{ $rapport->created_at?->timezone('Africa/Brazzaville')->format('d/m/Y') }})</li>
+                    <li>
+                        {{ $rapport::SOURCES[$rapport->origin] ?? $rapport->origin }} · {{ $rapport->school_name }} ({{ $rapport->created_at?->timezone('Africa/Brazzaville')->format('d/m/Y') }})
+                        @if ($peutLireReleves)
+                            <br><a href="{{ route('admin.signalements.examiner', $rapport) }}">{{ $rapport->photos_count ? 'Revoir le relevé et ses photos' : 'Revoir ce signalement' }}</a>
+                        @endif
+                    </li>
                 @endforeach
             </ul>
         @endif
@@ -63,7 +83,7 @@
     @if ($site->publication === Publication::Brouillon)
         <section class="dossier" aria-labelledby="titre-geste-1">
             <h2 id="titre-geste-1" class="mt-0">1. Préparer et enregistrer la version candidate (non publique)</h2>
-            <form method="post" action="{{ route('admin.catalogue.publier.preparer', $site) }}">
+            <form id="preparer" method="post" action="{{ route('admin.catalogue.publier.preparer', $site) }}">
                 @csrf
                 <label for="pub-origin">Origine de l’information</label>
                 <select id="pub-origin" name="source_origin" required>
@@ -73,19 +93,19 @@
                 </select>
 
                 <label for="pub-source">Source communicable (ex. relevé accepté, recherche documentée, répertoire fictif)</label>
-                <input id="pub-source" type="text" name="source_label" maxlength="200" required value="{{ old('source_label') }}">
+                <input id="pub-source" type="text" name="source_label" maxlength="200" required value="{{ old('source_label', $releve['source'] ?? '') }}">
 
                 <label for="pub-ref">Référence détaillée (privée, jamais publiée)</label>
-                <input id="pub-ref" type="text" name="source_reference" maxlength="500" value="{{ old('source_reference') }}">
+                <input id="pub-ref" type="text" name="source_reference" maxlength="500" value="{{ old('source_reference', $releve['reference'] ?? '') }}">
 
                 <label for="pub-date">Date d’observation ou de publication de la source (laisser vide si inconnue)</label>
-                <input id="pub-date" type="date" name="source_date" max="{{ now('Africa/Brazzaville')->toDateString() }}" value="{{ old('source_date') }}">
+                <input id="pub-date" type="date" name="source_date" max="{{ now('Africa/Brazzaville')->toDateString() }}" value="{{ old('source_date', $releve['jour'] ?? '') }}">
 
                 <label for="pub-scope">Périmètre de diffusion vérifié</label>
                 <input id="pub-scope" type="text" name="scope_note" maxlength="300" required value="{{ old('scope_note', 'Page publique du site uniquement, sans contact ni tarif non autorisé') }}">
 
                 <label for="pub-reason">Motif de la préparation</label>
-                <textarea id="pub-reason" name="reason" rows="2" maxlength="500" required>{{ old('reason') }}</textarea>
+                <textarea id="pub-reason" name="reason" rows="2" maxlength="500" required>{{ old('reason', $releve ? 'Première publication d’une école vue sur place par un relais.' : '') }}</textarea>
 
                 @if ($diagnostic['propositions_admissibles']->isNotEmpty())
                     @php
@@ -100,6 +120,7 @@
                                 <input type="checkbox" name="propositions[]" value="{{ $prop->id }}" @checked($selectionSoumise ? in_array($prop->id, $anciennesPropositions, true) : true)>
                                 {{ \App\Actions\Rubriques\ContenuRubrique::resume($prop) }} (révision {{ $prop->revision }})
                             </label>
+                            <x-comparaison :comparaison="app(ComparerRubrique::class)->handle($prop, $site)"/>
                         @endforeach
                     </fieldset>
                 @endif
@@ -146,7 +167,11 @@
                 @if ($propsRetenues !== [])
                     <ul>
                         @foreach ($propsRetenues as $pRet)
-                            <li>{{ $pRet['resume'] ?? ($pRet['section'] ?? 'Rubrique') }} (révision {{ $pRet['revision'] ?? 1 }})</li>
+                            @php($prop = $diagnostic['propositions_admissibles']->first(fn ($p) => $p->id === ($pRet['id'] ?? null) && $p->revision === ($pRet['revision'] ?? null)))
+                            <li>
+                                {{ $pRet['resume'] ?? ($pRet['section'] ?? 'Rubrique') }} (révision {{ $pRet['revision'] ?? 1 }})
+                                @if ($prop)<x-comparaison :comparaison="app(ComparerRubrique::class)->handle($prop, $site)"/>@endif
+                            </li>
                         @endforeach
                     </ul>
                 @else

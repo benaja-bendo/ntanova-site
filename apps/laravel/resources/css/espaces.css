@@ -334,6 +334,33 @@
     }
     .comparaison .comparaison-propose { border-color: var(--marque); background: var(--fond-appui); }
     .comparaison .comparaison-retrait { border-color: var(--erreur); }
+    /* Relevé de terrain : ce qui a été vu, puis la fiche et le relevé côte à côte */
+    .faits-releve { display: grid; gap: .6rem; margin-block: .75rem; }
+    .faits-releve > div { display: grid; gap: 0 1rem; }
+    .faits-releve :is(dt, dd) { margin: 0; }
+    .faits-releve dt { font-weight: 400; color: var(--texte-doux); }
+    .faits-releve dd { font-weight: 700; }
+    .faits-releve dd .indication { font-weight: 400; }
+    .photos-releve { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: .75rem; }
+    .photos-releve figure:first-child { grid-column: 1 / -1; }
+    .photos-releve img { display: block; width: 100%; height: auto; border-radius: var(--rayon-m); }
+    .rapprochement { margin-block: 1.25rem; }
+    .rapprochement > div { display: grid; gap: .5rem; }
+    .rapprochement label {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: .65rem;
+        align-items: start;
+        margin: 0;
+        padding: .65rem .85rem;
+        border: 1px solid var(--trait);
+        border-radius: var(--rayon-s);
+        background: var(--fond-releve);
+        font-weight: 400;
+        cursor: pointer;
+    }
+    .rapprochement label input { margin-top: .15rem; }
+    .rapprochement label:has(:checked) { border-color: var(--marque); background: var(--fond-appui); }
     .champ-aide {
         display: block;
         font-size: .88rem;
@@ -364,7 +391,8 @@
         .bandeau-sortie button { min-height: 2.75rem; }
     }
     @media (min-width: 45rem) {
-        .comparaison dl.comparaison-cotes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .comparaison dl.comparaison-cotes, .rapprochement > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .faits-releve > div { grid-template-columns: 11rem minmax(0, 1fr); }
         .annuaire .entete nav { gap: 1.75rem; }
         .annuaire main { padding-top: 1.75rem; }
         .introduction { padding-inline: .5rem 2rem; margin-bottom: 0; }

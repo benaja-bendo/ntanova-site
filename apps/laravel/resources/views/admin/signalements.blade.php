@@ -1,5 +1,9 @@
 <x-mise-en-page titre="Identifier les écoles">
     <p><a href="{{ route('admin') }}">Administration</a></p>
+    @if (session('suite'))
+        @php([$geste, $adresse] = session('suite'))
+        <p class="ma-page-barre"><a class="action" href="{{ $adresse }}">{{ $geste }}</a></p>
+    @endif
     <details @if ($errors->any()) open @endif>
         <summary>Ajouter une école</summary>
         <x-signaler :envoi="$envoi" :interne="true"/>

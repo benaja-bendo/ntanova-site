@@ -58,18 +58,21 @@ final class ProposerRubrique
         abort_unless($autorise, 403);
     }
 
-    /** @param array<string,mixed> $champs */
-    public function enregistrer(User $acteur, string $siteId, string $rubrique, ?string $mandatId, array $champs, ?UploadedFile $fichier = null): CampusSectionProposal
+    /** Seul un relevé de terrain relu par NTanova peut dire « vu sur place » (`$surPlace`), jamais une école.
+     * @param  array<string,mixed>  $champs
+     */
+    public function enregistrer(User $acteur, string $siteId, string $rubrique, ?string $mandatId, array $champs, ?UploadedFile $fichier = null, bool $surPlace = false): CampusSectionProposal
     {
         abort_unless(array_key_exists($rubrique, CampusSectionProposal::RUBRIQUES), 404);
+        abort_if($surPlace && $mandatId !== null, 403);
 
-        return DB::transaction(function () use ($acteur, $siteId, $rubrique, $mandatId, $champs, $fichier): CampusSectionProposal {
+        return DB::transaction(function () use ($acteur, $siteId, $rubrique, $mandatId, $champs, $fichier, $surPlace): CampusSectionProposal {
             $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
             [$site, $mandat] = $this->site($agent, $siteId, $mandatId, true);
             if ($rubrique === 'photos' && ($champs['kind'] ?? null) === 'logo') {
                 $this->verifierCommun($agent, $site, $mandat);
             }
-            $valide = $this->contenu->validerEnregistrement($site, $rubrique, $champs, $mandat !== null, $fichier);
+            $valide = $this->contenu->validerEnregistrement($site, $rubrique, $champs, $mandat !== null, $fichier, $surPlace);
             if ($valide['touche_commun'] ?? false) {
                 $this->verifierCommun($agent, $site, $mandat);
             }
