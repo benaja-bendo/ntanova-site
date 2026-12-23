@@ -125,7 +125,8 @@ final class ElementRubrique
     {
         $contenu = $item->payload;
         if ($item->section === 'photos' && isset($contenu['media_id'])) {
-            return CampusMedia::query()->actifs()->whereKey($contenu['media_id'])->exists();
+            // Une photo publiée y est encore ; une photo retirée n'y est pas revenue.
+            return CampusMedia::query()->actifs()->whereKey($contenu['media_id'])->exists() === ($item->operation !== 'retirer');
         }
         if (! isset($contenu[self::APRES])) {
             // Demande publiée avant que cette valeur soit gardée : une publication plus récente du même élément la remplace.

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Support\SitePublic;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +11,8 @@ use Symfony\Component\HttpFoundation\Response;
 
 class ProtegerSession
 {
+    public function __construct(private SitePublic $public) {}
+
     public function handle(Request $request, Closure $next): Response
     {
         if (config('espaces.hotes') && $request->routeIs('register.store')) {
@@ -51,9 +54,12 @@ class ProtegerSession
                 : 'microphone=(), camera=(), geolocation=()',
         );
         if (! $response->headers->has('Content-Security-Policy')) {
+            // Les photos déjà publiées viennent du site public : l'espace école ajoute son adresse exacte, les autres rien.
+            $images = $request->getHost() === config('espaces.hotes.ecole') ? $this->public->origine() : null;
+            $images = $images === null ? "'self'" : "'self' ".$images;
             $response->headers->set(
                 'Content-Security-Policy',
-                "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:",
+                "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; img-src {$images} data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:",
             );
         }
 

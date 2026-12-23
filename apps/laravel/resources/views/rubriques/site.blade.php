@@ -375,26 +375,31 @@
             @csrf
             <label for="ph-kind">Emplacement</label>
             <select id="ph-kind" name="kind" required>
+                <option value="">Choisir</option>
                 @foreach (ContenuRubrique::GENRES_MEDIA as $cle => $libelle)
                     @if ($cle !== 'logo' || $peutLogo)
-                        <option value="{{ $cle }}">{{ $libelle }}</option>
+                        <option value="{{ $cle }}" @selected(old('kind') === $cle)>{{ $libelle }}</option>
                     @endif
                 @endforeach
             </select>
             <label for="ph-subject">Sujet de la vue</label>
             <select id="ph-subject" name="subject">
                 @foreach (ContenuRubrique::SUJETS_MEDIA as $cle => $libelle)
-                    <option value="{{ $cle }}">{{ $libelle }}</option>
+                    <option value="{{ $cle }}" @selected(old('subject') === $cle)>{{ $libelle }}</option>
                 @endforeach
             </select>
-            <label for="ph-file">Image (JPEG, PNG ou WebP, 12 Mo max)</label>
-            <input id="ph-file" type="file" name="fichier" accept="image/jpeg,image/png,image/webp" required>
+            @php(['format' => $format, 'poids' => $poids] = ContenuRubrique::refusPhoto())
+            <label for="ph-file">Image (JPEG, PNG ou WebP, {{ ContenuRubrique::photoMo() }} Mo max)</label>
+            <input id="ph-file" type="file" name="fichier" accept="{{ implode(',', ContenuRubrique::FORMATS_PHOTO) }}" required
+                aria-describedby="ph-file-refus" data-format="{{ $format }}" data-poids="{{ $poids }}" data-octets="{{ ContenuRubrique::photoMo() * 1024 ** 2 }}">
+            <p class="erreur" id="ph-file-refus" role="alert" @if (! $errors->has('fichier')) hidden @endif>{{ $errors->first('fichier') }}</p>
+            @vite('resources/js/photo.js')
             <label for="ph-caption">Légende (facultative)</label>
-            <input id="ph-caption" type="text" name="caption" maxlength="160">
+            <input id="ph-caption" type="text" name="caption" maxlength="160" value="{{ old('caption') }}">
             <label for="ph-alt">Description alternative (facultative)</label>
-            <input id="ph-alt" type="text" name="alt_text" maxlength="160">
+            <input id="ph-alt" type="text" name="alt_text" maxlength="160" value="{{ old('alt_text') }}">
             <label for="ph-source">Origine de l’image (privé, facultatif)</label>
-            <input id="ph-source" type="text" name="source" maxlength="200">
+            <input id="ph-source" type="text" name="source" maxlength="200" value="{{ old('source') }}">
             <label>
                 <input type="checkbox" name="controle_personnes" value="1" required>
                 Sans enfant ni personne reconnaissable, et autorisée à la publication.

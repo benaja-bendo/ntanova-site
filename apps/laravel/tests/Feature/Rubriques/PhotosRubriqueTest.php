@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\Campus;
 use App\Models\CampusMedia;
 use App\Models\CampusSectionProposal;
@@ -139,6 +140,13 @@ test('refus et validation des photos : fichiers nettoyés, contrôle obligatoire
         'kind' => 'gallery', 'fichier' => creerImageTest(),
     ])->assertSessionHasErrors('controle_personnes');
 
+    // Rien n'est choisi d'avance : une photo de classe ne part pas comme logo.
+    $this->get(route('ecole.page.rubrique', [$this->site->public_number, 'photos-et-logo']))->assertOk()
+        ->assertSeeInOrder(['name="kind"', '<option value="">Choisir</option>', 'Logo de l’établissement'], false);
+    $this->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']), [
+        'controle_personnes' => '1', 'fichier' => creerImageTest(),
+    ])->assertSessionHasErrors(['kind' => 'Choisissez où ira cette photo.']);
+
     // Fichier invalide (non image)
     $this->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']), [
         'kind' => 'gallery', 'controle_personnes' => '1',
@@ -167,3 +175,53 @@ test('refus et validation des photos : fichiers nettoyés, contrôle obligatoire
             'kind' => 'gallery', 'controle_personnes' => '1', 'fichier' => creerImageTest(),
         ])->assertSessionHasErrors('kind');
 });
+
+test('une photo en attente ne s’ouvre que pour son école et NTanova, puis disparaît si elle est refusée ou retirée', function (string $fin) {
+    $this->actingAs($this->mandat->user)->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']), [
+        'kind' => 'gallery', 'controle_personnes' => '1', 'fichier' => creerImageTest(),
+    ])->assertSessionHasNoErrors();
+    $item = CampusSectionProposal::sole();
+    $adresse = route('ecole.page.rubrique.apercu', [$this->site->public_number, $item]);
+    $this->get($adresse)->assertOk()->assertHeader('Content-Type', 'image/webp')->assertHeader('Cache-Control', 'no-store, private');
+
+    // Une autre école, avec ses propres droits : ni par l'adresse de cette école, ni en passant par la sienne.
+    $autreSite = Campus::factory()->publiee()->create(['public_slug' => 'autre-ecole', 'public_number' => 610002]);
+    $autre = SchoolMembership::factory()->directeurDuSite($autreSite)->create();
+    $this->actingAs($autre->user)->get($adresse)->assertNotFound();
+    $this->get(route('ecole.page.rubrique.apercu', [$autreSite->public_number, $item]))->assertNotFound();
+    $this->get(route('ecole.rubriques.apercu', [$autre, $autreSite, $item]))->assertNotFound();
+    $this->get(route('ecole.rubriques.apercu', [$this->mandat, $this->site, $item]))->assertNotFound();
+
+    // Sans compte : ni l'aperçu, ni une adresse publique devinée.
+    auth()->logout();
+    $this->get($adresse)->assertRedirect(route('login'));
+    $cle = basename($item->payload['fichier']['storage_path'], '.webp');
+    $this->get('/medias/'.$this->site->public_number.'/'.$cle.'/apercu.webp')->assertNotFound();
+
+    if ($fin === 'refusée') {
+        $decideur = agentInterne('decideur');
+        $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))
+            ->post(route('admin.rubriques.agir', [$this->site, $item]), ['geste' => 'refuser', 'revision' => 1, 'message' => 'Visage visible']);
+    } else {
+        $this->actingAs($this->mandat->user)
+            ->post(route('ecole.rubriques.agir', [$this->mandat, $this->site, $item]), ['geste' => 'annuler', 'revision' => 1]);
+    }
+    expect($item->refresh()->status)->toBe($fin === 'refusée' ? 'refusee' : 'retiree');
+    $this->actingAs($this->mandat->user)->get($adresse)->assertNotFound();
+})->with(['refusée', 'retirée']);
+
+test('un fichier refusé dit quoi choisir et garde le reste du formulaire', function (Closure $fichier, string $message) {
+    // Le poids annoncé ne dépasse jamais ce que le serveur accepte.
+    $message = str_replace('{poids}', ContenuRubrique::photoMo().' Mo', $message);
+    $this->actingAs($this->mandat->user)->followingRedirects()->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']), [
+        'kind' => 'gallery', 'subject' => 'cour', 'caption' => 'La cour', 'alt_text' => 'Cour ombragée', 'source' => 'Téléphone du secrétariat',
+        'controle_personnes' => '1', 'fichier' => $fichier(),
+    ])->assertOk()->assertSeeTextInOrder(['Photos et logo', $message, 'Ajouter ou mettre à jour', $message, 'Légende'])
+        ->assertSee(['value="La cour"', 'value="Cour ombragée"', 'value="Téléphone du secrétariat"', '<option value="gallery" selected>', '<option value="cour" selected>'], false);
+    expect(CampusSectionProposal::count())->toBe(0);
+})->with([
+    'un document' => [fn () => UploadedFile::fake()->create('bulletin.pdf', 40, 'application/pdf'), 'Ce fichier n’est pas une photo. Choisissez une image JPEG, PNG ou WebP.'],
+    'une photo trop lourde' => [fn () => UploadedFile::fake()->create('cour.jpg', 1024 * ContenuRubrique::photoMo() + 1, 'image/jpeg'), 'Cette photo est trop lourde. Choisissez-en une de {poids} au plus.'],
+    'une photo coupée par le serveur' => [fn () => new UploadedFile(creerImageTest()->getPathname(), 'cour.png', 'image/png', UPLOAD_ERR_INI_SIZE, true), 'La photo n’est pas arrivée en entier. Choisissez-la de nouveau : {poids} au plus.'],
+    'une photo abîmée' => [fn () => UploadedFile::fake()->create('cour.jpg', 40, 'image/jpeg'), 'Cette photo est abîmée ou trop grande. Reprenez-la en qualité normale, ou choisissez-en une autre.'],
+]);

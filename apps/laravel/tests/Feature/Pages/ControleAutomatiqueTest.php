@@ -310,6 +310,13 @@ test('équipements et photos se suivent un par un, la couverture remplacée le d
         ->and($couverture->fresh()->status)->toBe('remplacee')->and($galerie->fresh()->status)->toBe('constatee');
     ($this->controler)();
     expect($sansEau->fresh()->status)->toBe('constatee')->and($autreCouverture->fresh()->status)->toBe('constatee');
+
+    $retrait = app(ProposerRubrique::class)->retirer($this->mandat->user, $this->site->id, 'photos', $galerie->fresh()->payload['media_id'], $this->mandat->id);
+    app(SuivreRubrique::class)->agir($this->agent, $this->site->id, $retrait->id, null, ['geste' => 'approuver', 'revision' => 1]);
+    app(PublierRubrique::class)->handle($this->agent, $this->site->id, $retrait->id, 2);
+    ($this->controler)();
+    expect($retrait->fresh()->etat())->toBe('Retiré de la page, vérifié à 14 h 02')
+        ->and($galerie->fresh()->status)->toBe('remplacee')->and($autreGalerie->fresh()->status)->toBe('constatee');
 });
 
 test('une première publication met vraiment en ligne le lieu et les langues qu’elle emporte', function () {

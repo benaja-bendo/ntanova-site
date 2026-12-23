@@ -3,6 +3,7 @@
 use App\Actions\Identite\ConnexionNavigateur;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\Campus;
+use App\Models\CampusMedia;
 use App\Models\CampusProgram;
 use App\Models\CampusSectionProposal;
 use App\Models\SchoolEnquiry;
@@ -295,6 +296,13 @@ test('multi-hôtes (ecole.ntanova.test) : chemins /{numero}/ma-page/{slug}, isol
         foreach (['mot-de-la-direction', 'places-et-effectifs', 'cycles-langues-horaires', 'references-administratives'] as $slug) {
             $this->get('https://ecole.ntanova.test/710003/ma-page/'.$slug)->assertOk();
         }
+        // Les photos publiées viennent du site public : l'espace école autorise son adresse exacte, et aucune autre.
+        CampusMedia::factory()->for($site)->create(['public_code' => 'cour']);
+        foreach (['photos-et-logo', 'apercu'] as $page) {
+            $reponse = $this->get('https://ecole.ntanova.test/710003/ma-page/'.$page)->assertOk()
+                ->assertSee('src="https://ntanova.test/medias/710003/cour/apercu.webp"', false);
+            expect($reponse->headers->get('Content-Security-Policy'))->toContain("; img-src 'self' https://ntanova.test data: blob:;");
+        }
         $this->get('https://ecole.ntanova.test/710003/questions')->assertOk()->assertSeeText('Questions reçues');
         $this->get('https://ecole.ntanova.test/710003/equipe')->assertOk()->assertSeeText('Mon équipe');
 
@@ -310,9 +318,10 @@ test('multi-hôtes (ecole.ntanova.test) : chemins /{numero}/ma-page/{slug}, isol
         $visiteur = User::factory()->create();
         $connexionVisiteur = app(ConnexionNavigateur::class)->ouvrir($visiteur);
         $this->actingAs($visiteur)->withSession(['connexion.id' => $connexionVisiteur, 'connexion.hote' => 'ntanova.test']);
-        $this->get('https://ntanova.test/ecoles/710003/poser-une-question')
+        $question = $this->get('https://ntanova.test/ecoles/710003/poser-une-question')
             ->assertOk()
             ->assertSeeText('Poser une question à l’école');
+        expect($question->headers->get('Content-Security-Policy'))->toContain("; img-src 'self' data: blob:;");
     } finally {
         URL::forceScheme(null);
         URL::forceRootUrl(null);

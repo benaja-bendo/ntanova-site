@@ -23,7 +23,18 @@ import {
 const cle = randomBytes(32).toString('base64url');
 const php = spawn(
   'php',
-  ['-d', 'display_errors=0', '-S', '127.0.0.1:' + ports.php, join(outils, 'routeur.php')],
+  // Une photo de 12 Mo passe, comme le formulaire l'annonce.
+  [
+    '-d',
+    'display_errors=0',
+    '-d',
+    'upload_max_filesize=12M',
+    '-d',
+    'post_max_size=16M',
+    '-S',
+    '127.0.0.1:' + ports.php,
+    join(outils, 'routeur.php'),
+  ],
   {
     cwd: laravel,
     // Plusieurs requêtes à la fois : le contrôle d'une page ne fait attendre personne.
@@ -57,7 +68,8 @@ const securite = {
   ...(instance === 'demonstration' ? { 'permissions-policy': 'geolocation=()' } : {}),
   'cache-control': 'private, no-store',
 };
-const compressible = /^(?:text\/(?:html|css|javascript|plain)|application\/(?:json|geo\+json|x-protobuf|javascript)|image\/svg\+xml)\b/i;
+const compressible =
+  /^(?:text\/(?:html|css|javascript|plain)|application\/(?:json|geo\+json|x-protobuf|javascript)|image\/svg\+xml)\b/i;
 const autoriserBrotli = process.env.NTANOVA_SANS_BROTLI !== '1';
 function encodage(req, type) {
   if (req.method !== 'GET' || !type || !compressible.test(type)) return null;
@@ -88,8 +100,10 @@ function repondre(alias) {
     if (!/^\/(?![\\/])/.test(req.url)) return erreur(400);
     const chemin = req.url.split('?')[0];
     if (
-      hote === entrees[0] &&
-      /^\/(?:guide-relais\/captures\/[\w-]+\.webp|dessins\/[\w-]+\.svg|polices\/carte\/NotoSans-Regular\/[0-9-]+\.pbf|polices\/[\w-]+\.woff2|(?:favicon-48|apple-touch-icon)\.png|(?:icone|favicon)\.svg)$/.test(chemin)
+      hote !== entrees[2] &&
+      /^\/(?:guide-relais\/captures\/[\w-]+\.webp|dessins\/[\w-]+\.svg|polices\/carte\/NotoSans-Regular\/[0-9-]+\.pbf|polices\/[\w-]+\.woff2|(?:favicon-48|apple-touch-icon)\.png|(?:icone|favicon)\.svg)$/.test(
+        chemin,
+      )
     ) {
       const fichierPublic = join(laravel, 'public', chemin);
       if (!['GET', 'HEAD'].includes(req.method) || !existsSync(fichierPublic)) return erreur(404);
@@ -170,10 +184,10 @@ function repondre(alias) {
       (retour) => {
         const h = { ...retour.headers, ...securite };
         const destinations = entrees.map((nom) => (alias ? 'http://' : 'https://') + nom).join(' ');
-        h['content-security-policy'] = h['content-security-policy'].replace(
-          "form-action 'self'",
-          'form-action ' + destinations,
-        );
+        // La règle de Laravel, celle du site en ligne, sert telle quelle : seules les adresses locales des formulaires s'ajoutent.
+        h['content-security-policy'] = (
+          retour.headers['content-security-policy'] ?? h['content-security-policy']
+        ).replace("form-action 'self'", 'form-action ' + destinations);
         h['referrer-policy'] = retour.headers['referrer-policy'] ?? 'same-origin';
         if (h.location) {
           try {
@@ -190,9 +204,7 @@ function repondre(alias) {
           }
         }
         const mode =
-          retour.statusCode === 200 &&
-          !h['content-encoding'] &&
-          !h['content-range']
+          retour.statusCode === 200 && !h['content-encoding'] && !h['content-range']
             ? encodage(req, h['content-type'])
             : null;
         if (mode) {
@@ -237,7 +249,8 @@ function planifier() {
   });
   const fini = (code) => {
     planificateur = null;
-    if (code !== 0 && !arret) console.error('Échec des tâches planifiées locales : nouvel essai à la minute suivante.');
+    if (code !== 0 && !arret)
+      console.error('Échec des tâches planifiées locales : nouvel essai à la minute suivante.');
   };
   planificateur.once('error', () => fini(1));
   planificateur.once('exit', fini);

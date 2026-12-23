@@ -29,6 +29,8 @@ final class ContenuRubrique
         'gallery' => 'Photo de galerie',
     ];
 
+    public const FORMATS_PHOTO = ['image/jpeg', 'image/png', 'image/webp'];
+
     public const SUJETS_MEDIA = [
         'batiment' => 'Bâtiment',
         'cour' => 'Cour',
@@ -605,6 +607,21 @@ final class ContenuRubrique
         ];
     }
 
+    /** Le poids annoncé, en mégaoctets : jamais plus que ce que le serveur accepte vraiment. */
+    public static function photoMo(): int
+    {
+        return (int) min(12, UploadedFile::getMaxFilesize() / 1024 ** 2);
+    }
+
+    /** @return array{format:string,poids:string} Les mêmes mots avant l'envoi, dans le navigateur, et après. */
+    public static function refusPhoto(): array
+    {
+        return [
+            'format' => 'Ce fichier n’est pas une photo. Choisissez une image JPEG, PNG ou WebP.',
+            'poids' => 'Cette photo est trop lourde. Choisissez-en une de '.self::photoMo().' Mo au plus.',
+        ];
+    }
+
     /** @param array<string,mixed> $champs
      * @return array{payload:array<string,mixed>,evidence:array<string,mixed>|null,target_key:?string,kind:string,touche_commun:bool}
      */
@@ -617,10 +634,14 @@ final class ContenuRubrique
             'alt_text' => ['nullable', 'string', 'max:160'],
             'source' => ['nullable', 'string', 'max:200'],
             'controle_personnes' => ['accepted'],
-            'fichier' => ['required', 'file', 'max:12288'],
+            'fichier' => ['bail', 'required', 'file', 'max:'.self::photoMo() * 1024, 'mimetypes:'.implode(',', self::FORMATS_PHOTO)],
         ], [
+            'kind.required' => 'Choisissez où ira cette photo.',
             'controle_personnes.accepted' => 'Confirmez qu’aucun enfant ni personne reconnaissable n’apparaît et que la photo est autorisée.',
             'fichier.required' => 'Choisissez une image (JPEG, PNG ou WebP).',
+            'fichier.uploaded' => 'La photo n’est pas arrivée en entier. Choisissez-la de nouveau : '.self::photoMo().' Mo au plus.',
+            'fichier.max' => self::refusPhoto()['poids'],
+            'fichier.mimetypes' => self::refusPhoto()['format'],
         ])->validate();
 
         $kind = $donnees['kind'];
@@ -636,7 +657,8 @@ final class ContenuRubrique
         try {
             $preparee = (new GenererWebp)->handle($reel);
         } catch (RepriseImpossible $e) {
-            throw ValidationException::withMessages(['fichier' => $e->getMessage()]);
+            report($e);
+            throw ValidationException::withMessages(['fichier' => 'Cette photo est abîmée ou trop grande. Reprenez-la en qualité normale, ou choisissez-en une autre.']);
         }
 
         $cle = Str::uuid()->toString();

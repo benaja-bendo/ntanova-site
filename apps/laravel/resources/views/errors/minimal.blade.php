@@ -5,6 +5,7 @@
         $code === 403 => ['Accès refusé', 'Votre compte n’a pas accès à cette page.'],
         $code === 404 => ['Page introuvable', 'Cette adresse ne mène à aucune page, ou votre compte ne peut pas l’ouvrir.'],
         $code === 409 => ['La page a changé entre-temps', 'Rien n’a été enregistré. Revenez en arrière, rechargez la page, puis recommencez.'],
+        $code === 413 => ['Fichier trop lourd', 'Rien n’a été envoyé. Revenez en arrière, puis choisissez un fichier plus léger.'],
         $code === 419 => ['La page a expiré', 'Rien n’a été envoyé. Revenez en arrière, rechargez la page, puis recommencez.'],
         $code === 429 => ['Trop de demandes', 'Patientez une minute avant de recommencer.'],
         $code >= 500 => ['Un problème est survenu', 'Il vient de notre côté. Réessayez dans un moment.'],
