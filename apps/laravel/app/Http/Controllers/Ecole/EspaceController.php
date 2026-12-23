@@ -81,16 +81,22 @@ class EspaceController extends Controller
             ? SchoolEnquiry::query()->pourDirection($actif)->nonLusPourEcole()->count()
             : 0;
 
+        $sitesFormations = Campus::query()->publiques()->visiblesPar($compte, $actif, PermissionEcole::ProposerSite)->pluck('id');
+        // Ce que NTanova a préparé attend la réponse de l'école : compté à part, montré en premier.
+        $aConfirmer = collect([CampusSectionProposal::class, ProgramProposal::class])
+            ->flatMap(fn (string $modele) => $modele::query()->whereIn('campus_id', $sitesFormations)->where('status', 'a_confirmer')->pluck('campus_id'))
+            ->countBy();
+
         $precisionsParSite = [];
         $suivisParSite = [];
         if ($siteIds !== []) {
             foreach ($siteIds as $sid) {
-                $precisionsParSite[$sid] = CampusSectionProposal::query()->where('campus_id', $sid)->where('status', 'precision')->count()
-                    + ProgramProposal::query()->where('campus_id', $sid)->where('status', 'precision')->count()
+                $precisionsParSite[$sid] = CampusSectionProposal::query()->pourEcole()->where('campus_id', $sid)->where('status', 'precision')->count()
+                    + ProgramProposal::query()->pourEcole()->where('campus_id', $sid)->where('status', 'precision')->count()
                     + PageProposal::query()->where('campus_id', $sid)->where('status', 'precision')->count();
 
-                $suivisParSite[$sid] = CampusSectionProposal::query()->where('campus_id', $sid)->whereIn('status', [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER])->count()
-                    + ProgramProposal::query()->where('campus_id', $sid)->whereIn('status', [...ProgramProposal::EN_COURS, ...ProgramProposal::A_VERIFIER])->count()
+                $suivisParSite[$sid] = CampusSectionProposal::query()->pourEcole()->where('campus_id', $sid)->whereIn('status', array_diff([...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER], ['a_confirmer']))->count()
+                    + ProgramProposal::query()->pourEcole()->where('campus_id', $sid)->whereIn('status', array_diff([...ProgramProposal::EN_COURS, ...ProgramProposal::A_VERIFIER], ['a_confirmer']))->count()
                     + PageProposal::query()->where('campus_id', $sid)->whereIn('status', PageProposal::OUVERTES)->count()
                     + PublicationAgreement::query()->where('campus_id', $sid)->whereIn('status', [...PublicationAgreement::EN_ATTENTE, 'diffuse', 'echec'])->whereNull('closed_at')->count();
             }
@@ -103,7 +109,8 @@ class EspaceController extends Controller
         return view('ecole.espace', [
             'mandat' => $actif,
             'sitesScolaires' => $perimetre->sites($compte, $actif),
-            'sitesFormations' => Campus::query()->publiques()->visiblesPar($compte, $actif, PermissionEcole::ProposerSite)->pluck('id'),
+            'sitesFormations' => $sitesFormations,
+            'aConfirmer' => $aConfirmer,
             'peutQuestions' => $peutQuestions,
             'questions' => $questionsATraiter,
             'questionsNonLues' => $questionsNonLues,

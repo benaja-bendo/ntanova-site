@@ -98,6 +98,15 @@ final class HistoriqueController extends Controller
             });
         };
 
+        // Une correction que l'école a confirmée garde son mandat : NTanova l'a pourtant préparée.
+        $filtrerOrigine = static function (QueryBuilder $query) use ($origine): void {
+            match ($origine) {
+                'ecole' => $query->whereNotNull('membership_id')->whereNull('confirmation_due_at'),
+                'ntanova' => $query->where(fn (QueryBuilder $q) => $q->whereNull('membership_id')->orWhereNotNull('confirmation_due_at')),
+                default => null,
+            };
+        };
+
         $branches = [];
 
         if ($circuit === '' || $circuit === 'rubriques') {
@@ -108,11 +117,7 @@ final class HistoriqueController extends Controller
             if ($urgentSeulement) {
                 $q->where('urgent', true);
             }
-            if ($origine === 'ecole') {
-                $q->whereNotNull('membership_id');
-            } elseif ($origine === 'ntanova') {
-                $q->whereNull('membership_id');
-            }
+            $filtrerOrigine($q);
             if ($depuis !== '') {
                 $q->whereDate('created_at', '>=', $depuis);
             }
@@ -127,11 +132,7 @@ final class HistoriqueController extends Controller
                 ->selectRaw("'formations'::text as source, id, updated_at");
             $filtrerActif($q, 'program_proposals');
             $filtrerStatut($q, $statut, 'formations');
-            if ($origine === 'ecole') {
-                $q->whereNotNull('membership_id');
-            } elseif ($origine === 'ntanova') {
-                $q->whereNull('membership_id');
-            }
+            $filtrerOrigine($q);
             if ($depuis !== '') {
                 $q->whereDate('created_at', '>=', $depuis);
             }
@@ -209,7 +210,11 @@ final class HistoriqueController extends Controller
                     'date' => $item->updated_at,
                     'circuit' => 'Rubrique · '.(CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section),
                     'site' => $item->campus,
-                    'origine' => $item->membership_id ? 'École' : ($item->founder_exception ? 'Fondateur seul' : 'NTanova'),
+                    'origine' => match (true) {
+                        $item->parEcole() => 'École',
+                        $item->assistee() => $item->confirmed_by ? 'NTanova, confirmée par l’école' : 'NTanova, envoyée à l’école',
+                        default => $item->founder_exception ? 'Fondateur seul' : 'NTanova',
+                    },
                     'auteur_id' => $item->author_id,
                     'decideur_id' => $item->decided_by,
                     'resume' => ContenuRubrique::detail($item),
@@ -233,7 +238,11 @@ final class HistoriqueController extends Controller
                     'date' => $item->updated_at,
                     'circuit' => 'Formations',
                     'site' => $item->campus,
-                    'origine' => $item->membership_id ? 'École' : ($item->founder_exception ? 'Fondateur seul' : 'NTanova'),
+                    'origine' => match (true) {
+                        $item->parEcole() => 'École',
+                        $item->assistee() => $item->confirmed_by ? 'NTanova, confirmée par l’école' : 'NTanova, envoyée à l’école',
+                        default => $item->founder_exception ? 'Fondateur seul' : 'NTanova',
+                    },
                     'auteur_id' => $item->author_id,
                     'decideur_id' => $item->decided_by,
                     'resume' => ElementFormation::resume($item),

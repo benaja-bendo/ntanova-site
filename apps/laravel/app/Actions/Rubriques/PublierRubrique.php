@@ -28,14 +28,12 @@ final class PublierRubrique
             abort_unless($agent->peutEnInterne('publier'), 403);
             $site = Campus::query()->publiques()->ouvert()->lockForUpdate()->findOrFail($siteId);
             $item = CampusSectionProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($id);
-            abort_if($item->participe($agent), 403);
+            abort_unless($item->publiablePar($agent), 403);
 
             if ($this->doubleAppui($item, $agent, $revision)) {
                 return;
             }
-            if ($item->status !== 'acceptee' || ! $item->decided_by || ! $item->decided_at || $item->revision !== $revision) {
-                ConflitElement::dejaTraitee($item->etat());
-            }
+            $item->exigerDecision($revision);
 
             $this->element->verrouillerCommun($item, $site);
             $this->element->conflit($item, $site)?->bloquer();
@@ -46,6 +44,8 @@ final class PublierRubrique
             $site->save();
 
             $item->status = 'diffusee';
+            $item->decided_by ??= $agent->id;
+            $item->decided_at ??= now();
             $item->published_by = $agent->id;
             $item->published_at = now();
             $item->revision++;

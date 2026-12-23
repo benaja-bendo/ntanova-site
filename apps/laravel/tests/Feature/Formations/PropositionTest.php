@@ -86,6 +86,7 @@ test('l’agent suit un manque précis sans transmettre les notes de contact ni 
     $this->get(route('admin.formations.index').'?recherche=523489')->assertOk()->assertSee(route('admin.formations.site', $this->site));
     $url = route('admin.formations.preparer', [$this->site, 'ajouter_groupe', $this->formation]);
     $this->get(route('admin.formations.site', $this->site))->assertOk()->assertSee($url);
+    $url .= '?question=1';
     $formulaire = [
         'geste' => 'demander', 'manque' => 'horaires', 'question' => 'Question privée de suivi', 'origine' => 'relecture', 'suivi' => ContenuFormation::jour(),
     ];
@@ -101,14 +102,16 @@ test('l’agent suit un manque précis sans transmettre les notes de contact ni 
     $this->post($suivi, ['geste' => 'recueillir', 'revision' => 2, 'date' => ContenuFormation::jour(), 'reponse' => 'Note confidentielle de confirmation', 'origine_confirmee' => 1])->assertRedirect();
     $this->get(route('admin.formations.site', $this->site))->assertOk()->assertSee($completer);
     $correction = ['geste' => 'apercu', 'groupe' => 'Débutants du soir', 'date' => ContenuFormation::jour(), 'etat' => 'inconnu',
+        'source_origin' => 'declaration_ecole', 'source_reference' => 'Référence confidentielle',
         'seances' => [['jour' => 2, 'debut' => '18:30', 'fin' => '20:00'], ['jour' => 4, 'debut' => '18:30', 'fin' => '20:00']]];
     $formulaire = preuveDeFormation($this->get($completer));
     $apercu = $this->post($completer, ['preuve' => $formulaire] + $correction)->assertOk()->assertSeeText('Mardi de 18 h 30 à 20 h 00');
-    $this->post($completer, ['geste' => 'envoyer', 'preuve' => preuveDeFormation($apercu), 'accord' => 1])->assertRedirect();
-    expect($item->fresh()->status)->toBe('envoyee')->and($item->fresh()->membership_id)->toBeNull();
+    $this->post(route('admin.formations.envoyer-ecole', $this->site), ['preuve' => preuveDeFormation($apercu)])->assertRedirect()->assertSessionHasNoErrors();
+    // L'école a un compte : la réponse notée par NTanova part chez elle, qui la confirme.
+    expect($item->fresh()->status)->toBe('a_confirmer')->and($item->fresh()->membership_id)->toBeNull();
     $this->assertDatabaseMissing('school_memberships', ['user_id' => $agent->id]);
     $this->actingAs($this->mandat->user)->get($this->accueil)->assertOk()->assertSeeText('Débutants du soir')
-        ->assertDontSee('Note confidentielle')->assertDontSee('Question privée')->assertDontSee($agent->email);
+        ->assertDontSee('Note confidentielle')->assertDontSee('Question privée')->assertDontSee('Référence confidentielle')->assertDontSee($agent->email);
     $brut = json_encode(DB::table('program_proposals')->sole(), JSON_THROW_ON_ERROR);
     expect($brut)->not->toContain('Note confidentielle', 'Question privée', 'Débutants du soir');
 });

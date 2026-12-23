@@ -56,11 +56,11 @@ beforeEach(function () {
     };
     $this->publierRubrique = fn (CampusSectionProposal $item) => app(PublierRubrique::class)->handle($this->agent, $this->site->id, $item->id, 2);
     $this->mot = fn (): CampusSectionProposal => ($this->rubrique)('mot_direction', ['statement_body' => 'Bienvenue.', 'statement_stated_on' => ContenuRubrique::jour()]);
-    // Le formulaire interne de NTanova porte encore les horaires. Celui de l'école, jamais.
+    // Le formulaire interne de NTanova porte encore les horaires, et l'école confirme. Le sien ne les porte jamais.
     $this->champsEnseignement = fn (array $suite): array => ['cycles' => [$this->site->cycles()->value('cycle')], 'curriculum_note' => 'Programme officiel.', 'declared_on' => ContenuRubrique::jour()] + $suite;
     $this->enseignement = function (array $horaires): CampusSectionProposal {
-        $item = app(ProposerRubrique::class)->enregistrer(agentInterne(), $this->site->id, 'enseignement', null, ($this->champsEnseignement)(['shifts' => $horaires]));
-        app(SuivreRubrique::class)->agir($this->agent, $this->site->id, $item->id, null, ['geste' => 'approuver', 'revision' => 1]);
+        $item = app(ProposerRubrique::class)->enregistrer(agentInterne(), $this->site->id, 'enseignement', null, ($this->champsEnseignement)(['shifts' => $horaires, 'source_reference' => 'Appel de la direction']));
+        app(SuivreRubrique::class)->agir($this->mandat->user, $this->site->id, $item->id, $this->mandat->id, ['geste' => 'confirmer', 'revision' => 1]);
 
         return $item;
     };

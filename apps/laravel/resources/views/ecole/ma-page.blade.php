@@ -1,5 +1,6 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
+@use('App\Models\ProgramProposal')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 @php
@@ -16,6 +17,15 @@
             · {{ $site->institution->name }} · {{ $site->displayName() }}
             @if ($site->public_number) · nº {{ $site->public_number }} @else · Brouillon (non publié) @endif
         </p>
+    @endif
+
+    @if ($aConfirmer->isNotEmpty())
+        <section id="a-confirmer" aria-labelledby="titre-a-confirmer">
+            <h2 id="titre-a-confirmer">À confirmer ({{ $aConfirmer->count() }})</h2>
+            @foreach ($aConfirmer as $item)
+                @include($item instanceof ProgramProposal ? 'formations.suivi' : 'rubriques.suivi', ['relecture' => false, 'decision' => false, 'publication' => false])
+            @endforeach
+        </section>
     @endif
 
     <p class="indication">Chaque modification envoyée ici passe en vérification chez NTanova avant de paraître sur la page publique.</p>

@@ -214,7 +214,7 @@ final class RapprocherReleve
     }
 
     /**
-     * Ce que l'école a mis en ligne depuis la visite reste, sauf choix contraire.
+     * Ce que l'école a écrit ou confirmé depuis la visite reste, sauf choix contraire.
      *
      * @param  array<int,Ligne>  $lignes
      * @param  Releve  $lu
@@ -226,10 +226,17 @@ final class RapprocherReleve
         $recentes = CampusSectionProposal::query()->whereNotNull('membership_id')->whereNotNull('published_at')
             ->where('institution_id', $site->institution_id)->where(fn ($q) => $q->where('campus_id', $site->id)->orWhere('section', 'identite'))
             ->when($depuis, fn ($q) => $q->where('created_at', '>=', $depuis))
-            ->selectRaw('section, max(published_at) as le')->groupBy('section')->pluck('le', 'section');
+            ->orderBy('published_at')->get(['section', 'published_at', 'confirmation_due_at'])->keyBy('section');
 
-        return array_map(fn (array $ligne): array => ! isset($recentes[$ligne['rubrique']]) || $ligne['choix'] === null || $ligne['cle'] === 'visite' ? $ligne
-            : ['choix' => 'garder', 'note' => 'L’école a mis cette rubrique à jour elle-même, en ligne depuis le '.Enseignement::date($recentes[$ligne['rubrique']]).'.'] + $ligne, $lignes);
+        return array_map(function (array $ligne) use ($recentes): array {
+            $derniere = $recentes->get($ligne['rubrique']);
+            if ($derniere === null || $ligne['choix'] === null || $ligne['cle'] === 'visite') {
+                return $ligne;
+            }
+
+            return ['choix' => 'garder', 'note' => ($derniere->assistee() ? 'L’école a confirmé cette rubrique' : 'L’école a mis cette rubrique à jour elle-même')
+                .', en ligne depuis le '.Enseignement::date($derniere->published_at).'.'] + $ligne;
+        }, $lignes);
     }
 
     /**

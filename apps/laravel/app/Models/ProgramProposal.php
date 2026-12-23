@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\SuitAffichage;
+use App\Models\Concerns\ConfirmeParEcole;
 use Database\Factories\ProgramProposalFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
 class ProgramProposal extends Model
 {
     /** @use HasFactory<ProgramProposalFactory> */
-    use HasFactory, HasUuids, SuitAffichage;
+    use ConfirmeParEcole, HasFactory, HasUuids;
 
     public const OPERATIONS = [
         'creer' => 'Ajouter une formation', 'corriger' => 'Corriger la formation', 'retirer' => 'Retirer la formation',
@@ -43,6 +43,7 @@ class ProgramProposal extends Model
     public const ETATS = [
         'preparee' => 'Question préparée', 'contactee' => 'Contact effectué', 'recue' => 'Réponse reçue',
         'envoyee' => 'En attente de relecture', 'precision' => 'Précision demandée', 'acceptee' => 'Acceptée, en attente de mise en ligne',
+        'a_confirmer' => 'À confirmer par l’école', 'confirmee' => 'Confirmée par l’école, à publier', 'sans_reponse' => 'Sans réponse de l’école après 30 jours',
         'refusee' => 'Refusée', 'retiree' => 'Proposition retirée', 'diffusee' => 'Pas encore visible',
         'echec' => 'Toujours pas visible', 'constatee' => 'En ligne', 'remplacee' => 'Version remplacée ou retirée',
     ];
@@ -52,7 +53,7 @@ class ProgramProposal extends Model
 
     public const EN_PREPARATION = ['preparee', 'contactee', 'recue'];
 
-    public const EN_COURS = ['envoyee', 'precision', 'acceptee'];
+    public const EN_COURS = ['envoyee', 'precision', 'acceptee', 'a_confirmer', 'confirmee'];
 
     public const A_VERIFIER = ['diffusee', 'echec'];
 
@@ -98,12 +99,12 @@ class ProgramProposal extends Model
         return in_array($acteur->id, [$this->author_id, $this->confirmed_by], true);
     }
 
-    public function tracer(?User $acteur, string $geste): void
+    public function tracer(?User $acteur, string $geste, ?string $mandat = null): void
     {
         $trace = activity('formations')->performedOn($this)->event($geste);
         $acteur ? $trace->causedBy($acteur) : $trace->causedByAnonymous();
         $trace->withProperties(['site' => $this->campus_id, 'operation' => $this->operation, 'version' => $this->base_version,
-            'revision' => $this->revision, 'etat' => $this->status, 'mandat' => $this->membership_id])
+            'revision' => $this->revision, 'etat' => $this->status, 'mandat' => $mandat ?? $this->membership_id])
             ->log('Suivi de la formation');
     }
 }

@@ -1178,10 +1178,10 @@ final class ContenuRubrique
         if ($coordsChangees) {
             $sourceDemandee = $apres['position_source'] ?? null;
             $site->position_source = $apres['latitude'] !== null
-                ? ($item->membership_id ? 'ecole' : (in_array($sourceDemandee, array_keys(self::SOURCES_POSITION), true) ? $sourceDemandee : 'carte_en_ligne'))
+                ? ($item->parEcole() ? 'ecole' : (in_array($sourceDemandee, array_keys(self::SOURCES_POSITION), true) ? $sourceDemandee : 'carte_en_ligne'))
                 : null;
             $site->located_at = $apres['latitude'] !== null ? ($apres['located_at'] ?? now()) : null;
-        } elseif ($apres['latitude'] !== null && isset($apres['position_source']) && ! $item->membership_id
+        } elseif ($apres['latitude'] !== null && isset($apres['position_source']) && ! $item->parEcole()
             && in_array($apres['position_source'], array_keys(self::SOURCES_POSITION), true)) {
             $site->position_source = $apres['position_source'];
         }
@@ -1239,7 +1239,7 @@ final class ContenuRubrique
         if (self::cyclesSeuls($item->payload)) {
             return;
         }
-        $source = $item->membership_id ? 'ecole' : 'administration';
+        $source = $item->parEcole() ? 'ecole' : 'administration';
         $site->teaching_languages = $apres['teaching_languages'];
         $site->languages_source = $apres['teaching_languages'] !== [] ? $source : null;
         $site->languages_declared_on = $apres['teaching_languages'] !== [] ? $apres['declared_on'] : null;
@@ -1406,7 +1406,7 @@ final class ContenuRubrique
         $media->institution_id = $kind === 'logo' ? $site->institution_id : null;
         $media->kind = $kind;
         $media->subject = $apres['subject'];
-        $media->source = $item->membership_id ? 'ecole' : (isset($apres['pris_le']) ? 'terrain' : 'assistee');
+        $media->source = $item->parEcole() ? 'ecole' : (isset($apres['pris_le']) ? 'terrain' : 'assistee');
         $media->taken_at = isset($apres['pris_le']) ? Carbon::parse($apres['pris_le']) : null;
         $media->storage_path = $destImage;
         $media->thumb_path = $destThumb;

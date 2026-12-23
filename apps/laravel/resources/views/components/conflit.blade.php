@@ -1,10 +1,10 @@
-@props(['conflit', 'ecole' => false, 'annuler' => false, 'refuser' => false, 'preciser' => false, 'nouvelle' => null])
+@props(['conflit', 'ecole' => false, 'assistee' => false, 'annuler' => false, 'refuser' => false, 'preciser' => false, 'nouvelle' => null])
 @use('App\Actions\Pages\ConflitElement')
 {{-- Une demande dépassée : ce qui a changé, ce qui est en ligne, et seulement les gestes que la carte propose. --}}
 <p class="attention">
     {{ $conflit->message() }}<br>
     @if ($ecole)
-        {{ ConflitElement::DEPASSEE }}
+        {{ $assistee ? ConflitElement::NOUVELLE_VERSION : ConflitElement::DEPASSEE }}
     @elseif ($annuler)
         {{ ConflitElement::A_REPRENDRE }}
     @elseif ($refuser && $preciser)

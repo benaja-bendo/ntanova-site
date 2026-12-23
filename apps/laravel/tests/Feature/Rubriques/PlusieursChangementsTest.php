@@ -261,7 +261,9 @@ test('une question en préparation se reprend après une autre publication', fun
     $dossier = $action->ouvrir($relecteur, $this->site->fresh('institution'), null, 'modifier_groupe', $this->formation->id, 'lundi', $demande->fresh());
     $apercu = $action->apercu($dossier, ['preuve' => $action->formulaire($dossier), 'date' => $this->jour, 'groupe' => 'Lundi à 18 h', 'etat' => 'inconnu']);
     $action->envoyer($relecteur, $dossier, $apercu['preuve']);
-    ($this->mettreEnLigne)($demande);
+    $this->actingAs($this->mandat->user)->post(route('ecole.page.formations.agir', [$this->site->public_number, $demande]), ['geste' => 'confirmer', 'revision' => $demande->fresh()->revision])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    ($this->geste)($demande, 'publier')->assertRedirect()->assertSessionHasNoErrors();
     expect(array_column($this->formation->fresh()->sessions, 'title'))->toBe(['Lundi à 18 h', 'Groupe du jeudi', 'Samedi']);
 });
 

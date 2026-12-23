@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Rubriques\ComparerRubrique;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ElementRubrique;
@@ -47,7 +48,7 @@ final class RubriqueController extends Controller
 
         $propositions = CampusSectionProposal::query()->where('campus_id', $site->id)
             ->where('section', $rubrique)
-            ->when($mandat, fn ($q) => $q->whereNotNull('membership_id'))
+            ->when($mandat, fn ($q) => $q->pourEcole())
             ->orderByDesc('updated_at')->orderByDesc('id')->paginate(10, ['*'], 'suivi');
 
         $peutLogo = $mandat === null
@@ -57,7 +58,10 @@ final class RubriqueController extends Controller
             ->where('campus_id', $site->id)->where('section', 'photos')->where('urgent', true)
             ->pluck('target_key')->all();
 
-        return view('rubriques.site', compact('site', 'mandat', 'rubrique', 'propositions', 'peutLogo', 'mediasMasques') + [
+        $ecoleConfirme = ! $mandat && $this->representation->ecoleConfirme($site);
+
+        return view('rubriques.site', compact('site', 'mandat', 'rubrique', 'propositions', 'peutLogo', 'mediasMasques', 'ecoleConfirme') + [
+            'personneNeRepond' => $ecoleConfirme && $this->representation->quiConfirme($site, $rubrique === 'mot_direction', $acteur->id)->isEmpty(),
             'relecture' => ! $mandat,
             'decision' => ! $mandat && $acteur->peutEnInterne('decider'),
             'publication' => ! $mandat && $acteur->peutEnInterne('publier'),
@@ -93,13 +97,18 @@ final class RubriqueController extends Controller
             return $rendre()->withErrors($erreur->validator);
         }
 
+        $seul = $this->fondateurSeul($request, $site, $rubrique);
+        $aPublier = $seul && $site->publication === Publication::Publiee;
         $message = match (true) {
             $mandat !== null => 'Demande envoyée pour vérification. La page publique reste inchangée avant validation.',
-            $rubrique === 'photos' && $this->fondateurSeul($request, $site) => $this->photoPrete($site),
+            $item->assistee() => CampusSectionProposal::ENVOYEE,
+            $rubrique === 'photos' && $seul => $this->photoPrete($site),
+            $aPublier => 'Correction prête, pas encore en ligne. Vérifiez-la, puis publiez-la plus bas.',
+            $seul && $site->publication === Publication::Brouillon => 'C’est enregistré. Cela paraîtra avec la première publication de la page.',
             default => 'Proposition envoyée en relecture. La page publique reste inchangée avant validation.',
         };
 
-        return redirect($retour.$this->ancre($item))->with('status', $message);
+        return redirect($retour.$this->ancre($item, $aPublier))->with('status', $message);
     }
 
     /** Une photo prise par un relais, choisie pour la page. */
@@ -112,7 +121,7 @@ final class RubriqueController extends Controller
             return redirect($retour.'#releve-'.$photo)->withErrors(['releve-'.$photo => $erreur->validator->errors()->first()]);
         }
 
-        return redirect($retour.$this->ancre($item))->with('status', $this->photoPrete($item->campus));
+        return redirect($retour.$this->ancre($item))->with('status', $item->assistee() ? CampusSectionProposal::ENVOYEE : $this->photoPrete($item->campus));
     }
 
     private function photoPrete(Campus $site): string
@@ -123,16 +132,17 @@ final class RubriqueController extends Controller
     }
 
     /** Personne d'autre ne relira : les messages le disent. */
-    private function fondateurSeul(Request $request, Campus $site): bool
+    private function fondateurSeul(Request $request, Campus $site, string $rubrique): bool
     {
-        return $request->user()->peutEnInterne('publier_sans_compte') && $this->representation->estSansRepresentation($site);
+        return in_array($rubrique, PublierBrouillon::RUBRIQUES_ADMISSIBLES, true)
+            && $request->user()->peutEnInterne('publier_sans_compte') && $this->representation->estSansRepresentation($site);
     }
 
-    /** NTanova voit aussitôt ce que deviendra la photo, et le bouton qui la publie, sans les chercher en bas de la page. */
-    private function ancre(CampusSectionProposal $item): string
+    /** NTanova voit aussitôt ce que deviendra la page, et le bouton qui publie, sans les chercher plus bas. */
+    private function ancre(CampusSectionProposal $item, bool $seul = false): string
     {
         return match (true) {
-            $item->section !== 'photos' || $item->membership_id !== null => '',
+            $item->membership_id !== null || ($item->section !== 'photos' && ! $seul) => '',
             ($item->payload['apres']['kind'] ?? null) === 'cover' => '#cadrage-'.$item->id,
             default => '#demande-'.$item->id,
         };
@@ -145,9 +155,12 @@ final class RubriqueController extends Controller
         $cible = $request->validate(['cible' => 'required|string|max:120'])['cible'];
         $item = $this->proposer->retirer($request->user(), $site->id, $rubrique, $cible, $mandat?->id);
 
-        return redirect($retour.$this->ancre($item))->with('status', match (true) {
+        $seul = $site->publication === Publication::Publiee && $this->fondateurSeul($request, $site, $rubrique);
+
+        return redirect($retour.$this->ancre($item, $seul))->with('status', match (true) {
             $mandat !== null => 'Demande de retrait envoyée pour vérification.',
-            $rubrique === 'photos' && $site->publication === Publication::Publiee && $this->fondateurSeul($request, $site) => 'Retrait prêt, pas encore fait. Confirmez-le plus bas.',
+            $item->assistee() => CampusSectionProposal::ENVOYEE,
+            $seul => 'Retrait prêt, pas encore fait. Confirmez-le plus bas.',
             default => 'Demande de retrait envoyée en relecture.',
         });
     }
@@ -165,6 +178,10 @@ final class RubriqueController extends Controller
 
         if ($mandat === null && $request->post('retour') === 'index') {
             return to_route('admin.rubriques.index')->with('status', 'Suivi mis à jour.');
+        }
+        $reponse = $mandat ? CampusSectionProposal::REPONSES[$request->post('geste')] ?? null : null;
+        if ($reponse !== null) {
+            return redirect(AdressesEcole::maPage($site, $mandat))->with('status', $reponse);
         }
 
         $rubrique = CampusSectionProposal::query()->whereKey($propositionId)->value('section');
@@ -201,7 +218,7 @@ final class RubriqueController extends Controller
             ->where('campus_id', $site->id)
             ->where('section', 'photos')
             ->when(! $enLigne, fn ($q) => $q->where('operation', 'enregistrer'))
-            ->when($mandat, fn ($q) => $q->whereNotNull('membership_id'))
+            ->when($mandat, fn ($q) => $q->pourEcole())
             ->findOrFail((string) $request->route('proposition'));
 
         if ($enLigne) {

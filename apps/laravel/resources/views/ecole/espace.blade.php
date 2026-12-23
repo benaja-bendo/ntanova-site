@@ -2,6 +2,19 @@
 <x-mise-en-page :titre="$mandat->institution->name" :ecole="$mandat->institution">
     <x-contexte :mandat="$mandat" :nom="false"/>
 
+    @if ($aConfirmer->isNotEmpty())
+        <section aria-labelledby="titre-a-confirmer">
+            <h2 id="titre-a-confirmer">À confirmer</h2>
+            <p>NTanova a préparé une correction pour votre page. Rien ne change sans votre accord.</p>
+            @foreach ($sites->whereIn('id', $aConfirmer->keys()) as $site)
+                <a class="choix" href="{{ AdressesEcole::maPage($site, $mandat) }}#a-confirmer">
+                    <strong>{{ $aConfirmer[$site->id] === 1 ? 'Lire la correction et répondre' : 'Lire les '.$aConfirmer[$site->id].' corrections et répondre' }}</strong>
+                    @if ($sites->count() > 1)<span>{{ $site->displayName() }}</span>@endif
+                </a>
+            @endforeach
+        </section>
+    @endif
+
     @if ($sites->isNotEmpty())
         <h2>Ma page</h2>
         <p class="indication">Toutes les informations affichées aux familles se mettent à jour ici, site par site.</p>

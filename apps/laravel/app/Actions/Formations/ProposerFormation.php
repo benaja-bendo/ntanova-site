@@ -2,6 +2,8 @@
 
 namespace App\Actions\Formations;
 
+use App\Actions\Ecoles\PrevenirEcole;
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Models\Campus;
 use App\Models\CampusProgram;
 use App\Models\ProgramProposal;
@@ -18,7 +20,15 @@ use Illuminate\Validation\ValidationException;
 
 final class ProposerFormation
 {
-    public function __construct(private ContenuFormation $contenu, private ElementFormation $element) {}
+    /** Ce que NTanova relit avant de publier seul, ou avant d'écrire à l'école : une preuve ne sert jamais à l'autre geste. */
+    private const AVEC_SOURCE = ['publication', 'confirmation'];
+
+    public function __construct(
+        private ContenuFormation $contenu,
+        private ElementFormation $element,
+        private VerifierRepresentationSite $representation,
+        private PrevenirEcole $prevenir,
+    ) {}
 
     /** @return array{Campus,?SchoolMembership} */
     public function site(User $acteur, string $siteId, ?string $mandatId, bool $verrou = false): array
@@ -70,26 +80,29 @@ final class ProposerFormation
     }
 
     /**
-     * Le fondateur qui publie seul scelle aussi sa source : l'aperçu d'une demande à relire ne peut pas servir à publier.
+     * NTanova qui publie seul, ou qui prépare pour l'école, scelle aussi sa source : l'aperçu d'une demande à relire
+     * ne peut pas servir à publier.
      *
      * @param  array<string,mixed>  $dossier
      * @param  array<string,mixed>  $champs
+     * @param  'apercu'|'publication'|'confirmation'  $usage
      * @return array{contenu:array<string,mixed>,provenance:array<string,string>|null,preuve:string}
      *
      * @throws ValidationException
      */
-    public function apercu(array $dossier, array $champs, bool $seul = false): array
+    public function apercu(array $dossier, array $champs, string $usage = 'apercu'): array
     {
+        $avecSource = in_array($usage, self::AVEC_SOURCE, true);
         $formulaire = $this->verifier($dossier, $champs['preuve'] ?? null, 'formulaire');
-        $provenance = $seul ? $this->contenu->provenance($champs) : null;
+        $provenance = $avecSource ? $this->contenu->provenance($champs) : null;
         $contenu = $this->contenu->preparer($dossier['site'], $dossier['operation'], $dossier['formation'], $dossier['contexte']['groupe'], $champs, $provenance);
         if ($dossier['demande'] && $contenu['date'] !== $dossier['demande']->evidence['recu']) {
             throw ValidationException::withMessages(['date' => 'La date doit correspondre à la réponse de l’établissement.']);
         }
-        if ($seul && $dossier['operation'] === 'creer') {
+        if ($avecSource && $dossier['operation'] === 'creer') {
             $this->contenu->verifierDoublon($dossier['site'], $contenu['apres']);
         }
-        $preuve = $this->sceller(['usage' => $seul ? 'publication' : 'apercu', 'contenu' => $contenu, 'provenance' => $provenance] + $formulaire);
+        $preuve = $this->sceller(['usage' => $usage, 'contenu' => $contenu, 'provenance' => $provenance] + $formulaire);
 
         return compact('contenu', 'provenance', 'preuve');
     }
@@ -159,46 +172,87 @@ final class ProposerFormation
                 $proposition->base_revision = $cible['contexte']['revision'];
                 $proposition->revision++;
             }
-            $proposition->forceFill(['payload' => $contenu, 'proposed_at' => now(), 'status' => 'envoyee', 'follow_up_on' => $contenu['revoir']])->save();
-            $proposition->tracer($acteur, 'envoyer');
+            $proposition->forceFill(['payload' => $contenu, 'proposed_at' => now(), 'status' => 'envoyee', 'follow_up_on' => $contenu['revoir']]);
+            // L'école a eu son compte pendant que NTanova écrivait : la demande part chez elle.
+            if (! $cible['mandat'] && $this->representation->ecoleConfirme($cible['site'])) {
+                $proposition->envoyerAEcole();
+            }
+            $proposition->save();
+            $proposition->tracer($acteur, $proposition->assistee() ? 'envoyer_ecole' : 'envoyer');
+            if ($proposition->assistee()) {
+                $this->prevenir->handle($proposition);
+            }
 
             return $proposition;
         }, 3);
     }
 
     /**
-     * L'aperçu relu par le fondateur devient sa proposition, à publier dans la même transaction, site déjà verrouillé.
-     * Un deuxième appui sur le même aperçu rend la proposition du premier.
+     * Ce que NTanova vient de relire part chez l'école, qui le confirmera. Rien ne paraît avant.
      *
      * @throws ValidationException
      */
-    public function saisirParFondateur(User $fondateur, Campus $site, string $preuve): ProgramProposal
+    public function envoyerAEcole(User $acteur, string $siteId, string $preuve): ProgramProposal
     {
-        $scelle = $this->desceller($preuve, 'publication');
+        return DB::transaction(function () use ($acteur, $siteId, $preuve): ProgramProposal {
+            $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
+            [$site] = $this->site($agent, $siteId, null, true);
+            $item = $this->saisir($agent, $site, $preuve, 'confirmation');
+            if (! $item->wasRecentlyCreated && ! $item->wasChanged()) {
+                return $item;
+            }
+            if (! $this->representation->ecoleConfirme($site)) {
+                throw ValidationException::withMessages(['representation' => 'Cette école n’a plus de compte. Rien n’a été envoyé : refaites votre modification.']);
+            }
+            $this->element->conflit($item)?->bloquer('Rien n’a été envoyé : refaites votre modification.');
+            $this->prevenir->handle($item);
+
+            return $item;
+        }, 3);
+    }
+
+    /**
+     * L'aperçu relu devient une proposition, avec sa source, site déjà verrouillé : à publier dans la même transaction
+     * quand le fondateur agit seul, à confirmer par l'école quand elle a un compte.
+     * Un deuxième appui sur le même aperçu rend la proposition du premier.
+     *
+     * @param  'publication'|'confirmation'  $usage
+     *
+     * @throws ValidationException
+     */
+    public function saisir(User $agent, Campus $site, string $preuve, string $usage): ProgramProposal
+    {
+        $seul = $usage === 'publication';
+        $scelle = $this->desceller($preuve, $usage);
         $contexte = $scelle['contexte'];
-        abort_unless($contexte['auteur'] === $fondateur->id && $contexte['site'] === $site->id, 409);
+        abort_unless($contexte['auteur'] === $agent->id && $contexte['site'] === $site->id, 409);
         $existant = ProgramProposal::query()->where('request_id', $scelle['envoi'])->first();
         if ($existant) {
-            if (! $existant->founder_exception || $existant->payload != $scelle['contenu']) {
-                // Revenu en arrière après avoir publié : dire « publié » ferait croire que la nouvelle saisie est en ligne.
-                throw ValidationException::withMessages(['formation' => 'Cette saisie a déjà été publiée. Pour la corriger, partez de la formation dans la liste.']);
+            if (! ($seul ? $existant->founder_exception : $existant->assistee()) || $existant->payload != $scelle['contenu']) {
+                // Revenu en arrière après l'envoi : le dire fait ferait croire que la nouvelle saisie est partie.
+                throw ValidationException::withMessages(['formation' => $seul
+                    ? 'Cette saisie a déjà été publiée. Pour la corriger, partez de la formation dans la liste.'
+                    : 'Cette saisie est déjà partie à l’école. Pour la changer, annulez-la dans le suivi, puis recommencez.']);
             }
 
             return $existant;
         }
         $demande = $contexte['demande'] ? ProgramProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($contexte['demande']) : null;
-        abort_unless(! $demande || ($demande->status === 'recue' && $demande->author_id === $fondateur->id && $demande->revision === $contexte['suivi']), 409);
+        abort_unless(! $demande || ($demande->status === 'recue' && $demande->author_id === $agent->id && $demande->revision === $contexte['suivi']), 409);
         $proposition = $demande ?? $this->initialiser($scelle, compact('contexte', 'site'));
         $proposition->forceFill([
             'request_id' => $scelle['envoi'], 'base_version' => $site->page_version, 'base_revision' => $contexte['revision'],
             'evidence' => ($demande->evidence ?? []) + ['provenance' => $scelle['provenance']], 'payload' => $scelle['contenu'],
-            'founder_exception' => true, 'proposed_at' => now(), 'status' => 'envoyee', 'follow_up_on' => $scelle['contenu']['revoir'],
+            'founder_exception' => $seul, 'proposed_at' => now(), 'status' => 'envoyee', 'follow_up_on' => $scelle['contenu']['revoir'],
         ]);
+        if (! $seul) {
+            $proposition->envoyerAEcole();
+        }
         if ($demande) {
             $proposition->revision++;
         }
         $proposition->save();
-        $proposition->tracer($fondateur, 'envoyer');
+        $proposition->tracer($agent, $seul ? 'envoyer' : 'envoyer_ecole');
 
         return $proposition;
     }

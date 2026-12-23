@@ -99,13 +99,13 @@ final class ComparerRubrique
             $deplacee = $avant['latitude'] != $apres['latitude'] || $avant['longitude'] != $apres['longitude'];
             if ($actuel !== null && ! array_key_exists('position_source', $actuel)) {
                 unset($apres['position_source']);
-            } elseif (! $deplacee && ($item->membership_id || $apres['latitude'] === null)) {
+            } elseif (! $deplacee && ($item->parEcole() || $apres['latitude'] === null)) {
                 // Une position inchangée garde son origine : l'école ne la réécrit pas en corrigeant un repère.
                 $apres['position_source'] = $actuel['position_source'] ?? null;
             }
         }
         if ($item->section === 'enseignement') {
-            $source = $item->membership_id ? 'ecole' : 'administration';
+            $source = $item->parEcole() ? 'ecole' : 'administration';
             $apres['dates'] = ($apres['teaching_languages'] ?? []) || ($apres['shifts'] ?? []) ? [['source' => $source, 'date' => $apres['declared_on']]] : [];
         }
 

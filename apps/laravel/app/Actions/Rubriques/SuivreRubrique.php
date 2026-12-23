@@ -2,6 +2,8 @@
 
 namespace App\Actions\Rubriques;
 
+use App\Actions\Ecoles\PrevenirEcole;
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\ConflitElement;
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
@@ -15,13 +17,19 @@ use Illuminate\Validation\ValidationException;
 
 final class SuivreRubrique
 {
-    public function __construct(private ProposerRubrique $proposer, private ContenuRubrique $contenu, private ElementRubrique $element) {}
+    public function __construct(
+        private ProposerRubrique $proposer,
+        private ContenuRubrique $contenu,
+        private ElementRubrique $element,
+        private VerifierRepresentationSite $representation,
+        private PrevenirEcole $prevenir,
+    ) {}
 
     /** @param array<string,mixed> $champs */
     public function agir(User $acteur, string $siteId, string $id, ?string $mandatId, array $champs): void
     {
         $base = Validator::make($champs, [
-            'geste' => 'required|in:preciser,repondre,approuver,refuser,annuler',
+            'geste' => 'required|in:preciser,repondre,approuver,refuser,annuler,transmettre,confirmer',
             'revision' => 'required|integer|min:1',
         ])->validate();
 
@@ -30,40 +38,93 @@ final class SuivreRubrique
             [$site, $mandat] = $this->proposer->site($agent, $siteId, $mandatId, true);
             $item = CampusSectionProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($id);
             $geste = $base['geste'];
-            $this->autoriser($item, $agent, $mandat, $geste);
+            $this->autoriser($item, $site, $agent, $mandat, $geste);
+            if ($item->dejaRepondu($agent, $geste, (int) $base['revision'])) {
+                return;
+            }
             if ($item->revision !== (int) $base['revision']) {
                 ConflitElement::dejaTraitee($item->etat($mandat !== null));
             }
 
             if ($geste === 'annuler') {
                 abort_unless(in_array($item->status, CampusSectionProposal::EN_COURS, true), 409);
-                $item->status = 'retiree';
+                if ($mandat && $item->assistee()) {
+                    $item->retirerAccordDeEcole($agent);
+                } else {
+                    $item->status = 'retiree';
+                }
                 $this->contenu->nettoyerFichiersTemporaires($item);
+            } elseif ($geste === 'transmettre') {
+                $this->transmettre($item, $site);
+            } elseif ($mandat && $item->assistee()) {
+                $this->repondrePourEcole($item, $site, $agent, $mandat, $geste, $champs);
             } else {
                 $this->decider($item, $site, $agent, $mandat, $geste, $champs);
             }
 
             $item->revision++;
             $item->save();
-            $item->tracer($agent, $geste);
+            $item->tracer($agent, $geste, $mandat?->id);
+            if ($geste === 'transmettre') {
+                $this->prevenir->handle($item);
+            }
         }, 3);
     }
 
-    private function autoriser(CampusSectionProposal $item, User $acteur, ?SchoolMembership $mandat, string $geste): void
+    private function autoriser(CampusSectionProposal $item, Campus $site, User $acteur, ?SchoolMembership $mandat, string $geste): void
     {
+        $auteur = $item->author_id === $acteur->id;
         if ($mandat) {
-            abort_unless($item->membership_id !== null, 404);
-            abort_unless($geste === 'repondre' || ($geste === 'annuler' && $item->participe($acteur)), 403);
+            abort_unless($item->visibleParEcole(), 404);
+            abort_unless(match ($geste) {
+                'confirmer', 'refuser' => $item->assistee() && ! $auteur
+                    && (! $this->element->estCommun($item) || $this->proposer->peutCommun($acteur, $site, $mandat)),
+                'repondre' => $item->parEcole(),
+                'annuler' => $item->participe($acteur),
+                default => false,
+            }, 403);
 
             return;
         }
 
-        abort_unless(match ($geste) {
-            'repondre', 'annuler' => ! $item->membership_id && $item->author_id === $acteur->id,
-            'preciser' => ! $item->participe($acteur),
-            'approuver', 'refuser' => ! $item->participe($acteur) && $acteur->peutEnInterne('decider'),
+        $decide = $acteur->peutEnInterne('decider');
+        abort_unless(match (true) {
+            // Une fois chez l'école, NTanova ne peut plus que reprendre sa demande.
+            $item->assistee() => $geste === 'annuler' && ($auteur || $decide),
+            $geste === 'transmettre' => ! $item->membership_id && ! $item->urgent && ($auteur || $decide),
+            in_array($geste, ['repondre', 'annuler'], true) => ! $item->membership_id && $auteur,
+            $geste === 'preciser' => ! $item->participe($acteur),
+            in_array($geste, ['approuver', 'refuser'], true) => ! $item->participe($acteur) && $decide,
             default => false,
         }, 403);
+    }
+
+    /** Une demande préparée avant que l'école ait son compte la rejoint. */
+    private function transmettre(CampusSectionProposal $item, Campus $site): void
+    {
+        abort_unless(in_array($item->status, CampusSectionProposal::EN_COURS, true) && $this->representation->ecoleConfirme($site), 409);
+        $this->element->conflit($item, $site)?->bloquer(ConflitElement::A_REPRENDRE);
+        $item->decided_by = null;
+        $item->decided_at = null;
+        $item->envoyerAEcole();
+    }
+
+    /** L'école confirme avec son mandat, ou refuse en disant pourquoi. Une correction dépassée se refuse encore, elle ne se confirme plus.
+     * @param  array<string,mixed>  $champs
+     */
+    private function repondrePourEcole(CampusSectionProposal $item, Campus $site, User $agent, SchoolMembership $mandat, string $geste, array $champs): void
+    {
+        if ($item->status !== 'a_confirmer') {
+            ConflitElement::dejaTraitee($item->etat(true));
+        }
+        if ($geste === 'refuser') {
+            $item->noterRefusDeEcole($agent, $champs);
+            $this->contenu->nettoyerFichiersTemporaires($item);
+
+            return;
+        }
+        $this->element->conflit($item, $site)?->bloquer(ConflitElement::NOUVELLE_VERSION);
+        $item->noterAccordDeEcole($agent, $mandat);
     }
 
     /** @param array<string,mixed> $champs */
@@ -123,35 +184,30 @@ final class SuivreRubrique
     public function origineActive(CampusSectionProposal $item): void
     {
         $auteur = User::query()->whereNotNull('email_verified_at')->sharedLock()->find($item->confirmed_by ?? $item->author_id);
-        abort_unless($auteur !== null, 409);
+        abort_unless($auteur !== null || $item->assistee(), 409);
         if (! $item->membership_id) {
-            abort_unless($auteur->peutEnInterne('relire'), 409);
+            abort_unless($auteur?->peutEnInterne('relire') === true, 409);
+            if (! $item->urgent) {
+                $this->representation->exigerSansCompte($item->campus);
+            }
 
             return;
         }
 
-        $actif = SchoolMembership::query()->disponibles($auteur)->sharedLock()->find($item->membership_id);
+        $actif = $auteur ? SchoolMembership::query()->disponibles($auteur)->sharedLock()->find($item->membership_id) : null;
         if ($actif?->school_function_id) {
             $actif->setRelation('fonction', SchoolFunction::query()->sharedLock()->findOrFail($actif->school_function_id));
         }
 
-        $toucheCommun = ($item->section === 'photos' && ($item->payload['apres']['kind'] ?? $item->payload['kind'] ?? null) === 'logo')
-            || ($item->section === 'identite' && (bool) ($item->payload['touche_commun'] ?? false))
-            || $item->section === 'mot_direction';
-        $permission = $toucheCommun ? PermissionEcole::ProposerCommun : PermissionEcole::ProposerSite;
-
-        $autorise = $actif !== null
-            && Campus::query()->visiblesPar($auteur, $actif, $permission)->whereKey($item->campus_id)->exists();
-        if ($autorise && $toucheCommun && $actif->campus_id !== null) {
-            $autorise = ! Campus::query()->active()
-                ->where('institution_id', $item->institution_id)
-                ->whereKeyNot($item->campus_id)
-                ->exists();
-        }
+        $autorise = $actif !== null && ($this->element->estCommun($item)
+            ? $this->proposer->peutCommun($auteur, $item->campus, $actif)
+            : Campus::query()->visiblesPar($auteur, $actif, PermissionEcole::ProposerSite)->whereKey($item->campus_id)->exists());
 
         if (! $actif || $actif->revision !== $item->membership_revision || $actif->fonction?->revision !== $item->function_revision || ! $autorise) {
             throw ValidationException::withMessages([
-                'mandat' => 'L’autorisation a changé. Demandez à l’équipe en fonction de confirmer la proposition.',
+                'mandat' => $item->assistee()
+                    ? 'L’accès de la personne qui a confirmé a changé. Annulez cette demande, puis préparez-la de nouveau : l’école la confirmera.'
+                    : 'L’autorisation a changé. Demandez à l’équipe en fonction de confirmer la proposition.',
             ]);
         }
     }

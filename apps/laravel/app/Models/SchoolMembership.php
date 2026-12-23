@@ -199,28 +199,36 @@ class SchoolMembership extends Model
 
             return;
         }
-        $query->open()->where($this->qualifyColumn('user_id'), $compte->getKey())
-            ->where(function (Builder $choix) use ($geste): void {
-                $choix->whereIn($this->qualifyColumn('role'), $geste->roles());
-                if ($geste === PermissionEcole::AutoriserTelephone) {
-                    $choix->orWhere(fn ($q) => $q->whereIn($this->qualifyColumn('role'), [RoleEcole::GestionnaireDePage, RoleEcole::ResponsableDePage])
-                        ->where($this->qualifyColumn('can_authorize_public_phone'), true));
-                }
-                if ($geste === PermissionEcole::RepondreQuestions) {
-                    $choix->orWhere(fn ($q) => $q->whereIn($this->qualifyColumn('role'), [RoleEcole::GestionnaireDePage, RoleEcole::ResponsableDePage])
-                        ->where($this->qualifyColumn('can_answer_enquiries'), true));
-                }
-                if (isset(SchoolFunction::DROITS[$geste->value])) {
-                    $choix->orWhere(fn ($q) => $q->where($this->qualifyColumn('role'), RoleEcole::Personnel)
-                        ->whereIn($this->qualifyColumn('school_function_id'), SchoolFunction::query()
-                            ->whereColumn('school_functions.institution_id', $this->qualifyColumn('institution_id'))
-                            ->where(fn ($lieu) => $lieu->whereNull('school_functions.campus_id')->orWhereColumn('school_functions.campus_id', $this->qualifyColumn('campus_id')))
-                            ->whereJsonContains('permissions', $geste->value)->select('school_functions.id')));
-                }
-            });
+        $query->open()->where($this->qualifyColumn('user_id'), $compte->getKey())->permet($geste);
         if ($mandat !== null) {
             $query->whereKey($mandat->getKey());
         }
+    }
+
+    /** Ceux dont le rôle, une délégation ou la fonction donne ce droit.
+     * @param  Builder<SchoolMembership>  $query
+     */
+    #[Scope]
+    protected function permet(Builder $query, PermissionEcole $geste): void
+    {
+        $query->where(function (Builder $choix) use ($geste): void {
+            $choix->whereIn($this->qualifyColumn('role'), $geste->roles());
+            if ($geste === PermissionEcole::AutoriserTelephone) {
+                $choix->orWhere(fn ($q) => $q->whereIn($this->qualifyColumn('role'), [RoleEcole::GestionnaireDePage, RoleEcole::ResponsableDePage])
+                    ->where($this->qualifyColumn('can_authorize_public_phone'), true));
+            }
+            if ($geste === PermissionEcole::RepondreQuestions) {
+                $choix->orWhere(fn ($q) => $q->whereIn($this->qualifyColumn('role'), [RoleEcole::GestionnaireDePage, RoleEcole::ResponsableDePage])
+                    ->where($this->qualifyColumn('can_answer_enquiries'), true));
+            }
+            if (isset(SchoolFunction::DROITS[$geste->value])) {
+                $choix->orWhere(fn ($q) => $q->where($this->qualifyColumn('role'), RoleEcole::Personnel)
+                    ->whereIn($this->qualifyColumn('school_function_id'), SchoolFunction::query()
+                        ->whereColumn('school_functions.institution_id', $this->qualifyColumn('institution_id'))
+                        ->where(fn ($lieu) => $lieu->whereNull('school_functions.campus_id')->orWhereColumn('school_functions.campus_id', $this->qualifyColumn('campus_id')))
+                        ->whereJsonContains('permissions', $geste->value)->select('school_functions.id')));
+            }
+        });
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Actions\Ecoles\ExaminerSignalement;
 use App\Actions\Ecoles\LireReleve;
 use App\Actions\Ecoles\RapprocherReleve;
 use App\Actions\Ecoles\RecevoirSignalement;
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Recherche\TexteRecherche;
 use App\Enums\Publication;
 use App\Http\Controllers\Controller;
@@ -42,7 +43,7 @@ class SignalementController extends Controller
         return redirect()->route('admin.signalements.examiner', $item);
     }
 
-    public function examiner(Request $request, string $id, LireReleve $lire, RapprocherReleve $rapprocher): View
+    public function examiner(Request $request, string $id, LireReleve $lire, RapprocherReleve $rapprocher, VerifierRepresentationSite $representation): View
     {
         $item = SchoolReport::query()->findOrFail($id);
         abort_if($item->author_id === $request->user()->id && $item->origin !== 'administration', 403);
@@ -71,6 +72,7 @@ class SignalementController extends Controller
             'site' => $site,
             'ecole' => $ecole,
             'rapprochement' => $releve && $site ? $rapprocher->handle($releve, $site) : null,
+            'ecoleConfirme' => $site !== null && $representation->ecoleConfirme($site),
             'proche' => $releve && $releve['position'] ? $lire->plusProche($releve['position'], $item->campus_id) : null,
             'recherche' => $recherche,
             'ecoles' => $this->chercher((string) $recherche)->paginate(15)->withQueryString(),
@@ -83,6 +85,7 @@ class SignalementController extends Controller
         $suite = match (true) {
             $item->status !== 'rattache' => null,
             $item->campus?->publication === Publication::Brouillon => ['Ouvrir le brouillon de cette école', route('admin.catalogue.publier.voir', $item->campus)],
+            CampusSectionProposal::query()->where('campus_id', $item->campus_id)->where('status', 'a_confirmer')->exists() => ['Voir les changements envoyés à l’école', route('admin.rubriques.index', ['recherche' => $item->campus?->public_number, 'statut' => 'ecole'])],
             CampusSectionProposal::query()->where('campus_id', $item->campus_id)->whereIn('status', CampusSectionProposal::EN_COURS)->exists() => ['Relire les changements proposés', route('admin.rubriques.index', ['recherche' => $item->campus?->public_number])],
             default => null,
         };

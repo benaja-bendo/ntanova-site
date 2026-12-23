@@ -2,6 +2,8 @@
 
 namespace App\Actions\Rubriques;
 
+use App\Actions\Ecoles\PrevenirEcole;
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
 use App\Models\CampusMedia;
@@ -23,7 +25,13 @@ use Illuminate\Validation\ValidationException;
 
 final class ProposerRubrique
 {
-    public function __construct(private ContenuRubrique $contenu, private ElementRubrique $element, private ComparerRubrique $comparer) {}
+    public function __construct(
+        private ContenuRubrique $contenu,
+        private ElementRubrique $element,
+        private ComparerRubrique $comparer,
+        private VerifierRepresentationSite $representation,
+        private PrevenirEcole $prevenir,
+    ) {}
 
     /** @return array{0:Campus,1:?SchoolMembership} */
     public function site(User $acteur, string $siteId, ?string $mandatId = null, bool $verrou = false): array
@@ -53,18 +61,15 @@ final class ProposerRubrique
 
     public function verifierCommun(User $acteur, Campus $site, ?SchoolMembership $mandat): void
     {
-        if ($mandat === null) {
-            return;
-        }
-        $autorise = Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerCommun)->whereKey($site->id)->exists();
-        if ($autorise && $mandat->campus_id !== null) {
-            $autresSites = Campus::query()->active()
-                ->where('institution_id', $site->institution_id)
-                ->whereKeyNot($site->id)
-                ->exists();
-            abort_if($autresSites, 403);
-        }
-        abort_unless($autorise, 403);
+        abort_unless($mandat === null || $this->peutCommun($acteur, $site, $mandat), 403);
+    }
+
+    /** Ce qui est commun à plusieurs sites revient à la direction de l'établissement, pas à celle d'un seul site. */
+    public function peutCommun(User $acteur, Campus $site, SchoolMembership $mandat): bool
+    {
+        return Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerCommun)->whereKey($site->id)->exists()
+            && ($mandat->campus_id === null || Campus::query()->active()
+                ->where('institution_id', $site->institution_id)->whereKeyNot($site->id)->doesntExist());
     }
 
     /** Seul un relevé de terrain relu par NTanova peut dire « vu sur place » (`$surPlace`), jamais une école.
@@ -104,6 +109,10 @@ final class ProposerRubrique
             // Une photo s'ajoute toujours, et la date d'une visite ne se lit pas dans la comparaison.
             if ($rubrique !== 'photos' && ! $surPlace && $this->comparer->sansEffet($item, $site)) {
                 throw ValidationException::withMessages(['rubrique' => 'Ces renseignements figurent déjà sur la page.']);
+            }
+            // Une photo, une référence ou une actualité dit déjà d'où elle vient dans ses propres champs.
+            if ($item->assistee() && $valide['evidence'] === null && mb_strlen($evidence['provenance']['source_reference'] ?? '') < 3) {
+                throw ValidationException::withMessages(['source_reference' => 'Notez d’où vient ce renseignement, par exemple « Appel de la directrice le 20 décembre ».']);
             }
 
             return $this->envoyer($item, $agent);
@@ -243,6 +252,10 @@ final class ProposerRubrique
         $item->function_revision = $fonction?->revision;
         $item->payload = $payload + [ElementRubrique::AVANT => $this->element->valeur($site, $rubrique, $operation, $cible, $payload)];
         $item->evidence = $evidence;
+        // Un retrait urgent n'attend personne : il masque aussitôt, et reste décidé par NTanova.
+        if ($mandat === null && ! $urgent && $this->representation->ecoleConfirme($site)) {
+            $item->envoyerAEcole();
+        }
 
         return $item;
     }
@@ -250,7 +263,14 @@ final class ProposerRubrique
     private function envoyer(CampusSectionProposal $item, User $agent): CampusSectionProposal
     {
         $item->save();
-        $item->tracer($agent, $item->urgent ? 'retrait_urgent' : 'envoyer');
+        $item->tracer($agent, match (true) {
+            $item->urgent => 'retrait_urgent',
+            $item->assistee() => 'envoyer_ecole',
+            default => 'envoyer',
+        });
+        if ($item->assistee()) {
+            $this->prevenir->handle($item);
+        }
 
         return $item;
     }

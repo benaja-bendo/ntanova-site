@@ -7,6 +7,7 @@
             @if (auth()->user()->peutEnInterne('publier_sans_compte'))
                 <p>L’école n’a pas de compte ? Vous publiez vous-même sa formation, avec sa source.</p>
             @endif
+            <p>L’école a un compte ? Vous préparez sa formation, elle la confirme dans son espace.</p>
             <form method="get" action="{{ route('admin.formations.index') }}">
                 <label for="recherche">Nom ou numéro de la fiche</label>
                 <input type="search" id="recherche" name="recherche" value="{{ $recherche }}" maxlength="100">
@@ -25,7 +26,7 @@
     @endif
     <h2>Suivi des propositions</h2>
     @forelse ($propositions as $item)
-        @include('formations.suivi', ['site'=>$item->campus])
+        @include('formations.suivi', ['site' => $item->campus, 'ecoleConfirme' => $representation->ecoleConfirme($item->campus)])
     @empty
         <p>Aucune proposition en attente.</p>
     @endforelse

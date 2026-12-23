@@ -68,7 +68,7 @@ trait SuitAffichage
         return match ($this->status) {
             self::AFFICHAGE[1], 'refusee', 'refuse' => 'pastille-urgent',
             self::AFFICHAGE[2] => $this->estRetrait() ? 'pastille-incomplet' : 'pastille-publie',
-            'retiree', 'retire', 'remplacee', 'remplace' => 'pastille-incomplet',
+            'retiree', 'retire', 'remplacee', 'remplace', 'sans_reponse' => 'pastille-incomplet',
             default => 'pastille-attente',
         };
     }

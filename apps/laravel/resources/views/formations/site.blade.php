@@ -1,8 +1,8 @@
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 @php
-    // Une école sans compte : le fondateur publie lui-même. Sinon NTanova pose une question à l'école.
-    $direct = $mandat || $seul;
+    // Sans compte d'école, le fondateur publie lui-même ; avec un compte, l'école confirme ce qu'il prépare. Sinon NTanova pose une question.
+    $direct = $mandat || $seul || $ecoleConfirme;
     $lienPreparer = fn (string $op, mixed $formation = null, ?string $groupe = null): string => AdressesEcole::formationsPreparer($site, $op, $formation, $groupe, $mandat);
 @endphp
 <x-mise-en-page titre="Formations et groupes de cours" :ecole="$mandat ? $site->institution : null">
@@ -19,6 +19,8 @@
     </p>
     @if ($seul)
         <p>Cette école n’a pas de compte : vous publiez vous-même, en notant d’où vient le renseignement.</p>
+    @elseif ($ecoleConfirme)
+        <p>Cette école a un compte : vous préparez, elle confirme, puis vous publiez.</p>
     @elseif (! $mandat)
         @if ($blocage && ! $errors->has('representation'))
             <p class="attention">{{ $blocage }}</p>

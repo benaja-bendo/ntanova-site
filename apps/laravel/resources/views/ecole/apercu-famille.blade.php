@@ -5,7 +5,7 @@
     <div class="apercu-bandeau" role="region" aria-label="Bandeau d’aperçu">
         @if ($candidat)
             <p class="mt-0">
-                <strong>Prévisualisation de votre modification (brouillon privé, non partageable)</strong> —
+                <strong>Prévisualisation {{ $candidat->assistee() ? 'de la correction préparée par NTanova' : 'de votre modification' }} (brouillon privé, non partageable)</strong> —
                 Simulation de « {{ ContenuRubrique::resume($candidat) }} » avant diffusion. La page publique reste inchangée tant que NTanova n’a pas validé et publié.
             </p>
         @else

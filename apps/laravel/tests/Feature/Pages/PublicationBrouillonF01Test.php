@@ -69,7 +69,8 @@ it('F01.1 : fondateur prépare ETB-01 sans compte ni GPS, publie en deux gestes 
             'cycles' => ['primaire'],
             'declared_on' => now('Africa/Brazzaville')->toDateString(),
         ])
-        ->assertRedirect(route('admin.rubriques.site', [$site, 'enseignement']));
+        ->assertRedirect(route('admin.rubriques.site', [$site, 'enseignement']))
+        ->assertSessionHas('status', 'C’est enregistré. Cela paraîtra avec la première publication de la page.');
 
     $propEnseignement = CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', 'enseignement')->firstOrFail();
 
@@ -153,8 +154,10 @@ it('F01.1 : fondateur prépare ETB-01 sans compte ni GPS, publie en deux gestes 
         ->assertDontSeeText('Position relevée sur place')
         ->assertDontSeeText('REF-FICTIVE-DOL-01');
 
-    // Ajout ultérieur d'une position issue d'une carte (2 gestes D1)
+    // Ajout ultérieur d'une position issue d'une carte (2 gestes D1) : sans compte d'école, le fondateur relit et publie lui-même.
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))
+        ->get(route('admin.rubriques.site', [$site, 'localisation']))->assertOk()->assertSeeText('Voir ce que ça donne')->assertDontSeeText('Envoyer en relecture');
+    $retour = $this
         ->post(route('admin.rubriques.enregistrer', [$site, 'localisation']), [
             'city' => 'Dolisie',
             'district' => 'Centre-Ville',
@@ -163,9 +166,10 @@ it('F01.1 : fondateur prépare ETB-01 sans compte ni GPS, publie en deux gestes 
             'longitude' => 12.6666,
             'position_source' => 'carte_en_ligne',
         ])
-        ->assertRedirect(route('admin.rubriques.site', [$site, 'localisation']));
+        ->assertSessionHas('status', 'Correction prête, pas encore en ligne. Vérifiez-la, puis publiez-la plus bas.');
 
     $propLoc = CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', 'localisation')->latest('created_at')->firstOrFail();
+    $retour->assertRedirect(route('admin.rubriques.site', [$site, 'localisation']).'#demande-'.$propLoc->id);
     expect($site->fresh()->latitude)->toBeNull(); // Rien de public avant geste 2
 
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))

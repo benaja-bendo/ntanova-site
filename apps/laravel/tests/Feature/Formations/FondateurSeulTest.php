@@ -205,21 +205,32 @@ it('n’ouvre ce droit ni à l’administrateur ordinaire ni à une adresse appe
     $this->assertDatabaseCount('campus_programs', 1);
 });
 
-it('laisse confirmer l’école dès qu’elle a un compte, même ouvert après l’aperçu', function (Closure $ouvrir, string $message) {
+it('laisse confirmer l’école dès qu’elle a un compte, même ouvert après l’aperçu', function () {
     $url = ($this->adresse)('creer');
     $formulaire = preuveDeFormation($this->get($url));
     $apercu = preuveDeFormation(($this->apercevoir)($url, $this->ebenisterie));
-    $ouvrir($this->site);
+    SchoolMembership::factory()->directeurDuSite($this->site)->create();
+
+    // L'aperçu d'avant le compte ne publie plus. Le même formulaire prépare maintenant un envoi à l'école.
+    $this->post($this->publication, ['preuve' => $apercu])->assertRedirect($this->accueil)->assertSessionHasErrors(['representation']);
+    $this->post($url, ['preuve' => $formulaire] + $this->ebenisterie)->assertOk()->assertSeeText('Envoyer à l’école')->assertDontSeeText('Publier sur la page');
+    $this->assertDatabaseCount('program_proposals', 0);
+    $this->assertDatabaseCount('campus_programs', 1);
+});
+
+it('attend la réponse d’une école invitée, même après l’aperçu', function () {
+    $url = ($this->adresse)('creer');
+    $formulaire = preuveDeFormation($this->get($url));
+    $apercu = preuveDeFormation(($this->apercevoir)($url, $this->ebenisterie));
+    SchoolInvitation::factory()->directeurDuSite($this->site)->create();
 
     $this->post($this->publication, ['preuve' => $apercu])->assertRedirect($this->accueil)->assertSessionHasErrors(['representation']);
     $this->post($url, ['preuve' => $formulaire] + $this->ebenisterie)->assertRedirect($this->accueil)->assertSessionHasErrors(['representation']);
-    $this->get($this->accueil)->assertOk()->assertSeeText($message)->assertSeeText('Demander une formation manquante')->assertDontSeeText('Ajouter une formation');
+    $this->get($this->accueil)->assertOk()->assertSeeText('Une invitation attend la réponse de cette école.')
+        ->assertSeeText('Demander une formation manquante')->assertDontSeeText('Ajouter une formation');
     $this->assertDatabaseCount('program_proposals', 0);
     $this->assertDatabaseCount('campus_programs', 1);
-})->with([
-    'un compte' => [fn (Campus $site) => SchoolMembership::factory()->directeurDuSite($site)->create(), 'Cette école a un compte : c’est à elle de confirmer.'],
-    'une invitation' => [fn (Campus $site) => SchoolInvitation::factory()->directeurDuSite($site)->create(), 'Une invitation attend la réponse de cette école.'],
-]);
+});
 
 it('refuse un aperçu dépassé sur la même formation, sans effacer le changement paru depuis', function () {
     $url = ($this->adresse)('corriger', $this->menuiserie);

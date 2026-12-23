@@ -1,8 +1,10 @@
 <?php
 
+use App\Actions\Ecoles\RapprocherReleve;
 use App\Actions\Ecoles\RecevoirSignalement;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\PublierRubrique;
+use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\Publication;
 use App\Enums\Role;
 use App\Models\Campus;
@@ -12,6 +14,7 @@ use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\Institution;
 use App\Models\ProgramProposal;
+use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -252,6 +255,27 @@ test('la correction d’un relevé déjà rattaché propose ce qui a changé et 
     // Depuis, l'école a écrit elle-même son repère : la correction ne le remplace plus d'office.
     $site->forceFill(['landmark' => 'Portail vert, après la pharmacie'])->save();
     expect(envoiTelQuel($this->get(route('admin.signalements.examiner', $correction)), '#fiche')['choix']['repere'])->toBe('garder');
+});
+
+test('une école qui a un compte garde ce qu’elle a confirmé et reçoit les changements du relevé', function () {
+    $site = lauriersEnLigne();
+    $releve = releverLauriers($this->relais, ['reponseDoublon' => 'la_meme', 'doublonDe' => $site->id]);
+    $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $repere = app(ProposerRubrique::class)->enregistrer($this->agent, $site->id, 'localisation', null,
+        ['city' => 'Pointe-Noire', 'landmark' => 'Portail vert, près du puits', 'source_reference' => 'Appel de la directrice']);
+    app(SuivreRubrique::class)->agir($mandat->user, $site->id, $repere->id, $mandat->id, ['geste' => 'confirmer', 'revision' => 1]);
+    app(PublierRubrique::class)->handle($this->agent, $site->id, $repere->id, 2);
+
+    $page = $this->get(route('admin.signalements.examiner', $releve))->assertSeeText('chaque changement retenu lui sera envoyé')
+        ->assertSeeText('L’école a confirmé cette rubrique, en ligne depuis le 23 décembre 2026.');
+    $champs = envoiTelQuel($page, '#fiche');
+    expect($champs['choix']['repere'])->toBe('garder');
+    $this->post(route('admin.signalements.decider', $releve), ['geste' => 'rattacher', 'compare' => '1'] + $champs)->assertSessionHasNoErrors()
+        ->assertSessionHas('suite.0', 'Voir les changements envoyés à l’école');
+    $demandes = CampusSectionProposal::query()->where('campus_id', $site->id)->whereKeyNot($repere->id)->get();
+    expect($demandes->pluck('status')->unique()->all())->toBe(['a_confirmer'])->and($site->refresh()->landmark)->toBe('Portail vert, près du puits');
+    $this->get(route('admin.rubriques.index', ['statut' => 'ecole']))->assertOk()->assertSeeText('Gardé en privé : Relevé sur place du 22 décembre 2026')
+        ->assertDontSee(RapprocherReleve::reference($releve));
 });
 
 test('les formations vues attendent une réponse de l’école et les photos restent privées', function () {

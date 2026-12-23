@@ -3,7 +3,6 @@
 namespace App\Actions\Formations;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
-use App\Actions\Pages\ConflitElement;
 use App\Models\Campus;
 use App\Models\CampusFee;
 use App\Models\CampusProgram;
@@ -29,17 +28,17 @@ final class PublierFormation
             abort_unless($agent->peutEnInterne('publier'), 403);
             $site = Campus::query()->publiques()->ouvert()->lockForUpdate()->findOrFail($siteId);
             $item = ProgramProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($id);
-            abort_if($item->participe($agent), 403);
+            abort_unless($item->publiablePar($agent), 403);
             // Double appui : rien à refaire, même si autre chose a paru depuis.
             if (in_array($item->status, [...ProgramProposal::A_VERIFIER, 'constatee'], true) && $item->published_by === $agent->id
                 && $revision === $item->revision - 1) {
                 return;
             }
-            if ($item->status !== 'acceptee' || ! $item->decided_by || ! $item->decided_at || $item->revision !== $revision) {
-                ConflitElement::dejaTraitee($item->etat());
-            }
+            $item->exigerDecision($revision);
             $this->element->conflit($item)?->bloquer();
             $this->suivi->origineActive($item);
+            $item->decided_by ??= $agent->id;
+            $item->decided_at ??= now();
             $this->diffuser($item, $site, $agent);
             $item->tracer($agent, 'publier');
         }, 3);
@@ -55,7 +54,7 @@ final class PublierFormation
             $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
             abort_unless($agent->peutEnInterne('publier_sans_compte'), 403);
             $site = Campus::query()->publiques()->ouvert()->with('institution')->lockForUpdate()->findOrFail($siteId);
-            $item = $this->proposer->saisirParFondateur($agent, $site, $preuve);
+            $item = $this->proposer->saisir($agent, $site, $preuve, 'publication');
             if ($item->published_by !== null) {
                 return $item;
             }
@@ -135,7 +134,7 @@ final class PublierFormation
                 $this->contenu->verifierFrais($formation, $apres);
             }
             ContenuFormation::poser($formation, $item->operation, $item->payload,
-                $item->membership_id ? 'ecole' : ContenuFormation::source($item->evidence['provenance'] ?? null));
+                $item->parEcole() ? 'ecole' : ContenuFormation::source($item->evidence['provenance'] ?? null));
         }
         $formation->save();
 

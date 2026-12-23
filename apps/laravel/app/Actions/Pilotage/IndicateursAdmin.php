@@ -122,13 +122,16 @@ final class IndicateursAdmin
         }
 
         if ($relecture || $publication) {
-            $rubRelire = $relecture ? CampusSectionProposal::query()->whereIn('status', ['envoyee', 'precision'])->whereHas('campus', fn ($q) => $q->active())->count() : 0;
-            $rubDiffuser = CampusSectionProposal::query()->where('status', 'acceptee')->whereHas('campus', fn ($q) => $q->active())->count();
-            $rubConstater = CampusSectionProposal::query()->where('status', 'diffusee')->whereHas('campus', fn ($q) => $q->active())->count();
-            $rubEchec = CampusSectionProposal::query()->where('status', 'echec')->whereHas('campus', fn ($q) => $q->active())->count();
+            $rubParEtat = CampusSectionProposal::query()
+                ->where(fn ($q) => $q->whereIn('status', [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER])->orWhere(fn ($r) => $r->chezEcole()))
+                ->whereHas('campus', fn ($q) => $q->active())->toBase()->selectRaw('status, count(*) as nombre')->groupBy('status')->pluck('nombre', 'status');
+            $rubRelire = $relecture ? $rubParEtat->only(['envoyee', 'precision'])->sum() : 0;
+            $rubDiffuser = $rubParEtat->only(['acceptee', 'confirmee'])->sum();
+            $rubConstater = $rubParEtat->get('diffusee', 0);
+            $rubEchec = $rubParEtat->get('echec', 0);
 
             $formRelire = $relecture ? ProgramProposal::query()->whereIn('status', ['envoyee', 'precision'])->whereHas('campus', fn ($q) => $q->publiques()->ouvert())->count() : 0;
-            $formDiffuser = ProgramProposal::query()->where('status', 'acceptee')->whereHas('campus', fn ($q) => $q->publiques()->ouvert())->count();
+            $formDiffuser = ProgramProposal::query()->whereIn('status', ['acceptee', 'confirmee'])->whereHas('campus', fn ($q) => $q->publiques()->ouvert())->count();
             $formConstater = ProgramProposal::query()->where('status', 'diffusee')->whereHas('campus', fn ($q) => $q->active())->count();
             $formEchec = ProgramProposal::query()->where('status', 'echec')->whereHas('campus', fn ($q) => $q->active())->count();
 
@@ -165,6 +168,18 @@ final class IndicateursAdmin
             $detailsModifs[] = ['libelle' => 'Toujours pas visibles (tous circuits)', 'valeur' => $totalEchec, 'lien' => route('admin.historique', ['statut' => 'echec'])];
 
             $totalModifs = array_sum(array_map(static fn (array $d): int => (int) $d['valeur'], $detailsModifs));
+            // Rien à faire pour NTanova tant que l'école n'a pas répondu.
+            $formChezEcole = ProgramProposal::query()->chezEcole()->whereHas('campus', fn ($q) => $q->active())
+                ->toBase()->selectRaw('status, count(*) as nombre')->groupBy('status')->pluck('nombre', 'status');
+            $recent = 'depuis '.CampusSectionProposal::JOURS_A_LIRE.' jours (hors total)';
+            foreach ([
+                'a_confirmer' => 'Envoyées à l’école, à confirmer (hors total)',
+                'refusee' => 'Refusées par l’école '.$recent,
+                'sans_reponse' => 'Sans réponse de l’école '.$recent,
+            ] as $etat => $libelle) {
+                $detailsModifs[] = ['libelle' => $libelle, 'valeur' => $rubParEtat->get($etat, 0) + $formChezEcole->get($etat, 0),
+                    'lien' => route('admin.historique', ['statut' => $etat, 'origine' => 'ntanova'])];
+            }
 
             $blocs[] = [
                 'cle' => 'modifications',

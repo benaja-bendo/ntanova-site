@@ -16,6 +16,9 @@ final readonly class ConflitElement
 
     public const A_REPRENDRE = 'Annulez cette demande, puis préparez-en une nouvelle.';
 
+    /** Ce que lit l'école devant une correction préparée par NTanova : elle n'a rien à refaire. */
+    public const NOUVELLE_VERSION = 'NTanova doit vous envoyer une nouvelle version : ne confirmez pas celle-ci.';
+
     public function __construct(public string $element, public string $actuel) {}
 
     /**

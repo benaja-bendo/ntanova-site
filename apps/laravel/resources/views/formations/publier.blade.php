@@ -1,7 +1,7 @@
 @use('App\Models\CampusPublicationProposal')
 @use('App\Models\ProgramProposal')
 @use('App\Support\Enseignement')
-{{-- Le fondateur seul, sur une école sans compte : il saisit avec sa source, relit la page telle qu'elle sera, puis publie. --}}
+{{-- NTanova saisit avec sa source et relit la page telle qu'elle sera. Sans compte d'école, le fondateur publie ; sinon, l'école confirme d'abord. --}}
 <x-mise-en-page :titre="ProgramProposal::OPERATIONS[$operation]">
     <a class="lien-compte" href="{{ $retour }}">Formations et groupes de cours</a>
     <p class="contexte"><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
@@ -25,7 +25,7 @@
                     @include('fiche.formation', ['formation' => $offre, 'selectionnee' => false, 'sansLien' => true, 'cheminPage' => ''])
                 </div>
                 @foreach ($proches as $proche)
-                    <p class="attention"><strong>Même nom, même niveau.</strong> « {{ implode(' · ', [$proche->title, ...Enseignement::details($proche)]) }} » est déjà sur la page. Si c’est la même, <a href="{{ route('admin.formations.preparer', [$site, 'corriger', $proche]) }}">corrigez-la</a> au lieu de publier celle-ci.</p>
+                    <p class="attention"><strong>Même nom, même niveau.</strong> « {{ implode(' · ', [$proche->title, ...Enseignement::details($proche)]) }} » est déjà sur la page. Si c’est la même, <a href="{{ route('admin.formations.preparer', [$site, 'corriger', $proche]) }}">corrigez-la</a> au lieu {{ $ecoleConfirme ? 'd’envoyer' : 'de publier' }} celle-ci.</p>
                 @endforeach
             @endif
             @if ($comparaison)
@@ -33,10 +33,15 @@
                 <x-comparaison :comparaison="$comparaison"/>
             @endif
             <p class="indication">Gardé en privé : {{ CampusPublicationProposal::ORIGINES[$apercu['provenance']['source_origin']] }}, le {{ Enseignement::date($apercu['provenance']['source_date']) }} · {{ $apercu['provenance']['source_reference'] }}</p>
-            <form method="post" action="{{ route('admin.formations.publier-fondateur', $site) }}">
+            @if ($ecoleConfirme)
+                <p>Cette école a un compte : elle lira ce changement dans son espace. Rien ne paraît avant qu’elle confirme.</p>
+            @endif
+            <form method="post" action="{{ route($ecoleConfirme ? 'admin.formations.envoyer-ecole' : 'admin.formations.publier-fondateur', $site) }}">
                 @csrf
                 <input type="hidden" name="preuve" value="{{ $apercu['preuve'] }}">
-                @if (in_array($operation, ['retirer', 'retirer_groupe'], true))
+                @if ($ecoleConfirme)
+                    <button>Envoyer à l’école</button>
+                @elseif (in_array($operation, ['retirer', 'retirer_groupe'], true))
                     <button value="retirer">Retirer de la page</button>
                 @else
                     <button>Publier sur la page</button>

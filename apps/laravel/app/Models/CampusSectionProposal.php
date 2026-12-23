@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\SuitAffichage;
+use App\Models\Concerns\ConfirmeParEcole;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
 #[Hidden(['payload', 'evidence', 'dialogue', 'urgent_reason', 'author_id', 'confirmed_by', 'membership_id'])]
 class CampusSectionProposal extends Model
 {
-    use HasUuids, SuitAffichage;
+    use ConfirmeParEcole, HasUuids;
 
     public const RUBRIQUES = [
         'identite' => 'Identité et liens',
@@ -66,6 +66,9 @@ class CampusSectionProposal extends Model
         'envoyee' => 'En cours de vérification',
         'precision' => 'Précision demandée',
         'acceptee' => 'Acceptée, en attente de mise en ligne',
+        'a_confirmer' => 'À confirmer par l’école',
+        'confirmee' => 'Confirmée par l’école, à publier',
+        'sans_reponse' => 'Sans réponse de l’école après 30 jours',
         'refusee' => 'Refusée',
         'retiree' => 'Demande retirée',
         'diffusee' => 'Pas encore visible',
@@ -100,7 +103,7 @@ class CampusSectionProposal extends Model
         return implode('|', array_values(array_unique([...array_keys(self::RUBRIQUES), ...array_values(self::SLUGS)])));
     }
 
-    public const EN_COURS = ['envoyee', 'precision', 'acceptee'];
+    public const EN_COURS = ['envoyee', 'precision', 'acceptee', 'a_confirmer', 'confirmee'];
 
     protected $attributes = ['revision' => 1, 'urgent' => false, 'founder_exception' => false];
 
@@ -144,7 +147,7 @@ class CampusSectionProposal extends Model
         return in_array($acteur->id, [$this->author_id, $this->confirmed_by], true);
     }
 
-    public function tracer(?User $acteur, string $geste): void
+    public function tracer(?User $acteur, string $geste, ?string $mandat = null): void
     {
         $trace = activity('rubriques')->performedOn($this)->event($geste);
         $acteur ? $trace->causedBy($acteur) : $trace->causedByAnonymous();
@@ -156,7 +159,7 @@ class CampusSectionProposal extends Model
             'version' => $this->base_version,
             'revision' => $this->revision,
             'etat' => $this->status,
-            'mandat' => $this->membership_id,
+            'mandat' => $mandat ?? $this->membership_id,
         ])->log('Suivi des rubriques de la page');
     }
 }

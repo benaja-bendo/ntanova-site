@@ -9,6 +9,7 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('invitations:expirer')->daily()->withoutOverlapping();
+Schedule::command('confirmations:expirer')->daily()->withoutOverlapping();
 Schedule::command('messages:purger')->daily()->withoutOverlapping();
 Schedule::command('donnees:purger')->daily()->withoutOverlapping();
 Schedule::command('messages:alerter')->everyFiveMinutes()->withoutOverlapping();

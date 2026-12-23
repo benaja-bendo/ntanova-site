@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Formations\ProposerFormation;
 use App\Actions\Formations\PublierFormation;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
@@ -13,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 final class FormationsController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, VerifierRepresentationSite $representation): View
     {
         $acteur = $request->user();
         $relecture = $acteur->peutEnInterne('relire');
@@ -27,11 +29,11 @@ final class FormationsController extends Controller
             ->orderBy('public_number')->paginate(10, ['*'], 'ecoles')->appends(['recherche' => $recherche]) : null;
         $propositions = ProgramProposal::query()->aSuivre()->with(['campus.institution', 'formation'])
             ->whereHas('campus', fn ($q) => $q->publiques()->ouvert())
-            ->when(! $relecture, fn ($q) => $q->whereIn('status', ['acceptee', ...ProgramProposal::A_VERIFIER]))
-            ->orderByRaw("case when status = 'acceptee' then 0 when status = 'envoyee' then 1 else 2 end")
+            ->when(! $relecture, fn ($q) => $q->whereIn('status', ['acceptee', 'confirmee', ...ProgramProposal::A_VERIFIER]))
+            ->orderByRaw("case when status in ('acceptee', 'confirmee') then 0 when status = 'envoyee' then 1 when status = 'a_confirmer' then 3 else 2 end")
             ->orderBy('follow_up_on')->orderBy('id')->paginate(12)->appends(['recherche' => $recherche]);
 
-        return view('formations.admin', compact('sites', 'recherche', 'propositions', 'relecture', 'publication') + [
+        return view('formations.admin', compact('sites', 'recherche', 'propositions', 'relecture', 'publication', 'representation') + [
             'decision' => $acteur->peutEnInterne('decider'), 'mandat' => null,
         ]);
     }
@@ -55,5 +57,18 @@ final class FormationsController extends Controller
         $fait = in_array($item->operation, ['retirer', 'retirer_groupe'], true) ? 'C’est retiré.' : 'C’est publié.';
 
         return $retour->with('status', $fait.' La page publique se vérifie toute seule dans les cinq minutes.');
+    }
+
+    /** L'école a un compte : ce que NTanova vient de relire l'attend dans son espace. */
+    public function envoyerEcole(Request $request, string $site, ProposerFormation $proposer): RedirectResponse
+    {
+        $retour = to_route('admin.formations.site', $site);
+        try {
+            $proposer->envoyerAEcole($request->user(), $site, $request->string('preuve')->value());
+        } catch (ValidationException $erreur) {
+            return $retour->withErrors($erreur->validator);
+        }
+
+        return $retour->with('status', ProgramProposal::ENVOYEE);
     }
 }

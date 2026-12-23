@@ -119,10 +119,12 @@ test('cycle complet agréments : ajout lié à une formation, validation, public
     $this->get($this->site->adressePublique().'/')->assertOk()->assertDontSeeText('Arrêté nº 2025-44');
 });
 
-test('cycle complet actualités : accord exigé en admin assisté, publication, séparation des tâches et retrait', function () {
+test('cycle complet actualités : accord exigé en admin assisté, confirmation de l’école, publication et retrait', function () {
     $relecteur = agentInterne('relecteur');
     $decideur = agentInterne('decideur');
     $publier = agentInterne('publication');
+    $confirmer = fn (CampusSectionProposal $item) => $this->actingAs($this->mandat->user)
+        ->post(route('ecole.rubriques.agir', [$this->mandat, $this->site, $item]), ['geste' => 'confirmer', 'revision' => 1])->assertRedirect()->assertSessionHasNoErrors();
 
     // En admin assisté, accord daté obligatoire
     $this->actingAs($relecteur)->withSession(preuveDeSecondFacteur($relecteur));
@@ -141,11 +143,11 @@ test('cycle complet actualités : accord exigé en admin assisté, publication, 
     ])->assertRedirect();
 
     $item = CampusSectionProposal::sole();
-    // L'auteur ne peut ni approuver ni publier sa propre proposition
+    // Ni l'auteur ni un collègue n'approuve à la place de l'école, qui a un compte.
     $this->post(route('admin.rubriques.agir', [$this->site, $item]), ['geste' => 'approuver', 'revision' => 1])->assertForbidden();
-
     $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))
-        ->post(route('admin.rubriques.agir', [$this->site, $item]), ['geste' => 'approuver', 'revision' => 1])->assertRedirect();
+        ->post(route('admin.rubriques.agir', [$this->site, $item]), ['geste' => 'approuver', 'revision' => 1])->assertForbidden();
+    $confirmer($item);
     $this->actingAs($publier)->withSession(preuveDeSecondFacteur($publier))
         ->post(route('admin.rubriques.publier', [$this->site, $item]), ['revision' => 2])->assertRedirect();
 
@@ -158,8 +160,7 @@ test('cycle complet actualités : accord exigé en admin assisté, publication, 
     $this->actingAs($relecteur)->withSession(preuveDeSecondFacteur($relecteur))
         ->post(route('admin.rubriques.retirer', [$this->site, 'actualites']), ['cible' => $cle])->assertRedirect();
     $retrait = CampusSectionProposal::query()->where('operation', 'retirer')->sole();
-    $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))
-        ->post(route('admin.rubriques.agir', [$this->site, $retrait]), ['geste' => 'approuver', 'revision' => 1])->assertRedirect();
+    $confirmer($retrait);
     $this->actingAs($publier)->withSession(preuveDeSecondFacteur($publier))
         ->post(route('admin.rubriques.publier', [$this->site, $retrait]), ['revision' => 2])->assertRedirect();
 

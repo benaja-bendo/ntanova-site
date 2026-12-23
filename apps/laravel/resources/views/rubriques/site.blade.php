@@ -1,5 +1,7 @@
+@use('App\Actions\Pages\PublierBrouillon')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Actions\Rubriques\ElementRubrique')
+@use('App\Enums\Publication')
 @use('App\Models\CampusSectionProposal')
 @use('App\Models\PageProposal')
 @use('App\Models\SchoolReportPhoto')
@@ -10,11 +12,19 @@
     $routeMaPage = AdressesEcole::maPage($site, $mandat);
     $lienEnregistrer = fn (string $cle): string => AdressesEcole::rubriqueEnregistrer($site, $cle, $mandat);
     $lienRetirer = fn (string $cle): string => AdressesEcole::rubriqueRetirer($site, $cle, $mandat);
-    $boutonEnvoi = $mandat ? 'Envoyer pour vérification' : 'Envoyer en relecture';
-    $ecole = $site->institution;
-    $enLigne = $site->publication === \App\Enums\Publication::Publiee && $site->public_number;
+    $enLigne = $site->publication === Publication::Publiee && $site->public_number;
     // Sans compte d'école, le fondateur prépare puis publie lui-même : ses boutons le disent.
-    $publieSeul = $enLigne && $peutPublierFondateur && $sansRepresentation;
+    $seul = $peutPublierFondateur && $sansRepresentation && in_array($rubrique, PublierBrouillon::RUBRIQUES_ADMISSIBLES, true);
+    $publieSeul = $enLigne && $seul;
+    $boutonEnvoi = match (true) {
+        (bool) $mandat => 'Envoyer pour vérification',
+        $ecoleConfirme => 'Envoyer à l’école',
+        $publieSeul => 'Voir ce que ça donne',
+        $seul && $site->publication === Publication::Brouillon => 'Enregistrer',
+        default => 'Envoyer en relecture',
+    };
+    $boutonRetrait = $publieSeul ? 'Retirer de la page' : 'Demander le retrait';
+    $ecole = $site->institution;
     $cyclesActifs = $site->cycles->pluck('cycle')->all();
     $languesActives = $site->teaching_languages ?? [];
     $horairesActifs = $site->shifts ?? [];
@@ -116,7 +126,7 @@
                 <form method="post" action="{{ $lienRetirer('mot_direction') }}">
                     @csrf
                     <input type="hidden" name="cible" value="mot">
-                    <button type="submit" value="retirer">Demander le retrait</button>
+                    <button type="submit" value="retirer">{{ $boutonRetrait }}</button>
                 </form>
             </article>
         @else
@@ -142,7 +152,7 @@
                     <form method="post" action="{{ $lienRetirer('photos') }}">
                         @csrf
                         <input type="hidden" name="cible" value="{{ $media->id }}">
-                        <button type="submit" value="retirer">{{ $publieSeul ? 'Retirer cette photo' : 'Demander le retrait' }}</button>
+                        <button type="submit" value="retirer">{{ $publieSeul ? 'Retirer cette photo' : $boutonRetrait }}</button>
                     </form>
                 @endif
             </article>
@@ -177,7 +187,7 @@
                 <form method="post" action="{{ $lienRetirer('admissions') }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ $dossier['school_year'] ?? '' }}">
-                    <button type="submit" value="retirer">Demander le retrait</button>
+                    <button type="submit" value="retirer">{{ $boutonRetrait }}</button>
                 </form>
             </article>
         @empty
@@ -191,7 +201,7 @@
                 <form method="post" action="{{ $lienRetirer('agrements') }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ ContenuRubrique::cleAgrement($acte) }}">
-                    <button type="submit" value="retirer">Demander le retrait</button>
+                    <button type="submit" value="retirer">{{ $boutonRetrait }}</button>
                 </form>
             </article>
         @empty
@@ -206,7 +216,7 @@
                 <form method="post" action="{{ $lienRetirer('actualites') }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ ContenuRubrique::cleActualite($article) }}">
-                    <button type="submit" value="retirer">Demander le retrait</button>
+                    <button type="submit" value="retirer">{{ $boutonRetrait }}</button>
                 </form>
             </article>
         @empty
@@ -215,6 +225,12 @@
     @endif
 
     <h2 id="formulaire-rubrique">{{ $dossierModifie ? 'Modifier '.$dossierModifie['school_year'] : ($mandat ? 'Ajouter ou mettre à jour' : 'Proposer un ajout ou une mise à jour') }}</h2>
+    @if ($ecoleConfirme)
+        <p>Cette école a un compte : vous préparez, elle confirme, puis vous publiez.</p>
+        @if ($personneNeRepond)
+            <p class="attention">Personne ne peut répondre pour cette école aujourd’hui. Votre correction attendra, puis se fermera sans rien changer.</p>
+        @endif
+    @endif
     <x-erreur champ="rubrique" viser/>
     @if ($rubrique === 'identite')
         <form method="post" action="{{ $lienEnregistrer('identite') }}" aria-labelledby="formulaire-rubrique">
@@ -257,6 +273,7 @@
                     <label><input type="checkbox" name="facebook_public" value="1" @checked($saisi('facebook_public', $ecole->facebook_public))> Afficher le lien Facebook sur la page publique</label>
                 </fieldset>
             @endif
+            @include('rubriques.source')
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'localisation')
@@ -293,6 +310,7 @@
                     <x-erreur champ="position_source" viser/>
                 @endif
             </fieldset>
+            @include('rubriques.source')
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'enseignement')
@@ -342,6 +360,7 @@
             <label for="ens-date">Date de déclaration (obligatoire)</label>
             <input id="ens-date" type="date" name="declared_on" value="{{ $saisi('declared_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="declared_on" viser/>
+            @include('rubriques.source')
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'equipements')
@@ -375,6 +394,7 @@
             <label for="eq-date">Date de déclaration (obligatoire)</label>
             <input id="eq-date" type="date" name="observed_on" value="{{ $saisi('observed_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="observed_on" viser/>
+            @include('rubriques.source')
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'places_effectifs')
@@ -454,6 +474,7 @@
                     @endif
                 </fieldset>
             @endforeach
+            @include('rubriques.source')
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'mot_direction')
@@ -472,6 +493,7 @@
             </span>
             <input id="mot-date" type="date" name="statement_stated_on" value="{{ $saisi('statement_stated_on') }}" max="{{ $jour }}" required>
             <x-erreur champ="statement_stated_on" viser/>
+            @include('rubriques.source')
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'photos')
@@ -534,7 +556,7 @@
                 Sans enfant ni personne reconnaissable, et autorisée à la publication (obligatoire).
             </label>
             <x-erreur champ="controle_personnes" viser/>
-            <button type="submit">{{ $publieSeul ? 'Voir ce que ça donne' : $boutonEnvoi }}</button>
+            <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'admissions')
         <form method="post" action="{{ $lienEnregistrer('admissions') }}" aria-labelledby="formulaire-rubrique">
@@ -584,6 +606,7 @@
             <label for="adm-date">Date de déclaration par l’école (obligatoire)</label>
             <input id="adm-date" type="date" name="declared_on" value="{{ $saisi('declared_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="declared_on" viser/>
+            @include('rubriques.source')
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'agrements')

@@ -15,6 +15,7 @@
             <label for="filtre-statut">État</label>
             <select id="filtre-statut" name="statut">
                 <option value="en_cours" @selected(($statutFiltre ?? 'en_cours') === 'en_cours')>En cours (à relire ou diffuser)</option>
+                <option value="ecole" @selected(($statutFiltre ?? 'en_cours') === 'ecole')>Envoyées à l’école : à confirmer, refusées, sans réponse</option>
                 <option value="a_verifier" @selected(($statutFiltre ?? 'en_cours') === 'a_verifier')>Publiées, à vérifier sur la page</option>
                 <option value="tous" @selected(($statutFiltre ?? 'en_cours') === 'tous')>En cours et à vérifier sur la page</option>
             </select>
@@ -40,6 +41,7 @@
             'site' => $item->campus,
             'depuisFile' => true,
             'sansRepresentation' => $representation->estSansRepresentation($item->campus),
+            'ecoleConfirme' => $representation->ecoleConfirme($item->campus),
         ])
     @empty
         <p>Aucune proposition en cours.</p>

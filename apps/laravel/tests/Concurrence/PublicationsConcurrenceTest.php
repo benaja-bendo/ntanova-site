@@ -104,7 +104,7 @@ test('le fondateur seul appuie deux fois en même temps : une seule formation pa
     $apercu = app(ProposerFormation::class)->apercu($dossier, [
         'preuve' => app(ProposerFormation::class)->formulaire($dossier), 'titre' => 'Ébénisterie', 'cycle' => 'technique',
         'date' => ContenuFormation::jour(), 'source_origin' => 'fondateur', 'source_reference' => 'Appel avec le responsable',
-    ], seul: true);
+    ], usage: 'publication');
     $appui = ['publier-formation-fondateur', ['acteur' => $fondateur->id, 'site' => $site->id, 'preuve' => $apercu['preuve']]];
     $resultats = $this->jouerEnSimultane([$appui, $appui]);
     expect(array_column($resultats, 'ok'))->toBe([true, true], json_encode($resultats))

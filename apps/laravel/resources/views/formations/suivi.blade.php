@@ -10,26 +10,29 @@
     $etat = $item->status;
     $interne = !$mandat;
     $auteur = $item->author_id === $acteur->id;
+    $assistee = $item->assistee();
     $propose = ($mandat && $item->membership_id) || ($interne && $auteur && !$item->membership_id);
     $autre = !$item->participe($acteur);
     $ouverte = in_array($etat,[...ProgramProposal::EN_PREPARATION,...ProgramProposal::EN_COURS],true);
     $conflit = $ouverte ? app(ElementFormation::class)->conflit($item) : null;
     $comparaison = app(ComparerFormation::class)->handle($item, $site);
+    // Préparée avant que l'école ait son compte : elle part chez elle au lieu d'être relue ici.
+    $aTransmettre = $interne && !$assistee && !$item->membership_id && ($ecoleConfirme ?? false) && in_array($etat,ProgramProposal::EN_COURS,true);
     // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.
-    $peutAnnuler = $propose && !$autre && $ouverte;
-    $peutPreciser = $interne && $autre && $relecture && in_array($etat,['envoyee','acceptee'],true);
-    $peutRefuser = $interne && $autre && $relecture && $decision && ($etat === 'envoyee' || ($conflit && in_array($etat,ProgramProposal::EN_COURS,true)));
+    $peutAnnuler = $ouverte && ($interne && $assistee ? $relecture && ($auteur || $decision) : $propose && !$autre);
+    $peutPreciser = $interne && $autre && $relecture && !$assistee && !$aTransmettre && in_array($etat,['envoyee','acceptee'],true);
+    $peutRefuser = $interne && $autre && $relecture && $decision && !$assistee && ($etat === 'envoyee' || ($conflit && in_array($etat,ProgramProposal::EN_COURS,true)));
     $action = AdressesEcole::formationsAgir($site, $item, $mandat);
 @endphp
 <article class="dossier" id="demande-{{ $item->id }}">
-    <h3 class="mt-0">{{ ElementFormation::intitule($item) }}</h3>
+    <h3 class="mt-0">{{ $mandat && $assistee ? 'Proposé par NTanova : '.Str::lcfirst(ElementFormation::intitule($item)) : ElementFormation::intitule($item) }}</h3>
     @if ($interne)
         <p><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
     @endif
     <p><span class="pastille-etat {{ $item->pastille() }}">{{ $mandat && $etat === 'envoyee' ? 'En cours de vérification' : $item->etat((bool) $mandat) }}</span></p>
     @if ($conflit)
-        <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"
-            :nouvelle="$mandat ? app(ElementFormation::class)->reprendre($item, $site, $mandat) : null"/>
+        <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :assistee="$assistee" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"
+            :nouvelle="$mandat && !$assistee ? app(ElementFormation::class)->reprendre($item, $site, $mandat) : null"/>
     @endif
     @if ($item->payload)
         @if ($comparaison)
@@ -46,9 +49,20 @@
                 <p class="indication">Renseignement du {{ Enseignement::date($item->payload['date']) }}</p>
             @endif
         @else
-            @include('formations.resume',['contenu'=>ElementFormation::apercu($item),'afficherMotif'=>$interne || $item->membership_id])
+            @include('formations.resume',['contenu'=>ElementFormation::apercu($item),'afficherMotif'=>$interne || $item->parEcole()])
         @endif
-        <p class="indication">{{ $item->membership_id ? 'Proposée par l’établissement' : ($item->founder_exception ? 'Publiée par NTanova' : 'Préparée avec NTanova') }}</p>
+        <p class="indication">{{ match (true) {
+            $item->parEcole() => 'Proposée par l’établissement',
+            $item->founder_exception => 'Publiée par NTanova',
+            $assistee => 'Préparée par NTanova le '.Enseignement::date($item->proposed_at).'.',
+            default => 'Préparée avec NTanova',
+        } }}</p>
+        @if ($assistee && $ouverte && $item->operation !== 'retirer')
+            <p class="indication">Sous la formation, les familles liront : « {{ Enseignement::provenance(ContenuFormation::source($item->evidence['provenance'] ?? null)) }}, le {{ Enseignement::date($item->payload['date']) }} ».</p>
+        @endif
+        @if ($interne && $etat === 'a_confirmer')
+            <p>L’école peut répondre jusqu’au {{ Enseignement::date($item->confirmation_due_at) }}. Rien ne paraît avant sa réponse.</p>
+        @endif
         @if ($interne && $relecture && isset($item->evidence['provenance']))
             <p>Source : {{ CampusPublicationProposal::ORIGINES[$item->evidence['provenance']['source_origin']] }}, le {{ Enseignement::date($item->evidence['provenance']['source_date']) }} · {{ $item->evidence['provenance']['source_reference'] }}</p>
         @endif
@@ -100,9 +114,22 @@
             <p><a href="{{ route('admin.formations.completer',[$site,$item]) }}">Préparer la modification avec cette réponse</a></p>
         @endif
     @endif
-    @foreach (($interne || $item->membership_id) ? ($item->dialogue ?? []) : [] as $echange)
-        <p><strong>{{ ['preciser'=>'Précision demandée','repondre'=>'Réponse','refuser'=>'Motif du refus'][$echange['geste']] }}</strong><br>{{ $echange['texte'] }}</p>
+    @foreach ($item->echanges((bool) $mandat) as $echange)
+        <p><strong>{{ ['preciser'=>'Précision demandée','repondre'=>'Réponse','refuser'=>$assistee ? 'Raison du refus' : 'Motif du refus'][$echange['geste']] }}</strong><br>{{ $echange['texte'] }}</p>
     @endforeach
+    @if ($mandat && $etat === 'a_confirmer')
+        <x-reponse-ecole :item="$item" :action="$action" :conflit="$conflit"/>
+    @endif
+    @if ($aTransmettre && !$conflit)
+        <p>Cette école a maintenant un compte : c’est elle qui confirme.</p>
+        @if ($relecture && ($auteur || $decision))
+            <form method="post" action="{{ $action }}">
+                @csrf
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <button name="geste" value="transmettre">Envoyer à l’école</button>
+            </form>
+        @endif
+    @endif
     @if ($propose && $etat === 'precision' && !$conflit)
         <form method="post" action="{{ $action }}" autocomplete="off">
             @csrf
@@ -125,25 +152,29 @@
             @if ($peutRefuser)
                 <button name="geste" value="refuser">Refuser avec ce motif</button>
             @endif
-            @if ($decision && $etat === 'envoyee' && !$conflit)
+            @if ($decision && $etat === 'envoyee' && !$conflit && !$aTransmettre)
                 <button name="geste" value="approuver">Accepter la proposition</button>
             @endif
         </form>
     @endif
-    @if ($interne && $autre && $publication && $etat === 'acceptee' && !$conflit)
+    @if ($interne && $publication && $item->publiablePar($acteur) && in_array($etat,['acceptee','confirmee'],true) && !$conflit && !$aTransmettre)
         <form method="post" action="{{ route('admin.formations.publier',[$site,$item]) }}">
             @csrf
             <input type="hidden" name="revision" value="{{ $item->revision }}">
-            <button>Mettre en ligne la version acceptée</button>
+            <button>Publier sur la page publique</button>
         </form>
     @endif
     @if ($peutAnnuler)
         <details>
-            <summary>Annuler cette démarche</summary>
+            <summary>{{ $mandat && $assistee ? 'Retirer mon accord' : 'Annuler cette démarche' }}</summary>
             <form method="post" action="{{ $action }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <button name="geste" value="annuler" class="secondaire">{{ $mandat ? 'Confirmer le retrait de ma demande' : 'Confirmer le retrait de ma proposition' }}</button>
+                <button name="geste" value="annuler" class="secondaire">{{ match (true) {
+                    $mandat && $assistee => 'Retirer mon accord',
+                    (bool) $mandat => 'Confirmer le retrait de ma demande',
+                    default => 'Confirmer le retrait de ma proposition',
+                } }}</button>
             </form>
         </details>
     @endif

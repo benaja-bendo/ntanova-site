@@ -19,6 +19,8 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-fo
                 Route::match(['get', 'post'], '/demandes/{demande}', 'preparer')->whereUuid('demande')->name('completer');
                 Route::post('/suivi/{proposition}', 'agir')->whereUuid('proposition')->name('agir');
             });
+            Route::post('/envoi-ecole', [FormationsController::class, 'envoyerEcole'])
+                ->middleware('administration:relire')->name('envoyer-ecole');
             Route::post('/publication/{proposition}', [FormationsController::class, 'publier'])
                 ->middleware('administration:publier')->whereUuid('proposition')->name('publier');
             Route::post('/publication-fondateur', [FormationsController::class, 'publierFondateur'])

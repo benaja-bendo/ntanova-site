@@ -42,7 +42,7 @@ final class FormationController extends Controller
             ->when($mandat, fn ($q) => $q->whereNotNull('proposed_at'))
             ->with('formation')->orderByDesc('updated_at')->orderByDesc('id')->paginate(10, ['*'], 'suivi');
 
-        return view('formations.site', compact('site', 'mandat', 'formations', 'propositions') + $this->fondateur($acteur, $site, $mandat) + [
+        return view('formations.site', compact('site', 'mandat', 'formations', 'propositions') + $this->interne($acteur, $site, $mandat) + [
             'relecture' => ! $mandat, 'decision' => ! $mandat && $acteur->peutEnInterne('decider'),
             'publication' => ! $mandat && $acteur->peutEnInterne('publier'),
             'cycles' => $site->cycles()->actifs()->exists(),
@@ -60,11 +60,16 @@ final class FormationController extends Controller
             $demande->operation ?? $request->route('operation'), $demande->program_id ?? $request->route('formation'),
             $demande->session_code ?? $request->route('groupe'), $demande);
         $retour = AdressesEcole::formations($site, $mandat);
-        ['seul' => $seul, 'blocage' => $blocage] = $this->fondateur($acteur, $site, $mandat);
-        // Le fondateur peut encore préparer une question quand il n'a pas le renseignement. Lu dans l'adresse seule :
+        ['seul' => $seul, 'ecoleConfirme' => $ecoleConfirme, 'blocage' => $blocage] = $this->interne($acteur, $site, $mandat);
+        // NTanova peut encore préparer une question quand il lui manque le renseignement. Lu dans l'adresse seule :
         // le texte de la question porte le même nom dans le formulaire.
-        $seul = $seul && ($demande || ! $request->query->getBoolean('question'));
-        $manque = ! $mandat && ! $demande && ! $seul;
+        $usage = match (true) {
+            ! $demande && $request->query->getBoolean('question') => null,
+            $seul => 'publication',
+            $ecoleConfirme => 'confirmation',
+            default => null,
+        };
+        $manque = ! $mandat && ! $demande && ! $usage;
         $champs = $request->post();
         $mode = $request->isMethod('post') ? $request->post('geste') : null;
         if ($blocage && $manque && in_array($mode, ['apercu', 'creneau'], true)) {
@@ -79,16 +84,18 @@ final class FormationController extends Controller
 
                 return redirect($retour)->with('status', 'Question préparée. Contactez l’établissement, puis renseignez ce que vous avez fait.');
             }
-            if (! $manque && ! $seul && $mode === 'envoyer') {
+            if (! $manque && $usage !== 'publication' && $mode === 'envoyer') {
                 Validator::make($champs, ['accord' => 'accepted'], ['accord.accepted' => 'Confirmez votre accord pour transmettre la demande.'])->validate();
-                $this->proposer->envoyer($acteur, $dossier, $preuve);
+                $item = $this->proposer->envoyer($acteur, $dossier, $preuve);
 
-                return redirect($retour)->with('status', $mandat
-                    ? 'Demande envoyée pour vérification. La page publique reste inchangée pour le moment.'
-                    : 'Proposition envoyée en relecture. La page publique reste inchangée pour le moment.');
+                return redirect($retour)->with('status', match (true) {
+                    $mandat !== null => 'Demande envoyée pour vérification. La page publique reste inchangée pour le moment.',
+                    $item->assistee() => ProgramProposal::ENVOYEE,
+                    default => 'Proposition envoyée en relecture. La page publique reste inchangée pour le moment.',
+                });
             }
             if (! $manque && $mode === 'apercu') {
-                $apercu = $this->proposer->apercu($dossier, $champs, $seul);
+                $apercu = $this->proposer->apercu($dossier, $champs, $usage ?? 'apercu');
             } elseif ($request->isMethod('post')) {
                 abort_unless(! $manque && $mode === 'creneau', 422);
             }
@@ -98,16 +105,16 @@ final class FormationController extends Controller
                 return redirect($retour)->withErrors($erreurs);
             }
         }
-        $donnees = $dossier + compact('retour', 'manque', 'preuve', 'apercu', 'erreurs', 'mode') + [
+        $donnees = $dossier + compact('retour', 'manque', 'preuve', 'apercu', 'erreurs', 'mode', 'ecoleConfirme') + [
             'saisie' => $this->saisie($champs), 'jour' => ContenuFormation::jour(), 'action' => $request->fullUrl(),
             'cycles' => $site->cycles()->actifs()->pluck('cycle')->all(),
             'domaines' => ContenuFormation::domaines($dossier['formation']),
         ];
 
-        if ($seul && $apercu) {
+        if ($usage && $apercu) {
             $donnees += $this->commeSurLaPage($dossier, $apercu);
         }
-        $vue = $seul ? 'formations.publier' : 'formations.preparer';
+        $vue = $usage ? 'formations.publier' : 'formations.preparer';
         if (! $erreurs) {
             return view($vue, $donnees);
         }
@@ -120,28 +127,35 @@ final class FormationController extends Controller
     public function agir(Request $request, SuivreFormation $suivi): RedirectResponse
     {
         [$site, $mandat] = $this->resoudre($request);
+        $propositionId = (string) $request->route('proposition');
         try {
-            $suivi->agir($request->user(), $site->id, (string) $request->route('proposition'), $mandat?->id, $request->post());
+            $suivi->agir($request->user(), $site->id, $propositionId, $mandat?->id, $request->post());
         } catch (ValidationException $erreur) {
-            return back()->withErrors($erreur->validator);
+            return back()->withErrors($erreur->validator)
+                ->withInput(['demande' => $propositionId] + array_filter($request->only(['geste', 'message']), is_string(...)));
         }
 
-        return redirect(AdressesEcole::formations($site, $mandat))->with('status', 'Suivi mis à jour.');
+        $reponse = $mandat ? ProgramProposal::REPONSES[$request->post('geste')] ?? null : null;
+
+        return redirect($reponse ? AdressesEcole::maPage($site, $mandat) : AdressesEcole::formations($site, $mandat))
+            ->with('status', $reponse ?? 'Suivi mis à jour.');
     }
 
     /**
-     * Le fondateur habilité publie seul sur une page en ligne tant que personne ne représente l'école.
+     * Sur une page en ligne, l'école qui a un compte confirme ce que NTanova prépare. Tant que personne ne la représente,
+     * le fondateur habilité publie seul.
      *
-     * @return array{seul:bool,blocage:string|null}
+     * @return array{seul:bool,ecoleConfirme:bool,blocage:string|null}
      */
-    private function fondateur(User $acteur, Campus $site, ?SchoolMembership $mandat): array
+    private function interne(User $acteur, Campus $site, ?SchoolMembership $mandat): array
     {
-        if ($mandat || ! $acteur->peutEnInterne('publier_sans_compte') || $site->publication !== Publication::Publiee) {
-            return ['seul' => false, 'blocage' => null];
+        $ecoleConfirme = ! $mandat && $this->representation->ecoleConfirme($site);
+        if ($mandat || $ecoleConfirme || ! $acteur->peutEnInterne('publier_sans_compte') || $site->publication !== Publication::Publiee) {
+            return ['seul' => false, 'ecoleConfirme' => $ecoleConfirme, 'blocage' => null];
         }
         $blocage = $this->representation->motifBlocage($site);
 
-        return ['seul' => $blocage === null, 'blocage' => $blocage];
+        return ['seul' => $blocage === null, 'ecoleConfirme' => false, 'blocage' => $blocage];
     }
 
     /**

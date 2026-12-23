@@ -55,7 +55,7 @@ final class MaPageController extends Controller
 
         $rubriquesOuvertes = CampusSectionProposal::query()->where('campus_id', $site->id)
             ->whereIn('status', [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER])
-            ->when($mandat, fn ($q) => $q->whereNotNull('membership_id'))
+            ->when($mandat, fn ($q) => $q->pourEcole())
             ->orderByDesc('urgent')->latest()->get();
         $enCours = $rubriquesOuvertes->whereIn('status', CampusSectionProposal::EN_COURS)->groupBy('section');
         // Ce qui est en ligne se dit pareil, que l'école ou NTanova l'ait demandé.
@@ -236,12 +236,26 @@ final class MaPageController extends Controller
                     continue;
                 }
                 $groupes[$titre][$rang] = ['refus' => $dernier, 'url' => $dernier['url'] ?? $carte['url'].'#suivi',
-                    'statut' => $carte['statut']['classe'] === 'attente' ? $carte['statut'] : ['classe' => 'urgent', 'libelle' => 'Demande refusée'],
+                    'statut' => $carte['statut']['classe'] === 'pastille-attente' ? $carte['statut'] : ['classe' => 'pastille-urgent', 'libelle' => 'Demande refusée'],
                 ] + $carte;
             }
         }
 
-        $suivisUnifies = $this->unifierSuivis($site, $mandat, $rubriquesOuvertes, $formationsSuivies, $horairesSuivis, $accordsEnCours->flatten()->concat($accordsAVerifier->flatten()));
+        // L'école répond en tête de page à ce que NTanova a préparé. Ce n'est pas une demande que NTanova vérifie.
+        $attendEcole = fn (CampusSectionProposal|ProgramProposal $item): bool => $item->status === 'a_confirmer';
+        $aConfirmer = $rubriquesOuvertes->toBase()->concat($formationsSuivies)->filter($attendEcole)->values();
+        $cartesAConfirmer = $aConfirmer->map(fn (CampusSectionProposal|ProgramProposal $item): string => $item instanceof ProgramProposal ? 'formations' : $item->section);
+        foreach ($groupes as $titre => $cartes) {
+            foreach ($cartes as $rang => $carte) {
+                if ($cartesAConfirmer->contains($carte['cle'])) {
+                    $groupes[$titre][$rang]['statut'] = ['classe' => 'pastille-attente', 'libelle' => $mandat ? 'À confirmer' : 'À confirmer par l’école'];
+                }
+            }
+        }
+
+        $suivisUnifies = $this->unifierSuivis($site, $mandat, $mandat ? $rubriquesOuvertes->reject($attendEcole) : $rubriquesOuvertes,
+            $mandat ? $formationsSuivies->reject($attendEcole) : $formationsSuivies, $horairesSuivis,
+            $accordsEnCours->flatten()->concat($accordsAVerifier->flatten()));
 
         $mediasRetirables = $site->media->concat($peutCommun && $logo ? collect([$logo]) : collect());
         $telephoneRetirable = $accordsActifs->get('telephone')?->first()?->payload['numero']
@@ -265,6 +279,7 @@ final class MaPageController extends Controller
             'mediasRetirables' => $mediasRetirables,
             'telephoneRetirable' => $telephoneRetirable,
             'propositionsEnCours' => $enCours->flatten()->sortByDesc('urgent')->values(),
+            'aConfirmer' => $mandat ? $aConfirmer : collect(),
             'suivisUnifies' => $suivisUnifies,
         ]);
     }
@@ -282,7 +297,7 @@ final class MaPageController extends Controller
         if (is_string($propositionId) && Str::isUuid($propositionId)) {
             $candidat = CampusSectionProposal::query()
                 ->where('campus_id', $site->id)
-                ->when($mandat, fn ($q) => $q->whereNotNull('membership_id'))
+                ->when($mandat, fn ($q) => $q->pourEcole())
                 ->find($propositionId);
         }
 
@@ -312,7 +327,7 @@ final class MaPageController extends Controller
         $presentation = $presenter->handle($siteRendu, $choix);
         $rubriquesOuvertes = CampusSectionProposal::query()->where('campus_id', $site->id)
             ->whereIn('status', [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER])
-            ->when($mandat, fn ($q) => $q->whereNotNull('membership_id'))
+            ->when($mandat, fn ($q) => $q->pourEcole())
             ->orderByDesc('urgent')->latest()->get();
         $formationsSuivies = ProgramProposal::query()->where('campus_id', $site->id)->aSuivre()
             ->when($mandat, fn ($q) => $q->whereNotNull('proposed_at'))->latest()->get();
@@ -337,7 +352,7 @@ final class MaPageController extends Controller
         [$site, $mandat] = $this->resoudre($request);
 
         $rubriques = CampusSectionProposal::query()->where('campus_id', $site->id)
-            ->when($mandat, fn ($q) => $q->whereNotNull('membership_id'))
+            ->when($mandat, fn ($q) => $q->pourEcole())
             ->latest('updated_at')->limit(30)->get();
         $formations = ProgramProposal::query()->with('formation')->where('campus_id', $site->id)
             ->when($mandat, fn ($q) => $q->whereNotNull('proposed_at'))
@@ -401,14 +416,14 @@ final class MaPageController extends Controller
         };
         $raison = fn (?array $dialogue): string => (string) (collect($dialogue)->where('geste', 'refuser')->last()['texte'] ?? '');
 
-        // L'école ne lit que ses propres demandes, mais ce que NTanova a publié depuis remplace aussi son refus.
+        // L'école ne lit que le refus de ses propres demandes, mais ce que NTanova a publié depuis le remplace aussi.
         foreach (CampusSectionProposal::query()->where('campus_id', $site->id)->get() as $item) {
-            $lisible = $mandat === null || $item->membership_id !== null;
+            $lisible = $mandat === null || $item->parEcole();
             $noter($item->section, $lisible && $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue),
                 [$lisible ? $item->created_at : null, $item->published_at]);
         }
         foreach (ProgramProposal::query()->where('campus_id', $site->id)->whereNotNull('proposed_at')->get() as $item) {
-            $lisible = $mandat === null || $item->membership_id !== null;
+            $lisible = $mandat === null || $item->parEcole();
             $noter('formations', $lisible && $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue),
                 [$lisible ? $item->proposed_at : null, $item->published_at]);
         }
