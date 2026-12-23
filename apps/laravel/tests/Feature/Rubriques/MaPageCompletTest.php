@@ -57,6 +57,20 @@ test('Ma page rassemble les 12 rubriques et offre l’aperçu famille depuis l�
         ->assertSeeText('Mode préparation assistée NTanova');
 });
 
+test('dans l’aperçu famille, une formation s’ouvre dans l’aperçu et la carte sur le site public', function () {
+    $this->site->forceFill(['latitude' => -4.79, 'longitude' => 11.86, 'position_source' => 'carte_en_ligne'])->save();
+    CampusCycle::factory()->for($this->site)->create(['cycle' => 'autre_formation']);
+    CampusProgram::factory()->for($this->site)->create(['title' => 'Anglais', 'public_code' => 'anglais']);
+    $adresse = route('ecole.page.apercu', $this->site->public_number);
+    $page = $this->actingAs($this->mandat->user)->get($adresse)->assertOk()
+        ->assertSee('href="'.route('annuaire').'/?vue=carte&amp;ecole=620001"', false)
+        ->assertSee('href="'.$adresse.'?formation=anglais"', false);
+
+    // Un chemin seul mènerait à une page absente de l'hôte des écoles.
+    expect($page->getContent())->not->toMatch('~<main.*href="/ecoles/.*</main>~s');
+    $this->get($adresse.'?formation=anglais')->assertOk()->assertSeeTextInOrder(['Sélection prévisualisée', 'Anglais']);
+});
+
 test('identité : un gestionnaire peut changer le libellé du site mais pas le nom commun de l’établissement', function () {
     $gestionnaire = SchoolMembership::factory()->gestionnaire($this->site)->create();
     $decideur = agentInterne('decideur');

@@ -349,7 +349,8 @@ final class MaPageController extends Controller
 
         $suivisUnifies = $this->unifierSuivis($site, $mandat, $rubriquesOuvertes, $formationsSuivies, $horairesSuivis, $accordsSuivis);
 
-        return view('ecole.apercu-famille', $presentation + [
+        // Dans l'espace école, une formation choisie s'ouvre dans l'aperçu : l'adresse publique n'existe pas sur cet hôte.
+        return view('ecole.apercu-famille', ['cheminPage' => $request->url()] + $presentation + [
             'mandat' => $mandat,
             'candidat' => $candidat,
             'enAttente' => $rubriquesOuvertes,

@@ -1,15 +1,16 @@
 @props([
     'titre', 'description', 'rubrique' => null, 'assets' => [], 'indexable' => true,
     'canonique' => null, 'donnees' => null, 'image' => null,
+    'racine' => '',
 ])
 @php
     use App\Support\AdressesPubliques;
     $canonique ??= AdressesPubliques::absolue(trim(request()->path(), '/').'/');
     $image ??= AdressesPubliques::absolue('partage/ntanova.png');
     $navigation = [
-        'ecoles' => ['/ecoles/', 'Écoles et formations'],
-        'orienter' => ['/orienter/', 'S’orienter'],
-        'directions' => ['/pour-les-ecoles/', 'Pour les écoles'],
+        'ecoles' => [$racine.'/ecoles/', 'Écoles et formations'],
+        'orienter' => [$racine.'/orienter/', 'S’orienter'],
+        'directions' => [$racine.'/pour-les-ecoles/', 'Pour les écoles'],
     ];
 @endphp
 <!DOCTYPE html>
@@ -20,7 +21,7 @@
     <title>{{ $titre }} · NTanova</title>
     <meta name="description" content="{{ $description }}">
     @unless($indexable && AdressesPubliques::indexable())<meta name="robots" content="noindex">@endunless
-    <link rel="canonical" href="{{ $canonique }}">
+    @if($canonique)<link rel="canonical" href="{{ $canonique }}">@endif
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon-48.png" sizes="48x48">
@@ -30,7 +31,7 @@
     <meta property="og:site_name" content="NTanova">
     <meta property="og:title" content="{{ $titre }}">
     <meta property="og:description" content="{{ $description }}">
-    <meta property="og:url" content="{{ $canonique }}">
+    @if($canonique)<meta property="og:url" content="{{ $canonique }}">@endif
     <meta property="og:image" content="{{ $image }}">
     <meta property="og:image:alt" content="{{ $titre }}">
     <meta name="twitter:card" content="summary_large_image">
@@ -58,9 +59,9 @@
                     @foreach($navigation as $cle => [$url, $libelle])
                         <a href="{{ $url }}" @if($rubrique === $cle) aria-current="true" @endif>{{ $libelle }}</a>
                     @endforeach
-                    <a href="/villes/">Villes et quartiers</a>
-                    <a href="{{ config('espaces.hotes') ? route('ecole.entree') : route('mon-compte') }}">Espace école</a>
-                    <a href="/contact/">Contacter NTanova</a>
+                    <a href="{{ $racine }}/villes/">Villes et quartiers</a>
+                    <a href="{{ Illuminate\Support\Facades\Route::has('ecole.entree') ? route('ecole.entree') : route('mon-compte') }}">Espace école</a>
+                    <a href="{{ $racine }}/contact/">Contacter NTanova</a>
                 </div>
             </details>
         </nav>
@@ -73,16 +74,16 @@
     </main>
     <footer class="pied">
         <div class="cadre">
-            <a href="/" class="marque"><x-public.marque/>NTanova</a>
+            <a href="{{ $racine }}/" class="marque"><x-public.marque/>NTanova</a>
             <nav aria-label="Informations et démarches">
-                <a href="/villes/">Villes et quartiers</a>
-                <a href="/contribuer/">Contribuer</a>
-                <a href="/methode/">Notre méthode</a>
-                <a href="/donnees/">Données</a>
-                <a href="/a-propos/">À propos</a>
-                <a href="/contact/">Contact</a>
-                <a href="/confidentialite/">Confidentialité</a>
-                <a href="/mentions-legales/">Mentions légales</a>
+                <a href="{{ $racine }}/villes/">Villes et quartiers</a>
+                <a href="{{ $racine }}/contribuer/">Contribuer</a>
+                <a href="{{ $racine }}/methode/">Notre méthode</a>
+                <a href="{{ $racine }}/donnees/">Données</a>
+                <a href="{{ $racine }}/a-propos/">À propos</a>
+                <a href="{{ $racine }}/contact/">Contact</a>
+                <a href="{{ $racine }}/confidentialite/">Confidentialité</a>
+                <a href="{{ $racine }}/mentions-legales/">Mentions légales</a>
             </nav>
         </div>
     </footer>

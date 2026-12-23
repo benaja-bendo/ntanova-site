@@ -1,37 +1,70 @@
-{{-- Sans session ni base : cette page doit tenir quand le reste échoue. --}}
+{{-- Sans session ni base : cette page doit tenir quand le reste échoue. Elle ne lit que l'adresse demandée. --}}
 @php
     $code = $exception->getStatusCode();
-    [$titre, $explication] = match (true) {
-        $code === 403 => ['Accès refusé', 'Votre compte n’a pas accès à cette page.'],
-        $code === 404 => ['Page introuvable', 'Cette adresse ne mène à aucune page, ou votre compte ne peut pas l’ouvrir.'],
-        $code === 409 => ['La page a changé entre-temps', 'Rien n’a été enregistré. Revenez en arrière, rechargez la page, puis recommencez.'],
-        $code === 413 => ['Fichier trop lourd', 'Rien n’a été envoyé. Revenez en arrière, puis choisissez un fichier plus léger.'],
-        $code === 419 => ['La page a expiré', 'Rien n’a été envoyé. Revenez en arrière, rechargez la page, puis recommencez.'],
-        $code === 429 => ['Trop de demandes', 'Patientez une minute avant de recommencer.'],
-        $code >= 500 => ['Un problème est survenu', 'Il vient de notre côté. Réessayez dans un moment.'],
-        default => ['Demande impossible', 'Revenez en arrière et vérifiez votre saisie.'],
+    $racine = rtrim(route('accueil'), '/');
+    $hotes = config('espaces.hotes') ?: [];
+
+    // L'espace où la personne se trouvait, sans dire si elle y a droit.
+    $espace = match (true) {
+        request()->getHost() === ($hotes['ecole'] ?? null) => [route('ecole.entree'), 'Retour à mes écoles'],
+        request()->getHost() === ($hotes['relais'] ?? null), request()->is('relais', 'relais/*') => [route('relais'), 'Retour à l’espace relais'],
+        request()->is('admin', 'admin/*') => [route('admin'), 'Retour à l’administration'],
+        request()->is('mon-ecole/*', 'mon-compte', 'mon-compte/*')
+            || request()->routeIs('ecole.*', 'equipe.*', 'fonctions.*', 'accords.*', 'horaires.*', 'promoteur.*') => [route('mon-compte'), 'Retour à mon compte'],
+        default => null,
     };
+    // Après un envoi, l'écran d'où il est parti, rouvert à neuf. Une adresse d'ailleurs ne sert jamais.
+    $origine = request()->headers->get('referer');
+    $origine = ! request()->isMethodSafe() && is_string($origine) && str_starts_with($origine, request()->getSchemeAndHttpHost().'/') ? $origine : null;
+    $recommencer = $origine ? 'Rouvrez la page, puis recommencez.' : 'Revenez en arrière, rechargez la page, puis recommencez.';
+    $preparation = $code === 409 && request()->routeIs('admin.catalogue.publier.decider');
+
+    [$titre, $explication, $bouton] = match (true) {
+        $preparation => ['Cette préparation ne vaut plus', 'Rien n’a été publié : l’école a changé depuis cette préparation. Relisez-la, puis préparez une nouvelle publication.',
+            [route('admin.catalogue.publier.voir', request()->route('site')), 'Préparer une nouvelle publication']],
+        $code === 401 => ['Connexion fermée', 'Rien n’a été enregistré. Connectez-vous de nouveau, puis recommencez.', [$origine ?? route('login'), 'Se connecter']],
+        $code === 403 => ['Accès refusé', 'Votre compte n’a pas accès à cette page. « Mon compte » montre vos espaces, et son menu permet de se déconnecter.', [route('mon-compte'), 'Ouvrir Mon compte']],
+        $code === 404 => ['Page introuvable', $espace ? 'Cette adresse ne mène à aucune page, ou votre compte ne peut pas l’ouvrir.'
+            : 'Cette adresse ne mène à aucune page. Cherchez l’école par son nom, sa ville ou son quartier.', null],
+        $code === 409 => ['La page a changé entre-temps', 'Rien n’a été enregistré. '.($origine ? 'Reprenez depuis l’écran de départ : il montre ce qui a changé.' : $recommencer),
+            [$origine, 'Revenir à l’écran de départ']],
+        $code === 413 => ['Fichier trop lourd', 'Rien n’a été envoyé. '.($origine ? 'Revenez au formulaire' : 'Revenez en arrière').', puis choisissez un fichier plus léger.', [$origine, 'Revenir au formulaire']],
+        $code === 419 => ['La page a expiré', 'Rien n’a été envoyé. '.$recommencer, [$origine, 'Rouvrir la page']],
+        $code === 429 => ['Trop de demandes', 'Patientez une minute avant de recommencer.', [$origine, 'Revenir au formulaire']],
+        $code >= 500 => ['Un problème est survenu', 'Il vient de notre côté. Réessayez dans un moment.', [request()->isMethodSafe() ? request()->fullUrl() : $origine, 'Réessayer']],
+        default => ['Demande impossible', 'Revenez en arrière et vérifiez votre saisie.', [$origine, 'Revenir au formulaire']],
+    };
+    // L'accueil d'un espace ne renvoie pas vers lui-même, et aucun bouton ne se répète.
+    $liens = array_values(array_filter([$bouton, $espace], fn (?array $lien): bool => filled($lien[0] ?? null)));
+    if ($espace && (rtrim($espace[0], '/') === request()->url() || $bouton && $bouton[0] === $espace[0])) {
+        $liens = array_slice($liens, 0, -1);
+    }
+    $chercher = $code === 404 && ! $espace;
 @endphp
-<!DOCTYPE html>
-<html lang="fr">
-    <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="robots" content="noindex">
-        <title>{{ $titre }} · NTanova</title>
-        @vite('resources/css/app.css')
-    </head>
-    <body>
-        <header class="entete">
-            <nav aria-label="Navigation principale">
-                <a class="marque" href="{{ route('accueil') }}">NTanova<span aria-hidden="true">.</span></a>
-                <a href="{{ route('mon-compte') }}">Mon compte</a>
-            </nav>
+<x-public.page :titre="$titre" :description="$explication" :indexable="false" :canonique="false" :racine="$racine"
+    :assets="['resources/css/annuaire.css','resources/css/editorial.css']">
+    <div class="cadre ed-page">
+        <header class="ed-entree">
+            <div>
+                <p class="ed-kicker">Erreur {{ $code }}</p>
+                <h1>{{ $titre }}</h1>
+                <p>{{ $explication }}</p>
+                @unless($chercher)
+                    <div class="actions">
+                        @foreach($liens as [$adresse, $libelle])
+                            <a @class(['bouton', 'secondaire' => ! $loop->first]) href="{{ $adresse }}">{{ $libelle }}</a>
+                        @endforeach
+                        <a @class(['lien-icone' => $liens, 'bouton' => ! $liens]) href="{{ route('annuaire') }}/">Voir les écoles</a>
+                    </div>
+                @endunless
+            </div>
+            <img width="220" height="196" alt="" src="/dessins/orienter-carrefour.svg">
         </header>
-        <main>
-            <h1>{{ $titre }}</h1>
-            <p>{{ $explication }}</p>
-            <p><a href="{{ route('annuaire') }}/">Voir les écoles</a></p>
-        </main>
-    </body>
-</html>
+        @if($chercher)
+            <form role="search" method="get" action="{{ route('annuaire') }}/">
+                <x-public.champs/>
+            </form>
+            <p><a class="lien-icone" href="{{ route('annuaire') }}/">Voir les écoles</a></p>
+        @endif
+    </div>
+</x-public.page>
