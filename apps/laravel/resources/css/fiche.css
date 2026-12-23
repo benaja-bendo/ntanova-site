@@ -30,6 +30,8 @@
 .fiche-contenu, .fiche-corps aside { display: grid; gap: 2rem; align-content: start; min-width: 0; }
 .fiche-corps aside { gap: 1rem; }
 .fiche-corps section > * + * { margin-top: .7rem; }
+/* Qui l'a dit se lit avec la ligne du dessus, jamais avec la suivante. */
+.fiche-corps section > p + .note:not([data-etape]) { margin-top: .1rem; }
 .fiche-corps aside .bouton { width: 100%; }
 #sites a { display: flex; justify-content: space-between; border-top: 1px solid var(--trait); padding-top: .5rem; }
 .cycles { display: flex; flex-wrap: wrap; gap: .5rem; }

@@ -108,7 +108,7 @@ final class ElementRubrique
                 'identite' => ($contenu['touche_commun'] ?? false) ? $apres : Arr::only($apres, 'label'),
                 // Sans origine nouvelle, celle de la position en place reste.
                 'localisation' => Arr::whereNotNull(Arr::only($apres, 'position_source')) + Arr::except($apres, 'position_source'),
-                'equipements' => ['facts' => ContenuRubrique::equipementsApres($dit['facts'], $contenu)],
+                'equipements' => ['facts' => ContenuRubrique::equipementsApres($dit['facts'], $item)],
                 'photos' => [],
                 default => $apres,
             }, $dit));
@@ -383,7 +383,7 @@ final class ElementRubrique
             Enseignement::CYCLES[$l['cycle'] ?? ''] ?? null, $l['level_label'] ?? null,
             $champ === 'openings' ? ContenuRubrique::ETATS_PLACES[$l['state'] ?? ''] ?? null : ContenuRubrique::TRANCHES_EFFECTIFS[$l['band'] ?? ''] ?? null,
             $l['detail'] ?? null,
-            filled($l['said_on'] ?? null) ? 'annoncé le '.Enseignement::date($l['said_on']) : null,
+            filled($l['said_on'] ?? null) ? 'annoncé le '.Enseignement::date($l['said_on']).', '.self::SOURCES[$l['source'] ?? 'ecole'] : null,
             filled($l['expires_on'] ?? null) ? 'valable jusqu’au '.Enseignement::date($l['expires_on']) : null,
         ])), $lignes);
     }

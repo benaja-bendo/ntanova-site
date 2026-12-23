@@ -13,7 +13,7 @@
         <h2>Préparer l’inscription</h2>
         @if($echeance)
             <p class="alerte"><strong>{{ $echeance['school_year'] }}</strong> · Date limite annoncée pour le {{ Enseignement::date($echeance['deadline']) }}.</p>
-            <p class="note">D’après l’établissement, le {{ Enseignement::date($echeance['declared_on']) }}. Vérifiez la disponibilité avant de vous déplacer.</p>
+            <p class="note">{{ Enseignement::provenance($echeance['source'] ?? null) }}, le {{ Enseignement::date($echeance['declared_on']) }}. Vérifiez la disponibilité avant de vous déplacer.</p>
         @endif
         @if(!$calendrier['utiles'] && !$echeance)<p>Aucune date annoncée pour les prochaines inscriptions.</p>@endif
         @foreach($calendrier['utiles'] as $dossier)
@@ -34,7 +34,7 @@
         <h2>Places et effectifs annoncés</h2>
         @foreach($capacites as $annonce)
             <p><strong>{{ $annonce['classe'] }}</strong> · {{ $annonce['etat'] }}@if($annonce['precision']) · {{ $annonce['precision'] }}@endif</p>
-            <p class="note">D’après l’établissement, le {{ Enseignement::date($annonce['date']) }}.</p>
+            <p class="note">{{ Enseignement::provenance($annonce['source'] ?? null) }}, le {{ Enseignement::date($annonce['date']) }}.</p>
         @endforeach
         <p>Un effectif ne garantit pas de place. Confirmez auprès de l’établissement.</p>
     </section>

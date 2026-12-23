@@ -110,8 +110,11 @@ final class ComparerRubrique
         }
 
         return match ($item->section) {
-            'equipements' => ['lignes' => $apres['facts'] ?? []],
-            'admissions', 'agrements', 'actualites', 'photos' => ['lignes' => [$apres]],
+            'equipements' => ['lignes' => array_map(fn (array $fait): array => ContenuRubrique::avecOrigine($item, $fait), $apres['facts'] ?? [])],
+            'places_effectifs' => array_replace($apres, array_map(fn (string $champ): array => ContenuRubrique::annoncesApres($item, $apres[$champ] ?? [], $actuel[$champ] ?? []),
+                ['openings' => 'openings', 'class_sizes' => 'class_sizes'])),
+            'admissions' => ['lignes' => [ContenuRubrique::avecOrigine($item, $apres)]],
+            'agrements', 'actualites', 'photos' => ['lignes' => [$apres]],
             default => $apres,
         };
     }
@@ -201,7 +204,7 @@ final class ComparerRubrique
      */
     private function affichable(array $fait): bool
     {
-        return ($fait['source'] ?? '') === 'ecole'
+        return in_array($fait['source'] ?? '', ['ecole', 'administration'], true)
             || (($fait['source'] ?? '') === 'terrain' && (($fait['key'] ?? '') === 'cloture' || ElementRubrique::etatEquipement($fait) !== 'Absent'));
     }
 
@@ -373,7 +376,7 @@ final class ComparerRubrique
             $dates = match ($item->section) {
                 'enseignement' => $valeur['dates'] ?? [],
                 'mot_direction' => [['source' => null, 'date' => $valeur['statement_stated_on'] ?? null]],
-                'admissions' => array_map(fn (array $a): array => ['source' => 'ecole', 'date' => $a['declared_on'] ?? null], $valeur['lignes'] ?? []),
+                'admissions' => array_map(fn (array $a): array => ['source' => $a['source'] ?? 'ecole', 'date' => $a['declared_on'] ?? null], $valeur['lignes'] ?? []),
                 'equipements' => array_map(fn (array $f): array => ['source' => $f['source'] ?? null, 'date' => $f['observed_on'] ?? null],
                     array_filter($valeur['lignes'] ?? [], $this->affichable(...))),
                 default => [],

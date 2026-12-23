@@ -2,6 +2,7 @@
 
 namespace App\Actions\Rubriques;
 
+use App\Actions\Pages\ConflitElement;
 use App\Actions\Reprise\GenererWebp;
 use App\Actions\Reprise\LireVitrine;
 use App\Enums\RubriquePublique;
@@ -552,7 +553,7 @@ final class ContenuRubrique
                 'key' => $actuel['key'] ?? $cle,
                 'label' => $libelle,
                 'value' => $etat,
-                'source' => $surPlace ? 'terrain' : 'ecole',
+                'source' => $surPlace ? 'terrain' : null,
                 'observed_on' => $donnees['observed_on'],
                 'note' => $note,
             ];
@@ -1257,23 +1258,46 @@ final class ContenuRubrique
 
     private function appliquerEquipements(CampusSectionProposal $item, Campus $site): void
     {
-        $site->facts = self::equipementsApres($site->facts ?? [], $item->payload);
+        $site->facts = self::equipementsApres($site->facts ?? [], $item);
+    }
+
+    /**
+     * Qui a donné ce renseignement : un relais qui l'a vu, l'école qui l'a écrit, sinon NTanova, même si l'école a confirmé.
+     *
+     * @param  array<string,mixed>  $ligne
+     * @return array<string,mixed>
+     */
+    public static function avecOrigine(CampusSectionProposal $item, array $ligne): array
+    {
+        return ['source' => ($ligne['source'] ?? null) === 'terrain' ? 'terrain' : ($item->parEcole() ? 'ecole' : 'administration')] + $ligne;
+    }
+
+    /**
+     * Les places ou les effectifs demandés : une ligne déjà en ligne garde l'origine qu'elle a, même inconnue.
+     *
+     * @param  list<array<string,mixed>>  $demandees
+     * @param  list<array<string,mixed>>  $enLigne
+     * @return list<array<string,mixed>>
+     */
+    public static function annoncesApres(CampusSectionProposal $item, array $demandees, array $enLigne): array
+    {
+        return array_map(fn (array $ligne): array => array_any($enLigne, fn (array $actuelle): bool => ConflitElement::memes($actuelle, $ligne))
+            ? $ligne : self::avecOrigine($item, $ligne), $demandees);
     }
 
     /**
      * Les équipements de la page une fois la demande publiée : ceux qu'elle ne nomme pas restent, à leur place.
      *
      * @param  list<array<string,mixed>>  $actuels
-     * @param  array<string,mixed>  $contenu
      * @return list<array<string,mixed>>
      */
-    public static function equipementsApres(array $actuels, array $contenu): array
+    public static function equipementsApres(array $actuels, CampusSectionProposal $item): array
     {
         $nouveaux = [];
-        foreach ($contenu['apres']['facts'] ?? [] as $fait) {
-            $nouveaux[self::cleEquipement($fait)] = $fait;
+        foreach ($item->payload['apres']['facts'] ?? [] as $fait) {
+            $nouveaux[self::cleEquipement($fait)] = self::avecOrigine($item, $fait);
         }
-        $vises = self::equipementsVises($contenu);
+        $vises = self::equipementsVises($item->payload);
         $apres = [];
         foreach ($actuels as $fait) {
             $cle = self::cleEquipement($fait);
@@ -1301,8 +1325,8 @@ final class ContenuRubrique
         $apres = $item->payload['apres'];
         $site->show_openings_public = (bool) $apres['show_openings_public'];
         $site->show_class_sizes_public = (bool) $apres['show_class_sizes_public'];
-        $site->openings = $apres['openings'];
-        $site->class_sizes = $apres['class_sizes'];
+        $site->openings = self::annoncesApres($item, $apres['openings'], $site->openings ?? []);
+        $site->class_sizes = self::annoncesApres($item, $apres['class_sizes'], $site->class_sizes ?? []);
     }
 
     private function appliquerMotDirection(CampusSectionProposal $item, Campus $site): void
@@ -1434,7 +1458,7 @@ final class ContenuRubrique
         $apres = $item->payload['apres'];
         $site->admissions = $existantes
             ->reject(fn (array $a): bool => ($a['school_year'] ?? null) === $apres['school_year'])
-            ->push($apres)
+            ->push(self::avecOrigine($item, $apres))
             ->sortByDesc(fn (array $a): string => (string) ($a['school_year'] ?? ''))
             ->values()
             ->all();

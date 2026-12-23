@@ -13,4 +13,4 @@
     <strong>Pièces demandées</strong>
     <ul>@foreach($dossier['documents'] as $piece)<li>{{ $piece }}</li>@endforeach</ul>
 @endif
-<p class="note">D’après l’établissement, le {{ Enseignement::date($dossier['declared_on']) }}.</p>
+<p class="note">{{ Enseignement::provenance($dossier['source'] ?? null) }}, le {{ Enseignement::date($dossier['declared_on']) }}.</p>

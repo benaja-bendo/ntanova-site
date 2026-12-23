@@ -182,7 +182,7 @@
                 <h3 class="mt-0">{{ $dossier['school_year'] ?? '' }}</h3>
                 @if (!empty($dossier['where_to_apply']))<p>{{ $dossier['where_to_apply'] }}</p>@endif
                 @if ($dossier['on_site_only'] ?? false)<p>Dépôt sur place uniquement.</p>@endif
-                <p>Déclarée le {{ Enseignement::date($dossier['declared_on'] ?? null) }}</p>
+                <p>Déclarée le {{ Enseignement::date($dossier['declared_on'] ?? null) }}, {{ ElementRubrique::SOURCES[$dossier['source'] ?? 'ecole'] }}</p>
                 <p><a class="action-secondaire" href="{{ request()->fullUrlWithQuery(['modifier' => $dossier['school_year'] ?? '', 'suivi' => null]) }}#formulaire-rubrique">Modifier</a></p>
                 <form method="post" action="{{ $lienRetirer('admissions') }}">
                     @csrf

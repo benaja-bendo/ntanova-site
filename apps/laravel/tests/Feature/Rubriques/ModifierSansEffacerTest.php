@@ -152,8 +152,8 @@ test('places et effectifs : chaque ligne affichée se garde, se corrige, se reti
     $saisie['openings'][3]['expires_on'] = '2027-06-30';
     ($this->envoyer)('places_effectifs', $saisie)->assertSessionHasNoErrors();
     ($this->publier)();
-    expect($this->site->openings)->toEqual([$cm1, ['state' => 'complet', 'said_on' => $this->jour] + $cm2,
-        ['cycle' => 'college', 'level_label' => '5e', 'state' => 'peu', 'detail' => null, 'said_on' => $this->jour, 'expires_on' => '2027-06-30']])
+    expect($this->site->openings)->toEqual([$cm1, ['state' => 'complet', 'said_on' => $this->jour, 'source' => 'ecole'] + $cm2,
+        ['cycle' => 'college', 'level_label' => '5e', 'state' => 'peu', 'detail' => null, 'said_on' => $this->jour, 'expires_on' => '2027-06-30', 'source' => 'ecole']])
         ->and($this->site->class_sizes)->toEqual($effectifs);
 });
 

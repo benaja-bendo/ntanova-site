@@ -46,11 +46,11 @@ final class RenseignementsPublics
             $nom = ($fait['label'] ?? null) ?: (self::EQUIPEMENTS[$fait['key'] ?? ''] ?? null);
             $etat = self::ETATS[$fait['value'] ?? ''] ?? null;
             $source = $fait['source'] ?? '';
-            if (! $nom || ! $etat || ! $visible($fait['observed_on'] ?? null) || ! in_array($source, ['ecole', 'terrain'], true)
+            if (! $nom || ! $etat || ! $visible($fait['observed_on'] ?? null) || ! in_array($source, ['ecole', 'administration', 'terrain'], true)
                 || ($etat === 'Absent' && $source === 'terrain' && ($fait['key'] ?? '') !== 'cloture')) {
                 continue;
             }
-            $equipements[] = compact('nom', 'etat') + ['date' => $fait['observed_on'], 'source' => $source === 'terrain' ? 'Vu sur place' : 'D’après l’établissement', 'note' => $fait['note'] ?? null];
+            $equipements[] = compact('nom', 'etat') + ['date' => $fait['observed_on'], 'source' => Enseignement::provenance($source), 'note' => $fait['note'] ?? null];
         }
         $capacites = [];
         foreach (['openings', 'class_sizes'] as $champ) {
@@ -71,7 +71,9 @@ final class RenseignementsPublics
                     continue;
                 }
                 $capacites[] = ['classe' => ($ligne['level_label'] ?? null) ?: (Enseignement::CYCLES[$cycle] ?? $cycle),
-                    'etat' => $etat, 'precision' => $ligne['detail'] ?? null, 'date' => $ligne['said_on'], 'fin' => $place ? $ligne['expires_on'] : null, 'cycle' => $cycle];
+                    'etat' => $etat, 'precision' => $ligne['detail'] ?? null, 'date' => $ligne['said_on'], 'fin' => $place ? $ligne['expires_on'] : null, 'cycle' => $cycle]
+                    // Absente des anciennes lignes : une clé de plus ferait tomber la confirmation de leur page.
+                    + array_intersect_key($ligne, ['source' => true]);
             }
         }
         $classes = [];
