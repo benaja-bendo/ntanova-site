@@ -15,6 +15,8 @@
     // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.
     $peutPreciser = ! $mandat && $relecture && ! $participe && in_array($item->status, ['envoyee', 'acceptee'], true);
     $peutAnnuler = ! $mandat && $relecture && ! $item->membership_id && $item->author_id === $acteur->id && $ouverte;
+    // Une réponse refusée revient dans son champ, et seulement dans celui-là.
+    $ecrit = old('demande') === $item->id ? [old('geste', 'publier') => old('message', old('motif'))] : [];
     $peutRefuser = ! $mandat && $decision && ! $participe && ($item->status === 'envoyee' || $conflit);
 @endphp
 <article class="dossier" id="demande-{{ $item->id }}">
@@ -63,7 +65,7 @@
                 @csrf
                 <input type="hidden" name="geste" value="repondre">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <label>Réponse à NTanova <textarea name="message" required maxlength="500"></textarea></label>
+                <label>Réponse à NTanova <textarea name="message" required maxlength="500">{{ $ecrit['repondre'] ?? '' }}</textarea></label>
                 <label><input type="checkbox" name="confirmation" value="1" required> Je confirme cette demande au nom de l’établissement.</label>
                 <button type="submit">Répondre</button>
             </form>
@@ -83,7 +85,7 @@
                 @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
                 <input type="hidden" name="geste" value="preciser">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <label>Précision demandée <input type="text" name="message" required maxlength="500"></label>
+                <label>Précision demandée <input type="text" name="message" value="{{ $ecrit['preciser'] ?? '' }}" required maxlength="500"></label>
                 <button type="submit" class="secondaire">Demander une précision</button>
             </form>
         @endif
@@ -93,7 +95,7 @@
                 @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
                 <input type="hidden" name="geste" value="repondre">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <label>Réponse <input type="text" name="message" required maxlength="500"></label>
+                <label>Réponse <input type="text" name="message" value="{{ $ecrit['repondre'] ?? '' }}" required maxlength="500"></label>
                 <button type="submit">Répondre</button>
             </form>
         @endif
@@ -121,7 +123,7 @@
                 @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
                 <input type="hidden" name="geste" value="refuser">
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <label>Motif du refus <input type="text" name="message" required maxlength="500"></label>
+                <label>Motif du refus <input type="text" name="message" value="{{ $ecrit['refuser'] ?? '' }}" required maxlength="500"></label>
                 <button type="submit" value="refuser">Refuser</button>
             </form>
         @endif
@@ -140,7 +142,8 @@
             <form method="post" action="{{ route('admin.rubriques.publier-fondateur', [$site, $item]) }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <label>Pourquoi publier cette correction (gardé en privé) <input type="text" name="motif" required minlength="3" maxlength="500"></label>
+                <input type="hidden" name="demande" value="{{ $item->id }}">
+                <label>Pourquoi publier cette correction (gardé en privé) <input type="text" name="motif" value="{{ $ecrit['publier'] ?? '' }}" required minlength="3" maxlength="500"></label>
                 <label><input type="checkbox" name="confirmer" value="1" required> Je confirme : cette correction part sur la page publique.</label>
                 <button type="submit">Publier cette correction</button>
             </form>

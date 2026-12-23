@@ -102,7 +102,7 @@ final class RubriquesController extends Controller
         try {
             $publier->publierParFondateur($request->user(), $site, $proposition, (int) $champs['revision'], $champs['motif']);
         } catch (ValidationException $erreur) {
-            return back()->withErrors($erreur->validator);
+            return back()->withInput()->withErrors($erreur->validator);
         }
 
         return back()->with('status', 'Correction publiée. La page publique se vérifie toute seule dans les cinq minutes.');

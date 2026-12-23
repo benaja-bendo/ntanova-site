@@ -24,7 +24,7 @@
                 <fieldset class="dossier">
                     <legend>Proposer d’autres horaires</legend>
                     @foreach (PageProposal::HORAIRES as $cle => $libelle)
-                        <label><input type="checkbox" name="horaires[]" value="{{ $cle }}" @checked(in_array($cle, $site->shifts, true))> {{ $libelle }}</label>
+                        <label><input type="checkbox" name="horaires[]" value="{{ $cle }}" @checked(in_array($cle, (array) old('horaires', $site->shifts), true))> {{ $libelle }}</label>
                     @endforeach
                     <input type="hidden" name="version" value="{{ $site->page_version }}">
                     <input type="hidden" name="envoi" value="{{ $envoi }}">

@@ -69,8 +69,8 @@ dataset('rubriques', function () {
             ['key' => 'cantine', 'value' => 'oui', 'source' => 'ecole', 'observed_on' => '2026-01-05', 'note' => 'Le midi'],
             ['key' => 'eau', 'value' => 'present', 'source' => 'terrain', 'observed_on' => '2026-01-05', 'note' => null],
         ]],
-            fn () => ['observed_on' => $jour(), 'equipements' => ['eau' => ['value' => 'absent'], 'informatique' => ['value' => 'present', 'note' => 'Six postes']]],
-            fn () => ['observed_on' => $jour(), 'equipements' => ['eau' => ['value' => 'absent'], 'informatique' => ['value' => 'present', 'note' => 'Dix postes']]],
+            fn () => ['observed_on' => $jour(), 'equipements' => ['eau' => ['value' => 'absent'], 'informatique' => ['value' => 'present', 'note' => 'Six postes'], 'cantine' => ['value' => 'retirer']]],
+            fn () => ['observed_on' => $jour(), 'equipements' => ['eau' => ['value' => 'absent'], 'informatique' => ['value' => 'present', 'note' => 'Dix postes'], 'cantine' => ['value' => 'retirer']]],
             ['Salle informatique', 'Six postes', 'Eau', 'Absent', 'Cantine', 'Présent · Le midi', 'Ne figurera plus sur la page', 'vu sur place']],
         'places' => ['places_effectifs', ['show_openings_public' => true, 'openings' => [['cycle' => 'college', 'level_label' => '5e', 'state' => 'peu', 'said_on' => '2026-01-05', 'expires_on' => '2027-01-05']]],
             ['show_openings_public' => 1, 'openings' => [['cycle' => 'college', 'level_label' => '6e', 'state' => 'complet', 'detail' => 'Liste d’attente', 'expires_on' => '2027-06-30']], 'class_sizes' => [['cycle' => 'college', 'level_label' => '6e', 'band' => '35_a_49']]],
@@ -81,8 +81,8 @@ dataset('rubriques', function () {
             fn () => ['statement_body' => $long."\nAucun essai n’est possible.", 'statement_stated_on' => $jour()],
             ['Ancien mot de la direction.', 'Ligne 1 du mot', 'Ligne 8 du mot', 'Un essai est possible.', '5 janvier 2026']],
         'admissions' => ['admissions', ['admissions' => [['school_year' => '2026-2027', 'declared_on' => '2026-01-05', 'where_to_apply' => 'Au portail', 'documents' => ['Une photo'], 'steps' => []]]],
-            fn () => ['school_year' => '2026-2027', 'declared_on' => $jour(), 'where_to_apply' => 'Au secrétariat', 'on_site_only' => 1, 'documents_text' => "Acte de naissance\nDeux photos", 'etapes' => ['dossiers' => ['starts_on' => '2026-08-01', 'ends_on' => '2026-09-15']]],
-            fn () => ['school_year' => '2026-2027', 'declared_on' => $jour(), 'where_to_apply' => 'Au secrétariat', 'on_site_only' => 1, 'documents_text' => "Acte de naissance\nDeux photos", 'etapes' => ['dossiers' => ['starts_on' => '2026-08-01', 'ends_on' => '2026-09-20']]],
+            fn () => ['target_key' => '2026-2027', 'school_year' => '2026-2027', 'declared_on' => $jour(), 'where_to_apply' => 'Au secrétariat', 'on_site_only' => 1, 'documents_text' => "Acte de naissance\nDeux photos", 'etapes' => ['dossiers' => ['starts_on' => '2026-08-01', 'ends_on' => '2026-09-15']]],
+            fn () => ['target_key' => '2026-2027', 'school_year' => '2026-2027', 'declared_on' => $jour(), 'where_to_apply' => 'Au secrétariat', 'on_site_only' => 1, 'documents_text' => "Acte de naissance\nDeux photos", 'etapes' => ['dossiers' => ['starts_on' => '2026-08-01', 'ends_on' => '2026-09-20']]],
             ['Au portail', 'Au secrétariat', 'Dépôt sur place uniquement', 'Une photo', 'Acte de naissance', 'Deux photos', 'Dépôt des dossiers', '1 août 2026', '15 septembre 2026']],
         'références' => ['agrements', [],
             ['kind' => 'autre', 'custom_kind' => 'Récépissé', 'reference' => 'Nº 44', 'evidence' => 'document_vu', 'issued_on' => '2025-05-12', 'source_label' => 'Ministère', 'source_url' => 'https://exemple.test/44'],
@@ -220,13 +220,14 @@ test('deux demandes différentes se distinguent sur « Ma page » sans l’ouvri
     $present = ['value' => 'present'];
     $place = fn (string $cycle): array => ['cycle' => $cycle, 'state' => 'complet', 'expires_on' => '2027-06-30'];
     $effectif = ['cycle' => 'college', 'band' => '35_a_49'];
+    $this->site->forceFill(['openings' => [$place('college') + ['said_on' => '2026-01-05']]])->save();
     $attendus = [
         'Équipements : Eau (absent), Salle informatique' => ['equipements', ['observed_on' => $this->jour, 'equipements' => ['eau' => ['value' => 'absent'], 'informatique' => $present]]],
         'et 2 autres' => ['equipements', ['observed_on' => $this->jour, 'equipements' => array_fill_keys(['eau', 'informatique', 'terrain_sport', 'cloture', 'toilettes'], $present)]],
         'et 1 autre' => ['equipements', ['observed_on' => $this->jour, 'equipements' => array_fill_keys(['eau', 'informatique', 'terrain_sport', 'cloture'], $present)]],
         'Localisation : Brazzaville · Moungali · Portail bleu' => ['localisation', ['city' => 'Brazzaville', 'district' => 'Moungali', 'landmark' => 'Portail bleu']],
         'Places : Collège, Lycée · Effectifs : Collège' => ['places_effectifs', ['openings' => [$place('college'), $place('lycee'), $place('college')], 'class_sizes' => [$effectif]]],
-        'Places et effectifs : plus rien d’annoncé' => ['places_effectifs', []],
+        'Places et effectifs : plus rien d’annoncé' => ['places_effectifs', ['openings' => [$place('college') + ['retirer' => '1']]]],
     ];
     foreach ($attendus as [$section, $champs]) {
         ($this->proposer)($section, $champs);

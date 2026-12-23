@@ -72,6 +72,11 @@ final class RubriqueController extends Controller
     {
         [$site, $mandat, $rubrique] = $this->resoudreAvecRubrique($request);
         $retour = AdressesEcole::rubrique($site, $rubrique, $mandat);
+        // La page se rouvre avec tout ce qui a été écrit, sauf la photo : un navigateur ne rend jamais un fichier.
+        $rendre = fn (string $ancre = ''): RedirectResponse => redirect($retour.$ancre)->withInput($request->except('fichier'))->with('saisie_rendue', true);
+        if (in_array($request->post('ajouter'), ['openings', 'class_sizes'], true)) {
+            return $rendre('#ajout-'.$request->post('ajouter'));
+        }
         try {
             $this->proposer->enregistrer(
                 $request->user(),
@@ -82,7 +87,7 @@ final class RubriqueController extends Controller
                 $request->file('fichier'),
             );
         } catch (ValidationException $erreur) {
-            return redirect($retour)->withInput($request->except('fichier'))->withErrors($erreur->validator);
+            return $rendre()->withErrors($erreur->validator);
         }
 
         $message = $mandat
@@ -111,7 +116,8 @@ final class RubriqueController extends Controller
         try {
             $suivi->agir($request->user(), $site->id, $propositionId, $mandat?->id, $request->post());
         } catch (ValidationException $erreur) {
-            return back()->withErrors($erreur->validator);
+            return back()->withErrors($erreur->validator)
+                ->withInput(['demande' => $propositionId] + array_filter($request->only(['geste', 'message']), is_string(...)));
         }
 
         if ($mandat === null && $request->post('retour') === 'index') {

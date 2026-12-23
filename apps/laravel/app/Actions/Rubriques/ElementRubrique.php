@@ -69,8 +69,8 @@ final class ElementRubrique
                     ...(ContenuRubrique::porteHoraires($contenu) ? [['source' => $site->shifts_source, 'date' => $site->shifts_declared_on]] : []),
                 ], fn (array $d): bool => filled($d['date']))),
             ]) + (ContenuRubrique::porteHoraires($contenu) ? ['shifts' => collect($site->shifts)->sort()->values()->all()] : []),
-            'equipements' => ['lignes' => array_values(array_filter($site->facts ?? [], fn (array $fait): bool => (! ContenuRubrique::vuSurPlace($contenu) && ($fait['source'] ?? '') === 'ecole')
-                || in_array($fait['key'] ?? '', array_column($apres['facts'] ?? [], 'key'), true)))],
+            'equipements' => ['lignes' => $this->lignes($site->facts, fn (array $fait): bool => in_array(ContenuRubrique::cleEquipement($fait),
+                ContenuRubrique::equipementsVises($contenu), true))],
             'places_effectifs' => [
                 'show_openings_public' => (bool) $site->show_openings_public, 'show_class_sizes_public' => (bool) $site->show_class_sizes_public,
                 'openings' => $site->openings ?? [], 'class_sizes' => $site->class_sizes ?? [],
@@ -209,7 +209,7 @@ final class ElementRubrique
      */
     private function equipements(array $lignes): array
     {
-        return collect($lignes)->mapWithKeys(fn (array $fait): array => [(string) ($fait['key'] ?? $fait['label'] ?? '') => Arr::only($fait, ['label', 'value', 'note'])])->all();
+        return collect($lignes)->mapWithKeys(fn (array $fait): array => [ContenuRubrique::cleEquipement($fait) => Arr::only($fait, ['label', 'value', 'note'])])->all();
     }
 
     /** Les entrées d'une liste qui manquent dans une autre.
@@ -394,14 +394,10 @@ final class ElementRubrique
                 : ' le '.Enseignement::date($e['starts_on'] ?? null)), $etapes);
     }
 
-    /** Les fiches reprises de l'ancien site disent « oui » et « non ».
-     * @param  array<string,mixed>  $fait
-     */
+    /** @param array<string,mixed> $fait */
     public static function etatEquipement(array $fait): string
     {
-        $etat = ['oui' => 'present', 'non' => 'absent'][$fait['value'] ?? ''] ?? $fait['value'] ?? '';
-
-        return ContenuRubrique::ETATS_EQUIPEMENT[$etat] ?? 'Non précisé';
+        return ContenuRubrique::ETATS_EQUIPEMENT[ContenuRubrique::etatConnu($fait)] ?? 'Non précisé';
     }
 
     /** @param list<mixed> $lignes */

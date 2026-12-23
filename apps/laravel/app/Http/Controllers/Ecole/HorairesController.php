@@ -32,7 +32,7 @@ class HorairesController extends Controller
                 'envoi' => 'required|uuid',
                 'horaires' => 'required|array|list|min:1|max:4',
                 'horaires.*' => ['string', 'distinct:strict', Rule::in(array_keys(PageProposal::HORAIRES))],
-            ]);
+            ], ['horaires.required' => 'Choisissez au moins un horaire.']);
             $apercu = PageProposal::normaliser($champs['horaires']);
             if ($champs['geste'] === 'envoyer') {
                 $proposer->handle($compte, $mandat, $site, $champs['envoi'], (int) $champs['version'], $apercu);

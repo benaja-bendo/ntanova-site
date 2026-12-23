@@ -304,7 +304,7 @@ test('équipements et photos se suivent un par un, la couverture remplacée le d
         expect($item->fresh()->status)->toBe('constatee', $item->section);
     }
 
-    $sansEau = $equipements(['cantine' => 'present']);
+    $sansEau = $equipements(['eau' => 'retirer']);
     $autreCouverture = $photo('cover');
     expect($eau->fresh()->status)->toBe('remplacee')->and($cantine->fresh()->status)->toBe('constatee')
         ->and($couverture->fresh()->status)->toBe('remplacee')->and($galerie->fresh()->status)->toBe('constatee');

@@ -305,7 +305,7 @@ final class MaPageController extends Controller
                 $siteRendu->teaching_languages = $apres['teaching_languages'] ?? $siteRendu->teaching_languages;
                 $siteRendu->shifts = $apres['shifts'] ?? $siteRendu->shifts;
             } elseif ($candidat->section === 'equipements') {
-                $siteRendu->facts = $apres['facts'] ?? $siteRendu->facts;
+                $siteRendu->facts = ContenuRubrique::equipementsApres($siteRendu->facts ?? [], $candidat->payload);
             }
         }
 

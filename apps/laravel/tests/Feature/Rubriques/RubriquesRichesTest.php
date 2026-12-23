@@ -66,7 +66,7 @@ test('admissions invalides refusées : dates inversées ou date future', functio
         'school_year' => '2026-2027',
         'declared_on' => $this->jour,
         'etapes' => ['dossiers' => ['starts_on' => '2026-09-15', 'ends_on' => '2026-08-01']],
-    ])->assertSessionHasErrors('etapes');
+    ])->assertSessionHasErrors('etapes.dossiers.ends_on');
 
     $this->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'admissions']), [
         'school_year' => '2026-2027',

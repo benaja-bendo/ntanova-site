@@ -11,10 +11,11 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 final class ProposerRubrique
 {
-    public function __construct(private ContenuRubrique $contenu, private ElementRubrique $element) {}
+    public function __construct(private ContenuRubrique $contenu, private ElementRubrique $element, private ComparerRubrique $comparer) {}
 
     /** @return array{0:Campus,1:?SchoolMembership} */
     public function site(User $acteur, string $siteId, ?string $mandatId = null, bool $verrou = false): array
@@ -91,7 +92,13 @@ final class ProposerRubrique
                 }
             }
 
-            return $this->creer($agent, $site, $mandat, $rubrique, 'enregistrer', $valide['target_key'], $valide['payload'], $evidence);
+            $item = $this->preparer($agent, $site, $mandat, $rubrique, 'enregistrer', $valide['target_key'], $valide['payload'], $evidence);
+            // Une photo s'ajoute toujours, et la date d'une visite ne se lit pas dans la comparaison.
+            if ($rubrique !== 'photos' && ! $surPlace && $this->comparer->sansEffet($item, $site)) {
+                throw ValidationException::withMessages(['rubrique' => 'Ces renseignements figurent déjà sur la page.']);
+            }
+
+            return $this->envoyer($item, $agent);
         }, 3);
     }
 
@@ -107,7 +114,7 @@ final class ProposerRubrique
                 $this->verifierCommun($agent, $site, $mandat);
             }
 
-            return $this->creer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null);
+            return $this->envoyer($this->preparer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null), $agent);
         }, 3);
     }
 
@@ -129,7 +136,7 @@ final class ProposerRubrique
                 $this->verifierCommun($agent, $site, $mandat);
             }
 
-            return $this->creer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null, true, $valideMotif);
+            return $this->envoyer($this->preparer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null, true, $valideMotif), $agent);
         }, 3);
     }
 
@@ -137,7 +144,7 @@ final class ProposerRubrique
      * @param  array<string,mixed>  $payload
      * @param  array<string,mixed>|null  $evidence
      */
-    private function creer(
+    private function preparer(
         User $agent,
         Campus $site,
         ?SchoolMembership $mandat,
@@ -167,8 +174,14 @@ final class ProposerRubrique
         $item->function_revision = $fonction?->revision;
         $item->payload = $payload + [ElementRubrique::AVANT => $this->element->valeur($site, $rubrique, $operation, $cible, $payload)];
         $item->evidence = $evidence;
+
+        return $item;
+    }
+
+    private function envoyer(CampusSectionProposal $item, User $agent): CampusSectionProposal
+    {
         $item->save();
-        $item->tracer($agent, $urgent ? 'retrait_urgent' : 'envoyer');
+        $item->tracer($agent, $item->urgent ? 'retrait_urgent' : 'envoyer');
 
         return $item;
     }

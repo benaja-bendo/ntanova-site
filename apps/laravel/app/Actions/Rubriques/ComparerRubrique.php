@@ -53,6 +53,14 @@ final class ComparerRubrique
         ];
     }
 
+    /** La demande laisserait la page telle quelle. La date du jour, remplie d'avance dans ces deux rubriques, ne compte pas. */
+    public function sansEffet(CampusSectionProposal $item, Campus $site): bool
+    {
+        ['lignes' => $lignes, 'dates' => $dates] = $this->handle($item, $site);
+
+        return $lignes === [] && ($dates === null || in_array($item->section, ['enseignement', 'admissions'], true));
+    }
+
     /** Les mêmes mots pour les rubriques et les formations.
      * @return array{avant:string,apres:string,retrait:string,vide:string}
      */

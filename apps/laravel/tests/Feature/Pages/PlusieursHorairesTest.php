@@ -57,7 +57,7 @@ beforeEach(function () {
     $this->publierRubrique = fn (CampusSectionProposal $item) => app(PublierRubrique::class)->handle($this->agent, $this->site->id, $item->id, 2);
     $this->mot = fn (): CampusSectionProposal => ($this->rubrique)('mot_direction', ['statement_body' => 'Bienvenue.', 'statement_stated_on' => ContenuRubrique::jour()]);
     // Le formulaire interne de NTanova porte encore les horaires. Celui de l'école, jamais.
-    $this->champsEnseignement = fn (array $suite): array => ['cycles' => [$this->site->cycles()->value('cycle')], 'declared_on' => ContenuRubrique::jour()] + $suite;
+    $this->champsEnseignement = fn (array $suite): array => ['cycles' => [$this->site->cycles()->value('cycle')], 'curriculum_note' => 'Programme officiel.', 'declared_on' => ContenuRubrique::jour()] + $suite;
     $this->enseignement = function (array $horaires): CampusSectionProposal {
         $item = app(ProposerRubrique::class)->enregistrer(agentInterne(), $this->site->id, 'enseignement', null, ($this->champsEnseignement)(['shifts' => $horaires]));
         app(SuivreRubrique::class)->agir($this->agent, $this->site->id, $item->id, null, ['geste' => 'approuver', 'revision' => 1]);
