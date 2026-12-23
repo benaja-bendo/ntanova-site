@@ -148,7 +148,7 @@ test('une photo se juge en image, avec sa légende et son texte de remplacement'
     $photo = fn (string $legende, string $alt): CampusSectionProposal => ($this->proposer)('photos',
         ['kind' => 'cover', 'subject' => 'cour', 'caption' => $legende, 'alt_text' => $alt, 'source' => 'Téléphone privé', 'controle_personnes' => 1], creerImageTest());
     $images = fn (CampusSectionProposal $item, bool $ecole = false): array => array_map(fn (HTMLElement $i): string => $i->getAttribute('src'),
-        iterator_to_array(($this->carte)($item, $ecole)->querySelectorAll('img')));
+        iterator_to_array(($this->carte)($item, $ecole)->querySelectorAll('.comparaison img')));
 
     $premiere = $photo('Façade', 'Bâtiment vert');
     expect(($this->lire)($premiere))->toContain('Photo de couverture', 'Façade', 'Bâtiment vert', 'Cour', 'Pas encore affiché')->not->toContain('Téléphone privé')

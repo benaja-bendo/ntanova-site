@@ -2,7 +2,7 @@
 @use('App\Support\AdressesPubliques')
 @use('App\Support\TelephoneCongo')
 <x-public.page :titre="$titre" :description="$description" rubrique="ecoles" :canonique="$canonique"
-    :image="AdressesPubliques::absolue('partage/ecoles/'.$site->public_slug.'-'.$numero.'.png')" :donnees="$donnees"  :assets="['resources/css/fiche.css', 'resources/js/partage.js']">
+    :image="$couverture ? AdressesPubliques::absolue(route('partage.photo', [$numero, $couverture->public_code], false)) : AdressesPubliques::absolue('partage/ecoles/'.$site->public_slug.'-'.$numero.'.png')" :donnees="$donnees"  :assets="['resources/css/fiche.css', 'resources/js/partage.js']">
     <article class="cadre fiche" data-fiche="{{ $numero }}" data-version-page="{{ $site->page_version }}">
         <nav class="chemin" aria-label="Fil d’Ariane">
             <a href="/ecoles/" data-retour>Écoles</a>
@@ -110,10 +110,10 @@
                 </div>
             </div>
             @if($couverture && !$detail)
-                <a class="photo-couverture" href="{{ route('annuaire.media', [$numero, $couverture->public_code, 'grand']) }}" data-photo>
+                <a @class(['photo-couverture', 'en-hauteur' => $couverture->height > $couverture->width]) href="{{ route('annuaire.media', [$numero, $couverture->public_code, 'grand']) }}" data-photo>
                     <img alt="{{ $couverture->alt_text ?: ($couverture->kind==='signboard'?'Enseigne de ':'Photo de ').$nom }}" width="{{ $couverture->width }}" height="{{ $couverture->height }}" fetchpriority="high"
                         src="{{ route('annuaire.media', [$numero, $couverture->public_code, 'apercu']) }}">
-                    @if($couverture->caption)<span>{{ $couverture->caption }}</span>@endif
+                    @if($legendeCouverture)<span>{{ $legendeCouverture }}</span>@endif
                 </a>
             @endif
         </header>

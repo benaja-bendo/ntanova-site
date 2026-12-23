@@ -135,6 +135,16 @@ class Campus extends Model
             ->whereNotNull('public_number')->whereHas('institution');
     }
 
+    /** Le code de la photo que montre une liste, sans une requête de plus par école.
+     * @param Builder<Campus> $query */
+    #[Scope]
+    protected function avecVignette(Builder $query): void
+    {
+        $query->addSelect(['vignette' => CampusMedia::query()->visibles()->select('public_code')
+            ->whereColumn('campus_id', $query->qualifyColumn('id'))
+            ->whereIn('kind', CampusMedia::EN_TETE)->orderBy('kind')->limit(1)]);
+    }
+
     public function adressePublique(): string
     {
         return route('annuaire.fiche', [$this->public_slug, $this->public_number]);

@@ -3,6 +3,7 @@
 namespace App\Actions\Reprise;
 
 use App\Exceptions\RepriseImpossible;
+use App\Models\CampusMedia;
 use Illuminate\Database\Connection;
 
 /**
@@ -59,7 +60,7 @@ final class LireImages
             $medias[] = [
                 ...(array) $ligne,
                 'taken_at' => CompteSupabase::horodatage($ligne->taken_at), 'retired_at' => null, 'public_code' => $code,
-                ...$copies->preparer($chemin, $code),
+                ...$copies->preparer($chemin, $code, CampusMedia::grandCote($ligne->kind)),
             ];
         }
 

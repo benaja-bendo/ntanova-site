@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Reprise\GenererWebp;
 use Database\Factories\CampusMediaFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -10,13 +11,19 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
+/** @property Carbon|null $taken_at */
 #[Hidden(['storage_path', 'thumb_path', 'sha256', 'thumb_sha256'])]
 class CampusMedia extends Model
 {
     /** @use HasFactory<CampusMediaFactory> */
     use HasFactory, HasUuids;
+
+    /** Ce que la page montre en grand : la couverture choisie, sinon la photo de l'enseigne. */
+    public const EN_TETE = ['cover', 'signboard'];
 
     protected $table = 'campus_media';
 
@@ -50,5 +57,39 @@ class CampusMedia extends Model
     protected function actifs(Builder $query): void
     {
         $query->whereNull($this->qualifyColumn('retired_at'));
+    }
+
+    /** Une demande de retrait urgent masque la photo partout avant même la décision.
+     * @param Builder<CampusMedia> $query */
+    #[Scope]
+    protected function visibles(Builder $query): void
+    {
+        $query->actifs()->whereNotExists(CampusSectionProposal::query()->aSuivre()
+            ->where('section', 'photos')->where('urgent', true)
+            ->whereRaw('target_key = '.$this->qualifyColumn('id').'::text'));
+    }
+
+    /** Le grand côté de l'aperçu, selon la place que la photo prend dans la page. */
+    public static function grandCote(string $genre): int
+    {
+        return in_array($genre, self::EN_TETE, true) ? GenererWebp::APERCU_LARGE : GenererWebp::APERCU;
+    }
+
+    /** Le fichier demandé et son empreinte, seulement s'il est là et intact.
+     * @return array{chemin:string,empreinte:string}|null
+     */
+    public function fichier(bool $apercu): ?array
+    {
+        $petit = $apercu && $this->thumb_path;
+        $cle = $petit ? $this->thumb_path : $this->storage_path;
+        $empreinte = $petit ? $this->thumb_sha256 : $this->sha256;
+        $disque = Storage::disk('local');
+        if (! $cle || ! $empreinte || str_contains($cle, '..') || ! $disque->exists($cle)) {
+            return null;
+        }
+        $chemin = $disque->path($cle);
+
+        return hash_equals($empreinte, (string) hash_file('sha256', $chemin)) && mime_content_type($chemin) === 'image/webp'
+            ? compact('chemin', 'empreinte') : null;
     }
 }

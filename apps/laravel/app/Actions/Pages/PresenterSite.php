@@ -46,6 +46,9 @@ final readonly class PresenterSite
         $codesVisibles = $mediasVisibles->pluck('public_code')->all();
         $couverture = $mediasVisibles->firstWhere('kind', 'cover') ?? $mediasVisibles->firstWhere('kind', 'signboard');
         $galerie = $mediasVisibles->where('kind', 'gallery');
+        // Une photo de terrain dit quand elle a été prise, comme les autres renseignements vus sur place.
+        $legendeCouverture = $couverture?->caption
+            ?: ($couverture?->source === 'terrain' && $couverture->taken_at ? 'Photo prise sur place le '.Enseignement::date($couverture->taken_at).'.' : null);
 
         // Retirer aussi tout média urgent/retiré des liens attachés aux actualités
         if (isset($offres['actualites'])) {
@@ -112,7 +115,7 @@ final readonly class PresenterSite
         $description = Str::limit($titre.'. '.($resume ? $resume.'. ' : '').($site->landmark ?: 'Consultez les renseignements sur ce site et préparez vos questions.'), 161);
 
         return [
-            ...$public, ...$offres, ...compact('resume', 'joignable', 'logo', 'couverture', 'galerie', 'whatsapp', 'sourceTelephone', 'site', 'ecole', 'nom', 'lieu', 'titre', 'description', 'canonique', 'cheminPage', 'autres', 'donnees',
+            ...$public, ...$offres, ...compact('resume', 'joignable', 'logo', 'couverture', 'legendeCouverture', 'galerie', 'whatsapp', 'sourceTelephone', 'site', 'ecole', 'nom', 'lieu', 'titre', 'description', 'canonique', 'cheminPage', 'autres', 'donnees',
                 'telephone', 'position', 'terrain', 'origine', 'court', 'choix'),
             'type' => Enseignement::TYPES[$ecole->kind] ?? null,
             'numero' => $site->public_number,

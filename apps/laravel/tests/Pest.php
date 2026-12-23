@@ -142,11 +142,15 @@ function inscriptionFictive(?Campus $lieu = null, ?User $personne = null, ?Schoo
     return compact('site', 'direction', 'inscription', 'etudiant', 'lien');
 }
 
-function creerImageTest(string $nom = 'photo.png', int $largeur = 64, int $hauteur = 48): UploadedFile
+/** Une photo assez grande pour la page, jamais deux fois la même. */
+function creerImageTest(string $nom = 'photo.png', int $largeur = 640, int $hauteur = 480): UploadedFile
 {
     $image = imagecreatetruecolor($largeur, $hauteur);
     $vert = imagecolorallocate($image, 36, 98, 72);
     imagefill($image, 0, 0, $vert);
+    foreach (range(0, 5) as $bande) {
+        imagefilledrectangle($image, 0, $bande * 60, $largeur, $bande * 60 + 30, imagecolorallocate($image, random_int(0, 255), random_int(0, 255), random_int(0, 255)));
+    }
     $chemin = tempnam(sys_get_temp_dir(), 'nt_img_').'.png';
     imagepng($image, $chemin);
     unset($image);

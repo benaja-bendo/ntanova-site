@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Pages\ApercuSocial;
 use App\Actions\Pages\ConfirmerFiche;
 use App\Models\Campus;
+use App\Models\CampusMedia;
 use App\Support\AdressesPubliques;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
@@ -19,6 +20,17 @@ final class PartageController extends Controller
         $site = $numero ? Campus::query()->publiques()->with('institution')->where('public_number', $numero)->where('public_slug', $slug)->firstOrFail() : null;
 
         return response($apercu->png($site), 200, ['Content-Type' => 'image/png']);
+    }
+
+    /** L'adresse porte le code de la photo : retirée ou remplacée, l'ancienne image de partage disparaît avec elle. */
+    public function photo(string $numero, string $code, ApercuSocial $apercu): Response
+    {
+        $site = Campus::query()->publiques()->with('institution')->where('public_number', $numero)->firstOrFail();
+        $fichier = CampusMedia::query()->visibles()->where('campus_id', $site->id)->whereIn('kind', CampusMedia::EN_TETE)
+            ->where('public_code', $code)->firstOrFail()->fichier(false);
+        abort_if($fichier === null, 404);
+
+        return response($apercu->jpeg($site, $fichier['chemin']), 200, ['Content-Type' => 'image/jpeg', 'Cache-Control' => 'public, max-age=300, must-revalidate']);
     }
 
     public function qr(string $numero): Response

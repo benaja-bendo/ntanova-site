@@ -23,7 +23,7 @@ final class CopierImages
     public function __construct(private ?string $dossier, private bool $ecrire) {}
 
     /** @return array{storage_path:string,thumb_path:string,sha256:string,thumb_sha256:string,width:int,height:int} */
-    public function preparer(string $chemin, string $code): array
+    public function preparer(string $chemin, string $code, int $apercu = GenererWebp::APERCU): array
     {
         if (! $this->dossier || ! str_starts_with($this->dossier, '/') || ! ($racine = realpath($this->dossier))
             || $racine === '/' || ! is_dir($racine)) {
@@ -35,7 +35,7 @@ final class CopierImages
             throw new RepriseImpossible('Un fichier public est absent ou son chemin ne désigne pas un fichier de la copie des médias.');
         }
 
-        $rendus = (new GenererWebp)->handle($fichier);
+        $rendus = (new GenererWebp)->handle($fichier, $apercu);
 
         [$image, $empreinte] = $this->retenir($code, $rendus['image']);
         [$apercu, $empreinteApercu] = $this->retenir($code.'-apercu', $rendus['apercu']);

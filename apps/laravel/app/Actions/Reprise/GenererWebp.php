@@ -12,8 +12,16 @@ final class GenererWebp
 
     private const PIXELS = 24_000_000;
 
+    /** Le grand côté de l'aperçu servi dans une page. Une couverture s'y montre en large : elle en demande davantage. */
+    public const APERCU = 440;
+
+    public const APERCU_LARGE = 800;
+
+    /** Une page publique reste sous 200 Ko : son image la plus grande n'en prend jamais la moitié. */
+    private const OCTETS_APERCU = 70_000;
+
     /** @return array{image:string,apercu:string,width:int,height:int} */
-    public function handle(string $fichier): array
+    public function handle(string $fichier, int $grandCote = self::APERCU): array
     {
         if (! function_exists('imagewebp') || ! function_exists('imagecreatefromstring')) {
             throw new RepriseImpossible('Activer GD avec prise en charge WebP pour reprendre les images.');
@@ -44,12 +52,38 @@ final class GenererWebp
         }
 
         $image = $this->reduire($original, 1280);
-        $apercu = $this->reduire($original, 440);
 
         return [
-            'image' => $this->webp($image, 80), 'apercu' => $this->webp($apercu, 74),
+            'image' => $this->webp($image, 80), 'apercu' => $this->leger($this->reduire($original, $grandCote)),
             'width' => imagesx($image), 'height' => imagesy($image),
         ];
+    }
+
+    /** Le petit carré des listes, taillé dans un aperçu déjà contrôlé. En hauteur, l'enseigne est plutôt en haut. */
+    public function vignette(string $fichier, int $cote = 144): string
+    {
+        $apercu = @imagecreatefromstring((string) @file_get_contents($fichier));
+        $image = imagecreatetruecolor($cote, $cote);
+        if (! $apercu || ! $image) {
+            throw new RepriseImpossible('Aperçu illisible.');
+        }
+        [$x, $y] = [imagesx($apercu), imagesy($apercu)];
+        $carre = min($x, $y);
+        imagecopyresampled($image, $apercu, 0, 0, intdiv($x - $carre, 2), intdiv($y - $carre, 4), $cote, $cote, $carre, $carre);
+
+        return $this->webp($image, 70);
+    }
+
+    private function leger(GdImage $apercu): string
+    {
+        foreach ([74, 60, 46, 32] as $qualite) {
+            $octets = $this->webp($apercu, $qualite);
+            if (strlen($octets) <= self::OCTETS_APERCU) {
+                break;
+            }
+        }
+
+        return $octets;
     }
 
     private function reduire(GdImage $original, int $limite): GdImage

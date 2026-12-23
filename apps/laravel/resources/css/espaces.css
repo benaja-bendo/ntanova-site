@@ -362,6 +362,19 @@
     .photos-releve { display: grid; gap: .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: .75rem; }
     .photos-releve figure:first-child { grid-column: 1 / -1; }
     .photos-releve img { display: block; width: 100%; height: auto; border-radius: var(--rayon-m); }
+    .photo-a-choisir { display: grid; gap: .5rem 1.25rem; align-items: start; }
+    .photo-a-choisir img { display: block; width: 100%; height: auto; border-radius: var(--rayon-m); }
+    .photo-a-choisir p { margin-block: 0 .35rem; }
+    /* Les mêmes cadres que .photo-couverture sur la page publique (fiche.css) */
+    .apercu-cadrage { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin-block: 1rem; }
+    .apercu-cadrage figure { margin: 0; max-width: 100%; }
+    .apercu-cadrage figure div { aspect-ratio: 1.14; }
+    .apercu-cadrage img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: var(--rayon-m); background: var(--fond-bande); }
+    .apercu-cadrage.en-hauteur img { object-fit: contain; }
+    .cadrage-ordinateur { width: 17rem; }
+    .cadrage-telephone { width: 13rem; }
+    .apercu-cadrage .cadrage-telephone div { aspect-ratio: 1.6; }
+    .apercu-cadrage.en-hauteur .cadrage-telephone div { aspect-ratio: 1.4; }
     .rapprochement { margin-block: 1.25rem; }
     .rapprochement > div { display: grid; gap: .5rem; }
     .rapprochement label {
@@ -410,7 +423,7 @@
         .bandeau-sortie button { min-height: 2.75rem; }
     }
     @media (min-width: 45rem) {
-        .comparaison dl.comparaison-cotes, .rapprochement > div, .champs-paires { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .comparaison dl.comparaison-cotes, .rapprochement > div, .champs-paires, .photo-a-choisir { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .faits-releve > div { grid-template-columns: 11rem minmax(0, 1fr); }
         .annuaire .entete nav { gap: 1.75rem; }
         .annuaire main { padding-top: 1.75rem; }

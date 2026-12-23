@@ -1,6 +1,8 @@
+@use('App\Actions\Pages\PublierBrouillon')
 @use('App\Actions\Rubriques\ComparerRubrique')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Actions\Rubriques\ElementRubrique')
+@use('App\Enums\Publication')
 @use('App\Models\CampusSectionProposal')
 @use('App\Support\AdressesEcole')
 @php
@@ -18,6 +20,18 @@
     // Une réponse refusée revient dans son champ, et seulement dans celui-là.
     $ecrit = old('demande') === $item->id ? [old('geste', 'publier') => old('message', old('motif'))] : [];
     $peutRefuser = ! $mandat && $decision && ! $participe && ($item->status === 'envoyee' || $conflit);
+    $retrait = $item->operation === 'retirer';
+    $photoProposee = $item->section === 'photos' && ! $retrait ? $item->payload['apres'] : null;
+    $deNtanova = ! $mandat && ! $item->membership_id && ! $conflit && in_array($item->section, PublierBrouillon::RUBRIQUES_ADMISSIBLES, true);
+    // Sans compte d'école, personne d'autre ne relira : son auteur la publie.
+    $aPublier = $deNtanova && ($peutPublierFondateur ?? false) && ($sansRepresentation ?? false) && $item->author_id === $acteur->id
+        && $item->status === 'envoyee' && $site->publication === Publication::Publiee;
+    $avecLaPage = $deNtanova && ! $retrait && in_array($item->status, ['envoyee', 'acceptee'], true) && $site->publication === Publication::Brouillon;
+    $etat = match (true) {
+        $aPublier => $retrait ? 'Retrait à confirmer' : 'À publier',
+        $avecLaPage => 'Paraîtra avec la page',
+        default => $item->etat((bool) $mandat),
+    };
 @endphp
 <article class="dossier" id="demande-{{ $item->id }}">
     @if (! $mandat && $depuisFile)
@@ -38,7 +52,7 @@
         @else
             · {{ ContenuRubrique::detail($item) }}
         @endif
-        · <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat((bool) $mandat) }}</span>
+        · <span class="pastille-etat {{ $item->pastille() }}">{{ $etat }}</span>
     </p>
     @if ($conflit)
         <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"
@@ -55,6 +69,20 @@
             <x-comparaison :comparaison="$comparaison"/>
         </details>
     @endif
+    @if ($ouverte && ($photoProposee['kind'] ?? null) === 'cover')
+        <div id="cadrage-{{ $item->id }}" @class(['apercu-cadrage', 'en-hauteur' => $photoProposee['height'] > $photoProposee['width']])>
+            @foreach (['ordinateur' => 'Sur la page, à l’ordinateur', 'telephone' => 'Sur la page, au téléphone'] as $ecran => $libelle)
+                <figure class="cadrage-{{ $ecran }}">
+                    <div><img src="{{ AdressesEcole::rubriqueApercu($site, $item, $mandat) }}" alt="" width="{{ $photoProposee['width'] }}" height="{{ $photoProposee['height'] }}"></div>
+                    <figcaption class="indication">{{ $libelle }}</figcaption>
+                </figure>
+            @endforeach
+        </div>
+    @endif
+    @if (! $mandat && isset($item->evidence['droit']))
+        <p class="indication">Gardé en privé : {{ ContenuRubrique::DROITS_PHOTO[$item->evidence['droit']] ?? $item->evidence['droit'] }} · {{ $item->evidence['source'] }}</p>
+    @endif
+    @if (! $mandat && $ouverte)<x-alerte-enseigne :item="$item"/>@endif
     @foreach ($item->dialogue ?? [] as $echange)
         <p><strong>{{ ['preciser' => 'Précision demandée', 'repondre' => 'Réponse', 'refuser' => 'Motif du refus'][$echange['geste']] ?? 'Échange' }}</strong><br>{{ $echange['texte'] }}</p>
     @endforeach
@@ -99,15 +127,6 @@
                 <button type="submit">Répondre</button>
             </form>
         @endif
-        @if ($peutAnnuler)
-            <form method="post" action="{{ $action }}">
-                @csrf
-                @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
-                <input type="hidden" name="geste" value="annuler">
-                <input type="hidden" name="revision" value="{{ $item->revision }}">
-                <button type="submit" value="retirer">Annuler</button>
-            </form>
-        @endif
         @if ($decision && ! $participe && $item->status === 'envoyee' && ! $conflit)
             <form method="post" action="{{ $action }}">
                 @csrf
@@ -134,18 +153,32 @@
                 <button type="submit">Publier sur la page publique</button>
             </form>
         @endif
-        @if (($peutPublierFondateur ?? false) && ($sansRepresentation ?? false)
-            && ! $item->membership_id && $item->author_id === $acteur->id
-            && $item->status === 'envoyee' && ! $conflit
-            && $site->publication === \App\Enums\Publication::Publiee
-            && in_array($item->section, \App\Actions\Pages\PublierBrouillon::RUBRIQUES_ADMISSIBLES, true))
+        @if ($aPublier)
             <form method="post" action="{{ route('admin.rubriques.publier-fondateur', [$site, $item]) }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <input type="hidden" name="demande" value="{{ $item->id }}">
-                <label>Pourquoi publier cette correction (gardé en privé) <input type="text" name="motif" value="{{ $ecrit['publier'] ?? '' }}" required minlength="3" maxlength="500"></label>
-                <label><input type="checkbox" name="confirmer" value="1" required> Je confirme : cette correction part sur la page publique.</label>
-                <button type="submit">Publier cette correction</button>
+                @if ($photoProposee)
+                    {{-- L'origine de la photo, déjà donnée, dit pourquoi elle paraît. --}}
+                    <input type="hidden" name="motif" value="Photo : {{ $item->evidence['source'] ?? 'origine non notée' }}">
+                    <label><input type="checkbox" name="confirmer" value="1" required> J’ai regardé la photo : aucun enfant ni personne reconnaissable, aucun numéro privé lisible.</label>
+                @else
+                    <label>{{ $retrait ? 'Pourquoi le retirer' : 'Pourquoi publier cette correction' }} (gardé en privé) <input type="text" name="motif" value="{{ $ecrit['publier'] ?? '' }}" required minlength="3" maxlength="500"></label>
+                    <label><input type="checkbox" name="confirmer" value="1" required> Je confirme : {{ $retrait ? 'cela disparaît de la page publique.' : 'cette correction part sur la page publique.' }}</label>
+                @endif
+                <button type="submit" @if ($retrait) value="retirer" @endif>{{ $retrait ? 'Retirer de la page' : ($photoProposee ? 'Publier cette photo' : 'Publier cette correction') }}</button>
+            </form>
+        @endif
+        @if ($avecLaPage)
+            <p>{{ $photoProposee ? 'Cette photo' : 'Ce changement' }} paraîtra avec la première publication de la page. <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</a></p>
+        @endif
+        @if ($peutAnnuler)
+            <form method="post" action="{{ $action }}">
+                @csrf
+                @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
+                <input type="hidden" name="geste" value="annuler">
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <button type="submit" value="retirer">Annuler</button>
             </form>
         @endif
     @endif

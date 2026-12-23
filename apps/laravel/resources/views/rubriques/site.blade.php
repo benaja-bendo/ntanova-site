@@ -2,6 +2,7 @@
 @use('App\Actions\Rubriques\ElementRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Models\PageProposal')
+@use('App\Models\SchoolReportPhoto')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 @php
@@ -11,6 +12,9 @@
     $lienRetirer = fn (string $cle): string => AdressesEcole::rubriqueRetirer($site, $cle, $mandat);
     $boutonEnvoi = $mandat ? 'Envoyer pour vérification' : 'Envoyer en relecture';
     $ecole = $site->institution;
+    $enLigne = $site->publication === \App\Enums\Publication::Publiee && $site->public_number;
+    // Sans compte d'école, le fondateur prépare puis publie lui-même : ses boutons le disent.
+    $publieSeul = $enLigne && $peutPublierFondateur && $sansRepresentation;
     $cyclesActifs = $site->cycles->pluck('cycle')->all();
     $languesActives = $site->teaching_languages ?? [];
     $horairesActifs = $site->shifts ?? [];
@@ -40,7 +44,7 @@
     <p class="contexte"><strong>{{ $ecole->name }}</strong>@if ($site->label) · {{ $site->label }}@endif @if ($site->public_number) · nº {{ $site->public_number }} @else · Brouillon (non publié) @endif</p>
     <p>
         <a href="{{ $routeMaPage }}">← Retour à Ma page</a> ·
-        @if ($site->publication === \App\Enums\Publication::Publiee && $site->public_number)
+        @if ($enLigne)
             <a href="{{ $site->adressePublique() }}/">Voir la page publique</a> ·
         @elseif (! $mandat)
             <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</a> ·
@@ -131,20 +135,37 @@
                     <strong>{{ ContenuRubrique::GENRES_MEDIA[$media->kind] ?? ($media->kind === 'signboard' ? 'Photo d’enseigne' : $media->kind) }}</strong>@if ($media->caption) · {{ $media->caption }}@endif
                     @if ($estMasquee)<span class="pastille-etat pastille-urgent">Masquée en public · Retrait urgent en relecture</span>@endif
                 </p>
-                @if (! $estMasquee)
+                @if (! $estMasquee && $enLigne)
                     <p><img src="{{ route('annuaire.media', [$site->public_number, $media->public_code, 'apercu']) }}" alt="{{ $media->alt_text ?: ($media->caption ?: 'Photo') }}" width="220"></p>
                 @endif
                 @if (! $estMasquee && ($media->kind !== 'logo' || $peutLogo))
                     <form method="post" action="{{ $lienRetirer('photos') }}">
                         @csrf
                         <input type="hidden" name="cible" value="{{ $media->id }}">
-                        <button type="submit" value="retirer">Demander le retrait</button>
+                        <button type="submit" value="retirer">{{ $publieSeul ? 'Retirer cette photo' : 'Demander le retrait' }}</button>
                     </form>
                 @endif
             </article>
         @empty
             <p>Aucune photo ou logo publié sur ce site.</p>
         @endforelse
+        @if ($photosReleve->isNotEmpty())
+            <h2 id="photos-releve">Photos prises par le relais</h2>
+            <p class="indication">Elles restent privées tant que vous n’en choisissez pas une.</p>
+            @foreach ($photosReleve as $photo)
+                <article class="dossier photo-a-choisir" id="releve-{{ $photo->id }}">
+                    <img src="{{ route('admin.signalements.photo', [$photo->school_report_id, $photo]) }}" width="{{ $photo->width }}" height="{{ $photo->height }}" loading="lazy" alt="{{ SchoolReportPhoto::ROLES[$photo->role] }}">
+                    <form method="post" action="{{ route('admin.rubriques.photo-releve', [$site, $photo]) }}">
+                        @csrf
+                        <p><strong>{{ SchoolReportPhoto::ROLES[$photo->role] }}</strong><br><span class="indication">Prise sur place le {{ Enseignement::date($photo->taken_at) }}</span></p>
+                        <x-erreur :champ="'releve-'.$photo->id" viser/>
+                        <label><input type="checkbox" name="controle_personnes" value="1" required> Sans enfant ni personne reconnaissable (obligatoire)</label>
+                        <button name="kind" value="cover">Utiliser comme couverture</button>
+                        <button name="kind" value="gallery" class="secondaire">Ajouter à la galerie</button>
+                    </form>
+                </article>
+            @endforeach
+        @endif
     @elseif ($rubrique === 'admissions')
         @forelse ($site->admissions ?? [] as $dossier)
             <article class="dossier">
@@ -490,15 +511,30 @@
             <label for="ph-alt">Description alternative (facultative)</label>
             <input id="ph-alt" type="text" name="alt_text" maxlength="160" value="{{ $saisi('alt_text') }}">
             <x-erreur champ="alt_text" viser/>
-            <label for="ph-source">Origine de l’image (privé, facultatif)</label>
-            <input id="ph-source" type="text" name="source" maxlength="200" value="{{ $saisi('source') }}">
-            <x-erreur champ="source" viser/>
+            @if ($mandat)
+                <label for="ph-source">Origine de l’image (privé, facultatif)</label>
+                <input id="ph-source" type="text" name="source" maxlength="200" value="{{ $saisi('source') }}">
+                <x-erreur champ="source" viser/>
+            @else
+                <label for="ph-droit">Pourquoi cette photo peut paraître (obligatoire)</label>
+                <select id="ph-droit" name="droit" required aria-describedby="ph-droit-aide">
+                    <option value="">Choisir</option>
+                    @foreach (ContenuRubrique::DROITS_PHOTO as $cle => $libelle)
+                        <option value="{{ $cle }}" @selected($saisi('droit') === $cle)>{{ $libelle }}</option>
+                    @endforeach
+                </select>
+                <span class="champ-aide" id="ph-droit-aide">Jamais une image prise sur Google Maps, Facebook ou un moteur de recherche.</span>
+                <x-erreur champ="droit" viser/>
+                <label for="ph-source">D’où elle vient, gardé en privé (obligatoire)</label>
+                <input id="ph-source" type="text" name="source" maxlength="200" value="{{ $saisi('source') }}" required placeholder="Envoyée par le directeur le 20 décembre">
+                <x-erreur champ="source" viser/>
+            @endif
             <label>
                 <input type="checkbox" name="controle_personnes" value="1" required>
                 Sans enfant ni personne reconnaissable, et autorisée à la publication (obligatoire).
             </label>
             <x-erreur champ="controle_personnes" viser/>
-            <button type="submit">{{ $boutonEnvoi }}</button>
+            <button type="submit">{{ $publieSeul ? 'Voir ce que ça donne' : $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'admissions')
         <form method="post" action="{{ $lienEnregistrer('admissions') }}" aria-labelledby="formulaire-rubrique">

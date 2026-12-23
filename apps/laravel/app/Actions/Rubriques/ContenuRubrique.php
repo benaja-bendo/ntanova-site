@@ -15,8 +15,11 @@ use App\Models\PublicationAgreement;
 use App\Models\User;
 use App\Support\Enseignement;
 use App\Support\TelephoneCongo;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -32,6 +35,16 @@ final class ContenuRubrique
     ];
 
     public const FORMATS_PHOTO = ['image/jpeg', 'image/png', 'image/webp'];
+
+    /** Ce qui autorise NTanova à montrer une image. Une image trouvée en ligne n'a pas sa place ici. */
+    public const DROITS_PHOTO = [
+        'ntanova' => 'Prise par NTanova ou par un relais',
+        'ecole' => 'Donnée par l’école pour sa page',
+        'auteur' => 'Donnée par son auteur, qui accepte',
+    ];
+
+    /** En dessous, l'image serait floue : le petit côté, en pixels. */
+    private const PETIT_COTE = ['logo' => 90, 'cover' => 400, 'gallery' => 300];
 
     public const SUJETS_MEDIA = [
         'batiment' => 'Bâtiment',
@@ -210,7 +223,7 @@ final class ContenuRubrique
             'equipements' => $this->validerEquipements($site, $champs, $surPlace),
             'places_effectifs' => $this->validerPlacesEffectifs($site, $champs),
             'mot_direction' => $this->validerMotDirection($champs),
-            'photos' => $this->validerPhoto($site, $champs, $fichier),
+            'photos' => $this->validerPhoto($site, $champs, $parEcole, $surPlace, $fichier),
             'admissions' => $this->validerAdmission($site, $champs),
             'agrements' => $this->validerAgrement($site, $champs, $parEcole),
             'actualites' => $this->validerActualite($site, $champs, $parEcole),
@@ -691,18 +704,21 @@ final class ContenuRubrique
     /** @param array<string,mixed> $champs
      * @return array{payload:array<string,mixed>,evidence:array<string,mixed>|null,target_key:?string,kind:string,touche_commun:bool}
      */
-    private function validerPhoto(Campus $site, array $champs, ?UploadedFile $fichier): array
+    private function validerPhoto(Campus $site, array $champs, bool $parEcole, bool $surPlace, ?UploadedFile $fichier): array
     {
         $donnees = Validator::make($champs + ['fichier' => $fichier], [
             'kind' => ['required', 'in:'.implode(',', array_keys(self::GENRES_MEDIA))],
             'subject' => ['nullable', 'in:logo,'.implode(',', array_keys(self::SUJETS_MEDIA))],
             'caption' => ['nullable', 'string', 'max:160'],
             'alt_text' => ['nullable', 'string', 'max:160'],
-            'source' => ['nullable', 'string', 'max:200'],
+            'droit' => [$parEcole ? 'exclude' : 'required', 'in:'.implode(',', array_keys(self::DROITS_PHOTO))],
+            'source' => [$parEcole ? 'nullable' : 'required', 'string', 'max:200'],
             'controle_personnes' => ['accepted'],
             'fichier' => ['bail', 'required', 'file', 'max:'.self::photoMo() * 1024, 'mimetypes:'.implode(',', self::FORMATS_PHOTO)],
         ], [
             'kind.required' => 'Choisissez où ira cette photo.',
+            'droit.*' => 'Dites pourquoi cette photo peut paraître.',
+            'source.required' => 'Notez d’où vient cette photo, par exemple « Envoyée par le directeur le 20 décembre ».',
             'controle_personnes.accepted' => 'Confirmez qu’aucun enfant ni personne reconnaissable n’apparaît et que la photo est autorisée.',
             'fichier.required' => 'Choisissez une image (JPEG, PNG ou WebP).',
             'fichier.uploaded' => 'La photo n’est pas arrivée en entier. Choisissez-la de nouveau : '.self::photoMo().' Mo au plus.',
@@ -721,11 +737,18 @@ final class ContenuRubrique
         }
 
         try {
-            $preparee = (new GenererWebp)->handle($reel);
+            $preparee = (new GenererWebp)->handle($reel, CampusMedia::grandCote($kind));
         } catch (RepriseImpossible $e) {
             report($e);
             throw ValidationException::withMessages(['fichier' => 'Cette photo est abîmée ou trop grande. Reprenez-la en qualité normale, ou choisissez-en une autre.']);
         }
+        ['width' => $largeur, 'height' => $hauteur] = $preparee;
+        if (min($largeur, $hauteur) < self::PETIT_COTE[$kind]) {
+            throw ValidationException::withMessages(['fichier' => "Cette image est trop petite ({$largeur} × {$hauteur} pixels) : elle serait floue. Choisissez-en une d’au moins ".self::PETIT_COTE[$kind].' pixels de côté.']);
+        }
+
+        $empreinte = hash('sha256', $preparee['image']);
+        $this->refuserPhotoConnue($site, $kind, $empreinte);
 
         $cle = Str::uuid()->toString();
         $chemin = 'media/propositions/'.$cle.'.webp';
@@ -749,21 +772,33 @@ final class ContenuRubrique
                     'subject' => $subject,
                     'caption' => $caption,
                     'alt_text' => $alt,
-                    'width' => $preparee['width'],
-                    'height' => $preparee['height'],
-                ],
+                    'width' => $largeur,
+                    'height' => $hauteur,
+                ] + ($surPlace ? ['pris_le' => $champs['pris_le']] : []),
                 'fichier' => [
                     'storage_path' => $chemin,
                     'thumb_path' => $apercu,
-                    'sha256' => hash('sha256', $preparee['image']),
+                    'sha256' => $empreinte,
                     'thumb_sha256' => hash('sha256', $preparee['apercu']),
                 ],
             ],
-            'evidence' => [
-                'controle_personnes' => true,
-                'source' => $source,
-            ],
+            'evidence' => ['controle_personnes' => true, 'source' => $source] + (isset($donnees['droit']) ? ['droit' => $donnees['droit']] : [])
+                + ($surPlace ? ['photo_releve' => $champs['photo_releve'], 'numero_enseigne' => $champs['numero_enseigne']] : []),
         ];
+    }
+
+    /** Deux appuis sur le même bouton, ou la même image choisie de nouveau, ne font ni deux demandes ni deux photos. */
+    private function refuserPhotoConnue(Campus $site, string $genre, string $empreinte): void
+    {
+        $enLigne = CampusMedia::query()->actifs()->where('kind', $genre)->where('sha256', $empreinte)
+            ->where(fn (Builder $q) => $q->where('campus_id', $site->id)->orWhere('institution_id', $site->institution_id))->exists();
+        $enAttente = ! $enLigne && CampusSectionProposal::query()->aSuivre()->where('campus_id', $site->id)
+            ->where('section', 'photos')->where('operation', 'enregistrer')->get()
+            ->contains(fn (CampusSectionProposal $autre): bool => ($autre->payload['fichier']['sha256'] ?? null) === $empreinte
+                && ($autre->payload['apres']['kind'] ?? null) === $genre);
+        if ($enLigne || $enAttente) {
+            throw ValidationException::withMessages(['fichier' => $enLigne ? 'Cette photo est déjà sur la page.' : 'Cette photo est déjà envoyée : elle attend plus bas, dans le suivi.']);
+        }
     }
 
     /** @param array<string,mixed> $champs
@@ -1360,8 +1395,10 @@ final class ContenuRubrique
         $id = Str::uuid()->toString();
         $destImage = 'media/public/'.$id.'.webp';
         $destThumb = 'media/public/'.$id.'-apercu.webp';
-        $disque->move($srcImage, $destImage);
-        $disque->move($srcThumb, $destThumb);
+        // Copiés ici, effacés après : une publication reprise ou annulée retrouve toujours ses fichiers.
+        $disque->copy($srcImage, $destImage);
+        $disque->copy($srcThumb, $destThumb);
+        DB::afterCommit(fn () => $disque->delete([$srcImage, $srcThumb]));
 
         $media = new CampusMedia;
         $media->id = $id;
@@ -1369,7 +1406,8 @@ final class ContenuRubrique
         $media->institution_id = $kind === 'logo' ? $site->institution_id : null;
         $media->kind = $kind;
         $media->subject = $apres['subject'];
-        $media->source = $item->membership_id ? 'ecole' : 'assistee';
+        $media->source = $item->membership_id ? 'ecole' : (isset($apres['pris_le']) ? 'terrain' : 'assistee');
+        $media->taken_at = isset($apres['pris_le']) ? Carbon::parse($apres['pris_le']) : null;
         $media->storage_path = $destImage;
         $media->thumb_path = $destThumb;
         $media->sha256 = $fichier['sha256'];

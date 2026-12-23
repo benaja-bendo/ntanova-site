@@ -10,6 +10,7 @@ use App\Actions\Rubriques\ElementRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\PermissionEcole;
+use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
@@ -63,6 +64,8 @@ final class RubriqueController extends Controller
             'peutPublierFondateur' => ! $mandat && $acteur->peutEnInterne('publier_sans_compte'),
             'sansRepresentation' => ! $mandat && $this->representation->estSansRepresentation($site),
             'jour' => ContenuRubrique::jour(),
+            'photosReleve' => $rubrique === 'photos' && ! $mandat && $acteur->peutEnInterne('decider')
+                ? $this->proposer->photosAChoisir($acteur, $site->id) : collect(),
             'horairesEnCours' => $rubrique === 'enseignement'
                 ? PageProposal::query()->where('campus_id', $site->id)->whereIn('status', PageProposal::EN_COURS)->first() : null,
         ]);
@@ -78,7 +81,7 @@ final class RubriqueController extends Controller
             return $rendre('#ajout-'.$request->post('ajouter'));
         }
         try {
-            $this->proposer->enregistrer(
+            $item = $this->proposer->enregistrer(
                 $request->user(),
                 $site->id,
                 $rubrique,
@@ -90,11 +93,49 @@ final class RubriqueController extends Controller
             return $rendre()->withErrors($erreur->validator);
         }
 
-        $message = $mandat
-            ? 'Demande envoyée pour vérification. La page publique reste inchangée avant validation.'
-            : 'Proposition envoyée en relecture. La page publique reste inchangée avant validation.';
+        $message = match (true) {
+            $mandat !== null => 'Demande envoyée pour vérification. La page publique reste inchangée avant validation.',
+            $rubrique === 'photos' && $this->fondateurSeul($request, $site) => $this->photoPrete($site),
+            default => 'Proposition envoyée en relecture. La page publique reste inchangée avant validation.',
+        };
 
-        return redirect($retour)->with('status', $message);
+        return redirect($retour.$this->ancre($item))->with('status', $message);
+    }
+
+    /** Une photo prise par un relais, choisie pour la page. */
+    public function photoDuReleve(Request $request, string $site, string $photo): RedirectResponse
+    {
+        $retour = route('admin.rubriques.site', [$site, 'photos']);
+        try {
+            $item = $this->proposer->photoDuReleve($request->user(), $site, $photo, $request->post());
+        } catch (ValidationException $erreur) {
+            return redirect($retour.'#releve-'.$photo)->withErrors(['releve-'.$photo => $erreur->validator->errors()->first()]);
+        }
+
+        return redirect($retour.$this->ancre($item))->with('status', $this->photoPrete($item->campus));
+    }
+
+    private function photoPrete(Campus $site): string
+    {
+        return $site->publication === Publication::Publiee
+            ? 'Photo prête, pas encore en ligne. Vérifiez comment elle paraîtra.'
+            : 'Photo prête. Elle paraîtra avec la première publication de la page.';
+    }
+
+    /** Personne d'autre ne relira : les messages le disent. */
+    private function fondateurSeul(Request $request, Campus $site): bool
+    {
+        return $request->user()->peutEnInterne('publier_sans_compte') && $this->representation->estSansRepresentation($site);
+    }
+
+    /** NTanova voit aussitôt ce que deviendra la photo, et le bouton qui la publie, sans les chercher en bas de la page. */
+    private function ancre(CampusSectionProposal $item): string
+    {
+        return match (true) {
+            $item->section !== 'photos' || $item->membership_id !== null => '',
+            ($item->payload['apres']['kind'] ?? null) === 'cover' => '#cadrage-'.$item->id,
+            default => '#demande-'.$item->id,
+        };
     }
 
     public function retirer(Request $request): RedirectResponse
@@ -102,11 +143,13 @@ final class RubriqueController extends Controller
         [$site, $mandat, $rubrique] = $this->resoudreAvecRubrique($request);
         $retour = AdressesEcole::rubrique($site, $rubrique, $mandat);
         $cible = $request->validate(['cible' => 'required|string|max:120'])['cible'];
-        $this->proposer->retirer($request->user(), $site->id, $rubrique, $cible, $mandat?->id);
+        $item = $this->proposer->retirer($request->user(), $site->id, $rubrique, $cible, $mandat?->id);
 
-        return redirect($retour)->with('status', $mandat
-            ? 'Demande de retrait envoyée pour vérification.'
-            : 'Demande de retrait envoyée en relecture.');
+        return redirect($retour.$this->ancre($item))->with('status', match (true) {
+            $mandat !== null => 'Demande de retrait envoyée pour vérification.',
+            $rubrique === 'photos' && $site->publication === Publication::Publiee && $this->fondateurSeul($request, $site) => 'Retrait prêt, pas encore fait. Confirmez-le plus bas.',
+            default => 'Demande de retrait envoyée en relecture.',
+        });
     }
 
     public function agir(Request $request, SuivreRubrique $suivi): RedirectResponse

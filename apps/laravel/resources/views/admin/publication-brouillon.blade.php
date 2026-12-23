@@ -51,6 +51,7 @@
                 <details @unless (in_array($prop->section, ElementRubrique::DANS_LA_FICHE, true)) open @endunless>
                     <summary>{{ ContenuRubrique::resume($prop) }}</summary>
                     <x-comparaison :comparaison="app(ComparerRubrique::class)->handle($prop, $site)"/>
+                    <x-alerte-enseigne :item="$prop"/>
                 </details>
             @endforeach
             @if ($preparee->snapshot['propositions_exclues'] ?? [])

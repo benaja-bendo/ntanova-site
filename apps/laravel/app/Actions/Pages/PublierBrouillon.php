@@ -30,6 +30,7 @@ final class PublierBrouillon
         'enseignement',
         'equipements',
         'places_effectifs',
+        'photos',
         'admissions',
         'agrements',
     ];
@@ -126,7 +127,7 @@ final class PublierBrouillon
 
         $ineligibles = [];
         if ($photosPrivees > 0) {
-            $ineligibles[] = $photosPrivees.' photo(s) de travail de relevé conservée(s) privée(s) (non publiées).';
+            $ineligibles[] = 'Les photos du relevé que vous n’avez pas choisies.';
         }
         if ($contactsPrives > 0) {
             $ineligibles[] = $contactsPrives.' contact(s) privé(s) de direction conservé(s) hors page publique.';
@@ -154,7 +155,7 @@ final class PublierBrouillon
         if (! $site->public_phone_agreed_on) {
             $inconnus[] = 'Téléphone public autorisé absent.';
         }
-        if ($site->media->isEmpty()) {
+        if ($site->media->isEmpty() && ! $admissibles->contains('section', 'photos')) {
             $inconnus[] = 'Aucune photographie publique autorisée.';
         }
 

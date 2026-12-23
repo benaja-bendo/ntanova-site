@@ -103,9 +103,10 @@ test('la copie des images ne lie que les fichiers autorisés du bon propriétair
         expect(hash('sha256', $contenu))->toBe($couverture->{$empreinte});
         [$largeur, $hauteur, $type] = getimagesizefromstring($contenu);
         expect($type)->toBe(IMAGETYPE_WEBP);
-        expect($largeur)->toBe(2 * $hauteur);
-        expect($largeur)->toBeLessThanOrEqual($cle === 'thumb_path' ? 480 : 740);
+        // La couverture s'affiche en large : son aperçu garde les 740 px de l'original.
+        expect([$largeur, $hauteur])->toBe([740, 370]);
     }
+    expect(array_slice(getimagesizefromstring($disque->get($site->media()->where('kind', 'gallery')->sole()->thumb_path)), 0, 2))->toBe([440, 220]);
     expect(Storage::disk('releves')->get('ecoles/couverture.png'))->toContain('META-PRIVEES');
 });
 
@@ -169,7 +170,7 @@ test('aucun fichier cible préexistant ne peut être écrasé même s’il porte
     $disque = Storage::disk('local');
     $id = $source->table('campus_media')->sole()->id;
     $code = 'm-'.substr(hash('sha256', 'image:'.$id), 0, 20);
-    $rendus = (new GenererWebp)->handle($repertoire.'ecoles/couverture.png');
+    $rendus = (new GenererWebp)->handle($repertoire.'ecoles/couverture.png', CampusMedia::grandCote('cover'));
     $chemin = 'annuaire/'.$code.'-apercu-'.hash('sha256', $rendus['apercu']).'.webp';
     $disque->put($chemin, 'À conserver');
 

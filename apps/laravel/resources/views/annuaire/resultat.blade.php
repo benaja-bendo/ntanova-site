@@ -5,7 +5,13 @@
 @endphp
 <article class="resultat panneau" data-resultat="{{ $site->public_number }}" id="site-{{ $site->public_number }}">
     <a class="nom-public" href="{{ $url }}">
-        <x-rond-ecole :ecole="$site->institution"/>
+        @if($site->getAttribute('vignette'))
+            <span class="rond-ecole avec-photo" aria-hidden="true">
+                <img src="{{ route('annuaire.media', [$site->public_number, $site->getAttribute('vignette'), 'vignette']) }}" alt="" width="64" height="64" loading="lazy">
+            </span>
+        @else
+            <x-rond-ecole :ecole="$site->institution"/>
+        @endif
         <div>
             <h3>{{ $site->institution->name }}</h3>
             @if($localite)<p>{{ $localite }}</p>@endif

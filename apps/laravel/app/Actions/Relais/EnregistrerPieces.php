@@ -113,8 +113,8 @@ final class EnregistrerPieces
     public function lire(SchoolReport $rapport, string $photo): Response
     {
         $piece = $rapport->photos()->findOrFail($photo);
-        $contenu = Storage::disk(config('espaces.disque'))->get($piece->path);
-        abort_unless($contenu !== null && hash_equals($piece->sha256, hash('sha256', $contenu)), 503);
+        $contenu = $piece->octets();
+        abort_if($contenu === null, 503);
 
         return response($contenu, 200, [
             'Content-Type' => $piece->mime, 'Cache-Control' => 'private, no-store',

@@ -100,6 +100,7 @@ final class ElementRubrique
             + ['cycles' => $site->cycles()->actifs()->pluck('cycle')->all()] + $site->only(['teaching_languages', 'shifts', 'surveyed_at', 'curriculum_note'])
             + $ecole->only(['founded_year', 'website_url', 'facebook_url', 'facebook_public'])
             + $site->only(['latitude', 'longitude', 'position_source']) + ['facts' => $site->facts ?? []];
+        $photos = [];
         foreach ($retenues as $item) {
             $contenu = $item->payload;
             $apres = $contenu['apres'] ?? [];
@@ -108,8 +109,12 @@ final class ElementRubrique
                 // Sans origine nouvelle, celle de la position en place reste.
                 'localisation' => Arr::whereNotNull(Arr::only($apres, 'position_source')) + Arr::except($apres, 'position_source'),
                 'equipements' => ['facts' => ContenuRubrique::equipementsApres($dit['facts'], $contenu)],
+                'photos' => [],
                 default => $apres,
             }, $dit));
+            if ($item->section === 'photos') {
+                $photos[] = $this->cible($item);
+            }
         }
         $dit['kind'] = $dit['kind'] === 'non_indique' ? null : $dit['kind'];
         $dit['facebook_url'] = $dit['facebook_public'] ? $dit['facebook_url'] : null;
@@ -125,7 +130,7 @@ final class ElementRubrique
             'Position GPS' => $dit['latitude'] === null ? null
                 : $dit['latitude'].', '.$dit['longitude'].' · '.(ContenuRubrique::SOURCES_POSITION[$dit['position_source'] ?? ''] ?? 'Origine non précisée'),
             'Équipements' => $dit['facts'] === [] ? null : $this->texteLignes('equipements', $dit['facts']),
-        ];
+        ] + ($photos === [] ? [] : ['Photos' => implode(', ', $photos)]);
     }
 
     public function conflit(CampusSectionProposal $item, Campus $site): ?ConflitElement

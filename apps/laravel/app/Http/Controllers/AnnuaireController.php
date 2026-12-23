@@ -15,12 +15,12 @@ final class AnnuaireController extends Controller
     public function index(Request $request, ChercherSites $recherche): View
     {
         $criteres = Criteres::depuis($request);
-        $sites = $recherche->requete($criteres)->paginate(12)->withPath(route('annuaire').'/')->appends($criteres->valeurs);
+        $sites = $recherche->requete($criteres)->avecVignette()->paginate(12)->withPath(route('annuaire').'/')->appends($criteres->valeurs);
         abort_if($sites->currentPage() > $sites->lastPage(), 404);
         $filtres = $recherche->filtres();
         $autres = collect();
         if ($sites->onFirstPage() && $criteres->texte->langues() && ! in_array('bilingue', $criteres->texte->mots, true)) {
-            $autres = $recherche->requete($criteres, true)->whereNotIn('campuses.id', $sites->getCollection()->modelKeys())->limit(4)->get();
+            $autres = $recherche->requete($criteres, true)->avecVignette()->whereNotIn('campuses.id', $sites->getCollection()->modelKeys())->limit(4)->get();
         }
         $propositions = $sites->total() ? [] : $recherche->propositions($criteres);
         $indexable = ! Arr::except($criteres->valeurs, ['page']);

@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Reprise\GenererWebp;
 use App\Models\Campus;
 use App\Models\CampusMedia;
 use App\Models\CampusSectionProposal;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class MediaPublicController extends Controller
@@ -33,30 +35,24 @@ final class MediaPublicController extends Controller
     }
 
     /** Le chemin servi est opaque. Même un lien déjà partagé repasse par les droits du site. */
-    public function __invoke(string $numero, string $code, string $taille): BinaryFileResponse
+    public function __invoke(string $numero, string $code, string $taille): BinaryFileResponse|Response
     {
         $site = Campus::query()->publiques()->where('public_number', $numero)->firstOrFail(['id', 'institution_id']);
-        $media = CampusMedia::query()->actifs()->where('public_code', $code)
+        $media = CampusMedia::query()->visibles()->where('public_code', $code)
             ->where(fn ($q) => $q->where('campus_id', $site->id)->orWhere('institution_id', $site->institution_id))
             ->firstOrFail();
-        $masqueUrgent = CampusSectionProposal::query()->aSuivre()
-            ->where('institution_id', $site->institution_id)->where('section', 'photos')
-            ->where('urgent', true)->where('target_key', $media->id)->exists();
-        abort_if($masqueUrgent, 404);
-        $petit = $taille === 'apercu' && $media->thumb_path;
-        $disque = Storage::disk('local');
-        $cle = $petit ? $media->thumb_path : $media->storage_path;
-        $empreinte = $petit ? $media->thumb_sha256 : $media->sha256;
-        abort_unless($cle && ! str_contains($cle, '..') && $disque->exists($cle), 404);
-        $chemin = $disque->path($cle);
-        abort_unless($empreinte && hash_equals($empreinte, hash_file('sha256', $chemin))
-            && mime_content_type($chemin) === 'image/webp', 404);
+        $fichier = $media->fichier($taille !== 'grand');
+        abort_if($fichier === null, 404);
+        ['chemin' => $chemin, 'empreinte' => $empreinte] = $fichier;
 
-        $reponse = response()->file($chemin, [
-            'Content-Type' => 'image/webp',
-            'Cache-Control' => 'public, max-age=300, must-revalidate',
-        ]);
-        $reponse->setEtag($empreinte);
+        $entetes = ['Content-Type' => 'image/webp', 'Cache-Control' => 'public, max-age=300, must-revalidate'];
+        $vignette = $taille === 'vignette';
+        // Taillée une fois pour chaque aperçu : une liste de douze écoles ne le relit pas à chaque visite.
+        $reponse = $vignette
+            ? response(base64_decode(Cache::remember('vignette:'.$empreinte, now()->addMonth(),
+                fn (): string => base64_encode((new GenererWebp)->vignette($chemin)))), 200, $entetes)
+            : response()->file($chemin, $entetes);
+        $reponse->setEtag($vignette ? 'v-'.$empreinte : $empreinte);
         $reponse->isNotModified(request());
 
         return $reponse;

@@ -4,13 +4,21 @@ namespace App\Actions\Rubriques;
 
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
+use App\Models\CampusMedia;
 use App\Models\CampusSectionProposal;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
+use App\Models\SchoolReport;
+use App\Models\SchoolReportPhoto;
 use App\Models\User;
+use App\Support\Enseignement;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class ProposerRubrique
@@ -100,6 +108,67 @@ final class ProposerRubrique
 
             return $this->envoyer($item, $agent);
         }, 3);
+    }
+
+    /** Les photos de relevé encore à choisir : ni en attente, ni déjà sur la page. Retirée de la page, une photo redevient libre.
+     * @return Collection<int,SchoolReportPhoto>
+     */
+    public function photosAChoisir(User $acteur, string $siteId): Collection
+    {
+        $photos = new Collection($this->relevesAvecPhotos($acteur, $siteId)->flatMap(fn (SchoolReport $releve): array => $releve->photos->all())->all());
+        if ($photos->isEmpty()) {
+            return $photos;
+        }
+        $enLigne = CampusMedia::query()->actifs()->where('campus_id', $siteId)->pluck('id');
+        $prises = CampusSectionProposal::query()->where('campus_id', $siteId)->where('section', 'photos')->where('operation', 'enregistrer')->get()
+            ->filter(fn (CampusSectionProposal $item): bool => in_array($item->status, CampusSectionProposal::EN_COURS, true) || $enLigne->contains($item->payload['media_id'] ?? null))
+            ->map(fn (CampusSectionProposal $item): ?string => $item->evidence['photo_releve'] ?? null)->filter();
+
+        return $photos->whereNotIn('id', $prises->all())->values();
+    }
+
+    /** Les relevés rattachés à ce site, avec les photos qui peuvent montrer l'école. Son auteur n'y revient jamais lui-même.
+     * @return Collection<int,SchoolReport>
+     */
+    private function relevesAvecPhotos(User $acteur, string $siteId): Collection
+    {
+        return SchoolReport::query()->where('campus_id', $siteId)->where('origin', 'relais')->where('status', 'rattache')
+            ->where('author_id', '!=', $acteur->id)
+            ->whereHas('photos', $montrables = fn (Builder|HasMany $q) => $q->whereIn('role', array_keys(SchoolReportPhoto::POUR_LA_PAGE)))
+            ->with(['photos' => $montrables])->orderByDesc('created_at')->get();
+    }
+
+    /**
+     * Une photo de relevé reste dans son dossier. Une copie, choisie à la main, est proposée à la page.
+     *
+     * @param  array<string,mixed>  $champs
+     */
+    public function photoDuReleve(User $acteur, string $siteId, string $photoId, array $champs): CampusSectionProposal
+    {
+        abort_unless($acteur->peutEnInterne('decider'), 403);
+        $releve = $this->relevesAvecPhotos($acteur, $siteId)->first(fn (SchoolReport $r): bool => $r->photos->contains('id', $photoId));
+        $photo = $releve?->photos->find($photoId);
+        abort_unless($releve && $photo, 404);
+        $octets = $photo->octets();
+        abort_if($octets === null, 503);
+
+        $copie = (string) tempnam(sys_get_temp_dir(), 'nt_releve_');
+        file_put_contents($copie, $octets);
+        try {
+            return $this->enregistrer($acteur, $siteId, 'photos', null, [
+                'kind' => $champs['kind'] ?? null,
+                'controle_personnes' => $champs['controle_personnes'] ?? null,
+                'subject' => SchoolReportPhoto::POUR_LA_PAGE[$photo->role],
+                'alt_text' => Str::limit(SchoolReportPhoto::ROLES[$photo->role].' · '.$releve->school_name, 157),
+                'droit' => 'ntanova',
+                'source' => 'Relevé sur place du '.Enseignement::date($photo->taken_at),
+                'photo_releve' => $photo->id,
+                'pris_le' => $photo->taken_at,
+                'numero_enseigne' => $photo->role === 'signboard' && filled($releve->evidence['numeroEnseigne'] ?? null),
+            ], new UploadedFile($copie, 'releve', $photo->mime, null, true), true);
+        } finally {
+            @unlink($copie);
+        }
     }
 
     public function retirer(User $acteur, string $siteId, string $rubrique, string $cible, ?string $mandatId): CampusSectionProposal

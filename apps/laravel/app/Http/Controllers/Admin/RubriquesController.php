@@ -105,6 +105,6 @@ final class RubriquesController extends Controller
             return back()->withInput()->withErrors($erreur->validator);
         }
 
-        return back()->with('status', 'Correction publiée. La page publique se vérifie toute seule dans les cinq minutes.');
+        return back()->with('status', 'C’est fait. La page publique se vérifie toute seule dans les cinq minutes.');
     }
 }

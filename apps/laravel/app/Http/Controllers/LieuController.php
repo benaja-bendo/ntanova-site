@@ -58,7 +58,7 @@ final class LieuController extends Controller
         $criteres = new Criteres($lieu['criteres']);
         $page = $request->query('page', 1);
         abort_unless(is_numeric($page) && preg_match('/^[1-9]\d{0,4}$/D', (string) $page), 400);
-        $sites = $recherche->requete($criteres)->paginate(12, page: (int) $page)->withPath($lieu['lien']);
+        $sites = $recherche->requete($criteres)->avecVignette()->paginate(12, page: (int) $page)->withPath($lieu['lien']);
         abort_if($sites->currentPage() > $sites->lastPage(), 404);
         $canonique = AdressesPubliques::absolue($lieu['lien'].($page > 1 ? '?page='.$page : ''));
         $nom = implode(', ', [$lieu['nom'], ...array_reverse(array_values($lieu['parents']))]);

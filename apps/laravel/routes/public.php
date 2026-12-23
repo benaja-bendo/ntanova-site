@@ -25,6 +25,7 @@ Route::controller(ReferencementController::class)->group(function () {
 Route::controller(PartageController::class)->prefix('partage')->where(['numero' => '[1-9][0-9]{5}', 'slug' => '[a-z0-9-]+'])->group(function () {
     Route::get('/ntanova.png', 'image');
     Route::get('/ecoles/{slug}-{numero}.png', 'image');
+    Route::get('/photos/{numero}/{code}.jpg', 'photo')->where('code', '[a-z0-9-]{1,80}')->name('partage.photo');
     Route::get('/qr/{numero}.svg', 'qr');
     Route::get('/affiche/{numero}', 'affiche');
 });
@@ -54,6 +55,6 @@ Route::get('/photos/{id}.webp', [MediaPublicController::class, 'ancienne'])->whe
 Route::get('/photos/vignettes/{id}-{format}.webp', [MediaPublicController::class, 'ancienne'])->whereUuid('id')->whereIn('format', ['large', 'carree']);
 Route::get('/medias/{id}-{format}.webp', [MediaPublicController::class, 'ancienne'])->whereUuid('id')->whereIn('format', ['vignette', 'carree', 'couverture', 'logo', 'grande']);
 Route::get('/medias/{numero}/{code}/{taille}.webp', MediaPublicController::class)
-    ->where(['numero' => '[1-9][0-9]{5}', 'code' => '[a-z0-9-]{1,80}', 'taille' => 'apercu|grand'])->name('annuaire.media');
+    ->where(['numero' => '[1-9][0-9]{5}', 'code' => '[a-z0-9-]{1,80}', 'taille' => 'apercu|grand|vignette'])->name('annuaire.media');
 
 require __DIR__.'/editorial.php';
