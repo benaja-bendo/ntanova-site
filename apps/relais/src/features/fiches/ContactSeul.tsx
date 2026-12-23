@@ -1,12 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import {
-  contactVide,
-  erreursEtape3,
-  nouvelleFiche,
-  type ContactSaisi,
-  type Erreurs,
-} from '@/domain/fiche';
+import { contactVide, erreursEtape3, nouvelleFiche, type ContactSaisi } from '@/domain/fiche';
 import { ajouterLeContact } from '@/services/actions-fiches';
 import { lireMemoire } from '@/db/base-locale';
 import { useRequete } from '@/hooks/useRequete';
@@ -15,6 +9,7 @@ import { Bandeau, Icone, classeBouton } from '@/components/shared/formulaire';
 import { aller } from '@/lib/navigation';
 import { useRelais } from '@/stores/useRelais';
 import { ChampsContact } from '@/features/ajouter/ChampsContact';
+import { useErreurs } from '@/features/ajouter/useErreurs';
 
 /**
  * « J'ai revu la direction » : après « À repasser », le relais ajoute le contact de la direction à la fiche que NTanova
@@ -25,7 +20,10 @@ export function ContactSeul({ releveId }: { releveId: string }) {
   const { synchroniser } = useRelais();
   const recus = useRequete(async () => (await lireMemoire('releves')) ?? []);
   const [contact, setContact] = useState<ContactSaisi>(contactVide());
-  const [erreurs, setErreurs] = useState<Erreurs>({});
+  // Les mêmes contrôles que l'étape 3/3 quand la direction a été vue.
+  const { erreurs, valider } = useErreurs(
+    erreursEtape3({ ...nouvelleFiche(releveId, '', null), direction: 'vue', contact }),
+  );
 
   if (recus === undefined) return <div className="ecran" aria-busy="true" />;
   const recu = recus.find((r) => r.id === releveId);
@@ -52,10 +50,7 @@ export function ContactSeul({ releveId }: { releveId: string }) {
     setContact((avant) => ({ ...avant, ...champs }));
 
   const envoyer = async () => {
-    // Les mêmes contrôles que l'étape 3/3 quand la direction a été vue.
-    const e = erreursEtape3({ ...nouvelleFiche(recu.id, '', null), direction: 'vue', contact });
-    setErreurs(e);
-    if (Object.keys(e).length > 0) return;
+    if (!valider()) return;
     await ajouterLeContact(recu, contact);
     aller('fiches', true);
     synchroniser();

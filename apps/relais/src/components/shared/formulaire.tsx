@@ -24,7 +24,7 @@ export const classeBouton = (...arguments_: Parameters<typeof buttonVariants>) =
 
 export function Erreur({ id, children }: { id?: string; children: ReactNode }) {
   return (
-    <p id={id} role="alert" className="m-0 text-sm font-bold text-destructive">
+    <p id={id} role="alert" data-erreur="" className="m-0 text-sm font-bold text-destructive">
       {children}
     </p>
   );

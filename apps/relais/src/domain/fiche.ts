@@ -407,6 +407,14 @@ export function contactVide(): ContactSaisi {
 /** Les messages d'erreur, champ par champ. Vide : l'étape est complète. */
 export type Erreurs = Partial<Record<string, string>>;
 
+/**
+ * Les messages à garder à l'écran après un « Suivant » refusé : un champ corrigé perd le sien tout de suite, les autres
+ * gardent le leur, et aucun message nouveau ne paraît pendant que le relais écrit.
+ */
+export function erreursRestantes(montrees: Erreurs, actuelles: Erreurs): Erreurs {
+  return Object.fromEntries(Object.entries(actuelles).filter(([champ]) => montrees[champ]));
+}
+
 export function erreursDe(resultat: z.ZodSafeParseResult<unknown>): Erreurs {
   if (resultat.success) return {};
   const erreurs: Erreurs = {};

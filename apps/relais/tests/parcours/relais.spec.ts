@@ -210,6 +210,44 @@ test.describe('espace relais', () => {
     await expect(page.getByLabel(/Son WhatsApp/)).toBeDisabled();
   });
 
+  test('aux trois étapes, un champ corrigé perd son message sans nouvel envoi, et l’écran va au premier à corriger', async ({
+    page,
+    context,
+  }) => {
+    await context.setGeolocation({ latitude: -4.2634, longitude: 15.2429, accuracy: 8 });
+    await seConnecter(page);
+    const message = (texte: string) => page.getByRole('alert').filter({ hasText: texte });
+    const suivant = page.getByRole('button', { name: 'Suivant' });
+
+    await prendrePhotoEtPosition(page);
+    await page.getByRole('button', { name: 'Je ne suis pas devant l’école' }).click();
+    const position = page.getByLabel(/Position de l’école/);
+    await position.fill('pas une position');
+    await suivant.click();
+    await expect(position).toBeFocused();
+    await position.fill('-4.2634, 15.2429');
+    await expect(position).not.toHaveAttribute('aria-invalid', 'true');
+    await suivant.click();
+
+    const nom = page.getByLabel("Nom de l'établissement");
+    await page.getByLabel(/Numéro écrit sur l.enseigne/).fill('06 12');
+    await suivant.click();
+    await expect(nom).toBeFocused();
+    await expect(message('Écrivez le nom')).toBeVisible();
+    await nom.fill('[École]');
+    await expect(message('Écrivez le nom')).toHaveCount(0);
+    await expect(message('Ce numéro ne semble pas complet.')).toBeVisible();
+    await page.getByLabel(/Numéro écrit sur l.enseigne/).fill('');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await suivant.click();
+
+    await page.getByRole('button', { name: 'Envoyer maintenant' }).click();
+    await expect(message('Dites si vous avez vu la direction.')).toBeInViewport();
+    await page.getByRole('button', { name: 'Oui', exact: true }).click();
+    // La question a sa réponse. Rien d'autre n'est reproché avant le prochain envoi.
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  });
+
   test('sur ordinateur, garde la largeur d’un téléphone', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('/');

@@ -6,7 +6,6 @@ import {
   ON_Y_VOIT,
   erreursEtape1,
   photoEnseigne,
-  type Erreurs,
   type FicheLocale,
 } from '@/domain/fiche';
 import { REPERES_RAPIDES, basculerRepere, repereCoche, repereManquant } from '@/domain/repere';
@@ -41,13 +40,14 @@ import { PhotosRecues, PositionRecue, VoirSurLaCarte } from '@/features/ajouter/
 import { type Modifier } from '@/features/ajouter/fiche-en-cours';
 import { PiedEtape, BoutonAbandonner, BoutonSuivant } from '@/features/ajouter/composants-etape';
 import { EncartTaches } from '@/features/ajouter/EncartTaches';
+import { useErreurs } from '@/features/ajouter/useErreurs';
 import { usePhotosDeLaFiche } from '@/features/ajouter/usePhotosDeLaFiche';
 
 /** Les fiches qui ont déjà eu leur relance sur le repère (l'étape 2/3 en fait une seule par fiche). */
 const fichesDejaRelancees = new Set<string>();
 
 export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier }) {
-  const [erreurs, setErreurs] = useState<Erreurs>({});
+  const { erreurs, valider, oublier } = useErreurs(erreursEtape1(fiche));
   const [mesure, setMesure] = useState<Mesure | null>(null);
   const [erreurPosition, setErreurPosition] = useState<ErreurPosition | null>(null);
   // Le téléphone et le navigateur du relais : l'aide de la position est écrite pour eux.
@@ -61,7 +61,6 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
   const generationGps = useRef(0);
   const generationSaisie = useRef(0);
   const monte = useRef(true);
-  const champPosition = useRef<HTMLInputElement>(null);
 
   const { apercus, allegement, erreurPhoto, prendrePhoto } = usePhotosDeLaFiche(fiche, modifier);
   const enseigne = photoEnseigne(fiche);
@@ -166,7 +165,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
     setRecherche(false);
     setMesure(null);
     setErreurPosition(null);
-    setErreurs((avant) => ({ ...avant, position: undefined }));
+    oublier('position');
     modifier((f) => ({
       modePosition: 'a_distance',
       positionTexte: '',
@@ -182,7 +181,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
     generationSaisie.current += 1;
     setErreurPosition(null);
     setMesure(null);
-    setErreurs((avant) => ({ ...avant, position: undefined }));
+    oublier('position');
     modifier((f) => ({
       modePosition: 'gps',
       positionTexte: '',
@@ -199,7 +198,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
   const surSaisiePosition = (texte: string) => {
     const gen = ++generationSaisie.current;
     const lecture = lirePositionRelais(texte);
-    setErreurs((avant) => ({ ...avant, position: undefined }));
+    oublier('position');
     if (!lecture.position) {
       modifier((f) => ({
         modePosition: 'a_distance',
@@ -254,15 +253,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
   // et revenir à l'étape 1 depuis la 2 ne la répète pas.
   const [relanceRepere, setRelanceRepere] = useState(false);
   const suivant = () => {
-    const e = erreursEtape1(fiche);
-    setErreurs(e);
-    if (Object.keys(e).length > 0) {
-      if (e.position) {
-        champPosition.current?.scrollIntoView({ block: 'center' });
-        champPosition.current?.focus();
-      }
-      return;
-    }
+    if (!valider()) return;
     if (repereManquant(fiche.repere) && !fichesDejaRelancees.has(fiche.id)) {
       fichesDejaRelancees.add(fiche.id);
       setRelanceRepere(true);
@@ -449,7 +440,6 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
                     {(a) => (
                       <input
                         {...a}
-                        ref={champPosition}
                         className={classeChamp}
                         type="text"
                         inputMode="text"

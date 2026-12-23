@@ -1,10 +1,9 @@
 /** Étape 2 : l'établissement (nom, type, niveaux, repère, formations). */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import {
   demandeLesFormations,
   erreursEtape2,
   photoEnseigne,
-  type Erreurs,
   type FicheLocale,
 } from '@/domain/fiche';
 import { lireFormationsVues, sansLesFormationsDuCycle } from '@/domain/formations-rapides';
@@ -22,16 +21,14 @@ import { FormationsRapides } from '@/features/ajouter/FormationsRapides';
 import { DejaSurNTanova } from '@/features/ajouter/DejaSurNTanova';
 import { type Modifier } from '@/features/ajouter/fiche-en-cours';
 import { PiedEtape, BoutonAbandonner, BoutonSuivant } from '@/features/ajouter/composants-etape';
+import { useErreurs } from '@/features/ajouter/useErreurs';
 
 export function Etape2({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier }) {
-  const [erreurs, setErreurs] = useState<Erreurs>({});
+  const { erreurs, valider } = useErreurs(erreursEtape2(fiche));
   // Un numéro congolais a 9 chiffres après +242 : le relais est prévenu, sans être bloqué (ticket #95).
   const numeroSuspect = numeroCongolaisSuspect(normaliserTelephone(fiche.numeroEnseigne));
   const suivant = () => {
-    const e = erreursEtape2(fiche);
-    setErreurs(e);
-    if (Object.keys(e).length > 0) return;
-    aller('ajouter/3');
+    if (valider()) aller('ajouter/3');
   };
   const basculerNiveau = (n: Valeur<'niveau'>) => {
     const retire = fiche.niveaux.includes(n);

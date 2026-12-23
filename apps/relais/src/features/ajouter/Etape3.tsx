@@ -1,5 +1,4 @@
 /** Étape 3 : la rencontre (la direction et les personnes à contacter). */
-import { useState } from 'react';
 import {
   ajouterUnePersonne,
   contactVide,
@@ -20,9 +19,10 @@ import { EnvoyerSansBonus } from '@/features/ajouter/Bonus';
 import { useEnregistrer, type Modifier } from '@/features/ajouter/fiche-en-cours';
 import { PiedEtape, BoutonAbandonner } from '@/features/ajouter/composants-etape';
 import { ChampsContact } from '@/features/ajouter/ChampsContact';
+import { useErreurs } from '@/features/ajouter/useErreurs';
 
 export function Etape3({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier }) {
-  const [erreurs, setErreurs] = useState<Erreurs>({});
+  const { erreurs, valider } = useErreurs(erreursEtape3(fiche));
   const contact = fiche.contact ?? contactVide();
   const modifierContact = (champs: Partial<ContactSaisi>) =>
     modifier({ contact: { ...contact, ...champs } });
@@ -38,11 +38,6 @@ export function Etape3({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
     modifier({ direction, contact: direction === 'absente' ? null : contact });
 
   const enregistrerLaFiche = useEnregistrer(fiche);
-  const valider = (): boolean => {
-    const e = erreursEtape3(fiche);
-    setErreurs(e);
-    return Object.keys(e).length === 0;
-  };
   return (
     <EcranEtape3
       fiche={fiche}

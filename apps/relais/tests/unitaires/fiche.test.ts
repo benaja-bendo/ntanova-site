@@ -6,6 +6,7 @@ import {
   erreursEtape1,
   erreursEtape2,
   erreursEtape3,
+  erreursRestantes,
   nouvelleContreVisite,
   nouvelleCorrection,
   nouvelleFiche,
@@ -195,6 +196,20 @@ describe('les étapes de la fiche', () => {
     });
     expect(erreursEtape3(avecAccord)).toEqual({});
     expect(erreursEtape3(fiche({ direction: 'absente' }))).toEqual({});
+  });
+
+  it('un champ corrigé perd son message, un autre garde le sien, aucun nouveau ne paraît', () => {
+    const fautive = { nomEnseigne: '', numeroEnseigne: '06 12' };
+    const montrees = erreursEtape2(fiche(fautive));
+    expect(Object.keys(montrees).sort()).toEqual(['nomEnseigne', 'numeroEnseigne']);
+    const corrigee = erreursEtape2(fiche({ ...fautive, nomEnseigne: '[École]' }));
+    expect(erreursRestantes(montrees, corrigee)).toEqual({
+      numeroEnseigne: montrees.numeroEnseigne,
+    });
+    // La question de la direction a sa réponse : la fonction manque maintenant, sans être déjà reprochée.
+    const repondue = erreursEtape3(fiche({ direction: 'vue', contact: contactVide() }));
+    expect(repondue).toHaveProperty('fonction');
+    expect(erreursRestantes(erreursEtape3(fiche()), repondue)).toEqual({});
   });
 });
 
