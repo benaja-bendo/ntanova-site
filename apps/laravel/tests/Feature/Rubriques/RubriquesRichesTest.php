@@ -137,6 +137,7 @@ test('cycle complet actualités : accord exigé en admin assisté, confirmation 
         'title' => 'Portes ouvertes',
         'body' => 'Visite des salles samedi matin.',
         'published_on' => $this->jour,
+        'provided_by_school' => '1',
         'accord_qui' => 'directeur',
         'accord_canal' => 'whatsapp',
         'accord_le' => $this->jour,

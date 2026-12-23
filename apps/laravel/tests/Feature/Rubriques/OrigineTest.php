@@ -157,3 +157,24 @@ it('laisse les anciennes données telles qu’elles se lisaient', function () {
         // Une clé de plus ferait tomber la confirmation de chaque page déjà confirmée.
         ->and(array_keys(RenseignementsPublics::lire($this->site->fresh())['capacites'][0]))->toBe(['classe', 'etat', 'precision', 'date', 'fin', 'cycle']);
 });
+
+it('signe une actualité par celui qui l’a écrite, sans le deviner', function () {
+    ($this->mandater)();
+    $actualite = ['kind' => 'rentree', 'title' => 'Portes ouvertes', 'body' => 'Samedi à 9 h.', 'published_on' => $this->jour,
+        'accord_qui' => 'directeur', 'accord_canal' => array_key_first(ContenuRubrique::CANAUX_ACCORD), 'accord_le' => $this->jour];
+    $enregistrer = route('admin.rubriques.enregistrer', [$this->site, 'actualites']);
+    ($this->ntanova)()->post($enregistrer, $actualite)->assertSessionHasErrors(['provided_by_school' => 'Dites qui signe cette actualité.']);
+    foreach (['0' => 'Portes ouvertes', '1' => 'Texte reçu de la direction'] as $signature => $titre) {
+        ($this->ntanova)()->post($enregistrer, ['provided_by_school' => $signature, 'title' => $titre] + $actualite)->assertSessionHasNoErrors();
+        $item = CampusSectionProposal::query()->where('status', 'a_confirmer')->sole();
+        $this->actingAs($this->mandat->user)->post(route('ecole.page.rubrique.agir', [$this->site->public_number, $item]),
+            ['geste' => 'confirmer', 'revision' => $item->revision])->assertSessionHasNoErrors();
+        ($this->ntanova)()->post(route('admin.rubriques.publier', [$this->site, $item]), ['revision' => $item->refresh()->revision])->assertSessionHasNoErrors();
+    }
+    ($this->parEcole)('actualites', ['provided_by_school' => '0', 'title' => 'Kermesse', 'accord' => '1'] + $actualite);
+
+    $signee = fn (string $par): string => $par.' · '.Enseignement::date($this->jour);
+    expect(($this->notes)(['Portes ouvertes', 'Texte reçu de la direction', 'Kermesse']))->toEqual([
+        'Portes ouvertes' => $signee('NTanova'), 'Texte reçu de la direction' => $signee('Établissement'), 'Kermesse' => $signee('Établissement'),
+    ]);
+});

@@ -673,6 +673,15 @@
             <label for="act-date">Date de publication (obligatoire)</label>
             <input id="act-date" type="date" name="published_on" value="{{ $saisi('published_on', $jour) }}" max="{{ $jour }}" required>
             <x-erreur champ="published_on" viser/>
+            @unless ($mandat)
+                <label for="act-signature">Qui signe cette actualité ? (obligatoire)</label>
+                <select id="act-signature" name="provided_by_school" required>
+                    <option value="">Choisir</option>
+                    <option value="1" @selected($saisi('provided_by_school') === '1')>L’établissement : il a écrit ce texte</option>
+                    <option value="0" @selected($saisi('provided_by_school') === '0')>NTanova</option>
+                </select>
+                <x-erreur champ="provided_by_school" viser/>
+            @endunless
             @if ($site->media->isNotEmpty())
                 <label for="act-media">Photo associée (facultatif)</label>
                 <select id="act-media" name="media_code">

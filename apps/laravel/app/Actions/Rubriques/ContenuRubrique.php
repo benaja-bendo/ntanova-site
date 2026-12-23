@@ -987,11 +987,12 @@ final class ContenuRubrique
             $regles['accord_qui'] = ['required', 'in:'.implode(',', array_keys(self::FONCTIONS_ACCORD))];
             $regles['accord_canal'] = ['required', 'in:'.implode(',', array_keys(self::CANAUX_ACCORD))];
             $regles['accord_le'] = ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour];
-            $regles['provided_by_school'] = ['nullable', 'boolean'];
+            $regles['provided_by_school'] = ['required', 'boolean'];
         }
 
         $donnees = Validator::make($champs, $regles, [
             'published_on.before_or_equal' => 'La date de publication ne peut pas être dans le futur.',
+            'provided_by_school.required' => 'Dites qui signe cette actualité.',
             'accord.accepted' => 'Confirmez l’accord de l’établissement pour publier cette actualité.',
             'accord_le.required' => 'Indiquez la date d’accord de l’établissement avant toute publication.',
             'accord_le.before_or_equal' => 'La date d’accord ne peut pas être dans le futur.',
@@ -1007,7 +1008,7 @@ final class ContenuRubrique
             'title' => trim($donnees['title']),
             'body' => trim($donnees['body']),
             'published_on' => $donnees['published_on'],
-            'provided_by_school' => $parEcole ? true : (bool) ($donnees['provided_by_school'] ?? true),
+            'provided_by_school' => $parEcole || (bool) $donnees['provided_by_school'],
             'media_code' => $mediaCode,
             'media_caption' => $mediaCode !== null ? self::textePropre($donnees['media_caption'] ?? null) : null,
         ];
