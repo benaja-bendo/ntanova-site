@@ -1,56 +1,77 @@
 // Une page privée peut revenir depuis la mémoire de navigation, même avec Cache-Control: no-store.
 const preuve = document.querySelector('meta[name=csrf-token]')?.content;
-if (preuve) {
+const modele = document.querySelector('template#coupure');
+if (preuve && modele) {
     const racine = document.documentElement;
-    let controle;
+    // Passé trois secondes, une page masquée passe pour une page cassée.
+    const patience = 2500;
+    let controle, minuteur, coupure, champ;
     const masquer = () => {
         controle?.abort();
+        clearTimeout(minuteur);
+        if (racine.style.visibility !== 'hidden') champ = document.activeElement;
         racine.style.visibility = 'hidden';
     };
-    const reouvrir = () => location.replace(location.pathname + location.search);
-    // Masquer le dossier sans le détruire : une saisie en cours survit à une coupure.
-    let retablir;
-    const suspendre = () => {
-        if (retablir) return;
-        const dossier = [...document.body.children].map((element) => [element, element.style.display]);
-        dossier.forEach(([element]) => (element.style.display = 'none'));
-        const message = document.createElement('p');
-        message.textContent = 'Rétablissez la connexion pour vérifier votre accès.';
-        const bouton = document.createElement('button');
-        bouton.textContent = 'Réessayer';
-        bouton.addEventListener('click', () => verifier());
-        const zone = document.createElement('main');
-        zone.append(message, bouton);
-        document.body.append(zone);
-        retablir = () => {
-            zone.remove();
-            dossier.forEach(([element, affichage]) => (element.style.display = affichage));
-            retablir = undefined;
-        };
+    const dire = (attente) => {
+        const bouton = coupure.querySelector('button');
+        bouton.disabled = attente;
+        bouton.textContent = attente ? 'Vérification…' : 'Réessayer';
     };
+    // Le message se pose sur le dossier masqué, sans le détruire : une saisie en cours survit à une coupure.
+    const suspendre = () => {
+        clearTimeout(minuteur);
+        racine.style.visibility = 'hidden';
+        if (!coupure) {
+            coupure = modele.content.firstElementChild.cloneNode(true);
+            coupure.querySelector('button').addEventListener('click', verifier);
+            document.body.append(coupure);
+        }
+        dire(false);
+        coupure.querySelector('button').focus({ preventScroll: true });
+    };
+    const retablir = () => {
+        clearTimeout(minuteur);
+        coupure?.remove();
+        coupure = undefined;
+        racine.style.visibility = '';
+        champ?.focus({ preventScroll: true });
+    };
+    const patienter = () => {
+        clearTimeout(minuteur);
+        minuteur = setTimeout(suspendre, patience);
+    };
+    const reouvrir = () => location.replace(location.pathname + location.search);
     const verifier = async () => {
         controle?.abort();
         const courant = new AbortController();
         controle = courant;
+        if (coupure) dire(true);
+        // La demande continue après le message : une réponse tardive ramène la page.
+        patienter();
+        let reponse;
         try {
-            const reponse = await fetch(location.href, {
+            reponse = await fetch(location.href, {
                 method: 'HEAD', cache: 'no-store', redirect: 'manual', signal: courant.signal,
                 headers: { Accept: 'application/json', 'X-CSRF-TOKEN': preuve },
             });
-            if (courant.signal.aborted || document.hidden) return;
-            // Une panne du service ne dit rien des droits. Un refus ou une redirection recharge la page.
-            if (reponse.status >= 500) suspendre();
-            else if (!reponse.ok) return reouvrir();
-            else retablir?.();
         } catch {
-            if (courant.signal.aborted || document.hidden) return;
-            suspendre();
+            reponse = undefined;
         }
-        racine.style.visibility = '';
+        if (courant.signal.aborted || document.hidden) return;
+        if (reponse?.ok) retablir();
+        // Une panne ou une affluence ne dit rien des droits. Un refus ou une redirection recharge la page :
+        // elle peut tarder elle aussi, le délai court toujours.
+        else if (!reponse || reponse.status >= 500 || reponse.status === 429) suspendre();
+        else reouvrir();
     };
     window.addEventListener('pagehide', masquer);
     window.addEventListener('pageshow', (e) => {
-        if (e.persisted) reouvrir();
+        if (!e.persisted) return;
+        patienter();
+        reouvrir();
+    });
+    window.addEventListener('online', () => {
+        if (coupure) verifier();
     });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) masquer();

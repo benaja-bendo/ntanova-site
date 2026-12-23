@@ -164,7 +164,7 @@ async function retrait(profil) {
       ' · gestion de l’équipe toujours ouverte.',
   );
 }
-// Au retour sur une page privée sans réseau, le dossier est masqué sans perdre la saisie en cours.
+// Au retour sur une page privée, le dossier reste masqué tant que l'accès n'est pas vérifié. Jamais de blanc durable, et la saisie survit.
 export async function verifierSaisieGardee(profil) {
   const p = await ouvrir(profil, 'alex');
   await lieu(p, 'Pirogues').click();
@@ -178,10 +178,10 @@ export async function verifierSaisieGardee(profil) {
   await p.context().setOffline(true);
   await visibilite(true);
   await visibilite(false);
-  await p.getByText('Rétablissez la connexion pour vérifier votre accès.').waitFor();
+  await p.getByRole('heading', { name: 'Connexion lente ou coupée' }).waitFor();
   assert.equal(await p.locator('#email').isVisible(), false);
+  // Le réseau revenu suffit : la page se rouvre sans qu'on touche à rien.
   await p.context().setOffline(false);
-  await p.getByRole('button', { name: 'Réessayer' }).click();
   await p.locator('#email').waitFor();
   assert.equal(await p.locator('#email').inputValue(), 'saisie.gardee@exemple.test');
   const panne = (route) =>
@@ -195,7 +195,25 @@ export async function verifierSaisieGardee(profil) {
   await p.getByRole('button', { name: 'Réessayer' }).click();
   await p.locator('#email').waitFor();
   assert.equal(await p.locator('#email').inputValue(), 'saisie.gardee@exemple.test');
-  console.log('C · retour sans réseau · dossier masqué, saisie retrouvée après vérification.');
+  // Une vérification qui ne répond jamais se dit en trois secondes ; sa réponse tardive rend la page.
+  let repondre;
+  const attente = new Promise((fini) => (repondre = fini));
+  const muette = async (route) => {
+    if (route.request().method() === 'HEAD') await attente;
+    await route.continue().catch(() => {});
+  };
+  await p.route(ecole + '/**', muette);
+  await visibilite(true);
+  await visibilite(false);
+  await p.getByRole('button', { name: 'Réessayer' }).waitFor({ timeout: 3000 });
+  assert.equal(await p.locator('#email').isVisible(), false);
+  repondre();
+  await p.locator('#email').waitFor();
+  assert.equal(await p.locator('#email').inputValue(), 'saisie.gardee@exemple.test');
+  await p.unroute(ecole + '/**', muette);
+  console.log(
+    'C · retour sans réseau, en panne ou sans réponse · dossier masqué, saisie retrouvée.',
+  );
 }
 export async function verifierEcoles() {
   await dansChrome(async (profil) => {

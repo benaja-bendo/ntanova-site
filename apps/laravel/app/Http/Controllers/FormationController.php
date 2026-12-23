@@ -55,7 +55,7 @@ final class FormationController extends Controller
         $champs = $request->post();
         $mode = $request->isMethod('post') ? $request->post('geste') : null;
         $apercu = $erreurs = null;
-        $preuve = $request->isMethod('get') ? $this->proposer->formulaire($dossier) : $request->post('preuve');
+        $preuve = $request->isMethodSafe() ? $this->proposer->formulaire($dossier) : $request->post('preuve');
         abort_unless(is_string($preuve), 409);
         try {
             if ($manque && $mode === 'demander') {

@@ -11,6 +11,7 @@
     $horsHotePublic = $nav['horsHotePublic'];
     $afficherPays = $nav['afficherPays'];
     $etendu = $nav['etendu'];
+    $aVerifier = auth()->check() && ! $public && $hotes;
 @endphp
 <!DOCTYPE html>
 <html lang="fr">
@@ -24,7 +25,7 @@
         <link rel="icon" href="/favicon-48.png" sizes="48x48">
         <link rel="apple-touch-icon" href="/apple-touch-icon.png">
         @vite(['resources/css/app.css', 'resources/js/public.js'])
-        @if (auth()->check() && ! $public && $hotes)
+        @if ($aVerifier)
             <meta name="csrf-token" content="{{ csrf_token() }}">
             @vite('resources/js/app.js')
         @endif
@@ -113,5 +114,17 @@
                 </nav>
             </div>
         </footer>
+        @if ($aVerifier)
+            {{-- Montré par app.js à la place du dossier, quand l'accès ne peut pas être vérifié. --}}
+            <template id="coupure">
+                <section class="coupure" role="alert">
+                    <p class="marque"><x-public.marque/>NTanova</p>
+                    <h2>Connexion lente ou coupée</h2>
+                    <p>Votre page est masquée le temps de vérifier votre accès. Regardez votre connexion, puis réessayez.</p>
+                    <p>Gardez cet onglet ouvert pour ne pas perdre un texte commencé.</p>
+                    <button type="button">Réessayer</button>
+                </section>
+            </template>
+        @endif
     </body>
 </html>

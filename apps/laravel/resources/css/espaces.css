@@ -62,6 +62,19 @@
         z-index: 20;
     }
     .evitement:focus { transform: none; }
+    /* Le dossier garde sa place dessous, masqué : rien ne saute à son retour. */
+    .coupure {
+        position: fixed;
+        inset: 0;
+        z-index: 40;
+        visibility: visible;
+        overflow-y: auto;
+        background: var(--fond);
+        padding: clamp(5rem, 24vh, 13rem) max(1rem, calc(50% - 20rem)) 2rem;
+    }
+    .coupure .marque { display: flex; gap: .5rem; align-items: center; color: var(--marque-appuyee); margin-bottom: 1.75rem; }
+    .coupure h2 { margin-top: 0; color: var(--marque-appuyee); }
+    .coupure button:disabled { opacity: .7; cursor: progress; }
     .action {
         display: inline-flex;
         align-items: center;
