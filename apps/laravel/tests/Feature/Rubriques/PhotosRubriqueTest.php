@@ -8,18 +8,6 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
-function creerImageTest(string $nom = 'photo.png', int $largeur = 64, int $hauteur = 48): UploadedFile
-{
-    $image = imagecreatetruecolor($largeur, $hauteur);
-    $vert = imagecolorallocate($image, 36, 98, 72);
-    imagefill($image, 0, 0, $vert);
-    $chemin = tempnam(sys_get_temp_dir(), 'nt_img_').'.png';
-    imagepng($image, $chemin);
-    unset($image);
-
-    return new UploadedFile($chemin, $nom, 'image/png', null, true);
-}
-
 beforeEach(function () {
     Storage::fake('local');
     $this->site = Campus::factory()->publiee()->create(['public_slug' => 'centre-test', 'public_number' => 610001, 'label' => 'Site Principal']);

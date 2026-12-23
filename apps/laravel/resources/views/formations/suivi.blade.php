@@ -2,6 +2,7 @@
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 @use('App\Actions\Formations\ContenuFormation')
+@use('App\Actions\Formations\ElementFormation')
 @php
     $acteur = auth()->user();
     $etat = $item->status;
@@ -9,17 +10,25 @@
     $auteur = $item->author_id === $acteur->id;
     $propose = ($mandat && $item->membership_id) || ($interne && $auteur && !$item->membership_id);
     $autre = !$item->participe($acteur);
-    $modifie = $site->page_version !== $item->base_version && in_array($etat,[...ProgramProposal::EN_PREPARATION,...ProgramProposal::EN_COURS],true);
+    $ouverte = in_array($etat,[...ProgramProposal::EN_PREPARATION,...ProgramProposal::EN_COURS],true);
+    $conflit = $ouverte ? app(ElementFormation::class)->conflit($item) : null;
+    // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.
+    $peutAnnuler = $propose && !$autre && $ouverte;
+    $peutPreciser = $interne && $autre && $relecture && in_array($etat,['envoyee','acceptee'],true);
+    $peutRefuser = $interne && $autre && $relecture && $decision && ($etat === 'envoyee' || ($conflit && in_array($etat,ProgramProposal::EN_COURS,true)));
     $action = AdressesEcole::formationsAgir($site, $item, $mandat);
 @endphp
 <article class="dossier" id="demande-{{ $item->id }}">
-    <h3 class="mt-0">{{ ProgramProposal::OPERATIONS[$item->operation] }}</h3>
+    <h3 class="mt-0">{{ ElementFormation::intitule($item) }}</h3>
     @if ($interne)
         <p><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
     @endif
-    <p class="{{ $modifie ? 'attention' : 'contexte' }}">{{ $modifie ? 'La page a changé. Vérifiez la version actuelle et préparez une nouvelle demande.' : ($mandat && $etat === 'envoyee' ? 'En cours de vérification' : ProgramProposal::ETATS[$etat]) }}</p>
+    <p class="contexte">{{ $mandat && $etat === 'envoyee' ? 'En cours de vérification' : ProgramProposal::ETATS[$etat] }}</p>
+    @if ($conflit)
+        <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"/>
+    @endif
     @if ($item->payload)
-        @include('formations.resume',['contenu'=>$item->payload,'afficherMotif'=>$interne || $item->membership_id])
+        @include('formations.resume',['contenu'=>ElementFormation::apercu($item),'afficherMotif'=>$interne || $item->membership_id])
         <p class="indication">{{ $item->membership_id ? 'Proposée par l’établissement' : 'Préparée avec NTanova' }}</p>
     @elseif ($item->formation)
         <p><strong>{{ $item->formation->title }}</strong></p>
@@ -44,7 +53,7 @@
             @endif
         </details>
     @endif
-    @if ($propose && $interne && !$modifie)
+    @if ($propose && $interne && !$conflit)
         @if (in_array($etat,['preparee','contactee'],true))
             <form method="post" action="{{ $action }}" autocomplete="off">
                 @csrf
@@ -75,7 +84,7 @@
     @foreach (($interne || $item->membership_id) ? ($item->dialogue ?? []) : [] as $echange)
         <p><strong>{{ ['preciser'=>'Précision demandée','repondre'=>'Réponse','refuser'=>'Motif du refus'][$echange['geste']] }}</strong><br>{{ $echange['texte'] }}</p>
     @endforeach
-    @if ($propose && $etat === 'precision' && !$modifie)
+    @if ($propose && $etat === 'precision')
         <form method="post" action="{{ $action }}" autocomplete="off">
             @csrf
             <input type="hidden" name="revision" value="{{ $item->revision }}">
@@ -86,26 +95,30 @@
             <button name="geste" value="repondre">Répondre et confirmer</button>
         </form>
     @endif
-    @if ($interne && $autre && $relecture && !$modifie && in_array($etat,['envoyee','acceptee'],true))
+    @if ($peutPreciser || $peutRefuser)
         <form method="post" action="{{ $action }}" autocomplete="off">
             @csrf
             <input type="hidden" name="revision" value="{{ $item->revision }}">
-            <label>Question ou motif à transmettre<textarea name="message" rows="2" maxlength="500"></textarea></label>
-            <button name="geste" value="preciser" class="secondaire">Demander une précision</button>
-            @if ($decision && $etat === 'envoyee')
+            <label>{{ $peutPreciser ? 'Question ou motif' : 'Motif' }} à transmettre<textarea name="message" rows="2" maxlength="500"></textarea></label>
+            @if ($peutPreciser)
+                <button name="geste" value="preciser" class="secondaire">Demander une précision</button>
+            @endif
+            @if ($peutRefuser)
                 <button name="geste" value="refuser">Refuser avec ce motif</button>
+            @endif
+            @if ($decision && $etat === 'envoyee' && !$conflit)
                 <button name="geste" value="approuver">Accepter la proposition</button>
             @endif
         </form>
     @endif
-    @if ($interne && $autre && $publication && $etat === 'acceptee' && !$modifie)
+    @if ($interne && $autre && $publication && $etat === 'acceptee' && !$conflit)
         <form method="post" action="{{ route('admin.formations.publier',[$site,$item]) }}">
             @csrf
             <input type="hidden" name="revision" value="{{ $item->revision }}">
             <button>Mettre en ligne la version acceptée</button>
         </form>
     @endif
-    @if ($propose && $item->participe($acteur) && in_array($etat,[...ProgramProposal::EN_PREPARATION,...ProgramProposal::EN_COURS],true))
+    @if ($peutAnnuler)
         <details>
             <summary>Annuler cette démarche</summary>
             <form method="post" action="{{ $action }}">
@@ -115,7 +128,7 @@
             </form>
         </details>
     @endif
-    @if ($etat === 'refusee' || $modifie)
+    @if ($etat === 'refusee' || $conflit)
         <p><a href="{{ $mandat ? AdressesEcole::formations($site, $mandat) : ($relecture ? route('admin.formations.site',$site) : $site->adressePublique().'/') }}">Revoir le catalogue de ce site</a></p>
     @endif
     @if (in_array($etat,[...ProgramProposal::A_VERIFIER,'constatee'],true))

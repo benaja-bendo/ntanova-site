@@ -16,6 +16,7 @@ use App\Actions\Mandats\RetablirMandat;
 use App\Actions\Mandats\RetirerMandat;
 use App\Actions\Mandats\SuspendreMandat;
 use App\Actions\Pages\ProposerHoraires;
+use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Scolarite\GererInscription;
 use App\Actions\Scolarite\InstruireRattachement;
 use App\Actions\Scolarite\TraiterResultat;
@@ -77,6 +78,7 @@ class ActeurConcurrent
             'horaires' => ['proposition' => app(ProposerHoraires::class)->handle(
                 User::findOrFail($a['auteur']), $a['mandat'], $a['site'], $a['envoi'], 0, ['matin']
             )->id],
+            'publier-rubrique' => ['fait' => app(PublierRubrique::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['demande'], 2) === null],
             'accorder' => $this->mandat(app(AccorderMandat::class)->handle(
                 User::findOrFail($a['compte']),
                 RoleEcole::from($a['role']),

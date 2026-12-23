@@ -2,6 +2,7 @@
 
 namespace App\Actions\Formations;
 
+use App\Actions\Pages\ConflitElement;
 use App\Models\Campus;
 use App\Models\ProgramProposal;
 use App\Models\SchoolFunction;
@@ -13,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 final class SuivreFormation
 {
-    public function __construct(private ProposerFormation $proposer) {}
+    public function __construct(private ProposerFormation $proposer, private ElementFormation $element) {}
 
     /** @param array<string,mixed> $champs */
     public function agir(User $acteur, string $siteId, string $id, ?string $mandatId, array $champs): void
@@ -24,16 +25,17 @@ final class SuivreFormation
         ])->validate();
         DB::transaction(function () use ($acteur, $siteId, $id, $mandatId, $champs, $base): void {
             $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
-            [$site,$mandat] = $this->proposer->site($agent, $siteId, $mandatId, true);
+            [, $mandat] = $this->proposer->site($agent, $siteId, $mandatId, true);
             $item = ProgramProposal::query()->where('campus_id', $siteId)->lockForUpdate()->findOrFail($id);
             $geste = $base['geste'];
             $this->autoriser($item, $agent, $mandat, $geste);
-            abort_unless($item->revision === (int) $base['revision'], 409);
+            if ($item->revision !== (int) $base['revision']) {
+                ConflitElement::dejaTraitee(ProgramProposal::ETATS[$item->status]);
+            }
             if ($geste === 'annuler') {
                 abort_unless(in_array($item->status, [...ProgramProposal::EN_PREPARATION, ...ProgramProposal::EN_COURS], true), 409);
                 $item->status = 'retiree';
             } else {
-                abort_unless($item->base_version === $site->page_version, 409);
                 if (in_array($geste, ['contacter', 'recueillir'], true)) {
                     $this->recueillir($item, $geste, $champs);
                 } else {
@@ -93,10 +95,13 @@ final class SuivreFormation
     /** @param array<string,mixed> $champs */
     private function decider(ProgramProposal $item, User $agent, ?SchoolMembership $mandat, string $geste, array $champs): void
     {
+        // Seule l'acceptation regarde l'élément en ligne. Une demande dépassée se refuse aussi une fois acceptée,
+        // ou pendant qu'elle attend une réponse.
+        $conflit = $geste === 'approuver' || ($geste === 'refuser' && in_array($item->status, ['precision', 'acceptee'], true)) ? $this->element->conflit($item) : null;
         $etat = match (true) {
             $geste === 'preciser' && in_array($item->status, ['envoyee', 'acceptee'], true) => 'precision',
             $geste === 'repondre' && $item->status === 'precision' => 'envoyee',
-            $geste === 'refuser' && $item->status === 'envoyee' => 'refusee',
+            $geste === 'refuser' && ($item->status === 'envoyee' || $conflit !== null) => 'refusee',
             $geste === 'approuver' && $item->status === 'envoyee' => 'acceptee',
             default => abort(409),
         };
@@ -114,6 +119,7 @@ final class SuivreFormation
             $item->function_revision = $mandat->fonction?->revision;
         }
         if ($geste === 'approuver') {
+            $conflit?->bloquer();
             $this->origineActive($item);
         }
         if (in_array($geste, ['approuver', 'refuser'], true)) {

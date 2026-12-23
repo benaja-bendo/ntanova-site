@@ -10,6 +10,7 @@ use App\Models\SchoolMembership;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use PragmaRX\Google2FA\Google2FA;
@@ -137,4 +138,16 @@ function inscriptionFictive(?Campus $lieu = null, ?User $personne = null, ?Schoo
     $lien = AcademicLink::factory()->for($etudiant)->verifie($inscription, $direction)->create();
 
     return compact('site', 'direction', 'inscription', 'etudiant', 'lien');
+}
+
+function creerImageTest(string $nom = 'photo.png', int $largeur = 64, int $hauteur = 48): UploadedFile
+{
+    $image = imagecreatetruecolor($largeur, $hauteur);
+    $vert = imagecolorallocate($image, 36, 98, 72);
+    imagefill($image, 0, 0, $vert);
+    $chemin = tempnam(sys_get_temp_dir(), 'nt_img_').'.png';
+    imagepng($image, $chemin);
+    unset($image);
+
+    return new UploadedFile($chemin, $nom, 'image/png', null, true);
 }

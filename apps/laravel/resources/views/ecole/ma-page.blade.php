@@ -1,6 +1,7 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Support\AdressesEcole')
+@use('App\Support\Enseignement')
 @php
     $apercuUrl = AdressesEcole::apercuFamille($site, $mandat);
     $urgentUrl = AdressesEcole::retraitUrgent($site, $mandat);
@@ -67,6 +68,9 @@
                             <span class="pastille-etat pastille-{{ $carte['statut']['classe'] }}">{{ $carte['statut']['libelle'] }}</span>
                         </div>
                         <p>{{ $carte['resume'] }}</p>
+                        @isset($carte['refus'])
+                            <p>Refus du {{ Enseignement::date($carte['refus']['le']) }} : {{ $carte['refus']['motif'] }}</p>
+                        @endisset
                     </a>
                 @endforeach
             </div>

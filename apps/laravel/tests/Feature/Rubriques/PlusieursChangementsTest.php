@@ -1,0 +1,237 @@
+<?php
+
+use App\Actions\Formations\ContenuFormation;
+use App\Actions\Formations\ProposerFormation;
+use App\Actions\Rubriques\ContenuRubrique;
+use App\Actions\Rubriques\ElementRubrique;
+use App\Actions\Rubriques\ProposerRubrique;
+use App\Models\Campus;
+use App\Models\CampusCycle;
+use App\Models\CampusProgram;
+use App\Models\CampusSectionProposal;
+use App\Models\ProgramProposal;
+use App\Models\PublicationAgreement;
+use App\Models\SchoolMembership;
+use Dom\HTMLDocument;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+
+/** Plusieurs demandes d'une même école : seul un changement du même élément les oppose. */
+beforeEach(function () {
+    $this->jour = ContenuRubrique::jour();
+    $this->site = Campus::factory()->publiee()->create(['public_slug' => 'centre', 'public_number' => 610050, 'city' => 'Pointe-Noire']);
+    CampusCycle::factory()->for($this->site)->create();
+    $groupe = fn (string $code, string $titre): array => ['code' => $code, 'title' => $titre, 'starts_on' => null, 'ends_on' => null,
+        'slots' => [], 'checked_on' => $this->jour, 'full' => false];
+    $this->formation = CampusProgram::factory()->for($this->site)->create(['title' => 'Art oratoire', 'public_code' => 'art-oratoire',
+        'sessions' => [$groupe('lundi', 'Groupe du lundi'), $groupe('jeudi', 'Groupe du jeudi')]]);
+    $this->mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();
+    $this->agent = agentInterne();
+
+    $this->rubrique = fn (string $section, array $champs, ?SchoolMembership $mandat = null, ?Campus $site = null): CampusSectionProposal => app(ProposerRubrique::class)
+        ->enregistrer(($mandat ?? $this->mandat)->user, ($site ?? $this->site)->id, $section, ($mandat ?? $this->mandat)->id, $champs);
+    $this->mot = fn (string $texte, mixed ...$suite): CampusSectionProposal => ($this->rubrique)('mot_direction', ['statement_body' => $texte, 'statement_stated_on' => $this->jour], ...$suite);
+    $this->offre = function (string $operation, array $champs, ?string $groupe = null): ProgramProposal {
+        $action = app(ProposerFormation::class);
+        $dossier = $action->ouvrir($this->mandat->user, $this->site->fresh('institution'), $this->mandat, $operation, $operation === 'creer' ? null : $this->formation->id, $groupe, null);
+        $apercu = $action->apercu($dossier, ['preuve' => $action->formulaire($dossier), 'date' => $this->jour] + $champs);
+
+        return $action->envoyer($this->mandat->user, $dossier, $apercu['preuve']);
+    };
+    $this->geste = function (Model $item, string $geste, array $champs = [], ?int $revision = null): TestResponse {
+        $famille = $item instanceof ProgramProposal ? 'formations' : 'rubriques';
+        $this->actingAs($this->agent)->withSession(preuveDeSecondFacteur($this->agent));
+
+        return $this->from(route('admin.'.$famille.'.index'))->post(
+            route('admin.'.$famille.($geste === 'publier' ? '.publier' : '.agir'), [$item->campus_id, $item]),
+            ['geste' => $geste, 'revision' => $revision ?? $item->fresh()->revision] + $champs,
+        );
+    };
+    $this->mettreEnLigne = function (Model $item): void {
+        ($this->geste)($item, 'approuver')->assertRedirect()->assertSessionHasNoErrors();
+        ($this->geste)($item, 'publier')->assertRedirect()->assertSessionHasNoErrors();
+        expect($item->fresh()->status)->toBe('diffusee');
+    };
+    $this->maPage = fn (): TestResponse => $this->actingAs($this->mandat->user)->get(route('ecole.page.hub', $this->site->public_number))->assertOk();
+    // Le texte d'une seule carte du suivi des formations, vue par l'administration.
+    $this->carte = function (ProgramProposal $item): string {
+        $this->flushSession();
+        $page = $this->actingAs($this->agent)->withSession(preuveDeSecondFacteur($this->agent))->get(route('admin.formations.site', $this->site))->assertOk();
+        $carte = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR)->getElementById('demande-'.$item->id);
+
+        return preg_replace('/\s+/u', ' ', $carte->textContent);
+    };
+});
+
+test('publier une demande laisse accepter, préciser, refuser et publier toutes les autres', function () {
+    $mot = ($this->mot)('Bienvenue au centre.');
+    $equipements = ($this->rubrique)('equipements', ['observed_on' => $this->jour, 'equipements' => ['eau' => ['value' => 'present']]]);
+    $lieu = ($this->rubrique)('localisation', ['city' => 'Pointe-Noire', 'landmark' => 'Face à la gare']);
+    $offre = ($this->offre)('corriger', ['titre' => 'Art oratoire', 'cycle' => 'autre_formation', 'rythmes' => ['soir'], 'duree' => '3', 'unite' => 'mois']);
+
+    ($this->geste)($mot, 'approuver')->assertSessionHasNoErrors();
+    ($this->geste)($mot, 'publier')->assertSessionHasNoErrors();
+    $this->get(route('admin.formations.site', $this->site))->assertOk()->assertSeeText('Accepter la proposition')->assertDontSeeText('depuis cette demande');
+    ($this->mettreEnLigne)($offre);
+    ($this->geste)($equipements, 'preciser', ['message' => 'Depuis quand ?'])->assertRedirect()->assertSessionHasNoErrors();
+    $this->actingAs($this->mandat->user)->post(route('ecole.page.rubrique.agir', [$this->site->public_number, $equipements]), [
+        'geste' => 'repondre', 'revision' => 2, 'message' => 'Depuis lundi.', 'confirmation' => 1,
+    ])->assertRedirect()->assertSessionHasNoErrors();
+    ($this->geste)($equipements, 'refuser', ['message' => 'Photo du robinet attendue.'])->assertRedirect()->assertSessionHasNoErrors();
+    ($this->mettreEnLigne)($lieu);
+    ($this->maPage)()->assertSeeText('Demande refusée')->assertSeeText('Photo du robinet attendue.')
+        ->assertSee(route('ecole.page.rubrique', [$this->site->public_number, 'equipements']).'#suivi', false);
+
+    // Le double appui sur la première publication reste sans effet, même après les deux autres.
+    ($this->geste)($mot, 'publier', revision: $mot->fresh()->revision - 1)->assertRedirect()->assertSessionHasNoErrors();
+    $site = $this->site->fresh();
+    expect($equipements->fresh()->status)->toBe('refusee')->and($site->page_version)->toBe(3)
+        ->and($site->statement_body)->toBe('Bienvenue au centre.')->and($site->landmark)->toBe('Face à la gare')
+        ->and($site->facts ?? [])->toBe([])->and($this->formation->fresh()->duration)->toBe(3.0);
+});
+
+test('deux demandes sur le même élément s’opposent, sans jamais retirer le refus ni la précision', function () {
+    $premier = ($this->mot)('Premier mot.');
+    $second = ($this->mot)('Second mot.');
+    $troisieme = ($this->mot)('Troisième mot.');
+    $quatrieme = ($this->mot)('Quatrième mot.');
+    ($this->geste)($troisieme, 'approuver')->assertSessionHasNoErrors();
+    ($this->geste)($quatrieme, 'preciser', ['message' => 'Est-ce le bon ?'])->assertSessionHasNoErrors();
+    ($this->geste)($quatrieme, 'refuser', ['message' => 'Trop tôt.'])->assertStatus(409);
+    ($this->mettreEnLigne)($premier);
+
+    ($this->geste)($second, 'approuver')->assertSessionHasErrors('conflit');
+    ($this->geste)($troisieme, 'publier')->assertSessionHasErrors('conflit');
+    expect($second->fresh()->status)->toBe('envoyee')->and($troisieme->fresh()->status)->toBe('acceptee')
+        ->and($this->site->fresh()->statement_body)->toBe('Premier mot.');
+
+    $this->flushSession();
+    $this->actingAs($this->agent)->withSession(preuveDeSecondFacteur($this->agent))
+        ->get(route('admin.rubriques.site', [$this->site, 'mot_direction']))->assertOk()
+        ->assertSeeText('« Mot de la direction » a changé sur la page depuis cette demande. Aujourd’hui sur la page : « Premier mot. »')
+        ->assertSee('value="refuser"', false)->assertSee('value="preciser"', false)
+        ->assertDontSee('value="approuver"', false)->assertDontSeeText('Publier sur la page publique')
+        ->assertSeeText('Refusez cette demande ou demandez une précision.')->assertSeeText('Refusez cette demande. ');
+    $this->actingAs($this->mandat->user)->get(route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']))->assertOk()
+        ->assertSeeText('Votre demande est dépassée. Pour garder votre version, envoyez-en une nouvelle.')->assertDontSeeText('NTanova va vous répondre');
+
+    ($this->geste)($second, 'preciser', ['message' => 'Lequel garder ?'])->assertSessionHasNoErrors();
+    $this->actingAs($this->mandat->user)->post(route('ecole.page.rubrique.agir', [$this->site->public_number, $second]), [
+        'geste' => 'repondre', 'revision' => 2, 'message' => 'Le premier.', 'confirmation' => 1,
+    ])->assertSessionHasNoErrors();
+    // Déjà acceptée ou en attente d'une réponse, une demande dépassée se refuse directement.
+    foreach ([$second, $troisieme, $quatrieme] as $item) {
+        ($this->geste)($item, 'refuser', ['message' => 'Déjà remplacé.'])->assertSessionHasNoErrors();
+        expect($item->fresh()->status)->toBe('refusee');
+    }
+});
+
+test('une demande envoyée avant cette règle est jugée sur les publications du même élément', function () {
+    $ancienne = function (CampusSectionProposal $item): CampusSectionProposal {
+        $item->forceFill(['payload' => collect($item->payload)->except(ElementRubrique::AVANT)->all()])->save();
+
+        return $item;
+    };
+    $lieu = $ancienne(($this->rubrique)('localisation', ['city' => 'Pointe-Noire', 'landmark' => 'Face à la gare']));
+    $mot = $ancienne(($this->mot)('Mot en attente.'));
+    ($this->mettreEnLigne)(($this->mot)('Mot publié.'));
+
+    ($this->geste)($mot, 'approuver')->assertSessionHasErrors('conflit');
+    ($this->mettreEnLigne)($lieu);
+});
+
+test('le conflit suit la ligne, la photo ou le mot commun visés', function () {
+    Storage::fake('local');
+    $annee = fn (string $annee, string $lieu): CampusSectionProposal => ($this->rubrique)('admissions', ['school_year' => $annee, 'declared_on' => $this->jour, 'where_to_apply' => $lieu]);
+    [$a, $b, $c] = [$annee('2026-2027', 'Bureau A'), $annee('2027-2028', 'Bureau B'), $annee('2026-2027', 'Bureau C')];
+    ($this->mettreEnLigne)($a);
+    ($this->mettreEnLigne)($b);
+    ($this->geste)($c, 'approuver')->assertSessionHasErrors(['conflit' => '« Admissions 2026-2027 » a changé sur la page depuis cette demande. Aujourd’hui sur la page : Bureau A. Refusez cette demande ou demandez une précision.']);
+
+    $photo = fn (string $genre): CampusSectionProposal => app(ProposerRubrique::class)->enregistrer($this->mandat->user, $this->site->id, 'photos', $this->mandat->id,
+        ['kind' => $genre, 'controle_personnes' => '1'], creerImageTest());
+    [$couverture, $galerie, $autreGalerie, $autreCouverture] = [$photo('cover'), $photo('gallery'), $photo('gallery'), $photo('cover')];
+    ($this->mettreEnLigne)($couverture);
+    ($this->mettreEnLigne)($galerie);
+    ($this->mettreEnLigne)($autreGalerie);
+    ($this->geste)($autreCouverture, 'approuver')->assertSessionHasErrors('conflit');
+
+    // Le mot est commun aux sites : publié depuis l'un, il oppose la demande restée sur l'autre.
+    $annexe = Campus::factory()->publiee()->for($this->site->institution)->create(['public_slug' => 'annexe', 'public_number' => 610051]);
+    $direction = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
+    $surAnnexe = ($this->mot)('Vu depuis l’annexe.', $direction, $annexe);
+    ($this->mettreEnLigne)(($this->mot)('Vu depuis le centre.', $direction));
+    ($this->geste)($surAnnexe, 'approuver')->assertSessionHasErrors('conflit');
+});
+
+test('deux groupes d’une même formation passent tous les deux, le même groupe non', function () {
+    $seance = fn (string $titre, int $jour): array => ['groupe' => $titre, 'etat' => 'inconnu', 'seances' => [['jour' => $jour, 'debut' => '18:00', 'fin' => '19:00']]];
+    $lundi = ($this->offre)('modifier_groupe', $seance('Lundi à 18 h', 1), 'lundi');
+    $jeudi = ($this->offre)('modifier_groupe', $seance('Jeudi à 18 h', 4), 'jeudi');
+    $encoreLundi = ($this->offre)('retirer_groupe', ['motif' => 'Plus de salle'], 'lundi');
+    $titre = ($this->offre)('corriger', ['titre' => 'Prise de parole', 'cycle' => 'autre_formation', 'rythmes' => ['soir']]);
+    $retrait = ($this->offre)('retirer', ['motif' => 'Fin du cours']);
+
+    // Chaque carte nomme son groupe et ne montre que lui, même après la publication d'un autre.
+    foreach ([
+        [$lundi, ['Modifier le groupe « Groupe du lundi »', 'Art oratoire', 'Lundi de 18 h 00'], '/(du jeudi|Jeudi à)/'],
+        [$jeudi, ['Modifier le groupe « Groupe du jeudi »', 'Art oratoire', 'Jeudi de 18 h 00'], '/(du lundi|Lundi à)/'],
+        [$titre, ['Corriger la formation', 'Prise de parole'], '/(du lundi|du jeudi|Lundi à|Jeudi à)/'],
+    ] as [$item, $presents, $absents]) {
+        expect(($this->carte)($item))->toContain(...$presents)->not->toMatch($absents);
+        ($this->mettreEnLigne)($item);
+        // Ce que le constat relira : la version réellement en ligne.
+        expect(ContenuFormation::edition($this->formation->fresh()) == $item->fresh()->payload['apres'])->toBeTrue()
+            ->and($item->fresh()->base_revision + 1)->toBe($this->formation->fresh()->revision);
+    }
+    expect($this->formation->fresh()->title)->toBe('Prise de parole')
+        ->and(array_column($this->formation->fresh()->sessions, 'title'))->toBe(['Lundi à 18 h', 'Jeudi à 18 h']);
+
+    expect(($this->carte)($encoreLundi))->toContain('Retirer le groupe « Groupe du lundi »', 'ne figurera plus sur la page')->not->toContain('Jeudi à');
+
+    ($this->geste)($encoreLundi, 'approuver')->assertSessionHasErrors('conflit');
+    ($this->geste)($retrait, 'approuver')->assertSessionHasErrors('conflit');
+    $this->flushSession();
+    $this->actingAs($this->agent)->withSession(preuveDeSecondFacteur($this->agent))
+        ->get(route('admin.formations.site', $this->site))->assertOk()
+        ->assertSeeText('« Groupe du lundi » a changé')->assertSeeText('Lundi à 18 h')->assertDontSeeText('Accepter la proposition');
+    ($this->geste)($encoreLundi, 'preciser', ['message' => 'Toujours d’accord ?'])->assertSessionHasNoErrors();
+    expect(($this->carte)($encoreLundi))->toContain('Refusez cette demande.', 'Refuser avec ce motif')->not->toContain('Demander une précision');
+    ($this->geste)($encoreLundi, 'refuser', ['message' => 'Le groupe continue.'])->assertSessionHasNoErrors();
+});
+
+test('une question en préparation se reprend après une autre publication', function () {
+    $relecteur = agentInterne('relecteur');
+    $action = app(ProposerFormation::class);
+    $dossier = $action->ouvrir($relecteur, $this->site->fresh('institution'), null, 'modifier_groupe', $this->formation->id, 'lundi', null);
+    $demande = $action->demander($relecteur, $dossier, ['preuve' => $action->formulaire($dossier), 'manque' => 'horaires', 'origine' => 'relecture', 'question' => 'Quelle heure ?', 'suivi' => $this->jour]);
+    ($this->mettreEnLigne)(($this->offre)('ajouter_groupe', ['groupe' => 'Samedi', 'etat' => 'inconnu']));
+
+    $this->actingAs($relecteur)->withSession(preuveDeSecondFacteur($relecteur));
+    $suivi = route('admin.formations.agir', [$this->site, $demande]);
+    $this->post($suivi, ['geste' => 'contacter', 'revision' => 1, 'date' => $this->jour, 'canal' => 'appel', 'effectue' => 1])->assertSessionHasNoErrors()->assertRedirect();
+    $this->post($suivi, ['geste' => 'recueillir', 'revision' => 2, 'date' => $this->jour, 'reponse' => 'À 18 h', 'origine_confirmee' => 1])->assertSessionHasNoErrors()->assertRedirect();
+    $this->get(route('admin.formations.completer', [$this->site, $demande]))->assertOk();
+    $dossier = $action->ouvrir($relecteur, $this->site->fresh('institution'), null, 'modifier_groupe', $this->formation->id, 'lundi', $demande->fresh());
+    $apercu = $action->apercu($dossier, ['preuve' => $action->formulaire($dossier), 'date' => $this->jour, 'groupe' => 'Lundi à 18 h', 'etat' => 'inconnu']);
+    $action->envoyer($relecteur, $dossier, $apercu['preuve']);
+    ($this->mettreEnLigne)($demande);
+    expect(array_column($this->formation->fresh()->sessions, 'title'))->toBe(['Lundi à 18 h', 'Groupe du jeudi', 'Samedi']);
+});
+
+test('la seconde décision sur une même demande dit qu’elle est déjà traitée', function () {
+    foreach ([($this->mot)('Bienvenue.'), ($this->offre)('ajouter_groupe', ['groupe' => 'Samedi', 'etat' => 'inconnu'])] as $item) {
+        ($this->geste)($item, 'refuser', ['message' => 'Pas encore.'], 1)->assertSessionHasNoErrors();
+        ($this->geste)($item, 'approuver', [], 1)->assertRedirect()
+            ->assertSessionHasErrors(['demande' => 'Cette demande a déjà été traitée. Son état actuel : Refusée. Rien d’autre n’a été enregistré.']);
+        expect($item->fresh()->status)->toBe('refusee');
+    }
+
+    // Ma page le dit pour la rubrique, la formation et l'accord, jusqu'à la demande suivante de la même carte.
+    PublicationAgreement::factory()->create(['campus_id' => $this->site->id, 'membership_id' => $this->mandat->id])->clore($this->agent, 'refuse', 'Numéro à vérifier.');
+    expect(substr_count(($this->maPage)()->assertSeeText('Numéro à vérifier.')->getContent(), 'Pas encore.'))->toBe(2);
+    $this->travel(1)->minutes();
+    ($this->mot)('Bienvenue à tous.');
+    expect(substr_count(($this->maPage)()->getContent(), 'Pas encore.'))->toBe(1);
+});

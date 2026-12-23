@@ -16,7 +16,8 @@ it('sépare la décision et la publication et rend le deuxième clic inoffensif'
     $this->post($publication, ['revision' => 2])->assertForbidden();
     $this->assertDatabaseCount('campus_programs', 0);
     $this->actingAs($publier)->withSession(preuveDeSecondFacteur($publier));
-    $this->post($publication, ['revision' => 1])->assertConflict();
+    $this->post($publication, ['revision' => 1])->assertSessionHasErrors('demande');
+    $this->assertDatabaseCount('campus_programs', 0);
     $this->post($publication, ['revision' => 2])->assertRedirect();
     $this->post($publication, ['revision' => 2])->assertRedirect();
     $this->assertDatabaseCount('campus_programs', 1);

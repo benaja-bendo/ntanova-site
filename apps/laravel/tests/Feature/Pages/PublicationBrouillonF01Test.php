@@ -354,13 +354,14 @@ it('F01.3 : idempotence, version remplacée, perte d’habilitation et prise de 
         ->and($site->public_slug)->toBe('ecole-test-f013')
         ->and(DB::table('publication_decisions')->where('campus_id', $site->id)->where('action', 'corriger_fondateur')->count())->toBe(1);
 
-    // Essai sur version remplacée/obsolète (revision 99) -> 409
+    // Essai sur version remplacée/obsolète (revision 99) -> refus lisible, rien ne paraît
     $prop2 = $proposer->enregistrer($fondateur, $site->id, 'localisation', null, [
         'city' => 'Pointe-Noire',
         'landmark' => 'Repère v2',
     ]);
     expect(fn () => $publier->publierParFondateur($fondateur, $site->id, $prop2->id, 99, 'Mauvaise révision'))
-        ->toThrow(HttpException::class);
+        ->toThrow(ValidationException::class, 'déjà été traitée');
+    expect($site->refresh()->landmark)->toBe('Repère corrigé v1');
 
     // Représentation ambiguë (demande ouverte) -> refus D1
     $demandeur = User::factory()->create();

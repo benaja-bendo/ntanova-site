@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 final class ProposerFormation
 {
-    public function __construct(private ContenuFormation $contenu) {}
+    public function __construct(private ContenuFormation $contenu, private ElementFormation $element) {}
 
     /** @return array{Campus,?SchoolMembership} */
     public function site(User $acteur, string $siteId, ?string $mandatId, bool $verrou = false): array
@@ -49,19 +49,16 @@ final class ProposerFormation
             && in_array($operation, ['modifier_groupe', 'retirer_groupe'], true) === ($groupe !== null), 404);
         if ($demande) {
             abort_unless(! $mandat && $demande->status === 'recue' && $demande->author_id === $acteur->id
-                && $demande->campus_id === $site->id && $demande->base_version === $site->page_version, 409);
+                && $demande->campus_id === $site->id, 409);
         }
         $formation = $programme ? CampusProgram::query()->actifs()->where('campus_id', $site->id)->findOrFail($programme) : null;
         $session = ContenuFormation::groupe($formation, $groupe);
         $contexte = [
-            'auteur' => $acteur->id, 'site' => $site->id, 'version' => $site->page_version,
+            'auteur' => $acteur->id, 'site' => $site->id,
             'mandat' => $mandat?->id, 'revision_mandat' => $mandat?->revision, 'fonction' => $mandat?->fonction?->revision,
             'operation' => $operation, 'formation' => $programme, 'revision' => $formation?->revision, 'groupe' => $groupe,
             'demande' => $demande?->id, 'suivi' => $demande?->revision,
         ];
-        if ($demande) {
-            abort_unless($demande->base_revision === $formation?->revision, 409);
-        }
 
         return compact('site', 'mandat', 'operation', 'formation', 'session', 'contexte', 'demande');
     }
@@ -119,7 +116,7 @@ final class ProposerFormation
                 ->where('program_id', $cible['formation']?->id)->where('session_code', $cible['contexte']['groupe'])
                 ->where('missing', $donnees['manque'])->whereIn('status', [...ProgramProposal::EN_PREPARATION, ...ProgramProposal::EN_COURS])
                 ->lockForUpdate()->first();
-            if ($doublon && $doublon->base_version === $cible['site']->page_version) {
+            if ($doublon && ! $this->element->conflit($doublon)) {
                 throw ValidationException::withMessages(['manque' => 'Une demande est déjà en cours pour ce renseignement. Retrouvez-la dans le suivi.']);
             }
             $doublon?->forceFill(['status' => 'remplacee', 'revision' => $doublon->revision + 1])->save();
@@ -150,6 +147,9 @@ final class ProposerFormation
             }
             $proposition = $cible['demande'] ?? $this->initialiser($formulaire, $cible);
             if ($cible['demande']) {
+                // La réponse est rédigée sur la version en ligne aujourd'hui, pas sur celle du jour de la question.
+                $proposition->base_version = $cible['site']->page_version;
+                $proposition->base_revision = $cible['contexte']['revision'];
                 $proposition->revision++;
             }
             $proposition->forceFill(['payload' => $contenu, 'proposed_at' => now(), 'status' => 'envoyee', 'follow_up_on' => $contenu['revoir']])->save();
@@ -183,7 +183,7 @@ final class ProposerFormation
             'operation' => $c['operation'], 'program_id' => $c['formation'], 'session_code' => $c['groupe'],
             'author_id' => $c['auteur'], 'confirmed_by' => $c['mandat'] ? $c['auteur'] : null,
             'membership_id' => $c['mandat'], 'membership_revision' => $c['revision_mandat'], 'function_revision' => $c['fonction'],
-            'base_version' => $c['version'], 'base_revision' => $c['revision'],
+            'base_version' => $cible['site']->page_version, 'base_revision' => $c['revision'],
         ]);
     }
 

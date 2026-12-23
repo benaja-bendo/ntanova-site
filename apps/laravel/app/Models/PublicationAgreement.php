@@ -17,6 +17,8 @@ use Illuminate\Support\Carbon;
  * @property RubriquePublique $section
  * @property array<string,mixed> $payload
  * @property Carbon $agreed_at
+ * @property Carbon|null $published_at
+ * @property Carbon|null $closed_at
  */
 #[Hidden(['payload', 'answer', 'fingerprint'])]
 class PublicationAgreement extends Model

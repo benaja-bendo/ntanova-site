@@ -3,6 +3,7 @@
 namespace App\Actions\Rubriques;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Pages\ConflitElement;
 use App\Actions\Pages\PublierBrouillon;
 use App\Enums\Publication;
 use App\Models\Campus;
@@ -17,6 +18,7 @@ final class PublierRubrique
     public function __construct(
         private SuivreRubrique $suivi,
         private ContenuRubrique $contenu,
+        private ElementRubrique $element,
         private VerifierRepresentationSite $representation = new VerifierRepresentationSite,
     ) {}
 
@@ -29,16 +31,15 @@ final class PublierRubrique
             $item = CampusSectionProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($id);
             abort_if($item->participe($agent), 403);
 
-            if (in_array($item->status, [...CampusSectionProposal::A_VERIFIER, 'constatee'], true) && $item->published_by === $agent->id
-                && $site->page_version === $item->base_version + 1 && $revision === $item->revision - 1) {
+            if ($this->doubleAppui($item, $agent, $revision)) {
                 return;
             }
+            if ($item->status !== 'acceptee' || ! $item->decided_by || ! $item->decided_at || $item->revision !== $revision) {
+                ConflitElement::dejaTraitee(CampusSectionProposal::ETATS[$item->status]);
+            }
 
-            abort_unless(
-                $item->status === 'acceptee' && $item->decided_by && $item->decided_at
-                && $item->revision === $revision && $site->page_version === $item->base_version,
-                409,
-            );
+            $this->element->verrouillerCommun($item, $site);
+            $this->element->conflit($item, $site)?->bloquer();
             $this->suivi->origineActive($item);
             if ($item->section === 'enseignement' && PageProposal::query()->where('campus_id', $site->id)
                 ->whereIn('status', ['envoyee', 'precision', 'acceptee'])->exists()) {
@@ -78,12 +79,7 @@ final class PublierRubrique
 
             $item = CampusSectionProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($id);
 
-            // Idempotence sur double appui du second geste déjà appliqué.
-            if ($item->founder_exception
-                && in_array($item->status, [...CampusSectionProposal::A_VERIFIER, 'constatee'], true)
-                && $item->published_by === $agent->id
-                && $site->page_version === $item->base_version + 1
-                && $revision === $item->revision - 1) {
+            if ($item->founder_exception && $this->doubleAppui($item, $agent, $revision)) {
                 return;
             }
 
@@ -96,12 +92,12 @@ final class PublierRubrique
                 403,
             );
 
-            abort_unless(
-                $item->status === 'envoyee'
-                && $item->revision === $revision
-                && $site->page_version === $item->base_version,
-                409,
-            );
+            if ($item->status !== 'envoyee' || $item->revision !== $revision) {
+                ConflitElement::dejaTraitee(CampusSectionProposal::ETATS[$item->status]);
+            }
+
+            $this->element->verrouillerCommun($item, $site);
+            $this->element->conflit($item, $site)?->bloquer('Annulez cette demande, puis préparez-en une nouvelle.');
 
             $blocage = $this->representation->motifBlocage($site);
             if ($blocage !== null) {
@@ -138,5 +134,12 @@ final class PublierRubrique
                 'created_at' => $instant,
             ]);
         }, 3);
+    }
+
+    /** Le même agent renvoie la publication qu'il vient de faire : rien à refaire, même si autre chose a paru depuis. */
+    private function doubleAppui(CampusSectionProposal $item, User $agent, int $revision): bool
+    {
+        return in_array($item->status, [...CampusSectionProposal::A_VERIFIER, 'constatee'], true)
+            && $item->published_by === $agent->id && $revision === $item->revision - 1;
     }
 }

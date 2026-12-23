@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Validator;
 
 final class ProposerRubrique
 {
-    public function __construct(private ContenuRubrique $contenu) {}
+    public function __construct(private ContenuRubrique $contenu, private ElementRubrique $element) {}
 
     /** @return array{0:Campus,1:?SchoolMembership} */
     public function site(User $acteur, string $siteId, ?string $mandatId = null, bool $verrou = false): array
@@ -162,7 +162,7 @@ final class ProposerRubrique
         $item->membership_id = $mandat?->id;
         $item->membership_revision = $mandat?->revision;
         $item->function_revision = $fonction?->revision;
-        $item->payload = $payload;
+        $item->payload = $payload + [ElementRubrique::AVANT => $this->element->valeur($site, $rubrique, $operation, $cible, $payload)];
         $item->evidence = $evidence;
         $item->save();
         $item->tracer($agent, $urgent ? 'retrait_urgent' : 'envoyer');

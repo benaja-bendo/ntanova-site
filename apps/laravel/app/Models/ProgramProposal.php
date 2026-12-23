@@ -19,6 +19,8 @@ use Illuminate\Support\Facades\DB;
  * @property list<array{geste:string,texte:string}>|null $dialogue
  * @property Carbon|null $follow_up_on
  * @property Carbon|null $proposed_at
+ * @property Carbon|null $decided_at
+ * @property Carbon|null $published_at
  * @property Carbon|null $observed_at
  */
 #[Hidden(['payload', 'evidence', 'dialogue', 'author_id', 'confirmed_by', 'membership_id', 'request_id'])]

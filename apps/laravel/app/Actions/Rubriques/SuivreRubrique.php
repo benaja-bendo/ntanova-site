@@ -2,6 +2,7 @@
 
 namespace App\Actions\Rubriques;
 
+use App\Actions\Pages\ConflitElement;
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
@@ -14,7 +15,7 @@ use Illuminate\Validation\ValidationException;
 
 final class SuivreRubrique
 {
-    public function __construct(private ProposerRubrique $proposer, private ContenuRubrique $contenu) {}
+    public function __construct(private ProposerRubrique $proposer, private ContenuRubrique $contenu, private ElementRubrique $element) {}
 
     /** @param array<string,mixed> $champs */
     public function agir(User $acteur, string $siteId, string $id, ?string $mandatId, array $champs): void
@@ -30,15 +31,16 @@ final class SuivreRubrique
             $item = CampusSectionProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($id);
             $geste = $base['geste'];
             $this->autoriser($item, $agent, $mandat, $geste);
-            abort_unless($item->revision === (int) $base['revision'], 409);
+            if ($item->revision !== (int) $base['revision']) {
+                ConflitElement::dejaTraitee(CampusSectionProposal::ETATS[$item->status]);
+            }
 
             if ($geste === 'annuler') {
                 abort_unless(in_array($item->status, CampusSectionProposal::EN_COURS, true), 409);
                 $item->status = 'retiree';
                 $this->contenu->nettoyerFichiersTemporaires($item);
             } else {
-                abort_unless($item->base_version === $site->page_version, 409);
-                $this->decider($item, $agent, $mandat, $geste, $champs);
+                $this->decider($item, $site, $agent, $mandat, $geste, $champs);
             }
 
             $item->revision++;
@@ -65,12 +67,15 @@ final class SuivreRubrique
     }
 
     /** @param array<string,mixed> $champs */
-    private function decider(CampusSectionProposal $item, User $agent, ?SchoolMembership $mandat, string $geste, array $champs): void
+    private function decider(CampusSectionProposal $item, Campus $site, User $agent, ?SchoolMembership $mandat, string $geste, array $champs): void
     {
+        // Seule l'acceptation regarde l'élément en ligne. Une demande dépassée se refuse aussi une fois acceptée,
+        // ou pendant qu'elle attend une réponse.
+        $conflit = $geste === 'approuver' || ($geste === 'refuser' && in_array($item->status, ['precision', 'acceptee'], true)) ? $this->element->conflit($item, $site) : null;
         $etat = match (true) {
             $geste === 'preciser' && in_array($item->status, ['envoyee', 'acceptee'], true) => 'precision',
             $geste === 'repondre' && $item->status === 'precision' => 'envoyee',
-            $geste === 'refuser' && $item->status === 'envoyee' => 'refusee',
+            $geste === 'refuser' && ($item->status === 'envoyee' || $conflit !== null) => 'refusee',
             $geste === 'approuver' && $item->status === 'envoyee' => 'acceptee',
             default => abort(409),
         };
@@ -93,6 +98,7 @@ final class SuivreRubrique
         }
 
         if ($geste === 'approuver') {
+            $conflit?->bloquer();
             $this->origineActive($item);
         }
 

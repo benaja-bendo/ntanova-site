@@ -164,6 +164,19 @@ final class ContenuRubrique
             ->findOrFail($id);
     }
 
+    /** @return list<string> */
+    public static function numerosAffiches(Campus $site): array
+    {
+        $accord = PublicationAgreement::query()->where('campus_id', $site->id)
+            ->where('section', RubriquePublique::Telephone)->affiches()->latest('agreed_at')->first();
+
+        return array_values(array_filter(array_unique([
+            TelephoneCongo::normaliser($accord?->payload['numero'] ?? null),
+            TelephoneCongo::normaliser($site->public_phone),
+            TelephoneCongo::normaliser($site->signboard_phone),
+        ])));
+    }
+
     /**
      * @param  array<string,mixed>  $champs
      * @return array{payload:array<string,mixed>,evidence:array<string,mixed>|null,target_key:?string,kind?:string,touche_commun?:bool}
@@ -208,16 +221,8 @@ final class ContenuRubrique
         }
 
         if ($rubrique === 'telephone') {
-            $accord = PublicationAgreement::query()->where('campus_id', $site->id)
-                ->where('section', RubriquePublique::Telephone)->affiches()->latest('agreed_at')->first();
-            $candidats = array_values(array_filter(array_unique([
-                TelephoneCongo::normaliser($accord?->payload['numero'] ?? null),
-                TelephoneCongo::normaliser($site->public_phone),
-                TelephoneCongo::normaliser($site->signboard_phone),
-            ])));
-
             $cibleNorm = TelephoneCongo::normaliser($cible);
-            if ($cibleNorm === null || ! in_array($cibleNorm, $candidats, true)) {
+            if ($cibleNorm === null || ! in_array($cibleNorm, self::numerosAffiches($site), true)) {
                 throw ValidationException::withMessages([
                     'cible' => 'Précisez exactement le numéro actuellement affiché sur ce site (format +242 ou local à 9 chiffres).',
                 ]);
@@ -1194,8 +1199,8 @@ final class ContenuRubrique
         }
 
         $apres = $item->payload['apres'];
-        if (! empty($apres['program_id'])) {
-            abort_unless($site->programs()->actifs()->whereKey($apres['program_id'])->exists(), 409);
+        if (! empty($apres['program_id']) && ! $site->programs()->actifs()->whereKey($apres['program_id'])->exists()) {
+            throw ValidationException::withMessages(['program_id' => 'La formation liée à cette référence n’est plus affichée sur ce site.']);
         }
         $nouvelleCle = self::cleAgrement($apres);
         $site->accreditations = $existants

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Formations;
 
+use App\Actions\Pages\ConflitElement;
 use App\Models\Campus;
 use App\Models\CampusFee;
 use App\Models\CampusProgram;
@@ -13,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 final class PublierFormation
 {
-    public function __construct(private SuivreFormation $suivi, private ContenuFormation $contenu) {}
+    public function __construct(private SuivreFormation $suivi, private ContenuFormation $contenu, private ElementFormation $element) {}
 
     public function handle(User $acteur, string $siteId, string $id, int $revision): void
     {
@@ -23,12 +24,15 @@ final class PublierFormation
             $site = Campus::query()->publiques()->ouvert()->lockForUpdate()->findOrFail($siteId);
             $item = ProgramProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($id);
             abort_if($item->participe($agent), 403);
+            // Double appui : rien à refaire, même si autre chose a paru depuis.
             if (in_array($item->status, [...ProgramProposal::A_VERIFIER, 'constatee'], true) && $item->published_by === $agent->id
-                && $site->page_version === $item->base_version + 1 && $revision === $item->revision - 1) {
+                && $revision === $item->revision - 1) {
                 return;
             }
-            abort_unless($item->status === 'acceptee' && $item->decided_by && $item->decided_at && $item->revision === $revision
-                && $site->page_version === $item->base_version, 409);
+            if ($item->status !== 'acceptee' || ! $item->decided_by || ! $item->decided_at || $item->revision !== $revision) {
+                ConflitElement::dejaTraitee(ProgramProposal::ETATS[$item->status]);
+            }
+            $this->element->conflit($item)?->bloquer();
             $this->suivi->origineActive($item);
             if (PageProposal::query()->where('campus_id', $site->id)
                 ->whereIn('status', ['envoyee', 'precision', 'acceptee'])->exists()) {
@@ -52,8 +56,8 @@ final class PublierFormation
 
     private function appliquer(ProgramProposal $item, Campus $site): CampusProgram
     {
-        $apres = $item->payload['apres'];
         if ($item->operation === 'creer') {
+            $apres = $item->payload['apres'];
             if ($site->programs()->actifs()->where('cycle', $apres['cycle'])->whereRaw('lower(title) = lower(?)', [$apres['title']])
                 ->where('diploma', $apres['diploma'])->exists()) {
                 throw ValidationException::withMessages(['titre' => 'Une formation avec ce nom, ce niveau et ce diplôme existe déjà. Vérifiez le catalogue.']);
@@ -62,7 +66,10 @@ final class PublierFormation
             $formation->campus_id = $site->id;
         } else {
             $formation = CampusProgram::query()->actifs()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($item->program_id);
-            abort_unless($formation->revision === $item->base_revision && ContenuFormation::edition($formation) == $item->payload['avant'], 409);
+            // Le constat relit cette même version : elle reprend ce qui a été publié ailleurs dans la formation.
+            $item->payload = $this->element->recaler($item, $formation);
+            $item->base_revision = $formation->revision;
+            $apres = $item->payload['apres'];
             $formation->revision++;
         }
 
@@ -71,7 +78,9 @@ final class PublierFormation
                 ->whereNull('retired_at')->update(['retired_at' => now()]);
             $formation->retired_at = now();
         } else {
-            abort_unless($site->cycles()->actifs()->where('cycle', $apres['cycle'])->sharedLock()->first() !== null, 409);
+            if ($site->cycles()->actifs()->where('cycle', $apres['cycle'])->sharedLock()->first() === null) {
+                throw ValidationException::withMessages(['cycle' => 'Le niveau de cette formation n’est plus proposé sur ce site. Refusez cette demande ou demandez une précision.']);
+            }
             if ($item->operation === 'corriger') {
                 $this->contenu->verifierFrais($formation, $apres);
             }

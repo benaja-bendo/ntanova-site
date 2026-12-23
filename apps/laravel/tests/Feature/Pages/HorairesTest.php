@@ -48,7 +48,7 @@ test('prévisualiser, envoyer, répondre et faire approuver la version exacte sa
 });
 
 test('la proposition reste liée à son auteur et à son périmètre, refus motivé et nouvel envoi possibles', function () {
-    $site = Campus::factory()->publiee()->create();
+    $site = Campus::factory()->publiee()->create(['public_number' => 610060, 'public_slug' => 'horaires']);
     $autre = Campus::factory()->publiee()->create();
     $auteur = acteurPage('decideur');
     $mandat = SchoolMembership::factory()->gestionnaire($site)->for($auteur)->create();
@@ -67,6 +67,7 @@ test('la proposition reste liée à son auteur et à son périmètre, refus moti
     $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))->post($avis, ['geste' => 'refuser', 'revision' => 1])->assertSessionHasErrors('message');
     $this->post($avis, ['geste' => 'refuser', 'revision' => 1, 'message' => 'Vérifiez la période.'])->assertRedirect();
     $this->actingAs($auteur)->get($url)->assertSee('Vérifiez la période.');
+    $this->get(route('ecole.page.hub', $site->public_number))->assertOk()->assertSeeText('Vérifiez la période.')->assertSee($url, false);
     $this->post($url, ['envoi' => (string) Str::uuid()] + $envoi)->assertRedirect();
     $seconde = PageProposal::where('status', 'envoyee')->sole();
     $this->post(route('horaires.reagir', [$mandat, $site, $seconde]), ['geste' => 'retirer', 'revision' => 1])->assertRedirect();

@@ -1,4 +1,5 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
+@use('App\Actions\Rubriques\ElementRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Support\AdressesEcole')
 @php
@@ -7,6 +8,12 @@
     $apercuUrl = AdressesEcole::rubriqueApercu($site, $item, $mandat);
     $participe = $item->participe($acteur);
     $depuisFile = (bool) ($depuisFile ?? false);
+    $ouverte = in_array($item->status, CampusSectionProposal::EN_COURS, true);
+    $conflit = $ouverte ? app(ElementRubrique::class)->conflit($item, $site) : null;
+    // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.
+    $peutPreciser = ! $mandat && $relecture && ! $participe && in_array($item->status, ['envoyee', 'acceptee'], true);
+    $peutAnnuler = ! $mandat && $relecture && ! $item->membership_id && $item->author_id === $acteur->id && $ouverte;
+    $peutRefuser = ! $mandat && $decision && ! $participe && ($item->status === 'envoyee' || $conflit);
 @endphp
 <article class="dossier">
     @if (! $mandat && $depuisFile)
@@ -25,6 +32,9 @@
         · {{ ContenuRubrique::resume($item) }}
         · <span class="pastille-etat {{ $item->status === 'diffusee' ? 'pastille-publie' : ($item->status === 'refusee' ? 'pastille-urgent' : 'pastille-attente') }}">{{ CampusSectionProposal::ETATS[$item->status] ?? $item->status }}</span>
     </p>
+    @if ($conflit)
+        <x-conflit :conflit="$conflit" :ecole="(bool) $mandat" :annuler="$peutAnnuler" :refuser="$peutRefuser" :preciser="$peutPreciser"/>
+    @endif
     @if ($item->urgent && filled($item->urgent_reason))
         <p><strong>Motif d’urgence :</strong> {{ $item->urgent_reason }}</p>
     @endif
@@ -32,7 +42,7 @@
         <p><img src="{{ $apercuUrl }}" alt="Aperçu en attente de modération" width="220"></p>
     @endif
     @foreach ($item->dialogue ?? [] as $echange)
-        <p><em>{{ $echange['geste'] }}</em> : {{ $echange['texte'] }}</p>
+        <p><strong>{{ ['preciser' => 'Précision demandée', 'repondre' => 'Réponse', 'refuser' => 'Motif du refus'][$echange['geste']] ?? 'Échange' }}</strong><br>{{ $echange['texte'] }}</p>
     @endforeach
 
     @if ($mandat)
@@ -55,7 +65,7 @@
             </form>
         @endif
     @else
-        @if ($relecture && ! $participe && in_array($item->status, ['envoyee', 'acceptee'], true))
+        @if ($peutPreciser)
             <form method="post" action="{{ $action }}">
                 @csrf
                 @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
@@ -75,7 +85,7 @@
                 <button type="submit">Répondre</button>
             </form>
         @endif
-        @if ($relecture && ! $item->membership_id && $item->author_id === $acteur->id && in_array($item->status, CampusSectionProposal::EN_COURS, true))
+        @if ($peutAnnuler)
             <form method="post" action="{{ $action }}">
                 @csrf
                 @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
@@ -84,7 +94,7 @@
                 <button type="submit" value="retirer">Annuler</button>
             </form>
         @endif
-        @if ($decision && ! $participe && $item->status === 'envoyee')
+        @if ($decision && ! $participe && $item->status === 'envoyee' && ! $conflit)
             <form method="post" action="{{ $action }}">
                 @csrf
                 @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
@@ -92,6 +102,8 @@
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <button type="submit">Approuver</button>
             </form>
+        @endif
+        @if ($peutRefuser)
             <form method="post" action="{{ $action }}">
                 @csrf
                 @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
@@ -101,7 +113,7 @@
                 <button type="submit" value="refuser">Refuser</button>
             </form>
         @endif
-        @if ($publication && ! $participe && $item->status === 'acceptee')
+        @if ($publication && ! $participe && $item->status === 'acceptee' && ! $conflit)
             <form method="post" action="{{ route('admin.rubriques.publier', [$site, $item]) }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
@@ -110,7 +122,7 @@
         @endif
         @if (($peutPublierFondateur ?? false) && ($sansRepresentation ?? false)
             && ! $item->membership_id && $item->author_id === $acteur->id
-            && $item->status === 'envoyee'
+            && $item->status === 'envoyee' && ! $conflit
             && $site->publication === \App\Enums\Publication::Publiee
             && in_array($item->section, \App\Actions\Pages\PublierBrouillon::RUBRIQUES_ADMISSIBLES, true))
             <form method="post" action="{{ route('admin.rubriques.publier-fondateur', [$site, $item]) }}">
