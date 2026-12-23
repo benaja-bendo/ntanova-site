@@ -9,6 +9,7 @@ use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\Role;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
+use App\Models\RelayApplication;
 use App\Models\RelayMission;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
@@ -50,6 +51,13 @@ it('F09.1 : chaque compteur du tableau de bord concorde exactement avec la file 
     SchoolReport::factory()->create(['status' => 'soumis']);
     SchoolReport::factory()->create(['status' => 'precision']);
 
+    // 1 candidature de relais qui attend une réponse, et une pour chaque autre état
+    RelayApplication::factory()->create();
+    RelayApplication::factory()->create(['status' => 'retiree']);
+    foreach (['acceptee', 'refusee', 'suspendue'] as $etat) {
+        RelayApplication::factory()->create(['status' => $etat, 'decided_by' => $decideur->id, 'decided_at' => now()]);
+    }
+
     // 1 mission ouverte + gains/versement/annulation
     $mission = new RelayMission;
     $mission->relay_id = $relais->id;
@@ -73,6 +81,8 @@ it('F09.1 : chaque compteur du tableau de bord concorde exactement avec la file 
     expect($parCle['urgences']['total'])->toBe(1)
         ->and($parCle['collecte']['total'])->toBe(2)
         ->and($parCle['sites_non_publies']['total'])->toBe(1)
+        ->and($parCle['acces']['total'])->toBe(1)
+        ->and(collect($parCle['acces']['details'])->firstWhere('libelle', 'Candidatures relais à examiner')['valeur'])->toBe(1)
         ->and($parCle['terrain']['total'])->toBe(1)
         ->and($parCle['terrain']['details'][0]['valeur'])->toBe('600 FCFA');
 

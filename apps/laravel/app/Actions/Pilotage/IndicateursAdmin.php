@@ -235,7 +235,7 @@ final class IndicateursAdmin
             if ($acces) {
                 $reps = RepresentationRequest::query()->ouvertes()->count();
                 $litiges = GovernanceCase::query()->whereNull('closed_at')->count();
-                $candidatures = RelayApplication::query()->whereIn('status', ['soumise', 'precision'])->count();
+                $candidatures = RelayApplication::query()->where('status', 'attente')->count();
                 $invitations = SchoolInvitation::query()->encoreOffertes()->count();
                 $casAcces = AccessCase::query()->dansLaFile('acces')->count();
                 $totalAcces += $reps + $litiges + $candidatures + $casAcces;
