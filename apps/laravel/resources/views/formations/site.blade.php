@@ -1,6 +1,8 @@
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 @php
+    // Une école sans compte : le fondateur publie lui-même. Sinon NTanova pose une question à l'école.
+    $direct = $mandat || $seul;
     $lienPreparer = fn (string $op, mixed $formation = null, ?string $groupe = null): string => AdressesEcole::formationsPreparer($site, $op, $formation, $groupe, $mandat);
 @endphp
 <x-mise-en-page titre="Formations et groupes de cours" :ecole="$mandat ? $site->institution : null">
@@ -15,12 +17,20 @@
         @if ($site->public_number)<a href="{{ $site->adressePublique() }}/">Voir la page publique</a> · @endif
         <a href="#suivi">{{ $mandat ? 'En cours de vérification' : 'Suivi des propositions' }}</a>
     </p>
-    @unless ($mandat)
+    @if ($seul)
+        <p>Cette école n’a pas de compte : vous publiez vous-même, en notant d’où vient le renseignement.</p>
+    @elseif (! $mandat)
+        @if ($blocage && ! $errors->has('representation'))
+            <p class="attention">{{ $blocage }}</p>
+        @endif
+        @if ($aPublier)
+            <p class="attention">Cette page n’est pas encore en ligne. <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Publiez-la d’abord</a>, puis ajoutez ses formations.</p>
+        @endif
         <p>Choisissez ce qui manque ou ce qui a changé. La demande restera dans votre espace jusqu’à ce que vous ayez contacté l’établissement.</p>
-    @endunless
+    @endif
     @if ($cycles)
         <a class="choix" href="{{ $lienPreparer('creer') }}">
-            <strong>{{ $mandat ? 'Ajouter une formation' : 'Demander une formation manquante' }}</strong>
+            <strong>{{ $direct ? 'Ajouter une formation' : 'Demander une formation manquante' }}</strong>
             <span>Sur ce site uniquement</span>
         </a>
     @else
@@ -31,20 +41,20 @@
         <article class="dossier">
             <h3 class="mt-0">{{ $formation->title }}</h3>
             <p>{{ implode(' · ',[Enseignement::CYCLES[$formation->cycle], ...Enseignement::details($formation)]) }}</p>
-            <p><a href="{{ $lienPreparer('corriger', $formation) }}">{{ $mandat ? 'Corriger la formation' : 'Faire préciser la formation' }}</a></p>
+            <p><a href="{{ $lienPreparer('corriger', $formation) }}">{{ $direct ? 'Corriger la formation' : 'Faire préciser la formation' }}</a></p>
             @foreach ($formation->sessions as $groupe)
                 <section>
                     <h4>{{ $groupe['title'] }}</h4>
                     @include('formations.seance')
-                    <p><a href="{{ $lienPreparer('modifier_groupe', $formation, $groupe['code']) }}">{{ $mandat ? 'Modifier le groupe' : 'Faire préciser les séances' }}</a></p>
-                    <p><a href="{{ $lienPreparer('retirer_groupe', $formation, $groupe['code']) }}">{{ $mandat ? 'Retirer le groupe' : 'Vérifier le retrait du groupe' }}</a></p>
+                    <p><a href="{{ $lienPreparer('modifier_groupe', $formation, $groupe['code']) }}">{{ $direct ? 'Modifier le groupe' : 'Faire préciser les séances' }}</a></p>
+                    <p><a href="{{ $lienPreparer('retirer_groupe', $formation, $groupe['code']) }}">{{ $direct ? 'Retirer le groupe' : 'Vérifier le retrait du groupe' }}</a></p>
                 </section>
             @endforeach
-            <p><a href="{{ $lienPreparer('ajouter_groupe', $formation) }}">{{ $mandat ? 'Ajouter un groupe' : 'Demander les horaires d’un groupe' }}</a></p>
+            <p><a href="{{ $lienPreparer('ajouter_groupe', $formation) }}">{{ $direct ? 'Ajouter un groupe' : 'Demander les horaires d’un groupe' }}</a></p>
             <details>
                 <summary>Autres actions</summary>
                 @if ($site->public_number)<p><a href="{{ $site->adressePublique() }}/?formation={{ $formation->public_code }}">Ouvrir cette formation sur la page publique</a></p>@endif
-                <p><a href="{{ $lienPreparer('retirer', $formation) }}">{{ $mandat ? 'Retirer la formation' : 'Vérifier le retrait de cette formation' }}</a></p>
+                <p><a href="{{ $lienPreparer('retirer', $formation) }}">{{ $direct ? 'Retirer la formation' : 'Vérifier le retrait de cette formation' }}</a></p>
             </details>
         </article>
     @empty

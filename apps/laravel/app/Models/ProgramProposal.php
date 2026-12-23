@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
  * @property array<string,mixed>|null $payload
  * @property array<string,mixed>|null $evidence
  * @property list<array{geste:string,texte:string}>|null $dialogue
+ * @property bool $founder_exception
  * @property Carbon|null $follow_up_on
  * @property Carbon|null $proposed_at
  * @property Carbon|null $decided_at
@@ -55,14 +56,14 @@ class ProgramProposal extends Model
 
     public const A_VERIFIER = ['diffusee', 'echec'];
 
-    protected $attributes = ['revision' => 1];
+    protected $attributes = ['revision' => 1, 'founder_exception' => false];
 
     /** @return array<string,string> */
     protected function casts(): array
     {
         return [
             'payload' => 'encrypted:array', 'evidence' => 'encrypted:array', 'dialogue' => 'encrypted:array',
-            'follow_up_on' => 'date', 'proposed_at' => 'datetime', 'decided_at' => 'datetime', 'published_at' => 'datetime',
+            'founder_exception' => 'boolean', 'follow_up_on' => 'date', 'proposed_at' => 'datetime', 'decided_at' => 'datetime', 'published_at' => 'datetime',
         ];
     }
 

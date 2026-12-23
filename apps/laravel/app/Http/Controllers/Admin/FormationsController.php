@@ -9,6 +9,7 @@ use App\Models\ProgramProposal;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 final class FormationsController extends Controller
 {
@@ -41,5 +42,18 @@ final class FormationsController extends Controller
         $publier->handle($request->user(), $site, $proposition, (int) $champs['revision']);
 
         return to_route('admin.formations.index')->with('status', 'Mise en ligne enregistrée. La page publique se vérifie toute seule dans les cinq minutes.');
+    }
+
+    public function publierFondateur(Request $request, string $site, PublierFormation $publier): RedirectResponse
+    {
+        $retour = to_route('admin.formations.site', $site);
+        try {
+            $item = $publier->publierParFondateur($request->user(), $site, $request->string('preuve')->value());
+        } catch (ValidationException $erreur) {
+            return $retour->withErrors($erreur->validator);
+        }
+        $fait = in_array($item->operation, ['retirer', 'retirer_groupe'], true) ? 'C’est retiré.' : 'C’est publié.';
+
+        return $retour->with('status', $fait.' La page publique se vérifie toute seule dans les cinq minutes.');
     }
 }

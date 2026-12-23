@@ -25,6 +25,7 @@
     fieldset { min-inline-size: 0; }
     legend, select, button { max-inline-size: 100%; }
     label, legend, dt { display: block; font-weight: 700; margin: .85rem 0 .25rem; }
+    label :is(input, select, textarea) { font-weight: 400; }
     select, textarea, input:not([type=hidden],[type=checkbox],[type=radio]) {
         display: block; inline-size: 100%; min-height: 2.875rem; padding: .6rem .75rem;
         border: 1px solid var(--trait-fort); border-radius: var(--rayon-s); background: var(--fond-releve);

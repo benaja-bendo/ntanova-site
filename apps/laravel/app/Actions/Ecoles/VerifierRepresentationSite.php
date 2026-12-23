@@ -25,7 +25,7 @@ final class VerifierRepresentationSite
             ->exists();
 
         if ($aMandat) {
-            return 'Une direction ou un mandat scolaire existe déjà pour ce site : appliquez le circuit de relecture ordinaire.';
+            return 'Cette école a un compte : c’est à elle de confirmer.';
         }
 
         $aPromoteur = SchoolOwnership::query()
@@ -35,7 +35,7 @@ final class VerifierRepresentationSite
             ->exists();
 
         if ($aPromoteur) {
-            return 'Un titre de promoteur existe déjà pour cet établissement : appliquez le circuit ordinaire.';
+            return 'Cette école a un promoteur enregistré : c’est à lui de confirmer.';
         }
 
         $aDemandeRepresentation = RepresentationRequest::query()
@@ -44,7 +44,7 @@ final class VerifierRepresentationSite
             ->exists();
 
         if ($aDemandeRepresentation) {
-            return 'Une demande de représentation est en cours d’examen pour cet établissement : l’exception fondateur ne s’applique pas.';
+            return 'Une personne demande à représenter cette école. Traitez d’abord sa demande.';
         }
 
         $aLitige = GovernanceCase::query()
@@ -54,7 +54,7 @@ final class VerifierRepresentationSite
             ->exists();
 
         if ($aLitige) {
-            return 'Un dossier de gouvernance ou de litige est ouvert pour cet établissement : l’exception fondateur est suspendue.';
+            return 'Un litige est ouvert sur cette école. Rien ne se publie sans elle tant qu’il dure.';
         }
 
         $aInvitation = SchoolInvitation::query()
@@ -64,7 +64,7 @@ final class VerifierRepresentationSite
             ->exists();
 
         if ($aInvitation) {
-            return 'Une invitation nominative est en attente d’acceptation pour ce site : passez par le circuit ordinaire.';
+            return 'Une invitation attend la réponse de cette école. Attendez sa réponse, ou annulez l’invitation.';
         }
 
         return null;

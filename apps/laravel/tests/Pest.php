@@ -8,11 +8,13 @@ use App\Models\Campus;
 use App\Models\Enrollment;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Concurrence\ConcurrenceTestCase;
 use Tests\TestCase;
@@ -150,4 +152,12 @@ function creerImageTest(string $nom = 'photo.png', int $largeur = 64, int $haute
     unset($image);
 
     return new UploadedFile($chemin, $nom, 'image/png', null, true);
+}
+
+/** Ce que le formulaire ou l'aperçu d'une formation a scellé, à renvoyer au geste suivant. */
+function preuveDeFormation(TestResponse $reponse): string
+{
+    $document = HTMLDocument::createFromString($reponse->assertOk()->getContent(), LIBXML_NOERROR);
+
+    return $document->querySelector('input[name="preuve"]')->getAttribute('value');
 }

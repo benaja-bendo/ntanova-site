@@ -334,6 +334,24 @@
     }
     .comparaison .comparaison-propose { border-color: var(--marque); background: var(--fond-appui); }
     .comparaison .comparaison-retrait { border-color: var(--erreur); }
+    /* Aperçu d'une formation avant publication : les mêmes traits que sur la page publique */
+    .apercu-cours { background: var(--fond-releve); border: 1px solid var(--trait); border-radius: var(--rayon-m); margin-block: 1rem; }
+    .apercu-cours .domaine {
+        margin: 0;
+        padding: .7rem 1.05rem;
+        border-radius: var(--rayon-m) var(--rayon-m) 0 0;
+        background: var(--fond-bande);
+        color: var(--texte-doux);
+        font-weight: 700;
+        font-size: .9rem;
+    }
+    .apercu-cours .formation { padding: .8rem 1.05rem; }
+    .apercu-cours h3 { margin: 0; }
+    .apercu-cours .formation p { margin-block: .25rem; }
+    .apercu-cours .note { color: var(--texte-doux); font-size: .9rem; }
+    .apercu-cours .seance { padding-block: .4rem; border-top: 1px solid var(--trait); }
+    .apercu-cours .complet { font-size: .9rem; font-weight: 700; background: var(--fond-bande); border-radius: var(--rayon-s); padding: .25rem .6rem; margin-inline-start: .5rem; }
+    .champs-paires { display: grid; gap: 0 .75rem; align-items: start; }
     /* Relevé de terrain : ce qui a été vu, puis la fiche et le relevé côte à côte */
     .faits-releve { display: grid; gap: .6rem; margin-block: .75rem; }
     .faits-releve > div { display: grid; gap: 0 1rem; }
@@ -373,6 +391,7 @@
         gap: .35rem .75rem;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr));
     }
+    .cases-grille label { margin: 0; }
     .carte-ecole-hub {
         background: var(--fond-releve);
         border: 1px solid var(--trait);
@@ -391,7 +410,7 @@
         .bandeau-sortie button { min-height: 2.75rem; }
     }
     @media (min-width: 45rem) {
-        .comparaison dl.comparaison-cotes, .rapprochement > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .comparaison dl.comparaison-cotes, .rapprochement > div, .champs-paires { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .faits-releve > div { grid-template-columns: 11rem minmax(0, 1fr); }
         .annuaire .entete nav { gap: 1.75rem; }
         .annuaire main { padding-top: 1.75rem; }

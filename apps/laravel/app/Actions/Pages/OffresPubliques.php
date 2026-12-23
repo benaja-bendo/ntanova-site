@@ -6,9 +6,27 @@ use App\Models\Campus;
 use App\Models\CampusProgram;
 use App\Support\Enseignement;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 
 final class OffresPubliques
 {
+    /**
+     * Les groupes que la page montre : un groupe terminé n'y figure plus.
+     *
+     * @return Collection<array-key,array<string,mixed>>
+     */
+    public static function groupes(CampusProgram $formation): Collection
+    {
+        return collect($formation->sessions ?? [])->filter(self::enCours(...))->keyBy('code');
+    }
+
+    /** @param array<string,mixed> $groupe */
+    private static function enCours(array $groupe): bool
+    {
+        return ! empty($groupe['code'])
+            && (! filled($groupe['ends_on'] ?? null) || $groupe['ends_on'] >= now('Africa/Brazzaville')->toDateString());
+    }
+
     /** @param array<string,string> $choix
      * @param  array<string,string>  $classesAccord
      * @return array<string,mixed>
@@ -20,12 +38,9 @@ final class OffresPubliques
         $cycles = array_intersect_key(Enseignement::CYCLES, array_flip($site->cycles->pluck('cycle')->all()));
         $formations = $site->programs->whereIn('cycle', array_keys($cycles));
         $frais = $site->fees;
-        $jour = now('Africa/Brazzaville')->toDateString();
         $sessions = [];
         foreach ($formations as $formation) {
-            $sessions[$formation->public_code] = collect($formation->sessions ?? [])
-                ->filter(fn (array $groupe) => ! empty($groupe['code']) && (! filled($groupe['ends_on'] ?? null) || $groupe['ends_on'] >= $jour))
-                ->keyBy('code');
+            $sessions[$formation->public_code] = self::groupes($formation);
         }
 
         $offre = isset($choix['formation']) ? $formations->firstWhere('public_code', $choix['formation']) : null;

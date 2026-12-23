@@ -1,3 +1,4 @@
+@use('App\Models\CampusPublicationProposal')
 @use('App\Models\ProgramProposal')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
@@ -47,7 +48,10 @@
         @else
             @include('formations.resume',['contenu'=>ElementFormation::apercu($item),'afficherMotif'=>$interne || $item->membership_id])
         @endif
-        <p class="indication">{{ $item->membership_id ? 'Proposée par l’établissement' : 'Préparée avec NTanova' }}</p>
+        <p class="indication">{{ $item->membership_id ? 'Proposée par l’établissement' : ($item->founder_exception ? 'Publiée par NTanova' : 'Préparée avec NTanova') }}</p>
+        @if ($interne && $relecture && isset($item->evidence['provenance']))
+            <p>Source : {{ CampusPublicationProposal::ORIGINES[$item->evidence['provenance']['source_origin']] }}, le {{ Enseignement::date($item->evidence['provenance']['source_date']) }} · {{ $item->evidence['provenance']['source_reference'] }}</p>
+        @endif
     @elseif ($item->formation)
         <p><strong>{{ $item->formation->title }}</strong></p>
     @endif

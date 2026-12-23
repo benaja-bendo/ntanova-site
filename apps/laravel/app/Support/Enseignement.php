@@ -33,6 +33,16 @@ final class Enseignement
         return $jour ? Carbon::parse($jour)->timezone('Africa/Brazzaville')->translatedFormat('j F Y') : null;
     }
 
+    /** Qui a donné un renseignement sur une formation, tel que les familles le lisent. */
+    public static function provenance(?string $source): string
+    {
+        return match ($source) {
+            'terrain' => 'Vu sur place',
+            'administration' => 'D’après NTanova',
+            default => 'D’après l’établissement',
+        };
+    }
+
     /** @param list<string> $cycles */
     public static function niveau(array $cycles): string
     {

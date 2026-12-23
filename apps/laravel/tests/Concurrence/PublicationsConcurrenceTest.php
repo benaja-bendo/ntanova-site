@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\Formations\ContenuFormation;
+use App\Actions\Formations\ProposerFormation;
 use App\Actions\Pages\ProposerHoraires;
 use App\Actions\Pages\TraiterProposition;
 use App\Actions\Rubriques\ContenuRubrique;
@@ -7,6 +9,7 @@ use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
 use App\Models\Campus;
+use App\Models\CampusCycle;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\SchoolMembership;
@@ -91,6 +94,21 @@ test('deux agents publient en même temps les mêmes horaires : une seule versio
     $resultats = $this->jouerEnSimultane(array_map(fn ($agent): array => ['publier-horaires', ['acteur' => $agent->id, 'demande' => $item->id]], $this->publieurs));
     expect(array_column($resultats, 'ok'))->toBe([true, true], json_encode($resultats))
         ->and($this->site->fresh()->page_version)->toBe(1)->and($item->fresh()->status)->toBe('diffusee');
+});
+
+test('le fondateur seul appuie deux fois en même temps : une seule formation paraît', function () {
+    $site = Campus::factory()->publiee()->create(['public_number' => 523483, 'public_slug' => 'atelier']);
+    CampusCycle::factory()->for($site)->create(['cycle' => 'technique']);
+    $fondateur = agentInterne('fondateur');
+    $dossier = app(ProposerFormation::class)->ouvrir($fondateur, $site, null, 'creer', null, null, null);
+    $apercu = app(ProposerFormation::class)->apercu($dossier, [
+        'preuve' => app(ProposerFormation::class)->formulaire($dossier), 'titre' => 'Ébénisterie', 'cycle' => 'technique',
+        'date' => ContenuFormation::jour(), 'source_origin' => 'fondateur', 'source_reference' => 'Appel avec le responsable',
+    ], seul: true);
+    $appui = ['publier-formation-fondateur', ['acteur' => $fondateur->id, 'site' => $site->id, 'preuve' => $apercu['preuve']]];
+    $resultats = $this->jouerEnSimultane([$appui, $appui]);
+    expect(array_column($resultats, 'ok'))->toBe([true, true], json_encode($resultats))
+        ->and($site->programs()->count())->toBe(1)->and($site->fresh()->page_version)->toBe(1);
 });
 
 test('deux contrôles lisent la page en même temps : un seul essai compte', function (bool $visible) {

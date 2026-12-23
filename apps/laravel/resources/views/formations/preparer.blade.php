@@ -15,13 +15,6 @@
         <p>Réponse recueillie le {{ Enseignement::date($demande->evidence['recu']) }}</p>
         <p>{{ $demande->evidence['reponse'] }}</p>
     @endif
-    @if ($erreurs)
-        <div class="erreur" role="alert">
-            @foreach ($erreurs->all() as $erreur)
-                <p>{{ $erreur }}</p>
-            @endforeach
-        </div>
-    @endif
     @if ($apercu)
         <section class="dossier">
             <h2 class="mt-0">{{ $mandat ? 'Vérifiez votre demande' : 'Vérifiez votre proposition' }}</h2>
@@ -50,6 +43,7 @@
                     <option value="{{ $cle }}" @selected(($saisie['origine'] ?? null) === $cle)>{{ $libelle }}</option>
                 @endforeach
             </select>
+            <x-erreur champ="origine" viser/>
             <label for="manque">Quel renseignement manque ?</label>
             <select id="manque" name="manque" required>
                 <option value="">Choisir un renseignement</option>
@@ -57,10 +51,13 @@
                     <option value="{{ $cle }}" @selected(($saisie['manque'] ?? null) === $cle)>{{ $libelle }}</option>
                 @endforeach
             </select>
+            <x-erreur champ="manque" viser/>
             <label for="question">Question à poser à l’établissement</label>
             <textarea id="question" name="question" required rows="3" maxlength="400" placeholder="Quels jours et à quelles heures ont lieu les cours du soir ?">{{ $saisie['question'] ?? '' }}</textarea>
+            <x-erreur champ="question" viser/>
             <label for="suivi">Quand reprendre contact ?</label>
             <input id="suivi" type="date" name="suivi" required min="{{ $jour }}" value="{{ $saisie['suivi'] ?? $jour }}">
+            <x-erreur champ="suivi" viser/>
             <p class="indication">Vous assurez le suivi. Aucune question ne sera envoyée automatiquement.</p>
             <button name="geste" value="demander">Enregistrer la question</button>
         @else
@@ -72,6 +69,7 @@
                 <p class="attention">{{ $operation === 'retirer' ? 'Si le retrait est publié, la formation, ses groupes et ses tarifs disparaîtront de cette page.' : 'Si le retrait est publié, ce groupe ne sera plus proposé. La formation restera visible.' }}</p>
                 <label for="motif">Pourquoi demander ce retrait ?</label>
                 <textarea id="motif" name="motif" rows="3" required maxlength="400">{{ $saisie['motif'] ?? '' }}</textarea>
+                <x-erreur champ="motif" viser/>
                 <p class="indication">Ce motif ne sera pas publié.</p>
             @endif
             @if ($demande)
@@ -80,9 +78,11 @@
                 <label for="date">Date du renseignement</label>
                 <input id="date" name="date" type="date" max="{{ $jour }}" value="{{ $saisie['date'] ?? $jour }}" required>
             @endif
+            <x-erreur champ="date" viser/>
             @unless (in_array($operation,['retirer','retirer_groupe'],true))
                 <label for="revoir">Prochaine vérification, si prévue</label>
                 <input id="revoir" name="revoir" type="date" value="{{ $saisie['revoir'] ?? '' }}">
+                <x-erreur champ="revoir" viser/>
             @endunless
             <button name="geste" value="apercu">Vérifier avant l’envoi</button>
         @endif

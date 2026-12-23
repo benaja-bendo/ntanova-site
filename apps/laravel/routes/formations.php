@@ -21,6 +21,8 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-fo
             });
             Route::post('/publication/{proposition}', [FormationsController::class, 'publier'])
                 ->middleware('administration:publier')->whereUuid('proposition')->name('publier');
+            Route::post('/publication-fondateur', [FormationsController::class, 'publierFondateur'])
+                ->middleware('administration:publier_sans_compte')->name('publier-fondateur');
         });
     });
 

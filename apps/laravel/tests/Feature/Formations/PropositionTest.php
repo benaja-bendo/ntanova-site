@@ -7,16 +7,7 @@ use App\Models\CampusProgram;
 use App\Models\ProgramProposal;
 use App\Models\SchoolMembership;
 use App\Models\User;
-use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Testing\TestResponse;
-
-function preuveDeFormation(TestResponse $reponse): string
-{
-    $document = HTMLDocument::createFromString($reponse->assertOk()->getContent(), LIBXML_NOERROR);
-
-    return $document->querySelector('input[name="preuve"]')->getAttribute('value');
-}
 
 beforeEach(function () {
     $this->site = Campus::factory()->publiee()->create(['public_slug' => 'test', 'public_number' => 523489, 'label' => 'Site Centre']);

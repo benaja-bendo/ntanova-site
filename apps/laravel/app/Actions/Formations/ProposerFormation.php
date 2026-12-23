@@ -69,22 +69,29 @@ final class ProposerFormation
         return $this->sceller(['usage' => 'formulaire', 'envoi' => (string) Str::uuid(), 'contexte' => $dossier['contexte']]);
     }
 
-    /** @param array<string,mixed> $dossier
+    /**
+     * Le fondateur qui publie seul scelle aussi sa source : l'aperçu d'une demande à relire ne peut pas servir à publier.
+     *
+     * @param  array<string,mixed>  $dossier
      * @param  array<string,mixed>  $champs
-     * @return array{contenu:array<string,mixed>,preuve:string}
+     * @return array{contenu:array<string,mixed>,provenance:array<string,string>|null,preuve:string}
      *
      * @throws ValidationException
      */
-    public function apercu(array $dossier, array $champs): array
+    public function apercu(array $dossier, array $champs, bool $seul = false): array
     {
         $formulaire = $this->verifier($dossier, $champs['preuve'] ?? null, 'formulaire');
-        $contenu = $this->contenu->preparer($dossier['site'], $dossier['operation'], $dossier['formation'], $dossier['contexte']['groupe'], $champs);
+        $provenance = $seul ? $this->contenu->provenance($champs) : null;
+        $contenu = $this->contenu->preparer($dossier['site'], $dossier['operation'], $dossier['formation'], $dossier['contexte']['groupe'], $champs, $provenance);
         if ($dossier['demande'] && $contenu['date'] !== $dossier['demande']->evidence['recu']) {
             throw ValidationException::withMessages(['date' => 'La date doit correspondre à la réponse de l’établissement.']);
         }
-        $preuve = $this->sceller(['usage' => 'apercu', 'contenu' => $contenu] + $formulaire);
+        if ($seul && $dossier['operation'] === 'creer') {
+            $this->contenu->verifierDoublon($dossier['site'], $contenu['apres']);
+        }
+        $preuve = $this->sceller(['usage' => $seul ? 'publication' : 'apercu', 'contenu' => $contenu, 'provenance' => $provenance] + $formulaire);
 
-        return compact('contenu', 'preuve');
+        return compact('contenu', 'provenance', 'preuve');
     }
 
     /** @param array<string,mixed> $dossier
@@ -159,6 +166,43 @@ final class ProposerFormation
         }, 3);
     }
 
+    /**
+     * L'aperçu relu par le fondateur devient sa proposition, à publier dans la même transaction, site déjà verrouillé.
+     * Un deuxième appui sur le même aperçu rend la proposition du premier.
+     *
+     * @throws ValidationException
+     */
+    public function saisirParFondateur(User $fondateur, Campus $site, string $preuve): ProgramProposal
+    {
+        $scelle = $this->desceller($preuve, 'publication');
+        $contexte = $scelle['contexte'];
+        abort_unless($contexte['auteur'] === $fondateur->id && $contexte['site'] === $site->id, 409);
+        $existant = ProgramProposal::query()->where('request_id', $scelle['envoi'])->first();
+        if ($existant) {
+            if (! $existant->founder_exception || $existant->payload != $scelle['contenu']) {
+                // Revenu en arrière après avoir publié : dire « publié » ferait croire que la nouvelle saisie est en ligne.
+                throw ValidationException::withMessages(['formation' => 'Cette saisie a déjà été publiée. Pour la corriger, partez de la formation dans la liste.']);
+            }
+
+            return $existant;
+        }
+        $demande = $contexte['demande'] ? ProgramProposal::query()->where('campus_id', $site->id)->lockForUpdate()->findOrFail($contexte['demande']) : null;
+        abort_unless(! $demande || ($demande->status === 'recue' && $demande->author_id === $fondateur->id && $demande->revision === $contexte['suivi']), 409);
+        $proposition = $demande ?? $this->initialiser($scelle, compact('contexte', 'site'));
+        $proposition->forceFill([
+            'request_id' => $scelle['envoi'], 'base_version' => $site->page_version, 'base_revision' => $contexte['revision'],
+            'evidence' => ($demande->evidence ?? []) + ['provenance' => $scelle['provenance']], 'payload' => $scelle['contenu'],
+            'founder_exception' => true, 'proposed_at' => now(), 'status' => 'envoyee', 'follow_up_on' => $scelle['contenu']['revoir'],
+        ]);
+        if ($demande) {
+            $proposition->revision++;
+        }
+        $proposition->save();
+        $proposition->tracer($fondateur, 'envoyer');
+
+        return $proposition;
+    }
+
     /** @param array<string,mixed> $contexte
      * @return array<string,mixed> */
     private function verrouiller(User $acteur, array $contexte): array
@@ -197,13 +241,22 @@ final class ProposerFormation
      * @return array<string,mixed> */
     private function verifier(array $dossier, mixed $preuve, string $usage): array
     {
+        $valeurs = $this->desceller($preuve, $usage);
+        abort_unless($valeurs['contexte'] === $dossier['contexte'], 409);
+
+        return $valeurs;
+    }
+
+    /** @return array<string,mixed> */
+    private function desceller(mixed $preuve, string $usage): array
+    {
         abort_unless(is_string($preuve) && strlen($preuve) <= 500000, 409);
         try {
             $valeurs = json_decode(Crypt::decryptString($preuve), true, flags: JSON_THROW_ON_ERROR);
         } catch (DecryptException|\JsonException) {
             abort(409);
         }
-        abort_unless(($valeurs['usage'] ?? null) === $usage && $valeurs['contexte'] === $dossier['contexte'], 409);
+        abort_unless(($valeurs['usage'] ?? null) === $usage, 409);
 
         return $valeurs;
     }

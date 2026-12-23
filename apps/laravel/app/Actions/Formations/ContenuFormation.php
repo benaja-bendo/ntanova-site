@@ -5,7 +5,10 @@ namespace App\Actions\Formations;
 use App\Models\Campus;
 use App\Models\CampusFee;
 use App\Models\CampusProgram;
+use App\Models\CampusPublicationProposal;
 use App\Support\Enseignement;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -18,6 +21,9 @@ final class ContenuFormation
 {
     private const CHAMPS = ['cycle', 'title', 'diploma', 'track', 'domain', 'domain_name', 'duration', 'duration_unit',
         'schedules', 'sessions', 'admission_level', 'selection', 'diploma_issuer', 'details_declared_on', 'public_code'];
+
+    /** Ce que la page publique retient de chaque origine : dit par l'école, vu sur place, ou recherché par NTanova. */
+    private const SOURCES = ['relais' => 'terrain', 'fondateur' => 'administration', 'signalement' => 'administration', 'institutionnel' => 'administration'];
 
     public static function jour(): string
     {
@@ -57,16 +63,48 @@ final class ContenuFormation
         return collect(self::CHAMPS)->mapWithKeys(fn (string $champ) => [$champ => $formation->getAttribute($champ)])->all();
     }
 
-    /** @param array<string,mixed> $champs
+    /**
+     * La source que le fondateur note avant de publier seul : d'où, quand, et une référence gardée en privé.
+     *
+     * @param  array<string,mixed>  $champs
+     * @return array{source_origin:string,source_reference:string,source_date:string}
+     */
+    public function provenance(array $champs): array
+    {
+        $source = Validator::make($champs, [
+            'source_origin' => ['required', Rule::in(array_keys(CampusPublicationProposal::ORIGINES))],
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.self::jour()],
+            'source_reference' => 'required|string|min:3|max:400',
+        ], [
+            'source_origin.*' => 'Dites d’où vient ce renseignement.',
+            'date.required' => 'Indiquez la date de ce renseignement.',
+            'date.before_or_equal' => 'La date du renseignement ne peut pas être dans le futur.',
+            'source_reference.*' => 'Notez une référence pour retrouver cette source, par exemple « Appel avec le responsable ».',
+        ])->validate();
+
+        return ['source_origin' => $source['source_origin'], 'source_reference' => Str::squish($source['source_reference']), 'source_date' => $source['date']];
+    }
+
+    /** @param array<string,mixed>|null $provenance */
+    public static function source(?array $provenance): string
+    {
+        return self::SOURCES[$provenance['source_origin'] ?? ''] ?? 'assistee';
+    }
+
+    /**
+     * @param  array<string,mixed>  $champs
+     * @param  array<string,mixed>|null  $provenance  Quand le fondateur publie seul, un groupe garde sa propre origine.
      * @return array<string,mixed>
      */
-    public function preparer(Campus $site, string $operation, ?CampusProgram $formation, ?string $code, array $champs): array
+    public function preparer(Campus $site, string $operation, ?CampusProgram $formation, ?string $code, array $champs, ?array $provenance = null): array
     {
         $source = Validator::make($champs, [
             'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.self::jour()],
             'revoir' => ['nullable', 'date_format:Y-m-d', 'after:'.self::jour()],
             'prix' => 'prohibited', 'application_fee_xaf' => 'prohibited', 'public_code' => 'prohibited',
         ], [
+            'prix.prohibited' => 'Un tarif ne se publie pas ici : il demande l’accord daté de l’école.',
+            'application_fee_xaf.prohibited' => 'Un tarif ne se publie pas ici : il demande l’accord daté de l’école.',
             'date.required' => 'Indiquez la date à laquelle l’établissement a donné ce renseignement.',
             'date.before_or_equal' => 'La date du renseignement ne peut pas être dans le futur.',
             'revoir.after' => 'Choisissez une date de suivi après aujourd’hui.',
@@ -89,7 +127,7 @@ final class ContenuFormation
                 throw ValidationException::withMessages(['titre' => 'Ces renseignements figurent déjà sur la page.']);
             }
         } else {
-            $nouveau = $this->session($champs, $code);
+            $nouveau = $this->session($champs, $code) + ($provenance === null ? [] : ['source' => self::source($provenance)]);
             if ($groupe) {
                 $apres['sessions'] = array_map(fn ($g) => $g['code'] === $code ? $nouveau : $g, $avant['sessions']);
             } else {
@@ -142,6 +180,50 @@ final class ContenuFormation
         }
 
         return $apres;
+    }
+
+    /**
+     * Pose sur la formation ce qui a été relu. La page dit « d'après… » à côté de la date :
+     * l'origine ne change qu'avec elle, jamais pour un simple groupe.
+     *
+     * @param  array<string,mixed>  $contenu
+     */
+    public static function poser(CampusProgram $formation, string $operation, array $contenu, string $source): CampusProgram
+    {
+        $formation->fill($contenu['apres']);
+        $dit = $contenu['apres']['details_declared_on'] ?? null;
+        if (in_array($operation, ['creer', 'corriger'], true) && $dit !== null && $dit === ($contenu['date'] ?? null)) {
+            $formation->source = $source;
+        }
+
+        return $formation;
+    }
+
+    /** @param array<string,mixed> $apres */
+    public function verifierDoublon(Campus $site, array $apres): void
+    {
+        if (self::homonymes($site, $apres)->where('diploma', $apres['diploma'])->exists()) {
+            throw ValidationException::withMessages(['titre' => 'Une formation avec ce nom, ce niveau et ce diplôme existe déjà. Vérifiez le catalogue.']);
+        }
+    }
+
+    /**
+     * Même nom et même niveau, mais un seul des deux diplômes est connu : sans doute la même formation.
+     *
+     * @param  array<string,mixed>  $apres
+     * @return Collection<int,CampusProgram>
+     */
+    public static function proches(Campus $site, array $apres): Collection
+    {
+        return self::homonymes($site, $apres)->whereNull('diploma', not: $apres['diploma'] === null)->orderBy('id')->get();
+    }
+
+    /** @param array<string,mixed> $apres
+     * @return HasMany<CampusProgram,Campus>
+     */
+    private static function homonymes(Campus $site, array $apres): HasMany
+    {
+        return $site->programs()->actifs()->where('cycle', $apres['cycle'])->whereRaw('lower(title) = lower(?)', [$apres['title']]);
     }
 
     /** Une ancienne grille conserve sa référence au cycle, même après son retrait.

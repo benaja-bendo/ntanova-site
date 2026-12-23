@@ -2,6 +2,7 @@
 
 namespace App\Actions\Formations;
 
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\ConflitElement;
 use App\Models\Campus;
 use App\Models\CampusFee;
@@ -13,7 +14,13 @@ use Illuminate\Validation\ValidationException;
 
 final class PublierFormation
 {
-    public function __construct(private SuivreFormation $suivi, private ContenuFormation $contenu, private ElementFormation $element) {}
+    public function __construct(
+        private SuivreFormation $suivi,
+        private ProposerFormation $proposer,
+        private ContenuFormation $contenu,
+        private ElementFormation $element,
+        private VerifierRepresentationSite $representation,
+    ) {}
 
     public function handle(User $acteur, string $siteId, string $id, int $revision): void
     {
@@ -33,32 +40,78 @@ final class PublierFormation
             }
             $this->element->conflit($item)?->bloquer();
             $this->suivi->origineActive($item);
-            $formation = $this->appliquer($item, $site);
-            $enLigne = [...ProgramProposal::A_VERIFIER, 'constatee'];
-            $remplacees = ProgramProposal::query()->where('program_id', $formation->id)->whereKeyNot($item->id)->whereIn('status', $enLigne)->get()
-                ->reject(fn (ProgramProposal $autre): bool => ElementFormation::encoreEnLigne($autre, $formation->fresh()));
-            ProgramProposal::query()->whereKey($remplacees->modelKeys())->whereIn('status', $enLigne)
-                ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
-            $site->page_version++;
-            $site->save();
-            $item->program_id = $formation->id;
-            $item->status = 'diffusee';
-            $item->published_by = $agent->id;
-            $item->published_at = now();
-            $item->revision++;
-            $item->save();
+            $this->diffuser($item, $site, $agent);
             $item->tracer($agent, 'publier');
         }, 3);
+    }
+
+    /**
+     * Second geste du fondateur spécifiquement habilité (`publier_sans_compte`) : ce qu'il vient de relire, avec sa source,
+     * paraît sans deuxième personne, tant que personne ne représente l'école. Un deuxième appui ne refait rien.
+     */
+    public function publierParFondateur(User $acteur, string $siteId, string $preuve): ProgramProposal
+    {
+        return DB::transaction(function () use ($acteur, $siteId, $preuve): ProgramProposal {
+            $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
+            abort_unless($agent->peutEnInterne('publier_sans_compte'), 403);
+            $site = Campus::query()->publiques()->ouvert()->with('institution')->lockForUpdate()->findOrFail($siteId);
+            $item = $this->proposer->saisirParFondateur($agent, $site, $preuve);
+            if ($item->published_by !== null) {
+                return $item;
+            }
+            $blocage = $this->representation->motifBlocage($site);
+            if ($blocage !== null) {
+                throw ValidationException::withMessages(['representation' => $blocage]);
+            }
+            $this->element->conflit($item)?->bloquer('Rien n’a été publié : refaites votre modification.');
+
+            $item->decided_by = $agent->id;
+            $item->decided_at = now();
+            $this->diffuser($item, $site, $agent);
+            $item->tracer($agent, 'decider_publication_fondateur');
+
+            DB::table('publication_decisions')->insert([
+                'campus_id' => $site->id,
+                'actor_id' => $agent->id,
+                'action' => 'corriger_fondateur',
+                'reason' => encrypt($item->evidence['provenance']['source_reference']),
+                'private_snapshot' => encrypt([
+                    'program_proposal_id' => $item->id,
+                    'operation' => $item->operation,
+                    'resume' => ElementFormation::resume($item),
+                    'provenance' => $item->evidence['provenance'],
+                ]),
+                'version' => $site->page_version,
+                'created_at' => $item->published_at,
+            ]);
+
+            return $item;
+        }, 3);
+    }
+
+    private function diffuser(ProgramProposal $item, Campus $site, User $agent): void
+    {
+        $formation = $this->appliquer($item, $site);
+        $enLigne = [...ProgramProposal::A_VERIFIER, 'constatee'];
+        $remplacees = ProgramProposal::query()->where('program_id', $formation->id)->whereKeyNot($item->id)->whereIn('status', $enLigne)->get()
+            ->reject(fn (ProgramProposal $autre): bool => ElementFormation::encoreEnLigne($autre, $formation->fresh()));
+        ProgramProposal::query()->whereKey($remplacees->modelKeys())->whereIn('status', $enLigne)
+            ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
+        $site->page_version++;
+        $site->save();
+        $item->program_id = $formation->id;
+        $item->status = 'diffusee';
+        $item->published_by = $agent->id;
+        $item->published_at = now();
+        $item->revision++;
+        $item->save();
     }
 
     private function appliquer(ProgramProposal $item, Campus $site): CampusProgram
     {
         if ($item->operation === 'creer') {
             $apres = $item->payload['apres'];
-            if ($site->programs()->actifs()->where('cycle', $apres['cycle'])->whereRaw('lower(title) = lower(?)', [$apres['title']])
-                ->where('diploma', $apres['diploma'])->exists()) {
-                throw ValidationException::withMessages(['titre' => 'Une formation avec ce nom, ce niveau et ce diplôme existe déjà. Vérifiez le catalogue.']);
-            }
+            $this->contenu->verifierDoublon($site, $apres);
             $formation = new CampusProgram;
             $formation->campus_id = $site->id;
         } else {
@@ -81,8 +134,8 @@ final class PublierFormation
             if ($item->operation === 'corriger') {
                 $this->contenu->verifierFrais($formation, $apres);
             }
-            $formation->fill($apres);
-            $formation->source = $item->membership_id ? 'ecole' : 'assistee';
+            ContenuFormation::poser($formation, $item->operation, $item->payload,
+                $item->membership_id ? 'ecole' : ContenuFormation::source($item->evidence['provenance'] ?? null));
         }
         $formation->save();
 

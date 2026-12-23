@@ -5,6 +5,7 @@ namespace Tests\Concurrence;
 use App\Actions\Dialogue\TraiterQuestion;
 use App\Actions\Ecoles\AdapterFonction;
 use App\Actions\Ecoles\ExaminerSignalement;
+use App\Actions\Formations\PublierFormation;
 use App\Actions\Gouvernance\NommerDirection;
 use App\Actions\Invitations\AccepterInvitation;
 use App\Actions\Invitations\AnnulerInvitation;
@@ -86,6 +87,7 @@ class ActeurConcurrent
             'publier-horaires' => ['fait' => app(PublierHoraires::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 2) === null],
             'retirer-horaires' => ['fait' => app(TraiterProposition::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 'retirer', 2, null, $a['mandat'], $a['site']) === null],
             'publier-rubrique' => ['fait' => app(PublierRubrique::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['demande'], 2) === null],
+            'publier-formation-fondateur' => ['fait' => app(PublierFormation::class)->publierParFondateur(User::findOrFail($a['acteur']), $a['site'], $a['preuve']) === null],
             'controler-rubrique' => ['en_ligne' => $this->controler($a['demande'], $a['page'])],
             'accorder' => $this->mandat(app(AccorderMandat::class)->handle(
                 User::findOrFail($a['compte']),
