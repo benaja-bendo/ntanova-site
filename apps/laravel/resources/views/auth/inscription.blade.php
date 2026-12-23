@@ -1,5 +1,9 @@
 <x-mise-en-page titre="Créer un compte">
-    <p>Un même compte vous permet de retrouver vos écoles et vos demandes. Chaque accès est accordé séparément.</p>
+    @if ($question)
+        <x-question-en-cours :question="$question"/>
+    @else
+        <p>Un même compte vous permet de retrouver vos écoles et vos demandes. Chaque accès est accordé séparément.</p>
+    @endif
     @if (config('espaces.simulation'))
         <p class="attention">Essai local. Utilisez un nom fictif et une adresse en @exemple.test.</p>
     @endif

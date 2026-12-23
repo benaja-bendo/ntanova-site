@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Dialogue\QuestionEnAttente;
 use App\Actions\Ecoles\AccesEcoles;
 use App\Enums\StatutMandat;
 use App\Models\AccessCase;
@@ -20,11 +21,12 @@ use Illuminate\Validation\ValidationException;
 
 class MonCompteController extends Controller
 {
-    public function show(Request $request, AccesEcoles $acces): View
+    public function show(Request $request, AccesEcoles $acces, QuestionEnAttente $questions): View
     {
         $compte = $request->user();
 
         return view('mon-compte', [
+            'question' => $questions->retenue($request),
             'ecoles' => $acces->etablissements($acces->fonctions($compte), pagesPubliques: true),
             'titresEnAttente' => SchoolOwnership::query()->where('user_id', $compte->id)->whereNull('accepted_at')->whereNull('revoked_at')
                 ->whereHas('institution')->with(['institution', 'campus'])->get(),

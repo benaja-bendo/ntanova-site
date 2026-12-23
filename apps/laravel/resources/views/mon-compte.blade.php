@@ -9,6 +9,9 @@
         <p><strong>{{ $personne->name }}</strong><br>{{ $personne->email }}</p>
         <a class="lien-compte" href="{{ route('annuaire') }}/">Voir l’annuaire</a>
     </div>
+    @if ($question)
+        <a class="choix" href="{{ $question['url'] }}"><strong>Reprendre votre question pour {{ $question['ecole'] }}</strong>@if ($question['libelle'])<span>{{ $question['libelle'] }}</span>@endif</a>
+    @endif
     <nav class="sections-compte" aria-label="Dans mon compte">
         <a href="#espaces">Mes espaces</a>
         <a href="#invitations">Invitations @if($invitations->count())({{ $invitations->count() }})@endif</a>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Dialogue\DirectionJoignable;
+use App\Actions\Dialogue\QuestionEnAttente;
 use App\Actions\Dialogue\ResoudreContexteQuestion;
 use App\Actions\Dialogue\TraiterQuestion;
 use App\Models\Campus;
@@ -20,6 +21,7 @@ class DialogueController extends Controller
         private DirectionJoignable $direction,
         private TraiterQuestion $action,
         private ResoudreContexteQuestion $contexte,
+        private QuestionEnAttente $enAttente,
     ) {}
 
     public function index(Request $request): View
@@ -50,6 +52,7 @@ class DialogueController extends Controller
         $sujet = is_string($sujetDemande) && array_key_exists($sujetDemande, SchoolEnquiry::SUJETS)
             ? $sujetDemande
             : $selection['sujet_defaut'];
+        $this->enAttente->retenir($request, ['numero' => $numero, 'sujet' => $sujet] + $selection['retour_query']);
 
         return view('dialogue.ecrire', [
             'site' => $site,
@@ -102,6 +105,7 @@ class DialogueController extends Controller
 
         $champs = $validation->validated();
         $message = $this->action->envoyer($request->user(), $numero, $champs['envoi'], $champs['sujet'] ?? 'autre', $champs['question']);
+        $this->enAttente->envoyee($request, $numero);
 
         return to_route('dialogue.lire', $message)->with('status', 'Question envoyée. Si l’établissement répond, vous retrouverez sa réponse ici.');
     }

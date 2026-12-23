@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Actions\Dialogue\QuestionEnAttente;
 use App\Actions\Fortify\CourrierLocal;
 use App\Actions\Fortify\CreateNewUser;
 use App\Actions\Fortify\ResetUserPassword;
@@ -65,11 +66,16 @@ class FortifyServiceProvider extends ServiceProvider
             Event::listen(MessageSent::class, CourrierLocal::class);
         }
 
-        Fortify::loginView('auth.connexion');
-        Fortify::registerView('auth.inscription');
+        // Ces pages rappellent la question en cours, quand c'est elle qui demande un compte.
+        Fortify::loginView(fn (Request $request) => view('auth.connexion', ['question' => app(QuestionEnAttente::class)->demandee($request)]));
+        Fortify::registerView(fn (Request $request) => view('auth.inscription', ['question' => app(QuestionEnAttente::class)->demandee($request)]));
         Fortify::requestPasswordResetLinkView('auth.mot-de-passe-oublie');
         Fortify::resetPasswordView('auth.reinitialisation');
-        Fortify::verifyEmailView('auth.verification');
+        Fortify::verifyEmailView(function (Request $request) {
+            $questions = app(QuestionEnAttente::class);
+
+            return view('auth.verification', ['question' => $questions->demandee($request) ?? $questions->retenue($request)]);
+        });
         Fortify::twoFactorChallengeView('auth.defi-deux-facteurs');
         Fortify::confirmPasswordView('auth.confirmation-mot-de-passe');
 

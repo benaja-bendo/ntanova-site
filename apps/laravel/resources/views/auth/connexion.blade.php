@@ -2,10 +2,15 @@
     @if (config('espaces.simulation'))
         <p class="indication">Démonstration locale. Utilisez uniquement un compte fictif en @exemple.test.</p>
     @endif
+    @if ($question)
+        <x-question-en-cours :question="$question"/>
+        <p><a class="action" href="{{ route('register') }}">Créer un compte</a></p>
+        <h2>J’ai déjà un compte</h2>
+    @endif
     <form method="POST" action="{{ route('login.store') }}">
         @csrf
         <label for="email">Adresse e-mail</label>
-        <input id="email" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username">
+        <input id="email" type="email" name="email" value="{{ old('email') }}" required @if (! $question || $errors->any()) autofocus @endif autocomplete="username">
         <x-erreur champ="email" />
 
         <label for="password">Mot de passe</label>
@@ -23,7 +28,7 @@
         <p><a href="{{ route('google.depart') }}">Continuer avec Google</a></p>
     @endif
     <nav>
-        <a href="{{ route('password.request') }}">Mot de passe oublié ?</a><br>
-        <a href="{{ route('register') }}">Créer un compte</a>
+        <a href="{{ route('password.request') }}">Mot de passe oublié ?</a>
+        @unless ($question)<br><a href="{{ route('register') }}">Créer un compte</a>@endunless
     </nav>
 </x-mise-en-page>
