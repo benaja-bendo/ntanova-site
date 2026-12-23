@@ -4,6 +4,7 @@
         <span class="note">Fiche nº {{ $fiche['numero'] }}</span>
         <strong>{{ $fiche['nom'] }}</strong>
         @if($fiche['lieu'])<span>{{ $fiche['lieu'] }}</span>@endif
+        @if($choix ?? null)<span>Votre choix : {{ $choix['libelle'] }}</span>@endif
         <a class="lien-icone" href="{{ $fiche['lien'] }}">Relire la fiche</a>
     </div>
 @endif
@@ -20,6 +21,7 @@
         <input type="hidden" name="origine" value="{{ in_array($valeurs['origine'] ?? null, Formulaire::ORIGINES, true) ? $valeurs['origine'] : 'direct' }}">
         @if($fiche)<input type="hidden" name="fiche" value="{{ $fiche['numero'] }}">@endif
         @if($motif)<input type="hidden" name="motif" value="{{ $valeurs['motif'] }}">@endif
+        @foreach($choix['codes'] ?? [] as $champ => $code)<input type="hidden" name="{{ $champ }}" value="{{ $code }}">@endforeach
         <label class="hors-ecran" aria-hidden="true">Laissez ce champ vide<input name="siteWeb" autocomplete="off" tabindex="-1"></label>
         @if($erreurs)
             <div class="alerte" role="alert" data-erreurs tabindex="-1" autofocus>

@@ -12,6 +12,15 @@ use Illuminate\Support\Str;
 
 final readonly class PresenterSite
 {
+    /** Les façons de joindre l'école, de la meilleure à la dernière : la première qui existe est la seule action pleine. */
+    public const ACTIONS = [
+        'telephone' => 'Appeler', 'question' => 'Poser une question à l’école', 'site_web' => 'Voir le site web',
+        'repere' => 'Voir le repère', 'carte' => 'Voir sur la carte', 'prevenir' => 'Prévenir NTanova',
+    ];
+
+    /** Vrai dans tous les cas : jamais eu d'accord, numéro masqué ou retiré. */
+    public const SANS_CONTACT = 'Aucun numéro de cette école n’est publié sur NTanova.';
+
     public function __construct(private ConfirmerFiche $confirmation, private DirectionJoignable $dialogue, private OffresPubliques $offres) {}
 
     /** @param array<string,string> $choix
@@ -97,6 +106,23 @@ final readonly class PresenterSite
             'carte_en_ligne' => 'Position prise sur une carte en ligne',
             default => null,
         };
+        $siteWeb = $this->lienExterne($ecole->website_url);
+        $facebook = $ecole->facebook_public ? $this->lienExterne($ecole->facebook_url) : null;
+        $premiereAction = match (true) {
+            $telephone !== null => 'telephone',
+            $joignable => 'question',
+            $siteWeb !== null => 'site_web',
+            filled($site->landmark) => 'repere',
+            $position => 'carte',
+            default => 'prevenir',
+        };
+        $sansContact = $telephone === null && ! $joignable && $siteWeb === null;
+        // Le choix de la famille, en codes publics seulement : il suit jusqu'aux formulaires.
+        $choixPublic = match (true) {
+            $offres['detail'] !== null => array_filter(['formation' => $offres['detail']->public_code, 'groupe' => $choix['groupe'] ?? null]),
+            filled($offres['classe']) && ! empty($choix['classe']) => ['classe' => $choix['classe']],
+            default => [],
+        };
         $autres = Campus::query()->publiques()->where('institution_id', $site->institution_id)
             ->whereKeyNot($site->id)->orderBy('public_number')
             ->get(['label', 'public_number', 'public_slug', 'neighbourhood', 'district', 'city']);
@@ -116,9 +142,14 @@ final readonly class PresenterSite
 
         return [
             ...$public, ...$offres, ...compact('resume', 'joignable', 'logo', 'couverture', 'legendeCouverture', 'galerie', 'whatsapp', 'sourceTelephone', 'site', 'ecole', 'nom', 'lieu', 'titre', 'description', 'canonique', 'cheminPage', 'autres', 'donnees',
-                'telephone', 'position', 'terrain', 'origine', 'court', 'choix'),
+                'telephone', 'position', 'terrain', 'origine', 'court', 'choix', 'siteWeb', 'facebook', 'premiereAction', 'sansContact', 'choixPublic'),
             'type' => Enseignement::TYPES[$ecole->kind] ?? null,
             'numero' => $site->public_number,
         ];
+    }
+
+    private function lienExterne(?string $adresse): ?string
+    {
+        return filter_var($adresse, FILTER_VALIDATE_URL) && Str::startsWith((string) $adresse, ['https://', 'http://']) ? $adresse : null;
     }
 }

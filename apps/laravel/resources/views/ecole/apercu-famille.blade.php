@@ -1,3 +1,4 @@
+@use('App\Actions\Pages\PresenterSite')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Support\Enseignement')
@@ -67,8 +68,9 @@
         @if ($telephone)
             <p><strong>Téléphone affiché :</strong> {{ $telephone }} — <span class="indication">{{ $sourceTelephone }}</span></p>
         @else
-            <p class="indication">Aucun numéro public affiché.</p>
+            <p class="indication">{{ $sansContact ? PresenterSite::SANS_CONTACT : 'Aucun numéro public affiché.' }}</p>
         @endif
+        <p class="indication">Premier bouton en haut de la page : « {{ PresenterSite::ACTIONS[$premiereAction] }} ».</p>
 
         @php($avecFrais = isset($rubriques['frais']) || $frais->isNotEmpty())
         @include('fiche.cours')

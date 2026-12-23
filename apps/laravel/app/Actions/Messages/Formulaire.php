@@ -58,9 +58,10 @@ final class Formulaire
         'deLEcole' => 'Je fais partie de cet établissement', 'information' => 'Information à corriger', 'correction' => 'Correction à apporter',
         'source' => 'Comment le savez-vous ?', 'aRetirer' => 'Que souhaitez-vous retirer ?', 'precision' => 'Précision pour retrouver cet élément',
         'reponse' => 'Moyen de réponse', 'coordonnee' => 'Votre numéro WhatsApp ou adresse e-mail', 'nomPersonne' => 'Votre nom',
+        'selection' => 'Choix fait sur la fiche',
     ];
 
-    public const LONGUEURS = ['message' => 2000, 'code' => 4, 'nomEcole' => 120, 'ville' => 80, 'repere' => 160, 'autreChose' => 300, 'correction' => 1000, 'precision' => 500, 'coordonnee' => 254, 'nomPersonne' => 80];
+    public const LONGUEURS = ['message' => 2000, 'code' => 4, 'nomEcole' => 120, 'ville' => 80, 'repere' => 160, 'autreChose' => 300, 'correction' => 1000, 'precision' => 500, 'coordonnee' => 254, 'nomPersonne' => 80, 'formation' => 80, 'groupe' => 80, 'classe' => 160];
 
     public static function numero(mixed $numero): ?string
     {
@@ -118,6 +119,8 @@ final class Formulaire
                 'motif' => ['nullable', 'string', $liste(self::MOTIFS)],
                 'message' => ['required', 'string'],
                 'code' => ['exclude_unless:motif,liaison', 'required', 'string', 'regex:/^[0-9]{4}$/D'],
+                // Le choix fait sur la fiche : un code inconnu est ignoré au dépôt, il ne bloque pas le message.
+                'formation' => ['nullable', 'string'], 'groupe' => ['nullable', 'string'], 'classe' => ['nullable', 'string'],
             ],
             'absente' => [
                 'nomEcole' => ['required', 'string'], 'ville' => ['required', 'string'], 'repere' => ['nullable', 'string'],

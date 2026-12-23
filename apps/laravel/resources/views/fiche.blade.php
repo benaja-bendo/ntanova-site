@@ -1,6 +1,9 @@
 @use('App\Support\Enseignement')
 @use('App\Support\AdressesPubliques')
 @use('App\Support\TelephoneCongo')
+@use('App\Actions\Pages\PresenterSite')
+@use('Illuminate\Support\Arr')
+@php($cheminContact = '/contact/fiche/'.$numero.'/?'.Arr::query(['depuis' => 'fiche', 'sujet' => 'donnees', ...$choixPublic]))
 <x-public.page :titre="$titre" :description="$description" rubrique="ecoles" :canonique="$canonique"
     :image="$couverture ? AdressesPubliques::absolue(route('partage.photo', [$numero, $couverture->public_code], false)) : AdressesPubliques::absolue('partage/ecoles/'.$site->public_slug.'-'.$numero.'.png')" :donnees="$donnees"  :assets="['resources/css/fiche.css', 'resources/js/partage.js']">
     <article class="cadre fiche" data-fiche="{{ $numero }}" data-version-page="{{ $site->page_version }}">
@@ -28,7 +31,53 @@
                 </div>
                 @if($indisponible)
                     <p class="alerte" role="status"><strong>Ce choix n’est plus disponible à cette adresse.</strong> Vous pouvez consulter les informations actuelles de l’établissement.</p>
-                @elseif($detail || $classe)
+                @endif
+                @if($position && !$terrain)
+                    <p class="alerte"><strong>Entrée à confirmer.</strong> Cette position n’a pas été vérifiée sur place par NTanova. {{ $telephone ? 'Appelez avant de vous déplacer.' : ($site->landmark ? 'Vérifiez le repère avant de vous déplacer.' : 'Renseignez-vous avant de vous déplacer.') }}</p>
+                @endif
+                @if($telephone)
+                    <div class="telephone">
+                        <a class="bouton" href="tel:{{ $telephone }}" data-mesure-contact><x-public.icone nom="telephone"/>{{ PresenterSite::ACTIONS['telephone'] }}</a>
+                        <div>
+                            @if(isset($rubriques['telephone']))
+                                <x-public.accord section="telephone" :numero="$numero" :rubrique="$rubriques['telephone']"/>
+                            @else
+                                <strong>{{ TelephoneCongo::lisible($telephone) }}</strong>
+                            @endif
+                            <p class="note">{{ $sourceTelephone }}</p>
+                        </div>
+                    </div>
+                @endif
+                @if($sansContact)
+                    <p>{{ PresenterSite::SANS_CONTACT }}</p>
+                @endif
+                <div class="actions">
+                    @if($joignable)
+                        <a @class(['bouton', 'secondaire' => $premiereAction !== 'question']) href="{{ route('dialogue.ecrire', [$numero, ...$choixPublic, ...($choixPublic ? ['sujet' => isset($choixPublic['classe']) ? 'inscription' : 'formation'] : [])]) }}" data-mesure-contact>{{ PresenterSite::ACTIONS['question'] }}</a>
+                    @endif
+                    @if($whatsapp)<a class="bouton secondaire" rel="noreferrer" href="{{ $whatsapp }}" data-mesure-contact>WhatsApp</a>@endif
+                    @if($siteWeb)<a @class(['bouton', 'secondaire' => $premiereAction !== 'site_web']) href="{{ $siteWeb }}" rel="noreferrer" data-mesure-contact>{{ PresenterSite::ACTIONS['site_web'] }}</a>@endif
+                    @if($site->landmark)
+                        <a @class(['bouton', 'secondaire' => $premiereAction !== 'repere']) href="#lieu"><x-public.icone nom="lieu"/>{{ PresenterSite::ACTIONS['repere'] }}</a>
+                    @elseif($position)
+                        <a @class(['bouton', 'secondaire' => $premiereAction !== 'carte']) href="{{ route('annuaire') }}/?vue=carte&amp;ecole={{ $numero }}"><x-public.icone nom="carte"/>{{ PresenterSite::ACTIONS['carte'] }}</a>
+                    @endif
+                    @if($sansContact)<a @class(['bouton', 'secondaire' => $premiereAction !== 'prevenir']) href="{{ $cheminContact }}">{{ PresenterSite::ACTIONS['prevenir'] }}</a>@endif
+                    @if($facebook)<a class="bouton secondaire" href="{{ $facebook }}" rel="noreferrer" data-mesure-contact>Facebook</a>@endif
+                    <details class="partage">
+                        <summary class="bouton secondaire" aria-label="Partager la page"><x-public.icone nom="partager"/>Partager</summary>
+                        <div class="panneau">
+                            <label for="lien-partage">{{ $selection ? 'Lien vers votre sélection' : 'Lien court, accessible sans compte' }}</label>
+                            <input id="lien-partage" readonly value="{{ $court }}">
+                            <div class="actions">
+                                <button type="button" class="bouton" data-copier="lien-partage" hidden>Copier le lien</button>
+                                <button type="button" class="bouton secondaire" data-partager hidden>Partager le lien</button>
+                            </div>
+                            <p class="note" role="status"></p>
+                        </div>
+                    </details>
+                </div>
+                @if(!$indisponible && ($detail || $classe))
                     <div class="choix-recu">
                         <p class="etiquette">Votre sélection sur ce site</p>
                         @if($detail)
@@ -55,59 +104,6 @@
                 @if($classe && isset($classes[$choix['classe'] ?? '']) && isset($rubriques['frais']))
                     <a class="lien-icone" href="#frais">Consulter les frais par classe</a>
                 @endif
-                @if($position && !$terrain)
-                    <p class="alerte"><strong>Entrée à confirmer.</strong> Cette position n’a pas été vérifiée sur place par NTanova. {{ $telephone ? 'Appelez avant de vous déplacer.' : 'Vérifiez le repère avant de vous déplacer.' }}</p>
-                @endif
-                @if($telephone)
-                    <div class="telephone">
-                        <a class="bouton" href="tel:{{ $telephone }}" data-mesure-contact><x-public.icone nom="telephone"/>Appeler</a>
-                        <div>
-                            @if(isset($rubriques['telephone']))
-                                <x-public.accord section="telephone" :numero="$numero" :rubrique="$rubriques['telephone']"/>
-                            @else
-                                <strong>{{ TelephoneCongo::lisible($telephone) }}</strong>
-                            @endif
-                            <p class="note">{{ $sourceTelephone }}</p>
-                        </div>
-                    </div>
-                @endif
-                <div class="actions">
-                    @if($joignable)
-                        @php
-                            $paramsQuestion = [$numero];
-                            if ($detail) {
-                                $paramsQuestion['formation'] = $detail->public_code;
-                                if (! empty($choix['groupe'])) {
-                                    $paramsQuestion['groupe'] = $choix['groupe'];
-                                }
-                                $paramsQuestion['sujet'] = 'formation';
-                            } elseif ($classe && ! empty($choix['classe'])) {
-                                $paramsQuestion['classe'] = $choix['classe'];
-                                $paramsQuestion['sujet'] = 'inscription';
-                            }
-                        @endphp
-                        <a class="bouton {{ $telephone ? 'secondaire' : '' }}" href="{{ route('dialogue.ecrire', $paramsQuestion) }}" data-mesure-contact>Poser une question à l’école</a>
-                    @endif
-                    @if($whatsapp)<a class="bouton secondaire" rel="noreferrer" href="{{ $whatsapp }}" data-mesure-contact>WhatsApp</a>@endif
-                    @if($position || $site->landmark)<a class="bouton secondaire" href="#lieu"><x-public.icone nom="lieu"/>Voir le repère</a>@endif
-                    @foreach(['website_url'=>'Site web', 'facebook_url'=>'Facebook'] as $champ=>$libelle)
-                        @if(($champ!=='facebook_url' || $ecole->facebook_public) && filter_var($ecole->$champ,FILTER_VALIDATE_URL) && Str::startsWith($ecole->$champ, ['https://','http://']))
-                            <a class="bouton secondaire" href="{{ $ecole->$champ }}" rel="noreferrer" data-mesure-contact>{{ $libelle }}</a>
-                        @endif
-                    @endforeach
-                    <details class="partage">
-                        <summary class="bouton secondaire" aria-label="Partager la page"><x-public.icone nom="partager"/>Partager</summary>
-                        <div class="panneau">
-                            <label for="lien-partage">{{ $selection ? 'Lien vers votre sélection' : 'Lien court, accessible sans compte' }}</label>
-                            <input id="lien-partage" readonly value="{{ $court }}">
-                            <div class="actions">
-                                <button type="button" class="bouton" data-copier="lien-partage" hidden>Copier le lien</button>
-                                <button type="button" class="bouton secondaire" data-partager hidden>Partager le lien</button>
-                            </div>
-                            <p class="note" role="status"></p>
-                        </div>
-                    </details>
-                </div>
             </div>
             @if($couverture && !$detail)
                 <a @class(['photo-couverture', 'en-hauteur' => $couverture->height > $couverture->width]) href="{{ route('annuaire.media', [$numero, $couverture->public_code, 'grand']) }}" data-photo>
@@ -138,7 +134,7 @@
         <footer class="fiche-suite">
             <div>
                 <h2>Une information vous manque ?</h2>
-                <a href="/contact/fiche/{{ $numero }}/?depuis=fiche">Demander une précision à NTanova</a>
+                <a href="{{ $cheminContact }}">Demander une précision à NTanova</a>
                 <a href="/contribuer/?type=erreur&amp;ecole={{ $numero }}&amp;depuis=fiche">Signaler une erreur à NTanova</a>
             </div>
             <div>

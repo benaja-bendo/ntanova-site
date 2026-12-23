@@ -2,15 +2,23 @@
 
 namespace App\Http\Controllers\Editorial;
 
+use App\Actions\Dialogue\ResoudreContexteQuestion;
 use App\Actions\Messages\Deposer;
 use App\Actions\Messages\Formulaire;
+use App\Models\Campus;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 final class ContributionsController
 {
+    public function __construct(private ResoudreContexteQuestion $contexte) {}
+
+    private const CHOIX = ['formation', 'groupe', 'classe'];
+
     /** Aucun texte saisi ne transite dans l'adresse ni dans une redirection avec old(). */
     public function contact(Request $request, ?string $numero = null): Response
     {
@@ -22,6 +30,7 @@ final class ContributionsController
         $valeurs = [
             'sujet' => is_string($sujet) && isset(Formulaire::SUJETS[$sujet]) ? $sujet : (Formulaire::MOTIFS[$motif][2] ?? ($numero ? 'ecole' : null)),
             'motif' => $motif, 'origine' => $this->origine($request), 'fiche' => $numero,
+            ...array_filter(Arr::only($parametres, self::CHOIX), 'is_string'),
         ];
 
         return $this->page('contact', $valeurs);
@@ -70,9 +79,14 @@ final class ContributionsController
         if ($erreurs) {
             return $this->page($nature, $valeurs, $erreurs, $cle, $revision, 422);
         }
+        // Le message garde le choix en clair ; les codes ne servent qu'à le retrouver.
+        $contenu = Arr::except($valeurs, self::CHOIX);
+        if ($choix = $this->choix(Formulaire::numero($valeurs['fiche'] ?? null), $valeurs)) {
+            $contenu['selection'] = $choix['libelle'];
+        }
         try {
             ['code' => $code, 'reference' => $reference] = $deposer->handle(
-                $nature, $valeurs, $cle, $revision, (string) $request->ip(), filled($post['siteWeb'] ?? null),
+                $nature, $contenu, $cle, $revision, (string) $request->ip(), filled($post['siteWeb'] ?? null),
             );
         } catch (QueryException) {
             // Le journal d'erreurs ne doit contenir ni saisie, ni réponse du transport.
@@ -122,8 +136,9 @@ final class ContributionsController
         }
         $motif = Formulaire::MOTIFS[$valeurs['motif'] ?? ''] ?? null;
         $contact = $nature === 'contact';
+        $choix = $contact ? $this->choix($numero, $valeurs) : null;
         $donnees = [
-            ...compact('nature', 'valeurs', 'fiche', 'motif', 'erreurs', 'revision', 'renouveler'),
+            ...compact('nature', 'valeurs', 'fiche', 'motif', 'erreurs', 'revision', 'renouveler', 'choix'),
             'ouvertes' => (bool) config('contributions.ouvertes'),
             'cle' => $nature ? ($cle ?? Deposer::cle($nature, $numero)) : null,
             'brouillon' => $this->brouillon($nature, $valeurs),
@@ -134,6 +149,30 @@ final class ContributionsController
         }
 
         return $reponse;
+    }
+
+    /**
+     * Relit sur la fiche publiée la formation, le groupe ou la classe désignés par leurs codes.
+     *
+     * @param  array<string,mixed>  $valeurs
+     * @return ?array{libelle:string,codes:array<string,string>}
+     */
+    private function choix(?string $numero, array $valeurs): ?array
+    {
+        if ($numero === null || ! Arr::hasAny($valeurs, self::CHOIX)) {
+            return null;
+        }
+        $site = Campus::query()->publiques()->where('public_number', $numero)->first();
+        if (! $site) {
+            return null;
+        }
+        try {
+            $selection = $this->contexte->resoudre($site, $valeurs['formation'] ?? null, $valeurs['groupe'] ?? null, $valeurs['classe'] ?? null);
+        } catch (HttpException) {
+            return null;
+        }
+
+        return $selection['label'] === null ? null : ['libelle' => $selection['label'], 'codes' => $selection['retour_query']];
     }
 
     /** @param array<string,mixed> $valeurs */
