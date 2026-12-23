@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Recherche\ChercherSites;
+use App\Actions\Recherche\CorrigerRecherche;
 use App\Actions\Recherche\Criteres;
 use App\Actions\Recherche\ResultatPublic;
 use App\Models\Campus;
@@ -27,9 +28,9 @@ final class CarteController extends Controller
         return Storage::disk('local')->exists(self::TUILES) ? '/carte/congo.pmtiles' : null;
     }
 
-    public function ecoles(Request $request, ChercherSites $recherche): JsonResponse
+    public function ecoles(Request $request, ChercherSites $recherche, CorrigerRecherche $correction): JsonResponse
     {
-        $criteres = Criteres::depuis($request);
+        $criteres = $correction->retenir(Criteres::depuis($request));
         $points = $recherche->requete($criteres)->get()->map(fn (Campus $site, int $index) => ResultatPublic::point($site, $criteres, $index));
         [$situes,$autres] = $points->partition(fn ($point) => $point['geometry'] !== null);
 
@@ -37,9 +38,9 @@ final class CarteController extends Controller
             'horsCarte' => $autres->pluck('properties')->values()], 200, ['X-Robots-Tag' => 'noindex']);
     }
 
-    public function index(Request $request, ChercherSites $recherche): JsonResponse
+    public function index(Request $request, ChercherSites $recherche, CorrigerRecherche $correction): JsonResponse
     {
-        $sites = $recherche->requete(Criteres::depuis($request))->with(['programs' => fn ($q) => $q->actifs()])->get();
+        $sites = $recherche->requete($correction->retenir(Criteres::depuis($request)))->with(['programs' => fn ($q) => $q->actifs()])->get();
 
         return response()->json($sites->toBase()->map(fn (Campus $site): array => [
             'i' => $site->public_number, 'n' => $site->institution->name, 'e' => $site->label, 'u' => $site->adressePublique().'/',

@@ -50,6 +50,12 @@ final readonly class ChercherSites
         if ($criteres->valeur('tri') === 'nom') {
             $sites->orderByRaw(TexteRecherche::sql('ecole.name'));
         } else {
+            if ($criteres->valeur('tri') === '' && $mots = $criteres->texte->mots) {
+                // Une école qui porte ces mots passe avant celle qui les a dans son repère ou son adresse.
+                $nom = TexteRecherche::sql("concat_ws(' ',ecole.name,ecole.acronym,campuses.label)");
+                $sites->orderByRaw('('.implode(' + ', array_fill(0, count($mots), "(strpos(' ' || $nom, ?) > 0)::int")).') desc',
+                    array_map(fn (string $mot): string => ' '.$mot, $mots));
+            }
             $sites->orderByDesc('campuses.updated_at');
         }
 
@@ -72,21 +78,42 @@ final readonly class ChercherSites
         ];
     }
 
-    /** Au plus trois recherches de secours, seulement sur une liste vide.
-     * @return array<string,string>
+    /** Au plus sept recherches de secours, seulement sur une liste vide. Chacune mène à au moins une école.
+     * @param  Criteres  $base  la recherche tapée, corrections sûres comprises
+     * @return array<string,string> l'adresse, par libellé
      */
-    public function propositions(Criteres $criteres): array
+    public function pistes(Criteres $criteres, Criteres $base): array
     {
-        $termes = $criteres->texte->termes;
-        if (count($termes) < 2 || $criteres->texte->debut || $criteres->texte->serie) {
-            return [];
-        }
         $liens = [];
-        foreach (array_slice(array_reverse($termes), 0, 3) as $mot) {
-            $correction = implode(' ', array_diff($termes, [$mot]));
-            if ($this->requete(new Criteres(array_replace($criteres->valeurs, ['q' => $correction])))->exists()) {
-                $liens[$mot] = $criteres->lien(['q' => $correction]);
+        $essayer = function (string $libelle, array $changements) use (&$liens, $base): void {
+            $lus = new Criteres(array_filter(array_replace($base->valeurs, $changements), filled(...)));
+            if ($this->requete($lus)->exists()) {
+                $liens[$libelle] = $base->lien([...$changements, 'exact' => null]);
             }
+        };
+        $termes = $base->texte->termes;
+        if (count($termes) > 1 && ! $base->texte->debut && ! $base->texte->serie) {
+            foreach (array_slice(array_reverse($termes), 0, 3) as $mot) {
+                $reste = TexteRecherche::remplacer($base->valeur('q'), [$mot => '']);
+                if (in_array($mot, (new TexteRecherche($reste))->termes, true)) {
+                    $reste = implode(' ', array_diff($termes, [$mot]));
+                }
+                $essayer($base->valeur('q') === $criteres->valeur('q') ? 'Chercher sans « '.$mot.' »' : 'Chercher « '.$reste.' »', ['q' => $reste]);
+            }
+        }
+        if ($base->texte->classe) {
+            $essayer('Chercher « primaire »', ['q' => implode(' ', ['primaire', ...$termes])]);
+        }
+        $lieux = array_filter(array_intersect_key($base->valeurs, array_flip(['ou', 'quartier', 'arrondissement', 'ville'])));
+        $q = $base->valeur('q');
+        if ($q !== '' && $filtres = array_diff_key(array_intersect_key($base->valeurs, ['cadre' => '', ...Criteres::FACETTES]), $lieux)) {
+            $essayer('Chercher « '.$q.' » sans les filtres', array_fill_keys(array_keys($filtres), null));
+        }
+        if ($lieux && $q !== '') {
+            $essayer('Voir les écoles · '.str_replace(',', ', ', implode(' · ', $lieux)), ['q' => null]);
+        }
+        if ($lieux && array_diff_key(array_intersect_key($base->valeurs, ['q' => '', ...Criteres::FACETTES]), $lieux)) {
+            $essayer($q === '' ? 'Chercher partout' : 'Chercher « '.$q.' » partout', [...array_fill_keys(array_keys($lieux), null), 'cadre' => null]);
         }
 
         return $liens;

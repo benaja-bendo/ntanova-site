@@ -34,7 +34,7 @@ final readonly class Criteres
             'page' => 'nullable|integer|between:1,100000', 'tri' => 'nullable|in:nom,recentes,proches',
             'rayon' => 'nullable|in:1000,3000,10000', 'autour' => 'nullable|in:1,3,10',
             'vue' => 'nullable|in:carte,liste', 'ecole' => 'nullable|string|max:180|regex:/^[a-zA-Z0-9_-]+$/D',
-            'cadre' => 'nullable|string|max:100',
+            'cadre' => 'nullable|string|max:100', 'exact' => 'nullable|in:1',
         ]);
         abort_if($validation->fails(), 400);
         $valeurs = array_map(fn ($v) => Str::squish((string) $v), array_filter($validation->validated(), filled(...)));
@@ -118,6 +118,12 @@ final readonly class Criteres
         }
 
         return $cycles ?: $this->texte->cycles;
+    }
+
+    /** Les mots de la recherche, sans ses filtres : « anglais · Moungali ». */
+    public function intitule(): string
+    {
+        return implode(' · ', array_filter([$this->valeur('q'), $this->valeur('ou')], filled(...)));
     }
 
     /** @param array<string,mixed> $changements */

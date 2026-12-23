@@ -67,9 +67,9 @@ final readonly class TrouverFormation
         }
         foreach ($texte->mots as $mot) {
             $offre->where(function (Builder $filtre) use ($cours, $nom, $mot, $texte): void {
-                $filtre->whereRaw("strpos($cours, ?) > 0", [$mot]);
+                $filtre->whereRaw(...self::contient($cours, $mot));
                 if (! in_array($mot, $texte->langues(), true)) {
-                    $filtre->orWhereRaw("strpos($nom, ?) > 0", [$mot]);
+                    $filtre->orWhereRaw(...self::contient($nom, $mot));
                 }
             });
         }
@@ -85,7 +85,7 @@ final readonly class TrouverFormation
         if (! $obligatoire) {
             $offre->where(function (Builder $filtre) use ($texte, $cours): void {
                 foreach ($texte->mots as $mot) {
-                    $filtre->orWhereRaw("strpos($cours, ?) > 0", [$mot]);
+                    $filtre->orWhereRaw(...self::contient($cours, $mot));
                 }
             });
         }
@@ -102,11 +102,19 @@ final readonly class TrouverFormation
                 $resultat->orWhere(function (Builder $site) use ($texte, $nom, $criteres, $tarifs): void {
                     $this->frais->appliquer($site, $criteres, $tarifs);
                     foreach ($texte->mots as $mot) {
-                        $site->whereRaw("strpos($nom, ?) > 0", [$mot]);
+                        $site->whereRaw(...self::contient($nom, $mot));
                     }
                 });
             }
         });
+    }
+
+    /** Un mot de trois lettres au plus commence un mot : « eau » ne trouve pas « bureautique ».
+     * @return array{string,array{string}}
+     */
+    private static function contient(string $texte, string $mot): array
+    {
+        return ["strpos(' ' || $texte, ?) > 0", [strlen($mot) <= 3 ? ' '.$mot : $mot]];
     }
 
     /** Toutes les séances obligatoires d’un même groupe doivent convenir.

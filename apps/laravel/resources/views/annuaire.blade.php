@@ -43,7 +43,12 @@
                     @endforeach
                     <label for="tri">Trier par
                         <select id="tri" name="tri">
-                            <option value="">Dernières mises à jour</option>
+                            @if($criteres->texte->mots)
+                                <option value="">Pertinence</option>
+                                <option value="recentes" @selected($criteres->valeur('tri')==='recentes')>Dernières mises à jour</option>
+                            @else
+                                <option value="">Dernières mises à jour</option>
+                            @endif
                             <option value="nom" @selected($criteres->valeur('tri')==='nom')>Nom de l’établissement</option>
                             <option value="proches" @selected($criteres->valeur('tri')==='proches')>Distance</option>
                         </select>
@@ -74,6 +79,9 @@
             @if(Arr::except($criteres->valeurs,['vue','ecole']))<a href="{{ route('annuaire') }}/">Effacer les filtres</a>@endif
             <a class="bouton secondaire bascule" href="{{ $criteres->lien(['vue'=>$carte?null:'carte','ecole'=>null]) }}"><x-public.icone :nom="$carte?'liste':'carte'"/>{{ $carte?'Voir la liste':'Voir la carte' }}</a>
         </div>
+        @if($lus !== $criteres)
+            <p class="alerte actions" data-correction><span>Résultats pour <strong>{{ $lus->intitule() }}</strong></span> <a class="lien-icone" href="{{ $criteres->lien(['exact'=>1]) }}">Chercher exactement « {{ $criteres->intitule() }} »</a></p>
+        @endif
         @if($criteres->valeur('cadre'))<a class="lien-icone" href="{{ $criteres->lien(['cadre'=>null]) }}">Retirer la zone de la carte <x-public.icone nom="fermer"/></a>@endif
         @if($criteres->valeur('rayon') || $criteres->valeur('tri')==='proches')
             <p class="alerte" data-attente-gps>Distances non calculées. La liste présente tous les résultats tant que votre position manque.</p>
@@ -88,16 +96,26 @@
         @endif
         <div class="grille-annuaire" data-liste>
             @forelse($sites as $site)
-                @include('annuaire.resultat')
+                @include('annuaire.resultat', ['criteres'=>$lus])
             @empty
                 <section class="aucun panneau">
                     <h2>Aucune page ne correspond à cette recherche.</h2>
-                    <p>Un établissement peut manquer dans l’annuaire. Essayez un autre nom ou élargissez la zone.</p>
+                    @if($possibles)
+                        <p>Vouliez-vous dire :</p>
+                        <div class="actions" data-vouliez-vous>
+                            @foreach($possibles as $possible)
+                                <a class="bouton" href="{{ $possible->lien() }}">{{ $possible->intitule() }}</a>
+                            @endforeach
+                        </div>
+                    @endif
+                    <p>Un établissement peut manquer dans l’annuaire. {{ $villes ? 'Essayez un autre mot ou commencez par une ville.' : 'Essayez un autre nom ou élargissez la zone.' }}</p>
                     <div class="actions">
-                        @foreach($propositions as $mot=>$lien)
-                            <a class="bouton secondaire" href="{{ $lien }}">Chercher sans « {{ $mot }} »</a>
+                        @foreach($pistes as $libelle=>$lien)
+                            <a class="bouton secondaire" href="{{ $lien }}">{{ $libelle }}</a>
                         @endforeach
-                        @if($criteres->valeur('ou'))<a class="lien-icone" href="{{ $criteres->lien(['ou'=>null]) }}">Retirer « {{ $criteres->valeur('ou') }} »</a>@endif
+                        @foreach($villes as $ville)
+                            <a class="bouton secondaire" href="{{ $ville['lien'] }}">{{ $ville['nom'] }}</a>
+                        @endforeach
                         <a class="lien-icone" href="{{ route('annuaire') }}/">Voir tout l’annuaire</a>
                     </div>
                 </section>
@@ -109,7 +127,7 @@
                 <h2>Autres résultats</h2>
                 <p>Ces formations bilingues mentionnent la langue recherchée. Vérifiez le contenu du cursus.</p>
                 <div class="grille-annuaire">
-                    @foreach($autres as $site)@include('annuaire.resultat')@endforeach
+                    @foreach($autres as $site)@include('annuaire.resultat', ['criteres'=>$lus])@endforeach
                 </div>
             </section>
         @endif
