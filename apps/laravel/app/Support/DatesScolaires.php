@@ -7,6 +7,14 @@ use Illuminate\Validation\ValidationException;
 
 class DatesScolaires
 {
+    public const FUTUR = 'La date de vérification ne peut pas être dans le futur.';
+
+    /** La date du jour au Congo : entre minuit et une heure, l’heure universelle est encore à la veille. */
+    public static function aujourdhui(): string
+    {
+        return now('Africa/Brazzaville')->toDateString();
+    }
+
     /** La date de fin désigne le premier jour sans accès, à minuit au Congo. */
     public static function aMinuit(string $date): Carbon
     {

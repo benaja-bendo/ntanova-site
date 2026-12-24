@@ -1,3 +1,4 @@
+@use('App\Support\DatesScolaires')
 <x-mise-en-page titre="Vérifier la représentation">
     <a href="{{ route('admin') }}">Administration</a>
     <p>Vérifiez la fonction sur ce site à partir d’un contact indépendant ou d’une rencontre. L’acceptation de l’invitation est nécessaire pour entrer.</p>
@@ -21,7 +22,7 @@
                                 <option value="sur_place">Rencontre sur place</option>
                             </select>
                         </label>
-                        <label>Date de vérification <input type="date" name="date" max="{{ today()->toDateString() }}"></label>
+                        <label>Date de vérification <input type="date" name="date" max="{{ DatesScolaires::aujourdhui() }}"></label>
                         <label>Note privée, sans pièce d’identité <textarea name="note" maxlength="300"></textarea></label>
                         <label><input type="checkbox" name="independant" value="1"> J’ai confirmé la fonction par une source indépendante de la demande.</label>
                         <button name="geste" value="inviter">Confirmer et inviter</button>

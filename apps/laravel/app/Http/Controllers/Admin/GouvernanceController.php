@@ -10,6 +10,7 @@ use App\Actions\Gouvernance\TraiterPropriete;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\NominationRequest;
 use App\Models\Institution;
+use App\Support\DatesScolaires;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,8 @@ class GouvernanceController extends Controller
     public function verifier(Request $request, Institution $ecole, TraiterPropriete $action): RedirectResponse
     {
         $champs = $request->validate(['email' => 'required|email|max:254', 'site' => 'nullable|uuid', 'canal' => 'required|in:appel,sur_place,ecrit',
-            'date' => 'required|date_format:Y-m-d|before_or_equal:today', 'note' => 'required|string|min:3|max:300', 'confirmation' => 'accepted']);
+            'date' => 'required|date_format:Y-m-d|before_or_equal:'.DatesScolaires::aujourdhui(), 'note' => 'required|string|min:3|max:300', 'confirmation' => 'accepted'],
+            ['date.before_or_equal' => DatesScolaires::FUTUR]);
         $action->verifier($request->user(), $ecole->id, $champs);
 
         return back()->with('status', 'Titre vérifié. La personne doit encore confirmer depuis Mon compte.');

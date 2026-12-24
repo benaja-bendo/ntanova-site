@@ -18,6 +18,7 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolOwnership;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
@@ -61,6 +62,24 @@ test('la qualité vérifiée et confirmée permet la passation générale sans d
     $this->actingAs($proprietaire)->get(route('ecole.espace', $sortant))->assertNotFound();
     $this->get(route('ecole.espace', $autre))->assertOk();
     $this->get(route('promoteur.voir', $titre))->assertOk();
+});
+
+test('à minuit et demi au Congo, une vérification datée du jour est acceptée, celle du lendemain refusée', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-23 23:30:00', 'UTC'));
+    $agent = agentInterne('gestionnaire_acces');
+    [$promoteur, $entrant] = User::factory()->count(2)->create();
+    $ecole = Campus::factory()->create()->institution;
+    $verifier = route('admin.gouvernance.verifier', $ecole);
+
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
+        ->post($verifier, designation($promoteur, ['date' => '2026-12-25']))->assertSessionHasErrors('date');
+    $this->post($verifier, designation($promoteur, ['date' => '2026-12-24']))->assertSessionHasNoErrors();
+    $titre = SchoolOwnership::sole();
+    $this->actingAs($promoteur)->post(route('promoteur.accepter', $titre))->assertRedirect();
+    $nommer = route('promoteur.nommer', $titre);
+    $this->post($nommer, designation($entrant, ['date' => '2026-12-25']))->assertSessionHasErrors('date');
+    $this->post($nommer, designation($entrant, ['date' => '2026-12-24']))->assertSessionHasNoErrors();
+    expect(SchoolInvitation::query()->sole()->verified_on->toDateString())->toBe('2026-12-24');
 });
 
 test('la date programmée ferme le mandat sortant à la seconde prévue, même sans successeur', function (bool $accepte) {

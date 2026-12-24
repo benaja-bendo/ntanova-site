@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\Ecoles\TraiterRepresentation;
 use App\Http\Controllers\Controller;
 use App\Models\RepresentationRequest;
+use App\Support\DatesScolaires;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,9 +24,9 @@ class RepresentationController extends Controller
     {
         $champs = $request->validate([
             'geste' => 'required|in:preciser,inviter,refuser', 'message' => 'required|string|max:500', 'revision' => 'required|integer|min:1',
-            'canal' => 'required_if:geste,inviter|nullable|in:appel,sur_place', 'date' => 'required_if:geste,inviter|nullable|date_format:Y-m-d|before_or_equal:today',
+            'canal' => 'required_if:geste,inviter|nullable|in:appel,sur_place', 'date' => 'required_if:geste,inviter|nullable|date_format:Y-m-d|before_or_equal:'.DatesScolaires::aujourdhui(),
             'independant' => 'accepted_if:geste,inviter', 'note' => 'required_if:geste,inviter|nullable|string|max:300',
-        ]);
+        ], ['date.before_or_equal' => DatesScolaires::FUTUR]);
         $action->handle($request->user(), $id, $champs, true);
 
         return redirect()->route('admin.representation.index')->with('status', 'Décision enregistrée.');

@@ -10,6 +10,7 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
@@ -54,6 +55,20 @@ test('la déclaration mène à une invitation nominative puis à une correction 
     $this->get(route('ecole.espace', $mandat))->assertOk()->assertDontSee('Inviter un gestionnaire');
     $this->post(route('horaires.fiche', [$mandat, $site]), ['geste' => 'envoyer', 'horaires' => ['matin'], 'version' => 0, 'envoi' => (string) Str::uuid()])->assertSessionHasNoErrors();
     $this->assertDatabaseCount('page_proposals', 1);
+});
+
+test('à minuit et demi au Congo, un appel daté du jour suffit à inviter, celui du lendemain non', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-23 23:30:00', 'UTC'));
+    $demandeur = User::factory()->create();
+    $agent = agentInterne('gestionnaire_acces');
+    $item = SchoolReport::factory()->create(['author_id' => $demandeur->id, 'status' => 'rattache', 'campus_id' => Campus::factory()->create()->id]);
+    $this->actingAs($demandeur)->post(route('representation.envoyer'), ['role' => 'gestionnaire_de_page', 'signalement' => $item->id, 'message' => 'Secrétaire pour la page'])->assertSessionHasNoErrors();
+    $url = route('admin.representation.decider', RepresentationRequest::sole());
+
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
+        ->post($url, verificationDirection(['date' => '2026-12-25']))->assertSessionHasErrors('date');
+    $this->post($url, verificationDirection(['date' => '2026-12-24']))->assertSessionHasNoErrors();
+    expect(SchoolInvitation::query()->sole()->recipient_id)->toBe($demandeur->id);
 });
 
 test('la vérification attend la résolution des prétentions concurrentes et interdit l’autovalidation', function () {

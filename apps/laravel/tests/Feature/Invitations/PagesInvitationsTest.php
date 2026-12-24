@@ -10,6 +10,7 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Notifications\InvitationEcole;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -94,6 +95,20 @@ it('invite un directeur depuis l\'administration, avec sa vérification', functi
     $invitation = SchoolInvitation::query()->where('email', 'directrice@example.test')->sole();
     expect($invitation->role)->toBe(RoleEcole::Directeur)->and($invitation->campus_id)->toBeNull();
     Notification::assertSentOnDemand(InvitationEcole::class);
+});
+
+it('accepte à minuit et demi au Congo une vérification datée du jour, et refuse celle du lendemain', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-23 23:30:00', 'UTC'));
+    $ecole = Institution::factory()->create();
+    $envoyer = fn (string $jour) => parAdministrateur()->post('/admin/invitations', [
+        'email' => 'directrice@example.test', 'institution_id' => $ecole->id, 'role' => 'directeur',
+        'verification_channel' => 'appel', 'verified_on' => $jour, 'verification_note' => 'Appel au secrétariat de l’école.',
+    ]);
+
+    parAdministrateur()->get('/admin/invitations')->assertSee('name="verified_on" max="2026-12-24"', false);
+    $envoyer('2026-12-25')->assertSessionHasErrors(['verified_on' => 'La date de vérification ne peut pas être dans le futur.']);
+    $envoyer('2026-12-24')->assertSessionHasNoErrors();
+    expect(SchoolInvitation::query()->sole()->verified_on->toDateString())->toBe('2026-12-24');
 });
 
 it('refuse depuis l\'administration un directeur sans vérification, un gestionnaire sans site et un site d\'une autre école', function (array $donnees, array $champsEnErreur) {

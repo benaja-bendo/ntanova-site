@@ -4,6 +4,7 @@ namespace App\Http\Requests\Invitations;
 
 use App\Enums\CanalVerification;
 use App\Enums\RoleEcole;
+use App\Support\DatesScolaires;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
@@ -47,8 +48,14 @@ class InviterParAdministrationRequest extends FormRequest
             ],
             'verification_channel' => ['required', Rule::enum(CanalVerification::class)
                 ->when($this->input('role') === RoleEcole::GestionnaireDePage->value, fn ($rule) => $rule->only([CanalVerification::Appel, CanalVerification::SurPlace]))],
-            'verified_on' => ['required', 'date', 'before_or_equal:today', 'required_with:verification_channel'],
+            'verified_on' => ['required', 'date', 'before_or_equal:'.DatesScolaires::aujourdhui(), 'required_with:verification_channel'],
             'verification_note' => ['required', 'string', 'max:300'],
         ];
+    }
+
+    /** @return array<string,string> */
+    public function messages(): array
+    {
+        return ['verified_on.before_or_equal' => DatesScolaires::FUTUR];
     }
 }

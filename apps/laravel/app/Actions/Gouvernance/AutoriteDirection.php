@@ -12,6 +12,7 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolOwnership;
 use App\Models\User;
+use App\Support\DatesScolaires;
 
 /** Le verrou de l'établissement sérialise vérifications, litiges et nominations. */
 class AutoriteDirection
@@ -82,7 +83,7 @@ class AutoriteDirection
         $acteur = User::query()->sharedLock()->find($invitation->invited_by);
         $site = $invitation->campus_id;
         if (! $acteur || ! $acteur->hasVerifiedEmail() || strcasecmp($acteur->email, $invitation->email) === 0
-            || ! $invitation->verified_on || $invitation->verified_on->isAfter(today()) || ! $invitation->verification_channel || blank($invitation->verification_note)
+            || ! $invitation->verified_on || $invitation->verified_on->toDateString() > DatesScolaires::aujourdhui() || ! $invitation->verification_channel || blank($invitation->verification_note)
             || ($site && ! Campus::query()->ouvert()->where('institution_id', $ecole->id)->whereKey($site)->exists())) {
             throw InvitationImpossible::nonAutorisee();
         }

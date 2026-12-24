@@ -1,4 +1,5 @@
 @use('App\Enums\StatutInvitation')
+@use('App\Support\DatesScolaires')
 <x-mise-en-page titre="Invitations d’école">
     <p><a href="{{ route('admin') }}">Administration</a></p>
 
@@ -69,7 +70,7 @@
         <x-erreur champ="verification_channel" />
 
         <label for="verified_on">Date de la vérification</label>
-        <input id="verified_on" type="date" name="verified_on" required value="{{ old('verified_on') }}">
+        <input id="verified_on" type="date" name="verified_on" max="{{ DatesScolaires::aujourdhui() }}" required value="{{ old('verified_on') }}">
         <x-erreur champ="verified_on" />
 
         <label for="verification_note">Note (300 caractères au plus, jamais de pièce d’identité)</label>

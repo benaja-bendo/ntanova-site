@@ -14,6 +14,7 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Notifications\InvitationEcole;
+use App\Support\DatesScolaires;
 use DateTimeInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
@@ -131,7 +132,7 @@ class InviterDansUneEcole
 
         if ($interne && $role === RoleEcole::GestionnaireDePage) {
             if (! in_array($canal, [CanalVerification::Appel, CanalVerification::SurPlace], true)
-                || ! $verifieLe || $verifieLe > today()->toDateString() || blank($note)) {
+                || ! $verifieLe || $verifieLe > DatesScolaires::aujourdhui() || blank($note)) {
                 throw InvitationImpossible::verificationManquante();
             }
             // La prise de fonction d'une direction obtient le verrou exclusif sur l'établissement.
