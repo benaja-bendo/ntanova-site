@@ -58,7 +58,7 @@ beforeEach(function () {
 
 test('l’école confirme ce que NTanova a préparé, puis le fondateur publie sa correction sans collègue', function () {
     ($this->ntanova)()->get(route('admin.rubriques.site', [$this->site, 'localisation']))->assertOk()
-        ->assertSeeText('vous préparez, elle confirme, puis vous publiez')->assertSeeText('Envoyer à l’école')->assertDontSeeText('Envoyer en relecture');
+        ->assertSeeText('tu prépares, elle confirme, puis tu publies')->assertSeeText('Envoyer à l’école')->assertDontSeeText('Envoyer en relecture');
     ($this->preparer)()->assertRedirect()->assertSessionHas('status', 'C’est envoyé à l’école. La page ne change pas tant qu’elle n’a pas confirmé.');
     $item = CampusSectionProposal::sole();
     expect($item->status)->toBe('a_confirmer')->and($item->confirmation_due_at->toDateString())->toBe(now()->addDays(30)->toDateString())
@@ -255,7 +255,7 @@ test('un refus et un silence de l’école se lisent au tableau de bord pendant 
 
 test('la source privée est demandée avant l’envoi, sans perdre la saisie', function () {
     $this->followingRedirects();
-    ($this->preparer)(['source_reference' => ''])->assertOk()->assertSee($this->repere)->assertSeeText('Notez d’où vient ce renseignement');
+    ($this->preparer)(['source_reference' => ''])->assertOk()->assertSee($this->repere)->assertSeeText('Note d’où vient ce renseignement');
     $this->assertDatabaseCount('campus_section_proposals', 0);
     $item = ($this->envoyee)();
     expect(json_encode(DB::table('campus_section_proposals')->find($item->id), JSON_THROW_ON_ERROR))->not->toContain('Appel de la directrice', 'Portail bleu');

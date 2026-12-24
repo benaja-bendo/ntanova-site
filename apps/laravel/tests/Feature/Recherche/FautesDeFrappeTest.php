@@ -278,5 +278,6 @@ it('ne fait pas plus de requêtes quand l’annuaire grandit', function () {
         CampusProgram::factory()->create(['campus_id' => $site->id, 'cycle' => 'college', 'title' => 'Atelier '.$rang]);
     }
     expect(array_map($requetes, $adresses))->each->toBeLessThanOrEqual(max($avant))
-        ->and(max($avant))->toBeLessThanOrEqual(14);
+        // Une lecture de plus, quel que soit le nombre d'écoles : le niveau de chaque page.
+        ->and(max($avant))->toBeLessThanOrEqual(15);
 });

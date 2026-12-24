@@ -14,7 +14,7 @@ final readonly class ConflitElement
     /** Ce que lit l'école : répondre à une demande dépassée ne mènerait nulle part. */
     public const DEPASSEE = 'Votre demande est dépassée. Pour garder votre version, envoyez-en une nouvelle.';
 
-    public const A_REPRENDRE = 'Annulez cette demande, puis préparez-en une nouvelle.';
+    public const A_REPRENDRE = 'Annule cette demande, puis prépares-en une nouvelle.';
 
     /** Ce que lit l'école devant une correction préparée par NTanova : elle n'a rien à refaire. */
     public const NOUVELLE_VERSION = 'NTanova doit vous envoyer une nouvelle version : ne confirmez pas celle-ci.';
@@ -46,7 +46,7 @@ final readonly class ConflitElement
             .$actuel.(str_ends_with($actuel, '»') ? '' : '.');
     }
 
-    public function bloquer(string $suite = 'Refusez cette demande ou demandez une précision.'): never
+    public function bloquer(string $suite = 'Refuse cette demande ou demande une précision.'): never
     {
         throw ValidationException::withMessages(['conflit' => $this->message().' '.$suite]);
     }

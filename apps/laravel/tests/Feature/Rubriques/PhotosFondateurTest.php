@@ -91,7 +91,7 @@ it('publie seul une couverture : cadrage d’abord, puis la fiche, la liste et l
     Http::fake([$this->page => Http::response($html), '*' => Http::response('', 200, ['Content-Type' => 'image/webp'])]);
     expect(app(ConstaterRubrique::class)->handle($item))->toBeTrue();
 
-    ($this->retirer)($media)->assertSessionHas('status', 'Retrait prêt, pas encore fait. Confirmez-le plus bas.');
+    ($this->retirer)($media)->assertSessionHas('status', 'Retrait prêt, pas encore fait. Confirme-le plus bas.');
     $this->get($this->rubrique)->assertOk()->assertSeeTextInOrder(['Retrait à confirmer', 'Retirer de la page', 'Annuler']);
     $this->get($this->page)->assertOk()->assertSee($media->public_code);
     ($this->publier)(($this->enAttente)(), ['motif' => 'Photo ancienne'])->assertSessionHasNoErrors();
@@ -186,7 +186,7 @@ it('propose les photos d’un relevé rattaché, sans en publier une seule sans 
     $item = ($this->enAttente)();
     // Choisie, puis en ligne, elle n'est plus offerte ; un deuxième appui sur le bouton ne fait pas deux demandes.
     $offre = route('admin.rubriques.photo-releve', [$this->site, $enseigne]);
-    $this->get($this->rubrique)->assertOk()->assertSeeText('Regardez l’enseigne.')->assertSeeText('Prise par NTanova ou par un relais · Relevé sur place du 5 décembre 2026')->assertDontSee($offre);
+    $this->get($this->rubrique)->assertOk()->assertSeeText('Regarde l’enseigne.')->assertSeeText('Prise par NTanova ou par un relais · Relevé sur place du 5 décembre 2026')->assertDontSee($offre);
     $choisir($enseigne, ['kind' => 'cover', 'controle_personnes' => '1'])->assertSessionHasErrors(['releve-'.$enseigne->id => 'Cette photo est déjà envoyée : elle attend plus bas, dans le suivi.']);
     ($this->publier)($item)->assertSessionHasNoErrors();
     $this->get($this->rubrique)->assertOk()->assertDontSee($offre);
@@ -196,7 +196,7 @@ it('propose les photos d’un relevé rattaché, sans en publier une seule sans 
 
     // Le bâtiment n'a pas de numéro lisible : aucun avertissement.
     $choisir($batiment, ['kind' => 'gallery', 'controle_personnes' => '1'])->assertSessionHasNoErrors();
-    $this->get($this->rubrique)->assertOk()->assertDontSeeText('Regardez l’enseigne.')->assertDontSeeText('Photos prises par le relais');
+    $this->get($this->rubrique)->assertOk()->assertDontSeeText('Regarde l’enseigne.')->assertDontSeeText('Photos prises par le relais');
 
     // Retirée de la page, la photo de l'enseigne redevient libre.
     ($this->retirer)(CampusMedia::sole())->assertSessionHasNoErrors();
@@ -231,7 +231,7 @@ it('fait paraître la photo choisie avec la première publication de la page', f
     $this->post(route('admin.catalogue.publier.preparer', $brouillon), [
         'source_origin' => 'relais', 'source_label' => 'Relevé accepté', 'scope_note' => 'Page du site', 'reason' => 'Première page', 'propositions' => [$item->id],
     ])->assertSessionHasNoErrors();
-    $this->get($voir)->assertOk()->assertSeeTextInOrder(['Ce que dira la page', 'Photo de couverture', 'Regardez l’enseigne.', 'Publier cette page', 'Les photos du relevé que vous n’avez pas choisies.']);
+    $this->get($voir)->assertOk()->assertSeeTextInOrder(['Ce que dira la page', 'Photo de couverture', 'Regarde l’enseigne.', 'Publier cette page', 'Les photos du relevé que vous n’avez pas choisies.']);
     $this->post(route('admin.catalogue.publier.decider', [$brouillon, CampusPublicationProposal::sole()]), ['revision' => 1, 'confirmer' => '1', 'mode_fondateur' => '1'])->assertSessionHasNoErrors();
     expect($brouillon->refresh()->publication)->toBe(Publication::Publiee);
     $this->get($brouillon->adressePublique().'/')->assertOk()->assertSeeText('Photo prise sur place le 5 décembre 2026.');

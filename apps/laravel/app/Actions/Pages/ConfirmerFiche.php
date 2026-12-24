@@ -12,8 +12,10 @@ use Illuminate\Support\Facades\DB;
 
 class ConfirmerFiche
 {
+    public function __construct(private NiveauDePage $niveaux, private EmpreinteDePage $empreintes) {}
+
     /** La fiche ne reçoit que les valeurs destinées aux familles.
-     * @return array{classesAccord:array<string,string>,rubriques:array<string,array{edition:int,lignes:list<string>,date:string}>,confirmation:?string,empreinte:string}
+     * @return array{classesAccord:array<string,string>,rubriques:array<string,array{edition:int,lignes:list<string>,date:string}>,niveau:NiveauAtteint}
      */
     public function presentation(Campus $site): array
     {
@@ -38,18 +40,18 @@ class ConfirmerFiche
                 $rubriques[$item->section->value] = ['edition' => $item->edition, 'lignes' => $lignes, 'date' => $item->agreed_at->timezone('Africa/Brazzaville')->toDateString()];
             }
         }
-        // Même si le contenu redevient identique, la direction doit confirmer la nouvelle édition.
-        $publications = PublicationAgreement::query()->where('campus_id', $site->id)->whereNotNull('published_at')->count();
-        $empreinte = hash('sha256', json_encode([$site->id, $site->institution_id, $site->institution->name, $site->label,
-            $site->public_number, $site->page_version, $site->shifts, $rubriques, $publications, RenseignementsPublics::contenu($site)], JSON_THROW_ON_ERROR));
-        $confirmation = PageConfirmation::query()->where('campus_id', $site->id)->where('fingerprint', $empreinte)
-            ->first()?->confirmed_at->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY');
 
-        return compact('rubriques', 'confirmation', 'empreinte', 'classesAccord');
+        return compact('rubriques', 'classesAccord') + ['niveau' => $this->niveaux->de($site)];
+    }
+
+    /** La version exacte que la direction relit : elle est liée au formulaire, une page changée entre-temps se relit. */
+    public function empreinte(Campus $site): string
+    {
+        return $this->empreintes->pour([$site->id])[$site->id];
     }
 
     /**
-     * L'affiche à imprimer n'existe que pour une page publiée et confirmée par la direction.
+     * L'affiche à imprimer n'existe que pour une page publiée et tenue par l'école.
      * « a_confirmer » : il ne manque que la confirmation ; null : rien à proposer.
      */
     public function affiche(Campus $site): ?string
@@ -57,7 +59,7 @@ class ConfirmerFiche
         if (! Campus::query()->publiques()->whereKey($site->id)->exists()) {
             return null;
         }
-        if ($this->presentation($site)['confirmation'] !== null) {
+        if ($this->niveaux->de($site)->tenue()) {
             return 'prete';
         }
 
@@ -70,12 +72,13 @@ class ConfirmerFiche
             $site = Campus::query()->ouvert()->publiques()->lockForUpdate()->findOrFail($campus);
             $mandat = SchoolMembership::query()->disponibles($acteur)->where('role', RoleEcole::Directeur)->covering($site)
                 ->sharedLock()->findOrFail($id);
-            abort_unless(hash_equals($this->presentation($site)['empreinte'], $preuve), 409);
-            if (PageConfirmation::query()->where('campus_id', $site->id)->where('fingerprint', $preuve)->exists()) {
+            abort_unless(hash_equals($this->empreinte($site), $preuve), 409);
+            // Un oui noté au téléphone, ou celui d'une direction partie, n'empêche pas celle d'aujourd'hui de confirmer.
+            if (PageConfirmation::query()->where('campus_id', $site->id)->where('membership_id', $mandat->id)->where('page_fingerprint', $preuve)->whereNull('closed_at')->exists()) {
                 return;
             }
             $temoin = new PageConfirmation;
-            $temoin->forceFill(['campus_id' => $site->id, 'membership_id' => $mandat->id, 'fingerprint' => $preuve, 'confirmed_at' => now()])->save();
+            $temoin->forceFill(['campus_id' => $site->id, 'membership_id' => $mandat->id, 'fingerprint' => $preuve, 'page_fingerprint' => $preuve, 'confirmed_at' => now()])->save();
             activity('accords')->performedOn($temoin)->causedBy($acteur)->event('confirmer')->log('Fiche confirmée par la direction');
         }, 3);
     }

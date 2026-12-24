@@ -8,10 +8,12 @@
         @foreach ($rubrique['lignes'] as $ligne)<p>{{ $ligne }}</p>@endforeach
     @endforeach
     <p><a href="{{ $site->adressePublique() }}/">Consulter la page publique</a></p>
-    @if ($confirmation)
-        <p>Page confirmée le {{ $confirmation }}.</p>
+    <p><x-niveau :niveau="$niveau->niveau"/></p>
+    @if ($niveau->tenue())
+        <p>Page confirmée le {{ \App\Support\Enseignement::date($niveau->oui->confirmed_at) }}. Vos propres changements gardent cette mention. Si NTanova modifie la page sans votre accord, elle attendra une nouvelle confirmation.</p>
         <x-affiche-ecole :etat="$affiche" :site="$site"/>
     @else
+        <p>Après votre confirmation, la page dira « Tenue par l’école ».</p>
         <p>Consultez la page publique avant de confirmer l’ensemble de son contenu. Chaque numéro ou tarif exige son propre accord.</p>
         <form method="post">
             @csrf

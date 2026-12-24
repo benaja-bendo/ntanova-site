@@ -22,10 +22,9 @@
                         @if($resume && !$detail)<p class="resume">{{ $resume }}</p>@endif
                         <p class="doux">{{ implode(' · ',array_filter([$lieu,$type])) }}</p>
                         <div class="preuves">
-                            @if($site->surveyed_at)<span>Vu sur place le {{ Enseignement::date($site->surveyed_at) }}</span>@endif
-                            @if($site->origin==='school')<span>Déclaré par l’établissement</span>@endif
-                            @if($confirmation)<span>Page confirmée par la direction le {{ $confirmation }}.</span>@endif
-                            @if(!$site->surveyed_at && $site->origin!=='school' && !$confirmation)<span>Ajouté par NTanova, sans visite sur place</span>@endif
+                            <a class="niveau-lien" href="{{ route('methode', absolute: false) }}/#mentions"><x-niveau :niveau="$niveau->niveau"/><span class="hors-ecran"> : comprendre les quatre niveaux</span></a>
+                            <span>{{ $niveau->precision() }}</span>
+                            @if($niveau->ligneDeVisite())<p>{{ $niveau->ligneDeVisite() }}</p>@endif
                         </div>
                     </div>
                 </div>

@@ -72,7 +72,7 @@ final class RenseignementsPublics
                 }
                 $capacites[] = ['classe' => ($ligne['level_label'] ?? null) ?: (Enseignement::CYCLES[$cycle] ?? $cycle),
                     'etat' => $etat, 'precision' => $ligne['detail'] ?? null, 'date' => $ligne['said_on'], 'fin' => $place ? $ligne['expires_on'] : null, 'cycle' => $cycle]
-                    // Absente des anciennes lignes : une clé de plus ferait tomber la confirmation de leur page.
+                    // Absente des anciennes lignes.
                     + array_intersect_key($ligne, ['source' => true]);
             }
         }
@@ -97,7 +97,6 @@ final class RenseignementsPublics
 
     /**
      * Les dates d'inscription telles qu'elles se lisent aujourd'hui : l'année utile d'abord, les années finies à part.
-     * Hors de lire() : la confirmation de la page ne doit pas tomber parce qu'un jour a passé.
      *
      * @param  Collection<int,array<string,mixed>>  $inscriptions
      * @return array{utiles:list<array<string,mixed>>,precedentes:list<array<string,mixed>>}
@@ -152,21 +151,5 @@ final class RenseignementsPublics
                 default => '',
             },
         ];
-    }
-
-    /** La confirmation porte sur le contenu affichable et les éditions, jamais sur une note interne. */
-    public static function contenu(Campus $site): string
-    {
-        $public = self::lire($site);
-        $media = fn ($liste) => $liste->map(fn ($image) => $image->only(['kind', 'public_code', 'sha256', 'thumb_sha256', 'caption', 'alt_text', 'sort_order']));
-
-        return hash('sha256', json_encode([
-            $public, $site->only(['city', 'district', 'neighbourhood', 'landmark', 'latitude', 'longitude', 'position_source', 'located_at', 'surveyed_at',
-                'origin', 'teaching_languages', 'languages_source', 'languages_declared_on', 'shifts_source', 'shifts_declared_on', 'curriculum_note', 'statement_stated_on',
-                'public_phone', 'public_phone_agreed_on', 'signboard_phone']),
-            $site->institution->only(['name', 'kind', 'website_url', 'facebook_public']), $site->institution->facebook_public ? $site->institution->facebook_url : null,
-            $site->cycles->pluck('cycle'), $site->programs->map(fn ($p) => $p->except(['created_at', 'updated_at', 'source', 'campus_id', 'id'])),
-            $site->fees->map(fn ($f) => [$f->texte(), $f->confirmed_on, $f->program_id]), $media($site->media), $media($site->institution->media),
-        ], JSON_THROW_ON_ERROR));
     }
 }

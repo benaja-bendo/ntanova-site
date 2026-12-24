@@ -73,6 +73,8 @@
         @endforeach
     </nav>
 
+    @if (! $mandat && $ecoleConfirme)<x-avant-correction :site="$site" attend/>@endif
+
     <h2>Actuellement publié</h2>
     @if ($rubrique === 'identite')
         <article class="dossier">
@@ -161,7 +163,7 @@
         @endforelse
         @if ($photosReleve->isNotEmpty())
             <h2 id="photos-releve">Photos prises par le relais</h2>
-            <p class="indication">Elles restent privées tant que vous n’en choisissez pas une.</p>
+            <p class="indication">Elles restent privées tant que tu n’en choisis pas une.</p>
             @foreach ($photosReleve as $photo)
                 <article class="dossier photo-a-choisir" id="releve-{{ $photo->id }}">
                     <img src="{{ route('admin.signalements.photo', [$photo->school_report_id, $photo]) }}" width="{{ $photo->width }}" height="{{ $photo->height }}" loading="lazy" alt="{{ SchoolReportPhoto::ROLES[$photo->role] }}">
@@ -226,9 +228,9 @@
 
     <h2 id="formulaire-rubrique">{{ $dossierModifie ? 'Modifier '.$dossierModifie['school_year'] : ($mandat ? 'Ajouter ou mettre à jour' : 'Proposer un ajout ou une mise à jour') }}</h2>
     @if ($ecoleConfirme)
-        <p>Cette école a un compte : vous préparez, elle confirme, puis vous publiez.</p>
+        <p>Cette école a un compte : tu prépares, elle confirme, puis tu publies.</p>
         @if ($personneNeRepond)
-            <p class="attention">Personne ne peut répondre pour cette école aujourd’hui. Votre correction attendra, puis se fermera sans rien changer.</p>
+            <p class="attention">Personne ne peut répondre pour cette école aujourd’hui. Ta correction attendra, puis se fermera sans rien changer.</p>
         @endif
     @endif
     <x-erreur champ="rubrique" viser/>
@@ -420,7 +422,7 @@
                     <label><input type="checkbox" name="show_{{ $liste }}_public" value="1" @checked($saisi('show_'.$liste.'_public', ! $site->$liste || $site->{'show_'.$liste.'_public'}))> {{ $montrer }}</label>
                     <x-erreur :champ="$liste" viser/>
                     @if ($cyclesActifs === [])
-                        <p class="indication">Renseignez d’abord les cycles de ce site dans « Cycles, langues et horaires ».</p>
+                        <p class="indication">Les cycles de ce site se choisissent d’abord dans « Cycles, langues et horaires ».</p>
                     @else
                         <p class="champ-aide">Sans cette case, les familles ne voient pas ces lignes.</p>
                         @foreach ($lignes as $rang => $ligne)
@@ -433,7 +435,7 @@
                             <fieldset class="dossier" @if ($ligne === [] && $loop->last) id="ajout-{{ $liste }}" @endif>
                                 <legend>{{ implode(' · ', array_filter([Enseignement::CYCLES[$ligne['cycle'] ?? ''] ?? null, $ligne['level_label'] ?? null])) ?: 'Nouvelle ligne' }}</legend>
                                 @if ($ligne === [])
-                                    <p class="champ-aide">Rien à annoncer ? Laissez cette ligne vide.</p>
+                                    <p class="champ-aide">Rien à annoncer ? Cette ligne peut rester vide.</p>
                                 @endif
                                 <label for="{{ $id }}-cycle">Cycle (obligatoire)</label>
                                 <select id="{{ $id }}-cycle" name="{{ $nom }}[cycle]">
@@ -521,7 +523,7 @@
             @endphp
             <label for="ph-file">Image (obligatoire ; JPEG, PNG ou WebP, {{ ContenuRubrique::photoMo() }} Mo max)</label>
             @if ($repris && ! $errors->has('fichier'))
-                <span class="champ-aide">Choisissez de nouveau la photo : elle n’est pas gardée après un refus.</span>
+                <span class="champ-aide">Photo à choisir de nouveau : elle n’est pas gardée après un refus.</span>
             @endif
             <input id="ph-file" type="file" name="fichier" accept="{{ implode(',', ContenuRubrique::FORMATS_PHOTO) }}" required
                 aria-describedby="ph-file-refus" data-format="{{ $format }}" data-poids="{{ $poids }}" data-octets="{{ ContenuRubrique::photoMo() * 1024 ** 2 }}">

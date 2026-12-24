@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\CatalogueController;
 use App\Http\Controllers\Admin\HistoriqueController;
 use App\Http\Controllers\Admin\MissionsController;
+use App\Http\Controllers\Admin\OuiController;
 use App\Http\Controllers\Admin\PaieRelaisController;
 use App\Http\Controllers\Admin\PublicationBrouillonController;
 use App\Http\Controllers\Admin\TraficController;
@@ -36,6 +37,11 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
         Route::get('/', 'index')->name('index');
         Route::post('/', 'creer')->name('creer');
         Route::get('/sites/{site}', 'site')->whereUuid('site')->name('site');
+    });
+
+    Route::prefix('/admin/catalogue/sites/{site}/oui')->whereUuid('site')->name('admin.catalogue.oui.')->controller(OuiController::class)->group(function () {
+        Route::post('/', 'noter')->name('noter');
+        Route::post('/{oui}/annuler', 'annuler')->whereUuid('oui')->name('annuler');
     });
 });
 

@@ -147,6 +147,9 @@ function resume({ properties: p, distance }) {
     lien.href = p.lien;
     lien.textContent = p.nom + (p.cours ? ' · ' + p.cours : '');
     carte.append(lien);
+    // La même pastille que dans la liste : son modèle vient de la page.
+    const pastille = document.querySelector('[data-pastille="' + p.niveau + '"]');
+    if (pastille) carte.append(pastille.content.cloneNode(true));
     const detail = document.createElement('p');
     detail.textContent = [p.lieu, p.repere, p.groupe, p.preuveTexte].filter(Boolean).join(' · ');
     carte.append(detail);

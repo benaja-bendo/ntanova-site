@@ -50,7 +50,7 @@ final class MasquerPhoto
                 ConflitElement::dejaTraitee($item->etat());
             }
             if ($item->status === 'confirmee' && ! $this->couvre($zones, $avant)) {
-                throw ValidationException::withMessages(['zones' => 'L’école a confirmé cette photo : vous pouvez cacher davantage, pas montrer plus. Pour montrer plus, préparez une nouvelle demande.']);
+                throw ValidationException::withMessages(['zones' => 'L’école a confirmé cette photo : tu peux cacher davantage, pas montrer plus. Pour montrer plus, prépare une nouvelle demande.']);
             }
 
             $disque = Storage::disk('local');
@@ -98,7 +98,7 @@ final class MasquerPhoto
         $refus = fn (string $message): ValidationException => ValidationException::withMessages(['zones' => $message]);
         $zones = json_decode($saisie, true);
         if (! is_array($zones) || ! array_is_list($zones)) {
-            throw $refus('Les zones sont illisibles. Rechargez la page et recommencez.');
+            throw $refus('Les zones sont illisibles. Recharge la page et recommence.');
         }
         if (count($zones) > self::MAXIMUM) {
             throw $refus('Six zones au plus.');
@@ -107,14 +107,14 @@ final class MasquerPhoto
         return array_map(function (mixed $zone) use ($refus): array {
             if (! is_array($zone) || ! array_is_list($zone) || count($zone) !== 4
                 || array_any($zone, fn (mixed $v): bool => ! is_int($v) && ! is_float($v))) {
-                throw $refus('Les zones sont illisibles. Rechargez la page et recommencez.');
+                throw $refus('Les zones sont illisibles. Recharge la page et recommence.');
             }
             [$x, $y, $largeur, $hauteur] = $zone;
             if ($x < 0 || $y < 0 || $x + $largeur > 1.0001 || $y + $hauteur > 1.0001) {
                 throw $refus('Une zone dépasse de la photo.');
             }
             if ($largeur < self::MINIMUM || $hauteur < self::MINIMUM) {
-                throw $refus('Une zone est trop petite pour cacher quoi que ce soit. Agrandissez-la.');
+                throw $refus('Une zone est trop petite pour cacher quoi que ce soit. Agrandis-la.');
             }
             $gauche = floor($x * 1000 + 0.000001) / 1000;
             $haut = floor($y * 1000 + 0.000001) / 1000;

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class PublierHoraires
 {
-    public function __construct(private ElementHoraires $element, private ElementRubrique $rubriques, private AttribuerAdressePublique $adresses = new AttribuerAdressePublique) {}
+    public function __construct(private ElementHoraires $element, private ElementRubrique $rubriques, private NiveauDePage $niveaux, private AttribuerAdressePublique $adresses = new AttribuerAdressePublique) {}
 
     public function handle(User $acteur, string $id, int $revision): void
     {
@@ -33,6 +33,8 @@ class PublierHoraires
             abort_unless($site->private_status === 'ouvert' && $site->publication !== Publication::Retiree, 409);
             $this->element->conflit($proposition, $site)?->bloquer();
 
+            // Les horaires viennent toujours de l'école : son oui à la page les suit.
+            $ouis = $this->niveaux->retenir($site);
             $this->adresses->handle($site);
             PageProposal::remplacerEnLigne($site);
             if ($site->publication === Publication::Brouillon) {
@@ -46,6 +48,7 @@ class PublierHoraires
             $site->page_version++;
             $site->publication = Publication::Publiee;
             $site->save();
+            $this->niveaux->prolonger($ouis, $proposition->membership_id);
             // NTanova écrit aussi les horaires avec les cycles et les langues.
             $this->rubriques->reviserEnLigne($site, 'enseignement');
 

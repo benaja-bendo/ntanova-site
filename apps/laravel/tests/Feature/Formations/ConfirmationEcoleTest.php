@@ -59,7 +59,7 @@ beforeEach(function () {
 });
 
 test('l’école confirme une formation préparée par NTanova, puis le fondateur la publie', function () {
-    ($this->ntanova)()->get($this->accueil)->assertOk()->assertSeeText('Cette école a un compte : vous préparez, elle confirme, puis vous publiez.')->assertSeeText('Ajouter une formation');
+    ($this->ntanova)()->get($this->accueil)->assertOk()->assertSeeText('Cette école a un compte : tu prépares, elle confirme, puis tu publies.')->assertSeeText('Ajouter une formation');
     $apercu = ($this->apercevoir)()->assertOk()->assertSeeTextInOrder(['Ce que verront les familles', 'Ébénisterie', 'Rien ne paraît avant qu’elle confirme', 'Envoyer à l’école'])
         ->assertDontSeeText('Publier sur la page');
     $preuve = ['preuve' => preuveDeFormation($apercu)];

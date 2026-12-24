@@ -99,7 +99,7 @@ final class RubriquesController extends Controller
             'motif' => ['required', 'string', 'min:3', 'max:500'],
             'confirmer' => ['accepted'],
         ], [
-            'confirmer.accepted' => 'Cochez la confirmation pour publier cette correction.',
+            'confirmer.accepted' => 'Coche la confirmation pour publier cette correction.',
         ]);
 
         try {

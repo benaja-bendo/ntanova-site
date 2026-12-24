@@ -34,11 +34,11 @@ class PasserDirection
         }
         $auteur = User::query()->findOrFail($invitation->invited_by);
         if ($sortant && ! $invitation->takes_office_at?->isFuture()) {
-            $this->retirer->handle($sortant, 'Passation de direction acceptée.', $auteur);
+            $this->retirer->handle($sortant, RetirerMandat::PASSATION, $auteur);
         }
         // Un mandat plus ancien déjà échu ne doit pas empêcher un retour sur le même poste.
         foreach ($directions->where('ends_at', '<=', now())->lockForUpdate()->get() as $ancien) {
-            $this->retirer->handle($ancien, 'Fin programmée de la direction.', $auteur);
+            $this->retirer->handle($ancien, RetirerMandat::FIN_PREVUE, $auteur);
         }
         $mandat = new SchoolMembership([
             'user_id' => $compte->id, 'role' => RoleEcole::Directeur, 'institution_id' => $invitation->institution_id, 'campus_id' => $invitation->campus_id,

@@ -3,6 +3,7 @@
 namespace App\Actions\Formations;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Pages\NiveauDePage;
 use App\Models\Campus;
 use App\Models\CampusFee;
 use App\Models\CampusProgram;
@@ -19,6 +20,7 @@ final class PublierFormation
         private ContenuFormation $contenu,
         private ElementFormation $element,
         private VerifierRepresentationSite $representation,
+        private NiveauDePage $niveaux,
     ) {}
 
     public function handle(User $acteur, string $siteId, string $id, int $revision): void
@@ -62,7 +64,7 @@ final class PublierFormation
             if ($blocage !== null) {
                 throw ValidationException::withMessages(['representation' => $blocage]);
             }
-            $this->element->conflit($item)?->bloquer('Rien n’a été publié : refaites votre modification.');
+            $this->element->conflit($item)?->bloquer('Rien n’a été publié : refais ta modification.');
 
             $item->decided_by = $agent->id;
             $item->decided_at = now();
@@ -90,6 +92,9 @@ final class PublierFormation
 
     private function diffuser(ProgramProposal $item, Campus $site, User $agent): void
     {
+        // Le oui de l'école suit ce qu'elle a écrit ou confirmé, et tout simple retrait ; le reste attend un nouveau oui.
+        $ouis = $item->parEcole() || $item->assistee() || in_array($item->operation, ['retirer', 'retirer_groupe'], true)
+            ? $this->niveaux->retenir($site) : collect();
         $formation = $this->appliquer($item, $site);
         $enLigne = [...ProgramProposal::A_VERIFIER, 'constatee'];
         $remplacees = ProgramProposal::query()->where('program_id', $formation->id)->whereKeyNot($item->id)->whereIn('status', $enLigne)->get()
@@ -98,6 +103,7 @@ final class PublierFormation
             ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
         $site->page_version++;
         $site->save();
+        $this->niveaux->prolonger($ouis, $item->membership_id);
         $item->program_id = $formation->id;
         $item->status = 'diffusee';
         $item->published_by = $agent->id;
@@ -128,7 +134,7 @@ final class PublierFormation
             $formation->retired_at = now();
         } else {
             if ($site->cycles()->actifs()->where('cycle', $apres['cycle'])->sharedLock()->first() === null) {
-                throw ValidationException::withMessages(['cycle' => 'Le niveau de cette formation n’est plus proposé sur ce site. Refusez cette demande ou demandez une précision.']);
+                throw ValidationException::withMessages(['cycle' => 'Le niveau de cette formation n’est plus proposé sur ce site. Refuse cette demande ou demande une précision.']);
             }
             if ($item->operation === 'corriger') {
                 $this->contenu->verifierFrais($formation, $apres);

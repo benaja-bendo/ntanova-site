@@ -54,7 +54,7 @@ class QuitterEcole
                 $this->cloture->annuler($invitation, $compte, 'Départ de la personne invitée.', 'refuse');
             }
             foreach ($mandats as $mandat) {
-                $this->retirer->handle($mandat, 'Restitution volontaire.', $compte);
+                $this->retirer->handle($mandat, RetirerMandat::DEPART, $compte);
             }
             foreach ($demandes as $demande) {
                 $demande->status = 'retiree';

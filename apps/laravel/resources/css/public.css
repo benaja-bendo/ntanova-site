@@ -1,6 +1,7 @@
 @import 'tailwindcss' source(none);
 @import '../../../../src/ui/jetons.css';
 @import './polices.css';
+@import './niveau.css';
 
 @layer base {
     html { color-scheme: light; scroll-padding-block-start: 4.5rem; }

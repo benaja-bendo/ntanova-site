@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Pages\NiveauDePage;
 use App\Actions\Recherche\ChercherSites;
 use App\Actions\Recherche\CorrigerRecherche;
 use App\Actions\Recherche\Criteres;
@@ -14,7 +15,7 @@ use Illuminate\Support\Arr;
 
 final class AnnuaireController extends Controller
 {
-    public function index(Request $request, ChercherSites $recherche, CorrigerRecherche $correction, LieuxPublics $localites): View
+    public function index(Request $request, ChercherSites $recherche, CorrigerRecherche $correction, LieuxPublics $localites, NiveauDePage $calcul): View
     {
         $criteres = Criteres::depuis($request);
         $paginer = fn (Criteres $lus) => $recherche->requete($lus)->avecVignette()->paginate(12)->withPath(route('annuaire').'/')->appends($criteres->valeurs);
@@ -31,6 +32,7 @@ final class AnnuaireController extends Controller
         if ($sites->onFirstPage() && $lus->texte->langues() && ! in_array('bilingue', $lus->texte->mots, true)) {
             $autres = $recherche->requete($lus, true)->avecVignette()->whereNotIn('campuses.id', $sites->getCollection()->modelKeys())->limit(4)->get();
         }
+        $niveaux = $calcul->pour([...$sites->items(), ...$autres]);
         $possibles = $relecture->possibles ?? [];
         $pistes = $sites->total() ? [] : $recherche->pistes($criteres, $relecture->base ?? $criteres);
         $villes = $sites->total() || $possibles || $pistes ? [] : array_slice($localites->villes($localites->tous()), 0, 4);
@@ -44,6 +46,6 @@ final class AnnuaireController extends Controller
             : (Arr::except($criteres->valeurs, ['page']) !== [] ? MesureTrafic::Recherche : MesureTrafic::VisiteAnnuaire);
         $request->attributes->set('mesure_trafic', [$mesure, null]);
 
-        return view('annuaire', compact('sites', 'filtres', 'autres', 'possibles', 'pistes', 'villes', 'criteres', 'lus', 'canonique', 'indexable', 'titre', 'description'));
+        return view('annuaire', compact('sites', 'niveaux', 'filtres', 'autres', 'possibles', 'pistes', 'villes', 'criteres', 'lus', 'canonique', 'indexable', 'titre', 'description'));
     }
 }

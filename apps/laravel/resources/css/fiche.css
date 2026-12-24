@@ -7,8 +7,8 @@
 .identite .rond-ecole b { font-size: .9rem; }
 .identite > div { display: grid; gap: .35rem; }
 .resume { font-size: 1.1rem; max-width: 65ch; text-wrap: pretty; }
-.preuves { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .2rem; }
-.preuves span { display: inline-block; font-weight: 700; font-size: .85rem; padding: .25rem .75rem; border-radius: 2rem; color: var(--texte-doux); border: 1px dashed var(--encre-50); }
+.preuves { display: flex; align-items: center; gap: .3rem .6rem; flex-wrap: wrap; margin-top: .2rem; color: var(--texte-doux); }
+.preuves > p { flex-basis: 100%; }
 .telephone { display: flex; gap: .85rem; align-items: center; }
 .telephone > .bouton { flex-shrink: 0; white-space: nowrap; }
 .telephone strong, .telephone section p { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }

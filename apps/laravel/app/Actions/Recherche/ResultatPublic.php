@@ -2,6 +2,7 @@
 
 namespace App\Actions\Recherche;
 
+use App\Enums\NiveauPage;
 use App\Models\Campus;
 use App\Support\Enseignement;
 use Illuminate\Support\Str;
@@ -30,7 +31,7 @@ final class ResultatPublic
     }
 
     /** @return array<string,mixed> */
-    public static function point(Campus $site, Criteres $criteres, int $index): array
+    public static function point(Campus $site, Criteres $criteres, int $index, NiveauPage $niveau): array
     {
         $resume = self::presenter($site, $criteres);
         $terrain = $site->position_source === 'relais';
@@ -48,7 +49,7 @@ final class ResultatPublic
                 'niveaux' => array_values($resume['cycles']), 'lettre' => Enseignement::niveau($cycles),
                 'lettres' => $lettres, 'type' => $site->getAttribute('statut'), 'cours' => $site->getAttribute('cours'), 'groupe' => $site->getAttribute('nom_groupe'),
                 'approximatif' => ! $terrain, 'passage' => $site->surveyed_at?->toDateString(),
-                'preuve' => $site->surveyed_at ? 'terrain' : 'ajoutee',
+                'niveau' => $niveau->value,
                 'preuveTexte' => $terrain ? 'Position relevée sur place' : 'Repère approximatif · Entrée à confirmer',
                 'page' => intdiv($index, 12) + 1,
             ],

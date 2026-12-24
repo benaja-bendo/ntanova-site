@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Pages\NiveauDePage;
 use App\Actions\Recherche\ChercherSites;
 use App\Actions\Recherche\Criteres;
 use App\Actions\Recherche\LieuxPublics;
@@ -21,7 +22,7 @@ final class LieuController extends Controller
         return view('villes', compact('lieux', 'villes'));
     }
 
-    public function voir(Request $request, string $chemin, LieuxPublics $localites, ChercherSites $recherche): View|RedirectResponse
+    public function voir(Request $request, string $chemin, LieuxPublics $localites, ChercherSites $recherche, NiveauDePage $calcul): View|RedirectResponse
     {
         $chemin = trim($chemin, '/');
         if ($chemin === 'congo') {
@@ -60,6 +61,7 @@ final class LieuController extends Controller
         abort_unless(is_numeric($page) && preg_match('/^[1-9]\d{0,4}$/D', (string) $page), 400);
         $sites = $recherche->requete($criteres)->avecVignette()->paginate(12, page: (int) $page)->withPath($lieu['lien']);
         abort_if($sites->currentPage() > $sites->lastPage(), 404);
+        $niveaux = $calcul->pour($sites->items());
         $canonique = AdressesPubliques::absolue($lieu['lien'].($page > 1 ? '?page='.$page : ''));
         $nom = implode(', ', [$lieu['nom'], ...array_reverse(array_values($lieu['parents']))]);
         $titre = 'Écoles et formations à '.$nom.($page > 1 ? ' · Page '.$page : '');
@@ -70,7 +72,7 @@ final class LieuController extends Controller
         }
         $donnees = ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $elements];
 
-        return view('lieu', compact('lieu', 'villes', 'secteurs', 'criteres', 'sites', 'titre', 'description', 'canonique', 'donnees'));
+        return view('lieu', compact('lieu', 'villes', 'secteurs', 'criteres', 'sites', 'niveaux', 'titre', 'description', 'canonique', 'donnees'));
     }
 
     /** @param array<string,string> $parents

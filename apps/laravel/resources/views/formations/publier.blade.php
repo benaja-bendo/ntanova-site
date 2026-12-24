@@ -8,6 +8,7 @@
     @if ($formation)
         <p><strong>{{ $formation->title }}</strong>@if ($session) · {{ $session['title'] }}@endif</p>
     @endif
+    @if ($ecoleConfirme && ! in_array($operation, ['retirer', 'retirer_groupe'], true))<x-avant-correction :site="$site" attend/>@endif
     @if ($demande)
         <p>Réponse de l’école, le {{ Enseignement::date($demande->evidence['recu']) }} :<br>{{ $demande->evidence['reponse'] }}</p>
     @endif
@@ -25,7 +26,7 @@
                     @include('fiche.formation', ['formation' => $offre, 'selectionnee' => false, 'sansLien' => true, 'cheminPage' => ''])
                 </div>
                 @foreach ($proches as $proche)
-                    <p class="attention"><strong>Même nom, même niveau.</strong> « {{ implode(' · ', [$proche->title, ...Enseignement::details($proche)]) }} » est déjà sur la page. Si c’est la même, <a href="{{ route('admin.formations.preparer', [$site, 'corriger', $proche]) }}">corrigez-la</a> au lieu {{ $ecoleConfirme ? 'd’envoyer' : 'de publier' }} celle-ci.</p>
+                    <p class="attention"><strong>Même nom, même niveau.</strong> « {{ implode(' · ', [$proche->title, ...Enseignement::details($proche)]) }} » est déjà sur la page. Si c’est la même, <a href="{{ route('admin.formations.preparer', [$site, 'corriger', $proche]) }}">corrige-la</a> au lieu {{ $ecoleConfirme ? 'd’envoyer' : 'de publier' }} celle-ci.</p>
                 @endforeach
             @endif
             @if ($comparaison)
@@ -44,6 +45,7 @@
                 @elseif (in_array($operation, ['retirer', 'retirer_groupe'], true))
                     <button value="retirer">Retirer de la page</button>
                 @else
+                    <x-avant-correction :site="$site"/>
                     <button>Publier sur la page</button>
                 @endif
             </form>

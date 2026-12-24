@@ -8,6 +8,7 @@ use App\Models\CampusSectionProposal;
 use App\Models\ProgramProposal;
 use App\Models\User;
 use App\Notifications\CorrectionAConfirmer;
+use App\Notifications\RetraitSurLaPage;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Notification;
 
@@ -29,6 +30,12 @@ final class PrevenirEcole
         }
 
         Notification::send($this->destinataires($site, $demande)->except($dejaPrevenus), new CorrectionAConfirmer($site->id, $site->institution->name));
+    }
+
+    /** NTanova vient d'ôter une information sans attendre : l'école l'apprend tout de suite. */
+    public function retrait(Campus $site, string $quoi, User $auteur, bool $commun = false): void
+    {
+        Notification::send($this->representation->quiConfirme($site, $commun, $auteur->id), new RetraitSurLaPage($site->institution->name, $quoi));
     }
 
     /** @return Collection<int,User> */

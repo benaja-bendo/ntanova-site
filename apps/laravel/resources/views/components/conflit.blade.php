@@ -8,11 +8,11 @@
     @elseif ($annuler)
         {{ ConflitElement::A_REPRENDRE }}
     @elseif ($refuser && $preciser)
-        Refusez cette demande ou demandez une précision.
+        Refuse cette demande ou demande une précision.
     @elseif ($refuser)
-        Refusez cette demande.
+        Refuse cette demande.
     @elseif ($preciser)
-        Demandez une précision, ou laissez la personne qui décide la refuser.
+        Demande une précision, ou laisse la personne qui décide la refuser.
     @else
         Elle ne peut plus être publiée telle quelle.
     @endif

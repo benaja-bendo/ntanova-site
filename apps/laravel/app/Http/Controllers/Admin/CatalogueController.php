@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\Ecoles\DiagnostiquerManquesSite;
 use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\SimulerOperationStructurelle;
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Messages\Formulaire;
 use App\Actions\Messages\MenerAUneEcole;
+use App\Actions\Pages\NiveauDePage;
+use App\Actions\Pages\NoterOui;
 use App\Actions\Recherche\TexteRecherche;
 use App\Enums\Publication;
 use App\Enums\Role;
@@ -118,6 +121,9 @@ final class CatalogueController extends Controller
         Campus $site,
         DiagnostiquerManquesSite $diagnostiquer,
         SimulerOperationStructurelle $simulateur,
+        NiveauDePage $calcul,
+        NoterOui $noterOui,
+        VerifierRepresentationSite $representation,
     ): View {
         $site->load(['institution', 'cycles' => fn ($q) => $q->actifs(), 'programs' => fn ($q) => $q->actifs()]);
 
@@ -177,7 +183,21 @@ final class CatalogueController extends Controller
             }
         }
 
+        $peutNoterOui = $request->user()->peutEnInterne('publier_sans_compte');
+        $publiee = $site->publication === Publication::Publiee && $site->public_number !== null;
+        $niveau = $publiee ? $calcul->de($site) : null;
+        $suite = $publiee ? [
+            'aUnCompte' => $representation->aUnCompte($site),
+            'obstacle' => $noterOui->obstacle($site),
+            'preuve' => $noterOui->preuve($site, $request->user()),
+            'perdu' => $niveau->oui ? null : $calcul->perdu($site),
+            'change' => collect([$rubriques, $formations, $accords])->flatten(1)->max('published_at'),
+        ] : [];
+
         return view('admin.catalogue-site', compact(
+            'peutNoterOui',
+            'niveau',
+            'suite',
             'site',
             'peutVoirContactsPrives',
             'signalements',

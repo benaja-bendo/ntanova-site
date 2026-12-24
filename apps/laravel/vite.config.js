@@ -8,7 +8,7 @@ export default defineConfig({
     plugins: [
         laravel({
             input: [
-                ...readdirSync('resources/css').filter((name) => name.endsWith('.css') && !['espaces.css','polices.css'].includes(name)).map((name) => 'resources/css/' + name),
+                ...readdirSync('resources/css').filter((name) => name.endsWith('.css') && !['espaces.css','niveau.css','polices.css'].includes(name)).map((name) => 'resources/css/' + name),
                 ...readdirSync('resources/js').filter((name) => name.endsWith('.js')).map((name) => 'resources/js/' + name),
             ],
             refresh: true,

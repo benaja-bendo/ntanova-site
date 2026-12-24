@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Pages\NiveauDePage;
 use App\Actions\Recherche\ChercherSites;
 use App\Actions\Recherche\CorrigerRecherche;
 use App\Actions\Recherche\Criteres;
@@ -28,10 +29,12 @@ final class CarteController extends Controller
         return Storage::disk('local')->exists(self::TUILES) ? '/carte/congo.pmtiles' : null;
     }
 
-    public function ecoles(Request $request, ChercherSites $recherche, CorrigerRecherche $correction): JsonResponse
+    public function ecoles(Request $request, ChercherSites $recherche, CorrigerRecherche $correction, NiveauDePage $calcul): JsonResponse
     {
         $criteres = $correction->retenir(Criteres::depuis($request));
-        $points = $recherche->requete($criteres)->get()->map(fn (Campus $site, int $index) => ResultatPublic::point($site, $criteres, $index));
+        $sites = $recherche->requete($criteres)->get();
+        $niveaux = $calcul->pour($sites);
+        $points = $sites->map(fn (Campus $site, int $index) => ResultatPublic::point($site, $criteres, $index, $niveaux[$site->id]->niveau));
         [$situes,$autres] = $points->partition(fn ($point) => $point['geometry'] !== null);
 
         return response()->json(['type' => 'FeatureCollection', 'features' => $situes->values(), 'total' => $points->count(),

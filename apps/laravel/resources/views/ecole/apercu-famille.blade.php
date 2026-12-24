@@ -44,10 +44,8 @@
             @if ($site->label && $site->label !== $nom)<p><strong>{{ $site->label }}</strong></p>@endif
             <p class="indication">{{ implode(' · ', array_filter([$lieu, $type])) }}</p>
             @if ($resume)<p>{{ $resume }}</p>@endif
-            <p class="indication">
-                @if ($site->surveyed_at) Vu sur place le {{ Enseignement::date($site->surveyed_at) }} · @endif
-                @if ($confirmation) Page confirmée par la direction le {{ $confirmation }}. @else Page non encore confirmée par la direction. @endif
-            </p>
+            <p><x-niveau :niveau="$niveau->niveau"/> <span class="indication">{{ $niveau->precision() }}</span></p>
+            @if ($niveau->ligneDeVisite())<p class="indication">{{ $niveau->ligneDeVisite() }}</p>@endif
         </header>
 
         @if ($detail || $classe)

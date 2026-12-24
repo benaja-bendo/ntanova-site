@@ -137,7 +137,7 @@ final class ProposerFormation
                 ->where('missing', $donnees['manque'])->whereIn('status', [...ProgramProposal::EN_PREPARATION, ...ProgramProposal::EN_COURS])
                 ->lockForUpdate()->first();
             if ($doublon && ! $this->element->conflit($doublon)) {
-                throw ValidationException::withMessages(['manque' => 'Une demande est déjà en cours pour ce renseignement. Retrouvez-la dans le suivi.']);
+                throw ValidationException::withMessages(['manque' => 'Une demande est déjà en cours pour ce renseignement. Retrouve-la dans le suivi.']);
             }
             $doublon?->forceFill(['status' => 'remplacee', 'revision' => $doublon->revision + 1])->save();
             $demande = $this->initialiser($formulaire, $cible);
@@ -202,9 +202,9 @@ final class ProposerFormation
                 return $item;
             }
             if (! $this->representation->ecoleConfirme($site)) {
-                throw ValidationException::withMessages(['representation' => 'Cette école n’a plus de compte. Rien n’a été envoyé : refaites votre modification.']);
+                throw ValidationException::withMessages(['representation' => 'Cette école n’a plus de compte. Rien n’a été envoyé : refais ta modification.']);
             }
-            $this->element->conflit($item)?->bloquer('Rien n’a été envoyé : refaites votre modification.');
+            $this->element->conflit($item)?->bloquer('Rien n’a été envoyé : refais ta modification.');
             $this->prevenir->handle($item);
 
             return $item;
@@ -231,8 +231,8 @@ final class ProposerFormation
             if (! ($seul ? $existant->founder_exception : $existant->assistee()) || $existant->payload != $scelle['contenu']) {
                 // Revenu en arrière après l'envoi : le dire fait ferait croire que la nouvelle saisie est partie.
                 throw ValidationException::withMessages(['formation' => $seul
-                    ? 'Cette saisie a déjà été publiée. Pour la corriger, partez de la formation dans la liste.'
-                    : 'Cette saisie est déjà partie à l’école. Pour la changer, annulez-la dans le suivi, puis recommencez.']);
+                    ? 'Cette saisie a déjà été publiée. Pour la corriger, pars de la formation dans la liste.'
+                    : 'Cette saisie est déjà partie à l’école. Pour la changer, annule-la dans le suivi, puis recommence.']);
             }
 
             return $existant;

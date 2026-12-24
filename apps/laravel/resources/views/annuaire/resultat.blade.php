@@ -18,6 +18,7 @@
         </div>
         <span class="hors-ecran">École nº {{ $site->public_number }}</span>
     </a>
+    <x-niveau :niveau="$niveaux[$site->id]->niveau"/>
     @if($criteres->texte->classe)
         <a class="cours-public" href="{{ $lien }}">Primaire · {{ strtoupper($criteres->texte->classe) }}<x-public.icone nom="fleche"/></a>
     @elseif($site->cours)

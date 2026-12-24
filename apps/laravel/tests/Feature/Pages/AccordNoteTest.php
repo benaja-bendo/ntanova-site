@@ -244,7 +244,7 @@ test('une école représentée ou pas encore publiée se refuse à l’adresse m
     ($this->noter)()->assertSessionHasErrors('representation');
 
     $this->site = Campus::factory()->brouillon()->create();
-    ($this->ntanova)()->get(($this->ecran)('frais'))->assertOk()->assertSeeText('Publiez d’abord la page de cette école');
+    ($this->ntanova)()->get(($this->ecran)('frais'))->assertOk()->assertSeeText('Publie d’abord la page de cette école');
     ($this->noter)()->assertSessionHasErrors('representation');
     expect(PublicationAgreement::query()->count())->toBe(0);
 });

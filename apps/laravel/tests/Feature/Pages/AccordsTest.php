@@ -38,15 +38,15 @@ function deciderAccord(User $acteur, PublicationAgreement $item, string $geste, 
         ->post(route('admin.accords.traiter', $item), compact('geste', 'revision'));
 }
 
-test('la confirmation de la fiche ne remplace ni l’accord ni la vérification et cesse si le contenu change', function () {
+test('la confirmation de la fiche ne remplace ni l’accord ni la vérification, et suit ce que l’école publie elle-même', function () {
     ['site' => $site,'direction' => $direction,'decideur' => $decideur,'publication' => $publication,'public' => $public] = exempleAccord();
     $this->freezeSecond();
     $info = route('ecole.page.confirmer', $site->public_number);
-    $preuve = app(ConfirmerFiche::class)->presentation($site)['empreinte'];
+    $preuve = app(ConfirmerFiche::class)->empreinte($site);
     $this->actingAs($direction->user)->get($info)->assertOk()->assertSee($preuve);
     $this->post($info, ['confirmation' => '1', 'preuve' => $preuve])->assertRedirect();
     $this->assertDatabaseCount('publication_agreements', 0);
-    $this->get($public)->assertSee('Page confirmée')->assertDontSee('Téléphone public');
+    $this->get($public)->assertSeeText('Tenue par l’école')->assertDontSee('Téléphone public');
     $url = route('ecole.page.accords.index', [$site->public_number, 'telephone']);
     $this->get(route('ecole.page.espace', $site->public_number))->assertSee($url);
     $champs = consentementTelephone($site, $direction);
@@ -66,7 +66,7 @@ test('la confirmation de la fiche ne remplace ni l’accord ni la vérification 
     $this->get($public)->assertDontSee('242000000000');
     deciderAccord($decideur, $item, 'publier', 2)->assertForbidden();
     deciderAccord($publication, $item, 'publier', 2)->assertRedirect();
-    $html = $this->get($public)->assertSee('+242000000000')->assertDontSee('Page confirmée')
+    $html = $this->get($public)->assertSee('+242000000000')->assertSeeText('Tenue par l’école')
         ->assertDontSee($direction->user->email)->assertDontSee($item->id)->assertDontSee($direction->id)->getContent();
     $this->actingAs($direction->user)->post($info, ['confirmation' => '1', 'preuve' => $preuve])->assertConflict();
     expect(PageConfirmation::count())->toBe(1);

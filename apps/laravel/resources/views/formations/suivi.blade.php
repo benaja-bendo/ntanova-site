@@ -92,7 +92,7 @@
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 @if ($etat === 'preparee')
-                    <label>Comment avez-vous joint l’établissement ?
+                    <label>Comment as-tu joint l’établissement ?
                         <select name="canal" required>
                             <option value="">Choisir un moyen de contact</option>
                             <option value="appel">Appel</option>
@@ -162,6 +162,7 @@
             @csrf
             <p><strong>{{ $etat === 'confirmee' ? 'Confirmé par l’école' : 'Accepté' }}, pas encore en ligne.</strong></p>
             <input type="hidden" name="revision" value="{{ $item->revision }}">
+            @unless ($item->parEcole() || $assistee || in_array($item->operation, ['retirer', 'retirer_groupe'], true))<x-avant-correction :site="$site"/>@endunless
             <button>Publier sur la page publique</button>
         </form>
     @endif

@@ -109,7 +109,7 @@ final class RubriqueController extends Controller
             $mandat !== null => 'Demande envoyée pour vérification. La page publique reste inchangée avant validation.',
             $item->assistee() => CampusSectionProposal::ENVOYEE,
             $rubrique === 'photos' && $seul => $this->photoPrete($site),
-            $aPublier => 'Correction prête, pas encore en ligne. Vérifiez-la, puis publiez-la plus bas.',
+            $aPublier => 'Correction prête, pas encore en ligne. Vérifie-la, puis publie-la plus bas.',
             $seul && $site->publication === Publication::Brouillon => 'C’est enregistré. Cela paraîtra avec la première publication de la page.',
             default => 'Proposition envoyée en relecture. La page publique reste inchangée avant validation.',
         };
@@ -147,7 +147,7 @@ final class RubriqueController extends Controller
     private function photoPrete(Campus $site): string
     {
         return $site->publication === Publication::Publiee
-            ? 'Photo prête, pas encore en ligne. Vérifiez comment elle paraîtra.'
+            ? 'Photo prête, pas encore en ligne. Vérifie comment elle paraîtra.'
             : 'Photo prête. Elle paraîtra avec la première publication de la page.';
     }
 
@@ -181,7 +181,7 @@ final class RubriqueController extends Controller
             ! $item->wasRecentlyCreated => self::DEJA_ENVOYEE,
             $mandat !== null => 'Demande de retrait envoyée pour vérification.',
             $item->assistee() => CampusSectionProposal::ENVOYEE,
-            $seul => 'Retrait prêt, pas encore fait. Confirmez-le plus bas.',
+            $seul => 'Retrait prêt, pas encore fait. Confirme-le plus bas.',
             default => 'Demande de retrait envoyée en relecture.',
         });
     }

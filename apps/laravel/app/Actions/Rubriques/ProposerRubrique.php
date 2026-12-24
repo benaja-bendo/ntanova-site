@@ -112,7 +112,7 @@ final class ProposerRubrique
             }
             // Une photo, une référence ou une actualité dit déjà d'où elle vient dans ses propres champs.
             if ($item->assistee() && $valide['evidence'] === null && mb_strlen($evidence['provenance']['source_reference'] ?? '') < 3) {
-                throw ValidationException::withMessages(['source_reference' => 'Notez d’où vient ce renseignement, par exemple « Appel de la directrice le 20 décembre ».']);
+                throw ValidationException::withMessages(['source_reference' => 'Note d’où vient ce renseignement, par exemple « Appel de la directrice le 20 décembre ».']);
             }
 
             return $this->envoyer($item, $agent);
@@ -273,6 +273,9 @@ final class ProposerRubrique
         });
         if ($item->assistee()) {
             $this->prevenir->handle($item);
+        } elseif ($item->urgent && $item->membership_id === null) {
+            $this->prevenir->retrait(Campus::query()->with('institution')->findOrFail($item->campus_id),
+                $item->section === 'telephone' ? 'un numéro de téléphone' : 'une photo', $agent, $this->element->estCommun($item));
         }
 
         return $item;

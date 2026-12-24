@@ -243,6 +243,22 @@ final class ElementRubrique
             || ($item->section === 'identite' && ($item->payload['touche_commun'] ?? false));
     }
 
+    /** Un relais est repassé : la date de visite change, le lieu reste celui que la page montre déjà. */
+    public function visiteSeule(CampusSectionProposal $item, Campus $site): bool
+    {
+        $apres = $item->payload['apres'] ?? [];
+        if ($item->section !== 'localisation' || ! isset($apres['surveyed_at'])) {
+            return false;
+        }
+        foreach (['latitude', 'longitude'] as $champ) {
+            if (($apres[$champ] === null) !== ($site->$champ === null) || (float) $apres[$champ] !== (float) $site->$champ) {
+                return false;
+            }
+        }
+
+        return array_all(['city', 'district', 'neighbourhood', 'landmark', 'position_source'], fn (string $champ): bool => $apres[$champ] === $site->$champ);
+    }
+
     private function publieDepuis(CampusSectionProposal $item): bool
     {
         if ($item->section === 'telephone' || ($this->genre($item) === 'gallery' && $item->operation === 'enregistrer')) {

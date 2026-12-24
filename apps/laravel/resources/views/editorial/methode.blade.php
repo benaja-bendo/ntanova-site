@@ -1,3 +1,4 @@
+@use('App\Enums\NiveauPage')
 <x-public.page titre="Fiabilité des informations sur les écoles | Notre méthode"
     description="Apprenez à lire les dates, les mentions, les tarifs et les photos d’une fiche NTanova. Découvrez comment corriger une erreur ou demander un retrait."
     :assets="['resources/css/editorial.css']">
@@ -8,7 +9,7 @@
                 <h1 id="titre-methode">D’où viennent les informations d’une fiche&nbsp;?</h1>
                 <p>Un passage devant une école indique qu’elle y était visible ce jour-là. Pour connaître les places disponibles aujourd’hui, il faut joindre sa direction.</p>
                 <div class="actions">
-                    <a class="bouton" href="#m-mentions">Comprendre les mentions</a>
+                    <a class="bouton" href="#m-mentions">Comprendre les pastilles</a>
                     <a class="lien-icone" href="#m-corriger">Faire corriger une fiche</a>
                 </div>
             </div>
@@ -17,7 +18,7 @@
         <nav class="ed-liens" aria-label="Dans cette page">
             <div class="cadre">
                 <a href="#m-entrees">Les sources</a>
-                <a href="#m-mentions">Les mentions</a>
+                <a href="#m-mentions">Les pastilles</a>
                 <a href="#m-champs">Les informations</a>
                 <a href="#m-photos">Les photos</a>
                 <a href="#m-frais">Les frais</a>
@@ -34,23 +35,20 @@
         </div>
 
         <section id="m-mentions" class="cadre ed-section">
-            <h2 id="mentions">Ce que disent les mentions</h2>
-            <p>Plusieurs mentions peuvent figurer sur une même page. Chacune raconte une étape distincte.</p>
+            <h2 id="mentions">Les quatre niveaux d’une page</h2>
+            <p>Chaque page porte une seule pastille : le niveau le plus haut que l’école a atteint.</p>
             <div class="ed-domaines">
-                @foreach([
-                    'terrain' => ['Vu sur place', 'Un relais est passé devant le site à la date indiquée. Cela ne renseigne ni sur les cours ni sur les conditions d’admission.'],
-                    'ecole' => ['Déclaré par l’établissement', 'L’établissement a donné des renseignements. La visite sur place et la confirmation de la fiche restent des démarches séparées.'],
-                    'ajoutee' => ['Ajouté par NTanova', 'L’équipe a réuni des renseignements sans passage documenté sur place. Vérifiez le repère avant de vous déplacer.'],
-                    'direction' => ['Confirmé par la direction', 'La direction a relu une version précise de la fiche. Une nouvelle version doit être confirmée à son tour.'],
-                ] as $dessin => [$titre, $texte])
+                @foreach(['ajoutee' => NiveauPage::Ajoutee, 'terrain' => NiveauPage::Vue, 'ecole' => NiveauPage::Verifiee, 'direction' => NiveauPage::Tenue] as $dessin => $niveau)
                     <article class="panneau">
                         <img src="/dessins/mention-{{ $dessin }}.svg" alt="" width="68" height="68" loading="lazy">
-                        <h3>{{ $titre }}</h3>
-                        <p>{{ $texte }}</p>
+                        <h3>Niveau {{ $niveau->rang() }} <x-niveau :niveau="$niveau"/></h3>
+                        <p>{{ $niveau->explication() }}</p>
                     </article>
                 @endforeach
             </div>
-            <p>Un passage en novembre et une confirmation en décembre peuvent donc coexister. La date de décembre correspond à la relecture. <a href="{{ route('donnees') }}/#mentions">Voir les chiffres de l’annuaire</a>.</p>
+            <p>Il existe une autre pastille de niveau 1, « {{ NiveauPage::Declaree->libelle() }} ». {{ NiveauPage::Declaree->explication() }}</p>
+            <p>Quand l’école change elle-même une information, sa pastille reste. Quand NTanova ajoute ou modifie quelque chose sans son accord, la pastille redescend jusqu’à ce que l’école confirme. Cacher un numéro ou retirer une photo ne la change pas.</p>
+            <p>La date d’une visite reste écrite à part : l’accord d’une école ne remplace jamais une visite. Une pastille ne juge pas la qualité des cours, ne s’achète pas et ne vaut pas un agrément. <a href="{{ route('donnees') }}/#mentions">Voir les chiffres de l’annuaire</a>.</p>
         </section>
 
         <div class="cadre ed-article">

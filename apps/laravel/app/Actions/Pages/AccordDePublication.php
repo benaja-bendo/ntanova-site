@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pages;
 
+use App\Actions\Ecoles\PrevenirEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Rubriques\ElementRubrique;
 use App\Enums\Publication;
@@ -18,7 +19,7 @@ use Illuminate\Validation\ValidationException;
 
 class AccordDePublication
 {
-    public function __construct(private ElementRubrique $rubriques, private VerifierRepresentationSite $representation) {}
+    public function __construct(private ElementRubrique $rubriques, private VerifierRepresentationSite $representation, private NiveauDePage $niveaux, private PrevenirEcole $prevenir) {}
 
     /** L'édition, la décision de retrait et le lieu sont liés au formulaire présenté à cette personne. */
     public function preuve(Campus $site, SchoolMembership $mandat, RubriquePublique $section): string
@@ -63,7 +64,9 @@ class AccordDePublication
             $this->autoriser($auteur, $mandatId, $site, $section);
             $accord = PublicationAgreement::query()->where('campus_id', $siteId)->where('section', $section)->lockForUpdate()->findOrFail($id);
             abort_unless($accord->revision === $revision && ! $accord->closed_at, 409);
+            $ouis = $this->niveaux->retenir($site);
             $accord->clore($auteur, 'retire');
+            $this->niveaux->prolonger($ouis, $mandatId);
         }, 3);
     }
 
@@ -136,7 +139,7 @@ class AccordDePublication
 
             if ($geste === 'retirer' || $geste === 'refuser') {
                 abort_unless(filled($motif) && ($geste === 'retirer' || $item->status === 'soumis'), 409);
-                $item->clore($agent, $geste === 'retirer' ? 'retire' : 'refuse', $motif);
+                $geste === 'retirer' ? $this->oter($item, $site, $agent, $motif) : $item->clore($agent, 'refuse', $motif);
 
                 return;
             }
@@ -195,16 +198,30 @@ class AccordDePublication
             return;
         }
         abort_unless($geste === 'annuler' ? $item->confirmed_at === null : filled($motif), 409);
+        $this->oter($item, $site, $agent, $motif, $partout);
+    }
+
+    /** NTanova ôte une information sans rien ajouter : le oui de l'école vaut pour ce qui reste, et l'école est prévenue. */
+    private function oter(PublicationAgreement $item, Campus $site, User $agent, ?string $motif, bool $partout = false): void
+    {
+        $affiche = in_array($item->status, PublicationAgreement::EN_LIGNE, true);
+        $ouis = $this->niveaux->retenir($site);
         if ($partout && $item->section === RubriquePublique::Telephone) {
             $site->masquerNumero($item->payload['numero']);
             $site->page_version++;
             $site->save();
         }
         $item->clore($agent, 'retire', $motif);
+        $this->niveaux->prolonger($ouis);
+        if ($affiche) {
+            $this->prevenir->retrait($site, $item->section === RubriquePublique::Telephone ? 'un numéro de téléphone' : 'des prix', $agent);
+        }
     }
 
+    /** Un accord vient de l'école, dans son espace ou au téléphone : son oui à la page le suit. */
     private function mettreEnLigne(PublicationAgreement $item, Campus $site, User $agent): void
     {
+        $ouis = $this->niveaux->retenir($site);
         $ancien = PublicationAgreement::query()->where('campus_id', $site->id)->where('section', $item->section)
             ->affiches()->lockForUpdate()->first();
         $ancien?->clore($agent, 'remplace');
@@ -219,6 +236,7 @@ class AccordDePublication
         $item->status = 'diffuse';
         $item->revision++;
         $item->save();
+        $this->niveaux->prolonger($ouis, $item->membership_id);
         $item->tracer($agent, 'publier');
         if ($item->section === RubriquePublique::Telephone) {
             // Un numéro remis en ligne met fin au retrait qui l'avait ôté.

@@ -83,7 +83,7 @@ final class FormationController extends Controller
             if ($manque && $mode === 'demander') {
                 $this->proposer->demander($acteur, $dossier, $champs);
 
-                return redirect($retour)->with('status', 'Question préparée. Contactez l’établissement, puis renseignez ce que vous avez fait.');
+                return redirect($retour)->with('status', 'Question préparée. Contacte l’établissement, puis renseigne ce que tu as fait.');
             }
             if (! $manque && $usage !== 'publication' && $mode === 'envoyer') {
                 Validator::make($champs, ['accord' => 'accepted'], ['accord.accepted' => 'Confirmez votre accord pour transmettre la demande.'])->validate();

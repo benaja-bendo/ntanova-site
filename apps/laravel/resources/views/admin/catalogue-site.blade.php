@@ -47,6 +47,10 @@
         @endif
     </section>
 
+    @if ($niveau)
+        @include('admin.niveau-site')
+    @endif
+
     <section class="dossier">
         <h2>Manques, échéances et suivis ouverts</h2>
         <p><strong>Recommandation avant toute relance :</strong> {{ $diagnostic['recommandation_terrain'] }}</p>
@@ -105,7 +109,7 @@
             <p>Aucun signalement rattaché à ce site.</p>
         @endforelse
         @if (! $peutVoirContactsPrives)
-            <p class="indication">Les contacts privés relevés sur le terrain restent masqués pour votre rôle.</p>
+            <p class="indication">Les contacts privés relevés sur le terrain restent masqués pour ton rôle.</p>
         @endif
     </section>
 

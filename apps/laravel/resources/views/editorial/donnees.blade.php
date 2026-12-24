@@ -67,7 +67,7 @@
                     <div><dt>Sites déclarés par leur établissement</dt><dd>{{ $statistiques->declarations }}</dd></div>
                     <div><dt>Positions relevées sur place</dt><dd>{{ $statistiques->situes_sur_place }}</dd></div>
                 </dl>
-                <p>Un passage et une déclaration peuvent concerner le même site. La confirmation d’une page par sa direction est distincte. <a href="{{ route('methode') }}/#mentions">Lire les mentions</a>.</p>
+                <p>Un passage et une déclaration peuvent concerner le même site. Le oui de l’école à sa page est encore autre chose. <a href="{{ route('methode') }}/#mentions">Lire les quatre niveaux</a>.</p>
             </section>
             <section class="ed-section" id="fraicheur">
                 <h2 id="titre-dates">Les dates</h2>

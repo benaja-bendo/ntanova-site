@@ -210,8 +210,8 @@ final class SuivreFormation
             || ! $auteur->can('propose', [Campus::findOrFail($item->campus_id), $actif])) {
             throw ValidationException::withMessages([
                 'mandat' => $item->assistee()
-                    ? 'L’accès de la personne qui a confirmé a changé. Annulez cette demande, puis préparez-la de nouveau : l’école la confirmera.'
-                    : 'L’autorisation a changé. Demandez à l’équipe en fonction de confirmer la proposition.',
+                    ? 'L’accès de la personne qui a confirmé a changé. Annule cette demande, puis prépare-la de nouveau : l’école la confirmera.'
+                    : 'L’autorisation a changé. Demande à l’équipe en fonction de confirmer la proposition.',
             ]);
         }
     }

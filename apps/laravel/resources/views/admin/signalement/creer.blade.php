@@ -8,7 +8,7 @@
     $cochees = fn (string $champ, array $relevees): array => $repris ? (array) old($champ, []) : $relevees;
     $villeProche = $proche && $proche['metres'] <= LireReleve::METRES_VILLE ? $proche['site']->city : null;
 @endphp
-<p class="indication">{{ $releve ? 'Déjà rempli avec le relevé : vérifiez et corrigez avant d’enregistrer.' : 'Vérifiez les renseignements avant d’enregistrer.' }} {{ $ecole ? 'Le site est créé en brouillon' : 'L’école est créée en brouillon' }} : rien ne paraît encore.</p>
+<p class="indication">{{ $releve ? 'Déjà rempli avec le relevé : vérifie et corrige avant d’enregistrer.' : 'Vérifie les renseignements avant d’enregistrer.' }} {{ $ecole ? 'Le site est créé en brouillon' : 'L’école est créée en brouillon' }} : rien ne paraît encore.</p>
 <form id="fiche" method="post" action="{{ route('admin.signalements.decider', $item) }}">
     @csrf
     <input type="hidden" name="revision" value="{{ $item->revision }}">
@@ -51,7 +51,7 @@
     @if ($releve)
         <fieldset class="mt-4">
             <legend>Position</legend>
-            <span class="champ-aide">{{ $releve['position'] ? 'Mesurée sur place. Une position modifiée sera notée « prise sur une carte en ligne ».' : 'Non relevée : laissez vide si vous ne la connaissez pas.' }}</span>
+            <span class="champ-aide">{{ $releve['position'] ? 'Mesurée sur place. Une position modifiée sera notée « prise sur une carte en ligne ».' : 'Non relevée : laisse vide si tu ne la connais pas.' }}</span>
             <label for="fiche-latitude">Latitude</label>
             <input id="fiche-latitude" name="latitude" inputmode="decimal" value="{{ old('latitude', $releve['position']['latitude'] ?? '') }}">
             <x-erreur champ="latitude" viser/>
@@ -60,7 +60,7 @@
             <x-erreur champ="longitude" viser/>
         </fieldset>
         <label for="fiche-visite">Date de la visite sur place</label>
-        <span class="champ-aide">La page dira « Vu sur place le… ». Sans date, elle dit « sans visite sur place ».</span>
+        <span class="champ-aide">La page dira « Vue sur place », avec cette date. Sans date, elle dit « sans visite sur place ».</span>
         <input id="fiche-visite" type="date" name="visite" max="{{ ContenuRubrique::jour() }}" value="{{ old('visite', $releve['visite']?->timezone('Africa/Brazzaville')->toDateString()) }}">
         <x-erreur champ="visite" viser/>
         <fieldset class="mt-4">

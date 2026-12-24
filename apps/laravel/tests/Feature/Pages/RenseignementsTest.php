@@ -32,10 +32,10 @@ it('distingue la classe, ses places datées et son effectif, y compris au change
 it('ne maintient pas la confirmation de la direction ni son affiche après un changement de cours', function () {
     $site = Campus::factory()->publiee()->create(['public_number' => 732413, 'public_slug' => 'soleil']);
     $site->cycles()->create(['cycle' => 'primaire']);
-    $preuve = app(ConfirmerFiche::class)->presentation($site)['empreinte'];
+    $preuve = app(ConfirmerFiche::class)->empreinte($site);
     PageConfirmation::factory()->create(['campus_id' => $site->id, 'fingerprint' => $preuve]);
     $this->get('/partage/affiche/732413/')->assertOk()->assertSee('/partage/qr/732413.svg');
     $site->programs()->create(['cycle' => 'primaire', 'title' => 'Initiation']);
     $this->get('/partage/affiche/732413/')->assertNotFound();
-    $this->get($site->adressePublique())->assertOk()->assertSeeText('Initiation')->assertDontSeeText('Page confirmée');
+    $this->get($site->adressePublique())->assertOk()->assertSeeText('Initiation')->assertDontSeeText('Tenue par l’école')->assertSeeText('Ajoutée par NTanova');
 });

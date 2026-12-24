@@ -69,7 +69,7 @@ class AccorderMandat
                 ->first();
 
             if ($existant && $existant->ends_at && ! $existant->ends_at->isFuture()) {
-                app(RetirerMandat::class)->handle($existant, 'Échéance de la précédente attribution.', $auteur);
+                app(RetirerMandat::class)->handle($existant, RetirerMandat::ECHEANCE, $auteur);
                 $existant = null;
             }
             if ($existant && $role === RoleEcole::Personnel) {

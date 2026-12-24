@@ -19,7 +19,7 @@
 <x-erreur champ="debut" viser/>
 <x-erreur champ="fin" viser/>
 <h2>Séances de la semaine</h2>
-<p class="indication">Une ligne par séance. Laissez les lignes inutilisées entièrement vides. Les heures sont celles du Congo.</p>
+<p class="indication">Une ligne par séance. Les lignes inutilisées restent entièrement vides. Les heures sont celles du Congo.</p>
 @for ($i=0;$i<$nombre;$i++)
     <fieldset>
         <legend>Séance {{ $i+1 }}</legend>

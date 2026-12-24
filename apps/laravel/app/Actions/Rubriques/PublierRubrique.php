@@ -4,6 +4,7 @@ namespace App\Actions\Rubriques;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\ConflitElement;
+use App\Actions\Pages\NiveauDePage;
 use App\Actions\Pages\PublierBrouillon;
 use App\Enums\Publication;
 use App\Models\Campus;
@@ -18,6 +19,7 @@ final class PublierRubrique
         private SuivreRubrique $suivi,
         private ContenuRubrique $contenu,
         private ElementRubrique $element,
+        private NiveauDePage $niveaux,
         private VerifierRepresentationSite $representation = new VerifierRepresentationSite,
     ) {}
 
@@ -39,9 +41,7 @@ final class PublierRubrique
             $this->element->conflit($item, $site)?->bloquer();
             $this->suivi->origineActive($item);
 
-            $this->contenu->appliquer($item, $site, $agent);
-            $site->page_version++;
-            $site->save();
+            $this->changer($item, $site, $agent);
 
             $item->status = 'diffusee';
             $item->decided_by ??= $agent->id;
@@ -62,7 +62,7 @@ final class PublierRubrique
     {
         $motifPropre = trim($motif);
         if (mb_strlen($motifPropre) < 3) {
-            throw ValidationException::withMessages(['motif' => 'Précisez le motif de cette publication fondateur (3 caractères au moins).']);
+            throw ValidationException::withMessages(['motif' => 'Précise pourquoi tu publies (3 caractères au moins).']);
         }
 
         DB::transaction(function () use ($acteur, $siteId, $id, $revision, $motifPropre): void {
@@ -92,16 +92,14 @@ final class PublierRubrique
             }
 
             $this->element->verrouillerCommun($item, $site);
-            $this->element->conflit($item, $site)?->bloquer('Annulez cette demande, puis préparez-en une nouvelle.');
+            $this->element->conflit($item, $site)?->bloquer(ConflitElement::A_REPRENDRE);
 
             $blocage = $this->representation->motifBlocage($site);
             if ($blocage !== null) {
                 throw ValidationException::withMessages(['representation' => $blocage]);
             }
 
-            $this->contenu->appliquer($item, $site, $agent);
-            $site->page_version++;
-            $site->save();
+            $this->changer($item, $site, $agent);
 
             $instant = now();
             $item->founder_exception = true;
@@ -129,6 +127,20 @@ final class PublierRubrique
                 'created_at' => $instant,
             ]);
         }, 3);
+    }
+
+    /**
+     * Le oui de l'école suit ce qu'elle a écrit ou confirmé, tout simple retrait et une nouvelle date de visite : le reste, elle l'avait relu.
+     * Ce que NTanova ajoute ou modifie seule attend un nouveau oui.
+     */
+    private function changer(CampusSectionProposal $item, Campus $site, User $agent): void
+    {
+        $ouis = $item->parEcole() || $item->assistee() || $item->operation === 'retirer' || $this->element->visiteSeule($item, $site)
+            ? $this->niveaux->retenir($site, $this->element->estCommun($item)) : collect();
+        $this->contenu->appliquer($item, $site, $agent);
+        $site->page_version++;
+        $site->save();
+        $this->niveaux->prolonger($ouis, $item->membership_id);
     }
 
     /** Le même agent renvoie la publication qu'il vient de faire : rien à refaire, même si autre chose a paru depuis. */

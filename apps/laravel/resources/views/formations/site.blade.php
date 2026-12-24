@@ -18,17 +18,17 @@
         <a href="#suivi">{{ $mandat ? 'En cours de vérification' : 'Suivi des propositions' }}</a>
     </p>
     @if ($seul)
-        <p>Cette école n’a pas de compte : vous publiez vous-même, en notant d’où vient le renseignement.</p>
+        <p>Cette école n’a pas de compte : tu publies toi-même, en notant d’où vient le renseignement.</p>
     @elseif ($ecoleConfirme)
-        <p>Cette école a un compte : vous préparez, elle confirme, puis vous publiez.</p>
+        <p>Cette école a un compte : tu prépares, elle confirme, puis tu publies.</p>
     @elseif (! $mandat)
         @if ($blocage && ! $errors->has('representation'))
             <p class="attention">{{ $blocage }}</p>
         @endif
         @if ($aPublier)
-            <p class="attention">Cette page n’est pas encore en ligne. <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Publiez-la d’abord</a>, puis ajoutez ses formations.</p>
+            <p class="attention">Cette page n’est pas encore en ligne. <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Publie-la d’abord</a>, puis ajoute ses formations.</p>
         @endif
-        <p>Choisissez ce qui manque ou ce qui a changé. La demande restera dans votre espace jusqu’à ce que vous ayez contacté l’établissement.</p>
+        <p>Choisis ce qui manque ou ce qui a changé. La demande restera dans ton espace jusqu’à ce que tu aies contacté l’établissement.</p>
     @endif
     @if ($cycles)
         <a class="choix" href="{{ $lienPreparer('creer') }}">

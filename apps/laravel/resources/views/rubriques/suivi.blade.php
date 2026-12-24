@@ -184,6 +184,7 @@
                 @csrf
                 <p><strong>{{ $item->status === 'confirmee' ? 'Confirmé par l’école' : 'Accepté' }}, pas encore en ligne.</strong></p>
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
+                @unless ($retrait || $item->parEcole() || $assistee || app(ElementRubrique::class)->visiteSeule($item, $site))<x-avant-correction :site="$site"/>@endunless
                 <button type="submit">Publier sur la page publique</button>
             </form>
         @endif
@@ -200,6 +201,7 @@
                     <label>{{ $retrait ? 'Pourquoi le retirer' : 'Pourquoi publier cette correction' }} (gardé en privé) <input type="text" name="motif" value="{{ $ecrit['publier'] ?? '' }}" required minlength="3" maxlength="500"></label>
                     <label><input type="checkbox" name="confirmer" value="1" required> Je confirme : {{ $retrait ? 'cela disparaît de la page publique.' : 'cette correction part sur la page publique.' }}</label>
                 @endif
+                @unless ($retrait || $item->parEcole() || $assistee || app(ElementRubrique::class)->visiteSeule($item, $site))<x-avant-correction :site="$site"/>@endunless
                 <button type="submit" @if ($retrait) value="retirer" @endif>{{ $retrait ? 'Retirer de la page' : ($photoProposee ? 'Publier cette photo' : 'Publier cette correction') }}</button>
             </form>
         @endif

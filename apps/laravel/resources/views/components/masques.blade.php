@@ -8,16 +8,16 @@
 @endphp
 <div class="masques" data-masques data-acquises="{{ $acquises }}">
     @if (session('zones') === $item->id)
-        <p class="statut" role="status" tabindex="-1" autofocus>Zones enregistrées : l’aperçu montre la photo telle qu’elle sera publiée. Regardez-la de nouveau.</p>
+        <p class="statut" role="status" tabindex="-1" autofocus>Zones enregistrées : l’aperçu montre la photo telle qu’elle sera publiée. Regarde-la de nouveau.</p>
     @endif
-    <p class="indication">{{ match (count($zones)) { 0 => 'Un numéro ou un visage se lit ? Cachez-le avant de publier.', 1 => 'Une zone est cachée sur cette photo.', default => count($zones).' zones sont cachées sur cette photo.' } }}</p>
+    <p class="indication">{{ match (count($zones)) { 0 => 'Un numéro ou un visage se lit ? Cache-le avant de publier.', 1 => 'Une zone est cachée sur cette photo.', default => count($zones).' zones sont cachées sur cette photo.' } }}</p>
     @if ($item->status === 'confirmee')
-        <p class="indication">L’école a confirmé cette photo : vous pouvez cacher davantage, pas montrer plus.</p>
+        <p class="indication">L’école a confirmé cette photo : tu peux cacher davantage, pas montrer plus.</p>
     @endif
-    <noscript><p class="indication">Pour cacher une zone, activez JavaScript. Le reste de cet écran fonctionne sans.</p></noscript>
+    <noscript><p class="indication">Pour cacher une zone, active JavaScript. Le reste de cet écran fonctionne sans.</p></noscript>
     <button type="button" class="secondaire" data-ouvrir hidden>{{ $zones === [] ? 'Cacher une zone' : 'Changer les zones' }}</button>
     <div data-atelier hidden>
-        <p class="indication">Tracez un rectangle sur la photo. Au clavier : « Ajouter une zone », puis les flèches pour la déplacer, Maj et les flèches pour changer sa taille, Suppr pour la retirer.</p>
+        <p class="indication">Trace un rectangle sur la photo. Au clavier : « Ajouter une zone », puis les flèches pour la déplacer, Maj et les flèches pour changer sa taille, Suppr pour la retirer.</p>
         <div class="masques-cadre" data-cadre>
             <img data-src="{{ AdressesEcole::rubriqueApercu($site, $item, null, 'original') }}" alt="Photo avant masquage" width="{{ $item->payload['apres']['width'] }}" height="{{ $item->payload['apres']['height'] }}" draggable="false">
         </div>
@@ -30,7 +30,7 @@
             <input type="hidden" name="zones" value="{{ json_encode($zones) }}">
             <button type="submit">Enregistrer les zones</button>
         </form>
-        <p class="indication" data-attente hidden>Enregistrez les zones avant d’approuver ou de publier.</p>
+        <p class="indication" data-attente hidden>Enregistre les zones avant d’approuver ou de publier.</p>
     </div>
 </div>
 @once @vite('resources/js/masques.js') @endonce

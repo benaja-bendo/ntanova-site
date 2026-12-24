@@ -82,7 +82,7 @@ it('ne dit pas « publié » pour une saisie reprise en arrière après la publi
     $this->post($this->publication, ['preuve' => preuveDeFormation($this->post($url, $formulaire + $this->ebenisterie))])->assertSessionHasNoErrors();
     $reprise = preuveDeFormation($this->post($url, ['titre' => 'Ébénisterie d’art'] + $formulaire + $this->ebenisterie));
     $this->post($this->publication, ['preuve' => $reprise])->assertRedirect($this->accueil)
-        ->assertSessionHasErrors(['formation' => 'Cette saisie a déjà été publiée. Pour la corriger, partez de la formation dans la liste.']);
+        ->assertSessionHasErrors(['formation' => 'Cette saisie a déjà été publiée. Pour la corriger, pars de la formation dans la liste.']);
     expect(CampusProgram::query()->orderBy('title')->pluck('title')->all())->toEqualCanonicalizing(['Menuiserie', 'Ébénisterie']);
 });
 

@@ -28,7 +28,7 @@
         <x-erreur champ="diplome" viser/>
     </div>
 </div>
-<p class="indication">Laissez vides les informations à confirmer. Les tarifs demandent un accord séparé.</p>
+<p class="indication">Les informations à confirmer restent vides. Les tarifs demandent un accord séparé.</p>
 @if ($domaines)
     <label for="domaine">Domaine</label>
     <select name="domaine" id="domaine">

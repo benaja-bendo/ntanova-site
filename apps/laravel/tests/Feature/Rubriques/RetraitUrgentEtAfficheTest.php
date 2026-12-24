@@ -116,7 +116,7 @@ it('donne l’affiche à la page confirmée, et dit avant cela comment l’obten
             ->assertSeeText($attente)->assertDontSee($confirmer, false)->assertDontSeeText('Confirmer la page');
     }
 
-    PageConfirmation::factory()->create(['campus_id' => $this->site->id, 'membership_id' => $this->direction->id, 'fingerprint' => app(ConfirmerFiche::class)->presentation($this->site->fresh())['empreinte']]);
+    PageConfirmation::factory()->create(['campus_id' => $this->site->id, 'membership_id' => $this->direction->id, 'fingerprint' => app(ConfirmerFiche::class)->empreinte($this->site->fresh())]);
     foreach ([...$ecrans, route('ecole.page.confirmer', 620011)] as $ecran) {
         $html = $this->actingAs($this->direction->user)->get($ecran)->assertOk()->assertDontSeeText($attente)->getContent();
         $lien = HTMLDocument::createFromString($html, LIBXML_NOERROR)->querySelector('a[href="'.$affiche.'"]');
@@ -130,7 +130,7 @@ it('donne l’affiche à la page confirmée, et dit avant cela comment l’obten
 });
 
 it('imprime une affiche dont le code et l’adresse courte ouvrent la page de l’école', function () {
-    PageConfirmation::factory()->create(['campus_id' => $this->site->id, 'membership_id' => $this->direction->id, 'fingerprint' => app(ConfirmerFiche::class)->presentation($this->site->fresh())['empreinte']]);
+    PageConfirmation::factory()->create(['campus_id' => $this->site->id, 'membership_id' => $this->direction->id, 'fingerprint' => app(ConfirmerFiche::class)->empreinte($this->site->fresh())]);
 
     $html = $this->get('/partage/affiche/620011/')->assertOk()
         ->assertSeeText('Les Palmiers fictifs')->assertSee('@media print', false)->getContent();

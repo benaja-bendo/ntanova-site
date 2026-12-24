@@ -150,7 +150,7 @@ it('F01.1 : fondateur prépare ETB-01 sans compte ni GPS, publie en deux gestes 
     $this->get($site->adressePublique().'/')
         ->assertOk()
         ->assertSeeText('École Primaire Synthétique Dolisie F01')
-        ->assertDontSeeText('Confirmée par la direction')
+        ->assertDontSeeText('Confirmée par la direction')->assertDontSeeText('Tenue par l’école')->assertDontSeeText('Vérifiée avec l’école')
         ->assertDontSeeText('Position relevée sur place')
         ->assertDontSeeText('REF-FICTIVE-DOL-01');
 
@@ -166,7 +166,7 @@ it('F01.1 : fondateur prépare ETB-01 sans compte ni GPS, publie en deux gestes 
             'longitude' => 12.6666,
             'position_source' => 'carte_en_ligne',
         ])
-        ->assertSessionHas('status', 'Correction prête, pas encore en ligne. Vérifiez-la, puis publiez-la plus bas.');
+        ->assertSessionHas('status', 'Correction prête, pas encore en ligne. Vérifie-la, puis publie-la plus bas.');
 
     $propLoc = CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', 'localisation')->latest('created_at')->firstOrFail();
     $retour->assertRedirect(route('admin.rubriques.site', [$site, 'localisation']).'#demande-'.$propLoc->id);
@@ -194,7 +194,7 @@ it('F01.1 : fondateur prépare ETB-01 sans compte ni GPS, publie en deux gestes 
         ->assertOk()
         ->assertSeeText('Position prise sur une carte en ligne')
         ->assertDontSeeText('Position relevée sur place')
-        ->assertDontSeeText('Confirmée par la direction');
+        ->assertDontSeeText('Confirmée par la direction')->assertDontSeeText('Tenue par l’école')->assertDontSeeText('Vérifiée avec l’école');
 });
 
 it('F01.2 : sources multiples sur un même site, aucun droit implicite, refus des pièces privées et tarifs/numéros non autorisés', function () {

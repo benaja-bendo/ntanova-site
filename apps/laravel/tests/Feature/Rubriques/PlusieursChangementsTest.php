@@ -112,7 +112,7 @@ test('deux demandes sur le même élément s’opposent, sans jamais retirer le 
         ->assertSeeText('« Mot de la direction » a changé sur la page depuis cette demande. Aujourd’hui sur la page : « Premier mot. »')
         ->assertSee('value="refuser"', false)->assertSee('value="preciser"', false)
         ->assertDontSee('value="approuver"', false)->assertDontSeeText('Publier sur la page publique')
-        ->assertSeeText('Refusez cette demande ou demandez une précision.')->assertSeeText('Refusez cette demande. ');
+        ->assertSeeText('Refuse cette demande ou demande une précision.')->assertSeeText('Refuse cette demande. ');
     $this->actingAs($this->mandat->user)->get(route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']))->assertOk()
         ->assertSeeText('Votre demande est dépassée. Pour garder votre version, envoyez-en une nouvelle.')->assertDontSeeText('NTanova va vous répondre');
 
@@ -154,7 +154,7 @@ test('le conflit suit la ligne, la photo ou le mot commun visés', function () {
     [$a, $b, $c] = [$annee('2026-2027', 'Bureau A'), $annee('2027-2028', 'Bureau B'), $annee('2026-2027', 'Bureau C')];
     ($this->mettreEnLigne)($a);
     ($this->mettreEnLigne)($b);
-    ($this->geste)($c, 'approuver')->assertSessionHasErrors(['conflit' => '« Admissions 2026-2027 » a changé sur la page depuis cette demande. Aujourd’hui sur la page : Bureau A. Refusez cette demande ou demandez une précision.']);
+    ($this->geste)($c, 'approuver')->assertSessionHasErrors(['conflit' => '« Admissions 2026-2027 » a changé sur la page depuis cette demande. Aujourd’hui sur la page : Bureau A. Refuse cette demande ou demande une précision.']);
 
     $photo = fn (string $genre): CampusSectionProposal => app(ProposerRubrique::class)->enregistrer($this->mandat->user, $this->site->id, 'photos', $this->mandat->id,
         ['kind' => $genre, 'controle_personnes' => '1'], creerImageTest());
@@ -204,7 +204,7 @@ test('deux groupes d’une même formation passent tous les deux, le même group
         ->get(route('admin.formations.site', $this->site))->assertOk()
         ->assertSeeText('« Groupe du lundi » a changé')->assertSeeText('Lundi à 18 h')->assertDontSeeText('Accepter la proposition');
     ($this->geste)($encoreLundi, 'preciser', ['message' => 'Toujours d’accord ?'])->assertSessionHasNoErrors();
-    expect(($this->carte)($encoreLundi))->toContain('Refusez cette demande.', 'Refuser avec ce motif')->not->toContain('Demander une précision');
+    expect(($this->carte)($encoreLundi))->toContain('Refuse cette demande.', 'Refuser avec ce motif')->not->toContain('Demander une précision');
     ($this->geste)($encoreLundi, 'refuser', ['message' => 'Le groupe continue.'])->assertSessionHasNoErrors();
 });
 

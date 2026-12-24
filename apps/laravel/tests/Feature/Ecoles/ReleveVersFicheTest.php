@@ -115,7 +115,7 @@ test('depuis un relevé complet, la fiche se crée, se publie et se lit sans rie
 
     auth()->logout();
     $fiche = $this->get($site->refresh()->adressePublique().'/')->assertOk()
-        ->assertSeeText('Vu sur place le 22 décembre 2026')->assertDontSeeText('sans visite sur place')
+        ->assertSeeTextInOrder(['Vue sur place', 'le 22 décembre 2026'])->assertDontSeeText('sans visite sur place')
         ->assertSeeText('Position relevée sur place le 22 décembre 2026')->assertSeeText('EPL')
         ->assertSeeText('Portail vert, en face de la pharmacie du rond-point.')->assertSeeText('Électricité');
     foreach (['242060000010', '060000010', '06 000 00 10'] as $numero) {
@@ -226,7 +226,7 @@ test('au rattachement, rien ne remplace la fiche sans choix et chaque remplaceme
         // Ce que l'école a déclaré elle-même n'est ni effacé ni redaté.
         ->and($site->only(['teaching_languages', 'languages_source', 'languages_declared_on', 'shifts', 'shifts_source']))
         ->toBe(['teaching_languages' => ['fr'], 'languages_source' => 'ecole', 'languages_declared_on' => '2026-11-03', 'shifts' => ['matin'], 'shifts_source' => 'ecole']);
-    $this->get($site->adressePublique().'/')->assertSeeText('Vu sur place le 22 décembre 2026')->assertDontSee('060000010');
+    $this->get($site->adressePublique().'/')->assertSeeTextInOrder(['Vue sur place', 'le 22 décembre 2026'])->assertDontSee('060000010');
 });
 
 test('une fiche changée pendant la comparaison se relit avant d’être rattachée', function () {

@@ -17,6 +17,7 @@
         @case('ecole') <path d="m2 9 10-5 10 5-10 5L2 9zm4 2v6q6 5 12 0v-6m4-2v7"/> @break
         @case('filtre') <path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/> @break
         @case('coche') <path d="m5 12 5 5 9-10"/> @break
+        @case('oeil') <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/> @break
         @case('fermer') <path d="m6 6 12 12M6 18 18 6"/> @break
     @endswitch
 </svg>
