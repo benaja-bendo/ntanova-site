@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Support\DestinationsFormulaires;
 use App\Support\SitePublic;
 use Closure;
 use Illuminate\Http\Request;
@@ -57,9 +58,10 @@ class ProtegerSession
             // Les photos déjà publiées viennent du site public : l'espace école ajoute son adresse exacte, les autres rien.
             $images = $request->getHost() === config('espaces.hotes.ecole') ? $this->public->origine() : null;
             $images = $images === null ? "'self'" : "'self' ".$images;
+            $formulaires = DestinationsFormulaires::pour($request->getHost());
             $response->headers->set(
                 'Content-Security-Policy',
-                "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'; img-src {$images} data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:",
+                "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action {$formulaires}; img-src {$images} data: blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:",
             );
         }
 

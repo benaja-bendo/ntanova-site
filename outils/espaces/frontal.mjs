@@ -183,11 +183,9 @@ function repondre(alias) {
       },
       (retour) => {
         const h = { ...retour.headers, ...securite };
-        const destinations = entrees.map((nom) => (alias ? 'http://' : 'https://') + nom).join(' ');
-        // La règle de Laravel, celle du site en ligne, sert telle quelle : seules les adresses locales des formulaires s'ajoutent.
-        h['content-security-policy'] = (
-          retour.headers['content-security-policy'] ?? h['content-security-policy']
-        ).replace("form-action 'self'", 'form-action ' + destinations);
+        // La règle de Laravel, celle du site en ligne, sert telle quelle, formulaires compris.
+        h['content-security-policy'] =
+          retour.headers['content-security-policy'] ?? h['content-security-policy'];
         h['referrer-policy'] = retour.headers['referrer-policy'] ?? 'same-origin';
         if (h.location) {
           try {

@@ -301,7 +301,8 @@ test('multi-hôtes (ecole.ntanova.test) : chemins /{numero}/ma-page/{slug}, isol
         foreach (['photos-et-logo', 'apercu'] as $page) {
             $reponse = $this->get('https://ecole.ntanova.test/710003/ma-page/'.$page)->assertOk()
                 ->assertSee('src="https://ntanova.test/medias/710003/cour/apercu.webp"', false);
-            expect($reponse->headers->get('Content-Security-Policy'))->toContain("; img-src 'self' https://ntanova.test data: blob:;");
+            expect($reponse->headers->get('Content-Security-Policy'))->toContain("; img-src 'self' https://ntanova.test data: blob:;")
+                ->toContain("; form-action 'self' https://ntanova.test https://relais.ntanova.test;");
         }
         $this->get('https://ecole.ntanova.test/710003/questions')->assertOk()->assertSeeText('Questions reçues');
         $this->get('https://ecole.ntanova.test/710003/equipe')->assertOk()->assertSeeText('Mon équipe');

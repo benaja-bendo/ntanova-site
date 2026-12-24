@@ -20,10 +20,16 @@ final class SitePublic
     {
         $adresse = rtrim((string) config('app.url'), '/');
         $admise = app()->environment(['local', 'testing'])
-            ? '#^https?://(127\.0\.0\.1|localhost|[a-z0-9-]+\.localhost|[a-z0-9-]+\.test)(:[0-9]{1,5})?$#iD'
-            : '#^https://(?!.*\.(?:localhost|local|test|internal|invalid)$)(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$#iD';
+            ? preg_match('#^https?://(127\.0\.0\.1|localhost|[a-z0-9-]+\.localhost|[a-z0-9-]+\.test)(:[0-9]{1,5})?$#iD', $adresse) === 1
+            : self::enLigne($adresse);
 
-        return preg_match($admise, $adresse) === 1 ? $adresse : null;
+        return $admise ? $adresse : null;
+    }
+
+    /** Une adresse https qu'un visiteur peut ouvrir, jamais celle d'un ordinateur de développeur. */
+    public static function enLigne(string $adresse): bool
+    {
+        return preg_match('#^https://(?!.*\.(?:localhost|local|test|internal|invalid)$)(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$#iD', $adresse) === 1;
     }
 
     public function fiche(Campus $site, string $parametres = ''): string

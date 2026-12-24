@@ -41,17 +41,24 @@ final class Entretien
         DB::table('public_request_tasks')->upsert([['task' => $tache, 'last_run' => now()]], 'task');
     }
 
+    /** La dernière exécution connue est-elle trop ancienne, ou absente ? */
+    public function enRetard(string $tache, int $minutes): bool
+    {
+        $passage = DB::table('public_request_tasks')->where('task', $tache)->value('last_run');
+
+        return $passage === null || Carbon::parse($passage)->lt(now()->subMinutes($minutes));
+    }
+
     /** @return list<string> */
     public function alertes(): array
     {
         $alertes = [];
-        $passages = DB::table('public_request_tasks')->pluck('last_run', 'task');
-        if (empty($passages['purge']) || Carbon::parse($passages['purge'])->lt(now()->subHours(26))) {
+        if ($this->enRetard('purge', 26 * 60)) {
             $alertes[] = 'Aucun passage de purge depuis 26 h. Demandes arrivées à échéance · '.$this->echus()->count();
         }
         if (! config('contributions.alerte')) {
             $alertes[] = 'Alertes par e-mail désactivées. Consulte régulièrement cette liste.';
-        } elseif (empty($passages['annonces']) || Carbon::parse($passages['annonces'])->lt(now()->subMinutes(30))) {
+        } elseif ($this->enRetard('annonces', 30)) {
             $alertes[] = 'Aucun passage d’envoi des alertes depuis 30 minutes.';
         }
         $echecs = PublicRequest::query()->whereNotNull('notice_error')->whereNull('notified_at')->count();
