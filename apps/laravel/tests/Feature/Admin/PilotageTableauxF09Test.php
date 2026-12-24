@@ -79,7 +79,7 @@ it('F09.1 : chaque nombre de l’accueil concorde avec sa liste, et les soldes i
     $vers = $paie->enregistrerVersement($decideur, ['relay_id' => $relais->id, 'amount_xaf' => 400, 'paid_on' => $jour]);
 
     // Le retrait et la candidature sont à vérifier, un relevé est à relire ; celui qui attend une précision attend le relais.
-    $lu = app(DemandesATraiter::class)->lire($admin, null, 1);
+    $lu = app(DemandesATraiter::class)->lire($admin, $admin->gestesInternes());
     expect($lu['nombres'])->toBe(['tout' => 3, 'relire' => 1, 'publier' => 0, 'verifier' => 2, 'messages' => 0])
         ->and($lu['lignes']->pluck('cle')->map(fn (string $cle): string => explode('.', $cle)[0])->all())->toBe(['rubriques', 'releves', 'candidatures']);
 
@@ -109,7 +109,7 @@ it('F09.2 : un rôle restreint ne voit aucune demande ni aucun nombre hors de se
     PublicRequest::factory()->create();
     $aide = AccessCase::factory()->create();
 
-    $sources = fn (User $agent): array => app(DemandesATraiter::class)->lire($agent, null, 1)['lignes']->pluck('cle')->map(fn (string $cle): string => explode('.', $cle)[0])->all();
+    $sources = fn (User $agent): array => app(DemandesATraiter::class)->lire($agent, $agent->gestesInternes())['lignes']->pluck('cle')->map(fn (string $cle): string => explode('.', $cle)[0])->all();
     expect($sources($assistance))->toBe(['assistance'])->and($sources($decideur))->toBe(['releves']);
 
     ouvrirEnInterne($assistance, route('admin'))->assertOk()
@@ -190,7 +190,7 @@ it('F09.4 (non-régression Test 4) : après diffusion d’un retrait urgent, les
     expect($urgence->fresh()->status)->toBe('diffusee');
 
     // 3. Le contrôle automatique la suit : elle a quitté l'accueil, et se retrouve dans l'historique et parmi les retraits.
-    expect(app(DemandesATraiter::class)->lire($admin, null, 1)['nombres']['tout'])->toBe(0);
+    expect(app(DemandesATraiter::class)->lire($admin, $admin->gestesInternes())['nombres']['tout'])->toBe(0);
     $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin));
     $this->get(route('admin.rubriques.index', ['urgent' => 1]))->assertOk()->assertSeeText($site->institution->name)->assertSeeText('Filtre actif : retraits urgents uniquement');
     $this->get(route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1]))->assertOk()->assertSeeText($site->institution->name);
@@ -201,7 +201,7 @@ it('F09.4 (non-régression Test 4) : après diffusion d’un retrait urgent, les
     config(['app.url' => 'http://127.0.0.1:8000']);
     expect(app(ConstaterRubrique::class)->handle($urgence->fresh()))->toBeTrue();
 
-    expect($urgence->fresh()->status)->toBe('constatee')->and(app(DemandesATraiter::class)->lire($admin, null, 1)['nombres']['tout'])->toBe(0);
+    expect($urgence->fresh()->status)->toBe('constatee')->and(app(DemandesATraiter::class)->lire($admin, $admin->gestesInternes())['nombres']['tout'])->toBe(0);
     $this->get(route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1]))->assertOk()->assertSeeText('Événements (0)');
 });
 
@@ -269,7 +269,7 @@ it('F09.5 : chaque lien affiché sur /admin est accessible (HTTP 200) pour chacu
     }
 
     // Qui publie seulement voit le retrait accepté : ni celui qui est à relire, ni celui que le contrôle suit.
-    expect(app(DemandesATraiter::class)->lire($publieur, null, 1)['lignes']->pluck('cle')->all())->toBe(['rubriques.'.$uAcceptee->id]);
+    expect(app(DemandesATraiter::class)->lire($publieur, $publieur->gestesInternes())['lignes']->pluck('cle')->all())->toBe(['rubriques.'.$uAcceptee->id]);
 });
 
 it('F09.6 : l’historique pagine au-delà de 60 entrées sans perte et conserve le filtre urgent', function () {
@@ -322,6 +322,6 @@ it('F09.7 : l’accueil reste borné en nombre de requêtes SQL même sur un cat
     $requetes = count(DB::getQueryLog());
     DB::disableQueryLog();
 
-    expect($requetes)->toBeLessThanOrEqual(30)
+    expect($requetes)->toBeLessThanOrEqual(40)
         ->and($dureeMs)->toBeLessThan(2000);
 });

@@ -1,26 +1,57 @@
 @use('App\Actions\Pilotage\DemandesATraiter')
+@php($enErreur = $errors->any())
 <x-mise-en-page titre="À traiter">
-    <x-ui.filtres :choix="DemandesATraiter::FILTRES" :nombres="$nombres" :actif="$filtre"/>
-    @if ($lignes->isNotEmpty())
-        <ol class="liste-demandes" aria-label="Demandes">
-            @foreach ($lignes as $ligne)
-                <x-ui.ligne-demande :ligne="$ligne" :adresse="$ligne->adresse" :rouge="$ligne->cle === $premierRetrait"/>
-            @endforeach
-        </ol>
-        {{ $lignes->links() }}
-    @elseif ($nombres['tout'] === 0)
-        <x-ui.bloc titre="Tout est à jour" class="tout-fait">
-            <p>Aucune demande n’attend ta réponse.</p>
-            @if ($catalogue)
-                <p>Si tu as un moment, complète la page d’une école.</p>
-                <p><x-ui.bouton :href="route('admin.catalogue.index')">Voir les écoles</x-ui.bouton></p>
-            @endif
-        </x-ui.bloc>
+    @if ($dejaTraitee)
+        <x-ui.message role="status">Cette demande n’attend plus ta décision : elle est déjà traitée, ou elle attend l’école.</x-ui.message>
+    @endif
+    @if ($ouverte)
+        <div class="a-traiter" @if ($choisie) data-choisie @endif>
+            <x-ui.filtres :choix="DemandesATraiter::FILTRES" :nombres="$nombres" :actif="$filtre"/>
+            <div class="file">
+                @if ($lignes->isEmpty())
+                    <p>{{ $filtre ? DemandesATraiter::RIEN[$filtre] : 'Rien de plus ici' }}.</p>
+                @endif
+                <ol class="liste-demandes" aria-label="Demandes">
+                    @foreach ($lignes as $ligne)
+                        <x-ui.ligne-demande :ligne="$ligne" :adresse="route('admin', $place + ['demande' => $ligne->cle])" :ouverte="$ligne->cle === $ouverte->cle"
+                            :premiere="$loop->first && $lignes->onFirstPage()" :rouge="! $enErreur && $ligne->cle === $premierRetrait"/>
+                    @endforeach
+                </ol>
+                {{ $lignes->links() }}
+            </div>
+            <div class="demande-ouverte" data-ouverte="{{ $ouverte->cle }}">
+                <p class="demande-liens">
+                    <a class="retour-liste" href="{{ route('admin', $place + ['suite' => $ouverte->cle]) }}#ligne-{{ $ouverte->cle }}">Retour à la liste</a>
+                    @if ($catalogue && $ouverte->siteId)
+                        <a href="{{ route('admin.catalogue.site', $ouverte->siteId) }}">Ouvrir le dossier</a>
+                    @endif
+                </p>
+                <h2>{{ $ouverte->nom }}</h2>
+                <p class="ligne-lieu">{{ implode(' · ', array_filter([$ouverte->lieu, $ouverte->numero ? 'nº '.$ouverte->numero : null])) }}</p>
+                @if ($ouverte->empechement)<x-ui.message>{{ $ouverte->empechement }}</x-ui.message>@endif
+                {{-- Le rouge est dans la liste ; au téléphone, où la demande se lit seule, il passe ici. --}}
+                @include($demande['vue'], $demande['donnees'] + ['rouge' => ! $enErreur && $choisie && $ouverte->cle === $premierRetrait])
+            </div>
+        </div>
     @else
-        <x-ui.bloc :titre="$filtre && $nombres[$filtre] === 0 ? ['relire' => 'Rien à relire', 'publier' => 'Rien à publier', 'verifier' => 'Rien à vérifier', 'messages' => 'Aucun message'][$filtre] : 'Rien de plus ici'">
-            <p>{{ $nombres['tout'] === 1 ? 'Il reste une demande ailleurs dans ta liste.' : 'Il reste '.$nombres['tout'].' demandes dans ta liste.' }}</p>
-            <p><x-ui.bouton :href="route('admin')">Voir toute la liste</x-ui.bouton></p>
-        </x-ui.bloc>
+        <x-ui.filtres :choix="DemandesATraiter::FILTRES" :nombres="$nombres" :actif="$filtre"/>
+        @if ($nombres['tout'] === 0)
+            <x-ui.bloc titre="Tout est à jour" class="tout-fait">
+                <p>Aucune demande n’attend ta réponse.</p>
+                @if ($reperes)
+                    @php([$sansHoraires, $sansPrix] = [$reperes['horaires'], $reperes['prix']])
+                    @if ($sansHoraires + $sansPrix > 0)
+                        <p>Si tu as un moment, complète une page : {{ $sansHoraires < 2 ? $sansHoraires.' école n’a' : $sansHoraires.' écoles n’ont' }} aucun horaire et {{ $sansPrix < 2 ? $sansPrix.' n’a' : $sansPrix.' n’ont' }} aucun prix.</p>
+                    @endif
+                    <p><x-ui.bouton :href="route('admin.catalogue.index')">Voir les écoles</x-ui.bouton></p>
+                @endif
+            </x-ui.bloc>
+        @else
+            <x-ui.bloc :titre="DemandesATraiter::RIEN[$filtre]">
+                <p>{{ $nombres['tout'] === 1 ? 'Il reste une demande ailleurs dans ta liste.' : 'Il reste '.$nombres['tout'].' demandes dans ta liste.' }}</p>
+                <p><x-ui.bouton :href="route('admin')">Voir toute la liste</x-ui.bouton></p>
+            </x-ui.bloc>
+        @endif
     @endif
 
     @if ($ecoles && ($ecoles['attente'] || $ecoles['reponses']))
@@ -38,6 +69,17 @@
             @foreach ($ecoles['attente'] as $etat)
                 <p><a href="{{ $etat['adresse'] }}">{{ $etat['libelle'] }} : {{ $etat['nombre'] }}</a></p>
             @endforeach
+        </section>
+    @endif
+
+    @if ($reperes)
+        <section class="reperes" aria-labelledby="titre-reperes">
+            <h2 id="titre-reperes">L’annuaire aujourd’hui</h2>
+            <ul>
+                @foreach (['en_ligne' => 'en ligne', 'confirmees' => 'confirmées par l’école', 'horaires' => 'sans horaires', 'prix' => 'sans prix'] as $cle => $libelle)
+                    <li><a href="{{ route('admin.catalogue.index', ['liste' => $cle]) }}"><strong>{{ $reperes[$cle] }}</strong> {{ $libelle }}</a></li>
+                @endforeach
+            </ul>
         </section>
     @endif
 </x-mise-en-page>

@@ -28,7 +28,7 @@ final readonly class SuiviFormation
         public ?ConflitElement $conflit,
     ) {}
 
-    /** @param array{relecture?: bool, decision?: bool, publication?: bool, ecoleConfirme?: bool} $droits */
+    /** @param array{relecture?: bool, decision?: bool, publication?: bool, ecoleConfirme?: bool, suffixe?: string} $droits */
     public static function pour(ProgramProposal $item, Campus $site, ?SchoolMembership $mandat, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => ! $mandat && ($droits[$droit] ?? false);
@@ -45,7 +45,8 @@ final readonly class SuiviFormation
         $aTransmettre = ! $assistee && ! $item->membership_id && $enCours && $peut('ecoleConfirme');
         $peutPreciser = $peut('relecture') && $autre && ! $assistee && ! $aTransmettre && in_array($statut, ['envoyee', 'acceptee'], true);
         $peutRefuser = $peut('relecture') && $peut('decision') && $autre && ! $assistee && ($statut === 'envoyee' || ($conflit && $enCours));
-        $action = AdressesEcole::formationsAgir($site, $item, $mandat);
+        $suffixe = $droits['suffixe'] ?? '';
+        $action = AdressesEcole::formationsAgir($site, $item, $mandat).$suffixe;
         $envoi = ['revision' => $item->revision];
         $agir = fn (string $libelle, string $geste, ?string $annonce = null): Geste => new Geste($libelle, $action, $envoi + ['geste' => $geste], $annonce);
 
@@ -60,7 +61,7 @@ final readonly class SuiviFormation
             $propose && $statut === 'contactee' => $agir('Consigner la réponse', 'recueillir'),
             $propose && $statut === 'recue' => new Geste('Préparer la modification avec cette réponse', route('admin.formations.completer', [$site, $item]), lien: true),
             $peutRefuser && $statut === 'envoyee' => $agir('Accepter la proposition', 'approuver'),
-            $peut('publication') && $item->publiablePar($acteur) && in_array($statut, ['acceptee', 'confirmee'], true) => new Geste('Publier sur la page publique', route('admin.formations.publier', [$site, $item]), $envoi,
+            $peut('publication') && $item->publiablePar($acteur) && in_array($statut, ['acceptee', 'confirmee'], true) => new Geste('Publier sur la page publique', route('admin.formations.publier', [$site, $item]).$suffixe, $envoi,
                 ($statut === 'confirmee' ? 'Confirmé par l’école' : 'Accepté').', pas encore en ligne.', 'publier-'.$item->id),
             default => null,
         };
@@ -80,8 +81,9 @@ final readonly class SuiviFormation
                     $item->founder_exception => 'Publiée par NTanova',
                     default => null,
                 },
-                ecole: $mandat ? null : $site->institution->name,
-                lieu: $mandat ? null : implode(' · ', array_unique(array_filter([$site->label, $site->district, $site->city, 'nº '.$site->public_number]))),
+                // « À traiter » nomme déjà l'école au-dessus.
+                ecole: $mandat || $suffixe !== '' ? null : $site->institution->name,
+                lieu: $mandat || $suffixe !== '' ? null : implode(' · ', array_unique(array_filter([$site->label, $site->district, $site->city, 'nº '.$site->public_number]))),
                 detail: $item->formation?->title,
                 prive: $provenance ? CampusPublicationProposal::ORIGINES[$provenance['source_origin']].', le '.Enseignement::date($provenance['source_date']).' · '.$provenance['source_reference'] : null,
                 comparaison: $item->payload ? app(ComparerFormation::class)->handle($item, $site) : null,

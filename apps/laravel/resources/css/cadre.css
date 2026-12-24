@@ -42,7 +42,7 @@
     .app main { max-width: 79.75rem; margin: 0; padding: .5rem 2.375rem 3.5rem; }
     .app:has(.haut > .etroit) main { padding-top: 1.75rem; }
     /* Un texte ou un formulaire garde une ligne lisible ; seules les grilles prennent toute la place. */
-    .app main > :not(.places, .ma-page-grille, .grille-annuaire) { max-width: 46rem; }
+    .app main > :not(.places, .ma-page-grille, .grille-annuaire, .a-traiter) { max-width: 46rem; }
     .app main > :not(.places) > .places { max-width: none; }
     .app h1 { font-size: 2.125rem; }
     .app h2 { font-size: 1.375rem; }
@@ -76,7 +76,46 @@
     .ligne-lieu { color: var(--texte-doux); font-size: .95rem; }
     .ligne-texte .pastille-etat { margin-top: .3rem; }
     .ligne-demande > svg { color: var(--marque); }
-    .cote-ecoles { margin-top: 2.5rem; }
+    .au-telephone { display: none; }
+    .a-traiter { display: grid; gap: 1rem 1.25rem; align-items: start; }
+    .a-traiter > * { min-width: 0; margin-block: 0; }
+    .demande-ouverte { padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: var(--fond-releve); }
+    .demande-ouverte > .dossier { margin-block: 0; padding: 0; border: 0; background: none; }
+    .demande-ouverte .action, .demande-ouverte button { width: 100%; text-align: center; }
+    .demande-liens { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; margin: 0; }
+    .demande-liens a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+    .demande-ouverte > h2 { margin: 0; overflow-wrap: anywhere; }
+    .demande-ouverte > .ligne-lieu { margin: 0 0 1rem; }
+    @media (min-width: 64rem) {
+        .a-traiter { grid-template-columns: minmax(18rem, 21.75rem) minmax(0, 1fr); }
+        .a-traiter > .filtres { grid-column: 1 / -1; }
+        .demande-ouverte { max-width: 46rem; }
+        .demande-liens { float: right; margin: -.4rem 0 0 1rem; }
+        .demande-liens .retour-liste { display: none; }
+        /* La liste, à côté, porte déjà le seul rouge. */
+        .demande-ouverte .pastille-urgent { background: var(--jaune-pale); color: var(--encre); }
+        .ligne-ouverte { background: color-mix(in srgb, var(--fond-appui) 55%, transparent); box-shadow: inset 3px 0 var(--marque); }
+        /* Après une décision, la page reste en haut : le message et la demande suivante s'y lisent. */
+        .ligne-demande { scroll-margin-top: 100rem; }
+    }
+    @media (max-width: 63.99rem) {
+        .a-traiter[data-choisie] > :is(.filtres, .file), .a-traiter:not([data-choisie]) > .demande-ouverte { display: none; }
+        /* Une demande choisie se lit seule : le reste de l'accueil attend dans la liste. */
+        .a-traiter[data-choisie] ~ section { display: none; }
+        .a-faire { color: var(--marque); font-weight: 700; }
+        .ligne-premiere { background: color-mix(in srgb, var(--fond-appui) 55%, transparent); box-shadow: inset 3px 0 var(--marque); }
+        .ligne-premiere .au-telephone { display: block; }
+        .ligne-premiere .action { display: flex; align-items: center; justify-content: center; width: 100%; margin-top: .6rem; }
+        .ligne-premiere > svg { display: none; }
+        .ligne-demande { scroll-margin-top: 22rem; }
+        /* La liste reprend plus bas : la réussite reste lisible en haut de l'écran. */
+        main:has(> .a-traiter:not([data-choisie])) > .statut { position: sticky; top: .5rem; z-index: 5; }
+    }
+    .cote-ecoles, .reperes { margin-top: 2.5rem; }
+    .reperes ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; }
+    .reperes li { margin: 0; padding: 0; border: 0; }
+    .reperes a { display: block; height: 100%; padding: .75rem 1rem; border: 1px solid var(--trait); border-radius: var(--rayon-m); color: var(--texte); font-weight: 400; text-decoration: none; }
+    .reperes strong { display: block; font: 700 1.5rem/1.2 var(--police-titre); color: var(--marque-appuyee); }
 
     .places { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); max-width: 60rem; margin-block: .75rem 1.5rem; }
     .place { display: flex; gap: .875rem; align-items: center; min-height: 5rem; padding: .875rem 1.125rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: var(--fond-releve); color: var(--texte); text-decoration: none; }
@@ -89,7 +128,7 @@
         .menu-local a:not([aria-current]):hover { background: color-mix(in srgb, currentColor 8%, transparent); }
         .dehors a:hover, .haut a:hover { text-decoration-thickness: 2px; }
         .place:hover { border-color: var(--marque); }
-        .filtres a:hover, .ligne-demande:has(a:hover) { background: var(--fond-appui); }
+        .filtres a:hover, .ligne-demande:has(a:hover), .reperes a:hover { background: var(--fond-appui); }
     }
     @media (min-width: 64rem) and (max-width: 68.99rem) {
         .app { grid-template-columns: 11.5rem minmax(0, 1fr); }

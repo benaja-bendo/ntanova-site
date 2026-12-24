@@ -16,11 +16,21 @@ use Illuminate\Database\Eloquent\Builder;
 final class ListesDuCatalogue
 {
     public const LISTES = [
+        'en_ligne' => 'Pages en ligne',
         'horaires' => 'Pages sans horaires', 'prix' => 'Pages sans prix', 'position' => 'Pages absentes de la carte',
         'cycle' => 'Écoles sans niveau d’enseignement', 'confirmees' => 'Pages confirmées par l’école',
     ];
 
     public function __construct(private NiveauDePage $niveaux) {}
+
+    /** Les quatre nombres de l'annuaire, chacun compté comme la liste qu'il ouvre.
+     * @return array{en_ligne:int, confirmees:int, horaires:int, prix:int} */
+    public function reperes(): array
+    {
+        $compter = fn (string $liste): int => $this->garder(Campus::query(), $liste)->count();
+
+        return ['en_ligne' => $compter('en_ligne'), 'confirmees' => $compter('confirmees'), 'horaires' => $compter('horaires'), 'prix' => $compter('prix')];
+    }
 
     /**
      * @param  Builder<Campus>  $sites
@@ -32,6 +42,7 @@ final class ListesDuCatalogue
         $liste === 'cycle' ? $sites->active() : $sites->publiques()->ouvert();
 
         return match ($liste) {
+            'en_ligne' => $sites,
             'horaires' => $sites->whereJsonLength('shifts', 0)->whereDoesntHave('programs', fn (Builder $q) => $q->whereIn('id', $this->avecGroupeHoraire())),
             'prix' => $sites->whereDoesntHave('fees', fn (Builder $q) => $q->whereIn('id', CampusFee::query()->actifs()->select('campus_fees.id')))
                 ->whereNotIn('campuses.id', $this->prixAccordes()),

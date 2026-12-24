@@ -14,6 +14,7 @@ final readonly class LigneATraiter
         public string $changement,
         public ?string $lieu,
         public CarbonInterface $depuis,
+        public string $filtre,
         public string $icone,
         public ?string $etat = null,
         public bool $retrait = false,
@@ -21,6 +22,10 @@ final readonly class LigneATraiter
         public ?string $empechement = null,
         /** Aucune adresse quand l'écran lui répondrait non. */
         public ?string $adresse = null,
+        public ?string $siteId = null,
+        public ?int $numero = null,
+        /** Publiée, mais la page ne la montre pas encore. */
+        public bool $enEchec = false,
     ) {}
 
     public function attente(): string

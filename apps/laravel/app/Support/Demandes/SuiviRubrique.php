@@ -42,7 +42,7 @@ final readonly class SuiviRubrique
         public ?array $photo,
     ) {}
 
-    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, depuisFile?: bool} $droits */
+    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string} $droits */
     public static function pour(CampusSectionProposal $item, Campus $site, ?SchoolMembership $mandat, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => ! $mandat && ($droits[$droit] ?? false);
@@ -63,7 +63,9 @@ final readonly class SuiviRubrique
         // Commun à plusieurs sites : la direction de l'établissement répond, pas celle d'un seul site.
         $peutRepondre = ! $mandat || ! $element->estCommun($item) || app(ProposerRubrique::class)->peutCommun($acteur, $site, $mandat);
         $photo = $item->section === 'photos' && ! $retrait ? $item->payload['apres'] : null;
-        $action = AdressesEcole::rubriqueAgir($site, $item, $mandat);
+        // Depuis « À traiter », chaque adresse sait où revenir.
+        $suffixe = $droits['suffixe'] ?? '';
+        $action = AdressesEcole::rubriqueAgir($site, $item, $mandat).$suffixe;
         $envoi = ['revision' => $item->revision];
         $agir = $envoi + ($peut('depuisFile') ? ['retour' => 'index'] : []);
 
@@ -81,13 +83,13 @@ final readonly class SuiviRubrique
                 $retrait => 'Retirer de la page',
                 $photo !== null => 'Publier cette photo',
                 default => 'Publier cette correction',
-            }, route('admin.rubriques.publier-fondateur', [$site, $item]), $envoi + ['demande' => $item->id]
+            }, route('admin.rubriques.publier-fondateur', [$site, $item]).$suffixe, $envoi + ['demande' => $item->id]
                 // L'origine de la photo, déjà donnée, dit pourquoi elle paraît.
                 + ($photo ? ['motif' => 'Photo : '.($item->evidence['source'] ?? 'origine non notée')] : []), retrait: $retrait),
             // La page n'existe pas encore : une rubrique seule ne peut pas se publier.
             $avecLaPage => new Geste('Préparer la première publication', route('admin.catalogue.publier.voir', $site),
                 annonce: ($photo ? 'Cette photo' : 'Ce changement').' paraîtra avec la première publication de la page.', lien: true),
-            in_array($statut, ['acceptee', 'confirmee'], true) && $peut('publication') && $item->publiablePar($acteur) => new Geste('Publier sur la page publique', route('admin.rubriques.publier', [$site, $item]), $envoi,
+            in_array($statut, ['acceptee', 'confirmee'], true) && $peut('publication') && $item->publiablePar($acteur) => new Geste('Publier sur la page publique', route('admin.rubriques.publier', [$site, $item]).$suffixe, $envoi,
                 ($statut === 'confirmee' ? 'Confirmé par l’école' : 'Accepté').', pas encore en ligne.', 'publier-'.$item->id),
             default => null,
         };

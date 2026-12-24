@@ -337,7 +337,7 @@ it('F02.5 : constat anonyme d’une première publication (même sans rubrique s
 
     config(['app.url' => 'http://127.0.0.1:8000']);
     // Le contrôle automatique la suit : rien à faire sur l'accueil, et l'historique la montre pas encore vérifiée
-    expect(app(DemandesATraiter::class)->lire($fondateur, null, 1)['nombres']['tout'])->toBe(0);
+    expect(app(DemandesATraiter::class)->lire($fondateur, $fondateur->gestesInternes())['nombres']['tout'])->toBe(0);
 
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))
         ->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'diffusee']))
@@ -396,5 +396,5 @@ it('F02.5 : constat anonyme d’une première publication (même sans rubrique s
         ->assertSeeText($candidat->etat());
 
     $this->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'a_verifier']))->assertOk()->assertSeeText('Événements (0)');
-    expect(app(DemandesATraiter::class)->lire($fondateur, null, 1)['nombres']['tout'])->toBe(0);
+    expect(app(DemandesATraiter::class)->lire($fondateur, $fondateur->gestesInternes())['nombres']['tout'])->toBe(0);
 });

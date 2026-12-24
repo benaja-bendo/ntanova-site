@@ -31,7 +31,15 @@ final class DemandesATraiter
 {
     public const FILTRES = ['relire' => 'À relire', 'publier' => 'À publier', 'verifier' => 'À vérifier', 'messages' => 'Messages'];
 
+    public const RIEN = ['relire' => 'Rien à relire', 'publier' => 'Rien à publier', 'verifier' => 'Rien à vérifier', 'messages' => 'Aucun message'];
+
+    /** L'état d'une demande qui n'en a pas de plus précis. */
+    public const ETATS = ['relire' => 'À relire', 'publier' => 'À publier', 'verifier' => 'À vérifier', 'messages' => 'À lire'];
+
     public const PAR_PAGE = 20;
+
+    /** Ce qu'une adresse peut désigner : une source, puis un identifiant. */
+    public const CLE = '/^[a-z]{4,20}\.[0-9A-Za-z-]{8,40}$/D';
 
     /** L'ordre de la journée : les retraits, les corrections, les relevés, les accès, les messages. */
     private const RETRAIT = 0;
@@ -48,20 +56,22 @@ final class DemandesATraiter
 
     /**
      * @param  key-of<self::FILTRES>|null  $filtre
+     * @param  list<string>  $gestes
      * @return array{nombres: array<string,int>, lignes: LengthAwarePaginator<int,LigneATraiter>, premierRetrait: ?string}
      */
-    public function lire(User $acteur, ?string $filtre, int $page): array
+    public function lire(User $acteur, array $gestes, ?string $filtre = null, int $page = 1): array
     {
-        $gestes = $acteur->gestesInternes();
-        $file = $this->file($gestes, $acteur->hasAnyRole([Role::Administrateur->value, Role::Fondateur->value]));
+        $file = $this->file($gestes, $this->messages($acteur));
         $nombres = array_fill_keys(array_keys(self::FILTRES), 0);
         foreach (DB::query()->fromSub($file, 'file')->selectRaw('filtre, count(*) as nombre')->groupBy('filtre')->get() as $compte) {
             $nombres[(string) $compte->filtre] = (int) $compte->nombre;
         }
+        $total = $filtre === null ? array_sum($nombres) : $nombres[$filtre];
+        // La dernière demande d'une page vient d'être décidée : la page d'avant, pas une page vide.
+        $page = max(1, min($page, (int) ceil($total / self::PAR_PAGE)));
         $ordonnee = fn (): Requete => DB::query()->fromSub($file, 'file')->orderBy('rang')->orderBy('depuis')->orderBy('id');
         $lignes = $ordonnee()->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))->forPage($page, self::PAR_PAGE)->get();
         $premier = $ordonnee()->where('rang', self::RETRAIT)->first();
-        $total = $filtre === null ? array_sum($nombres) : $nombres[$filtre];
 
         return [
             'nombres' => ['tout' => array_sum($nombres)] + $nombres,
@@ -70,6 +80,24 @@ final class DemandesATraiter
             ]),
             'premierRetrait' => $premier === null ? null : $premier->source.'.'.$premier->id,
         ];
+    }
+
+    /**
+     * Une demande de cette file, sur cette page ou une autre ; rien si elle n'attend plus, ou si cette personne ne peut pas l'ouvrir.
+     *
+     * @param  list<string>  $gestes
+     */
+    public function trouver(User $acteur, array $gestes, string $cle): ?LigneATraiter
+    {
+        [$source, $id] = explode('.', $cle, 2);
+        $trouvee = DB::query()->fromSub($this->file($gestes, $this->messages($acteur)), 'file')->where('source', $source)->where('id', $id)->get();
+
+        return $this->lignes->charger($trouvee, $acteur, $gestes)[0] ?? null;
+    }
+
+    private function messages(User $acteur): bool
+    {
+        return $acteur->hasAnyRole([Role::Administrateur->value, Role::Fondateur->value]);
     }
 
     /**

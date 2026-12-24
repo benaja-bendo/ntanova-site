@@ -55,7 +55,7 @@ final class LignesATraiter
             $cle = $reference->source.'.'.$reference->id;
             // Décidée par un collègue entre les deux lectures : elle n'attend plus.
             if (isset($demandes[$cle])) {
-                $lignes[] = $this->ligne($cle, (string) $reference->source, $demandes[$cle], Carbon::parse($reference->depuis), $acteur, $gestes);
+                $lignes[] = $this->ligne($cle, (string) $reference->source, $demandes[$cle], Carbon::parse($reference->depuis), (string) $reference->filtre, $acteur, $gestes);
             }
         }
 
@@ -87,7 +87,7 @@ final class LignesATraiter
     }
 
     /** @param list<string> $gestes */
-    private function ligne(string $cle, string $source, Model $item, Carbon $depuis, User $acteur, array $gestes): LigneATraiter
+    private function ligne(string $cle, string $source, Model $item, Carbon $depuis, string $filtre, User $acteur, array $gestes): LigneATraiter
     {
         $sienne = $item->getAttribute('author_id') === $acteur->id || $item->getAttribute('user_id') === $acteur->id;
         $ligne = match (true) {
@@ -152,6 +152,7 @@ final class LignesATraiter
             changement: Str::limit($ligne['changement'], 90),
             lieu: $ligne['lieu'] ?? ($site instanceof Campus ? $this->lieu($site->label, implode(', ', array_filter([$site->district ?? $site->neighbourhood, $site->city])) ?: null) : null),
             depuis: $depuis,
+            filtre: $filtre,
             icone: match (true) {
                 $retrait => 'alerte', $enEchec => 'oeil', default => $ligne['icone'] ?? 'crayon'
             },
@@ -164,6 +165,9 @@ final class LignesATraiter
             retrait: $retrait,
             empechement: $ligne['empechement'] ?? null,
             adresse: $enEchec ? route('admin.historique', ['site' => $item->getAttribute('campus_id'), 'statut' => 'echec']) : $ligne['adresse'],
+            siteId: $site instanceof Campus ? $site->id : null,
+            numero: $site instanceof Campus ? $site->public_number : null,
+            enEchec: $enEchec,
         );
     }
 

@@ -7,14 +7,14 @@
     $acteur = auth()->user();
     $depuisFile = (bool) ($depuisFile ?? false);
     $suivi = SuiviRubrique::pour($item, $site, $mandat, $acteur, [
-        'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'depuisFile' => $depuisFile,
+        'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'depuisFile' => $depuisFile, 'suffixe' => $suffixe ?? '',
         'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => $ecoleConfirme ?? false,
     ]);
     $photo = $suivi->photo;
     // Une réponse refusée revient dans son champ, et seulement dans celui-là.
     $ecrit = old('demande') === $item->id ? [old('geste', 'publier') => old('message', old('motif'))] : [];
 @endphp
-<x-ui.demande :demande="$suivi->demande">
+<x-ui.demande :demande="$suivi->demande" :rouge="$rouge ?? true">
     <x-slot:alerte>
         @if (! $mandat && $depuisFile && array_key_exists($item->section, CampusSectionProposal::RUBRIQUES))
             <p><a href="{{ route('admin.rubriques.site', [$site, $item->section]) }}">Voir la rubrique</a></p>
@@ -42,7 +42,7 @@
             </div>
         @endif
         @if (! $mandat && $suivi->ouverte && $photo && MasquerPhoto::permis($acteur, $item))
-            <x-masques :item="$item" :site="$site" :depuis-file="$depuisFile"/>
+            <x-masques :item="$item" :site="$site" :depuis-file="$depuisFile" :suffixe="$suffixe ?? ''"/>
         @endif
         @if (! $mandat && $suivi->ouverte)<x-alerte-enseigne :item="$item"/>@endif
         @foreach ($item->echanges((bool) $mandat) as $echange)

@@ -74,13 +74,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
 Route::middleware(['auth', 'verified', 'administration:relire'])->controller(RelectureController::class)->group(function () {
     Route::get('/admin/relecture', 'index')->name('admin.relecture');
-    Route::post('/admin/relecture/{proposition}', 'agir')->whereUuid('proposition')->name('admin.relecture.agir');
+    Route::post('/admin/relecture/{proposition}', 'agir')->middleware('retour.a-traiter')->whereUuid('proposition')->name('admin.relecture.agir');
 });
 
 Route::middleware(['auth', 'verified', 'administration:publier'])->controller(PublicationController::class)
     ->prefix('/admin/publication')->name('admin.publication.')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::post('/{proposition}/publier', 'publier')->whereUuid('proposition')->name('publier');
+        Route::post('/{proposition}/publier', 'publier')->middleware('retour.a-traiter')->whereUuid('proposition')->name('publier');
         Route::post('/{site}/retirer', 'retirer')->whereUuid('site')->name('retirer');
         Route::post('/{site}/reprendre', 'reprendre')->whereUuid('site')->name('reprendre');
     });

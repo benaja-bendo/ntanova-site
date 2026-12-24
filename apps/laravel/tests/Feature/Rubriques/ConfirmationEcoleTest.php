@@ -238,7 +238,7 @@ test('le fondateur retire sa demande tant qu’elle attend, et l’école ne la 
 
 test('un refus et un silence de l’école se lisent sur l’accueil pendant deux semaines, sans compter comme du travail', function () {
     $lu = function (): string {
-        expect(app(DemandesATraiter::class)->lire($this->fondateur, null, 1)['nombres']['tout'])->toBe(0);
+        expect(app(DemandesATraiter::class)->lire($this->fondateur, $this->fondateur->gestesInternes())['nombres']['tout'])->toBe(0);
 
         return (string) ($this->ntanova)()->get(route('admin'))->assertOk()->getContent();
     };

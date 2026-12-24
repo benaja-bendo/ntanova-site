@@ -17,12 +17,12 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-fo
                 Route::get('/', 'site')->name('site');
                 Route::match(['get', 'post'], $cible, 'preparer')->whereUuid('formation')->where($contraintes)->name('preparer');
                 Route::match(['get', 'post'], '/demandes/{demande}', 'preparer')->whereUuid('demande')->name('completer');
-                Route::post('/suivi/{proposition}', 'agir')->whereUuid('proposition')->name('agir');
+                Route::post('/suivi/{proposition}', 'agir')->middleware('retour.a-traiter')->whereUuid('proposition')->name('agir');
             });
             Route::post('/envoi-ecole', [FormationsController::class, 'envoyerEcole'])
                 ->middleware('administration:relire')->name('envoyer-ecole');
             Route::post('/publication/{proposition}', [FormationsController::class, 'publier'])
-                ->middleware('administration:publier')->whereUuid('proposition')->name('publier');
+                ->middleware(['administration:publier', 'retour.a-traiter'])->whereUuid('proposition')->name('publier');
             Route::post('/publication-fondateur', [FormationsController::class, 'publierFondateur'])
                 ->middleware('administration:publier_sans_compte')->name('publier-fondateur');
         });

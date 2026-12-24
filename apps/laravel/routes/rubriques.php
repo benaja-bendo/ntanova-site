@@ -24,15 +24,15 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-ru
                     Route::get('/{rubrique}', 'site')->where($rubriques)->name('site');
                     Route::post('/{rubrique}/enregistrer', 'enregistrer')->where($rubriques)->name('enregistrer');
                     Route::post('/{rubrique}/retirer', 'retirer')->where($rubriques)->name('retirer');
-                    Route::post('/suivi/{proposition}', 'agir')->whereUuid('proposition')->name('agir');
+                    Route::post('/suivi/{proposition}', 'agir')->middleware('retour.a-traiter')->whereUuid('proposition')->name('agir');
                     Route::post('/photos/releve/{photo}', 'photoDuReleve')->whereUuid('photo')->name('photo-releve');
-                    Route::post('/photos/masques/{proposition}', 'masques')->whereUuid('proposition')->name('masques');
+                    Route::post('/photos/masques/{proposition}', 'masques')->middleware('retour.a-traiter')->whereUuid('proposition')->name('masques');
                 });
             });
             Route::post('/publication/{proposition}', [RubriquesController::class, 'publier'])
-                ->middleware('administration:publier')->whereUuid('proposition')->name('publier');
+                ->middleware(['administration:publier', 'retour.a-traiter'])->whereUuid('proposition')->name('publier');
             Route::post('/publication-fondateur/{proposition}', [RubriquesController::class, 'publierFondateur'])
-                ->middleware('administration:publier_sans_compte')->whereUuid('proposition')->name('publier-fondateur');
+                ->middleware(['administration:publier_sans_compte', 'retour.a-traiter'])->whereUuid('proposition')->name('publier-fondateur');
         });
     });
 

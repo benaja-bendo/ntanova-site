@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Support\Demandes;
+
+use App\Actions\Pages\ConflitElement;
+use App\Actions\Pages\ElementHoraires;
+use App\Models\Campus;
+use App\Models\PageProposal;
+use App\Models\User;
+
+/** Une demande d'horaires, prête pour le bloc « demande ». Même rôle que `SuiviRubrique` : chaque adresse vérifie les droits de nouveau. */
+final readonly class SuiviHoraires
+{
+    private function __construct(public Demande $demande, public string $action, public bool $peutPreciser, public bool $peutRefuser, public ?ConflitElement $conflit) {}
+
+    /** @param array{relecture: bool, decision: bool, publication: bool, suffixe?: string} $droits */
+    public static function pour(PageProposal $item, Campus $site, User $acteur, array $droits): self
+    {
+        $element = app(ElementHoraires::class);
+        $conflit = $element->conflit($item, $site);
+        $autre = $item->author_id !== $acteur->id;
+        $suffixe = $droits['suffixe'] ?? '';
+        $action = route('admin.relecture.agir', $item).$suffixe;
+        $envoi = ['revision' => $item->revision];
+        $principal = match (true) {
+            $conflit !== null, ! $autre => null,
+            $item->status === 'envoyee' && $droits['decision'] => new Geste('Approuver cette version', $action, $envoi + ['geste' => 'approuver']),
+            $item->status === 'acceptee' && $droits['publication'] => new Geste('Publier les horaires', route('admin.publication.publier', $item).$suffixe, $envoi,
+                'Accepté, pas encore en ligne.'.($site->public_number ? '' : ' Cette première publication montrera aussi le nom et le site de l’école.'), 'publier-'.$item->id),
+            default => null,
+        };
+
+        return new self(
+            demande: new Demande(
+                id: $item->id, titre: 'Horaires', etat: $item->etat(), pastille: $item->pastille(),
+                depuis: Demande::depuis('Reçue', $item->created_at, true), origine: 'Proposée par l’établissement',
+                comparaison: $element->comparer($item, $site), principal: $principal,
+            ),
+            action: $action,
+            peutPreciser: $droits['relecture'] && $autre && in_array($item->status, ['envoyee', 'acceptee'], true),
+            peutRefuser: $droits['relecture'] && $droits['decision'] && $autre,
+            conflit: $conflit,
+        );
+    }
+}

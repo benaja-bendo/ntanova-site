@@ -1,15 +1,15 @@
-@props(['demande', 'alerte' => null, 'champs' => null, 'suite' => null])
+@props(['demande', 'alerte' => null, 'champs' => null, 'suite' => null, 'rouge' => true])
 {{--
     Une demande, dans le même ordre partout : ce que c'est, son état, l'école, avant et après, depuis quand, d'où ça vient,
     puis un seul bouton principal. Tout arrive prêt : ce fichier ne lit rien en base et ne décide d'aucun droit.
-    « alerte » passe avant la comparaison, « suite » après elle, « champs » dans le formulaire du bouton principal.
+    « alerte » passe avant la comparaison, « suite » après elle, « champs » dans le formulaire du bouton principal. « rouge » : faux quand la page montre déjà son seul rouge.
 --}}
 @php($geste = $demande->principal)
 <article {{ $attributes->class(['dossier', 'demande']) }} id="demande-{{ $demande->id }}" aria-labelledby="titre-{{ $demande->id }}">
     <div class="demande-titre">
         <h3 id="titre-{{ $demande->id }}">{{ $demande->titre }}</h3>
-        <x-ui.etat :ton="$demande->pastille">{{ $demande->etat }}</x-ui.etat>
-        @if ($demande->urgence)<x-ui.etat ton="urgent">{{ $demande->urgence }}</x-ui.etat>@endif
+        <x-ui.etat :ton="$rouge ? $demande->pastille : str_replace('urgent', 'attente', $demande->pastille)">{{ $demande->etat }}</x-ui.etat>
+        @if ($demande->urgence)<x-ui.etat :ton="$rouge ? 'urgent' : 'attente'">{{ $demande->urgence }}</x-ui.etat>@endif
     </div>
     @if ($demande->ecole)<p><strong>{{ $demande->ecole }}</strong>@if ($demande->lieu)<br>{{ $demande->lieu }}@endif</p>@endif
     @if ($demande->detail)<p>{{ $demande->detail }}</p>@endif

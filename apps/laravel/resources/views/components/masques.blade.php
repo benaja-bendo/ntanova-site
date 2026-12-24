@@ -1,6 +1,6 @@
 {{-- Cacher un numéro ou un visage avant de publier. Le tracé demande `masques.js` ; les zones sont gravées par le serveur. --}}
 @use('App\Support\AdressesEcole')
-@props(['item', 'site', 'depuisFile' => false])
+@props(['item', 'site', 'depuisFile' => false, 'suffixe' => ''])
 @php
     $zones = $item->payload['masques'] ?? [];
     // Après la confirmation de l'école, les zones enregistrées ne se retirent plus.
@@ -23,7 +23,7 @@
         </div>
         <p role="status" class="sr-only" data-annonce></p>
         <p><button type="button" class="secondaire" data-ajouter>Ajouter une zone</button> <button type="button" class="secondaire" data-fermer>Fermer sans enregistrer</button></p>
-        <form method="post" action="{{ route('admin.rubriques.masques', [$site, $item]) }}">
+        <form method="post" action="{{ route('admin.rubriques.masques', [$site, $item]).$suffixe }}">
             @csrf
             @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
             <input type="hidden" name="revision" value="{{ $item->revision }}">

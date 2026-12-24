@@ -8,8 +8,10 @@
     $etat = $item->status;
     $interne = ! $mandat;
     $suivi = SuiviFormation::pour($item, $site, $mandat, auth()->user(), [
-        'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'ecoleConfirme' => $ecoleConfirme ?? false,
+        'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'ecoleConfirme' => $ecoleConfirme ?? false, 'suffixe' => $suffixe ?? '',
     ]);
+    // Un motif refusé revient dans son champ, et seulement dans celui-là.
+    $ecrit = old('demande') === $item->id && in_array(old('geste'), ['preciser', 'refuser'], true) ? (string) old('message') : null;
     $assistee = $suivi->assistee;
     $retrait = in_array($item->operation, ['retirer', 'retirer_groupe'], true);
 @endphp
@@ -88,7 +90,7 @@
         <form method="post" action="{{ $suivi->action }}" autocomplete="off">
             @csrf
             <input type="hidden" name="revision" value="{{ $item->revision }}">
-            <x-ui.champ nom="message" :id="'motif-'.$item->id" :libelle="($suivi->peutPreciser ? 'Question ou motif' : 'Motif').' à transmettre'" lignes="2" :fautif="false" maxlength="500"/>
+            <x-ui.champ nom="message" :id="'motif-'.$item->id" :libelle="($suivi->peutPreciser ? 'Question ou motif' : 'Motif').' à transmettre'" lignes="2" :fautif="$ecrit !== null" maxlength="500">{{ $ecrit }}</x-ui.champ>
             @if ($suivi->peutPreciser)
                 <button name="geste" value="preciser" class="secondaire">Demander une précision</button>
             @endif
