@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\Publication;
+use App\Models\Campus;
+use App\Models\CampusSectionProposal;
+use App\Models\PageProposal;
+use App\Models\ProgramProposal;
+use App\Models\User;
+
+/** Après un geste de suivi, dire ce qui s'est passé, et surtout ce qui n'est pas encore en ligne. */
+final class MessageDeSuivi
+{
+    public static function apresGeste(string $geste, bool $parEcole): string
+    {
+        return match ($geste) {
+            'preciser' => 'Demande de précision envoyée. La page publique ne change pas.',
+            'repondre' => $parEcole
+                ? 'Réponse envoyée à NTanova. La page publique ne change pas encore.'
+                : 'Réponse envoyée. La page publique ne change pas encore.',
+            'refuser' => 'Proposition refusée. La page publique ne change pas.',
+            'annuler' => 'C’est retiré. La page publique ne change pas.',
+            'transmettre' => 'Envoyé à l’école. Rien n’est publié sans sa confirmation.',
+            default => 'Suivi mis à jour.',
+        };
+    }
+
+    /**
+     * Après « Approuver » : le message, et l'ancre du bouton qui publie quand cette personne l'a sous la main.
+     *
+     * @return array{string,string}
+     */
+    public static function apresAccord(CampusSectionProposal|ProgramProposal|PageProposal $item, Campus $site, User $acteur, string $bouton): array
+    {
+        $retrait = $item instanceof CampusSectionProposal && $item->operation === 'retirer';
+        if (! $retrait && ! $item instanceof PageProposal && $site->publication === Publication::Brouillon) {
+            return ['Accepté. Cela paraîtra avec la première publication de la page.', ''];
+        }
+        if (! $acteur->peutEnInterne('publier') || (! $item instanceof PageProposal && ! $item->publiablePar($acteur))) {
+            return ['Accepté, pas encore en ligne. Une personne habilitée doit encore le publier.', ''];
+        }
+
+        return ["Accepté, pas encore en ligne. Il reste à publier : « {$bouton} ».", '#publier-'.$item->id];
+    }
+}

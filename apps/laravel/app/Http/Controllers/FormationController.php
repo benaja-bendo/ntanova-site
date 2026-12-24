@@ -17,6 +17,7 @@ use App\Models\ProgramProposal;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\AdressesEcole;
+use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -135,10 +136,16 @@ final class FormationController extends Controller
                 ->withInput(['demande' => $propositionId] + array_filter($request->only(['geste', 'message']), is_string(...)));
         }
 
-        $reponse = $mandat ? ProgramProposal::REPONSES[$request->post('geste')] ?? null : null;
+        $geste = (string) $request->post('geste');
+        $reponse = $mandat ? ProgramProposal::REPONSES[$geste] ?? null : null;
+        if ($reponse) {
+            return redirect(AdressesEcole::maPage($site, $mandat))->with('status', $reponse);
+        }
+        [$message, $ancre] = $geste === 'approuver'
+            ? MessageDeSuivi::apresAccord(ProgramProposal::query()->findOrFail($propositionId), $site, $request->user(), 'Publier sur la page publique')
+            : [MessageDeSuivi::apresGeste($geste, $mandat !== null), ''];
 
-        return redirect($reponse ? AdressesEcole::maPage($site, $mandat) : AdressesEcole::formations($site, $mandat))
-            ->with('status', $reponse ?? 'Suivi mis à jour.');
+        return redirect(AdressesEcole::formations($site, $mandat).$ancre)->with('status', $message);
     }
 
     /**

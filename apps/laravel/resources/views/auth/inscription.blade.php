@@ -7,7 +7,7 @@
     @if (config('espaces.simulation'))
         <p class="attention">Essai local. Utilisez un nom fictif et une adresse en @exemple.test.</p>
     @endif
-    <form method="POST" action="{{ route('register.store') }}">
+    <form method="POST" action="{{ route('register.store') }}" data-sans-garde>
         @csrf
         <label for="name">Nom</label>
         <input id="name" type="text" name="name" value="{{ old('name') }}" required autofocus autocomplete="name">

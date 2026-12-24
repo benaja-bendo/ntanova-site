@@ -1,0 +1,167 @@
+// Un envoi se voit et ne part qu'une fois ; un texte changé ne se perd pas sans question.
+// Sans ce script, les formulaires marchent comme avant. Rien n'est gardé dans le navigateur.
+const ENVOI = 'Envoi en cours…';
+const PANNE = 'Le site ne répond pas. Rien n’est parti, votre texte est toujours là. Réessayez dans un moment.';
+const NON_ENVOYE = 'Modification pas encore envoyée.';
+const PATIENCE = 20_000;
+// Après ce délai sans nouvelle page (arrêt du chargement), le bouton revient.
+const ABANDON = 120_000;
+const SANS_SAISIE = ['hidden', 'submit', 'button', 'reset', 'image', 'password', 'search'];
+
+const enCours = new Map();
+const autorises = new WeakSet();
+const touches = new WeakSet();
+const mentions = new WeakMap();
+const pannes = new WeakMap();
+let annonce;
+
+// Seuls les envois qui écrivent : une recherche ou un nouvel onglet ne se figent pas.
+const concerne = (formulaire, bouton) => (bouton?.getAttribute('formmethod') ?? formulaire.getAttribute('method') ?? 'get').toLowerCase() === 'post'
+    && (bouton?.getAttribute('formtarget') ?? formulaire.getAttribute('target')) !== '_blank';
+
+const annoncer = (texte) => {
+    if (!annonce) {
+        annonce = document.createElement('p');
+        annonce.setAttribute('role', 'status');
+        Object.assign(annonce.style, { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)' });
+        document.body.append(annonce);
+    }
+    annonce.textContent = texte;
+};
+
+const liberer = (formulaire) => {
+    const envoi = enCours.get(formulaire);
+    if (!envoi) return;
+    enCours.delete(formulaire);
+    clearTimeout(envoi.abandon);
+    annoncer('');
+    if (!envoi.bouton) return;
+    envoi.bouton.replaceChildren(...envoi.contenu);
+    envoi.bouton.removeAttribute('aria-busy');
+    envoi.bouton.removeAttribute('aria-disabled');
+    envoi.bouton.style.minWidth = '';
+};
+
+// Le bouton n'est jamais désactivé : son nom et sa valeur doivent partir avec le formulaire.
+const occuper = (formulaire, bouton) => {
+    const envoi = { bouton, contenu: bouton ? [...bouton.childNodes] : [] };
+    if (bouton) {
+        if (bouton.offsetWidth) bouton.style.minWidth = `${bouton.offsetWidth}px`;
+        bouton.setAttribute('aria-busy', 'true');
+        bouton.setAttribute('aria-disabled', 'true');
+        bouton.replaceChildren(ENVOI);
+    }
+    pannes.get(formulaire)?.remove();
+    annoncer(ENVOI);
+    enCours.set(formulaire, envoi);
+    return envoi;
+};
+
+const surveiller = (formulaire, envoi) => {
+    envoi.abandon = setTimeout(() => liberer(formulaire), ABANDON);
+    envoi.abandon.unref?.();
+};
+
+const direLaPanne = (formulaire) => {
+    const message = document.createElement('p');
+    message.setAttribute('role', 'alert');
+    message.className = 'erreur alerte';
+    message.textContent = PANNE;
+    formulaire.append(message);
+    pannes.set(formulaire, message);
+};
+
+// Une question minuscule avant l'envoi d'un texte : un site coupé laisserait une page d'erreur à sa place.
+const joindre = async () => {
+    const arret = new AbortController();
+    const delai = setTimeout(() => arret.abort(), PATIENCE);
+    try {
+        await fetch('/favicon.ico', { method: 'HEAD', cache: 'no-store', signal: arret.signal });
+    } finally {
+        clearTimeout(delai);
+    }
+};
+
+document.addEventListener('submit', (evenement) => {
+    const formulaire = evenement.target;
+    const bouton = evenement.submitter;
+    if (evenement.defaultPrevented || !concerne(formulaire, bouton)) return;
+    // Second passage, après la vérification : le navigateur envoie comme d'habitude.
+    if (autorises.delete(formulaire)) return;
+    if (enCours.has(formulaire)) {
+        evenement.preventDefault();
+        return;
+    }
+    const aGarder = garde(formulaire) && (refuse(formulaire) || change(formulaire));
+    const envoi = occuper(formulaire, bouton);
+    // Aucun texte à perdre : l'envoi part tout de suite.
+    if (!aGarder) {
+        surveiller(formulaire, envoi);
+        return;
+    }
+    evenement.preventDefault();
+    joindre().then(() => {
+        if (enCours.get(formulaire) !== envoi) return;
+        autorises.add(formulaire);
+        formulaire.requestSubmit(bouton ?? undefined);
+        // Aucun second passage : la validation du navigateur a arrêté l'envoi.
+        if (autorises.delete(formulaire)) liberer(formulaire);
+        else surveiller(formulaire, envoi);
+    }, () => {
+        if (enCours.get(formulaire) !== envoi) return;
+        liberer(formulaire);
+        direLaPanne(formulaire);
+    });
+});
+
+const modifie = (champ) => {
+    if (champ.disabled || SANS_SAISIE.includes(champ.type)) return false;
+    if (champ.type === 'checkbox' || champ.type === 'radio') return champ.checked !== champ.defaultChecked;
+    if (champ.type === 'file') return champ.value !== '';
+    if (champ.options) {
+        const options = [...champ.options];
+        const initiale = options.findLast((option) => option.defaultSelected) ?? options[0];
+        return options.some((option) => option.selected !== (champ.multiple ? option.defaultSelected : option === initiale));
+    }
+    return champ.value !== champ.defaultValue;
+};
+
+const garde = (formulaire) => concerne(formulaire) && !formulaire.hasAttribute('data-sans-garde');
+const change = (formulaire) => [...formulaire.elements].some(modifie);
+// Un envoi refusé revient avec la saisie pour valeur de départ : elle n'est pas enregistrée pour autant.
+const refuse = (formulaire) => formulaire.hasAttribute('data-non-envoye') || formulaire.querySelector('[aria-invalid="true"]') !== null;
+const aPerdre = (formulaire) => garde(formulaire) && !enCours.has(formulaire)
+    && (refuse(formulaire) || (touches.has(formulaire) && change(formulaire)));
+
+const suivre = (evenement) => {
+    const formulaire = evenement.target.form;
+    if (!formulaire || !garde(formulaire)) return;
+    touches.add(formulaire);
+    const mention = mentions.get(formulaire);
+    if (!change(formulaire)) {
+        mention?.remove();
+        mentions.delete(formulaire);
+    } else if (!mention) {
+        const nouvelle = document.createElement('p');
+        nouvelle.textContent = NON_ENVOYE;
+        nouvelle.style.fontSize = '.9rem';
+        formulaire.append(nouvelle);
+        mentions.set(formulaire, nouvelle);
+    }
+};
+document.addEventListener('input', suivre);
+document.addEventListener('change', suivre);
+
+window.addEventListener('beforeunload', (evenement) => {
+    // Une page privée qui se recharge parce que l'accès a changé ne demande rien.
+    if (document.documentElement.dataset.quitter !== undefined) return;
+    if (![...document.querySelectorAll('form')].some(aPerdre)) return;
+    evenement.preventDefault();
+    evenement.returnValue = '';
+    // La personne peut rester : un envoi resté en attente doit alors se relancer.
+    if (enCours.size) setTimeout(() => [...enCours.keys()].forEach(liberer), 0);
+});
+
+window.addEventListener('pageshow', (evenement) => {
+    if (evenement.persisted) [...enCours.keys()].forEach(liberer);
+});

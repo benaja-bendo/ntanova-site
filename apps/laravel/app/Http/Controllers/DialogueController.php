@@ -107,7 +107,9 @@ class DialogueController extends Controller
         $message = $this->action->envoyer($request->user(), $numero, $champs['envoi'], $champs['sujet'] ?? 'autre', $champs['question']);
         $this->enAttente->envoyee($request, $numero);
 
-        return to_route('dialogue.lire', $message)->with('status', 'Question envoyée. Si l’établissement répond, vous retrouverez sa réponse ici.');
+        return to_route('dialogue.lire', $message)->with('status', $message->wasRecentlyCreated
+            ? 'Question envoyée. Si l’établissement répond, vous retrouverez sa réponse ici.'
+            : 'Cette question était déjà envoyée. Rien n’est parti deux fois.');
     }
 
     public function lire(Request $request, string $id): View

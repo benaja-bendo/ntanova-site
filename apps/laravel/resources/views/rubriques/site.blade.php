@@ -233,7 +233,7 @@
     @endif
     <x-erreur champ="rubrique" viser/>
     @if ($rubrique === 'identite')
-        <form method="post" action="{{ $lienEnregistrer('identite') }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('identite') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <label for="id-label">Libellé de ce site (facultatif, ex. Campus Centre)</label>
             <input id="id-label" type="text" name="label" maxlength="120" value="{{ $saisi('label', $site->label) }}">
@@ -277,7 +277,7 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'localisation')
-        <form method="post" action="{{ $lienEnregistrer('localisation') }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('localisation') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <label for="loc-city">Ville (obligatoire)</label>
             <input id="loc-city" type="text" name="city" maxlength="120" required value="{{ $saisi('city', $site->city) }}">
@@ -314,7 +314,7 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'enseignement')
-        <form method="post" action="{{ $lienEnregistrer('enseignement') }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('enseignement') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <fieldset class="mt-4">
                 <legend>Cycles et niveaux enseignés sur ce site (obligatoire, un au moins)</legend>
@@ -364,7 +364,7 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'equipements')
-        <form method="post" action="{{ $lienEnregistrer('equipements') }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('equipements') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <p class="indication">« Ne pas modifier » laisse l’équipement tel qu’il est sur la page. « Ne plus afficher » l’enlève de la page.</p>
             <x-erreur champ="equipements" viser/>
@@ -398,7 +398,7 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'places_effectifs')
-        <form method="post" action="{{ $lienEnregistrer('places_effectifs') }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('places_effectifs') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             {{-- Premier bouton du formulaire : la touche Entrée envoie la demande au lieu d'ajouter une ligne. --}}
             <button type="submit" hidden></button>
@@ -481,7 +481,7 @@
         @if ($autresSitesCommuns->isNotEmpty())
             <p class="indication"><strong>Portée commune :</strong> cette modification concerne aussi {{ $autresSitesCommuns->map(fn ($s) => $s->nomEtVille($autresSitesCommuns))->implode(' ; ') }}.</p>
         @endif
-        <form method="post" action="{{ $lienEnregistrer('mot_direction') }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('mot_direction') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <label for="mot-corps">Mot de la direction (obligatoire, 600 caractères max)</label>
             <textarea id="mot-corps" name="statement_body" rows="5" maxlength="600" required>{{ $saisi('statement_body', $site->statement_body) }}</textarea>
@@ -497,7 +497,7 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'photos')
-        <form method="post" enctype="multipart/form-data" action="{{ $lienEnregistrer('photos') }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" enctype="multipart/form-data" action="{{ $lienEnregistrer('photos') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <label for="ph-kind">Emplacement (obligatoire)</label>
             <select id="ph-kind" name="kind" required>
@@ -559,7 +559,7 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'admissions')
-        <form method="post" action="{{ $lienEnregistrer('admissions') }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('admissions') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             @if ($dossierModifie)
                 <input type="hidden" name="target_key" value="{{ $dossierModifie['school_year'] }}">
@@ -610,7 +610,7 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'agrements')
-        <form method="post" action="{{ $lienEnregistrer('agrements') }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('agrements') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <label for="agr-prog">Portée</label>
             <select id="agr-prog" name="program_id">
@@ -655,7 +655,7 @@
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
     @elseif ($rubrique === 'actualites')
-        <form method="post" action="{{ $lienEnregistrer('actualites') }}" aria-labelledby="formulaire-rubrique">
+        <form method="post" action="{{ $lienEnregistrer('actualites') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <label for="act-kind">Genre (obligatoire)</label>
             <select id="act-kind" name="kind" required>

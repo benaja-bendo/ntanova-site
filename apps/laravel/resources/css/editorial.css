@@ -167,6 +167,7 @@ ol.ed-liste { list-style: decimal; }
 .ed-recherche { margin-block-start: 1.15rem; }
 .ed-recherche label, .ed-regles dt { font-weight: 700; }
 .ed-recherche div { display: flex; gap: .6rem; margin-block-start: .4rem; }
+.ed-recherche button { white-space: nowrap; }
 .ed-regles dt { margin-block-start: 1rem; }
 .ed-regles dd { margin-block-start: .2rem; }
 .ed-regles dt + dd:not(:last-child) { border-bottom: 1px solid var(--trait); padding-block-end: 1rem; }

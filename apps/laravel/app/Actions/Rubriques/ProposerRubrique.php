@@ -262,6 +262,9 @@ final class ProposerRubrique
 
     private function envoyer(CampusSectionProposal $item, User $agent): CampusSectionProposal
     {
+        if ($deja = $this->dejaEnvoyee($item)) {
+            return $deja;
+        }
         $item->save();
         $item->tracer($agent, match (true) {
             $item->urgent => 'retrait_urgent',
@@ -273,5 +276,30 @@ final class ProposerRubrique
         }
 
         return $item;
+    }
+
+    /** La même demande, de la même personne, encore en cours : un second envoi n'en crée pas une autre. */
+    private function dejaEnvoyee(CampusSectionProposal $item): ?CampusSectionProposal
+    {
+        $empreinte = function (CampusSectionProposal $demande): string {
+            $ranger = function (mixed $valeur) use (&$ranger): mixed {
+                if (! is_array($valeur)) {
+                    return $valeur;
+                }
+                ksort($valeur);
+
+                return array_map($ranger, $valeur);
+            };
+
+            return (string) json_encode($ranger([$demande->payload, $demande->evidence, $demande->urgent_reason]));
+        };
+        $attendue = $empreinte($item);
+
+        return CampusSectionProposal::query()
+            ->where(['campus_id' => $item->campus_id, 'section' => $item->section, 'operation' => $item->operation,
+                'target_key' => $item->target_key, 'author_id' => $item->author_id, 'membership_id' => $item->membership_id,
+                'membership_revision' => $item->membership_revision, 'urgent' => $item->urgent])
+            ->whereIn('status', CampusSectionProposal::EN_COURS)->get()
+            ->first(fn (CampusSectionProposal $autre): bool => $empreinte($autre) === $attendue);
     }
 }

@@ -40,7 +40,10 @@ if (preuve && modele) {
         clearTimeout(minuteur);
         minuteur = setTimeout(suspendre, patience);
     };
-    const reouvrir = () => location.replace(location.pathname + location.search);
+    const reouvrir = () => {
+        racine.dataset.quitter = '';
+        location.replace(location.pathname + location.search);
+    };
     const verifier = async () => {
         controle?.abort();
         const courant = new AbortController();

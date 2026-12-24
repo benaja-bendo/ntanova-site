@@ -158,8 +158,9 @@
         </form>
     @endif
     @if ($interne && $publication && $item->publiablePar($acteur) && in_array($etat,['acceptee','confirmee'],true) && !$conflit && !$aTransmettre)
-        <form method="post" action="{{ route('admin.formations.publier',[$site,$item]) }}">
+        <form method="post" action="{{ route('admin.formations.publier',[$site,$item]) }}" id="publier-{{ $item->id }}">
             @csrf
+            <p><strong>{{ $etat === 'confirmee' ? 'Confirmé par l’école' : 'Accepté' }}, pas encore en ligne.</strong></p>
             <input type="hidden" name="revision" value="{{ $item->revision }}">
             <button>Publier sur la page publique</button>
         </form>

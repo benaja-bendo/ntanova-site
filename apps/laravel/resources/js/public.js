@@ -1,3 +1,5 @@
+import './formulaires';
+
 const menu = document.querySelector('.menu');
 if (menu) {
     document.addEventListener('keydown', (event) => {
@@ -14,5 +16,7 @@ if (menu) {
 }
 window.addEventListener('pageshow', (event) => {
     // Une page restaurée telle quelle peut contenir un contact retiré dans l’intervalle.
-    if (event.persisted) window.location.reload();
+    if (!event.persisted) return;
+    document.documentElement.dataset.quitter = '';
+    window.location.reload();
 });

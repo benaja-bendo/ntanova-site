@@ -7,7 +7,7 @@
         <p><a class="action" href="{{ route('register') }}">Créer un compte</a></p>
         <h2>J’ai déjà un compte</h2>
     @endif
-    <form method="POST" action="{{ route('login.store') }}">
+    <form method="POST" action="{{ route('login.store') }}" data-sans-garde>
         @csrf
         <label for="email">Adresse e-mail</label>
         <input id="email" type="email" name="email" value="{{ old('email') }}" required @if (! $question || $errors->any()) autofocus @endif autocomplete="username">

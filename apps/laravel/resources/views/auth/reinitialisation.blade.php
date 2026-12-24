@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Nouveau mot de passe">
-    <form method="POST" action="{{ route('password.update') }}">
+    <form method="POST" action="{{ route('password.update') }}" data-sans-garde>
         @csrf
         <input type="hidden" name="token" value="{{ $request->route('token') }}">
 

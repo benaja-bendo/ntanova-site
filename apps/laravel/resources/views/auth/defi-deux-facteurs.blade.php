@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Double vérification">
-    <form method="POST" action="{{ route('two-factor.login.store') }}">
+    <form method="POST" action="{{ route('two-factor.login.store') }}" data-sans-garde>
         @csrf
         <label for="appareil">Appareil utilisé</label>
         <select name="appareil" id="appareil"><option value="principal">Principal</option><option value="secours">De secours</option></select>
@@ -10,7 +10,7 @@
     </form>
 
     <p>Vous n’avez plus votre téléphone ? Utilisez un code de secours.</p>
-    <form method="POST" action="{{ route('two-factor.login.store') }}">
+    <form method="POST" action="{{ route('two-factor.login.store') }}" data-sans-garde>
         @csrf
         <label for="recovery_code">Code de secours</label>
         <input id="recovery_code" type="text" name="recovery_code" autocomplete="off">

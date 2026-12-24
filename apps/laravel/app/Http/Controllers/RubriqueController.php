@@ -17,6 +17,7 @@ use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
+use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class RubriqueController extends Controller
 {
+    private const DEJA_ENVOYEE = 'Cette demande était déjà envoyée. Rien n’est parti deux fois.';
+
     public function __construct(
         private ProposerRubrique $proposer,
         private ResoudreMandatSite $resolution,
@@ -100,6 +103,7 @@ final class RubriqueController extends Controller
         $seul = $this->fondateurSeul($request, $site, $rubrique);
         $aPublier = $seul && $site->publication === Publication::Publiee;
         $message = match (true) {
+            ! $item->wasRecentlyCreated => self::DEJA_ENVOYEE,
             $mandat !== null => 'Demande envoyée pour vérification. La page publique reste inchangée avant validation.',
             $item->assistee() => CampusSectionProposal::ENVOYEE,
             $rubrique === 'photos' && $seul => $this->photoPrete($site),
@@ -158,6 +162,7 @@ final class RubriqueController extends Controller
         $seul = $site->publication === Publication::Publiee && $this->fondateurSeul($request, $site, $rubrique);
 
         return redirect($retour.$this->ancre($item, $seul))->with('status', match (true) {
+            ! $item->wasRecentlyCreated => self::DEJA_ENVOYEE,
             $mandat !== null => 'Demande de retrait envoyée pour vérification.',
             $item->assistee() => CampusSectionProposal::ENVOYEE,
             $seul => 'Retrait prêt, pas encore fait. Confirmez-le plus bas.',
@@ -176,17 +181,20 @@ final class RubriqueController extends Controller
                 ->withInput(['demande' => $propositionId] + array_filter($request->only(['geste', 'message']), is_string(...)));
         }
 
+        $geste = (string) $request->post('geste');
+        $item = CampusSectionProposal::query()->findOrFail($propositionId);
+        [$message, $ancre] = $geste === 'approuver'
+            ? MessageDeSuivi::apresAccord($item, $item->campus, $request->user(), 'Publier sur la page publique')
+            : [MessageDeSuivi::apresGeste($geste, $mandat !== null), ''];
         if ($mandat === null && $request->post('retour') === 'index') {
-            return to_route('admin.rubriques.index')->with('status', 'Suivi mis à jour.');
+            return redirect(route('admin.rubriques.index').$ancre)->with('status', $message);
         }
-        $reponse = $mandat ? CampusSectionProposal::REPONSES[$request->post('geste')] ?? null : null;
+        $reponse = $mandat ? CampusSectionProposal::REPONSES[$geste] ?? null : null;
         if ($reponse !== null) {
             return redirect(AdressesEcole::maPage($site, $mandat))->with('status', $reponse);
         }
 
-        $rubrique = CampusSectionProposal::query()->whereKey($propositionId)->value('section');
-
-        return redirect(AdressesEcole::rubrique($site, is_string($rubrique) ? $rubrique : 'photos', $mandat))->with('status', 'Suivi mis à jour.');
+        return redirect(AdressesEcole::rubrique($site, $item->section, $mandat).$ancre)->with('status', $message);
     }
 
     public function apercu(Request $request, ElementRubrique $element): BinaryFileResponse

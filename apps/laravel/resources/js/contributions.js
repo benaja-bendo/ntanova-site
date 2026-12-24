@@ -41,7 +41,6 @@ function preparer(formulaire) {
     const etat = formulaire.querySelector('[data-etat-brouillon]');
     const invitation = formulaire.querySelector('[data-reprendre]');
     const abandon = formulaire.querySelector('[data-abandonner]');
-    const bouton = formulaire.querySelector('[type="submit"]');
     const champs = [...formulaire.elements].filter((champ) =>
         champ.name && champ.type !== 'hidden' && champ.name !== 'siteWeb');
     const { envoi, revision } = formulaire.elements;
@@ -125,18 +124,12 @@ function preparer(formulaire) {
         }
         memoriser();
     });
-    formulaire.addEventListener('submit', (event) => {
-        if (bouton.disabled) {
-            event.preventDefault();
-            return;
-        }
-        bouton.disabled = true;
+    // Le bouton et le second appui sont tenus par formulaires.js.
+    formulaire.addEventListener('submit', () => {
         dejaParti = true;
         memoriser();
-        etat.textContent = 'Envoi en cours…';
     });
     window.addEventListener('pageshow', () => {
-        bouton.disabled = false;
         ajusterCoordonnee(formulaire);
         if (dejaParti) etat.textContent = 'Si vous avez déjà reçu une référence, votre demande a été enregistrée.';
     });

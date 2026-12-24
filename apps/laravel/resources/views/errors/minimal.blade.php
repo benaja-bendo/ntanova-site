@@ -17,6 +17,8 @@
     $origine = request()->headers->get('referer');
     $origine = ! request()->isMethodSafe() && is_string($origine) && str_starts_with($origine, request()->getSchemeAndHttpHost().'/') ? $origine : null;
     $recommencer = $origine ? 'Rouvrez la page, puis recommencez.' : 'Revenez en arrière, rechargez la page, puis recommencez.';
+    // Contact et Contribuer gardent le texte dans l'onglet.
+    $texteGarde = $origine && request()->routeIs('contact.envoyer', 'contribuer.envoyer');
     $preparation = $code === 409 && request()->routeIs('admin.catalogue.publier.decider');
 
     [$titre, $explication, $bouton] = match (true) {
@@ -29,7 +31,7 @@
         $code === 409 => ['La page a changé entre-temps', 'Rien n’a été enregistré. '.($origine ? 'Reprenez depuis l’écran de départ : il montre ce qui a changé.' : $recommencer),
             [$origine, 'Revenir à l’écran de départ']],
         $code === 413 => ['Fichier trop lourd', 'Rien n’a été envoyé. '.($origine ? 'Revenez au formulaire' : 'Revenez en arrière').', puis choisissez un fichier plus léger.', [$origine, 'Revenir au formulaire']],
-        $code === 419 => ['La page a expiré', 'Rien n’a été envoyé. '.$recommencer, [$origine, 'Rouvrir la page']],
+        $code === 419 => ['La page a expiré', 'Rien n’a été envoyé. '.($texteGarde ? 'Rouvrez la page, puis touchez « Reprendre mon texte ».' : $recommencer), [$origine, 'Rouvrir la page']],
         $code === 429 => ['Trop de demandes', 'Patientez une minute avant de recommencer.', [$origine, 'Revenir au formulaire']],
         $code >= 500 => ['Un problème est survenu', 'Il vient de notre côté. Réessayez dans un moment.', [request()->isMethodSafe() ? request()->fullUrl() : $origine, 'Réessayer']],
         default => ['Demande impossible', 'Revenez en arrière et vérifiez votre saisie.', [$origine, 'Revenir au formulaire']],
