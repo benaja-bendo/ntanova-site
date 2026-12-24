@@ -5,8 +5,10 @@ namespace App\Models\Concerns;
 use App\Actions\Pages\ConflitElement;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\Enseignement;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -171,14 +173,22 @@ trait ConfirmeParEcole
         return match (true) {
             $this->status === 'refusee' && $this->assistee() => $ecole ? 'Refusée par votre école' : 'Refusée par l’école',
             $this->status === 'retiree' && $this->assistee() => 'Annulée par NTanova',
-            $ecole && $this->status === 'a_confirmer' => 'À confirmer',
-            $ecole && $this->status === 'confirmee' => $this->estRetrait() ? 'Confirmée, bientôt retirée' : 'Confirmée, bientôt en ligne',
-            $ecole && $this->status === 'sans_reponse' => 'Sans réponse, non publiée',
             default => $this->etatCommun($ecole),
         };
     }
 
-    /** @return list<array{geste:string,texte:string}> L'école ne lit jamais ce que NTanova s'est dit avant de lui écrire. */
+    /** Ce que NTanova lit quand l'école vient de répondre à sa question. Une réponse ancienne n'a pas gardé son jour. */
+    public function reponseDeEcole(): ?string
+    {
+        $dernier = Arr::last($this->dialogue ?? []);
+        if (! $this->parEcole() || $this->status !== 'envoyee' || ($dernier['geste'] ?? null) !== 'repondre') {
+            return null;
+        }
+
+        return 'L’école a répondu'.(isset($dernier['le']) ? ' le '.Enseignement::date($dernier['le']) : '');
+    }
+
+    /** @return list<array{geste:string,texte:string,le?:string}> L'école ne lit jamais ce que NTanova s'est dit avant de lui écrire. */
     public function echanges(bool $ecole = false): array
     {
         return array_values(array_filter($this->dialogue ?? [],

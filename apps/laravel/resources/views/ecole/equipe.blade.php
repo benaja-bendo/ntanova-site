@@ -10,7 +10,7 @@
             @forelse ($fonction->permissions as $permission)
                 <p>{{ $fonction::DROITS[$permission] }}</p>
             @empty
-                <p>Cette fonction ne donne encore aucun droit.</p>
+                <x-ui.vide>Cette fonction ne donne encore aucun droit.</x-ui.vide>
             @endforelse
             <form method="post" action="{{ AdressesEcole::equipeInviter($direction) }}">
                 @csrf
@@ -33,7 +33,7 @@
             </form>
         </details>
     @empty
-        <p>Créez une fonction avant d’inviter votre équipe.</p>
+        <x-ui.vide>Créez une fonction avant d’inviter votre équipe.</x-ui.vide>
     @endforelse
     @if ($invitations->count())
         <h2>Invitations en attente</h2>
@@ -56,7 +56,7 @@
                     <input type="hidden" name="autoriser" value="{{ $membre->can_answer_enquiries ? '0' : '1' }}">
                     <p class="indication">
                         Questions reçues : <strong>{{ $membre->can_answer_enquiries ? 'Autorisé à répondre' : 'Non autorisé' }}</strong>
-                        · <button type="submit" class="action-secondaire">{{ $membre->can_answer_enquiries ? 'Retirer ce droit' : 'Autoriser à répondre' }}</button>
+                        · <x-ui.bouton second>{{ $membre->can_answer_enquiries ? 'Retirer ce droit' : 'Autoriser à répondre' }}</x-ui.bouton>
                     </p>
                 </form>
             @endif
@@ -78,7 +78,7 @@
             @endif
         </article>
     @empty
-        <p>Aucune attribution dans ce périmètre.</p>
+        <x-ui.vide>Aucune attribution dans ce périmètre.</x-ui.vide>
     @endforelse
     {{ $equipe->links() }}
 </x-mise-en-page>

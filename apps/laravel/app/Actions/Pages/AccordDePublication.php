@@ -109,12 +109,12 @@ class AccordDePublication
     {
         return match (true) {
             $site->publication !== Publication::Publiee || $site->public_number === null => NoterAccord::PAGE_ABSENTE,
-            $item->expire() => 'Le dernier jour autorisé par l’école est passé. Demandez-lui un nouvel accord.',
+            $item->expire() => 'Le dernier jour autorisé par l’école est passé. Demande-lui un nouvel accord.',
             $item->confirmed_at === null && ($blocage = $this->representation->motifBlocage($site)) !== null => $blocage,
-            $item->confirmed_at !== null && ! $this->confirmationValable($item, $site) => 'L’accès de la personne qui a confirmé a changé. Retirez cet accord, puis demandez-en un nouveau.',
+            $item->confirmed_at !== null && ! $this->confirmationValable($item, $site) => 'L’accès de la personne qui a confirmé a changé. Retire cet accord, puis demandes-en un nouveau.',
             $item->section === RubriquePublique::Telephone && CampusSectionProposal::query()->where('campus_id', $site->id)
                 ->where('section', 'telephone')->where('urgent', true)->whereIn('status', CampusSectionProposal::EN_COURS)
-                ->where('target_key', $item->payload['numero'])->exists() => 'Un retrait urgent de ce numéro est en cours. Terminez-le ou refusez-le d’abord.',
+                ->where('target_key', $item->payload['numero'])->exists() => 'Un retrait urgent de ce numéro est en cours. Termine-le ou refuse-le d’abord.',
             default => null,
         };
     }

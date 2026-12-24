@@ -15,7 +15,7 @@
     <p>
         @if ($mandat)<a href="{{ AdressesEcole::maPage($site, $mandat) }}">← Retour à Ma page</a> · @endif
         @if ($site->public_number)<a href="{{ $site->adressePublique() }}/">Voir la page publique</a> · @endif
-        <a href="#suivi">{{ $mandat ? 'En cours de vérification' : 'Suivi des propositions' }}</a>
+        <a href="#suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</a>
     </p>
     @if ($seul)
         <p>Cette école n’a pas de compte : tu publies toi-même, en notant d’où vient le renseignement.</p>
@@ -23,20 +23,20 @@
         <p>Cette école a un compte : tu prépares, elle confirme, puis tu publies.</p>
     @elseif (! $mandat)
         @if ($blocage && ! $errors->has('representation'))
-            <p class="attention">{{ $blocage }}</p>
+            <x-ui.message>{{ $blocage }}</x-ui.message>
         @endif
         @if ($aPublier)
-            <p class="attention">Cette page n’est pas encore en ligne. <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Publie-la d’abord</a>, puis ajoute ses formations.</p>
+            <x-ui.message>Cette page n’est pas encore en ligne. <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Publie-la d’abord</a>, puis ajoute ses formations.</x-ui.message>
         @endif
         <p>Choisis ce qui manque ou ce qui a changé. La demande restera dans ton espace jusqu’à ce que tu aies contacté l’établissement.</p>
     @endif
     @if ($cycles)
-        <a class="choix" href="{{ $lienPreparer('creer') }}">
+        <x-ui.ligne href="{{ $lienPreparer('creer') }}">
             <strong>{{ $direct ? 'Ajouter une formation' : 'Demander une formation manquante' }}</strong>
             <span>Sur ce site uniquement</span>
-        </a>
+        </x-ui.ligne>
     @else
-        <p class="attention">Les niveaux proposés sur ce site restent à confirmer avant l’ajout d’une formation.</p>
+        <x-ui.message>Les niveaux proposés sur ce site restent à confirmer avant l’ajout d’une formation.</x-ui.message>
     @endif
     <h2>Catalogue actuel</h2>
     @forelse ($formations as $formation)
@@ -60,14 +60,14 @@
             </details>
         </article>
     @empty
-        <p>Aucune formation affichée sur ce site pour le moment.</p>
+        <x-ui.vide>Aucune formation affichée sur ce site pour le moment.</x-ui.vide>
     @endforelse
     {{ $formations->links() }}
-    <h2 id="suivi">{{ $mandat ? 'En cours de vérification et suivi' : 'Suivi des propositions' }}</h2>
+    <h2 id="suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</h2>
     @forelse ($propositions as $item)
         @include('formations.suivi')
     @empty
-        <p>{{ $mandat ? 'Aucune demande pour le moment.' : 'Aucune proposition pour le moment.' }}</p>
+        <x-ui.vide>{{ $mandat ? 'Aucune demande pour le moment.' : 'Aucune proposition pour le moment.' }}</x-ui.vide>
     @endforelse
     {{ $propositions->fragment('suivi')->links() }}
     @if ($mandat)

@@ -32,9 +32,9 @@
         <strong>{{ \App\Models\SchoolEnquiry::SUJETS[$message->topic] }}@if ($message->context_label) · {{ $message->context_label }}@endif</strong>
         <span>
             @if ($nonLu)
-                <span class="pastille-etat pastille-urgent">Non lu</span>
+                <x-ui.etat ton="urgent">Non lu</x-ui.etat>
             @endif
-            <span class="pastille-etat {{ $classePastille }}">{{ $libelleEtat }}</span>
+            <x-ui.etat :ton="$classePastille">{{ $libelleEtat }}</x-ui.etat>
         </span>
     </span>
     <span class="choix-fil-lieu">{{ $message->destination }}</span>

@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Accès de l’équipe NTanova">
-    <p>La personne doit avoir confirmé son adresse. Seul un autre membre de l’équipe peut modifier vos accès.</p>
+    <p>La personne doit avoir confirmé son adresse. Seul un autre membre de l’équipe peut modifier tes accès.</p>
     <form method="POST" action="{{ route('admin.roles.modifier') }}">
         @csrf
         <label for="email">Adresse du compte</label>

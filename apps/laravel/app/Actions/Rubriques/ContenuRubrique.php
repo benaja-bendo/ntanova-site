@@ -38,6 +38,27 @@ final class ContenuRubrique
     public const FORMATS_PHOTO = ['image/jpeg', 'image/png', 'image/webp'];
 
     /** Ce qui autorise NTanova à montrer une image. Une image trouvée en ligne n'a pas sa place ici. */
+    /** Les noms lus à l'écran, repris tels quels dans les erreurs. */
+    private const NOMS = [
+        'identite' => ['label' => 'Libellé de ce site', 'name' => 'Nom officiel', 'acronym' => 'Sigle', 'kind' => 'Statut', 'founded_year' => 'Année de fondation',
+            'website_url' => 'Site web', 'facebook_url' => 'Page Facebook', 'facebook_public' => 'Afficher le lien Facebook sur la page publique'],
+        'localisation' => ['city' => 'Ville', 'district' => 'Arrondissement', 'neighbourhood' => 'Quartier', 'landmark' => 'Repère écrit pour trouver l’entrée',
+            'latitude' => 'Latitude', 'longitude' => 'Longitude', 'position_source' => 'Origine de la position'],
+        'enseignement' => ['cycles' => 'Cycles et niveaux enseignés sur ce site', 'cycles.*' => 'Cycles et niveaux enseignés sur ce site', 'teaching_languages' => 'Langues d’enseignement',
+            'teaching_languages.*' => 'Langues d’enseignement', 'shifts' => 'Horaires', 'shifts.*' => 'Horaires', 'curriculum_note' => 'Précision sur le programme', 'declared_on' => 'Date de déclaration'],
+        'equipements' => ['equipements' => 'Équipements sur place', 'observed_on' => 'Date de déclaration'],
+        'places_effectifs' => ['openings' => 'Disponibilité des places', 'class_sizes' => 'Effectifs par classe',
+            'show_openings_public' => 'Afficher les disponibilités de places sur la page publique', 'show_class_sizes_public' => 'Afficher les tranches d’effectifs sur la page publique'],
+        'mot_direction' => ['statement_body' => 'Mot de la direction', 'statement_stated_on' => 'Date de déclaration'],
+        'photos' => ['kind' => 'Emplacement', 'subject' => 'Sujet de la vue', 'caption' => 'Légende', 'alt_text' => 'Description alternative', 'fichier' => 'Image'],
+        'admissions' => ['school_year' => 'Année scolaire', 'where_to_apply' => 'Où déposer le dossier', 'on_site_only' => 'Dossiers reçus sur place uniquement', 'documents_text' => 'Pièces à fournir',
+            'etapes' => 'Calendrier', 'rentrees' => 'Calendrier', 'declared_on' => 'Date de déclaration par l’école'],
+        'agrements' => ['program_id' => 'Portée', 'kind' => 'Type de référence', 'custom_kind' => 'Précision', 'reference' => 'Référence exacte du document', 'evidence' => 'Preuve',
+            'issued_on' => 'Date du document', 'source_label' => 'Autorité ou source', 'source_url' => 'Lien officiel'],
+        'actualites' => ['kind' => 'Genre', 'title' => 'Titre', 'body' => 'Texte', 'published_on' => 'Date de publication', 'media_code' => 'Photo associée', 'media_caption' => 'Légende de la photo',
+            'provided_by_school' => 'Qui signe cette actualité ?', 'accord_qui' => 'Qui', 'accord_canal' => 'Canal', 'accord_le' => 'Date d’accord'],
+    ];
+
     public const DROITS_PHOTO = [
         'ntanova' => 'Prise par NTanova ou par un relais',
         'ecole' => 'Donnée par l’école pour sa page',
@@ -258,7 +279,7 @@ final class ContenuRubrique
             $cibleNorm = TelephoneCongo::normaliser($cible);
             if ($cibleNorm === null || ! in_array($cibleNorm, self::numerosAffiches($site), true)) {
                 throw ValidationException::withMessages([
-                    'cible' => 'Précisez exactement le numéro actuellement affiché sur ce site (format +242 ou local à 9 chiffres).',
+                    'cible' => 'Ce numéro n’est pas celui de la page : il faut le numéro affiché aujourd’hui, avec +242 ou en 9 chiffres.',
                 ]);
             }
 
@@ -329,7 +350,7 @@ final class ContenuRubrique
             'website_url' => ['nullable', 'string', 'max:300'],
             'facebook_url' => ['nullable', 'string', 'max:300'],
             'facebook_public' => ['nullable', 'boolean'],
-        ])->validate();
+        ], [], self::noms('identite'))->validate();
 
         $siteLabel = array_key_exists('label', $champs) ? self::texteOuActuel($donnees['label'] ?? null, $site->label) : $site->label;
 
@@ -388,15 +409,15 @@ final class ContenuRubrique
             'longitude' => ['nullable', 'numeric', 'between:10,20'],
             'position_source' => ['nullable', 'in:'.implode(',', array_keys(self::SOURCES_POSITION))],
         ], [
-            'city.required' => 'Indiquez la ville ou la localité.',
+            'city.required' => 'Il manque la ville ou la localité.',
             'latitude.between' => 'La latitude doit se situer en République du Congo (-6 à 5).',
             'longitude.between' => 'La longitude doit se situer en République du Congo (10 à 20).',
-        ])->validate();
+        ], self::noms('localisation'))->validate();
 
         $lat = isset($donnees['latitude']) && $donnees['latitude'] !== '' ? round((float) $donnees['latitude'], 6) : null;
         $lon = isset($donnees['longitude']) && $donnees['longitude'] !== '' ? round((float) $donnees['longitude'], 6) : null;
         if (($lat === null) !== ($lon === null)) {
-            throw ValidationException::withMessages(['latitude' => 'Renseignez à la fois la latitude et la longitude, ou laissez les deux vides.']);
+            throw ValidationException::withMessages(['latitude' => 'La latitude et la longitude vont ensemble : il faut les deux, ou aucune.']);
         }
 
         $sourceParDefaut = $surPlace ? null : 'carte_en_ligne';
@@ -443,9 +464,9 @@ final class ContenuRubrique
             'curriculum_note' => ['nullable', 'string', 'max:300'],
             'declared_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
         ], [
-            'cycles.required' => 'Choisissez au moins un cycle ou niveau d’enseignement.',
+            'cycles.required' => 'Il faut au moins un cycle ou un niveau d’enseignement.',
             'declared_on.before_or_equal' => 'La date de déclaration ne peut pas être dans le futur.',
-        ])->validate();
+        ], self::noms('enseignement'))->validate();
 
         $cycles = array_values(array_unique($donnees['cycles']));
         $retires = array_diff($site->cycles()->actifs()->pluck('cycle')->all(), $cycles);
@@ -454,7 +475,7 @@ final class ContenuRubrique
                 || $site->fees()->actifs()->whereIn('cycle', $retires)->exists();
             if ($bloques) {
                 throw ValidationException::withMessages([
-                    'cycles' => 'Retirez d’abord les formations ou tarifs rattachés aux cycles que vous souhaitez décocher.',
+                    'cycles' => 'Un cycle décoché a encore des formations ou des tarifs sur la page. Tant qu’ils y sont, il doit rester coché.',
                 ]);
             }
         }
@@ -524,7 +545,7 @@ final class ContenuRubrique
             'equipements' => ['required', 'array'],
         ], [
             'observed_on.before_or_equal' => 'La date de déclaration ne peut pas être dans le futur.',
-        ])->validate();
+        ], self::noms('equipements'))->validate();
 
         $faits = $retires = $refus = [];
         foreach (self::equipementsDuSite($site) as $cle => ['libelle' => $libelle, 'actuel' => $actuel]) {
@@ -543,7 +564,7 @@ final class ContenuRubrique
             // Seule la précision change : l'état affiché reste.
             $etat ??= $actuel === null ? null : self::etatConnu($actuel);
             if ($etat === null) {
-                $refus['equipements.'.$cle.'.value'] = 'Choisissez un état pour « '.$libelle.' », ou effacez la précision.';
+                $refus['equipements.'.$cle.'.value'] = 'Il manque un état pour « '.$libelle.' » : la précision seule ne suffit pas.';
             } elseif (! array_key_exists($etat, self::ETATS_EQUIPEMENT)) {
                 $refus['equipements.'.$cle.'.value'] = 'État d’équipement invalide pour « '.$libelle.' ».';
             } elseif ($note !== null && mb_strlen($note) > 120 && ! $memeNote) {
@@ -563,7 +584,7 @@ final class ContenuRubrique
             throw ValidationException::withMessages($refus);
         }
         if ($faits === [] && $retires === []) {
-            throw ValidationException::withMessages(['equipements' => 'Vous n’avez rien changé. Choisissez un état pour au moins un équipement.']);
+            throw ValidationException::withMessages(['equipements' => 'Rien n’a changé : il manque un état pour au moins un équipement.']);
         }
 
         return [
@@ -580,7 +601,7 @@ final class ContenuRubrique
     private function validerPlacesEffectifs(Campus $site, array $champs): array
     {
         $jour = self::jour();
-        Validator::make($champs, ['openings' => ['nullable', 'array'], 'class_sizes' => ['nullable', 'array']])->validate();
+        Validator::make($champs, ['openings' => ['nullable', 'array'], 'class_sizes' => ['nullable', 'array']], [], self::noms('places_effectifs'))->validate();
         $lignes = [];
         foreach (self::ANNONCES as $champ => $cles) {
             // Chaque ligne garde son rang dans le formulaire : le message tombe sous le bon champ.
@@ -610,14 +631,14 @@ final class ContenuRubrique
             'class_sizes.*.said_on' => $annonce,
         ], [
             '*.max' => 'Vingt annonces au plus.',
-            '*.*.cycle.*' => 'Choisissez un cycle de ce site.',
+            '*.*.cycle.*' => 'Il manque un cycle proposé sur ce site.',
             '*.*.level_label.max' => 'Quatre-vingts caractères au plus.',
             '*.*.detail.max' => 'Cent soixante caractères au plus.',
             '*.*.said_on.*' => 'La date d’annonce ne peut pas être dans le futur.',
-            'openings.*.state.*' => 'Choisissez l’état des places.',
-            'openings.*.expires_on.*' => 'Indiquez jusqu’à quand cette annonce est valable.',
-            'class_sizes.*.band.*' => 'Choisissez une tranche d’effectif.',
-        ])->validate();
+            'openings.*.state.*' => 'Il manque l’état des places.',
+            'openings.*.expires_on.*' => 'Il manque la date jusqu’à laquelle cette annonce est valable.',
+            'class_sizes.*.band.*' => 'Il manque une tranche d’effectif.',
+        ], self::noms('places_effectifs'))->validate();
 
         $apres = [
             'show_openings_public' => (bool) ($donnees['show_openings_public'] ?? false),
@@ -638,7 +659,7 @@ final class ContenuRubrique
                 }
                 $ligne['said_on'] = $saisie['said_on'] ?? $jour;
                 if (isset($ligne['expires_on']) && $ligne['expires_on'] < $ligne['said_on']) {
-                    throw ValidationException::withMessages([$champ.'.'.$rang.'.expires_on' => 'Cette date est passée : choisissez aujourd’hui ou plus tard.']);
+                    throw ValidationException::withMessages([$champ.'.'.$rang.'.expires_on' => 'Cette date est passée : il faut aujourd’hui ou un jour à venir.']);
                 }
                 $apres[$champ][] = $ligne;
             }
@@ -670,9 +691,9 @@ final class ContenuRubrique
             'statement_body' => ['required', 'string', 'max:600'],
             'statement_stated_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.$jour],
         ], [
-            'statement_body.required' => 'Rédigez le mot de la direction (600 caractères au plus).',
+            'statement_body.required' => 'Il manque le mot de la direction (600 caractères au plus).',
             'statement_stated_on.before_or_equal' => 'La date de déclaration ne peut pas être dans le futur.',
-        ])->validate();
+        ], self::noms('mot_direction'))->validate();
 
         return [
             'target_key' => 'mot',
@@ -693,12 +714,18 @@ final class ContenuRubrique
         return (int) min(12, UploadedFile::getMaxFilesize() / 1024 ** 2);
     }
 
+    /** @return array<string,string> */
+    private static function noms(string $rubrique): array
+    {
+        return array_map(fn (string $nom): string => "« {$nom} »", self::NOMS[$rubrique]);
+    }
+
     /** @return array{format:string,poids:string} Les mêmes mots avant l'envoi, dans le navigateur, et après. */
     public static function refusPhoto(): array
     {
         return [
-            'format' => 'Ce fichier n’est pas une photo. Choisissez une image JPEG, PNG ou WebP.',
-            'poids' => 'Cette photo est trop lourde. Choisissez-en une de '.self::photoMo().' Mo au plus.',
+            'format' => 'Ce fichier n’est pas une photo : il faut une image JPEG, PNG ou WebP.',
+            'poids' => 'Cette photo est trop lourde : il faut une image de '.self::photoMo().' Mo au plus.',
         ];
     }
 
@@ -717,19 +744,19 @@ final class ContenuRubrique
             'controle_personnes' => ['accepted'],
             'fichier' => ['bail', 'required', 'file', 'max:'.self::photoMo() * 1024, 'mimetypes:'.implode(',', self::FORMATS_PHOTO)],
         ], [
-            'kind.required' => 'Choisissez où ira cette photo.',
-            'droit.*' => 'Dites pourquoi cette photo peut paraître.',
-            'source.required' => 'Notez d’où vient cette photo, par exemple « Envoyée par le directeur le 20 décembre ».',
-            'controle_personnes.accepted' => 'Confirmez qu’aucun enfant ni personne reconnaissable n’apparaît et que la photo est autorisée.',
-            'fichier.required' => 'Choisissez une image (JPEG, PNG ou WebP).',
-            'fichier.uploaded' => 'La photo n’est pas arrivée en entier. Choisissez-la de nouveau : '.self::photoMo().' Mo au plus.',
+            'kind.required' => 'Il manque l’emplacement de cette photo.',
+            'droit.*' => 'Il manque la raison pour laquelle cette photo peut paraître.',
+            'source.required' => 'Il manque l’origine de cette photo, par exemple « Envoyée par le directeur le 20 décembre ».',
+            'controle_personnes.accepted' => 'Il manque la confirmation : aucun enfant ni personne reconnaissable n’apparaît, et la photo est autorisée.',
+            'fichier.required' => 'Il faut une image JPEG, PNG ou WebP.',
+            'fichier.uploaded' => 'La photo n’est pas arrivée en entier : il faut l’ajouter de nouveau, '.self::photoMo().' Mo au plus.',
             'fichier.max' => self::refusPhoto()['poids'],
             'fichier.mimetypes' => self::refusPhoto()['format'],
-        ])->validate();
+        ], self::noms('photos') + ['source' => $parEcole ? '« Origine de l’image »' : '« D’où elle vient »'])->validate();
 
         $kind = $donnees['kind'];
         if ($kind === 'gallery' && $site->media()->actifs()->where('kind', 'gallery')->count() >= self::GALERIE_MAX) {
-            throw ValidationException::withMessages(['kind' => 'Douze photos au plus dans la galerie : retirez-en une avant d’en ajouter une autre.']);
+            throw ValidationException::withMessages(['kind' => 'La galerie a déjà ses douze photos : il faut d’abord en retirer une.']);
         }
 
         $reel = $fichier?->getRealPath();
@@ -741,11 +768,11 @@ final class ContenuRubrique
             $preparee = (new GenererWebp)->handle($reel, CampusMedia::grandCote($kind));
         } catch (RepriseImpossible $e) {
             report($e);
-            throw ValidationException::withMessages(['fichier' => 'Cette photo est abîmée ou trop grande. Reprenez-la en qualité normale, ou choisissez-en une autre.']);
+            throw ValidationException::withMessages(['fichier' => 'Cette photo est abîmée ou trop grande : il faut une autre photo, ou la même en qualité normale.']);
         }
         ['width' => $largeur, 'height' => $hauteur] = $preparee;
         if (min($largeur, $hauteur) < self::PETIT_COTE[$kind]) {
-            throw ValidationException::withMessages(['fichier' => "Cette image est trop petite ({$largeur} × {$hauteur} pixels) : elle serait floue. Choisissez-en une d’au moins ".self::PETIT_COTE[$kind].' pixels de côté.']);
+            throw ValidationException::withMessages(['fichier' => "Cette image est trop petite ({$largeur} × {$hauteur} pixels) : elle serait floue. Il faut au moins ".self::PETIT_COTE[$kind].' pixels de côté.']);
         }
 
         $empreinte = hash('sha256', $preparee['image']);
@@ -818,14 +845,14 @@ final class ContenuRubrique
             'etapes' => ['nullable', 'array'],
             'rentrees' => ['nullable', 'array', 'max:3'],
         ], [
-            'school_year.regex' => 'Saisissez l’année au format 2026-2027 ou 2026.',
+            'school_year.regex' => 'L’année s’écrit comme 2026-2027, ou 2026.',
             'declared_on.before_or_equal' => 'La date de déclaration ne peut pas être dans le futur.',
-        ])->validate();
+        ], self::noms('admissions'))->validate();
 
         // Une année remplace celle du même nom en entier : il faut partir de ce que la page dit déjà.
         $annee = trim($donnees['school_year']);
         if (($donnees['target_key'] ?? null) !== $annee && collect($site->admissions ?? [])->contains('school_year', $annee)) {
-            throw ValidationException::withMessages(['school_year' => $annee.' figure déjà sur la page. Touchez « Modifier » à côté d’elle pour la corriger sans rien perdre.']);
+            throw ValidationException::withMessages(['school_year' => $annee.' figure déjà sur la page. Le lien « Modifier », à côté d’elle, permet de la corriger sans rien perdre.']);
         }
 
         $pieces = [];
@@ -854,7 +881,7 @@ final class ContenuRubrique
                 continue;
             }
             if ($debut === null || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $debut)) {
-                throw ValidationException::withMessages(['etapes.'.$cle.'.starts_on' => 'Indiquez une date de début valide pour « '.self::ETAPES_ADMISSION[$cle].' ».']);
+                throw ValidationException::withMessages(['etapes.'.$cle.'.starts_on' => 'Il manque une date de début valable pour « '.self::ETAPES_ADMISSION[$cle].' ».']);
             }
             if ($fin !== null && (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $fin) || $fin < $debut)) {
                 throw ValidationException::withMessages(['etapes.'.$cle.'.ends_on' => 'La date de fin de « '.self::ETAPES_ADMISSION[$cle].' » ne peut pas précéder le début.']);
@@ -877,7 +904,7 @@ final class ContenuRubrique
                 throw ValidationException::withMessages(['rentrees.'.$rang.'.label' => 'Chaque rentrée supplémentaire doit avoir un libellé de 40 caractères au plus.']);
             }
             if ($debut === null || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $debut)) {
-                throw ValidationException::withMessages(['rentrees.'.$rang.'.starts_on' => 'Indiquez une date de début valide pour la rentrée « '.$libelle.' ».']);
+                throw ValidationException::withMessages(['rentrees.'.$rang.'.starts_on' => 'Il manque une date de début valable pour la rentrée « '.$libelle.' ».']);
             }
             if ($fin !== null && (! preg_match('/^\d{4}-\d{2}-\d{2}$/', $fin) || $fin < $debut)) {
                 throw ValidationException::withMessages(['rentrees.'.$rang.'.ends_on' => 'La date de fin de « '.$libelle.' » ne peut pas précéder le début.']);
@@ -922,9 +949,9 @@ final class ContenuRubrique
             'source_label' => ['required', 'string', 'max:160'],
             'source_url' => ['nullable', 'string', 'max:300'],
         ], [
-            'evidence.required' => 'Précisez si vous avez vu le document.',
+            'evidence.required' => 'Il manque la preuve : le document a-t-il été vu ?',
             'issued_on.before_or_equal' => 'La date de délivrance ne peut pas être dans le futur.',
-        ])->validate();
+        ], self::noms('agrements'))->validate();
 
         $programId = self::textePropre($donnees['program_id'] ?? null);
         if ($programId !== null && ! $site->programs()->actifs()->whereKey($programId)->exists()) {
@@ -933,12 +960,12 @@ final class ContenuRubrique
 
         $customKind = $donnees['kind'] === 'autre' ? self::textePropre($donnees['custom_kind'] ?? null) : null;
         if ($donnees['kind'] === 'autre' && $customKind === null) {
-            throw ValidationException::withMessages(['custom_kind' => 'Précisez le type de référence administrative.']);
+            throw ValidationException::withMessages(['custom_kind' => 'Il manque la précision : de quelle référence s’agit-il ?']);
         }
 
         $issuedOn = self::textePropre($donnees['issued_on'] ?? null);
         if ($donnees['evidence'] === 'document_vu' && $issuedOn === null) {
-            throw ValidationException::withMessages(['issued_on' => 'Indiquez la date du document vu.']);
+            throw ValidationException::withMessages(['issued_on' => 'Il manque la date du document vu.']);
         }
 
         $url = self::urlHttps($donnees['source_url'] ?? null, 'source_url');
@@ -992,11 +1019,11 @@ final class ContenuRubrique
 
         $donnees = Validator::make($champs, $regles, [
             'published_on.before_or_equal' => 'La date de publication ne peut pas être dans le futur.',
-            'provided_by_school.required' => 'Dites qui signe cette actualité.',
-            'accord.accepted' => 'Confirmez l’accord de l’établissement pour publier cette actualité.',
-            'accord_le.required' => 'Indiquez la date d’accord de l’établissement avant toute publication.',
+            'provided_by_school.required' => 'Il manque la signature de cette actualité : l’école ou NTanova.',
+            'accord.accepted' => 'Il manque l’accord de l’établissement pour publier cette actualité.',
+            'accord_le.required' => 'Il manque la date d’accord de l’établissement : rien ne paraît sans elle.',
             'accord_le.before_or_equal' => 'La date d’accord ne peut pas être dans le futur.',
-        ])->validate();
+        ], self::noms('actualites'))->validate();
 
         $mediaCode = self::textePropre($donnees['media_code'] ?? null);
         if ($mediaCode !== null && ! $site->media()->actifs()->where('public_code', $mediaCode)->exists()) {
@@ -1524,7 +1551,7 @@ final class ContenuRubrique
         }
         if (! filter_var($propre, FILTER_VALIDATE_URL) || ! Str::startsWith($propre, ['https://', 'http://'])
             || parse_url($propre, PHP_URL_USER) !== null || parse_url($propre, PHP_URL_PASS) !== null) {
-            throw ValidationException::withMessages([$champ => 'Indiquez une adresse web valide (https://…).']);
+            throw ValidationException::withMessages([$champ => 'Cette adresse web n’est pas valable : elle commence par https://.']);
         }
 
         return $propre;

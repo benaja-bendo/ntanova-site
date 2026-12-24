@@ -68,6 +68,15 @@ export async function entree(page, alias, depart = site + '/mon-compte') {
   await remplirConnexion(page, alias);
 }
 
+/** Au téléphone, la sortie est dans « Plus » ; sur ordinateur, elle reste sous les yeux. */
+export async function sortir(page) {
+  const bouton = page.getByRole('button', { name: 'Se déconnecter', exact: true });
+  const plus = page.locator('.menu-local').getByRole('link', { name: 'Plus', exact: true });
+  await bouton.or(plus).first().waitFor();
+  if (!(await bouton.isVisible())) await plus.click();
+  await bouton.click();
+}
+
 export async function largeur(page) {
   const [contenu, fenetre] = await page.evaluate(() => [
     document.documentElement.scrollWidth,

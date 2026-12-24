@@ -115,7 +115,7 @@ test('une demande d’un seul champ montre un seul champ', function () {
     $equipements = ($this->proposer)('equipements', ['observed_on' => $this->jour, 'equipements' => ['eau' => ['value' => 'present'], 'cloture' => ['value' => 'absent']]]);
     expect(($this->lire)($equipements))->toContain('Clôture', '5 janvier 2026')->not->toContain('Eau');
     $date = ($this->proposer)('equipements', ['observed_on' => $this->jour, 'equipements' => ['eau' => ['value' => 'present'], 'cloture' => ['value' => 'present']]]);
-    expect(($this->lire)($date))->toContain('Seule la date change.', '5 janvier 2026')->not->toContain('Proposé');
+    expect(($this->lire)($date))->toContain('Seule la date change.', '5 janvier 2026')->not->toMatch('/Proposé(?!e)/u');
 });
 
 test('un retrait dit ce qui disparaîtra', function () {
@@ -131,7 +131,7 @@ test('un retrait dit ce qui disparaîtra', function () {
         ['agrements', ContenuRubrique::cleAgrement($acte), ['Arrêté 12', 'Couture', 'Ministère']],
         ['actualites', ContenuRubrique::cleActualite($article), ['Kermesse', 'Dimanche dans la cour.']],
     ] as [$section, $cible, $mots]) {
-        expect(($this->lire)(($this->retirer)($section, $cible)))->toContain('Ne figurera plus sur la page', ...$mots)->not->toContain('Proposé');
+        expect(($this->lire)(($this->retirer)($section, $cible)))->toContain('Ne figurera plus sur la page', ...$mots)->not->toMatch('/Proposé(?!e)/u');
     }
 
     $numero = app(ProposerRubrique::class)->retirerEnUrgence($this->mandat->user, $this->site->id, 'telephone', '060000009', 'Numéro erroné', $this->mandat->id);

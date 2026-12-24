@@ -11,11 +11,11 @@
             </div>
         </a>
     @empty
-        <section class="dossier">
+        <x-ui.bloc>
             <h2>Aucun accès actif</h2>
             <p>Les invitations et le suivi de vos demandes se trouvent dans votre compte personnel.</p>
-            <a class="action" href="{{ route('mon-compte') }}#invitations">Voir mes invitations</a>
-        </section>
+            <x-ui.bouton href="{{ route('mon-compte') }}#invitations">Voir mes invitations</x-ui.bouton>
+        </x-ui.bloc>
         @if(\App\Support\ServicesScolaires::actif())
             <p><a class="lien-compte" href="{{ route('scolarite.demandes') }}">Rejoindre une école</a></p>
         @endif

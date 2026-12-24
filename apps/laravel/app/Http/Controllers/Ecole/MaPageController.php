@@ -111,7 +111,7 @@ final class MaPageController extends Controller
         /** @param iterable<int, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement> $publiees */
         $statut = function (bool $rempli, int $attente, iterable $publiees = []) use ($estPubliee, $mandat): array {
             if ($attente > 0) {
-                return ['classe' => 'pastille-attente', 'libelle' => $attente.' en vérification'];
+                return ['classe' => 'pastille-attente', 'libelle' => Enseignement::nombre($attente, 'demande en cours', 'demandes en cours')];
             }
             // Un retrait constaté ne décrit pas ce qui reste en ligne dans la rubrique.
             $derniere = collect($publiees)->reject(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item->estRetrait() && $item->estEnLigne())->sortByDesc(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): array => [
@@ -246,6 +246,7 @@ final class MaPageController extends Controller
 
         // Un refus se lit sur sa carte, avec sa raison. Une demande encore ouverte garde la première place.
         $refus = $this->derniersRefus($site, $mandat);
+        $refusees = [];
         foreach ($groupes as $titre => $cartes) {
             foreach ($cartes as $rang => $carte) {
                 $dernier = $refus[$carte['cle']] ?? null;
@@ -255,6 +256,27 @@ final class MaPageController extends Controller
                 $groupes[$titre][$rang] = ['refus' => $dernier, 'url' => $dernier['url'] ?? $carte['url'].'#suivi',
                     'statut' => $carte['statut']['classe'] === 'pastille-attente' ? $carte['statut'] : ['classe' => 'pastille-urgent', 'libelle' => 'Demande refusée'],
                 ] + $carte;
+                if ($mandat) {
+                    if ($dernier['item'] instanceof ProgramProposal && ($offre = $site->programs->find($dernier['item']->program_id))) {
+                        $dernier['item']->setRelation('formation', $offre);
+                    }
+                    $refusees[] = [
+                        'circuit' => 'refus',
+                        'titre' => $carte['titre'],
+                        'resume' => match (true) {
+                            $dernier['item'] instanceof CampusSectionProposal => ContenuRubrique::detail($dernier['item']),
+                            $dernier['item'] instanceof ProgramProposal => ElementFormation::resume($dernier['item']),
+                            $dernier['item'] instanceof PageProposal => PageProposal::libelle($dernier['item']->shifts),
+                            default => implode(' · ', $dernier['item']->lignes()),
+                        },
+                        'etat' => $dernier['item']->etat(true),
+                        'pastille' => 'pastille-urgent',
+                        'urgent' => false,
+                        'url' => $groupes[$titre][$rang]['url'],
+                        'apercu_url' => null,
+                        'motif' => $dernier['motif'],
+                    ];
+                }
             }
         }
 
@@ -275,6 +297,8 @@ final class MaPageController extends Controller
         $suivisUnifies = $this->unifierSuivis($site, $mandat, $mandat ? $rubriquesOuvertes->reject($attendEcole) : $rubriquesOuvertes,
             $mandat ? $formationsSuivies->reject($attendEcole) : $formationsSuivies, $horairesSuivis,
             $accordsEnCours->flatten()->concat($accordsAVerifier->flatten()));
+        // L'école lit d'abord ce qui lui est revenu ; un refus sort de la liste dès qu'elle renvoie quelque chose.
+        $suivisUnifies = [...$refusees, ...$suivisUnifies];
 
         // Ce qu'un retrait urgent masque déjà ne se propose pas à un second retrait.
         $mediasRetirables = $site->media->concat($peutCommun && $logo ? collect([$logo]) : collect())
@@ -478,15 +502,15 @@ final class MaPageController extends Controller
     /**
      * Le dernier refus de chaque carte, tant qu'aucune demande n'a été envoyée ou publiée depuis.
      *
-     * @return array<string, array{le:Carbon, motif:string, url:?string}>
+     * @return array<string, array{le:Carbon, motif:string, url:?string, item:CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement}>
      */
     private function derniersRefus(Campus $site, ?SchoolMembership $mandat): array
     {
         $refus = $depuis = [];
-        $noter = function (string $cle, ?Carbon $refuse, string $motif, array $suites, ?string $url = null) use (&$refus, &$depuis): void {
+        $noter = function (string $cle, ?Carbon $refuse, string $motif, array $suites, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item, ?string $url = null) use (&$refus, &$depuis): void {
             $depuis[$cle] = max($depuis[$cle] ?? null, ...$suites);
             if ($refuse && (! isset($refus[$cle]) || $refuse->gt($refus[$cle]['le']))) {
-                $refus[$cle] = ['le' => $refuse, 'motif' => $motif, 'url' => $url];
+                $refus[$cle] = ['le' => $refuse, 'motif' => $motif, 'url' => $url, 'item' => $item];
             }
         };
         $raison = fn (?array $dialogue): string => (string) (collect($dialogue)->where('geste', 'refuser')->last()['texte'] ?? '');
@@ -495,19 +519,19 @@ final class MaPageController extends Controller
         foreach (CampusSectionProposal::query()->where('campus_id', $site->id)->get() as $item) {
             $lisible = $mandat === null || $item->parEcole();
             $noter($item->section, $lisible && $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue),
-                [$lisible ? $item->created_at : null, $item->published_at]);
+                [$lisible ? $item->created_at : null, $item->published_at], $item);
         }
         foreach (ProgramProposal::query()->where('campus_id', $site->id)->whereNotNull('proposed_at')->get() as $item) {
             $lisible = $mandat === null || $item->parEcole();
             $noter('formations', $lisible && $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue),
-                [$lisible ? $item->proposed_at : null, $item->published_at]);
+                [$lisible ? $item->proposed_at : null, $item->published_at], $item);
         }
         foreach (PageProposal::query()->where('campus_id', $site->id)->get() as $item) {
-            $noter('enseignement', $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue), [$item->created_at],
+            $noter('enseignement', $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue), [$item->created_at], $item,
                 $mandat ? route('horaires.fiche', [$mandat, $site]) : route('admin.publication.index'));
         }
         foreach (PublicationAgreement::query()->where('campus_id', $site->id)->get() as $item) {
-            $noter($item->section->value, $item->status === 'refuse' ? $item->closed_at : null, (string) $item->answer, [$item->created_at, $item->published_at]);
+            $noter($item->section->value, $item->status === 'refuse' ? $item->closed_at : null, (string) $item->answer, [$item->created_at, $item->published_at], $item);
         }
 
         return array_filter($refus, fn (array $dernier, string $cle): bool => ! $depuis[$cle]?->gt($dernier['le']), ARRAY_FILTER_USE_BOTH);

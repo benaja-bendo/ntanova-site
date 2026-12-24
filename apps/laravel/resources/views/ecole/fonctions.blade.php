@@ -5,10 +5,10 @@
     @if ($fonctions->count())
         <h2>Fonctions existantes</h2>
         @foreach ($fonctions as $f)
-            <a class="choix" href="{{ AdressesEcole::fonctions($direction, ['fonction' => $f->id]) }}">
+            <x-ui.ligne href="{{ AdressesEcole::fonctions($direction, ['fonction' => $f->id]) }}">
                 <strong>{{ $f->name }}</strong>
                 <span>{{ $f->campus?->displayName($sites) ?? 'Tous les sites' }} · version {{ $f->revision }}</span>
-            </a>
+            </x-ui.ligne>
         @endforeach
     @endif
     <h2>Créer à partir d’un modèle</h2>
@@ -20,7 +20,7 @@
     <form method="post" class="dossier" action="{{ AdressesEcole::fonctionsAdapter($direction) }}">
         @csrf
         <h2>{{ $fonction ? 'Modifier la version '.$fonction->revision : 'Nouvelle fonction' }}</h2>
-        @if ($ancienne)<p class="attention">Vous reprenez la version {{ $ancienne->revision }}. Les autres versions seront conservées.</p>@endif
+        @if ($ancienne)<x-ui.message>Vous reprenez la version {{ $ancienne->revision }}. Les autres versions seront conservées.</x-ui.message>@endif
         <input type="hidden" name="modele" value="{{ $modele }}">
         <input type="hidden" name="revision" value="{{ $fonction?->revision ?? 0 }}">
         @if ($fonction)<input type="hidden" name="fonction" value="{{ $fonction->id }}">@endif

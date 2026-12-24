@@ -154,6 +154,6 @@ test('répondre sans choisir de démarche ramène au diagnostic avec la consigne
     $agent = agentInterne('assistance');
     $url = route('aide.assistance.consulter', $item);
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->from($url)->post($url, ['revision' => 1, 'geste' => 'repondre'])
-        ->assertRedirect($url)->assertSessionHasErrors(['reponse' => 'Choisissez la prochaine démarche avant de répondre.']);
+        ->assertRedirect($url)->assertSessionHasErrors(['reponse' => 'Choisis la prochaine démarche avant de répondre.']);
     expect($item->fresh()->status)->toBe('ouverte');
 });

@@ -76,8 +76,8 @@ final class IndicateursAdmin
                 'lien' => route('admin.rubriques.index', ['urgent' => 1]),
                 'lien_libelle' => 'Ouvrir les retraits urgents',
                 'details' => [
-                    ['libelle' => 'En attente de décision ou diffusion', 'valeur' => $urgencesEnCours, 'lien' => route('admin.rubriques.index', ['urgent' => 1, 'statut' => 'en_cours'])],
-                    ['libelle' => 'Publiées, à vérifier sur la page', 'valeur' => $urgencesAVerifier, 'lien' => route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1])],
+                    ['libelle' => 'À relire ou à publier', 'valeur' => $urgencesEnCours, 'lien' => route('admin.rubriques.index', ['urgent' => 1, 'statut' => 'en_cours'])],
+                    ['libelle' => 'À vérifier', 'valeur' => $urgencesAVerifier, 'lien' => route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1])],
                 ],
             ];
         }
@@ -150,23 +150,23 @@ final class IndicateursAdmin
             $premEchec = CampusPublicationProposal::query()->where('status', 'echec')->whereHas('campus', fn ($q) => $q->active())->count();
 
             $detailsModifs = [
-                ['libelle' => $relecture ? 'Rubriques à relire ou diffuser' : 'Rubriques acceptées à diffuser', 'valeur' => $rubRelire + $rubDiffuser, 'lien' => route('admin.rubriques.index')],
-                ['libelle' => $relecture ? 'Formations à relire ou diffuser' : 'Formations acceptées à diffuser', 'valeur' => $formRelire + $formDiffuser, 'lien' => route('admin.formations.index')],
+                ['libelle' => $relecture ? 'Rubriques à relire ou à publier' : 'Rubriques à publier', 'valeur' => $rubRelire + $rubDiffuser, 'lien' => route('admin.rubriques.index')],
+                ['libelle' => $relecture ? 'Formations à relire ou à publier' : 'Formations à publier', 'valeur' => $formRelire + $formDiffuser, 'lien' => route('admin.formations.index')],
             ];
             if ($relecture) {
                 $detailsModifs[] = ['libelle' => 'Horaires à relire', 'valeur' => $horRelire, 'lien' => route('admin.relecture')];
             }
             if ($publication) {
-                $detailsModifs[] = ['libelle' => 'Horaires acceptés à diffuser', 'valeur' => $horDiffuser, 'lien' => route('admin.publication.index')];
+                $detailsModifs[] = ['libelle' => 'Horaires à publier', 'valeur' => $horDiffuser, 'lien' => route('admin.publication.index')];
             }
             if ($decision || $publication) {
-                $detailsModifs[] = ['libelle' => 'Accords à vérifier ou diffuser', 'valeur' => $accVerifier + $accDiffuser, 'lien' => route('admin.accords')];
+                $detailsModifs[] = ['libelle' => 'Accords à relire ou à publier', 'valeur' => $accVerifier + $accDiffuser, 'lien' => route('admin.accords')];
             }
 
             $totalConstater = $rubConstater + $formConstater + $horConstater + $accConstater + $premConstater;
             $totalEchec = $rubEchec + $formEchec + $horEchec + $accEchec + $premEchec;
-            $detailsModifs[] = ['libelle' => 'Publiées, vérification prévue (tous circuits)', 'valeur' => $totalConstater, 'lien' => route('admin.historique', ['statut' => 'diffusee'])];
-            $detailsModifs[] = ['libelle' => 'Toujours pas visibles (tous circuits)', 'valeur' => $totalEchec, 'lien' => route('admin.historique', ['statut' => 'echec'])];
+            $detailsModifs[] = ['libelle' => 'À vérifier, contrôle prévu', 'valeur' => $totalConstater, 'lien' => route('admin.historique', ['statut' => 'diffusee'])];
+            $detailsModifs[] = ['libelle' => 'À vérifier, pas encore visibles', 'valeur' => $totalEchec, 'lien' => route('admin.historique', ['statut' => 'echec'])];
 
             $totalModifs = array_sum(array_map(static fn (array $d): int => (int) $d['valeur'], $detailsModifs));
             // Rien à faire pour NTanova tant que l'école n'a pas répondu.
@@ -186,7 +186,7 @@ final class IndicateursAdmin
             $blocs[] = [
                 'cle' => 'modifications',
                 'titre' => 'Modifications et publications de pages',
-                'definition' => 'Somme exacte des éléments ouverts dans votre périmètre (rubriques, formations, horaires, accords et vérifications de la page), reliée à chaque file dédiée.',
+                'definition' => 'Somme exacte des éléments ouverts dans ton périmètre (rubriques, formations, horaires, accords et vérifications de la page), reliée à chaque file dédiée.',
                 'total' => $totalModifs,
                 'unite' => 'élément(s)',
                 'lien' => route('admin.rubriques.index'),
@@ -251,7 +251,7 @@ final class IndicateursAdmin
             $blocs[] = [
                 'cle' => 'acces',
                 'titre' => 'Accès, représentation et assistance',
-                'definition' => 'Dossiers d’accès, représentation, gouvernance, candidatures et assistance filtrés selon vos droits.',
+                'definition' => 'Dossiers d’accès, représentation, gouvernance, candidatures et assistance filtrés selon tes droits.',
                 'total' => $totalAcces,
                 'unite' => 'dossier(s)',
                 'lien' => $acces ? route('admin.representation.index') : route('aide.assistance.index'),

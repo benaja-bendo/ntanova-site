@@ -36,7 +36,7 @@ final class VerifierRepresentationSite
     public function exigerSansCompte(Campus $site): void
     {
         if ($this->ecoleConfirme($site)) {
-            throw ValidationException::withMessages(['representation' => 'Cette école a maintenant un compte : envoyez-lui cette demande, elle la confirmera.']);
+            throw ValidationException::withMessages(['representation' => 'Cette école a maintenant un compte : envoie-lui cette demande, elle la confirmera.']);
         }
     }
 
@@ -80,7 +80,7 @@ final class VerifierRepresentationSite
             ->exists();
 
         if ($aDemandeRepresentation) {
-            return 'Une personne demande à représenter cette école. Traitez d’abord sa demande.';
+            return 'Une personne demande à représenter cette école. Traite d’abord sa demande.';
         }
 
         $aLitige = GovernanceCase::query()
@@ -100,7 +100,7 @@ final class VerifierRepresentationSite
             ->exists();
 
         if ($aInvitation) {
-            return 'Une invitation attend la réponse de cette école. Attendez sa réponse, ou annulez l’invitation.';
+            return 'Une invitation attend la réponse de cette école. Attends sa réponse, ou annule l’invitation.';
         }
 
         return null;

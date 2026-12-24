@@ -163,7 +163,7 @@ it('signe une actualité par celui qui l’a écrite, sans le deviner', function
     $actualite = ['kind' => 'rentree', 'title' => 'Portes ouvertes', 'body' => 'Samedi à 9 h.', 'published_on' => $this->jour,
         'accord_qui' => 'directeur', 'accord_canal' => array_key_first(ContenuRubrique::CANAUX_ACCORD), 'accord_le' => $this->jour];
     $enregistrer = route('admin.rubriques.enregistrer', [$this->site, 'actualites']);
-    ($this->ntanova)()->post($enregistrer, $actualite)->assertSessionHasErrors(['provided_by_school' => 'Dites qui signe cette actualité.']);
+    ($this->ntanova)()->post($enregistrer, $actualite)->assertSessionHasErrors(['provided_by_school' => 'Il manque la signature de cette actualité : l’école ou NTanova.']);
     foreach (['0' => 'Portes ouvertes', '1' => 'Texte reçu de la direction'] as $signature => $titre) {
         ($this->ntanova)()->post($enregistrer, ['provided_by_school' => $signature, 'title' => $titre] + $actualite)->assertSessionHasNoErrors();
         $item = CampusSectionProposal::query()->where('status', 'a_confirmer')->sole();

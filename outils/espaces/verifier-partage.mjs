@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { expect } from '@playwright/test';
-import { dansChrome, site, relais, ecole, tel, bureau, entree, appel } from './chrome.mjs';
+import { dansChrome, site, relais, ecole, tel, bureau, entree, appel, sortir } from './chrome.mjs';
 import { administrer } from './admin.mjs';
 import {
   collecter,
@@ -45,7 +45,7 @@ async function ouvrirHorsReseau(profil, taille, alias, nom) {
 async function quitter(c, origine) {
   const autre = await c.newPage();
   await autre.goto(origine === site ? site + '/mon-compte' : ecole + '/');
-  await bouton(autre, 'Se déconnecter').click();
+  await sortir(autre);
   await autre.waitForURL(site + '/');
   await autre.close();
 }

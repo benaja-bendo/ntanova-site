@@ -231,7 +231,7 @@ final class CatalogueController extends Controller
 
             return $choix['geste'] === 'meme'
                 ? to_route('admin.catalogue.site', $choix['site'])->with('status', 'Rien n’a été créé : cette école est déjà enregistrée.')
-                : redirect()->to(route('admin.catalogue.index').'#creer-site')->with('status', 'Ajoutez un site à '.$choix['site']->institution?->name.' : vérifiez le lieu, puis enregistrez.')
+                : redirect()->to(route('admin.catalogue.index').'#creer-site')->with('status', 'Ajoute un site à '.$choix['site']->institution?->name.' : vérifie le lieu, puis enregistre.')
                     ->withInput(['institution_id' => $choix['site']->institution_id] + $request->except(['nom', 'type', 'reponse', 'raison', 'vues', 'compare', 'portee', '_token']));
         }
         // Répondre devant les fiches qui ressemblent, c'est avoir comparé.
@@ -254,9 +254,9 @@ final class CatalogueController extends Controller
             'portee' => ['sometimes', 'accepted'],
             ...ReconnaitreEcole::REPONSE,
         ], [
-            'compare.accepted' => 'Vérifiez d’abord que l’école ou ce site n’existe pas déjà dans le catalogue.',
-            'nom.required_without' => 'Écrivez le nom de l’école, ou choisissez un établissement existant.',
-            'type.required_without' => 'Choisissez le statut de l’école.',
+            'compare.accepted' => 'Vérifie d’abord que l’école ou ce site n’existe pas déjà dans le catalogue.',
+            'nom.required_without' => 'Écris le nom de l’école, ou choisis un établissement existant.',
+            'type.required_without' => 'Choisis le statut de l’école.',
         ]);
 
         try {
@@ -276,7 +276,7 @@ final class CatalogueController extends Controller
                         || $ecole->titres()->whereNull('campus_id')->whereNull('revoked_at')->exists())
                     && ! ($champs['portee'] ?? false)) {
                     throw ValidationException::withMessages([
-                        'portee' => 'Vérifiez les droits existants sur tout l’établissement avant l’ajout.',
+                        'portee' => 'Vérifie les droits existants sur tout l’établissement avant l’ajout.',
                     ]);
                 }
 
@@ -322,7 +322,7 @@ final class CatalogueController extends Controller
         }
 
         return $fait instanceof PublicRequest
-            ? $this->retourAuMessage($fait, 'Ce message a son école. Rien ne paraît sans votre relecture.')
+            ? $this->retourAuMessage($fait, 'Ce message a son école. Rien ne paraît sans ta relecture.')
             : to_route('admin.catalogue.index')->with('status', 'Site ajouté en brouillon ('.$fait->displayName().').');
     }
 

@@ -26,17 +26,17 @@
     <summary>Changer mon adresse e-mail</summary>
     @if ($personne->password)
         @if ($adresseEnAttente)
-            <p class="attention">En attente : <strong>{{ $adresseEnAttente }}</strong>. Si elle peut servir, un courrier y est parti : ouvrez son lien dans l’heure. Rien reçu ? Vérifiez l’adresse et les courriers indésirables, puis recommencez.</p>
+            <x-ui.message>En attente : <strong>{{ $adresseEnAttente }}</strong>. Si elle peut servir, un courrier y est parti : ouvrez son lien dans l’heure. Rien reçu ? Vérifiez l’adresse et les courriers indésirables, puis recommencez.</x-ui.message>
         @endif
         <p>Vous entrez aujourd’hui avec <strong>{{ $personne->email }}</strong>. Elle reste valable jusqu’à la confirmation de la nouvelle, puis elle n’ouvrira plus votre compte. Vos accès aux écoles ne changent pas.</p>
         @if ($personne->google_subject)
             <p>Le bouton Google ne reconnaît que l’adresse actuelle : ensuite, entrez avec la nouvelle adresse et votre mot de passe.</p>
         @endif
         @if ($invitations->isNotEmpty())
-            <p class="attention">Une invitation reçue à cette adresse y reste liée : répondez-y avant de changer.</p>
+            <x-ui.message>Une invitation reçue à cette adresse y reste liée : répondez-y avant de changer.</x-ui.message>
         @endif
         @if (config('espaces.simulation'))
-            <p class="attention">Essai local. Utilisez une adresse en @exemple.test.</p>
+            <x-ui.message>Essai local. Utilisez une adresse en @exemple.test.</x-ui.message>
         @endif
         <form method="POST" action="{{ route('user-profile-information.update') }}">
             @csrf

@@ -1,7 +1,7 @@
 @props(['conflit', 'ecole' => false, 'assistee' => false, 'annuler' => false, 'refuser' => false, 'preciser' => false, 'nouvelle' => null])
 @use('App\Actions\Pages\ConflitElement')
 {{-- Une demande dépassée : ce qui a changé, ce qui est en ligne, et seulement les gestes que la carte propose. --}}
-<p class="attention">
+<x-ui.message>
     {{ $conflit->message() }}<br>
     @if ($ecole)
         {{ $assistee ? ConflitElement::NOUVELLE_VERSION : ConflitElement::DEPASSEE }}
@@ -16,7 +16,7 @@
     @else
         Elle ne peut plus être publiée telle quelle.
     @endif
-</p>
+</x-ui.message>
 @if ($nouvelle)
-    <p><a class="action-secondaire" href="{{ $nouvelle }}">Envoyer une nouvelle demande</a></p>
+    <p><x-ui.bouton href="{{ $nouvelle }}" second>Envoyer une nouvelle demande</x-ui.bouton></p>
 @endif

@@ -2,10 +2,10 @@
     <p class="indication">Le courrier reste sur ce Mac. Seul le dernier message demandé depuis ce navigateur est visible ici.</p>
     @php($message = session('demonstration.courrier'))
     @if ($message && $message['date'] > now()->subHour()->timestamp)
-        <section class="dossier">
+        <x-ui.bloc>
             <p>Pour <strong>{{ $message['adresse'] }}</strong></p>
-            <a class="choix" href="{{ $message['lien'] }}">{{ $message['titre'] }}</a>
-        </section>
+            <x-ui.ligne href="{{ $message['lien'] }}">{{ $message['titre'] }}</x-ui.ligne>
+        </x-ui.bloc>
     @else
         <p>Aucun message récent dans cette session.</p>
     @endif

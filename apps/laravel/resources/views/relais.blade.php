@@ -37,7 +37,7 @@
             @endif
         </article>
     @empty
-        <p>Vous n’avez transmis aucun relevé.</p>
+        <x-ui.vide>Vous n’avez transmis aucun relevé.</x-ui.vide>
     @endforelse
     {{ $fiches->links() }}
 </x-mise-en-page>

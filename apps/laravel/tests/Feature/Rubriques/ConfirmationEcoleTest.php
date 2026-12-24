@@ -73,7 +73,7 @@ test('l’école confirme ce que NTanova a préparé, puis le fondateur publie s
         ->assertSeeTextInOrder(['À confirmer', 'Rien ne change sans votre accord', 'Lire la correction et répondre', 'Ma page'])->assertSee($this->maPage.'#a-confirmer');
     $this->get($this->maPage)->assertOk()
         ->assertSeeTextInOrder(['À confirmer (1)', 'Localisation', 'Portail vert', $this->repere, 'Confirmer', 'Refuser'])
-        ->assertDontSeeText('En cours de vérification (')->assertDontSeeText('Appel de la directrice')->assertDontSee($this->fondateur->email);
+        ->assertDontSeeText('Vos demandes (')->assertDontSeeText('Appel de la directrice')->assertDontSee($this->fondateur->email);
 
     ($this->repondre)($item, 'confirmer')->assertRedirect($this->maPage)->assertSessionHas('status', 'Merci, c’est confirmé. NTanova va mettre la page à jour. Vous verrez ici quand ce sera fait.');
     $item->refresh();

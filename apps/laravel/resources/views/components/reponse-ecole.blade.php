@@ -1,19 +1,10 @@
-@props(['item', 'action', 'conflit' => null, 'autorise' => true])
-@use('App\Support\Enseignement')
+@props(['item', 'action', 'autorise' => true])
 {{-- L'école répond à une correction préparée par NTanova. Refuser demande une raison, et se tient loin de Confirmer. --}}
 @if ($item->author_id === auth()->id())
-    <p class="attention">Vous avez préparé cette correction : une autre personne de l’école doit y répondre.</p>
+    <x-ui.message>Vous avez préparé cette correction : une autre personne de l’école doit y répondre.</x-ui.message>
 @elseif (! $autorise)
-    <p class="attention">Ce renseignement est commun à tous les sites de votre école : la direction de l’établissement doit y répondre.</p>
+    <x-ui.message>Ce renseignement est commun à tous les sites de votre école : la direction de l’établissement doit y répondre.</x-ui.message>
 @else
-    <p>Rien ne change sur la page sans votre accord. Répondez avant le {{ Enseignement::date($item->confirmation_due_at) }}. Sans réponse, la page reste comme elle est.</p>
-    @unless ($conflit)
-        <form method="post" action="{{ $action }}">
-            @csrf
-            <input type="hidden" name="revision" value="{{ $item->revision }}">
-            <button name="geste" value="confirmer">Confirmer</button>
-        </form>
-    @endunless
     <details class="reponse-refus" @if (old('demande') === $item->id && old('geste') === 'refuser') open @endif>
         <summary>Refuser</summary>
         <form method="post" action="{{ $action }}">

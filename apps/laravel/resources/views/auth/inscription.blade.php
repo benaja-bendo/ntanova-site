@@ -5,7 +5,7 @@
         <p>Un même compte vous permet de retrouver vos écoles et vos demandes. Chaque accès est accordé séparément.</p>
     @endif
     @if (config('espaces.simulation'))
-        <p class="attention">Essai local. Utilisez un nom fictif et une adresse en @exemple.test.</p>
+        <x-ui.message>Essai local. Utilisez un nom fictif et une adresse en @exemple.test.</x-ui.message>
     @endif
     <form method="POST" action="{{ route('register.store') }}" data-sans-garde>
         @csrf

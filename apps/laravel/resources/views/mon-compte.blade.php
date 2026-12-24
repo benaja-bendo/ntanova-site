@@ -10,7 +10,7 @@
         <a class="lien-compte" href="{{ route('annuaire') }}/">Voir l’annuaire</a>
     </div>
     @if ($question)
-        <a class="choix" href="{{ $question['url'] }}"><strong>Reprendre votre question pour {{ $question['ecole'] }}</strong>@if ($question['libelle'])<span>{{ $question['libelle'] }}</span>@endif</a>
+        <x-ui.ligne href="{{ $question['url'] }}"><strong>Reprendre votre question pour {{ $question['ecole'] }}</strong>@if ($question['libelle'])<span>{{ $question['libelle'] }}</span>@endif</x-ui.ligne>
     @endif
     <nav class="sections-compte" aria-label="Dans mon compte">
         <a href="#espaces">Mes espaces</a>
@@ -29,12 +29,12 @@
         </form>
     @endforeach
     @forelse ($ecoles as $ecole)
-        <a class="choix" href="{{ route('ecole.choisir', $ecole) }}"><strong>{{ $ecole->name }}</strong><span>Accéder à mon école</span></a>
+        <x-ui.ligne href="{{ route('ecole.choisir', $ecole) }}"><strong>{{ $ecole->name }}</strong><span>Accéder à mon école</span></x-ui.ligne>
         @foreach($ecole->campuses as $site)
             <a class="lien-compte" href="{{ $site->adressePublique() }}/">Voir la page publique · {{ $site->label ?: $site->city }} (nº {{ $site->public_number }})</a>
         @endforeach
     @empty
-        <p>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</p>
+        <x-ui.vide>Aucun accès actif. Vous pouvez accepter une invitation adressée à votre compte.</x-ui.vide>
     @endforelse
     @if ($fonctionSuspendue)
         <p>Une ou plusieurs de vos fonctions sont suspendues. Consultez le détail dans « Mes accès et mes départs ».</p>
@@ -42,8 +42,8 @@
     <p><a class="lien-compte" href="{{ route('acces.index') }}">Mes accès et mes départs</a></p>
     @if ($administration || $relais)
         <h2>Mes espaces NTanova</h2>
-        @if ($administration)<a class="choix" href="{{ route('admin') }}">Administration</a>@endif
-        @if ($relais)<a class="choix" href="{{ route('relais') }}">Espace relais</a>@endif
+        @if ($administration)<x-ui.ligne href="{{ route('admin') }}">Administration</x-ui.ligne>@endif
+        @if ($relais)<x-ui.ligne href="{{ route('relais') }}">Espace relais</x-ui.ligne>@endif
     @endif
     </section>
     <h2 id="invitations">Invitations reçues</h2>
@@ -71,7 +71,7 @@
         </li>
         @if ($loop->last)</ul>@endif
     @empty
-        <p>Aucune invitation en attente.</p>
+        <x-ui.vide>Aucune invitation en attente.</x-ui.vide>
     @endforelse
 
     <h2 id="demandes">Mes demandes</h2>
@@ -115,7 +115,7 @@
     @include('mon-compte.reglages')
 
     <h2>Double vérification et sessions</h2>
-    <section class="dossier">
+    <x-ui.bloc>
         <h3>Autres appareils connectés</h3>
         <p>En cas de perte d’appareil ou de connexion sur un ordinateur partagé, fermez toutes vos autres sessions sans quitter cet appareil.</p>
         <form method="POST" action="{{ route('mon-compte.sessions.fermer') }}">
@@ -127,7 +127,7 @@
             @endif
             <button type="submit" class="secondaire">Fermer mes autres sessions</button>
         </form>
-    </section>
+    </x-ui.bloc>
     @if (config('espaces.hotes'))
         <p>La déconnexion ferme le site, l’école et l’espace relais dans ce navigateur. Les autres appareils restent connectés.</p>
     @endif

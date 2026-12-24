@@ -137,7 +137,7 @@ final class GererPaieRelais
             $bilan = $this->solde($credit->relay_id);
             if ($bilan['solde'] - $credit->amount_xaf < 0) {
                 throw ValidationException::withMessages([
-                    'motif' => 'Impossible d’annuler ce gain : un versement déjà noté le couvre. Annulez d’abord le versement correspondant.',
+                    'motif' => 'Impossible d’annuler ce gain : un versement déjà noté le couvre. Annule d’abord le versement correspondant.',
                 ]);
             }
 

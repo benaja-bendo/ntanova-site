@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\RubriquePublique;
 use App\Models\Concerns\SuitAffichage;
+use App\Support\Demandes\MotsDEtat;
 use Database\Factories\PublicationAgreementFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -37,12 +38,6 @@ class PublicationAgreement extends Model
     public const EN_ATTENTE = ['soumis', 'verifie'];
 
     public const EN_LIGNE = ['diffuse', 'echec', 'constate'];
-
-    public const ETATS = [
-        'soumis' => 'À vérifier par NTanova', 'verifie' => 'Vérifié, en attente de publication',
-        'diffuse' => 'Pas encore visible', 'echec' => 'Toujours pas visible', 'constate' => 'En ligne',
-        'refuse' => 'Refusé', 'retire' => 'Accord retiré', 'remplace' => 'Remplacé',
-    ];
 
     /** L'école l'a donné de vive voix, NTanova l'a noté. */
     public const NOTE = 'ntanova';
@@ -127,11 +122,8 @@ class PublicationAgreement extends Model
     {
         return match (true) {
             $this->expire() && ! $this->closed_at => 'Accord expiré',
-            $this->note() && $this->status === 'verifie' => match (true) {
-                $this->confirmed_at !== null => $ecole ? 'Confirmé, bientôt en ligne' : 'Confirmé par l’école, à publier',
-                default => $ecole ? 'À confirmer' : 'Noté, pas encore publié',
-            },
-            $this->note() && $this->status === 'retire' && $this->published_at === null => 'Annulé avant publication',
+            $this->note() && $this->status === 'verifie' => MotsDEtat::mot($this->confirmed_at !== null ? 'verifie_confirme' : 'verifie_note', $ecole),
+            $this->note() && $this->status === 'retire' && $this->published_at === null => MotsDEtat::mot('retire_avant', $ecole),
             default => $this->etatAffichage($ecole),
         };
     }

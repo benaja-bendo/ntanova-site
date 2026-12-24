@@ -24,7 +24,7 @@
             @csrf
             <input type="hidden" name="eleve" value="{{ $inscription->id }}">
             <input type="hidden" name="revision" value="{{ $resultat->revision }}">
-            <label><input type="checkbox" name="confirmation" required> Je confirme cette note pour cette inscription. {{ $lecteurs->get($inscription->id) }}</label>
+            <x-ui.confirmation name="confirmation" value="on">Je confirme cette note pour cette inscription. {{ $lecteurs->get($inscription->id) }}</x-ui.confirmation>
             <button name="geste" value="publier">Communiquer la note</button>
         </form>
     @endif

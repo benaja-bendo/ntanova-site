@@ -8,7 +8,7 @@
 @endphp
 <p>
     @unless ($ouverte)<strong>{{ PageProposal::libelle($item->shifts) }}</strong><br>@endunless
-    <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat($ecole) }}</span> · demande du {{ $item->created_at->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }}
+    <x-ui.etat :ton="$item->pastille()">{{ $item->etat($ecole) }}</x-ui.etat> · demande du {{ $item->created_at->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }}
 </p>
 @if ($conflit)
     <x-conflit :conflit="$conflit" :ecole="$ecole" :refuser="$refuser" :preciser="$preciser"/>
@@ -22,5 +22,5 @@
     </details>
 @endif
 @foreach ($item->dialogue ?? [] as $message)
-    <p class="attention"><strong>{{ ['preciser'=>'Question de NTanova', 'repondre'=>'Réponse de l’école', 'refuser'=>'Motif du refus'][$message['geste']] }}</strong><br>{{ $message['texte'] }}</p>
+    <x-ui.message><strong>{{ ['preciser'=>'Question de NTanova', 'repondre'=>'Réponse de l’école', 'refuser'=>'Motif du refus'][$message['geste']] }}</strong><br>{{ $message['texte'] }}</x-ui.message>
 @endforeach

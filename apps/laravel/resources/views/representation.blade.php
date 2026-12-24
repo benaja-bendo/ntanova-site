@@ -46,7 +46,7 @@
             @endif
         </article>
     @empty
-        <p>Aucune demande pour le moment.</p>
+        <x-ui.vide>Aucune demande pour le moment.</x-ui.vide>
     @endforelse
     {{ $demandes->links() }}
 </x-mise-en-page>

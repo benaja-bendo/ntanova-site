@@ -100,7 +100,7 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
         $hub->assertSee('/mon-ecole/710002/ma-page/'.$slug, false);
         $this->get('/mon-ecole/710002/ma-page/'.$slug)
             ->assertOk()
-            ->assertSeeText('En cours de vérification')
+            ->assertSeeText('Vos demandes')
             ->assertDontSeeText('Suivi des propositions')
             ->assertDontSeeText('fiche publique');
     }
@@ -113,8 +113,8 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
 
     $this->get('/mon-ecole/710002/ma-page')
         ->assertOk()
-        ->assertSeeText('En cours de vérification (1)')
-        ->assertSeeText('1 en vérification');
+        ->assertSeeText('Vos demandes (1)')
+        ->assertSeeText('1 demande en cours');
 
     // Ancien slug en underscore sur la nouvelle URL -> 301 vers le slug en tirets
     $this->get('/mon-ecole/710002/ma-page/mot_direction')

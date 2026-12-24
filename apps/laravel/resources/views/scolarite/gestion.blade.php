@@ -18,7 +18,7 @@
                 <label>Groupe <input name="groupe" maxlength="60" required value="{{ old('groupe') }}"></label>
                 <label>Premier jour <input type="date" name="debut" required value="{{ old('debut') }}"></label>
                 <label>Premier jour sans accès <input type="date" name="fin" required value="{{ old('fin') }}"></label>
-                <label><input type="checkbox" name="fictif" value="1" required> L’inscription est fictive.</label>
+                <x-ui.confirmation name="fictif">L’inscription est fictive.</x-ui.confirmation>
                 <button>Enregistrer l’inscription</button>
             </form>
         </details>
@@ -44,7 +44,7 @@
                 @endif
             </article>
         @empty
-            <p>Aucune demande pour ce site.</p>
+            <x-ui.vide>Aucune demande pour ce site.</x-ui.vide>
         @endforelse
         {{ $demandes->links() }}
     @endif
@@ -81,7 +81,7 @@
                     <summary>Terminer cette inscription</summary>
                     <form method="post" action="{{ route('scolarite.clore',[$mandat,$site,$inscription]) }}">
                         @csrf
-                        <label><input type="checkbox" name="confirmation" required> Je confirme la fin de cette inscription et des accès courants associés.</label>
+                        <x-ui.confirmation name="confirmation" value="on">Je confirme la fin de cette inscription et des accès courants associés.</x-ui.confirmation>
                         <button>Clore l’inscription</button>
                     </form>
                 </details>
@@ -100,14 +100,14 @@
                         @csrf
                         <label>Titre <input name="titre" maxlength="100" required></label>
                         <label>Contenu fictif <textarea name="texte" maxlength="1200" required></textarea></label>
-                        <label><input type="checkbox" name="fictif" value="1" required> Je valide ce spécimen pour cette inscription.</label>
+                        <x-ui.confirmation name="fictif">Je valide ce spécimen pour cette inscription.</x-ui.confirmation>
                         <button>Valider le document</button>
                     </form>
                 </details>
             @endif
         </article>
     @empty
-        <p>Aucune inscription pour ce site.</p>
+        <x-ui.vide>Aucune inscription pour ce site.</x-ui.vide>
     @endforelse
     {{ $liste->links() }}
 </x-mise-en-page>

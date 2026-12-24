@@ -131,7 +131,7 @@ final class SuivreFormation
         if ($geste === 'contacter') {
             $donnees = Validator::make($champs, [
                 'canal' => 'required|in:appel,message,rencontre', 'date' => $date, 'effectue' => 'accepted',
-            ], ['effectue.accepted' => 'Confirmez que vous avez réellement contacté l’établissement.'])->validate();
+            ], ['effectue.accepted' => 'Confirme que tu as réellement contacté l’établissement.'], ['canal' => '« Comment as-tu joint l’établissement ? »', 'date' => '« Date du contact »'])->validate();
             $item->evidence = $preuve + ['contact' => $donnees['date'], 'canal' => $donnees['canal']];
             $item->status = 'contactee';
 
@@ -142,8 +142,8 @@ final class SuivreFormation
             'reponse' => 'required|string|max:600', 'origine_confirmee' => 'accepted',
         ], [
             'date.after_or_equal' => 'La réponse ne peut pas précéder la prise de contact.',
-            'origine_confirmee.accepted' => 'Vérifiez que la réponse vient bien de l’établissement.',
-        ])->validate();
+            'origine_confirmee.accepted' => 'Vérifie que la réponse vient bien de l’établissement.',
+        ], ['date' => '« Date de la réponse »', 'reponse' => '« Réponse reçue »'])->validate();
         $item->evidence = $preuve + ['recu' => $donnees['date'], 'reponse' => $donnees['reponse']];
         $item->status = 'recue';
     }
@@ -166,9 +166,10 @@ final class SuivreFormation
         }
         if ($geste !== 'approuver') {
             $donnees = Validator::make($champs, ['message' => 'required|string|max:500'], [
-                'message.required' => 'Précisez le motif ou la réponse à transmettre.',
+                'message.required' => 'Il manque le motif ou la réponse à transmettre.',
+                'message.max' => 'Ce texte est trop long : 500 caractères au plus.',
             ])->validate();
-            $item->dialogue = [...($item->dialogue ?? []), ['geste' => $geste, 'texte' => $donnees['message']]];
+            $item->dialogue = [...($item->dialogue ?? []), ['geste' => $geste, 'texte' => $donnees['message'], 'le' => ContenuFormation::jour()]];
         }
         if ($geste === 'repondre' && $mandat) {
             Validator::make($champs, ['confirmation' => 'accepted'], ['confirmation.accepted' => 'Confirmez la proposition au nom de votre établissement.'])->validate();

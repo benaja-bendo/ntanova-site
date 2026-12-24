@@ -42,7 +42,7 @@ test('prévisualiser, envoyer, répondre et faire approuver la version exacte sa
     $this->post($avis, ['geste' => 'approuver', 'revision' => 3])->assertRedirect();
     expect($proposition->refresh()->status)->toBe('acceptee');
     expect($site->refresh()->shifts)->toBe(['matin']);
-    $this->actingAs($mandat->user)->get($url)->assertSee('Acceptée, en attente de mise en ligne');
+    $this->actingAs($mandat->user)->get($url)->assertSee('Acceptée, bientôt en ligne');
     expect(Activity::where('log_name', 'page')->count())->toBe(4);
     expect(Activity::all()->toJson())->not->toContain('Confirmation privée.');
 });

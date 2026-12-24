@@ -4,6 +4,6 @@
     @endif
     <h2>Choisir une fonction</h2>
     @foreach ($fonctions as $fonction)
-        <a class="choix" href="{{ $fonction['url'] }}"><strong>{{ $fonction['nom'] }}</strong><span>{{ $fonction['detail'] }}</span></a>
+        <x-ui.ligne href="{{ $fonction['url'] }}"><strong>{{ $fonction['nom'] }}</strong><span>{{ $fonction['detail'] }}</span></x-ui.ligne>
     @endforeach
 </x-mise-en-page>

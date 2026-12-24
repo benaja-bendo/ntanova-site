@@ -121,7 +121,7 @@ final class ProposerFormation
             'origine' => 'required|in:relecture,ecole,signalement',
             'question' => 'required|string|max:400',
             'suivi' => ['required', 'date_format:Y-m-d', 'after_or_equal:'.ContenuFormation::jour()],
-        ])->validate();
+        ], [], ContenuFormation::NOMS)->validate();
 
         return DB::transaction(function () use ($acteur, $dossier, $formulaire, $donnees): ProgramProposal {
             $cible = $this->verrouiller($acteur, $dossier['contexte']);

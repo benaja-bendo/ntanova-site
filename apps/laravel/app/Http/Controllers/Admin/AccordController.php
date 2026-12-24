@@ -87,7 +87,7 @@ class AccordController extends Controller
         }
         $noter->noter($request->user(), $site->id, $rubrique, $request->all());
 
-        return $retour->with('status', 'Accord noté. Relisez ce que verront les familles, puis publiez.');
+        return $retour->with('status', 'Accord noté. Relis ce que verront les familles, puis publie.');
     }
 
     public function traiter(Request $request, string $id, AccordDePublication $action): RedirectResponse

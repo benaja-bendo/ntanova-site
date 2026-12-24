@@ -56,13 +56,13 @@
                 <form method="post" action="{{ AdressesEcole::accordsRetirer($site, $rubrique, $item, $mandat) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $item->revision }}">
-                    <label><input type="checkbox" name="retrait" required> Je retire cette version, y compris si elle est déjà visible.</label>
+                    <x-ui.confirmation name="retrait" value="on">Je retire cette version, y compris si elle est déjà visible.</x-ui.confirmation>
                     <button class="secondaire">Retirer cette version</button>
                 </form>
             @endunless
         </article>
     @empty
-        <p>Aucun accord enregistré.</p>
+        <x-ui.vide>Aucun accord enregistré.</x-ui.vide>
     @endforelse
     {{ $historique->links() }}
 </x-mise-en-page>

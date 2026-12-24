@@ -112,7 +112,7 @@ test('« C’est la même » ouvre la fiche existante sans rien créer', functio
 test('« Un autre site de cette école » mène à l’ajout, déjà rempli', function () {
     $connue = ecoleConnue('École des Tourterelles');
     $page = $this->followingRedirects()->post(route('admin.catalogue.creer'), nouvelleEcole('Ecole Tourterelle', ['quartier' => 'Loandjili', 'reponse' => 'site:'.$connue->id]));
-    $formulaire = HTMLDocument::createFromString($page->assertOk()->assertSeeText('Ajoutez un site à École des Tourterelles')->getContent(), LIBXML_NOERROR);
+    $formulaire = HTMLDocument::createFromString($page->assertOk()->assertSeeText('Ajoute un site à École des Tourterelles')->getContent(), LIBXML_NOERROR);
     expect($formulaire->querySelector('#c-ecole option[selected]')?->getAttribute('value'))->toBe($connue->institution_id)
         ->and($formulaire->querySelector('#c-quartier')->getAttribute('value'))->toBe('Loandjili')
         ->and($formulaire->querySelector('#c-source')->getAttribute('value'))->toBe('Répertoire fictif')->and(Campus::count())->toBe(1);
@@ -161,7 +161,7 @@ test('le même nom au même lieu ne se crée jamais, même si la fiche connue vi
 
 test('un statut oublié se demande avec les mots de l’écran', function () {
     $this->post(route('admin.catalogue.creer'), nouvelleEcole('', ['type' => '']))->assertSessionHasErrors([
-        'nom' => 'Écrivez le nom de l’école, ou choisissez un établissement existant.', 'type' => 'Choisissez le statut de l’école.',
+        'nom' => 'Écris le nom de l’école, ou choisis un établissement existant.', 'type' => 'Choisis le statut de l’école.',
     ]);
 });
 

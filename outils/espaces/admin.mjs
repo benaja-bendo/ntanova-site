@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as attendre } from 'node:timers/promises';
 import { executer, environnement, outils, laravel, lire, fichier } from './environnement.mjs';
-import { entree, site, largeur } from './chrome.mjs';
+import { entree, site, largeur, sortir } from './chrome.mjs';
 import { sql } from './verifier-catalogue.mjs';
 
 export const code = () =>
@@ -44,7 +44,7 @@ export async function administrer(p, { defi = false } = {}) {
     await activer(p);
     if (!defi) return;
     await p.goto(site + '/mon-compte');
-    await bouton(p, 'Se déconnecter').click();
+    await sortir(p);
   }
   await entree(p, 'admin', site + '/admin');
   await p.locator('#code').waitFor();

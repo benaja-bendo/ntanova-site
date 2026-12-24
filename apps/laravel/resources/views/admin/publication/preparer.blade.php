@@ -23,7 +23,7 @@
     <input id="pub-date" type="date" name="source_date" max="{{ now('Africa/Brazzaville')->toDateString() }}" value="{{ old('source_date', $releve['jour'] ?? '') }}">
     <x-erreur champ="source_date" viser/>
 
-    <label for="pub-scope">Ce que vous avez vérifié</label>
+    <label for="pub-scope">Ce que tu as vérifié</label>
     <input id="pub-scope" type="text" name="scope_note" maxlength="300" required value="{{ old('scope_note', 'Page publique du site uniquement, sans contact ni tarif non autorisé') }}">
     <x-erreur champ="scope_note" viser/>
 

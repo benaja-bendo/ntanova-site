@@ -46,7 +46,7 @@
                 </label>
             </fieldset>
         @endif
-        <label><input type="checkbox" name="accord" required> J’accepte que NTanova examine l’état de cet accès et transmette ma difficulté au responsable concerné si nécessaire.</label>
+        <x-ui.confirmation name="accord" value="on">J’accepte que NTanova examine l’état de cet accès et transmette ma difficulté au responsable concerné si nécessaire.</x-ui.confirmation>
         <p>Cette demande ne retire aucun accès. Aucune pièce d’identité ni aucun document scolaire n’est nécessaire.</p>
         <button>Demander de l’aide</button>
     </form>
@@ -66,7 +66,7 @@
             @endif
         </article>
     @empty
-        <p>Aucune demande pour le moment.</p>
+        <x-ui.vide>Aucune demande pour le moment.</x-ui.vide>
     @endforelse
     {{ $demandes->links() }}
 </x-mise-en-page>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { administrer } from './admin.mjs';
-import { bureau, dansChrome, ecole, site, relais, entree, largeur } from './chrome.mjs';
+import { bureau, dansChrome, ecole, site, relais, entree, largeur, sortir } from './chrome.mjs';
 import { sql } from './verifier-catalogue.mjs';
 import { fichier } from './environnement.mjs';
 
@@ -83,7 +83,7 @@ async function deconnexion(profil, alex) {
   await alex.goBack();
   await alex.getByText('Charlie Atelier').first().waitFor();
   assert.equal(alex.url(), prive);
-  await bouton(alex, 'Se déconnecter').click();
+  await sortir(alex);
   await alex.waitForURL(site + '/');
   await alex.goBack();
   await alex.waitForURL(site + '/login');

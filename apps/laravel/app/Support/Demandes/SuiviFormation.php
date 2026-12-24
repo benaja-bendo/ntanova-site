@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Support\Demandes;
+
+use App\Actions\Formations\ComparerFormation;
+use App\Actions\Formations\ElementFormation;
+use App\Actions\Pages\ConflitElement;
+use App\Models\Campus;
+use App\Models\CampusPublicationProposal;
+use App\Models\ProgramProposal;
+use App\Models\SchoolMembership;
+use App\Models\User;
+use App\Support\AdressesEcole;
+use App\Support\Enseignement;
+use Illuminate\Support\Str;
+
+/** Une demande sur une formation, prête pour le bloc « demande ». Même rôle que `SuiviRubrique`. */
+final readonly class SuiviFormation
+{
+    private function __construct(
+        public Demande $demande,
+        public string $action,
+        public bool $ouverte,
+        public bool $assistee,
+        public bool $peutPreciser,
+        public bool $peutRefuser,
+        public bool $peutAnnuler,
+        public ?ConflitElement $conflit,
+    ) {}
+
+    /** @param array{relecture?: bool, decision?: bool, publication?: bool, ecoleConfirme?: bool} $droits */
+    public static function pour(ProgramProposal $item, Campus $site, ?SchoolMembership $mandat, User $acteur, array $droits): self
+    {
+        $peut = fn (string $droit): bool => ! $mandat && ($droits[$droit] ?? false);
+        $element = app(ElementFormation::class);
+        $statut = $item->status;
+        $auteur = $item->author_id === $acteur->id;
+        $assistee = $item->assistee();
+        $autre = ! $item->participe($acteur);
+        $propose = $mandat ? (bool) $item->membership_id : $auteur && ! $item->membership_id;
+        $enCours = in_array($statut, ProgramProposal::EN_COURS, true);
+        $ouverte = $enCours || in_array($statut, ProgramProposal::EN_PREPARATION, true);
+        $conflit = $ouverte ? $element->conflit($item) : null;
+        // Préparée avant que l'école ait son compte : elle part chez elle au lieu d'être relue ici.
+        $aTransmettre = ! $assistee && ! $item->membership_id && $enCours && $peut('ecoleConfirme');
+        $peutPreciser = $peut('relecture') && $autre && ! $assistee && ! $aTransmettre && in_array($statut, ['envoyee', 'acceptee'], true);
+        $peutRefuser = $peut('relecture') && $peut('decision') && $autre && ! $assistee && ($statut === 'envoyee' || ($conflit && $enCours));
+        $action = AdressesEcole::formationsAgir($site, $item, $mandat);
+        $envoi = ['revision' => $item->revision];
+        $agir = fn (string $libelle, string $geste, ?string $annonce = null): Geste => new Geste($libelle, $action, $envoi + ['geste' => $geste], $annonce);
+
+        $principal = match (true) {
+            $conflit !== null => null,
+            $mandat && $statut === 'a_confirmer' => $auteur ? null : $agir('Confirmer', 'confirmer', SuiviRubrique::sansReponse($item)),
+            $aTransmettre => $peut('relecture') && ($auteur || $peut('decision'))
+                ? $agir('Envoyer à l’école', 'transmettre', 'Cette école a maintenant un compte : c’est elle qui confirme.') : null,
+            $propose && $statut === 'precision' => $agir('Répondre et confirmer', 'repondre'),
+            (bool) $mandat => null,
+            $propose && $statut === 'preparee' => $agir('Enregistrer le contact effectué', 'contacter'),
+            $propose && $statut === 'contactee' => $agir('Consigner la réponse', 'recueillir'),
+            $propose && $statut === 'recue' => new Geste('Préparer la modification avec cette réponse', route('admin.formations.completer', [$site, $item]), lien: true),
+            $peutRefuser && $statut === 'envoyee' => $agir('Accepter la proposition', 'approuver'),
+            $peut('publication') && $item->publiablePar($acteur) && in_array($statut, ['acceptee', 'confirmee'], true) => new Geste('Publier sur la page publique', route('admin.formations.publier', [$site, $item]), $envoi,
+                ($statut === 'confirmee' ? 'Confirmé par l’école' : 'Accepté').', pas encore en ligne.', 'publier-'.$item->id),
+            default => null,
+        };
+        $intitule = ElementFormation::intitule($item);
+        $provenance = $peut('relecture') ? $item->evidence['provenance'] ?? null : null;
+
+        return new self(
+            demande: new Demande(
+                id: $item->id,
+                titre: $mandat && $assistee ? 'Proposé par NTanova : '.Str::lcfirst($intitule) : $intitule,
+                etat: $item->etat((bool) $mandat),
+                pastille: $item->pastille(),
+                depuis: Demande::depuis(SuiviRubrique::verbe($item, (bool) $mandat), $item->proposed_at ?? $item->created_at, $ouverte),
+                reponse: $mandat ? null : $item->reponseDeEcole(),
+                origine: match (true) {
+                    $item->parEcole() => 'Proposée par l’établissement',
+                    $item->founder_exception => 'Publiée par NTanova',
+                    default => null,
+                },
+                ecole: $mandat ? null : $site->institution->name,
+                lieu: $mandat ? null : implode(' · ', array_unique(array_filter([$site->label, $site->district, $site->city, 'nº '.$site->public_number]))),
+                detail: $item->formation?->title,
+                prive: $provenance ? CampusPublicationProposal::ORIGINES[$provenance['source_origin']].', le '.Enseignement::date($provenance['source_date']).' · '.$provenance['source_reference'] : null,
+                comparaison: $item->payload ? app(ComparerFormation::class)->handle($item, $site) : null,
+                ouverte: $ouverte,
+                principal: $principal,
+            ),
+            action: $action, ouverte: $ouverte, assistee: $assistee, peutPreciser: $peutPreciser, peutRefuser: (bool) $peutRefuser,
+            peutAnnuler: $ouverte && (! $mandat && $assistee ? $peut('relecture') && ($auteur || $peut('decision')) : $propose && ! $autre),
+            conflit: $conflit,
+        );
+    }
+}

@@ -4,7 +4,7 @@
     <p><a href="{{ route('admin') }}">Administration</a></p>
 
     <h2 id="inviter">Inviter</h2>
-    <p>Vérifiez d’abord la désignation auprès de l’école. Quand une direction existe, elle seule invite son équipe. En son absence, vérifiez le premier gestionnaire par appel indépendant ou sur place. Ne joignez aucun justificatif.</p>
+    <p>Vérifie d’abord la désignation auprès de l’école. Quand une direction existe, elle seule invite son équipe. En son absence, vérifie le premier gestionnaire par appel indépendant ou sur place. Ne joins aucun justificatif.</p>
 
     <form method="get" action="{{ route('admin.invitations.index') }}#inviter" aria-label="Rechercher un établissement pour inviter">
         @if ($rechercheInv !== '')<input type="hidden" name="recherche_inv" value="{{ $rechercheInv }}">@endif
@@ -60,7 +60,7 @@
         </select>
         <x-erreur champ="role" />
 
-        <label for="verification_channel">Comment avez-vous vérifié la désignation ?</label>
+        <label for="verification_channel">Comment as-tu vérifié la désignation ?</label>
         <select id="verification_channel" name="verification_channel" required>
             <option value="">—</option>
             @foreach ($canaux as $canal)
@@ -101,7 +101,7 @@
             :renvoyer="route('admin.invitations.renvoyer', $invitation)" />
         @if ($loop->last)</ul>@endif
     @empty
-        <p>Aucune invitation.</p>
+        <x-ui.vide>Aucune invitation.</x-ui.vide>
     @endforelse
     {{ $invitations->fragment('liste-invitations')->links() }}
 </x-mise-en-page>

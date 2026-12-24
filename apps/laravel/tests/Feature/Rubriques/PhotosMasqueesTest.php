@@ -85,7 +85,7 @@ it('ne laisse rien de la zone cachée dans aucune version publique, et garde l�
     ($this->masquer)($item, [ZONE])->assertSessionHasNoErrors();
     // La confirmation est sous l'aperçu et prend le curseur, pas en haut de la page.
     $this->get(route('admin.rubriques.site', [$this->site, 'photos']))->assertOk()
-        ->assertSee('<p class="statut" role="status" tabindex="-1" autofocus>Zones enregistrées : l’aperçu montre la photo telle qu’elle sera publiée.', false);
+        ->assertSee('<p class="statut" role="status" tabindex="-1" autofocus="autofocus">Zones enregistrées : l’aperçu montre la photo telle qu’elle sera publiée.', false);
     expect($item->refresh()->revision)->toBe(2)->and($item->payload['fichier'])->toBe($origine)
         ->and(pointsVifs(($this->apercu)($item)))->toBe(0)
         // La photo d'origine ne se relit que sur l'écran qui pose les zones.

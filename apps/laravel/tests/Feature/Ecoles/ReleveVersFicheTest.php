@@ -148,7 +148,7 @@ test('ce qui est corrigé avant la création est enregistré à la place du rele
     expect(Campus::count())->toBe(0)->and($releve->refresh()->status)->toBe('soumis');
     // Après un refus, l'écran s'ouvre sur le champ à corriger et la comparaison déjà faite reste cochée.
     $refus = HTMLDocument::createFromString($this->from(route('admin.signalements.examiner', $releve))->followingRedirects()->post($url, ['longitude' => ''] + $envoi)->getContent(), LIBXML_NOERROR);
-    expect($refus->querySelector('#fiche-longitude + [autofocus]')?->textContent)->toBe('Renseignez à la fois la latitude et la longitude, ou laissez les deux vides.')
+    expect($refus->querySelector('#fiche-longitude + [autofocus]')?->textContent)->toBe('Renseigne à la fois la latitude et la longitude, ou laisse les deux vides.')
         ->and($refus->querySelector('#fiche [name="compare"]')->hasAttribute('checked'))->toBeTrue();
 
     $this->post($url, ['latitude' => '-4.8170', 'visite' => '2026-12-21', 'cycles' => ['primaire'], 'equipements' => ['eau', 'cantine'], 'sigle' => '', 'repere' => ' Portail   bleu '] + $envoi)

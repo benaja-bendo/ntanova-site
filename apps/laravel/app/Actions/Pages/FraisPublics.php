@@ -44,14 +44,14 @@ class FraisPublics
         $tarifs = [];
         foreach ($donnees['tarifs'] as $i => $ligne) {
             [$champ, $erreur] = match (true) {
-                $ligne['mode'] === 'fourchette' && ! isset($ligne['maximum']) => ['maximum', 'Écrivez le maximum de la fourchette.'],
-                $ligne['mode'] !== 'fourchette' && isset($ligne['maximum']) => ['maximum', 'Laissez ce champ vide : il sert seulement pour une fourchette.'],
+                $ligne['mode'] === 'fourchette' && ! isset($ligne['maximum']) => ['maximum', 'Il manque le maximum de la fourchette.'],
+                $ligne['mode'] !== 'fourchette' && isset($ligne['maximum']) => ['maximum', 'Ce champ sert seulement pour une fourchette : il doit rester vide.'],
                 isset($ligne['maximum']) && $ligne['maximum'] <= $ligne['montant'] => ['maximum', 'Le maximum doit être plus grand que le minimum.'],
-                $ligne['periode'] === 'autre' && blank($ligne['detail'] ?? null) => ['detail', 'Dites quelle est cette autre période.'],
-                $ligne['periode'] !== 'autre' && filled($ligne['detail'] ?? null) => ['detail', 'Laissez ce champ vide : il sert seulement pour une autre période.'],
-                isset($ligne['mois']) && $ligne['periode'] !== 'mois' => ['mois', 'Laissez ce champ vide : il sert seulement pour un tarif mensuel.'],
-                isset($ligne['cantine']) && ! isset($ligne['periode_cantine']) => ['periode_cantine', 'Choisissez la période de la cantine.'],
-                isset($ligne['periode_cantine']) && ! isset($ligne['cantine']) => ['cantine', 'Écrivez le prix de la cantine.'],
+                $ligne['periode'] === 'autre' && blank($ligne['detail'] ?? null) => ['detail', 'Il manque le nom de cette autre période.'],
+                $ligne['periode'] !== 'autre' && filled($ligne['detail'] ?? null) => ['detail', 'Ce champ sert seulement pour une autre période : il doit rester vide.'],
+                isset($ligne['mois']) && $ligne['periode'] !== 'mois' => ['mois', 'Ce champ sert seulement pour un tarif mensuel : il doit rester vide.'],
+                isset($ligne['cantine']) && ! isset($ligne['periode_cantine']) => ['periode_cantine', 'Il manque la période de la cantine.'],
+                isset($ligne['periode_cantine']) && ! isset($ligne['cantine']) => ['cantine', 'Il manque le prix de la cantine.'],
                 default => [null, null],
             };
             if ($champ !== null) {

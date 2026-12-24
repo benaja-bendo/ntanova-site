@@ -148,12 +148,12 @@ it('garde toute la saisie quand la source ou un renseignement manque', function 
     expect($reponse->getContent())->toMatch('/value="soir"[^>]*checked/');
     $this->assertDatabaseCount('program_proposals', 0);
 })->with([
-    'origine' => [['source_origin' => ''], 'Dites d’où vient ce renseignement.'],
-    'origine inventée' => [['source_origin' => 'rumeur'], 'Dites d’où vient ce renseignement.'],
-    'date' => [['date' => ''], 'Indiquez la date de ce renseignement.'],
+    'origine' => [['source_origin' => ''], 'Il manque l’origine de ce renseignement.'],
+    'origine inventée' => [['source_origin' => 'rumeur'], 'Il manque l’origine de ce renseignement.'],
+    'date' => [['date' => ''], 'Il manque la date de ce renseignement.'],
     'date future' => [['date' => '2100-01-01'], 'La date du renseignement ne peut pas être dans le futur.'],
-    'référence' => [['source_reference' => '  '], 'Notez une référence'],
-    'titre' => [['titre' => ''], 'Indiquez le nom de la formation.'],
+    'référence' => [['source_reference' => '  '], 'Il manque une référence'],
+    'titre' => [['titre' => ''], 'Il manque le nom de la formation.'],
     'tarif' => [['application_fee_xaf' => '25000'], 'Un tarif ne se publie pas ici'],
 ]);
 

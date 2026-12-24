@@ -2,7 +2,7 @@
 @use('App\Actions\Messages\Traiter')
 <x-mise-en-page titre="Messages reçus">
     <a class="lien-compte" href="{{ route('admin') }}">Administration</a>
-    @foreach($alertes as $alerte)<p class="statut">{{ $alerte }}</p>@endforeach
+    @foreach($alertes as $alerte)<x-ui.message ton="succes">{{ $alerte }}</x-ui.message>@endforeach
     <form method="get">
         <label for="nature">Type de demande</label>
         <select id="nature" name="nature">
@@ -19,14 +19,14 @@
     </form>
     <h2>{{ $messages->total() }} demande(s)</h2>
     @forelse($messages as $message)
-        <a class="choix" href="{{ route('admin.messages.detail',$message) }}">
+        <x-ui.ligne href="{{ route('admin.messages.detail',$message) }}">
             <strong>{{ Formulaire::NATURES[$message->kind] }} · {{ $message->id }}</strong>
             <span>{{ $message->received_at->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }} · {{ Traiter::ETATS[$message->state] }}</span>
             @if($message->reply_state==='a_faire')<span>Réponse attendue</span>@endif
             @if($message->notice_error)<span>Alerte à vérifier</span>@endif
-        </a>
+        </x-ui.ligne>
     @empty
-        <p>Aucune demande pour ces critères.</p>
+        <x-ui.vide>Aucune demande pour ces critères.</x-ui.vide>
     @endforelse
     {{ $messages->links() }}
 </x-mise-en-page>

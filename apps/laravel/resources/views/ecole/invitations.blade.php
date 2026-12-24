@@ -30,6 +30,6 @@
             :renvoyer="AdressesEcole::invitationsRenvoyer($mandat, $invitation)" />
         @if ($loop->last)</ul>@endif
     @empty
-        <p>Aucune invitation.</p>
+        <x-ui.vide>Aucune invitation.</x-ui.vide>
     @endforelse
 </x-mise-en-page>

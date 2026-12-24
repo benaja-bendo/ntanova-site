@@ -10,7 +10,7 @@
         <p><strong>{{ $vise['apres']['title'] }}</strong></p>
         @include('formations.seance',['groupe'=>$vise['apres']])
     @else
-        <p class="attention">Le groupe « {{ $vise['avant']['title'] }} » ne figurera plus sur la page.</p>
+        <x-ui.message>Le groupe « {{ $vise['avant']['title'] }} » ne figurera plus sur la page.</x-ui.message>
     @endif
 @else
     @if ($ancien)
@@ -23,7 +23,7 @@
         <p><strong>{{ $nouveau['title'] }}</strong></p>
         @include('formations.offre',['offre'=>$nouveau])
     @else
-        <p class="attention">Le retrait de « {{ $ancien['title'] }} » s’appliquera aussi à ses groupes et tarifs.</p>
+        <x-ui.message>Le retrait de « {{ $ancien['title'] }} » s’appliquera aussi à ses groupes et tarifs.</x-ui.message>
     @endif
 @endif
 @if (($afficherMotif ?? true) && !empty($contenu['motif']))

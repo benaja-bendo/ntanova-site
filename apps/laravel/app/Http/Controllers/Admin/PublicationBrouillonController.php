@@ -63,7 +63,7 @@ final class PublicationBrouillonController extends Controller
         }
 
         return to_route('admin.catalogue.publier.voir', $site)
-            ->with('status', 'Publication préparée. Rien n’est encore en ligne : relisez ce que dira la page, puis publiez.');
+            ->with('status', 'Publication préparée. Rien n’est encore en ligne : relis ce que dira la page, puis publie.');
     }
 
     public function decider(Request $request, string $site, string $proposition): RedirectResponse
@@ -73,7 +73,7 @@ final class PublicationBrouillonController extends Controller
             'confirmer' => ['accepted'],
             'mode_fondateur' => ['nullable', 'boolean'],
         ], [
-            'confirmer.accepted' => 'Cochez la confirmation pour publier cette page.',
+            'confirmer.accepted' => 'Coche la confirmation pour publier cette page.',
         ]);
 
         try {

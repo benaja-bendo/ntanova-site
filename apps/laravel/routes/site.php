@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccesEspaceController;
+use App\Http\Controllers\Admin\BlocsController;
 use App\Http\Controllers\Admin\GroupeController;
 use App\Http\Controllers\Admin\InvitationController as InvitationAdministrationController;
 use App\Http\Controllers\Admin\PublicationController;
@@ -89,6 +90,7 @@ Route::get('/admin', TableauController::class)
     ->name('admin');
 Route::get('/admin/menu/{groupe}', GroupeController::class)->whereIn('groupe', ['relais', 'publications', 'acces', 'plus'])
     ->middleware(['auth', 'verified', 'administration'])->name('admin.groupe');
+Route::get('/admin/blocs', BlocsController::class)->middleware(['auth', 'verified', 'administration'])->name('admin.blocs');
 
 Route::middleware(['auth', 'verified', 'administration:acces'])->group(function () {
     Route::get('/admin/fonctions', [RoleController::class, 'index'])->name('admin.roles');

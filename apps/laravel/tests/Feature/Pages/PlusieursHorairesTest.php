@@ -213,7 +213,7 @@ test('l’école change ses horaires par un seul chemin, et la page de la rubriq
 
     $this->flushSession();
     $this->actingAs($this->agent)->withSession(preuveDeSecondFacteur($this->agent))->get(route('admin.rubriques.site', [$this->site, 'enseignement']))
-        ->assertOk()->assertSee('name="shifts[]"', false)->assertSeeText('Envoyée à NTanova')->assertDontSeeText('Aucune proposition');
+        ->assertOk()->assertSee('name="shifts[]"', false)->assertSeeText('À relire')->assertDontSeeText('Aucune proposition');
 });
 
 test('une demande d’école sur les cycles et les langues ignore les horaires, même dans une requête forgée', function (mixed $forge) {

@@ -14,9 +14,9 @@
     @endif
     <h2>Mes documents</h2>
     @forelse ($documents as $document)
-        <a class="choix" href="{{ route('scolarite.document',[$lien,$document]) }}"><strong>{{ $document->title }}</strong><span>Télécharger le spécimen texte</span></a>
+        <x-ui.ligne href="{{ route('scolarite.document',[$lien,$document]) }}"><strong>{{ $document->title }}</strong><span>Télécharger le spécimen texte</span></x-ui.ligne>
     @empty
-        <p>Aucun document validé pour le moment.</p>
+        <x-ui.vide>Aucun document validé pour le moment.</x-ui.vide>
     @endforelse
     <p><a href="{{ route('scolarite.demandes') }}">Suivre mes demandes et mes accès</a></p>
 </x-mise-en-page>

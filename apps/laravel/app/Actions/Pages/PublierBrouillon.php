@@ -127,7 +127,7 @@ final class PublierBrouillon
 
         $ineligibles = [];
         if ($photosPrivees > 0) {
-            $ineligibles[] = 'Les photos du relevé que vous n’avez pas choisies.';
+            $ineligibles[] = 'Les photos du relevé que tu n’as pas choisies.';
         }
         if ($contactsPrives > 0) {
             $ineligibles[] = $contactsPrives.' contact(s) privé(s) de direction conservé(s) hors page publique.';
@@ -223,11 +223,11 @@ final class PublierBrouillon
             'propositions' => ['nullable', 'array'],
             'propositions.*' => ['uuid'],
         ], [
-            'source_origin.required' => 'Indiquez l’origine de l’information.',
-            'source_label.required' => 'Précisez la source communicable (ex. répertoire documenté, relevé accepté).',
+            'source_origin.required' => 'Indique l’origine de l’information.',
+            'source_label.required' => 'Précise la source communicable (ex. répertoire documenté, relevé accepté).',
             'source_date.before_or_equal' => 'La date de source ne peut pas être dans le futur.',
-            'scope_note.required' => 'Indiquez le périmètre vérifié de diffusion.',
-            'reason.required' => 'Indiquez le motif de cette préparation.',
+            'scope_note.required' => 'Indique le périmètre vérifié de diffusion.',
+            'reason.required' => 'Indique le motif de cette préparation.',
         ])->validate();
 
         return DB::transaction(function () use ($acteur, $siteId, $donnees): CampusPublicationProposal {
@@ -248,7 +248,7 @@ final class PublierBrouillon
 
             if (! $diagnostic['minimum_ok']) {
                 throw ValidationException::withMessages([
-                    'minimum' => 'Le minimum publiable n’est pas atteint : vérifiez le nom, la localité et au moins un renseignement pédagogique ou pratique utile.',
+                    'minimum' => 'Le minimum publiable n’est pas atteint : vérifie le nom, la localité et au moins un renseignement pédagogique ou pratique utile.',
                 ]);
             }
 

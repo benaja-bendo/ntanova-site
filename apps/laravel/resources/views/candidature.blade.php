@@ -1,10 +1,10 @@
 <x-mise-en-page titre="Devenir relais">
     <p>Un relais relève des écoles au Congo-Brazzaville. NTanova examine chaque relevé avant toute publication.</p>
     @if ($actif)
-        <a class="choix" href="{{ route('relais') }}">Espace relais</a>
+        <x-ui.ligne href="{{ route('relais') }}">Espace relais</x-ui.ligne>
     @else
         @if ($demande)
-            <section class="dossier">
+            <x-ui.bloc>
                 <h2>{{ \App\Models\RelayApplication::ETATS[$demande->status] }}</h2>
                 @if ($demande->answer)<p>{{ $demande->answer }}</p>@endif
                 @if ($demande->status === 'attente')
@@ -17,13 +17,13 @@
                 @elseif ($demande->status === 'suspendue')
                     <p>NTanova doit réexaminer votre accès avant que vous puissiez reprendre les relevés.</p>
                 @endif
-            </section>
+            </x-ui.bloc>
         @endif
         @unless (in_array($demande?->status,['attente','suspendue'],true))
             <form method="post" action="{{ route('candidature.demander') }}">
                 @csrf
                 <p>Vous gardez vos autres accès, quelle que soit la réponse.</p>
-                <label><input type="checkbox" name="accord" value="1" required> Je souhaite transmettre ma candidature à NTanova avec mon nom et l’adresse confirmée de mon compte.</label>
+                <x-ui.confirmation name="accord">Je souhaite transmettre ma candidature à NTanova avec mon nom et l’adresse confirmée de mon compte.</x-ui.confirmation>
                 <button>Présenter ma candidature</button>
             </form>
         @endunless

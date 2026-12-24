@@ -8,7 +8,7 @@
                 <p>Fin du mandat le {{ $p['sortant']->ends_at->copy()->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }}.</p>
             @endif
         @elseif ($p['vacance'])
-            <p class="attention">Direction vacante. Aucun autre rôle ne prend automatiquement sa place.</p>
+            <x-ui.message>Direction vacante. Aucun autre rôle ne prend automatiquement sa place.</x-ui.message>
         @else
             <p>Aucune direction désignée sur ce périmètre.</p>
         @endif
@@ -18,7 +18,7 @@
             <p>Une invitation de direction attend une réponse.</p>
         @endif
         @switch ($p['mode'])
-            @case('gele') <p class="attention">Nomination gelée. Un dossier de désaccord est ouvert.</p> @break
+            @case('gele') <x-ui.message>Nomination gelée. Un dossier de désaccord est ouvert.</x-ui.message> @break
             @case('confirmation') <p>Un promoteur doit encore confirmer sa fonction.</p> @break
             @case('collectif') <p>NTanova doit vérifier l’accord des promoteurs.</p> @break
             @case('public') <p>NTanova doit vérifier la décision de l’autorité publique.</p> @break

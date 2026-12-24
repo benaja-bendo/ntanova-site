@@ -33,7 +33,7 @@ test('la direction prévisualise une proposition liée à son site, sans publica
     $envoi = ['preuve' => preuveDeFormation($apercu), 'geste' => 'envoyer', 'accord' => 1, 'titre' => 'Substitution'];
     $this->post($this->url, $envoi)->assertRedirect($this->accueil);
     $this->post($this->url, $envoi)->assertRedirect($this->accueil);
-    $this->get($this->accueil)->assertOk()->assertSeeText('En cours de vérification')->assertDontSee('Substitution');
+    $this->get($this->accueil)->assertOk()->assertSeeText('Envoyée à NTanova')->assertDontSee('Substitution');
     $proposition = ProgramProposal::sole();
     expect($proposition->status)->toBe('envoyee')->and($proposition->payload['apres']['title'])->toBe('Portugais')
         ->and($proposition->membership_id)->toBe($this->mandat->id)->and($proposition->base_version)->toBe(0);

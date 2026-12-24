@@ -17,7 +17,7 @@
         </details>
     @endif
 @empty
-    <p>Aucune inscription en cours ne correspond à cette demande.</p>
+    <x-ui.vide>Aucune inscription en cours ne correspond à cette demande.</x-ui.vide>
 @endforelse
 @if ($item->status==='actif' && !$item->inscription->terminee())
     <form method="post" action="{{ $cible }}">

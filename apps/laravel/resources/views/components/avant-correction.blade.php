@@ -8,10 +8,10 @@
 @php($niveau = $site->publication === Publication::Publiee ? app(NiveauDePage::class)->de($site) : null)
 @if ($niveau?->oui)
     @if ($attend)
-        <p class="attention">Cette page est « {{ $niveau->niveau->libelle() }} ». Ta correction attend le oui de l’école : rien ne change avant, et la pastille reste.</p>
+        <x-ui.message>Cette page est « {{ $niveau->niveau->libelle() }} ». Ta correction attend le oui de l’école : rien ne change avant, et la pastille reste.</x-ui.message>
     @else
         @once('avant-correction-'.$site->id)
-        <p class="attention">Cette page est « {{ $niveau->niveau->libelle() }} ». Si tu publies un ajout ou une correction, la pastille redescendra à « {{ $niveau->sansOui->libelle() }} », jusqu’au nouveau oui de l’école. <a href="{{ route('admin.catalogue.site', $site) }}#niveau">Noter son oui</a></p>
+        <x-ui.message>Cette page est « {{ $niveau->niveau->libelle() }} ». Si tu publies un ajout ou une correction, la pastille redescendra à « {{ $niveau->sansOui->libelle() }} », jusqu’au nouveau oui de l’école. <a href="{{ route('admin.catalogue.site', $site) }}#niveau">Noter son oui</a></x-ui.message>
         @endonce
     @endif
 @endif

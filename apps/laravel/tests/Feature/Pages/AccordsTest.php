@@ -57,7 +57,7 @@ test('la confirmation de la fiche ne remplace ni l’accord ni la vérification,
     $this->post($url, $champs)->assertConflict();
     $item = PublicationAgreement::sole();
     expect($item->agreed_at->getTimestamp())->toBe(now()->getTimestamp())->and($item->intact())->toBeTrue();
-    $this->get($url)->assertOk()->assertSee('À vérifier');
+    $this->get($url)->assertOk()->assertSee('Envoyé à NTanova');
     $this->get($public)->assertDontSee('242000000000');
     deciderAccord($publication, $item, 'publier', 1)->assertConflict();
     deciderAccord($publication, $item, 'verifier', 1)->assertForbidden();

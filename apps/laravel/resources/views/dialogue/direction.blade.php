@@ -4,7 +4,7 @@
     @forelse ($messages as $message)
         <x-question-ecole :message="$message" :mandat="$mandat"/>
     @empty
-        <p>Vous n’avez reçu aucune question pour le moment.</p>
+        <x-ui.vide>Vous n’avez reçu aucune question pour le moment.</x-ui.vide>
     @endforelse
     {{ $messages->links() }}
     <a class="lien-compte" href="{{ AdressesEcole::espace($mandat) }}">Revenir à mon espace école</a>

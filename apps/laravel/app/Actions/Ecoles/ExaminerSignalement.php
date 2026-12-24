@@ -79,7 +79,7 @@ class ExaminerSignalement
             if (! str_contains($erreur->getMessage(), 'campuses_registration_key_unique')) {
                 throw $erreur;
             }
-            throw ValidationException::withMessages(['site' => 'Un site identique vient d’être créé. Comparez les fiches avant tout rattachement.']);
+            throw ValidationException::withMessages(['site' => 'Un site identique vient d’être créé. Compare les fiches avant tout rattachement.']);
         }
     }
 
@@ -87,7 +87,7 @@ class ExaminerSignalement
     private function identifier(User $acteur, SchoolReport $item, array $champs): Campus
     {
         if (! ($champs['compare'] ?? false)) {
-            throw ValidationException::withMessages(['compare' => 'Comparez les sites avant de décider.']);
+            throw ValidationException::withMessages(['compare' => 'Compare les sites avant de décider.']);
         }
         $lu = $item->origin === 'relais' ? $this->lire->handle($item) : null;
         if ($champs['geste'] === 'rattacher') {
@@ -111,7 +111,7 @@ class ExaminerSignalement
             : Institution::create(['name' => $champs['nom'], 'kind' => $champs['type']] + ($lu ? ['acronym' => $sigle] : []));
         if (($ecole->memberships()->whereNull('campus_id')->whereNull('revoked_at')->exists()
             || $ecole->titres()->whereNull('campus_id')->whereNull('revoked_at')->exists()) && ! ($champs['portee'] ?? false)) {
-            throw ValidationException::withMessages(['portee' => 'Vérifiez les droits existants sur tout l’établissement avant l’ajout.']);
+            throw ValidationException::withMessages(['portee' => 'Vérifie les droits existants sur tout l’établissement avant l’ajout.']);
         }
         $site = new Campus;
         $site->institution_id = $ecole->id;

@@ -15,7 +15,7 @@
     <x-erreur champ="choix" viser/>
     @if ($rapprochement && $rapprochement['lignes'])
         <input type="hidden" name="version_fiche" value="{{ $rapprochement['version'] }}">
-        <p>Choisissez ligne par ligne. {{ $ecoleConfirme ? 'Cette école a un compte : chaque changement retenu lui sera envoyé et ne paraîtra qu’avec son accord.' : 'Chaque changement retenu sera relu avant de paraître : la page ne bouge pas maintenant.' }}</p>
+        <p>Choisis ligne par ligne. {{ $ecoleConfirme ? 'Cette école a un compte : chaque changement retenu lui sera envoyé et ne paraîtra qu’avec son accord.' : 'Chaque changement retenu sera relu avant de paraître : la page ne bouge pas maintenant.' }}</p>
         @foreach ($rapprochement['lignes'] as $ligne)
             @php($retenu = $errors->has('version_fiche') ? $ligne['choix'] : old('choix.'.$ligne['cle'], $ligne['choix']))
             <fieldset class="rapprochement">
@@ -40,7 +40,7 @@
     @elseif ($rapprochement && $rapprochement['modifiable'])
         <p>Tout ce que le relais a relevé figure déjà sur la fiche.</p>
     @elseif ($rapprochement)
-        <p class="attention">Cette fiche est retirée ou suspendue : le relevé peut y être rattaché, sans rien y changer.</p>
+        <x-ui.message>Cette fiche est retirée ou suspendue : le relevé peut y être rattaché, sans rien y changer.</x-ui.message>
     @endif
     @if ($rapprochement && $rapprochement['pareils'])
         <p class="indication">Déjà pareil : {{ implode(', ', $rapprochement['pareils']) }}.</p>

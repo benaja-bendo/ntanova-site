@@ -35,7 +35,7 @@
         <button name="geste" value="reorienter">Créer une demande liée</button>
     @endif
     @if($message->decision && $message->reply_state==='a_faire')
-        <p>Contactez la personne par le moyen demandé avant d’enregistrer la réponse. Cette action n’envoie aucun message.</p>
+        <p>Contacte la personne par le moyen demandé avant d’enregistrer la réponse. Cette action n’envoie aucun message.</p>
         <label for="jour">Date de réponse</label><input id="jour" type="date" name="jour">
         <button name="geste" value="repondre">Enregistrer la réponse donnée</button>
         <button name="geste" value="impossible">Signaler une réponse impossible</button>

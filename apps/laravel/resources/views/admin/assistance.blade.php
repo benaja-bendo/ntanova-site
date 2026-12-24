@@ -19,11 +19,11 @@
                     <x-reponse-aide :cas="$cas"/>
                 </form>
             @else
-                <a class="choix" href="{{ route('aide.'.$file.'.consulter',$cas) }}">Examiner la demande</a>
+                <x-ui.ligne href="{{ route('aide.'.$file.'.consulter',$cas) }}">Examiner la demande</x-ui.ligne>
             @endif
         </article>
     @empty
-        <p>Aucune difficulté en attente.</p>
+        <x-ui.vide>Aucune difficulté en attente.</x-ui.vide>
     @endforelse
     {{ $demandes->links() }}
 </x-mise-en-page>

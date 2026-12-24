@@ -32,18 +32,6 @@ class PageProposal extends Model
         'soir' => 'Le soir',
     ];
 
-    public const ETATS = [
-        'envoyee' => 'Envoyée à NTanova',
-        'precision' => 'Précision demandée',
-        'acceptee' => 'Acceptée, en attente de mise en ligne',
-        'refusee' => 'Refusée',
-        'retiree' => 'Retirée par l’auteur',
-        'diffusee' => 'Pas encore visible',
-        'echec' => 'Toujours pas visible',
-        'constatee' => 'En ligne',
-        'remplacee' => 'Version remplacée ou retirée',
-    ];
-
     /** Trois états d'affichage : pas encore visible, toujours pas visible, en ligne. */
     private const AFFICHAGE = ['diffusee', 'echec', 'constatee'];
 

@@ -2,22 +2,12 @@
     <p><a class="lien-compte" href="{{ route('admin') }}">Tableau d’administration</a> · <a href="{{ route('admin.rubriques.index') }}">Rubriques</a></p>
 
     @php
-        $optionsStatut = [
-            '' => 'Tous les états',
-            'a_verifier' => 'Publiées, à vérifier sur la page (tous les cas)',
-            'diffusee' => 'Publiée, vérification prévue',
-            'echec' => 'Toujours pas visible',
-            'constatee' => 'En ligne ou retrait vérifié',
-            'envoyee' => 'Envoyées',
-            'precision' => 'Précision attendue',
-            'acceptee' => 'Acceptées',
-            'a_confirmer' => 'À confirmer par l’école',
-            'confirmee' => 'Confirmées par l’école, à publier',
-            'sans_reponse' => 'Sans réponse de l’école',
-            'refusee' => 'Refusées',
-            'retiree' => 'Retirées',
-            'remplacee' => 'Remplacées ou retirées de la page',
-        ];
+        // Mêmes mots que sur les demandes ; seuls les cas de contrôle de la page n'existent qu'ici.
+        $optionsStatut = ['' => 'Tous les états', 'a_verifier' => 'À vérifier (tous les cas)', 'diffusee' => 'À vérifier, contrôle prévu',
+            'echec' => 'À vérifier, pas encore visible', 'constatee' => 'En ligne ou retrait vérifié'];
+        foreach (['envoyee', 'precision', 'acceptee', 'a_confirmer', 'confirmee', 'sans_reponse', 'refusee', 'retiree', 'remplacee'] as $etat) {
+            $optionsStatut[$etat] = \App\Support\Demandes\MotsDEtat::mot($etat, false);
+        }
     @endphp
 
     <form method="get" action="{{ route('admin.historique') }}" aria-label="Filtrer l’historique">
@@ -61,10 +51,10 @@
     </form>
 
     @if ($filtres['urgent'])
-        <p class="alerte" role="status">
+        <x-ui.message role="status">
             <strong>Filtre actif : retraits urgents uniquement.</strong>
             <a href="{{ route('admin.historique') }}">Afficher tout l’historique</a>
-        </p>
+        </x-ui.message>
     @endif
 
     <h2>Événements ({{ $entrees->total() }})</h2>
@@ -73,7 +63,7 @@
             <p>
                 <strong>{{ $e['circuit'] }}</strong>
                 @if ($e['site']) · {{ $e['site']->institution?->name }} ({{ $e['site']->displayName() }})@endif
-                · <span class="pastille-etat {{ $e['pastille'] }}">{{ $e['statut'] }}</span>
+                · <x-ui.etat :ton="$e['pastille']">{{ $e['statut'] }}</x-ui.etat>
             </p>
             <p>{{ $e['resume'] }}</p>
             <p class="indication">
@@ -88,12 +78,12 @@
             @if (! empty($e['url_constater']))
                 <form method="post" action="{{ $e['url_constater'] }}">
                     @csrf
-                    <button type="submit" class="action-secondaire">Vérifier maintenant</button>
+                    <x-ui.bouton second>Vérifier maintenant</x-ui.bouton>
                 </form>
             @endif
         </article>
     @empty
-        <p>Aucun événement pour ces critères.</p>
+        <x-ui.vide>Aucun événement pour ces critères.</x-ui.vide>
     @endforelse
 
     {{ $entrees->links() }}

@@ -22,7 +22,7 @@
         @endforeach
     </select>
     <label for="precision">Comment reconnaître ce site ?</label>
-    <p class="indication">Indiquez un repère, sans nom ni numéro personnel.</p>
+    <p class="indication">Un repère, sans nom ni numéro personnel.</p>
     <textarea id="precision" name="precision" maxlength="500">{{ old('precision') }}</textarea>
     <button>{{ $interne ? 'Comparer aux écoles connues' : 'Envoyer le signalement' }}</button>
 </form>

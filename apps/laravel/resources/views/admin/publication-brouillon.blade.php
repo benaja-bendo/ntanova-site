@@ -30,12 +30,12 @@
         <p class="erreur" role="alert">{{ $diagnostic['blocage_representation'] }}</p>
     @endif
     @if ($brouillon)
-        <p class="ma-page-barre"><a class="action" href="{{ $preparee ? '#publier' : '#preparation' }}">{{ $preparee ? 'Relire et publier' : 'Préparer la publication' }}</a></p>
+        <p class="ma-page-barre"><x-ui.bouton href="{{ $preparee ? '#publier' : '#preparation' }}">{{ $preparee ? 'Relire et publier' : 'Préparer la publication' }}</x-ui.bouton></p>
         @if ($manques)
-            <p class="attention">Il manque pour publier : {{ implode(' ; ', $manques) }}.</p>
+            <x-ui.message>Il manque pour publier : {{ implode(' ; ', $manques) }}.</x-ui.message>
         @endif
         @if ($depassee)
-            <p class="attention">Le brouillon a changé depuis la dernière préparation : préparez la publication de nouveau.</p>
+            <x-ui.message>Le brouillon a changé depuis la dernière préparation : prépare la publication de nouveau.</x-ui.message>
         @endif
     @endif
 
@@ -44,7 +44,7 @@
             $memeAuteur = $preparee->author_id === $acteur->id;
             $peutPublier = $memeAuteur ? ($peutPublierFondateur && $diagnostic['blocage_representation'] === null) : $peutDeciderEtPublier;
         @endphp
-        <section class="dossier" id="publier" aria-labelledby="titre-publier">
+        <x-ui.bloc id="publier" aria-labelledby="titre-publier">
             <h2 id="titre-publier" class="mt-0">Ce que dira la page</h2>
             @include('admin.publication.fiche')
             @foreach ($retenues as $prop)
@@ -58,7 +58,7 @@
                 <p><strong>Laissé de côté :</strong> {{ implode(' ; ', array_column($preparee->snapshot['propositions_exclues'], 'resume')) }}.</p>
             @endif
             @if (count($preparee->snapshot['sites_touches'] ?? []) > 1)
-                <p class="attention">Le nom et le type de l’établissement changent aussi sur ses autres sites : {{ collect($preparee->snapshot['sites_touches'])->pluck('libelle')->implode(' ; ') }}.</p>
+                <x-ui.message>Le nom et le type de l’établissement changent aussi sur ses autres sites : {{ collect($preparee->snapshot['sites_touches'])->pluck('libelle')->implode(' ; ') }}.</x-ui.message>
             @endif
             @php($jour = $preparee->source_date ? Enseignement::date($preparee->source_date->toDateString()) : null)
             <p class="indication">Source : {{ $preparee->source_label }}@if ($jour && ! str_contains($preparee->source_label, $jour)), {{ $jour }}@endif<br>{{ $preparee->scope_note }}</p>
@@ -67,20 +67,20 @@
                     @csrf
                     <input type="hidden" name="revision" value="{{ $preparee->revision }}">
                     @if ($memeAuteur)<input type="hidden" name="mode_fondateur" value="1">@endif
-                    <label><input type="checkbox" name="confirmer" value="1" required> J’ai relu : la page peut paraître telle quelle.</label>
+                    <x-ui.confirmation name="confirmer">J’ai relu : la page peut paraître telle quelle.</x-ui.confirmation>
                     <button type="submit">Publier cette page</button>
                 </form>
             @elseif ($memeAuteur && ! $peutPublierFondateur)
-                <p class="attention">Vous avez préparé cette publication : une autre personne habilitée doit la relire et la publier.</p>
+                <x-ui.message>Tu as préparé cette publication : une autre personne habilitée doit la relire et la publier.</x-ui.message>
             @elseif (! $diagnostic['blocage_representation'])
-                <p class="attention">Vos droits actuels ne permettent pas de publier cette page.</p>
+                <x-ui.message>Tes droits actuels ne permettent pas de publier cette page.</x-ui.message>
             @endif
-        </section>
+        </x-ui.bloc>
     @elseif ($brouillon)
-        <section class="dossier" aria-labelledby="titre-fiche">
+        <x-ui.bloc aria-labelledby="titre-fiche">
             <h2 id="titre-fiche" class="mt-0">Ce que dit le brouillon</h2>
             @include('admin.publication.fiche')
-        </section>
+        </x-ui.bloc>
     @endif
 
     @if ($brouillon)
@@ -90,23 +90,23 @@
                 @include('admin.publication.preparer')
             </details>
         @else
-            <section class="dossier" id="preparation" aria-labelledby="titre-preparer">
+            <x-ui.bloc id="preparation" aria-labelledby="titre-preparer">
                 <h2 id="titre-preparer" class="mt-0">Préparer la publication</h2>
-                <p>Rien ne paraît à cette étape : vous relirez la page entière avant de publier.</p>
+                <p>Rien ne paraît à cette étape : tu reliras la page entière avant de publier.</p>
                 @include('admin.publication.preparer')
-            </section>
+            </x-ui.bloc>
         @endif
     @endif
 
     @if ($brouillon)
-        <section class="dossier" aria-labelledby="titre-absents">
+        <x-ui.bloc aria-labelledby="titre-absents">
             <h2 id="titre-absents" class="mt-0">Ce qui ne paraîtra pas</h2>
             <ul>
                 @foreach ([...$diagnostic['inconnus'], ...$diagnostic['ineligibles']] as $absent)
                     <li>{{ $absent }}</li>
                 @endforeach
             </ul>
-        </section>
+        </x-ui.bloc>
     @endif
 
     @if ($diagnostic['rapports']->isNotEmpty())
@@ -128,13 +128,13 @@
         <ul>
             @foreach ($propositions as $p)
                 <li>
-                    {{ Enseignement::date($p->created_at) }} · <span class="pastille-etat {{ $p->pastille() }}">{{ $p->etat() }}</span> ·
+                    {{ Enseignement::date($p->created_at) }} · <x-ui.etat :ton="$p->pastille()">{{ $p->etat() }}</x-ui.etat> ·
                     {{ $p->source_label }}
                     @if ($p->founder_exception) · <em>Fondateur seul</em>@endif
                     @if ($p->attendControle() && app(\App\Support\SitePublic::class)->origine())
                         <form method="post" action="{{ route('admin.catalogue.publier.constater', [$site, $p]) }}">
                             @csrf
-                            <button type="submit" class="action-secondaire">Vérifier maintenant</button>
+                            <x-ui.bouton second>Vérifier maintenant</x-ui.bouton>
                         </form>
                     @endif
                 </li>

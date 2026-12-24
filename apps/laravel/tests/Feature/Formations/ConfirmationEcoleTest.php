@@ -75,7 +75,7 @@ test('l’école confirme une formation préparée par NTanova, puis le fondateu
 
     $this->actingAs($this->directrice)->get(route('ecole.page.espace', $this->site->public_number))->assertOk()->assertSeeText('Lire la correction et répondre');
     $this->get($this->maPage)->assertOk()->assertSeeTextInOrder(['À confirmer (1)', 'Proposé par NTanova : ajouter une formation', 'Ébénisterie',
-        'Préparée par NTanova le '.Enseignement::date(now()), 'Sous la formation, les familles liront : « '.($mention = 'D’après l’établissement, le '.Enseignement::date(now()->subDay())).' ».', 'Confirmer', 'Refuser'])
+        'Sous la formation, les familles liront : « '.($mention = 'D’après l’établissement, le '.Enseignement::date(now()->subDay())).' ».', 'Préparée par NTanova le '.Enseignement::date(now()), 'Confirmer', 'Refuser'])
         ->assertDontSeeText('Appel avec le responsable')->assertDontSee($this->fondateur->email);
     ($this->repondre)($item, 'confirmer')->assertRedirect($this->maPage)->assertSessionHasNoErrors();
     ($this->repondre)($item, 'confirmer')->assertRedirect($this->maPage)->assertSessionHasNoErrors();

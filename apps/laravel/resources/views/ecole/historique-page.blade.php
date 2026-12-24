@@ -11,14 +11,14 @@
             <p>
                 <strong>{{ CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section }}</strong>
                 · {{ ContenuRubrique::detail($item) }}
-                · <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat(true) }}</span>
+                · <x-ui.etat :ton="$item->pastille()">{{ $item->etat(true) }}</x-ui.etat>
             </p>
             <p class="indication">
                 Mis à jour le {{ $item->updated_at?->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}
             </p>
         </article>
     @empty
-        <p>Aucune demande de rubrique enregistrée.</p>
+        <x-ui.vide>Aucune demande de rubrique enregistrée.</x-ui.vide>
     @endforelse
 
     <h2>Formations et groupes ({{ $formations->count() }})</h2>
@@ -26,11 +26,11 @@
         <article class="dossier">
             <p>
                 <strong>{{ ElementFormation::resume($item) }}</strong>
-                · <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat(true) }}</span>
+                · <x-ui.etat :ton="$item->pastille()">{{ $item->etat(true) }}</x-ui.etat>
             </p>
         </article>
     @empty
-        <p>Aucune demande sur les formations.</p>
+        <x-ui.vide>Aucune demande sur les formations.</x-ui.vide>
     @endforelse
 
     <h2>Horaires ({{ $horaires->count() }})</h2>
@@ -38,11 +38,11 @@
         <article class="dossier">
             <p>
                 <strong>{{ PageProposal::libelle($item->shifts) }}</strong>
-                · <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat(true) }}</span>
+                · <x-ui.etat :ton="$item->pastille()">{{ $item->etat(true) }}</x-ui.etat>
             </p>
         </article>
     @empty
-        <p>Aucune demande sur les horaires.</p>
+        <x-ui.vide>Aucune demande sur les horaires.</x-ui.vide>
     @endforelse
 
     <h2>Accords (téléphone et frais) ({{ $accords->count() }})</h2>
@@ -50,10 +50,10 @@
         <article class="dossier">
             <p>
                 <strong>{{ $item->section->titre() }}</strong> · édition {{ $item->edition }}
-                · <span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat(true) }}</span>
+                · <x-ui.etat :ton="$item->pastille()">{{ $item->etat(true) }}</x-ui.etat>
             </p>
         </article>
     @empty
-        <p>Aucun accord enregistré.</p>
+        <x-ui.vide>Aucun accord enregistré.</x-ui.vide>
     @endforelse
 </x-mise-en-page>

@@ -76,7 +76,7 @@ final class RapprocherReleve
         }
         $rapprochement = $this->handle($lu, $site);
         if ($version !== $rapprochement['version']) {
-            throw ValidationException::withMessages(['version_fiche' => 'La fiche a changé depuis l’affichage : relisez la comparaison.']);
+            throw ValidationException::withMessages(['version_fiche' => 'La fiche a changé depuis l’affichage : relis la comparaison.']);
         }
         $retenues = [];
         foreach ($rapprochement['lignes'] as $ligne) {
@@ -249,7 +249,7 @@ final class RapprocherReleve
         $lieu = $site->only(['city', 'district', 'neighbourhood', 'landmark', 'latitude', 'longitude', 'position_source']);
         $lieu['city'] ??= $item->city;
         if (blank($lieu['city'])) {
-            throw ValidationException::withMessages(['choix' => 'La ville de cette fiche n’est pas renseignée : complétez-la avant d’y reporter le repère, la position ou la visite.']);
+            throw ValidationException::withMessages(['choix' => 'La ville de cette fiche n’est pas renseignée : complète-la avant d’y reporter le repère, la position ou la visite.']);
         }
         if (in_array('repere', $cles, true)) {
             $lieu['landmark'] = $lu['repere'];

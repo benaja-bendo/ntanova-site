@@ -10,7 +10,7 @@
             @if ($entree->properties['motif'] ?? null)<p>{{ $entree->properties['motif'] }}</p>@endif
         </article>
     @empty
-        <p>Aucun changement enregistré ici.</p>
+        <x-ui.vide>Aucun changement enregistré ici.</x-ui.vide>
     @endforelse
     {{ $journal->links() }}
 </x-mise-en-page>

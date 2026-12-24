@@ -1,6 +1,6 @@
 <p>Inscription du {{ $inscription->starts_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }} au {{ $inscription->ends_at->copy()->timezone('Africa/Brazzaville')->subDay()->isoFormat('Do MMMM YYYY') }} inclus.</p>
 <x-controle-inscription/>
-<label><input type="checkbox" name="representation" required> J’ai vérifié que cette personne peut représenter cet enfant pour cette année.</label>
+<x-ui.confirmation name="representation" value="on">J’ai vérifié que cette personne peut représenter cet enfant pour cette année.</x-ui.confirmation>
 <fieldset>
     <legend>Informations autorisées</legend>
     @foreach (\App\Models\FamilyAuthorization::disponibles() as $cle=>$titre)

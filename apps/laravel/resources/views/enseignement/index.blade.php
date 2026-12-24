@@ -21,14 +21,14 @@
                     <form method="post" action="{{ route('enseignement.repondre',$cours) }}">
                         @csrf
                         <input type="hidden" name="revision" value="{{ $cours->revision }}">
-                        <label><input type="checkbox" name="confirmation" required> Je renonce à ce cours. Mes autres accès seront conservés.</label>
+                        <x-ui.confirmation name="confirmation" value="on">Je renonce à ce cours. Mes autres accès seront conservés.</x-ui.confirmation>
                         <button class="secondaire" name="geste" value="retirer">Confirmer mon choix</button>
                     </form>
                 </details>
             @endif
         </article>
     @empty
-        <p>Aucun cours confié à ce compte.</p>
+        <x-ui.vide>Aucun cours confié à ce compte.</x-ui.vide>
     @endforelse
     {{ $affectations->links() }}
 </x-mise-en-page>

@@ -16,20 +16,20 @@
         <p>{{ $demande->evidence['reponse'] }}</p>
     @endif
     @if ($apercu)
-        <section class="dossier">
-            <h2 class="mt-0">{{ $mandat ? 'Vérifiez votre demande' : 'Vérifiez votre proposition' }}</h2>
+        <x-ui.bloc>
+            <h2 class="mt-0">{{ $mandat ? 'Vérifiez votre demande' : 'Vérifie ta proposition' }}</h2>
             @include('formations.resume',['contenu'=>$apercu['contenu']])
             <p>{{ $mandat ? 'NTanova vérifiera cette demande. Elle ne modifie pas encore la page publique.' : 'NTanova relira cette proposition. Elle ne modifie pas encore la page publique.' }}</p>
             <form method="post" action="{{ $action }}">
                 @csrf
                 <input type="hidden" name="preuve" value="{{ $apercu['preuve'] }}">
-                <label><input type="checkbox" name="accord" value="1" required>
+                <x-ui.confirmation name="accord">
                     {{ $mandat ? 'Je confirme ces renseignements pour cette page.' : 'L’établissement a autorisé cette modification de sa page.' }}
-                </label>
+                </x-ui.confirmation>
                 <button name="geste" value="envoyer">{{ $mandat ? 'Envoyer pour vérification' : 'Envoyer en relecture' }}</button>
             </form>
             <p><a href="#modifier">Modifier ma saisie</a></p>
-        </section>
+        </x-ui.bloc>
     @endif
     <form class="dossier" id="modifier" method="post" action="{{ $action }}" autocomplete="off">
         @csrf
@@ -58,7 +58,7 @@
             <label for="suivi">Quand reprendre contact ?</label>
             <input id="suivi" type="date" name="suivi" required min="{{ $jour }}" value="{{ $saisie['suivi'] ?? $jour }}">
             <x-erreur champ="suivi" viser/>
-            <p class="indication">Vous assurez le suivi. Aucune question ne sera envoyée automatiquement.</p>
+            <p class="indication">Tu assures le suivi. Aucune question ne sera envoyée automatiquement.</p>
             <button name="geste" value="demander">Enregistrer la question</button>
         @else
             @if (in_array($operation,['creer','corriger'],true))
@@ -66,7 +66,7 @@
             @elseif (in_array($operation,['ajouter_groupe','modifier_groupe'],true))
                 @include('formations.champs-groupe')
             @else
-                <p class="attention">{{ $operation === 'retirer' ? 'Si le retrait est publié, la formation, ses groupes et ses tarifs disparaîtront de cette page.' : 'Si le retrait est publié, ce groupe ne sera plus proposé. La formation restera visible.' }}</p>
+                <x-ui.message>{{ $operation === 'retirer' ? 'Si le retrait est publié, la formation, ses groupes et ses tarifs disparaîtront de cette page.' : 'Si le retrait est publié, ce groupe ne sera plus proposé. La formation restera visible.' }}</x-ui.message>
                 <label for="motif">Pourquoi demander ce retrait ?</label>
                 <textarea id="motif" name="motif" rows="3" required maxlength="400">{{ $saisie['motif'] ?? '' }}</textarea>
                 <x-erreur champ="motif" viser/>

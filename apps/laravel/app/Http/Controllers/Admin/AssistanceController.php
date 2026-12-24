@@ -16,7 +16,7 @@ use Illuminate\Http\Request;
 
 class AssistanceController extends Controller
 {
-    private const SANS_DEMARCHE = 'Choisissez la prochaine démarche avant de répondre.';
+    private const SANS_DEMARCHE = 'Choisis la prochaine démarche avant de répondre.';
 
     public function __construct(private ResoudreMandatSite $resolution) {}
 

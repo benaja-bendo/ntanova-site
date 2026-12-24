@@ -65,7 +65,7 @@ final readonly class MenerAUneEcole
         abort_unless($acteur->hasRole(Role::Administrateur), 403);
         $message = PublicRequest::query()->lockForUpdate()->find($reference);
         if ($message === null || ($message->campus_id === null && ! self::attend($message))) {
-            throw ValidationException::withMessages(['message' => 'Rien n’est créé : ce message n’attend plus d’école. Relisez-le, et rouvrez-le si besoin.']);
+            throw ValidationException::withMessages(['message' => 'Rien n’est créé : ce message n’attend plus d’école. Relis-le, et rouvre-le si besoin.']);
         }
 
         return $message;

@@ -59,7 +59,7 @@ final class UtilisateursController extends Controller
     public function basculerDialogue(Request $request, string $compte): RedirectResponse
     {
         $cible = User::query()->findOrFail($compte);
-        abort_if($cible->id === $request->user()->id, 409, 'Vous ne pouvez pas bloquer votre propre compte.');
+        abort_if($cible->id === $request->user()->id, 409, 'Tu ne peux pas bloquer ton propre compte.');
 
         $champs = $request->validate([
             'geste' => 'required|in:bloquer,retablir',

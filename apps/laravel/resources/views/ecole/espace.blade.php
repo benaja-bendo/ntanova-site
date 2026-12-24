@@ -10,10 +10,10 @@
                 <p>NTanova a préparé une correction pour votre page. Rien ne change sans votre accord.</p>
             @endif
             @foreach ($sites->whereIn('id', $aConfirmer->keys()) as $site)
-                <a class="choix" href="{{ AdressesEcole::maPage($site, $mandat) }}#a-confirmer">
+                <x-ui.ligne href="{{ AdressesEcole::maPage($site, $mandat) }}#a-confirmer">
                     <strong>{{ $aConfirmer[$site->id] === 1 ? 'Lire la correction et répondre' : 'Lire les '.$aConfirmer[$site->id].' corrections et répondre' }}</strong>
                     @if ($sites->count() > 1)<span>{{ $site->displayName($sites) }}</span>@endif
-                </a>
+                </x-ui.ligne>
             @endforeach
             @if ($accordsAConfirmer->isNotEmpty())
                 <p>NTanova a noté un accord donné avant l’ouverture de votre compte. Relisez-le, puis confirmez-le ou retirez-le.</p>
@@ -21,10 +21,10 @@
             @foreach ($accordsAConfirmer as $accord)
                 @php($lieu = $sites->firstWhere('id', $accord->campus_id))
                 @if ($lieu)
-                    <a class="choix" href="{{ AdressesEcole::accords($lieu, $accord->section, $mandat) }}#a-confirmer">
+                    <x-ui.ligne href="{{ AdressesEcole::accords($lieu, $accord->section, $mandat) }}#a-confirmer">
                         <strong>{{ $accord->section->titre() }} : lire et répondre</strong>
                         @if ($sites->count() > 1)<span>{{ $lieu->displayName($sites) }}</span>@endif
-                    </a>
+                    </x-ui.ligne>
                 @endif
             @endforeach
         </section>
@@ -35,7 +35,7 @@
         <p class="indication">Toutes les informations affichées aux familles se mettent à jour ici, site par site.</p>
         @foreach ($sites as $site)
             <article class="carte-ecole-hub">
-                <h3>{{ $site->displayName() }} @if ($site->public_number)<span class="pastille-etat pastille-publie">nº {{ $site->public_number }}</span>@endif</h3>
+                <h3>{{ $site->displayName() }} @if ($site->public_number)<x-ui.etat ton="publie">nº {{ $site->public_number }}</x-ui.etat>@endif</h3>
                 @if ($site->label && ($site->city || $site->district))
                     <p class="indication mt-0">{{ implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood])) }}</p>
                 @endif
@@ -49,10 +49,10 @@
                 @endif
                 @if ($site->public_number && $site->publication === \App\Enums\Publication::Publiee && $sitesFormations->contains($site->id))
                     <div class="ma-page-barre">
-                        <a class="action" href="{{ AdressesEcole::maPage($site, $mandat) }}" aria-label="Gérer ma page · {{ $site->displayName($sites) }}">Gérer ma page</a>
-                        <a class="action-secondaire" href="{{ AdressesEcole::apercuFamille($site, $mandat) }}" aria-label="Aperçu famille · {{ $site->displayName($sites) }}">Aperçu famille</a>
+                        <x-ui.bouton href="{{ AdressesEcole::maPage($site, $mandat) }}" aria-label="Gérer ma page · {{ $site->displayName($sites) }}">Gérer ma page</x-ui.bouton>
+                        <x-ui.bouton href="{{ AdressesEcole::apercuFamille($site, $mandat) }}" aria-label="Aperçu famille · {{ $site->displayName($sites) }}" second>Aperçu famille</x-ui.bouton>
                         @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
-                            <a class="action-secondaire" href="{{ AdressesEcole::confirmer($site, $mandat) }}">Confirmer la page</a>
+                            <x-ui.bouton href="{{ AdressesEcole::confirmer($site, $mandat) }}" second>Confirmer la page</x-ui.bouton>
                         @endif
                     </div>
                     <p class="indication">
@@ -62,10 +62,10 @@
                         <a href="{{ AdressesEcole::rubrique($site, 'admissions', $mandat) }}">Admissions</a>
                     </p>
                 @else
-                    <a class="choix" href="{{ route('horaires.fiche', [$mandat, $site]) }}">
+                    <x-ui.ligne href="{{ route('horaires.fiche', [$mandat, $site]) }}">
                         <strong>{{ $site->displayName($sites) }}</strong>
                         <span>Horaires et suivi des demandes</span>
-                    </a>
+                    </x-ui.ligne>
                 @endif
                 <x-affiche-ecole :etat="$affiches[$site->id] ?? null" :site="$site"/>
             </article>
@@ -77,15 +77,15 @@
     @if (($peutQuestions ?? false) || $mandat->role === \App\Enums\RoleEcole::Directeur)
         <h2>Échanges et équipe</h2>
         @if ($peutQuestions ?? false)
-            <a class="choix" href="{{ AdressesEcole::questions($mandat) }}">
+            <x-ui.ligne href="{{ AdressesEcole::questions($mandat) }}">
                 <strong>Questions reçues</strong>
                 <span>{{ $questions ? $questions.' à traiter' : 'Aucune question en attente' }}@if (($questionsNonLues ?? 0) > 0) · {{ $questionsNonLues }} non {{ $questionsNonLues === 1 ? 'lue' : 'lues' }}@endif</span>
-            </a>
+            </x-ui.ligne>
         @endif
         @if ($mandat->role === \App\Enums\RoleEcole::Directeur)
-            <a class="choix" href="{{ AdressesEcole::equipe($mandat) }}"><strong>Mon équipe</strong><span>Membres actifs et accès</span></a>
-            <a class="choix" href="{{ AdressesEcole::fonctions($mandat) }}"><strong>Adapter les fonctions</strong><span>Permissions par rôle dans votre établissement</span></a>
-            <a class="choix" href="{{ AdressesEcole::invitations($mandat) }}"><strong>Inviter un gestionnaire de page</strong><span>Délégation nominative datée</span></a>
+            <x-ui.ligne href="{{ AdressesEcole::equipe($mandat) }}"><strong>Mon équipe</strong><span>Membres actifs et accès</span></x-ui.ligne>
+            <x-ui.ligne href="{{ AdressesEcole::fonctions($mandat) }}"><strong>Adapter les fonctions</strong><span>Permissions par rôle dans votre établissement</span></x-ui.ligne>
+            <x-ui.ligne href="{{ AdressesEcole::invitations($mandat) }}"><strong>Inviter un gestionnaire de page</strong><span>Délégation nominative datée</span></x-ui.ligne>
             <p><a href="{{ AdressesEcole::difficultes($mandat) }}">Difficultés transmises à la direction @if (($difficultesDirection ?? 0) > 0)({{ $difficultesDirection }})@endif</a></p>
         @endif
     @endif
@@ -93,10 +93,10 @@
     @if ($sitesScolaires->isNotEmpty() || $sitesArchives->isNotEmpty())
         <h2>Outils privés</h2>
         @foreach ($sitesScolaires as $site)
-            <a class="choix" href="{{ route('scolarite.gestion', [$mandat, $site]) }}"><strong>Dossiers et inscriptions</strong><span>{{ $sites->count() > 1 ? $site->displayName($sites).' · ' : '' }}Essai fictif</span></a>
+            <x-ui.ligne href="{{ route('scolarite.gestion', [$mandat, $site]) }}"><strong>Dossiers et inscriptions</strong><span>{{ $sites->count() > 1 ? $site->displayName($sites).' · ' : '' }}Essai fictif</span></x-ui.ligne>
         @endforeach
         @foreach ($sitesArchives as $site)
-            <a class="choix" href="{{ route('archives.gestion', [$mandat, $site]) }}"><strong>Accès aux archives</strong><span>{{ $sites->count() > 1 ? $site->displayName($sites).' · ' : '' }}Essai fictif</span></a>
+            <x-ui.ligne href="{{ route('archives.gestion', [$mandat, $site]) }}"><strong>Accès aux archives</strong><span>{{ $sites->count() > 1 ? $site->displayName($sites).' · ' : '' }}Essai fictif</span></x-ui.ligne>
         @endforeach
     @endif
 
@@ -104,7 +104,7 @@
         @if ($bloc['sites']->isNotEmpty())
             <h2>{{ $bloc['rubrique']->titre() }}</h2>
             @foreach ($bloc['sites'] as $site)
-                <a class="choix" href="{{ AdressesEcole::accords($site, $bloc['rubrique'], $mandat) }}">{{ $sites->count() > 1 ? $site->displayName($sites).' · ' : '' }}{{ $bloc['rubrique']->titre() }}</a>
+                <x-ui.ligne href="{{ AdressesEcole::accords($site, $bloc['rubrique'], $mandat) }}">{{ $sites->count() > 1 ? $site->displayName($sites).' · ' : '' }}{{ $bloc['rubrique']->titre() }}</x-ui.ligne>
             @endforeach
         @endif
     @endforeach

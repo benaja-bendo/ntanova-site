@@ -10,7 +10,7 @@
         @endif
     @endunless
     @if (session('status') && ! $public)
-        <p class="statut" role="status">{{ __(session('status')) }}</p>
+        <x-ui.message ton="succes" role="status">{{ __(session('status')) }}</x-ui.message>
     @endif
     @if (! $public && $errors->any())
         <p class="erreur" role="alert">{{ $errors->first() }}</p>

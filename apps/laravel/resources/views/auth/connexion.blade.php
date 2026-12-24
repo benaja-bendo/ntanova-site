@@ -4,7 +4,7 @@
     @endif
     @if ($question)
         <x-question-en-cours :question="$question"/>
-        <p><a class="action" href="{{ route('register') }}">Créer un compte</a></p>
+        <p><x-ui.bouton href="{{ route('register') }}">Créer un compte</x-ui.bouton></p>
         <h2>J’ai déjà un compte</h2>
     @endif
     <form method="POST" action="{{ route('login.store') }}" data-sans-garde>

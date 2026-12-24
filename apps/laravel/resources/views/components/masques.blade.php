@@ -8,7 +8,7 @@
 @endphp
 <div class="masques" data-masques data-acquises="{{ $acquises }}">
     @if (session('zones') === $item->id)
-        <p class="statut" role="status" tabindex="-1" autofocus>Zones enregistrées : l’aperçu montre la photo telle qu’elle sera publiée. Regarde-la de nouveau.</p>
+        <x-ui.message ton="succes" role="status" tabindex="-1" autofocus>Zones enregistrées : l’aperçu montre la photo telle qu’elle sera publiée. Regarde-la de nouveau.</x-ui.message>
     @endif
     <p class="indication">{{ match (count($zones)) { 0 => 'Un numéro ou un visage se lit ? Cache-le avant de publier.', 1 => 'Une zone est cachée sur cette photo.', default => count($zones).' zones sont cachées sur cette photo.' } }}</p>
     @if ($item->status === 'confirmee')

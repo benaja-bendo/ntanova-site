@@ -30,10 +30,10 @@
         <p>Le départ ne radie personne et ne supprime aucun document.</p>
     @endif
     @if ($directeur)
-        <p class="attention">Vous quittez la direction. Le poste pourra rester vacant. Prévenez le promoteur ou NTanova pour préparer la passation. Les délégations acceptées continueront jusqu’à leur échéance ou leur retrait.</p>
+        <x-ui.message>Vous quittez la direction. Le poste pourra rester vacant. Prévenez le promoteur ou NTanova pour préparer la passation. Les délégations acceptées continueront jusqu’à leur échéance ou leur retrait.</x-ui.message>
     @endif
     @if ($titres->count())
-        <p class="attention">Vos accès de promoteur seront fermés. NTanova devra examiner la représentation. Ce geste ne constitue pas une cession de propriété.</p>
+        <x-ui.message>Vos accès de promoteur seront fermés. NTanova devra examiner la représentation. Ce geste ne constitue pas une cession de propriété.</x-ui.message>
     @endif
     <p>Seront annulées : {{ Enseignement::nombre($envoyees->count(), 'invitation envoyée', 'invitations envoyées') }} et {{ Enseignement::nombre($invitations->count(), 'invitation reçue', 'invitations reçues') }}. {{ Enseignement::nombre($demandes->count(), 'demande de représentation sera retirée', 'demandes de représentation seront retirées') }}.</p>
     <p>Votre compte personnel et les autres établissements restent inchangés. Les dossiers conservés par l’établissement subsistent.</p>
@@ -41,7 +41,7 @@
         @csrf
         <input type="hidden" name="mandat" value="{{ $seul }}">
         <input type="hidden" name="preuve" value="{{ $preuve }}">
-        <label><input type="checkbox" name="confirmation" value="1" required> Je comprends qu’un retour demandera une nouvelle autorisation.</label>
+        <x-ui.confirmation name="confirmation">Je comprends qu’un retour demandera une nouvelle autorisation.</x-ui.confirmation>
         <button name="geste" value="retirer">{{ $seul ? 'Rendre cette fonction' : 'Quitter cet établissement' }}</button>
     </form>
     <p><a href="{{ route('acces.index') }}">Annuler</a></p>

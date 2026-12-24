@@ -1,7 +1,7 @@
 @use('App\Support\DatesScolaires')
 <x-mise-en-page titre="Vérifier la représentation">
     <a href="{{ route('admin') }}">Administration</a>
-    <p>Vérifiez la fonction sur ce site à partir d’un contact indépendant ou d’une rencontre. L’acceptation de l’invitation est nécessaire pour entrer.</p>
+    <p>Vérifie la fonction sur ce site à partir d’un contact indépendant ou d’une rencontre. L’acceptation de l’invitation est nécessaire pour entrer.</p>
     @forelse ($demandes as $item)
         <article class="dossier">
             <x-representation :item="$item"/>
@@ -31,7 +31,7 @@
             </form>
         </article>
     @empty
-        <p>Aucune demande à vérifier.</p>
+        <x-ui.vide>Aucune demande à vérifier.</x-ui.vide>
     @endforelse
     {{ $demandes->links() }}
 </x-mise-en-page>

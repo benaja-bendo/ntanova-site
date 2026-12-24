@@ -121,15 +121,15 @@ final class ReconnaitreEcole
         }
         $vues = array_diff(array_map(fn (array $proche): string => $proche['site']->id, $proches), (array) ($champs['vues'] ?? []));
         if (($champs['reponse'] ?? null) !== 'autre' || $vues !== []) {
-            throw ValidationException::withMessages(['reponse' => ['Rien n’est créé : comparez d’abord avec '
-                .Enseignement::nombre(count($proches), 'fiche déjà enregistrée', 'fiches déjà enregistrées').', puis répondez.', ...$liste]]);
+            throw ValidationException::withMessages(['reponse' => ['Rien n’est créé : compare d’abord avec '
+                .Enseignement::nombre(count($proches), 'fiche déjà enregistrée', 'fiches déjà enregistrées').', puis réponds.', ...$liste]]);
         }
         $raison = Str::squish((string) ($champs['raison'] ?? ''));
         if (mb_strlen($raison) < 3) {
             throw ValidationException::withMessages(['raison' => 'Dites en quelques mots pourquoi ce n’est pas la même.']);
         }
         if (str_contains($raison, '@') || preg_match('/\d(?:[\s.\-\/()]*\d){8,}/', $raison) === 1) {
-            throw ValidationException::withMessages(['raison' => 'Cette raison reste dans l’historique : n’y écrivez ni numéro ni adresse e-mail.']);
+            throw ValidationException::withMessages(['raison' => 'Cette raison reste dans l’historique : n’y écris ni numéro ni adresse e-mail.']);
         }
 
         return $proches;

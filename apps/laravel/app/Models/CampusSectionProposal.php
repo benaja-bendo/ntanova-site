@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * @property array<string,mixed> $payload
  * @property array<string,mixed>|null $evidence
- * @property list<array{geste:string,texte:string}>|null $dialogue
+ * @property list<array{geste:string,texte:string,le?:string}>|null $dialogue
  * @property bool $urgent
  * @property bool $founder_exception
  * @property string|null $urgent_reason
@@ -60,21 +60,6 @@ class CampusSectionProposal extends Model
     public const OPERATIONS = [
         'enregistrer' => 'Ajouter ou mettre à jour',
         'retirer' => 'Retirer de la page publique',
-    ];
-
-    public const ETATS = [
-        'envoyee' => 'En cours de vérification',
-        'precision' => 'Précision demandée',
-        'acceptee' => 'Acceptée, en attente de mise en ligne',
-        'a_confirmer' => 'À confirmer par l’école',
-        'confirmee' => 'Confirmée par l’école, à publier',
-        'sans_reponse' => 'Sans réponse de l’école après 30 jours',
-        'refusee' => 'Refusée',
-        'retiree' => 'Demande retirée',
-        'diffusee' => 'Pas encore visible',
-        'echec' => 'Toujours pas visible',
-        'constatee' => 'En ligne',
-        'remplacee' => 'Version remplacée ou retirée',
     ];
 
     /** Trois états d'affichage : pas encore visible, toujours pas visible, en ligne. */

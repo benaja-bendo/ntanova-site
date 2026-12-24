@@ -4,18 +4,18 @@
         <article>
             <h3>{{ $p->campus->institution->name }} · {{ $p->campus->displayName() }}</h3>
             <p>{{ $p::libelle($p->shifts) }}</p>
-            <p><span class="pastille-etat {{ $p->pastille() }}">{{ $p->etat() }}</span></p>
+            <p><x-ui.etat :ton="$p->pastille()">{{ $p->etat() }}</x-ui.etat></p>
             @if ($p->status === 'acceptee' && $p->campus->private_status !== 'ouvert')
                 <p>Espace de l’école suspendu : la publication attend sa réouverture.</p>
             @elseif ($p->status === 'acceptee' && ($conflit = app(\App\Actions\Pages\ElementHoraires::class)->conflit($p, $p->campus)))
                 <x-conflit :conflit="$conflit"/>
-                <p><a class="action-secondaire" href="{{ route('admin.relecture') }}">Ouvrir la relecture</a></p>
+                <p><x-ui.bouton href="{{ route('admin.relecture') }}" second>Ouvrir la relecture</x-ui.bouton></p>
             @elseif ($p->status === 'acceptee')
                 <x-publier-horaires :item="$p"/>
             @endif
         </article>
     @empty
-        <p>Aucune publication en attente.</p>
+        <x-ui.vide>Aucune publication en attente.</x-ui.vide>
     @endforelse
     {{ $propositions->links() }}
     <h2>Visibilité des fiches</h2>

@@ -276,9 +276,10 @@ test('la seconde décision sur une même demande dit qu’elle est déjà trait�
     }
 
     // Ma page le dit pour la rubrique, la formation et l'accord, jusqu'à la demande suivante de la même carte.
+    // Chaque raison s'y lit deux fois : en tête de « Vos demandes » et sur sa carte.
     PublicationAgreement::factory()->create(['campus_id' => $this->site->id, 'membership_id' => $this->mandat->id])->clore($this->agent, 'refuse', 'Numéro à vérifier.');
-    expect(substr_count(($this->maPage)()->assertSeeText('Numéro à vérifier.')->getContent(), 'Pas encore.'))->toBe(2);
+    expect(substr_count(($this->maPage)()->assertSeeText('Numéro à vérifier.')->getContent(), 'Pas encore.'))->toBe(4);
     $this->travel(1)->minutes();
     ($this->mot)('Bienvenue à tous.');
-    expect(substr_count(($this->maPage)()->getContent(), 'Pas encore.'))->toBe(1);
+    expect(substr_count(($this->maPage)()->getContent(), 'Pas encore.'))->toBe(2);
 });

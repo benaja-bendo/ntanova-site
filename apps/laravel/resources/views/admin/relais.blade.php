@@ -29,7 +29,7 @@
             @endif
         </article>
     @empty
-        <p>Aucune candidature à examiner.</p>
+        <x-ui.vide>Aucune candidature à examiner.</x-ui.vide>
     @endforelse
     {{ $demandes->links() }}
     @if ($existants->isNotEmpty())

@@ -34,7 +34,7 @@ class TraiterProposition
 
             $etat = $proposition->status;
             if ($proposition->revision !== $revision) {
-                ConflitElement::dejaTraitee($proposition->etat($acteur->id === $proposition->author_id));
+                ConflitElement::dejaTraitee($proposition->etat($mandatId !== null));
             }
             // Une demande en cours occupe la seule place du site : l'école peut toujours la retirer et NTanova la refuser.
             $enCours = in_array($etat, PageProposal::EN_COURS, true);
@@ -53,7 +53,7 @@ class TraiterProposition
 
             if (in_array($geste, ['preciser', 'repondre', 'refuser'], true)) {
                 if (blank($message) || mb_strlen((string) $message) > 500) {
-                    throw ValidationException::withMessages(['message' => 'Précisez le motif en 500 caractères au maximum.']);
+                    throw ValidationException::withMessages(['message' => 'Il manque un motif, en 500 caractères au plus.']);
                 }
                 $proposition->dialogue = [...$proposition->dialogue, ['geste' => $geste, 'texte' => trim((string) $message)]];
             }

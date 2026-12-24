@@ -15,4 +15,4 @@
     <p>Accord donné dans l’espace école le {{ $item->agreed_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [à] HH[h]mm') }}.</p>
 @endif
 @if(isset($item->payload['fin']))<p>Dernier jour autorisé · {{ Enseignement::date($item->payload['fin']) }}</p>@endif
-<p><span class="pastille-etat {{ $item->pastille() }}">{{ $item->etat($ecole) }}</span></p>
+<p><x-ui.etat :ton="$item->pastille()">{{ $item->etat($ecole) }}</x-ui.etat></p>

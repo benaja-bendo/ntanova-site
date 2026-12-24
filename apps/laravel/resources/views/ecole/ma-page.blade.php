@@ -43,37 +43,38 @@
         </section>
     @endif
 
-    <p class="indication">Chaque modification envoyée ici passe en vérification chez NTanova avant de paraître sur la page publique.</p>
+    <p class="indication">Chaque modification envoyée ici est relue par NTanova avant de paraître sur la page publique.</p>
 
     <div class="ma-page-barre">
         @if ($estPubliee)
-            <a class="action" href="{{ $apercuUrl }}">Aperçu famille</a>
-            <a class="action-secondaire" href="{{ $site->adressePublique() }}/">Voir la page publique</a>
+            <x-ui.bouton href="{{ $apercuUrl }}">Aperçu famille</x-ui.bouton>
+            <x-ui.bouton href="{{ $site->adressePublique() }}/" second>Voir la page publique</x-ui.bouton>
         @else
-            <a class="action" href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</a>
+            <x-ui.bouton href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</x-ui.bouton>
         @endif
         @if ($mandat && $site->public_number)
-            <a class="action-secondaire" href="{{ AdressesEcole::historique($site, $mandat) }}">Historique des modifications</a>
+            <x-ui.bouton href="{{ AdressesEcole::historique($site, $mandat) }}" second>Historique des modifications</x-ui.bouton>
         @elseif (! $mandat)
-            <a class="action-secondaire" href="{{ route('admin.historique', ['site' => $site->id]) }}">Historique des modifications</a>
+            <x-ui.bouton href="{{ route('admin.historique', ['site' => $site->id]) }}" second>Historique des modifications</x-ui.bouton>
         @endif
         @if ($peutConfirmer)
-            <a class="action-secondaire" href="{{ AdressesEcole::confirmer($site, $mandat) }}">Confirmer la page</a>
+            <x-ui.bouton href="{{ AdressesEcole::confirmer($site, $mandat) }}" second>Confirmer la page</x-ui.bouton>
         @endif
     </div>
 
     <x-affiche-ecole :etat="$affiche" :site="$site"/>
 
     @if (! empty($suivisUnifies))
-        <section class="dossier" aria-label="En cours de vérification">
-            <h2 class="mt-0">En cours de vérification ({{ count($suivisUnifies) }})</h2>
+        <x-ui.bloc aria-label="{{ $mandat ? 'Vos demandes' : 'Demandes en cours' }}">
+            <h2 class="mt-0">{{ $mandat ? 'Vos demandes' : 'Demandes en cours' }} ({{ count($suivisUnifies) }})</h2>
             <ul>
                 @foreach ($suivisUnifies as $suivi)
                     <li>
-                        @if ($suivi['urgent'])<span class="pastille-etat pastille-urgent">Prioritaire · Urgent</span>@endif
+                        @if ($suivi['urgent'])<x-ui.etat ton="urgent">Prioritaire · Urgent</x-ui.etat>@endif
                         <strong>{{ $suivi['titre'] }}</strong>
                         · {{ $suivi['resume'] }}
-                        — <span class="pastille-etat {{ $suivi['pastille'] }}">{{ $suivi['etat'] }}</span>
+                        — <x-ui.etat :ton="$suivi['pastille']">{{ $suivi['etat'] }}</x-ui.etat>
+                        @if ($suivi['motif'] ?? null)<br>{{ $suivi['motif'] }}@endif
                         · <a href="{{ $suivi['url'] }}">Ouvrir le suivi</a>
                         @if ($suivi['apercu_url'])
                             · <a href="{{ $suivi['apercu_url'] }}">Prévisualiser cette modification</a>
@@ -81,7 +82,7 @@
                     </li>
                 @endforeach
             </ul>
-        </section>
+        </x-ui.bloc>
     @endif
 
     @foreach ($groupes as $titreGroupe => $cartes)
@@ -92,7 +93,7 @@
                     <a class="carte-rubrique" href="{{ $carte['url'] }}">
                         <div class="carte-rubrique-haut">
                             <strong>{{ $carte['titre'] }}</strong>
-                            <span class="pastille-etat {{ $carte['statut']['classe'] }}">{{ $carte['statut']['libelle'] }}</span>
+                            <x-ui.etat :ton="$carte['statut']['classe']">{{ $carte['statut']['libelle'] }}</x-ui.etat>
                         </div>
                         <p>{{ $carte['resume'] }}</p>
                         @isset($carte['refus'])

@@ -65,7 +65,7 @@ class TraiterRepresentation
         $site = Campus::query()->active()->lockForUpdate()->findOrFail($item->campus_id);
         $canal = CanalVerification::from($champs['canal']);
         if (! in_array($canal, [CanalVerification::Appel, CanalVerification::SurPlace], true) || blank($champs['note']) || Carbon::parse($champs['date'])->toDateString() > DatesScolaires::aujourdhui() || ! ($champs['independant'] ?? false)) {
-            throw ValidationException::withMessages(['canal' => 'Vérifiez la fonction par un contact indépendant ou une rencontre.']);
+            throw ValidationException::withMessages(['canal' => 'Vérifie la fonction par un contact indépendant ou une rencontre.']);
         }
         if (RepresentationRequest::query()->ouvertes()->where('campus_id', $site->id)->where('role', $item->role)->where('id', '!=', $item->id)->exists()) {
             throw ValidationException::withMessages(['canal' => 'Plusieurs personnes revendiquent cette fonction. Examiner les demandes contradictoires avant de décider.']);

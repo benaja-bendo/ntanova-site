@@ -46,11 +46,6 @@ function entreesCourantes(array $menu): array
     return array_filter(array_map(fn ($entree) => $entree['courant'], array_diff_key($menu, ['Plus' => 1])));
 }
 
-function ouvrirEnInterne(User $agent, string $url): TestResponse
-{
-    return test()->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get($url);
-}
-
 test('l’administrateur trouve ses quatre entrées, puis la gestion, sans aucun nombre deviné', function () {
     $doc = documentDuCadre(ouvrirEnInterne(agentInterne(), route('admin')));
     $menu = menuDuCadre($doc);

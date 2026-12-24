@@ -130,7 +130,7 @@ test('seule l’adresse du site public configuré est contrôlée, en https hors
 test('une publication passe à « En ligne » sans aucun clic, à l’heure du Congo, avec les mêmes mots partout', function () {
     $mot = ($this->mot)('Bienvenue au centre.');
     $attente = 'Publié, vérification à 14 h 05';
-    ($this->voir)(($this->ecransInternes)(), false, $attente);
+    ($this->voir)(($this->ecransInternes)(), false, 'À vérifier, contrôle à 14 h 05');
     ($this->voir)(($this->ecransEcole)(), true, $attente);
 
     $this->travelTo('2026-12-23 13:05:04');
@@ -166,7 +166,7 @@ test('une page qui ne montre pas le changement est relue de plus en plus raremen
             $essais[] = $minutes;
         }
         if ($minutes === 0) {
-            ($this->voir)(($this->ecransInternes)(), false, 'Pas encore visible, nouvel essai à 14 h 10');
+            ($this->voir)(($this->ecransInternes)(), false, 'À vérifier, nouvel essai à 14 h 10');
             ($this->voir)(($this->ecransEcole)(), true, 'Pas encore visible, nouvel essai à 14 h 10');
         }
     }
@@ -201,11 +201,11 @@ test('un retrait dit ce qu’il est, avant l’essai, après un essai manqué et
         ($this->voir)([...($this->ecransInternes)(), route('admin.formations.site', $this->site)], false, $phrase);
         ($this->voir)([...($this->ecransEcole)(), route('ecole.page.formations', $this->site->public_number)], true, $phraseEcole);
     };
-    $phrases('Retrait publié, vérification à 14 h 05', 'Retrait publié, vérification à 14 h 05');
+    $phrases('À vérifier, contrôle à 14 h 05', 'Retrait publié, vérification à 14 h 05');
 
     Http::fake(['*' => Http::response('Indisponible', 503)]);
     ($this->controler)();
-    $phrases('Encore visible, nouvel essai à 14 h 05', 'Encore visible, nouvel essai à 14 h 05');
+    $phrases('À vérifier, nouvel essai à 14 h 05', 'Encore visible, nouvel essai à 14 h 05');
     foreach ([$lundi, $mot] as $item) {
         $item->newQuery()->whereKey($item->id)->update(['check_attempts' => 4, 'next_check_at' => null]);
     }

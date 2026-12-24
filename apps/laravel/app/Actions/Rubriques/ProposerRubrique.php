@@ -202,8 +202,8 @@ final class ProposerRubrique
         $valideMotif = Validator::make(['motif' => trim($motif)], [
             'motif' => ['required', 'string', 'min:3', 'max:500'],
         ], [
-            'motif.required' => 'Précisez la raison du retrait urgent (3 à 500 caractères).',
-            'motif.min' => 'Précisez la raison du retrait urgent (3 caractères au moins).',
+            'motif.required' => 'Il manque la raison du retrait urgent (3 à 500 caractères).',
+            'motif.min' => 'La raison du retrait urgent est trop courte : il faut 3 caractères au moins.',
         ])->validate()['motif'];
 
         return DB::transaction(function () use ($acteur, $siteId, $rubrique, $cible, $valideMotif, $mandatId): CampusSectionProposal {

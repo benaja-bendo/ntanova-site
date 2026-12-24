@@ -7,7 +7,7 @@
     $photos = $item->photos->sortBy(fn (SchoolReportPhoto $photo): int => $photo->role === 'signboard' ? 0 : 1);
     $manques = [...$releve['manques'], ...($photos->contains('role', 'signboard') ? [] : ['photo de l’enseigne'])];
 @endphp
-<section class="dossier" aria-labelledby="titre-releve">
+<x-ui.bloc aria-labelledby="titre-releve">
     <h2 id="titre-releve" class="mt-0">Ce que le relais a vu</h2>
     @if ($releve['corrige'])
         <p>Cette correction concerne
@@ -54,9 +54,9 @@
         @endif
     </dl>
     @if ($manques)
-        <p class="attention"><strong>Non relevé :</strong> {{ implode(', ', $manques) }}.</p>
+        <x-ui.message><strong>Non relevé :</strong> {{ implode(', ', $manques) }}.</x-ui.message>
     @endif
-</section>
+</x-ui.bloc>
 @if ($photos->isNotEmpty())
     <section aria-label="Photos du relevé">
         <div class="photos-releve">

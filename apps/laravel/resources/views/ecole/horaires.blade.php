@@ -37,7 +37,7 @@
             ? 'Vos nouveaux horaires attendent. Pour en envoyer d’autres, retirez d’abord la demande ci-dessous.'
             : 'Une autre personne de votre équipe a envoyé cette demande. Elle peut la retirer ; sinon, attendez la réponse de NTanova.' }}</p>
     @endif
-    <h2>En cours de vérification et suivi</h2>
+    <h2>Vos demandes</h2>
     @forelse ($historique as $item)
         <article class="dossier">
             @php($conflit = $item->is($enCours) && $peutEnvoyer)
@@ -51,12 +51,12 @@
                         <button name="geste" value="repondre">Répondre</button>
                     @endif
                     @if ($item->author_id === auth()->id())
-                        <button name="geste" value="retirer">Retirer ma demande</button>
+                        <button name="geste" value="retirer">Retirer cette demande</button>
                     @endif
                 </form>
             @endif
         </article>
     @empty
-        <p>Aucune demande pour ce site.</p>
+        <x-ui.vide>Aucune demande pour ce site.</x-ui.vide>
     @endforelse
 </x-mise-en-page>

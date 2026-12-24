@@ -14,7 +14,7 @@
     @if ($errors->has('reponse'))
         <x-erreur champ="reponse" viser/>
     @else
-        <p class="indication">Rien n’est encore créé. Comparez, puis choisissez une seule réponse.</p>
+        <p class="indication">Rien n’est encore créé. Compare, puis choisis une seule réponse.</p>
     @endif
     @foreach ($proches as $proche)
         @php($connu = $proche['site'])
@@ -29,7 +29,7 @@
                 <p class="m-0">
                     <strong id="proche-{{ $connu->id }}">{{ $connu->institution->name }}</strong><br>
                     {{ $connu->nomEtVille() }}@if ($connu->public_number) · nº {{ $connu->public_number }}@endif
-                    <span class="pastille-etat {{ $connu->publication === Publication::Publiee ? 'pastille-publie' : 'pastille-incomplet' }}">{{ ReconnaitreEcole::etat($connu) }}</span><br>
+                    <x-ui.etat :ton="$connu->publication === Publication::Publiee ? 'pastille-publie' : 'pastille-incomplet'">{{ ReconnaitreEcole::etat($connu) }}</x-ui.etat><br>
                     <span class="indication">{{ Str::ucfirst(implode(', ', $proche['raisons'])) }}</span>
                 </p>
             </div>
@@ -42,9 +42,9 @@
         </article>
     @endforeach
     @if ($identique && ($corriger ?? false))
-        <label><input type="radio" name="reponse" value="autre"> <span><strong>Non, c’est une autre école</strong><br>Même nom, même ville : précisez le nom ou le quartier dans la création</span></label>
+        <label><input type="radio" name="reponse" value="autre"> <span><strong>Non, c’est une autre école</strong><br>Même nom, même ville : précise le nom ou le quartier dans la création</span></label>
     @elseif ($identique)
-        <p class="attention">Le nom et le lieu sont exactement les mêmes. Pour une autre école, corrigez plus haut le nom, le quartier ou le nom du site.</p>
+        <x-ui.message>Le nom et le lieu sont exactement les mêmes. Pour une autre école, corrige plus haut le nom, le quartier ou le nom du site.</x-ui.message>
     @else
         <label><input type="radio" name="reponse" value="autre" @checked(old('reponse') === 'autre')> <span><strong>{{ $ecole ? 'Non, c’est bien un nouveau site' : 'Non, c’est une autre école' }}</strong><br>Créer un brouillon et garder la raison</span></label>
         <label for="raison-proches">Pourquoi ce n’est pas la même ?</label>

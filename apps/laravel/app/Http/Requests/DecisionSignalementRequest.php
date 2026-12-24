@@ -62,14 +62,14 @@ class DecisionSignalementRequest extends FormRequest
     /** @return array<string,string> */
     public function messages(): array
     {
-        $position = 'Renseignez à la fois la latitude et la longitude, ou laissez les deux vides.';
+        $position = 'Renseigne à la fois la latitude et la longitude, ou laisse les deux vides.';
 
         return [
-            'message.required' => 'Écrivez l’explication envoyée à la personne.',
-            'nom.required_if' => 'Indiquez le nom de l’école.',
-            'ville.required_if' => 'Indiquez la ville ou la localité.',
-            'compare.accepted' => 'Comparez les sites avant de décider.',
-            'compare.required_if' => 'Comparez les sites avant de décider.',
+            'message.required' => 'Écris l’explication envoyée à la personne.',
+            'nom.required_if' => 'Indique le nom de l’école.',
+            'ville.required_if' => 'Indique la ville ou la localité.',
+            'compare.accepted' => 'Compare les sites avant de décider.',
+            'compare.required_if' => 'Compare les sites avant de décider.',
             'sigle.max' => 'Le sigle doit rester sous :max caractères.',
             'repere.max' => 'Le repère doit rester sous :max caractères.',
             'latitude.required_with' => $position,

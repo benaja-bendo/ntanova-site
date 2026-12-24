@@ -10,11 +10,11 @@
             <p>
                 Gagné : <strong>{{ number_format($ligne['gagne'], 0, ',', ' ') }} FCFA</strong> ·
                 Versé : <strong>{{ number_format($ligne['verse'], 0, ',', ' ') }} FCFA</strong> ·
-                Reste dû : <span class="pastille-etat {{ $ligne['solde'] > 0 ? 'pastille-attente' : 'pastille-publie' }}">{{ number_format($ligne['solde'], 0, ',', ' ') }} FCFA</span>
+                Reste dû : <x-ui.etat :ton="$ligne['solde'] > 0 ? 'pastille-attente' : 'pastille-publie'">{{ number_format($ligne['solde'], 0, ',', ' ') }} FCFA</x-ui.etat>
             </p>
         </article>
     @empty
-        <p>Aucun relais enregistré.</p>
+        <x-ui.vide>Aucun relais enregistré.</x-ui.vide>
     @endforelse
 
     <h2 id="form-versement">Noter un versement Mobile Money</h2>
@@ -62,7 +62,7 @@
         <article class="dossier">
             <p>
                 <strong>{{ $credit->relais?->name }}</strong> · {{ number_format($credit->amount_xaf, 0, ',', ' ') }} FCFA · {{ RelayPayoutCredit::GENRES[$credit->kind] ?? $credit->kind }}
-                @if ($credit->cancelled_at)<span class="pastille-etat pastille-urgent">Annulé</span>@endif
+                @if ($credit->cancelled_at)<x-ui.etat ton="urgent">Annulé</x-ui.etat>@endif
             </p>
             <p>{{ $credit->reason }} ({{ $credit->earned_on->toDateString() }})</p>
             @if ($credit->cancelled_at)
@@ -77,7 +77,7 @@
             @endif
         </article>
     @empty
-        <p>Aucun gain enregistré.</p>
+        <x-ui.vide>Aucun gain enregistré.</x-ui.vide>
     @endforelse
     {{ $gains->links() }}
 
@@ -87,7 +87,7 @@
             <p>
                 <strong>{{ $v->relais?->name }}</strong> · {{ number_format($v->amount_xaf, 0, ',', ' ') }} FCFA · {{ $v->paid_on->toDateString() }}
                 @if ($v->reference) · Réf. {{ $v->reference }}@endif
-                @if ($v->cancelled_at)<span class="pastille-etat pastille-urgent">Annulé</span>@endif
+                @if ($v->cancelled_at)<x-ui.etat ton="urgent">Annulé</x-ui.etat>@endif
             </p>
             @if ($v->cancelled_at)
                 <p class="indication">Motif d’annulation : {{ $v->cancel_reason }}</p>
@@ -101,7 +101,7 @@
             @endif
         </article>
     @empty
-        <p>Aucun versement enregistré.</p>
+        <x-ui.vide>Aucun versement enregistré.</x-ui.vide>
     @endforelse
     {{ $versements->links() }}
 </x-mise-en-page>

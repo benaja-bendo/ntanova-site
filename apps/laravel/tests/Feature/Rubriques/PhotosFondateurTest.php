@@ -139,10 +139,10 @@ it('demande le droit et l’origine d’une photo, et refuse une image floue ou 
     $this->assertDatabaseCount('campus_section_proposals', 0);
     expect(Storage::disk('local')->allFiles())->toBe([]);
 })->with([
-    'droit absent' => [['droit' => ''], 'Dites pourquoi cette photo peut paraître.'],
-    'droit inventé' => [['droit' => 'google'], 'Dites pourquoi cette photo peut paraître.'],
-    'origine absente' => [['source' => ' '], 'Notez d’où vient cette photo'],
-    'contrôle oublié' => [['controle_personnes' => ''], 'Confirmez qu’aucun enfant ni personne reconnaissable n’apparaît'],
+    'droit absent' => [['droit' => ''], 'Il manque la raison pour laquelle cette photo peut paraître.'],
+    'droit inventé' => [['droit' => 'google'], 'Il manque la raison pour laquelle cette photo peut paraître.'],
+    'origine absente' => [['source' => ' '], 'Il manque l’origine de cette photo'],
+    'contrôle oublié' => [['controle_personnes' => ''], 'Il manque la confirmation : aucun enfant ni personne reconnaissable n’apparaît'],
     'image minuscule' => [fn () => ['fichier' => creerImageTest('petite.png', 120, 90)], 'Cette image est trop petite (120 × 90 pixels)'],
 ]);
 
@@ -231,7 +231,7 @@ it('fait paraître la photo choisie avec la première publication de la page', f
     $this->post(route('admin.catalogue.publier.preparer', $brouillon), [
         'source_origin' => 'relais', 'source_label' => 'Relevé accepté', 'scope_note' => 'Page du site', 'reason' => 'Première page', 'propositions' => [$item->id],
     ])->assertSessionHasNoErrors();
-    $this->get($voir)->assertOk()->assertSeeTextInOrder(['Ce que dira la page', 'Photo de couverture', 'Regarde l’enseigne.', 'Publier cette page', 'Les photos du relevé que vous n’avez pas choisies.']);
+    $this->get($voir)->assertOk()->assertSeeTextInOrder(['Ce que dira la page', 'Photo de couverture', 'Regarde l’enseigne.', 'Publier cette page', 'Les photos du relevé que tu n’as pas choisies.']);
     $this->post(route('admin.catalogue.publier.decider', [$brouillon, CampusPublicationProposal::sole()]), ['revision' => 1, 'confirmer' => '1', 'mode_fondateur' => '1'])->assertSessionHasNoErrors();
     expect($brouillon->refresh()->publication)->toBe(Publication::Publiee);
     $this->get($brouillon->adressePublique().'/')->assertOk()->assertSeeText('Photo prise sur place le 5 décembre 2026.');

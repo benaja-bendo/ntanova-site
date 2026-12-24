@@ -24,7 +24,7 @@
             <label>Année scolaire
                 <input name="annee" placeholder="2026-2027" maxlength="9" value="{{ old('annee') }}" required>
             </label>
-            <label><input type="checkbox" name="fictif" value="1" required> Cette demande concerne un dossier fictif.</label>
+            <x-ui.confirmation name="fictif">Cette demande concerne un dossier fictif.</x-ui.confirmation>
             <button>Envoyer la demande</button>
         </form>
     </details>
@@ -65,7 +65,7 @@
             @endif
         </article>
     @empty
-        <p>Vous n’avez aucune demande en cours.</p>
+        <x-ui.vide>Vous n’avez aucune demande en cours.</x-ui.vide>
     @endforelse
     {{ $liens->links() }}
 </x-mise-en-page>

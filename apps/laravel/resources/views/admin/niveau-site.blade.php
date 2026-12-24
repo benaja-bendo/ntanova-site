@@ -7,7 +7,7 @@
     $oui = $niveau->oui;
     $aUnCompte = $suite['aUnCompte'];
 @endphp
-<section class="dossier" id="niveau">
+<x-ui.bloc id="niveau">
     <h2>Niveau de la page</h2>
     <p><x-niveau :niveau="$niveau->niveau"/> <span class="indication">Niveau {{ $niveau->niveau->rang() }} sur 4 · {{ $niveau->precision() }}</span></p>
     @if ($niveau->ligneDeVisite())<p>{{ $niveau->ligneDeVisite() }}</p>@endif
@@ -36,11 +36,11 @@
             <p>Envoie le lien de sa page à l’école. Quand elle l’a relue et dit oui, note-le ici.@if ($niveau->niveau->rang() === 1) Une visite sur place donne déjà le niveau 2.@endif</p>
         @endif
         @if ($suite['perdu'])
-            <p class="attention">L’école avait dit oui le {{ Enseignement::date($suite['perdu']['jour']) }}. {{ match ($suite['perdu']['raison']) {
+            <x-ui.message>L’école avait dit oui le {{ Enseignement::date($suite['perdu']['jour']) }}. {{ match ($suite['perdu']['raison']) {
                 'page' => 'La page a changé depuis',
                 'acces' => 'La personne qui a répondu n’a plus accès à cette page',
                 'ancien' => 'Rien ne prouve que la page est restée la même',
-            } }} : il faut un nouveau oui.</p>
+            } }} : il faut un nouveau oui.</x-ui.message>
         @endif
     @endif
 
@@ -95,4 +95,4 @@
             </form>
         </details>
     @endif
-</section>
+</x-ui.bloc>

@@ -18,7 +18,7 @@
         <form method="post">
             @csrf
             <input type="hidden" name="preuve" value="{{ $empreinte }}">
-            <label><input type="checkbox" name="confirmation" value="1" required> Je confirme les informations visibles sur cette page.</label>
+            <x-ui.confirmation name="confirmation">Je confirme les informations visibles sur cette page.</x-ui.confirmation>
             <button>Confirmer cette page</button>
         </form>
     @endif

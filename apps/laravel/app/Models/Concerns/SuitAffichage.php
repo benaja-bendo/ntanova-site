@@ -2,6 +2,7 @@
 
 namespace App\Models\Concerns;
 
+use App\Support\Demandes\MotsDEtat;
 use App\Support\Enseignement;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -53,13 +54,15 @@ trait SuitAffichage
     public function etat(bool $ecole = false): string
     {
         return match ($this->status) {
+            // L'école ne lit jamais « En ligne » avant que la page ait été relue ; NTanova sait qu'il reste à vérifier.
             self::AFFICHAGE[0] => match (true) {
+                ! $ecole => $this->check_attempts === 0 ? 'À vérifier, contrôle ' : 'À vérifier, nouvel essai ',
                 $this->check_attempts === 0 => $this->estRetrait() ? 'Retrait publié, vérification ' : 'Publié, vérification ',
                 default => $this->estRetrait() ? 'Encore visible, nouvel essai ' : 'Pas encore visible, nouvel essai ',
             }.self::moment($this->prochainControle()),
             self::AFFICHAGE[1] => ($this->estRetrait() ? 'Toujours visible : ' : 'Toujours pas visible : ').($ecole ? 'prévenez' : 'préviens').' NTanova',
             self::AFFICHAGE[2] => ($this->estRetrait() ? 'Retiré de la page' : 'En ligne').($this->observed_at ? ', vérifié '.self::moment($this->observed_at) : ''),
-            default => self::ETATS[$this->status] ?? $this->status,
+            default => MotsDEtat::mot($this->status, $ecole, $this->estRetrait()),
         };
     }
 

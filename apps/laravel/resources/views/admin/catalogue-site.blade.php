@@ -19,7 +19,7 @@
         @endif
     </p>
 
-    <section class="dossier">
+    <x-ui.bloc>
         <h2>Identité, publication et provenance</h2>
         <p>
             <strong>{{ $site->institution->name }}</strong>
@@ -45,13 +45,13 @@
                 @endforeach
             </ul>
         @endif
-    </section>
+    </x-ui.bloc>
 
     @if ($niveau)
         @include('admin.niveau-site')
     @endif
 
-    <section class="dossier">
+    <x-ui.bloc>
         <h2>Manques, échéances et suivis ouverts</h2>
         <p><strong>Recommandation avant toute relance :</strong> {{ $diagnostic['recommandation_terrain'] }}</p>
         <p class="indication">
@@ -83,9 +83,9 @@
         @else
             <p>Aucun manque majeur repéré sur cette fiche.</p>
         @endif
-    </section>
+    </x-ui.bloc>
 
-    <section class="dossier">
+    <x-ui.bloc>
         <h2>Signalements et relevés rattachés ({{ $signalements->count() }})</h2>
         @forelse ($signalements as $sig)
             <article>
@@ -106,14 +106,14 @@
                 @endif
             </article>
         @empty
-            <p>Aucun signalement rattaché à ce site.</p>
+            <x-ui.vide>Aucun signalement rattaché à ce site.</x-ui.vide>
         @endforelse
         @if (! $peutVoirContactsPrives)
             <p class="indication">Les contacts privés relevés sur le terrain restent masqués pour ton rôle.</p>
         @endif
-    </section>
+    </x-ui.bloc>
 
-    <section class="dossier">
+    <x-ui.bloc>
         <h2>Modifications, accords et missions liés</h2>
         <p>
             Rubriques : {{ $rubriques->count() }} · Formations : {{ $formations->count() }} · Horaires : {{ $horaires->count() }}
@@ -127,9 +127,9 @@
                 @endforeach
             </ul>
         @endif
-    </section>
+    </x-ui.bloc>
 
-    <section class="dossier" id="simulation-structurelle">
+    <x-ui.bloc id="simulation-structurelle">
         <h2>Simulation d’impact structurel (lecture seule, pour arbitrage fondateur)</h2>
         <p class="indication">Cette vue n’exécute aucune modification en base. Elle inventorie les numéros, alias, médias, accords, mandats, invitations, questions et risques avant tout arbitrage sur une fusion, un transfert ou une scission.</p>
         <form method="get" action="{{ route('admin.catalogue.site', $site) }}#simulation-structurelle">
@@ -181,5 +181,5 @@
                 @endif
             </article>
         @endif
-    </section>
+    </x-ui.bloc>
 </x-mise-en-page>

@@ -14,15 +14,15 @@
     <p class="contexte">{{ $item::SOURCES[$item->origin] }} · {{ $item::ETATS[$item->status] }}</p>
     @if ($ouvert)
         <p class="ma-page-barre">
-            <a class="action" href="#decision">{{ $titreDecision }}</a>
-            <a class="action-secondaire" href="{{ $proches ? '#proches' : '#deja' }}">{{ $proches ? 'Comparer avec les écoles qui ressemblent' : 'Chercher si l’école existe déjà' }}</a>
+            <x-ui.bouton href="#decision">{{ $titreDecision }}</x-ui.bouton>
+            <x-ui.bouton href="{{ $proches ? '#proches' : '#deja' }}" second>{{ $proches ? 'Comparer avec les écoles qui ressemblent' : 'Chercher si l’école existe déjà' }}</x-ui.bouton>
         </p>
     @elseif ($item->campus)
         <p class="ma-page-barre">
             @if ($item->campus->publication === Publication::Brouillon)
-                <a class="action" href="{{ route('admin.catalogue.publier.voir', $item->campus) }}">Ouvrir le brouillon</a>
+                <x-ui.bouton href="{{ route('admin.catalogue.publier.voir', $item->campus) }}">Ouvrir le brouillon</x-ui.bouton>
             @elseif ($item->campus->publication === Publication::Publiee && $item->campus->public_number)
-                <a class="action" href="{{ $item->campus->adressePublique() }}/">Voir la page publique</a>
+                <x-ui.bouton href="{{ $item->campus->adressePublique() }}/">Voir la page publique</x-ui.bouton>
             @endif
         </p>
     @endif
@@ -38,7 +38,7 @@
     @endforeach
 
     @if ($ouvert)
-        <section class="dossier" id="deja" aria-labelledby="titre-deja">
+        <x-ui.bloc id="deja" aria-labelledby="titre-deja">
             <h2 id="titre-deja" class="mt-0">Déjà sur NTanova ?</h2>
             <form method="get" action="{{ route('admin.signalements.examiner', $item) }}#deja">
                 <label for="recherche">Nom ou partie du nom</label>
@@ -46,7 +46,7 @@
                 <button class="secondaire">Rechercher</button>
             </form>
             @if ($proches && ! $chercheNom)
-                <p>{{ Enseignement::nombre(count($proches), 'fiche ressemble', 'fiches ressemblent') }} {{ $releve ? 'à ce relevé' : 'à cette école' }}. <a href="#proches">Comparez avant de créer</a>, ou cherchez un autre nom.</p>
+                <p>{{ Enseignement::nombre(count($proches), 'fiche ressemble', 'fiches ressemblent') }} {{ $releve ? 'à ce relevé' : 'à cette école' }}. <a href="#proches">Compare avant de créer</a>, ou cherche un autre nom.</p>
             @else
             @forelse ($ecoles as $trouvee)
                 <h3>{{ $trouvee->name }}</h3>
@@ -58,13 +58,13 @@
                 @endforeach
                 <p><a class="lien-compte" href="{{ route('admin.signalements.examiner', [$item, 'ecole' => $trouvee->id]) }}#decision">C’est un autre site de cet établissement</a></p>
             @empty
-                <p>Aucun nom trouvé. Essayez un autre mot avant de créer une école.</p>
+                <x-ui.vide>Aucun nom trouvé. Essaye un autre mot avant de créer une école.</x-ui.vide>
             @endforelse
             {{ $ecoles->fragment('deja')->links() }}
             @endif
-        </section>
+        </x-ui.bloc>
 
-        <section class="dossier" id="decision" aria-labelledby="titre-decision">
+        <x-ui.bloc id="decision" aria-labelledby="titre-decision">
             <h2 id="titre-decision" class="mt-0">{{ $titreDecision }}</h2>
             @if ($site || $ecole)
                 <p><a class="lien-compte" href="{{ route('admin.signalements.examiner', [$item, 'creer' => 1]) }}#decision">Créer plutôt une nouvelle école</a></p>
@@ -74,7 +74,7 @@
             @else
                 @include('admin.signalement.creer')
             @endif
-        </section>
+        </x-ui.bloc>
 
         @php($reponse = in_array(old('geste'), ['preciser', 'examen', 'refuser'], true))
         <details class="dossier" @if ($reponse) open @endif>

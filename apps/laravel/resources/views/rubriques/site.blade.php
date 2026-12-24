@@ -59,7 +59,7 @@
         @elseif (! $mandat)
             <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</a> ·
         @endif
-        <a href="#suivi">{{ $mandat ? 'En cours de vérification' : 'Suivi des propositions' }}</a>
+        <a href="#suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</a>
     </p>
 
     <nav aria-label="{{ $mandat ? 'Autres informations de Ma page' : 'Toutes les rubriques de ce site' }}">
@@ -104,7 +104,7 @@
             @forelse ($site->facts ?? [] as $fait)
                 <p><strong>{{ $fait['label'] ?? (ContenuRubrique::EQUIPEMENTS[$fait['key'] ?? ''] ?? ($fait['key'] ?? '')) }}</strong> : {{ ElementRubrique::etatEquipement($fait) }}@if (!empty($fait['note'])) · {{ $fait['note'] }}@endif{{ isset(ElementRubrique::SOURCES[$fait['source'] ?? '']) ? ' · '.ElementRubrique::SOURCES[$fait['source']] : '' }}</p>
             @empty
-                <p>Aucun équipement renseigné pour le moment.</p>
+                <x-ui.vide>Aucun équipement renseigné pour le moment.</x-ui.vide>
             @endforelse
         </article>
     @elseif ($rubrique === 'places_effectifs')
@@ -145,7 +145,7 @@
             <article class="dossier">
                 <p>
                     <strong>{{ ContenuRubrique::GENRES_MEDIA[$media->kind] ?? ($media->kind === 'signboard' ? 'Photo d’enseigne' : $media->kind) }}</strong>@if ($media->caption) · {{ $media->caption }}@endif
-                    @if ($estMasquee)<span class="pastille-etat pastille-urgent">Masquée en public · Retrait urgent en relecture</span>@endif
+                    @if ($estMasquee)<x-ui.etat ton="urgent">Masquée en public · Retrait urgent en relecture</x-ui.etat>@endif
                 </p>
                 @if (! $estMasquee && $enLigne)
                     <p><img src="{{ route('annuaire.media', [$site->public_number, $media->public_code, 'apercu']) }}" alt="{{ $media->alt_text ?: ($media->caption ?: 'Photo') }}" width="220"></p>
@@ -159,7 +159,7 @@
                 @endif
             </article>
         @empty
-            <p>Aucune photo ou logo publié sur ce site.</p>
+            <x-ui.vide>Aucune photo ou logo publié sur ce site.</x-ui.vide>
         @endforelse
         @if ($photosReleve->isNotEmpty())
             <h2 id="photos-releve">Photos prises par le relais</h2>
@@ -171,7 +171,7 @@
                         @csrf
                         <p><strong>{{ SchoolReportPhoto::ROLES[$photo->role] }}</strong><br><span class="indication">Prise sur place le {{ Enseignement::date($photo->taken_at) }}</span></p>
                         <x-erreur :champ="'releve-'.$photo->id" viser/>
-                        <label><input type="checkbox" name="controle_personnes" value="1" required> Sans enfant ni personne reconnaissable (obligatoire)</label>
+                        <x-ui.confirmation name="controle_personnes">Sans enfant ni personne reconnaissable (obligatoire)</x-ui.confirmation>
                         <button name="kind" value="cover">Utiliser comme couverture</button>
                         <button name="kind" value="gallery" class="secondaire">Ajouter à la galerie</button>
                     </form>
@@ -185,7 +185,7 @@
                 @if (!empty($dossier['where_to_apply']))<p>{{ $dossier['where_to_apply'] }}</p>@endif
                 @if ($dossier['on_site_only'] ?? false)<p>Dépôt sur place uniquement.</p>@endif
                 <p>Déclarée le {{ Enseignement::date($dossier['declared_on'] ?? null) }}, {{ ElementRubrique::SOURCES[$dossier['source'] ?? 'ecole'] }}</p>
-                <p><a class="action-secondaire" href="{{ request()->fullUrlWithQuery(['modifier' => $dossier['school_year'] ?? '', 'suivi' => null]) }}#formulaire-rubrique">Modifier</a></p>
+                <p><x-ui.bouton href="{{ request()->fullUrlWithQuery(['modifier' => $dossier['school_year'] ?? '', 'suivi' => null]) }}#formulaire-rubrique" second>Modifier</x-ui.bouton></p>
                 <form method="post" action="{{ $lienRetirer('admissions') }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ $dossier['school_year'] ?? '' }}">
@@ -193,7 +193,7 @@
                 </form>
             </article>
         @empty
-            <p>Aucune admission publiée pour le moment.</p>
+            <x-ui.vide>Aucune admission publiée pour le moment.</x-ui.vide>
         @endforelse
     @elseif ($rubrique === 'agrements')
         @forelse ($site->accreditations ?? [] as $acte)
@@ -207,7 +207,7 @@
                 </form>
             </article>
         @empty
-            <p>Aucune référence administrative publiée pour le moment.</p>
+            <x-ui.vide>Aucune référence administrative publiée pour le moment.</x-ui.vide>
         @endforelse
     @elseif ($rubrique === 'actualites')
         @forelse ($site->posts ?? [] as $article)
@@ -222,7 +222,7 @@
                 </form>
             </article>
         @empty
-            <p>Aucune actualité publiée pour le moment.</p>
+            <x-ui.vide>Aucune actualité publiée pour le moment.</x-ui.vide>
         @endforelse
     @endif
 
@@ -230,7 +230,7 @@
     @if ($ecoleConfirme)
         <p>Cette école a un compte : tu prépares, elle confirme, puis tu publies.</p>
         @if ($personneNeRepond)
-            <p class="attention">Personne ne peut répondre pour cette école aujourd’hui. Ta correction attendra, puis se fermera sans rien changer.</p>
+            <x-ui.message>Personne ne peut répondre pour cette école aujourd’hui. Ta correction attendra, puis se fermera sans rien changer.</x-ui.message>
         @endif
     @endif
     <x-erreur champ="rubrique" viser/>
@@ -343,7 +343,7 @@
                     @if ($horairesEnCours)
                         <p>Proposés : {{ PageProposal::libelle($horairesEnCours->shifts) }} · {{ $horairesEnCours->etat((bool) $mandat) }}</p>
                     @endif
-                    <p><a class="action-secondaire" href="{{ route('horaires.fiche', [$mandat, $site]) }}">Changer les horaires</a></p>
+                    <p><x-ui.bouton href="{{ route('horaires.fiche', [$mandat, $site]) }}" second>Changer les horaires</x-ui.bouton></p>
                 </fieldset>
             @else
                 <fieldset class="mt-4">
@@ -732,12 +732,12 @@
         </form>
     @endif
 
-    <h2 id="suivi">{{ $mandat ? 'En cours de vérification et suivi' : 'Suivi des propositions' }}</h2>
+    <h2 id="suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</h2>
     @if ($horairesEnCours)
         <article class="dossier">
             <p>
                 <strong>Horaires</strong> · {{ PageProposal::libelle($horairesEnCours->shifts) }}
-                · <span class="pastille-etat pastille-attente">{{ $horairesEnCours->etat((bool) $mandat) }}</span>
+                · <x-ui.etat ton="attente">{{ $horairesEnCours->etat((bool) $mandat) }}</x-ui.etat>
             </p>
             <p><a href="{{ $mandat ? route('horaires.fiche', [$mandat, $site]) : route('admin.relecture') }}">Ouvrir le suivi</a></p>
         </article>

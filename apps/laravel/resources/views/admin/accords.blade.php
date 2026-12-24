@@ -1,9 +1,9 @@
 <x-mise-en-page titre="Accords de publication">
     <p><a href="{{ route('admin') }}">Administration</a></p>
     @if ($peutNoter)
-        <section class="dossier" aria-labelledby="titre-noter">
+        <x-ui.bloc aria-labelledby="titre-noter">
             <h2 id="titre-noter">Noter un accord reçu</h2>
-            <p>Une école sans compte vous a dit oui, au téléphone ou sur place, pour ses prix ou son numéro.</p>
+            <p>Une école sans compte t’a dit oui, au téléphone ou sur place, pour ses prix ou son numéro.</p>
             <form method="get" action="{{ route('admin.accords') }}" role="search">
                 <label for="ecole">Nom ou numéro de l’école</label>
                 <input id="ecole" type="search" name="ecole" maxlength="120" value="{{ $ecole }}" required>
@@ -24,10 +24,10 @@
                         @endif
                     </article>
                 @empty
-                    <p>Aucune page publiée ne correspond. Vérifiez le nom, ou publiez d’abord la page de cette école.</p>
+                    <x-ui.vide>Aucune page publiée ne correspond. Vérifie le nom, ou publie d’abord la page de cette école.</x-ui.vide>
                 @endforelse
             @endif
-        </section>
+        </x-ui.bloc>
         <h2>Accords en cours et en ligne</h2>
     @endif
     @forelse ($accords as $item)
@@ -42,7 +42,7 @@
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 @if ($item->status === 'soumis')
-                    <p>Vérifiez la portée de l’accord et chaque valeur auprès du bon établissement.</p>
+                    <p>Vérifie la portée de l’accord et chaque valeur auprès du bon établissement.</p>
                     <button name="geste" value="verifier">Valider la vérification</button>
                 @elseif ($item->status === 'verifie')
                     <button name="geste" value="publier">Publier cette version</button>
@@ -56,7 +56,7 @@
             @endif
         </article>
     @empty
-        <p>Aucune rubrique à contrôler.</p>
+        <x-ui.vide>Aucune rubrique à contrôler.</x-ui.vide>
     @endforelse
     {{ $accords->links() }}
 </x-mise-en-page>

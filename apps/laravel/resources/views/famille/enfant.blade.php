@@ -7,9 +7,9 @@
     @include('famille.perimetre',['autorisation'=>$lien->autorisationFamiliale])
     <h2>Nouvelles</h2>
     @forelse ($avis as $message)
-        <a class="choix" href="{{ $message['url'] }}"><strong>{{ $message['titre'] }}</strong><span>{{ $message['detail'] }}</span></a>
+        <x-ui.ligne href="{{ $message['url'] }}"><strong>{{ $message['titre'] }}</strong><span>{{ $message['detail'] }}</span></x-ui.ligne>
     @empty
-        <p>Aucune information disponible.</p>
+        <x-ui.vide>Aucune information disponible.</x-ui.vide>
     @endforelse
     <p><a href="{{ route('famille.demandes') }}">Suivre mes demandes et mes accès</a></p>
 </x-mise-en-page>

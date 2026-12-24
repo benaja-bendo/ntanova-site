@@ -12,7 +12,7 @@
     @elseif (in_array($operation, ['ajouter_groupe', 'modifier_groupe'], true))
         @include('formations.champs-groupe')
     @else
-        <p class="attention">{{ $operation === 'retirer' ? 'La formation, ses groupes et ses tarifs disparaîtront de la page.' : 'Ce groupe ne sera plus proposé. La formation restera visible.' }}</p>
+        <x-ui.message>{{ $operation === 'retirer' ? 'La formation, ses groupes et ses tarifs disparaîtront de la page.' : 'Ce groupe ne sera plus proposé. La formation restera visible.' }}</x-ui.message>
         <label for="motif">Pourquoi ce retrait ? Gardé en privé (obligatoire)</label>
         <textarea id="motif" name="motif" rows="2" required maxlength="400">{{ $saisie['motif'] ?? '' }}</textarea>
         <x-erreur champ="motif" viser/>

@@ -89,7 +89,7 @@ test('renvoyer un formulaire tel qu’il s’affiche ne change rien', function (
     'localisation' => ['localisation', true, 'Ces renseignements figurent déjà sur la page.'],
     'cycles et langues' => ['enseignement', true, 'Ces renseignements figurent déjà sur la page.'],
     'cycles, langues et horaires, par NTanova' => ['enseignement', false, 'Ces renseignements figurent déjà sur la page.'],
-    'équipements' => ['equipements', true, 'Vous n’avez rien changé.'],
+    'équipements' => ['equipements', true, 'Rien n’a changé : il manque un état pour au moins un équipement.'],
     'places et effectifs' => ['places_effectifs', true, 'Ces renseignements figurent déjà sur la page.'],
 ]);
 
@@ -146,7 +146,7 @@ test('places et effectifs : chaque ligne affichée se garde, se corrige, se reti
         ->and(($this->saisie)($page)['openings'])->toHaveCount(4);
 
     $saisie['openings'][3] = ['cycle' => 'college', 'level_label' => '5e', 'state' => 'peu', 'detail' => '', 'expires_on' => ''];
-    ($this->envoyer)('places_effectifs', $saisie)->assertSessionHasErrors(['openings.3.expires_on' => 'Indiquez jusqu’à quand cette annonce est valable.']);
+    ($this->envoyer)('places_effectifs', $saisie)->assertSessionHasErrors(['openings.3.expires_on' => 'Il manque la date jusqu’à laquelle cette annonce est valable.']);
     expect(($this->saisie)(($this->ouvrir)('places_effectifs')))->toEqual($saisie);
 
     $saisie['openings'][3]['expires_on'] = '2027-06-30';
@@ -184,7 +184,7 @@ test('une première annonce est faite pour être lue : la décocher se dit avant
 test('une année d’admission déjà affichée se modifie sans perdre ses pièces ni son calendrier', function () {
     $saisie = ['school_year' => '2026-2027', 'where_to_apply' => 'Au portail', 'declared_on' => $this->jour];
     ($this->envoyer)('admissions', $saisie)->assertRedirect();
-    ($this->ouvrir)('admissions')->assertSeeText('2026-2027 figure déjà sur la page. Touchez « Modifier » à côté d’elle pour la corriger sans rien perdre.')
+    ($this->ouvrir)('admissions')->assertSeeText('2026-2027 figure déjà sur la page. Le lien « Modifier », à côté d’elle, permet de la corriger sans rien perdre.')
         ->assertSee('modifier=2026-2027', false);
 
     $saisie = ($this->saisie)(($this->ouvrir)('admissions', suite: ['modifier' => '2026-2027']));
@@ -209,24 +209,24 @@ test('un envoi refusé garde tout ce qui a été écrit et s’ouvre sur le cham
         ->and(CampusSectionProposal::count())->toBe(0);
 })->with([
     'identité' => ['identite', fn (array $s): array => ['label' => 'Annexe', 'acronym' => 'LP', 'kind' => 'confessionnelle', 'facebook_public' => '0', 'website_url' => 'pas une adresse'] + $s,
-        'Indiquez une adresse web valide (https://…).'],
+        'Cette adresse web n’est pas valable : elle commence par https://.'],
     'localisation' => ['localisation', fn (array $s): array => ['landmark' => 'Portail bleu', 'latitude' => '-4.3', 'longitude' => ''] + $s,
-        'Renseignez à la fois la latitude et la longitude, ou laissez les deux vides.'],
+        'La latitude et la longitude vont ensemble : il faut les deux, ou aucune.'],
     'cycles et langues' => ['enseignement', fn (array $s): array => ['teaching_languages' => ['fr', 'en'], 'curriculum_note' => 'Bilingue'] + Arr::except($s, 'cycles'),
-        'Choisissez au moins un cycle ou niveau d’enseignement.'],
+        'Il faut au moins un cycle ou un niveau d’enseignement.'],
     'équipements' => ['equipements', fn (array $s): array => array_replace_recursive($s, ['equipements' => ['eau' => ['value' => 'retirer'], 'bibliotheque' => ['note' => 'Ouverte le midi']]]),
-        'Choisissez un état pour « Bibliothèque », ou effacez la précision.'],
+        'Il manque un état pour « Bibliothèque » : la précision seule ne suffit pas.'],
     'places et effectifs' => ['places_effectifs', fn (array $s): array => array_replace_recursive(Arr::except($s, 'show_openings_public'), ['openings' => [1 => ['retirer' => '1'], 2 => ['state' => 'peu', 'expires_on' => '2026-11-30']]]),
-        'Cette date est passée : choisissez aujourd’hui ou plus tard.'],
+        'Cette date est passée : il faut aujourd’hui ou un jour à venir.'],
     'mot de la direction' => ['mot_direction', fn (array $s): array => ['statement_body' => "Bienvenue.\r\nLa cour est ouverte.", 'statement_stated_on' => '2100-01-01'] + $s,
         'La date de déclaration ne peut pas être dans le futur.'],
     'photos et logo' => ['photos', fn (array $s): array => ['kind' => 'gallery', 'subject' => 'cour', 'caption' => 'La cour', 'alt_text' => 'Cour ombragée', 'source' => 'Secrétariat', 'controle_personnes' => '1'] + $s,
         // Le navigateur ne rend jamais un fichier : la photo se choisit et se confirme de nouveau.
-        'Choisissez une image (JPEG, PNG ou WebP).', ['controle_personnes']],
+        'Il faut une image JPEG, PNG ou WebP.', ['controle_personnes']],
     'admissions' => ['admissions', fn (array $s): array => array_replace_recursive($s, ['school_year' => '2027-2028', 'where_to_apply' => 'Secrétariat', 'on_site_only' => '1', 'documents_text' => "Acte\r\nPhotos",
         'etapes' => ['dossiers' => ['starts_on' => '2027-09-15', 'ends_on' => '2027-08-01']]]), 'La date de fin de « Dépôt des dossiers » ne peut pas précéder le début.'],
     'références administratives' => ['agrements', fn (array $s): array => ['kind' => 'autre', 'reference' => 'Nº 44', 'issued_on' => '2025-05-12', 'source_label' => 'Ministère', 'source_url' => 'https://exemple.test/44'] + $s,
-        'Précisez le type de référence administrative.'],
+        'Il manque la précision : de quelle référence s’agit-il ?'],
     'actualités' => ['actualites', fn (array $s): array => ['kind' => 'rentree', 'title' => 'Portes ouvertes', 'body' => "Samedi.\r\nÀ 9 h.", 'published_on' => '2100-01-01', 'accord' => '1'] + $s,
         'La date de publication ne peut pas être dans le futur.'],
 ]);

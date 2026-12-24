@@ -33,7 +33,7 @@ class ProposerHoraires
                         && $precedente->campus_id === $siteId && $precedente->shifts === $horaires
                         && $precedente->base_version === $version, 409);
                     if (in_array($precedente->status, ['refusee', 'retiree', 'remplacee'], true)) {
-                        ConflitElement::dejaTraitee(PageProposal::ETATS[$precedente->status]);
+                        ConflitElement::dejaTraitee($precedente->etat(true));
                     }
 
                     return $precedente;

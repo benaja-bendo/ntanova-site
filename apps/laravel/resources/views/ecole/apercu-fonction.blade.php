@@ -15,10 +15,10 @@
     @forelse ($personnes as $attribution)
         <p>{{ $attribution->user->name }} · {{ $attribution->campus->displayName($personnes->pluck('campus')) }} @if($attribution->status->value === 'suspendu') (suspendu) @endif</p>
     @empty
-        <p>Personne n’a encore cette fonction.</p>
+        <x-ui.vide>Personne n’a encore cette fonction.</x-ui.vide>
     @endforelse
     @if ($attentes->count())
-        <p class="attention">{{ \App\Support\Enseignement::nombre($attentes->count(), 'invitation en attente sera annulée', 'invitations en attente seront annulées') }}. Il faudra proposer les nouvelles conditions.</p>
+        <x-ui.message>{{ \App\Support\Enseignement::nombre($attentes->count(), 'invitation en attente sera annulée', 'invitations en attente seront annulées') }}. Il faudra proposer les nouvelles conditions.</x-ui.message>
     @endif
     <form method="post" action="{{ AdressesEcole::fonctionsAdapter($direction) }}">
         @csrf

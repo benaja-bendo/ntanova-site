@@ -7,9 +7,9 @@
             <article class="dossier">
                 <p>
                     <strong>{{ $sig->auteur?->name ?? 'Compte' }}</strong> ({{ $sig->auteur?->email }}) ·
-                    <span class="pastille-etat pastille-urgent">Signalé le {{ $sig->abuse_reported_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</span>
+                    <x-ui.etat ton="urgent">Signalé le {{ $sig->abuse_reported_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</x-ui.etat>
                     @if ($sig->auteur?->dialogue_blocked_at)
-                        <span class="pastille-etat pastille-urgent">Messagerie suspendue</span>
+                        <x-ui.etat ton="urgent">Messagerie suspendue</x-ui.etat>
                     @endif
                 </p>
                 <p class="indication">École : {{ $sig->destination }} · Motif : {{ $sig->abuse_reason }}</p>
@@ -39,9 +39,9 @@
         <article class="dossier">
             <p>
                 <strong>{{ $compte->name }}</strong> · {{ $compte->email }}
-                @if ($compte->two_factor_confirmed_at)<span class="pastille-etat pastille-publie">2FA actif</span>@endif
-                @if ($compte->dialogue_blocked_at)<span class="pastille-etat pastille-urgent">Messagerie suspendue</span>@endif
-                @if (($compte->abus_dialogue_count ?? 0) > 0)<span class="pastille-etat pastille-attente">{{ $compte->abus_dialogue_count }} signalement(s)</span>@endif
+                @if ($compte->two_factor_confirmed_at)<x-ui.etat ton="publie">2FA actif</x-ui.etat>@endif
+                @if ($compte->dialogue_blocked_at)<x-ui.etat ton="urgent">Messagerie suspendue</x-ui.etat>@endif
+                @if (($compte->abus_dialogue_count ?? 0) > 0)<x-ui.etat ton="attente">{{ $compte->abus_dialogue_count }} signalement(s)</x-ui.etat>@endif
             </p>
             @if ($compte->dialogue_blocked_at && $compte->dialogue_blocked_reason)
                 <p class="indication">Motif de suspension messagerie : {{ $compte->dialogue_blocked_reason }}</p>
@@ -75,7 +75,7 @@
             @endif
         </article>
     @empty
-        <p>Aucun compte trouvé.</p>
+        <x-ui.vide>Aucun compte trouvé.</x-ui.vide>
     @endforelse
     {{ $comptes->links() }}
 </x-mise-en-page>

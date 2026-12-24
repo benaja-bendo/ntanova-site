@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\SuitAffichage;
+use App\Support\Demandes\MotsDEtat;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,7 +22,9 @@ use Illuminate\Support\Carbon;
 #[Hidden(['source_reference', 'reason', 'snapshot', 'author_id'])]
 class CampusPublicationProposal extends Model
 {
-    use HasUuids, SuitAffichage;
+    use HasUuids, SuitAffichage {
+        etat as private etatAffichage;
+    }
 
     public const ORIGINES = [
         'relais' => 'Relevé ou correction de relais',
@@ -29,17 +32,6 @@ class CampusPublicationProposal extends Model
         'declaration_ecole' => 'Déclaration d’une école',
         'signalement' => 'Signalement vérifié d’un visiteur',
         'institutionnel' => 'Référence institutionnelle documentée',
-    ];
-
-    public const ETATS = [
-        'preparee' => 'Version préparée (non publique)',
-        'acceptee' => 'Acceptée, en attente de publication',
-        'publiee' => 'Pas encore visible',
-        'echec' => 'Toujours pas visible',
-        'constatee' => 'En ligne',
-        'refusee' => 'Refusée',
-        'retiree' => 'Retirée',
-        'remplacee' => 'Version remplacée ou retirée',
     ];
 
     /** Trois états d'affichage : pas encore visible, toujours pas visible, en ligne. */
@@ -50,6 +42,12 @@ class CampusPublicationProposal extends Model
     public const A_VERIFIER = ['publiee', 'echec'];
 
     protected $attributes = ['revision' => 1, 'founder_exception' => false];
+
+    /** Préparée veut dire ici : la page entière attend sa relecture. */
+    public function etat(bool $ecole = false): string
+    {
+        return $this->status === 'preparee' ? MotsDEtat::mot('page_preparee', $ecole) : $this->etatAffichage($ecole);
+    }
 
     /** @return array<string,string> */
     protected function casts(): array

@@ -13,20 +13,20 @@
         <p>Réponse de l’école, le {{ Enseignement::date($demande->evidence['recu']) }} :<br>{{ $demande->evidence['reponse'] }}</p>
     @endif
     @if ($apercu)
-        <section class="dossier" aria-labelledby="titre-apercu">
+        <x-ui.bloc aria-labelledby="titre-apercu">
             <h2 id="titre-apercu" class="mt-0">Ce que verront les familles</h2>
             @if ($operation === 'retirer')
-                <p class="attention">« {{ $formation->title }} » ne figurera plus sur la page, ni ses groupes, ni ses tarifs.</p>
+                <x-ui.message>« {{ $formation->title }} » ne figurera plus sur la page, ni ses groupes, ni ses tarifs.</x-ui.message>
             @else
                 @if ($operation === 'retirer_groupe')
-                    <p class="attention">Le groupe « {{ $session['title'] }} » ne figurera plus sur la page. La formation reste visible.</p>
+                    <x-ui.message>Le groupe « {{ $session['title'] }} » ne figurera plus sur la page. La formation reste visible.</x-ui.message>
                 @endif
                 <div class="apercu-cours">
                     <p class="domaine">{{ $offre->domain_name ?: Enseignement::CYCLES[$offre->cycle] }}</p>
                     @include('fiche.formation', ['formation' => $offre, 'selectionnee' => false, 'sansLien' => true, 'cheminPage' => ''])
                 </div>
                 @foreach ($proches as $proche)
-                    <p class="attention"><strong>Même nom, même niveau.</strong> « {{ implode(' · ', [$proche->title, ...Enseignement::details($proche)]) }} » est déjà sur la page. Si c’est la même, <a href="{{ route('admin.formations.preparer', [$site, 'corriger', $proche]) }}">corrige-la</a> au lieu {{ $ecoleConfirme ? 'd’envoyer' : 'de publier' }} celle-ci.</p>
+                    <x-ui.message><strong>Même nom, même niveau.</strong> « {{ implode(' · ', [$proche->title, ...Enseignement::details($proche)]) }} » est déjà sur la page. Si c’est la même, <a href="{{ route('admin.formations.preparer', [$site, 'corriger', $proche]) }}">corrige-la</a> au lieu {{ $ecoleConfirme ? 'd’envoyer' : 'de publier' }} celle-ci.</x-ui.message>
                 @endforeach
             @endif
             @if ($comparaison)
@@ -49,15 +49,15 @@
                     <button>Publier sur la page</button>
                 @endif
             </form>
-        </section>
+        </x-ui.bloc>
         <details class="dossier">
             <summary>Corriger ma saisie</summary>
             @include('formations.saisir')
         </details>
     @else
-        <section class="dossier">
+        <x-ui.bloc>
             @include('formations.saisir')
-        </section>
+        </x-ui.bloc>
         @unless ($demande)
             <p><a href="{{ request()->url() }}?question=1">Il manque ce renseignement ? Préparer une question pour l’école</a></p>
         @endunless

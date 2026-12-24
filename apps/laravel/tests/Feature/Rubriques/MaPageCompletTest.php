@@ -274,7 +274,7 @@ test('retrait urgent passe en tête de file et retire le numéro public ou la ph
         ->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'mot_direction']), [
             'statement_body' => 'Sans date',
         ])->assertSessionHasErrors([
-            'statement_stated_on' => 'Le champ date de déclaration est obligatoire.',
+            'statement_stated_on' => 'Le champ « Date de déclaration » est obligatoire.',
         ]);
 
     // Même quand un mot est déjà publié, la date du formulaire reste vide et le rappel est au format français

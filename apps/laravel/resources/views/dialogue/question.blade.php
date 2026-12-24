@@ -30,7 +30,7 @@
     @endif
     @if (! empty($retourPage))
         @if (! empty($retourPage['alerte']))
-            <p class="alerte" role="status">{{ $retourPage['alerte'] }}</p>
+            <x-ui.message role="status">{{ $retourPage['alerte'] }}</x-ui.message>
         @endif
         @if (! empty($retourPage['url']))
             <p><a class="lien-compte" href="{{ $retourPage['url'] }}">{{ $retourPage['libelle_lien'] }}</a></p>
@@ -69,7 +69,7 @@
         @if (! empty($lienMaPage))
             <article class="dossier">
                 <p class="mt-0"><strong>Cette question revient souvent ?</strong> Mettez cette information à jour sur votre page publique pour ne plus avoir à la répéter.</p>
-                <p><a class="action-secondaire" href="{{ $lienMaPage['url'] }}">Compléter « {{ $lienMaPage['libelle'] }} » sur Ma page</a></p>
+                <p><x-ui.bouton href="{{ $lienMaPage['url'] }}" second>Compléter « {{ $lienMaPage['libelle'] }} » sur Ma page</x-ui.bouton></p>
             </article>
         @endif
 
@@ -102,7 +102,7 @@
             <div class="ma-page-barre">
                 <form method="post" action="{{ AdressesEcole::questionClore($mandat, $message) }}">
                     @csrf
-                    <button type="submit" class="action-secondaire">Marquer l’échange comme clos</button>
+                    <x-ui.bouton second>Marquer l’échange comme clos</x-ui.bouton>
                 </form>
             </div>
             <details>
@@ -137,7 +137,7 @@
             </form>
             <form method="post" action="{{ route('dialogue.clore', $message) }}">
                 @csrf
-                <button type="submit" class="action-secondaire">Cela répond à ma question · Clore l’échange</button>
+                <x-ui.bouton second>Cela répond à ma question · Clore l’échange</x-ui.bouton>
             </form>
         @elseif ($bloqueDialogue ?? false)
             <p class="indication">L’envoi de nouveaux messages est actuellement suspendu sur votre compte.</p>

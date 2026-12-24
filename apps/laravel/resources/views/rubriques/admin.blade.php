@@ -14,10 +14,10 @@
             </select>
             <label for="filtre-statut">État</label>
             <select id="filtre-statut" name="statut">
-                <option value="en_cours" @selected(($statutFiltre ?? 'en_cours') === 'en_cours')>En cours (à relire ou diffuser)</option>
-                <option value="ecole" @selected(($statutFiltre ?? 'en_cours') === 'ecole')>Envoyées à l’école : à confirmer, refusées, sans réponse</option>
-                <option value="a_verifier" @selected(($statutFiltre ?? 'en_cours') === 'a_verifier')>Publiées, à vérifier sur la page</option>
-                <option value="tous" @selected(($statutFiltre ?? 'en_cours') === 'tous')>En cours et à vérifier sur la page</option>
+                <option value="en_cours" @selected(($statutFiltre ?? 'en_cours') === 'en_cours')>À relire ou à publier</option>
+                <option value="ecole" @selected(($statutFiltre ?? 'en_cours') === 'ecole')>À confirmer par l’école, refusées, sans réponse</option>
+                <option value="a_verifier" @selected(($statutFiltre ?? 'en_cours') === 'a_verifier')>À vérifier</option>
+                <option value="tous" @selected(($statutFiltre ?? 'en_cours') === 'tous')>À relire, à publier et à vérifier</option>
             </select>
             <label>
                 <input type="checkbox" name="urgent" value="1" @checked($urgentSeulement ?? false)>
@@ -28,10 +28,10 @@
     </search>
 
     @if ($urgentSeulement ?? false)
-        <p class="alerte" role="status">
+        <x-ui.message role="status">
             <strong>Filtre actif : retraits urgents uniquement.</strong>
             <a href="{{ route('admin.rubriques.index') }}">Afficher toutes les rubriques</a>
-        </p>
+        </x-ui.message>
     @endif
 
     <h2>Propositions à suivre ({{ $propositions->total() }} · urgences en tête)</h2>
@@ -44,7 +44,7 @@
             'ecoleConfirme' => $representation->ecoleConfirme($item->campus),
         ])
     @empty
-        <p>Aucune proposition en cours.</p>
+        <x-ui.vide>Aucune proposition en cours.</x-ui.vide>
     @endforelse
     {{ $propositions->links() }}
 
@@ -55,16 +55,16 @@
                 <h3 class="mt-0">{{ $site->institution->name }} @if ($site->public_number) · nº {{ $site->public_number }} @else · Brouillon @endif</h3>
                 @if ($site->label)<p>{{ $site->label }}</p>@endif
                 <p>
-                    <a class="action" href="{{ route('admin.rubriques.ma-page', $site) }}">Ouvrir Ma page</a>
+                    <x-ui.bouton href="{{ route('admin.rubriques.ma-page', $site) }}">Ouvrir Ma page</x-ui.bouton>
                     @if ($site->publication === \App\Enums\Publication::Publiee && $site->public_number)
-                        <a class="action-secondaire" href="{{ route('admin.rubriques.apercu-famille', $site) }}">Aperçu famille</a>
+                        <x-ui.bouton href="{{ route('admin.rubriques.apercu-famille', $site) }}" second>Aperçu famille</x-ui.bouton>
                     @else
-                        <a class="action-secondaire" href="{{ route('admin.catalogue.publier.voir', $site) }}">Première publication</a>
+                        <x-ui.bouton href="{{ route('admin.catalogue.publier.voir', $site) }}" second>Première publication</x-ui.bouton>
                     @endif
                 </p>
             </article>
         @empty
-            <p>Aucun site trouvé.</p>
+            <x-ui.vide>Aucun site trouvé.</x-ui.vide>
         @endforelse
         {{ $sites->links() }}
     @endif

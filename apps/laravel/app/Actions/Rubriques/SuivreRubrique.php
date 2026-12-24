@@ -146,9 +146,10 @@ final class SuivreRubrique
 
         if ($geste !== 'approuver') {
             $donnees = Validator::make($champs, ['message' => 'required|string|max:500'], [
-                'message.required' => 'Précisez le motif ou la réponse à transmettre.',
+                'message.required' => 'Il manque le motif ou la réponse à transmettre.',
+                'message.max' => 'Ce texte est trop long : 500 caractères au plus.',
             ])->validate();
-            $item->dialogue = [...($item->dialogue ?? []), ['geste' => $geste, 'texte' => $donnees['message']]];
+            $item->dialogue = [...($item->dialogue ?? []), ['geste' => $geste, 'texte' => $donnees['message'], 'le' => ContenuRubrique::jour()]];
         }
 
         if ($geste === 'repondre' && $mandat) {

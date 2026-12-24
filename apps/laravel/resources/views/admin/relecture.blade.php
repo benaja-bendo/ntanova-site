@@ -14,8 +14,7 @@
             @if ($decision || $peutPreciser)
                 <form method="POST" action="{{ route('admin.relecture.agir', $item) }}">@csrf
                     <input type="hidden" name="revision" value="{{ $item->revision }}">
-                    <label for="message-{{ $item->id }}">Question ou motif envoyé à l’école</label>
-                    <textarea id="message-{{ $item->id }}" name="message" maxlength="500"></textarea>
+                    <x-ui.champ nom="message" :id="'message-'.$item->id" libelle="Question ou motif envoyé à l’école" lignes="2" :fautif="false" maxlength="500"/>
                     @if ($peutPreciser)
                         <button name="geste" value="preciser" class="secondaire">Demander une précision</button>
                     @endif
@@ -29,7 +28,7 @@
             @endif
         </article>
     @empty
-        <p>Aucun horaire à relire.</p>
+        <x-ui.vide>Aucun horaire à relire.</x-ui.vide>
     @endforelse
     {{ $propositions->links() }}
 </x-mise-en-page>

@@ -67,7 +67,7 @@
         <article class="dossier">
             <p>
                 <strong>{{ $mission->title }}</strong>
-                · <span class="pastille-etat {{ $mission->status === 'terminee' ? 'pastille-publie' : ($mission->status === 'ouverte' ? 'pastille-attente' : 'pastille-incomplet') }}">{{ RelayMission::ETATS[$mission->status] ?? $mission->status }}</span>
+                · <x-ui.etat :ton="$mission->status === 'terminee' ? 'pastille-publie' : ($mission->status === 'ouverte' ? 'pastille-attente' : 'pastille-incomplet')">{{ RelayMission::ETATS[$mission->status] ?? $mission->status }}</x-ui.etat>
             </p>
             <p class="indication">{{ $mission->relais?->name }} · {{ $mission->city }}@if ($mission->sector) ({{ $mission->sector }})@endif · {{ number_format($mission->amount_xaf, 0, ',', ' ') }} FCFA</p>
             @if ($mission->instructions)<p>{{ $mission->instructions }}</p>@endif
@@ -81,14 +81,13 @@
                         <option value="impossible">Je n’ai pas pu (non payée)</option>
                         <option value="annulee">Annulée (non payée)</option>
                     </select>
-                    <label for="clore-note-{{ $mission->id }}">Note (facultative)</label>
-                    <input id="clore-note-{{ $mission->id }}" type="text" name="note" maxlength="500">
+                    <x-ui.champ nom="note" :id="'clore-note-'.$mission->id" libelle="Note (facultative)" :fautif="false" maxlength="500"/>
                     <button type="submit">Clôturer</button>
                 </form>
             @endif
         </article>
     @empty
-        <p>Aucune mission enregistrée.</p>
+        <x-ui.vide>Aucune mission enregistrée.</x-ui.vide>
     @endforelse
     {{ $missions->links() }}
 </x-mise-en-page>

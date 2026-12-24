@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Administration">
-    <p class="indication">Indicateurs calculés le {{ $pilotage['calcule_a'] }}, filtrés selon vos permissions. Aucun contenu privé d’échange école-famille n’est lu pour produire ces chiffres.</p>
+    <p class="indication">Indicateurs calculés le {{ $pilotage['calcule_a'] }}, filtrés selon tes droits. Aucun contenu privé d’échange école-famille n’est lu pour produire ces chiffres.</p>
 
     <section aria-label="Files de travail prioritaires">
         <h2>Pilotage et files actives</h2>

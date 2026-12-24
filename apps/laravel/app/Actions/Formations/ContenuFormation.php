@@ -19,6 +19,16 @@ use Illuminate\Validation\ValidationException;
 /** Construit la version à relire sans jamais accepter de numéro de site, de tarif ou de code public saisi. */
 final class ContenuFormation
 {
+    /** Les noms lus à l'écran, repris tels quels dans les erreurs. */
+    public const NOMS = [
+        'cycle' => '« Niveau proposé sur ce site »', 'titre' => '« Nom de la formation »', 'diplome' => '« Diplôme »', 'serie' => '« Série »', 'domaine' => '« Domaine »', 'duree' => '« Durée »', 'unite' => '« Unité »',
+        'rythmes' => '« Quand ont lieu les cours ? »', 'rythmes.*' => '« Quand ont lieu les cours ? »', 'admission' => '« Niveau d’admission »', 'selection' => '« Mode de sélection »',
+        'emetteur' => '« Organisme qui délivre le diplôme »', 'groupe' => '« Nom du groupe »', 'etat' => '« Places »', 'debut' => '« Date de début »', 'fin' => '« Date de fin »',
+        'seances.*.jour' => '« Jour »', 'seances.*.debut' => '« Début »', 'seances.*.fin' => '« Fin »', 'date' => '« Date du renseignement »', 'motif' => '« Pourquoi »',
+        'source_origin' => '« Origine »', 'source_reference' => '« Référence »',
+        'manque' => '« Quel renseignement manque ? »', 'origine' => '« D’où vient la demande ? »', 'question' => '« Question à poser à l’établissement »', 'suivi' => '« Quand reprendre contact ? »',
+    ];
+
     private const CHAMPS = ['cycle', 'title', 'diploma', 'track', 'domain', 'domain_name', 'duration', 'duration_unit',
         'schedules', 'sessions', 'admission_level', 'selection', 'diploma_issuer', 'details_declared_on', 'public_code'];
 
@@ -76,11 +86,11 @@ final class ContenuFormation
             'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.self::jour()],
             'source_reference' => 'required|string|min:3|max:400',
         ], [
-            'source_origin.*' => 'Dites d’où vient ce renseignement.',
-            'date.required' => 'Indiquez la date de ce renseignement.',
+            'source_origin.*' => 'Il manque l’origine de ce renseignement.',
+            'date.required' => 'Il manque la date de ce renseignement.',
             'date.before_or_equal' => 'La date du renseignement ne peut pas être dans le futur.',
-            'source_reference.*' => 'Notez une référence pour retrouver cette source, par exemple « Appel avec le responsable ».',
-        ])->validate();
+            'source_reference.*' => 'Il manque une référence pour retrouver cette source, par exemple « Appel avec le responsable ».',
+        ], self::NOMS)->validate();
 
         return ['source_origin' => $source['source_origin'], 'source_reference' => Str::squish($source['source_reference']), 'source_date' => $source['date']];
     }
@@ -105,17 +115,18 @@ final class ContenuFormation
         ], [
             'prix.prohibited' => 'Un tarif ne se publie pas ici : il demande l’accord daté de l’école.',
             'application_fee_xaf.prohibited' => 'Un tarif ne se publie pas ici : il demande l’accord daté de l’école.',
-            'date.required' => 'Indiquez la date à laquelle l’établissement a donné ce renseignement.',
+            'date.required' => 'Il manque la date à laquelle l’établissement a donné ce renseignement.',
             'date.before_or_equal' => 'La date du renseignement ne peut pas être dans le futur.',
-            'revoir.after' => 'Choisissez une date de suivi après aujourd’hui.',
-        ])->validate();
+            'revoir.date_format' => 'La date de prochaine vérification n’a pas la forme attendue.',
+            'revoir.after' => 'La prochaine vérification doit venir après aujourd’hui.',
+        ], self::NOMS)->validate();
 
         $avant = self::edition($formation);
         $apres = $avant;
         $motif = null;
         $groupe = self::groupe($formation, $code);
         if (in_array($operation, ['retirer', 'retirer_groupe'], true)) {
-            $motif = Validator::make($champs, ['motif' => 'required|string|max:400'], ['motif.required' => 'Expliquez ce qui doit être retiré.'])->validate()['motif'];
+            $motif = Validator::make($champs, ['motif' => 'required|string|max:400'], ['motif.required' => 'Il manque la raison du retrait.'], self::NOMS)->validate()['motif'];
             if ($groupe) {
                 $apres['sessions'] = array_values(array_filter($avant['sessions'], fn ($g) => $g['code'] !== $code));
             } else {
@@ -160,11 +171,11 @@ final class ContenuFormation
             'emetteur' => 'nullable|string|max:120',
             'date' => 'required|string',
         ], [
-            'cycle.in' => 'Choisissez un niveau proposé sur ce site.',
-            'titre.required' => 'Indiquez le nom de la formation.',
-            'duree.required_with' => 'Indiquez le nombre de mois ou d’années.',
-            'unite.required_with' => 'Choisissez les mois ou les années.',
-        ])->validate();
+            'cycle.in' => 'Ce niveau n’est pas proposé sur ce site.',
+            'titre.required' => 'Il manque le nom de la formation.',
+            'duree.required_with' => 'Il manque la durée : le nombre de mois ou d’années.',
+            'unite.required_with' => 'Il manque l’unité de la durée : mois ou années.',
+        ], self::NOMS)->validate();
         $apres = [
             'cycle' => $champs['cycle'], 'title' => Str::squish($champs['titre']), 'diploma' => $champs['diplome'] ?? null,
             'track' => $champs['serie'] ?? null, 'domain' => $champs['domaine'] ?? null, 'domain_name' => $domaines[$champs['domaine'] ?? ''] ?? null,
@@ -203,7 +214,7 @@ final class ContenuFormation
     public function verifierDoublon(Campus $site, array $apres): void
     {
         if (self::homonymes($site, $apres)->where('diploma', $apres['diploma'])->exists()) {
-            throw ValidationException::withMessages(['titre' => 'Une formation avec ce nom, ce niveau et ce diplôme existe déjà. Vérifiez le catalogue.']);
+            throw ValidationException::withMessages(['titre' => 'Une formation avec ce nom, ce niveau et ce diplôme existe déjà au catalogue de ce site.']);
         }
     }
 
@@ -239,7 +250,7 @@ final class ContenuFormation
         $modifie = Arr::only(self::edition($formation), $sensibles) !== Arr::only($apres, $sensibles);
         if (($formation->cycle !== $apres['cycle'] && $frais->exists())
             || ($modifie && ($formation->application_fee_xaf !== null || $frais->whereNull('retired_at')->exists()))) {
-            throw ValidationException::withMessages(['titre' => 'Cette formation a un tarif lié. Retirez-la puis proposez la nouvelle formation et faites confirmer ses frais.']);
+            throw ValidationException::withMessages(['titre' => 'Cette formation a un tarif lié : elle ne se corrige pas ainsi. Il faut la retirer, proposer la nouvelle, puis confirmer ses frais.']);
         }
     }
 
@@ -257,10 +268,10 @@ final class ContenuFormation
             'seances.*.debut' => 'nullable|date_format:H:i', 'seances.*.fin' => 'nullable|date_format:H:i',
             'date' => 'required|string',
         ], [
-            'groupe.required' => 'Donnez un nom au groupe.',
-            'fin.after_or_equal' => 'Pour une période déjà terminée, retirez le groupe.',
-            'seances.*.jour.between' => 'Choisissez un jour de la semaine.',
-        ])->validate();
+            'groupe.required' => 'Il manque le nom du groupe.',
+            'fin.after_or_equal' => 'Cette date de fin est déjà passée. Un groupe terminé se retire de la page.',
+            'seances.*.jour.between' => 'Il manque un jour de la semaine.',
+        ], self::NOMS)->validate();
         if (isset($donnees['debut'],$donnees['fin']) && $donnees['debut'] > $donnees['fin']) {
             throw ValidationException::withMessages(['fin' => 'La fin du groupe doit suivre sa date de début.']);
         }
@@ -270,7 +281,7 @@ final class ContenuFormation
                 continue;
             }
             if (! isset($ligne['jour'],$ligne['debut'],$ligne['fin']) || $ligne['fin'] <= $ligne['debut']) {
-                throw ValidationException::withMessages(["seances.$i" => 'Séance '.($i + 1).' · précisez le jour, l’heure de début et une heure de fin plus tardive.']);
+                throw ValidationException::withMessages(["seances.$i" => 'Séance '.($i + 1).' : il faut un jour, une heure de début et une heure de fin plus tardive.']);
             }
             $jour = (int) $ligne['jour'];
             foreach ($creneaux as $precedent) {

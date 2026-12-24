@@ -33,12 +33,12 @@
                 @else
                     <p>Pour remplacer le document, faites valider puis autorisez la nouvelle version pour cette inscription.</p>
                 @endif
-                <label><input type="checkbox" name="confirmation" required> J’ai examiné la demande et vérifié la réponse.</label>
+                <x-ui.confirmation name="confirmation" value="on">J’ai examiné la demande et vérifié la réponse.</x-ui.confirmation>
                 <button>Répondre à la demande</button>
             </form>
         </article>
     @empty
-        <p>Aucune demande en attente.</p>
+        <x-ui.vide>Aucune demande en attente.</x-ui.vide>
     @endforelse
     {{ $corrections->links() }}
     <h2>Inscriptions terminées</h2>
@@ -53,24 +53,24 @@
                         <p>Accès jusqu’au {{ $acces->expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }} à minuit.</p>
                         <form method="post" action="{{ route('archives.retirer',[$mandat,$site,$acces]) }}">
                             @csrf
-                            <label><input type="checkbox" name="confirmation" required> Je retire cet accès uniquement.</label>
+                            <x-ui.confirmation name="confirmation" value="on">Je retire cet accès uniquement.</x-ui.confirmation>
                             <button class="secondaire">Retirer l’accès à cette archive</button>
                         </form>
                     @else
                         <form method="post" action="{{ route('archives.accorder',[$mandat,$site,$lien,$document]) }}">
                             @csrf
                             <label>Premier jour sans accès <input type="date" name="fin" required></label>
-                            <label><input type="checkbox" name="confirmation" required> J’ai vérifié le destinataire, le document et l’échéance.</label>
+                            <x-ui.confirmation name="confirmation" value="on">J’ai vérifié le destinataire, le document et l’échéance.</x-ui.confirmation>
                             <button>Autoriser ce document</button>
                         </form>
                     @endif
                 </details>
             @empty
-                <p>Aucun document validé.</p>
+                <x-ui.vide>Aucun document validé.</x-ui.vide>
             @endforelse
         </article>
     @empty
-        <p>Aucune inscription terminée avec un lien étudiant vérifié.</p>
+        <x-ui.vide>Aucune inscription terminée avec un lien étudiant vérifié.</x-ui.vide>
     @endforelse
     {{ $anciens->links() }}
 </x-mise-en-page>

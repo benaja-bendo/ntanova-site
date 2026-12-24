@@ -145,7 +145,7 @@ test('refus et validation des photos : fichiers nettoyés, contrôle obligatoire
         ->assertSeeInOrder(['name="kind"', '<option value="">Choisir</option>', 'Logo de l’établissement'], false);
     $this->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']), [
         'controle_personnes' => '1', 'fichier' => creerImageTest(),
-    ])->assertSessionHasErrors(['kind' => 'Choisissez où ira cette photo.']);
+    ])->assertSessionHasErrors(['kind' => 'Il manque l’emplacement de cette photo.']);
 
     // Fichier invalide (non image)
     $this->post(route('ecole.rubriques.enregistrer', [$this->mandat, $this->site, 'photos']), [
@@ -220,8 +220,8 @@ test('un fichier refusé dit quoi choisir et garde le reste du formulaire', func
         ->assertSee(['value="La cour"', 'value="Cour ombragée"', 'value="Téléphone du secrétariat"', '<option value="gallery" selected>', '<option value="cour" selected>'], false);
     expect(CampusSectionProposal::count())->toBe(0);
 })->with([
-    'un document' => [fn () => UploadedFile::fake()->create('bulletin.pdf', 40, 'application/pdf'), 'Ce fichier n’est pas une photo. Choisissez une image JPEG, PNG ou WebP.'],
-    'une photo trop lourde' => [fn () => UploadedFile::fake()->create('cour.jpg', 1024 * ContenuRubrique::photoMo() + 1, 'image/jpeg'), 'Cette photo est trop lourde. Choisissez-en une de {poids} au plus.'],
-    'une photo coupée par le serveur' => [fn () => new UploadedFile(creerImageTest()->getPathname(), 'cour.png', 'image/png', UPLOAD_ERR_INI_SIZE, true), 'La photo n’est pas arrivée en entier. Choisissez-la de nouveau : {poids} au plus.'],
-    'une photo abîmée' => [fn () => UploadedFile::fake()->create('cour.jpg', 40, 'image/jpeg'), 'Cette photo est abîmée ou trop grande. Reprenez-la en qualité normale, ou choisissez-en une autre.'],
+    'un document' => [fn () => UploadedFile::fake()->create('bulletin.pdf', 40, 'application/pdf'), 'Ce fichier n’est pas une photo : il faut une image JPEG, PNG ou WebP.'],
+    'une photo trop lourde' => [fn () => UploadedFile::fake()->create('cour.jpg', 1024 * ContenuRubrique::photoMo() + 1, 'image/jpeg'), 'Cette photo est trop lourde : il faut une image de {poids} au plus.'],
+    'une photo coupée par le serveur' => [fn () => new UploadedFile(creerImageTest()->getPathname(), 'cour.png', 'image/png', UPLOAD_ERR_INI_SIZE, true), 'La photo n’est pas arrivée en entier : il faut l’ajouter de nouveau, {poids} au plus.'],
+    'une photo abîmée' => [fn () => UploadedFile::fake()->create('cour.jpg', 40, 'image/jpeg'), 'Cette photo est abîmée ou trop grande : il faut une autre photo, ou la même en qualité normale.'],
 ]);

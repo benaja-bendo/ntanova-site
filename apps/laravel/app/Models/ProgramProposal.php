@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * @property array<string,mixed>|null $payload
  * @property array<string,mixed>|null $evidence
- * @property list<array{geste:string,texte:string}>|null $dialogue
+ * @property list<array{geste:string,texte:string,le?:string}>|null $dialogue
  * @property bool $founder_exception
  * @property Carbon|null $follow_up_on
  * @property Carbon|null $proposed_at
@@ -38,14 +38,6 @@ class ProgramProposal extends Model
     public const MANQUES = [
         'offre' => 'Formation proposée sur ce site', 'duree' => 'Durée de la formation', 'horaires' => 'Jours et heures de cours',
         'rentree' => 'Dates du groupe', 'complet' => 'Groupe complet ou à confirmer', 'conditions' => 'Conditions d’admission',
-    ];
-
-    public const ETATS = [
-        'preparee' => 'Question préparée', 'contactee' => 'Contact effectué', 'recue' => 'Réponse reçue',
-        'envoyee' => 'En attente de relecture', 'precision' => 'Précision demandée', 'acceptee' => 'Acceptée, en attente de mise en ligne',
-        'a_confirmer' => 'À confirmer par l’école', 'confirmee' => 'Confirmée par l’école, à publier', 'sans_reponse' => 'Sans réponse de l’école après 30 jours',
-        'refusee' => 'Refusée', 'retiree' => 'Proposition retirée', 'diffusee' => 'Pas encore visible',
-        'echec' => 'Toujours pas visible', 'constatee' => 'En ligne', 'remplacee' => 'Version remplacée ou retirée',
     ];
 
     /** Trois états d'affichage : pas encore visible, toujours pas visible, en ligne. */

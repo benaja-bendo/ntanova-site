@@ -8,7 +8,7 @@
             <p>{{ $demande->decision ? \App\Models\ArchiveCorrection::REPONSES[$demande->decision] : 'En attente de l’école.' }}</p>
         </article>
     @empty
-        <p>Vous n’avez aucune demande de correction.</p>
+        <x-ui.vide>Vous n’avez aucune demande de correction.</x-ui.vide>
     @endforelse
     {{ $demandes->links() }}
     <p><a href="{{ route('mon-compte') }}">Choisir un établissement</a></p>

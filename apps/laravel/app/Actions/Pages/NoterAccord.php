@@ -71,10 +71,10 @@ final readonly class NoterAccord
                 return $attente;
             }
             if (! hash_equals($this->preuve($site, $section, $agent), (string) $champs['preuve'])) {
-                throw ValidationException::withMessages(['accord' => 'Une autre version a été enregistrée depuis l’ouverture de cette page. Relisez-la, puis recommencez si besoin.']);
+                throw ValidationException::withMessages(['accord' => 'Une autre version a été enregistrée depuis l’ouverture de cette page. Relis-la, puis recommence si besoin.']);
             }
             if ($attente !== null && (! $attente->note() || $attente->confirmed_at !== null)) {
-                throw ValidationException::withMessages(['accord' => 'Un accord donné par l’école attend déjà. Traitez-le d’abord.']);
+                throw ValidationException::withMessages(['accord' => 'Un accord donné par l’école attend déjà. Traite-le d’abord.']);
             }
             $attente?->clore($agent, 'remplace');
 
@@ -116,11 +116,11 @@ final readonly class NoterAccord
             'trace' => 'nullable|string|max:400',
             'fin' => 'nullable|date_format:Y-m-d|after_or_equal:'.$jour,
         ], [
-            'accord.accepted' => 'Cochez la case : l’école a dit oui à cette publication.',
-            'accord_le.required' => 'Indiquez le jour où l’école a dit oui.',
+            'accord.accepted' => 'Coche la case : l’école a dit oui à cette publication.',
+            'accord_le.required' => 'Indique le jour où l’école a dit oui.',
             'accord_le.before_or_equal' => 'Le jour de l’accord ne peut pas être à venir.',
-            'accord_qui.required' => 'Indiquez qui a donné l’accord.',
-            'accord_canal.required' => 'Indiquez comment l’accord a été donné.',
+            'accord_qui.required' => 'Indique qui a donné l’accord.',
+            'accord_canal.required' => 'Indique comment l’accord a été donné.',
             'fin.after_or_equal' => 'Le dernier jour doit être aujourd’hui ou plus tard.',
         ]);
         $erreurs = $accord->errors()->messages();

@@ -166,7 +166,7 @@ it('F02.2 : aperçu fidèle (Conversation, 18 h 30, Groupe complet, prévisualis
     $prop->refresh();
     expect($prop->status)->toBe('diffusee')
         ->and($prop->check_attempts)->toBe(1)
-        ->and($prop->etat())->toStartWith('Pas encore visible, nouvel essai à ');
+        ->and($prop->etat())->toStartWith('À vérifier, nouvel essai à ')->and($prop->etat(true))->toStartWith('Pas encore visible, nouvel essai à ');
     Log::shouldHaveReceived('log')->withArgs(fn (string $niveau, string $message, array $contexte): bool => str_contains($contexte['raison'], 'Ancienne version'));
 
     // Rétablissement de la bonne réponse (v2 avec le nouveau repère) : reprise via pages:constater -> constatee
@@ -247,7 +247,7 @@ it('F02.3 : une proposition d’horaires en échec ne bloque pas une formation n
     $this->actingAs($mandat->user)
         ->get(route('ecole.page.hub', $site->public_number))
         ->assertOk()
-        ->assertSeeText('En cours de vérification (3)')
+        ->assertSeeText('Vos demandes (3)')
         ->assertSeeText('Horaires · Le soir')
         ->assertSeeText('Téléphone public')
         ->assertSeeText('Formations et groupes');
@@ -338,7 +338,7 @@ it('F02.5 : constat anonyme d’une première publication (même sans rubrique s
     config(['app.url' => 'http://127.0.0.1:8000']);
     // Visible comme pas encore vérifiée dans le tableau de bord et l'historique
     $blocsAvant = collect(app(IndicateursAdmin::class)->calculer($fondateur)['blocs'])->keyBy('cle');
-    $detailAttente = collect($blocsAvant['modifications']['details'])->firstWhere('libelle', 'Publiées, vérification prévue (tous circuits)');
+    $detailAttente = collect($blocsAvant['modifications']['details'])->firstWhere('libelle', 'À vérifier, contrôle prévu');
     expect($detailAttente['valeur'])->toBe(1);
 
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))
@@ -398,8 +398,8 @@ it('F02.5 : constat anonyme d’une première publication (même sans rubrique s
         ->assertSeeText($candidat->etat());
 
     $blocsApres = collect(app(IndicateursAdmin::class)->calculer($fondateur)['blocs'])->keyBy('cle');
-    $detailAttenteApres = collect($blocsApres['modifications']['details'])->firstWhere('libelle', 'Publiées, vérification prévue (tous circuits)');
-    $detailEchecApres = collect($blocsApres['modifications']['details'])->firstWhere('libelle', 'Toujours pas visibles (tous circuits)');
+    $detailAttenteApres = collect($blocsApres['modifications']['details'])->firstWhere('libelle', 'À vérifier, contrôle prévu');
+    $detailEchecApres = collect($blocsApres['modifications']['details'])->firstWhere('libelle', 'À vérifier, pas encore visibles');
     expect($detailAttenteApres['valeur'])->toBe(0)
         ->and($detailEchecApres['valeur'])->toBe(0);
 });

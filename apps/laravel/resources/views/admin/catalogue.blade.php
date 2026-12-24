@@ -25,7 +25,7 @@
                 <strong>{{ $site->institution->name }}</strong>
                 @if ($site->label) · {{ $site->label }}@endif
                 @if ($site->public_number) · nº {{ $site->public_number }}@else · <em>sans numéro public</em>@endif
-                · <span class="pastille-etat {{ $site->publication === Publication::Publiee ? 'pastille-publie' : ($site->publication === Publication::Retiree ? 'pastille-urgent' : 'pastille-incomplet') }}">{{ $site->publication->libelle() }}</span>
+                · <x-ui.etat :ton="$site->publication === Publication::Publiee ? 'pastille-publie' : ($site->publication === Publication::Retiree ? 'pastille-urgent' : 'pastille-incomplet')">{{ $site->publication->libelle() }}</x-ui.etat>
             </p>
             <p class="indication">{{ implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood])) ?: 'lieu à préciser' }}</p>
             <p>
@@ -42,12 +42,12 @@
             </p>
         </article>
     @empty
-        <p>Aucun site trouvé.</p>
+        <x-ui.vide>Aucun site trouvé.</x-ui.vide>
     @endforelse
     {{ $sites->links() }}
 
     <h2 id="creer-site">Créer un établissement ou ajouter un site (brouillon)</h2>
-    <p class="indication">Vérifiez d’abord par la recherche ci-dessus qu’aucune fiche proche n’existe déjà. Pour rattacher à un établissement existant parmi les {{ $etablissements->total() }} établissements, recherchez-le ci-dessous sans troncature.</p>
+    <p class="indication">Vérifie d’abord par la recherche ci-dessus qu’aucune fiche proche n’existe déjà. Pour rattacher à un établissement existant parmi les {{ $etablissements->total() }} établissements, cherche-le ci-dessous sans troncature.</p>
 
     <form method="get" action="{{ route('admin.catalogue.index') }}#creer-site" aria-label="Rechercher un établissement existant">
         @if ($recherche !== '')<input type="hidden" name="recherche" value="{{ $recherche }}">@endif
@@ -61,7 +61,7 @@
         @csrf
         @if ($message)
             <input type="hidden" name="message" value="{{ $message['reference'] }}">
-            <p class="statut">Déjà rempli avec le message <a href="{{ route('admin.messages.detail', $message['reference']) }}">{{ $message['reference'] }}</a> : vérifiez, puis choisissez le statut de l’école.@if ($message['niveaux']) Niveaux annoncés, à confirmer ensuite sur la fiche : {{ $message['niveaux'] }}.@endif</p>
+            <x-ui.message ton="succes">Déjà rempli avec le message <a href="{{ route('admin.messages.detail', $message['reference']) }}">{{ $message['reference'] }}</a> : vérifie, puis choisis le statut de l’école.@if ($message['niveaux']) Niveaux annoncés, à confirmer ensuite sur la fiche : {{ $message['niveaux'] }}.@endif</x-ui.message>
         @endif
         <x-erreur champ="message" viser/>
         <label for="c-ecole">Rattacher à un établissement existant (laisser vide pour créer — page {{ $etablissements->currentPage() }}/{{ $etablissements->lastPage() }}, {{ $etablissements->total() }} au total)</label>
@@ -127,7 +127,7 @@
             @include('admin.ecoles-proches', ['ecole' => $ecoleSelectionnee])
             <button type="submit" formnovalidate>Continuer</button>
         @else
-            <label><input type="checkbox" name="compare" value="1" required> J’ai vérifié qu’il ne s’agit pas d’un doublon dans le catalogue.</label>
+            <x-ui.confirmation name="compare">J’ai vérifié qu’il ne s’agit pas d’un doublon dans le catalogue.</x-ui.confirmation>
             <x-erreur champ="compare" />
             <button type="submit">Créer le brouillon</button>
         @endif

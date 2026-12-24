@@ -7,8 +7,8 @@
     @forelse ($messages as $message)
         <x-question-ecole :message="$message"/>
     @empty
-        <p>Vous n’avez encore envoyé aucune question.</p>
-        <p>Sur la page d’une école, choisissez « Poser une question à l’école » si le bouton apparaît.</p>
+        <x-ui.vide>Vous n’avez encore envoyé aucune question.</p>
+        <p>Sur la page d’une école, choisissez « Poser une question à l’école » si le bouton apparaît.</x-ui.vide>
     @endforelse
     {{ $messages->links() }}
     <p>

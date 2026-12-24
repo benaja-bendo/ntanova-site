@@ -28,7 +28,7 @@
                         <label><input type="checkbox" name="droits[]" value="{{ $cle }}" @checked(in_array($cle,(array)old('droits',[]),true))> {{ $titre }}</label>
                     @endforeach
                 </fieldset>
-                <label><input type="checkbox" name="confirmation" value="1" required> J’ai vérifié le compte, le groupe, la période et les actions confiées.</label>
+                <x-ui.confirmation name="confirmation">J’ai vérifié le compte, le groupe, la période et les actions confiées.</x-ui.confirmation>
                 <button>Inviter le professeur</button>
             </form>
         </details>
@@ -43,13 +43,13 @@
                 <form method="post" action="{{ route('enseignement.retirer',[$mandat,$site,$cours]) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $cours->revision }}">
-                    <label><input type="checkbox" name="confirmation" required> Je confirme le retrait de cette affectation uniquement.</label>
+                    <x-ui.confirmation name="confirmation" value="on">Je confirme le retrait de cette affectation uniquement.</x-ui.confirmation>
                     <button class="secondaire">Retirer cette affectation</button>
                 </form>
             @endif
         </article>
     @empty
-        <p>Aucune affectation.</p>
+        <x-ui.vide>Aucune affectation.</x-ui.vide>
     @endforelse
     {{ $affectations->links() }}
 </x-mise-en-page>

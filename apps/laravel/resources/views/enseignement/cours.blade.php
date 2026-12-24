@@ -9,7 +9,7 @@
         <article class="dossier" id="eleve-{{ $inscription->id }}">
             <h3>{{ $inscription->dossier->alias }}</h3>
             @if (session('eleve')===$inscription->id)
-                <p class="statut" role="status" tabindex="-1" autofocus>{{ session('sur_place') }}</p>
+                <x-ui.message ton="succes" role="status" tabindex="-1" autofocus>{{ session('sur_place') }}</x-ui.message>
             @endif
             <p>Repère du groupe · {{ substr($inscription->id,-8) }}</p>
             @if ($cours->permet('appel'))
@@ -28,7 +28,7 @@
             @include('enseignement.resultat',['resultat'=>$resultats->get($inscription->id)])
         </article>
     @empty
-        <p>Aucune inscription à traiter aujourd’hui.</p>
+        <x-ui.vide>Aucune inscription à traiter aujourd’hui.</x-ui.vide>
     @endforelse
     {{ $liste->links() }}
     <p><a href="{{ route('enseignement.index') }}">Mes affectations de professeur</a></p>

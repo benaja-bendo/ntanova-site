@@ -1,7 +1,7 @@
 @use('App\Actions\Messages\Retirer')
 <h2>Suivi du retrait</h2>
 @if($etape==='verifier')
-    <label for="controle">Comment avez-vous vérifié la demande ?</label>
+    <label for="controle">Comment as-tu vérifié la demande ?</label>
     <select name="controle" id="controle">
         <option value="">Choisir</option>
         @foreach(Retirer::CONTROLES as $cle=>$texte)<option value="{{ $cle }}">{{ $texte }}</option>@endforeach
@@ -24,7 +24,7 @@
     @endif
     <button name="geste" value="cibler">Enregistrer les éléments</button>
     @if(isset($message->handling['removal']['targets']))
-        <p>Effectuez le retrait sur la fiche avant de vérifier. Enregistrer les éléments ne modifie pas le site.</p>
+        <p>Effectue le retrait sur la fiche avant de vérifier. Enregistrer les éléments ne modifie pas le site.</p>
         @if(in_array('texte',$message->handling['removal']['targets']))<label><input type="checkbox" name="texteRelu" value="1"> J’ai relu le texte après le retrait.</label>@endif
         <button name="geste" value="base">Vérifier le retrait en base</button>
     @endif
@@ -33,7 +33,7 @@
     <input id="execution" name="execution" maxlength="20">
     <button name="geste" value="publier">Consigner la demande de publication</button>
 @elseif($etape==='constater')
-    <p>Vérifiez les deux sites avant de consigner le constat.</p>
+    <p>Vérifie les deux sites avant de consigner le constat.</p>
     <label for="essai">Vérification sur le site d’essai</label><input type="date" name="essai" id="essai">
     <label for="production">Vérification en production</label><input type="date" name="production" id="production">
     <button name="geste" value="constater">Enregistrer le constat</button>

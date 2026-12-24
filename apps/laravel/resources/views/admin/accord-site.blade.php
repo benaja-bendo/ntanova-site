@@ -25,24 +25,24 @@
     </p>
 
     @if ($obstacle && ! $attente)
-        <p class="attention">{{ $obstacle }}</p>
+        <x-ui.message>{{ $obstacle }}</x-ui.message>
     @endif
 
     @if ($attente && ! $notee)
-        <section class="dossier">
+        <x-ui.bloc>
             <h2>Un accord donné par l’école attend déjà</h2>
             <x-version-accord :item="$attente"/>
             <p><a href="{{ route('admin.accords') }}">Le traiter dans les accords de publication</a></p>
-        </section>
+        </x-ui.bloc>
     @elseif ($notee)
-        <section class="dossier" aria-labelledby="titre-apercu">
+        <x-ui.bloc aria-labelledby="titre-apercu">
             <h2 id="titre-apercu">Ce que verront les familles</h2>
-            <p><span class="pastille-etat {{ $notee->pastille() }}">{{ $aUnCompte && $notee->attendEcole() ? 'À confirmer par l’école' : $notee->etat() }}</span></p>
+            <p><x-ui.etat :ton="$notee->pastille()">{{ $aUnCompte && $notee->attendEcole() ? \App\Support\Demandes\MotsDEtat::mot('a_confirmer', false) : $notee->etat() }}</x-ui.etat></p>
             @if ($comparaison)
                 <x-comparaison :comparaison="$comparaison"/>
             @endif
             @if ($obstaclePublication)
-                <p class="attention">{{ $obstaclePublication }}</p>
+                <x-ui.message>{{ $obstaclePublication }}</x-ui.message>
             @elseif ($peutPublier)
                 <form method="post" action="{{ route('admin.accords.traiter', $notee) }}">
                     @csrf
@@ -71,7 +71,7 @@
             @if ($notee->confirmed_at)
                 <x-retirer-accord :item="$notee"/>
             @endif
-        </section>
+        </x-ui.bloc>
     @endif
 
     {{-- Rien n'attend : ce qui est en ligne, et son retrait, passent avant le long formulaire. --}}
@@ -86,11 +86,11 @@
         @else
             <h2>Noter l’accord de l’école</h2>
         @endif
-        <p>Notez ce que l’école vous a dit, rien de plus. Rien ne paraît encore : vous relirez la page avant de publier.</p>
+        <p>Note ce que l’école t’a dit, rien de plus. Rien ne paraît encore : tu reliras la page avant de publier.</p>
         @if ($frais)
             <p>Cette grille remplacera tous les prix affichés pour ce site.</p>
             @if ($grilleEnLigne && ! $notee && request('base') !== 'enligne')
-                <p><a class="action-secondaire" href="{{ route('admin.accords.site', [$site, $rubrique, 'base' => 'enligne']) }}">Repartir des prix en ligne</a></p>
+                <p><x-ui.bouton href="{{ route('admin.accords.site', [$site, $rubrique, 'base' => 'enligne']) }}" second>Repartir des prix en ligne</x-ui.bouton></p>
             @endif
         @endif
         <form method="post" action="{{ route('admin.accords.noter', [$site, $rubrique]) }}">

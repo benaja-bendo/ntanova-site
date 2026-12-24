@@ -5,12 +5,12 @@
         <button>Rechercher</button>
     </form>
     @forelse ($ecoles as $ecole)
-        <a class="choix" href="{{ route('admin.gouvernance.voir',$ecole) }}">
+        <x-ui.ligne href="{{ route('admin.gouvernance.voir',$ecole) }}">
             <strong>{{ $ecole->name }}</strong>
             <span>{{ $ecole->vacance ? 'Direction vacante' : 'Examiner les responsabilités' }}</span>
-        </a>
+        </x-ui.ligne>
     @empty
-        <p>Aucun établissement trouvé.</p>
+        <x-ui.vide>Aucun établissement trouvé.</x-ui.vide>
     @endforelse
     {{ $ecoles->links() }}
 </x-mise-en-page>

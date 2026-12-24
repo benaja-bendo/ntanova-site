@@ -259,13 +259,19 @@
         font-weight: 400;
         color: var(--texte-doux);
     }
+    /* Une demande : son titre et son état ensemble, la suite normale d'abord, puis les autres réponses, plus discrètes. */
+    .demande-titre { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin-block-end: .5rem; }
+    .demande .demande-titre h3 { margin: 0; }
+    .demande > p { margin-block: .5rem; }
+    .demande > form + form, .demande > form + details { border-top: 1px solid var(--trait); margin-top: 1.25rem; padding-top: .75rem; }
+    .vide { padding: .85rem 1rem; border: 1px dashed var(--trait-fort); border-radius: var(--rayon-s); color: var(--texte-doux); }
     .pastille-etat {
         display: inline-flex;
         align-items: center;
         max-width: 100%;
         border-radius: .85rem;
         padding: .2rem .65rem;
-        font: 700 .78rem/1.3 var(--police-interface);
+        font: 700 .875rem/1.3 var(--police-interface);
     }
     .pastille-publie { background: var(--vert-pale); color: var(--vert-profond); }
     .pastille-incomplet { background: var(--pierre-bande); color: var(--encre-75); }

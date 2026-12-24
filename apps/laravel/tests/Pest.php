@@ -2,18 +2,30 @@
 
 use App\Enums\Role;
 use App\Http\Middleware\ExigerAdministration;
+use App\Http\Middleware\ExigerEssaiScolaire;
 use App\Models\AcademicGroup;
 use App\Models\AcademicLink;
+use App\Models\AccessCase;
 use App\Models\Campus;
+use App\Models\CampusCycle;
+use App\Models\CampusProgram;
+use App\Models\CampusSectionProposal;
 use App\Models\Enrollment;
+use App\Models\ProgramProposal;
+use App\Models\PublicRequest;
+use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
+use App\Models\SchoolOwnership;
+use App\Models\SchoolReport;
 use App\Models\User;
 use Dom\HTMLDocument;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Routing\Route as Adresse;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use PragmaRX\Google2FA\Google2FA;
 use Tests\Concurrence\ConcurrenceTestCase;
@@ -164,4 +176,81 @@ function preuveDeFormation(TestResponse $reponse): string
     $document = HTMLDocument::createFromString($reponse->assertOk()->getContent(), LIBXML_NOERROR);
 
     return $document->querySelector('input[name="preuve"]')->getAttribute('value');
+}
+
+/**
+ * Chaque page qui demande un compte, école et administration, avec une école fictive et de quoi la remplir.
+ *
+ * @return list<array{nom: string, adresse: string, personne: User, interne: bool}>
+ */
+function pagesPrivees(): array
+{
+    $site = Campus::factory()->publiee()->create(['label' => 'Centre', 'public_number' => 710004, 'public_slug' => 'les-palmiers']);
+    $mandat = SchoolMembership::factory()->directeurEtablissement($site->institution)->create();
+    $compte = $mandat->user;
+    $famille = User::factory()->create();
+    $agent = agentInterne();
+    CampusCycle::factory()->for($site)->create();
+    $formation = CampusProgram::factory()->for($site)->create(['sessions' => [['code' => 'soir', 'title' => 'Groupe du soir', 'days' => [2], 'starts_at' => '18:30', 'ends_at' => '20:00', 'status' => 'inscriptions_ouvertes']]]);
+    $demande = ProgramProposal::factory()->create([
+        'campus_id' => $site->id, 'author_id' => $agent->id, 'membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null,
+        'payload' => null, 'proposed_at' => null, 'missing' => 'offre', 'status' => 'recue',
+        'evidence' => ['question' => 'Quels cours ?', 'origine' => 'relecture', 'contact' => today()->toDateString(), 'canal' => 'appel', 'recu' => today()->toDateString(), 'reponse' => 'Anglais'],
+    ]);
+    $question = SchoolEnquiry::factory()->pourSite($site)->create(['user_id' => $famille->id]);
+
+    $commun = ['site' => $site->id, 'numero' => $site->public_number, 'mandat' => $mandat->id, 'ecole' => $site->institution_id,
+        'membre' => SchoolMembership::factory()->gestionnaire($site)->create()->id];
+    $preparations = [
+        ['operation' => 'creer'], ['operation' => 'ajouter_groupe', 'formation' => $formation->id],
+        ['operation' => 'corriger', 'formation' => $formation->id], ['operation' => 'retirer', 'formation' => $formation->id],
+        ['operation' => 'modifier_groupe', 'formation' => $formation->id, 'groupe' => 'soir'], ['operation' => 'retirer_groupe', 'formation' => $formation->id, 'groupe' => 'soir'],
+    ];
+    $variantes = [
+        'admin.groupe' => array_map(fn ($groupe) => compact('groupe'), ['relais', 'publications', 'acces', 'plus']),
+        'admin.messages.detail' => [['reference' => PublicRequest::factory()->create()->getKey()]],
+        'admin.signalements.examiner' => [['id' => SchoolReport::factory()->create()->id]],
+        'aide.assistance.consulter' => [['id' => AccessCase::factory()->create()->id]],
+        'aide.acces.consulter' => [['id' => AccessCase::factory()->create(['queue' => 'acces'])->id]],
+        'promoteur.voir' => [['titre' => SchoolOwnership::factory()->for($site->institution)->for($compte)->create()->id]],
+        'dialogue.lire' => [['id' => $question->id]],
+        'ecole.page.questions.lire' => [['id' => $question->id]],
+        'ecole.dialogue.lire' => [['id' => $question->id]],
+        'admin.formations.completer' => [['demande' => $demande->id]],
+        'admin.formations.preparer' => $preparations,
+        'ecole.page.formations.preparer' => $preparations,
+        'ecole.formations.preparer' => $preparations,
+        'ecole.page.accords.index' => [['rubrique' => 'telephone'], ['rubrique' => 'frais']],
+        'accords.index' => [['rubrique' => 'telephone'], ['rubrique' => 'frais']],
+        'admin.accords.site' => [['rubrique' => 'telephone'], ['rubrique' => 'frais']],
+        'admin.rubriques.site' => array_map(fn ($rubrique) => compact('rubrique'), array_keys(CampusSectionProposal::RUBRIQUES)),
+        'ecole.rubriques.site' => array_map(fn ($rubrique) => compact('rubrique'), array_keys(CampusSectionProposal::RUBRIQUES)),
+        'ecole.page.rubrique' => array_map(fn ($slug) => compact('slug'), array_values(CampusSectionProposal::SLUGS)),
+    ];
+    // Un fichier n'est pas une page, un lien de courrier renvoie ailleurs ; l'application du relais a sa propre vérification.
+    $sansPage = ['mon-compte.adresse.confirmer', 'admin.signalements.photo', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu', 'relais'];
+
+    $liste = [];
+    $pages = collect(Route::getRoutes()->getRoutesByMethod()['GET'])
+        ->filter(fn (Adresse $page) => in_array('auth', $page->gatherMiddleware(), true) && ! in_array($page->getName(), $sansPage, true))
+        ->reject(fn (Adresse $page) => str_contains(implode(' ', $page->gatherMiddleware()), ExigerEssaiScolaire::class));
+    foreach ($pages as $page) {
+        $interne = str_starts_with($page->uri(), 'admin');
+        $personne = match (true) {
+            $interne => $agent,
+            in_array($page->getName(), ['dialogue.ecrire', 'dialogue.lire'], true) => $famille,
+            default => $compte,
+        };
+        foreach ($variantes[$page->getName()] ?? [[]] as $variante) {
+            $liste[] = ['nom' => trim($page->getName().' '.implode(' ', $variante)), 'personne' => $personne, 'interne' => $interne,
+                'adresse' => route($page->getName(), array_intersect_key($commun + $variante, array_flip($page->parameterNames())))];
+        }
+    }
+
+    return $liste;
+}
+
+function ouvrirEnInterne(User $agent, string $url): TestResponse
+{
+    return test()->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get($url);
 }
