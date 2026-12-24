@@ -11,6 +11,8 @@ import {
 // L'espace relais, construit avec le faux serveur (PUBLIC_ADAPTATEUR=faux) : le
 // faux serveur vit dans le navigateur et refuse tout quand le téléphone est hors ligne.
 
+const photo = new URL('./fichiers/enseigne.jpg', import.meta.url).pathname;
+
 /** Ce que le téléphone garde encore : fiches, photos et contacts. */
 function telephone(page: Page) {
   return page.evaluate(
@@ -323,6 +325,41 @@ test.describe('espace relais', () => {
 });
 
 const PHOTO_ENSEIGNE = new URL('./fichiers/enseigne.jpg', import.meta.url).pathname;
+
+test.describe('« Suivant » pendant que le téléphone cherche la position', () => {
+  test.use({ permissions: ['geolocation'] });
+
+  const avancer = async (page: Page) => {
+    await page.getByRole('button', { name: 'Ajouter une école' }).click();
+    await page.locator('input[type=file]').first().setInputFiles(photo);
+    await expect(page.getByAltText("La photo de l'enseigne")).toBeVisible();
+    await page.getByLabel('Comment la trouver ?').fill('Face au marché');
+  };
+
+  test('garde la meilleure mesure reçue', async ({ page, context }) => {
+    await context.setGeolocation({ latitude: -4.7982, longitude: 11.9, accuracy: 40 });
+    await seConnecter(page);
+    await avancer(page);
+    await expect(page.getByText(/précision 40.m/)).toBeVisible();
+    await page.getByRole('button', { name: 'Suivant' }).click();
+    await page.getByLabel("Nom de l'établissement").fill('[École pressée]');
+    await page.getByRole('button', { name: "Retour à l'étape 1" }).click();
+    await expect(page.getByText('Position prise')).toBeVisible();
+    await expect(page.getByText(/à 40.m près/)).toBeVisible();
+  });
+
+  test('avant la première mesure, prévient une fois sans bloquer', async ({ page }) => {
+    await page.addInitScript(() => {
+      navigator.geolocation.watchPosition = () => 1;
+    });
+    await seConnecter(page);
+    await avancer(page);
+    await page.getByRole('button', { name: 'Suivant' }).click();
+    await expect(page.getByText('La position n’est pas encore prise.')).toBeVisible();
+    await page.getByRole('button', { name: 'Suivant' }).click();
+    await expect(page.getByLabel("Nom de l'établissement")).toBeVisible();
+  });
+});
 
 test.describe('position saisie à distance', () => {
   test.use({ permissions: ['geolocation'] });

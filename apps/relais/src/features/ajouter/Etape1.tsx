@@ -45,6 +45,8 @@ import { usePhotosDeLaFiche } from '@/features/ajouter/usePhotosDeLaFiche';
 
 /** Les fiches qui ont déjà eu leur relance sur le repère (l'étape 2/3 en fait une seule par fiche). */
 const fichesDejaRelancees = new Set<string>();
+/** Les fiches où « Suivant » a déjà prévenu que la position n'est pas encore trouvée. */
+const positionsDejaAttendues = new Set<string>();
 
 export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modifier }) {
   const { erreurs, valider, oublier } = useErreurs(erreursEtape1(fiche));
@@ -103,6 +105,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
     // Si le relais est déjà passé à l'étape 2, la position est gardée quand même.
     if (monte.current) modifier(champs);
     else await base.fiches.update(fiche.id, champs);
+    return champs;
   };
 
   const demarrerMesure = (gen: number) => {
@@ -252,11 +255,25 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
   // Une seule relance sur le repère **par fiche**, jamais un blocage : le deuxième « Suivant » passe quoi qu'il arrive,
   // et revenir à l'étape 1 depuis la 2 ne la répète pas.
   const [relanceRepere, setRelanceRepere] = useState(false);
-  const suivant = () => {
+  const [relancePosition, setRelancePosition] = useState(false);
+  const suivant = async () => {
     if (!valider()) return;
     if (repereManquant(fiche.repere) && !fichesDejaRelancees.has(fiche.id)) {
       fichesDejaRelancees.add(fiche.id);
       setRelanceRepere(true);
+      return;
+    }
+    // Le téléphone cherche encore une mesure plus fine : la meilleure reçue est gardée, jamais perdue en route.
+    if (recherche && mesure) {
+      const champs = await verifier(mesure, generationGps.current);
+      generationGps.current += 1;
+      arret.current();
+      setRecherche(false);
+      // Une école connue est tout près : la question du doublon se pose avant de continuer.
+      if (champs?.doublonPropose) return;
+    } else if (recherche && !positionsDejaAttendues.has(fiche.id)) {
+      positionsDejaAttendues.add(fiche.id);
+      setRelancePosition(true);
       return;
     }
     aller('ajouter/2');
@@ -557,6 +574,14 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
                   Sans position, vous pouvez continuer&nbsp;: NTanova le verra.
                 </p>
               )}
+              {relancePosition && recherche && !mesure && (
+                <Bande ton="attention" role="status" icone={<IconeAlerte />}>
+                  <p>
+                    La position n’est pas encore prise. Attendez quelques secondes devant l’entrée,
+                    ou touchez de nouveau «&nbsp;Suivant&nbsp;» pour continuer sans elle.
+                  </p>
+                </Bande>
+              )}
               <Button
                 type="button"
                 variant="quiet"
@@ -658,7 +683,7 @@ export function Etape1({ fiche, modifier }: { fiche: FicheLocale; modifier: Modi
             </p>
           </Bande>
         )}
-        <BoutonSuivant surClic={suivant} occupe={allegement > 0} />
+        <BoutonSuivant surClic={() => void suivant()} occupe={allegement > 0} />
       </PiedEtape>
     </div>
   );

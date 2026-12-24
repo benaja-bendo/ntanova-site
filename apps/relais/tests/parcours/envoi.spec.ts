@@ -10,6 +10,7 @@ import {
   regler,
   seConnecter,
   serveur,
+  toutEstEnvoye,
 } from './aides';
 
 // La file d'envoi de l'espace relais, construite avec le faux pilote. Réglages dans `localStorage` :
@@ -401,4 +402,45 @@ test('sur un téléphone partagé, la question du doublon ne nomme jamais la fic
   );
   await prendrePhotoEtPosition(page);
   await expect(page.getByText('Autre personne')).toHaveCount(0);
+});
+
+test('téléphone plein : l’écran le dit, et la fiche part entière quand la place revient', async ({
+  page,
+  context,
+}) => {
+  // Le navigateur refuse l'écriture avec cette erreur quand le téléphone n'a plus de place.
+  await page.addInitScript(() => {
+    const ecrire = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...valeurs) {
+      if (this.name === 'fiches' && localStorage.getItem('essai-plein'))
+        throw new DOMException('Plus de place.', 'QuotaExceededError');
+      return ecrire.apply(this, valeurs);
+    };
+  });
+  const avis = page.getByRole('alert').filter({ hasText: 'Cette fiche n’est pas gardée.' });
+  const reessayer = avis.getByRole('button', { name: 'Réessayer' });
+  await ouvrirLEspace(page, context);
+  await regler(page, 'essai-plein', '1');
+  await prendrePhotoEtPosition(page);
+  await expect(avis).toContainText('Votre téléphone n’a plus de place.');
+  await reessayer.click();
+  await expect(avis).toContainText('Il manque encore de la place.');
+  expect(await fichesDuTelephone(page)).toBe(0);
+
+  // On continue sans place : d'une étape à l'autre, rien ne disparaît de la page.
+  await page.getByRole('button', { name: 'Suivant' }).click();
+  await page.getByLabel("Nom de l'établissement").fill('[École pleine]');
+  await page.getByRole('button', { name: 'Primaire' }).click();
+  await page.getByRole('button', { name: 'Suivant' }).click();
+  await page.getByRole('button', { name: 'Personne', exact: true }).click();
+  await envoyerSansBonus(page);
+  await expect(avis).toBeVisible();
+  expect((await serveur(page)).noms).toEqual([]);
+
+  // La place revient : « Réessayer » finit l'envoi demandé.
+  await regler(page, 'essai-plein', null);
+  await reessayer.click();
+  await expect(page.getByRole('heading', { name: 'Mes fiches' })).toBeVisible();
+  await toutEstEnvoye(page);
+  expect(await serveur(page)).toMatchObject({ noms: ['[École pleine]'], photos: 1 });
 });

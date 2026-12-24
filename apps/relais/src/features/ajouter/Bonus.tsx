@@ -347,7 +347,10 @@ export function EnvoyerSansBonus({
             aria-busy={enCours || undefined}
             onClick={() => {
               setEnCours(true);
-              void enregistrer().finally(() => setEnCours(false));
+              void enregistrer().finally(() => {
+                setEnCours(false);
+                setOuverte(false);
+              });
             }}
           >
             {enCours ? 'Enregistrement…' : 'Envoyer sans bonus'}

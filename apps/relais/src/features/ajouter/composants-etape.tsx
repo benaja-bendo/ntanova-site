@@ -3,6 +3,7 @@ import { type FicheLocale } from '@/domain/fiche';
 import { appartientAuCompte } from '@/domain/compte';
 import { base, compteConnecte } from '@/db/base-locale';
 import { aller } from '@/lib/navigation';
+import { useEcriture } from '@/stores/ecriture';
 import { Button } from '@/components/ui/button';
 import { PiedFixe } from '@/components/relais/cadre';
 import { Confirmer } from '@/components/relais/etats';
@@ -23,6 +24,7 @@ export function BoutonAbandonner({ fiche }: { fiche: FicheLocale }) {
       if (actuelle?.etat === 'brouillon' && appartientAuCompte(actuelle, await compteConnecte()))
         await base.fiches.delete(fiche.id);
     });
+    useEcriture.setState({ refusee: null });
     aller('missions', true);
   };
   return (

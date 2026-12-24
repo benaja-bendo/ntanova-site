@@ -6,6 +6,7 @@ import type { FicheLocale } from '@/domain/fiche';
 import { versAutresPersonnes, versContact } from '@/domain/fiche';
 import { base } from '@/db/base-locale';
 import { aller } from '@/lib/navigation';
+import { ecrire } from '@/stores/ecriture';
 import { useRelais } from '@/stores/useRelais';
 
 /** Change des champs de la fiche en cours ; une fonction reçoit la fiche à jour (deux photos qui se suivent ne s'écrasent pas). */
@@ -13,7 +14,7 @@ export type Modifier = (
   champs: Partial<FicheLocale> | ((fiche: FicheLocale) => Partial<FicheLocale>),
 ) => void;
 
-/** Enregistrer la fiche : elle passe dans la file d'envoi, puis « Mes fiches ». */
+/** Enregistrer la fiche : elle passe dans la file d'envoi, puis « Mes fiches ». Téléphone plein : on reste sur l'écran. */
 export function useEnregistrer(fiche: FicheLocale): () => Promise<void> {
   const { synchroniser } = useRelais();
   return async () => {
@@ -32,8 +33,10 @@ export function useEnregistrer(fiche: FicheLocale): () => Promise<void> {
       rejet: null,
       essais: 0,
     };
-    await base.fiches.put(prete);
-    aller('fiches', true);
-    synchroniser();
+    await ecrire(fiche, async () => {
+      await base.fiches.put(prete);
+      aller('fiches', true);
+      synchroniser();
+    });
   };
 }
