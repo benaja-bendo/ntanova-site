@@ -59,6 +59,11 @@
 
     <form method="post" action="{{ route('admin.catalogue.creer') }}" aria-labelledby="creer-site">
         @csrf
+        @if ($message)
+            <input type="hidden" name="message" value="{{ $message['reference'] }}">
+            <p class="statut">Déjà rempli avec le message <a href="{{ route('admin.messages.detail', $message['reference']) }}">{{ $message['reference'] }}</a> : vérifiez, puis choisissez le statut de l’école.@if ($message['niveaux']) Niveaux annoncés, à confirmer ensuite sur la fiche : {{ $message['niveaux'] }}.@endif</p>
+        @endif
+        <x-erreur champ="message" viser/>
         <label for="c-ecole">Rattacher à un établissement existant (laisser vide pour créer — page {{ $etablissements->currentPage() }}/{{ $etablissements->lastPage() }}, {{ $etablissements->total() }} au total)</label>
         <select id="c-ecole" name="institution_id">
             <option value="">Nouvel établissement</option>
@@ -98,6 +103,10 @@
         <input id="c-ville" type="text" name="ville" value="{{ old('ville') }}" required maxlength="120">
         <label for="c-quartier">Arrondissement ou quartier (facultatif)</label>
         <input id="c-quartier" type="text" name="quartier" value="{{ old('quartier') }}" maxlength="120">
+        <label for="c-repere">Repère (facultatif)</label>
+        <span class="champ-aide">Paraîtra sur la page : aucun nom ni numéro de personne.</span>
+        <input id="c-repere" type="text" name="repere" value="{{ old('repere') }}" maxlength="250">
+        <x-erreur champ="repere" />
         <fieldset>
             <legend>Origine documentée (facultatif, conservé privé)</legend>
             <label for="c-origine">Type d’origine</label>

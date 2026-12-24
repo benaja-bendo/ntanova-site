@@ -1,7 +1,14 @@
 @use('App\Actions\Ecoles\ReconnaitreEcole')
 @use('App\Enums\Publication')
-{{-- Dans le formulaire de création : une seule réponse, un seul bouton, la saisie reste au-dessus. --}}
-@php($identique = collect($proches)->contains('identique', true))
+{{-- Dans le formulaire de création, ou dans un message ($corriger) où le nom se corrige à l'étape suivante. Une seule réponse, un seul bouton. --}}
+@php
+    $identique = collect($proches)->contains('identique', true);
+    $suite = match (true) {
+        $depuisReleve ?? false => 'Comparer avec sa fiche',
+        (bool) ($message ?? null) => 'Rattacher le message à sa fiche',
+        default => 'Ouvrir sa fiche',
+    };
+@endphp
 <fieldset class="rapprochement" id="proches">
     <legend><h3>Est-ce une de ces écoles ?</h3></legend>
     @if ($errors->has('reponse'))
@@ -27,14 +34,16 @@
                 </p>
             </div>
             <div>
-                <label><input type="radio" name="reponse" value="meme:{{ $connu->id }}" required> <span><strong>C’est la même</strong><br>{{ ($depuisReleve ?? false) ? 'Comparer avec sa fiche' : 'Ouvrir sa fiche' }}, sans rien créer</span></label>
+                <label><input type="radio" name="reponse" value="meme:{{ $connu->id }}" required> <span><strong>C’est la même</strong><br>{{ $suite }}, sans rien créer</span></label>
                 @unless ($proche['meme_ecole'])
                     <label><input type="radio" name="reponse" value="site:{{ $connu->id }}"> <span><strong>Un autre site de cette école</strong><br>Même établissement, autre lieu</span></label>
                 @endunless
             </div>
         </article>
     @endforeach
-    @if ($identique)
+    @if ($identique && ($corriger ?? false))
+        <label><input type="radio" name="reponse" value="autre"> <span><strong>Non, c’est une autre école</strong><br>Même nom, même ville : précisez le nom ou le quartier dans la création</span></label>
+    @elseif ($identique)
         <p class="attention">Le nom et le lieu sont exactement les mêmes. Pour une autre école, corrigez plus haut le nom, le quartier ou le nom du site.</p>
     @else
         <label><input type="radio" name="reponse" value="autre" @checked(old('reponse') === 'autre')> <span><strong>{{ $ecole ? 'Non, c’est bien un nouveau site' : 'Non, c’est une autre école' }}</strong><br>Créer un brouillon et garder la raison</span></label>

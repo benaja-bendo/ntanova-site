@@ -5,7 +5,7 @@
         @foreach($version['content'] as $champ=>$valeur)
             @if(filled($valeur) && (is_scalar($valeur) || is_array($valeur)))
                 <dt><strong>{{ Formulaire::LIBELLES[$champ] ?? $champ }}</strong></dt>
-                <dd class="whitespace-pre-wrap wrap-anywhere">{{ is_array($valeur) ? implode(', ',array_filter($valeur,'is_scalar')) : (is_bool($valeur) ? ($valeur?'Oui':'Non') : $valeur) }}</dd>
+                <dd class="whitespace-pre-wrap wrap-anywhere">{{ Formulaire::lisible($champ, $valeur) }}</dd>
             @endif
         @endforeach
     </dl>

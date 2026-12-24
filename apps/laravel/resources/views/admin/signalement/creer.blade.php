@@ -44,10 +44,11 @@
     <span class="champ-aide">Utile si l’établissement a plusieurs sites, par exemple « Annexe ».</span>
     <input id="fiche-libelle" name="libelle" maxlength="120" value="{{ old('libelle') }}">
     <x-erreur champ="libelle" viser/>
+    <label for="fiche-repere">Repère</label>
+    @unless ($releve)<span class="champ-aide">Paraîtra sur la page : aucun nom ni numéro de personne.</span>@endunless
+    <input id="fiche-repere" name="repere" maxlength="250" value="{{ old('repere', $releve ? $releve['repere'] : Str::limit(Str::squish($item->evidence['precision'] ?? ''), 250, '')) }}">
+    <x-erreur champ="repere" viser/>
     @if ($releve)
-        <label for="fiche-repere">Repère</label>
-        <input id="fiche-repere" name="repere" maxlength="250" value="{{ old('repere', $releve['repere']) }}">
-        <x-erreur champ="repere" viser/>
         <fieldset class="mt-4">
             <legend>Position</legend>
             <span class="champ-aide">{{ $releve['position'] ? 'Mesurée sur place. Une position modifiée sera notée « prise sur une carte en ligne ».' : 'Non relevée : laissez vide si vous ne la connaissez pas.' }}</span>

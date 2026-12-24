@@ -5,8 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\Ecoles\DiagnostiquerManquesSite;
 use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\SimulerOperationStructurelle;
+use App\Actions\Messages\Formulaire;
+use App\Actions\Messages\MenerAUneEcole;
 use App\Actions\Recherche\TexteRecherche;
 use App\Enums\Publication;
+use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -15,6 +18,7 @@ use App\Models\Institution;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
+use App\Models\PublicRequest;
 use App\Models\RelayMission;
 use App\Models\SchoolReport;
 use App\Support\Enseignement;
@@ -81,10 +85,22 @@ final class CatalogueController extends Controller
 
         // Après un envoi qui ressemble à une fiche connue : la même liste, avec ce que la personne a saisi.
         $erreurs = $request->session()->get('errors');
-        $proches = $erreurs instanceof ViewErrorBag && ($erreurs->getBag('default')->has('reponse') || $erreurs->getBag('default')->has('raison'))
+        $proches = $request->old('vues') || ($erreurs instanceof ViewErrorBag && ($erreurs->getBag('default')->has('reponse') || $erreurs->getBag('default')->has('raison')))
             ? $reconnaitre->handle($this->cherchee($request->old(), $ecoleSelectionnee)) : [];
 
-        return view('admin.catalogue', compact('sites', 'recherche', 'statut', 'etablissements', 'rechercheEcole', 'ecoleSelectionnee', 'proches'));
+        return view('admin.catalogue', compact('sites', 'recherche', 'statut', 'etablissements', 'rechercheEcole', 'ecoleSelectionnee', 'proches') + ['message' => $this->message($request)]);
+    }
+
+    /** Le message qui a ouvert cette création. Les niveaux se saisissent ensuite sur la fiche : ils sont rappelés ici.
+     * @return ?array{reference:string,niveaux:string}
+     */
+    private function message(Request $request): ?array
+    {
+        $reference = $request->old('message');
+        $message = is_string($reference) && $request->user()->hasRole(Role::Administrateur) ? PublicRequest::query()->where('kind', 'absente')->find($reference) : null;
+
+        return $message ? ['reference' => $message->id,
+            'niveaux' => implode(', ', array_intersect_key(Formulaire::NIVEAUX, array_flip($message->contenu()['niveaux'] ?? [])))] : null;
     }
 
     /**
@@ -181,9 +197,18 @@ final class CatalogueController extends Controller
         ));
     }
 
-    public function creer(Request $request, ReconnaitreEcole $reconnaitre): RedirectResponse
+    public function creer(Request $request, ReconnaitreEcole $reconnaitre, MenerAUneEcole $messages): RedirectResponse
     {
+        $reference = $request->validate(['message' => ['nullable', 'string', 'max:11']])['message'] ?? null;
         if ($choix = ReconnaitreEcole::choix($request->input('reponse'))) {
+            if ($reference !== null && $choix['geste'] === 'meme') {
+                return $this->retourAuMessage(DB::transaction(function () use ($request, $messages, $reference, $choix): PublicRequest {
+                    $message = $messages->reserver($request->user(), $reference);
+
+                    return $message->campus_id ? $message : $messages->rattacher($request->user(), $message, $choix['site'], creee: false);
+                }, 3), 'Rien n’a été créé : cette école est déjà enregistrée.');
+            }
+
             return $choix['geste'] === 'meme'
                 ? to_route('admin.catalogue.site', $choix['site'])->with('status', 'Rien n’a été créé : cette école est déjà enregistrée.')
                 : redirect()->to(route('admin.catalogue.index').'#creer-site')->with('status', 'Ajoutez un site à '.$choix['site']->institution?->name.' : vérifiez le lieu, puis enregistrez.')
@@ -200,6 +225,7 @@ final class CatalogueController extends Controller
             'libelle' => ['nullable', 'string', 'max:120'],
             'ville' => ['required', 'string', 'max:120'],
             'quartier' => ['nullable', 'string', 'max:120'],
+            'repere' => ['nullable', 'string', 'max:250'],
             'source_origin' => ['nullable', Rule::in(array_keys(CampusPublicationProposal::ORIGINES))],
             'source_label' => ['nullable', 'string', 'max:200'],
             'source_reference' => ['nullable', 'string', 'max:500'],
@@ -214,7 +240,11 @@ final class CatalogueController extends Controller
         ]);
 
         try {
-            $site = DB::transaction(function () use ($request, $champs, $reconnaitre): Campus {
+            $fait = DB::transaction(function () use ($request, $champs, $reconnaitre, $messages, $reference): Campus|PublicRequest {
+                $message = $reference !== null ? $messages->reserver($request->user(), $reference) : null;
+                if ($message?->campus_id) {
+                    return $message;
+                }
                 $proches = $reconnaitre->exiger($this->cherchee($champs, ! empty($champs['institution_id']) ? Institution::query()->findOrFail($champs['institution_id']) : null), $champs);
                 $ecole = ! empty($champs['institution_id'])
                     ? Institution::query()->lockForUpdate()->findOrFail($champs['institution_id'])
@@ -235,6 +265,7 @@ final class CatalogueController extends Controller
                 $site->label = isset($champs['libelle']) && trim((string) $champs['libelle']) !== '' ? trim((string) $champs['libelle']) : null;
                 $site->city = trim($champs['ville']);
                 $site->district = isset($champs['quartier']) && trim((string) $champs['quartier']) !== '' ? trim((string) $champs['quartier']) : null;
+                $site->landmark = Str::squish((string) ($champs['repere'] ?? '')) ?: null;
                 $site->publication = Publication::Brouillon;
                 $site->origin = ($champs['source_origin'] ?? null) === 'relais' ? 'relais' : 'administration';
                 if (! empty($champs['source_origin'])) {
@@ -261,7 +292,7 @@ final class CatalogueController extends Controller
                     ->withProperties(['ecole' => $ecole->id])->log('Site créé au catalogue (brouillon)');
                 $reconnaitre->tracer($request->user(), $site, $proches, (string) ($champs['raison'] ?? ''));
 
-                return $site;
+                return $message ? $messages->rattacher($request->user(), $message, $site, creee: true) : $site;
             }, 3);
         } catch (UniqueConstraintViolationException $e) {
             if (! str_contains($e->getMessage(), 'campuses_registration_key_unique')) {
@@ -270,6 +301,13 @@ final class CatalogueController extends Controller
             throw ValidationException::withMessages(['nom' => 'Un site identique existe déjà pour cet établissement et ce lieu.']);
         }
 
-        return to_route('admin.catalogue.index')->with('status', 'Site ajouté en brouillon ('.$site->displayName().').');
+        return $fait instanceof PublicRequest
+            ? $this->retourAuMessage($fait, 'Ce message a son école. Rien ne paraît sans votre relecture.')
+            : to_route('admin.catalogue.index')->with('status', 'Site ajouté en brouillon ('.$fait->displayName().').');
+    }
+
+    private function retourAuMessage(PublicRequest $message, string $fait): RedirectResponse
+    {
+        return to_route('admin.messages.detail', $message)->with('status', $fait.MenerAUneEcole::suite($message));
     }
 }

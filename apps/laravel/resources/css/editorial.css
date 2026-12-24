@@ -15,6 +15,8 @@
 .ed-entree h1 { font-size: clamp(2rem, 1.15rem + 2.4vw, 3.5rem); line-height: 1.05; }
 .ed-entree h1 + p { font-size: clamp(1rem, .875rem + .55vw, 1.2rem); margin-block-start: .85rem; }
 .ed-entree img { width: min(100%, 16rem); aspect-ratio: 1.4; object-fit: contain; justify-self: center; }
+.ed-entree h2 { margin-block: 1.75rem .5rem; }
+.ed-entree .ed-liste { margin-block-end: .75rem; }
 .ed-entree .actions { margin-block-start: 1.25rem; }
 .ed-kicker {
     font-size: .88rem;

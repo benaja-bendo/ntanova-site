@@ -18,7 +18,7 @@
         <input type="hidden" name="nature" value="{{ $nature }}">
         <input type="hidden" name="envoi" value="{{ $cle }}">
         <input type="hidden" name="revision" value="{{ $revision }}">
-        <input type="hidden" name="origine" value="{{ in_array($valeurs['origine'] ?? null, Formulaire::ORIGINES, true) ? $valeurs['origine'] : 'direct' }}">
+        <input type="hidden" name="origine" value="{{ is_string($valeurs['origine'] ?? null) && isset(Formulaire::ORIGINES[$valeurs['origine']]) ? $valeurs['origine'] : 'direct' }}">
         @if($fiche)<input type="hidden" name="fiche" value="{{ $fiche['numero'] }}">@endif
         @if($motif)<input type="hidden" name="motif" value="{{ $valeurs['motif'] }}">@endif
         @foreach($choix['codes'] ?? [] as $champ => $code)<input type="hidden" name="{{ $champ }}" value="{{ $code }}">@endforeach

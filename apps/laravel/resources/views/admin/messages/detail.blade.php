@@ -5,7 +5,7 @@
     <h2>{{ $message->id }} · {{ Traiter::ETATS[$message->state] }}</h2>
     <p>Reçu le {{ $message->received_at->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }} · Heure de Brazzaville</p>
     @if($message->opened_at)
-        @if($site)<p>{{ $site->institution?->name }} · {{ $site->label }} · nº {{ $site->public_number }}</p>@endif
+        @if($site)<p>École : <a href="{{ route('admin.catalogue.site', $site) }}">{{ implode(' · ', array_filter([$site->institution?->name, $site->label, $site->city])) }}</a> · {{ $site->public_number ? 'nº '.$site->public_number : $site->publication->libelle() }}</p>@endif
         @foreach(['redirected_from'=>'Demande initiale','redirected_to'=>'Demande transmise'] as $cle=>$libelle)
             @if(!empty($message->handling[$cle]))<a href="{{ route('admin.messages.detail',$message->handling[$cle]) }}">{{ $libelle }}</a>@endif
         @endforeach
@@ -19,6 +19,19 @@
         <p>{{ ['non_demandee'=>'Aucune réponse demandée','a_faire'=>'Réponse attendue','faite'=>'Réponse donnée','impossible'=>'Réponse impossible'][$message->reply_state] }} {{ $message->replied_on?->format('d/m/Y') }}</p>
     @else
         <p>Ouvrir cette demande fige la version à traiter. Les modifications ultérieures seront reçues séparément.</p>
+    @endif
+    @if($attendEcole)
+        <form method="post" action="{{ route('admin.messages.ecole', $message) }}" class="dossier">
+            @csrf
+            <input type="hidden" name="version" value="{{ $message->row_version }}">
+            @if($proches)
+                @include('admin.ecoles-proches', ['ecole' => null, 'corriger' => true])
+                <button>Continuer</button>
+            @else
+                <p>Aucune fiche connue ne ressemble à cette école. La création s’ouvre déjà remplie : rien ne paraît sans votre relecture.</p>
+                <button>Créer cette école</button>
+            @endif
+        </form>
     @endif
     <form method="post" action="{{ route('admin.messages.agir',$message) }}">
         @csrf

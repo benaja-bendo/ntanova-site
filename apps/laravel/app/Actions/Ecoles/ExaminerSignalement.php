@@ -121,6 +121,8 @@ class ExaminerSignalement
         $site->registration_key = ReconnaitreEcole::cle($ecole->name, $site->city, $site->district, $site->label);
         if ($lu) {
             $this->reporter($site, $lu, $champs);
+        } else {
+            $site->landmark = Str::squish($champs['repere'] ?? '') ?: null;
         }
         $site->save();
         $this->reconnaitre->tracer($acteur, $site, $proches, (string) ($champs['raison'] ?? ''));

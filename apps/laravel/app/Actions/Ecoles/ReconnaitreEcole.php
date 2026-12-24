@@ -43,15 +43,17 @@ final class ReconnaitreEcole
 
     /**
      * @param  Cherchee  $cherchee
+     * @param  bool  $publiques  pour un visiteur : une fiche qui n'est pas en ligne n'existe pas
      * @return list<Proche>
      */
-    public function handle(array $cherchee): array
+    public function handle(array $cherchee, bool $publiques = false): array
     {
         $cle = self::cle($cherchee['ecole']->name ?? $cherchee['nom'], $cherchee['ville'], $cherchee['quartier'], $cherchee['libelle']);
         $mots = self::mots($cherchee['ecole']->name ?? $cherchee['nom']);
         $memesNumeros = $this->sitesAuNumero($cherchee['numeros']);
         $trouves = [];
-        $sites = Campus::query()->join('institutions as ecole', 'ecole.id', '=', 'campuses.institution_id')->whereNull('ecole.deleted_at')->toBase()
+        $sites = Campus::query()->join('institutions as ecole', 'ecole.id', '=', 'campuses.institution_id')->whereNull('ecole.deleted_at')
+            ->when($publiques, fn ($q) => $q->publiques())->toBase()
             ->get(['campuses.id', 'institution_id', 'ecole.name', 'label', 'city', 'district', 'neighbourhood', 'latitude', 'longitude']);
         foreach ($sites as $site) {
             $metres = $cherchee['position'] === null || $site->latitude === null || $site->longitude === null ? null

@@ -8,7 +8,7 @@
 @elseif($message->state==='en_attente')
     <button name="geste" value="reprendre">Reprendre le traitement</button>
 @elseif($message->state==='ouverte' && $message->opened_at)
-    @if($message->kind!=='contact' && !isset($message->handling['removal']['targets']))
+    @if($message->kind!=='contact' && !isset($message->handling['removal']['targets']) && (!$site || $site->public_number))
         <label for="numero">Nº de la fiche concernée</label>
         <input id="numero" name="numero" inputmode="numeric" maxlength="6" value="{{ $site?->public_number }}">
         <button name="geste" value="rattacher">Mettre à jour le rattachement</button>
@@ -43,6 +43,8 @@
         <button name="geste" value="clore">Clore la demande</button>
     @endif
     <button name="geste" value="attendre">Mettre en attente</button>
+    {{-- Une fiche en brouillon n'a pas de numéro à corriger : la détacher est un geste à part, jamais le bouton d'une touche Entrée. --}}
+    @if($message->kind==='absente' && $site && !$site->public_number)<button name="geste" value="rattacher">Ce n’est pas la bonne école : la détacher</button>@endif
 @endif
 @if($message->notice_error && !in_array($message->state,['indesirable','close']))
     <button name="geste" value="relancer">Relancer l’alerte interne</button>

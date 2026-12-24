@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Editorial;
 use App\Actions\Dialogue\ResoudreContexteQuestion;
 use App\Actions\Messages\Deposer;
 use App\Actions\Messages\Formulaire;
+use App\Actions\Messages\MenerAUneEcole;
 use App\Models\Campus;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -57,10 +58,10 @@ final class ContributionsController
     {
         $origine = $request->query()['depuis'] ?? null;
 
-        return in_array($origine, Formulaire::ORIGINES, true) ? $origine : 'direct';
+        return is_string($origine) && isset(Formulaire::ORIGINES[$origine]) ? $origine : 'direct';
     }
 
-    public function envoyer(Request $request, Formulaire $formulaire, Deposer $deposer): Response
+    public function envoyer(Request $request, Formulaire $formulaire, Deposer $deposer, MenerAUneEcole $ecoles): Response
     {
         abort_unless(config('contributions.ouvertes'), 503);
         $post = $request->request->all();
@@ -116,6 +117,7 @@ final class ContributionsController
         return response()->view('editorial.recu', [
             ...compact('nature', 'code', 'reference'), 'reponse' => $valeurs['reponse'],
             'brouillon' => $this->brouillon($nature, $valeurs),
+            'connues' => $nature === 'absente' ? $ecoles->dejaPubliques($contenu) : [],
         ])->header('X-Robots-Tag', 'noindex');
     }
 

@@ -2,16 +2,20 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Messages\Entretien;
 use App\Actions\Messages\Formulaire;
+use App\Actions\Messages\MenerAUneEcole;
 use App\Actions\Messages\Retirer;
 use App\Actions\Messages\Traiter;
+use App\Enums\Role;
 use App\Models\Campus;
 use App\Models\CampusMedia;
 use App\Models\PublicRequest;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -54,7 +58,7 @@ final class MessagesController
     }
 
     /** Le lien d'une notification ne fige rien par simple GET. Il faut choisir d'ouvrir. */
-    public function detail(string $reference, Retirer $retirer): View
+    public function detail(string $reference, Retirer $retirer, MenerAUneEcole $ecoles): View
     {
         $message = PublicRequest::query()->findOrFail($reference);
         $etape = $site = null;
@@ -69,7 +73,29 @@ final class MessagesController
             }
         }
 
-        return view('admin.messages.detail', compact('message', 'site', 'etape', 'photos'));
+        return view('admin.messages.detail', [
+            ...compact('message', 'site', 'etape', 'photos'), 'attendEcole' => MenerAUneEcole::attend($message), 'proches' => $ecoles->proches($message),
+        ]);
+    }
+
+    /** « C'est la même » finit ici. Les autres réponses ouvrent la création du catalogue, déjà remplie. */
+    public function ecole(Request $request, string $reference, MenerAUneEcole $ecoles): RedirectResponse
+    {
+        abort_unless($request->user()->hasRole(Role::Administrateur), 403);
+        $champs = $request->validate(['version' => 'required|integer|min:1', ...ReconnaitreEcole::REPONSE]);
+        $message = PublicRequest::query()->findOrFail($reference);
+        $choix = ReconnaitreEcole::choix($champs['reponse'] ?? null);
+        abort_unless(MenerAUneEcole::attend($message) && $message->row_version === (int) $champs['version'], 409, 'Cette demande a changé entre-temps. Rien n’a été écrasé.');
+        if (($choix['geste'] ?? null) === 'meme') {
+            $message = $ecoles->rattacher($request->user(), $message, $choix['site'], creee: false);
+
+            return to_route('admin.messages.detail', $message)->with('status', 'Rien n’a été créé : cette école est déjà enregistrée.'.MenerAUneEcole::suite($message));
+        }
+        $saisie = $ecoles->saisie($message);
+
+        return redirect()->to(route('admin.catalogue.index').'#creer-site')->withInput($choix
+            ? ['nom' => null, 'institution_id' => $choix['site']->institution_id] + $saisie
+            : $saisie + Arr::only($champs, ['reponse', 'raison', 'vues']));
     }
 
     public function agir(Request $request, string $reference, Traiter $traiter): RedirectResponse

@@ -85,6 +85,19 @@ final readonly class Traiter
                         }
                         $message->campus_id = $site?->id;
                         break;
+                    case 'retrouver':
+                        // Le site vient du serveur : l'écran de création, ou la fiche désignée par l'agent.
+                        if ($message->kind !== 'absente' || isset(self::LIBELLES[$message->decision]) || empty($champs['site'])) {
+                            throw new DomainException('Cette demande ne mène pas à une école.');
+                        }
+                        $message->campus_id = $champs['site'];
+                        $message->decision = $champs['decision'];
+                        $suivi['decision_note'] = null;
+                        if ($message->reply_state !== 'a_faire') {
+                            $message->closed_at = now();
+                            $message->state = 'close';
+                        }
+                        break;
                     case 'decider':
                         $decision = $champs['decision'] ?? '';
                         $note = $champs['note'] ?? null;

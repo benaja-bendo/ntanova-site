@@ -18,7 +18,11 @@ final class Formulaire
 
     public const TYPES = ['manque' => 'absente', 'erreur' => 'erreur', 'retrait' => 'retrait'];
 
-    public const ORIGINES = ['accueil', 'ecoles', 'fiche', 'pied', 'pour-les-ecoles', 'fiabilite', 'villes', 'outils', 'contact', 'confidentialite', 'direct'];
+    /** La page d'où le formulaire a été ouvert. */
+    public const ORIGINES = [
+        'accueil' => 'Accueil', 'ecoles' => 'Écoles et formations', 'fiche' => 'Page d’une école', 'pied' => 'Bas d’une page', 'pour-les-ecoles' => 'Pour les écoles',
+        'fiabilite' => 'Notre méthode', 'villes' => 'Villes et quartiers', 'outils' => 'Outils', 'contact' => 'Contact', 'confidentialite' => 'Confidentialité', 'direct' => 'Formulaire ouvert directement',
+    ];
 
     public const SUJETS = [
         'trouver' => 'Trouver une école ou une formation', 'ecole' => 'La fiche de mon établissement',
@@ -58,10 +62,24 @@ final class Formulaire
         'deLEcole' => 'Je fais partie de cet établissement', 'information' => 'Information à corriger', 'correction' => 'Correction à apporter',
         'source' => 'Comment le savez-vous ?', 'aRetirer' => 'Que souhaitez-vous retirer ?', 'precision' => 'Précision pour retrouver cet élément',
         'reponse' => 'Moyen de réponse', 'coordonnee' => 'Votre numéro WhatsApp ou adresse e-mail', 'nomPersonne' => 'Votre nom',
-        'selection' => 'Choix fait sur la fiche',
+        'selection' => 'Choix fait sur la fiche', 'origine' => 'Venu de',
     ];
 
     public const LONGUEURS = ['message' => 2000, 'code' => 4, 'nomEcole' => 120, 'ville' => 80, 'repere' => 160, 'autreChose' => 300, 'correction' => 1000, 'precision' => 500, 'coordonnee' => 254, 'nomPersonne' => 80, 'formation' => 80, 'groupe' => 80, 'classe' => 160];
+
+    /** Une réponse avec les mots de l'écran, jamais son code. */
+    public static function lisible(string $champ, mixed $valeur): string
+    {
+        $mots = match ($champ) {
+            'sujet' => self::SUJETS, 'niveaux' => self::NIVEAUX, 'information' => self::INFORMATIONS, 'source' => self::SOURCES,
+            'aRetirer' => self::RETRAITS, 'reponse' => self::REPONSES, 'origine' => self::ORIGINES, default => [],
+        };
+
+        return implode(', ', array_map(
+            fn (bool|float|int|string $v): string => is_bool($v) ? ($v ? 'Oui' : 'Non') : ($mots[$v] ?? (string) $v),
+            array_filter((array) $valeur, is_scalar(...)),
+        ));
+    }
 
     public static function numero(mixed $numero): ?string
     {
@@ -140,10 +158,15 @@ final class Formulaire
         if ($nature !== 'absente') {
             $regles['fiche'] = ['nullable', 'string', 'regex:/^[1-9][0-9]{5}$/D'];
         }
-        $regles['origine'] = ['required', 'string', Rule::in(self::ORIGINES)];
+        $regles['origine'] = ['required', 'string', Rule::in(array_keys(self::ORIGINES))];
         $regles['reponse'] = ['required', 'string', $liste($nature === 'retrait' ? Arr::except(self::REPONSES, 'non') : self::REPONSES)];
         $regles['coordonnee'] = ['exclude_if:reponse,non', 'required_with:reponse', 'string'];
-        $regles['nomPersonne'] = ['nullable', 'string'];
+        if ($nature === 'absente') {
+            // Le nom et la ville suffisent. Une coordonnée écrite sans choix se signale : elle ne disparaît pas en silence.
+            $post['reponse'] ??= blank($post['coordonnee'] ?? null) ? 'non' : null;
+        } else {
+            $regles['nomPersonne'] = ['nullable', 'string'];
+        }
 
         foreach (array_intersect_key(self::LONGUEURS, $regles) as $champ => $max) {
             $regles[$champ][] = 'max:'.$max;
