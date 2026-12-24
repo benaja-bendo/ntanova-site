@@ -4,7 +4,7 @@
         <x-contexte :mandat="$direction"/>
         <p><a class="lien-compte" href="{{ AdressesEcole::espace($direction) }}">Retour à mon espace école</a></p>
     @else
-        <a href="{{ route('admin') }}">Administration</a>
+        <x-ui.vers-a-traiter/>
     @endif
     <p>{{ \App\Models\AccessCase::FILES[$file] }}</p>
     @forelse ($demandes as $cas)

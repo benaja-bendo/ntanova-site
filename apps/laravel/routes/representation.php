@@ -14,5 +14,5 @@ Route::middleware(['auth', 'verified', 'throttle:30,1'])->controller(Representat
 Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])->controller(Verification::class)
     ->prefix('/admin/representation')->name('admin.representation.')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::post('/{id}', 'decider')->whereUuid('id')->name('decider');
+        Route::post('/{id}', 'decider')->middleware('retour.a-traiter')->whereUuid('id')->name('decider');
     });

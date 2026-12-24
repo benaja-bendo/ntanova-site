@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Comptes et utilisateurs">
-    <p><a class="lien-compte" href="{{ route('admin') }}">Tableau d’administration</a> · <a href="{{ route('admin.roles') }}">Gérer les accès internes</a></p>
+    <p><x-ui.vers-a-traiter> · </x-ui.vers-a-traiter><a href="{{ route('admin.roles') }}">Gérer les accès internes</a></p>
 
     @if ($signalementsRecents->isNotEmpty())
         <h2>Abus messagerie signalés récemment ({{ $signalementsRecents->count() }})</h2>

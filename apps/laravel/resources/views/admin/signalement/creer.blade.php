@@ -1,3 +1,4 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Ecoles\LireReleve')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Support\Enseignement')
@@ -9,7 +10,7 @@
     $villeProche = $proche && $proche['metres'] <= LireReleve::METRES_VILLE ? $proche['site']->city : null;
 @endphp
 <p class="indication">{{ $releve ? 'Déjà rempli avec le relevé : vérifie et corrige avant d’enregistrer.' : 'Vérifie les renseignements avant d’enregistrer.' }} {{ $ecole ? 'Le site est créé en brouillon' : 'L’école est créée en brouillon' }} : rien ne paraît encore.</p>
-<form id="fiche" method="post" action="{{ route('admin.signalements.decider', $item) }}">
+<form id="fiche" method="post" action="{{ Place::garder(route('admin.signalements.decider', $item)) }}">
     @csrf
     <input type="hidden" name="revision" value="{{ $item->revision }}">
     <input type="hidden" name="geste" value="{{ $geste }}">

@@ -1,6 +1,6 @@
 @use('App\Models\RelayPayoutCredit')
 <x-mise-en-page titre="Paie et soldes des relais">
-    <p><a class="lien-compte" href="{{ route('admin') }}">Tableau d’administration</a> · <a href="{{ route('admin.missions.index') }}">Missions</a></p>
+    <p><x-ui.vers-a-traiter> · </x-ui.vers-a-traiter><a href="{{ route('admin.missions.index') }}">Missions</a></p>
     <p class="indication">Solde = Gagné − Versé. Jamais d’avance. Une erreur s’annule avec un motif sans rien effacer.</p>
 
     <h2>Soldes en cours</h2>

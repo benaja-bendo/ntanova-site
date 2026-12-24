@@ -9,8 +9,10 @@ use App\Actions\Gouvernance\TraiterLitige;
 use App\Actions\Gouvernance\TraiterPropriete;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\NominationRequest;
+use App\Models\GovernanceCase;
 use App\Models\Institution;
 use App\Support\DatesScolaires;
+use App\Support\Demandes\Place;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,9 +29,12 @@ class GouvernanceController extends Controller
         return view('admin.gouvernances', compact('ecoles', 'nom'));
     }
 
-    public function voir(Institution $ecole, TableauGouvernance $tableau): View
+    public function voir(Request $request, Institution $ecole, TableauGouvernance $tableau): View
     {
-        return view('admin.gouvernance', $tableau->handle($ecole));
+        $visee = Place::visee($request, 'gouvernance');
+        $donnees = $tableau->handle($ecole);
+
+        return view('admin.gouvernance', ['visee' => $visee, 'dossiers' => $donnees['dossiers']->sortBy(fn (GovernanceCase $cas): bool => $cas->id !== $visee)] + $donnees);
     }
 
     public function verifier(Request $request, Institution $ecole, TraiterPropriete $action): RedirectResponse

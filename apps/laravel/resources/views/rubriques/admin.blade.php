@@ -1,6 +1,6 @@
 @use('App\Models\CampusSectionProposal')
 <x-mise-en-page titre="Rubriques des pages (Ma page)">
-    <p><a class="lien-compte" href="{{ route('admin') }}">Tableau d’administration</a></p>
+    <p><x-ui.vers-a-traiter/></p>
     <search>
         <form method="get" action="{{ route('admin.rubriques.index') }}" aria-label="Filtrer les propositions">
             <label for="filtre-recherche">Rechercher une école (nom ou numéro)</label>

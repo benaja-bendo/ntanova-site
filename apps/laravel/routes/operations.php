@@ -35,7 +35,7 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
 
     Route::prefix('/admin/catalogue')->name('admin.catalogue.')->controller(CatalogueController::class)->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::post('/', 'creer')->name('creer');
+        Route::post('/', 'creer')->middleware('retour.a-traiter')->name('creer');
         Route::get('/sites/{site}', 'site')->whereUuid('site')->name('site');
     });
 
@@ -49,9 +49,9 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
     ->prefix('/admin/catalogue/sites/{site}/publier')->whereUuid('site')
     ->name('admin.catalogue.publier.')->controller(PublicationBrouillonController::class)->group(function () {
         Route::get('/', 'voir')->middleware('administration:relire')->name('voir');
-        Route::post('/preparer', 'preparer')->middleware('administration:relire')->name('preparer');
-        Route::post('/{proposition}/decider', 'decider')->whereUuid('proposition')->middleware('administration:publier')->name('decider');
-        Route::post('/{proposition}/constater', 'constater')->whereUuid('proposition')->name('constater');
+        Route::post('/preparer', 'preparer')->middleware(['administration:relire', 'retour.a-traiter'])->name('preparer');
+        Route::post('/{proposition}/decider', 'decider')->whereUuid('proposition')->middleware(['administration:publier', 'retour.a-traiter'])->name('decider');
+        Route::post('/{proposition}/constater', 'constater')->middleware('retour.a-traiter')->whereUuid('proposition')->name('constater');
     });
 
 Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])

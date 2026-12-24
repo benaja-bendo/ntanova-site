@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Directions et promoteurs">
-    <a href="{{ route('admin') }}">Administration</a>
+    <x-ui.vers-a-traiter/>
     <form method="get">
         <label>Établissement <input name="nom" maxlength="200" value="{{ $nom }}"></label>
         <button>Rechercher</button>

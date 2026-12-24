@@ -15,6 +15,7 @@ use App\Models\RepresentationRequest;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\User;
+use Dom\Element;
 use Dom\HTMLDocument;
 use Illuminate\Testing\TestResponse;
 
@@ -186,6 +187,39 @@ function accueilLu(TestResponse $page): array
     }
 
     return ['nombres' => $nombres, 'lignes' => array_map(fn ($ligne) => $ligne->getAttribute('data-demande'), iterator_to_array($doc->querySelectorAll('main [data-demande]')))];
+}
+
+function accueil(User $agent, array $adresse = []): HTMLDocument
+{
+    return HTMLDocument::createFromString(ouvrirEnInterne($agent, route('admin', $adresse))->assertOk()->getContent(), LIBXML_NOERROR);
+}
+
+/** Le formulaire d'un bouton, envoyé tel que la page le propose. */
+function appuyer(User $agent, HTMLDocument $page, string $bouton, array $champs = []): TestResponse
+{
+    $trouve = null;
+    foreach ($page->querySelectorAll('main form[method="post"] button') as $candidat) {
+        $trouve ??= trim($candidat->textContent) === $bouton ? $candidat : null;
+    }
+    expect($trouve)->toBeInstanceOf(Element::class, "Le bouton « {$bouton} » manque");
+    $formulaire = $trouve->closest('form');
+    $envoi = $trouve->hasAttribute('name') ? [$trouve->getAttribute('name') => $trouve->getAttribute('value')] : [];
+    foreach ($formulaire->querySelectorAll('input[type="hidden"]') as $champ) {
+        $envoi[$champ->getAttribute('name')] = $champ->getAttribute('value');
+    }
+
+    return test()->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($formulaire->getAttribute('action'), $champs + $envoi);
+}
+
+/** La demande ouverte à côté de la liste. */
+function ouverte(HTMLDocument $page): ?string
+{
+    return $page->querySelector('main [data-ouverte]')?->getAttribute('data-ouverte');
+}
+
+function texteDe(HTMLDocument $page): string
+{
+    return (string) preg_replace('/\s+/u', ' ', $page->querySelector('main')->textContent);
 }
 
 /** Une demande de cette source, dans cet état : [clé de la ligne, demande]. */

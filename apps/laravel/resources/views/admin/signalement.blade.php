@@ -1,3 +1,4 @@
+@use('App\Support\Demandes\Place')
 @use('App\Enums\Publication')
 @use('App\Support\Enseignement')
 @php
@@ -41,6 +42,9 @@
         <x-ui.bloc id="deja" aria-labelledby="titre-deja">
             <h2 id="titre-deja" class="mt-0">Déjà sur NTanova ?</h2>
             <form method="get" action="{{ route('admin.signalements.examiner', $item) }}#deja">
+                @foreach (Place::portee(request())?->valeurs() ?? [] as $nom => $valeur)
+                    <input type="hidden" name="{{ Place::CHAMP }}[{{ $nom }}]" value="{{ $valeur }}">
+                @endforeach
                 <label for="recherche">Nom ou partie du nom</label>
                 <input id="recherche" name="nom" maxlength="200" value="{{ $recherche }}">
                 <button class="secondaire">Rechercher</button>
@@ -53,10 +57,10 @@
                 @foreach ($trouvee->campuses as $lieu)
                     <p>
                         {{ $lieu->displayName() }}@if ($lieu->label || ! $lieu->city) · {{ $lieu->city ?? 'Ville à vérifier' }} {{ $lieu->district }}@endif @if ($lieu->public_number) · nº {{ $lieu->public_number }}@endif · [{{ $lieu->publication->libelle() }}]<br>
-                        <a class="lien-compte" href="{{ route('admin.signalements.examiner', [$item, 'site' => $lieu->id]) }}#decision">C’est cette école : comparer</a>
+                        <a class="lien-compte" href="{{ Place::garder(route('admin.signalements.examiner', [$item, 'site' => $lieu->id])) }}#decision">C’est cette école : comparer</a>
                     </p>
                 @endforeach
-                <p><a class="lien-compte" href="{{ route('admin.signalements.examiner', [$item, 'ecole' => $trouvee->id]) }}#decision">C’est un autre site de cet établissement</a></p>
+                <p><a class="lien-compte" href="{{ Place::garder(route('admin.signalements.examiner', [$item, 'ecole' => $trouvee->id])) }}#decision">C’est un autre site de cet établissement</a></p>
             @empty
                 <x-ui.vide>Aucun nom trouvé. Essaye un autre mot avant de créer une école.</x-ui.vide>
             @endforelse
@@ -67,7 +71,7 @@
         <x-ui.bloc id="decision" aria-labelledby="titre-decision">
             <h2 id="titre-decision" class="mt-0">{{ $titreDecision }}</h2>
             @if ($site || $ecole)
-                <p><a class="lien-compte" href="{{ route('admin.signalements.examiner', [$item, 'creer' => 1]) }}#decision">Créer plutôt une nouvelle école</a></p>
+                <p><a class="lien-compte" href="{{ Place::garder(route('admin.signalements.examiner', [$item, 'creer' => 1])) }}#decision">Créer plutôt une nouvelle école</a></p>
             @endif
             @if ($site)
                 @include('admin.signalement.rapprocher')
@@ -79,7 +83,7 @@
         @php($reponse = in_array(old('geste'), ['preciser', 'examen', 'refuser'], true))
         <details class="dossier" @if ($reponse) open @endif>
             <summary>Répondre sans accepter</summary>
-            <form method="post" action="{{ route('admin.signalements.decider', $item) }}">
+            <form method="post" action="{{ Place::garder(route('admin.signalements.decider', $item)) }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <label for="reponse">Explication envoyée à la personne</label>

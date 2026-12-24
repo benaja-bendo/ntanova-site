@@ -44,5 +44,5 @@
         </article>
     @endforeach
     {{ $sites->links() }}
-    <p><a href="{{ route('admin') }}">Administration</a></p>
+    <p><x-ui.vers-a-traiter/></p>
 </x-mise-en-page>

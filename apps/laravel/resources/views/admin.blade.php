@@ -1,6 +1,10 @@
 @use('App\Actions\Pilotage\DemandesATraiter')
 @php($enErreur = $errors->any())
 <x-mise-en-page titre="À traiter">
+    @if (session('suite'))
+        @php([$geste, $adresse] = session('suite'))
+        <p><a href="{{ $adresse }}">{{ $geste }}</a></p>
+    @endif
     @if ($dejaTraitee)
         <x-ui.message role="status">Cette demande n’attend plus ta décision : elle est déjà traitée, ou elle attend l’école.</x-ui.message>
     @endif

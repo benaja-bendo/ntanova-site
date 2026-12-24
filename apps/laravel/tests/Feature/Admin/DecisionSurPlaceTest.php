@@ -5,49 +5,14 @@ use App\Models\CampusCycle;
 use App\Models\CampusFee;
 use App\Models\PublicRequest;
 use App\Models\User;
-use Dom\Element;
 use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Testing\TestResponse;
 
 /*
  * Depuis « À traiter », une demande s'ouvre et se décide sur place, puis la liste reprend au même endroit.
  */
 
 require_once __DIR__.'/demandes.php';
-
-function accueil(User $agent, array $adresse = []): HTMLDocument
-{
-    return HTMLDocument::createFromString(ouvrirEnInterne($agent, route('admin', $adresse))->assertOk()->getContent(), LIBXML_NOERROR);
-}
-
-/** Le formulaire d'un bouton, envoyé tel que la page le propose. */
-function appuyer(User $agent, HTMLDocument $page, string $bouton, array $champs = []): TestResponse
-{
-    $trouve = null;
-    foreach ($page->querySelectorAll('main form[method="post"] button') as $candidat) {
-        $trouve ??= trim($candidat->textContent) === $bouton ? $candidat : null;
-    }
-    expect($trouve)->toBeInstanceOf(Element::class, "Le bouton « {$bouton} » manque");
-    $formulaire = $trouve->closest('form');
-    $envoi = $trouve->hasAttribute('name') ? [$trouve->getAttribute('name') => $trouve->getAttribute('value')] : [];
-    foreach ($formulaire->querySelectorAll('input[type="hidden"]') as $champ) {
-        $envoi[$champ->getAttribute('name')] = $champ->getAttribute('value');
-    }
-
-    return test()->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($formulaire->getAttribute('action'), $champs + $envoi);
-}
-
-/** La demande ouverte à côté de la liste. */
-function ouverte(HTMLDocument $page): ?string
-{
-    return $page->querySelector('main [data-ouverte]')?->getAttribute('data-ouverte');
-}
-
-function texteDe(HTMLDocument $page): string
-{
-    return (string) preg_replace('/\s+/u', ' ', $page->querySelector('main')->textContent);
-}
 
 test('la première demande est ouverte d’office ; le téléphone garde la liste tant qu’aucune n’est choisie', function () {
     $premiere = rubriqueATraiter('envoyee');

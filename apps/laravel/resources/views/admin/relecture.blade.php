@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Relire les horaires">
-    <a href="{{ route('admin') }}">Administration</a>
+    <x-ui.vers-a-traiter/>
     @forelse ($propositions as $item)
         @php
             $conflit = app(\App\Actions\Pages\ElementHoraires::class)->conflit($item, $item->campus);

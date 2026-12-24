@@ -1,3 +1,4 @@
+@use('App\Support\Demandes\Place')
 @use('App\Enums\Publication')
 <p>
     <strong>{{ $site->institution->name }}</strong>@if ($site->label) · {{ $site->label }}@endif<br>
@@ -6,7 +7,7 @@
         · <a href="{{ $site->adressePublique() }}/">Voir la page publique</a>
     @endif
 </p>
-<form id="fiche" method="post" action="{{ route('admin.signalements.decider', $item) }}">
+<form id="fiche" method="post" action="{{ Place::garder(route('admin.signalements.decider', $item)) }}">
     @csrf
     <input type="hidden" name="revision" value="{{ $item->revision }}">
     <input type="hidden" name="geste" value="rattacher">

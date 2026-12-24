@@ -1,7 +1,7 @@
 @use('App\Actions\Messages\Formulaire')
 @use('App\Actions\Messages\Traiter')
 <x-mise-en-page titre="Messages reçus">
-    <a class="lien-compte" href="{{ route('admin') }}">Administration</a>
+    <x-ui.vers-a-traiter/>
     @foreach($alertes as $alerte)<x-ui.message ton="succes">{{ $alerte }}</x-ui.message>@endforeach
     <form method="get">
         <label for="nature">Type de demande</label>

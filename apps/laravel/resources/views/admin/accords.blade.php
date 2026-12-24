@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Accords de publication">
-    <p><a href="{{ route('admin') }}">Administration</a></p>
+    <p><x-ui.vers-a-traiter/></p>
     @if ($aRenouveler->isNotEmpty())
         <x-ui.bloc titre="À renouveler ({{ $aRenouveler->count() }})">
             <ul>

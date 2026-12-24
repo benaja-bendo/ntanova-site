@@ -1,8 +1,9 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Pilotage\ListesDuCatalogue')
 @use('App\Enums\Publication')
 @use('App\Support\Enseignement')
 <x-mise-en-page titre="Catalogue des écoles">
-    <p><a class="lien-compte" href="{{ route('admin') }}">Tableau d’administration</a> · <a href="{{ route('admin.signalements.index') }}">File terrain</a> · <a href="{{ route('admin.historique') }}">Historique des décisions</a></p>
+    <p><x-ui.vers-a-traiter> · </x-ui.vers-a-traiter><a href="{{ route('admin.signalements.index') }}">File terrain</a> · <a href="{{ route('admin.historique') }}">Historique des décisions</a></p>
 
     <search>
         <form method="get" action="{{ route('admin.catalogue.index') }}" aria-label="Rechercher dans le catalogue">
@@ -66,7 +67,7 @@
         <button type="submit" class="secondaire">Filtrer les établissements</button>
     </form>
 
-    <form method="post" action="{{ route('admin.catalogue.creer') }}" aria-labelledby="creer-site">
+    <form method="post" action="{{ Place::garder(route('admin.catalogue.creer')) }}" aria-labelledby="creer-site">
         @csrf
         @if ($message)
             <input type="hidden" name="message" value="{{ $message['reference'] }}">

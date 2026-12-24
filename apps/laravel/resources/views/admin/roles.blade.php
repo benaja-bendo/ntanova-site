@@ -15,5 +15,5 @@
         <button name="geste" value="attribuer">Attribuer</button>
         <button name="geste" value="retirer">Retirer</button>
     </form>
-    <p><a href="{{ route('admin') }}">Retour à l’administration</a></p>
+    <p><x-ui.vers-a-traiter/></p>
 </x-mise-en-page>

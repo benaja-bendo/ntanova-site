@@ -1,10 +1,11 @@
+@use('App\Support\Demandes\Place')
 <x-mise-en-page :titre="$ecole->name">
     <a href="{{ route('admin.gouvernance.index') }}">Directions et promoteurs</a>
     @foreach ($dossiers as $cas)
-        <article class="dossier">
+        <article @class(['dossier', 'dossier-vise' => $cas->id === $visee])>
             <h2>Désaccord · {{ $cas->campus_id ? $sites->firstWhere('id',$cas->campus_id)?->displayName($sites) : 'Tout l’établissement' }}</h2>
             <p>{{ $cas->reason }}</p>
-            <form method="post" action="{{ route('admin.gouvernance.clore',[$ecole,$cas]) }}">
+            <form method="post" action="{{ Place::garder(route('admin.gouvernance.clore',[$ecole,$cas])) }}">
                 @csrf
                 <label>Conclusion de l’examen <textarea name="motif" required minlength="3" maxlength="500"></textarea></label>
                 <button>Clore sans nommer</button>
@@ -20,7 +21,7 @@
                 <details>
                     <summary>Examiner ou terminer le titre</summary>
                     <p>Vérification du {{ $t->verified_on->format('d/m/Y') }} · {{ $t->evidence }}</p>
-                    <form method="post" action="{{ route('admin.gouvernance.terminer',[$ecole,$t]) }}">
+                    <form method="post" action="{{ Place::garder(route('admin.gouvernance.terminer',[$ecole,$t])) }}">
                         @csrf
                         <label>Motif <textarea name="motif" required minlength="3" maxlength="500"></textarea></label>
                         <button class="secondaire">Mettre fin au titre et annuler ses nominations à venir</button>
@@ -30,7 +31,7 @@
         @endforeach
         <details>
             <summary>Vérifier un promoteur</summary>
-            <form method="post" action="{{ route('admin.gouvernance.verifier',$ecole) }}">
+            <form method="post" action="{{ Place::garder(route('admin.gouvernance.verifier',$ecole)) }}">
                 @csrf
                 <label>Adresse du compte confirmé <input name="email" type="email" required maxlength="254"></label>
                 <label>Portée du titre
@@ -54,7 +55,7 @@
     @foreach ($sites as $site)
         <details>
             <summary>{{ $site->displayName($sites) }} · {{ ['ouvert'=>'Ouvert','suspendu'=>'Suspendu','a_verifier'=>'À vérifier'][$site->private_status] }}</summary>
-            <form method="post" action="{{ route('admin.gouvernance.espace',[$ecole,$site]) }}">
+            <form method="post" action="{{ Place::garder(route('admin.gouvernance.espace',[$ecole,$site])) }}">
                 @csrf
                 <input type="hidden" name="initial" value="{{ $site->private_status }}">
                 <label>Motif de la décision <textarea name="motif" required minlength="3" maxlength="500"></textarea></label>

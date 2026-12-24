@@ -1,3 +1,4 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Rubriques\ComparerRubrique')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Actions\Rubriques\ElementRubrique')
@@ -63,7 +64,7 @@
             @php($jour = $preparee->source_date ? Enseignement::date($preparee->source_date->toDateString()) : null)
             <p class="indication">Source : {{ $preparee->source_label }}@if ($jour && ! str_contains($preparee->source_label, $jour)), {{ $jour }}@endif<br>{{ $preparee->scope_note }}</p>
             @if ($peutPublier)
-                <form method="post" action="{{ route('admin.catalogue.publier.decider', [$site, $preparee]) }}">
+                <form method="post" action="{{ Place::garder(route('admin.catalogue.publier.decider', [$site, $preparee])) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $preparee->revision }}">
                     @if ($memeAuteur)<input type="hidden" name="mode_fondateur" value="1">@endif
@@ -132,7 +133,7 @@
                     {{ $p->source_label }}
                     @if ($p->founder_exception) · <em>Fondateur seul</em>@endif
                     @if ($p->attendControle() && app(\App\Support\SitePublic::class)->origine())
-                        <form method="post" action="{{ route('admin.catalogue.publier.constater', [$site, $p]) }}">
+                        <form method="post" action="{{ Place::garder(route('admin.catalogue.publier.constater', [$site, $p])) }}">
                             @csrf
                             <x-ui.bouton second>Vérifier maintenant</x-ui.bouton>
                         </form>

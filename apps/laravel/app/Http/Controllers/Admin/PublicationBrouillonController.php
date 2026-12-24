@@ -8,6 +8,7 @@ use App\Actions\Pages\ConstaterPublicationBrouillon;
 use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Rubriques\ElementRubrique;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
@@ -57,10 +58,12 @@ final class PublicationBrouillonController extends Controller
     public function preparer(Request $request, string $site): RedirectResponse
     {
         try {
-            $this->action->preparer($request->user(), $site, $request->post());
+            $preparee = $this->action->preparer($request->user(), $site, $request->post());
         } catch (ValidationException $erreur) {
             return back()->withInput()->withErrors($erreur->validator);
         }
+
+        RetourATraiter::remplacer($request, 'premiere.'.$preparee->id);
 
         return to_route('admin.catalogue.publier.voir', $site)
             ->with('status', 'Publication préparée. Rien n’est encore en ligne : relis ce que dira la page, puis publie.');

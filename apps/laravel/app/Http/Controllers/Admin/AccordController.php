@@ -9,6 +9,7 @@ use App\Actions\Pages\NoterAccord;
 use App\Actions\Recherche\TexteRecherche;
 use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\PublicationAgreement;
 use App\Support\TelephoneCongo;
@@ -100,7 +101,8 @@ class AccordController extends Controller
 
             return $retour->withInput(['tarifs' => $lignes] + $request->except('_token'))->withFragment('tarif-'.count($lignes));
         }
-        $noter->noter($request->user(), $site->id, $rubrique, $request->all());
+        $accord = $noter->noter($request->user(), $site->id, $rubrique, $request->all());
+        RetourATraiter::remplacer($request, 'accords.'.$accord->id);
 
         return $retour->with('status', 'Accord noté. Relis ce que verront les familles, puis publie.');
     }

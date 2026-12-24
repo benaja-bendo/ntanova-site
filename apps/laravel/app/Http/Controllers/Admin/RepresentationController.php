@@ -6,6 +6,7 @@ use App\Actions\Ecoles\TraiterRepresentation;
 use App\Http\Controllers\Controller;
 use App\Models\RepresentationRequest;
 use App\Support\DatesScolaires;
+use App\Support\Demandes\Place;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,10 +15,11 @@ class RepresentationController extends Controller
 {
     public function index(Request $request): View
     {
+        $visee = Place::visee($request, 'representation');
         $demandes = RepresentationRequest::query()->ouvertes()->where('user_id', '!=', $request->user()->id)
-            ->with(['campus.institution', 'user:id,name,email'])->oldest()->orderBy('id')->paginate(10);
+            ->with(['campus.institution', 'user:id,name,email'])->when($visee, fn ($q) => $q->orderByRaw('case when id::text = ? then 0 else 1 end', [$visee]))->oldest()->orderBy('id')->paginate(10);
 
-        return view('admin.representation', compact('demandes'));
+        return view('admin.representation', compact('demandes', 'visee'));
     }
 
     public function decider(Request $request, string $id, TraiterRepresentation $action): RedirectResponse

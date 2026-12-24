@@ -18,5 +18,5 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
         Route::post('/', 'creer')->name('creer');
         Route::get('/{id}/photos/{photo}', JustificatifController::class)->whereUuid(['id', 'photo'])->name('photo');
         Route::get('/{id}', 'examiner')->whereUuid('id')->name('examiner');
-        Route::post('/{id}', 'decider')->whereUuid('id')->name('decider');
+        Route::post('/{id}', 'decider')->middleware('retour.a-traiter')->whereUuid('id')->name('decider');
     });

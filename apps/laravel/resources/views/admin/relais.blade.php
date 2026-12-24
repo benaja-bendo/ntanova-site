@@ -1,14 +1,15 @@
+@use('App\Support\Demandes\Place')
 <x-mise-en-page titre="Candidatures des relais">
-    <a href="{{ route('admin') }}">Administration</a>
+    <x-ui.vers-a-traiter/>
     @forelse ($demandes as $demande)
-        <article class="dossier">
+        <article @class(['dossier', 'dossier-vise' => $demande->id === $visee])>
             <h2>{{ $demande->user->name }}</h2>
             <p>{{ $demande->user->email }} · {{ \App\Models\RelayApplication::ETATS[$demande->status] }}</p>
             @if ($demande->answer)<p>{{ $demande->answer }}</p>@endif
             @if ($demande->user_id === auth()->id())
                 <p>Une autre personne doit décider.</p>
             @else
-                <form method="post" action="{{ route('admin.relais.traiter',$demande) }}">
+                <form method="post" action="{{ Place::garder(route('admin.relais.traiter',$demande)) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $demande->revision }}">
                     <label>Réponse au candidat, obligatoire pour refuser ou suspendre
@@ -39,7 +40,7 @@
                 <h3>{{ $compte->name }}</h3>
                 <p>{{ $compte->email }}</p>
                 @if ($compte->id !== auth()->id())
-                    <form method="post" action="{{ route('admin.relais.suspendre',$compte) }}">
+                    <form method="post" action="{{ Place::garder(route('admin.relais.suspendre',$compte)) }}">
                         @csrf
                         <label>Motif communiqué au relais
                             <textarea name="message" maxlength="300" required></textarea>

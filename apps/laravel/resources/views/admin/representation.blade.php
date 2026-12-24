@@ -1,12 +1,13 @@
+@use('App\Support\Demandes\Place')
 @use('App\Support\DatesScolaires')
 <x-mise-en-page titre="Vérifier la représentation">
-    <a href="{{ route('admin') }}">Administration</a>
+    <x-ui.vers-a-traiter/>
     <p>Vérifie la fonction sur ce site à partir d’un contact indépendant ou d’une rencontre. L’acceptation de l’invitation est nécessaire pour entrer.</p>
     @forelse ($demandes as $item)
-        <article class="dossier">
+        <article @class(['dossier', 'dossier-vise' => $item->id === $visee])>
             <x-representation :item="$item"/>
             <p>{{ $item->user->name }} · {{ $item->user->email }}</p>
-            <form method="post" action="{{ route('admin.representation.decider',$item) }}">
+            <form method="post" action="{{ Place::garder(route('admin.representation.decider',$item)) }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $item->revision }}">
                 <label>Réponse à la personne <textarea name="message" required maxlength="500"></textarea></label>

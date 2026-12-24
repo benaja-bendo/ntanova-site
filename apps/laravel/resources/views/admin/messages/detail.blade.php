@@ -1,3 +1,4 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Messages\Formulaire')
 @use('App\Actions\Messages\Traiter')
 <x-mise-en-page :titre="Formulaire::NATURES[$message->kind]">
@@ -21,7 +22,7 @@
         <p>Ouvrir cette demande fige la version à traiter. Les modifications ultérieures seront reçues séparément.</p>
     @endif
     @if($attendEcole)
-        <form method="post" action="{{ route('admin.messages.ecole', $message) }}" class="dossier">
+        <form method="post" action="{{ Place::garder(route('admin.messages.ecole', $message)) }}" class="dossier">
             @csrf
             <input type="hidden" name="version" value="{{ $message->row_version }}">
             @if($proches)
@@ -33,7 +34,7 @@
             @endif
         </form>
     @endif
-    <form method="post" action="{{ route('admin.messages.agir',$message) }}">
+    <form method="post" action="{{ Place::garder(route('admin.messages.agir',$message)) }}">
         @csrf
         <input type="hidden" name="version" value="{{ $message->row_version }}">
         @include('admin.messages.actions')

@@ -1,3 +1,4 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Enums\RubriquePublique')
 @use('App\Support\Enseignement')
@@ -14,7 +15,7 @@
 <x-mise-en-page :titre="'Accord de l’école · '.($frais ? 'Prix' : 'Numéro public')">
     <p>
         <a class="lien-compte" href="{{ route('admin.accords') }}">Accords de publication</a>
-        · <a href="{{ route('admin.accords.site', [$site, $autre]) }}">{{ $frais ? 'Numéro public' : 'Prix' }} de cette école</a>
+        · <a href="{{ Place::garder(route('admin.accords.site', [$site, $autre])) }}">{{ $frais ? 'Numéro public' : 'Prix' }} de cette école</a>
         @if ($site->publication === \App\Enums\Publication::Publiee && $site->public_number)
             · <a href="{{ $site->adressePublique() }}/">Page publique</a>
         @endif
@@ -44,7 +45,7 @@
             @if ($obstaclePublication)
                 <x-ui.message>{{ $obstaclePublication }}</x-ui.message>
             @elseif ($peutPublier)
-                <form method="post" action="{{ route('admin.accords.traiter', $notee) }}">
+                <form method="post" action="{{ Place::garder(route('admin.accords.traiter', $notee)) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $notee->revision }}">
                     <button name="geste" value="publier">Publier sur la page</button>
@@ -61,7 +62,7 @@
                     <div><dt>Preuve ou détail</dt><dd class="comparaison-texte">{{ $notee->evidence['trace'] ?? 'Non noté' }}</dd></div>
                 </dl>
                 @if ($notee->confirmed_at === null)
-                    <form method="post" action="{{ route('admin.accords.traiter', $notee) }}">
+                    <form method="post" action="{{ Place::garder(route('admin.accords.traiter', $notee)) }}">
                         @csrf
                         <input type="hidden" name="revision" value="{{ $notee->revision }}">
                         <button name="geste" value="annuler" class="secondaire">Annuler cet accord</button>
@@ -90,10 +91,10 @@
         @if ($frais)
             <p>Cette grille remplacera tous les prix affichés pour ce site.</p>
             @if ($grilleEnLigne && ! $notee && request('base') !== 'enligne')
-                <p><x-ui.bouton href="{{ route('admin.accords.site', [$site, $rubrique, 'base' => 'enligne']) }}" second>Repartir des prix en ligne</x-ui.bouton></p>
+                <p><x-ui.bouton href="{{ Place::garder(route('admin.accords.site', [$site, $rubrique, 'base' => 'enligne'])) }}" second>Repartir des prix en ligne</x-ui.bouton></p>
             @endif
         @endif
-        <form method="post" action="{{ route('admin.accords.noter', [$site, $rubrique]) }}">
+        <form method="post" action="{{ Place::garder(route('admin.accords.noter', [$site, $rubrique])) }}">
             @csrf
             <input type="hidden" name="preuve" value="{{ $preuve }}">
             @if ($frais)

@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Trafic public (sans cookie)">
-    <p><a class="lien-compte" href="{{ route('admin') }}">Tableau d’administration</a></p>
+    <p><x-ui.vers-a-traiter/></p>
 
     <p class="indication">
         Comptage serveur agrégé par jour (heure de Brazzaville), sans cookie, sans adresse IP enregistrée ni texte de recherche.

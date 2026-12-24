@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Historique des publications">
-    <p><a class="lien-compte" href="{{ route('admin') }}">Tableau d’administration</a> · <a href="{{ route('admin.rubriques.index') }}">Rubriques</a></p>
+    <p><x-ui.vers-a-traiter> · </x-ui.vers-a-traiter><a href="{{ route('admin.rubriques.index') }}">Rubriques</a></p>
 
     @php
         // Mêmes mots que sur les demandes ; seuls les cas de contrôle de la page n'existent qu'ici.

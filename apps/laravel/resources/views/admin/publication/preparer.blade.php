@@ -1,7 +1,8 @@
+@use('App\Support\Demandes\Place')
 @use('App\Actions\Rubriques\ComparerRubrique')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusPublicationProposal')
-<form id="preparer" method="post" action="{{ route('admin.catalogue.publier.preparer', $site) }}">
+<form id="preparer" method="post" action="{{ Place::garder(route('admin.catalogue.publier.preparer', $site)) }}">
     @csrf
     <label for="pub-origin">Origine de l’information</label>
     <select id="pub-origin" name="source_origin" required>

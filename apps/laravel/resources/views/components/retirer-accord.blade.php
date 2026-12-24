@@ -1,8 +1,9 @@
+@use('App\Support\Demandes\Place')
 @props(['item', 'partout' => false])
 {{-- NTanova retire tout de suite, même un accord confirmé par l'école : la raison est alors lue par elle. --}}
 <details class="reponse-refus" @if ($errors->has('motif')) open @endif>
     <summary>Retirer cet accord</summary>
-    <form method="post" action="{{ route('admin.accords.traiter', $item) }}">
+    <form method="post" action="{{ Place::garder(route('admin.accords.traiter', $item)) }}">
         @csrf
         <input type="hidden" name="revision" value="{{ $item->revision }}">
         <label for="motif-{{ $item->id }}">Raison du retrait{{ $item->note() && $item->confirmed_at === null ? ', gardée en privé' : ', que l’école lira' }} (obligatoire)</label>

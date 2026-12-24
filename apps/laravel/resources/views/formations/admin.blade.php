@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Formations et groupes de cours">
-    <a class="lien-compte" href="{{ route('admin') }}">Administration</a>
+    <x-ui.vers-a-traiter/>
     @if ($relecture)
         <details @if ($recherche !== '' || request()->has('ecoles') || $propositions->isEmpty()) open @endif>
             <summary>Aider un établissement à compléter sa page</summary>

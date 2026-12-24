@@ -4,7 +4,7 @@ use App\Http\Controllers\Admin\GouvernanceController;
 use App\Http\Controllers\Ecole\PromoteurController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1'])->prefix('/admin/gouvernance')
+Route::middleware(['auth', 'verified', 'administration:acces', 'throttle:60,1', 'retour.a-traiter'])->prefix('/admin/gouvernance')
     ->controller(GouvernanceController::class)->name('admin.gouvernance.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::prefix('/{ecole}')->whereUuid('ecole')->group(function () {

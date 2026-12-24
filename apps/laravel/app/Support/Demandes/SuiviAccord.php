@@ -11,7 +11,7 @@ final readonly class SuiviAccord
 {
     private function __construct(public Demande $demande, public string $action, public ?string $arreter) {}
 
-    /** @param array{relecture: bool, decision: bool, publication: bool, peutPublierFondateur: bool, suffixe?: string} $droits */
+    /** @param array{relecture: bool, decision: bool, publication: bool, peutPublierFondateur: bool, suffixe?: string, place?: Place} $droits */
     public static function pour(PublicationAgreement $item, Campus $site, User $acteur, array $droits): self
     {
         $action = route('admin.accords.traiter', $item).($droits['suffixe'] ?? '');
@@ -20,7 +20,7 @@ final readonly class SuiviAccord
         $soumis = $item->status === 'soumis';
         $suite = QuiAgit::accord($item, $acteur, $droits);
         $principal = match ($suite->geste) {
-            'ouvrir' => new Geste('Ouvrir cet accord', route('admin.accords.site', [$site, $item->section]), lien: true),
+            'ouvrir' => new Geste('Ouvrir cet accord', isset($droits['place']) ? $droits['place']->sur(route('admin.accords.site', [$site, $item->section])) : route('admin.accords.site', [$site, $item->section]), lien: true),
             'verifier' => new Geste('Valider la vérification', $action, $envoi + ['geste' => 'verifier'], 'Vérifie la portée de l’accord et chaque valeur auprès du bon établissement.'),
             'publier' => new Geste('Publier cette version', $action, $envoi + ['geste' => 'publier']),
             default => null,

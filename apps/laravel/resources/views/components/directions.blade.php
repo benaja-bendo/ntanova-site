@@ -1,3 +1,4 @@
+@use('App\Support\Demandes\Place')
 @props(['ecole','portees','titre'=>null])
 @foreach ($portees as $p)
     <article class="dossier">
@@ -28,7 +29,7 @@
         @if ($p['peutNommer'])
             <details>
                 <summary>{{ $p['sortant'] ? 'Préparer la passation' : 'Nommer la direction' }}</summary>
-                <form method="post" action="{{ $titre ? route('promoteur.nommer',$titre) : route('admin.gouvernance.nommer',$ecole) }}">
+                <form method="post" action="{{ $titre ? route('promoteur.nommer',$titre) : Place::garder(route('admin.gouvernance.nommer', $ecole)) }}">
                     @csrf
                     <input type="hidden" name="site" value="{{ $p['site']?->id }}">
                     <input type="hidden" name="sortant" value="{{ $p['sortant']?->id }}">
@@ -43,7 +44,7 @@
         @if ($p['mode'] !== 'gele')
             <details>
                 <summary>Signaler un désaccord</summary>
-                <form method="post" action="{{ $titre ? route('promoteur.ouvrir',$titre) : route('admin.gouvernance.ouvrir',$ecole) }}">
+                <form method="post" action="{{ $titre ? route('promoteur.ouvrir',$titre) : Place::garder(route('admin.gouvernance.ouvrir', $ecole)) }}">
                     @csrf
                     <input type="hidden" name="site" value="{{ $p['site']?->id }}">
                     <p>Les nominations à venir seront annulées. La direction en poste conserve ses fonctions.</p>

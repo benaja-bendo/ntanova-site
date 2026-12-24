@@ -1,5 +1,5 @@
 <x-mise-en-page titre="Identifier les écoles">
-    <p><a href="{{ route('admin') }}">Administration</a></p>
+    <p><x-ui.vers-a-traiter/></p>
     @if (session('suite'))
         @php([$geste, $adresse] = session('suite'))
         <p class="ma-page-barre"><x-ui.bouton href="{{ $adresse }}">{{ $geste }}</x-ui.bouton></p>

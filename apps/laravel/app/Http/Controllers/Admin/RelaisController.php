@@ -7,18 +7,22 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\CandidatureRequest;
 use App\Models\RelayApplication;
 use App\Models\User;
+use App\Support\Demandes\Place;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class RelaisController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        return view('admin.relais', ['existants' => User::query()->whereHas('roles', fn ($r) => $r->where('name', 'relais')->where('guard_name', 'web'))->whereNotIn('id', RelayApplication::query()
+        $visee = Place::visee($request, 'candidatures');
+
+        return view('admin.relais', ['visee' => $visee, 'existants' => User::query()->whereHas('roles', fn ($r) => $r->where('name', 'relais')->where('guard_name', 'web'))->whereNotIn('id', RelayApplication::query()
             ->whereIn('status', ['attente', 'acceptee'])->select('user_id'))->orderBy('id')->paginate(10, ['*'], 'anciens'),
             'demandes' => RelayApplication::query()->with('user')
                 ->whereIn('status', ['attente', 'acceptee', 'suspendue'])
+                ->when($visee, fn ($q) => $q->orderByRaw('case when id::text = ? then 0 else 1 end', [$visee]))
                 ->orderByRaw("case when status='attente' then 0 else 1 end")->orderByDesc('id')->paginate(20)]);
     }
 

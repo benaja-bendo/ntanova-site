@@ -3,16 +3,19 @@
 namespace App\Actions\Pilotage;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Enums\Role;
 use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
+use App\Models\PublicRequest;
 use App\Models\User;
 use App\Support\Demandes\Demande;
 use App\Support\Demandes\Geste;
 use App\Support\Demandes\LigneATraiter;
+use App\Support\Demandes\Place;
 use App\Support\Demandes\QuiAgit;
 use App\Support\Demandes\SuiviAccord;
 use App\Support\Demandes\SuiviHoraires;
@@ -46,7 +49,8 @@ final class OuvrirDemande
     {
         [$source, $id] = explode('.', $ligne->cle, 2);
         $suffixe = RetourATraiter::suffixe(['demande' => $ligne->cle] + $place);
-        $droits = QuiAgit::droits($gestes) + ['suffixe' => $suffixe];
+        $emportee = Place::lire(['demande' => $ligne->cle] + $place);
+        $droits = QuiAgit::droits($gestes) + ['suffixe' => $suffixe, 'place' => $emportee];
         if (! $ligne->enEchec) {
             $item = match ($source) {
                 'rubriques' => CampusSectionProposal::query()->with('campus.institution')->find($id),
@@ -71,6 +75,10 @@ final class OuvrirDemande
         [$phrase, $bouton] = $ligne->enEchec
             ? ['La mise en ligne est faite, mais la page publique ne la montre pas encore. Le contrôle recommence tout seul.', 'Ouvrir l’historique']
             : self::AILLEURS[$source];
+        $principal = $ligne->empechement || ! $ligne->adresse ? null : new Geste($bouton, $emportee->sur($ligne->adresse), lien: true);
+        if ($principal && $source === 'messages') {
+            [$phrase, $principal] = $this->message($id, $acteur, $phrase, $principal, $emportee);
+        }
 
         return ['vue' => 'admin.a-traiter.ailleurs', 'donnees' => ['demande' => new Demande(
             id: $id,
@@ -79,8 +87,25 @@ final class OuvrirDemande
             pastille: $ligne->retrait ? 'pastille-urgent' : 'pastille-attente',
             depuis: $ligne->attente(),
             detail: $ligne->empechement ? null : $phrase,
-            principal: $ligne->empechement || ! $ligne->adresse ? null : new Geste($bouton, $ligne->adresse, lien: true),
+            principal: $principal,
             attend: $ligne->empechement,
         )]];
+    }
+
+    /**
+     * Ouvrir un message fige la version à traiter : c'est un geste, noté, et pas une page de plus à traverser.
+     *
+     * @return array{string, Geste}
+     */
+    private function message(string $id, User $acteur, string $phrase, Geste $lien, Place $place): array
+    {
+        $message = PublicRequest::query()->select(['id', 'opened_at', 'row_version'])->findOrFail($id);
+
+        return match (true) {
+            $message->opened_at !== null => ['Ce message est déjà ouvert. Relis-le, puis continue.', $lien],
+            // Son écran dit alors ce qui manque : pas de bouton refusé ici.
+            ! $acteur->hasRole(Role::Administrateur) => [$phrase, $lien],
+            default => [$phrase, new Geste($lien->libelle, $place->sur(route('admin.messages.agir', $id)), ['geste' => 'ouvrir', 'version' => $message->row_version])],
+        };
     }
 }
