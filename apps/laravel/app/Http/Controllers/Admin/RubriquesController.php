@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Recherche\TexteRecherche;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
@@ -80,7 +81,7 @@ final class RubriquesController extends Controller
     private function trouver(Builder $sites, string $recherche): Builder
     {
         return $sites->active()->when($recherche !== '', fn ($q) => $q->where(fn ($choix) => $choix
-            ->whereRaw('public_number::text = ?', [$recherche])
+            ->whereRaw('public_number::text = ?', [TexteRecherche::numero($recherche)])
             ->orWhereHas('institution', fn ($ecole) => $ecole->where('name', 'ilike', '%'.$recherche.'%'))));
     }
 

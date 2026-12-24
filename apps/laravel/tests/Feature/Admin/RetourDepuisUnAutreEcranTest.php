@@ -101,6 +101,8 @@ test('décider sur un autre écran ramène à la liste : même filtre, même end
     expect($retour->headers->get('Location'))->toEndWith('#ligne-'.$apres);
     $page = suivie($retour);
     expect(endroit($page))->toBe([$filtre, $apres, false])->and(texteDe($page))->toContain($reussite)
+        // La demande suivante est déjà à l'écran : la phrase dit de laquelle elle parle, sauf si rien ne la nomme.
+        ->and(preg_match('/C’était pour : .+\./u', texteDe($page)))->toBe(in_array($source, ['assistance', 'acces'], true) ? 0 : 1)
         ->and(accueilLu(ouvrirEnInterne($agent, route('admin', ['filtre' => $filtre])))['lignes'])->toBe([$avant, $apres]);
 })->with([
     'un relevé' => ['releves', 'soumis', 'relire', 'Examiner le relevé', 'Refuser', ['message' => 'Cette école est déjà connue.'], 'Réponse enregistrée.'],

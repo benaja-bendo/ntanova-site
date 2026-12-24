@@ -28,7 +28,7 @@ class RelectureController extends Controller
         if (in_array($request->input('geste'), ['approuver', 'refuser'], true)) {
             abort_unless($request->user()->peutEnInterne('decider'), 403);
         }
-        $champs = $request->validate(['geste' => 'required|in:preciser,approuver,refuser', 'revision' => 'required|integer|min:1', 'message' => 'nullable|string|max:500']);
+        $champs = $request->validate(['geste' => 'required|in:preciser,approuver,refuser', 'revision' => 'required|integer|min:1', 'message' => 'nullable|string']);
         $traiter->handle($request->user(), $proposition, $champs['geste'], (int) $champs['revision'], $champs['message'] ?? null);
 
         $item = PageProposal::query()->findOrFail($proposition);

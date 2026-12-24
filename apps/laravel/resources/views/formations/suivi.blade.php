@@ -1,5 +1,6 @@
 @use('App\Models\ProgramProposal')
 @use('App\Support\AdressesEcole')
+@use('App\Support\Demandes\Motif')
 @use('App\Support\Demandes\SuiviFormation')
 @use('App\Support\Enseignement')
 @use('App\Actions\Formations\ContenuFormation')
@@ -12,7 +13,7 @@
         'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => $ecoleConfirme ?? false,
     ]);
     // Un motif refusé revient dans son champ, et seulement dans celui-là.
-    $ecrit = old('demande') === $item->id && in_array(old('geste'), ['preciser', 'refuser'], true) ? (string) old('message') : null;
+    $ecrit = old('demande') === $item->id ? [old('geste') => (string) old('message')] : [];
     $assistee = $suivi->assistee;
     $retrait = in_array($item->operation, ['retirer', 'retirer_groupe'], true);
 @endphp
@@ -87,19 +88,17 @@
     @if ($mandat && $etat === 'a_confirmer')
         <x-reponse-ecole :item="$item" :action="$suivi->action"/>
     @endif
-    @if ($suivi->peutPreciser || $suivi->peutRefuser)
-        <form method="post" action="{{ $suivi->action }}" autocomplete="off">
-            @csrf
-            <input type="hidden" name="revision" value="{{ $item->revision }}">
-            <x-ui.champ nom="message" :id="'motif-'.$item->id" :libelle="($suivi->peutPreciser ? 'Question ou motif' : 'Motif').' à transmettre'" lignes="2" :fautif="$ecrit !== null" maxlength="500">{{ $ecrit }}</x-ui.champ>
-            @if ($suivi->peutPreciser)
-                <button name="geste" value="preciser" class="secondaire">Demander une précision</button>
-            @endif
-            @if ($suivi->peutRefuser)
-                <button name="geste" value="refuser">Refuser avec ce motif</button>
-            @endif
-        </form>
-    @endif
+    @foreach (['preciser' => $suivi->peutPreciser, 'refuser' => $suivi->peutRefuser] as $geste => $permis)
+        @if ($permis)
+            <form method="post" action="{{ $suivi->action }}" autocomplete="off">
+                @csrf
+                <input type="hidden" name="geste" value="{{ $geste }}">
+                <input type="hidden" name="revision" value="{{ $item->revision }}">
+                <x-ui.champ nom="message" :id="$geste.'-'.$item->id" :libelle="$geste === 'preciser' ? Motif::QUESTION : Motif::REFUS" lignes="3" :fautif="isset($ecrit[$geste])" :autofocus="isset($ecrit[$geste])" required>{{ $ecrit[$geste] ?? '' }}</x-ui.champ>
+                @if ($geste === 'preciser')<x-ui.bouton second>Demander une précision</x-ui.bouton>@else<button type="submit" value="refuser">Refuser avec ce motif</button>@endif
+            </form>
+        @endif
+    @endforeach
     @if ($suivi->peutAnnuler)
         <details>
             <summary>{{ match (true) { ! $mandat => 'Annuler cette démarche', $assistee => 'Retirer mon accord', default => 'Retirer cette demande' } }}</summary>

@@ -52,6 +52,9 @@ final class DemandesATraiter
 
     private const MESSAGE = 4;
 
+    /** La place d'une demande. Aucun geste de NTanova ne la change, sauf « Mettre en attente ». */
+    private const ORDRE = ['rang', 'pause', 'depuis', 'id'];
+
     public function __construct(private LignesATraiter $lignes) {}
 
     /**
@@ -69,7 +72,7 @@ final class DemandesATraiter
         $total = $filtre === null ? array_sum($nombres) : $nombres[$filtre];
         // La dernière demande d'une page vient d'être décidée : la page d'avant, pas une page vide.
         $page = max(1, min($page, (int) ceil($total / self::PAR_PAGE)));
-        $ordonnee = fn (): Requete => DB::query()->fromSub($file, 'file')->orderBy('rang')->orderBy('pause')->orderBy('depuis')->orderBy('id');
+        $ordonnee = fn (): Requete => $this->ranger(DB::query()->fromSub($file, 'file'));
         $lignes = $ordonnee()->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))->forPage($page, self::PAR_PAGE)->get();
         $premier = $ordonnee()->where('rang', self::RETRAIT)->first();
 
@@ -95,6 +98,39 @@ final class DemandesATraiter
         return $this->lignes->charger($trouvee, $acteur, $gestes)[0] ?? null;
     }
 
+    /**
+     * Où la liste reprend après cette demande : celle qui prendra sa place, même sur la page suivante, sinon celle d'avant.
+     * Le calcul part de son rang, pas de l'écran : acceptée, elle a parfois déjà quitté le filtre.
+     *
+     * @param  key-of<self::FILTRES>|null  $filtre
+     * @param  list<string>  $gestes
+     */
+    public function voisine(User $acteur, array $gestes, ?string $filtre, string $cle): ?string
+    {
+        [$source, $id] = explode('.', $cle, 2);
+        $file = $this->file($gestes, $this->messages($acteur));
+        foreach (['>' => 'asc', '<' => 'desc'] as $cote => $sens) {
+            $ici = DB::query()->fromSub($file, 'ici')->select(self::ORDRE)->where('source', $source)->where('id', $id);
+            $voisine = $this->ranger(DB::query()->fromSub($file, 'file')->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))
+                ->whereRaw('('.implode(', ', self::ORDRE).") {$cote} ({$ici->toRawSql()})"), $sens)->first();
+            if ($voisine !== null) {
+                return $voisine->source.'.'.$voisine->id;
+            }
+        }
+
+        return null;
+    }
+
+    /** @param 'asc'|'desc' $sens */
+    private function ranger(Requete $file, string $sens = 'asc'): Requete
+    {
+        foreach (self::ORDRE as $colonne) {
+            $file->orderBy($colonne, $sens);
+        }
+
+        return $file;
+    }
+
     private function messages(User $acteur): bool
     {
         return $acteur->hasAnyRole([Role::Administrateur->value, Role::Fondateur->value]);
@@ -118,28 +154,28 @@ final class DemandesATraiter
         $etat = "case when status = 'echec' then 'verifier' when status in ('envoyee', 'soumis', 'preparee', 'recue', 'precision') then 'relire' else 'publier' end";
         $actif = Campus::query()->active()->select('id');
         $enLigne = Campus::query()->publiques()->ouvert()->select('id');
+        // Écrite par NTanova, une demande n'a pas de réponse de l'école : seul un mandat en porte une.
+        $avecEcole = fn (string $modele, string $envoi = 'created_at'): string => 'case when membership_id is null then '.$envoi.' else '.$this->attente($modele, ['repondre', 'confirmer'], $envoi).' end';
         $branches = [
             $this->branche($ouPrecision(CampusSectionProposal::query(), $corrections)->whereIn('campus_id', $actif), 'rubriques',
-                "case when urgent and status = 'envoyee' then 'verifier' else {$etat} end", 'case when urgent then '.self::RETRAIT.' else '.self::CORRECTION.' end'),
+                "case when urgent and status = 'envoyee' then 'verifier' else {$etat} end", 'case when urgent then '.self::RETRAIT.' else '.self::CORRECTION.' end', $avecEcole(CampusSectionProposal::class)),
             // Une formation acceptée ne se publie que sur une page déjà en ligne : avant, il n'y a rien à faire.
             $this->branche($ouPrecision(ProgramProposal::query(), [...$corrections, ...$preparees])
-                ->whereIn('campus_id', $actif)->where(fn (Builder $q) => $q->whereNotIn('status', ['acceptee', 'confirmee'])->orWhereIn('campus_id', $enLigne)), 'formations', $etat, self::CORRECTION),
-            $this->branche(PageProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'horaires', $etat, self::CORRECTION),
+                ->whereIn('campus_id', $actif)->where(fn (Builder $q) => $q->whereNotIn('status', ['acceptee', 'confirmee'])->orWhereIn('campus_id', $enLigne)), 'formations', $etat, self::CORRECTION, $avecEcole(ProgramProposal::class, 'coalesce(proposed_at, created_at)')),
+            $this->branche(PageProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'horaires', $etat, self::CORRECTION, $avecEcole(PageProposal::class)),
             $this->branche(PublicationAgreement::query()->whereIn('status', $visibles(['soumis' => $peut('decider'), 'verifie' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
-                ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->where('status', 'verifie')->select('id'))->whereIn('campus_id', $actif), 'accords', $etat, self::CORRECTION),
+                ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->where('status', 'verifie')->select('id'))->whereIn('campus_id', $actif), 'accords', $etat, self::CORRECTION, 'coalesce(confirmed_at, created_at)'),
             $this->branche(CampusPublicationProposal::query()->whereIn('status', $visibles(['preparee' => $peut('relire'), 'acceptee' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
                 ->whereIn('campus_id', $actif), 'premiere', $etat, self::CORRECTION),
         ];
         if ($peut('decider')) {
-            // « Vérifier encore » est un geste de NTanova : l'attente court depuis l'envoi, ou depuis la dernière réponse.
-            $reponse = DB::table('activity_log')->selectRaw('max(created_at)')->whereColumn('subject_id', 'school_reports.id')
-                ->where('subject_type', (new SchoolReport)->getMorphClass())->where('event', 'repondre');
             $branches[] = $this->branche(SchoolReport::query()->whereIn('status', ['soumis', 'examen']), 'releves', "'relire'", self::RELEVE,
-                "case when status = 'examen' then coalesce(({$reponse->toRawSql()}), created_at) else updated_at end");
+                $this->attente(SchoolReport::class, ['repondre']));
         }
         if ($peut('acces')) {
-            $branches[] = $this->branche(RepresentationRequest::query()->where('status', 'envoyee'), 'representation', "'verifier'", self::ACCES);
-            $branches[] = $this->branche(GovernanceCase::query()->whereNull('closed_at'), 'gouvernance', "'verifier'", self::ACCES, 'created_at');
+            $branches[] = $this->branche(RepresentationRequest::query()->where('status', 'envoyee'), 'representation', "'verifier'", self::ACCES,
+                $this->attente(RepresentationRequest::class, ['repondre']));
+            $branches[] = $this->branche(GovernanceCase::query()->whereNull('closed_at'), 'gouvernance', "'verifier'", self::ACCES);
             $branches[] = $this->branche(RelayApplication::query()->where('status', 'attente'), 'candidatures', "'verifier'", self::ACCES);
         }
         foreach (['assister' => 'assistance', 'acces' => 'acces'] as $geste => $file) {
@@ -161,13 +197,28 @@ final class DemandesATraiter
     }
 
     /**
+     * Depuis quand une demande attend NTanova : son envoi, ou la dernière réponse de la personne, lue dans le journal.
+     *
+     * @param  class-string<Model>  $modele
+     * @param  list<string>  $reponses
+     */
+    private function attente(string $modele, array $reponses, string $envoi = 'created_at'): string
+    {
+        $modele = new $modele;
+        $derniere = DB::table('activity_log')->selectRaw('max(activity_log.created_at)')->whereColumn('subject_id', $modele->getTable().'.id')
+            ->where('subject_type', $modele->getMorphClass())->whereIn('event', $reponses);
+
+        return "coalesce(({$derniere->toRawSql()}), {$envoi})";
+    }
+
+    /**
      * « pause » : NTanova l'a mise en attente. Elle reste dans son groupe, après les autres.
      *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $demandes
      */
-    private function branche(Builder $demandes, string $source, string $filtre, string|int $rang, string $depuis = 'updated_at', string $pause = 'false'): Requete
+    private function branche(Builder $demandes, string $source, string $filtre, string|int $rang, string $depuis = 'created_at', string $pause = 'false'): Requete
     {
         return $demandes->toBase()->selectRaw("'{$source}'::text as source, id::text as id, ({$filtre})::text as filtre, ({$rang})::int as rang, ({$pause}) as pause, ({$depuis})::timestamptz as depuis");
     }

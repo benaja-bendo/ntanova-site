@@ -9,7 +9,7 @@
         <x-ui.message role="status">Cette demande n’attend plus ta décision : elle est déjà traitée, ou elle attend l’école.</x-ui.message>
     @endif
     @if ($ouverte)
-        <div class="a-traiter" @if ($choisie) data-choisie @endif>
+        <div class="a-traiter" @if ($choisie) data-choisie @elseif ($reprise) data-reprise @endif>
             <x-ui.filtres :choix="DemandesATraiter::FILTRES" :nombres="$nombres" :actif="$filtre"/>
             <div class="file">
                 @if ($lignes->isEmpty())
@@ -30,12 +30,14 @@
                         <a href="{{ route('admin.catalogue.site', $ouverte->siteId) }}">Ouvrir le dossier</a>
                     @endif
                 </p>
-                <h2>{{ $ouverte->nom }}</h2>
+                {{-- Au clavier, la suite commence ici ; un champ à corriger passe avant. --}}
+                <h2 tabindex="-1" @class(['nom-long' => mb_strlen($ouverte->nom) > 60]) @if ($choisie && ! $errors->hasAny(['message', 'motif']) && ! session('zones')) autofocus @endif>{{ $ouverte->nom }}</h2>
                 <p class="ligne-lieu">{{ implode(' · ', array_filter([$ouverte->lieu, $ouverte->numero ? 'nº '.$ouverte->numero : null])) }}</p>
                 {{-- Le rouge est dans la liste ; au téléphone, où la demande se lit seule, il passe ici. --}}
                 @include($demande['vue'], $demande['donnees'] + ['rouge' => ! $enErreur && $choisie && $ouverte->cle === $premierRetrait])
             </div>
         </div>
+        @vite('resources/js/a-traiter.js')
     @else
         <x-ui.filtres :choix="DemandesATraiter::FILTRES" :nombres="$nombres" :actif="$filtre"/>
         @if ($nombres['tout'] === 0)

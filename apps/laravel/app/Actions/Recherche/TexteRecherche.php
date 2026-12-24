@@ -103,6 +103,12 @@ final class TexteRecherche
         return array_values(array_intersect($this->mots, self::LANGUES));
     }
 
+    /** Le numéro d'une école, écrit seul ou comme l'écran le montre : « 700001 », « nº 700001 », « n° 700001 », « no 700001 ». */
+    public static function numero(string $texte): ?string
+    {
+        return preg_match('/^\s*(?:(?:n[º°o]?|numéro|numero)[.\s]*)?(\d+)\s*$/iu', $texte, $lu) ? $lu[1] : null;
+    }
+
     public static function normaliser(string $texte): string
     {
         return trim((string) preg_replace('/[^a-z0-9]+/', ' ', Str::lower(Str::ascii($texte, 'fr'))));

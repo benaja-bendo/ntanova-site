@@ -10,6 +10,7 @@ use App\Models\ProgramProposal;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\Demandes\Motif;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -165,11 +166,11 @@ final class SuivreFormation
             $conflit?->bloquer($mandat ? ConflitElement::DEPASSEE : ConflitElement::A_REPRENDRE);
         }
         if ($geste !== 'approuver') {
-            $donnees = Validator::make($champs, ['message' => 'required|string|max:500'], [
+            $texte = $geste === 'repondre' ? Validator::make($champs, ['message' => 'required|string|max:500'], [
                 'message.required' => 'Il manque le motif ou la réponse à transmettre.',
                 'message.max' => 'Ce texte est trop long : 500 caractères au plus.',
-            ])->validate();
-            $item->dialogue = [...($item->dialogue ?? []), ['geste' => $geste, 'texte' => $donnees['message'], 'le' => ContenuFormation::jour()]];
+            ])->validate()['message'] : Motif::pour($geste, $champs);
+            $item->dialogue = [...($item->dialogue ?? []), ['geste' => $geste, 'texte' => $texte, 'le' => ContenuFormation::jour()]];
         }
         if ($geste === 'repondre' && $mandat) {
             Validator::make($champs, ['confirmation' => 'accepted'], ['confirmation.accepted' => 'Confirmez la proposition au nom de votre établissement.'])->validate();

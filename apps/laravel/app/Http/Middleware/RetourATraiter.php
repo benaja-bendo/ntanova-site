@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Actions\Pilotage\DemandesATraiter;
+use App\Actions\Pilotage\LignesATraiter;
 use App\Support\Demandes\Place;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -49,9 +50,12 @@ final class RetourATraiter
                 ->withErrors(['demande' => 'Deux appuis trop rapprochés. Seul ton premier appui a compté. Relis cette demande, puis appuie de nouveau.']);
         }
 
+        // Le nom se lit avant : une fois décidée, la demande n'est plus dans la liste.
+        $nom = $masques || $place->demande === null || ! $request->user() ? null
+            : $this->demandes->trouver($request->user(), $request->user()->gestesInternes(), $place->demande)?->nom;
         $reponse = $next($request);
         if ($ecran !== null) {
-            return $this->depuisEcran($request, $reponse, $ecran);
+            return $this->depuisEcran($request, $reponse, $ecran, $nom);
         }
         if ($reponse->getStatusCode() === Response::HTTP_CONFLICT) {
             return redirect($place->ouverte())->withErrors(['demande' => self::CHANGEE]);
@@ -68,9 +72,9 @@ final class RetourATraiter
         if ($masques) {
             return $reponse->setTargetUrl($place->ouverte());
         }
-        $this->retenir($request);
         // Accepter n'est qu'une moitié du travail : la demande reste ouverte pour qui peut aussi la publier.
         $reste = str_contains($reponse->getTargetUrl(), '#publier-') || ($request->post('geste') === 'verifier' && $request->user()->peutEnInterne('publier'));
+        $this->retenir($request, $reste ? null : $nom);
 
         return $reponse->setTargetUrl($reste ? $place->ouverte() : $place->reprise());
     }
@@ -101,7 +105,7 @@ final class RetourATraiter
     }
 
     /** Une seule règle : une demande qui n'attend plus rend la liste ; sinon son écran reste ouvert, avec la place. */
-    private function depuisEcran(Request $request, Response $reponse, Place $place): Response
+    private function depuisEcran(Request $request, Response $reponse, Place $place, ?string $nom): Response
     {
         $agent = $request->user();
         $perdue = in_array($reponse->getStatusCode(), [Response::HTTP_CONFLICT, Response::HTTP_NOT_FOUND], true);
@@ -120,7 +124,7 @@ final class RetourATraiter
         }
         if ($ligne === null) {
             if (! $this->enErreur($request)) {
-                $this->retenir($request);
+                $this->retenir($request, $nom);
             }
 
             return $reponse->setTargetUrl($place->reprise());
@@ -138,8 +142,13 @@ final class RetourATraiter
         return in_array('errors', $request->session()->get('_flash.new', []), true);
     }
 
-    private function retenir(Request $request): void
+    /** Quand la suivante s'ouvre, la phrase de réussite dit de quelle demande elle parle. */
+    private function retenir(Request $request, ?string $nom): void
     {
+        $message = $request->session()->get('status');
+        if ($message !== null && $nom !== null && ! in_array($nom, LignesATraiter::SANS_NOM, true)) {
+            $request->session()->flash('status', $message.' C’était pour : '.$nom.'.');
+        }
         $request->session()->put(self::MEMOIRE, ['instant' => now()->getPreciseTimestamp(3), 'message' => $request->session()->get('status')]);
     }
 

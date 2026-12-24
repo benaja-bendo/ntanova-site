@@ -40,8 +40,8 @@ final class MissionsController extends Controller
         $sites = Campus::query()->ouvert()->with('institution:id,name')
             ->when($rechercheSite !== '', function ($q) use ($rechercheSite, $terme): void {
                 $q->where(function ($choix) use ($rechercheSite, $terme): void {
-                    if (ctype_digit($rechercheSite)) {
-                        $choix->whereRaw('public_number::text = ?', [$rechercheSite]);
+                    if (($numero = TexteRecherche::numero($rechercheSite)) !== null) {
+                        $choix->whereRaw('public_number::text = ?', [$numero]);
                     }
                     if ($terme !== '') {
                         $choix->orWhereRaw('strpos('.TexteRecherche::sql("coalesce(city,'') || ' ' || coalesce(district,'') || ' ' || coalesce(label,'')").', ?) > 0', [$terme])

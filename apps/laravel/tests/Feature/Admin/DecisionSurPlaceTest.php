@@ -73,6 +73,49 @@ test('approuver laisse la demande ouverte pour la publier, puis la suivante s’
     'des horaires' => ['horaires', 'Approuver cette version', 'Publier les horaires'],
 ]);
 
+test('approuver ne change pas la place d’une demande, et sa publication ouvre celle qui prend sa place', function (string $source, string $etat, string $approuver, string $publier, ?string $filtre) {
+    foreach (range(0, 2) as $i) {
+        $cles[] = demandeDe($source, $etat)[0];
+        $this->travel(1)->hours();
+    }
+    $agent = agentInterne('fondateur');
+    $lignes = fn (): array => accueilLu(ouvrirEnInterne($agent, route('admin')))['lignes'];
+    $retour = appuyer($agent, accueil($agent, ['filtre' => $filtre, 'demande' => $cles[1]]), $approuver)->assertSessionHasNoErrors();
+    $page = HTMLDocument::createFromString($this->get($retour->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR);
+    expect($lignes())->toBe($cles)->and(ouverte($page))->toBe($cles[1]);
+
+    $this->travel(5)->seconds();
+    $retour = appuyer($agent, $page, $publier)->assertSessionHasNoErrors();
+    expect($retour->headers->get('Location'))->toEndWith('#ligne-'.$cles[2])->and($lignes())->toBe([$cles[0], $cles[2]]);
+})->with([
+    'une rubrique' => ['rubriques', 'envoyee', 'Approuver', 'Publier sur la page publique'],
+    'une formation' => ['formations', 'envoyee', 'Accepter la proposition', 'Publier sur la page publique'],
+    'des horaires' => ['horaires', 'envoyee', 'Approuver cette version', 'Publier les horaires'],
+    'un accord' => ['accords', 'soumis', 'Valider la vérification', 'Publier cette version'],
+])->with(['toute la liste' => [null], 'sous « À relire »' => ['relire']]);
+
+test('décider de la dernière demande d’une page ouvre la première de la page suivante, qui prend sa place', function () {
+    $modele = (array) DB::table('campus_section_proposals')->find(rubriqueATraiter('envoyee')->id);
+    foreach (range(1, 20) as $i) {
+        $cles[$i] = (string) Str::uuid7();
+        DB::table('campus_section_proposals')->insert(['id' => $cles[$i], 'created_at' => now()->addMinutes($i)] + $modele);
+    }
+    $agent = agentInterne('decideur');
+    $retour = appuyer($agent, accueil($agent, ['demande' => 'rubriques.'.$cles[19]]), 'Refuser', ['message' => 'Déjà dit.'])->assertSessionHasNoErrors();
+    expect(ouverte(HTMLDocument::createFromString($this->get($retour->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR)))->toBe('rubriques.'.$cles[20]);
+    $this->travel(5)->seconds();
+    // La toute dernière n'a pas de suivante : la liste reprend juste avant.
+    $retour = appuyer($agent, accueil($agent, ['demande' => 'rubriques.'.$cles[20]]), 'Refuser', ['message' => 'Déjà dit.'])->assertSessionHasNoErrors();
+    expect($retour->headers->get('Location'))->toEndWith('#ligne-rubriques.'.$cles[18]);
+});
+
+test('la phrase de réussite dit pour qui, une fois la demande suivante ouverte', function () {
+    $item = rubriqueATraiter('envoyee');
+    $agent = agentInterne('decideur');
+    $retour = appuyer($agent, accueil($agent), 'Refuser', ['message' => 'Déjà dit.']);
+    $this->get($retour->headers->get('Location'))->assertSeeText('Proposition refusée. La page publique ne change pas. C’était pour : '.$item->campus->institution->name.'.');
+});
+
 test('qui ne peut pas publier passe à la demande suivante', function () {
     $premiere = rubriqueATraiter('envoyee');
     $this->travel(1)->hours();
@@ -133,6 +176,56 @@ test('un motif refusé garde le texte tapé, la demande ouverte et un seul rouge
     expect(ouverte($page))->toBe($cle)->and($page->querySelector('main')->innerHTML)->toContain('Trop long. Trop long.')
         ->and($page->querySelector('main > .erreur[role="alert"]'))->not->toBeNull()->and($page->querySelectorAll('main .pastille-urgent, main .ligne-rond-rouge')->length)->toBe(0);
 })->with(['une rubrique' => ['rubriques', 'Refuser'], 'un retrait' => ['urgent', 'Refuser'], 'une formation' => ['formations', 'Refuser avec ce motif'], 'des horaires' => ['horaires', 'Refuser']]);
+
+test('un motif ou une question refusés se corrigent dans leur champ, qui porte la faute avec son nom d’écran', function (string $texte, string $raison) {
+    $agent = agentInterne('fondateur');
+    foreach ([
+        ['rubriques', 'envoyee', 'Refuser', 'message', 'Motif du refus'], ['rubriques', 'envoyee', 'Demander une précision', 'message', 'Ta question'],
+        ['urgent', 'envoyee', 'Refuser', 'message', 'Motif du refus'],
+        ['formations', 'envoyee', 'Refuser avec ce motif', 'message', 'Motif du refus'], ['formations', 'envoyee', 'Demander une précision', 'message', 'Ta question'],
+        ['horaires', 'envoyee', 'Refuser', 'message', 'Motif du refus'], ['horaires', 'envoyee', 'Demander une précision', 'message', 'Ta question'],
+        ['accords', 'soumis', 'Refuser', 'motif', 'Motif destiné à l’école'],
+    ] as [$source, $etat, $bouton, $nom, $libelle]) {
+        [$cle, $item] = demandeDe($source, $etat);
+        $retour = appuyer($agent, accueil($agent, ['demande' => $cle]), $bouton, [$nom => $texte])->assertRedirect();
+        $page = HTMLDocument::createFromString($this->get($retour->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR);
+        $champs = $page->querySelectorAll('main [aria-invalid]');
+        expect($champs->length)->toBe(1, $source.' '.$bouton)->and($item->refresh()->status)->toBe($etat);
+        $champ = $champs->item(0);
+        $faute = $page->querySelector('#'.$champ->getAttribute('aria-describedby'))->textContent;
+        expect($champ->localName)->toBe('textarea')->and($champ->hasAttribute('autofocus'))->toBeTrue()->and($page->querySelectorAll('[autofocus]')->length)->toBe(1)
+            ->and($page->querySelector('label[for="'.$champ->getAttribute('id').'"]')->textContent)->toBe($libelle)
+            ->and($faute)->toContain('« '.$libelle.' »', $raison)->not->toContain('champ message')->and(trim($champ->textContent))->toBe(trim($texte));
+    }
+})->with(['vide' => ['', 'est vide'], 'des espaces' => ["  \n ", 'est vide'], 'trop long' => [str_repeat('Trop long. ', 60), 'est trop long']]);
+
+test('un retour à la ligne compte pour un seul caractère, comme à l’écran', function () {
+    $item = rubriqueATraiter('envoyee');
+    $agent = agentInterne('fondateur');
+    appuyer($agent, accueil($agent), 'Refuser', ['message' => str_repeat("Non.\r\n", 99).'Non.'])->assertSessionHasNoErrors();
+    expect($item->refresh()->dialogue[0]['texte'])->toBe(str_repeat("Non.\n", 99).'Non.');
+});
+
+test('une demande ouverte reçoit le clavier, et la suivante après une décision', function () {
+    foreach ([0, 1] as $i) {
+        $items[] = rubriqueATraiter('envoyee');
+        $this->travel(1)->hours();
+    }
+    $agent = agentInterne('decideur');
+    $vises = fn (HTMLDocument $page): array => [$page->querySelector('[autofocus]')?->localName, $page->querySelector('main [data-reprise]') !== null];
+    expect($vises(accueil($agent)))->toBe([null, false])->and($vises($page = accueil($agent, ['demande' => 'rubriques.'.$items[0]->id])))->toBe(['h2', false]);
+    $retour = appuyer($agent, $page, 'Approuver');
+    expect($vises(HTMLDocument::createFromString($this->get($retour->headers->get('Location'))->getContent(), LIBXML_NOERROR)))->toBe([null, true]);
+});
+
+test('un retrait urgent préparé par NTanova porte le mot de son filtre, et un seul rouge', function () {
+    $agent = agentInterne('administrateur');
+    $item = retraitUrgent('envoyee', ['author_id' => $agent->id, 'membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null]);
+    $page = accueil($agent, ['demande' => 'rubriques.'.$item->id]);
+    $demande = $page->querySelector('main [data-ouverte]');
+    expect($demande->textContent)->toContain('À vérifier', 'Une autre personne doit décider')->not->toContain('À relire')
+        ->and($demande->querySelectorAll('.pastille-urgent, .erreur, button[value=refuser], button[value=retirer]')->length)->toBe(1);
+});
 
 test('une demande décidée entre-temps par un collègue le dit, et la suite s’ouvre', function (string $source, string $bouton) {
     [$cle, $item] = demandeDe($source, $source === 'accords' ? 'soumis' : 'envoyee');
@@ -221,7 +314,7 @@ test('décider sur place ne coûte pas une requête de plus quand la file s’al
     $ajouter = function (int $nombre) use ($modele): void {
         $ligne = (array) DB::table('campus_section_proposals')->find($modele->id);
         foreach (array_chunk(range(1, $nombre), 100) as $lot) {
-            DB::table('campus_section_proposals')->insert(array_map(fn (int $i): array => ['id' => (string) Str::uuid7(), 'updated_at' => now()->addMinutes($i)] + $ligne, $lot));
+            DB::table('campus_section_proposals')->insert(array_map(fn (int $i): array => ['id' => (string) Str::uuid7(), 'created_at' => now()->addMinutes($i)] + $ligne, $lot));
         }
     };
     $ajouter(4);

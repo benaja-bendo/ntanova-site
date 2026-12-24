@@ -4,7 +4,9 @@ namespace App\Actions\Pilotage;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
+use App\Actions\Messages\Formulaire;
 use App\Actions\Rubriques\ContenuRubrique;
+use App\Enums\Role;
 use App\Models\AccessCase;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -30,11 +32,19 @@ use Illuminate\Support\Str;
 
 /**
  * Met en mots les demandes d'une page de la liste : une lecture par source présente, jamais une par ligne.
- * Aucun contact, aucun texte de message, aucune comparaison : ils s'ouvrent avec la demande.
+ * Assez pour comprendre sans ouvrir : un nom, un lieu, les premiers mots. Aucun contact, aucune personne citée, aucune comparaison.
  */
 final class LignesATraiter
 {
+    /** Les noms de remplacement : ils ne disent ni l'école, ni la personne. */
+    public const SANS_NOM = ['Message reçu', 'École à reconnaître', 'Aide à un compte', 'Candidature de relais', 'École supprimée'];
+
     private const MESSAGES = ['contact' => 'Un message pour NTanova', 'absente' => 'Une école absente de l’annuaire', 'erreur' => 'Une erreur sur une page', 'retrait' => 'Une information à retirer de la page'];
+
+    /** Ce qu'une personne demande de retirer, comme NTanova le dit. */
+    private const RETRAITS = ['tel' => 'un numéro de téléphone', 'photo' => 'une photo', 'personne' => 'une information personnelle', 'fiche' => 'la page entière', 'autre' => 'un autre élément'];
+
+    private const MOTS = 70;
 
     public function __construct(private VerifierRepresentationSite $representation) {}
 
@@ -79,12 +89,12 @@ final class LignesATraiter
             'horaires' => PageProposal::query()->with('campus.institution'),
             'accords' => PublicationAgreement::query()->with('campus.institution'),
             'premiere' => CampusPublicationProposal::query()->with('campus.institution'),
-            'releves' => SchoolReport::query()->select(['id', 'author_id', 'origin', 'school_name', 'city', 'district', 'status'])->withCount('photos'),
+            'releves' => SchoolReport::query()->select(['id', 'author_id', 'origin', 'school_name', 'city', 'district', 'status', 'evidence'])->withCount('photos'),
             'representation' => RepresentationRequest::query()->with('campus.institution'),
             'gouvernance' => GovernanceCase::query()->with(['institution', 'campus']),
-            'candidatures' => RelayApplication::query(),
+            'candidatures' => RelayApplication::query()->with('user:id,name'),
             'assistance', 'acces' => AccessCase::query()->with('campus.institution'),
-            'messages' => PublicRequest::query()->select(['id', 'kind', 'state', 'campus_id'])->with('campus.institution'),
+            'messages' => PublicRequest::query()->select(['id', 'kind', 'state', 'campus_id', 'opened_at', 'versions', 'current_revision'])->with('campus.institution'),
             default => throw new \LogicException('Source inconnue : '.$source),
         };
 
@@ -120,7 +130,9 @@ final class LignesATraiter
                 'adresse' => $droits['relecture'] ? route('admin.catalogue.publier.voir', $item->campus) : route('admin.historique', ['site' => $item->campus_id]),
             ],
             $item instanceof SchoolReport => [
-                'nom' => $item->school_name, 'lieu' => $this->lieu($item->district, $item->city), 'icone' => 'lieu',
+                'nom' => $item->school_name, 'icone' => 'lieu',
+                // Un relevé de terrain n'a ni ville ni quartier : le repère écrit sur place dit où regarder.
+                'lieu' => $this->lieu($item->district, $item->city) ?? $this->mots($item->evidence['repere'] ?? null),
                 'changement' => SchoolReport::SOURCES[$item->origin].match ((int) $item->getAttribute('photos_count')) {
                     0 => '', 1 => ', avec 1 photo', default => ', avec '.$item->getAttribute('photos_count').' photos'
                 },
@@ -136,14 +148,14 @@ final class LignesATraiter
                 'adresse' => route('admin.gouvernance.voir', $item->institution_id),
             ],
             $item instanceof RelayApplication => [
-                'nom' => 'Candidature de relais', 'changement' => 'Une personne veut visiter des écoles', 'icone' => 'compte', 'empechement' => $sienne ? QuiAgit::DECIDER : null, 'adresse' => route('admin.relais'),
+                'nom' => $item->user->name ?? 'Candidature de relais', 'changement' => 'Candidature de relais : veut visiter des écoles', 'icone' => 'compte', 'empechement' => $sienne ? QuiAgit::DECIDER : null, 'adresse' => route('admin.relais'),
             ],
             $item instanceof AccessCase => [
                 'nom' => $item->campus->institution->name ?? 'Aide à un compte', 'changement' => '« '.AccessCase::MOTIFS[$item->topic].' »', 'icone' => 'acces',
                 'empechement' => $sienne ? QuiAgit::DECIDER : null, 'adresse' => $sienne ? null : route('aide.'.$source.'.consulter', $item),
             ],
-            $item instanceof PublicRequest => [
-                'nom' => $item->campus->institution->name ?? ($item->kind === 'contact' ? 'Message reçu' : 'École à reconnaître'), 'changement' => self::MESSAGES[$item->kind], 'icone' => 'message',
+            $item instanceof PublicRequest => $this->message($item, $acteur) + [
+                'icone' => 'message',
                 'retrait' => $item->kind === 'retrait', 'etat' => $item->state === 'en_attente' ? 'En attente' : null, 'adresse' => route('admin.messages.detail', $item),
             ],
             default => throw new \LogicException('Demande inconnue.'),
@@ -156,7 +168,7 @@ final class LignesATraiter
         return new LigneATraiter(
             cle: $cle,
             nom: $ligne['nom'] ?? ($site instanceof Campus && $site->institution instanceof Institution ? $site->institution->name : 'École supprimée'),
-            changement: Str::limit($ligne['changement'], 90),
+            changement: Str::limit($ligne['changement'], 130),
             lieu: $ligne['lieu'] ?? ($site instanceof Campus ? $this->lieu($site->label, implode(', ', array_filter([$site->district ?? $site->neighbourhood, $site->city])) ?: null) : null),
             depuis: $depuis,
             filtre: $filtre,
@@ -178,6 +190,34 @@ final class LignesATraiter
             numero: $site instanceof Campus ? $site->public_number : null,
             enEchec: $enEchec,
         );
+    }
+
+    /**
+     * Les premiers mots, pour qui peut ouvrir ce message. Le nom, la coordonnée et la précision d'un retrait restent dans la demande.
+     *
+     * @return array{nom: string, changement: string, lieu?: string}
+     */
+    private function message(PublicRequest $item, User $acteur): array
+    {
+        $contenu = $item->opened_at !== null || $acteur->hasRole(Role::Administrateur) ? $item->contenu() : [];
+        $lu = fn (string $champ): ?string => $this->mots($contenu[$champ] ?? null);
+        $texte = $lu($item->kind === 'contact' ? 'message' : 'correction');
+        $information = isset($contenu['information']) ? ', '.Str::lcfirst(Formulaire::lisible('information', $contenu['information'])) : '';
+
+        return [
+            'nom' => $item->campus->institution->name ?? $lu('nomEcole') ?? ($item->kind === 'contact' ? 'Message reçu' : 'École à reconnaître'),
+            'changement' => match (true) {
+                $item->kind === 'retrait' && isset($contenu['aRetirer']) => 'À retirer de la page : '.self::RETRAITS[$contenu['aRetirer']],
+                $texte === null => self::MESSAGES[$item->kind],
+                $item->kind === 'erreur' => "Erreur signalée{$information} : « {$texte} »",
+                default => "« {$texte} »",
+            },
+        ] + (($lieu = $this->lieu($lu('repere'), $lu('ville'))) === null ? [] : ['lieu' => $lieu]);
+    }
+
+    private function mots(mixed $texte): ?string
+    {
+        return is_string($texte) && filled($texte) ? Str::limit(Str::squish($texte), self::MOTS, '…', preserveWords: true) : null;
     }
 
     private function lieu(?string ...$morceaux): ?string

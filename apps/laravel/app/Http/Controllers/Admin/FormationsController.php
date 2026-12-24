@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ProposerFormation;
 use App\Actions\Formations\PublierFormation;
+use App\Actions\Recherche\TexteRecherche;
 use App\Http\Controllers\Controller;
 use App\Models\Campus;
 use App\Models\ProgramProposal;
@@ -24,7 +25,7 @@ final class FormationsController extends Controller
         $recherche = $request->validate(['recherche' => 'nullable|string|max:100'])['recherche'] ?? '';
         $sites = $relecture ? Campus::query()->publiques()->ouvert()->with('institution:id,name')
             ->when($recherche !== '', fn ($q) => $q->where(fn ($choix) => $choix
-                ->whereRaw('public_number::text = ?', [$recherche])
+                ->whereRaw('public_number::text = ?', [TexteRecherche::numero($recherche)])
                 ->orWhereHas('institution', fn ($ecole) => $ecole->where('name', 'ilike', '%'.$recherche.'%'))))
             ->orderBy('public_number')->paginate(10, ['*'], 'ecoles')->appends(['recherche' => $recherche]) : null;
         $propositions = ProgramProposal::query()->aSuivre()->with(['campus.institution', 'formation'])

@@ -6,6 +6,7 @@ use App\Models\Campus;
 use App\Models\PageProposal;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\Demandes\Motif;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -52,7 +53,9 @@ class TraiterProposition
             }
 
             if (in_array($geste, ['preciser', 'repondre', 'refuser'], true)) {
-                if (blank($message) || mb_strlen((string) $message) > 500) {
+                if ($geste !== 'repondre') {
+                    $message = Motif::pour($geste, ['message' => $message]);
+                } elseif (blank($message) || mb_strlen((string) $message) > 500) {
                     throw ValidationException::withMessages(['message' => 'Il manque un motif, en 500 caractères au plus.']);
                 }
                 $proposition->dialogue = [...$proposition->dialogue, ['geste' => $geste, 'texte' => trim((string) $message)]];

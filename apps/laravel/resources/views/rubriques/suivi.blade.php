@@ -1,6 +1,7 @@
 @use('App\Actions\Rubriques\MasquerPhoto')
 @use('App\Models\CampusSectionProposal')
 @use('App\Support\AdressesEcole')
+@use('App\Support\Demandes\Motif')
 @use('App\Support\Demandes\SuiviRubrique')
 @use('App\Support\Enseignement')
 @php
@@ -12,7 +13,7 @@
     ]);
     $photo = $suivi->photo;
     // Une réponse refusée revient dans son champ, et seulement dans celui-là.
-    $ecrit = old('demande') === $item->id ? [old('geste', 'publier') => old('message', old('motif'))] : [];
+    $ecrit = old('demande') === $item->id ? [old('geste', 'publier') => (string) old('message', old('motif'))] : [];
 @endphp
 <x-ui.demande :demande="$suivi->demande" :rouge="$rouge ?? true">
     <x-slot:alerte>
@@ -80,7 +81,7 @@
             @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
             <input type="hidden" name="geste" value="preciser">
             <input type="hidden" name="revision" value="{{ $item->revision }}">
-            <x-ui.champ nom="message" :id="'preciser-'.$item->id" libelle="Précision demandée" :value="$ecrit['preciser'] ?? ''" :fautif="isset($ecrit['preciser'])" required maxlength="500"/>
+            <x-ui.champ nom="message" :id="'preciser-'.$item->id" libelle="{{ Motif::QUESTION }}" lignes="3" :fautif="isset($ecrit['preciser'])" :autofocus="isset($ecrit['preciser'])" required>{{ $ecrit['preciser'] ?? '' }}</x-ui.champ>
             <x-ui.bouton second>Demander une précision</x-ui.bouton>
         </form>
     @endif
@@ -90,7 +91,7 @@
             @if ($depuisFile)<input type="hidden" name="retour" value="index">@endif
             <input type="hidden" name="geste" value="refuser">
             <input type="hidden" name="revision" value="{{ $item->revision }}">
-            <x-ui.champ nom="message" :id="'refuser-'.$item->id" libelle="Motif du refus" :value="$ecrit['refuser'] ?? ''" :fautif="isset($ecrit['refuser'])" required maxlength="500"/>
+            <x-ui.champ nom="message" :id="'refuser-'.$item->id" libelle="{{ Motif::REFUS }}" lignes="3" :fautif="isset($ecrit['refuser'])" :autofocus="isset($ecrit['refuser'])" required>{{ $ecrit['refuser'] ?? '' }}</x-ui.champ>
             <button type="submit" value="refuser">Refuser</button>
         </form>
     @endif
@@ -100,7 +101,8 @@
             @if (! $mandat && $depuisFile)<input type="hidden" name="retour" value="index">@endif
             <input type="hidden" name="geste" value="annuler">
             <input type="hidden" name="revision" value="{{ $item->revision }}">
-            <button type="submit" value="retirer">{{ match (true) { ! $mandat => 'Annuler', $suivi->assistee => 'Retirer mon accord', default => 'Retirer cette demande' } }}</button>
+            {{-- Annuler sa propre demande n'est pas une alerte : le rouge reste à ce qui attend. --}}
+            <button type="submit" @if ($mandat) value="retirer" @else class="secondaire" @endif>{{ match (true) { ! $mandat => 'Annuler', $suivi->assistee => 'Retirer mon accord', default => 'Retirer cette demande' } }}</button>
         </form>
     @endif
 </x-ui.demande>

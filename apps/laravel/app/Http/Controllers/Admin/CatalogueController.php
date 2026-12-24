@@ -61,8 +61,8 @@ final class CatalogueController extends Controller
             ->when($liste !== '', fn (Builder $q) => $listes->garder($q, $liste))
             ->when($recherche !== '', function ($q) use ($recherche, $termeSite): void {
                 $q->where(function ($choix) use ($recherche, $termeSite): void {
-                    if (ctype_digit($recherche)) {
-                        $choix->whereRaw('public_number::text = ?', [$recherche]);
+                    if (($numero = TexteRecherche::numero($recherche)) !== null) {
+                        $choix->whereRaw('public_number::text = ?', [$numero]);
                     }
                     if ($termeSite !== '') {
                         $choix->orWhereRaw('strpos('.TexteRecherche::sql("coalesce(city,'') || ' ' || coalesce(district,'') || ' ' || coalesce(neighbourhood,'') || ' ' || coalesce(label,'')").', ?) > 0', [$termeSite])

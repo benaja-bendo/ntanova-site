@@ -3,6 +3,7 @@
 namespace App\Support\Demandes;
 
 use App\Actions\Pages\ConflitElement;
+use App\Actions\Pilotage\DemandesATraiter;
 use App\Actions\Rubriques\ComparerRubrique;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ElementRubrique;
@@ -96,6 +97,8 @@ final readonly class SuiviRubrique
                 id: $item->id,
                 titre: CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section,
                 etat: match (true) {
+                    // Dans « À traiter », le mot du filtre où la demande est comptée.
+                    $suffixe !== '' && $item->urgent && $statut === 'envoyee' => DemandesATraiter::ETATS['verifier'],
                     $aPublier => MotsDEtat::mot($retrait ? 'retrait_a_confirmer' : 'acceptee', false),
                     $avecLaPage => MotsDEtat::mot('avec_la_page', false),
                     default => $item->etat((bool) $mandat),

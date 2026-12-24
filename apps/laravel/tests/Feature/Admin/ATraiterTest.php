@@ -11,6 +11,7 @@ use App\Models\RelayApplication;
 use App\Models\RepresentationRequest;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
+use App\Models\User;
 use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
 
@@ -188,31 +189,97 @@ test('les retraits passent en premier, puis les corrections, les relevés, les a
     ]);
 });
 
-test('« depuis quand » part du moment où la demande attend NTanova', function () {
+test('« depuis quand » compte depuis l’envoi ou la dernière réponse de l’école, jamais depuis un geste de NTanova', function () {
     $this->travelTo('2026-12-01 10:00');
-    $ecrite = rubriqueATraiter('a_confirmer');
-    $releve = SchoolReport::factory()->create();
+    $confirmee = rubriqueATraiter('a_confirmer');
+    foreach (['rubriques' => 'envoyee', 'formations' => 'envoyee', 'horaires' => 'envoyee', 'accords' => 'soumis', 'premiere' => 'preparee', 'releves' => 'soumis', 'assistance' => 'ouverte'] as $source => $etat) {
+        $attendent[$source] = demandeDe($source, $etat);
+    }
+    foreach (['rubriques', 'formations', 'horaires'] as $source) {
+        $repondues[$source] = demandeDe($source, 'precision');
+    }
+    $deNtanova = ecriteParNtanova('rubriques', 'precision');
+
     $this->travelTo('2026-12-22 10:00');
-    $mandat = SchoolMembership::factory()->directeurDuSite($ecrite->campus)->create();
-    $ecrite->forceFill(['status' => 'confirmee', 'confirmed_by' => $mandat->user_id, 'membership_id' => $mandat->id, 'membership_revision' => 1])->save();
-    // « Vérifier encore » ne remet pas l'attente à zéro : la personne attend depuis son envoi.
-    $releve->forceFill(['status' => 'examen'])->save();
-    $this->travelTo('2026-12-23 10:00');
+    $mandat = SchoolMembership::factory()->directeurDuSite($confirmee->campus)->create();
+    $confirmee->forceFill(['status' => 'confirmee', 'confirmed_by' => $mandat->user_id, 'membership_id' => $mandat->id, 'membership_revision' => 1])->save();
+    $confirmee->tracer($mandat->user, 'confirmer');
+    foreach ($repondues as [, $item]) {
+        $item->forceFill(['status' => 'envoyee'])->save();
+        $item->tracer(User::findOrFail($item->author_id), 'repondre');
+    }
+
+    $this->travelTo('2026-12-23 08:00');
+    $agent = User::factory()->create();
+    foreach (['rubriques', 'formations', 'horaires'] as $source) {
+        foreach ([$attendent[$source][1], $repondues[$source][1]] as $item) {
+            $item->forceFill(['status' => 'acceptee', 'decided_by' => $agent->id, 'decided_at' => now()])->save();
+            $item->tracer($agent, 'approuver');
+        }
+    }
+    $attendent['accords'][1]->forceFill(['status' => 'verifie', 'verified_by' => $agent->id, 'verified_at' => now()])->save();
+    $attendent['releves'][1]->forceFill(['status' => 'examen'])->save();
+    $attendent['assistance'][1]->forceFill(['status' => 'transmise', 'queue' => 'acces'])->save();
+    $deNtanova->forceFill(['status' => 'envoyee'])->save();
+    $deNtanova->tracer(User::findOrFail($deNtanova->author_id), 'repondre');
 
     $doc = HTMLDocument::createFromString(ouvrirEnInterne(agentInterne('fondateur'), route('admin'))->assertOk()->getContent(), LIBXML_NOERROR);
-    expect($doc->querySelector('[data-demande="rubriques.'.$ecrite->id.'"]')->textContent)->toContain('Hier')
-        ->and($doc->querySelector('[data-demande="releves.'.$releve->id.'"]')->textContent)->toContain('Il y a 22 jours');
+    $attente = fn (string $id): string => $doc->querySelector('[data-demande$=".'.$id.'"] .ligne-lieu')->textContent;
+    foreach ([...array_column($attendent, 1), $deNtanova] as $item) {
+        expect($attente($item->id))->toStartWith('Il y a 22 jours', $item::class);
+    }
+    foreach ([...array_column($repondues, 1), $confirmee] as $item) {
+        expect($attente($item->id))->toStartWith('Hier', $item::class);
+    }
 });
 
-test('la liste ne montre ni le contact d’un relevé, ni le texte d’un message, et n’ouvre rien', function () {
-    $releve = SchoolReport::factory()->create(['school_name' => 'École Les Lauriers', 'evidence' => ['contactNom' => 'NOM-PRIVE', 'numeroEnseigne' => '242069999999', 'note' => 'NOTE-PRIVEE']]);
-    $message = PublicRequest::factory()->create(['versions' => [1 => ['content' => ['origine' => 'direct', 'message' => 'TEXTE-PRIVE', 'nom' => 'NOM-DU-VISITEUR', 'reponse' => 'non'], 'received_at' => now()->toIso8601String(), 'late' => false]]]);
+test('une ligne se comprend sans l’ouvrir : qui, quoi, où ; ni contact, ni personne citée, et rien n’est marqué comme lu', function () {
+    $ecrire = fn (string $nature, array $contenu): PublicRequest => PublicRequest::factory()->create(['kind' => $nature, 'reply_channel' => 'email', 'reply_state' => 'a_faire',
+        'versions' => [1 => ['content' => ['origine' => 'direct', 'reponse' => 'email', 'coordonnee' => 'privee@exemple.test', 'nomPersonne' => 'NOM-DU-VISITEUR'] + $contenu, 'received_at' => now()->toIso8601String(), 'late' => false]]]);
+    $attendues = [
+        'messages.'.$ecrire('contact', ['message' => "Je cherche\nun cours de couture ".str_repeat('le week-end ', 20).'FIN-DU-MESSAGE'])->id => ['Message reçu', '« Je cherche un cours de couture le week-end', '… »'],
+        'messages.'.$ecrire('absente', ['nomEcole' => 'École Les Hirondelles', 'ville' => 'Oyo', 'repere' => 'Près du pont'])->id => ['École Les Hirondelles', 'Une école absente de l’annuaire', 'Près du pont · Oyo'],
+        'messages.'.$ecrire('erreur', ['nomEcole' => 'École du Lac', 'information' => 'frais', 'correction' => 'Le prix a changé.'])->id => ['École du Lac', 'Erreur signalée, frais : « Le prix a changé. »'],
+        'messages.'.$ecrire('retrait', ['nomEcole' => 'École du Port', 'aRetirer' => 'tel', 'precision' => 'PRECISION-PRIVEE'])->id => ['École du Port', 'À retirer de la page : un numéro de téléphone'],
+        'messages.'.$ecrire('retrait', ['nomEcole' => 'École du Parc', 'aRetirer' => 'fiche'])->id => ['École du Parc', 'À retirer de la page : la page entière'],
+        'candidatures.'.RelayApplication::factory()->create(['user_id' => User::factory()->create(['name' => 'Nadia Exemple'])->id])->id => ['Nadia Exemple', 'Candidature de relais : veut visiter des écoles'],
+        'releves.'.SchoolReport::factory()->create(['school_name' => 'École Les Lauriers', 'origin' => 'relais', 'city' => null, 'district' => null,
+            'evidence' => ['repere' => 'Portail vert, en face de la pharmacie', 'contactNom' => 'NOM-PRIVE', 'numeroEnseigne' => '242069999999', 'remarque' => 'NOTE-PRIVEE']])->id => ['École Les Lauriers', 'Relevé de terrain', 'Portail vert, en face de la pharmacie'],
+        'releves.'.SchoolReport::factory()->create(['evidence' => ['repere' => 'REPERE-INUTILE']])->id => ['Tié-Tié · Pointe-Noire'],
+    ];
     $aide = AccessCase::factory()->create();
-    $candidature = RelayApplication::factory()->create();
     $avant = DB::table('activity_log')->count();
-    ouvrirEnInterne(agentInterne('fondateur'), route('admin'))->assertOk()->assertSee('École Les Lauriers')
-        ->assertDontSee(['NOM-PRIVE', '242069999999', 'NOTE-PRIVEE', 'TEXTE-PRIVE', 'NOM-DU-VISITEUR', $aide->user->email, $candidature->user->email]);
-    expect($message->refresh()->opened_at)->toBeNull()->and($message->state)->toBe('recue')->and(DB::table('activity_log')->count())->toBe($avant)->and($releve->refresh()->status)->toBe('soumis');
+    $page = ouvrirEnInterne(agentInterne('administrateur'), route('admin'))->assertOk()
+        ->assertDontSee(['privee@exemple.test', 'NOM-DU-VISITEUR', 'FIN-DU-MESSAGE', 'PRECISION-PRIVEE', 'NOM-PRIVE', '242069999999', 'NOTE-PRIVEE', 'REPERE-INUTILE', $aide->user->email]);
+    $doc = HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+    foreach ($attendues as $cle => $mots) {
+        expect(preg_replace('/\s+/u', ' ', $doc->querySelector('[data-demande="'.$cle.'"]')->textContent))->toContain(...$mots);
+    }
+    expect(PublicRequest::query()->whereNotNull('opened_at')->count())->toBe(0)->and(DB::table('activity_log')->count())->toBe($avant);
+});
+
+test('qui ne peut pas ouvrir un message n’en lit pas les premiers mots dans la liste', function () {
+    messageATraiter('contact', 'recue');
+    ouvrirEnInterne(agentInterne('fondateur'), route('admin'))->assertOk()->assertSeeText('Un message pour NTanova')->assertDontSee('Question fictive');
+    DB::table('public_requests')->update(['opened_at' => now(), 'state' => 'ouverte']);
+    ouvrirEnInterne(agentInterne('fondateur'), route('admin'))->assertOk()->assertSee('« Question fictive »');
+});
+
+test('vingt messages, candidatures et relevés ne coûtent pas une requête de plus que trois', function () {
+    $agent = agentInterne('administrateur');
+    $mesurer = function (int $fois) use ($agent): int {
+        for ($i = 0; $i < $fois; $i++) {
+            [messageATraiter('contact', 'recue'), RelayApplication::factory()->create(), SchoolReport::factory()->create()];
+        }
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        ouvrirEnInterne($agent, route('admin'))->assertOk();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+    $trois = $mesurer(1);
+    expect($mesurer(5))->toBe($trois)->toBeLessThanOrEqual(40);
 });
 
 test('quand une autre personne doit décider, la ligne le dit et ne propose pas de décider', function () {
@@ -253,7 +320,7 @@ test('cinq cents demandes : le nombre est juste, la suite s’ouvre, et la page 
         $ligne = (array) DB::table('campus_section_proposals')->find($modele->id);
         $lignes = [];
         for ($i = 0; $i < $nombre; $i++) {
-            $lignes[] = ['id' => (string) Str::uuid7(), 'updated_at' => now()->addMinutes($i + 1)] + $ligne;
+            $lignes[] = ['id' => (string) Str::uuid7(), 'created_at' => now()->addMinutes($i + 1)] + $ligne;
         }
         foreach (array_chunk($lignes, 100) as $lot) {
             DB::table('campus_section_proposals')->insert($lot);
@@ -309,6 +376,11 @@ test('« Chercher une école » ouvre le catalogue, seulement pour qui peut l’
     $recherche = $doc->querySelector('form[role="search"]');
     expect($recherche->getAttribute('action'))->toBe(route('admin.catalogue.index'))->and($recherche->querySelector('input[name="recherche"]'))->not->toBeNull();
     ouvrirEnInterne(agentInterne('decideur'), route('admin.catalogue.index', ['recherche' => $site->public_number]))->assertOk()->assertSeeText($site->institution->name);
+    // Écrit comme l'écran l'affiche, ou comme on le tape.
+    ecoleATraiter();
+    foreach (['nº ', 'n° ', 'Nº', 'no ', "nº\u{a0}", '  '] as $devant) {
+        ouvrirEnInterne(agentInterne('decideur'), route('admin.catalogue.index', ['recherche' => $devant.$site->public_number]))->assertOk()->assertSeeText('Sites du catalogue (1)')->assertSeeText($site->institution->name);
+    }
     foreach (['relecteur', 'publication', 'gestionnaire_acces', 'assistance'] as $role) {
         ouvrirEnInterne(agentInterne($role), route('admin'))->assertOk()->assertDontSee('role="search"', false);
     }

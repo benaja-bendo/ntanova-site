@@ -11,6 +11,7 @@ use App\Models\CampusSectionProposal;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\Demandes\Motif;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -145,11 +146,11 @@ final class SuivreRubrique
         }
 
         if ($geste !== 'approuver') {
-            $donnees = Validator::make($champs, ['message' => 'required|string|max:500'], [
+            $texte = $geste === 'repondre' ? Validator::make($champs, ['message' => 'required|string|max:500'], [
                 'message.required' => 'Il manque le motif ou la réponse à transmettre.',
                 'message.max' => 'Ce texte est trop long : 500 caractères au plus.',
-            ])->validate();
-            $item->dialogue = [...($item->dialogue ?? []), ['geste' => $geste, 'texte' => $donnees['message'], 'le' => ContenuRubrique::jour()]];
+            ])->validate()['message'] : Motif::pour($geste, $champs);
+            $item->dialogue = [...($item->dialogue ?? []), ['geste' => $geste, 'texte' => $texte, 'le' => ContenuRubrique::jour()]];
         }
 
         if ($geste === 'repondre' && $mandat) {

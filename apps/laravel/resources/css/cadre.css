@@ -88,6 +88,10 @@
     .demande-liens { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; margin: 0; }
     .demande-liens a { display: inline-flex; align-items: center; min-height: 2.75rem; }
     .demande-ouverte > h2 { margin: 0; overflow-wrap: anywhere; }
+    /* Le clavier y arrive sans l'avoir demandé, et rien ne s'y active : pas de cadre. */
+    .demande-ouverte > h2:focus { outline: none; }
+    /* Un nom très long reste entier, en plus petit : le bouton reste à l'écran. */
+    .demande-ouverte > .nom-long { font-size: 1.125rem; }
     .demande-ouverte > .ligne-lieu { margin: 0 0 1rem; }
     @media (min-width: 64rem) {
         .a-traiter { grid-template-columns: minmax(18rem, 21.75rem) minmax(0, 1fr); }

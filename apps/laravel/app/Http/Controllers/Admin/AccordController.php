@@ -12,6 +12,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\PublicationAgreement;
+use App\Support\Demandes\Motif;
 use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -112,9 +113,11 @@ class AccordController extends Controller
         $permission = in_array($request->input('geste'), ['publier', 'retirer', 'annuler'], true) ? 'publier' : 'decider';
         abort_unless($request->user()->peutEnInterne($permission), 403);
         $champs = $request->validate(['revision' => 'required|integer|min:1', 'geste' => 'required|in:verifier,publier,refuser,retirer,annuler',
-            'motif' => 'required_if:geste,refuser,retirer|nullable|string|max:300', 'partout' => 'nullable|boolean']);
+            'motif' => 'nullable|string', 'partout' => 'nullable|boolean']);
         $item = PublicationAgreement::query()->findOrFail($id);
-        $action->traiter($request->user(), $id, $champs['geste'], $request->integer('revision'), $champs['motif'] ?? null, $request->boolean('partout'));
+        $motif = in_array($champs['geste'], ['refuser', 'retirer'], true)
+            ? Motif::lire($champs['motif'] ?? null, $item->note() ? 'Raison du retrait' : Motif::ACCORD, 'motif', 300) : null;
+        $action->traiter($request->user(), $id, $champs['geste'], $request->integer('revision'), $motif, $request->boolean('partout'));
 
         return ($item->note() ? to_route('admin.accords.site', [$item->campus_id, $item->section]) : to_route('admin.accords'))->with('status', match ($champs['geste']) {
             'publier' => 'C’est publié. La page publique se vérifie toute seule dans les cinq minutes.',
@@ -132,7 +135,7 @@ class AccordController extends Controller
         $terme = TexteRecherche::normaliser($texte);
 
         return Campus::query()->active()->publiques()->with('institution:id,name')
-            ->where(fn ($q) => $q->whereRaw('public_number::text = ?', [$texte])
+            ->where(fn ($q) => $q->whereRaw('public_number::text = ?', [TexteRecherche::numero($texte)])
                 ->when($terme !== '', fn ($choix) => $choix->orWhereHas('institution', fn ($ecole) => $ecole->whereRaw('strpos('.TexteRecherche::sql('name').', ?) > 0', [$terme]))))
             ->orderBy('public_number')->limit(10)->get()->toBase();
     }

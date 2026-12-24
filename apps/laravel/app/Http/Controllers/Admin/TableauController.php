@@ -42,25 +42,14 @@ class TableauController extends Controller
             'filtre' => $filtre,
             'place' => array_filter($place),
             'choisie' => $choisie !== null,
+            'reprise' => isset($champs['suite']),
             // Une décision vient de le dire, ou une erreur : pas une phrase de plus.
             'dejaTraitee' => isset($champs['demande']) && $choisie === null && ! $request->session()->has('errors') && ! $request->session()->has('status'),
             'ouverte' => $ouverte,
-            'demande' => $ouverte === null ? null : $ouvrir->handle($ouverte, $acteur, $gestes, $place + ['suite' => $this->suivante($lignes->pluck('cle')->all(), $ouverte->cle)]),
+            'demande' => $ouverte === null ? null : $ouvrir->handle($ouverte, $acteur, $gestes, $place + ['suite' => $demandes->voisine($acteur, $gestes, $filtre, $ouverte->cle)]),
             'catalogue' => $catalogue,
             'reperes' => $catalogue ? $listes->reperes() : null,
             'ecoles' => array_intersect(['relire', 'publier'], $gestes) !== [] ? $reponses->lire() : null,
         ]);
-    }
-
-    /**
-     * La ligne d'après, sinon celle d'avant : c'est là que la liste reprend.
-     *
-     * @param  list<string>  $cles
-     */
-    private function suivante(array $cles, string $ouverte): ?string
-    {
-        $rang = array_search($ouverte, $cles, true);
-
-        return $rang === false ? $cles[0] ?? null : $cles[$rang + 1] ?? $cles[$rang - 1] ?? null;
     }
 }
