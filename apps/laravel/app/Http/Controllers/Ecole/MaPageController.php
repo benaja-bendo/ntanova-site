@@ -22,6 +22,7 @@ use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
+use App\Support\Demandes\Place;
 use App\Support\Enseignement;
 use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
@@ -102,10 +103,10 @@ final class MaPageController extends Controller
 
         // Sans mandat, c'est NTanova : la carte ouvre l'écran où un accord reçu se note, se publie et se retire.
         $peutNoter = $mandat === null && $estPubliee && $acteur->peutEnInterne('publier');
-        $lienAccord = fn (RubriquePublique $section): string => $mandat ? AdressesEcole::accords($site, $section, $mandat) : route('admin.accords.site', [$site, $section]);
+        $lienAccord = fn (RubriquePublique $section): string => $mandat ? AdressesEcole::accords($site, $section, $mandat) : Place::garder(route('admin.accords.site', [$site, $section]));
 
-        $lienRubrique = fn (string $cle): string => AdressesEcole::rubrique($site, $cle, $mandat);
-        $lienFormations = AdressesEcole::formations($site, $mandat);
+        $lienRubrique = fn (string $cle): string => $mandat ? AdressesEcole::rubrique($site, $cle, $mandat) : Place::garder(AdressesEcole::rubrique($site, $cle, null));
+        $lienFormations = $mandat ? AdressesEcole::formations($site, $mandat) : Place::garder(AdressesEcole::formations($site, null));
 
         // Une demande publiée dit elle-même si les familles la voient ; celle qui coince passe devant.
         /** @param iterable<int, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement> $publiees */

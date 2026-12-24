@@ -29,8 +29,8 @@ final class SimulerOperationStructurelle
 {
     public const OPERATIONS = [
         'transferer_site' => 'Transférer ce site vers un autre établissement',
-        'fusionner_sites' => 'Fusionner ce site (source) dans un autre site (cible)',
-        'scinder_etablissement' => 'Scinder ce site vers un nouvel établissement autonome',
+        'fusionner_sites' => 'Fusionner ce site avec un autre site, qui resterait',
+        'scinder_etablissement' => 'Séparer ce site dans un nouvel établissement',
     ];
 
     /**
@@ -92,26 +92,25 @@ final class SimulerOperationStructurelle
 
         $risques = [];
         if ($litiges > 0) {
-            $risques[] = 'Un ou plusieurs litiges de gouvernance sont ouverts sur l’établissement source : toute opération structurelle devrait être gelée jusqu’à résolution.';
+            $risques[] = 'Un désaccord est ouvert sur qui représente cette école : attends qu’il soit réglé avant toute opération.';
         }
         if ($propositionsOuvertes > 0) {
-            $risques[] = $propositionsOuvertes.' proposition(s) ouverte(s) sur ce site risquent de devenir incohérentes si elles ne sont pas soldées avant bascule.';
+            $risques[] = $propositionsOuvertes.' proposition(s) en cours sur ce site : termine-les avant l’opération.';
         }
         if ($mandatsGlobauxSource > 0 || $titresGlobauxSource > 0) {
-            $risques[] = 'L’établissement source porte '.$mandatsGlobauxSource.' mandat(s) global(aux) et '.$titresGlobauxSource.' titre(s) de propriété global(aux) : détacher ce site réduit leur périmètre effectif.';
+            $risques[] = $mandatsGlobauxSource.' accès et '.$titresGlobauxSource.' titre(s) de propriété valent pour toute l’école de départ : ils ne vaudraient plus pour ce site.';
         }
         if ($accordsActifs > 0) {
-            $risques[] = $accordsActifs.' accord(s) de publication (téléphone/frais) sont liés à ce site : vérifier la validité du signataire après l’opération.';
+            $risques[] = $accordsActifs.' accord(s) pour le téléphone ou les prix sont liés à ce site : vérifie que la personne qui a dit oui représente toujours l’école.';
         }
         if ($invitationsOuvertes > 0 || $demandesRep > 0) {
-            $risques[] = 'Des invitations ('.$invitationsOuvertes.') ou demandes de représentation ('.$demandesRep.') en attente pointent sur ce site.';
+            $risques[] = $invitationsOuvertes.' invitation(s) et '.$demandesRep.' demande(s) de compte attendent encore pour ce site.';
         }
 
         $cibleInfo = null;
         $adresses = [
             'numero_source' => $source->public_number,
             'slug_source' => $source->public_slug,
-            'declencheur_bdd' => 'La contrainte PostgreSQL reserver_numero_public interdit de modifier un public_number déjà attribué sans procédure dédiée.',
         ];
 
         if ($operation === 'transferer_site' && $cibleInstitution) {
@@ -125,10 +124,10 @@ final class SimulerOperationStructurelle
                 'titres_globaux_cible' => $titresGlobauxCible,
             ];
             if ($mandatsGlobauxCible > 0 || $titresGlobauxCible > 0) {
-                $risques[] = 'L’établissement cible possède '.$mandatsGlobauxCible.' mandat(s) global(aux) et '.$titresGlobauxCible.' titre(s) global(aux) qui couvriraient automatiquement ce site après transfert.';
+                $risques[] = 'Dans l’école d’arrivée, '.$mandatsGlobauxCible.' accès et '.$titresGlobauxCible.' titre(s) de propriété couvriraient automatiquement ce site après transfert.';
             }
             if ($source->public_number) {
-                $adresses['effet_adresse'] = 'Le numéro nº '.$source->public_number.' reste sur ce site ; si le slug change avec le nouveau nom d’école, un alias 301 sera nécessaire.';
+                $adresses['effet_adresse'] = 'Le numéro nº '.$source->public_number.' reste sur ce site. Si l’adresse change avec le nouveau nom, l’ancienne devra y mener.';
             }
         } elseif ($operation === 'fusionner_sites' && $cibleSite) {
             $cibleSite->loadMissing('institution');
@@ -140,17 +139,17 @@ final class SimulerOperationStructurelle
                 'publication' => $cibleSite->publication->value,
             ];
             if ($source->public_number && $cibleSite->public_number && $source->public_number !== $cibleSite->public_number) {
-                $risques[] = 'Conflit de deux numéros publics distincts (nº '.$source->public_number.' et nº '.$cibleSite->public_number.') : un seul numéro survivra, l’autre devra rediriger durablement via campus_aliases (301).';
+                $risques[] = 'Les deux pages ont chacune leur numéro (nº '.$source->public_number.' et nº '.$cibleSite->public_number.') : un seul restera, et l’autre adresse devra toujours y mener.';
             }
             if ($source->institution_id !== $cibleSite->institution_id) {
-                $risques[] = 'Les deux sites appartiennent à des établissements différents : risque de mélange d’historique, de mandats et de questions de familles.';
+                $risques[] = 'Les deux sites sont dans deux établissements différents : l’historique, les accès et les questions des familles risquent de se mélanger.';
             }
             if ($questions > 0) {
-                $risques[] = $questions.' question(s) de familles sont attachées au site source : prévoir leur conservation lisible sans exposer le fil à un mauvais destinataire.';
+                $risques[] = $questions.' question(s) de familles sont liées à ce site : elles devront rester lisibles, sans arriver à la mauvaise personne.';
             }
             $adresses['effet_adresse'] = $source->public_number
-                ? 'Le nº '.$source->public_number.' devra être archivé en alias vers le site cible ('.($cibleSite->public_number ? 'nº '.$cibleSite->public_number : 'brouillon').').'
-                : 'Le site source est en brouillon sans numéro public : aucune redirection publique à maintenir.';
+                ? 'Le nº '.$source->public_number.' ne servirait plus : son adresse mènerait à la page qui reste ('.($cibleSite->public_number ? 'nº '.$cibleSite->public_number : 'encore en brouillon').').'
+                : 'Ce site est en brouillon, sans numéro : aucune adresse publique à garder.';
         } elseif ($operation === 'scinder_etablissement') {
             $autresSites = Campus::query()->where('institution_id', $source->institution_id)->whereKeyNot($source->id)->count();
             $cibleInfo = [
@@ -158,11 +157,11 @@ final class SimulerOperationStructurelle
                 'autres_sites_restants' => $autresSites,
             ];
             if ($autresSites === 0) {
-                $risques[] = 'Ce site est le seul site de son établissement : une scission n’a d’intérêt que sur un établissement multi-sites.';
+                $risques[] = 'C’est le seul site de cet établissement : il n’y a rien à séparer.';
             }
             $adresses['effet_adresse'] = $source->public_number
-                ? 'Le site conserve son nº '.$source->public_number.' ; le mot de la direction commun devra être vérifié sur les deux établissements résultants.'
-                : 'Site en brouillon sans numéro public : séparation sans impact SEO.';
+                ? 'Le site conserve son nº '.$source->public_number.'. Le mot de la direction, commun aujourd’hui, sera à vérifier dans les deux établissements.'
+                : 'Ce site est en brouillon, sans numéro : aucune adresse publique ne changerait.';
         }
 
         return [

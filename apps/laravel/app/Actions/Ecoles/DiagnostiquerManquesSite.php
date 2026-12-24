@@ -113,11 +113,11 @@ final class DiagnostiquerManquesSite
         $suivisOuverts['total'] = array_sum($suivisOuverts);
 
         $recommandation = match (true) {
-            $site->publication === Publication::Retiree => 'Fiche retirée : aucune relance publique ni mission de collecte n’est utile sans décision de réouverture.',
+            $site->publication === Publication::Retiree => 'La page est retirée : ne relance pas l’école tant que personne n’a décidé de la rouvrir.',
             $suivisOuverts['missions_ouvertes'] > 0 => 'Une mission terrain est déjà ouverte sur ce site : ne pas en ouvrir une seconde en doublon.',
-            $suivisOuverts['total'] > 0 => 'Des démarches sont déjà en cours sur ce site : les clôturer ou demander une précision à distance avant d’ouvrir une nouvelle relance.',
-            $aDirection => 'L’école dispose déjà d’un compte actif : privilégier la demande directe via son espace ou un appel avant tout déplacement terrain.',
-            default => 'Aucun suivi ouvert : vérifier d’abord les contacts privés disponibles pour une relance à distance avant un éventuel passage terrain.',
+            $suivisOuverts['total'] > 0 => 'Des démarches sont déjà en cours sur ce site : termine-les, ou pose ta question à distance, avant d’en ouvrir une autre.',
+            $aDirection => 'L’école a un compte : passe par son espace ou appelle-la, avant d’envoyer quelqu’un.',
+            default => 'Rien n’est en cours : essaie d’abord une relance à distance, avant d’envoyer quelqu’un.',
         };
 
         return [

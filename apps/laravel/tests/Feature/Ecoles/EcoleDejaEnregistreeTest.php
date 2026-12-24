@@ -105,7 +105,7 @@ test('une école sans ressemblance se crée en une étape', function (string $no
 test('« C’est la même » ouvre la fiche existante sans rien créer', function () {
     $connue = ecoleConnue('École des Tourterelles');
     $this->followingRedirects()->post(route('admin.catalogue.creer'), nouvelleEcole('Ecole Tourterelle', ['reponse' => 'meme:'.$connue->id]))
-        ->assertOk()->assertSeeText('Dossier · École des Tourterelles')->assertSeeText('Rien n’a été créé');
+        ->assertOk()->assertSee('class="tete-dossier"', false)->assertSeeText('École des Tourterelles')->assertSeeText('Rien n’a été créé');
     expect(Institution::count())->toBe(1)->and(Campus::count())->toBe(1);
 });
 

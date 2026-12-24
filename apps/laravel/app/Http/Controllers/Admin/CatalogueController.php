@@ -6,10 +6,12 @@ use App\Actions\Ecoles\DiagnostiquerManquesSite;
 use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\SimulerOperationStructurelle;
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Formations\ElementFormation;
 use App\Actions\Messages\Formulaire;
 use App\Actions\Messages\MenerAUneEcole;
 use App\Actions\Pages\NiveauDePage;
 use App\Actions\Pages\NoterOui;
+use App\Actions\Pages\RenseignementsPublics;
 use App\Actions\Pilotage\DemandesATraiter;
 use App\Actions\Pilotage\ListesDuCatalogue;
 use App\Actions\Pilotage\OuvrirDossier;
@@ -139,7 +141,9 @@ final class CatalogueController extends Controller
         VerifierRepresentationSite $representation,
         OuvrirDossier $dossier,
     ): View {
-        $site->load(['institution', 'cycles' => fn ($q) => $q->actifs(), 'programs' => fn ($q) => $q->actifs()]);
+        $site->load('institution');
+        // Avant tout le reste : la page publique et le diagnostic lisent les mêmes formations, une seule fois.
+        RenseignementsPublics::charger($site);
 
         $peutVoirContactsPrives = $request->user()->roles()
             ->whereIn('name', ['administrateur', 'fondateur'])
@@ -154,11 +158,21 @@ final class CatalogueController extends Controller
             ->get();
 
         $rubriques = CampusSectionProposal::query()->where('campus_id', $site->id)->latest('updated_at')->limit(15)->get();
-        $formations = ProgramProposal::query()->where('campus_id', $site->id)->latest('updated_at')->limit(15)->get();
+        $formations = ProgramProposal::query()->with('formation')->where('campus_id', $site->id)->latest('updated_at')->limit(15)->get();
         $horaires = PageProposal::query()->where('campus_id', $site->id)->latest('updated_at')->limit(10)->get();
         $accords = PublicationAgreement::query()->where('campus_id', $site->id)->latest('updated_at')->limit(10)->get();
         $publications = CampusPublicationProposal::query()->where('campus_id', $site->id)->latest('updated_at')->limit(10)->get();
         $missions = RelayMission::query()->with('relais:id,name')->where('campus_id', $site->id)->latest('created_at')->limit(10)->get();
+
+        // Les derniers changements, tous confondus : ce qui a changé, où il en est, quand.
+        $changements = collect([...$rubriques, ...$formations, ...$horaires, ...$accords, ...$publications])->sortByDesc('updated_at')->take(8)
+            ->map(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement|CampusPublicationProposal $item): array => ['titre' => match (true) {
+                $item instanceof CampusSectionProposal => CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? 'Rubrique',
+                $item instanceof ProgramProposal => ElementFormation::resume($item),
+                $item instanceof PageProposal => 'Horaires : '.PageProposal::libelle($item->shifts),
+                $item instanceof PublicationAgreement => $item->section->titre(),
+                default => 'Première publication de la page',
+            }, 'etat' => $item->etat(), 'quand' => $item->updated_at])->values();
 
         $distinction = Activity::query()->where('log_name', 'ecoles')->where('event', 'ecole_distincte')
             ->where('subject_type', $site->getMorphClass())->where('subject_id', $site->id)->first()?->getProperty('raison');
@@ -221,12 +235,8 @@ final class CatalogueController extends Controller
             'site',
             'peutVoirContactsPrives',
             'signalements',
-            'rubriques',
-            'formations',
-            'horaires',
-            'accords',
-            'publications',
             'missions',
+            'changements',
             'diagnostic',
             'distinction',
             'simOperation',

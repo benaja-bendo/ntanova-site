@@ -6,6 +6,8 @@ use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\PresenterSite;
 use App\Enums\Publication;
 use App\Models\Campus;
+use App\Models\SchoolInvitation;
+use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\Demandes\Geste;
 use App\Support\Demandes\Place;
@@ -27,6 +29,7 @@ final class OuvrirDossier
         private ReponsesDesEcoles $ecoles,
         private VerifierRepresentationSite $representation,
         private PresenterSite $presenter,
+        private RubriquesDuDossier $rubriques,
     ) {}
 
     /**
@@ -51,11 +54,16 @@ final class OuvrirDossier
         // Celle que cette personne peut faire avancer passe devant celle qui attend quelqu'un d'autre.
         $ouverte = $choisie ?? $trouver($adresse['suite'] ?? null) ?? $trouver($origine?->demande)
             ?? $toutes->firstWhere('empechement', null) ?? $toutes->first();
+        $publique = $this->presenter->handle($site, []);
+        $attentes = $this->rubriques->attentes($site);
+        $manques = $this->rubriques->manques($site, $publique, $gestes, $ici, $attentes);
         $place = array_filter(['page' => $lignes->currentPage() > 1 ? $lignes->currentPage() : null, 'dossier' => $site->id, 'venue' => $venue]);
 
         return [
             'etat' => $this->etat($site),
-            'publique' => $this->presenter->handle($site, []),
+            'publique' => $publique,
+            'groupes' => $this->rubriques->groupes($site, $publique, $gestes, $ici, $attentes),
+            'manques' => $manques,
             'aUnCompte' => $this->representation->aUnCompte($site),
             'lignes' => $lignes,
             'ouverte' => $ouverte,
@@ -63,9 +71,12 @@ final class OuvrirDossier
             'choisir' => fn (string $cle): string => (new Place(page: $place['page'] ?? null, demande: $cle, dossier: $site->id, venue: $venue))->ouverte().'#decision',
             // Une décision vient de le dire, ou une erreur : pas une phrase de plus.
             'dejaTraitee' => isset($adresse['demande']) && $choisie === null && ! $request->session()->has('errors') && ! $request->session()->has('status'),
-            'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici) : null,
+            'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici, $manques) : null,
             'chezEcole' => $this->ecoles->pourSite($site, in_array('publier', $gestes, true)),
             'ici' => $ici,
+            'comptes' => SchoolMembership::query()->enCours()->covering($site)->with('user:id,name')->oldest()->get(),
+            'invitations' => SchoolInvitation::query()->encoreOffertes()->where('institution_id', $site->institution_id)
+                ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))->get(['id', 'role', 'expires_at']),
             'gestes' => $gestes,
             'retour' => $origine
                 ? ['adresse' => $origine->ligne(), 'libelle' => $origine->libelle()]
@@ -90,12 +101,14 @@ final class OuvrirDossier
         return $origine;
     }
 
-    /** @return array{libelle: string, ton: string, enLigne: bool} */
+    /** @return array{familles: string, libelle: string, ton: string, enLigne: bool} */
     private function etat(Campus $site): array
     {
         $etat = $this->enLigne($site) || $site->publication !== Publication::Publiee ? $site->publication->value : Publication::Brouillon->value;
 
-        return ['libelle' => self::ETATS[$etat], 'ton' => self::TONS[$etat], 'enLigne' => $this->enLigne($site)];
+        return ['familles' => match ($etat) {
+            'publiee' => 'Ce que voient les familles', 'retiree' => 'Ce que contenait la page', default => 'Ce que verront les familles'
+        }, 'libelle' => self::ETATS[$etat], 'ton' => self::TONS[$etat], 'enLigne' => $this->enLigne($site)];
     }
 
     private function enLigne(Campus $site): bool
@@ -107,17 +120,19 @@ final class OuvrirDossier
      * Rien n'attend de décision : ce qu'on peut faire de mieux pour cette page, ou qui doit agir avant.
      *
      * @param  list<string>  $gestes
+     * @param  array<string, array{bouton: string, adresse: ?string}>  $manques
      * @return array{phrase: ?string, geste: ?Geste, attend: ?string}
      */
-    private function ensuite(Campus $site, array $gestes, Place $ici): array
+    private function ensuite(Campus $site, array $gestes, Place $ici, array $manques): array
     {
         $dire = fn (?string $phrase, ?Geste $geste = null, ?string $attend = null): array => compact('phrase', 'geste', 'attend');
         $relire = in_array('relire', $gestes, true);
         $vers = fn (string $libelle, string $route): Geste => new Geste($libelle, $ici->sur(route($route, $site)), lien: true);
 
         if ($site->publication === Publication::Retiree) {
-            return $dire('Cette page est retirée : les familles ne voient plus cette école.', null,
-                in_array('publier', $gestes, true) ? null : 'Une autre personne doit la reprendre en brouillon.');
+            return in_array('publier', $gestes, true)
+                ? $dire('Cette page est retirée : les familles ne voient plus cette école. Pour la reprendre en brouillon, ouvre « Gestes rares », plus bas.')
+                : $dire('Cette page est retirée : les familles ne voient plus cette école.', null, 'Une autre personne doit la reprendre en brouillon.');
         }
         if ($site->private_status !== 'ouvert') {
             return $dire('L’espace de cette école est fermé pour l’instant : rien ne se prépare ici.');
@@ -136,8 +151,12 @@ final class OuvrirDossier
             return $dire('Les familles ne voient pas encore cette école.', $vers('Préparer la première publication', 'admin.catalogue.publier.voir'));
         }
 
+        // Le premier manque que cette personne peut combler ; une page complète se corrige.
+        $premier = array_find($manques, fn (array $manque): bool => $manque['adresse'] !== null);
+        $geste = $premier ? new Geste($premier['bouton'], (string) $premier['adresse'], lien: true) : $vers('Préparer une correction', 'admin.rubriques.ma-page');
+
         return in_array('publier_sans_compte', $gestes, true)
-            ? $dire('Cette école n’a pas de compte : tu complètes toi-même, en notant d’où vient le renseignement.', $vers('Compléter la page', 'admin.rubriques.ma-page'))
-            : $dire('Cette école n’a pas de compte. Tu prépares, une autre personne décide.', $vers('Compléter la page', 'admin.rubriques.ma-page'));
+            ? $dire('Cette école n’a pas de compte : tu complètes toi-même, en notant d’où vient le renseignement.', $geste)
+            : $dire('Cette école n’a pas de compte. Tu prépares, une autre personne décide.', $geste);
     }
 }

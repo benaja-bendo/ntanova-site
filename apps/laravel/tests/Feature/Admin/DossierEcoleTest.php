@@ -1,14 +1,20 @@
 <?php
 
+use App\Actions\Ecoles\SimulerOperationStructurelle;
 use App\Actions\Pilotage\DemandesATraiter;
+use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\Campus;
 use App\Models\CampusCycle;
+use App\Models\CampusFee;
 use App\Models\CampusProgram;
+use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\GovernanceCase;
 use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
+use App\Models\RelayMission;
 use App\Models\SchoolMembership;
+use App\Models\SchoolReport;
 use App\Models\User;
 use App\Support\Demandes\Place;
 use Dom\HTMLDocument;
@@ -130,13 +136,14 @@ test('un seul bouton plein, et il change avec l’état de l’école', function
     $brouillon = Campus::factory()->brouillon()->create(['city' => 'Dolisie']);
     $retiree = ecoleATraiter(['publication' => 'retiree', 'retired_at' => now()]);
 
-    expect(boutonsPleins($page = dossier($agent, $sansCompte)))->toBe(['Compléter la page'])
+    expect(boutonsPleins($page = dossier($agent, $sansCompte)))->toBe(['Ajouter les horaires'])
         ->and(texteDe($page))->toContain('Rien n’attend ta décision ici')->toContain('tu complètes toi-même')
         ->and(boutonsPleins($page = dossier($agent, $avecCompte)))->toBe(['Préparer une correction'])
         ->and(texteDe($page))->toContain('l’école la confirme avant toute publication')
         ->and(boutonsPleins(dossier($agent, $brouillon)))->toBe(['Préparer la première publication'])
         ->and(boutonsPleins($page = dossier($agent, $retiree)))->toBe([])
-        ->and(texteDe($page))->toContain('les familles ne voient plus');
+        ->and(texteDe($page))->toContain('les familles ne voient plus')->toContain('Ce que contenait la page')
+        ->and($page->querySelectorAll('[data-rubrique] a, [data-manque]')->length)->toBe(0);
 });
 
 test('quand personne ne peut agir ici, le dossier dit qui doit agir', function () {
@@ -350,4 +357,172 @@ test('une école en brouillon se publie depuis son dossier, et l’on y revient'
     expect($lien)->toContain('dossier');
     $ecran = ouvrirEnInterne($agent, $lien)->assertOk();
     expect(HTMLDocument::createFromString($ecran->getContent(), LIBXML_NOERROR)->querySelector('.retour-a-traiter a')->getAttribute('href'))->toContain(route('admin.catalogue.site', $site));
+});
+
+/* ---- Ce que voient les familles, et ce qui reste privé ---- */
+
+function bloc(HTMLDocument $page, string $nom): string
+{
+    return trim((string) preg_replace('/\s+/u', ' ', $page->querySelector("main [data-bloc=\"{$nom}\"]")?->textContent ?? ''));
+}
+
+test('les rubriques se lisent en quatre groupes, avec ce que les familles voient et ce qui change', function () {
+    $site = ecoleATraiter(['shifts' => ['soir'], 'landmark' => 'Derrière le marché', 'public_phone' => '242060000000', 'public_phone_agreed_on' => '2026-10-01']);
+    CampusCycle::factory()->create(['campus_id' => $site->id, 'cycle' => 'primaire']);
+    CampusFee::factory()->create(['campus_id' => $site->id, 'cycle' => 'primaire']);
+    rubriqueATraiter('envoyee', ['site' => $site]);
+    $page = dossier($agent = agentInterne('fondateur'), $site);
+    $titres = array_map(fn ($h) => trim($h->textContent), iterator_to_array($page->querySelectorAll('[data-bloc="familles"] h3')));
+    expect($titres)->toBe(['Identité et lieu', 'Offre et pédagogie', 'Inscriptions et contacts', 'Confiance et vie de l’école'])
+        ->and($page->querySelectorAll('[data-bloc="familles"] [data-rubrique]')->length)->toBe(13)
+        ->and(bloc($page, 'familles'))->toContain('Derrière le marché')->toContain('Primaire')->toContain('Le soir')->toContain('+242060000000')->toContain('Rien pour l’instant');
+    $mot = $page->querySelector('[data-rubrique="mot_direction"]');
+    expect($mot->textContent)->toContain('Changement en attente')
+        ->and(substr_count(bloc($page, 'familles'), 'Changement en attente'))->toBe(1);
+    // Chaque rubrique s'ouvre, et ramène ici.
+    foreach ($page->querySelectorAll('[data-rubrique] a') as $lien) {
+        $ecran = HTMLDocument::createFromString(ouvrirEnInterne($agent, $lien->getAttribute('href'))->assertOk()->getContent(), LIBXML_NOERROR);
+        expect($ecran->querySelector('.retour-a-traiter a')?->getAttribute('href'))->toBe(route('admin.catalogue.site', $site), $lien->getAttribute('href'));
+    }
+    // Un droit absent ne laisse pas un lien refusé.
+    $page = dossier($decideur = agentInterne('decideur'), $site);
+    foreach ($page->querySelectorAll('.dossier-ecole a, [data-bloc="prive"] a') as $lien) {
+        if (str_starts_with($lien->getAttribute('href'), route('admin'))) {
+            ouvrirEnInterne($decideur, $lien->getAttribute('href'))->assertOk();
+        }
+    }
+});
+
+test('ce qui manque aux familles suit les mêmes règles que les listes d’écoles', function () {
+    $agent = agentInterne('fondateur');
+    $vide = ecoleATraiter();
+    $manques = fn (Campus $site): array => array_map(fn ($li) => $li->getAttribute('data-manque'), iterator_to_array(dossier($agent, $site)->querySelectorAll('[data-manque]')));
+    expect($manques($vide))->toBe(['horaires', 'prix', 'contact', 'photo']);
+
+    $complete = ecoleATraiter(['shifts' => ['matin'], 'public_phone' => '242060000000', 'public_phone_agreed_on' => '2026-10-01']);
+    CampusCycle::factory()->create(['campus_id' => $complete->id, 'cycle' => 'primaire']);
+    CampusFee::factory()->create(['campus_id' => $complete->id, 'cycle' => 'primaire']);
+    expect($manques($complete))->toBe(['photo']);
+
+    // Les horaires n'existent que dans un groupe ; un accord fini ne montre plus de prix.
+    $autrement = ecoleATraiter();
+    CampusCycle::factory()->create(['campus_id' => $autrement->id, 'cycle' => 'autre_formation']);
+    CampusProgram::factory()->create(['campus_id' => $autrement->id, 'sessions' => [['code' => 'G1', 'slots' => [['day' => 1, 'start' => '18:00', 'end' => '20:00']]]]]);
+    accordATraiter('constate', ['campus_id' => $autrement->id, 'section' => 'frais', 'payload' => ['tarifs' => [], 'fin' => '2020-01-01']]);
+    expect($manques($autrement))->toBe(['prix', 'contact', 'photo']);
+
+    // Sans compte, le bouton plein ajoute le premier manque ; la page complète propose une correction.
+    expect(boutonsPleins(dossier($agent, $vide)))->toBe(['Ajouter les horaires'])->and(boutonsPleins(dossier($agent, $complete)))->toBe(['Ajouter une photo']);
+});
+
+test('« Ma page » ouverte depuis le dossier garde le chemin du retour, rubrique par rubrique', function () {
+    $agent = agentInterne('fondateur');
+    $dossier = route('admin.catalogue.site', $site = ecoleATraiter());
+    $pli = array_find(iterator_to_array(dossier($agent, $site)->querySelectorAll('.pli-dossier a')), fn ($a): bool => str_contains($a->textContent, 'Masquer d’urgence'));
+    $page = HTMLDocument::createFromString(ouvrirEnInterne($agent, $pli->getAttribute('href'))->assertOk()->getContent(), LIBXML_NOERROR);
+    expect($page->querySelector('.retour-a-traiter a')?->getAttribute('href'))->toBe($dossier);
+    foreach (['mot_direction', 'telephone', 'formations'] as $cle) {
+        $lien = array_find(iterator_to_array($page->querySelectorAll('main a')), fn ($a): bool => str_contains($a->getAttribute('href'), $cle));
+        $ecran = HTMLDocument::createFromString(ouvrirEnInterne($agent, $lien->getAttribute('href'))->assertOk()->getContent(), LIBXML_NOERROR);
+        expect($ecran->querySelector('.retour-a-traiter a')?->getAttribute('href'))->toBe($dossier, $cle);
+    }
+});
+
+test('un manque déjà proposé ne se propose pas une deuxième fois', function () {
+    $site = ecoleATraiter();
+    rubriqueATraiter('envoyee', ['site' => $site, 'section' => 'enseignement']);
+    $ligne = dossier(agentInterne('fondateur'), $site)->querySelector('[data-manque="horaires"]');
+    expect($ligne?->textContent)->toContain('Changement en attente')->and($ligne->querySelector('a'))->toBeNull();
+});
+
+test('le privé reste dans son bloc, et se dit privé', function () {
+    $site = ecoleATraiter(['signboard_phone' => '242068887766', 'public_phone' => '242060000000', 'public_phone_agreed_on' => '2026-10-01', 'latitude' => -4.8, 'longitude' => 11.8, 'position_source' => 'carte_en_ligne',
+        'provenance_notes' => [['origin' => 'signalement', 'source_label' => 'Appel reçu', 'source_reference' => 'NT-REF', 'source_date' => '2026-12-01', 'saisi_le' => '2026-12-02']]]);
+    $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $page = dossier(agentInterne('administrateur'), $site);
+    $prive = bloc($page, 'prive');
+    expect($prive)->toContain('visible par NTanova seulement')->toContain($mandat->user->name)->toContain('+242068887766')
+        ->toContain('Position prise sur une carte en ligne')->toContain('Signalement vérifié d’un visiteur')->toContain('Appel reçu')->toContain('NT-REF');
+    $page->querySelector('[data-bloc="prive"]')->remove();
+    expect(texteDe($page))->not->toContain($mandat->user->name)->not->toContain('242068887766')->not->toContain('NT-REF');
+
+    // Qui n'a pas ce droit sait qu'un compte existe, sans nom ni numéro.
+    $page = dossier(agentInterne('decideur'), $site);
+    expect(texteDe($page))->toContain('Directeur')->not->toContain($mandat->user->name)->not->toContain('242068887766');
+});
+
+test('aucun mot technique ni accent manquant, dans tous les états', function () {
+    $agent = agentInterne('fondateur');
+    $bruts = ['a_verifier', 'publiee', 'retiree', 'carte_en_ligne', 'declaration_ecole', 'administration', 'admin ', 'field', 'terminee', 'annulee', 'ouverte ·',
+        '[info]', '[utile]', '[bloquant]', 'PostgreSQL', 'public_number', 'alias publics', 'titres globaux', 'demandes representation', 'Non géolocalisé (publiable'];
+    $lire = function (Campus $site, array $adresse = []) use ($agent, $bruts): string {
+        $page = dossier($agent, $site, $adresse);
+        $textes = $page->querySelector('main')->textContent;
+        foreach ($bruts as $brut) {
+            expect($textes)->not->toContain($brut);
+        }
+        // Aucun code avec un tiret bas, aucune valeur entre crochets, sauf dans une saisie.
+        expect(preg_match_all('/\b[a-z]+_[a-z_]+\b|\[[a-z_]+\]/u', $textes, $vus))->toBe(0, implode(', ', $vus[0] ?? []));
+
+        return $textes;
+    };
+    foreach (['brouillon', 'publiee', 'retiree'] as $etat) {
+        foreach (['ouvert', 'suspendu', 'a_verifier'] as $prive) {
+            $lire(ecoleATraiter(['publication' => $etat, 'private_status' => $prive] + ($etat === 'retiree' ? ['retired_at' => now()] : [])));
+        }
+    }
+    foreach ([null, 'administration', 'admin', 'relais', 'field', 'school', 'import', 'inconnu_demain'] as $origine) {
+        $lire(ecoleATraiter(['origin' => $origine, 'profile_source' => $origine]));
+    }
+    foreach ([...array_keys(CampusPublicationProposal::ORIGINES), 'autre_source_documentee', null] as $origine) {
+        $lire(ecoleATraiter(['profile_source' => $origine, 'provenance_notes' => [['origin' => $origine, 'source_date' => '2026-12-01', 'saisi_le' => '2026-12-02']]]));
+    }
+    foreach ([...array_keys(ContenuRubrique::SOURCES_POSITION), 'autre_carte'] as $source) {
+        $lire(ecoleATraiter(['latitude' => -4.8, 'longitude' => 11.8, 'position_source' => $source]));
+    }
+    $site = ecoleATraiter();
+    foreach (array_keys(RelayMission::ETATS) as $etat) {
+        RelayMission::query()->forceCreate(['relay_id' => User::factory()->create()->id, 'campus_id' => $site->id, 'title' => 'Vérifier le lieu', 'city' => 'Pointe-Noire', 'instructions' => 'Aller voir', 'amount_xaf' => 0, 'assigned_by' => $agent->id,
+            'status' => $etat, 'closed_at' => $etat === 'ouverte' ? null : now(), 'closed_by' => $etat === 'ouverte' ? null : $agent->id]);
+    }
+    foreach (array_keys(SchoolReport::SOURCES) as $origine) {
+        SchoolReport::factory()->create(['origin' => $origine, 'status' => 'rattache', 'campus_id' => $site->id]);
+    }
+    expect($lire($site))->toContain('Terminée (validée)')->toContain('Annulée');
+    $autre = ecoleATraiter();
+    foreach (array_keys(SimulerOperationStructurelle::OPERATIONS) as $operation) {
+        expect($lire($site, ['sim_operation' => $operation, 'sim_cible_ecole' => $autre->institution_id, 'sim_cible_site' => $autre->id]))->toContain('Simulation seule — aucune donnée modifiée');
+    }
+});
+
+test('aucun état d’une demande ne laisse un mot technique dans le dossier', function (string $source, string $etat) {
+    [, $item] = demandeDe($source, $etat);
+    if ($site = siteDe($item)) {
+        $textes = dossier(agentInterne('fondateur'), $site)->querySelector('main')->textContent;
+        expect(preg_match_all('/\b[a-z]+_[a-z_]+\b|\[[a-z_]+\]/u', $textes, $vus))->toBe(0, implode(', ', $vus[0] ?? []));
+    } else {
+        // Une aide de compte ou un désaccord n'est pas rattaché à un site : aucun dossier à lire.
+        expect($source)->toBeIn(['gouvernance', 'assistance']);
+    }
+})->with('sources et états');
+
+test('l’historique et les gestes rares restent repliés, et mènent au bon endroit', function () {
+    $item = rubriqueATraiter('refusee');
+    $agent = agentInterne('fondateur');
+    $page = dossier($agent, $item->campus);
+    $plis = [];
+    foreach ($page->querySelectorAll('main > details') as $pli) {
+        $plis[] = trim($pli->querySelector('summary')->textContent);
+        expect($pli->hasAttribute('open'))->toBeFalse();
+    }
+    expect($plis)->toHaveCount(2)->and($plis[0])->toStartWith('Historique')->and($plis[1])->toStartWith('Gestes rares');
+    $liens = array_map(fn ($a) => $a->getAttribute('href'), iterator_to_array($page->querySelectorAll('main > details a')));
+    expect($liens)->toContain(route('admin.historique', ['site' => $item->campus_id]))->toContain(route('admin.publication.index'));
+    foreach ($liens as $lien) {
+        ouvrirEnInterne($agent, $lien)->assertOk();
+    }
+    // Une simulation demandée s'ouvre sur son résultat, sans perdre d'où l'on vient.
+    $page = dossier($agent, $item->campus, ['sim_operation' => 'scinder_etablissement', 'ecoles' => ['recherche' => 'Palmiers']]);
+    expect($page->querySelector('#simulation-structurelle')->closest('details')->hasAttribute('open'))->toBeTrue()
+        ->and($page->querySelector('#simulation-structurelle form input[name="ecoles[recherche]"]')?->getAttribute('value'))->toBe('Palmiers');
 });

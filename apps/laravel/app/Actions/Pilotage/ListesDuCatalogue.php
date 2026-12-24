@@ -41,11 +41,26 @@ final class ListesDuCatalogue
         // Un brouillon peut manquer de tout : seules les pages en ligne comptent, sauf pour le niveau, utile avant.
         $liste === 'cycle' ? $sites->active() : $sites->publiques()->ouvert();
 
+        return $this->selon($sites, $liste);
+    }
+
+    /** Cette école est-elle concernée ? La même règle que la liste, même avant sa première publication. */
+    public function manque(Campus $site, string $liste): bool
+    {
+        return $this->selon(Campus::query()->whereKey($site->id), $liste, $site)->exists();
+    }
+
+    /**
+     * @param  Builder<Campus>  $sites
+     * @return Builder<Campus>
+     */
+    private function selon(Builder $sites, string $liste, ?Campus $seul = null): Builder
+    {
         return match ($liste) {
             'en_ligne' => $sites,
             'horaires' => $sites->whereJsonLength('shifts', 0)->whereDoesntHave('programs', fn (Builder $q) => $q->whereIn('id', $this->avecGroupeHoraire())),
             'prix' => $sites->whereDoesntHave('fees', fn (Builder $q) => $q->whereIn('id', CampusFee::query()->actifs()->select('campus_fees.id')))
-                ->whereNotIn('campuses.id', $this->prixAccordes()),
+                ->whereNotIn('campuses.id', $this->prixAccordes($seul)),
             'position' => $sites->where(fn (Builder $q) => $q->whereNull('latitude')->orWhereNull('longitude')),
             'cycle' => $sites->whereDoesntHave('cycles', fn (Builder $q) => $q->whereNull('retired_at')),
             'confirmees' => $sites->whereIn('campuses.id', $this->confirmees()),
@@ -62,9 +77,9 @@ final class ListesDuCatalogue
 
     /** La grille d'un accord est chiffrée : sa date de fin ne se lit qu'ici, en une seule lecture.
      * @return list<string> */
-    private function prixAccordes(): array
+    private function prixAccordes(?Campus $seul): array
     {
-        return array_values(PublicationAgreement::query()->affiches()->where('section', RubriquePublique::Frais)->get()
+        return array_values(PublicationAgreement::query()->affiches()->where('section', RubriquePublique::Frais)->when($seul, fn ($q) => $q->where('campus_id', $seul?->id))->get()
             ->reject(fn (PublicationAgreement $accord): bool => $accord->expire())->pluck('campus_id')->all());
     }
 
