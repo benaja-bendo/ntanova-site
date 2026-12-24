@@ -1,5 +1,5 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page :titre="\App\Models\SchoolEnquiry::SUJETS[$message->topic]" :ecole="$mandat->institution ?? null">
+<x-mise-en-page :mandat="$mandat ?? null" :titre="\App\Models\SchoolEnquiry::SUJETS[$message->topic]" :ecole="$mandat->institution ?? null">
     @isset ($mandat)
         <x-contexte :mandat="$mandat"/>
         <a class="lien-compte" href="{{ AdressesEcole::questions($mandat) }}">Questions reçues</a>

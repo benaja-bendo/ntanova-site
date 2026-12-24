@@ -18,82 +18,57 @@ test('un compte non confirmé est renvoyé à l’avis de confirmation', functio
         ->assertRedirect(route('verification.notice'));
 });
 
-test('un compte confirmé voit son nom, son adresse et le même habillage public NTanova (hors indexation)', function () {
+test('un compte confirmé voit son nom, son adresse, sa sortie et le chemin du site public (hors indexation)', function () {
     $user = User::factory()->create(['name' => 'Personne Fictive', 'email' => 'personne.fictive@example.test']);
 
     $this->actingAs($user)
         ->get(route('mon-compte'))
         ->assertOk()
         ->assertSee('<meta name="robots" content="noindex">', false)
-        ->assertSee('class="bandeau"', false)
-        ->assertSee('class="pied"', false)
-        ->assertSeeText('Écoles et formations')
-        ->assertSeeText('S’orienter')
-        ->assertSeeText('Pour les écoles')
+        ->assertSee('NTanova, accueil du site')
+        ->assertSee('href="'.route('accueil').'"', false)
+        ->assertSeeText('Voir le site')
         ->assertDontSeeText('Espace école')
         ->assertSee('Personne Fictive')
         ->assertSee('personne.fictive@example.test')
         ->assertSee('Se déconnecter');
 });
 
-test('un directeur garde les trois piliers stables, un lien Espace école vers son site et aucun doublon dans le menu mobile', function () {
+test('un directeur va de son compte à son école et en revient, sans entrée en double', function () {
     $site = Campus::factory()->publiee()->create(['public_number' => 710101, 'public_slug' => 'campus-centre', 'label' => 'Campus Centre']);
     $directeur = SchoolMembership::factory()->for($site->institution)->create(['campus_id' => null]);
     $urlEspace = route('ecole.page.espace', ['numero' => '710101']);
+    $this->actingAs($directeur->user)->get(route('mon-compte.espaces'))->assertOk()->assertSee('href="'.$urlEspace.'"', false);
 
-    foreach ([route('mon-compte'), $urlEspace, route('ecole.page.questions.index', ['numero' => '710101'])] as $url) {
-        $html = $this->actingAs($directeur->user)->get($url)->assertOk()->getContent();
-        $doc = HTMLDocument::createFromString($html, LIBXML_NOERROR);
-
-        $portails = [];
-        foreach ($doc->querySelectorAll('.portails a') as $lien) {
-            $portails[] = [trim($lien->textContent), $lien->getAttribute('href'), $lien->getAttribute('aria-current')];
+    foreach ([route('mon-compte') => 'Accueil', $urlEspace => 'Accueil', route('ecole.page.questions.index', ['numero' => '710101']) => 'Questions'] as $url => $ouverte) {
+        $doc = HTMLDocument::createFromString($this->get($url)->assertOk()->getContent(), LIBXML_NOERROR);
+        $entrees = $courantes = [];
+        foreach ($doc->querySelectorAll('nav.menu-local a') as $lien) {
+            $entrees[trim($lien->textContent)] = $lien->getAttribute('href');
+            if ($lien->getAttribute('aria-current') !== null) {
+                $courantes[trim($lien->textContent)] = $lien->getAttribute('aria-current');
+            }
         }
-
-        expect(array_column($portails, 0))->toBe([
-            'Écoles et formations',
-            'S’orienter',
-            'Pour les écoles',
-            'Espace école',
-        ]);
-        expect($portails[3][1])->toBe($urlEspace);
-
-        if ($url === route('mon-compte')) {
-            expect($portails[3][2])->toBeNull();
-            expect($doc->querySelector('.bandeau .compte')?->getAttribute('aria-current'))->toBe('page');
-        } else {
-            expect($portails[3][2])->toBe($url === $urlEspace ? 'page' : 'true');
-            expect($doc->querySelector('.bandeau .compte')?->getAttribute('aria-current'))->toBeNull();
+        expect($courantes)->toBe([$ouverte => 'page'])
+            ->and($doc->querySelectorAll('nav.menu-local a')->length)->toBe(count($entrees))
+            ->and($entrees['Accueil'])->toBe($url === route('mon-compte') ? $url : $urlEspace);
+        if ($url !== route('mon-compte')) {
+            expect($doc->querySelector('.haut a')->getAttribute('href'))->toBe(route('mon-compte'));
         }
-
-        $liensMenu = [];
-        foreach ($doc->querySelectorAll('.bandeau .menu a') as $lien) {
-            $liensMenu[] = trim($lien->textContent);
-        }
-        expect(array_count_values($liensMenu)['Espace école'] ?? 0)->toBe(1);
-        expect($liensMenu)->toContain('S’orienter');
     }
 });
 
-test('un administrateur sans mandat école ne voit pas Espace école dans le bandeau ni dans le menu mobile', function () {
+test('un administrateur sans école voit l’administration dans ses espaces, et aucune école', function () {
     $this->seed(RoleSeeder::class);
     $admin = User::factory()->withTwoFactor()->create();
     $admin->assignRole(Role::Administrateur);
 
-    $html = $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))
-        ->get(route('admin'))->assertOk()->getContent();
-    $doc = HTMLDocument::createFromString($html, LIBXML_NOERROR);
-
-    $liensMenu = [];
-    foreach ($doc->querySelectorAll('.bandeau .menu a') as $lien) {
-        $liensMenu[] = trim($lien->textContent);
-    }
-
-    expect($liensMenu)->toContain('Écoles et formations', 'S’orienter', 'Pour les écoles', 'Administration')
-        ->not->toContain('Espace école');
+    $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))->get(route('admin'))->assertOk()
+        ->assertSee('href="'.route('accueil').'"', false)->assertSee('href="'.route('mon-compte').'"', false)->assertDontSeeText('Espace école');
+    $this->get(route('mon-compte.espaces'))->assertOk()->assertSee('href="'.route('admin').'"', false)->assertSeeText('Aucun accès actif');
 });
 
-test('la messagerie visiteur garde Mon compte actif, affiche un fil d’Ariane et des pastilles d’état', function () {
+test('la messagerie visiteur garde « Messages » actif, affiche un fil d’Ariane et des pastilles d’état', function () {
     $site = Campus::factory()->publiee()->create(['public_number' => 710102, 'public_slug' => 'campus-nord', 'label' => 'Campus Nord']);
     SchoolMembership::factory()->directeurDuSite($site)->create();
     $visiteur = User::factory()->create();
@@ -119,21 +94,24 @@ test('la messagerie visiteur garde Mon compte actif, affiche un fil d’Ariane e
         ->assertSeeText('Question retirée')
         ->getContent();
     $docListe = HTMLDocument::createFromString($listeHtml, LIBXML_NOERROR);
-    expect($docListe->querySelector('.bandeau .compte')?->getAttribute('aria-current'))->toBe('true');
+    expect($docListe->querySelectorAll('nav.menu-local [aria-current]')->length)->toBe(1)
+        ->and(trim($docListe->querySelector('nav.menu-local [aria-current=page]')->textContent))->toBe('Messages');
 
     $ecrireHtml = $this->actingAs($visiteur)->get(route('dialogue.ecrire', '710102'))->assertOk()
         ->assertSee('class="fil-ariane"', false)
         ->assertSee(route('mon-compte'))
         ->getContent();
     $docEcrire = HTMLDocument::createFromString($ecrireHtml, LIBXML_NOERROR);
-    expect($docEcrire->querySelector('.bandeau .compte')?->getAttribute('aria-current'))->toBe('true');
+    expect($docEcrire->querySelectorAll('nav.menu-local [aria-current]')->length)->toBe(1)
+        ->and(trim($docEcrire->querySelector('nav.menu-local [aria-current=true]')->textContent))->toBe('Messages');
 
     $filHtml = $this->actingAs($visiteur)->get(route('dialogue.lire', $filClos))->assertOk()
         ->assertSee('class="fil-ariane"', false)
         ->assertSee(route('mon-compte'))
         ->getContent();
     $docFil = HTMLDocument::createFromString($filHtml, LIBXML_NOERROR);
-    expect($docFil->querySelector('.bandeau .compte')?->getAttribute('aria-current'))->toBe('true');
+    expect($docFil->querySelectorAll('nav.menu-local [aria-current]')->length)->toBe(1)
+        ->and(trim($docFil->querySelector('nav.menu-local [aria-current=true]')->textContent))->toBe('Messages');
 
     expect($filRetire->estClos())->toBeTrue();
 });

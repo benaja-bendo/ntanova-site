@@ -1,0 +1,114 @@
+/* Le cadre des espaces connectés : colonne verte sur ordinateur, barre du bas au téléphone. */
+@layer components {
+    .app {
+        display: grid;
+        grid-template: auto minmax(0, 1fr) / 13.25rem minmax(0, 1fr);
+        background: var(--fond-releve);
+    }
+    .cote {
+        grid-area: 1 / 1 / 3 / 2;
+        position: sticky;
+        top: 0;
+        height: 100dvh;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        padding: 1.375rem 1rem 1rem;
+        color: var(--texte-sur-marque);
+        background: var(--fond-entete);
+        --focus: var(--focus-sur-marque);
+    }
+    .cote a { color: inherit; text-decoration: none; }
+    .app .marque { display: flex; gap: .5rem; align-items: center; min-height: 2.75rem; font: 700 1.55rem/1 var(--police-titre); letter-spacing: -.025em; }
+    .cote svg { flex: none; }
+    .menu-local { display: block; margin-top: 1.25rem; }
+    .menu-local h2 { font: 700 .875rem/1.35 var(--police-interface); margin: 0 0 .35rem .75rem; }
+    .menu-local ul { margin: 0 0 1.25rem; display: grid; gap: .125rem; }
+    .menu-local li { border: 0; margin: 0; padding: 0; }
+    .menu-local a { display: flex; gap: .7rem; min-height: 2.875rem; padding: .35rem .75rem; border-radius: .625rem; line-height: 1.2; }
+    /* Fond, trait et graisse : l'entrée ouverte se voit aussi sans la couleur. */
+    .menu-local a:not([aria-current]) { font-weight: 400; }
+    .menu-local [aria-current] { background: color-mix(in srgb, currentColor 14%, transparent); box-shadow: inset 3px 0 var(--accent); }
+    .menu-local a:focus-visible, .dehors :focus-visible { outline-offset: -3px; }
+    .cote .etroit { display: none; }
+    .dehors { margin-top: auto; padding-top: 1rem; border-top: 1px solid color-mix(in srgb, currentColor 25%, transparent); }
+    .dehors a { display: flex; align-items: center; min-height: 2.75rem; padding-inline: .75rem; font-weight: 400; text-decoration: underline; }
+    .dehors .sortie-espace button { width: 100%; margin: .25rem 0 0; color: inherit; background: transparent; border-color: color-mix(in srgb, currentColor 45%, transparent); }
+    .dehors .sortie-espace button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+    .haut { grid-area: 1 / 2; display: flex; justify-content: flex-end; width: 100%; max-width: 79.75rem; padding: 1.25rem 2.375rem 0; }
+    .haut a { display: inline-flex; gap: .5rem; align-items: center; min-height: 2.75rem; color: var(--texte); text-decoration: none; }
+    .haut .etroit { display: none; }
+    .droite { grid-area: 2 / 2; min-width: 0; display: flex; flex-direction: column; }
+    .app main { max-width: 79.75rem; margin: 0; padding: .5rem 2.375rem 3.5rem; }
+    .app:has(.haut > .etroit) main { padding-top: 1.75rem; }
+    /* Un texte ou un formulaire garde une ligne lisible ; seules les grilles prennent toute la place. */
+    .app main > :not(.places, .ma-page-grille, .grille-annuaire) { max-width: 46rem; }
+    .app main > :not(.places) > .places { max-width: none; }
+    .app h1 { font-size: 2.125rem; }
+    .app h2 { font-size: 1.375rem; }
+    .app h3 { font-size: 1.125rem; }
+    .app :is(.dossier, .carte-ecole-hub) > :is(h2, h3):first-child { margin-top: 0; }
+    .app .menu-local h2 { font-size: .875rem; }
+    .app .simulation { width: fit-content; margin: 0 2.375rem; border-radius: var(--rayon-s); }
+
+    .places { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); max-width: 60rem; margin-block: .75rem 1.5rem; }
+    .place { display: flex; gap: .875rem; align-items: center; min-height: 5rem; padding: .875rem 1.125rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: var(--fond-releve); color: var(--texte); text-decoration: none; }
+    .place::after { content: '→'; content: '→' / ''; margin-left: auto; color: var(--marque); font-size: 1.25rem; }
+    .place strong, .place strong + span { display: block; }
+    .place strong + span { font-weight: 400; color: var(--texte-doux); font-size: .95rem; }
+    .place-icone { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--vert-pale); color: var(--marque-appuyee); }
+
+    @media (hover: hover) {
+        .menu-local a:not([aria-current]):hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+        .dehors a:hover, .haut a:hover { text-decoration-thickness: 2px; }
+        .place:hover { border-color: var(--marque); }
+    }
+    @media (min-width: 64rem) and (max-width: 68.99rem) {
+        .app { grid-template-columns: 11.5rem minmax(0, 1fr); }
+        .cote { padding-inline: .625rem; }
+        .haut, .app main { padding-inline: 1.5rem; }
+        .app .simulation { margin-inline: 1.5rem; }
+    }
+    @media (max-width: 63.99rem) {
+        .app { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) auto; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+        .cote { display: contents; }
+        .app .cote > .marque { grid-area: 1 / 1; padding: .75rem 0 0 1rem; font-size: 1.375rem; color: var(--marque-appuyee); }
+        .haut { grid-area: 1 / 2; padding: .75rem 1rem 0 0; }
+        .haut .etroit { display: inline-flex; text-decoration: underline; }
+        .droite { grid-area: 3 / 1 / 4 / 3; }
+        .app main, .app:has(.haut > .etroit) main { padding: .75rem 1rem 2rem; }
+        .app .simulation { margin: .5rem 1rem 0; }
+        .app h1 { font-size: 1.75rem; }
+        .dehors, .menu-local h2, .menu-local .large { display: none; }
+        .menu-local {
+            grid-area: 2 / 1 / 3 / 3;
+            display: flex;
+            gap: 0;
+            margin: 0;
+            background: var(--fond-releve);
+            color: var(--texte);
+            border-block: 1px solid var(--trait);
+            padding: .25rem .125rem;
+            --focus: var(--marque-appuyee);
+            container-type: inline-size;
+        }
+        .menu-local ul { display: contents; }
+        .menu-local li { flex: 1 1 0; min-width: 0; }
+        .menu-local .etroit { display: block; }
+        .menu-local a { flex-direction: column; justify-content: center; gap: .2rem; min-height: 3.625rem; border-radius: 0; padding: .25rem .1rem; font-size: min(.875rem, 4cqi); text-align: center; color: var(--texte); overflow-wrap: normal; }
+        .menu-local [aria-current] { background: none; box-shadow: inset 0 3px var(--marque); color: var(--marque-appuyee); }
+        .place { padding-inline: 1rem; }
+    }
+    /* La barre tient en bas tant que l'écran est assez haut : clavier ouvert ou très fort zoom, elle reprend sa place en haut de page. */
+    @media (max-width: 63.99rem) and (min-height: 26rem) {
+        .menu-local { position: fixed; inset: auto 0 0; z-index: 15; border-bottom: 0; padding: .25rem max(.125rem, env(safe-area-inset-right)) calc(.25rem + env(safe-area-inset-bottom)) max(.125rem, env(safe-area-inset-left)); }
+        .app { padding-bottom: calc(4.25rem + env(safe-area-inset-bottom)); }
+    }
+    @media print {
+        .cote, .haut, .menu-local { display: none; }
+        .app { display: block; padding: 0; }
+    }
+}
+@layer base {
+    html:has(> .app) { scroll-padding-block: 1rem 5.5rem; }
+}

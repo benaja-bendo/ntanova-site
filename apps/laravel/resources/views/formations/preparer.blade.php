@@ -4,7 +4,7 @@
     $initial = request()->isMethod('get');
     $titre = $manque ? 'Préparer une question' : ProgramProposal::OPERATIONS[$operation];
 @endphp
-<x-mise-en-page :titre="$titre" :ecole="$mandat ? $site->institution : null">
+<x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$mandat ? $site->institution : null">
     @if ($mandat)<x-contexte :mandat="$mandat"/>@endif
     <a class="lien-compte" href="{{ $retour }}">Formations et groupes de cours</a>
     <p class="contexte"><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>

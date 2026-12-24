@@ -1,4 +1,4 @@
-<x-mise-en-page titre="Accès aux archives">
+<x-mise-en-page :mandat="$mandat" titre="Accès aux archives">
     <x-contexte :mandat="$mandat"/>
     <x-essai-scolaire/>
     <h2>{{ $site->displayName() }}</h2>

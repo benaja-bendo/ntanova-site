@@ -1,6 +1,6 @@
 @use('App\Models\PageProposal')
 @use('App\Support\AdressesEcole')
-<x-mise-en-page :titre="'Horaires · '.$site->displayName()">
+<x-mise-en-page :mandat="$mandat" :titre="'Horaires · '.$site->displayName()">
     <a href="{{ AdressesEcole::espace($mandat) }}">{{ $mandat->institution->name }}</a>
     <x-contexte :mandat="$mandat" />
     @unless ($apercu && $peutEnvoyer)

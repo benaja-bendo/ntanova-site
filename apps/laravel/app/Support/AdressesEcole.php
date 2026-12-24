@@ -75,6 +75,35 @@ final class AdressesEcole
         return route('ecole.espace', $mandat);
     }
 
+    /**
+     * Les adresses du menu, avec le choix de la fonction calculé une seule fois pour toutes.
+     *
+     * @return array{espace: string, page: ?string, questions: string, equipe: string, plus: string}
+     */
+    public static function menu(SchoolMembership $mandat, ?Campus $page): array
+    {
+        $site = self::siteReference($mandat, $page);
+        if ($site && $site->public_number) {
+            $parametres = self::parametresSite($site, $mandat);
+
+            return [
+                'espace' => route('ecole.page.espace', $parametres),
+                'page' => $page ? route('ecole.page.hub', $parametres) : null,
+                'questions' => route('ecole.page.questions.index', $parametres),
+                'equipe' => route('ecole.page.equipe.index', $parametres),
+                'plus' => route('ecole.page.plus', $parametres),
+            ];
+        }
+
+        return [
+            'espace' => route('ecole.espace', $mandat),
+            'page' => null,
+            'questions' => route('ecole.dialogue.index', $mandat),
+            'equipe' => route('equipe.index', $mandat),
+            'plus' => route('ecole.plus', $mandat),
+        ];
+    }
+
     public static function maPage(Campus $site, ?SchoolMembership $mandat = null): string
     {
         if ($mandat === null) {
@@ -97,6 +126,13 @@ final class AdressesEcole
         }
 
         return route('ecole.ma-page.apercu', [$mandat, $site]);
+    }
+
+    public static function historique(Campus $site, SchoolMembership $mandat): string
+    {
+        return $site->public_number
+            ? route('ecole.page.historique', self::parametresSite($site, $mandat))
+            : route('ecole.ma-page.historique', [$mandat, $site]);
     }
 
     public static function retraitUrgent(Campus $site, ?SchoolMembership $mandat = null): string

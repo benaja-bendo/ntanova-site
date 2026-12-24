@@ -1,5 +1,5 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page titre="Mon équipe">
+<x-mise-en-page :mandat="$direction" titre="Mon équipe">
     <x-contexte :mandat="$direction"/>
     <nav><a href="{{ AdressesEcole::espace($direction) }}">Espace de direction</a><a href="{{ AdressesEcole::fonctions($direction) }}">Adapter les fonctions</a></nav>
     <h2>Inviter une personne</h2>

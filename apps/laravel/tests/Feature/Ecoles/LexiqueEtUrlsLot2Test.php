@@ -266,6 +266,7 @@ test('multi-hôtes (ecole.ntanova.test) : chemins /{numero}/ma-page/{slug}, isol
         app('router')->setRoutes($collection);
         Route::middleware('web')->group(base_path('routes/web.php'));
         Route::middleware('web')->domain('ntanova.test')->get('/login', fn () => 'login')->name('login');
+        Route::middleware('web')->domain('ntanova.test')->post('/logout', fn () => 'logout')->name('logout');
         $collection->refreshNameLookups();
         $collection->refreshActionLookups();
 

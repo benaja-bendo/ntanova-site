@@ -1,6 +1,6 @@
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
-<x-mise-en-page :titre="$mandat->institution->name" :ecole="$mandat->institution">
+<x-mise-en-page :mandat="$mandat" :titre="$mandat->institution->name" :ecole="$mandat->institution">
     <x-contexte :mandat="$mandat" :nom="false"/>
 
     @if ($aConfirmer->isNotEmpty() || $accordsAConfirmer->isNotEmpty())

@@ -7,7 +7,7 @@
     $apercuUrl = AdressesEcole::apercuFamille($site, $mandat);
     $urgentUrl = AdressesEcole::retraitUrgent($site, $mandat);
 @endphp
-<x-mise-en-page :titre="'Ma page · '.$site->displayName()" :ecole="$site->institution">
+<x-mise-en-page :mandat="$mandat" :titre="'Ma page · '.$site->displayName()" :ecole="$site->institution">
     @if ($mandat)
         <x-contexte :mandat="$mandat"/>
     @else
@@ -53,7 +53,7 @@
             <a class="action" href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</a>
         @endif
         @if ($mandat && $site->public_number)
-            <a class="action-secondaire" href="{{ route('ecole.page.historique', $site->public_number) }}">Historique des modifications</a>
+            <a class="action-secondaire" href="{{ AdressesEcole::historique($site, $mandat) }}">Historique des modifications</a>
         @elseif (! $mandat)
             <a class="action-secondaire" href="{{ route('admin.historique', ['site' => $site->id]) }}">Historique des modifications</a>
         @endif

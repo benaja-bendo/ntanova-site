@@ -17,6 +17,8 @@ Route::middleware(['auth', 'verified'])->controller(EspaceController::class)->gr
     Route::get('/mon-compte/ecoles/{ecole}', 'choisir')->whereUuid('ecole')->name('ecole.choisir');
     Route::get(AdressesEcole::prefixe().'/{numero}', 'espaceSite')->where('numero', '[1-9][0-9]{5}')->name('ecole.page.espace');
     Route::get('/mon-ecole/mandats/{mandat}', 'espace')->whereUuid('mandat')->name('ecole.espace');
+    Route::get(AdressesEcole::prefixe().'/{numero}/plus', 'plusSite')->where('numero', '[1-9][0-9]{5}')->name('ecole.page.plus');
+    Route::get('/mon-ecole/mandats/{mandat}/plus', 'plus')->whereUuid('mandat')->name('ecole.plus');
 });
 
 Route::middleware(['auth', 'verified', ChoisirMandat::class])

@@ -1,5 +1,5 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page titre="Difficultés d’accès">
+<x-mise-en-page :mandat="$direction" titre="Difficultés d’accès">
     @if ($direction)
         <x-contexte :mandat="$direction"/>
         <p><a class="lien-compte" href="{{ AdressesEcole::espace($direction) }}">Retour à mon espace école</a></p>

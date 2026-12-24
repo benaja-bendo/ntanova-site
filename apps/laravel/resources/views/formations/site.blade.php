@@ -5,7 +5,7 @@
     $direct = $mandat || $seul || $ecoleConfirme;
     $lienPreparer = fn (string $op, mixed $formation = null, ?string $groupe = null): string => AdressesEcole::formationsPreparer($site, $op, $formation, $groupe, $mandat);
 @endphp
-<x-mise-en-page titre="Formations et groupes de cours" :ecole="$mandat ? $site->institution : null">
+<x-mise-en-page :mandat="$mandat" titre="Formations et groupes de cours" :ecole="$mandat ? $site->institution : null">
     @if ($mandat)
         <x-contexte :mandat="$mandat"/>
     @else

@@ -1,4 +1,4 @@
-<x-mise-en-page titre="Affectations des professeurs">
+<x-mise-en-page :mandat="$mandat" titre="Affectations des professeurs">
     <x-contexte :mandat="$mandat"/>
     <p><a href="{{ route('scolarite.gestion', [$mandat,$site]) }}">Dossiers et inscriptions</a></p>
     <h2>{{ $site->displayName() }}</h2>

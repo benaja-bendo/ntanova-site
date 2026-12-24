@@ -1,5 +1,5 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page :titre="$rubrique->titre()">
+<x-mise-en-page :mandat="$mandat" :titre="$rubrique->titre()">
     <x-contexte :mandat="$mandat"/>
     <h2>{{ $site->displayName() }}</h2>
     <p>Votre accord concerne uniquement cette information sur ce site. Il prend la date de votre envoi. Un changement demande un nouvel accord.</p>

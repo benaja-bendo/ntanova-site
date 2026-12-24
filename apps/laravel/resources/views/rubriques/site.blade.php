@@ -45,7 +45,7 @@
         ->whereKeyNot($site->id)
         ->get(['label', 'city', 'public_number']);
 @endphp
-<x-mise-en-page :titre="$titre" :ecole="$site->institution">
+<x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$site->institution">
     @if ($mandat)
         <x-contexte :mandat="$mandat"/>
     @else

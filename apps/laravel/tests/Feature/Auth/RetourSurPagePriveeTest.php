@@ -45,6 +45,7 @@ test('chaque page privée, école et administration, répond à la vérification
         ['operation' => 'modifier_groupe', 'formation' => $formation->id, 'groupe' => 'soir'], ['operation' => 'retirer_groupe', 'formation' => $formation->id, 'groupe' => 'soir'],
     ];
     $variantes = [
+        'admin.groupe' => array_map(fn ($groupe) => compact('groupe'), ['relais', 'publications', 'acces', 'plus']),
         'admin.messages.detail' => [['reference' => PublicRequest::factory()->create()->getKey()]],
         'admin.signalements.examiner' => [['id' => SchoolReport::factory()->create()->id]],
         'aide.assistance.consulter' => [['id' => AccessCase::factory()->create()->id]],

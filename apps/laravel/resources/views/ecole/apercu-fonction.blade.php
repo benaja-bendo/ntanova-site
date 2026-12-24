@@ -1,5 +1,5 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page titre="Vérifier les changements">
+<x-mise-en-page :mandat="$direction" titre="Vérifier les changements">
     <x-contexte :mandat="$direction"/>
     <h2>{{ $nom }} · {{ $site?->displayName() ?? 'Tous les sites' }}</h2>
     @if ($fonction->exists && $fonction->name !== $nom)

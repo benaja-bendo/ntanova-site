@@ -1,4 +1,4 @@
-<x-mise-en-page titre="Confirmer la page">
+<x-mise-en-page :mandat="$mandat" titre="Confirmer la page">
     <x-contexte :mandat="$mandat"/>
     <h2>{{ $site->institution->name }} · {{ $site->displayName() }}</h2>
     <p>École nº {{ $site->public_number }}</p>

@@ -1,5 +1,5 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page titre="Fonctions de l’équipe">
+<x-mise-en-page :mandat="$direction" titre="Fonctions de l’équipe">
     <x-contexte :mandat="$direction"/>
     <p><a href="{{ AdressesEcole::espace($direction) }}">Revenir à l’espace de direction</a></p>
     @if ($fonctions->count())

@@ -20,6 +20,7 @@ use App\Models\PublicationAgreement;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
+use App\Support\Navigation\MenuEcole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -66,6 +67,43 @@ class EspaceController extends Controller
         }
 
         return $this->vueEspace($request, $actif, $perimetre);
+    }
+
+    public function plusSite(Request $request, string $numero, ResoudreMandatSite $resolution, PerimetreScolaire $perimetre): View
+    {
+        $mandatSouhaite = $request->query('mandat');
+        [, $actif] = $resolution->pourEspace($request->user(), $numero, is_string($mandatSouhaite) ? $mandatSouhaite : null);
+
+        return $this->vuePlus($request, $actif, $perimetre);
+    }
+
+    public function plus(Request $request, string $mandat, PerimetreScolaire $perimetre): View|RedirectResponse
+    {
+        $actif = SchoolMembership::query()->disponibles($request->user())->with(['campus', 'institution', 'fonction'])->findOrFail($mandat);
+        $site = AdressesEcole::siteReference($actif);
+
+        return $site !== null
+            ? redirect()->to(AdressesEcole::menu($actif, $site)['plus'])
+            : $this->vuePlus($request, $actif, $perimetre);
+    }
+
+    /** Tout ce que cette fonction peut ouvrir et que les quatre premières entrées ne montrent pas. */
+    private function vuePlus(Request $request, SchoolMembership $actif, PerimetreScolaire $perimetre): View
+    {
+        $compte = $request->user();
+        $page = MenuEcole::siteDeLaPage($request, $compte, $actif);
+        $ouverts = fn (PermissionEcole $geste) => Campus::query()->visiblesPar($compte, $actif, $geste)->orderBy('label')->orderBy('id')->get();
+
+        return view('ecole.plus', [
+            'mandat' => $actif,
+            'page' => $page,
+            'plusieursSites' => Campus::query()->visiblesPar($compte, $actif)->count() > 1,
+            'directeur' => $actif->role === RoleEcole::Directeur,
+            'accords' => collect(RubriquePublique::cases())->mapWithKeys(fn (RubriquePublique $section): array => [$section->value => $ouverts($section->permission())])->filter->isNotEmpty(),
+            'dossiers' => $perimetre->sites($compte, $actif),
+            'archives' => $ouverts(PermissionEcole::GererArchives),
+            'affectations' => $ouverts(PermissionEcole::AffecterProfesseur),
+        ]);
     }
 
     private function vueEspace(Request $request, SchoolMembership $actif, PerimetreScolaire $perimetre): View

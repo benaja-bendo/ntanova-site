@@ -2,7 +2,7 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Support\Enseignement')
-<x-mise-en-page :titre="($candidat ? 'Prévisualisation de modification' : 'Aperçu famille').' · '.$nom" :ecole="$ecole">
+<x-mise-en-page :mandat="$mandat" :titre="($candidat ? 'Prévisualisation de modification' : 'Aperçu famille').' · '.$nom" :ecole="$ecole">
     <div class="apercu-bandeau" role="region" aria-label="Bandeau d’aperçu">
         @if ($candidat)
             <p class="mt-0">

@@ -2,7 +2,7 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Models\PageProposal')
-<x-mise-en-page :titre="'Historique de Ma page · '.$site->displayName()" :ecole="$site->institution">
+<x-mise-en-page :mandat="$mandat" :titre="'Historique de Ma page · '.$site->displayName()" :ecole="$site->institution">
     <p><a class="lien-compte" href="{{ $retourMaPage }}">← Retour à Ma page</a></p>
 
     <h2>Rubriques ({{ $rubriques->count() }})</h2>

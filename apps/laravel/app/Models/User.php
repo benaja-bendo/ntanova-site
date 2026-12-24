@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Spatie\Permission\Models\Role as RoleAttribue;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
@@ -99,5 +100,29 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
                 $query->whereIn('name', [Role::Administrateur->value, Role::Fondateur->value])
                     ->orWhereHas('permissions', fn ($droits) => $droits->where('name', 'interne.'.$geste)->where('guard_name', 'web'));
             })->exists();
+    }
+
+    /**
+     * Tous les gestes permis, relus en une fois pour composer un menu : même règle que peutEnInterne().
+     *
+     * @return list<string>
+     */
+    public function gestesInternes(): array
+    {
+        $this->load(['roles' => fn ($query) => $query->where('guard_name', 'web'), 'roles.permissions' => fn ($query) => $query->where('guard_name', 'web')]);
+        $permis = [];
+        foreach ($this->roles as $attribue) {
+            if (! $attribue instanceof RoleAttribue) {
+                continue;
+            }
+            $role = Role::tryFrom($attribue->name);
+            foreach ($role?->permissions() ?? [] as $permission) {
+                if (in_array($role, [Role::Administrateur, Role::Fondateur], true) || $attribue->permissions->contains('name', 'interne.'.$permission->value)) {
+                    $permis[] = $permission->value;
+                }
+            }
+        }
+
+        return array_values(array_intersect(array_column(PermissionInterne::cases(), 'value'), $permis));
     }
 }

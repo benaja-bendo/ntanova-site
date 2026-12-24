@@ -1,5 +1,5 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page titre="Inviter un gestionnaire de page">
+<x-mise-en-page :mandat="$mandat" titre="Inviter un gestionnaire de page">
     <x-contexte :mandat="$mandat"/>
     <p><a class="lien-compte" href="{{ AdressesEcole::espace($mandat) }}">Retour à mon espace école</a></p>
 

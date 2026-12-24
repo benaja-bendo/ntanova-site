@@ -18,6 +18,11 @@
         @case('filtre') <path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="12" cy="7" r="2"/><circle cx="16" cy="17" r="2"/> @break
         @case('coche') <path d="m5 12 5 5 9-10"/> @break
         @case('oeil') <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/> @break
+        @case('accueil') <path d="m3 11 9-8 9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/> @break
+        @case('message') <rect x="2" y="5" width="20" height="14" rx="3"/><path d="m3 7 9 6 9-6"/> @break
+        @case('acces') <rect x="4" y="10" width="16" height="12" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/> @break
+        @case('trafic') <path d="M4 20V9m8 11V3m8 17v-6"/> @break
+        @case('equipe') <circle cx="9" cy="8" r="4"/><path d="M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4.2a4 4 0 0 1 0 7.6M22 21v-1a5 5 0 0 0-3.5-4.7"/> @break
         @case('fermer') <path d="m6 6 12 12M6 18 18 6"/> @break
     @endswitch
 </svg>

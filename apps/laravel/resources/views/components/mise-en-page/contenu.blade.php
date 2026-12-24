@@ -1,0 +1,19 @@
+@if (config('espaces.simulation') || (app()->isLocal() && ! config('annuaire.indexable')))
+    <div class="simulation">Démonstration locale · Données fictives</div>
+@endif
+<main id="contenu" tabindex="-1">
+    @unless ($public)
+        @if ($ecole)
+            <header class="titre-ecole"><x-rond-ecole :ecole="$ecole"/><h1>{{ $titre }}</h1></header>
+        @else
+            <h1>{{ $titre }}</h1>
+        @endif
+    @endunless
+    @if (session('status') && ! $public)
+        <p class="statut" role="status">{{ __(session('status')) }}</p>
+    @endif
+    @if (! $public && $errors->any())
+        <p class="erreur" role="alert">{{ $errors->first() }}</p>
+    @endif
+    {{ $slot }}
+</main>

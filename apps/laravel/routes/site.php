@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccesEspaceController;
+use App\Http\Controllers\Admin\GroupeController;
 use App\Http\Controllers\Admin\InvitationController as InvitationAdministrationController;
 use App\Http\Controllers\Admin\PublicationController;
 use App\Http\Controllers\Admin\RelectureController;
@@ -12,6 +13,7 @@ use App\Http\Controllers\ConnexionGoogleController;
 use App\Http\Controllers\DialogueController;
 use App\Http\Controllers\InvitationRecueController;
 use App\Http\Controllers\MonCompteController;
+use App\Http\Controllers\NavigationCompteController;
 use App\Http\Middleware\ReponsePublique;
 use Illuminate\Support\Facades\Route;
 
@@ -55,6 +57,11 @@ Route::get('/mon-compte/adresse/{reference}', [MonCompteController::class, 'conf
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/mon-compte', [MonCompteController::class, 'show'])->name('mon-compte');
+    Route::controller(NavigationCompteController::class)->prefix('/mon-compte')->name('mon-compte.')->group(function () {
+        Route::get('/demandes', 'demandes')->name('demandes');
+        Route::get('/espaces', 'espaces')->name('espaces');
+        Route::get('/plus', 'plus')->name('plus');
+    });
     Route::post('/mon-compte/sessions/autres', [MonCompteController::class, 'fermerAutresSessions'])
         ->middleware('throttle:10,1')->name('mon-compte.sessions.fermer');
 
@@ -80,6 +87,8 @@ Route::middleware(['auth', 'verified', 'administration:publier'])->controller(Pu
 Route::get('/admin', TableauController::class)
     ->middleware(['auth', 'verified', 'administration'])
     ->name('admin');
+Route::get('/admin/menu/{groupe}', GroupeController::class)->whereIn('groupe', ['relais', 'publications', 'acces', 'plus'])
+    ->middleware(['auth', 'verified', 'administration'])->name('admin.groupe');
 
 Route::middleware(['auth', 'verified', 'administration:acces'])->group(function () {
     Route::get('/admin/fonctions', [RoleController::class, 'index'])->name('admin.roles');

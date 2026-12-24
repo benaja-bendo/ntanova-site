@@ -1,5 +1,5 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page titre="Questions reçues" :ecole="$mandat->institution">
+<x-mise-en-page :mandat="$mandat" titre="Questions reçues" :ecole="$mandat->institution">
     <x-contexte :mandat="$mandat"/>
     @forelse ($messages as $message)
         <x-question-ecole :message="$message" :mandat="$mandat"/>
