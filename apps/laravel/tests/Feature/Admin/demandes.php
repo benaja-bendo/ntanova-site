@@ -44,11 +44,13 @@ function rubriqueATraiter(string $etat, array $champs = []): CampusSectionPropos
     unset($champs['site']);
     // « Confirmée » et ses voisines viennent de NTanova ; les autres, de l'école.
     $assistee = in_array($etat, ['a_confirmer', 'confirmee', 'sans_reponse'], true);
-    $mandat = $assistee && $etat !== 'confirmee' ? null : SchoolMembership::factory()->directeurDuSite($site)->create();
+    // Un mandat vide, demandé exprès : NTanova l'a écrite, et l'école n'a peut-être pas de compte.
+    $sansEcole = ($assistee && $etat !== 'confirmee') || (array_key_exists('membership_id', $champs) && $champs['membership_id'] === null);
+    $mandat = $sansEcole ? null : SchoolMembership::factory()->directeurDuSite($site)->create();
     $item = new CampusSectionProposal;
     $item->forceFill($champs + [
         'campus_id' => $site->id, 'institution_id' => $site->institution_id, 'base_version' => 0, 'status' => $etat,
-        'author_id' => $assistee ? User::factory()->create()->id : $mandat->user_id,
+        'author_id' => $champs['author_id'] ?? ($assistee ? User::factory()->create()->id : $mandat->user_id),
         'membership_id' => $mandat?->id, 'membership_revision' => $mandat ? 1 : null, 'confirmed_by' => $mandat?->user_id,
         'confirmation_due_at' => $assistee ? now()->addDays(20) : null,
         'section' => 'mot_direction', 'operation' => 'enregistrer',
@@ -67,6 +69,28 @@ function retraitUrgent(string $etat = 'envoyee', array $champs = []): CampusSect
         'urgent_reason' => 'Numéro réattribué', 'payload' => ['numero' => '242060000000']]);
 }
 
+/** Ce que NTanova a noté d'une question, à cette étape. */
+function questionDeNtanova(string $etat): array
+{
+    $contact = ['contact' => now()->subDay()->toDateString(), 'canal' => 'appel'];
+    $reponse = ['recu' => now()->toDateString(), 'reponse' => 'La formation continue.'];
+
+    return ['origine' => 'relecture', 'question' => 'Cette formation existe-t-elle encore ?'] + match ($etat) {
+        'preparee' => [], 'contactee' => $contact, default => $contact + $reponse
+    };
+}
+
+/** Une correction que NTanova a écrite seule, sans l'envoyer à l'école. */
+function ecriteParNtanova(string $source, string $etat, array $champs = []): CampusSectionProposal|ProgramProposal
+{
+    $champs += ['author_id' => User::factory()->create()->id];
+    $champs += ['membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null];
+
+    return $source === 'rubriques'
+        ? rubriqueATraiter($etat, $champs + ['evidence' => ['provenance' => null]])
+        : formationATraiter($etat, $champs + ['missing' => 'offre', 'evidence' => questionDeNtanova('recue')]);
+}
+
 function formationATraiter(string $etat, array $champs = []): ProgramProposal
 {
     $assistee = in_array($etat, ['a_confirmer', 'confirmee', 'sans_reponse'], true);
@@ -83,11 +107,17 @@ function formationATraiter(string $etat, array $champs = []): ProgramProposal
         $champs += ['membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null];
     }
 
+    if ($preparation) {
+        $champs += ['payload' => null, 'proposed_at' => null];
+    }
+
     return ProgramProposal::factory()->create($champs + ['status' => $etat,
         'confirmation_due_at' => $assistee ? now()->addDays(20) : null, 'missing' => $preparation ? 'offre' : null,
         // Une formation publiée existe ; une demande de NTanova garde sa preuve.
         'program_id' => in_array($etat, ['diffusee', 'echec', 'constatee'], true) ? CampusProgram::factory()->create()->id : null,
-        'evidence' => $assistee || $preparation ? ['provenance' => null] : null, 'observed_at' => $etat === 'constatee' ? now() : null,
+        'evidence' => match (true) {
+            $preparation => questionDeNtanova($etat), $assistee => ['provenance' => null], default => null
+        }, 'observed_at' => $etat === 'constatee' ? now() : null,
         'request_id' => (string) Str::uuid()] + decisionsPour($etat));
 }
 
@@ -162,9 +192,9 @@ function accueilLu(TestResponse $page): array
 function demandeDe(string $source, string $etat): array
 {
     $item = match ($source) {
-        'rubriques' => rubriqueATraiter($etat),
+        'rubriques' => $etat === 'precision_interne' ? ecriteParNtanova($source, 'precision') : rubriqueATraiter($etat),
         'urgent' => retraitUrgent($etat),
-        'formations' => formationATraiter($etat),
+        'formations' => $etat === 'precision_interne' ? ecriteParNtanova($source, 'precision') : formationATraiter($etat),
         'horaires' => horairesATraiter($etat),
         'accords' => match ($etat) {
             'note_sans_compte' => accordNoteATraiter(false),

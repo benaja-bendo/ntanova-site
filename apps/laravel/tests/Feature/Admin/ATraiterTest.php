@@ -42,12 +42,12 @@ test('chaque demande est dedans ou dehors, une seule fois, et sous un seul filtr
             ->and($seul['nombres'])->toBe($lu['nombres'])->and($seul['nombres'][$filtre])->toBe(count($attendues[$filtre] ?? []));
     }
 })->with([
-    'les rubriques' => ['rubriques', ['envoyee' => 'relire', 'acceptee' => 'publier', 'confirmee' => 'publier', 'echec' => 'verifier'],
+    'les rubriques' => ['rubriques', ['envoyee' => 'relire', 'precision_interne' => 'relire', 'acceptee' => 'publier', 'confirmee' => 'publier', 'echec' => 'verifier'],
         ['precision', 'a_confirmer', 'sans_reponse', 'refusee', 'retiree', 'diffusee', 'constatee', 'remplacee']],
     'les retraits urgents' => ['urgent', ['envoyee' => 'verifier', 'acceptee' => 'publier', 'echec' => 'verifier'],
         ['precision', 'refusee', 'retiree', 'diffusee', 'constatee', 'remplacee']],
-    'les formations' => ['formations', ['envoyee' => 'relire', 'acceptee' => 'publier', 'confirmee' => 'publier', 'echec' => 'verifier'],
-        ['preparee', 'contactee', 'recue', 'precision', 'a_confirmer', 'sans_reponse', 'refusee', 'retiree', 'diffusee', 'constatee', 'remplacee']],
+    'les formations' => ['formations', ['preparee' => 'relire', 'recue' => 'relire', 'precision_interne' => 'relire', 'envoyee' => 'relire', 'acceptee' => 'publier', 'confirmee' => 'publier', 'echec' => 'verifier'],
+        ['contactee', 'precision', 'a_confirmer', 'sans_reponse', 'refusee', 'retiree', 'diffusee', 'constatee', 'remplacee']],
     'les horaires' => ['horaires', ['envoyee' => 'relire', 'acceptee' => 'publier', 'echec' => 'verifier'],
         ['precision', 'refusee', 'retiree', 'diffusee', 'constatee', 'remplacee']],
     'les accords' => ['accords', ['soumis' => 'relire', 'verifie' => 'publier', 'note_sans_compte' => 'publier', 'echec' => 'verifier'],
@@ -77,6 +77,58 @@ test('un site fermé ou retiré ne laisse aucune demande sur l’accueil', funct
         DB::table('campuses')->where('id', $site->id)->update($etat);
     }
     expect(accueilLu(ouvrirEnInterne(agentInterne('fondateur'), route('admin')))['nombres']['tout'])->toBe(0);
+});
+
+test('une question sur une page pas encore en ligne se retrouve aussi, sauf quand il ne reste qu’à attendre la page', function () {
+    $brouillon = fn (): array => ['campus_id' => Campus::factory()->brouillon()->create()->id];
+    foreach ([formationATraiter('preparee', $brouillon()), formationATraiter('recue', $brouillon()), ecriteParNtanova('formations', 'envoyee', $brouillon())] as $item) {
+        $attendues[] = 'formations.'.$item->id;
+    }
+    ecriteParNtanova('formations', 'acceptee', $brouillon());
+    $page = ouvrirEnInterne(agentInterne('fondateur'), route('admin'))->assertSeeText('Question à l’école : formation proposée sur ce site');
+    expect(accueilLu($page)['lignes'])->toEqualCanonicalizing($attendues);
+});
+
+test('« Du côté des écoles » compte seulement ce qui attend une école, et chaque nombre est celui de la liste qu’il ouvre', function () {
+    foreach (['rubriques', 'formations'] as $source) {
+        ecriteParNtanova($source, 'precision');
+        demandeDe($source, 'precision');
+        demandeDe($source, 'a_confirmer');
+    }
+    demandeDe('horaires', 'precision');
+    foreach (['preparee', 'contactee', 'contactee', 'recue'] as $etat) {
+        formationATraiter($etat);
+    }
+    $agent = agentInterne('fondateur');
+    $doc = HTMLDocument::createFromString(ouvrirEnInterne($agent, route('admin'))->assertOk()->getContent(), LIBXML_NOERROR);
+    $lus = [];
+    foreach ($doc->querySelectorAll('.cote-ecoles > p a') as $lien) {
+        [$libelle, $nombre] = explode(' : ', trim($lien->textContent));
+        $lus[$libelle] = (int) $nombre;
+        ouvrirEnInterne($agent, $lien->getAttribute('href'))->assertOk()->assertSeeText('Événements ('.$nombre.')');
+    }
+    expect($lus)->toBe(['À confirmer par l’école' => 2, 'Précision demandée' => 3, 'Contact effectué' => 2]);
+});
+
+test('un message mis en attente passe après les autres de son groupe, et ne prend le rouge que s’il est le seul retrait', function () {
+    $this->travelTo('2026-12-10 10:00');
+    $retraitPause = messageATraiter('retrait', 'en_attente');
+    $messagePause = messageATraiter('contact', 'en_attente');
+    $this->travelTo('2026-12-20 10:00');
+    $retrait = retraitUrgent();
+    $message = messageATraiter('contact', 'recue');
+    $agent = agentInterne('fondateur');
+    $lire = function () use ($agent): array {
+        $doc = HTMLDocument::createFromString(ouvrirEnInterne($agent, route('admin'))->assertOk()->getContent(), LIBXML_NOERROR);
+        $cles = fn (string $choix): array => array_map(fn ($l) => $l->getAttribute('data-demande'), iterator_to_array($doc->querySelectorAll($choix)));
+
+        return [$cles('main [data-demande]'), $cles('main [data-demande]:has(.pastille-urgent)')];
+    };
+    expect($lire())->toBe([
+        ['rubriques.'.$retrait->id, 'messages.'.$retraitPause->id, 'messages.'.$message->id, 'messages.'.$messagePause->id], ['rubriques.'.$retrait->id],
+    ]);
+    DB::table('campus_section_proposals')->where('id', $retrait->id)->update(['status' => 'retiree']);
+    expect($lire()[1])->toBe(['messages.'.$retraitPause->id]);
 });
 
 test('chaque fonction interne voit seulement ce qu’elle peut ouvrir', function (string $role, array $attendues) {

@@ -3,12 +3,10 @@
 namespace App\Support\Demandes;
 
 use App\Actions\Pages\ConflitElement;
-use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Rubriques\ComparerRubrique;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ElementRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
-use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\ProgramProposal;
@@ -54,12 +52,11 @@ final readonly class SuiviRubrique
         $ouverte = in_array($statut, CampusSectionProposal::EN_COURS, true);
         $conflit = $ouverte ? $element->conflit($item, $site) : null;
         $retrait = $item->operation === 'retirer';
-        // Préparée avant que l'école ait son compte : elle part chez elle au lieu d'être relue ici.
-        $aTransmettre = ! $assistee && ! $item->membership_id && ! $item->urgent && $ouverte && $peut('ecoleConfirme');
-        $deNtanova = ! $mandat && ! $item->membership_id && ! $conflit && in_array($item->section, PublierBrouillon::RUBRIQUES_ADMISSIBLES, true);
-        // Sans compte d'école, personne d'autre ne relira : son auteur la publie.
-        $aPublier = $deNtanova && $peut('peutPublierFondateur') && $peut('sansRepresentation') && $auteur && $statut === 'envoyee' && $site->publication === Publication::Publiee;
-        $avecLaPage = $deNtanova && ! $retrait && in_array($statut, ['envoyee', 'acceptee'], true) && $site->publication === Publication::Brouillon;
+        // L'école répond dans son espace ; NTanova lit ici la même suite que dans sa liste.
+        $suite = $mandat || $conflit ? null : QuiAgit::correction($item, $site, $acteur, $droits);
+        $aTransmettre = QuiAgit::versEcole($item, $peut('ecoleConfirme'));
+        $aPublier = $suite?->geste === 'publier_seul';
+        $avecLaPage = $suite !== null && QuiAgit::avecLaPage($item, $site);
         // Commun à plusieurs sites : la direction de l'établissement répond, pas celle d'un seul site.
         $peutRepondre = ! $mandat || ! $element->estCommun($item) || app(ProposerRubrique::class)->peutCommun($acteur, $site, $mandat);
         $photo = $item->section === 'photos' && ! $retrait ? $item->payload['apres'] : null;
@@ -75,23 +72,23 @@ final readonly class SuiviRubrique
                 : new Geste('Confirmer', $action, $envoi + ['geste' => 'confirmer'], self::sansReponse($item)),
             $mandat && $statut === 'precision' => new Geste('Répondre', $action, $envoi + ['geste' => 'repondre']),
             (bool) $mandat => null,
-            $aTransmettre => $peut('relecture') && ($auteur || $peut('decision'))
-                ? new Geste('Envoyer à l’école', $action, $agir + ['geste' => 'transmettre'], 'Cette école a maintenant un compte : c’est elle qui confirme.') : null,
-            $statut === 'precision' => $peut('relecture') && ! $item->membership_id && $auteur ? new Geste('Répondre', $action, $agir + ['geste' => 'repondre']) : null,
-            $statut === 'envoyee' && $peut('decision') && ! $participe => new Geste('Approuver', $action, $agir + ['geste' => 'approuver']),
-            $aPublier => new Geste(match (true) {
-                $retrait => 'Retirer de la page',
-                $photo !== null => 'Publier cette photo',
-                default => 'Publier cette correction',
-            }, route('admin.rubriques.publier-fondateur', [$site, $item]).$suffixe, $envoi + ['demande' => $item->id]
-                // L'origine de la photo, déjà donnée, dit pourquoi elle paraît.
-                + ($photo ? ['motif' => 'Photo : '.($item->evidence['source'] ?? 'origine non notée')] : []), retrait: $retrait),
-            // La page n'existe pas encore : une rubrique seule ne peut pas se publier.
-            $avecLaPage => new Geste('Préparer la première publication', route('admin.catalogue.publier.voir', $site),
-                annonce: ($photo ? 'Cette photo' : 'Ce changement').' paraîtra avec la première publication de la page.', lien: true),
-            in_array($statut, ['acceptee', 'confirmee'], true) && $peut('publication') && $item->publiablePar($acteur) => new Geste('Publier sur la page publique', route('admin.rubriques.publier', [$site, $item]).$suffixe, $envoi,
-                ($statut === 'confirmee' ? 'Confirmé par l’école' : 'Accepté').', pas encore en ligne.', 'publier-'.$item->id),
-            default => null,
+            default => match ($suite->geste) {
+                'transmettre' => new Geste('Envoyer à l’école', $action, $agir + ['geste' => 'transmettre'], 'Cette école a maintenant un compte : c’est elle qui confirme.'),
+                'repondre' => new Geste('Répondre', $action, $agir + ['geste' => 'repondre']),
+                'approuver' => new Geste('Approuver', $action, $agir + ['geste' => 'approuver']),
+                'publier_seul' => new Geste(match (true) {
+                    $retrait => 'Retirer de la page',
+                    $photo !== null => 'Publier cette photo',
+                    default => 'Publier cette correction',
+                }, route('admin.rubriques.publier-fondateur', [$site, $item]).$suffixe, $envoi + ['demande' => $item->id]
+                    // L'origine de la photo, déjà donnée, dit pourquoi elle paraît.
+                    + ($photo ? ['motif' => 'Photo : '.($item->evidence['source'] ?? 'origine non notée')] : []), retrait: $retrait),
+                'avec_la_page' => new Geste('Préparer la première publication', route('admin.catalogue.publier.voir', $site),
+                    annonce: ($photo ? 'Cette photo' : 'Ce changement').' paraîtra avec la première publication de la page.', lien: true),
+                'publier' => new Geste('Publier sur la page publique', route('admin.rubriques.publier', [$site, $item]).$suffixe, $envoi,
+                    ($statut === 'confirmee' ? 'Confirmé par l’école' : 'Accepté').', pas encore en ligne.', 'publier-'.$item->id),
+                default => null,
+            },
         };
 
         return new self(
@@ -115,6 +112,7 @@ final readonly class SuiviRubrique
                 ouverte: $ouverte,
                 urgence: $item->urgent ? 'Prioritaire · Retrait urgent' : null,
                 principal: $principal,
+                attend: $suite?->attend,
             ),
             action: $action, ouverte: $ouverte, assistee: $assistee, retrait: $retrait,
             // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.

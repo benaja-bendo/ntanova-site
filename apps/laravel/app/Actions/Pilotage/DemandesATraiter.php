@@ -69,7 +69,7 @@ final class DemandesATraiter
         $total = $filtre === null ? array_sum($nombres) : $nombres[$filtre];
         // La dernière demande d'une page vient d'être décidée : la page d'avant, pas une page vide.
         $page = max(1, min($page, (int) ceil($total / self::PAR_PAGE)));
-        $ordonnee = fn (): Requete => DB::query()->fromSub($file, 'file')->orderBy('rang')->orderBy('depuis')->orderBy('id');
+        $ordonnee = fn (): Requete => DB::query()->fromSub($file, 'file')->orderBy('rang')->orderBy('pause')->orderBy('depuis')->orderBy('id');
         $lignes = $ordonnee()->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))->forPage($page, self::PAR_PAGE)->get();
         $premier = $ordonnee()->where('rang', self::RETRAIT)->first();
 
@@ -110,15 +110,20 @@ final class DemandesATraiter
         $peut = fn (string ...$suffisants): bool => array_intersect($suffisants, $gestes) !== [];
         $visibles = fn (array $parEtat): array => array_keys(array_filter($parEtat));
         $corrections = $visibles(['envoyee' => $peut('relire'), 'acceptee' => $peut('publier'), 'confirmee' => $peut('publier'), 'echec' => $peut('relire', 'publier')]);
-        $etat = "case status when 'echec' then 'verifier' when 'envoyee' then 'relire' when 'soumis' then 'relire' when 'preparee' then 'relire' else 'publier' end";
+        // Une question que NTanova a préparée elle-même attend son auteur ; « contactée », elle attend l'école.
+        $preparees = $visibles(['preparee' => $peut('relire'), 'recue' => $peut('relire')]);
+        // Sans mandat, c'est NTanova qui a écrit la correction, et NTanova qui doit répondre à la précision.
+        $ouPrecision = fn (Builder $q, array $etats): Builder => $q->where(fn (Builder $r) => $r->whereIn('status', $etats)
+            ->when($peut('relire'), fn (Builder $p) => $p->orWhere(fn (Builder $n) => $n->where('status', 'precision')->whereNull('membership_id'))));
+        $etat = "case when status = 'echec' then 'verifier' when status in ('envoyee', 'soumis', 'preparee', 'recue', 'precision') then 'relire' else 'publier' end";
         $actif = Campus::query()->active()->select('id');
         $enLigne = Campus::query()->publiques()->ouvert()->select('id');
         $branches = [
-            $this->branche(CampusSectionProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'rubriques',
+            $this->branche($ouPrecision(CampusSectionProposal::query(), $corrections)->whereIn('campus_id', $actif), 'rubriques',
                 "case when urgent and status = 'envoyee' then 'verifier' else {$etat} end", 'case when urgent then '.self::RETRAIT.' else '.self::CORRECTION.' end'),
-            // Une formation ne paraît que sur une page déjà en ligne : la même condition que sa propre file.
-            $this->branche(ProgramProposal::query()->whereIn('status', $corrections)
-                ->whereIn('campus_id', $actif)->where(fn (Builder $q) => $q->where('status', 'echec')->orWhereIn('campus_id', $enLigne)), 'formations', $etat, self::CORRECTION),
+            // Une formation acceptée ne se publie que sur une page déjà en ligne : avant, il n'y a rien à faire.
+            $this->branche($ouPrecision(ProgramProposal::query(), [...$corrections, ...$preparees])
+                ->whereIn('campus_id', $actif)->where(fn (Builder $q) => $q->whereNotIn('status', ['acceptee', 'confirmee'])->orWhereIn('campus_id', $enLigne)), 'formations', $etat, self::CORRECTION),
             $this->branche(PageProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'horaires', $etat, self::CORRECTION),
             $this->branche(PublicationAgreement::query()->whereIn('status', $visibles(['soumis' => $peut('decider'), 'verifie' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
                 ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->where('status', 'verifie')->select('id'))->whereIn('campus_id', $actif), 'accords', $etat, self::CORRECTION),
@@ -144,7 +149,7 @@ final class DemandesATraiter
         }
         if ($messages) {
             $branches[] = $this->branche(PublicRequest::query()->whereNull('closed_at')->whereNull('spam_since'), 'messages',
-                "case when kind = 'retrait' then 'verifier' else 'messages' end", "case when kind = 'retrait' then ".self::RETRAIT.' else '.self::MESSAGE.' end', 'received_at');
+                "case when kind = 'retrait' then 'verifier' else 'messages' end", "case when kind = 'retrait' then ".self::RETRAIT.' else '.self::MESSAGE.' end', 'received_at', "state = 'en_attente'");
         }
 
         $union = array_shift($branches);
@@ -156,12 +161,14 @@ final class DemandesATraiter
     }
 
     /**
+     * « pause » : NTanova l'a mise en attente. Elle reste dans son groupe, après les autres.
+     *
      * @template TModel of Model
      *
      * @param  Builder<TModel>  $demandes
      */
-    private function branche(Builder $demandes, string $source, string $filtre, string|int $rang, string $depuis = 'updated_at'): Requete
+    private function branche(Builder $demandes, string $source, string $filtre, string|int $rang, string $depuis = 'updated_at', string $pause = 'false'): Requete
     {
-        return $demandes->toBase()->selectRaw("'{$source}'::text as source, id::text as id, ({$filtre})::text as filtre, ({$rang})::int as rang, ({$depuis})::timestamptz as depuis");
+        return $demandes->toBase()->selectRaw("'{$source}'::text as source, id::text as id, ({$filtre})::text as filtre, ({$rang})::int as rang, ({$pause}) as pause, ({$depuis})::timestamptz as depuis");
     }
 }

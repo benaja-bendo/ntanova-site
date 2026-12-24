@@ -5,7 +5,7 @@
         // Mêmes mots que sur les demandes ; seuls les cas de contrôle de la page n'existent qu'ici.
         $optionsStatut = ['' => 'Tous les états', 'a_verifier' => 'À vérifier (tous les cas)', 'diffusee' => 'À vérifier, contrôle prévu',
             'echec' => 'À vérifier, pas encore visible', 'constatee' => 'En ligne ou retrait vérifié'];
-        foreach (['envoyee', 'precision', 'acceptee', 'a_confirmer', 'confirmee', 'sans_reponse', 'refusee', 'retiree', 'remplacee'] as $etat) {
+        foreach (['preparee', 'contactee', 'recue', 'envoyee', 'precision', 'acceptee', 'a_confirmer', 'confirmee', 'sans_reponse', 'refusee', 'retiree', 'remplacee'] as $etat) {
             $optionsStatut[$etat] = \App\Support\Demandes\MotsDEtat::mot($etat, false);
         }
     @endphp

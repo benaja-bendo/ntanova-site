@@ -1,7 +1,7 @@
 @props(['demande', 'alerte' => null, 'champs' => null, 'suite' => null, 'rouge' => true])
 {{--
     Une demande, dans le même ordre partout : ce que c'est, son état, l'école, avant et après, depuis quand, d'où ça vient,
-    puis un seul bouton principal. Tout arrive prêt : ce fichier ne lit rien en base et ne décide d'aucun droit.
+    puis un seul bouton principal, ou qui doit agir. Tout arrive prêt : ce fichier ne lit rien en base et ne décide d'aucun droit.
     « alerte » passe avant la comparaison, « suite » après elle, « champs » dans le formulaire du bouton principal. « rouge » : faux quand la page montre déjà son seul rouge.
 --}}
 @php($geste = $demande->principal)
@@ -27,9 +27,9 @@
     @if ($demande->prive)<p class="indication">Gardé en privé : {{ $demande->prive }}</p>@endif
     @if ($geste?->lien)
         @if ($geste->annonce)<p>{{ $geste->annonce }}</p>@endif
-        <p><x-ui.bouton :href="$geste->adresse">{{ $geste->libelle }}</x-ui.bouton></p>
+        <p data-principal><x-ui.bouton :href="$geste->adresse">{{ $geste->libelle }}</x-ui.bouton></p>
     @elseif ($geste)
-        <form method="post" action="{{ $geste->adresse }}" autocomplete="off" @if ($geste->ancre) id="{{ $geste->ancre }}" @endif>
+        <form method="post" action="{{ $geste->adresse }}" autocomplete="off" data-principal @if ($geste->ancre) id="{{ $geste->ancre }}" @endif>
             @csrf
             @foreach ($geste->champs as $nom => $valeur)
                 <input type="hidden" name="{{ $nom }}" value="{{ $valeur }}">
@@ -38,6 +38,8 @@
             {{ $champs }}
             <x-ui.bouton :value="$geste->retrait ? 'retirer' : null">{{ $geste->libelle }}</x-ui.bouton>
         </form>
+    @elseif ($demande->attend)
+        <p data-attend><strong>{{ $demande->attend }}</strong></p>
     @endif
     {{ $slot }}
 </article>

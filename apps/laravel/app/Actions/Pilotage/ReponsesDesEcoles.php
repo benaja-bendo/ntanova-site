@@ -9,6 +9,7 @@ use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Support\Demandes\Demande;
+use App\Support\Demandes\MotsDEtat;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
@@ -24,10 +25,13 @@ final class ReponsesDesEcoles
         $enCours = fn (string $modele, string $etat): int => $modele::query()->where('status', $etat)->whereHas('campus', $actifs)->count();
         $aConfirmer = $enCours(CampusSectionProposal::class, 'a_confirmer') + $enCours(ProgramProposal::class, 'a_confirmer')
             + PublicationAgreement::query()->aConfirmer()->whereHas('campus', $actifs)->count();
-        $precisions = $enCours(CampusSectionProposal::class, 'precision') + $enCours(ProgramProposal::class, 'precision') + $enCours(PageProposal::class, 'precision');
+        // Une précision que NTanova se demande à elle-même est dans la liste, pas ici.
+        $precisions = fn (string $modele): int => $modele::query()->pourEcole()->where('status', 'precision')->whereHas('campus', $actifs)->count();
+        $etat = fn (string $statut, string $origine, int $nombre): array => ['libelle' => MotsDEtat::mot($statut, false), 'nombre' => $nombre, 'adresse' => route('admin.historique', ['statut' => $statut, 'origine' => $origine])];
         $attente = [
-            ['libelle' => 'À confirmer par l’école', 'nombre' => $aConfirmer, 'adresse' => route('admin.historique', ['statut' => 'a_confirmer', 'origine' => 'ntanova'])],
-            ['libelle' => 'Précision demandée', 'nombre' => $precisions, 'adresse' => route('admin.historique', ['statut' => 'precision'])],
+            $etat('a_confirmer', 'ntanova', $aConfirmer),
+            $etat('precision', 'ecole', $precisions(CampusSectionProposal::class) + $precisions(ProgramProposal::class) + $enCours(PageProposal::class, 'precision')),
+            $etat('contactee', 'ntanova', $enCours(ProgramProposal::class, 'contactee')),
         ];
         $recentes = fn (string $modele, string|array $avec) => $modele::query()->chezEcole()->where('status', '!=', 'a_confirmer')->whereHas('campus', $actifs)
             ->with($avec)->orderByDesc('updated_at')->limit(self::MONTREES)->get();

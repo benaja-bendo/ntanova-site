@@ -28,7 +28,6 @@
                 </p>
                 <h2>{{ $ouverte->nom }}</h2>
                 <p class="ligne-lieu">{{ implode(' · ', array_filter([$ouverte->lieu, $ouverte->numero ? 'nº '.$ouverte->numero : null])) }}</p>
-                @if ($ouverte->empechement)<x-ui.message>{{ $ouverte->empechement }}</x-ui.message>@endif
                 {{-- Le rouge est dans la liste ; au téléphone, où la demande se lit seule, il passe ici. --}}
                 @include($demande['vue'], $demande['donnees'] + ['rouge' => ! $enErreur && $choisie && $ouverte->cle === $premierRetrait])
             </div>

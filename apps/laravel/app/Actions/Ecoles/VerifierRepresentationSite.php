@@ -11,7 +11,9 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolOwnership;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -20,6 +22,8 @@ use Illuminate\Validation\ValidationException;
  */
 final class VerifierRepresentationSite
 {
+    private const COMPTE = 'Cette école a un compte : c’est à elle de confirmer.';
+
     /** Un accès suspendu ou à venir reste un compte : personne ne décide à la place de cette école. */
     public function aUnCompte(Campus $site): bool
     {
@@ -29,7 +33,12 @@ final class VerifierRepresentationSite
     /** Ce que NTanova prépare pour cette page passe d'abord par l'école. */
     public function ecoleConfirme(Campus $site): bool
     {
-        return $site->publication === Publication::Publiee && $site->public_number !== null && $this->aUnCompte($site);
+        return $this->enLigne($site) && $this->aUnCompte($site);
+    }
+
+    private function enLigne(Campus $site): bool
+    {
+        return $site->publication === Publication::Publiee && $site->public_number !== null;
     }
 
     /** Une demande préparée quand l'école n'avait pas de compte ne se publie plus sans elle. */
@@ -60,50 +69,59 @@ final class VerifierRepresentationSite
 
     public function motifBlocage(Campus $site): ?string
     {
-        if ($this->aUnCompte($site)) {
-            return 'Cette école a un compte : c’est à elle de confirmer.';
+        return $this->motifs(new Collection([$site]))[$site->id];
+    }
+
+    /**
+     * Le premier motif de chaque site, ou rien. Une lecture par sorte de motif, jamais une par site.
+     *
+     * @param  Collection<int,Campus>  $sites
+     * @return array<string,?string>
+     */
+    private function motifs(Collection $sites): array
+    {
+        $motifs = array_fill_keys($sites->modelKeys(), null);
+        $perimetres = [
+            self::COMPTE => fn () => SchoolMembership::query()->ouvrentUnCompte(),
+            'Cette école a un promoteur enregistré : c’est à lui de confirmer.' => fn () => SchoolOwnership::query()->whereNull('revoked_at'),
+            'Une personne demande à représenter cette école. Traite d’abord sa demande.' => fn () => RepresentationRequest::query()->whereIn('status', ['envoyee', 'precision']),
+            'Un litige est ouvert sur cette école. Rien ne se publie sans elle tant qu’il dure.' => fn () => GovernanceCase::query()->whereNull('closed_at'),
+            'Une invitation attend la réponse de cette école. Attends sa réponse, ou annule l’invitation.' => fn () => SchoolInvitation::query()->encoreOffertes(),
+        ];
+        foreach ($perimetres as $motif => $demandes) {
+            $restants = $sites->whereIn('id', array_keys($motifs, null, true));
+            if ($restants->isEmpty()) {
+                break;
+            }
+            $trouves = $demandes()->where(fn (Builder $q) => $q->whereIn('campus_id', $restants->modelKeys())
+                // Sans site, la ligne vaut pour tout l'établissement ; une demande de représentation nomme toujours le sien.
+                ->when($q->getModel() instanceof RepresentationRequest === false, fn (Builder $tout) => $tout
+                    ->orWhere(fn (Builder $e) => $e->whereNull('campus_id')->whereIn('institution_id', $restants->pluck('institution_id')->all()))))->get();
+            foreach ($restants as $site) {
+                if ($trouves->contains(fn (Model $t): bool => $t->getAttribute('campus_id') === null
+                    ? $t->getAttribute('institution_id') === $site->institution_id : $t->getAttribute('campus_id') === $site->id)) {
+                    $motifs[$site->id] = $motif;
+                }
+            }
         }
 
-        $aPromoteur = SchoolOwnership::query()
-            ->where('institution_id', $site->institution_id)
-            ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))
-            ->whereNull('revoked_at')
-            ->exists();
+        return $motifs;
+    }
 
-        if ($aPromoteur) {
-            return 'Cette école a un promoteur enregistré : c’est à lui de confirmer.';
-        }
+    /**
+     * Ce que demandent les écrans pour choisir un bouton : l'école confirme-t-elle, ou personne ne la représente-t-il ?
+     *
+     * @param  Collection<int,Campus>  $sites
+     * @return array<string,array{sansRepresentation: bool, ecoleConfirme: bool}>
+     */
+    public function parSite(Collection $sites): array
+    {
+        $motifs = $this->motifs($sites);
 
-        $aDemandeRepresentation = RepresentationRequest::query()
-            ->where('campus_id', $site->id)
-            ->whereIn('status', ['envoyee', 'precision'])
-            ->exists();
-
-        if ($aDemandeRepresentation) {
-            return 'Une personne demande à représenter cette école. Traite d’abord sa demande.';
-        }
-
-        $aLitige = GovernanceCase::query()
-            ->where('institution_id', $site->institution_id)
-            ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))
-            ->whereNull('closed_at')
-            ->exists();
-
-        if ($aLitige) {
-            return 'Un litige est ouvert sur cette école. Rien ne se publie sans elle tant qu’il dure.';
-        }
-
-        $aInvitation = SchoolInvitation::query()
-            ->encoreOffertes()
-            ->where('institution_id', $site->institution_id)
-            ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))
-            ->exists();
-
-        if ($aInvitation) {
-            return 'Une invitation attend la réponse de cette école. Attends sa réponse, ou annule l’invitation.';
-        }
-
-        return null;
+        return $sites->mapWithKeys(fn (Campus $site): array => [$site->id => [
+            'sansRepresentation' => $motifs[$site->id] === null,
+            'ecoleConfirme' => $motifs[$site->id] === self::COMPTE && $this->enLigne($site),
+        ]])->all();
     }
 
     public function estSansRepresentation(Campus $site): bool

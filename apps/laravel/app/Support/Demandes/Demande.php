@@ -28,6 +28,8 @@ final readonly class Demande
         public bool $ouverte = true,
         public ?string $urgence = null,
         public ?Geste $principal = null,
+        /** Qui doit agir, quand ce n'est pas cette personne. */
+        public ?string $attend = null,
     ) {}
 
     /** « Reçue le 21 décembre 2026, il y a 3 jours » : le jour, et l'attente dès qu'elle compte. */

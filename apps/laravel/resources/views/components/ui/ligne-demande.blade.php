@@ -12,7 +12,7 @@
         <span>{{ $ligne->changement }}</span>
         <span class="ligne-lieu">{{ implode(' · ', array_filter([$ligne->attente(), $ligne->lieu])) }}</span>
         @if ($ligne->etat)<x-ui.etat :ton="$rouge ? 'urgent' : 'attente'">{{ $ligne->etat }}</x-ui.etat>@endif
-        @if ($ligne->empechement)<span class="ligne-lieu">{{ $ligne->empechement }}</span>@endif
+        @if ($ligne->empechement)<span class="ligne-lieu" data-attend>{{ $ligne->empechement }}</span>@endif
         {{-- L'apparence d'un bouton, au téléphone : toute la ligne est déjà le lien. --}}
         @if ($premiere && $adresse)<span class="au-telephone action" aria-hidden="true">Ouvrir la demande</span>@endif
     </div>

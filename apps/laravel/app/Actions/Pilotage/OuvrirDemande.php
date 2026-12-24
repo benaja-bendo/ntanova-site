@@ -4,6 +4,7 @@ namespace App\Actions\Pilotage;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Http\Middleware\RetourATraiter;
+use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
@@ -12,6 +13,7 @@ use App\Models\User;
 use App\Support\Demandes\Demande;
 use App\Support\Demandes\Geste;
 use App\Support\Demandes\LigneATraiter;
+use App\Support\Demandes\QuiAgit;
 use App\Support\Demandes\SuiviAccord;
 use App\Support\Demandes\SuiviHoraires;
 
@@ -44,10 +46,7 @@ final class OuvrirDemande
     {
         [$source, $id] = explode('.', $ligne->cle, 2);
         $suffixe = RetourATraiter::suffixe(['demande' => $ligne->cle] + $place);
-        $droits = [
-            'relecture' => in_array('relire', $gestes, true), 'decision' => in_array('decider', $gestes, true),
-            'publication' => in_array('publier', $gestes, true), 'suffixe' => $suffixe,
-        ];
+        $droits = QuiAgit::droits($gestes) + ['suffixe' => $suffixe];
         if (! $ligne->enEchec) {
             $item = match ($source) {
                 'rubriques' => CampusSectionProposal::query()->with('campus.institution')->find($id),
@@ -59,12 +58,8 @@ final class OuvrirDemande
             if ($item instanceof CampusSectionProposal || $item instanceof ProgramProposal) {
                 $site = $item->campus;
 
-                return ['vue' => $source.'.suivi', 'donnees' => $droits + [
-                    'item' => $item, 'site' => $site, 'mandat' => null,
-                    'peutPublierFondateur' => in_array('publier_sans_compte', $gestes, true),
-                    'sansRepresentation' => $this->representation->estSansRepresentation($site),
-                    'ecoleConfirme' => $this->representation->ecoleConfirme($site),
-                ]];
+                return ['vue' => $source.'.suivi', 'donnees' => $droits + ['item' => $item, 'site' => $site, 'mandat' => null]
+                    + $this->representation->parSite(Campus::query()->getModel()->newCollection([$site]))[$site->id]];
             }
             if ($item instanceof PageProposal) {
                 return ['vue' => 'admin.a-traiter.horaires', 'donnees' => ['item' => $item, 'suivi' => SuiviHoraires::pour($item, $item->campus, $acteur, $droits)]];
@@ -83,8 +78,9 @@ final class OuvrirDemande
             etat: $ligne->etat ?? DemandesATraiter::ETATS[$ligne->filtre],
             pastille: $ligne->retrait ? 'pastille-urgent' : 'pastille-attente',
             depuis: $ligne->attente(),
-            detail: $phrase,
-            principal: $ligne->adresse ? new Geste($bouton, $ligne->adresse, lien: true) : null,
+            detail: $ligne->empechement ? null : $phrase,
+            principal: $ligne->empechement || ! $ligne->adresse ? null : new Geste($bouton, $ligne->adresse, lien: true),
+            attend: $ligne->empechement,
         )]];
     }
 }

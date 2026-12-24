@@ -22,10 +22,10 @@ final readonly class SuiviHoraires
         $suffixe = $droits['suffixe'] ?? '';
         $action = route('admin.relecture.agir', $item).$suffixe;
         $envoi = ['revision' => $item->revision];
-        $principal = match (true) {
-            $conflit !== null, ! $autre => null,
-            $item->status === 'envoyee' && $droits['decision'] => new Geste('Approuver cette version', $action, $envoi + ['geste' => 'approuver']),
-            $item->status === 'acceptee' && $droits['publication'] => new Geste('Publier les horaires', route('admin.publication.publier', $item).$suffixe, $envoi,
+        $suite = $conflit ? null : QuiAgit::horaires($item, $acteur, $droits);
+        $principal = match ($suite?->geste) {
+            'approuver' => new Geste('Approuver cette version', $action, $envoi + ['geste' => 'approuver']),
+            'publier' => new Geste('Publier les horaires', route('admin.publication.publier', $item).$suffixe, $envoi,
                 'Accepté, pas encore en ligne.'.($site->public_number ? '' : ' Cette première publication montrera aussi le nom et le site de l’école.'), 'publier-'.$item->id),
             default => null,
         };
@@ -34,7 +34,7 @@ final readonly class SuiviHoraires
             demande: new Demande(
                 id: $item->id, titre: 'Horaires', etat: $item->etat(), pastille: $item->pastille(),
                 depuis: Demande::depuis('Reçue', $item->created_at, true), origine: 'Proposée par l’établissement',
-                comparaison: $element->comparer($item, $site), principal: $principal,
+                comparaison: $element->comparer($item, $site), principal: $principal, attend: $suite?->attend,
             ),
             action: $action,
             peutPreciser: $droits['relecture'] && $autre && in_array($item->status, ['envoyee', 'acceptee'], true),
