@@ -13,10 +13,11 @@
 .dessin-congo { position: relative; margin-inline: auto; width: min(96%,28rem); aspect-ratio: 455 / 510; color: var(--creme); }
 .dessin-congo > svg { width: 100%; height: auto; color: #71ac97; }
 .famille { position: absolute; width: 43%; height: auto; right: 0; bottom: 1%; pointer-events: none; }
-.point-ville { position: absolute; z-index: 1; display: flex; gap: .55rem; min-height: 2.75rem; justify-content: center; align-items: center; color: inherit; transform: translate(-.5rem,-50%); text-decoration: none; }
-.point-ville.a-gauche { transform: translate(calc(-100% + .5rem),-50%); flex-direction: row-reverse; }
-.point-ville.en-bas { flex-direction: column; transform: translate(-50%,-.5rem); gap: .45rem; }
-.point-ville span { font-size: clamp(.85rem,1.25vw,1.05rem); padding: .2rem .4rem; border-radius: .3rem; background: var(--fond-entete); }
+.point-ville { position: absolute; z-index: 1; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; color: inherit; transform: translate(-50%,-50%); text-decoration: none; }
+.point-ville span { position: absolute; top: 50%; left: calc(50% + 1.05rem); translate: 0 -50%; white-space: nowrap; line-height: 1.5; font-size: clamp(.85rem,1.25vw,1.05rem); padding: .2rem .4rem; border-radius: .3rem; background: var(--fond-entete); }
+.point-ville.nom-gauche span { left: auto; right: calc(50% + 1.05rem); }
+.point-ville.nom-haut span { top: auto; bottom: calc(50% + .3rem); translate: none; }
+.point-ville.nom-bas span { top: calc(50% + .3rem); translate: none; }
 .point-ville::before { content: ''; width: 1rem; height: 1rem; flex: none; border-radius: 50%; border: 2px solid var(--fond-entete); box-shadow: 0 0 0 .4rem #f2b73836; background: var(--accent); }
 .suite-accueil { padding-top: clamp(1.75rem,4vw,3rem); }
 .suite-accueil h2 { font-size: clamp(1.5rem,2.25vw,1.95rem); }
@@ -43,6 +44,7 @@
 @media (hover: hover) {
     .promesse .secondaire:hover { background: var(--creme); color: var(--fond-entete); }
     .point-ville:hover, .idees a:hover { color: var(--accent); text-decoration: underline; }
+    .point-ville:hover span { text-decoration: underline; }
     .ville-dessinee:hover h3 { text-decoration: underline; }
 }
 @media (max-width: 64rem) {

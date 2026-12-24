@@ -93,17 +93,9 @@ final class LieuxPublics
             if ($x < 0 || $x > 100 || $y < 0 || $y > 100) {
                 continue;
             }
-            foreach ($points as $autre) {
-                if (abs($autre['x'] - $x) < 34 && abs($autre['y'] - $y) < 15) {
-                    continue 2;
-                }
-            }
             $points[] = ['x' => $x, 'y' => $y, 'ville' => $ville];
-            if (count($points) >= 5) {
-                break;
-            }
         }
 
-        return $points;
+        return (new PlacerLesNoms)->placer($points);
     }
 }

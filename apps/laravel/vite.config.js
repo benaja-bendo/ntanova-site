@@ -21,6 +21,9 @@ export default defineConfig({
                 cpSync('../../src/partage/polices', 'resources/polices', { recursive: true });
                 const lire = (nom) => readFileSync('../../src/' + nom, 'utf8');
                 const style = styleDuFond(lire('ui/jetons.css'), { adresseDesTuiles: '/carte/congo.pmtiles' });
+                // Au-delà des tuiles du pays, la couleur des terres voisines : aucune bande au bord d'un grand écran.
+                const couleur = (id, propriete) => style.layers.find((couche) => couche.id === id).paint[propriete];
+                style.layers.find(({ id }) => id === 'background').paint['background-color'] = couleur('landcover', 'fill-color').at(-1);
                 writeFileSync('public/build/style.json', JSON.stringify(style));
                 const { arrondissements } = JSON.parse(lire('modele/carte/pointe-noire.json'));
                 const features = arrondissements.map(({ nom, contour }) => ({

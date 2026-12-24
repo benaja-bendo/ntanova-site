@@ -11,6 +11,9 @@ import travailleur from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { setWorkerUrl, Map, NavigationControl, ScaleControl, LngLatBounds, addProtocol } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
+// Au-delà de ce zoom, chaque école a son point.
+const DERNIER_GROUPE = 15;
+
 async function fond(tuiles) {
     if (!tuiles) return {
         version: 8, sources: {}, glyphs: location.origin + '/polices/carte/{fontstack}/{range}.pbf',
@@ -53,7 +56,8 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     setWorkerUrl(travailleur);
     const style = await fond(tuiles);
     cible.hidden = false;
-    const boite = boiteQuiTient(cible.clientWidth, cible.clientHeight, BOITE_DU_PAYS);
+    // En bas, la place du nom de Pointe-Noire au-dessus de l'échelle.
+    const boite = boiteQuiTient(cible.clientWidth, cible.clientHeight, BOITE_DU_PAYS, 0.04, 48);
     const choisiInitial = initiaux.find(p => String(p.id) === numero || (numero && numero.endsWith('-' + p.id)));
     const hashInitial = lireHash();
     let vueInitiale = { center: [15, -1], zoom: ZOOM_MIN_DE_LA_CARTE, maxZoom: ZOOM_MAX_DE_LA_CARTE };
@@ -110,7 +114,10 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     });
     carte.addLayer({id:'zones-nom',type:'symbol',source:'zones',minzoom:10,...etiquette(['get','nom'],13)});
     const collection = features => ({type:'FeatureCollection',features});
-    carte.addSource('sites',{type:'geojson',data:collection([]),cluster:true,clusterRadius:40,clusterMaxZoom:15});
+    // `chef` : dans un groupe, le plus grand l'emporte, et avec lui le nom de la ville la plus fournie.
+    carte.addSource('sites',{type:'geojson',data:collection([]),cluster:true,clusterRadius:40,clusterMaxZoom:DERNIER_GROUPE,
+        clusterProperties:{chef:['max',['get','chef']]},
+    });
     const groupe = ['has','point_count'];
     carte.addLayer({id:'cercles',type:'circle',source:'sites',paint:{
         'circle-radius':['case',groupe,18,11],'circle-stroke-width':3,'circle-stroke-color':'white',
@@ -122,6 +129,17 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     const nom = etiquette(['step',['zoom'],['get','localite'],9,['get','nom']],13);
     Object.assign(nom.layout,{'text-anchor':'top','text-offset':[0,1.3],'text-max-width':16});
     carte.addLayer({id:'nom',type:'symbol',source:'sites',filter:['!',groupe],...nom});
+    const nomGroupe = etiquette('',13);
+    Object.assign(nomGroupe.layout,{'text-anchor':'top','text-offset':[0,1.8],'text-max-width':16});
+    carte.addLayer({id:'nom-groupe',type:'symbol',source:'sites',filter:groupe,maxzoom:10.5,...nomGroupe});
+    // Un rond ne prend pas part aux collisions de textes : une image vide de sa taille le fait à sa place. Posée en
+    // dernier, elle est placée en premier : aucun nom ne passe sous un rond, il s'écrit à côté ou pas du tout.
+    for (const [id, cote] of [['emprise-groupe', 42], ['emprise-site', 28]]) {
+        carte.addImage(id, { width: cote, height: cote, data: new Uint8Array(cote * cote * 4) });
+    }
+    carte.addLayer({id:'emprise',type:'symbol',source:'sites',layout:{
+        'icon-image':['case',groupe,'emprise-groupe','emprise-site'],'icon-allow-overlap':true,'icon-padding':0,
+    }});
 
     // Repère local du lecteur (uniquement en mémoire après « Utiliser ma position », effacé sur demande).
     carte.addSource('position-lecteur', { type: 'geojson', data: collection([]) });
@@ -154,6 +172,15 @@ export async function dessiner(el, numero, resume, initiaux = []) {
             url.searchParams.set('ecole',sites[0].id);
             history.replaceState(null,'',url);
         }
+    };
+    // Au téléphone, l'aperçu est sous la carte : il vient à l'écran quand on touche une école.
+    const montrer = (sites) => {
+        const ids = new Set(sites.map(p=>String(p.properties.id)));
+        choisir(...points.filter(p=>ids.has(String(p.id))));
+        apercu.scrollIntoView({
+            block: 'nearest',
+            behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        });
     };
     const synchroniserHash = () => {
         if (prive || !lireHash()) return;
@@ -223,14 +250,17 @@ export async function dessiner(el, numero, resume, initiaux = []) {
     carte.on('click','cercles',async ({features})=>{
         const point=features[0];
         if (point.properties.cluster) {
-            const zoom=await carte.getSource('sites').getClusterExpansionZoom(point.properties.cluster_id);
+            const source=carte.getSource('sites');
+            const {cluster_id:id,point_count:nombre}=point.properties;
+            const zoom=await source.getClusterExpansionZoom(id);
             const [lon, lat] = point.geometry.coordinates;
             const max = plafondZoom(lon, lat);
             carte.setMaxZoom(max);
             carte.easeTo({center:point.geometry.coordinates,zoom:Math.min(zoom, max)});
+            // Au même endroit, aucun zoom ne les sépare : leurs cartes s'ouvrent toutes.
+            if (zoom > Math.min(max, DERNIER_GROUPE)) montrer(await source.getClusterLeaves(id,nombre,0));
         } else {
-            const ids = new Set(features.map(p=>String(p.properties.id)));
-            choisir(...points.filter(p=>ids.has(String(p.id))));
+            montrer(features);
         }
     });
     carte.on('moveend',()=>{
@@ -247,7 +277,14 @@ export async function dessiner(el, numero, resume, initiaux = []) {
         positionLecteur = personnel && Array.isArray(position) ? position : null;
         zone.hidden=true;
         points=sites;
-        carte.getSource('sites').setData(collection(points));
+        const comptes = {};
+        for (const {properties: {localite}} of points) if (localite) comptes[localite] = (comptes[localite] ?? 0) + 1;
+        const villes = Object.keys(comptes).sort((a, b) => comptes[b] - comptes[a] || a.localeCompare(b, 'fr'));
+        const rang = (ville) => (ville && villes.includes(ville) ? villes.length - villes.indexOf(ville) : 0);
+        carte.setLayoutProperty('nom-groupe', 'text-field', villes.length
+            ? ['case', ['>', ['get', 'chef'], 0], ['to-string', ['at', ['-', villes.length, ['get', 'chef']], ['literal', villes]]], '']
+            : '');
+        carte.getSource('sites').setData(collection(points.map(p => ({...p, properties: {...p.properties, chef: rang(p.properties.localite)}}))));
         carte.getSource('position-lecteur').setData(collection(
             positionLecteur ? [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: positionLecteur } }] : [],
         ));
