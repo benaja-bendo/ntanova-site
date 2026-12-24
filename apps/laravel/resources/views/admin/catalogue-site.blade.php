@@ -1,23 +1,10 @@
 @use('App\Actions\Ecoles\SimulerOperationStructurelle')
 @use('App\Enums\Publication')
-<x-mise-en-page :titre="'Dossier · '.$site->institution->name">
-    <p>
-        <a href="{{ route('admin.catalogue.index') }}">Catalogue</a>
-        · <a href="{{ route('admin.historique', ['site' => $site->id]) }}">Historique de ce site</a>
-        @if ($site->publication !== Publication::Retiree)
-            · <a href="{{ route('admin.rubriques.ma-page', $site) }}">Préparer Ma page</a>
-            · <a href="{{ route('admin.formations.site', $site) }}">Formations</a>
-        @endif
-        @if ($site->publication === Publication::Brouillon)
-            · <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Première publication</a>
-        @elseif ($site->publication === Publication::Publiee && $site->public_number)
-            · <a href="{{ $site->adressePublique() }}/">Page publique</a>
-            @if (auth()->user()->peutEnInterne('publier'))
-                · <a href="{{ route('admin.accords.site', [$site, 'frais']) }}">Accord sur les prix</a>
-                · <a href="{{ route('admin.accords.site', [$site, 'telephone']) }}">Accord sur le numéro</a>
-            @endif
-        @endif
-    </p>
+<x-mise-en-page :titre="$site->institution->name" :retour="$retour">
+    <x-slot:entete>@include('admin.dossier.tete')</x-slot:entete>
+    <div class="dossier-ecole">
+        <div class="dossier-travail">@include('admin.dossier.travail')</div>
+    </div>
 
     <x-ui.bloc>
         <h2>Identité, publication et provenance</h2>

@@ -42,7 +42,7 @@
     .app main { max-width: 79.75rem; margin: 0; padding: .5rem 2.375rem 3.5rem; }
     .app:has(.haut > .etroit) main { padding-top: 1.75rem; }
     /* Un texte ou un formulaire garde une ligne lisible ; seules les grilles prennent toute la place. */
-    .app main > :not(.places, .ma-page-grille, .grille-annuaire, .a-traiter) { max-width: 46rem; }
+    .app main > :not(.places, .ma-page-grille, .grille-annuaire, .a-traiter, .tete-dossier, .dossier-ecole) { max-width: 46rem; }
     .app main > :not(.places) > .places { max-width: none; }
     .app h1 { font-size: 2.125rem; }
     .app h2 { font-size: 1.375rem; }
@@ -102,6 +102,15 @@
         /* La liste, à côté, porte déjà le seul rouge. */
         .demande-ouverte .pastille-urgent { background: var(--jaune-pale); color: var(--encre); }
         .ligne-ouverte { background: color-mix(in srgb, var(--fond-appui) 55%, transparent); box-shadow: inset 3px 0 var(--marque); }
+        .tete-dossier { grid-template-columns: auto minmax(0, 1fr) auto; }
+        .tete-dossier h1 { font-size: 1.75rem; }
+        .tete-dossier .nom-long { font-size: 1.375rem; }
+        .tete-photo { width: 8rem; height: 6rem; font-size: 2rem; }
+        .tete-lien { grid-column: 3; }
+        .dossier-ecole { grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr); }
+        .dossier-travail { grid-area: 1 / 2; }
+        .dossier-public { grid-area: 1 / 1; }
+        #decision { scroll-margin-top: 100rem; }
         /* Après une décision, la page reste en haut : le message et la demande suivante s'y lisent. */
         .ligne-demande { scroll-margin-top: 100rem; }
     }
@@ -119,6 +128,23 @@
         main:has(> .a-traiter:not([data-choisie])) > .statut { position: sticky; top: .5rem; z-index: 5; }
     }
     .cote-ecoles, .reperes { margin-top: 2.5rem; }
+
+    /* Le dossier d'une école : ce que voient les familles à gauche, le travail à droite ; au téléphone, le travail d'abord. */
+    .tete-dossier { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1rem; align-items: center; margin-bottom: 1rem; }
+    .tete-dossier h1 { margin: 0; font-size: 1.5rem; }
+    .tete-dossier .nom-long { font-size: 1.25rem; }
+    .tete-dossier p { margin: 0; }
+    .tete-photo { display: grid; place-items: center; align-self: start; width: 4.75rem; height: 4.75rem; border-radius: .875rem; object-fit: cover; font: 700 1.6rem/1 var(--police-titre); }
+    .tete-dossier .tete-etats { display: flex; flex-wrap: wrap; gap: .35rem .5rem; margin-top: .4rem; }
+    .tete-lien { grid-column: 1 / -1; }
+    .tete-lien .action-secondaire { gap: .5rem; width: 100%; }
+    .dossier-ecole { display: grid; gap: 1.5rem 1.75rem; align-items: start; }
+    .dossier-ecole > * { min-width: 0; }
+    .dossier-ecole h2 { margin-top: 0; }
+    .dossier-ecole h2:focus { outline: none; }
+    .dossier-ecole section + section { margin-top: 1.75rem; }
+    .dossier-ecole [data-chez-ecole] h3 { margin: 0; }
+    #decision { scroll-margin-top: 8rem; }
     .reperes ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; }
     .reperes li { margin: 0; padding: 0; border: 0; }
     .reperes a { display: block; height: 100%; padding: .75rem 1rem; border: 1px solid var(--trait); border-radius: var(--rayon-m); color: var(--texte); font-weight: 400; text-decoration: none; }

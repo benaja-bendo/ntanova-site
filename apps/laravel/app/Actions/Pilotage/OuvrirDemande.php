@@ -42,7 +42,7 @@ final class OuvrirDemande
 
     /**
      * @param  list<string>  $gestes
-     * @param  array{filtre?: ?string, page?: int, suite?: ?string}  $place
+     * @param  array{filtre?: ?string, page?: ?int, suite?: ?string, dossier?: string, venue?: string}  $place
      * @return array{vue: string, donnees: array<string,mixed>}
      */
     public function handle(LigneATraiter $ligne, User $acteur, array $gestes, array $place): array

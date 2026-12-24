@@ -12,10 +12,16 @@ final readonly class IdentiteEcole
 
     public bool $pirogue;
 
+    /** Deux lettres au plus, pour une école sans photo : les premiers mots qui portent son nom. */
+    public string $initiales;
+
     public function __construct(?Institution $ecole)
     {
         $fond = $ecole->brand_colour ?? '';
         $this->couleur = preg_match('/^#[a-fA-F0-9]{6}$/D', $fond) === 1 ? $fond : '#475569';
+        $mots = preg_split('/[^\p{L}\p{N}]+/u', (string) $ecole?->name, flags: PREG_SPLIT_NO_EMPTY) ?: [];
+        $forts = array_filter($mots, fn (string $mot): bool => mb_strlen($mot) > 1 && ! in_array(mb_strtolower($mot), ['de', 'du', 'des', 'la', 'le', 'les', 'et', 'aux'], true));
+        $this->initiales = mb_strtoupper(implode('', array_map(fn (string $mot): string => mb_substr($mot, 0, 1), array_slice($forts ?: $mots, 0, 2))));
         $this->pirogue = $ecole?->emblem === 'pirogue';
 
         // Luminance relative sRGB et meilleur contraste noir ou blanc (WCAG 2.2).

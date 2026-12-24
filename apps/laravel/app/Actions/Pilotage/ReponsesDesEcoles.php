@@ -4,12 +4,17 @@ namespace App\Actions\Pilotage;
 
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Rubriques\ContenuRubrique;
+use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Support\Demandes\Demande;
 use App\Support\Demandes\MotsDEtat;
+use App\Support\Demandes\SuiviRubrique;
+use App\Support\Enseignement;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 
@@ -21,21 +26,96 @@ final class ReponsesDesEcoles
     /** @return array{attente: list<array{libelle: string, nombre: int, adresse: string}>, reponses: list<array{nom: string, changement: string, etat: string, quand: string, raison: ?string, adresse: string}>} */
     public function lire(): array
     {
-        $actifs = fn ($site) => $site->active();
-        $enCours = fn (string $modele, string $etat): int => $modele::query()->where('status', $etat)->whereHas('campus', $actifs)->count();
-        $aConfirmer = $enCours(CampusSectionProposal::class, 'a_confirmer') + $enCours(ProgramProposal::class, 'a_confirmer')
-            + PublicationAgreement::query()->aConfirmer()->whereHas('campus', $actifs)->count();
-        // Une précision que NTanova se demande à elle-même est dans la liste, pas ici.
-        $precisions = fn (string $modele): int => $modele::query()->pourEcole()->where('status', 'precision')->whereHas('campus', $actifs)->count();
-        $etat = fn (string $statut, string $origine, int $nombre): array => ['libelle' => MotsDEtat::mot($statut, false), 'nombre' => $nombre, 'adresse' => route('admin.historique', ['statut' => $statut, 'origine' => $origine])];
-        $attente = [
-            $etat('a_confirmer', 'ntanova', $aConfirmer),
-            $etat('precision', 'ecole', $precisions(CampusSectionProposal::class) + $precisions(ProgramProposal::class) + $enCours(PageProposal::class, 'precision')),
-            $etat('contactee', 'ntanova', $enCours(ProgramProposal::class, 'contactee')),
+        $attente = [];
+        foreach ($this->chezElles() as $statut => [$origine, $demandes]) {
+            $nombre = array_sum(array_map(fn (Builder $q): int => $q->count(), $demandes));
+            if ($nombre > 0) {
+                $attente[] = ['libelle' => MotsDEtat::mot($statut, false), 'nombre' => $nombre, 'adresse' => route('admin.historique', ['statut' => $statut, 'origine' => $origine])];
+            }
+        }
+
+        return ['attente' => $attente, 'reponses' => $this->reponses()];
+    }
+
+    /**
+     * Les mêmes demandes pour une seule école, une par une : ce qu'elle doit faire, et ce que NTanova attend d'elle.
+     *
+     * @param  bool  $publier  Cette personne peut ouvrir l'écran d'un accord.
+     * @return array{attente: list<array{titre: string, etat: string, phrase: string, quand: string, question: ?string, adresse: ?string}>, reponses: list<array{nom: string, changement: string, etat: string, quand: string, raison: ?string, adresse: string}>}
+     */
+    public function pourSite(Campus $site, bool $publier): array
+    {
+        $attente = [];
+        foreach ($this->chezElles($site) as [, $demandes]) {
+            foreach ($demandes as $requete) {
+                foreach ($requete->oldest()->get() as $item) {
+                    if (! $item instanceof PublicationAgreement || $item->attendEcole()) {
+                        $attente[] = $this->chezElle($item, $site, $publier);
+                    }
+                }
+            }
+        }
+
+        return ['attente' => $attente, 'reponses' => $this->reponses($site)];
+    }
+
+    /**
+     * Ce que seule l'école peut faire avancer, par état : une seule liste de conditions pour l'accueil et pour un dossier.
+     *
+     * @return array<string, array{string, list<Builder<covariant Model>>}>
+     */
+    private function chezElles(?Campus $site = null): array
+    {
+        $la = fn (Builder $q): Builder => $q->whereIn('campus_id', Campus::query()->active()->when($site, fn ($lieu) => $lieu->whereKey($site?->id))->select('id'));
+
+        return [
+            'a_confirmer' => ['ntanova', [$la(CampusSectionProposal::query()->where('status', 'a_confirmer')), $la(ProgramProposal::query()->with('formation')->where('status', 'a_confirmer')), $la(PublicationAgreement::query()->aConfirmer())]],
+            // Une précision que NTanova se demande à elle-même est dans la liste, pas ici.
+            'precision' => ['ecole', [$la(CampusSectionProposal::query()->pourEcole()->where('status', 'precision')), $la(ProgramProposal::query()->with('formation')->pourEcole()->where('status', 'precision')), $la(PageProposal::query()->where('status', 'precision'))]],
+            'contactee' => ['ntanova', [$la(ProgramProposal::query()->with('formation')->where('status', 'contactee'))]],
         ];
-        $recentes = fn (string $modele, string|array $avec) => $modele::query()->chezEcole()->where('status', '!=', 'a_confirmer')->whereHas('campus', $actifs)
-            ->with($avec)->orderByDesc('updated_at')->limit(self::MONTREES)->get();
-        $reponses = $recentes(CampusSectionProposal::class, 'campus.institution')->toBase()
+    }
+
+    /** @return array{titre: string, etat: string, phrase: string, quand: string, question: ?string, adresse: ?string} */
+    private function chezElle(Model $item, Campus $site, bool $publier): array
+    {
+        $question = $item instanceof PublicationAgreement ? null : Arr::last($item->getAttribute('dialogue') ?? [], fn (array $e): bool => $e['geste'] === 'preciser')['texte'] ?? null;
+
+        return match (true) {
+            $item instanceof PublicationAgreement => [
+                'titre' => $item->section->titre(), 'etat' => $item->etat(), 'question' => null,
+                'phrase' => $item->status === 'verifie' ? 'L’école doit le confirmer, ou le fondateur le publier.' : 'Déjà publié. L’école peut encore le confirmer.',
+                'quand' => Demande::depuis('Noté', $item->agreed_at, true),
+                'adresse' => $publier ? route('admin.accords.site', [$site, $item->section]) : null,
+            ],
+            $item instanceof PageProposal => [
+                'titre' => 'Horaires : '.PageProposal::libelle($item->shifts), 'etat' => $item->etat(), 'question' => $question,
+                'phrase' => 'L’école doit répondre à ta question.', 'quand' => Demande::depuis('Reçue', $item->created_at, true), 'adresse' => route('admin.relecture'),
+            ],
+            $item instanceof CampusSectionProposal, $item instanceof ProgramProposal => [
+                'titre' => Str::limit($item instanceof ProgramProposal
+                    ? ($item->status === 'contactee' && $item->missing ? 'Question à l’école : '.Str::lcfirst(ProgramProposal::MANQUES[$item->missing]) : ElementFormation::resume($item))
+                    : ContenuRubrique::resume($item), 130),
+                'etat' => $item->etat(), 'question' => $item->status === 'precision' ? $question : null,
+                'phrase' => match ($item->status) {
+                    'a_confirmer' => 'L’école peut répondre jusqu’au '.Enseignement::date($item->confirmation_due_at).'. Rien ne paraît avant sa réponse.',
+                    'contactee' => 'L’école a été jointe. Quand elle répond, la personne qui a posé la question note sa réponse.',
+                    default => 'L’école doit répondre à ta question.',
+                },
+                'quand' => Demande::depuis(SuiviRubrique::verbe($item, false), $item->created_at, true),
+                'adresse' => ($item instanceof ProgramProposal ? route('admin.formations.site', $site) : route('admin.rubriques.site', [$site, $item->section])).'#demande-'.$item->id,
+            ],
+            default => throw new \LogicException('Demande inconnue.'),
+        };
+    }
+
+    /** @return list<array{nom: string, changement: string, etat: string, quand: string, raison: ?string, adresse: string}> */
+    private function reponses(?Campus $site = null): array
+    {
+        $recentes = fn (string $modele, string|array $avec) => $modele::query()->chezEcole()->where('status', '!=', 'a_confirmer')->whereHas('campus', fn ($lieu) => $lieu->active())
+            ->when($site, fn ($q) => $q->where('campus_id', $site?->id))->with($avec)->orderByDesc('updated_at')->limit(self::MONTREES)->get();
+
+        return $recentes(CampusSectionProposal::class, 'campus.institution')->toBase()
             ->merge($recentes(ProgramProposal::class, ['campus.institution', 'formation'])->toBase())->sortByDesc('updated_at')->take(self::MONTREES)
             ->map(fn (CampusSectionProposal|ProgramProposal $item): array => [
                 'nom' => $item->campus->institution->name,
@@ -45,7 +125,5 @@ final class ReponsesDesEcoles
                 'raison' => $item->status === 'refusee' ? (Arr::last($item->dialogue ?? [], fn (array $e): bool => $e['geste'] === 'refuser')['texte'] ?? null) : null,
                 'adresse' => route('admin.historique', ['site' => $item->campus_id, 'statut' => $item->status]),
             ])->values()->all();
-
-        return ['attente' => array_values(array_filter($attente, fn (array $etat): bool => $etat['nombre'] > 0)), 'reponses' => $reponses];
     }
 }

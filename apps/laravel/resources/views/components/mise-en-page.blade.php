@@ -1,4 +1,5 @@
-@props(['titre', 'public' => false, 'ecole' => null, 'mandat' => null])
+@props(['titre', 'public' => false, 'ecole' => null, 'mandat' => null, 'retour' => null])
+{{-- « entete » remplace le titre quand la page montre d'abord qui et où ; « retour » : ['adresse', 'libelle'], quand la page connaît son chemin. --}}
 @php
     // Une page connectée porte le menu de son espace ; les autres gardent l'en-tête du site.
     $cadre = \App\Support\Navigation\Cadre::pour(request(), $mandat, (bool) $public);

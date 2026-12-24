@@ -400,11 +400,12 @@ test('ce qui manque aux écoles se retrouve dans le catalogue, un filtre par man
     $brouillon = Campus::factory()->brouillon()->create();
     $agent = agentInterne('decideur');
     $trouvees = function (string $liste) use ($agent): array {
+        // Le lien garde la recherche en cours, pour y revenir.
         $doc = HTMLDocument::createFromString(ouvrirEnInterne($agent, route('admin.catalogue.index', ['liste' => $liste]))->assertOk()->getContent(), LIBXML_NOERROR);
         $ids = [];
         foreach ($doc->querySelectorAll('main article a') as $lien) {
             if (trim($lien->textContent) === 'Dossier complet') {
-                $ids[] = Campus::query()->get()->first(fn (Campus $site): bool => route('admin.catalogue.site', $site) === $lien->getAttribute('href'))?->id;
+                $ids[] = Campus::query()->get()->first(fn (Campus $site): bool => route('admin.catalogue.site', ['site' => $site, 'ecoles' => ['liste' => $liste]]) === $lien->getAttribute('href'))?->id;
             }
         }
 

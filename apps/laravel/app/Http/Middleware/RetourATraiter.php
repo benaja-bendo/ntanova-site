@@ -12,10 +12,10 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Une décision prise depuis « À traiter » y revient, au même filtre et au même endroit. L'adresse de retour se construit ici,
+ * Une décision prise depuis « À traiter », ou depuis le dossier d'une école, y revient, au même filtre et au même endroit. L'adresse de retour se construit ici,
  * avec des valeurs contrôlées : rien de ce que le navigateur envoie n'est suivi tel quel. Les autres pages gardent leur retour.
  *
- * Deux façons de décider : sur place, à côté de la liste (« retour »), ou sur l'écran de la demande, ouvert depuis la liste (« place »).
+ * Deux façons de décider : sur place, à côté de la liste ou dans le dossier (« retour »), ou sur l'écran de la demande, ouvert depuis l'un des deux (« place »).
  */
 final class RetourATraiter
 {
@@ -37,8 +37,9 @@ final class RetourATraiter
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $ecran = Place::portee($request);
-        if (! $request->isMethod('post') || ($ecran === null && $request->query('retour') !== self::RETOUR)) {
+        $surPlace = $request->query('retour') === self::RETOUR;
+        $ecran = $surPlace ? null : Place::portee($request);
+        if (! $request->isMethod('post') || (! $surPlace && $ecran === null)) {
             return $next($request);
         }
         $place = $ecran ?? Place::lire($request->query());
@@ -50,8 +51,8 @@ final class RetourATraiter
                 ->withErrors(['demande' => 'Deux appuis trop rapprochés. Seul ton premier appui a compté. Relis cette demande, puis appuie de nouveau.']);
         }
 
-        // Le nom se lit avant : une fois décidée, la demande n'est plus dans la liste.
-        $nom = $masques || $place->demande === null || ! $request->user() ? null
+        // Le nom se lit avant : une fois décidée, la demande n'est plus dans la liste. Un dossier ne parle que d'une école.
+        $nom = $masques || $place->demande === null || $place->dossier !== null || ! $request->user() ? null
             : $this->demandes->trouver($request->user(), $request->user()->gestesInternes(), $place->demande)?->nom;
         $reponse = $next($request);
         if ($ecran !== null) {
@@ -91,7 +92,7 @@ final class RetourATraiter
     /**
      * Ce qu'une adresse de décision emporte pour revenir au bon endroit.
      *
-     * @param  array{filtre?: ?string, page?: int, demande: string, suite?: ?string}  $place
+     * @param  array{filtre?: ?string, page?: ?int, demande: string, suite?: ?string, dossier?: string, venue?: string}  $place
      */
     public static function suffixe(array $place): string
     {
@@ -113,6 +114,11 @@ final class RetourATraiter
             return $reponse;
         }
         $cle = $request->attributes->get(self::REMPLACANTE, $place->demande);
+        if ($cle === null) {
+            // Ouvert depuis un dossier, sans demande : rien n'est encore né, l'écran garde le chemin du retour.
+            return $perdue ? $reponse : $reponse->setTargetUrl($place->sur($reponse->getTargetUrl()));
+        }
+        $nee = $place->demande === null;
         $place = $place->pour($cle);
         $ligne = $this->demandes->trouver($agent, $agent->gestesInternes(), $cle);
         if ($perdue) {
@@ -128,6 +134,12 @@ final class RetourATraiter
             }
 
             return $reponse->setTargetUrl($place->reprise());
+        }
+        if ($nee) {
+            // Préparée depuis le dossier : elle s'y relit et s'y décide.
+            $this->retenir($request, null);
+
+            return $reponse->setTargetUrl($place->ouverte());
         }
         $cible = $reponse->getTargetUrl();
         // Le geste renvoie à la liste de cet écran : la demande attend encore, c'est elle qu'on rouvre.

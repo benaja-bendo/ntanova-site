@@ -10,11 +10,14 @@ use App\Actions\Messages\Formulaire;
 use App\Actions\Messages\MenerAUneEcole;
 use App\Actions\Pages\NiveauDePage;
 use App\Actions\Pages\NoterOui;
+use App\Actions\Pilotage\DemandesATraiter;
 use App\Actions\Pilotage\ListesDuCatalogue;
+use App\Actions\Pilotage\OuvrirDossier;
 use App\Actions\Recherche\TexteRecherche;
 use App\Enums\Publication;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
@@ -25,6 +28,7 @@ use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
 use App\Models\RelayMission;
 use App\Models\SchoolReport;
+use App\Support\Demandes\Place;
 use App\Support\Enseignement;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -96,7 +100,11 @@ final class CatalogueController extends Controller
         $proches = $request->old('vues') || ($erreurs instanceof ViewErrorBag && ($erreurs->getBag('default')->has('reponse') || $erreurs->getBag('default')->has('raison')))
             ? $reconnaitre->handle($this->cherchee($request->old(), $ecoleSelectionnee)) : [];
 
-        return view('admin.catalogue', compact('sites', 'recherche', 'statut', 'liste', 'etablissements', 'rechercheEcole', 'ecoleSelectionnee', 'proches') + ['message' => $this->message($request)]);
+        return view('admin.catalogue', compact('sites', 'recherche', 'statut', 'liste', 'etablissements', 'rechercheEcole', 'ecoleSelectionnee', 'proches') + [
+            'message' => $this->message($request),
+            // Le dossier ramène à cette recherche.
+            'venue' => array_filter([Place::ECOLES => Place::recherche($request->query())]),
+        ]);
     }
 
     /** Le message qui a ouvert cette création. Les niveaux se saisissent ensuite sur la fiche : ils sont rappelés ici.
@@ -129,6 +137,7 @@ final class CatalogueController extends Controller
         NiveauDePage $calcul,
         NoterOui $noterOui,
         VerifierRepresentationSite $representation,
+        OuvrirDossier $dossier,
     ): View {
         $site->load(['institution', 'cycles' => fn ($q) => $q->actifs(), 'programs' => fn ($q) => $q->actifs()]);
 
@@ -154,6 +163,12 @@ final class CatalogueController extends Controller
         $distinction = Activity::query()->where('log_name', 'ecoles')->where('event', 'ecole_distincte')
             ->where('subject_type', $site->getMorphClass())->where('subject_id', $site->id)->first()?->getProperty('raison');
         $diagnostic = $diagnostiquer->evaluer($site);
+
+        $adresse = $request->validate([
+            'demande' => ['nullable', 'string', 'regex:'.DemandesATraiter::CLE], 'suite' => ['nullable', 'string', 'regex:'.DemandesATraiter::CLE],
+            'page' => 'nullable|integer|min:1',
+        ]);
+        RetourATraiter::affichee($request);
 
         // Simulation structurelle en lecture seule (aucune écriture en base)
         $simChamps = $request->validate([
@@ -199,7 +214,7 @@ final class CatalogueController extends Controller
             'change' => collect([$rubriques, $formations, $accords])->flatten(1)->max('published_at'),
         ] : [];
 
-        return view('admin.catalogue-site', compact(
+        return view('admin.catalogue-site', $dossier->handle($site, $request->user(), $request, $adresse) + compact(
             'peutNoterOui',
             'niveau',
             'suite',

@@ -3,10 +3,13 @@
 namespace App\Support\Demandes;
 
 use App\Actions\Pilotage\DemandesATraiter;
+use App\Actions\Pilotage\ListesDuCatalogue;
+use App\Enums\Publication;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 /**
- * L'endroit de la liste « À traiter » d'où vient la personne : le filtre, la page, la demande ouverte et la suivante.
+ * L'endroit d'où vient la personne : la liste « À traiter », ou le dossier d'une école. Le filtre, la page, la demande ouverte et la suivante.
  * Tout vient de l'adresse et tout est contrôlé ici : jamais une adresse de retour, seulement de quoi la reconstruire.
  */
 final readonly class Place
@@ -14,11 +17,18 @@ final readonly class Place
     /** Rangée à part dans l'adresse : l'écran ouvert a parfois sa propre « page » ou son propre filtre. */
     public const CHAMP = 'place';
 
+    /** La recherche de la page « Écoles », quand le dossier a été ouvert depuis elle. */
+    public const ECOLES = 'ecoles';
+
     public function __construct(
         public ?string $filtre = null,
         public ?int $page = null,
         public ?string $demande = null,
         public ?string $suite = null,
+        /** Le site dont le dossier est ouvert : on y décide, et on y revient. */
+        public ?string $dossier = null,
+        /** D'où ce dossier a été ouvert, relu et réécrit par `venue()`. */
+        public string $venue = '',
     ) {}
 
     /** @param array<mixed> $valeurs */
@@ -32,16 +42,40 @@ final readonly class Place
             max(0, (int) filter_var($valeurs['page'] ?? null, FILTER_VALIDATE_INT)) ?: null,
             $cle('demande'),
             $cle('suite'),
+            $dossier = Str::isUuid($valeurs['dossier'] ?? null) ? $valeurs['dossier'] : null,
+            $dossier !== null && is_string($valeurs['venue'] ?? null) ? self::venue($valeurs['venue']) : '',
         );
     }
 
-    /** L'écran a été ouvert depuis la liste ; rien s'il vient du menu. */
+    /** L'origine d'un dossier, en clair dans son adresse : la place dans « À traiter », ou la recherche dans « Écoles ». */
+    public static function venue(string $requete): string
+    {
+        parse_str($requete, $valeurs);
+        $liste = is_array($valeurs[self::CHAMP] ?? null) ? self::lire(array_diff_key($valeurs[self::CHAMP], ['dossier' => 1]))->valeurs() : [];
+
+        return http_build_query(array_filter([self::CHAMP => $liste, self::ECOLES => $liste === [] ? self::recherche($valeurs[self::ECOLES] ?? null) : []]));
+    }
+
+    /** @return array<string, string|int> */
+    public static function recherche(mixed $valeurs): array
+    {
+        $texte = fn (string $nom): string => is_array($valeurs) && is_string($valeurs[$nom] ?? null) ? $valeurs[$nom] : '';
+
+        return array_filter([
+            'recherche' => mb_substr(trim($texte('recherche')), 0, 120),
+            'statut' => Publication::tryFrom($texte('statut'))->value ?? '',
+            'liste' => isset(ListesDuCatalogue::LISTES[$texte('liste')]) ? $texte('liste') : '',
+            'page' => max(0, (int) filter_var($texte('page'), FILTER_VALIDATE_INT)),
+        ], fn (string|int $valeur): bool => ! in_array($valeur, ['', 0], true));
+    }
+
+    /** L'écran a été ouvert depuis la liste, ou depuis un dossier ; rien s'il vient du menu. */
     public static function portee(Request $request): ?self
     {
         $valeurs = $request->query(self::CHAMP);
         $place = is_array($valeurs) ? self::lire($valeurs) : null;
 
-        return $place?->demande === null ? null : $place;
+        return $place?->demande === null && $place?->dossier === null ? null : $place;
     }
 
     /** Pour les liens et les formulaires d'un écran : la place continue avec eux, s'il y en a une. */
@@ -70,18 +104,25 @@ final readonly class Place
     /** @return array<string, string|int> */
     public function valeurs(): array
     {
-        return array_filter(['filtre' => $this->filtre, 'page' => $this->page, 'demande' => $this->demande, 'suite' => $this->suite]);
+        return array_filter(['filtre' => $this->filtre, 'page' => $this->page, 'demande' => $this->demande, 'suite' => $this->suite,
+            'dossier' => $this->dossier, 'venue' => $this->venue]);
     }
 
-    public function pour(string $demande): self
+    public function pour(string $demande, ?string $suite = null): self
     {
-        return new self($this->filtre, $this->page, $demande, $this->suite);
+        return new self($this->filtre, $this->page, $demande, $suite ?? $this->suite, $this->dossier, $this->venue);
     }
 
-    /** La liste, avec cette demande toujours ouverte. */
+    /** La liste, ou le dossier, avec cette demande toujours ouverte. */
     public function ouverte(): string
     {
-        return route('admin', $this->valeurs());
+        return $this->dossier === null ? route('admin', $this->valeurs()) : $this->liste($this->demande, 'demande');
+    }
+
+    /** Ce que dit le lien du haut. */
+    public function libelle(): string
+    {
+        return $this->dossier === null ? 'À traiter' : 'Dossier de l’école';
     }
 
     /** La liste, à la ligne de cette demande : le chemin du retour, sans rien décider. */
@@ -96,8 +137,14 @@ final readonly class Place
         return $this->liste($this->suite);
     }
 
-    private function liste(?string $cle): string
+    private function liste(?string $cle, string $nom = 'suite'): string
     {
+        if ($this->dossier !== null) {
+            parse_str($this->venue, $venue);
+
+            return route('admin.catalogue.site', array_filter(['site' => $this->dossier, 'page' => $this->page, $nom => $cle]) + $venue);
+        }
+
         return route('admin', array_filter(['filtre' => $this->filtre, 'page' => $this->page, 'suite' => $cle])).($cle === null ? '' : '#ligne-'.$cle);
     }
 }

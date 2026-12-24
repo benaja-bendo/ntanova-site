@@ -38,7 +38,7 @@
             </p>
             <p class="indication">{{ implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood])) ?: 'lieu à préciser' }}</p>
             <p>
-                <a href="{{ route('admin.catalogue.site', $site) }}">Dossier complet</a>
+                <a href="{{ route('admin.catalogue.site', ['site' => $site] + $venue) }}">Dossier complet</a>
                 @if ($site->publication === Publication::Publiee && $site->public_number)
                     · <a href="{{ route('admin.rubriques.ma-page', $site) }}">Préparer ou aider sur cette page</a>
                     · <a href="{{ route('admin.formations.site', $site) }}">Formations</a>

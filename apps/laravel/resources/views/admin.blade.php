@@ -26,8 +26,8 @@
             <div class="demande-ouverte" data-ouverte="{{ $ouverte->cle }}">
                 <p class="demande-liens">
                     <a class="retour-liste" href="{{ route('admin', $place + ['suite' => $ouverte->cle]) }}#ligne-{{ $ouverte->cle }}">Retour à la liste</a>
-                    @if ($catalogue && $ouverte->siteId)
-                        <a href="{{ route('admin.catalogue.site', $ouverte->siteId) }}">Ouvrir le dossier</a>
+                    @if ($dossier)
+                        <a href="{{ $dossier }}">Ouvrir le dossier</a>
                     @endif
                 </p>
                 {{-- Au clavier, la suite commence ici ; un champ à corriger passe avant. --}}

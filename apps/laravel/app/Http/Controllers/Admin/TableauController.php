@@ -9,6 +9,7 @@ use App\Actions\Pilotage\ReponsesDesEcoles;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RetourATraiter;
 use App\Support\Demandes\LigneATraiter;
+use App\Support\Demandes\Place;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -37,6 +38,7 @@ class TableauController extends Controller
         $ouverte = $choisie ?? $lignes->firstWhere('cle', $champs['suite'] ?? null) ?? $lignes->first();
         $place = ['filtre' => $filtre, 'page' => $file['lignes']->currentPage() > 1 ? $file['lignes']->currentPage() : null];
         $catalogue = in_array('decider', $gestes, true);
+        $suite = $ouverte === null ? null : $demandes->voisine($acteur, $gestes, $filtre, $ouverte->cle);
 
         return view('admin', $file + [
             'filtre' => $filtre,
@@ -46,7 +48,8 @@ class TableauController extends Controller
             // Une décision vient de le dire, ou une erreur : pas une phrase de plus.
             'dejaTraitee' => isset($champs['demande']) && $choisie === null && ! $request->session()->has('errors') && ! $request->session()->has('status'),
             'ouverte' => $ouverte,
-            'demande' => $ouverte === null ? null : $ouvrir->handle($ouverte, $acteur, $gestes, $place + ['suite' => $demandes->voisine($acteur, $gestes, $filtre, $ouverte->cle)]),
+            'demande' => $ouverte === null ? null : $ouvrir->handle($ouverte, $acteur, $gestes, $place + ['suite' => $suite]),
+            'dossier' => $catalogue && $ouverte?->siteId ? Place::lire($place + ['demande' => $ouverte->cle, 'suite' => $suite])->sur(route('admin.catalogue.site', $ouverte->siteId)) : null,
             'catalogue' => $catalogue,
             'reperes' => $catalogue ? $listes->reperes() : null,
             'ecoles' => array_intersect(['relire', 'publier'], $gestes) !== [] ? $reponses->lire() : null,

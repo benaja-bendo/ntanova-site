@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Ce qui attend NTanova aujourd'hui : chaque demande une seule fois, sous un seul filtre, selon les droits de la personne.
+ * Avec un site, la même file pour une seule école : son dossier et l'accueil ne peuvent pas se contredire.
  * Ce qui attend l'école, un relais ou le contrôle automatique n'est pas ici. Le nombre et la liste sortent du même calcul.
  */
 final class DemandesATraiter
@@ -62,9 +63,9 @@ final class DemandesATraiter
      * @param  list<string>  $gestes
      * @return array{nombres: array<string,int>, lignes: LengthAwarePaginator<int,LigneATraiter>, premierRetrait: ?string}
      */
-    public function lire(User $acteur, array $gestes, ?string $filtre = null, int $page = 1): array
+    public function lire(User $acteur, array $gestes, ?string $filtre = null, int $page = 1, ?Campus $site = null): array
     {
-        $file = $this->file($gestes, $this->messages($acteur));
+        $file = $this->file($gestes, $this->messages($acteur), $site);
         $nombres = array_fill_keys(array_keys(self::FILTRES), 0);
         foreach (DB::query()->fromSub($file, 'file')->selectRaw('filtre, count(*) as nombre')->groupBy('filtre')->get() as $compte) {
             $nombres[(string) $compte->filtre] = (int) $compte->nombre;
@@ -79,7 +80,7 @@ final class DemandesATraiter
         return [
             'nombres' => ['tout' => array_sum($nombres)] + $nombres,
             'lignes' => new LengthAwarePaginator($this->lignes->charger($lignes, $acteur, $gestes), $total, self::PAR_PAGE, $page, [
-                'path' => route('admin'), 'query' => array_filter(['filtre' => $filtre]),
+                'path' => $site ? route('admin.catalogue.site', $site) : route('admin'), 'query' => array_filter(['filtre' => $filtre]),
             ]),
             'premierRetrait' => $premier === null ? null : $premier->source.'.'.$premier->id,
         ];
@@ -90,10 +91,10 @@ final class DemandesATraiter
      *
      * @param  list<string>  $gestes
      */
-    public function trouver(User $acteur, array $gestes, string $cle): ?LigneATraiter
+    public function trouver(User $acteur, array $gestes, string $cle, ?Campus $site = null): ?LigneATraiter
     {
         [$source, $id] = explode('.', $cle, 2);
-        $trouvee = DB::query()->fromSub($this->file($gestes, $this->messages($acteur)), 'file')->where('source', $source)->where('id', $id)->get();
+        $trouvee = DB::query()->fromSub($this->file($gestes, $this->messages($acteur), $site), 'file')->where('source', $source)->where('id', $id)->get();
 
         return $this->lignes->charger($trouvee, $acteur, $gestes)[0] ?? null;
     }
@@ -105,10 +106,10 @@ final class DemandesATraiter
      * @param  key-of<self::FILTRES>|null  $filtre
      * @param  list<string>  $gestes
      */
-    public function voisine(User $acteur, array $gestes, ?string $filtre, string $cle): ?string
+    public function voisine(User $acteur, array $gestes, ?string $filtre, string $cle, ?Campus $site = null): ?string
     {
         [$source, $id] = explode('.', $cle, 2);
-        $file = $this->file($gestes, $this->messages($acteur));
+        $file = $this->file($gestes, $this->messages($acteur), $site);
         foreach (['>' => 'asc', '<' => 'desc'] as $cote => $sens) {
             $ici = DB::query()->fromSub($file, 'ici')->select(self::ORDRE)->where('source', $source)->where('id', $id);
             $voisine = $this->ranger(DB::query()->fromSub($file, 'file')->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))
@@ -141,7 +142,7 @@ final class DemandesATraiter
      *
      * @param  list<string>  $gestes
      */
-    private function file(array $gestes, bool $messages): Requete
+    private function file(array $gestes, bool $messages, ?Campus $site): Requete
     {
         $peut = fn (string ...$suffisants): bool => array_intersect($suffisants, $gestes) !== [];
         $visibles = fn (array $parEtat): array => array_keys(array_filter($parEtat));
@@ -156,44 +157,59 @@ final class DemandesATraiter
         $enLigne = Campus::query()->publiques()->ouvert()->select('id');
         // Écrite par NTanova, une demande n'a pas de réponse de l'école : seul un mandat en porte une.
         $avecEcole = fn (string $modele, string $envoi = 'created_at'): string => 'case when membership_id is null then '.$envoi.' else '.$this->attente($modele, ['repondre', 'confirmer'], $envoi).' end';
+        $branche = function (Builder $demandes, string $source, string|int ...$colonnes) use ($site): Requete {
+            $lues = $this->branche($demandes, $source, ...$colonnes);
+
+            return $site === null ? $lues : $this->duSite($lues, $source, $site);
+        };
         $branches = [
-            $this->branche($ouPrecision(CampusSectionProposal::query(), $corrections)->whereIn('campus_id', $actif), 'rubriques',
+            $branche($ouPrecision(CampusSectionProposal::query(), $corrections)->whereIn('campus_id', $actif), 'rubriques',
                 "case when urgent and status = 'envoyee' then 'verifier' else {$etat} end", 'case when urgent then '.self::RETRAIT.' else '.self::CORRECTION.' end', $avecEcole(CampusSectionProposal::class)),
             // Une formation acceptée ne se publie que sur une page déjà en ligne : avant, il n'y a rien à faire.
-            $this->branche($ouPrecision(ProgramProposal::query(), [...$corrections, ...$preparees])
+            $branche($ouPrecision(ProgramProposal::query(), [...$corrections, ...$preparees])
                 ->whereIn('campus_id', $actif)->where(fn (Builder $q) => $q->whereNotIn('status', ['acceptee', 'confirmee'])->orWhereIn('campus_id', $enLigne)), 'formations', $etat, self::CORRECTION, $avecEcole(ProgramProposal::class, 'coalesce(proposed_at, created_at)')),
-            $this->branche(PageProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'horaires', $etat, self::CORRECTION, $avecEcole(PageProposal::class)),
-            $this->branche(PublicationAgreement::query()->whereIn('status', $visibles(['soumis' => $peut('decider'), 'verifie' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
+            $branche(PageProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'horaires', $etat, self::CORRECTION, $avecEcole(PageProposal::class)),
+            $branche(PublicationAgreement::query()->whereIn('status', $visibles(['soumis' => $peut('decider'), 'verifie' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
                 ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->where('status', 'verifie')->select('id'))->whereIn('campus_id', $actif), 'accords', $etat, self::CORRECTION, 'coalesce(confirmed_at, created_at)'),
-            $this->branche(CampusPublicationProposal::query()->whereIn('status', $visibles(['preparee' => $peut('relire'), 'acceptee' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
+            $branche(CampusPublicationProposal::query()->whereIn('status', $visibles(['preparee' => $peut('relire'), 'acceptee' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
                 ->whereIn('campus_id', $actif), 'premiere', $etat, self::CORRECTION),
         ];
         if ($peut('decider')) {
-            $branches[] = $this->branche(SchoolReport::query()->whereIn('status', ['soumis', 'examen']), 'releves', "'relire'", self::RELEVE,
+            $branches[] = $branche(SchoolReport::query()->whereIn('status', ['soumis', 'examen']), 'releves', "'relire'", self::RELEVE,
                 $this->attente(SchoolReport::class, ['repondre']));
         }
         if ($peut('acces')) {
-            $branches[] = $this->branche(RepresentationRequest::query()->where('status', 'envoyee'), 'representation', "'verifier'", self::ACCES,
+            $branches[] = $branche(RepresentationRequest::query()->where('status', 'envoyee'), 'representation', "'verifier'", self::ACCES,
                 $this->attente(RepresentationRequest::class, ['repondre']));
-            $branches[] = $this->branche(GovernanceCase::query()->whereNull('closed_at'), 'gouvernance', "'verifier'", self::ACCES);
-            $branches[] = $this->branche(RelayApplication::query()->where('status', 'attente'), 'candidatures', "'verifier'", self::ACCES);
+            $branches[] = $branche(GovernanceCase::query()->whereNull('closed_at'), 'gouvernance', "'verifier'", self::ACCES);
+            $branches[] = $branche(RelayApplication::query()->where('status', 'attente'), 'candidatures', "'verifier'", self::ACCES);
         }
         foreach (['assister' => 'assistance', 'acces' => 'acces'] as $geste => $file) {
             if ($peut($geste)) {
-                $branches[] = $this->branche(AccessCase::query()->dansLaFile($file)->whereIn('status', AccessCase::OUVERTES), $file, "'verifier'", self::ACCES);
+                $branches[] = $branche(AccessCase::query()->dansLaFile($file)->whereIn('status', AccessCase::OUVERTES), $file, "'verifier'", self::ACCES);
             }
         }
         if ($messages) {
-            $branches[] = $this->branche(PublicRequest::query()->whereNull('closed_at')->whereNull('spam_since'), 'messages',
+            $branches[] = $branche(PublicRequest::query()->whereNull('closed_at')->whereNull('spam_since'), 'messages',
                 "case when kind = 'retrait' then 'verifier' else 'messages' end", "case when kind = 'retrait' then ".self::RETRAIT.' else '.self::MESSAGE.' end', 'received_at', "state = 'en_attente'");
         }
 
         $union = array_shift($branches);
-        foreach ($branches as $branche) {
-            $union->unionAll($branche);
+        foreach ($branches as $suivante) {
+            $union->unionAll($suivante);
         }
 
         return $union;
+    }
+
+    /** Un relevé pas encore rattaché et une candidature ne parlent d'aucune école connue ; un désaccord peut valoir pour tout l'établissement. */
+    private function duSite(Requete $branche, string $source, Campus $site): Requete
+    {
+        return match ($source) {
+            'releves', 'candidatures' => $branche->whereRaw('false'),
+            'gouvernance' => $branche->where('institution_id', $site->institution_id)->where(fn (Requete $q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id)),
+            default => $branche->where('campus_id', $site->id),
+        };
     }
 
     /**
