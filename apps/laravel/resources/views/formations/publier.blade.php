@@ -1,3 +1,4 @@
+@use('App\Support\Demandes\Place')
 @use('App\Models\CampusPublicationProposal')
 @use('App\Models\ProgramProposal')
 @use('App\Support\Enseignement')
@@ -37,7 +38,7 @@
             @if ($ecoleConfirme)
                 <p>Cette école a un compte : elle lira ce changement dans son espace. Rien ne paraît avant qu’elle confirme.</p>
             @endif
-            <form method="post" action="{{ route($ecoleConfirme ? 'admin.formations.envoyer-ecole' : 'admin.formations.publier-fondateur', $site) }}">
+            <form method="post" action="{{ Place::garder(route($ecoleConfirme ? 'admin.formations.envoyer-ecole' : 'admin.formations.publier-fondateur', $site)) }}">
                 @csrf
                 <input type="hidden" name="preuve" value="{{ $apercu['preuve'] }}">
                 @if ($ecoleConfirme)
@@ -59,7 +60,7 @@
             @include('formations.saisir')
         </x-ui.bloc>
         @unless ($demande)
-            <p><a href="{{ request()->url() }}?question=1">Il manque ce renseignement ? Préparer une question pour l’école</a></p>
+            <p><a href="{{ Place::garder(request()->url().'?question=1') }}">Il manque ce renseignement ? Préparer une question pour l’école</a></p>
         @endunless
     @endif
 </x-mise-en-page>

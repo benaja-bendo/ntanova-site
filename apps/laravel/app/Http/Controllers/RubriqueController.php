@@ -13,6 +13,7 @@ use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\PermissionEcole;
 use App\Enums\Publication;
+use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
@@ -101,6 +102,7 @@ final class RubriqueController extends Controller
         } catch (ValidationException $erreur) {
             return $rendre()->withErrors($erreur->validator);
         }
+        RetourATraiter::naitre($request, 'rubriques.'.$item->id);
 
         $seul = $this->fondateurSeul($request, $site, $rubrique);
         $aPublier = $seul && $site->publication === Publication::Publiee;
@@ -140,6 +142,7 @@ final class RubriqueController extends Controller
         } catch (ValidationException $erreur) {
             return redirect($retour.'#releve-'.$photo)->withErrors(['releve-'.$photo => $erreur->validator->errors()->first()]);
         }
+        RetourATraiter::naitre($request, 'rubriques.'.$item->id);
 
         return redirect($retour.$this->ancre($item))->with('status', $item->assistee() ? CampusSectionProposal::ENVOYEE : $this->photoPrete($item->campus));
     }
@@ -174,6 +177,7 @@ final class RubriqueController extends Controller
         $retour = AdressesEcole::rubrique($site, $rubrique, $mandat);
         $cible = $request->validate(['cible' => 'required|string|max:120'])['cible'];
         $item = $this->proposer->retirer($request->user(), $site->id, $rubrique, $cible, $mandat?->id);
+        RetourATraiter::naitre($request, 'rubriques.'.$item->id);
 
         $seul = $site->publication === Publication::Publiee && $this->fondateurSeul($request, $site, $rubrique);
 

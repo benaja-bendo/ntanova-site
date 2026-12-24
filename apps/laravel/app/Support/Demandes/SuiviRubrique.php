@@ -41,7 +41,7 @@ final readonly class SuiviRubrique
         public ?array $photo,
     ) {}
 
-    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string} $droits */
+    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string, place?: ?Place} $droits */
     public static function pour(CampusSectionProposal $item, Campus $site, ?SchoolMembership $mandat, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => ! $mandat && ($droits[$droit] ?? false);
@@ -84,7 +84,7 @@ final readonly class SuiviRubrique
                 }, route('admin.rubriques.publier-fondateur', [$site, $item]).$suffixe, $envoi + ['demande' => $item->id]
                     // L'origine de la photo, déjà donnée, dit pourquoi elle paraît.
                     + ($photo ? ['motif' => 'Photo : '.($item->evidence['source'] ?? 'origine non notée')] : []), retrait: $retrait),
-                'avec_la_page' => new Geste('Préparer la première publication', route('admin.catalogue.publier.voir', $site),
+                'avec_la_page' => new Geste('Préparer la première publication', ($droits['place'] ?? null)?->sur(route('admin.catalogue.publier.voir', $site)) ?? route('admin.catalogue.publier.voir', $site),
                     annonce: ($photo ? 'Cette photo' : 'Ce changement').' paraîtra avec la première publication de la page.', lien: true),
                 'publier' => new Geste('Publier sur la page publique', route('admin.rubriques.publier', [$site, $item]).$suffixe, $envoi,
                     ($statut === 'confirmee' ? 'Confirmé par l’école' : 'Accepté').', pas encore en ligne.', 'publier-'.$item->id),

@@ -17,7 +17,7 @@
 <x-mise-en-page :titre="'Première publication · '.$site->institution->name">
     <p>
         <a class="lien-compte" href="{{ route('admin.catalogue.index') }}">Catalogue</a> ·
-        <a href="{{ route('admin.rubriques.ma-page', $site) }}">Compléter cette page</a>
+        <a href="{{ Place::garder(route('admin.rubriques.ma-page', $site)) }}">Compléter cette page</a>
     </p>
 
     <p class="contexte">

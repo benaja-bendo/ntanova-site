@@ -8,7 +8,7 @@
     $acteur = auth()->user();
     $depuisFile = (bool) ($depuisFile ?? false);
     $suivi = SuiviRubrique::pour($item, $site, $mandat, $acteur, [
-        'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'depuisFile' => $depuisFile, 'suffixe' => $suffixe ?? '',
+        'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'depuisFile' => $depuisFile, 'suffixe' => $suffixe ?? '', 'place' => $place ?? null,
         'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => $ecoleConfirme ?? false,
     ]);
     $photo = $suivi->photo;

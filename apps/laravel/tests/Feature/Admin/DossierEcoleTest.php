@@ -4,13 +4,16 @@ use App\Actions\Pilotage\DemandesATraiter;
 use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\CampusProgram;
+use App\Models\CampusSectionProposal;
 use App\Models\GovernanceCase;
 use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\Demandes\Place;
 use Dom\HTMLDocument;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Testing\TestResponse;
 
 require_once __DIR__.'/demandes.php';
 
@@ -234,4 +237,117 @@ test('le nombre de lectures ne dépend ni des formations ni des demandes', funct
     $compter($peu);
     expect($compter($beaucoup))->toBeLessThanOrEqual($compter($peu) + 2);
     expect(DemandesATraiter::PAR_PAGE)->toBeGreaterThan(12);
+});
+
+/* ---- Décider sans quitter le dossier ---- */
+
+/** La page où mène une réponse : on doit y lire la phrase de réussite, une seule fois. */
+function apres(TestResponse $retour, ?string $phrase = null): HTMLDocument
+{
+    $page = test()->get($retour->assertRedirect()->headers->get('Location'))->assertOk();
+    $phrase === null ?: $page->assertSeeText($phrase);
+
+    return HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR);
+}
+
+/** L'adresse d'une page du dossier, sans son origine. */
+function resteAuDossier(TestResponse $retour, Campus $site): bool
+{
+    return str_starts_with((string) $retour->headers->get('Location'), route('admin.catalogue.site', $site));
+}
+
+test('approuver puis publier se font dans le dossier, et la demande suivante de cette école s’ouvre', function () {
+    $agent = agentInterne('fondateur');
+    $premiere = rubriqueATraiter('envoyee', ['created_at' => now()->subDays(3)]);
+    $site = $premiere->campus;
+    $mandat = SchoolMembership::query()->where('campus_id', $site->id)->sole();
+    rubriqueATraiter('envoyee', ['created_at' => now()->subDays(2)]);
+    $seconde = formationATraiter('envoyee', ['campus_id' => $site->id, 'membership_id' => $mandat->id]);
+    $origine = ['place' => ['filtre' => 'relire', 'demande' => 'rubriques.'.$premiere->id, 'suite' => 'formations.'.$seconde->id]];
+
+    $retour = appuyer($agent, dossier($agent, $site, $origine), 'Approuver')->assertSessionHasNoErrors();
+    expect(resteAuDossier($retour, $site))->toBeTrue();
+    $page = apres($retour, 'Il reste à publier');
+    expect(ouverte($page))->toBe('rubriques.'.$premiere->id);
+
+    // Un second appui, trop tôt, ne publie pas : la demande reste à relire.
+    $retour = appuyer($agent, $page, 'Publier sur la page publique', ['confirmer' => '1']);
+    expect($premiere->refresh()->status)->toBe('acceptee')->and(resteAuDossier($retour, $site))->toBeTrue();
+    $page = apres($retour, 'Seul ton premier appui a compté');
+
+    $this->travel(5)->seconds();
+    $retour = appuyer($agent, $page, 'Publier sur la page publique')->assertSessionHasNoErrors();
+    expect($premiere->refresh()->status)->toBe('diffusee')->and(resteAuDossier($retour, $site))->toBeTrue();
+    $page = apres($retour, 'La page publique se vérifie toute seule');
+    // La suivante est celle de cette école, pas celle de l'accueil ; l'école est déjà en haut, la phrase ne la répète pas.
+    expect(ouverte($page))->toBe('formations.'.$seconde->id)->and(texteDe($page))->not->toContain('C’était pour')
+        // Le chemin vers « À traiter » mène à la demande qui a pris la place de celle qu'on vient de finir.
+        ->and($page->querySelector('.retour-a-traiter a')->getAttribute('href'))->toContain('filtre=relire')->toEndWith('#ligne-formations.'.$seconde->id);
+
+    $this->travel(5)->seconds();
+    $page = apres(appuyer($agent, $page, 'Refuser avec ce motif', ['message' => 'Cette formation n’existe plus.'])->assertSessionHasNoErrors());
+    expect(ouverte($page))->toBeNull()->and(texteDe($page))->toContain('Rien n’attend ta décision ici');
+});
+
+test('un motif oublié ou une demande changée entre-temps gardent la demande ouverte dans le dossier', function () {
+    $agent = agentInterne('decideur');
+    $item = rubriqueATraiter('envoyee');
+    $site = $item->campus;
+    $retour = appuyer($agent, $page = dossier($agent, $site), 'Refuser', ['message' => '']);
+    expect(resteAuDossier($retour, $site))->toBeTrue()->and(ouverte($rendue = apres($retour)))->toBe('rubriques.'.$item->id)
+        ->and($rendue->querySelector('main [aria-invalid]'))->not->toBeNull()->and($item->refresh()->status)->toBe('envoyee');
+
+    $item->forceFill(['revision' => 2])->save();
+    $retour = appuyer($agent, $page, 'Refuser', ['message' => 'Déjà dit.']);
+    expect(resteAuDossier($retour, $site))->toBeTrue()->and($item->refresh()->status)->toBe('envoyee');
+    apres($retour, 'Rien d’autre n’a été enregistré');
+
+    // Traitée par quelqu'un d'autre : le dossier le dit, au lieu d'ouvrir une page vide.
+    $item->forceFill(['status' => 'refusee'] + decisionsPour('refusee'))->save();
+    expect(texteDe(dossier($agent, $site, ['demande' => 'rubriques.'.$item->id])))->toContain('Cette demande n’attend plus ta décision');
+});
+
+test('une demande d’une autre école ne s’ouvre jamais dans ce dossier', function () {
+    $agent = agentInterne('fondateur');
+    $ici = rubriqueATraiter('envoyee');
+    $ailleurs = rubriqueATraiter('envoyee');
+    expect(ouverte(dossier($agent, $ici->campus, ['demande' => 'rubriques.'.$ailleurs->id])))->toBe('rubriques.'.$ici->id)
+        ->and(ouverte(dossier($agent, $ici->campus, ['suite' => 'rubriques.'.$ailleurs->id])))->toBe('rubriques.'.$ici->id);
+});
+
+test('une correction préparée depuis le dossier s’y relit et s’y publie', function () {
+    $agent = agentInterne('fondateur');
+    $site = ecoleATraiter();
+    $ici = new Place(dossier: $site->id);
+    $ecran = ouvrirEnInterne($agent, $ici->sur(route('admin.rubriques.site', [$site, 'equipements'])))->assertOk();
+    $page = HTMLDocument::createFromString($ecran->getContent(), LIBXML_NOERROR);
+    expect(trim($page->querySelector('.retour-a-traiter a')->textContent))->toBe('Dossier de l’école')
+        ->and($page->querySelector('.retour-a-traiter a')->getAttribute('href'))->toBe(route('admin.catalogue.site', $site));
+
+    $formulaire = $page->querySelector('form[action*="/enregistrer"]')->getAttribute('action');
+    $saisie = ['observed_on' => now('Africa/Brazzaville')->toDateString(), 'equipements' => ['bibliotheque' => ['value' => 'present']]];
+    // Une erreur garde la saisie et le chemin du retour.
+    $retour = $this->post($formulaire, ['observed_on' => ''] + $saisie)->assertSessionHasErrors();
+    expect($retour->headers->get('Location'))->toContain('dossier')->toContain('/equipements');
+
+    $retour = $this->post($formulaire, $saisie)->assertSessionHasNoErrors();
+    $item = CampusSectionProposal::query()->where('campus_id', $site->id)->sole();
+    expect(resteAuDossier($retour, $site))->toBeTrue()->and(ouverte($page = apres($retour)))->toBe('rubriques.'.$item->id);
+
+    $this->travel(5)->seconds();
+    $retour = appuyer($agent, $page, 'Publier cette correction', ['motif' => 'Appel reçu', 'confirmer' => '1'])->assertSessionHasNoErrors();
+    expect(resteAuDossier($retour, $site))->toBeTrue()->and($item->refresh()->status)->toBe('diffusee')->and(ouverte(apres($retour)))->toBeNull();
+
+    // Ouvert par le menu, rien ne change : on reste sur la rubrique.
+    $retour = $this->post(route('admin.rubriques.enregistrer', [$site, 'equipements']), ['equipements' => ['bibliotheque' => ['value' => 'absent']]] + $saisie)->assertSessionHasNoErrors();
+    expect($retour->headers->get('Location'))->toStartWith(route('admin.rubriques.site', [$site, 'equipements']))->not->toContain('dossier');
+});
+
+test('une école en brouillon se publie depuis son dossier, et l’on y revient', function () {
+    $agent = agentInterne('fondateur');
+    $site = premiereATraiter('preparee', ['author_id' => $agent->id])->campus;
+    $lien = dossier($agent, $site)->querySelector('main [data-ouverte] a.action')?->getAttribute('href');
+    expect($lien)->toContain('dossier');
+    $ecran = ouvrirEnInterne($agent, $lien)->assertOk();
+    expect(HTMLDocument::createFromString($ecran->getContent(), LIBXML_NOERROR)->querySelector('.retour-a-traiter a')->getAttribute('href'))->toContain(route('admin.catalogue.site', $site));
 });

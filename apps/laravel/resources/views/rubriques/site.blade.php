@@ -6,12 +6,15 @@
 @use('App\Models\PageProposal')
 @use('App\Models\SchoolReportPhoto')
 @use('App\Support\AdressesEcole')
+@use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
 @php
     $titre = CampusSectionProposal::RUBRIQUES[$rubrique] ?? 'Information';
-    $routeMaPage = AdressesEcole::maPage($site, $mandat);
-    $lienEnregistrer = fn (string $cle): string => AdressesEcole::rubriqueEnregistrer($site, $cle, $mandat);
-    $lienRetirer = fn (string $cle): string => AdressesEcole::rubriqueRetirer($site, $cle, $mandat);
+    // Ouvert depuis le dossier d'une école : chaque geste, chaque lien y ramène.
+    $garder = fn (string $adresse): string => $mandat ? $adresse : Place::garder($adresse);
+    $routeMaPage = $garder(AdressesEcole::maPage($site, $mandat));
+    $lienEnregistrer = fn (string $cle): string => $garder(AdressesEcole::rubriqueEnregistrer($site, $cle, $mandat));
+    $lienRetirer = fn (string $cle): string => $garder(AdressesEcole::rubriqueRetirer($site, $cle, $mandat));
     $enLigne = $site->publication === Publication::Publiee && $site->public_number;
     // Sans compte d'école, le fondateur prépare puis publie lui-même : ses boutons le disent.
     $seul = $peutPublierFondateur && $sansRepresentation && in_array($rubrique, PublierBrouillon::RUBRIQUES_ADMISSIBLES, true);
@@ -57,7 +60,7 @@
         @if ($enLigne)
             <a href="{{ $site->adressePublique() }}/">Voir la page publique</a> ·
         @elseif (! $mandat)
-            <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</a> ·
+            <a href="{{ $garder(route('admin.catalogue.publier.voir', $site)) }}">Préparer la première publication</a> ·
         @endif
         <a href="#suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</a>
     </p>
@@ -67,7 +70,7 @@
             @if ($cle === $rubrique)
                 <strong>{{ $libelle }}</strong>
             @else
-                <a href="{{ AdressesEcole::rubrique($site, $cle, $mandat) }}">{{ $libelle }}</a>
+                <a href="{{ $garder(AdressesEcole::rubrique($site, $cle, $mandat)) }}">{{ $libelle }}</a>
             @endif
             @unless($loop->last) · @endunless
         @endforeach
@@ -167,7 +170,7 @@
             @foreach ($photosReleve as $photo)
                 <article class="dossier photo-a-choisir" id="releve-{{ $photo->id }}">
                     <img src="{{ route('admin.signalements.photo', [$photo->school_report_id, $photo]) }}" width="{{ $photo->width }}" height="{{ $photo->height }}" loading="lazy" alt="{{ SchoolReportPhoto::ROLES[$photo->role] }}">
-                    <form method="post" action="{{ route('admin.rubriques.photo-releve', [$site, $photo]) }}">
+                    <form method="post" action="{{ $garder(route('admin.rubriques.photo-releve', [$site, $photo])) }}">
                         @csrf
                         <p><strong>{{ SchoolReportPhoto::ROLES[$photo->role] }}</strong><br><span class="indication">Prise sur place le {{ Enseignement::date($photo->taken_at) }}</span></p>
                         <x-erreur :champ="'releve-'.$photo->id" viser/>

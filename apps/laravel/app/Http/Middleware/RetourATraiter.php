@@ -105,6 +105,14 @@ final class RetourATraiter
         $request->attributes->set(self::REMPLACANTE, $cle);
     }
 
+    /** Une demande vient de naître sur un écran ouvert depuis un dossier : c'est elle qu'on y retrouve. Une place qui a déjà sa demande la garde. */
+    public static function naitre(Request $request, string $cle): void
+    {
+        if (Place::portee($request)?->demande === null) {
+            self::remplacer($request, $cle);
+        }
+    }
+
     /** Une seule règle : une demande qui n'attend plus rend la liste ; sinon son écran reste ouvert, avec la place. */
     private function depuisEcran(Request $request, Response $reponse, Place $place, ?string $nom): Response
     {
@@ -118,7 +126,8 @@ final class RetourATraiter
             // Ouvert depuis un dossier, sans demande : rien n'est encore né, l'écran garde le chemin du retour.
             return $perdue ? $reponse : $reponse->setTargetUrl($place->sur($reponse->getTargetUrl()));
         }
-        $nee = $place->demande === null;
+        // Une première publication se relit en entier sur son écran ; le reste se décide dans le dossier.
+        $nee = $place->demande === null && ! str_starts_with($cle, 'premiere.');
         $place = $place->pour($cle);
         $ligne = $this->demandes->trouver($agent, $agent->gestesInternes(), $cle);
         if ($perdue) {

@@ -22,10 +22,10 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-ru
                 Route::post('/ma-page/retrait-urgent', [MaPageController::class, 'retraitUrgent'])->name('retrait-urgent');
                 Route::controller(RubriqueController::class)->group(function () use ($rubriques) {
                     Route::get('/{rubrique}', 'site')->where($rubriques)->name('site');
-                    Route::post('/{rubrique}/enregistrer', 'enregistrer')->where($rubriques)->name('enregistrer');
-                    Route::post('/{rubrique}/retirer', 'retirer')->where($rubriques)->name('retirer');
+                    Route::post('/{rubrique}/enregistrer', 'enregistrer')->middleware('retour.a-traiter')->where($rubriques)->name('enregistrer');
+                    Route::post('/{rubrique}/retirer', 'retirer')->middleware('retour.a-traiter')->where($rubriques)->name('retirer');
                     Route::post('/suivi/{proposition}', 'agir')->middleware('retour.a-traiter')->whereUuid('proposition')->name('agir');
-                    Route::post('/photos/releve/{photo}', 'photoDuReleve')->whereUuid('photo')->name('photo-releve');
+                    Route::post('/photos/releve/{photo}', 'photoDuReleve')->middleware('retour.a-traiter')->whereUuid('photo')->name('photo-releve');
                     Route::post('/photos/masques/{proposition}', 'masques')->middleware('retour.a-traiter')->whereUuid('proposition')->name('masques');
                 });
             });

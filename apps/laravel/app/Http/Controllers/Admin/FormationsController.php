@@ -7,6 +7,7 @@ use App\Actions\Formations\ProposerFormation;
 use App\Actions\Formations\PublierFormation;
 use App\Actions\Recherche\TexteRecherche;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\ProgramProposal;
 use Illuminate\Contracts\View\View;
@@ -55,6 +56,7 @@ final class FormationsController extends Controller
         } catch (ValidationException $erreur) {
             return $retour->withErrors($erreur->validator);
         }
+        RetourATraiter::naitre($request, 'formations.'.$item->id);
         $fait = in_array($item->operation, ['retirer', 'retirer_groupe'], true) ? 'C’est retiré.' : 'C’est publié.';
 
         return $retour->with('status', $fait.' La page publique se vérifie toute seule dans les cinq minutes.');
@@ -65,10 +67,11 @@ final class FormationsController extends Controller
     {
         $retour = to_route('admin.formations.site', $site);
         try {
-            $proposer->envoyerAEcole($request->user(), $site, $request->string('preuve')->value());
+            $item = $proposer->envoyerAEcole($request->user(), $site, $request->string('preuve')->value());
         } catch (ValidationException $erreur) {
             return $retour->withErrors($erreur->validator);
         }
+        RetourATraiter::naitre($request, 'formations.'.$item->id);
 
         return $retour->with('status', ProgramProposal::ENVOYEE);
     }

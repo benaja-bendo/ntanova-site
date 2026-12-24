@@ -1,9 +1,11 @@
 @use('App\Support\AdressesEcole')
+@use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
 @php
     // Sans compte d'école, le fondateur publie lui-même ; avec un compte, l'école confirme ce qu'il prépare. Sinon NTanova pose une question.
     $direct = $mandat || $seul || $ecoleConfirme;
-    $lienPreparer = fn (string $op, mixed $formation = null, ?string $groupe = null): string => AdressesEcole::formationsPreparer($site, $op, $formation, $groupe, $mandat);
+    $garder = fn (string $adresse): string => $mandat ? $adresse : Place::garder($adresse);
+    $lienPreparer = fn (string $op, mixed $formation = null, ?string $groupe = null): string => $garder(AdressesEcole::formationsPreparer($site, $op, $formation, $groupe, $mandat));
 @endphp
 <x-mise-en-page :mandat="$mandat" titre="Formations et groupes de cours" :ecole="$mandat ? $site->institution : null">
     @if ($mandat)
@@ -26,7 +28,7 @@
             <x-ui.message>{{ $blocage }}</x-ui.message>
         @endif
         @if ($aPublier)
-            <x-ui.message>Cette page n’est pas encore en ligne. <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Publie-la d’abord</a>, puis ajoute ses formations.</x-ui.message>
+            <x-ui.message>Cette page n’est pas encore en ligne. <a href="{{ $garder(route('admin.catalogue.publier.voir', $site)) }}">Publie-la d’abord</a>, puis ajoute ses formations.</x-ui.message>
         @endif
         <p>Choisis ce qui manque ou ce qui a changé. La demande restera dans ton espace jusqu’à ce que tu aies contacté l’établissement.</p>
     @endif

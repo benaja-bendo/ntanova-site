@@ -11,12 +11,14 @@ use App\Actions\Formations\SuivreFormation;
 use App\Actions\Pages\OffresPubliques;
 use App\Enums\PermissionEcole;
 use App\Enums\Publication;
+use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\CampusProgram;
 use App\Models\ProgramProposal;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\AdressesEcole;
+use App\Support\Demandes\Place;
 use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -60,7 +62,7 @@ final class FormationController extends Controller
         $dossier = $this->proposer->ouvrir($acteur, $site, $mandat,
             $demande->operation ?? $request->route('operation'), $demande->program_id ?? $request->route('formation'),
             $demande->session_code ?? $request->route('groupe'), $demande);
-        $retour = AdressesEcole::formations($site, $mandat);
+        $retour = $mandat ? AdressesEcole::formations($site, $mandat) : Place::garder(AdressesEcole::formations($site, null));
         ['seul' => $seul, 'ecoleConfirme' => $ecoleConfirme, 'blocage' => $blocage] = $this->interne($acteur, $site, $mandat);
         // NTanova peut encore préparer une question quand il lui manque le renseignement. Lu dans l'adresse seule :
         // le texte de la question porte le même nom dans le formulaire.
@@ -81,13 +83,15 @@ final class FormationController extends Controller
         abort_unless(is_string($preuve), 409);
         try {
             if ($manque && $mode === 'demander') {
-                $this->proposer->demander($acteur, $dossier, $champs);
+                $item = $this->proposer->demander($acteur, $dossier, $champs);
+                RetourATraiter::naitre($request, 'formations.'.$item->id);
 
                 return redirect($retour)->with('status', 'Question préparée. Contacte l’établissement, puis renseigne ce que tu as fait.');
             }
             if (! $manque && $usage !== 'publication' && $mode === 'envoyer') {
                 Validator::make($champs, ['accord' => 'accepted'], ['accord.accepted' => 'Confirmez votre accord pour transmettre la demande.'])->validate();
                 $item = $this->proposer->envoyer($acteur, $dossier, $preuve);
+                RetourATraiter::naitre($request, 'formations.'.$item->id);
 
                 return redirect($retour)->with('status', match (true) {
                     $mandat !== null => 'Demande envoyée pour vérification. La page publique reste inchangée pour le moment.',
