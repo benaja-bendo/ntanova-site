@@ -319,6 +319,8 @@ export function remiseAZero(id) {
   }
 }
 
+// Sans Node 24, ce programme ne ferait rien et ne le dirait pas.
+if (import.meta.main === undefined) throw new Error('Node 24 requis : nvm use.');
 if (import.meta.main) {
   const [action, id] = process.argv.slice(2);
   if (action === 'sauvegarder') console.log(JSON.stringify(sauvegarder()));

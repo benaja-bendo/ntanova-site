@@ -185,6 +185,9 @@ export function rapprocherOctets(repertoire = fichier('stockage/app/private')) {
       connus[chemin] = { id, sha256, octets:fichiers[chemin].octets };
     }
   }
+  // Le fond de carte est le seul fichier absent de la base : il suit la copie, avec son empreinte.
+  const carte = 'annuaire/congo.pmtiles';
+  if (Object.hasOwn(fichiers, carte)) connus[carte] = { id: 'fond de carte', ...fichiers[carte] };
   assert.deepEqual(
     Object.keys(fichiers).sort(),
     Object.keys(connus).sort(),
