@@ -18,8 +18,8 @@ use Symfony\Component\Finder\Finder;
 /** @return list<string> Les mots qui vouvoient, avec un peu de texte autour. */
 function vouvoiements(string $texte): array
 {
-    // Des noms et des mots invariables finissent aussi par « ez ».
-    preg_match_all('/.{0,45}(?<![\p{L}’-])(?:vous|votre|vos|dites|faites|(?!assez|chez|rez|nez|lisez-moi)\p{L}{2,}ez)(?!\p{L}).{0,45}/iu', $texte, $trouves);
+    // Des noms et des mots invariables finissent aussi par « ez », comme les noms de famille tirés au hasard.
+    preg_match_all('/.{0,45}(?<![\p{L}’-])(?:vous|votre|vos|dites|faites|(?!assez|chez|rez|nez|lisez-moi|(?:cort|fernand|gimen|gom|gonzal|hernand|lop|martin|per|rodrigu|sanch)ez\b)\p{L}{2,}ez)(?!\p{L}).{0,45}/iu', $texte, $trouves);
 
     return $trouves[0];
 }
@@ -35,7 +35,9 @@ function texteLu(string $html): string
 
 test('le détecteur voit un vouvoiement, et laisse passer le reste', function () {
     expect(vouvoiements('Vérifiez la page. Rien sans votre accord.'))->toHaveCount(1)->and(vouvoiements('Choisissez.'))->toHaveCount(1)
-        ->and(vouvoiements('Tu publies chez toi, c’est assez. Rendez-vous.'))->toHaveCount(1)->and(vouvoiements('Tu relis, puis tu publies chez NTanova.'))->toBe([]);
+        ->and(vouvoiements('Tu publies chez toi, c’est assez. Rendez-vous.'))->toHaveCount(1)
+        ->and(vouvoiements('Laura Rodriguez · Titulaire. Ana Lopez.'))->toBe([])->and(vouvoiements('Opérez et espérez.'))->toHaveCount(1)
+        ->and(vouvoiements('Tu relis, puis tu publies chez NTanova.'))->toBe([]);
 });
 
 test('chaque page de l’administration tutoie, vide ou remplie', function () {
