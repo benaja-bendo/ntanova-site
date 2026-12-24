@@ -1,8 +1,10 @@
 <?php
 
+use App\Models\AcademicLink;
 use App\Models\AcademicResult;
 use App\Models\Campus;
 use App\Models\Enrollment;
+use App\Models\FamilyAuthorization;
 use App\Models\PageProposal;
 use App\Models\ResultCorrection;
 use App\Models\SchoolMembership;
@@ -118,4 +120,80 @@ test('la perte du cours empêche de valider une correction ouverte et le refus c
     $this->actingAs($validation->user)->post($decision, resultatFictif('refuser', 3, ['correction' => $demande->id]))->assertNotFound();
     $this->post($decision, ['geste' => 'refuser', 'revision' => 3, 'correction' => $nouvelle->id])->assertSessionHasNoErrors();
     expect($nouvelle->fresh()->status)->toBe('refusee')->and($resultat->fresh()->score)->toBe('12');
+});
+
+test('publier dit qui verra la note : l’élève et ses parents dont l’accès est actif, sans aucun nom', function () {
+    activerEssaiScolaire('professeur', 'famille');
+    ['direction' => $dir, 'inscription' => $annee, 'lien' => $eleve] = inscriptionFictive();
+    $cours = coursFictif($annee, $dir, ['saisir', 'publier']);
+    AcademicResult::factory()->for($cours, 'auteur')->for($annee, 'inscription')->create();
+    $page = fn () => $this->actingAs($cours->user)->get(route('enseignement.cours', $cours))->assertOk();
+    $parent = function (array $accord = []) use ($annee, $dir): AcademicLink {
+        $lien = AcademicLink::factory()->verifie($annee, $dir)->create(['kind' => 'famille']);
+        FamilyAuthorization::factory()->create(['academic_link_id' => $lien->id, ...$accord]);
+
+        return $lien;
+    };
+    $page()->assertSeeText('L’élève la verra.')->assertDontSee('destinataires autorisés');
+    // Un accès aux seuls documents, ou arrivé à sa date de réexamen, ne lit pas les notes.
+    $parent(['permissions' => ['documents']]);
+    $parent(['review_at' => now()->subMinute()]);
+    $page()->assertSeeText('L’élève la verra.');
+    $lien = $parent();
+    $page()->assertSeeText('L’élève et un parent la verront.')->assertDontSee($lien->user->name)->assertDontSee($lien->user->email);
+    $parent();
+    $page()->assertSeeText('L’élève et ses parents la verront.');
+    $eleve->forceFill(['status' => 'suspendu'])->save();
+    $page()->assertSeeText('Ses parents la verront.');
+    AcademicLink::query()->where('kind', 'famille')->update(['status' => 'suspendu']);
+    $page()->assertSeeText('Personne ne la verra pour l’instant : aucun accès actif.');
+});
+
+test('une note communiquée que ce professeur ne peut pas corriger dit à qui s’adresser', function () {
+    activerEssaiScolaire('professeur');
+    ['direction' => $dir, 'inscription' => $annee] = inscriptionFictive();
+    $sans = coursFictif($annee, $dir, ['saisir', 'publier']);
+    $avec = coursFictif($annee, $dir, ['corriger', 'valider']);
+    AcademicResult::factory()->for($sans, 'auteur')->for($annee, 'inscription')->publie()->create();
+    $droit = 'Vous ne pouvez pas corriger cette note';
+    $second = 'il n’y en a pas encore';
+    $this->actingAs($sans->user)->get(route('enseignement.cours', $sans))->assertSeeText($droit)->assertSeeText('direction de l’école')->assertDontSeeText($second);
+    $this->actingAs($avec->user)->get(route('enseignement.cours', $avec))->assertDontSeeText($droit)->assertSeeText($second)->assertSeeText('direction de l’école');
+    // Un professeur d'une autre matière ne valide rien ici.
+    coursFictif($annee, $dir, ['valider'], null, 'Histoire');
+    $this->get(route('enseignement.cours', $avec))->assertSeeText($second);
+    $tiers = coursFictif($annee, $dir, ['corriger']);
+    $demande = ResultCorrection::factory()->for(AcademicResult::sole(), 'resultat')->create(['author_assignment_id' => $tiers->id]);
+    $this->get(route('enseignement.cours', $avec))->assertSeeText('Valider la correction')->assertDontSeeText($second);
+    $demande->delete();
+    coursFictif($annee, $dir, ['valider']);
+    $this->get(route('enseignement.cours', $avec))->assertDontSeeText($droit)->assertDontSeeText($second)->assertSeeText('Proposer une correction');
+});
+
+test('après un geste, la page revient à l’élève concerné et son message s’y affiche, erreur comprise', function () {
+    activerEssaiScolaire('professeur');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $annee] = inscriptionFictive();
+    $voisin = inscriptionFictive($site, null, $dir, $annee->groupe)['inscription'];
+    $cours = coursFictif($annee, $dir, ['appel', 'saisir', 'corriger']);
+    $page = route('enseignement.cours', $cours);
+    $action = route('enseignement.resultat', [$cours, $annee]);
+    $ancre = $page.'#eleve-'.$annee->id;
+    $dansLaFiche = function (string $texte) use ($page, $annee, $voisin): void {
+        $html = $this->get($page)->assertOk()->getContent();
+        expect(substr_count($html, $texte))->toBe(1);
+        $fiche = str($html)->after('id="eleve-'.$annee->id.'"')->before('</article>');
+        expect((string) $fiche)->toContain($texte)->toContain('autofocus')
+            ->and((string) str($html)->after('id="eleve-'.$voisin->id.'"')->before('</article>'))->not->toContain($texte);
+    };
+    $this->actingAs($cours->user)->from($page)->post($action, resultatFictif('saisir', 0, ['note' => 14]))->assertRedirect($ancre);
+    $dansLaFiche('Brouillon enregistré.');
+    $this->from($page)->post(route('enseignement.appel', [$cours, $annee]), ['jour' => now('Africa/Brazzaville')->toDateString(), 'present' => 1])->assertRedirect($ancre);
+    $dansLaFiche('Appel enregistré.');
+    $this->from($page)->post($action, resultatFictif('saisir', 1, ['note' => 21, 'eleve' => $annee->id]))->assertRedirect($ancre)->assertSessionHasErrors('note');
+    $html = $this->followingRedirects()->from($page)->post($action, resultatFictif('saisir', 1, ['note' => 21, 'eleve' => $annee->id]))->assertOk()->getContent();
+    expect((string) str($html)->after('id="eleve-'.$annee->id.'"')->before('</article>'))
+        ->toContain('role="alert"')->toMatch('/<details\s+open/')->toContain('value="21"');
+    AcademicResult::sole()->forceFill(['published_at' => now(), 'publisher_assignment_id' => $cours->id])->save();
+    $this->from($page)->post($action, resultatFictif('corriger', 1, ['note' => 14, 'motif' => 'Même note', 'eleve' => $annee->id]))
+        ->assertRedirect($ancre)->assertSessionHasErrors('note');
 });

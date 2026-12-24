@@ -38,7 +38,10 @@ class EnseignementController extends Controller
         $appels = $choix->permet('appel') ? AttendanceRecord::query()->whereIn('enrollment_id', $liste->pluck('id'))->where('subject', $choix->subject)
             ->where('lesson_on', $jour)->get()->keyBy('enrollment_id') : collect();
 
-        return view('enseignement.cours', ['cours' => $choix, 'resultats' => $resultats->pourLeProfesseur($choix, $liste->pluck('id')), ...compact('liste', 'jour', 'appels')]);
+        $lecteurs = $choix->permet('publier') ? $resultats->lecteurs($liste->pluck('id')) : collect();
+        $secondProfesseur = $choix->aUnSecondProfesseur();
+
+        return view('enseignement.cours', ['cours' => $choix, 'resultats' => $resultats->pourLeProfesseur($choix, $liste->pluck('id')), ...compact('liste', 'jour', 'appels', 'lecteurs', 'secondProfesseur')]);
     }
 
     public function appel(Request $request, string $cours, string $inscription, FaireAppel $action): RedirectResponse
@@ -46,6 +49,6 @@ class EnseignementController extends Controller
         $champs = $request->validate(['jour' => 'required|date_format:Y-m-d', 'present' => 'required|boolean']);
         $action->handle($request->user(), $cours, $inscription, $champs['jour'], $request->boolean('present'));
 
-        return back()->with('status', 'Appel enregistré.');
+        return back()->withFragment('eleve-'.$inscription)->with('eleve', $inscription)->with('sur_place', 'Appel enregistré.');
     }
 }

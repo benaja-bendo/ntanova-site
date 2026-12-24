@@ -80,7 +80,7 @@
     @if (\App\Support\ServicesScolaires::actif())
         <p><a class="lien-compte" href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
     @endif
-    @if (\App\Support\ServicesScolaires::actif('professeur'))
+    @if ($enseigne)
         <p><a class="lien-compte" href="{{ route('enseignement.index') }}">Mes affectations de professeur</a></p>
     @endif
     @if (\App\Support\ServicesScolaires::actif('archives'))

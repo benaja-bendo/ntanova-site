@@ -81,12 +81,21 @@ class AcademicLink extends Model
     #[Scope]
     protected function courants(Builder $query, User $personne, string $role = 'etudiant'): void
     {
+        $query->where('user_id', $personne->id)->actifs($role);
+    }
+
+    /** Les accès ouverts aujourd'hui, toutes personnes confondues : à compter, jamais à montrer.
+     * @param  Builder<AcademicLink>  $query
+     */
+    #[Scope]
+    protected function actifs(Builder $query, string $role): void
+    {
         if (! ServicesScolaires::actif($role) || ! in_array($role, ['etudiant', 'famille'], true)) {
             $query->whereRaw('false');
 
             return;
         }
-        $query->where('user_id', $personne->id)->where('kind', $role)->where('status', 'actif')->whereNull('revoked_at')
+        $query->where('kind', $role)->where('status', 'actif')->whereNull('revoked_at')
             ->whereHas('inscription', fn ($inscription) => $inscription->enCours());
         if ($role === 'famille') {
             $query->whereHas('autorisationFamiliale', fn ($a) => $a->enCours());

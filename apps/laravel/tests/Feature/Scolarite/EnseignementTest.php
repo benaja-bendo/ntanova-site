@@ -150,3 +150,22 @@ test('la date limite de réponse et le départ complet sont relus même dans une
     $this->get(route('scolarite.etudiant', $lien))->assertNotFound();
     expect($annee->fresh()->closed_at)->toBeNull()->and($cours->fresh()->revoked_at)->not->toBeNull();
 });
+
+test('« Mes affectations de professeur » ne se montre qu’avec une affectation en attente ou active', function () {
+    activerEssaiScolaire('professeur');
+    ['direction' => $dir, 'inscription' => $annee, 'etudiant' => $eleve] = inscriptionFictive();
+    $lien = 'Mes affectations de professeur';
+    $this->actingAs($eleve)->get(route('mon-compte'))->assertOk()->assertDontSee($lien);
+    $this->get(route('enseignement.index'))->assertOk();
+    $cours = TeachingAssignment::factory()->for($annee->groupe, 'groupe')->for($dir, 'mandat')->for($eleve)->create();
+    $voir = fn (array $etat) => tap($cours)->forceFill(['accepted_at' => now(), 'revoked_at' => null, 'starts_at' => now()->subDay(),
+        'ends_at' => now()->addWeek(), 'invitation_expires_at' => now()->addDay(), ...$etat])->save();
+    foreach ([['accepted_at' => null], [], ['starts_at' => now()->addDay()]] as $ouverte) {
+        $voir($ouverte);
+        $this->get(route('mon-compte'))->assertSee($lien);
+    }
+    foreach ([['accepted_at' => null, 'invitation_expires_at' => now()->subDay()], ['revoked_at' => now()], ['accepted_at' => now()->subWeek(), 'invitation_expires_at' => now()->subDays(2), 'starts_at' => now()->subWeek(), 'ends_at' => now()->subMinute()]] as $fermee) {
+        $voir($fermee);
+        $this->get(route('mon-compte'))->assertDontSee($lien);
+    }
+});

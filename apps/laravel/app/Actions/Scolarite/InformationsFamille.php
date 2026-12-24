@@ -10,10 +10,10 @@ use App\Models\User;
 
 class InformationsFamille
 {
-    /** La notification simulée ne contient pas la note. Sa destination est contrôlée à chaque lecture. */
+    /** L'avis nomme le cours, jamais la note. Sa destination est contrôlée à chaque lecture. */
     public const CATEGORIES = [
         'documents' => 'Un document est disponible',
-        'resultats' => 'Un résultat a été communiqué',
+        'resultats' => 'Une note a été publiée',
         'presences' => 'Un appel est disponible',
     ];
 
@@ -34,8 +34,8 @@ class InformationsFamille
             }
         }
         if ($droits->permet('resultats')) {
-            foreach (AcademicResult::query()->communiques($lien->inscription)->get(['id', 'subject']) as $resultat) {
-                $messages[] = $this->message($lien, 'resultats', $resultat->id, $resultat->subject);
+            foreach (AcademicResult::query()->communiques($lien->inscription)->withExists('corrections')->get() as $resultat) {
+                $messages[] = $this->message($lien, 'resultats', $resultat->id, $resultat->subject, $resultat->getAttribute('corrections_exists') ? 'Une note a été corrigée' : null);
             }
         }
         if ($droits->permet('presences')) {
@@ -61,8 +61,8 @@ class InformationsFamille
     }
 
     /** @return array{titre:string,detail:string,url:string} */
-    private function message(AcademicLink $lien, string $type, string $id, string $detail): array
+    private function message(AcademicLink $lien, string $type, string $id, string $detail, ?string $titre = null): array
     {
-        return ['titre' => self::CATEGORIES[$type], 'detail' => $detail, 'url' => route('famille.avis', [$lien, $type, $id])];
+        return ['titre' => $titre ?? self::CATEGORIES[$type], 'detail' => $detail, 'url' => route('famille.avis', [$lien, $type, $id])];
     }
 }

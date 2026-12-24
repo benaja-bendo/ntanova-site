@@ -71,6 +71,23 @@ class TeachingAssignment extends Model
             ->whereHas('groupe.campus', fn ($site) => $site->ouvert());
     }
 
+    /** Une affectation à laquelle répondre, active ou à venir.
+     * @param  Builder<TeachingAssignment>  $query
+     */
+    #[Scope]
+    protected function ouvertes(Builder $query): void
+    {
+        $query->whereNull('revoked_at')->where('ends_at', '>', now())->whereHas('groupe.campus.institution')
+            ->where(fn (Builder $q) => $q->whereNotNull('accepted_at')->orWhere('invitation_expires_at', '>', now()));
+    }
+
+    /** Une correction demande une seconde personne qui enseigne le même cours. */
+    public function aUnSecondProfesseur(): bool
+    {
+        return self::query()->enCours()->where('academic_group_id', $this->academic_group_id)->where('subject', $this->subject)
+            ->where('user_id', '!=', $this->user_id)->whereJsonContains('permissions', 'valider')->exists();
+    }
+
     public function permet(string $geste): bool
     {
         return isset(self::DROITS[$geste]) && in_array($geste, $this->permissions, true);

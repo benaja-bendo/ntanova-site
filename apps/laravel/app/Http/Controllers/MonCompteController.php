@@ -13,7 +13,9 @@ use App\Models\SchoolEnquiry;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolOwnership;
 use App\Models\SchoolReport;
+use App\Models\TeachingAssignment;
 use App\Models\User;
+use App\Support\ServicesScolaires;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,6 +39,7 @@ class MonCompteController extends Controller
             'nonLus' => SchoolEnquiry::query()->parAuteur($compte)->nonLusPourVisiteur()->count(),
             'administration' => $compte->peutEnInterne('entrer'),
             'relais' => $compte->estRelais(),
+            'enseigne' => ServicesScolaires::actif('professeur') && TeachingAssignment::query()->where('user_id', $compte->id)->ouvertes()->exists(),
             'invitations' => $compte->hasVerifiedEmail()
                 ? SchoolInvitation::query()->encoreOffertes()->addressedTo($compte->email, $compte->id)
                     ->with(['institution', 'campus', 'fonction'])->orderBy('expires_at')->get()

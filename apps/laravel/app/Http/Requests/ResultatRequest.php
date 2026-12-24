@@ -18,4 +18,10 @@ class ResultatRequest extends FormRequest
             'confirmation' => 'accepted_if:geste,publier,accepter',
         ];
     }
+
+    /** Un refus revient à l'élève concerné, comme un enregistrement. */
+    protected function getRedirectUrl(): string
+    {
+        return parent::getRedirectUrl().'#eleve-'.$this->route('inscription');
+    }
 }

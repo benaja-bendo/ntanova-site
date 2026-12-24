@@ -6,8 +6,11 @@
     <h2>Mon groupe</h2>
     <p>Seules les inscriptions sur lesquelles vous pouvez intervenir apparaissent ici.</p>
     @forelse ($liste as $inscription)
-        <article class="dossier">
+        <article class="dossier" id="eleve-{{ $inscription->id }}">
             <h3>{{ $inscription->dossier->alias }}</h3>
+            @if (session('eleve')===$inscription->id)
+                <p class="statut" role="status" tabindex="-1" autofocus>{{ session('sur_place') }}</p>
+            @endif
             <p>Repère du groupe · {{ substr($inscription->id,-8) }}</p>
             @if ($cours->permet('appel'))
                 <p>Appel du {{ now('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</p>

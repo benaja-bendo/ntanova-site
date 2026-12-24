@@ -5,8 +5,7 @@
     <h2>{{ $lien->inscription->dossier->alias }}</h2>
     <p>{{ $lien->school_year }} · {{ $lien->reference }}</p>
     @include('famille.perimetre',['autorisation'=>$lien->autorisationFamiliale])
-    <h2>Notifications simulées</h2>
-    <p>Ces avis restent dans votre espace. Chaque ouverture vérifie vos droits actuels pour cet enfant.</p>
+    <h2>Nouvelles</h2>
     @forelse ($avis as $message)
         <a class="choix" href="{{ $message['url'] }}"><strong>{{ $message['titre'] }}</strong><span>{{ $message['detail'] }}</span></a>
     @empty

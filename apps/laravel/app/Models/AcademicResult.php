@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Hidden(['score'])]
@@ -49,6 +50,12 @@ class AcademicResult extends Model
     public function attente(): HasOne
     {
         return $this->hasOne(ResultCorrection::class)->where('status', 'attente');
+    }
+
+    /** @return HasMany<ResultCorrection,$this> */
+    public function corrections(): HasMany
+    {
+        return $this->hasMany(ResultCorrection::class)->where('status', 'acceptee');
     }
 
     /** @param Builder<AcademicResult> $query */

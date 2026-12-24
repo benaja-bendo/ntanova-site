@@ -12,6 +12,7 @@ use App\Models\AttendanceRecord;
 use App\Models\Campus;
 use App\Models\Enrollment;
 use App\Models\FamilyAuthorization;
+use App\Models\ResultCorrection;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\TeachingAssignment;
@@ -111,7 +112,7 @@ test('un parent, deux enfants et deux écoles, la contestation de l’un laisse 
     $this->get($url)->assertSee($premier['inscription']->dossier->alias)->assertDontSee($second['inscription']->dossier->alias);
     $this->get($url)->assertSee($documentAutorise)->assertSee($presence)->assertSee($premier['doc']->title)
         ->assertDontSee($premier['confidentiel']->title)->assertDontSee($premier['inscription']->groupe->label)
-        ->assertDontSee('Un résultat a été communiqué')->assertDontSee($premier['cours']->user->email);
+        ->assertDontSee('Une note a été')->assertDontSee($premier['cours']->user->email);
     $this->get($documentAutorise)->assertOk()->assertSee($premier['doc']->body);
     $this->get($presence)->assertOk()->assertSee('Présent');
     $this->get(route('famille.avis', [$a, 'documents', $premier['confidentiel']]))->assertNotFound();
@@ -131,7 +132,7 @@ test('un parent, deux enfants et deux écoles, la contestation de l’un laisse 
     $this->post(route('famille.repondre', $a), ['geste' => 'accepter', 'revision' => 3])->assertConflict();
     $this->actingAs($dir->user)->post($traiter, [...$champs, 'revision' => 3, 'verification' => null])->assertSessionHasErrors('verification');
     $this->post($traiter, autorisationFamille($premier['inscription'], ['revision' => 3]))->assertSessionHasNoErrors();
-    $this->actingAs($parent)->get($url)->assertOk()->assertSee('Un résultat a été communiqué');
+    $this->actingAs($parent)->get($url)->assertOk()->assertSee('Une note a été publiée');
     $this->get($documentAutorise)->assertNotFound();
     $this->get($presence)->assertNotFound();
     $this->get($note)->assertOk();
@@ -285,4 +286,20 @@ test('le conflit suit la personne : un représentant de l’enfant ne décide ri
     $this->post(route('famille.traiter', [$tiers, $site, $demande]), ['geste' => 'refuser', 'message' => 'Refus', 'revision' => 1])->assertSessionHasNoErrors();
     $this->post(route('scolarite.valider', [$tiers, $site, $suivante]), $specimen)->assertSessionHasNoErrors();
     expect($suivante->fresh()->closed_at)->toBeNull()->and($docSuivant->fresh()->withdrawn_at)->toBeNull()->and($acces->fresh()->revoked_at)->toBeNull();
+});
+
+test('l’avis au parent dit simplement quelle note est publiée ou corrigée, sans la donner', function () {
+    activerEssaiScolaire('professeur', 'famille');
+    ['inscription' => $annee, 'direction' => $dir, 'note' => $note] = situationFamille();
+    $lien = AcademicLink::factory()->verifie($annee, $dir)->create(['kind' => 'famille']);
+    FamilyAuthorization::factory()->create(['academic_link_id' => $lien->id]);
+    $page = fn () => $this->actingAs($lien->user)->get(route('famille.enfant', $lien))->assertOk()
+        ->assertSeeText($note->subject)->assertDontSeeText('/20')->assertDontSeeText('simulées')->assertDontSeeText('Chaque ouverture vérifie');
+    $page()->assertSeeText('Une note a été publiée')->assertDontSeeText('corrigée');
+    $correction = ResultCorrection::factory()->for($note, 'resultat')->create();
+    // Une correction encore à valider ne se dit pas à la famille.
+    $page()->assertSeeText('Une note a été publiée')->assertDontSeeText('corrigée');
+    $second = TeachingAssignment::factory()->for($annee->groupe, 'groupe')->for($dir, 'mandat')->create(['permissions' => ['valider']]);
+    $correction->forceFill(['status' => 'acceptee', 'reviewer_assignment_id' => $second->id, 'reviewer_id' => $second->user_id, 'reviewed_at' => now()])->save();
+    $page()->assertSeeText('Une note a été corrigée')->assertDontSeeText('Une note a été publiée')->assertDontSeeText($correction->reason);
 });
