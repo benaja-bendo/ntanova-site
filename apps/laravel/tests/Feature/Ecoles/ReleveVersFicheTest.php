@@ -168,7 +168,9 @@ test('un site de plus reçoit le relevé sans changer l’établissement déjà 
     $page = $this->get(route('admin.signalements.examiner', $releve));
     $champs = envoiTelQuel($page, '#fiche');
     expect($champs)->toMatchArray(['ecole' => $ailleurs->institution_id, 'sigle' => 'EPL', 'visite' => '2026-12-22'])->not->toHaveKey('nom');
-    $this->post(route('admin.signalements.decider', $releve), ['geste' => 'ajouter', 'libelle' => 'Rond-point', 'ville' => 'Pointe-Noire', 'compare' => '1'] + $champs)
+    // Relevé à la même position que le site connu : l'agent répond avant l'ajout.
+    $page->assertSeeText('Non, c’est bien un nouveau site');
+    $this->post(route('admin.signalements.decider', $releve), ['geste' => 'ajouter', 'libelle' => 'Rond-point', 'ville' => 'Pointe-Noire', 'reponse' => 'autre', 'raison' => 'Deux portails voisins'] + $champs)
         ->assertSessionHasNoErrors();
     $site = Campus::query()->whereKeyNot($ailleurs->id)->sole();
     expect($site->institution_id)->toBe($ailleurs->institution_id)->and($site->landmark)->toBe('Portail vert, en face de la pharmacie du rond-point.')

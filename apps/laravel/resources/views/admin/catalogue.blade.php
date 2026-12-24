@@ -81,7 +81,7 @@
 
         <label for="c-nom">Nom du nouvel établissement</label>
         <input id="c-nom" type="text" name="nom" value="{{ old('nom') }}" maxlength="160">
-        <x-erreur champ="nom" />
+        <x-erreur champ="nom" viser/>
 
         <label for="c-type">Statut</label>
         <select id="c-type" name="type">
@@ -90,7 +90,7 @@
                 <option value="{{ $cle }}" @selected(old('type') === $cle)>{{ $libelle }}</option>
             @endforeach
         </select>
-        <x-erreur champ="type" />
+        <x-erreur champ="type" viser/>
 
         <label for="c-libelle">Libellé du site (ex. Campus Centre, facultatif)</label>
         <input id="c-libelle" type="text" name="libelle" value="{{ old('libelle') }}" maxlength="120">
@@ -114,8 +114,13 @@
             <label for="c-date">Date de la source (laisser vide si inconnue)</label>
             <input id="c-date" type="date" name="source_date" value="{{ old('source_date') }}" max="{{ now('Africa/Brazzaville')->toDateString() }}">
         </fieldset>
-        <label><input type="checkbox" name="compare" value="1" required> J’ai vérifié qu’il ne s’agit pas d’un doublon dans le catalogue.</label>
-        <x-erreur champ="compare" />
-        <button type="submit">Créer le brouillon</button>
+        @if ($proches)
+            @include('admin.ecoles-proches', ['ecole' => $ecoleSelectionnee])
+            <button type="submit" formnovalidate>Continuer</button>
+        @else
+            <label><input type="checkbox" name="compare" value="1" required> J’ai vérifié qu’il ne s’agit pas d’un doublon dans le catalogue.</label>
+            <x-erreur champ="compare" />
+            <button type="submit">Créer le brouillon</button>
+        @endif
     </form>
 </x-mise-en-page>

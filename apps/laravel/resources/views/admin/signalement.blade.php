@@ -1,4 +1,5 @@
 @use('App\Enums\Publication')
+@use('App\Support\Enseignement')
 @php
     $ouvert = in_array($item->status, ['soumis', 'precision', 'examen'], true);
     $titreDecision = match (true) {
@@ -14,7 +15,7 @@
     @if ($ouvert)
         <p class="ma-page-barre">
             <a class="action" href="#decision">{{ $titreDecision }}</a>
-            <a class="action-secondaire" href="#deja">Chercher si l’école existe déjà</a>
+            <a class="action-secondaire" href="{{ $proches ? '#proches' : '#deja' }}">{{ $proches ? 'Comparer avec les écoles qui ressemblent' : 'Chercher si l’école existe déjà' }}</a>
         </p>
     @elseif ($item->campus)
         <p class="ma-page-barre">
@@ -44,6 +45,9 @@
                 <input id="recherche" name="nom" maxlength="200" value="{{ $recherche }}">
                 <button class="secondaire">Rechercher</button>
             </form>
+            @if ($proches && ! $chercheNom)
+                <p>{{ Enseignement::nombre(count($proches), 'fiche ressemble', 'fiches ressemblent') }} {{ $releve ? 'à ce relevé' : 'à cette école' }}. <a href="#proches">Comparez avant de créer</a>, ou cherchez un autre nom.</p>
+            @else
             @forelse ($ecoles as $trouvee)
                 <h3>{{ $trouvee->name }}</h3>
                 @foreach ($trouvee->campuses as $lieu)
@@ -57,6 +61,7 @@
                 <p>Aucun nom trouvé. Essayez un autre mot avant de créer une école.</p>
             @endforelse
             {{ $ecoles->fragment('deja')->links() }}
+            @endif
         </section>
 
         <section class="dossier" id="decision" aria-labelledby="titre-decision">

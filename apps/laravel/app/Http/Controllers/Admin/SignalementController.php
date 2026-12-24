@@ -6,6 +6,7 @@ use App\Actions\Ecoles\ExaminerSignalement;
 use App\Actions\Ecoles\LireReleve;
 use App\Actions\Ecoles\RapprocherReleve;
 use App\Actions\Ecoles\RecevoirSignalement;
+use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Recherche\TexteRecherche;
 use App\Enums\Publication;
@@ -24,10 +25,6 @@ use Illuminate\Support\Str;
 
 class SignalementController extends Controller
 {
-    /** Ces mots sont dans presque tous les noms : seuls, ils rapprocheraient des écoles sans rapport. */
-    private const MOTS_COURANTS = ['ecole', 'ecoles', 'groupe', 'complexe', 'scolaire', 'college', 'lycee', 'institut', 'centre', 'maternelle', 'primaire',
-        'prive', 'privee', 'public', 'publique', 'les', 'des'];
-
     public function index(): View
     {
         return view('admin.signalements', [
@@ -43,7 +40,7 @@ class SignalementController extends Controller
         return redirect()->route('admin.signalements.examiner', $item);
     }
 
-    public function examiner(Request $request, string $id, LireReleve $lire, RapprocherReleve $rapprocher, VerifierRepresentationSite $representation): View
+    public function examiner(Request $request, string $id, LireReleve $lire, RapprocherReleve $rapprocher, VerifierRepresentationSite $representation, ReconnaitreEcole $reconnaitre): View
     {
         $item = SchoolReport::query()->findOrFail($id);
         abort_if($item->author_id === $request->user()->id && $item->origin !== 'administration', 403);
@@ -65,6 +62,14 @@ class SignalementController extends Controller
         abort_if($choisi && ! ($choix['creer'] ?? false) && ! $site && ! $ecole, 404);
 
         $recherche = $choix['nom'] ?? $item->school_name;
+        $ouvert = in_array($item->status, ['soumis', 'precision', 'examen'], true);
+        $position = array_filter([$request->old('latitude') ?? $releve['position']['latitude'] ?? null, $request->old('longitude') ?? $releve['position']['longitude'] ?? null], is_numeric(...));
+        $proches = $ouvert && ! $site ? $reconnaitre->handle([
+            'nom' => (string) $request->old('nom', $item->school_name), 'ville' => $request->old('ville', $item->city),
+            'quartier' => $request->old('quartier', $item->district), 'libelle' => $request->old('libelle'),
+            'position' => count($position) === 2 ? ['latitude' => (float) $position[0], 'longitude' => (float) $position[1]] : null,
+            'numeros' => $releve ? ReconnaitreEcole::numeros($item) : [], 'ecole' => $ecole,
+        ]) : [];
 
         return view('admin.signalement', [
             'item' => $item,
@@ -74,6 +79,8 @@ class SignalementController extends Controller
             'rapprochement' => $releve && $site ? $rapprocher->handle($releve, $site) : null,
             'ecoleConfirme' => $site !== null && $representation->ecoleConfirme($site),
             'proche' => $releve && $releve['position'] ? $lire->plusProche($releve['position'], $item->campus_id) : null,
+            'proches' => $proches,
+            'chercheNom' => isset($choix['nom']),
             'recherche' => $recherche,
             'ecoles' => $this->chercher((string) $recherche)->paginate(15)->withQueryString(),
         ]);
@@ -81,6 +88,12 @@ class SignalementController extends Controller
 
     public function decider(DecisionSignalementRequest $request, string $id, ExaminerSignalement $action): RedirectResponse
     {
+        if ($choix = ReconnaitreEcole::choix($request->validated('reponse'))) {
+            $suite = ['id' => $id] + ($choix['geste'] === 'meme' ? ['site' => $choix['site']->id] : ['ecole' => $choix['site']->institution_id]);
+
+            return redirect()->to(route('admin.signalements.examiner', $suite).'#decision')
+                ->withInput($choix['geste'] === 'meme' ? [] : ['geste' => 'ajouter'] + $request->except(['reponse', 'raison', 'vues', 'compare', 'portee', 'nom', '_token']));
+        }
         $item = $action->handle($request->user(), $id, $request->validated(), true);
         $suite = match (true) {
             $item->status !== 'rattache' => null,
@@ -114,7 +127,7 @@ class SignalementController extends Controller
     {
         $normalise = TexteRecherche::normaliser($nom);
         $tous = collect(explode(' ', $normalise))->filter(fn (string $mot): bool => mb_strlen($mot) > 2);
-        $propres = $tous->diff(self::MOTS_COURANTS);
+        $propres = $tous->diff([...ReconnaitreEcole::MOTS_COMMUNS, ...ReconnaitreEcole::MOTS_DE_GENRE, 'ecoles']);
         $mots = ($propres->isEmpty() ? $tous : $propres)->take(6);
 
         return $this->ecoles()->where(function (Builder $query) use ($mots, $normalise): void {

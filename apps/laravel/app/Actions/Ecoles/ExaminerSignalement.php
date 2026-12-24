@@ -23,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 /** @phpstan-import-type Releve from LireReleve */
 class ExaminerSignalement
 {
-    public function __construct(private LireReleve $lire, private RapprocherReleve $rapprocher, private ProposerRubrique $proposer) {}
+    public function __construct(private LireReleve $lire, private RapprocherReleve $rapprocher, private ProposerRubrique $proposer, private ReconnaitreEcole $reconnaitre) {}
 
     /** @param array<string,mixed> $champs */
     public function handle(User $acteur, string $id, array $champs, bool $interne): SchoolReport
@@ -100,6 +100,12 @@ class ExaminerSignalement
             return $site;
         }
 
+        $proches = $this->reconnaitre->exiger([
+            'nom' => (string) ($champs['nom'] ?? $item->school_name), 'ville' => $champs['ville'], 'quartier' => $champs['quartier'] ?? null, 'libelle' => $champs['libelle'] ?? null,
+            'position' => isset($champs['latitude'], $champs['longitude']) ? ['latitude' => (float) $champs['latitude'], 'longitude' => (float) $champs['longitude']] : null,
+            'numeros' => $lu ? ReconnaitreEcole::numeros($item) : [],
+            'ecole' => $champs['geste'] === 'ajouter' ? Institution::query()->findOrFail($champs['ecole']) : null,
+        ], $champs);
         $sigle = Str::squish($champs['sigle'] ?? '') ?: null;
         $ecole = $champs['geste'] === 'ajouter' ? Institution::query()->lockForUpdate()->findOrFail($champs['ecole'])
             : Institution::create(['name' => $champs['nom'], 'kind' => $champs['type']] + ($lu ? ['acronym' => $sigle] : []));
@@ -112,12 +118,12 @@ class ExaminerSignalement
         $site->label = $champs['libelle'] ?? null;
         $site->city = $champs['ville'];
         $site->district = $champs['quartier'] ?? null;
-        $cle = array_map(fn (?string $v): string => Str::slug($v ?? ''), [$ecole->name, $site->city, $site->district, $site->label]);
-        $site->registration_key = hash('sha256', implode('|', $cle));
+        $site->registration_key = ReconnaitreEcole::cle($ecole->name, $site->city, $site->district, $site->label);
         if ($lu) {
             $this->reporter($site, $lu, $champs);
         }
         $site->save();
+        $this->reconnaitre->tracer($acteur, $site, $proches, (string) ($champs['raison'] ?? ''));
         if ($lu) {
             foreach (array_unique($champs['cycles'] ?? []) as $cycle) {
                 $niveau = new CampusCycle;

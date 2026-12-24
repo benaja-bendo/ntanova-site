@@ -30,6 +30,7 @@
         <p>Lieu : {{ implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood, $site->landmark])) ?: 'Non renseigné' }}</p>
         <p>GPS : @if ($site->latitude !== null && $site->longitude !== null){{ $site->latitude }}, {{ $site->longitude }} ({{ \App\Actions\Rubriques\ContenuRubrique::SOURCES_POSITION[$site->position_source] ?? 'Origine non précisée' }})@else <em>Non géolocalisé (publiable hors carte)</em>@endif</p>
         <p>Origine catalogue : {{ $site->origin ?? 'non précisée' }}@if ($site->profile_source) · Source fiche : {{ $site->profile_source }}@endif @if ($site->profile_declared_on) · Déclarée le {{ $site->profile_declared_on }}@endif</p>
+        @if ($distinction)<p>Créé malgré une ressemblance, raison notée : {{ $distinction }}</p>@endif
         @if (! empty($site->provenance_notes))
             <h3>Notes privées de provenance</h3>
             <ul>

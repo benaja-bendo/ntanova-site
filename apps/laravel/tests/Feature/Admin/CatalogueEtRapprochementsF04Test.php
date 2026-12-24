@@ -160,8 +160,9 @@ it('F04.2 : CatalogueController::creer applique le même contrôle de portée gl
     $signalement = SchoolReport::factory()->create(['school_name' => 'Lycee Etoile du Sud', 'city' => 'Pointe-Noire']);
     $this->get(route('admin.signalements.examiner', $signalement))
         ->assertOk()
+        ->assertSeeText('Est-ce une de ces écoles ?')
         ->assertSeeText('Lycée Étoile du Sud')
-        ->assertSeeText('[brouillon]');
+        ->assertSeeText('brouillon');
 });
 
 it('F04.3 : le dossier d’un site réunit provenance, manques, suivis anti-doublon et cloisonne les contacts privés', function () {

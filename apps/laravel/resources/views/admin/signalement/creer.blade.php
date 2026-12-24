@@ -89,11 +89,15 @@
         <label><input type="checkbox" name="portee" value="1" required @checked($repris && old('portee'))> J’ai vérifié que les mandats et titres portant sur toute l’école pourront couvrir ce site.</label>
         <x-erreur champ="portee" viser/>
     @endif
-    <label><input type="checkbox" name="compare" value="1" required @checked($repris && old('compare'))> J’ai vérifié que {{ $ecole ? 'ce site' : 'cette école' }} n’est pas déjà sur NTanova.</label>
-    <x-erreur champ="compare" viser/>
+    @if ($proches)
+        @include('admin.ecoles-proches', ['depuisReleve' => true])
+    @else
+        <label><input type="checkbox" name="compare" value="1" required @checked($repris && old('compare'))> J’ai vérifié que {{ $ecole ? 'ce site' : 'cette école' }} n’est pas déjà sur NTanova.</label>
+        <x-erreur champ="compare" viser/>
+    @endif
     <label for="fiche-message">Message envoyé à la personne</label>
     <textarea id="fiche-message" name="message" rows="3" maxlength="500" required>{{ $repris ? old('message') : 'Merci. Ces renseignements servent à préparer la fiche de cette école. Elle sera relue avant de paraître.' }}</textarea>
     @if ($repris)<x-erreur champ="message" viser/>@endif
 
-    <button type="submit">{{ $ecole ? 'Ajouter ce site' : 'Créer l’école' }}</button>
+    <button type="submit" @if ($proches) formnovalidate @endif>{{ $proches ? 'Continuer' : ($ecole ? 'Ajouter ce site' : 'Créer l’école') }}</button>
 </form>

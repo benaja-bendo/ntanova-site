@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Actions\Ecoles\DiagnostiquerManquesSite;
+use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\SimulerOperationStructurelle;
 use App\Actions\Recherche\TexteRecherche;
 use App\Enums\Publication;
@@ -23,12 +24,14 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Models\Activity;
 
 final class CatalogueController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, ReconnaitreEcole $reconnaitre): View
     {
         $champs = $request->validate([
             'recherche' => 'nullable|string|max:120',
@@ -76,7 +79,22 @@ final class CatalogueController extends Controller
             ])->find($ecoleSelectionneeId)
             : null;
 
-        return view('admin.catalogue', compact('sites', 'recherche', 'statut', 'etablissements', 'rechercheEcole', 'ecoleSelectionnee'));
+        // Après un envoi qui ressemble à une fiche connue : la même liste, avec ce que la personne a saisi.
+        $erreurs = $request->session()->get('errors');
+        $proches = $erreurs instanceof ViewErrorBag && ($erreurs->getBag('default')->has('reponse') || $erreurs->getBag('default')->has('raison'))
+            ? $reconnaitre->handle($this->cherchee($request->old(), $ecoleSelectionnee)) : [];
+
+        return view('admin.catalogue', compact('sites', 'recherche', 'statut', 'etablissements', 'rechercheEcole', 'ecoleSelectionnee', 'proches'));
+    }
+
+    /**
+     * @param  array<string,mixed>  $champs
+     * @return array{nom:string, ville:?string, quartier:?string, libelle:?string, position:null, numeros:list<string>, ecole:?Institution}
+     */
+    private function cherchee(array $champs, ?Institution $ecole): array
+    {
+        return ['nom' => (string) ($champs['nom'] ?? ''), 'ville' => $champs['ville'] ?? null, 'quartier' => $champs['quartier'] ?? null,
+            'libelle' => $champs['libelle'] ?? null, 'position' => null, 'numeros' => [], 'ecole' => $ecole];
     }
 
     public function site(
@@ -106,6 +124,8 @@ final class CatalogueController extends Controller
         $publications = CampusPublicationProposal::query()->where('campus_id', $site->id)->latest('updated_at')->limit(10)->get();
         $missions = RelayMission::query()->with('relais:id,name')->where('campus_id', $site->id)->latest('created_at')->limit(10)->get();
 
+        $distinction = Activity::query()->where('log_name', 'ecoles')->where('event', 'ecole_distincte')
+            ->where('subject_type', $site->getMorphClass())->where('subject_id', $site->id)->first()?->getProperty('raison');
         $diagnostic = $diagnostiquer->evaluer($site);
 
         // Simulation structurelle en lecture seule (aucune écriture en base)
@@ -152,6 +172,7 @@ final class CatalogueController extends Controller
             'publications',
             'missions',
             'diagnostic',
+            'distinction',
             'simOperation',
             'simRecherche',
             'ciblesEcoles',
@@ -160,8 +181,18 @@ final class CatalogueController extends Controller
         ));
     }
 
-    public function creer(Request $request): RedirectResponse
+    public function creer(Request $request, ReconnaitreEcole $reconnaitre): RedirectResponse
     {
+        if ($choix = ReconnaitreEcole::choix($request->input('reponse'))) {
+            return $choix['geste'] === 'meme'
+                ? to_route('admin.catalogue.site', $choix['site'])->with('status', 'Rien n’a été créé : cette école est déjà enregistrée.')
+                : redirect()->to(route('admin.catalogue.index').'#creer-site')->with('status', 'Ajoutez un site à '.$choix['site']->institution?->name.' : vérifiez le lieu, puis enregistrez.')
+                    ->withInput(['institution_id' => $choix['site']->institution_id] + $request->except(['nom', 'type', 'reponse', 'raison', 'vues', 'compare', 'portee', '_token']));
+        }
+        // Répondre devant les fiches qui ressemblent, c'est avoir comparé.
+        if ($request->input('reponse') === 'autre' || $request->filled('vues')) {
+            $request->merge(['compare' => '1']);
+        }
         $champs = $request->validate([
             'institution_id' => ['nullable', 'uuid'],
             'nom' => ['required_without:institution_id', 'nullable', 'string', 'max:160'],
@@ -175,12 +206,16 @@ final class CatalogueController extends Controller
             'source_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.now('Africa/Brazzaville')->toDateString()],
             'compare' => ['accepted'],
             'portee' => ['sometimes', 'accepted'],
+            ...ReconnaitreEcole::REPONSE,
         ], [
             'compare.accepted' => 'Vérifiez d’abord que l’école ou ce site n’existe pas déjà dans le catalogue.',
+            'nom.required_without' => 'Écrivez le nom de l’école, ou choisissez un établissement existant.',
+            'type.required_without' => 'Choisissez le statut de l’école.',
         ]);
 
         try {
-            $site = DB::transaction(function () use ($request, $champs): Campus {
+            $site = DB::transaction(function () use ($request, $champs, $reconnaitre): Campus {
+                $proches = $reconnaitre->exiger($this->cherchee($champs, ! empty($champs['institution_id']) ? Institution::query()->findOrFail($champs['institution_id']) : null), $champs);
                 $ecole = ! empty($champs['institution_id'])
                     ? Institution::query()->lockForUpdate()->findOrFail($champs['institution_id'])
                     : Institution::create(['name' => trim((string) $champs['nom']), 'kind' => (string) $champs['type']]);
@@ -219,12 +254,12 @@ final class CatalogueController extends Controller
                     $provenance['saisi_par'] = $request->user()->id;
                     $site->provenance_notes = [$provenance];
                 }
-                $cle = array_map(fn (?string $v): string => Str::slug($v ?? ''), [$ecole->name, $site->city, $site->district, $site->label]);
-                $site->registration_key = hash('sha256', implode('|', $cle));
+                $site->registration_key = ReconnaitreEcole::cle($ecole->name, $site->city, $site->district, $site->label);
                 $site->save();
 
                 activity('ecoles')->causedBy($request->user())->performedOn($site)->event('creation_catalogue')
                     ->withProperties(['ecole' => $ecole->id])->log('Site créé au catalogue (brouillon)');
+                $reconnaitre->tracer($request->user(), $site, $proches, (string) ($champs['raison'] ?? ''));
 
                 return $site;
             }, 3);

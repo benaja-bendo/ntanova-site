@@ -377,7 +377,7 @@
     .apercu-cadrage.en-hauteur .cadrage-telephone div { aspect-ratio: 1.4; }
     .rapprochement { margin-block: 1.25rem; }
     .rapprochement > div { display: grid; gap: .5rem; }
-    .rapprochement label {
+    .rapprochement label:has(input) {
         display: grid;
         grid-template-columns: auto minmax(0, 1fr);
         gap: .65rem;

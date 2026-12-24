@@ -50,11 +50,12 @@ test('la provenance est établie sans créer de compte ni confier le moindre acc
 test('la comparaison des homonymes, un autre campus et le doute sur un transfert ne fusionnent aucune école', function () {
     $agent = agentInterne('decideur');
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
-    foreach (['Ouesso', 'Pointe-Noire'] as $ville) {
-        $item = SchoolReport::factory()->create(['city' => $ville]);
-        $this->post(route('admin.signalements.decider', $item), identifierSite(['ville' => $ville]))->assertSessionHasNoErrors();
-    }
+    $this->post(route('admin.signalements.decider', SchoolReport::factory()->create(['city' => 'Ouesso'])), identifierSite(['ville' => 'Ouesso']))->assertSessionHasNoErrors();
     $centre = Campus::where('city', 'Ouesso')->sole();
+    // Un homonyme d'une autre ville se signale, et se crée après une réponse.
+    $homonyme = route('admin.signalements.decider', SchoolReport::factory()->create());
+    $this->post($homonyme, identifierSite(['ville' => 'Pointe-Noire']))->assertSessionHasErrors('reponse');
+    $this->post($homonyme, identifierSite(['ville' => 'Pointe-Noire', 'reponse' => 'autre', 'vues' => [$centre->id], 'raison' => 'Une autre ville']))->assertSessionHasNoErrors();
     $direction = SchoolMembership::factory()->directeurEtablissement($centre->institution)->create();
     $nouveau = SchoolReport::factory()->create(['city' => 'Dolisie']);
     $this->get(route('admin.signalements.examiner', $nouveau))->assertSee('Pointe-Noire')->assertSee('Ouesso');

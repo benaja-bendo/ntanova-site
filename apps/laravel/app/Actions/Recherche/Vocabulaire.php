@@ -93,7 +93,7 @@ final readonly class Vocabulaire
     }
 
     /** Ce qui s'entend pareil s'écrit pareil : « informatik » et « informatique », « englais » et « anglais », singulier et pluriel. */
-    private static function simplifier(string $mot): string
+    public static function simplifier(string $mot): string
     {
         $mot = strtr((string) preg_replace('/(?<=...)e?s?$/D', '', $mot), ['ph' => 'f', 'qu' => 'k', 'ck' => 'k', 'ou' => 'u', 'w' => 'u',
             'y' => 'i', 'eau' => 'o', 'au' => 'o', 'ai' => 'e', 'ei' => 'e', 'en' => 'an', 'mpt' => 'nt']);
@@ -102,7 +102,7 @@ final readonly class Vocabulaire
     }
 
     /** Le nombre de fautes. Deux lettres voisines inversées n'en font qu'une. */
-    private static function ecart(string $a, string $b): int
+    public static function ecart(string $a, string $b): int
     {
         $ecart = levenshtein($a, $b);
         if ($ecart !== 2 || strlen($a) !== strlen($b)) {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\SchoolReport;
 use App\Support\Enseignement;
@@ -10,9 +11,21 @@ use Illuminate\Validation\Rule;
 
 class DecisionSignalementRequest extends FormRequest
 {
+    /** Répondre devant les fiches qui ressemblent, c'est avoir comparé. */
+    protected function prepareForValidation(): void
+    {
+        if ($this->input('reponse') === 'autre' || $this->filled('vues')) {
+            $this->merge(['compare' => '1']);
+        }
+    }
+
     /** @return array<string,mixed> */
     public function rules(): array
     {
+        if (ReconnaitreEcole::choix($this->input('reponse')) !== null) {
+            return ['reponse' => ['string']];
+        }
+
         return [
             'revision' => ['required', 'integer', 'min:1'],
             'geste' => ['required', 'in:preciser,refuser,examen,creer,ajouter,rattacher'],
@@ -26,6 +39,7 @@ class DecisionSignalementRequest extends FormRequest
             'ecole' => ['required_if:geste,ajouter', 'nullable', 'uuid'],
             'compare' => ['required_if:geste,creer,ajouter,rattacher', 'sometimes', 'accepted'],
             'portee' => ['sometimes', 'accepted'],
+            ...ReconnaitreEcole::REPONSE,
             'crediter_relais' => ['sometimes', 'boolean'],
             'montant_relais' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:1000000'],
             // Ce que le relais a relevé, vérifié et corrigé avant d'entrer dans la fiche.
