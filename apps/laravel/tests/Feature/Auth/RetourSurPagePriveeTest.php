@@ -64,8 +64,8 @@ test('chaque page privée, école et administration, répond à la vérification
         'ecole.rubriques.site' => array_map(fn ($rubrique) => compact('rubrique'), array_keys(CampusSectionProposal::RUBRIQUES)),
         'ecole.page.rubrique' => array_map(fn ($slug) => compact('slug'), array_values(CampusSectionProposal::SLUGS)),
     ];
-    // Un fichier n'est pas une page ; l'application du relais a sa propre vérification.
-    $sansPage = ['admin.signalements.photo', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu', 'relais'];
+    // Un fichier n'est pas une page, un lien de courrier renvoie ailleurs ; l'application du relais a sa propre vérification.
+    $sansPage = ['mon-compte.adresse.confirmer', 'admin.signalements.photo', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu', 'relais'];
 
     $pages = collect(Route::getRoutes()->getRoutesByMethod()['GET'])
         ->filter(fn (Adresse $page) => in_array('auth', $page->gatherMiddleware(), true) && ! in_array($page->getName(), $sansPage, true))

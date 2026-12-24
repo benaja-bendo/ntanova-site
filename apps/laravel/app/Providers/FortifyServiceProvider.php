@@ -12,6 +12,7 @@ use App\Http\Middleware\ExigerAdministration;
 use App\Http\Requests\DefiDeuxAppareils;
 use App\Http\Requests\VerifierAdresse;
 use App\Http\Responses\ReponseLienReinitialisationUniforme;
+use App\Http\Responses\ReponseProfilMisAJour;
 use App\Models\User;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
 use Laravel\Fortify\Contracts\FailedPasswordResetLinkRequestResponse;
+use Laravel\Fortify\Contracts\ProfileInformationUpdatedResponse;
 use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
 use Laravel\Fortify\Events\TwoFactorAuthenticationDisabled;
 use Laravel\Fortify\Fortify;
@@ -40,6 +42,7 @@ class FortifyServiceProvider extends ServiceProvider
         $this->app->bind(VerifyEmailRequest::class, VerifierAdresse::class);
         $this->app->bind(TwoFactorLoginRequest::class, DefiDeuxAppareils::class);
         $this->app->bind(FailedPasswordResetLinkRequestResponse::class, ReponseLienReinitialisationUniforme::class);
+        $this->app->singleton(ProfileInformationUpdatedResponse::class, ReponseProfilMisAJour::class);
     }
 
     /**

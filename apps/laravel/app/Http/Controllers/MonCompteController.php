@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Dialogue\QuestionEnAttente;
 use App\Actions\Ecoles\AccesEcoles;
+use App\Actions\Identite\ChangerAdresse;
 use App\Enums\StatutMandat;
 use App\Models\AccessCase;
 use App\Models\RelayApplication;
@@ -21,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 
 class MonCompteController extends Controller
 {
-    public function show(Request $request, AccesEcoles $acces, QuestionEnAttente $questions): View
+    public function show(Request $request, AccesEcoles $acces, QuestionEnAttente $questions, ChangerAdresse $adresses): View
     {
         $compte = $request->user();
 
@@ -40,8 +41,16 @@ class MonCompteController extends Controller
                 ? SchoolInvitation::query()->encoreOffertes()->addressedTo($compte->email, $compte->id)
                     ->with(['institution', 'campus', 'fonction'])->orderBy('expires_at')->get()
                 : collect(),
+            'adresseEnAttente' => $adresses->enAttente($compte),
             'demarches' => $this->demarchesDuCompte($compte),
         ]);
+    }
+
+    public function confirmerAdresse(Request $request, string $reference, ChangerAdresse $adresses): RedirectResponse
+    {
+        return $request->hasValidSignature() && $adresses->confirmer($request->user(), $reference)
+            ? to_route('mon-compte')->with('status', 'Votre nouvelle adresse est active. L’ancienne n’ouvre plus votre compte.')
+            : to_route('mon-compte')->withErrors(['adresse' => 'Ce lien ne vaut plus, ou il concerne un autre compte. Votre adresse n’a pas changé : refaites la demande dans « Sécurité ».']);
     }
 
     public function fermerAutresSessions(Request $request): RedirectResponse

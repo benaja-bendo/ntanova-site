@@ -10,7 +10,7 @@ use Laravel\Fortify\Contracts\UpdatesUserPasswords;
 
 class UpdateUserPassword implements UpdatesUserPasswords
 {
-    use PasswordValidationRules;
+    use MotDePasseActuel, PasswordValidationRules;
 
     /**
      * Validate and update the user's password.
@@ -22,15 +22,14 @@ class UpdateUserPassword implements UpdatesUserPasswords
     public function update(User $user, array $input): void
     {
         Validator::make($input, [
-            'current_password' => ['required', 'string', 'current_password:web'],
+            'current_password' => $this->motDePasseActuel($user),
             'password' => $this->passwordRules(),
-        ], [
-            'current_password.current_password' => __('The provided password does not match your current password.'),
         ])->validateWithBag('updatePassword');
 
         $user->forceFill([
             'password' => Hash::make($input['password']),
         ])->save();
         $user->fermerAutresSessions();
+        activity('compte')->causedBy($user)->event('mot_de_passe_change')->log('Mot de passe changé, autres sessions fermées');
     }
 }

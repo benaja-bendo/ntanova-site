@@ -18,7 +18,7 @@ class ProtegerSession
         if (config('espaces.hotes') && $request->routeIs('register.store')) {
             $request->merge(['remember' => false]);
         }
-        if ($request->routeIs('verification.verify', 'password.update', 'password.email')) {
+        if ($request->routeIs('verification.verify', 'password.update', 'password.email', 'mon-compte.adresse.confirmer')) {
             $request->session()->forget('demonstration.courrier');
         }
         abort_if($request->routeIs('two-factor.enable') && $request->boolean('force'), 403);

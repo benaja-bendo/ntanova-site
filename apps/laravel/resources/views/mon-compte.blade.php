@@ -111,7 +111,10 @@
         </ul>
     @endif
 
-    <h2 id="securite">Double vérification et sessions</h2>
+    <h2 id="securite">Sécurité</h2>
+    @include('mon-compte.reglages')
+
+    <h2>Double vérification et sessions</h2>
     <section class="dossier">
         <h3>Autres appareils connectés</h3>
         <p>En cas de perte d’appareil ou de connexion sur un ordinateur partagé, fermez toutes vos autres sessions sans quitter cet appareil.</p>

@@ -49,6 +49,10 @@ Route::withoutMiddleware('web')->middleware(ReponsePublique::class)->group(__DIR
 
 require __DIR__.'/contributions.php';
 
+// Un compte qui n'a pas encore confirmé sa première adresse peut confirmer la nouvelle.
+Route::get('/mon-compte/adresse/{reference}', [MonCompteController::class, 'confirmerAdresse'])
+    ->where('reference', '[A-Za-z0-9]{48}')->middleware(['auth', 'throttle:10,1'])->name('mon-compte.adresse.confirmer');
+
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/mon-compte', [MonCompteController::class, 'show'])->name('mon-compte');
     Route::post('/mon-compte/sessions/autres', [MonCompteController::class, 'fermerAutresSessions'])
