@@ -26,6 +26,7 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-ru
                     Route::post('/{rubrique}/retirer', 'retirer')->where($rubriques)->name('retirer');
                     Route::post('/suivi/{proposition}', 'agir')->whereUuid('proposition')->name('agir');
                     Route::post('/photos/releve/{photo}', 'photoDuReleve')->whereUuid('photo')->name('photo-releve');
+                    Route::post('/photos/masques/{proposition}', 'masques')->whereUuid('proposition')->name('masques');
                 });
             });
             Route::post('/publication/{proposition}', [RubriquesController::class, 'publier'])

@@ -1052,15 +1052,13 @@ final class ContenuRubrique
         if ($item->section !== 'photos' || $item->operation !== 'enregistrer') {
             return;
         }
-        $fichier = $item->payload['fichier'] ?? null;
-        if (! is_array($fichier)) {
-            return;
-        }
         $disque = Storage::disk('local');
-        foreach (['storage_path', 'thumb_path'] as $cle) {
-            $chemin = $fichier[$cle] ?? null;
-            if (is_string($chemin) && str_starts_with($chemin, 'media/propositions/') && $disque->exists($chemin)) {
-                $disque->delete($chemin);
+        foreach (['fichier', 'fichier_masque'] as $version) {
+            foreach (['storage_path', 'thumb_path'] as $cle) {
+                $chemin = $item->payload[$version][$cle] ?? null;
+                if (is_string($chemin) && str_starts_with($chemin, 'media/propositions/') && $disque->exists($chemin)) {
+                    $disque->delete($chemin);
+                }
             }
         }
     }
@@ -1393,7 +1391,8 @@ final class ContenuRubrique
         }
 
         $apres = $item->payload['apres'];
-        $fichier = $item->payload['fichier'];
+        // Avec des zones cachées, seule la copie masquée se publie ; la photo déposée reste en privé.
+        $fichier = $item->payload['fichier_masque'] ?? $item->payload['fichier'];
         $disque = Storage::disk('local');
         $srcImage = $fichier['storage_path'] ?? '';
         $srcThumb = $fichier['thumb_path'] ?? '';
@@ -1425,7 +1424,8 @@ final class ContenuRubrique
         // Copiés ici, effacés après : une publication reprise ou annulée retrouve toujours ses fichiers.
         $disque->copy($srcImage, $destImage);
         $disque->copy($srcThumb, $destThumb);
-        DB::afterCommit(fn () => $disque->delete([$srcImage, $srcThumb]));
+        $petitDOrigine = isset($item->payload['fichier_masque']) ? ($item->payload['fichier']['thumb_path'] ?? null) : null;
+        DB::afterCommit(fn () => $disque->delete(array_filter([$srcImage, $srcThumb, $petitDOrigine])));
 
         $media = new CampusMedia;
         $media->id = $id;

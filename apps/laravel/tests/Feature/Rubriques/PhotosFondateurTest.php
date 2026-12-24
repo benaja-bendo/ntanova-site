@@ -249,3 +249,16 @@ it('cache aussitôt une photo partout quand son retrait est urgent', function ()
     $this->get('/ecoles/?q=atelier')->assertOk()->assertDontSee($media->public_code);
     $this->get($this->page)->assertOk()->assertDontSee($media->public_code);
 });
+
+it('cache une zone d’une photo de relevé sans toucher au relevé', function () {
+    $releve = releveAvecPhotos($this->site);
+    $photo = $releve->photos->first();
+    $avant = Storage::disk('local')->get($photo->path);
+    $this->post(route('admin.rubriques.photo-releve', [$this->site, $photo->id]), ['kind' => 'cover', 'controle_personnes' => '1'])->assertSessionHasNoErrors();
+
+    $item = CampusSectionProposal::query()->sole();
+    $this->post(route('admin.rubriques.masques', [$this->site, $item]), ['revision' => 1, 'zones' => '[[0.1,0.1,0.5,0.5]]'])->assertSessionHasNoErrors();
+    expect($item->refresh()->payload['masques'])->toHaveCount(1);
+
+    expect(Storage::disk('local')->get($photo->path))->toBe($avant);
+});

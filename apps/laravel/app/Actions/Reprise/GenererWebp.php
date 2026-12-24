@@ -20,8 +20,14 @@ final class GenererWebp
     /** Une page publique reste sous 200 Ko : son image la plus grande n'en prend jamais la moitié. */
     private const OCTETS_APERCU = 70_000;
 
-    /** @return array{image:string,apercu:string,width:int,height:int} */
-    public function handle(string $fichier, int $grandCote = self::APERCU): array
+    /** Le vert du site, celui des zones cachées. */
+    private const MASQUE = 0x104D3B;
+
+    /**
+     * @param  list<array{float,float,float,float}>  $masques  zones pleines, en parts de l'image une fois redressée
+     * @return array{image:string,apercu:string,width:int,height:int}
+     */
+    public function handle(string $fichier, int $grandCote = self::APERCU, array $masques = []): array
     {
         if (! function_exists('imagewebp') || ! function_exists('imagecreatefromstring')) {
             throw new RepriseImpossible('Activer GD avec prise en charge WebP pour reprendre les images.');
@@ -51,6 +57,11 @@ final class GenererWebp
             }
         }
 
+        // Avant toute réduction : aucune taille ne garde un point de ce qui est caché.
+        if ($masques !== []) {
+            $this->cacher($original, $masques);
+        }
+
         $image = $this->reduire($original, 1280);
 
         return [
@@ -72,6 +83,22 @@ final class GenererWebp
         imagecopyresampled($image, $apercu, 0, 0, intdiv($x - $carre, 2), intdiv($y - $carre, 4), $cote, $cote, $carre, $carre);
 
         return $this->webp($image, 70);
+    }
+
+    /** Une couleur unie du site, sans flou ni transparence, débordant de deux points sur chaque bord.
+     * @param  list<array{float,float,float,float}>  $zones
+     */
+    private function cacher(GdImage $image, array $zones): void
+    {
+        if (! imageistruecolor($image)) {
+            imagepalettetotruecolor($image);
+        }
+        imagealphablending($image, false);
+        [$x, $y] = [imagesx($image), imagesy($image)];
+        foreach ($zones as [$gauche, $haut, $largeur, $hauteur]) {
+            imagefilledrectangle($image, max(0, (int) floor($gauche * $x) - 2), max(0, (int) floor($haut * $y) - 2),
+                min($x - 1, (int) ceil(($gauche + $largeur) * $x) + 1), min($y - 1, (int) ceil(($haut + $hauteur) * $y) + 1), self::MASQUE);
+        }
     }
 
     private function leger(GdImage $apercu): string

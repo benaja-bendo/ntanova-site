@@ -315,7 +315,7 @@ final class ComparerRubrique
         }
         $publiee = $item->published_at === null ? null : CampusMedia::query()->actifs()
             ->where(fn ($q) => $q->where('campus_id', $site->id)->orWhere('institution_id', $site->institution_id))
-            ->firstWhere('sha256', $item->payload['fichier']['sha256'] ?? null);
+            ->firstWhere('sha256', $item->payload['fichier_masque']['sha256'] ?? $item->payload['fichier']['sha256'] ?? null);
 
         return $this->image($publiee ? $this->imagePublique($site, $publiee) : null);
     }

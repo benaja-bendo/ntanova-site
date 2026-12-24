@@ -2,6 +2,7 @@
 @use('App\Actions\Rubriques\ComparerRubrique')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Actions\Rubriques\ElementRubrique')
+@use('App\Actions\Rubriques\MasquerPhoto')
 @use('App\Actions\Rubriques\ProposerRubrique')
 @use('App\Enums\Publication')
 @use('App\Models\CampusSectionProposal')
@@ -89,6 +90,9 @@
                 </figure>
             @endforeach
         </div>
+    @endif
+    @if (! $mandat && $ouverte && $photoProposee && MasquerPhoto::permis($acteur, $item))
+        <x-masques :item="$item" :site="$site" :depuis-file="$depuisFile"/>
     @endif
     @if (! $mandat && isset($item->evidence['droit']))
         <p class="indication">Gardé en privé : {{ ContenuRubrique::DROITS_PHOTO[$item->evidence['droit']] ?? $item->evidence['droit'] }} · {{ $item->evidence['source'] }}</p>

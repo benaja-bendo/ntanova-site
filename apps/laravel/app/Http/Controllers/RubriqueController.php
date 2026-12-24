@@ -8,6 +8,7 @@ use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Rubriques\ComparerRubrique;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ElementRubrique;
+use App\Actions\Rubriques\MasquerPhoto;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\PermissionEcole;
@@ -21,6 +22,7 @@ use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -113,6 +115,20 @@ final class RubriqueController extends Controller
         };
 
         return redirect($retour.$this->ancre($item, $aPublier))->with('status', $message);
+    }
+
+    /** Les zones à cacher sur une photo pas encore publiée. */
+    public function masques(Request $request, MasquerPhoto $masquer, string $site, string $proposition): RedirectResponse
+    {
+        $retour = $request->post('retour') === 'index' ? route('admin.rubriques.index') : route('admin.rubriques.site', [$site, 'photos']);
+        try {
+            $item = $masquer->handle($request->user(), $site, $proposition, (int) $request->post('revision'), (string) $request->post('zones'));
+        } catch (ValidationException $erreur) {
+            return redirect($retour.'#demande-'.$proposition)->withErrors($erreur->validator);
+        }
+
+        // Sans ancre : le message s'affiche sous l'aperçu et prend le curseur, là où la personne travaillait.
+        return redirect($retour)->with('zones', $item->id);
     }
 
     /** Une photo prise par un relais, choisie pour la page. */
@@ -234,8 +250,11 @@ final class RubriqueController extends Controller
             $media = $element->photoEnLigne($item, $site);
             abort_if($media === null || ($mandat && ComparerRubrique::masquee($media)), 404);
             $fichier = $media->only(['thumb_path', 'storage_path', 'thumb_sha256', 'sha256']);
+        } elseif (! $mandat && $request->query('image') === 'original' && MasquerPhoto::permis($request->user(), $item)) {
+            // Seul l'écran qui pose les zones relit la photo d'avant, en entier.
+            $fichier = Arr::only($item->payload['fichier'] ?? [], ['storage_path', 'sha256']);
         } else {
-            $fichier = $item->payload['fichier'] ?? null;
+            $fichier = $item->payload['fichier_masque'] ?? $item->payload['fichier'] ?? null;
         }
         $cle = is_array($fichier) ? ($fichier['thumb_path'] ?? $fichier['storage_path'] ?? null) : null;
         $empreinte = is_array($fichier) ? ($fichier['thumb_sha256'] ?? $fichier['sha256'] ?? null) : null;
