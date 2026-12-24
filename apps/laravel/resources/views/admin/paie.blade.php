@@ -4,6 +4,7 @@
     <p class="indication">Solde = Gagné − Versé. Jamais d’avance. Une erreur s’annule avec un motif sans rien effacer.</p>
 
     <h2>Soldes en cours</h2>
+    <p>Reste dû à tous les relais : <strong>{{ number_format($soldes->sum('solde'), 0, ',', ' ') }} FCFA</strong></p>
     @forelse ($soldes as $ligne)
         <article class="dossier">
             <p><strong>{{ $ligne['relais']->name }}</strong> ({{ $ligne['relais']->email }})</p>

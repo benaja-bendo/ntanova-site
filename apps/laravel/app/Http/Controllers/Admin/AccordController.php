@@ -34,12 +34,27 @@ class AccordController extends Controller
             'accords' => PublicationAgreement::query()->where(fn ($q) => $q->where('author_id', '!=', $agent->id)->orWhere('source', PublicationAgreement::NOTE))
                 ->whereIn('status', $etats)->whereHas('campus.institution')->with('campus.institution')
                 ->orderByRaw("case when status='constate' then 1 else 0 end")->orderByDesc('id')->paginate(15)->withQueryString(),
+            'aRenouveler' => $this->aRenouveler(),
             'peutNoter' => $peutNoter,
             'ecole' => $ecole,
             'trouvees' => $peutNoter && $ecole !== ''
                 ? $this->chercher($ecole)->map(fn (Campus $site): array => ['site' => $site, 'obstacle' => $noter->obstacle($site)])
                 : null,
         ]);
+    }
+
+    /**
+     * Les accords finis, que la page ne montre plus, puis ceux qui finissent sous trente jours. La date est chiffrée : une seule lecture.
+     *
+     * @return Collection<int,PublicationAgreement>
+     */
+    private function aRenouveler(): Collection
+    {
+        $seuil = now('Africa/Brazzaville')->addDays(30)->toDateString();
+
+        return PublicationAgreement::query()->affiches()->whereHas('campus', fn ($site) => $site->active())->with('campus.institution')->get()
+            ->filter(fn (PublicationAgreement $accord): bool => filled($accord->payload['fin'] ?? null) && $accord->payload['fin'] <= $seuil)
+            ->sortBy(fn (PublicationAgreement $accord): string => $accord->payload['fin'])->values();
     }
 
     public function site(Request $request, Campus $site, RubriquePublique $rubrique, NoterAccord $noter, AccordDePublication $accord,

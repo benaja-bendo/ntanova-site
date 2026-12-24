@@ -10,6 +10,7 @@ use App\Actions\Messages\Formulaire;
 use App\Actions\Messages\MenerAUneEcole;
 use App\Actions\Pages\NiveauDePage;
 use App\Actions\Pages\NoterOui;
+use App\Actions\Pilotage\ListesDuCatalogue;
 use App\Actions\Recherche\TexteRecherche;
 use App\Enums\Publication;
 use App\Enums\Role;
@@ -26,6 +27,7 @@ use App\Models\RelayMission;
 use App\Models\SchoolReport;
 use App\Support\Enseignement;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,22 +40,25 @@ use Spatie\Activitylog\Models\Activity;
 
 final class CatalogueController extends Controller
 {
-    public function index(Request $request, ReconnaitreEcole $reconnaitre): View
+    public function index(Request $request, ReconnaitreEcole $reconnaitre, ListesDuCatalogue $listes): View
     {
         $champs = $request->validate([
             'recherche' => 'nullable|string|max:120',
             'statut' => ['nullable', Rule::in(array_map(fn (Publication $p): string => $p->value, Publication::cases()))],
+            'liste' => ['nullable', Rule::in(array_keys(ListesDuCatalogue::LISTES))],
             'recherche_ecole' => 'nullable|string|max:120',
             'institution_id' => 'nullable|uuid',
         ]);
         $recherche = trim((string) ($champs['recherche'] ?? ''));
         $statut = (string) ($champs['statut'] ?? '');
+        $liste = (string) ($champs['liste'] ?? '');
         $rechercheEcole = trim((string) ($champs['recherche_ecole'] ?? ''));
         $ecoleSelectionneeId = (string) ($request->old('institution_id') ?? ($champs['institution_id'] ?? ''));
 
         $termeSite = TexteRecherche::normaliser($recherche);
         $sites = Campus::query()->whereHas('institution')->with('institution:id,name,kind')
             ->when($statut !== '', fn ($q) => $q->where('publication', $statut))
+            ->when($liste !== '', fn (Builder $q) => $listes->garder($q, $liste))
             ->when($recherche !== '', function ($q) use ($recherche, $termeSite): void {
                 $q->where(function ($choix) use ($recherche, $termeSite): void {
                     if (ctype_digit($recherche)) {
@@ -91,7 +96,7 @@ final class CatalogueController extends Controller
         $proches = $request->old('vues') || ($erreurs instanceof ViewErrorBag && ($erreurs->getBag('default')->has('reponse') || $erreurs->getBag('default')->has('raison')))
             ? $reconnaitre->handle($this->cherchee($request->old(), $ecoleSelectionnee)) : [];
 
-        return view('admin.catalogue', compact('sites', 'recherche', 'statut', 'etablissements', 'rechercheEcole', 'ecoleSelectionnee', 'proches') + ['message' => $this->message($request)]);
+        return view('admin.catalogue', compact('sites', 'recherche', 'statut', 'liste', 'etablissements', 'rechercheEcole', 'ecoleSelectionnee', 'proches') + ['message' => $this->message($request)]);
     }
 
     /** Le message qui a ouvert cette création. Les niveaux se saisissent ensuite sur la fiche : ils sont rappelés ici.

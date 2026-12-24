@@ -1,6 +1,6 @@
 <?php
 
-use App\Actions\Pilotage\IndicateursAdmin;
+use App\Actions\Pilotage\DemandesATraiter;
 use App\Enums\StatutMandat;
 use App\Models\Campus;
 use App\Models\CampusCycle;
@@ -236,21 +236,26 @@ test('le fondateur retire sa demande tant qu’elle attend, et l’école ne la 
     ($this->repondre)($item->forceFill(['revision' => 1]), 'confirmer')->assertSessionHasErrors('demande');
 });
 
-test('un refus et un silence de l’école se lisent au tableau de bord pendant deux semaines', function () {
-    $lignes = fn (): array => collect(collect(app(IndicateursAdmin::class)->calculer($this->fondateur)['blocs'])->firstWhere('cle', 'modifications')['details'])
-        ->whereIn('libelle', ['Refusées par l’école depuis 14 jours (hors total)', 'Sans réponse de l’école depuis 14 jours (hors total)'])->pluck('valeur')->all();
-    expect($lignes())->toBe([0, 0]);
+test('un refus et un silence de l’école se lisent sur l’accueil pendant deux semaines, sans compter comme du travail', function () {
+    $lu = function (): string {
+        expect(app(DemandesATraiter::class)->lire($this->fondateur, null, 1)['nombres']['tout'])->toBe(0);
 
-    ($this->repondre)(($this->envoyee)(), 'refuser', ['message' => 'Le portail est resté vert.'])->assertSessionHasNoErrors();
-    expect($lignes())->toBe([1, 0]);
+        return (string) ($this->ntanova)()->get(route('admin'))->assertOk()->getContent();
+    };
+    expect($lu())->not->toContain('Du côté des écoles');
+
+    $item = ($this->envoyee)();
+    expect($lu())->toContain('À confirmer par l’école : 1');
+    ($this->repondre)($item, 'refuser', ['message' => 'Le portail est resté vert.'])->assertSessionHasNoErrors();
+    expect($lu())->toContain('Refusée par l’école', 'Le portail est resté vert.')->not->toContain('Sans réponse de l’école', 'À confirmer par l’école');
     ($this->envoyee)();
     $this->travel(30)->days();
     $this->artisan('confirmations:expirer')->assertSuccessful();
-    expect($lignes())->toBe([0, 1]);
+    expect($lu())->toContain('Sans réponse de l’école')->not->toContain('Le portail est resté vert.');
 
     ($this->ntanova)()->get(route('admin.historique', ['statut' => 'refusee', 'origine' => 'ntanova']))->assertOk()->assertSeeText('Refusée par l’école');
     $this->travel(15)->days();
-    expect($lignes())->toBe([0, 0]);
+    expect($lu())->not->toContain('Du côté des écoles');
 });
 
 test('la source privée est demandée avant l’envoi, sans perdre la saisie', function () {

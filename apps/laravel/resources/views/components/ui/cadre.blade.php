@@ -19,7 +19,15 @@
         <x-ui.sortie/>
     </div>
 </div>
-<header class="haut">
+@php($recherche = collect($cadre->groupes)->flatten(1)->firstWhere('cle', 'ecoles'))
+<header @class(['haut', 'haut-recherche' => $cadre->espace === 'admin' && $recherche])>
+    {{-- La recherche ouvre le catalogue : seulement pour qui a l'entrée « Écoles ». --}}
+    @if ($cadre->espace === 'admin' && $recherche)
+        <form method="get" action="{{ $recherche->url }}" role="search" class="chercher-ecole">
+            <x-public.icone nom="recherche"/>
+            <input type="search" name="recherche" maxlength="120" aria-label="Chercher une école" placeholder="Chercher une école" enterkeyhint="search">
+        </form>
+    @endif
     @if ($cadre->espace === 'compte')
         <a class="etroit" href="{{ route('accueil') }}">Voir le site</a>
     @else

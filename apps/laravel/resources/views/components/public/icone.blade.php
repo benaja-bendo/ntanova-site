@@ -23,6 +23,8 @@
         @case('acces') <rect x="4" y="10" width="16" height="12" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4"/> @break
         @case('trafic') <path d="M4 20V9m8 11V3m8 17v-6"/> @break
         @case('equipe') <circle cx="9" cy="8" r="4"/><path d="M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1M16 4.2a4 4 0 0 1 0 7.6M22 21v-1a5 5 0 0 0-3.5-4.7"/> @break
+        @case('crayon') <path d="m3 21 5-1L22 6l-4-4L4 16ZM15 5l4 4"/> @break
+        @case('alerte') <path d="M12 3 2 21h20ZM12 10v4m0 3v.2"/> @break
         @case('fermer') <path d="m6 6 12 12M6 18 18 6"/> @break
     @endswitch
 </svg>

@@ -1,24 +1,27 @@
 <?php
 
-use App\Actions\Pilotage\IndicateursAdmin;
+use App\Actions\Pilotage\DemandesATraiter;
 use App\Actions\Relais\GererPaieRelais;
 use App\Actions\Rubriques\ConstaterRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\Role;
+use App\Models\AccessCase;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
+use App\Models\PublicRequest;
 use App\Models\RelayApplication;
 use App\Models\RelayMission;
 use App\Models\SchoolEnquiry;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
-it('F09.1 : chaque compteur du tableau de bord concorde exactement avec la file filtrée correspondante et les soldes incluent les annulations', function () {
+it('F09.1 : chaque nombre de l’accueil concorde avec sa liste, et les soldes incluent les annulations', function () {
     $admin = User::factory()->withTwoFactor()->create();
     Role::Administrateur->preparer();
     $admin->assignRole(Role::Administrateur->value);
@@ -75,56 +78,43 @@ it('F09.1 : chaque compteur du tableau de bord concorde exactement avec la file 
     $paie->ajouterGain($decideur, ['relay_id' => $relais->id, 'amount_xaf' => 300, 'earned_on' => $jour, 'reason' => 'Gain B']);
     $vers = $paie->enregistrerVersement($decideur, ['relay_id' => $relais->id, 'amount_xaf' => 400, 'paid_on' => $jour]);
 
-    $tableau = app(IndicateursAdmin::class)->calculer($admin);
-    $parCle = collect($tableau['blocs'])->keyBy('cle');
+    // Le retrait et la candidature sont à vérifier, un relevé est à relire ; celui qui attend une précision attend le relais.
+    $lu = app(DemandesATraiter::class)->lire($admin, null, 1);
+    expect($lu['nombres'])->toBe(['tout' => 3, 'relire' => 1, 'publier' => 0, 'verifier' => 2, 'messages' => 0])
+        ->and($lu['lignes']->pluck('cle')->map(fn (string $cle): string => explode('.', $cle)[0])->all())->toBe(['rubriques', 'releves', 'candidatures']);
 
-    expect($parCle['urgences']['total'])->toBe(1)
-        ->and($parCle['collecte']['total'])->toBe(2)
-        ->and($parCle['sites_non_publies']['total'])->toBe(1)
-        ->and($parCle['acces']['total'])->toBe(1)
-        ->and(collect($parCle['acces']['details'])->firstWhere('libelle', 'Candidatures relais à examiner')['valeur'])->toBe(1)
-        ->and($parCle['terrain']['total'])->toBe(1)
-        ->and($parCle['terrain']['details'][0]['valeur'])->toBe('600 FCFA');
+    // Les brouillons, les missions et le solde ont leur page.
+    ouvrirEnInterne($admin, route('admin.catalogue.index', ['statut' => 'brouillon']))->assertOk()->assertSeeText('Sites du catalogue (1)');
+    $this->get(route('admin.missions.index', ['statut' => 'ouverte']))->assertOk()->assertSeeText('Vérifier le site');
+    $this->get(route('admin.paie.index'))->assertOk()->assertSeeText('Reste dû à tous les relais : 600 FCFA');
 
     // Annulation du versement -> solde remonte immédiatement à 1 000 FCFA
     $paie->annulerVersement($decideur, $vers->id, 'Erreur de saisie');
-    $tableauApres = app(IndicateursAdmin::class)->calculer($admin);
-    $parCleApres = collect($tableauApres['blocs'])->keyBy('cle');
-    expect($parCleApres['terrain']['details'][0]['valeur'])->toBe('1 000 FCFA');
+    $this->get(route('admin.paie.index'))->assertOk()->assertSeeText('Reste dû à tous les relais : 1 000 FCFA');
 
-    // Accès HTTP au tableau de bord et à la file urgences filtrée
-    $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin));
-    $this->get(route('admin'))
-        ->assertOk()
-        ->assertSeeText('Urgences (retraits immédiats)')
-        ->assertSeeText('1 000 FCFA')
-        ->assertSee(route('admin.rubriques.index', ['urgent' => 1]), false);
+    $this->get(route('admin'))->assertOk()->assertSeeText('Retrait demandé')->assertSeeText($publie->institution->name);
 
     $this->get(route('admin.rubriques.index', ['urgent' => 1]))
         ->assertOk()
         ->assertSeeText($publie->institution->name);
 });
 
-it('F09.2 : un rôle restreint ne voit aucun compteur ni chiffre hors de ses permissions', function () {
+it('F09.2 : un rôle restreint ne voit aucune demande ni aucun nombre hors de ses permissions', function () {
     $assistance = agentInterne('assistance');
     $decideur = agentInterne('decideur');
     Campus::factory()->brouillon()->create();
     SchoolReport::factory()->create(['status' => 'soumis']);
 
-    $blocsAssistance = collect(app(IndicateursAdmin::class)->calculer($assistance)['blocs'])->pluck('cle')->all();
-    expect($blocsAssistance)->toBe(['acces'])
-        ->not->toContain('urgences', 'collecte', 'sites_non_publies', 'terrain', 'messages_publics');
+    RelayApplication::factory()->create();
+    PublicRequest::factory()->create();
+    $aide = AccessCase::factory()->create();
 
-    $this->actingAs($assistance)->withSession(preuveDeSecondFacteur($assistance))
-        ->get(route('admin'))
-        ->assertOk()
-        ->assertSeeText('Accès, représentation et assistance')
-        ->assertDontSeeText('Collecte et signalements')
-        ->assertDontSeeText('Terrain et solde des relais');
+    $sources = fn (User $agent): array => app(DemandesATraiter::class)->lire($agent, null, 1)['lignes']->pluck('cle')->map(fn (string $cle): string => explode('.', $cle)[0])->all();
+    expect($sources($assistance))->toBe(['assistance'])->and($sources($decideur))->toBe(['releves']);
 
-    // Un décideur ne voit pas les files réservées aux accès/assistance ni les messages publics admin
-    $blocsDecideur = collect(app(IndicateursAdmin::class)->calculer($decideur)['blocs'])->pluck('cle')->all();
-    expect($blocsDecideur)->not->toContain('acces', 'messages_publics');
+    ouvrirEnInterne($assistance, route('admin'))->assertOk()
+        ->assertSee('data-demande="assistance.'.$aide->id.'"', false)
+        ->assertDontSeeText('École des Plateaux')->assertDontSeeText('Du côté des écoles')->assertDontSee(route('admin.catalogue.index'));
 });
 
 it('F09.3 : l’espace école sépare questions à traiter, questions non lues et précisions attendues sur son seul périmètre', function () {
@@ -199,25 +189,20 @@ it('F09.4 (non-régression Test 4) : après diffusion d’un retrait urgent, les
     app(PublierRubrique::class)->handle($publieur, $site->id, $urgence->id, 2);
     expect($urgence->fresh()->status)->toBe('diffusee');
 
-    // 3. Sur /admin : En attente de décision = 0, Diffusées à constater = 1, et CHAQUE lien de destination affiche bien ce dossier !
-    $tableau = app(IndicateursAdmin::class)->calculer($admin);
-    $blocs = collect($tableau['blocs'])->keyBy('cle');
-    expect($blocs['urgences']['total'])->toBe(1)
-        ->and($blocs['urgences']['details'][0]['valeur'])->toBe(0)
-        ->and($blocs['urgences']['details'][1]['valeur'])->toBe(1);
-
+    // 3. Le contrôle automatique la suit : elle a quitté l'accueil, et se retrouve dans l'historique et parmi les retraits.
+    expect(app(DemandesATraiter::class)->lire($admin, null, 1)['nombres']['tout'])->toBe(0);
     $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin));
-    $this->get($blocs['urgences']['lien'])->assertOk()->assertSeeText($site->institution->name)->assertSeeText('Filtre actif : retraits urgents uniquement');
-    $this->get($blocs['urgences']['details'][1]['lien'])->assertOk()->assertSeeText($site->institution->name);
+    $this->get(route('admin.rubriques.index', ['urgent' => 1]))->assertOk()->assertSeeText($site->institution->name)->assertSeeText('Filtre actif : retraits urgents uniquement');
+    $this->get(route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1]))->assertOk()->assertSeeText($site->institution->name);
 
-    // 4. Après constat anonyme réussi -> le compteur d'urgences retombe à 0
+    // 4. Après le contrôle réussi, elle n'est plus à vérifier nulle part
     $url = 'http://127.0.0.1:8000'.route('annuaire.fiche', [$site->public_slug, $site->public_number], false).'/';
     Http::fake([$url => Http::response('<main><article data-fiche="790401" data-version-page="2">Pointe-Noire sans téléphone</article></main>', 200)]);
     config(['app.url' => 'http://127.0.0.1:8000']);
     expect(app(ConstaterRubrique::class)->handle($urgence->fresh()))->toBeTrue();
 
-    $apresConstat = collect(app(IndicateursAdmin::class)->calculer($admin)['blocs'])->keyBy('cle');
-    expect($apresConstat['urgences']['total'])->toBe(0);
+    expect($urgence->fresh()->status)->toBe('constatee')->and(app(DemandesATraiter::class)->lire($admin, null, 1)['nombres']['tout'])->toBe(0);
+    $this->get(route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1]))->assertOk()->assertSeeText('Événements (0)');
 });
 
 it('F09.5 : chaque lien affiché sur /admin est accessible (HTTP 200) pour chacun des 7 rôles internes sans aucun 403 ni compteur hors périmètre', function () {
@@ -277,26 +262,14 @@ it('F09.5 : chaque lien affiché sur /admin est accessible (HTTP 200) pour chacu
     $roles = ['fondateur', 'administrateur', 'decideur', 'relecteur', 'publication', 'gestionnaire_acces', 'assistance'];
     foreach ($roles as $nomRole) {
         $agent = agentInterne($nomRole);
-        $tableau = app(IndicateursAdmin::class)->calculer($agent);
-
-        $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
-        $this->get(route('admin'))->assertOk();
-
-        foreach ($tableau['blocs'] as $bloc) {
-            $this->get($bloc['lien'])->assertOk();
-            foreach ($bloc['details'] as $detail) {
-                if ($detail['lien'] !== null) {
-                    $this->get($detail['lien'])->assertOk();
-                }
-            }
+        $page = HTMLDocument::createFromString(ouvrirEnInterne($agent, route('admin'))->assertOk()->getContent(), LIBXML_NOERROR);
+        foreach ($page->querySelectorAll('main a[href]') as $lien) {
+            $this->get($lien->getAttribute('href'))->assertOk();
         }
     }
 
-    // Pour le rôle publication seul, seules les urgences acceptee + diffusee (2) sont comptées et visibles (pas envoyee)
-    $blocsPub = collect(app(IndicateursAdmin::class)->calculer($publieur)['blocs'])->keyBy('cle');
-    expect($blocsPub['urgences']['total'])->toBe(2)
-        ->and($blocsPub['urgences']['details'][0]['valeur'])->toBe(1)
-        ->and($blocsPub['urgences']['details'][1]['valeur'])->toBe(1);
+    // Qui publie seulement voit le retrait accepté : ni celui qui est à relire, ni celui que le contrôle suit.
+    expect(app(DemandesATraiter::class)->lire($publieur, null, 1)['lignes']->pluck('cle')->all())->toBe(['rubriques.'.$uAcceptee->id]);
 });
 
 it('F09.6 : l’historique pagine au-delà de 60 entrées sans perte et conserve le filtre urgent', function () {
@@ -337,19 +310,18 @@ it('F09.6 : l’historique pagine au-delà de 60 entrées sans perte et conserve
         ->assertSeeText($site->institution->name);
 });
 
-it('F09.7 : le calcul du tableau de bord reste borné en nombre de requêtes SQL même sur un catalogue chargé', function () {
+it('F09.7 : l’accueil reste borné en nombre de requêtes SQL même sur un catalogue chargé', function () {
     $fondateur = agentInterne('fondateur');
     Campus::factory()->count(15)->publiee()->create();
 
     DB::enableQueryLog();
     DB::flushQueryLog();
     $debut = microtime(true);
-    $tableau = app(IndicateursAdmin::class)->calculer($fondateur);
+    ouvrirEnInterne($fondateur, route('admin'))->assertOk();
     $dureeMs = (microtime(true) - $debut) * 1000;
     $requetes = count(DB::getQueryLog());
     DB::disableQueryLog();
 
-    expect($tableau['blocs'])->not->toBeEmpty()
-        ->and($requetes)->toBeLessThanOrEqual(45)
+    expect($requetes)->toBeLessThanOrEqual(30)
         ->and($dureeMs)->toBeLessThan(2000);
 });

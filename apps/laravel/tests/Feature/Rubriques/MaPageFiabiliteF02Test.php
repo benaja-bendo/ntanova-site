@@ -5,7 +5,7 @@ use App\Actions\Pages\ChangerPublication;
 use App\Actions\Pages\ConstaterPublicationBrouillon;
 use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Pages\SimulerModelesPublication;
-use App\Actions\Pilotage\IndicateursAdmin;
+use App\Actions\Pilotage\DemandesATraiter;
 use App\Actions\Rubriques\ConstaterRubrique;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
@@ -336,10 +336,8 @@ it('F02.5 : constat anonyme d’une première publication (même sans rubrique s
         ->and($candidat->check_attempts)->toBe(0);
 
     config(['app.url' => 'http://127.0.0.1:8000']);
-    // Visible comme pas encore vérifiée dans le tableau de bord et l'historique
-    $blocsAvant = collect(app(IndicateursAdmin::class)->calculer($fondateur)['blocs'])->keyBy('cle');
-    $detailAttente = collect($blocsAvant['modifications']['details'])->firstWhere('libelle', 'À vérifier, contrôle prévu');
-    expect($detailAttente['valeur'])->toBe(1);
+    // Le contrôle automatique la suit : rien à faire sur l'accueil, et l'historique la montre pas encore vérifiée
+    expect(app(DemandesATraiter::class)->lire($fondateur, null, 1)['nombres']['tout'])->toBe(0);
 
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))
         ->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'diffusee']))
@@ -392,14 +390,11 @@ it('F02.5 : constat anonyme d’une première publication (même sans rubrique s
         ->and($candidat->check_attempts)->toBe(3)
         ->and($candidat->observed_at)->not->toBeNull();
 
-    // L'historique affiche l'heure de la vérification et le compteur d'attente/échec retombe à 0
+    // L'historique affiche l'heure de la vérification, et plus rien n'attend
     $this->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'constatee']))
         ->assertOk()
         ->assertSeeText($candidat->etat());
 
-    $blocsApres = collect(app(IndicateursAdmin::class)->calculer($fondateur)['blocs'])->keyBy('cle');
-    $detailAttenteApres = collect($blocsApres['modifications']['details'])->firstWhere('libelle', 'À vérifier, contrôle prévu');
-    $detailEchecApres = collect($blocsApres['modifications']['details'])->firstWhere('libelle', 'À vérifier, pas encore visibles');
-    expect($detailAttenteApres['valeur'])->toBe(0)
-        ->and($detailEchecApres['valeur'])->toBe(0);
+    $this->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'a_verifier']))->assertOk()->assertSeeText('Événements (0)');
+    expect(app(DemandesATraiter::class)->lire($fondateur, null, 1)['nombres']['tout'])->toBe(0);
 });

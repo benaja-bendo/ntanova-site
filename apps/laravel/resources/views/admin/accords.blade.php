@@ -1,5 +1,17 @@
 <x-mise-en-page titre="Accords de publication">
     <p><a href="{{ route('admin') }}">Administration</a></p>
+    @if ($aRenouveler->isNotEmpty())
+        <x-ui.bloc titre="À renouveler ({{ $aRenouveler->count() }})">
+            <ul>
+                @foreach ($aRenouveler as $accord)
+                    <li>
+                        <strong>{{ $accord->campus->institution->name }}</strong> · {{ $accord->campus->nomEtVille() }}<br>
+                        {{ $accord->section->titre() }} : {{ $accord->expire() ? 'fini le '.App\Support\Enseignement::date($accord->payload['fin']).', la page ne le montre plus' : 'finit le '.App\Support\Enseignement::date($accord->payload['fin']) }}
+                    </li>
+                @endforeach
+            </ul>
+        </x-ui.bloc>
+    @endif
     @if ($peutNoter)
         <x-ui.bloc aria-labelledby="titre-noter">
             <h2 id="titre-noter">Noter un accord reçu</h2>

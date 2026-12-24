@@ -82,7 +82,7 @@ test('les séances incomplètes ou superposées ne sont pas publiables', functio
 test('l’agent suit un manque précis sans transmettre les notes de contact ni obtenir de mandat', function () {
     $agent = agentInterne('relecteur');
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
-    $this->get(route('admin'))->assertOk()->assertSee(route('admin.formations.index'));
+    $this->get(route('admin.groupe', 'publications'))->assertOk()->assertSee(route('admin.formations.index'));
     $this->get(route('admin.formations.index').'?recherche=523489')->assertOk()->assertSee(route('admin.formations.site', $this->site));
     $url = route('admin.formations.preparer', [$this->site, 'ajouter_groupe', $this->formation]);
     $this->get(route('admin.formations.site', $this->site))->assertOk()->assertSee($url);

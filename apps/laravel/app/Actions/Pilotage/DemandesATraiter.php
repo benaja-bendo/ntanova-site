@@ -1,0 +1,139 @@
+<?php
+
+namespace App\Actions\Pilotage;
+
+use App\Enums\Role;
+use App\Models\AccessCase;
+use App\Models\Campus;
+use App\Models\CampusPublicationProposal;
+use App\Models\CampusSectionProposal;
+use App\Models\GovernanceCase;
+use App\Models\PageProposal;
+use App\Models\ProgramProposal;
+use App\Models\PublicationAgreement;
+use App\Models\PublicRequest;
+use App\Models\RelayApplication;
+use App\Models\RepresentationRequest;
+use App\Models\SchoolReport;
+use App\Models\User;
+use App\Support\Demandes\LigneATraiter;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder as Requete;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Ce qui attend NTanova aujourd'hui : chaque demande une seule fois, sous un seul filtre, selon les droits de la personne.
+ * Ce qui attend l'école, un relais ou le contrôle automatique n'est pas ici. Le nombre et la liste sortent du même calcul.
+ */
+final class DemandesATraiter
+{
+    public const FILTRES = ['relire' => 'À relire', 'publier' => 'À publier', 'verifier' => 'À vérifier', 'messages' => 'Messages'];
+
+    public const PAR_PAGE = 20;
+
+    /** L'ordre de la journée : les retraits, les corrections, les relevés, les accès, les messages. */
+    private const RETRAIT = 0;
+
+    private const CORRECTION = 1;
+
+    private const RELEVE = 2;
+
+    private const ACCES = 3;
+
+    private const MESSAGE = 4;
+
+    public function __construct(private LignesATraiter $lignes) {}
+
+    /**
+     * @param  key-of<self::FILTRES>|null  $filtre
+     * @return array{nombres: array<string,int>, lignes: LengthAwarePaginator<int,LigneATraiter>, premierRetrait: ?string}
+     */
+    public function lire(User $acteur, ?string $filtre, int $page): array
+    {
+        $gestes = $acteur->gestesInternes();
+        $file = $this->file($gestes, $acteur->hasAnyRole([Role::Administrateur->value, Role::Fondateur->value]));
+        $nombres = array_fill_keys(array_keys(self::FILTRES), 0);
+        foreach (DB::query()->fromSub($file, 'file')->selectRaw('filtre, count(*) as nombre')->groupBy('filtre')->get() as $compte) {
+            $nombres[(string) $compte->filtre] = (int) $compte->nombre;
+        }
+        $ordonnee = fn (): Requete => DB::query()->fromSub($file, 'file')->orderBy('rang')->orderBy('depuis')->orderBy('id');
+        $lignes = $ordonnee()->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))->forPage($page, self::PAR_PAGE)->get();
+        $premier = $ordonnee()->where('rang', self::RETRAIT)->first();
+        $total = $filtre === null ? array_sum($nombres) : $nombres[$filtre];
+
+        return [
+            'nombres' => ['tout' => array_sum($nombres)] + $nombres,
+            'lignes' => new LengthAwarePaginator($this->lignes->charger($lignes, $acteur, $gestes), $total, self::PAR_PAGE, $page, [
+                'path' => route('admin'), 'query' => array_filter(['filtre' => $filtre]),
+            ]),
+            'premierRetrait' => $premier === null ? null : $premier->source.'.'.$premier->id,
+        ];
+    }
+
+    /**
+     * Une seule requête pour toutes les sources, avec les mêmes conditions que les écrans où elles se décident.
+     *
+     * @param  list<string>  $gestes
+     */
+    private function file(array $gestes, bool $messages): Requete
+    {
+        $peut = fn (string ...$suffisants): bool => array_intersect($suffisants, $gestes) !== [];
+        $visibles = fn (array $parEtat): array => array_keys(array_filter($parEtat));
+        $corrections = $visibles(['envoyee' => $peut('relire'), 'acceptee' => $peut('publier'), 'confirmee' => $peut('publier'), 'echec' => $peut('relire', 'publier')]);
+        $etat = "case status when 'echec' then 'verifier' when 'envoyee' then 'relire' when 'soumis' then 'relire' when 'preparee' then 'relire' else 'publier' end";
+        $actif = Campus::query()->active()->select('id');
+        $enLigne = Campus::query()->publiques()->ouvert()->select('id');
+        $branches = [
+            $this->branche(CampusSectionProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'rubriques',
+                "case when urgent and status = 'envoyee' then 'verifier' else {$etat} end", 'case when urgent then '.self::RETRAIT.' else '.self::CORRECTION.' end'),
+            // Une formation ne paraît que sur une page déjà en ligne : la même condition que sa propre file.
+            $this->branche(ProgramProposal::query()->whereIn('status', $corrections)
+                ->whereIn('campus_id', $actif)->where(fn (Builder $q) => $q->where('status', 'echec')->orWhereIn('campus_id', $enLigne)), 'formations', $etat, self::CORRECTION),
+            $this->branche(PageProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'horaires', $etat, self::CORRECTION),
+            $this->branche(PublicationAgreement::query()->whereIn('status', $visibles(['soumis' => $peut('decider'), 'verifie' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
+                ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->where('status', 'verifie')->select('id'))->whereIn('campus_id', $actif), 'accords', $etat, self::CORRECTION),
+            $this->branche(CampusPublicationProposal::query()->whereIn('status', $visibles(['preparee' => $peut('relire'), 'acceptee' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
+                ->whereIn('campus_id', $actif), 'premiere', $etat, self::CORRECTION),
+        ];
+        if ($peut('decider')) {
+            // « Vérifier encore » est un geste de NTanova : l'attente court depuis l'envoi, ou depuis la dernière réponse.
+            $reponse = DB::table('activity_log')->selectRaw('max(created_at)')->whereColumn('subject_id', 'school_reports.id')
+                ->where('subject_type', (new SchoolReport)->getMorphClass())->where('event', 'repondre');
+            $branches[] = $this->branche(SchoolReport::query()->whereIn('status', ['soumis', 'examen']), 'releves', "'relire'", self::RELEVE,
+                "case when status = 'examen' then coalesce(({$reponse->toRawSql()}), created_at) else updated_at end");
+        }
+        if ($peut('acces')) {
+            $branches[] = $this->branche(RepresentationRequest::query()->where('status', 'envoyee'), 'representation', "'verifier'", self::ACCES);
+            $branches[] = $this->branche(GovernanceCase::query()->whereNull('closed_at'), 'gouvernance', "'verifier'", self::ACCES, 'created_at');
+            $branches[] = $this->branche(RelayApplication::query()->where('status', 'attente'), 'candidatures', "'verifier'", self::ACCES);
+        }
+        foreach (['assister' => 'assistance', 'acces' => 'acces'] as $geste => $file) {
+            if ($peut($geste)) {
+                $branches[] = $this->branche(AccessCase::query()->dansLaFile($file)->whereIn('status', AccessCase::OUVERTES), $file, "'verifier'", self::ACCES);
+            }
+        }
+        if ($messages) {
+            $branches[] = $this->branche(PublicRequest::query()->whereNull('closed_at')->whereNull('spam_since'), 'messages',
+                "case when kind = 'retrait' then 'verifier' else 'messages' end", "case when kind = 'retrait' then ".self::RETRAIT.' else '.self::MESSAGE.' end', 'received_at');
+        }
+
+        $union = array_shift($branches);
+        foreach ($branches as $branche) {
+            $union->unionAll($branche);
+        }
+
+        return $union;
+    }
+
+    /**
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $demandes
+     */
+    private function branche(Builder $demandes, string $source, string $filtre, string|int $rang, string $depuis = 'updated_at'): Requete
+    {
+        return $demandes->toBase()->selectRaw("'{$source}'::text as source, id::text as id, ({$filtre})::text as filtre, ({$rang})::int as rang, ({$depuis})::timestamptz as depuis");
+    }
+}

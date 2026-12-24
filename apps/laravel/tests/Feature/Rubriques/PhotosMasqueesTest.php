@@ -165,3 +165,13 @@ it('refuse des zones hors de l’image, trop petites ou trop nombreuses, et arro
     [[$x, $y, $largeur, $hauteur]] = $item->refresh()->payload['masques'];
     expect([$x, $y, round($x + $largeur, 3), round($y + $hauteur, 3)])->toBe([0.123, 0.5, 0.324, 0.6]);
 });
+
+it('cacher une zone ne remet pas à zéro l’attente de l’école', function () {
+    ($this->ntanova)();
+    $item = ($this->deposer)();
+    $attend = $item->updated_at->toDateTimeString();
+    $this->travel(3)->days();
+    ($this->ntanova)();
+    ($this->masquer)($item, [ZONE])->assertSessionHasNoErrors();
+    expect($item->refresh()->revision)->toBe(2)->and($item->updated_at->toDateTimeString())->toBe($attend);
+});

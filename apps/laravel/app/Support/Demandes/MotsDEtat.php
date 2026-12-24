@@ -19,6 +19,8 @@ final class MotsDEtat
         'refusee' => ['Refusée', 'Refusée'],
         'retiree' => ['Demande retirée', 'Demande retirée'],
         'remplacee' => ['Version remplacée ou retirée', 'Version remplacée ou retirée'],
+        // Une information déjà masquée, ou qu'un visiteur demande d'ôter.
+        'retrait_demande' => ['Retrait demandé', 'Retrait demandé'],
         // Seule l'administration les voit : NTanova publie elle-même, faute de compte ou de page.
         'retrait_a_confirmer' => ['Retrait à confirmer', 'Retrait à confirmer'],
         'avec_la_page' => ['Paraîtra avec la page', 'Paraîtra avec la page'],

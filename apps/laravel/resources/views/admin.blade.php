@@ -1,65 +1,43 @@
-<x-mise-en-page titre="Administration">
-    <p class="indication">Indicateurs calculés le {{ $pilotage['calcule_a'] }}, filtrés selon tes droits. Aucun contenu privé d’échange école-famille n’est lu pour produire ces chiffres.</p>
+@use('App\Actions\Pilotage\DemandesATraiter')
+<x-mise-en-page titre="À traiter">
+    <x-ui.filtres :choix="DemandesATraiter::FILTRES" :nombres="$nombres" :actif="$filtre"/>
+    @if ($lignes->isNotEmpty())
+        <ol class="liste-demandes" aria-label="Demandes">
+            @foreach ($lignes as $ligne)
+                <x-ui.ligne-demande :ligne="$ligne" :adresse="$ligne->adresse" :rouge="$ligne->cle === $premierRetrait"/>
+            @endforeach
+        </ol>
+        {{ $lignes->links() }}
+    @elseif ($nombres['tout'] === 0)
+        <x-ui.bloc titre="Tout est à jour" class="tout-fait">
+            <p>Aucune demande n’attend ta réponse.</p>
+            @if ($catalogue)
+                <p>Si tu as un moment, complète la page d’une école.</p>
+                <p><x-ui.bouton :href="route('admin.catalogue.index')">Voir les écoles</x-ui.bouton></p>
+            @endif
+        </x-ui.bloc>
+    @else
+        <x-ui.bloc :titre="$filtre && $nombres[$filtre] === 0 ? ['relire' => 'Rien à relire', 'publier' => 'Rien à publier', 'verifier' => 'Rien à vérifier', 'messages' => 'Aucun message'][$filtre] : 'Rien de plus ici'">
+            <p>{{ $nombres['tout'] === 1 ? 'Il reste une demande ailleurs dans ta liste.' : 'Il reste '.$nombres['tout'].' demandes dans ta liste.' }}</p>
+            <p><x-ui.bouton :href="route('admin')">Voir toute la liste</x-ui.bouton></p>
+        </x-ui.bloc>
+    @endif
 
-    <section aria-label="Files de travail prioritaires">
-        <h2>Pilotage et files actives</h2>
-        @foreach ($pilotage['blocs'] as $bloc)
-            <article class="dossier" data-indicateur="{{ $bloc['cle'] }}">
-                <h3>{{ $bloc['titre'] }} — <strong>{{ $bloc['total'] }}</strong> {{ $bloc['unite'] }}</h3>
-                <p class="indication">{{ $bloc['definition'] }}</p>
-                @if ($bloc['details'] !== [])
-                    <ul>
-                        @foreach ($bloc['details'] as $detail)
-                            <li>
-                                {{ $detail['libelle'] }} : <strong>{{ $detail['valeur'] }}</strong>
-                                @if ($detail['lien']) · <a href="{{ $detail['lien'] }}">Ouvrir</a>@endif
-                            </li>
-                        @endforeach
-                    </ul>
-                @endif
-                <p><a href="{{ $bloc['lien'] }}">{{ $bloc['lien_libelle'] }}</a></p>
-            </article>
-        @endforeach
-    </section>
-
-    <h2>Toutes les destinations autorisées</h2>
-    <nav aria-label="Actions autorisées">
-        @if ($relecture || $publication)
-            <p><a href="{{ route('admin.formations.index') }}">Formations et groupes de cours</a></p>
-            <p><a href="{{ route('admin.rubriques.index') }}">Photos, admissions, agréments et actualités</a></p>
-            <p><a href="{{ route('admin.historique') }}">Historique des décisions et des mises en ligne</a></p>
-        @endif
-        @if (auth()->user()->roles()->whereIn('name', ['administrateur', 'fondateur'])->where('guard_name', 'web')->exists() && Route::has('admin.messages.index'))
-            <p><a href="{{ route('admin.messages.index') }}">Messages reçus</a></p>
-        @endif
-        @if ($relecture)
-            <p><a href="{{ route('admin.relecture') }}">Relire les horaires</a></p>
-        @endif
-        @if ($decision)
-            <p><a href="{{ route('admin.signalements.index') }}">Identifier les écoles (file terrain)</a></p>
-            <p><a href="{{ route('admin.catalogue.index') }}">Catalogue des écoles et création</a></p>
-            <p><a href="{{ route('admin.missions.index') }}">Missions des relais</a></p>
-            <p><a href="{{ route('admin.paie.index') }}">Paie et soldes des relais</a></p>
-        @endif
-        @if ($publication)
-            <p><a href="{{ route('admin.publication.index') }}">Publication des fiches</a></p>
-        @endif
-        @if ($decision || $publication)
-            <p><a href="{{ route('admin.accords') }}">Accords de publication</a></p>
-        @endif
-        @if ($assistance)
-            <p><a href="{{ route('aide.assistance.index') }}">Assistance aux comptes</a></p>
-        @endif
-        @if ($acces)
-            <p><a href="{{ route('aide.acces.index') }}">Difficultés transmises par l’assistance</a></p>
-            <p><a href="{{ route('admin.relais') }}">Candidatures des relais</a></p>
-            <p><a href="{{ route('admin.gouvernance.index') }}">Directions et promoteurs</a></p>
-            <p><a href="{{ route('admin.representation.index') }}">Vérifier la représentation</a></p>
-            <p><a href="{{ route('admin.roles') }}">Accès de l’équipe NTanova</a></p>
-            <p><a href="{{ route('admin.utilisateurs.index') }}">Comptes et utilisateurs</a></p>
-            <p><a href="{{ route('admin.invitations.index') }}">Invitations des écoles</a></p>
-        @endif
-        <p><a href="{{ route('admin.trafic.index') }}">Trafic public (sans cookie — un clic ne prouve aucun appel ni inscription)</a></p>
-        <p><a href="{{ route('mon-compte') }}">Mon compte</a></p>
-    </nav>
+    @if ($ecoles && ($ecoles['attente'] || $ecoles['reponses']))
+        <section class="cote-ecoles" aria-labelledby="titre-ecoles">
+            <h2 id="titre-ecoles">Du côté des écoles</h2>
+            @foreach ($ecoles['reponses'] as $reponse)
+                <article class="dossier">
+                    <h3><a href="{{ $reponse['adresse'] }}">{{ $reponse['nom'] }}</a></h3>
+                    <p>{{ $reponse['changement'] }}</p>
+                    <p><x-ui.etat>{{ $reponse['etat'] }}</x-ui.etat></p>
+                    @if ($reponse['raison'])<p data-texte-envoye>Sa raison : « {{ $reponse['raison'] }} »</p>@endif
+                    <p class="indication">{{ $reponse['quand'] }}. La page n’a pas changé.</p>
+                </article>
+            @endforeach
+            @foreach ($ecoles['attente'] as $etat)
+                <p><a href="{{ $etat['adresse'] }}">{{ $etat['libelle'] }} : {{ $etat['nombre'] }}</a></p>
+            @endforeach
+        </section>
+    @endif
 </x-mise-en-page>

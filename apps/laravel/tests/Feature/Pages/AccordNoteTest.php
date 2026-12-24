@@ -293,7 +293,7 @@ test('un accord noté mais pas publié attend l’école dès qu’elle a un com
     $mandat = ($this->ouvrirCompte)();
     ($this->traiter)($item, 'publier')->assertSessionHasErrors(['demande' => 'Cette école a un compte : c’est à elle de confirmer.']);
     $this->get(($this->ecran)('frais'))->assertOk()->assertDontSeeText('Publier sur la page')->assertSeeText('À confirmer par l’école');
-    $this->get(route('admin'))->assertOk()->assertSeeText('Envoyées à l’école, à confirmer (hors total) : 1')->assertSeeText('Accords à relire ou à publier : 0');
+    $this->get(route('admin'))->assertOk()->assertSeeText('À confirmer par l’école : 1')->assertDontSee('data-demande="accords.', false);
 
     // Un compte qui n'a pas ce droit ne répond pas ; la personne qui a noté l'accord non plus.
     $gestionnaire = SchoolMembership::factory()->gestionnaire($this->site)->create();

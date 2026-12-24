@@ -1,3 +1,4 @@
+@use('App\Actions\Pilotage\ListesDuCatalogue')
 @use('App\Enums\Publication')
 @use('App\Support\Enseignement')
 <x-mise-en-page titre="Catalogue des écoles">
@@ -12,6 +13,13 @@
                 <option value="">Tous les statuts</option>
                 @foreach (Publication::cases() as $etat)
                     <option value="{{ $etat->value }}" @selected($statut === $etat->value)>{{ $etat->value }}</option>
+                @endforeach
+            </select>
+            <label for="cat-liste">Ce qui manque, ou ce qui est confirmé</label>
+            <select id="cat-liste" name="liste">
+                <option value="">Toutes les écoles</option>
+                @foreach (ListesDuCatalogue::LISTES as $cle => $libelle)
+                    <option value="{{ $cle }}" @selected($liste === $cle)>{{ $libelle }}</option>
                 @endforeach
             </select>
             <button type="submit">Chercher</button>
@@ -52,6 +60,7 @@
     <form method="get" action="{{ route('admin.catalogue.index') }}#creer-site" aria-label="Rechercher un établissement existant">
         @if ($recherche !== '')<input type="hidden" name="recherche" value="{{ $recherche }}">@endif
         @if ($statut !== '')<input type="hidden" name="statut" value="{{ $statut }}">@endif
+        @if ($liste !== '')<input type="hidden" name="liste" value="{{ $liste }}">@endif
         <label for="cat-q-ecole">Filtrer la liste des établissements existants</label>
         <input id="cat-q-ecole" type="search" name="recherche_ecole" value="{{ $rechercheEcole }}" placeholder="Nom d’établissement (accents tolérés)">
         <button type="submit" class="secondaire">Filtrer les établissements</button>

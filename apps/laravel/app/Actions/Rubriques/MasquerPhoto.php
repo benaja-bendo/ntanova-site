@@ -81,7 +81,10 @@ final class MasquerPhoto
                 $item->decided_at = null;
             }
             $item->revision++;
+            // Cacher un visage n'est pas répondre : l'école attend depuis le même jour.
+            $item->timestamps = $item->isDirty('status');
             $item->save();
+            $item->timestamps = true;
             $item->tracer($agent, 'masquer');
 
             return $item;

@@ -6,6 +6,7 @@ use Database\Factories\PublicRequestFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
 /**
@@ -40,6 +41,12 @@ class PublicRequest extends Model
             'received_at' => 'datetime', 'opened_at' => 'datetime', 'closed_at' => 'datetime', 'spam_since' => 'datetime',
             'notice_due_at' => 'datetime', 'notified_at' => 'datetime', 'replied_on' => 'date',
         ];
+    }
+
+    /** @return BelongsTo<Campus,$this> */
+    public function campus(): BelongsTo
+    {
+        return $this->belongsTo(Campus::class)->withTrashed();
     }
 
     public static function reference(string $nature): string
