@@ -20,7 +20,8 @@
     @if (session('status') && ! $public)
         <x-ui.message ton="succes" role="status">{{ __(session('status')) }}</x-ui.message>
     @endif
-    @if (! $public && $errors->any())
+    {{-- Un prix ou une heure se corrige sur place : le message se lit près du champ, une seule fois. --}}
+    @if (! $public && $errors->any() && ! \Illuminate\Support\Str::startsWith($errors->keys()[0], ['prix.', 'plages.']))
         <p class="erreur" role="alert">{{ $errors->first() }}</p>
     @endif
     {{ $slot }}

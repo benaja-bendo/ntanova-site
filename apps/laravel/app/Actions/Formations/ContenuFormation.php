@@ -24,7 +24,7 @@ final class ContenuFormation
         'cycle' => '« Niveau proposé sur ce site »', 'titre' => '« Nom de la formation »', 'diplome' => '« Diplôme »', 'serie' => '« Série »', 'domaine' => '« Domaine »', 'duree' => '« Durée »', 'unite' => '« Unité »',
         'rythmes' => '« Quand ont lieu les cours ? »', 'rythmes.*' => '« Quand ont lieu les cours ? »', 'admission' => '« Niveau d’admission »', 'selection' => '« Mode de sélection »',
         'emetteur' => '« Organisme qui délivre le diplôme »', 'groupe' => '« Nom du groupe »', 'etat' => '« Places »', 'debut' => '« Date de début »', 'fin' => '« Date de fin »',
-        'seances.*.jour' => '« Jour »', 'seances.*.debut' => '« Début »', 'seances.*.fin' => '« Fin »', 'date' => '« Date du renseignement »', 'motif' => '« Pourquoi »',
+        'seances.*.jour' => '« Quels jours »', 'seances.*.debut' => '« De »', 'seances.*.fin' => '« À »', 'date' => '« Date du renseignement »', 'motif' => '« Pourquoi »',
         'source_origin' => '« Origine »', 'source_reference' => '« Référence »',
         'manque' => '« Quel renseignement manque ? »', 'origine' => '« D’où vient la demande ? »', 'question' => '« Question à poser à l’établissement »', 'suivi' => '« Quand reprendre contact ? »',
     ];
@@ -252,6 +252,45 @@ final class ContenuFormation
             || ($modifie && ($formation->application_fee_xaf !== null || $frais->whereNull('retired_at')->exists()))) {
             throw ValidationException::withMessages(['titre' => 'Cette formation a un tarif lié : elle ne se corrige pas ainsi. Il faut la retirer, proposer la nouvelle, puis confirmer ses frais.']);
         }
+    }
+
+    /**
+     * « Mardi et jeudi, de 18 h à 20 h » devient une séance par jour. Ce qui manque se dit ici, près des heures ; tout le reste
+     * est contrôlé par session(), comme pour des séances écrites une à une.
+     *
+     * @param  list<array<mixed>>  $plages
+     * @return list<array{jour:string,debut:string,fin:string}>
+     */
+    public static function seances(array $plages): array
+    {
+        $seances = $erreurs = [];
+        foreach ($plages as $i => $plage) {
+            $jours = array_filter((array) ($plage['jours'] ?? []), is_string(...));
+            [$debut, $fin] = array_map(fn (string $champ): string => is_string($plage[$champ] ?? null) ? $plage[$champ] : '', ['debut', 'fin']);
+            if ($jours === [] && $debut === '' && $fin === '') {
+                continue;
+            }
+            $juste = fn (string $heure): bool => preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $heure) === 1;
+            $erreur = match (true) {
+                $jours === [] => ['jours', 'Il manque au moins un jour.'],
+                $debut === '' && $fin === '' => ['fin', 'Il manque l’heure de début et l’heure de fin.'],
+                ! $juste($debut) => ['fin', 'Il manque l’heure de début.'],
+                ! $juste($fin) => ['fin', 'Il manque l’heure de fin.'],
+                $fin <= $debut => ['fin', 'La fin ('.Enseignement::heure($fin).') doit venir après le début ('.Enseignement::heure($debut).').'],
+                default => null,
+            };
+            if ($erreur !== null) {
+                $erreurs["plages.$i.$erreur[0]"] = $erreur[1];
+            }
+            foreach ($jours as $jour) {
+                $seances[] = compact('jour', 'debut', 'fin');
+            }
+        }
+        if ($erreurs !== []) {
+            throw ValidationException::withMessages($erreurs);
+        }
+
+        return $seances;
     }
 
     /** @param array<string,mixed> $champs

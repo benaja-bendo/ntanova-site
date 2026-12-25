@@ -5,6 +5,7 @@ use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\RetirerAncienneValeur;
 use App\Enums\Publication;
 use App\Enums\RoleEcole;
+use App\Enums\RubriquePublique;
 use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\CampusFee;
@@ -258,7 +259,7 @@ describe('l’école qui a un compte retire elle-même son ancien prix', functio
     test('un nouvel accord après le retrait paraît seul, et son retrait ne ramène rien', function () {
         $preuve = ($this->preuveEcole)();
         ($this->retirerEcole)($preuve)->assertSessionHasNoErrors();
-        $formulaire = HTMLDocument::createFromString(($this->lireEcole)()->getContent(), LIBXML_NOERROR)->querySelector('input[name="preuve"]')->getAttribute('value');
+        $formulaire = app(AccordDePublication::class)->preuve($this->site->fresh(), $this->direction->fresh(), RubriquePublique::Frais);
         $this->post($this->prixEcole, ['preuve' => $formulaire, 'accord' => '1', 'tarifs' => [['cycle' => 'primaire', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '18000', 'periode' => 'mois']]])->assertSessionHasNoErrors();
         $accord = PublicationAgreement::sole();
         foreach (['verifier', 'publier'] as $geste) {
@@ -311,7 +312,8 @@ describe('un accord donné par l’école, en ligne', function () {
         $this->ecranEcole = fn (string $rubrique = 'frais'): string => route('ecole.page.accords.index', [$this->site->public_number, $rubrique]);
         $this->lireEcole = fn (string $rubrique = 'frais'): TestResponse => $this->actingAs($this->direction->user)->get(($this->ecranEcole)($rubrique))->assertOk();
         $this->donner = function (string $rubrique, array $contenu): PublicationAgreement {
-            $preuve = HTMLDocument::createFromString(($this->lireEcole)($rubrique)->getContent(), LIBXML_NOERROR)->querySelector('input[name="preuve"]')->getAttribute('value');
+            ($this->lireEcole)($rubrique);
+            $preuve = app(AccordDePublication::class)->preuve($this->site->fresh(), $this->direction->fresh(), RubriquePublique::from($rubrique));
             $this->post(($this->ecranEcole)($rubrique), $contenu + ['preuve' => $preuve, 'accord' => '1'])->assertSessionHasNoErrors();
 
             return PublicationAgreement::query()->where('section', $rubrique)->latest('edition')->firstOrFail();
@@ -332,7 +334,7 @@ describe('un accord donné par l’école, en ligne', function () {
 
     test('le prix se lit et se retire en haut, une seule fois, et la réponse dit que la page reste', function () {
         $accord = ($this->publier)(($this->donner)('frais', ($this->grille)(18000)));
-        ($this->lireEcole)()->assertSeeTextInOrder(['Aujourd’hui en ligne', fcfa('18 000 FCFA'), 'Publication autorisée le 23 décembre 2026', 'Je retire ce prix. Ma page, elle, reste en ligne.', 'Donner mon accord', 'Suivi des accords', fcfa('18 000 FCFA')])
+        ($this->lireEcole)()->assertSeeTextInOrder(['Aujourd’hui en ligne', fcfa('18 000 FCFA'), 'Publication autorisée le 23 décembre 2026', 'Je retire ce prix. Ma page, elle, reste en ligne.', 'Changer vos prix', fcfa('18 000 FCFA'), 'Vos envois', fcfa('18 000 FCFA')])
             ->assertDontSeeText('Repris de l’ancien site');
         expect(($this->boutons)())->toBe(['Retirer ce prix']);
 
@@ -347,8 +349,8 @@ describe('un accord donné par l’école, en ligne', function () {
     test('plusieurs prix se retirent ensemble, et une nouvelle version en attente garde son geste dans le suivi', function () {
         $enLigne = ($this->publier)(($this->donner)('frais', ($this->grille)(18000, 19000)));
         $attente = ($this->donner)('frais', ($this->grille)(21000));
-        expect(($this->boutons)())->toBe(['Retirer ces prix', 'Retirer cette version']);
-        ($this->lireEcole)()->assertSeeText('Je retire cette version. Elle n’est pas en ligne : rien ne quitte ma page.');
+        expect(($this->boutons)())->toBe(['Retirer ces prix', 'Retirer cet envoi']);
+        ($this->lireEcole)()->assertSeeText('Je retire cet envoi. Il n’est pas en ligne : rien ne quitte ma page.');
 
         ($this->oterAccord)($attente)->assertSessionHas('status', 'Version retirée. Elle n’était pas en ligne : rien n’a quitté votre page.');
         $this->get($this->page)->assertOk()->assertSeeText(fcfa('18 000 FCFA'))->assertSeeText(fcfa('19 000 FCFA'));
@@ -361,7 +363,7 @@ describe('un accord donné par l’école, en ligne', function () {
         ($this->lireEcole)()->assertSeeText('Dernier jour autorisé : 24 décembre 2026');
         $this->travelTo(now()->addDays(2));
         ($this->lireEcole)()->assertDontSeeText('Aujourd’hui en ligne');
-        expect(($this->boutons)())->toBe(['Retirer cette version']);
+        expect(($this->boutons)())->toBe(['Retirer cet envoi']);
     });
 
     test('un retrait déjà fait par une autre personne, ou suivi d’un nouvel accord, ne se dit pas réussi', function () {
@@ -397,7 +399,7 @@ describe('un accord donné par l’école, en ligne', function () {
             'section' => 'telephone', 'operation' => 'retirer', 'target_key' => '242060000041', 'urgent' => true, 'urgent_reason' => 'Numéro réattribué', 'status' => 'envoyee', 'payload' => ['numero' => '242060000041']])->save();
         $this->get($this->page)->assertOk()->assertDontSee('242060000041');
         ($this->lireEcole)('telephone')->assertDontSeeText('Aujourd’hui en ligne');
-        expect(($this->boutons)('telephone'))->toBe(['Retirer cette version']);
+        expect(($this->boutons)('telephone'))->toBe(['Retirer cet envoi']);
     });
 
     test('l’historique de l’école dit quel prix ou quel numéro, et quand, à qui décide de cette information', function () {

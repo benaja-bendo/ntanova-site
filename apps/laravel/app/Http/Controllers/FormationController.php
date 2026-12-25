@@ -75,6 +75,8 @@ final class FormationController extends Controller
         };
         $manque = ! $mandat && ! $demande && ! $usage;
         $champs = $request->post();
+        $plages = array_slice(array_values(array_filter((array) ($champs['plages'] ?? []), is_array(...))), 0, 21);
+        unset($champs['plages']);
         $reprise = $mandat && $request->isMethod('get') ? $this->aReprendre($request, $dossier) : null;
         $mode = $request->isMethod('post') ? $request->post('geste') : null;
         if ($blocage && $manque && in_array($mode, ['apercu', 'creneau'], true)) {
@@ -102,7 +104,7 @@ final class FormationController extends Controller
                 });
             }
             if (! $manque && $mode === 'apercu') {
-                $apercu = $this->proposer->apercu($dossier, $champs, $usage ?? 'apercu');
+                $apercu = $this->proposer->apercu($dossier, $plages ? ['seances' => ContenuFormation::seances($plages)] + $champs : $champs, $usage ?? 'apercu');
             } elseif ($request->isMethod('post')) {
                 abort_unless(! $manque && $mode === 'creneau', 422);
             }
@@ -113,7 +115,7 @@ final class FormationController extends Controller
             }
         }
         $donnees = $dossier + compact('retour', 'manque', 'preuve', 'apercu', 'erreurs', 'mode', 'ecoleConfirme') + [
-            'saisie' => $reprise ? $this->reprise($reprise) : $this->saisie($champs), 'reprise' => $reprise, 'jour' => ContenuFormation::jour(), 'action' => $request->fullUrl(),
+            'saisie' => $reprise ? $this->reprise($reprise) : $this->saisie($champs, $plages), 'reprise' => $reprise, 'jour' => ContenuFormation::jour(), 'action' => $request->fullUrl(),
             'cycles' => $site->cycles()->actifs()->pluck('cycle')->all(),
             'domaines' => ContenuFormation::domaines($dossier['formation']),
         ];
@@ -251,8 +253,9 @@ final class FormationController extends Controller
     }
 
     /** @param array<string,mixed> $champs
+     * @param list<array<mixed>> $plages
      * @return array<string,mixed> */
-    private function saisie(array $champs): array
+    private function saisie(array $champs, array $plages = []): array
     {
         $saisie = array_filter($champs, fn ($v) => is_string($v) || $v === null);
         $saisie['rythmes'] = is_array($champs['rythmes'] ?? null) ? array_filter($champs['rythmes'], 'is_string') : [];
@@ -260,6 +263,10 @@ final class FormationController extends Controller
         foreach (array_slice((array) ($champs['seances'] ?? []), 0, 21) as $ligne) {
             $saisie['seances'][] = array_filter((array) $ligne, 'is_string');
         }
+
+        // Des jours et leurs heures, rendus tels qu'ils ont été touchés.
+        $saisie['plages'] = array_map(fn (array $plage): array => ['jours' => array_map(intval(...), array_filter((array) ($plage['jours'] ?? []), is_string(...))),
+            'debut' => is_string($plage['debut'] ?? null) ? $plage['debut'] : '', 'fin' => is_string($plage['fin'] ?? null) ? $plage['fin'] : ''], $plages);
 
         return $saisie;
     }

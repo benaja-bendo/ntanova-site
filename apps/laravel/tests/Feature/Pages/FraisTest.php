@@ -27,7 +27,7 @@ test('la direction approuve une grille complète datée, une ancienne réponse n
     $this->get($public)->assertSeeText('Tenue par l’école');
     $url = route('ecole.page.accords.index', [$site->public_number, 'frais']);
     $action = app(AccordDePublication::class);
-    $this->actingAs($mandat->user)->get($url.'?lignes=2')->assertOk()->assertSee('Tarif 2')->assertSee('tarifs[1][cantine]');
+    $this->actingAs($mandat->user)->get($url)->assertOk()->assertSee('prix[montant]')->assertSee('prix[cantine]');
     $champs = ['accord' => 1, 'preuve' => $action->preuve($site, $mandat, RubriquePublique::Frais),
         'tarifs' => [ligneDeFrais(), ligneDeFrais(['mode' => 'fourchette', 'classe' => 'Licence 3', 'maximum' => 35000])]];
     $this->post($url, [...$champs, 'accord' => '0'])->assertSessionHasErrors('accord');

@@ -1,12 +1,43 @@
 @use('App\Support\Enseignement')
 @php
     $valeur = fn ($champ,$existant) => $initial ? $existant : ($saisie[$champ] ?? '');
-    $creneaux = $initial ? array_map(fn ($seance) => ['jour'=>$seance['day'],'debut'=>$seance['start'],'fin'=>$seance['end']], $session['slots'] ?? []) : $saisie['seances'];
-    $nombre = min(21,max(2,count($creneaux)+($mode === 'creneau' ? 1 : 0)));
+    // Les jours qui ont les mêmes heures ne font qu'une question.
+    $seances = $initial ? ($session['slots'] ?? []) : array_map(fn (array $s): array => ['day' => (int) ($s['jour'] ?? 0), 'start' => $s['debut'] ?? '', 'end' => $s['fin'] ?? ''], $saisie['seances']);
+    $plages = ($saisie['plages'] ?? []) ?: array_values(collect($seances)->groupBy(fn (array $s): string => $s['start'].'|'.$s['end'])
+        ->map(fn ($memes): array => ['jours' => $memes->pluck('day')->all(), 'debut' => $memes->first()['start'], 'fin' => $memes->first()['end']])->all());
+    $nombre = min(21, max(1, count($plages) + ($mode === 'creneau' ? 1 : 0)));
+    $plus = $errors->hasAny(['etat', 'debut', 'fin']) || $valeur('etat', ($session['full'] ?? false) ? 'complet' : 'inconnu') === 'complet' || filled($valeur('debut', $session['starts_on'] ?? null)) || filled($valeur('fin', $session['ends_on'] ?? null));
 @endphp
 <label for="groupe">Nom du groupe (obligatoire)</label>
 <input id="groupe" name="groupe" required maxlength="100" value="{{ $valeur('groupe',$session['title'] ?? null) }}" placeholder="Débutants du soir">
 <x-erreur champ="groupe" viser/>
+<h2 id="titre-seances">Quand ont lieu les cours ?</h2>
+<div id="seances">
+    @foreach (array_unique($errors->get('seances*') ? array_merge(...array_values($errors->get('seances*'))) : []) as $message)
+        <p class="erreur" role="alert" tabindex="-1" autofocus>{{ $message }}</p>
+    @endforeach
+    @for ($i = 0; $i < $nombre; $i++)
+        <div class="plage">
+            <fieldset class="jours">
+                <legend>{{ $i === 0 ? 'Quels jours ?' : 'À d’autres heures, quels jours ?' }}</legend>
+                @foreach (Enseignement::JOURS as $cle => $libelle)
+                    <label><input type="checkbox" name="plages[{{ $i }}][jours][]" value="{{ $cle }}" @checked(in_array($cle, $plages[$i]['jours'] ?? [], true))> {{ $libelle }}</label>
+                @endforeach
+            </fieldset>
+            <x-erreur :champ="'plages.'.$i.'.jours'" viser/>
+            <div class="grid grid-cols-2 gap-3">
+                <label>De<input type="time" name="plages[{{ $i }}][debut]" value="{{ $plages[$i]['debut'] ?? '' }}"></label>
+                <label>À<input type="time" name="plages[{{ $i }}][fin]" value="{{ $plages[$i]['fin'] ?? '' }}"></label>
+            </div>
+            <x-erreur :champ="'plages.'.$i.'.fin'" viser/>
+        </div>
+    @endfor
+    @if ($nombre < 21)
+        <button class="secondaire" name="geste" value="creneau" data-patience="Un instant…" formnovalidate>Ajouter d’autres heures</button>
+    @endif
+</div>
+<details @if ($plus) open @endif>
+    <summary>Places et dates (facultatif)</summary>
 <label for="etat">Places</label>
 <select name="etat" id="etat">
     <option value="inconnu">À confirmer</option>
@@ -18,27 +49,4 @@
 </div>
 <x-erreur champ="debut" viser/>
 <x-erreur champ="fin" viser/>
-<h2>Séances de la semaine</h2>
-<p class="indication">Une ligne par séance. Les lignes inutilisées restent entièrement vides. Les heures sont celles du Congo.</p>
-@for ($i=0;$i<$nombre;$i++)
-    <fieldset>
-        <legend>Séance {{ $i+1 }}</legend>
-        @foreach (['', '.jour', '.debut', '.fin'] as $champ)
-            <x-erreur :champ="'seances.'.$i.$champ" viser/>
-        @endforeach
-        <label for="jour-{{ $i }}">Jour</label>
-        <select name="seances[{{ $i }}][jour]" id="jour-{{ $i }}">
-            <option value="">Choisir un jour</option>
-            @foreach (Enseignement::JOURS as $cle=>$libelle)
-                <option value="{{ $cle }}" @selected((int) ($creneaux[$i]['jour'] ?? 0) === $cle)>{{ $libelle }}</option>
-            @endforeach
-        </select>
-        <div class="grid grid-cols-2 gap-3">
-            <label>Début<input type="time" name="seances[{{ $i }}][debut]" value="{{ $creneaux[$i]['debut'] ?? '' }}"></label>
-            <label>Fin<input type="time" name="seances[{{ $i }}][fin]" value="{{ $creneaux[$i]['fin'] ?? '' }}"></label>
-        </div>
-    </fieldset>
-@endfor
-@if ($nombre < 21)
-    <button class="secondaire" name="geste" value="creneau" formnovalidate>Ajouter une séance</button>
-@endif
+</details>

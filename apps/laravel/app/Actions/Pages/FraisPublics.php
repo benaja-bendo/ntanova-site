@@ -77,6 +77,17 @@ class FraisPublics
     /** @param array<string,mixed> $ligne */
     public static function texte(array $ligne): string
     {
+        $contexte = self::CYCLES[$ligne['cycle']].(filled($ligne['classe'] ?? null) ? ' · '.$ligne['classe'] : '').' · '.$ligne['annee'];
+
+        return implode(' · ', [$contexte, ...self::prix($ligne)]);
+    }
+
+    /** Le prix et ce qui l'accompagne, sans la classe ni l'année.
+     * @param  array<string,mixed>  $ligne
+     * @return non-empty-list<string>
+     */
+    public static function prix(array $ligne): array
+    {
         $argent = self::argent(...);
         $montant = match ($ligne['mode']) {
             default => throw new \InvalidArgumentException('Présentation du tarif inconnue.'),
@@ -84,9 +95,8 @@ class FraisPublics
             'minimum' => 'À partir de '.$argent($ligne['montant']),
             'fourchette' => 'De '.$argent($ligne['montant']).' à '.$argent($ligne['maximum']),
         };
-        $contexte = self::CYCLES[$ligne['cycle']].(filled($ligne['classe'] ?? null) ? ' · '.$ligne['classe'] : '').' · '.$ligne['annee'];
         $periode = $ligne['periode'] === 'autre' ? $ligne['detail'] : 'par '.self::PERIODES[$ligne['periode']];
-        $parts = [$contexte, $montant.' '.$periode];
+        $parts = [$montant.' '.$periode];
         if (isset($ligne['mois'])) {
             $parts[] = $ligne['mois'].((int) $ligne['mois'] === 1 ? ' mois facturé' : ' mois facturés');
         }
@@ -102,6 +112,6 @@ class FraisPublics
             $parts[] = $ligne['conditions'];
         }
 
-        return implode(' · ', $parts);
+        return $parts;
     }
 }

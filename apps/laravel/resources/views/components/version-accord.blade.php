@@ -1,7 +1,7 @@
 @props(['item', 'ecole' => false])
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Support\Enseignement')
-<p><strong>{{ $item->section->titre() }} · version {{ $item->edition }}</strong></p>
+<p><strong>{{ $item->section->titre() }}{{ $ecole ? '' : ' · version '.$item->edition }}</strong></p>
 @foreach ($item->lignes() as $ligne)
     <p>{{ $item->section->affichage($ligne) }}</p>
 @endforeach

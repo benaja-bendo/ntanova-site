@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Ecole;
 
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Pages\AccordDePublication;
+use App\Actions\Pages\BrouillonDeFrais;
 use App\Actions\Pages\ConfirmerFiche;
 use App\Actions\Pages\NumeroEnseigne;
 use App\Actions\Pages\RetirerAncienneValeur;
@@ -21,19 +22,18 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AccordController extends Controller
 {
-    public function __construct(private ResoudreMandatSite $resolution, private NumeroEnseigne $enseigne) {}
+    public function __construct(private ResoudreMandatSite $resolution, private NumeroEnseigne $enseigne, private BrouillonDeFrais $brouillon) {}
 
     public function index(Request $request, AccordDePublication $accord, RetirerAncienneValeur $anciennes): View|RedirectResponse
     {
         $rubrique = $this->rubrique($request);
         [$lieu, $choix, $ancienneUrl] = $this->resoudreAccord($request, $rubrique);
         if ($ancienneUrl && $lieu->public_number) {
-            $extra = is_scalar($request->query('lignes')) ? ['lignes' => $request->query('lignes')] : [];
-
-            return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix, $extra));
+            return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix));
         }
 
         $historique = PublicationAgreement::query()->where('campus_id', $lieu->id)->where('section', $rubrique)->orderByDesc('edition');
@@ -43,11 +43,13 @@ class AccordController extends Controller
         $reprise = is_string($refuse) && Str::isUuid($refuse) ? (clone $historique)->where('status', 'refuse')->find($refuse) : null;
         $reprise = $reprise?->intact() ? $reprise : null;
 
+        $ancienne = $this->ancienne($lieu, $rubrique, $anciennes);
+
         return view('ecole.accord', ['mandat' => $choix, 'site' => $lieu, 'rubrique' => $rubrique, 'preuve' => $accord->preuve($lieu, $choix, $rubrique),
-            'reprise' => $reprise, 'nombre' => max(1, min(60, $request->integer('lignes', count($reprise->payload['tarifs'] ?? [1])))),
+            'reprise' => $reprise, ...($rubrique === RubriquePublique::Frais ? $this->prix($request, $lieu, $reprise, $enLigne, $ancienne !== null, (clone $historique)->exists()) : ['seul' => false]),
             'aConfirmer' => (clone $historique)->aConfirmer()->get()->filter(fn (PublicationAgreement $item): bool => $item->attendEcole())->values(),
             'attente' => (clone $historique)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists(),
-            'ancienne' => $this->ancienne($lieu, $rubrique, $anciennes),
+            'ancienne' => $ancienne,
             // Un ancien numéro ne part que par le retrait urgent, ouvert à qui tient la page.
             'retraitUrgent' => Campus::query()->publiques()->visiblesPar($request->user(), $choix, PermissionEcole::ProposerSite)->whereKey($lieu->id)->exists()
                 ? AdressesEcole::avec(AdressesEcole::maPage($lieu, $choix), ['retrait' => 'telephone']).'#titre-retrait-urgent' : null,
@@ -55,6 +57,59 @@ class AccordController extends Controller
             'enLigne' => $enLigne?->attendEcole() ? null : $enLigne,
             'enseigne' => $rubrique === RubriquePublique::Telephone ? $this->enseigne->public($lieu) : null,
             'historique' => $historique->paginate(10)]);
+    }
+
+    /**
+     * Où en est la préparation des prix : ce qui a été écrit, sinon le refus repris, sinon ce que la page montre.
+     *
+     * @return array{tarifs:list<array<string,mixed>>,change:bool,ouvert:int|null,copie:int|null,seul:bool,choix:array<string,string>,cycles:list<string>}
+     */
+    private function prix(Request $request, Campus $lieu, ?PublicationAgreement $reprise, ?PublicationAgreement $enLigne, bool $ancienne, bool $historique): array
+    {
+        $prepares = is_array($request->old('tarifs')) && ! $request->old('prix') && ! $request->old('geste') ? BrouillonDeFrais::propres($request->old('tarifs')) : $this->brouillon->lire($lieu);
+        $tarifs = $prepares ?? $reprise->payload['tarifs'] ?? $enLigne->payload['tarifs'] ?? $this->brouillon->anciens($lieu);
+        $rang = fn (string $champ): ?int => ($n = $request->integer($champ)) >= 1 && $n <= count($tarifs) ? $n - 1 : null;
+        $ouvert = $tarifs === [] || ($request->query('prix') === 'nouveau' && count($tarifs) < BrouillonDeFrais::MAXIMUM) ? count($tarifs) : $rang('prix');
+        $copie = $ouvert === null && ($n = $rang('copier')) !== null && BrouillonDeFrais::phrase($tarifs[$n]) !== null ? $n : null;
+
+        return ['tarifs' => $tarifs, 'change' => $prepares !== null || $reprise !== null, 'ouvert' => $ouvert, 'copie' => $copie, 'seul' => $copie !== null || ($ouvert !== null && ($request->query('prix') !== null || ($enLigne === null && ! $ancienne && ! $historique))),
+            'choix' => $this->brouillon->choix($lieu), 'cycles' => $this->brouillon->cycles($lieu)];
+    }
+
+    /** Un prix gardé, copié ou ôté dans la préparation : rien ne part à NTanova, rien ne change sur la page. */
+    public function preparer(Request $request): RedirectResponse
+    {
+        [$lieu, $choix] = $this->resoudreAccord($request, RubriquePublique::Frais);
+        $suite = redirect()->to(AdressesEcole::accords($lieu, RubriquePublique::Frais, $choix));
+        if ($request->input('geste') === 'abandonner') {
+            $this->brouillon->oublier($lieu);
+
+            return $suite->with('status', 'C’est abandonné. Votre page n’a pas changé.');
+        }
+        $tarifs = BrouillonDeFrais::propres($request->input('tarifs'));
+        $rang = $request->filled('oter') ? $request->integer('oter') : $request->integer('rang');
+        $statut = null;
+        if ($request->filled('oter')) {
+            unset($tarifs[$rang]);
+            $statut = 'Ce prix est ôté de votre liste. Votre page n’a pas encore changé.';
+            if ($tarifs === []) {
+                $this->brouillon->oublier($lieu);
+
+                return $suite->with('status', 'Votre liste est vide. Votre page n’a pas changé.');
+            }
+        } elseif ($request->input('geste') === 'copier') {
+            abort_unless(isset($tarifs[$rang]), 404);
+            $autres = $request->input('autres_classes');
+            array_push($tarifs, ...$this->brouillon->copier($tarifs[$rang], (array) $request->input('classes'), is_string($autres) ? $autres : null, $lieu));
+        } else {
+            $tarifs[min($rang, count($tarifs))] = $this->brouillon->ligne((array) $request->input('prix'), $lieu);
+        }
+        if (count($tarifs) > BrouillonDeFrais::MAXIMUM) {
+            throw ValidationException::withMessages(['classes' => 'Une page montre '.BrouillonDeFrais::MAXIMUM.' prix au plus. Choisissez moins de classes.']);
+        }
+        $this->brouillon->garder($lieu, array_values($tarifs));
+
+        return $statut ? $suite->with('status', $statut) : $suite;
     }
 
     /**
@@ -74,9 +129,12 @@ class AccordController extends Controller
         $rubrique = $this->rubrique($request);
         [$lieu, $choix] = $this->resoudreAccord($request, $rubrique);
         $accord->donner($request->user(), $choix->id, $lieu->id, $rubrique, $request->validated());
+        if ($rubrique === RubriquePublique::Frais) {
+            $this->brouillon->oublier($lieu);
+        }
 
         return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))
-            ->with('status', 'Accord daté enregistré. NTanova doit encore vérifier puis publier cette version.');
+            ->with('status', 'C’est envoyé. NTanova vérifie, puis met votre page à jour.');
     }
 
     /** L'école fait sien un accord que NTanova avait noté pour elle. */

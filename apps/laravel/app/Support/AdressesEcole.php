@@ -343,6 +343,11 @@ final class AdressesEcole
         return route('accords.donner', [$mandat, $site, $rubrique]);
     }
 
+    public static function fraisPreparer(Campus $site, SchoolMembership $mandat): string
+    {
+        return $site->public_number ? route('ecole.page.accords.preparer', self::parametresSite($site, $mandat)) : route('accords.preparer', [$mandat, $site]);
+    }
+
     public static function accordsRetirer(Campus $site, RubriquePublique $rubrique, PublicationAgreement $item, SchoolMembership $mandat): string
     {
         if ($site->public_number) {

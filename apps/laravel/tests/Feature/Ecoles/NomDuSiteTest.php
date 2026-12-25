@@ -72,8 +72,9 @@ test('les écrans d’une école nomment le lieu par son quartier et sa ville', 
         $this->get($adresse)->assertOk()->assertSeeText('Moungali, Brazzaville')->assertDontSeeText('Site sans nom');
     }
 
-    $this->get(AdressesEcole::accords($lieu, RubriquePublique::Frais, $direction))
-        ->assertSeeText('J’autorise NTanova à publier ces informations pour Centre Les Palmiers · Moungali, Brazzaville · nº 700001, au nom de l’établissement.');
+    $this->withSession(['prix_prepares.'.$lieu->id => [['cycle' => 'primaire', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '15000', 'periode' => 'mois']]])
+        ->get(AdressesEcole::accords($lieu, RubriquePublique::Frais, $direction))
+        ->assertSeeText('J’autorise NTanova à publier ces prix pour Centre Les Palmiers · Moungali, Brazzaville · nº 700001, au nom de l’établissement.');
     $this->get(AdressesEcole::maPage($lieu, $direction))->assertSeeText('5 formations')->assertDontSeeText('(s)');
     $this->get(AdressesEcole::espace($direction))->assertDontSeeText('Brazzaville · Moungali')->assertDontSeeText('(s)');
     $this->get(AdressesEcole::equipe($direction))->assertSeeText($membre->user->name);

@@ -51,10 +51,11 @@ const occuper = (formulaire, bouton) => {
         if (bouton.offsetWidth) bouton.style.minWidth = `${bouton.offsetWidth}px`;
         bouton.setAttribute('aria-busy', 'true');
         bouton.setAttribute('aria-disabled', 'true');
-        bouton.replaceChildren(ENVOI);
+        // « Voir le résumé » n'envoie rien : le bouton ne dit pas le contraire.
+        bouton.replaceChildren(bouton.dataset.patience ?? ENVOI);
     }
     pannes.get(formulaire)?.remove();
-    annoncer(ENVOI);
+    annoncer(bouton?.dataset.patience ?? ENVOI);
     enCours.set(formulaire, envoi);
     return envoi;
 };

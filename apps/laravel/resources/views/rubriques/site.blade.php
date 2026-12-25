@@ -76,7 +76,8 @@
         <a href="#suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</a>
     </p>
 
-    <nav aria-label="{{ $mandat ? 'Autres informations de Ma page' : 'Toutes les rubriques de ce site' }}">
+    @unless ($mandat)
+    <nav aria-label="Toutes les rubriques de ce site">
         @foreach (CampusSectionProposal::RUBRIQUES as $cle => $libelle)
             @if ($cle === $rubrique)
                 <strong>{{ $libelle }}</strong>
@@ -86,6 +87,7 @@
             @unless($loop->last) · @endunless
         @endforeach
     </nav>
+    @endunless
 
     @if (! $mandat && $ecoleConfirme)<x-avant-correction :site="$site" attend/>@endif
 

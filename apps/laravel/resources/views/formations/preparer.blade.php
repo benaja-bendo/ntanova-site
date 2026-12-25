@@ -19,7 +19,13 @@
     @if ($apercu)
         <x-ui.bloc>
             <h2 class="mt-0">{{ $mandat ? 'Vérifiez votre demande' : 'Vérifie ta proposition' }}</h2>
-            @include('formations.resume',['contenu'=>$apercu['contenu']])
+            @php
+                // Un groupe se relit seul, sans les autres groupes de la formation.
+                $trouver = fn (?array $offre): ?array => collect($offre['sessions'] ?? [])->firstWhere('code', $contexte['groupe']);
+                $vise = str_ends_with($operation, '_groupe') ? ['groupe' => ['formation' => $formation->title, 'avant' => $trouver($apercu['contenu']['avant']),
+                    'apres' => $operation === 'ajouter_groupe' ? collect($apercu['contenu']['apres']['sessions'])->last() : $trouver($apercu['contenu']['apres'])]] : [];
+            @endphp
+            @include('formations.resume',['contenu'=>$vise + $apercu['contenu']])
             <p>{{ $mandat ? 'NTanova vérifiera cette demande. Elle ne modifie pas encore la page publique.' : 'NTanova relira cette proposition. Elle ne modifie pas encore la page publique.' }}</p>
             <form method="post" action="{{ $action }}">
                 @csrf
@@ -29,8 +35,10 @@
                 </x-ui.confirmation>
                 <button name="geste" value="envoyer">{{ $mandat ? 'Envoyer pour vérification' : 'Envoyer en relecture' }}</button>
             </form>
-            <p><a href="#modifier">Modifier ma saisie</a></p>
         </x-ui.bloc>
+        {{-- Relire d'abord : le formulaire attend, replié, avec tout ce qui a été écrit. --}}
+        <details>
+            <summary>Modifier ma saisie</summary>
     @endif
     <form class="dossier" id="modifier" method="post" action="{{ $action }}" autocomplete="off">
         @csrf
@@ -73,6 +81,8 @@
                 <x-erreur champ="motif" viser/>
                 <p class="indication">Ce motif ne sera pas publié.</p>
             @endif
+            {{-- L'école parle d'aujourd'hui : ces dates sont déjà bonnes, elles restent à portée. --}}
+            @if ($mandat)<details @if ($errors->hasAny(['date', 'revoir']) || filled($saisie['revoir'] ?? null)) open @endif><summary>Date du renseignement et prochaine vérification</summary>@endif
             @if ($demande)
                 <input type="hidden" name="date" value="{{ $demande->evidence['recu'] }}">
             @else
@@ -85,7 +95,9 @@
                 <input id="revoir" name="revoir" type="date" value="{{ $saisie['revoir'] ?? '' }}">
                 <x-erreur champ="revoir" viser/>
             @endunless
-            <button name="geste" value="apercu">Vérifier avant l’envoi</button>
+            @if ($mandat)</details>@endif
+            <button name="geste" value="apercu">{{ $mandat ? 'Voir le résumé' : 'Vérifier avant l’envoi' }}</button>
         @endif
     </form>
+    @if ($apercu)</details>@endif
 </x-mise-en-page>

@@ -6,6 +6,7 @@ use App\Actions\Pages\FraisPublics;
 use App\Models\CampusProgram;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 final class Enseignement
@@ -99,5 +100,26 @@ final class Enseignement
             self::duree($formation),
             ...array_intersect_key(self::RYTHMES, array_flip($formation->schedules ?? [])),
         ]));
+    }
+
+    /** « 18 h », « 18 h 30 » : une heure comme on la dit. */
+    public static function heure(string $heure): string
+    {
+        [$h, $m] = explode(':', $heure);
+
+        return (int) $h."\u{A0}h".($m === '00' ? '' : "\u{A0}".$m);
+    }
+
+    /** « Mardi et jeudi de 18 h à 20 h » : les jours qui ont les mêmes heures se disent ensemble.
+     * @param  list<array{day:int,start:string,end:string}>  $creneaux
+     * @return list<string>
+     */
+    public static function semaine(array $creneaux): array
+    {
+        return array_values(collect($creneaux)->groupBy(fn (array $c): string => $c['start'].'|'.$c['end'])->map(function (Collection $memes): string {
+            $jours = $memes->map(fn (array $c): string => Str::lower(self::JOURS[$c['day']]))->join(', ', ' et ');
+
+            return Str::ucfirst($jours).' de '.self::heure($memes->first()['start']).' à '.self::heure($memes->first()['end']);
+        })->all());
     }
 }

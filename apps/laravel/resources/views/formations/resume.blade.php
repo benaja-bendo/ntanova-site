@@ -7,8 +7,10 @@
 @if ($vise)
     <p><strong>{{ $vise['formation'] }}</strong></p>
     @if ($vise['apres'])
-        <p><strong>{{ $vise['apres']['title'] }}</strong></p>
-        @include('formations.seance',['groupe'=>$vise['apres']])
+        <div class="resume-groupe">
+            <p><strong>{{ $vise['apres']['title'] }}</strong></p>
+            @include('formations.seance',['groupe'=>$vise['apres']])
+        </div>
     @else
         <x-ui.message>Le groupe « {{ $vise['avant']['title'] }} » ne figurera plus sur la page.</x-ui.message>
     @endif

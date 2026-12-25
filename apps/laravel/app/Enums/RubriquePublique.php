@@ -45,9 +45,10 @@ enum RubriquePublique: string
     {
         return match ($this) {
             self::Frais => FraisPublics::valider($champs),
-            self::Telephone => Validator::make(['numero' => is_string($champs['numero'] ?? null) ? preg_replace('/[ .-]/', '', preg_replace('/^\+/', '', trim($champs['numero']))) : null],
+            // Un numéro congolais écrit comme on le dicte, « 06 … », reçoit son indicatif.
+            self::Telephone => Validator::make(['numero' => is_string($champs['numero'] ?? null) ? preg_replace('/^(?=(?:0[456]|22)[0-9]{7}$)/D', '242', preg_replace('/[ .-]/', '', preg_replace('/^\+/', '', trim($champs['numero'])))) : null],
                 ['numero' => ['required', 'string', 'regex:/^(?:242[0-9]{9}|(?!242)[1-9][0-9]{7,14})$/D']],
-                ['numero.regex' => 'Vérifiez le numéro. Pour le Congo, saisissez +242 puis neuf chiffres.'])->validate(),
+                ['numero.regex' => 'Vérifiez le numéro : au Congo, il compte neuf chiffres, par exemple 06 000 00 00.'])->validate(),
         };
     }
 
