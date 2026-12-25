@@ -1,3 +1,4 @@
+@use('App\Enums\Publication')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
@@ -15,8 +16,9 @@
     @endif
     <p class="contexte"><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
     <p>
-        @if ($mandat)<a href="{{ AdressesEcole::maPage($site, $mandat) }}">← Retour à Ma page</a> · @endif
-        @if ($site->public_number)<a href="{{ $site->adressePublique() }}/">Voir la page publique</a> · @endif
+        @if ($mandat)<a href="{{ AdressesEcole::maPage($site, $mandat) }}">← Retour à Ma page</a> ·
+        @elseif (Place::portee(request())?->dossier === null)<a href="{{ Place::garder(route('admin.catalogue.site', $site)) }}">← Dossier de l’école</a> · @endif
+        @if ($site->publication === Publication::Publiee && $site->public_number)<a href="{{ $site->adressePublique() }}/">Voir la page publique</a> · @endif
         <a href="#suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</a>
     </p>
     @if ($seul)

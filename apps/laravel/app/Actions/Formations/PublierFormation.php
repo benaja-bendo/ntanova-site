@@ -37,7 +37,7 @@ final class PublierFormation
                 return;
             }
             $item->exigerDecision($revision);
-            $this->element->conflit($item)?->bloquer();
+            $this->element->conflit($item)?->bloquerPublication();
             $this->suivi->origineActive($item);
             $item->decided_by ??= $agent->id;
             $item->decided_at ??= now();

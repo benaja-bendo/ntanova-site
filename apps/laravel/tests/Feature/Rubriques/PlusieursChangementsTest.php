@@ -103,6 +103,13 @@ test('deux demandes sur le même élément s’opposent, sans jamais retirer le 
 
     ($this->geste)($second, 'approuver')->assertSessionHasErrors('conflit');
     ($this->geste)($troisieme, 'publier')->assertSessionHasErrors('conflit');
+    expect(session('errors')->first('conflit'))->toStartWith('Rien n’a été publié. « Mot de la direction » a changé sur la page depuis cette demande. Aujourd’hui sur la page : « Premier mot. »');
+    // Depuis un écran resté ouvert, le message se lit une fois, et dit que rien n'a paru ; la demande garde seulement les gestes possibles.
+    $place = ['retour' => 'a-traiter', 'filtre' => 'publier', 'demande' => 'rubriques.'.$troisieme->id];
+    $retour = $this->post(route('admin.rubriques.publier', [$this->site, $troisieme] + $place), ['revision' => $troisieme->fresh()->revision])->assertRedirect();
+    $page = html_entity_decode(strip_tags($this->get($retour->headers->get('Location'))->assertOk()->getContent()), ENT_QUOTES);
+    expect(substr_count($page, 'a changé sur la page depuis cette demande'))->toBe(1)->and(substr_count($page, 'Rien n’a été publié.'))->toBe(1)
+        ->and(substr_count($page, 'Refuse cette demande ou demande une précision.'))->toBe(1);
     expect($second->fresh()->status)->toBe('envoyee')->and($troisieme->fresh()->status)->toBe('acceptee')
         ->and($this->site->fresh()->statement_body)->toBe('Premier mot.');
 

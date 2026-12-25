@@ -332,7 +332,8 @@ test('une correction préparée depuis le dossier s’y relit et s’y publie', 
     $ecran = ouvrirEnInterne($agent, $ici->sur(route('admin.rubriques.site', [$site, 'equipements'])))->assertOk();
     $page = HTMLDocument::createFromString($ecran->getContent(), LIBXML_NOERROR);
     expect(trim($page->querySelector('.retour-a-traiter a')->textContent))->toBe('Dossier de l’école')
-        ->and($page->querySelector('.retour-a-traiter a')->getAttribute('href'))->toBe(route('admin.catalogue.site', $site));
+        ->and($page->querySelector('.retour-a-traiter a')->getAttribute('href'))->toBe(route('admin.catalogue.site', $site))
+        ->and(substr_count($page->querySelector('main')->textContent, 'Dossier de l’école'))->toBe(1);
 
     $formulaire = $page->querySelector('form[action*="/enregistrer"]')->getAttribute('action');
     $saisie = ['observed_on' => now('Africa/Brazzaville')->toDateString(), 'equipements' => ['bibliotheque' => ['value' => 'present']]];
@@ -820,3 +821,24 @@ test('aucun mot brut sur les écrans que le dossier ouvre', function (string $ro
         }
     }
 })->with(['fondateur', 'administrateur']);
+
+test('l’écran d’une rubrique et celui des formations ramènent au dossier, sans parler de « Ma page »', function (string $ecran, array $reste) {
+    $agent = agentInterne('fondateur');
+    $enLigne = ecoleATraiter();
+    $brouillon = Campus::factory()->brouillon()->create(['public_number' => 739999, 'public_slug' => 'ecole-739999']);
+    foreach ([[$enLigne, true], [$brouillon, false]] as [$site, $publique]) {
+        $page = HTMLDocument::createFromString(ouvrirEnInterne($agent, route($ecran, [$site, ...$reste]))->assertOk()->assertDontSeeText('Ma page')->getContent(), LIBXML_NOERROR);
+        $liens = collect($page->querySelectorAll('main a'))->mapWithKeys(fn ($a) => [trim($a->textContent) => $a->getAttribute('href')]);
+        expect($liens->get('← Dossier de l’école'))->toBe(route('admin.catalogue.site', $site))
+            ->and($liens->has('Voir la page publique'))->toBe($publique);
+    }
+})->with([
+    'une rubrique' => ['admin.rubriques.site', ['equipements']],
+    'les formations' => ['admin.formations.site', []],
+]);
+
+test('la liste des écoles écrit chaque état de publication comme ses pastilles', function () {
+    $page = HTMLDocument::createFromString(ouvrirEnInterne(agentInterne('fondateur'), route('admin.catalogue.index'))->assertOk()->getContent(), LIBXML_NOERROR);
+    expect(collect($page->querySelectorAll('#cat-statut option'))->map(fn ($o) => trim($o->textContent))->all())
+        ->toBe(['Tous les statuts', 'brouillon', 'publiée', 'retirée']);
+});

@@ -38,7 +38,7 @@ final class PublierRubrique
             $item->exigerDecision($revision);
 
             $this->element->verrouillerCommun($item, $site);
-            $this->element->conflit($item, $site)?->bloquer();
+            $this->element->conflit($item, $site)?->bloquerPublication();
             $this->suivi->origineActive($item);
 
             $this->changer($item, $site, $agent);
@@ -92,7 +92,7 @@ final class PublierRubrique
             }
 
             $this->element->verrouillerCommun($item, $site);
-            $this->element->conflit($item, $site)?->bloquer(ConflitElement::A_REPRENDRE);
+            $this->element->conflit($item, $site)?->bloquerPublication();
 
             $blocage = $this->representation->motifBlocage($site);
             if ($blocage !== null) {

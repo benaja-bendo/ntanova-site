@@ -51,6 +51,12 @@ final readonly class ConflitElement
         throw ValidationException::withMessages(['conflit' => $this->message().' '.$suite]);
     }
 
+    /** Au moment de publier : dire d'abord que rien n'a paru. Les gestes possibles se lisent sur la demande, selon les droits. */
+    public function bloquerPublication(): never
+    {
+        throw ValidationException::withMessages(['conflit' => 'Rien n’a été publié. '.$this->message()]);
+    }
+
     /** Une autre fenêtre ou une autre personne a déjà fait avancer la demande : ce n'est pas un conflit de contenu. */
     public static function dejaTraitee(string $etat): never
     {

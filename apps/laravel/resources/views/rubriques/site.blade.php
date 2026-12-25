@@ -57,7 +57,11 @@
     @endif
     <p class="contexte"><strong>{{ $ecole->name }}</strong>@if ($site->label) · {{ $site->label }}@endif @if ($site->public_number) · nº {{ $site->public_number }} @else · Brouillon (non publié) @endif</p>
     <p>
-        <a href="{{ $routeMaPage }}">← Retour à Ma page</a> ·
+        @if ($mandat)
+            <a href="{{ $routeMaPage }}">← Retour à Ma page</a> ·
+        @elseif (Place::portee(request())?->dossier === null)
+            <a href="{{ Place::garder(route('admin.catalogue.site', $site)) }}">← Dossier de l’école</a> ·
+        @endif
         @if ($enLigne)
             <a href="{{ $site->adressePublique() }}/">Voir la page publique</a> ·
         @elseif (! $mandat)

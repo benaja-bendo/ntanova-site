@@ -13,7 +13,7 @@
             <select id="cat-statut" name="statut">
                 <option value="">Tous les statuts</option>
                 @foreach (Publication::cases() as $etat)
-                    <option value="{{ $etat->value }}" @selected($statut === $etat->value)>{{ $etat->value }}</option>
+                    <option value="{{ $etat->value }}" @selected($statut === $etat->value)>{{ $etat->libelle() }}</option>
                 @endforeach
             </select>
             <label for="cat-liste">Ce qui manque, ou ce qui est confirmé</label>

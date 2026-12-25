@@ -251,6 +251,9 @@
     }
     /* La barre tient en bas tant que l'écran est assez haut : clavier ouvert ou très fort zoom, elle reprend sa place en haut de page. */
     @media (max-width: 63.99rem) and (min-height: 26rem) {
+        /* Accepté, il reste à publier : ce bouton tient au-dessus de la barre, quelle que soit la longueur de la demande. */
+        .demande-ouverte form[id^="publier-"] { position: sticky; bottom: calc(4rem + env(safe-area-inset-bottom)); z-index: 4; padding-block: .75rem; border-top: 1px solid var(--trait); background: var(--fond-releve); }
+        .demande-ouverte form[id^="publier-"] > * { margin-block: 0 .5rem; }
         .menu-local { position: fixed; inset: auto 0 0; z-index: 15; border-bottom: 0; padding: .25rem max(.125rem, env(safe-area-inset-right)) calc(.25rem + env(safe-area-inset-bottom)) max(.125rem, env(safe-area-inset-left)); }
         .app { padding-bottom: calc(4.25rem + env(safe-area-inset-bottom)); }
     }
