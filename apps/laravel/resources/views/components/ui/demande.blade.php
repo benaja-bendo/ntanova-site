@@ -34,7 +34,7 @@
             @if ($geste->annonce)<p>{{ $geste->annonce }}</p>@endif
             {{ $champs }}
         @endif
-        <form method="post" action="{{ $geste->adresse }}" autocomplete="off" data-principal @if ($geste->ancre) id="{{ $geste->ancre }}" @endif>
+        <form method="post" action="{{ $geste->adresse }}" autocomplete="off" data-principal @if ($geste->ancre) id="{{ $geste->ancre }}" @if ($attente = \App\Http\Middleware\RetourATraiter::attente(request())) data-attente="{{ $attente }}" @endif @endif>
             @csrf
             @foreach ($geste->champs as $nom => $valeur)
                 <input type="hidden" name="{{ $nom }}" value="{{ $valeur }}">

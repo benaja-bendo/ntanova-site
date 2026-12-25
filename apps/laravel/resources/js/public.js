@@ -14,9 +14,27 @@ if (menu) {
         });
     }
 }
+// Safari perd la place dans la page quand elle se relit au retour : on la garde le temps de la relire.
+const PLACE = 'place-au-retour';
+let hauteur = 0;
+try {
+    const place = JSON.parse(sessionStorage.getItem(PLACE));
+    sessionStorage.removeItem(PLACE);
+    if (place?.page === location.href) window.addEventListener('load', () => requestAnimationFrame(() => window.scrollTo(0, place.hauteur)), { once: true });
+} catch {
+    // Sans mémoire de session, la page se rouvre en haut.
+}
+window.addEventListener('pagehide', () => {
+    hauteur = window.scrollY;
+});
 window.addEventListener('pageshow', (event) => {
     // Une page restaurée telle quelle peut contenir un contact retiré dans l’intervalle.
     if (!event.persisted) return;
     document.documentElement.dataset.quitter = '';
+    try {
+        sessionStorage.setItem(PLACE, JSON.stringify({ page: location.href, hauteur }));
+    } catch {
+        // Même réponse que ci-dessus.
+    }
     window.location.reload();
 });

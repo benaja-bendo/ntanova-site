@@ -1,6 +1,6 @@
 <x-mise-en-page :mandat="$mandat" titre="Confirmer la page">
     <x-contexte :mandat="$mandat"/>
-    <h2>{{ $site->institution->name }} · {{ $site->displayName() }}</h2>
+    <h2>{{ $site->nomEtVille() }}</h2>
     <p>École nº {{ $site->public_number }}</p>
     <p>{{ \App\Models\PageProposal::libelle($site->shifts) }}</p>
     @foreach ($rubriques as $section=>$rubrique)

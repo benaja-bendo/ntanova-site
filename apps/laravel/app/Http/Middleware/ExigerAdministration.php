@@ -51,7 +51,12 @@ class ExigerAdministration
                 ->with('status', 'Pour entrer dans l’administration, reconnectez-vous et saisissez le code de la double vérification.');
         }
 
-        return $next($request);
+        $reponse = $next($request);
+        if ($request->isMethod('GET') && $reponse->getStatusCode() === 200 && str_contains((string) $reponse->headers->get('Content-Type'), 'text/html')) {
+            RetourATraiter::affichee($request);
+        }
+
+        return $reponse;
     }
 
     private function secondFacteurProuve(Request $request, User $compte): bool

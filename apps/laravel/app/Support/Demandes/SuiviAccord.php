@@ -2,6 +2,7 @@
 
 namespace App\Support\Demandes;
 
+use App\Actions\Pages\ComparerAccord;
 use App\Models\Campus;
 use App\Models\PublicationAgreement;
 use App\Models\User;
@@ -10,6 +11,16 @@ use App\Models\User;
 final readonly class SuiviAccord
 {
     private function __construct(public Demande $demande, public string $action, public ?string $arreter) {}
+
+    /**
+     * Ce que les familles lisent aujourd'hui, et ce qui prendra sa place ; rien quand l'accord ne reste plus à publier.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function comparaison(PublicationAgreement $item, Campus $site): ?array
+    {
+        return in_array($item->status, PublicationAgreement::EN_ATTENTE, true) && $item->lignes() !== [] ? app(ComparerAccord::class)->handle($item, $site) : null;
+    }
 
     /** @param array{relecture: bool, decision: bool, publication: bool, peutPublierFondateur: bool, suffixe?: string, place?: Place} $droits */
     public static function pour(PublicationAgreement $item, Campus $site, User $acteur, array $droits): self
@@ -30,6 +41,7 @@ final readonly class SuiviAccord
             demande: new Demande(
                 id: $item->id, titre: $item->section->titre(), etat: $item->etat(), pastille: $item->pastille(),
                 depuis: Demande::depuis('Accord donné', $item->agreed_at, true), origine: $item->note() ? 'Noté par NTanova' : 'Donné dans l’espace école',
+                comparaison: self::comparaison($item, $site),
                 principal: $principal, attend: $suite->attend,
             ),
             action: $action,

@@ -20,7 +20,6 @@ use App\Actions\Recherche\TexteRecherche;
 use App\Enums\Publication;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
-use App\Http\Middleware\RetourATraiter;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
@@ -185,7 +184,6 @@ final class CatalogueController extends Controller
             'demande' => ['nullable', 'string', 'regex:'.DemandesATraiter::CLE], 'suite' => ['nullable', 'string', 'regex:'.DemandesATraiter::CLE],
             'page' => 'nullable|integer|min:1',
         ]);
-        RetourATraiter::affichee($request);
 
         // Simulation structurelle en lecture seule (aucune écriture en base)
         $simChamps = $request->validate([

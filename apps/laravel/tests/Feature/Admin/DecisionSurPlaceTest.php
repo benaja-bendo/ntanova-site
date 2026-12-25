@@ -149,6 +149,45 @@ test('un second appui trop rapproché ne publie pas la demande, et n’approuve 
     expect([$premiere->refresh()->status, $seconde->refresh()->status])->toBe($role === 'fondateur' ? ['diffusee', 'envoyee'] : ['acceptee', 'acceptee']);
 })->with(['le bouton qui publie' => ['fondateur', 'Publier sur la page publique'], 'la demande suivante' => ['decideur', 'Approuver']]);
 
+test('appuyer encore et encore au même endroit ne publie jamais, sur place comme sur l’écran ouvert par le menu', function (string $source, string $approuver, string $publier, ?string $ecran) {
+    [$cle, $item] = demandeDe($source, 'envoyee');
+    $agent = agentInterne('fondateur');
+    $page = $ecran === null ? accueil($agent, ['demande' => $cle])
+        : HTMLDocument::createFromString(ouvrirEnInterne($agent, route($ecran, array_filter([$source === 'horaires' ? null : $item->campus_id, $item->section])))->assertOk()->getContent(), LIBXML_NOERROR);
+    $this->freezeTime();
+    $reponse = appuyer($agent, $page, $approuver)->assertSessionHasNoErrors();
+    foreach (range(1, 6) as $appui) {
+        $page = HTMLDocument::createFromString($this->get($reponse->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR);
+        // Le bouton est là, et la page sait qu'il doit attendre.
+        expect($page->getElementById('publier-'.$item->id)?->getAttribute('data-attente'))->toBe('3000', "appui {$appui}");
+        $this->travel(1)->seconds();
+        $reponse = appuyer($agent, $page, $publier)->assertRedirect();
+        expect($item->refresh()->status)->toBe('acceptee', "appui {$appui}");
+    }
+    $page = HTMLDocument::createFromString($this->get($reponse->headers->get('Location'))->assertOk()->assertSeeText('Seul ton premier appui a compté')->getContent(), LIBXML_NOERROR);
+
+    // Qui a relu publie en un seul appui, sans rien confirmer de plus.
+    $this->travel(3)->seconds();
+    appuyer($agent, $page, $publier)->assertSessionHasNoErrors();
+    expect($item->refresh()->status)->toBe('diffusee');
+})->with([
+    'rubrique, à traiter' => ['rubriques', 'Approuver', 'Publier sur la page publique', null],
+    'rubrique, son écran' => ['rubriques', 'Approuver', 'Publier sur la page publique', 'admin.rubriques.site'],
+    'formation, à traiter' => ['formations', 'Accepter la proposition', 'Publier sur la page publique', null],
+    'formation, son écran' => ['formations', 'Accepter la proposition', 'Publier sur la page publique', 'admin.formations.site'],
+    'horaires, à traiter' => ['horaires', 'Approuver cette version', 'Publier les horaires', null],
+    'horaires, leur écran' => ['horaires', 'Approuver cette version', 'Publier les horaires', 'admin.relecture'],
+]);
+
+test('une demande déjà acceptée se publie sans attendre', function () {
+    [$cle, $item] = demandeDe('rubriques', 'acceptee');
+    $agent = agentInterne('fondateur');
+    $page = accueil($agent, ['demande' => $cle]);
+    expect($page->getElementById('publier-'.$item->id)?->hasAttribute('data-attente'))->toBeFalse();
+    appuyer($agent, $page, 'Publier sur la page publique')->assertSessionHasNoErrors();
+    expect($item->refresh()->status)->toBe('diffusee');
+});
+
 test('sur un réseau lent, le délai part de la page affichée, pas de la décision', function () {
     $item = rubriqueATraiter('envoyee');
     $agent = agentInterne('fondateur');
@@ -159,12 +198,32 @@ test('sur un réseau lent, le délai part de la page affichée, pas de la décis
     $this->travel(400)->milliseconds();
     $refus = appuyer($agent, $page, 'Publier sur la page publique')->assertRedirect();
     expect($item->refresh()->status)->toBe('acceptee');
-    // Relire la page après le refus ne relance pas le délai : la personne n'est jamais bloquée.
+    // Relire la page ne relance pas le délai : seul un appui trop tôt le relance, et la personne n'est jamais bloquée.
+    $this->get($refus->headers->get('Location'))->assertOk();
+    $this->travel(2)->seconds();
     $page = HTMLDocument::createFromString($this->get($refus->headers->get('Location'))->assertOk()->getContent(), LIBXML_NOERROR);
-    $this->travel(1200)->milliseconds();
+    $this->travel(1)->seconds();
     appuyer($agent, $page, 'Publier sur la page publique')->assertSessionHasNoErrors();
     expect($item->refresh()->status)->toBe('diffusee');
 });
+
+test('un nouveau numéro se compare à celui que la page montre aujourd’hui, et dit d’où vient l’ancien', function (array $page, array $attendu) {
+    [$cle, $item] = demandeDe('accords', 'soumis');
+    $item->forceFill(['section' => 'telephone', 'payload' => ['numero' => '242060000099']]);
+    $item->fingerprint = $item->empreinte();
+    $item->save();
+    $item->campus->forceFill($page + ['public_phone' => null, 'public_phone_agreed_on' => null, 'signboard_phone' => null])->save();
+    $comparaison = accueil(agentInterne('fondateur'), ['demande' => $cle])->querySelector('.demande-ouverte .comparaison');
+    $texte = (string) preg_replace('/\s+/u', ' ', (string) $comparaison?->textContent);
+    expect($texte)->toContain('+242 06 000 00 99');
+    foreach ($attendu as $phrase) {
+        expect($texte)->toContain($phrase);
+    }
+})->with([
+    'ancien site' => [['public_phone' => '242060000031', 'public_phone_agreed_on' => '2026-10-02'], ['Aujourd’hui sur la page', '+242 06 000 00 31', 'Publication autorisée le 2 octobre 2026.', 'Après la publication']],
+    'enseigne' => [['signboard_phone' => '242060000032', 'surveyed_at' => '2026-10-02'], ['+242 06 000 00 32', 'Numéro relevé sur l’enseigne']],
+    'aucun numéro' => [[], ['Pas encore affiché.']],
+]);
 
 test('un motif refusé garde le texte tapé, la demande ouverte et un seul rouge : l’erreur', function (string $source, string $bouton) {
     [$cle, $item] = demandeDe($source, 'envoyee');

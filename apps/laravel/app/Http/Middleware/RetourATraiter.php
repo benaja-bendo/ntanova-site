@@ -21,8 +21,11 @@ final class RetourATraiter
 {
     public const RETOUR = 'a-traiter';
 
-    /** Le temps, en secondes, de voir le nouveau bouton : un double appui arrive avant. */
-    private const PAUSE = 1.5;
+    /** Le temps, en secondes, de voir le nouveau bouton. Chaque appui trop tôt le relance : appuyer sans relire ne finit jamais par décider. */
+    private const PAUSE = 3;
+
+    /** Les gestes qui mettent en ligne : protégés aussi sur un écran ouvert par le menu. */
+    private const PUBLIER = ['admin.rubriques.publier', 'admin.formations.publier', 'admin.publication.publier'];
 
     private const MEMOIRE = 'a_traiter.derniere_decision';
 
@@ -41,16 +44,18 @@ final class RetourATraiter
     {
         $surPlace = $request->query('retour') === self::RETOUR;
         $ecran = $surPlace ? null : Place::portee($request);
-        if (! $request->isMethod('post') || (! $surPlace && $ecran === null)) {
+        if (! $request->isMethod('post')) {
             return $next($request);
+        }
+        if (! $surPlace && $ecran === null) {
+            return $this->parLeMenu($request, $next);
         }
         $place = $ecran ?? Place::lire($request->query());
         $masques = $request->routeIs('admin.rubriques.masques');
         $derniere = $request->session()->get(self::MEMOIRE);
         // Le bouton suivant arrive à la place du premier : un second appui ne doit ni publier, ni décider de la demande d'après.
-        if (! $masques && is_array($derniere) && now()->getPreciseTimestamp(3) - $derniere['instant'] < self::PAUSE * 1000) {
-            return $this->rouvrir($request, $place)->with('status', $derniere['message'])
-                ->withErrors(['demande' => 'Deux appuis trop rapprochés. Seul ton premier appui a compté. '.($place->demande === null ? 'Relis cette page' : 'Relis cette demande').', puis appuie de nouveau.']);
+        if (! $masques && self::tropTot($derniere)) {
+            return $this->relire($request, $derniere, $this->rouvrir($request, $place), $place->demande === null);
         }
 
         // Le nom se lit avant : une fois décidée, la demande n'est plus dans la liste. Un dossier ne parle que d'une école.
@@ -80,6 +85,48 @@ final class RetourATraiter
         $this->retenir($request, $reste ? null : $nom);
 
         return $reponse->setTargetUrl($reste ? $place->ouverte() : $place->reprise());
+    }
+
+    /** Le bouton qui publie vient-il de remplacer celui d'une décision ? En millisecondes, le temps à attendre ; rien sinon. */
+    public static function attente(Request $request): ?int
+    {
+        $derniere = $request->hasSession() ? $request->session()->get(self::MEMOIRE) : null;
+
+        return is_array($derniere) && (! isset($derniere['affichee']) || self::tropTot($derniere)) ? self::PAUSE * 1000 : null;
+    }
+
+    private static function tropTot(mixed $derniere): bool
+    {
+        return is_array($derniere) && now()->getPreciseTimestamp(3) - $derniere['instant'] < self::PAUSE * 1000;
+    }
+
+    /**
+     * Un écran ouvert par le menu garde son propre retour. Seul un geste qui publie y attend : son bouton n'existe que sur une page servie après la décision.
+     *
+     * @param  Closure(Request): Response  $next
+     */
+    private function parLeMenu(Request $request, Closure $next): Response
+    {
+        $publie = $request->routeIs(self::PUBLIER);
+        $derniere = $request->session()->get(self::MEMOIRE);
+        if ($publie && isset($derniere['affichee']) && self::tropTot($derniere)) {
+            return $this->relire($request, $derniere, redirect(url()->previous(route('admin')).'#publier-'.$request->route('proposition')), false);
+        }
+        $reponse = $next($request);
+        if ($reponse instanceof RedirectResponse && ! $this->enErreur($request) && ($publie || str_contains($reponse->getTargetUrl(), '#publier-'))) {
+            $this->retenir($request, null);
+        }
+
+        return $reponse;
+    }
+
+    /** @param array{instant: float|int, message: ?string} $derniere */
+    private function relire(Request $request, array $derniere, RedirectResponse $retour, bool $page): RedirectResponse
+    {
+        $request->session()->put(self::MEMOIRE, ['instant' => now()->getPreciseTimestamp(3), 'message' => $derniere['message']]);
+
+        return $retour->with('status', $derniere['message'])
+            ->withErrors(['demande' => 'Deux appuis trop rapprochés. Seul ton premier appui a compté. '.($page ? 'Relis cette page' : 'Relis cette demande').', puis appuie de nouveau.']);
     }
 
     /** La page qui suit une décision vient d'être servie : le délai part d'elle, une seule fois, car un réseau lent la livre tard. */

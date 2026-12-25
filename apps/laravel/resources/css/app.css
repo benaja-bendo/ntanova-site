@@ -32,6 +32,9 @@
         display: block; inline-size: 100%; min-height: 2.875rem; padding: .6rem .75rem;
         border: 1px solid var(--trait-fort); border-radius: var(--rayon-s); background: var(--fond-releve);
     }
+    /* Safari sur iPhone donne à une date sa propre largeur et son propre cadre : elle suit ici la règle des autres champs. */
+    input:is([type=date],[type=time],[type=month],[type=datetime-local]) { appearance: none; min-inline-size: 0; max-inline-size: 100%; }
+    ::-webkit-date-and-time-value { text-align: start; min-height: 1.5em; }
     input:is([type=checkbox],[type=radio]) { width: 1.2rem; height: 1.2rem; vertical-align: middle; accent-color: var(--marque); }
     label:has(input:is([type=checkbox],[type=radio])) { min-height: 2.75rem; padding-block: .6rem; }
     button { font: 700 1rem/1.35 var(--police-interface); padding: .65rem 1rem; margin: .85rem .25rem 0 0;

@@ -7,7 +7,6 @@ use App\Actions\Pilotage\ListesDuCatalogue;
 use App\Actions\Pilotage\OuvrirDemande;
 use App\Actions\Pilotage\ReponsesDesEcoles;
 use App\Http\Controllers\Controller;
-use App\Http\Middleware\RetourATraiter;
 use App\Support\Demandes\LigneATraiter;
 use App\Support\Demandes\Place;
 use Illuminate\Contracts\View\View;
@@ -26,7 +25,6 @@ class TableauController extends Controller
             'filtre' => ['nullable', Rule::in(array_keys(DemandesATraiter::FILTRES))], 'page' => 'nullable|integer|min:1',
             'demande' => ['nullable', 'string', 'regex:'.DemandesATraiter::CLE], 'suite' => ['nullable', 'string', 'regex:'.DemandesATraiter::CLE],
         ]);
-        RetourATraiter::affichee($request);
         $acteur = $request->user();
         $gestes = $acteur->gestesInternes();
         $filtre = $champs['filtre'] ?? null;

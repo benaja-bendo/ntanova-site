@@ -3,10 +3,12 @@
 @php($ecrit = old('demande') === $item->id && old('geste') === $suivi->arreter ? (string) old('motif') : null)
 <x-ui.demande :demande="$suivi->demande">
     <x-slot:suite>
-        @foreach ($item->lignes() as $ligne)
-            <p>{{ $item->section->affichage($ligne) }}</p>
-        @endforeach
-        @if (isset($item->payload['fin']))<p>Dernier jour autorisé : {{ Enseignement::date($item->payload['fin']) }}</p>@endif
+        @unless ($suivi->demande->comparaison)
+            @foreach ($item->lignes() as $ligne)
+                <p>{{ $item->section->affichage($ligne) }}</p>
+            @endforeach
+            @if (isset($item->payload['fin']))<p>Dernier jour autorisé : {{ Enseignement::date($item->payload['fin']) }}</p>@endif
+        @endunless
     </x-slot:suite>
     @if ($suivi->arreter)
         <form method="post" action="{{ $suivi->action }}">

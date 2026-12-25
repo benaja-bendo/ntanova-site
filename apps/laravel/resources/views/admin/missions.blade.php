@@ -1,6 +1,6 @@
 @use('App\Models\RelayMission')
 <x-mise-en-page titre="Missions des relais">
-    <p><x-ui.vers-a-traiter> · </x-ui.vers-a-traiter><a href="{{ route('admin.paie.index') }}">Paie des relais</a></p>
+    <p><x-ui.vers-a-traiter suite/> <a href="{{ route('admin.paie.index') }}">Paie des relais</a></p>
 
     <h2 id="confier-mission">Confier une mission</h2>
     <p class="indication">Une mission est payée au montant fixé uniquement si elle est validée « Terminée ». « Je n’ai pas pu » ne se paie pas.</p>

@@ -77,6 +77,8 @@
     .ligne-texte .pastille-etat { margin-top: .3rem; }
     .ligne-demande > svg { color: var(--marque); }
     .au-telephone { display: none; }
+    /* Un message ne se colle pas à ce qui suit. */
+    .app main > :is(.statut, .erreur) { margin-block-end: 1.5rem; }
     .a-traiter { display: grid; gap: 1rem 1.25rem; align-items: start; }
     .a-traiter > * { min-width: 0; margin-block: 0; }
     .demande-ouverte { padding: 1rem 1.25rem 1.25rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: var(--fond-releve); }
@@ -96,6 +98,8 @@
     @media (min-width: 64rem) {
         .a-traiter { grid-template-columns: minmax(18rem, 21.75rem) minmax(0, 1fr); }
         .a-traiter > .filtres { grid-column: 1 / -1; }
+        /* La liste défile à part : la demande choisie s'ouvre en haut de la page, et sa ligne reste sous les yeux. */
+        .a-traiter > .file { position: sticky; top: 1rem; max-height: max(22rem, calc(100dvh - 15rem)); overflow-y: auto; }
         .demande-ouverte { max-width: 46rem; }
         .demande-liens { float: right; margin: -.4rem 0 0 1rem; }
         .demande-liens .retour-liste { display: none; }
@@ -265,6 +269,11 @@
 }
 @layer base {
     html:has(> .app) { scroll-padding-block: 1rem 5.5rem; }
+    /* Le bouton qui publie s'éveille après une décision : pâle d'abord, il prend sa couleur quand il répond. */
+    form[data-attente] button { animation: eveil 3s step-end; }
+    @keyframes eveil {
+        from { color: var(--marque-appuyee); background: var(--fond-appui); border-color: var(--marque); }
+    }
     /* Amené au bouton qui publie, on lit aussi la phrase qui le précède. */
     form[id^="publier-"] { scroll-margin-top: 4rem; }
     @media (max-width: 63.99rem) and (min-height: 26rem) {

@@ -113,6 +113,21 @@ test('l’école qui a un compte peut demander le retrait urgent de son ancien n
         ->assertSeeText('Retirer le numéro en urgence')->assertSee('name="cible" value="242060000031"', false);
 });
 
+test('l’écran du téléphone montre à l’école son ancien numéro en ligne et mène au retrait urgent, seul geste pour l’ôter', function () {
+    $mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();
+    $ecran = fn (): HTMLDocument => HTMLDocument::createFromString($this->actingAs($mandat->user)->get(route('ecole.page.accords.index', [$this->site->public_number, 'telephone']))->assertOk()->getContent(), LIBXML_NOERROR);
+    $bloc = $ecran()->querySelector('[aria-labelledby=titre-en-ligne]');
+    expect($bloc?->textContent)->toContain('+242 06 000 00 31')->toContain('Repris de l’ancien site NTanova · Publication autorisée le 2 octobre 2026.')
+        ->and($bloc->querySelector('form'))->toBeNull()
+        ->and($bloc->querySelector('a')->getAttribute('href'))->toEndWith('/'.$this->site->public_number.'/ma-page#titre-retrait-urgent')
+        ->and($ecran()->querySelector('main')->textContent)->toContain('Aucun accord donné dans cet espace.')->not->toContain('Aucun accord enregistré');
+
+    // Demandé, le retrait masque aussitôt : l'écran ne dit plus que le numéro est en ligne.
+    $this->post(route('ecole.page.retrait-urgent', $this->site->public_number), ['rubrique' => 'telephone', 'cible' => '242060000031', 'motif' => 'Numéro réattribué.'])->assertSessionHasNoErrors();
+    expect($ecran()->querySelector('[aria-labelledby=titre-en-ligne]'))->toBeNull();
+    $this->get($this->page)->assertOk()->assertDontSee('242060000031');
+});
+
 test('la décision garde qui, quand et pourquoi, chiffrée, et se lit dans l’historique de l’école', function () {
     ($this->retirer)('frais', 'Appel de la directrice')->assertSessionHasNoErrors();
     ($this->retirer)('telephone', 'Numéro d’un ancien gardien')->assertSessionHasNoErrors();

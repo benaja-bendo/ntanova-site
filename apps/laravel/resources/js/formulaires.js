@@ -3,6 +3,7 @@
 const ENVOI = 'Envoi en cours…';
 const PANNE = 'Le site ne répond pas. Rien n’est parti, votre texte est toujours là. Réessayez dans un moment.';
 const NON_ENVOYE = 'Modification pas encore envoyée.';
+const TROP_TOT = 'Seul ton premier appui a compté. Relis, puis appuie de nouveau.';
 const PATIENCE = 20_000;
 // Après ce délai sans nouvelle page (arrêt du chargement), le bouton revient.
 const ABANDON = 120_000;
@@ -13,6 +14,7 @@ const autorises = new WeakSet();
 const touches = new WeakSet();
 const mentions = new WeakMap();
 const pannes = new WeakMap();
+const rappels = new WeakSet();
 let annonce;
 
 // Seuls les envois qui écrivent : une recherche ou un nouvel onglet ne se figent pas.
@@ -82,10 +84,40 @@ const joindre = async () => {
     }
 };
 
+// Le bouton qui publie arrive parfois sous le doigt qui vient d'approuver. Il attend, et chaque appui trop tôt relance l'attente.
+// Le serveur tient la même règle ; ici, elle part du moment où la page se voit vraiment.
+const reveils = new Map();
+const endormir = (formulaire) => {
+    const attente = Number(formulaire.getAttribute('data-attente'));
+    if (attente) reveils.set(formulaire, performance.now() + attente);
+};
+document.querySelectorAll('form[data-attente]').forEach(endormir);
+const tropTot = (formulaire) => {
+    if (performance.now() >= (reveils.get(formulaire) ?? 0)) return false;
+    const attente = formulaire.getAttribute('data-attente');
+    // Retiré puis remis : la couleur du bouton repart avec l'attente.
+    formulaire.removeAttribute('data-attente');
+    void formulaire.offsetWidth;
+    formulaire.setAttribute('data-attente', attente);
+    endormir(formulaire);
+    if (!rappels.has(formulaire)) {
+        const rappel = document.createElement('p');
+        rappel.setAttribute('role', 'status');
+        rappel.textContent = TROP_TOT;
+        formulaire.prepend(rappel);
+        rappels.add(formulaire);
+    }
+    return true;
+};
+
 document.addEventListener('submit', (evenement) => {
     const formulaire = evenement.target;
     const bouton = evenement.submitter;
     if (evenement.defaultPrevented || !concerne(formulaire, bouton)) return;
+    if (tropTot(formulaire)) {
+        evenement.preventDefault();
+        return;
+    }
     // Second passage, après la vérification : le navigateur envoie comme d'habitude.
     if (autorises.delete(formulaire)) return;
     if (enCours.has(formulaire)) {

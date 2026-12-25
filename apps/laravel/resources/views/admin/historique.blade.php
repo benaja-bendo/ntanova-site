@@ -1,6 +1,6 @@
 @use('App\Support\Demandes\Place')
 <x-mise-en-page titre="Historique des publications">
-    <p><x-ui.vers-a-traiter> · </x-ui.vers-a-traiter><a href="{{ route('admin.rubriques.index') }}">Rubriques</a></p>
+    <p><x-ui.vers-a-traiter suite/> <a href="{{ route('admin.rubriques.index') }}">Rubriques</a></p>
 
     @php
         // Mêmes mots que sur les demandes ; seuls les cas de contrôle de la page n'existent qu'ici.

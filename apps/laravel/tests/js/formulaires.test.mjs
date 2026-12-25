@@ -14,6 +14,7 @@ class Noeud {
     hasAttribute(nom) { return nom in this.attributs; }
     setAttribute(nom, valeur) { this.attributs[nom] = String(valeur); }
     removeAttribute(nom) { delete this.attributs[nom]; }
+    prepend(noeud) { this.append(noeud); }
     append(...noeuds) {
         for (const noeud of noeuds) {
             if (typeof noeud !== 'string') noeud.parent = this;
@@ -58,7 +59,8 @@ async function monter({ attributs = { method: 'post' }, reseau = () => Promise.r
 
     globalThis.document = {
         ...surDocument, body: corps, documentElement: new Noeud(),
-        createElement: () => new Noeud(), querySelectorAll: () => [formulaire],
+        createElement: () => new Noeud(),
+        querySelectorAll: (choix) => (choix === 'form[data-attente]' && !('data-attente' in attributs) ? [] : [formulaire]),
     };
     globalThis.window = surFenetre;
     globalThis.fetch = reseau;
@@ -170,4 +172,21 @@ test('quitter ne pose une question que pour un texte vraiment changé et pas env
 
     const refuse = await monter({ attributs: { method: 'post', 'data-non-envoye': '' } });
     assert.equal(refuse.demandeAvantDeQuitter(), true);
+});
+
+test('un bouton qui vient d’arriver sous le doigt attend, et chaque appui trop tôt relance l’attente', async (t) => {
+    let heure = 1000;
+    t.mock.method(performance, 'now', () => heure);
+    const page = await monter({ attributs: { method: 'post', 'data-attente': '3000' } });
+    for (let appui = 0; appui < 5; appui++) {
+        heure += 1000;
+        page.appuyer();
+    }
+    assert.deepEqual(page.formulaire.envois, []);
+    assert.equal(page.formulaire.textContent.match(/Seul ton premier appui a compté/g).length, 1);
+    assert.equal(page.bouton.textContent, 'Envoyer');
+
+    heure += 3000;
+    page.appuyer();
+    assert.deepEqual(page.formulaire.envois, ['approuver']);
 });

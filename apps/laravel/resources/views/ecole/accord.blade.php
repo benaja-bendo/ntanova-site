@@ -14,7 +14,7 @@
         </section>
     @endif
     @if ($ancienne)
-        <x-ecole-en-ligne :lignes="$ancienne['lignes']" :rubrique="$rubrique" :action="AdressesEcole::retirerAncienPrix($site, $mandat)" champ="ancienne" :valeur="$ancienne['preuve']">
+        <x-ecole-en-ligne :lignes="$ancienne['lignes']" :rubrique="$rubrique" :action="$rubrique === \App\Enums\RubriquePublique::Frais ? AdressesEcole::retirerAncienPrix($site, $mandat) : null" champ="ancienne" :valeur="$ancienne['preuve']" :urgent="$retraitUrgent">
             <p>Repris de l’ancien site NTanova · Publication autorisée le {{ collect($ancienne['dates'])->map(fn (string $jour): string => Enseignement::date($jour))->join(', ', ' et le ') }}.</p>
         </x-ecole-en-ligne>
     @elseif ($enLigne)
@@ -73,7 +73,7 @@
             @endunless
         </article>
     @empty
-        <x-ui.vide>Aucun accord enregistré.</x-ui.vide>
+        <x-ui.vide>{{ $ancienne ? 'Aucun accord donné dans cet espace.' : 'Aucun accord enregistré.' }}</x-ui.vide>
     @endforelse
     {{ $historique->links() }}
 </x-mise-en-page>

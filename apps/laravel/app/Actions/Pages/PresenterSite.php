@@ -95,7 +95,7 @@ final readonly class PresenterSite
         $telephone = $autorise ?? $enseigne;
         $sourceTelephone = $autorise
             ? 'Publication autorisée le '.Enseignement::date($accord['date'] ?? $site->public_phone_agreed_on).'.'
-            : ($site->surveyed_at ? 'Numéro relevé sur l’enseigne, à confirmer.' : 'Numéro non confirmé par l’établissement · Source indiquée, enseigne.');
+            : ($site->surveyed_at ? 'Numéro relevé sur l’enseigne, à confirmer.' : 'Numéro non confirmé par l’établissement. Il vient de l’enseigne.');
         $whatsapp = $autorise && $public['niveau']->tenue() ? 'https://wa.me/'.ltrim($autorise, '+') : null;
         $joignable = $this->dialogue->handle($site);
         $position = $site->latitude !== null && $site->longitude !== null;

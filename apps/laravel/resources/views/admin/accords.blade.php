@@ -47,6 +47,7 @@
             <h2>{{ $item->campus->institution->name }} · {{ $item->campus->displayName() }}</h2>
             <p>École nº {{ $item->campus->public_number ?? 'non attribué' }}</p>
             <x-version-accord :item="$item"/>
+            @if ($comparaison = App\Support\Demandes\SuiviAccord::comparaison($item, $item->campus))<x-comparaison :comparaison="$comparaison"/>@endif
             @if ($item->note())
                 <p><a href="{{ route('admin.accords.site', [$item->campus, $item->section]) }}">Ouvrir cet accord</a></p>
             @else

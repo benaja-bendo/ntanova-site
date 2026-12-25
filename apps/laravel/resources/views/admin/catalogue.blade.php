@@ -3,7 +3,7 @@
 @use('App\Enums\Publication')
 @use('App\Support\Enseignement')
 <x-mise-en-page titre="Catalogue des écoles">
-    <p><x-ui.vers-a-traiter> · </x-ui.vers-a-traiter><a href="{{ route('admin.signalements.index') }}">File terrain</a> · <a href="{{ route('admin.historique') }}">Historique des décisions</a></p>
+    <p><x-ui.vers-a-traiter suite/> <a href="{{ route('admin.signalements.index') }}">File terrain</a> · <a href="{{ route('admin.historique') }}">Historique des décisions</a></p>
 
     <search>
         <form method="get" action="{{ route('admin.catalogue.index') }}" aria-label="Rechercher dans le catalogue">
@@ -56,7 +56,7 @@
     {{ $sites->links() }}
 
     <h2 id="creer-site">Créer un établissement ou ajouter un site (brouillon)</h2>
-    <p class="indication">Vérifie d’abord par la recherche ci-dessus qu’aucune fiche proche n’existe déjà. Pour rattacher à un établissement existant parmi les {{ $etablissements->total() }} établissements, cherche-le ci-dessous sans troncature.</p>
+    <p class="indication">Vérifie d’abord par la recherche ci-dessus qu’aucune fiche proche n’existe déjà. L’établissement existe déjà ? Cherche son nom ci-dessous : les {{ $etablissements->total() }} établissements y sont tous.</p>
 
     <form method="get" action="{{ route('admin.catalogue.index') }}#creer-site" aria-label="Rechercher un établissement existant">
         @if ($recherche !== '')<input type="hidden" name="recherche" value="{{ $recherche }}">@endif

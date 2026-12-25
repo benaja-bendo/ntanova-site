@@ -130,7 +130,8 @@ class AccordDePublication
         return blank($site->signboard_phone) || $this->masqueEnUrgence($site, $site->signboard_phone) ? null : $site->signboard_phone;
     }
 
-    private function masqueEnUrgence(Campus $site, string $numero): bool
+    /** Un retrait urgent cache déjà ce numéro, d'où qu'il vienne. */
+    public function masqueEnUrgence(Campus $site, string $numero): bool
     {
         return CampusSectionProposal::query()->aSuivre()->where('campus_id', $site->id)->where('section', 'telephone')->where('urgent', true)
             ->pluck('target_key')->contains(fn (?string $cible): bool => TelephoneCongo::memesNumeros($cible, $numero));

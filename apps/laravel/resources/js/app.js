@@ -71,7 +71,7 @@ if (preuve && modele) {
     window.addEventListener('pageshow', (e) => {
         if (!e.persisted) return;
         patienter();
-        reouvrir();
+        // `public.js` recharge la page : elle est relue au serveur, puis rouverte là où on l'avait laissée.
     });
     window.addEventListener('online', () => {
         if (coupure) verifier();
