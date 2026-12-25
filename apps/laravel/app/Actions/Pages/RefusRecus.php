@@ -11,10 +11,13 @@ use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 /** Les refus encore d'actualité, avec la raison que cette personne peut lire : « Ma page » et l'accueil de l'école les montrent. */
 final class RefusRecus
 {
+    public function __construct(private RetourEnLigne $retour) {}
+
     /**
      * Les refus auxquels l'école n'a pas encore répondu, du plus récent au plus ancien. Une réponse n'efface que le refus
      * du même élément : renvoyer « Eau » laisse lire celui de « Clôture ».
@@ -58,6 +61,14 @@ final class RefusRecus
         // Une même demande peut viser plusieurs éléments : elle se lit une fois, tant que l'un d'eux attend une réponse.
         return array_values(collect($refus)->reject(fn (array $dernier, string $cle): bool => (bool) $depuis[$cle]?->gt($dernier['le']))
             ->unique(fn (array $dernier): string => $dernier['item']->getMorphClass().$dernier['item']->getKey())->sortByDesc('le')->all());
+    }
+
+    /** Un retrait urgent refusé a rendu quelque chose aux familles : l'école le lit avec la réponse. */
+    public function revient(CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item, Campus $site): ?string
+    {
+        $quoi = $item instanceof CampusSectionProposal ? $this->retour->quoi($item, $site) : null;
+
+        return $quoi === null ? null : Str::ucfirst($quoi).RetourEnLigne::PHRASE.'.';
     }
 
     /** @return list<string> Ce que cette demande touche dans sa rubrique ; rien quand la rubrique n'a qu'une valeur. */

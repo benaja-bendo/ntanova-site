@@ -5,6 +5,7 @@ namespace App\Actions\Pages;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\PublicationAgreement;
+use App\Models\User;
 use App\Support\TelephoneCongo;
 use Illuminate\Support\Collection;
 
@@ -23,7 +24,34 @@ final readonly class NumeroEnseigne
      */
     public function public(Campus $site, ?Collection $retraits = null): ?string
     {
-        return blank($site->signboard_phone) || ($retraits ?? $this->retraits($site))->isNotEmpty() ? null : $site->signboard_phone;
+        return blank($site->signboard_phone) || ($retraits ?? $this->retraits($site))->isNotEmpty() || $this->remplace($site) ? null : $site->signboard_phone;
+    }
+
+    /**
+     * Le numéro que l'école vient de donner paraît : ses retraits urgents encore ouverts n'ont plus rien à décider, et se ferment
+     * dans la même transaction. Le site est déjà verrouillé par qui publie, comme par qui refuse ou approuve.
+     */
+    public function fermerRetraits(Campus $site, PublicationAgreement $nouveau, User $agent): void
+    {
+        CampusSectionProposal::query()->aSuivre()->where('campus_id', $site->id)->where('section', 'telephone')->where('urgent', true)
+            ->orderBy('id')->lockForUpdate()->get()
+            // Un accord plus ancien, pour le numéro même que l'école a retiré, ne répond pas à sa demande.
+            ->reject(fn (CampusSectionProposal $retrait): bool => $retrait->created_at->gte($nouveau->created_at) && TelephoneCongo::memesNumeros($retrait->target_key, $nouveau->payload['numero']))
+            ->each(function (CampusSectionProposal $retrait) use ($agent): void {
+                $retrait->status = 'remplacee';
+                $retrait->dialogue = [...($retrait->dialogue ?? []), ['geste' => CampusSectionProposal::NOUVEAU_NUMERO, 'texte' => '', 'le' => now('Africa/Brazzaville')->toDateString()]];
+                $retrait->revision++;
+                $retrait->save();
+                $retrait->tracer($agent, CampusSectionProposal::NOUVEAU_NUMERO);
+            });
+    }
+
+    /** Ce numéro d'enseigne est celui qu'une école a retiré, puis remplacé avant la décision de NTanova : il reste en base, jamais sur la page. */
+    private function remplace(Campus $site): bool
+    {
+        return CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', 'telephone')->where('urgent', true)
+            ->where('status', 'remplacee')->whereNull('published_at')->pluck('target_key')
+            ->contains(fn (string $numero): bool => TelephoneCongo::memesNumeros($numero, $site->signboard_phone));
     }
 
     /** Un retrait urgent cache ce numéro, d'où qu'il vienne. */

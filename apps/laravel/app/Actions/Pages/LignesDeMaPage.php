@@ -58,6 +58,8 @@ final class LignesDeMaPage
         $valeurs['Identité et lieu']['identite'] = implode(' · ', array_filter([$site->institution->name, $site->label, $valeurs['Identité et lieu']['identite']]));
         $valeurs['Identité et lieu']['localisation'] = filled($site->landmark) || $site->latitude !== null
             ? implode(' · ', array_filter([implode(', ', array_unique(array_filter([$site->neighbourhood ?? $site->district, $site->city]))), $valeurs['Identité et lieu']['localisation']])) : null;
+        // Un centre n'a pas de « cycle » : « Autre formation » se lirait comme un horaire.
+        $valeurs['Offre et pédagogie']['enseignement'] = implode(' · ', array_diff(explode(' · ', (string) $valeurs['Offre et pédagogie']['enseignement']), [Enseignement::CYCLES['autre_formation'], ''])) ?: null;
         // « 2 renseignements » ne dit rien : la ligne nomme les classes.
         $valeurs['Offre et pédagogie']['places_effectifs'] = implode(', ', array_unique(array_column($publique['capacites'], 'classe'))) ?: null;
         $enCours = $enCours->groupBy(self::rubrique(...));
@@ -125,7 +127,7 @@ final class LignesDeMaPage
         $derniere = $publiees->reject(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item->estRetrait() && $item->estEnLigne())
             ->sortByDesc(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): array => [$item->attendControle(), $item->check_attempts, $item->observed_at?->getTimestamp()])->first();
         if ($derniere && ($rempli || $derniere->attendControle())) {
-            return [['ton' => $derniere->pastille(), 'libelle' => $derniere->etat($ecole)]];
+            return [['ton' => $derniere->pastille($ecole), 'libelle' => $derniere->etat($ecole)]];
         }
 
         return [match (true) {
@@ -147,6 +149,7 @@ final class LignesDeMaPage
         $changee = $publiees->max(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): ?string => $item->published_at?->copy()->timezone('Africa/Brazzaville')->toDateString());
         $jours = array_filter(Arr::flatten(match ($cle) {
             'localisation' => [$site->located_at],
+            'identite' => [$site->profile_declared_on],
             'enseignement' => [$site->shifts_declared_on, $site->languages_declared_on],
             'formations' => $publique['formations']->pluck('details_declared_on')->all(),
             'telephone' => [$publique['rubriques']['telephone']['date'] ?? $site->public_phone_agreed_on],
@@ -163,6 +166,9 @@ final class LignesDeMaPage
         return match (true) {
             $changee !== null && $changee >= ($dite ?? '') => 'Mise à jour le '.Enseignement::date($changee),
             $dite !== null => 'Renseigné le '.Enseignement::date($dite),
+            $cle === 'photos' && ($prise = $site->media->max('taken_at')) !== null => 'Prise le '.Enseignement::date($prise),
+            // Sans date propre, la visite du relais dit quand le nom et les classes ont été lus.
+            in_array($cle, ['identite', 'enseignement'], true) && $site->surveyed_at !== null => 'Vu sur place le '.Enseignement::date($site->surveyed_at),
             default => null,
         };
     }

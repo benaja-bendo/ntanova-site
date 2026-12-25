@@ -2,18 +2,25 @@
 
 namespace App\Support;
 
+use App\Actions\Pages\RetourEnLigne;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\User;
+use Illuminate\Support\Str;
 
 /** Après un geste de suivi, dire ce qui s'est passé, et surtout ce qui n'est pas encore en ligne. */
 final class MessageDeSuivi
 {
-    public static function apresGeste(string $geste, bool $parEcole): string
+    /** @param string|null $revient Ce que la fin d'un retrait urgent rend aux familles : voir RetourEnLigne. */
+    public static function apresGeste(string $geste, bool $parEcole, ?string $revient = null): string
     {
+        if ($revient !== null && in_array($geste, ['refuser', 'annuler'], true)) {
+            return ($geste === 'refuser' ? 'Retrait refusé. ' : 'Demande retirée. ').Str::ucfirst($revient).RetourEnLigne::PHRASE.'.';
+        }
+
         return match ($geste) {
             'preciser' => 'Demande de précision envoyée. La page publique ne change pas.',
             'repondre' => $parEcole

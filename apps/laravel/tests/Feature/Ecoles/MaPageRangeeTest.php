@@ -100,7 +100,7 @@ test('la personne qui tient la page lit tout, n’ouvre que ce qui lui est permi
     // Même par l'adresse, le formulaire qui finirait en refus ne se montre pas ; le serveur refuse toujours.
     $adresse = route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']);
     $ecran = ($this->lire)($this->page, $adresse);
-    expect($ecran->querySelector('#mot-corps'))->toBeNull()->and(($this->texte)($ecran->querySelector('main')))->toContain('La direction de toute l’école');
+    expect($ecran->querySelector('#mot-corps'))->toBeNull()->and(($this->texte)($ecran->querySelector('main')))->toContain('la direction de toute l’école');
     $this->post($adresse.'/enregistrer', ['statement_body' => 'Bonjour.', 'statement_stated_on' => ContenuRubrique::jour()])->assertForbidden();
 });
 
@@ -185,4 +185,71 @@ test('l’accueil reste court : par lieu, un état et deux liens ; ce qui attend
     $premier = ($this->lire)($this->direction, route('ecole.page.espace', 700610))->querySelector('.geste-premier');
     expect(($this->texte)($premier))->toContain('Rien n’attend votre réponse', '1 changement attend NTanova')->not->toContain('Tout est à jour')
         ->and($premier->querySelector('a[href$="#suivi"]'))->not->toBeNull();
+});
+
+test('le nom, les classes et les photos disent leur date quand elle existe, et rien sinon', function () {
+    CampusMedia::factory()->for($this->site)->create(['institution_id' => null, 'kind' => 'cover', 'taken_at' => '2026-11-04']);
+    $lignes = fn (): array => array_map(fn (string $cle): string => ($this->texte)(($this->maPage)($this->direction)->querySelector("[data-rubrique=$cle]")), ['identite', 'enseignement', 'photos']);
+    $this->site->forceFill(['surveyed_at' => null, 'profile_declared_on' => null, 'shifts_declared_on' => null, 'languages_declared_on' => null])->save();
+    [$nom, $classes, $photos] = $lignes();
+    expect($nom.$classes)->not->toContain('2026')->and($photos)->toContain('Prise le 4 novembre 2026');
+
+    $this->site->forceFill(['surveyed_at' => '2026-11-20 09:00:00'])->save();
+    [$nom, $classes] = $lignes();
+    expect($nom)->toContain('Vu sur place le 20 novembre 2026')->and($classes)->toContain('Vu sur place le 20 novembre 2026');
+});
+
+test('« Autre formation » ne se lit pas à la place des horaires', function () {
+    $this->site->cycles()->update(['cycle' => 'autre_formation']);
+    $ligne = ($this->maPage)($this->direction)->querySelector('[data-rubrique=enseignement]');
+    expect(($this->texte)($ligne))->not->toContain('Autre formation')->toContain('À ajouter');
+});
+
+test('ce qui est publié se distingue de ce qui attend, par le mot, le signe et la couleur', function () {
+    $item = ($this->envoyer)('localisation', ['city' => 'Brazzaville', 'landmark' => 'Face au marché']);
+    $signe = function (): array {
+        $etat = ($this->maPage)($this->direction)->querySelector('.demandes-page .pastille-etat');
+
+        return [str_contains($etat->className, 'pastille-publie'), $etat->querySelector('svg')?->innerHTML];
+    };
+    [$enLigne, $attente] = $signe();
+    expect($enLigne)->toBeFalse()->and($attente)->not->toBeNull();
+    $agent = agentInterne();
+    $item->forceFill(['status' => 'diffusee', 'published_at' => now(), 'published_by' => $agent->id, 'decided_by' => $agent->id, 'decided_at' => now()])->save();
+    [$enLigne, $publie] = $signe();
+    expect($enLigne)->toBeTrue()->and($publie)->not->toBeNull()->not->toBe($attente);
+    // Toujours pas visible après un essai : ce n'est plus « publié ».
+    $item->forceFill(['check_attempts' => 1])->save();
+    expect($signe()[0])->toBeFalse();
+});
+
+test('« demande » s’écrit et s’accorde, et un numéro se lit comme sur la page', function () {
+    foreach (['localisation' => ['city' => 'Brazzaville', 'landmark' => 'Face au marché'], 'mot_direction' => ['statement_body' => 'Bonjour.', 'statement_stated_on' => ContenuRubrique::jour()]] as $rubrique => $champs) {
+        ($this->envoyer)($rubrique, $champs)->forceFill(['status' => 'precision', 'dialogue' => [['geste' => 'preciser', 'texte' => 'Où ?']]])->save();
+    }
+    $titre = fn (): string => ($this->texte)(($this->maPage)($this->direction)->querySelector('.etat-page h2'));
+    expect($titre())->toBe('2 demandes attendent votre réponse');
+    CampusSectionProposal::query()->where('section', 'localisation')->delete();
+    expect($titre())->toBe('1 demande attend votre réponse');
+
+    $this->site->forceFill(['public_phone' => '242060000044', 'public_phone_agreed_on' => '2026-12-01'])->save();
+    $page = ($this->maPage)($this->direction);
+    // Safari transforme un numéro en lien : il coupait la phrase et perdait son espace.
+    expect(($this->texte)($page->querySelector('#retrait-numero summary')))->toBe('Retirer le numéro +242 06 000 00 44')
+        ->and($page->querySelector('meta[name=format-detection]')?->getAttribute('content'))->toBe('telephone=no');
+    $this->actingAs($this->direction->user)->post(route('ecole.page.retrait-urgent', $this->site->public_number), ['rubrique' => 'telephone', 'cible' => '242060000044', 'motif' => 'Numéro réattribué'])->assertSessionHasNoErrors();
+    expect(($this->texte)(($this->maPage)($this->direction)->querySelector('main')))->toContain('Retirer le numéro +242 06 000 00 44')->not->toContain('242060000044', '[URGENT]');
+});
+
+test('le mot de la direction dit qui l’écrit et comment faire quand la personne ne le peut pas', function () {
+    $adresse = route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']);
+    $lire = fn (): string => ($this->texte)(($this->lire)($this->page, $adresse)->querySelector('#qui-ecrit'));
+    // La direction de ce lieu existe, mais l'école a deux lieux : personne ne dirige l'ensemble.
+    $autre = Campus::factory()->for($this->site->institution)->publiee()->create();
+    expect($lire())->toContain('Seule la direction de toute l’école peut l’écrire', 'Personne n’a encore cette fonction ici', 'Écrire à NTanova');
+    SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
+    expect($lire())->toContain('Donnez-lui votre texte', '« Ma page »')->not->toContain('Personne n’a encore');
+    $autre->delete();
+    SchoolMembership::query()->whereNull('campus_id')->delete();
+    expect($lire())->toContain('Seule la direction peut l’écrire', 'Donnez-lui votre texte');
 });

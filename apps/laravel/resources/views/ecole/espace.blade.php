@@ -15,7 +15,7 @@
                         @foreach ($ensuite as $geste)
                             <x-ui.ligne href="{{ $geste['adresse'] }}">
                                 <strong>{{ $geste['titre'] }}</strong>
-                                <span>{{ implode(' · ', array_filter([$geste['etiquette'], $plusieurs ? $geste['lieu']?->displayName($sites) : null])) }}</span>
+                                <span>{{ implode(' · ', array_filter([$geste['revient'] ?? $geste['etiquette'], $plusieurs ? $geste['lieu']?->displayName($sites) : null])) }}</span>
                             </x-ui.ligne>
                         @endforeach
                     </div>

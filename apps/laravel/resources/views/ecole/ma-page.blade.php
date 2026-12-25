@@ -88,6 +88,7 @@
                             </p>
                             <p class="demande-suite"><x-ui.etat :ton="$suivi['pastille']">{{ $suivi['etat'] }}</x-ui.etat> <span class="indication">{{ $suivi['date'] }}</span></p>
                             @if (filled($suivi['motif']))<p class="demande-motif">{{ $suivi['motif'] }}</p>@endif
+                            @if (filled($suivi['revient'] ?? null))<p><strong>{{ $suivi['revient'] }}</strong></p>@endif
                             <p class="demande-gestes">
                                 <a @class(['revoir' => $suivi['circuit'] === 'refus']) href="{{ $suivi['url'] }}">{{ $suivi['geste'] }}</a>
                                 @if ($suivi['apercu_url'])<a href="{{ $suivi['apercu_url'] }}" aria-label="Prévisualiser cette modification : {{ $suivi['titre'] }}">Prévisualiser</a>@endif

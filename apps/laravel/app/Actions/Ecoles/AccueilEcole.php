@@ -33,7 +33,7 @@ use Illuminate\Support\Collection;
  * L'accueil d'une école : ce qui attend sa réponse, puis ce qui manque aux familles, puis ses lieux et ses outils.
  * Le geste prioritaire se choisit ici, et nulle part ailleurs.
  *
- * @phpstan-type Geste array{genre:string, etiquette:string, titre:string, phrase:string, motif:?string, bouton:string, adresse:string, lieu:?Campus, peut:bool}
+ * @phpstan-type Geste array{genre:string, etiquette:string, titre:string, phrase:string, motif:?string, bouton:string, adresse:string, lieu:?Campus, peut:bool, revient:?string}
  */
 final class AccueilEcole
 {
@@ -115,9 +115,9 @@ final class AccueilEcole
     }
 
     /** @return Geste */
-    private function geste(string $genre, string $etiquette, string $titre, string $phrase, string $bouton, string $adresse, ?Campus $lieu, ?string $motif = null, bool $peut = true): array
+    private function geste(string $genre, string $etiquette, string $titre, string $phrase, string $bouton, string $adresse, ?Campus $lieu, ?string $motif = null, bool $peut = true, ?string $revient = null): array
     {
-        return ['motif' => filled($motif) ? $motif : null] + compact('genre', 'etiquette', 'titre', 'phrase', 'bouton', 'adresse', 'lieu', 'peut');
+        return ['motif' => filled($motif) ? $motif : null] + compact('genre', 'etiquette', 'titre', 'phrase', 'bouton', 'adresse', 'lieu', 'peut', 'revient');
     }
 
     /**
@@ -256,10 +256,11 @@ final class AccueilEcole
                 if (! in_array($site->id, $item instanceof PublicationAgreement ? $accords[$item->section->value] : $modifiables, true)) {
                     continue;
                 }
+                $revient = $this->refus->revient($item, $site);
                 $gestes[] = ['le' => $dernier['le'], 'geste' => $this->geste('refus', 'Demande refusée', $this->nom($item).' : votre demande n’a pas été acceptée',
-                    'NTanova n’a pas publié ce changement. Vous pouvez en envoyer un autre.', 'Revoir ma demande', $dernier['url'] ?? $this->adresse($item, $site, $mandat), $site, $dernier['motif'],
+                    $revient ?? 'NTanova n’a pas publié ce changement. Vous pouvez en envoyer un autre.', 'Revoir ma demande', $dernier['url'] ?? $this->adresse($item, $site, $mandat), $site, $dernier['motif'],
                     // Une fois lue, une réponse n'est plus une tâche : elle reste plus bas.
-                    $dernier['le']->gte(now()->subDays(CampusSectionProposal::JOURS_A_LIRE)))];
+                    $dernier['le']->gte(now()->subDays(CampusSectionProposal::JOURS_A_LIRE)), $revient)];
             }
         }
 

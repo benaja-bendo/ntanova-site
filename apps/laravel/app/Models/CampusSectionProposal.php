@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\ConfirmeParEcole;
+use App\Support\Demandes\MotsDEtat;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,7 +26,13 @@ use Illuminate\Support\Facades\DB;
 #[Hidden(['payload', 'evidence', 'dialogue', 'urgent_reason', 'author_id', 'confirmed_by', 'membership_id'])]
 class CampusSectionProposal extends Model
 {
-    use ConfirmeParEcole, HasUuids;
+    use ConfirmeParEcole {
+        etat as private etatHabituel;
+    }
+    use HasUuids;
+
+    /** Un retrait urgent de numéro, fermé par le nouveau numéro de l'école. */
+    public const NOUVEAU_NUMERO = 'nouveau_numero';
 
     public const RUBRIQUES = [
         'identite' => 'Identité et liens',
@@ -114,6 +121,12 @@ class CampusSectionProposal extends Model
     public function campus(): BelongsTo
     {
         return $this->belongsTo(Campus::class);
+    }
+
+    public function etat(bool $ecole = false): string
+    {
+        return $this->status === 'remplacee' && array_any($this->dialogue ?? [], fn (array $echange): bool => $echange['geste'] === self::NOUVEAU_NUMERO)
+            ? MotsDEtat::mot('remplacee_numero', $ecole) : $this->etatHabituel($ecole);
     }
 
     /** @param Builder<CampusSectionProposal> $query */

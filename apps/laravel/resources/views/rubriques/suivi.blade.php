@@ -1,3 +1,4 @@
+@use('App\Actions\Pages\RetourEnLigne')
 @use('App\Actions\Rubriques\MasquerPhoto')
 @use('App\Models\CampusSectionProposal')
 @use('App\Support\AdressesEcole')
@@ -96,6 +97,7 @@
             <input type="hidden" name="geste" value="refuser">
             <input type="hidden" name="revision" value="{{ $item->revision }}">
             <x-ui.champ nom="message" :id="'refuser-'.$item->id" libelle="{{ Motif::REFUS }}" lignes="3" :fautif="isset($ecrit['refuser'])" :autofocus="isset($ecrit['refuser'])" required>{{ $ecrit['refuser'] ?? '' }}</x-ui.champ>
+            @if ($suivi->revient)<p class="indication">Si tu refuses, {{ $suivi->revient.RetourEnLigne::PHRASE }}, tout de suite.</p>@endif
             <button type="submit" value="refuser">Refuser</button>
         </form>
     @endif
@@ -105,6 +107,7 @@
             @if (! $mandat && $depuisFile)<input type="hidden" name="retour" value="index">@endif
             <input type="hidden" name="geste" value="annuler">
             <input type="hidden" name="revision" value="{{ $item->revision }}">
+            @if ($suivi->revient)<p class="indication">{{ $mandat ? 'Si vous retirez cette demande' : 'Si tu annules' }}, {{ $suivi->revient.RetourEnLigne::PHRASE }}, tout de suite.</p>@endif
             {{-- Annuler sa propre demande n'est pas une alerte : le rouge reste à ce qui attend. --}}
             <button type="submit" @if ($mandat) value="retirer" @else class="secondaire" @endif>{{ match (true) { ! $mandat => 'Annuler', $suivi->assistee => 'Retirer mon accord', default => 'Retirer cette demande' } }}</button>
         </form>

@@ -16,6 +16,7 @@ use App\Actions\Mandats\AccorderMandat;
 use App\Actions\Mandats\RetablirMandat;
 use App\Actions\Mandats\RetirerMandat;
 use App\Actions\Mandats\SuspendreMandat;
+use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\ProposerHoraires;
 use App\Actions\Pages\PublierBrouillon;
@@ -25,6 +26,7 @@ use App\Actions\Pages\TraiterProposition;
 use App\Actions\Rubriques\ConstaterRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\PublierRubrique;
+use App\Actions\Rubriques\SuivreRubrique;
 use App\Actions\Scolarite\GererInscription;
 use App\Actions\Scolarite\InstruireRattachement;
 use App\Actions\Scolarite\TraiterResultat;
@@ -95,6 +97,8 @@ class ActeurConcurrent
             'retirer-horaires' => ['fait' => app(TraiterProposition::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 'retirer', 2, null, $a['mandat'], $a['site']) === null],
             'corriger-rubrique' => ['id' => app(ProposerRubrique::class)->enregistrer(User::findOrFail($a['acteur']), $a['site'], $a['rubrique'], null, $a['champs'])->id],
             'publier-rubrique' => ['fait' => app(PublierRubrique::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['demande'], 2) === null],
+            'decider-rubrique' => ['fait' => app(SuivreRubrique::class)->agir(User::findOrFail($a['acteur']), $a['site'], $a['demande'], null, ['geste' => $a['decision'], 'revision' => 1, 'message' => 'Décision fictive.']) === null],
+            'publier-accord' => ['fait' => app(AccordDePublication::class)->traiter(User::findOrFail($a['acteur']), $a['accord'], 'publier', $a['revision']) === null],
             'publier-formation-fondateur' => ['fait' => app(PublierFormation::class)->publierParFondateur(User::findOrFail($a['acteur']), $a['site'], $a['preuve']) === null],
             'retirer-ancienne' => app(RetirerAncienneValeur::class)->handle(User::findOrFail($a['acteur']), $a['site'], RubriquePublique::from($a['rubrique']), $a['preuve'], 'L’école le demande.'),
             'retirer-ancien-prix-ecole' => app(RetirerAncienneValeur::class)->parEcole(User::findOrFail($a['acteur']), $a['mandat'], $a['site'], $a['preuve']),

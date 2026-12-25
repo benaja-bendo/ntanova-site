@@ -186,6 +186,7 @@ final class AdressesEcole
             $item instanceof PublicationAgreement => self::accords($site, $item->section, $mandat, ['reprendre' => $item->id]).'#donner',
             $item instanceof ProgramProposal => in_array($item->operation, ['creer', 'corriger', 'ajouter_groupe', 'modifier_groupe'], true) && ($item->operation === 'creer' || $item->formation?->retired_at === null)
                 ? $avec(self::formationsPreparer($site, $item->operation, $item->program_id, $item->session_code, $mandat)) : self::formations($site, $mandat).'#suivi',
+            $item->urgent => self::avec(self::maPage($site, $mandat), ['retrait' => $item->section]).'#titre-retrait-urgent',
             ! array_key_exists($item->section, CampusSectionProposal::RUBRIQUES) => self::maPage($site, $mandat),
             $item->operation === 'enregistrer' => $avec(self::rubrique($site, $item->section, $mandat)).'#formulaire-rubrique',
             default => self::rubrique($site, $item->section, $mandat).'#suivi',

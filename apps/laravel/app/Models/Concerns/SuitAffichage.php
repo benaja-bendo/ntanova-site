@@ -66,8 +66,13 @@ trait SuitAffichage
         };
     }
 
-    public function pastille(): string
+    /** Pour l'école, ce que NTanova vient de publier n'attend plus rien : ce n'est pas la couleur d'une demande en attente. */
+    public function pastille(bool $ecole = false): string
     {
+        if ($ecole && $this->status === self::AFFICHAGE[0] && $this->check_attempts === 0) {
+            return 'pastille-publie';
+        }
+
         return match ($this->status) {
             self::AFFICHAGE[1], 'refusee', 'refuse' => 'pastille-urgent',
             self::AFFICHAGE[2] => $this->estRetrait() ? 'pastille-incomplet' : 'pastille-publie',

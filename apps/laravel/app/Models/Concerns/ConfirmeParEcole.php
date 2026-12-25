@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Actions\Pages\ConflitElement;
+use App\Models\CampusSectionProposal;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
@@ -223,6 +224,6 @@ trait ConfirmeParEcole
     public function echanges(bool $ecole = false): array
     {
         return array_values(array_filter($this->dialogue ?? [],
-            fn (array $echange): bool => $echange['geste'] !== 'retirer_accord' && (! $ecole || $this->parEcole() || ($this->assistee() && $echange['geste'] === 'refuser'))));
+            fn (array $echange): bool => ! in_array($echange['geste'], ['retirer_accord', CampusSectionProposal::NOUVEAU_NUMERO], true) && (! $ecole || $this->parEcole() || ($this->assistee() && $echange['geste'] === 'refuser'))));
     }
 }

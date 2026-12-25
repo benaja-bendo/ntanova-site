@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\PublierBrouillon;
+use App\Actions\Pages\RetourEnLigne;
 use App\Actions\Rubriques\ComparerRubrique;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\DemandeEnAttente;
@@ -257,7 +258,7 @@ final class RubriqueController extends Controller
         $item = CampusSectionProposal::query()->findOrFail($propositionId);
         [$message, $ancre] = $geste === 'approuver'
             ? MessageDeSuivi::apresAccord($item, $item->campus, $request->user(), 'Publier sur la page publique')
-            : [MessageDeSuivi::apresGeste($geste, $mandat !== null), ''];
+            : [MessageDeSuivi::apresGeste($geste, $mandat !== null, app(RetourEnLigne::class)->quoi($item, $item->campus)), ''];
         if ($mandat === null && $request->post('retour') === 'index') {
             return redirect(route('admin.rubriques.index').$ancre)->with('status', $message);
         }

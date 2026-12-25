@@ -129,7 +129,7 @@ final class MaPageController extends Controller
             $mandat ? $formationsSuivies->reject($attendEcole) : $formationsSuivies, $horairesSuivis,
             $accordsEnCours->concat($accordsAVerifier)->filter($lisible));
         // L'école lit d'abord ce qui lui est revenu ; chaque refus sort de la liste quand elle y a répondu.
-        $suivisUnifies = [...($mandat ? array_map($this->ligneDeRefus(...), $refus) : []), ...$suivisUnifies];
+        $suivisUnifies = [...($mandat ? array_map(fn (array $dernier): array => $this->ligneDeRefus($dernier, $site), $refus) : []), ...$suivisUnifies];
 
         // Ce qu'un retrait urgent masque déjà ne se propose pas à un second retrait.
         $logo = $site->institution->media->firstWhere('kind', 'logo');
@@ -293,7 +293,7 @@ final class MaPageController extends Controller
         return match (true) {
             $enCours->isNotEmpty() => ['ton' => 'attente', 'phrase' => $sans, 'titre' => implode(', ', array_filter([
                 $chezNtanova->isEmpty() ? null : Enseignement::nombre($chezNtanova->count(), 'changement attend NTanova', 'changements attendent NTanova'),
-                $chezEcole->isEmpty() ? null : Enseignement::nombre($chezEcole->count(), 'attend votre réponse', 'attendent votre réponse'),
+                $chezEcole->isEmpty() ? null : Enseignement::nombre($chezEcole->count(), 'demande attend votre réponse', 'demandes attendent votre réponse'),
             ]))],
             $arrivent->contains(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item->check_attempts > 0) => ['ton' => 'attente', 'titre' => 'Un changement publié n’est pas encore visible', 'phrase' => 'Les familles lisent peut-être encore l’ancienne version. Regardez la rubrique concernée plus bas.'],
             $arrivent->isNotEmpty() => ['ton' => 'publie', 'titre' => 'Vos changements sont publiés', 'phrase' => 'Votre page se met à jour.'],
@@ -305,7 +305,7 @@ final class MaPageController extends Controller
      * @param  array{rubrique:string, le:Carbon, motif:string, url:?string, item:CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement}  $dernier
      * @return array<string, mixed>
      */
-    private function ligneDeRefus(array $dernier): array
+    private function ligneDeRefus(array $dernier, Campus $site): array
     {
         $item = $dernier['item'];
 
@@ -330,6 +330,7 @@ final class MaPageController extends Controller
             'geste' => 'Revoir ma demande',
             'apercu_url' => null,
             'motif' => $dernier['motif'],
+            'revient' => app(RefusRecus::class)->revient($item, $site),
             'date' => 'Réponse du '.Enseignement::date($dernier['le']),
         ];
     }
@@ -482,7 +483,7 @@ final class MaPageController extends Controller
                 'titre' => CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section,
                 'resume' => ContenuRubrique::detail($item),
                 'etat' => $item->etat($mandat !== null),
-                'pastille' => $item->pastille(),
+                'pastille' => $item->pastille($mandat !== null),
                 'urgent' => $item->urgent,
                 'url' => $url,
                 'apercu_url' => $item->operation === 'enregistrer' && $site->publication === Publication::Publiee
@@ -496,7 +497,7 @@ final class MaPageController extends Controller
                 'titre' => 'Formations et groupes',
                 'resume' => ElementFormation::resume($item),
                 'etat' => $item->etat($mandat !== null),
-                'pastille' => $item->pastille(),
+                'pastille' => $item->pastille($mandat !== null),
                 'urgent' => false,
                 'url' => AdressesEcole::formations($site, $mandat).'#demande-'.$item->id,
                 'apercu_url' => null,
@@ -508,7 +509,7 @@ final class MaPageController extends Controller
                 'titre' => 'Horaires',
                 'resume' => PageProposal::libelle($item->shifts),
                 'etat' => $item->etat($mandat !== null),
-                'pastille' => $item->pastille(),
+                'pastille' => $item->pastille($mandat !== null),
                 'urgent' => false,
                 'url' => match (true) {
                     $mandat !== null => route('horaires.fiche', [$mandat, $site]).'#demande-'.$item->id,
@@ -524,7 +525,7 @@ final class MaPageController extends Controller
                 'titre' => $item->section->titre(),
                 'resume' => implode(' · ', $item->lignes()),
                 'etat' => $item->etat($mandat !== null),
-                'pastille' => $item->pastille(),
+                'pastille' => $item->pastille($mandat !== null),
                 'urgent' => false,
                 'url' => match (true) {
                     $mandat !== null => AdressesEcole::accords($site, $item->section, $mandat),

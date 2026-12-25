@@ -3,6 +3,7 @@
 namespace App\Support\Demandes;
 
 use App\Actions\Pages\ConflitElement;
+use App\Actions\Pages\RetourEnLigne;
 use App\Actions\Pilotage\DemandesATraiter;
 use App\Actions\Rubriques\ComparerRubrique;
 use App\Actions\Rubriques\ContenuRubrique;
@@ -39,6 +40,7 @@ final readonly class SuiviRubrique
         public bool $visiteSeule,
         public ?ConflitElement $conflit,
         public ?array $photo,
+        public ?string $revient,
     ) {}
 
     /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string, place?: ?Place, aReprendre?: bool} $droits */
@@ -107,7 +109,7 @@ final readonly class SuiviRubrique
                     $avecLaPage => MotsDEtat::mot('avec_la_page', false),
                     default => $item->etat((bool) $mandat),
                 },
-                pastille: $item->pastille(),
+                pastille: $item->pastille((bool) $mandat),
                 depuis: Demande::depuis(self::verbe($item, (bool) $mandat), $item->created_at, $ouverte),
                 reponse: $mandat ? null : $item->reponseDeEcole(),
                 origine: $item->parEcole() ? 'Proposée par l’établissement' : null,
@@ -128,6 +130,7 @@ final readonly class SuiviRubrique
             peutAnnuler: $mandat ? $participe && $ouverte : $peut('relecture') && $ouverte && ($assistee ? $auteur || $peut('decision') : ! $item->membership_id && $auteur),
             peutRepondre: $peutRepondre, aPublier: $aPublier, avecLaPage: $avecLaPage, aTransmettre: $aTransmettre,
             visiteSeule: $element->visiteSeule($item, $site), conflit: $conflit, photo: $photo,
+            revient: $ouverte && $item->urgent ? app(RetourEnLigne::class)->quoi($item, $site) : null,
         );
     }
 

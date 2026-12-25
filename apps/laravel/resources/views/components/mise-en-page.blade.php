@@ -10,6 +10,8 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1{{ $cadre ? ', viewport-fit=cover' : '' }}">
+        {{-- Sans quoi un iPhone transforme chaque numéro en lien, même dans un bouton. --}}
+        <meta name="format-detection" content="telephone=no">
         <meta name="robots" content="noindex">
         <title>{{ $titre }} · NTanova</title>
         <link rel="icon" href="/favicon.ico" sizes="any">

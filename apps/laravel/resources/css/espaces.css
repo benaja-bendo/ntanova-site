@@ -239,6 +239,7 @@
         padding: .2rem .65rem;
         font: 700 .875rem/1.3 var(--police-interface);
     }
+    .pastille-etat svg { flex: none; width: 1em; height: 1em; margin-right: .3rem; stroke-width: 2.6; }
     .pastille-publie { background: var(--vert-pale); color: var(--vert-profond); }
     .pastille-incomplet { background: var(--pierre-bande); color: var(--encre-75); }
     .pastille-attente { background: var(--jaune-pale); color: var(--encre); }

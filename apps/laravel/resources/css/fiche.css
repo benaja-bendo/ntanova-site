@@ -19,10 +19,9 @@
 .telephone strong, .telephone section p { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .telephone .note { font-size: .84rem; }
 /* Une photo se voit entière, jamais plus grande que son image : rognée, elle perdrait l'enseigne ; étirée, elle serait floue. */
-.photo-couverture, .galerie img { width: 100%; max-width: min(var(--largeur), var(--hauteur, 22rem) * var(--proportion)); }
 .photo-couverture { position: relative; display: block; }
-.photo-couverture img, .galerie img { border-radius: var(--rayon-m); background: var(--fond-bande); }
-.photo-couverture img { width: 100%; height: auto; }
+/* La photo entière, jamais agrandie, au milieu de sa place : le fond discret remplit ce qu'une photo haute ou petite laisse. */
+.photo-couverture img, .galerie img { display: block; width: 100%; height: auto; max-height: min(var(--hauteur, 22rem), var(--largeur) / var(--proportion)); object-fit: scale-down; border-radius: var(--rayon-m); background: var(--fond-bande); }
 .photo-couverture span { position: absolute; left: .65rem; bottom: .65rem; right: .65rem; width: fit-content; max-width: calc(100% - 1.3rem); color: var(--blanc); font-size: .8rem; background: var(--texte); border-radius: .6rem; padding: .25rem .6rem; }
 .partage[open] { width: 100%; }
 .partage summary::-webkit-details-marker { display:none; }
@@ -63,7 +62,6 @@
 .seance a { display: inline-flex; min-height: 2.75rem; align-items: center; }
 .complet { font-size: .9rem; font-weight: 700; background: var(--fond-bande); border-radius: var(--rayon-s); padding: .25rem .6rem; margin-inline-start: .5rem; }
 .galerie { display: grid; align-items: start; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .75rem; }
-.galerie img { height: auto; }
 .visionneuse { margin: auto; max-width: 94vw; max-height: 94dvh; border-radius: var(--rayon-m); background: var(--fond); padding: .75rem; }
 .visionneuse::backdrop { background: color-mix(in srgb, var(--texte) 80%, transparent); }
 .visionneuse form { text-align: right; margin-bottom: .75rem; }

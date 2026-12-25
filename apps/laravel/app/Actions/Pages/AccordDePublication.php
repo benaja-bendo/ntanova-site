@@ -260,6 +260,7 @@ class AccordDePublication
         if ($item->section === RubriquePublique::Telephone) {
             // Un numéro remis en ligne met fin au retrait qui l'avait ôté.
             $this->rubriques->reviserEnLigne($site, 'telephone');
+            $this->enseigne->fermerRetraits($site, $item, $agent);
         }
     }
 

@@ -1127,7 +1127,7 @@ final class ContenuRubrique
     public static function detail(CampusSectionProposal $item): string
     {
         $apres = $item->payload['apres'] ?? null;
-        $prefixe = $item->urgent ? '[URGENT] ' : '';
+        $prefixe = $item->urgent ? 'Urgent : ' : '';
 
         return $prefixe.match ($item->section) {
             'identite' => ($apres['name'] ?? '').(! empty($apres['label']) ? ' — '.$apres['label'] : ''),
@@ -1136,7 +1136,7 @@ final class ContenuRubrique
             'equipements' => self::resumeEquipements($apres['facts'] ?? [], $apres['retires'] ?? []),
             'places_effectifs' => self::resumePlaces($apres['openings'] ?? [], $apres['class_sizes'] ?? []),
             'mot_direction' => $item->operation === 'retirer' ? 'Retirer le mot de la direction' : Str::limit((string) ($apres['statement_body'] ?? ''), 60),
-            'telephone' => 'Retirer le numéro public +'.($item->payload['numero'] ?? ''),
+            'telephone' => 'Retirer le numéro '.(TelephoneCongo::lisible($item->payload['numero'] ?? $item->target_key) ?? 'public'),
             'photos' => $item->operation === 'retirer'
                 ? 'Retirer : '.(self::GENRES_MEDIA[$item->payload['kind'] ?? ''] ?? ($item->payload['kind'] === 'signboard' ? 'Enseigne' : 'Photo'))
                     .(! empty($item->payload['caption']) ? ' — '.$item->payload['caption'] : '')

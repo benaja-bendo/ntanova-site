@@ -50,6 +50,10 @@
         ->where('institution_id', $site->institution_id)
         ->whereKeyNot($site->id)
         ->get(['label', 'city', 'public_number']);
+    // Qui parle pour toute l'école : sa direction, ou celle du lieu quand il n'y en a qu'un.
+    $directionPresente = $mandat && ! $peutCommun && \App\Models\SchoolMembership::query()->open()
+        ->where('institution_id', $site->institution_id)->where('role', \App\Enums\RoleEcole::Directeur)
+        ->when($autresSitesCommuns->isNotEmpty(), fn ($q) => $q->whereNull('campus_id'))->exists();
 @endphp
 <x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$site->institution">
     @if ($mandat)
@@ -242,7 +246,19 @@
 
     @if ($rubrique === 'mot_direction' && ! $peutCommun)
         {{-- Un formulaire qui finirait en refus ne se montre pas. --}}
-        <p id="formulaire-rubrique">La direction de toute l’école peut changer ce mot{{ $autresSitesCommuns->isNotEmpty() ? ' : il paraît sur la page de chaque lieu' : '' }}.</p>
+        <section class="dossier" id="qui-ecrit" aria-labelledby="formulaire-rubrique">
+            <h2 id="formulaire-rubrique">Qui peut écrire ce mot ?</h2>
+            @if ($autresSitesCommuns->isNotEmpty())
+                <p>Ce mot paraît sur la page de chaque lieu de l’école. Seule la direction de toute l’école peut l’écrire.</p>
+            @else
+                <p>Seule la direction peut l’écrire.</p>
+            @endif
+            @if ($directionPresente)
+                <p>Donnez-lui votre texte : elle l’enverra depuis « Ma page », rubrique « Mot de la direction ».</p>
+            @else
+                <p>Personne n’a encore cette fonction ici. NTanova peut l’ouvrir à la bonne personne. <a href="{{ route('contact') }}">Écrire à NTanova</a></p>
+            @endif
+        </section>
     @else
     <h2 id="formulaire-rubrique">{{ $dossierModifie ? 'Modifier '.$dossierModifie['school_year'] : ($mandat ? 'Ajouter ou mettre à jour' : 'Proposer un ajout ou une mise à jour') }}</h2>
     @if ($ecoleConfirme)

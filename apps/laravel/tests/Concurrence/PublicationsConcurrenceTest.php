@@ -3,6 +3,7 @@
 use App\Actions\Formations\ContenuFormation;
 use App\Actions\Formations\ProposerFormation;
 use App\Actions\Pages\FaireConfirmerPage;
+use App\Actions\Pages\PresenterSite;
 use App\Actions\Pages\ProposerHoraires;
 use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Pages\RetirerAncienneValeur;
@@ -19,6 +20,7 @@ use App\Models\CampusCycle;
 use App\Models\CampusFee;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
+use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -212,6 +214,26 @@ test('un ancien numéro retiré deux fois en même temps ne laisse qu’une déc
         ->and(DB::table('publication_decisions')->where('campus_id', $site->id)->count())->toBe(1)
         ->and($site->refresh()->only(['public_phone', 'signboard_phone', 'page_version']))->toBe(['public_phone' => null, 'signboard_phone' => null, 'page_version' => 1]);
 })->with(['la même personne' => [true], 'deux personnes' => [false]]);
+
+test('un nouveau numéro publié croise la décision sur le retrait : il paraît, et l’ancien ne revient pas', function (string $decision) {
+    $site = Campus::factory()->publiee()->create(['public_number' => 523484, 'public_slug' => 'nouveau-numero', 'public_phone' => '242060000041', 'public_phone_agreed_on' => '2026-10-02', 'signboard_phone' => '242060000042']);
+    $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $retrait = app(ProposerRubrique::class)->retirerEnUrgence($mandat->user, $site->id, 'telephone', '242060000041', 'Raison fictive', $mandat->id);
+    $accord = PublicationAgreement::factory()->for($site)->create(['membership_id' => $mandat->id, 'membership_revision' => $mandat->fresh()->revision, 'author_id' => $mandat->user_id,
+        'section' => RubriquePublique::Telephone, 'status' => 'verifie', 'verified_by' => $this->publieurs[1]->id, 'verified_at' => now(), 'payload' => ['numero' => '242060000043']])->fresh();
+    $accord->forceFill(['fingerprint' => $accord->empreinte()])->save();
+
+    [$publication, $reponse] = $this->jouerEnSimultane([
+        ['publier-accord', ['acteur' => $this->publieurs[0]->id, 'accord' => $accord->id, 'revision' => $accord->revision]],
+        ['decider-rubrique', ['acteur' => $this->publieurs[1]->id, 'site' => $site->id, 'demande' => $retrait->id, 'decision' => $decision]],
+    ]);
+
+    // Soit la décision passe avant la publication, soit elle apprend que la demande est déjà fermée : jamais les deux.
+    expect($publication['ok'])->toBeTrue(json_encode($publication))
+        ->and($retrait->refresh()->status)->toBe($reponse['ok'] && $decision === 'refuser' ? 'refusee' : 'remplacee')
+        ->and(app(PresenterSite::class)->handle($site->fresh(), [])['telephone'])->toBe('+242060000043')
+        ->and($site->fresh()->public_phone)->toBeNull();
+})->with(['refuser', 'approuver']);
 
 test('un ancien prix retiré par l’école dans deux onglets ne laisse qu’une décision', function () {
     $site = Campus::factory()->publiee()->create(['public_number' => 523484, 'public_slug' => 'ancien-prix']);
