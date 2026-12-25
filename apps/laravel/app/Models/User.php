@@ -102,6 +102,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
             })->exists();
     }
 
+    /** Les noms et les numéros privés des écoles et des relais : le seul endroit qui en décide. */
+    public function voitContactsPrives(): bool
+    {
+        return $this->roles()->where('guard_name', 'web')->whereIn('name', [Role::Administrateur->value, Role::Fondateur->value])->exists();
+    }
+
     /**
      * Tous les gestes permis, relus en une fois pour composer un menu : même règle que peutEnInterne().
      *

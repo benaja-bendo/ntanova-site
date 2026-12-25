@@ -70,6 +70,8 @@ final readonly class QuiAgit
             return match (true) {
                 $peut('relecture') && $peut('decision') && ! $item->participe($acteur) => new self('approuver'),
                 $seul && $rubrique && self::admissible($item) => new self('publier_seul'),
+                // Le vrai motif, à la place d'un geste que l'écran suivant refuserait.
+                $auteur && ! $item->membership_id && ! empty($droits['blocage']) => new self(null, $droits['blocage']),
                 $rubrique && $peut('relecture') && self::avecLaPage($item, $site) => new self('avec_la_page'),
                 $seul && ! $rubrique => new self(null, self::REFAIRE),
                 default => new self(null, self::DECIDER),

@@ -81,8 +81,8 @@ Route::middleware(['auth', 'verified', 'administration:publier'])->controller(Pu
     ->prefix('/admin/publication')->name('admin.publication.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/{proposition}/publier', 'publier')->middleware('retour.a-traiter')->whereUuid('proposition')->name('publier');
-        Route::post('/{site}/retirer', 'retirer')->whereUuid('site')->name('retirer');
-        Route::post('/{site}/reprendre', 'reprendre')->whereUuid('site')->name('reprendre');
+        Route::post('/{site}/retirer', 'retirer')->middleware('retour.a-traiter')->whereUuid('site')->name('retirer');
+        Route::post('/{site}/reprendre', 'reprendre')->middleware('retour.a-traiter')->whereUuid('site')->name('reprendre');
     });
 
 Route::get('/admin', TableauController::class)

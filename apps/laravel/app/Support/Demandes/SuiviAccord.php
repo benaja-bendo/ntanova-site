@@ -21,7 +21,7 @@ final readonly class SuiviAccord
         $suite = QuiAgit::accord($item, $acteur, $droits);
         $principal = match ($suite->geste) {
             'ouvrir' => new Geste('Ouvrir cet accord', isset($droits['place']) ? $droits['place']->sur(route('admin.accords.site', [$site, $item->section])) : route('admin.accords.site', [$site, $item->section]), lien: true),
-            'verifier' => new Geste('Valider la vérification', $action, $envoi + ['geste' => 'verifier'], 'Vérifie la portée de l’accord et chaque valeur auprès du bon établissement.'),
+            'verifier' => new Geste('Valider la vérification', $action, $envoi + ['geste' => 'verifier'], 'Vérifie la portée de l’accord et chaque valeur auprès du bon établissement.', ensuite: Geste::RESTE_A_PUBLIER),
             'publier' => new Geste('Publier cette version', $action, $envoi + ['geste' => 'publier']),
             default => null,
         };

@@ -78,6 +78,8 @@
 
     @if (! $mandat && $ecoleConfirme)<x-avant-correction :site="$site" attend/>@endif
 
+    @if ($blocage)<x-ui.message>{{ $blocage }}</x-ui.message>@endif
+
     <h2>Actuellement publié</h2>
     @if ($rubrique === 'identite')
         <article class="dossier">

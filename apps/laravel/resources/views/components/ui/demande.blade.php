@@ -37,6 +37,7 @@
             @if ($geste->annonce)<p>{{ $geste->annonce }}</p>@endif
             {{ $champs }}
             <x-ui.bouton :value="$geste->retrait ? 'retirer' : null">{{ $geste->libelle }}</x-ui.bouton>
+            @if ($geste->ensuite)<p class="indication">{{ $geste->ensuite }}</p>@endif
         </form>
     @elseif ($demande->attend)
         <p data-attend><strong>{{ $demande->attend }}</strong></p>

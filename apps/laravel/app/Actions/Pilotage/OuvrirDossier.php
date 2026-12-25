@@ -5,12 +5,15 @@ namespace App\Actions\Pilotage;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\PresenterSite;
 use App\Enums\Publication;
+use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\Demandes\Geste;
 use App\Support\Demandes\Place;
+use App\Support\Enseignement;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
 /**
@@ -56,25 +59,30 @@ final class OuvrirDossier
             ?? $toutes->firstWhere('empechement', null) ?? $toutes->first();
         $publique = $this->presenter->handle($site, []);
         $attentes = $this->rubriques->attentes($site);
-        $manques = $this->rubriques->manques($site, $publique, $gestes, $ici, $attentes);
+        $blocage = $this->blocage($site, $gestes, $ici);
+        // Ce qui bloque se dit avant toute saisie : aucun lien vers un écran qui refuserait à la fin.
+        $corriger = $blocage === null ? $gestes : [];
+        $manques = $this->rubriques->manques($site, $publique, $corriger, $ici, $attentes);
         $place = array_filter(['page' => $lignes->currentPage() > 1 ? $lignes->currentPage() : null, 'dossier' => $site->id, 'venue' => $venue]);
 
         return [
             'etat' => $this->etat($site),
             'publique' => $publique,
-            'groupes' => $this->rubriques->groupes($site, $publique, $gestes, $ici, $attentes),
+            'groupes' => $this->rubriques->groupes($site, $publique, $corriger, $ici, $attentes),
             'manques' => $manques,
-            'aUnCompte' => $this->representation->aUnCompte($site),
+            // La demande ouverte est parfois ce qui bloque : son bouton y mène déjà.
+            'blocage' => $blocage === null ? null : ['lien' => in_array(strtok((string) $ouverte?->cle, '.'), ['gouvernance', 'representation'], true) ? null : $blocage['lien']] + $blocage,
             'lignes' => $lignes,
             'ouverte' => $ouverte,
             'demande' => $ouverte === null ? null : $this->ouvrir->handle($ouverte, $acteur, $gestes, $place + ['suite' => $this->demandes->voisine($acteur, $gestes, null, $ouverte->cle, $site)]),
             'choisir' => fn (string $cle): string => (new Place(page: $place['page'] ?? null, demande: $cle, dossier: $site->id, venue: $venue))->ouverte().'#decision',
             // Une décision vient de le dire, ou une erreur : pas une phrase de plus.
             'dejaTraitee' => isset($adresse['demande']) && $choisie === null && ! $request->session()->has('errors') && ! $request->session()->has('status'),
-            'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici, $manques) : null,
+            'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici, $manques, $blocage) : null,
             'chezEcole' => $this->ecoles->pourSite($site, in_array('publier', $gestes, true)),
             'ici' => $ici,
-            'comptes' => SchoolMembership::query()->enCours()->covering($site)->with('user:id,name')->oldest()->get(),
+            'comptes' => $comptes = SchoolMembership::query()->enCours()->covering($site)->with('user:id,name')->oldest()->get(),
+            'compte' => $this->compte($site, $comptes),
             'invitations' => SchoolInvitation::query()->encoreOffertes()->where('institution_id', $site->institution_id)
                 ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))->get(['id', 'role', 'expires_at']),
             'gestes' => $gestes,
@@ -101,6 +109,52 @@ final class OuvrirDossier
         return $origine;
     }
 
+    /**
+     * Ce qui empêche de compléter cette page, et où le régler pour qui en a le droit.
+     *
+     * @param  list<string>  $gestes
+     * @return array{motif: string, lien: ?Geste}|null
+     */
+    private function blocage(Campus $site, array $gestes, Place $ici): ?array
+    {
+        // Page retirée ou espace fermé : c'est cela qu'il faut dire, et rien ne s'ouvre déjà.
+        if ($site->publication === Publication::Retiree || $site->private_status !== 'ouvert' || ! $blocage = $this->representation->blocage($site)) {
+            return null;
+        }
+        if (! in_array('acces', $gestes, true)) {
+            return ['motif' => $blocage['motif'].' La personne qui gère les accès doit s’en occuper.', 'lien' => null];
+        }
+        [$libelle, $adresse] = match ($blocage['nature']) {
+            'desaccord' => ['Voir le désaccord', route('admin.gouvernance.voir', $site->institution_id)],
+            'representation' => ['Voir sa demande', route('admin.representation.index')],
+            'invitation' => ['Voir l’invitation', route('admin.invitations.index')],
+            default => ['Voir qui dirige l’école', route('admin.gouvernance.voir', $site->institution_id)],
+        };
+
+        return ['motif' => $blocage['motif'], 'lien' => new Geste($libelle, $ici->sur($adresse), lien: true)];
+    }
+
+    /**
+     * Qui représente l'école, par sa fonction seulement : le nom reste dans le bloc privé.
+     *
+     * @param  Collection<int, SchoolMembership>  $comptes
+     * @return array{phrase: string, ton: string}
+     */
+    private function compte(Campus $site, Collection $comptes): array
+    {
+        if (! $this->representation->aUnCompte($site)) {
+            return ['phrase' => 'L’école n’a pas de compte', 'ton' => 'incomplet'];
+        }
+        $actifs = $comptes->filter(fn (SchoolMembership $m): bool => $m->etatLisible() === 'Actif')->sortBy(fn (SchoolMembership $m): int => $m->role === RoleEcole::Directeur ? 0 : 1)->unique('user_id');
+        if ($premier = $actifs->first()) {
+            $autres = $actifs->count() - 1;
+
+            return ['phrase' => 'L’école a un compte · '.$premier->role->libelle().($autres ? ' et '.Enseignement::nombre($autres, 'autre', 'autres') : ''), 'ton' => 'publie'];
+        }
+
+        return ['phrase' => $comptes->isEmpty() ? 'Compte de l’école pas encore ouvert' : 'Compte de l’école suspendu', 'ton' => 'incomplet'];
+    }
+
     /** @return array{familles: string, libelle: string, ton: string, enLigne: bool} */
     private function etat(Campus $site): array
     {
@@ -121,17 +175,18 @@ final class OuvrirDossier
      *
      * @param  list<string>  $gestes
      * @param  array<string, array{bouton: string, adresse: ?string}>  $manques
-     * @return array{phrase: ?string, geste: ?Geste, attend: ?string}
+     * @param  array{motif: string, lien: ?Geste}|null  $blocage
+     * @return array{phrase: ?string, geste: ?Geste, attend: ?string, reprendre: bool}
      */
-    private function ensuite(Campus $site, array $gestes, Place $ici, array $manques): array
+    private function ensuite(Campus $site, array $gestes, Place $ici, array $manques, ?array $blocage): array
     {
-        $dire = fn (?string $phrase, ?Geste $geste = null, ?string $attend = null): array => compact('phrase', 'geste', 'attend');
+        $dire = fn (?string $phrase, ?Geste $geste = null, ?string $attend = null, bool $reprendre = false): array => compact('phrase', 'geste', 'attend', 'reprendre');
         $relire = in_array('relire', $gestes, true);
         $vers = fn (string $libelle, string $route): Geste => new Geste($libelle, $ici->sur(route($route, $site)), lien: true);
 
         if ($site->publication === Publication::Retiree) {
             return in_array('publier', $gestes, true)
-                ? $dire('Cette page est retirée : les familles ne voient plus cette école. Pour la reprendre en brouillon, ouvre « Gestes rares », plus bas.')
+                ? $dire('Cette page est retirée : les familles ne voient plus cette école. Tu peux la reprendre en brouillon, puis la compléter et la publier de nouveau.', reprendre: true)
                 : $dire('Cette page est retirée : les familles ne voient plus cette école.', null, 'Une autre personne doit la reprendre en brouillon.');
         }
         if ($site->private_status !== 'ouvert') {
@@ -141,8 +196,8 @@ final class OuvrirDossier
             return $relire ? $dire('Si tu prépares une correction, l’école la confirme avant toute publication.', $vers('Préparer une correction', 'admin.rubriques.ma-page'))
                 : $dire(null, null, 'Une autre personne doit préparer la correction.');
         }
-        if ($motif = $this->representation->motifBlocage($site)) {
-            return $dire(null, null, $motif);
+        if ($blocage) {
+            return $blocage['lien'] ? $dire($blocage['motif'], $blocage['lien']) : $dire(null, null, $blocage['motif']);
         }
         if (! $relire) {
             return $dire(null, null, 'Une autre personne doit compléter cette page.');

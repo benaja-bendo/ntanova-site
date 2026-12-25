@@ -2,6 +2,7 @@
 @if ($manques)
     <section data-bloc="manques" aria-labelledby="titre-manques">
         <h2 id="titre-manques">Ce qui manque aux familles</h2>
+        @if ($blocage)<p>Rien ne s’ajoute tant que ce point n’est pas réglé.</p>@endif
         <ul class="dossier manques-dossier">
             @foreach ($manques as $cle => $manque)
                 <li data-manque="{{ $cle }}">

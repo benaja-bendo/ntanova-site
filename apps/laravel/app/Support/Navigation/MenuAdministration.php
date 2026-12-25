@@ -4,6 +4,7 @@ namespace App\Support\Navigation;
 
 use App\Enums\Role;
 use App\Models\User;
+use App\Support\Demandes\Place;
 use Illuminate\Http\Request;
 
 /** Les entrées suivent les droits exigés par les routes : le serveur les vérifie encore à l'ouverture. */
@@ -114,11 +115,13 @@ final class MenuAdministration
         ];
         $adresses = ['a-traiter' => 'admin', 'ecoles' => 'admin.catalogue.index', 'messages' => 'admin.messages.index', 'historique' => 'admin.historique', 'trafic' => 'admin.trafic.index'];
         $entrees = [];
+        // Un écran ouvert depuis le dossier d'une école reste dans « Écoles », quel que soit son sujet.
+        $ecole = $ouvertes['ecoles'] && ($request->routeIs('admin.rubriques.ma-page') || Place::portee($request)?->dossier !== null);
         foreach (array_keys(array_filter($ouvertes)) as $cle) {
             [$libelle, $icone, $routes] = self::ENTREES[$cle];
             $url = isset($adresses[$cle]) ? route($adresses[$cle]) : route('admin.groupe', $cle);
             $dedans = $request->routeIs($routes) || ($request->routeIs('admin.groupe') && $request->route('groupe') === $cle);
-            $entrees[$cle] = new Entree($cle, $libelle, $url, $icone, Cadre::courant($request, $url, $dedans));
+            $entrees[$cle] = new Entree($cle, $libelle, $url, $icone, $ecole ? ($cle === 'ecoles' ? 'true' : null) : Cadre::courant($request, $url, $dedans));
         }
 
         return $entrees;

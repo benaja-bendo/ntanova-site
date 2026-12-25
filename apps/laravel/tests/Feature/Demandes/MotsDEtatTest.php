@@ -74,6 +74,8 @@ test('aucun état en base ne s’affiche avec son nom technique', function () {
 });
 
 test('la même demande porte le même mot sur chaque écran, de l’envoi à la publication', function () {
+    // En milieu de journée : tard le soir, le prochain contrôle tombe demain et la phrase dit « le … à ».
+    $this->travelTo(now('Africa/Brazzaville')->setTime(12, 0));
     $site = Campus::factory()->publiee()->create(['public_slug' => 'centre', 'public_number' => 610090, 'shifts' => ['matin']]);
     $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
     $agent = agentInterne();

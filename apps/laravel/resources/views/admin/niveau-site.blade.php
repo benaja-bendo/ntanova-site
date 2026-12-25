@@ -25,9 +25,9 @@
     @endif
 
     @if ($niveau->niveau !== NiveauPage::Tenue)
-        <h3>Pour passer au niveau {{ $aUnCompte || $niveau->niveau === NiveauPage::Verifiee ? 4 : 3 }}</h3>
+        <h3>{{ $aUnCompte && $niveau->niveau !== NiveauPage::Verifiee ? 'Pour faire monter le niveau' : 'Pour passer au niveau '.($niveau->niveau === NiveauPage::Verifiee ? 4 : 3) }}</h3>
         @if ($aUnCompte)
-            <p>L’école a un compte : demande à la direction de confirmer sa page dans son espace, avec « Confirmer la page ».</p>
+            <p>L’école a un compte : demande à la direction de confirmer sa page dans son espace, avec « Confirmer la page ». Son oui mène directement au niveau 4.</p>
         @elseif ($niveau->niveau === NiveauPage::Verifiee)
             <p>Invite la direction à ouvrir son compte. Elle confirmera ensuite sa page elle-même.</p>
         @elseif ($suite['obstacle'])
@@ -84,13 +84,14 @@
         </details>
     @endif
     @if ($oui?->note() && $peutNoterOui)
-        <details @if ($errors->has('motif')) open @endif>
+        @php($annule = $errors->has('motif') && old('geste_page') === null)
+        <details @if ($annule) open @endif>
             <summary>Annuler ce oui, noté par erreur</summary>
             <form method="post" action="{{ route('admin.catalogue.oui.annuler', [$site, $oui]) }}">
                 @csrf
                 <label for="oui_motif">Pourquoi (obligatoire, gardé en privé)</label>
-                <input id="oui_motif" name="motif" minlength="3" maxlength="300" value="{{ old('motif') }}" required>
-                <x-erreur champ="motif" viser/>
+                <input id="oui_motif" name="motif" minlength="3" maxlength="300" value="{{ $annule ? old('motif') : '' }}" required>
+                @if ($annule)<x-erreur champ="motif" viser/>@endif
                 <button value="retirer">Annuler ce oui</button>
             </form>
         </details>

@@ -76,7 +76,7 @@ final readonly class SuiviRubrique
             default => match ($suite->geste) {
                 'transmettre' => new Geste('Envoyer à l’école', $action, $agir + ['geste' => 'transmettre'], 'Cette école a maintenant un compte : c’est elle qui confirme.'),
                 'repondre' => new Geste('Répondre', $action, $agir + ['geste' => 'repondre']),
-                'approuver' => new Geste('Approuver', $action, $agir + ['geste' => 'approuver']),
+                'approuver' => new Geste('Approuver', $action, $agir + ['geste' => 'approuver'], ensuite: $retrait ? Geste::RESTE_A_RETIRER : Geste::RESTE_A_PUBLIER),
                 'publier_seul' => new Geste(match (true) {
                     $retrait => 'Retirer de la page',
                     $photo !== null => 'Publier cette photo',

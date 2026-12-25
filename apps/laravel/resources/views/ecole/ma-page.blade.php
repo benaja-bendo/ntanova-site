@@ -2,21 +2,21 @@
 @use('App\Models\CampusSectionProposal')
 @use('App\Models\ProgramProposal')
 @use('App\Support\AdressesEcole')
+@use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
+@use('App\Support\TelephoneCongo')
 @php
     $apercuUrl = AdressesEcole::apercuFamille($site, $mandat);
     $urgentUrl = AdressesEcole::retraitUrgent($site, $mandat);
 @endphp
-<x-mise-en-page :mandat="$mandat" :titre="'Ma page · '.$site->displayName()" :ecole="$site->institution">
+<x-mise-en-page :mandat="$mandat" :titre="$mandat ? 'Ma page · '.$site->displayName() : 'Corriger la page · '.$site->institution->name" :ecole="$site->institution">
     @if ($mandat)
         <x-contexte :mandat="$mandat"/>
     @else
-        <p><a class="lien-compte" href="{{ route('admin.catalogue.index') }}">Catalogue</a> · <a href="{{ route('admin.rubriques.index') }}">Toutes les rubriques (administration)</a></p>
-        <p class="contexte">
-            <strong>Mode préparation assistée NTanova</strong> (préparer ou aider sur cette page, sous identité NTanova, sans mandat école)
-            · {{ $site->institution->name }} · {{ $site->displayName() }}
-            @if ($site->public_number) · nº {{ $site->public_number }} @else · Brouillon (non publié) @endif
-        </p>
+        <p class="contexte">{{ $site->displayName() }}@if ($site->public_number) · nº {{ $site->public_number }}@else · Page pas encore en ligne @endif</p>
+        @if (! Place::portee(request()) && auth()->user()->peutEnInterne('decider'))
+            <p><a class="lien-compte" href="{{ route('admin.catalogue.site', $site) }}">Dossier de l’école</a></p>
+        @endif
     @endif
 
     @if ($masques)
@@ -43,19 +43,27 @@
         </section>
     @endif
 
-    <p class="indication">Chaque modification envoyée ici est relue par NTanova avant de paraître sur la page publique.</p>
+    @if ($mandat)
+        <p class="indication">Chaque modification envoyée ici est relue par NTanova avant de paraître sur la page publique.</p>
+    @elseif ($ecoleConfirme)
+        <p>L’école confirme chaque correction avant qu’elle paraisse.</p>
+    @elseif ($blocageRepresentation)
+        <x-ui.message>{{ $blocageRepresentation }}</x-ui.message>
+    @else
+        <p>Choisis ce que tu veux corriger. Rien ne paraît sans une décision de NTanova.</p>
+    @endif
 
     <div class="ma-page-barre">
         @if ($estPubliee)
             <x-ui.bouton href="{{ $apercuUrl }}">Aperçu famille</x-ui.bouton>
             <x-ui.bouton href="{{ $site->adressePublique() }}/" second>Voir la page publique</x-ui.bouton>
         @else
-            <x-ui.bouton href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</x-ui.bouton>
+            <x-ui.bouton href="{{ Place::garder(route('admin.catalogue.publier.voir', $site)) }}">Préparer la première publication</x-ui.bouton>
         @endif
         @if ($mandat && $site->public_number)
             <x-ui.bouton href="{{ AdressesEcole::historique($site, $mandat) }}" second>Historique des modifications</x-ui.bouton>
         @elseif (! $mandat)
-            <x-ui.bouton href="{{ route('admin.historique', ['site' => $site->id]) }}" second>Historique des modifications</x-ui.bouton>
+            <x-ui.bouton href="{{ Place::garder(route('admin.historique', ['site' => $site->id])) }}" second>Historique des modifications</x-ui.bouton>
         @endif
         @if ($peutConfirmer)
             <x-ui.bouton href="{{ AdressesEcole::confirmer($site, $mandat) }}" second>Confirmer la page</x-ui.bouton>
@@ -134,7 +142,7 @@
                     @csrf
                     <input type="hidden" name="rubrique" value="telephone">
                     <input type="hidden" name="cible" value="{{ $telephoneRetirable }}">
-                    <p><strong>Numéro public actuel :</strong> +{{ $telephoneRetirable }}</p>
+                    <p><strong>Numéro public actuel :</strong> {{ TelephoneCongo::lisible($telephoneRetirable) ?? $telephoneRetirable }}</p>
                     <label for="urgent-tel-motif">Pourquoi retirer ce numéro en urgence ?</label>
                     <textarea id="urgent-tel-motif" name="motif" rows="2" minlength="3" maxlength="500" required></textarea>
                     <button type="submit" value="retirer">Retirer le numéro en urgence</button>

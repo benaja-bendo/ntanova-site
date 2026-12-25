@@ -42,6 +42,7 @@
             'depuisFile' => true,
             'sansRepresentation' => $representation->estSansRepresentation($item->campus),
             'ecoleConfirme' => $representation->ecoleConfirme($item->campus),
+            'blocage' => $representation->blocage($item->campus)['motif'] ?? null,
         ])
     @empty
         <x-ui.vide>Aucune proposition en cours.</x-ui.vide>

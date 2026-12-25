@@ -18,7 +18,8 @@
         <p class="ligne-lieu">{{ implode(' · ', $lieu) ?: 'Lieu à préciser' }}</p>
         <p class="tete-etats">
             <x-ui.etat :ton="$etat['ton']">{{ $etat['libelle'] }}</x-ui.etat>
-            <x-ui.etat :ton="$aUnCompte ? 'publie' : 'incomplet'">{{ $aUnCompte ? 'L’école a un compte' : 'L’école n’a pas de compte' }}</x-ui.etat>
+            {{-- La fonction mène au bloc privé, où se lit le nom. --}}
+            <a class="tete-compte" href="#prive"><x-ui.etat :ton="$compte['ton']">{{ $compte['phrase'] }}</x-ui.etat></a>
             @if ($lignes->total())<x-ui.etat>{{ Enseignement::nombre($lignes->total(), 'demande à traiter', 'demandes à traiter') }}</x-ui.etat>@endif
         </p>
     </div>

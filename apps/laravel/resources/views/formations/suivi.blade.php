@@ -10,7 +10,7 @@
     $interne = ! $mandat;
     $suivi = SuiviFormation::pour($item, $site, $mandat, auth()->user(), [
         'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'suffixe' => $suffixe ?? '',
-        'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => $ecoleConfirme ?? false,
+        'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => $ecoleConfirme ?? false, 'blocage' => $blocage ?? null,
     ]);
     // Un motif refusé revient dans son champ, et seulement dans celui-là.
     $ecrit = old('demande') === $item->id ? [old('geste') => (string) old('message')] : [];

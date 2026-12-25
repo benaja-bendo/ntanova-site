@@ -219,14 +219,15 @@ it('F04.3 : le dossier d’un site réunit provenance, manques, suivis anti-doub
         ->assertSeeText('Répertoire fictif municipal')
         ->assertSeeText('Une mission terrain est déjà ouverte sur ce site')
         ->assertDontSeeText('M. Secrétaire Privé')
-        ->assertDontSeeText('242068887766');
+        ->assertDontSeeText('242068887766')
+        ->assertDontSeeText('+242 06 888 77 66');
 
     // Un administrateur voit les contacts privés
     $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))
         ->get(route('admin.catalogue.site', $site))
         ->assertOk()
         ->assertSeeText('M. Secrétaire Privé')
-        ->assertSeeText('242068887766');
+        ->assertSeeText('+242 06 888 77 66');
 });
 
 it('F04.4 : la simulation d’impact structurel mesure tous les objets touchés sans jamais modifier la base', function () {

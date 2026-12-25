@@ -30,6 +30,8 @@ final class RetourATraiter
 
     private const CHANGEE = 'Cette demande a changé entre-temps. Rien d’autre n’a été enregistré.';
 
+    private const PAGE_CHANGEE = 'Cette page a changé entre-temps. Rien n’a été enregistré. Relis-la, puis recommence.';
+
     public function __construct(private readonly DemandesATraiter $demandes) {}
 
     /**
@@ -47,8 +49,8 @@ final class RetourATraiter
         $derniere = $request->session()->get(self::MEMOIRE);
         // Le bouton suivant arrive à la place du premier : un second appui ne doit ni publier, ni décider de la demande d'après.
         if (! $masques && is_array($derniere) && now()->getPreciseTimestamp(3) - $derniere['instant'] < self::PAUSE * 1000) {
-            return redirect($place->ouverte())->with('status', $derniere['message'])
-                ->withErrors(['demande' => 'Deux appuis trop rapprochés. Seul ton premier appui a compté. Relis cette demande, puis appuie de nouveau.']);
+            return $this->rouvrir($request, $place)->with('status', $derniere['message'])
+                ->withErrors(['demande' => 'Deux appuis trop rapprochés. Seul ton premier appui a compté. '.($place->demande === null ? 'Relis cette page' : 'Relis cette demande').', puis appuie de nouveau.']);
         }
 
         // Le nom se lit avant : une fois décidée, la demande n'est plus dans la liste. Un dossier ne parle que d'une école.
@@ -59,7 +61,7 @@ final class RetourATraiter
             return $this->depuisEcran($request, $reponse, $ecran, $nom);
         }
         if ($reponse->getStatusCode() === Response::HTTP_CONFLICT) {
-            return redirect($place->ouverte())->withErrors(['demande' => self::CHANGEE]);
+            return $this->rouvrir($request, $place)->withErrors(['demande' => $place->demande === null ? self::PAGE_CHANGEE : self::CHANGEE]);
         }
         if (! $reponse instanceof RedirectResponse || ! $request->user()) {
             return $reponse;
@@ -92,7 +94,7 @@ final class RetourATraiter
     /**
      * Ce qu'une adresse de décision emporte pour revenir au bon endroit.
      *
-     * @param  array{filtre?: ?string, page?: ?int, demande: string, suite?: ?string, dossier?: string, venue?: string}  $place
+     * @param  array{filtre?: ?string, page?: ?int, demande?: string, suite?: ?string, dossier?: string, venue?: string}  $place
      */
     public static function suffixe(array $place): string
     {
@@ -155,6 +157,14 @@ final class RetourATraiter
         $dehors = $ligne->adresse !== null && ! str_contains($cible, '#') && Str::startsWith(strtok($ligne->adresse, '?#').'', strtok($cible, '?').'/');
 
         return $reponse->setTargetUrl($place->sur($dehors ? (string) $ligne->adresse : $cible));
+    }
+
+    /** Un geste sur la page entière garde ce qui a été écrit ; une demande se relit d'abord telle qu'elle est. */
+    private function rouvrir(Request $request, Place $place): RedirectResponse
+    {
+        $retour = redirect($place->ouverte());
+
+        return $place->demande === null ? $retour->withInput(array_filter($request->except('_token'), is_string(...))) : $retour;
     }
 
     /** Une erreur posée par ce geste, pas celle d'une page précédente. */

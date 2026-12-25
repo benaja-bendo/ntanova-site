@@ -4,7 +4,7 @@
 @use('App\Support\MotsDuDossier')
 @use('App\Support\TelephoneCongo')
 {{-- Rien d'ici ne paraît sur la page publique. Un cadre en pointillés, pour que cela se voie sans lire. --}}
-<section class="prive-dossier" data-bloc="prive" aria-labelledby="titre-prive">
+<section class="prive-dossier" id="prive" data-bloc="prive" aria-labelledby="titre-prive">
     <h2 id="titre-prive"><x-public.icone nom="acces"/>Privé, visible par NTanova seulement</h2>
     <dl>
         <div><dt>Qui représente l’école</dt>
@@ -28,7 +28,7 @@
         </div>
         <div><dt>D’où vient la position</dt><dd>{{ $site->latitude !== null && $site->longitude !== null ? MotsDuDossier::position($site->position_source) : 'Pas encore de position' }}</dd></div>
         @if ($peutVoirContactsPrives && $site->signboard_phone && $publique['telephone'] !== '+'.$site->signboard_phone)
-            <div><dt>Numéro lu sur l’enseigne, pas affiché</dt><dd>+{{ $site->signboard_phone }}</dd></div>
+            <div><dt>Numéro lu sur l’enseigne, pas affiché</dt><dd>{{ TelephoneCongo::lisible($site->signboard_phone) ?? $site->signboard_phone }}</dd></div>
         @endif
         @if ($diagnostic['expirations'] !== [])
             <div><dt>Accords à revoir</dt>
@@ -41,7 +41,7 @@
         @if ($missions->isNotEmpty())
             <div><dt>Missions des relais</dt>
                 @foreach ($missions as $mission)
-                    <dd>{{ $mission->title }} · {{ MotsDuDossier::mission($mission->status) }} · {{ $mission->relais?->name ?? 'Relais' }} · {{ Enseignement::date($mission->created_at) }}</dd>
+                    <dd>{{ $mission->title }} · {{ MotsDuDossier::mission($mission->status) }} · {{ $peutVoirContactsPrives ? $mission->relais?->name ?? 'Relais' : 'Relais' }} · {{ Enseignement::date($mission->created_at) }}</dd>
                 @endforeach
             </div>
         @endif
@@ -49,12 +49,12 @@
             <div><dt>Relevés et signalements</dt>
                 @foreach ($signalements as $releve)
                     <dd>
-                        <a href="{{ route('admin.signalements.examiner', $releve) }}">{{ SchoolReport::SOURCES[$releve->origin] ?? 'Relevé' }}, {{ Enseignement::date($releve->created_at) }}</a>
+                        <a href="{{ $ici->sur(route('admin.signalements.examiner', $releve)) }}">{{ SchoolReport::SOURCES[$releve->origin] ?? 'Relevé' }}, {{ Enseignement::date($releve->created_at) }}</a>
                         · {{ SchoolReport::ETATS[$releve->status] ?? 'État non précisé' }}
                         @if ($peutVoirContactsPrives)
                             @foreach ($releve->contacts as $contact)
                                 @php($personne = $contact->details)
-                                <br>{{ $personne['nom'] ?? 'Contact' }} ({{ SchoolReportContact::FONCTIONS[$personne['fonction'] ?? ''] ?? 'Direction' }})@if (! empty($personne['accord']) && filled($personne['whatsapp'] ?? null)) : +{{ $personne['whatsapp'] }}@endif
+                                <br>{{ $personne['nom'] ?? 'Contact' }} ({{ SchoolReportContact::FONCTIONS[$personne['fonction'] ?? ''] ?? 'Direction' }})@if (! empty($personne['accord']) && filled($personne['whatsapp'] ?? null)) : {{ TelephoneCongo::lisible($personne['whatsapp']) ?? $personne['whatsapp'] }}@endif
                             @endforeach
                         @endif
                     </dd>

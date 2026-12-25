@@ -12,6 +12,7 @@ use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Support\Demandes\Place;
 use App\Support\Enseignement;
+use App\Support\TelephoneCongo;
 use Illuminate\Support\Str;
 
 /**
@@ -49,7 +50,7 @@ final class RubriquesDuDossier
                 'places_effectifs' => $this->compte($publique['capacites'], 'renseignement', 'renseignements'),
             ],
             'Inscriptions et contacts' => [
-                'telephone' => $publique['telephone'],
+                'telephone' => TelephoneCongo::lisible($publique['telephone']) ?? $publique['telephone'],
                 'frais' => $this->prix($publique),
                 'admissions' => $this->liste($publique['inscriptions']->pluck('school_year')->all()),
             ],
@@ -115,10 +116,17 @@ final class RubriquesDuDossier
      * @return array<string, string> */
     public function attentes(Campus $site): array
     {
+        return array_map(fn (bool $chezEcole): string => $chezEcole ? 'Changement chez l’école' : 'Changement en attente', $this->chezEcole($site));
+    }
+
+    /** Vrai quand l'école doit répondre, faux quand NTanova doit agir.
+     * @return array<string, bool> */
+    public function chezEcole(Campus $site): array
+    {
         $dit = [];
         $noter = function (string $cle, bool $chezEcole) use (&$dit): void {
             // Ce qui attend NTanova passe devant : c'est ce que la personne peut faire avancer.
-            $dit[$cle] = $chezEcole ? $dit[$cle] ?? 'Changement chez l’école' : 'Changement en attente';
+            $dit[$cle] = $chezEcole && ($dit[$cle] ?? true);
         };
         foreach (CampusSectionProposal::query()->where('campus_id', $site->id)->whereIn('status', CampusSectionProposal::EN_COURS)->get(['id', 'section', 'status', 'membership_id']) as $item) {
             $noter($item->section, $item->status === 'a_confirmer' || ($item->status === 'precision' && $item->membership_id !== null));

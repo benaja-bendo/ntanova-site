@@ -26,7 +26,7 @@
     @endif
     <h2>Suivi des propositions</h2>
     @forelse ($propositions as $item)
-        @include('formations.suivi', ['site' => $item->campus, 'ecoleConfirme' => $representation->ecoleConfirme($item->campus)])
+        @include('formations.suivi', ['site' => $item->campus, 'ecoleConfirme' => $representation->ecoleConfirme($item->campus), 'blocage' => $representation->blocage($item->campus)['motif'] ?? null])
     @empty
         <x-ui.vide>Aucune proposition en attente.</x-ui.vide>
     @endforelse

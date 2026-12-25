@@ -85,6 +85,8 @@ it('F02.1 : portée commune sur multisite (ETB-03), statut exact sur brouillon e
 });
 
 it('F02.2 : aperçu fidèle (Conversation, 18 h 30, Groupe complet, prévisualisation brouillon) et constat sans faux succès', function () {
+    // En milieu de journée : tard le soir, le prochain contrôle tombe demain et la phrase dit « le … à ».
+    $this->travelTo(now('Africa/Brazzaville')->setTime(12, 0));
     $site = Campus::factory()->publiee()->create([
         'label' => 'Centre Anglais ETB-02',
         'public_number' => 720201,

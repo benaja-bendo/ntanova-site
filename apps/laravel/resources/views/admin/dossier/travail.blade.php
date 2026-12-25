@@ -24,12 +24,17 @@
         <x-ui.bloc data-ensuite>
             <p><strong>Rien n’attend ta décision ici.</strong></p>
             @if ($ensuite['phrase'])<p>{{ $ensuite['phrase'] }}</p>@endif
-            @if ($ensuite['geste'])
+            @if ($ensuite['reprendre'])
+                @include('admin.dossier.visibilite', ['mode' => 'reprendre', 'second' => false])
+            @elseif ($ensuite['geste'])
                 <p data-principal><x-ui.bouton :href="$ensuite['geste']->adresse">{{ $ensuite['geste']->libelle }}</x-ui.bouton></p>
             @elseif ($ensuite['attend'])
                 <p data-attend><strong>{{ $ensuite['attend'] }}</strong></p>
             @endif
         </x-ui.bloc>
+    @endif
+    @if ($blocage && $ouverte)
+        <x-ui.message>{{ $blocage['motif'] }} @if ($blocage['lien'])<a href="{{ $blocage['lien']->adresse }}">{{ $blocage['lien']->libelle }}</a>@endif</x-ui.message>
     @endif
 </section>
 

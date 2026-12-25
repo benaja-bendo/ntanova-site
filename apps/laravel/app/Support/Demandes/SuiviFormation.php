@@ -62,7 +62,7 @@ final readonly class SuiviFormation
                 'contacter' => $agir('Enregistrer le contact effectué', 'contacter'),
                 'recueillir' => $agir('Consigner la réponse', 'recueillir'),
                 'completer' => new Geste('Préparer la modification avec cette réponse', route('admin.formations.completer', [$site, $item]), lien: true),
-                'approuver' => $agir('Accepter la proposition', 'approuver'),
+                'approuver' => new Geste('Accepter la proposition', $action, $envoi + ['geste' => 'approuver'], ensuite: in_array($item->operation, ['retirer', 'retirer_groupe'], true) ? Geste::RESTE_A_RETIRER : Geste::RESTE_A_PUBLIER),
                 'publier' => new Geste('Publier sur la page publique', route('admin.formations.publier', [$site, $item]).$suffixe, $envoi,
                     ($statut === 'confirmee' ? 'Confirmé par l’école' : 'Accepté').', pas encore en ligne.', 'publier-'.$item->id),
                 default => null,

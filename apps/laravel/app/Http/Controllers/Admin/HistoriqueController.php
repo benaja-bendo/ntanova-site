@@ -354,7 +354,8 @@ final class HistoriqueController extends Controller
         );
 
         $acteursIds = $entreesOrdonnees->pluck('auteur_id')->merge($entreesOrdonnees->pluck('decideur_id'))->filter()->unique()->values();
-        $acteurs = User::query()->whereIn('id', $acteursIds)->pluck('name', 'id');
+        // Sans le droit de voir les contacts privés, l'historique dit la fonction, jamais le nom.
+        $acteurs = $acteur->voitContactsPrives() ? User::query()->whereIn('id', $acteursIds)->pluck('name', 'id') : null;
 
         $siteFiltre = $siteId !== '' ? Campus::query()->with('institution:id,name')->find($siteId) : null;
 

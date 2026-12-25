@@ -426,11 +426,11 @@ it('F01.4 : les deux entrées de l’éditeur commun distinguent l’acteur rée
         'role' => RoleEcole::Directeur,
     ]);
 
-    // Entrée NTanova : clairement identifiée sans mandat école, tracée dans assistance_page
+    // Entrée NTanova : l’école est nommée et confirme, l’agent n’a aucun mandat, tracée dans assistance_page
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))
         ->get(route('admin.rubriques.ma-page', $site))
         ->assertOk()
-        ->assertSeeText('sous identité NTanova, sans mandat école');
+        ->assertSeeText('Corriger la page · '.$site->institution->name)->assertSeeText('L’école confirme chaque correction');
 
     // L'agent NTanova ne reçoit aucun mandat et ne peut pas accéder à l'équipe ni émettre un accord scolaire
     expect(SchoolMembership::query()->where('user_id', $fondateur->id)->exists())->toBeFalse();

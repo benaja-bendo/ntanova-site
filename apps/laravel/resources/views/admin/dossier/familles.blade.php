@@ -1,6 +1,9 @@
 {{-- Ce que la page publique montre aujourd'hui, et rien de privé. Chaque ligne s'ouvre pour être corrigée. --}}
 <section data-bloc="familles" aria-labelledby="titre-familles">
     <h2 id="titre-familles"><x-public.icone nom="oeil"/>{{ $etat['familles'] }}</h2>
+    @if ($niveau)
+        <p class="niveau-dossier"><a href="#niveau"><x-niveau :niveau="$niveau->niveau"/> <span>Niveau {{ $niveau->niveau->rang() }} sur 4</span></a></p>
+    @endif
     <div class="dossier rubriques-dossier">
         @foreach ($groupes as $titre => $rubriques)
             <h3>{{ $titre }}</h3>

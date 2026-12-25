@@ -22,7 +22,14 @@ use Illuminate\Validation\ValidationException;
  */
 final class VerifierRepresentationSite
 {
-    private const COMPTE = 'Cette école a un compte : c’est à elle de confirmer.';
+    /** Ce qui empêche NTanova de décider seule, du plus fort au plus léger. */
+    private const MOTIFS = [
+        'compte' => 'Cette école a un compte : c’est à elle de confirmer.',
+        'promoteur' => 'Cette école a un promoteur enregistré : c’est à lui de confirmer.',
+        'representation' => 'Une personne demande à représenter cette école. Traite d’abord sa demande.',
+        'desaccord' => 'Un désaccord est ouvert sur cette école. Rien ne se publie sans elle tant qu’il dure.',
+        'invitation' => 'Une invitation attend la réponse de cette école. Attends sa réponse, ou annule l’invitation.',
+    ];
 
     /** Un accès suspendu ou à venir reste un compte : personne ne décide à la place de cette école. */
     public function aUnCompte(Campus $site): bool
@@ -69,27 +76,39 @@ final class VerifierRepresentationSite
 
     public function motifBlocage(Campus $site): ?string
     {
-        return $this->motifs(new Collection([$site]))[$site->id];
+        return self::MOTIFS[$this->natures(new Collection([$site]))[$site->id] ?? ''] ?? null;
     }
 
     /**
-     * Le premier motif de chaque site, ou rien. Une lecture par sorte de motif, jamais une par site.
+     * Ce qui bloque, avec sa nature pour y mener ; rien quand l'école confirme elle-même : la correction part alors chez elle.
+     *
+     * @return array{nature: string, motif: string}|null
+     */
+    public function blocage(Campus $site): ?array
+    {
+        $nature = $this->natures(new Collection([$site]))[$site->id];
+
+        return $nature === null || ($nature === 'compte' && $this->enLigne($site)) ? null : ['nature' => $nature, 'motif' => self::MOTIFS[$nature]];
+    }
+
+    /**
+     * La nature du premier motif de chaque site, ou rien. Une lecture par sorte de motif, jamais une par site.
      *
      * @param  Collection<int,Campus>  $sites
      * @return array<string,?string>
      */
-    private function motifs(Collection $sites): array
+    private function natures(Collection $sites): array
     {
-        $motifs = array_fill_keys($sites->modelKeys(), null);
+        $natures = array_fill_keys($sites->modelKeys(), null);
         $perimetres = [
-            self::COMPTE => fn () => SchoolMembership::query()->ouvrentUnCompte(),
-            'Cette école a un promoteur enregistré : c’est à lui de confirmer.' => fn () => SchoolOwnership::query()->whereNull('revoked_at'),
-            'Une personne demande à représenter cette école. Traite d’abord sa demande.' => fn () => RepresentationRequest::query()->whereIn('status', ['envoyee', 'precision']),
-            'Un litige est ouvert sur cette école. Rien ne se publie sans elle tant qu’il dure.' => fn () => GovernanceCase::query()->whereNull('closed_at'),
-            'Une invitation attend la réponse de cette école. Attends sa réponse, ou annule l’invitation.' => fn () => SchoolInvitation::query()->encoreOffertes(),
+            'compte' => fn () => SchoolMembership::query()->ouvrentUnCompte(),
+            'promoteur' => fn () => SchoolOwnership::query()->whereNull('revoked_at'),
+            'representation' => fn () => RepresentationRequest::query()->whereIn('status', ['envoyee', 'precision']),
+            'desaccord' => fn () => GovernanceCase::query()->whereNull('closed_at'),
+            'invitation' => fn () => SchoolInvitation::query()->encoreOffertes(),
         ];
-        foreach ($perimetres as $motif => $demandes) {
-            $restants = $sites->whereIn('id', array_keys($motifs, null, true));
+        foreach ($perimetres as $nature => $demandes) {
+            $restants = $sites->whereIn('id', array_keys($natures, null, true));
             if ($restants->isEmpty()) {
                 break;
             }
@@ -100,27 +119,28 @@ final class VerifierRepresentationSite
             foreach ($restants as $site) {
                 if ($trouves->contains(fn (Model $t): bool => $t->getAttribute('campus_id') === null
                     ? $t->getAttribute('institution_id') === $site->institution_id : $t->getAttribute('campus_id') === $site->id)) {
-                    $motifs[$site->id] = $motif;
+                    $natures[$site->id] = $nature;
                 }
             }
         }
 
-        return $motifs;
+        return $natures;
     }
 
     /**
      * Ce que demandent les écrans pour choisir un bouton : l'école confirme-t-elle, ou personne ne la représente-t-il ?
      *
      * @param  Collection<int,Campus>  $sites
-     * @return array<string,array{sansRepresentation: bool, ecoleConfirme: bool}>
+     * @return array<string,array{sansRepresentation: bool, ecoleConfirme: bool, blocage: ?string}>
      */
     public function parSite(Collection $sites): array
     {
-        $motifs = $this->motifs($sites);
+        $natures = $this->natures($sites);
 
         return $sites->mapWithKeys(fn (Campus $site): array => [$site->id => [
-            'sansRepresentation' => $motifs[$site->id] === null,
-            'ecoleConfirme' => $motifs[$site->id] === self::COMPTE && $this->enLigne($site),
+            'sansRepresentation' => $natures[$site->id] === null,
+            'ecoleConfirme' => $confirme = $natures[$site->id] === 'compte' && $this->enLigne($site),
+            'blocage' => $confirme ? null : self::MOTIFS[$natures[$site->id] ?? ''] ?? null,
         ]])->all();
     }
 

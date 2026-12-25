@@ -1,3 +1,4 @@
+@use('App\Support\Demandes\Place')
 <x-mise-en-page titre="Historique des publications">
     <p><x-ui.vers-a-traiter> · </x-ui.vers-a-traiter><a href="{{ route('admin.rubriques.index') }}">Rubriques</a></p>
 
@@ -11,6 +12,9 @@
     @endphp
 
     <form method="get" action="{{ route('admin.historique') }}" aria-label="Filtrer l’historique">
+        @foreach (Place::portee(request())?->valeurs() ?? [] as $nom => $valeur)
+            <input type="hidden" name="place[{{ $nom }}]" value="{{ $valeur }}">
+        @endforeach
         @if ($siteFiltre)
             <input type="hidden" name="site" value="{{ $siteFiltre->id }}">
             <p class="contexte">Filtré sur : <strong>{{ $siteFiltre->institution->name }} · {{ $siteFiltre->displayName() }}</strong> · <a href="{{ route('admin.historique') }}">Tous les sites</a></p>
@@ -68,12 +72,12 @@
             <p>{{ $e['resume'] }}</p>
             <p class="indication">
                 Origine : {{ $e['origine'] }} ·
-                Auteur : {{ $acteurs->get($e['auteur_id']) ?? 'Inconnu' }}
-                @if ($e['decideur_id']) · Décideur : {{ $acteurs->get($e['decideur_id']) ?? 'Inconnu' }}@endif
+                Auteur : {{ $acteurs ? $acteurs->get($e['auteur_id']) ?? 'Inconnu' : ($e['origine'] === 'École' ? 'L’école' : 'NTanova') }}
+                @if ($e['decideur_id']) · Décideur : {{ $acteurs ? $acteurs->get($e['decideur_id']) ?? 'Inconnu' : 'NTanova' }}@endif
                 · Le {{ $e['date']?->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}
             </p>
             @if ($e['url_corriger'])
-                <p><a href="{{ $e['url_corriger'] }}">Ouvrir pour corriger ou retirer</a></p>
+                <p><a href="{{ Place::garder($e['url_corriger']) }}">Ouvrir pour corriger ou retirer</a></p>
             @endif
             @if (! empty($e['url_constater']))
                 <form method="post" action="{{ $e['url_constater'] }}">

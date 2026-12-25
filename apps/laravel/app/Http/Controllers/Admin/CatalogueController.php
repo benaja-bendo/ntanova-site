@@ -145,10 +145,7 @@ final class CatalogueController extends Controller
         // Avant tout le reste : la page publique et le diagnostic lisent les mêmes formations, une seule fois.
         RenseignementsPublics::charger($site);
 
-        $peutVoirContactsPrives = $request->user()->roles()
-            ->whereIn('name', ['administrateur', 'fondateur'])
-            ->where('guard_name', 'web')
-            ->exists();
+        $peutVoirContactsPrives = $request->user()->voitContactsPrives();
 
         $signalements = SchoolReport::query()
             ->where('campus_id', $site->id)

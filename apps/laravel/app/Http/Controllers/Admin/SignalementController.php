@@ -48,7 +48,7 @@ class SignalementController extends Controller
         $releve = $item->origin === 'relais' ? $lire->handle($item) : null;
         if ($releve) {
             $item->load('photos');
-            if ($request->user()->roles()->whereIn('name', ['administrateur', 'fondateur'])->where('guard_name', 'web')->exists()) {
+            if ($request->user()->voitContactsPrives()) {
                 $item->load('contacts');
             }
         }

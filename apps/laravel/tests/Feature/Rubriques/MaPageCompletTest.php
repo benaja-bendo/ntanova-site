@@ -54,7 +54,9 @@ test('Ma page rassemble les 12 rubriques et offre l’aperçu famille depuis l�
     $this->actingAs($relecteur)->withSession(preuveDeSecondFacteur($relecteur))
         ->get(route('admin.rubriques.ma-page', $this->site))
         ->assertOk()
-        ->assertSeeText('Mode préparation assistée NTanova');
+        ->assertSeeText('Corriger la page · '.$this->site->institution->name)->assertDontSeeText('sans mandat')
+        // Ce compte ne peut pas ouvrir le dossier : aucun lien ne l'y mène.
+        ->assertDontSee(route('admin.catalogue.site', $this->site), false);
 });
 
 test('dans l’aperçu famille, une formation s’ouvre dans l’aperçu et la carte sur le site public', function () {

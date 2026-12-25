@@ -13,6 +13,8 @@ use App\Models\GovernanceCase;
 use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
 use App\Models\RelayMission;
+use App\Models\RepresentationRequest;
+use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\User;
@@ -141,7 +143,7 @@ test('un seul bouton plein, et il change avec l’état de l’école', function
         ->and(boutonsPleins($page = dossier($agent, $avecCompte)))->toBe(['Préparer une correction'])
         ->and(texteDe($page))->toContain('l’école la confirme avant toute publication')
         ->and(boutonsPleins(dossier($agent, $brouillon)))->toBe(['Préparer la première publication'])
-        ->and(boutonsPleins($page = dossier($agent, $retiree)))->toBe([])
+        ->and(boutonsPleins($page = dossier($agent, $retiree)))->toBe(['Reprendre en brouillon'])
         ->and(texteDe($page))->toContain('les familles ne voient plus')->toContain('Ce que contenait la page')
         ->and($page->querySelectorAll('[data-rubrique] a, [data-manque]')->length)->toBe(0);
 });
@@ -156,7 +158,7 @@ test('quand personne ne peut agir ici, le dossier dit qui doit agir', function (
     $bloquee = ecoleATraiter();
     GovernanceCase::factory()->create(['institution_id' => $bloquee->institution_id]);
     $page = dossier(agentInterne('decideur'), $bloquee);
-    expect(boutonsPleins($page))->toBe([])->and(texteDe($page))->toContain('Un litige est ouvert sur cette école');
+    expect(boutonsPleins($page))->toBe([])->and(texteDe($page))->toContain('Un désaccord est ouvert sur cette école');
 });
 
 /* ---- Ce qui attend l'école elle-même ---- */
@@ -375,7 +377,7 @@ test('les rubriques se lisent en quatre groupes, avec ce que les familles voient
     $titres = array_map(fn ($h) => trim($h->textContent), iterator_to_array($page->querySelectorAll('[data-bloc="familles"] h3')));
     expect($titres)->toBe(['Identité et lieu', 'Offre et pédagogie', 'Inscriptions et contacts', 'Confiance et vie de l’école'])
         ->and($page->querySelectorAll('[data-bloc="familles"] [data-rubrique]')->length)->toBe(13)
-        ->and(bloc($page, 'familles'))->toContain('Derrière le marché')->toContain('Primaire')->toContain('Le soir')->toContain('+242060000000')->toContain('Rien pour l’instant');
+        ->and(bloc($page, 'familles'))->toContain('Derrière le marché')->toContain('Primaire')->toContain('Le soir')->toContain('+242 06 000 00 00')->toContain('Rien pour l’instant');
     $mot = $page->querySelector('[data-rubrique="mot_direction"]');
     expect($mot->textContent)->toContain('Changement en attente')
         ->and(substr_count(bloc($page, 'familles'), 'Changement en attente'))->toBe(1);
@@ -441,7 +443,7 @@ test('le privé reste dans son bloc, et se dit privé', function () {
     $mandat = SchoolMembership::factory()->directeurDuSite($site)->create();
     $page = dossier(agentInterne('administrateur'), $site);
     $prive = bloc($page, 'prive');
-    expect($prive)->toContain('visible par NTanova seulement')->toContain($mandat->user->name)->toContain('+242068887766')
+    expect($prive)->toContain('visible par NTanova seulement')->toContain($mandat->user->name)->toContain('+242 06 888 77 66')
         ->toContain('Position prise sur une carte en ligne')->toContain('Signalement vérifié d’un visiteur')->toContain('Appel reçu')->toContain('NT-REF');
     $page->querySelector('[data-bloc="prive"]')->remove();
     expect(texteDe($page))->not->toContain($mandat->user->name)->not->toContain('242068887766')->not->toContain('NT-REF');
@@ -517,7 +519,7 @@ test('l’historique et les gestes rares restent repliés, et mènent au bon end
     }
     expect($plis)->toHaveCount(2)->and($plis[0])->toStartWith('Historique')->and($plis[1])->toStartWith('Gestes rares');
     $liens = array_map(fn ($a) => $a->getAttribute('href'), iterator_to_array($page->querySelectorAll('main > details a')));
-    expect($liens)->toContain(route('admin.historique', ['site' => $item->campus_id]))->toContain(route('admin.publication.index'));
+    expect(array_filter($liens, fn (string $lien): bool => str_starts_with($lien, route('admin.historique')) && str_contains($lien, 'site='.$item->campus_id)))->not->toBe([]);
     foreach ($liens as $lien) {
         ouvrirEnInterne($agent, $lien)->assertOk();
     }
@@ -526,3 +528,240 @@ test('l’historique et les gestes rares restent repliés, et mènent au bon end
     expect($page->querySelector('#simulation-structurelle')->closest('details')->hasAttribute('open'))->toBeTrue()
         ->and($page->querySelector('#simulation-structurelle form input[name="ecoles[recherche]"]')?->getAttribute('value'))->toBe('Palmiers');
 });
+
+/* ---- Retirer et reprendre la page, sans quitter le dossier ---- */
+
+function pageLue(TestResponse $reponse): HTMLDocument
+{
+    return HTMLDocument::createFromString($reponse->assertOk()->getContent(), LIBXML_NOERROR);
+}
+
+test('la page se retire dans le dossier, avec un motif et la suite dite avant', function () {
+    $agent = agentInterne('administrateur');
+    $site = ecoleATraiter();
+    $origine = ['ecoles' => ['recherche' => 'Pointe']];
+    $page = dossier($agent, $site, $origine);
+    $pli = $page->querySelector('form[data-geste-page="retirer"]')->closest('details');
+    expect($pli->hasAttribute('open'))->toBeFalse()
+        ->and($pli->textContent)->toContain('Les familles ne la verront plus')->toContain('il faudra la compléter de nouveau')->toContain('Si l’école a un compte, elle le garde')
+        ->and($page->querySelector('a[href="'.route('admin.publication.index').'"]'))->toBeNull();
+
+    // Sans motif : rien ne change, le pli reste ouvert sur la faute.
+    $rendue = apres(appuyer($agent, $page, 'Retirer la page', ['motif' => ' ']));
+    $champ = $rendue->querySelector('form[data-geste-page="retirer"] textarea');
+    expect($site->refresh()->publication->value)->toBe('publiee')->and($champ->getAttribute('aria-invalid'))->toBe('true')
+        ->and($champ->closest('details')->hasAttribute('open'))->toBeTrue()->and($rendue->querySelectorAll('main [aria-invalid]')->length)->toBe(1);
+
+    $retour = appuyer($agent, $rendue, 'Retirer la page', ['motif' => 'École fermée depuis juin.'])->assertSessionHasNoErrors();
+    expect($site->refresh()->publication->value)->toBe('retiree')->and(resteAuDossier($retour, $site))->toBeTrue();
+    $page = apres($retour, 'Page retirée');
+    expect(boutonsPleins($page))->toBe(['Reprendre en brouillon'])->and($page->querySelector('.retour-a-traiter a')->getAttribute('href'))->toContain('recherche=Pointe')
+        ->and($page->querySelector('form[data-geste-page="retirer"]'))->toBeNull();
+
+    // Un second appui trop tôt ne rouvre rien.
+    $retour = appuyer($agent, $page, 'Reprendre en brouillon', ['motif' => 'Trop vite']);
+    expect($site->refresh()->publication->value)->toBe('retiree');
+    $page = apres($retour, 'Seul ton premier appui a compté');
+    $this->travel(5)->seconds();
+    $retour = appuyer($agent, $page, 'Reprendre en brouillon', ['motif' => 'L’école a rouvert.'])->assertSessionHasNoErrors();
+    expect($site->refresh()->publication->value)->toBe('brouillon')->and(resteAuDossier($retour, $site))->toBeTrue();
+    apres($retour, 'Page reprise en brouillon');
+});
+
+test('une page changée entre-temps ne se retire pas, et le motif écrit reste là', function () {
+    $agent = agentInterne('administrateur');
+    $site = ecoleATraiter();
+    $page = dossier($agent, $site);
+    $site->forceFill(['page_version' => $site->page_version + 1])->save();
+    $rendue = apres(appuyer($agent, $page, 'Retirer la page', ['motif' => 'École fermée depuis juin.']), 'Cette page a changé entre-temps');
+    expect($site->refresh()->publication->value)->toBe('publiee')
+        ->and($rendue->querySelector('form[data-geste-page="retirer"] textarea')->textContent)->toBe('École fermée depuis juin.');
+});
+
+test('sans le droit de publier, le dossier ne propose ni retrait ni reprise', function () {
+    $agent = agentInterne('decideur');
+    $enLigne = ecoleATraiter();
+    expect(dossier($agent, $enLigne)->querySelector('form[data-geste-page]'))->toBeNull();
+    $this->post(route('admin.publication.retirer', $enLigne), ['version' => $enLigne->page_version, 'motif' => 'Non'])->assertForbidden();
+    $page = dossier($agent, ecoleATraiter(['publication' => 'retiree', 'retired_at' => now()]));
+    expect($page->querySelector('form[data-geste-page]'))->toBeNull()->and(texteDe($page))->toContain('Une autre personne doit la reprendre en brouillon');
+});
+
+/* ---- Ce qui bloque se dit avant toute saisie ---- */
+
+test('un désaccord, une demande ou une invitation en cours se dit avant toute saisie, sans lien qui bloquera', function (string $role, string $blocage, bool $commun) {
+    $site = ecoleATraiter();
+    $lieu = ['institution_id' => $site->institution_id, 'campus_id' => $commun ? null : $site->id];
+    [, $phrase, $adresse] = match ($blocage) {
+        'desaccord' => [GovernanceCase::factory()->create($lieu), 'Un désaccord est ouvert sur cette école', route('admin.gouvernance.voir', $site->institution_id)],
+        'representation' => [RepresentationRequest::factory()->create(['campus_id' => $site->id]), 'Une personne demande à représenter cette école', route('admin.representation.index')],
+        'invitation' => [($commun ? SchoolInvitation::factory()->directeurEtablissement($site->institution) : SchoolInvitation::factory()->gestionnaire($site))->create(), 'Une invitation attend la réponse de cette école', route('admin.invitations.index')],
+    };
+    $page = dossier($agent = agentInterne($role), $site);
+    $textes = texteDe($page);
+    expect($textes)->toContain($phrase)->not->toContain('Une autre personne doit décider')->not->toContain('litige');
+    foreach ($page->querySelectorAll('[data-manque] a, [data-rubrique] a') as $lien) {
+        expect($lien->getAttribute('href'))->toBe('aucun lien');
+    }
+    expect($page->querySelectorAll('[data-manque]')->length)->toBe(4)->and($textes)->not->toContain('Ajouter les horaires');
+    // Relancer l'école attend aussi que ce point soit réglé.
+    expect(bloc($page, 'prive'))->not->toContain('Rien n’est en cours');
+
+    // Le lien vers ce qui bloque, pour qui peut l'ouvrir ; il sait revenir.
+    $vers = array_filter(iterator_to_array($page->querySelectorAll('.dossier-travail a')), fn ($a): bool => str_starts_with($a->getAttribute('href'), $adresse));
+    if ($role === 'decideur') {
+        expect($vers)->toBe([])->and($textes)->toContain('La personne qui gère les accès doit s’en occuper');
+    } else {
+        $vers = array_values($vers);
+        expect($vers)->not->toBe([]);
+        expect(pageLue(ouvrirEnInterne($agent, $vers[0]->getAttribute('href')))->querySelector('.retour-a-traiter a')?->getAttribute('href'))->toStartWith(route('admin.catalogue.site', $site));
+    }
+    expect(count(boutonsPleins($page)))->toBeLessThanOrEqual(1);
+})->with(['fondateur', 'administrateur', 'decideur'])->with(['desaccord', 'representation', 'invitation'])->with(['commun' => true, 'site' => false]);
+
+test('une correction préparée avant le désaccord dit le vrai motif à son auteur', function (string $role) {
+    $site = ecoleATraiter();
+    $auteur = agentInterne($role);
+    $item = rubriqueATraiter('envoyee', ['site' => $site, 'section' => 'enseignement', 'author_id' => $auteur->id, 'membership_id' => null]);
+    GovernanceCase::factory()->create(['institution_id' => $site->institution_id]);
+    $page = dossier($auteur, $site, ['demande' => 'rubriques.'.$item->id]);
+    expect(ouverte($page))->toBe('rubriques.'.$item->id)->and($page->querySelector('[data-ouverte] [data-attend]')->textContent)->toContain('Un désaccord est ouvert sur cette école');
+    // L'écran de la rubrique, ouvert par le menu, le dit aussi avant le formulaire.
+    ouvrirEnInterne($auteur, route('admin.rubriques.site', [$site, 'enseignement']))->assertOk()
+        ->assertSeeTextInOrder(['Un désaccord est ouvert sur cette école', 'Actuellement publié']);
+})->with(['fondateur', 'administrateur', 'decideur']);
+
+/* ---- Noms masqués, représentants, niveau et chemin du retour ---- */
+
+test('sans le droit de voir les contacts privés, aucun nom ne paraît, ni dans le dossier ni dans l’historique', function () {
+    $item = rubriqueATraiter('refusee');
+    $site = $item->campus;
+    $direction = $item->author_id;
+    $ecole = User::query()->findOrFail($direction);
+    $ecole->forceFill(['name' => 'Personne École Fictive'])->save();
+    $relais = User::factory()->create(['name' => 'Relais Fictif']);
+    $interne = User::query()->findOrFail($item->decided_by);
+    $interne->forceFill(['name' => 'Agent Interne Fictif'])->save();
+    RelayMission::query()->forceCreate(['relay_id' => $relais->id, 'campus_id' => $site->id, 'title' => 'Vérifier le lieu', 'city' => 'Pointe-Noire', 'instructions' => 'Aller voir',
+        'amount_xaf' => 0, 'assigned_by' => $interne->id, 'status' => 'ouverte']);
+
+    $page = dossier($agent = agentInterne('decideur'), $site);
+    expect(texteDe($page))->not->toContain('Fictive')->not->toContain('Relais Fictif')->toContain('Les noms et les numéros privés restent masqués');
+    $lien = array_find(iterator_to_array($page->querySelectorAll('main > details a')), fn ($a): bool => str_starts_with($a->getAttribute('href'), route('admin.historique')));
+    $historique = pageLue(ouvrirEnInterne($agent, $lien->getAttribute('href')));
+    expect(texteDe($historique))->toContain('Auteur : L’école')->toContain('Décideur : NTanova')->not->toContain('Fictive')->not->toContain('Interne Fictif')
+        ->and($historique->querySelector('.retour-a-traiter a')?->getAttribute('href'))->toBe(route('admin.catalogue.site', $site));
+    // Filtrer ne perd pas le chemin du retour.
+    expect($historique->querySelector('form input[name="place[dossier]"]')?->getAttribute('value'))->toBe($site->id);
+
+    $agent = agentInterne('administrateur');
+    expect(texteDe(dossier($agent, $site)))->toContain('Relais Fictif');
+    ouvrirEnInterne($agent, route('admin.historique', ['site' => $site->id]))->assertSeeText('Personne École Fictive')->assertSeeText('Agent Interne Fictif');
+});
+
+test('les relevés du dossier savent y revenir', function () {
+    $site = ecoleATraiter();
+    SchoolReport::factory()->create(['origin' => 'relais', 'status' => 'rattache', 'campus_id' => $site->id]);
+    $agent = agentInterne('administrateur');
+    $lien = array_find(iterator_to_array(dossier($agent, $site)->querySelectorAll('[data-bloc="prive"] a')), fn ($a): bool => str_contains($a->getAttribute('href'), '/signalements/'));
+    expect(pageLue(ouvrirEnInterne($agent, $lien->getAttribute('href')))->querySelector('.retour-a-traiter a')?->getAttribute('href'))->toBe(route('admin.catalogue.site', $site));
+});
+
+test('l’en-tête dit la fonction de qui représente l’école, jamais son nom', function () {
+    $agent = agentInterne('fondateur');
+    $site = ecoleATraiter();
+    $gestion = SchoolMembership::factory()->gestionnaire($site)->create(['created_at' => now()->subYear()]);
+    expect(enTete(dossier($agent, $site)))->toContain('L’école a un compte · Gestionnaire de page')->not->toContain('autre');
+    $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $page = dossier($agent, $site);
+    expect(enTete($page))->toContain('L’école a un compte · Directeur et 1 autre')->not->toContain($direction->user->name)
+        ->and($page->querySelector('.tete-dossier a[href="#prive"]'))->not->toBeNull()->and($page->querySelector('#prive[data-bloc="prive"]'))->not->toBeNull();
+
+    // Un accès suspendu ne se présente pas comme actif.
+    $direction->forceFill(['status' => 'suspendu'])->save();
+    expect(enTete(dossier($agent, $site)))->toContain('Gestionnaire de page')->not->toContain('Directeur');
+    $gestion->forceFill(['status' => 'suspendu'])->save();
+    expect(enTete(dossier($agent, $site)))->toContain('Compte de l’école suspendu')->not->toContain('L’école a un compte');
+});
+
+test('le niveau se lit du côté public, et sa preuve reste du côté privé', function () {
+    $site = ecoleATraiter();
+    SchoolMembership::factory()->directeurDuSite($site)->create();
+    $page = dossier(agentInterne('fondateur'), $site);
+    $niveau = $page->querySelector('[data-bloc="familles"] a[href="#niveau"]');
+    expect((string) $niveau?->textContent)->toContain('1 sur 4')->and($page->querySelector('[data-bloc="prive"] #niveau'))->not->toBeNull()
+        ->and(bloc($page, 'prive'))->toContain('directement au niveau 4')->not->toContain('Pour passer au niveau 4');
+    expect(dossier(agentInterne('fondateur'), ecoleATraiter(['publication' => 'retiree', 'retired_at' => now()]))->querySelector('a[href="#niveau"]'))->toBeNull();
+});
+
+test('« Préparer une correction » nomme l’école, reste dans « Écoles » et parle simplement', function () {
+    $agent = agentInterne('fondateur');
+    $site = ecoleATraiter();
+    SchoolMembership::factory()->directeurDuSite($site)->create();
+    $lien = array_find(iterator_to_array(dossier($agent, $site)->querySelectorAll('.dossier-travail a')), fn ($a): bool => str_contains($a->textContent, 'Préparer une correction'));
+    $page = pageLue(ouvrirEnInterne($agent, $lien->getAttribute('href')));
+    $menu = array_map(fn ($a): string => trim($a->textContent), iterator_to_array($page->querySelectorAll('nav [aria-current]')));
+    expect($page->querySelector('h1')->textContent)->toContain($site->institution->name)->and(array_unique($menu))->toBe(['Écoles'])
+        ->and(texteDe($page))->toContain('L’école confirme chaque correction')->not->toContain('mandat')->not->toContain('assistée')->not->toContain('identité NTanova');
+
+    // Une rubrique ouverte depuis le dossier aussi ; ouverte par le menu, elle reste dans « Publications ».
+    $rubrique = route('admin.rubriques.site', [$site, 'equipements']);
+    $courant = fn (string $adresse): array => array_values(array_unique(array_map(fn ($a): string => trim($a->textContent), iterator_to_array(pageLue(ouvrirEnInterne($agent, $adresse))->querySelectorAll('nav.menu-local [aria-current]:not(.etroit)')))));
+    expect($courant(new Place(dossier: $site->id)->sur($rubrique)))->toBe(['Écoles']);
+});
+
+/* ---- Les mots ---- */
+
+test('un numéro se lit par groupes, partout dans le dossier', function () {
+    $site = ecoleATraiter(['signboard_phone' => '242068887766', 'public_phone' => '242060000001', 'public_phone_agreed_on' => '2026-10-01']);
+    $page = dossier(agentInterne('fondateur'), $site);
+    expect($page->querySelector('[data-rubrique="telephone"]')->textContent)->toContain('+242 06 000 00 01')
+        ->and(bloc($page, 'prive'))->toContain('+242 06 888 77 66')->and(texteDe($page))->not->toMatch('/\+242\d/');
+});
+
+test('avant de relancer l’école, le dossier dit chez qui est la suite', function (Closure $preparer, string $attendu, string $jamais) {
+    $site = ecoleATraiter();
+    $preparer($site);
+    expect(bloc(dossier(agentInterne('fondateur'), $site), 'prive'))->toContain($attendu)->not->toContain($jamais);
+})->with([
+    'chez lui' => [fn (Campus $site) => rubriqueATraiter('envoyee', ['site' => $site]), 'Une demande est déjà à traiter', 'C’est à l’école'],
+    'chez l’école' => [fn (Campus $site) => rubriqueATraiter('precision', ['site' => $site]), 'C’est à l’école de répondre', 'Une demande est déjà à traiter'],
+    'chez un relais' => [fn (Campus $site) => RelayMission::query()->forceCreate(['relay_id' => User::factory()->create()->id, 'campus_id' => $site->id, 'title' => 'Vérifier le lieu', 'city' => 'Pointe-Noire', 'instructions' => 'Aller voir',
+        'amount_xaf' => 0, 'assigned_by' => User::factory()->create()->id, 'status' => 'ouverte']), 'Un relais a déjà une visite à faire', 'C’est à l’école'],
+    'déjà en ligne' => [fn (Campus $site) => rubriqueATraiter('constatee', ['site' => $site]), 'L’école a un compte', 'Une demande est déjà à traiter'],
+]);
+
+test('une approbation dit qu’il restera à publier', function (string $source, string $bouton) {
+    [, $item] = demandeDe($source, 'envoyee');
+    $page = dossier(agentInterne('fondateur'), siteDe($item));
+    $form = $page->querySelector('[data-ouverte] form[data-principal]');
+    expect(trim($form->querySelector('button')->textContent))->toBe($bouton)->and($form->textContent)->toContain('Rien ne paraît encore : il restera à publier.');
+})->with([['rubriques', 'Approuver'], ['formations', 'Accepter la proposition'], ['horaires', 'Approuver cette version']]);
+
+test('la simulation compte avec le bon pluriel', function () {
+    $lire = fn (Campus $site): string => dossier(agentInterne('fondateur'), $site, ['sim_operation' => 'scinder_etablissement'])->querySelector('#simulation-structurelle')->textContent;
+    $item = rubriqueATraiter('envoyee');
+    expect($lire($item->campus))->toContain('1 proposition en cours')->not->toContain('(s)');
+    ecriteParNtanova('rubriques', 'envoyee', ['site' => $item->campus, 'section' => 'equipements', 'author_id' => $item->author_id]);
+    expect($lire($item->campus))->toContain('2 propositions en cours')->not->toContain('(s)');
+});
+
+test('aucun mot brut sur les écrans que le dossier ouvre', function (string $role) {
+    $agent = agentInterne($role);
+    foreach ([true, false] as $compte) {
+        $site = ecoleATraiter(['teaching_languages' => ['fr'], 'shifts' => ['matin']]);
+        CampusCycle::factory()->create(['campus_id' => $site->id, 'cycle' => 'creche']);
+        $compte ? SchoolMembership::factory()->directeurDuSite($site)->create() : null;
+        foreach (dossier($agent, $site)->querySelectorAll('[data-rubrique] a, [data-manque] a, .dossier-travail a') as $lien) {
+            $adresse = $lien->getAttribute('href');
+            if (! str_starts_with($adresse, route('admin'))) {
+                continue;
+            }
+            $page = pageLue(ouvrirEnInterne($agent, $adresse));
+            expect(preg_match_all('/\b[a-z]+_[a-z_]+\b|\[[a-z_]+\]|\((?:creche|maternelle|primaire|college|lycee|technique|superieur|autre_formation|[a-z]{2})\)/u', $page->querySelector('main')->textContent, $vus))->toBe(0, $adresse.' '.implode(', ', $vus[0]));
+            foreach ($page->querySelectorAll('main label, main input[aria-label]') as $nom) {
+                expect($nom->getAttribute('aria-label') ?? trim($nom->textContent))->not->toMatch('/\((?:[a-z]{2}|[a-z]+_[a-z]+|creche|college|lycee)\)/u');
+            }
+        }
+    }
+})->with(['fondateur', 'administrateur']);

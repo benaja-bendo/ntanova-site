@@ -73,6 +73,7 @@ final class RubriqueController extends Controller
             'publication' => ! $mandat && $acteur->peutEnInterne('publier'),
             'peutPublierFondateur' => ! $mandat && $acteur->peutEnInterne('publier_sans_compte'),
             'sansRepresentation' => ! $mandat && $this->representation->estSansRepresentation($site),
+            'blocage' => $mandat ? null : $this->representation->blocage($site)['motif'] ?? null,
             'jour' => ContenuRubrique::jour(),
             'photosReleve' => $rubrique === 'photos' && ! $mandat && $acteur->peutEnInterne('decider')
                 ? $this->proposer->photosAChoisir($acteur, $site->id) : collect(),

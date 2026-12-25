@@ -127,15 +127,24 @@
     .tete-dossier p { margin: 0; }
     .tete-photo { display: grid; place-items: center; align-self: start; width: 4.75rem; height: 4.75rem; border-radius: .875rem; object-fit: cover; font: 700 1.6rem/1 var(--police-titre); }
     .tete-dossier .tete-etats { display: flex; flex-wrap: wrap; gap: .35rem .5rem; margin-top: .4rem; }
+    /* La pastille garde sa taille ; la place du doigt déborde autour. */
+    .tete-compte { position: relative; text-decoration: none; }
+    .tete-compte::after { content: ''; position: absolute; inset: -.6rem 0; }
+    .tete-compte:hover .pastille-etat { text-decoration: underline; }
     .tete-lien { grid-column: 1 / -1; }
     .tete-lien .action-secondaire { gap: .5rem; width: 100%; }
     .dossier-ecole { display: grid; gap: 1.5rem 1.75rem; align-items: start; }
     .dossier-ecole > * { min-width: 0; }
     .dossier-ecole h2 { margin-top: 0; }
     .dossier-ecole h2:focus { outline: none; }
+    /* Le nombre ne pousse pas la ligne : les deux colonnes commencent à la même hauteur. */
+    .dossier-ecole h2 .pastille-etat { margin-block: -.25rem; vertical-align: .1em; }
     .dossier-ecole section + section { margin-top: 1.75rem; }
     .dossier-ecole [data-chez-ecole] h3 { margin: 0; }
     .dossier-ecole h2 > svg, .prive-dossier > h2 > svg { display: inline-block; vertical-align: -.15em; margin-right: .5rem; color: var(--marque); }
+    .niveau-dossier { margin: 0 0 .75rem; }
+    .niveau-dossier a { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; min-height: 2.75rem; text-decoration: none; }
+    .niveau-dossier a > span:last-child { text-decoration: underline; }
     .rubriques-dossier { padding-block: .25rem; }
     .rubriques-dossier h3 { margin: 1rem 0 .25rem; }
     .rubriques-dossier ul + h3 { border-top: 1px solid var(--trait); margin-inline: -1rem; padding: 1rem 1rem 0; }
@@ -162,7 +171,7 @@
     #decision { scroll-margin-top: 8rem; }
 
     @media (min-width: 64rem) {
-        .tete-dossier { grid-template-columns: auto minmax(0, 1fr) auto; }
+        .tete-dossier { grid-template-columns: auto minmax(0, 1fr) auto; margin-bottom: 2rem; }
         .tete-dossier h1 { font-size: 1.75rem; }
         .tete-dossier .nom-long { font-size: 1.375rem; }
         .tete-photo { width: 8rem; height: 6rem; font-size: 2rem; }

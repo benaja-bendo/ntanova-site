@@ -1,10 +1,17 @@
 @use('App\Actions\Ecoles\SimulerOperationStructurelle')
+@use('App\Enums\Publication')
 @use('App\Support\Enseignement')
 @use('App\Support\MotsDuDossier')
 @php
     $autres = array_filter($diagnostic['manques'], fn (array $manque): bool => ! in_array($manque['cle'], ['telephone', 'frais', 'photos', 'direction'], true));
     $simule = request()->hasAny(['sim_operation', 'sim_recherche']);
     // Le formulaire garde d'où l'on vient.
+    $visibilite = ! in_array('publier', $gestes, true) ? null : match (true) {
+        $etat['enLigne'] => 'retirer',
+        // Quand rien n'attend, le bloc du haut porte déjà ce geste.
+        $site->publication === Publication::Retiree && $ouverte !== null => 'reprendre',
+        default => null,
+    };
     $origine = array_filter(array_map(fn (string $paire): array => array_map(urldecode(...), explode('=', $paire, 2)), array_filter(explode('&', $ici->venue))));
 @endphp
 <details class="dossier pli-dossier">
@@ -19,7 +26,7 @@
         </ul>
     @endif
     @if (array_intersect(['relire', 'publier'], $gestes))
-        <p><a href="{{ route('admin.historique', ['site' => $site->id]) }}">Voir tout l’historique, avec qui a fait quoi</a></p>
+        <p><a href="{{ $ici->sur(route('admin.historique', ['site' => $site->id])) }}">Voir tout l’historique, avec qui a fait quoi</a></p>
     @endif
     @if ($autres)
         <h3>Autres renseignements absents</h3>
@@ -31,16 +38,15 @@
     @endif
 </details>
 
-<details class="dossier pli-dossier" @if ($simule) open @endif>
-    <summary>Gestes rares · Retirer la page, simuler une fusion ou un transfert</summary>
-    <ul>
-        @if (in_array('publier', $gestes, true))
-            <li><a href="{{ route('admin.publication.index') }}">Retirer une page, ou la reprendre en brouillon</a></li>
-        @endif
-        @if (in_array('relire', $gestes, true))
-            <li><a href="{{ $ici->sur(route('admin.rubriques.ma-page', $site)) }}">Masquer d’urgence une photo ou un numéro</a></li>
-        @endif
-    </ul>
+<details class="dossier pli-dossier" @if ($simule || ($visibilite && old('geste_page') === $visibilite)) open @endif>
+    <summary>Gestes rares · {{ ['retirer' => 'Retirer la page, simuler', 'reprendre' => 'Reprendre la page, simuler'][$visibilite] ?? 'Simuler' }} une fusion ou un transfert</summary>
+    @if ($visibilite)
+        <h3>{{ $visibilite === 'retirer' ? 'Retirer la page de cette école' : 'Reprendre la page en brouillon' }}</h3>
+        @include('admin.dossier.visibilite', ['mode' => $visibilite, 'second' => true])
+    @endif
+    @if (in_array('relire', $gestes, true))
+        <ul><li><a href="{{ $ici->sur(route('admin.rubriques.ma-page', $site)) }}">Masquer d’urgence une photo ou un numéro</a></li></ul>
+    @endif
     <div id="simulation-structurelle">
         <h3>Simuler une fusion, un transfert ou une séparation</h3>
         <p class="indication">Rien n’est modifié : tu lis seulement ce que l’opération toucherait.</p>

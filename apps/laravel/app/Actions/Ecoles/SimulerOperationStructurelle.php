@@ -19,6 +19,7 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolOwnership;
 use App\Models\SchoolReport;
+use App\Support\Enseignement;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -95,16 +96,16 @@ final class SimulerOperationStructurelle
             $risques[] = 'Un désaccord est ouvert sur qui représente cette école : attends qu’il soit réglé avant toute opération.';
         }
         if ($propositionsOuvertes > 0) {
-            $risques[] = $propositionsOuvertes.' proposition(s) en cours sur ce site : termine-les avant l’opération.';
+            $risques[] = Enseignement::nombre($propositionsOuvertes, 'proposition', 'propositions').' en cours sur ce site : à terminer avant l’opération.';
         }
         if ($mandatsGlobauxSource > 0 || $titresGlobauxSource > 0) {
-            $risques[] = $mandatsGlobauxSource.' accès et '.$titresGlobauxSource.' titre(s) de propriété valent pour toute l’école de départ : ils ne vaudraient plus pour ce site.';
+            $risques[] = 'Valable pour toute l’école de départ, et plus pour ce site après l’opération : '.$mandatsGlobauxSource.' accès et '.Enseignement::nombre($titresGlobauxSource, 'titre', 'titres').' de propriété.';
         }
         if ($accordsActifs > 0) {
-            $risques[] = $accordsActifs.' accord(s) pour le téléphone ou les prix sont liés à ce site : vérifie que la personne qui a dit oui représente toujours l’école.';
+            $risques[] = Enseignement::nombre($accordsActifs, 'accord pour le téléphone ou les prix est lié', 'accords pour le téléphone ou les prix sont liés').' à ce site : vérifie que la personne qui a dit oui représente toujours l’école.';
         }
         if ($invitationsOuvertes > 0 || $demandesRep > 0) {
-            $risques[] = $invitationsOuvertes.' invitation(s) et '.$demandesRep.' demande(s) de compte attendent encore pour ce site.';
+            $risques[] = 'Encore en attente pour ce site : '.Enseignement::nombre($invitationsOuvertes, 'invitation', 'invitations').' et '.Enseignement::nombre($demandesRep, 'demande', 'demandes').' de compte.';
         }
 
         $cibleInfo = null;
@@ -124,7 +125,7 @@ final class SimulerOperationStructurelle
                 'titres_globaux_cible' => $titresGlobauxCible,
             ];
             if ($mandatsGlobauxCible > 0 || $titresGlobauxCible > 0) {
-                $risques[] = 'Dans l’école d’arrivée, '.$mandatsGlobauxCible.' accès et '.$titresGlobauxCible.' titre(s) de propriété couvriraient automatiquement ce site après transfert.';
+                $risques[] = 'Dans l’école d’arrivée, '.$mandatsGlobauxCible.' accès et '.Enseignement::nombre($titresGlobauxCible, 'titre', 'titres').' de propriété couvriraient automatiquement ce site après transfert.';
             }
             if ($source->public_number) {
                 $adresses['effet_adresse'] = 'Le numéro nº '.$source->public_number.' reste sur ce site. Si l’adresse change avec le nouveau nom, l’ancienne devra y mener.';
@@ -145,7 +146,7 @@ final class SimulerOperationStructurelle
                 $risques[] = 'Les deux sites sont dans deux établissements différents : l’historique, les accès et les questions des familles risquent de se mélanger.';
             }
             if ($questions > 0) {
-                $risques[] = $questions.' question(s) de familles sont liées à ce site : elles devront rester lisibles, sans arriver à la mauvaise personne.';
+                $risques[] = Enseignement::nombre($questions, 'question de famille est liée', 'questions de familles sont liées').' à ce site : à garder lisible, sans arriver à la mauvaise personne.';
             }
             $adresses['effet_adresse'] = $source->public_number
                 ? 'Le nº '.$source->public_number.' ne servirait plus : son adresse mènerait à la page qui reste ('.($cibleSite->public_number ? 'nº '.$cibleSite->public_number : 'encore en brouillon').').'
