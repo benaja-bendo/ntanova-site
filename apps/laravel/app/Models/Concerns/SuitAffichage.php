@@ -54,14 +54,14 @@ trait SuitAffichage
     public function etat(bool $ecole = false): string
     {
         return match ($this->status) {
-            // L'école ne lit jamais « En ligne » avant que la page ait été relue ; NTanova sait qu'il reste à vérifier.
+            // L'école ne lit jamais « En ligne » avant que la page ait été relue, et aucune heure de contrôle : elle ne peut rien en faire.
             self::AFFICHAGE[0] => match (true) {
-                ! $ecole => $this->check_attempts === 0 ? 'À vérifier, contrôle ' : 'À vérifier, nouvel essai ',
-                $this->check_attempts === 0 => $this->estRetrait() ? 'Retrait publié, vérification ' : 'Publié, vérification ',
-                default => $this->estRetrait() ? 'Encore visible, nouvel essai ' : 'Pas encore visible, nouvel essai ',
-            }.self::moment($this->prochainControle()),
+                ! $ecole => ($this->check_attempts === 0 ? 'À vérifier, contrôle ' : 'À vérifier, nouvel essai ').self::moment($this->prochainControle()),
+                $this->check_attempts === 0 => ($this->estRetrait() ? 'Retrait publié' : 'Publié').', votre page se met à jour',
+                default => $this->estRetrait() ? 'Encore visible, votre page se met à jour' : 'Pas encore visible, votre page se met à jour',
+            },
             self::AFFICHAGE[1] => ($this->estRetrait() ? 'Toujours visible : ' : 'Toujours pas visible : ').($ecole ? 'prévenez' : 'préviens').' NTanova',
-            self::AFFICHAGE[2] => ($this->estRetrait() ? 'Retiré de la page' : 'En ligne').($this->observed_at ? ', vérifié '.self::moment($this->observed_at) : ''),
+            self::AFFICHAGE[2] => ($this->estRetrait() ? 'Retiré de la page' : 'En ligne').($this->observed_at && ! $ecole ? ', vérifié '.self::moment($this->observed_at) : ''),
             default => MotsDEtat::mot($this->status, $ecole, $this->estRetrait()),
         };
     }

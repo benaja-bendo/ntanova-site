@@ -20,6 +20,7 @@ use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class AccordController extends Controller
 {
@@ -37,15 +38,19 @@ class AccordController extends Controller
 
         $historique = PublicationAgreement::query()->where('campus_id', $lieu->id)->where('section', $rubrique)->orderByDesc('edition');
         $enLigne = $accord->enLigne($lieu, $rubrique);
+        // Un accord refusé se rouvre avec ce que l'école avait écrit.
+        $refuse = $request->query('reprendre');
+        $reprise = is_string($refuse) && Str::isUuid($refuse) ? (clone $historique)->where('status', 'refuse')->find($refuse) : null;
+        $reprise = $reprise?->intact() ? $reprise : null;
 
         return view('ecole.accord', ['mandat' => $choix, 'site' => $lieu, 'rubrique' => $rubrique, 'preuve' => $accord->preuve($lieu, $choix, $rubrique),
-            'nombre' => max(1, min(60, $request->integer('lignes', 1))),
+            'reprise' => $reprise, 'nombre' => max(1, min(60, $request->integer('lignes', count($reprise->payload['tarifs'] ?? [1])))),
             'aConfirmer' => (clone $historique)->aConfirmer()->get()->filter(fn (PublicationAgreement $item): bool => $item->attendEcole())->values(),
             'attente' => (clone $historique)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists(),
             'ancienne' => $this->ancienne($lieu, $rubrique, $anciennes),
             // Un ancien numéro ne part que par le retrait urgent, ouvert à qui tient la page.
             'retraitUrgent' => Campus::query()->publiques()->visiblesPar($request->user(), $choix, PermissionEcole::ProposerSite)->whereKey($lieu->id)->exists()
-                ? AdressesEcole::maPage($lieu, $choix).'#titre-retrait-urgent' : null,
+                ? AdressesEcole::avec(AdressesEcole::maPage($lieu, $choix), ['retrait' => 'telephone']).'#titre-retrait-urgent' : null,
             // Un accord à confirmer se retire déjà dans « À confirmer ».
             'enLigne' => $enLigne?->attendEcole() ? null : $enLigne,
             'enseigne' => $rubrique === RubriquePublique::Telephone ? $this->enseigne->public($lieu) : null,

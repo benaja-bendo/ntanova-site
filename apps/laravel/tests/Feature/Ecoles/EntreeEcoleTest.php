@@ -33,6 +33,9 @@ test('le choix entre deux fonctions ne mélange ni les sites ni les droits', fun
     $page = SchoolMembership::factory()->gestionnaire($nord)->for($direction->user)->create();
     $this->actingAs($direction->user)->get(route('ecole.choisir', $sud->institution))->assertOk()
         ->assertSee('En bas (Brazzaville)')->assertSee('En haut (Pointe-Noire)')->assertDontSee('Changer d’établissement');
-    $this->get(route('ecole.espace', $page))->assertSee('Changer de fonction')->assertDontSee('En bas')->assertDontSee('Inviter un gestionnaire');
-    $this->get(route('ecole.espace', $direction))->assertSee('Inviter un gestionnaire')->assertDontSee('En haut');
+    $this->get(route('ecole.espace', $page))->assertSee('Changer de fonction')->assertDontSee('En bas');
+    $this->get(route('ecole.espace', $direction))->assertSee('En bas')->assertDontSee('En haut');
+    // Les gestes de la direction sont rangés dans « Plus ».
+    $this->get(route('ecole.plus', $page))->assertOk()->assertDontSee('Inviter un gestionnaire');
+    $this->get(route('ecole.plus', $direction))->assertOk()->assertSee('Inviter un gestionnaire');
 });

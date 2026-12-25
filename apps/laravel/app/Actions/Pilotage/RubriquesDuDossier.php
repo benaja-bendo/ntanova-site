@@ -43,7 +43,20 @@ final class RubriquesDuDossier
      */
     public function groupes(Campus $site, array $publique, array $gestes, Place $ici, array $attentes): array
     {
-        $groupes = [
+        return array_map(fn (array $rubriques): array => array_map(fn (string $cle, ?string $valeur): array => [
+            'cle' => $cle, 'titre' => $this->titre($cle), 'valeur' => $valeur, 'adresse' => $this->adresse($site, $cle, $gestes, $ici), 'attente' => $attentes[$cle] ?? null,
+        ], array_keys($rubriques), $rubriques), $this->valeurs($site, $publique));
+    }
+
+    /**
+     * Ce que lisent les familles, dans l'ordre des quatre groupes ; rien quand la rubrique est vide.
+     *
+     * @param  array<string, mixed>  $publique
+     * @return array<string, array<string, ?string>>
+     */
+    public function valeurs(Campus $site, array $publique): array
+    {
+        return [
             'Identité et lieu' => ['identite' => $this->identite($publique), 'localisation' => $this->lieu($site), 'photos' => $this->photos($publique)],
             'Offre et pédagogie' => [
                 'enseignement' => $this->liste([...array_values($publique['cycles']), empty($site->shifts) ? null : PageProposal::libelle($site->shifts), ...array_intersect_key(ContenuRubrique::LANGUES, array_flip($site->teaching_languages ?? []))]),
@@ -62,10 +75,6 @@ final class RubriquesDuDossier
                 'actualites' => $this->compte($publique['actualites'], 'actualité', 'actualités'),
             ],
         ];
-
-        return array_map(fn (array $rubriques): array => array_map(fn (string $cle, ?string $valeur): array => [
-            'cle' => $cle, 'titre' => $this->titre($cle), 'valeur' => $valeur, 'adresse' => $this->adresse($site, $cle, $gestes, $ici), 'attente' => $attentes[$cle] ?? null,
-        ], array_keys($rubriques), $rubriques), $groupes);
     }
 
     /**
@@ -113,7 +122,7 @@ final class RubriquesDuDossier
         };
     }
 
-    private function titre(string $cle): string
+    public function titre(string $cle): string
     {
         return match ($cle) {
             'formations' => 'Formations et groupes de cours',

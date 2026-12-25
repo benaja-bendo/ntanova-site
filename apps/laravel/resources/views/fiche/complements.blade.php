@@ -4,7 +4,7 @@
         <div class="galerie">
             @foreach($galerie as $photo)
                 <a href="{{ route('annuaire.media', [$numero, $photo->public_code, 'grand']) }}" data-photo>
-                    <img alt="{{ $photo->alt_text ?: ($photo->caption ?: 'Photo de '.$nom.' · '.$loop->iteration) }}" width="{{ $photo->width }}" height="{{ $photo->height }}" loading="lazy"
+                    <img style="{{ $photo->largeurMontree() }}" alt="{{ $photo->alt_text ?: ($photo->caption ?: 'Photo de '.$nom.' · '.$loop->iteration) }}" width="{{ $photo->width }}" height="{{ $photo->height }}" loading="lazy"
                         src="{{ route('annuaire.media', [$numero, $photo->public_code, 'apercu']) }}">
                     @if($photo->caption)<span>{{ $photo->caption }}</span>@endif
                 </a>

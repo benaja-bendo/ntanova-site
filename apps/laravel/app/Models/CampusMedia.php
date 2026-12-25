@@ -69,6 +69,14 @@ class CampusMedia extends Model
             ->whereRaw('target_key = '.$this->qualifyColumn('id').'::text'));
     }
 
+    /** Pour la page : jamais plus large que l'image servie, et sa vraie proportion. */
+    public function largeurMontree(): string
+    {
+        $large = (int) round($this->width * min(1, self::grandCote($this->kind) / max(1, $this->width, $this->height)));
+
+        return '--largeur: '.$large.'px; --proportion: '.round($this->width / max(1, $this->height), 3);
+    }
+
     /** Le grand côté de l'aperçu, selon la place que la photo prend dans la page. */
     public static function grandCote(string $genre): int
     {

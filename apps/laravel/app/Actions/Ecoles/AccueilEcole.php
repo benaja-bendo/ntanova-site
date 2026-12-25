@@ -2,7 +2,6 @@
 
 namespace App\Actions\Ecoles;
 
-use App\Actions\Pages\ConfirmerFiche;
 use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\PresenterSite;
 use App\Actions\Pages\RefusRecus;
@@ -26,6 +25,7 @@ use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\AdressesEcole;
 use App\Support\Enseignement;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as Modeles;
 use Illuminate\Support\Collection;
 
@@ -57,7 +57,6 @@ final class AccueilEcole
         private RefusRecus $refus,
         private RubriquesDuDossier $rubriques,
         private PresenterSite $presenter,
-        private ConfirmerFiche $fiche,
         private PerimetreScolaire $perimetre,
     ) {}
 
@@ -93,13 +92,9 @@ final class AccueilEcole
             'prioritaire' => $prioritaire,
             'ensuite' => $gestes->reject(fn (array $geste): bool => $geste === $prioritaire)->values(),
             'manques' => $this->manques($mandat, $sites, $modifiables, $accords),
-            'accords' => $accords,
-            'precisions' => $sites->mapWithKeys(fn (Campus $site): array => [$site->id => $this->nombreDePrecisions($site)]),
-            'suivis' => $sites->mapWithKeys(fn (Campus $site): array => [$site->id => $this->nombreDeSuivis($site)]),
-            'affiches' => $sites->mapWithKeys(fn (Campus $site): array => [$site->id => $this->fiche->affiche($site)]),
+            'attentes' => $sites->mapWithKeys(fn (Campus $site): array => [$site->id => $this->chezNtanova($site, $accords)]),
             'directeur' => $mandat->role === RoleEcole::Directeur,
             'peutQuestions' => $peutQuestions,
-            'questions' => $peutQuestions ? SchoolEnquiry::query()->pourDirection($mandat)->aTraiterParEcole()->count() : 0,
             'questionsNonLues' => $peutQuestions ? SchoolEnquiry::query()->pourDirection($mandat)->nonLusPourEcole()->count() : 0,
             'difficultes' => $mandat->role === RoleEcole::Directeur ? AccessCase::query()->pourDirection($mandat)->count() : 0,
             'sitesScolaires' => $this->perimetre->sites($compte, $mandat),
@@ -256,7 +251,7 @@ final class AccueilEcole
     {
         $gestes = [];
         foreach ($sites as $site) {
-            foreach ($this->refus->pour($site, $mandat) as $cle => $dernier) {
+            foreach ($this->refus->pour($site, $mandat) as $dernier) {
                 $item = $dernier['item'];
                 if (! in_array($site->id, $item instanceof PublicationAgreement ? $accords[$item->section->value] : $modifiables, true)) {
                     continue;
@@ -285,10 +280,10 @@ final class AccueilEcole
     private function adresse(CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item, Campus $site, SchoolMembership $mandat): string
     {
         return match (true) {
-            $item instanceof ProgramProposal => AdressesEcole::formations($site, $mandat).'#suivi',
-            $item instanceof PageProposal => route('horaires.fiche', [$mandat, $site]),
+            $item instanceof ProgramProposal => AdressesEcole::formations($site, $mandat).'#demande-'.$item->id,
+            $item instanceof PageProposal => route('horaires.fiche', [$mandat, $site]).'#demande-'.$item->id,
             $item instanceof PublicationAgreement => AdressesEcole::accords($site, $item->section, $mandat),
-            array_key_exists($item->section, CampusSectionProposal::RUBRIQUES) => AdressesEcole::rubrique($site, $item->section, $mandat).'#suivi',
+            array_key_exists($item->section, CampusSectionProposal::RUBRIQUES) => AdressesEcole::rubrique($site, $item->section, $mandat).'#demande-'.$item->id,
             default => AdressesEcole::maPage($site, $mandat),
         };
     }
@@ -327,19 +322,18 @@ final class AccueilEcole
         return $manques;
     }
 
-    private function nombreDePrecisions(Campus $site): int
+    /**
+     * Les changements de l'école que NTanova n'a pas encore publiés. Un prix ou un numéro ne se compte qu'avec le droit de le donner.
+     *
+     * @param  Collection<string, list<string>>  $accords
+     */
+    private function chezNtanova(Campus $site, Collection $accords): int
     {
-        return CampusSectionProposal::query()->pourEcole()->where('campus_id', $site->id)->where('status', 'precision')->count()
-            + ProgramProposal::query()->pourEcole()->where('campus_id', $site->id)->where('status', 'precision')->count()
-            + PageProposal::query()->where('campus_id', $site->id)->where('status', 'precision')->count();
-    }
+        $attend = fn (Builder $demandes): int => $demandes->where('campus_id', $site->id)->whereIn('status', ['envoyee', 'acceptee', 'confirmee'])->count();
 
-    private function nombreDeSuivis(Campus $site): int
-    {
-        return CampusSectionProposal::query()->pourEcole()->where('campus_id', $site->id)->whereIn('status', array_diff([...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER], ['a_confirmer']))->count()
-            + ProgramProposal::query()->pourEcole()->where('campus_id', $site->id)->whereIn('status', array_diff([...ProgramProposal::EN_COURS, ...ProgramProposal::A_VERIFIER], ['a_confirmer']))->count()
-            + PageProposal::query()->where('campus_id', $site->id)->whereIn('status', PageProposal::OUVERTES)->count()
-            + PublicationAgreement::query()->where('campus_id', $site->id)->whereIn('status', [...PublicationAgreement::EN_ATTENTE, 'diffuse', 'echec'])->whereNull('closed_at')
+        return $attend(CampusSectionProposal::query()->pourEcole()) + $attend(ProgramProposal::query()->pourEcole()) + $attend(PageProposal::query())
+            + PublicationAgreement::query()->where('campus_id', $site->id)->whereIn('status', PublicationAgreement::EN_ATTENTE)
+                ->whereIn('section', $accords->filter(fn (array $sites): bool => in_array($site->id, $sites, true))->keys())
                 ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->select('id'))->count();
     }
 }

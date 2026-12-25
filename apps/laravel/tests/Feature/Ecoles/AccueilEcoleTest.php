@@ -57,7 +57,7 @@ beforeEach(function () {
 test('la direction voit d’abord ce qui bloque le plus ; le reste se lit dessous, une ligne chacun', function () {
     expect(($this->premier)($this->direction)->getAttribute('data-geste'))->toBe('a-jour');
     $attendus = [
-        'refus' => ['Équipements sur place : votre demande n’a pas été acceptée', 'La photo est floue.', 'Revoir ma demande', '/equipements#suivi'],
+        'refus' => ['Équipements sur place : votre demande n’a pas été acceptée', 'La photo est floue.', 'Revoir ma demande', '#formulaire-rubrique'],
         'question' => ['Une question attend votre réponse', 'Elle vous a été envoyée le', 'Lire et répondre', '/questions/'],
         'precision' => ['NTanova a une question sur « Admissions', 'Quelle année scolaire ?', 'Répondre à NTanova', '/admissions'],
         'correction' => ['Une correction attend votre accord', 'Rien ne change sans votre accord.', 'Lire la correction et répondre', '/ma-page#a-confirmer'],

@@ -119,7 +119,7 @@ test('l’écran du téléphone montre à l’école son ancien numéro en ligne
     $bloc = $ecran()->querySelector('[aria-labelledby=titre-en-ligne]');
     expect($bloc?->textContent)->toContain('+242 06 000 00 31')->toContain('Repris de l’ancien site NTanova · Publication autorisée le 2 octobre 2026.')
         ->and($bloc->querySelector('form'))->toBeNull()
-        ->and($bloc->querySelector('a')->getAttribute('href'))->toEndWith('/'.$this->site->public_number.'/ma-page#titre-retrait-urgent')
+        ->and($bloc->querySelector('a')->getAttribute('href'))->toEndWith('/'.$this->site->public_number.'/ma-page?retrait=telephone#titre-retrait-urgent')
         ->and($ecran()->querySelector('main')->textContent)->toContain('Aucun accord donné dans cet espace.')->not->toContain('Aucun accord enregistré');
 
     // Demandé, le retrait masque aussitôt : l'écran ne dit plus que le numéro est en ligne.

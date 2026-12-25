@@ -142,19 +142,18 @@ it('F09.3 : l’espace école sépare questions à traiter, questions non lues e
         ['geste' => 'preciser', 'revision' => 1, 'message' => 'Précisez le nom de la rue.'],
     );
 
-    // Avant lecture : 1 à traiter · 1 non lue + 1 précision attendue
+    // La question et la précision demandent chacune un geste ; la question à laquelle répondre n'est pas redite « non lue ».
     $this->actingAs($directeur->user)->get(route('ecole.page.espace', $site->public_number))
         ->assertOk()
-        ->assertSeeText('1 à traiter')
-        ->assertSeeText('1 non lue')
-        ->assertSeeText('1 précision attendue de votre école');
+        ->assertSeeText('Une question attend votre réponse')
+        ->assertDontSeeText('non lue')
+        ->assertSeeText('NTanova a une question sur');
 
-    // Après ouverture sans réponse : 1 à traiter reste, mais 0 non lue !
+    // Ouverte sans réponse : elle attend toujours, mais elle est lue.
     $this->get(route('ecole.page.questions.lire', [$site->public_number, $question]))->assertOk();
     $this->get(route('ecole.page.espace', $site->public_number))
         ->assertOk()
-        ->assertSeeText('1 à traiter')
-        ->assertDontSeeText('1 non lue');
+        ->assertSeeText('Une question attend votre réponse');
 });
 
 it('F09.4 (non-régression Test 4) : après diffusion d’un retrait urgent, les compteurs et chaque lien de destination concordent avant et après constat', function () {

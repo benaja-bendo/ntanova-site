@@ -16,8 +16,10 @@
     $ecrit = old('demande') === $item->id ? [old('geste') => (string) old('message')] : [];
     $assistee = $suivi->assistee;
     $retrait = in_array($item->operation, ['retirer', 'retirer_groupe'], true);
+    // L'école répond d'abord ; ce qu'elle avait demandé se relit dessous.
+    $question = $mandat && $item->status === 'precision' ? (string) (collect($item->echanges(true))->where('geste', 'preciser')->last()['texte'] ?? '') : null;
 @endphp
-<x-ui.demande :demande="$suivi->demande">
+<x-ui.demande :demande="$suivi->demande" :question="$question">
     <x-slot:alerte>
         @if ($interne && $etat === 'a_confirmer')
             <p class="indication">L’école peut répondre jusqu’au {{ Enseignement::date($item->confirmation_due_at) }}. Rien ne paraît avant sa réponse.</p>
@@ -57,6 +59,7 @@
         @endif
         @if ($retire = $item->accordRetire((bool) $mandat))<p><strong>{{ $retire }}</strong></p>@endif
         @foreach ($item->echanges((bool) $mandat) as $echange)
+            @continue($question !== null && $loop->last && $echange['geste'] === 'preciser')
             <p><strong>{{ ['preciser' => 'Précision demandée', 'repondre' => 'Réponse', 'refuser' => $assistee ? 'Raison du refus' : 'Motif du refus'][$echange['geste']] }}</strong><br>{{ $echange['texte'] }}</p>
         @endforeach
     </x-slot:suite>

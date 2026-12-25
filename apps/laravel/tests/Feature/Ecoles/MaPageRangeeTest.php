@@ -1,0 +1,188 @@
+<?php
+
+use App\Actions\Rubriques\ContenuRubrique;
+use App\Models\Campus;
+use App\Models\CampusCycle;
+use App\Models\CampusMedia;
+use App\Models\CampusProgram;
+use App\Models\CampusSectionProposal;
+use App\Models\PublicationAgreement;
+use App\Models\SchoolMembership;
+use Dom\Element;
+use Dom\HTMLDocument;
+
+beforeEach(function () {
+    $this->travelTo(now('Africa/Brazzaville')->setTime(10, 0));
+    $this->site = Campus::factory()->publiee()->create(['public_number' => 700610, 'public_slug' => 'rive', 'label' => 'Rive', 'city' => 'Brazzaville', 'landmark' => 'Portail vert',
+        'signboard_phone' => null, 'public_phone' => null, 'shifts' => []]);
+    $this->site->institution->update(['name' => 'École fictive du Fleuve']);
+    CampusCycle::factory()->for($this->site)->create(['cycle' => 'primaire']);
+    $this->direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
+    $this->page = SchoolMembership::factory()->gestionnaire($this->site)->create();
+    $this->lire = fn (SchoolMembership $qui, string $adresse): Element => HTMLDocument::createFromString($this->actingAs($qui->user)->get($adresse)->assertOk()->getContent(), LIBXML_NOERROR)->documentElement;
+    $this->maPage = fn (SchoolMembership $qui): Element => ($this->lire)($qui, route('ecole.page.hub', $this->site->public_number));
+    $this->texte = fn (?Element $element): string => trim(preg_replace('/\s+/u', ' ', (string) $element?->textContent));
+    $this->envoyer = function (string $rubrique, array $champs): CampusSectionProposal {
+        $this->actingAs($this->direction->user)->post(route('ecole.page.rubrique.enregistrer', [$this->site->public_number, CampusSectionProposal::slugPour($rubrique)]), $champs)->assertSessionHasNoErrors();
+
+        return CampusSectionProposal::query()->where('section', $rubrique)->latest('created_at')->latest('id')->firstOrFail();
+    };
+    $this->equiper = fn (string $cle): CampusSectionProposal => ($this->envoyer)('equipements', ['observed_on' => ContenuRubrique::jour(), 'equipements' => [$cle => ['value' => 'present', 'note' => 'Note '.$cle]]]);
+    $this->refuser = function (CampusSectionProposal $item, string $motif): void {
+        $agent = agentInterne('decideur');
+        $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
+            ->post(route('admin.rubriques.agir', [$this->site, $item]), ['geste' => 'refuser', 'revision' => $item->revision, 'message' => $motif])->assertSessionHasNoErrors();
+        $this->travel(1)->minutes();
+    };
+});
+
+test('chaque rubrique dit ce que lisent les familles, sa date et son état ; vide, elle dit à quoi elle sert', function () {
+    $this->site->forceFill(['statement_body' => 'Bienvenue au bord du fleuve.', 'statement_stated_on' => '2026-12-10'])->save();
+    $page = ($this->maPage)($this->direction);
+    $titres = array_map($this->texte, iterator_to_array($page->querySelectorAll('.ma-page h2[data-groupe]')));
+    expect($titres)->toBe(['Identité et lieu', 'Offre et pédagogie', 'Inscriptions et contacts', 'Confiance et vie de l’école'])
+        ->and(($this->texte)($page->querySelector('[data-rubrique=mot_direction]')))->toContain('Mot de la direction', '« Bienvenue au bord du fleuve. »', '10 décembre 2026', 'En ligne')
+        ->and(($this->texte)($page->querySelector('.etat-page')))->toContain('Votre page est à jour');
+    foreach ($page->querySelectorAll('[data-rubrique]') as $ligne) {
+        $vide = $ligne->hasAttribute('data-vide');
+        expect(($this->texte)($ligne->querySelector('.pastille-etat')))->toBe($vide ? 'À ajouter' : 'En ligne')
+            ->and(mb_strlen(($this->texte)($ligne->querySelector('.valeur-rubrique'))))->toBeGreaterThan($vide ? 25 : 3);
+    }
+    expect(($this->texte)($page->querySelector('main')))->not->toContain('%', 'incomplet', 'À compléter');
+});
+
+test('un changement qui attend NTanova se distingue de ce que lisent les familles, sans délai promis', function () {
+    ($this->envoyer)('localisation', ['city' => 'Brazzaville', 'landmark' => 'Face au marché']);
+    $page = ($this->maPage)($this->direction);
+    expect(($this->texte)($page->querySelector('.etat-page')))->toContain('1 changement attend NTanova', 'Les familles lisent encore')
+        ->and(($this->texte)($page->querySelector('[data-rubrique=localisation]')))->toContain('Portail vert', 'Attend NTanova')->not->toContain('Face au marché')
+        ->and(($this->texte)($page->querySelector('.demandes-page')))->toContain('Vos demandes (1)', 'Face au marché', 'Envoyée à NTanova le ');
+
+    CampusSectionProposal::query()->update(['status' => 'diffusee', 'published_at' => now(), 'published_by' => agentInterne()->id, 'decided_by' => agentInterne()->id, 'decided_at' => now()]);
+    expect(($this->texte)(($this->maPage)($this->direction)->querySelector('main')))->toContain('Publié, votre page se met à jour')->not->toContain('vérification à', 'contrôle à');
+});
+
+test('deux équipements refusés se lisent tous les deux, et répondre à l’un laisse l’autre', function () {
+    ($this->refuser)(($this->equiper)('eau'), 'Précisez la source de l’eau.');
+    ($this->refuser)(($this->equiper)('cloture'), 'La clôture n’est pas visible.');
+    $demandes = fn (): string => ($this->texte)(($this->maPage)($this->direction)->querySelector('.demandes-page'));
+    expect($demandes())->toContain('Vos demandes (2)', 'Précisez la source de l’eau.', 'La clôture n’est pas visible.')
+        ->and(($this->texte)(($this->maPage)($this->direction)->querySelector('[data-rubrique=equipements]')))->toContain('2 demandes refusées');
+
+    ($this->equiper)('eau');
+    expect($demandes())->toContain('La clôture n’est pas visible.')->not->toContain('Précisez la source de l’eau.');
+});
+
+test('« Revoir ma demande » rouvre le formulaire avec ce qui a été refusé, et sa raison', function () {
+    $mot = ($this->envoyer)('mot_direction', ['statement_body' => 'Un mot trop long à relire.', 'statement_stated_on' => ContenuRubrique::jour()]);
+    ($this->refuser)($mot, 'Retirez le nom de l’élève.');
+    $lien = ($this->maPage)($this->direction)->querySelector('.demandes-page a.revoir');
+    $ecran = ($this->lire)($this->direction, $lien->getAttribute('href'));
+    expect(($this->texte)($lien))->toBe('Revoir ma demande')->and($ecran->querySelector('#mot-corps')->textContent)->toBe('Un mot trop long à relire.')
+        ->and(($this->texte)($ecran->querySelector('.reprise')))->toContain('Retirez le nom de l’élève.');
+    // La demande d'une autre rubrique, ou encore en cours, ne remplit rien.
+    expect(($this->lire)($this->direction, route('ecole.page.rubrique', [$this->site->public_number, 'localisation-et-repere', 'reprendre' => $mot->id]))->querySelector('.reprise'))->toBeNull();
+    $accord = PublicationAgreement::factory()->create(['campus_id' => $this->site->id, 'membership_id' => $this->direction->id, 'section' => 'telephone', 'payload' => ['numero' => '+242060000044']]);
+    $accord->clore(agentInterne(), 'refuse', 'Ce numéro ne répond pas.');
+    $revoir = array_values(array_filter(iterator_to_array(($this->maPage)($this->direction)->querySelectorAll('.demandes-page a.revoir')), fn (Element $a): bool => str_contains($a->getAttribute('href'), 'telephone')));
+    expect(($this->lire)($this->direction, $revoir[0]->getAttribute('href'))->querySelector('[name=numero]')->getAttribute('value'))->toBe('+242 06 000 00 44');
+});
+
+test('la personne qui tient la page lit tout, n’ouvre que ce qui lui est permis, et sait qui peut le reste', function () {
+    Campus::factory()->publiee()->create(['institution_id' => $this->site->institution_id, 'public_number' => 700611, 'public_slug' => 'colline', 'label' => 'Colline']);
+    $page = ($this->maPage)($this->page);
+    foreach (['telephone', 'frais', 'mot_direction'] as $cle) {
+        $ligne = $page->querySelector("[data-rubrique={$cle}]");
+        expect($ligne->querySelector('a'))->toBeNull()->and(($this->texte)($ligne))->toContain('direction');
+    }
+    expect($page->querySelector('[data-rubrique=localisation] a'))->not->toBeNull();
+
+    // Même par l'adresse, le formulaire qui finirait en refus ne se montre pas ; le serveur refuse toujours.
+    $adresse = route('ecole.page.rubrique', [$this->site->public_number, 'mot-de-la-direction']);
+    $ecran = ($this->lire)($this->page, $adresse);
+    expect($ecran->querySelector('#mot-corps'))->toBeNull()->and(($this->texte)($ecran->querySelector('main')))->toContain('La direction de toute l’école');
+    $this->post($adresse.'/enregistrer', ['statement_body' => 'Bonjour.', 'statement_stated_on' => ContenuRubrique::jour()])->assertForbidden();
+});
+
+test('avec plusieurs lieux, « Ma page » demande lequel, puis le nomme et mène aux autres', function () {
+    $autre = Campus::factory()->publiee()->create(['institution_id' => $this->site->institution_id, 'public_number' => 700611, 'public_slug' => 'colline', 'label' => 'Colline']);
+    $toute = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
+    $onglet = fn (string $adresse): string => array_values(array_filter(iterator_to_array(($this->lire)($toute, $adresse)->querySelectorAll('.menu-local a')), fn (Element $a): bool => ($this->texte)($a) === 'Ma page'))[0]->getAttribute('href');
+    $choix = $onglet(route('ecole.page.espace', 700610));
+    $lieux = ($this->lire)($toute, $choix);
+    expect($choix)->toEndWith('/lieux')->and(($this->texte)($lieux->querySelector('main')))->toContain('Rive', 'Colline')
+        ->and($lieux->querySelectorAll('main .lignes-courtes a')->length)->toBe(2);
+
+    // Sur la page d'un lieu, l'onglet y reste ; les autres se choisissent en haut.
+    $page = ($this->lire)($toute, route('ecole.page.hub', 700611));
+    expect(($this->texte)($page->querySelector('.lieux-freres [aria-current]')))->toBe('Colline')
+        ->and($page->querySelector('.lieux-freres a')->getAttribute('href'))->toBe(route('ecole.page.hub', 700610))
+        ->and($onglet(route('ecole.page.rubrique', [700611, 'equipements'])))->toBe(route('ecole.page.hub', 700611));
+    // Un seul lieu : aucune question.
+    expect(($this->lire)($this->direction, route('ecole.page.hub', 700610))->querySelector('.lieux-freres'))->toBeNull();
+    $this->actingAs($this->direction->user)->get(route('ecole.page.lieux', 700610))->assertRedirect(route('ecole.page.hub', 700610));
+});
+
+test('l’aperçu et la page publique ont le même contenu et la même feuille de style', function () {
+    $this->site->forceFill(['shifts' => ['matin'], 'shifts_source' => 'ecole', 'shifts_declared_on' => '2026-12-20'])->save();
+    CampusProgram::factory()->for($this->site)->create(['title' => 'Anglais', 'public_code' => 'anglais', 'cycle' => 'primaire']);
+    CampusMedia::factory()->for($this->site)->create(['kind' => 'cover', 'width' => 1200, 'height' => 500]);
+    CampusMedia::factory()->for($this->site)->create(['kind' => 'gallery', 'width' => 440, 'height' => 330]);
+    $publique = HTMLDocument::createFromString($this->get($this->site->adressePublique().'/')->assertOk()->getContent(), LIBXML_NOERROR)->documentElement;
+    $apercu = ($this->lire)($this->direction, route('ecole.page.apercu', 700610));
+    $feuilles = fn (Element $page): array => array_map(fn (Element $lien): string => $lien->getAttribute('href'), iterator_to_array($page->querySelectorAll('link[rel=stylesheet]')));
+    expect(($this->texte)($apercu->querySelector('article.fiche')))->toBe(($this->texte)($publique->querySelector('article.fiche')))
+        ->and($feuilles($apercu))->toBe($feuilles($publique))
+        ->and(array_map(fn (Element $e): string => $e->tagName.'.'.$e->className, iterator_to_array($apercu->querySelectorAll('article.fiche *'))))
+        ->toBe(array_map(fn (Element $e): string => $e->tagName.'.'.$e->className, iterator_to_array($publique->querySelectorAll('article.fiche *'))));
+    // Une photo ne s'étire pas au-delà de ses pixels.
+    expect($publique->querySelector('.galerie img')->getAttribute('style'))->toContain('440px')
+        ->and($apercu->querySelector('meta[name=robots]')->getAttribute('content'))->toBe('noindex')
+        ->and($apercu->querySelector('.bandeau-apercu a')->getAttribute('href'))->toBe(route('ecole.page.hub', 700610));
+});
+
+test('« Répondre à NTanova » ouvre la réponse, le rappel de la demande dessous', function () {
+    $item = ($this->envoyer)('localisation', ['city' => 'Brazzaville', 'landmark' => 'Face au marché']);
+    $agent = agentInterne('decideur');
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
+        ->post(route('admin.rubriques.agir', [$this->site, $item]), ['geste' => 'preciser', 'revision' => 1, 'message' => 'Quel marché ?'])->assertSessionHasNoErrors();
+    $accueil = ($this->lire)($this->direction, route('ecole.page.espace', 700610));
+    $adresse = $accueil->querySelector('.geste-premier .action')->getAttribute('href');
+    expect($adresse)->toEndWith('#demande-'.$item->id);
+    $demande = ($this->lire)($this->direction, $adresse)->querySelector('#demande-'.$item->id);
+    $lu = ($this->texte)($demande);
+    expect(mb_strpos($lu, 'Quel marché ?'))->toBeLessThan(mb_strpos($lu, 'Réponse à NTanova'))
+        ->and(mb_strpos($lu, 'Réponse à NTanova'))->toBeLessThan(mb_strpos($lu, 'Face au marché'));
+    $page = ($this->maPage)($this->direction);
+    expect(($this->texte)($page->querySelector('[data-rubrique=localisation]')))->toContain('NTanova attend votre réponse');
+});
+
+test('le retrait urgent se trouve sans crier, et le numéro est prêt quand on vient du numéro', function () {
+    $this->site->forceFill(['public_phone' => '242060000044', 'public_phone_agreed_on' => '2026-12-01'])->save();
+    CampusMedia::factory()->for($this->site)->create(['kind' => 'cover']);
+    $page = ($this->maPage)($this->direction);
+    $blocs = iterator_to_array($page->querySelectorAll('.retrait-urgent details'));
+    expect($blocs)->toHaveCount(2)->and(($this->texte)($blocs[0]))->toContain('Retirer le numéro')->and($blocs[0]->hasAttribute('open'))->toBeFalse()
+        ->and($page->querySelector('.etat-page a[href="#titre-retrait-urgent"]'))->not->toBeNull();
+
+    $lien = ($this->lire)($this->direction, route('ecole.page.accords.index', [700610, 'telephone']))->querySelector('a[href*="retrait"]')->getAttribute('href');
+    $blocs = iterator_to_array(($this->lire)($this->direction, $lien)->querySelectorAll('.retrait-urgent details'));
+    expect($blocs[0]->hasAttribute('open'))->toBeTrue()->and($blocs[1]->hasAttribute('open'))->toBeFalse();
+    // Une raison oubliée rouvre le même formulaire.
+    $this->from(route('ecole.page.hub', 700610))->post(route('ecole.page.retrait-urgent', 700610), ['rubrique' => 'photos', 'cible' => 'x', 'motif' => ''])->assertSessionHasErrors('motif');
+    $blocs = iterator_to_array(($this->maPage)($this->direction)->querySelectorAll('.retrait-urgent details'));
+    expect($blocs[1]->hasAttribute('open'))->toBeTrue();
+});
+
+test('l’accueil reste court : par lieu, un état et deux liens ; ce qui attend NTanova se dit avec un lien', function () {
+    $accueil = ($this->lire)($this->direction, route('ecole.page.espace', 700610));
+    foreach ($accueil->querySelectorAll('.lieu-ecole') as $lieu) {
+        expect($lieu->querySelectorAll('a')->length)->toBeLessThanOrEqual(2);
+    }
+    expect(($this->texte)($accueil->querySelector('main')))->not->toContain('Questions reçues', 'Mon équipe', 'Adapter les fonctions', 'Aperçu famille');
+
+    ($this->envoyer)('localisation', ['city' => 'Brazzaville', 'landmark' => 'Face au marché']);
+    $premier = ($this->lire)($this->direction, route('ecole.page.espace', 700610))->querySelector('.geste-premier');
+    expect(($this->texte)($premier))->toContain('Rien n’attend votre réponse', '1 changement attend NTanova')->not->toContain('Tout est à jour')
+        ->and($premier->querySelector('a[href$="#suivi"]'))->not->toBeNull();
+});

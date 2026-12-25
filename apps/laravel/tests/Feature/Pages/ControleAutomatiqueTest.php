@@ -129,7 +129,7 @@ test('seule l’adresse du site public configuré est contrôlée, en https hors
 
 test('une publication passe à « En ligne » sans aucun clic, à l’heure du Congo, avec les mêmes mots partout', function () {
     $mot = ($this->mot)('Bienvenue au centre.');
-    $attente = 'Publié, vérification à 14 h 05';
+    $attente = 'Publié, votre page se met à jour';
     ($this->voir)(($this->ecransInternes)(), false, 'À vérifier, contrôle à 14 h 05');
     ($this->voir)(($this->ecransEcole)(), true, $attente);
 
@@ -138,7 +138,9 @@ test('une publication passe à « En ligne » sans aucun clic, à l’heure du C
     ($this->controler)();
     expect($mot->fresh()->status)->toBe('constatee');
     ($this->voir)(($this->ecransInternes)(), false, 'En ligne, vérifié à 14 h 05');
-    ($this->voir)(($this->ecransEcole)(), true, 'En ligne, vérifié à 14 h 05');
+    ($this->voir)(($this->ecransEcole)(), true, 'En ligne');
+    // L'heure du contrôle ne sert qu'à NTanova.
+    $this->get(route('ecole.page.hub', $this->site->public_number))->assertDontSeeText('vérifié à')->assertDontSeeText('se met à jour');
 
     // Le lendemain, l'heure seule ne suffit plus.
     $this->travelTo('2026-12-24 08:00:00');
@@ -167,7 +169,7 @@ test('une page qui ne montre pas le changement est relue de plus en plus raremen
         }
         if ($minutes === 0) {
             ($this->voir)(($this->ecransInternes)(), false, 'À vérifier, nouvel essai à 14 h 10');
-            ($this->voir)(($this->ecransEcole)(), true, 'Pas encore visible, nouvel essai à 14 h 10');
+            ($this->voir)(($this->ecransEcole)(), true, 'Pas encore visible, votre page se met à jour');
         }
     }
     expect($essais)->toBe([0, 5, 15, 35, 75])->and($mot->status)->toBe('echec')->and($mot->observed_at)->toBeNull();
@@ -201,11 +203,11 @@ test('un retrait dit ce qu’il est, avant l’essai, après un essai manqué et
         ($this->voir)([...($this->ecransInternes)(), route('admin.formations.site', $this->site)], false, $phrase);
         ($this->voir)([...($this->ecransEcole)(), route('ecole.page.formations', $this->site->public_number)], true, $phraseEcole);
     };
-    $phrases('À vérifier, contrôle à 14 h 05', 'Retrait publié, vérification à 14 h 05');
+    $phrases('À vérifier, contrôle à 14 h 05', 'Retrait publié, votre page se met à jour');
 
     Http::fake(['*' => Http::response('Indisponible', 503)]);
     ($this->controler)();
-    $phrases('À vérifier, nouvel essai à 14 h 05', 'Encore visible, nouvel essai à 14 h 05');
+    $phrases('À vérifier, nouvel essai à 14 h 05', 'Encore visible, votre page se met à jour');
     foreach ([$lundi, $mot] as $item) {
         $item->newQuery()->whereKey($item->id)->update(['check_attempts' => 4, 'next_check_at' => null]);
     }
@@ -220,7 +222,7 @@ test('un retrait dit ce qu’il est, avant l’essai, après un essai manqué et
     expect($mot->fresh()->status)->toBe('constatee')->and($lundi->fresh()->status)->toBe('constatee')
         ->and($mot->fresh()->etat())->toBe('Retiré de la page, vérifié à 3 h 00')->and($lundi->fresh()->etat())->toBe('Retiré de la page, vérifié à 3 h 00');
     ($this->voir)([route('admin.historique')], false, 'Retiré de la page, vérifié à 3 h 00');
-    ($this->voir)([route('ecole.page.historique', $this->site->public_number)], true, 'Retiré de la page, vérifié à 3 h 00');
+    ($this->voir)([route('ecole.page.historique', $this->site->public_number)], true, 'Retiré de la page');
     // La carte parle de ce qui reste en ligne, pas du groupe retiré.
     $this->actingAs($this->mandat->user)->get(route('ecole.page.hub', $this->site->public_number))->assertOk()->assertDontSeeText('Retiré de la page');
 });
@@ -253,7 +255,7 @@ test('deux changements coup sur coup finissent tous les deux « En ligne »', fu
     foreach ([$ville, $mot, $horaires, $lundi, $jeudi] as $item) {
         expect($item->fresh()->status)->toBe('constatee', class_basename($item));
     }
-    ($this->voir)([route('horaires.fiche', [$this->mandat, $this->site]), route('ecole.page.formations', $this->site->public_number)], true, 'En ligne, vérifié à 14 h 02');
+    ($this->voir)([route('horaires.fiche', [$this->mandat, $this->site]), route('ecole.page.formations', $this->site->public_number)], true, 'En ligne');
     ($this->voir)([route('admin.formations.site', $this->site)], false, 'En ligne, vérifié à 14 h 02');
 });
 

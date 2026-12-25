@@ -1,4 +1,5 @@
 @use('App\Support\AdressesEcole')
+@use('App\Support\Enseignement')
 @php($plusieurs = $sites->count() > 1)
 <x-mise-en-page :mandat="$mandat" :titre="$mandat->institution->name" :ecole="$mandat->institution">
     <x-slot:entete>@include('ecole.accueil.tete')</x-slot:entete>
@@ -36,21 +37,18 @@
                 </section>
             @endif
 
-            @if ($peutQuestions || $directeur)
+            {{-- Les questions et l'équipe ont leur entrée dans le menu : ici, seulement ce qui attend. --}}
+            {{-- Une question à laquelle répondre est déjà dite au-dessus. --}}
+            @php($aLire = $prioritaire === null || collect([$prioritaire, ...$ensuite])->doesntContain('genre', 'question') ? $questionsNonLues : 0)
+            @if ($aLire || $difficultes)
                 <section aria-labelledby="titre-echanges">
-                    <h2 id="titre-echanges">{{ $directeur ? 'Échanges et équipe' : 'Échanges' }}</h2>
+                    <h2 id="titre-echanges">À lire</h2>
                     <div class="lignes-courtes">
-                        @if ($peutQuestions)
-                            <x-ui.ligne href="{{ AdressesEcole::questions($mandat) }}">
-                                <strong>Questions reçues</strong>
-                                <span>{{ $questions ? $questions.' à traiter' : 'Aucune question en attente' }}@if ($questionsNonLues) · {{ $questionsNonLues }} non {{ $questionsNonLues === 1 ? 'lue' : 'lues' }}@endif</span>
-                            </x-ui.ligne>
+                        @if ($aLire)
+                            <x-ui.ligne href="{{ AdressesEcole::questions($mandat) }}"><strong>{{ Enseignement::nombre($aLire, 'question non lue', 'questions non lues') }}</strong></x-ui.ligne>
                         @endif
-                        @if ($directeur)
-                            <x-ui.ligne href="{{ AdressesEcole::equipe($mandat) }}"><strong>Mon équipe</strong></x-ui.ligne>
-                            <x-ui.ligne href="{{ AdressesEcole::fonctions($mandat) }}"><strong>Adapter les fonctions</strong></x-ui.ligne>
-                            <x-ui.ligne href="{{ AdressesEcole::invitations($mandat) }}"><strong>Inviter un gestionnaire de page</strong></x-ui.ligne>
-                            <x-ui.ligne href="{{ AdressesEcole::difficultes($mandat) }}"><strong>Difficultés transmises à la direction{{ $difficultes ? ' ('.$difficultes.')' : '' }}</strong></x-ui.ligne>
+                        @if ($difficultes)
+                            <x-ui.ligne href="{{ AdressesEcole::difficultes($mandat) }}"><strong>Difficultés d’accès transmises à la direction ({{ $difficultes }})</strong></x-ui.ligne>
                         @endif
                     </div>
                 </section>

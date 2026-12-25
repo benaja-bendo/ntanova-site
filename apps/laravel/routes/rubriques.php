@@ -37,6 +37,9 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:90,1,admin-ru
         });
     });
 
+Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:90,1,ecole-rubriques'])
+    ->get(AdressesEcole::prefixe().'/{numero}/lieux', [MaPageController::class, 'lieuxDeMaPage'])->where('numero', '[1-9][0-9]{5}')->name('ecole.page.lieux');
+
 // Adresses lisibles par numéro de site (`/mon-ecole/{numero}/ma-page/…` en mono-hôte, `/{numero}/ma-page/…` sur `ecole.ntanova.com`).
 Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 'throttle:90,1,ecole-rubriques'])
     ->prefix(AdressesEcole::prefixe().'/{numero}/ma-page')->where(['numero' => '[1-9][0-9]{5}'])->group(function () use ($slugs) {

@@ -171,6 +171,33 @@ final class AdressesEcole
         return route('ecole.rubriques.site', [$mandat, $site, $rubrique]);
     }
 
+    /** @param array<string,string> $extra Le choix de la fonction, s'il est déjà dans l'adresse, y reste. */
+    public static function avec(string $adresse, array $extra): string
+    {
+        return $adresse.(str_contains($adresse, '?') ? '&' : '?').http_build_query($extra);
+    }
+
+    /** Le formulaire, rouvert avec ce que contenait une demande refusée. Un retrait n'a pas de texte à reprendre : son suivi suffit. */
+    public static function reprendre(Campus $site, CampusSectionProposal|ProgramProposal|PublicationAgreement $item, SchoolMembership $mandat): string
+    {
+        $avec = fn (string $adresse): string => self::avec($adresse, ['reprendre' => $item->id]);
+
+        return match (true) {
+            $item instanceof PublicationAgreement => self::accords($site, $item->section, $mandat, ['reprendre' => $item->id]).'#donner',
+            $item instanceof ProgramProposal => in_array($item->operation, ['creer', 'corriger', 'ajouter_groupe', 'modifier_groupe'], true) && ($item->operation === 'creer' || $item->formation?->retired_at === null)
+                ? $avec(self::formationsPreparer($site, $item->operation, $item->program_id, $item->session_code, $mandat)) : self::formations($site, $mandat).'#suivi',
+            ! array_key_exists($item->section, CampusSectionProposal::RUBRIQUES) => self::maPage($site, $mandat),
+            $item->operation === 'enregistrer' => $avec(self::rubrique($site, $item->section, $mandat)).'#formulaire-rubrique',
+            default => self::rubrique($site, $item->section, $mandat).'#suivi',
+        };
+    }
+
+    /** Le lieu, quand la personne en tient plusieurs. */
+    public static function lieux(SchoolMembership $mandat, Campus $site): string
+    {
+        return route('ecole.page.lieux', self::parametresSite($site, $mandat));
+    }
+
     public static function rubriqueEnregistrer(Campus $site, string $rubrique, ?SchoolMembership $mandat = null): string
     {
         if ($mandat === null) {

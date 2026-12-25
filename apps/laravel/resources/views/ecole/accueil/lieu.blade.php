@@ -1,30 +1,15 @@
 @use('App\Support\AdressesEcole')
 @use('App\Enums\Publication')
-@use('App\Enums\RubriquePublique')
 @use('App\Support\Enseignement')
-{{-- Un lieu de l'école : où en est sa page, et tous les gestes que cette personne a le droit d'y faire. --}}
+{{-- Un lieu de l'école : où en est sa page, et deux liens au plus. Tout le reste se fait depuis « Ma page ». --}}
 @php
     $nomDuLieu = $site->displayName($sites);
     $ouverte = $enLigne->contains($site->id);
-    $gerable = $ouverte && in_array($site->id, $modifiables, true);
-    $precision = $precisions[$site->id];
-    $cours = $suivis[$site->id];
-    $liens = $gerable ? array_filter([
-        ['Gérer ma page', AdressesEcole::maPage($site, $mandat)],
-        ['Aperçu famille', AdressesEcole::apercuFamille($site, $mandat)],
-        $directeur ? ['Confirmer la page', AdressesEcole::confirmer($site, $mandat)] : null,
-        ['Formations', AdressesEcole::formations($site, $mandat)],
-        ['Photos', AdressesEcole::rubrique($site, 'photos', $mandat)],
-        ['Admissions', AdressesEcole::rubrique($site, 'admissions', $mandat)],
-    ]) : array_filter([
-        $pagesProposees->has($site->id) ? ['Voir où en est ma page', AdressesEcole::maPage($site, $mandat)] : null,
-        ['Horaires et suivi', route('horaires.fiche', [$mandat, $site])],
-    ]);
-    foreach (RubriquePublique::cases() as $section) {
-        if (in_array($site->id, $accords[$section->value], true)) {
-            $liens[] = [$section->titre(), AdressesEcole::accords($site, $section, $mandat)];
-        }
-    }
+    $liens = array_filter(match (true) {
+        $ouverte && in_array($site->id, $modifiables, true) => [['Gérer ma page', AdressesEcole::maPage($site, $mandat)], $plusieurs ? ['Voir ma page', $site->adressePublique().'/'] : null],
+        $ouverte => [['Horaires et suivi', route('horaires.fiche', [$mandat, $site])], $plusieurs ? ['Voir ma page', $site->adressePublique().'/'] : null],
+        default => [$pagesProposees->has($site->id) ? ['Voir où en est ma page', AdressesEcole::maPage($site, $mandat)] : null, ['Horaires et suivi', route('horaires.fiche', [$mandat, $site])]],
+    });
 @endphp
 <article class="lieu-ecole">
     <header>
@@ -38,17 +23,12 @@
             @endif
         </div>
     </header>
-    @if ($precision || $cours)
-        <p class="indication">
-            @if ($precision)<strong>{{ Enseignement::nombre($precision, 'précision attendue', 'précisions attendues') }} de votre école</strong> · @endif
-            {{ Enseignement::nombre($cours, 'modification ou accord', 'modifications ou accords') }} en cours de suivi
-        </p>
+    @if ($attentes[$site->id])
+        <p class="indication">{{ Enseignement::nombre($attentes[$site->id], 'changement attend NTanova', 'changements attendent NTanova') }}</p>
     @endif
     <ul class="raccourcis">
-        @if ($plusieurs && $ouverte)<li><a href="{{ $site->adressePublique() }}/" aria-label="Voir ma page · {{ $nomDuLieu }}">Voir ma page</a></li>@endif
         @foreach ($liens as [$libelle, $adresse])
             <li><a href="{{ $adresse }}" @if ($plusieurs) aria-label="{{ $libelle }} · {{ $nomDuLieu }}" @endif>{{ $libelle }}</a></li>
         @endforeach
     </ul>
-    <x-affiche-ecole :etat="$affiches[$site->id] ?? null" :site="$site"/>
 </article>

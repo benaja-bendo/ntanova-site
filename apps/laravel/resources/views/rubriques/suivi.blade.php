@@ -14,8 +14,10 @@
     $photo = $suivi->photo;
     // Une réponse refusée revient dans son champ, et seulement dans celui-là.
     $ecrit = old('demande') === $item->id ? [old('geste', 'publier') => (string) old('message', old('motif'))] : [];
+    // L'école répond d'abord ; ce qu'elle avait demandé se relit dessous.
+    $question = $mandat && $item->status === 'precision' ? (string) (collect($item->echanges(true))->where('geste', 'preciser')->last()['texte'] ?? '') : null;
 @endphp
-<x-ui.demande :demande="$suivi->demande" :rouge="$rouge ?? true">
+<x-ui.demande :demande="$suivi->demande" :rouge="$rouge ?? true" :question="$question">
     <x-slot:alerte>
         @if (! $mandat && $depuisFile && array_key_exists($item->section, CampusSectionProposal::RUBRIQUES))
             <p><a href="{{ route('admin.rubriques.site', [$site, $item->section]) }}">Voir la rubrique</a></p>
@@ -33,7 +35,7 @@
     </x-slot:alerte>
     <x-slot:suite>
         @if ($suivi->ouverte && ($photo['kind'] ?? null) === 'cover')
-            <div id="cadrage-{{ $item->id }}" @class(['apercu-cadrage', 'en-hauteur' => $photo['height'] > $photo['width']])>
+            <div id="cadrage-{{ $item->id }}" class="apercu-cadrage">
                 @foreach (['ordinateur' => 'Sur la page, à l’ordinateur', 'telephone' => 'Sur la page, au téléphone'] as $ecran => $libelle)
                     <figure class="cadrage-{{ $ecran }}">
                         <div><img src="{{ AdressesEcole::rubriqueApercu($site, $item, $mandat) }}" alt="" width="{{ $photo['width'] }}" height="{{ $photo['height'] }}"></div>
@@ -48,6 +50,7 @@
         @if (! $mandat && $suivi->ouverte)<x-alerte-enseigne :item="$item"/>@endif
         @if ($retire = $item->accordRetire((bool) $mandat))<p><strong>{{ $retire }}</strong></p>@endif
         @foreach ($item->echanges((bool) $mandat) as $echange)
+            @continue($question !== null && $loop->last && $echange['geste'] === 'preciser')
             <p><strong>{{ ['preciser' => 'Précision demandée', 'repondre' => 'Réponse', 'refuser' => $suivi->assistee ? 'Raison du refus' : 'Motif du refus'][$echange['geste']] ?? 'Échange' }}</strong><br>{{ $echange['texte'] }}</p>
         @endforeach
     </x-slot:suite>

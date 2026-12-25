@@ -1,16 +1,17 @@
 @use('App\Models\ProgramProposal')
 @use('App\Support\Enseignement')
 @php
-    $initial = request()->isMethod('get');
+    $initial = request()->isMethod('get') && ! $reprise;
     $titre = $manque ? 'Préparer une question' : ProgramProposal::OPERATIONS[$operation];
 @endphp
 <x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$mandat ? $site->institution : null">
-    @if ($mandat)<x-contexte :mandat="$mandat"/>@endif
+    @if ($mandat)<x-contexte :mandat="$mandat" :site="$site"/>@endif
     <a class="lien-compte" href="{{ $retour }}">Formations et groupes de cours</a>
     <p class="contexte"><strong>{{ $site->institution->name }}</strong><br>@include('formations.lieu')</p>
     @if ($formation)
         <p><strong>{{ $formation->title }}</strong>@if ($session) · {{ $session['title'] }}@endif</p>
     @endif
+    @if ($reprise)<x-reprise :le="$reprise->decided_at" :motif="collect($reprise->dialogue)->where('geste', 'refuser')->last()['texte'] ?? ''"/>@endif
     @if ($demande)
         <p>Réponse recueillie le {{ Enseignement::date($demande->evidence['recu']) }}</p>
         <p>{{ $demande->evidence['reponse'] }}</p>

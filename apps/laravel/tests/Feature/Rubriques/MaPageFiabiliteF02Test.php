@@ -168,7 +168,7 @@ it('F02.2 : aperçu fidèle (Conversation, 18 h 30, Groupe complet, prévisualis
     $prop->refresh();
     expect($prop->status)->toBe('diffusee')
         ->and($prop->check_attempts)->toBe(1)
-        ->and($prop->etat())->toStartWith('À vérifier, nouvel essai à ')->and($prop->etat(true))->toStartWith('Pas encore visible, nouvel essai à ');
+        ->and($prop->etat())->toStartWith('À vérifier, nouvel essai à ')->and($prop->etat(true))->toBe('Pas encore visible, votre page se met à jour');
     Log::shouldHaveReceived('log')->withArgs(fn (string $niveau, string $message, array $contexte): bool => str_contains($contexte['raison'], 'Ancienne version'));
 
     // Rétablissement de la bonne réponse (v2 avec le nouveau repère) : reprise via pages:constater -> constatee
@@ -178,7 +178,7 @@ it('F02.2 : aperçu fidèle (Conversation, 18 h 30, Groupe complet, prévisualis
     $prop->refresh();
     expect($prop->status)->toBe('constatee')
         ->and($prop->observed_at)->not->toBeNull()
-        ->and($prop->etat(true))->toStartWith('En ligne, vérifié à ');
+        ->and($prop->etat(true))->toBe('En ligne');
 });
 
 it('F02.3 : une proposition d’horaires en échec ne bloque pas une formation ni une rubrique, les compteurs concordent et un contrôle tardif ne recouvre pas un retrait', function () {

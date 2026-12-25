@@ -81,7 +81,7 @@ test('publier une demande laisse accepter, préciser, refuser et publier toutes 
     ($this->geste)($equipements, 'refuser', ['message' => 'Photo du robinet attendue.'])->assertRedirect()->assertSessionHasNoErrors();
     ($this->mettreEnLigne)($lieu);
     ($this->maPage)()->assertSeeText('Demande refusée')->assertSeeText('Photo du robinet attendue.')
-        ->assertSee(route('ecole.page.rubrique', [$this->site->public_number, 'equipements']).'#suivi', false);
+        ->assertSee(route('ecole.page.rubrique', [$this->site->public_number, 'equipements']).'?reprendre='.$equipements->id.'#formulaire-rubrique', false);
 
     // Le double appui sur la première publication reste sans effet, même après les deux autres.
     ($this->geste)($mot, 'publier', revision: $mot->fresh()->revision - 1)->assertRedirect()->assertSessionHasNoErrors();
@@ -287,10 +287,10 @@ test('la seconde décision sur une même demande dit qu’elle est déjà trait�
     }
 
     // Ma page le dit pour la rubrique, la formation et l'accord, jusqu'à la demande suivante de la même carte.
-    // Chaque raison s'y lit deux fois : en tête de « Vos demandes » et sur sa carte.
+    // Chaque raison s'y lit une seule fois, dans « Vos demandes » ; la ligne de la rubrique dit seulement qu'il y a un refus.
     PublicationAgreement::factory()->create(['campus_id' => $this->site->id, 'membership_id' => $this->mandat->id])->clore($this->agent, 'refuse', 'Numéro à vérifier.');
-    expect(substr_count(($this->maPage)()->assertSeeText('Numéro à vérifier.')->getContent(), 'Pas encore.'))->toBe(4);
+    expect(substr_count(($this->maPage)()->assertSeeText('Numéro à vérifier.')->getContent(), 'Pas encore.'))->toBe(2);
     $this->travel(1)->minutes();
     ($this->mot)('Bienvenue à tous.');
-    expect(substr_count(($this->maPage)()->getContent(), 'Pas encore.'))->toBe(2);
+    expect(substr_count(($this->maPage)()->getContent(), 'Pas encore.'))->toBe(1);
 });

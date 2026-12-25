@@ -81,9 +81,7 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
     $this->get('/mon-ecole/710002')
         ->assertOk()
         ->assertSeeText('Ma page')
-        ->assertSeeText('Confirmer la page')
-        ->assertSeeText('Questions reçues')
-        ->assertSeeText('Mon équipe')
+        ->assertSeeTextInOrder(['Accueil', 'Ma page', 'Questions', 'Équipe', 'Plus'])
         ->assertDontSeeText('Confirmer la fiche')
         ->assertDontSeeText('Questions des visiteurs')
         ->assertDontSeeText('Mandats actifs')
@@ -114,7 +112,8 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
     $this->get('/mon-ecole/710002/ma-page')
         ->assertOk()
         ->assertSeeText('Vos demandes (1)')
-        ->assertSeeText('1 demande en cours');
+        ->assertSeeText('1 changement attend NTanova')
+        ->assertSeeText('Attend NTanova');
 
     // Ancien slug en underscore sur la nouvelle URL -> 301 vers le slug en tirets
     $this->get('/mon-ecole/710002/ma-page/mot_direction')
@@ -170,6 +169,9 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
         ->assertSeeInOrder(['Campus Centre', 'Annexe Ngoyo'])
         ->assertSee('/mon-ecole/710011/questions', false)
         ->assertSee('/mon-ecole/710011/equipe', false)
+        ->assertDontSee('/mon-ecole/mandats/', false);
+    // Ce que l'accueil ne répète plus reste dans « Plus ».
+    $this->get('/mon-ecole/710011/plus')->assertOk()
         ->assertSee('/mon-ecole/710011/fonctions', false)
         ->assertSee('/mon-ecole/710011/invitations', false)
         ->assertSee('/mon-ecole/710011/difficultes', false)
@@ -212,33 +214,33 @@ test('mono-hôte : URL lisibles en tirets, lexique unifié, résolution du manda
     ]);
     // 1. Question initiale sans réponse : 0 côté visiteur, 1 à traiter côté école
     $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertDontSeeText('1 réponse');
-    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('1 à traiter');
+    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Une question attend votre réponse');
 
     // 2. Première réponse de l'école : 1 réponse côté visiteur, 0 à traiter côté école
     $this->actingAs($directeurGeneral->user)
         ->post('/mon-ecole/710011/questions/'.$echange->id.'/repondre', ['reponse' => 'Réponse de la direction.'])
         ->assertRedirect();
     $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertSeeText('1 réponse');
-    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Aucune question en attente');
+    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Rien n’attend votre réponse');
 
-    // 3. Précision du visiteur : le badge disparaît côté visiteur et revient à « 1 à traiter » côté école
+    // 3. Précision du visiteur : le badge disparaît côté visiteur et revient à « une question attend » côté école
     $this->actingAs($visiteur)
         ->post(route('dialogue.suivre', $echange), ['precision' => 'Pouvez-vous préciser les horaires ?'])
         ->assertRedirect();
     $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertDontSeeText('1 réponse');
-    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('1 à traiter');
+    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Une question attend votre réponse');
 
     // 4. Complément de réponse de l'école : « 1 réponse » revient côté visiteur, 0 côté école
     $this->actingAs($directeurGeneral->user)
         ->post('/mon-ecole/710011/questions/'.$echange->id.'/repondre', ['reponse' => 'De 18 h à 20 h.'])
         ->assertRedirect();
     $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertSeeText('1 réponse');
-    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Aucune question en attente');
+    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Rien n’attend votre réponse');
 
     // 5. Échange clos : aucun badge des deux côtés
     $this->actingAs($visiteur)->post(route('dialogue.clore', $echange))->assertRedirect();
     $this->actingAs($visiteur)->get('/mon-compte')->assertOk()->assertDontSeeText('1 réponse');
-    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Aucune question en attente');
+    $this->actingAs($directeurGeneral->user)->get('/mon-ecole/710011')->assertOk()->assertSeeText('Rien n’attend votre réponse');
 });
 
 test('multi-hôtes (ecole.ntanova.test) : chemins /{numero}/ma-page/{slug}, isolation d’hôte et compatibilité UUID', function () {

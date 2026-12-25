@@ -70,7 +70,7 @@ test('dans l’aperçu famille, une formation s’ouvre dans l’aperçu et la c
 
     // Un chemin seul mènerait à une page absente de l'hôte des écoles.
     expect($page->getContent())->not->toMatch('~<main.*href="/ecoles/.*</main>~s');
-    $this->get($adresse.'?formation=anglais')->assertOk()->assertSeeTextInOrder(['Sélection prévisualisée', 'Anglais']);
+    $this->get($adresse.'?formation=anglais')->assertOk()->assertSeeTextInOrder(['Votre sélection sur ce site', 'Anglais']);
 });
 
 test('identité : un gestionnaire peut changer le libellé du site mais pas le nom commun de l’établissement', function () {

@@ -225,40 +225,6 @@
         text-decoration: none;
         font-weight: 700;
     }
-    .ma-page-grille {
-        display: grid;
-        gap: .75rem;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 18.5rem), 1fr));
-        margin-block: .75rem 1.5rem;
-    }
-    .carte-rubrique {
-        display: flex;
-        flex-direction: column;
-        gap: .5rem;
-        background: var(--fond-releve);
-        border: 1px solid var(--trait);
-        border-radius: var(--rayon-m);
-        padding: 1rem;
-        text-decoration: none;
-        color: var(--texte);
-    }
-    .carte-rubrique-haut {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: flex-start;
-        justify-content: space-between;
-        gap: .5rem;
-    }
-    .carte-rubrique strong {
-        font: 700 1.05rem/1.3 var(--police-titre);
-        color: var(--marque-appuyee);
-    }
-    .carte-rubrique p {
-        margin: 0;
-        font-size: .92rem;
-        font-weight: 400;
-        color: var(--texte-doux);
-    }
     /* Une demande : son titre et son état ensemble, la suite normale d'abord, puis les autres réponses, plus discrètes. */
     .demande-titre { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin-block-end: .5rem; }
     .demande .demande-titre h3 { margin: 0; }
@@ -305,14 +271,6 @@
     .choix-fil .pastille-attente { color: var(--encre); }
     .choix-fil .pastille-urgent { color: var(--rouge-texte); }
     .choix-fil-meta { font-size: .88rem; }
-    .bloc-urgent {
-        background: var(--fond-releve);
-        border: 1px solid var(--erreur);
-        border-radius: var(--rayon-m);
-        padding: 1rem;
-        margin-block: 1.5rem;
-    }
-    .bloc-urgent h2 { margin-top: 0; color: var(--erreur); font-size: 1.2rem; }
     .apercu-bandeau {
         background: var(--jaune-pale);
         color: var(--encre);
@@ -371,16 +329,12 @@
     .photo-a-choisir { display: grid; gap: .5rem 1.25rem; align-items: start; }
     .photo-a-choisir img { display: block; width: 100%; height: auto; border-radius: var(--rayon-m); }
     .photo-a-choisir p { margin-block: 0 .35rem; }
-    /* Les mêmes cadres que .photo-couverture sur la page publique (fiche.css) */
+    /* Entière et à sa proportion, comme .photo-couverture sur la page publique (fiche.css) */
     .apercu-cadrage { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin-block: 1rem; }
     .apercu-cadrage figure { margin: 0; max-width: 100%; }
-    .apercu-cadrage figure div { aspect-ratio: 1.14; }
-    .apercu-cadrage img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: var(--rayon-m); background: var(--fond-bande); }
-    .apercu-cadrage.en-hauteur img { object-fit: contain; }
+    .apercu-cadrage img { display: block; width: auto; height: auto; max-width: 100%; max-height: 16rem; border-radius: var(--rayon-m); background: var(--fond-bande); }
     .cadrage-ordinateur { width: 17rem; }
     .cadrage-telephone { width: 13rem; }
-    .apercu-cadrage .cadrage-telephone div { aspect-ratio: 1.6; }
-    .apercu-cadrage.en-hauteur .cadrage-telephone div { aspect-ratio: 1.4; }
     .rapprochement { margin-block: 1.25rem; }
     .rapprochement > div { display: grid; gap: .5rem; }
     .rapprochement label:has(input) {

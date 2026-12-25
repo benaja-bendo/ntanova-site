@@ -40,7 +40,7 @@ beforeEach(function () {
     // Le texte du seul bloc « Vos demandes ».
     $this->demandes = function (): string {
         $html = ($this->ecole)()->get(route('ecole.page.hub', $this->site->public_number))->assertOk()->getContent();
-        $bloc = HTMLDocument::createFromString(str_replace('<', ' <', $html), LIBXML_NOERROR)->querySelector('section[aria-label="Vos demandes"]');
+        $bloc = HTMLDocument::createFromString(str_replace('<', ' <', $html), LIBXML_NOERROR)->querySelector('section.demandes-page');
 
         return trim(preg_replace('/\s+/u', ' ', $bloc->textContent ?? ''));
     };

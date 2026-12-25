@@ -223,7 +223,7 @@ test('un relais qui repasse ne fait pas redescendre la pastille ; un repère ou 
     'l’origine de la position' => [['position_source' => 'relais'], false],
 ]);
 
-test('sur la page d’une école, la pastille mène à l’explication ; dans la liste et l’aperçu, elle reste un texte', function () {
+test('sur la page d’une école, la pastille mène à l’explication ; dans la liste, elle reste un texte', function () {
     ($this->confirmer)();
     $lien = lirePage($this->get($this->site->adressePublique().'/'))->querySelector('.niveau')->closest('a');
     expect($lien?->getAttribute('href'))->toBe('/methode/#mentions')
@@ -232,7 +232,9 @@ test('sur la page d’une école, la pastille mène à l’explication ; dans la
 
     expect(lirePage($this->get('/ecoles'))->querySelector('.niveau')->closest('a'))->toBeNull()
         ->and(lirePage($this->get('/ecoles?vue=carte'))->querySelector('template[data-pastille="tenue"]')->innerHTML)->not->toContain('<a')
-        ->and(lirePage($this->actingAs($this->mandat->user)->get(route('ecole.page.apercu', 700406)))->querySelector('.niveau')->closest('a'))->toBeNull();
+        // L'aperçu de l'école est la page elle-même : le lien y mène au site public.
+        ->and(lirePage($this->actingAs($this->mandat->user)->get(route('ecole.page.apercu', 700406)))->querySelector('.niveau')->closest('a')?->getAttribute('href'))
+        ->toBe(rtrim(route('accueil'), '/').'/methode/#mentions');
 });
 
 test('le dossier ne dit que la raison pour laquelle un oui ne compte plus', function () {

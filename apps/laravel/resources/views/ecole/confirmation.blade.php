@@ -1,5 +1,5 @@
 <x-mise-en-page :mandat="$mandat" titre="Confirmer la page">
-    <x-contexte :mandat="$mandat"/>
+    <x-contexte :mandat="$mandat" :site="$site"/>
     <h2>{{ $site->nomEtVille() }}</h2>
     <p>École nº {{ $site->public_number }}</p>
     <p>{{ \App\Models\PageProposal::libelle($site->shifts) }}</p>

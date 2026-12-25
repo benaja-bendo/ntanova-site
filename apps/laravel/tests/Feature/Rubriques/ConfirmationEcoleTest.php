@@ -361,5 +361,5 @@ test('l’état d’une correction publiée se lit en ligne pour l’école', fu
     ($this->repondre)($item, 'confirmer');
     ($this->publier)($item);
     $item->refresh()->noterControle(null);
-    $this->actingAs($this->directrice)->get($this->maPage)->assertOk()->assertSeeText('En ligne, vérifié');
+    $this->actingAs($this->directrice)->get($this->maPage)->assertOk()->assertSeeText('En ligne')->assertSeeText('Votre page est à jour');
 });

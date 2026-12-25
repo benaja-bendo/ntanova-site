@@ -42,8 +42,10 @@
     $coches = fn (string $champ, array $enLigne = []): array => $repris ? (array) old($champ) : $depart($champ, $enLigne);
     // Une année d'admission déjà affichée se corrige à partir de ce que la page en dit.
     $dossierModifie = $rubrique === 'admissions'
-        ? collect($site->admissions ?? [])->firstWhere('school_year', $saisi('target_key', request()->query('modifier')) ?? '')
+        ? collect($site->admissions ?? [])->firstWhere('school_year', $saisi('target_key', request()->query('modifier') ?? $reprise['cible'] ?? null) ?? '')
         : null;
+    // Un dossier d'admission refusé se reprend en entier, à la place de celui que la page montre.
+    $dossierDepart = $reprise ? $attente : $dossierModifie;
     $autresSitesCommuns = \App\Models\Campus::query()->active()
         ->where('institution_id', $site->institution_id)
         ->whereKeyNot($site->id)
@@ -51,7 +53,7 @@
 @endphp
 <x-mise-en-page :mandat="$mandat" :titre="$titre" :ecole="$site->institution">
     @if ($mandat)
-        <x-contexte :mandat="$mandat"/>
+        <x-contexte :mandat="$mandat" :site="$site"/>
     @else
         <p><a class="lien-compte" href="{{ route('admin.rubriques.index') }}">Toutes les rubriques</a></p>
     @endif
@@ -135,11 +137,13 @@
             <article class="dossier">
                 <blockquote>{{ $site->statement_body }}</blockquote>
                 <p class="indication">Déclaré le {{ Enseignement::date($site->statement_stated_on) }}</p>
-                <form method="post" action="{{ $lienRetirer('mot_direction') }}">
-                    @csrf
-                    <input type="hidden" name="cible" value="mot">
-                    <button type="submit" value="retirer">{{ $boutonRetrait }}</button>
-                </form>
+                @if ($peutCommun)
+                    <form method="post" action="{{ $lienRetirer('mot_direction') }}">
+                        @csrf
+                        <input type="hidden" name="cible" value="mot">
+                        <button type="submit" value="retirer">{{ $boutonRetrait }}</button>
+                    </form>
+                @endif
             </article>
         @else
             <p>Aucun mot de la direction publié pour le moment.</p>
@@ -160,7 +164,7 @@
                 @if (! $estMasquee && $enLigne)
                     <p><img src="{{ route('annuaire.media', [$site->public_number, $media->public_code, 'apercu']) }}" alt="{{ $media->alt_text ?: ($media->caption ?: 'Photo') }}" width="220"></p>
                 @endif
-                @if (! $estMasquee && ($media->kind !== 'logo' || $peutLogo))
+                @if (! $estMasquee && ($media->kind !== 'logo' || $peutCommun))
                     <form method="post" action="{{ $lienRetirer('photos') }}">
                         @csrf
                         <input type="hidden" name="cible" value="{{ $media->id }}">
@@ -236,6 +240,10 @@
         @endforelse
     @endif
 
+    @if ($rubrique === 'mot_direction' && ! $peutCommun)
+        {{-- Un formulaire qui finirait en refus ne se montre pas. --}}
+        <p id="formulaire-rubrique">La direction de toute l’école peut changer ce mot{{ $autresSitesCommuns->isNotEmpty() ? ' : il paraît sur la page de chaque lieu' : '' }}.</p>
+    @else
     <h2 id="formulaire-rubrique">{{ $dossierModifie ? 'Modifier '.$dossierModifie['school_year'] : ($mandat ? 'Ajouter ou mettre à jour' : 'Proposer un ajout ou une mise à jour') }}</h2>
     @if ($ecoleConfirme)
         <p>Cette école a un compte : tu prépares, elle confirme, puis tu publies.</p>
@@ -245,13 +253,14 @@
     @endif
     @if ($annonceAttente && ! $errors->has('rubrique'))<x-ui.message>{{ $annonceAttente }}</x-ui.message>@endif
     <x-erreur champ="rubrique" viser/>
+    @if ($reprise)<x-reprise :le="$reprise['le']" :motif="$reprise['motif']" :photo="$rubrique === 'photos'"/>@endif
     @if ($rubrique === 'identite')
         <form method="post" action="{{ $lienEnregistrer('identite') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
             @csrf
             <label for="id-label">Libellé de ce site (facultatif, ex. Campus Centre)</label>
             <input id="id-label" type="text" name="label" maxlength="120" value="{{ $saisi('label', $site->label) }}">
             <x-erreur champ="label" viser/>
-            @if ($peutLogo)
+            @if ($peutCommun)
                 <fieldset class="mt-4">
                     <legend>Informations communes à tout l’établissement</legend>
                     @if ($autresSitesCommuns->isNotEmpty())
@@ -397,7 +406,7 @@
                     <span class="champ-aide">{{ $actuel ? 'Sur la page : '.implode(' · ', array_filter([ElementRubrique::etatEquipement($actuel), $noteEnLigne])) : 'Pas sur la page' }}</span>
                 </label>
                 <select id="eq-{{ $cle }}-val" name="equipements[{{ $cle }}][value]">
-                    @unless ($demande)<option value="">Ne pas modifier</option>@endunless
+                    @if (! $demande || $reprise)<option value="">Ne pas modifier</option>@endif
                     @foreach (ContenuRubrique::ETATS_EQUIPEMENT + ($actuel ? [ContenuRubrique::NE_PLUS_AFFICHER => 'Ne plus afficher'] : []) as $v => $l)
                         <option value="{{ $v }}" @selected($saisi($champ.'.value', $demande['value'] ?? null) === $v)>{{ $l }}</option>
                     @endforeach
@@ -522,7 +531,7 @@
             <select id="ph-kind" name="kind" required>
                 <option value="">Choisir</option>
                 @foreach (ContenuRubrique::GENRES_MEDIA as $cle => $libelle)
-                    @if ($cle !== 'logo' || $peutLogo)
+                    @if ($cle !== 'logo' || $peutCommun)
                         <option value="{{ $cle }}" @selected($saisi('kind') === $cle)>{{ $libelle }}</option>
                     @endif
                 @endforeach
@@ -585,17 +594,17 @@
                 <p><a href="{{ AdressesEcole::rubrique($site, 'admissions', $mandat) }}#formulaire-rubrique">Ajouter plutôt une autre année</a></p>
             @endif
             @php
-                $etapes = collect($dossierModifie['steps'] ?? []);
+                $etapes = collect($dossierDepart['steps'] ?? []);
             @endphp
             <label for="adm-year">Année scolaire (obligatoire, ex. 2026-2027)</label>
-            <input id="adm-year" type="text" name="school_year" required maxlength="30" placeholder="2026-2027" value="{{ $saisi('school_year', $dossierModifie['school_year'] ?? null) }}">
+            <input id="adm-year" type="text" name="school_year" required maxlength="30" placeholder="2026-2027" value="{{ $saisi('school_year', $dossierDepart['school_year'] ?? null) }}">
             <x-erreur champ="school_year" viser/>
             <label for="adm-where">Où déposer le dossier (facultatif)</label>
-            <input id="adm-where" type="text" name="where_to_apply" maxlength="300" value="{{ $saisi('where_to_apply', $dossierModifie['where_to_apply'] ?? null) }}">
+            <input id="adm-where" type="text" name="where_to_apply" maxlength="300" value="{{ $saisi('where_to_apply', $dossierDepart['where_to_apply'] ?? null) }}">
             <x-erreur champ="where_to_apply" viser/>
-            <label><input type="checkbox" name="on_site_only" value="1" @checked($saisi('on_site_only', $dossierModifie['on_site_only'] ?? false))> Dossiers reçus sur place uniquement</label>
+            <label><input type="checkbox" name="on_site_only" value="1" @checked($saisi('on_site_only', $dossierDepart['on_site_only'] ?? false))> Dossiers reçus sur place uniquement</label>
             <label for="adm-docs">Pièces à fournir (facultatif, une par ligne, 10 au plus)</label>
-            <textarea id="adm-docs" name="documents_text" rows="4">{{ $saisi('documents_text', implode("\n", $dossierModifie['documents'] ?? [])) }}</textarea>
+            <textarea id="adm-docs" name="documents_text" rows="4">{{ $saisi('documents_text', implode("\n", $dossierDepart['documents'] ?? [])) }}</textarea>
             <x-erreur champ="documents_text" viser/>
             <fieldset class="mt-4">
                 <legend>Calendrier (facultatif)</legend>
@@ -747,6 +756,7 @@
             @endif
             <button type="submit">{{ $boutonEnvoi }}</button>
         </form>
+    @endif
     @endif
 
     <h2 id="suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</h2>

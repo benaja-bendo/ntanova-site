@@ -62,7 +62,9 @@ test('la direction peut deleguer les questions au secretariat ou a un gestionnai
     $visiteur = User::factory()->create();
     $message = SchoolEnquiry::factory()->pourSite($site)->create(['user_id' => $visiteur->id]);
 
-    // Sans délégation : le gestionnaire n'a pas accès
+    // Sans délégation : le gestionnaire n'a pas accès, et le menu ne le propose pas
+    $questions = route('ecole.page.questions.index', $site->public_number);
+    $this->actingAs($gestionnaire->user)->get(route('ecole.page.espace', $site->public_number))->assertOk()->assertDontSee($questions);
     $this->actingAs($gestionnaire->user)->get(route('ecole.dialogue.index', $gestionnaire))->assertNotFound();
 
     // Le directeur délègue via l'écran équipe
@@ -74,7 +76,7 @@ test('la direction peut deleguer les questions au secretariat ou a un gestionnai
 
     // Le gestionnaire voit désormais la boîte et peut répondre
     $this->actingAs($gestionnaire->user)
-        ->get(route('ecole.page.espace', $site->public_number))->assertOk()->assertSeeText('Questions reçues');
+        ->get(route('ecole.page.espace', $site->public_number))->assertOk()->assertSee($questions);
     $this->get(route('ecole.page.questions.lire', [$site->public_number, $message]))->assertOk();
     $this->post(route('ecole.dialogue.repondre', [$gestionnaire, $message]), ['reponse' => 'Les cours sont du lundi au jeudi.'])->assertRedirect();
     expect($message->refresh()->answered_at)->not->toBeNull();

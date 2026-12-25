@@ -42,7 +42,7 @@
     .app main { max-width: 79.75rem; margin: 0; padding: .5rem 2.375rem 3.5rem; }
     .app:has(.haut > .etroit) main { padding-top: 1.75rem; }
     /* Un texte ou un formulaire garde une ligne lisible ; seules les grilles prennent toute la place. */
-    .app main > :not(.places, .ma-page-grille, .grille-annuaire, .a-traiter, .tete-dossier, .dossier-ecole, .prive-dossier, .pli-dossier, .tete-ecole, .accueil-ecole) { max-width: 46rem; }
+    .app main > :not(.places, .ma-page, .grille-annuaire, .a-traiter, .tete-dossier, .dossier-ecole, .prive-dossier, .pli-dossier, .tete-ecole, .accueil-ecole) { max-width: 46rem; }
     .app main > :not(.places) > .places { max-width: none; }
     .app h1 { font-size: 2.125rem; }
     .app h2 { font-size: 1.375rem; }
@@ -186,6 +186,42 @@
         .dossier-public { grid-area: 1 / 1; }
         /* Après une décision, la page reste en haut : le message et la demande suivante s'y lisent. */
         #decision { scroll-margin-top: 100rem; }
+    }
+    /* La question de NTanova se lit en entier : l'école y répond juste dessous. */
+    .geste-motif.question-ntanova { display: block; -webkit-line-clamp: none; }
+    .demande > h4 { margin: 1.5rem 0 .5rem; padding-top: 1rem; border-top: 1px solid var(--trait); font: 700 1.0625rem/1.3 var(--police-titre); }
+    /* « Ma page » : où elle en est, ce qui revient à l'école, puis quatre groupes. */
+    .ma-page { display: grid; gap: 1.5rem; margin-top: 1rem; }
+    .ma-page > * { min-width: 0; }
+    .ma-page > section > h2:first-child, .etat-page h2 { margin: 0 0 .5rem; }
+    .etat-page { padding: 1rem 1.125rem .5rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: linear-gradient(90deg, var(--marque) 5px, var(--fond-releve) 5px); }
+    .etat-page:has([data-ton=attente]) { background: linear-gradient(90deg, var(--accent) 5px, var(--fond-releve) 5px); }
+    .etat-page p { margin-block: .25rem; }
+    .etat-page .ma-page-barre { margin-block: .85rem .25rem; }
+    .ma-page [data-groupe] > svg, .etat-page h2 > svg { display: inline-block; vertical-align: -.15em; margin-right: .5rem; color: var(--marque); }
+    .app .demandes-page ul { list-style: none; margin: 0; padding-block: .25rem; }
+    .demandes-page li { margin: 0; padding-block: .65rem .25rem; }
+    .demandes-page li p { margin: 0; overflow-wrap: anywhere; }
+    .demande-suite { padding-top: .35rem; }
+    .demandes-page .demande-motif { padding-left: .75rem; border-left: 3px solid var(--accent); }
+    .demande-gestes { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+    .demande-gestes a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+    .groupes-page { display: grid; gap: 1.25rem; align-items: start; }
+    .app .groupes-page > section { min-width: 0; margin: 0; padding-block: .9rem .25rem; }
+    .groupes-page h2 { margin: .65rem 0 .35rem; }
+    .groupes-page li + li { border-top: 1px solid var(--trait); }
+    .groupes-page li { padding-block: .7rem; }
+    .groupes-page .valeur-rubrique { margin-block: .1rem .2rem; }
+    .etats-rubrique { margin-block: .3rem .15rem; }
+    .lieux-freres { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block: .25rem 1.25rem; }
+    .lieux-freres > * { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .35rem .9rem; border: 1px solid var(--trait-fort); border-radius: 1.4rem; }
+    .lieux-freres strong { border-color: var(--marque); background: var(--fond-appui); }
+    .app .retrait-urgent { padding-bottom: .35rem; }
+    .retrait-urgent details { margin-block: .35rem 0; border-top: 1px solid var(--trait); }
+    .retrait-urgent summary { display: flex; align-items: center; min-height: 2.75rem; }
+    @media (min-width: 64rem) {
+        .groupes-page { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem; }
+        .ma-page > :not(.groupes-page) { max-width: 46rem; }
     }
     /* L'accueil d'une école : sa façade d'abord, une seule chose à faire, puis le reste en lignes courtes. */
     .tete-ecole { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .875rem; align-items: center; margin-bottom: 1rem; padding: .75rem .75rem .25rem; border-radius: 1.0625rem; background: var(--repere-arrivee); }

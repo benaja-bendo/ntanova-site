@@ -2,7 +2,7 @@
 @use('App\Support\AdressesEcole')
 <x-mise-en-page :mandat="$mandat" :titre="'Horaires · '.$site->displayName()">
     <a href="{{ AdressesEcole::espace($mandat) }}">{{ $mandat->institution->name }}</a>
-    <x-contexte :mandat="$mandat" />
+    <x-contexte :mandat="$mandat" :site="$site"/>
     @unless ($apercu && $peutEnvoyer)
         <h2>{{ $site->publication === \App\Enums\Publication::Publiee ? 'Aujourd’hui sur la page' : 'Aujourd’hui dans le brouillon' }}</h2>
         <p>{{ PageProposal::libelle($site->shifts) }}</p>
@@ -39,13 +39,19 @@
     @endif
     <h2>Vos demandes</h2>
     @forelse ($historique as $item)
-        <article class="dossier">
+        <article class="dossier" id="demande-{{ $item->id }}">
             @php($conflit = $item->is($enCours) && $peutEnvoyer)
-            <x-proposition :item="$item" :site="$site" ecole/>
-            @if ($peutProposer && $item->is($enCours) && (($item->status === 'precision' && ! $conflit) || $item->author_id === auth()->id()))
+            @php($aRepondre = $peutProposer && $item->is($enCours) && $item->status === 'precision' && ! $conflit)
+            {{-- La réponse d'abord, le rappel de la demande dessous. --}}
+            @if ($aRepondre)
+                <p class="geste-motif question-ntanova"><strong>Précision demandée</strong><br>{{ collect($item->dialogue)->where('geste', 'preciser')->last()['texte'] ?? '' }}</p>
+            @else
+                <x-proposition :item="$item" :site="$site" ecole/>
+            @endif
+            @if ($aRepondre || ($peutProposer && $item->is($enCours) && $item->author_id === auth()->id()))
                 <form method="POST" action="{{ route('horaires.reagir', [$mandat, $site, $item]) }}">@csrf
                     <input type="hidden" name="revision" value="{{ $item->revision }}">
-                    @if ($item->status === 'precision' && ! $conflit)
+                    @if ($aRepondre)
                         <label for="message">Précision privée pour NTanova</label>
                         <textarea id="message" name="message" maxlength="500"></textarea>
                         <button name="geste" value="repondre">Répondre</button>
@@ -55,6 +61,7 @@
                     @endif
                 </form>
             @endif
+            @if ($aRepondre)<x-proposition :item="$item" :site="$site" ecole/>@endif
         </article>
     @empty
         <x-ui.vide>Aucune demande pour ce site.</x-ui.vide>

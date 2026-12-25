@@ -6,6 +6,7 @@ use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Pages\ConfirmerFiche;
+use App\Actions\Pages\LignesDeMaPage;
 use App\Actions\Pages\NumeroEnseigne;
 use App\Actions\Pages\PresenterSite;
 use App\Actions\Pages\RefusRecus;
@@ -24,21 +25,26 @@ use App\Models\PageProposal;
 use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
+use App\Models\User;
 use App\Support\AdressesEcole;
 use App\Support\Demandes\Place;
 use App\Support\Enseignement;
 use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection as Modeles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 final class MaPageController extends Controller
 {
+    private const DIRECTION = 'C’est la direction de toute l’école qui s’en occupe.';
+
     public function __construct(
         private ProposerRubrique $proposer,
         private ResoudreMandatSite $resolution,
@@ -69,20 +75,17 @@ final class MaPageController extends Controller
             ->whereIn('status', [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER])
             ->when($mandat, fn ($q) => $q->pourEcole())
             ->orderByDesc('urgent')->latest()->get();
-        $enCours = $rubriquesOuvertes->whereIn('status', CampusSectionProposal::EN_COURS)->groupBy('section');
         // Ce qui est en ligne se dit pareil, que l'école ou NTanova l'ait demandé.
         $rubriquesPubliees = CampusSectionProposal::query()->where('campus_id', $site->id)
-            ->whereIn('status', [...CampusSectionProposal::A_VERIFIER, 'constatee'])->get()->toBase()->groupBy('section');
+            ->whereIn('status', [...CampusSectionProposal::A_VERIFIER, 'constatee'])->get();
 
         $formationsSuivies = ProgramProposal::query()->where('campus_id', $site->id)->aSuivre()
             ->when($mandat, fn ($q) => $q->whereNotNull('proposed_at'))
             ->latest()->get();
-        $formationsEnCours = $formationsSuivies->whereNotIn('status', ProgramProposal::A_VERIFIER)->count();
         $formationsPubliees = ProgramProposal::query()->where('campus_id', $site->id)
             ->whereIn('status', [...ProgramProposal::A_VERIFIER, 'constatee'])->get();
 
         $horairesSuivis = PageProposal::query()->where('campus_id', $site->id)->ouvertes()->latest()->get();
-        $horairesEnCours = $horairesSuivis->whereIn('status', PageProposal::EN_COURS)->count();
         $horairesPublies = PageProposal::query()->where('campus_id', $site->id)
             ->whereIn('status', [...PageProposal::A_VERIFIER, 'constatee'])->get();
 
@@ -91,228 +94,48 @@ final class MaPageController extends Controller
             ->filter(fn (PublicationAgreement $a): bool => $a->attendEcole())->values();
         $accordsEnCours = PublicationAgreement::query()->where('campus_id', $site->id)
             ->when($mandat, fn ($q) => $q->whereKeyNot($accordsNotes->modelKeys()))
-            ->whereIn('status', PublicationAgreement::EN_ATTENTE)->latest()->get()
-            ->groupBy(fn (PublicationAgreement $a): string => $a->section->value);
+            ->whereIn('status', PublicationAgreement::EN_ATTENTE)->latest()->get();
         $accordsAVerifier = PublicationAgreement::query()->where('campus_id', $site->id)
             ->when($mandat, fn ($q) => $q->whereKeyNot($accordsNotes->modelKeys()))
-            ->whereIn('status', ['diffuse', 'echec'])->whereNull('closed_at')->latest()->get()
-            ->groupBy(fn (PublicationAgreement $a): string => $a->section->value);
+            ->whereIn('status', ['diffuse', 'echec'])->whereNull('closed_at')->latest()->get();
         $accordsActifs = PublicationAgreement::query()->where('campus_id', $site->id)
-            ->affiches()->get()->groupBy(fn (PublicationAgreement $a): string => $a->section->value);
+            ->affiches()->get();
 
         $estPubliee = $site->publication === Publication::Publiee && $site->public_number !== null;
         $retraitsUrgents = $this->retraitsUrgents($site);
-        $peutCommun = $mandat === null
-            || Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerCommun)->whereKey($site->id)->exists();
-        $peutTelephone = $mandat !== null
-            && Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::AutoriserTelephone)->whereKey($site->id)->exists();
-        $peutFrais = $mandat !== null
-            && Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::AutoriserFrais)->whereKey($site->id)->exists();
-
-        // Sans mandat, c'est NTanova : la carte ouvre l'écran où un accord reçu se note, se publie et se retire.
-        $peutNoter = $mandat === null && $estPubliee && $acteur->peutEnInterne('publier');
-        $lienAccord = fn (RubriquePublique $section): string => $mandat ? AdressesEcole::accords($site, $section, $mandat) : Place::garder(route('admin.accords.site', [$site, $section]));
-
-        $lienRubrique = fn (string $cle): string => $mandat ? AdressesEcole::rubrique($site, $cle, $mandat) : Place::garder(AdressesEcole::rubrique($site, $cle, null));
-        $lienFormations = $mandat ? AdressesEcole::formations($site, $mandat) : Place::garder(AdressesEcole::formations($site, null));
-
-        // Une demande publiée dit elle-même si les familles la voient ; celle qui coince passe devant.
-        /** @param iterable<int, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement> $publiees */
-        $statut = function (bool $rempli, int $attente, iterable $publiees = []) use ($estPubliee, $mandat): array {
-            if ($attente > 0) {
-                return ['classe' => 'pastille-attente', 'libelle' => Enseignement::nombre($attente, 'demande en cours', 'demandes en cours')];
-            }
-            // Un retrait constaté ne décrit pas ce qui reste en ligne dans la rubrique.
-            $derniere = collect($publiees)->reject(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item->estRetrait() && $item->estEnLigne())->sortByDesc(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): array => [
-                $item->attendControle(), $item->check_attempts, $item->observed_at?->getTimestamp(),
-            ])->first();
-            if ($derniere && ($rempli || $derniere->attendControle())) {
-                return ['classe' => $derniere->pastille(), 'libelle' => $derniere->etat($mandat !== null)];
-            }
-            if (! $rempli) {
-                return ['classe' => 'pastille-incomplet', 'libelle' => 'À compléter'];
-            }
-
-            return $estPubliee
-                ? ['classe' => 'pastille-publie', 'libelle' => 'En ligne']
-                : ['classe' => 'pastille-incomplet', 'libelle' => 'Brouillon (non publié)'];
-        };
-
-        $ecole = $site->institution;
-        $logo = $ecole->media->firstWhere('kind', 'logo');
-        $nbPhotos = $site->media->count() + ($logo ? 1 : 0);
-        $cycles = $site->cycles->pluck('cycle')->map(fn (string $c): string => Enseignement::CYCLES[$c] ?? $c)->all();
-        $telActif = $accordsActifs->has('telephone') || (filled($site->public_phone) && $site->public_phone_agreed_on !== null);
-        $fraisActif = $accordsActifs->has('frais') || $site->fees->isNotEmpty();
-        $places = $site->show_openings_public ? count($site->openings ?? []) : 0;
-        $effectifs = $site->show_class_sizes_public ? count($site->class_sizes ?? []) : 0;
-
-        $groupes = [
-            'Identité et lieu' => [
-                [
-                    'cle' => 'identite',
-                    'titre' => 'Identité et liens',
-                    'resume' => implode(' · ', array_filter([$ecole->name, $site->label, $ecole->website_url ? 'Site web' : null])),
-                    'url' => $lienRubrique('identite'),
-                    'statut' => $statut(filled($ecole->name), $enCours->get('identite')?->count() ?? 0, $rubriquesPubliees->get('identite') ?? []),
-                ],
-                [
-                    'cle' => 'localisation',
-                    'titre' => 'Localisation et repère',
-                    'resume' => implode(' · ', array_filter([$site->city, $site->district, $site->neighbourhood, $site->landmark ? 'Repère renseigné' : null])) ?: 'À préciser',
-                    'url' => $lienRubrique('localisation'),
-                    'statut' => $statut(filled($site->city) && (filled($site->landmark) || $site->latitude !== null), $enCours->get('localisation')?->count() ?? 0, $rubriquesPubliees->get('localisation') ?? []),
-                ],
-                [
-                    'cle' => 'photos',
-                    'titre' => 'Photos et logo',
-                    'resume' => $nbPhotos ? Enseignement::nombre($nbPhotos, 'image active', 'images actives') : 'Aucune photo publiée',
-                    'url' => $lienRubrique('photos'),
-                    'statut' => $statut($nbPhotos > 0, $enCours->get('photos')?->count() ?? 0, $rubriquesPubliees->get('photos') ?? []),
-                ],
-            ],
-            'Offre et pédagogie' => [
-                [
-                    'cle' => 'enseignement',
-                    'titre' => 'Cycles, langues et horaires',
-                    'resume' => $cycles !== [] ? implode(', ', $cycles) : 'Aucun cycle renseigné',
-                    'url' => $lienRubrique('enseignement'),
-                    'statut' => $statut($cycles !== [], ($enCours->get('enseignement')?->count() ?? 0) + $horairesEnCours, $horairesPublies->toBase()->concat($rubriquesPubliees->get('enseignement') ?? [])),
-                ],
-                [
-                    'cle' => 'formations',
-                    'titre' => 'Formations et groupes de cours',
-                    'resume' => $site->programs->isNotEmpty() ? Enseignement::nombre($site->programs->count(), 'formation active', 'formations actives') : 'Aucune formation détaillée',
-                    'url' => $lienFormations,
-                    'statut' => $statut($site->programs->isNotEmpty(), $formationsEnCours, $formationsPubliees),
-                ],
-                [
-                    'cle' => 'places_effectifs',
-                    'titre' => 'Places et effectifs',
-                    'resume' => $places + $effectifs > 0 ? Enseignement::nombre($places, 'annonce de places', 'annonces de places').' · '.Enseignement::nombre($effectifs, 'effectif', 'effectifs') : 'Non affichés publiquement',
-                    'url' => $lienRubrique('places_effectifs'),
-                    'statut' => $statut($places + $effectifs > 0, $enCours->get('places_effectifs')?->count() ?? 0, $rubriquesPubliees->get('places_effectifs') ?? []),
-                ],
-            ],
-            'Inscriptions et contacts' => array_values(array_filter([
-                $peutTelephone || $peutNoter ? [
-                    'cle' => 'telephone',
-                    'titre' => 'Téléphone public',
-                    'resume' => match (true) {
-                        $retraitsUrgents->contains('section', 'telephone') => 'Retrait urgent en cours',
-                        $telActif => 'Numéro autorisé à la publication',
-                        default => $this->enseigne->public($site) ? 'Enseigne relevée uniquement' : 'Aucun numéro public',
-                    },
-                    'url' => $lienAccord(RubriquePublique::Telephone),
-                    'statut' => $statut($telActif, ($accordsEnCours->get('telephone')?->count() ?? 0) + ($enCours->get('telephone')?->count() ?? 0), collect($accordsActifs->get('telephone'))->concat($rubriquesPubliees->get('telephone') ?? [])),
-                ] : null,
-                $peutFrais || $peutNoter ? [
-                    'cle' => 'frais',
-                    'titre' => 'Frais de scolarité',
-                    'resume' => $fraisActif ? 'Tarifs autorisés' : 'Aucun tarif publié',
-                    'url' => $lienAccord(RubriquePublique::Frais),
-                    'statut' => $statut($fraisActif, $accordsEnCours->get('frais')?->count() ?? 0, $accordsActifs->get('frais') ?? []),
-                ] : null,
-                [
-                    'cle' => 'admissions',
-                    'titre' => 'Admissions et calendrier',
-                    'resume' => ! empty($site->admissions) ? Enseignement::nombre(count($site->admissions), 'année renseignée', 'années renseignées') : 'Aucun dossier d’admission publié',
-                    'url' => $lienRubrique('admissions'),
-                    'statut' => $statut(! empty($site->admissions), $enCours->get('admissions')?->count() ?? 0, $rubriquesPubliees->get('admissions') ?? []),
-                ],
-            ])),
-            'Confiance et vie de l’école' => [
-                [
-                    'cle' => 'equipements',
-                    'titre' => 'Équipements sur place',
-                    'resume' => ! empty($site->facts) ? Enseignement::nombre(count($site->facts), 'équipement renseigné', 'équipements renseignés') : 'Non renseigné',
-                    'url' => $lienRubrique('equipements'),
-                    'statut' => $statut(! empty($site->facts), $enCours->get('equipements')?->count() ?? 0, $rubriquesPubliees->get('equipements') ?? []),
-                ],
-                [
-                    'cle' => 'agrements',
-                    'titre' => 'Références administratives',
-                    'resume' => ! empty($site->accreditations) ? Enseignement::nombre(count($site->accreditations), 'référence renseignée', 'références renseignées') : 'Aucune référence publiée',
-                    'url' => $lienRubrique('agrements'),
-                    'statut' => $statut(! empty($site->accreditations), $enCours->get('agrements')?->count() ?? 0, $rubriquesPubliees->get('agrements') ?? []),
-                ],
-                [
-                    'cle' => 'mot_direction',
-                    'titre' => 'Mot de la direction',
-                    'resume' => filled($site->statement_body) ? 'Déclaré le '.Enseignement::date($site->statement_stated_on) : 'Aucun mot publié',
-                    'url' => $lienRubrique('mot_direction'),
-                    'statut' => $statut(filled($site->statement_body), $enCours->get('mot_direction')?->count() ?? 0, $rubriquesPubliees->get('mot_direction') ?? []),
-                ],
-                [
-                    'cle' => 'actualites',
-                    'titre' => 'Actualités',
-                    'resume' => ! empty($site->posts) ? Enseignement::nombre(count($site->posts), 'actualité renseignée', 'actualités renseignées') : 'Aucune actualité publiée',
-                    'url' => $lienRubrique('actualites'),
-                    'statut' => $statut(! empty($site->posts), $enCours->get('actualites')?->count() ?? 0, $rubriquesPubliees->get('actualites') ?? []),
-                ],
-            ],
-        ];
-
-        // Un refus se lit sur sa carte, avec sa raison. Une demande encore ouverte garde la première place.
-        $refus = app(RefusRecus::class)->pour($site, $mandat);
-        $refusees = [];
-        foreach ($groupes as $titre => $cartes) {
-            foreach ($cartes as $rang => $carte) {
-                $dernier = $refus[$carte['cle']] ?? null;
-                if ($dernier === null) {
-                    continue;
-                }
-                $groupes[$titre][$rang] = ['refus' => $dernier, 'url' => $dernier['url'] ?? $carte['url'].'#suivi',
-                    'statut' => $carte['statut']['classe'] === 'pastille-attente' ? $carte['statut'] : ['classe' => 'pastille-urgent', 'libelle' => 'Demande refusée'],
-                ] + $carte;
-                if ($mandat) {
-                    if ($dernier['item'] instanceof ProgramProposal && ($offre = $site->programs->find($dernier['item']->program_id))) {
-                        $dernier['item']->setRelation('formation', $offre);
-                    }
-                    $refusees[] = [
-                        'circuit' => 'refus',
-                        'titre' => $carte['titre'],
-                        'resume' => match (true) {
-                            $dernier['item'] instanceof CampusSectionProposal => ContenuRubrique::detail($dernier['item']),
-                            $dernier['item'] instanceof ProgramProposal => ElementFormation::resume($dernier['item']),
-                            $dernier['item'] instanceof PageProposal => PageProposal::libelle($dernier['item']->shifts),
-                            default => implode(' · ', $dernier['item']->lignes()),
-                        },
-                        'etat' => $dernier['item']->etat(true),
-                        'pastille' => 'pastille-urgent',
-                        'urgent' => false,
-                        'url' => $groupes[$titre][$rang]['url'],
-                        'apercu_url' => null,
-                        'motif' => $dernier['motif'],
-                    ];
-                }
-            }
-        }
+        $peutCommun = $mandat === null || $this->proposer->peutCommun($acteur, $site, $mandat);
+        $peut = fn (RubriquePublique $section): bool => $mandat !== null
+            && Campus::query()->visiblesPar($acteur, $mandat, $section->permission())->whereKey($site->id)->exists();
+        $peutRepondre = [RubriquePublique::Telephone->value => $peut(RubriquePublique::Telephone), RubriquePublique::Frais->value => $peut(RubriquePublique::Frais)];
+        // Un prix ou un numéro pas encore paru ne se lit qu'avec le droit de le donner.
+        $lisible = fn (PublicationAgreement $accord): bool => $mandat === null || $peutRepondre[$accord->section->value];
 
         // L'école répond en tête de page à ce que NTanova a préparé. Ce n'est pas une demande que NTanova vérifie.
         $attendEcole = fn (CampusSectionProposal|ProgramProposal $item): bool => $item->status === 'a_confirmer';
         $aConfirmer = $rubriquesOuvertes->toBase()->concat($formationsSuivies)->filter($attendEcole)->values();
-        $cartesAConfirmer = $aConfirmer->map(fn (CampusSectionProposal|ProgramProposal $item): string => $item instanceof ProgramProposal ? 'formations' : $item->section)
-            ->concat($accordsNotes->map(fn (PublicationAgreement $accord): string => $accord->section->value));
-        $peutRepondre = [RubriquePublique::Telephone->value => $peutTelephone, RubriquePublique::Frais->value => $peutFrais];
-        foreach ($groupes as $titre => $cartes) {
-            foreach ($cartes as $rang => $carte) {
-                if ($cartesAConfirmer->contains($carte['cle'])) {
-                    $groupes[$titre][$rang]['statut'] = ['classe' => 'pastille-attente', 'libelle' => $mandat ? 'À confirmer' : 'À confirmer par l’école'];
-                }
-            }
-        }
+        $accordsAConfirmer = $accordsNotes->filter($lisible)->values();
+
+        $refus = array_values(array_filter(app(RefusRecus::class)->pour($site, $mandat), fn (array $dernier): bool => ! $dernier['item'] instanceof PublicationAgreement || $lisible($dernier['item'])));
+        $enCours = $rubriquesOuvertes->toBase()->whereIn('status', CampusSectionProposal::EN_COURS)
+            ->concat($formationsSuivies->whereNotIn('status', ProgramProposal::A_VERIFIER))->concat($horairesSuivis->whereIn('status', PageProposal::EN_COURS))
+            ->concat($accordsEnCours->filter($lisible))->reject(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $mandat !== null && $item->status === 'a_confirmer')->values();
+        $publiees = $rubriquesPubliees->toBase()->concat($formationsPubliees)->concat($horairesPublies)->concat($accordsActifs);
+
+        $groupes = app(LignesDeMaPage::class)->pour($site, $mandat !== null, $estPubliee, $enCours, $publiees,
+            [...$aConfirmer->map(LignesDeMaPage::rubrique(...))->all(), ...($mandat ? $accordsAConfirmer : $accordsNotes)->map(LignesDeMaPage::rubrique(...))->all()],
+            $refus, $this->gestes($acteur, $site, $mandat, $estPubliee, $peutRepondre, $peutCommun));
 
         $suivisUnifies = $this->unifierSuivis($site, $mandat, $mandat ? $rubriquesOuvertes->reject($attendEcole) : $rubriquesOuvertes,
             $mandat ? $formationsSuivies->reject($attendEcole) : $formationsSuivies, $horairesSuivis,
-            $accordsEnCours->flatten()->concat($accordsAVerifier->flatten()));
-        // L'école lit d'abord ce qui lui est revenu ; un refus sort de la liste dès qu'elle renvoie quelque chose.
-        $suivisUnifies = [...$refusees, ...$suivisUnifies];
+            $accordsEnCours->concat($accordsAVerifier)->filter($lisible));
+        // L'école lit d'abord ce qui lui est revenu ; chaque refus sort de la liste quand elle y a répondu.
+        $suivisUnifies = [...($mandat ? array_map($this->ligneDeRefus(...), $refus) : []), ...$suivisUnifies];
 
         // Ce qu'un retrait urgent masque déjà ne se propose pas à un second retrait.
+        $logo = $site->institution->media->firstWhere('kind', 'logo');
         $mediasRetirables = $site->media->concat($peutCommun && $logo ? collect([$logo]) : collect())
             ->reject(fn (CampusMedia $media): bool => $retraitsUrgents->contains('target_key', $media->id));
-        $telephoneRetirable = collect([$accordsActifs->get('telephone')?->first()?->payload['numero'], $site->public_phone, $this->enseigne->public($site)])
+        $telephoneRetirable = collect([$accordsActifs->firstWhere('section', RubriquePublique::Telephone)?->payload['numero'], $site->public_phone, $this->enseigne->public($site)])
             ->first(fn (?string $numero): bool => filled($numero) && ! $retraitsUrgents->contains('target_key', TelephoneCongo::normaliser($numero)));
 
         if ($mandat === null) {
@@ -334,10 +157,12 @@ final class MaPageController extends Controller
             'masques' => $this->ditCeQuiEstMasque($site, $retraitsUrgents, $mandat !== null, $estPubliee),
             'mediasRetirables' => $mediasRetirables,
             'telephoneRetirable' => $telephoneRetirable,
-            'propositionsEnCours' => $enCours->flatten()->sortByDesc('urgent')->values(),
             'aConfirmer' => $mandat ? $aConfirmer : collect(),
-            'accordsAConfirmer' => $accordsNotes->filter(fn (PublicationAgreement $accord): bool => $peutRepondre[$accord->section->value])->values(),
+            'accordsAConfirmer' => $mandat ? $accordsAConfirmer : collect(),
             'suivisUnifies' => $suivisUnifies,
+            'etatPage' => $mandat ? $this->etatDeLaPage($enCours, $publiees) : null,
+            'lieux' => $mandat ? $this->lieux($acteur, $mandat) : collect(),
+            'retraitOuvert' => $request->old('rubrique') ?? $request->query('retrait'),
         ]);
     }
 
@@ -394,15 +219,119 @@ final class MaPageController extends Controller
 
         $suivisUnifies = $this->unifierSuivis($site, $mandat, $rubriquesOuvertes, $formationsSuivies, $horairesSuivis, $accordsSuivis);
 
+        $estPubliee = $site->publication === Publication::Publiee && $site->public_number !== null;
+
         // Dans l'espace école, une formation choisie s'ouvre dans l'aperçu : l'adresse publique n'existe pas sur cet hôte.
-        return view('ecole.apercu-famille', ['cheminPage' => $request->url()] + $presentation + [
+        return view($estPubliee ? 'ecole.apercu-famille' : 'ecole.apercu-brouillon', ['racine' => rtrim(route('accueil'), '/'), 'cheminPage' => $request->url()] + $presentation + [
             'mandat' => $mandat,
             'candidat' => $candidat,
             'enAttente' => $rubriquesOuvertes,
             'suivisUnifies' => $suivisUnifies,
             'retourMaPage' => AdressesEcole::maPage($site, $mandat),
-            'estPubliee' => $site->publication === Publication::Publiee && $site->public_number !== null,
+            'estPubliee' => $estPubliee,
         ]);
+    }
+
+    /** Plusieurs lieux à tenir : la personne choisit le sien, le site ne le devine pas. */
+    public function lieuxDeMaPage(Request $request): View|RedirectResponse
+    {
+        [$site, $mandat] = $this->resoudre($request);
+        $lieux = $this->lieux($request->user(), $mandat);
+
+        return $lieux->count() > 1 ? view('ecole.lieux', compact('mandat', 'lieux')) : redirect()->to(AdressesEcole::maPage($site, $mandat));
+    }
+
+    /** @return Modeles<int, Campus> Les pages en ligne que cette fonction peut changer. */
+    private function lieux(User $acteur, SchoolMembership $mandat): Modeles
+    {
+        return Campus::query()->publiques()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerSite)->avecVignette()->orderBy('public_number')->get();
+    }
+
+    /**
+     * Ce que cette personne peut ouvrir ; sinon, qui peut le faire. L'administration ne lit que ce qui la concerne.
+     *
+     * @param  array<string, bool>  $peutRepondre
+     * @return array<string, array{url:?string, qui:?string}>
+     */
+    private function gestes(User $acteur, Campus $site, ?SchoolMembership $mandat, bool $estPubliee, array $peutRepondre, bool $peutCommun): array
+    {
+        $garder = fn (string $adresse): string => $mandat ? $adresse : Place::garder($adresse);
+        $gestes = [];
+        foreach (array_keys(CampusSectionProposal::RUBRIQUES) as $cle) {
+            $gestes[$cle] = ['url' => $garder(AdressesEcole::rubrique($site, $cle, $mandat)), 'qui' => null];
+        }
+        $gestes['formations'] = ['url' => $garder(AdressesEcole::formations($site, $mandat)), 'qui' => null];
+        if (! $peutCommun) {
+            $gestes['mot_direction'] = ['url' => null, 'qui' => self::DIRECTION];
+        }
+        foreach (RubriquePublique::cases() as $section) {
+            if ($mandat !== null) {
+                $gestes[$section->value] = $peutRepondre[$section->value]
+                    ? ['url' => AdressesEcole::accords($site, $section, $mandat), 'qui' => null] : ['url' => null, 'qui' => 'C’est la direction qui s’en occupe.'];
+            } elseif ($estPubliee && $acteur->peutEnInterne('publier')) {
+                $gestes[$section->value] = ['url' => Place::garder(route('admin.accords.site', [$site, $section])), 'qui' => null];
+            }
+        }
+
+        return $gestes;
+    }
+
+    /**
+     * Une phrase : les familles lisent-elles déjà tout ce que l'école a demandé ? Aucun délai, aucune heure de contrôle.
+     *
+     * @param  Collection<int, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement>  $enCours
+     * @param  Collection<int, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement>  $publiees
+     * @return array{ton:string, titre:string, phrase:string}
+     */
+    private function etatDeLaPage(Collection $enCours, Collection $publiees): array
+    {
+        [$chezEcole, $chezNtanova] = $enCours->partition('status', 'precision');
+        $un = $enCours->count() === 1;
+        $sans = 'Les familles lisent encore la page sans '.($un ? 'ce changement' : 'ces changements').'.';
+        $arrivent = $publiees->filter(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item->attendControle());
+
+        return match (true) {
+            $enCours->isNotEmpty() => ['ton' => 'attente', 'phrase' => $sans, 'titre' => implode(', ', array_filter([
+                $chezNtanova->isEmpty() ? null : Enseignement::nombre($chezNtanova->count(), 'changement attend NTanova', 'changements attendent NTanova'),
+                $chezEcole->isEmpty() ? null : Enseignement::nombre($chezEcole->count(), 'attend votre réponse', 'attendent votre réponse'),
+            ]))],
+            $arrivent->contains(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item->check_attempts > 0) => ['ton' => 'attente', 'titre' => 'Un changement publié n’est pas encore visible', 'phrase' => 'Les familles lisent peut-être encore l’ancienne version. Regardez la rubrique concernée plus bas.'],
+            $arrivent->isNotEmpty() => ['ton' => 'publie', 'titre' => 'Vos changements sont publiés', 'phrase' => 'Votre page se met à jour.'],
+            default => ['ton' => 'publie', 'titre' => 'Votre page est à jour', 'phrase' => 'Les familles lisent ce qui est écrit ici.'],
+        };
+    }
+
+    /**
+     * @param  array{rubrique:string, le:Carbon, motif:string, url:?string, item:CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement}  $dernier
+     * @return array<string, mixed>
+     */
+    private function ligneDeRefus(array $dernier): array
+    {
+        $item = $dernier['item'];
+
+        return [
+            'circuit' => 'refus',
+            'titre' => match (true) {
+                $item instanceof CampusSectionProposal => CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section,
+                $item instanceof ProgramProposal => 'Formations et groupes',
+                $item instanceof PageProposal => 'Horaires',
+                default => $item->section->titre(),
+            },
+            'resume' => match (true) {
+                $item instanceof CampusSectionProposal => ContenuRubrique::detail($item),
+                $item instanceof ProgramProposal => ElementFormation::resume($item),
+                $item instanceof PageProposal => PageProposal::libelle($item->shifts),
+                default => implode(' · ', $item->lignes()),
+            },
+            'etat' => $item->etat(true),
+            'pastille' => 'pastille-urgent',
+            'urgent' => false,
+            'url' => $dernier['url'],
+            'geste' => 'Revoir ma demande',
+            'apercu_url' => null,
+            'motif' => $dernier['motif'],
+            'date' => 'Réponse du '.Enseignement::date($dernier['le']),
+        ];
     }
 
     public function historique(Request $request): View
@@ -457,7 +386,7 @@ final class MaPageController extends Controller
                 $mandat?->id,
             );
         } catch (ValidationException $erreur) {
-            return redirect($retour)->withErrors($erreur->validator);
+            return redirect($retour.'#titre-retrait-urgent')->withErrors($erreur->validator)->withInput($request->only(['rubrique', 'cible', 'motif']));
         }
 
         // Pas de message qui passe : « Ma page » dit ce qui est masqué, maintenant et à chaque retour.
@@ -534,9 +463,19 @@ final class MaPageController extends Controller
         Collection $accords,
     ): array {
         $lignes = [];
+        $suivi = fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item, bool $deLEcole): array => [
+            'geste' => $mandat !== null && $item->status === 'precision' ? 'Répondre à NTanova' : 'Ouvrir le suivi',
+            'date' => match (true) {
+                $item->published_at !== null => 'Publiée le '.Enseignement::date($item->published_at),
+                // « Envoyée à NTanova » se lit juste avant.
+                $deLEcole => ($mandat !== null && $item->status === 'envoyee' ? 'le ' : 'Envoyée le ').Enseignement::date($item instanceof ProgramProposal ? $item->proposed_at : $item->created_at),
+                default => 'Préparée par NTanova le '.Enseignement::date($item->created_at),
+            },
+            'motif' => $mandat !== null && $item->status === 'precision' && ! $item instanceof PublicationAgreement ? (string) (collect($item->dialogue)->where('geste', 'preciser')->last()['texte'] ?? '') : null,
+        ];
         foreach ($rubriques as $item) {
             $url = array_key_exists($item->section, CampusSectionProposal::RUBRIQUES)
-                ? AdressesEcole::rubrique($site, $item->section, $mandat).'#suivi'
+                ? AdressesEcole::rubrique($site, $item->section, $mandat).'#demande-'.$item->id
                 : AdressesEcole::maPage($site, $mandat);
             $lignes[] = [
                 'circuit' => 'rubrique',
@@ -547,9 +486,9 @@ final class MaPageController extends Controller
                 'urgent' => $item->urgent,
                 'url' => $url,
                 'apercu_url' => $item->operation === 'enregistrer' && $site->publication === Publication::Publiee
-                    ? AdressesEcole::apercuFamille($site, $mandat).'?proposition='.$item->id
+                    ? AdressesEcole::avec(AdressesEcole::apercuFamille($site, $mandat), ['proposition' => $item->id])
                     : null,
-            ];
+            ] + $suivi($item, $item->parEcole());
         }
         foreach ($formations as $item) {
             $lignes[] = [
@@ -559,9 +498,9 @@ final class MaPageController extends Controller
                 'etat' => $item->etat($mandat !== null),
                 'pastille' => $item->pastille(),
                 'urgent' => false,
-                'url' => AdressesEcole::formations($site, $mandat),
+                'url' => AdressesEcole::formations($site, $mandat).'#demande-'.$item->id,
                 'apercu_url' => null,
-            ];
+            ] + $suivi($item, $item->parEcole());
         }
         foreach ($horaires as $item) {
             $lignes[] = [
@@ -572,12 +511,12 @@ final class MaPageController extends Controller
                 'pastille' => $item->pastille(),
                 'urgent' => false,
                 'url' => match (true) {
-                    $mandat !== null => route('horaires.fiche', [$mandat, $site]),
+                    $mandat !== null => route('horaires.fiche', [$mandat, $site]).'#demande-'.$item->id,
                     in_array($item->status, PageProposal::EN_COURS, true) => route('admin.relecture'),
                     default => route('admin.publication.index'),
                 },
                 'apercu_url' => null,
-            ];
+            ] + $suivi($item, true);
         }
         foreach ($accords as $item) {
             $lignes[] = [
@@ -593,7 +532,7 @@ final class MaPageController extends Controller
                     default => route('admin.accords'),
                 },
                 'apercu_url' => null,
-            ];
+            ] + $suivi($item, ! $item->note());
         }
 
         usort($lignes, fn (array $a, array $b): int => ($b['urgent'] <=> $a['urgent']));

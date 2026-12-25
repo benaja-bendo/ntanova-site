@@ -3,7 +3,8 @@ const nom = document.querySelector('h1').textContent.trim();
 const numeroFiche = document.querySelector('[data-fiche]')?.dataset.fiche;
 
 function mesurer(evenement) {
-    if (!numeroFiche) return;
+    // L'école qui relit son aperçu ne compte pas comme une famille.
+    if (!numeroFiche || document.querySelector('[data-apercu]')) return;
     const corps = new URLSearchParams({ evenement, numero: numeroFiche });
     if (window.fetch) {
         fetch('/mesure', { method: 'POST', body: corps, keepalive: true, credentials: 'omit' }).catch(() => {});

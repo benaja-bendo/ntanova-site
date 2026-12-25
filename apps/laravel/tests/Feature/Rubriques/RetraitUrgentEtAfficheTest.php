@@ -104,7 +104,7 @@ it('donne l’affiche à la page confirmée, et dit avant cela comment l’obten
     $affiche = AdressesPubliques::absolue('partage/affiche/620011/');
     $confirmer = 'href="'.route('ecole.page.confirmer', 620011);
     $attente = 'L’affiche à imprimer sera disponible après la confirmation de la page par la direction.';
-    $ecrans = [route('ecole.page.espace', 620011), route('ecole.page.hub', 620011)];
+    $ecrans = [route('ecole.page.hub', 620011)];
 
     foreach ($ecrans as $ecran) {
         $this->actingAs($this->direction->user)->get($ecran)->assertOk()

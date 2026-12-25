@@ -10,7 +10,7 @@
 @endphp
 <x-mise-en-page :mandat="$mandat" titre="Formations et groupes de cours" :ecole="$mandat ? $site->institution : null">
     @if ($mandat)
-        <x-contexte :mandat="$mandat"/>
+        <x-contexte :mandat="$mandat" :site="$site"/>
     @else
         <a class="lien-compte" href="{{ route('admin.formations.index') }}">Toutes les propositions</a>
     @endif

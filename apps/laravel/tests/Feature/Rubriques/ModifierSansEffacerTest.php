@@ -174,7 +174,7 @@ test('une première annonce est faite pour être lue : la décocher se dit avant
     ($this->ouvrir)('places_effectifs', false)->assertSeeText('Les familles ne verront pas les effectifs : la case « Afficher » n’est pas cochée.');
     ($this->publier)();
     expect($this->site->show_openings_public)->toBeTrue()->and($this->site->openings)->toHaveCount(1);
-    ($this->entrer)()->get(AdressesEcole::maPage($this->site, $this->mandat))->assertSeeText('1 annonce de places · 0 effectif');
+    ($this->entrer)()->get(AdressesEcole::maPage($this->site, $this->mandat))->assertSeeText('Places et effectifs')->assertDontSeeText('Dire les places qui restent évite');
 
     ($this->envoyer)('places_effectifs', array_replace_recursive(($this->saisie)(($this->ouvrir)('places_effectifs')), ['openings' => [['retirer' => '1']]]))->assertSessionHasNoErrors();
     ($this->publier)();

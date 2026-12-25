@@ -20,7 +20,7 @@ test('cycle complet photo : proposition, aperçu privé, précision, approbation
     $publier = agentInterne('publication');
 
     $this->actingAs($this->mandat->user);
-    $this->get(route('ecole.page.espace', $this->site->public_number))
+    $this->get(route('ecole.page.hub', $this->site->public_number))
         ->assertOk()
         ->assertSee(route('ecole.page.rubrique', [$this->site->public_number, 'photos-et-logo']));
 

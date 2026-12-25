@@ -1,8 +1,9 @@
 @props([
     'titre', 'description', 'rubrique' => null, 'assets' => [], 'indexable' => true,
     'canonique' => null, 'donnees' => null, 'image' => null,
-    'racine' => '',
+    'racine' => '', 'avant' => null,
 ])
+{{-- « avant » : une page privée rendue comme la page publique (aperçu) ; ce bandeau dit où l'on est, et l'accès se revérifie. --}}
 @php
     use App\Support\AdressesPubliques;
     $canonique ??= AdressesPubliques::absolue(trim(request()->path(), '/').'/');
@@ -40,6 +41,10 @@
     @endif
     @vite(['resources/css/public.css', 'resources/js/public.js', ...$assets])
     @stack('head')
+    @if($avant)
+        <meta name="csrf-token" content="{{ csrf_token() }}">
+        @vite('resources/js/app.js')
+    @endif
 </head>
 <body>
     <a href="#contenu" class="evitement">Aller au contenu</a>
@@ -69,6 +74,7 @@
     @if(config('espaces.simulation') || (app()->isLocal() && !config('annuaire.indexable')))
         <div class="simulation">Démonstration locale · Données fictives</div>
     @endif
+    {{ $avant }}
     <main id="contenu" tabindex="-1">
         {{ $slot }}
     </main>
@@ -87,5 +93,6 @@
             </nav>
         </div>
     </footer>
+    @if($avant)<x-coupure/>@endif
 </body>
 </html>

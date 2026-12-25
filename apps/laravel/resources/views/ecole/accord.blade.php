@@ -1,7 +1,7 @@
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 <x-mise-en-page :mandat="$mandat" :titre="$rubrique->titre()">
-    <x-contexte :mandat="$mandat"/>
+    <x-contexte :mandat="$mandat" :site="$site"/>
     <h2>{{ $site->displayName() }}</h2>
     <p>Votre accord concerne uniquement cette information sur ce site. Il prend la date de votre envoi. Un changement demande un nouvel accord.</p>
     @if ($aConfirmer->isNotEmpty())
@@ -24,6 +24,7 @@
         </x-ecole-en-ligne>
     @endif
     @if (!$attente)
+        @if ($reprise)<x-reprise id="donner" :le="$reprise->closed_at" :motif="$reprise->raisonPourEcole()"/>@endif
         @if ($rubrique === \App\Enums\RubriquePublique::Frais)
             <p>La nouvelle grille remplacera l’ensemble des tarifs de ce site après vérification et publication. Préparez une ligne par tarif. Les montants sont en FCFA, sans séparateurs.</p>
             <form method="get">
@@ -39,12 +40,12 @@
             <input type="hidden" name="preuve" value="{{ $preuve }}">
             @if ($rubrique === \App\Enums\RubriquePublique::Telephone)
                 <label>Numéro de l’établissement, avec indicatif
-                    <input type="tel" name="numero" maxlength="32" required value="{{ old('numero') }}" placeholder="+242 …">
+                    <input type="tel" name="numero" maxlength="32" required value="{{ old('numero', $reprise ? $rubrique->affichage($reprise->payload['numero']) : null) }}" placeholder="+242 …">
                 </label>
                 <p>Pour le Congo, indiquez +242 puis neuf chiffres. Ne donnez aucun numéro privé.</p>
             @else
                 @for ($i=0;$i<$nombre;$i++)
-                    <x-tarif :index="$i"/>
+                    <x-tarif :index="$i" :valeurs="old('tarifs.'.$i, $reprise->payload['tarifs'][$i] ?? null)"/>
                 @endfor
             @endif
             <label for="fin">Dernier jour de publication autorisé, si votre accord est limité dans le temps</label>

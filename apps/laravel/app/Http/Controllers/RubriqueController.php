@@ -62,8 +62,9 @@ final class RubriqueController extends Controller
             ->when($mandat, fn ($q) => $q->pourEcole())
             ->orderByDesc('updated_at')->orderByDesc('id')->paginate(10, ['*'], 'suivi');
 
-        $peutLogo = $mandat === null
-            || Campus::query()->visiblesPar($acteur, $mandat, PermissionEcole::ProposerCommun)->whereKey($site->id)->exists();
+        // La même règle que le serveur à l'envoi : l'écran ne propose pas un geste qui finirait en refus.
+        $peutCommun = $mandat === null || $this->proposer->peutCommun($acteur, $site, $mandat);
+        $refusee = $mandat ? $this->aReprendre($request, $site, $rubrique) : null;
 
         $mediasMasques = CampusSectionProposal::query()->aSuivre()
             ->where('campus_id', $site->id)->where('section', 'photos')->where('urgent', true)
@@ -72,10 +73,11 @@ final class RubriqueController extends Controller
         $ecoleConfirme = ! $mandat && $this->representation->ecoleConfirme($site);
         $ouvertes = $mandat ? new Collection : DemandeEnAttente::ouvertes($site->id, $rubrique);
 
-        return view('rubriques.site', compact('site', 'mandat', 'rubrique', 'propositions', 'peutLogo', 'mediasMasques', 'ecoleConfirme') + [
+        return view('rubriques.site', compact('site', 'mandat', 'rubrique', 'propositions', 'peutCommun', 'mediasMasques', 'ecoleConfirme') + [
             'personneNeRepond' => $ecoleConfirme && $this->representation->quiConfirme($site, $rubrique === 'mot_direction', $acteur->id)->isEmpty(),
             // Le formulaire reprend la demande qui attend, pas la page : la corriger ne la perd pas.
-            'attente' => DemandeEnAttente::contenu($ouvertes) ?? [],
+            'attente' => $refusee->payload['apres'] ?? DemandeEnAttente::contenu($ouvertes) ?? [],
+            'reprise' => $refusee ? ['cible' => $refusee->target_key, 'le' => $refusee->decided_at, 'motif' => (string) (collect($refusee->dialogue)->where('geste', 'refuser')->last()['texte'] ?? '')] : null,
             'annonceAttente' => DemandeEnAttente::annonce($ouvertes),
             'relecture' => ! $mandat,
             'decision' => ! $mandat && $acteur->peutEnInterne('decider'),
@@ -89,6 +91,16 @@ final class RubriqueController extends Controller
             'horairesEnCours' => $rubrique === 'enseignement'
                 ? PageProposal::query()->where('campus_id', $site->id)->whereIn('status', PageProposal::EN_COURS)->first() : null,
         ]);
+    }
+
+    /** La demande refusée que l'école rouvre pour la corriger : la sienne, sur cette rubrique, et rien d'autre. */
+    private function aReprendre(Request $request, Campus $site, string $rubrique): ?CampusSectionProposal
+    {
+        $id = $request->query('reprendre');
+        $item = is_string($id) && Str::isUuid($id) ? CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', $rubrique)
+            ->where('status', 'refusee')->where('operation', 'enregistrer')->find($id) : null;
+
+        return $item?->parEcole() ? $item : null;
     }
 
     public function enregistrer(Request $request): RedirectResponse

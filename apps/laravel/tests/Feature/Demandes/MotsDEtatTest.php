@@ -51,7 +51,7 @@ test('publiée mais pas encore vérifiée : l’école ne lit jamais « En ligne
     $this->travelTo('2026-12-23 13:02:10');
     foreach ([0, 2] as $essais) {
         $item = (new CampusSectionProposal)->forceFill(['status' => 'diffusee', 'operation' => $operation, 'check_attempts' => $essais]);
-        expect($item->etat(true))->not->toContain('En ligne')->toContain('à 14 h 05')->and($item->etat())->toStartWith('À vérifier, ')->toContain('à 14 h 05');
+        expect($item->etat(true))->not->toContain('En ligne')->not->toContain('14 h')->toEndWith('votre page se met à jour')->and($item->etat())->toStartWith('À vérifier, ')->toContain('à 14 h 05');
     }
 })->with(['enregistrer', 'retirer']);
 
@@ -88,7 +88,7 @@ test('la même demande porte le même mot sur chaque écran, de l’envoi à la 
     $voir = function (string $ecole, string $administration, array $jamais) use ($agent, $direction, $site, $numero): void {
         $this->flushSession();
         foreach ([route('ecole.page.hub', $numero), route('ecole.page.rubrique', [$numero, 'mot-de-la-direction']), route('ecole.page.formations', $numero),
-            route('ecole.page.apercu', $numero), route('ecole.page.historique', $numero), route('horaires.fiche', [$direction, $site])] as $ecran) {
+            route('ecole.page.historique', $numero), route('horaires.fiche', [$direction, $site])] as $ecran) {
             $this->actingAs($direction->user)->get($ecran)->assertOk()->assertSeeText($ecole)->assertDontSeeText($administration);
             foreach (['En cours de vérification', 'En attente de relecture', 'en attente de mise en ligne', ...$jamais] as $ancien) {
                 $this->get($ecran)->assertDontSeeText($ancien);
@@ -112,7 +112,7 @@ test('la même demande porte le même mot sur chaque écran, de l’envoi à la 
 
     app(PublierRubrique::class)->handle($agent, $site->id, $mot->id, 2);
     $this->flushSession();
-    $this->actingAs($direction->user)->get(route('ecole.page.rubrique', [$numero, 'mot-de-la-direction']))->assertSeeText('Publié, vérification à')->assertDontSeeText('En ligne');
+    $this->actingAs($direction->user)->get(route('ecole.page.rubrique', [$numero, 'mot-de-la-direction']))->assertSeeText('Publié, votre page se met à jour')->assertDontSeeText('En ligne');
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('admin.rubriques.site', [$site, 'mot_direction']))->assertSeeText('À vérifier, contrôle à');
 });
 

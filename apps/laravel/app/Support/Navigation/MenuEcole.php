@@ -10,12 +10,13 @@ use App\Models\CampusPublicationProposal;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\AdressesEcole;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 
 /** Le menu de la fonction ouverte : jamais celui d'une autre école, ni d'une autre fonction de la même personne. */
 final class MenuEcole
 {
-    private const MA_PAGE = ['ecole.page.hub', 'ecole.page.proposee.*', 'ecole.page.rubrique', 'ecole.page.rubrique.*', 'ecole.page.formations', 'ecole.page.formations.*', 'ecole.page.apercu', 'ecole.page.historique',
+    private const MA_PAGE = ['ecole.page.hub', 'ecole.page.lieux', 'ecole.page.proposee.*', 'ecole.page.rubrique', 'ecole.page.rubrique.*', 'ecole.page.formations', 'ecole.page.formations.*', 'ecole.page.apercu', 'ecole.page.historique',
         'ecole.page.accords.*', 'ecole.page.confirmer', 'ecole.ma-page', 'ecole.ma-page.*', 'ecole.rubriques.*', 'ecole.formations.*', 'accords.*', 'horaires.*'];
 
     private const EQUIPE = ['ecole.page.equipe.*', 'equipe.*', 'ecole.page.fonctions.*', 'fonctions.*', 'ecole.page.invitations.*', 'ecole.invitations.*'];
@@ -29,7 +30,7 @@ final class MenuEcole
         $adresses = AdressesEcole::menu($mandat, $site);
         $lignes = [['accueil', 'Accueil', $adresses['espace'], 'accueil', ['ecole.page.espace', 'ecole.espace']]];
         if ($site !== null) {
-            $lignes[] = ['page', 'Ma page', $adresses['page'], 'ecole', self::MA_PAGE];
+            $lignes[] = ['page', 'Ma page', self::aChoisir($request, $compte, $mandat) ? AdressesEcole::lieux($mandat, $site) : $adresses['page'], 'ecole', self::MA_PAGE];
         } elseif ($proposee = Campus::query()->visiblesPar($compte, $mandat, PermissionEcole::ProposerSite)->where('publication', Publication::Brouillon)
             ->whereIn('id', CampusPublicationProposal::query()->pourEcole()->select('campus_id'))->orderBy('label')->orderBy('id')->first()) {
             // Pas encore en ligne, mais déjà préparée : l'école la lit et répond au même endroit qu'ensuite.
@@ -52,8 +53,27 @@ final class MenuEcole
     /** La page en ligne que cette fonction peut changer : celle qu'on regarde, sinon la première. */
     public static function siteDeLaPage(Request $request, User $compte, SchoolMembership $mandat): ?Campus
     {
-        $sites = Campus::query()->publiques()->visiblesPar($compte, $mandat, PermissionEcole::ProposerSite)->orderBy('public_number')->get();
+        $sites = self::lieux($compte, $mandat);
 
-        return $sites->firstWhere('public_number', (int) $request->route('numero')) ?? $sites->first();
+        return $sites->firstWhere('public_number', (int) $request->route('numero')) ?? $sites->firstWhere('id', self::lieuDansLAdresse($request)) ?? $sites->first();
+    }
+
+    /** Plusieurs lieux et aucun d'ouvert : « Ma page » demande lequel au lieu de le choisir en silence. */
+    private static function aChoisir(Request $request, User $compte, SchoolMembership $mandat): bool
+    {
+        return (! $request->routeIs(self::MA_PAGE) || $request->routeIs('ecole.page.lieux')) && self::lieux($compte, $mandat)->count() > 1;
+    }
+
+    private static function lieuDansLAdresse(Request $request): mixed
+    {
+        $lieu = $request->route('site');
+
+        return $lieu instanceof Campus ? $lieu->id : $lieu;
+    }
+
+    /** @return Collection<int, Campus> */
+    private static function lieux(User $compte, SchoolMembership $mandat): Collection
+    {
+        return Campus::query()->publiques()->visiblesPar($compte, $mandat, PermissionEcole::ProposerSite)->orderBy('public_number')->get();
     }
 }

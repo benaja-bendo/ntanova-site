@@ -26,6 +26,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\View as Vues;
+use Illuminate\Support\Str;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
 
@@ -74,6 +75,7 @@ final class FormationController extends Controller
         };
         $manque = ! $mandat && ! $demande && ! $usage;
         $champs = $request->post();
+        $reprise = $mandat && $request->isMethod('get') ? $this->aReprendre($request, $dossier) : null;
         $mode = $request->isMethod('post') ? $request->post('geste') : null;
         if ($blocage && $manque && in_array($mode, ['apercu', 'creneau'], true)) {
             return redirect($retour)->withErrors(['representation' => $blocage]);
@@ -111,7 +113,7 @@ final class FormationController extends Controller
             }
         }
         $donnees = $dossier + compact('retour', 'manque', 'preuve', 'apercu', 'erreurs', 'mode', 'ecoleConfirme') + [
-            'saisie' => $this->saisie($champs), 'jour' => ContenuFormation::jour(), 'action' => $request->fullUrl(),
+            'saisie' => $reprise ? $this->reprise($reprise) : $this->saisie($champs), 'reprise' => $reprise, 'jour' => ContenuFormation::jour(), 'action' => $request->fullUrl(),
             'cycles' => $site->cycles()->actifs()->pluck('cycle')->all(),
             'domaines' => ContenuFormation::domaines($dossier['formation']),
         ];
@@ -217,6 +219,35 @@ final class FormationController extends Controller
         [$site, $mandat] = $this->proposer->site($request->user(), (string) $request->route('site'), $mandatId);
 
         return [$site, $mandat, $mandat !== null];
+    }
+
+    /**
+     * La demande refusée que l'école rouvre pour la corriger : la sienne, sur le même geste.
+     *
+     * @param  array<string,mixed>  $dossier
+     */
+    private function aReprendre(Request $request, array $dossier): ?ProgramProposal
+    {
+        $id = $request->query('reprendre');
+        $item = is_string($id) && Str::isUuid($id) ? ProgramProposal::query()->where('campus_id', $dossier['site']->id)->where('operation', $dossier['operation'])
+            ->where('program_id', $dossier['formation']?->id)->where('session_code', $dossier['contexte']['groupe'])->where('status', 'refusee')->find($id) : null;
+
+        return $item?->parEcole() ? $item : null;
+    }
+
+    /** @return array<string,mixed> Ce qui avait été écrit, dans les mots du formulaire. */
+    private function reprise(ProgramProposal $item): array
+    {
+        $apres = $item->payload['apres'];
+        $groupe = collect($apres['sessions'] ?? [])->firstWhere('code', $item->session_code) ?? collect($apres['sessions'] ?? [])->last() ?? [];
+
+        return [
+            'titre' => $apres['title'] ?? '', 'cycle' => $apres['cycle'] ?? '', 'diplome' => $apres['diploma'] ?? '', 'serie' => $apres['track'] ?? '', 'domaine' => $apres['domain'] ?? '',
+            'duree' => $apres['duration'] ?? '', 'unite' => $apres['duration_unit'] ?? '', 'rythmes' => $apres['schedules'] ?? [], 'admission' => $apres['admission_level'] ?? '',
+            'selection' => $apres['selection'] ?? '', 'emetteur' => $apres['diploma_issuer'] ?? '', 'date' => $item->payload['date'] ?? null,
+            'groupe' => $groupe['title'] ?? '', 'etat' => ($groupe['full'] ?? false) ? 'complet' : 'inconnu', 'debut' => $groupe['starts_on'] ?? '', 'fin' => $groupe['ends_on'] ?? '',
+            'seances' => array_map(fn (array $seance): array => ['jour' => $seance['day'], 'debut' => $seance['start'], 'fin' => $seance['end']], $groupe['slots'] ?? []),
+        ];
     }
 
     /** @param array<string,mixed> $champs

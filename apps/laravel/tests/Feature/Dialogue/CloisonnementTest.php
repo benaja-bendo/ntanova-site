@@ -31,7 +31,7 @@ test('les messages suivent le mandat choisi et restent cloisonnés entre les sit
     $page = SchoolMembership::factory()->gestionnaire($this->site)->for($directionNord->user)->create();
     $tiers = SchoolMembership::factory()->directeurEtablissement()->for($directionNord->user)->create();
     $this->actingAs($directionNord->user);
-    $this->get(route('ecole.page.espace', $this->site->public_number))->assertOk()->assertDontSee('Questions reçues');
+    $this->get(route('ecole.page.espace', $this->site->public_number))->assertOk()->assertDontSee(route('ecole.page.questions.index', $this->site->public_number));
     $this->get(route('ecole.dialogue.index', $page))->assertNotFound();
     $this->get(route('ecole.dialogue.index', $directionNord))->assertOk()->assertDontSee($this->message->id);
     foreach ([$this->direction, $page, $directionNord, $tiers] as $mandat) {
