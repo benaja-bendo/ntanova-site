@@ -7,6 +7,7 @@ use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Rubriques\ComparerRubrique;
 use App\Actions\Rubriques\ContenuRubrique;
+use App\Actions\Rubriques\DemandeEnAttente;
 use App\Actions\Rubriques\ElementRubrique;
 use App\Actions\Rubriques\MasquerPhoto;
 use App\Actions\Rubriques\ProposerRubrique;
@@ -19,12 +20,15 @@ use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
+use App\Support\Demandes\Place;
 use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -65,9 +69,13 @@ final class RubriqueController extends Controller
             ->pluck('target_key')->all();
 
         $ecoleConfirme = ! $mandat && $this->representation->ecoleConfirme($site);
+        $ouvertes = $mandat ? new Collection : DemandeEnAttente::ouvertes($site->id, $rubrique);
 
         return view('rubriques.site', compact('site', 'mandat', 'rubrique', 'propositions', 'peutLogo', 'mediasMasques', 'ecoleConfirme') + [
             'personneNeRepond' => $ecoleConfirme && $this->representation->quiConfirme($site, $rubrique === 'mot_direction', $acteur->id)->isEmpty(),
+            // Le formulaire repart de la demande qui attend, pas de la page : la corriger ne la perd pas.
+            'attente' => DemandeEnAttente::contenu($ouvertes) ?? [],
+            'annonceAttente' => DemandeEnAttente::annonce($ouvertes),
             'relecture' => ! $mandat,
             'decision' => ! $mandat && $acteur->peutEnInterne('decider'),
             'publication' => ! $mandat && $acteur->peutEnInterne('publier'),
@@ -103,7 +111,7 @@ final class RubriqueController extends Controller
         } catch (ValidationException $erreur) {
             return $rendre()->withErrors($erreur->validator);
         }
-        RetourATraiter::naitre($request, 'rubriques.'.$item->id);
+        $this->suivre($request, $item);
 
         $seul = $this->fondateurSeul($request, $site, $rubrique);
         $aPublier = $seul && $site->publication === Publication::Publiee;
@@ -117,7 +125,23 @@ final class RubriqueController extends Controller
             default => 'Proposition envoyée en relecture. La page publique reste inchangée avant validation.',
         };
 
-        return redirect($retour.$this->ancre($item, $aPublier))->with('status', $message);
+        return redirect($retour.$this->ancre($item, $aPublier))->with('status', $message.$this->remplace($item));
+    }
+
+    /** Ouverte depuis « À traiter » ou un dossier, la place suit la demande qui vient de remplacer la sienne. */
+    private function suivre(Request $request, CampusSectionProposal $item): void
+    {
+        $cle = 'rubriques.'.$item->id;
+        $sienne = Place::portee($request)?->demande;
+        array_any($item->remplacees, fn (CampusSectionProposal $ancienne): bool => $sienne === 'rubriques.'.$ancienne->id)
+            ? RetourATraiter::remplacer($request, $cle) : RetourATraiter::naitre($request, $cle);
+    }
+
+    private function remplace(CampusSectionProposal $item): string
+    {
+        $ancienne = Arr::last($item->remplacees);
+
+        return $ancienne ? ' Cet envoi remplace la demande précédente : « '.Str::limit(ContenuRubrique::detail($ancienne), 120).' ».' : '';
     }
 
     /** Les zones à cacher sur une photo pas encore publiée. */
@@ -178,7 +202,7 @@ final class RubriqueController extends Controller
         $retour = AdressesEcole::rubrique($site, $rubrique, $mandat);
         $cible = $request->validate(['cible' => 'required|string|max:120'])['cible'];
         $item = $this->proposer->retirer($request->user(), $site->id, $rubrique, $cible, $mandat?->id);
-        RetourATraiter::naitre($request, 'rubriques.'.$item->id);
+        $this->suivre($request, $item);
 
         $seul = $site->publication === Publication::Publiee && $this->fondateurSeul($request, $site, $rubrique);
 
@@ -188,7 +212,7 @@ final class RubriqueController extends Controller
             $item->assistee() => CampusSectionProposal::ENVOYEE,
             $seul => 'Retrait prêt, pas encore fait. Confirme-le plus bas.',
             default => 'Demande de retrait envoyée en relecture.',
-        });
+        }.$this->remplace($item));
     }
 
     public function agir(Request $request, SuivreRubrique $suivi): RedirectResponse

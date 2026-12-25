@@ -672,6 +672,24 @@ final class ContenuRubrique
         return ['target_key' => 'places_effectifs', 'payload' => ['apres' => $apres], 'evidence' => null];
     }
 
+    /** Une ligne laissée telle qu'elle attendait garde sa date d'annonce ; une liste que le formulaire n'a pas montrée reste.
+     * @param  array<string,mixed>  $apres
+     * @param  array<string,mixed>  $champs
+     * @param  array<string,mixed>  $attente
+     * @return array<string,mixed>
+     */
+    public static function annoncesReprises(array $apres, array $champs, array $attente): array
+    {
+        foreach (self::ANNONCES as $champ => $cles) {
+            $apres[$champ] = ! array_key_exists($champ, $champs) ? $attente[$champ] : array_map(
+                fn (array $ligne): array => array_find($attente[$champ], fn (array $a): bool => self::annonce($a, $cles) === self::annonce($ligne, $cles)) ?? $ligne,
+                $apres[$champ],
+            );
+        }
+
+        return $apres;
+    }
+
     /** @param array<string,mixed> $ligne
      * @param  list<string>  $cles
      * @return array<string,?string>

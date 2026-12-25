@@ -74,7 +74,10 @@ final class PublicationBrouillonController extends Controller
         try {
             $preparee = $this->action->preparer($request->user(), $site, $request->post());
         } catch (ValidationException $erreur) {
-            return back()->withInput()->withErrors($erreur->validator);
+            // La liste a changé : elle se recoche en entier, sinon la nouvelle version resterait de côté sans un mot.
+            $perimee = $erreur->validator->errors()->has('propositions');
+
+            return back()->withInput($request->except($perimee ? ['propositions', 'propositions_soumises'] : []))->withErrors($erreur->validator);
         }
 
         RetourATraiter::remplacer($request, 'premiere.'.$preparee->id);

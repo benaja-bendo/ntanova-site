@@ -50,7 +50,7 @@
         @if ($manques)
             <x-ui.message>Il manque pour publier : {{ implode(' ; ', $manques) }}.</x-ui.message>
         @endif
-        @if ($depassee)
+        @if ($depassee && ! $errors->has('demande'))
             <x-ui.message>{{ $reponse && in_array($reponse->status, CampusPublicationProposal::ENVOYEES, true) ? FaireConfirmerPage::CHANGEE : 'Le brouillon a changé depuis la dernière préparation : prépare la publication de nouveau.' }}</x-ui.message>
         @endif
     @endif

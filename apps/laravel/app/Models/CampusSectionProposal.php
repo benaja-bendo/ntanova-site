@@ -90,6 +90,9 @@ class CampusSectionProposal extends Model
 
     public const EN_COURS = ['envoyee', 'precision', 'acceptee', 'a_confirmer', 'confirmee'];
 
+    /** @var list<self> Les demandes que celle-ci vient de remplacer, le temps de le dire à qui l'envoie. */
+    public array $remplacees = [];
+
     protected $attributes = ['revision' => 1, 'urgent' => false, 'founder_exception' => false];
 
     /** @return array<string,string> */

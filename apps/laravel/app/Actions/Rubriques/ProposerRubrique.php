@@ -105,17 +105,28 @@ final class ProposerRubrique
                 }
             }
 
+            $ouvertes = $mandat === null ? DemandeEnAttente::ouvertes($site->id, $rubrique, true) : new Collection;
+            if ($attente = DemandeEnAttente::contenu($ouvertes)) {
+                $valide['payload'] = DemandeEnAttente::reprendre($site, $rubrique, $valide['payload'], $champs, $surPlace, $attente);
+            }
             $item = $this->preparer($agent, $site, $mandat, $rubrique, 'enregistrer', $valide['target_key'], $valide['payload'], $evidence);
+            if ($attente && ! $item->assistee()) {
+                $item->evidence ??= $ouvertes->last()->evidence;
+            }
+            if ($deja = $this->dejaEnAttente($item, $ouvertes)) {
+                return $deja;
+            }
             // Une photo s'ajoute toujours, et la date d'une visite ne se lit pas dans la comparaison.
             if ($rubrique !== 'photos' && ! $surPlace && $this->comparer->sansEffet($item, $site)) {
-                throw ValidationException::withMessages(['rubrique' => 'Ces renseignements figurent déjà sur la page.']);
+                throw ValidationException::withMessages(['rubrique' => $ouvertes->isEmpty()
+                    ? 'Ces renseignements figurent déjà sur la page.' : DemandeEnAttente::renoncer($ouvertes->last(), $agent)]);
             }
             // Une photo, une référence ou une actualité dit déjà d'où elle vient dans ses propres champs.
             if ($item->assistee() && $valide['evidence'] === null && mb_strlen($evidence['provenance']['source_reference'] ?? '') < 3) {
                 throw ValidationException::withMessages(['source_reference' => 'Note d’où vient ce renseignement, par exemple « Appel de la directrice le 20 décembre ».']);
             }
 
-            return $this->envoyer($item, $agent);
+            return $this->envoyer($item, $agent, $ouvertes);
         }, 3);
     }
 
@@ -192,7 +203,10 @@ final class ProposerRubrique
                 $this->verifierCommun($agent, $site, $mandat);
             }
 
-            return $this->envoyer($this->preparer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null), $agent);
+            $ouvertes = $mandat === null ? DemandeEnAttente::ouvertes($site->id, $rubrique, true) : new Collection;
+            $item = $this->preparer($agent, $site, $mandat, $rubrique, 'retirer', $valide['target_key'], $valide['payload'], null);
+
+            return $this->dejaEnAttente($item, $ouvertes) ?? $this->envoyer($item, $agent, $ouvertes);
         }, 3);
     }
 
@@ -260,10 +274,16 @@ final class ProposerRubrique
         return $item;
     }
 
-    private function envoyer(CampusSectionProposal $item, User $agent): CampusSectionProposal
+    /** @param Collection<int,CampusSectionProposal>|null $remplacees Celles dont cette demande prend la place. */
+    private function envoyer(CampusSectionProposal $item, User $agent, ?Collection $remplacees = null): CampusSectionProposal
     {
-        if ($deja = $this->dejaEnvoyee($item)) {
-            return $deja;
+        if ($remplacees === null || $remplacees->isEmpty()) {
+            if ($deja = $this->dejaEnvoyee($item)) {
+                return $deja;
+            }
+        } else {
+            DemandeEnAttente::remplacer($remplacees, $agent);
+            $item->remplacees = array_values($remplacees->all());
         }
         $item->save();
         $item->tracer($agent, match (true) {
@@ -281,21 +301,36 @@ final class ProposerRubrique
         return $item;
     }
 
+    /** La dernière demande en attente dit déjà la même chose. Chez l'école, une autre source privée ne la lui fait pas relire.
+     * @param  Collection<int,CampusSectionProposal>  $ouvertes
+     */
+    private function dejaEnAttente(CampusSectionProposal $item, Collection $ouvertes): ?CampusSectionProposal
+    {
+        $derniere = $ouvertes->last();
+
+        return $derniere !== null && $derniere->operation === $item->operation && $derniere->assistee() === $item->assistee()
+            && self::empreinte($derniere->payload) === self::empreinte($item->payload)
+            && ($item->assistee() || self::empreinte($derniere->evidence) === self::empreinte($item->evidence)) ? $derniere : null;
+    }
+
+    private static function empreinte(mixed $valeur): string
+    {
+        $ranger = function (mixed $valeur) use (&$ranger): mixed {
+            if (! is_array($valeur)) {
+                return $valeur;
+            }
+            ksort($valeur);
+
+            return array_map($ranger, $valeur);
+        };
+
+        return (string) json_encode($ranger($valeur));
+    }
+
     /** La même demande, de la même personne, encore en cours : un second envoi n'en crée pas une autre. */
     private function dejaEnvoyee(CampusSectionProposal $item): ?CampusSectionProposal
     {
-        $empreinte = function (CampusSectionProposal $demande): string {
-            $ranger = function (mixed $valeur) use (&$ranger): mixed {
-                if (! is_array($valeur)) {
-                    return $valeur;
-                }
-                ksort($valeur);
-
-                return array_map($ranger, $valeur);
-            };
-
-            return (string) json_encode($ranger([$demande->payload, $demande->evidence, $demande->urgent_reason]));
-        };
+        $empreinte = fn (CampusSectionProposal $demande): string => self::empreinte([$demande->payload, $demande->evidence, $demande->urgent_reason]);
         $attendue = $empreinte($item);
 
         return CampusSectionProposal::query()

@@ -22,6 +22,7 @@ use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Pages\PublierHoraires;
 use App\Actions\Pages\TraiterProposition;
 use App\Actions\Rubriques\ConstaterRubrique;
+use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Scolarite\GererInscription;
 use App\Actions\Scolarite\InstruireRattachement;
@@ -90,6 +91,7 @@ class ActeurConcurrent
             'repondre-page' => ['geste' => app(FaireConfirmerPage::class)->repondre(User::findOrFail($a['acteur']), $a['site'], $a['page'], $a['mandat'], $a['champs'])],
             'publier-page' => ['numero' => app(PublierBrouillon::class)->deciderEtPublier(User::findOrFail($a['acteur']), $a['page'], $a['revision'])->public_number],
             'retirer-horaires' => ['fait' => app(TraiterProposition::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 'retirer', 2, null, $a['mandat'], $a['site']) === null],
+            'corriger-rubrique' => ['id' => app(ProposerRubrique::class)->enregistrer(User::findOrFail($a['acteur']), $a['site'], $a['rubrique'], null, $a['champs'])->id],
             'publier-rubrique' => ['fait' => app(PublierRubrique::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['demande'], 2) === null],
             'publier-formation-fondateur' => ['fait' => app(PublierFormation::class)->publierParFondateur(User::findOrFail($a['acteur']), $a['site'], $a['preuve']) === null],
             'controler-rubrique' => ['en_ligne' => $this->controler($a['demande'], $a['page'])],

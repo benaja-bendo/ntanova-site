@@ -68,6 +68,25 @@ test('deux agents publient en même temps la même rubrique : le second voit le 
         ->and($this->site->fresh()->statement_body)->toBe($gagnant->payload['apres']['statement_body']);
 });
 
+test('NTanova corrige le même repère dans deux onglets en même temps : une seule demande reste, l’autre est remplacée', function () {
+    $site = Campus::factory()->create(['city' => 'Brazzaville', 'landmark' => 'Portail gris']);
+    $agents = [agentInterne('fondateur'), agentInterne('fondateur')];
+    $corriger = fn (int $i, string $repere): array => ['corriger-rubrique', ['acteur' => $agents[$i]->id, 'site' => $site->id, 'rubrique' => 'localisation', 'champs' => ['city' => 'Brazzaville', 'landmark' => $repere]]];
+    foreach ([[0, 0], [0, 1]] as $rang => [$premier, $second]) {
+        $resultats = $this->jouerEnSimultane([$corriger($premier, 'Portail bleu '.$rang), $corriger($second, 'Portail vert '.$rang)]);
+        expect(array_column($resultats, 'ok'))->toBe([true, true], json_encode($resultats));
+        $ouverte = CampusSectionProposal::query()->where('campus_id', $site->id)->whereIn('status', CampusSectionProposal::EN_COURS)->sole();
+        expect(array_column(array_column($resultats, 'valeur'), 'id'))->toContain($ouverte->id);
+    }
+    expect(CampusSectionProposal::query()->where('campus_id', $site->id)->where('status', 'remplacee')->count())->toBe(3)
+        ->and(Activity::query()->where('event', 'remplacer')->count())->toBe(3);
+
+    // Le même envoi parti deux fois n'en laisse qu'un, et ne remplace que le précédent.
+    $resultats = $this->jouerEnSimultane([$corriger(0, 'Portail rouge'), $corriger(0, 'Portail rouge')]);
+    expect($resultats[0]['valeur']['id'])->toBe($resultats[1]['valeur']['id'])
+        ->and(CampusSectionProposal::query()->where('campus_id', $site->id)->count())->toBe(5);
+});
+
 test('un envoi croise la publication ou le retrait des horaires précédents sans doublon ni impasse', function (string $geste) {
     $horaires = function (array $choix): PageProposal {
         $item = app(ProposerHoraires::class)->handle($this->mandat->user, $this->mandat->id, $this->site->id, (string) Str::uuid(), $this->site->fresh()->page_version, $choix);

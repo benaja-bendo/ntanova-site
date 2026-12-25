@@ -4,6 +4,7 @@ namespace App\Actions\Pages;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Rubriques\ContenuRubrique;
+use App\Actions\Rubriques\DemandeEnAttente;
 use App\Actions\Rubriques\ElementRubrique;
 use App\Enums\Publication;
 use App\Models\Campus;
@@ -36,6 +37,9 @@ final class PublierBrouillon
         'agrements',
     ];
 
+    /** La préparation que l'écran montrait ne vaut plus. */
+    public const CHANGEE = 'Rien n’a été publié. La page a changé depuis que tu l’as préparée. Prépare la publication de nouveau, puis relis-la.';
+
     public function __construct(
         private AttribuerAdressePublique $adresses,
         private VerifierRepresentationSite $representation,
@@ -64,8 +68,11 @@ final class PublierBrouillon
             ->where('campus_id', $site->id)
             ->whereNull('membership_id')
             ->whereIn('status', ['envoyee', 'acceptee'])
-            ->orderBy('created_at')
+            ->orderBy('created_at')->orderBy('id')
             ->get();
+        // Empilée avant une suivante qui dit tout ce qu'elle disait, une demande ne paraîtra pas : elle ne se propose plus.
+        $couvertes = DemandeEnAttente::couvertes($toutesPropositions->where('operation', 'enregistrer')->values());
+        $toutesPropositions = $toutesPropositions->diff($couvertes);
 
         $toutesAdmissibles = $toutesPropositions->filter(
             fn (CampusSectionProposal $p): bool => $p->operation === 'enregistrer' && in_array($p->section, self::RUBRIQUES_ADMISSIBLES, true)
@@ -184,6 +191,7 @@ final class PublierBrouillon
             'minimum_ok' => ! in_array(false, $criteres, true),
             'propositions_admissibles' => $admissibles,
             'propositions_ecartees' => $ecartees,
+            'propositions_couvertes' => $couvertes,
             'propositions_invalides' => $propositionsInvalides,
             'non_retenues' => $nonRetenues->map(fn (CampusSectionProposal $p): array => [
                 'id' => $p->id,
@@ -245,7 +253,7 @@ final class PublierBrouillon
 
             if ($diagnostic['propositions_invalides'] !== []) {
                 throw ValidationException::withMessages([
-                    'propositions' => 'Une ou plusieurs rubriques sélectionnées sont introuvables, obsolètes ou inéligibles à la première publication.',
+                    'propositions' => 'Une demande cochée a été remplacée ou fermée depuis que tu as ouvert cette page. La liste est à jour. Relis-la, puis prépare de nouveau.',
                 ]);
             }
 
@@ -255,6 +263,7 @@ final class PublierBrouillon
                 ]);
             }
 
+            DemandeEnAttente::remplacer($diagnostic['propositions_couvertes'], $agent);
             // Remplacer toute préparation antérieure ouverte pour éviter de décider une version dépassée.
             CampusPublicationProposal::query()
                 ->where('campus_id', $site->id)
@@ -326,9 +335,16 @@ final class PublierBrouillon
             }
 
             abort_unless($site->publication === Publication::Brouillon && $site->private_status === 'ouvert', 409);
+            // Un onglet resté ouvert sur une préparation dépassée : une phrase et le bouton pour la refaire, pas une page d'erreur.
+            $changee = fn () => throw ValidationException::withMessages(['demande' => self::CHANGEE]);
+            if ($proposition->status === 'remplacee') {
+                $changee();
+            }
             abort_unless(in_array($proposition->status, CampusPublicationProposal::OUVERTES, true) && $proposition->revision === $revision, 409);
             $depassee = $proposition->assistee() && $this->confirmation->depassee($proposition, $site);
-            abort_unless($depassee || $proposition->base_version === $site->page_version, 409);
+            if (! $depassee && $proposition->base_version !== $site->page_version) {
+                $changee();
+            }
 
             $droits = $this->droits($agent, $proposition, $site, $depassee);
             $memeAuteur = $proposition->author_id === $agent->id;
@@ -356,14 +372,15 @@ final class PublierBrouillon
                     ->lockForUpdate()
                     ->findOrFail($entree['id']);
 
-                abort_unless(
+                if (! (
                     in_array($rubriqueProp->section, self::RUBRIQUES_ADMISSIBLES, true)
                     && $rubriqueProp->operation === 'enregistrer'
                     && in_array($rubriqueProp->status, ['envoyee', 'acceptee'], true)
                     && $rubriqueProp->revision === (int) $entree['revision']
-                    && $rubriqueProp->base_version === $site->page_version,
-                    409,
-                );
+                    && $rubriqueProp->base_version === $site->page_version
+                )) {
+                    $changee();
+                }
 
                 if ($parEcole) {
                     // L'école a lu cette rubrique dans la page, et a dit oui : elle est la deuxième personne.

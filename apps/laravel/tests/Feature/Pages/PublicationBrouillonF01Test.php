@@ -608,14 +608,16 @@ it('F01.7 : modification d’une rubrique retenue ou apparition d’un mandat en
         'propositions' => [$prop->id],
     ]);
 
-    // La révision de la rubrique retenue évolue entre geste 1 et geste 2 -> 409
+    // La révision de la rubrique retenue évolue entre geste 1 et geste 2 : rien ne paraît, une phrase le dit et ramène à l'écran
     $prop->forceFill(['revision' => $prop->revision + 1])->save();
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))
         ->post(route('admin.catalogue.publier.decider', [$site, $candidat]), [
             'revision' => $candidat->revision,
             'confirmer' => '1',
             'mode_fondateur' => '1',
-        ])->assertStatus(409);
+        ])->assertRedirect(route('admin.catalogue.publier.voir', $site))
+        ->assertSessionHasErrors(['demande' => PublierBrouillon::CHANGEE]);
+    expect($site->refresh()->publication)->toBe(Publication::Brouillon);
 
     // L'écran le dit avant : cette préparation est dépassée, on en refait une.
     $this->get(route('admin.catalogue.publier.voir', $site))->assertOk()->assertDontSee('id="publier"', false)->assertSee('id="preparer"', false)->assertSeeText('a changé depuis');

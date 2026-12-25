@@ -31,14 +31,15 @@
     $cyclesActifs = $site->cycles->pluck('cycle')->all();
     $languesActives = $site->teaching_languages ?? [];
     $horairesActifs = $site->shifts ?? [];
-    // Après un refus, chaque formulaire rend tout ce qui a été écrit ; sinon, ce que la page dit aujourd'hui.
+    // Après un refus, chaque formulaire rend tout ce qui a été écrit ; sinon, la demande de NTanova qui attend, puis ce que dit la page.
     $repris = session()->has('saisie_rendue');
-    $saisi = function (string $champ, mixed $enLigne = null) use ($repris): ?string {
-        $valeur = $repris ? old($champ) : $enLigne;
+    $depart = fn (string $champ, mixed $enLigne): mixed => array_key_exists($champ, $attente) ? $attente[$champ] : $enLigne;
+    $saisi = function (string $champ, mixed $enLigne = null) use ($repris, $depart): ?string {
+        $valeur = $repris ? old($champ) : $depart($champ, $enLigne);
 
         return is_scalar($valeur) ? (string) $valeur : null;
     };
-    $coches = fn (string $champ, array $enLigne = []): array => $repris ? (array) old($champ) : $enLigne;
+    $coches = fn (string $champ, array $enLigne = []): array => $repris ? (array) old($champ) : $depart($champ, $enLigne);
     // Une année d'admission déjà affichée se corrige à partir de ce que la page en dit.
     $dossierModifie = $rubrique === 'admissions'
         ? collect($site->admissions ?? [])->firstWhere('school_year', $saisi('target_key', request()->query('modifier')) ?? '')
@@ -238,6 +239,7 @@
             <x-ui.message>Personne ne peut répondre pour cette école aujourd’hui. Ta correction attendra, puis se fermera sans rien changer.</x-ui.message>
         @endif
     @endif
+    @if ($annonceAttente && ! $errors->has('rubrique'))<x-ui.message>{{ $annonceAttente }}</x-ui.message>@endif
     <x-erreur champ="rubrique" viser/>
     @if ($rubrique === 'identite')
         <form method="post" action="{{ $lienEnregistrer('identite') }}" aria-labelledby="formulaire-rubrique" @if ($repris) data-non-envoye @endif>
@@ -375,19 +377,25 @@
             @csrf
             <p class="indication">« Ne pas modifier » laisse l’équipement tel qu’il est sur la page. « Ne plus afficher » l’enlève de la page.</p>
             <x-erreur champ="equipements" viser/>
+            @php
+                $demandes = collect($attente['facts'] ?? [])->concat(array_map(fn (array $fait): array => ['value' => ContenuRubrique::NE_PLUS_AFFICHER] + $fait, $attente['retires'] ?? []))
+                    ->keyBy(ContenuRubrique::cleEquipement(...));
+            @endphp
             @foreach (ContenuRubrique::equipementsDuSite($site) as $cle => ['libelle' => $libelle, 'actuel' => $actuel])
                 @php
                     $champ = 'equipements.'.$cle;
                     $noteEnLigne = $actuel['note'] ?? null;
-                    $note = $saisi($champ.'.note', $noteEnLigne);
+                    // Déjà dans la demande qui attend : « Ne pas modifier » voudrait dire deux choses.
+                    $demande = $demandes->get($cle);
+                    $note = $saisi($champ.'.note', $demande ? $demande['note'] ?? null : $noteEnLigne);
                 @endphp
                 <label for="eq-{{ $cle }}-val">{{ $libelle }}
                     <span class="champ-aide">{{ $actuel ? 'Sur la page : '.implode(' · ', array_filter([ElementRubrique::etatEquipement($actuel), $noteEnLigne])) : 'Pas sur la page' }}</span>
                 </label>
                 <select id="eq-{{ $cle }}-val" name="equipements[{{ $cle }}][value]">
-                    <option value="">Ne pas modifier</option>
+                    @unless ($demande)<option value="">Ne pas modifier</option>@endunless
                     @foreach (ContenuRubrique::ETATS_EQUIPEMENT + ($actuel ? [ContenuRubrique::NE_PLUS_AFFICHER => 'Ne plus afficher'] : []) as $v => $l)
-                        <option value="{{ $v }}" @selected($saisi($champ.'.value') === $v)>{{ $l }}</option>
+                        <option value="{{ $v }}" @selected($saisi($champ.'.value', $demande['value'] ?? null) === $v)>{{ $l }}</option>
                     @endforeach
                 </select>
                 <x-erreur :champ="$champ.'.value'" viser/>
@@ -416,7 +424,7 @@
                 @php
                     $lignes = $repris
                         ? array_map(fn (mixed $l): array => array_filter((array) $l, fn (mixed $v): bool => is_scalar($v) && filled($v)), array_values((array) old($liste)))
-                        : ($site->$liste ?? []);
+                        : ($attente[$liste] ?? $site->$liste ?? []);
                     if ($lignes === [] || ($repris && old('ajouter') === $liste)) {
                         $lignes[] = [];
                     }
