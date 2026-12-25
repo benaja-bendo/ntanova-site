@@ -104,6 +104,8 @@ test('deux demandes sur le même élément s’opposent, sans jamais retirer le 
     ($this->geste)($second, 'approuver')->assertSessionHasErrors('conflit');
     ($this->geste)($troisieme, 'publier')->assertSessionHasErrors('conflit');
     expect(session('errors')->first('conflit'))->toStartWith('Rien n’a été publié. « Mot de la direction » a changé sur la page depuis cette demande. Aujourd’hui sur la page : « Premier mot. »');
+    // Le temps de lire : un appui collé au précédent ne publierait pas.
+    $this->travel(4)->seconds();
     // Depuis un écran resté ouvert, le message se lit une fois, et dit que rien n'a paru ; la demande garde seulement les gestes possibles.
     $place = ['retour' => 'a-traiter', 'filtre' => 'publier', 'demande' => 'rubriques.'.$troisieme->id];
     $retour = $this->post(route('admin.rubriques.publier', [$this->site, $troisieme] + $place), ['revision' => $troisieme->fresh()->revision])->assertRedirect();
@@ -270,6 +272,8 @@ test('une question en préparation se reprend après une autre publication', fun
     $action->envoyer($relecteur, $dossier, $apercu['preuve']);
     $this->actingAs($this->mandat->user)->post(route('ecole.page.formations.agir', [$this->site->public_number, $demande]), ['geste' => 'confirmer', 'revision' => $demande->fresh()->revision])
         ->assertRedirect()->assertSessionHasNoErrors();
+    // Le temps de lire : un appui collé au précédent ne publierait pas.
+    $this->travel(4)->seconds();
     ($this->geste)($demande, 'publier')->assertRedirect()->assertSessionHasNoErrors();
     expect(array_column($this->formation->fresh()->sessions, 'title'))->toBe(['Lundi à 18 h', 'Groupe du jeudi', 'Samedi']);
 });

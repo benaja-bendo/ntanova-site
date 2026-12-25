@@ -7,6 +7,7 @@ use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Pages\ConfirmerFiche;
 use App\Actions\Pages\PresenterSite;
+use App\Actions\Pages\RefusRecus;
 use App\Actions\Pages\RetirerAncienneValeur;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
@@ -31,7 +32,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -252,7 +252,7 @@ final class MaPageController extends Controller
         ];
 
         // Un refus se lit sur sa carte, avec sa raison. Une demande encore ouverte garde la première place.
-        $refus = $this->derniersRefus($site, $mandat);
+        $refus = app(RefusRecus::class)->pour($site, $mandat);
         $refusees = [];
         foreach ($groupes as $titre => $cartes) {
             foreach ($cartes as $rang => $carte) {
@@ -510,44 +510,6 @@ final class MaPageController extends Controller
         }
 
         return $phrases->unique()->values()->all();
-    }
-
-    /**
-     * Le dernier refus de chaque carte, tant qu'aucune demande n'a été envoyée ou publiée depuis.
-     *
-     * @return array<string, array{le:Carbon, motif:string, url:?string, item:CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement}>
-     */
-    private function derniersRefus(Campus $site, ?SchoolMembership $mandat): array
-    {
-        $refus = $depuis = [];
-        $noter = function (string $cle, ?Carbon $refuse, string $motif, array $suites, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item, ?string $url = null) use (&$refus, &$depuis): void {
-            $depuis[$cle] = max($depuis[$cle] ?? null, ...$suites);
-            if ($refuse && (! isset($refus[$cle]) || $refuse->gt($refus[$cle]['le']))) {
-                $refus[$cle] = ['le' => $refuse, 'motif' => $motif, 'url' => $url, 'item' => $item];
-            }
-        };
-        $raison = fn (?array $dialogue): string => (string) (collect($dialogue)->where('geste', 'refuser')->last()['texte'] ?? '');
-
-        // L'école ne lit que le refus de ses propres demandes, mais ce que NTanova a publié depuis le remplace aussi.
-        foreach (CampusSectionProposal::query()->where('campus_id', $site->id)->get() as $item) {
-            $lisible = $mandat === null || $item->parEcole();
-            $noter($item->section, $lisible && $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue),
-                [$lisible ? $item->created_at : null, $item->published_at], $item);
-        }
-        foreach (ProgramProposal::query()->where('campus_id', $site->id)->whereNotNull('proposed_at')->get() as $item) {
-            $lisible = $mandat === null || $item->parEcole();
-            $noter('formations', $lisible && $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue),
-                [$lisible ? $item->proposed_at : null, $item->published_at], $item);
-        }
-        foreach (PageProposal::query()->where('campus_id', $site->id)->get() as $item) {
-            $noter('enseignement', $item->status === 'refusee' ? $item->decided_at : null, $raison($item->dialogue), [$item->created_at], $item,
-                $mandat ? route('horaires.fiche', [$mandat, $site]) : route('admin.publication.index'));
-        }
-        foreach (PublicationAgreement::query()->where('campus_id', $site->id)->get() as $item) {
-            $noter($item->section->value, $item->status === 'refuse' ? $item->closed_at : null, (string) $item->answer, [$item->created_at, $item->published_at], $item);
-        }
-
-        return array_filter($refus, fn (array $dernier, string $cle): bool => ! $depuis[$cle]?->gt($dernier['le']), ARRAY_FILTER_USE_BOTH);
     }
 
     /**

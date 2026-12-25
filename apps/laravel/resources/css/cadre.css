@@ -42,7 +42,7 @@
     .app main { max-width: 79.75rem; margin: 0; padding: .5rem 2.375rem 3.5rem; }
     .app:has(.haut > .etroit) main { padding-top: 1.75rem; }
     /* Un texte ou un formulaire garde une ligne lisible ; seules les grilles prennent toute la place. */
-    .app main > :not(.places, .ma-page-grille, .grille-annuaire, .a-traiter, .tete-dossier, .dossier-ecole, .prive-dossier, .pli-dossier) { max-width: 46rem; }
+    .app main > :not(.places, .ma-page-grille, .grille-annuaire, .a-traiter, .tete-dossier, .dossier-ecole, .prive-dossier, .pli-dossier, .tete-ecole, .accueil-ecole) { max-width: 46rem; }
     .app main > :not(.places) > .places { max-width: none; }
     .app h1 { font-size: 2.125rem; }
     .app h2 { font-size: 1.375rem; }
@@ -186,6 +186,57 @@
         .dossier-public { grid-area: 1 / 1; }
         /* Après une décision, la page reste en haut : le message et la demande suivante s'y lisent. */
         #decision { scroll-margin-top: 100rem; }
+    }
+    /* L'accueil d'une école : sa façade d'abord, une seule chose à faire, puis le reste en lignes courtes. */
+    .tete-ecole { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .875rem; align-items: center; margin-bottom: 1rem; padding: .75rem .75rem .25rem; border-radius: 1.0625rem; background: var(--repere-arrivee); }
+    .tete-ecole p { margin: 0; }
+    .app .tete-ecole h1 { margin: 0; font-size: 1.3rem; line-height: 1.2; overflow-wrap: anywhere; }
+    .app .tete-ecole .nom-long { font-size: 1.125rem; }
+    .tete-ecole > img, .tete-ecole > .rond-ecole { align-self: start; width: 4.5rem; height: 4.5rem; }
+    .tete-ecole > img { border-radius: .875rem; object-fit: cover; }
+    .tete-ecole a { display: inline-flex; gap: .4rem; align-items: center; min-height: 2.75rem; }
+    .tete-bonjour, .tete-fonction { font-size: .95rem; }
+    .tete-liens { display: flex; flex-wrap: wrap; gap: 0 1rem; grid-column: 1 / -1; min-height: .5rem; }
+    .tete-liens nav { display: contents; }
+    .accueil-ecole { display: grid; gap: 1.5rem 1.75rem; align-items: start; }
+    .accueil-ecole > * { min-width: 0; }
+    .accueil-ecole h2 { margin: 0 0 .5rem; }
+    .accueil-ecole section + section { margin-top: 1.75rem; }
+    .geste-premier { padding: 1rem 1.125rem 1.125rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: linear-gradient(90deg, var(--marque) 5px, var(--fond-releve) 5px); }
+    .geste-premier > * { margin: 0 0 .5rem; }
+    .geste-premier > :last-child { margin-bottom: 0; }
+    .geste-premier .action, .geste-premier .action-secondaire { width: 100%; margin-top: .25rem; text-align: center; justify-content: center; }
+    .geste-lieu { display: flex; gap: .4rem; align-items: center; font-weight: 700; }
+    .geste-motif { display: -webkit-box; overflow: hidden; padding-left: .75rem; border-left: 3px solid var(--accent); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    /* Petit écran : le bouton doit rester visible sans défiler. La suite se lit sur l'écran qu'il ouvre. */
+    @media (max-height: 44rem) { .geste-motif { -webkit-line-clamp: 2; } }
+    .lignes-courtes { padding: .25rem 1.125rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: var(--fond-releve); }
+    .lignes-courtes > .choix { min-height: 3.25rem; margin: 0; padding: .6rem 0; border: 0; border-radius: 0; background: none; }
+    .lignes-courtes > .choix + .choix { border-top: 1px solid var(--trait); }
+    .lignes-courtes > .choix:not(:has(span))::after { grid-row: 1; }
+    .lignes-courtes > .choix:hover strong { text-decoration: underline; }
+    .lieu-ecole + .lieu-ecole { margin-top: .85rem; }
+    .lieu-ecole { padding: 1rem 1.125rem .5rem; border: 1px solid var(--trait); border-radius: 1.0625rem; background: var(--fond-releve); }
+    .lieu-ecole > header { display: flex; gap: .75rem; align-items: center; }
+    .lieu-ecole > header img { flex: none; width: 3.5rem; height: 3.5rem; border-radius: .625rem; object-fit: cover; }
+    .lieu-ecole :is(h3, p) { margin: 0; }
+    .lieu-ecole h3 .pastille-etat { margin-left: .35rem; vertical-align: .1em; }
+    .manques-ecole { margin: 0 0 .5rem; color: var(--texte-doux); }
+    .raccourcis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.75rem), 1fr)); gap: 0 1rem; margin: .5rem 0 0; padding: 0; list-style: none; }
+    .raccourcis li { margin: 0; padding: 0; border: 0; }
+    .raccourcis a, .lieu-ecole > p > a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+    @media (min-width: 64rem) {
+        .tete-ecole { gap: 0 1.5rem; margin-bottom: 1.75rem; padding: 1.25rem 1.5rem; }
+        .app .tete-ecole h1 { font-size: 2rem; }
+        .app .tete-ecole .nom-long { font-size: 1.5rem; }
+        .tete-ecole > img { width: 12rem; height: 8rem; grid-row: 1 / 3; }
+        .tete-ecole > .rond-ecole { width: 6rem; height: 6rem; grid-row: 1 / 3; align-self: center; }
+        .tete-liens { grid-column: 2; }
+        .accueil-ecole { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+        .geste-premier { padding: 1.5rem 1.75rem; }
+        .geste-motif { -webkit-line-clamp: 6; }
+        .geste-premier .action, .geste-premier .action-secondaire { width: auto; }
+        .geste-premier h2 { font-size: 1.625rem; }
     }
     .reperes ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .75rem; }
     .reperes li { margin: 0; padding: 0; border: 0; }

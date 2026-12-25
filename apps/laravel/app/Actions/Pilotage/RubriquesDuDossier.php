@@ -79,13 +79,23 @@ final class RubriquesDuDossier
         if ($site->publication === Publication::Retiree) {
             return [];
         }
-        $manque = [
-            'horaires' => $this->listes->manque($site, 'horaires'), 'prix' => $this->listes->manque($site, 'prix'),
-            'contact' => $publique['telephone'] === null, 'photo' => $publique['couverture'] === null,
-        ];
 
         return array_map(fn (array $dit): array => ['titre' => $dit[0], 'bouton' => $dit[1], 'accord' => in_array($dit[2], self::SOUS_ACCORD, true),
-            'attente' => $attentes[$dit[2]] ?? null, 'adresse' => isset($attentes[$dit[2]]) ? null : $this->adresse($site, $dit[2], $gestes, $ici)], array_intersect_key(self::MANQUES, array_filter($manque)));
+            'attente' => $attentes[$dit[2]] ?? null, 'adresse' => isset($attentes[$dit[2]]) ? null : $this->adresse($site, $dit[2], $gestes, $ici)], array_intersect_key(self::MANQUES, array_flip($this->absents($site, $publique))));
+    }
+
+    /**
+     * Ce qui manque aux familles, dans l'ordre où elles le cherchent : la même règle pour l'administration et pour l'école.
+     *
+     * @param  array<string, mixed>  $publique
+     * @return list<string>
+     */
+    public function absents(Campus $site, array $publique): array
+    {
+        return array_keys(array_filter([
+            'horaires' => $this->listes->manque($site, 'horaires'), 'prix' => $this->listes->manque($site, 'prix'),
+            'contact' => $publique['telephone'] === null, 'photo' => $publique['couverture'] === null,
+        ]));
     }
 
     /** @param list<string> $gestes */

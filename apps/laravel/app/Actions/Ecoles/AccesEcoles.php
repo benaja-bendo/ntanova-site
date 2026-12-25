@@ -38,7 +38,7 @@ final class AccesEcoles
     {
         return Institution::query()->whereKey($fonctions->keys()->all())
             ->when($pagesPubliques, fn ($query) => $query->with(['campuses' => fn ($q) => $q->publiques()->orderBy('public_number')
-                ->select('institution_id', 'label', 'public_number', 'public_slug', 'city')]))
+                ->select('institution_id', 'label', 'public_number', 'public_slug', 'city', 'neighbourhood', 'district')]))
             ->orderBy('name')->orderBy('id')->get();
     }
 }
