@@ -42,6 +42,7 @@ final class MotsDEtat
         'retire_avant' => ['Annulé avant publication', 'Annulé avant publication'],
         'refuse' => ['Refusé', 'Refusé'],
         'retire' => ['Accord retiré', 'Accord retiré'],
+        'ancienne_retiree' => ['Retiré de la page', 'Retiré de la page'],
         'remplace' => ['Remplacé', 'Remplacé'],
     ];
 

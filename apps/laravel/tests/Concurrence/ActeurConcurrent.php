@@ -20,6 +20,7 @@ use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\ProposerHoraires;
 use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Pages\PublierHoraires;
+use App\Actions\Pages\RetirerAncienneValeur;
 use App\Actions\Pages\TraiterProposition;
 use App\Actions\Rubriques\ConstaterRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
@@ -31,6 +32,7 @@ use App\Enums\CanalVerification;
 use App\Enums\Publication;
 use App\Enums\Role;
 use App\Enums\RoleEcole;
+use App\Enums\RubriquePublique;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\Institution;
@@ -94,6 +96,7 @@ class ActeurConcurrent
             'corriger-rubrique' => ['id' => app(ProposerRubrique::class)->enregistrer(User::findOrFail($a['acteur']), $a['site'], $a['rubrique'], null, $a['champs'])->id],
             'publier-rubrique' => ['fait' => app(PublierRubrique::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['demande'], 2) === null],
             'publier-formation-fondateur' => ['fait' => app(PublierFormation::class)->publierParFondateur(User::findOrFail($a['acteur']), $a['site'], $a['preuve']) === null],
+            'retirer-ancienne' => ['lignes' => app(RetirerAncienneValeur::class)->handle(User::findOrFail($a['acteur']), $a['site'], RubriquePublique::from($a['rubrique']), $a['preuve'], 'L’école le demande.')],
             'controler-rubrique' => ['en_ligne' => $this->controler($a['demande'], $a['page'])],
             'accorder' => $this->mandat(app(AccorderMandat::class)->handle(
                 User::findOrFail($a['compte']),

@@ -5,6 +5,7 @@ use App\Actions\Formations\ProposerFormation;
 use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\ProposerHoraires;
 use App\Actions\Pages\PublierBrouillon;
+use App\Actions\Pages\RetirerAncienneValeur;
 use App\Actions\Pages\TraiterProposition;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
@@ -12,6 +13,7 @@ use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
 use App\Enums\Publication;
 use App\Enums\RoleEcole;
+use App\Enums\RubriquePublique;
 use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\CampusSectionProposal;
@@ -199,3 +201,13 @@ test('l’école retire son accord pendant que NTanova publie : la page paraît 
     expect($site->fresh()->publication)->toBe($publiee ? Publication::Publiee : Publication::Brouillon)
         ->and($page->fresh()->status)->toBe($publiee ? 'publiee' : 'refusee');
 });
+
+test('un ancien numéro retiré deux fois en même temps ne laisse qu’une décision', function (bool $memePersonne) {
+    $site = Campus::factory()->publiee()->create(['public_number' => 523483, 'public_slug' => 'ancien', 'public_phone' => '242060000041', 'public_phone_agreed_on' => '2026-10-02', 'signboard_phone' => '242060000041']);
+    $preuve = app(RetirerAncienneValeur::class)->lire($site, RubriquePublique::Telephone)['preuve'];
+    $resultats = $this->jouerEnSimultane(array_map(fn (int $i): array => ['retirer-ancienne', ['acteur' => $this->publieurs[$memePersonne ? 0 : $i]->id, 'site' => $site->id, 'rubrique' => 'telephone', 'preuve' => $preuve]], [0, 1]));
+    // La même personne lit deux fois « retiré » ; l'autre apprend que c'est déjà fait.
+    expect(count(array_filter(array_column($resultats, 'ok'))))->toBe($memePersonne ? 2 : 1)
+        ->and(DB::table('publication_decisions')->where('campus_id', $site->id)->count())->toBe(1)
+        ->and($site->refresh()->only(['public_phone', 'signboard_phone', 'page_version']))->toBe(['public_phone' => null, 'signboard_phone' => null, 'page_version' => 1]);
+})->with(['la même personne' => [true], 'deux personnes' => [false]]);

@@ -26,5 +26,6 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:60,1'])->cont
     Route::get('/admin/accords', 'index')->name('admin.accords');
     Route::get('/admin/accords/sites/{site}/{rubrique}', 'site')->whereUuid('site')->name('admin.accords.site');
     Route::post('/admin/accords/sites/{site}/{rubrique}', 'noter')->middleware('retour.a-traiter')->whereUuid('site')->name('admin.accords.noter');
+    Route::post('/admin/accords/sites/{site}/{rubrique}/retirer', 'retirerAncienne')->middleware('retour.a-traiter')->whereUuid('site')->name('admin.accords.retirer-ancienne');
     Route::post('/admin/accords/{id}', 'traiter')->middleware('retour.a-traiter')->whereUuid('id')->name('admin.accords.traiter');
 });

@@ -6,6 +6,7 @@ use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\ComparerAccord;
 use App\Actions\Pages\NoterAccord;
+use App\Actions\Pages\RetirerAncienneValeur;
 use App\Actions\Recherche\TexteRecherche;
 use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
@@ -60,7 +61,7 @@ class AccordController extends Controller
     }
 
     public function site(Request $request, Campus $site, RubriquePublique $rubrique, NoterAccord $noter, AccordDePublication $accord,
-        ComparerAccord $comparer, VerifierRepresentationSite $representation): View
+        ComparerAccord $comparer, VerifierRepresentationSite $representation, RetirerAncienneValeur $anciennes): View
     {
         $agent = $request->user();
         abort_unless($agent->peutEnInterne('publier'), 403);
@@ -80,6 +81,7 @@ class AccordController extends Controller
             'peutPublier' => $notee && ($peutNoter || ($notee->confirmed_at !== null && $notee->author_id !== $agent->id)),
             'comparaison' => $notee?->intact() ? $comparer->handle($notee, $site) : null,
             'enLigne' => $enLigne,
+            'ancienne' => $anciennes->lire($site, $rubrique),
             'enseigneIdentique' => $enLigne?->note() && $rubrique === RubriquePublique::Telephone
                 && TelephoneCongo::memesNumeros($site->signboard_phone, $enLigne->payload['numero']),
             'anciens' => (clone $versions)->whereNotNull('closed_at')->paginate(10),
@@ -106,6 +108,22 @@ class AccordController extends Controller
         RetourATraiter::remplacer($request, 'accords.'.$accord->id);
 
         return $retour->with('status', 'Accord noté. Relis ce que verront les familles, puis publie.');
+    }
+
+    /** L'école demande d'ôter un prix ou un numéro repris de l'ancien site : aucun accord n'est noté pour cela. */
+    public function retirerAncienne(Request $request, Campus $site, RubriquePublique $rubrique, RetirerAncienneValeur $retirer): RedirectResponse
+    {
+        abort_unless($request->user()->peutEnInterne('publier'), 403);
+        $champs = $request->validate(['ancienne' => 'required|string|size:64', 'motif' => 'nullable|string']);
+        $retirees = $retirer->handle($request->user(), $site->id, $rubrique, $champs['ancienne'], Motif::lire($champs['motif'] ?? null, 'Raison du retrait', 'motif', 300));
+        $enseigne = $rubrique === RubriquePublique::Telephone ? $site->refresh()->signboard_phone : null;
+
+        return to_route('admin.accords.site', [$site, $rubrique])->with('status', match (true) {
+            $enseigne !== null => 'Retiré. Ce numéro n’est plus sur la page, qui reste en ligne. Elle montre maintenant le numéro de l’enseigne : '.$rubrique->affichage('+'.$enseigne).'.',
+            $rubrique === RubriquePublique::Telephone => 'Retiré. Ce numéro n’est plus sur la page. La page, elle, reste en ligne.',
+            count($retirees) > 1 => 'Retiré. Ces prix ne sont plus sur la page. La page, elle, reste en ligne.',
+            default => 'Retiré. Ce prix n’est plus sur la page. La page, elle, reste en ligne.',
+        });
     }
 
     public function traiter(Request $request, string $id, AccordDePublication $action): RedirectResponse

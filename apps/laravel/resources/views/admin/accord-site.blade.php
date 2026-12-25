@@ -79,6 +79,9 @@
     @if ($enLigne && ! $attente)
         <x-accord-en-ligne :item="$enLigne" :partout="$enseigneIdentique"/>
     @endif
+    @if ($ancienne && ! $attente)
+        <x-ancienne-en-ligne :ancienne="$ancienne" :site="$site" :rubrique="$rubrique" :a-un-compte="$aUnCompte"/>
+    @endif
 
     @if ($peutSaisir)
         @if ($notee)
@@ -156,6 +159,9 @@
 
     @if ($enLigne && $attente)
         <x-accord-en-ligne :item="$enLigne" :partout="$enseigneIdentique"/>
+    @endif
+    @if ($ancienne && $attente)
+        <x-ancienne-en-ligne :ancienne="$ancienne" :site="$site" :rubrique="$rubrique" :a-un-compte="$aUnCompte"/>
     @endif
 
     @if ($anciens->isNotEmpty())

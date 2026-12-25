@@ -12,6 +12,7 @@ use App\Actions\Messages\MenerAUneEcole;
 use App\Actions\Pages\NiveauDePage;
 use App\Actions\Pages\NoterOui;
 use App\Actions\Pages\RenseignementsPublics;
+use App\Actions\Pages\RetirerAncienneValeur;
 use App\Actions\Pilotage\DemandesATraiter;
 use App\Actions\Pilotage\ListesDuCatalogue;
 use App\Actions\Pilotage\OuvrirDossier;
@@ -30,6 +31,7 @@ use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
 use App\Models\RelayMission;
 use App\Models\SchoolReport;
+use App\Support\Demandes\MotsDEtat;
 use App\Support\Demandes\Place;
 use App\Support\Enseignement;
 use Illuminate\Contracts\View\View;
@@ -37,6 +39,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Support\ViewErrorBag;
@@ -169,7 +172,10 @@ final class CatalogueController extends Controller
                 $item instanceof PageProposal => 'Horaires : '.PageProposal::libelle($item->shifts),
                 $item instanceof PublicationAgreement => $item->section->titre(),
                 default => 'Première publication de la page',
-            }, 'etat' => $item->etat(), 'quand' => $item->updated_at])->values();
+            }, 'etat' => $item->etat(), 'quand' => $item->updated_at])
+            ->concat(array_map(fn (array $retrait): array => ['titre' => $retrait['section']->titre().', repris de l’ancien site',
+                'etat' => MotsDEtat::mot('ancienne_retiree', false), 'quand' => Carbon::parse($retrait['date'])], RetirerAncienneValeur::duSite($site)))
+            ->sortByDesc('quand')->take(8)->values();
 
         $distinction = Activity::query()->where('log_name', 'ecoles')->where('event', 'ecole_distincte')
             ->where('subject_type', $site->getMorphClass())->where('subject_id', $site->id)->first()?->getProperty('raison');

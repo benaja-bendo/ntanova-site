@@ -1,0 +1,158 @@
+<?php
+
+namespace App\Actions\Pages;
+
+use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Enums\Publication;
+use App\Enums\RubriquePublique;
+use App\Models\Campus;
+use App\Models\CampusFee;
+use App\Models\PublicationAgreement;
+use App\Models\User;
+use App\Support\TelephoneCongo;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Un prix ou un numéro repris de l'ancien site paraît sans accord enregistré ici. Une école sans compte demande de l'ôter :
+ * il quitte la page, sans qu'aucun accord soit inventé, et la décision garde qui, quand et pourquoi.
+ */
+final readonly class RetirerAncienneValeur
+{
+    /** Le geste noté dans les décisions, par rubrique. */
+    public const GESTES = ['frais' => 'retirer_ancien_prix', 'telephone' => 'retirer_ancien_numero'];
+
+    public function __construct(private VerifierRepresentationSite $representation, private NiveauDePage $niveaux) {}
+
+    /**
+     * L'ancienne valeur que la page montre aujourd'hui ; null quand elle n'en montre pas, ou qu'un accord l'a remplacée.
+     *
+     * @return array{lignes:list<string>,dates:list<string>,preuve:string,enseigne:string|null}|null
+     */
+    public function lire(Campus $site, RubriquePublique $section): ?array
+    {
+        if ($site->publication !== Publication::Publiee || $site->public_number === null || $this->accordEnLigne($site, $section)) {
+            return null;
+        }
+        if ($section === RubriquePublique::Frais) {
+            $frais = $site->fees()->actifs()->orderByDesc('confirmed_on')->orderBy('level_label')->orderBy('id')->get();
+            $lignes = array_values($frais->map(fn (CampusFee $tarif): string => $tarif->texte())->all());
+            $dates = array_values($frais->pluck('confirmed_on')->filter()->unique()->sort()->all());
+        } else {
+            $lignes = $site->public_phone !== null && $site->public_phone_agreed_on !== null ? ['+'.$site->public_phone] : [];
+            $dates = array_filter([$site->public_phone_agreed_on]);
+        }
+        if ($lignes === []) {
+            return null;
+        }
+
+        return [
+            'lignes' => $lignes, 'dates' => $dates,
+            'preuve' => hash_hmac('sha256', json_encode(['ancienne', $site->id, $section->value, $lignes, $dates], JSON_THROW_ON_ERROR), config('app.key')),
+            // Un autre numéro peint sur l'enseigne prend la place de celui-ci, avec sa propre mention.
+            'enseigne' => $section === RubriquePublique::Telephone && filled($site->signboard_phone)
+                && ! TelephoneCongo::memesNumeros($site->signboard_phone, $site->public_phone) ? '+'.$site->signboard_phone : null,
+        ];
+    }
+
+    /**
+     * Un deuxième appui, ou un deuxième onglet de la même personne, ne refait rien.
+     *
+     * @return list<string> Ce qui a quitté la page.
+     *
+     * @throws ValidationException
+     */
+    public function handle(User $acteur, string $siteId, RubriquePublique $section, string $preuve, string $motif): array
+    {
+        return DB::transaction(function () use ($acteur, $siteId, $section, $preuve, $motif): array {
+            $agent = User::query()->sharedLock()->findOrFail($acteur->id);
+            abort_unless($agent->peutEnInterne('publier'), 403);
+            $site = Campus::query()->whereHas('institution')->lockForUpdate()->findOrFail($siteId);
+            $ancienne = $this->lire($site, $section);
+            if ($ancienne === null) {
+                $deja = $this->accordEnLigne($site, $section) ? null : $this->dejaRetirees($agent, $site, $section, $preuve);
+                if ($deja !== null) {
+                    return $deja;
+                }
+                throw ValidationException::withMessages(['ancienne' => ($section === RubriquePublique::Frais
+                    ? 'Ces anciens prix ne sont déjà plus sur la page.' : 'Cet ancien numéro n’est déjà plus sur la page.').' Rien d’autre n’a changé.']);
+            }
+            if ($this->representation->aUnCompte($site)) {
+                throw ValidationException::withMessages(['representation' => 'Cette école a un compte : c’est à elle de décider. Rien n’a été retiré.']);
+            }
+            if (! hash_equals($ancienne['preuve'], $preuve)) {
+                throw ValidationException::withMessages(['ancienne' => 'La page a changé depuis l’ouverture de cet écran. Rien n’a été retiré. Relis, puis recommence.']);
+            }
+
+            // Un simple retrait : le oui de l'école vaut pour ce qui reste.
+            $ouis = $this->niveaux->retenir($site);
+            if ($section === RubriquePublique::Frais) {
+                $site->fees()->whereNull('retired_at')->update(['retired_at' => now()]);
+            } else {
+                $site->masquerNumero((string) $site->public_phone);
+            }
+            $site->page_version++;
+            $site->save();
+            $this->niveaux->prolonger($ouis);
+
+            DB::table('publication_decisions')->insert([
+                'campus_id' => $site->id, 'actor_id' => $agent->id, 'action' => self::GESTES[$section->value], 'reason' => encrypt($motif),
+                'private_snapshot' => encrypt(['lignes' => $ancienne['lignes'], 'dates' => $ancienne['dates'], 'preuve' => $preuve]),
+                'version' => $site->page_version, 'created_at' => now(),
+            ]);
+            activity('page')->performedOn($site)->causedBy($agent)->event(self::GESTES[$section->value])
+                ->withProperties(['version' => $site->page_version])->log('Ancienne valeur retirée de la page');
+
+            return $ancienne['lignes'];
+        }, 3);
+    }
+
+    /**
+     * Les retraits notés, relus pour l'historique interne.
+     *
+     * @param  list<int|string>  $ids
+     * @return array<int,array{site:string,section:RubriquePublique,acteur:string,date:string,lignes:list<string>,motif:string}>
+     */
+    public static function relire(array $ids): array
+    {
+        return DB::table('publication_decisions')->whereIn('id', $ids)->whereIn('action', self::GESTES)->get()
+            ->mapWithKeys(fn (object $ligne): array => [(int) $ligne->id => [
+                'site' => $ligne->campus_id, 'section' => RubriquePublique::from((string) array_search($ligne->action, self::GESTES, true)),
+                'acteur' => $ligne->actor_id, 'date' => $ligne->created_at,
+                'lignes' => self::ouvrir($ligne->private_snapshot)['lignes'] ?? [], 'motif' => (string) (self::ouvrir($ligne->reason) ?? ''),
+            ]])->all();
+    }
+
+    /** @return array<int,array{site:string,section:RubriquePublique,acteur:string,date:string,lignes:list<string>,motif:string}> */
+    public static function duSite(Campus $site): array
+    {
+        return self::relire(array_values(DB::table('publication_decisions')->where('campus_id', $site->id)->whereIn('action', self::GESTES)
+            ->orderByDesc('id')->limit(8)->pluck('id')->all()));
+    }
+
+    private function accordEnLigne(Campus $site, RubriquePublique $section): bool
+    {
+        return PublicationAgreement::query()->affiches()->where('campus_id', $site->id)->where('section', $section)->get()
+            ->contains(fn (PublicationAgreement $accord): bool => ! $accord->expire());
+    }
+
+    /** @return list<string>|null Ce que cette personne vient déjà de retirer depuis ce même écran. */
+    private function dejaRetirees(User $agent, Campus $site, RubriquePublique $section, string $preuve): ?array
+    {
+        $derniere = self::ouvrir(DB::table('publication_decisions')->where('campus_id', $site->id)->where('actor_id', $agent->id)
+            ->where('action', self::GESTES[$section->value])->orderByDesc('id')->value('private_snapshot'));
+
+        return is_array($derniere) && hash_equals($derniere['preuve'], $preuve) ? $derniere['lignes'] : null;
+    }
+
+    /** Une clé de chiffrement changée ne doit pas fermer l'historique. */
+    private static function ouvrir(?string $secret): mixed
+    {
+        try {
+            return $secret === null ? null : decrypt($secret);
+        } catch (DecryptException) {
+            return null;
+        }
+    }
+}
