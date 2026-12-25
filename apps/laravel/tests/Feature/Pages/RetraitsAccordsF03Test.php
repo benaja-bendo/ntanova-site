@@ -14,7 +14,7 @@ use App\Models\SchoolMembership;
 use App\Support\TelephoneCongo;
 use Illuminate\Support\Facades\Storage;
 
-it('F03.1 : normalisation téléphone, urgence D3 masque toutes sources identiques (dont enseigne) sans toucher un autre numéro ni un autre site, et A3 conservé sur fin ordinaire', function () {
+it('F03.1 : normalisation téléphone, urgence D3 masque toutes sources identiques (dont enseigne) sans laisser un autre numéro d’enseigne prendre la place ni toucher un autre site, et A3 conservé sur fin ordinaire', function () {
     expect(TelephoneCongo::normaliser('+242 06 111 22 33'))->toBe('242061112233')
         ->and(TelephoneCongo::normaliser('00242-06.111.22.33'))->toBe('242061112233')
         ->and(TelephoneCongo::normaliser('06 111 22 33'))->toBe('242061112233')
@@ -80,7 +80,7 @@ it('F03.1 : normalisation téléphone, urgence D3 masque toutes sources identiqu
         ->assertDontSee('242061112233', false)
         ->assertDontSeeText('particulier');
 
-    // Cas 2 : numéros DIFFÉRENTS -> urgence sur le numéro autorisé ne supprime pas le numéro d'enseigne différent
+    // Cas 2 : numéros DIFFÉRENTS -> l'enseigne garde son numéro en base, mais il ne prend pas la place du numéro retiré
     $siteDiff = Campus::factory()->publiee()->create([
         'public_number' => 730103,
         'public_slug' => 'etb06-diff',
@@ -102,9 +102,9 @@ it('F03.1 : normalisation téléphone, urgence D3 masque toutes sources identiqu
     $this->get($siteDiff->adressePublique().'/')
         ->assertOk()
         ->assertDontSee('242062223344', false)
-        ->assertSee('tel:+242065556677', false)
-        ->assertSeeText('Numéro relevé sur l’enseigne, à confirmer.')
-        ->assertDontSee('wa.me/242065556677', false);
+        ->assertDontSee('242065556677', false)
+        ->assertDontSeeText('Numéro relevé sur l’enseigne');
+    expect($siteDiff->fresh()->signboard_phone)->toBe('242065556677');
 
     // Cas 3 : enseigne seule (sans public_phone) -> urgence possible et masque immédiatement l'enseigne
     $siteEnseigneSeule = Campus::factory()->publiee()->create([

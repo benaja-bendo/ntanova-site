@@ -3,6 +3,7 @@
 namespace App\Actions\Pilotage;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Pages\NumeroEnseigne;
 use App\Actions\Pages\PresenterSite;
 use App\Enums\Publication;
 use App\Enums\RoleEcole;
@@ -36,6 +37,7 @@ final class OuvrirDossier
         private VerifierRepresentationSite $representation,
         private PresenterSite $presenter,
         private RubriquesDuDossier $rubriques,
+        private NumeroEnseigne $enseigne,
     ) {}
 
     /**
@@ -78,6 +80,8 @@ final class OuvrirDossier
         return [
             'etat' => $this->etat($site),
             'publique' => $publique,
+            // Pourquoi le numéro de l'enseigne n'est pas public, quand c'est un retrait urgent qui le cache.
+            'cacheDepuis' => $this->enseigne->retraits($site)->first()?->created_at,
             'groupes' => $this->rubriques->groupes($site, $publique, $corriger, $ici, $attentes),
             'manques' => $manques,
             // La demande ouverte est parfois ce qui bloque : son bouton y mène déjà.

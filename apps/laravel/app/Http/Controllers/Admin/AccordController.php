@@ -6,6 +6,7 @@ use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\ComparerAccord;
 use App\Actions\Pages\NoterAccord;
+use App\Actions\Pages\NumeroEnseigne;
 use App\Actions\Pages\RetirerAncienneValeur;
 use App\Actions\Recherche\TexteRecherche;
 use App\Enums\RubriquePublique;
@@ -61,7 +62,7 @@ class AccordController extends Controller
     }
 
     public function site(Request $request, Campus $site, RubriquePublique $rubrique, NoterAccord $noter, AccordDePublication $accord,
-        ComparerAccord $comparer, VerifierRepresentationSite $representation, RetirerAncienneValeur $anciennes): View
+        ComparerAccord $comparer, VerifierRepresentationSite $representation, RetirerAncienneValeur $anciennes, NumeroEnseigne $enseigne): View
     {
         $agent = $request->user();
         abort_unless($agent->peutEnInterne('publier'), 403);
@@ -86,7 +87,7 @@ class AccordController extends Controller
             'enLigne' => $enLigne,
             'ancienne' => $anciennes->lire($site, $rubrique),
             'enseigneIdentique' => $enLigne?->note() && $rubrique === RubriquePublique::Telephone
-                && TelephoneCongo::memesNumeros($site->signboard_phone, $enLigne->payload['numero']),
+                && TelephoneCongo::memesNumeros($enseigne->public($site), $enLigne->payload['numero']),
             'anciens' => (clone $versions)->whereNotNull('closed_at')->paginate(10),
             'preuve' => $noter->preuve($site, $rubrique, $agent),
             'saisie' => $this->saisie($request, $site, $rubrique, $notee),
@@ -114,12 +115,12 @@ class AccordController extends Controller
     }
 
     /** L'école demande d'ôter un prix ou un numéro repris de l'ancien site : aucun accord n'est noté pour cela. */
-    public function retirerAncienne(Request $request, Campus $site, RubriquePublique $rubrique, RetirerAncienneValeur $retirer): RedirectResponse
+    public function retirerAncienne(Request $request, Campus $site, RubriquePublique $rubrique, RetirerAncienneValeur $retirer, NumeroEnseigne $repli): RedirectResponse
     {
         abort_unless($request->user()->peutEnInterne('publier'), 403);
         $champs = $request->validate(['ancienne' => 'required|string|size:64', 'motif' => 'nullable|string']);
         $retrait = $retirer->handle($request->user(), $site->id, $rubrique, $champs['ancienne'], Motif::lire($champs['motif'] ?? null, 'Raison du retrait', 'motif', 300));
-        $enseigne = $rubrique === RubriquePublique::Telephone ? $site->refresh()->signboard_phone : null;
+        $enseigne = $rubrique === RubriquePublique::Telephone ? $repli->public($site->refresh()) : null;
 
         return to_route('admin.accords.site', [$site, $rubrique])->with('status', match (true) {
             $retrait['deja'] => $retirer->dejaFait($rubrique, count($retrait['lignes'])),

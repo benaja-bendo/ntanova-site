@@ -28,7 +28,9 @@
         </div>
         <div><dt>D’où vient la position</dt><dd>{{ $site->latitude !== null && $site->longitude !== null ? MotsDuDossier::position($site->position_source) : 'Pas encore de position' }}</dd></div>
         @if ($peutVoirContactsPrives && $site->signboard_phone && $publique['telephone'] !== '+'.$site->signboard_phone)
-            <div><dt>Numéro lu sur l’enseigne, pas affiché</dt><dd>{{ TelephoneCongo::lisible($site->signboard_phone) ?? $site->signboard_phone }}</dd></div>
+            <div><dt>Numéro lu sur l’enseigne, pas affiché</dt><dd>{{ TelephoneCongo::lisible($site->signboard_phone) ?? $site->signboard_phone }}</dd>
+                @if ($cacheDepuis)<dd>Caché depuis le retrait urgent du {{ Enseignement::date($cacheDepuis) }}. Il ne paraîtra pas tant que l’école ne donne pas un numéro.</dd>@endif
+            </div>
         @endif
         @if ($diagnostic['expirations'] !== [])
             <div><dt>Accords à revoir</dt>

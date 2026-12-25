@@ -27,7 +27,7 @@ final readonly class RetirerAncienneValeur
     /** Le même geste fait par l'école. Son ancien numéro, lui, part par le retrait urgent. */
     public const GESTES_ECOLE = ['frais' => 'retirer_ancien_prix_ecole'];
 
-    public function __construct(private VerifierRepresentationSite $representation, private NiveauDePage $niveaux, private AccordDePublication $accords) {}
+    public function __construct(private VerifierRepresentationSite $representation, private NiveauDePage $niveaux, private AccordDePublication $accords, private NumeroEnseigne $enseigne) {}
 
     /**
      * L'ancienne valeur que la page montre aujourd'hui ; null quand elle n'en montre pas, ou qu'un accord l'a remplacée.
@@ -50,13 +50,13 @@ final readonly class RetirerAncienneValeur
         if ($lignes === []) {
             return null;
         }
+        $enseigne = $section === RubriquePublique::Telephone ? $this->enseigne->public($site) : null;
 
         return [
             'lignes' => $lignes, 'dates' => $dates,
             'preuve' => hash_hmac('sha256', json_encode(['ancienne', $site->id, $section->value, $lignes, $dates], JSON_THROW_ON_ERROR), config('app.key')),
             // Un autre numéro peint sur l'enseigne prend la place de celui-ci, avec sa propre mention.
-            'enseigne' => $section === RubriquePublique::Telephone && filled($site->signboard_phone)
-                && ! TelephoneCongo::memesNumeros($site->signboard_phone, $site->public_phone) ? '+'.$site->signboard_phone : null,
+            'enseigne' => $enseigne !== null && ! TelephoneCongo::memesNumeros($enseigne, $site->public_phone) ? '+'.$enseigne : null,
         ];
     }
 

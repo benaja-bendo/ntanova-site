@@ -309,6 +309,7 @@
         /* Accepté, il reste à publier : ce bouton seul tient au-dessus de la barre, où que commence la demande. */
         .demande-ouverte form[id^="publier-"] { position: fixed; inset: auto 0 calc(4rem + env(safe-area-inset-bottom)); z-index: 14; margin: 0; padding: .375rem max(1rem, env(safe-area-inset-right)) .625rem max(1rem, env(safe-area-inset-left)); border-top: 1px solid var(--trait); background: var(--fond-releve); }
         .demande-ouverte form[id^="publier-"] > * { margin: 0; }
+        .demande-ouverte form[id^="publier-"] [data-parti] { display: none; }
         .menu-local { position: fixed; inset: auto 0 0; z-index: 15; border-bottom: 0; padding: .25rem max(.125rem, env(safe-area-inset-right)) calc(.25rem + env(safe-area-inset-bottom)) max(.125rem, env(safe-area-inset-left)); }
         .app { padding-bottom: calc(4.25rem + env(safe-area-inset-bottom)); }
         .app:has(.demande-ouverte form[id^="publier-"]) { padding-bottom: calc(8.25rem + env(safe-area-inset-bottom)); }
@@ -322,6 +323,7 @@
     html:has(> .app) { scroll-padding-block: 1rem 5.5rem; }
     /* Le bouton qui publie s'éveille après une décision : pâle d'abord, il prend sa couleur quand il répond. */
     form[data-attente] button { animation: eveil 3s step-end; }
+    form[data-attente] [data-parti] { visibility: hidden; }
     @keyframes eveil {
         from { color: var(--marque-appuyee); background: var(--fond-appui); border-color: var(--marque); }
     }

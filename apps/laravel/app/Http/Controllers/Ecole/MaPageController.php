@@ -6,6 +6,7 @@ use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Pages\ConfirmerFiche;
+use App\Actions\Pages\NumeroEnseigne;
 use App\Actions\Pages\PresenterSite;
 use App\Actions\Pages\RefusRecus;
 use App\Actions\Pages\RetirerAncienneValeur;
@@ -42,6 +43,7 @@ final class MaPageController extends Controller
         private ProposerRubrique $proposer,
         private ResoudreMandatSite $resolution,
         private PageProposeeController $proposee,
+        private NumeroEnseigne $enseigne,
         private VerifierRepresentationSite $representation = new VerifierRepresentationSite,
     ) {}
 
@@ -199,7 +201,7 @@ final class MaPageController extends Controller
                     'resume' => match (true) {
                         $retraitsUrgents->contains('section', 'telephone') => 'Retrait urgent en cours',
                         $telActif => 'Numéro autorisé à la publication',
-                        default => $site->signboard_phone ? 'Enseigne relevée uniquement' : 'Aucun numéro public',
+                        default => $this->enseigne->public($site) ? 'Enseigne relevée uniquement' : 'Aucun numéro public',
                     },
                     'url' => $lienAccord(RubriquePublique::Telephone),
                     'statut' => $statut($telActif, ($accordsEnCours->get('telephone')?->count() ?? 0) + ($enCours->get('telephone')?->count() ?? 0), collect($accordsActifs->get('telephone'))->concat($rubriquesPubliees->get('telephone') ?? [])),
@@ -310,7 +312,7 @@ final class MaPageController extends Controller
         // Ce qu'un retrait urgent masque déjà ne se propose pas à un second retrait.
         $mediasRetirables = $site->media->concat($peutCommun && $logo ? collect([$logo]) : collect())
             ->reject(fn (CampusMedia $media): bool => $retraitsUrgents->contains('target_key', $media->id));
-        $telephoneRetirable = collect([$accordsActifs->get('telephone')?->first()?->payload['numero'], $site->public_phone, $site->signboard_phone])
+        $telephoneRetirable = collect([$accordsActifs->get('telephone')?->first()?->payload['numero'], $site->public_phone, $this->enseigne->public($site)])
             ->first(fn (?string $numero): bool => filled($numero) && ! $retraitsUrgents->contains('target_key', TelephoneCongo::normaliser($numero)));
 
         if ($mandat === null) {
@@ -469,9 +471,13 @@ final class MaPageController extends Controller
      */
     private function retraitsUrgents(Campus $site): Collection
     {
+        // Un numéro redonné depuis met fin au retrait : la page le montre.
+        $numeros = $this->enseigne->retraits($site)->pluck('id');
+
         return CampusSectionProposal::query()->aSuivre()->where('urgent', true)
             ->where('institution_id', $site->institution_id)->whereIn('section', ['photos', 'telephone'])
             ->oldest()->get()->toBase()
+            ->filter(fn (CampusSectionProposal $retrait): bool => $retrait->section === 'photos' || $numeros->contains($retrait->id))
             // Le logo est commun à tous les sites de l'établissement, le reste ne touche que ce site.
             ->filter(fn (CampusSectionProposal $retrait): bool => $retrait->campus_id === $site->id
                 || ($retrait->section === 'photos' && ($retrait->payload['kind'] ?? null) === 'logo'));

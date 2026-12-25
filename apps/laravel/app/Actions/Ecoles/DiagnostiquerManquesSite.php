@@ -2,6 +2,7 @@
 
 namespace App\Actions\Ecoles;
 
+use App\Actions\Pages\NumeroEnseigne;
 use App\Actions\Pilotage\RubriquesDuDossier;
 use App\Enums\Publication;
 use App\Enums\RubriquePublique;
@@ -23,7 +24,7 @@ use App\Models\SchoolReport;
  */
 final class DiagnostiquerManquesSite
 {
-    public function __construct(private RubriquesDuDossier $rubriques, private VerifierRepresentationSite $representation) {}
+    public function __construct(private RubriquesDuDossier $rubriques, private VerifierRepresentationSite $representation, private NumeroEnseigne $enseigne) {}
 
     /**
      * @return array{
@@ -67,8 +68,8 @@ final class DiagnostiquerManquesSite
         $accordTel = $accordsPublies->firstWhere('section', RubriquePublique::Telephone);
         $accordFrais = $accordsPublies->firstWhere('section', RubriquePublique::Frais);
 
-        if (! $accordTel && blank($site->public_phone) && blank($site->signboard_phone)) {
-            $manques[] = ['cle' => 'telephone', 'libelle' => 'Aucun numéro public ni numéro d’enseigne', 'gravite' => 'utile', 'conseil' => 'Recueillir un accord explicite de l’école pour publier un numéro.'];
+        if (! $accordTel && blank($site->public_phone) && $this->enseigne->public($site) === null) {
+            $manques[] = ['cle' => 'telephone', 'libelle' => blank($site->signboard_phone) ? 'Aucun numéro public ni numéro d’enseigne' : 'Aucun numéro public depuis un retrait urgent', 'gravite' => 'utile', 'conseil' => 'Recueillir un accord explicite de l’école pour publier un numéro.'];
         } elseif ($accordTel && $accordTel->expire()) {
             $expirations[] = ['cle' => 'telephone_expire', 'libelle' => 'Accord téléphone expiré (masqué du public)', 'date' => (string) ($accordTel->payload['fin'] ?? '')];
         } elseif ($accordTel && filled($accordTel->payload['fin'] ?? null) && $accordTel->payload['fin'] <= now('Africa/Brazzaville')->addDays(30)->toDateString()) {

@@ -53,7 +53,7 @@ it('dit après un retrait urgent que le numéro n’est plus visible, à quelle 
     $this->get(route('ecole.page.hub', 620011))->assertSeeText("Votre numéro n’est plus visible depuis le 23 décembre 2026 à 20\u{A0}h\u{A0}14.");
 });
 
-it('dit quel numéro reste affiché et où le numéro retiré reste écrit', function () {
+it('ne montre aucun autre numéro et dit où le numéro retiré reste écrit', function () {
     $this->site->forceFill(['signboard_phone' => '242060000099', 'landmark' => 'Appelez le 06 111 22 33 devant le marché'])->save();
     $this->actingAs($this->direction->user);
     retirerLeNumero($this->site);
@@ -61,8 +61,8 @@ it('dit quel numéro reste affiché et où le numéro retiré reste écrit', fun
     $this->get(route('ecole.page.hub', 620011))->assertOk()
         ->assertSeeText('Depuis 20 h 14, votre numéro ne sert plus à vous appeler, mais il reste écrit dans : le repère.')
         ->assertDontSeeText('Votre numéro n’est plus visible')
-        ->assertSeeText("Un autre numéro reste affiché : +242\u{A0}06\u{A0}000\u{A0}00\u{A0}99.")
-        ->assertSeeText('Numéro public actuel');
+        ->assertDontSeeText('Un autre numéro reste affiché')->assertDontSeeText('Numéro public actuel')
+        ->assertDontSee('242060000099');
 });
 
 it('ferme les accords d’avant le retrait urgent, et garde celui que l’école redonne ensuite', function () {

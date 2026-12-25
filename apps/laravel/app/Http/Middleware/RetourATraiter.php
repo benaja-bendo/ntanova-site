@@ -126,7 +126,7 @@ final class RetourATraiter
         $request->session()->put(self::MEMOIRE, ['instant' => now()->getPreciseTimestamp(3), 'message' => $derniere['message']]);
 
         return $retour->with('status', $derniere['message'])
-            ->withErrors(['demande' => 'Deux appuis trop rapprochés. Seul ton premier appui a compté. '.($page ? 'Relis cette page' : 'Relis cette demande').', puis appuie de nouveau.']);
+            ->withErrors(['demande' => 'Deux appuis trop rapprochés. Seul ton premier appui a compté. '.($page ? 'Relis cette page' : 'Relis cette demande').', puis attends que le bouton prenne sa couleur pour appuyer.']);
     }
 
     /** La page qui suit une décision vient d'être servie : le délai part d'elle, une seule fois, car un réseau lent la livre tard. */

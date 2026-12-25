@@ -21,7 +21,7 @@ final readonly class PresenterSite
     /** Vrai dans tous les cas : jamais eu d'accord, numéro masqué ou retiré. */
     public const SANS_CONTACT = 'Aucun numéro de cette école n’est publié sur NTanova.';
 
-    public function __construct(private ConfirmerFiche $confirmation, private DirectionJoignable $dialogue, private OffresPubliques $offres) {}
+    public function __construct(private ConfirmerFiche $confirmation, private DirectionJoignable $dialogue, private OffresPubliques $offres, private NumeroEnseigne $enseigne) {}
 
     /** @param array<string,string> $choix
      * @return array<string,mixed>
@@ -41,14 +41,8 @@ final readonly class PresenterSite
         $mediasMasques = CampusSectionProposal::query()->aSuivre()
             ->where('institution_id', $site->institution_id)->where('section', 'photos')
             ->where('urgent', true)->pluck('target_key')->all();
-        $telsUrgents = CampusSectionProposal::query()->aSuivre()
-            ->where('campus_id', $site->id)->where('section', 'telephone')
-            ->where('urgent', true)->pluck('target_key')
-            ->map(fn (?string $v): ?string => TelephoneCongo::normaliser($v))
-            ->filter()->unique()->values()->all();
-
-        $estTelBloque = fn (?string $valeur): bool => ($norm = TelephoneCongo::normaliser($valeur)) !== null
-            && in_array($norm, $telsUrgents, true);
+        $retraits = $this->enseigne->retraits($site);
+        $estTelBloque = fn (?string $valeur): bool => $retraits->contains(fn (CampusSectionProposal $retrait): bool => TelephoneCongo::memesNumeros($retrait->target_key, $valeur));
 
         $logo = $ecole->media->reject(fn ($m) => in_array($m->id, $mediasMasques, true))->firstWhere('kind', 'logo');
         $mediasVisibles = $site->media->reject(fn ($m) => in_array($m->id, $mediasMasques, true));
@@ -72,7 +66,8 @@ final readonly class PresenterSite
         }
 
         // D3 : une urgence téléphonique masque immédiatement la même valeur normalisée sur toutes les sources du site
-        // (accord, public_phone ET signboard_phone), sans masquer un autre numéro légitime ni étendre à d'autres sites.
+        // (accord, public_phone ET signboard_phone), sans masquer un autre numéro donné par l'école ni étendre à d'autres sites.
+        // Le numéro de l'enseigne, que l'école n'a pas relu, ne prend jamais la place : voir NumeroEnseigne.
         // Pour une fin ordinaire d'accord, A3 conserve le repli sur l'enseigne avec sa provenance et sans WhatsApp.
         $accordBrut = $public['rubriques']['telephone'] ?? null;
         $numAccord = $accordBrut['lignes'][0] ?? null;
@@ -88,9 +83,7 @@ final readonly class PresenterSite
             : null;
         $autorise = $accord['lignes'][0] ?? $publicPhoneAutorise;
 
-        $enseigne = ($site->signboard_phone && ! $estTelBloque($site->signboard_phone))
-            ? '+'.$site->signboard_phone
-            : null;
+        $enseigne = ($repli = $this->enseigne->public($site, $retraits)) !== null ? '+'.$repli : null;
 
         $telephone = $autorise ?? $enseigne;
         $sourceTelephone = $autorise

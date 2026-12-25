@@ -13,14 +13,13 @@ use App\Models\PublicationAgreement;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
-use App\Support\TelephoneCongo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class AccordDePublication
 {
-    public function __construct(private ElementRubrique $rubriques, private VerifierRepresentationSite $representation, private NiveauDePage $niveaux, private PrevenirEcole $prevenir) {}
+    public function __construct(private ElementRubrique $rubriques, private VerifierRepresentationSite $representation, private NiveauDePage $niveaux, private PrevenirEcole $prevenir, private NumeroEnseigne $enseigne) {}
 
     /** L'édition, la décision de retrait et le lieu sont liés au formulaire présenté à cette personne. */
     public function preuve(Campus $site, SchoolMembership $mandat, RubriquePublique $section): string
@@ -121,20 +120,7 @@ class AccordDePublication
         $accord = PublicationAgreement::query()->affiches()->where('campus_id', $site->id)->where('section', $section)->first();
 
         return $accord === null || $accord->expire() || $accord->lignes() === []
-            || ($section === RubriquePublique::Telephone && $this->masqueEnUrgence($site, $accord->payload['numero'])) ? null : $accord;
-    }
-
-    /** Le numéro de l'enseigne, que la page montre dès qu'elle n'a plus de numéro donné par l'école. */
-    public function numeroDeRepli(Campus $site): ?string
-    {
-        return blank($site->signboard_phone) || $this->masqueEnUrgence($site, $site->signboard_phone) ? null : $site->signboard_phone;
-    }
-
-    /** Un retrait urgent cache déjà ce numéro, d'où qu'il vienne. */
-    public function masqueEnUrgence(Campus $site, string $numero): bool
-    {
-        return CampusSectionProposal::query()->aSuivre()->where('campus_id', $site->id)->where('section', 'telephone')->where('urgent', true)
-            ->pluck('target_key')->contains(fn (?string $cible): bool => TelephoneCongo::memesNumeros($cible, $numero));
+            || ($section === RubriquePublique::Telephone && $this->enseigne->masque($site, $accord->payload['numero'])) ? null : $accord;
     }
 
     /** Ce qui empêche encore de publier un accord noté par NTanova ; null quand il peut paraître. */

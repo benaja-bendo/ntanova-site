@@ -3,7 +3,7 @@
 const ENVOI = 'Envoi en cours…';
 const PANNE = 'Le site ne répond pas. Rien n’est parti, votre texte est toujours là. Réessayez dans un moment.';
 const NON_ENVOYE = 'Modification pas encore envoyée.';
-const TROP_TOT = 'Seul ton premier appui a compté. Relis, puis appuie de nouveau.';
+const TROP_TOT = 'Seul ton premier appui a compté. Relis, puis attends que le bouton prenne sa couleur pour appuyer.';
 const PATIENCE = 20_000;
 // Après ce délai sans nouvelle page (arrêt du chargement), le bouton revient.
 const ABANDON = 120_000;
@@ -14,7 +14,7 @@ const autorises = new WeakSet();
 const touches = new WeakSet();
 const mentions = new WeakMap();
 const pannes = new WeakMap();
-const rappels = new WeakSet();
+const rappels = new WeakMap();
 let annonce;
 
 // Seuls les envois qui écrivent : une recherche ou un nouvel onglet ne se figent pas.
@@ -92,6 +92,20 @@ const endormir = (formulaire) => {
     if (attente) reveils.set(formulaire, performance.now() + attente);
 };
 document.querySelectorAll('form[data-attente]').forEach(endormir);
+// Le rappel part quand le bouton répond. Sa place reste, pour que le bouton ne bouge pas sous le doigt.
+const rappeler = (formulaire, attente) => {
+    const rappel = rappels.get(formulaire) ?? { ligne: document.createElement('p') };
+    clearTimeout(rappel.fin);
+    if (!rappels.has(formulaire)) {
+        rappel.ligne.setAttribute('role', 'status');
+        rappel.ligne.textContent = TROP_TOT;
+        formulaire.prepend(rappel.ligne);
+        rappels.set(formulaire, rappel);
+    }
+    rappel.ligne.removeAttribute('data-parti');
+    rappel.fin = setTimeout(() => rappel.ligne.setAttribute('data-parti', ''), attente);
+    rappel.fin.unref?.();
+};
 const tropTot = (formulaire) => {
     if (performance.now() >= (reveils.get(formulaire) ?? 0)) return false;
     const attente = formulaire.getAttribute('data-attente');
@@ -100,13 +114,7 @@ const tropTot = (formulaire) => {
     void formulaire.offsetWidth;
     formulaire.setAttribute('data-attente', attente);
     endormir(formulaire);
-    if (!rappels.has(formulaire)) {
-        const rappel = document.createElement('p');
-        rappel.setAttribute('role', 'status');
-        rappel.textContent = TROP_TOT;
-        formulaire.prepend(rappel);
-        rappels.add(formulaire);
-    }
+    rappeler(formulaire, Number(attente));
     return true;
 };
 

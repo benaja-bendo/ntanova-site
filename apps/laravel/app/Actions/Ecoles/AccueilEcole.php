@@ -310,7 +310,10 @@ final class AccueilEcole
             foreach ($this->rubriques->absents($site, $this->presenter->handle($site, [])) as $cle) {
                 [, $bouton, $rubrique] = RubriquesDuDossier::MANQUES[$cle];
                 $accord = RubriquePublique::tryFrom($rubrique);
-                if (isset($enCours[$rubrique]) || ! in_array($site->id, $accord ? $accords[$accord->value] : $modifiables, true)) {
+                // Un numéro retiré en urgence laisse un manque : seul un numéro déjà donné le comble.
+                $envoye = $rubrique === RubriquePublique::Telephone->value
+                    ? PublicationAgreement::query()->where('campus_id', $site->id)->where('section', $rubrique)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists() : isset($enCours[$rubrique]);
+                if ($envoye || ! in_array($site->id, $accord ? $accords[$accord->value] : $modifiables, true)) {
                     continue;
                 }
                 $manques[] = ['cle' => $cle, 'bouton' => $bouton, 'lieu' => $site,

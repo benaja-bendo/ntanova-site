@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Ecole;
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\ConfirmerFiche;
+use App\Actions\Pages\NumeroEnseigne;
 use App\Actions\Pages\RetirerAncienneValeur;
 use App\Enums\PermissionEcole;
 use App\Enums\RoleEcole;
@@ -22,7 +23,7 @@ use Illuminate\Http\Request;
 
 class AccordController extends Controller
 {
-    public function __construct(private ResoudreMandatSite $resolution) {}
+    public function __construct(private ResoudreMandatSite $resolution, private NumeroEnseigne $enseigne) {}
 
     public function index(Request $request, AccordDePublication $accord, RetirerAncienneValeur $anciennes): View|RedirectResponse
     {
@@ -41,13 +42,13 @@ class AccordController extends Controller
             'nombre' => max(1, min(60, $request->integer('lignes', 1))),
             'aConfirmer' => (clone $historique)->aConfirmer()->get()->filter(fn (PublicationAgreement $item): bool => $item->attendEcole())->values(),
             'attente' => (clone $historique)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists(),
-            'ancienne' => $this->ancienne($lieu, $rubrique, $anciennes, $accord),
+            'ancienne' => $this->ancienne($lieu, $rubrique, $anciennes),
             // Un ancien numéro ne part que par le retrait urgent, ouvert à qui tient la page.
             'retraitUrgent' => Campus::query()->publiques()->visiblesPar($request->user(), $choix, PermissionEcole::ProposerSite)->whereKey($lieu->id)->exists()
                 ? AdressesEcole::maPage($lieu, $choix).'#titre-retrait-urgent' : null,
             // Un accord à confirmer se retire déjà dans « À confirmer ».
             'enLigne' => $enLigne?->attendEcole() ? null : $enLigne,
-            'enseigne' => $rubrique === RubriquePublique::Telephone ? $accord->numeroDeRepli($lieu) : null,
+            'enseigne' => $rubrique === RubriquePublique::Telephone ? $this->enseigne->public($lieu) : null,
             'historique' => $historique->paginate(10)]);
     }
 
@@ -56,11 +57,11 @@ class AccordController extends Controller
      *
      * @return array{lignes:list<string>,dates:list<string>,preuve:string,enseigne:string|null}|null
      */
-    private function ancienne(Campus $lieu, RubriquePublique $rubrique, RetirerAncienneValeur $anciennes, AccordDePublication $accord): ?array
+    private function ancienne(Campus $lieu, RubriquePublique $rubrique, RetirerAncienneValeur $anciennes): ?array
     {
         $ancienne = $anciennes->lire($lieu, $rubrique);
 
-        return $ancienne !== null && $rubrique === RubriquePublique::Telephone && $accord->masqueEnUrgence($lieu, $ancienne['lignes'][0]) ? null : $ancienne;
+        return $ancienne !== null && $rubrique === RubriquePublique::Telephone && $this->enseigne->masque($lieu, $ancienne['lignes'][0]) ? null : $ancienne;
     }
 
     public function donner(DonnerAccordRequest $request, AccordDePublication $accord): RedirectResponse
@@ -94,7 +95,7 @@ class AccordController extends Controller
         $request->validate(['revision' => 'required|integer|min:1', 'retrait' => 'accepted']);
         $enLigne = $accord->enLigne($lieu, $rubrique);
         $retire = $accord->retirer($request->user(), $choix->id, $lieu->id, $rubrique, $id, $request->integer('revision'));
-        $enseigne = $rubrique === RubriquePublique::Telephone ? $accord->numeroDeRepli($lieu) : null;
+        $enseigne = $rubrique === RubriquePublique::Telephone ? $this->enseigne->public($lieu) : null;
 
         return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))->with('status', match (true) {
             ! $retire => $this->dejaRetire($rubrique, $id, $enseigne, $anciennes),

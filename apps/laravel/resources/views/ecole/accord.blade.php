@@ -49,7 +49,7 @@
             @endif
             <label for="fin">Dernier jour de publication autorisé, si votre accord est limité dans le temps</label>
             <input id="fin" name="fin" type="date" min="{{ now('Africa/Brazzaville')->toDateString() }}">
-            @if($rubrique->value==='telephone' && $site->signboard_phone)
+            @if ($enseigne !== null)
                 <p>Un numéro relevé sur l’enseigne peut rester affiché avec sa provenance. Pour signaler son retrait, contactez NTanova.</p>
             @endif
             <label><input type="checkbox" name="accord"  value="1" required> J’autorise NTanova à publier ces informations pour {{ implode(' · ', array_unique(array_filter([$site->institution->name, $site->nomEtVille(), $site->public_number ? 'nº '.$site->public_number : null]))) }}, au nom de l’établissement.</label>

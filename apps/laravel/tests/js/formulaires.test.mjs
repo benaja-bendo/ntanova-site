@@ -174,9 +174,10 @@ test('quitter ne pose une question que pour un texte vraiment changé et pas env
     assert.equal(refuse.demandeAvantDeQuitter(), true);
 });
 
-test('un bouton qui vient d’arriver sous le doigt attend, et chaque appui trop tôt relance l’attente', async (t) => {
+test('un bouton qui vient d’arriver sous le doigt attend, le dit jusqu’à ce qu’il soit prêt, et chaque appui trop tôt relance l’attente', async (t) => {
     let heure = 1000;
     t.mock.method(performance, 'now', () => heure);
+    t.mock.timers.enable({ apis: ['setTimeout'] });
     const page = await monter({ attributs: { method: 'post', 'data-attente': '3000' } });
     for (let appui = 0; appui < 5; appui++) {
         heure += 1000;
@@ -184,7 +185,15 @@ test('un bouton qui vient d’arriver sous le doigt attend, et chaque appui trop
     }
     assert.deepEqual(page.formulaire.envois, []);
     assert.equal(page.formulaire.textContent.match(/Seul ton premier appui a compté/g).length, 1);
+    assert.match(page.formulaire.textContent, /attends que le bouton prenne sa couleur/);
     assert.equal(page.bouton.textContent, 'Envoyer');
+
+    // Le rappel compte depuis le dernier appui : il part avec l'attente, pas avant.
+    const rappel = page.formulaire.childNodes.find((noeud) => noeud.getAttribute('role') === 'status');
+    t.mock.timers.tick(2999);
+    assert.equal(rappel.hasAttribute('data-parti'), false);
+    t.mock.timers.tick(1);
+    assert.equal(rappel.hasAttribute('data-parti'), true);
 
     heure += 3000;
     page.appuyer();
