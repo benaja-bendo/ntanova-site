@@ -52,7 +52,7 @@ class TableauController extends Controller
             'dossier' => $catalogue && $ouverte?->siteId ? Place::lire($place + ['demande' => $ouverte->cle, 'suite' => $suite])->sur(route('admin.catalogue.site', $ouverte->siteId)) : null,
             'catalogue' => $catalogue,
             'reperes' => $catalogue ? $listes->reperes() : null,
-            'ecoles' => array_intersect(['relire', 'publier'], $gestes) !== [] ? $reponses->lire() : null,
+            'ecoles' => array_intersect(['relire', 'publier'], $gestes) !== [] ? $reponses->lire($catalogue) : null,
         ]);
     }
 }

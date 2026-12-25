@@ -104,7 +104,7 @@ final class DemandeEnAttente
         };
     }
 
-    /** Ce que l'écran dit avant l'envoi : l'école lit peut-être déjà cette demande, ou l'a confirmée.
+    /** Ce que l'écran dit avant l'envoi : l'école a peut-être déjà reçu cette demande, ou l'a confirmée.
      * @param  Collection<int,CampusSectionProposal>  $ouvertes
      */
     public static function annonce(Collection $ouvertes): ?string
@@ -118,10 +118,10 @@ final class DemandeEnAttente
         }
 
         return match (true) {
-            $derniere->status === 'confirmee' => 'L’école a confirmé une correction de cette rubrique, pas encore publiée. Ce formulaire en repart : si tu l’envoies, l’école devra confirmer la nouvelle.',
-            $derniere->assistee() => 'L’école lit déjà une correction de cette rubrique. Ce formulaire en repart : si tu l’envoies, l’école n’aura que la nouvelle à confirmer.',
-            CampusSectionProposal::query()->whereKey($derniere->id)->whereRaw(CampusPublicationProposal::contient('campus_section_proposals.id'))->exists() => 'L’école a reçu la page avec cette demande. Ce formulaire en repart : si tu l’envoies, il faudra préparer la page de nouveau, et l’école la relira.',
-            default => 'Une demande attend déjà pour cette rubrique. Ce formulaire en repart, et ton envoi la remplacera.',
+            $derniere->status === 'confirmee' => 'L’école a confirmé une correction de cette rubrique, pas encore publiée. Le formulaire reprend cette demande : si tu l’envoies, l’école devra confirmer la nouvelle.',
+            $derniere->assistee() => 'L’école a déjà reçu une correction de cette rubrique. Le formulaire reprend cette demande : si tu l’envoies, l’école n’aura que la nouvelle à confirmer.',
+            CampusSectionProposal::query()->whereKey($derniere->id)->whereRaw(CampusPublicationProposal::contient('campus_section_proposals.id'))->exists() => 'L’école a reçu la page avec cette demande. Le formulaire reprend cette demande : si tu l’envoies, il faudra préparer la page de nouveau, et l’école la relira.',
+            default => 'Une demande attend déjà pour cette rubrique. Le formulaire reprend cette demande, et ton envoi la remplacera.',
         };
     }
 

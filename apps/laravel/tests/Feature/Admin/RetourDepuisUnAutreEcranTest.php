@@ -10,6 +10,7 @@ use App\Models\PublicRequest;
 use App\Models\RelayApplication;
 use App\Models\RepresentationRequest;
 use App\Models\User;
+use App\Support\Demandes\Place;
 use Dom\HTMLDocument;
 use Illuminate\Testing\TestResponse;
 
@@ -263,3 +264,17 @@ test('un compte qui ne peut pas ouvrir un message garde un simple lien, jamais u
     ouvrirEnInterne($agent, $page->querySelector('main [data-principal] a')->getAttribute('href'))->assertOk();
     expect(PublicRequest::query()->whereNotNull('opened_at')->count())->toBe(0);
 });
+
+test('annuler dans le suivi d’un écran ouvert depuis un dossier garde le chemin du dossier', function (string $source, string $route) {
+    $agent = agentComplet();
+    $item = ecriteParNtanova($source, 'a_confirmer', ['author_id' => $agent->id]);
+    $place = new Place(dossier: $item->campus_id);
+    $ecran = lue(ouvrirEnInterne($agent, $place->sur(route($route, $source === 'rubriques' ? [$item->campus_id, $item->section] : $item->campus_id))));
+    $dossier = route('admin.catalogue.site', $item->campus_id);
+    expect(lienDeRetour($ecran))->toBe($dossier);
+    $apres = suivie(appuyer($agent, $ecran, $source === 'rubriques' ? 'Annuler' : 'Confirmer le retrait de ma proposition'));
+    expect($item->refresh()->status)->toBe('retiree')->and(lienDeRetour($apres))->toBe($dossier);
+})->with([
+    'une rubrique' => ['rubriques', 'admin.rubriques.site'],
+    'une formation' => ['formations', 'admin.formations.site'],
+]);

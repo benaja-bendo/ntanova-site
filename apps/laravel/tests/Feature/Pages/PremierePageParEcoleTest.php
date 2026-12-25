@@ -184,7 +184,7 @@ test('l’école refuse avec sa raison : rien ne paraît, et NTanova la lit', fu
     ($this->repondre)($page, 'refuser', ['message' => 'Le portail est vert.'])->assertSessionHas('status', 'Merci. Rien ne paraît. NTanova a reçu votre raison.');
     expect($page->refresh()->status)->toBe('refusee');
     $this->actingAs($this->directrice)->get(($this->maPage)())->assertOk()->assertSeeText('Vous avez refusé')->assertSeeText('Le portail est vert.');
-    ($this->publier)($page)->assertStatus(409);
+    ($this->publier)($page)->assertSessionHasErrors(['demande' => 'L’école a refusé cette page. Rien n’a été publié.']);
     ($this->ecran)()->assertSeeTextInOrder(['L’école a refusé', 'Le portail est vert.']);
     expect(app(ReponsesDesEcoles::class)->pourSite($this->site, true)['reponses'][0])->toMatchArray(['etat' => 'Refusée par l’école', 'raison' => 'Le portail est vert.']);
 });
@@ -192,16 +192,22 @@ test('l’école refuse avec sa raison : rien ne paraît, et NTanova la lit', fu
 test('l’école change d’avis avant la publication : son oui est retiré', function () {
     $page = ($this->envoyee)();
     ($this->repondre)($page)->assertSessionHasNoErrors();
+    $vue = $page->refresh()->revision;
     ($this->repondre)($page, 'annuler')->assertSessionHasNoErrors();
     expect($page->refresh()->only(['status', 'confirmed_by', 'membership_id']))->toBe(['status' => 'refusee', 'confirmed_by' => null, 'membership_id' => null]);
-    ($this->publier)($page)->assertStatus(409);
+    // Un écran de NTanova resté ouvert depuis le oui.
+    ($this->ntanova)()->post(route('admin.catalogue.publier.decider', [$this->site, $page]), ['revision' => $vue, 'confirmer' => '1'])
+        ->assertSessionHasErrors(['demande' => 'L’école a retiré son accord. Rien n’a été publié.']);
+    expect($this->site->refresh()->publication)->toBe(Publication::Brouillon)
+        ->and($page->etat())->toBe('Accord retiré par l’école')->and($page->etat(true))->toBe('Accord retiré');
 
     // Personne ne lit une raison que l'école n'a pas écrite.
     $this->actingAs($this->directrice)->get(($this->maPage)())->assertOk()->assertSeeText('Vous avez retiré votre accord le ')
         ->assertDontSeeText('Vous avez refusé')->assertDontSeeText('Votre raison')->assertDontSeeText('avait confirmé');
     ($this->ecran)()->assertSeeText('L’école a retiré son accord le ')->assertDontSeeText('L’école a refusé')->assertDontSeeText('Sa raison')->assertDontSeeText('avait confirmé');
     foreach ([route('admin.catalogue.site', $this->site), route('admin')] as $ecran) {
-        ($this->ntanova)()->get($ecran)->assertOk()->assertSeeText('L’école a retiré son accord le ')->assertDontSeeText('Sa raison')->assertDontSeeText('avait confirmé');
+        ($this->ntanova)()->get($ecran)->assertOk()->assertSeeText('L’école a retiré son accord le ')->assertDontSeeText('Sa raison')->assertDontSeeText('avait confirmé')
+            ->assertSeeText('Accord retiré par l’école')->assertDontSeeText('Refusée par l’école');
     }
 });
 
@@ -210,7 +216,13 @@ test('un refus dit la suite dans le dossier, puis s’efface dès qu’une versi
     $refus = fn (): array => [app(ReponsesDesEcoles::class)->pourSite($this->site->fresh(), true)['reponses'], app(ReponsesDesEcoles::class)->lire()['reponses']];
     $page = ($this->envoyee)();
     ($this->repondre)($page, 'refuser', ['message' => 'Le portail est vert.'])->assertSessionHasNoErrors();
-    $dossier()->assertSeeTextInOrder(['Refusée par l’école', 'Le portail est vert.', 'Corrige, puis prépare la page de nouveau.', 'Préparer la page de nouveau']);
+    // Depuis l'accueil, le lien ouvre le dossier, où un seul bouton dit la suite.
+    ($this->ntanova)()->get(route('admin'))->assertOk()->assertSee(route('admin.catalogue.site', $this->site).'#titre-chez-ecole')
+        ->assertDontSee(route('admin.historique', ['site' => $this->site->id, 'statut' => 'refusee']));
+    $dossier()->assertSeeTextInOrder(['Refusée par l’école', 'Le portail est vert.', 'Corrige, puis prépare la page de nouveau.', 'Préparer la page de nouveau'])
+        ->assertSee('id="titre-chez-ecole"', false)->assertDontSeeText('Préparer la première publication')->assertSeeText('La suite est plus bas, avec la réponse de l’école.');
+    app(SuivreRubrique::class)->agir($this->fondateur, $this->site->id, CampusSectionProposal::sole()->id, null, ['geste' => 'annuler', 'revision' => 1]);
+    $dossier()->assertSeeTextInOrder(['La réponse de l’école et la suite sont juste dessous.', 'Préparer la page de nouveau'])->assertDontSeeText('Préparer la première publication');
     expect($refus()[0])->toHaveCount(1)->and($refus()[1])->toHaveCount(1);
 
     $this->travel(1)->minutes();
@@ -238,7 +250,8 @@ test('la page change après le oui : il ne vaut plus, elle est préparée de nou
     $this->travel(1)->minutes();
     $changer($this);
 
-    ($this->ecran)()->assertSeeText('La page a changé depuis')->assertDontSeeText('Publier cette page');
+    ($this->ecran)()->assertSeeText('La page a changé depuis')->assertDontSeeText('Publier cette page')
+        ->assertSeeTextInOrder(['Préparations précédentes', 'Dépassée'])->assertDontSeeText('Confirmée par l’école, à publier');
     ($this->publier)($page)->assertSessionHasErrors();
     ($this->publier)($page, $this->collegue)->assertSessionHasErrors();
     expect($this->site->refresh()->publication)->toBe(Publication::Brouillon)

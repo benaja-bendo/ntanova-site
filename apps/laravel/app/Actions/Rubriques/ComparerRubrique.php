@@ -61,6 +61,38 @@ final class ComparerRubrique
         return $lignes === [] && ($dates === null || in_array($item->section, ['enseignement', 'admissions'], true));
     }
 
+    /**
+     * Ce que la nouvelle demande change à celle qu'elle remplace : chaque champ, avec ce que disait l'ancienne.
+     *
+     * @return array<string,?string>
+     */
+    public function entreDemandes(CampusSectionProposal $ancienne, CampusSectionProposal $nouvelle): array
+    {
+        [$avant, $apres] = array_map(function (CampusSectionProposal $item): array {
+            $dit = $item->operation === 'retirer' ? [] : $item->payload['apres'];
+            if ($item->section !== 'equipements') {
+                return $this->simples($dit);
+            }
+            $etats = [];
+            $nom = fn (array $fait): string => ($fait['label'] ?? null) ?: (ContenuRubrique::EQUIPEMENTS[$fait['key'] ?? ''] ?? 'Équipement');
+            foreach ($dit['facts'] as $fait) {
+                $etats[$nom($fait)] = implode(' · ', array_filter([ElementRubrique::etatEquipement($fait), $fait['note'] ?? null]));
+            }
+            foreach ($dit['retires'] as $fait) {
+                $etats[$nom($fait)] = 'Ne plus afficher';
+            }
+
+            return $etats;
+        }, [$ancienne, $nouvelle]);
+        $change = array_filter(array_keys($avant + $apres), fn (string $champ): bool => ($avant[$champ] ?? null) !== ($apres[$champ] ?? null));
+
+        return array_combine($change, array_map(function (string $champ) use ($avant): ?string {
+            $valeur = $avant[$champ] ?? null;
+
+            return is_array($valeur) ? implode(' ; ', $valeur) : $valeur;
+        }, $change));
+    }
+
     /** Les mêmes mots pour les rubriques et les formations.
      * @return array{avant:string,apres:string,retrait:string,vide:string}
      */

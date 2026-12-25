@@ -28,6 +28,7 @@ final class MotsDEtat
         'page_preparee' => ['Préparée par NTanova', 'À relire'],
         // Lue par l'école, puis modifiée : son oui ne vaut plus.
         'page_changee' => ['NTanova prépare une nouvelle version', 'À préparer de nouveau'],
+        'page_depassee' => ['NTanova prépare une nouvelle version', 'Dépassée'],
         // Une question préparée par NTanova, avant toute demande.
         'preparee' => ['Question préparée', 'Question préparée'],
         'contactee' => ['Contact effectué', 'Contact effectué'],

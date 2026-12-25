@@ -9,7 +9,7 @@
     $depuisFile = (bool) ($depuisFile ?? false);
     $suivi = SuiviRubrique::pour($item, $site, $mandat, $acteur, [
         'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'depuisFile' => $depuisFile, 'suffixe' => $suffixe ?? '', 'place' => $place ?? null,
-        'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => $ecoleConfirme ?? false, 'blocage' => $blocage ?? null,
+        'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => $ecoleConfirme ?? false, 'blocage' => $blocage ?? null, 'aReprendre' => $aReprendre ?? false,
     ]);
     $photo = $suivi->photo;
     // Une réponse refusée revient dans son champ, et seulement dans celui-là.

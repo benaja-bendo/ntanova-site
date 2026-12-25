@@ -4,6 +4,7 @@ namespace App\Actions\Ecoles;
 
 use App\Actions\Recherche\TexteRecherche;
 use App\Actions\Rubriques\ContenuRubrique;
+use App\Actions\Rubriques\DemandeEnAttente;
 use App\Actions\Rubriques\ElementRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Models\Campus;
@@ -28,6 +29,8 @@ final class RapprocherReleve
 
     private const IDENTITE = ['name' => 'nom', 'kind' => 'type', 'acronym' => 'sigle'];
 
+    private const IDENTITE_LUE = ['nom' => 'name', 'type' => 'kind', 'sigle' => 'acronym'];
+
     public function __construct(private ProposerRubrique $proposer) {}
 
     /**
@@ -51,6 +54,9 @@ final class RapprocherReleve
             ...$this->equipements($site, $lu),
         ]);
         $lignes = $this->respecterEcole($lignes, $lu, $site);
+        $attentes = array_filter(array_map(fn (string $rubrique): ?array => DemandeEnAttente::contenu(DemandeEnAttente::ouvertes($site->id, $rubrique)),
+            ['identite' => 'identite', 'localisation' => 'localisation', 'enseignement' => 'enseignement', 'equipements' => 'equipements']));
+        $lignes = $this->montrerAttente($lignes, $attentes, $lu, $site, $cycles);
         $modifiable = $site->isActive();
 
         return [
@@ -60,7 +66,7 @@ final class RapprocherReleve
             // La personne a choisi devant ces valeurs-là : si l'une change entre-temps, elle relit.
             'version' => hash('sha256', json_encode([
                 $ecole->only(['name', 'kind', 'acronym']), $site->only(['city', 'district', 'neighbourhood', 'landmark', 'latitude', 'longitude', 'position_source', 'facts']),
-                $site->surveyed_at?->toIso8601String(), $cycles,
+                $site->surveyed_at?->toIso8601String(), $cycles, $attentes,
             ], JSON_THROW_ON_ERROR)),
         ];
     }
@@ -76,7 +82,7 @@ final class RapprocherReleve
         }
         $rapprochement = $this->handle($lu, $site);
         if ($version !== $rapprochement['version']) {
-            throw ValidationException::withMessages(['version_fiche' => 'La fiche a changé depuis l’affichage : relis la comparaison.']);
+            throw ValidationException::withMessages(['version_fiche' => 'La fiche ou une demande en attente a changé depuis l’affichage : relis la comparaison.']);
         }
         $retenues = [];
         foreach ($rapprochement['lignes'] as $ligne) {
@@ -237,6 +243,70 @@ final class RapprocherReleve
             return ['choix' => 'garder', 'note' => ($derniere->assistee() ? 'L’école a confirmé cette rubrique' : 'L’école a mis cette rubrique à jour elle-même')
                 .', en ligne depuis le '.Enseignement::date($derniere->published_at).'.'] + $ligne;
         }, $lignes);
+    }
+
+    /**
+     * Une demande de NTanova attend déjà pour la même information : la ligne dit ce qu'elle porte, et rien ne la remplace d'office.
+     *
+     * @param  array<int,Ligne>  $lignes
+     * @param  array<string,array<string,mixed>>  $attentes  Ce que dit la dernière demande de chaque rubrique.
+     * @param  Releve  $lu
+     * @param  list<string>  $cycles
+     * @return array<int,Ligne>
+     */
+    private function montrerAttente(array $lignes, array $attentes, array $lu, Campus $site, array $cycles): array
+    {
+        return array_map(function (array $ligne) use ($attentes, $lu, $site, $cycles): array {
+            $attente = $attentes[$ligne['rubrique']] ?? null;
+            $dit = $attente === null || $ligne['choix'] === null ? null : $this->ditEnAttente($ligne, $attente, $site, $cycles);
+            if ($dit === null) {
+                return $ligne;
+            }
+            $pareil = $ligne['cle'] === 'position'
+                ? $attente['latitude'] !== null && LireReleve::metres(['latitude' => (float) $attente['latitude'], 'longitude' => (float) $attente['longitude']], $lu['position']) <= self::METRES_PAREILS
+                : TexteRecherche::normaliser($dit) === TexteRecherche::normaliser($ligne['releve']);
+            // La fiche peut être vide : c'est la demande en attente qui laisserait sa place.
+            $geste = $ligne['geste'] === 'Ajouter' && ! $pareil ? 'Remplacer' : $ligne['geste'];
+
+            return ['choix' => 'garder', 'geste' => $geste, 'note' => trim($ligne['note'].' '.($pareil
+                ? 'Une demande attend déjà et dit la même chose : tu peux garder.'
+                : 'Une demande attend déjà et dit : « '.rtrim($dit, ' .').' ». « '.$geste.' » prendra sa place.'))] + $ligne;
+        }, $lignes);
+    }
+
+    /**
+     * Ce que la demande veut changer sur cette ligne ; rien quand elle laisse la fiche telle quelle.
+     *
+     * @param  Ligne  $ligne
+     * @param  array<string,mixed>  $attente
+     * @param  list<string>  $cycles
+     */
+    private function ditEnAttente(array $ligne, array $attente, Campus $site, array $cycles): ?string
+    {
+        $ecole = $site->institution;
+        $cle = $ligne['cle'];
+        $element = str_contains($cle, '_') ? explode('_', $cle, 2)[1] : '';
+        $faits = fn (array $lignes): array => array_column($lignes, null, 'key');
+        $fait = fn (?array $f): ?string => $f === null ? null : implode(' · ', array_filter([ElementRubrique::etatEquipement($f), $f['note'] ?? null]));
+        $type = fn (?string $kind): ?string => SchoolReport::TYPES[$kind ?? ''] ?? null;
+        $lieu = fn (mixed $latitude, mixed $longitude): ?string => $latitude === null || $longitude === null ? null : (float) $latitude.', '.(float) $longitude;
+        $present = fn (array $liste): string => in_array($element, $liste, true) ? 'Présent' : 'Retiré';
+        // Un champ absent de la demande ne change rien.
+        [$fiche, $dit] = match (true) {
+            isset(self::IDENTITE_LUE[$cle]) => array_key_exists(self::IDENTITE_LUE[$cle], $attente)
+                ? array_map($cle === 'type' ? $type : fn (?string $v): ?string => $v, [$ecole->{self::IDENTITE_LUE[$cle]}, $attente[self::IDENTITE_LUE[$cle]]]) : [null, null],
+            $cle === 'repere' => [$site->landmark, $attente['landmark']],
+            $cle === 'position' => [$lieu($site->latitude, $site->longitude), $lieu($attente['latitude'], $attente['longitude'])],
+            $cle === 'visite' => isset($attente['surveyed_at']) ? [Enseignement::date($site->surveyed_at), Enseignement::date($attente['surveyed_at'])] : [null, null],
+            $ligne['rubrique'] === 'enseignement' => [$present($cycles), $present($attente['cycles'])],
+            default => match (true) {
+                isset($faits($attente['facts'])[$element]) => [$fait($faits($site->facts ?? [])[$element] ?? null), $fait($faits($attente['facts'])[$element])],
+                isset($faits($attente['retires'])[$element]) => [null, 'Ne plus afficher'],
+                default => [null, null],
+            },
+        };
+
+        return (string) $fiche === (string) $dit ? null : ($dit ?: 'non renseigné');
     }
 
     /**

@@ -46,6 +46,7 @@ final class PublicationBrouillonController extends Controller
         $droits = $preparee ? $this->action->droits($request->user(), $preparee, $campus, $depassee) : null;
         // Le oui d'une personne dont l'accès a changé depuis ne vaut plus : même suite que pour une page changée.
         $depassee = (bool) ($droits['depassee'] ?? false);
+        $idDepassee = $depassee ? $preparee?->id : null;
         $preparee = $depassee ? null : $preparee;
 
         return view('admin.publication-brouillon', [
@@ -57,6 +58,7 @@ final class PublicationBrouillonController extends Controller
             'personneNeRepond' => $preparee?->status === 'preparee' && ($droits['ecoleConfirmePage'] ?? false) && $this->confirmation->quiPeutRepondre($preparee, $campus)->isEmpty(),
             'reponse' => $propositions->first(fn (CampusPublicationProposal $p): bool => $p->assistee()),
             'depassee' => $depassee,
+            'idDepassee' => $idDepassee,
             'retenues' => $depassee ? collect() : $retenues,
             'fiche' => $element->fiche($campus, $depassee ? [] : $retenues),
             // La source, la date et le motif viennent du relevé : rien n'est redemandé.

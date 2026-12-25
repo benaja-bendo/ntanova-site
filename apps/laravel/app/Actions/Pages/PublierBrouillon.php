@@ -40,6 +40,11 @@ final class PublierBrouillon
     /** La préparation que l'écran montrait ne vaut plus. */
     public const CHANGEE = 'Rien n’a été publié. La page a changé depuis que tu l’as préparée. Prépare la publication de nouveau, puis relis-la.';
 
+    /** L'école a changé d'avis, ou dit non, pendant que l'écran restait ouvert. */
+    public const ACCORD_RETIRE = 'L’école a retiré son accord. Rien n’a été publié.';
+
+    public const REFUSEE = 'L’école a refusé cette page. Rien n’a été publié.';
+
     public function __construct(
         private AttribuerAdressePublique $adresses,
         private VerifierRepresentationSite $representation,
@@ -339,6 +344,9 @@ final class PublierBrouillon
             $changee = fn () => throw ValidationException::withMessages(['demande' => self::CHANGEE]);
             if ($proposition->status === 'remplacee') {
                 $changee();
+            }
+            if ($proposition->status === 'refusee' && $proposition->assistee()) {
+                throw ValidationException::withMessages(['demande' => $proposition->accordRetire() === null ? self::REFUSEE : self::ACCORD_RETIRE]);
             }
             abort_unless(in_array($proposition->status, CampusPublicationProposal::OUVERTES, true) && $proposition->revision === $revision, 409);
             $depassee = $proposition->assistee() && $this->confirmation->depassee($proposition, $site);

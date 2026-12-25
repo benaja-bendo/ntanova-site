@@ -51,7 +51,7 @@
                     <p class="indication">{{ $reponse['quand'] }}. {{ $reponse['effet'] }}.</p>
                     @if ($reponse['suite'])
                         <p>Corrige, puis prépare la page de nouveau.</p>
-                        <p class="ma-page-barre"><x-ui.bouton href="{{ $ici->sur($reponse['suite']) }}" second>Préparer la page de nouveau</x-ui.bouton></p>
+                        <p class="ma-page-barre"><x-ui.bouton href="{{ $ici->sur($reponse['suite']) }}" :second="$repriseSeconde">Préparer la page de nouveau</x-ui.bouton></p>
                     @endif
                 </article>
             @endforeach

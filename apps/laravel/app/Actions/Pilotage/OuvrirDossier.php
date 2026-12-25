@@ -8,11 +8,13 @@ use App\Enums\Publication;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
+use App\Models\CampusSectionProposal;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\Demandes\Geste;
 use App\Support\Demandes\Place;
+use App\Support\Demandes\QuiAgit;
 use App\Support\Enseignement;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
@@ -67,6 +69,12 @@ final class OuvrirDossier
         $manques = $this->rubriques->manques($site, $publique, $corriger, $ici, $attentes);
         $place = array_filter(['page' => $lignes->currentPage() > 1 ? $lignes->currentPage() : null, 'dossier' => $site->id, 'venue' => $venue]);
 
+        $chezEcole = $this->ecoles->pourSite($site, in_array('publier', $gestes, true));
+        $aReprendre = array_any($chezEcole['reponses'], fn (array $r): bool => $r['suite'] !== null);
+        $demande = $ouverte === null ? null : $this->ouvrir->handle($ouverte, $acteur, $gestes, $place + ['suite' => $this->demandes->voisine($acteur, $gestes, null, $ouverte->cle, $site)]);
+        // Une correction qui paraîtra avec la page n'a rien d'autre à décider ici.
+        $item = $demande['donnees']['item'] ?? null;
+
         return [
             'etat' => $this->etat($site),
             'publique' => $publique,
@@ -76,12 +84,14 @@ final class OuvrirDossier
             'blocage' => $blocage === null ? null : ['lien' => in_array(strtok((string) $ouverte?->cle, '.'), ['gouvernance', 'representation'], true) ? null : $blocage['lien']] + $blocage,
             'lignes' => $lignes,
             'ouverte' => $ouverte,
-            'demande' => $ouverte === null ? null : $this->ouvrir->handle($ouverte, $acteur, $gestes, $place + ['suite' => $this->demandes->voisine($acteur, $gestes, null, $ouverte->cle, $site)]),
+            // Après un refus de la page, un seul bouton la prépare de nouveau : celui de la réponse de l'école.
+            'demande' => $demande === null ? null : array_replace_recursive($demande, ['donnees' => ['aReprendre' => $aReprendre]]),
+            'repriseSeconde' => $ouverte !== null && ! ($item instanceof CampusSectionProposal && QuiAgit::avecLaPage($item, $site)),
             'choisir' => fn (string $cle): string => (new Place(page: $place['page'] ?? null, demande: $cle, dossier: $site->id, venue: $venue))->ouverte().'#decision',
             // Une décision vient de le dire, ou une erreur : pas une phrase de plus.
             'dejaTraitee' => isset($adresse['demande']) && $choisie === null && ! $request->session()->has('errors') && ! $request->session()->has('status'),
-            'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici, $manques, $blocage, $aUnCompte) : null,
-            'chezEcole' => $this->ecoles->pourSite($site, in_array('publier', $gestes, true)),
+            'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici, $manques, $blocage, $aUnCompte, $aReprendre) : null,
+            'chezEcole' => $chezEcole,
             'ici' => $ici,
             'comptes' => $comptes = SchoolMembership::query()->enCours()->covering($site)->with('user:id,name')->oldest()->get(),
             'aUnCompte' => $aUnCompte,
@@ -179,9 +189,10 @@ final class OuvrirDossier
      * @param  list<string>  $gestes
      * @param  array<string, array{bouton: string, adresse: ?string}>  $manques
      * @param  array{motif: string, lien: ?Geste}|null  $blocage
+     * @param  bool  $aReprendre  L'école n'a pas dit oui : sa réponse, juste dessous, porte déjà le bouton.
      * @return array{phrase: ?string, geste: ?Geste, attend: ?string, reprendre: bool}
      */
-    private function ensuite(Campus $site, array $gestes, Place $ici, array $manques, ?array $blocage, bool $aUnCompte): array
+    private function ensuite(Campus $site, array $gestes, Place $ici, array $manques, ?array $blocage, bool $aUnCompte, bool $aReprendre): array
     {
         $dire = fn (?string $phrase, ?Geste $geste = null, ?string $attend = null, bool $reprendre = false): array => compact('phrase', 'geste', 'attend', 'reprendre');
         $relire = in_array('relire', $gestes, true);
@@ -210,6 +221,10 @@ final class OuvrirDossier
             // La date limite et l'état se lisent juste dessous, dans « Ce que l'école doit faire ».
             if ($aUnCompte && CampusPublicationProposal::query()->where('campus_id', $site->id)->where('status', 'a_confirmer')->exists()) {
                 return $dire('C’est à l’école de répondre. Rien n’est en ligne pour l’instant.', $vers('Voir la page envoyée', 'admin.catalogue.publier.voir'));
+            }
+
+            if ($aReprendre) {
+                return $dire('La page n’est pas en ligne. La réponse de l’école et la suite sont juste dessous.');
             }
 
             return $dire($aUnCompte ? 'La page n’est pas en ligne. Prépare-la, puis envoie-la à l’école : elle doit la confirmer avant qu’elle paraisse.' : 'Les familles ne voient pas encore cette école.',

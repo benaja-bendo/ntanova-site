@@ -47,7 +47,8 @@ final readonly class SuiviFormation
         $peutPreciser = $peut('relecture') && $autre && ! $assistee && ! $aTransmettre && in_array($statut, ['envoyee', 'acceptee'], true);
         $peutRefuser = $peut('relecture') && $peut('decision') && $autre && ! $assistee && ($statut === 'envoyee' || ($conflit && $enCours));
         $suffixe = $droits['suffixe'] ?? '';
-        $action = AdressesEcole::formationsAgir($site, $item, $mandat).$suffixe;
+        $garder = fn (string $adresse): string => $mandat || $suffixe !== '' ? $adresse.$suffixe : Place::garder($adresse);
+        $action = $garder(AdressesEcole::formationsAgir($site, $item, $mandat));
         $envoi = ['revision' => $item->revision];
         $agir = fn (string $libelle, string $geste, ?string $annonce = null): Geste => new Geste($libelle, $action, $envoi + ['geste' => $geste], $annonce);
 
@@ -63,7 +64,7 @@ final readonly class SuiviFormation
                 'recueillir' => $agir('Consigner la réponse', 'recueillir'),
                 'completer' => new Geste('Préparer la modification avec cette réponse', route('admin.formations.completer', [$site, $item]), lien: true),
                 'approuver' => new Geste('Accepter la proposition', $action, $envoi + ['geste' => 'approuver'], ensuite: in_array($item->operation, ['retirer', 'retirer_groupe'], true) ? Geste::RESTE_A_RETIRER : Geste::RESTE_A_PUBLIER),
-                'publier' => new Geste('Publier sur la page publique', route('admin.formations.publier', [$site, $item]).$suffixe, $envoi,
+                'publier' => new Geste('Publier sur la page publique', $garder(route('admin.formations.publier', [$site, $item])), $envoi,
                     ($statut === 'confirmee' ? 'Confirmé par l’école' : 'Accepté').', pas encore en ligne.', 'publier-'.$item->id),
                 default => null,
             },

@@ -41,7 +41,7 @@ final readonly class SuiviRubrique
         public ?array $photo,
     ) {}
 
-    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string, place?: ?Place} $droits */
+    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string, place?: ?Place, aReprendre?: bool} $droits */
     public static function pour(CampusSectionProposal $item, Campus $site, ?SchoolMembership $mandat, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => ! $mandat && ($droits[$droit] ?? false);
@@ -63,9 +63,13 @@ final readonly class SuiviRubrique
         $photo = $item->section === 'photos' && ! $retrait ? $item->payload['apres'] : null;
         // Depuis « À traiter », chaque adresse sait où revenir.
         $suffixe = $droits['suffixe'] ?? '';
-        $action = AdressesEcole::rubriqueAgir($site, $item, $mandat).$suffixe;
+        // Sur l'écran d'une rubrique, ouvert depuis un dossier, la place continue avec chaque geste.
+        $garder = fn (string $adresse): string => $mandat || $suffixe !== '' ? $adresse.$suffixe : Place::garder($adresse);
+        $action = $garder(AdressesEcole::rubriqueAgir($site, $item, $mandat));
         $envoi = ['revision' => $item->revision];
         $agir = $envoi + ($peut('depuisFile') ? ['retour' => 'index'] : []);
+
+        $avecElle = ($photo ? 'Cette photo' : 'Ce changement').' paraîtra avec '.$site->miseEnLigne().' de la page.';
 
         $principal = match (true) {
             $conflit !== null => null,
@@ -81,12 +85,12 @@ final readonly class SuiviRubrique
                     $retrait => 'Retirer de la page',
                     $photo !== null => 'Publier cette photo',
                     default => 'Publier cette correction',
-                }, route('admin.rubriques.publier-fondateur', [$site, $item]).$suffixe, $envoi + ['demande' => $item->id]
+                }, $garder(route('admin.rubriques.publier-fondateur', [$site, $item])), $envoi + ['demande' => $item->id]
                     // L'origine de la photo, déjà donnée, dit pourquoi elle paraît.
                     + ($photo ? ['motif' => 'Photo : '.($item->evidence['source'] ?? 'origine non notée')] : []), retrait: $retrait),
-                'avec_la_page' => new Geste('Préparer '.$site->miseEnLigne(), ($droits['place'] ?? null)?->sur(route('admin.catalogue.publier.voir', $site)) ?? route('admin.catalogue.publier.voir', $site),
-                    annonce: ($photo ? 'Cette photo' : 'Ce changement').' paraîtra avec '.$site->miseEnLigne().' de la page.', lien: true),
-                'publier' => new Geste('Publier sur la page publique', route('admin.rubriques.publier', [$site, $item]).$suffixe, $envoi,
+                'avec_la_page' => ($droits['aReprendre'] ?? false) ? null : new Geste('Préparer '.$site->miseEnLigne(), ($droits['place'] ?? null)?->sur(route('admin.catalogue.publier.voir', $site)) ?? Place::garder(route('admin.catalogue.publier.voir', $site)),
+                    annonce: $avecElle, lien: true),
+                'publier' => new Geste('Publier sur la page publique', $garder(route('admin.rubriques.publier', [$site, $item])), $envoi,
                     ($statut === 'confirmee' ? 'Confirmé par l’école' : 'Accepté').', pas encore en ligne.', 'publier-'.$item->id),
                 default => null,
             },
@@ -115,7 +119,7 @@ final readonly class SuiviRubrique
                 ouverte: $ouverte,
                 urgence: $item->urgent ? 'Prioritaire · Retrait urgent' : null,
                 principal: $principal,
-                attend: $suite?->attend,
+                attend: $suite?->geste === 'avec_la_page' && $principal === null ? $avecElle.' La suite est plus bas, avec la réponse de l’école.' : $suite?->attend,
             ),
             action: $action, ouverte: $ouverte, assistee: $assistee, retrait: $retrait,
             // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.

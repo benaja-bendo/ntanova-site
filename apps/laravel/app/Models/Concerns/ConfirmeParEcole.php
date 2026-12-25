@@ -201,6 +201,7 @@ trait ConfirmeParEcole
     public function etat(bool $ecole = false): string
     {
         return match (true) {
+            $this->accordRetire() !== null => $ecole ? 'Accord retiré' : 'Accord retiré par l’école',
             $this->status === 'refusee' && $this->assistee() => $ecole ? 'Refusée par votre école' : 'Refusée par l’école',
             $this->status === 'retiree' && $this->assistee() => 'Annulée par NTanova',
             default => $this->etatCommun($ecole),

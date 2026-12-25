@@ -238,6 +238,36 @@ test('une fiche changée pendant la comparaison se relit avant d’être rattach
     expect($releve->refresh()->status)->toBe('soumis')->and(CampusSectionProposal::count())->toBe(0);
 });
 
+test('une demande de NTanova en attente se lit à côté du relevé, qui ne la remplace jamais sans choix', function () {
+    $site = lauriersEnLigne(['landmark' => null, 'surveyed_at' => '2026-12-22 09:20:00'], ['maternelle', 'primaire']);
+    $site->institution->update(['kind' => 'publique']);
+    $proposer = fn (string $rubrique, array $champs): CampusSectionProposal => app(ProposerRubrique::class)->enregistrer($this->agent, $site->id, $rubrique, null, $champs);
+    $releve = releverLauriers($this->relais, ['repere' => 'Portail vert']);
+    $lire = fn (): TestResponse => $this->get(route('admin.signalements.examiner', [$releve, 'site' => $site->id]))->assertOk();
+    $rattacher = fn (array $champs): TestResponse => $this->post(route('admin.signalements.decider', $releve), ['geste' => 'rattacher', 'compare' => '1'] + $champs);
+    $ouverte = $lire()->assertDontSeeText('Une demande attend déjà');
+    expect(envoiTelQuel($ouverte, '#fiche')['choix'])->toMatchArray(['repere' => 'remplacer', 'sigle' => 'remplacer', 'equipement_eau' => 'remplacer']);
+
+    // Arrivée entre l'affichage et l'envoi : la personne relit, et rien ne part.
+    $attente = $proposer('localisation', ['city' => 'Pointe-Noire', 'landmark' => 'Portail bleu']);
+    $rattacher(envoiTelQuel($ouverte, '#fiche'))->assertSessionHasErrors('version_fiche');
+    expect($releve->refresh()->status)->toBe('soumis')->and($attente->refresh()->status)->toBe('envoyee');
+
+    // La session de test ne rend pas l'erreur : sans elle, l'écran reprendrait les anciens choix.
+    session()->forget('_old_input');
+    $proposer('identite', ['name' => 'École primaire Les Lauriers', 'kind' => 'privee', 'acronym' => 'EPL']);
+    $proposer('equipements', ['observed_on' => '2026-12-22', 'equipements' => ['eau' => ['value' => 'absent']]]);
+    $page = $lire()->assertSeeText('Une demande attend déjà et dit : « Portail bleu ». « Remplacer » prendra sa place.')
+        ->assertSeeText('Une demande attend déjà et dit : « Absent ». « Remplacer » prendra sa place.')
+        ->assertSeeText('Une demande attend déjà et dit la même chose : tu peux garder.')->assertDontSeeText('dit : « Privé');
+    $champs = envoiTelQuel($page, '#fiche');
+    // L'électricité n'a pas de demande : elle se propose comme avant.
+    expect($champs['choix'])->toEqual(['type' => 'garder', 'sigle' => 'garder', 'repere' => 'garder', 'equipement_eau' => 'garder', 'equipement_electricite' => 'remplacer', 'equipement_cloture' => 'remplacer']);
+    $rattacher($champs)->assertSessionHasNoErrors();
+    $eau = CampusSectionProposal::query()->aSuivre()->where('section', 'equipements')->sole()->payload['apres']['facts'];
+    expect($attente->refresh()->status)->toBe('envoyee')->and(collect($eau)->firstWhere('key', 'eau')['value'])->toBe('absent');
+});
+
 test('la correction d’un relevé déjà rattaché propose ce qui a changé et garde la date de la visite', function () {
     $premier = releverLauriers($this->relais);
     $site = lauriersEnLigne(['landmark' => 'Portail vert, en face de la pharmacie du rond-point.', 'surveyed_at' => '2026-12-22 09:20:00'], ['maternelle', 'primaire']);

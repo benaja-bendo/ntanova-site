@@ -21,6 +21,7 @@ use App\Models\PageProposal;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
 use App\Support\Demandes\Place;
+use App\Support\Enseignement;
 use App\Support\MessageDeSuivi;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
@@ -73,7 +74,7 @@ final class RubriqueController extends Controller
 
         return view('rubriques.site', compact('site', 'mandat', 'rubrique', 'propositions', 'peutLogo', 'mediasMasques', 'ecoleConfirme') + [
             'personneNeRepond' => $ecoleConfirme && $this->representation->quiConfirme($site, $rubrique === 'mot_direction', $acteur->id)->isEmpty(),
-            // Le formulaire repart de la demande qui attend, pas de la page : la corriger ne la perd pas.
+            // Le formulaire reprend la demande qui attend, pas la page : la corriger ne la perd pas.
             'attente' => DemandeEnAttente::contenu($ouvertes) ?? [],
             'annonceAttente' => DemandeEnAttente::annonce($ouvertes),
             'relecture' => ! $mandat,
@@ -137,11 +138,25 @@ final class RubriqueController extends Controller
             ? RetourATraiter::remplacer($request, $cle) : RetourATraiter::naitre($request, $cle);
     }
 
+    /** Seulement ce que cet envoi vient de changer : le reste de la demande se lit plus bas. */
     private function remplace(CampusSectionProposal $item): string
     {
         $ancienne = Arr::last($item->remplacees);
 
-        return $ancienne ? ' Cet envoi remplace la demande précédente : « '.Str::limit(ContenuRubrique::detail($ancienne), 120).' ».' : '';
+        if ($ancienne === null) {
+            return '';
+        }
+        if ($ancienne->operation === 'retirer') {
+            return ' Cet envoi remplace la demande de retrait précédente.';
+        }
+        $change = app(ComparerRubrique::class)->entreDemandes($ancienne, $item);
+        // La ponctuation de la fin est celle de la phrase, pas celle de la valeur citée.
+        $cite = fn (?string $valeur): string => $valeur === null ? 'vide' : '« '.Str::limit(rtrim($valeur, ' .'), 59, '…').' »';
+        $dits = array_map(fn (string $champ, ?string $avant): string => $champ.' avant : '.$cite($avant), array_keys($change), $change);
+        $reste = count($dits) - 2;
+
+        return ' Cet envoi remplace la demande précédente.'.($dits === [] ? '' : ' '.implode(' ; ', array_slice($dits, 0, 2))
+            .($reste > 0 ? ' ; et '.Enseignement::nombre($reste, 'autre', 'autres') : '').'.');
     }
 
     /** Les zones à cacher sur une photo pas encore publiée. */

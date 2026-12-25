@@ -71,7 +71,7 @@ beforeEach(function () {
     };
 });
 
-test('trois corrections de la même rubrique laissent une seule demande, la dernière, et les autres dans l’historique', function (string $rubrique, array $champs, string $cle, array $valeurs) {
+test('trois corrections de la même rubrique laissent une seule demande, la dernière, et les autres dans l’historique', function (string $rubrique, array $champs, string $cle, array $valeurs, string $avant) {
     foreach ($valeurs as $valeur) {
         ($this->ecrire)([$cle => $valeur] + $champs + ['declared_on' => $this->jour], $rubrique)->assertSessionHasNoErrors();
     }
@@ -79,24 +79,24 @@ test('trois corrections de la même rubrique laissent une seule demande, la dern
     expect($toutes->pluck('status')->all())->toBe(['remplacee', 'remplacee', 'envoyee'])
         ->and($toutes->map(fn (CampusSectionProposal $item): mixed => $item->payload['apres'][$cle])->all())->toBe($valeurs)
         ->and(Activity::query()->where('event', 'remplacer')->orderBy('id')->pluck('subject_id')->all())->toBe($toutes->take(2)->modelKeys())
-        ->and(session('status'))->toContain('remplace la demande précédente', ContenuRubrique::detail($toutes[1]));
+        ->and(session('status'))->toEndWith(' Cet envoi remplace la demande précédente. '.$avant);
     // Le même envoi, deux fois : rien ne part, rien n'est remplacé.
     ($this->ecrire)([$cle => $valeurs[2]] + $champs + ['declared_on' => $this->jour], $rubrique)->assertSessionHas('status', 'Cette demande était déjà envoyée. Rien n’est parti deux fois.');
     expect(CampusSectionProposal::count())->toBe(3);
     ($this->ntanova)()->get(route('admin.historique', ['site' => $this->site->id]))->assertOk()->assertSeeText('Version remplacée ou retirée');
 })->with([
-    'repère' => ['localisation', ['city' => 'Brazzaville'], 'landmark', ['Portail bleu', 'Portail vert', 'Portail rouge']],
-    'identité' => ['identite', ['name' => 'École fictive du Fleuve'], 'acronym', ['EFA', 'EFB', 'EFC']],
-    'enseignement' => ['enseignement', ['cycles' => ['primaire']], 'curriculum_note', ['Anglais au CP.', 'Anglais au CE1.', 'Anglais au CE2.']],
-    'mot de la direction' => ['mot_direction', ['statement_stated_on' => '2026-12-01'], 'statement_body', ['Bienvenue.', 'Bienvenue à tous.', 'Bienvenue chez nous.']],
+    'repère' => ['localisation', ['city' => 'Brazzaville'], 'landmark', ['Portail bleu', 'Portail vert', 'Portail rouge'], 'Repère avant : « Portail vert ».'],
+    'identité' => ['identite', ['name' => 'École fictive du Fleuve'], 'acronym', ['EFA', 'EFB', 'EFC'], 'Sigle avant : « EFB ».'],
+    'enseignement' => ['enseignement', ['cycles' => ['primaire']], 'curriculum_note', ['Anglais au CP.', 'Anglais au CE1.', 'Anglais au CE2.'], 'Précision avant : « Anglais au CE1 ».'],
+    'mot de la direction' => ['mot_direction', ['statement_stated_on' => '2026-12-01'], 'statement_body', ['Bienvenue.', 'Bienvenue à tous.', 'Bienvenue chez nous.'], 'Mot de la direction avant : « Bienvenue à tous ».'],
     'places et effectifs' => ['places_effectifs', ['show_openings_public' => '1'], 'openings', array_map(fn (string $etat): array => [
-        ['cycle' => 'primaire', 'level_label' => 'CM2', 'state' => $etat, 'detail' => null, 'expires_on' => '2027-06-30', 'said_on' => '2026-12-01']], ['disponibles', 'peu', 'complet'])],
+        ['cycle' => 'primaire', 'level_label' => 'CM2', 'state' => $etat, 'detail' => null, 'expires_on' => '2027-06-30', 'said_on' => '2026-12-01']], ['disponibles', 'peu', 'complet']), 'Places avant : « Primaire · CM2 · Peu de places · annoncé le 1er décembre 20… ».'],
 ]);
 
 test('le formulaire repart de la demande en attente et le dit : corriger le quartier garde le repère déjà corrigé', function () {
-    ($this->ecran)()->assertDontSeeText('Ce formulaire en repart');
+    ($this->ecran)()->assertDontSeeText('Le formulaire reprend cette demande');
     ($this->repere)('Portail bleu');
-    ($this->ecran)()->assertSeeText('Une demande attend déjà pour cette rubrique. Ce formulaire en repart, et ton envoi la remplacera.');
+    ($this->ecran)()->assertSeeText('Une demande attend déjà pour cette rubrique. Le formulaire reprend cette demande, et ton envoi la remplacera.');
     $saisie = ($this->saisie)();
     expect($saisie['landmark'])->toBe('Portail bleu');
 
@@ -220,11 +220,26 @@ test('revenir à une valeur déjà empilée plus tôt compte : c’est elle qui 
     expect(($this->ouvertes)()->sole()->payload['apres']['landmark'])->toBe('Portail bleu')->and(CampusSectionProposal::count())->toBe(3);
 });
 
+test('le message du deuxième envoi ne cite que ce qui a changé, deux valeurs courtes au plus', function () {
+    $lieu = ['city' => 'Brazzaville', 'district' => 'Moungali', 'neighbourhood' => 'Plateau', 'landmark' => 'Portail bleu, '.str_repeat('juste après le grand marché, ', 5)];
+    ($this->ecrire)($lieu)->assertSessionHasNoErrors();
+    ($this->ecrire)(['city' => 'Pointe-Noire', 'district' => 'Tié-Tié', 'neighbourhood' => '', 'landmark' => 'Portail vert'])->assertSessionHasNoErrors();
+    expect(session('status'))->toEndWith('Cet envoi remplace la demande précédente. Ville avant : « Brazzaville » ; Arrondissement avant : « Moungali » ; et 2 autres.');
+    ($this->ecrire)(['city' => 'Pointe-Noire', 'neighbourhood' => 'Centre', 'landmark' => $lieu['landmark']])->assertSessionHasNoErrors();
+    expect(session('status'))->toEndWith('précédente. Quartier avant : vide ; Repère avant : « Portail vert ».');
+    ($this->ecrire)(['city' => 'Pointe-Noire', 'landmark' => 'Portail rouge'])->assertSessionHasNoErrors();
+    expect(preg_match('/Repère avant : « (Portail bleu.+…) »\.$/u', session('status'), $lu))->toBe(1)->and(mb_strlen($lu[1]))->toBeLessThanOrEqual(60);
+
+    ($this->ecrire)(['observed_on' => $this->jour, 'equipements' => ['eau' => ['value' => 'present'], 'cantine' => ['value' => 'present']]], 'equipements')->assertSessionHasNoErrors();
+    ($this->ecrire)(['observed_on' => $this->jour, 'equipements' => ['eau' => ['value' => 'absent']]], 'equipements')->assertSessionHasNoErrors();
+    expect(session('status'))->toEndWith('précédente. Eau avant : « Présent ».');
+});
+
 test('une demande écrite par l’école n’est jamais remplacée', function () {
     $this->site->forceFill(['publication' => Publication::Publiee, 'public_number' => 700411, 'public_slug' => 'fleuve'])->save();
     $mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();
     $ecole = app(ProposerRubrique::class)->enregistrer($mandat->user, $this->site->id, 'localisation', $mandat->id, ['city' => 'Brazzaville', 'landmark' => 'Portail de l’école']);
-    ($this->ecran)()->assertDontSeeText('Ce formulaire en repart');
+    ($this->ecran)()->assertDontSeeText('Le formulaire reprend cette demande');
     expect(($this->saisie)()['landmark'])->toBe('Portail gris');
     ($this->repere)('Portail bleu');
     ($this->repere)('Portail vert');
@@ -240,7 +255,7 @@ test('l’école n’a qu’une version à confirmer, et l’écran prévient av
     $mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();
     ($this->repere)('Portail bleu');
     $premiere = ($this->ouvertes)()->sole();
-    ($this->ecran)()->assertSeeText('L’école lit déjà une correction de cette rubrique')->assertSeeText('l’école n’aura que la nouvelle à confirmer');
+    ($this->ecran)()->assertSeeText('L’école a déjà reçu une correction de cette rubrique')->assertSeeText('l’école n’aura que la nouvelle à confirmer');
     ($this->repere)('Portail vert');
     $seconde = ($this->ouvertes)()->sole();
     expect($seconde->status)->toBe('a_confirmer')->and(session('status'))->toStartWith(CampusSectionProposal::ENVOYEE);

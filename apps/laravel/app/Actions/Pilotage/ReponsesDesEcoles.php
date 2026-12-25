@@ -25,8 +25,11 @@ final class ReponsesDesEcoles
 {
     private const MONTREES = 3;
 
-    /** @return array{attente: list<array{libelle: string, nombre: int, adresse: string}>, reponses: list<array{nom: string, changement: string, effet: string, etat: string, quand: string, raison: ?string, adresse: string}>} */
-    public function lire(): array
+    /**
+     * @param  bool  $dossier  Cette personne peut ouvrir le dossier d'une école.
+     * @return array{attente: list<array{libelle: string, nombre: int, adresse: string}>, reponses: list<array{nom: string, changement: string, effet: string, etat: string, quand: string, raison: ?string, adresse: string}>}
+     */
+    public function lire(bool $dossier = true): array
     {
         $attente = [];
         foreach ($this->chezElles() as $statut => [$origine, $demandes]) {
@@ -36,7 +39,7 @@ final class ReponsesDesEcoles
             }
         }
 
-        return ['attente' => $attente, 'reponses' => $this->reponses()];
+        return ['attente' => $attente, 'reponses' => $this->reponses(null, $dossier)];
     }
 
     /**
@@ -119,7 +122,7 @@ final class ReponsesDesEcoles
     }
 
     /** @return list<array{nom: string, changement: string, effet: string, etat: string, quand: string, raison: ?string, retire: ?string, suite: ?string, adresse: string}> */
-    private function reponses(?Campus $site = null): array
+    private function reponses(?Campus $site = null, bool $dossier = true): array
     {
         $recentes = fn (string $modele, string|array $avec) => $modele::query()->chezEcole()->where('status', '!=', 'a_confirmer')->whereHas('campus', fn ($lieu) => $lieu->active())
             ->when($modele === CampusPublicationProposal::class, fn ($q) => $q->derniereVersion())
@@ -142,7 +145,9 @@ final class ReponsesDesEcoles
                 'retire' => $item->accordRetire(),
                 // Une page à reprendre : l'écran de préparation est la suite, tant qu'elle est en brouillon.
                 'suite' => $item instanceof CampusPublicationProposal && $item->campus->publication === Publication::Brouillon ? route('admin.catalogue.publier.voir', $item->campus_id) : null,
-                'adresse' => route('admin.historique', ['site' => $item->campus_id, 'statut' => $item->status]),
+                // La page se prépare de nouveau depuis le dossier, pas depuis l'historique.
+                'adresse' => $dossier && $item instanceof CampusPublicationProposal ? route('admin.catalogue.site', $item->campus_id).'#titre-chez-ecole'
+                    : route('admin.historique', ['site' => $item->campus_id, 'statut' => $item->status]),
             ])->values()->all();
     }
 }

@@ -6,6 +6,7 @@
 @use('App\Actions\Rubriques\ElementRubrique')
 @use('App\Enums\Publication')
 @use('App\Models\CampusPublicationProposal')
+@use('App\Support\Demandes\MotsDEtat')
 @use('App\Support\Demandes\QuiAgit')
 @use('App\Support\Enseignement')
 @php
@@ -156,7 +157,7 @@
         <ul>
             @foreach ($propositions as $p)
                 <li>
-                    {{ Enseignement::date($p->created_at) }} · <x-ui.etat :ton="$p->pastille()">{{ $p->etat() }}</x-ui.etat> ·
+                    {{ Enseignement::date($p->created_at) }} · @if ($p->id === $idDepassee)<x-ui.etat ton="incomplet">{{ MotsDEtat::mot('page_depassee', false) }}</x-ui.etat>@else<x-ui.etat :ton="$p->pastille()">{{ $p->etat() }}</x-ui.etat>@endif ·
                     {{ $p->source_label }}
                     @if ($p->founder_exception) · <em>Fondateur seul</em>@endif
                     @if ($p->attendControle() && app(\App\Support\SitePublic::class)->origine())
