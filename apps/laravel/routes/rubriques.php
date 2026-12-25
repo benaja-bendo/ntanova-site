@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\RubriquesController;
 use App\Http\Controllers\Ecole\MaPageController;
+use App\Http\Controllers\Ecole\PageProposeeController;
 use App\Http\Controllers\RubriqueController;
 use App\Models\CampusSectionProposal;
 use App\Support\AdressesEcole;
@@ -42,6 +43,8 @@ Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 't
         Route::get('/', [MaPageController::class, 'hub'])->name('ecole.page.hub');
         Route::get('/apercu', [MaPageController::class, 'apercu'])->name('ecole.page.apercu');
         Route::get('/historique', [MaPageController::class, 'historique'])->name('ecole.page.historique');
+        Route::post('/proposee/{proposition}', [PageProposeeController::class, 'repondre'])->whereUuid('proposition')->name('ecole.page.proposee.repondre');
+        Route::get('/proposee/photos/{rubrique}', [PageProposeeController::class, 'photo'])->whereUuid('rubrique')->name('ecole.page.proposee.photo');
         Route::post('/retrait-urgent', [MaPageController::class, 'retraitUrgent'])->name('ecole.page.retrait-urgent');
 
         Route::controller(RubriqueController::class)->name('ecole.page.rubrique.')->group(function () use ($slugs) {
@@ -60,6 +63,8 @@ Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 't
         Route::get('/ma-page/apercu', [MaPageController::class, 'apercu'])->name('ecole.ma-page.apercu');
         Route::get('/ma-page/historique', [MaPageController::class, 'historique'])->name('ecole.ma-page.historique');
         Route::post('/ma-page/retrait-urgent', [MaPageController::class, 'retraitUrgent'])->name('ecole.ma-page.retrait-urgent');
+        Route::post('/ma-page/proposee/{proposition}', [PageProposeeController::class, 'repondre'])->whereUuid('proposition')->name('ecole.ma-page.proposee.repondre');
+        Route::get('/ma-page/proposee/photos/{rubrique}', [PageProposeeController::class, 'photo'])->whereUuid('rubrique')->name('ecole.ma-page.proposee.photo');
 
         Route::prefix('/rubriques')->controller(RubriqueController::class)->name('ecole.rubriques.')->group(function () use ($rubriques) {
             Route::get('/apercu/{proposition}', 'apercu')->whereUuid('proposition')->name('apercu');

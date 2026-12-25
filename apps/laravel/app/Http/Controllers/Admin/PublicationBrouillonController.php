@@ -6,6 +6,7 @@ use App\Actions\Ecoles\LireReleve;
 use App\Actions\Ecoles\RapprocherReleve;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\ConstaterPublicationBrouillon;
+use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Rubriques\ElementRubrique;
 use App\Http\Controllers\Controller;
@@ -14,6 +15,7 @@ use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\ProgramProposal;
+use App\Support\Demandes\QuiAgit;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,7 +23,7 @@ use Illuminate\Validation\ValidationException;
 
 final class PublicationBrouillonController extends Controller
 {
-    public function __construct(private PublierBrouillon $action) {}
+    public function __construct(private PublierBrouillon $action, private FaireConfirmerPage $confirmation) {}
 
     public function voir(Request $request, string $site, LireReleve $lire, ElementRubrique $element, VerifierRepresentationSite $representation): View
     {
@@ -37,11 +39,23 @@ final class PublicationBrouillonController extends Controller
         // Les demandes retenues, telles qu'elles étaient : si l'une a changé, ou le brouillon, il faut préparer de nouveau.
         $retenues = collect($preparee->snapshot['propositions'] ?? [])->map(fn (array $retenue): ?CampusSectionProposal => $diagnostic['propositions_admissibles']
             ->first(fn (CampusSectionProposal $p): bool => $p->id === $retenue['id'] && $p->revision === (int) $retenue['revision']));
-        $depassee = $preparee && ($preparee->base_version !== $campus->page_version || $retenues->contains(null));
+        $aUnCompte = $representation->aUnCompte($campus);
+        // Ce que l'école lira doit être tout ce qui est prêt : une rubrique arrivée depuis demande une nouvelle préparation.
+        $depassee = $preparee && ($preparee->base_version !== $campus->page_version || $retenues->contains(null)
+            || (($aUnCompte || $preparee->assistee()) && $this->confirmation->depassee($preparee, $campus)));
+        $droits = $preparee ? $this->action->droits($request->user(), $preparee, $campus, $depassee) : null;
+        // Le oui d'une personne dont l'accès a changé depuis ne vaut plus : même suite que pour une page changée.
+        $depassee = (bool) ($droits['depassee'] ?? false);
+        $preparee = $depassee ? null : $preparee;
 
         return view('admin.publication-brouillon', [
             'site' => $campus,
-            'preparee' => $depassee ? null : $preparee,
+            'preparee' => $preparee,
+            'qui' => $preparee ? QuiAgit::premiere($preparee, $request->user(), $droits) : null,
+            'manque' => $preparee && $droits ? QuiAgit::pourquoiPasPublier($preparee, $request->user(), $droits) : null,
+            // L'école a un compte, mais personne ne peut répondre : le bouton d'envoi ne servirait à rien.
+            'personneNeRepond' => $preparee?->status === 'preparee' && ($droits['ecoleConfirmePage'] ?? false) && $this->confirmation->quiPeutRepondre($preparee, $campus)->isEmpty(),
+            'reponse' => $propositions->first(fn (CampusPublicationProposal $p): bool => $p->assistee()),
             'depassee' => $depassee,
             'retenues' => $depassee ? collect() : $retenues,
             'fiche' => $element->fiche($campus, $depassee ? [] : $retenues),
@@ -49,11 +63,9 @@ final class PublicationBrouillonController extends Controller
             'releve' => $rapport ? ['reference' => RapprocherReleve::reference($rapport)] + $lire->handle($rapport) : null,
             'formationsAConfirmer' => ProgramProposal::query()->where('campus_id', $campus->id)->whereIn('status', ProgramProposal::EN_PREPARATION)->exists(),
             'diagnostic' => $diagnostic,
-            'aUnCompte' => $representation->aUnCompte($campus),
+            'aUnCompte' => $aUnCompte,
             'propositions' => $propositions,
             'peutLireReleves' => $request->user()->peutEnInterne('decider'),
-            'peutPublierFondateur' => $request->user()->peutEnInterne('publier_sans_compte'),
-            'peutDeciderEtPublier' => $request->user()->peutEnInterne('decider') && $request->user()->peutEnInterne('publier'),
         ]);
     }
 
@@ -68,7 +80,19 @@ final class PublicationBrouillonController extends Controller
         RetourATraiter::remplacer($request, 'premiere.'.$preparee->id);
 
         return to_route('admin.catalogue.publier.voir', $site)
-            ->with('status', 'Publication préparée. Rien n’est encore en ligne : '.($this->action->publieSeul($request->user(), $preparee->campus) ? 'relis ce que dira la page, puis publie.' : 'une autre personne doit relire la page et la publier.'));
+            ->with('status', 'Publication préparée. Rien n’est encore en ligne : relis ce que dira la page'.match (QuiAgit::premiere($preparee, $request->user(), $this->action->droits($request->user(), $preparee, $preparee->campus, false))->geste) {
+                'publier_seul' => ', puis publie.',
+                'envoyer' => ', puis envoie-la à l’école.',
+                default => '.',
+            });
+    }
+
+    public function envoyer(Request $request, string $site, string $proposition): RedirectResponse
+    {
+        $champs = $request->validate(['revision' => ['required', 'integer', 'min:1']]);
+        $this->confirmation->envoyer($request->user(), $site, $proposition, (int) $champs['revision']);
+
+        return to_route('admin.catalogue.publier.voir', $site)->with('status', CampusPublicationProposal::PAGE_ENVOYEE);
     }
 
     public function decider(Request $request, string $site, string $proposition): RedirectResponse
@@ -93,7 +117,7 @@ final class PublicationBrouillonController extends Controller
         }
 
         return to_route('admin.catalogue.index')
-            ->with('status', 'Première publication effectuée (nº '.$publie->public_number.'). La page publique se vérifie toute seule dans les cinq minutes.');
+            ->with('status', 'Page mise en ligne (nº '.$publie->public_number.'). La page publique se vérifie toute seule dans les cinq minutes.');
     }
 
     public function constater(Request $request, string $site, string $proposition, ConstaterPublicationBrouillon $constater): RedirectResponse

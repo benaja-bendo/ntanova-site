@@ -28,7 +28,6 @@ final class OuvrirDemande
 {
     /** Ce que la personne va faire, et le bouton qui y mène. */
     private const AILLEURS = [
-        'premiere' => ['Relis la page entière avant sa première mise en ligne.', 'Relire la page'],
         'releves' => ['Compare ce relevé avec les écoles connues, puis accepte-le ou refuse-le.', 'Examiner le relevé'],
         'representation' => ['Vérifie que cette personne représente bien l’école, puis réponds-lui.', 'Voir la demande'],
         'gouvernance' => ['Plusieurs personnes disent diriger cette école. Lis le dossier avant de trancher.', 'Ouvrir le désaccord'],
@@ -36,6 +35,15 @@ final class OuvrirDemande
         'acces' => ['L’aide aux comptes te confie cette demande. Ton ouverture est notée.', 'Ouvrir la demande'],
         'candidatures' => ['Lis la candidature, puis accepte cette personne ou explique ton refus.', 'Voir la candidature'],
         'messages' => ['Ouvre le message pour le lire. Ton ouverture est notée.', 'Ouvrir le message'],
+    ];
+
+    /** Une page entière avant sa mise en ligne : ce que cette personne peut faire maintenant. */
+    private const PAGE = [
+        'preparer' => ['La page a changé depuis que l’école l’a reçue. Prépare-la de nouveau, puis renvoie-la.', 'Préparer de nouveau'],
+        'envoyer' => ['Relis la page entière, puis envoie-la à l’école : elle la confirme avant la mise en ligne.', 'Relire la page'],
+        'publier_apres_ecole' => ['L’école a confirmé cette page. Tu peux la publier.', 'Relire et publier'],
+        'publier' => ['Relis la page entière avant sa mise en ligne.', 'Relire la page'],
+        'publier_seul' => ['Relis la page entière avant sa mise en ligne.', 'Relire la page'],
     ];
 
     public function __construct(private VerifierRepresentationSite $representation) {}
@@ -74,7 +82,7 @@ final class OuvrirDemande
         }
         [$phrase, $bouton] = $ligne->enEchec
             ? ['La mise en ligne est faite, mais la page publique ne la montre pas encore. Le contrôle recommence tout seul.', 'Ouvrir l’historique']
-            : self::AILLEURS[$source];
+            : ($source === 'premiere' ? self::PAGE[$ligne->geste] ?? [null, 'Relire la page'] : self::AILLEURS[$source]);
         $principal = $ligne->empechement || ! $ligne->adresse ? null : new Geste($bouton, $emportee->sur($ligne->adresse), lien: true);
         if ($principal && $source === 'messages') {
             [$phrase, $principal] = $this->message($id, $acteur, $phrase, $principal, $emportee);

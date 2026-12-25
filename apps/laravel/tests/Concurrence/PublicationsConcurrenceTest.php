@@ -2,12 +2,16 @@
 
 use App\Actions\Formations\ContenuFormation;
 use App\Actions\Formations\ProposerFormation;
+use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\ProposerHoraires;
+use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Pages\TraiterProposition;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
+use App\Enums\Publication;
+use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\CampusSectionProposal;
@@ -134,4 +138,45 @@ test('une publication faite pendant un contrôle l’emporte sur la page déjà 
         ->and($this->resultat($controle))->toMatchArray(['ok' => true, 'valeur' => ['en_ligne' => false]])
         ->and($premier->fresh()->status)->toBe('remplacee')->and($premier->fresh()->observed_at)->toBeNull()
         ->and($second->fresh()->status)->toBe('diffusee')->and($second->fresh()->check_attempts)->toBe(0);
+});
+
+/** Une page entière chez l'école, pas encore en ligne ; `$fondateur` l'a préparée. */
+function pageChezEcole(): array
+{
+    $site = Campus::factory()->create(['city' => 'Brazzaville', 'landmark' => 'Portail bleu']);
+    CampusCycle::factory()->for($site)->create(['cycle' => 'primaire']);
+    $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $fondateur = agentInterne('fondateur');
+    $page = app(PublierBrouillon::class)->preparer($fondateur, $site->id, ['source_origin' => 'relais', 'source_label' => 'Relevé fictif', 'scope_note' => 'Page entière', 'reason' => 'Essai', 'propositions' => []]);
+    app(FaireConfirmerPage::class)->envoyer($fondateur, $site->id, $page->id, 1);
+
+    return [$site, $direction, $fondateur, $page->refresh()];
+}
+
+test('deux personnes de l’école répondent en même temps à la page entière : une seule réponse compte', function () {
+    [$site, $direction, , $page] = pageChezEcole();
+    $responsable = SchoolMembership::factory()->gestionnaire($site)->create(['role' => RoleEcole::ResponsableDePage]);
+    $reponse = fn (SchoolMembership $mandat, array $champs): array => ['repondre-page', ['acteur' => $mandat->user_id, 'mandat' => $mandat->id, 'site' => $site->id, 'page' => $page->id, 'champs' => $champs + ['revision' => $page->revision]]];
+    $resultats = $this->jouerEnSimultane([$reponse($direction, ['geste' => 'confirmer']), $reponse($responsable, ['geste' => 'refuser', 'message' => 'Le repère est faux.'])]);
+    $ok = array_column($resultats, 'ok');
+    $page->refresh();
+    expect(array_filter($ok))->toHaveCount(1, json_encode($resultats))
+        ->and($resultats[$ok[0] ? 1 : 0]['classe'])->toBe(ValidationException::class)
+        ->and($page->status)->toBe($ok[0] ? 'confirmee' : 'refusee')
+        ->and($page->confirmed_by)->toBe($ok[0] ? $direction->user_id : null)
+        ->and($page->revision)->toBe(3)
+        ->and($site->fresh()->publication)->toBe(Publication::Brouillon);
+});
+
+test('l’école retire son accord pendant que NTanova publie : la page paraît avec son accord, ou ne paraît pas', function () {
+    [$site, $direction, $fondateur, $page] = pageChezEcole();
+    app(FaireConfirmerPage::class)->repondre($direction->user, $site->id, $page->id, $direction->id, ['geste' => 'confirmer', 'revision' => $page->revision]);
+    $resultats = $this->jouerEnSimultane([
+        ['publier-page', ['acteur' => $fondateur->id, 'page' => $page->id, 'revision' => 3]],
+        ['repondre-page', ['acteur' => $direction->user_id, 'mandat' => $direction->id, 'site' => $site->id, 'page' => $page->id, 'champs' => ['geste' => 'annuler', 'revision' => 3]]],
+    ]);
+    expect(array_filter(array_column($resultats, 'ok')))->toHaveCount(1, json_encode($resultats));
+    $publiee = $resultats[0]['ok'];
+    expect($site->fresh()->publication)->toBe($publiee ? Publication::Publiee : Publication::Brouillon)
+        ->and($page->fresh()->status)->toBe($publiee ? 'publiee' : 'refusee');
 });

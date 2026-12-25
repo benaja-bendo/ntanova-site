@@ -60,7 +60,7 @@
         @if ($enLigne)
             <a href="{{ $site->adressePublique() }}/">Voir la page publique</a> ·
         @elseif (! $mandat)
-            <a href="{{ $garder(route('admin.catalogue.publier.voir', $site)) }}">Préparer la première publication</a> ·
+            <a href="{{ $garder(route('admin.catalogue.publier.voir', $site)) }}">Préparer {{ $site->miseEnLigne() }}</a> ·
         @endif
         <a href="#suivi">{{ $mandat ? 'Vos demandes' : 'Suivi des propositions' }}</a>
     </p>
@@ -80,7 +80,7 @@
 
     @if ($blocage)<x-ui.message>{{ $blocage }}</x-ui.message>@endif
 
-    <h2>Actuellement publié</h2>
+    <h2>{{ $enLigne ? 'Actuellement publié' : 'Dans le brouillon' }}</h2>
     @if ($rubrique === 'identite')
         <article class="dossier">
             <p><strong>Établissement :</strong> {{ $ecole->name }}@if ($ecole->acronym) ({{ $ecole->acronym }})@endif · {{ Enseignement::TYPES[$ecole->kind] ?? 'Statut non indiqué' }}</p>

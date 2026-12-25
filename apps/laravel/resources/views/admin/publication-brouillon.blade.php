@@ -1,9 +1,12 @@
 @use('App\Support\Demandes\Place')
 @use('App\Actions\Ecoles\VerifierRepresentationSite')
+@use('App\Actions\Pages\FaireConfirmerPage')
 @use('App\Actions\Rubriques\ComparerRubrique')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Actions\Rubriques\ElementRubrique')
 @use('App\Enums\Publication')
+@use('App\Models\CampusPublicationProposal')
+@use('App\Support\Demandes\QuiAgit')
 @use('App\Support\Enseignement')
 @php
     $acteur = auth()->user();
@@ -14,10 +17,13 @@
         'un niveau, une formation, un horaire ou un repère' => ! $diagnostic['criteres']['info_utile'],
         'un espace privé ouvert' => ! $diagnostic['criteres']['prive_ouvert'],
     ]));
-    $memeAuteur = $preparee?->author_id === $acteur->id;
-    $peutPublier = $memeAuteur ? ($peutPublierFondateur && $diagnostic['blocage_representation'] === null) : $peutDeciderEtPublier;
+    $peutPublier = in_array($qui?->geste, QuiAgit::PUBLIENT, true);
+    $peutEnvoyer = $qui?->geste === 'envoyer' && ! $personneNeRepond;
+    // Ce qui ferme vraiment la mise en ligne. Un compte, lui, se dit avec le bouton qui envoie la page.
+    $ferme = $diagnostic['blocage_representation'] === VerifierRepresentationSite::RELECTURE ? null : $diagnostic['blocage_representation'];
+    $refus = $reponse?->status === 'refusee' ? (Arr::last($reponse->echanges())['texte'] ?? null) : null;
 @endphp
-<x-mise-en-page :titre="'Première publication · '.$site->institution->name">
+<x-mise-en-page :titre="($site->public_number ? 'Retour en ligne · ' : 'Première publication · ').$site->institution->name">
     <p>
         <a class="lien-compte" href="{{ route('admin.catalogue.index') }}">Catalogue</a> ·
         <a href="{{ Place::garder(route('admin.rubriques.ma-page', $site)) }}">Compléter cette page</a>
@@ -30,17 +36,22 @@
         @if ($site->public_number) · nº {{ $site->public_number }}@endif
     </p>
 
-    {{-- Déjà préparée par cette personne : la suite se dit une fois, sous la page à relire. --}}
-    @if ($brouillon && $diagnostic['blocage_representation'] && ! ($preparee && $memeAuteur && $diagnostic['blocage_representation'] === VerifierRepresentationSite::RELECTURE))
-        <x-ui.message>{{ $diagnostic['blocage_representation'] }}</x-ui.message>
+    @if ($brouillon && $ferme)<x-ui.message>{{ $ferme }}</x-ui.message>@endif
+    @if ($brouillon && $aUnCompte && ! $ferme && ! $preparee && ! $depassee)
+        <p>Cette école a un compte. Tu prépares sa page, elle la confirme, puis tu la publies.</p>
+    @endif
+    @if ($brouillon && ! $preparee && $reponse?->status === 'refusee')
+        <x-ui.message><strong>L’école a refusé cette page le {{ Enseignement::date($reponse->updated_at) }}.</strong> @if ($refus)Sa raison : « {{ $refus }} »@endif Corrige, puis prépare la page de nouveau.</x-ui.message>
+    @elseif ($brouillon && ! $preparee && $reponse?->status === 'sans_reponse')
+        <x-ui.message>L’école n’a pas répondu en 30 jours. Prépare la page de nouveau pour la lui renvoyer.</x-ui.message>
     @endif
     @if ($brouillon)
-        <p class="ma-page-barre"><x-ui.bouton href="{{ $preparee ? '#publier' : '#preparation' }}">{{ match (true) { ! $preparee => 'Préparer la publication', $peutPublier => 'Relire et publier', default => 'Relire la page' } }}</x-ui.bouton></p>
+        <p class="ma-page-barre"><x-ui.bouton href="{{ $preparee ? '#publier' : '#preparation' }}">{{ match (true) { ! $preparee => 'Préparer la publication', $peutPublier => 'Relire et publier', $peutEnvoyer => 'Relire et envoyer à l’école', default => 'Relire la page' } }}</x-ui.bouton></p>
         @if ($manques)
             <x-ui.message>Il manque pour publier : {{ implode(' ; ', $manques) }}.</x-ui.message>
         @endif
         @if ($depassee)
-            <x-ui.message>Le brouillon a changé depuis la dernière préparation : prépare la publication de nouveau.</x-ui.message>
+            <x-ui.message>{{ $reponse && in_array($reponse->status, CampusPublicationProposal::ENVOYEES, true) ? FaireConfirmerPage::CHANGEE : 'Le brouillon a changé depuis la dernière préparation : prépare la publication de nouveau.' }}</x-ui.message>
         @endif
     @endif
 
@@ -63,18 +74,33 @@
             @endif
             @php($jour = $preparee->source_date ? Enseignement::date($preparee->source_date->toDateString()) : null)
             <p class="indication">Source : {{ $preparee->source_label }}@if ($jour && ! str_contains($preparee->source_label, $jour)), {{ $jour }}@endif<br>{{ $preparee->scope_note }}</p>
+            @if ($preparee->status === 'confirmee')
+                <p><x-ui.etat ton="publie">L’école a confirmé cette page le {{ Enseignement::date($preparee->updated_at) }}</x-ui.etat></p>
+            @elseif ($preparee->status === 'a_confirmer')
+                <p><strong>L’école lit cette page.</strong> Elle peut répondre jusqu’au {{ Enseignement::date($preparee->confirmation_due_at) }}. Rien n’est en ligne avant.</p>
+            @endif
             @if ($peutPublier)
+                @if ($preparee->status === 'a_confirmer')<p>Tu peux aussi la publier sans attendre : tu n’as rien écrit ici, ta relecture suffit.</p>@endif
                 <form method="post" action="{{ Place::garder(route('admin.catalogue.publier.decider', [$site, $preparee])) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $preparee->revision }}">
-                    @if ($memeAuteur)<input type="hidden" name="mode_fondateur" value="1">@endif
+                    @if ($qui->geste === 'publier_seul')<input type="hidden" name="mode_fondateur" value="1">@endif
                     <x-ui.confirmation name="confirmer">J’ai relu : la page peut paraître telle quelle.</x-ui.confirmation>
                     <button type="submit">Publier cette page</button>
                 </form>
-            @elseif ($memeAuteur && (! $peutPublierFondateur || $aUnCompte))
-                <x-ui.message>Tu as préparé cette publication : une autre personne habilitée doit la relire et la publier.</x-ui.message>
-            @elseif (! $diagnostic['blocage_representation'])
-                <x-ui.message>Tes droits actuels ne permettent pas de publier cette page.</x-ui.message>
+            @elseif ($personneNeRepond)
+                <x-ui.message>{{ VerifierRepresentationSite::PERSONNE }}</x-ui.message>
+                <p>{{ $manque }}</p>
+            @elseif ($peutEnvoyer)
+                <p>L’école lira cette page telle que les familles la verront, sans tes sources ni tes notes. Rien ne paraît avant son accord.</p>
+                <form method="post" action="{{ Place::garder(route('admin.catalogue.publier.envoyer', [$site, $preparee])) }}">
+                    @csrf
+                    <input type="hidden" name="revision" value="{{ $preparee->revision }}">
+                    <button type="submit">Envoyer à l’école</button>
+                </form>
+                <p class="indication">{{ $manque }}</p>
+            @elseif ($preparee->status !== 'a_confirmer' && $qui->attend && $qui->attend !== $ferme)
+                <x-ui.message>{{ $qui->attend }}</x-ui.message>
             @endif
         </x-ui.bloc>
     @elseif ($brouillon)
@@ -88,12 +114,13 @@
         @if ($preparee)
             <details class="dossier" id="preparation">
                 <summary>Préparer autrement</summary>
+                @if ($preparee->assistee())<p>Une nouvelle préparation remplace celle que l’école a reçue : elle devra lire la nouvelle.</p>@endif
                 @include('admin.publication.preparer')
             </details>
         @else
             <x-ui.bloc id="preparation" aria-labelledby="titre-preparer">
                 <h2 id="titre-preparer" class="mt-0">Préparer la publication</h2>
-                <p>Rien ne paraît à cette étape : tu reliras la page entière avant de publier.</p>
+                <p>Rien ne paraît à cette étape. Tu reliras ensuite la page entière{{ $aUnCompte ? ', puis tu l’enverras à l’école' : '' }}.</p>
                 @include('admin.publication.preparer')
             </x-ui.bloc>
         @endif

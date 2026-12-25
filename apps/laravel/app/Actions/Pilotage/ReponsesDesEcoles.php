@@ -5,6 +5,7 @@ namespace App\Actions\Pilotage;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\Campus;
+use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
@@ -23,7 +24,7 @@ final class ReponsesDesEcoles
 {
     private const MONTREES = 3;
 
-    /** @return array{attente: list<array{libelle: string, nombre: int, adresse: string}>, reponses: list<array{nom: string, changement: string, etat: string, quand: string, raison: ?string, adresse: string}>} */
+    /** @return array{attente: list<array{libelle: string, nombre: int, adresse: string}>, reponses: list<array{nom: string, changement: string, effet: string, etat: string, quand: string, raison: ?string, adresse: string}>} */
     public function lire(): array
     {
         $attente = [];
@@ -41,7 +42,7 @@ final class ReponsesDesEcoles
      * Les mêmes demandes pour une seule école, une par une : ce qu'elle doit faire, et ce que NTanova attend d'elle.
      *
      * @param  bool  $publier  Cette personne peut ouvrir l'écran d'un accord.
-     * @return array{attente: list<array{titre: string, etat: string, phrase: string, quand: string, question: ?string, adresse: ?string}>, reponses: list<array{nom: string, changement: string, etat: string, quand: string, raison: ?string, adresse: string}>}
+     * @return array{attente: list<array{titre: string, etat: string, phrase: string, quand: string, question: ?string, adresse: ?string}>, reponses: list<array{nom: string, changement: string, effet: string, etat: string, quand: string, raison: ?string, adresse: string}>}
      */
     public function pourSite(Campus $site, bool $publier): array
     {
@@ -69,7 +70,9 @@ final class ReponsesDesEcoles
         $la = fn (Builder $q): Builder => $q->whereIn('campus_id', Campus::query()->active()->when($site, fn ($lieu) => $lieu->whereKey($site?->id))->select('id'));
 
         return [
-            'a_confirmer' => ['ntanova', [$la(CampusSectionProposal::query()->where('status', 'a_confirmer')), $la(ProgramProposal::query()->with('formation')->where('status', 'a_confirmer')), $la(PublicationAgreement::query()->aConfirmer())]],
+            'a_confirmer' => ['ntanova', [$la(CampusSectionProposal::query()->where('status', 'a_confirmer')), $la(ProgramProposal::query()->with('formation')->where('status', 'a_confirmer')), $la(PublicationAgreement::query()->aConfirmer()),
+                // Une page changée depuis l'envoi est revenue chez NTanova : elle est dans la liste.
+                $la(CampusPublicationProposal::query()->where('status', 'a_confirmer')->whereRaw('not '.CampusPublicationProposal::changee()))]],
             // Une précision que NTanova se demande à elle-même est dans la liste, pas ici.
             'precision' => ['ecole', [$la(CampusSectionProposal::query()->pourEcole()->where('status', 'precision')), $la(ProgramProposal::query()->with('formation')->pourEcole()->where('status', 'precision')), $la(PageProposal::query()->where('status', 'precision'))]],
             'contactee' => ['ntanova', [$la(ProgramProposal::query()->with('formation')->where('status', 'contactee'))]],
@@ -87,6 +90,11 @@ final class ReponsesDesEcoles
                 'phrase' => $item->status === 'verifie' ? 'L’école doit le confirmer, ou le fondateur le publier.' : 'Déjà publié. L’école peut encore le confirmer.',
                 'quand' => Demande::depuis('Noté', $item->agreed_at, true),
                 'adresse' => $publier ? route('admin.accords.site', [$site, $item->section]) : null,
+            ],
+            $item instanceof CampusPublicationProposal => [
+                'titre' => 'La page entière, avant sa mise en ligne', 'etat' => $item->etat(), 'question' => null,
+                'phrase' => 'L’école lit sa page. Elle peut répondre jusqu’au '.Enseignement::date($item->confirmation_due_at).'. Rien n’est en ligne avant.',
+                'quand' => Demande::depuis('Envoyée', $item->updated_at, true), 'adresse' => route('admin.catalogue.publier.voir', $site),
             ],
             $item instanceof PageProposal => [
                 'titre' => 'Horaires : '.PageProposal::libelle($item->shifts), 'etat' => $item->etat(), 'question' => $question,
@@ -109,17 +117,23 @@ final class ReponsesDesEcoles
         };
     }
 
-    /** @return list<array{nom: string, changement: string, etat: string, quand: string, raison: ?string, adresse: string}> */
+    /** @return list<array{nom: string, changement: string, effet: string, etat: string, quand: string, raison: ?string, adresse: string}> */
     private function reponses(?Campus $site = null): array
     {
         $recentes = fn (string $modele, string|array $avec) => $modele::query()->chezEcole()->where('status', '!=', 'a_confirmer')->whereHas('campus', fn ($lieu) => $lieu->active())
             ->when($site, fn ($q) => $q->where('campus_id', $site?->id))->with($avec)->orderByDesc('updated_at')->limit(self::MONTREES)->get();
 
         return $recentes(CampusSectionProposal::class, 'campus.institution')->toBase()
-            ->merge($recentes(ProgramProposal::class, ['campus.institution', 'formation'])->toBase())->sortByDesc('updated_at')->take(self::MONTREES)
-            ->map(fn (CampusSectionProposal|ProgramProposal $item): array => [
+            ->merge($recentes(ProgramProposal::class, ['campus.institution', 'formation'])->toBase())
+            ->merge($recentes(CampusPublicationProposal::class, 'campus.institution')->toBase())->sortByDesc('updated_at')->take(self::MONTREES)
+            ->map(fn (CampusSectionProposal|ProgramProposal|CampusPublicationProposal $item): array => [
                 'nom' => $item->campus->institution->name,
-                'changement' => Str::limit($item instanceof ProgramProposal ? ElementFormation::resume($item) : ContenuRubrique::resume($item), 90),
+                'changement' => Str::limit(match (true) {
+                    $item instanceof ProgramProposal => ElementFormation::resume($item),
+                    $item instanceof CampusPublicationProposal => 'La page entière, avant sa mise en ligne',
+                    default => ContenuRubrique::resume($item),
+                }, 90),
+                'effet' => $item instanceof CampusPublicationProposal ? 'Rien n’est paru' : 'La page n’a pas changé',
                 'etat' => $item->etat(),
                 'quand' => Demande::depuis('Reçue', $item->updated_at, true),
                 'raison' => $item->status === 'refusee' ? (Arr::last($item->dialogue ?? [], fn (array $e): bool => $e['geste'] === 'refuser')['texte'] ?? null) : null,

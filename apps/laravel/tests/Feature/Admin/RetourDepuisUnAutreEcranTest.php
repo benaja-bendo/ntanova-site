@@ -111,7 +111,7 @@ test('décider sur un autre écran ramène à la liste : même filtre, même end
     'une candidature' => ['candidatures', 'attente', 'verifier', 'Voir la candidature', 'Accepter la candidature', [], 'Décision enregistrée.'],
     'une aide' => ['assistance', 'ouverte', 'verifier', 'Ouvrir la demande', 'Répondre dans Mon compte', ['reponse' => 'confirmation'], 'Demande mise à jour.'],
     'un accès' => ['acces', 'transmise', 'verifier', 'Ouvrir la demande', 'Répondre dans Mon compte', ['reponse' => 'confirmation'], 'Demande mise à jour.'],
-    'une première page' => ['premiere', '', 'relire', 'Relire la page', 'Publier cette page', ['confirmer' => '1'], 'Première publication effectuée'],
+    'une première page' => ['premiere', '', 'relire', 'Relire la page', 'Publier cette page', ['confirmer' => '1'], 'Page mise en ligne'],
     'un accord noté' => ['accords', 'note_sans_compte', 'publier', 'Ouvrir cet accord', 'Publier sur la page', [], 'C’est publié.'],
     'un accord annulé' => ['accords', 'note_sans_compte', 'publier', 'Ouvrir cet accord', 'Annuler cet accord', [], 'Accord annulé.'],
 ]);

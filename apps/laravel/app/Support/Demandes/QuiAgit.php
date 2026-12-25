@@ -141,12 +141,51 @@ final readonly class QuiAgit
         };
     }
 
-    /** La première publication se relit et se décide sur son écran, d'un seul geste. Son auteur ne la publie que si personne ne représente l'école. @param array<string, mixed> $droits */
+    /** Les gestes qui mettent une page entière en ligne : une deuxième personne, le fondateur sans école, le fondateur après l'école. */
+    public const PUBLIENT = ['publier', 'publier_seul', 'publier_apres_ecole'];
+
+    /**
+     * Une page entière avant sa mise en ligne. L'écran, la liste et l'action lisent cette règle, et elle seule.
+     *
+     * @param  array<string, mixed>  $droits  Ceux de `droits()`, de `VerifierRepresentationSite::parSite()`, et `depassee` : la page a changé, ou le oui de l'école ne vaut plus.
+     */
     public static function premiere(CampusPublicationProposal $item, User $acteur, array $droits): self
     {
-        $peut = $item->author_id === $acteur->id ? $droits['peutPublierFondateur'] && ($droits['sansRepresentation'] ?? false) : $droits['decision'] && $droits['publication'];
+        $peut = fn (string $droit): bool => (bool) ($droits[$droit] ?? false);
+        $sansEcole = $peut('sansRepresentation') && ! $item->assistee();
+        if ($peut('depassee') || ($item->assistee() && $peut('sansRepresentation'))) {
+            return self::si($peut('relecture'), 'preparer', 'Une autre personne doit préparer la page de nouveau : elle a changé.');
+        }
+        if ($peut('decision') && $peut('publication') && ! $item->participe($acteur)) {
+            return new self('publier');
+        }
+        if ($sansEcole && $peut('peutPublierFondateur')) {
+            return new self('publier_seul');
+        }
+        $manque = self::pourquoiPasPublier($item, $acteur, $droits);
 
-        return self::si($droits['relecture'] && $peut, 'relire', $droits['decision'] && $item->author_id !== $acteur->id ? self::PUBLIER : self::DECIDER);
+        return match (true) {
+            ! empty($droits['blocage']) => new self(null, $droits['blocage']),
+            $item->status === 'confirmee' => self::si($peut('peutPublierFondateur') && $peut('ecoleConfirmePage'), 'publier_apres_ecole', $manque),
+            $item->status === 'a_confirmer' => new self(null, 'L’école lit cette page : rien à faire avant sa réponse.'),
+            $peut('ecoleConfirmePage') => self::si($peut('relecture') && ($item->author_id === $acteur->id || $peut('decision')), 'envoyer', 'La personne qui a préparé cette page doit l’envoyer à l’école.'),
+            default => new self(null, $manque),
+        };
+    }
+
+    /** Ce qui manque à cette personne pour publier la page, jamais « une autre personne » sans dire laquelle. @param array<string, mixed> $droits */
+    public static function pourquoiPasPublier(CampusPublicationProposal $item, User $acteur, array $droits): string
+    {
+        if (! $droits['publication'] || ! $droits['decision']) {
+            return 'Il te manque le droit de publier : le fondateur ou un administrateur doit le faire.';
+        }
+        $part = $item->author_id === $acteur->id ? 'Tu as préparé cette page' : 'Tu as écrit une partie de cette page';
+
+        return $part.match (true) {
+            $item->status === 'confirmee' => '. L’école l’a confirmée : le fondateur, ou une personne qui peut publier et n’a rien écrit ici, doit la publier.',
+            (bool) ($droits['ecoleConfirmePage'] ?? false) => '. Sans attendre l’école, une personne qui peut publier, et qui n’a rien écrit ici, peut la mettre en ligne.',
+            default => '. Une personne qui peut publier, et qui n’a rien écrit ici, doit la relire.',
+        };
     }
 
     private static function si(bool $peut, string $geste, string $sinon): self

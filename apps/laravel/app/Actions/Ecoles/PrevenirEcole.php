@@ -32,6 +32,12 @@ final class PrevenirEcole
         Notification::send($this->destinataires($site, $demande)->except($dejaPrevenus), new CorrectionAConfirmer($site->id, $site->institution->name));
     }
 
+    /** La page entière attend l'école : chaque version envoyée se dit, même le même jour, car la précédente ne vaut plus. @param Collection<int,User> $destinataires */
+    public function pageEntiere(Campus $site, Collection $destinataires): void
+    {
+        Notification::send($destinataires, new CorrectionAConfirmer($site->id, $site->institution->name, page: true));
+    }
+
     /** NTanova vient d'ôter une information sans attendre : l'école l'apprend tout de suite. */
     public function retrait(Campus $site, string $quoi, User $auteur, bool $commun = false): void
     {

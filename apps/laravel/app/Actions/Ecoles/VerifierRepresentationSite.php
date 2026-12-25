@@ -31,8 +31,11 @@ final class VerifierRepresentationSite
         'invitation' => 'Une invitation attend la réponse de cette école. Attends sa réponse, ou annule l’invitation.',
     ];
 
-    /** Avant la première mise en ligne, le compte de l'école ne ferme rien : il demande une deuxième personne ici. */
-    public const RELECTURE = 'Cette école a un compte : une autre personne de NTanova doit relire sa page avant qu’elle paraisse.';
+    /** Avant la mise en ligne, le compte de l'école ne ferme rien : elle confirme, ou une deuxième personne d'ici relit. */
+    public const RELECTURE = 'Cette école a un compte : elle doit confirmer sa page avant qu’elle paraisse.';
+
+    /** L'école a un compte, mais personne ne peut répondre en ce moment. */
+    public const PERSONNE = 'Personne dans cette école ne peut confirmer sa page aujourd’hui : son accès est suspendu, pas encore ouvert, ou ne couvre pas toute la page.';
 
     /** Un accès suspendu ou à venir reste un compte : personne ne décide à la place de cette école. */
     public function aUnCompte(Campus $site): bool
@@ -102,7 +105,7 @@ final class VerifierRepresentationSite
     }
 
     /**
-     * Un compte ne bloque pas la saisie : en ligne, la correction part chez l'école ; avant, une autre personne relit la page. Un désaccord, lui, se dit encore avant.
+     * Un compte ne bloque pas la saisie : en ligne, la correction part chez l'école ; avant, c'est la page entière. Un désaccord, lui, se dit encore avant.
      *
      * @param  Collection<int,Campus>  $sites
      * @param  array<string,?string>  $natures
@@ -157,7 +160,7 @@ final class VerifierRepresentationSite
      * Ce que demandent les écrans pour choisir un bouton : l'école confirme-t-elle, ou personne ne la représente-t-il ?
      *
      * @param  Collection<int,Campus>  $sites
-     * @return array<string,array{sansRepresentation: bool, ecoleConfirme: bool, blocage: ?string}>
+     * @return array<string,array{sansRepresentation: bool, ecoleConfirme: bool, ecoleConfirmePage: bool, blocage: ?string}>
      */
     public function parSite(Collection $sites): array
     {
@@ -167,6 +170,8 @@ final class VerifierRepresentationSite
         return $sites->mapWithKeys(fn (Campus $site): array => [$site->id => [
             'sansRepresentation' => $natures[$site->id] === null,
             'ecoleConfirme' => $natures[$site->id] === 'compte' && $this->enLigne($site),
+            // Hors ligne, c'est la page entière qui passe par l'école ; un désaccord ouvert ferme ce chemin.
+            'ecoleConfirmePage' => $natures[$site->id] === 'compte' && ! $this->enLigne($site) && $bloquantes[$site->id] === null,
             'blocage' => self::MOTIFS[$bloquantes[$site->id] ?? ''] ?? null,
         ]])->all();
     }

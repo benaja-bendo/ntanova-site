@@ -3,9 +3,18 @@
 <x-mise-en-page :mandat="$mandat" :titre="$mandat->institution->name" :ecole="$mandat->institution">
     <x-contexte :mandat="$mandat" :nom="false"/>
 
-    @if ($aConfirmer->isNotEmpty() || $accordsAConfirmer->isNotEmpty())
+    @if ($aConfirmer->isNotEmpty() || $accordsAConfirmer->isNotEmpty() || $pagesALire->isNotEmpty())
         <section aria-labelledby="titre-a-confirmer">
             <h2 id="titre-a-confirmer">À confirmer</h2>
+            @if ($pagesALire->isNotEmpty())
+                <p>NTanova a préparé la page de votre école. Les familles ne la verront pas avant votre réponse.</p>
+            @endif
+            @foreach ($sites->whereIn('id', $pagesALire->keys()) as $site)
+                <x-ui.ligne href="{{ AdressesEcole::maPage($site, $mandat) }}">
+                    <strong>Lire votre page et répondre</strong>
+                    @if ($sites->count() > 1)<span>{{ $site->displayName($sites) }}</span>@endif
+                </x-ui.ligne>
+            @endforeach
             @if ($aConfirmer->isNotEmpty())
                 <p>NTanova a préparé une correction pour votre page. Rien ne change sans votre accord.</p>
             @endif
@@ -62,6 +71,10 @@
                         <a href="{{ AdressesEcole::rubrique($site, 'admissions', $mandat) }}">Admissions</a>
                     </p>
                 @else
+                    @if ($pagesProposees->has($site->id))
+                        <p><x-ui.etat ton="incomplet">Page pas encore en ligne</x-ui.etat></p>
+                        <div class="ma-page-barre"><x-ui.bouton href="{{ AdressesEcole::maPage($site, $mandat) }}" second>Voir où en est ma page</x-ui.bouton></div>
+                    @endif
                     <x-ui.ligne href="{{ route('horaires.fiche', [$mandat, $site]) }}">
                         <strong>{{ $site->displayName($sites) }}</strong>
                         <span>Horaires et suivi des demandes</span>

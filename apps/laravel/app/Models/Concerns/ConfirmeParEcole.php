@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Actions\Pages\ConflitElement;
+use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\Enseignement;
@@ -133,13 +134,24 @@ trait ConfirmeParEcole
     public function noterAccordDeEcole(User $acteur, SchoolMembership $mandat): void
     {
         if (! $this->confirmation_due_at?->isFuture()) {
-            throw ValidationException::withMessages(['demande' => 'Le délai de 30 jours est passé : la page ne change pas. NTanova peut vous renvoyer cette correction.']);
+            throw ValidationException::withMessages(['demande' => 'Le délai de 30 jours est passé : la page ne change pas. NTanova peut vous renvoyer cette demande.']);
         }
         $this->confirmed_by = $acteur->id;
         $this->membership_id = $mandat->id;
         $this->membership_revision = $mandat->revision;
         $this->function_revision = $mandat->fonction?->revision;
         $this->status = 'confirmee';
+    }
+
+    /** L'accès qui a servi à répondre, s'il vaut encore tel quel : suspendu, terminé ou modifié depuis, il ne porte plus la réponse. */
+    public function mandatEncoreValable(?User $auteur): ?SchoolMembership
+    {
+        $actif = $auteur ? SchoolMembership::query()->disponibles($auteur)->sharedLock()->find($this->membership_id) : null;
+        if ($actif?->school_function_id) {
+            $actif->setRelation('fonction', SchoolFunction::query()->sharedLock()->findOrFail($actif->school_function_id));
+        }
+
+        return $actif && $actif->revision === $this->membership_revision && $actif->fonction?->revision === $this->function_revision ? $actif : null;
     }
 
     /** @param array<string,mixed> $champs */

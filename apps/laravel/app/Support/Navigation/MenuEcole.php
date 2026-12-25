@@ -3,8 +3,10 @@
 namespace App\Support\Navigation;
 
 use App\Enums\PermissionEcole;
+use App\Enums\Publication;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
+use App\Models\CampusPublicationProposal;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\AdressesEcole;
@@ -13,7 +15,7 @@ use Illuminate\Http\Request;
 /** Le menu de la fonction ouverte : jamais celui d'une autre école, ni d'une autre fonction de la même personne. */
 final class MenuEcole
 {
-    private const MA_PAGE = ['ecole.page.hub', 'ecole.page.rubrique', 'ecole.page.rubrique.*', 'ecole.page.formations', 'ecole.page.formations.*', 'ecole.page.apercu', 'ecole.page.historique',
+    private const MA_PAGE = ['ecole.page.hub', 'ecole.page.proposee.*', 'ecole.page.rubrique', 'ecole.page.rubrique.*', 'ecole.page.formations', 'ecole.page.formations.*', 'ecole.page.apercu', 'ecole.page.historique',
         'ecole.page.accords.*', 'ecole.page.confirmer', 'ecole.ma-page', 'ecole.ma-page.*', 'ecole.rubriques.*', 'ecole.formations.*', 'accords.*', 'horaires.*'];
 
     private const EQUIPE = ['ecole.page.equipe.*', 'equipe.*', 'ecole.page.fonctions.*', 'fonctions.*', 'ecole.page.invitations.*', 'ecole.invitations.*'];
@@ -28,6 +30,10 @@ final class MenuEcole
         $lignes = [['accueil', 'Accueil', $adresses['espace'], 'accueil', ['ecole.page.espace', 'ecole.espace']]];
         if ($site !== null) {
             $lignes[] = ['page', 'Ma page', $adresses['page'], 'ecole', self::MA_PAGE];
+        } elseif ($proposee = Campus::query()->visiblesPar($compte, $mandat, PermissionEcole::ProposerSite)->where('publication', Publication::Brouillon)
+            ->whereIn('id', CampusPublicationProposal::query()->pourEcole()->select('campus_id'))->orderBy('label')->orderBy('id')->first()) {
+            // Pas encore en ligne, mais déjà préparée : l'école la lit et répond au même endroit qu'ensuite.
+            $lignes[] = ['page', 'Ma page', AdressesEcole::maPage($proposee, $mandat), 'ecole', self::MA_PAGE];
         } elseif ($brouillon = Campus::query()->visiblesPar($compte, $mandat)->orderBy('label')->orderBy('id')->first()) {
             // Une école sans page en ligne, ou une fonction qui la lit sans la changer : ses horaires et leur suivi.
             $lignes[] = ['page', 'Horaires', route('horaires.fiche', [$mandat, $brouillon]), 'horloge', self::MA_PAGE];

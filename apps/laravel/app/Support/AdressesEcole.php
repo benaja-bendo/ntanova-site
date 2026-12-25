@@ -116,6 +116,16 @@ final class AdressesEcole
         return route('ecole.ma-page', [$mandat, $site]);
     }
 
+    /** La réponse de l'école à sa page entière, avant la mise en ligne : « repondre », ou « photo » pour voir une photo proposée. */
+    public static function pageProposee(Campus $site, SchoolMembership $mandat, string $geste, string $id): string
+    {
+        $cle = $geste === 'photo' ? 'rubrique' : 'proposition';
+
+        return $site->public_number
+            ? route('ecole.page.proposee.'.$geste, self::parametresSite($site, $mandat, [$cle => $id]))
+            : route('ecole.ma-page.proposee.'.$geste, ['mandat' => $mandat->id, 'site' => $site->id, $cle => $id]);
+    }
+
     public static function apercuFamille(Campus $site, ?SchoolMembership $mandat = null): string
     {
         if ($mandat === null) {

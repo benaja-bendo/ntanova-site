@@ -201,6 +201,12 @@ class Campus extends Model
         }
     }
 
+    /** Comment nommer la mise en ligne d'une page hors ligne : elle a déjà son numéro si elle a paru une fois. */
+    public function miseEnLigne(): string
+    {
+        return $this->public_number ? 'le retour en ligne' : 'la première publication';
+    }
+
     /**
      * Le nom à afficher : le libellé, sinon « Quartier, Ville », sinon la ville, sinon le numéro (jamais l'identifiant).
      * Dans une liste, deux lieux d'une école au même nom se distinguent par leur numéro. Aucune requête.

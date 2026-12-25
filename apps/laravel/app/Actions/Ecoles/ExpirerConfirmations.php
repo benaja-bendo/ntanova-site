@@ -3,6 +3,7 @@
 namespace App\Actions\Ecoles;
 
 use App\Actions\Rubriques\ContenuRubrique;
+use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\ProgramProposal;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ final class ExpirerConfirmations
     public function handle(): int
     {
         $fermees = 0;
-        foreach ([CampusSectionProposal::class, ProgramProposal::class] as $modele) {
+        foreach ([CampusSectionProposal::class, ProgramProposal::class, CampusPublicationProposal::class] as $modele) {
             $modele::query()->sansReponse()->pluck('id')->each(function (string $id) use ($modele, &$fermees): void {
                 DB::transaction(function () use ($modele, $id, &$fermees): void {
                     $item = $modele::query()->sansReponse()->lockForUpdate()->find($id);

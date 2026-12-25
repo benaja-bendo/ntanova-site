@@ -16,7 +16,9 @@ use App\Actions\Mandats\AccorderMandat;
 use App\Actions\Mandats\RetablirMandat;
 use App\Actions\Mandats\RetirerMandat;
 use App\Actions\Mandats\SuspendreMandat;
+use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\ProposerHoraires;
+use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Pages\PublierHoraires;
 use App\Actions\Pages\TraiterProposition;
 use App\Actions\Rubriques\ConstaterRubrique;
@@ -85,6 +87,8 @@ class ActeurConcurrent
                 User::findOrFail($a['auteur']), $a['mandat'], $a['site'], $a['envoi'], 0, $a['horaires'] ?? ['matin']
             )->id],
             'publier-horaires' => ['fait' => app(PublierHoraires::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 2) === null],
+            'repondre-page' => ['geste' => app(FaireConfirmerPage::class)->repondre(User::findOrFail($a['acteur']), $a['site'], $a['page'], $a['mandat'], $a['champs'])],
+            'publier-page' => ['numero' => app(PublierBrouillon::class)->deciderEtPublier(User::findOrFail($a['acteur']), $a['page'], $a['revision'])->public_number],
             'retirer-horaires' => ['fait' => app(TraiterProposition::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 'retirer', 2, null, $a['mandat'], $a['site']) === null],
             'publier-rubrique' => ['fait' => app(PublierRubrique::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['demande'], 2) === null],
             'publier-formation-fondateur' => ['fait' => app(PublierFormation::class)->publierParFondateur(User::findOrFail($a['acteur']), $a['site'], $a['preuve']) === null],

@@ -47,7 +47,7 @@
                     <h3>{{ $reponse['changement'] }}</h3>
                     <p><x-ui.etat>{{ $reponse['etat'] }}</x-ui.etat></p>
                     @if ($reponse['raison'])<p data-texte-envoye>Sa raison : « {{ $reponse['raison'] }} »</p>@endif
-                    <p class="indication">{{ $reponse['quand'] }}. La page n’a pas changé.</p>
+                    <p class="indication">{{ $reponse['quand'] }}. {{ $reponse['effet'] }}.</p>
                 </article>
             @endforeach
         @endif

@@ -163,7 +163,8 @@ final class DemandesATraiter
             return $site === null ? $lues : $this->duSite($lues, $source, $site);
         };
         $branches = [
-            $branche($ouPrecision(CampusSectionProposal::query(), $corrections)->whereIn('campus_id', $actif), 'rubriques',
+            // Une rubrique contenue dans la page que l'école lit, ou vient de confirmer, se décide avec cette page.
+            $branche($ouPrecision(CampusSectionProposal::query(), $corrections)->whereIn('campus_id', $actif)->whereRaw('not '.CampusPublicationProposal::contient('campus_section_proposals.id')), 'rubriques',
                 "case when urgent and status = 'envoyee' then 'verifier' else {$etat} end", 'case when urgent then '.self::RETRAIT.' else '.self::CORRECTION.' end', $avecEcole(CampusSectionProposal::class)),
             // Une formation acceptée ne se publie que sur une page déjà en ligne : avant, il n'y a rien à faire.
             $branche($ouPrecision(ProgramProposal::query(), [...$corrections, ...$preparees])
@@ -171,8 +172,12 @@ final class DemandesATraiter
             $branche(PageProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'horaires', $etat, self::CORRECTION, $avecEcole(PageProposal::class)),
             $branche(PublicationAgreement::query()->whereIn('status', $visibles(['soumis' => $peut('decider'), 'verifie' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
                 ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->where('status', 'verifie')->select('id'))->whereIn('campus_id', $actif), 'accords', $etat, self::CORRECTION, 'coalesce(confirmed_at, created_at)'),
-            $branche(CampusPublicationProposal::query()->whereIn('status', $visibles(['preparee' => $peut('relire'), 'acceptee' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
-                ->whereIn('campus_id', $actif), 'premiere', $etat, self::CORRECTION),
+            // Chez l'école, une page n'attend plus NTanova, sauf si elle a changé depuis : il faut alors la préparer de nouveau.
+            $branche(CampusPublicationProposal::query()->where(fn (Builder $q) => $q
+                ->whereIn('status', $visibles(['preparee' => $peut('relire'), 'acceptee' => $peut('publier'), 'confirmee' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
+                ->when($peut('relire'), fn (Builder $r) => $r->orWhere(fn (Builder $d) => $d->depassees())))
+                ->whereIn('campus_id', $actif), 'premiere',
+                "case when status in ('a_confirmer', 'confirmee') and ".CampusPublicationProposal::changee()." then 'relire' else {$etat} end", self::CORRECTION, $this->attente(CampusPublicationProposal::class, ['confirmer'])),
         ];
         if ($peut('decider')) {
             $branches[] = $branche(SchoolReport::query()->whereIn('status', ['soumis', 'examen']), 'releves', "'relire'", self::RELEVE,

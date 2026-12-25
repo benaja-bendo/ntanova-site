@@ -6,6 +6,7 @@ use App\Actions\Rubriques\ContenuRubrique;
 use App\Enums\Publication;
 use App\Enums\RubriquePublique;
 use App\Models\Campus;
+use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
@@ -128,8 +129,9 @@ final class RubriquesDuDossier
             // Ce qui attend NTanova passe devant : c'est ce que la personne peut faire avancer.
             $dit[$cle] = $chezEcole && ($dit[$cle] ?? true);
         };
-        foreach (CampusSectionProposal::query()->where('campus_id', $site->id)->whereIn('status', CampusSectionProposal::EN_COURS)->get(['id', 'section', 'status', 'membership_id']) as $item) {
-            $noter($item->section, $item->status === 'a_confirmer' || ($item->status === 'precision' && $item->membership_id !== null));
+        foreach (CampusSectionProposal::query()->where('campus_id', $site->id)->whereIn('status', CampusSectionProposal::EN_COURS)
+            ->select(['id', 'section', 'status', 'membership_id'])->selectRaw(CampusPublicationProposal::contient('campus_section_proposals.id', 'a_confirmer').' as lue_par_ecole')->get() as $item) {
+            $noter($item->section, $item->status === 'a_confirmer' || $item->getAttribute('lue_par_ecole') || ($item->status === 'precision' && $item->membership_id !== null));
         }
         foreach (ProgramProposal::query()->where('campus_id', $site->id)->whereIn('status', [...ProgramProposal::EN_PREPARATION, ...ProgramProposal::EN_COURS])->get(['id', 'status', 'membership_id']) as $item) {
             $noter('formations', in_array($item->status, ['a_confirmer', 'contactee'], true) || ($item->status === 'precision' && $item->membership_id !== null));

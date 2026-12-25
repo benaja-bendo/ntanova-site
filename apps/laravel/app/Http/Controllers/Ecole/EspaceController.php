@@ -5,13 +5,16 @@ namespace App\Http\Controllers\Ecole;
 use App\Actions\Ecoles\AccesEcoles;
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Pages\ConfirmerFiche;
+use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Scolarite\PerimetreScolaire;
 use App\Enums\PermissionEcole;
+use App\Enums\Publication;
 use App\Enums\RoleEcole;
 use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
 use App\Models\AccessCase;
 use App\Models\Campus;
+use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\Institution;
 use App\Models\PageProposal;
@@ -27,6 +30,8 @@ use Illuminate\Http\Request;
 
 class EspaceController extends Controller
 {
+    public function __construct(private FaireConfirmerPage $confirmation) {}
+
     public function entree(Request $request, AccesEcoles $acces): View|RedirectResponse
     {
         $fonctions = $acces->fonctions($request->user());
@@ -126,6 +131,12 @@ class EspaceController extends Controller
             ->flatMap(fn (string $modele) => $modele::query()->whereIn('campus_id', $sitesFormations)->where('status', 'a_confirmer')->pluck('campus_id'))
             ->countBy();
 
+        // Une page pas encore en ligne : l'école la lit en entier avant qu'elle paraisse, et retrouve ici où elle en est.
+        $pagesProposees = Campus::query()->visiblesPar($compte, $actif, PermissionEcole::ProposerSite)->where('publication', Publication::Brouillon)->get()
+            ->mapWithKeys(fn (Campus $site): array => [$site->id => $this->confirmation->pourEcole($compte, $actif, $site->id)[1] ?? null])->filter();
+        $pagesALire = $pagesProposees->filter(fn (CampusPublicationProposal $page): bool => $page->status === 'a_confirmer' && $page->confirmation_due_at->isFuture()
+            && ! $this->confirmation->depassee($page, $page->campus));
+
         // Ces accords suivent un autre droit que les rubriques : seule la personne qui peut les donner les confirme.
         $accordsAConfirmer = collect(RubriquePublique::cases())
             ->flatMap(fn (RubriquePublique $section) => PublicationAgreement::query()->aConfirmer()->where('section', $section)
@@ -159,6 +170,8 @@ class EspaceController extends Controller
             'sitesFormations' => $sitesFormations,
             'aConfirmer' => $aConfirmer,
             'accordsAConfirmer' => $accordsAConfirmer,
+            'pagesProposees' => $pagesProposees,
+            'pagesALire' => $pagesALire,
             'peutQuestions' => $peutQuestions,
             'questions' => $questionsATraiter,
             'questionsNonLues' => $questionsNonLues,

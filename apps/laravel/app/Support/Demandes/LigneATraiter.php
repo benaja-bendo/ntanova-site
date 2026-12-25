@@ -26,6 +26,8 @@ final readonly class LigneATraiter
         public ?int $numero = null,
         /** Publiée, mais la page ne la montre pas encore. */
         public bool $enEchec = false,
+        /** Pour une page entière : ce que cette personne peut en faire maintenant. */
+        public ?string $geste = null,
     ) {}
 
     public function attente(): string

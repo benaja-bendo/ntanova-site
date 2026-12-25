@@ -228,7 +228,8 @@ function pagesPrivees(): array
         'ecole.page.rubrique' => array_map(fn ($slug) => compact('slug'), array_values(CampusSectionProposal::SLUGS)),
     ];
     // Un fichier n'est pas une page, un lien de courrier renvoie ailleurs ; l'application du relais a sa propre vérification.
-    $sansPage = ['mon-compte.adresse.confirmer', 'admin.signalements.photo', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu', 'relais'];
+    $sansPage = ['mon-compte.adresse.confirmer', 'admin.signalements.photo', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu',
+        'ecole.page.proposee.photo', 'ecole.ma-page.proposee.photo', 'relais'];
 
     $liste = [];
     $pages = collect(Route::getRoutes()->getRoutesByMethod()['GET'])

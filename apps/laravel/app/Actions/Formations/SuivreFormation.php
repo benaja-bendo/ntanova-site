@@ -7,7 +7,6 @@ use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\ConflitElement;
 use App\Models\Campus;
 use App\Models\ProgramProposal;
-use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\Demandes\Motif;
@@ -204,12 +203,8 @@ final class SuivreFormation
 
             return;
         }
-        $actif = $auteur ? SchoolMembership::query()->disponibles($auteur)->sharedLock()->find($item->membership_id) : null;
-        if ($actif?->school_function_id) {
-            $actif->setRelation('fonction', SchoolFunction::query()->sharedLock()->findOrFail($actif->school_function_id));
-        }
-        if (! $actif || $actif->revision !== $item->membership_revision || $actif->fonction?->revision !== $item->function_revision
-            || ! $auteur->can('propose', [Campus::findOrFail($item->campus_id), $actif])) {
+        $actif = $item->mandatEncoreValable($auteur);
+        if (! $actif || ! $auteur->can('propose', [Campus::findOrFail($item->campus_id), $actif])) {
             throw ValidationException::withMessages([
                 'mandat' => $item->assistee()
                     ? 'L’accès de la personne qui a confirmé a changé. Annule cette demande, puis prépare-la de nouveau : l’école la confirmera.'

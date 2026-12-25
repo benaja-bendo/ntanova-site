@@ -5,6 +5,7 @@ namespace App\Actions\Pilotage;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Messages\Formulaire;
+use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Enums\Role;
 use App\Models\AccessCase;
@@ -46,7 +47,7 @@ final class LignesATraiter
 
     private const MOTS = 70;
 
-    public function __construct(private VerifierRepresentationSite $representation) {}
+    public function __construct(private VerifierRepresentationSite $representation, private FaireConfirmerPage $confirmation) {}
 
     /**
      * @param  Collection<int,\stdClass>  $references  Source, identifiant et date, dans l'ordre voulu.
@@ -62,7 +63,8 @@ final class LignesATraiter
             }
         }
         // Ce que NTanova a écrit dépend de qui représente l'école : une lecture pour toutes.
-        $ecrites = array_filter($demandes, fn (Model $item): bool => ($item instanceof CampusSectionProposal || $item instanceof ProgramProposal || $item instanceof CampusPublicationProposal) && ! $item->getAttribute('membership_id'));
+        $ecrites = array_filter($demandes, fn (Model $item): bool => $item instanceof CampusPublicationProposal
+            || (($item instanceof CampusSectionProposal || $item instanceof ProgramProposal) && ! $item->getAttribute('membership_id')));
         $ecoles = $this->representation->parSite(EloquentCollection::make(array_map(fn (Model $item) => $item->getRelationValue('campus'), array_values($ecrites)))->filter()->unique('id'));
         $droits = QuiAgit::droits($gestes);
         $lignes = [];
@@ -88,7 +90,8 @@ final class LignesATraiter
             'formations' => ProgramProposal::query()->with(['campus.institution', 'formation']),
             'horaires' => PageProposal::query()->with('campus.institution'),
             'accords' => PublicationAgreement::query()->with('campus.institution'),
-            'premiere' => CampusPublicationProposal::query()->with('campus.institution'),
+            'premiere' => CampusPublicationProposal::query()->select('campus_publication_proposals.*')
+                ->selectRaw("(status in ('a_confirmer', 'confirmee') and ".CampusPublicationProposal::changee().') as depassee')->with('campus.institution'),
             'releves' => SchoolReport::query()->select(['id', 'author_id', 'origin', 'school_name', 'city', 'district', 'status', 'evidence'])->withCount('photos'),
             'representation' => RepresentationRequest::query()->with('campus.institution'),
             'gouvernance' => GovernanceCase::query()->with(['institution', 'campus']),
@@ -126,7 +129,9 @@ final class LignesATraiter
                 'adresse' => $item->note() ? route('admin.accords.site', [$item->campus, $item->section]) : route('admin.accords'),
             ],
             $item instanceof CampusPublicationProposal => [
-                'changement' => 'La page entière, pour la première fois', 'empechement' => QuiAgit::premiere($item, $acteur, $droits)->attend,
+                'changement' => $item->campus->public_number ? 'La page entière, pour son retour en ligne' : 'La page entière, pour la première fois',
+                'empechement' => ($qui = QuiAgit::premiere($item, $acteur, $droits + ['depassee' => $this->aRefaire($item)]))->attend,
+                'geste' => $qui->geste, 'etat' => $this->aRefaire($item) ? MotsDEtat::mot('page_changee', false) : null,
                 'adresse' => $droits['relecture'] ? route('admin.catalogue.publier.voir', $item->campus) : route('admin.historique', ['site' => $item->campus_id]),
             ],
             $item instanceof SchoolReport => [
@@ -178,6 +183,7 @@ final class LignesATraiter
             etat: match (true) {
                 $enEchec => $item->getAttribute('operation') === 'retirer' ? 'Toujours visible' : 'Toujours pas visible',
                 $retrait => MotsDEtat::mot('retrait_demande', false),
+                $item instanceof CampusPublicationProposal && $this->aRefaire($item) => $ligne['etat'] ?? null,
                 in_array($etat, ['acceptee', 'confirmee', 'verifie'], true) => MotsDEtat::mot('acceptee', false),
                 $etat === 'precision' || $item instanceof ProgramProposal && in_array($etat, ProgramProposal::EN_PREPARATION, true) => MotsDEtat::mot($etat, false),
                 default => $ligne['etat'] ?? null,
@@ -189,6 +195,7 @@ final class LignesATraiter
             siteId: $site instanceof Campus ? $site->id : null,
             numero: $site instanceof Campus ? $site->public_number : null,
             enEchec: $enEchec,
+            geste: $ligne['geste'] ?? null,
         );
     }
 
@@ -228,5 +235,15 @@ final class LignesATraiter
     private function reperer(Campus $site): string
     {
         return (string) ($site->public_number ?? $site->institution->name);
+    }
+
+    /** Lue par l'école, puis changée ; ou confirmée par une personne dont l'accès ne vaut plus. L'écran de la page dit la même chose. */
+    private function aRefaire(CampusPublicationProposal $page): bool
+    {
+        if (! $page->getAttribute('depassee') && $page->status === 'confirmee') {
+            $page->setAttribute('depassee', ! $this->confirmation->ouiValable($page, $page->campus));
+        }
+
+        return (bool) $page->getAttribute('depassee');
     }
 }

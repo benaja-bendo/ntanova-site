@@ -102,7 +102,7 @@ final class DiagnostiquerManquesSite
             'propositions_rubriques' => CampusSectionProposal::query()->where('campus_id', $site->id)->whereIn('status', [...CampusSectionProposal::EN_COURS, ...CampusSectionProposal::A_VERIFIER])->count(),
             'propositions_formations' => ProgramProposal::query()->where('campus_id', $site->id)->whereIn('status', [...ProgramProposal::EN_PREPARATION, ...ProgramProposal::EN_COURS, ...ProgramProposal::A_VERIFIER])->count(),
             'propositions_horaires' => PageProposal::query()->where('campus_id', $site->id)->whereIn('status', PageProposal::OUVERTES)->count(),
-            'propositions_publication' => CampusPublicationProposal::query()->where('campus_id', $site->id)->where('status', 'preparee')->count(),
+            'propositions_publication' => CampusPublicationProposal::query()->where('campus_id', $site->id)->ouvertes()->count(),
             'accords_en_attente' => PublicationAgreement::query()->where('campus_id', $site->id)->whereIn('status', PublicationAgreement::EN_ATTENTE)->count(),
             'missions_ouvertes' => RelayMission::query()->where('campus_id', $site->id)->where('status', 'ouverte')->count(),
             'invitations_ouvertes' => SchoolInvitation::query()
@@ -118,7 +118,8 @@ final class DiagnostiquerManquesSite
         // Une mise en ligne qui se vérifie toute seule n'attend personne.
         $attentes = $this->rubriques->chezEcole($site);
         if ($suivisOuverts['propositions_publication'] > 0) {
-            $attentes['premiere'] = false;
+            // Chez l'école, sauf si la page a changé depuis : NTanova doit alors la préparer de nouveau.
+            $attentes['premiere'] = CampusPublicationProposal::query()->where('campus_id', $site->id)->where('status', 'a_confirmer')->whereRaw('not '.CampusPublicationProposal::changee())->exists();
         }
         $blocage = $this->representation->blocage($site);
         $recommandation = match (true) {

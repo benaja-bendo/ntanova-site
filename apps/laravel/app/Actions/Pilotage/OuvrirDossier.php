@@ -7,6 +7,7 @@ use App\Actions\Pages\PresenterSite;
 use App\Enums\Publication;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
+use App\Models\CampusPublicationProposal;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
@@ -189,7 +190,7 @@ final class OuvrirDossier
         if ($site->publication === Publication::Retiree) {
             return in_array('publier', $gestes, true)
                 ? $dire('Cette page est retirée : les familles ne voient plus cette école. Tu peux la reprendre en brouillon, puis la compléter'
-                    .($aUnCompte ? '. Comme l’école a un compte, une autre personne de NTanova devra la relire avant qu’elle paraisse.' : ' et la publier de nouveau.'), reprendre: true)
+                    .($aUnCompte ? '. Comme l’école a un compte, elle devra confirmer le retour de sa page.' : ' et la publier de nouveau.'), reprendre: true)
                 : $dire('Cette page est retirée : les familles ne voient plus cette école.', null, 'Une autre personne doit la reprendre en brouillon.');
         }
         if ($site->private_status !== 'ouvert') {
@@ -206,7 +207,13 @@ final class OuvrirDossier
             return $dire(null, null, 'Une autre personne doit compléter cette page.');
         }
         if (! $this->enLigne($site)) {
-            return $dire($aUnCompte ? 'La page n’est pas en ligne. Comme l’école a un compte, une autre personne de NTanova doit la relire avant qu’elle paraisse.' : 'Les familles ne voient pas encore cette école.', $vers('Préparer la première publication', 'admin.catalogue.publier.voir'));
+            // La date limite et l'état se lisent juste dessous, dans « Ce que l'école doit faire ».
+            if ($aUnCompte && CampusPublicationProposal::query()->where('campus_id', $site->id)->where('status', 'a_confirmer')->exists()) {
+                return $dire('C’est à l’école de répondre. Rien n’est en ligne pour l’instant.', $vers('Voir la page envoyée', 'admin.catalogue.publier.voir'));
+            }
+
+            return $dire($aUnCompte ? 'La page n’est pas en ligne. Prépare-la, puis envoie-la à l’école : elle doit la confirmer avant qu’elle paraisse.' : 'Les familles ne voient pas encore cette école.',
+                $vers('Préparer '.$site->miseEnLigne(), 'admin.catalogue.publier.voir'));
         }
 
         // Le premier manque que cette personne peut combler ; une page complète se corrige.

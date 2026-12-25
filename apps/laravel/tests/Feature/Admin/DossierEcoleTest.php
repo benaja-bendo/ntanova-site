@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Ecoles\SimulerOperationStructurelle;
+use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pilotage\DemandesATraiter;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\Campus;
@@ -543,7 +544,7 @@ test('la page se retire dans le dossier, avec un motif et la suite dite avant', 
     $page = dossier($agent, $site, $origine);
     $pli = $page->querySelector('form[data-geste-page="retirer"]')->closest('details');
     expect($pli->hasAttribute('open'))->toBeFalse()
-        ->and($pli->textContent)->toContain('Les familles ne la verront plus')->toContain('il faudra la compléter de nouveau')->not->toContain('deuxième personne')
+        ->and($pli->textContent)->toContain('Les familles ne la verront plus')->toContain('il faudra la compléter de nouveau')->not->toContain('L’école garde son compte')
         ->and($page->querySelector('a[href="'.route('admin.publication.index').'"]'))->toBeNull();
 
     // Sans motif : rien ne change, le pli reste ouvert sur la faute.
@@ -593,18 +594,18 @@ test('sans le droit de publier, le dossier ne propose ni retrait ni reprise', fu
 
 /* ---- Une école qui a un compte, et dont la page n'est pas en ligne ---- */
 
-test('page pas en ligne et école avec un compte : une autre personne relit, et le bouton mène à la préparation', function (string $role) {
+test('page pas en ligne et école avec un compte : l’école devra confirmer, et le bouton mène à la préparation', function (string $role) {
     $site = Campus::factory()->brouillon()->create(['city' => 'Dolisie']);
     SchoolMembership::factory()->directeurDuSite($site)->create();
     $page = dossier($agent = agentInterne($role), $site);
     expect(boutonsPleins($page))->toBe(['Préparer la première publication'])
-        ->and(texteDe($page))->toContain('La page n’est pas en ligne. Comme l’école a un compte, une autre personne de NTanova doit la relire avant qu’elle paraisse.')
-        ->not->toContain('c’est à elle de confirmer')->not->toContain('Voir qui dirige l’école')->not->toContain('Rien ne s’ajoute')
+        ->and(texteDe($page))->toContain('La page n’est pas en ligne. Prépare-la, puis envoie-la à l’école : elle doit la confirmer avant qu’elle paraisse.')
+        ->not->toContain('autre personne de NTanova')->not->toContain('c’est à elle de confirmer')->not->toContain('Voir qui dirige l’école')->not->toContain('Rien ne s’ajoute')
         ->and($page->querySelectorAll('[data-rubrique] a')->length)->toBeGreaterThan(5);
 
     // Les écrans ouverts depuis le dossier disent la même chose.
     $suite = pageLue(ouvrirEnInterne($agent, $page->querySelector('main [data-principal] a')->getAttribute('href')));
-    expect(texteDe($suite))->toContain('une autre personne de NTanova doit relire sa page avant qu’elle paraisse')->not->toContain('c’est à elle de confirmer');
+    expect(texteDe($suite))->toContain('Tu prépares sa page, elle la confirme')->not->toContain('autre personne de NTanova')->not->toContain('c’est à elle de confirmer');
     ouvrirEnInterne($agent, route('admin.rubriques.ma-page', $site))->assertOk()->assertDontSeeText('c’est à elle de confirmer');
     ouvrirEnInterne($agent, route('admin.rubriques.site', [$site, 'enseignement']))->assertOk()->assertDontSeeText('c’est à elle de confirmer');
 })->with(['fondateur', 'administrateur', 'decideur']);
@@ -617,26 +618,28 @@ test('le désaccord reste dit quand l’école a un compte et que sa page n’es
     expect(texteDe($page))->toContain('Un désaccord est ouvert sur cette école. Attends qu’il soit réglé avant de publier.')->and($page->querySelectorAll('[data-rubrique] a')->length)->toBe(0);
 });
 
-test('qui a préparé la première page d’une école avec un compte ne se voit pas proposer de la publier', function () {
+test('qui a préparé la première page d’une école avec un compte l’envoie à l’école, sans se voir proposer de la publier', function () {
     $item = premiereATraiter('preparee');
+    $item->forceFill(['seen_sections' => [], 'snapshot' => ['empreinte' => app(FaireConfirmerPage::class)->empreinte($item->campus)]])->save();
     SchoolMembership::factory()->directeurDuSite($item->campus)->create();
     $auteur = agentInterne('fondateur');
     $item->forceFill(['author_id' => $auteur->id])->save();
     $page = dossier($auteur, $item->campus);
-    expect(ouverte($page))->toBe('premiere.'.$item->id)->and($page->querySelector('[data-ouverte] [data-attend]')?->textContent)->toContain('Une autre personne doit')->and(boutonsPleins($page))->toBe([]);
+    expect(ouverte($page))->toBe('premiere.'.$item->id)->and($page->querySelector('[data-ouverte] [data-attend]'))->toBeNull()->and(boutonsPleins($page))->toBe(['Relire la page'])
+        ->and(texteDe($page))->toContain('envoie-la à l’école : elle la confirme avant la mise en ligne');
     ouvrirEnInterne($auteur, route('admin.catalogue.publier.voir', $item->campus))->assertOk()->assertDontSeeText('Relire et publier')->assertDontSeeText('Publier cette page')
-        ->assertSeeText('une autre personne habilitée doit la relire et la publier');
+        ->assertSeeText('Envoyer à l’école')->assertDontSeeText('une autre personne');
     // Une autre personne peut, elle, la relire et la publier.
     expect(boutonsPleins(dossier(agentInterne('administrateur'), $item->campus)))->toBe(['Relire la page']);
 });
 
-test('retirer la page d’une école avec un compte dit avant qu’il faudra une deuxième personne', function () {
+test('retirer la page d’une école avec un compte dit avant qu’elle devra confirmer son retour', function () {
     $site = ecoleATraiter();
     SchoolMembership::factory()->directeurDuSite($site)->create();
     $agent = agentInterne('fondateur');
-    expect(dossier($agent, $site)->querySelector('form[data-geste-page="retirer"]')->textContent)->toContain('L’école garde son compte')->toContain('il faudra une deuxième personne de NTanova');
+    expect(dossier($agent, $site)->querySelector('form[data-geste-page="retirer"]')->textContent)->toContain('L’école garde son compte')->toContain('Pour remettre sa page en ligne, elle devra la confirmer')->not->toContain('personne de NTanova');
     $site->forceFill(['publication' => 'retiree', 'retired_at' => now()])->save();
-    expect(texteDe(dossier($agent, $site)))->toContain('une autre personne de NTanova devra la relire avant qu’elle paraisse')->not->toContain('la publier de nouveau');
+    expect(texteDe(dossier($agent, $site)))->toContain('elle devra confirmer le retour de sa page')->not->toContain('autre personne de NTanova')->not->toContain('la publier de nouveau');
 });
 
 /* ---- Ce qui bloque se dit avant toute saisie ---- */

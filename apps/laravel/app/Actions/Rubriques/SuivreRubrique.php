@@ -8,7 +8,6 @@ use App\Actions\Pages\ConflitElement;
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
-use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Support\Demandes\Motif;
@@ -196,16 +195,12 @@ final class SuivreRubrique
             return;
         }
 
-        $actif = $auteur ? SchoolMembership::query()->disponibles($auteur)->sharedLock()->find($item->membership_id) : null;
-        if ($actif?->school_function_id) {
-            $actif->setRelation('fonction', SchoolFunction::query()->sharedLock()->findOrFail($actif->school_function_id));
-        }
-
+        $actif = $item->mandatEncoreValable($auteur);
         $autorise = $actif !== null && ($this->element->estCommun($item)
             ? $this->proposer->peutCommun($auteur, $item->campus, $actif)
             : Campus::query()->visiblesPar($auteur, $actif, PermissionEcole::ProposerSite)->whereKey($item->campus_id)->exists());
 
-        if (! $actif || $actif->revision !== $item->membership_revision || $actif->fonction?->revision !== $item->function_revision || ! $autorise) {
+        if (! $autorise) {
             throw ValidationException::withMessages([
                 'mandat' => $item->assistee()
                     ? 'L’accès de la personne qui a confirmé a changé. Annule cette demande, puis prépare-la de nouveau : l’école la confirmera.'

@@ -46,7 +46,7 @@
                 @elseif ($site->publication === Publication::Brouillon)
                     · <a href="{{ route('admin.rubriques.ma-page', $site) }}">Préparer cette page (brouillon)</a>
                     · <a href="{{ route('admin.formations.site', $site) }}">Formations</a>
-                    · <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer la première publication</a>
+                    · <a href="{{ route('admin.catalogue.publier.voir', $site) }}">Préparer {{ $site->miseEnLigne() }}</a>
                 @endif
             </p>
         </article>

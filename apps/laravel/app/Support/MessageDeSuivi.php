@@ -35,7 +35,7 @@ final class MessageDeSuivi
     {
         $retrait = $item instanceof CampusSectionProposal && $item->operation === 'retirer';
         if (! $retrait && ! $item instanceof PageProposal && $site->publication === Publication::Brouillon) {
-            return ['Accepté. Cela paraîtra avec la première publication de la page.', ''];
+            return ['Accepté. Cela paraîtra avec '.$site->miseEnLigne().' de la page.', ''];
         }
         if (! $acteur->peutEnInterne('publier') || (! $item instanceof PageProposal && ! $item->publiablePar($acteur))) {
             return ['Accepté, pas encore en ligne. Une personne habilitée doit encore le publier.', ''];

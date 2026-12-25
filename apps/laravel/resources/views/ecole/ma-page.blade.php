@@ -58,7 +58,7 @@
             <x-ui.bouton href="{{ $apercuUrl }}">Aperçu famille</x-ui.bouton>
             <x-ui.bouton href="{{ $site->adressePublique() }}/" second>Voir la page publique</x-ui.bouton>
         @else
-            <x-ui.bouton href="{{ Place::garder(route('admin.catalogue.publier.voir', $site)) }}">Préparer la première publication</x-ui.bouton>
+            <x-ui.bouton href="{{ Place::garder(route('admin.catalogue.publier.voir', $site)) }}">Préparer {{ $site->miseEnLigne() }}</x-ui.bouton>
         @endif
         @if ($mandat && $site->public_number)
             <x-ui.bouton href="{{ AdressesEcole::historique($site, $mandat) }}" second>Historique des modifications</x-ui.bouton>

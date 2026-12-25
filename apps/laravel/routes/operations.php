@@ -50,6 +50,7 @@ Route::middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
     ->name('admin.catalogue.publier.')->controller(PublicationBrouillonController::class)->group(function () {
         Route::get('/', 'voir')->middleware('administration:relire')->name('voir');
         Route::post('/preparer', 'preparer')->middleware(['administration:relire', 'retour.a-traiter'])->name('preparer');
+        Route::post('/{proposition}/envoyer', 'envoyer')->whereUuid('proposition')->middleware(['administration:relire', 'retour.a-traiter'])->name('envoyer');
         Route::post('/{proposition}/decider', 'decider')->whereUuid('proposition')->middleware(['administration:publier', 'retour.a-traiter'])->name('decider');
         Route::post('/{proposition}/constater', 'constater')->middleware('retour.a-traiter')->whereUuid('proposition')->name('constater');
     });

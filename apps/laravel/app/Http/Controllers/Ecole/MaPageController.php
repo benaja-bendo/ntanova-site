@@ -28,6 +28,7 @@ use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -39,12 +40,16 @@ final class MaPageController extends Controller
     public function __construct(
         private ProposerRubrique $proposer,
         private ResoudreMandatSite $resolution,
+        private PageProposeeController $proposee,
         private VerifierRepresentationSite $representation = new VerifierRepresentationSite,
     ) {}
 
-    public function hub(Request $request): View|RedirectResponse
+    public function hub(Request $request): View|RedirectResponse|Response
     {
         $acteur = $request->user();
+        if ($avantLaMiseEnLigne = $this->proposee->voir($request)) {
+            return $avantLaMiseEnLigne;
+        }
         [$site, $mandat, $ancienneUrl] = $this->resoudre($request);
         if ($ancienneUrl && $mandat !== null && $site->public_number) {
             return redirect()->to(AdressesEcole::maPage($site, $mandat));

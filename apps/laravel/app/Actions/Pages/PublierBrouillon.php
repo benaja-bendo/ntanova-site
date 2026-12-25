@@ -11,6 +11,7 @@ use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\SchoolReport;
 use App\Models\User;
+use App\Support\Demandes\QuiAgit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -40,6 +41,7 @@ final class PublierBrouillon
         private VerifierRepresentationSite $representation,
         private ContenuRubrique $contenu,
         private ElementRubrique $element,
+        private FaireConfirmerPage $confirmation,
     ) {}
 
     /**
@@ -103,6 +105,7 @@ final class PublierBrouillon
                 'section' => $p->section,
                 'resume' => ContenuRubrique::resume($p),
                 'revision' => $p->revision,
+                'auteur' => $p->author_id,
             ];
             if ($p->section === 'localisation') {
                 $villeCandidate = $apres['city'] ?? $villeCandidate;
@@ -272,7 +275,13 @@ final class PublierBrouillon
             $proposition->source_date = $donnees['source_date'] ?? null;
             $proposition->scope_note = trim($donnees['scope_note']);
             $proposition->reason = trim($donnees['reason']);
+            // Tout ce qui était là : une rubrique arrivée après n'a pas été lue par l'école.
+            $proposition->seen_sections = [
+                ...array_map(fn (array $p): array => ['id' => $p['id'], 'revision' => $p['revision'], 'kept' => true], $diagnostic['ajoutes']),
+                ...array_map(fn (array $p): array => ['id' => $p['id'], 'revision' => $p['revision'], 'kept' => false], $diagnostic['non_retenues']),
+            ];
             $proposition->snapshot = [
+                'empreinte' => $this->confirmation->empreinte($site),
                 'nom_etablissement' => $site->institution->name,
                 'criteres' => $diagnostic['criteres'],
                 'cycles_candidats' => $diagnostic['cycles_candidats'],
@@ -292,23 +301,20 @@ final class PublierBrouillon
         }, 3);
     }
 
-    /** La personne qui a préparé la page peut-elle aussi la publier ? */
-    public function publieSeul(User $acteur, Campus $site): bool
-    {
-        return $acteur->peutEnInterne('publier_sans_compte') && $this->representation->motifPremierePublication($site) === null;
-    }
-
     /**
      * Geste 2 : décider explicitement et publier la version préparée exacte.
      * En mode fondateur (D1), le même fondateur habilité (`publier_sans_compte`) peut exécuter ce second geste
-     * sur une école sans représentation vérifiée ni ambiguë.
+     * sur une école sans représentation vérifiée ni ambiguë. Quand l'école a un compte, il le peut une fois qu'elle a dit oui
+     * à cette version exacte.
      */
     public function deciderEtPublier(User $acteur, string $proposalId, int $revision, bool $modeFondateur = false): Campus
     {
         return DB::transaction(function () use ($acteur, $proposalId, $revision, $modeFondateur): Campus {
             $agent = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($acteur->id);
+            // Le site d'abord, comme la préparation et la réponse de l'école : deux gestes croisés s'attendent, ils ne se bloquent pas.
+            $site = Campus::query()->whereHas('institution')->with('institution')->lockForUpdate()
+                ->findOrFail(CampusPublicationProposal::query()->findOrFail($proposalId)->campus_id);
             $proposition = CampusPublicationProposal::query()->lockForUpdate()->findOrFail($proposalId);
-            $site = Campus::query()->whereHas('institution')->with('institution')->lockForUpdate()->findOrFail($proposition->campus_id);
 
             // Idempotence : un double appui sur le second geste déjà appliqué ne republie pas et garde le même numéro.
             if (in_array($proposition->status, ['publiee', 'echec', 'constatee'], true)
@@ -320,25 +326,26 @@ final class PublierBrouillon
             }
 
             abort_unless($site->publication === Publication::Brouillon && $site->private_status === 'ouvert', 409);
-            abort_unless(
-                in_array($proposition->status, ['preparee', 'acceptee'], true)
-                && $proposition->revision === $revision
-                && $proposition->base_version === $site->page_version,
-                409,
-            );
+            abort_unless(in_array($proposition->status, CampusPublicationProposal::OUVERTES, true) && $proposition->revision === $revision, 409);
+            $depassee = $proposition->assistee() && $this->confirmation->depassee($proposition, $site);
+            abort_unless($depassee || $proposition->base_version === $site->page_version, 409);
 
+            $droits = $this->droits($agent, $proposition, $site, $depassee);
             $memeAuteur = $proposition->author_id === $agent->id;
-            if ($modeFondateur || $memeAuteur) {
-                abort_unless($agent->peutEnInterne('publier_sans_compte'), 403);
-                $blocage = $this->representation->motifPremierePublication($site);
-                if ($blocage !== null) {
-                    throw ValidationException::withMessages(['representation' => $blocage]);
-                }
-                $proposition->founder_exception = true;
-            } else {
-                abort_unless($agent->peutEnInterne('decider') && $agent->peutEnInterne('publier'), 403);
-                $proposition->founder_exception = false;
+            abort_unless($modeFondateur || $memeAuteur ? $droits['peutPublierFondateur'] : $droits['decision'] && $droits['publication'], 403);
+            if ($modeFondateur && $blocage = $this->representation->motifPremierePublication($site)) {
+                throw ValidationException::withMessages(['representation' => $blocage]);
             }
+            $qui = QuiAgit::premiere($proposition, $agent, $droits);
+            if (! in_array($qui->geste, QuiAgit::PUBLIENT, true)) {
+                throw ValidationException::withMessages(['representation' => match ($qui->geste) {
+                    'preparer' => FaireConfirmerPage::CHANGEE,
+                    'envoyer' => VerifierRepresentationSite::RELECTURE,
+                    default => $qui->attend ?? VerifierRepresentationSite::RELECTURE,
+                }]);
+            }
+            $parEcole = $qui->geste === 'publier_apres_ecole';
+            $proposition->founder_exception = $modeFondateur || $qui->geste === 'publier_seul';
 
             // Re-vérifier les propositions de rubriques incluses dans le cliché préparé.
             $incluses = $proposition->snapshot['propositions'] ?? [];
@@ -358,7 +365,10 @@ final class PublierBrouillon
                     409,
                 );
 
-                if ($rubriqueProp->author_id === $agent->id) {
+                if ($parEcole) {
+                    // L'école a lu cette rubrique dans la page, et a dit oui : elle est la deuxième personne.
+                    $rubriqueProp->forceFill($proposition->only(['confirmation_due_at', 'confirmed_by', 'membership_id', 'membership_revision', 'function_revision']));
+                } elseif ($rubriqueProp->author_id === $agent->id) {
                     abort_unless($proposition->founder_exception, 403);
                     $rubriqueProp->founder_exception = true;
                 }
@@ -385,20 +395,12 @@ final class PublierBrouillon
                 || filled($site->landmark);
             abort_unless(filled($site->institution->name) && filled($site->city) && $aInfoUtile, 409);
 
-            // Ne jamais exposer un numéro non autorisé lors d'une première publication.
-            if (filled($site->public_phone) && ! $site->public_phone_agreed_on) {
-                $site->public_phone = null;
-            }
-
-            $this->adresses->handle($site);
-
+            $this->mettreEnLigne($site);
             $site->origin ??= $proposition->source_origin === 'relais' ? 'relais' : 'administration';
             $site->profile_source = $proposition->source_origin;
             if ($proposition->source_date !== null) {
                 $site->profile_declared_on = $proposition->source_date->toDateString();
             }
-            $site->publication = Publication::Publiee;
-            $site->page_version++;
             $site->save();
 
             $instant = now();
@@ -434,5 +436,58 @@ final class PublierBrouillon
 
             return $site;
         }, 3);
+    }
+
+    /**
+     * Ce que `QuiAgit::premiere()` doit savoir : l'écran et l'action le demandent ici, pour ne jamais se contredire.
+     *
+     * @return array<string, mixed>
+     */
+    public function droits(User $acteur, CampusPublicationProposal $proposition, Campus $site, bool $depassee): array
+    {
+        return ['depassee' => $depassee || ($proposition->status === 'confirmee' && ! $this->confirmation->ouiValable($proposition, $site))]
+            + QuiAgit::droits($acteur->gestesInternes()) + $this->representation->parSite(Campus::query()->getModel()->newCollection([$site]))[$site->id];
+    }
+
+    /** Ne jamais exposer un numéro non autorisé lors d'une première publication. */
+    private function mettreEnLigne(Campus $site): void
+    {
+        if (filled($site->public_phone) && ! $site->public_phone_agreed_on) {
+            $site->public_phone = null;
+        }
+        $this->adresses->handle($site);
+        $site->publication = Publication::Publiee;
+        $site->page_version++;
+    }
+
+    /**
+     * La page telle qu'elle paraîtrait. Le même code que la publication l'écrit, puis tout est annulé : l'école ne lit pas
+     * une imitation. Les photos proposées ne sont pas copiées ; elles se montrent à part.
+     *
+     * @template T
+     *
+     * @param  callable(Campus): T  $rendre  Appelé pendant que la page existe : tout ce qu'il lit doit l'être ici.
+     * @return T
+     */
+    public function lireCommeUneFamille(CampusPublicationProposal $proposition, callable $rendre): mixed
+    {
+        DB::beginTransaction();
+        try {
+            $site = Campus::query()->with('institution')->lockForUpdate()->findOrFail($proposition->campus_id);
+            $agent = User::query()->findOrFail($proposition->author_id);
+            foreach ($this->confirmation->retenues($proposition)->reject(fn (CampusSectionProposal $p): bool => $p->section === 'photos') as $rubrique) {
+                $this->contenu->appliquer($rubrique, $site, $agent);
+                $site->save();
+            }
+            $this->mettreEnLigne($site);
+            $site->save();
+
+            return $rendre(Campus::query()->with([
+                'institution.media' => fn ($q) => $q->actifs(), 'media' => fn ($q) => $q->actifs()->orderBy('sort_order')->orderBy('id'),
+                'cycles' => fn ($q) => $q->actifs()->orderBy('cycle'), 'programs' => fn ($q) => $q->actifs()->orderBy('title'), 'fees' => fn ($q) => $q->actifs(),
+            ])->findOrFail($site->id));
+        } finally {
+            DB::rollBack();
+        }
     }
 }

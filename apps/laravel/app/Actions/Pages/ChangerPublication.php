@@ -4,6 +4,7 @@ namespace App\Actions\Pages;
 
 use App\Enums\Publication;
 use App\Models\Campus;
+use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\ProgramProposal;
@@ -27,6 +28,7 @@ class ChangerPublication
             if ($retirer) {
                 ProgramProposal::retirerSite($site);
                 CampusSectionProposal::retirerSite($site);
+                CampusPublicationProposal::retirerSite($site);
                 foreach ([$site->programs(), $site->cycles(), $site->fees(), $site->media()] as $rubrique) {
                     $rubrique->whereNull('retired_at')->update(['retired_at' => now()]);
                 }

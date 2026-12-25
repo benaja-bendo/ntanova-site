@@ -113,7 +113,7 @@ final class RubriqueController extends Controller
             $item->assistee() => CampusSectionProposal::ENVOYEE,
             $rubrique === 'photos' && $seul => $this->photoPrete($site),
             $aPublier => 'Correction prête, pas encore en ligne. Vérifie-la, puis publie-la plus bas.',
-            $seul && $site->publication === Publication::Brouillon => 'C’est enregistré. Cela paraîtra avec la première publication de la page.',
+            $site->publication === Publication::Brouillon => 'C’est enregistré. Cela paraîtra avec '.$site->miseEnLigne().' de la page.',
             default => 'Proposition envoyée en relecture. La page publique reste inchangée avant validation.',
         };
 
@@ -152,7 +152,7 @@ final class RubriqueController extends Controller
     {
         return $site->publication === Publication::Publiee
             ? 'Photo prête, pas encore en ligne. Vérifie comment elle paraîtra.'
-            : 'Photo prête. Elle paraîtra avec la première publication de la page.';
+            : 'Photo prête. Elle paraîtra avec '.$site->miseEnLigne().' de la page.';
     }
 
     /** Personne d'autre ne relira : les messages le disent. */
@@ -263,6 +263,13 @@ final class RubriqueController extends Controller
         }
         $cle = is_array($fichier) ? ($fichier['thumb_path'] ?? $fichier['storage_path'] ?? null) : null;
         $empreinte = is_array($fichier) ? ($fichier['thumb_sha256'] ?? $fichier['sha256'] ?? null) : null;
+
+        return self::servir($cle, $empreinte, $enLigne);
+    }
+
+    /** Une image privée ne part que si le fichier est bien celui qui a été vérifié. */
+    public static function servir(mixed $cle, mixed $empreinte, bool $enLigne = false): BinaryFileResponse
+    {
         $disque = Storage::disk('local');
         abort_unless(
             is_string($cle) && is_string($empreinte) && ! str_contains($cle, '..') && ($enLigne || str_starts_with($cle, 'media/propositions/')) && $disque->exists($cle),
