@@ -265,6 +265,8 @@
 }
 @layer base {
     html:has(> .app) { scroll-padding-block: 1rem 5.5rem; }
+    /* Amené au bouton qui publie, on lit aussi la phrase qui le précède. */
+    form[id^="publier-"] { scroll-margin-top: 4rem; }
     @media (max-width: 63.99rem) and (min-height: 26rem) {
         html:has(.demande-ouverte form[id^="publier-"]) { scroll-padding-bottom: 9.5rem; }
     }

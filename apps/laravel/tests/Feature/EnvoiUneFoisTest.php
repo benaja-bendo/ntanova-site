@@ -83,7 +83,9 @@ it('après « Approuver », dit que rien n’est encore en ligne et mène au bou
     expect($adresse)->toEndWith('#publier-'.$item->id);
 
     $page = HTMLDocument::createFromString($this->get($adresse)->assertOk()->getContent(), LIBXML_NOERROR);
-    expect($page->getElementById('publier-'.$item->id)?->textContent)->toContain('Accepté, pas encore en ligne.')->toContain('Publier sur la page publique');
+    // La phrase se lit juste avant le bouton, hors du formulaire : au téléphone, lui seul tient au-dessus de la barre.
+    expect($page->getElementById('publier-'.$item->id)?->textContent)->toContain('Publier sur la page publique')
+        ->and($page->getElementById('publier-'.$item->id)->previousElementSibling?->textContent)->toBe('Accepté, pas encore en ligne.');
 })->with(['depuis la fiche' => false, 'depuis la file' => true]);
 
 it('dit ce que chaque geste de suivi a vraiment fait', function () {
@@ -123,7 +125,9 @@ it('fait de même pour une formation acceptée', function () {
         ->headers->get('Location');
     expect($adresse)->toEndWith('#publier-'.$item->id);
     $page = HTMLDocument::createFromString($this->get($adresse)->assertOk()->getContent(), LIBXML_NOERROR);
-    expect($page->getElementById('publier-'.$item->id)?->textContent)->toContain('Accepté, pas encore en ligne.')->toContain('Publier sur la page publique');
+    // La phrase se lit juste avant le bouton, hors du formulaire : au téléphone, lui seul tient au-dessus de la barre.
+    expect($page->getElementById('publier-'.$item->id)?->textContent)->toContain('Publier sur la page publique')
+        ->and($page->getElementById('publier-'.$item->id)->previousElementSibling?->textContent)->toBe('Accepté, pas encore en ligne.');
 });
 
 it('fait de même pour des horaires approuvés', function () {
