@@ -48,7 +48,7 @@
         <details @if ($errors->hasAny(['oui', 'oui_le', 'oui_qui', 'oui_canal', 'nom', 'trace', 'relue', 'preuve'])) open @endif>
             <summary>{{ $oui ? 'Noter un nouveau oui de l’école' : 'Noter le oui de l’école' }}</summary>
             <x-erreur champ="oui" viser/>
-            <form method="post" action="{{ route('admin.catalogue.oui.noter', $site) }}">
+            <form method="post" action="{{ $ici->sur(route('admin.catalogue.oui.noter', $site)) }}">
                 @csrf
                 <input type="hidden" name="preuve" value="{{ $suite['preuve'] }}">
                 <label for="oui_le">Jour où l’école a dit oui (obligatoire)</label>
@@ -87,7 +87,7 @@
         @php($annule = $errors->has('motif') && old('geste_page') === null)
         <details @if ($annule) open @endif>
             <summary>Annuler ce oui, noté par erreur</summary>
-            <form method="post" action="{{ route('admin.catalogue.oui.annuler', [$site, $oui]) }}">
+            <form method="post" action="{{ $ici->sur(route('admin.catalogue.oui.annuler', [$site, $oui])) }}">
                 @csrf
                 <label for="oui_motif">Pourquoi (obligatoire, gardé en privé)</label>
                 <input id="oui_motif" name="motif" minlength="3" maxlength="300" value="{{ $annule ? old('motif') : '' }}" required>

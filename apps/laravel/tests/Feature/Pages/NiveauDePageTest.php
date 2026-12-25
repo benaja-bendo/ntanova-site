@@ -393,7 +393,7 @@ test('un oui noté deux fois ne s’écrit qu’une fois, et s’annule avec une
     $annuler = route('admin.catalogue.oui.annuler', [$this->site, $oui]);
     $this->from(($this->dossier)())->post($annuler, ['motif' => ''])->assertSessionHasErrors('motif');
     expect(($this->pastille)())->toBe('Vérifiée avec l’école');
-    ($this->interne)()->post($annuler, ['motif' => 'Mauvaise école notée'])->assertSessionHasNoErrors();
+    ($this->interne)()->post($annuler, ['motif' => 'Mauvaise école notée'])->assertSessionHasNoErrors()->assertRedirect(($this->dossier)());
 
     expect(($this->pastille)())->toBe('Ajoutée par NTanova')->and($oui->fresh()->closed_at)->not->toBeNull();
 });
@@ -487,4 +487,19 @@ test('la page « Méthode » explique les quatre niveaux, sans en faire un agré
     $this->get('/methode/')->assertOk()
         ->assertSeeTextInOrder(['Ajoutée par NTanova', 'Vue sur place', 'Vérifiée avec l’école', 'Tenue par l’école'])
         ->assertSeeText('Déclarée par l’école')->assertDontSeeText('fficielle par')->assertDontSeeText('n’a encore rien confirmé');
+});
+
+test('noter puis annuler un oui rouvre le haut du dossier, avec la phrase, la pastille et le chemin du retour', function () {
+    $depart = ($this->dossier)().'?'.http_build_query(['ecoles' => ['recherche' => 'Exemple']]);
+    $formulaire = fn (string $adresse, string $fin) => array_find(iterator_to_array(lirePage(($this->interne)()->get($adresse)->assertOk())->querySelectorAll('#niveau form')), fn ($f): bool => str_contains($f->getAttribute('action'), $fin));
+    $noter = $formulaire($depart, '/oui');
+    $champs = ['preuve' => $noter->querySelector('input[name="preuve"]')->getAttribute('value')] + $this->oui;
+    $cible = $this->post($noter->getAttribute('action'), $champs)->assertSessionHasNoErrors()->headers->get('Location');
+    expect($cible)->not->toContain('#');
+    $page = lirePage($this->get($cible)->assertOk()->assertSeeText('C’est noté.'));
+    expect($page->querySelector('.niveau-dossier')->textContent)->toContain('Vérifiée avec l’école')->and($page->querySelector('.retour-a-traiter a')->getAttribute('href'))->toContain('recherche=Exemple');
+
+    $annuler = $formulaire($cible, '/annuler')->getAttribute('action');
+    $cible = $this->post($annuler, ['motif' => 'Mauvaise école notée'])->assertSessionHasNoErrors()->headers->get('Location');
+    expect($cible)->not->toContain('#')->and(lirePage($this->get($cible)->assertOk()->assertSeeText('Ce oui ne compte plus. La page dit maintenant « Ajoutée par NTanova ».'))->querySelector('.retour-a-traiter a')->getAttribute('href'))->toContain('recherche=Exemple');
 });

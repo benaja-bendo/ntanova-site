@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Ecoles\LireReleve;
 use App\Actions\Ecoles\RapprocherReleve;
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\ConstaterPublicationBrouillon;
 use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Rubriques\ElementRubrique;
@@ -22,7 +23,7 @@ final class PublicationBrouillonController extends Controller
 {
     public function __construct(private PublierBrouillon $action) {}
 
-    public function voir(Request $request, string $site, LireReleve $lire, ElementRubrique $element): View
+    public function voir(Request $request, string $site, LireReleve $lire, ElementRubrique $element, VerifierRepresentationSite $representation): View
     {
         $campus = Campus::query()->active()->with('institution')->findOrFail($site);
         $diagnostic = $this->action->diagnostiquer($campus);
@@ -48,6 +49,7 @@ final class PublicationBrouillonController extends Controller
             'releve' => $rapport ? ['reference' => RapprocherReleve::reference($rapport)] + $lire->handle($rapport) : null,
             'formationsAConfirmer' => ProgramProposal::query()->where('campus_id', $campus->id)->whereIn('status', ProgramProposal::EN_PREPARATION)->exists(),
             'diagnostic' => $diagnostic,
+            'aUnCompte' => $representation->aUnCompte($campus),
             'propositions' => $propositions,
             'peutLireReleves' => $request->user()->peutEnInterne('decider'),
             'peutPublierFondateur' => $request->user()->peutEnInterne('publier_sans_compte'),
@@ -66,7 +68,7 @@ final class PublicationBrouillonController extends Controller
         RetourATraiter::remplacer($request, 'premiere.'.$preparee->id);
 
         return to_route('admin.catalogue.publier.voir', $site)
-            ->with('status', 'Publication préparée. Rien n’est encore en ligne : relis ce que dira la page, puis publie.');
+            ->with('status', 'Publication préparée. Rien n’est encore en ligne : '.($this->action->publieSeul($request->user(), $preparee->campus) ? 'relis ce que dira la page, puis publie.' : 'une autre personne doit relire la page et la publier.'));
     }
 
     public function decider(Request $request, string $site, string $proposition): RedirectResponse

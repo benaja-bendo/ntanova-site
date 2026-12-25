@@ -1,4 +1,5 @@
 @use('App\Support\Demandes\Place')
+@use('App\Actions\Ecoles\VerifierRepresentationSite')
 @use('App\Actions\Rubriques\ComparerRubrique')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Actions\Rubriques\ElementRubrique')
@@ -13,6 +14,8 @@
         'un niveau, une formation, un horaire ou un repère' => ! $diagnostic['criteres']['info_utile'],
         'un espace privé ouvert' => ! $diagnostic['criteres']['prive_ouvert'],
     ]));
+    $memeAuteur = $preparee?->author_id === $acteur->id;
+    $peutPublier = $memeAuteur ? ($peutPublierFondateur && $diagnostic['blocage_representation'] === null) : $peutDeciderEtPublier;
 @endphp
 <x-mise-en-page :titre="'Première publication · '.$site->institution->name">
     <p>
@@ -27,11 +30,12 @@
         @if ($site->public_number) · nº {{ $site->public_number }}@endif
     </p>
 
-    @if ($diagnostic['blocage_representation'])
-        <p class="erreur" role="alert">{{ $diagnostic['blocage_representation'] }}</p>
+    {{-- Déjà préparée par cette personne : la suite se dit une fois, sous la page à relire. --}}
+    @if ($brouillon && $diagnostic['blocage_representation'] && ! ($preparee && $memeAuteur && $diagnostic['blocage_representation'] === VerifierRepresentationSite::RELECTURE))
+        <x-ui.message>{{ $diagnostic['blocage_representation'] }}</x-ui.message>
     @endif
     @if ($brouillon)
-        <p class="ma-page-barre"><x-ui.bouton href="{{ $preparee ? '#publier' : '#preparation' }}">{{ $preparee ? 'Relire et publier' : 'Préparer la publication' }}</x-ui.bouton></p>
+        <p class="ma-page-barre"><x-ui.bouton href="{{ $preparee ? '#publier' : '#preparation' }}">{{ match (true) { ! $preparee => 'Préparer la publication', $peutPublier => 'Relire et publier', default => 'Relire la page' } }}</x-ui.bouton></p>
         @if ($manques)
             <x-ui.message>Il manque pour publier : {{ implode(' ; ', $manques) }}.</x-ui.message>
         @endif
@@ -41,10 +45,6 @@
     @endif
 
     @if ($preparee && $brouillon)
-        @php
-            $memeAuteur = $preparee->author_id === $acteur->id;
-            $peutPublier = $memeAuteur ? ($peutPublierFondateur && $diagnostic['blocage_representation'] === null) : $peutDeciderEtPublier;
-        @endphp
         <x-ui.bloc id="publier" aria-labelledby="titre-publier">
             <h2 id="titre-publier" class="mt-0">Ce que dira la page</h2>
             @include('admin.publication.fiche')
@@ -71,7 +71,7 @@
                     <x-ui.confirmation name="confirmer">J’ai relu : la page peut paraître telle quelle.</x-ui.confirmation>
                     <button type="submit">Publier cette page</button>
                 </form>
-            @elseif ($memeAuteur && ! $peutPublierFondateur)
+            @elseif ($memeAuteur && (! $peutPublierFondateur || $aUnCompte))
                 <x-ui.message>Tu as préparé cette publication : une autre personne habilitée doit la relire et la publier.</x-ui.message>
             @elseif (! $diagnostic['blocage_representation'])
                 <x-ui.message>Tes droits actuels ne permettent pas de publier cette page.</x-ui.message>

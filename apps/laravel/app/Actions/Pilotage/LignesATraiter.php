@@ -61,8 +61,8 @@ final class LignesATraiter
                 $demandes[$source.'.'.$item->getKey()] = $item;
             }
         }
-        // Seule une correction écrite par NTanova dépend du compte de l'école : une lecture pour toutes.
-        $ecrites = array_filter($demandes, fn (Model $item): bool => ($item instanceof CampusSectionProposal || $item instanceof ProgramProposal) && ! $item->getAttribute('membership_id'));
+        // Ce que NTanova a écrit dépend de qui représente l'école : une lecture pour toutes.
+        $ecrites = array_filter($demandes, fn (Model $item): bool => ($item instanceof CampusSectionProposal || $item instanceof ProgramProposal || $item instanceof CampusPublicationProposal) && ! $item->getAttribute('membership_id'));
         $ecoles = $this->representation->parSite(EloquentCollection::make(array_map(fn (Model $item) => $item->getRelationValue('campus'), array_values($ecrites)))->filter()->unique('id'));
         $droits = QuiAgit::droits($gestes);
         $lignes = [];

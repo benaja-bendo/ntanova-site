@@ -201,7 +201,7 @@ final class PublierBrouillon
                 'ville' => $s->city,
                 'publication' => $s->publication->value,
             ])->values()->all(),
-            'blocage_representation' => $this->representation->motifBlocage($site),
+            'blocage_representation' => $this->representation->motifPremierePublication($site),
         ];
     }
 
@@ -292,6 +292,12 @@ final class PublierBrouillon
         }, 3);
     }
 
+    /** La personne qui a préparé la page peut-elle aussi la publier ? */
+    public function publieSeul(User $acteur, Campus $site): bool
+    {
+        return $acteur->peutEnInterne('publier_sans_compte') && $this->representation->motifPremierePublication($site) === null;
+    }
+
     /**
      * Geste 2 : décider explicitement et publier la version préparée exacte.
      * En mode fondateur (D1), le même fondateur habilité (`publier_sans_compte`) peut exécuter ce second geste
@@ -324,7 +330,7 @@ final class PublierBrouillon
             $memeAuteur = $proposition->author_id === $agent->id;
             if ($modeFondateur || $memeAuteur) {
                 abort_unless($agent->peutEnInterne('publier_sans_compte'), 403);
-                $blocage = $this->representation->motifBlocage($site);
+                $blocage = $this->representation->motifPremierePublication($site);
                 if ($blocage !== null) {
                     throw ValidationException::withMessages(['representation' => $blocage]);
                 }

@@ -43,9 +43,9 @@ class PublicationController extends Controller
 
     private function changer(Request $request, string $site, ChangerPublication $action, bool $retirer): RedirectResponse
     {
-        $champs = $request->validate(['version' => 'required|integer|min:0', 'motif' => 'required|string|max:500']);
+        $champs = $request->validate(['version' => 'required|integer|min:0', 'motif' => 'required|string|max:500'], ['motif.required' => 'Écris pourquoi.']);
         $action->handle($request->user(), $site, (int) $champs['version'], $champs['motif'], $retirer);
 
-        return redirect()->route('admin.publication.index')->with('status', $retirer ? 'Page retirée. Les familles ne la voient plus. Si l’école a un compte, elle le garde.' : 'Page reprise en brouillon. Complète-la, puis publie-la de nouveau.');
+        return redirect()->route('admin.publication.index')->with('status', $retirer ? 'Page retirée. Les familles ne la voient plus. Si l’école a un compte, elle le garde.' : 'Page reprise en brouillon. Complète-la avant de la remettre en ligne.');
     }
 }

@@ -59,6 +59,7 @@ final class OuvrirDossier
             ?? $toutes->firstWhere('empechement', null) ?? $toutes->first();
         $publique = $this->presenter->handle($site, []);
         $attentes = $this->rubriques->attentes($site);
+        $aUnCompte = $this->representation->aUnCompte($site);
         $blocage = $this->blocage($site, $gestes, $ici);
         // Ce qui bloque se dit avant toute saisie : aucun lien vers un écran qui refuserait à la fin.
         $corriger = $blocage === null ? $gestes : [];
@@ -78,11 +79,12 @@ final class OuvrirDossier
             'choisir' => fn (string $cle): string => (new Place(page: $place['page'] ?? null, demande: $cle, dossier: $site->id, venue: $venue))->ouverte().'#decision',
             // Une décision vient de le dire, ou une erreur : pas une phrase de plus.
             'dejaTraitee' => isset($adresse['demande']) && $choisie === null && ! $request->session()->has('errors') && ! $request->session()->has('status'),
-            'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici, $manques, $blocage) : null,
+            'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici, $manques, $blocage, $aUnCompte) : null,
             'chezEcole' => $this->ecoles->pourSite($site, in_array('publier', $gestes, true)),
             'ici' => $ici,
             'comptes' => $comptes = SchoolMembership::query()->enCours()->covering($site)->with('user:id,name')->oldest()->get(),
-            'compte' => $this->compte($site, $comptes),
+            'aUnCompte' => $aUnCompte,
+            'compte' => $this->compte($aUnCompte, $comptes),
             'invitations' => SchoolInvitation::query()->encoreOffertes()->where('institution_id', $site->institution_id)
                 ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))->get(['id', 'role', 'expires_at']),
             'gestes' => $gestes,
@@ -140,9 +142,9 @@ final class OuvrirDossier
      * @param  Collection<int, SchoolMembership>  $comptes
      * @return array{phrase: string, ton: string}
      */
-    private function compte(Campus $site, Collection $comptes): array
+    private function compte(bool $aUnCompte, Collection $comptes): array
     {
-        if (! $this->representation->aUnCompte($site)) {
+        if (! $aUnCompte) {
             return ['phrase' => 'L’école n’a pas de compte', 'ton' => 'incomplet'];
         }
         $actifs = $comptes->filter(fn (SchoolMembership $m): bool => $m->etatLisible() === 'Actif')->sortBy(fn (SchoolMembership $m): int => $m->role === RoleEcole::Directeur ? 0 : 1)->unique('user_id');
@@ -178,7 +180,7 @@ final class OuvrirDossier
      * @param  array{motif: string, lien: ?Geste}|null  $blocage
      * @return array{phrase: ?string, geste: ?Geste, attend: ?string, reprendre: bool}
      */
-    private function ensuite(Campus $site, array $gestes, Place $ici, array $manques, ?array $blocage): array
+    private function ensuite(Campus $site, array $gestes, Place $ici, array $manques, ?array $blocage, bool $aUnCompte): array
     {
         $dire = fn (?string $phrase, ?Geste $geste = null, ?string $attend = null, bool $reprendre = false): array => compact('phrase', 'geste', 'attend', 'reprendre');
         $relire = in_array('relire', $gestes, true);
@@ -186,7 +188,8 @@ final class OuvrirDossier
 
         if ($site->publication === Publication::Retiree) {
             return in_array('publier', $gestes, true)
-                ? $dire('Cette page est retirée : les familles ne voient plus cette école. Tu peux la reprendre en brouillon, puis la compléter et la publier de nouveau.', reprendre: true)
+                ? $dire('Cette page est retirée : les familles ne voient plus cette école. Tu peux la reprendre en brouillon, puis la compléter'
+                    .($aUnCompte ? '. Comme l’école a un compte, une autre personne de NTanova devra la relire avant qu’elle paraisse.' : ' et la publier de nouveau.'), reprendre: true)
                 : $dire('Cette page est retirée : les familles ne voient plus cette école.', null, 'Une autre personne doit la reprendre en brouillon.');
         }
         if ($site->private_status !== 'ouvert') {
@@ -203,7 +206,7 @@ final class OuvrirDossier
             return $dire(null, null, 'Une autre personne doit compléter cette page.');
         }
         if (! $this->enLigne($site)) {
-            return $dire('Les familles ne voient pas encore cette école.', $vers('Préparer la première publication', 'admin.catalogue.publier.voir'));
+            return $dire($aUnCompte ? 'La page n’est pas en ligne. Comme l’école a un compte, une autre personne de NTanova doit la relire avant qu’elle paraisse.' : 'Les familles ne voient pas encore cette école.', $vers('Préparer la première publication', 'admin.catalogue.publier.voir'));
         }
 
         // Le premier manque que cette personne peut combler ; une page complète se corrige.

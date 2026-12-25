@@ -27,9 +27,12 @@ final class VerifierRepresentationSite
         'compte' => 'Cette école a un compte : c’est à elle de confirmer.',
         'promoteur' => 'Cette école a un promoteur enregistré : c’est à lui de confirmer.',
         'representation' => 'Une personne demande à représenter cette école. Traite d’abord sa demande.',
-        'desaccord' => 'Un désaccord est ouvert sur cette école. Rien ne se publie sans elle tant qu’il dure.',
+        'desaccord' => 'Un désaccord est ouvert sur cette école. Attends qu’il soit réglé avant de publier.',
         'invitation' => 'Une invitation attend la réponse de cette école. Attends sa réponse, ou annule l’invitation.',
     ];
+
+    /** Avant la première mise en ligne, le compte de l'école ne ferme rien : il demande une deuxième personne ici. */
+    public const RELECTURE = 'Cette école a un compte : une autre personne de NTanova doit relire sa page avant qu’elle paraisse.';
 
     /** Un accès suspendu ou à venir reste un compte : personne ne décide à la place de cette école. */
     public function aUnCompte(Campus $site): bool
@@ -79,25 +82,48 @@ final class VerifierRepresentationSite
         return self::MOTIFS[$this->natures(new Collection([$site]))[$site->id] ?? ''] ?? null;
     }
 
+    /** Pourquoi la personne qui prépare une première page ne peut pas la publier seule. */
+    public function motifPremierePublication(Campus $site): ?string
+    {
+        return $this->motifBlocage($site) === null ? null : $this->blocage($site)['motif'] ?? self::RELECTURE;
+    }
+
     /**
-     * Ce qui bloque, avec sa nature pour y mener ; rien quand l'école confirme elle-même : la correction part alors chez elle.
+     * Ce qui bloque, avec sa nature pour y mener.
      *
      * @return array{nature: string, motif: string}|null
      */
     public function blocage(Campus $site): ?array
     {
-        $nature = $this->natures(new Collection([$site]))[$site->id];
+        $sites = new Collection([$site]);
+        $nature = $this->bloquantes($sites, $this->natures($sites))[$site->id];
 
-        return $nature === null || ($nature === 'compte' && $this->enLigne($site)) ? null : ['nature' => $nature, 'motif' => self::MOTIFS[$nature]];
+        return $nature === null ? null : ['nature' => $nature, 'motif' => self::MOTIFS[$nature]];
+    }
+
+    /**
+     * Un compte ne bloque pas la saisie : en ligne, la correction part chez l'école ; avant, une autre personne relit la page. Un désaccord, lui, se dit encore avant.
+     *
+     * @param  Collection<int,Campus>  $sites
+     * @param  array<string,?string>  $natures
+     * @return array<string,?string>
+     */
+    private function bloquantes(Collection $sites, array $natures): array
+    {
+        $avecCompte = $sites->whereIn('id', array_keys($natures, 'compte', true));
+
+        return array_replace($natures, array_fill_keys($avecCompte->modelKeys(), null),
+            $this->natures($avecCompte->reject($this->enLigne(...)), ['desaccord']));
     }
 
     /**
      * La nature du premier motif de chaque site, ou rien. Une lecture par sorte de motif, jamais une par site.
      *
      * @param  Collection<int,Campus>  $sites
+     * @param  list<string>  $cherchees  Toutes, sans précision.
      * @return array<string,?string>
      */
-    private function natures(Collection $sites): array
+    private function natures(Collection $sites, array $cherchees = []): array
     {
         $natures = array_fill_keys($sites->modelKeys(), null);
         $perimetres = [
@@ -107,7 +133,7 @@ final class VerifierRepresentationSite
             'desaccord' => fn () => GovernanceCase::query()->whereNull('closed_at'),
             'invitation' => fn () => SchoolInvitation::query()->encoreOffertes(),
         ];
-        foreach ($perimetres as $nature => $demandes) {
+        foreach ($cherchees ? array_intersect_key($perimetres, array_flip($cherchees)) : $perimetres as $nature => $demandes) {
             $restants = $sites->whereIn('id', array_keys($natures, null, true));
             if ($restants->isEmpty()) {
                 break;
@@ -136,11 +162,12 @@ final class VerifierRepresentationSite
     public function parSite(Collection $sites): array
     {
         $natures = $this->natures($sites);
+        $bloquantes = $this->bloquantes($sites, $natures);
 
         return $sites->mapWithKeys(fn (Campus $site): array => [$site->id => [
             'sansRepresentation' => $natures[$site->id] === null,
-            'ecoleConfirme' => $confirme = $natures[$site->id] === 'compte' && $this->enLigne($site),
-            'blocage' => $confirme ? null : self::MOTIFS[$natures[$site->id] ?? ''] ?? null,
+            'ecoleConfirme' => $natures[$site->id] === 'compte' && $this->enLigne($site),
+            'blocage' => self::MOTIFS[$bloquantes[$site->id] ?? ''] ?? null,
         ]])->all();
     }
 

@@ -141,10 +141,10 @@ final readonly class QuiAgit
         };
     }
 
-    /** La première publication se relit et se décide sur son écran, d'un seul geste. @param array<string, mixed> $droits */
+    /** La première publication se relit et se décide sur son écran, d'un seul geste. Son auteur ne la publie que si personne ne représente l'école. @param array<string, mixed> $droits */
     public static function premiere(CampusPublicationProposal $item, User $acteur, array $droits): self
     {
-        $peut = $item->author_id === $acteur->id ? $droits['peutPublierFondateur'] : $droits['decision'] && $droits['publication'];
+        $peut = $item->author_id === $acteur->id ? $droits['peutPublierFondateur'] && ($droits['sansRepresentation'] ?? false) : $droits['decision'] && $droits['publication'];
 
         return self::si($droits['relecture'] && $peut, 'relire', $droits['decision'] && $item->author_id !== $acteur->id ? self::PUBLIER : self::DECIDER);
     }
