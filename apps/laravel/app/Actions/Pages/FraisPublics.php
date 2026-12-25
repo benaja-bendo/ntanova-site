@@ -68,10 +68,16 @@ class FraisPublics
         return compact('tarifs');
     }
 
+    /** Un montant ne se coupe jamais en bout de ligne : toutes ses espaces sont insécables. */
+    public static function argent(int|string $montant): string
+    {
+        return number_format((int) $montant, 0, ',', "\u{A0}")."\u{A0}FCFA";
+    }
+
     /** @param array<string,mixed> $ligne */
     public static function texte(array $ligne): string
     {
-        $argent = fn ($n) => number_format((int) $n, 0, ',', ' ').' FCFA';
+        $argent = self::argent(...);
         $montant = match ($ligne['mode']) {
             default => throw new \InvalidArgumentException('Présentation du tarif inconnue.'),
             'exact' => $argent($ligne['montant']),

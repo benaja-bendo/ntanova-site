@@ -1,4 +1,5 @@
 @use('App\Support\AdressesEcole')
+@use('App\Support\Enseignement')
 <x-mise-en-page :mandat="$mandat" :titre="$rubrique->titre()">
     <x-contexte :mandat="$mandat"/>
     <h2>{{ $site->displayName() }}</h2>
@@ -13,7 +14,14 @@
         </section>
     @endif
     @if ($ancienne)
-        <x-ancien-prix :ancienne="$ancienne" :site="$site" :mandat="$mandat"/>
+        <x-ecole-en-ligne :lignes="$ancienne['lignes']" :rubrique="$rubrique" :action="AdressesEcole::retirerAncienPrix($site, $mandat)" champ="ancienne" :valeur="$ancienne['preuve']">
+            <p>Repris de l’ancien site NTanova · Publication autorisée le {{ collect($ancienne['dates'])->map(fn (string $jour): string => Enseignement::date($jour))->join(', ', ' et le ') }}.</p>
+        </x-ecole-en-ligne>
+    @elseif ($enLigne)
+        <x-ecole-en-ligne :lignes="$enLigne->lignes()" :rubrique="$rubrique" :action="AdressesEcole::accordsRetirer($site, $rubrique, $enLigne, $mandat)" champ="revision" :valeur="$enLigne->revision" :enseigne="$enseigne">
+            <p>Publication autorisée le {{ Enseignement::date($enLigne->jour()) }}.</p>
+            @isset($enLigne->payload['fin'])<p>Dernier jour autorisé : {{ Enseignement::date($enLigne->payload['fin']) }}</p>@endisset
+        </x-ecole-en-ligne>
     @endif
     @if (!$attente)
         @if ($rubrique === \App\Enums\RubriquePublique::Frais)
@@ -55,11 +63,11 @@
         <article class="dossier">
             <x-version-accord :item="$item" ecole/>
             @if ($item->raisonPourEcole())<p>{{ $item->raisonPourEcole() }}</p>@endif
-            @unless ($item->closed_at || $item->attendEcole())
+            @unless ($item->closed_at || $item->attendEcole() || $item->is($enLigne))
                 <form method="post" action="{{ AdressesEcole::accordsRetirer($site, $rubrique, $item, $mandat) }}">
                     @csrf
                     <input type="hidden" name="revision" value="{{ $item->revision }}">
-                    <x-ui.confirmation name="retrait" value="on">Je retire cette version, y compris si elle est déjà visible.</x-ui.confirmation>
+                    <x-ui.confirmation name="retrait" value="on">Je retire cette version. Elle n’est pas en ligne : rien ne quitte ma page.</x-ui.confirmation>
                     <button class="secondaire">Retirer cette version</button>
                 </form>
             @endunless

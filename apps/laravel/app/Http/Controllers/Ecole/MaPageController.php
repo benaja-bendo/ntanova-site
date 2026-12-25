@@ -425,6 +425,9 @@ final class MaPageController extends Controller
             'formations' => $formations,
             'horaires' => $horaires,
             'accords' => $accords,
+            // Un prix ou un numéro se lit ici avec le droit qui ouvre son écran d'accord ; les autres lisent le geste et sa date.
+            'lisibles' => array_values(array_filter(RubriquePublique::cases(), fn (RubriquePublique $rubrique): bool => $mandat === null
+                || Campus::query()->visiblesPar($request->user(), $mandat, $rubrique->permission())->whereKey($site->id)->exists())),
             // Ce que NTanova a retiré avant que l'école ait un compte reste chez NTanova.
             'retraits' => array_filter(RetirerAncienneValeur::duSite($site), fn (array $retrait): bool => $retrait['ecole']),
             'retourMaPage' => AdressesEcole::maPage($site, $mandat),

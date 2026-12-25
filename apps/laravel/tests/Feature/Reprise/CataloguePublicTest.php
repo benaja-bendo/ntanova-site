@@ -108,8 +108,8 @@ test('la copie ne lit que les révisions servies et les accords datés, y compri
     expect($offre->domain)->toBe('langues');
     expect($offre->toArray())->not->toHaveKey('accepted_bac_tracks');
     $prix = $site->fees()->actifs()->sole();
-    expect($prix->texte())->toContain('18 000 FCFA par mois', '9 mois facturés', 'Inscription 0 FCFA',
-        'Réinscription 500 FCFA', 'Cantine 300 FCFA par jour');
+    expect($prix->texte())->toContain(fcfa('18 000 FCFA par mois'), '9 mois facturés', fcfa('Inscription 0 FCFA'),
+        fcfa('Réinscription 500 FCFA'), fcfa('Cantine 300 FCFA par jour'));
     expect($prix->toArray())->not->toHaveKey('proof_photo_id');
     $this->assertDatabaseCount('campus_fees', 1);
 });
@@ -173,7 +173,7 @@ test('le tarif et la formation restent liés au site et au cycle de l’accord',
 
     refuseParLaBase(fn () => CampusFee::factory()->for($centre)->create(['program_id' => $offre->id]));
     $prix = CampusFee::factory()->for($rive)->create(['program_id' => $offre->id, 'minimum' => 0, 'maximum' => null]);
-    expect($prix->texte())->toContain('À partir de 0 FCFA');
+    expect($prix->texte())->toContain(fcfa('À partir de 0 FCFA'));
     expect($rive->programs()->actifs()->sole()->duration)->toEqual(4);
     $offre->retired_at = now();
     $offre->save();

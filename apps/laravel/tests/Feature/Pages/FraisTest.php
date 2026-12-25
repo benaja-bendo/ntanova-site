@@ -38,9 +38,9 @@ test('la direction approuve une grille complète datée, une ancienne réponse n
     $action->traiter($decideur, $item->id, 'verifier', 1);
     $this->get($public)->assertDontSee('Hors transport');
     $action->traiter($publication, $item->id, 'publier', 2);
-    $html = $this->get($public)->assertOk()->assertSee('24 000 FCFA par mois')->assertSee('9 mois facturés')
-        ->assertSee('Inscription 0 FCFA')->assertSee('Réinscription 1 000 FCFA')->assertSee('Cantine 500 FCFA par jour')
-        ->assertSee('De 24 000 FCFA à 35 000 FCFA')->assertSee('Hors transport')->assertDontSee($mandat->user->email)->getContent();
+    $html = $this->get($public)->assertOk()->assertSee(fcfa('24 000 FCFA par mois'))->assertSee('9 mois facturés')
+        ->assertSee(fcfa('Inscription 0 FCFA'))->assertSee(fcfa('Réinscription 1 000 FCFA'))->assertSee(fcfa('Cantine 500 FCFA par jour'))
+        ->assertSee(fcfa('De 24 000 FCFA à 35 000 FCFA'))->assertSee('Hors transport')->assertDontSee($mandat->user->email)->getContent();
     $champs['tarifs'][0]['conditions'] = 'Transport compris';
     $this->post($url, $champs)->assertConflict();
     $champs['preuve'] = $action->preuve($site, $mandat, RubriquePublique::Frais);
@@ -96,6 +96,6 @@ test('une ligne ambiguë ou hors limites ne part pas en vérification', function
 test('zéro explicite, montant minimal et montant absent ont des sens différents', function () {
     $grille = FraisPublics::valider(['tarifs' => [ligneDeFrais(['montant' => 0, 'inscription' => null]), ligneDeFrais(['mode' => 'minimum', 'montant' => 12300])]]);
     [$zero,$minimum] = RubriquePublique::Frais->lignes($grille);
-    expect($zero)->toContain('0 FCFA par mois')->not->toContain('Inscription 0 FCFA')
-        ->and($minimum)->toContain('À partir de 12 300 FCFA');
+    expect($zero)->toContain(fcfa('0 FCFA par mois'))->not->toContain(fcfa('Inscription 0 FCFA'))
+        ->and($minimum)->toContain(fcfa('À partir de 12 300 FCFA'));
 });

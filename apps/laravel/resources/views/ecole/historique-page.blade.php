@@ -54,15 +54,22 @@
                 <strong>{{ $retrait['section']->titre() }}</strong> · repris de l’ancien site NTanova
                 · <x-ui.etat ton="incomplet">{{ MotsDEtat::mot('ancienne_retiree', true) }}</x-ui.etat>
             </p>
-            <p class="indication">Le {{ Carbon::parse($retrait['date'])->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}</p>
+            @if (in_array($retrait['section'], $lisibles, true))
+                @foreach ($retrait['lignes'] as $ligne)<p>{{ $retrait['section']->affichage($ligne) }}</p>@endforeach
+            @endif
+            <p class="indication">Retiré le {{ Carbon::parse($retrait['date'])->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}</p>
         </article>
     @endforeach
     @forelse ($accords as $item)
         <article class="dossier">
             <p>
-                <strong>{{ $item->section->titre() }}</strong> · édition {{ $item->edition }}
+                <strong>{{ $item->section->titre() }}</strong> · version {{ $item->edition }}
                 · <x-ui.etat :ton="$item->pastille()">{{ $item->etat(true) }}</x-ui.etat>
             </p>
+            @if (in_array($item->section, $lisibles, true))
+                @foreach ($item->lignes() as $ligne)<p>{{ $item->section->affichage($ligne) }}</p>@endforeach
+            @endif
+            <p class="indication">{{ $item->dates() }}</p>
         </article>
     @empty
         @unless ($retraits)<x-ui.vide>Aucun accord enregistré.</x-ui.vide>@endunless

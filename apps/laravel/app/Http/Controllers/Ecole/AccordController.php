@@ -14,6 +14,7 @@ use App\Models\Campus;
 use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
+use App\Support\TelephoneCongo;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,12 +34,16 @@ class AccordController extends Controller
         }
 
         $historique = PublicationAgreement::query()->where('campus_id', $lieu->id)->where('section', $rubrique)->orderByDesc('edition');
+        $enLigne = $accord->enLigne($lieu, $rubrique);
 
         return view('ecole.accord', ['mandat' => $choix, 'site' => $lieu, 'rubrique' => $rubrique, 'preuve' => $accord->preuve($lieu, $choix, $rubrique),
             'nombre' => max(1, min(60, $request->integer('lignes', 1))),
             'aConfirmer' => (clone $historique)->aConfirmer()->get()->filter(fn (PublicationAgreement $item): bool => $item->attendEcole())->values(),
             'attente' => (clone $historique)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists(),
             'ancienne' => $rubrique === RubriquePublique::Frais ? $anciennes->lire($lieu, $rubrique) : null,
+            // Un accord à confirmer se retire déjà dans « À confirmer ».
+            'enLigne' => $enLigne?->attendEcole() ? null : $enLigne,
+            'enseigne' => $rubrique === RubriquePublique::Telephone ? $accord->numeroDeRepli($lieu) : null,
             'historique' => $historique->paginate(10)]);
     }
 
@@ -65,16 +70,42 @@ class AccordController extends Controller
             ->with('status', $item->published_at ? 'Accord confirmé. Cette information reste sur votre page.' : 'Accord confirmé. NTanova va publier cette information.');
     }
 
-    public function retirer(Request $request, AccordDePublication $accord): RedirectResponse
+    public function retirer(Request $request, AccordDePublication $accord, RetirerAncienneValeur $anciennes): RedirectResponse
     {
         $rubrique = $this->rubrique($request);
         $id = (string) $request->route('id');
         [$lieu, $choix] = $this->resoudreAccord($request, $rubrique);
         $request->validate(['revision' => 'required|integer|min:1', 'retrait' => 'accepted']);
-        $accord->retirer($request->user(), $choix->id, $lieu->id, $rubrique, $id, $request->integer('revision'));
+        $enLigne = $accord->enLigne($lieu, $rubrique);
+        $retire = $accord->retirer($request->user(), $choix->id, $lieu->id, $rubrique, $id, $request->integer('revision'));
+        $enseigne = $rubrique === RubriquePublique::Telephone ? $accord->numeroDeRepli($lieu) : null;
 
-        return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))
-            ->with('status', 'Accord retiré pour cette version.');
+        return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))->with('status', match (true) {
+            ! $retire => $this->dejaRetire($rubrique, $id, $enseigne, $anciennes),
+            $enLigne?->id !== $id => 'Version retirée. Elle n’était pas en ligne : rien n’a quitté votre page.',
+            $enseigne !== null && TelephoneCongo::memesNumeros($enseigne, $enLigne->payload['numero']) => 'Accord retiré. Ce numéro reste sur votre page, comme numéro de l’enseigne. Pour l’ôter aussi, demandez son retrait urgent depuis « Ma page ».',
+            $enseigne !== null => 'Retiré. Ce numéro n’est plus sur votre page, qui reste en ligne. Elle montre maintenant le numéro de l’enseigne : '.$rubrique->affichage('+'.$enseigne).'.',
+            default => $this->parti($rubrique, count($enLigne->lignes())),
+        });
+    }
+
+    /** Un deuxième appui redit ce qui est vrai de la page, sans laisser croire que ce geste vient d'agir. */
+    private function dejaRetire(RubriquePublique $rubrique, string $id, ?string $enseigne, RetirerAncienneValeur $anciennes): string
+    {
+        $item = PublicationAgreement::query()->findOrFail($id);
+
+        return $item->published_at === null || ($enseigne !== null && TelephoneCongo::memesNumeros($enseigne, $item->payload['numero']))
+            ? 'C’est déjà retiré. Rien d’autre n’a changé.' : $anciennes->dejaFait($rubrique, count($item->lignes()));
+    }
+
+    /** La même réponse, que le prix vienne d'un accord donné ici ou de l'ancien site. */
+    private function parti(RubriquePublique $rubrique, int $nombre): string
+    {
+        return 'Retiré. '.match (true) {
+            $rubrique === RubriquePublique::Telephone => 'Ce numéro n’est plus',
+            $nombre > 1 => 'Ces prix ne sont plus',
+            default => 'Ce prix n’est plus',
+        }.' sur votre page. La page, elle, reste en ligne.';
     }
 
     /** Un prix repris de l'ancien site n'a pas d'accord à retirer : l'école l'ôte directement. */
@@ -84,11 +115,9 @@ class AccordController extends Controller
         $champs = $request->validate(['ancienne' => 'required|string|size:64', 'retrait' => 'accepted']);
         $retrait = $anciennes->parEcole($request->user(), $choix->id, $lieu->id, $champs['ancienne']);
 
-        return redirect()->to(AdressesEcole::accords($lieu, RubriquePublique::Frais, $choix))->with('status', match (true) {
-            $retrait['deja'] => $anciennes->dejaFait(RubriquePublique::Frais, count($retrait['lignes'])),
-            count($retrait['lignes']) > 1 => 'Retiré. Ces prix ne sont plus sur votre page. La page, elle, reste en ligne.',
-            default => 'Retiré. Ce prix n’est plus sur votre page. La page, elle, reste en ligne.',
-        });
+        return redirect()->to(AdressesEcole::accords($lieu, RubriquePublique::Frais, $choix))->with('status', $retrait['deja']
+            ? $anciennes->dejaFait(RubriquePublique::Frais, count($retrait['lignes']))
+            : $this->parti(RubriquePublique::Frais, count($retrait['lignes'])));
     }
 
     private function rubrique(Request $request): RubriquePublique

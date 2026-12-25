@@ -154,6 +154,12 @@ function inscriptionFictive(?Campus $lieu = null, ?User $personne = null, ?Schoo
     return compact('site', 'direction', 'inscription', 'etudiant', 'lien');
 }
 
+/** Un montant tel que l'écran l'écrit : ses espaces ne se coupent jamais. */
+function fcfa(string $texte): string
+{
+    return preg_replace('/(?<=\d) (?=\d{3}(?!\d)|FCFA)/', "\u{A0}", $texte);
+}
+
 /** Une photo assez grande pour la page, jamais deux fois la même. */
 function creerImageTest(string $nom = 'photo.png', int $largeur = 640, int $hauteur = 480): UploadedFile
 {

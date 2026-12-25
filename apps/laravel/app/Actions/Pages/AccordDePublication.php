@@ -13,6 +13,7 @@ use App\Models\PublicationAgreement;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\TelephoneCongo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -57,16 +58,23 @@ class AccordDePublication
         }, 3);
     }
 
-    public function retirer(User $auteur, string $mandatId, string $siteId, RubriquePublique $section, string $id, int $revision): void
+    /** @return bool Faux quand cette personne vient déjà de le retirer et que rien ne l'a remplacé : un deuxième appui ne refait rien. */
+    public function retirer(User $auteur, string $mandatId, string $siteId, RubriquePublique $section, string $id, int $revision): bool
     {
-        DB::transaction(function () use ($auteur, $mandatId, $siteId, $section, $id, $revision): void {
+        return DB::transaction(function () use ($auteur, $mandatId, $siteId, $section, $id, $revision): bool {
             $site = Campus::query()->active()->lockForUpdate()->findOrFail($siteId);
             $this->autoriser($auteur, $mandatId, $site, $section);
             $accord = PublicationAgreement::query()->where('campus_id', $siteId)->where('section', $section)->lockForUpdate()->findOrFail($id);
+            if ($accord->status === 'retire' && $accord->closed_by === $auteur->id && $accord->revision - 1 === $revision
+                && ! PublicationAgreement::query()->affiches()->where('campus_id', $siteId)->where('section', $section)->exists()) {
+                return false;
+            }
             abort_unless($accord->revision === $revision && ! $accord->closed_at, 409);
             $ouis = $this->niveaux->retenir($site);
             $accord->clore($auteur, 'retire');
             $this->niveaux->prolonger($ouis, $mandatId);
+
+            return true;
         }, 3);
     }
 
@@ -102,6 +110,30 @@ class AccordDePublication
 
             return $accord;
         }, 3);
+    }
+
+    /** L'accord dont les familles lisent le contenu en ce moment, tel que la page le choisit. */
+    public function enLigne(Campus $site, RubriquePublique $section): ?PublicationAgreement
+    {
+        if ($site->publication !== Publication::Publiee || $site->public_number === null) {
+            return null;
+        }
+        $accord = PublicationAgreement::query()->affiches()->where('campus_id', $site->id)->where('section', $section)->first();
+
+        return $accord === null || $accord->expire() || $accord->lignes() === []
+            || ($section === RubriquePublique::Telephone && $this->masqueEnUrgence($site, $accord->payload['numero'])) ? null : $accord;
+    }
+
+    /** Le numéro de l'enseigne, que la page montre dès qu'elle n'a plus de numéro donné par l'école. */
+    public function numeroDeRepli(Campus $site): ?string
+    {
+        return blank($site->signboard_phone) || $this->masqueEnUrgence($site, $site->signboard_phone) ? null : $site->signboard_phone;
+    }
+
+    private function masqueEnUrgence(Campus $site, string $numero): bool
+    {
+        return CampusSectionProposal::query()->aSuivre()->where('campus_id', $site->id)->where('section', 'telephone')->where('urgent', true)
+            ->pluck('target_key')->contains(fn (?string $cible): bool => TelephoneCongo::memesNumeros($cible, $numero));
     }
 
     /** Ce qui empêche encore de publier un accord noté par NTanova ; null quand il peut paraître. */

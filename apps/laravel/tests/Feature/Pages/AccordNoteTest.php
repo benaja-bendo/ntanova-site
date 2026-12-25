@@ -81,11 +81,11 @@ test('le fondateur note les prix d’une école sans compte, relit, puis publie 
         'verified_by' => $this->fondateur->id, 'published_by' => null,
     ])->and($item->agreed_at->timezone('Africa/Brazzaville')->toDateString())->toBe('2026-12-22');
     $this->get(($this->ecran)('frais'))->assertOk()
-        ->assertSeeTextInOrder(['Ce que verront les familles', '25 000 FCFA par mois', 'Publication autorisée le 22 décembre 2026', 'Publier sur la page', 'Gardé en privé', 'Direction', 'Appel', 'Madame Exemple', 'Message vocal gardé']);
-    $this->get($this->page)->assertOk()->assertDontSeeText('25 000 FCFA')->assertSeeText('Quels frais faut-il prévoir');
+        ->assertSeeTextInOrder(['Ce que verront les familles', fcfa('25 000 FCFA par mois'), 'Publication autorisée le 22 décembre 2026', 'Publier sur la page', 'Gardé en privé', 'Direction', 'Appel', 'Madame Exemple', 'Message vocal gardé']);
+    $this->get($this->page)->assertOk()->assertDontSeeText(fcfa('25 000 FCFA'))->assertSeeText('Quels frais faut-il prévoir');
 
     ($this->traiter)($item, 'publier')->assertRedirect(($this->ecran)('frais'))->assertSessionHasNoErrors();
-    $html = $this->get($this->page)->assertOk()->assertSeeTextInOrder(['Frais de scolarité', '25 000 FCFA par mois', 'Publication autorisée le 22 décembre 2026'])
+    $html = $this->get($this->page)->assertOk()->assertSeeTextInOrder(['Frais de scolarité', fcfa('25 000 FCFA par mois'), 'Publication autorisée le 22 décembre 2026'])
         ->assertDontSeeText('Quels frais faut-il prévoir')->assertDontSee('Madame Exemple')->assertDontSee('Message vocal')->getContent();
     $this->get('/ecoles?frais=15000-30000')->assertOk()->assertSeeText('Atelier des métiers fictif');
     $this->get('/ecoles?frais=0-15000')->assertOk()->assertDontSeeText('Atelier des métiers fictif');
@@ -168,20 +168,20 @@ test('une grille se complète ligne par ligne sans rien perdre, et repart de cel
 
 test('l’aperçu dit ce qui quittera la page, et la nouvelle grille remplace toute l’ancienne', function () {
     CampusFee::factory()->create(['campus_id' => $this->site->id, 'cycle' => 'technique', 'level_label' => 'Couture', 'minimum' => 12000, 'maximum' => 12000]);
-    $this->get($this->page)->assertSeeText('12 000 FCFA par mois');
+    $this->get($this->page)->assertSeeText(fcfa('12 000 FCFA par mois'));
     ($this->noter)()->assertSessionHasNoErrors();
     $this->get(($this->ecran)('frais'))->assertOk()
-        ->assertSeeTextInOrder(['Aujourd’hui sur la page', '12 000 FCFA par mois', 'Après la publication', '25 000 FCFA par mois', '1 tarif ne figurera plus sur la page']);
+        ->assertSeeTextInOrder(['Aujourd’hui sur la page', fcfa('12 000 FCFA par mois'), 'Après la publication', fcfa('25 000 FCFA par mois'), '1 tarif ne figurera plus sur la page']);
     $premier = PublicationAgreement::sole();
     ($this->traiter)($premier, 'publier')->assertSessionHasNoErrors();
-    $this->get($this->page)->assertSeeText('25 000 FCFA par mois')->assertDontSeeText('12 000 FCFA');
+    $this->get($this->page)->assertSeeText(fcfa('25 000 FCFA par mois'))->assertDontSeeText(fcfa('12 000 FCFA'));
 
     // Un montant qui change n'est pas un tarif qui disparaît.
     ($this->noter)('frais', ['tarifs' => [['montant' => '30000'] + $this->tarif]])->assertSessionHasNoErrors();
-    $this->get(($this->ecran)('frais'))->assertSeeTextInOrder(['25 000 FCFA par mois', 'Après la publication', '30 000 FCFA par mois'])->assertDontSeeText('ne figurera plus');
+    $this->get(($this->ecran)('frais'))->assertSeeTextInOrder([fcfa('25 000 FCFA par mois'), 'Après la publication', fcfa('30 000 FCFA par mois')])->assertDontSeeText('ne figurera plus');
     $second = ($this->enLigne)('frais', ['tarifs' => [['montant' => '30000'] + $this->tarif]]);
     expect($premier->refresh()->status)->toBe('remplace')->and($second->edition)->toBe(2);
-    $this->get($this->page)->assertSeeText('30 000 FCFA par mois')->assertDontSeeText('25 000 FCFA');
+    $this->get($this->page)->assertSeeText(fcfa('30 000 FCFA par mois'))->assertDontSeeText(fcfa('25 000 FCFA'));
 });
 
 test('corriger remplace la version en attente, annuler la ferme, un deuxième appui ne refait rien', function () {
@@ -219,9 +219,9 @@ test('un accord arrivé à son dernier jour ne se publie plus et quitte la page'
     $this->travelBack();
     $this->travelTo(now('Africa/Brazzaville')->setDate(2026, 12, 23)->setTime(10, 0));
     ($this->traiter)($item, 'publier')->assertSessionHasNoErrors();
-    $this->get($this->page)->assertSeeText('25 000 FCFA par mois');
+    $this->get($this->page)->assertSeeText(fcfa('25 000 FCFA par mois'));
     $this->travel(1)->days();
-    $this->get($this->page)->assertDontSeeText('25 000 FCFA');
+    $this->get($this->page)->assertDontSeeText(fcfa('25 000 FCFA'));
     $this->get('/ecoles?frais=15000-30000')->assertDontSeeText('Atelier des métiers fictif');
 });
 
@@ -252,12 +252,12 @@ test('une école représentée ou pas encore publiée se refuse à l’adresse m
 test('l’école qui ouvre un compte voit l’accord en ligne sans le nom ni la preuve, puis le confirme', function () {
     $item = ($this->enLigne)();
     $mandat = ($this->ouvrirCompte)();
-    $this->get($this->page)->assertSeeText('25 000 FCFA par mois');
+    $this->get($this->page)->assertSeeText(fcfa('25 000 FCFA par mois'));
 
     $this->actingAs($mandat->user)->get(route('ecole.page.espace', $this->site->public_number))->assertOk()
         ->assertSeeTextInOrder(['À confirmer', 'Frais de scolarité', 'Ma page'])->assertSee(($this->ecole)('frais'));
     $this->get(route('ecole.page.hub', $this->site->public_number))->assertOk()
-        ->assertSeeTextInOrder(['À confirmer (1)', '25 000 FCFA par mois', '22 décembre 2026', 'Direction', 'Appel', 'Confirmer cet accord'])
+        ->assertSeeTextInOrder(['À confirmer (1)', fcfa('25 000 FCFA par mois'), '22 décembre 2026', 'Direction', 'Appel', 'Confirmer cet accord'])
         ->assertDontSee('Madame Exemple')->assertDontSee('Message vocal')->assertDontSee($this->fondateur->email);
     $this->get(($this->ecole)('frais'))->assertOk()->assertSeeText('Confirmer cet accord')->assertDontSee('Madame Exemple')->assertDontSee('Message vocal');
     $this->get(route('ecole.page.historique', $this->site->public_number))->assertOk()->assertDontSee('Madame Exemple');
@@ -271,11 +271,11 @@ test('l’école qui ouvre un compte voit l’accord en ligne sans le nom ni la 
     $this->post(route('ecole.page.accords.confirmer', [$this->site->public_number, 'frais', $item]), ['revision' => $revision])->assertSessionHasNoErrors();
     expect($item->refresh()->revision)->toBe($revision + 1);
     $this->get(route('ecole.page.hub', $this->site->public_number))->assertOk()->assertDontSeeText('À confirmer (');
-    $this->get($this->page)->assertSeeText('25 000 FCFA par mois')->assertSeeText('Publication autorisée le 22 décembre 2026');
+    $this->get($this->page)->assertSeeText(fcfa('25 000 FCFA par mois'))->assertSeeText('Publication autorisée le 22 décembre 2026');
 
     // NTanova garde le retrait immédiat, même sur ce que l'école a confirmé, et l'école en lit la raison.
     ($this->traiter)($item, 'retirer', ['motif' => 'Prix changés, dit au téléphone'])->assertSessionHasNoErrors();
-    $this->get($this->page)->assertDontSeeText('25 000 FCFA');
+    $this->get($this->page)->assertDontSeeText(fcfa('25 000 FCFA'));
     $this->actingAs($mandat->user)->get(($this->ecole)('frais'))->assertOk()->assertSeeText('Prix changés, dit au téléphone');
 });
 
@@ -303,9 +303,9 @@ test('un accord noté mais pas publié attend l’école dès qu’elle a un com
     $double->delete();
 
     ($this->confirmer)($item, $mandat->user)->assertSessionHasNoErrors();
-    $this->get($this->page)->assertDontSeeText('25 000 FCFA');
+    $this->get($this->page)->assertDontSeeText(fcfa('25 000 FCFA'));
     ($this->traiter)($item, 'publier')->assertSessionHasNoErrors();
-    $this->get($this->page)->assertSeeText('25 000 FCFA par mois');
+    $this->get($this->page)->assertSeeText(fcfa('25 000 FCFA par mois'));
 });
 
 test('un accès retiré après la confirmation arrête la publication', function (Closure $changer) {

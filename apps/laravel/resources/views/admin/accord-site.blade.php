@@ -80,7 +80,7 @@
         <x-accord-en-ligne :item="$enLigne" :partout="$enseigneIdentique"/>
     @endif
     @if ($ancienne && ! $attente)
-        <x-ancienne-en-ligne :ancienne="$ancienne" :site="$site" :rubrique="$rubrique" :a-un-compte="$aUnCompte"/>
+        <x-ancienne-en-ligne :ancienne="$ancienne" :site="$site" :rubrique="$rubrique" :a-un-compte="$aUnCompte" :site-a-nommer="$siteANommer"/>
     @endif
 
     @if ($peutSaisir)
@@ -161,7 +161,7 @@
         <x-accord-en-ligne :item="$enLigne" :partout="$enseigneIdentique"/>
     @endif
     @if ($ancienne && $attente)
-        <x-ancienne-en-ligne :ancienne="$ancienne" :site="$site" :rubrique="$rubrique" :a-un-compte="$aUnCompte"/>
+        <x-ancienne-en-ligne :ancienne="$ancienne" :site="$site" :rubrique="$rubrique" :a-un-compte="$aUnCompte" :site-a-nommer="$siteANommer"/>
     @endif
 
     @if ($anciens->isNotEmpty())

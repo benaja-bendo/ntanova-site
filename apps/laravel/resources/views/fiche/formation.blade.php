@@ -19,7 +19,7 @@
             <p class="note">{{ implode(' · ', array_filter([$formation->admission_level, Enseignement::SELECTION[$formation->selection] ?? null, $formation->diploma_issuer ? 'Diplôme délivré par '.$formation->diploma_issuer : null])) }}</p>
         @endif
         @if($formation->application_fee_xaf !== null && $formation->application_fee_confirmed_on)
-            <p>Frais de dossier de {{ number_format($formation->application_fee_xaf, 0, ',', ' ') }} FCFA <span class="note">· accord du {{ Enseignement::date($formation->application_fee_confirmed_on) }}</span></p>
+            <p>Frais de dossier de {{ \App\Actions\Pages\FraisPublics::argent($formation->application_fee_xaf) }} <span class="note">· accord du {{ Enseignement::date($formation->application_fee_confirmed_on) }}</span></p>
         @endif
         @if($formation->details_declared_on)<p class="note">{{ Enseignement::provenance($formation->source) }}, le {{ Enseignement::date($formation->details_declared_on) }}</p>@endif
         @foreach($seances as $session)

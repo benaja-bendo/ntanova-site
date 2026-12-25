@@ -98,6 +98,20 @@ class PublicationAgreement extends Model
         return $this->agreed_at->copy()->timezone('Africa/Brazzaville')->toDateString();
     }
 
+    /** Quand l'accord a été donné, et quand il a pris fin, pour qui ne lit que l'historique. */
+    public function dates(): string
+    {
+        $fin = $this->closed_at === null ? '' : ' · '.match (true) {
+            $this->status === 'retire' && $this->note() && $this->published_at === null => 'Annulé',
+            $this->status === 'retire' => 'Retiré',
+            $this->status === 'remplace' => 'Remplacé',
+            $this->status === 'refuse' => 'Refusé',
+            default => 'Terminé',
+        }.' le '.$this->closed_at->copy()->timezone('Africa/Brazzaville')->format('d/m/Y H:i');
+
+        return 'Accord donné le '.$this->agreed_at->copy()->timezone('Africa/Brazzaville')->format('d/m/Y').$fin;
+    }
+
     /** Une raison gardée par NTanova ne se montre pas à l'école, sauf si l'accord était devenu le sien. */
     public function raisonPourEcole(): ?string
     {

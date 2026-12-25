@@ -76,6 +76,9 @@ class AccordController extends Controller
             'site' => $site, 'rubrique' => $rubrique, 'peutNoter' => $peutNoter,
             'obstacle' => $noter->obstacle($site),
             'aUnCompte' => $representation->aUnCompte($site),
+            // Une école qui a plusieurs sites arrive sur un autre que celui-ci : la phrase doit le nommer.
+            'siteANommer' => ($voisins = Campus::query()->active()->where('institution_id', $site->institution_id)->whereKeyNot($site->id)->get())->isEmpty()
+                ? null : $site->displayName($voisins),
             'attente' => $attente,
             'obstaclePublication' => $notee ? $accord->obstacle($notee, $site) : null,
             'peutPublier' => $notee && ($peutNoter || ($notee->confirmed_at !== null && $notee->author_id !== $agent->id)),

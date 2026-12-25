@@ -1,4 +1,4 @@
-@props(['ancienne', 'site', 'rubrique', 'aUnCompte' => false])
+@props(['ancienne', 'site', 'rubrique', 'aUnCompte' => false, 'siteANommer' => null])
 @use('App\Enums\RubriquePublique')
 @use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
@@ -6,6 +6,7 @@
 @php
     $frais = $rubrique === RubriquePublique::Frais;
     $plusieurs = count($ancienne['lignes']) > 1;
+    $maPage = '« Ma page »'.($siteANommer === null ? '' : ' du site « '.$siteANommer.' »');
     $ceci = $frais ? ($plusieurs ? 'ces prix' : 'ce prix') : 'ce numéro';
 @endphp
 <x-ui.bloc aria-labelledby="titre-enligne">
@@ -15,7 +16,7 @@
     @endforeach
     <p>Repris de l’ancien site · Publication autorisée le {{ collect($ancienne['dates'])->map(fn (string $jour): string => Enseignement::date($jour))->join(', ', ' et le ') }}.</p>
     @if ($aUnCompte)
-        <p>C’est à l’école de décider pour {{ $ceci }}.{{ $frais ? ' Dans son espace, sa direction '.($plusieurs ? 'les' : 'le').' retire depuis « Ma page », puis « Frais de scolarité ».' : ' Dans son espace, « Ma page » lui permet d’en demander le retrait urgent.' }}</p>
+        <p>C’est à l’école de décider pour {{ $ceci }}.{{ $frais ? ' Dans son espace, sa direction '.($plusieurs ? 'les' : 'le').' retire depuis '.$maPage.', puis « Frais de scolarité ».' : ' Dans son espace, '.$maPage.' lui permet d’en demander le retrait urgent.' }}</p>
     @else
         <details class="reponse-refus" @if ($errors->has('motif')) open @endif>
             <summary>Retirer {{ $ceci }}</summary>

@@ -8,6 +8,7 @@ use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\CampusFee;
+use App\Models\CampusSectionProposal;
 use App\Models\PublicationAgreement;
 use App\Models\SchoolMembership;
 use App\Models\User;
@@ -50,15 +51,15 @@ beforeEach(function () {
 
 test('un ancien prix se montre avec sa date, puis quitte la page, la recherche et les filtres sans toucher au reste', function () {
     $filtre = '/ecoles/?'.http_build_query(['frais' => '15000-30000']);
-    $this->get($this->page)->assertOk()->assertSeeText('15 000 FCFA');
+    $this->get($this->page)->assertOk()->assertSeeText(fcfa('15 000 FCFA'));
     $this->get($filtre)->assertOk()->assertSeeText('La Traversée fictive');
-    ($this->ouvrir)('frais')->assertSeeTextInOrder(['Aujourd’hui en ligne', '15 000 FCFA', 'Publication autorisée le 3 octobre 2026', 'Retirer ce prix', 'La page, elle, reste en ligne', 'Noter l’accord de l’école']);
+    ($this->ouvrir)('frais')->assertSeeTextInOrder(['Aujourd’hui en ligne', fcfa('15 000 FCFA'), 'Publication autorisée le 3 octobre 2026', 'Retirer ce prix', 'La page, elle, reste en ligne', 'Noter l’accord de l’école']);
 
     ($this->retirer)('frais', ' ')->assertSessionHasErrors('motif');
     expect($this->prix->refresh()->retired_at)->toBeNull();
     ($this->retirer)('frais')->assertRedirect(($this->ecran)('frais'))->assertSessionHasNoErrors()
         ->assertSessionHas('status', 'Retiré. Ce prix n’est plus sur la page. La page, elle, reste en ligne.');
-    ($this->ouvrir)('frais')->assertDontSeeText('Aujourd’hui en ligne')->assertDontSeeText('15 000');
+    ($this->ouvrir)('frais')->assertDontSeeText('Aujourd’hui en ligne')->assertDontSeeText(fcfa('15 000'));
 
     $this->get($this->page)->assertOk()->assertDontSeeText('FCFA')->assertSee('tel:+242060000031')->assertSeeText('Face au marché fictif')->assertDontSeeText('La directrice a appelé');
     $this->get($filtre)->assertOk()->assertDontSeeText('La Traversée fictive');
@@ -72,14 +73,14 @@ test('un ancien prix qui ne paraît pas aujourd’hui ne revient pas plus tard',
     ($this->retirer)('frais')->assertSessionHasNoErrors();
     $cycle->forceFill(['retired_at' => null])->save();
     expect($endormi->refresh()->retired_at)->not->toBeNull();
-    $this->get($this->page)->assertOk()->assertDontSeeText('27 000');
+    $this->get($this->page)->assertOk()->assertDontSeeText(fcfa('27 000'));
 });
 
 test('un ancien numéro quitte la page et ne revient pas par l’enseigne quand c’est le même', function () {
     $this->site->forceFill(['signboard_phone' => '242060000031', 'surveyed_at' => now()])->save();
     ($this->ouvrir)('telephone')->assertSeeTextInOrder(['Aujourd’hui en ligne', '+242 06 000 00 31', 'Publication autorisée le 2 octobre 2026', 'Retirer ce numéro'])->assertDontSeeText('L’enseigne porte un autre numéro');
     ($this->retirer)('telephone')->assertSessionHas('status', 'Retiré. Ce numéro n’est plus sur la page. La page, elle, reste en ligne.');
-    $this->get($this->page)->assertOk()->assertDontSee('242060000031')->assertDontSee('tel:+242')->assertDontSee('"telephone"', false)->assertSeeText('15 000 FCFA');
+    $this->get($this->page)->assertOk()->assertDontSee('242060000031')->assertDontSee('tel:+242')->assertDontSee('"telephone"', false)->assertSeeText(fcfa('15 000 FCFA'));
     expect($this->site->refresh()->only(['public_phone', 'public_phone_agreed_on', 'signboard_phone']))->toBe(['public_phone' => null, 'public_phone_agreed_on' => null, 'signboard_phone' => null]);
 });
 
@@ -119,7 +120,7 @@ test('la décision garde qui, quand et pourquoi, chiffrée, et se lit dans l’h
     expect($decisions->pluck('action')->all())->toBe(['retirer_ancien_prix', 'retirer_ancien_numero'])
         ->and($decisions->pluck('actor_id')->unique()->all())->toBe([$this->fondateur->id])
         ->and(decrypt($decisions[0]->reason))->toBe('Appel de la directrice')
-        ->and($decisions->toJson().Activity::query()->get()->toJson())->not->toContain('directrice')->not->toContain('gardien')->not->toContain('242060000031')->not->toContain('15 000');
+        ->and($decisions->toJson().Activity::query()->get()->toJson())->not->toContain('directrice')->not->toContain('gardien')->not->toContain('242060000031')->not->toContain('FCFA');
 
     foreach ([['site' => $this->site->id], ['circuit' => 'accords', 'origine' => 'ntanova'], ['statut' => 'ancienne_retiree']] as $filtres) {
         $this->get(route('admin.historique', $filtres))->assertOk()->assertSeeText('Événements (2)')->assertSeeText('Repris de l’ancien site · Frais de scolarité')
@@ -156,7 +157,7 @@ test('un accord noté qui remplaçait l’ancienne valeur ne la fait pas revenir
     $this->get($this->page)->assertOk()->assertDontSeeText($ancien);
     ($this->ouvrir)($rubrique)->assertDontSeeText('Aujourd’hui en ligne');
 })->with([
-    'un prix' => ['frais', ['tarifs' => [['cycle' => 'primaire', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '18000', 'periode' => 'mois']]], '15 000 FCFA'],
+    'un prix' => ['frais', ['tarifs' => [['cycle' => 'primaire', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '18000', 'periode' => 'mois']]], fcfa('15 000 FCFA')],
     'un numéro' => ['telephone', ['numero' => '06 000 00 33'], '+242 06 000 00 31'],
 ]);
 
@@ -206,13 +207,13 @@ describe('l’école qui a un compte retire elle-même son ancien prix', functio
 
     test('elle lit le prix et sa date, le retire sans raison à donner, et sa page reste en ligne', function () {
         $this->actingAs($this->direction->user)->get(route('ecole.page.hub', $this->site->public_number))->assertOk()->assertSee('href="'.$this->prixEcole.'"', false);
-        ($this->lireEcole)()->assertSeeTextInOrder(['Aujourd’hui en ligne', '15 000 FCFA', 'Publication autorisée le 3 octobre 2026', 'Ma page, elle, reste en ligne', 'Retirer ce prix'])->assertDontSee('name="motif"', false);
+        ($this->lireEcole)()->assertSeeTextInOrder(['Aujourd’hui en ligne', fcfa('15 000 FCFA'), 'Publication autorisée le 3 octobre 2026', 'Ma page, elle, reste en ligne', 'Retirer ce prix'])->assertDontSee('name="motif"', false);
         $preuve = ($this->preuveEcole)();
         ($this->retirerEcole)($preuve, [])->assertSessionHasErrors('retrait');
         expect($this->prix->refresh()->retired_at)->toBeNull();
         ($this->retirerEcole)($preuve)->assertRedirect($this->prixEcole)->assertSessionHas('status', 'Retiré. Ce prix n’est plus sur votre page. La page, elle, reste en ligne.');
         ($this->retirerEcole)($preuve)->assertRedirect($this->prixEcole)->assertSessionHas('status', 'C’est déjà retiré. Ce prix n’est plus sur la page.');
-        ($this->lireEcole)()->assertDontSeeText('15 000');
+        ($this->lireEcole)()->assertDontSeeText(fcfa('15 000'));
         $this->get($this->page)->assertOk()->assertDontSeeText('FCFA')->assertSee('tel:+242060000031')->assertSeeText('Face au marché fictif');
         expect(DB::table('publication_decisions')->sole())->action->toBe('retirer_ancien_prix_ecole')->actor_id->toBe($this->direction->user_id)
             ->and($this->site->refresh()->only(['page_version', 'publication']))->toBe(['page_version' => 1, 'publication' => Publication::Publiee]);
@@ -248,7 +249,7 @@ describe('l’école qui a un compte retire elle-même son ancien prix', functio
         foreach (['verifier', 'publier'] as $geste) {
             app(AccordDePublication::class)->traiter($this->fondateur, $accord->id, $geste, $accord->refresh()->revision);
         }
-        $this->get($this->page)->assertOk()->assertSeeText('18 000 FCFA')->assertDontSeeText('15 000 FCFA');
+        $this->get($this->page)->assertOk()->assertSeeText(fcfa('18 000 FCFA'))->assertDontSeeText(fcfa('15 000 FCFA'));
         // L'onglet resté ouvert ne touche pas au nouveau prix.
         $this->actingAs($this->direction->user);
         ($this->retirerEcole)($preuve)->assertSessionHasErrors(['ancienne' => 'Ces anciens prix ne sont déjà plus sur la page. Rien d’autre n’a changé.']);
@@ -270,7 +271,148 @@ describe('l’école qui a un compte retire elle-même son ancien prix', functio
         $this->get(route('ecole.page.historique', $this->site->public_number))->assertOk()->assertDontSeeText('Raison gardée en privé')->assertDontSeeText('repris de l’ancien site');
     });
 
-    test('l’administration dit où l’école le fait', function () {
-        ($this->ouvrir)('frais')->assertSeeText('C’est à l’école de décider pour ce prix. Dans son espace, sa direction le retire depuis « Ma page », puis « Frais de scolarité ».')->assertDontSee('name="ancienne"', false);
+    test('l’administration dit où l’école le fait, et nomme le site quand l’école en a plusieurs', function () {
+        ($this->ouvrir)('frais')->assertSeeText('C’est à l’école de décider pour ce prix. Dans son espace, sa direction le retire depuis « Ma page », puis « Frais de scolarité ».')->assertDontSee('name="ancienne"', false);
+        ($this->ouvrir)('telephone')->assertSeeText('Dans son espace, « Ma page » lui permet d’en demander le retrait urgent.');
+
+        $this->site->forceFill(['label' => 'Rive'])->save();
+        Campus::factory()->publiee()->for($this->site->institution)->create(['label' => 'Plateau', 'public_number' => 700505, 'public_slug' => 'plateau']);
+        ($this->ouvrir)('frais')->assertSeeText('Dans son espace, sa direction le retire depuis « Ma page » du site « Rive », puis « Frais de scolarité ».');
+        ($this->ouvrir)('telephone')->assertSeeText('Dans son espace, « Ma page » du site « Rive » lui permet d’en demander le retrait urgent.');
     });
+
+    test('un site suspendu ne compte pas, et deux sites du même nom se distinguent par leur numéro', function () {
+        $this->site->forceFill(['label' => 'Rive'])->save();
+        $autre = Campus::factory()->for($this->site->institution)->create(['label' => 'Rive', 'private_status' => 'suspendu']);
+        ($this->ouvrir)('frais')->assertDontSeeText('du site');
+        $autre->forceFill(['private_status' => 'ouvert'])->save();
+        ($this->ouvrir)('frais')->assertSeeText('« Ma page » du site « Rive · nº 700503 »');
+    });
+});
+
+describe('un accord donné par l’école, en ligne', function () {
+    beforeEach(function () {
+        $this->direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
+        $this->ecranEcole = fn (string $rubrique = 'frais'): string => route('ecole.page.accords.index', [$this->site->public_number, $rubrique]);
+        $this->lireEcole = fn (string $rubrique = 'frais'): TestResponse => $this->actingAs($this->direction->user)->get(($this->ecranEcole)($rubrique))->assertOk();
+        $this->donner = function (string $rubrique, array $contenu): PublicationAgreement {
+            $preuve = HTMLDocument::createFromString(($this->lireEcole)($rubrique)->getContent(), LIBXML_NOERROR)->querySelector('input[name="preuve"]')->getAttribute('value');
+            $this->post(($this->ecranEcole)($rubrique), $contenu + ['preuve' => $preuve, 'accord' => '1'])->assertSessionHasNoErrors();
+
+            return PublicationAgreement::query()->where('section', $rubrique)->latest('edition')->firstOrFail();
+        };
+        $this->publier = function (PublicationAgreement $accord): PublicationAgreement {
+            foreach (['verifier', 'publier'] as $geste) {
+                app(AccordDePublication::class)->traiter($this->fondateur, $accord->id, $geste, $accord->refresh()->revision);
+            }
+
+            return $accord->refresh();
+        };
+        $this->oterAccord = fn (PublicationAgreement $accord, ?int $revision = null): TestResponse => $this->actingAs($this->direction->user)->from(($this->ecranEcole)($accord->section->value))
+            ->post(route('ecole.page.accords.retirer', [$this->site->public_number, $accord->section->value, $accord]), ['revision' => $revision ?? $accord->revision, 'retrait' => 'on']);
+        $this->boutons = fn (string $rubrique = 'frais'): array => array_map(fn ($bouton): string => trim($bouton->textContent),
+            iterator_to_array(HTMLDocument::createFromString(($this->lireEcole)($rubrique)->getContent(), LIBXML_NOERROR)->querySelectorAll('form:has([name=retrait]) button')));
+        $this->grille = fn (int ...$montants): array => ['tarifs' => array_map(fn (int $montant): array => ['cycle' => 'primaire', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => (string) $montant, 'periode' => 'mois'], $montants)];
+    });
+
+    test('le prix se lit et se retire en haut, une seule fois, et la réponse dit que la page reste', function () {
+        $accord = ($this->publier)(($this->donner)('frais', ($this->grille)(18000)));
+        ($this->lireEcole)()->assertSeeTextInOrder(['Aujourd’hui en ligne', fcfa('18 000 FCFA'), 'Publication autorisée le 23 décembre 2026', 'Je retire ce prix. Ma page, elle, reste en ligne.', 'Donner mon accord', 'Suivi des accords', fcfa('18 000 FCFA')])
+            ->assertDontSeeText('Repris de l’ancien site');
+        expect(($this->boutons)())->toBe(['Retirer ce prix']);
+
+        $avant = $accord->revision;
+        ($this->oterAccord)($accord)->assertRedirect(($this->ecranEcole)())->assertSessionHas('status', 'Retiré. Ce prix n’est plus sur votre page. La page, elle, reste en ligne.');
+        ($this->oterAccord)($accord, $avant)->assertRedirect(($this->ecranEcole)())->assertSessionHas('status', 'C’est déjà retiré. Ce prix n’est plus sur la page.');
+        expect($accord->refresh()->revision)->toBe($avant + 1)->and(($this->boutons)())->toBe([]);
+        ($this->lireEcole)()->assertDontSeeText('Aujourd’hui en ligne');
+        $this->get($this->page)->assertOk()->assertDontSeeText('FCFA')->assertSee('tel:+242060000031');
+    });
+
+    test('plusieurs prix se retirent ensemble, et une nouvelle version en attente garde son geste dans le suivi', function () {
+        $enLigne = ($this->publier)(($this->donner)('frais', ($this->grille)(18000, 19000)));
+        $attente = ($this->donner)('frais', ($this->grille)(21000));
+        expect(($this->boutons)())->toBe(['Retirer ces prix', 'Retirer cette version']);
+        ($this->lireEcole)()->assertSeeText('Je retire cette version. Elle n’est pas en ligne : rien ne quitte ma page.');
+
+        ($this->oterAccord)($attente)->assertSessionHas('status', 'Version retirée. Elle n’était pas en ligne : rien n’a quitté votre page.');
+        $this->get($this->page)->assertOk()->assertSeeText(fcfa('18 000 FCFA'))->assertSeeText(fcfa('19 000 FCFA'));
+        ($this->oterAccord)($enLigne)->assertSessionHas('status', 'Retiré. Ces prix ne sont plus sur votre page. La page, elle, reste en ligne.');
+        $this->get($this->page)->assertOk()->assertDontSeeText('FCFA');
+    });
+
+    test('un accord arrivé à son dernier jour n’est plus dit en ligne', function () {
+        ($this->publier)(($this->donner)('frais', ($this->grille)(18000) + ['fin' => '2026-12-24']));
+        ($this->lireEcole)()->assertSeeText('Dernier jour autorisé : 24 décembre 2026');
+        $this->travelTo(now()->addDays(2));
+        ($this->lireEcole)()->assertDontSeeText('Aujourd’hui en ligne');
+        expect(($this->boutons)())->toBe(['Retirer cette version']);
+    });
+
+    test('un retrait déjà fait par une autre personne, ou suivi d’un nouvel accord, ne se dit pas réussi', function () {
+        $premier = ($this->publier)(($this->donner)('frais', ($this->grille)(18000)));
+        $lue = $premier->revision;
+        ($this->oterAccord)($premier)->assertSessionHasNoErrors();
+        ($this->publier)(($this->donner)('frais', ($this->grille)(18000)));
+        ($this->oterAccord)($premier, $lue)->assertConflict();
+        $this->get($this->page)->assertOk()->assertSeeText(fcfa('18 000 FCFA'));
+
+        $collegue = SchoolMembership::factory()->directeurEtablissement($this->site->institution)->create();
+        $this->actingAs($collegue->user)->post(route('ecole.page.accords.retirer', [$this->site->public_number, 'frais', $premier]), ['revision' => $lue, 'retrait' => 'on'])->assertConflict();
+    });
+
+    test('le numéro se retire de la même façon, et l’écran dit ce que l’enseigne laisse sur la page', function (?string $enseigne, ?string $avant, string $apres, bool $reste) {
+        $accord = ($this->publier)(($this->donner)('telephone', ['numero' => '+242 06 000 00 41']));
+        $this->site->refresh()->forceFill(['signboard_phone' => $enseigne, 'surveyed_at' => now()])->save();
+        $ecran = ($this->lireEcole)('telephone')->assertSeeTextInOrder(['Aujourd’hui en ligne', '+242 06 000 00 41', 'Donner mon accord']);
+        $avant === null ? $ecran->assertDontSeeText('L’enseigne porte') : $ecran->assertSeeText($avant);
+        expect(($this->boutons)('telephone'))->toBe(['Retirer ce numéro']);
+        ($this->oterAccord)($accord)->assertSessionHas('status', $apres);
+        $page = $this->get($this->page)->assertOk();
+        $reste ? $page->assertSee('242060000041') : $page->assertDontSee('242060000041');
+    })->with([
+        'sans enseigne' => [null, null, 'Retiré. Ce numéro n’est plus sur votre page. La page, elle, reste en ligne.', false],
+        'un autre numéro' => ['242060000042', 'L’enseigne porte un autre numéro, +242 06 000 00 42 : votre page le montrera à la place', 'Retiré. Ce numéro n’est plus sur votre page, qui reste en ligne. Elle montre maintenant le numéro de l’enseigne : +242 06 000 00 42.', false],
+        'le même numéro' => ['242060000041', 'L’enseigne porte aussi ce numéro : il restera sur votre page', 'Accord retiré. Ce numéro reste sur votre page, comme numéro de l’enseigne. Pour l’ôter aussi, demandez son retrait urgent depuis « Ma page ».', true],
+    ]);
+
+    test('un numéro déjà masqué par un retrait urgent n’est pas dit en ligne', function () {
+        ($this->publier)(($this->donner)('telephone', ['numero' => '+242 06 000 00 41']));
+        (new CampusSectionProposal)->forceFill(['institution_id' => $this->site->institution_id, 'campus_id' => $this->site->id, 'author_id' => $this->direction->user_id, 'base_version' => 0,
+            'section' => 'telephone', 'operation' => 'retirer', 'target_key' => '242060000041', 'urgent' => true, 'urgent_reason' => 'Numéro réattribué', 'status' => 'envoyee', 'payload' => ['numero' => '242060000041']])->save();
+        $this->get($this->page)->assertOk()->assertDontSee('242060000041');
+        ($this->lireEcole)('telephone')->assertDontSeeText('Aujourd’hui en ligne');
+        expect(($this->boutons)('telephone'))->toBe(['Retirer cette version']);
+    });
+
+    test('l’historique de l’école dit quel prix ou quel numéro, et quand, à qui décide de cette information', function () {
+        $ancien = HTMLDocument::createFromString(($this->lireEcole)()->getContent(), LIBXML_NOERROR)->querySelector('input[name="ancienne"]')->getAttribute('value');
+        $this->post(route('ecole.page.accords.retirer-ancien-prix', $this->site->public_number), ['ancienne' => $ancien, 'retrait' => 'on'])->assertSessionHasNoErrors();
+        $prix = ($this->publier)(($this->donner)('frais', ($this->grille)(18000)));
+        $numero = ($this->publier)(($this->donner)('telephone', ['numero' => '+242 06 000 00 41']));
+        $this->travelTo(now()->addDay());
+        ($this->oterAccord)($prix)->assertSessionHasNoErrors();
+        app(AccordDePublication::class)->traiter($this->fondateur, $numero->id, 'retirer', $numero->revision, 'Raison écrite par NTanova');
+
+        $historique = route('ecole.page.historique', $this->site->public_number);
+        $this->actingAs($this->direction->user)->get($historique)->assertOk()
+            ->assertSeeTextInOrder(['repris de l’ancien site NTanova', fcfa('15 000 FCFA'), 'Retiré le 23/12/2026 10:00'])
+            ->assertSeeTextInOrder(['Frais de scolarité', 'version 1', 'Accord retiré', fcfa('18 000 FCFA'), 'Accord donné le 23/12/2026', 'Retiré le 24/12/2026 10:00'])
+            ->assertSeeTextInOrder(['Téléphone public', 'version 1', 'Accord retiré', '+242 06 000 00 41', 'Accord donné le 23/12/2026', 'Retiré le 24/12/2026 10:00'])
+            ->assertDontSeeText('Raison écrite par NTanova');
+
+        // Une personne qui prépare la page sans décider des prix ni du numéro garde ce qu'elle lisait : le geste, sans la valeur.
+        $gestionnaire = SchoolMembership::factory()->create(['institution_id' => $this->site->institution_id, 'campus_id' => $this->site->id, 'role' => RoleEcole::GestionnaireDePage]);
+        $lire = fn (): TestResponse => $this->actingAs($gestionnaire->user)->get($historique)->assertOk()->assertSeeText('Accord retiré')->assertSeeText('Retiré le 24/12/2026 10:00')->assertDontSeeText('Raison écrite par NTanova');
+        $lire()->assertDontSeeText('FCFA')->assertDontSeeText('06 000 00 41');
+        $gestionnaire->forceFill(['can_authorize_public_phone' => true])->save();
+        $lire()->assertDontSeeText('FCFA')->assertSeeText('+242 06 000 00 41');
+    });
+});
+
+test('un montant ne se coupe jamais, sur la page comme dans les espaces', function () {
+    $this->prix->forceFill(['maximum' => 1250000, 'registration' => 2500, 'canteen' => 500, 'canteen_period' => 'jour'])->save();
+    expect($this->prix->texte())->toContain("De 15\u{A0}000\u{A0}FCFA à 1\u{A0}250\u{A0}000\u{A0}FCFA", "Inscription 2\u{A0}500\u{A0}FCFA", "Cantine 500\u{A0}FCFA");
+    $this->get($this->page)->assertOk()->assertSee("15\u{A0}000\u{A0}FCFA")->assertDontSee('15 000 FCFA');
+    ($this->ouvrir)('frais')->assertSee("15\u{A0}000\u{A0}FCFA");
 });
