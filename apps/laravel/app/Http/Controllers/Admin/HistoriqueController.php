@@ -183,8 +183,8 @@ final class HistoriqueController extends Controller
         }
 
         // Un ancien prix ou un ancien numéro retiré sans accord : la décision seule en garde la trace.
-        if (! $urgentSeulement && in_array($circuit, ['', 'accords'], true) && $origine !== 'ecole' && in_array($statut, ['', self::ANCIENNE_RETIREE], true)) {
-            $q = DB::table('publication_decisions')->whereIn('action', RetirerAncienneValeur::GESTES)
+        if (! $urgentSeulement && in_array($circuit, ['', 'accords'], true) && in_array($statut, ['', self::ANCIENNE_RETIREE], true)) {
+            $q = DB::table('publication_decisions')->whereIn('action', RetirerAncienneValeur::gestes($origine))
                 ->selectRaw("'anciennes'::text as source, id::text as id, created_at as updated_at");
             $filtrerActif($q, 'publication_decisions');
             if ($depuis !== '') {
@@ -345,11 +345,11 @@ final class HistoriqueController extends Controller
                     'date' => Carbon::parse($retrait['date']),
                     'circuit' => 'Repris de l’ancien site · '.$retrait['section']->titre(),
                     'site' => $site,
-                    'origine' => 'NTanova',
+                    'origine' => $retrait['ecole'] ? 'École' : 'NTanova',
                     'auteur_id' => $retrait['acteur'],
                     'decideur_id' => null,
                     // La raison est privée : elle se lit avec le droit qui ouvre l'écran des accords.
-                    'resume' => implode(' · ', array_map($retrait['section']->affichage(...), $retrait['lignes'])).($publier ? ' · Raison : '.$retrait['motif'] : ''),
+                    'resume' => implode(' · ', array_map($retrait['section']->affichage(...), $retrait['lignes'])).($publier && $retrait['motif'] !== '' ? ' · Raison : '.$retrait['motif'] : ''),
                     'statut' => MotsDEtat::mot(self::ANCIENNE_RETIREE, false),
                     'pastille' => 'pastille-incomplet',
                     'statut_brut' => self::ANCIENNE_RETIREE,

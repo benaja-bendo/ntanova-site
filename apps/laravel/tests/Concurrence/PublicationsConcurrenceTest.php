@@ -16,6 +16,7 @@ use App\Enums\RoleEcole;
 use App\Enums\RubriquePublique;
 use App\Models\Campus;
 use App\Models\CampusCycle;
+use App\Models\CampusFee;
 use App\Models\CampusSectionProposal;
 use App\Models\PageProposal;
 use App\Models\SchoolMembership;
@@ -211,3 +212,15 @@ test('un ancien numéro retiré deux fois en même temps ne laisse qu’une déc
         ->and(DB::table('publication_decisions')->where('campus_id', $site->id)->count())->toBe(1)
         ->and($site->refresh()->only(['public_phone', 'signboard_phone', 'page_version']))->toBe(['public_phone' => null, 'signboard_phone' => null, 'page_version' => 1]);
 })->with(['la même personne' => [true], 'deux personnes' => [false]]);
+
+test('un ancien prix retiré par l’école dans deux onglets ne laisse qu’une décision', function () {
+    $site = Campus::factory()->publiee()->create(['public_number' => 523484, 'public_slug' => 'ancien-prix']);
+    $prix = CampusFee::factory()->for($site)->create(['cycle' => CampusCycle::factory()->for($site)->create(['cycle' => 'primaire'])->cycle]);
+    $direction = SchoolMembership::factory()->directeurDuSite($site)->create();
+    $preuve = app(RetirerAncienneValeur::class)->lire($site, RubriquePublique::Frais)['preuve'];
+    $geste = ['retirer-ancien-prix-ecole', ['acteur' => $direction->user_id, 'mandat' => $direction->id, 'site' => $site->id, 'preuve' => $preuve]];
+    $resultats = $this->jouerEnSimultane([$geste, $geste]);
+    expect(array_filter(array_column($resultats, 'ok')))->toHaveCount(2)
+        ->and(DB::table('publication_decisions')->where('campus_id', $site->id)->count())->toBe(1)
+        ->and($site->refresh()->page_version)->toBe(1)->and($prix->refresh()->retired_at)->not->toBeNull();
+});

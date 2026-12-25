@@ -7,6 +7,7 @@ use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Pages\ConfirmerFiche;
 use App\Actions\Pages\PresenterSite;
+use App\Actions\Pages\RetirerAncienneValeur;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Enums\PermissionEcole;
@@ -424,6 +425,8 @@ final class MaPageController extends Controller
             'formations' => $formations,
             'horaires' => $horaires,
             'accords' => $accords,
+            // Ce que NTanova a retiré avant que l'école ait un compte reste chez NTanova.
+            'retraits' => array_filter(RetirerAncienneValeur::duSite($site), fn (array $retrait): bool => $retrait['ecole']),
             'retourMaPage' => AdressesEcole::maPage($site, $mandat),
         ]);
     }

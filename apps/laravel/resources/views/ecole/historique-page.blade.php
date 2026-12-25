@@ -2,6 +2,8 @@
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Models\PageProposal')
+@use('App\Support\Demandes\MotsDEtat')
+@use('Illuminate\Support\Carbon')
 <x-mise-en-page :mandat="$mandat" :titre="'Historique de Ma page · '.$site->displayName()" :ecole="$site->institution">
     <p><a class="lien-compte" href="{{ $retourMaPage }}">← Retour à Ma page</a></p>
 
@@ -45,7 +47,16 @@
         <x-ui.vide>Aucune demande sur les horaires.</x-ui.vide>
     @endforelse
 
-    <h2>Accords (téléphone et frais) ({{ $accords->count() }})</h2>
+    <h2>Accords (téléphone et frais) ({{ $accords->count() + count($retraits) }})</h2>
+    @foreach ($retraits as $retrait)
+        <article class="dossier">
+            <p>
+                <strong>{{ $retrait['section']->titre() }}</strong> · repris de l’ancien site NTanova
+                · <x-ui.etat ton="incomplet">{{ MotsDEtat::mot('ancienne_retiree', true) }}</x-ui.etat>
+            </p>
+            <p class="indication">Le {{ Carbon::parse($retrait['date'])->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}</p>
+        </article>
+    @endforeach
     @forelse ($accords as $item)
         <article class="dossier">
             <p>
@@ -54,6 +65,6 @@
             </p>
         </article>
     @empty
-        <x-ui.vide>Aucun accord enregistré.</x-ui.vide>
+        @unless ($retraits)<x-ui.vide>Aucun accord enregistré.</x-ui.vide>@endunless
     @endforelse
 </x-mise-en-page>

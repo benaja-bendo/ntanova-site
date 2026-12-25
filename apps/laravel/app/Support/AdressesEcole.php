@@ -324,6 +324,12 @@ final class AdressesEcole
         return route('accords.retirer', [$mandat, $site, $rubrique, $item]);
     }
 
+    /** Un ancien prix ne paraît que sur une page publiée : elle a toujours son numéro. */
+    public static function retirerAncienPrix(Campus $site, SchoolMembership $mandat): string
+    {
+        return route('ecole.page.accords.retirer-ancien-prix', self::parametresSite($site, $mandat));
+    }
+
     /** Un accord ne se note que pour une page publiée : elle a toujours son numéro. */
     public static function accordsConfirmer(Campus $site, PublicationAgreement $item, SchoolMembership $mandat): string
     {

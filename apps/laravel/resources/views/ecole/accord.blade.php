@@ -12,6 +12,9 @@
             @endforeach
         </section>
     @endif
+    @if ($ancienne)
+        <x-ancien-prix :ancienne="$ancienne" :site="$site" :mandat="$mandat"/>
+    @endif
     @if (!$attente)
         @if ($rubrique === \App\Enums\RubriquePublique::Frais)
             <p>La nouvelle grille remplacera l’ensemble des tarifs de ce site après vérification et publication. Préparez une ligne par tarif. Les montants sont en FCFA, sans séparateurs.</p>

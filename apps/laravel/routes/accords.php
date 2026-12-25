@@ -10,6 +10,7 @@ Route::domain(config('espaces.hotes.ecole'))->middleware(['auth', 'verified', 't
         Route::match(['get', 'post'], '/confirmer', 'fiche')->name('ecole.page.confirmer');
         Route::get('/accords/{rubrique}', 'index')->name('ecole.page.accords.index');
         Route::post('/accords/{rubrique}', 'donner')->name('ecole.page.accords.donner');
+        Route::post('/accords/frais/retirer-ancien-prix', 'retirerAncienPrix')->name('ecole.page.accords.retirer-ancien-prix');
         Route::post('/accords/{rubrique}/{id}/confirmer', 'confirmer')->whereUuid('id')->name('ecole.page.accords.confirmer');
         Route::post('/accords/{rubrique}/{id}/retirer', 'retirer')->whereUuid('id')->name('ecole.page.accords.retirer');
     });

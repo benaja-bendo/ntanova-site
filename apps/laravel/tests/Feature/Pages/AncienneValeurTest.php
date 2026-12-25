@@ -1,6 +1,10 @@
 <?php
 
+use App\Actions\Mandats\RetirerMandat;
+use App\Actions\Pages\AccordDePublication;
+use App\Actions\Pages\RetirerAncienneValeur;
 use App\Enums\Publication;
+use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\CampusFee;
@@ -188,4 +192,85 @@ test('seul qui publie retire, une page hors ligne ne propose rien, et la place d
 
     $this->site->forceFill(['publication' => Publication::Brouillon])->save();
     ($this->ouvrir)('telephone')->assertDontSeeText('Aujourd’hui en ligne')->assertDontSee('name="ancienne"', false);
+});
+
+describe('l’école qui a un compte retire elle-même son ancien prix', function () {
+    beforeEach(function () {
+        $this->direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
+        $this->prixEcole = route('ecole.page.accords.index', [$this->site->public_number, 'frais']);
+        $this->retraitEcole = route('ecole.page.accords.retirer-ancien-prix', $this->site->public_number);
+        $this->lireEcole = fn (): TestResponse => $this->actingAs($this->direction->user)->get($this->prixEcole)->assertOk();
+        $this->preuveEcole = fn (): ?string => HTMLDocument::createFromString(($this->lireEcole)()->getContent(), LIBXML_NOERROR)->querySelector('input[name="ancienne"]')?->getAttribute('value');
+        $this->retirerEcole = fn (string $preuve, array $champs = ['retrait' => 'on']): TestResponse => $this->from($this->prixEcole)->post($this->retraitEcole, ['ancienne' => $preuve] + $champs);
+    });
+
+    test('elle lit le prix et sa date, le retire sans raison à donner, et sa page reste en ligne', function () {
+        $this->actingAs($this->direction->user)->get(route('ecole.page.hub', $this->site->public_number))->assertOk()->assertSee('href="'.$this->prixEcole.'"', false);
+        ($this->lireEcole)()->assertSeeTextInOrder(['Aujourd’hui en ligne', '15 000 FCFA', 'Publication autorisée le 3 octobre 2026', 'Ma page, elle, reste en ligne', 'Retirer ce prix'])->assertDontSee('name="motif"', false);
+        $preuve = ($this->preuveEcole)();
+        ($this->retirerEcole)($preuve, [])->assertSessionHasErrors('retrait');
+        expect($this->prix->refresh()->retired_at)->toBeNull();
+        ($this->retirerEcole)($preuve)->assertRedirect($this->prixEcole)->assertSessionHas('status', 'Retiré. Ce prix n’est plus sur votre page. La page, elle, reste en ligne.');
+        ($this->retirerEcole)($preuve)->assertRedirect($this->prixEcole)->assertSessionHas('status', 'C’est déjà retiré. Ce prix n’est plus sur la page.');
+        ($this->lireEcole)()->assertDontSeeText('15 000');
+        $this->get($this->page)->assertOk()->assertDontSeeText('FCFA')->assertSee('tel:+242060000031')->assertSeeText('Face au marché fictif');
+        expect(DB::table('publication_decisions')->sole())->action->toBe('retirer_ancien_prix_ecole')->actor_id->toBe($this->direction->user_id)
+            ->and($this->site->refresh()->only(['page_version', 'publication']))->toBe(['page_version' => 1, 'publication' => Publication::Publiee]);
+        $this->get(route('ecole.page.historique', $this->site->public_number))->assertOk()->assertSeeTextInOrder(['Frais de scolarité', 'repris de l’ancien site', 'Retiré de la page']);
+
+        // NTanova le lit dans son historique, comme un geste de l'école, sans raison inventée.
+        $this->actingAs($this->fondateur)->withSession(preuveDeSecondFacteur($this->fondateur));
+        $this->get(route('admin.historique', ['origine' => 'ecole', 'site' => $this->site->id]))->assertOk()->assertSeeText('Repris de l’ancien site · Frais de scolarité')
+            ->assertSeeText('Auteur : '.$this->direction->user->name)->assertSeeText('Origine : École')->assertDontSeeText('Raison');
+        $this->get(route('admin.historique', ['origine' => 'ntanova', 'site' => $this->site->id]))->assertOk()->assertDontSeeText('Repris de l’ancien site');
+    });
+
+    test('qui ne peut pas retirer un accord sur les prix ne retire pas non plus l’ancien', function (string $cas) {
+        $preuve = ($this->preuveEcole)();
+        $personne = match ($cas) {
+            'gestionnaire' => SchoolMembership::factory()->create(['institution_id' => $this->site->institution_id, 'campus_id' => $this->site->id, 'role' => RoleEcole::GestionnaireDePage])->user,
+            'autre école' => SchoolMembership::factory()->directeurDuSite(Campus::factory()->publiee()->create(['public_number' => 700504, 'public_slug' => 'autre']))->create()->user,
+            'sans mandat' => User::factory()->create(),
+        };
+        $this->actingAs($personne)->get($this->prixEcole)->assertNotFound();
+        ($this->retirerEcole)($preuve)->assertNotFound();
+        expect(fn () => app(RetirerAncienneValeur::class)->parEcole($personne, SchoolMembership::query()->where('user_id', $personne->id)->value('id') ?? $this->direction->id, $this->site->id, $preuve))
+            ->toThrow(Exception::class)
+            ->and($this->prix->refresh()->retired_at)->toBeNull()->and(DB::table('publication_decisions')->count())->toBe(0);
+    })->with(['gestionnaire', 'autre école', 'sans mandat']);
+
+    test('un nouvel accord après le retrait paraît seul, et son retrait ne ramène rien', function () {
+        $preuve = ($this->preuveEcole)();
+        ($this->retirerEcole)($preuve)->assertSessionHasNoErrors();
+        $formulaire = HTMLDocument::createFromString(($this->lireEcole)()->getContent(), LIBXML_NOERROR)->querySelector('input[name="preuve"]')->getAttribute('value');
+        $this->post($this->prixEcole, ['preuve' => $formulaire, 'accord' => '1', 'tarifs' => [['cycle' => 'primaire', 'annee' => '2026-2027', 'mode' => 'exact', 'montant' => '18000', 'periode' => 'mois']]])->assertSessionHasNoErrors();
+        $accord = PublicationAgreement::sole();
+        foreach (['verifier', 'publier'] as $geste) {
+            app(AccordDePublication::class)->traiter($this->fondateur, $accord->id, $geste, $accord->refresh()->revision);
+        }
+        $this->get($this->page)->assertOk()->assertSeeText('18 000 FCFA')->assertDontSeeText('15 000 FCFA');
+        // L'onglet resté ouvert ne touche pas au nouveau prix.
+        $this->actingAs($this->direction->user);
+        ($this->retirerEcole)($preuve)->assertSessionHasErrors(['ancienne' => 'Ces anciens prix ne sont déjà plus sur la page. Rien d’autre n’a changé.']);
+        $this->post(route('ecole.page.accords.retirer', [$this->site->public_number, 'frais', $accord]), ['revision' => $accord->refresh()->revision, 'retrait' => 'on'])->assertSessionHasNoErrors();
+        $this->get($this->page)->assertOk()->assertDontSeeText('FCFA');
+    });
+
+    test('un prix changé depuis l’ouverture se relit, et la raison écrite par NTanova ne se lit jamais dans l’espace de l’école', function () {
+        $preuve = ($this->preuveEcole)();
+        CampusFee::factory()->for($this->site)->create(['cycle' => 'primaire', 'level_label' => 'CE1', 'minimum' => 12000, 'maximum' => 12000]);
+        ($this->retirerEcole)($preuve)->assertSessionHasErrors(['ancienne' => 'La page a changé depuis l’ouverture de cet écran. Rien n’a été retiré. Relisez, puis recommencez.']);
+        ($this->lireEcole)()->assertSeeText('Retirer ces prix');
+
+        // Retiré par NTanova avant que l'école ait un compte.
+        app(RetirerMandat::class)->handle($this->direction, 'Fin de mandat fictive.', $this->fondateur);
+        ($this->retirer)('frais', 'Raison gardée en privé')->assertSessionHasNoErrors();
+        $this->direction = SchoolMembership::factory()->directeurDuSite($this->site)->create();
+        ($this->lireEcole)()->assertDontSeeText('Raison gardée en privé');
+        $this->get(route('ecole.page.historique', $this->site->public_number))->assertOk()->assertDontSeeText('Raison gardée en privé')->assertDontSeeText('repris de l’ancien site');
+    });
+
+    test('l’administration dit où l’école le fait', function () {
+        ($this->ouvrir)('frais')->assertSeeText('C’est à l’école de décider pour ce prix. Dans son espace, sa direction le retire depuis « Ma page », puis « Frais de scolarité ».')->assertDontSee('name="ancienne"', false);
+    });
 });

@@ -253,7 +253,8 @@ class AccordDePublication
         return $mandat !== null && $mandat->revision === $item->membership_revision && $mandat->fonction?->revision === $item->function_revision;
     }
 
-    private function autoriser(User $acteur, string $id, Campus $site, RubriquePublique $section): SchoolMembership
+    /** Le mandat, encore ouvert, qui décide de cette information pour ce site. */
+    public function autoriser(User $acteur, string $id, Campus $site, RubriquePublique $section): SchoolMembership
     {
         $mandat = SchoolMembership::query()->disponibles($acteur)->covering($site)->sharedLock()->findOrFail($id);
         if ($mandat->school_function_id) {

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Ecole;
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\ConfirmerFiche;
+use App\Actions\Pages\RetirerAncienneValeur;
 use App\Enums\RoleEcole;
 use App\Enums\RubriquePublique;
 use App\Http\Controllers\Controller;
@@ -21,7 +22,7 @@ class AccordController extends Controller
 {
     public function __construct(private ResoudreMandatSite $resolution) {}
 
-    public function index(Request $request, AccordDePublication $accord): View|RedirectResponse
+    public function index(Request $request, AccordDePublication $accord, RetirerAncienneValeur $anciennes): View|RedirectResponse
     {
         $rubrique = $this->rubrique($request);
         [$lieu, $choix, $ancienneUrl] = $this->resoudreAccord($request, $rubrique);
@@ -37,6 +38,7 @@ class AccordController extends Controller
             'nombre' => max(1, min(60, $request->integer('lignes', 1))),
             'aConfirmer' => (clone $historique)->aConfirmer()->get()->filter(fn (PublicationAgreement $item): bool => $item->attendEcole())->values(),
             'attente' => (clone $historique)->whereIn('status', PublicationAgreement::EN_ATTENTE)->exists(),
+            'ancienne' => $rubrique === RubriquePublique::Frais ? $anciennes->lire($lieu, $rubrique) : null,
             'historique' => $historique->paginate(10)]);
     }
 
@@ -73,6 +75,20 @@ class AccordController extends Controller
 
         return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))
             ->with('status', 'Accord retiré pour cette version.');
+    }
+
+    /** Un prix repris de l'ancien site n'a pas d'accord à retirer : l'école l'ôte directement. */
+    public function retirerAncienPrix(Request $request, RetirerAncienneValeur $anciennes): RedirectResponse
+    {
+        [$lieu, $choix] = $this->resoudreAccord($request, RubriquePublique::Frais);
+        $champs = $request->validate(['ancienne' => 'required|string|size:64', 'retrait' => 'accepted']);
+        $retrait = $anciennes->parEcole($request->user(), $choix->id, $lieu->id, $champs['ancienne']);
+
+        return redirect()->to(AdressesEcole::accords($lieu, RubriquePublique::Frais, $choix))->with('status', match (true) {
+            $retrait['deja'] => $anciennes->dejaFait(RubriquePublique::Frais, count($retrait['lignes'])),
+            count($retrait['lignes']) > 1 => 'Retiré. Ces prix ne sont plus sur votre page. La page, elle, reste en ligne.',
+            default => 'Retiré. Ce prix n’est plus sur votre page. La page, elle, reste en ligne.',
+        });
     }
 
     private function rubrique(Request $request): RubriquePublique
