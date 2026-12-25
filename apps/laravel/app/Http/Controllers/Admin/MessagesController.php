@@ -8,7 +8,9 @@ use App\Actions\Messages\Formulaire;
 use App\Actions\Messages\MenerAUneEcole;
 use App\Actions\Messages\Retirer;
 use App\Actions\Messages\Traiter;
+use App\Actions\Pages\RetirerAncienneValeur;
 use App\Enums\Role;
+use App\Enums\RubriquePublique;
 use App\Models\Campus;
 use App\Models\CampusMedia;
 use App\Models\PublicRequest;
@@ -58,14 +60,18 @@ final class MessagesController
     }
 
     /** Le lien d'une notification ne fige rien par simple GET. Il faut choisir d'ouvrir. */
-    public function detail(string $reference, Retirer $retirer, MenerAUneEcole $ecoles): View
+    public function detail(Request $request, string $reference, Retirer $retirer, MenerAUneEcole $ecoles, RetirerAncienneValeur $anciennes): View
     {
         $message = PublicRequest::query()->findOrFail($reference);
         $etape = $site = null;
-        $photos = [];
+        $photos = $enLigne = [];
         if ($message->opened_at) {
             $site = $message->campus_id ? Campus::withTrashed()->whereKey($message->campus_id)->first() : null;
             $etape = $retirer->etape($message);
+            // Un prix ou un numéro se retire sur l'écran des accords : la demande y mène, pour qui peut l'ouvrir.
+            if ($site && ! $site->trashed() && $message->kind === 'retrait' && ! $message->decision && $request->user()->peutEnInterne('publier')) {
+                $enLigne = array_values(array_filter(RubriquePublique::cases(), fn (RubriquePublique $rubrique): bool => $anciennes->montre($site, $rubrique)));
+            }
             if ($site && $etape === 'retirer') {
                 $photos = CampusMedia::query()->where(fn ($q) => $q->where('campus_id', $site->id)
                     ->orWhere('institution_id', $site->institution_id))->orderBy('sort_order')
@@ -74,7 +80,7 @@ final class MessagesController
         }
 
         return view('admin.messages.detail', [
-            ...compact('message', 'site', 'etape', 'photos'), 'attendEcole' => MenerAUneEcole::attend($message), 'proches' => $ecoles->proches($message),
+            ...compact('message', 'site', 'etape', 'photos', 'enLigne'), 'attendEcole' => MenerAUneEcole::attend($message), 'proches' => $ecoles->proches($message),
         ]);
     }
 

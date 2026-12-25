@@ -7,6 +7,14 @@
     <p>Reçu le {{ $message->received_at->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }} · Heure de Brazzaville</p>
     @if($message->opened_at)
         @if($site)<p>École : <a href="{{ route('admin.catalogue.site', $site) }}">{{ implode(' · ', array_filter([$site->institution?->name, $site->label, $site->city])) }}</a> · {{ $site->public_number ? 'nº '.$site->public_number : $site->publication->libelle() }}</p>@endif
+        @if($enLigne)
+            <p>En ligne aujourd’hui, à voir ou à retirer :
+                @foreach($enLigne as $rubrique)
+                    @unless($loop->first) et @endunless
+                    <a href="{{ Place::garder(route('admin.accords.site', [$site, $rubrique])) }}">{{ $rubrique === \App\Enums\RubriquePublique::Frais ? 'ses prix' : 'son numéro' }}</a>
+                @endforeach
+            </p>
+        @endif
         @foreach(['redirected_from'=>'Demande initiale','redirected_to'=>'Demande transmise'] as $cle=>$libelle)
             @if(!empty($message->handling[$cle]))<a href="{{ route('admin.messages.detail',$message->handling[$cle]) }}">{{ $libelle }}</a>@endif
         @endforeach

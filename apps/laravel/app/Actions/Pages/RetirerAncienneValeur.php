@@ -56,10 +56,26 @@ final readonly class RetirerAncienneValeur
         ];
     }
 
+    /** Après un deuxième appui comme depuis un deuxième onglet, sans laisser croire que ce geste vient d'agir. */
+    public function dejaFait(RubriquePublique $section, int $nombre): string
+    {
+        return 'C’est déjà retiré. '.match (true) {
+            $section === RubriquePublique::Telephone => 'Ce numéro n’est plus sur la page.',
+            $nombre > 1 => 'Ces prix ne sont plus sur la page.',
+            default => 'Ce prix n’est plus sur la page.',
+        };
+    }
+
+    /** La page montre un prix ou un numéro qui se retire sur l'écran des accords : ancien, ou donné avec un accord. */
+    public function montre(Campus $site, RubriquePublique $section): bool
+    {
+        return $site->publication === Publication::Publiee && ($this->accordEnLigne($site, $section) || $this->lire($site, $section) !== null);
+    }
+
     /**
      * Un deuxième appui, ou un deuxième onglet de la même personne, ne refait rien.
      *
-     * @return list<string> Ce qui a quitté la page.
+     * @return array{lignes:list<string>,deja:bool} Ce qui a quitté la page, et si c'était déjà fait.
      *
      * @throws ValidationException
      */
@@ -73,7 +89,7 @@ final readonly class RetirerAncienneValeur
             if ($ancienne === null) {
                 $deja = $this->accordEnLigne($site, $section) ? null : $this->dejaRetirees($agent, $site, $section, $preuve);
                 if ($deja !== null) {
-                    return $deja;
+                    return ['lignes' => $deja, 'deja' => true];
                 }
                 throw ValidationException::withMessages(['ancienne' => ($section === RubriquePublique::Frais
                     ? 'Ces anciens prix ne sont déjà plus sur la page.' : 'Cet ancien numéro n’est déjà plus sur la page.').' Rien d’autre n’a changé.']);
@@ -104,7 +120,7 @@ final readonly class RetirerAncienneValeur
             activity('page')->performedOn($site)->causedBy($agent)->event(self::GESTES[$section->value])
                 ->withProperties(['version' => $site->page_version])->log('Ancienne valeur retirée de la page');
 
-            return $ancienne['lignes'];
+            return ['lignes' => $ancienne['lignes'], 'deja' => false];
         }, 3);
     }
 

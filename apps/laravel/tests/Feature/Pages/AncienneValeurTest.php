@@ -79,6 +79,13 @@ test('un ancien numéro quitte la page et ne revient pas par l’enseigne quand 
     expect($this->site->refresh()->only(['public_phone', 'public_phone_agreed_on', 'signboard_phone']))->toBe(['public_phone' => null, 'public_phone_agreed_on' => null, 'signboard_phone' => null]);
 });
 
+test('le bouton final dit ce qu’il retire', function () {
+    $bouton = fn (string $rubrique): string => trim(HTMLDocument::createFromString(($this->ouvrir)($rubrique)->getContent(), LIBXML_NOERROR)->querySelector('form:has([name=ancienne]) button')->textContent);
+    expect($bouton('frais'))->toBe('Retirer ce prix')->and($bouton('telephone'))->toBe('Retirer ce numéro');
+    CampusFee::factory()->for($this->site)->create(['cycle' => 'primaire', 'level_label' => 'CE1']);
+    expect($bouton('frais'))->toBe('Retirer ces prix');
+});
+
 test('un autre numéro sur l’enseigne garde la règle d’un accord retiré, et l’écran le dit avant et après', function () {
     $this->site->forceFill(['signboard_phone' => '242060000032', 'surveyed_at' => now()])->save();
     ($this->ouvrir)('telephone')->assertSeeText('L’enseigne porte un autre numéro, +242 06 000 00 32');
@@ -125,7 +132,7 @@ test('la décision garde qui, quand et pourquoi, chiffrée, et se lit dans l’h
 test('un deuxième appui ne refait rien, et un écran resté ouvert ne touche pas à l’accord noté depuis', function () {
     $preuve = ($this->preuve)('telephone');
     ($this->envoyer)('telephone', $preuve)->assertSessionHasNoErrors();
-    ($this->envoyer)('telephone', $preuve)->assertSessionHasNoErrors()->assertSessionHas('status', 'Retiré. Ce numéro n’est plus sur la page. La page, elle, reste en ligne.');
+    ($this->envoyer)('telephone', $preuve)->assertSessionHasNoErrors()->assertSessionHas('status', 'C’est déjà retiré. Ce numéro n’est plus sur la page.');
     expect(DB::table('publication_decisions')->count())->toBe(1)->and($this->site->refresh()->page_version)->toBe(1);
 
     $accord = ($this->noter)('telephone', ['numero' => '06 000 00 33']);

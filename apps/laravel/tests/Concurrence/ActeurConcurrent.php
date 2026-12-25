@@ -96,7 +96,7 @@ class ActeurConcurrent
             'corriger-rubrique' => ['id' => app(ProposerRubrique::class)->enregistrer(User::findOrFail($a['acteur']), $a['site'], $a['rubrique'], null, $a['champs'])->id],
             'publier-rubrique' => ['fait' => app(PublierRubrique::class)->handle(User::findOrFail($a['acteur']), $a['site'], $a['demande'], 2) === null],
             'publier-formation-fondateur' => ['fait' => app(PublierFormation::class)->publierParFondateur(User::findOrFail($a['acteur']), $a['site'], $a['preuve']) === null],
-            'retirer-ancienne' => ['lignes' => app(RetirerAncienneValeur::class)->handle(User::findOrFail($a['acteur']), $a['site'], RubriquePublique::from($a['rubrique']), $a['preuve'], 'L’école le demande.')],
+            'retirer-ancienne' => app(RetirerAncienneValeur::class)->handle(User::findOrFail($a['acteur']), $a['site'], RubriquePublique::from($a['rubrique']), $a['preuve'], 'L’école le demande.'),
             'controler-rubrique' => ['en_ligne' => $this->controler($a['demande'], $a['page'])],
             'accorder' => $this->mandat(app(AccorderMandat::class)->handle(
                 User::findOrFail($a['compte']),

@@ -313,3 +313,27 @@ test('la demande d’un collègue est remplacée aussi, et son repère reste dan
     expect(($this->ouvertes)()->sole())->author_id->toBe($this->fondateur->id)->status->toBe('envoyee')
         ->and(($this->ouvertes)()->sole()->payload['apres']['landmark'])->toBe('Portail bleu')->and($sienne->refresh()->status)->toBe('remplacee');
 });
+
+test('une correction arrivée après la préparation se dit avant le bouton, sans empêcher de publier', function () {
+    ($this->repere)('Portail bleu');
+    ($this->preparer)([($this->ouvertes)()->sole()->id])->assertSessionHasNoErrors();
+    $voir = fn (): TestResponse => ($this->ntanova)()->get(route('admin.catalogue.publier.voir', $this->site))->assertOk();
+    $voir()->assertDontSeeText('arrivée après ta préparation');
+
+    app(ProposerRubrique::class)->enregistrer($this->fondateur, $this->site->id, 'identite', null, ['name' => 'École fictive du Fleuve', 'acronym' => 'EFF', 'kind' => 'privee', 'touche_commun' => '1']);
+    $ecran = $voir()->assertSeeTextInOrder(['Cette correction est arrivée après ta préparation : elle ne paraîtra pas.', 'prépare la page de nouveau', 'Identité', 'EFF', 'J’ai relu']);
+    $page = HTMLDocument::createFromString($ecran->getContent(), LIBXML_NOERROR);
+    expect($page->querySelector('details#preparation')->hasAttribute('open'))->toBeTrue()
+        ->and($page->querySelector('a[href="#preparation"]'))->not->toBeNull();
+
+    // Rien ne bloque : la page paraît sans elle, et la correction reste à traiter.
+    ($this->publier)(CampusPublicationProposal::sole())->assertSessionHasNoErrors();
+    expect($this->site->refresh()->publication)->toBe(Publication::Publiee)->and($this->site->institution->refresh()->acronym)->toBeNull()
+        ->and(($this->ouvertes)('identite'))->toHaveCount(1);
+});
+
+test('ce qui est laissé de côté en préparant ne passe pas pour une correction arrivée après', function () {
+    ($this->repere)('Portail bleu');
+    ($this->preparer)([])->assertSessionHasNoErrors();
+    ($this->ntanova)()->get(route('admin.catalogue.publier.voir', $this->site))->assertOk()->assertSeeText('Laissé de côté')->assertDontSeeText('arrivée après ta préparation');
+});

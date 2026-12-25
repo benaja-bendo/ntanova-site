@@ -80,6 +80,15 @@
             @elseif ($preparee->status === 'a_confirmer')
                 <p><strong>L’école lit cette page.</strong> Elle peut répondre jusqu’au {{ Enseignement::date($preparee->confirmation_due_at) }}. Rien n’est en ligne avant.</p>
             @endif
+            @if ($arrivees->isNotEmpty())
+                <x-ui.message><strong>{{ $arrivees->count() > 1 ? 'Ces corrections sont arrivées après ta préparation : elles ne paraîtront pas.' : 'Cette correction est arrivée après ta préparation : elle ne paraîtra pas.' }}</strong> Pour {{ $arrivees->count() > 1 ? 'les ajouter' : 'l’ajouter' }}, <a href="#preparation">prépare la page de nouveau</a>.</x-ui.message>
+                @foreach ($arrivees as $prop)
+                    <details open>
+                        <summary>{{ ContenuRubrique::resume($prop) }}</summary>
+                        <x-comparaison :comparaison="app(ComparerRubrique::class)->handle($prop, $site)"/>
+                    </details>
+                @endforeach
+            @endif
             @if ($peutPublier)
                 @if ($preparee->status === 'a_confirmer')<p>Tu peux aussi la publier sans attendre : tu n’as rien écrit ici, ta relecture suffit.</p>@endif
                 <form method="post" action="{{ Place::garder(route('admin.catalogue.publier.decider', [$site, $preparee])) }}">
@@ -113,7 +122,7 @@
 
     @if ($brouillon)
         @if ($preparee)
-            <details class="dossier" id="preparation">
+            <details class="dossier" id="preparation" @if ($arrivees->isNotEmpty()) open @endif>
                 <summary>Préparer autrement</summary>
                 @if ($preparee->assistee())<p>Une nouvelle préparation remplace celle que l’école a reçue : elle devra lire la nouvelle.</p>@endif
                 @include('admin.publication.preparer')

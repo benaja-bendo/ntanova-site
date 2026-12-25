@@ -49,7 +49,12 @@ final class PublicationBrouillonController extends Controller
         $idDepassee = $depassee ? $preparee?->id : null;
         $preparee = $depassee ? null : $preparee;
 
+        // Une correction arrivée après la préparation n'est pas dans cette page : elle se dit avant le bouton, sans rien fermer.
+        $connues = array_column([...($preparee->snapshot['propositions'] ?? []), ...($preparee->snapshot['propositions_exclues'] ?? [])], 'id');
+        $arrivees = $preparee ? $diagnostic['propositions_admissibles']->reject(fn (CampusSectionProposal $p): bool => in_array($p->id, $connues, true)) : collect();
+
         return view('admin.publication-brouillon', [
+            'arrivees' => $arrivees,
             'site' => $campus,
             'preparee' => $preparee,
             'qui' => $preparee ? QuiAgit::premiere($preparee, $request->user(), $droits) : null,

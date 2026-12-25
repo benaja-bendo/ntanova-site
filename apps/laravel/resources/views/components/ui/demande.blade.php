@@ -29,13 +29,20 @@
         @if ($geste->annonce)<p>{{ $geste->annonce }}</p>@endif
         <p data-principal><x-ui.bouton :href="$geste->adresse">{{ $geste->libelle }}</x-ui.bouton></p>
     @elseif ($geste)
+        {{-- Au téléphone, le bouton qui publie tient au-dessus de la barre : ce qui se lit reste dans la demande. --}}
+        @if ($geste->ancre)
+            @if ($geste->annonce)<p>{{ $geste->annonce }}</p>@endif
+            {{ $champs }}
+        @endif
         <form method="post" action="{{ $geste->adresse }}" autocomplete="off" data-principal @if ($geste->ancre) id="{{ $geste->ancre }}" @endif>
             @csrf
             @foreach ($geste->champs as $nom => $valeur)
                 <input type="hidden" name="{{ $nom }}" value="{{ $valeur }}">
             @endforeach
-            @if ($geste->annonce)<p>{{ $geste->annonce }}</p>@endif
-            {{ $champs }}
+            @unless ($geste->ancre)
+                @if ($geste->annonce)<p>{{ $geste->annonce }}</p>@endif
+                {{ $champs }}
+            @endunless
             <x-ui.bouton :value="$geste->retrait ? 'retirer' : null">{{ $geste->libelle }}</x-ui.bouton>
             @if ($geste->ensuite)<p class="indication">{{ $geste->ensuite }}</p>@endif
         </form>

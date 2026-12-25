@@ -29,7 +29,7 @@
                 <label for="motif-ancienne">Raison du retrait, gardée en privé (obligatoire)</label>
                 <textarea id="motif-ancienne" name="motif" rows="2" maxlength="300" required>{{ old('ancienne') !== null ? old('motif') : '' }}</textarea>
                 <x-erreur champ="motif" viser/>
-                <button class="secondaire">Retirer</button>
+                <button class="secondaire">Retirer {{ $ceci }}</button>
             </form>
         </details>
     @endif

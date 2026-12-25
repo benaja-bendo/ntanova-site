@@ -842,3 +842,18 @@ test('la liste des écoles écrit chaque état de publication comme ses pastille
     expect(collect($page->querySelectorAll('#cat-statut option'))->map(fn ($o) => trim($o->textContent))->all())
         ->toBe(['Tous les statuts', 'brouillon', 'publiée', 'retirée']);
 });
+
+test('masquer en urgence ne se propose que pour une page en ligne', function () {
+    $agent = agentInterne('fondateur');
+    expect(texteDe(dossier($agent, ecoleATraiter())))->toContain('Masquer d’urgence une photo ou un numéro')
+        ->and(texteDe(dossier($agent, ecoleATraiter(['publication' => 'retiree', 'retired_at' => now()]))))->not->toContain('Masquer d’urgence')
+        ->and(texteDe(dossier($agent, Campus::factory()->brouillon()->create(['city' => 'Dolisie']))))->not->toContain('Masquer d’urgence');
+});
+
+test('le formulaire qui publie ne porte que son bouton, et ce qui se lit reste dans la demande', function () {
+    $agent = agentInterne('fondateur');
+    $demande = rubriqueATraiter('acceptee');
+    $form = dossier($agent, $demande->campus)->querySelector('.demande-ouverte form[id="publier-'.$demande->id.'"]');
+    expect($form)->not->toBeNull()->and(trim($form->textContent))->toBe('Publier sur la page publique')
+        ->and($form->parentElement->textContent)->toContain('Accepté, pas encore en ligne.');
+});

@@ -44,7 +44,7 @@
         <h3>{{ $visibilite === 'retirer' ? 'Retirer la page de cette école' : 'Reprendre la page en brouillon' }}</h3>
         @include('admin.dossier.visibilite', ['mode' => $visibilite, 'second' => true])
     @endif
-    @if (in_array('relire', $gestes, true))
+    @if ($etat['enLigne'] && in_array('relire', $gestes, true))
         <ul><li><a href="{{ $ici->sur(route('admin.rubriques.ma-page', $site)) }}">Masquer d’urgence une photo ou un numéro</a></li></ul>
     @endif
     <div id="simulation-structurelle">

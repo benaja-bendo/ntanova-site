@@ -115,13 +115,14 @@ class AccordController extends Controller
     {
         abort_unless($request->user()->peutEnInterne('publier'), 403);
         $champs = $request->validate(['ancienne' => 'required|string|size:64', 'motif' => 'nullable|string']);
-        $retirees = $retirer->handle($request->user(), $site->id, $rubrique, $champs['ancienne'], Motif::lire($champs['motif'] ?? null, 'Raison du retrait', 'motif', 300));
+        $retrait = $retirer->handle($request->user(), $site->id, $rubrique, $champs['ancienne'], Motif::lire($champs['motif'] ?? null, 'Raison du retrait', 'motif', 300));
         $enseigne = $rubrique === RubriquePublique::Telephone ? $site->refresh()->signboard_phone : null;
 
         return to_route('admin.accords.site', [$site, $rubrique])->with('status', match (true) {
+            $retrait['deja'] => $retirer->dejaFait($rubrique, count($retrait['lignes'])),
             $enseigne !== null => 'Retiré. Ce numéro n’est plus sur la page, qui reste en ligne. Elle montre maintenant le numéro de l’enseigne : '.$rubrique->affichage('+'.$enseigne).'.',
             $rubrique === RubriquePublique::Telephone => 'Retiré. Ce numéro n’est plus sur la page. La page, elle, reste en ligne.',
-            count($retirees) > 1 => 'Retiré. Ces prix ne sont plus sur la page. La page, elle, reste en ligne.',
+            count($retrait['lignes']) > 1 => 'Retiré. Ces prix ne sont plus sur la page. La page, elle, reste en ligne.',
             default => 'Retiré. Ce prix n’est plus sur la page. La page, elle, reste en ligne.',
         });
     }
