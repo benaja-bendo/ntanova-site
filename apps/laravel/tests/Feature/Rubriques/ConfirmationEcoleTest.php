@@ -222,7 +222,9 @@ test('un double appui et une page restée ouverte ne répondent qu’une fois', 
     ($this->repondre)($item, 'annuler')->assertSessionHasNoErrors();
     expect($item->refresh()->only(['status', 'confirmed_by', 'membership_id']))->toBe(['status' => 'refusee', 'confirmed_by' => null, 'membership_id' => null]);
     ($this->ntanova)()->get(route('admin.rubriques.site', [$this->site, 'localisation']))->assertOk()
-        ->assertSeeTextInOrder(['Refusée par l’école', 'L’école avait confirmé, puis a retiré son accord.']);
+        ->assertSeeText('L’école a retiré son accord le ')->assertDontSeeText('avait confirmé')->assertDontSeeText('Raison du refus');
+    $this->actingAs($this->directrice)->followingRedirects()->get(route('ecole.rubriques.site', [$this->mandat, $this->site, 'localisation']))->assertOk()
+        ->assertSeeText('Vous avez retiré votre accord le ')->assertDontSeeText('avait confirmé')->assertDontSeeText('Raison du refus');
     ($this->publier)($item)->assertSessionHasErrors('demande');
     expect($this->site->refresh()->landmark)->toBe('Portail vert');
 });

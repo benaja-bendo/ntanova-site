@@ -46,6 +46,7 @@
             <x-masques :item="$item" :site="$site" :depuis-file="$depuisFile" :suffixe="$suffixe ?? ''"/>
         @endif
         @if (! $mandat && $suivi->ouverte)<x-alerte-enseigne :item="$item"/>@endif
+        @if ($retire = $item->accordRetire((bool) $mandat))<p><strong>{{ $retire }}</strong></p>@endif
         @foreach ($item->echanges((bool) $mandat) as $echange)
             <p><strong>{{ ['preciser' => 'Précision demandée', 'repondre' => 'Réponse', 'refuser' => $suivi->assistee ? 'Raison du refus' : 'Motif du refus'][$echange['geste']] ?? 'Échange' }}</strong><br>{{ $echange['texte'] }}</p>
         @endforeach

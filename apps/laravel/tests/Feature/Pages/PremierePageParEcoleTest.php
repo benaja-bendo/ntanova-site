@@ -195,6 +195,40 @@ test('l’école change d’avis avant la publication : son oui est retiré', fu
     ($this->repondre)($page, 'annuler')->assertSessionHasNoErrors();
     expect($page->refresh()->only(['status', 'confirmed_by', 'membership_id']))->toBe(['status' => 'refusee', 'confirmed_by' => null, 'membership_id' => null]);
     ($this->publier)($page)->assertStatus(409);
+
+    // Personne ne lit une raison que l'école n'a pas écrite.
+    $this->actingAs($this->directrice)->get(($this->maPage)())->assertOk()->assertSeeText('Vous avez retiré votre accord le ')
+        ->assertDontSeeText('Vous avez refusé')->assertDontSeeText('Votre raison')->assertDontSeeText('avait confirmé');
+    ($this->ecran)()->assertSeeText('L’école a retiré son accord le ')->assertDontSeeText('L’école a refusé')->assertDontSeeText('Sa raison')->assertDontSeeText('avait confirmé');
+    foreach ([route('admin.catalogue.site', $this->site), route('admin')] as $ecran) {
+        ($this->ntanova)()->get($ecran)->assertOk()->assertSeeText('L’école a retiré son accord le ')->assertDontSeeText('Sa raison')->assertDontSeeText('avait confirmé');
+    }
+});
+
+test('un refus dit la suite dans le dossier, puis s’efface dès qu’une version plus récente existe', function () {
+    $dossier = fn (): TestResponse => ($this->ntanova)()->get(route('admin.catalogue.site', $this->site))->assertOk();
+    $refus = fn (): array => [app(ReponsesDesEcoles::class)->pourSite($this->site->fresh(), true)['reponses'], app(ReponsesDesEcoles::class)->lire()['reponses']];
+    $page = ($this->envoyee)();
+    ($this->repondre)($page, 'refuser', ['message' => 'Le portail est vert.'])->assertSessionHasNoErrors();
+    $dossier()->assertSeeTextInOrder(['Refusée par l’école', 'Le portail est vert.', 'Corrige, puis prépare la page de nouveau.', 'Préparer la page de nouveau']);
+    expect($refus()[0])->toHaveCount(1)->and($refus()[1])->toHaveCount(1);
+
+    $this->travel(1)->minutes();
+    $this->repere = 'Portail vert, face à la pharmacie';
+    $suivante = ($this->preparer)();
+    expect($refus())->toBe([[], []]);
+    $dossier()->assertDontSeeText('Le portail est vert.')->assertDontSeeText('L’école t’a répondu');
+    ($this->envoyer)($suivante)->assertSessionHasNoErrors();
+    ($this->repondre)($suivante)->assertSessionHasNoErrors();
+    expect($refus())->toBe([[], []]);
+    ($this->publier)($suivante)->assertSessionHasNoErrors();
+    expect($this->site->refresh()->publication)->toBe(Publication::Publiee)->and($refus())->toBe([[], []]);
+});
+
+test('la page à confirmer ne montre pas les notes de l’aperçu', function () {
+    ($this->envoyee)();
+    $this->actingAs($this->directrice)->get(($this->maPage)())->assertOk()->assertSee('data-page-proposee', false)
+        ->assertDontSeeText('Premier bouton en haut de la page')->assertDontSeeText('Téléphone affiché');
 });
 
 test('la page change après le oui : il ne vaut plus, elle est préparée de nouveau et relue', function (Closure $changer) {

@@ -4,6 +4,7 @@ namespace App\Actions\Pilotage;
 
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Rubriques\ContenuRubrique;
+use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
 use App\Models\CampusSectionProposal;
@@ -42,7 +43,7 @@ final class ReponsesDesEcoles
      * Les mêmes demandes pour une seule école, une par une : ce qu'elle doit faire, et ce que NTanova attend d'elle.
      *
      * @param  bool  $publier  Cette personne peut ouvrir l'écran d'un accord.
-     * @return array{attente: list<array{titre: string, etat: string, phrase: string, quand: string, question: ?string, adresse: ?string}>, reponses: list<array{nom: string, changement: string, effet: string, etat: string, quand: string, raison: ?string, adresse: string}>}
+     * @return array{attente: list<array{titre: string, etat: string, phrase: string, quand: string, question: ?string, adresse: ?string}>, reponses: list<array{nom: string, changement: string, effet: string, etat: string, quand: string, raison: ?string, retire: ?string, suite: ?string, adresse: string}>}
      */
     public function pourSite(Campus $site, bool $publier): array
     {
@@ -117,10 +118,11 @@ final class ReponsesDesEcoles
         };
     }
 
-    /** @return list<array{nom: string, changement: string, effet: string, etat: string, quand: string, raison: ?string, adresse: string}> */
+    /** @return list<array{nom: string, changement: string, effet: string, etat: string, quand: string, raison: ?string, retire: ?string, suite: ?string, adresse: string}> */
     private function reponses(?Campus $site = null): array
     {
         $recentes = fn (string $modele, string|array $avec) => $modele::query()->chezEcole()->where('status', '!=', 'a_confirmer')->whereHas('campus', fn ($lieu) => $lieu->active())
+            ->when($modele === CampusPublicationProposal::class, fn ($q) => $q->derniereVersion())
             ->when($site, fn ($q) => $q->where('campus_id', $site?->id))->with($avec)->orderByDesc('updated_at')->limit(self::MONTREES)->get();
 
         return $recentes(CampusSectionProposal::class, 'campus.institution')->toBase()
@@ -136,7 +138,10 @@ final class ReponsesDesEcoles
                 'effet' => $item instanceof CampusPublicationProposal ? 'Rien n’est paru' : 'La page n’a pas changé',
                 'etat' => $item->etat(),
                 'quand' => Demande::depuis('Reçue', $item->updated_at, true),
-                'raison' => $item->status === 'refusee' ? (Arr::last($item->dialogue ?? [], fn (array $e): bool => $e['geste'] === 'refuser')['texte'] ?? null) : null,
+                'raison' => $item->raisonDuRefus(),
+                'retire' => $item->accordRetire(),
+                // Une page à reprendre : l'écran de préparation est la suite, tant qu'elle est en brouillon.
+                'suite' => $item instanceof CampusPublicationProposal && $item->campus->publication === Publication::Brouillon ? route('admin.catalogue.publier.voir', $item->campus_id) : null,
                 'adresse' => route('admin.historique', ['site' => $item->campus_id, 'statut' => $item->status]),
             ])->values()->all();
     }

@@ -169,12 +169,30 @@ trait ConfirmeParEcole
         $this->membership_id = null;
         $this->membership_revision = null;
         $this->function_revision = null;
-        $this->refuser($acteur, 'L’école avait confirmé, puis a retiré son accord.');
+        $this->refuser($acteur, null);
     }
 
-    private function refuser(User $acteur, string $raison): void
+    /** Un accord retiré n'a pas de raison écrite par l'école : il se dit avec sa date, jamais comme ses mots. */
+    public function accordRetire(bool $ecole = false): ?string
     {
-        $this->dialogue = [...($this->dialogue ?? []), ['geste' => 'refuser', 'texte' => $raison]];
+        if ($this->status !== 'refusee' || $this->decided_at === null || (Arr::last($this->dialogue ?? [])['geste'] ?? null) !== 'retirer_accord') {
+            return null;
+        }
+
+        return ($ecole ? 'Vous avez retiré votre accord le ' : 'L’école a retiré son accord le ').Enseignement::date($this->decided_at).'.';
+    }
+
+    /** Ce que l'école a écrit en refusant, et rien d'autre. */
+    public function raisonDuRefus(): ?string
+    {
+        $dernier = Arr::last($this->dialogue ?? []);
+
+        return $this->status === 'refusee' && ($dernier['geste'] ?? null) === 'refuser' ? $dernier['texte'] : null;
+    }
+
+    private function refuser(User $acteur, ?string $raison): void
+    {
+        $this->dialogue = [...($this->dialogue ?? []), $raison === null ? ['geste' => 'retirer_accord', 'texte' => ''] : ['geste' => 'refuser', 'texte' => $raison]];
         $this->decided_by = $acteur->id;
         $this->decided_at = now();
         $this->status = 'refusee';
@@ -204,6 +222,6 @@ trait ConfirmeParEcole
     public function echanges(bool $ecole = false): array
     {
         return array_values(array_filter($this->dialogue ?? [],
-            fn (array $echange): bool => ! $ecole || $this->parEcole() || ($this->assistee() && $echange['geste'] === 'refuser')));
+            fn (array $echange): bool => $echange['geste'] !== 'retirer_accord' && (! $ecole || $this->parEcole() || ($this->assistee() && $echange['geste'] === 'refuser'))));
     }
 }

@@ -2,7 +2,7 @@
 @use('App\Support\Enseignement')
 {{-- La page de l'école avant sa mise en ligne : elle la lit en entier, puis dit oui ou non. Aucune source, aucun nom de NTanova ici. --}}
 @php
-    $refus = Arr::last($page->echanges(true))['texte'] ?? null;
+    $refus = $page->raisonDuRefus();
     $aRepondre = $page->status === 'a_confirmer' && ! $changee && $peutRepondre && $page->confirmation_due_at->isFuture();
     $action = AdressesEcole::pageProposee($site, $mandat, 'repondre', $page->id);
 @endphp
@@ -15,7 +15,7 @@
     @elseif ($page->status === 'confirmee')
         <p><strong>Vous avez confirmé cette page le {{ Enseignement::date($page->updated_at) }}.</strong> NTanova va la mettre en ligne. Si elle change avant, vous la relirez.</p>
     @elseif ($page->status === 'refusee')
-        <p><strong>Vous avez refusé cette page le {{ Enseignement::date($page->updated_at) }}.</strong> Rien n’est paru. NTanova la corrige, puis vous l’envoie de nouveau.</p>
+        <p><strong>{{ $page->accordRetire(true) ?? 'Vous avez refusé cette page le '.Enseignement::date($page->updated_at).'.' }}</strong> Rien n’est paru. NTanova la corrige, puis vous l’envoie de nouveau.</p>
         @if ($refus)<p>Votre raison : « {{ $refus }} »</p>@endif
     @elseif ($page->status === 'a_confirmer' && $page->confirmation_due_at->isFuture())
         <p>NTanova a préparé la page de votre école. <strong>Les familles ne la voient pas encore.</strong> Lisez-la en entier : c’est ce qu’elles verront. Puis dites si elle peut paraître.</p>

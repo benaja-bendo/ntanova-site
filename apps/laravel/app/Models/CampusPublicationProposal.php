@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Actions\Pages\PublierBrouillon;
+use App\Enums\Publication;
 use App\Models\Concerns\ConfirmeParEcole;
 use App\Support\Demandes\MotsDEtat;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -132,6 +133,19 @@ class CampusPublicationProposal extends Model
                 and r.status in ('envoyee', 'acceptee') and r.operation = 'enregistrer' and r.section in ({$rubriques})
                 and not exists (select 1 from jsonb_to_recordset(campus_publication_proposals.seen_sections) as vue(id uuid) where vue.id = r.id)))
             SQL;
+    }
+
+    /**
+     * Rien ne l'a remplacée : ni une version plus récente de la même page, ni sa mise en ligne.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function derniereVersion(Builder $query): void
+    {
+        $query->whereRaw('not exists (select 1 from campus_publication_proposals suivante where suivante.campus_id = campus_publication_proposals.campus_id
+                and (suivante.created_at, suivante.id) > (campus_publication_proposals.created_at, campus_publication_proposals.id))')
+            ->whereHas('campus', fn (Builder $lieu) => $lieu->where('publication', '<>', Publication::Publiee->value));
     }
 
     /** Cette rubrique est-elle dans une page que l'école lit ou a confirmée, et qui n'a pas changé depuis ? */

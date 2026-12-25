@@ -21,7 +21,7 @@
     $peutEnvoyer = $qui?->geste === 'envoyer' && ! $personneNeRepond;
     // Ce qui ferme vraiment la mise en ligne. Un compte, lui, se dit avec le bouton qui envoie la page.
     $ferme = $diagnostic['blocage_representation'] === VerifierRepresentationSite::RELECTURE ? null : $diagnostic['blocage_representation'];
-    $refus = $reponse?->status === 'refusee' ? (Arr::last($reponse->echanges())['texte'] ?? null) : null;
+    $refus = $reponse?->raisonDuRefus();
 @endphp
 <x-mise-en-page :titre="($site->public_number ? 'Retour en ligne · ' : 'Première publication · ').$site->institution->name">
     <p>
@@ -41,7 +41,7 @@
         <p>Cette école a un compte. Tu prépares sa page, elle la confirme, puis tu la publies.</p>
     @endif
     @if ($brouillon && ! $preparee && $reponse?->status === 'refusee')
-        <x-ui.message><strong>L’école a refusé cette page le {{ Enseignement::date($reponse->updated_at) }}.</strong> @if ($refus)Sa raison : « {{ $refus }} »@endif Corrige, puis prépare la page de nouveau.</x-ui.message>
+        <x-ui.message><strong>{{ $reponse->accordRetire() ?? 'L’école a refusé cette page le '.Enseignement::date($reponse->updated_at).'.' }}</strong> @if ($refus)Sa raison : « {{ $refus }} »@endif Corrige, puis prépare la page de nouveau.</x-ui.message>
     @elseif ($brouillon && ! $preparee && $reponse?->status === 'sans_reponse')
         <x-ui.message>L’école n’a pas répondu en 30 jours. Prépare la page de nouveau pour la lui renvoyer.</x-ui.message>
     @endif

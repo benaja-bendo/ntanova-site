@@ -113,6 +113,15 @@ test('l’école refuse avec sa raison, et ne lit pas le motif privé d’un ret
     expect($this->menuiserie->refresh()->retired_at)->toBeNull();
 });
 
+test('l’école retire son accord : personne ne lit une raison qu’elle n’a pas écrite', function () {
+    $item = ($this->envoyee)();
+    ($this->repondre)($item, 'confirmer')->assertSessionHasNoErrors();
+    ($this->repondre)($item->refresh(), 'annuler')->assertSessionHasNoErrors();
+    expect($item->refresh()->status)->toBe('refusee');
+    $this->get(route('ecole.page.formations', $this->site->public_number))->assertOk()->assertSeeText('Vous avez retiré votre accord le ')->assertDontSeeText('Raison du refus');
+    ($this->ntanova)()->get($this->accueil)->assertOk()->assertSeeText('L’école a retiré son accord le ')->assertDontSeeText('Raison du refus')->assertDontSeeText('avait confirmé');
+});
+
 test('sans réponse après 30 jours, la formation proposée se ferme', function () {
     $item = ($this->envoyee)();
     $this->travel(30)->days();

@@ -55,6 +55,7 @@
                 @endif
             </details>
         @endif
+        @if ($retire = $item->accordRetire((bool) $mandat))<p><strong>{{ $retire }}</strong></p>@endif
         @foreach ($item->echanges((bool) $mandat) as $echange)
             <p><strong>{{ ['preciser' => 'Précision demandée', 'repondre' => 'Réponse', 'refuser' => $assistee ? 'Raison du refus' : 'Motif du refus'][$echange['geste']] }}</strong><br>{{ $echange['texte'] }}</p>
         @endforeach

@@ -67,6 +67,7 @@
                     <h3><a href="{{ $reponse['adresse'] }}">{{ $reponse['nom'] }}</a></h3>
                     <p>{{ $reponse['changement'] }}</p>
                     <p><x-ui.etat>{{ $reponse['etat'] }}</x-ui.etat></p>
+                    @if ($reponse['retire'])<p>{{ $reponse['retire'] }}</p>@endif
                     @if ($reponse['raison'])<p data-texte-envoye>Sa raison : « {{ $reponse['raison'] }} »</p>@endif
                     <p class="indication">{{ $reponse['quand'] }}. {{ $reponse['effet'] }}.</p>
                 </article>

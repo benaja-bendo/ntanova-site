@@ -46,8 +46,13 @@
                 <article class="dossier">
                     <h3>{{ $reponse['changement'] }}</h3>
                     <p><x-ui.etat>{{ $reponse['etat'] }}</x-ui.etat></p>
+                    @if ($reponse['retire'])<p>{{ $reponse['retire'] }}</p>@endif
                     @if ($reponse['raison'])<p data-texte-envoye>Sa raison : « {{ $reponse['raison'] }} »</p>@endif
                     <p class="indication">{{ $reponse['quand'] }}. {{ $reponse['effet'] }}.</p>
+                    @if ($reponse['suite'])
+                        <p>Corrige, puis prépare la page de nouveau.</p>
+                        <p class="ma-page-barre"><x-ui.bouton href="{{ $ici->sur($reponse['suite']) }}" second>Préparer la page de nouveau</x-ui.bouton></p>
+                    @endif
                 </article>
             @endforeach
         @endif
