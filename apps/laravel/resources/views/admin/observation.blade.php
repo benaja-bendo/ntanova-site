@@ -79,7 +79,7 @@
         @if ($releve['position'])
             {{-- Rien ne part ailleurs : le fond de carte est celui du site. Sans lui, les mots disent la même chose. --}}
             <div class="carte-releve" hidden data-carte-releve data-tuiles="{{ $tuiles }}" data-point='@json($releve['position'] + ['precision' => $releve['precision']])' data-voisine='@json($voisine)'></div>
-            <p class="indication" data-legende hidden>En vert, l’école relevée ; le cercle dit la précision.@if ($voisine) En jaune, l’école connue la plus proche{{ $proche['metres'] < 1500 ? '' : ' : éloigne la carte pour la voir' }}.@endif @if ($tuiles)<a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© les contributeurs d’OpenStreetMap</a>@endif</p>
+            <p class="indication" data-legende hidden>En vert, l’école relevée<span data-cercle hidden> ; le cercle dit la précision</span>.@if ($voisine) En jaune, l’école connue la plus proche{{ $proche['metres'] < 1500 ? '' : ' : éloigne la carte pour la voir' }}.@endif @if ($tuiles)<a href="https://www.openstreetmap.org/copyright" rel="noreferrer">© les contributeurs d’OpenStreetMap</a>@endif</p>
             <p class="indication" role="status" data-panne hidden>La carte ne s’affiche pas. Le lieu se lit ici en mots.</p>
             <p><strong>Position relevée{{ $releve['precision'] !== null ? ', à '.round($releve['precision']).' m près' : '' }}</strong> · {{ implode(', ', $releve['position']) }}</p>
         @else

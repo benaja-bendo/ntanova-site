@@ -4,7 +4,7 @@ import { ecrirePosition } from '@/domain/coordonnees';
 import { collecteLocale } from '@/config/env';
 /**
  * « Une de mes fiches » (lot F du ticket 165, canevas « Espace relais ») : ce que le relais lit quand il ouvre une de ses
- * fiches. Où elle en est (envoyée, acceptée, en ligne) ; la raison de NTanova en cas de refus ou de correction ; « Voir la
+ * fiches. Où elle en est (envoyée, acceptée, en ligne) ; le message de NTanova ; « Voir la
  * page de l'école » quand elle est en ligne ; ce qui vient de son relevé ; ce qui manque encore ; ce qu'elle rapporte. Tout
  * vient de ce que le téléphone garde : l'écran marche hors ligne.
  */
@@ -158,8 +158,22 @@ export function UneFiche({ releveId }: { releveId: string }) {
 
         {raison && (
           <Bande
-            ton={recu.statut === 'refuse' ? 'danger' : 'attention'}
-            icone={recu.statut === 'refuse' ? <IconeRefus /> : <IconeCorriger />}
+            ton={
+              recu.statut === 'refuse'
+                ? 'danger'
+                : recu.statut === 'accepte'
+                  ? 'succes'
+                  : 'attention'
+            }
+            icone={
+              recu.statut === 'refuse' ? (
+                <IconeRefus />
+              ) : recu.statut === 'accepte' ? (
+                <IconeFait />
+              ) : (
+                <IconeCorriger />
+              )
+            }
           >
             <p>
               <b>NTanova&nbsp;:</b> «&nbsp;{raison}&nbsp;»
@@ -186,8 +200,13 @@ export function UneFiche({ releveId }: { releveId: string }) {
           className="flex flex-col rounded-lg border border-border bg-card px-3.5 pt-3 pb-1"
         >
           <h2 id="titre-releve" className="m-0 pb-1.5 font-serif text-lg font-bold">
-            {enLigne ? 'Sur la page, grâce à vous' : 'Ce qui vient de mon relevé'}
+            Ce qui vient de mon relevé
           </h2>
+          {enLigne && (
+            <p className="m-0 pb-2.5 text-[15px] text-muted-foreground">
+              La page de l’école ne reprend pas toujours tout.
+            </p>
+          )}
           <dl className="m-0">
             {[
               ...contenu,

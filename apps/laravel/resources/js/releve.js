@@ -9,7 +9,10 @@ if (cible) {
     const lire = (nom) => JSON.parse(cible.dataset[nom] || 'null');
     import('./carte/point.js')
         .then(({ situer }) => situer(cible, lire('point'), lire('voisine')))
-        .then(() => { autour.querySelector('[data-legende]').hidden = false; })
+        .then((cercle) => {
+            autour.querySelector('[data-cercle]').hidden = !cercle;
+            autour.querySelector('[data-legende]').hidden = false;
+        })
         .catch(() => {
             cible.hidden = true;
             autour.querySelector('[data-panne]').hidden = false;

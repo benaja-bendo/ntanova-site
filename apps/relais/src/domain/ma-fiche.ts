@@ -1,6 +1,6 @@
 /**
  * « Une de mes fiches » (lot F du ticket 165) : ce que le relais lit d'une de ses fiches quand il l'ouvre. Où elle en est
- * (envoyée, acceptée, en ligne), la raison d'un refus ou d'une correction, ce qui vient de son relevé, et ce qui manque
+ * (envoyée, acceptée, page en ligne), le message de NTanova, ce qui vient de son relevé, et ce qui manque
  * encore à la page de l'école. Rien que de l'affichage, calculé dans le téléphone sur ce qu'il garde déjà : l'écran marche
  * hors ligne.
  *
@@ -25,7 +25,7 @@ export interface EtapeDeLaFiche {
   etat: 'faite' | 'en_cours' | 'a_venir' | 'arretee';
 }
 
-/** Les trois étapes d'une fiche : envoyée, acceptée par NTanova, en ligne sur ntanova.com. */
+/** Les trois étapes d'une fiche : envoyée, acceptée par NTanova, page de l'école en ligne (qui peut l'être sans ce relevé). */
 export function etapesDeLaFiche(r: Pick<ReleveRecu, 'statut' | 'pageEnLigne'>): EtapeDeLaFiche[] {
   const acceptee = r.statut === 'accepte';
   const enLigne = acceptee && r.pageEnLigne != null;
@@ -43,16 +43,17 @@ export function etapesDeLaFiche(r: Pick<ReleveRecu, 'statut' | 'pageEnLigne'>): 
     },
     {
       cle: 'en_ligne',
-      libelle: 'En ligne',
+      libelle: 'Page en ligne',
       etat: enLigne ? 'faite' : acceptee ? 'en_cours' : 'a_venir',
     },
   ];
 }
 
-/** La raison que NTanova donne d'un refus ou d'une correction : son message, sinon le motif en clair. */
+/** Ce que NTanova répond à une fiche décidée : son message, sinon le motif d'un refus ou d'une correction en clair. */
 export function raisonDeNTanova(
   r: Pick<ReleveRecu, 'statut' | 'messageAuRelais' | 'motif'>,
 ): string | null {
+  if (r.statut === 'accepte') return r.messageAuRelais || null;
   if (r.statut !== 'refuse' && r.statut !== 'a_corriger') return null;
   return r.messageAuRelais ?? (r.motif ? libelleMotif[r.motif] : null);
 }

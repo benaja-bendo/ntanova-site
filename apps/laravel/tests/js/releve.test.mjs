@@ -1,7 +1,7 @@
 // L'écran d'un relevé : la photo agrandie et le cercle de la précision.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cadre, cercle } from '../../resources/js/carte/cercle.js';
+import { cadre, cercle, cercleVisible } from '../../resources/js/carte/cercle.js';
 import { ouvrirEnGrand } from '../../resources/js/commun/visionneuse.js';
 
 const scene = () => {
@@ -44,4 +44,12 @@ test('le cercle a la précision en mètres, et la voisine entre dans le cadre si
     assert.equal(cadre(point, voisine)[0][1], voisine.latitude);
     assert.ok(cadre(point, { ...voisine, metres: 9000 })[0][1] > voisine.latitude);
     assert.ok(cadre({ ...point, precision: null }, null)[0][0] < point.longitude);
+});
+
+test('le cercle ne s’annonce que s’il dépasse le point à ce cadrage', () => {
+    const point = { longitude: 11.8954, latitude: -4.8169 };
+    assert.equal(cercleVisible({ ...point, precision: 6 }, 16.5), false);
+    assert.equal(cercleVisible({ ...point, precision: 45 }, 16.5), true);
+    assert.equal(cercleVisible({ ...point, precision: 45 }, 13), false, 'la voisine élargit le cadre');
+    assert.equal(cercleVisible({ ...point, precision: null }, 16.5), false);
 });

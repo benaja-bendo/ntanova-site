@@ -117,7 +117,7 @@ class SignalementController extends Controller
         $fait = match ($request->validated('geste')) {
             'creer' => 'École créée en brouillon : rien ne paraît encore.',
             'ajouter' => 'Lieu ajouté en brouillon : rien ne paraît encore.',
-            'rattacher' => 'Relevé rattaché à cette école.',
+            'rattacher' => 'Relevé rattaché à « '.$item->campus?->institution?->name.' ».',
             'preciser' => 'Question envoyée.',
             'refuser' => 'Refus enregistré.',
             default => 'Réponse enregistrée.',
@@ -127,7 +127,7 @@ class SignalementController extends Controller
         $suivant = null;
         if (! Place::portee($request)) {
             $suivant = $this->apres($item, $request->user())->first() ?? $this->aExaminer($request->user())->whereKeyNot($item->id)->first();
-            $fait .= ' C’était pour : '.$item->school_name.'.'.($suivant ? '' : ' Il n’y a plus rien à examiner.');
+            $fait .= ' C’était pour : '.$item->school_name.'.'.($suivant ? '' : $this->fin());
         }
 
         return ($suivant ? redirect()->route('admin.signalements.examiner', $suivant) : redirect()->route('admin.signalements.index'))
@@ -142,6 +142,18 @@ class SignalementController extends Controller
         return SchoolReport::query()->whereIn('status', ['soumis', 'examen'])
             ->where(fn (Builder $q) => $q->where('origin', 'administration')->orWhere('author_id', '!=', $agent->id)->orWhereNull('author_id'))
             ->oldest()->orderBy('id');
+    }
+
+    /** La file est finie. La liste, elle, garde ce qui attend le relais ou, pour ses propres envois, une autre personne. */
+    private function fin(): string
+    {
+        $restent = SchoolReport::query()->whereIn('status', ['soumis', 'examen', 'precision'])->distinct()->pluck('status');
+
+        return match (true) {
+            $restent->isEmpty() => ' Il n’y a plus rien à examiner.',
+            $restent->all() === ['precision'] => ' Ce qui reste attend une réponse.',
+            default => ' Ce qui reste attend une réponse ou une autre personne.',
+        };
     }
 
     /** @return Builder<SchoolReport> */

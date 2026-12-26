@@ -110,26 +110,33 @@ const recu = (champs: Partial<ReleveRecu> = {}): ReleveRecu => ({
 describe('« Une de mes fiches »', () => {
   it('suit les trois étapes : envoyée, acceptée, en ligne', () => {
     const etats = (r: ReleveRecu) => etapesDeLaFiche(r).map((e) => `${e.libelle}:${e.etat}`);
-    expect(etats(recu())).toEqual(['Envoyée:faite', 'Acceptée:en_cours', 'En ligne:a_venir']);
+    expect(etats(recu())).toEqual(['Envoyée:faite', 'Acceptée:en_cours', 'Page en ligne:a_venir']);
     expect(etats(recu({ statut: 'accepte' }))).toEqual([
       'Envoyée:faite',
       'Acceptée:faite',
-      'En ligne:en_cours',
+      'Page en ligne:en_cours',
     ]);
     expect(etats(recu({ statut: 'accepte', pageEnLigne: 158427 }))).toEqual([
       'Envoyée:faite',
       'Acceptée:faite',
-      'En ligne:faite',
+      'Page en ligne:faite',
     ]);
     expect(etats(recu({ statut: 'refuse' }))[1]).toBe('Refusée:arretee');
   });
 
-  it('donne la raison de NTanova seulement pour un refus ou une correction', () => {
+  it('donne le message de NTanova dès sa décision, jamais avant', () => {
     expect(raisonDeNTanova(recu({ statut: 'refuse', motif: 'photo_floue' }))).toBeTruthy();
     expect(
       raisonDeNTanova(recu({ statut: 'a_corriger', messageAuRelais: 'Reprenez le nom.' })),
     ).toBe('Reprenez le nom.');
-    expect(raisonDeNTanova(recu({ statut: 'accepte', messageAuRelais: 'Merci' }))).toBeNull();
+    expect(
+      raisonDeNTanova(
+        recu({ statut: 'accepte', messageAuRelais: 'Merci. NTanova connaît déjà cette école.' }),
+      ),
+    ).toBe('Merci. NTanova connaît déjà cette école.');
+    // Un motif n'explique qu'un refus ou une correction ; tant que rien n'est décidé, le dernier mot est au relais.
+    expect(raisonDeNTanova(recu({ statut: 'accepte', motif: 'photo_floue' }))).toBeNull();
+    expect(raisonDeNTanova(recu({ messageAuRelais: 'Ma réponse' }))).toBeNull();
   });
 
   it('dit ce qui vient du relevé, sans le contact lui-même', () => {

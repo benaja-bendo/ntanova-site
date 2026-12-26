@@ -2,7 +2,7 @@
 import { Map, NavigationControl, ScaleControl, LngLatBounds } from 'maplibre-gl';
 import { ZOOM_MAX_DE_LA_CARTE, ZOOM_MIN_DE_LA_CARTE, zoomMaxEn } from '../../../../../src/modele/carte/fond';
 import { fond, poserTravailleur } from './fond.js';
-import { cercle, cadre } from './cercle.js';
+import { cercle, cadre, cercleVisible } from './cercle.js';
 
 export async function situer(cible, point, voisine) {
     const { tuiles } = cible.dataset;
@@ -46,4 +46,6 @@ export async function situer(cible, point, voisine) {
     carte.addLayer({ id: 'ecoles', type: 'circle', source: 'ecoles', paint: { 'circle-radius': 8, 'circle-color': ['get', 'couleur'], 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' } });
     carte.addLayer({ id: 'noms', type: 'symbol', source: 'ecoles', layout: { 'text-field': ['get', 'nom'], 'text-size': 13, 'text-font': ['NotoSans-Regular'], 'text-anchor': 'top', 'text-offset': [0, 1], 'text-max-width': 14 },
         paint: { 'text-color': '#1c5944', 'text-halo-color': '#ffffff', 'text-halo-width': 2 } });
+
+    return cercleVisible(point, carte.getZoom());
 }

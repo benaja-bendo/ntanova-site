@@ -111,7 +111,26 @@ test('la question arrive mot pour mot au relais, puis le relevé suivant s’ouv
     // Le dernier ramène à celui qu'on avait passé ; ce qui attend le relais n'est plus à examiner.
     $this->post(route('admin.signalements.decider', $troisieme), ['revision' => 1, 'geste' => 'refuser', 'message' => 'Hors du Congo'])->assertRedirect(route('admin.signalements.examiner', $premier));
     $this->post(route('admin.signalements.decider', $premier), ['revision' => 1, 'geste' => 'refuser', 'message' => 'Doublon'])
-        ->assertRedirect(route('admin.signalements.index'))->assertSessionHas('status', 'Refus enregistré. C’était pour : École A. Il n’y a plus rien à examiner.');
+        ->assertRedirect(route('admin.signalements.index'))->assertSessionHas('status', 'Refus enregistré. C’était pour : École A. Ce qui reste attend une réponse.');
+    // Plus rien du tout : c'est seulement là que la file est vide.
+    SchoolReport::query()->where('status', 'precision')->update(['status' => 'soumis']);
+    $this->post(route('admin.signalements.decider', $second), ['revision' => 2, 'geste' => 'refuser', 'message' => 'Doublon'])
+        ->assertRedirect(route('admin.signalements.index'))->assertSessionHas('status', 'Refus enregistré. C’était pour : École B. Il n’y a plus rien à examiner.');
+});
+
+test('un rattachement nomme l’école choisie, et le relais lit le message de NTanova', function () {
+    $item = releveAExaminer($this->relais, 'École Les Lauriers');
+    $site = ecoleVoisine('École des Tourterelles', -4.8259);
+    $message = 'Merci. NTanova connaît déjà cette école : ces renseignements servent à relire sa fiche.';
+    $champs = [];
+    foreach (ecranReleve($item, '?site='.$site->id)->querySelectorAll('#fiche input[type=hidden]') as $champ) {
+        $champs[$champ->getAttribute('name')] = $champ->getAttribute('value');
+    }
+    $this->post(route('admin.signalements.decider', $item), ['geste' => 'rattacher', 'compare' => '1', 'message' => $message] + $champs)
+        ->assertSessionHasNoErrors()->assertSessionHas('status', 'Relevé rattaché à « École des Tourterelles ». C’était pour : École Les Lauriers. Il n’y a plus rien à examiner.');
+    Route::middleware('web')->group(base_path('routes/terrain.php'));
+    $this->withHeader('X-Relais-Auteur', $this->relais->id)->actingAs($this->relais);
+    expect($this->getJson('/api/v1/moi/releves')->assertOk()->json('0'))->toMatchArray(['statut' => 'accepte', 'messageAuRelais' => $message]);
 });
 
 test('on passe au suivant sans décider, et la fin de la liste se dit', function () {

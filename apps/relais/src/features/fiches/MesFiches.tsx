@@ -260,7 +260,7 @@ function phraseDe(l: Ligne, payees: ReadonlySet<string> = new Set(), avecSolde =
     return l.fiche.libelle.startsWith('Envoi')
       ? l.fiche.libelle.replace('Envoi ·', 'Envoi en cours ·')
       : 'Partira dès que le téléphone capte';
-  if (l.enLigne) return 'Sa page est en ligne';
+  if (l.enLigne) return 'La page de l’école est en ligne';
   if (l.fiche.classe === 'etat-verifiee')
     return payees.has(l.id)
       ? avecSolde
@@ -281,7 +281,6 @@ function quand(date: string): string {
 /** Le mot du badge, court comme sur la planche. */
 function badgeTexteDe(l: Ligne): string {
   if (collecteLocale && l.echec) return 'À confirmer';
-  if (l.enLigne) return 'En ligne';
   if (l.refus || l.fiche.classe === 'etat-refusee') return 'Refusée';
   if (l.surTelephone) return l.fiche.libelle.startsWith('Envoi') ? 'Envoi' : 'Sur le téléphone';
   if (l.fiche.classe === 'etat-attente') return 'En attente';
@@ -340,7 +339,7 @@ export function MesFiches() {
     { valeur: 'toutes', libelle: 'Toutes' },
     { valeur: 'a_corriger', libelle: 'À corriger' },
     { valeur: 'en_attente', libelle: 'En attente' },
-    { valeur: 'en_ligne', libelle: 'En ligne' },
+    { valeur: 'en_ligne', libelle: 'Page en ligne' },
   ];
 
   return (
