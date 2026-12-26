@@ -43,7 +43,7 @@ test('la perte du téléphone du relais donne un diagnostic minimal et une trans
     $this->actingAs($responsable)->withSession(preuveDeSecondFacteur($responsable))->post(route('aide.acces.traiter', $item), ['revision' => 2, 'geste' => 'repondre', 'reponse' => 'recuperation'])->assertRedirect();
     $this->actingAs($personne)->get(route('aide.index'))->assertSee('Utilisez votre second appareil');
     expect($personne->estRelais())->toBeTrue();
-    $journal = Activity::where('log_name', 'assistance')->get();
+    $journal = Activity::where('log_name', 'assistance')->orderBy('id')->get();
     expect($journal->pluck('event')->all())->toBe(['ouvrir', 'consulter', 'acces', 'repondre'])
         ->and($journal->toJson())->not->toContain($personne->email, 'Lieu privé');
 });
