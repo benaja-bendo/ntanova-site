@@ -106,7 +106,7 @@ test('« Du côté des écoles » compte seulement ce qui attend une école, et 
     foreach ($doc->querySelectorAll('.cote-ecoles > p a') as $lien) {
         [$libelle, $nombre] = explode(' : ', trim($lien->textContent));
         $lus[$libelle] = (int) $nombre;
-        ouvrirEnInterne($agent, $lien->getAttribute('href'))->assertOk()->assertSeeText('Événements ('.$nombre.')');
+        ouvrirEnInterne($agent, $lien->getAttribute('href'))->assertOk()->assertSeeText($nombre.($nombre < 2 ? ' changement' : ' changements'));
     }
     expect($lus)->toBe(['À confirmer par l’école' => 2, 'Précision demandée' => 3, 'Contact effectué' => 2]);
 });

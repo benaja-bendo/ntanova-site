@@ -6,16 +6,15 @@ use App\Actions\Ecoles\DiagnostiquerManquesSite;
 use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\SimulerOperationStructurelle;
 use App\Actions\Ecoles\VerifierRepresentationSite;
-use App\Actions\Formations\ElementFormation;
 use App\Actions\Messages\Formulaire;
 use App\Actions\Messages\MenerAUneEcole;
 use App\Actions\Pages\NiveauDePage;
 use App\Actions\Pages\NoterOui;
 use App\Actions\Pages\RenseignementsPublics;
-use App\Actions\Pages\RetirerAncienneValeur;
 use App\Actions\Pilotage\DemandesATraiter;
 use App\Actions\Pilotage\ListesDuCatalogue;
 use App\Actions\Pilotage\OuvrirDossier;
+use App\Actions\Pilotage\RaconterChangement;
 use App\Actions\Pilotage\RubriquesDuDossier;
 use App\Actions\Recherche\TexteRecherche;
 use App\Actions\Recherche\TrouverEcole;
@@ -30,7 +29,6 @@ use App\Models\ProgramProposal;
 use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
 use App\Models\SchoolReport;
-use App\Support\Demandes\MotsDEtat;
 use App\Support\Demandes\Place;
 use App\Support\Enseignement;
 use Illuminate\Contracts\View\View;
@@ -38,7 +36,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Support\ViewErrorBag;
@@ -149,6 +146,7 @@ final class CatalogueController extends Controller
         NoterOui $noterOui,
         VerifierRepresentationSite $representation,
         OuvrirDossier $dossier,
+        RaconterChangement $raconter,
     ): View {
         $site->load('institution');
         // Avant tout le reste : la page publique et le diagnostic lisent les mêmes formations, une seule fois.
@@ -169,18 +167,9 @@ final class CatalogueController extends Controller
         $accords = PublicationAgreement::query()->where('campus_id', $site->id)->latest('updated_at')->limit(10)->get();
         $publications = CampusPublicationProposal::query()->where('campus_id', $site->id)->latest('updated_at')->limit(10)->get();
 
-        // Les derniers changements, tous confondus : ce qui a changé, où il en est, quand.
-        $changements = collect([...$rubriques, ...$formations, ...$horaires, ...$accords, ...$publications])->sortByDesc('updated_at')->take(8)
-            ->map(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement|CampusPublicationProposal $item): array => ['titre' => match (true) {
-                $item instanceof CampusSectionProposal => CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? 'Rubrique',
-                $item instanceof ProgramProposal => ElementFormation::resume($item),
-                $item instanceof PageProposal => 'Horaires : '.PageProposal::libelle($item->shifts),
-                $item instanceof PublicationAgreement => $item->section->titre(),
-                default => 'Première publication de la page',
-            }, 'etat' => $item->etat(), 'quand' => $item->updated_at])
-            ->concat(array_map(fn (array $retrait): array => ['titre' => $retrait['section']->titre().', repris de l’ancien site',
-                'etat' => MotsDEtat::mot('ancienne_retiree', false), 'quand' => Carbon::parse($retrait['date'])], RetirerAncienneValeur::duSite($site)))
-            ->sortByDesc('quand')->take(8)->values();
+        // Les derniers changements, tous confondus : ce qui a changé, qui l'a fait, où il en est.
+        $changements = collect($raconter->handle(collect([...$rubriques, ...$formations, ...$horaires, ...$accords, ...$publications])->sortByDesc('updated_at')->take(8)
+            ->concat(array_values(RaconterChangement::decisionsDuSite($site)))->values()->all(), $request->user()))->sortByDesc('quand')->take(8)->values();
 
         $distinction = Activity::query()->where('log_name', 'ecoles')->where('event', 'ecole_distincte')
             ->where('subject_type', $site->getMorphClass())->where('subject_id', $site->id)->first()?->getProperty('raison');

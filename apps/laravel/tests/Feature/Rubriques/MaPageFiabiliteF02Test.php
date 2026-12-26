@@ -397,6 +397,6 @@ it('F02.5 : constat anonyme d’une première publication (même sans rubrique s
         ->assertOk()
         ->assertSeeText($candidat->etat());
 
-    $this->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'a_verifier']))->assertOk()->assertSeeText('Événements (0)');
+    $this->get(route('admin.historique', ['circuit' => 'premiere', 'statut' => 'a_verifier']))->assertOk()->assertSeeText('Aucun changement');
     expect(app(DemandesATraiter::class)->lire($fondateur, $fondateur->gestesInternes())['nombres']['tout'])->toBe(0);
 });

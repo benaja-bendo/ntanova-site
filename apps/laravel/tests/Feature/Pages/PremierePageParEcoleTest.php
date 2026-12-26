@@ -105,7 +105,7 @@ test('jamais publiée : l’école lit la page entière, dit oui, et la personne
         // Ce oui n'est pas « Page confirmée » : le niveau de la page reste celui d'une page que l'école n'a pas confirmée en ligne.
         ->and(app(NiveauDePage::class)->de($this->site)->tenue())->toBeFalse();
     $this->get($this->site->adressePublique().'/')->assertOk()->assertSeeText($this->repere);
-    ($this->ntanova)()->get(route('admin.historique', ['site' => $this->site->id, 'circuit' => 'premiere']))->assertOk()->assertSeeText('NTanova, confirmée par l’école')->assertDontSeeText('Fondateur seul');
+    ($this->ntanova)()->get(route('admin.historique', ['site' => $this->site->id, 'circuit' => 'premiere']))->assertOk()->assertSeeText('(NTanova) a préparé la page.')->assertSeeText('(école) a confirmé.')->assertDontSeeText('sans deuxième personne');
 });
 
 test('retirée puis reprise : l’école confirme son retour, avec le même numéro', function () {
@@ -229,7 +229,8 @@ test('un refus dit la suite dans le dossier, puis s’efface dès qu’une versi
     $this->repere = 'Portail vert, face à la pharmacie';
     $suivante = ($this->preparer)();
     expect($refus())->toBe([[], []]);
-    $dossier()->assertDontSeeText('Le portail est vert.')->assertDontSeeText('L’école t’a répondu');
+    // La réponse n'attend plus rien ; sa raison reste dans l'historique de l'école.
+    $dossier()->assertDontSeeText('L’école t’a répondu')->assertSeeText('Pourquoi : Le portail est vert.');
     ($this->envoyer)($suivante)->assertSessionHasNoErrors();
     ($this->repondre)($suivante)->assertSessionHasNoErrors();
     expect($refus())->toBe([[], []]);

@@ -139,15 +139,15 @@ test('la décision garde qui, quand et pourquoi, chiffrée, et se lit dans l’h
         ->and($decisions->toJson().Activity::query()->get()->toJson())->not->toContain('directrice')->not->toContain('gardien')->not->toContain('242060000031')->not->toContain('FCFA');
 
     foreach ([['site' => $this->site->id], ['circuit' => 'accords', 'origine' => 'ntanova'], ['statut' => 'ancienne_retiree']] as $filtres) {
-        $this->get(route('admin.historique', $filtres))->assertOk()->assertSeeText('Événements (2)')->assertSeeText('Repris de l’ancien site · Frais de scolarité')
-            ->assertSeeText('Raison : Appel de la directrice')->assertSeeText('Raison : Numéro d’un ancien gardien')->assertSeeText('Auteur : '.$this->fondateur->name)->assertSeeText('Le 23/12/2026 10:00');
+        $this->get(route('admin.historique', $filtres))->assertOk()->assertSeeText('2 changements')->assertSeeText('Frais de scolarité, repris de l’ancien site')
+            ->assertSeeText('Pourquoi : Appel de la directrice')->assertSeeText('Pourquoi : Numéro d’un ancien gardien')->assertSeeText($this->fondateur->name.' (NTanova) l’a retiré de la page.')->assertSeeText('Le 23 décembre 2026 à 10 h 00');
     }
-    $this->get(route('admin.historique', ['circuit' => 'accords', 'origine' => 'ecole']))->assertOk()->assertSeeText('Aucun événement');
+    $this->get(route('admin.historique', ['circuit' => 'accords', 'origine' => 'ecole']))->assertOk()->assertSeeText('Aucun changement');
     $this->get(route('admin.catalogue.site', $this->site))->assertOk()->assertSeeText('Téléphone public, repris de l’ancien site · Retiré de la page');
     // Relire sans publier ne donne pas la raison.
     $relecteur = agentInterne('relecteur');
     $this->actingAs($relecteur)->withSession(preuveDeSecondFacteur($relecteur))->get(route('admin.historique', ['site' => $this->site->id]))->assertOk()
-        ->assertSeeText('Repris de l’ancien site')->assertDontSeeText('Appel de la directrice');
+        ->assertSeeText('repris de l’ancien site')->assertDontSeeText('Appel de la directrice');
 });
 
 test('un deuxième appui ne refait rien, et un écran resté ouvert ne touche pas à l’accord noté depuis', function () {
@@ -168,7 +168,7 @@ test('un deuxième appui ne refait rien, et un écran resté ouvert ne touche pa
 
 test('un accord noté qui remplaçait l’ancienne valeur ne la fait pas revenir en partant', function (string $rubrique, array $contenu, string $ancien) {
     $accord = ($this->noter)($rubrique, $contenu);
-    ($this->ouvrir)($rubrique)->assertDontSeeText('Repris de l’ancien site');
+    ($this->ouvrir)($rubrique)->assertDontSeeText('repris de l’ancien site');
     $this->post(route('admin.accords.traiter', $accord), ['geste' => 'retirer', 'revision' => $accord->revision, 'motif' => 'La directrice a appelé.'])->assertSessionHasNoErrors();
     $this->get($this->page)->assertOk()->assertDontSeeText($ancien);
     ($this->ouvrir)($rubrique)->assertDontSeeText('Aujourd’hui en ligne');
@@ -237,9 +237,9 @@ describe('l’école qui a un compte retire elle-même son ancien prix', functio
 
         // NTanova le lit dans son historique, comme un geste de l'école, sans raison inventée.
         $this->actingAs($this->fondateur)->withSession(preuveDeSecondFacteur($this->fondateur));
-        $this->get(route('admin.historique', ['origine' => 'ecole', 'site' => $this->site->id]))->assertOk()->assertSeeText('Repris de l’ancien site · Frais de scolarité')
-            ->assertSeeText('Auteur : '.$this->direction->user->name)->assertSeeText('Origine : École')->assertDontSeeText('Raison');
-        $this->get(route('admin.historique', ['origine' => 'ntanova', 'site' => $this->site->id]))->assertOk()->assertDontSeeText('Repris de l’ancien site');
+        $this->get(route('admin.historique', ['origine' => 'ecole', 'site' => $this->site->id]))->assertOk()->assertSeeText('Frais de scolarité, repris de l’ancien site')
+            ->assertSeeText($this->direction->user->name.' (école) l’a retiré de la page.')->assertDontSeeText('Pourquoi');
+        $this->get(route('admin.historique', ['origine' => 'ntanova', 'site' => $this->site->id]))->assertOk()->assertDontSeeText('repris de l’ancien site');
     });
 
     test('qui ne peut pas retirer un accord sur les prix ne retire pas non plus l’ancien', function (string $cas) {
@@ -335,7 +335,7 @@ describe('un accord donné par l’école, en ligne', function () {
     test('le prix se lit et se retire en haut, une seule fois, et la réponse dit que la page reste', function () {
         $accord = ($this->publier)(($this->donner)('frais', ($this->grille)(18000)));
         ($this->lireEcole)()->assertSeeTextInOrder(['Aujourd’hui en ligne', fcfa('18 000 FCFA'), 'Publication autorisée le 23 décembre 2026', 'Retirer ce prix de votre page', 'Je retire ce prix. Ma page, elle, reste en ligne.', 'Vos envois', fcfa('18 000 FCFA')])
-            ->assertDontSeeText('Repris de l’ancien site');
+            ->assertDontSeeText('repris de l’ancien site');
         expect(($this->boutons)())->toBe(['Retirer ce prix']);
 
         $avant = $accord->revision;

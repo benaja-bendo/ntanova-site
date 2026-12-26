@@ -202,7 +202,7 @@ it('F09.4 (non-régression Test 4) : après diffusion d’un retrait urgent, les
     expect(app(ConstaterRubrique::class)->handle($urgence->fresh()))->toBeTrue();
 
     expect($urgence->fresh()->status)->toBe('constatee')->and(app(DemandesATraiter::class)->lire($admin, $admin->gestesInternes())['nombres']['tout'])->toBe(0);
-    $this->get(route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1]))->assertOk()->assertSeeText('Événements (0)');
+    $this->get(route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1]))->assertOk()->assertSeeText('Aucun changement');
 });
 
 it('F09.5 : chaque lien affiché sur /admin est accessible (HTTP 200) pour chacun des 7 rôles internes sans aucun 403 ni compteur hors périmètre', function () {
@@ -300,13 +300,13 @@ it('F09.6 : l’historique pagine au-delà de 60 entrées sans perte et conserve
     $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin));
     $this->get(route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1]))
         ->assertOk()
-        ->assertSeeText('Événements (65)')
+        ->assertSeeText('65 changements')
         ->assertSee('name="urgent" value="1" checked', false);
 
     // La 3e page (25 par page -> 51..65) est bien accessible sans coupure à 50 ou 60
     $this->get(route('admin.historique', ['circuit' => 'rubriques', 'statut' => 'a_verifier', 'urgent' => 1, 'page' => 3]))
         ->assertOk()
-        ->assertSeeText('Événements (65)')
+        ->assertSeeText('65 changements')
         ->assertSeeText($site->institution->name);
 });
 

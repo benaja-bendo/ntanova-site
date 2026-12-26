@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Spatie\Activitylog\Models\Activity;
 
+require_once dirname(__DIR__).'/Admin/demandes.php';
+
 /*
  * Une école sans compte a dit oui au téléphone : le fondateur habilité note cet accord daté, relit ce que verront
  * les familles, puis publie seul. Dès qu'une personne représente l'école, c'est elle qui répond.
@@ -330,10 +332,10 @@ test('l’historique et la liste disent d’où vient l’accord', function () {
     $item = ($this->enLigne)();
     ($this->ntanova)()->get(route('admin.accords'))->assertOk()->assertSeeText('Atelier des métiers fictif')->assertSeeTextInOrder(['Qui a dit oui', 'À quoi', 'Montrer ses prix aux familles', 'Quand', 'Le 22 décembre 2026', 'Noté par NTanova'])
         ->assertDontSeeText('dans l’espace école')->assertDontSee('Madame Exemple');
-    $this->get(route('admin.historique', ['circuit' => 'accords', 'origine' => 'ntanova']))->assertOk()->assertSeeText('Origine : NTanova')->assertSee(($this->ecran)('frais'));
-    $this->get(route('admin.historique', ['circuit' => 'accords', 'origine' => 'ecole']))->assertOk()->assertSeeText('Aucun événement');
+    $this->get(route('admin.historique', ['circuit' => 'accords', 'origine' => 'ntanova']))->assertOk()->assertSeeText('(NTanova) a noté l’accord de l’école, puis a publié.')->assertSee(($this->ecran)('frais'));
+    $this->get(route('admin.historique', ['circuit' => 'accords', 'origine' => 'ecole']))->assertOk()->assertSeeText('Aucun changement');
     ($this->confirmer)($item, ($this->ouvrirCompte)()->user);
-    ($this->ntanova)()->get(route('admin.historique', ['circuit' => 'accords']))->assertOk()->assertSeeText('Origine : NTanova, confirmé par l’école');
+    ($this->ntanova)()->get(route('admin.historique', ['circuit' => 'accords']))->assertOk()->assertSeeText('(NTanova) a noté l’accord de l’école. L’école a confirmé.');
 });
 
 test('la base refuse un accord noté sans preuve privée et garde les deux personnes d’un accord d’école', function () {
@@ -343,4 +345,20 @@ test('la base refuse un accord noté sans preuve privée et garde les deux perso
     $autre = PublicationAgreement::factory()->create();
     refuseParLaBase(fn () => DB::table('publication_agreements')->where('id', $autre->id)->update(['verified_by' => $autre->author_id, 'verified_at' => now(), 'status' => 'verifie']));
     refuseParLaBase(fn () => DB::table('publication_agreements')->where('id', $autre->id)->update(['membership_id' => null]));
+});
+
+test('un numéro déjà masqué n’est plus dit en ligne, et l’obstacle nomme le site d’une école qui en a plusieurs', function () {
+    $item = ($this->enLigne)('telephone');
+    $this->get(($this->ecran)('telephone'))->assertOk()->assertSeeText('Aujourd’hui en ligne');
+    // Une personne masque ce numéro en urgence ; la deuxième décision n'est pas encore prise.
+    retraitUrgent('envoyee', ['site' => $this->site, 'membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null, 'author_id' => User::factory()->create()->id,
+        'target_key' => '242060000021', 'payload' => ['numero' => '242060000021']]);
+    expect($item->fresh()->closed_at)->toBeNull();
+    $this->get(($this->ecran)('telephone'))->assertOk()->assertDontSeeText('Aujourd’hui en ligne')->assertSeeText('Ce numéro n’est plus sur la page');
+
+    ($this->ouvrirCompte)();
+    $this->site->update(['label' => 'Site du port']);
+    $this->get(($this->ecran)('frais'))->assertOk()->assertDontSeeText('« Site du port »');
+    Campus::factory()->publiee()->for($this->site->institution)->create(['public_slug' => 'atelier-2', 'public_number' => 700307, 'city' => 'Ouesso', 'label' => 'Site du marché']);
+    $this->get(($this->ecran)('frais'))->assertOk()->assertSeeText('« Site du port »');
 });

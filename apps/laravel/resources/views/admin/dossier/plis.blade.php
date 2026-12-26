@@ -15,18 +15,18 @@
     $origine = array_filter(array_map(fn (string $paire): array => array_map(urldecode(...), explode('=', $paire, 2)), array_filter(explode('&', $ici->venue))));
 @endphp
 <details class="dossier pli-dossier">
-    <summary>Historique · Ce qui a changé, et quand</summary>
+    <summary>Historique · Ce qui a changé, quand et par qui</summary>
     @if ($changements->isEmpty())
         <p>Aucun changement noté pour cette école.</p>
     @else
         <ul>
             @foreach ($changements as $changement)
-                <li><strong>{{ $changement['titre'] }}</strong> · {{ $changement['etat'] }} · {{ Enseignement::date($changement['quand']) }}</li>
+                <li><strong>{{ $changement['quoi'] }}</strong> · {{ $changement['etat'] }}<br>{{ $changement['dit'] }}. {{ $changement['phrase'] }}@if ($changement['detail'] !== '')<br>{{ $changement['detail'] }}@endif @if ($changement['pourquoi'] !== '')<br>Pourquoi : {{ $changement['pourquoi'] }}@endif</li>
             @endforeach
         </ul>
     @endif
     @if (array_intersect(['relire', 'publier'], $gestes))
-        <p><a href="{{ $ici->sur(route('admin.historique', ['site' => $site->id])) }}">Voir tout l’historique, avec qui a fait quoi</a></p>
+        <p><a href="{{ $ici->sur(route('admin.historique', ['site' => $site->id])) }}">Voir tout l’historique de cette école</a></p>
     @endif
     @if ($autres)
         <h3>Autres renseignements absents</h3>

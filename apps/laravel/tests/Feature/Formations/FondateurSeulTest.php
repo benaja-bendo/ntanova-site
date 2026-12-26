@@ -64,7 +64,7 @@ it('ajoute une formation en deux gestes, avec sa source, et la recherche la trou
     expect(json_encode([DB::table('program_proposals')->sole(), DB::table('publication_decisions')->sole()], JSON_THROW_ON_ERROR))->not->toContain('Appel avec');
 
     $this->get($this->accueil)->assertOk()->assertSeeText('Déclaration d’une école')->assertSeeText('Appel avec le responsable')->assertDontSeeText('Substitution');
-    $this->get(route('admin.historique'))->assertOk()->assertSeeText('Fondateur seul');
+    $this->get(route('admin.historique'))->assertOk()->assertSeeText('(NTanova) a publié ce changement, sans deuxième personne.')->assertSeeText('Pourquoi : Appel avec le responsable');
     $this->get('/ecoles/?q=ebenisterie+soir')->assertOk()->assertSeeText('Atelier des métiers fictif');
     $this->get($this->site->adressePublique().'/')->assertOk()->assertSeeTextInOrder(['Ébénisterie', '6 mois · Le soir', 'D’après l’établissement, le '.now()->subDay()->isoFormat('Do MMMM YYYY')])
         ->assertDontSee('Appel avec')->assertDontSeeText('confirmée');

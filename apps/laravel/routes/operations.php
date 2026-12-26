@@ -18,6 +18,9 @@ Route::get('/admin/trafic', TraficController::class)
 Route::get('/admin/historique', [HistoriqueController::class, 'index'])
     ->middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
     ->name('admin.historique');
+Route::post('/admin/historique', [HistoriqueController::class, 'chercher'])
+    ->middleware(['auth', 'verified', 'administration', 'throttle:60,1'])
+    ->name('admin.historique.chercher');
 
 Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'])->group(function () {
     Route::prefix('/admin/missions')->name('admin.missions.')->controller(MissionsController::class)->group(function () {

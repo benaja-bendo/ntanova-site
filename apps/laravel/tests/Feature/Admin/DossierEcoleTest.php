@@ -708,10 +708,10 @@ test('sans le droit de voir les contacts privés, aucun nom ne paraît, ni dans 
     expect(texteDe($page))->not->toContain('Fictive')->not->toContain('Relais Fictif')->toContain('Les noms et les numéros privés restent masqués');
     $lien = array_find(iterator_to_array($page->querySelectorAll('main > details a')), fn ($a): bool => str_starts_with($a->getAttribute('href'), route('admin.historique')));
     $historique = pageLue(ouvrirEnInterne($agent, $lien->getAttribute('href')));
-    expect(texteDe($historique))->toContain('Auteur : L’école')->toContain('Décideur : NTanova')->not->toContain('Fictive')->not->toContain('Interne Fictif')
+    expect(texteDe($historique))->toContain('L’école a proposé ce changement. NTanova a refusé.')->not->toContain('Fictive')->not->toContain('Interne Fictif')
         ->and($historique->querySelector('.retour-a-traiter a')?->getAttribute('href'))->toBe(route('admin.catalogue.site', $site));
     // Filtrer ne perd pas le chemin du retour.
-    expect($historique->querySelector('form input[name="place[dossier]"]')?->getAttribute('value'))->toBe($site->id);
+    expect($historique->querySelector('form.filtrer-historique')?->getAttribute('action'))->toContain($site->id);
 
     $agent = agentInterne('administrateur');
     expect(texteDe(dossier($agent, $site)))->not->toContain('Vérifier le lieu')->not->toContain('restent masqués');

@@ -83,19 +83,23 @@ class AccordController extends Controller
         $enLigne = (clone $versions)->affiches()->first();
         $peutNoter = $agent->peutEnInterne('publier_sans_compte');
         $notee = $attente?->note() ? $attente : null;
+        // Une école qui a plusieurs sites arrive sur un autre que celui-ci : la phrase doit le nommer.
+        $voisins = Campus::query()->active()->where('institution_id', $site->institution_id)->whereKeyNot($site->id)->get();
+        $siteANommer = $voisins->isEmpty() ? null : $site->displayName($voisins);
+        $obstacle = $noter->obstacle($site);
 
         return view('admin.accord-site', [
             'site' => $site, 'rubrique' => $rubrique, 'peutNoter' => $peutNoter,
-            'obstacle' => $noter->obstacle($site),
+            'obstacle' => $obstacle !== null && $siteANommer !== null ? str_replace('« Ma page »', '« Ma page » du site « '.$siteANommer.' »', $obstacle) : $obstacle,
             'aUnCompte' => $representation->aUnCompte($site),
-            // Une école qui a plusieurs sites arrive sur un autre que celui-ci : la phrase doit le nommer.
-            'siteANommer' => ($voisins = Campus::query()->active()->where('institution_id', $site->institution_id)->whereKeyNot($site->id)->get())->isEmpty()
-                ? null : $site->displayName($voisins),
+            'siteANommer' => $siteANommer,
             'attente' => $attente,
             'obstaclePublication' => $notee ? $accord->obstacle($notee, $site, $agent) : null,
             'peutPublier' => $notee && ($peutNoter || ($notee->confirmed_at !== null && $notee->author_id !== $agent->id)),
             'comparaison' => $notee?->intact() ? $comparer->handle($notee, $site) : null,
             'enLigne' => $enLigne,
+            // Un retrait urgent masque le numéro tout de suite ; l'accord, lui, se clôt avec la deuxième décision.
+            'masque' => $enLigne !== null && $rubrique === RubriquePublique::Telephone && $enseigne->masque($site, (string) $enLigne->payload['numero']),
             'ancienne' => $anciennes->lire($site, $rubrique),
             'enseigneIdentique' => $enLigne?->note() && $rubrique === RubriquePublique::Telephone
                 && TelephoneCongo::memesNumeros($enseigne->public($site), $enLigne->payload['numero']),

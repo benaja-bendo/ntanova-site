@@ -295,8 +295,8 @@ test('la page dit que NTanova a donné le renseignement, même confirmé par l�
     ($this->repondre)($item, 'confirmer')->assertSessionHasNoErrors();
     ($this->publier)($item)->assertSessionHasNoErrors();
     expect($this->site->refresh()->languages_source)->toBe('administration');
-    ($this->ntanova)()->get(route('admin.historique', ['origine' => 'ntanova']))->assertOk()->assertSeeText('NTanova, confirmée par l’école');
-    $this->get(route('admin.historique', ['origine' => 'ecole', 'circuit' => 'rubriques']))->assertOk()->assertSeeText('Événements (0)');
+    ($this->ntanova)()->get(route('admin.historique', ['origine' => 'ntanova']))->assertOk()->assertSeeText('(NTanova) a proposé ce changement.')->assertSeeText('(école) a confirmé.');
+    $this->get(route('admin.historique', ['origine' => 'ecole', 'circuit' => 'rubriques']))->assertOk()->assertSeeText('Aucun changement');
 });
 
 test('une correction dépassée ne se confirme pas, et ne demande rien à l’école', function () {

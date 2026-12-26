@@ -359,6 +359,14 @@
         .courbe-jour.au-debut:hover::after { left: 0; transform: none; }
         .courbe-jour.a-la-fin:hover::after { left: auto; right: 0; transform: none; }
     }
+    /* L'historique : quand, quoi, qui, pourquoi. */
+    .filtrer-historique > div, .filtrer-historique details > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 0 1rem; align-items: start; }
+    .filtrer-historique :is(input:not([type=checkbox]), select) { width: 100%; }
+    .liste-historique { margin: 0 0 1rem; padding: 0; list-style: none; }
+    .liste-historique > li { padding-block: .85rem; border-top: 1px solid var(--trait); overflow-wrap: anywhere; }
+    .liste-historique :is(p, h3) { margin: 0; }
+    .liste-historique h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; font-size: 1.0625rem; }
+    .liste-historique a, .choix-historique a { display: inline-flex; align-items: center; min-height: 2.75rem; }
     .liste-nombres { margin: 0 0 1.5rem; padding: 0; list-style: none; }
     .liste-nombres > li { display: flex; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; padding-block: .55rem; border-top: 1px solid var(--trait); }
     .liste-nombres > li > span { min-width: 0; overflow-wrap: anywhere; }
