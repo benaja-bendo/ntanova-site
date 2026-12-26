@@ -20,16 +20,16 @@ enum MesureTrafic: string
     {
         return match ($this) {
             self::VisiteAccueil => 'Accueil',
-            self::VisiteAnnuaire => 'Annuaire (liste)',
-            self::Recherche => 'Recherches et filtres',
-            self::VisiteCarte => 'Vue carte',
+            self::VisiteAnnuaire => 'Liste des écoles',
+            self::Recherche => 'Résultats d’une recherche',
+            self::VisiteCarte => 'Carte des écoles',
             self::VisiteFiche => 'Pages d’école',
             self::VisiteLieu => 'Villes et quartiers',
             self::VisiteOrienter => 'S’orienter',
             self::VisitePourEcoles => 'Pour les écoles',
             self::VisiteEditoriale => 'Pages d’information',
-            self::PartageFiche => 'Partages de page',
-            self::ClicContact => 'Clics contact école',
+            self::PartageFiche => 'Partager une page',
+            self::ClicContact => 'Contacter une école',
         };
     }
 

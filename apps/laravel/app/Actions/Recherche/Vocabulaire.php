@@ -50,6 +50,14 @@ final readonly class Vocabulaire
         return new self(...$garde['contenu']);
     }
 
+    /** Pour compter seulement : les mots déjà gardés, vieux d'un jour au plus, sans relire tout l'annuaire à chaque recherche. */
+    public static function gardes(): self
+    {
+        $garde = Cache::get(self::CLE);
+
+        return is_array($garde) ? new self(...$garde['contenu']) : self::lire();
+    }
+
     /**
      * Les mots publiés les plus proches. « evidente » : une seule possibilité, à une faute près.
      *
@@ -90,6 +98,30 @@ final readonly class Vocabulaire
         $proches = $evidente ? $parEcart[$ecart] : array_slice(array_merge(...$parEcart), 0, 3);
 
         return ['mots' => array_column($proches, 1), 'evidente' => $evidente];
+    }
+
+    /** Le mot de l'annuaire, écrit comme l'annuaire l'écrit ; rien si ce mot n'y est pas. Les métiers et les matières cités par la recherche en font partie. */
+    public function connu(string $mot, bool $lieu = false): ?string
+    {
+        $simple = self::simplifier($mot);
+        $publie = $lieu ? $this->motsLieux[$simple] ?? null : $this->mots[$simple] ?? null;
+        if ($publie !== null) {
+            return $publie[1];
+        }
+        foreach ($lieu ? TexteRecherche::VILLES : TexteRecherche::VILLES + TexteRecherche::VOISINS as $ecrit => $voisins) {
+            foreach ([$ecrit => $voisins[0], ...array_combine($voisins, $voisins)] as $forme => $affiche) {
+                if ($simple === self::simplifier(TexteRecherche::normaliser((string) $forme))) {
+                    return $affiche;
+                }
+            }
+        }
+
+        return match (true) {
+            $lieu => null,
+            isset(Enseignement::CYCLES[$mot]) => Str::lower(Enseignement::CYCLES[$mot]),
+            isset(TexteRecherche::RYTHMES[$mot]), in_array($mot, TexteRecherche::LANGUES, true), in_array($mot, TexteRecherche::GENERIQUES, true) => $mot,
+            default => null,
+        };
     }
 
     /** Ce qui s'entend pareil s'écrit pareil : « informatik » et « informatique », « englais » et « anglais », singulier et pluriel. */

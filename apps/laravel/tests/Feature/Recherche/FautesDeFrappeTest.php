@@ -279,5 +279,6 @@ it('ne fait pas plus de requêtes quand l’annuaire grandit', function () {
     }
     expect(array_map($requetes, $adresses))->each->toBeLessThanOrEqual(max($avant))
         // Une lecture de plus, quel que soit le nombre d'écoles : le niveau de chaque page.
-        ->and(max($avant))->toBeLessThanOrEqual(15);
+        // Et une écriture : le compteur des recherches.
+        ->and(max($avant))->toBeLessThanOrEqual(16);
 });

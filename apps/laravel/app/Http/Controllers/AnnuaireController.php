@@ -7,6 +7,7 @@ use App\Actions\Recherche\ChercherSites;
 use App\Actions\Recherche\CorrigerRecherche;
 use App\Actions\Recherche\Criteres;
 use App\Actions\Recherche\LieuxPublics;
+use App\Actions\Trafic\MotsDeRecherche;
 use App\Enums\MesureTrafic;
 use App\Support\AdressesPubliques;
 use Illuminate\Contracts\View\View;
@@ -44,7 +45,9 @@ final class AnnuaireController extends Controller
         $mesure = $criteres->carte()
             ? MesureTrafic::VisiteCarte
             : (Arr::except($criteres->valeurs, ['page']) !== [] ? MesureTrafic::Recherche : MesureTrafic::VisiteAnnuaire);
-        $request->attributes->set('mesure_trafic', [$mesure, null]);
+        // Une recherche se compte une fois : ni à la page suivante, ni quand la carte s'ouvre.
+        $mots = $mesure === MesureTrafic::Recherche && $page === 1 ? MotsDeRecherche::lire($lus, $filtres) : null;
+        $request->attributes->set('mesure_trafic', [$mesure, null, $mots === null ? null : $mots + ['trouve' => $sites->total() > 0]]);
 
         return view('annuaire', compact('sites', 'niveaux', 'filtres', 'autres', 'possibles', 'pistes', 'villes', 'criteres', 'lus', 'canonique', 'indexable', 'titre', 'description'));
     }

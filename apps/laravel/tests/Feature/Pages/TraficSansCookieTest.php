@@ -129,14 +129,15 @@ it('réserve le tableau de trafic à l’administration en 2FA et affiche les to
         ->withSession(preuveDeSecondFacteur($admin))
         ->get(route('admin.trafic.index', ['periode' => 90]))
         ->assertOk()
-        ->assertSeeText('Trafic public (sans cookie)')
-        ->assertSeeText('Synthèse sur 90 jours')
-        ->assertSeeText('Institut Océan')
-        ->assertSee('/ecoles/institut-ocean-715020/');
+        ->assertSeeText('Aujourd’hui, pour l’instant : 2 pages vues.');
+    // Les listes s'arrêtent hier soir : demain, la page d'aujourd'hui y est.
+    $this->travel(1)->days();
+    $this->actingAs($admin)->withSession(preuveDeSecondFacteur($admin))->get(route('admin.trafic.index', ['periode' => 90]))->assertOk()
+        ->assertSeeText('Institut Océan')->assertSee('/ecoles/institut-ocean-715020/');
 
     // La page confidentialité explique le comptage serveur sans cookie.
     $this->get('/confidentialite/')
         ->assertOk()
         ->assertSeeText('compteurs quotidiens agrégés côté serveur')
-        ->assertSeeText('sans cookie');
+        ->assertSeeText('sans cookie')->assertSeeText('les mots que l’annuaire connaît déjà');
 });

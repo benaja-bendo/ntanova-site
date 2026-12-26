@@ -69,7 +69,8 @@ it('pagine sans doublon avec une requête bornée et un ordre stable, sans site 
     DB::enableQueryLog();
     $un = $this->get('/ecoles/?ville=Ouesso&tri=nom')->assertOk()->assertSeeText('18 résultats')->assertSee('rel="next"', false)
         ->assertDontSee('Hors liste')->assertDontSee('810001')->assertSee('ville=Ouesso');
-    expect(count(DB::getQueryLog()))->toBeLessThanOrEqual(8);
+    // La dernière est une écriture : le compteur des recherches.
+    expect(count(DB::getQueryLog()))->toBeLessThanOrEqual(9);
     $deux = $this->get('/ecoles/?ville=Ouesso&tri=nom&page=2')->assertOk()->assertSee('rel="prev"', false)->assertDontSee('rel="next"', false);
     preg_match_all('/data-resultat="(\d+)"/', $un->getContent().$deux->getContent(), $numeros);
     expect($numeros[1])->toHaveCount(18)->and(array_unique($numeros[1]))->toHaveCount(18);

@@ -75,7 +75,7 @@ final class ReponsePublique
         $explicite = $request->attributes->get('mesure_trafic');
         if (is_array($explicite) && ($explicite[0] ?? null) instanceof MesureTrafic) {
             $campusId = isset($explicite[1]) && is_string($explicite[1]) ? $explicite[1] : null;
-            $this->compteur->enregistrerVisite($request, $explicite[0], $campusId);
+            $this->compteur->enregistrerVisite($request, $explicite[0], $campusId, $explicite[2] ?? null);
 
             return;
         }

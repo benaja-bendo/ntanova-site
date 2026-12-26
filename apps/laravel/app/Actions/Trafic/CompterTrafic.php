@@ -11,7 +11,8 @@ final class CompterTrafic
 {
     private const ROBOTS = '/bot|crawl|spider|slurp|facebookexternalhit|whatsapp|twitterbot|linkedinbot|lighthouse|headlesschrome|curl\/|wget\/|python-requests|go-http-client|uptimerobot|pingdom|ahrefs|semrush|mj12|dotbot|petalbot|bytespider|gptbot|claudebot|applebot/i';
 
-    public function enregistrerVisite(Request $request, MesureTrafic $evenement, ?string $campusId = null): void
+    /** @param array{mots: string, autres: bool, trouve: bool}|null $recherche */
+    public function enregistrerVisite(Request $request, MesureTrafic $evenement, ?string $campusId = null, ?array $recherche = null): void
     {
         if (! $request->isMethod('GET') || self::estAutomate($request) || self::estPrechargement($request) || ! self::estNavigationDocument($request)) {
             return;
@@ -21,6 +22,10 @@ final class CompterTrafic
         }
 
         $this->incrementer($evenement, $campusId);
+        if ($recherche !== null) {
+            DB::statement('insert into public_search_daily (day, words, other_words, found, hits, updated_at) values (?, ?, ?, ?, 1, ?) on conflict (day, words, other_words, found) do update set hits = public_search_daily.hits + 1, updated_at = excluded.updated_at',
+                [now('Africa/Brazzaville')->toDateString(), $recherche['mots'], $recherche['autres'], $recherche['trouve'], now()]);
+        }
     }
 
     public function enregistrerInteraction(Request $request, MesureTrafic $evenement, string $campusId): void

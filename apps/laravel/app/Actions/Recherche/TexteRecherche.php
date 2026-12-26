@@ -34,7 +34,7 @@ final class TexteRecherche
     /** Un seul nom, pas un mot répété : « tie » seul se trouve aussi dans « métiers ». */
     private const NOMS_DOUBLES = '/\b(tie|poto) \1\b/';
 
-    private const LANGUES = ['anglais', 'espagnol', 'francais', 'italien', 'portugais', 'allemand', 'chinois', 'lingala', 'kituba'];
+    public const LANGUES = ['anglais', 'espagnol', 'francais', 'italien', 'portugais', 'allemand', 'chinois', 'lingala', 'kituba'];
 
     public const RYTHMES = ['jour' => 'jour', 'journee' => 'jour', 'soir' => 'soir', 'soiree' => 'soir', 'weekend' => 'weekend', 'matin' => 'matin', 'apresmidi' => 'apres_midi'];
 

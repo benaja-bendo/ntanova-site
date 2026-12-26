@@ -1,129 +1,71 @@
-<x-mise-en-page titre="Trafic public (sans cookie)">
-    <p><x-ui.vers-a-traiter/></p>
+@use('App\Actions\Trafic\LireTrafic')
+@use('App\Support\Enseignement')
+@php
+    $court = fn ($jour): string => $jour->locale('fr')->isoFormat('D MMM');
+@endphp
+<x-mise-en-page titre="Trafic">
+    <x-ui.filtres :choix="array_combine(LireTrafic::PERIODES, array_map(fn (int $jours): string => $jours.' jours', LireTrafic::PERIODES))" tout="" :actif="$periode" nom="Choisir la période"
+        :adresses="array_combine(LireTrafic::PERIODES, array_map(fn (int $jours): string => route('admin.trafic.index', ['periode' => $jours]), LireTrafic::PERIODES))"/>
+    <p class="indication">Du {{ Enseignement::date($debut) }} au {{ Enseignement::date($fin) }}</p>
+    <p class="phrase-trafic"><strong>{{ $phrase['titre'] }}</strong> {{ $phrase['detail'] }}</p>
+    <p class="indication">Aujourd’hui, pour l’instant : {{ $aujourdhui === 0 ? 'aucune page vue' : LireTrafic::enVues($aujourdhui) }}.</p>
 
-    <p class="indication">
-        Comptage serveur agrégé par jour (heure de Brazzaville), sans cookie, sans adresse IP enregistrée ni texte de recherche.
-        Les robots connus et préchargements sont écartés.
-    </p>
+    @if ($courbe)
+        <figure class="courbe" aria-labelledby="titre-courbe">
+            <figcaption id="titre-courbe">Pages vues par jour</figcaption>
+            <div class="courbe-cadre">
+                <div class="courbe-echelle" aria-hidden="true"><span>{{ LireTrafic::enNombre($courbe['haut']) }}</span><span>{{ LireTrafic::enNombre(intdiv($courbe['haut'], 2)) }}</span><span>0</span></div>
+                <div class="courbe-dessin" role="img" aria-label="Le plus haut : {{ LireTrafic::enVues($courbe['sommet']['vues']) }} le {{ Enseignement::date($courbe['sommet']['jour']) }}. Hier : {{ LireTrafic::enVues($courbe['dernier']['vues']) }}.">
+                    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                        <path class="courbe-regle" d="M0 0H100M0 50H100M0 100H100"/>
+                        <polygon class="courbe-fond" points="0,100 {{ $courbe['trait'] }} 100,100"/>
+                        <polyline class="courbe-trait" points="{{ $courbe['trait'] }}"/>
+                    </svg>
+                    @foreach ($courbe['points'] as $point)
+                        <span @class(['courbe-jour', 'au-debut' => $point['x'] < 25, 'a-la-fin' => $point['x'] > 75]) style="left:{{ $point['x'] }}%;--large:{{ round(100 / $courbe['points']->count(), 2) }}cqi" data-dit="{{ $court($point['jour']) }} · {{ LireTrafic::enVues($point['vues']) }}" aria-hidden="true"></span>
+                    @endforeach
+                    <span class="courbe-point" style="left:{{ $courbe['sommet']['x'] }}%;top:{{ $courbe['sommet']['y'] }}%" aria-hidden="true"></span>
+                    @if ($courbe['dernier']['x'] !== $courbe['sommet']['x'])<span class="courbe-point" style="left:{{ $courbe['dernier']['x'] }}%;top:{{ $courbe['dernier']['y'] }}%" aria-hidden="true"></span>@endif
+                </div>
+                <div class="courbe-dates" aria-hidden="true"><span>{{ $court($courbe['points']->first()['jour']) }}</span><span>{{ $court($courbe['points'][intdiv($courbe['points']->count(), 2)]['jour']) }}</span><span>{{ $court($courbe['dernier']['jour']) }}</span></div>
+            </div>
+            <p>Le plus haut : <strong>{{ LireTrafic::enVues($courbe['sommet']['vues']) }}</strong> le {{ Enseignement::date($courbe['sommet']['jour']) }}. Hier : <strong>{{ LireTrafic::enVues($courbe['dernier']['vues']) }}</strong>.</p>
+        </figure>
+    @elseif ($total > 0)
+        <p>Trop peu de jours pour dessiner une courbe.</p>
+    @endif
+    @if ($jours->isNotEmpty())
+        <details class="detail-fiche" @if (! $courbe) open @endif>
+            <summary>Jour par jour</summary>
+            <ul class="liste-nombres">
+                @foreach ($jours as $jour)<li><span>{{ Enseignement::date($jour['jour']) }}</span><strong>{{ LireTrafic::enVues($jour['vues']) }}</strong></li>@endforeach
+            </ul>
+        </details>
+    @endif
 
-    <nav aria-label="Période de lecture">
-        <p>
-            Période :
-            @foreach ($periodes as $jours)
-                @if ($jours === $periode)
-                    <strong>{{ $jours }} jours</strong>
-                @else
-                    <a href="{{ route('admin.trafic.index', ['periode' => $jours]) }}">{{ $jours }} jours</a>
-                @endif
-                @unless ($loop->last) · @endunless
+    @if ($total > 0)
+        <h2>Les pages les plus vues</h2>
+        <ol class="liste-nombres">
+            @foreach ($pages as $page)
+                <li><span>@if ($page['adresse'])<a href="{{ $page['adresse'] }}">{{ $page['nom'] }}</a>@else{{ $page['nom'] }}@endif @if ($page['lieu'])<span class="indication">{{ $page['lieu'] }}</span>@endif</span><strong>{{ LireTrafic::enVues($page['vues']) }}</strong></li>
             @endforeach
-            — du {{ $debut->isoFormat('Do MMMM YYYY') }} au {{ $fin->isoFormat('Do MMMM YYYY') }}.
-        </p>
-    </nav>
-
-    <section aria-labelledby="titre-synthese">
-        <h2 id="titre-synthese">Synthèse sur {{ $periode }} jours</h2>
-        <ul>
-            <li><strong>Visites de pages publiques</strong> : {{ number_format($synthese['visites'], 0, ',', ' ') }}</li>
-            <li><strong>Pages d’école consultées</strong> : {{ number_format($synthese['fiches'], 0, ',', ' ') }}</li>
-            <li><strong>Recherches et filtres</strong> : {{ number_format($synthese['recherches'], 0, ',', ' ') }}</li>
-            <li><strong>Ouvertures de la vue carte</strong> : {{ number_format($synthese['cartes'], 0, ',', ' ') }}</li>
-            <li><strong>Partages de pages d’école</strong> : {{ number_format($synthese['partages'], 0, ',', ' ') }}</li>
-            <li><strong>Clics contact sur une page d’école</strong> (Appeler, WhatsApp, question, itinéraire) : {{ number_format($synthese['contacts'], 0, ',', ' ') }}</li>
+        </ol>
+        <h2>Ce qui a été ouvert ou touché</h2>
+        <ul class="liste-nombres">
+            @foreach ($nombres as $nom => $dit)<li><span>{{ $nom }}</span><strong>{{ $dit }}</strong></li>@endforeach
         </ul>
-    </section>
+    @endif
 
-    <section aria-labelledby="titre-repartition">
-        <h2 id="titre-repartition">Détail par type d’événement</h2>
-        <table>
-            <thead>
-                <tr>
-                    <th scope="col">Type</th>
-                    <th scope="col">Compteur</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($totauxParType as $ligne)
-                    <tr>
-                        <td>{{ $ligne['cas']->libelle() }}</td>
-                        <td>{{ number_format($ligne['total'], 0, ',', ' ') }}</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </table>
-    </section>
-
-    <section aria-labelledby="titre-jours">
-        <h2 id="titre-jours">Évolution jour par jour</h2>
-        @if ($parJour->isEmpty())
-            <p class="indication">Aucune mesure enregistrée sur cette période.</p>
+    @foreach (['Recherches sans aucune école' => $sansResultat, 'Recherches les plus fréquentes' => $recherches] as $titre => $liste)
+        <h2>{{ $titre }}</h2>
+        @if ($liste->isEmpty())
+            <x-ui.vide>{{ $loop->first ? 'Aucune recherche n’est restée sans réponse sur ces jours.' : 'Aucune recherche comptée sur ces jours.' }}</x-ui.vide>
         @else
-            <table>
-                <thead>
-                    <tr>
-                        <th scope="col">Date</th>
-                        <th scope="col">Visites</th>
-                        <th scope="col">Pages d’école</th>
-                        <th scope="col">Recherches</th>
-                        <th scope="col">Partages</th>
-                        <th scope="col">Clics contact</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($parJour as $jour)
-                        <tr>
-                            <td>{{ \Illuminate\Support\Carbon::parse($jour->day, 'Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}</td>
-                            <td>{{ number_format((int) $jour->visites, 0, ',', ' ') }}</td>
-                            <td>{{ number_format((int) $jour->fiches, 0, ',', ' ') }}</td>
-                            <td>{{ number_format((int) $jour->recherches, 0, ',', ' ') }}</td>
-                            <td>{{ number_format((int) $jour->partages, 0, ',', ' ') }}</td>
-                            <td>{{ number_format((int) $jour->contacts, 0, ',', ' ') }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
+            <ol class="liste-nombres">
+                @foreach ($liste as $recherche)<li><span>{{ $recherche['mots'] }}</span><strong>{{ LireTrafic::enNombre($recherche['fois']) }} fois</strong></li>@endforeach
+            </ol>
         @endif
-    </section>
+    @endforeach
 
-    <section aria-labelledby="titre-sites">
-        <h2 id="titre-sites">Pages d’école les plus consultées</h2>
-        @if ($topSites->isEmpty())
-            <p class="indication">Aucune page d’école consultée sur cette période.</p>
-        @else
-            <table>
-                <thead>
-                    <tr>
-                        <th scope="col">Établissement</th>
-                        <th scope="col">Ville</th>
-                        <th scope="col">Visites</th>
-                        <th scope="col">Partages</th>
-                        <th scope="col">Clics contact</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($topSites as $site)
-                        <tr>
-                            <td>
-                                @if ($site->publication === 'publiee' && $site->public_slug && $site->public_number)
-                                    <a href="/ecoles/{{ $site->public_slug }}-{{ $site->public_number }}/">{{ $site->nom }}</a>
-                                @else
-                                    {{ $site->nom }}
-                                @endif
-                                @if ($site->label && $site->label !== $site->nom)
-                                    — {{ $site->label }}
-                                @endif
-                                @if ($site->public_number)
-                                    <span class="indication">(nº {{ $site->public_number }})</span>
-                                @endif
-                            </td>
-                            <td>{{ $site->city ?? '—' }}</td>
-                            <td>{{ number_format((int) $site->visites, 0, ',', ' ') }}</td>
-                            <td>{{ number_format((int) $site->partages, 0, ',', ' ') }}</td>
-                            <td>{{ number_format((int) $site->contacts, 0, ',', ' ') }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        @endif
-    </section>
+    <p class="indication">Une page rouverte compte une fois de plus. Les robots connus ne comptent pas. D’une recherche, NTanova garde seulement les mots que l’annuaire connaît déjà.</p>
 </x-mise-en-page>
