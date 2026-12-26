@@ -42,7 +42,11 @@ test('remplacer la seule direction dit qui la perd, et avec une date, que le pos
         ->assertSeeText('Remplacer '.$sortant->user->name.' à la direction ?')->assertSeeText($site->institution->name)
         ->assertSeeText('Dès que Bénie Loemba accepte')->assertSeeText($sortant->user->name.' perd cette direction')->assertDontSeeText('ce poste de direction reste vide');
     relectureDe($url, remplacement($entrant, $sortant, now()->addDays(3)->format('Y-m-d\TH:i')))
-        ->assertSeeText('Si Bénie Loemba n’a pas répondu avant cette date, '.$sortant->user->name.' s’en va quand même et ce poste de direction reste vide.');
+        ->assertSeeText('Si Bénie Loemba n’a pas répondu avant cette date, '.$sortant->user->name.' s’en va quand même et ce poste de direction reste vide.')->assertDontSeeText('inviter de nouveau');
+    // L'invitation finit avant la date : le dernier jour pour accepter se lit, et la suite aussi.
+    relectureDe($url, remplacement($entrant, $sortant, now()->addDays(40)->format('Y-m-d\TH:i')))
+        ->assertSeeText('Bénie Loemba peut accepter jusqu’au '.Enseignement::date(now()->addDays(14)->timezone('Africa/Brazzaville')))->assertSeeText('tu pourras inviter de nouveau')
+        ->assertSeeText('Si personne n’a accepté avant cette date, '.$sortant->user->name.' s’en va quand même');
 
     expect($sortant->refresh()->ends_at)->toBeNull()->and($sortant->revoked_at)->toBeNull();
     $this->assertDatabaseCount('school_invitations', 0);
@@ -61,7 +65,7 @@ test('promoteur, désaccord et espace privé disent leur effet avant d’être e
     relectureDe(route('admin.gouvernance.ouvrir', $ecole), ['site' => $site->id, 'motif' => 'Deux personnes en poste'])
         ->assertSeeText('personne ne pourra être nommé à la direction')->assertSeeText($direction->user->name.' garde ses fonctions.');
     relectureDe(route('admin.gouvernance.espace', [$ecole, $site]), ['initial' => 'ouvert', 'statut' => 'suspendu', 'motif' => 'Demande écrite'])
-        ->assertSeeText('Plus personne n’entrera')->assertSeeText('La direction de l’école aussi reste dehors.')->assertSeeText($direction->user->name);
+        ->assertSeeText('Plus personne n’entrera dans l’espace privé de cette école')->assertSeeText('La direction de l’école aussi reste dehors.')->assertSeeText($direction->user->name);
 
     expect($titre->refresh()->revoked_at)->toBeNull()->and($site->refresh()->private_status)->toBe('ouvert')->and(GovernanceCase::query()->count())->toBe(0);
     $this->assertDatabaseCount('activity_log', 0);
@@ -127,6 +131,33 @@ test('chaque lieu dit qui le dirige avant ce qui manque, et la direction de tout
     SchoolMembership::factory()->directeurEtablissement($ecole)->create();
     $this->get(route('admin.gouvernance.voir', $ecole))->assertSeeInOrder(['id="direction-ecole"', 'id="direction-'.$ouvert->id.'"', 'id="direction-'.$sans->id.'"'], false)
         ->assertDontSeeText('C’est facultatif');
+});
+
+test('un espace privé suspendu dit pourquoi personne ne peut être nommé, et que personne n’entre', function () {
+    $ecole = Campus::factory()->create(['label' => 'Moungali', 'private_status' => 'suspendu'])->institution;
+    [$ferme] = $ecole->campuses;
+    $ouvert = Campus::factory()->for($ecole)->create(['label' => 'Bacongo', 'private_status' => 'ouvert']);
+    foreach ([$ferme, $ouvert] as $site) {
+        SchoolMembership::factory()->directeurDuSite($site)->create();
+    }
+    $general = SchoolMembership::factory()->directeurEtablissement($ecole)->create();
+    $lire = function () use ($ecole): array {
+        $page = HTMLDocument::createFromString($this->get(route('admin.gouvernance.voir', $ecole))->assertOk()->getContent(), LIBXML_NOERROR);
+        $texte = fn ($un): string => trim(preg_replace('/\s+/u', ' ', $un?->textContent ?? ''));
+
+        return [fn (string $id): string => $texte($page->querySelector('#direction-'.$id)), array_map($texte, iterator_to_array($page->querySelectorAll('.lignes-relais li')))];
+    };
+    [$direction, $acces] = $lire();
+    $phrase = 'L’espace privé est suspendu : personne n’y entre pour le moment, et personne ne peut y être nommé.';
+    expect($direction($ferme->id))->toContain($phrase)->not->toContain('Remplacer')
+        ->and($direction($ouvert->id))->toContain('Remplacer')->not->toContain('suspendu')
+        ->and(array_values(array_filter($acces, fn (string $ligne): bool => str_contains($ligne, 'n’entre pas pour le moment'))))->toHaveCount(1)
+        ->and(implode(' ', $acces))->toContain('Moungali');
+
+    // Une direction de toute l'école n'entre plus nulle part quand tous les lieux sont fermés.
+    $ouvert->forceFill(['private_status' => 'suspendu'])->save();
+    expect(implode(' ', $lire()[1]))->not->toContain('Actif ·')->and(substr_count(implode(' ', $lire()[1]), 'n’entre pas pour le moment'))->toBe(3)
+        ->and($general->refresh()->etatLisible())->toBe('Actif');
 });
 
 test('« de » s’élide devant un nom qui commence par une voyelle, et le refus parle d’une seule chose à la fois', function () {

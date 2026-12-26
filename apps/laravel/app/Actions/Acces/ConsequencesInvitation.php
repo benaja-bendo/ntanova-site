@@ -25,7 +25,7 @@ final class ConsequencesInvitation
 
         return new Consequence(
             'Inviter '.($compte->name ?? $email).' ?',
-            $qui.' recevra une invitation. En l’acceptant, cette personne '.($role === RoleEcole::Directeur ? 'dirigera '.$lieu : 'gérera la page '.Enseignement::de($lieu)).'.',
+            $qui.' recevra une invitation. En l’acceptant, cette personne '.($role === RoleEcole::Directeur ? 'dirigera '.$lieu : 'gérera la page publique de cette école').'.',
             ['Personne' => $this->personne($compte, $email), 'École' => $lieu, 'Rôle' => $role->libelle()],
             'Confirmer et inviter',
             array_values(array_filter([
@@ -61,7 +61,17 @@ final class ConsequencesInvitation
         $compte = $this->compte($invitation->email);
         $lieu = $this->lieu($invitation->institution, $invitation->campus);
         // La date de départ de la direction en poste a été écrite à l'envoi : annuler l'invitation avant cette date la reprend.
-        $sortant = $invitation->predecessor_id && $invitation->takes_office_at?->isFuture() ? SchoolMembership::query()->with('user')->find($invitation->predecessor_id) : null;
+        $sortant = $invitation->directionSurLeDepart();
+        if ($sortant && $invitation->isExpired()) {
+            return new Consequence(
+                'Garder '.$sortant->user->name.' à la direction ?',
+                $sortant->user->name.' garde la direction : son départ, prévu le '.Enseignement::date($sortant->ends_at).', est annulé.',
+                ['Personne' => $this->personne($sortant->user), 'École' => $lieu, 'Invitation expirée' => $this->personne($compte, $invitation->email)],
+                'Confirmer et garder cette direction',
+                ['L’invitation a expiré : elle ne peut déjà plus être acceptée.', 'Tu pourras désigner quelqu’un d’autre plus tard.'],
+                renoncer: 'Ne rien changer',
+            );
+        }
 
         return new Consequence(
             'Annuler l’invitation '.Enseignement::de($compte->name ?? $invitation->email).' ?',
@@ -69,7 +79,7 @@ final class ConsequencesInvitation
             ['Personne' => $this->personne($compte, $invitation->email), 'École' => $lieu, 'Rôle proposé' => $invitation->libelle()],
             'Confirmer l’annulation',
             array_values(array_filter([
-                $sortant && ! $sortant->revoked_at && $sortant->ends_at?->equalTo($invitation->takes_office_at)
+                $sortant
                     ? $sortant->user->name.' garde la direction : son départ, prévu le '.Enseignement::date($sortant->ends_at).', est annulé aussi.' : null,
                 'Les autres accès de la personne invitée ne changent pas.',
             ])),

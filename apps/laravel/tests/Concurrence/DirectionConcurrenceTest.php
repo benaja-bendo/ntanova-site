@@ -32,3 +32,20 @@ test('accepter et annuler une passation datée en même temps ne laissent jamais
         ->and($sortant->refresh()->ends_at !== null)->toBe($acceptee)
         ->and(SchoolMembership::query()->whereNull('revoked_at')->count())->toBe($acceptee ? 2 : 1);
 });
+
+test('rendre le poste et désigner de nouveau après une invitation expirée ne se mélangent pas', function () {
+    $sortant = SchoolMembership::factory()->create();
+    $agent = compteAdministrateur();
+    $expiree = app(NommerDirection::class)->handle($agent, $sortant->institution, ['email' => User::factory()->create()->email, 'site' => null, 'sortant' => $sortant->id, 'canal' => 'appel',
+        'date' => today()->toDateString(), 'note' => 'Appel fictif', 'confirmation' => '1', 'effet' => now()->addDays(20)->format('Y-m-d\TH:i')]);
+    $expiree->forceFill(['expires_at' => now()->subMinute()])->save();
+    $resultats = $this->jouerEnSimultane([
+        ['nomination', ['acteur' => $agent->id, 'ecole' => $sortant->institution_id, 'sortant' => $sortant->id, 'email' => 'nouvelle@exemple.test']],
+        ['annuler', ['invitation' => $expiree->id, 'auteur' => $agent->id]],
+    ]);
+    $this->verifierRefusPropres($resultats);
+    // La nouvelle désignation part dans les deux ordres, sans date : la direction en place reste jusqu'à la réponse.
+    expect($resultats[0]['ok'])->toBeTrue()->and($sortant->refresh()->ends_at)->toBeNull()
+        ->and(SchoolInvitation::query()->pending()->sole()->email)->toBe('nouvelle@exemple.test')
+        ->and($expiree->refresh()->succession_cancelled_at)->not->toBeNull();
+});

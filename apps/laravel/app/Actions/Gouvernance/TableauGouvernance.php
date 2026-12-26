@@ -25,6 +25,7 @@ class TableauGouvernance
             ->when($siteId, fn ($q) => $q->where('campus_id', $siteId))->with('user:id,name')->latest()->get();
         $invitations = SchoolInvitation::query()->where('institution_id', $ecole->id)->where('role', RoleEcole::Directeur)
             ->when($siteId, fn ($q) => $q->where('campus_id', $siteId))->pending()->get();
+        $expirees = SchoolInvitation::query()->relevesExpirees($ecole->id)->latest()->orderBy('id')->get();
         $portees = [];
         foreach ($siteId ? $sites->all() : [null, ...$sites] as $site) {
             $id = $site?->id;
@@ -35,6 +36,7 @@ class TableauGouvernance
             $proprietaires = $titres->filter(fn ($t) => ! $t->campus_id || $t->campus_id === $id);
             $gel = $dossiers->contains(fn ($d) => ! $d->campus_id || $d->campus_id === $id);
             $attente = $invitations->contains(fn ($i) => $i->campus_id === $id);
+            $expiree = $attente || $suivant ? null : $expirees->first(fn ($i) => $i->campus_id === $id);
             $vacance = ! $sortant && $ici->contains(fn ($d) => ! $d->starts_at || ! $d->starts_at->isFuture());
             $mode = match (true) {
                 $gel => 'gele',
@@ -44,9 +46,9 @@ class TableauGouvernance
                 $proprietaires->isNotEmpty() => 'promoteur',
                 default => 'absence',
             };
-            $peutNommer = ! $suivant && ! $attente && ! $sortant?->ends_at && (! $site || $site->private_status === 'ouvert')
+            $peutNommer = ! $suivant && ! $attente && (! $sortant?->ends_at || $expiree?->directionSurLeDepart()?->is($sortant)) && (! $site || $site->private_status === 'ouvert')
                 && ($titre ? $mode === 'promoteur' : in_array($mode, ['public', 'collectif', 'absence'], true));
-            $portees[] = compact('site', 'sortant', 'suivant', 'mode', 'peutNommer', 'vacance', 'attente');
+            $portees[] = compact('site', 'sortant', 'suivant', 'mode', 'peutNommer', 'vacance', 'attente', 'expiree');
         }
 
         // Ce qui est pourvu d'abord, puis ce qui attend une réponse ; l'ordre des lieux ne change pas dans chaque groupe.

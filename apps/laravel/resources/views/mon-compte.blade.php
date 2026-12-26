@@ -24,7 +24,7 @@
     @foreach ($titresEnAttente as $titre)
         <form class="dossier" method="post" action="{{ route('promoteur.accepter',$titre) }}">
             @csrf
-            <p>NTanova a vérifié votre qualité de promoteur de {{ $titre->institution->name }} · {{ $titre->campus?->displayName() ?? 'Tout l’établissement' }}.</p>
+            <p>NTanova a vérifié votre qualité de promoteur pour {{ $titre->institution->name }} · {{ $titre->campus?->displayName() ?? 'Tout l’établissement' }}.</p>
             <button>Confirmer ma fonction de promoteur</button>
         </form>
     @endforeach

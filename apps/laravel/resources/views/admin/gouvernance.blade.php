@@ -2,6 +2,9 @@
 @use('App\Support\Enseignement')
 @php
     $repris = old('formulaire');
+    // Un accès actif n'ouvre rien quand son lieu, ou tous les lieux pour un rôle général, ont leur espace privé fermé.
+    $ferme = fn (?string $id): bool => $id ? $sites->firstWhere('id', $id)?->private_status !== 'ouvert' : $sites->every(fn ($un) => $un->private_status !== 'ouvert');
+    $etat = fn ($acces) => $acces->etatLisible() === 'Actif' && $ferme($acces->campus_id) ? 'Accès gardé, n’entre pas pour le moment : espace privé fermé' : $acces->etatLisible();
     $lieu = fn (?string $id) => $id ? ($sites->firstWhere('id', $id)?->nomEtVille($sites) ?? 'Un lieu fermé') : 'Toute l’école';
 @endphp
 <x-mise-en-page :titre="$ecole->name">
@@ -74,7 +77,7 @@
     @else
         <ul class="lignes-relais">
             @foreach ($acces as $un)
-                <li><a href="{{ route('admin.utilisateurs.voir', $un->user_id) }}"><span><strong>{{ $un->user->name }}</strong><span class="indication">{{ $un->libelle() }} · {{ $lieu($un->campus_id) }} · {{ $un->etatLisible() }}</span></span></a></li>
+                <li><a href="{{ route('admin.utilisateurs.voir', $un->user_id) }}"><span><strong>{{ $un->user->name }}</strong><span class="indication">{{ $un->libelle() }} · {{ $lieu($un->campus_id) }} · {{ $etat($un) }}</span></span></a></li>
             @endforeach
         </ul>
         {{ $acces->fragment('equipe')->links() }}

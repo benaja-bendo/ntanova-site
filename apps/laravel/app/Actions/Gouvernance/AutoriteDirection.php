@@ -36,6 +36,9 @@ class AutoriteDirection
         }
         $invitation->authority = $mode;
         $invitation->authority_snapshot = $empreinte;
+        // Une relève expirée sans réponse ne bloque pas la suivante : son départ daté se défait, puis la nouvelle date, s'il y en a une, s'écrit.
+        SchoolInvitation::query()->relevesExpirees($ecole->id)->where('campus_id', $site)->orderBy('id')->lockForUpdate()->get()
+            ->each(fn (SchoolInvitation $echue) => $this->rendreLePoste($echue));
         $directions = SchoolMembership::query()->direction($ecole->id, $site)->whereNull('revoked_at');
         $sortant = (clone $directions)->enCours()->lockForUpdate()->first();
         if ($sortant?->id !== $invitation->predecessor_id || $sortant?->ends_at !== null || $directions->where('starts_at', '>', now())->exists()) {

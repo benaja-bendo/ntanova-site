@@ -137,6 +137,76 @@ test('annuler ou refuser une invitation datée rend le poste à la direction en 
     expect(SchoolMembership::query()->direction($sortant->institution_id, null)->open()->exists())->toBe($rendu);
 })->with(['annulée', 'refusée', 'école quittée', 'départ fixé autrement', 'date passée']);
 
+/** Une direction dont le départ est daté dans trente jours, et l'invitation de sa relève, expirée sans réponse au quinzième. */
+function releveExpiree(?SchoolOwnership $titre = null, bool $marquee = true): array
+{
+    $sortant = SchoolMembership::factory()->create($titre ? ['institution_id' => $titre->institution_id] : []);
+    $agent = agentInterne('gestionnaire_acces');
+    $effet = now()->addDays(30)->startOfMinute();
+    $invitation = app(NommerDirection::class)->handle($titre->user ?? $agent, $sortant->institution,
+        designation(User::factory()->create(), ['sortant' => $sortant->id, 'effet' => dateSaisie($effet)]), $titre);
+    test()->travelTo(now()->addDays(15));
+    if ($marquee) {
+        test()->artisan('invitations:expirer')->assertSuccessful();
+    }
+    test()->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+
+    return [$sortant->refresh(), $invitation->refresh(), $effet, $agent];
+}
+
+function dateSaisie(DateTimeInterface $date): string
+{
+    return CarbonImmutable::instance($date)->timezone('Africa/Brazzaville')->format('Y-m-d\TH:i');
+}
+
+test('une invitation expirée avant sa date se dit, et laisse désigner quelqu’un d’autre à la même date, à une autre, ou sans date', function (string $choix, bool $marquee) {
+    [$sortant, $ancienne, $effet] = releveExpiree(marquee: $marquee);
+    $ecole = $sortant->institution;
+    $this->get(route('admin.gouvernance.voir', $ecole))->assertOk()->assertSeeText('L’invitation a expiré')
+        ->assertSeeText('Remplacer '.$sortant->user->name)->assertSee('value="'.dateSaisie($effet).'"', false);
+
+    $nouvelle = ['même date' => $effet, 'autre date' => $effet->copy()->addDays(10), 'sans date' => null][$choix];
+    $champs = designation($entrant = User::factory()->create(), ['sortant' => $sortant->id, 'effet' => $nouvelle ? dateSaisie($nouvelle) : null]);
+    relireEtConfirmer(route('admin.gouvernance.nommer', $ecole), $champs)->assertSessionHasNoErrors();
+    $invitation = SchoolInvitation::query()->pending()->sole();
+    expect($invitation->email)->toBe($entrant->email)->and($invitation->predecessor_id)->toBe($sortant->id)
+        ->and($sortant->refresh()->ends_at?->equalTo($nouvelle) ?? $nouvelle === null)->toBeTrue()
+        ->and($ancienne->refresh()->succession_cancelled_at)->not->toBeNull();
+    // Seule la nouvelle compte : l'ancienne ne rend plus rien, et la suite se passe comme d'habitude.
+    $this->get(route('admin.gouvernance.voir', $ecole))->assertDontSeeText('L’invitation a expiré');
+    app(AccepterInvitation::class)->handle($invitation->id, $entrant);
+    $this->travelTo(($nouvelle ?? now())->copy()->addMinute());
+    expect(SchoolMembership::query()->direction($ecole->id, null)->open()->sole()->user_id)->toBe($entrant->id);
+})->with([['même date', true], ['autre date', true], ['sans date', true], ['même date', false]]);
+
+test('le promoteur aussi peut désigner de nouveau après une invitation expirée', function () {
+    [$sortant, , $effet] = releveExpiree($titre = SchoolOwnership::factory()->create());
+    $this->actingAs($titre->user)->get(route('promoteur.voir', $titre))->assertOk()->assertSeeText('L’invitation a expiré')->assertSeeText('Remplacer '.$sortant->user->name)
+        ->assertDontSeeText('Garder '.$sortant->user->name);
+    $this->post(route('promoteur.nommer', $titre), designation(User::factory()->create(), ['sortant' => $sortant->id, 'effet' => dateSaisie($effet)]))->assertSessionHasNoErrors();
+    expect(SchoolInvitation::query()->pending()->count())->toBe(1);
+});
+
+test('NTanova rend son poste à la personne en place quand l’invitation a expiré avant sa date, jamais après', function () {
+    [$sortant, $invitation, $effet] = releveExpiree();
+    $nom = $sortant->user->name;
+    $page = route('admin.gouvernance.voir', $sortant->institution);
+    $annuler = [route('admin.invitations.annuler', $invitation), ['formulaire' => 'garder-ecole', 'retour' => 'direction', 'motif' => 'Elle reste en poste']];
+    $this->get($page)->assertSeeText('Garder '.$nom.' à la direction');
+    $relecture = $this->from($page)->post(...$annuler);
+    $this->get($relecture->headers->get('Location'))->assertOk()->assertSeeText('Garder '.$nom.' à la direction ?')->assertSeeText('est annulé');
+    expect($sortant->refresh()->ends_at)->not->toBeNull();
+    $this->from($page);
+    relireEtConfirmer(...$annuler)->assertSessionHasNoErrors()->assertRedirect($page);
+    $this->get($page)->assertSeeText($nom.' garde la direction.')->assertDontSeeText('L’invitation a expiré');
+    expect($sortant->refresh()->ends_at)->toBeNull()->and($invitation->refresh()->status)->toBe(StatutInvitation::Annulee);
+
+    [$parti, $tardive, $effet] = releveExpiree();
+    $this->travelTo($effet->copy()->addMinute());
+    expect(fn () => app(AnnulerInvitation::class)->handle($tardive, 'Trop tard', agentInterne('gestionnaire_acces')))->toThrow(InvitationImpossible::class, 'expiré');
+    expect($parti->refresh()->ends_at)->not->toBeNull()->and(SchoolMembership::query()->direction($parti->institution_id, null)->open()->exists())->toBeFalse();
+});
+
 test('une passation datée fait expirer à son heure les invitations de la direction sortante', function () {
     $site = Campus::factory()->create();
     $sortant = SchoolMembership::factory()->directeurDuSite($site)->create();

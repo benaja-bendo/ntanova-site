@@ -48,6 +48,9 @@ test('un code invalide est refusé', function () {
     $this->post(route('two-factor.login.store'), ['code' => '000000'])
         ->assertSessionHasErrors('code');
     $this->assertGuest();
+    // Une seule fois, près du champ.
+    $page = $this->followingRedirects()->post(route('two-factor.login.store'), ['code' => '000000'])->assertOk()->getContent();
+    expect(substr_count($page, 'Ce code n’est pas valable.'))->toBe(1);
 });
 
 test('un code de secours ouvre la session et ne sert qu’une fois', function () {

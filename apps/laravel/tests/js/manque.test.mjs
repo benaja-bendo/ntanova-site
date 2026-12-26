@@ -16,7 +16,7 @@ function monter(html) {
     window.HTMLElement.prototype.scrollIntoView = function () { vues.push(this.id || this.className); };
     page.addEventListener('submit', (e) => { e.preventDefault(); vues.push('envoyé'); });
     direLesManques(page);
-    return { page, vues, window, lignes: () => [...page.querySelectorAll('.manques li')].map((l) => l.textContent) };
+    return { page, vues, window, lignes: () => [...page.querySelectorAll('.manques li')].map((l) => l.textContent.replaceAll('\u00a0', ' ')) };
 }
 
 test('une case obligatoire hors de l’écran se dit au-dessus du bouton, et y mène', async () => {
@@ -26,6 +26,8 @@ test('une case obligatoire hors de l’écran se dit au-dessus du bouton, et y m
     page.querySelector('#creer').click();
     await attendre();
     assert.deepEqual(lignes(), ['Coche « J’ai vérifié que cette école n’est pas déjà sur NTanova. »']);
+    // Sur un téléphone, le guillemet ne passe jamais seul à la ligne.
+    assert.match(page.querySelector('.manques li').textContent, /«\u00a0J’ai.*NTanova\.\u00a0»$/);
     assert.equal(page.querySelector('#creer').previousElementSibling.className, 'manques');
     assert.equal(page.querySelector('.manques').getAttribute('role'), 'alert');
 

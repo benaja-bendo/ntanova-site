@@ -136,6 +136,17 @@ class SchoolInvitation extends Model
         }
     }
 
+    /** La direction dont cette désignation a daté le départ, tant qu'il n'a pas eu lieu : la clore sans successeur lui rend son poste. */
+    public function directionSurLeDepart(): ?SchoolMembership
+    {
+        if ($this->role !== RoleEcole::Directeur || ! $this->predecessor_id || $this->status === StatutInvitation::Acceptee
+            || $this->succession_cancelled_at || ! $this->takes_office_at?->isFuture()) {
+            return null;
+        }
+
+        return SchoolMembership::query()->with('user')->whereNull('revoked_at')->where('ends_at', $this->takes_office_at)->find($this->predecessor_id);
+    }
+
     /**
      * Une invitation échue est une invitation expirée, même avant que la commande ne la marque.
      */
@@ -180,6 +191,18 @@ class SchoolInvitation extends Model
     {
         $query->where($this->qualifyColumn('status'), StatutInvitation::EnAttente->value)
             ->where($this->qualifyColumn('expires_at'), '<=', now());
+    }
+
+    /**
+     * Les directions proposées pour une date encore à venir, expirées sans réponse et pas encore remplacées ni annulées.
+     *
+     * @param  Builder<SchoolInvitation>  $query
+     */
+    #[Scope]
+    protected function relevesExpirees(Builder $query, string $ecole): void
+    {
+        $query->where('role', RoleEcole::Directeur)->where('institution_id', $ecole)->where('takes_office_at', '>', now())->whereNull('succession_cancelled_at')
+            ->where(fn ($q) => $q->where('status', StatutInvitation::Expiree)->orWhere(fn ($echue) => $echue->overdue()));
     }
 
     /**

@@ -122,9 +122,12 @@ class InvitationController extends Controller
         if ($page = Relecture::demander($request, $agir, fn () => $this->consequences->annuler($invitation))) {
             return $page;
         }
+        [$garde, $expiree] = [$invitation->directionSurLeDepart(), $invitation->isExpired()];
         $agir();
 
-        return redirect()->route('admin.invitations.index')->with('status', 'Invitation annulée.');
+        // Le geste existe aussi sur la page d'une direction : on revient d'où l'on vient.
+        return redirect()->to($request->input('retour') === 'direction' ? route('admin.gouvernance.voir', $invitation->institution_id) : route('admin.invitations.index'))
+            ->with('status', ($expiree ? 'Départ annulé.' : 'Invitation annulée.').($garde ? ' '.$garde->user->name.' garde la direction.' : ''));
     }
 
     /** Un refus revient sur la page, avec ce qui a été écrit. */

@@ -31,8 +31,11 @@ final class ConsequencesDirection
         $sortant = SchoolMembership::query()->with('user')->find($champs['sortant'] ?? null);
         $effet = isset($champs['effet']) ? Carbon::parse($champs['effet'], 'Africa/Brazzaville') : null;
         $jour = $effet ? Enseignement::date($effet).' à '.$effet->format('H:i') : '';
+        // Une invitation dure moins longtemps que certaines dates : la personne n'a pas jusqu'à la date pour répondre.
+        $limite = now()->addDays(SchoolInvitation::VALIDITE_EN_JOURS)->timezone('Africa/Brazzaville');
+        $tard = $effet?->gt($limite) ?? false;
         $phrase = match (true) {
-            $sortant && $effet => 'Le '.$jour.', '.$sortant->user->name.' perdra la direction '.Enseignement::de($lieu).', et '.$qui.' la prendra si l’invitation est acceptée.',
+            $sortant && $effet => 'Le '.$jour.', '.$sortant->user->name.' perdra la direction '.$this->ici($site).', et '.$qui.' la prendra si l’invitation est acceptée.',
             $sortant !== null => 'Dès que '.$qui.' accepte l’invitation, cette personne dirige '.$lieu.' et '.$sortant->user->name.' perd cette direction.',
             $effet !== null => Str::ucfirst($qui).' recevra une invitation. En l’acceptant, cette personne dirigera '.$lieu.' à partir du '.$jour.'.',
             default => Str::ucfirst($qui).' recevra une invitation. En l’acceptant, cette personne dirigera '.$lieu.'.',
@@ -47,9 +50,11 @@ final class ConsequencesDirection
             array_values(array_filter([
                 AccesEnPhrases::phrase(RoleEcole::Directeur, []),
                 $sortant ? 'Les autres accès '.Enseignement::de($sortant->user->name).' ne changent pas. Ses invitations encore sans réponse s’arrêteront avec sa direction.' : null,
-                $effet && $sortant ? null : 'Tant que l’invitation n’est pas acceptée, rien ne change. Elle dure '.SchoolInvitation::VALIDITE_EN_JOURS.' jours.',
+                $sortant?->ends_at && ! $effet ? 'Le départ '.Enseignement::de($sortant->user->name).', prévu le '.Enseignement::date($sortant->ends_at).', est annulé : cette personne reste en poste jusqu’à l’acceptation.' : null,
+                $tard ? Str::ucfirst($qui).' peut accepter jusqu’au '.Enseignement::date($limite).'. Ensuite l’invitation expire, et tu pourras inviter de nouveau.' : null,
+                $tard || ($effet && $sortant) ? null : 'Tant que l’invitation n’est pas acceptée, rien ne change. Elle dure '.SchoolInvitation::VALIDITE_EN_JOURS.' jours.',
             ])),
-            $sortant && $effet ? 'Si '.$qui.' n’a pas répondu avant cette date, '.$sortant->user->name.' s’en va quand même et ce poste de direction reste vide.' : null,
+            $sortant && $effet ? 'Si '.($tard ? 'personne n’a accepté' : $qui.' n’a pas répondu').' avant cette date, '.$sortant->user->name.' s’en va quand même et ce poste de direction reste vide.' : null,
         );
     }
 
@@ -101,7 +106,7 @@ final class ConsequencesDirection
 
         return new Consequence(
             'Ouvrir un désaccord sur la direction ?',
-            'Tant que ce désaccord est ouvert, personne ne pourra être nommé à la direction '.Enseignement::de($lieu).'.',
+            'Tant que ce désaccord est ouvert, personne ne pourra être nommé à la direction '.$this->ici($site).'.',
             ['École' => $lieu, 'Direction en poste' => $direction ? $this->personne($direction->user) : 'Personne sur ce poste'],
             'Confirmer et geler les nominations',
             array_values(array_filter([
@@ -142,14 +147,20 @@ final class ConsequencesDirection
 
         return new Consequence(
             ($suspend ? 'Suspendre' : 'Ouvrir').' l’espace privé ?',
-            $suspend ? 'Plus personne n’entrera dans l’espace privé '.Enseignement::de($lieu).' tant qu’il est suspendu.'
-                : 'Les personnes qui ont un accès actif entreront dans l’espace privé '.Enseignement::de($lieu).'.',
+            $suspend ? 'Plus personne n’entrera dans l’espace privé de cette école tant qu’il est suspendu.'
+                : 'Les personnes qui ont un accès actif entreront dans l’espace privé de cette école.',
             ['École' => $lieu, ($suspend ? 'Perdent l’entrée' : 'Pourront entrer') => $acces->isEmpty() ? 'Aucune équipe pour le moment' : $nombre.' : '.$noms],
             $suspend ? 'Confirmer la suspension' : 'Confirmer l’ouverture',
             $suspend ? ['Rien n’est effacé, et personne ne perd son rôle : l’espace se rouvre ici.', 'La page publique de l’école ne change pas.'] : ['La page publique de l’école ne change pas.'],
             $suspend && $acces->contains(fn (SchoolMembership $un): bool => $un->role === RoleEcole::Directeur) ? 'La direction de l’école aussi reste dehors.' : null,
             $suspend,
         );
+    }
+
+    /** Le nom est déjà dans les repères : la phrase n'a pas à s'accorder avec lui. */
+    private function ici(?Campus $site): string
+    {
+        return $site ? 'de ce lieu' : 'de cette école';
     }
 
     private function site(Institution $ecole, ?string $id): ?Campus

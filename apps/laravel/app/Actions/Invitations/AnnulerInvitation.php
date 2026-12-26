@@ -15,7 +15,7 @@ class AnnulerInvitation
     public function __construct(private ClotureInvitation $cloture) {}
 
     /**
-     * Annule une invitation en attente. Rejouer le geste ne change rien. Le droit d'annuler se vérifie avant
+     * Annule une invitation en attente, ou la relève expirée avant sa date : la direction en place garde alors son poste. Rejouer le geste ne change rien. Le droit d'annuler se vérifie avant
      * (Policy pour un directeur, middleware pour l'administration).
      *
      * @throws InvitationImpossible
@@ -43,8 +43,9 @@ class AnnulerInvitation
                 if ($verrouillee->status === StatutInvitation::EnAttente) {
                     $this->cloture->expirer($verrouillee);
                 }
-
-                return InvitationImpossible::expiree();
+                if (! $verrouillee->directionSurLeDepart()) {
+                    return InvitationImpossible::expiree();
+                }
             }
 
             $this->cloture->annuler($verrouillee, $auteur, $motif);

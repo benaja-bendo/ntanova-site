@@ -10,6 +10,8 @@
         $conteste = $repris === 'ouvrir-'.$cle;
         $jour = fn ($date) => $date->copy()->timezone('Africa/Brazzaville')->format('d/m/Y à H:i');
         $sortant = $p['sortant'];
+        $expiree = $p['expiree'];
+        $garde = $repris === 'garder-'.$cle;
     @endphp
     <article class="dossier" id="direction-{{ $cle }}">
         <h3>{{ $p['site']?->nomEtVille($sites) ?? 'Toute l’école' }}</h3>
@@ -27,6 +29,8 @@
             <p><strong>{{ $p['suivant']->user->name }}</strong> dirigera à partir du {{ $jour($p['suivant']->starts_at) }}.</p>
         @elseif ($p['attente'])
             <p>Une invitation à diriger attend une réponse.@unless ($titre) <a href="{{ route('admin.invitations.index') }}">Voir les invitations</a>@endunless</p>
+        @elseif ($expiree)
+            <x-ui.message>L’invitation a expiré le {{ $jour($expiree->expires_at) }} : personne ne l’a acceptée. {{ $titre ? 'Vous pouvez inviter' : 'Tu peux inviter' }} de nouveau, à la même date ou à une autre.</x-ui.message>
         @endif
         @switch ($p['mode'])
             @case('gele') <x-ui.message>Un désaccord est ouvert : personne ne peut être nommé ici.</x-ui.message> @break
@@ -36,6 +40,9 @@
             @case('promoteur') <p class="indication">{{ $titre ? 'C’est à vous de choisir la direction.' : 'C’est au promoteur de choisir la direction, depuis son compte.' }}</p> @break
             @default <p class="indication">Pas de promoteur vérifié : NTanova examine la nomination.</p>
         @endswitch
+        @if ($p['site'] && $p['site']->private_status !== 'ouvert')
+            <x-ui.message>L’espace privé {{ $p['site']->private_status === 'suspendu' ? 'est suspendu' : 'n’est pas encore ouvert' }} : personne n’y entre pour le moment, et personne ne peut y être nommé. <a href="#titre-prive">Voir l’espace privé</a></x-ui.message>
+        @endif
         @if ($p['peutNommer'])
             <details class="detail-fiche" @if ($nomme) open @endif>
                 <summary>{{ $sortant ? 'Remplacer '.$sortant->user->name : 'Nommer la direction' }}</summary>
@@ -46,10 +53,24 @@
                     <input type="hidden" name="sortant" value="{{ $sortant?->id }}">
                     @if ($nomme && $errors->has('nomination'))<p class="erreur" role="alert">{{ $errors->first('nomination') }}</p>@endif
                     <x-ui.champ nom="email" :id="'email-'.$cle" libelle="Adresse e-mail de la personne qui dirigera" type="email" maxlength="254" autocomplete="off" required :fautif="$nomme" :value="$nomme ? old('email') : ''"/>
-                    <x-ui.champ nom="effet" :id="'effet-'.$cle" libelle="À partir de quand (facultatif, heure de Brazzaville)" type="datetime-local" :fautif="$nomme" :value="$nomme ? old('effet') : ''"
+                    <x-ui.champ nom="effet" :id="'effet-'.$cle" libelle="À partir de quand (facultatif, heure de Brazzaville)" type="datetime-local" :fautif="$nomme" :value="$nomme ? old('effet') : $expiree?->takes_office_at->copy()->timezone('Africa/Brazzaville')->format('Y-m-d\TH:i')"
                         :aide="$sortant ? 'Sans date, le changement se fait quand la personne accepte. Avec une date, '.$sortant->user->name.' perd la direction ce jour-là, même si la personne n’a pas encore répondu.' : 'Sans date, la personne dirige dès qu’elle accepte.'"/>
                     <x-verification-direction :id="$cle" :promoteur="(bool) $titre" :mode="$p['mode']" :repris="$nomme"/>
                     <x-ui.bouton>{{ $titre ? 'Inviter la personne désignée' : 'Relire avant d’inviter' }}</x-ui.bouton>
+                </form>
+            </details>
+        @endif
+        @if (! $titre && $sortant && $expiree?->directionSurLeDepart()?->is($sortant))
+            <details class="detail-fiche" @if ($garde) open @endif>
+                <summary>Garder {{ $sortant->user->name }} à la direction</summary>
+                <form method="post" action="{{ Place::garder(route('admin.invitations.annuler', $expiree)) }}" @if ($garde) id="saisie" data-non-envoye @endif>
+                    @csrf
+                    <input type="hidden" name="formulaire" value="garder-{{ $cle }}">
+                    <input type="hidden" name="retour" value="direction">
+                    @if ($garde)<x-erreur champ="invitation"/>@endif
+                    <p>Son départ prévu le {{ $jour($sortant->ends_at) }} sera annulé.</p>
+                    <x-ui.champ nom="motif" :id="'garder-'.$cle" libelle="Motif de l’annulation" aide="Reste dans l’administration." :lignes="2" minlength="3" maxlength="500" required :fautif="$garde">{{ $garde ? old('motif') : '' }}</x-ui.champ>
+                    <x-ui.bouton second>Relire avant de garder</x-ui.bouton>
                 </form>
             </details>
         @endif

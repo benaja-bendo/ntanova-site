@@ -36,7 +36,7 @@ export function direLesManques(page) {
             const ligne = page.createElement('li');
             const lien = page.createElement('button');
             lien.type = 'button';
-            lien.textContent = `${verbe(champ)} « ${nom(champ)} »`;
+            lien.textContent = `${verbe(champ)} «\u00a0${nom(champ)}\u00a0»`;
             lien.addEventListener('click', () => mener(champ));
             ligne.append(lien);
             liste.append(ligne);

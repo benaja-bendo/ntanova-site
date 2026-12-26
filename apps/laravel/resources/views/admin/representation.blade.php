@@ -59,7 +59,7 @@
                             <x-canal-verification :id="$item->id" :choix="['appel' => 'Appel à un numéro trouvé ailleurs que dans sa demande', 'sur_place' => 'Rencontre sur place']" :repris="$est('inviter')"/>
                             <x-ui.champ nom="date" :id="'date-'.$item->id" libelle="Jour de la vérification" type="date" required :max="DatesScolaires::aujourdhui()" :fautif="$est('inviter')" :value="$est('inviter') ? old('date') : ''"/>
                             <x-ui.champ nom="note" :id="'note-'.$item->id" libelle="Qui a confirmé, et comment" aide="Reste entre nous. Jamais de pièce d’identité." :lignes="2" maxlength="300" required :fautif="$est('inviter')">{{ $est('inviter') ? old('note') : '' }}</x-ui.champ>
-                            <x-ui.champ nom="message" :id="'accueil-'.$item->id" libelle="Ta réponse à la personne" :lignes="2" maxlength="500" required :fautif="$est('inviter')">{{ $est('inviter') ? old('message') : '' }}</x-ui.champ>
+                            <x-ui.champ nom="message" :id="'accueil-'.$item->id" libelle="Ta réponse à la personne" :lignes="2" minlength="3" maxlength="500" required :fautif="$est('inviter')">{{ $est('inviter') ? old('message') : '' }}</x-ui.champ>
                             <label><input type="checkbox" name="independant" value="1" required @checked($est('inviter') && old('independant'))> J’ai vérifié sa fonction sans passer par cette personne.</label>
                             @if ($est('inviter') && $errors->has('independant'))<p class="erreur" role="alert">{{ $errors->first('independant') }}</p>@endif
                             <x-ui.bouton name="geste" value="inviter">Relire avant d’inviter</x-ui.bouton>
@@ -73,7 +73,7 @@
                             @csrf
                             <input type="hidden" name="revision" value="{{ $item->revision }}">
                             <input type="hidden" name="formulaire" value="{{ $item->id }}-preciser">
-                            <x-ui.champ nom="message" :id="'question-'.$item->id" libelle="Ta question" :lignes="2" maxlength="500" required :fautif="$est('preciser')">{{ $est('preciser') ? old('message') : '' }}</x-ui.champ>
+                            <x-ui.champ nom="message" :id="'question-'.$item->id" libelle="Ta question" :lignes="2" minlength="3" maxlength="500" required :fautif="$est('preciser')">{{ $est('preciser') ? old('message') : '' }}</x-ui.champ>
                             <x-ui.bouton name="geste" value="preciser" second>Envoyer la question</x-ui.bouton>
                         </form>
                     </details>
@@ -84,7 +84,7 @@
                         @csrf
                         <input type="hidden" name="revision" value="{{ $item->revision }}">
                         <input type="hidden" name="formulaire" value="{{ $item->id }}-refuser">
-                        <x-ui.champ nom="message" :id="'refus-'.$item->id" libelle="Ta réponse à la personne" :lignes="2" maxlength="500" required :fautif="$est('refuser')">{{ $est('refuser') ? old('message') : '' }}</x-ui.champ>
+                        <x-ui.champ nom="message" :id="'refus-'.$item->id" libelle="Ta réponse à la personne" :lignes="2" minlength="3" maxlength="500" required :fautif="$est('refuser')">{{ $est('refuser') ? old('message') : '' }}</x-ui.champ>
                         <x-ui.bouton name="geste" value="refuser">Relire avant de refuser</x-ui.bouton>
                     </form>
                 </details>

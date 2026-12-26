@@ -158,6 +158,16 @@ test('un motif trop court est refusé, et la phrase reprend le nom affiché', fu
 
         return [route('admin.utilisateurs.voir', $personne), route('admin.utilisateurs.dialogue', $personne), ['formulaire' => 'messagerie', 'geste' => 'bloquer']];
     }, 'motif', 'Motif de la suspension'],
+    'refuser une représentation' => [function (): array {
+        $demande = RepresentationRequest::factory()->create();
+
+        return [route('admin.representation.index'), route('admin.representation.decider', $demande), ['formulaire' => $demande->id.'-refuser', 'revision' => 1, 'geste' => 'refuser']];
+    }, 'message', 'Ta réponse à la personne'],
+    'poser une question' => [function (): array {
+        $demande = RepresentationRequest::factory()->create();
+
+        return [route('admin.representation.index'), route('admin.representation.decider', $demande), ['formulaire' => $demande->id.'-preciser', 'revision' => 1, 'geste' => 'preciser']];
+    }, 'message', 'Ta question'],
     'ouvrir un désaccord' => [function (): array {
         $site = Campus::factory()->create();
 
