@@ -65,6 +65,14 @@ final class AdressesEcole
             ->first();
     }
 
+    /** L'accueil de l'école, juste après l'acceptation. L'école a sa propre adresse : un message de session n'y suivrait pas. */
+    public static function bienvenue(SchoolMembership $mandat): string
+    {
+        $url = self::espace($mandat);
+
+        return $url.(str_contains($url, '?') ? '&' : '?').'bienvenue=1';
+    }
+
     public static function espace(SchoolMembership $mandat, ?Campus $contexte = null): string
     {
         $site = self::siteReference($mandat, $contexte);

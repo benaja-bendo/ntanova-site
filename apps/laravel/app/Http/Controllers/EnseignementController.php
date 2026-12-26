@@ -14,11 +14,20 @@ use Illuminate\Http\Request;
 
 class EnseignementController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, CadreDuCours $cadre): View
     {
-        return view('enseignement.index', ['affectations' => TeachingAssignment::query()->where('user_id', $request->user()->id)
+        $affectations = TeachingAssignment::query()->where('user_id', $request->user()->id)
             ->whereHas('groupe.campus.institution')->with(['groupe.campus.institution', 'mandat'])
-            ->orderByDesc('id')->paginate(10)]);
+            ->orderByRaw('case when revoked_at is not null or ends_at <= now() then 1 else 0 end')->orderByDesc('id')->paginate(10);
+        $aPointer = [];
+        foreach ($affectations as $cours) {
+            if ($cours->permet('appel') && $cours->ouvert()) {
+                $aPointer[$cours->id] = $cadre->liste($cours, $request->user())->whereNotIn('id', AttendanceRecord::query()
+                    ->where('subject', $cours->subject)->where('lesson_on', now('Africa/Brazzaville')->toDateString())->select('enrollment_id'))->count();
+            }
+        }
+
+        return view('enseignement.index', compact('affectations', 'aPointer'));
     }
 
     public function repondre(Request $request, string $cours, AffecterProfesseur $action): RedirectResponse
@@ -27,7 +36,7 @@ class EnseignementController extends Controller
             'confirmation' => 'accepted_if:geste,retirer']);
         $action->repondre($request->user(), $cours, $champs['geste'], (int) $champs['revision']);
 
-        return to_route('enseignement.index')->with('status', 'Décision enregistrée pour ce cours.');
+        return to_route('enseignement.index')->with('status', $champs['geste'] === 'accepter' ? 'Cours accepté.' : 'Vous ne donnez plus ce cours.');
     }
 
     public function cours(Request $request, string $cours, CadreDuCours $cadre, ResultatsDuCours $resultats): View

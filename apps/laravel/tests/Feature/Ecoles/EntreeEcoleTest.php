@@ -36,6 +36,6 @@ test('le choix entre deux fonctions ne mélange ni les sites ni les droits', fun
     $this->get(route('ecole.espace', $page))->assertSee('Changer de fonction')->assertDontSee('En bas');
     $this->get(route('ecole.espace', $direction))->assertSee('En bas')->assertDontSee('En haut');
     // Les gestes de la direction sont rangés dans « Plus ».
-    $this->get(route('ecole.plus', $page))->assertOk()->assertDontSee('Inviter un gestionnaire');
-    $this->get(route('ecole.plus', $direction))->assertOk()->assertSee('Inviter un gestionnaire');
+    $this->get(route('ecole.plus', $page))->assertOk()->assertDontSee('Inviter une personne');
+    $this->get(route('ecole.plus', $direction))->assertOk()->assertSee('Inviter une personne');
 });

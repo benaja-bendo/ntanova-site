@@ -7,6 +7,7 @@ use App\Actions\Invitations\RefuserInvitation;
 use App\Exceptions\InvitationImpossible;
 use App\Exceptions\MandatImpossible;
 use App\Models\SchoolMembership;
+use App\Support\AdressesEcole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -27,9 +28,9 @@ class InvitationRecueController extends Controller
         }
         $actif = SchoolMembership::query()->disponibles($request->user())->whereKey($mandat->id)->exists();
 
-        return redirect()->route('mon-compte')->with('status', $actif
-            ? 'Invitation acceptée. Retrouvez vos accès dans Mon compte.'
-            : 'Cette invitation a déjà été acceptée. Cet accès est inactif.');
+        return $actif
+            ? redirect()->to(AdressesEcole::bienvenue($mandat))
+            : redirect()->route('mon-compte')->with('status', 'Cette invitation a déjà été acceptée. Cet accès est inactif.');
     }
 
     public function refuser(Request $request, string $invitation, RefuserInvitation $refuser): RedirectResponse

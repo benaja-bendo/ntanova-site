@@ -38,11 +38,13 @@ class QuestionController extends Controller
                 'id', 'destination', 'topic', 'context_label', 'context_kind',
                 'consented_at', 'answered_at', 'school_read_at', 'closed_at', 'abuse_reported_at',
             ])
-            ->orderByRaw('closed_at is not null')
-            ->orderByRaw('answered_at is not null')
+            ->orderByRaw("case when closed_at is not null then 2 when answered_at is null
+                or (select sender_side from school_enquiry_messages where enquiry_id = school_enquiries.id order by created_at desc, id desc limit 1) = 'visiteur' then 0 else 1 end")
             ->orderByDesc('updated_at')->orderByDesc('id')->paginate(15);
 
-        return view('dialogue.direction', ['mandat' => $habilite, 'messages' => $messages]);
+        $plusieursLieux = $habilite->campus_id === null && Campus::query()->ouvert()->where('institution_id', $habilite->institution_id)->count() > 1;
+
+        return view('dialogue.direction', ['mandat' => $habilite, 'messages' => $messages, 'plusieursLieux' => $plusieursLieux]);
     }
 
     public function lire(Request $request): View|RedirectResponse
@@ -65,7 +67,7 @@ class QuestionController extends Controller
             'mandat' => $habilite,
             'message' => $message,
             'retourPage' => $this->contexte->verifierRetour($message),
-            'lienMaPage' => $this->lienMiseAJourMaPage($request, $habilite, $message),
+            'liensMaPage' => $this->liensMaPage($request, $habilite, $message),
         ]);
     }
 
@@ -84,14 +86,14 @@ class QuestionController extends Controller
                 'mandat' => $habilite, 'message' => $message, 'erreur' => $validation->errors()->first('reponse'),
                 'reponse' => is_string($request->post('reponse')) ? $request->post('reponse') : '',
                 'retourPage' => $this->contexte->verifierRetour($message),
-                'lienMaPage' => $this->lienMiseAJourMaPage($request, $habilite, $message),
+                'liensMaPage' => $this->liensMaPage($request, $habilite, $message),
             ], 422);
         }
 
         $action->repondre($request->user(), $habilite->id, $id, $validation->validated()['reponse']);
         $message = SchoolEnquiry::query()->findOrFail($id);
 
-        return redirect()->to(AdressesEcole::question($habilite, $message))->with('status', 'Réponse envoyée dans le compte du visiteur.');
+        return redirect()->to(AdressesEcole::question($habilite, $message))->with('status', 'Réponse envoyée. La personne la lira dans son compte.');
     }
 
     public function clore(Request $request, TraiterQuestion $action): RedirectResponse
@@ -101,7 +103,7 @@ class QuestionController extends Controller
         $action->clore($request->user(), $id, $habilite->id);
         $message = SchoolEnquiry::query()->findOrFail($id);
 
-        return redirect()->to(AdressesEcole::question($habilite, $message))->with('status', 'Échange marqué comme clos.');
+        return redirect()->to(AdressesEcole::question($habilite, $message))->with('status', 'Échange terminé.');
     }
 
     public function signaler(Request $request, TraiterQuestion $action): RedirectResponse
@@ -118,7 +120,7 @@ class QuestionController extends Controller
         $action->signalerAbus($request->user(), $habilite->id, $id, $champs['motif']);
         $message = SchoolEnquiry::query()->findOrFail($id);
 
-        return redirect()->to(AdressesEcole::question($habilite, $message))->with('status', 'Abus signalé à NTanova et échange clos.');
+        return redirect()->to(AdressesEcole::question($habilite, $message))->with('status', 'Échange signalé à NTanova et terminé.');
     }
 
     private function habilite(Request $request): SchoolMembership
@@ -142,13 +144,37 @@ class QuestionController extends Controller
             ->with(['institution', 'campus', 'fonction'])->findOrFail((string) $request->route('mandat'));
     }
 
-    /** @return array{url:string,libelle:string}|null */
-    private function lienMiseAJourMaPage(Request $request, SchoolMembership $habilite, SchoolEnquiry $message): ?array
+    /**
+     * Où corriger la page : le groupe demandé s'il y est encore, sinon le sujet de la question.
+     *
+     * @return list<array{url:string,libelle:string}>
+     */
+    private function liensMaPage(Request $request, SchoolMembership $habilite, SchoolEnquiry $message): array
     {
         $site = $message->campus;
         if (! $site || ! $site->public_number) {
-            return null;
+            return [];
         }
+        if ($message->context_kind === 'groupe' && in_array($message->topic, ['formation', 'horaires', 'autre'], true)) {
+            $formation = $site->programs()->whereKey($message->program_id)->first();
+            $present = collect($formation->sessions ?? [])->contains(fn (array $groupe): bool => ($groupe['code'] ?? null) === $message->group_code);
+            if ($formation && $present && $this->peutProposer($request, $habilite, $site)) {
+                return [['url' => AdressesEcole::formationsPreparer($site, 'modifier_groupe', $formation, $message->group_code, $habilite), 'libelle' => (string) $message->context_label]];
+            }
+        }
+        $lien = $this->lienDuSujet($request, $habilite, $message, $site);
+
+        return $lien === null ? [] : [$lien];
+    }
+
+    private function peutProposer(Request $request, SchoolMembership $habilite, Campus $site): bool
+    {
+        return Campus::query()->publiques()->visiblesPar($request->user(), $habilite, PermissionEcole::ProposerSite)->whereKey($site->id)->exists();
+    }
+
+    /** @return array{url:string,libelle:string}|null */
+    private function lienDuSujet(Request $request, SchoolMembership $habilite, SchoolEnquiry $message, Campus $site): ?array
+    {
         $cible = SchoolEnquiry::RUBRIQUES_MA_PAGE[$message->topic] ?? SchoolEnquiry::RUBRIQUES_MA_PAGE['autre'];
         if ($cible['cle'] === 'frais') {
             $autoriseFrais = Campus::query()->visiblesPar($request->user(), $habilite, PermissionEcole::AutoriserFrais)
@@ -159,9 +185,7 @@ class QuestionController extends Controller
                 : null;
         }
 
-        $autorisePage = Campus::query()->publiques()->visiblesPar($request->user(), $habilite, PermissionEcole::ProposerSite)
-            ->whereKey($site->id)->exists();
-        if (! $autorisePage) {
+        if (! $this->peutProposer($request, $habilite, $site)) {
             return null;
         }
 

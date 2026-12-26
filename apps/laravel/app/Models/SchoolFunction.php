@@ -21,6 +21,8 @@ class SchoolFunction extends Model
     public const MODELES = [
         'lecture' => ['nom' => 'Lecture de la page', 'permissions' => ['page.consulter']],
         'page' => ['nom' => 'Gestion de la page', 'permissions' => ['page.consulter', 'page.proposer']],
+        'questions' => ['nom' => 'Répondre aux parents', 'permissions' => ['questions.repondre']],
+        'page_questions' => ['nom' => 'Tenir la page et répondre aux parents', 'permissions' => ['page.consulter', 'page.proposer', 'questions.repondre']],
         'secretariat' => ['nom' => 'Secrétariat', 'permissions' => []],
     ];
 
@@ -47,6 +49,15 @@ class SchoolFunction extends Model
     protected function casts(): array
     {
         return ['permissions' => 'array'];
+    }
+
+    /** Le modèle tel quel, sur un lieu : l'invitation le propose déjà sous son propre nom. */
+    public function estLeModele(): bool
+    {
+        $modele = self::MODELES[$this->template] ?? null;
+
+        return $modele !== null && $this->campus_id !== null && $this->template !== 'lecture' && $this->name === $modele['nom']
+            && count($this->permissions) === count($modele['permissions']) && array_diff($this->permissions, $modele['permissions']) === [];
     }
 
     /** @return BelongsTo<Campus,$this> */

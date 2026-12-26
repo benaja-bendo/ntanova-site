@@ -10,6 +10,7 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
 use App\Notifications\InvitationEcole;
+use App\Support\AdressesEcole;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Notification;
@@ -215,7 +216,7 @@ it('laisse un directeur inviter un gestionnaire sur un site de son périmètre',
     Notification::fake();
     ['a2' => $a2, 'directeurA' => $directeur] = deuxEcoles();
 
-    $this->actingAs($directeur)->post('/mon-ecole/invitations', ['email' => 'Gestionnaire@Example.test', 'campus_id' => $a2->id])
+    $this->actingAs($directeur)->post('/mon-ecole/invitations', ['modele' => 'page', 'email' => 'Gestionnaire@Example.test', 'campus_id' => $a2->id])
         ->assertRedirect(route('ecole.invitations.index'));
 
     $invitation = SchoolInvitation::query()->sole();
@@ -229,9 +230,9 @@ it('refuse à un directeur un site d\'une autre école, un site inconnu et un ch
     Notification::fake();
     ['b1' => $b1, 'a1' => $a1, 'directeurA' => $directeur] = deuxEcoles();
 
-    $this->actingAs($directeur)->post('/mon-ecole/invitations', ['email' => 'x@example.test', 'campus_id' => $b1->id])->assertForbidden();
-    $this->actingAs($directeur)->post('/mon-ecole/invitations', ['email' => 'x@example.test', 'campus_id' => '00000000-0000-4000-8000-000000000000'])->assertForbidden();
-    $this->actingAs($directeur)->post('/mon-ecole/invitations', ['email' => 'x@example.test', 'campus_id' => $a1->id, 'role' => 'directeur', 'institution_id' => $b1->institution_id])->assertRedirect();
+    $this->actingAs($directeur)->post('/mon-ecole/invitations', ['modele' => 'page', 'email' => 'x@example.test', 'campus_id' => $b1->id])->assertForbidden();
+    $this->actingAs($directeur)->post('/mon-ecole/invitations', ['modele' => 'page', 'email' => 'x@example.test', 'campus_id' => '00000000-0000-4000-8000-000000000000'])->assertForbidden();
+    $this->actingAs($directeur)->post('/mon-ecole/invitations', ['modele' => 'page', 'email' => 'x@example.test', 'campus_id' => $a1->id, 'role' => 'directeur', 'institution_id' => $b1->institution_id])->assertRedirect();
 
     $invitation = SchoolInvitation::query()->sole();
     expect($invitation->role)->toBe(RoleEcole::GestionnaireDePage)->and($invitation->institution_id)->toBe($a1->institution_id);
@@ -240,14 +241,14 @@ it('refuse à un directeur un site d\'une autre école, un site inconnu et un ch
 it('valide l\'adresse et le site d\'un directeur', function () {
     ['directeurA' => $directeur] = deuxEcoles();
 
-    $this->actingAs($directeur)->from('/mon-ecole/invitations')->post('/mon-ecole/invitations', ['email' => 'pas-une-adresse'])
+    $this->actingAs($directeur)->from('/mon-ecole/invitations')->post('/mon-ecole/invitations', ['modele' => 'page', 'email' => 'pas-une-adresse'])
         ->assertSessionHasErrors(['email', 'campus_id']);
 });
 
 it('laisse un directeur annuler et renvoyer les invitations de son périmètre, et rien d\'autre', function () {
     Notification::fake();
     ['a1' => $a1, 'b1' => $b1, 'a' => $a, 'directeurA' => $directeur] = deuxEcoles();
-    $chezNous = SchoolInvitation::factory()->gestionnaire($a1)->create();
+    $chezNous = SchoolInvitation::factory()->gestionnaire($a1)->parUnDirecteur($directeur)->create();
     $chezLesAutres = SchoolInvitation::factory()->gestionnaire($b1)->create();
     $directeurDeA = SchoolInvitation::factory()->directeurEtablissement($a)->create();
 
@@ -272,7 +273,7 @@ it('laisse un directeur annuler et renvoyer les invitations de son périmètre, 
 it('ne laisse pas un directeur prolonger l\'échéance en forçant le champ', function () {
     Notification::fake();
     ['a1' => $a1, 'directeurA' => $directeur] = deuxEcoles();
-    $invitation = SchoolInvitation::factory()->gestionnaire($a1)->create(['expires_at' => now()->addDay()]);
+    $invitation = SchoolInvitation::factory()->gestionnaire($a1)->parUnDirecteur($directeur)->create(['expires_at' => now()->addDay()]);
     $echeance = $invitation->expires_at->copy();
 
     $this->actingAs($directeur)->post(route('ecole.invitations.renvoyer', $invitation), ['prolonger' => '1']);
@@ -295,9 +296,9 @@ it('montre à une personne ses seules invitations en attente et valables, sur un
         ->assertOk()
         ->assertSee('Invitations reçues')
         ->assertSee('Palmiers Centre')
-        ->assertSee('Gestionnaire de page')
+        ->assertSee('proposer des changements sur la page')
+        ->assertDontSee('Gestionnaire de page')
         ->assertSee('Vous pouvez répondre jusqu’au')
-        ->assertDontSee('Gestionnaire de page, jusqu’au')
         ->assertSee('Accepter')
         ->assertSee('Refuser')
         ->assertDontSee('Flamboyants Sud')
@@ -317,7 +318,7 @@ it('accepte une invitation depuis Mon compte : le mandat s\'ouvre et la liste se
     $compte = User::factory()->create(['email' => $invitation->email]);
 
     $this->actingAs($compte)->post(route('mon-compte.invitations.accepter', $invitation))
-        ->assertRedirect(route('mon-compte'))->assertSessionHas('status');
+        ->assertRedirect(AdressesEcole::bienvenue(SchoolMembership::query()->where('user_id', $compte->id)->sole()));
 
     expect($compte->can('propose', $a1))->toBeTrue()
         ->and(SchoolMembership::query()->where('user_id', $compte->id)->count())->toBe(1);
@@ -403,7 +404,7 @@ it('ne promet pas un accès actif au rejeu d’une invitation après la fin du m
     $invitation = SchoolInvitation::factory()->gestionnaire($site)->parUnDirecteur($directeur)->create();
     $compte = User::factory()->create(['email' => $invitation->email]);
     $url = route('mon-compte.invitations.accepter', $invitation);
-    $this->actingAs($compte)->post($url)->assertRedirect(route('mon-compte'));
+    $this->actingAs($compte)->post($url)->assertRedirect(AdressesEcole::bienvenue($compte->schoolMemberships()->sole()));
     $mandat = $compte->schoolMemberships()->sole();
     $mandat->update(['status' => $etat, 'revoked_at' => $etat === 'retire' ? now() : null]);
 
@@ -443,7 +444,7 @@ it('ne promet pas un accès actif au rejeu quand le site est suspendu ou l’éc
     $invitation = SchoolInvitation::factory()->gestionnaire($site)->parUnDirecteur($directeur)->create();
     $compte = User::factory()->create(['email' => $invitation->email]);
     $url = route('mon-compte.invitations.accepter', $invitation);
-    $this->actingAs($compte)->post($url)->assertRedirect(route('mon-compte'));
+    $this->actingAs($compte)->post($url)->assertRedirect(AdressesEcole::bienvenue($compte->schoolMemberships()->sole()));
     $cas === 'site' ? $site->forceFill(['private_status' => 'suspendu'])->save() : $ecole->delete();
 
     $this->post($url)->assertSessionHas('status', 'Cette invitation a déjà été acceptée. Cet accès est inactif.');

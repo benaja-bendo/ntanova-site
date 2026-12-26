@@ -67,7 +67,7 @@ it('envoie un courrier à l\'adresse invitée qui nomme l\'école, le site, le r
 
     expect($texte)->toContain('Complexe scolaire Les Palmiers')
         ->toContain('Site de Poto-Poto')
-        ->toContain('Gestionnaire de page')
+        ->toContain('Ce que l’école vous confie : proposer des changements sur la page.')
         ->toContain($invitation->expires_at->copy()->timezone('Africa/Brazzaville')->locale('fr')->isoFormat('Do MMMM YYYY'))
         ->and($courrier->actionUrl)->toBe(route('mon-compte'))
         ->and($liens)->toBe([route('mon-compte')])

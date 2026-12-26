@@ -1,4 +1,4 @@
-@props(['message', 'mandat' => null])
+@props(['message', 'mandat' => null, 'lieu' => true])
 @php
     if ($mandat) {
         [$libelleEtat, $classePastille] = match (true) {
@@ -37,7 +37,7 @@
             <x-ui.etat :ton="$classePastille">{{ $libelleEtat }}</x-ui.etat>
         </span>
     </span>
-    <span class="choix-fil-lieu">{{ $message->destination }}</span>
+    @if ($lieu)<span class="choix-fil-lieu">{{ $message->destination }}</span>@endif
     <span class="choix-fil-meta">
         Envoyé le <time datetime="{{ $message->consented_at->toAtomString() }}">{{ $dateEnvoi->isoFormat('Do MMMM YYYY [à] HH[h]mm') }}</time>
         @if ($nbEchanges > 1)

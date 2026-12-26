@@ -20,7 +20,7 @@ test('le compte propose l’école puis la fonction et les deux onglets restent 
     $autre = SchoolMembership::factory()->directeurDuSite($nord)->for($compte)->create();
     $tiers = SchoolMembership::factory()->create();
     $url = fn ($mandat) => route('ecole.invitations.index', ['mandat' => $mandat->id]);
-    $champs = ['campus_id' => $centre->id, 'email' => 'gestion@example.test'];
+    $champs = ['modele' => 'page', 'campus_id' => $centre->id, 'email' => 'gestion@example.test'];
 
     $this->actingAs($compte)->get(route('mon-compte'))->assertOk()
         ->assertSee($centre->institution->name)->assertSee($nord->institution->name)
@@ -28,7 +28,7 @@ test('le compte propose l’école puis la fonction et les deux onglets restent 
     $this->get(route('ecole.choisir', $centre->institution))->assertOk()
         ->assertSee('Directeur')->assertSee('Gestionnaire de page')->assertDontSee('Site Nord');
     $this->get(route('ecole.espace', $tiers))->assertNotFound();
-    $this->get(route('ecole.espace', $page))->assertOk()->assertDontSee('Inviter un gestionnaire');
+    $this->get(route('ecole.espace', $page))->assertOk()->assertDontSee('Inviter une personne');
     $this->get($url($direction))->assertOk()->assertSee('Site Centre')->assertDontSee('Site Nord');
     $this->get($url($autre))->assertOk()->assertSee('Site Nord')->assertDontSee('Site Centre');
     $this->post($url($page), $champs)->assertForbidden();
@@ -65,10 +65,10 @@ test('chaque écran nomme l’école du rôle utilisé, et un mandat arrêté s�
 
     $mandat->update(['status' => $etat, 'revoked_at' => $etat === 'retire' ? now() : null]);
     foreach ([route('ecole.espace', $mandat), route('horaires.fiche', [$mandat, $site]), route('ecole.invitations.index', ['mandat' => $mandat->id])] as $url) {
-        $this->get($url)->assertNotFound()->assertSee($etat === 'retire' ? 'Cette autorisation a pris fin' : 'Cette autorisation est suspendue')
+        $this->get($url)->assertNotFound()->assertSee($etat === 'retire' ? 'Votre accès à cette école a pris fin' : 'Votre accès à cette école est en pause')
             ->assertDontSee($site->institution->name);
     }
-    $this->get(route('ecole.espace', $tiers))->assertNotFound()->assertDontSee('Cette autorisation');
+    $this->get(route('ecole.espace', $tiers))->assertNotFound()->assertDontSee('Votre accès à cette école');
 })->with(['suspendu', 'retire']);
 
 test('Mon compte explique une suspension en cours sans ouvrir la fonction ni informer un autre compte', function () {

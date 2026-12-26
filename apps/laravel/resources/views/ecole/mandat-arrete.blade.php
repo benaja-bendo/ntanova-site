@@ -1,5 +1,6 @@
-<x-mise-en-page titre="Accès indisponible">
-    <p>{{ $suspendu ? 'Cette autorisation est suspendue.' : 'Cette autorisation a pris fin.' }} Aucun envoi n’est enregistré avec elle.</p>
-    <p>Ce qui a déjà été transmis reste conservé.</p>
-    <p><a href="{{ route('mon-compte') }}">Retrouver mes accès</a></p>
+<x-mise-en-page :titre="$titre">
+    <p>{{ $phrase }}</p>
+    @if ($envoi)<p><strong>Ce que vous veniez d’envoyer n’a pas été pris en compte.</strong></p>@endif
+    <p>Ce que vous aviez envoyé avant reste conservé. Pour en savoir plus, demandez à la direction de l’école.</p>
+    <p><x-ui.bouton href="{{ $suite['url'] }}">{{ $suite['libelle'] }}</x-ui.bouton></p>
 </x-mise-en-page>

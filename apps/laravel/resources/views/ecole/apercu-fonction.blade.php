@@ -1,7 +1,7 @@
 @use('App\Support\AdressesEcole')
 <x-mise-en-page :mandat="$direction" titre="Vérifier les changements">
     <x-contexte :mandat="$direction"/>
-    <h2>{{ $nom }} · {{ $site?->displayName() ?? 'Tous les sites' }}</h2>
+    <h2>{{ $nom }} · {{ $site?->displayName() ?? 'Tous les lieux' }}</h2>
     @if ($fonction->exists && $fonction->name !== $nom)
         <p>Nom précédent · {{ $fonction->name }}</p>
     @endif
@@ -9,16 +9,16 @@
         <p><strong>{{ in_array($cle,$droits,true) ? (in_array($cle,$actuels,true) ? 'Conservé' : 'Ajouté') : (in_array($cle,$actuels,true) ? 'Retiré' : 'Non accordé') }}</strong> · {{ $texte }}</p>
     @endforeach
     @if ($enPause)
-        <p>Des droits liés à des essais aujourd’hui en pause restent sur cette fonction. Ils ne sont pas détaillés ici.</p>
+        <p>Des droits liés à des essais aujourd’hui en pause restent sur cet accès. Ils ne sont pas détaillés ici.</p>
     @endif
     <h2>Personnes concernées</h2>
     @forelse ($personnes as $attribution)
-        <p>{{ $attribution->user->name }} · {{ $attribution->campus->displayName($personnes->pluck('campus')) }} @if($attribution->status->value === 'suspendu') (suspendu) @endif</p>
+        <p>{{ $attribution->user->name }} · {{ $attribution->campus->displayName($personnes->pluck('campus')) }} @if($attribution->status->value === 'suspendu') (en pause) @endif</p>
     @empty
-        <x-ui.vide>Personne n’a encore cette fonction.</x-ui.vide>
+        <x-ui.vide>Personne n’a encore cet accès.</x-ui.vide>
     @endforelse
     @if ($attentes->count())
-        <x-ui.message>{{ \App\Support\Enseignement::nombre($attentes->count(), 'invitation en attente sera annulée', 'invitations en attente seront annulées') }}. Il faudra proposer les nouvelles conditions.</x-ui.message>
+        <x-ui.message>{{ \App\Support\Enseignement::nombre($attentes->count(), 'invitation en attente sera annulée', 'invitations en attente seront annulées') }}. Il faudra inviter de nouveau.</x-ui.message>
     @endif
     <form method="post" action="{{ AdressesEcole::fonctionsAdapter($direction) }}">
         @csrf
@@ -31,5 +31,5 @@
         <input type="hidden" name="preuve" value="{{ $preuve }}">
         <button name="geste" value="confirmer">Confirmer cette version</button>
     </form>
-    <p><a href="{{ AdressesEcole::fonctions($direction, ['fonction' => $fonction->id, 'modele' => $fonction->template]) }}">Annuler et revenir aux fonctions</a></p>
+    <p><a href="{{ AdressesEcole::fonctions($direction, ['fonction' => $fonction->id, 'modele' => $fonction->template]) }}">Annuler</a></p>
 </x-mise-en-page>

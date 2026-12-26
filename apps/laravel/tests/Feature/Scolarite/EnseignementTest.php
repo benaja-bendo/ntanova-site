@@ -151,10 +151,10 @@ test('la date limite de réponse et le départ complet sont relus même dans une
     expect($annee->fresh()->closed_at)->toBeNull()->and($cours->fresh()->revoked_at)->not->toBeNull();
 });
 
-test('« Mes affectations de professeur » ne se montre qu’avec une affectation en attente ou active', function () {
+test('« Mes cours » ne se montre qu’avec une affectation en attente ou active', function () {
     activerEssaiScolaire('professeur');
     ['direction' => $dir, 'inscription' => $annee, 'etudiant' => $eleve] = inscriptionFictive();
-    $lien = 'Mes affectations de professeur';
+    $lien = 'Mes cours';
     $this->actingAs($eleve)->get(route('mon-compte'))->assertOk()->assertDontSee($lien);
     $this->get(route('enseignement.index'))->assertOk();
     $cours = TeachingAssignment::factory()->for($annee->groupe, 'groupe')->for($dir, 'mandat')->for($eleve)->create();
@@ -168,4 +168,25 @@ test('« Mes affectations de professeur » ne se montre qu’avec une affectatio
         $voir($fermee);
         $this->get(route('mon-compte'))->assertDontSee($lien);
     }
+});
+
+test('un professeur part de ses cours, voit l’appel à faire, et un cours retiré s’explique à lui seul', function () {
+    activerEssaiScolaire('professeur');
+    ['site' => $site, 'direction' => $dir, 'inscription' => $moi, 'etudiant' => $prof] = inscriptionFictive();
+    $eleve = inscriptionFictive($site, null, $dir, $moi->groupe)['inscription'];
+    $cours = TeachingAssignment::factory()->for($moi->groupe, 'groupe')->for($dir, 'mandat')->for($prof)->create(['permissions' => ['appel']]);
+    $depart = route('enseignement.index');
+    $vue = route('enseignement.cours', $cours);
+
+    // Son propre dossier ne compte pas : il ne se pointe pas lui-même.
+    $this->actingAs($prof)->get($depart)->assertOk()->assertSeeText('1 élève à pointer')->assertSeeText('Faire l’appel')->assertSee($vue, false);
+    $this->post(route('enseignement.appel', [$cours, $eleve]), pointageFictif())->assertSessionHasNoErrors();
+    $this->get($depart)->assertSeeText('L’appel d’aujourd’hui est fait.')->assertDontSeeText('Faire l’appel');
+
+    $cours->forceFill(['revoked_at' => now()])->save();
+    $this->get($vue)->assertNotFound()->assertSeeText('Ce cours ne vous est plus confié.')->assertSee($depart, false)
+        ->assertDontSeeText($eleve->dossier->alias)->assertDontSeeText($cours->subject);
+    $this->post(route('enseignement.appel', [$cours, $eleve]), pointageFictif())->assertNotFound()->assertSeeText('n’a pas été pris en compte');
+    $this->get($depart)->assertDontSee($vue, false);
+    $this->actingAs(User::factory()->create())->get($vue)->assertNotFound()->assertDontSeeText('Ce cours ne vous est plus confié.');
 });

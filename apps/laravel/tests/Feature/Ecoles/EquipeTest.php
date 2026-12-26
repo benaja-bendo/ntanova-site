@@ -11,6 +11,7 @@ use App\Models\SchoolFunction;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use App\Support\AdressesEcole;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
@@ -32,7 +33,8 @@ test('la mission peut commencer après l’échéance de l’invitation, puis se
     $debut = now()->addDays(18)->startOfMinute();
     $fin = $debut->copy()->addWeeks(2);
     $format = fn ($date) => $date->copy()->timezone('Africa/Brazzaville')->format('Y-m-d\TH:i');
-    $this->actingAs($direction->user)->get(route('equipe.index', $direction))->assertOk()->assertSee($fonction->name);
+    // L'accès composé par l'école se confie depuis l'écran d'invitation, avec les modèles.
+    $this->actingAs($direction->user)->get(AdressesEcole::invitations($direction))->assertOk()->assertSee($fonction->name);
     $this->post(route('equipe.inviter', $direction), [...$champs, 'debut' => $format($debut), 'fin' => $format($fin)])->assertSessionHasNoErrors();
     $invitation = SchoolInvitation::sole();
     expect($invitation->expires_at->lt($debut))->toBeTrue();

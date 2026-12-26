@@ -9,7 +9,6 @@ use App\Enums\RoleEcole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DeleguerFonctionRequest;
 use App\Models\Campus;
-use App\Models\SchoolFunction;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Support\AdressesEcole;
@@ -31,14 +30,12 @@ class EquipeController extends Controller
 
         $sites = Campus::query()->ouvert()->where('institution_id', $direction->institution_id)
             ->when($direction->campus_id, fn ($q) => $q->whereKey($direction->campus_id))->orderBy('label')->get();
-        $fonctions = SchoolFunction::query()->where('institution_id', $direction->institution_id)
-            ->where(fn ($q) => $q->whereNull('campus_id')->orWhereIn('campus_id', $sites->modelKeys()))->with('campus')->orderBy('name')->get();
         $equipe = SchoolMembership::query()->equipe($direction)->with(['user:id,name', 'campus:'.Campus::COLONNES_DU_NOM, 'fonction'])
             ->orderByRaw('revoked_at is not null')->orderByDesc('status_changed_at')->orderBy('id')->paginate(15);
         $invitations = SchoolInvitation::query()->managedBy($request->user(), $direction)->encoreOffertes()
-            ->where('role', RoleEcole::Personnel)->with(['fonction', 'campus:'.Campus::COLONNES_DU_NOM, 'institution:id,name'])->latest()->get();
+            ->with(['fonction', 'campus:'.Campus::COLONNES_DU_NOM, 'institution:id,name'])->latest()->get();
 
-        return view('ecole.equipe', compact('direction', 'sites', 'fonctions', 'equipe', 'invitations'));
+        return view('ecole.equipe', compact('direction', 'sites', 'equipe', 'invitations'));
     }
 
     public function inviter(DeleguerFonctionRequest $request, DeleguerFonction $action): RedirectResponse
@@ -56,7 +53,11 @@ class EquipeController extends Controller
         $champs = $request->validate(['revision' => 'required|integer|min:1', 'geste' => 'required|in:suspendre,retablir,retirer', 'motif' => 'required|string|min:3|max:500']);
         $action->handle($request->user(), $direction->id, $membre, $champs['geste'], (int) $champs['revision'], $champs['motif']);
 
-        return back()->with('status', 'Attribution mise à jour.');
+        return back()->with('status', match ($champs['geste']) {
+            'suspendre' => 'Accès mis en pause. La personne ne peut plus rien ouvrir ici.',
+            'retablir' => 'Accès rouvert.',
+            default => 'Accès retiré. La personne ne peut plus rien ouvrir ici.',
+        });
     }
 
     public function questions(Request $request): RedirectResponse
@@ -73,8 +74,8 @@ class EquipeController extends Controller
             ->withProperties(['can_answer_enquiries' => $autoriser])->log($autoriser ? 'Délégation des questions visiteurs accordée' : 'Délégation des questions visiteurs retirée');
 
         return back()->with('status', $autoriser
-            ? 'Ce membre peut désormais lire et répondre aux questions des visiteurs.'
-            : 'La délégation de réponse aux questions a été retirée.');
+            ? 'Cette personne peut maintenant lire les questions des parents et y répondre.'
+            : 'Cette personne ne lit plus les questions des parents.');
     }
 
     public function historique(Request $request): View|RedirectResponse

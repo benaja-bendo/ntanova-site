@@ -24,8 +24,8 @@
     @if ($directeur)
         <h2>Équipe</h2>
         <div class="places">
-            <x-ui.place :href="AdressesEcole::fonctions($mandat)" nom="Fonctions de l’équipe" detail="Ce que chaque fonction peut faire" icone="equipe"/>
-            <x-ui.place :href="AdressesEcole::invitations($mandat)" nom="Inviter un gestionnaire" detail="Confier la page à une personne" icone="partager"/>
+            <x-ui.place :href="AdressesEcole::fonctions($mandat)" nom="Accès sur mesure" detail="Quand les choix de l’invitation ne conviennent pas" icone="equipe"/>
+            <x-ui.place :href="AdressesEcole::invitations($mandat)" nom="Inviter une personne" detail="Pour tenir la page ou répondre aux parents" icone="partager"/>
             <x-ui.place :href="AdressesEcole::difficultes($mandat)" nom="Difficultés d’accès" detail="Les personnes de votre école qui demandent de l’aide" icone="message"/>
         </div>
     @endif

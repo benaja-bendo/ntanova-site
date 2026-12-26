@@ -1,13 +1,14 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page :mandat="$direction" titre="Fonctions de l’équipe">
+<x-mise-en-page :mandat="$direction" titre="Accès sur mesure">
     <x-contexte :mandat="$direction"/>
-    <p><a href="{{ AdressesEcole::espace($direction) }}">Revenir à l’espace de direction</a></p>
+    <p>Composez un accès quand ceux de l’invitation ne conviennent pas. Une fois confirmé, il s’ajoute aux choix de l’invitation.</p>
+    <p><a class="lien-compte" href="{{ AdressesEcole::invitations($direction) }}">Inviter une personne</a></p>
     @if ($fonctions->count())
-        <h2>Fonctions existantes</h2>
+        <h2>Accès déjà composés</h2>
         @foreach ($fonctions as $f)
             <x-ui.ligne href="{{ AdressesEcole::fonctions($direction, ['fonction' => $f->id]) }}">
                 <strong>{{ $f->name }}</strong>
-                <span>{{ $f->campus?->displayName($sites) ?? 'Tous les sites' }} · version {{ $f->revision }}</span>
+                <span>{{ $f->campus?->displayName($sites) ?? 'Tous les lieux' }} · version {{ $f->revision }}</span>
             </x-ui.ligne>
         @endforeach
     @endif
@@ -19,18 +20,18 @@
     </nav>
     <form method="post" class="dossier" action="{{ AdressesEcole::fonctionsAdapter($direction) }}">
         @csrf
-        <h2>{{ $fonction ? 'Modifier la version '.$fonction->revision : 'Nouvelle fonction' }}</h2>
+        <h2>{{ $fonction ? 'Modifier la version '.$fonction->revision : 'Nouvel accès' }}</h2>
         @if ($ancienne)<x-ui.message>Vous reprenez la version {{ $ancienne->revision }}. Les autres versions seront conservées.</x-ui.message>@endif
         <input type="hidden" name="modele" value="{{ $modele }}">
         <input type="hidden" name="revision" value="{{ $fonction?->revision ?? 0 }}">
         @if ($fonction)<input type="hidden" name="fonction" value="{{ $fonction->id }}">@endif
-        <label>Intitulé <input name="nom" maxlength="80" required value="{{ old('nom',$nom) }}"></label>
+        <label>Nom de cet accès <input name="nom" maxlength="80" required value="{{ old('nom',$nom) }}"></label>
         @if ($fonction || $direction->campus_id)
             <input type="hidden" name="site" value="{{ $fonction->campus_id ?? $direction->campus_id }}">
         @else
-            <label>Où utiliser cette fonction ?
+            <label>Pour quel lieu&nbsp;?
                 <select name="site">
-                    <option value="">Tous les sites de l’établissement</option>
+                    <option value="">Tous les lieux de l’école</option>
                     @foreach ($sites as $site)
                         <option value="{{ $site->id }}" @selected(old('site')===$site->id)>{{ $site->nomEtVille($sites) }}</option>
                     @endforeach
@@ -44,9 +45,9 @@
             @endforeach
         </fieldset>
         @if (array_diff($fonction->permissions ?? [], array_keys(\App\Models\SchoolFunction::disponibles())))
-            <p>Des droits liés à des essais aujourd’hui en pause restent sur cette fonction. Ils ne sont pas détaillés ici.</p>
+            <p>Des droits liés à des essais aujourd’hui en pause restent sur cet accès. Ils ne sont pas détaillés ici.</p>
         @endif
-        <p>Les rôles, la gestion d’équipe et l’accord sur les frais restent réservés à la direction.</p>
+        <p>L’équipe et l’accord sur les prix restent toujours à la direction.</p>
         <button name="geste" value="apercu">Vérifier les changements</button>
     </form>
     @if ($versions->count()>1)

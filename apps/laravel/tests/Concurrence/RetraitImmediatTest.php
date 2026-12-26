@@ -79,7 +79,7 @@ it('ne montre plus un site retiré et n\'invite plus dessus à la requête suiva
     expect($page)->not->toContain('Site du Plateau')
         ->and($page)->toContain('Site de Moungali');
 
-    $reponse = $this->serveur->post('/mon-ecole/invitations', ['email' => 'nouvelle@exemple.test', 'campus_id' => $site->id]);
+    $reponse = $this->serveur->post('/mon-ecole/invitations', ['modele' => 'page', 'email' => 'nouvelle@exemple.test', 'campus_id' => $site->id]);
     expect($reponse->getStatusCode())->toBeIn([302, 403, 404, 422])
         ->and(SchoolInvitation::query()->count())->toBe(0);
 })->with(['retirer-site', 'supprimer-site']);

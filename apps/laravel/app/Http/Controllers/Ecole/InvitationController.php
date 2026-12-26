@@ -3,17 +3,19 @@
 namespace App\Http\Controllers\Ecole;
 
 use App\Actions\Invitations\AnnulerInvitation;
-use App\Actions\Invitations\InviterDansUneEcole;
-use App\Actions\Invitations\RenvoyerInvitation;
-use App\Enums\RoleEcole;
+use App\Actions\Invitations\RenvoyerDepuisLEcole;
+use App\Actions\Mandats\InviterSelonModele;
+use App\Enums\StatutInvitation;
 use App\Exceptions\InvitationImpossible;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Invitations\AnnulerInvitationRequest;
 use App\Http\Requests\Invitations\InviterParDirecteurRequest;
 use App\Http\Requests\Invitations\RenvoyerInvitationRequest;
 use App\Models\Campus;
+use App\Models\SchoolFunction;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
+use App\Support\AccesEnPhrases;
 use App\Support\AdressesEcole;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -31,26 +33,32 @@ class InvitationController extends Controller
             return redirect()->to(AdressesEcole::invitations($mandat));
         }
 
+        $sites = Campus::query()->directedBy($directeur, $mandat)->with('institution')->get()->sortBy(fn (Campus $site) => $site->displayName())->values();
+        $invitations = SchoolInvitation::query()->managedBy($directeur, $mandat)->with(['institution', 'campus', 'fonction', 'membership'])->latest()->orderByDesc('id')->limit(100)->get();
+
         return view('ecole.invitations', [
             'mandat' => $mandat,
-            'sites' => Campus::query()->directedBy($directeur, $mandat)->with('institution')->get()->sortBy(fn (Campus $site) => $site->institution->name.' '.$site->displayName()),
-            'invitations' => SchoolInvitation::query()->managedBy($directeur, $mandat)->with(['institution', 'campus'])->latest()->limit(100)->get(),
+            'sites' => $sites,
+            'invitations' => $invitations,
+            // Une invitation expirée ne se renvoie que si aucune plus récente ne la remplace.
+            'renvoyables' => $invitations->unique(fn (SchoolInvitation $i) => implode('|', [$i->email, $i->campus_id, $i->role->value, $i->school_function_id]))
+                ->filter(fn (SchoolInvitation $i) => in_array($i->effectiveStatus(), [StatutInvitation::EnAttente, StatutInvitation::Expiree], true))->pluck('id'),
+            'composes' => SchoolFunction::query()->modifiables($mandat)->with('campus')->orderBy('name')->orderBy('id')->get()
+                ->reject(fn (SchoolFunction $f) => $f->estLeModele() || AccesEnPhrases::gestes($f->permissions) === [])->values(),
         ]);
     }
 
-    public function store(InviterParDirecteurRequest $request, InviterDansUneEcole $inviter): RedirectResponse
+    public function store(InviterParDirecteurRequest $request, InviterSelonModele $inviter): RedirectResponse
     {
         /** @var SchoolMembership $mandat */
         $mandat = $request->attributes->get('mandat');
-        $site = Campus::query()->with('institution')->findOrFail($request->validated('campus_id'));
-
         try {
-            $inviter->handle($request->user(), $request->validated('email'), RoleEcole::GestionnaireDePage, $site->institution, $site, mandat: $mandat);
+            $invitation = $inviter->handle($request->user(), $mandat, $request->validated());
         } catch (InvitationImpossible $refus) {
             return back()->withInput()->withErrors(['invitation' => $refus->getMessage()]);
         }
 
-        return redirect()->to($this->retour($request, $mandat))->with('status', 'Invitation créée : le courrier part à l’adresse indiquée.');
+        return redirect()->to($this->retour($request, $mandat))->with('status', 'Invitation envoyée à '.$invitation->email.'. Elle apparaît plus bas.');
     }
 
     public function annuler(AnnulerInvitationRequest $request, AnnulerInvitation $annuler): RedirectResponse
@@ -68,19 +76,19 @@ class InvitationController extends Controller
         return redirect()->to($this->retour($request, $mandat))->with('status', 'Invitation annulée.');
     }
 
-    public function renvoyer(RenvoyerInvitationRequest $request, RenvoyerInvitation $renvoyer): RedirectResponse
+    public function renvoyer(RenvoyerInvitationRequest $request, RenvoyerDepuisLEcole $renvoyer): RedirectResponse
     {
         /** @var SchoolMembership $mandat */
         $mandat = $request->attributes->get('mandat');
         $invitation = $this->invitationDuPerimetre($request, 'resend', (string) $request->route('invitation'));
 
         try {
-            $renvoyer->handle($invitation, $request->user());
+            $renvoyer->handle($invitation, $request->user(), $mandat);
         } catch (InvitationImpossible $refus) {
             return back()->withErrors(['invitation' => $refus->getMessage()]);
         }
 
-        return redirect()->to($this->retour($request, $mandat))->with('status', 'Courrier renvoyé.');
+        return redirect()->to($this->retour($request, $mandat))->with('status', 'Invitation renvoyée à '.$invitation->email.'.');
     }
 
     private function retour(Request $request, SchoolMembership $mandat): string

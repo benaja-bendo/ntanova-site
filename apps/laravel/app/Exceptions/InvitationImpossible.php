@@ -92,6 +92,26 @@ class InvitationImpossible extends DomainException
         return new self('Cette mission a été suspendue après l’envoi : l’invitation est annulée.');
     }
 
+    public static function plusValable(): self
+    {
+        return new self('Cette invitation ne pouvait plus être acceptée : elle est annulée. Invitez de nouveau cette personne.');
+    }
+
+    public static function remplacee(): self
+    {
+        return new self('Une invitation plus récente existe déjà pour cette personne.');
+    }
+
+    public static function accesChange(): self
+    {
+        return new self('Ce que permet cet accès a changé depuis l’envoi. Invitez de nouveau cette personne pour confirmer votre choix.');
+    }
+
+    public static function datesPassees(): self
+    {
+        return new self('Les dates de cette invitation sont passées. Invitez de nouveau cette personne.');
+    }
+
     public static function pasEnAttente(): self
     {
         return new self('Cette invitation n’est plus en attente.');

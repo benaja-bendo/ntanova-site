@@ -52,7 +52,7 @@ class FonctionsController extends Controller
         }
 
         return redirect()->to(AdressesEcole::fonctions($direction, ['fonction' => $resultat['fonction']]))
-            ->with('status', 'Fonction enregistrée. Les accès concernés suivent la nouvelle version.');
+            ->with('status', 'Accès enregistré. Les personnes qui l’ont déjà suivent ce changement.');
     }
 
     private function direction(Request $request): SchoolMembership

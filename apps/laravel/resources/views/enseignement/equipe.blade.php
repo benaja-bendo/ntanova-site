@@ -38,7 +38,12 @@
         <article class="dossier">
             <h3>{{ $cours->subject }}</h3>
             <p>{{ $cours->user->name }} · {{ $cours->user->email }}</p>
-            @include('enseignement.detail')
+            <p>{{ $cours->groupe->libelle() }}</p>
+            <p><strong>{{ $cours->etat() }}</strong></p>
+            @if (! $cours->accepted_at && ! $cours->revoked_at)
+                <p>Réponse avant le {{ $cours->invitation_expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}.</p>
+            @endif
+            @include('enseignement.detail', ['quoi' => 'Ce que cette personne peut y faire'])
             @if (!$cours->revoked_at && $cours->ends_at->isFuture())
                 <form method="post" action="{{ route('enseignement.retirer',[$mandat,$site,$cours]) }}">
                     @csrf

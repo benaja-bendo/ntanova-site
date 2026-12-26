@@ -294,6 +294,29 @@
     .choix-fil .pastille-attente { color: var(--encre); }
     .choix-fil .pastille-urgent { color: var(--rouge-texte); }
     .choix-fil-meta { font-size: .88rem; }
+    /* Une question se lit comme une conversation : l'autre à gauche, soi à droite, la réponse juste dessous. */
+    .objet-fil { display: grid; gap: .2rem; padding: .85rem 1rem; border: 1px solid var(--trait); border-radius: var(--rayon-m); background: var(--fond-releve); }
+    .fil-messages { list-style: none; margin: 1.25rem 0; padding: 0; display: grid; gap: .75rem; }
+    .message-fil { justify-self: start; max-width: min(88%, 34rem); min-width: 0; padding: .75rem 1rem; border: 1px solid var(--trait); border-radius: 1.125rem 1.125rem 1.125rem .3rem; background: var(--fond-releve); overflow-wrap: anywhere; }
+    .message-fil-moi { justify-self: end; border-radius: 1.125rem 1.125rem .3rem; background: var(--statut-succes-fond); }
+    .message-fil p { margin: 0; }
+    .message-fil-qui { display: flex; flex-wrap: wrap; gap: 0 .6rem; margin-bottom: .25rem !important; font-size: .9rem; }
+    .message-fil-qui time { color: var(--texte-doux); }
+    .message-fil-moi .message-fil-qui time { color: inherit; }
+    .repondre-fil textarea { width: 100%; }
+    .corriger-page { margin-block: 1.75rem; padding: 1rem 1.125rem; border: 1px solid var(--trait); border-radius: var(--rayon-m); }
+    .corriger-page h2 { margin: 0; font-size: 1.15rem; }
+    .corriger-page p { margin-block: .5rem 0; }
+    /* Ce qu'on confie : des choix qui se comparent, toute la carte se touche. */
+    .modeles-acces { display: grid; gap: .6rem; margin: 0 0 1rem; padding: 0; border: 0; min-width: 0; }
+    .modele-acces { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .25rem .75rem; align-items: start; margin: 0; padding: .9rem 1rem; border: 1px solid var(--trait-fort); border-radius: var(--rayon-m); background: var(--fond-releve); font-weight: 400; cursor: pointer; }
+    .modele-acces:has(input:checked) { border-color: var(--marque); box-shadow: inset 0 0 0 1px var(--marque); }
+    .modele-acces > span, .modele-acces > span > * { display: block; }
+    .modele-acces .limite { color: var(--texte-doux); }
+    .membre > :last-child { margin-bottom: 0; }
+    .membre > h3 { overflow-wrap: anywhere; }
+    .appel { display: flex; flex-wrap: wrap; gap: .6rem; }
+    .appel button { flex: 1 1 8rem; max-width: 14rem; }
     .apercu-bandeau {
         background: var(--jaune-pale);
         color: var(--encre);

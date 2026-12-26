@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\SchoolInvitation;
+use App\Support\AccesEnPhrases;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\Notification as Notifications;
 
 /**
  * Le courrier d'une invitation d'école. Il ne porte ni jeton ni lien d'acceptation : il nomme l'établissement,
- * le site, le rôle et la date limite, puis renvoie vers « Mon compte », où la personne connectée voit ses invitations.
+ * le lieu, ce qui est confié et la date limite, puis renvoie vers « Mon compte », où la personne connectée voit ses invitations.
  */
 class InvitationEcole extends Notification implements ShouldQueue
 {
@@ -65,10 +66,10 @@ class InvitationEcole extends Notification implements ShouldQueue
             ->subject('Invitation à rejoindre une école sur NTanova')
             ->greeting('Bonjour,')
             ->line('NTanova vous invite à rejoindre l’école « '.$invitation->institution->name.' ».')
-            ->line('Rôle : '.$invitation->libelle().'.');
+            ->line('Ce que l’école vous confie : '.AccesEnPhrases::confie($invitation));
 
         if ($invitation->campus !== null) {
-            $message->line('Site : '.$invitation->campus->displayName().'.');
+            $message->line('Lieu : '.$invitation->campus->displayName().'.');
         }
 
         return $message

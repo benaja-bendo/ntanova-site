@@ -53,7 +53,7 @@ test('la déclaration mène à une invitation nominative puis à une correction 
     $this->post($accepter)->assertSessionHasNoErrors();
     $mandat = SchoolMembership::sole();
     expect($mandat->role)->toBe(RoleEcole::GestionnaireDePage);
-    $this->get(route('ecole.espace', $mandat))->assertOk()->assertDontSee('Inviter un gestionnaire');
+    $this->get(route('ecole.espace', $mandat))->assertOk()->assertDontSee('Inviter une personne');
     $this->post(route('horaires.fiche', [$mandat, $site]), ['geste' => 'envoyer', 'horaires' => ['matin'], 'version' => 0, 'envoi' => (string) Str::uuid()])->assertSessionHasNoErrors();
     $this->assertDatabaseCount('page_proposals', 1);
 });

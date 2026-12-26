@@ -9,7 +9,7 @@
             <x-ui.place :href="route('famille.demandes')" nom="Suivre un enfant" detail="Vos demandes de représentant"/>
         @endif
         @if ($enseigne)
-            <x-ui.place :href="route('enseignement.index')" nom="Mes affectations de professeur" detail="Accepter, refuser ou rendre un cours"/>
+            <x-ui.place :href="route('enseignement.index')" nom="Mes cours" detail="Accepter, refuser ou rendre un cours"/>
         @endif
         @if (ServicesScolaires::actif('archives'))
             <x-ui.place :href="route('archives.suivi')" nom="Corrections de mes archives" detail="Les erreurs signalées à une ancienne école"/>

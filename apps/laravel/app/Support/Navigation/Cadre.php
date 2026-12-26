@@ -26,6 +26,10 @@ final readonly class Cadre
             return new self('admin', 'Administration', MenuAdministration::groupes($request, $compte));
         }
 
+        if (MenuCompte::enseigne($request)) {
+            return new self('cours', 'Mes cours', ['Mes cours' => MenuCompte::cours($request)]);
+        }
+
         return MenuCompte::concerne($request)
             ? new self('compte', 'Mon compte', ['Mon compte' => MenuCompte::entrees($request)])
             : null;

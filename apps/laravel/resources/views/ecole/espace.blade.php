@@ -6,6 +6,7 @@
 
     <div class="accueil-ecole">
         <div>
+            @if (request()->boolean('bienvenue'))<x-ui.message ton="succes" role="status">{{ \App\Support\AccesEnPhrases::bienvenue($mandat) }}</x-ui.message>@endif
             @include('ecole.accueil.premier')
 
             @if ($ensuite->isNotEmpty())

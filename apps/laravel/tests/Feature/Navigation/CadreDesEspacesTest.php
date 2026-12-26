@@ -148,7 +148,7 @@ test('une personne qui tient seulement la page ne voit ni les questions ni l’�
     expect(array_keys($menu))->toBe(['Accueil', 'Ma page', 'Plus']);
 
     $plus = $this->get($menu['Plus']['url'])->assertOk();
-    foreach (['Fonctions de l’équipe', 'Inviter un gestionnaire', 'Difficultés', 'Confirmer la page'] as $absent) {
+    foreach (['Accès sur mesure', 'Inviter une personne', 'Difficultés', 'Confirmer la page'] as $absent) {
         $plus->assertDontSeeText($absent);
     }
     foreach (placesDuCadre(documentDuCadre($plus)) as $url) {
@@ -214,8 +214,11 @@ test('un professeur et une famille retrouvent leurs espaces et leurs demandes', 
 
     $this->actingAs($prof)->get(route('mon-compte.espaces'))->assertOk()
         ->assertSee(route('enseignement.cours', $cours))->assertSeeText('Professeur');
+    // Devant sa classe, le professeur part de ses cours ; son compte reste à un geste.
     $menu = menuDuCadre(documentDuCadre($this->get(route('enseignement.cours', $cours))));
-    expect(array_keys($menu))->toBe(['Accueil', 'Messages', 'Demandes', 'Espaces', 'Plus'])->and($menu['Espaces']['courant'])->toBe('true');
+    expect(array_keys($menu))->toBe(['Mes cours', 'Messages', 'Mon compte'])->and($menu['Mes cours']['courant'])->toBe('true')
+        ->and($menu['Mes cours']['url'])->toBe(route('enseignement.index'))->and($menu['Mon compte']['url'])->toBe(route('mon-compte'));
+    expect(menuDuCadre(documentDuCadre($this->get(route('enseignement.index'))))['Mes cours']['courant'])->toBe('page');
     $this->get(route('mon-compte.demandes'))->assertOk()->assertSee(route('enseignement.index'))->assertSee(route('famille.demandes'));
     expect(menuDuCadre(documentDuCadre($this->get(route('famille.demandes'))))['Demandes']['courant'])->toBe('true');
 });

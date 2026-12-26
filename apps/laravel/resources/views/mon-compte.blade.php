@@ -28,6 +28,9 @@
             <button>Confirmer ma fonction de promoteur</button>
         </form>
     @endforeach
+    @if ($enseigne)
+        <x-ui.ligne href="{{ route('enseignement.index') }}"><strong>Mes cours</strong><span>Faire l’appel et suivre vos groupes</span></x-ui.ligne>
+    @endif
     @forelse ($ecoles as $ecole)
         <x-ui.ligne href="{{ route('ecole.choisir', $ecole) }}"><strong>{{ $ecole->name }}</strong><span>Accéder à mon école</span></x-ui.ligne>
         @foreach($ecole->campuses as $site)
@@ -49,27 +52,21 @@
     <h2 id="invitations">Invitations reçues</h2>
     <x-erreur champ="invitation" />
     @forelse ($invitations as $invitation)
-        @if ($loop->first)<ul>@endif
-        <li>
-            {{ $invitation->institution->name }}@if ($invitation->campus) · {{ $invitation->campus->displayName() }}@endif<br>
-            Rôle : {{ $invitation->libelle() }}<br>
-            Vous pouvez répondre jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}.
+        <article class="dossier">
+            <h3>{{ $invitation->institution->name }}@if ($invitation->campus) · {{ $invitation->campus->displayName() }}@endif</h3>
+            <p>Ce que l’école vous confie&nbsp;: {{ \App\Support\AccesEnPhrases::confie($invitation) }}</p>
+            @if ($invitation->fonction && ! $invitation->fonction->estLeModele())<p class="indication">Accès « {{ $invitation->fonction->name }} »</p>@endif
             <x-dates-mandat :debut="$invitation->access_starts_at ?? $invitation->takes_office_at" :fin="$invitation->access_ends_at"/>
-            @if ($invitation->fonction)
-                @foreach ($invitation->fonction->permissions as $permission)
-                    <p>{{ \App\Models\SchoolFunction::DROITS[$permission] }}</p>
-                @endforeach
-            @endif
+            <p class="indication">Vous pouvez répondre jusqu’au {{ $invitation->expires_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY') }}.</p>
             <form method="POST" action="{{ route('mon-compte.invitations.accepter', $invitation) }}">
                 @csrf
                 <button type="submit">Accepter</button>
             </form>
             <form method="POST" action="{{ route('mon-compte.invitations.refuser', $invitation) }}">
                 @csrf
-                <button type="submit">Refuser</button>
+                <x-ui.bouton second>Refuser</x-ui.bouton>
             </form>
-        </li>
-        @if ($loop->last)</ul>@endif
+        </article>
     @empty
         <x-ui.vide>Aucune invitation en attente.</x-ui.vide>
     @endforelse
@@ -79,9 +76,6 @@
         <p><a class="lien-compte" href="{{ route('dialogue.index') }}">Mes messages aux écoles @if ($reponses) · {{ $reponses }} {{ $reponses === 1 ? 'réponse' : 'réponses' }}@endif @if ($nonLus) ({{ $nonLus }} non {{ $nonLus === 1 ? 'lu' : 'lus' }})@endif</a></p>
     @if (\App\Support\ServicesScolaires::actif())
         <p><a class="lien-compte" href="{{ route('scolarite.demandes') }}">Rejoindre une école et suivre mes demandes</a></p>
-    @endif
-    @if ($enseigne)
-        <p><a class="lien-compte" href="{{ route('enseignement.index') }}">Mes affectations de professeur</a></p>
     @endif
     @if (\App\Support\ServicesScolaires::actif('archives'))
         <p><a class="lien-compte" href="{{ route('archives.suivi') }}">Corrections de mes archives</a></p>

@@ -99,11 +99,18 @@ class TeachingAssignment extends Model
             && $this->mandat()->open()->exists() && $this->groupe->campus()->ouvert()->exists();
     }
 
+    /** En cours aujourd'hui, dans un lieu ouvert : la même règle que « enCours », sur un cours déjà lu. */
+    public function ouvert(): bool
+    {
+        return $this->accepted_at !== null && $this->revoked_at === null && ! $this->starts_at->isFuture() && $this->ends_at->isFuture()
+            && $this->groupe->campus()->ouvert()->exists();
+    }
+
     public function etat(): string
     {
         return match (true) {
-            $this->revoked_at !== null => 'Affectation retirée',
-            ! $this->ends_at->isFuture() => 'Affectation terminée',
+            $this->revoked_at !== null => 'Cours retiré',
+            ! $this->ends_at->isFuture() => 'Cours terminé',
             ! $this->accepted_at && ! $this->invitationDisponible() => 'Invitation indisponible',
             ! $this->accepted_at => 'Invitation en attente',
             $this->starts_at->isFuture() => 'Acceptée, à venir',
