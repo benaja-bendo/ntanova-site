@@ -243,6 +243,13 @@ export function UneFiche({ releveId }: { releveId: string }) {
           </dl>
           {avecLaravel && recu.photos.length > 0 && (
             <div className="mb-3 flex flex-col gap-2">
+              {recu.statut === 'accepte' && recu.photosSurLaPage?.length === 0 && (
+                <p className="m-0 border-t border-border pt-2.5 text-[15px] text-muted-foreground">
+                  {recu.photos.length > 1
+                    ? 'NTanova a reçu vos photos. Aucune n’est sur la page.'
+                    : 'NTanova a reçu votre photo. Elle n’est pas sur la page.'}
+                </p>
+              )}
               <Button
                 variant="outline"
                 size="lg"

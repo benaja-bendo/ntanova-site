@@ -147,6 +147,40 @@ final class ProposerRubrique
         return $photos->whereNotIn('id', $prises->all())->values();
     }
 
+    /**
+     * Pendant l'examen d'un relevé : ses photos qui peuvent montrer l'école, tant que la page n'en a pas. Sinon, pourquoi pas ici.
+     *
+     * @return array{choix:Collection<int,SchoolReportPhoto>,note:?string}
+     */
+    public function photosPourPageSansPhoto(SchoolReport $releve, Campus $site): array
+    {
+        $photos = $releve->photos()->whereIn('role', array_keys(SchoolReportPhoto::POUR_LA_PAGE))->orderByRaw("role <> 'signboard'")->orderBy('id')->get();
+        $note = match (true) {
+            $photos->isEmpty() || ! $site->isActive() => null,
+            CampusMedia::query()->actifs()->where('campus_id', $site->id)->whereIn('kind', [...CampusMedia::EN_TETE, 'gallery'])->exists() => 'La page a déjà une photo.',
+            CampusSectionProposal::query()->aSuivre()->where('campus_id', $site->id)->where('section', 'photos')->where('operation', 'enregistrer')->get()
+                ->contains(fn (CampusSectionProposal $item): bool => ($item->payload['apres']['kind'] ?? null) !== 'logo') => 'Une photo attend déjà d’être relue.',
+            default => null,
+        };
+
+        return ['choix' => $note === null && $site->isActive() ? $photos : new Collection, 'note' => $note];
+    }
+
+    /**
+     * Les photos de relevé que montrent aujourd'hui les pages de ces sites.
+     *
+     * @param  iterable<string>  $sites
+     * @return list<string>
+     */
+    public static function photosDeReleveEnLigne(iterable $sites): array
+    {
+        $enLigne = CampusMedia::query()->visibles()->whereIn('campus_id', $sites)->pluck('id');
+
+        return $enLigne->isEmpty() ? [] : CampusSectionProposal::query()->whereIn('campus_id', $sites)->where('section', 'photos')->where('operation', 'enregistrer')->get()
+            ->filter(fn (CampusSectionProposal $item): bool => $enLigne->contains($item->payload['media_id'] ?? null))
+            ->map(fn (CampusSectionProposal $item): ?string => $item->evidence['photo_releve'] ?? null)->filter()->values()->all();
+    }
+
     /** Les relevés rattachés à ce site, avec les photos qui peuvent montrer l'école. Son auteur n'y revient jamais lui-même.
      * @return Collection<int,SchoolReport>
      */

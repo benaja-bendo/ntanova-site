@@ -2,6 +2,7 @@
 
 namespace App\Actions\Relais;
 
+use App\Actions\Rubriques\ProposerRubrique;
 use App\Models\Campus;
 use App\Models\SchoolReport;
 use App\Models\User;
@@ -17,20 +18,23 @@ final class SuiviReleves
     {
         $numeros = Campus::query()->publiques()->pluck('public_number', 'id');
         $actuels = SchoolReport::query()->where('origin', 'relais')->where('author_id', $auteur->id)
-            ->with('photos:id,school_report_id,role')->withExists('contacts')->latest()->get()
-            ->map(function (SchoolReport $rapport) use ($numeros): array {
-                $preuve = $rapport->evidence;
+            ->with('photos:id,school_report_id,role')->withExists('contacts')->latest()->get();
+        $surLaPage = ProposerRubrique::photosDeReleveEnLigne($actuels->pluck('campus_id')->filter()->unique()->values());
+        $actuels = $actuels->map(function (SchoolReport $rapport) use ($numeros, $surLaPage): array {
+            $preuve = $rapport->evidence;
 
-                return $this->resume($preuve, [
-                    'id' => $rapport->request_id, 'nomEnseigne' => $rapport->school_name, 'typeEcole' => $rapport->kind,
-                    'statut' => match ($rapport->status) {
-                        'rattache' => 'accepte','refuse','retire' => 'refuse','precision' => 'a_corriger',default => 'a_valider',
-                    },
-                    'messageAuRelais' => $this->message($rapport, $numeros->has($rapport->campus_id)),
-                    'campusId' => $rapport->campus_id, 'pageEnLigne' => $numeros->get($rapport->campus_id),
-                    'photos' => $rapport->photos->pluck('role')->all(), 'aContact' => (bool) $rapport->contacts_exists,
-                ]);
-            });
+            return $this->resume($preuve, [
+                'id' => $rapport->request_id, 'nomEnseigne' => $rapport->school_name, 'typeEcole' => $rapport->kind,
+                'statut' => match ($rapport->status) {
+                    'rattache' => 'accepte','refuse','retire' => 'refuse','precision' => 'a_corriger',default => 'a_valider',
+                },
+                'messageAuRelais' => $this->message($rapport, $numeros->has($rapport->campus_id)),
+                'campusId' => $rapport->campus_id, 'pageEnLigne' => $numeros->get($rapport->campus_id),
+                'photos' => $rapport->photos->pluck('role')->all(),
+                'photosSurLaPage' => $numeros->has($rapport->campus_id) ? $rapport->photos->whereIn('id', $surLaPage)->pluck('role')->values()->all() : [],
+                'aContact' => (bool) $rapport->contacts_exists,
+            ]);
+        });
         // Les témoins historiques restent les originaux de l'import. Aucune réouverture d'une décision.
         $anciens = DB::table('field_submissions')->where('relay_id', $auteur->id)->orderByDesc('received_at')->get()
             ->map(function (object $ancien) use ($numeros): array {

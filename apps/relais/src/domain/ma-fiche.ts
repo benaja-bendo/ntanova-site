@@ -69,10 +69,12 @@ const connu = <C extends keyof typeof listes>(cle: C, v: string): v is Valeur<C>
 /** Ce qui vient de son relevé, dans l'ordre de la page de l'école. Une valeur qu'il ne connaît pas encore se dit telle quelle. */
 export function ceQuiVientDuReleve(r: ReleveRecu): Rubrique[] {
   const lignes: Rubrique[] = [];
-  const photos = r.photos.filter((p, i, toutes) => toutes.indexOf(p) === i);
+  // Une fois le relevé accepté, une photo reçue ne se coche que si la page la montre.
+  const retenues = (r.statut === 'accepte' && r.photosSurLaPage) || r.photos;
+  const photos = retenues.filter((p, i, toutes) => toutes.indexOf(p) === i);
   if (photos.length > 0)
     lignes.push({
-      libelle: `Photo${r.photos.length > 1 ? 's' : ''}`,
+      libelle: `Photo${retenues.length > 1 ? 's' : ''}`,
       valeur: photos.map((p) => (connu('photo_role', p) ? libelleRolePhotoCourt[p] : p)).join(', '),
     });
   lignes.push({ libelle: 'Nom', valeur: r.nomEnseigne });

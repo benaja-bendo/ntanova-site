@@ -429,6 +429,7 @@
         cursor: pointer;
     }
     .rapprochement label input { margin-top: .15rem; }
+    .rapprochement label img { display: block; width: 100%; max-width: 18rem; height: auto; margin-top: .5rem; border-radius: var(--rayon-s); }
     .rapprochement label:has(:checked) { border-color: var(--marque); background: var(--fond-appui); }
     .champ-aide {
         display: block;

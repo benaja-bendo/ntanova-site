@@ -10,6 +10,7 @@ use App\Actions\Ecoles\RecevoirSignalement;
 use App\Actions\Ecoles\ReconnaitreEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Recherche\TexteRecherche;
+use App\Actions\Rubriques\ProposerRubrique;
 use App\Enums\Publication;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DecisionSignalementRequest;
@@ -50,7 +51,7 @@ class SignalementController extends Controller
         return redirect()->route('admin.signalements.examiner', $item);
     }
 
-    public function examiner(Request $request, string $id, LireReleve $lire, RapprocherReleve $rapprocher, VerifierRepresentationSite $representation, ReconnaitreEcole $reconnaitre): View
+    public function examiner(Request $request, string $id, LireReleve $lire, RapprocherReleve $rapprocher, VerifierRepresentationSite $representation, ReconnaitreEcole $reconnaitre, ProposerRubrique $proposer): View
     {
         $item = SchoolReport::query()->findOrFail($id);
         abort_if($item->author_id === $request->user()->id && $item->origin !== 'administration', 403);
@@ -87,6 +88,7 @@ class SignalementController extends Controller
             'site' => $site,
             'ecole' => $ecole,
             'rapprochement' => $releve && $site ? $rapprocher->handle($releve, $site) : null,
+            'photosPage' => $releve && $site ? $proposer->photosPourPageSansPhoto($item, $site) : null,
             'ecoleConfirme' => $site !== null && $representation->ecoleConfirme($site),
             'proche' => $proche = $releve ? $lire->ecoleProche($item, $releve) : null,
             'alertes' => $releve ? AlertesReleve::phrases($item, $releve, $proche) : [],

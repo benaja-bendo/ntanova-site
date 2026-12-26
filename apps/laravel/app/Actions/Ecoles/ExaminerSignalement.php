@@ -79,6 +79,9 @@ class ExaminerSignalement
                 $item->save();
                 activity('ecoles')->causedBy($acteur)->performedOn($item)->event($geste)
                     ->withProperties(['revision' => $item->revision, 'site' => $item->campus_id])->log('Examen du signalement');
+                if ($geste === 'rattacher' && filled($champs['photo'] ?? null)) {
+                    $this->proposerPhoto($acteur, $item, $champs);
+                }
 
                 return $item;
             });
@@ -87,6 +90,22 @@ class ExaminerSignalement
                 throw $erreur;
             }
             throw ValidationException::withMessages(['site' => 'Un site identique vient d’être créé. Compare les fiches avant tout rattachement.']);
+        }
+    }
+
+    /** La photo choisie devant la comparaison suit le circuit de toutes les photos : une demande à relire, rien en ligne.
+     * @param  array<string,mixed>  $champs
+     */
+    private function proposerPhoto(User $acteur, SchoolReport $item, array $champs): void
+    {
+        $site = Campus::query()->findOrFail($item->campus_id);
+        if (! $this->proposer->photosPourPageSansPhoto($item, $site)['choix']->contains('id', $champs['photo'])) {
+            throw ValidationException::withMessages(['photo' => 'Cette photo ne peut plus être proposée ici : relis le choix.']);
+        }
+        try {
+            $this->proposer->photoDuReleve($acteur, $site->id, $champs['photo'], ['kind' => 'cover', 'controle_personnes' => $champs['controle_personnes'] ?? null]);
+        } catch (ValidationException $erreur) {
+            throw ValidationException::withMessages(['photo' => $erreur->validator->errors()->first()]);
         }
     }
 

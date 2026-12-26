@@ -155,6 +155,16 @@ describe('« Une de mes fiches »', () => {
     );
   });
 
+  it('ne coche la photo d’un relevé accepté que si la page la montre', () => {
+    const photo = (r: Partial<ReleveRecu>) =>
+      ceQuiVientDuReleve(recu({ photos: ['signboard', 'building'], ...r })).find((l) =>
+        l.libelle.startsWith('Photo'),
+      )?.valeur;
+    expect(photo({ statut: 'a_valider', photosSurLaPage: [] })).toContain(',');
+    expect(photo({ statut: 'accepte', photosSurLaPage: [] })).toBeUndefined();
+    expect(photo({ statut: 'accepte', photosSurLaPage: ['signboard'] })).not.toContain(',');
+  });
+
   it('dit ce qui manque encore à la page, jamais le contact d’une direction qui a refusé', () => {
     expect(ceQuiManqueEncore(recu())).toEqual(['Des photos des lieux, vides (bonus)']);
     expect(

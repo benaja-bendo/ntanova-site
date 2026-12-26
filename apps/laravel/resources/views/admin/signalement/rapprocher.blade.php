@@ -1,5 +1,6 @@
 @use('App\Support\Demandes\Place')
 @use('App\Enums\Publication')
+@use('App\Models\SchoolReportPhoto')
 <p>
     <strong>{{ $site->institution->name }}</strong>@if ($site->label) · {{ $site->label }}@endif<br>
     {{ $site->city ?? 'Ville à vérifier' }} {{ $site->district }} · {{ $site->publication->libelle() }}
@@ -42,6 +43,29 @@
         <p>Tout ce que le relais a relevé figure déjà sur la fiche.</p>
     @elseif ($rapprochement)
         <x-ui.message>Cette fiche est retirée ou suspendue : le relevé peut y être rattaché, sans rien y changer.</x-ui.message>
+    @endif
+    @if ($photosPage && $photosPage['choix']->isNotEmpty())
+        <fieldset class="rapprochement" id="photo-de-la-page">
+            <legend>Photo de la page</legend>
+            <p>La page n’a pas de photo. {{ $ecoleConfirme ? 'Une photo choisie ici sera envoyée à l’école et ne paraîtra qu’avec son accord.' : 'Une photo choisie ici sera relue avant de paraître.' }}</p>
+            <x-erreur champ="photo" viser/>
+            <div>
+                @foreach ($photosPage['choix'] as $photo)
+                    <label>
+                        <input type="radio" name="photo" value="{{ $photo->id }}" @checked(old('photo') === $photo->id)>
+                        <span><strong>Proposer</strong> · {{ SchoolReportPhoto::ROLES[$photo->role] }}
+                            <img src="{{ route('admin.signalements.photo', [$item, $photo]) }}" width="{{ $photo->width }}" height="{{ $photo->height }}" loading="lazy" alt=""></span>
+                    </label>
+                @endforeach
+                <label>
+                    <input type="radio" name="photo" value="" @checked(old('geste') === 'rattacher' && request()->old() && array_key_exists('photo', request()->old()) && old('photo') === null)>
+                    <span><strong>Aucune pour l’instant</strong><br>Les photos du relevé restent privées. Tu les retrouves dans « Photos » de cette école.</span>
+                </label>
+            </div>
+            <label class="mt-2"><input type="checkbox" name="controle_personnes" value="1" @checked(old('controle_personnes'))> <span>Sans enfant ni personne reconnaissable (obligatoire pour proposer une photo)</span></label>
+        </fieldset>
+    @elseif ($photosPage && $photosPage['note'])
+        <p class="indication">{{ $photosPage['note'] }} Celles du relevé restent privées : tu les retrouves dans « Photos » de cette école.</p>
     @endif
     @if ($rapprochement && $rapprochement['pareils'])
         <p class="indication">Déjà pareil : {{ implode(', ', $rapprochement['pareils']) }}.</p>

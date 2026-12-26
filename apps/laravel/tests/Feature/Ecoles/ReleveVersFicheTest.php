@@ -2,6 +2,7 @@
 
 use App\Actions\Ecoles\RapprocherReleve;
 use App\Actions\Ecoles\RecevoirSignalement;
+use App\Actions\Relais\SuiviReleves;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Actions\Rubriques\PublierRubrique;
 use App\Actions\Rubriques\SuivreRubrique;
@@ -19,6 +20,7 @@ use App\Models\SchoolReport;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Dom\HTMLDocument;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
@@ -331,6 +333,49 @@ test('les formations vues attendent une réponse de l’école et les photos res
     $champs = envoiTelQuel($this->get(route('admin.signalements.examiner', $second)), '#fiche');
     $this->post(route('admin.signalements.decider', $second), ['geste' => 'rattacher', 'compare' => '1'] + $champs)->assertSessionHasNoErrors();
     expect(ProgramProposal::count())->toBe(1)->and($second->refresh()->campus_id)->toBe($site->id);
+});
+
+test('la photo du relevé se propose à une page sans photo, sans rien de coché, et le relais ne la voit retenue qu’une fois en ligne', function () {
+    Storage::fake('local');
+    config(['espaces.disque' => 'local']);
+    $site = lauriersEnLigne();
+    $photographier = function () use ($site): SchoolReport {
+        $releve = releverLauriers($this->relais, ['reponseDoublon' => 'la_meme', 'doublonDe' => $site->id]);
+        foreach (['signboard', 'enrollment_poster'] as $role) {
+            Storage::disk('local')->put('releves/'.$role.$releve->id, $octets = file_get_contents(creerImageTest()->getPathname()));
+            $releve->photos()->forceCreate(['role' => $role, 'path' => 'releves/'.$role.$releve->id, 'mime' => 'image/png', 'size' => strlen($octets),
+                'width' => 640, 'height' => 480, 'taken_at' => '2026-12-22T10:20:00+01:00', 'subjects' => [], 'sha256' => hash('sha256', $octets)]);
+        }
+
+        return $releve;
+    };
+    $releve = $photographier();
+    [$enseigne, $affiche] = [$releve->photos()->where('role', 'signboard')->sole(), $releve->photos()->where('role', 'enrollment_poster')->sole()];
+    $page = $this->get(route('admin.signalements.examiner', $releve))->assertOk()->assertSeeText('La page n’a pas de photo.')->assertSeeText('Aucune pour l’instant')
+        ->assertSee('name="photo" value="'.$enseigne->id.'"', false)->assertDontSee('name="photo" value="'.$affiche->id.'"', false);
+    $champs = envoiTelQuel($page, '#fiche');
+    expect($champs)->not->toHaveKeys(['photo', 'controle_personnes']);
+    $decider = fn (array $choix) => $this->from(route('admin.signalements.examiner', $releve))
+        ->post(route('admin.signalements.decider', $releve), $choix + ['geste' => 'rattacher', 'compare' => '1'] + $champs);
+
+    // Une affiche porte des prix ; une photo sans contrôle des personnes ne part pas. Rien n'est décidé à moitié.
+    $decider(['photo' => $affiche->id, 'controle_personnes' => '1'])->assertSessionHasErrors('photo');
+    $decider(['photo' => $enseigne->id])->assertSessionHasErrors(['photo' => 'Il manque la confirmation : aucun enfant ni personne reconnaissable n’apparaît, et la photo est autorisée.']);
+    expect($releve->refresh()->status)->toBe('soumis')->and(CampusSectionProposal::count())->toBe(0);
+
+    $decider(['photo' => $enseigne->id, 'controle_personnes' => '1'])->assertSessionHasNoErrors();
+    $demande = CampusSectionProposal::query()->where('section', 'photos')->sole();
+    expect($demande->only(['status', 'operation']))->toBe(['status' => 'envoyee', 'operation' => 'enregistrer'])
+        ->and($demande->evidence)->toMatchArray(['photo_releve' => $enseigne->id, 'source' => 'Relevé sur place du 22 décembre 2026'])
+        ->and($demande->payload['apres']['kind'])->toBe('cover')->and(CampusMedia::count())->toBe(0);
+    $suivi = fn (): array => collect(app(SuiviReleves::class)->lire($this->relais))->firstWhere('id', $releve->request_id);
+    expect($suivi()['photosSurLaPage'])->toBe([])->and($suivi()['photos'])->toHaveCount(2);
+
+    // Un autre relevé arrive pendant ce temps : la photo en attente se dit, et rien ne se propose deux fois.
+    $this->get(route('admin.signalements.examiner', $photographier()))->assertSeeText('Une photo attend déjà d’être relue.')->assertDontSee('name="photo"', false);
+    app(PublierRubrique::class)->publierParFondateur($this->agent, $site->id, $demande->id, 1, 'Photo vérifiée');
+    expect($suivi()['photosSurLaPage'])->toBe(['signboard']);
+    $this->get(route('admin.signalements.examiner', $photographier()))->assertSeeText('La page a déjà une photo.')->assertDontSee('name="photo"', false);
 });
 
 test('un relevé incomplet s’ouvre et dit ce qui manque', function (array $preuve) {

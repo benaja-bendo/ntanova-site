@@ -57,6 +57,8 @@ class DecisionSignalementRequest extends FormRequest
             'choix' => ['nullable', 'array'],
             'choix.*' => ['in:garder,remplacer'],
             'version_fiche' => ['nullable', 'string', 'max:64'],
+            'photo' => ['nullable', 'uuid'],
+            'controle_personnes' => ['nullable', 'string', 'max:3'],
         ];
     }
 

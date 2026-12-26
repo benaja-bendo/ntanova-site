@@ -114,6 +114,8 @@ export interface ReleveRecu {
   precisionM: number | null;
   /** Les rôles des photos arrivées chez NTanova (jamais leur chemin). */
   photos: Valeur<'photo_role'>[];
+  /** Celles que NTanova a retenues et que la page montre aujourd'hui. Absent d'une lecture d'avant : on ne sait pas. */
+  photosSurLaPage?: Valeur<'photo_role'>[];
   /**
    * Le contact de la direction est arrivé chez NTanova (sans le lire). Il reste attaché à la fiche qui l'a reçu : une
    * correction n'a le sien que si le relais l'a redonné.
