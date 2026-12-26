@@ -129,7 +129,7 @@ test('un message devient une école en brouillon sans rien ressaisir, puis se cl
     expect($saisie)->toMatchArray(['nom' => 'École du Pont', 'ville' => 'Dolisie', 'repere' => 'Après le pont, à gauche', 'quartier' => '',
         'source_origin' => 'signalement', 'source_reference' => $message->id, 'message' => $message->id]);
 
-    $envoi = ['type' => 'privee', 'compare' => '1'] + $saisie;
+    $envoi = ['type' => 'privee'] + $saisie;
     $this->post(route('admin.catalogue.creer'), $envoi)->assertSessionHasNoErrors()->assertRedirect(route('admin.messages.detail', $message));
     $site = Campus::query()->with('institution')->sole();
     expect($site->institution->name)->toBe('École du Pont')->and($site->publication)->toBe(Publication::Brouillon)
@@ -149,7 +149,7 @@ test('aucune coordonnée de la personne ne quitte le dossier du message', functi
     $this->get(route('admin.messages.detail', $message))->assertSee('242060000000');
     $this->followingRedirects();
     $creation = versLaCreation($message)->assertDontSee(['242060000000', 'Demander Fictive']);
-    $this->post(route('admin.catalogue.creer'), ['type' => 'privee', 'compare' => '1'] + saisieDeCreation($creation))->assertSessionHasNoErrors();
+    $this->post(route('admin.catalogue.creer'), ['type' => 'privee'] + saisieDeCreation($creation))->assertSessionHasNoErrors();
     $site = Campus::query()->sole();
     $this->get(route('admin.catalogue.site', $site))->assertOk()->assertSee($message->id)->assertDontSee(['242060000000', 'Demander Fictive']);
 
@@ -189,7 +189,7 @@ test('« Un autre site » garde le message, et « C’est la même » répond au
     $message = messageOuvert('Les Palmiers', 'Pointe-Noire');
     $this->followingRedirects();
     $creation = versLaCreation($message, ['reponse' => 'site:'.$connue->id]);
-    $this->post(route('admin.catalogue.creer'), ['compare' => '1'] + saisieDeCreation($creation))->assertSessionHasNoErrors();
+    $this->post(route('admin.catalogue.creer'), saisieDeCreation($creation))->assertSessionHasNoErrors();
     $site = Campus::query()->where('city', 'Pointe-Noire')->sole();
     expect($site->institution_id)->toBe($connue->institution_id)->and($message->refresh()->campus_id)->toBe($site->id);
 

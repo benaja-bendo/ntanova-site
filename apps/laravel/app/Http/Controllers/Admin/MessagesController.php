@@ -99,8 +99,8 @@ final class MessagesController
         }
         $saisie = $ecoles->saisie($message);
 
-        return redirect()->to(route('admin.catalogue.index').'#creer-site')->withInput($choix
-            ? ['nom' => null, 'institution_id' => $choix['site']->institution_id] + $saisie
+        return to_route('admin.catalogue.ajouter', $choix ? ['ecole' => $choix['site']->institution_id] : [])->withInput($choix
+            ? ['nom' => null] + $saisie
             : $saisie + Arr::only($champs, ['reponse', 'raison', 'vues']));
     }
 

@@ -36,7 +36,7 @@
             <div>
                 <label><input type="radio" name="reponse" value="meme:{{ $connu->id }}" required> <span><strong>C’est la même</strong><br>{{ $suite }}, sans rien créer</span></label>
                 @unless ($proche['meme_ecole'])
-                    <label><input type="radio" name="reponse" value="site:{{ $connu->id }}"> <span><strong>Un autre site de cette école</strong><br>Même établissement, autre lieu</span></label>
+                    <label><input type="radio" name="reponse" value="site:{{ $connu->id }}"> <span><strong>Un autre lieu de cette école</strong><br>Même école, autre adresse</span></label>
                 @endunless
             </div>
         </article>
@@ -44,9 +44,9 @@
     @if ($identique && ($corriger ?? false))
         <label><input type="radio" name="reponse" value="autre"> <span><strong>Non, c’est une autre école</strong><br>Même nom, même ville : précise le nom ou le quartier dans la création</span></label>
     @elseif ($identique)
-        <x-ui.message>Le nom et le lieu sont exactement les mêmes. Pour une autre école, corrige plus haut le nom, le quartier ou le nom du site.</x-ui.message>
+        <x-ui.message>Le nom et le lieu sont exactement les mêmes. Pour une autre école, corrige plus haut le nom, le quartier ou le nom du lieu.</x-ui.message>
     @else
-        <label><input type="radio" name="reponse" value="autre" @checked(old('reponse') === 'autre')> <span><strong>{{ $ecole ? 'Non, c’est bien un nouveau site' : 'Non, c’est une autre école' }}</strong><br>Créer un brouillon et garder la raison</span></label>
+        <label><input type="radio" name="reponse" value="autre" @checked(old('reponse') === 'autre')> <span><strong>{{ $ecole ? 'Non, c’est bien un nouveau lieu' : 'Non, c’est une autre école' }}</strong><br>Créer un brouillon et garder la raison</span></label>
         <label for="raison-proches">Pourquoi ce n’est pas la même ?</label>
         <span class="champ-aide">Demandé seulement avec « Non ». Par exemple : « l’autre est à Dolisie ». La raison reste dans l’historique, sans nom ni numéro de personne.</span>
         <input id="raison-proches" name="raison" maxlength="200" value="{{ old('raison') }}">

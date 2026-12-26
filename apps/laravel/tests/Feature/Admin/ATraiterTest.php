@@ -379,7 +379,7 @@ test('« Chercher une école » ouvre le catalogue, seulement pour qui peut l’
     // Écrit comme l'écran l'affiche, ou comme on le tape.
     ecoleATraiter();
     foreach (['nº ', 'n° ', 'Nº', 'no ', "nº\u{a0}", '  '] as $devant) {
-        ouvrirEnInterne(agentInterne('decideur'), route('admin.catalogue.index', ['recherche' => $devant.$site->public_number]))->assertOk()->assertSeeText('Sites du catalogue (1)')->assertSeeText($site->institution->name);
+        ouvrirEnInterne(agentInterne('decideur'), route('admin.catalogue.index', ['recherche' => $devant.$site->public_number]))->assertOk()->assertSeeText('1 école')->assertSeeText($site->institution->name);
     }
     foreach (['relecteur', 'publication', 'gestionnaire_acces', 'assistance'] as $role) {
         ouvrirEnInterne(agentInterne($role), route('admin'))->assertOk()->assertDontSee('role="search"', false);
@@ -403,10 +403,8 @@ test('ce qui manque aux écoles se retrouve dans le catalogue, un filtre par man
         // Le lien garde la recherche en cours, pour y revenir.
         $doc = HTMLDocument::createFromString(ouvrirEnInterne($agent, route('admin.catalogue.index', ['liste' => $liste]))->assertOk()->getContent(), LIBXML_NOERROR);
         $ids = [];
-        foreach ($doc->querySelectorAll('main article a') as $lien) {
-            if (trim($lien->textContent) === 'Dossier complet') {
-                $ids[] = Campus::query()->get()->first(fn (Campus $site): bool => route('admin.catalogue.site', ['site' => $site, 'ecoles' => ['liste' => $liste]]) === $lien->getAttribute('href'))?->id;
-            }
+        foreach ($doc->querySelectorAll('main [data-ecole]') as $lien) {
+            $ids[] = Campus::query()->get()->first(fn (Campus $site): bool => route('admin.catalogue.site', ['site' => $site, 'ecoles' => ['liste' => $liste]]) === $lien->getAttribute('href'))?->id;
         }
 
         return $ids;

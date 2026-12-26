@@ -45,23 +45,21 @@ it('F01.1 : fondateur prépare ETB-01 sans compte ni GPS, publie en deux gestes 
             'source_label' => 'Répertoire fictif 2026',
             'source_reference' => 'REF-FICTIVE-DOL-01',
             'source_date' => '2026-12-01',
-            'compare' => '1',
         ])
-        ->assertRedirect(route('admin.catalogue.index'));
-
-    $site = Campus::query()->whereHas('institution', fn ($q) => $q->where('name', 'École Primaire Synthétique Dolisie F01'))->firstOrFail();
+        ->assertRedirect(route('admin.catalogue.site', $site = Campus::query()->whereHas('institution', fn ($q) => $q->where('name', 'École Primaire Synthétique Dolisie F01'))->firstOrFail()));
     expect($site->publication)->toBe(Publication::Brouillon)
         ->and($site->public_number)->toBeNull()
         ->and($site->latitude)->toBeNull()
         ->and($site->longitude)->toBeNull()
         ->and($site->surveyed_at)->toBeNull();
 
-    // Le catalogue ouvre bien la préparation sur un brouillon
+    // La liste mène au dossier du brouillon, d'où sa page se prépare.
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))
         ->get(route('admin.catalogue.index', ['recherche' => 'Dolisie']))
         ->assertOk()
-        ->assertSee(route('admin.rubriques.ma-page', $site), false)
-        ->assertSee(route('admin.catalogue.publier.voir', $site), false);
+        ->assertSee(route('admin.catalogue.site', $site), false);
+    $this->get(route('admin.catalogue.site', $site))->assertOk()->assertSee(route('admin.rubriques.site', [$site, 'enseignement']), false);
+    $this->get(route('admin.catalogue.publier.voir', $site))->assertOk();
 
     // Préparation du cycle primaire via l'éditeur partagé (sans horaire fictif)
     $this->actingAs($fondateur)->withSession(preuveDeSecondFacteur($fondateur))

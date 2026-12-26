@@ -7,9 +7,11 @@ use App\Enums\NiveauPage;
 use App\Enums\RubriquePublique;
 use App\Models\Campus;
 use App\Models\CampusFee;
+use App\Models\CampusMedia;
 use App\Models\CampusProgram;
 use App\Models\PageConfirmation;
 use App\Models\PublicationAgreement;
+use App\Models\SchoolMembership;
 use Illuminate\Database\Eloquent\Builder;
 
 /** Les listes d'écoles que l'administration peut ouvrir : le nombre et la liste viennent toujours du même filtre. */
@@ -18,7 +20,19 @@ final class ListesDuCatalogue
     public const LISTES = [
         'en_ligne' => 'Pages en ligne',
         'horaires' => 'Pages sans horaires', 'prix' => 'Pages sans prix', 'position' => 'Pages absentes de la carte',
-        'cycle' => 'Écoles sans niveau d’enseignement', 'confirmees' => 'Pages confirmées par l’école',
+        'cycle' => 'Écoles sans niveau d’enseignement', 'confirmees' => 'Pages confirmées par l’école', 'compte' => 'Écoles sans compte',
+    ];
+
+    /** Les filtres de l'écran « Écoles » : leur mot court, et ce qu'ils mettent dans l'adresse. */
+    public const FILTRES = [
+        'en_ligne' => ['En ligne', ['liste' => 'en_ligne']], 'brouillon' => ['Brouillons', ['statut' => 'brouillon']],
+        'horaires' => ['Sans horaires', ['liste' => 'horaires']], 'compte' => ['Sans compte', ['liste' => 'compte']],
+    ];
+
+    /** Utiles de temps en temps : ils restent repliés. */
+    public const FILTRES_RARES = [
+        'prix' => ['Sans prix', ['liste' => 'prix']], 'position' => ['Absentes de la carte', ['liste' => 'position']], 'cycle' => ['Sans niveau', ['liste' => 'cycle']],
+        'confirmees' => ['Confirmées par l’école', ['liste' => 'confirmees']], 'retiree' => ['Retirées', ['statut' => 'retiree']],
     ];
 
     public function __construct(private NiveauDePage $niveaux) {}
@@ -38,31 +52,39 @@ final class ListesDuCatalogue
      */
     public function garder(Builder $sites, string $liste): Builder
     {
-        // Un brouillon peut manquer de tout : seules les pages en ligne comptent, sauf pour le niveau, utile avant.
-        $liste === 'cycle' ? $sites->active() : $sites->publiques()->ouvert();
+        // Un brouillon peut manquer de tout : seules les pages en ligne comptent, sauf pour le niveau et le compte, utiles avant.
+        in_array($liste, ['cycle', 'compte'], true) ? $sites->active() : $sites->publiques()->ouvert();
 
         return $this->selon($sites, $liste);
     }
 
-    /** Cette école est-elle concernée ? La même règle que la liste, même avant sa première publication. */
-    public function manque(Campus $site, string $liste): bool
+    /**
+     * Parmi ces écoles, lesquelles sont concernées ? La même règle que la liste, même avant une première publication.
+     *
+     * @param  list<string>  $ids
+     * @return list<string>
+     */
+    public function parmi(array $ids, string $liste): array
     {
-        return $this->selon(Campus::query()->whereKey($site->id), $liste, $site)->exists();
+        return array_values($this->selon(Campus::query()->whereKey($ids), $liste, $ids)->pluck('campuses.id')->all());
     }
 
     /**
      * @param  Builder<Campus>  $sites
+     * @param  list<string>|null  $ids  Toutes les écoles, sans précision.
      * @return Builder<Campus>
      */
-    private function selon(Builder $sites, string $liste, ?Campus $seul = null): Builder
+    private function selon(Builder $sites, string $liste, ?array $ids = null): Builder
     {
         return match ($liste) {
             'en_ligne' => $sites,
             'horaires' => $sites->whereJsonLength('shifts', 0)->whereDoesntHave('programs', fn (Builder $q) => $q->whereIn('id', $this->avecGroupeHoraire())),
             'prix' => $sites->whereDoesntHave('fees', fn (Builder $q) => $q->whereIn('id', CampusFee::query()->actifs()->select('campus_fees.id')))
-                ->whereNotIn('campuses.id', $this->prixAccordes($seul)),
+                ->whereNotIn('campuses.id', $this->prixAccordes($ids)),
             'position' => $sites->where(fn (Builder $q) => $q->whereNull('latitude')->orWhereNull('longitude')),
             'cycle' => $sites->whereDoesntHave('cycles', fn (Builder $q) => $q->whereNull('retired_at')),
+            'compte' => $sites->whereNotExists(SchoolMembership::query()->ouvrentUnCompte()->couvrantLeSiteLu()),
+            'photo' => $sites->whereDoesntHave('media', fn (Builder $q) => $q->whereIn('id', CampusMedia::query()->visibles()->whereIn('kind', CampusMedia::EN_TETE)->select('campus_media.id'))),
             'confirmees' => $sites->whereIn('campuses.id', $this->confirmees()),
             default => throw new \LogicException('Liste inconnue : '.$liste),
         };
@@ -76,10 +98,11 @@ final class ListesDuCatalogue
     }
 
     /** La grille d'un accord est chiffrée : sa date de fin ne se lit qu'ici, en une seule lecture.
+     * @param  list<string>|null  $ids
      * @return list<string> */
-    private function prixAccordes(?Campus $seul): array
+    private function prixAccordes(?array $ids): array
     {
-        return array_values(PublicationAgreement::query()->affiches()->where('section', RubriquePublique::Frais)->when($seul, fn ($q) => $q->where('campus_id', $seul?->id))->get()
+        return array_values(PublicationAgreement::query()->affiches()->where('section', RubriquePublique::Frais)->when($ids !== null, fn ($q) => $q->whereIn('campus_id', $ids ?? []))->get()
             ->reject(fn (PublicationAgreement $accord): bool => $accord->expire())->pluck('campus_id')->all());
     }
 

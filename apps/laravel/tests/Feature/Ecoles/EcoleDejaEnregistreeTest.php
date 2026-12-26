@@ -34,7 +34,7 @@ function ecoleConnue(string $nom, string $ville = 'Pointe-Noire', ?string $quart
  */
 function nouvelleEcole(string $nom, array $champs = []): array
 {
-    return $champs + ['nom' => $nom, 'type' => 'privee', 'ville' => 'Pointe-Noire', 'quartier' => '', 'source_label' => 'Répertoire fictif', 'compare' => '1'];
+    return $champs + ['nom' => $nom, 'type' => 'privee', 'ville' => 'Pointe-Noire', 'quartier' => '', 'source_label' => 'Répertoire fictif'];
 }
 
 /** Les choix proposés à l'écran, dans l'ordre.
@@ -64,7 +64,7 @@ function releveDe(string $nom, array $champs = []): SchoolReport
 
 test('une autre écriture du même nom est montrée avant toute création', function (string $nom, array $champs = []) {
     $connue = ecoleConnue('École des Tourterelles');
-    $page = $this->from(route('admin.catalogue.index'))->followingRedirects()->post(route('admin.catalogue.creer'), nouvelleEcole($nom, $champs));
+    $page = $this->from(route('admin.catalogue.ajouter'))->followingRedirects()->post(route('admin.catalogue.creer'), nouvelleEcole($nom, $champs));
 
     expect(Institution::count())->toBe(1)->and(reponsesProposees($page))->toBe(['meme:'.$connue->id, 'site:'.$connue->id, 'autre']);
     $page->assertSeeText('École des Tourterelles')->assertSeeText('Tié-Tié, Pointe-Noire')->assertSeeText('nº '.$connue->public_number)->assertSeeText('en ligne')
@@ -109,15 +109,15 @@ test('« C’est la même » ouvre la fiche existante sans rien créer', functio
     expect(Institution::count())->toBe(1)->and(Campus::count())->toBe(1);
 });
 
-test('« Un autre site de cette école » mène à l’ajout, déjà rempli', function () {
+test('« Un autre lieu de cette école » mène à l’ajout, déjà rempli', function () {
     $connue = ecoleConnue('École des Tourterelles');
     $page = $this->followingRedirects()->post(route('admin.catalogue.creer'), nouvelleEcole('Ecole Tourterelle', ['quartier' => 'Loandjili', 'reponse' => 'site:'.$connue->id]));
-    $formulaire = HTMLDocument::createFromString($page->assertOk()->assertSeeText('Ajoute un site à École des Tourterelles')->getContent(), LIBXML_NOERROR);
-    expect($formulaire->querySelector('#c-ecole option[selected]')?->getAttribute('value'))->toBe($connue->institution_id)
-        ->and($formulaire->querySelector('#c-quartier')->getAttribute('value'))->toBe('Loandjili')
-        ->and($formulaire->querySelector('#c-source')->getAttribute('value'))->toBe('Répertoire fictif')->and(Campus::count())->toBe(1);
+    $formulaire = HTMLDocument::createFromString($page->assertOk()->assertSeeText('Ajoute un lieu à École des Tourterelles')->getContent(), LIBXML_NOERROR);
+    expect($formulaire->querySelector('#ajouter [name="institution_id"]')?->getAttribute('value'))->toBe($connue->institution_id)
+        ->and($formulaire->querySelector('#quartier')->getAttribute('value'))->toBe('Loandjili')
+        ->and($formulaire->querySelector('#source_label')->getAttribute('value'))->toBe('Répertoire fictif')->and(Campus::count())->toBe(1);
 
-    $ajout = ['institution_id' => $connue->institution_id, 'ville' => 'Pointe-Noire', 'compare' => '1'];
+    $ajout = ['institution_id' => $connue->institution_id, 'ville' => 'Pointe-Noire'];
     // Un site de l'école est déjà dans cette ville, et le quartier manque : il faut répondre.
     $this->post(route('admin.catalogue.creer'), $ajout)->assertSessionHasErrors('reponse');
     $this->post(route('admin.catalogue.creer'), $ajout + ['quartier' => 'Loandjili'])->assertSessionHasNoErrors();
@@ -129,7 +129,7 @@ test('« Non » demande une raison, la garde sans donnée personnelle, et ne cr�
     $url = route('admin.catalogue.creer');
     $envoi = nouvelleEcole('Les Tourterelles', ['ville' => 'Dolisie', 'reponse' => 'autre', 'vues' => [$connue->id]]);
     foreach (['', '  ', 'Appeler le 06 000 00 10', 'écrire à direction@example.test'] as $raison) {
-        $page = $this->from(route('admin.catalogue.index'))->followingRedirects()->post($url, $envoi + ['raison' => $raison]);
+        $page = $this->from(route('admin.catalogue.ajouter'))->followingRedirects()->post($url, $envoi + ['raison' => $raison]);
         expect(reponsesProposees($page))->toContain('autre');
     }
     expect(Institution::count())->toBe(1);
@@ -148,7 +148,7 @@ test('le même nom au même lieu ne se crée jamais, même si la fiche connue vi
     expect($connue->registration_key)->toBeNull();
     $reponse = ['reponse' => 'autre', 'raison' => 'Une autre école', 'vues' => [$connue->id]];
 
-    $page = $this->from(route('admin.catalogue.index'))->followingRedirects()
+    $page = $this->from(route('admin.catalogue.ajouter'))->followingRedirects()
         ->post(route('admin.catalogue.creer'), nouvelleEcole('ECOLE DES TOURTERELLES', ['quartier' => 'Tie-Tie'] + $reponse));
     $page->assertSeeText('Le nom et le lieu sont exactement les mêmes.');
     expect(reponsesProposees($page))->toBe(['meme:'.$connue->id, 'site:'.$connue->id]);
@@ -159,9 +159,9 @@ test('le même nom au même lieu ne se crée jamais, même si la fiche connue vi
     expect(Institution::count())->toBe(1)->and($releve->refresh()->status)->toBe('soumis');
 });
 
-test('un statut oublié se demande avec les mots de l’écran', function () {
+test('un type oublié se demande avec les mots de l’écran', function () {
     $this->post(route('admin.catalogue.creer'), nouvelleEcole('', ['type' => '']))->assertSessionHasErrors([
-        'nom' => 'Écris le nom de l’école, ou choisis un établissement existant.', 'type' => 'Choisis le statut de l’école.',
+        'nom' => 'Écris le nom de l’école.', 'type' => 'Choisis le type d’école.',
     ]);
 });
 
@@ -211,7 +211,7 @@ test('depuis un relevé, chaque réponse mène au bon geste', function () {
 
     // La ville peut manquer : dire « la même » n'en a pas besoin.
     $this->followingRedirects()->post($url, ['ville' => '', 'reponse' => 'meme:'.$connue->id] + $saisie)->assertOk()->assertSeeText('Rattacher à cette fiche')->assertSee('value="'.$connue->id.'"', false);
-    $ajout = $this->followingRedirects()->post($url, ['reponse' => 'site:'.$connue->id] + $saisie)->assertOk()->assertSeeText('Ajouter un site à École des Tourterelles');
+    $ajout = $this->followingRedirects()->post($url, ['reponse' => 'site:'.$connue->id] + $saisie)->assertOk()->assertSeeText('Ajouter un lieu à École des Tourterelles');
     $formulaire = HTMLDocument::createFromString($ajout->getContent(), LIBXML_NOERROR);
     expect($formulaire->querySelector('#fiche-ville')->getAttribute('value'))->toBe('Dolisie')->and($formulaire->querySelector('#fiche-repere')->getAttribute('value'))->toBe('Portail vert')
         ->and($formulaire->querySelector('#fiche [name="cycles[]"][value="primaire"]')->hasAttribute('checked'))->toBeTrue()
@@ -230,7 +230,7 @@ test('l’écran montre cinq écoles au plus, les plus proches d’abord, avec l
     }
     $ici = ecoleConnue('Les Tourterelles');
     $media = CampusMedia::factory()->for($ici)->create(['kind' => 'signboard']);
-    $page = $this->from(route('admin.catalogue.index'))->followingRedirects()->post(route('admin.catalogue.creer'), nouvelleEcole('Ecole Tourterelle'));
+    $page = $this->from(route('admin.catalogue.ajouter'))->followingRedirects()->post(route('admin.catalogue.creer'), nouvelleEcole('Ecole Tourterelle'));
     $reponses = reponsesProposees($page);
     expect($reponses)->toHaveCount(11)->and($reponses[0])->toBe('meme:'.$ici->id);
     $page->assertSee(route('annuaire.media', [$ici->public_number, $media->refresh()->public_code, 'vignette']));
@@ -241,7 +241,7 @@ test('l’écran montre cinq écoles au plus, les plus proches d’abord, avec l
     $releve->forceFill(['campus_id' => $brouillon->id, 'status' => 'rattache'])->save();
     $photo = $releve->photos()->forceCreate(['role' => 'signboard', 'path' => 'releves/enseigne.webp', 'mime' => 'image/webp', 'size' => 10,
         'width' => 1200, 'height' => 800, 'taken_at' => now(), 'subjects' => [], 'sha256' => str_repeat('a', 64)]);
-    $this->from(route('admin.catalogue.index'))->followingRedirects()->post(route('admin.catalogue.creer'), nouvelleEcole('Les Manguiers'))
+    $this->from(route('admin.catalogue.ajouter'))->followingRedirects()->post(route('admin.catalogue.creer'), nouvelleEcole('Les Manguiers'))
         ->assertSee(route('admin.signalements.photo', [$releve, $photo]));
 });
 

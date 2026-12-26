@@ -52,10 +52,7 @@ it('F11.1 : saisie documentée sans compte -> brouillon -> 1re publication D1 sa
             'source_label' => 'Répertoire fictif F11',
             'source_reference' => 'F11-SIB-01',
             'source_date' => now('Africa/Brazzaville')->toDateString(),
-            'compare' => '1',
-        ])->assertRedirect(route('admin.catalogue.index'));
-
-    $site = Campus::query()->whereHas('institution', fn ($q) => $q->where('name', 'Collège Transversal F111'))->sole();
+        ])->assertRedirect(route('admin.catalogue.site', $site = Campus::query()->whereHas('institution', fn ($q) => $q->where('name', 'Collège Transversal F111'))->sole()));
     expect($site->publication)->toBe(Publication::Brouillon)->and($site->public_number)->toBeNull();
 
     // Ajout d'un cycle sur le brouillon

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pilotage;
 
+use App\Actions\Pages\NumeroPublic;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Enums\Publication;
 use App\Enums\RubriquePublique;
@@ -14,6 +15,7 @@ use App\Models\PublicationAgreement;
 use App\Support\Demandes\Place;
 use App\Support\Enseignement;
 use App\Support\TelephoneCongo;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -22,18 +24,18 @@ use Illuminate\Support\Str;
  */
 final class RubriquesDuDossier
 {
-    /** Le manque, et le geste qui le comble : nom, bouton, rubrique. */
+    /** Le manque, et le geste qui le comble : nom, bouton, rubrique, puis son mot court dans une liste. */
     public const MANQUES = [
-        'horaires' => ['Les horaires', 'Ajouter les horaires', 'enseignement'],
-        'prix' => ['Les prix', 'Ajouter les prix', 'frais'],
-        'contact' => ['Un numéro à appeler', 'Ajouter un numéro', 'telephone'],
-        'photo' => ['Une photo de l’école', 'Ajouter une photo', 'photos'],
+        'horaires' => ['Les horaires', 'Ajouter les horaires', 'enseignement', 'horaires'],
+        'prix' => ['Les prix', 'Ajouter les prix', 'frais', 'prix'],
+        'contact' => ['Un numéro à appeler', 'Ajouter un numéro', 'telephone', 'numéro'],
+        'photo' => ['Une photo de l’école', 'Ajouter une photo', 'photos', 'photo'],
     ];
 
     /** Prix et numéro ne paraissent qu'avec l'accord de l'école. */
     private const SOUS_ACCORD = ['frais', 'telephone'];
 
-    public function __construct(private ListesDuCatalogue $listes) {}
+    public function __construct(private ListesDuCatalogue $listes, private NumeroPublic $numero) {}
 
     /**
      * @param  array<string, mixed>  $publique
@@ -78,33 +80,31 @@ final class RubriquesDuDossier
     }
 
     /**
-     * @param  array<string, mixed>  $publique
      * @param  list<string>  $gestes
      * @param  array<string, string>  $attentes
      * @return array<string, array{titre: string, bouton: string, adresse: ?string, accord: bool, attente: ?string}>
      */
-    public function manques(Campus $site, array $publique, array $gestes, Place $ici, array $attentes): array
+    public function manques(Campus $site, array $gestes, Place $ici, array $attentes): array
     {
-        if ($site->publication === Publication::Retiree) {
-            return [];
-        }
-
         return array_map(fn (array $dit): array => ['titre' => $dit[0], 'bouton' => $dit[1], 'accord' => in_array($dit[2], self::SOUS_ACCORD, true),
-            'attente' => $attentes[$dit[2]] ?? null, 'adresse' => isset($attentes[$dit[2]]) ? null : $this->adresse($site, $dit[2], $gestes, $ici)], array_intersect_key(self::MANQUES, array_flip($this->absents($site, $publique))));
+            'attente' => $attentes[$dit[2]] ?? null, 'adresse' => isset($attentes[$dit[2]]) ? null : $this->adresse($site, $dit[2], $gestes, $ici)], array_intersect_key(self::MANQUES, array_flip($this->absentsParSite(collect([$site]))[$site->id])));
     }
 
     /**
-     * Ce qui manque aux familles, dans l'ordre où elles le cherchent : la même règle pour l'administration et pour l'école.
+     * Ce qui manque aux familles, dans l'ordre où elles le cherchent : la même règle pour une liste, un dossier et l'école.
+     * Une page retirée ne manque de rien. Le nombre de lectures ne dépend pas du nombre d'écoles.
      *
-     * @param  array<string, mixed>  $publique
-     * @return list<string>
+     * @param  Collection<int, Campus>  $sites
+     * @return array<string, list<string>>
      */
-    public function absents(Campus $site, array $publique): array
+    public function absentsParSite(Collection $sites): array
     {
-        return array_keys(array_filter([
-            'horaires' => $this->listes->manque($site, 'horaires'), 'prix' => $this->listes->manque($site, 'prix'),
-            'contact' => $publique['telephone'] === null, 'photo' => $publique['couverture'] === null,
-        ]));
+        $ids = array_values($sites->map(fn (Campus $site): string => $site->id)->all());
+        $manquent = $ids === [] ? [] : ['horaires' => $this->listes->parmi($ids, 'horaires'), 'prix' => $this->listes->parmi($ids, 'prix'),
+            'contact' => $this->numero->absents($sites), 'photo' => $this->listes->parmi($ids, 'photo')];
+
+        return $sites->mapWithKeys(fn (Campus $site): array => [$site->id => $site->publication === Publication::Retiree ? []
+            : array_keys(array_filter($manquent, fn (array $concernees): bool => in_array($site->id, $concernees, true)))])->all();
     }
 
     /** @param list<string> $gestes */

@@ -5,7 +5,7 @@
     $ouvert = in_array($item->status, ['soumis', 'precision', 'examen'], true);
     $titreDecision = match (true) {
         $site !== null => 'Comparer avec une fiche existante',
-        $ecole !== null => 'Ajouter un site à '.$ecole->name,
+        $ecole !== null => 'Ajouter un lieu à '.$ecole->name,
         $releve !== null => 'Créer l’école depuis ce relevé',
         default => 'Créer l’école',
     };

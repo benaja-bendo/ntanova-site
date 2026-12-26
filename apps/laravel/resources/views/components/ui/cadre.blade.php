@@ -19,7 +19,8 @@
         <x-ui.sortie/>
     </div>
 </div>
-@php($recherche = collect($cadre->groupes)->flatten(1)->firstWhere('cle', 'ecoles'))
+{{-- L'écran « Écoles » a son propre champ, qui garde aussi le filtre : jamais deux champs pareils. --}}
+@php($recherche = request()->routeIs('admin.catalogue.index') ? null : collect($cadre->groupes)->flatten(1)->firstWhere('cle', 'ecoles'))
 <header @class(['haut', 'haut-recherche' => $cadre->espace === 'admin' && $recherche])>
     {{-- La recherche ouvre le catalogue : seulement pour qui a l'entrée « Écoles ». --}}
     @if ($cadre->espace === 'admin' && $recherche)

@@ -26,7 +26,7 @@
 @endphp
 <x-mise-en-page :titre="($site->public_number ? 'Retour en ligne · ' : 'Première publication · ').$site->institution->name">
     <p>
-        <a class="lien-compte" href="{{ route('admin.catalogue.index') }}">Catalogue</a> ·
+        <a class="lien-compte" href="{{ route('admin.catalogue.index') }}">Écoles</a> ·
         <a href="{{ Place::garder(route('admin.rubriques.ma-page', $site)) }}">Compléter cette page</a>
     </p>
 

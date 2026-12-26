@@ -67,6 +67,7 @@ final class PublicationBrouillonController extends Controller
             'retenues' => $depassee ? collect() : $retenues,
             'fiche' => $element->fiche($campus, $depassee ? [] : $retenues),
             // La source, la date et le motif viennent du relevé : rien n'est redemandé.
+            'ecrit' => $this->dejaEcrit($propositions->first(), $campus),
             'releve' => $rapport ? ['reference' => RapprocherReleve::reference($rapport)] + $lire->handle($rapport) : null,
             'formationsAConfirmer' => ProgramProposal::query()->where('campus_id', $campus->id)->whereIn('status', ProgramProposal::EN_PREPARATION)->exists(),
             'diagnostic' => $diagnostic,
@@ -74,6 +75,22 @@ final class PublicationBrouillonController extends Controller
             'propositions' => $propositions,
             'peutLireReleves' => $request->user()->peutEnInterne('decider'),
         ]);
+    }
+
+    /**
+     * Ce que NTanova a déjà écrit pour cette page : la dernière préparation, sinon la source notée en ajoutant l'école.
+     *
+     * @return array<string, ?string>
+     */
+    private function dejaEcrit(?CampusPublicationProposal $derniere, Campus $site): array
+    {
+        // Une page déjà parue se justifie de nouveau : son ancienne raison ne vaut plus.
+        if ($derniere && $derniere->published_at === null) {
+            return ['source_date' => $derniere->source_date?->toDateString()] + $derniere->only(['source_origin', 'source_label', 'source_reference', 'scope_note', 'reason']);
+        }
+        $note = collect($site->provenance_notes)->last() ?? [];
+
+        return $derniere ? [] : ['source_origin' => $note['origin'] ?? null, 'source_label' => $note['source_label'] ?? null, 'source_reference' => $note['source_reference'] ?? null, 'source_date' => $note['source_date'] ?? null];
     }
 
     public function preparer(Request $request, string $site): RedirectResponse

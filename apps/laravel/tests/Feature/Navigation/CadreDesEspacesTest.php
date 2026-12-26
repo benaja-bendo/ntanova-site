@@ -74,7 +74,9 @@ test('chaque fonction interne voit seulement ce qu’elle peut ouvrir, et tout c
             continue;
         }
         $ouverte = ouvrirEnInterne($agent, route($nom))->status() === 200;
-        expect(in_array(route($nom), $proposees, true))->toBe($ouverte, $nom);
+        // Ajouter une école s'ouvre depuis la liste des écoles, pas depuis un menu.
+        $entree = $nom === 'admin.catalogue.ajouter' ? 'admin.catalogue.index' : $nom;
+        expect(in_array(route($entree), $proposees, true))->toBe($ouverte, $nom);
     }
 })->with([
     'administrateur' => ['administrateur', ['À traiter', 'Écoles', 'Relais', 'Messages', 'Publications', 'Accès', 'Historique', 'Trafic', 'Plus']],

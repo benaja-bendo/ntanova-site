@@ -7,7 +7,6 @@ use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Support\AdressesPubliques;
 use App\Support\Enseignement;
-use App\Support\TelephoneCongo;
 use Illuminate\Support\Str;
 
 final readonly class PresenterSite
@@ -21,7 +20,7 @@ final readonly class PresenterSite
     /** Vrai dans tous les cas : jamais eu d'accord, numéro masqué ou retiré. */
     public const SANS_CONTACT = 'Aucun numéro de cette école n’est publié sur NTanova.';
 
-    public function __construct(private ConfirmerFiche $confirmation, private DirectionJoignable $dialogue, private OffresPubliques $offres, private NumeroEnseigne $enseigne) {}
+    public function __construct(private ConfirmerFiche $confirmation, private DirectionJoignable $dialogue, private OffresPubliques $offres, private NumeroEnseigne $enseigne, private NumeroPublic $numero) {}
 
     /** @param array<string,string> $choix
      * @return array<string,mixed>
@@ -42,7 +41,6 @@ final readonly class PresenterSite
             ->where('institution_id', $site->institution_id)->where('section', 'photos')
             ->where('urgent', true)->pluck('target_key')->all();
         $retraits = $this->enseigne->retraits($site);
-        $estTelBloque = fn (?string $valeur): bool => $retraits->contains(fn (CampusSectionProposal $retrait): bool => TelephoneCongo::memesNumeros($retrait->target_key, $valeur));
 
         $logo = $ecole->media->reject(fn ($m) => in_array($m->id, $mediasMasques, true))->firstWhere('kind', 'logo');
         $mediasVisibles = $site->media->reject(fn ($m) => in_array($m->id, $mediasMasques, true));
@@ -71,20 +69,14 @@ final readonly class PresenterSite
         // Pour une fin ordinaire d'accord, A3 conserve le repli sur l'enseigne avec sa provenance et sans WhatsApp.
         $accordBrut = $public['rubriques']['telephone'] ?? null;
         $numAccord = $accordBrut['lignes'][0] ?? null;
-        if ($numAccord !== null && $estTelBloque($numAccord)) {
+        if ($numAccord !== null && $this->numero->bloque($numAccord, $retraits)) {
             $accord = null;
             unset($public['rubriques']['telephone']);
         } else {
             $accord = $accordBrut;
         }
 
-        $publicPhoneAutorise = ($site->public_phone_agreed_on && $site->public_phone && ! $estTelBloque($site->public_phone))
-            ? '+'.$site->public_phone
-            : null;
-        $autorise = $accord['lignes'][0] ?? $publicPhoneAutorise;
-
-        $enseigne = ($repli = $this->enseigne->public($site, $retraits)) !== null ? '+'.$repli : null;
-
+        ['autorise' => $autorise, 'enseigne' => $enseigne] = $this->numero->choisir($site, $accord['lignes'][0] ?? null, $retraits);
         $telephone = $autorise ?? $enseigne;
         $sourceTelephone = $autorise
             ? 'Publication autorisée le '.Enseignement::date($accord['date'] ?? $site->public_phone_agreed_on).'.'

@@ -76,9 +76,7 @@ class PublicationAgreement extends Model
     protected function aConfirmer(Builder $query): void
     {
         $query->where('source', self::NOTE)->whereNull('confirmed_at')->whereNull('closed_at')
-            ->whereHas('campus', fn (Builder $site) => $site->whereExists(SchoolMembership::query()->ouvrentUnCompte()
-                ->whereColumn('school_memberships.institution_id', 'campuses.institution_id')
-                ->where(fn ($q) => $q->whereNull('school_memberships.campus_id')->orWhereColumn('school_memberships.campus_id', 'campuses.id'))));
+            ->whereHas('campus', fn (Builder $site) => $site->whereExists(SchoolMembership::query()->ouvrentUnCompte()->couvrantLeSiteLu()));
     }
 
     /** NTanova l'a noté pour l'école : l'accord de l'école n'est pas passé par son espace. */

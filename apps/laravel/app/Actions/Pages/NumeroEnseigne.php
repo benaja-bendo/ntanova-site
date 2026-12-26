@@ -21,10 +21,11 @@ final readonly class NumeroEnseigne
      * Celui que la page montre dès qu'elle n'a plus de numéro donné par l'école ; null quand elle n'en montre aucun.
      *
      * @param  Collection<int, CampusSectionProposal>|null  $retraits  Les retraits déjà lus de ce site, pour ne pas les relire.
+     * @param  Collection<int, CampusSectionProposal>|null  $remplaces  De même, ceux que l'école a remplacés.
      */
-    public function public(Campus $site, ?Collection $retraits = null): ?string
+    public function public(Campus $site, ?Collection $retraits = null, ?Collection $remplaces = null): ?string
     {
-        return blank($site->signboard_phone) || ($retraits ?? $this->retraits($site))->isNotEmpty() || $this->remplace($site) ? null : $site->signboard_phone;
+        return blank($site->signboard_phone) || ($retraits ?? $this->retraits($site))->isNotEmpty() || $this->remplace($site, $remplaces) ? null : $site->signboard_phone;
     }
 
     /**
@@ -46,12 +47,21 @@ final readonly class NumeroEnseigne
             });
     }
 
-    /** Ce numéro d'enseigne est celui qu'une école a retiré, puis remplacé avant la décision de NTanova : il reste en base, jamais sur la page. */
-    private function remplace(Campus $site): bool
+    /** Ce numéro d'enseigne est celui qu'une école a retiré, puis remplacé avant la décision de NTanova : il reste en base, jamais sur la page.
+     * @param  Collection<int, CampusSectionProposal>|null  $remplaces */
+    private function remplace(Campus $site, ?Collection $remplaces): bool
     {
-        return CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', 'telephone')->where('urgent', true)
-            ->where('status', 'remplacee')->whereNull('published_at')->pluck('target_key')
-            ->contains(fn (string $numero): bool => TelephoneCongo::memesNumeros($numero, $site->signboard_phone));
+        return ($remplaces ?? $this->remplacesPour([$site->id]))->contains(fn (CampusSectionProposal $retrait): bool => TelephoneCongo::memesNumeros($retrait->target_key, $site->signboard_phone));
+    }
+
+    /**
+     * @param  list<string>  $ids
+     * @return Collection<int, CampusSectionProposal>
+     */
+    public function remplacesPour(array $ids): Collection
+    {
+        return CampusSectionProposal::query()->whereIn('campus_id', $ids)->where('section', 'telephone')->where('urgent', true)
+            ->where('status', 'remplacee')->whereNull('published_at')->get(['id', 'campus_id', 'target_key'])->toBase();
     }
 
     /** Un retrait urgent cache ce numéro, d'où qu'il vienne. */
@@ -67,7 +77,18 @@ final readonly class NumeroEnseigne
      */
     public function retraits(Campus $site): Collection
     {
-        return CampusSectionProposal::query()->where('campus_id', $site->id)->where('section', 'telephone')->where('urgent', true)
+        return $this->retraitsPour([$site->id]);
+    }
+
+    /**
+     * Les mêmes, pour plusieurs sites en une lecture.
+     *
+     * @param  list<string>  $ids
+     * @return Collection<int, CampusSectionProposal>
+     */
+    public function retraitsPour(array $ids): Collection
+    {
+        return CampusSectionProposal::query()->whereIn('campus_id', $ids)->where('section', 'telephone')->where('urgent', true)
             ->whereIn('status', self::TIENNENT)
             ->whereNotExists(PublicationAgreement::query()->whereColumn('campus_id', 'campus_section_proposals.campus_id')->where('section', 'telephone')
                 ->whereNotNull('published_at')->whereColumn('created_at', '>', 'campus_section_proposals.created_at')->toBase())

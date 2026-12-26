@@ -81,11 +81,11 @@ it('F04.1 : retrouve sans troncature au-delà de 200 établissements et 100 site
 
     // 1. Catalogue : l'établissement #211 (au-delà de 200) est trouvable sans accents et son brouillon sans numéro apparaît
     $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur))
-        ->get(route('admin.catalogue.index', ['recherche' => 'Tie-Tie', 'recherche_ecole' => 'Zenith']))
+        ->get(route('admin.catalogue.index', ['recherche' => 'Tie-Tie']))
         ->assertOk()
         ->assertSeeText('École Zénith de Tié-Tié')
-        ->assertSeeText('sans numéro public')
-        ->assertSeeText('brouillon');
+        ->assertSeeText('Brouillon');
+    $this->get(route('admin.catalogue.ajouter', ['recherche_ecole' => 'Zenith']))->assertOk()->assertSeeText('École Zénith de Tié-Tié');
 
     // 2. Missions : le site #111 (au-delà de 100, brouillon sans numéro) est trouvable par recherche de site
     $this->get(route('admin.missions.index', ['recherche_site' => 'Zenith']))
@@ -136,7 +136,6 @@ it('F04.2 : CatalogueController::creer applique le même contrôle de portée gl
         'institution_id' => $ecoleAvecDirecteur->id,
         'ville' => 'Pointe-Noire',
         'libelle' => 'Annexe Loandjili',
-        'compare' => '1',
     ])->assertSessionHasErrors('portee');
 
     // Avec case portee accepté
@@ -144,16 +143,14 @@ it('F04.2 : CatalogueController::creer applique le même contrôle de portée gl
         'institution_id' => $ecoleAvecDirecteur->id,
         'ville' => 'Pointe-Noire',
         'libelle' => 'Annexe Loandjili',
-        'compare' => '1',
         'portee' => '1',
-    ])->assertRedirect(route('admin.catalogue.index'))->assertSessionHasNoErrors();
+    ])->assertRedirect(route('admin.catalogue.site', Campus::query()->where('label', 'Annexe Loandjili')->sole()))->assertSessionHasNoErrors();
 
     // Même règle avec un titre de propriété global
     $this->post(route('admin.catalogue.creer'), [
         'institution_id' => $ecoleAvecPromoteur->id,
         'ville' => 'Brazzaville',
         'libelle' => 'Site Bacongo',
-        'compare' => '1',
     ])->assertSessionHasErrors('portee');
 
     // Recherche d'homonyme sans accent dans l'examen d'un signalement

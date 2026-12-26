@@ -111,13 +111,13 @@ test('catalogue admin : création brouillon anti-doublon et annuaire utilisateur
     $this->get(route('admin.catalogue.index', ['recherche' => 'Dolisie']))->assertOk()->assertSeeText($site->institution->name);
 
     $this->post(route('admin.catalogue.creer'), [
-        'nom' => 'Institut Technique du Niari', 'type' => 'privee', 'ville' => 'Dolisie', 'compare' => '1',
-    ])->assertRedirect(route('admin.catalogue.index'));
+        'nom' => 'Institut Technique du Niari', 'type' => 'privee', 'ville' => 'Dolisie',
+    ])->assertRedirect(route('admin.catalogue.site', Campus::query()->whereKeyNot($site->id)->sole()));
 
     // Doublon exact bloqué
     $ecole = Institution::query()->where('name', 'Institut Technique du Niari')->sole();
     $this->post(route('admin.catalogue.creer'), [
-        'institution_id' => $ecole->id, 'ville' => 'Dolisie', 'compare' => '1',
+        'institution_id' => $ecole->id, 'ville' => 'Dolisie',
     ])->assertSessionHasErrors('nom');
 
     // Utilisateurs admin (accès restreint au rôle acces)

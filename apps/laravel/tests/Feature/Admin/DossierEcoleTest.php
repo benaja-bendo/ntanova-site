@@ -136,13 +136,15 @@ test('un seul bouton plein, et il change avec l’état de l’école', function
     $sansCompte = ecoleATraiter();
     $avecCompte = ecoleATraiter();
     SchoolMembership::factory()->directeurDuSite($avecCompte)->create();
-    $brouillon = Campus::factory()->brouillon()->create(['city' => 'Dolisie']);
+    $vide = Campus::factory()->brouillon()->create(['city' => 'Dolisie']);
+    $brouillon = Campus::factory()->brouillon()->create(['city' => 'Dolisie', 'shifts' => ['matin']]);
     $retiree = ecoleATraiter(['publication' => 'retiree', 'retired_at' => now()]);
 
     expect(boutonsPleins($page = dossier($agent, $sansCompte)))->toBe(['Ajouter les horaires'])
         ->and(texteDe($page))->toContain('Rien n’attend ta décision ici')->toContain('tu complètes toi-même')
         ->and(boutonsPleins($page = dossier($agent, $avecCompte)))->toBe(['Préparer une correction'])
         ->and(texteDe($page))->toContain('l’école la confirme avant toute publication')
+        ->and(boutonsPleins(dossier($agent, $vide)))->toBe(['Ajouter les niveaux'])
         ->and(boutonsPleins(dossier($agent, $brouillon)))->toBe(['Préparer la première publication'])
         ->and(boutonsPleins($page = dossier($agent, $retiree)))->toBe(['Reprendre en brouillon'])
         ->and(texteDe($page))->toContain('les familles ne voient plus')->toContain('Ce que contenait la page')
@@ -209,12 +211,10 @@ test('le dossier ramène à la même ligne de « À traiter », ou à la recherc
 
     $liste = ouvrirEnInterne($agent, route('admin.catalogue.index', ['recherche' => (string) $premiere->campus->public_number, 'statut' => 'publiee']))->assertOk();
     $doc = HTMLDocument::createFromString($liste->getContent(), LIBXML_NOERROR);
-    foreach ($doc->querySelectorAll('main article a') as $a) {
-        $lien = trim($a->textContent) === 'Dossier complet' ? $a->getAttribute('href') : $lien;
-    }
+    $lien = $doc->querySelector('main [data-ecole]')->getAttribute('href');
     $retour = HTMLDocument::createFromString(ouvrirEnInterne($agent, $lien)->assertOk()->getContent(), LIBXML_NOERROR)->querySelector('.retour-a-traiter a');
     expect(trim($retour->textContent))->toBe('Écoles')
-        ->and($retour->getAttribute('href'))->toBe(route('admin.catalogue.index', ['recherche' => (string) $premiere->campus->public_number, 'statut' => 'publiee']));
+        ->and($retour->getAttribute('href'))->toBe(route('admin.catalogue.index', ['recherche' => (string) $premiere->campus->public_number, 'statut' => 'publiee']).'#ecole-'.$premiere->campus_id);
 
     // Ouvert par une adresse directe, ou avec une origine inventée : la liste des écoles, jamais une adresse reçue.
     $page = dossier($agent, $premiere->campus, ['ecoles' => ['recherche' => ['x'], 'liste' => 'https://ailleurs.test', 'page' => '-4'], 'place' => 'https://ailleurs.test']);
@@ -596,7 +596,7 @@ test('sans le droit de publier, le dossier ne propose ni retrait ni reprise', fu
 /* ---- Une école qui a un compte, et dont la page n'est pas en ligne ---- */
 
 test('page pas en ligne et école avec un compte : l’école devra confirmer, et le bouton mène à la préparation', function (string $role) {
-    $site = Campus::factory()->brouillon()->create(['city' => 'Dolisie']);
+    $site = Campus::factory()->brouillon()->create(['city' => 'Dolisie', 'shifts' => ['matin']]);
     SchoolMembership::factory()->directeurDuSite($site)->create();
     $page = dossier($agent = agentInterne($role), $site);
     expect(boutonsPleins($page))->toBe(['Préparer la première publication'])
@@ -837,10 +837,13 @@ test('l’écran d’une rubrique et celui des formations ramènent au dossier, 
     'les formations' => ['admin.formations.site', []],
 ]);
 
-test('la liste des écoles écrit chaque état de publication comme ses pastilles', function () {
+test('la liste des écoles dit chaque état de publication en français, avec une pastille', function () {
+    ecoleATraiter();
+    ecoleATraiter(['publication' => 'retiree', 'retired_at' => now()]);
+    Campus::factory()->brouillon()->create();
     $page = HTMLDocument::createFromString(ouvrirEnInterne(agentInterne('fondateur'), route('admin.catalogue.index'))->assertOk()->getContent(), LIBXML_NOERROR);
-    expect(collect($page->querySelectorAll('#cat-statut option'))->map(fn ($o) => trim($o->textContent))->all())
-        ->toBe(['Tous les statuts', 'brouillon', 'publiée', 'retirée']);
+    expect(collect($page->querySelectorAll('[data-ecole] .pastille-etat'))->map(fn ($o) => trim($o->textContent))->all())
+        ->toEqualCanonicalizing(['En ligne', 'Retirée', 'Brouillon']);
 });
 
 test('masquer en urgence ne se propose que pour une page en ligne', function () {

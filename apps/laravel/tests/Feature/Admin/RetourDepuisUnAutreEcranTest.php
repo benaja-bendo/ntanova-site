@@ -146,11 +146,11 @@ test('une école absente garde la place jusqu’à la création de l’école, p
     $message->forceFill(['versions' => [1 => ['content' => ['origine' => 'direct', 'nomEcole' => 'École Les Hirondelles', 'ville' => 'Oyo', 'repere' => 'Près du pont', 'reponse' => 'non'],
         'received_at' => now()->toIso8601String(), 'late' => false]]])->save();
     $ecran = suivie(appuyer($agent, ouvrirAilleurs($agent, ['filtre' => 'messages', 'demande' => $cle], 'Ouvrir le message'), 'Créer cette école'));
-    expect(lienDeRetour($ecran))->toContain('filtre=messages')->and($ecran->querySelector('#c-nom')->getAttribute('value'))->toBe('École Les Hirondelles');
-    $champs = ['nom' => 'École Les Hirondelles', 'ville' => 'Oyo', 'compare' => '1'];
-    $bouton = trim($ecran->querySelector('form[aria-labelledby="creer-site"] > button:last-of-type')->textContent);
+    expect(lienDeRetour($ecran))->toContain('filtre=messages')->and($ecran->querySelector('#nom')->getAttribute('value'))->toBe('École Les Hirondelles');
+    $champs = ['nom' => 'École Les Hirondelles', 'ville' => 'Oyo'];
+    $bouton = trim($ecran->querySelector('#ajouter > button:last-of-type')->textContent);
     $ecran = suivie(appuyer($agent, $ecran, $bouton, $champs));
-    expect(texteDe($ecran))->toContain('Choisis le statut de l’école')->and(lienDeRetour($ecran))->toContain('filtre=messages')->and(Campus::query()->count())->toBe(0);
+    expect(texteDe($ecran))->toContain('Choisis le type d’école')->and(lienDeRetour($ecran))->toContain('filtre=messages')->and(Campus::query()->count())->toBe(0);
     $page = suivie(appuyer($agent, $ecran, $bouton, $champs + ['type' => 'privee']));
     expect($page->querySelector('main .tout-fait, main [data-filtre]'))->not->toBeNull()->and(texteDe($page))->toContain('Ce message est clos.')
         ->and($message->refresh()->campus_id)->not->toBeNull();

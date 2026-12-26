@@ -256,6 +256,15 @@ class SchoolMembership extends Model
             });
     }
 
+    /** La même portée que « covering », pour le site que lit la requête autour.
+     * @param  Builder<SchoolMembership>  $query */
+    #[Scope]
+    protected function couvrantLeSiteLu(Builder $query): void
+    {
+        $query->whereColumn($this->qualifyColumn('institution_id'), 'campuses.institution_id')
+            ->where(fn (Builder $q) => $q->whereNull($this->qualifyColumn('campus_id'))->orWhereColumn($this->qualifyColumn('campus_id'), 'campuses.id'));
+    }
+
     /**
      * Les mandats de direction portés par tout l'établissement (sans site).
      *

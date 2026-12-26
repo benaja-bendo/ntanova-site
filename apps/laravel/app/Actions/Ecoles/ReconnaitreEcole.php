@@ -109,7 +109,7 @@ final class ReconnaitreEcole
      */
     public function exiger(array $cherchee, array $champs): array
     {
-        DB::select('select pg_advisory_xact_lock(hashtextextended(?,0))', ['creation-ecole']);
+        self::attendreSonTour();
         $proches = $this->handle($cherchee);
         if ($proches === []) {
             return [];
@@ -135,8 +135,14 @@ final class ReconnaitreEcole
         return $proches;
     }
 
+    /** Les créations passent une par une, jusqu'à la fin de la transaction. */
+    public static function attendreSonTour(): void
+    {
+        DB::select('select pg_advisory_xact_lock(hashtextextended(?,0))', ['creation-ecole']);
+    }
+
     /**
-     * « C'est la même » ou « Un autre site de cette école » : la personne part ailleurs, rien ne se crée ici.
+     * « C'est la même » ou « Un autre lieu de cette école » : la personne part ailleurs, rien ne se crée ici.
      *
      * @return array{geste:string, site:Campus}|null
      */

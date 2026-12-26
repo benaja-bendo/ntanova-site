@@ -35,6 +35,7 @@ Route::middleware(['auth', 'verified', 'administration:decider', 'throttle:60,1'
 
     Route::prefix('/admin/catalogue')->name('admin.catalogue.')->controller(CatalogueController::class)->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::get('/ajouter', 'ajouter')->name('ajouter');
         Route::post('/', 'creer')->middleware('retour.a-traiter')->name('creer');
         Route::get('/sites/{site}', 'site')->whereUuid('site')->name('site');
     });

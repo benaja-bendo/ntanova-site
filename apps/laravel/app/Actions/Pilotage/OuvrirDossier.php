@@ -5,6 +5,7 @@ namespace App\Actions\Pilotage;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\NumeroEnseigne;
 use App\Actions\Pages\PresenterSite;
+use App\Actions\Pages\PublierBrouillon;
 use App\Enums\Publication;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
@@ -28,6 +29,9 @@ final class OuvrirDossier
 {
     public const ETATS = ['brouillon' => 'Page pas encore en ligne', 'publiee' => 'Page en ligne', 'retiree' => 'Page retirée'];
 
+    /** Le même état, en un mot dans une liste. */
+    private const COURTS = ['brouillon' => 'Brouillon', 'publiee' => 'En ligne', 'retiree' => 'Retirée'];
+
     private const TONS = ['brouillon' => 'incomplet', 'publiee' => 'publie', 'retiree' => 'incomplet'];
 
     public function __construct(
@@ -38,6 +42,7 @@ final class OuvrirDossier
         private PresenterSite $presenter,
         private RubriquesDuDossier $rubriques,
         private NumeroEnseigne $enseigne,
+        private PublierBrouillon $brouillon,
     ) {}
 
     /**
@@ -68,7 +73,7 @@ final class OuvrirDossier
         $blocage = $this->blocage($site, $gestes, $ici);
         // Ce qui bloque se dit avant toute saisie : aucun lien vers un écran qui refuserait à la fin.
         $corriger = $blocage === null ? $gestes : [];
-        $manques = $this->rubriques->manques($site, $publique, $corriger, $ici, $attentes);
+        $manques = $this->rubriques->manques($site, $corriger, $ici, $attentes);
         $place = array_filter(['page' => $lignes->currentPage() > 1 ? $lignes->currentPage() : null, 'dossier' => $site->id, 'venue' => $venue]);
 
         $chezEcole = $this->ecoles->pourSite($site, in_array('publier', $gestes, true));
@@ -105,7 +110,7 @@ final class OuvrirDossier
             'gestes' => $gestes,
             'retour' => $origine
                 ? ['adresse' => $origine->ligne(), 'libelle' => $origine->libelle()]
-                : ['adresse' => route('admin.catalogue.index', $ecoles), 'libelle' => 'Écoles'],
+                : ['adresse' => route('admin.catalogue.index', $ecoles).($ecoles ? '#ecole-'.$site->id : ''), 'libelle' => 'Écoles'],
         ];
     }
 
@@ -175,11 +180,25 @@ final class OuvrirDossier
     /** @return array{familles: string, libelle: string, ton: string, enLigne: bool} */
     private function etat(Campus $site): array
     {
-        $etat = $this->enLigne($site) || $site->publication !== Publication::Publiee ? $site->publication->value : Publication::Brouillon->value;
+        $etat = self::cleDEtat($site);
 
         return ['familles' => match ($etat) {
             'publiee' => 'Ce que voient les familles', 'retiree' => 'Ce que contenait la page', default => 'Ce que verront les familles'
         }, 'libelle' => self::ETATS[$etat], 'ton' => self::TONS[$etat], 'enLigne' => $this->enLigne($site)];
+    }
+
+    /** @return array{libelle: string, ton: string} */
+    public static function etatCourt(Campus $site): array
+    {
+        $etat = self::cleDEtat($site);
+
+        return ['libelle' => self::COURTS[$etat], 'ton' => self::TONS[$etat]];
+    }
+
+    /** Une page publiée sans numéro n'est pas encore en ligne. */
+    private static function cleDEtat(Campus $site): string
+    {
+        return $site->publication === Publication::Publiee && $site->public_number === null ? Publication::Brouillon->value : $site->publication->value;
     }
 
     private function enLigne(Campus $site): bool
@@ -229,6 +248,11 @@ final class OuvrirDossier
 
             if ($aReprendre) {
                 return $dire('La page n’est pas en ligne. La réponse de l’école et la suite sont juste dessous.');
+            }
+
+            if (! $this->brouillon->diagnostiquer($site)['criteres']['info_utile']) {
+                return $dire('Les familles ne voient pas encore cette école. Commence par ses niveaux, de la crèche au supérieur ; sa page se prépare ensuite.',
+                    new Geste('Ajouter les niveaux', $ici->sur(route('admin.rubriques.site', [$site, 'enseignement'])), lien: true));
             }
 
             return $dire($aUnCompte ? 'La page n’est pas en ligne. Prépare-la, puis envoie-la à l’école : elle doit la confirmer avant qu’elle paraisse.' : 'Les familles ne voient pas encore cette école.',

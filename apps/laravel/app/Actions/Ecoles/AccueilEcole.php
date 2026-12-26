@@ -3,7 +3,6 @@
 namespace App\Actions\Ecoles;
 
 use App\Actions\Pages\FaireConfirmerPage;
-use App\Actions\Pages\PresenterSite;
 use App\Actions\Pages\RefusRecus;
 use App\Actions\Pilotage\RubriquesDuDossier;
 use App\Actions\Rubriques\ElementRubrique;
@@ -56,7 +55,6 @@ final class AccueilEcole
         private ElementRubrique $element,
         private RefusRecus $refus,
         private RubriquesDuDossier $rubriques,
-        private PresenterSite $presenter,
         private PerimetreScolaire $perimetre,
     ) {}
 
@@ -301,9 +299,11 @@ final class AccueilEcole
     private function manques(SchoolMembership $mandat, Modeles $sites, array $modifiables, Collection $accords): array
     {
         $manques = [];
-        foreach ($sites->filter($this->enLigne(...)) as $site) {
+        $enLigne = $sites->filter($this->enLigne(...));
+        $absents = $this->rubriques->absentsParSite($enLigne->toBase());
+        foreach ($enLigne as $site) {
             $enCours = $this->rubriques->chezEcole($site);
-            foreach ($this->rubriques->absents($site, $this->presenter->handle($site, [])) as $cle) {
+            foreach ($absents[$site->id] as $cle) {
                 [, $bouton, $rubrique] = RubriquesDuDossier::MANQUES[$cle];
                 $accord = RubriquePublique::tryFrom($rubrique);
                 // Un numéro retiré en urgence laisse un manque : seul un numéro déjà donné le comble.

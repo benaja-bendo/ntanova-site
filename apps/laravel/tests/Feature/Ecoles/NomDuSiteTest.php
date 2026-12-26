@@ -96,7 +96,7 @@ test('l’équipe et l’administration distinguent deux lieux au même nom', fu
     $agent = agentInterne();
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
     $this->get(route('admin.invitations.index'))->assertOk()->assertSeeText('Moungali, Brazzaville · nº 700003');
-    $this->get(route('admin.catalogue.index'))->assertOk()->assertSeeText('nº 700003')->assertSeeText('Brazzaville · Moungali');
+    $this->get(route('admin.catalogue.index'))->assertOk()->assertSeeText('Moungali, Brazzaville · nº 700003');
     $this->get(route('admin.catalogue.site', $premier))->assertOk()->assertDontSeeText('Site sans nom');
 });
 
