@@ -4,6 +4,24 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+/**
+ * Site muet ou réseau trop faible : après deux secondes sans réponse, l'application gardée sur le téléphone s'ouvre au
+ * lieu d'une page blanche. La limite s'arrête dès que le serveur répond : une page qui arrive lentement n'est pas coupée.
+ * Recopié tel quel dans le service worker : ne rien y utiliser de l'extérieur.
+ */
+const limiteDOuverture = {
+  requestWillFetch: async ({ request, state }: { request: Request; state?: MapLikeObject }) => {
+    const controle = new AbortController();
+    state!.minuterie = setTimeout(() => controle.abort(), 2000);
+    return new Request(request, { signal: controle.signal });
+  },
+  fetchDidSucceed: async ({ response, state }: { response: Response; state?: MapLikeObject }) => {
+    clearTimeout(state!.minuterie);
+    return response;
+  },
+};
+type MapLikeObject = Record<string, ReturnType<typeof setTimeout>>;
+
 export default defineConfig(({ mode }) => {
   const laravel = process.env.VITE_API_DRIVER === 'laravel';
   const env = laravel ? process.env : loadEnv(mode, process.cwd(), 'VITE_');
@@ -71,7 +89,10 @@ export default defineConfig(({ mode }) => {
                       url.origin === self.location.origin &&
                       url.pathname === '/',
                     handler: 'NetworkOnly' as const,
-                    options: { precacheFallback: { fallbackURL: '/index.html' } },
+                    options: {
+                      precacheFallback: { fallbackURL: '/index.html' },
+                      plugins: [limiteDOuverture],
+                    },
                   },
                 ],
               }

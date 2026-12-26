@@ -17,8 +17,8 @@ export const adresses = () => ({
 });
 const utilisateur = (id: string): Utilisateur => ({ id, email: null });
 
-async function profil(): Promise<Etat> {
-  const { donnees } = await appeler<Etat>('moi', { delaiMs: 12000 });
+async function profil(delaiMs = 12000): Promise<Etat> {
+  const { donnees } = await appeler<Etat>('moi', { delaiMs });
   if (!donnees?.id || !donnees.csrf || !donnees.reference || donnees.statut !== 'actif') {
     throw new Error('Le service de collecte est indisponible.');
   }
@@ -66,6 +66,10 @@ export function resoudreFermeture() {
   return fermeture;
 }
 
+/** La page vient du téléphone (site muet ou trop lent), pas du serveur, qui aurait vérifié la connexion. */
+const ouverteDepuisLeTelephone = () =>
+  typeof document !== 'undefined' && document.querySelector('meta[name=hors-ligne]') !== null;
+
 async function ouvrir() {
   erreur = null;
   if (!(await resoudreFermeture())) {
@@ -75,7 +79,10 @@ async function ouvrir() {
   const ancien = await lireLiaison();
   try {
     if (!navigator.onLine) throw new ErreurReseau();
-    const courant = await profil();
+    // Site muet ou trop lent : une question courte, car un autre compte s'est peut-être connecté. Sans réponse, ce que ce
+    // compte a gardé s'ouvre comme hors ligne. Rien ne s'envoie alors avant que `etat()`, derrière, ait sa preuve.
+    const duTelephone = ouverteDepuisLeTelephone();
+    const courant = await profil(ancien && duTelephone ? 2500 : 12000);
     if (!(await ouvrirLiaison(courant.id, courant.reference, ancien))) {
       utiliser(null);
       erreur = 'La session a changé dans un autre onglet. Rouvrez la collecte.';
@@ -92,8 +99,7 @@ async function ouvrir() {
       if (
         encore?.etat === 'ouverte' &&
         encore.reference === ancien.reference &&
-        (!navigator.onLine ||
-          (typeof document !== 'undefined' && document.querySelector('meta[name=hors-ligne]')))
+        (!navigator.onLine || ouverteDepuisLeTelephone())
       ) {
         utiliser(null);
         onglet = ancien.reference;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { phraseFichesEnAttente } from '@/domain/compte';
 import { lienContact } from '@/domain/liens-demandes';
 import { type Utilisateur } from '@/domain/types';
@@ -234,6 +234,44 @@ export function Ouverture() {
         <p className="m-0 text-center text-muted-foreground" role="status">
           Ouverture de votre espace…
         </p>
+      </main>
+    </div>
+  );
+}
+
+/**
+ * Le temps que le serveur dise à qui est cette connexion. La page qu'il vient de servir peut être celle d'un autre
+ * compte : rien de ce que garde le téléphone ne se montre avant sa réponse. L'attente se dit, jamais une page vide.
+ */
+export function VerificationDuCompte() {
+  const [attente, setAttente] = useState<'courte' | 'dite' | 'longue'>('courte');
+  useEffect(() => {
+    const dire = setTimeout(() => setAttente('dite'), 400);
+    const proposer = setTimeout(() => setAttente('longue'), 6000);
+    return () => {
+      clearTimeout(dire);
+      clearTimeout(proposer);
+    };
+  }, []);
+  return (
+    <div className="ecran" aria-busy="true">
+      <main className="flex flex-1 flex-col justify-center gap-5 px-6 py-10">
+        {attente !== 'courte' && (
+          <>
+            <img src="/favicon.svg" alt="NTanova" width={48} height={37} />
+            <p className="m-0" role="status">
+              <strong>Nous vérifions votre compte.</strong> Vos fiches restent sur ce téléphone.
+            </p>
+          </>
+        )}
+        {attente === 'longue' && (
+          <>
+            <p className="m-0">Le réseau est lent. Vous pouvez attendre, ou recharger.</p>
+            <button className={classeBouton({ size: 'lg' })} onClick={() => location.reload()}>
+              Recharger
+            </button>
+          </>
+        )}
       </main>
     </div>
   );

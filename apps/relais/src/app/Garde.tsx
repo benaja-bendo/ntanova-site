@@ -16,6 +16,7 @@ import {
   LectureImpossible,
   Ouverture,
   PremiereConnexionHorsLigne,
+  VerificationDuCompte,
 } from '@/features/auth/Connexion';
 import { useCycleDeSynchro } from '@/hooks/useCycleDeSynchro';
 import { useMiseAJour } from '@/pwa/mise-a-jour';
@@ -42,7 +43,7 @@ export function Garde() {
   useCycleDeSynchro();
 
   if (!api || utilisateur === undefined || memoireLue === undefined) {
-    return <div className="ecran" aria-busy="true" />;
+    return <VerificationDuCompte />;
   }
 
   let contenu;

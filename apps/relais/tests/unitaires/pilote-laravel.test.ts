@@ -196,6 +196,30 @@ describe('la liaison hors ligne', () => {
     expect(await session.etat()).toBe('reconnecter');
     expect(await session.utilisateur()).toBeNull();
   });
+  it('site muet : s’ouvre vite sur ce que garde le téléphone, sans rien pouvoir envoyer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.stubGlobal('document', { querySelector: () => ({}) });
+    vi.stubGlobal('fetch', (_url: string, { signal }: RequestInit) => {
+      return new Promise((_, rejeter) =>
+        signal!.addEventListener('abort', () => rejeter(new DOMException('délai', 'AbortError'))),
+      );
+    });
+    try {
+      const { session, relais } = creerApiLaravel();
+      const ouverture = session.ouvrir?.();
+      while (vi.getTimerCount() === 0) await new Promise((r) => setImmediate(r));
+      await vi.advanceTimersByTimeAsync(2500);
+      expect((await ouverture)?.id).toBe('u1');
+      await expect(relais.envoyerReleve(releve, 'u1')).rejects.toBeInstanceOf(ErreurSession);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('page du téléphone, mais un autre compte connecté : rien de l’ancien ne s’ouvre', async () => {
+    vi.stubGlobal('document', { querySelector: () => ({}) });
+    simuler([json({ ...moi, id: 'u2', reference: 'suivante' })]);
+    expect((await creerApiLaravel().session.ouvrir?.())?.id).toBe('u2');
+  });
   it('une panne du service ne verrouille pas la collecte et ne laisse rien partir', async () => {
     const { session } = creerApiLaravel();
     simuler([json({ message: 'maintenance' }, 503), new Response('<html>Portail</html>')]);
