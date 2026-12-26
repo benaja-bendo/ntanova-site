@@ -60,7 +60,8 @@ const titreDeMission: Record<Valeur<'mission_kind'>, string> = {
 export function tachesEnPassant(manque: ManqueVisible[]): Taches {
   return {
     photo: manque.includes('photo'),
-    position: manque.includes('position'),
+    // Toujours prise : elle montre à NTanova que la visite a eu lieu devant cette école.
+    position: true,
     informations: true,
     direction: false,
     consigne: null,

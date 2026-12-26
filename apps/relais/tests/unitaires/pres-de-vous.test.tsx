@@ -183,6 +183,7 @@ describe('la fiche ouverte', () => {
     // La photo est déjà en ligne, et le relais n'a pas à entrer dans l'école.
     expect(erreursEtape1(fiche)).toEqual({});
     expect(erreursEtape3(fiche)).toEqual({});
+    expect(fiche.taches).toMatchObject({ photo: false, position: true, direction: false });
     act(() => racine.render(<EncartTaches fiche={fiche} />));
     expect(lire()).toContain('Il manque un repère écrit.');
     expect(boite.innerHTML).not.toMatch(/À faire/i);

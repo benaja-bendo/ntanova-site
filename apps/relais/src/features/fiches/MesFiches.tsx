@@ -41,7 +41,7 @@ import { IconeAlerte } from '@/components/ui/icones';
 type BadgeVariant = 'neutre' | 'attention' | 'succes' | 'danger';
 import { aller } from '@/lib/navigation';
 import { useRelais } from '@/stores/useRelais';
-import { commencerCorrection } from '@/services/actions-fiches';
+import { brouillonDuCompte, commencerCorrection } from '@/services/actions-fiches';
 import { EtatEnvoi } from '@/features/missions/Accueil';
 
 interface Ligne {
@@ -299,6 +299,7 @@ export function MesFiches() {
   });
   const recusLus = useRequete(() => lireMemoire('releves'));
   const paie = useRequete(async () => (await lireMemoire('paie')) ?? null);
+  const brouillon = useRequete(async () => !!(await brouillonDuCompte()));
   if (locales === undefined || recusLus === undefined || paie === undefined)
     return <ChargementEcran titre="Mes fiches" />;
   // 19/11 : avec le solde, les fiches que les versements couvrent (« payée ») ; sans (paie gardée avant la mise à jour),
@@ -382,7 +383,7 @@ export function MesFiches() {
               action={
                 lignes.length === 0 ? (
                   <Button size="lg" onClick={() => aller('ajouter/1')}>
-                    Ajouter une école
+                    {brouillon ? 'Reprendre la fiche en cours' : 'Ajouter une école'}
                   </Button>
                 ) : undefined
               }

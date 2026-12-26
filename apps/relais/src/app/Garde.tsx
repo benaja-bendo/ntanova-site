@@ -6,7 +6,7 @@
  */
 import { ComptePersonnel } from '@/features/auth/ComptePersonnel';
 import { useEffect } from 'react';
-import { Outlet } from 'react-router';
+import { Outlet, ScrollRestoration } from 'react-router';
 import { BandeauVersion } from '@/components/relais/composants';
 import { base, lireMemoire } from '@/db/base-locale';
 import {
@@ -71,6 +71,8 @@ export function Garde() {
     <>
       {nouvelleVersion && <BandeauVersion />}
       {contenu}
+      {/* Un nouvel écran s'ouvre en haut ; un retour retrouve sa place. */}
+      <ScrollRestoration />
     </>
   );
 }

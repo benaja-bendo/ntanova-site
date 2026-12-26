@@ -152,11 +152,14 @@ describe('l’accueil', () => {
 });
 
 describe('« Mes fiches » d’un relais tout neuf', () => {
-  it('sans filtre à zéro, avec le bouton pour commencer', async () => {
+  it.each([
+    [false, 'Ajouter une école'],
+    [true, 'Reprendre la fiche en cours'],
+  ])('sans filtre à zéro, avec le bouton pour commencer (%s)', async (brouillon, bouton) => {
     vi.doMock('@/hooks/useRequete', async () => {
-      const lectures = [[], [], null];
+      const lectures = [[], [], null, brouillon];
       let n = 0;
-      return { useRequete: () => lectures[n++ % 3] };
+      return { useRequete: () => lectures[n++ % 4] };
     });
     vi.doMock('@/features/missions/Accueil', () => ({ EtatEnvoi: () => null }));
     const { MesFiches } = await import('@/features/fiches/MesFiches');
@@ -170,7 +173,7 @@ describe('« Mes fiches » d’un relais tout neuf', () => {
     vi.doUnmock('@/hooks/useRequete');
     vi.doUnmock('@/features/missions/Accueil');
     expect(html).toContain('Aucune fiche pour le moment.');
-    expect(html).toContain('Ajouter une école');
+    expect(html).toContain(bouton);
     expect(html).not.toMatch(/\b0\b/);
   });
 });

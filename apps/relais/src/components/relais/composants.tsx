@@ -1,6 +1,7 @@
 /**
  * Les composants propres à l'espace relais (v2, planches du 13/11) ; le cadre des écrans principaux est dans `cadre.tsx`.
  */
+import { missionsEtPaie } from '@/config/env';
 import { titreDeLEcran, type FicheLocale } from '@/domain/fiche';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -70,7 +71,13 @@ export function EnteteEtape({
       <div className="flex items-center gap-1.5">
         <button
           type="button"
-          aria-label={etape === 1 ? 'Retour aux missions' : `Retour à l'étape ${etape - 1}`}
+          aria-label={
+            etape === 1
+              ? missionsEtPaie
+                ? 'Retour aux missions'
+                : 'Retour à l’accueil'
+              : `Retour à l'étape ${etape - 1}`
+          }
           onClick={() => aller(retour)}
           className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent p-0 text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
         >

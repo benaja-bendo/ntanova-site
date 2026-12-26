@@ -99,10 +99,7 @@ export function VueAccueil({
         )}
 
         {aCorriger.length > 0 && (
-          <section className="flex flex-col gap-2" aria-labelledby="titre-corriger">
-            <h2 id="titre-corriger" className="m-0 font-serif text-xl font-bold">
-              À corriger
-            </h2>
+          <section className="flex flex-col gap-2" aria-label="À corriger">
             {aCorriger.map((m) => (
               <CarteACorriger
                 key={m.id}
