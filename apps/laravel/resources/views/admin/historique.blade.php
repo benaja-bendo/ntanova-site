@@ -68,7 +68,7 @@
                     @if ($ligne['site'] && ! $siteFiltre)<p>@if ($dossier)<a href="{{ route('admin.catalogue.site', $ligne['site']) }}">{{ $ligne['site']->institution?->name }} · {{ $ligne['site']->nomEtVille() }}</a>@else{{ $ligne['site']->institution?->name }} · {{ $ligne['site']->nomEtVille() }}@endif</p>@endif
                     <p>{{ $ligne['phrase'] }}</p>
                     @if ($ligne['detail'] !== '')<p>{{ $ligne['detail'] }}</p>@endif
-                    @if ($ligne['pourquoi'] !== '')<p><strong>Pourquoi :</strong> {{ $ligne['pourquoi'] }}</p>@endif
+                    @if ($ligne['sansRaison'])<p>Aucune raison n’a été écrite.</p>@elseif ($ligne['pourquoi'] !== '')<p><strong>Pourquoi :</strong> {{ $ligne['pourquoi'] }}</p>@endif
                     @if ($ligne['ouvrir'])<p><a href="{{ Place::garder($ligne['ouvrir']) }}">Ouvrir pour corriger ou retirer</a></p>@endif
                     @if ($ligne['verifier'])
                         <form method="post" action="{{ $ligne['verifier'] }}">

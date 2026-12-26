@@ -56,8 +56,8 @@ final class Entretien
         $alertes = [];
         if ($this->enRetard('purge', 26 * 60)) {
             $echus = $this->echus()->count();
-            $alertes[] = 'Les vieux messages ne s’effacent plus tout seuls depuis plus d’un jour.'
-                .($echus > 0 ? ' '.Enseignement::nombre($echus, 'message aurait dû partir.', 'messages auraient dû partir.') : '');
+            $alertes[] = 'L’effacement automatique des anciens messages est en panne depuis plus d’un jour.'
+                .($echus > 0 ? ' '.Enseignement::nombre($echus, 'message devrait déjà être effacé.', 'messages devraient déjà être effacés.') : '');
         }
         if (! config('contributions.alerte')) {
             $alertes[] = 'Aucun e-mail ne prévient quand un message arrive. Reviens voir cette liste.';

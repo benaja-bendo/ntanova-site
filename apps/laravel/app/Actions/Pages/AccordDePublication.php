@@ -137,8 +137,7 @@ class AccordDePublication
                 ->where('section', 'telephone')->where('urgent', true)->whereIn('status', CampusSectionProposal::EN_COURS)
                 ->where('target_key', $item->payload['numero'])->exists() => 'Un retrait urgent de ce numéro est en cours. Termine-le ou refuse-le d’abord.',
             // Noté puis publié par la même personne, un numéro retiré reviendrait par une seule.
-            $item->section === RubriquePublique::Telephone && $item->confirmed_at === null && $item->author_id === $agent->id
-                && $this->enseigne->retire($site, $item->payload['numero']) => self::NUMERO_RETIRE,
+            $this->enseigne->attendQuelquUn($item, $site, $agent) => self::NUMERO_RETIRE,
             default => null,
         };
     }

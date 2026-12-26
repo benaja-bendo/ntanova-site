@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Pages\ChangerPublication;
+use App\Actions\Pilotage\LireHistorique;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -31,6 +32,12 @@ test('chaque ligne dit qui, quoi, quand et pourquoi, en phrases', function () {
     // Le dossier de l'école dit la même chose.
     ouvrirEnInterne($this->fondateur, route('admin.catalogue.site', $item->campus))->assertOk()
         ->assertSeeText('Mireille Fictive (école) a proposé ce changement. Paul Interne (NTanova) a refusé.')->assertSeeText('Pourquoi : Ce texte cite un élève.');
+});
+
+test('un accord annulé sans raison le dit, au lieu de se taire', function () {
+    $accord = accordNoteATraiter(false);
+    DB::table('publication_agreements')->where('id', $accord->id)->update(['status' => 'retire', 'closed_by' => $this->fondateur->id, 'closed_at' => now(), 'published_at' => null, 'answer' => null]);
+    ($this->voir)()->assertSeeText('a annulé l’accord')->assertSeeText('Aucune raison n’a été écrite.')->assertDontSeeText('Pourquoi :');
 });
 
 test('une demande annulée nomme la personne qui l’a annulée', function () {
@@ -72,6 +79,15 @@ test('on cherche une personne sans que son nom ni son adresse passent dans l’a
     // Qui ne voit pas les noms ne peut pas les deviner en cherchant.
     $relecteur = agentInterne('relecteur');
     $this->get(($this->chercher)(['personne' => 'mireille@exemple.test'], $relecteur)->headers->get('Location'))->assertSeeText('2 changements')->assertDontSee('name="personne"', false);
+});
+
+test('l’adresse e-mail ne se cherche qu’avec le droit de gérer les accès ; sans lui, le nom seul', function () {
+    $item = rubriqueATraiter('envoyee');
+    User::query()->findOrFail($item->author_id)->forceFill(['name' => 'Mireille Fictive', 'email' => 'mimi@exemple.test'])->save();
+    $trouver = fn (string $personne, User $lecteur): int => app(LireHistorique::class)->handle(['personne' => $personne, 'site' => '', 'ecole' => '', 'circuit' => '', 'statut' => '', 'urgent' => false, 'origine' => '', 'depuis' => '', 'jusqua' => ''], $lecteur)->total();
+    $relecteur = agentInterne('relecteur');
+    expect($trouver('mimi@exemple.test', $this->fondateur))->toBe(1)->and($trouver('mimi@exemple.test', $relecteur))->toBe(0)
+        ->and($trouver('@', $relecteur))->toBe(0)->and($trouver('fictive MIREILLE', $relecteur))->toBe(1);
 });
 
 test('l’école se cherche par son nom, et les dates sont celles qui s’affichent, à l’heure de Brazzaville', function () {

@@ -2,7 +2,9 @@
 
 namespace App\Support\Demandes;
 
+use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\ComparerAccord;
+use App\Actions\Pages\NumeroEnseigne;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Enums\RubriquePublique;
 use App\Models\Campus;
@@ -34,7 +36,8 @@ final readonly class SuiviAccord
         $autre = $item->author_id !== $acteur->id;
         $soumis = $item->status === 'soumis';
         $enAttente = in_array($item->status, PublicationAgreement::EN_ATTENTE, true);
-        $suite = $enAttente ? QuiAgit::accord($item, $acteur, $droits) : null;
+        $aDeux = $enAttente && app(NumeroEnseigne::class)->attendQuelquUn($item, $site, $acteur);
+        $suite = $enAttente ? QuiAgit::accord($item, $acteur, $droits + ['aDeux' => $aDeux]) : null;
         $principal = match ($enAttente ? $suite->geste : ($item->note() && $droits['publication'] ? 'ouvrir' : null)) {
             'ouvrir' => new Geste('Ouvrir cet accord', isset($droits['place']) ? $droits['place']->sur(route('admin.accords.site', [$site, $item->section])) : route('admin.accords.site', [$site, $item->section]), lien: true),
             'verifier' => new Geste('Accepter', $action, $envoi + ['geste' => 'verifier'], 'Vérifie la portée de l’accord et chaque valeur auprès du bon établissement.', ensuite: Geste::RESTE_A_PUBLIER),
@@ -44,11 +47,12 @@ final readonly class SuiviAccord
 
         return new self(
             demande: new Demande(
-                id: $item->id, titre: $item->section->titre(), etat: $item->etat(), pastille: $item->pastille(),
+                id: $item->id, titre: $item->section->titre(), etat: $aDeux ? MotsDEtat::mot('a_deux', false) : $item->etat(), pastille: $item->pastille(),
                 depuis: $item->note() ? 'Noté par NTanova' : 'Donné dans l’espace école',
                 reponse: $item->note() && $item->confirmed_at ? 'Confirmé par l’école le '.Enseignement::date($item->confirmed_at) : null,
                 ecole: ($droits['suffixe'] ?? '') === '' ? $site->institution->name : null, lieu: ($droits['suffixe'] ?? '') === '' ? Demande::lieu($site) : null,
                 comparaison: self::comparaison($item, $site),
+                detail: $aDeux ? AccordDePublication::NUMERO_RETIRE : null,
                 principal: $principal, attend: $suite?->attend,
             ),
             action: $action,

@@ -18,8 +18,6 @@ final class RelireAvantDAgir
 {
     public const CHANGEE = 'Ça a changé entre-temps. Rien n’a été enregistré : ce que tu as écrit est toujours là. Relis, puis recommence.';
 
-    public const PERDUE = 'Cette page de confirmation a déjà servi, ou a expiré. Regarde où en est l’accès avant de recommencer.';
-
     /** @param Closure(Request): Response $next */
     public function handle(Request $request, Closure $next): Response
     {
@@ -30,7 +28,7 @@ final class RelireAvantDAgir
         if ($cle !== null) {
             $lue = Relecture::lire($request, $cle);
             if ($lue === null || $lue['servie'] || $lue['action'] !== $request->url()) {
-                return redirect($lue['retour'] ?? route('admin.groupe', 'acces'))->withErrors(['relecture' => self::PERDUE]);
+                return Relecture::perdue($lue, $request->url());
             }
             if ($request->request->has('modifier')) {
                 return redirect(self::saisie($lue['retour'], $lue['champs']))->withInput($lue['champs']);

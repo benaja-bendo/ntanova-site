@@ -28,7 +28,7 @@ use Spatie\Activitylog\Models\Activity;
  *
  * @phpstan-type Decision array{id: int, site: string, action: string, acteur: string, date: string, titre: string, detail: string, ecole: bool, motif: string}
  * @phpstan-type Suivi CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement|CampusPublicationProposal
- * @phpstan-type Ligne array{quoi: string, detail: string, phrase: string, pourquoi: string, etat: string, pastille: string, quand: CarbonInterface, dit: string}
+ * @phpstan-type Ligne array{quoi: string, detail: string, phrase: string, pourquoi: string, sansRaison: bool, etat: string, pastille: string, quand: CarbonInterface, dit: string}
  */
 final class RaconterChangement
 {
@@ -101,13 +101,13 @@ final class RaconterChangement
 
     /**
      * @param  Decision  $une
-     * @return array{quoi: string, detail: string, phrase: string, pourquoi: string, etat: string, pastille: string}
+     * @return array{quoi: string, detail: string, phrase: string, pourquoi: string, sansRaison: bool, etat: string, pastille: string}
      */
     private function decision(array $une): array
     {
         $qui = $this->qui($une['acteur'], $une['ecole']);
 
-        return ['quoi' => $une['titre'], 'detail' => $une['detail'], 'pourquoi' => $this->publier ? $une['motif'] : '', 'pastille' => $une['action'] === 'rouvrir' ? 'pastille-attente' : 'pastille-incomplet',
+        return ['quoi' => $une['titre'], 'detail' => $une['detail'], 'pourquoi' => $this->publier ? $une['motif'] : '', 'sansRaison' => false, 'pastille' => $une['action'] === 'rouvrir' ? 'pastille-attente' : 'pastille-incomplet',
             'phrase' => match ($une['action']) {
                 'ancienne' => $qui.' l’a retiré de la page.',
                 'rouvrir' => $qui.' a repris la page en brouillon.',
@@ -123,12 +123,15 @@ final class RaconterChangement
 
     /**
      * @param  Suivi  $item
-     * @return array{quoi: string, detail: string, phrase: string, pourquoi: string, etat: string, pastille: string}
+     * @return array{quoi: string, detail: string, phrase: string, pourquoi: string, sansRaison: bool, etat: string, pastille: string}
      */
     private function suivi(object $item): array
     {
         return ['phrase' => self::enchainer(array_filter($item instanceof PublicationAgreement ? $this->accord($item) : $this->demande($item))),
-            'pourquoi' => $this->pourquoi($item), 'etat' => $item->etat(), 'pastille' => $item->pastille()] + match (true) {
+            'pourquoi' => $this->pourquoi($item),
+            // Annuler un accord avant la mise en ligne ne demande pas de raison : le dire vaut mieux que se taire.
+            'sansRaison' => $this->publier && $item instanceof PublicationAgreement && $item->note() && $item->status === 'retire' && $item->published_at === null && blank($item->answer),
+            'etat' => $item->etat(), 'pastille' => $item->pastille()] + match (true) {
                 $item instanceof CampusSectionProposal => ['quoi' => CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? 'Page', 'detail' => ContenuRubrique::detail($item)],
                 $item instanceof ProgramProposal => ['quoi' => 'Formations', 'detail' => ElementFormation::resume($item)],
                 $item instanceof PageProposal => ['quoi' => 'Horaires', 'detail' => PageProposal::libelle($item->shifts)],

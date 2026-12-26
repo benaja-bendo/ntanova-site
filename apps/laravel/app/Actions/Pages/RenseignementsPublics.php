@@ -4,6 +4,7 @@ namespace App\Actions\Pages;
 
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\Campus;
+use App\Models\CampusSectionProposal;
 use App\Support\Enseignement;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -90,9 +91,20 @@ final class RenseignementsPublics
                 $classes[$code] = $ligne['classe'];
             }
         }
-        $mot = $visible($site->statement_stated_on) ? $site->statement_body : null;
+        $mot = self::mot($site);
 
         return compact('echeance', 'inscriptions', 'actualites', 'agrements', 'equipements', 'capacites', 'classes', 'mot');
+    }
+
+    /** Le mot de la direction que lisent les familles. Un retrait urgent le cache aussitôt, sur toutes les pages de l'école. */
+    public static function mot(Campus $site): ?string
+    {
+        if (blank($site->statement_body) || blank($site->statement_stated_on) || $site->statement_stated_on > now('Africa/Brazzaville')->toDateString()) {
+            return null;
+        }
+
+        return CampusSectionProposal::query()->aSuivre()->where('institution_id', $site->institution_id)->where('section', 'mot_direction')->where('urgent', true)->exists()
+            ? null : $site->statement_body;
     }
 
     /**

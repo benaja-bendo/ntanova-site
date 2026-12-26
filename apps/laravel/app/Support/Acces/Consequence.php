@@ -23,6 +23,10 @@ final readonly class Consequence
         public bool $retire = false,
         /** Le bouton qui quitte la page sans rien changer. Pour annuler quelque chose, il ne commence pas lui aussi par « Annuler ». */
         public string $renoncer = 'Annuler, ne rien changer',
+        /** Le texte qui va partir, mot pour mot. */
+        public ?string $citation = null,
+        /** @var array{url: string, alt: string, nom: string, largeur: int, hauteur: int}|null  la photo qui va partir */
+        public ?array $image = null,
     ) {}
 
     /** @return array<string, mixed> */

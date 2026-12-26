@@ -172,6 +172,7 @@ final class SuivreRubrique
 
         if ($geste === 'approuver') {
             $conflit?->bloquer();
+            $this->representation->exigerCompteDuMot($item, $site);
             $this->origineActive($item);
         }
 

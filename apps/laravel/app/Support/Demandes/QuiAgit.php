@@ -2,6 +2,7 @@
 
 namespace App\Support\Demandes;
 
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\PublierBrouillon;
 use App\Enums\Publication;
 use App\Models\Campus;
@@ -54,6 +55,9 @@ final readonly class QuiAgit
         $peut = fn (string $droit): bool => (bool) ($droits[$droit] ?? false);
         $auteur = $item->author_id === $acteur->id;
         $enLigne = $site->publication === Publication::Publiee;
+        if ($item instanceof CampusSectionProposal && $item->section === 'mot_direction' && $item->operation === 'enregistrer' && ! $item->membership_id && ! ($droits['aUnCompte'] ?? true)) {
+            return new self(null, VerifierRepresentationSite::MOT_EN_ATTENTE);
+        }
         if (self::versEcole($item, $peut('ecoleConfirme'))) {
             return self::si($peut('relecture') && ($auteur || $peut('decision')), 'transmettre', self::TRANSMETTRE);
         }
@@ -130,6 +134,8 @@ final readonly class QuiAgit
         $autre = $item->author_id !== $acteur->id;
 
         return match (true) {
+            // Un numéro retiré, noté par cette personne : l'écran de l'accord s'ouvre, la publication attend quelqu'un.
+            ! empty($droits['aDeux']) => new self('ouvrir'),
             // Noté par NTanova : le fondateur le publie, ou une autre personne une fois que l'école a confirmé.
             $item->note() => match (true) {
                 $droits['publication'] && ($droits['peutPublierFondateur'] || ($item->confirmed_at !== null && $autre)) => new self('ouvrir'),

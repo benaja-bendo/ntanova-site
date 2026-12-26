@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\RetourEnLigne;
 use App\Actions\Pilotage\DemandesATraiter;
 use App\Actions\Rubriques\ProposerRubrique;
@@ -15,8 +16,13 @@ use App\Models\CampusSectionProposal;
 use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
 use App\Models\User;
+use Dom\HTMLDocument;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+require_once __DIR__.'/../Admin/demandes.php';
 
 /* Une personne vérifiée demande un retrait : il se fait depuis sa demande. Rien de retiré ne revient par une seule personne. */
 
@@ -230,6 +236,155 @@ test('une page retirée à la demande de sa direction ne revient pas par une seu
     $this->actingAs($this->admin)->withSession(preuveDeSecondFacteur($this->admin));
     $decider()->assertSessionHasNoErrors();
     expect($this->site->refresh()->publication)->toBe(Publication::Publiee);
+});
+
+/* Le nom d'une personne écrit dans le mot de la direction : il se retire depuis sa demande, comme un numéro ou une photo. */
+
+test('le mot de la direction se retire depuis une demande vérifiée, de toutes les pages de l’école', function () {
+    $mot = 'Bienvenue. Demandez Clarisse Exemple à l’accueil.';
+    $jour = now('Africa/Brazzaville')->toDateString();
+    $voisin = Campus::factory()->publiee()->for($this->site->institution)->create(['public_number' => 700651, 'public_slug' => 'flamboyants-sud', 'city' => 'Pointe-Noire', 'statement_body' => $mot, 'statement_stated_on' => $jour]);
+    $this->site->forceFill(['statement_body' => $mot, 'statement_stated_on' => $jour])->save();
+    ($this->page)()->assertSeeText($mot);
+
+    $demande = ($this->verifiee)($this->admin, 'personne');
+    ($this->lire)($this->admin, $demande)->assertSeeText('Le mot de la direction')->assertSeeText($mot)->assertSeeText('Retirer ce mot')->assertDontSeeText('La page ne montre plus rien');
+    ($this->agir)($this->admin, $demande, ['geste' => 'retirer', 'quoi' => 'mot_direction', 'cible' => 'mot'])->assertSessionHasNoErrors()
+        ->assertSessionHas('status', 'C’est caché : les familles ne voient plus le mot de la direction. Une autre personne doit confirmer ce retrait.');
+
+    // Caché tout de suite, partout, avant la deuxième personne.
+    ($this->page)()->assertDontSeeText('Clarisse Exemple');
+    $this->get($voisin->adressePublique().'/')->assertOk()->assertDontSeeText('Clarisse Exemple');
+    foreach ([$this->site, $voisin] as $lieu) {
+        ouvrirEnInterne($this->admin, route('admin.rubriques.ma-page', $lieu))->assertOk()->assertSeeText('Le mot de la direction n’est plus visible depuis');
+    }
+    $retrait = CampusSectionProposal::query()->sole();
+    expect($retrait)->status->toBe('envoyee')->section->toBe('mot_direction')->urgent->toBeTrue()->public_request_id->toBe($demande->id);
+
+    // La personne qui l'a caché ne le remet pas seule en annulant.
+    expect(fn () => app(SuivreRubrique::class)->agir($this->admin, $this->site->id, $retrait->id, null, ['geste' => 'annuler', 'revision' => 1]))->toThrow(ValidationException::class);
+    app(SuivreRubrique::class)->agir($this->fondateur, $this->site->id, $retrait->id, null, ['geste' => 'approuver', 'revision' => 1]);
+    app(PublierRubrique::class)->handle($this->fondateur, $this->site->id, $retrait->id, 2);
+    expect($this->site->refresh()->statement_body)->toBeNull()->and($voisin->refresh()->statement_body)->toBeNull()
+        // Une information personnelle peut être écrite ailleurs : la demande attend encore une relecture.
+        ->and($demande->refresh()->decision)->toBeNull();
+});
+
+test('le fondateur retire seul le mot demandé par une personne vérifiée, et personne ne le remet seul', function () {
+    $this->site->forceFill(['statement_body' => 'Demandez Clarisse Exemple.', 'statement_stated_on' => now('Africa/Brazzaville')->toDateString()])->save();
+    $demande = ($this->verifiee)($this->fondateur, 'personne');
+    ($this->agir)($this->fondateur, $demande, ['geste' => 'retirer', 'quoi' => 'mot_direction', 'cible' => 'mot'])->assertSessionHasNoErrors()
+        ->assertSessionHas('status', 'C’est retiré : les familles ne voient plus le mot de la direction. Relis la page avant de continuer.');
+    expect($this->site->refresh()->statement_body)->toBeNull()->and(CampusSectionProposal::query()->sole())->status->toBe('diffusee')->founder_exception->toBeTrue()
+        ->and(decrypt(DB::table('publication_decisions')->where('action', 'retrait_demande')->sole()->private_snapshot)['section'])->toBe('mot_direction');
+
+    // Le remettre : ni en l'écrivant, ni en publiant seul une demande déjà prête.
+    $remis = ['statement_body' => 'Demandez Clarisse Exemple.', 'statement_stated_on' => now('Africa/Brazzaville')->toDateString()];
+    expect(fn () => app(ProposerRubrique::class)->enregistrer($this->fondateur, $this->site->id, 'mot_direction', null, $remis))->toThrow(ValidationException::class);
+    $prete = rubriqueATraiter('envoyee', ['site' => $this->site, 'membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null, 'author_id' => $this->fondateur->id, 'target_key' => 'mot', 'payload' => ['apres' => $remis, 'touche_commun' => true]]);
+    expect(fn () => app(PublierRubrique::class)->publierParFondateur($this->fondateur, $this->site->id, $prete->id, 1, 'Remettre le mot'))->toThrow(Exception::class)
+        ->and(fn () => app(PublierRubrique::class)->handle($this->fondateur, $this->site->id, $prete->id, 1))->toThrow(Exception::class)
+        ->and($this->site->refresh()->statement_body)->toBeNull();
+});
+
+test('le mot ne se retire en urgence que depuis une demande vérifiée qui parle de cette école', function () {
+    $this->site->forceFill(['statement_body' => 'Demandez Clarisse Exemple.', 'statement_stated_on' => now('Africa/Brazzaville')->toDateString()])->save();
+    $this->actingAs($this->fondateur)->withSession(preuveDeSecondFacteur($this->fondateur));
+    $this->post(route('admin.rubriques.retrait-urgent', $this->site), ['rubrique' => 'mot_direction', 'cible' => 'mot', 'motif' => 'Raison fictive'])->assertSessionHasErrors('rubrique');
+    $retirer = fn (?PublicRequest $demande): CampusSectionProposal => app(ProposerRubrique::class)->retirerEnUrgence($this->fondateur, $this->site->id, 'mot_direction', 'mot', 'Raison fictive', null, $demande);
+    $ailleurs = ($this->verifiee)($this->fondateur, 'personne');
+    $ailleurs->forceFill(['campus_id' => Campus::factory()->publiee()->create()->id])->save();
+    foreach ([null, ($this->demande)('personne'), ($this->verifiee)($this->fondateur, 'photo'), $ailleurs] as $demande) {
+        expect(fn () => $retirer($demande))->toThrow(HttpException::class);
+    }
+    expect(CampusSectionProposal::query()->count())->toBe(0);
+});
+
+test('l’écran montre les autres textes et n’affirme jamais qu’une personne n’y est plus', function () {
+    $this->site->forceFill(['landmark' => 'Derrière la maison de Clarisse Exemple', 'curriculum_note' => 'Cours du soir avec Clarisse Exemple'])->save();
+    $demande = ($this->verifiee)($this->fondateur, 'personne');
+    ($this->lire)($this->fondateur, $demande)->assertDontSeeText('La page ne montre plus rien')->assertSeeText('NTanova ne peut pas savoir')
+        ->assertSeeText('Derrière la maison de Clarisse Exemple')->assertSee(route('admin.rubriques.site', [$this->site, 'localisation']), false)
+        ->assertSeeText('Cours du soir avec Clarisse Exemple')->assertSee(route('admin.rubriques.site', [$this->site, 'enseignement']), false);
+    ($this->agir)($this->fondateur, $demande, ['geste' => 'fait', 'relu' => '1'])->assertSessionHasNoErrors()
+        ->assertSessionHas('status', 'C’est noté : tu as relu la page, et l’information n’y est plus. Il reste à répondre à la personne.');
+});
+
+test('chaque photo se retire avec son nom, se voit à la relecture, et une deuxième se retire sans vérifier de nouveau', function () {
+    $photos = CampusMedia::factory()->for($this->site)->count(2)->create(['institution_id' => null, 'kind' => 'gallery']);
+    $demande = ($this->verifiee)($this->fondateur, 'photo');
+    ($this->lire)($this->fondateur, $demande)->assertSee('aria-label="Retirer cette photo : Photo de galerie'."\u{A0}".'1"', false)->assertSee('aria-label="Retirer cette photo : Photo de galerie'."\u{A0}".'2"', false);
+
+    $this->travel(5)->seconds();
+    $relue = $this->followingRedirects()->from(route('admin.messages.detail', $demande))
+        ->post(route('admin.messages.agir', $demande), ['version' => $demande->row_version, 'geste' => 'retirer', 'quoi' => 'photos', 'cible' => $photos[1]->id])->assertOk()
+        ->assertSee(route('annuaire.media', [$this->site->public_number, $photos[1]->public_code, 'apercu']), false)->assertSeeText('Photo de galerie'."\u{A0}".'2');
+    // La relecture d'un message reste dans « Messages ».
+    expect(HTMLDocument::createFromString($relue->getContent(), LIBXML_NOERROR)->querySelector('a[href="'.route('admin.messages.index').'"][aria-current]'))->not->toBeNull();
+
+    ($this->agir)($this->fondateur, $demande, ['geste' => 'retirer', 'quoi' => 'photos', 'cible' => $photos[1]->id])->assertSessionHasNoErrors();
+    ($this->lire)($this->fondateur, $demande)->assertDontSeeText('Retirer cette photo')->assertSeeText('Retirer autre chose');
+    $verification = $demande->refresh()->handling['removal'];
+    ($this->agir)($this->fondateur, $demande, ['geste' => 'autre_chose'])->assertSessionHasNoErrors();
+    expect($demande->refresh())->decision->toBeNull()->and($demande->handling['removal']['checked_at'])->toBe($verification['checked_at']);
+    ($this->lire)($this->fondateur, $demande)->assertSeeText('Une photo est déjà retirée.')->assertSeeText('Retirer cette photo')->assertDontSeeText('Vérifier la personne');
+    ($this->agir)($this->fondateur, $demande, ['geste' => 'retirer', 'quoi' => 'photos', 'cible' => $photos[0]->id])->assertSessionHasNoErrors();
+    expect(CampusMedia::query()->actifs()->count())->toBe(0)->and($demande->refresh()->decision)->toBe('retiree');
+    // Plus rien à retirer : la réponse seule.
+    ($this->lire)($this->fondateur, $demande)->assertDontSeeText('Retirer autre chose');
+});
+
+test('revenir sur une relecture déjà servie nomme le message et y ramène', function () {
+    $demande = ($this->verifiee)($this->fondateur);
+    $this->travel(5)->seconds();
+    $adresse = route('admin.messages.detail', $demande);
+    $relire = $this->from($adresse)->post(route('admin.messages.agir', $demande), ['version' => $demande->row_version, 'geste' => 'retirer', 'quoi' => 'telephone', 'cible' => NUMERO_RETIRE])->headers->get('Location');
+    $cle = basename($relire);
+    $this->post(route('admin.messages.agir', $demande), ['relecture' => $cle])->assertSessionHasNoErrors();
+    $attendu = '« Retirer ce numéro » : cette page de confirmation a déjà servi, ou a expiré. Regarde où en est ce message avant de recommencer.';
+    $this->get($relire)->assertRedirect($adresse)->assertSessionHasErrors(['relecture' => $attendu]);
+    $this->post(route('admin.messages.agir', $demande), ['relecture' => $cle])->assertRedirect($adresse)->assertSessionHasErrors(['relecture' => $attendu]);
+    // La session n'a plus rien : l'adresse suffit pour revenir au message, et une relecture inconnue ne parle pas d'accès.
+    $this->post(route('admin.messages.agir', $demande), ['relecture' => 'A'.substr($cle, 1).'x'])->assertRedirect($adresse)
+        ->assertSessionHasErrors(['relecture' => 'Cette page de confirmation a déjà servi, ou a expiré. Regarde où en est ce message avant de recommencer.']);
+    $this->get(route('admin.relire', str_repeat('A', 24)))->assertRedirect(route('admin'))
+        ->assertSessionHasErrors(['relecture' => 'Cette page de confirmation a déjà servi, ou a expiré. Regarde ce qui a changé avant de recommencer.']);
+});
+
+test('une fois le retrait fait, la liste, « À traiter » et le dossier disent qu’il reste à répondre', function () {
+    $demande = ($this->verifiee)($this->fondateur);
+    ouvrirEnInterne($this->fondateur, route('admin.messages.index'))->assertSeeText('Urgent');
+    ($this->agir)($this->fondateur, $demande, ['geste' => 'retirer', 'quoi' => 'telephone', 'cible' => NUMERO_RETIRE])->assertSessionHasNoErrors();
+
+    ouvrirEnInterne($this->fondateur, route('admin.messages.index'))->assertDontSeeText('Urgent')->assertSeeText('À répondre');
+    $file = app(DemandesATraiter::class)->lire($this->fondateur, $this->fondateur->gestesInternes());
+    expect($file['nombres'])->toMatchArray(['verifier' => 0, 'messages' => 1])->and($file['premierRetrait'])->toBeNull()
+        ->and($file['lignes']->items()[0])->etat->toBe('À répondre')->retrait->toBeFalse()->changement->toBe('Retrait fait. Il reste à répondre à la personne.');
+    foreach ([route('admin'), route('admin.catalogue.site', $this->site)] as $ecran) {
+        ouvrirEnInterne($this->fondateur, $ecran)->assertOk()->assertSeeText('Réponds à la personne, puis classe le message.')->assertDontSeeText(['Retrait demandé', 'À retirer de la page']);
+    }
+});
+
+test('un accord noté pour un numéro retiré attend une deuxième personne, hors de « À publier »', function () {
+    $demande = ($this->verifiee)($this->fondateur);
+    ($this->agir)($this->fondateur, $demande, ['geste' => 'retirer', 'quoi' => 'telephone', 'cible' => NUMERO_RETIRE])->assertSessionHasNoErrors();
+    $this->travel(1)->minutes();
+    $noter = route('admin.accords.noter', [$this->site, RubriquePublique::Telephone]);
+    $this->post($noter, ['preuve' => preuveDAccordSur(ouvrirEnInterne($this->fondateur, route('admin.accords.site', [$this->site, RubriquePublique::Telephone]))), 'numero' => NUMERO_RETIRE, 'accord_le' => now('Africa/Brazzaville')->toDateString(), 'accord_qui' => 'directeur', 'accord_canal' => 'appel', 'accord' => '1'])
+        ->assertSessionHasNoErrors()->assertSessionHas('status', 'Accord noté. Il attend une deuxième personne avant de paraître.');
+    $accord = PublicationAgreement::query()->sole();
+    $nombres = fn (User $qui): array => app(DemandesATraiter::class)->lire($qui, $qui->gestesInternes())['nombres'];
+
+    expect($nombres($this->fondateur)['publier'])->toBe(0);
+    foreach ([route('admin'), route('admin.catalogue.site', $this->site), route('admin.accords')] as $ecran) {
+        ouvrirEnInterne($this->fondateur, $ecran)->assertOk()->assertSeeText('En attente')->assertSeeText('Pour le remettre, il faut une deuxième personne')->assertSee(route('admin.accords.site', [$this->site, RubriquePublique::Telephone]), false);
+    }
+    // Une autre personne au rôle fondateur peut, elle, le publier.
+    $second = agentInterne('fondateur');
+    expect($nombres($second)['publier'])->toBe(1);
+    ouvrirEnInterne($second, route('admin'))->assertOk()->assertDontSeeText('Pour le remettre, il faut une deuxième personne');
+    app(AccordDePublication::class)->traiter($second, $accord->id, 'publier', $accord->revision);
+    expect($accord->refresh()->status)->toBe('diffuse');
 });
 
 function preuveDAccordSur(TestResponse $page): string

@@ -39,6 +39,8 @@ final class MotsDEtat
         'verifie' => ['Accepté, bientôt en ligne', 'À publier'],
         'verifie_note' => ['À confirmer', 'Noté, pas encore publié'],
         'verifie_confirme' => ['Confirmé, bientôt en ligne', 'Confirmé par l’école, à publier'],
+        // Le numéro avait été retiré : la personne qui a noté l'accord ne le publie pas seule.
+        'a_deux' => ['À confirmer', 'En attente'],
         'expire' => ['Accord expiré', 'Accord expiré'],
         'retire_avant' => ['Annulé avant publication', 'Annulé avant publication'],
         'refuse' => ['Refusé', 'Refusé'],

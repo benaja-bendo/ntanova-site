@@ -3,6 +3,7 @@
 namespace App\Actions\Pilotage;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Messages\Traiter;
 use App\Http\Middleware\RetourATraiter;
 use App\Models\AccessCase;
 use App\Models\Campus;
@@ -110,9 +111,10 @@ final class OuvrirDemande
      */
     private function message(string $id, string $phrase, Geste $lien, Place $place): array
     {
-        $message = PublicRequest::query()->select(['id', 'opened_at', 'row_version'])->findOrFail($id);
+        $message = PublicRequest::query()->select(['id', 'state', 'decision', 'reply_state', 'opened_at', 'row_version'])->findOrFail($id);
 
         return match (true) {
+            Traiter::reste($message) !== null => [$message->reply_state === 'a_faire' ? 'Réponds à la personne, puis classe le message.' : 'Il ne reste qu’à classer le message.', $lien],
             $message->opened_at !== null => ['Ce message est déjà ouvert. Relis-le, puis continue.', $lien],
             default => [$phrase, new Geste($lien->libelle, $place->sur(route('admin.messages.agir', $id)), ['geste' => 'ouvrir', 'version' => $message->row_version])],
         };

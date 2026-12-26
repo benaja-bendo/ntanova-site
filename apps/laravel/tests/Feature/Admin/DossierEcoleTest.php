@@ -153,7 +153,8 @@ test('un seul bouton plein, et il change avec l’état de l’école', function
 
 test('quand personne ne peut agir ici, le dossier dit qui doit agir', function () {
     $site = ecoleATraiter();
-    rubriqueATraiter('envoyee', ['site' => $site, 'author_id' => ($auteur = agentInterne('decideur'))->id, 'membership_id' => null]);
+    rubriqueATraiter('envoyee', ['site' => $site, 'author_id' => ($auteur = agentInterne('decideur'))->id, 'membership_id' => null,
+        'section' => 'admissions', 'payload' => ['avant' => null, 'apres' => ['admissions_note' => 'Sur dossier.', 'admissions_stated_on' => '2026-12-01']]]);
     $page = dossier($auteur, $site);
     expect(boutonsPleins($page))->toBe([])->and(texteDe($page))->toContain('Une autre personne doit décider.');
 

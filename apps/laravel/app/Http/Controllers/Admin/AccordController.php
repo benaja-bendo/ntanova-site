@@ -101,6 +101,7 @@ class AccordController extends Controller
             // Un retrait urgent masque le numéro tout de suite ; l'accord, lui, se clôt avec la deuxième décision.
             'masque' => $enLigne !== null && $rubrique === RubriquePublique::Telephone && $enseigne->masque($site, (string) $enLigne->payload['numero']),
             'ancienne' => $anciennes->lire($site, $rubrique),
+            'ancienneMasquee' => $rubrique === RubriquePublique::Telephone && filled($site->public_phone) && $enseigne->masque($site, $site->public_phone),
             'enseigneIdentique' => $enLigne?->note() && $rubrique === RubriquePublique::Telephone
                 && TelephoneCongo::memesNumeros($enseigne->public($site), $enLigne->payload['numero']),
             'anciens' => (clone $versions)->whereNotNull('closed_at')->paginate(10),
@@ -110,7 +111,7 @@ class AccordController extends Controller
         ]);
     }
 
-    public function noter(Request $request, Campus $site, RubriquePublique $rubrique, NoterAccord $noter): RedirectResponse
+    public function noter(Request $request, Campus $site, RubriquePublique $rubrique, NoterAccord $noter, NumeroEnseigne $enseigne): RedirectResponse
     {
         abort_unless($request->user()->peutEnInterne('publier_sans_compte'), 403);
         $retour = to_route('admin.accords.site', [$site, $rubrique]);
@@ -126,7 +127,8 @@ class AccordController extends Controller
         $accord = $noter->noter($request->user(), $site->id, $rubrique, $request->all());
         RetourATraiter::remplacer($request, 'accords.'.$accord->id);
 
-        return $retour->with('status', 'Accord noté. Relis ce que verront les familles, puis publie.');
+        return $retour->with('status', $enseigne->attendQuelquUn($accord, $site, $request->user())
+            ? 'Accord noté. Il attend une deuxième personne avant de paraître.' : 'Accord noté. Relis ce que verront les familles, puis publie.');
     }
 
     /** L'école demande d'ôter un prix ou un numéro repris de l'ancien site : aucun accord n'est noté pour cela. */

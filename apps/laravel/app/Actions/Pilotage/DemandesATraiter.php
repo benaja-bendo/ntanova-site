@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pilotage;
 
+use App\Actions\Pages\NumeroEnseigne;
 use App\Models\AccessCase;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -17,6 +18,7 @@ use App\Models\SchoolReport;
 use App\Models\User;
 use App\Support\Demandes\LigneATraiter;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as Requete;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -55,16 +57,16 @@ final class DemandesATraiter
     /** La place d'une demande. Aucun geste de NTanova ne la change, sauf « Mettre en attente ». */
     private const ORDRE = ['rang', 'pause', 'depuis', 'id'];
 
-    public function __construct(private LignesATraiter $lignes) {}
+    public function __construct(private LignesATraiter $lignes, private NumeroEnseigne $enseigne) {}
 
     /**
      * @param  key-of<self::FILTRES>|null  $filtre
      * @param  list<string>  $gestes
-     * @return array{nombres: array<string,int>, lignes: LengthAwarePaginator<int,LigneATraiter>, premierRetrait: ?string}
+     * @return array{nombres: array<string,int>, lignes: LengthAwarePaginator<int,LigneATraiter>, premierRetrait: ?string, enAttente: Collection<int,PublicationAgreement>}
      */
     public function lire(User $acteur, array $gestes, ?string $filtre = null, int $page = 1, ?Campus $site = null): array
     {
-        $file = $this->file($gestes, $this->messages($acteur), $site);
+        $file = $this->file($acteur, $gestes, $site);
         $nombres = array_fill_keys(array_keys(self::FILTRES), 0);
         foreach (DB::query()->fromSub($file, 'file')->selectRaw('filtre, count(*) as nombre')->groupBy('filtre')->get() as $compte) {
             $nombres[(string) $compte->filtre] = (int) $compte->nombre;
@@ -82,6 +84,7 @@ final class DemandesATraiter
                 'path' => $site ? route('admin.catalogue.site', $site) : route('admin'), 'query' => array_filter(['filtre' => $filtre]),
             ]),
             'premierRetrait' => $premier === null ? null : $premier->source.'.'.$premier->id,
+            'enAttente' => $this->enAttente($acteur, $gestes, $site),
         ];
     }
 
@@ -93,7 +96,7 @@ final class DemandesATraiter
     public function trouver(User $acteur, array $gestes, string $cle, ?Campus $site = null): ?LigneATraiter
     {
         [$source, $id] = explode('.', $cle, 2);
-        $trouvee = DB::query()->fromSub($this->file($gestes, $this->messages($acteur), $site), 'file')->where('source', $source)->where('id', $id)->get();
+        $trouvee = DB::query()->fromSub($this->file($acteur, $gestes, $site), 'file')->where('source', $source)->where('id', $id)->get();
 
         return $this->lignes->charger($trouvee, $acteur, $gestes)[0] ?? null;
     }
@@ -108,7 +111,7 @@ final class DemandesATraiter
     public function voisine(User $acteur, array $gestes, ?string $filtre, string $cle, ?Campus $site = null): ?string
     {
         [$source, $id] = explode('.', $cle, 2);
-        $file = $this->file($gestes, $this->messages($acteur), $site);
+        $file = $this->file($acteur, $gestes, $site);
         foreach (['>' => 'asc', '<' => 'desc'] as $cote => $sens) {
             $ici = DB::query()->fromSub($file, 'ici')->select(self::ORDRE)->where('source', $source)->where('id', $id);
             $voisine = $this->ranger(DB::query()->fromSub($file, 'file')->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))
@@ -131,9 +134,15 @@ final class DemandesATraiter
         return $file;
     }
 
-    private function messages(User $acteur): bool
+    /**
+     * Prêts, mais cette personne ne peut pas finir seule. Lus une fois : la liste, la demande ouverte et sa voisine demandent la même chose.
+     *
+     * @param  list<string>  $gestes
+     * @return Collection<int,PublicationAgreement>
+     */
+    private function enAttente(User $acteur, array $gestes, ?Campus $site): Collection
     {
-        return $acteur->traiteLesMessages();
+        return once(fn (): Collection => in_array('publier', $gestes, true) ? $this->enseigne->accordsEnAttente($acteur, $site) : new Collection);
     }
 
     /**
@@ -141,7 +150,7 @@ final class DemandesATraiter
      *
      * @param  list<string>  $gestes
      */
-    private function file(array $gestes, bool $messages, ?Campus $site): Requete
+    private function file(User $acteur, array $gestes, ?Campus $site): Requete
     {
         $peut = fn (string ...$suffisants): bool => array_intersect($suffisants, $gestes) !== [];
         $visibles = fn (array $parEtat): array => array_keys(array_filter($parEtat));
@@ -170,7 +179,9 @@ final class DemandesATraiter
                 ->whereIn('campus_id', $actif)->where(fn (Builder $q) => $q->whereNotIn('status', ['acceptee', 'confirmee'])->orWhereIn('campus_id', $enLigne)), 'formations', $etat, self::CORRECTION, $avecEcole(ProgramProposal::class, 'coalesce(proposed_at, created_at)')),
             $branche(PageProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'horaires', $etat, self::CORRECTION, $avecEcole(PageProposal::class)),
             $branche(PublicationAgreement::query()->whereIn('status', $visibles(['soumis' => $peut('decider'), 'verifie' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
-                ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->where('status', 'verifie')->select('id'))->whereIn('campus_id', $actif), 'accords', $etat, self::CORRECTION, 'coalesce(confirmed_at, created_at)'),
+                ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->where('status', 'verifie')->select('id'))
+                // Un numéro retiré ne se republie pas par la personne qui a noté l'accord : il est dans « En attente ».
+                ->whereNotIn('id', $this->enAttente($acteur, $gestes, $site)->modelKeys())->whereIn('campus_id', $actif), 'accords', $etat, self::CORRECTION, 'coalesce(confirmed_at, created_at)'),
             // Chez l'école, une page n'attend plus NTanova, sauf si elle a changé depuis : il faut alors la préparer de nouveau.
             $branche(CampusPublicationProposal::query()->where(fn (Builder $q) => $q
                 ->whereIn('status', $visibles(['preparee' => $peut('relire'), 'acceptee' => $peut('publier'), 'confirmee' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
@@ -193,11 +204,12 @@ final class DemandesATraiter
                 $branches[] = $branche(AccessCase::query()->dansLaFile($file)->whereIn('status', AccessCase::OUVERTES), $file, "'verifier'", self::ACCES);
             }
         }
-        if ($messages) {
+        if ($acteur->traiteLesMessages()) {
             // Le retrait lancé depuis un message attend une autre personne : une seule ligne, la sienne.
             $branches[] = $branche(PublicRequest::query()->whereNull('closed_at')->whereNull('spam_since')->whereNotExists(CampusSectionProposal::query()
                 ->whereColumn('public_request_id', 'public_requests.id')->whereIn('status', CampusSectionProposal::EN_COURS)->toBase()), 'messages',
-                "case when kind = 'retrait' then 'verifier' else 'messages' end", "case when kind = 'retrait' then ".self::RETRAIT.' else '.self::MESSAGE.' end', 'received_at', "state = 'en_attente'");
+                // Le retrait est décidé : il reste à répondre, comme pour un autre message.
+                "case when kind = 'retrait' and decision is null then 'verifier' else 'messages' end", "case when kind = 'retrait' and decision is null then ".self::RETRAIT.' else '.self::MESSAGE.' end', 'received_at', "state = 'en_attente'");
         }
 
         $union = array_shift($branches);

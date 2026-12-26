@@ -41,6 +41,7 @@ final class PublierRubrique
                 return;
             }
             $item->exigerDecision($revision);
+            $this->representation->exigerCompteDuMot($item, $site);
 
             $this->element->verrouillerCommun($item, $site);
             $this->element->conflit($item, $site)?->bloquerPublication();

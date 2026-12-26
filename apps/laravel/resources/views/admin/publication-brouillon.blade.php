@@ -65,6 +65,7 @@
                     <summary>{{ ContenuRubrique::resume($prop) }}</summary>
                     <x-comparaison :comparaison="app(ComparerRubrique::class)->handle($prop, $site)"/>
                     <x-alerte-enseigne :item="$prop"/>
+                    <x-photo-retiree :item="$prop" :site="$site"/>
                 </details>
             @endforeach
             @if ($preparee->snapshot['propositions_exclues'] ?? [])

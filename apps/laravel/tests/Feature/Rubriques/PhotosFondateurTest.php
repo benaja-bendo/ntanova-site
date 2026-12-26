@@ -15,11 +15,15 @@ use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
 use App\Models\SchoolReportPhoto;
+use App\Models\User;
+use App\Support\AdressesEcole;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /*
  * Une école sans compte : le fondateur habilité publie une photo seul, après avoir vu son cadrage.
@@ -280,6 +284,54 @@ it('ne remet pas seul en ligne une photo retirée en urgence, même avec d’aut
     app(PublierRubrique::class)->handle($autre, $this->site->id, $revient->id, $revient->refresh()->revision);
     expect(CampusMedia::query()->actifs()->count())->toBe(1);
 })->with(['telle quelle' => false, 'avec une zone cachée' => true]);
+
+it('avertit l’école puis NTanova quand une photo retirée à la demande d’une personne revient', function (bool $surDemande) {
+    $image = file_get_contents(creerImageTest()->getPathname());
+    $envoyer = function () use ($image): void {
+        ($this->envoyer)(['fichier' => UploadedFile::fake()->createWithContent('photo.png', $image)])->assertSessionHasNoErrors();
+    };
+    $envoyer();
+    ($this->publier)(($this->enAttente)())->assertSessionHasNoErrors();
+    $retrait = app(ProposerRubrique::class)->retirerEnUrgence($this->fondateur, $this->site->id, 'photos', CampusMedia::sole()->id, $surDemande ? CampusSectionProposal::SUR_DEMANDE.' La direction l’a confirmé.' : 'Photo floue', null);
+    $autre = agentInterne();
+    app(SuivreRubrique::class)->agir($autre, $this->site->id, $retrait->id, null, ['geste' => 'approuver', 'revision' => 1]);
+    app(PublierRubrique::class)->handle($autre, $this->site->id, $retrait->id, 2);
+    $phrase = 'Cette photo a été retirée à la demande d’une personne.';
+
+    $mandat = SchoolMembership::factory()->directeurDuSite($this->site)->create();
+    $envoyer();
+    $revient = CampusSectionProposal::query()->where('status', 'a_confirmer')->sole();
+    $voir = fn (User $qui, string $adresse, bool $interne) => $this->actingAs($qui)->withSession($interne ? preuveDeSecondFacteur($qui) : [])->get($adresse)->assertOk()->{$surDemande ? 'assertSeeText' : 'assertDontSeeText'}($phrase);
+    $voir($mandat->user, AdressesEcole::maPage($this->site, $mandat), false);
+    $voir($this->fondateur, $this->rubrique, true);
+    // Seule, la personne qui l'a écrite ne la publie pas.
+    expect(fn () => app(PublierRubrique::class)->handle($this->fondateur, $this->site->id, $revient->id, 1))->toThrow(ValidationException::class);
+
+    // L'école avec son compte, puis NTanova : deux personnes.
+    app(SuivreRubrique::class)->agir($mandat->user, $this->site->id, $revient->id, $mandat->id, ['geste' => 'confirmer', 'revision' => 1]);
+    $voir($this->fondateur, $this->rubrique, true);
+    app(PublierRubrique::class)->handle($this->fondateur, $this->site->id, $revient->id, 2);
+    expect(CampusMedia::query()->actifs()->count())->toBe(1);
+})->with(['demande d’une personne' => true, 'autre raison' => false]);
+
+it('refuse la même personne seule, même si la demande est déjà acceptée', function () {
+    $image = file_get_contents(creerImageTest()->getPathname());
+    $fichier = fn (): UploadedFile => UploadedFile::fake()->createWithContent('photo.png', $image);
+    ($this->envoyer)(['fichier' => $fichier()])->assertSessionHasNoErrors();
+    ($this->publier)(($this->enAttente)())->assertSessionHasNoErrors();
+    app(ProposerRubrique::class)->retirerEnUrgence($this->fondateur, $this->site->id, 'photos', CampusMedia::sole()->id, 'Un enfant se voit', null);
+    CampusSectionProposal::query()->where('operation', 'retirer')->sole()->forceFill(['status' => 'diffusee', 'decided_by' => agentInterne()->id, 'decided_at' => now(), 'published_by' => agentInterne()->id, 'published_at' => now()])->save();
+    CampusMedia::sole()->forceFill(['retired_at' => now()])->save();
+
+    ($this->envoyer)(['fichier' => $fichier()])->assertSessionHasNoErrors();
+    $revient = ($this->enAttente)();
+    expect(fn () => app(SuivreRubrique::class)->agir($this->fondateur, $this->site->id, $revient->id, null, ['geste' => 'approuver', 'revision' => 1]))->toThrow(HttpException::class);
+    ($this->publier)($revient)->assertSessionHasErrors(['demande' => PhotoRetiree::A_DEUX]);
+    // Acceptée par une autre personne : l'auteur ne publie toujours pas.
+    app(SuivreRubrique::class)->agir(agentInterne(), $this->site->id, $revient->id, null, ['geste' => 'approuver', 'revision' => 1]);
+    expect(fn () => app(PublierRubrique::class)->handle($this->fondateur, $this->site->id, $revient->id, 2))->toThrow(HttpException::class)
+        ->and(CampusMedia::query()->actifs()->count())->toBe(0);
+});
 
 it('cache une zone d’une photo de relevé sans toucher au relevé', function () {
     $releve = releveAvecPhotos($this->site);

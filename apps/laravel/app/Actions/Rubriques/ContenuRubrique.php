@@ -3,6 +3,7 @@
 namespace App\Actions\Rubriques;
 
 use App\Actions\Pages\ConflitElement;
+use App\Actions\Pages\RenseignementsPublics;
 use App\Actions\Reprise\GenererWebp;
 use App\Actions\Reprise\LireVitrine;
 use App\Enums\RubriquePublique;
@@ -238,7 +239,7 @@ final class ContenuRubrique
     public static function textesAvecNumero(Campus $site, string $numero): array
     {
         return array_keys(array_filter([
-            'le repère' => $site->landmark, 'la présentation des cours' => $site->curriculum_note, 'le mot de la direction' => $site->statement_body,
+            'le repère' => $site->landmark, 'la présentation des cours' => $site->curriculum_note, 'le mot de la direction' => RenseignementsPublics::mot($site),
         ], fn (?string $texte): bool => TelephoneCongo::detecterDansTexte($texte, $numero)));
     }
 
@@ -1143,7 +1144,7 @@ final class ContenuRubrique
     public static function detail(CampusSectionProposal $item, bool $entier = false): string
     {
         $apres = $item->payload['apres'] ?? null;
-        $prefixe = $item->urgent ? 'Urgent : ' : '';
+        $prefixe = $item->urgent ? 'Urgent · ' : '';
 
         return $prefixe.match ($item->section) {
             'identite' => ($apres['name'] ?? '').(! empty($apres['label']) ? ' — '.$apres['label'] : ''),
@@ -1154,7 +1155,7 @@ final class ContenuRubrique
             'mot_direction' => $item->operation === 'retirer' ? 'Retirer le mot de la direction' : Str::limit((string) ($apres['statement_body'] ?? ''), $entier ? PHP_INT_MAX : 60),
             'telephone' => 'Retirer le numéro '.(TelephoneCongo::lisible($item->payload['numero'] ?? $item->target_key) ?? 'public'),
             'photos' => $item->operation === 'retirer'
-                ? 'Retirer : '.(self::GENRES_MEDIA[$item->payload['kind'] ?? ''] ?? ($item->payload['kind'] === 'signboard' ? 'Enseigne' : 'Photo'))
+                ? 'Retirer · '.(self::GENRES_MEDIA[$item->payload['kind'] ?? ''] ?? ($item->payload['kind'] === 'signboard' ? 'Enseigne' : 'Photo'))
                     .(! empty($item->payload['caption']) ? ' — '.$item->payload['caption'] : '')
                 : (self::GENRES_MEDIA[$apres['kind'] ?? ''] ?? 'Photo').(! empty($apres['caption']) ? ' — '.$apres['caption'] : ''),
             'admissions' => ($item->operation === 'retirer' ? 'Retirer l’admission ' : 'Admission ').($item->target_key ?? ($apres['school_year'] ?? '')),
@@ -1162,12 +1163,12 @@ final class ContenuRubrique
                 $source = $item->operation === 'retirer' ? ($item->payload['avant'] ?? []) : ($apres ?? []);
                 $type = ($source['custom_kind'] ?? null) ?: (self::GENRES_AGREMENT[$source['kind'] ?? ''] ?? 'Référence');
 
-                return ($item->operation === 'retirer' ? 'Retirer : ' : '').$type.' · '.($source['reference'] ?? '');
+                return ($item->operation === 'retirer' ? 'Retirer · ' : '').$type.' · '.($source['reference'] ?? '');
             })(),
             'actualites' => (function () use ($item, $apres): string {
                 $source = $item->operation === 'retirer' ? ($item->payload['avant'] ?? []) : ($apres ?? []);
 
-                return ($item->operation === 'retirer' ? 'Retirer : ' : '').($source['title'] ?? 'Actualité');
+                return ($item->operation === 'retirer' ? 'Retirer · ' : '').($source['title'] ?? 'Actualité');
             })(),
             default => CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section,
         };

@@ -38,6 +38,8 @@
     @endif
 </section>
 
+@include('admin.a-traiter.en-attente', ['dossier' => true, 'lien' => $ici->sur(...)])
+
 @if ($chezEcole['reponses'] || $chezEcole['attente'])
     <section data-chez-ecole aria-labelledby="titre-chez-ecole">
         @if ($chezEcole['reponses'])

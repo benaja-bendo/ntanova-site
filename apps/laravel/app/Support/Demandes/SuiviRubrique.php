@@ -2,6 +2,7 @@
 
 namespace App\Support\Demandes;
 
+use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Pages\ConflitElement;
 use App\Actions\Pages\RetourEnLigne;
 use App\Actions\Pilotage\DemandesATraiter;
@@ -43,7 +44,7 @@ final readonly class SuiviRubrique
         public ?string $revient,
     ) {}
 
-    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string, place?: ?Place, aReprendre?: bool, entier?: bool} $droits */
+    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, aUnCompte?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string, place?: ?Place, aReprendre?: bool, entier?: bool} $droits */
     public static function pour(CampusSectionProposal $item, Campus $site, ?SchoolMembership $mandat, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => ! $mandat && ($droits[$droit] ?? false);
@@ -56,6 +57,9 @@ final readonly class SuiviRubrique
         $conflit = $ouverte ? $element->conflit($item, $site) : null;
         $retrait = $item->operation === 'retirer';
         // L'école répond dans son espace ; NTanova lit ici la même suite que dans sa liste.
+        if ($item->section === 'mot_direction' && ! $mandat && $ouverte) {
+            $droits['aUnCompte'] ??= app(VerifierRepresentationSite::class)->aUnCompte($site);
+        }
         $suite = $mandat || $conflit ? null : QuiAgit::correction($item, $site, $acteur, $droits);
         $aTransmettre = QuiAgit::versEcole($item, $peut('ecoleConfirme'));
         $aPublier = $suite?->geste === 'publier_seul';

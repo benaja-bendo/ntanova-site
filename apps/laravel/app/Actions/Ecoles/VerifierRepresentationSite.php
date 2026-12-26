@@ -5,6 +5,7 @@ namespace App\Actions\Ecoles;
 use App\Enums\PermissionEcole;
 use App\Enums\Publication;
 use App\Models\Campus;
+use App\Models\CampusSectionProposal;
 use App\Models\GovernanceCase;
 use App\Models\RepresentationRequest;
 use App\Models\SchoolInvitation;
@@ -40,6 +41,8 @@ final class VerifierRepresentationSite
     /** Le mot vient de la direction : sans compte, personne ne l'écrit à sa place. */
     public const MOT_SANS_COMPTE = 'Cette école n’a pas encore de compte. Ce mot vient de sa direction : NTanova ne l’écrit pas à sa place.';
 
+    public const MOT_EN_ATTENTE = 'Cette école n’a pas de compte. Ce mot vient de sa direction : il ne peut pas paraître sans elle. Annule cette demande.';
+
     /** Un accès suspendu ou à venir reste un compte : personne ne décide à la place de cette école. */
     public function aUnCompte(Campus $site): bool
     {
@@ -55,6 +58,14 @@ final class VerifierRepresentationSite
     private function enLigne(Campus $site): bool
     {
         return $site->publication === Publication::Publiee && $site->public_number !== null;
+    }
+
+    /** Un mot écrit par NTanova avant que cette règle existe attend encore : il ne paraît pas, il s'annule. */
+    public function exigerCompteDuMot(CampusSectionProposal $item, Campus $site): void
+    {
+        if ($item->section === 'mot_direction' && $item->operation === 'enregistrer' && $item->membership_id === null && ! $this->aUnCompte($site)) {
+            throw ValidationException::withMessages(['demande' => self::MOT_EN_ATTENTE]);
+        }
     }
 
     /** Une demande préparée quand l'école n'avait pas de compte ne se publie plus sans elle. */
@@ -163,7 +174,7 @@ final class VerifierRepresentationSite
      * Ce que demandent les écrans pour choisir un bouton : l'école confirme-t-elle, ou personne ne la représente-t-il ?
      *
      * @param  Collection<int,Campus>  $sites
-     * @return array<string,array{sansRepresentation: bool, ecoleConfirme: bool, ecoleConfirmePage: bool, blocage: ?string}>
+     * @return array<string,array{aUnCompte: bool, sansRepresentation: bool, ecoleConfirme: bool, ecoleConfirmePage: bool, blocage: ?string}>
      */
     public function parSite(Collection $sites): array
     {
@@ -171,6 +182,7 @@ final class VerifierRepresentationSite
         $bloquantes = $this->bloquantes($sites, $natures);
 
         return $sites->mapWithKeys(fn (Campus $site): array => [$site->id => [
+            'aUnCompte' => $natures[$site->id] === 'compte',
             'sansRepresentation' => $natures[$site->id] === null,
             'ecoleConfirme' => $natures[$site->id] === 'compte' && $this->enLigne($site),
             // Hors ligne, c'est la page entière qui passe par l'école ; un désaccord ouvert ferme ce chemin.

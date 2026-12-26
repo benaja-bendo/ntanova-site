@@ -288,7 +288,7 @@ test('vingt messages, candidatures et relevés ne coûtent pas une requête de p
 test('quand une autre personne doit décider, la ligne le dit et ne propose pas de décider', function () {
     $agent = agentInterne('administrateur');
     $site = ecoleATraiter();
-    $sienne = rubriqueATraiter('envoyee', ['site' => $site, 'author_id' => $agent->id, 'membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null]);
+    $sienne = rubriqueATraiter('envoyee', ['section' => 'admissions', 'payload' => ['avant' => null, 'apres' => ['admissions_note' => 'Sur dossier.', 'admissions_stated_on' => '2026-12-01']], 'site' => $site, 'author_id' => $agent->id, 'membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null]);
     $candidature = RelayApplication::factory()->create(['user_id' => $agent->id]);
     $autre = rubriqueATraiter('envoyee');
     $doc = HTMLDocument::createFromString(ouvrirEnInterne($agent, route('admin'))->assertOk()->getContent(), LIBXML_NOERROR);

@@ -15,11 +15,23 @@ final class PhotoRetiree
 
     public static function revient(CampusSectionProposal $item, Campus $site): bool
     {
+        return self::parmi($item, $site, surDemande: false);
+    }
+
+    /** Une personne vérifiée avait demandé ce retrait : l'école et NTanova le savent avant de dire oui. */
+    public static function surDemande(CampusSectionProposal $item, Campus $site): bool
+    {
+        return self::parmi($item, $site, surDemande: true);
+    }
+
+    private static function parmi(CampusSectionProposal $item, Campus $site, bool $surDemande): bool
+    {
         if ($item->section !== 'photos' || $item->operation !== 'enregistrer') {
             return false;
         }
         $retirees = CampusSectionProposal::query()->where('institution_id', $site->institution_id)->where('section', 'photos')
-            ->where('operation', 'retirer')->where('urgent', true)->whereIn('status', self::TIENNENT)->pluck('target_key')->all();
+            ->where('operation', 'retirer')->where('urgent', true)->whereIn('status', self::TIENNENT)->get()
+            ->filter(fn (CampusSectionProposal $retrait): bool => ! $surDemande || $retrait->surDemande())->pluck('target_key')->all();
         if ($retirees === []) {
             return false;
         }

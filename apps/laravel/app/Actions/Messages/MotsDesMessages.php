@@ -13,7 +13,7 @@ final class MotsDesMessages
     ];
 
     /** Les mêmes, courts, pour un filtre. */
-    public const FILTRES = ['retrait' => 'À retirer', 'erreur' => 'Erreurs', 'absente' => 'Écoles absentes', 'contact' => 'Autres messages'];
+    public const FILTRES = ['retrait' => 'Retraits', 'erreur' => 'Erreurs', 'absente' => 'Écoles absentes', 'contact' => 'Autres messages'];
 
     /** Dans une phrase : « À retirer de la page : une photo ». */
     public const RETRAITS = ['tel' => 'un numéro de téléphone', 'photo' => 'une photo', 'personne' => 'une information personnelle', 'fiche' => 'la page entière', 'autre' => 'un autre élément'];

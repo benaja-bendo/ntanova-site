@@ -25,7 +25,7 @@
         <section class="dossier" aria-labelledby="titre-lu">
             <div class="demande-titre">
                 <h2 id="titre-lu">{{ $message->kind === 'retrait' ? 'Ce qui est demandé' : 'Ce que dit le message' }}</h2>
-                <x-ui.etat :ton="$message->state === 'close' ? 'publie' : 'attente'">{{ Traiter::ETATS[$message->state] }}</x-ui.etat>
+                <x-ui.etat :ton="$message->state === 'close' ? 'publie' : 'attente'">{{ Traiter::reste($message) ?? Traiter::ETATS[$message->state] }}</x-ui.etat>
             </div>
             @if ($site)
                 <p><strong>École</strong><br><a href="{{ Place::garder(route('admin.catalogue.site', $site)) }}">{{ implode(' · ', array_filter([$site->institution?->name, $site->label, $site->city])) }}</a></p>
@@ -42,6 +42,13 @@
             @endforeach
             @if ($message->decision)
                 <p><strong>{{ Traiter::LIBELLES[$message->decision] ?? Traiter::DECISIONS[$message->kind][$message->decision] ?? 'Décision prise' }}</strong>@if (! empty($message->handling['decision_note']))<br>{{ $message->handling['decision_note'] }}@endif</p>
+            @endif
+            @if ($autreChose)
+                <form method="post" action="{{ $agir }}">
+                    @csrf
+                    <input type="hidden" name="version" value="{{ $message->row_version }}">
+                    <x-ui.bouton name="geste" value="autre_chose" second>Retirer autre chose</x-ui.bouton>
+                </form>
             @endif
             @if ($message->reply_state !== 'non_demandee' && ($message->reply_state !== 'a_faire' || ! $ouvert))
                 <p>{{ Traiter::REPONSES[$message->reply_state] }}@if ($message->replied_on) le {{ Enseignement::date($message->replied_on) }}@endif</p>

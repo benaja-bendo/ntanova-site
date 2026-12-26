@@ -415,11 +415,11 @@ final class MaPageController extends Controller
         $numeros = $this->enseigne->retraits($site)->pluck('id');
 
         return CampusSectionProposal::query()->aSuivre()->where('urgent', true)
-            ->where('institution_id', $site->institution_id)->whereIn('section', ['photos', 'telephone'])
+            ->where('institution_id', $site->institution_id)->whereIn('section', ['photos', 'telephone', 'mot_direction'])
             ->oldest()->get()->toBase()
-            ->filter(fn (CampusSectionProposal $retrait): bool => $retrait->section === 'photos' || $numeros->contains($retrait->id))
-            // Le logo est commun à tous les sites de l'établissement, le reste ne touche que ce site.
-            ->filter(fn (CampusSectionProposal $retrait): bool => $retrait->campus_id === $site->id
+            ->filter(fn (CampusSectionProposal $retrait): bool => $retrait->section !== 'telephone' || $numeros->contains($retrait->id))
+            // Le logo et le mot sont communs à tous les sites de l'établissement, le reste ne touche que ce site.
+            ->filter(fn (CampusSectionProposal $retrait): bool => $retrait->campus_id === $site->id || $retrait->section === 'mot_direction'
                 || ($retrait->section === 'photos' && ($retrait->payload['kind'] ?? null) === 'logo'));
     }
 
@@ -439,6 +439,9 @@ final class MaPageController extends Controller
             $le = $retrait->created_at->copy()->timezone('Africa/Brazzaville');
             $heure = $le->format("G\u{A0}\\h\u{A0}i");
             $depuis = $le->isSameDay(now('Africa/Brazzaville')) ? $heure : 'le '.Enseignement::date($le->toDateString()).' à '.$heure;
+            if ($retrait->section === 'mot_direction') {
+                return 'Le mot de la direction n’est plus visible depuis '.$depuis.'.';
+            }
             if ($retrait->section !== 'telephone') {
                 return (($retrait->payload['kind'] ?? null) === 'logo' ? 'Le logo retiré' : 'La photo retirée').' n’est plus visible depuis '.$depuis.'.';
             }

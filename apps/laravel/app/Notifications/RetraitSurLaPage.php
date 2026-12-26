@@ -16,7 +16,7 @@ class RetraitSurLaPage extends Notification implements ShouldQueue
 
     public int $tries = 4;
 
-    /** @param string $quoi « un numéro de téléphone », « une photo » ou « des prix ». */
+    /** @param string $quoi « un numéro de téléphone », « une photo », « le mot de la direction » ou « des prix ». */
     public function __construct(public string $etablissement, public string $quoi)
     {
         $this->afterCommit();

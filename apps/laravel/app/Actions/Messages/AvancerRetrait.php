@@ -2,6 +2,7 @@
 
 namespace App\Actions\Messages;
 
+use App\Actions\Pages\RenseignementsPublics;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Models\Campus;
 use App\Models\CampusMedia;
@@ -28,7 +29,7 @@ final readonly class AvancerRetrait
 
     public static function concerne(PublicRequest $message, string $rubrique): bool
     {
-        return in_array($rubrique, self::PORTEE[$message->contenu()['aRetirer'] ?? ''] ?? ['telephone', 'photos'], true);
+        return in_array($rubrique, self::PORTEE[$message->contenu()['aRetirer'] ?? ''] ?? ['telephone', 'photos', 'mot_direction'], true);
     }
 
     /** Le retrait que cette demande a lancé, et qu'une autre personne doit confirmer. */
@@ -57,9 +58,11 @@ final readonly class AvancerRetrait
     {
         $site = $this->site($message);
 
-        return $site !== null && $this->faits($message)->contains(fn (CampusSectionProposal $retrait): bool => $retrait->section === 'telephone'
-            ? in_array($retrait->target_key, ContenuRubrique::numerosAffiches($site), true)
-            : CampusMedia::query()->visibles()->whereKey($retrait->target_key)->exists());
+        return $site !== null && $this->faits($message)->contains(fn (CampusSectionProposal $retrait): bool => match ($retrait->section) {
+            'telephone' => in_array($retrait->target_key, ContenuRubrique::numerosAffiches($site), true),
+            'mot_direction' => RenseignementsPublics::mot($site) === $retrait->payload['avant']['statement_body'],
+            default => CampusMedia::query()->visibles()->whereKey($retrait->target_key)->exists(),
+        });
     }
 
     /** Le retrait vient de se terminer : la demande passe à la réponse, sans autre geste. Sauf s'il reste quelque chose à relire. */

@@ -48,7 +48,7 @@ final class MessagesController
         }
         // À traiter : les retraits, puis le plus ancien ; ce qui est en attente vient après. Une fois classé, le plus récent d'abord.
         $etat === 'a_traiter' && $reference === ''
-            ? $requete->orderByRaw("case when kind = 'retrait' then 0 else 1 end")->orderByRaw("state = 'en_attente'")->orderBy('received_at')
+            ? $requete->orderByRaw("case when kind = 'retrait' and decision is null then 0 else 1 end")->orderByRaw("state = 'en_attente'")->orderBy('received_at')
             : $requete->orderByRaw('coalesce(closed_at, received_at) desc');
         $nombres = $deLEtat(PublicRequest::query())->toBase()->selectRaw('kind, count(*) as nombre')->groupBy('kind')->pluck('nombre', 'kind');
 
@@ -64,11 +64,14 @@ final class MessagesController
     {
         $message = PublicRequest::query()->findOrFail($reference);
         $etape = $site = null;
-        $enLigne = $visibles = $restes = [];
+        $enLigne = $visibles = $restes = $textes = [];
+        $autreChose = false;
         if ($message->opened_at) {
             $site = $message->campus_id ? Campus::withTrashed()->with('institution')->whereKey($message->campus_id)->first() : null;
             $etape = $message->state === 'ouverte' ? $retirer->etape($message) : null;
             $visibles = $retirer->visibles($message, $site, $request->user());
+            $textes = $retirer->textes($message, $site);
+            $autreChose = $message->state === 'ouverte' && $retirer->autreChose($message, $site, $request->user());
             $restes = $avancer->restes($message);
             // Un prix se retire sur l'écran des accords : la demande y mène, pour qui peut l'ouvrir.
             if ($site && ! $site->trashed() && $message->kind === 'retrait' && ! $message->decision && $request->user()->peutEnInterne('publier')) {
@@ -78,7 +81,7 @@ final class MessagesController
         }
 
         return view('admin.messages.detail', [
-            ...compact('message', 'site', 'etape', 'enLigne', 'visibles', 'restes'), 'faits' => $avancer->faits($message),
+            ...compact('message', 'site', 'etape', 'enLigne', 'visibles', 'textes', 'autreChose', 'restes'), 'faits' => $avancer->faits($message),
             'attendEcole' => MenerAUneEcole::attend($message), 'proches' => $ecoles->proches($message),
         ]);
     }
@@ -111,7 +114,7 @@ final class MessagesController
             'decision' => 'nullable|string|max:32', 'note' => 'nullable|string|max:300', 'reponse' => 'nullable|string|max:12',
             'jour' => 'nullable|date_format:Y-m-d', 'numero' => 'nullable|regex:/^[1-9][0-9]{5}$/D',
             'vers' => 'nullable|string|max:12', 'controle' => 'nullable|string|max:16', 'precisions' => 'nullable|string|max:160',
-            'quoi' => 'nullable|string|max:12', 'cible' => 'nullable|string|max:40', 'relu' => 'nullable|boolean',
+            'quoi' => 'nullable|string|max:16', 'cible' => 'nullable|string|max:40', 'relu' => 'nullable|boolean',
         ], [
             'note.max' => 'Cette note est trop longue : 300 caractères au plus.', 'precisions.max' => 'Cette précision est trop longue : 160 caractères au plus.',
             'jour.date_format' => 'Écris le jour en entier, par exemple 24/12/2026.', 'numero.regex' => 'Le numéro d’une école a six chiffres.',

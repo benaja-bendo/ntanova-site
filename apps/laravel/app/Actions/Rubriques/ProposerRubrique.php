@@ -4,10 +4,12 @@ namespace App\Actions\Rubriques;
 
 use App\Actions\Ecoles\PrevenirEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Messages\AvancerRetrait;
 use App\Enums\PermissionEcole;
 use App\Models\Campus;
 use App\Models\CampusMedia;
 use App\Models\CampusSectionProposal;
+use App\Models\PublicRequest;
 use App\Models\SchoolFunction;
 use App\Models\SchoolMembership;
 use App\Models\SchoolReport;
@@ -249,9 +251,11 @@ final class ProposerRubrique
         }, 3);
     }
 
-    public function retirerEnUrgence(User $acteur, string $siteId, string $rubrique, string $cible, string $motif, ?string $mandatId): CampusSectionProposal
+    /** Une photo ou un numéro ; le mot de la direction, seulement quand une personne vérifiée l'a demandé pour cette école. */
+    public function retirerEnUrgence(User $acteur, string $siteId, string $rubrique, string $cible, string $motif, ?string $mandatId, ?PublicRequest $demande = null): CampusSectionProposal
     {
-        abort_unless(in_array($rubrique, ['photos', 'telephone'], true), 404);
+        abort_unless(in_array($rubrique, ['photos', 'telephone'], true) || ($rubrique === 'mot_direction' && $mandatId === null && $demande !== null
+            && AvancerRetrait::verifiee($demande) && AvancerRetrait::concerne($demande, $rubrique) && $demande->campus_id === $siteId), 404);
         $valideMotif = Validator::make(['motif' => trim($motif)], [
             'motif' => ['required', 'string', 'min:3', 'max:500'],
         ], [
@@ -345,7 +349,7 @@ final class ProposerRubrique
             $this->prevenir->handle($item);
         } elseif ($item->urgent && $item->membership_id === null) {
             $this->prevenir->retrait(Campus::query()->with('institution')->findOrFail($item->campus_id),
-                $item->section === 'telephone' ? 'un numéro de téléphone' : 'une photo', $agent, $this->element->estCommun($item));
+                ['telephone' => 'un numéro de téléphone', 'mot_direction' => 'le mot de la direction'][$item->section] ?? 'une photo', $agent, $this->element->estCommun($item));
         }
 
         return $item;

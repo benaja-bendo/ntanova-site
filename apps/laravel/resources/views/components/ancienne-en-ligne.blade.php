@@ -1,4 +1,4 @@
-@props(['ancienne', 'site', 'rubrique', 'aUnCompte' => false, 'siteANommer' => null])
+@props(['ancienne', 'site', 'rubrique', 'aUnCompte' => false, 'siteANommer' => null, 'masque' => false])
 @use('App\Enums\RubriquePublique')
 @use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
@@ -10,12 +10,15 @@
     $ceci = $frais ? ($plusieurs ? 'ces prix' : 'ce prix') : 'ce numéro';
 @endphp
 <x-ui.bloc aria-labelledby="titre-enligne">
-    <h2 id="titre-enligne">Aujourd’hui en ligne</h2>
+    <h2 id="titre-enligne">{{ $masque ? 'Ce numéro n’est plus sur la page' : 'Aujourd’hui en ligne' }}</h2>
+    @if ($masque)<p>Il a été masqué tout de suite, à la suite d’un retrait urgent.</p>@endif
     @foreach ($ancienne['lignes'] as $ligne)
         <p><strong>{{ $rubrique->affichage($ligne) }}</strong></p>
     @endforeach
     <p>Repris de l’ancien site · Publication autorisée le {{ collect($ancienne['dates'])->map(fn (string $jour): string => Enseignement::date($jour))->join(', ', ' et le ') }}.</p>
-    @if ($aUnCompte)
+    @if ($masque)
+        {{-- Le retrait est déjà demandé : il se termine dans « À traiter ». --}}
+    @elseif ($aUnCompte)
         <p>C’est à l’école de décider pour {{ $ceci }}.{{ $frais ? ' Dans son espace, sa direction '.($plusieurs ? 'les' : 'le').' retire depuis '.$maPage.', puis « Frais de scolarité ».' : ' Dans son espace, '.$maPage.' lui permet d’en demander le retrait urgent.' }}</p>
     @else
         <details class="reponse-refus" @if ($errors->has('motif')) open @endif>

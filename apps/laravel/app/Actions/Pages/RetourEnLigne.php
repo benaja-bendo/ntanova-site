@@ -23,14 +23,18 @@ final readonly class RetourEnLigne
 
     public function __construct(private NumeroEnseigne $enseigne) {}
 
-    /** « le numéro +242 06 … », « la photo » ou « le logo » ; null quand cette demande ne cache, ou n'a caché, rien que la page montrerait. */
+    /** « le numéro +242 06 … », « la photo », « le logo » ou « le mot de la direction » ; null quand cette demande ne cache, ou n'a caché, rien que la page montrerait. */
     public function quoi(CampusSectionProposal $item, Campus $site): ?string
     {
         if (! $item->urgent || $site->publication !== Publication::Publiee || $site->public_number === null) {
             return null;
         }
 
-        return $item->section === 'telephone' ? $this->numero($item, $site) : $this->photo($item);
+        return match ($item->section) {
+            'telephone' => $this->numero($item, $site),
+            'mot_direction' => $this->mot($item, $site),
+            default => $this->photo($item),
+        };
     }
 
     private function numero(CampusSectionProposal $item, Campus $site): ?string
@@ -43,6 +47,14 @@ final readonly class RetourEnLigne
         $montre = filled($donne) ? $donne : $this->enseigne->public($site, $autres);
 
         return ! $cache && TelephoneCongo::memesNumeros($montre, $item->target_key) ? 'le numéro '.TelephoneCongo::lisible($item->target_key) : null;
+    }
+
+    private function mot(CampusSectionProposal $item, Campus $site): ?string
+    {
+        $ailleurs = CampusSectionProposal::query()->aSuivre()->where('institution_id', $site->institution_id)->where('section', 'mot_direction')
+            ->where('urgent', true)->whereKeyNot($item->id)->exists();
+
+        return blank($site->statement_body) || $ailleurs ? null : 'le mot de la direction';
     }
 
     private function photo(CampusSectionProposal $item): ?string

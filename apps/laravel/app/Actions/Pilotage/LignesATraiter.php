@@ -6,6 +6,7 @@ use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
 use App\Actions\Messages\Formulaire;
 use App\Actions\Messages\MotsDesMessages;
+use App\Actions\Messages\Traiter;
 use App\Actions\Pages\ChangerPublication;
 use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Rubriques\ContenuRubrique;
@@ -93,7 +94,7 @@ final class LignesATraiter
             'gouvernance' => GovernanceCase::query()->with(['institution', 'campus']),
             'candidatures' => RelayApplication::query()->with('user:id,name'),
             'assistance', 'acces' => AccessCase::query()->with(['campus.institution', 'user:id,name']),
-            'messages' => PublicRequest::query()->select(['id', 'kind', 'state', 'campus_id', 'opened_at', 'versions', 'current_revision'])->with('campus.institution'),
+            'messages' => PublicRequest::query()->select(['id', 'kind', 'state', 'campus_id', 'opened_at', 'versions', 'current_revision', 'decision', 'reply_state'])->with('campus.institution'),
             default => throw new \LogicException('Source inconnue : '.$source),
         };
 
@@ -158,7 +159,7 @@ final class LignesATraiter
             ],
             $item instanceof PublicRequest => $this->message($item) + [
                 'icone' => 'message',
-                'retrait' => $item->kind === 'retrait', 'etat' => $item->state === 'en_attente' ? 'En attente' : null, 'adresse' => route('admin.messages.detail', $item),
+                'retrait' => $item->kind === 'retrait' && $item->decision === null, 'etat' => $item->state === 'en_attente' ? Traiter::ETATS['en_attente'] : Traiter::reste($item), 'adresse' => route('admin.messages.detail', $item),
             ],
             default => throw new \LogicException('Demande inconnue.'),
         };
@@ -211,6 +212,8 @@ final class LignesATraiter
         return [
             'nom' => $item->campus->institution->name ?? $lu('nomEcole') ?? ($item->kind === 'contact' ? 'Message reçu' : 'École à reconnaître'),
             'changement' => match (true) {
+                // Fait : dire ce qui reste, plus ce qui était demandé.
+                $item->kind === 'retrait' && $item->decision !== null => (Traiter::LIBELLES[$item->decision] ?? 'Décision prise').'. Il reste à '.($item->reply_state === 'a_faire' ? 'répondre à la personne.' : 'classer le message.'),
                 $item->kind === 'retrait' && isset($contenu['aRetirer']) => 'À retirer de la page : '.MotsDesMessages::RETRAITS[$contenu['aRetirer']],
                 $texte === null => MotsDesMessages::NATURES[$item->kind],
                 $item->kind === 'erreur' => "Erreur signalée{$information} : « {$texte} »",

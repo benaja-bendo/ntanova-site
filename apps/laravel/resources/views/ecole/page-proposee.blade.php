@@ -36,6 +36,7 @@
                     <div class="galerie">
                         @foreach ($photos as $photo)
                             @php($image = $photo->payload['apres'] ?? [])
+                            <x-photo-retiree :item="$photo" :site="$site" ecole/>
                             <figure>
                                 <img src="{{ AdressesEcole::pageProposee($site, $mandat, 'photo', $photo->id) }}" alt="{{ $image['alt_text'] ?? 'Photo '.$loop->iteration }}" width="{{ $image['width'] ?? 800 }}" height="{{ $image['height'] ?? 600 }}" loading="lazy">
                                 @if (filled($image['caption'] ?? null))<figcaption>{{ $image['caption'] }}</figcaption>@endif

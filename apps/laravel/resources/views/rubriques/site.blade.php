@@ -144,11 +144,11 @@
                 <blockquote>{{ $site->statement_body }}</blockquote>
                 <p class="indication">Déclaré le {{ Enseignement::date($site->statement_stated_on) }}</p>
                 @if ($peutCommun)
-                    <form method="post" action="{{ $lienRetirer('mot_direction') }}">
+                    @if (in_array('mot', $retraitsDemandes, true))<p><x-ui.etat>Retrait demandé</x-ui.etat></p>@else<form method="post" action="{{ $lienRetirer('mot_direction') }}">
                         @csrf
                         <input type="hidden" name="cible" value="mot">
                         <button type="submit" value="retirer">{{ $boutonRetrait }}</button>
-                    </form>
+                    </form>@endif
                 @endif
             </article>
         @else
@@ -170,7 +170,9 @@
                 @if (! $estMasquee && $enLigne)
                     <p><img src="{{ route('annuaire.media', [$site->public_number, $media->public_code, 'apercu']) }}" alt="{{ $media->alt_text ?: ($media->caption ?: 'Photo') }}" width="220"></p>
                 @endif
-                @if (! $estMasquee && ($media->kind !== 'logo' || $peutCommun))
+                @if (! $estMasquee && in_array($media->id, $retraitsDemandes, true))
+                    <p><x-ui.etat>Retrait demandé</x-ui.etat></p>
+                @elseif (! $estMasquee && ($media->kind !== 'logo' || $peutCommun))
                     <form method="post" action="{{ $lienRetirer('photos') }}">
                         @csrf
                         <input type="hidden" name="cible" value="{{ $media->id }}">
@@ -206,11 +208,11 @@
                 @if ($dossier['on_site_only'] ?? false)<p>Dépôt sur place uniquement.</p>@endif
                 <p>Déclarée le {{ Enseignement::date($dossier['declared_on'] ?? null) }}, {{ ElementRubrique::SOURCES[$dossier['source'] ?? 'ecole'] }}</p>
                 <p><x-ui.bouton href="{{ request()->fullUrlWithQuery(['modifier' => $dossier['school_year'] ?? '', 'suivi' => null]) }}#formulaire-rubrique" second>Modifier</x-ui.bouton></p>
-                <form method="post" action="{{ $lienRetirer('admissions') }}">
+                @if (in_array($dossier['school_year'] ?? '', $retraitsDemandes, true))<p><x-ui.etat>Retrait demandé</x-ui.etat></p>@else<form method="post" action="{{ $lienRetirer('admissions') }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ $dossier['school_year'] ?? '' }}">
                     <button type="submit" value="retirer">{{ $boutonRetrait }}</button>
-                </form>
+                </form>@endif
             </article>
         @empty
             <x-ui.vide>Aucune admission publiée pour le moment.</x-ui.vide>
@@ -220,11 +222,11 @@
             <article class="dossier">
                 <p><strong>{{ ($acte['custom_kind'] ?? null) ?: (ContenuRubrique::GENRES_AGREMENT[$acte['kind'] ?? ''] ?? 'Référence') }}</strong> · {{ $acte['reference'] ?? '' }}</p>
                 <p>{{ $acte['source_label'] ?? '' }}@if (!empty($acte['issued_on'])) · {{ Enseignement::date($acte['issued_on']) }}@endif</p>
-                <form method="post" action="{{ $lienRetirer('agrements') }}">
+                @if (in_array(ContenuRubrique::cleAgrement($acte), $retraitsDemandes, true))<p><x-ui.etat>Retrait demandé</x-ui.etat></p>@else<form method="post" action="{{ $lienRetirer('agrements') }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ ContenuRubrique::cleAgrement($acte) }}">
                     <button type="submit" value="retirer">{{ $boutonRetrait }}</button>
-                </form>
+                </form>@endif
             </article>
         @empty
             <x-ui.vide>Aucune référence administrative publiée pour le moment.</x-ui.vide>
@@ -235,11 +237,11 @@
                 <h3 class="mt-0">{{ $article['title'] ?? '' }}</h3>
                 <p>{{ $article['body'] ?? '' }}</p>
                 <p>Publiée le {{ Enseignement::date($article['published_on'] ?? null) }}</p>
-                <form method="post" action="{{ $lienRetirer('actualites') }}">
+                @if (in_array(ContenuRubrique::cleActualite($article), $retraitsDemandes, true))<p><x-ui.etat>Retrait demandé</x-ui.etat></p>@else<form method="post" action="{{ $lienRetirer('actualites') }}">
                     @csrf
                     <input type="hidden" name="cible" value="{{ ContenuRubrique::cleActualite($article) }}">
                     <button type="submit" value="retirer">{{ $boutonRetrait }}</button>
-                </form>
+                </form>@endif
             </article>
         @empty
             <x-ui.vide>Aucune actualité publiée pour le moment.</x-ui.vide>

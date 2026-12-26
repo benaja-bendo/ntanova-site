@@ -131,7 +131,7 @@
     .ligne-texte a:focus-visible { outline: 0; }
     .ligne-texte a:focus-visible::after { outline: 3px solid var(--focus); outline-offset: -3px; }
     .ligne-lieu { color: var(--texte-doux); font-size: .95rem; }
-    .ligne-texte .pastille-etat { margin-top: .3rem; }
+    .ligne-texte .pastille-etat { display: flex; margin-top: .3rem; }
     .ligne-demande > svg { color: var(--marque); }
     .au-telephone { display: none; }
     /* Un message ne se colle pas à ce qui suit. */
@@ -336,6 +336,13 @@
         .a-retirer form { grid-column: 3; }
         .a-retirer li > p:first-child { grid-column: 1 / 3; }
     }
+    .textes-page { display: grid; gap: .75rem; margin: 1rem 0; }
+    .textes-page > div { padding: .75rem; border: 1px solid var(--trait); border-radius: var(--rayon-s); }
+    .textes-page dt { font-weight: 700; }
+    .textes-page dd { margin: .25rem 0 0; overflow-wrap: anywhere; }
+    .photo-relue { margin: 1rem 0; }
+    .photo-relue img { display: block; width: auto; max-width: 100%; height: auto; max-height: 16rem; border-radius: var(--rayon-s); }
+    .photo-relue figcaption { margin-block-start: .5rem; }
     /* Le trafic : une phrase, une courbe, puis des listes « nom, nombre ». Le dessin s'étire, ses mots gardent leur taille. */
     .phrase-trafic { font-size: 1.15rem; margin-block: .5rem; }
     .courbe { margin: 1.25rem 0 .5rem; }

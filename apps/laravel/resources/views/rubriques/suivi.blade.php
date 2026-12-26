@@ -11,7 +11,7 @@
     $suivi = SuiviRubrique::pour($item, $site, $mandat, $acteur, [
         'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'depuisFile' => $depuisFile, 'suffixe' => $suffixe ?? '', 'place' => $place ?? null,
         'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => $ecoleConfirme ?? false, 'blocage' => $blocage ?? null, 'aReprendre' => $aReprendre ?? false, 'entier' => $entier ?? false,
-    ]);
+    ] + (isset($aUnCompte) ? ['aUnCompte' => $aUnCompte] : []));
     $photo = $suivi->photo;
     // Une réponse refusée revient dans son champ, et seulement dans celui-là.
     $ecrit = old('demande') === $item->id ? [old('geste', 'publier') => (string) old('message', old('motif'))] : [];
@@ -33,6 +33,7 @@
         @if ($item->urgent && filled($item->urgent_reason))
             <p><strong>Motif d’urgence :</strong> {{ $item->urgent_reason }}</p>
         @endif
+        @if ($suivi->ouverte)<x-photo-retiree :item="$item" :site="$site" :ecole="(bool) $mandat"/>@endif
     </x-slot:alerte>
     <x-slot:suite>
         @if ($suivi->ouverte && ($photo['kind'] ?? null) === 'cover')

@@ -34,6 +34,9 @@ class CampusSectionProposal extends Model
     /** Un retrait urgent de numéro, fermé par le nouveau numéro de l'école. */
     public const NOUVEAU_NUMERO = 'nouveau_numero';
 
+    /** Le début du motif d'un retrait demandé par une personne vérifiée. Il reste quand le message s'efface. */
+    public const SUR_DEMANDE = 'Demandé par une personne vérifiée.';
+
     public const RUBRIQUES = [
         'identite' => 'Identité et liens',
         'localisation' => 'Localisation et repère',
@@ -147,6 +150,12 @@ class CampusSectionProposal extends Model
         self::query()->where('campus_id', $site->id)
             ->whereIn('status', [...self::EN_COURS, ...self::A_VERIFIER, 'constatee'])
             ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
+    }
+
+    /** Ce retrait urgent répond à une personne que NTanova a vérifiée. */
+    public function surDemande(): bool
+    {
+        return $this->urgent && ($this->public_request_id !== null || str_starts_with((string) $this->urgent_reason, self::SUR_DEMANDE));
     }
 
     public function participe(User $acteur): bool

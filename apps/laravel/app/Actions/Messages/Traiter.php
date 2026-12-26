@@ -28,7 +28,7 @@ final readonly class Traiter
     public const REORIENTATIONS = ['contact' => ['absente', 'erreur', 'retrait'], 'retrait' => ['erreur']];
 
     public const LIBELLES = [
-        'impossible_a_verifier' => 'Impossible de vérifier qui demande', 'retiree' => 'Information retirée', 'reorientee' => 'Traité dans un autre message',
+        'impossible_a_verifier' => 'Impossible de vérifier qui demande', 'retiree' => 'Retrait fait', 'reorientee' => 'Traité dans un autre message',
         'a_l_annuaire' => 'Traité dans un autre message', 'au_retrait' => 'Traité comme un retrait',
     ];
 
@@ -40,9 +40,16 @@ final readonly class Traiter
         'attendre' => 'Mis en attente. Ce message reste dans la liste, après les autres.', 'relancer' => 'L’alerte par e-mail va repartir.',
         'reorienter' => 'Un nouveau message est ouvert, avec le même contenu. Continue ici.', 'classer' => 'C’est classé.',
         'verifier' => 'Vérifié. Il reste à retirer l’information.', 'verification_impossible' => 'C’est noté. Rien n’est retiré de la page.',
+        'autre_chose' => 'Choisis ce qu’il faut encore retirer. La personne est déjà vérifiée.',
     ];
 
     public function __construct(private Retirer $retirer, private AvancerRetrait $avancer) {}
+
+    /** Une fois la décision prise, ce qui reste avant de classer : la liste, « À traiter » et le dossier disent le même mot. */
+    public static function reste(PublicRequest $message): ?string
+    {
+        return $message->decision === null || $message->state !== 'ouverte' ? null : ($message->reply_state === 'a_faire' ? 'À répondre' : 'À classer');
+    }
 
     public static function dit(string $geste, PublicRequest $message, ?string $quoi = null): ?string
     {
@@ -52,13 +59,18 @@ final readonly class Traiter
         if (! in_array($geste, ['retirer', 'fait'], true)) {
             return self::FAITS[$geste] ?? null;
         }
+        $suite = $message->reply_state === 'a_faire' ? ' Il reste à répondre à la personne.' : ' Il reste à classer ce message.';
+        // Rien n'est parti par un bouton : c'est la personne qui l'a lu, pas l'écran qui le sait.
+        if ($geste === 'fait') {
+            return 'C’est noté : tu as relu la page, et l’information n’y est plus.'.$suite;
+        }
         $vu = match ($quoi) {
             'telephone' => 'les familles ne voient plus ce numéro', 'photos' => 'les familles ne voient plus cette photo',
-            'page' => 'les familles ne trouvent plus cette page', default => 'cette information n’est plus sur la page',
+            'mot_direction' => 'les familles ne voient plus le mot de la direction', default => 'les familles ne trouvent plus cette page',
         };
 
         return match (true) {
-            $message->decision === 'retiree' => "C’est retiré : {$vu}.".($message->reply_state === 'a_faire' ? ' Il reste à répondre à la personne.' : ' Il reste à classer ce message.'),
+            $message->decision === 'retiree' => "C’est retiré : {$vu}.".$suite,
             app(AvancerRetrait::class)->enAttente($message) !== null => 'C’est caché : '.$vu.'. Une autre personne doit confirmer ce retrait.',
             default => "C’est retiré : {$vu}. Relis la page avant de continuer.",
         };

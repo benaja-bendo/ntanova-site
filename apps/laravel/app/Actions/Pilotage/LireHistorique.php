@@ -69,9 +69,10 @@ final readonly class LireHistorique
             'decisions' => ! $filtres['urgent'] && in_array($filtres['circuit'], ['', 'accords', 'premiere'], true) && in_array($filtres['statut'], ['', 'ancienne_retiree'], true),
             default => ! $filtres['urgent'] && in_array($filtres['circuit'], ['', $source], true),
         });
+        $parAdresse = $filtres['personne'] !== '' && $lecteur->peutEnInterne('acces');
         $toutes = null;
         foreach ($sources as $source) {
-            $une = $this->source($source, $filtres);
+            $une = $this->source($source, $filtres, $parAdresse);
             $toutes = $toutes === null ? $une : $toutes->unionAll($une);
         }
         $page = $toutes === null ? new LengthAwarePaginator([], 0, self::PAR_PAGE)
@@ -108,7 +109,7 @@ final readonly class LireHistorique
     }
 
     /** @param Filtres $filtres */
-    private function source(string $source, array $filtres): Requete
+    private function source(string $source, array $filtres, bool $parAdresse): Requete
     {
         $table = $source === 'decisions' ? 'publication_decisions' : (new (self::SOURCES[$source]))->getTable();
         // La date affichée est celle du dernier geste : c'est elle que l'on trie et que l'on filtre.
@@ -121,7 +122,7 @@ final readonly class LireHistorique
             $q->whereIn('campus_id', Campus::query()->tap(fn (Builder $sites) => TrouverEcole::filtrer($sites, $filtres['ecole']))->select('id')->toBase());
         }
         if ($filtres['personne'] !== '') {
-            $personnes = $this->personnes($filtres['personne']);
+            $personnes = $this->personnes($filtres['personne'], $parAdresse);
             $q->where(function (Requete $choix) use ($source, $personnes): void {
                 foreach (self::PERSONNES[$source] as $colonne) {
                     $choix->orWhereIn($colonne, clone $personnes);
@@ -173,13 +174,15 @@ final readonly class LireHistorique
         }
     }
 
-    /** Chaque mot dans le nom ou dans l'adresse. */
-    private function personnes(string $texte): Requete
+    /** Chaque mot dans le nom ; dans l'adresse aussi, pour qui gère les accès et la voit déjà. */
+    private function personnes(string $texte, bool $parAdresse): Requete
     {
         $personnes = User::query()->select('id');
         foreach (preg_split('/\s+/u', $texte, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $mot) {
             $terme = TexteRecherche::normaliser($mot);
-            $personnes->where(fn (Builder $choix) => $choix->whereRaw('strpos(lower(email), ?) > 0', [Str::lower($mot)])
+            $personnes->where(fn (Builder $choix) => $choix->when($parAdresse, fn (Builder $adresses) => $adresses->whereRaw('strpos(lower(email), ?) > 0', [Str::lower($mot)]),
+                // Un mot sans lettre ni chiffre n'est dans aucun nom.
+                fn (Builder $aucune) => $aucune->whereRaw('false'))
                 ->when($terme !== '', fn (Builder $noms) => $noms->orWhereRaw('strpos('.TexteRecherche::sql('name').', ?) > 0', [$terme])));
         }
 

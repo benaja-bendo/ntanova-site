@@ -59,6 +59,8 @@
         @endif
     @endif
 
+    @include('admin.a-traiter.en-attente', ['dossier' => false, 'lien' => fn (string $adresse): string => $adresse])
+
     @if ($ecoles && ($ecoles['attente'] || $ecoles['reponses']))
         <section class="cote-ecoles" aria-labelledby="titre-ecoles">
             <h2 id="titre-ecoles">Du côté des écoles</h2>

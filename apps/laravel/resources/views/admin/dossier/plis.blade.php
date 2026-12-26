@@ -21,7 +21,7 @@
     @else
         <ul>
             @foreach ($changements as $changement)
-                <li><strong>{{ $changement['quoi'] }}</strong> · {{ $changement['etat'] }}<br>{{ $changement['dit'] }}. {{ $changement['phrase'] }}@if ($changement['detail'] !== '')<br>{{ $changement['detail'] }}@endif @if ($changement['pourquoi'] !== '')<br>Pourquoi : {{ $changement['pourquoi'] }}@endif</li>
+                <li><strong>{{ $changement['quoi'] }}</strong> · {{ $changement['etat'] }}<br>{{ $changement['dit'] }}. {{ $changement['phrase'] }}@if ($changement['detail'] !== '')<br>{{ $changement['detail'] }}@endif @if ($changement['sansRaison'])<br>Aucune raison n’a été écrite.@elseif ($changement['pourquoi'] !== '')<br>Pourquoi : {{ $changement['pourquoi'] }}@endif</li>
             @endforeach
         </ul>
     @endif

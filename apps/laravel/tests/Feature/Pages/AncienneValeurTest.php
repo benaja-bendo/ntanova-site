@@ -127,6 +127,9 @@ test('l’écran du téléphone montre à l’école son ancien numéro en ligne
     $this->post(route('ecole.page.retrait-urgent', $this->site->public_number), ['rubrique' => 'telephone', 'cible' => '242060000031', 'motif' => 'Numéro réattribué.'])->assertSessionHasNoErrors();
     expect($ecran()->querySelector('[aria-labelledby=titre-en-ligne]'))->toBeNull();
     $this->get($this->page)->assertOk()->assertDontSee('242060000031');
+    // NTanova lit la même chose, sans une consigne déjà suivie.
+    ouvrirEnInterne(agentInterne('fondateur'), route('admin.accords.site', [$this->site, 'telephone']))->assertOk()
+        ->assertSeeText('Ce numéro n’est plus sur la page')->assertDontSeeText(['Aujourd’hui en ligne', 'lui permet d’en demander le retrait']);
 });
 
 test('la décision garde qui, quand et pourquoi, chiffrée, et se lit dans l’historique de l’école', function () {

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Http\Middleware\RelireAvantDAgir;
 use App\Support\Acces\Consequence;
 use App\Support\Acces\Relecture;
 use Illuminate\Contracts\View\View;
@@ -17,7 +16,7 @@ final class RelireController extends Controller
     {
         $lue = Relecture::lire($request, $cle);
         if ($lue === null || $lue['servie']) {
-            return redirect($lue['retour'] ?? route('admin.groupe', 'acces'))->withErrors(['relecture' => RelireAvantDAgir::PERDUE]);
+            return Relecture::perdue($lue);
         }
 
         return view('admin.relire', ['cle' => $cle, 'lue' => $lue, 'consequence' => Consequence::depuis($lue['consequence'])]);

@@ -2,11 +2,13 @@
 
 namespace App\Actions\Pages;
 
+use App\Enums\RubriquePublique;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
 use App\Models\PublicationAgreement;
 use App\Models\User;
 use App\Support\TelephoneCongo;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
@@ -74,6 +76,28 @@ final readonly class NumeroEnseigne
         return $dernier !== null && ! PublicationAgreement::query()->where('campus_id', $site->id)->where('section', 'telephone')
             ->whereNotNull('published_at')->where('created_at', '>', $dernier->created_at)->get()
             ->contains(fn (PublicationAgreement $accord): bool => TelephoneCongo::memesNumeros($accord->payload['numero'] ?? null, $numero));
+    }
+
+    /** Cette personne a noté elle-même l'accord d'un numéro retiré, et l'école ne l'a pas confirmé : il lui faut une deuxième personne. */
+    public function attendQuelquUn(PublicationAgreement $accord, Campus $site, User $agent): bool
+    {
+        return $accord->section === RubriquePublique::Telephone && $accord->note() && $accord->confirmed_at === null && $accord->author_id === $agent->id
+            && $this->retire($site, (string) $accord->payload['numero']);
+    }
+
+    /**
+     * Les accords prêts que cette personne ne peut pas publier pour cette raison. Le numéro est chiffré : la base écarte, puis la règle tranche.
+     *
+     * @return EloquentCollection<int, PublicationAgreement>
+     */
+    public function accordsEnAttente(User $agent, ?Campus $site = null): EloquentCollection
+    {
+        return PublicationAgreement::query()->with('campus.institution')->where('section', RubriquePublique::Telephone)->where('source', PublicationAgreement::NOTE)
+            ->where('status', 'verifie')->whereNull('confirmed_at')->whereNull('closed_at')->where('author_id', $agent->id)
+            ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->select('id'))
+            ->whereIn('campus_id', Campus::query()->active()->when($site, fn ($lieu) => $lieu->whereKey($site?->id))->select('id'))
+            ->whereIn('campus_id', CampusSectionProposal::query()->where('section', 'telephone')->where('urgent', true)->select('campus_id'))
+            ->oldest()->get()->filter(fn (PublicationAgreement $accord): bool => $this->attendQuelquUn($accord, $accord->campus, $agent))->values();
     }
 
     /** Un retrait urgent cache ce numéro, d'où qu'il vienne. */

@@ -88,6 +88,35 @@ final class Relecture
         }
     }
 
+    /**
+     * Une page de confirmation déjà servie, ou expirée : le refus nomme ce dont il s'agit, et y ramène.
+     *
+     * @param  array{retour: string, action: string, consequence: array<string, mixed>}|null  $lue
+     * @param  string|null  $adresse  l'adresse appelée, quand la session n'a plus rien
+     */
+    public static function perdue(?array $lue, ?string $adresse = null): RedirectResponse
+    {
+        $action = $lue['action'] ?? $adresse;
+        $message = $action !== null && self::vientDesMessages($action);
+        $quoi = match (true) {
+            $message => 'Regarde où en est ce message avant de recommencer.',
+            $action !== null => 'Regarde où en est cet accès avant de recommencer.',
+            default => 'Regarde ce qui a changé avant de recommencer.',
+        };
+
+        return redirect($lue['retour'] ?? match (true) {
+            // L'adresse qui agit sur un message est aussi celle qui le montre.
+            $message => $action,
+            $action !== null => route('admin.groupe', 'acces'),
+            default => route('admin'),
+        })->withErrors(['relecture' => ($lue === null ? '' : '« '.$lue['consequence']['titre'].' » : ').($lue === null ? 'Cette' : 'cette').' page de confirmation a déjà servi, ou a expiré. '.$quoi]);
+    }
+
+    public static function vientDesMessages(string $adresse): bool
+    {
+        return str_starts_with($adresse, route('admin.messages.index').'/');
+    }
+
     /** @return array<string, mixed> */
     public static function champs(Request $request): array
     {
@@ -98,7 +127,8 @@ final class Relecture
     {
         $page = url()->previous();
 
-        return str_starts_with($page, $request->getSchemeAndHttpHost().'/') && ! str_contains($page, '/admin/acces/relire/') ? $page : route('admin.groupe', 'acces');
+        return str_starts_with($page, $request->getSchemeAndHttpHost().'/') && ! str_contains($page, '/admin/acces/relire/') ? $page
+            : (self::vientDesMessages($request->url()) ? $request->url() : route('admin.groupe', 'acces'));
     }
 
     /** Joue le geste, puis le défait toujours : seuls ses refus comptent. */

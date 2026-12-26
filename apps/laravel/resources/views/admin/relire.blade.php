@@ -7,6 +7,13 @@
                 <div><dt>{{ $nom }}</dt><dd>{{ $valeur }}</dd></div>
             @endforeach
         </dl>
+        @if ($consequence->image)
+            <figure class="photo-relue">
+                <img src="{{ $consequence->image['url'] }}" alt="{{ $consequence->image['alt'] }}" width="{{ $consequence->image['largeur'] }}" height="{{ $consequence->image['hauteur'] }}">
+                <figcaption><strong>{{ $consequence->image['nom'] }}</strong></figcaption>
+            </figure>
+        @endif
+        @if ($consequence->citation)<blockquote>{{ $consequence->citation }}</blockquote>@endif
         <p class="consequence">{{ $consequence->phrase }}</p>
         @if ($consequence->alerte)<x-ui.message>{{ $consequence->alerte }}</x-ui.message>@endif
         @if ($consequence->details)

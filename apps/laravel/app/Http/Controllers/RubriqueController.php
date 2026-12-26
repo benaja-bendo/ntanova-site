@@ -72,10 +72,15 @@ final class RubriqueController extends Controller
             ->where('campus_id', $site->id)->where('section', 'photos')->where('urgent', true)
             ->pluck('target_key')->all();
 
+        // Une demande de retrait part une fois : l'écran le dit à la place du bouton. Le mot et le logo sont communs aux sites.
+        $retraitsDemandes = CampusSectionProposal::query()->aSuivre()->where('institution_id', $site->institution_id)
+            ->when(! in_array($rubrique, ['mot_direction', 'photos'], true), fn ($q) => $q->where('campus_id', $site->id))
+            ->where('section', $rubrique)->where('operation', 'retirer')->pluck('target_key')->all();
+
         $ecoleConfirme = ! $mandat && $this->representation->ecoleConfirme($site);
         $ouvertes = $mandat ? new Collection : DemandeEnAttente::ouvertes($site->id, $rubrique);
 
-        return view('rubriques.site', compact('site', 'mandat', 'rubrique', 'propositions', 'peutCommun', 'mediasMasques', 'ecoleConfirme') + [
+        return view('rubriques.site', compact('site', 'mandat', 'rubrique', 'propositions', 'peutCommun', 'mediasMasques', 'retraitsDemandes', 'ecoleConfirme') + [
             'personneNeRepond' => $ecoleConfirme && $this->representation->quiConfirme($site, $rubrique === 'mot_direction', $acteur->id)->isEmpty(),
             // Le formulaire reprend la demande qui attend, pas la page : la corriger ne la perd pas.
             'attente' => $refusee->payload['apres'] ?? DemandeEnAttente::contenu($ouvertes) ?? [],

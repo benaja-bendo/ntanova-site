@@ -101,6 +101,7 @@ final class OuvrirDossier
             'dejaTraitee' => isset($adresse['demande']) && $choisie === null && ! $request->session()->has('errors') && ! $request->session()->has('status'),
             'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici, $manques, $blocage, $aUnCompte, $aReprendre) : null,
             'chezEcole' => $chezEcole,
+            'enAttente' => $file['enAttente'],
             'ici' => $ici,
             'comptes' => $comptes = SchoolMembership::query()->enCours()->covering($site)->with('user:id,name')->oldest()->get(),
             'aUnCompte' => $aUnCompte,

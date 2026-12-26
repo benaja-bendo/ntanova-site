@@ -131,5 +131,6 @@ test('savoir qui doit agir ne coûte pas une requête de plus quand les écoles 
     $ajouter(2);
     $deux = $mesurer();
     $ajouter(13);
-    expect($mesurer())->toBe($deux)->toBeLessThanOrEqual(45);
+    // Une lecture de plus, une seule, pour les accords qui attendent une deuxième personne.
+    expect($mesurer())->toBe($deux)->toBeLessThanOrEqual(46);
 });

@@ -335,7 +335,7 @@ test('au téléphone, le seul rouge suit le premier retrait quand il s’ouvre',
 
 test('quand une autre personne doit décider, la demande s’ouvre sans bouton de décision', function () {
     $agent = agentInterne('administrateur');
-    $sienne = rubriqueATraiter('envoyee', ['author_id' => $agent->id, 'membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null]);
+    $sienne = rubriqueATraiter('envoyee', ['section' => 'admissions', 'payload' => ['avant' => null, 'apres' => ['admissions_note' => 'Sur dossier.', 'admissions_stated_on' => '2026-12-01']], 'author_id' => $agent->id, 'membership_id' => null, 'membership_revision' => null, 'confirmed_by' => null]);
     $page = accueil($agent, ['demande' => 'rubriques.'.$sienne->id]);
     expect(texteDe($page))->toContain('Une autre personne doit décider')->not->toContain('Accepter')->not->toContain('Refuser');
 });
