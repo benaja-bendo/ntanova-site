@@ -494,7 +494,8 @@ test('aucun mot technique ni accent manquant, dans tous les états', function ()
     foreach (array_keys(SchoolReport::SOURCES) as $origine) {
         SchoolReport::factory()->create(['origin' => $origine, 'status' => 'rattache', 'campus_id' => $site->id]);
     }
-    expect($lire($site))->toContain('Terminée (validée)')->toContain('Annulée');
+    // Les visites confiées à un relais ne se montrent plus, quel que soit leur état.
+    expect($lire($site))->not->toContain('Vérifier le lieu')->not->toContain('Terminée (validée)');
     $autre = ecoleATraiter();
     foreach (array_keys(SimulerOperationStructurelle::OPERATIONS) as $operation) {
         expect($lire($site, ['sim_operation' => $operation, 'sim_cible_ecole' => $autre->institution_id, 'sim_cible_site' => $autre->id]))->toContain('Simulation seule — aucune donnée modifiée');
@@ -713,7 +714,7 @@ test('sans le droit de voir les contacts privés, aucun nom ne paraît, ni dans 
     expect($historique->querySelector('form input[name="place[dossier]"]')?->getAttribute('value'))->toBe($site->id);
 
     $agent = agentInterne('administrateur');
-    expect(texteDe(dossier($agent, $site)))->toContain('Relais Fictif');
+    expect(texteDe(dossier($agent, $site)))->not->toContain('Vérifier le lieu')->not->toContain('restent masqués');
     ouvrirEnInterne($agent, route('admin.historique', ['site' => $site->id]))->assertSeeText('Personne École Fictive')->assertSeeText('Agent Interne Fictif');
 });
 

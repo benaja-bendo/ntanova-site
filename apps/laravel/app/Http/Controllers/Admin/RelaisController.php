@@ -68,10 +68,10 @@ class RelaisController extends Controller
         $action->traiter($request->user(), $demande, $geste, $request->integer('revision'), $request->validated('message'));
         // Venue de « À traiter », la phrase reçoit déjà le nom, et la liste dit ce qui reste.
         $seule = Place::portee($request) !== null;
-        $nom = $seule ? '' : ' de '.RelayApplication::query()->with('user')->findOrFail($demande)->user->name;
+        $nom = $seule ? '' : ' pour '.RelayApplication::query()->with('user')->findOrFail($demande)->user->name;
         $fait = match ($geste) {
-            'accepter' => 'Candidature'.$nom.' acceptée : la collecte lui est ouverte.',
-            'refuser' => 'Candidature'.$nom.' refusée.',
+            'accepter' => 'Candidature acceptée'.$nom.' : la collecte lui est ouverte.',
+            'refuser' => 'Candidature refusée'.$nom.'.',
             'suspendre' => 'Collecte suspendue.',
             default => 'Collecte rétablie.',
         };

@@ -50,7 +50,7 @@ it('montre d’abord les candidatures, puis à qui il reste à verser, puis les 
 it('la candidature se décide sur place, et l’écran dit ce qui reste', function () {
     [$une, $deux] = [RelayApplication::factory()->create(), RelayApplication::factory()->create()];
     $this->from(route('admin.relais'))->post(route('admin.relais.traiter', $une), ['revision' => 1, 'geste' => 'accepter'])
-        ->assertRedirect(route('admin.relais'))->assertSessionHas('status', 'Candidature de '.$une->user->name.' acceptée : la collecte lui est ouverte. Il en reste 1 à décider.');
+        ->assertRedirect(route('admin.relais'))->assertSessionHas('status', 'Candidature acceptée pour '.$une->user->name.' : la collecte lui est ouverte. Il en reste 1 à décider.');
     $this->from(route('admin.relais'))->followingRedirects()->post(route('admin.relais.traiter', $deux), ['revision' => 1, 'geste' => 'refuser', 'message' => '', 'candidature' => $deux->id])
         ->assertOk()->assertSee('faute-motif-'.$deux->id, false);
     expect($deux->refresh()->status)->toBe('attente');
