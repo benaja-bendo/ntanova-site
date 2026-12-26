@@ -25,9 +25,7 @@ final class MenuAdministration
     private const PAGES = [
         'relais' => ['Relais', 'Les visites d’écoles et les personnes qui les font.', [
             ['Relevés à examiner', 'Reconnaître l’école, puis accepter ou refuser', 'admin.signalements.index', ['decider']],
-            ['Candidatures', 'Les personnes qui veulent devenir relais', 'admin.relais', ['acces']],
-            ['Missions', 'Les visites confiées à un relais', 'admin.missions.index', ['decider']],
-            ['Paie et soldes', 'Ce qui est gagné, versé et dû', 'admin.paie.index', ['decider']],
+            ['Les relais', 'Candidatures, relevés de chacun, reste à verser', 'admin.relais', ['acces', 'decider']],
         ]],
         'publications' => ['Publications', 'Ce que les écoles proposent et ce qui est en ligne.', [
             ['Rubriques des pages', 'Photos, admissions, équipements, actualités', 'admin.rubriques.index', ['relire', 'publier']],

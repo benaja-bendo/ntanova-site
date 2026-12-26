@@ -80,7 +80,8 @@ test('ni un relecteur ni un agent sur sa propre candidature ne peut activer le r
 test('un relais importé sans candidature peut être suspendu et rétabli sans inventer une demande passée', function () {
     $compte = agentInterne('relais');
     $agent = agentInterne('gestionnaire_acces');
-    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('admin.relais'))->assertSee($compte->email);
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('admin.relais'))->assertSee($compte->name)->assertSee(route('admin.relais.voir', $compte));
+    $this->get(route('admin.relais.voir', $compte))->assertSee($compte->email)->assertSee('Suspendre la collecte');
     $this->post(route('admin.relais.suspendre', $compte), ['message' => 'Téléphone perdu'])->assertRedirect();
     expect($compte->estRelais())->toBeFalse();
     $item = RelayApplication::sole();

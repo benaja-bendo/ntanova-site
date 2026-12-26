@@ -52,7 +52,7 @@ test('paie relais : solde = gagné moins versé, aucune avance, annulations avec
     $this->actingAs($decideur)->withSession(preuveDeSecondFacteur($decideur));
     $this->post(route('admin.paie.gains.ajouter'), [
         'relay_id' => $relais->id, 'amount_xaf' => 2500, 'earned_on' => $jour, 'reason' => 'Contacts supérieur',
-    ])->assertRedirect(route('admin.paie.index'));
+    ])->assertRedirect(route('admin.relais.voir', $relais));
 
     // Avance refusée (3000 > 2500)
     $this->post(route('admin.paie.versements.enregistrer'), [
@@ -62,7 +62,7 @@ test('paie relais : solde = gagné moins versé, aucune avance, annulations avec
     // Versement partiel 1500 autorisé
     $this->post(route('admin.paie.versements.enregistrer'), [
         'relay_id' => $relais->id, 'amount_xaf' => 1500, 'paid_on' => $jour, 'reference' => 'MM-9912',
-    ])->assertRedirect(route('admin.paie.index'));
+    ])->assertRedirect(route('admin.relais.voir', $relais));
 
     $credit = RelayPayoutCredit::sole();
     $transfert = RelayPayoutTransfer::sole();
@@ -73,9 +73,9 @@ test('paie relais : solde = gagné moins versé, aucune avance, annulations avec
 
     // Après annulation du versement, l'annulation du gain passe
     $this->post(route('admin.paie.versements.annuler', $transfert), ['motif' => 'Transfert échoué'])
-        ->assertRedirect(route('admin.paie.index'));
+        ->assertRedirect(route('admin.relais.voir', $relais));
     $this->post(route('admin.paie.gains.annuler', $credit), ['motif' => 'Doublon'])
-        ->assertRedirect(route('admin.paie.index'));
+        ->assertRedirect(route('admin.relais.voir', $relais));
 
     expect($transfert->refresh()->cancelled_at)->not->toBeNull()
         ->and($credit->refresh()->cancelled_at)->not->toBeNull();

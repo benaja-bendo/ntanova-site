@@ -86,11 +86,12 @@ it('F09.1 : chaque nombre de l’accueil concorde avec sa liste, et les soldes i
     // Les brouillons, les missions et le solde ont leur page.
     ouvrirEnInterne($admin, route('admin.catalogue.index', ['statut' => 'brouillon']))->assertOk()->assertSeeText('1 lieu');
     $this->get(route('admin.missions.index', ['statut' => 'ouverte']))->assertOk()->assertSeeText('Vérifier le site');
-    $this->get(route('admin.paie.index'))->assertOk()->assertSeeText('Reste dû à tous les relais : 600 FCFA');
+    $this->get(route('admin.paie.index'))->assertRedirect(route('admin.relais').'#a-payer');
+    $this->get(route('admin.relais'))->assertOk()->assertSeeText("Il reste 600\u{A0}FCFA à verser à 1 relais.");
 
     // Annulation du versement -> solde remonte immédiatement à 1 000 FCFA
     $paie->annulerVersement($decideur, $vers->id, 'Erreur de saisie');
-    $this->get(route('admin.paie.index'))->assertOk()->assertSeeText('Reste dû à tous les relais : 1 000 FCFA');
+    $this->get(route('admin.relais'))->assertOk()->assertSeeText("Il reste 1\u{A0}000\u{A0}FCFA à verser à 1 relais.");
 
     $this->get(route('admin'))->assertOk()->assertSeeText('Retrait demandé')->assertSeeText($publie->institution->name);
 

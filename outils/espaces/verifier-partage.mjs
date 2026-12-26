@@ -154,13 +154,25 @@ async function confirmationAncienne(profil, taille) {
 
 export async function modifierAcces(p, alias, suspendre) {
   await p.goto(site + '/admin/relais');
-  const dossier = p.locator('article').filter({ hasText: alias + '@exemple.test' });
-  await dossier.first().waitFor();
-  await dossier
-    .locator('textarea')
-    .fill(suspendre ? 'Fin temporaire de la collecte d’essai.' : 'Reprise de la collecte d’essai.');
+  await p
+    .locator('.lignes-relais a')
+    .filter({ hasText: new RegExp(alias, 'i') })
+    .first()
+    .click();
+  await p
+    .getByText(alias + '@exemple.test')
+    .first()
+    .waitFor();
+  const dossier = p.locator('.decisions-rares');
+  if (suspendre) {
+    await dossier.locator('summary').click();
+    await dossier.locator('textarea').fill('Fin temporaire de la collecte d’essai.');
+  }
   await bouton(dossier, suspendre ? 'Suspendre la collecte' : 'Rétablir la collecte').click();
-  await bouton(dossier, suspendre ? 'Rétablir la collecte' : 'Suspendre la collecte').waitFor();
+  await dossier
+    .getByText(suspendre ? 'Rétablir la collecte' : 'Suspendre la collecte')
+    .first()
+    .waitFor();
 }
 
 async function suspendre(profil, taille) {

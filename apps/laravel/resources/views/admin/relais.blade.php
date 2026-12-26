@@ -1,55 +1,58 @@
+@use('App\Actions\Pages\FraisPublics')
 @use('App\Support\Demandes\Place')
-<x-mise-en-page titre="Candidatures des relais">
+@use('App\Support\Enseignement')
+<x-mise-en-page titre="Relais">
     <x-ui.vers-a-traiter/>
-    @forelse ($demandes as $demande)
-        <article @class(['dossier', 'dossier-vise' => $demande->id === $visee])>
-            <h2>{{ $demande->user->name }}</h2>
-            <p>{{ $demande->user->email }} · {{ \App\Models\RelayApplication::ETATS[$demande->status] }}</p>
-            @if ($demande->answer)<p>{{ $demande->answer }}</p>@endif
-            @if ($demande->user_id === auth()->id())
-                <p>Une autre personne doit décider.</p>
-            @else
-                <form method="post" action="{{ Place::garder(route('admin.relais.traiter',$demande)) }}">
-                    @csrf
-                    <input type="hidden" name="revision" value="{{ $demande->revision }}">
-                    <label>Réponse au candidat, obligatoire pour refuser ou suspendre
-                        <textarea name="message" maxlength="300"></textarea>
-                    </label>
-                    @switch($demande->status)
-                        @case('attente')
-                            <button name="geste" value="accepter">Accepter la candidature</button>
-                            <button name="geste" value="refuser" class="secondaire">Refuser</button>
-                            @break
-                        @case('acceptee')
-                            <button name="geste" value="suspendre" class="secondaire">Suspendre la collecte</button>
-                            @break
-                        @case('suspendue')
-                            <button name="geste" value="retablir">Rétablir la collecte</button>
-                    @endswitch
-                </form>
-            @endif
-        </article>
-    @empty
-        <x-ui.vide>Aucune candidature à examiner.</x-ui.vide>
-    @endforelse
-    {{ $demandes->links() }}
-    @if ($existants->isNotEmpty())
-        <h2>Relais déjà en activité sans candidature</h2>
-        @foreach ($existants as $compte)
-            <article class="dossier">
-                <h3>{{ $compte->name }}</h3>
-                <p>{{ $compte->email }}</p>
-                @if ($compte->id !== auth()->id())
-                    <form method="post" action="{{ Place::garder(route('admin.relais.suspendre',$compte)) }}">
+    @if ($acces)
+        <h2 id="candidatures">Candidatures à décider</h2>
+        @forelse ($candidatures as $demande)
+            @php($sienne = old('candidature') === $demande->id)
+            <article @class(['dossier', 'dossier-vise' => $demande->id === $visee]) aria-labelledby="candidat-{{ $demande->id }}">
+                <h3 id="candidat-{{ $demande->id }}">{{ $demande->user->name }}</h3>
+                <p>{{ $demande->user->email }}<br><span class="indication">Candidature du {{ Enseignement::date($demande->created_at) }}</span></p>
+                @if ($demande->user_id === auth()->id())
+                    <p><strong>Une autre personne doit décider.</strong></p>
+                @else
+                    <form method="post" action="{{ Place::garder(route('admin.relais.traiter', $demande)) }}">
                         @csrf
-                        <label>Motif communiqué au relais
-                            <textarea name="message" maxlength="300" required></textarea>
-                        </label>
-                        <button class="secondaire">Suspendre la collecte</button>
+                        <input type="hidden" name="revision" value="{{ $demande->revision }}">
+                        <p class="indication">Une fois acceptée, la personne peut relever des écoles tout de suite.</p>
+                        <x-ui.bouton name="geste" value="accepter">Accepter la candidature</x-ui.bouton>
                     </form>
+                    <details class="detail-fiche" @if ($sienne) open @endif>
+                        <summary>Refuser</summary>
+                        <form method="post" action="{{ Place::garder(route('admin.relais.traiter', $demande)) }}">
+                            @csrf
+                            <input type="hidden" name="revision" value="{{ $demande->revision }}">
+                            <input type="hidden" name="candidature" value="{{ $demande->id }}">
+                            <x-ui.champ nom="message" id="motif-{{ $demande->id }}" libelle="Motif du refus" aide="La personne le lira dans son compte." :lignes="3" maxlength="300" required :fautif="$sienne">{{ $sienne ? old('message') : '' }}</x-ui.champ>
+                            <x-ui.bouton name="geste" value="refuser" second>Refuser la candidature</x-ui.bouton>
+                        </form>
+                    </details>
                 @endif
             </article>
-        @endforeach
-        {{ $existants->links() }}
+        @empty
+            <x-ui.vide>Aucune candidature à décider.</x-ui.vide>
+        @endforelse
+        {{ $candidatures->links() }}
     @endif
+
+    @php([$aPayer, $autres] = $decider ? $relais->getCollection()->partition(fn ($un): bool => $un->reste > 0) : [collect(), $relais->getCollection()])
+    @if ($decider)
+        <h2 id="a-payer">À payer</h2>
+        @if ($du['relais'] === 0)
+            <x-ui.vide>Rien à verser : chaque relais a reçu ce qu’il a gagné.</x-ui.vide>
+        @else
+            <p>Il reste <strong>{{ FraisPublics::argent($du['reste']) }}</strong> à verser à {{ Enseignement::nombre($du['relais'], 'relais', 'relais') }}. L’argent part de ton téléphone, jamais de NTanova.</p>
+            @include('admin.relais-lignes', ['lignes' => $aPayer])
+        @endif
+    @endif
+    @if ($autres->isNotEmpty())
+        <h2>{{ $decider ? 'Les autres relais' : 'Les relais' }}</h2>
+        @include('admin.relais-lignes', ['lignes' => $autres])
+    @elseif ($relais->total() === 0)
+        <h2>Les relais</h2>
+        <x-ui.vide>Personne n’est encore relais.</x-ui.vide>
+    @endif
+    {{ $relais->links() }}
 </x-mise-en-page>

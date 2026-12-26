@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Relais\GererPaieRelais;
 use App\Enums\Role;
 use App\Http\Middleware\ExigerAdministration;
 use App\Http\Middleware\ExigerEssaiScolaire;
@@ -205,6 +206,9 @@ function pagesPrivees(): array
     ]);
     $question = SchoolEnquiry::factory()->pourSite($site)->create(['user_id' => $famille->id]);
 
+    $relais = agentInterne('relais');
+    app(GererPaieRelais::class)->ajouterGain($agent, ['relay_id' => $relais->id, 'amount_xaf' => 1500, 'earned_on' => '2026-01-05', 'reason' => 'Travail fictif']);
+
     $commun = ['site' => $site->id, 'numero' => $site->public_number, 'mandat' => $mandat->id, 'ecole' => $site->institution_id,
         'membre' => SchoolMembership::factory()->gestionnaire($site)->create()->id];
     $preparations = [
@@ -216,6 +220,7 @@ function pagesPrivees(): array
         'admin.groupe' => array_map(fn ($groupe) => compact('groupe'), ['relais', 'publications', 'acces', 'plus']),
         'admin.messages.detail' => [['reference' => PublicRequest::factory()->create()->getKey()]],
         'admin.signalements.examiner' => [['id' => SchoolReport::factory()->create()->id]],
+        'admin.relais.voir' => [['compte' => $relais->id]],
         'aide.assistance.consulter' => [['id' => AccessCase::factory()->create()->id]],
         'aide.acces.consulter' => [['id' => AccessCase::factory()->create(['queue' => 'acces'])->id]],
         'promoteur.voir' => [['titre' => SchoolOwnership::factory()->for($site->institution)->for($compte)->create()->id]],
@@ -234,7 +239,7 @@ function pagesPrivees(): array
         'ecole.page.rubrique' => array_map(fn ($slug) => compact('slug'), array_values(CampusSectionProposal::SLUGS)),
     ];
     // Un fichier n'est pas une page, un lien de courrier renvoie ailleurs ; l'application du relais a sa propre vérification.
-    $sansPage = ['mon-compte.adresse.confirmer', 'admin.signalements.photo', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu',
+    $sansPage = ['mon-compte.adresse.confirmer', 'admin.paie.index', 'admin.signalements.photo', 'admin.rubriques.apercu', 'ecole.page.rubrique.apercu', 'ecole.rubriques.apercu',
         'ecole.page.proposee.photo', 'ecole.ma-page.proposee.photo', 'relais'];
 
     $liste = [];

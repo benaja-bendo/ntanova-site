@@ -75,6 +75,12 @@ test('chaque fonction interne voit seulement ce qu’elle peut ouvrir, et tout c
             continue;
         }
         $ouverte = ouvrirEnInterne($agent, route($nom))->status() === 200;
+        // Les visites confiées à un relais ne se montrent plus : l'adresse répond encore, aucun menu n'y mène.
+        if ($nom === 'admin.missions.index') {
+            expect($proposees)->not->toContain(route($nom));
+
+            continue;
+        }
         // Ajouter une école s'ouvre depuis la liste des écoles, pas depuis un menu.
         $entree = $nom === 'admin.catalogue.ajouter' ? 'admin.catalogue.index' : $nom;
         expect(in_array(route($entree), $proposees, true))->toBe($ouverte, $nom);
@@ -116,7 +122,7 @@ test('le menu dit où l’on est, sur chaque page de l’administration', functi
         ->and($menu['Plus']['courant'])->toBe($dansPlus ? 'true' : null);
 })->with([
     ['admin.catalogue.index', 'Écoles', false], ['admin.signalements.index', 'Relais', false], ['admin.relais', 'Relais', false],
-    ['admin.missions.index', 'Relais', false], ['admin.paie.index', 'Relais', false], ['admin.messages.index', 'Messages', false],
+    ['admin.missions.index', 'Relais', false], ['admin.messages.index', 'Messages', false],
     ['admin.rubriques.index', 'Publications', true], ['admin.formations.index', 'Publications', true], ['admin.relecture', 'Publications', true],
     ['admin.accords', 'Publications', true], ['admin.publication.index', 'Publications', true], ['admin.utilisateurs.index', 'Accès', true],
     ['admin.representation.index', 'Accès', true], ['admin.gouvernance.index', 'Accès', true], ['admin.invitations.index', 'Accès', true],
@@ -307,6 +313,7 @@ test('toutes les pages des espaces sont à deux clics du menu, ou s’ouvrent de
         'admin.rubriques.apercu' => 'admin.rubriques.index', 'admin.rubriques.ma-page' => 'admin.rubriques.index',
         'admin.rubriques.apercu-famille' => 'admin.rubriques.index', 'admin.rubriques.site' => 'admin.rubriques.index',
         'admin.signalements.examiner' => 'admin.signalements.index', 'admin.signalements.photo' => 'admin.signalements.index',
+        'admin.relais.voir' => 'admin.relais', 'admin.paie.index' => 'admin.relais',
         'dialogue.ecrire' => 'dialogue.index', 'dialogue.lire' => 'dialogue.index', 'acces.consequences' => 'acces.index',
         'mon-compte.adresse.confirmer' => 'mon-compte', 'ecole.choisir' => 'mon-compte', 'archives.document' => 'mon-compte.espaces', 'archives.voir' => 'mon-compte.espaces',
         'famille.enfant' => 'mon-compte.espaces', 'famille.avis' => 'mon-compte.espaces', 'scolarite.document' => 'mon-compte.espaces', 'promoteur.voir' => 'mon-compte.espaces',
@@ -321,7 +328,7 @@ test('toutes les pages des espaces sont à deux clics du menu, ou s’ouvrent de
     $manquantes = [];
     foreach (Route::getRoutes()->getRoutesByMethod()['GET'] as $route) {
         $nom = (string) $route->getName();
-        if (preg_match('~^(admin|mon-compte|mon-ecole)(/|$)~', $route->uri()) !== 1 || in_array($nom, ['dialogue.ecrire.ancien', ...$sansNumero], true)) {
+        if (preg_match('~^(admin|mon-compte|mon-ecole)(/|$)~', $route->uri()) !== 1 || in_array($nom, ['dialogue.ecrire.ancien', 'admin.missions.index', ...$sansNumero], true)) {
             continue;
         }
         $liste = $depuisLaListe[$nom] ?? $nom;

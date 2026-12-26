@@ -109,7 +109,7 @@ test('décider sur un autre écran ramène à la liste : même filtre, même end
     'un relevé' => ['releves', 'soumis', 'relire', 'Examiner le relevé', 'Refuser', ['message' => 'Cette école est déjà connue.'], 'Refus enregistré.'],
     'une représentation' => ['representation', 'envoyee', 'verifier', 'Voir la demande', 'Refuser', ['message' => 'Cette fonction n’est pas confirmée.'], 'Décision enregistrée.'],
     'un désaccord' => ['gouvernance', 'ouvert', 'verifier', 'Ouvrir le désaccord', 'Clore sans nommer', ['motif' => 'Les deux personnes sont d’accord.'], 'Dossier clos.'],
-    'une candidature' => ['candidatures', 'attente', 'verifier', 'Voir la candidature', 'Accepter la candidature', [], 'Décision enregistrée.'],
+    'une candidature' => ['candidatures', 'attente', 'verifier', 'Voir la candidature', 'Accepter la candidature', [], 'Candidature acceptée : la collecte lui est ouverte.'],
     'une aide' => ['assistance', 'ouverte', 'verifier', 'Ouvrir la demande', 'Répondre dans Mon compte', ['reponse' => 'confirmation'], 'Demande mise à jour.'],
     'un accès' => ['acces', 'transmise', 'verifier', 'Ouvrir la demande', 'Répondre dans Mon compte', ['reponse' => 'confirmation'], 'Demande mise à jour.'],
     'une première page' => ['premiere', '', 'relire', 'Relire la page', 'Publier cette page', ['confirmer' => '1'], 'Page mise en ligne'],
