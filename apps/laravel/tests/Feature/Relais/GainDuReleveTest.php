@@ -64,6 +64,8 @@ it('dit ce qui manque, sans rien cocher, et ne compte rien d’office', function
     $bloc = ($this->bloc)($releve);
     expect($bloc->querySelector('[name=crediter_relais]')->hasAttribute('checked'))->toBeFalse()
         ->and($bloc->querySelector('ul')->textContent)->toBe($manque)
+        // Compté quand même, le relevé garde ses manques à l'écran : ils ne se lisent pas comme des raisons de payer.
+        ->and($bloc->querySelector('ul')->previousElementSibling->textContent)->toBe('Hors de ta règle :')
         ->and($bloc->textContent)->toContain('Rien ne sera compté.');
     ($this->accepter)($releve)->assertSessionHas('status', fn (string $dit): bool => str_contains($dit, 'Rien n’a été compté au relais.'));
     expect(RelayPayoutCredit::count())->toBe(0);

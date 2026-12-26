@@ -16,6 +16,7 @@
         <input type="hidden" name="gain_lu" value="{{ $gain['lu'] }}">
         <p role="status" data-gain-dit><strong>{{ $compte ? (is_numeric($montant) ? FraisPublics::argent($montant) : 'Un gain').' seront comptés '.$cible.'.' : 'Rien ne sera compté.' }}</strong></p>
         @if ($gain['manque'])
+            <p>Hors de ta règle :</p>
             <ul>@foreach ($gain['manque'] as $manque)<li>{{ $manque }}</li>@endforeach</ul>
         @else
             <p class="indication">{{ Str::ucfirst(implode(', ', $gain['tient'])) }}.</p>

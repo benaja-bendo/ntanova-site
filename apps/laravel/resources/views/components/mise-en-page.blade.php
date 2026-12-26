@@ -23,6 +23,8 @@
             <meta name="csrf-token" content="{{ csrf_token() }}">
             @vite('resources/js/app.js')
         @endif
+        {{-- Ses phrases tutoient : pour l'administration seulement. --}}
+        @if (request()->is('admin', 'admin/*'))@vite('resources/js/manque.js')@endif
         @if ($errors->any())@vite('resources/js/erreur-visible.js')@endif
     </head>
     <body @class(['app' => $cadre, 'annuaire' => $public, 'personnel' => request()->routeIs('mon-compte')])>
