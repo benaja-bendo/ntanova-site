@@ -457,7 +457,7 @@ test('le privé reste dans son bloc, et se dit privé', function () {
 
 test('aucun mot technique ni accent manquant, dans tous les états', function () {
     $agent = agentInterne('fondateur');
-    $bruts = ['a_verifier', 'publiee', 'retiree', 'carte_en_ligne', 'declaration_ecole', 'administration', 'admin ', 'field', 'terminee', 'annulee', 'ouverte ·',
+    $bruts = ['a_verifier', 'publiee', 'retiree', 'carte_en_ligne', 'declaration_ecole', 'administration', 'admin ', 'terminee', 'annulee', 'ouverte ·',
         '[info]', '[utile]', '[bloquant]', 'PostgreSQL', 'public_number', 'alias publics', 'titres globaux', 'demandes representation', 'Non géolocalisé (publiable'];
     $lire = function (Campus $site, array $adresse = []) use ($agent, $bruts): string {
         $page = dossier($agent, $site, $adresse);
@@ -465,6 +465,8 @@ test('aucun mot technique ni accent manquant, dans tous les états', function ()
         foreach ($bruts as $brut) {
             expect($textes)->not->toContain($brut);
         }
+        // En mot entier : un nom de famille tiré au hasard peut finir par « field ».
+        expect(preg_match('/\bfield\b/u', $textes))->toBe(0);
         // Aucun code avec un tiret bas, aucune valeur entre crochets, sauf dans une saisie.
         expect(preg_match_all('/\b[a-z]+_[a-z_]+\b|\[[a-z_]+\]/u', $textes, $vus))->toBe(0, implode(', ', $vus[0] ?? []));
 
