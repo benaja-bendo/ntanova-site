@@ -62,7 +62,7 @@
             @elseif ($ecoleConfirme)
                 <p>L’école confirme chaque correction avant qu’elle paraisse.</p>
             @elseif ($blocageRepresentation)
-                <x-ui.message>{{ $blocageRepresentation }}</x-ui.message>
+                <x-ui.message><x-raison :phrase="$blocageRepresentation" :ecole="$site->institution_id"/></x-ui.message>
             @else
                 <p>Choisis ce que tu veux corriger. Rien ne paraît sans une décision de NTanova.</p>
             @endif

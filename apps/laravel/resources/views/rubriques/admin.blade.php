@@ -1,12 +1,14 @@
 @use('App\Models\CampusSectionProposal')
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 <x-mise-en-page titre="Rubriques des pages (Ma page)">
     <p><x-ui.vers-a-traiter/></p>
     @php
+        $enDesaccord = DesaccordOuvert::parmi($propositions->pluck('campus')->push($traitee?->campus)->filter());
         $etats = ['en_cours' => 'À relire ou à publier', 'ecole' => 'À confirmer par l’école, ou sans réponse', 'refusees' => 'Refusées par l’école',
             'a_verifier' => 'À vérifier', 'tous' => 'À relire, à publier et à vérifier'];
         $filtres = array_filter([$recherche !== '' ? '« '.$recherche.' »' : null, CampusSectionProposal::TOUTES_RUBRIQUES[$rubrique] ?? null,
             $statutFiltre !== 'en_cours' ? $etats[$statutFiltre] : null, $urgentSeulement ? 'Retraits urgents' : null]);
-        $suivi = fn (CampusSectionProposal $item): array => ['item' => $item, 'site' => $item->campus, 'depuisFile' => true,
+        $suivi = fn (CampusSectionProposal $item): array => ['item' => $item, 'site' => $item->campus, 'desaccord' => in_array($item->campus->institution_id, $enDesaccord, true), 'depuisFile' => true,
             'sansRepresentation' => $representation->estSansRepresentation($item->campus), 'ecoleConfirme' => $representation->ecoleConfirme($item->campus),
             'blocage' => $representation->blocage($item->campus)['motif'] ?? null];
     @endphp

@@ -31,6 +31,9 @@ final readonly class Demande
         public ?Geste $principal = null,
         /** Qui doit agir, quand ce n'est pas cette personne. */
         public ?string $attend = null,
+        /** De quoi mener à ce qui bloque l'école, sans perdre la place : jamais donné à l'école elle-même. */
+        public ?string $ecoleId = null,
+        public ?Place $place = null,
     ) {}
 
     /** L'école, dite de la même façon sur chaque demande : le lieu, sa ville et son numéro. */

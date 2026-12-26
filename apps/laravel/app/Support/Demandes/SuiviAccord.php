@@ -55,6 +55,7 @@ final readonly class SuiviAccord
                 comparaison: self::comparaison($item, $site),
                 detail: $aDeux ? AccordDePublication::NUMERO_RETIRE : null,
                 principal: $principal, attend: $suite?->attend,
+                ecoleId: $site->institution_id, place: $droits['place'] ?? null,
             ),
             action: $action,
             arreter: match (true) {

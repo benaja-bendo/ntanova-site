@@ -1,9 +1,10 @@
 @use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Support\Demandes\SuiviAccord')
+@php($enDesaccord = DesaccordOuvert::parmi($accords->pluck('campus')->push($traitee?->campus)->filter()))
 <x-mise-en-page titre="Accords de publication">
     <p><x-ui.vers-a-traiter/></p>
     @if ($traitee)
-        <x-ui.demande-traitee :reste="$reste" :site="$traitee->campus">@include('admin.a-traiter.accord', ['item' => $traitee, 'suivi' => SuiviAccord::pour($traitee, $traitee->campus, auth()->user(), $droits + ['desaccord' => DesaccordOuvert::sur($traitee->campus)])])</x-ui.demande-traitee>
+        <x-ui.demande-traitee :reste="$reste" :site="$traitee->campus">@include('admin.a-traiter.accord', ['item' => $traitee, 'suivi' => SuiviAccord::pour($traitee, $traitee->campus, auth()->user(), $droits + ['desaccord' => in_array($traitee->campus->institution_id, $enDesaccord, true)])])</x-ui.demande-traitee>
     @endif
     @if ($aRenouveler->isNotEmpty())
         <x-ui.bloc titre="À renouveler ({{ $aRenouveler->count() }})">
@@ -23,7 +24,7 @@
     @endif
     <h2 id="suivante">{{ $traitee ? 'Ensuite : demandes' : 'Demandes' }} à suivre et accords en ligne ({{ $accords->total() }})</h2>
     @forelse ($accords as $item)
-        @include('admin.a-traiter.accord', ['suivi' => SuiviAccord::pour($item, $item->campus, auth()->user(), $droits + ['desaccord' => DesaccordOuvert::sur($item->campus)])])
+        @include('admin.a-traiter.accord', ['suivi' => SuiviAccord::pour($item, $item->campus, auth()->user(), $droits + ['desaccord' => in_array($item->campus->institution_id, $enDesaccord, true)])])
     @empty
         <x-ui.vide>Aucune autorisation à traiter.</x-ui.vide>
     @endforelse

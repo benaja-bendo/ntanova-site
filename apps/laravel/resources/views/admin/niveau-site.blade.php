@@ -31,7 +31,7 @@
         @elseif ($niveau->niveau === NiveauPage::Verifiee)
             <p>Invite la direction à ouvrir son compte. Elle confirmera ensuite sa page elle-même.</p>
         @elseif ($suite['obstacle'])
-            <p>{{ $suite['obstacle'] }}</p>
+            <p><x-raison :phrase="$suite['obstacle']" :ecole="$site->institution_id"/></p>
         @else
             <p>Envoie le lien de sa page à l’école. Quand elle l’a relue et dit oui, note-le ici.@if ($niveau->niveau->rang() === 1) Une visite sur place donne déjà le niveau 2.@endif</p>
         @endif

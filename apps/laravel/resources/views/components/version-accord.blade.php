@@ -16,5 +16,5 @@
     <p>Accord donné dans l’espace école le {{ $item->agreed_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [à] HH[h]mm') }}.</p>
 @endif
 @if(isset($item->payload['fin']))<p>Dernier jour autorisé · {{ Enseignement::date($item->payload['fin']) }}</p>@endif
-<p><x-ui.etat :ton="$item->pastille($ecole)">{{ $ecole ? DesaccordOuvert::etatPourEcole($item, $desaccord) : $item->etat() }}</x-ui.etat></p>
+<p><x-ui.etat :ton="$item->pastille($ecole)">{{ $ecole ? DesaccordOuvert::etatPourEcole($item, $desaccord) : DesaccordOuvert::etatPourNtanova($item, $desaccord) }}</x-ui.etat></p>
 @if ($ecole && $desaccord && DesaccordOuvert::gardePourEcole($item))<p>{{ DesaccordOuvert::POUR_ECOLE }}</p>@endif

@@ -1,3 +1,4 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Support\Demandes\Place')
 @props(['ecole', 'portees', 'titre' => null])
 {{-- Qui dirige l'école et chacun de ses sites. Lu par NTanova (on tutoie) et par le promoteur (on vouvoie). --}}
@@ -82,6 +83,7 @@
                     <input type="hidden" name="formulaire" value="ouvrir-{{ $cle }}">
                     <input type="hidden" name="site" value="{{ $p['site']?->id }}">
                     <p>Plus personne ne pourra être nommé ici, et les nominations à venir seront annulées.{{ $sortant ? ' '.$sortant->user->name.' garde ses fonctions.' : '' }}</p>
+                    <p>{{ DesaccordOuvert::A_L_OUVERTURE }}</p>
                     <x-ui.champ nom="motif" :id="'desaccord-'.$cle" libelle="Qui n’est pas d’accord, et sur quoi" :lignes="3" minlength="3" maxlength="500" required :fautif="$conteste">{{ $conteste ? old('motif') : '' }}</x-ui.champ>
                     <x-ui.bouton second>{{ $titre ? 'Signaler ce désaccord à NTanova' : 'Relire avant d’ouvrir le désaccord' }}</x-ui.bouton>
                 </form>

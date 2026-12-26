@@ -1,3 +1,4 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Support\Demandes\Place')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Enums\RubriquePublique')
@@ -11,6 +12,7 @@
     $notee = $attente?->note() ? $attente : null;
     $peutSaisir = $peutNoter && $obstacle === null && ($attente === null || ($notee && $notee->confirmed_at === null));
     $revient = old('preuve') !== null;
+    $desaccord = DesaccordOuvert::estLaRaison($obstacle);
 @endphp
 <x-mise-en-page :titre="'Accord de l’école · '.($frais ? 'Prix' : 'Numéro public')">
     <p>
@@ -26,24 +28,24 @@
     </p>
 
     @if ($obstacle && ! $attente)
-        <x-ui.message>{{ $obstacle }}</x-ui.message>
+        <x-ui.message><x-raison :phrase="$obstacle" :ecole="$site->institution_id"/></x-ui.message>
     @endif
 
     @if ($attente && ! $notee)
         <x-ui.bloc>
             <h2>Un accord donné par l’école attend déjà</h2>
-            <x-version-accord :item="$attente"/>
+            <x-version-accord :item="$attente" :desaccord="$desaccord"/>
             <p><a href="{{ route('admin.accords') }}">Le traiter dans les accords de publication</a></p>
         </x-ui.bloc>
     @elseif ($notee)
         <x-ui.bloc aria-labelledby="titre-apercu">
             <h2 id="titre-apercu">Ce que verront les familles</h2>
-            <p><x-ui.etat :ton="$notee->pastille()">{{ $aUnCompte && $notee->attendEcole() ? \App\Support\Demandes\MotsDEtat::mot('a_confirmer', false) : $notee->etat() }}</x-ui.etat></p>
+            <p><x-ui.etat :ton="$notee->pastille()">{{ ! $desaccord && $aUnCompte && $notee->attendEcole() ? \App\Support\Demandes\MotsDEtat::mot('a_confirmer', false) : DesaccordOuvert::etatPourNtanova($notee, $desaccord) }}</x-ui.etat></p>
             @if ($comparaison)
                 <x-comparaison :comparaison="$comparaison"/>
             @endif
             @if ($obstaclePublication)
-                <x-ui.message>{{ $obstaclePublication }}</x-ui.message>
+                <x-ui.message><x-raison :phrase="$obstaclePublication" :ecole="$site->institution_id"/></x-ui.message>
             @elseif ($peutPublier)
                 <form method="post" action="{{ Place::garder(route('admin.accords.traiter', $notee)) }}">
                     @csrf

@@ -130,6 +130,7 @@ final readonly class SuiviRubrique
                 urgence: $item->urgent ? 'Prioritaire · Retrait urgent' : null,
                 principal: $principal,
                 attend: $suite?->geste === 'avec_la_page' && $principal === null ? $avecElle.' La suite est plus bas, avec la réponse de l’école.' : $suite?->attend,
+                ecoleId: $mandat ? null : $site->institution_id, place: $droits['place'] ?? null,
             ),
             action: $action, ouverte: $ouverte, assistee: $assistee, retrait: $retrait,
             // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.

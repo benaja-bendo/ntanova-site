@@ -1,3 +1,4 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Support\Demandes\Place')
 @use('App\Support\Enseignement')
 @php
@@ -15,7 +16,8 @@
         <article id="desaccord-{{ $cas->id }}" @class(['dossier', 'dossier-vise' => $cas->id === $visee])>
             <h2>Désaccord · {{ $lieu($cas->campus_id) }}</h2>
             <p>{{ $cas->reason }}</p>
-            <p class="indication">Ouvert le {{ Enseignement::date($cas->created_at->copy()->timezone('Africa/Brazzaville')) }}. Tant qu’il l’est, personne ne peut être nommé à la direction ici.</p>
+            <p class="indication">Ouvert le {{ Enseignement::date($cas->created_at->copy()->timezone('Africa/Brazzaville')) }}. Tant qu’il l’est, personne ne peut être nommé à la direction ici, et rien de nouveau ne paraît pour cette école.</p>
+            <p>{{ $dossiers->count() > 1 ? DesaccordOuvert::RESTE_EN_ATTENTE : DesaccordOuvert::A_LA_CLOTURE }}</p>
             <form method="post" action="{{ Place::garder(route('admin.gouvernance.clore', [$ecole, $cas])) }}" @if ($ici) id="saisie" data-non-envoye @endif>
                 @csrf
                 <input type="hidden" name="formulaire" value="clore-{{ $cas->id }}">

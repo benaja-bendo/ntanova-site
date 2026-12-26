@@ -137,21 +137,11 @@ final class VerifierRepresentationSite
      */
     private function natures(Collection $sites): array
     {
-        $desaccords = $this->desaccords($sites);
+        // Un désaccord passe avant tout le reste, et vaut pour tous les sites de l'école.
+        $desaccords = DesaccordOuvert::parmi($sites);
 
         return $sites->mapWithKeys(fn (Campus $site): array => [$site->id => in_array($site->institution_id, $desaccords, true) ? 'desaccord' : null])
             ->replace(array_filter($this->representants($sites->whereNotIn('institution_id', $desaccords))))->all();
-    }
-
-    /**
-     * Un désaccord passe avant tout le reste, et vaut pour tous les sites de l'école.
-     *
-     * @param  Collection<int,Campus>  $sites
-     * @return list<string>
-     */
-    private function desaccords(Collection $sites): array
-    {
-        return $sites->isEmpty() ? [] : DesaccordOuvert::ecoles()->whereIn('institution_id', $sites->pluck('institution_id')->unique()->all())->pluck('institution_id')->all();
     }
 
     /**

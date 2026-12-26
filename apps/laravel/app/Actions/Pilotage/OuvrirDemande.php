@@ -102,6 +102,7 @@ final class OuvrirDemande
             detail: $ligne->empechement ? null : $phrase,
             principal: $principal,
             attend: $ligne->empechement,
+            ecoleId: $ligne->institutionId, place: $emportee,
         )]];
     }
 

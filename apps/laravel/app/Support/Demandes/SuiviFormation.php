@@ -29,7 +29,7 @@ final readonly class SuiviFormation
         public ?ConflitElement $conflit,
     ) {}
 
-    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, desaccord?: bool, ecoleConfirme?: bool, suffixe?: string} $droits */
+    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, desaccord?: bool, ecoleConfirme?: bool, suffixe?: string, place?: ?Place} $droits */
     public static function pour(ProgramProposal $item, Campus $site, ?SchoolMembership $mandat, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => ! $mandat && ($droits[$droit] ?? false);
@@ -96,6 +96,7 @@ final readonly class SuiviFormation
                 ouverte: $ouverte,
                 principal: $principal,
                 attend: $suite?->attend,
+                ecoleId: $mandat ? null : $site->institution_id, place: $droits['place'] ?? null,
             ),
             action: $action, ouverte: $ouverte, assistee: $assistee, peutPreciser: $peutPreciser, peutRefuser: (bool) $peutRefuser,
             peutAnnuler: $ouverte && (! $mandat && $assistee ? $peut('relecture') && ($auteur || $peut('decision')) : $propose && ! $autre),

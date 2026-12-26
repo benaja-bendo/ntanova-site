@@ -37,7 +37,7 @@
         @if ($site->public_number) · nº {{ $site->public_number }}@endif
     </p>
 
-    @if ($brouillon && $ferme)<x-ui.message>{{ $ferme }}</x-ui.message>@endif
+    @if ($brouillon && $ferme)<x-ui.message><x-raison :phrase="$ferme" :ecole="$site->institution_id"/></x-ui.message>@endif
     @if ($brouillon && $aUnCompte && ! $ferme && ! $preparee && ! $depassee)
         <p>Cette école a un compte. Tu prépares sa page, elle la confirme, puis tu la publies.</p>
     @endif
@@ -111,7 +111,7 @@
                 </form>
                 <p class="indication">{{ $manque }}</p>
             @elseif ($preparee->status !== 'a_confirmer' && $qui->attend && $qui->attend !== $ferme)
-                <x-ui.message>{{ $qui->attend }}</x-ui.message>
+                <x-ui.message><x-raison :phrase="$qui->attend" :ecole="$site->institution_id"/></x-ui.message>
             @endif
         </x-ui.bloc>
     @elseif ($brouillon)

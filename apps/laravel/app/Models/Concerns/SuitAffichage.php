@@ -34,6 +34,13 @@ trait SuitAffichage
             ->where(fn (Builder $q) => $q->whereNull('next_check_at')->orWhere('next_check_at', '<=', now()));
     }
 
+    /** Rien n'en est paru : la page publique ne la montre pas encore. @param Builder<static> $query */
+    #[Scope]
+    protected function pasEncoreParue(Builder $query): void
+    {
+        $query->whereNotIn('status', self::AFFICHAGE);
+    }
+
     public function attendControle(): bool
     {
         return in_array($this->status, [self::AFFICHAGE[0], self::AFFICHAGE[1]], true);

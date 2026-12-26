@@ -27,7 +27,7 @@
         <p>Cette école a un compte : tu prépares, elle confirme, puis tu publies.</p>
     @elseif (! $mandat)
         @if ($blocage && ! $errors->has('representation'))
-            <x-ui.message>{{ $blocage }}</x-ui.message>
+            <x-ui.message><x-raison :phrase="$blocage" :ecole="$site->institution_id"/></x-ui.message>
         @endif
         @if ($aPublier)
             <x-ui.message>Cette page n’est pas encore en ligne. <a href="{{ $garder(route('admin.catalogue.publier.voir', $site)) }}">Publie-la d’abord</a>, puis ajoute ses formations.</x-ui.message>

@@ -16,11 +16,13 @@ class PublicationController extends Controller
 {
     public function index(Request $request): View
     {
+        $sites = Campus::query()->whereHas('institution')->with('institution')->orderBy('updated_at', 'desc')->orderBy('id')->paginate(15)->withQueryString();
+
         return view('admin.publication', [
             'propositions' => PageProposal::query()->with('campus.institution')->whereHas('campus.institution')
                 ->whereIn('status', ['acceptee', 'diffusee', 'echec'])->where('author_id', '!=', $request->user()->id)
                 ->oldest()->orderBy('id')->paginate(10, ['*'], 'envois')->withQueryString(),
-            'sites' => Campus::query()->whereHas('institution')->with('institution')->orderBy('updated_at', 'desc')->orderBy('id')->paginate(15)->withQueryString(),
+            'sites' => $sites, 'fermees' => ChangerPublication::fermera($sites->pluck('id')->values()->all()),
         ]);
     }
 

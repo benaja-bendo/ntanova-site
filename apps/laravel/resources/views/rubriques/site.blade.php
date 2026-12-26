@@ -91,7 +91,7 @@
 
     @if (! $mandat && $ecoleConfirme)<x-avant-correction :site="$site" attend/>@endif
 
-    @if ($blocage)<x-ui.message>{{ $blocage }}</x-ui.message>@endif
+    @if ($blocage)<x-ui.message><x-raison :phrase="$blocage" :ecole="$site->institution_id"/></x-ui.message>@endif
 
     <h2>{{ $enLigne ? 'Actuellement publié' : 'Dans le brouillon' }}</h2>
     @if ($rubrique === 'identite')

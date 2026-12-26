@@ -3,6 +3,7 @@
 namespace App\Actions\Pilotage;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Pages\ChangerPublication;
 use App\Actions\Pages\NumeroEnseigne;
 use App\Actions\Pages\PresenterSite;
 use App\Actions\Pages\PublierBrouillon;
@@ -102,6 +103,8 @@ final class OuvrirDossier
             'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici, $manques, $blocage, $aUnCompte, $aReprendre) : null,
             'chezEcole' => $chezEcole,
             'enAttente' => $file['enAttente'],
+            // Ce que « Retirer la page » fermerait, dit avant le bouton.
+            'fermees' => $this->enLigne($site) && in_array('publier', $gestes, true) ? ChangerPublication::fermera([$site->id])[$site->id] ?? null : null,
             'gardees' => $file['gardees'],
             'nombreGardees' => $file['nombreGardees'],
             'ici' => $ici,
@@ -151,7 +154,7 @@ final class OuvrirDossier
             return ['nature' => $blocage['nature'], 'motif' => $blocage['motif'].' La personne qui gère les accès doit s’en occuper.', 'lien' => null];
         }
         [$libelle, $adresse] = match ($blocage['nature']) {
-            'desaccord' => ['Voir le désaccord', route('admin.gouvernance.voir', $site->institution_id)],
+            'desaccord' => ['Régler le désaccord', route('admin.gouvernance.voir', $site->institution_id)],
             'representation' => ['Voir sa demande', route('admin.representation.index')],
             'invitation' => ['Voir l’invitation', route('admin.invitations.index')],
             default => ['Voir qui dirige l’école', route('admin.gouvernance.voir', $site->institution_id)],

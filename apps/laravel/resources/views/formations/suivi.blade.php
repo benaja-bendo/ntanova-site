@@ -12,7 +12,7 @@
     // Pendant un désaccord, ni l'école ni NTanova ne font avancer la demande.
     $desaccord ??= DesaccordOuvert::sur($site);
     $suivi = SuiviFormation::pour($item, $site, $mandat, auth()->user(), [
-        'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'suffixe' => $suffixe ?? '',
+        'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'suffixe' => $suffixe ?? '', 'place' => $place ?? null,
         'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => ($ecoleConfirme ?? false) && ! $desaccord, 'desaccord' => $desaccord, 'blocage' => $blocage ?? null,
     ]);
     // Un motif refusé revient dans son champ, et seulement dans celui-là.

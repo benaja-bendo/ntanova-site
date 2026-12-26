@@ -10,17 +10,12 @@
         @foreach (collect($gardees)->groupBy('institutionId') as $ecole => $lignesGardees)
             <article class="dossier" data-gardees>
                 @unless ($dossier)<h3>{{ $lignesGardees->first()->nom }}</h3>@endunless
-                <p>{{ DesaccordOuvert::MOTIF }}</p>
+                <p><x-raison :phrase="DesaccordOuvert::MOTIF" :ecole="$ecole" :place="$ici ?? null"/></p>
                 <ul>
                     @foreach ($lignesGardees as $ligne)
                         <li><a href="{{ $choisir($ligne->cle) }}">{{ $ligne->changement }}</a> <span class="indication">{{ implode(' · ', array_filter([$ligne->attente(), $dossier ? null : $ligne->lieu])) }}</span></li>
                     @endforeach
                 </ul>
-                @if (auth()->user()->peutEnInterne('acces'))
-                    <p><x-ui.bouton :href="$lien(route('admin.gouvernance.voir', $ecole))" second>Régler le désaccord</x-ui.bouton></p>
-                @else
-                    <p>La personne qui gère les accès doit s’en occuper.</p>
-                @endif
             </article>
         @endforeach
         @if ($nombreGardees > count($gardees))<p class="indication">Et {{ $nombreGardees - count($gardees) }} de plus, à lire dans le dossier de chaque école.</p>@endif

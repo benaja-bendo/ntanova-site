@@ -1,3 +1,4 @@
+@use('App\Actions\Pages\ChangerPublication')
 @use('App\Http\Middleware\RetourATraiter')
 {{-- Retirer la page de cette école, ou la reprendre : la suite se dit avant, le motif reste écrit si le geste est refusé. --}}
 @php
@@ -9,7 +10,8 @@
     <input type="hidden" name="version" value="{{ $site->page_version }}">
     <input type="hidden" name="geste_page" value="{{ $mode }}">
     @if ($retirer)
-        <p>Les familles ne la verront plus. Les photos, les prix, le numéro et les horaires en seront enlevés, et les demandes en cours seront closes : pour la remettre en ligne, il faudra la compléter de nouveau.</p>
+        <p>Les familles ne la verront plus. Les photos, les prix, le numéro et les horaires en seront enlevés : pour la remettre en ligne, il faudra la compléter de nouveau.</p>
+        @if ($fermees)<p data-fermees="{{ $fermees['nombre'] }}"><strong>{{ ChangerPublication::annonce($fermees) }}</strong></p>@endif
         @if ($aUnCompte)<p>L’école garde son compte. Pour remettre sa page en ligne, elle devra la confirmer.</p>@endif
     @else
         <p>Rien ne paraîtra tout de suite. Les prix, le numéro et les photos retirés ne reviennent pas seuls.</p>

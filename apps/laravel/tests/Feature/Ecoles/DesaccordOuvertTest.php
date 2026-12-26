@@ -4,6 +4,7 @@ use App\Actions\Formations\ContenuFormation;
 use App\Actions\Formations\ProposerFormation;
 use App\Actions\Formations\PublierFormation;
 use App\Actions\Formations\SuivreFormation;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Gouvernance\TraiterLitige;
 use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\ChangerPublication;
@@ -431,4 +432,71 @@ test('ouvrir un désaccord sur un site attend la publication en cours sur un aut
     expect($verrous)->not->toBe([])->and(CampusSectionProposal::query()->count())->toBe(0)->and($autre->institution_id)->toBe($site->institution_id);
     // Un site d'une autre école ne se nomme pas ici.
     expect(fn () => app(TraiterLitige::class)->ouvrir(agentInterne('fondateur'), $site->institution_id, ecoleATraiter()->id, 'Deux directions'))->toThrow(NotFoundHttpException::class);
+});
+
+/* ---- Ce que les écrans disent avant et pendant ---- */
+
+test('avant de retirer une page, le compte annoncé est celui des demandes réellement fermées', function () {
+    $agent = agentInterne('fondateur');
+    $ouvertes = fn (Campus $site): int => array_sum(array_map(fn (string $table): int => DB::table($table)->where('campus_id', $site->id)
+        ->whereNotIn('status', ['refusee', 'annulee', 'remplacee', 'retiree', 'refuse', 'retire', 'remplace', 'diffusee', 'diffuse', 'constatee', 'constate', 'echec', 'publiee'])->count(),
+        ['campus_section_proposals', 'program_proposals', 'page_proposals', 'publication_agreements', 'campus_publication_proposals']));
+    $annonce = fn (Campus $site): ?string => dossierOuvert($agent, $site->fresh())->querySelector('[data-fermees]')?->getAttribute('data-fermees');
+
+    $site = ecoleATraiter();
+    expect($annonce($site))->toBeNull();
+    foreach (['rubriques' => ['envoyee', 'diffusee'], 'formations' => ['acceptee', 'constatee'], 'horaires' => ['envoyee'], 'accords' => ['soumis']] as $source => $etats) {
+        foreach ($etats as $etat) {
+            [, $item] = demandeDe($source, $etat);
+            $item->newQuery()->whereKey($item->id)->update(['campus_id' => $site->id] + (isset($item->getAttributes()['institution_id']) ? ['institution_id' => $site->institution_id] : []));
+        }
+    }
+    desaccordSur($site);
+    expect($avant = $ouvertes($site))->toBe(4)->and($annonce($site))->toBe((string) $avant)
+        ->and(ouvrirEnInterne($agent, route('admin.publication.index'))->assertOk()->getContent())->toContain('data-fermees="'.$avant.'"');
+    app(ChangerPublication::class)->handle($agent, $site->id, $site->fresh()->page_version, 'Retrait demandé', true);
+    expect($ouvertes($site))->toBe(0);
+});
+
+test('partout où le désaccord se dit, il se règle en un lien, ou l’écran dit qui s’en occupe', function (string $source, string $adresse) {
+    [, $item] = demandeDe($source, $source === 'accords' ? 'soumis' : 'envoyee');
+    desaccordSur($item->campus);
+    $lien = 'a[href^="'.route('admin.gouvernance.voir', $item->campus->institution_id).'"]';
+    foreach (['fondateur' => true, 'decideur' => false] as $role => $regle) {
+        $ouvrir = fn (string $url) => HTMLDocument::createFromString(ouvrirEnInterne(agentInterne($role), $url)->assertOk()->assertSeeText(DESACCORD)->getContent(), LIBXML_NOERROR);
+        foreach ([$ouvrir(route($adresse)), $ouvrir(route('admin', ['demande' => $source.'.'.$item->id]))] as $page) {
+            $demande = $page->querySelector('#demande-'.$item->id.' [data-attend]');
+            expect($demande?->querySelector($lien) !== null)->toBe($regle)
+                ->and(str_contains((string) $demande?->textContent, 'La personne qui gère les accès'))->toBe(! $regle);
+        }
+    }
+})->with([['rubriques', 'admin.rubriques.index'], ['formations', 'admin.formations.index'], ['horaires', 'admin.relecture'], ['accords', 'admin.accords']]);
+
+test('une liste d’écoles lit les désaccords une seule fois', function (string $source, string $adresse) {
+    $agent = agentInterne('fondateur');
+    foreach (range(1, 3) as $rang) {
+        [, $item] = demandeDe($source, $source === 'accords' ? 'soumis' : 'envoyee');
+        desaccordSur($item->campus);
+    }
+    DB::enableQueryLog();
+    ouvrirEnInterne($agent, route($adresse))->assertOk();
+    $lectures = array_filter(DB::getQueryLog(), fn (array $q): bool => str_starts_with($q['query'], 'select') && str_contains($q['query'], 'governance_cases'));
+    DB::disableQueryLog();
+    expect(count($lectures))->toBe(1);
+})->with([['horaires', 'admin.relecture'], ['accords', 'admin.accords'], ['horaires', 'admin.publication.index']]);
+
+test('avant d’ouvrir puis de clore un désaccord, la relecture dit ce qui attend et ce qui revient', function () {
+    $agent = agentInterne('fondateur');
+    $site = ecoleATraiter();
+    $dire = function (string $route, array $parametres, array $champs) use ($agent): string {
+        ouvrirEnInterne($agent, route('admin.gouvernance.voir', $parametres[0]))->assertOk();
+        $this->travel(5)->seconds();
+
+        return $this->followingRedirects()->post(route($route, $parametres), $champs)->assertOk()->getContent();
+    };
+    expect($dire('admin.gouvernance.ouvrir', [$site->institution_id], ['motif' => 'Deux personnes']))->toContain(DesaccordOuvert::A_L_OUVERTURE);
+    $cas = desaccordSur($site);
+    expect($dire('admin.gouvernance.clore', [$site->institution_id, $cas->id], ['motif' => 'Pièces relues']))->toContain(DesaccordOuvert::A_LA_CLOTURE);
+    desaccordSur($site, 'un autre site');
+    expect($dire('admin.gouvernance.clore', [$site->institution_id, $cas->id], ['motif' => 'Pièces relues']))->toContain(DesaccordOuvert::RESTE_EN_ATTENTE)->not->toContain(DesaccordOuvert::A_LA_CLOTURE);
 });

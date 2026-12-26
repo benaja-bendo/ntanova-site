@@ -12,7 +12,7 @@
                 <h3>{{ $site->institution->name }} · {{ $site->nomEtVille() }}</h3>
                 <p class="indication">nº {{ $site->public_number }}</p>
                 @if ($obstacle)
-                    <p>{{ $obstacle }}</p>
+                    <p><x-raison :phrase="$obstacle" :ecole="$site->institution_id"/></p>
                 @else
                     <p>
                         <a href="{{ route('admin.accords.site', [$site, 'frais']) }}">Ses prix</a>

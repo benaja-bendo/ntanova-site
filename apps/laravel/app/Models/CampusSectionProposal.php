@@ -145,10 +145,16 @@ class CampusSectionProposal extends Model
         $query->whereIn('status', self::EN_COURS);
     }
 
+    /** Ce que ferme le retrait de la page. @param Builder<static> $query */
+    #[Scope]
+    protected function fermeesAuRetrait(Builder $query): void
+    {
+        $query->whereIn('status', [...self::EN_COURS, ...self::A_VERIFIER, 'constatee']);
+    }
+
     public static function retirerSite(Campus $site): void
     {
-        self::query()->where('campus_id', $site->id)
-            ->whereIn('status', [...self::EN_COURS, ...self::A_VERIFIER, 'constatee'])
+        self::query()->where('campus_id', $site->id)->fermeesAuRetrait()
             ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
     }
 

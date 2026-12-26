@@ -14,7 +14,7 @@ final readonly class SuiviHoraires
 {
     private function __construct(public Demande $demande, public string $action, public bool $peutPreciser, public bool $peutRefuser, public ?ConflitElement $conflit) {}
 
-    /** @param array{relecture: bool, decision: bool, publication: bool, desaccord?: bool, suffixe?: string} $droits */
+    /** @param array{relecture: bool, decision: bool, publication: bool, desaccord?: bool, suffixe?: string, place?: ?Place} $droits */
     public static function pour(PageProposal $item, Campus $site, User $acteur, array $droits): self
     {
         $element = app(ElementHoraires::class);
@@ -33,10 +33,11 @@ final readonly class SuiviHoraires
 
         return new self(
             demande: new Demande(
-                id: $item->id, titre: 'Horaires', etat: ! empty($droits['desaccord']) && DesaccordOuvert::garde($item) ? MotsDEtat::mot('desaccord', false) : $item->etat(), pastille: $item->pastille(),
+                id: $item->id, titre: 'Horaires', etat: DesaccordOuvert::etatPourNtanova($item, ! empty($droits['desaccord'])), pastille: $item->pastille(),
                 depuis: Demande::depuis('Reçue', $item->created_at, true), origine: 'Proposée par l’établissement',
                 ecole: $suffixe === '' ? $site->institution->name : null, lieu: $suffixe === '' ? Demande::lieu($site) : null,
                 comparaison: $element->comparer($item, $site), principal: $principal, attend: $suite?->attend,
+                ecoleId: $site->institution_id, place: $droits['place'] ?? null,
             ),
             action: $action,
             peutPreciser: ! $conflit && $droits['relecture'] && $autre && in_array($item->status, ['envoyee', 'acceptee'], true),

@@ -23,5 +23,5 @@
         @if ($geste->ensuite)<p class="indication">{{ $geste->ensuite }}</p>@endif
     </form>
 @elseif ($demande->attend)
-    <p data-attend><strong>{{ $demande->attend }}</strong></p>
+    <p data-attend><strong><x-raison :phrase="$demande->attend" :ecole="$demande->ecoleId" :place="$demande->place"/></strong></p>
 @endif

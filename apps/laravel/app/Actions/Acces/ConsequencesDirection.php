@@ -2,6 +2,7 @@
 
 namespace App\Actions\Acces;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Gouvernance\PasserDirection;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
@@ -112,6 +113,7 @@ final class ConsequencesDirection
             array_values(array_filter([
                 $direction ? $direction->user->name.' garde ses fonctions.' : null,
                 $this->nominationsAnnulees($ecole, $id),
+                DesaccordOuvert::A_L_OUVERTURE,
             ])),
             retire: true,
         );
@@ -122,6 +124,7 @@ final class ConsequencesDirection
         $lieu = $this->lieu($ecole, $cas->campus);
         $autre = GovernanceCase::query()->where('institution_id', $ecole->id)->whereNull('closed_at')->whereKeyNot($cas->id)
             ->when($cas->campus_id, fn ($q) => $q->where(fn ($lieu) => $lieu->whereNull('campus_id')->orWhere('campus_id', $cas->campus_id)))->exists();
+        $reste = $autre || GovernanceCase::query()->where('institution_id', $ecole->id)->whereNull('closed_at')->whereKeyNot($cas->id)->exists();
         $direction = SchoolMembership::query()->direction($ecole->id, $cas->campus_id)->enCours()->with('user')->first();
 
         return new Consequence(
@@ -132,6 +135,8 @@ final class ConsequencesDirection
             array_values(array_filter([
                 $autre ? 'Un autre désaccord reste ouvert sur cette école : il gèle encore les nominations.' : null,
                 'Les nominations annulées à son ouverture ne reviennent pas.',
+                // Un autre désaccord sur cette école, même pour un autre lieu, garde encore tout en attente.
+                $reste ? DesaccordOuvert::RESTE_EN_ATTENTE : DesaccordOuvert::A_LA_CLOTURE,
             ])),
         );
     }
