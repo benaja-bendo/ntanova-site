@@ -1,67 +1,101 @@
 @use('App\Support\Demandes\Place')
+@use('App\Support\Enseignement')
+@php
+    $repris = old('formulaire');
+    $lieu = fn (?string $id) => $id ? ($sites->firstWhere('id', $id)?->nomEtVille($sites) ?? 'Un lieu fermé') : 'Toute l’école';
+@endphp
 <x-mise-en-page :titre="$ecole->name">
-    <a href="{{ route('admin.gouvernance.index') }}">Directions et promoteurs</a>
+    @unless (Place::portee(request()))<p class="retour-a-traiter"><a href="{{ route('admin.gouvernance.index') }}"><x-public.icone nom="retour"/>Directions et promoteurs</a></p>@endunless
+    <p class="indication">{{ $sites->map(fn ($un) => $un->nomEtVille($sites))->take(4)->implode(' · ') }}{{ $sites->count() > 4 ? ' et '.($sites->count() - 4).' de plus' : '' }}</p>
     @foreach ($dossiers as $cas)
-        <article @class(['dossier', 'dossier-vise' => $cas->id === $visee])>
-            <h2>Désaccord · {{ $cas->campus_id ? $sites->firstWhere('id',$cas->campus_id)?->displayName($sites) : 'Tout l’établissement' }}</h2>
+        @php($ici = $repris === 'clore-'.$cas->id)
+        <article id="desaccord-{{ $cas->id }}" @class(['dossier', 'dossier-vise' => $cas->id === $visee])>
+            <h2>Désaccord · {{ $lieu($cas->campus_id) }}</h2>
             <p>{{ $cas->reason }}</p>
-            <form method="post" action="{{ Place::garder(route('admin.gouvernance.clore',[$ecole,$cas])) }}">
+            <p class="indication">Ouvert le {{ Enseignement::date($cas->created_at->copy()->timezone('Africa/Brazzaville')) }}. Tant qu’il l’est, personne ne peut être nommé à la direction ici.</p>
+            <form method="post" action="{{ Place::garder(route('admin.gouvernance.clore', [$ecole, $cas])) }}" @if ($ici) data-non-envoye @endif>
                 @csrf
-                <label>Conclusion de l’examen <textarea name="motif" required minlength="3" maxlength="500"></textarea></label>
-                <button>Clore sans nommer</button>
+                <input type="hidden" name="formulaire" value="clore-{{ $cas->id }}">
+                <x-ui.champ nom="motif" :id="'conclusion-'.$cas->id" libelle="Ce que tu as vérifié, et ta conclusion" aide="Reste dans l’administration." :lignes="3" minlength="3" maxlength="500" required :fautif="$ici">{{ $ici ? old('motif') : '' }}</x-ui.champ>
+                <x-ui.bouton>Relire avant de clore</x-ui.bouton>
             </form>
         </article>
     @endforeach
+
+    <h2>Direction</h2>
+    <x-directions :ecole="$ecole" :portees="$portees"/>
+
     @if ($ecole->kind !== 'publique')
         <h2>Promoteurs</h2>
+        <p class="indication">La personne à qui l’école appartient. Elle choisit la direction, sans entrer dans la page ni dans les dossiers.</p>
+        @if ($titres->isEmpty())<p>Aucun promoteur vérifié.</p>@endif
         @foreach ($titres as $t)
+            @php($ici = $repris === 'terminer-'.$t->id)
             <article class="dossier">
-                <h3>{{ $t->user->name }} · {{ $t->campus_id ? $sites->firstWhere('id',$t->campus_id)?->displayName($sites) : 'Tout l’établissement' }}</h3>
-                <p>{{ $t->accepted_at ? 'Titre en exercice' : 'En attente de confirmation' }}</p>
-                <details>
-                    <summary>Examiner ou terminer le titre</summary>
-                    <p>Vérification du {{ $t->verified_on->format('d/m/Y') }} · {{ $t->evidence }}</p>
-                    <form method="post" action="{{ Place::garder(route('admin.gouvernance.terminer',[$ecole,$t])) }}">
-                        @csrf
-                        <label>Motif <textarea name="motif" required minlength="3" maxlength="500"></textarea></label>
-                        <button class="secondaire">Mettre fin au titre et annuler ses nominations à venir</button>
-                    </form>
-                </details>
+                <h3>{{ $t->user->name }} · {{ $lieu($t->campus_id) }}</h3>
+                <p>{{ $t->accepted_at ? 'Promoteur vérifié.' : 'Doit encore confirmer depuis « Mon compte ».' }} <a href="{{ route('admin.utilisateurs.voir', $t->user_id) }}">Voir ses accès</a></p>
+                <p class="indication">Vérifié le {{ Enseignement::date($t->verified_on) }} · {{ ['appel' => 'par un appel', 'sur_place' => 'sur place', 'ecrit' => 'par un écrit'][$t->verification_channel] ?? 'par NTanova' }}</p>
+                @if ($t->user_id === auth()->id())
+                    <p class="indication">C’est toi : un autre membre de l’équipe doit le changer.</p>
+                @else
+                    <details class="detail-fiche" @if ($ici) open @endif>
+                        <summary>Retirer ce promoteur</summary>
+                        <form method="post" action="{{ Place::garder(route('admin.gouvernance.terminer', [$ecole, $t])) }}" @if ($ici) data-non-envoye @endif>
+                            @csrf
+                            <input type="hidden" name="formulaire" value="terminer-{{ $t->id }}">
+                            <x-ui.champ nom="motif" :id="'fin-'.$t->id" libelle="Motif" aide="Reste dans l’administration." :lignes="2" minlength="3" maxlength="500" required :fautif="$ici">{{ $ici ? old('motif') : '' }}</x-ui.champ>
+                            <x-ui.bouton second>Relire avant de retirer</x-ui.bouton>
+                        </form>
+                    </details>
+                @endif
             </article>
         @endforeach
-        <details>
-            <summary>Vérifier un promoteur</summary>
-            <form method="post" action="{{ Place::garder(route('admin.gouvernance.verifier',$ecole)) }}">
+        @php($ici = $repris === 'verifier')
+        <details class="detail-fiche" @if ($ici) open @endif>
+            <summary>Ajouter un promoteur vérifié</summary>
+            <form method="post" action="{{ Place::garder(route('admin.gouvernance.verifier', $ecole)) }}" @if ($ici) data-non-envoye @endif>
                 @csrf
-                <label>Adresse du compte confirmé <input name="email" type="email" required maxlength="254"></label>
-                <label>Portée du titre
-                    <select name="site">
-                        <option value="">Tout l’établissement</option>
-                        @foreach ($sites as $site)
-                            <option value="{{ $site->id }}">{{ $site->nomEtVille($sites) }}</option>
-                        @endforeach
-                    </select>
-                </label>
-                <x-verification-direction/>
-                <p>Le changement d’autorité annule les nominations à venir sur ce périmètre.</p>
-                <button>Enregistrer la vérification</button>
+                <input type="hidden" name="formulaire" value="verifier">
+                <x-ui.champ nom="email" id="email-promoteur" libelle="Adresse e-mail de la personne" aide="Son compte doit exister et son adresse être confirmée." type="email" maxlength="254" autocomplete="off" required :fautif="$ici" :value="$ici ? old('email') : ''"/>
+                <label for="site-promoteur">L’école entière, ou un seul lieu ?</label>
+                <select id="site-promoteur" name="site">
+                    <option value="">Toute l’école</option>
+                    @foreach ($sites as $site)<option value="{{ $site->id }}" @selected($ici && old('site') === $site->id)>{{ $site->nomEtVille($sites) }}</option>@endforeach
+                </select>
+                <x-verification-direction id="promoteur" :repris="$ici"/>
+                <x-ui.bouton>Relire avant d’enregistrer</x-ui.bouton>
             </form>
         </details>
     @endif
-    <h2>Direction</h2>
-    <x-directions :ecole="$ecole" :portees="$portees"/>
-    <h2>Espaces privés</h2>
-    <p>Ces décisions n’agissent pas sur l’annuaire.</p>
-    @foreach ($sites as $site)
-        <details>
-            <summary>{{ $site->displayName($sites) }} · {{ ['ouvert'=>'Ouvert','suspendu'=>'Suspendu','a_verifier'=>'À vérifier'][$site->private_status] }}</summary>
-            <form method="post" action="{{ Place::garder(route('admin.gouvernance.espace',[$ecole,$site])) }}">
-                @csrf
-                <input type="hidden" name="initial" value="{{ $site->private_status }}">
-                <label>Motif de la décision <textarea name="motif" required minlength="3" maxlength="500"></textarea></label>
-                @if ($site->private_status !== 'ouvert')<button name="statut" value="ouvert">Ouvrir l’espace privé</button>@endif
-                @if ($site->private_status !== 'suspendu')<button class="secondaire" name="statut" value="suspendu">Suspendre l’espace privé</button>@endif
-            </form>
-        </details>
-    @endforeach
+
+    <h2 id="equipe">Qui a un accès</h2>
+    @if ($acces->isEmpty())
+        <p>Personne pour le moment.</p>
+    @else
+        <ul class="lignes-relais">
+            @foreach ($acces as $un)
+                <li><a href="{{ route('admin.utilisateurs.voir', $un->user_id) }}"><span><strong>{{ $un->user->name }}</strong><span class="indication">{{ $un->libelle() }} · {{ $lieu($un->campus_id) }} · {{ $un->etatLisible() }}</span></span></a></li>
+            @endforeach
+        </ul>
+        {{ $acces->fragment('equipe')->links() }}
+    @endif
+
+    <section class="decisions-rares" aria-labelledby="titre-prive">
+        <h2 id="titre-prive">Espace privé</h2>
+        <p class="indication">Là où l’équipe de l’école travaille. La page publique n’en dépend pas.</p>
+        @foreach ($sites as $site)
+            @php($ici = $repris === 'espace-'.$site->id)
+            <details @if ($ici) open @endif>
+                <summary>{{ $site->nomEtVille($sites) }} · {{ ['ouvert' => 'Ouvert', 'suspendu' => 'Suspendu', 'a_verifier' => 'Pas encore ouvert'][$site->private_status] }}</summary>
+                <form method="post" action="{{ Place::garder(route('admin.gouvernance.espace', [$ecole, $site])) }}" @if ($ici) data-non-envoye @endif>
+                    @csrf
+                    <input type="hidden" name="formulaire" value="espace-{{ $site->id }}">
+                    <input type="hidden" name="initial" value="{{ $site->private_status }}">
+                    <x-ui.champ nom="motif" :id="'espace-'.$site->id" libelle="Motif" aide="Reste dans l’administration." :lignes="2" minlength="3" maxlength="500" required :fautif="$ici">{{ $ici ? old('motif') : '' }}</x-ui.champ>
+                    @if ($site->private_status !== 'ouvert')<x-ui.bouton name="statut" value="ouvert">Relire avant d’ouvrir</x-ui.bouton>@endif
+                    @if ($site->private_status !== 'suspendu')<x-ui.bouton name="statut" value="suspendu" second>Relire avant de suspendre</x-ui.bouton>@endif
+                </form>
+            </details>
+        @endforeach
+    </section>
 </x-mise-en-page>

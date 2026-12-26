@@ -6,7 +6,7 @@
     @if ($acces)
         <h2 id="candidatures">Candidatures à décider</h2>
         @forelse ($candidatures as $demande)
-            @php($sienne = old('candidature') === $demande->id)
+            @php($sienne = old('formulaire') === $demande->id)
             <article @class(['dossier', 'dossier-vise' => $demande->id === $visee]) aria-labelledby="candidat-{{ $demande->id }}">
                 <h3 id="candidat-{{ $demande->id }}">{{ $demande->user->name }}</h3>
                 <p>{{ $demande->user->email }}<br><span class="indication">Candidature du {{ Enseignement::date($demande->created_at) }}</span></p>
@@ -21,10 +21,10 @@
                     </form>
                     <details class="detail-fiche" @if ($sienne) open @endif>
                         <summary>Refuser</summary>
-                        <form method="post" action="{{ Place::garder(route('admin.relais.traiter', $demande)) }}">
+                        <form method="post" action="{{ Place::garder(route('admin.relais.traiter', $demande)) }}" @if ($sienne) data-non-envoye @endif>
                             @csrf
                             <input type="hidden" name="revision" value="{{ $demande->revision }}">
-                            <input type="hidden" name="candidature" value="{{ $demande->id }}">
+                            <input type="hidden" name="formulaire" value="{{ $demande->id }}">
                             <x-ui.champ nom="message" id="motif-{{ $demande->id }}" libelle="Motif du refus" aide="La personne le lira dans son compte." :lignes="3" maxlength="300" required :fautif="$sienne">{{ $sienne ? old('message') : '' }}</x-ui.champ>
                             <x-ui.bouton name="geste" value="refuser" second>Refuser la candidature</x-ui.bouton>
                         </form>

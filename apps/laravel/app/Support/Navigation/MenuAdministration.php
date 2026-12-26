@@ -35,13 +35,13 @@ final class MenuAdministration
             ['Visibilité des pages', 'En ligne, brouillon ou retirée', 'admin.publication.index', ['publier']],
         ]],
         'acces' => ['Accès', 'Qui peut entrer, dans quelle école, avec quels droits.', [
-            ['Comptes et utilisateurs', 'Chercher une personne et voir ses accès', 'admin.utilisateurs.index', ['acces']],
-            ['Demandes de représentation', 'Les personnes qui disent diriger une école', 'admin.representation.index', ['acces']],
+            ['Personnes', 'Chercher quelqu’un et voir tous ses accès', 'admin.utilisateurs.index', ['acces']],
+            ['Demandes pour représenter une école', 'Qui demande, et avec quelle preuve', 'admin.representation.index', ['acces']],
             ['Directions et promoteurs', 'Qui dirige chaque école', 'admin.gouvernance.index', ['acces']],
             ['Invitations des écoles', 'Envoyées, acceptées, expirées', 'admin.invitations.index', ['acces']],
-            ['Équipe NTanova', 'Tes collègues et leurs droits', 'admin.roles', ['acces']],
-            ['Aide aux comptes', 'Connexion perdue, compte bloqué', 'aide.assistance.index', ['assister']],
-            ['Difficultés transmises', 'Ce que l’aide aux comptes a confié à la gestion des accès', 'aide.acces.index', ['acces']],
+            ['Équipe NTanova', 'Qui entre dans l’administration, et pour quoi faire', 'admin.roles', ['acces']],
+            ['Demandes d’aide', 'Connexion perdue, école introuvable, départ', 'aide.assistance.index', ['assister']],
+            ['Demandes d’aide transmises', 'Celles que l’aide aux comptes ne peut pas régler seule', 'aide.acces.index', ['acces']],
         ]],
     ];
 
@@ -88,7 +88,7 @@ final class MenuAdministration
     public static function gestion(Request $request, User $compte): array
     {
         $details = [
-            'publications' => 'Rubriques, formations, horaires, accords', 'acces' => 'Comptes, directions, invitations, équipe, aide',
+            'publications' => 'Rubriques, formations, horaires, accords', 'acces' => 'Personnes, directions, invitations, équipe, aide',
             'historique' => 'Les décisions et les mises en ligne', 'trafic' => 'Pages vues et recherches des visiteurs',
         ];
         $entrees = array_intersect_key(self::entrees($request, $compte), $details);

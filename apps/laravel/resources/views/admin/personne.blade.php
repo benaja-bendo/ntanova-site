@@ -5,7 +5,7 @@
 @php
     $moi = $personne->id === auth()->id();
     $repris = old('formulaire');
-    $lieu = fn ($un) => ($un->institution?->name ?? 'École').($un->campus ? ' · '.$un->campus->nomEtVille() : ' · toute l’école');
+    $lieu = fn ($un) => $un->campus ? ($un->institution?->name ?? 'École').' · '.$un->campus->nomEtVille() : ($un->institution?->nomEtLieux() ?? 'École').' · toute l’école';
     $jour = fn ($date) => Enseignement::date($date->copy()->timezone('Africa/Brazzaville'));
     $aDonner = array_values(array_filter(Role::delegables(), fn ($role) => ! in_array($role, $fonctions, true)));
     $rien = $mandats->isEmpty() && $titres->isEmpty() && $fonctions === [] && ! $relais;

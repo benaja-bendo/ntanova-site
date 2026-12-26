@@ -39,6 +39,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+        // Un formulaire refusé rend ce qui a été écrit, jamais un code à usage unique (Laravel écarte déjà les mots de passe).
+        $exceptions->dontFlash(['code', 'recovery_code']);
         $exceptions->render(app(ReponseMandatArrete::class));
     })->create();
 

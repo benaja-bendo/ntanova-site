@@ -12,6 +12,7 @@ use App\Exceptions\InvitationImpossible;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class PasserDirection
@@ -51,13 +52,20 @@ class PasserDirection
         return $mandat;
     }
 
+    /** Les nominations proposées ou datées, pas encore effectives.
+     * @return Builder<SchoolInvitation>
+     */
+    public static function aVenir(string $ecole, ?string $site): Builder
+    {
+        return SchoolInvitation::query()->where('institution_id', $ecole)->where('role', RoleEcole::Directeur)
+            ->when($site, fn ($q) => $q->where('campus_id', $site))->whereNull('succession_cancelled_at')
+            ->where(fn ($q) => $q->where('status', StatutInvitation::EnAttente)->orWhere('takes_office_at', '>', now()));
+    }
+
     /** Une contestation ou un changement d'autorité annule les désignations à venir sur le seul périmètre touché. */
     public function geler(string $ecole, ?string $site, User $acteur): void
     {
-        $invitations = SchoolInvitation::query()->where('institution_id', $ecole)->where('role', RoleEcole::Directeur)
-            ->when($site, fn ($q) => $q->where('campus_id', $site))->whereNull('succession_cancelled_at')
-            ->where(fn ($q) => $q->where('status', StatutInvitation::EnAttente)->orWhere('takes_office_at', '>', now()))
-            ->orderBy('id')->lockForUpdate()->get();
+        $invitations = self::aVenir($ecole, $site)->orderBy('id')->lockForUpdate()->get();
         foreach ($invitations as $invitation) {
             if ($invitation->status === StatutInvitation::EnAttente) {
                 $this->cloture->annuler($invitation, $acteur, 'Autorité ou nomination à réexaminer.');

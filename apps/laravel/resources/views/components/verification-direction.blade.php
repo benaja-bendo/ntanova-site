@@ -1,18 +1,13 @@
-@props(['promoteur'=>false,'mode'=>'absence'])
+@props(['id', 'promoteur' => false, 'mode' => 'absence', 'repris' => false])
 @use('App\Support\DatesScolaires')
-<label>{{ $promoteur ? 'Forme de la décision' : 'Source de vérification' }}
-    <select name="canal" required>
-        <option value="">Choisir</option>
-        <option value="ecrit">Écrit</option>
-        <option value="sur_place">Rencontre sur place</option>
-        <option value="appel">Appel indépendant</option>
-    </select>
-</label>
-<label>Date <input name="date" type="date" required max="{{ DatesScolaires::aujourdhui() }}"></label>
-<label>Motif privé, sans pièce d’identité <textarea name="note" minlength="3" maxlength="300" required></textarea></label>
+{{-- La décision ou la vérification qui fonde un rôle de direction. « repris » : ce formulaire vient d'être refusé, sa saisie revient. --}}
+@php($sources = ['ecrit' => 'Écrit', 'sur_place' => 'Rencontre sur place', 'appel' => 'Appel à un numéro déjà connu'])
+<x-canal-verification :id="$id" :choix="$sources" :libelle="$promoteur ? 'Forme de la décision' : 'Comment as-tu vérifié ?'" :repris="$repris"/>
+<x-ui.champ nom="date" :id="'date-'.$id" :libelle="$promoteur ? 'Date de la décision' : 'Jour de la vérification'" type="date" required :max="DatesScolaires::aujourdhui()" :fautif="$repris" :value="$repris ? old('date') : ''"/>
+<x-ui.champ nom="note" :id="'note-'.$id" :libelle="$promoteur ? 'Motif, lu seulement par NTanova' : 'Qui a confirmé, et comment'" aide="Jamais de pièce d’identité." :lignes="2" minlength="3" maxlength="300" required :fautif="$repris">{{ $repris ? old('note') : '' }}</x-ui.champ>
 @if ($mode === 'public' || $mode === 'collectif')
-    <label><input type="checkbox" name="accord" value="{{ $mode }}" required>
+    <label><input type="checkbox" name="accord" value="{{ $mode }}" required @checked($repris && old('accord') === $mode)>
         {{ $mode === 'public' ? 'J’ai vérifié la décision de l’autorité compétente.' : 'J’ai vérifié l’accord de tous les promoteurs concernés.' }}</label>
 @endif
-<label><input name="confirmation" type="checkbox" required value="1">
-    {{ $promoteur ? 'Je confirme cette désignation et sa date d’effet.' : 'J’ai vérifié cette responsabilité par une source indépendante.' }}</label>
+<label><input name="confirmation" type="checkbox" required value="1" @checked($repris && old('confirmation'))>
+    {{ $promoteur ? 'Je confirme cette désignation et sa date d’effet.' : 'J’ai vérifié cette responsabilité sans passer par la personne concernée.' }}</label>

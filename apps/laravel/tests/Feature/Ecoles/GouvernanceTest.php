@@ -40,9 +40,9 @@ test('la qualité vérifiée et confirmée permet la passation générale sans d
     $autre = SchoolMembership::factory()->gestionnaire($site)->for($proprietaire)->create();
     $attente = app(InviterDansUneEcole::class)->handle($proprietaire, 'attente@exemple.test', RoleEcole::GestionnaireDePage, $ecole, $site, mandat: $sortant);
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('admin.gouvernance.index'))->assertOk();
-    $this->get(route('admin.gouvernance.voir', $ecole))->assertOk()->assertSee('Préparer la passation');
+    $this->get(route('admin.gouvernance.voir', $ecole))->assertOk()->assertSee('Remplacer '.$proprietaire->name);
     $this->post(route('admin.gouvernance.verifier', $ecole), designation($agent))->assertSessionHasErrors('email');
-    $this->post(route('admin.gouvernance.verifier', $ecole), designation($proprietaire))->assertSessionHasNoErrors();
+    relireEtConfirmer(route('admin.gouvernance.verifier', $ecole), designation($proprietaire))->assertSessionHasNoErrors();
     $titre = SchoolOwnership::sole();
     $champs = designation($entrant, ['sortant' => $sortant->id]);
     $this->actingAs($proprietaire)->get(route('promoteur.voir', $titre))->assertNotFound();
@@ -73,7 +73,7 @@ test('à minuit et demi au Congo, une vérification datée du jour est acceptée
 
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
         ->post($verifier, designation($promoteur, ['date' => '2026-12-25']))->assertSessionHasErrors('date');
-    $this->post($verifier, designation($promoteur, ['date' => '2026-12-24']))->assertSessionHasNoErrors();
+    relireEtConfirmer($verifier, designation($promoteur, ['date' => '2026-12-24']))->assertSessionHasNoErrors();
     $titre = SchoolOwnership::sole();
     $this->actingAs($promoteur)->post(route('promoteur.accepter', $titre))->assertRedirect();
     $nommer = route('promoteur.nommer', $titre);
@@ -141,7 +141,8 @@ test('un agent promoteur d’un site ne clôt pas le désaccord qui porte sur to
     $cas = app(TraiterLitige::class)->ouvrir($autre, $site->institution_id, null, 'Désaccord fictif');
     $url = route('admin.gouvernance.clore', [$site->institution, $cas]);
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, ['motif' => 'Décision prise'])->assertForbidden();
-    $this->actingAs($autre)->withSession(preuveDeSecondFacteur($autre))->post($url, ['motif' => 'Décision indépendante'])->assertSessionHasNoErrors();
+    $this->actingAs($autre)->withSession(preuveDeSecondFacteur($autre));
+    relireEtConfirmer($url, ['motif' => 'Décision indépendante'])->assertSessionHasNoErrors();
 });
 
 test('un désaccord gèle la passation future déjà acceptée jusqu’à un examen humain', function () {
@@ -155,7 +156,8 @@ test('un désaccord gèle la passation future déjà acceptée jusqu’à un exa
     $this->actingAs($titre->user)->post(route('promoteur.ouvrir', $titre), ['motif' => 'Désaccord sur la nomination'])->assertSessionHasNoErrors();
     $cas = GovernanceCase::sole();
     $this->post(route('promoteur.nommer', $titre), $champs)->assertSessionHasErrors('nomination');
-    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post(route('admin.gouvernance.clore', [$direction->institution, $cas]), ['motif' => 'Décision indépendante'])->assertSessionHasNoErrors();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    relireEtConfirmer(route('admin.gouvernance.clore', [$direction->institution, $cas]), ['motif' => 'Décision indépendante'])->assertSessionHasNoErrors();
     $this->travel(3)->days();
     expect($direction->refresh()->ends_at)->toBeNull()->and($mandat->refresh()->status)->toBe(StatutMandat::Retire)
         ->and(SchoolMembership::query()->open()->sole()->id)->toBe($direction->id);
@@ -171,7 +173,7 @@ test('pour une autorité publique ou plusieurs promoteurs la preuve d’accord e
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
     $url = route('admin.gouvernance.nommer', $ecole);
     $this->post($url, designation($entrant))->assertSessionHasErrors('nomination');
-    $this->post($url, designation($entrant, ['accord' => $mode]))->assertSessionHasNoErrors();
+    relireEtConfirmer($url, designation($entrant, ['accord' => $mode]))->assertSessionHasNoErrors();
     expect(SchoolInvitation::sole()->authority)->toBe($mode);
     $this->actingAs($entrant)->post(route('mon-compte.invitations.accepter', SchoolInvitation::sole()))->assertSessionHasNoErrors();
     expect(SchoolMembership::sole()->role)->toBe(RoleEcole::Directeur);
@@ -186,7 +188,8 @@ test('une fin de titre annule une nomination en attente, sans pouvoir nommer sur
     $url = route('promoteur.nommer', $titre);
     $this->actingAs($titre->user)->post($url, designation($entrant, ['site' => $autre->id]))->assertSessionHasErrors('nomination');
     $this->post($url, designation($entrant, ['site' => $site->id]))->assertSessionHasNoErrors();
-    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post(route('admin.gouvernance.terminer', [$site->institution, $titre]), ['motif' => 'Cession examinée'])->assertSessionHasNoErrors();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    relireEtConfirmer(route('admin.gouvernance.terminer', [$site->institution, $titre]), ['motif' => 'Cession examinée'])->assertSessionHasNoErrors();
     expect(fn () => app(AccepterInvitation::class)->handle(SchoolInvitation::sole()->id, $entrant))->toThrow(InvitationImpossible::class);
     expect(SchoolMembership::count())->toBe(0);
 });
@@ -197,7 +200,8 @@ test('l’agent suspend les accès et les rouvre sans toucher à la fiche', func
     $mandat = SchoolMembership::factory()->gestionnaire($site)->create();
     $url = route('admin.gouvernance.espace', [$site->institution, $site]);
     foreach ([['ouvert', 'suspendu', 404], ['suspendu', 'ouvert', 200]] as [$de,$vers,$code]) {
-        $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, ['initial' => $de, 'statut' => $vers, 'motif' => 'Demande documentée'])->assertSessionHasNoErrors();
+        $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+        relireEtConfirmer($url, ['initial' => $de, 'statut' => $vers, 'motif' => 'Demande documentée'])->assertSessionHasNoErrors();
         $this->actingAs($mandat->user)->get(route('ecole.page.espace', $site->public_number))->assertStatus($code);
         $this->get('/ecoles/test-615932/')->assertOk();
     }

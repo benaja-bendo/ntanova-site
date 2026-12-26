@@ -74,7 +74,7 @@ class InvitationController extends Controller
 
         $termeInv = TexteRecherche::normaliser($rechercheInv);
         $invitations = SchoolInvitation::query()
-            ->with(['institution', 'campus'])
+            ->with(['institution.campuses', 'campus'])
             ->when($statutInv !== '', fn ($q) => $q->where('status', $statutInv))
             ->when($rechercheInv !== '', function ($q) use ($rechercheInv, $termeInv): void {
                 $q->where(function ($choix) use ($rechercheInv, $termeInv): void {

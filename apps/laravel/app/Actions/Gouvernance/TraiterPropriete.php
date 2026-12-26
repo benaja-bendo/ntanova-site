@@ -29,9 +29,15 @@ class TraiterPropriete
                 throw ValidationException::withMessages(['site' => 'Une école publique relève de l’autorité compétente.']);
             }
             $personne = User::query()->whereNotNull('email_verified_at')->whereRaw('lower(email) = ?', [Str::lower($champs['email'])])->sharedLock()->first();
-            if (! $personne || $personne->id === $agent->id || ! ($champs['confirmation'] ?? false) ||
-                SchoolOwnership::query()->where('institution_id', $ecole->id)->where('campus_id', $site)->where('user_id', $personne->id)->whereNull('revoked_at')->exists()) {
-                throw ValidationException::withMessages(['email' => 'Vérifiez le compte confirmé, la portée et l’indépendance du contrôle.']);
+            $refus = match (true) {
+                ! $personne => 'Aucun compte confirmé ne porte cette adresse. La personne doit d’abord créer son compte.',
+                $personne->id === $agent->id => 'C’est ton propre compte : un autre membre de l’équipe doit le faire.',
+                ! ($champs['confirmation'] ?? false) => 'Confirme d’abord que tu as vérifié cette responsabilité.',
+                SchoolOwnership::query()->where('institution_id', $ecole->id)->where('campus_id', $site)->where('user_id', $personne->id)->whereNull('revoked_at')->exists() => $personne->name.' est déjà promoteur ici.',
+                default => null,
+            };
+            if ($refus !== null) {
+                throw ValidationException::withMessages(['email' => $refus]);
             }
             $this->direction->geler($ecole->id, $site, $agent);
             $titre = new SchoolOwnership;

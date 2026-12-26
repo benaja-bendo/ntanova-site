@@ -76,7 +76,7 @@ function premierePrete(User $agent): CampusPublicationProposal
 }
 
 test('décider sur un autre écran ramène à la liste : même filtre, même endroit, et la phrase de réussite', function (
-    string $source, string $etat, string $filtre, string $ouvrir, string $decider, array $champs, string $reussite,
+    string $source, string $etat, string $filtre, string $ouvrir, string $decider, array $champs, string $reussite, ?string $confirmer = null,
 ) {
     $agent = agentComplet();
     $creer = fn (): string => match ($source) {
@@ -99,6 +99,12 @@ test('décider sur un autre écran ramène à la liste : même filtre, même end
 
     $this->travel(5)->seconds();
     $retour = appuyer($agent, $ecran, $decider, $champs);
+    if ($confirmer !== null) {
+        // Un accès se relit avant : la relecture garde le chemin du retour, et n'enregistre rien.
+        $relecture = suivie($retour);
+        expect(lienDeRetour($relecture))->toEndWith('#ligne-'.$cle);
+        $retour = appuyer($agent, $relecture, $confirmer);
+    }
     expect($retour->headers->get('Location'))->toEndWith('#ligne-'.$apres);
     $page = suivie($retour);
     expect(endroit($page))->toBe([$filtre, $apres, false])->and(texteDe($page))->toContain($reussite)
@@ -107,8 +113,8 @@ test('décider sur un autre écran ramène à la liste : même filtre, même end
         ->and(accueilLu(ouvrirEnInterne($agent, route('admin', ['filtre' => $filtre])))['lignes'])->toBe([$avant, $apres]);
 })->with([
     'un relevé' => ['releves', 'soumis', 'relire', 'Examiner le relevé', 'Refuser', ['message' => 'Cette école est déjà connue.'], 'Refus enregistré.'],
-    'une représentation' => ['representation', 'envoyee', 'verifier', 'Voir la demande', 'Refuser', ['message' => 'Cette fonction n’est pas confirmée.'], 'Décision enregistrée.'],
-    'un désaccord' => ['gouvernance', 'ouvert', 'verifier', 'Ouvrir le désaccord', 'Clore sans nommer', ['motif' => 'Les deux personnes sont d’accord.'], 'Dossier clos.'],
+    'une représentation' => ['representation', 'envoyee', 'verifier', 'Voir la demande', 'Relire avant de refuser', ['message' => 'Cette fonction n’est pas confirmée.'], 'Demande refusée.', 'Confirmer le refus'],
+    'un désaccord' => ['gouvernance', 'ouvert', 'verifier', 'Ouvrir le désaccord', 'Relire avant de clore', ['motif' => 'Les deux personnes sont d’accord.'], 'Désaccord clos.', 'Confirmer la fin du désaccord'],
     'une candidature' => ['candidatures', 'attente', 'verifier', 'Voir la candidature', 'Accepter la candidature', [], 'Candidature acceptée : la collecte lui est ouverte.'],
     'une aide' => ['assistance', 'ouverte', 'verifier', 'Ouvrir la demande', 'Répondre dans Mon compte', ['reponse' => 'confirmation'], 'Demande mise à jour.'],
     'un accès' => ['acces', 'transmise', 'verifier', 'Ouvrir la demande', 'Répondre dans Mon compte', ['reponse' => 'confirmation'], 'Demande mise à jour.'],
@@ -215,8 +221,11 @@ test('la place ne porte que des valeurs contrôlées, et les écrans ouverts par
     $agent = agentInterne('administrateur');
     [$cle, $item] = demandeDe('representation', 'envoyee');
     $ecran = route('admin.representation.index');
-    $decider = fn (array $place): TestResponse => $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
-        ->post(route('admin.representation.decider', [$item] + $place), ['geste' => 'refuser', 'revision' => $item->refresh()->revision, 'message' => 'Non confirmée.']);
+    $decider = function (array $place) use ($agent, $item): TestResponse {
+        $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+
+        return relireEtConfirmer(route('admin.representation.decider', [$item] + $place), ['geste' => 'refuser', 'revision' => $item->refresh()->revision, 'message' => 'Non confirmée.']);
+    };
     $remettre = fn () => $item->refresh()->forceFill(['status' => 'envoyee', 'decided_by' => null, 'decided_at' => null])->save();
 
     foreach ([['demande' => 'https://ailleurs.test'], ['demande' => ['x']], 'https://ailleurs.test', ['filtre' => 'verifier']] as $faux) {
@@ -233,7 +242,8 @@ test('la place ne porte que des valeurs contrôlées, et les écrans ouverts par
     $page = lue(ouvrirEnInterne($agent, $ecran));
     expect(lienDeRetour($page))->toBeNull()->and($page->querySelector('main a[href="'.route('admin').'"]')->textContent)->toBe('À traiter');
     $this->travel(5)->seconds();
-    appuyer($agent, $page, 'Refuser', ['message' => 'Non confirmée.'])->assertRedirect($ecran);
+    $relecture = suivie(appuyer($agent, $page, 'Relire avant de refuser', ['message' => 'Non confirmée.']));
+    appuyer($agent, $relecture, 'Confirmer le refus')->assertRedirect($ecran);
 });
 
 test('une demande décidée entre-temps ailleurs le dit dans la liste, et un double appui ne touche pas la suivante', function () {

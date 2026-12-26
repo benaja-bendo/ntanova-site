@@ -8,6 +8,7 @@ use App\Models\SchoolMembership;
 use App\Models\SchoolOwnership;
 use App\Models\User;
 use App\Support\Enseignement;
+use Illuminate\Support\Str;
 
 class ExpliquerAcces
 {
@@ -16,21 +17,21 @@ class ExpliquerAcces
     {
         $personne = $cas->user;
         if (! $personne->hasVerifiedEmail()) {
-            return ['Compte à confirmer.'];
+            return ['Son adresse e-mail n’est pas encore confirmée : tant qu’elle ne l’est pas, cette personne n’a aucun accès.'];
         }
         if ($cas->topic === 'fermeture') {
             return $this->impacts($personne);
         }
         if ($cas->topic === 'telephone') {
-            return ['Compte confirmé.', $personne->estRelais() ? 'Collecte active. Vérifier la nécessité de suspendre la collecte.' : 'Aucun accès relais actif.',
-                'La perte d’un appareil ne justifie aucun rapprochement de comptes.'];
+            return ['Son adresse e-mail est confirmée.', $personne->estRelais() ? 'Cette personne est relais. Si son téléphone est perdu ou volé, transmets la demande : la gestion des accès peut suspendre sa collecte.' : 'Cette personne n’est pas relais.',
+                'Un téléphone perdu ne suffit jamais pour réunir deux comptes ou changer une adresse.'];
         }
         if (! in_array($cas->topic, ['acces', 'depart'], true)) {
-            return ['Compte confirmé. Vérifier séparément l’identité avant toute récupération ou correction.'];
+            return ['Son adresse e-mail est confirmée. Vérifie qui écrit avant de changer quoi que ce soit.'];
         }
         $site = $cas->campus;
         if ($site && ($site->trashed() || $site->private_status !== 'ouvert' || ! $site->institution()->exists())) {
-            return ['Espace privé indisponible. Demandez une vérification à NTanova.'];
+            return ['L’espace privé de cette école est fermé, ou pas encore ouvert : personne n’y entre pour le moment.'];
         }
         $messages = [];
         $mandat = $cas->mandat;
@@ -38,19 +39,19 @@ class ExpliquerAcces
         if ($invitation && (! $invitation->recipient_id || $invitation->recipient_id === $personne->id)
             && strcasecmp($invitation->email, $personne->email) === 0) {
             if ($site && ($invitation->institution_id !== $site->institution_id || ($invitation->campus_id && $invitation->campus_id !== $site->id))) {
-                $messages[] = 'L’invitation concerne un autre site ou établissement.';
+                $messages[] = 'Son invitation concerne un autre lieu, ou une autre école, que celui de sa demande.';
             } else {
-                $messages[] = $invitation->isExpired() ? 'Invitation échue.' : 'Invitation · '.$invitation->effectiveStatus()->libelle().'.';
+                $messages[] = $invitation->isExpired() ? 'Son invitation a expiré : elle ne peut plus être acceptée.' : 'Son invitation : '.Str::lower($invitation->effectiveStatus()->libelle()).'.';
             }
         } elseif ($invitation) {
-            $messages[] = 'Destination à vérifier avant toute réémission.';
+            $messages[] = 'Son invitation est partie à une autre adresse que celle de ce compte. Vérifie l’adresse avant d’en renvoyer une.';
         }
         if ($mandat && $mandat->user_id === $personne->id) {
             $messages[] = $site && ! SchoolMembership::query()->whereKey($mandat->id)->covering($site)->exists()
-                ? 'La fonction concerne un autre site ou établissement.' : 'Fonction · '.$mandat->etatLisible().'.';
+                ? 'Son rôle concerne un autre lieu, ou une autre école, que celui de sa demande.' : 'Son rôle dans cette école : '.Str::lower($mandat->etatLisible()).'.';
         }
         if ($site && ! SchoolMembership::query()->where('role', RoleEcole::Directeur)->open()->covering($site)->exists()) {
-            $messages[] = 'Aucune direction active ne couvre ce site.';
+            $messages[] = 'Personne ne dirige ce lieu en ce moment.';
         }
 
         // Une fonction ou une invitation sur tout l’établissement n’a pas de site à examiner.
@@ -59,10 +60,10 @@ class ExpliquerAcces
             && (! $invitation->recipient_id || $invitation->recipient_id === $personne->id) ? $invitation : null;
         if (! $site && $lien && ! $lien->campus_id && ! SchoolMembership::query()->where('institution_id', $lien->institution_id)
             ->whereNull('campus_id')->where('role', RoleEcole::Directeur)->open()->exists()) {
-            $messages[] = 'Aucune direction active ne couvre tout l’établissement.';
+            $messages[] = 'Personne ne dirige toute l’école en ce moment.';
         }
 
-        return $messages ?: ['Demander à la direction de vérifier le périmètre et le rattachement.'];
+        return $messages ?: ['Aucun rôle ni invitation dans sa demande. La direction de l’école peut lui donner un accès.'];
     }
 
     /** @return list<string> */
@@ -92,14 +93,18 @@ class ExpliquerAcces
         }
 
         $lignes = [
-            Enseignement::nombre($mandats, 'accès d’école', 'accès d’école').' à examiner et '.Enseignement::nombre($titres, 'responsabilité de promoteur', 'responsabilités de promoteur').' à vérifier.',
+            'À régler d’abord : '.Enseignement::nombre($mandats, 'accès dans une école', 'accès dans des écoles').', '.Enseignement::nombre($titres, 'rôle de promoteur', 'rôles de promoteur').'.',
         ];
         if ($vacancesAnticipees > 0) {
-            $lignes[] = 'Vacance de direction anticipée sur '.Enseignement::nombre($vacancesAnticipees, 'périmètre', 'périmètres').' : cette personne est la seule direction active. Aucune radiation d’élève ni suppression d’école ne se produit.';
+            $lignes[] = Enseignement::nombre($vacancesAnticipees, 'lieu n’aura plus de direction', 'lieux n’auront plus de direction').' : cette personne est seule à y diriger. Aucun élève n’est retiré, aucune école n’est supprimée.';
         }
-        $lignes[] = $personne->estRelais() ? 'Relevés du téléphone à vérifier avant tout départ du relais.' : 'Aucun accès relais actif.';
-        $lignes[] = $personne->peutEnInterne('entrer') ? 'Accès interne à transmettre à un autre responsable.' : 'Aucune fonction interne active.';
-        $lignes[] = 'La demande laisse le compte et les dossiers en place. La conservation et l’effacement exigent une décision distincte.';
+        if ($personne->estRelais()) {
+            $lignes[] = 'Relais : les relevés encore sur le téléphone doivent partir avant la fermeture.';
+        }
+        if ($personne->peutEnInterne('entrer')) {
+            $lignes[] = 'Équipe NTanova : ce travail doit d’abord être confié à quelqu’un d’autre.';
+        }
+        $lignes[] = 'Demander la fermeture n’efface rien : le compte et les dossiers restent en place tant que NTanova n’a pas décidé.';
 
         return $lignes;
     }

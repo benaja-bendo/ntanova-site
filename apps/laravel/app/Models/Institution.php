@@ -37,6 +37,15 @@ class Institution extends Model
         return $this->hasMany(Campus::class);
     }
 
+    /** Deux écoles portent parfois le même nom : le lieu, ou les villes, disent de laquelle il s'agit. */
+    public function nomEtLieux(): string
+    {
+        $sites = $this->campuses;
+        $ou = $sites->count() === 1 ? $sites->first()->nomEtVille() : $sites->pluck('city')->filter()->unique()->sort()->take(3)->implode(', ');
+
+        return $ou === '' ? $this->name : $this->name.' · '.$ou;
+    }
+
     /** @return HasMany<CampusMedia, $this> */
     public function media(): HasMany
     {

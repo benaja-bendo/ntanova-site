@@ -17,7 +17,7 @@ test('un compte en attente ne fournit aucun prétexte pour parcourir les invitat
     $item = AccessCase::sole();
     $agent = agentInterne('assistance');
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('aide.assistance.consulter', $item))
-        ->assertOk()->assertSee('Compte à confirmer')->assertDontSee($compte->email);
+        ->assertOk()->assertSee('Son adresse e-mail n’est pas encore confirmée')->assertDontSee($compte->email);
     $this->get(route('admin.invitations.index'))->assertForbidden();
     $this->get(route('aide.acces.index'))->assertForbidden();
 });
@@ -25,7 +25,7 @@ test('un compte en attente ne fournit aucun prétexte pour parcourir les invitat
 test('la perte du téléphone du relais donne un diagnostic minimal et une transmission sans modifier le compte', function () {
     $personne = agentInterne('relais');
     $mandat = SchoolMembership::factory()->directeurDuSite(Campus::factory()->create(['label' => 'Lieu privé']))->for($personne)->create();
-    $this->actingAs($personne)->get(route('aide.index'))->assertSee('1 accès d’école à examiner et 0 responsabilité de promoteur à vérifier');
+    $this->actingAs($personne)->get(route('aide.index'))->assertSee('À régler d’abord : 1 accès dans une école, 0 rôle de promoteur.');
     foreach ([1, 2] as $i) {
         $this->post(route('aide.ouvrir'), ['motif' => 'telephone', 'accord' => 1, 'mandat' => $mandat->id])->assertRedirect();
     }
@@ -35,7 +35,7 @@ test('la perte du téléphone du relais donne un diagnostic minimal et une trans
     $this->get($url)->assertForbidden();
     $agent = agentInterne('assistance');
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('aide.assistance.index'))->assertOk()->assertSee($url);
-    $this->get($url)->assertOk()->assertSee('Collecte active')->assertDontSee($personne->email)->assertDontSee('Lieu privé')->assertDontSee($mandat->id);
+    $this->get($url)->assertOk()->assertSee('Cette personne est relais.')->assertDontSee($personne->email)->assertDontSee('Lieu privé')->assertDontSee($mandat->id);
     $this->get(route('ecole.espace', $mandat))->assertNotFound();
     $this->post($url, ['revision' => 1, 'geste' => 'acces'])->assertRedirect();
     $this->get($url)->assertNotFound();
@@ -71,7 +71,7 @@ test('une adresse réutilisée ne révèle aucune ancienne invitation, une invit
     $this->post(route('aide.ouvrir'), ['motif' => 'acces', 'invitation' => $propre->id, 'accord' => 1])->assertRedirect();
     $agent = agentInterne('assistance');
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('aide.assistance.consulter', AccessCase::sole()))
-        ->assertSee('Invitation échue')->assertSee('Aucune direction active')->assertDontSee('Note confidentielle')->assertDontSee($email);
+        ->assertSee('Son invitation a expiré')->assertSee('Personne ne dirige ce lieu en ce moment.')->assertDontSee('Note confidentielle')->assertDontSee($email);
 });
 
 test('la personne choisit le mauvais site, seule sa direction peut répondre et ne voit pas la fonction exercée ailleurs', function () {
@@ -85,7 +85,7 @@ test('la personne choisit le mauvais site, seule sa direction peut répondre et 
     $item = AccessCase::sole();
     $agent = agentInterne('assistance');
     $url = route('aide.assistance.consulter', $item);
-    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get($url)->assertSee('autre site')->assertDontSee('Centre confidentiel');
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get($url)->assertSee('Son rôle concerne un autre lieu')->assertDontSee('Centre confidentiel');
     $this->post($url, ['revision' => 1, 'geste' => 'direction'])->assertRedirect();
     $champs = ['revision' => 2, 'reponse' => 'ecole'];
     $this->actingAs($autre->user)->get(route('aide.direction.index', $autre))->assertDontSee($compte->name);
@@ -102,7 +102,7 @@ test('un mandat échu et un mandat suspendu sont distingués sans rouvrir l’ac
     $this->actingAs($mandat->user)->post(route('aide.ouvrir'), ['motif' => 'acces', 'accord' => 1, 'mandat' => $mandat->id])->assertRedirect();
     $agent = agentInterne('assistance');
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get(route('aide.assistance.consulter', AccessCase::sole()))->assertSee($etat);
-})->with([['suspendu', 'Suspendu'], ['expire', 'Échu']]);
+})->with([['suspendu', 'Son rôle dans cette école : suspendu.'], ['expire', 'Son rôle dans cette école : échu.']]);
 
 test('demander une fermeture ne vaut ni transfert de compte ni départ et peut être annulé par son auteur', function () {
     $mandat = SchoolMembership::factory()->gestionnaire(Campus::factory()->create())->create();
@@ -144,9 +144,9 @@ test('une fonction sur tout l’établissement sans décideur est distinguée d�
     $agent = agentInterne('assistance');
     $url = route('aide.assistance.consulter', AccessCase::sole());
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->get($url)
-        ->assertSee('Fonction · Actif')->assertSee('Aucune direction active ne couvre tout l’établissement');
+        ->assertSee('Son rôle dans cette école : actif.')->assertSee('Personne ne dirige toute l’école en ce moment.');
     SchoolMembership::factory()->directeurEtablissement($mandat->institution)->create();
-    $this->get($url)->assertDontSee('Aucune direction active');
+    $this->get($url)->assertDontSee('Personne ne dirige');
 });
 
 test('répondre sans choisir de démarche ramène au diagnostic avec la consigne, sans page d’erreur', function () {

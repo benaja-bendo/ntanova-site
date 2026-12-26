@@ -10,7 +10,7 @@
         <p class="consequence">{{ $consequence->phrase }}</p>
         @if ($consequence->alerte)<x-ui.message>{{ $consequence->alerte }}</x-ui.message>@endif
         @if ($consequence->details)
-            <ul>
+            <ul class="suites">
                 @foreach ($consequence->details as $detail)<li>{{ $detail }}</li>@endforeach
             </ul>
         @endif

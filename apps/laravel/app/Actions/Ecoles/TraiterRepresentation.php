@@ -21,9 +21,9 @@ class TraiterRepresentation
     public function __construct(private InviterDansUneEcole $inviter) {}
 
     /** @param array<string,mixed> $champs */
-    public function handle(User $acteur, string $id, array $champs, bool $interne): void
+    public function handle(User $acteur, string $id, array $champs, bool $interne, bool $essai = false): void
     {
-        DB::transaction(function () use ($acteur, $id, $champs, $interne): void {
+        DB::transaction(function () use ($acteur, $id, $champs, $interne, $essai): void {
             $acteur = User::query()->sharedLock()->findOrFail($acteur->id);
             $item = RepresentationRequest::query()->lockForUpdate()->findOrFail($id);
             if ($interne) {
@@ -42,7 +42,7 @@ class TraiterRepresentation
                 default => abort(409),
             };
             if ($suivant === 'acceptee') {
-                $this->verifier($acteur, $item, $champs);
+                $this->verifier($acteur, $item, $champs, $essai);
             }
             if (in_array($suivant, ['acceptee', 'refusee'], true)) {
                 $item->decided_by = $acteur->id;
@@ -58,8 +58,20 @@ class TraiterRepresentation
         }, 3);
     }
 
+    /** Ce qui empêche d'inviter la personne, tant que ce n'est pas réglé : la page le dit avant l'envoi, et le geste le refuse. */
+    public static function empechement(RepresentationRequest $item, Campus $site): ?string
+    {
+        return match (true) {
+            RepresentationRequest::query()->ouvertes()->where('campus_id', $site->id)->where('role', $item->role)->where('id', '!=', $item->id)->exists() => 'Plusieurs personnes demandent ce rôle ici. Vérifie chacune, puis refuse celles que tu écartes avant d’inviter.',
+            SchoolMembership::query()->nonEchus()->covering($site)->where('role', RoleEcole::Directeur)->exists() => 'Une direction est déjà en poste ici : c’est à elle d’inviter son équipe. Pour la remplacer, passe par la page des directions.',
+            SchoolInvitation::query()->pending()->where('institution_id', $site->institution_id)
+                ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))->where('role', $item->role)->exists() => 'Une invitation pour ce rôle attend déjà une réponse ici. Annule-la d’abord si elle ne vise pas la bonne personne.',
+            default => null,
+        };
+    }
+
     /** @param array<string,mixed> $champs */
-    private function verifier(User $acteur, RepresentationRequest $item, array $champs): void
+    private function verifier(User $acteur, RepresentationRequest $item, array $champs, bool $essai): void
     {
         $beneficiaire = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($item->user_id);
         $site = Campus::query()->active()->lockForUpdate()->findOrFail($item->campus_id);
@@ -67,16 +79,11 @@ class TraiterRepresentation
         if (! in_array($canal, [CanalVerification::Appel, CanalVerification::SurPlace], true) || blank($champs['note']) || Carbon::parse($champs['date'])->toDateString() > DatesScolaires::aujourdhui() || ! ($champs['independant'] ?? false)) {
             throw ValidationException::withMessages(['canal' => 'Vérifie la fonction par un contact indépendant ou une rencontre.']);
         }
-        if (RepresentationRequest::query()->ouvertes()->where('campus_id', $site->id)->where('role', $item->role)->where('id', '!=', $item->id)->exists()) {
-            throw ValidationException::withMessages(['canal' => 'Plusieurs personnes revendiquent cette fonction. Examiner les demandes contradictoires avant de décider.']);
-        }
-        if (SchoolMembership::query()->nonEchus()->covering($site)->where('role', RoleEcole::Directeur)->exists()
-            || SchoolInvitation::query()->pending()->where('institution_id', $site->institution_id)
-                ->where(fn ($q) => $q->whereNull('campus_id')->orWhere('campus_id', $site->id))->where('role', $item->role)->exists()) {
-            throw ValidationException::withMessages(['canal' => 'Une direction ou une invitation existe déjà. Vérifier la passation ou demander une délégation à l’école.']);
+        if ($empechement = self::empechement($item, $site)) {
+            throw ValidationException::withMessages(['canal' => $empechement]);
         }
         try {
-            $invitation = $this->inviter->handle($acteur, $beneficiaire->email, $item->role, $site->institution, $site, $canal, $champs['date'], 'Représentation vérifiée dans le dossier associé.', administration: true);
+            $invitation = $this->inviter->handle($acteur, $beneficiaire->email, $item->role, $site->institution, $site, $canal, $champs['date'], 'Représentation vérifiée dans le dossier associé.', administration: true, essai: $essai);
         } catch (InvitationImpossible $refus) {
             throw ValidationException::withMessages(['invitation' => $refus->getMessage()]);
         }

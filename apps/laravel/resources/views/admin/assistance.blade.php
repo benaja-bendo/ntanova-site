@@ -1,12 +1,12 @@
 @use('App\Support\AdressesEcole')
-<x-mise-en-page :mandat="$direction" titre="Difficultés d’accès">
+<x-mise-en-page :mandat="$direction" :titre="$direction ? 'Difficultés d’accès' : ($file === 'acces' ? 'Demandes d’aide transmises' : 'Demandes d’aide')">
     @if ($direction)
         <x-contexte :mandat="$direction"/>
         <p><a class="lien-compte" href="{{ AdressesEcole::espace($direction) }}">Retour à mon espace école</a></p>
     @else
         <x-ui.vers-a-traiter/>
     @endif
-    <p>{{ \App\Models\AccessCase::FILES[$file] }}</p>
+    <p class="indication">{{ ['direction' => 'Les personnes de l’école qui n’arrivent pas à entrer.', 'acces' => 'Ce que l’aide aux comptes ne peut pas régler seule : un rôle, une école, une direction.', 'assistance' => 'Des personnes qui n’arrivent pas à entrer, ou qui veulent partir. Tu réponds sans voir leur école de l’intérieur.'][$file] }}</p>
     @forelse ($demandes as $cas)
         <article class="dossier">
             <h2>{{ \App\Models\AccessCase::MOTIFS[$cas->topic] }}</h2>
@@ -19,11 +19,11 @@
                     <x-reponse-aide :cas="$cas"/>
                 </form>
             @else
-                <x-ui.ligne href="{{ route('aide.'.$file.'.consulter',$cas) }}">Examiner la demande</x-ui.ligne>
+                <x-ui.ligne href="{{ route('aide.'.$file.'.consulter',$cas) }}">Voir la demande et répondre</x-ui.ligne>
             @endif
         </article>
     @empty
-        <x-ui.vide>Aucune difficulté en attente.</x-ui.vide>
+        <x-ui.vide>{{ $direction ? 'Aucune difficulté en attente.' : 'Personne n’attend d’aide.' }}</x-ui.vide>
     @endforelse
     {{ $demandes->links() }}
 </x-mise-en-page>

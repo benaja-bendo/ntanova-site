@@ -23,6 +23,6 @@ trait Reperes
 
     private function lieu(Institution $ecole, ?Campus $site): string
     {
-        return $site ? $ecole->name.' · '.$site->nomEtVille() : $ecole->name.' · toute l’école';
+        return $site ? $ecole->name.' · '.$site->nomEtVille() : $ecole->nomEtLieux().' · toute l’école';
     }
 }

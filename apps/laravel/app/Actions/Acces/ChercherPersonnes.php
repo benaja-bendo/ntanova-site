@@ -22,7 +22,7 @@ final class ChercherPersonnes
         return User::query()
             ->with([
                 'roles:id,name',
-                'schoolMemberships' => fn ($q) => $q->ouvrentUnCompte()->with(['institution:id,name', 'campus:'.Campus::COLONNES_DU_NOM, 'fonction']),
+                'schoolMemberships' => fn ($q) => $q->ouvrentUnCompte()->with(['institution:id,name', 'institution.campuses:'.Campus::COLONNES_DU_NOM, 'campus:'.Campus::COLONNES_DU_NOM, 'fonction']),
             ])
             ->withExists(['promotions as promoteur' => fn ($q) => $q->whereNull('revoked_at')])
             ->addSelect(['abus' => $this->abus()->selectRaw('count(*)')])

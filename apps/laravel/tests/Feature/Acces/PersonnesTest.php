@@ -54,6 +54,25 @@ test('tous les accès d’une personne tiennent sur une page, sans réponse ni d
     expect($mandat->refresh()->seuleDirection())->toBeFalse();
 });
 
+test('deux écoles du même nom se distinguent par leur lieu, jusque dans la relecture', function () {
+    $personne = User::factory()->create();
+    $ecoles = collect(['Dolisie', 'Ouesso'])->map(function (string $ville) {
+        $site = Campus::factory()->publiee()->create(['label' => null, 'neighbourhood' => null, 'district' => null, 'city' => $ville]);
+        $site->institution->update(['name' => 'École des Pirogues']);
+
+        return $site->institution;
+    });
+    SchoolMembership::factory()->directeurEtablissement($ecoles[0])->for($personne)->create();
+    $this->get(route('admin.utilisateurs.voir', $personne))->assertSeeText('École des Pirogues · Dolisie · toute l’école');
+    $this->get(route('admin.utilisateurs.index'))->assertSeeText('École des Pirogues · Dolisie · toute l’école');
+    $this->get(route('admin.gouvernance.index'))->assertSeeText('École des Pirogues · Dolisie')->assertSeeText('École des Pirogues · Ouesso');
+
+    // Rien n'est choisi d'avance : la première école de la liste ne part pas par oubli.
+    $this->get(route('admin.invitations.index'))->assertSeeText('École des Pirogues · Ouesso')->assertDontSee(' selected', false);
+    $champs = ['email' => 'nouveau@example.test', 'institution_id' => $ecoles[1]->id, 'role' => 'directeur', 'verification_channel' => 'appel', 'verified_on' => today()->toDateString(), 'verification_note' => 'Appel fictif'];
+    $this->get($this->post(route('admin.invitations.store'), $champs)->headers->get('Location'))->assertOk()->assertSeeText('dirigera École des Pirogues · Ouesso · toute l’école.');
+});
+
 test('sur son propre compte, aucun geste : la page le dit, et le serveur refuse', function () {
     $this->agent->assignRole(tap(Role::Relecteur)->preparer()->value);
     $page = $this->get(route('admin.utilisateurs.voir', $this->agent))->assertOk()->assertSeeText('C’est ton propre compte.');

@@ -41,7 +41,7 @@
                 @php
                     $equipe = $un->roles->map(fn ($role) => Role::tryFrom($role->name))->filter();
                     $acces = [
-                        ...$un->schoolMemberships->take(2)->map(fn ($m) => $m->libelle().' · '.($m->institution?->name ?? 'École').($m->etatLisible() === 'Actif' ? '' : ' ('.mb_strtolower($m->etatLisible()).')')),
+                        ...$un->schoolMemberships->take(2)->map(fn ($m) => $m->libelle().' · '.($m->campus ? ($m->institution?->name ?? 'École').' · '.$m->campus->nomEtVille() : ($m->institution?->nomEtLieux() ?? 'École').' · toute l’école').($m->etatLisible() === 'Actif' ? '' : ' ('.mb_strtolower($m->etatLisible()).')')),
                         ...($un->schoolMemberships->count() > 2 ? ['et '.($un->schoolMemberships->count() - 2).' de plus'] : []),
                         ...($un->promoteur ? ['Promoteur'] : []),
                         ...($equipe->contains(Role::Relais) ? ['Relais'] : []),

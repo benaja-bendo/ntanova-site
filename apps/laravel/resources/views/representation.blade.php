@@ -17,7 +17,7 @@
             <p>La gestion de page permet de proposer des corrections. Elle ne donne aucun pouvoir sur l’équipe.</p>
             <label for="message">Précisez votre fonction et la démarche de l’école</label>
             <p class="indication">N’ajoutez ni pièce d’identité, ni dossier d’élève. NTanova vérifiera votre fonction directement auprès de l’école.</p>
-            <textarea name="message" minlength="8" maxlength="500" required id="message">{{ old('message') }}</textarea>
+            <textarea name="message" minlength="8" maxlength="500" required id="message">{{ old('formulaire') ? '' : old('message') }}</textarea>
             <button>Demander la vérification</button>
         </form>
     @else
@@ -34,11 +34,13 @@
                     <p><a href="{{ route('mon-compte') }}">Accepter ou refuser dans Mon compte</a></p>
                 @endif
             @elseif (in_array($item->status,$item::OUVERTES,true))
-                <form method="post" action="{{ route('representation.reagir',$item) }}">
+                @php($ici = old('formulaire') === $item->id)
+                <form method="post" action="{{ route('representation.reagir',$item) }}" @if ($ici) data-non-envoye @endif>
                     @csrf
+                    <input type="hidden" name="formulaire" value="{{ $item->id }}">
                     <input type="hidden" name="revision" value="{{ $item->revision }}">
                     @if ($item->status === 'precision')
-                        <label>Précision <textarea name="message" maxlength="500"></textarea></label>
+                        <x-ui.champ nom="message" :id="'precision-'.$item->id" libelle="Votre réponse" :lignes="3" maxlength="500" :fautif="$ici">{{ $ici ? old('message') : '' }}</x-ui.champ>
                         <button name="geste" value="repondre">Répondre</button>
                     @endif
                     <button name="geste" value="retirer">Retirer ma demande</button>

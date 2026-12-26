@@ -42,7 +42,8 @@ test('la déclaration mène à une invitation nominative puis à une correction 
     $this->post($url, verificationDirection(['geste' => 'preciser']))->assertSessionHasNoErrors();
     $this->post($url, verificationDirection(['revision' => 2]))->assertSessionHasErrors('demande');
     $this->actingAs($demandeur)->post(route('representation.reagir', $demande), ['geste' => 'repondre', 'revision' => 2, 'message' => 'Uniquement au Centre'])->assertSessionHasNoErrors();
-    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, verificationDirection(['revision' => 3]))->assertSessionHasNoErrors();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    relireEtConfirmer($url, verificationDirection(['revision' => 3]))->assertSessionHasNoErrors();
     $invitation = SchoolInvitation::sole();
     expect($invitation->recipient_id)->toBe($demandeur->id)->and($demande->refresh()->school_invitation_id)->toBe($invitation->id)
         ->and(DB::table('representation_requests')->value('verification_note'))->not->toContain('Contrôle indépendant')
@@ -68,7 +69,7 @@ test('à minuit et demi au Congo, un appel daté du jour suffit à inviter, celu
 
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
         ->post($url, verificationDirection(['date' => '2026-12-25']))->assertSessionHasErrors('date');
-    $this->post($url, verificationDirection(['date' => '2026-12-24']))->assertSessionHasNoErrors();
+    relireEtConfirmer($url, verificationDirection(['date' => '2026-12-24']))->assertSessionHasNoErrors();
     expect(SchoolInvitation::query()->sole()->recipient_id)->toBe($demandeur->id);
 });
 
@@ -83,8 +84,8 @@ test('la vérification attend la résolution des prétentions concurrentes et in
     $autre = RepresentationRequest::factory()->create(['campus_id' => $site->id, 'role' => 'directeur']);
     $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))->post($url, verificationDirection())->assertSessionHasErrors('canal');
     expect(SchoolInvitation::count())->toBe(0);
-    $this->post(route('admin.representation.decider', $autre), verificationDirection(['geste' => 'refuser']))->assertSessionHasNoErrors();
-    $this->post($url, verificationDirection())->assertSessionHasNoErrors();
+    relireEtConfirmer(route('admin.representation.decider', $autre), verificationDirection(['geste' => 'refuser']))->assertSessionHasNoErrors();
+    relireEtConfirmer($url, verificationDirection())->assertSessionHasNoErrors();
     expect(SchoolInvitation::sole()->role)->toBe(RoleEcole::Directeur)->and(Institution::count())->toBe(1);
     $this->travel(15)->days();
     $this->actingAs($demandeur)->get(route('representation.index'))->assertSee('Expirée');
@@ -124,7 +125,7 @@ test('une direction arrivée à échéance ne bloque pas la reprise de l’écol
     $ancien->save();
     $agent = agentInterne('gestionnaire_acces');
     $this->actingAs($ancien->user)->post(route('representation.envoyer'), ['numero' => '615932', 'role' => 'directeur', 'message' => 'Je reprends la direction'])->assertSessionHasNoErrors();
-    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent))
-        ->post(route('admin.representation.decider', RepresentationRequest::sole()), verificationDirection())->assertSessionHasNoErrors();
+    $this->actingAs($agent)->withSession(preuveDeSecondFacteur($agent));
+    relireEtConfirmer(route('admin.representation.decider', RepresentationRequest::sole()), verificationDirection())->assertSessionHasNoErrors();
     expect(SchoolInvitation::sole()->recipient_id)->toBe($ancien->user_id);
 });

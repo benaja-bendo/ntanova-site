@@ -19,7 +19,7 @@ final class AccesDUnePersonne
     /** @return array<string, mixed> */
     public function handle(User $personne): array
     {
-        [$mandats, $finis] = SchoolMembership::query()->where('user_id', $personne->id)->with(['institution', 'campus', 'fonction'])
+        [$mandats, $finis] = SchoolMembership::query()->where('user_id', $personne->id)->with(['institution.campuses', 'campus', 'fonction'])
             ->orderByDesc('granted_at')->orderBy('id')->get()
             ->partition(fn (SchoolMembership $un): bool => ! in_array($un->etatLisible(), ['Retiré', 'Échu'], true));
 

@@ -19,7 +19,7 @@ class NommerDirection
     public function __construct(private InviterDansUneEcole $inviter) {}
 
     /** @param array<string,mixed> $champs */
-    public function handle(User $acteur, Institution $ecole, array $champs, ?SchoolOwnership $titre = null): SchoolInvitation
+    public function handle(User $acteur, Institution $ecole, array $champs, ?SchoolOwnership $titre = null, bool $essai = false): SchoolInvitation
     {
         $site = isset($champs['site']) ? Campus::query()->where('institution_id', $ecole->id)->ouvert()->findOrFail($champs['site']) : null;
         $effet = isset($champs['effet']) ? Carbon::parse($champs['effet'], 'Africa/Brazzaville')->utc() : null;
@@ -29,7 +29,7 @@ class NommerDirection
         try {
             return $this->inviter->handle($acteur, $champs['email'], RoleEcole::Directeur, $ecole, $site,
                 CanalVerification::from($champs['canal']), $champs['date'], $champs['note'], administration: ! $titre,
-                nomination: ['titre' => $titre?->id, 'sortant' => $champs['sortant'] ?? null, 'accord' => $champs['accord'] ?? null, 'effet' => $effet]);
+                nomination: ['titre' => $titre?->id, 'sortant' => $champs['sortant'] ?? null, 'accord' => $champs['accord'] ?? null, 'effet' => $effet], essai: $essai);
         } catch (InvitationImpossible $refus) {
             throw ValidationException::withMessages(['nomination' => $refus->getMessage()]);
         }
