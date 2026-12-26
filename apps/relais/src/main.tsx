@@ -16,7 +16,7 @@ if (!racine) throw new Error('#racine manque dans index.html');
 const avis = document.querySelector<HTMLMetaElement>('meta[name=fermer-collecte]');
 if (avis?.dataset.accueil) {
   const accueil = avis.dataset.accueil;
-  racine.textContent = 'Verrouillage de la collecte…';
+  racine.textContent = 'Verrouillage de l’application…';
   void obtenirApi()
     .then(async ({ session }) => {
       if (!session.fermerSiOuverte) throw new Error('Service indisponible');
@@ -25,7 +25,7 @@ if (avis?.dataset.accueil) {
     })
     .catch(() => {
       racine.textContent =
-        'La collecte n’a pas pu être verrouillée. Rechargez cette page avant de prêter cet appareil.';
+        'L’application n’a pas pu être verrouillée. Rechargez cette page avant de prêter cet appareil.';
     });
 } else {
   createRoot(racine).render(

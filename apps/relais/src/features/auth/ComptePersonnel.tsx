@@ -27,10 +27,10 @@ export function ComptePersonnel() {
     <div className="ecran">
       <main className="flex flex-1 flex-col justify-center gap-5 px-6 py-10">
         <img src="/favicon.svg" alt="NTanova" width={48} height={37} />
-        <h1 className="m-0 font-serif text-[28px] leading-tight font-bold">Collecte verrouillée</h1>
-        <p role="status">
-          {message ?? 'Ouvrez votre compte personnel pour accéder à la collecte.'}
-        </p>
+        <h1 className="m-0 font-serif text-[28px] leading-tight font-bold">
+          Application verrouillée
+        </h1>
+        <p role="status">{message ?? 'Ouvrez votre compte personnel pour ouvrir l’application.'}</p>
         <p>
           Les fiches en attente restent sur cet appareil. Seul leur auteur peut reprendre l’envoi.
         </p>

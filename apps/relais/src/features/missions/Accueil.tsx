@@ -100,7 +100,8 @@ export function EtatEnvoi({
       avecLaravel && bilan?.echecs.length
         ? {
             ton: 'echec',
-            texte: 'La connexion a été interrompue. La collecte réessaiera dans quelques minutes.',
+            texte:
+              'La connexion a été interrompue. L’application réessaiera dans quelques minutes.',
           }
         : bilan
           ? phraseDuBilan(bilan, heure(bilan.le))
@@ -137,7 +138,7 @@ export function EtatEnvoi({
               .
             </b>{' '}
             {avecLaravel && !enLigne
-              ? 'Gardez la collecte ouverte ou rouvrez-la quand le réseau revient.'
+              ? 'Gardez l’application ouverte ou rouvrez-la quand le réseau revient.'
               : enLigne
                 ? envoi === 'erreur' && !phrase
                   ? 'Un envoi a échoué ; il sera repris.'

@@ -55,7 +55,7 @@ async function confirmerFermeture() {
   const fait = navigator.onLine && (await terminerFermeture(liaison.reference));
   erreur = fait
     ? 'La session précédente est fermée dans ce navigateur.'
-    : 'Rouvrez la collecte en ligne pour confirmer la déconnexion des autres espaces.';
+    : 'Rouvrez l’application en ligne pour confirmer la déconnexion des autres espaces.';
   return fait;
 }
 let fermeture: Promise<boolean> | undefined;
@@ -73,7 +73,7 @@ const ouverteDepuisLeTelephone = () =>
 async function ouvrir() {
   erreur = null;
   if (!(await resoudreFermeture())) {
-    erreur = 'Rouvrez la collecte en ligne pour confirmer la déconnexion des autres espaces.';
+    erreur = 'Rouvrez l’application en ligne pour confirmer la déconnexion des autres espaces.';
     return null;
   }
   const ancien = await lireLiaison();
@@ -85,7 +85,7 @@ async function ouvrir() {
     const courant = await profil(ancien && duTelephone ? 2500 : 12000);
     if (!(await ouvrirLiaison(courant.id, courant.reference, ancien))) {
       utiliser(null);
-      erreur = 'La session a changé dans un autre onglet. Rouvrez la collecte.';
+      erreur = 'La session a changé dans un autre onglet. Rouvrez l’application.';
       return null;
     }
     if (ancien?.etat === 'ouverte' && ancien.reference !== courant.reference) {
@@ -141,7 +141,7 @@ export const sessionLaravel: PortSession = {
     utiliser(null);
     if (!reference || liaison?.etat !== 'ouverte' || liaison.reference !== reference) return;
     if (!(await verrouiller(reference, true))) return;
-    erreur = 'Rouvrez la collecte en ligne pour confirmer la déconnexion des autres espaces.';
+    erreur = 'Rouvrez l’application en ligne pour confirmer la déconnexion des autres espaces.';
     diffuserSession({ type: 'fin' });
   },
   async etat() {

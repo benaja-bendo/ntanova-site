@@ -82,7 +82,7 @@ export function UneFiche({ releveId }: { releveId: string }) {
                   {avecLaravel ? (
                     <p>
                       La réception reste à confirmer. Laissez cette fiche sur le téléphone et
-                      rouvrez la collecte en ligne pour reprendre l’envoi.
+                      rouvrez l’application en ligne pour reprendre l’envoi.
                     </p>
                   ) : (
                     <p>

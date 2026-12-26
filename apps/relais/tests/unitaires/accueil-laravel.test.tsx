@@ -213,6 +213,34 @@ describe('une fiche dont la page est en ligne', () => {
   });
 });
 
+describe('la liste « Mes fiches »', () => {
+  it('une page en ligne se dit avant « À repasser »', async () => {
+    const absente = { direction: 'absente' as const, aContact: false };
+    const recus = [
+      releve({ ...absente, id: 'a', statut: 'accepte', pageEnLigne: 700123 }),
+      releve({ ...absente, id: 'b' }),
+    ];
+    vi.doMock('@/hooks/useRequete', () => {
+      const lectures = [[], recus, null, false];
+      let n = 0;
+      return { useRequete: () => lectures[n++ % lectures.length] };
+    });
+    vi.doMock('@/features/missions/Accueil', () => ({ EtatEnvoi: () => null }));
+    const { MesFiches } = await import('@/features/fiches/MesFiches');
+    const lu = texte(
+      dessiner(
+        <MemoryRouter>
+          <MesFiches />
+        </MemoryRouter>,
+      ),
+    );
+    vi.doUnmock('@/hooks/useRequete');
+    vi.doUnmock('@/features/missions/Accueil');
+    expect(lu).toContain('La page de l’école est en ligne');
+    expect(lu.match(/À repasser/g)).toHaveLength(1);
+  });
+});
+
 describe('l’aide', () => {
   it('hors démonstration, elle ne parle pas d’écoles fictives', async () => {
     const lire = async () => {

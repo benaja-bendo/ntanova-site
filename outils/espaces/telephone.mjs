@@ -5,7 +5,7 @@ import { site, relais, largeur, remplirConnexion } from './chrome.mjs';
 import { fichier } from './environnement.mjs';
 import { sql } from './verifier-catalogue.mjs';
 
-export const verrou = (p) => p.getByRole('heading', { name: 'Collecte verrouillée' });
+export const verrou = (p) => p.getByRole('heading', { name: 'Application verrouillée' });
 export const liste = async (p) => {
   await lien(p, 'Mes fiches').click();
   await p.getByRole('heading', { name: 'Mes fiches', exact: true }).waitFor();
@@ -17,7 +17,7 @@ export const accueil = async (p) => {
 export async function fermer(p) {
   await lien(p, 'Compte').click();
   await bouton(p, 'Se déconnecter').click();
-  await bouton(p, 'Me déconnecter quand même').click();
+  await p.getByRole('alertdialog').getByRole('button', { name: /^Me déconnecter/ }).click();
   await verrou(p).waitFor();
   await largeur(p);
 }

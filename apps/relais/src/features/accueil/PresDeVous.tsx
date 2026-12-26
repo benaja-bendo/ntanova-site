@@ -145,26 +145,28 @@ export function PresDeVous({ surChoisir }: { surChoisir: (ecole: EcoleAVoir) => 
             </ul>
           )}
 
-          {recherche.etat !== 'ici' && (
-            <button
-              type="button"
-              className={classeBouton({ variant: 'outline', size: 'lg', className: 'w-full' })}
-              disabled={recherche.etat === 'en_cours'}
-              onClick={voirPresDeMoi}
-            >
-              {recherche.etat === 'en_cours' ? (
-                <IconeChargement className="size-5 animate-spin motion-reduce:animate-none" />
-              ) : (
-                <IconeAller className="size-5" />
-              )}
-              {recherche.etat === 'en_cours' ? 'Recherche de votre position…' : 'Voir près de moi'}
-            </button>
-          )}
-          {!(recherche.etat === 'ici' && proposees.length > 0) && villes.length > 0 && (
+          <button
+            type="button"
+            className={classeBouton({ variant: 'outline', size: 'lg', className: 'w-full' })}
+            disabled={recherche.etat === 'en_cours'}
+            onClick={voirPresDeMoi}
+          >
+            {recherche.etat === 'en_cours' ? (
+              <IconeChargement className="size-5 animate-spin motion-reduce:animate-none" />
+            ) : (
+              <IconeAller className="size-5" />
+            )}
+            {recherche.etat === 'en_cours'
+              ? 'Recherche de votre position…'
+              : recherche.etat === 'ici'
+                ? 'Reprendre ma position'
+                : 'Voir près de moi'}
+          </button>
+          {villes.length > 0 && (
             <select
               className={cn(classeChamp, 'min-h-11')}
               aria-label="Choisir une ville"
-              value={ville}
+              value={recherche.etat === 'ici' ? '' : ville}
               onChange={(e) => {
                 chercher({ etat: 'repos' });
                 void garder('villeAVoir', e.target.value);

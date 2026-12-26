@@ -249,6 +249,8 @@ function phraseDe(l: Ligne, payees: ReadonlySet<string> = new Set(), avecSolde =
   if (avecLaravel && l.refus) return l.refus.detail;
   if (avecLaravel && l.echec) return l.echec;
   if (l.message) return `NTanova : « ${l.message} »`;
+  // La page est en ligne : c'est la nouvelle. Le contact de la direction s'ajoute toujours depuis la fiche.
+  if (l.enLigne && !l.refus && !l.echec) return 'La page de l’école est en ligne';
   if (l.repasser) return `À repasser : ${l.repasser}`;
   if (l.peutAjouterLeContact) return 'À repasser : la direction était absente';
   if (l.contact?.libelle === 'Reçu · à confirmer')
@@ -260,7 +262,6 @@ function phraseDe(l: Ligne, payees: ReadonlySet<string> = new Set(), avecSolde =
     return l.fiche.libelle.startsWith('Envoi')
       ? l.fiche.libelle.replace('Envoi ·', 'Envoi en cours ·')
       : 'Partira dès que le téléphone capte';
-  if (l.enLigne) return 'La page de l’école est en ligne';
   if (l.fiche.classe === 'etat-verifiee')
     return payees.has(l.id)
       ? avecSolde

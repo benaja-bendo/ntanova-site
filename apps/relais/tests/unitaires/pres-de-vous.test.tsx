@@ -126,6 +126,21 @@ describe('à l’écran', () => {
     expect(lire().indexOf('École pres')).toBeLessThan(lire().indexOf('École loin'));
     expect(lire().match(/Sans obligation/g)).toHaveLength(1);
     expect(lire()).not.toMatch(/à faire|mission|avant le|réserv|paie|FCFA/i);
+
+    // Le relais a bougé, ou préfère une ville : tout reste possible sans recharger.
+    act(() => bouton('Reprendre ma position').click());
+    await attendre();
+    expect(watchPosition).toHaveBeenCalledTimes(2);
+    const villes = boite.querySelector('select') as HTMLSelectElement;
+    expect(villes.value).toBe('');
+    act(() => {
+      villes.value = 'Pointe-Noire';
+      villes.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await attendre();
+    expect(await lireMemoire('villeAVoir')).toBe('Pointe-Noire');
+    expect(lire()).not.toContain('à 120 m');
+    expect(lire()).toContain('École pres');
   });
 
   it('position refusée : elle le dit, et la ville choisie se garde', async () => {

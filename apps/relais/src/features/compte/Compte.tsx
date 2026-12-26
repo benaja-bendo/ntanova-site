@@ -124,8 +124,8 @@ export function Compte() {
               {demonstration && ' · Démonstration'}
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Avant de partir, ouvrez la collecte en ligne. Conservez les données de ce navigateur
-              jusqu’à la confirmation de tous les envois.
+              Avant de partir, ouvrez l’accueil une fois avec du réseau. N’effacez pas les données
+              de ce navigateur tant que « Mes fiches » montre une fiche sur le téléphone.
             </p>
           </section>
         ) : (
@@ -201,7 +201,7 @@ export function Compte() {
                     ? [
                         enLigne
                           ? 'Cette action ferme vos espaces dans ce navigateur.'
-                          : 'La collecte se verrouille tout de suite. Rouvrez-la en ligne pour fermer vos espaces dans ce navigateur.',
+                          : 'L’application se verrouille tout de suite. Rouvrez-la en ligne pour fermer vos espaces dans ce navigateur.',
                       ]
                     : []),
                 ].map((phrase) => (
@@ -230,7 +230,7 @@ export function Compte() {
                   void deconnecter();
                 }}
               >
-                Me déconnecter quand même
+                {reste?.total ? 'Me déconnecter quand même' : 'Me déconnecter'}
               </Button>
             </AlertDialogFooter>
           </AlertDialogContent>
