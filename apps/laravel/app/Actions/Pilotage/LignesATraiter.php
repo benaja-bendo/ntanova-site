@@ -59,9 +59,9 @@ final class LignesATraiter
                 $demandes[$source.'.'.$item->getKey()] = $item;
             }
         }
-        // Ce que NTanova a écrit dépend de qui représente l'école : une lecture pour toutes.
-        $ecrites = array_filter($demandes, fn (Model $item): bool => $item instanceof CampusPublicationProposal
-            || (($item instanceof CampusSectionProposal || $item instanceof ProgramProposal) && ! $item->getAttribute('membership_id')));
+        // La suite dépend de qui représente l'école, et d'un désaccord ouvert : une lecture pour toutes.
+        $ecrites = array_filter($demandes, fn (Model $item): bool => $item instanceof CampusPublicationProposal || $item instanceof CampusSectionProposal
+            || $item instanceof ProgramProposal || $item instanceof PageProposal || $item instanceof PublicationAgreement);
         $ecoles = $this->representation->parSite(EloquentCollection::make(array_map(fn (Model $item) => $item->getRelationValue('campus'), array_values($ecrites)))->filter()->unique('id'));
         $droits = QuiAgit::droits($gestes) + ['nommer' => in_array('acces', $gestes, true)];
         $lignes = [];
@@ -179,6 +179,7 @@ final class LignesATraiter
                 $retrait => 'alerte', $enEchec => 'oeil', default => $ligne['icone'] ?? 'crayon'
             },
             etat: match (true) {
+                $filtre === DemandesATraiter::GARDEE => MotsDEtat::mot('desaccord', false),
                 $enEchec => $item->getAttribute('operation') === 'retirer' ? 'Toujours visible' : 'Toujours pas visible',
                 $retrait => MotsDEtat::mot('retrait_demande', false),
                 $item instanceof CampusPublicationProposal && $this->aRefaire($item) => $ligne['etat'] ?? null,
@@ -191,6 +192,7 @@ final class LignesATraiter
             empechement: $enEchec ? null : $ligne['empechement'] ?? null,
             adresse: $enEchec ? route('admin.historique', ['site' => $item->getAttribute('campus_id'), 'statut' => 'echec']) : $ligne['adresse'],
             siteId: $site instanceof Campus ? $site->id : null,
+            institutionId: $site instanceof Campus ? $site->institution_id : null,
             numero: $site instanceof Campus ? $site->public_number : null,
             enEchec: $enEchec,
             geste: $ligne['geste'] ?? null,

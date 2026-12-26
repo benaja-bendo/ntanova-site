@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pages;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -34,6 +35,10 @@ class ChangerPublication
             $site = Campus::query()->whereHas('institution')->lockForUpdate()->findOrFail($id);
             abort_unless($site->page_version === $version && $retirer === ($site->publication !== Publication::Retiree), 409);
             abort_if(blank($motif), 422);
+            // Cacher une page passe toujours ; la rouvrir attend.
+            if (! $retirer) {
+                DesaccordOuvert::exiger($site);
+            }
             $site->publication = $retirer ? Publication::Retiree : Publication::Brouillon;
             $site->retired_at = $retirer ? now() : null;
             $archive = null;
@@ -74,6 +79,6 @@ class ChangerPublication
                 'campus_id' => $id, 'actor_id' => $acteur->id, 'action' => $action, 'reason' => encrypt($motif), 'private_snapshot' => $archive, 'version' => $site->page_version, 'created_at' => now(),
             ]);
             activity('page')->performedOn($site)->causedBy($acteur)->event($retirer ? 'retirer' : 'rouvrir')->withProperties(['version' => $site->page_version])->log('Visibilité de la fiche');
-        });
+        }, 3);
     }
 }

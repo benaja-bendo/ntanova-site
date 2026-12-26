@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pages;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Models\Campus;
 use App\Models\PageProposal;
 use App\Models\SchoolMembership;
@@ -52,6 +53,9 @@ class TraiterProposition
                 $geste === 'repondre' ? $conflit?->bloquer(ConflitElement::DEPASSEE) : $conflit?->bloquer();
             }
 
+            if ($geste === 'approuver') {
+                DesaccordOuvert::exiger($site);
+            }
             if (in_array($geste, ['preciser', 'repondre', 'refuser'], true)) {
                 if ($geste !== 'repondre') {
                     $message = Motif::pour($geste, ['message' => $message]);

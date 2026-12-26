@@ -152,6 +152,12 @@ class CampusSectionProposal extends Model
             ->update(['status' => 'remplacee', 'revision' => DB::raw('revision + 1')]);
     }
 
+    /** Cette demande ne fait que cacher, et vite : elle n'attend jamais la fin d'un désaccord. */
+    public function cacheEnUrgence(): bool
+    {
+        return $this->urgent && $this->operation === 'retirer';
+    }
+
     /** Ce retrait urgent répond à une personne que NTanova a vérifiée. */
     public function surDemande(): bool
     {

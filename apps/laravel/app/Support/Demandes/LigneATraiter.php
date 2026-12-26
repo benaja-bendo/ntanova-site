@@ -23,6 +23,7 @@ final readonly class LigneATraiter
         /** Aucune adresse quand l'écran lui répondrait non. */
         public ?string $adresse = null,
         public ?string $siteId = null,
+        public ?string $institutionId = null,
         public ?int $numero = null,
         /** Publiée, mais la page ne la montre pas encore. */
         public bool $enEchec = false,

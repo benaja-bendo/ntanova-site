@@ -2,6 +2,7 @@
 
 namespace App\Support\Demandes;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\ComparerAccord;
 use App\Actions\Pages\NumeroEnseigne;
@@ -28,7 +29,7 @@ final readonly class SuiviAccord
         return in_array($item->status, PublicationAgreement::EN_ATTENTE, true) && $item->lignes() !== [] ? app(ComparerAccord::class)->handle($item, $site) : null;
     }
 
-    /** @param array{relecture: bool, decision: bool, publication: bool, peutPublierFondateur: bool, suffixe?: string, place?: Place} $droits */
+    /** @param array{relecture: bool, decision: bool, publication: bool, peutPublierFondateur: bool, desaccord?: bool, suffixe?: string, place?: Place} $droits */
     public static function pour(PublicationAgreement $item, Campus $site, User $acteur, array $droits): self
     {
         $action = route('admin.accords.traiter', $item).($droits['suffixe'] ?? '');
@@ -47,7 +48,7 @@ final readonly class SuiviAccord
 
         return new self(
             demande: new Demande(
-                id: $item->id, titre: $item->section->titre(), etat: $aDeux ? MotsDEtat::mot('a_deux', false) : $item->etat(), pastille: $item->pastille(),
+                id: $item->id, titre: $item->section->titre(), etat: ! empty($droits['desaccord']) && DesaccordOuvert::garde($item) ? MotsDEtat::mot('desaccord', false) : ($aDeux ? MotsDEtat::mot('a_deux', false) : $item->etat()), pastille: $item->pastille(),
                 depuis: $item->note() ? 'Noté par NTanova' : 'Donné dans l’espace école',
                 reponse: $item->note() && $item->confirmed_at ? 'Confirmé par l’école le '.Enseignement::date($item->confirmed_at) : null,
                 ecole: ($droits['suffixe'] ?? '') === '' ? $site->institution->name : null, lieu: ($droits['suffixe'] ?? '') === '' ? Demande::lieu($site) : null,

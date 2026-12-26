@@ -1,3 +1,4 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 <x-mise-en-page titre="Publication des fiches">
     <h2>Horaires à publier</h2>
     @forelse ($propositions as $p)
@@ -10,6 +11,8 @@
             @elseif ($p->status === 'acceptee' && ($conflit = app(\App\Actions\Pages\ElementHoraires::class)->conflit($p, $p->campus)))
                 <x-conflit :conflit="$conflit"/>
                 <p><x-ui.bouton href="{{ route('admin.relecture') }}" second>Ouvrir la relecture</x-ui.bouton></p>
+            @elseif ($p->status === 'acceptee' && DesaccordOuvert::sur($p->campus))
+                <p>{{ DesaccordOuvert::MOTIF }}</p>
             @elseif ($p->status === 'acceptee')
                 <x-publier-horaires :item="$p"/>
             @endif
@@ -33,13 +36,18 @@
             @endif
             <details>
                 <summary>Changer la visibilité</summary>
+                @php($rouvrir = $site->publication->value === 'retiree')
+                @if ($rouvrir && DesaccordOuvert::sur($site))
+                <p>{{ DesaccordOuvert::MOTIF }}</p>
+                @else
                 <p>Les accès privés resteront inchangés. Le retrait annule les propositions en cours.</p>
-                <form method="post" action="{{ route($site->publication->value === 'retiree' ? 'admin.publication.reprendre' : 'admin.publication.retirer', $site) }}">
+                <form method="post" action="{{ route($rouvrir ? 'admin.publication.reprendre' : 'admin.publication.retirer', $site) }}">
                     @csrf
                     <input type="hidden" name="version" value="{{ $site->page_version }}">
                     <label>Motif privé <textarea name="motif" maxlength="500" required></textarea></label>
-                    <button class="secondaire">{{ $site->publication->value === 'retiree' ? 'Reprendre en brouillon' : 'Retirer la fiche' }}</button>
+                    <button class="secondaire">{{ $rouvrir ? 'Reprendre en brouillon' : 'Retirer la fiche' }}</button>
                 </form>
+                @endif
             </details>
         </article>
     @endforeach

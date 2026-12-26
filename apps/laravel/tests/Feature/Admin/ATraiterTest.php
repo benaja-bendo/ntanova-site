@@ -282,7 +282,7 @@ test('vingt messages, candidatures et relevés ne coûtent pas une requête de p
         return count(DB::getQueryLog());
     };
     $trois = $mesurer(1);
-    expect($mesurer(5))->toBe($trois)->toBeLessThanOrEqual(40);
+    expect($mesurer(5))->toBe($trois)->toBeLessThanOrEqual(41);
 });
 
 test('quand une autre personne doit décider, la ligne le dit et ne propose pas de décider', function () {
@@ -345,7 +345,7 @@ test('cinq cents demandes : le nombre est juste, la suite s’ouvre, et la page 
     [$avecCinqCents, $cinqCents, $page] = $ouvrir();
 
     expect($cinq['nombres']['tout'])->toBe(5)->and($cinqCents['nombres']['tout'])->toBe(500)->and($cinqCents['nombres']['relire'])->toBe(500)
-        ->and(count($cinqCents['lignes']))->toBeLessThanOrEqual(25)->and($avecCinqCents)->toBe($avecCinq)->toBeLessThanOrEqual(40);
+        ->and(count($cinqCents['lignes']))->toBeLessThanOrEqual(25)->and($avecCinqCents)->toBe($avecCinq)->toBeLessThanOrEqual(41);
     $vues = $cinqCents['lignes'];
     $page->assertSee('page=2');
     [, $suite] = $ouvrir(['page' => 2, 'filtre' => 'relire']);

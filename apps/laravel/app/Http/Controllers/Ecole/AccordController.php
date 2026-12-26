@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Ecole;
 
 use App\Actions\Ecoles\ResoudreMandatSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\AccordDePublication;
 use App\Actions\Pages\BrouillonDeFrais;
 use App\Actions\Pages\ConfirmerFiche;
@@ -179,7 +180,7 @@ class AccordController extends Controller
         $item = $accord->confirmer($request->user(), $choix->id, $lieu->id, $rubrique, $id, $request->integer('revision'));
 
         return redirect()->to(AdressesEcole::accords($lieu, $rubrique, $choix))
-            ->with('status', $item->published_at ? 'Accord confirmé. Cette information reste sur votre page.' : 'Accord confirmé. NTanova va publier cette information.');
+            ->with('status', $item->published_at ? 'Accord confirmé. Cette information reste sur votre page.' : DesaccordOuvert::apresConfirmation($lieu, 'Accord confirmé. NTanova va publier cette information.'));
     }
 
     public function retirer(Request $request, AccordDePublication $accord, RetirerAncienneValeur $anciennes): RedirectResponse

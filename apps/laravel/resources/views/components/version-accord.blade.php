@@ -1,4 +1,5 @@
-@props(['item', 'ecole' => false])
+@props(['item', 'ecole' => false, 'desaccord' => false])
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Support\Enseignement')
 <p><strong>{{ $item->section->titre() }}{{ $ecole ? '' : ' · version '.$item->edition }}</strong></p>
@@ -15,4 +16,5 @@
     <p>Accord donné dans l’espace école le {{ $item->agreed_at->copy()->timezone('Africa/Brazzaville')->isoFormat('Do MMMM YYYY [à] HH[h]mm') }}.</p>
 @endif
 @if(isset($item->payload['fin']))<p>Dernier jour autorisé · {{ Enseignement::date($item->payload['fin']) }}</p>@endif
-<p><x-ui.etat :ton="$item->pastille($ecole)">{{ $item->etat($ecole) }}</x-ui.etat></p>
+<p><x-ui.etat :ton="$item->pastille($ecole)">{{ $ecole ? DesaccordOuvert::etatPourEcole($item, $desaccord) : $item->etat() }}</x-ui.etat></p>
+@if ($ecole && $desaccord && DesaccordOuvert::gardePourEcole($item))<p>{{ DesaccordOuvert::POUR_ECOLE }}</p>@endif

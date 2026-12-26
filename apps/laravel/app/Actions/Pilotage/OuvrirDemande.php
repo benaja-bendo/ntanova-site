@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Support\Demandes\Demande;
 use App\Support\Demandes\Geste;
 use App\Support\Demandes\LigneATraiter;
+use App\Support\Demandes\MotsDEtat;
 use App\Support\Demandes\Place;
 use App\Support\Demandes\QuiAgit;
 use App\Support\Demandes\SuiviAccord;
@@ -68,11 +69,11 @@ final class OuvrirDemande
                 'accords' => PublicationAgreement::query()->with(['campus.institution', 'mandat.fonction'])->find($id),
                 default => null,
             };
+            if ($item !== null) {
+                $droits += $this->representation->parSite(Campus::query()->getModel()->newCollection([$item->campus]))[$item->campus_id];
+            }
             if ($item instanceof CampusSectionProposal || $item instanceof ProgramProposal) {
-                $site = $item->campus;
-
-                return ['vue' => $source.'.suivi', 'donnees' => $droits + ['item' => $item, 'site' => $site, 'mandat' => null]
-                    + $this->representation->parSite(Campus::query()->getModel()->newCollection([$site]))[$site->id]];
+                return ['vue' => $source.'.suivi', 'donnees' => $droits + ['item' => $item, 'site' => $item->campus, 'mandat' => null]];
             }
             if ($item instanceof PageProposal) {
                 return ['vue' => 'admin.a-traiter.horaires', 'donnees' => ['item' => $item, 'suivi' => SuiviHoraires::pour($item, $item->campus, $acteur, $droits)]];
@@ -95,7 +96,7 @@ final class OuvrirDemande
         return ['vue' => 'admin.a-traiter.ailleurs', 'donnees' => ['demande' => new Demande(
             id: $id,
             titre: $ligne->changement,
-            etat: $ligne->etat ?? DemandesATraiter::ETATS[$ligne->filtre],
+            etat: $ligne->etat ?? (DemandesATraiter::ETATS[$ligne->filtre] ?? MotsDEtat::mot('desaccord', false)),
             pastille: $ligne->retrait ? 'pastille-urgent' : 'pastille-attente',
             depuis: $ligne->attente(),
             detail: $ligne->empechement ? null : $phrase,

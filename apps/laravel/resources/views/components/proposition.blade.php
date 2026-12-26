@@ -1,4 +1,5 @@
-@props(['item', 'site', 'ecole' => false])
+@props(['item', 'site', 'ecole' => false, 'desaccord' => false])
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Actions\Pages\ElementHoraires')
 @use('App\Models\PageProposal')
 @php
@@ -8,8 +9,9 @@
 @endphp
 <p>
     @unless ($ouverte)<strong>{{ PageProposal::libelle($item->shifts) }}</strong><br>@endunless
-    <x-ui.etat :ton="$item->pastille($ecole)">{{ $item->etat($ecole) }}</x-ui.etat> · demande du {{ $item->created_at->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }}
+    <x-ui.etat :ton="$item->pastille($ecole)">{{ $ecole ? DesaccordOuvert::etatPourEcole($item, $desaccord) : $item->etat() }}</x-ui.etat> · demande du {{ $item->created_at->timezone('Africa/Brazzaville')->format('d/m/Y à H:i') }}
 </p>
+@if ($ecole && $desaccord && DesaccordOuvert::gardePourEcole($item))<p>{{ DesaccordOuvert::POUR_ECOLE }}</p>@endif
 @if ($conflit)
     <x-conflit :conflit="$conflit" :ecole="$ecole"/>
 @endif

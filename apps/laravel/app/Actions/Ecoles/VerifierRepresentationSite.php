@@ -2,11 +2,11 @@
 
 namespace App\Actions\Ecoles;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Enums\PermissionEcole;
 use App\Enums\Publication;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
-use App\Models\GovernanceCase;
 use App\Models\RepresentationRequest;
 use App\Models\SchoolInvitation;
 use App\Models\SchoolMembership;
@@ -25,10 +25,10 @@ final class VerifierRepresentationSite
 {
     /** Ce qui empêche NTanova de décider seule, du plus fort au plus léger. */
     private const MOTIFS = [
+        'desaccord' => DesaccordOuvert::MOTIF,
         'compte' => 'Cette école a un compte : c’est à elle de confirmer.',
         'promoteur' => 'Cette école a un promoteur enregistré : c’est à lui de confirmer.',
         'representation' => 'Une personne demande à représenter cette école. Traite d’abord sa demande.',
-        'desaccord' => 'Un désaccord est ouvert sur cette école. Attends qu’il soit réglé avant de publier.',
         'invitation' => 'Une invitation attend la réponse de cette école. Attends sa réponse, ou annule l’invitation.',
     ];
 
@@ -113,44 +113,61 @@ final class VerifierRepresentationSite
     public function blocage(Campus $site): ?array
     {
         $sites = new Collection([$site]);
-        $nature = $this->bloquantes($sites, $this->natures($sites))[$site->id];
+        $nature = $this->bloquantes($this->natures($sites))[$site->id];
 
         return $nature === null ? null : ['nature' => $nature, 'motif' => self::MOTIFS[$nature]];
     }
 
     /**
-     * Un compte ne bloque pas la saisie : en ligne, la correction part chez l'école ; avant, c'est la page entière. Un désaccord, lui, se dit encore avant.
+     * Un compte ne bloque pas la saisie : en ligne, la correction part chez l'école ; avant, c'est la page entière.
      *
-     * @param  Collection<int,Campus>  $sites
      * @param  array<string,?string>  $natures
      * @return array<string,?string>
      */
-    private function bloquantes(Collection $sites, array $natures): array
+    private function bloquantes(array $natures): array
     {
-        $avecCompte = $sites->whereIn('id', array_keys($natures, 'compte', true));
-
-        return array_replace($natures, array_fill_keys($avecCompte->modelKeys(), null),
-            $this->natures($avecCompte->reject($this->enLigne(...)), ['desaccord']));
+        return array_map(fn (?string $nature): ?string => $nature === 'compte' ? null : $nature, $natures);
     }
 
     /**
      * La nature du premier motif de chaque site, ou rien. Une lecture par sorte de motif, jamais une par site.
      *
      * @param  Collection<int,Campus>  $sites
-     * @param  list<string>  $cherchees  Toutes, sans précision.
      * @return array<string,?string>
      */
-    private function natures(Collection $sites, array $cherchees = []): array
+    private function natures(Collection $sites): array
+    {
+        $desaccords = $this->desaccords($sites);
+
+        return $sites->mapWithKeys(fn (Campus $site): array => [$site->id => in_array($site->institution_id, $desaccords, true) ? 'desaccord' : null])
+            ->replace(array_filter($this->representants($sites->whereNotIn('institution_id', $desaccords))))->all();
+    }
+
+    /**
+     * Un désaccord passe avant tout le reste, et vaut pour tous les sites de l'école.
+     *
+     * @param  Collection<int,Campus>  $sites
+     * @return list<string>
+     */
+    private function desaccords(Collection $sites): array
+    {
+        return $sites->isEmpty() ? [] : DesaccordOuvert::ecoles()->whereIn('institution_id', $sites->pluck('institution_id')->unique()->all())->pluck('institution_id')->all();
+    }
+
+    /**
+     * @param  Collection<int,Campus>  $sites
+     * @return array<string,?string>
+     */
+    private function representants(Collection $sites): array
     {
         $natures = array_fill_keys($sites->modelKeys(), null);
         $perimetres = [
             'compte' => fn () => SchoolMembership::query()->ouvrentUnCompte(),
             'promoteur' => fn () => SchoolOwnership::query()->whereNull('revoked_at'),
             'representation' => fn () => RepresentationRequest::query()->whereIn('status', ['envoyee', 'precision']),
-            'desaccord' => fn () => GovernanceCase::query()->whereNull('closed_at'),
             'invitation' => fn () => SchoolInvitation::query()->encoreOffertes(),
         ];
-        foreach ($cherchees ? array_intersect_key($perimetres, array_flip($cherchees)) : $perimetres as $nature => $demandes) {
+        foreach ($perimetres as $nature => $demandes) {
             $restants = $sites->whereIn('id', array_keys($natures, null, true));
             if ($restants->isEmpty()) {
                 break;
@@ -174,19 +191,23 @@ final class VerifierRepresentationSite
      * Ce que demandent les écrans pour choisir un bouton : l'école confirme-t-elle, ou personne ne la représente-t-il ?
      *
      * @param  Collection<int,Campus>  $sites
-     * @return array<string,array{aUnCompte: bool, sansRepresentation: bool, ecoleConfirme: bool, ecoleConfirmePage: bool, blocage: ?string}>
+     * @return array<string,array{aUnCompte: bool, desaccord: bool, sansRepresentation: bool, ecoleConfirme: bool, ecoleConfirmePage: bool, blocage: ?string}>
      */
     public function parSite(Collection $sites): array
     {
         $natures = $this->natures($sites);
-        $bloquantes = $this->bloquantes($sites, $natures);
+        $bloquantes = $this->bloquantes($natures);
+        // Un désaccord n'efface pas le compte de l'école : il ferme seulement ce qui passerait par lui.
+        $enDesaccord = $sites->whereIn('id', array_keys($natures, 'desaccord', true));
+        $comptes = array_keys($this->representants($enDesaccord), 'compte', true);
 
         return $sites->mapWithKeys(fn (Campus $site): array => [$site->id => [
-            'aUnCompte' => $natures[$site->id] === 'compte',
+            'aUnCompte' => $natures[$site->id] === 'compte' || in_array($site->id, $comptes, true),
+            'desaccord' => $natures[$site->id] === 'desaccord',
             'sansRepresentation' => $natures[$site->id] === null,
             'ecoleConfirme' => $natures[$site->id] === 'compte' && $this->enLigne($site),
-            // Hors ligne, c'est la page entière qui passe par l'école ; un désaccord ouvert ferme ce chemin.
-            'ecoleConfirmePage' => $natures[$site->id] === 'compte' && ! $this->enLigne($site) && $bloquantes[$site->id] === null,
+            // Hors ligne, c'est la page entière qui passe par l'école.
+            'ecoleConfirmePage' => $natures[$site->id] === 'compte' && ! $this->enLigne($site),
             'blocage' => self::MOTIFS[$bloquantes[$site->id] ?? ''] ?? null,
         ]])->all();
     }

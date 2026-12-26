@@ -4,6 +4,7 @@ namespace App\Actions\Pages;
 
 use App\Actions\Ecoles\PrevenirEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Rubriques\ElementRubrique;
 use App\Actions\Rubriques\ProposerRubrique;
 use App\Enums\PermissionEcole;
@@ -109,6 +110,7 @@ final class FaireConfirmerPage
             if ($page->status !== 'preparee' || $page->revision !== $revision) {
                 ConflitElement::dejaTraitee($page->etat());
             }
+            DesaccordOuvert::exiger($site);
             if (! $this->representation->parSite($site->newCollection([$site]))[$site->id]['ecoleConfirmePage']) {
                 throw ValidationException::withMessages(['representation' => $this->representation->blocage($site)['motif'] ?? 'Cette école n’a pas de compte : elle ne peut pas confirmer sa page.']);
             }

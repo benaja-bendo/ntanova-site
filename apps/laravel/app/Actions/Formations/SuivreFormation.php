@@ -4,6 +4,7 @@ namespace App\Actions\Formations;
 
 use App\Actions\Ecoles\PrevenirEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\ConflitElement;
 use App\Models\Campus;
 use App\Models\ProgramProposal;
@@ -56,7 +57,7 @@ final class SuivreFormation
             } elseif ($mandat && $item->assistee()) {
                 $this->repondrePourEcole($item, $agent, $mandat, $geste, $champs);
             } else {
-                $this->decider($item, $agent, $mandat, $geste, $champs);
+                $this->decider($item, $site, $agent, $mandat, $geste, $champs);
             }
             $item->revision++;
             $item->save();
@@ -98,6 +99,7 @@ final class SuivreFormation
     private function transmettre(ProgramProposal $item, Campus $site): void
     {
         abort_unless(in_array($item->status, ProgramProposal::EN_COURS, true) && $this->representation->ecoleConfirme($site), 409);
+        DesaccordOuvert::exiger($site);
         $this->element->conflit($item)?->bloquer(ConflitElement::A_REPRENDRE);
         $item->decided_by = null;
         $item->decided_at = null;
@@ -149,7 +151,7 @@ final class SuivreFormation
     }
 
     /** @param array<string,mixed> $champs */
-    private function decider(ProgramProposal $item, User $agent, ?SchoolMembership $mandat, string $geste, array $champs): void
+    private function decider(ProgramProposal $item, Campus $site, User $agent, ?SchoolMembership $mandat, string $geste, array $champs): void
     {
         // L'acceptation, la question et la réponse regardent l'élément en ligne. Une demande dépassée se refuse aussi une fois acceptée,
         // ou pendant qu'elle attend une réponse.
@@ -183,6 +185,7 @@ final class SuivreFormation
         }
         if ($geste === 'approuver') {
             $conflit?->bloquer();
+            DesaccordOuvert::exiger($site);
             $this->origineActive($item);
         }
         if (in_array($geste, ['approuver', 'refuser'], true)) {

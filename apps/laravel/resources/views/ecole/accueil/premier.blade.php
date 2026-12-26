@@ -1,3 +1,4 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 {{-- Une seule chose à faire en premier, choisie par AccueilEcole. Sans rien qui attend, l'entrée utile à cette personne. --}}
@@ -24,6 +25,7 @@
         <h2 id="titre-premier">Rien n’attend votre réponse</h2>
         @if ($attendent)
             @php($enAttente = $sites->filter(fn ($site) => $attentes[$site->id] > 0))
+            @if ($enVerification)<p>{{ DesaccordOuvert::POUR_ECOLE }}</p>@endif
             <p>{{ $attendent === 1 ? 'Les familles ne le lisent pas encore' : 'Les familles ne les lisent pas encore' }} sur votre page.</p>
             <p>
                 @foreach ($enAttente as $lieu)

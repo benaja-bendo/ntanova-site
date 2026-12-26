@@ -3,6 +3,7 @@
 namespace App\Actions\Pages;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Enums\Publication;
 use App\Models\Campus;
@@ -36,6 +37,7 @@ final readonly class NoterOui
     {
         return match (true) {
             $site->publication !== Publication::Publiee || $site->public_number === null => 'Publie d’abord la page : l’école doit pouvoir la relire.',
+            DesaccordOuvert::sur($site) => DesaccordOuvert::MOTIF,
             $this->representation->aUnCompte($site) => 'Cette école a un compte : la direction peut confirmer sa page elle-même, dans son espace.',
             default => $this->representation->motifBlocage($site),
         };

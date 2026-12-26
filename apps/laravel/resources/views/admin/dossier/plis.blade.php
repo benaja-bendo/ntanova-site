@@ -9,7 +9,7 @@
     $visibilite = ! in_array('publier', $gestes, true) ? null : match (true) {
         $etat['enLigne'] => 'retirer',
         // Quand rien n'attend, le bloc du haut porte déjà ce geste.
-        $site->publication === Publication::Retiree && $ouverte !== null => 'reprendre',
+        $site->publication === Publication::Retiree && $ouverte !== null && ($blocage['nature'] ?? null) !== 'desaccord' => 'reprendre',
         default => null,
     };
     $origine = array_filter(array_map(fn (string $paire): array => array_map(urldecode(...), explode('=', $paire, 2)), array_filter(explode('&', $ici->venue))));

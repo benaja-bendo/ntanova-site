@@ -3,6 +3,7 @@
 namespace App\Actions\Rubriques;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Messages\AvancerRetrait;
 use App\Actions\Pages\ConflitElement;
 use App\Actions\Pages\NiveauDePage;
@@ -41,6 +42,9 @@ final class PublierRubrique
                 return;
             }
             $item->exigerDecision($revision);
+            if (! $item->cacheEnUrgence()) {
+                DesaccordOuvert::exiger($site);
+            }
             $this->representation->exigerCompteDuMot($item, $site);
 
             $this->element->verrouillerCommun($item, $site);
@@ -153,6 +157,7 @@ final class PublierRubrique
             if ($item->status !== 'envoyee' || $item->revision !== $revision) {
                 ConflitElement::dejaTraitee($item->etat());
             }
+            DesaccordOuvert::exiger($site);
 
             $this->element->verrouillerCommun($item, $site);
             $this->element->conflit($item, $site)?->bloquerPublication();

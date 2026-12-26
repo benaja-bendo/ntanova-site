@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Ecole;
 
 use App\Actions\Ecoles\ResoudreMandatSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\PresenterSite;
 use App\Actions\Pages\PublierBrouillon;
@@ -65,7 +66,10 @@ final class PageProposeeController extends Controller
         [$siteId, $mandat] = $acces;
         $geste = $this->confirmation->repondre($request->user(), $siteId, (string) $request->route('proposition'), $mandat->id, $request->post());
 
-        return redirect()->to(AdressesEcole::maPage(Campus::query()->findOrFail($siteId), $mandat))->with('status', CampusPublicationProposal::PAGE_REPONSES[$geste]);
+        $site = Campus::query()->findOrFail($siteId);
+        $reponse = CampusPublicationProposal::PAGE_REPONSES[$geste];
+
+        return redirect()->to(AdressesEcole::maPage($site, $mandat))->with('status', $geste === 'confirmer' ? DesaccordOuvert::apresConfirmation($site, $reponse) : $reponse);
     }
 
     /** Une photo de la page à lire, tant qu'elle attend la réponse ou la mise en ligne. */

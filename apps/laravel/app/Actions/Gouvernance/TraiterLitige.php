@@ -18,9 +18,9 @@ class TraiterLitige
         return DB::transaction(function () use ($acteur, $institution, $site, $motif, $titre): GovernanceCase {
             $acteur = User::query()->sharedLock()->findOrFail($acteur->id);
             $ecole = Institution::query()->lockForUpdate()->findOrFail($institution);
-            if ($site) {
-                Campus::query()->where('institution_id', $ecole->id)->lockForUpdate()->findOrFail($site);
-            }
+            // Tous les sites, dans l'ordre : aucune publication de cette école n'est en cours quand le désaccord s'écrit.
+            $sites = Campus::query()->where('institution_id', $ecole->id)->orderBy('id')->lockForUpdate()->pluck('id');
+            abort_unless($site === null || $sites->contains($site), 404);
             abort_unless($titre ? SchoolOwnership::query()->enExercice()->concerne($ecole->id, $site)->where('user_id', $acteur->id)->whereKey($titre)->exists() : $acteur->peutEnInterne('acces'), 403);
             $ouvert = GovernanceCase::query()->where('institution_id', $ecole->id)->where('campus_id', $site)->whereNull('closed_at')->first();
             if ($ouvert) {

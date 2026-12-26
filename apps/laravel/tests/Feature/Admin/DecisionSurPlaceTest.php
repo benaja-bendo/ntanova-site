@@ -379,5 +379,5 @@ test('décider sur place ne coûte pas une requête de plus quand la file s’al
     $ajouter(4);
     $cinq = $mesurer();
     $ajouter(495);
-    expect($mesurer())->toBe($cinq)->toBeLessThanOrEqual(40);
+    expect($mesurer())->toBe($cinq)->toBeLessThanOrEqual(41);
 });

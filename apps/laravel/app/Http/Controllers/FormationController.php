@@ -8,6 +8,7 @@ use App\Actions\Formations\ComparerFormation;
 use App\Actions\Formations\ContenuFormation;
 use App\Actions\Formations\ProposerFormation;
 use App\Actions\Formations\SuivreFormation;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\OffresPubliques;
 use App\Enums\PermissionEcole;
 use App\Enums\Publication;
@@ -147,7 +148,7 @@ final class FormationController extends Controller
         $geste = (string) $request->post('geste');
         $reponse = $mandat ? ProgramProposal::REPONSES[$geste] ?? null : null;
         if ($reponse) {
-            return redirect(AdressesEcole::maPage($site, $mandat))->with('status', $reponse);
+            return redirect(AdressesEcole::maPage($site, $mandat))->with('status', $geste === 'confirmer' ? DesaccordOuvert::apresConfirmation($site, $reponse) : $reponse);
         }
         [$message, $ancre] = $geste === 'approuver'
             ? MessageDeSuivi::apresAccord(ProgramProposal::query()->findOrFail($propositionId), $site, $request->user())

@@ -41,8 +41,8 @@
     @else
         <x-ui.filtres :choix="DemandesATraiter::FILTRES" :nombres="$nombres" :actif="$filtre"/>
         @if ($nombres['tout'] === 0)
-            <x-ui.bloc titre="Tout est à jour" class="tout-fait">
-                <p>Aucune demande n’attend ta réponse.</p>
+            <x-ui.bloc :titre="$nombreGardees ? 'Rien à traiter pour l’instant' : 'Tout est à jour'" class="tout-fait">
+                <p>{{ $nombreGardees ? 'Ce qui reste attend la fin d’un désaccord.' : 'Aucune demande n’attend ta réponse.' }}</p>
                 @if ($reperes)
                     @php([$sansHoraires, $sansPrix] = [$reperes['horaires'], $reperes['prix']])
                     @if ($sansHoraires + $sansPrix > 0)
@@ -59,7 +59,7 @@
         @endif
     @endif
 
-    @include('admin.a-traiter.en-attente', ['dossier' => false, 'lien' => fn (string $adresse): string => $adresse])
+    @include('admin.a-traiter.en-attente', ['dossier' => false, 'choisir' => fn (string $cle): string => route('admin', ['demande' => $cle]), 'lien' => fn (string $adresse): string => $adresse])
 
     @if ($ecoles && ($ecoles['attente'] || $ecoles['reponses']))
         <section class="cote-ecoles" aria-labelledby="titre-ecoles">

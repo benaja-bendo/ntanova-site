@@ -1,3 +1,4 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Actions\Pages\RetourEnLigne')
 @use('App\Actions\Rubriques\MasquerPhoto')
 @use('App\Models\CampusSectionProposal')
@@ -8,9 +9,11 @@
 @php
     $acteur = auth()->user();
     $depuisFile = (bool) ($depuisFile ?? false);
+    // Pendant un désaccord, ni l'école ni NTanova ne font avancer la demande.
+    $desaccord ??= DesaccordOuvert::sur($site);
     $suivi = SuiviRubrique::pour($item, $site, $mandat, $acteur, [
         'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'depuisFile' => $depuisFile, 'suffixe' => $suffixe ?? '', 'place' => $place ?? null,
-        'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => $ecoleConfirme ?? false, 'blocage' => $blocage ?? null, 'aReprendre' => $aReprendre ?? false, 'entier' => $entier ?? false,
+        'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => ($ecoleConfirme ?? false) && ! $desaccord, 'desaccord' => $desaccord, 'blocage' => $blocage ?? null, 'aReprendre' => $aReprendre ?? false, 'entier' => $entier ?? false,
     ] + (isset($aUnCompte) ? ['aUnCompte' => $aUnCompte] : []));
     $photo = $suivi->photo;
     // Une réponse refusée revient dans son champ, et seulement dans celui-là.
@@ -20,6 +23,7 @@
 @endphp
 <x-ui.demande :demande="$suivi->demande" :rouge="$rouge ?? true" :question="$question">
     <x-slot:alerte>
+        @if ($mandat && $desaccord && DesaccordOuvert::gardePourEcole($item))<p>{{ DesaccordOuvert::POUR_ECOLE }}</p>@endif
         @if (! $mandat && $depuisFile && array_key_exists($item->section, CampusSectionProposal::RUBRIQUES))
             <p><a href="{{ route('admin.rubriques.site', [$site, $item->section]) }}">Voir la rubrique</a></p>
         @endif

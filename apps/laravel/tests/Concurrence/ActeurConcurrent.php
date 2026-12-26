@@ -7,6 +7,7 @@ use App\Actions\Ecoles\AdapterFonction;
 use App\Actions\Ecoles\ExaminerSignalement;
 use App\Actions\Formations\PublierFormation;
 use App\Actions\Gouvernance\NommerDirection;
+use App\Actions\Gouvernance\TraiterLitige;
 use App\Actions\Invitations\AccepterInvitation;
 use App\Actions\Invitations\AnnulerInvitation;
 use App\Actions\Invitations\InviterDansUneEcole;
@@ -94,6 +95,7 @@ class ActeurConcurrent
             'horaires' => ['proposition' => app(ProposerHoraires::class)->handle(
                 User::findOrFail($a['auteur']), $a['mandat'], $a['site'], $a['envoi'], 0, $a['horaires'] ?? ['matin']
             )->id],
+            'ouvrir-desaccord' => ['fait' => app(TraiterLitige::class)->ouvrir(User::findOrFail($a['acteur']), $a['ecole'], $a['site'], 'Deux personnes disent diriger l’école.') === null],
             'publier-horaires' => ['fait' => app(PublierHoraires::class)->handle(User::findOrFail($a['acteur']), $a['demande'], 2) === null],
             'repondre-page' => ['geste' => app(FaireConfirmerPage::class)->repondre(User::findOrFail($a['acteur']), $a['site'], $a['page'], $a['mandat'], $a['champs'])],
             'publier-page' => ['numero' => app(PublierBrouillon::class)->deciderEtPublier(User::findOrFail($a['acteur']), $a['page'], $a['revision'])->public_number],

@@ -3,6 +3,7 @@
 namespace App\Actions\Pages;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Enums\Publication;
 use App\Enums\RubriquePublique;
@@ -43,6 +44,7 @@ final readonly class NoterAccord
     {
         return match (true) {
             $site->publication !== Publication::Publiee || $site->public_number === null => self::PAGE_ABSENTE,
+            DesaccordOuvert::sur($site) => DesaccordOuvert::MOTIF,
             $this->representation->aUnCompte($site) => self::ECOLE_AVEC_COMPTE,
             default => $this->representation->motifBlocage($site),
         };

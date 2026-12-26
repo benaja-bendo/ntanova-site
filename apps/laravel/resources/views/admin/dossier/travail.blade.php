@@ -10,7 +10,7 @@
         <div class="demande-ouverte" data-ouverte="{{ $ouverte->cle }}" data-demande="{{ $ouverte->cle }}">
             @include($demande['vue'], $demande['donnees'] + ['rouge' => ! $enErreur])
         </div>
-        @if ($lignes->total() > 1)
+        @if ($lignes->reject(fn ($ligne) => $ligne->cle === $ouverte->cle)->isNotEmpty())
             <h3>Ensuite</h3>
             <ol class="liste-demandes" aria-label="Autres demandes de cette école">
                 @foreach ($lignes as $ligne)
@@ -33,7 +33,7 @@
             @endif
         </x-ui.bloc>
     @endif
-    @if ($blocage && $ouverte)
+    @if ($blocage && $ouverte && ! $gardees)
         <x-ui.message>{{ $blocage['motif'] }} @if ($blocage['lien'])<a href="{{ $blocage['lien']->adresse }}">{{ $blocage['lien']->libelle }}</a>@endif</x-ui.message>
     @endif
 </section>

@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pilotage;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\NumeroEnseigne;
 use App\Models\AccessCase;
 use App\Models\Campus;
@@ -38,6 +39,9 @@ final class DemandesATraiter
     /** L'état d'une demande qui n'en a pas de plus précis. */
     public const ETATS = ['relire' => 'À relire', 'publier' => 'À publier', 'verifier' => 'À vérifier', 'messages' => 'À lire'];
 
+    /** Ni comptée ni listée : un désaccord est ouvert sur l'école. Elle garde sa date, et reprend sa place quand il se ferme. */
+    public const GARDEE = 'gardee';
+
     public const PAR_PAGE = 20;
 
     /** Ce qu'une adresse peut désigner : une source, puis un identifiant. */
@@ -62,7 +66,7 @@ final class DemandesATraiter
     /**
      * @param  key-of<self::FILTRES>|null  $filtre
      * @param  list<string>  $gestes
-     * @return array{nombres: array<string,int>, lignes: LengthAwarePaginator<int,LigneATraiter>, premierRetrait: ?string, enAttente: Collection<int,PublicationAgreement>}
+     * @return array{nombres: array<string,int>, lignes: LengthAwarePaginator<int,LigneATraiter>, premierRetrait: ?string, enAttente: Collection<int,PublicationAgreement>, gardees: list<LigneATraiter>, nombreGardees: int}
      */
     public function lire(User $acteur, array $gestes, ?string $filtre = null, int $page = 1, ?Campus $site = null): array
     {
@@ -71,10 +75,12 @@ final class DemandesATraiter
         foreach (DB::query()->fromSub($file, 'file')->selectRaw('filtre, count(*) as nombre')->groupBy('filtre')->get() as $compte) {
             $nombres[(string) $compte->filtre] = (int) $compte->nombre;
         }
+        $gardees = $nombres[self::GARDEE] ?? 0;
+        unset($nombres[self::GARDEE]);
         $total = $filtre === null ? array_sum($nombres) : $nombres[$filtre];
         // La dernière demande d'une page vient d'être décidée : la page d'avant, pas une page vide.
         $page = max(1, min($page, (int) ceil($total / self::PAR_PAGE)));
-        $ordonnee = fn (): Requete => $this->ranger(DB::query()->fromSub($file, 'file'));
+        $ordonnee = fn (): Requete => $this->ranger(DB::query()->fromSub($file, 'file')->where('filtre', '<>', self::GARDEE));
         $lignes = $ordonnee()->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))->forPage($page, self::PAR_PAGE)->get();
         $premier = $ordonnee()->where('rang', self::RETRAIT)->first();
 
@@ -85,6 +91,8 @@ final class DemandesATraiter
             ]),
             'premierRetrait' => $premier === null ? null : $premier->source.'.'.$premier->id,
             'enAttente' => $this->enAttente($acteur, $gestes, $site),
+            'gardees' => $gardees === 0 ? [] : $this->lignes->charger($this->ranger(DB::query()->fromSub($file, 'file')->where('filtre', self::GARDEE))->limit(self::PAR_PAGE)->get(), $acteur, $gestes),
+            'nombreGardees' => $gardees,
         ];
     }
 
@@ -114,7 +122,7 @@ final class DemandesATraiter
         $file = $this->file($acteur, $gestes, $site);
         foreach (['>' => 'asc', '<' => 'desc'] as $cote => $sens) {
             $ici = DB::query()->fromSub($file, 'ici')->select(self::ORDRE)->where('source', $source)->where('id', $id);
-            $voisine = $this->ranger(DB::query()->fromSub($file, 'file')->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))
+            $voisine = $this->ranger(DB::query()->fromSub($file, 'file')->where('filtre', '<>', self::GARDEE)->when($filtre, fn (Requete $q) => $q->where('filtre', $filtre))
                 ->whereRaw('('.implode(', ', self::ORDRE).") {$cote} ({$ici->toRawSql()})"), $sens)->first();
             if ($voisine !== null) {
                 return $voisine->source.'.'.$voisine->id;
@@ -165,6 +173,9 @@ final class DemandesATraiter
         $enLigne = Campus::query()->publiques()->ouvert()->select('id');
         // Écrite par NTanova, une demande n'a pas de réponse de l'école : seul un mandat en porte une.
         $avecEcole = fn (string $modele, string $envoi = 'created_at'): string => 'case when membership_id is null then '.$envoi.' else '.$this->attente($modele, ['repondre', 'confirmer'], $envoi).' end';
+        // Pendant un désaccord sur l'école, ce qui attendait d'être accepté ou publié attend sa fin.
+        $enDesaccord = Campus::query()->whereIn('institution_id', DesaccordOuvert::ecoles())->select('id')->toRawSql();
+        $selon = fn (string $filtre, array $gardes = DesaccordOuvert::CORRECTIONS, string $sauf = 'false'): string => "case when status in ('".implode("', '", $gardes)."') and not ({$sauf}) and campus_id in ({$enDesaccord}) then '".self::GARDEE."' else {$filtre} end";
         $branche = function (Builder $demandes, string $source, string|int ...$colonnes) use ($site): Requete {
             $lues = $this->branche($demandes, $source, ...$colonnes);
 
@@ -173,21 +184,21 @@ final class DemandesATraiter
         $branches = [
             // Une rubrique contenue dans la page que l'école lit, ou vient de confirmer, se décide avec cette page.
             $branche($ouPrecision(CampusSectionProposal::query(), $corrections)->whereIn('campus_id', $actif)->whereRaw('not '.CampusPublicationProposal::contient('campus_section_proposals.id')), 'rubriques',
-                "case when urgent and status = 'envoyee' then 'verifier' else {$etat} end", 'case when urgent then '.self::RETRAIT.' else '.self::CORRECTION.' end', $avecEcole(CampusSectionProposal::class)),
+                $selon("case when urgent and status = 'envoyee' then 'verifier' else {$etat} end", sauf: "urgent and operation = 'retirer'"), 'case when urgent then '.self::RETRAIT.' else '.self::CORRECTION.' end', $avecEcole(CampusSectionProposal::class)),
             // Une formation acceptée ne se publie que sur une page déjà en ligne : avant, il n'y a rien à faire.
             $branche($ouPrecision(ProgramProposal::query(), [...$corrections, ...$preparees])
-                ->whereIn('campus_id', $actif)->where(fn (Builder $q) => $q->whereNotIn('status', ['acceptee', 'confirmee'])->orWhereIn('campus_id', $enLigne)), 'formations', $etat, self::CORRECTION, $avecEcole(ProgramProposal::class, 'coalesce(proposed_at, created_at)')),
-            $branche(PageProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'horaires', $etat, self::CORRECTION, $avecEcole(PageProposal::class)),
+                ->whereIn('campus_id', $actif)->where(fn (Builder $q) => $q->whereNotIn('status', ['acceptee', 'confirmee'])->orWhereIn('campus_id', $enLigne)), 'formations', $selon($etat), self::CORRECTION, $avecEcole(ProgramProposal::class, 'coalesce(proposed_at, created_at)')),
+            $branche(PageProposal::query()->whereIn('status', $corrections)->whereIn('campus_id', $actif), 'horaires', $selon($etat), self::CORRECTION, $avecEcole(PageProposal::class)),
             $branche(PublicationAgreement::query()->whereIn('status', $visibles(['soumis' => $peut('decider'), 'verifie' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
                 ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->where('status', 'verifie')->select('id'))
                 // Un numéro retiré ne se republie pas par la personne qui a noté l'accord : il est dans « En attente ».
-                ->whereNotIn('id', $this->enAttente($acteur, $gestes, $site)->modelKeys())->whereIn('campus_id', $actif), 'accords', $etat, self::CORRECTION, 'coalesce(confirmed_at, created_at)'),
+                ->whereNotIn('id', $this->enAttente($acteur, $gestes, $site)->modelKeys())->whereIn('campus_id', $actif), 'accords', $selon($etat), self::CORRECTION, 'coalesce(confirmed_at, created_at)'),
             // Chez l'école, une page n'attend plus NTanova, sauf si elle a changé depuis : il faut alors la préparer de nouveau.
             $branche(CampusPublicationProposal::query()->where(fn (Builder $q) => $q
                 ->whereIn('status', $visibles(['preparee' => $peut('relire'), 'acceptee' => $peut('publier'), 'confirmee' => $peut('publier'), 'echec' => $peut('relire', 'publier')]))
                 ->when($peut('relire'), fn (Builder $r) => $r->orWhere(fn (Builder $d) => $d->depassees())))
                 ->whereIn('campus_id', $actif), 'premiere',
-                "case when status in ('a_confirmer', 'confirmee') and ".CampusPublicationProposal::changee()." then 'relire' else {$etat} end", self::CORRECTION, $this->attente(CampusPublicationProposal::class, ['confirmer'])),
+                $selon("case when status in ('a_confirmer', 'confirmee') and ".CampusPublicationProposal::changee()." then 'relire' else {$etat} end", CampusPublicationProposal::OUVERTES), self::CORRECTION, $this->attente(CampusPublicationProposal::class, ['confirmer'])),
         ];
         if ($peut('decider')) {
             $branches[] = $branche(SchoolReport::query()->whereIn('status', ['soumis', 'examen']), 'releves', "'relire'", self::RELEVE,

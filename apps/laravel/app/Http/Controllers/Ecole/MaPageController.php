@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Ecole;
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Ecoles\VerifierRepresentationSite;
 use App\Actions\Formations\ElementFormation;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\ConfirmerFiche;
 use App\Actions\Pages\LignesDeMaPage;
 use App\Actions\Pages\NumeroEnseigne;
@@ -163,7 +164,7 @@ final class MaPageController extends Controller
             'aConfirmer' => $mandat ? $aConfirmer : collect(),
             'accordsAConfirmer' => $mandat ? $accordsAConfirmer : collect(),
             'suivisUnifies' => $suivisUnifies,
-            'etatPage' => $mandat ? $this->etatDeLaPage($enCours, $publiees) : null,
+            'etatPage' => $mandat ? $this->etatDeLaPage($enCours, $publiees, DesaccordOuvert::sur($site)) : null,
             'lieux' => $mandat ? $this->lieux($acteur, $mandat) : collect(),
             'retraitOuvert' => $request->old('rubrique') ?? $request->query('retrait'),
         ]);
@@ -290,13 +291,16 @@ final class MaPageController extends Controller
      * @param  Collection<int, CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement>  $publiees
      * @return array{ton:string, titre:string, phrase:string}
      */
-    private function etatDeLaPage(Collection $enCours, Collection $publiees): array
+    private function etatDeLaPage(Collection $enCours, Collection $publiees, bool $desaccord): array
     {
         // Un retrait urgent est déjà fait pour les familles : il ne compte pas parmi ce qu'elles attendent.
         [$urgents, $enCours] = $enCours->partition(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item instanceof CampusSectionProposal && $item->urgent && $item->status !== 'precision');
         [$chezEcole, $chezNtanova] = $enCours->partition('status', 'precision');
         $un = $enCours->count() === 1;
         $sans = 'Les familles lisent encore la page sans '.($un ? 'ce changement' : 'ces changements').'.';
+        if ($desaccord && $enCours->contains(DesaccordOuvert::gardePourEcole(...))) {
+            $sans = DesaccordOuvert::POUR_ECOLE.' '.$sans;
+        }
         $arrivent = $publiees->filter(fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): bool => $item->attendControle());
 
         return match (true) {
@@ -475,6 +479,8 @@ final class MaPageController extends Controller
         Collection $accords,
     ): array {
         $lignes = [];
+        $desaccord = $mandat !== null && DesaccordOuvert::sur($site);
+        $etat = fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item): string => $mandat ? DesaccordOuvert::etatPourEcole($item, $desaccord) : $item->etat();
         $suivi = fn (CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement $item, bool $deLEcole): array => [
             'geste' => $mandat !== null && $item->status === 'precision' ? 'Répondre à NTanova' : 'Ouvrir le suivi',
             'date' => match (true) {
@@ -493,7 +499,7 @@ final class MaPageController extends Controller
                 'circuit' => 'rubrique',
                 'titre' => CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section,
                 'resume' => ContenuRubrique::detail($item),
-                'etat' => $item->etat($mandat !== null),
+                'etat' => $etat($item),
                 'pastille' => $item->pastille($mandat !== null),
                 'urgent' => $item->urgent,
                 'url' => $url,
@@ -507,7 +513,7 @@ final class MaPageController extends Controller
                 'circuit' => 'formation',
                 'titre' => 'Formations et groupes',
                 'resume' => ElementFormation::resume($item),
-                'etat' => $item->etat($mandat !== null),
+                'etat' => $etat($item),
                 'pastille' => $item->pastille($mandat !== null),
                 'urgent' => false,
                 'url' => AdressesEcole::formations($site, $mandat).'#demande-'.$item->id,
@@ -519,7 +525,7 @@ final class MaPageController extends Controller
                 'circuit' => 'horaires',
                 'titre' => 'Horaires',
                 'resume' => PageProposal::libelle($item->shifts),
-                'etat' => $item->etat($mandat !== null),
+                'etat' => $etat($item),
                 'pastille' => $item->pastille($mandat !== null),
                 'urgent' => false,
                 'url' => match (true) {
@@ -535,7 +541,7 @@ final class MaPageController extends Controller
                 'circuit' => 'accord',
                 'titre' => $item->section->titre(),
                 'resume' => implode(' · ', array_map($item->section->affichage(...), $item->lignes())),
-                'etat' => $item->etat($mandat !== null),
+                'etat' => $etat($item),
                 'pastille' => $item->pastille($mandat !== null),
                 'urgent' => false,
                 'url' => match (true) {

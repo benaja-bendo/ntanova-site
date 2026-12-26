@@ -1,9 +1,11 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Enums\RubriquePublique')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 @php
     $pourQui = implode(' · ', array_unique(array_filter([$site->institution->name, $site->nomEtVille(), $site->public_number ? 'nº '.$site->public_number : null])));
     $seulAujourdhui = $seul && ! $attente;
+    $desaccord = DesaccordOuvert::sur($site);
 @endphp
 <x-mise-en-page :mandat="$mandat" :titre="$rubrique->titre()">
     <x-contexte :mandat="$mandat" :site="$site"/>
@@ -64,7 +66,7 @@
     @if ($replie)<details class="vos-envois"><summary>Vos envois ({{ $historique->total() }})</summary>@else<h2>Vos envois</h2>@endif
     @forelse ($historique as $item)
         <article class="dossier">
-            <x-version-accord :item="$item" ecole/>
+            <x-version-accord :item="$item" :desaccord="$desaccord" ecole/>
             @if ($item->raisonPourEcole())<p>{{ $item->raisonPourEcole() }}</p>@endif
             @unless ($item->closed_at || $item->attendEcole() || $item->is($enLigne))
                 <form method="post" action="{{ AdressesEcole::accordsRetirer($site, $rubrique, $item, $mandat) }}">

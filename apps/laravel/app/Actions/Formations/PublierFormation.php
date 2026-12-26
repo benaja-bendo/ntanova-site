@@ -3,6 +3,7 @@
 namespace App\Actions\Formations;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\NiveauDePage;
 use App\Models\Campus;
 use App\Models\CampusFee;
@@ -37,6 +38,7 @@ final class PublierFormation
                 return;
             }
             $item->exigerDecision($revision);
+            DesaccordOuvert::exiger($site);
             $this->element->conflit($item)?->bloquerPublication();
             $this->suivi->origineActive($item);
             $item->decided_by ??= $agent->id;
@@ -60,6 +62,7 @@ final class PublierFormation
             if ($item->published_by !== null) {
                 return $item;
             }
+            DesaccordOuvert::exiger($site);
             $blocage = $this->representation->motifBlocage($site);
             if ($blocage !== null) {
                 throw ValidationException::withMessages(['representation' => $blocage]);

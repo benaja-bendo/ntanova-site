@@ -3,6 +3,7 @@
 namespace App\Support\Demandes;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\PublierBrouillon;
 use App\Enums\Publication;
 use App\Models\Campus;
@@ -58,6 +59,9 @@ final readonly class QuiAgit
         if ($item instanceof CampusSectionProposal && $item->section === 'mot_direction' && $item->operation === 'enregistrer' && ! $item->membership_id && ! ($droits['aUnCompte'] ?? true)) {
             return new self(null, VerifierRepresentationSite::MOT_EN_ATTENTE);
         }
+        if ($attend = self::desaccord($item, $droits)) {
+            return $attend;
+        }
         if (self::versEcole($item, $peut('ecoleConfirme'))) {
             return self::si($peut('relecture') && ($auteur || $peut('decision')), 'transmettre', self::TRANSMETTRE);
         }
@@ -91,6 +95,12 @@ final readonly class QuiAgit
         return self::si($rubrique && $peut('relecture') && self::avecLaPage($item, $site), 'avec_la_page', self::PAGE);
     }
 
+    /** Pendant un désaccord, ni accepter ni publier : la raison prend la place du bouton. @param array<string, mixed> $droits */
+    private static function desaccord(CampusSectionProposal|ProgramProposal|PageProposal|PublicationAgreement|CampusPublicationProposal $item, array $droits): ?self
+    {
+        return ! empty($droits['desaccord']) && DesaccordOuvert::garde($item) ? new self(null, DesaccordOuvert::MOTIF) : null;
+    }
+
     /** Ce que NTanova a commencé et que son auteur doit poursuivre. */
     private const ETAPES = [
         'preparee' => ['contacter', self::CONTINUER], 'contactee' => ['recueillir', self::CONTINUER], 'recue' => ['completer', self::CONTINUER],
@@ -121,7 +131,7 @@ final readonly class QuiAgit
     {
         $autre = $item->author_id !== $acteur->id;
 
-        return match ($item->status) {
+        return self::desaccord($item, $droits) ?? match ($item->status) {
             'envoyee' => self::si($autre && $droits['decision'], 'approuver', self::DECIDER),
             'acceptee' => self::si($autre && $droits['publication'], 'publier', self::PUBLIER),
             default => new self(null),
@@ -133,7 +143,7 @@ final readonly class QuiAgit
     {
         $autre = $item->author_id !== $acteur->id;
 
-        return match (true) {
+        return self::desaccord($item, $droits) ?? match (true) {
             // Un numéro retiré, noté par cette personne : l'écran de l'accord s'ouvre, la publication attend quelqu'un.
             ! empty($droits['aDeux']) => new self('ouvrir'),
             // Noté par NTanova : le fondateur le publie, ou une autre personne une fois que l'école a confirmé.
@@ -158,6 +168,9 @@ final readonly class QuiAgit
     public static function premiere(CampusPublicationProposal $item, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => (bool) ($droits[$droit] ?? false);
+        if ($attend = self::desaccord($item, $droits)) {
+            return $attend;
+        }
         // Une page retirée à la demande de sa direction ne revient pas par une seule personne.
         $sansEcole = $peut('sansRepresentation') && ! $item->assistee() && ! $peut('aDeux');
         if ($peut('depassee') || ($item->assistee() && $peut('sansRepresentation'))) {

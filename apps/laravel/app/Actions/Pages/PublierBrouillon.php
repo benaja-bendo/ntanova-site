@@ -3,6 +3,7 @@
 namespace App\Actions\Pages;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Rubriques\ContenuRubrique;
 use App\Actions\Rubriques\DemandeEnAttente;
 use App\Actions\Rubriques\ElementRubrique;
@@ -350,6 +351,7 @@ final class PublierBrouillon
                 throw ValidationException::withMessages(['demande' => $proposition->accordRetire() === null ? self::REFUSEE : self::ACCORD_RETIRE]);
             }
             abort_unless(in_array($proposition->status, CampusPublicationProposal::OUVERTES, true) && $proposition->revision === $revision, 409);
+            DesaccordOuvert::exiger($site);
             $depassee = $proposition->assistee() && $this->confirmation->depassee($proposition, $site);
             if (! $depassee && $proposition->base_version !== $site->page_version) {
                 $changee();

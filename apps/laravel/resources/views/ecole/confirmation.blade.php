@@ -1,3 +1,4 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 <x-mise-en-page :mandat="$mandat" titre="Confirmer la page">
     <x-contexte :mandat="$mandat" :site="$site"/>
     <h2>{{ $site->nomEtVille() }}</h2>
@@ -12,6 +13,8 @@
     @if ($niveau->tenue())
         <p>Page confirmée le {{ \App\Support\Enseignement::date($niveau->oui->confirmed_at) }}. Vos propres changements gardent cette mention. Si NTanova modifie la page sans votre accord, elle attendra une nouvelle confirmation.</p>
         <x-affiche-ecole :etat="$affiche" :site="$site"/>
+    @elseif (DesaccordOuvert::sur($site))
+        <x-ui.message>{{ DesaccordOuvert::PAS_ENCORE }}</x-ui.message>
     @else
         <p>Après votre confirmation, la page dira « Tenue par l’école ».</p>
         <p>Consultez la page publique avant de confirmer l’ensemble de son contenu. Chaque numéro ou tarif exige son propre accord.</p>

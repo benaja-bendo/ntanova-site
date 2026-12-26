@@ -4,6 +4,7 @@ namespace App\Support\Demandes;
 
 use App\Actions\Formations\ComparerFormation;
 use App\Actions\Formations\ElementFormation;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\ConflitElement;
 use App\Models\Campus;
 use App\Models\CampusPublicationProposal;
@@ -28,7 +29,7 @@ final readonly class SuiviFormation
         public ?ConflitElement $conflit,
     ) {}
 
-    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, ecoleConfirme?: bool, suffixe?: string} $droits */
+    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, desaccord?: bool, ecoleConfirme?: bool, suffixe?: string} $droits */
     public static function pour(ProgramProposal $item, Campus $site, ?SchoolMembership $mandat, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => ! $mandat && ($droits[$droit] ?? false);
@@ -77,7 +78,7 @@ final readonly class SuiviFormation
             demande: new Demande(
                 id: $item->id,
                 titre: $mandat && $assistee ? 'Proposé par NTanova : '.Str::lcfirst($intitule) : $intitule,
-                etat: $item->etat((bool) $mandat),
+                etat: ! empty($droits['desaccord']) && DesaccordOuvert::garde($item) ? MotsDEtat::mot('desaccord', (bool) $mandat) : $item->etat((bool) $mandat),
                 pastille: $item->pastille(),
                 depuis: Demande::depuis(SuiviRubrique::verbe($item, (bool) $mandat), $item->proposed_at ?? $item->created_at, $ouverte),
                 reponse: $mandat ? null : $item->reponseDeEcole(),

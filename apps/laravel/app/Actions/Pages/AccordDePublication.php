@@ -4,6 +4,7 @@ namespace App\Actions\Pages;
 
 use App\Actions\Ecoles\PrevenirEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Rubriques\ElementRubrique;
 use App\Enums\Publication;
 use App\Enums\RubriquePublique;
@@ -131,6 +132,7 @@ class AccordDePublication
         return match (true) {
             $site->publication !== Publication::Publiee || $site->public_number === null => NoterAccord::PAGE_ABSENTE,
             $item->expire() => 'Le dernier jour autorisé par l’école est passé. Demande-lui un nouvel accord.',
+            DesaccordOuvert::sur($site) => DesaccordOuvert::MOTIF,
             $item->confirmed_at === null && ($blocage = $this->representation->motifBlocage($site)) !== null => $blocage,
             $item->confirmed_at !== null && ! $this->confirmationValable($item, $site) => 'L’accès de la personne qui a confirmé a changé. Retire cet accord, puis demandes-en un nouveau.',
             $item->section === RubriquePublique::Telephone && CampusSectionProposal::query()->where('campus_id', $site->id)
@@ -168,6 +170,7 @@ class AccordDePublication
             }
 
             abort_unless($site->isActive() && $item->intact() && ! $item->expire(), 409);
+            DesaccordOuvert::exiger($site);
             $auteur = User::query()->whereNotNull('email_verified_at')->sharedLock()->findOrFail($item->author_id);
             $mandat = $this->autoriser($auteur, $item->membership_id, $site, $item->section);
             abort_unless($mandat->revision === $item->membership_revision && $mandat->fonction?->revision === $item->function_revision, 409);

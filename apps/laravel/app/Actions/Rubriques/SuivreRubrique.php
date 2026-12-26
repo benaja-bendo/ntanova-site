@@ -4,6 +4,7 @@ namespace App\Actions\Rubriques;
 
 use App\Actions\Ecoles\PrevenirEcole;
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\ConflitElement;
 use App\Actions\Pages\RetourEnLigne;
 use App\Enums\PermissionEcole;
@@ -48,6 +49,10 @@ final class SuivreRubrique
                 ConflitElement::dejaTraitee($item->etat($mandat !== null));
             }
 
+            // Refuser ou reprendre un retrait urgent, c'est remettre en ligne : cela attend aussi.
+            if (in_array($geste, ['refuser', 'annuler'], true) && $item->urgent && DesaccordOuvert::sur($site) && $this->retour->quoi($item, $site) !== null) {
+                DesaccordOuvert::exiger($site, $mandat ? DesaccordOuvert::PAS_ENCORE : DesaccordOuvert::RESTE_CACHE);
+            }
             if ($geste === 'annuler') {
                 abort_unless(in_array($item->status, CampusSectionProposal::EN_COURS, true), 409);
                 if ($mandat === null && $item->urgent && $this->retour->quoi($item, $site) !== null) {
@@ -108,6 +113,7 @@ final class SuivreRubrique
     private function transmettre(CampusSectionProposal $item, Campus $site): void
     {
         abort_unless(in_array($item->status, CampusSectionProposal::EN_COURS, true) && $this->representation->ecoleConfirme($site), 409);
+        DesaccordOuvert::exiger($site);
         $this->element->conflit($item, $site)?->bloquer(ConflitElement::A_REPRENDRE);
         $item->decided_by = null;
         $item->decided_at = null;
@@ -172,6 +178,9 @@ final class SuivreRubrique
 
         if ($geste === 'approuver') {
             $conflit?->bloquer();
+            if (! $item->cacheEnUrgence()) {
+                DesaccordOuvert::exiger($site);
+            }
             $this->representation->exigerCompteDuMot($item, $site);
             $this->origineActive($item);
         }

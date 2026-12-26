@@ -3,6 +3,7 @@
 namespace App\Support\Demandes;
 
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\ConflitElement;
 use App\Actions\Pages\RetourEnLigne;
 use App\Actions\Pilotage\DemandesATraiter;
@@ -44,7 +45,7 @@ final readonly class SuiviRubrique
         public ?string $revient,
     ) {}
 
-    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, aUnCompte?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string, place?: ?Place, aReprendre?: bool, entier?: bool} $droits */
+    /** @param array{relecture?: bool, decision?: bool, publication?: bool, peutPublierFondateur?: bool, sansRepresentation?: bool, aUnCompte?: bool, desaccord?: bool, ecoleConfirme?: bool, depuisFile?: bool, suffixe?: string, place?: ?Place, aReprendre?: bool, entier?: bool} $droits */
     public static function pour(CampusSectionProposal $item, Campus $site, ?SchoolMembership $mandat, User $acteur, array $droits): self
     {
         $peut = fn (string $droit): bool => ! $mandat && ($droits[$droit] ?? false);
@@ -79,6 +80,10 @@ final readonly class SuiviRubrique
 
         $revient = $ouverte && $item->urgent ? app(RetourEnLigne::class)->quoi($item, $site) : null;
 
+        // Pendant un désaccord, la demande attend ; un retrait urgent continue, mais ce qu'il cache ne revient pas.
+        $garde = ! empty($droits['desaccord']) && DesaccordOuvert::garde($item);
+        $resteCache = $revient !== null && ! empty($droits['desaccord']);
+
         $principal = match (true) {
             $conflit !== null => null,
             $mandat && $statut === 'a_confirmer' => $auteur || ! $peutRepondre ? null
@@ -105,6 +110,7 @@ final readonly class SuiviRubrique
                 id: $item->id,
                 titre: CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section,
                 etat: match (true) {
+                    $garde => MotsDEtat::mot('desaccord', (bool) $mandat),
                     // Dans « À traiter », le mot du filtre où la demande est comptée.
                     $suffixe !== '' && $item->urgent && $statut === 'envoyee' => DemandesATraiter::ETATS['verifier'],
                     $aPublier => MotsDEtat::mot($retrait ? 'retrait_a_confirmer' : 'acceptee', false),
@@ -128,8 +134,8 @@ final readonly class SuiviRubrique
             action: $action, ouverte: $ouverte, assistee: $assistee, retrait: $retrait,
             // Le message de conflit et les boutons lisent les mêmes droits : l'un n'annonce jamais un geste absent de l'autre.
             peutPreciser: $conflit === null && $peut('relecture') && ! $participe && ! $assistee && ! $aTransmettre && in_array($statut, ['envoyee', 'acceptee'], true),
-            peutRefuser: $peut('decision') && ! $participe && ! $assistee && ($statut === 'envoyee' || $conflit !== null),
-            peutAnnuler: $mandat ? $participe && $ouverte : $peut('relecture') && $ouverte && ($assistee ? $auteur || $peut('decision') : ! $item->membership_id && $auteur)
+            peutRefuser: $peut('decision') && ! $participe && ! $assistee && ($statut === 'envoyee' || $conflit !== null) && ! $resteCache,
+            peutAnnuler: $mandat ? $participe && $ouverte && ! $resteCache : $peut('relecture') && $ouverte && ($assistee ? $auteur || $peut('decision') : ! $item->membership_id && $auteur)
                 // Annuler remettrait l'information en ligne : c'est à une autre personne de refuser.
                 && $revient === null,
             peutRepondre: $peutRepondre, aPublier: $aPublier, avecLaPage: $avecLaPage, aTransmettre: $aTransmettre,

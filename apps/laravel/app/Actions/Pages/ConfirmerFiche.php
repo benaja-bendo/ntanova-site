@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pages;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Enums\RoleEcole;
 use App\Models\Campus;
 use App\Models\PageConfirmation;
@@ -77,6 +78,8 @@ class ConfirmerFiche
             if (PageConfirmation::query()->where('campus_id', $site->id)->where('membership_id', $mandat->id)->where('page_fingerprint', $preuve)->whereNull('closed_at')->exists()) {
                 return;
             }
+            // Le niveau « confirmée par la direction » paraît sur la page : il attend de savoir qui dirige.
+            DesaccordOuvert::exiger($site, DesaccordOuvert::PAS_ENCORE);
             $temoin = new PageConfirmation;
             $temoin->forceFill(['campus_id' => $site->id, 'membership_id' => $mandat->id, 'fingerprint' => $preuve, 'page_fingerprint' => $preuve, 'confirmed_at' => now()])->save();
             activity('accords')->performedOn($temoin)->causedBy($acteur)->event('confirmer')->log('Fiche confirmée par la direction');

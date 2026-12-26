@@ -1,5 +1,7 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Models\PageProposal')
 @use('App\Support\AdressesEcole')
+@php($desaccord = DesaccordOuvert::sur($site))
 <x-mise-en-page :mandat="$mandat" :titre="'Horaires · '.$site->displayName()">
     <a href="{{ AdressesEcole::espace($mandat) }}">{{ $mandat->institution->name }}</a>
     <x-contexte :mandat="$mandat" :site="$site"/>
@@ -52,7 +54,7 @@
             @if ($aRepondre)
                 <p class="geste-motif question-ntanova"><strong>Précision demandée</strong><br>{{ collect($item->dialogue)->where('geste', 'preciser')->last()['texte'] ?? '' }}</p>
             @else
-                <x-proposition :item="$item" :site="$site" ecole/>
+                <x-proposition :item="$item" :site="$site" :desaccord="$desaccord" ecole/>
             @endif
             @if ($aRepondre || ($peutProposer && $item->is($enCours) && $item->author_id === auth()->id()))
                 <form method="POST" action="{{ route('horaires.reagir', [$mandat, $site, $item]) }}">@csrf
@@ -67,7 +69,7 @@
                     @endif
                 </form>
             @endif
-            @if ($aRepondre)<x-proposition :item="$item" :site="$site" ecole/>@endif
+            @if ($aRepondre)<x-proposition :item="$item" :site="$site" :desaccord="$desaccord" ecole/>@endif
         </article>
     @empty
         <x-ui.vide>Aucune demande pour ce site.</x-ui.vide>

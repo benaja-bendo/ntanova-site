@@ -2,6 +2,7 @@
 
 use App\Actions\Formations\ContenuFormation;
 use App\Actions\Formations\ProposerFormation;
+use App\Actions\Gouvernance\TraiterLitige;
 use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\PresenterSite;
 use App\Actions\Pages\ProposerHoraires;
@@ -19,6 +20,7 @@ use App\Models\Campus;
 use App\Models\CampusCycle;
 use App\Models\CampusFee;
 use App\Models\CampusSectionProposal;
+use App\Models\GovernanceCase;
 use App\Models\PageProposal;
 use App\Models\PublicationAgreement;
 use App\Models\PublicRequest;
@@ -272,3 +274,32 @@ test('un retrait terminé deux fois depuis le même message ne laisse qu’une d
         ->and(CampusSectionProposal::query()->where('campus_id', $site->id)->count())->toBe(1)
         ->and(DB::table('publication_decisions')->where('campus_id', $site->id)->count())->toBe(1);
 });
+
+test('un désaccord ouvert pendant une publication attend qu’elle finisse, même quand il nomme un autre site', function (bool $autreSite) {
+    $lieu = ($this->accepter)('localisation', ['city' => 'Brazzaville', 'landmark' => 'Face au marché']);
+    $annexe = Campus::factory()->publiee()->create(['institution_id' => $this->site->institution_id, 'public_number' => 523483, 'public_slug' => 'annexe', 'label' => 'Annexe']);
+    $fondateur = agentInterne('fondateur');
+    DB::beginTransaction();
+    app(PublierRubrique::class)->handle($this->publieurs[0], $this->site->id, $lieu->id, 2);
+    $ouverture = $this->lancerActeur('ouvrir-desaccord', ['acteur' => $fondateur->id, 'ecole' => $this->site->institution_id, 'site' => $autreSite ? $annexe->id : null], parBarriere: false);
+    $this->attendre(fn (): bool => $this->attentesDeVerrouDeLigne() >= 1, 'désaccord qui attend la publication');
+    expect(GovernanceCase::query()->count())->toBe(0);
+    DB::commit();
+    expect($this->resultat($ouverture)['ok'])->toBeTrue()
+        ->and($lieu->refresh()->status)->toBe('diffusee')
+        ->and(GovernanceCase::query()->whereNull('closed_at')->count())->toBe(1);
+})->with(['toute l’école' => false, 'un autre site' => true]);
+
+test('une publication lancée pendant l’ouverture d’un désaccord l’attend, puis ne laisse rien paraître', function (bool $autreSite) {
+    $lieu = ($this->accepter)('localisation', ['city' => 'Brazzaville', 'landmark' => 'Face au marché']);
+    $annexe = Campus::factory()->publiee()->create(['institution_id' => $this->site->institution_id, 'public_number' => 523483, 'public_slug' => 'annexe', 'label' => 'Annexe']);
+    $fondateur = agentInterne('fondateur');
+    DB::beginTransaction();
+    app(TraiterLitige::class)->ouvrir($fondateur, $this->site->institution_id, $autreSite ? $annexe->id : null, 'Deux personnes disent diriger l’école.');
+    $publication = $this->lancerActeur('publier-rubrique', ['acteur' => $this->publieurs[0]->id, 'site' => $this->site->id, 'demande' => $lieu->id], parBarriere: false);
+    $this->attendre(fn (): bool => $this->attentesDeVerrouDeLigne() >= 1, 'publication qui attend le désaccord');
+    DB::commit();
+    $resultat = $this->resultat($publication);
+    expect($resultat['ok'])->toBeFalse()->and($resultat['message'])->toContain('Un désaccord est ouvert sur cette école')
+        ->and($lieu->refresh()->status)->toBe('acceptee')->and($this->site->refresh()->landmark)->not->toBe('Face au marché');
+})->with(['toute l’école' => false, 'un autre site' => true]);

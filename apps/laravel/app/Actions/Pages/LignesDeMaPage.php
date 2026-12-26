@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pages;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pilotage\RubriquesDuDossier;
 use App\Models\Campus;
 use App\Models\CampusSectionProposal;
@@ -67,9 +68,10 @@ final class LignesDeMaPage
         // Ce que l'école a donné sans le montrer n'est pas « à ajouter ».
         $cache = $valeurs['Offre et pédagogie']['places_effectifs'] === null
             && ((filled($site->openings) && ! $site->show_openings_public) || (filled($site->class_sizes) && ! $site->show_class_sizes_public)) ? 'places_effectifs' : null;
+        $desaccord = $ecole && DesaccordOuvert::sur($site);
         $refus = array_map(fn (array $motifs): array => array_column($motifs, 'motif'), collect($refusees)->groupBy('rubrique')->toArray());
 
-        return array_filter(array_map(fn (array $rubriques): array => array_values(array_filter(array_map(function (string $cle, ?string $valeur) use ($site, $publique, $ecole, $estPubliee, $enCours, $publiees, $aConfirmer, $refus, $gestes, $cache): ?array {
+        return array_filter(array_map(fn (array $rubriques): array => array_values(array_filter(array_map(function (string $cle, ?string $valeur) use ($site, $publique, $ecole, $estPubliee, $enCours, $publiees, $aConfirmer, $refus, $gestes, $cache, $desaccord): ?array {
             if (! isset($gestes[$cle])) {
                 return null;
             }
@@ -78,7 +80,7 @@ final class LignesDeMaPage
             return [
                 'cle' => $cle, 'titre' => $this->rubriques->titre($cle), 'valeur' => $valeur, 'utilite' => $cle === $cache ? 'Non affichés publiquement' : self::UTILITE[$cle],
                 'date' => $valeur === null ? null : $this->date($site, $publique, $cle, $deja),
-                'etats' => $this->etats($valeur !== null, $cle === $cache, $ecole, $estPubliee, $enCours->get($cle, new Collection), $deja, in_array($cle, $aConfirmer, true), count($refus[$cle] ?? [])),
+                'etats' => $this->etats($valeur !== null, $cle === $cache, $ecole, $estPubliee, $enCours->get($cle, new Collection), $deja, in_array($cle, $aConfirmer, true), count($refus[$cle] ?? []), $desaccord),
                 // L'école lit ses refus dans « Vos demandes » ; NTanova les relit ici.
                 'motif' => $ecole ? null : (implode(' ', array_filter($refus[$cle] ?? [])) ?: null),
             ] + $gestes[$cle];
@@ -103,7 +105,7 @@ final class LignesDeMaPage
      * @param  Collection<int, Demande>  $publiees
      * @return list<Pastille>
      */
-    private function etats(bool $rempli, bool $cache, bool $ecole, bool $estPubliee, Collection $enCours, Collection $publiees, bool $aConfirmer, int $refus): array
+    private function etats(bool $rempli, bool $cache, bool $ecole, bool $estPubliee, Collection $enCours, Collection $publiees, bool $aConfirmer, int $refus, bool $desaccord): array
     {
         $dit = [];
         $nombre = $enCours->count();
@@ -114,7 +116,7 @@ final class LignesDeMaPage
                 ! $ecole => Enseignement::nombre($nombre, 'demande en cours', 'demandes en cours'),
                 $enCours->contains('status', 'precision') => 'NTanova attend votre réponse',
                 // Le même mot que dans « Vos demandes », plus bas.
-                $nombre === 1 => $enCours->first()->etat(true),
+                $nombre === 1 => DesaccordOuvert::etatPourEcole($enCours->first(), $desaccord),
                 default => $nombre.' changements attendent NTanova',
             }];
         }

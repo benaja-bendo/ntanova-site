@@ -2,6 +2,7 @@
 
 namespace App\Actions\Ecoles;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\FaireConfirmerPage;
 use App\Actions\Pages\RefusRecus;
 use App\Actions\Pilotage\RubriquesDuDossier;
@@ -91,6 +92,7 @@ final class AccueilEcole
             'ensuite' => $gestes->reject(fn (array $geste): bool => $geste === $prioritaire)->values(),
             'manques' => $this->manques($mandat, $sites, $modifiables, $accords),
             'attentes' => $sites->mapWithKeys(fn (Campus $site): array => [$site->id => $this->chezNtanova($site, $accords)]),
+            'enVerification' => $sites->isNotEmpty() && DesaccordOuvert::sur($sites->first()) && $sites->contains(fn (Campus $site): bool => $this->chezNtanova($site, $accords, false) > 0),
             'directeur' => $mandat->role === RoleEcole::Directeur,
             'peutQuestions' => $peutQuestions,
             'questionsNonLues' => $peutQuestions ? SchoolEnquiry::query()->pourDirection($mandat)->nonLusPourEcole()->count() : 0,
@@ -328,11 +330,11 @@ final class AccueilEcole
      *
      * @param  Collection<string, list<string>>  $accords
      */
-    private function chezNtanova(Campus $site, Collection $accords): int
+    private function chezNtanova(Campus $site, Collection $accords, bool $avecRetraitsUrgents = true): int
     {
         $attend = fn (Builder $demandes): int => $demandes->where('campus_id', $site->id)->whereIn('status', ['envoyee', 'acceptee', 'confirmee'])->count();
 
-        return $attend(CampusSectionProposal::query()->pourEcole()) + $attend(ProgramProposal::query()->pourEcole()) + $attend(PageProposal::query())
+        return $attend(CampusSectionProposal::query()->pourEcole()->when(! $avecRetraitsUrgents, fn ($q) => $q->whereNot(fn ($r) => $r->where('urgent', true)->where('operation', 'retirer')))) + $attend(ProgramProposal::query()->pourEcole()) + $attend(PageProposal::query())
             + PublicationAgreement::query()->where('campus_id', $site->id)->whereIn('status', PublicationAgreement::EN_ATTENTE)
                 ->whereIn('section', $accords->filter(fn (array $sites): bool => in_array($site->id, $sites, true))->keys())
                 ->whereNotIn('id', PublicationAgreement::query()->aConfirmer()->select('id'))->count();

@@ -41,6 +41,8 @@ final class MotsDEtat
         'verifie_confirme' => ['Confirmé, bientôt en ligne', 'Confirmé par l’école, à publier'],
         // Le numéro avait été retiré : la personne qui a noté l'accord ne le publie pas seule.
         'a_deux' => ['À confirmer', 'En attente'],
+        // Un désaccord sur qui dirige l'école : l'école ne lit pas ce mot, NTanova lit la raison juste dessous.
+        'desaccord' => ['Reçue par NTanova', 'En attente'],
         'expire' => ['Accord expiré', 'Accord expiré'],
         'retire_avant' => ['Annulé avant publication', 'Annulé avant publication'],
         'refuse' => ['Refusé', 'Refusé'],

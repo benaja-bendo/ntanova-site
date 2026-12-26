@@ -1,3 +1,4 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Models\ProgramProposal')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Demandes\Motif')
@@ -8,9 +9,11 @@
 @php
     $etat = $item->status;
     $interne = ! $mandat;
+    // Pendant un désaccord, ni l'école ni NTanova ne font avancer la demande.
+    $desaccord ??= DesaccordOuvert::sur($site);
     $suivi = SuiviFormation::pour($item, $site, $mandat, auth()->user(), [
         'relecture' => $relecture, 'decision' => $decision, 'publication' => $publication, 'suffixe' => $suffixe ?? '',
-        'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => $ecoleConfirme ?? false, 'blocage' => $blocage ?? null,
+        'peutPublierFondateur' => $peutPublierFondateur ?? false, 'sansRepresentation' => $sansRepresentation ?? false, 'ecoleConfirme' => ($ecoleConfirme ?? false) && ! $desaccord, 'desaccord' => $desaccord, 'blocage' => $blocage ?? null,
     ]);
     // Un motif refusé revient dans son champ, et seulement dans celui-là.
     $ecrit = old('demande') === $item->id ? [old('geste') => (string) old('message')] : [];
@@ -21,6 +24,7 @@
 @endphp
 <x-ui.demande :demande="$suivi->demande" :question="$question">
     <x-slot:alerte>
+        @if ($mandat && $desaccord && DesaccordOuvert::gardePourEcole($item))<p>{{ DesaccordOuvert::POUR_ECOLE }}</p>@endif
         @if ($interne && $etat === 'a_confirmer')
             <p class="indication">L’école peut répondre jusqu’au {{ Enseignement::date($item->confirmation_due_at) }}. Rien ne paraît avant sa réponse.</p>
         @endif

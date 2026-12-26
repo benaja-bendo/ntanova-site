@@ -102,6 +102,8 @@ final class OuvrirDossier
             'ensuite' => $ouverte === null ? $this->ensuite($site, $gestes, $ici, $manques, $blocage, $aUnCompte, $aReprendre) : null,
             'chezEcole' => $chezEcole,
             'enAttente' => $file['enAttente'],
+            'gardees' => $file['gardees'],
+            'nombreGardees' => $file['nombreGardees'],
             'ici' => $ici,
             'comptes' => $comptes = SchoolMembership::query()->enCours()->covering($site)->with('user:id,name')->oldest()->get(),
             'aUnCompte' => $aUnCompte,
@@ -136,16 +138,17 @@ final class OuvrirDossier
      * Ce qui empêche de compléter cette page, et où le régler pour qui en a le droit.
      *
      * @param  list<string>  $gestes
-     * @return array{motif: string, lien: ?Geste}|null
+     * @return array{nature: string, motif: string, lien: ?Geste}|null
      */
     private function blocage(Campus $site, array $gestes, Place $ici): ?array
     {
-        // Page retirée ou espace fermé : c'est cela qu'il faut dire, et rien ne s'ouvre déjà.
-        if ($site->publication === Publication::Retiree || $site->private_status !== 'ouvert' || ! $blocage = $this->representation->blocage($site)) {
+        // Page retirée ou espace fermé : c'est cela qu'il faut dire, et rien ne s'ouvre déjà. Un désaccord ferme aussi la réouverture.
+        $blocage = $this->representation->blocage($site);
+        if ($blocage === null || ($blocage['nature'] !== 'desaccord' && ($site->publication === Publication::Retiree || $site->private_status !== 'ouvert'))) {
             return null;
         }
         if (! in_array('acces', $gestes, true)) {
-            return ['motif' => $blocage['motif'].' La personne qui gère les accès doit s’en occuper.', 'lien' => null];
+            return ['nature' => $blocage['nature'], 'motif' => $blocage['motif'].' La personne qui gère les accès doit s’en occuper.', 'lien' => null];
         }
         [$libelle, $adresse] = match ($blocage['nature']) {
             'desaccord' => ['Voir le désaccord', route('admin.gouvernance.voir', $site->institution_id)],
@@ -154,7 +157,7 @@ final class OuvrirDossier
             default => ['Voir qui dirige l’école', route('admin.gouvernance.voir', $site->institution_id)],
         };
 
-        return ['motif' => $blocage['motif'], 'lien' => new Geste($libelle, $ici->sur($adresse), lien: true)];
+        return ['nature' => $blocage['nature'], 'motif' => $blocage['motif'], 'lien' => new Geste($libelle, $ici->sur($adresse), lien: true)];
     }
 
     /**
@@ -212,7 +215,7 @@ final class OuvrirDossier
      *
      * @param  list<string>  $gestes
      * @param  array<string, array{bouton: string, adresse: ?string}>  $manques
-     * @param  array{motif: string, lien: ?Geste}|null  $blocage
+     * @param  array{nature: string, motif: string, lien: ?Geste}|null  $blocage
      * @param  bool  $aReprendre  L'école n'a pas dit oui : sa réponse, juste dessous, porte déjà le bouton.
      * @return array{phrase: ?string, geste: ?Geste, attend: ?string, reprendre: bool}
      */
@@ -222,6 +225,11 @@ final class OuvrirDossier
         $relire = in_array('relire', $gestes, true);
         $vers = fn (string $libelle, string $route): Geste => new Geste($libelle, $ici->sur(route($route, $site)), lien: true);
 
+        if (($blocage['nature'] ?? null) === 'desaccord') {
+            $phrase = ($site->publication === Publication::Retiree ? 'Cette page est retirée. ' : '').$blocage['motif'];
+
+            return $blocage['lien'] ? $dire($phrase, $blocage['lien']) : $dire(null, null, $phrase);
+        }
         if ($site->publication === Publication::Retiree) {
             return in_array('publier', $gestes, true)
                 ? $dire('Cette page est retirée : les familles ne voient plus cette école. Tu peux la reprendre en brouillon, puis la compléter'

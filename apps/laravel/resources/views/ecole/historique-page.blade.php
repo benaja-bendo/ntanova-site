@@ -1,9 +1,11 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Actions\Formations\ElementFormation')
 @use('App\Actions\Rubriques\ContenuRubrique')
 @use('App\Models\CampusSectionProposal')
 @use('App\Models\PageProposal')
 @use('App\Support\Demandes\MotsDEtat')
 @use('Illuminate\Support\Carbon')
+@php($desaccord = DesaccordOuvert::sur($site))
 <x-mise-en-page :mandat="$mandat" :titre="'Historique de Ma page · '.$site->displayName()" :ecole="$site->institution">
     <p><a class="lien-compte" href="{{ $retourMaPage }}">← Retour à Ma page</a></p>
 
@@ -13,7 +15,7 @@
             <p>
                 <strong>{{ CampusSectionProposal::TOUTES_RUBRIQUES[$item->section] ?? $item->section }}</strong>
                 · {{ ContenuRubrique::detail($item) }}
-                · <x-ui.etat :ton="$item->pastille(true)">{{ $item->etat(true) }}</x-ui.etat>
+                · <x-ui.etat :ton="$item->pastille(true)">{{ DesaccordOuvert::etatPourEcole($item, $desaccord) }}</x-ui.etat>
             </p>
             <p class="indication">
                 Mis à jour le {{ $item->updated_at?->timezone('Africa/Brazzaville')->format('d/m/Y H:i') }}
@@ -28,7 +30,7 @@
         <article class="dossier">
             <p>
                 <strong>{{ ElementFormation::resume($item) }}</strong>
-                · <x-ui.etat :ton="$item->pastille(true)">{{ $item->etat(true) }}</x-ui.etat>
+                · <x-ui.etat :ton="$item->pastille(true)">{{ DesaccordOuvert::etatPourEcole($item, $desaccord) }}</x-ui.etat>
             </p>
         </article>
     @empty
@@ -40,7 +42,7 @@
         <article class="dossier">
             <p>
                 <strong>{{ PageProposal::libelle($item->shifts) }}</strong>
-                · <x-ui.etat :ton="$item->pastille(true)">{{ $item->etat(true) }}</x-ui.etat>
+                · <x-ui.etat :ton="$item->pastille(true)">{{ DesaccordOuvert::etatPourEcole($item, $desaccord) }}</x-ui.etat>
             </p>
         </article>
     @empty
@@ -64,7 +66,7 @@
         <article class="dossier">
             <p>
                 <strong>{{ $item->section->titre() }}</strong>
-                · <x-ui.etat :ton="$item->pastille(true)">{{ $item->etat(true) }}</x-ui.etat>
+                · <x-ui.etat :ton="$item->pastille(true)">{{ DesaccordOuvert::etatPourEcole($item, $desaccord) }}</x-ui.etat>
             </p>
             @if (in_array($item->section, $lisibles, true))
                 @foreach ($item->lignes() as $ligne)<p>{{ $item->section->affichage($ligne) }}</p>@endforeach

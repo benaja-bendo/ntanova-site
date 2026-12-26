@@ -1,7 +1,9 @@
+@use('App\Actions\Gouvernance\DesaccordOuvert')
 @use('App\Support\AdressesEcole')
 @use('App\Support\Enseignement')
 {{-- La page de l'école avant sa mise en ligne : elle la lit en entier, puis dit oui ou non. Aucune source, aucun nom de NTanova ici. --}}
 @php
+    $desaccord = DesaccordOuvert::sur($site);
     $refus = $page->raisonDuRefus();
     $aRepondre = $page->status === 'a_confirmer' && ! $changee && $peutRepondre && $page->confirmation_due_at->isFuture();
     $action = AdressesEcole::pageProposee($site, $mandat, 'repondre', $page->id);
@@ -13,7 +15,7 @@
     @if ($changee)
         <x-ui.message>NTanova a changé cette page depuis l’envoi. Vous lirez ici la page corrigée avant qu’elle paraisse.</x-ui.message>
     @elseif ($page->status === 'confirmee')
-        <p><strong>Vous avez confirmé cette page le {{ Enseignement::date($page->updated_at) }}.</strong> NTanova va la mettre en ligne. Si elle change avant, vous la relirez.</p>
+        <p><strong>Vous avez confirmé cette page le {{ Enseignement::date($page->updated_at) }}.</strong> {{ $desaccord ? DesaccordOuvert::VERIFIE.' Votre page attend.' : 'NTanova va la mettre en ligne.' }} Si elle change avant, vous la relirez.</p>
     @elseif ($page->status === 'refusee')
         <p><strong>{{ $page->accordRetire(true) ?? 'Vous avez refusé cette page le '.Enseignement::date($page->updated_at).'.' }}</strong> Rien n’est paru. NTanova la corrige, puis vous l’envoie de nouveau.</p>
         @if ($refus)<p>Votre raison : « {{ $refus }} »</p>@endif
@@ -51,7 +53,7 @@
     @if ($aRepondre)
         <x-ui.bloc id="repondre" aria-labelledby="titre-repondre">
             <h2 id="titre-repondre" class="mt-0">Cette page peut-elle paraître ?</h2>
-            <p>Si vous dites oui, NTanova la met en ligne. Vous pourrez toujours demander une correction ensuite.</p>
+            <p>{{ $desaccord ? DesaccordOuvert::VERIFIE.' Si vous dites oui, elle paraîtra après cette vérification.' : 'Si vous dites oui, NTanova la met en ligne.' }} Vous pourrez toujours demander une correction ensuite.</p>
             <form method="post" action="{{ $action }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $page->revision }}">

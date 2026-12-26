@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Ecoles\ResoudreMandatSite;
 use App\Actions\Ecoles\VerifierRepresentationSite;
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Pages\PublierBrouillon;
 use App\Actions\Pages\RetourEnLigne;
 use App\Actions\Rubriques\ComparerRubrique;
@@ -293,7 +294,7 @@ final class RubriqueController extends Controller
         }
         $reponse = $mandat ? CampusSectionProposal::REPONSES[$geste] ?? null : null;
         if ($reponse !== null) {
-            return redirect(AdressesEcole::maPage($site, $mandat))->with('status', $reponse);
+            return redirect(AdressesEcole::maPage($site, $mandat))->with('status', $geste === 'confirmer' ? DesaccordOuvert::apresConfirmation($site, $reponse) : $reponse);
         }
 
         return redirect(AdressesEcole::rubrique($site, $item->section, $mandat).$ancre)->with('status', $message);

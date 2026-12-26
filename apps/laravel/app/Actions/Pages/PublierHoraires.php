@@ -2,6 +2,7 @@
 
 namespace App\Actions\Pages;
 
+use App\Actions\Gouvernance\DesaccordOuvert;
 use App\Actions\Rubriques\ElementRubrique;
 use App\Enums\Publication;
 use App\Models\Campus;
@@ -31,6 +32,7 @@ class PublierHoraires
             }
             // Comme la relecture et les accords : rien de neuf ne part d'un espace suspendu, ni sur une fiche retirée.
             abort_unless($site->private_status === 'ouvert' && $site->publication !== Publication::Retiree, 409);
+            DesaccordOuvert::exiger($site);
             $this->element->conflit($proposition, $site)?->bloquerPublication();
 
             // Les horaires viennent toujours de l'école : son oui à la page les suit.
